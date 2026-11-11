@@ -47,6 +47,13 @@ describe('changes-view', () => {
     expect(screen.getByRole('status')).toHaveTextContent(C.emptyChat);
     expect(calls(client, 'session.changes')).toHaveLength(0);
   });
+  it('a turn the card lists but that has no copy to compare with says so and points to Since last commit', () => {
+    const base = reviewState();
+    const msgs = [{ id: 'a1', sessionId: 's1', role: 'assistant' as const, ts: 1, parts: [{ type: 'files_changed' as const, files: [{ path: '/repo/src/sort.py', add: 2, del: 0 }] }] }];
+    view(reviewHost(), { ...base, messages: { s1: msgs } } as never);
+    expect(screen.getByRole('status')).toHaveTextContent(C.turnNotSaved);
+    expect(screen.getByTestId('turn-not-saved-commit')).toHaveTextContent(C.scope.commit);
+  });
   it('an empty turn, an error with Retry, and a vanished turn copy', async () => {
     const empty = reviewHost({ files: [] });
     const a = view(empty);

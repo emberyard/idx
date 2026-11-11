@@ -47,7 +47,7 @@ export function CommitSheet({ sessionId }: { sessionId: string }) {
 
 export function SheetShell({ children, testid = 'commit-sheet', label = SHIP_UI.commitSheet }: { children: React.ReactNode; testid?: string; label?: string }) {
   return (
-    <section data-testid={testid} aria-label={label} className="flex min-w-0 flex-col gap-3 border-t border-border pt-3">{children}</section>
+    <section data-testid={testid} aria-label={label} className="flex min-w-0 flex-col gap-3 pt-2">{children}</section>
   );
 }
 
@@ -175,7 +175,7 @@ function SheetBody({ sessionId, plan }: { sessionId: string; plan: CommitPlan })
 
       <ShipConfirm id={`commit:${sessionId}`} sessionId={sessionId} action="commit" ctx={{ 'protected-branch': onProtected, 'secret-finding': findings.length > 0 }}
         headline={headline} label={label} disabled={blocked !== null} describeError={describe}
-        consequence={findings.length > 0 ? findings.map((f) => S.secretLine(f.path, f.line, f.kind, f.match)).join('\n') : S.branchProtected(plan.branch.name)}
+        {...(findings.length > 0 ? { consequence: findings.map((f) => S.secretLine(f.path, f.line, f.kind, f.match)).join('\n') } : {})}
         detail={(
           <div className="flex flex-col gap-1 text-sm">
             <ul data-testid="ship-detail-files" className="type-code text-muted-foreground">{chosen.map((f) => <li key={f.path}>{letter(f)} {f.path}</li>)}</ul>

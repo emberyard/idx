@@ -410,6 +410,9 @@ export const REVIEW = {
     revertToast: (change: number, file: string): string => `Reverted change ${change} in ${file}`,
     undoRevert: 'Undo revert',
     needWhitespace: 'Show whitespace to revert',
+    /** The card above lists files but there is no per-turn copy to compare with (the files were read from the folder, not reported by the tool): say so, and where they can be seen. */
+    turnNotSaved: 'No line-by-line view of this turn',
+    turnNotSavedWhy: 'This turn did not report its edits one by one, so there is no copy to compare with. The files it changed are in Since last commit and Whole chat.',
     revertRefused: 'Changed since this turn. Revert it in Since last commit, or by hand.',
     /** IDX-1166 lane B: the other reasons a revert writes nothing. */
     revertErrors: {
