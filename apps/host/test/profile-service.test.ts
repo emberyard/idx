@@ -17,6 +17,7 @@ describe('ProfileService', () => {
     const profiles = new ProfileService(env.deps, unlockedSecrets(env.deps));
     expect(profiles.list()).toEqual([
       { id: 'antigravity', label: 'Antigravity', provider: 'gemini', env: {}, kind: 'antigravity-default', config: {}, metered: false, consentedProjects: [] },
+      { id: 'codex', label: 'Codex', provider: 'codex', env: {}, kind: 'codex-default', config: {}, metered: false, consentedProjects: [] },
       { id: 'cursor', label: 'Cursor', provider: 'cursor', env: {}, kind: 'cursor-default', config: {}, metered: false, consentedProjects: [] },
       { id: 'dsh', label: 'DeepSeek Harness', provider: 'dsh', env: {}, kind: 'dsh-default', config: {}, metered: false, consentedProjects: [] },
       { id: 'gemini', label: 'Gemini', provider: 'gemini', env: {}, kind: 'gemini-default', config: {}, metered: false, consentedProjects: [] },

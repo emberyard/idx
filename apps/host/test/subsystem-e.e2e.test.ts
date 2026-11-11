@@ -72,7 +72,7 @@ describe('subsystem E through the real host', () => {
     expect(tree.entries.map((e) => e.path)).toContain('a.txt');
     expect(await c.call('files.read', { root: dataDir, path: 'a.txt' })).toMatchObject({ kind: 'text', content: 'hi' });
     expect(await c.call('files.reveal', { path: join(dataDir, 'a.txt'), app: 'finder' })).toEqual({ ok: true });
-    expect((await c.call('profile.list', {})).map((p) => p.id).sort()).toEqual(['antigravity', 'cursor', 'dsh', 'gemini', 'grok', 'kimi', 'opencode', 'personal']);
+    expect((await c.call('profile.list', {})).map((p) => p.id).sort()).toEqual(['antigravity', 'codex', 'cursor', 'dsh', 'gemini', 'grok', 'kimi', 'opencode', 'personal']);
   });
 
   it('IDX-496: a new terminal tab is one "terminal" usage event; a reattach to a live id is not', async () => {

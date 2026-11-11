@@ -661,6 +661,7 @@
           "type": "string",
           "enum": [
             "claude",
+            "codex",
             "gemini",
             "grok",
             "cursor",

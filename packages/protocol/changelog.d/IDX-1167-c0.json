@@ -1,0 +1,9 @@
+{
+  "headline": "Codex can now run as a chat engine in IDX (host side): it can only read until you approve each change",
+  "new": [
+    "The host can drive your own signed-in Codex (the codex command) as a chat: messages stream in, a message sent while it works is steered into the turn, Stop interrupts it, and a saved Codex chat resumes or forks.",
+    "Codex always runs read-only. Every file change and every command that leaves its sandbox comes to IDX as a request you answer; Accept edits answers only edits inside the project, and Bypass still holds publishing, spending and deletes. Auto and Don't ask are not offered for Codex.",
+    "If Codex ever changes a file without asking, or sends something IDX does not understand, the turn stops and says so. IDX never signs in to Codex for you and never reads its login file; run codex login in a terminal.",
+    "Codex plan limits fill the account meter when Codex reports them, and a number Codex does not send is shown as unknown, never as zero. Past Codex chats can be adopted into a project."
+  ]
+}
