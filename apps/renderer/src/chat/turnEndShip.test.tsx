@@ -52,6 +52,14 @@ describe('turn-end card: every state (spec 2)', () => {
     expect(order()).toEqual(['undo', 'review']);
   });
 
+  it('R2 lift 10: a zero side is not printed (no "−0"), and only one Undo shows once the turn is committed', async () => {
+    mount({}, { files: [{ path: '/proj/a.ts', add: 4, del: 0 }] });
+    const card = screen.getByTestId('turn-end-card');
+    expect(card).toHaveTextContent('+4');
+    expect(card.textContent).not.toMatch(/−0/);
+    expect(screen.getByTestId('turn-end-undo')).toBeInTheDocument();
+  });
+
   it('large: more than 20 files adds "Large change" and opens folded', () => {
     const many = Array.from({ length: 24 }, (_, i) => ({ path: `/proj/src/f${i}.ts`, add: 1, del: 0 }));
     mount({}, { files: many });

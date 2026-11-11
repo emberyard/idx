@@ -23,8 +23,8 @@ export interface ChatMenuExtras {
 }
 
 const sep = (id: string): MenuEntry => ({ kind: 'separator', id });
-/** ticket 635 rule: red only for what cannot be undone (Rewind). Retry, Stop and Archive (Undo toast) are plain rows. */
-const RED: readonly string[] = ['rewind'];
+/** ticket 635 rule: red only for what cannot be undone. R2-67: Rewind is reversible (it starts a new chat and keeps this one), so no row here is red. */
+const RED: readonly string[] = [];
 
 /**
  * ticket 632 (menus audit, ticket 635): THE chat menu. The header ⋯ and the sidebar row (⋯ and right-click) call this with the actions from

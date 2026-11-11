@@ -4,7 +4,7 @@ import { NewChatHeading } from '../newchat/NewChatHeading';
 import { useChatSessionId } from '../store/chatScope';
 import { useActions, useIdx } from '../store/context';
 import { SquareTerminal } from 'lucide-react';
-import { DropdownMenu } from '../ui';
+import { IconButton } from '../ui';
 
 /**
  * Title over the centred composer of an empty chat. A quick chat's folder name is generated, so it is never shown.
@@ -17,12 +17,13 @@ export function EmptyCliAction() {
   const blankClaude = useIdx((s) => (chatId && s.sessions[chatId]?.kind === 'claude' ? chatId : null));
   const draftClaude = useIdx((s) => chatId === null && s.activeProjectId !== null && s.profiles.find((p) => p.id === s.draft.profileId)?.provider === 'claude');
   if (!draftClaude && !blankClaude) return null;
+  // R2-12: one action is a button with a tooltip, not a one-item menu.
+  const start = draftClaude;
   return (
-    <DropdownMenu label={NEW_CHAT_TERMINAL_LINK.menu} align="end" entries={[{
-      kind: 'item', id: 'claude-terminal', icon: SquareTerminal,
-      label: draftClaude ? NEW_CHAT_TERMINAL_LINK.copy.start : NEW_CHAT_TERMINAL_LINK.copy.open,
-      onSelect: () => { if (draftClaude) void actions.startClaudeTerminal(); else if (blankClaude) void actions.openChatTerminal(blankClaude); },
-    }]} trigger={(p) => <button type="button" {...p} aria-label={NEW_CHAT_TERMINAL_LINK.menu} title={NEW_CHAT_TERMINAL_LINK.menu} data-testid="empty-chat-menu" className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground state-fill hover:text-foreground"><SquareTerminal aria-hidden className="size-icon-sm" /></button>} />
+    <IconButton label={start ? NEW_CHAT_TERMINAL_LINK.copy.start : NEW_CHAT_TERMINAL_LINK.copy.open} tooltip size="sm" data-testid="empty-chat-menu"
+      onClick={() => { if (start) void actions.startClaudeTerminal(); else if (blankClaude) void actions.openChatTerminal(blankClaude); }}>
+      <SquareTerminal aria-hidden />
+    </IconButton>
   );
 }
 

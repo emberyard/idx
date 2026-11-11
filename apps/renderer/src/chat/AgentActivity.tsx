@@ -212,7 +212,7 @@ function NoticeRowImpl({ part, group, id, repeat = 1, sessionId }: { part: Notic
       {open && problem ? <p data-hook-source className="mb-1 ml-6 text-xs text-muted-foreground">{QUIET_WORK.hookSource}</p> : null}
       {open && detail && reply ? (
         // ticket 926: a reply reads like any answer: markdown at the reading size, full height (a very long one folds after its opening block).
-        <div {...fold.panelProps} data-background-reply className="mb-1 ml-6 mt-1 border-l-2 border-border pl-3 text-foreground">
+        <div {...fold.panelProps} data-background-reply className="mb-1 ml-6 mt-1 text-foreground">
           <ReplyBody id={(id ?? 'notice') + ':rest'} text={detail} />
         </div>
       ) : open && detail && !detail.includes('\n') && detail.length < AGENT_ACTIVITY.shortReplyChars ? (
@@ -236,7 +236,7 @@ export function ActivityLine({ sessionId }: { sessionId: string }) {
   const Icon = activity.kind === 'retry' ? RotateCw : Minimize2;
   return (
     <p role="status" data-testid="chat-activity" className="flex items-center gap-1.5 text-xs text-muted-foreground">
-      <Icon aria-hidden className="size-icon-sm shrink-0 animate-pulse-status" />
+      <Icon aria-hidden className="size-icon-sm shrink-0" />
       <span>{text}</span>
     </p>
   );

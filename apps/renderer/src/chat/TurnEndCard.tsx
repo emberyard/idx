@@ -28,8 +28,8 @@ export type CardFile = ChangedFile & { status?: 'added' | 'modified' | 'deleted'
 function Counts({ add, del }: { add: number; del: number }) {
   return (
     <span className="inline-flex shrink-0 items-baseline gap-1.5 tabular-nums">
-      <span className="text-success-foreground">+{add}</span>
-      <span className="text-diff-del">−{del}</span>
+      {add > 0 ? <span className="text-success-foreground">+{add}</span> : null}
+      {del > 0 ? <span className="text-diff-del">−{del}</span> : null}
     </span>
   );
 }
@@ -164,9 +164,10 @@ export function TurnEndCard({ sessionId, messageId, files, diffAvailable, source
       <header className="group/files flex h-control items-center gap-2 px-3 text-sm text-muted-foreground">
         <span data-testid="turn-end-head" className="min-w-0 truncate font-medium text-foreground">{headText}</span>
         {head === 'large' ? <span data-testid="turn-end-large" className="shrink-0 type-caption text-muted-foreground">{C.card.large}</span> : null}
-        {!unknown && !undone ? <Counts add={add} del={del} /> : null}
-        <span data-testid="turn-end-actions" className="ml-auto flex shrink-0 items-center gap-1">
-          {!unknown && !undone && snaps ? (
+        <span data-testid="turn-end-actions" className="ml-auto flex shrink-0 items-center gap-2">
+          {!unknown && !undone ? <Counts add={add} del={del} /> : null}
+          {/* R2 lift 10: one Undo. Once the turn is committed the ship row's "Undo commit" is the one; before that this "Undo" discards the turn's changes. */}
+          {!unknown && !undone && snaps && !(shipState?.kind === 'committed' && shipState.sha) ? (
             <Button size="xs" variant="ghost-muted" data-testid="turn-end-undo" data-slot="undo" disabled={working} aria-expanded={undoOpen} {...(undoTitle ? { title: undoTitle } : {})}
               onClick={() => setUndoOpen((v) => !v)}>{C.undo}</Button>
           ) : null}

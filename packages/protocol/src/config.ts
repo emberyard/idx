@@ -2357,6 +2357,7 @@ export const MODE_MENU = {
 export const MODE_JUDGE = {
   id: 'approve-for-me',
   label: 'Approve for me',
+  /** R2-09: shown as hover text only; the row is a one-line link at the foot of the mode menu. */
   description: 'Reviews low and medium risk requests for you. Opens Trust. This is not a chat mode.',
   icon: 'scale',
 } as const;
@@ -3271,8 +3272,7 @@ export const PROJECTS_PAGE = {
   emptyTitle: 'Add your first project',
   emptyHint: 'Pick a folder to work in (or drop one here), or start a sandbox to try it with no setup.',
   noChatsEmpty: 'No chats without a project yet. Use New chat and leave it on No project.',
-  /** The New chat page: where the chat goes. */
-  inLabel: 'In:',
+  /** The New chat page: where the chat goes (no visible label: the choice speaks for itself, R2-16). */
   noProject: GLOSSARY.noProject,
   /** IDX-1178 (polish E1): the one line over a new chat's box; it names the project when the chat has one. */
   newChatHeading: (project: string | null): string => (project ? `What should we work on in ${project}?` : 'What should we work on today?'),
@@ -4311,8 +4311,8 @@ export const STOP_CONFIRM = {
 } as const;
 
 export const LIVE_STATUS = {
-  /** From this long without any signal from the agent the line says how long it has been quiet ("quiet 40s"). IDX-1177: 30 s, so a fresh turn never shows it beside an equal elapsed time. */
-  signalAfterMs: 30_000,
+  /** From this long without any signal from the agent the line says how long it has been quiet ("no output for 1m 05s"). R2-07: 60 s, so a fresh turn never shows it beside an equal elapsed time. */
+  signalAfterMs: 60_000,
   /** From this long without output the line says so plainly and offers Stop beside it. */
   quietHintMs: 90_000,
   /**
@@ -4326,7 +4326,7 @@ export const LIVE_STATUS = {
   copy: {
     sent: 'Sent \u00b7 waiting for the model',
     thinking: 'Thinking',
-    writing: 'Writing the answer',
+    writing: 'Writing',
     working: 'Working',
     /** ticket 755: the same word as the header. The thread line does not print it again. */
     waitingYou: NEEDS_YOU.label,
@@ -4341,7 +4341,7 @@ export const LIVE_STATUS = {
     /** IDX-755: the same count and words as the Background work list and the header chip. */
     alsoRunning: (n: number): string => `${BACKGROUND_WORK.count(n)} in ${BACKGROUND_WORK.title}`,
     queued: (n: number): string => (n === 1 ? '1 message queued' : `${n} messages queued`),
-    lastOutput: (ago: string): string => `quiet ${ago}`,
+    lastOutput: (ago: string): string => `no output for ${ago}`,
     quiet: (ago: string): string => `No output for ${ago}, still working`,
     stop: 'Stop',
     stopTitle: 'Stop this turn',
@@ -6666,6 +6666,8 @@ export const CLI_READINESS = {
   /** IDX-638 (panels audit F16): the New chat page folds every CLI that is not ready, except the one the composer is on, into one line. */
   notSetUp: (names: string): string => `Not set up: ${names}`,
   setUp: 'Set up…',
+  /** R2-10: the tag on a CLI row in the picker that is not ready (the row stays where it is; no separate "Not set up: …" line). */
+  notSetUpTag: 'Not set up',
   signedInRetry: 'I signed in, try again',
   accountDetail: {
     grokSignedOut: 'Run `grok` once in a terminal to sign in',
@@ -7861,7 +7863,7 @@ export const CHAT_PROCESSES = {
  * restarts the chat), Copy error, Diagnostics. It replaces a grey "This chat stopped: <raw text>" line with no action. Pure logic: `describeStopError`.
  */
 export const STOP_ERROR = {
-  title: 'Stopped with an error',
+  title: 'The agent stopped',
   retry: 'Retry',
   retryHint: 'Send your last message again (this restarts the chat)',
   restart: 'Restart chat',
@@ -8856,15 +8858,14 @@ export const LIMIT_REACHED = {
   /** Claude's own page for plan usage (claude.ai Settings > Usage); opened through the open-links rules. */
   usageUrl: 'https://claude.ai/settings/usage',
   copy: {
-    /** IDX-589: the banner is an IMPORTANT-level surface (warning tokens, never red): it starts with who must act, then names the limit, the account and the reset. */
-    lead: 'Action needed from you:',
-    title: (window: string, account: string, resets: string | null) => `${window} limit reached on ${account}${resets ? ` · resets ${resets}` : ''}`,
+    /** R2-15: the banner title is the limit and the reset time; the account name is in the sidebar, no "Action needed from you:" lead. */
+    title: (window: string, resets: string | null) => `${window} limit reached${resets ? ` · resets ${resets}` : ''}`,
     /** IDX-589: what happens next, in words, under the title. */
     next: (resets: string | null) => (resets ? `This chat waits until ${resets}.` : 'This chat waits until the limit resets.'),
     /** Placeholder of the message box while the limit is reached. Send sets the reminder; it does not send the draft. */
     hint: (when: string | null) => (when ? `Waits until ${when}` : 'Waits until the limit resets'),
     switchAccount: 'Switch account for this chat',
-    wait: 'Wait: notify me when it resets',
+    wait: 'Wait and notify',
     waiting: (when: string) => `We will notify you at ${when}`,
     waitingNote: `Works while ${PRODUCT_NAME} is open.`,
     cancelWait: 'Cancel reminder',
@@ -9048,6 +9049,8 @@ export const REWIND = {
   recentPrompts: 20,
   /** Two Esc presses this close together (idle, empty message box) open the panel. */
   doubleEscMs: 600,
+  /** R2-08: an Esc within this long of one that closed a layer never starts or counts toward Esc Esc. */
+  layerCloseMs: 500,
   titleSuffix: ' (rewound)',
   noticeIdPrefix: 'rewind:',
   command: { name: 'rewind', description: 'Go back to an earlier prompt: restore files, the conversation, or both' },
@@ -11923,7 +11926,6 @@ export const TERMINAL_START = {
  */
 /** IDX-427 / IDX-790: the empty chat no longer prints a terminal link. The same action sits in this menu. */
 export const NEW_CHAT_TERMINAL_LINK = {
-  menu: 'Empty chat actions',
   copy: { start: 'Start in the Claude terminal instead', open: 'Open in the Claude terminal instead' },
 } as const;
 
