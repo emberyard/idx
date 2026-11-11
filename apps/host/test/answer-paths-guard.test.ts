@@ -21,8 +21,9 @@ const ALLOWED: Record<string, { n: number; why: string }> = {
   'apps/host/src/phone/desktop-page.ts': { n: 1, why: 'press on the paired desktop browser page' },
   'apps/phone/src/parts/Approve.tsx': { n: 3, why: 'phone press (Deny, medium confirm, hold); low-risk Allow sends only after that press, when the shared Undo window ends (two bindings of the same sender: the page host and the card)' },
   'apps/phone/src/parts/PermissionCard.tsx': { n: 1, why: 'phone press' },
-  'apps/mobile/src/chat/Approval.tsx': { n: 1, why: 'phone press' },
+  'apps/mobile/src/chat/Approval.tsx': { n: 2, why: 'native phone press (Deny, medium confirm, hold, questions); low-risk Allow sends only after that press, when the shared Undo window ends (the sender registered with safeAllow)' },
   'apps/mobile/src/net.ts': { n: 2, why: 'phone Inbox press (Allow after Undo, only the pressed request; Deny)' },
+  'apps/mobile/src/screens/InboxV2.tsx': { n: 1, why: 'native Inbox Deny with a note, on a press' },
   // Plumbing
   'apps/host/src/router.ts': { n: 1, why: 'the RPC handler' },
   'packages/adapter-gemini/src/gemini-session.ts': { n: 1, why: 'driver delegating to its inner driver' },
@@ -63,6 +64,7 @@ describe('IDX-1183: the places that can answer a request', () => {
   it('phone-core’s armed Allow (`createPendingAllows`, #942: sends only after a press, when its Undo window ends) is wired only on the reviewed press path', () => {
     // A phone app that wires it hands it a send callback; list that file here (with its press path) once reviewed.
     const WIRED: string[] = [
+      'apps/mobile/src/safeAllow.tsx', // pressAllow / pressAllowAll from the native card and Inbox, then the Undo window; the sender is session.answerPermission allow, bound by the screen that can reach the Mac
       'apps/phone/src/parts/Approve.tsx', // pressAllow / pressAllowAll, then the Undo window; the sender is session.answerPermission allow
     ];
     const users: string[] = [];
