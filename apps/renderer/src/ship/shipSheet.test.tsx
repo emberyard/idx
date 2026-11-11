@@ -33,7 +33,7 @@ describe('Ship sheet: push and open a pull request (spec 5.4)', () => {
     expect(screen.getByTestId('ship-remote')).toHaveTextContent('origin · file:///scratch/remote.git');
     expect(screen.getByTestId('ship-repo')).toHaveTextContent('o/r · private');
     expect(screen.getByTestId('ship-head')).toHaveValue('feat/ABC-12-x');
-    expect(screen.getByTestId('ship-base')).toHaveValue('dev');
+    expect(screen.getByTestId('ship-base')).toHaveTextContent('dev'); // ticket 1164: the kit Select (a button with the chosen base)
     expect(within(screen.getByTestId('ship-commits')).getByTestId('ship-commit')).toHaveTextContent(/a1b2c3d.*ABC-12 Add is_sorted helper/);
     expect(screen.getByTestId('ship-title')).toHaveValue('ABC-12 Add is_sorted helper');
     expect(screen.getByTestId('ship-body')).toHaveValue('Add is_sorted helper\n\nFiles: 2 (+21 −2)');
@@ -135,7 +135,7 @@ describe('Ship sheet: push and open a pull request (spec 5.4)', () => {
       const sheet = screen.getByTestId('ship-sheet');
       expect(within(sheet).queryAllByText(/need a key|ticket key/i).map((n) => n.textContent)).toHaveLength(2); // the short label and the one hint, no third line
       expect(screen.queryByTestId('ship-blocked')).toBeNull();
-      expect(screen.getByTestId('ship-base').className).toContain('appearance-none');
+      expect(screen.getByTestId('ship-base')).toHaveAttribute('data-kit', 'select');
     });
 
     it('"Open without a key" enables it and sends allowNoKey', async () => {
@@ -166,7 +166,8 @@ describe('Ship sheet: push and open a pull request (spec 5.4)', () => {
     expect(within(sheet).queryAllByRole('button', { name: /force|lease|delete|tags|mirror/i })).toEqual([]);
     expect(sheet.textContent).not.toMatch(/--force|force-with-lease|--delete|--tags|--mirror/);
     // the base list never offers the head as its own base
-    for (const o of within(screen.getByTestId('ship-base')).getAllByRole('option')) expect(o.textContent).not.toBe('feat/ABC-12-x');
+    fireEvent.click(screen.getByTestId('ship-base'));
+    for (const o of screen.getAllByRole('option')) expect(o.textContent).not.toBe('feat/ABC-12-x');
   });
 
   it('gh missing, signed out and a rejected push use the spec words and keep the sheet open', async () => {

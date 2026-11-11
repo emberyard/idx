@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { SentText } from '../chat/SentText';
 import { cn } from '../lib/cn';
 import { useOpenChanges } from './openChanges';
+import { Button } from '../ui';
 
 const C = REVIEW.copy;
 const base = (p: string): string => p.slice(p.lastIndexOf('/') + 1);
@@ -26,9 +27,9 @@ export function ReviewCommentsBubble({ sessionId, items, text }: { sessionId: st
           </li>
         ))}
       </ul>
-      <button type="button" aria-expanded={full} onClick={() => setFull((f) => !f)} className="flex w-fit items-center gap-1 rounded-sm type-meta text-muted-foreground hover:text-foreground focus-ring">
+      <Button variant="quiet" size="sm" aria-expanded={full} onClick={() => setFull((f) => !f)} className="flex w-fit items-center gap-1 text-muted-foreground">
         {full ? <ChevronDown aria-hidden className="size-icon-sm" /> : <ChevronRight aria-hidden className="size-icon-sm" />}{full ? 'Hide the full message' : 'Show the full message'}
-      </button>
+      </Button>
       {full ? <SentText text={text} muted /> : null}
     </div>
   );
@@ -42,9 +43,9 @@ export function AgentNoteLine({ note }: { note: string }) {
   const [open, setOpen] = useState(false);
   return (
     <div data-testid="agent-note" className="flex min-w-0 max-w-full flex-col items-end gap-1">
-      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className={cn('flex items-center gap-1 rounded-sm type-meta text-muted-foreground hover:text-foreground focus-ring')}>
+      <Button variant="quiet" size="sm" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="flex items-center gap-1 text-muted-foreground">
         {open ? <ChevronDown aria-hidden className="size-icon-sm" /> : <ChevronRight aria-hidden className="size-icon-sm" />}{C.toldTheAgent(Math.max(1, filesIn(note)))}
-      </button>
+      </Button>
       {open ? <p className="max-w-full rounded-lg border border-border px-3 py-2 type-meta text-muted-foreground">{note}</p> : null}
     </div>
   );

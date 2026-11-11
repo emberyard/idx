@@ -12,7 +12,7 @@ export function BilledModelConfirm({ model, onCancel, onConfirm }: { model: stri
         <p>{BILLED_MODEL_CONFIRM.body}</p>
       </div>
       <DialogFooter>
-        <Button ref={cancel} variant="outline" onClick={onCancel}>{BILLED_MODEL_CONFIRM.cancel}</Button>
+        <Button ref={cancel} variant="secondary" onClick={onCancel}>{BILLED_MODEL_CONFIRM.cancel}</Button>
         <Button onClick={onConfirm}>{BILLED_MODEL_CONFIRM.confirm}</Button>
       </DialogFooter>
     </Dialog>
