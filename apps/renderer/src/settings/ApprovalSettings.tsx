@@ -12,7 +12,7 @@ import { type Choice, type Encoding, Section, SelectRow, SettingRow, SwitchRow, 
 
 const C = APPROVALS.copy;
 
-/** `approvalTimeoutSec` in the control's words: unset reads as the default 30 s (the stored value stays whatever it was until a choice is made). */
+/** `approvalTimeoutSec` in the control’s words: unset reads as the default, Never (ticket 1183; the stored value stays whatever it was until a choice is made). */
 const TIMEOUT: Encoding<string> = { read: (raw) => String(typeof raw === 'number' ? raw : APPROVALS.timeout.defaultSec), write: (v) => Number(v), default: String(APPROVALS.timeout.defaultSec) };
 const TIMEOUT_CHOICES: readonly Choice<string>[] = APPROVALS.timeout.choices.map((s) => ({ value: String(s), label: s === APPROVALS.timeout.never ? C.never : `Within ${s} s` }));
 /** `approvalAwayMinutes`: 0 (or unset) = wait for me. */

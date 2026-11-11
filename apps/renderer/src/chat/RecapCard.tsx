@@ -105,13 +105,13 @@ export function RecapCard({ sessionId, summary = null }: { sessionId: string; /*
   useEffect(() => {
     if (!show || facts) return;
     let live = true;
-    client.call('session.recap', { id: sessionId }).then((f) => { if (live) setFactsFor({ id: sessionId, facts: f }); }, () => undefined);
+    client.call('session.recap', { id: sessionId }).then((f) => { if (live && f?.sessionId === sessionId) setFactsFor({ id: sessionId, facts: f }); }, () => undefined);
     return () => { live = false; };
   }, [show, facts, client, sessionId]);
   const view = useMemo(() => (facts ? recapView(facts) : null), [facts]);
   if (turnSummary && !(show && facts && view && session)) {
     return (
-      <section aria-label={END_OF_TURN.copy.title} data-recap-card={sessionId} data-recap-summary-only className="transcript-card border-border bg-card">
+      <section aria-label={END_OF_TURN.copy.title} data-recap-card={sessionId} data-recap-summary-only className="transcript-card bg-card">
         <div className="flex flex-col gap-2 px-3 py-2.5">
           <div className="flex items-center gap-2">
             <h3 className="flex-1 group-label text-foreground">{END_OF_TURN.copy.title}</h3>
@@ -141,7 +141,7 @@ export function RecapCard({ sessionId, summary = null }: { sessionId: string; /*
  onClick={() => { setDismissed(true); actions.focusComposer(); }}>{C.continue}</Button></Tooltip>
   );
   return (
-    <section aria-label={C.title} data-recap-card={sessionId} data-recap-fresh-primary={freshFirst || undefined} className="transcript-card border-border bg-card">
+    <section aria-label={C.title} data-recap-card={sessionId} data-recap-fresh-primary={freshFirst || undefined} className="transcript-card bg-card">
       <div className="flex flex-col gap-2 px-3 py-2.5">
         <h3 className="group-label text-foreground">{C.title}</h3>
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">

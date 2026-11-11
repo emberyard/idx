@@ -122,24 +122,24 @@ describe('Low risk: Allow waits 5 s and Undo really cancels', () => {
     expect(answers(client.calls)).toHaveLength(1);
     expect(tid('approval-sent')).toHaveTextContent('Allowed');
   });
-  it('leaving the chat (unmounting) during the window still sends once, and coming back shows the countdown', () => {
+  it('IDX-1183: leaving the chat (unmounting) during the window cancels it: nothing is sent, and coming back shows the buttons again', () => {
     const { client, unmount } = show(LOW);
     mouse(tid('approval-allow'));
     unmount();
-    const back = renderWithIdx(<ApprovalCard permission={LOW} variant="full" active />, { client });
-    expect(tid('approval-undo-line')).toBeInTheDocument();
-    back.unmount();
     wait(APPROVAL_FLOW.undoMs + 50);
-    expect(answers(client.calls)).toHaveLength(1);
+    expect(answers(client.calls)).toHaveLength(0);
+    renderWithIdx(<ApprovalCard permission={LOW} variant="full" active />, { client });
+    expect(maybe('approval-undo-line')).toBeNull();
+    expect(slots()).toEqual(['approval-deny', 'approval-allow']);
     wait(60_000);
-    expect(answers(client.calls)).toHaveLength(1);
+    expect(answers(client.calls)).toHaveLength(0);
   });
-  it('unmounting and then Undo from the other mount cancels: no send', () => {
+  it('IDX-1183: unmounting cancels; another mount of the same request shows no countdown and sends nothing', () => {
     const { client, unmount } = show(LOW);
     mouse(tid('approval-allow'));
     unmount();
     renderWithIdx(<ApprovalCard permission={LOW} variant="row" active={false} />, { client });
-    mouse(tid('approval-undo'));
+    expect(maybe('approval-undo')).toBeNull();
     wait(60_000);
     expect(answers(client.calls)).toHaveLength(0);
   });
@@ -395,15 +395,18 @@ describe('the row form', () => {
   it('shows chat title, risk chip, consequence, the command on one line (cut in the middle, whole on hover) with Show all', () => {
     const long = `pnpm run ${'very-long-argument '.repeat(20)}`;
     renderWithIdx(<ApprovalCard permission={mk('rowlong', 'caution', long)} variant="row" active={false} />, { state: { sessions: { s1: makeSession({ id: 's1', title: 'Refactor billing' }) } } });
+    expect(tid('approval-card')).toHaveAttribute('data-layout', 'two-line');
+    expect(tid('inbox-two-line').children).toHaveLength(2);
     expect(tid('approval-row-head')).toHaveTextContent('Refactor billing');
     expect(tid('approval-risk')).toHaveTextContent('Medium risk');
-    expect(screen.getByText('Because rowlong')).toBeInTheDocument();
+    expect(screen.queryByText('Because rowlong')).toBeNull();
     expect(tid('approval-command')).toHaveAttribute('data-clamped', 'true');
     expect(tid('approval-command')).toHaveAttribute('title', long);
     // The start and the end of the line are both there; the middle gives way when the row is too narrow.
     expect(tid('approval-command')).toHaveTextContent(/^pnpm run very-long-argument.*very-long-argument\s*$/);
     mouse(tid('approval-show-all'));
     expect(tid('approval-command')).toHaveAttribute('data-clamped', 'false');
+    expect(screen.getByText('Because rowlong')).toBeInTheDocument();
   });
   it('High Review expands the row into the full form in place, with Hold in the right slot', () => {
     show(HIGH, 'row');

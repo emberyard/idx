@@ -19,7 +19,8 @@ import { safeRequests } from './allowAllSafe';
  *  - the list is frozen when the confirmation opens; a request that arrives later is never in it;
  *  - at send time each frozen request is checked again against the store and sent only if it is still safe, still pending and still its
  *    chat's newest request; anything else stays waiting;
- *  - the countdown lives in this module, not in the component, so leaving the page neither drops nor repeats a send;
+ *  - the countdown lives in this module, not in the component, so it never repeats a send; ticket 1183 (R3-04): it lives only while its
+ *    undo line is on screen and the app is in front: leaving the page or the window losing focus is Undo (nothing is sent);
  *  - a failed answer leaves that request waiting and says why; the rest still go through.
  */
 
@@ -161,6 +162,17 @@ export function AllowAllSafeButton({ className }: { className?: string }) {
     const t = setInterval(() => setNow(Date.now()), ALLOW_ALL_SAFE.tickMs);
     return () => clearInterval(t);
   }, [phase]);
+
+  // ticket 1183 (R3-04): the countdown never outlives its undo line or the app being in front: leaving, blur or hiding is Undo.
+  useEffect(() => {
+    if (phase !== 'undo') return;
+    const blur = (): void => undo();
+    const hide = (): void => { if (document.visibilityState === 'hidden') undo(); };
+    window.addEventListener('blur', blur);
+    document.addEventListener('visibilitychange', hide);
+    return () => { window.removeEventListener('blur', blur); document.removeEventListener('visibilitychange', hide); };
+  }, [phase]);
+  useEffect(() => () => undo(), []);
 
   const root = useRef<HTMLDivElement>(null);
   // ticket 1183 (R2-29): Escape and a press outside close the confirmation (it stayed open across pages and resizes).

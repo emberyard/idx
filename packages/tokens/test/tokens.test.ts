@@ -138,6 +138,7 @@ describe('scales', () => {
     const px = (k: keyof typeof text) => Number.parseFloat(text[k][0]);
     expect([px('title-page'), px('md-h1'), px('title-section'), px('read')]).toEqual([22, 20, 17, 15]);
     expect([typeRoles['md-h1'].weight, typeRoles['md-h2'].weight, typeRoles['md-h3'].weight, typeRoles['md-h4'].weight]).toEqual(['600', '600', '600', '500']);
+    expect(typeRoles['md-h2'].text).toBe('read');
     expect(typeRoles.button).toMatchObject({ text: 'ui', weight: '500' });
     expect(typeRoles.header).toMatchObject({ text: 'meta', weight: '500' });
   });

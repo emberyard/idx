@@ -392,8 +392,10 @@ export interface AnswerExtra {
   mode?: PermissionMode | undefined;
   /** IDX-234: the reply to an MCP elicitation. */
   elicitation?: ElicitationAnswer | undefined;
-  /** IDX-1183: a person answered (from this Mac or the phone): the transcript gets a quiet line saying who decided what and when. Absent for an answer the app made itself (Bypass, away). */
-  via?: 'mac' | 'phone' | undefined;
+  /** IDX-1183: a person answered (from this Mac or the phone), or another chat did (Act for me): the transcript gets a quiet line saying who decided what and when. */
+  via?: 'mac' | 'phone' | 'agent' | undefined;
+  /** IDX-1183: nobody pressed; IDX answered by a rule the person chose (its words, `APPROVAL_CARD.copy.rule`). The decision line names it. */
+  rule?: string | undefined;
 }
 
 /** IDX-653: real activity in a chat: a message you sent or a reply, with text. Tool steps, results, system rows and usage lines are not. */
@@ -1748,7 +1750,7 @@ export class SessionService {
     // The driver normally echoes `permissionResolved`; resolve here too in case it does not.
     const resolved = this.onPermissionResolved(id, permissionId, decision);
     if (!resolved) throw notFound('permission', permissionId);
-    if (extra.via) this.noteDecision(id, permission, decision, extra.via);
+    if (extra.via || extra.rule) this.noteDecision(id, permission, decision, extra);
     return resolved;
   }
 
@@ -1756,17 +1758,25 @@ export class SessionService {
    * IDX-1183: every answer a person gave is written into the transcript as a quiet line: who decided, what, when, and from where. It is a stored message, so it survives a reload.
    * Best effort: a failure to write the line never fails the answer.
    */
-  private noteDecision(id: string, permission: Permission, decision: PermissionDecision, via: 'mac' | 'phone'): void {
+  private noteDecision(id: string, permission: Permission, decision: PermissionDecision, by: Pick<AnswerExtra, 'via' | 'rule'>): void {
     try {
       const ts = this.deps.now();
       const what = (permission.tool === 'Bash' && typeof (permission.input as { command?: unknown } | null)?.command === 'string' ? (permission.input as { command: string }).command : permission.title ?? permission.tool).split('\n')[0]!.slice(0, APPROVAL_CARD.decisionWhatChars);
       const verb = decision === 'deny' ? 'Denied' : decision === 'always' ? 'Always allowed' : 'Allowed';
       const message: Message = {
         id: `decision:${permission.id}`, sessionId: id, role: 'system', ts,
-        parts: [{ type: 'notice', kind: 'info', title: `${verb} by you from ${via === 'phone' ? 'your phone' : 'your Mac'}: ${what}`, detail: new Date(ts).toISOString(), tone: 'info' }],
+        parts: [{ type: 'notice', kind: 'info', title: this.decisionTitle(verb, what, by), detail: new Date(ts).toISOString(), tone: 'info' }],
       };
       this.emit(id, { type: 'message', message: this.store.upsertMessage(message) });
     } catch (e) { this.deps.log(`session ${id}: decision line failed: ${(e as Error).message}`); }
+  }
+
+  /** IDX-1183: who answered, in the decision line's words: a rule the person chose, another chat, or the person (Mac / phone). */
+  private decisionTitle(verb: string, what: string, by: Pick<AnswerExtra, 'via' | 'rule'>): string {
+    const C = APPROVAL_CARD.copy;
+    if (by.rule !== undefined) return C.byRule(verb, by.rule, what);
+    if (by.via === 'agent') return C.byRule(verb, C.rule.actForMe, what);
+    return `${verb} by you from ${by.via === 'phone' ? 'your phone' : 'your Mac'}: ${what}`;
   }
 
   /**
@@ -2707,7 +2717,8 @@ export class SessionService {
     let fork: Session;
     try {
       const at = await this.rewindResumeAt(session, message);
-      fork = await this.forkFrom(session, { title: `${session.title}${REWIND.titleSuffix}`, before: message.id, ...(at ? { at } : { fresh: true }) });
+      // IDX-1183 R3-03: the new chat keeps its own title (the source title, unchanged). The source chat is not renamed.
+      fork = await this.forkFrom(session, { title: session.title, before: message.id, ...(at ? { at } : { fresh: true }) });
     } catch (err) {
       if (filesRestored > 0) this.rewindNotice(id, { title: REWIND.copy.noticeCodeOnly(quote), detail: REWIND.copy.noticeDetail(when, filesRestored) });
       throw err;
@@ -3575,7 +3586,7 @@ export class SessionService {
     this.store.insertPermission(permission);
     // IDX-920: reading past chats only reads (and each read already shows as its own line in the chat): never a card, in any mode.
     if (permission.elicitation === undefined && isRecallTool(permission.tool, CLI_BRIDGE.serverName) && (this.pastChatsOn?.() ?? false)) {
-      void this.answerPermission(sessionId, permission.id, 'allow').catch((err) => this.deps.log(`past-chats allow failed for ${sessionId}`, err));
+      void this.answerPermission(sessionId, permission.id, 'allow', { rule: APPROVAL_CARD.copy.rule.pastChats }).catch((err) => this.deps.log(`past-chats allow failed for ${sessionId}`, err));
       return;
     }
     // IDX-660 / IDX-739: a Bypass chat's request is answered Allow once here, with no card, unless it is on the held list (then the
@@ -3587,6 +3598,7 @@ export class SessionService {
       try { notices = this.deps.approvals?.noticesOf?.(permission.id); } catch { notices = undefined; }
       if (bypass === 'noted') this.emitBypassLine(sessionId, permission, notices);
       // IDX-916: a plan approved by Bypass leaves plan mode straight back into Bypass.
+      // IDX-1183: a noted Bypass answer has its Bypass line above; a quiet one (a routine command) stays without a row (IDX-941), its record is in the approvals log.
       const extra = permission.tool === APPROVALS.planTool ? { mode: 'bypass' as const } : undefined;
       void this.answerPermission(sessionId, permission.id, 'allow', extra).catch((err) => this.deps.log(`bypass allow failed for ${sessionId}`, err));
       return;

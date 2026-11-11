@@ -1,7 +1,7 @@
 import { REVIEW } from '@idx/protocol/config-review';
 import { ChevronDown, Ellipsis, WrapText } from 'lucide-react';
 import type { ChangesScope } from '../host/rpc';
-import { Button, DropdownMenu, IconButton, type MenuEntry, Segmented, Tooltip } from '../ui';
+import { Button, DropdownMenu, IconButton, type MenuEntry, Segmented } from '../ui';
 
 const C = REVIEW.copy;
 
@@ -38,11 +38,11 @@ export function ScopeBar(p: ScopeBarProps) {
       <div className="flex-1" />
       <Segmented<'unified' | 'split'> label="Diff layout" size="xs" value={p.mode} onValueChange={p.onMode}
         options={[{ value: 'unified', label: C.unified }, { value: 'split', label: C.split, disabled: p.splitOff, ...(p.splitOff ? { hint: C.tooNarrow } : {}) }]} />
-      <Tooltip label={C.wrap}>
-        <IconButton label={C.wrap} size="xs" variant="quiet" aria-pressed={p.wrap} data-testid="wrap-toggle" onClick={p.onWrap}><WrapText /></IconButton>
-      </Tooltip>
-      <Button size="sm" variant="quiet" aria-pressed={p.whitespaceHidden} data-testid="whitespace-toggle" onClick={p.onWhitespace}>{C.whitespace}</Button>
-      <DropdownMenu label="More" entries={p.menu} align="end" openOn="first"
+      <DropdownMenu label="More" entries={[
+        { kind: 'item', id: 'wrap', label: C.wrap, icon: WrapText, checked: p.wrap, onSelect: p.onWrap },
+        { kind: 'item', id: 'whitespace', label: C.whitespace, checked: p.whitespaceHidden, onSelect: p.onWhitespace },
+        ...p.menu,
+      ]} align="end" openOn="first"
         trigger={(t) => <IconButton {...t} label="More" size="xs" variant="quiet"><Ellipsis /></IconButton>} />
     </div>
   );

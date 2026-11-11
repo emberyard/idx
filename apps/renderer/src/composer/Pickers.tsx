@@ -274,11 +274,9 @@ export function ModePicker() {
   };
   const modeRow = (m: (typeof PERMISSION_MODES)[number]): MenuEntry => ({
     kind: 'item', id: m.id, label: m.label, icon: modeIcon(m.icon),
-    description: m.id === fromSettings ? `${permissionModeDescription(m.id, chatAgent)} · ${FROM_CLAUDE_SETTINGS}` : permissionModeDescription(m.id, chatAgent),
+    tooltip: m.id === fromSettings ? `${permissionModeDescription(m.id, chatAgent)} · ${FROM_CLAUDE_SETTINGS}` : permissionModeDescription(m.id, chatAgent),
     ...(MODE_RISK.caution.includes(m.id) ? { tag: antigravity ? `${MODE_RISK.cautionTag} · ${AGY_MODES.autoTag}` : MODE_RISK.cautionTag } : {}),
-    // ticket 1171: the bars show how much the mode runs unasked; Bypass is the one red row (caution paints danger).
-    trailing: <ModeGlyph mode={m.id} className="ml-auto" />,
-    checked: m.id === mode, caution: modeTone(m.id) === 'danger', onSelect: () => choose(m.id),
+    checked: m.id === mode, onSelect: () => choose(m.id),
   });
   const offered = (id: string) => allowed.includes(id) || id === mode;
   const extra = PERMISSION_MODES.filter((m) => (MODE_MENU.extra as readonly string[]).includes(m.id) && offered(m.id)).map(modeRow);
@@ -288,8 +286,6 @@ export function ModePicker() {
         entries={[
           ...PERMISSION_MODES.filter((m) => (MODE_MENU.primary as readonly string[]).includes(m.id) && offered(m.id)).map(modeRow),
           ...(extra.length > 0 ? [{ kind: 'item', id: 'more-modes', label: MODE_MENU.more, submenu: extra, onSelect: () => undefined } as MenuEntry] : []),
-          { kind: 'separator', id: 'judge-sep' },
-          { kind: 'item', id: MODE_JUDGE.id, label: MODE_JUDGE.label, icon: modeIcon(MODE_JUDGE.icon), tooltip: MODE_JUDGE.description, onSelect: () => actions.openSettings('permissions') },
           // ticket 562 / ticket 711: a mode this CLI cannot do stays in the list, dimmed, with the reason (never faked, never hidden).
           ...unavailableModes(chatAgent, allowed, agentModes ?? undefined).filter((u) => u.id !== mode).map((u): MenuEntry => ({
             kind: 'item', id: u.id, label: permissionModeInfo(u.id).label, description: u.reason, disabled: true, onSelect: () => undefined,

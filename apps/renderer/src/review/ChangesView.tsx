@@ -153,6 +153,7 @@ function Changes({ projectId }: { projectId: string }) {
   const [cursor, setCursor] = useState<string | null>(null);
   const [targetPath, setTargetPath] = useState<string | null>(null);
   const [listOpen, setListOpen] = useState(true);
+  const [outsideOpen, setOutsideOpen] = useState(false);
   const [viewportW, setViewportW] = useState<number>(VIEW.assumedWidth);
   // What belongs to one scope of one chat resets with it: a revert shown in This turn is not "reverted" in Whole chat.
   const viewKey = `${sessionId ?? ''}|${scope}|${messageId ?? ''}`;
@@ -160,7 +161,7 @@ function Changes({ projectId }: { projectId: string }) {
   useEffect(() => {
     if (keyRef.current === viewKey) return;
     keyRef.current = viewKey;
-    setReverted(new Map()); setRefused(new Map()); setConfirming(null); setFolds(EMPTY); setShowAll(EMPTY); setShowGenerated(EMPTY); setCursor(null); setCollapsedState(readFolds(sessionId) ?? EMPTY);
+    setReverted(new Map()); setRefused(new Map()); setConfirming(null); setFolds(EMPTY); setShowAll(EMPTY); setShowGenerated(EMPTY); setCursor(null); setOutsideOpen(false); setCollapsedState(readFolds(sessionId) ?? EMPTY);
   }, [viewKey, sessionId]);
   // A large change opens with its files folded (once per view key).
   const largeFor = useRef('');
@@ -204,10 +205,12 @@ function Changes({ projectId }: { projectId: string }) {
     for (const m of parsed.models) if (reverted.has(m.path)) for (const h of m.hunks) s.add(revertKeyOf(m.path, h.hash));
     return s;
   }, [reverted, parsed.models]);
-  const flat = useMemo(() => flatten(parsed.models, {
+  const outsideModels = scope === 'commit' && chatFiles.size > 0 ? parsed.models.filter((m) => !chatFiles.has(m.path)) : [];
+  const bodyModels = outsideModels.length > 0 && !outsideOpen ? parsed.models.filter((m) => chatFiles.has(m.path)) : parsed.models;
+  const flat = useMemo(() => flatten(bodyModels, {
     mode, wrap, cols, collapsed, folds, showAll, showGenerated, accepted: review.isAccepted, reverted: revertedKeys,
     comments: review.comments, expandedPins, showResolved, draft: draftTarget, draftLines,
-  }), [parsed.models, mode, wrap, cols, collapsed, folds, showAll, showGenerated, review.isAccepted, revertedKeys, review.comments, expandedPins, showResolved, draftTarget, draftLines]);
+  }), [bodyModels, mode, wrap, cols, collapsed, folds, showAll, showGenerated, review.isAccepted, revertedKeys, review.comments, expandedPins, showResolved, draftTarget, draftLines]);
   const contentW = wrap || mode === 'split' ? viewportW : Math.max(viewportW, VIEW.pinSlot + 2 * VIEW.numberCh * charPx + VIEW.numberCh * charPx + flat.maxChars * charPx);
 
   // ---- line comments ----
@@ -387,8 +390,25 @@ function Changes({ projectId }: { projectId: string }) {
   }, [wantKey, wantedPath, parsed.done, flat.rows, ownTarget?.line]);
 
   // ---- chrome ----
+  const cardList = useMemo(() => {
+    const out: { path: string; add: number; del: number }[] = [];
+    const seen = new Set<string>();
+    const take = (m: (typeof messages)[number] | undefined): void => {
+      if (!m) return;
+      for (const p of m.parts) if (p.type === 'files_changed') for (const f of p.files) {
+        const path = projectRelative(root, f.path);
+        if (seen.has(path)) continue;
+        seen.add(path);
+        out.push({ path, add: f.add, del: f.del });
+      }
+    };
+    if (scope === 'turn' && messageId) take(messages.find((m) => m.id === messageId));
+    else for (const m of messages) take(m);
+    return out;
+  }, [messages, root, scope, messageId]);
   const disabled: Partial<Record<ChangesScope, string>> = {};
-  if (git && git.sessionId === sessionId && !git.repo) disabled.commit = C.scopeDisabled.notGit;
+  // A chat that already lists files is not "not a git repository" as its whole story: every scope shows that list.
+  if (git && git.sessionId === sessionId && !git.repo && !listedOnCard) disabled.commit = C.scopeDisabled.notGit;
   if (unavail.sessionId === sessionId) for (const s of ['commit', 'chat', 'turn'] as const) { const r = unavail.reasons[s]; if (r && s !== scope) disabled[s] = r; }
   const turnChoices: TurnChoice[] = turns.map((t, i) => ({ messageId: t.messageId, label: C.scopeTurnPick(i + 1, t.files), checked: t.messageId === messageId }));
   const turnIndex = turns.findIndex((t) => t.messageId === messageId);
@@ -404,6 +424,8 @@ function Changes({ projectId }: { projectId: string }) {
   const add = parsed.models.reduce((n, m) => n + m.file.add, 0);
   const del = parsed.models.reduce((n, m) => n + m.file.del, 0);
   const state = !sessionId || noTurns ? 'empty' : changes.status === 'error' ? 'error' : reason ? 'unavailable' : changes.status === 'loading' ? 'loading' : files && files.length === 0 ? 'empty' : 'ready';
+  // One story with the turn-end card: when this scope has no diff and the card lists files, show those files and one reason. Never "No changes" beside that card.
+  const showCardStory = cardList.length > 0 && (state === 'empty' || state === 'unavailable');
 
   const emptyFor = (): ReactElement => {
     if (noTurns && sessionId && listedOnCard) return <EmptyState variant="page" icon={FileDiff} title={C.turnNotSaved} description={C.turnNotSavedWhy} action={<Button size="sm" variant="secondary" data-testid="turn-not-saved-commit" onClick={() => setScope('commit')}>{C.scope.commit}</Button>} />;
@@ -412,7 +434,7 @@ function Changes({ projectId }: { projectId: string }) {
       const sub = git && git.ahead > 0 ? C.commitsNotPushed(git.ahead) : git?.branch ? C.upToDate(git.branch) : undefined;
       return <EmptyState variant="page" icon={FileDiff} title={C.nothingToCommit} {...(sub ? { description: sub } : {})} />;
     }
-    if (scope === 'chat') return <EmptyState variant="page" icon={FileDiff} title={C.emptyChat} />;
+    if (scope === 'chat') return <EmptyState variant="page" icon={FileDiff} title={listedOnCard ? CHANGED_FILES.diffGone : C.emptyChat} />;
     return <EmptyState variant="page" icon={FileDiff} title={C.emptyTurn} description="The agent read files or ran commands, but did not edit any." />;
   };
 
@@ -427,8 +449,9 @@ function Changes({ projectId }: { projectId: string }) {
       </Button>
       {listOpen ? (
         <div className={column ? 'flex min-h-0 flex-1 flex-col' : 'flex flex-col'} style={column ? undefined : { height: (parsed.models.length || 1) * VIEW.listRow, maxHeight: `${VIEW.listMaxPercent}vh` }}>
-          <FileList models={scope === 'commit' && chatFiles.size > 0 ? parsed.models.filter((m) => chatFiles.has(m.path)) : parsed.models}
-            outside={scope === 'commit' && chatFiles.size > 0 ? parsed.models.filter((m) => !chatFiles.has(m.path)) : []}
+          <FileList models={outsideModels.length > 0 ? parsed.models.filter((m) => chatFiles.has(m.path)) : parsed.models}
+            outside={outsideModels}
+            outsideOpen={outsideOpen} onOutsideOpen={setOutsideOpen}
             current={targetPath} onPick={(p) => { setTargetPath(p); body.current?.scrollToFile(p); }}
             isAccepted={ctx.isFileAccepted} revertedFiles={new Set([...reverted].filter(([, v]) => v.file).map(([k]) => k))} comments={ctx.fileCommentCount}
             canRevert={!readOnly} onRevert={(fm) => ctx.act.revertFile(fm)} className="flex-1" />
@@ -443,13 +466,24 @@ function Changes({ projectId }: { projectId: string }) {
         mode={mode} splitOff={splitOff} onMode={setModeChoice} wrap={wrap} onWrap={setWrap} whitespaceHidden={ignoreWs} onWhitespace={() => setIgnoreWs((v) => !v)} menu={menu} />
       {working && scope === 'turn' ? <p data-testid="turn-running" className="shrink-0 border-b border-border px-3 py-1 type-meta text-muted-foreground">{C.turnRunning}</p> : null}
       {fellBack === sessionId && scope === 'commit' ? <p data-testid="scope-fallback-note" className="shrink-0 border-b border-border px-3 py-1 type-meta text-muted-foreground">{C.turnFellBack}</p> : null}
-      {readOnly ? <p data-testid="read-only-note" className="shrink-0 border-b border-border px-3 py-1 type-meta text-muted-foreground">{C.chatReadOnly}</p> : null}
       {sessionId ? <ShipBar sessionId={sessionId} /> : null}
       {state === 'loading' ? (
         <div className="p-3"><SkeletonList rows={4} rowClassName="h-control" label="Loading diff" /></div>
       ) : state === 'error' ? (
         <EmptyState variant="page" tone="error" icon={FileDiff} title="Diff didn't load" description={/^Unknown diff\b/.test(changes.error ?? '') ? CHANGED_FILES.diffGone : changes.error ?? undefined}
           action={<Button size="sm" variant="secondary" onClick={changes.reload}>Retry</Button>} />
+      ) : showCardStory ? (
+        <div data-testid="changes-card-files" className="flex min-h-0 flex-1 flex-col gap-2 px-3 py-4">
+          <p data-testid="changes-card-reason" className="type-meta text-muted-foreground">{reason && reason !== C.scopeDisabled.notGit ? reason : CHANGED_FILES.diffGone}</p>
+          <ul className="flex flex-col">
+            {cardList.map((f) => (
+              <li key={f.path} data-testid="changes-card-file" className="flex h-7 items-center gap-2 type-code">
+                <span className="min-w-0 flex-1 truncate text-foreground">{f.path}</span>
+                <Counts add={f.add} del={f.del} />
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : state === 'unavailable' ? (
         <EmptyState variant="page" icon={FileDiff} title={reason ?? ''} />
       ) : state === 'empty' ? emptyFor() : (

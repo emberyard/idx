@@ -83,8 +83,9 @@ describe('SessionRow (IDX-15)', () => {
     const b = row({ permissionMode: 'bypass' });
     const badge = b.querySelector('[data-mode-badge]');
     expect(badge).toHaveAttribute('data-mode-badge', 'danger');
-    expect(badge).toHaveTextContent('Bypass');
-    expect(badge).toHaveClass('text-danger-text', 'bg-danger-surface');
+    expect(badge).toHaveAttribute('title', 'Bypass');
+    expect(badge).toHaveClass('text-danger-text');
+    expect(badge?.className ?? '').not.toMatch(/bg-danger/);
   });
   it('IDX-382: a chat in the mode its project starts in has no badge, except Bypass: the mode that never asks is never quiet', () => {
     usePrefs.getState().update({ alwaysBypass: true });
@@ -154,7 +155,7 @@ describe('SessionRow (IDX-15)', () => {
     const b = row({ model: 'fam-b', permissionMode: 'plan', kind: 'gemini' });
     expect(b.querySelector('[data-preview]')).toBeNull();
     expect(b.querySelector('button')).toHaveAttribute('aria-description', expect.stringContaining('Fam B 4.6'));
-    expect(b.querySelector('[data-mode-badge]')).toHaveTextContent('Plan only');
+    expect(b.querySelector('[data-mode-badge]')).toHaveAttribute('title', 'Plan only');
     expect(b.querySelectorAll('[data-row-chip]')).toHaveLength(1); // IDX-1183 (1.10): one chip at rest; the CLI mark gives way to it
   });
   it("reads the project's remembered model from prefs", () => {

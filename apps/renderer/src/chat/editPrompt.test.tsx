@@ -27,9 +27,10 @@ const methods = (c: { method: string }[]) => c.map((x) => x.method).filter((m) =
 describe('IDX-1183 UX-31: edit and resend a prompt in place', () => {
   it('the pencil turns the bubble into a field with the text, and says what happens to the turns after it', async () => {
     const { user } = setup();
-    const edits = screen.getAllByTestId('edit-prompt');
-    expect(edits).toHaveLength(2);
-    await user.click(edits[1]!);
+    const menus = screen.getAllByTestId('prompt-menu');
+    expect(menus).toHaveLength(2);
+    await user.click(menus[1]!);
+    await user.click(screen.getByRole('menuitem', { name: EDIT_PROMPT.edit }));
     const field = screen.getByRole('textbox', { name: EDIT_PROMPT.label });
     expect(field).toHaveValue('refactor the parser');
     expect(field).toHaveFocus();
@@ -37,7 +38,8 @@ describe('IDX-1183 UX-31: edit and resend a prompt in place', () => {
   });
   it('Enter resends the edited text in a new chat started from that message; the earlier chat is untouched', async () => {
     const { user, client } = setup();
-    await user.click(screen.getAllByTestId('edit-prompt')[1]!);
+    await user.click(screen.getAllByTestId('prompt-menu')[1]!);
+    await user.click(screen.getByRole('menuitem', { name: EDIT_PROMPT.edit }));
     await user.clear(screen.getByRole('textbox', { name: EDIT_PROMPT.label }));
     await user.type(screen.getByRole('textbox', { name: EDIT_PROMPT.label }), 'refactor the parser and add tests{Enter}');
     await waitFor(() => expect(methods(client.calls)).toEqual(['session.rewind', 'session.send']));
@@ -46,7 +48,8 @@ describe('IDX-1183 UX-31: edit and resend a prompt in place', () => {
   });
   it('Esc cancels: the bubble is back, nothing is sent', async () => {
     const { user, client } = setup();
-    await user.click(screen.getAllByTestId('edit-prompt')[1]!);
+    await user.click(screen.getAllByTestId('prompt-menu')[1]!);
+    await user.click(screen.getByRole('menuitem', { name: EDIT_PROMPT.edit }));
     await user.keyboard('x{Escape}');
     expect(screen.queryByRole('textbox', { name: EDIT_PROMPT.label })).toBeNull();
     expect(screen.getByText('refactor the parser')).toBeInTheDocument();
@@ -54,6 +57,6 @@ describe('IDX-1183 UX-31: edit and resend a prompt in place', () => {
   });
   it('there is no pencil while the chat is working', () => {
     setup('working');
-    expect(screen.queryByTestId('edit-prompt')).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: EDIT_PROMPT.edit })).toBeNull();
   });
 });

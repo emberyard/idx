@@ -1,4 +1,3 @@
-import { Clock } from 'lucide-react';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { TIME_LEDGER, UNITS, USAGE_ACTIVITY, USAGE_TIMELINE } from '#config';
 import { type TimeDay, type TimeGapKey, type TimeGroupRow } from '@idx/protocol/time-ledger';
@@ -8,7 +7,7 @@ import { productName } from '../lib/productName';
 import { useAsync } from '../lib/useAsync';
 import { useIdx, useClient } from '../store/context';
 import { useLab } from '../store/labs';
-import { AsyncBoundary, EmptyState, Fold, SkeletonList } from '../ui';
+import { AsyncBoundary, Fold, SkeletonList } from '../ui';
 import { HowIUse } from './HowIUse';
 import { HistoryCards } from './DiagnosticsHistory';
 import { Card, DataTable, Region, sortBy, type Column, type TableSort } from './parts';
@@ -57,7 +56,8 @@ export function TimeRegion({ from, to, nonce, regionRef }: { from: number; to: n
 function Body({ s, days, from, to, timelineOn }: { s: TimeSummary; days: number; from: number; to: number; timelineOn: boolean }) {
   const t = s.totals;
   const limitMin = Math.round(s.idleLimitMs / UNITS.minuteMs);
-  const nothing = t.focus + t.agent + t.wait === 0;
+  const measured = t.focus + t.agent + t.wait;
+  const nothing = measured < UNITS.secondMs;
   const gapLine = (Object.entries(t.gaps) as Array<[TimeGapKey, number]>).filter(([, ms]) => ms >= UNITS.minuteMs).map(([k, ms]) => `${C.gapCause[k]} ${dur(ms)}`).join(' · ');
   const since = s.since === null ? C.neverRecorded : C.recordingSince(new Date(s.since).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }));
   return (
@@ -77,7 +77,7 @@ function Body({ s, days, from, to, timelineOn }: { s: TimeSummary; days: number;
           ) : null}
         </>
       )}
-      {nothing ? <EmptyState compact icon={Clock} title={!s.enabled ? T.recordingOff : s.since === null ? T.nothingYet : T.empty} /> : days > TIME_LEDGER.view.laneDaysMax ? <PerDay days={s.days} /> : <Lanes days={s.days} week={days > 1} since={s.since} />}
+      {nothing ? <p className="text-sm text-muted-foreground" data-testid="activity-time-empty">{!s.enabled ? T.recordingOff : s.since === null ? T.nothingYet : 'Nothing measured in this range yet.'}</p> : days > TIME_LEDGER.view.laneDaysMax ? <PerDay days={s.days} /> : <Lanes days={s.days} week={days > 1} since={s.since} />}
       {/* One "Details" holds the breakdowns, the worklog, how the app is used and the history. */}
       <Fold id="activity-time-details" label="Details">
         <div className="flex flex-col pt-1">

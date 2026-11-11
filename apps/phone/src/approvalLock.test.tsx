@@ -54,10 +54,10 @@ describe('approval lock (phone web)', () => {
     expect(answers()).toEqual(['allow']);
   });
 
-  it('medium risk: Cancel is the default focus and closes the sheet without answering', () => {
+  it('medium risk: the sheet title takes focus, and Cancel closes the sheet without answering', () => {
     show(perm('caution'));
     fireEvent.click(screen.getByTestId('allow'));
-    expect(document.activeElement).toBe(screen.getByTestId('allow-confirm-cancel'));
+    expect(document.activeElement).toBe(document.getElementById('allow-r1'));
     fireEvent.click(screen.getByTestId('allow-confirm-cancel'));
     expect(screen.queryByTestId('allow-confirm')).toBeNull();
     expect(answers()).toEqual([]);

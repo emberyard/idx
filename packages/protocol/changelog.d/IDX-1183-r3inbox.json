@@ -1,0 +1,11 @@
+{
+  "headline": "Inbox cards are two lines, and a keyboard answer stays put before the next card is selected.",
+  "improved": [
+    "An Inbox request is a title and one line of what it asks, with Deny and Allow on that line. The reason and the full command open when you expand the card.",
+    "A chat that failed sits in its own Failed list. The failure sentence is plain ink, and the Failed chip carries the red.",
+    "A reply waiting in the Inbox no longer repeats Needs you under the title. The field says Reply… and has a Send button."
+  ],
+  "fixed": [
+    "Answering an Inbox card from the keyboard keeps that card in place for the same settle time as a click, then moves the selection to the next card. The next card is not armed until you move onto it with the arrow keys."
+  ]
+}

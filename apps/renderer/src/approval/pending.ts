@@ -3,8 +3,11 @@ import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
 
 /**
  * ticket 1163: answers that have been pressed but not finished, keyed by permission id. The Low-risk Undo timer lives HERE, in a
- * module, not in a component: leaving the chat or the Inbox (unmounting the card) never drops the send and never sends it twice.
- * Undo before the timer ends cancels it, so nothing was ever sent. Once the answer has gone, nothing can be taken back.
+ * module, so it is never sent twice. Undo before the timer ends cancels it, so nothing was ever sent. Once the answer has gone,
+ * nothing can be taken back.
+ * ticket 1183 (R3-04): a countdown lives only while a card showing that request is on screen (`holdCountdown`) and the app is in front:
+ * the last card going away (leaving the chat or the Inbox), the window losing focus, or the request changing cancels it and sends
+ * nothing. Nothing is ever sent for a person who is not looking at what they pressed.
  */
 export type PendingState = 'undo' | 'sent' | 'failed';
 export type PendingDecision = 'allow' | 'deny' | 'always';
@@ -86,6 +89,32 @@ export function cancelUndo(id: string): 'cancelled' | 'too-late' | 'none' {
   return e.state === 'sent' && e.viaUndo ? 'too-late' : 'none';
 }
 
+const holds = new Map<string, number>();
+
+/**
+ * ticket 1183: a card showing request `id` is on screen. The returned release says it left; when the last one for that id leaves, a
+ * countdown for it is cancelled (nothing is sent). An answer already sent is not affected.
+ */
+export function holdCountdown(id: string): () => void {
+  holds.set(id, (holds.get(id) ?? 0) + 1);
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    const n = (holds.get(id) ?? 1) - 1;
+    if (n > 0) { holds.set(id, n); return; }
+    holds.delete(id);
+    cancelUndo(id);
+  };
+}
+
+/** ticket 1183: the app lost focus (or was hidden): every countdown stops and nothing is sent. Returns the ids that were cancelled. */
+export function cancelAllUndo(): string[] {
+  const ids = Object.values(usePending.getState().entries).filter((e) => e.state === 'undo').map((e) => e.id);
+  for (const id of ids) cancelUndo(id);
+  return ids;
+}
+
 /** Send now (the Undo window's button), or the timer ending. */
 export function sendPendingNow(id: string): void {
   const e = usePending.getState().entries[id];
@@ -102,5 +131,6 @@ export function resetPending(): void {
   for (const t of timers.values()) clearTimeout(t);
   timers.clear();
   senders.clear();
+  holds.clear();
   usePending.setState({ entries: {} });
 }

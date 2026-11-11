@@ -656,7 +656,11 @@ describe('IDX-1166 words', () => {
     expect(REVIEW.largeFiles).toBe(20);
     expect(REVIEW.largeLines).toBe(1500);
     expect(REVIEW.maxLinesShown).toBe(5000);
-    expect(REVIEW.checks).toMatchObject({ pollMs: 30_000, idlePollMs: 120_000, stopAfterMs: 6 * 60 * 60_000, maxPolled: 20, logLines: 120, logChars: 6000, failuresBeforeStop: 3 });
+    expect(REVIEW.checks).toMatchObject({ pollMs: 10_000, idlePollMs: 180_000, stopAfterMs: 6 * 60 * 60_000, maxPolled: 20, logLines: 120, logChars: 6000, failuresBeforeStop: 3 });
+    // One pull request at the fast rate (2 gh commands) plus the other 19 at the idle rate.
+    const hour = 60 * 60_000;
+    const worst = 2 * (hour / REVIEW.checks.pollMs) + (REVIEW.checks.maxPolled - 1) * 2 * (hour / REVIEW.checks.idlePollMs);
+    expect(worst).toBeLessThanOrEqual(1_500);
     expect(REVIEW.checkCommands).toBe('test|typecheck|lint|check|build');
     expect(REVIEW.generated).toEqual(['pnpm-lock.yaml', 'package-lock.json', 'yarn.lock', 'Cargo.lock', 'poetry.lock', '*.min.js', '*.map', 'dist/', 'build/', '__snapshots__/', '*.snap']);
   });

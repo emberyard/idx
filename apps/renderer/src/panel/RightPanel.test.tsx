@@ -1,6 +1,6 @@
 import { act, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { makeProject } from '../test/fixtures';
+import { makeProject, makeSession } from '../test/fixtures';
 import { getPreloadMock } from '../test/preloadMock';
 import { usePanelPopOut } from './panelPopOut';
 import { renderWithIdx } from '../test/render';
@@ -73,4 +73,22 @@ it('UX-39: clicking Changes in a chat with no changes keeps the panel open on th
   expect(screen.getByRole('tabpanel')).toHaveTextContent('No changes in this chat yet');
   expect(screen.queryByTestId('panel-rail')).toBeNull();
   expect(screen.getByRole('complementary', { name: 'Panel' })).toBeInTheDocument();
+});
+
+it('IDX-1183 r3: under 1200px the Chat tab says Writing while a reply is running', () => {
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1100 });
+  const views = { files: <p>files</p>, browser: <p>b</p>, diff: <p>d</p>, terminal: <p>t</p>, details: <p>e</p> };
+  renderWithIdx(
+    <AppShell topBar={<div>top</div>} sidebar={null} main={<div>chat</div>} panel={<RightPanel views={views} />} />,
+    { state: {
+      boot: { status: 'ready', error: null },
+      activeProjectId: 'p1',
+      projects: { p1: makeProject({ id: 'p1' }) },
+      activeSessionByProject: { p1: 's1' },
+      sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'working' }) },
+      rightPanel: { open: true, tab: 'files' },
+    } },
+  );
+  const back = screen.getByRole('button', { name: /Writing/ });
+  expect(back).toHaveAttribute('data-live', 'true');
 });

@@ -215,7 +215,7 @@ export function ChatsList() {
             renderRow={(row) => <ul key={row.project.id} aria-label={GLOSSARY.noProject} className="flex flex-col gap-px">
               <ChatRowView row={row} now={now} active={row.project.id === activeId} duplicate={(titleCount.get(chatTitle(row)) ?? 0) > 1} onOpen={() => void actions.openChat(row.project.id)} />
             </ul>} />
-        ) : rows.length - waiting > shown.length ? <ShowAllChats projectId={null} total={rows.length - waiting} /> : null}
+        ) : rows.length - waiting > shown.length ? <ShowAllChats projectId={null} total={rows.length - waiting} onExpand={() => { actions.setNav({ quickOpen: true }); setExtra(rows.length); }} /> : null}
       </Fold>
       {/* A quick chat waiting on you stays listed while the fold is closed. */}
       {!open && shown.length > 0 ? (

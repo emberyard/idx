@@ -115,7 +115,7 @@ function RewindNotice({ part }: { part: NoticePart }) {
       <span className="min-w-0 truncate font-normal text-foreground" title={part.title}>{part.title}</span>
       {part.detail ? <span className="shrink-0">· {part.detail}</span> : null}
       {other ? (
-        <Button size="sm" variant="quiet" title={part.linkLabel} onClick={() => void actions.openChat(other.projectId, other.id)}>{REWIND.copy.openOther} “{other.title}”</Button>
+        <Button size="sm" variant="quiet" data-rewind-from title={part.linkLabel} onClick={() => void actions.openChat(other.projectId, other.id)}>{REWIND.copy.fromLine(other.title)}</Button>
       ) : null}
     </div>
   );

@@ -61,7 +61,8 @@ it('ticket 456: the top bar New chat shows only while the sidebar is hidden; it 
   const { user, client, store } = renderWithIdx(ui);
   expect(screen.queryByRole('button', { name: 'New chat' })).toBeNull();
   await user.click(screen.getByRole('button', { name: 'Toggle sidebar' }));
-  await user.click(screen.getByRole('button', { name: 'New chat' }));
+  await user.click(screen.getByRole('button', { name: /More:/ }));
+  await user.click(screen.getByRole('menuitem', { name: 'New chat' }));
   expect(client.calls.map((c) => c.method)).not.toContain('session.quickStart');
   expect(store.getState().activeProjectId).toBeNull();
 });

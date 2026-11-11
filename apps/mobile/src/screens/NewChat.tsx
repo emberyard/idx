@@ -70,12 +70,37 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
         <ScrollView style={{ flex: 1, marginBottom: SPACE.sm + BIG + HAIRLINE + (keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm)) }} contentContainerStyle={st.page} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
           <Textarea style={st.field} value={text} onChangeText={setText}
             placeholder={A.firstMessagePlaceholder} accessibilityLabel={A.firstMessagePlaceholder} testID="first-message" />
-          <T style={[TYPE.footnote, st.cap, { color: c['muted-foreground'] }]}>{A.agent}</T>
-          <View style={st.chips} accessibilityLabel={A.agent}>
-            {agents.length === 0 ? <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{A.noAgents}</T> : agents.map((k) => (
-              <Chip key={k} on={agent === k} mark={k} label={AGENT_CHOICE_LABEL[k]} onPress={() => setKind(k)} testID={`agent-${k}`} />
-            ))}
-          </View>
+          {choices.length === 0 ? <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{A.noProjects}</T>
+            : choices.length > N.projectChipMax ? (
+              <>
+              <T style={[TYPE.footnote, st.cap, { color: c['muted-foreground'] }]}>{N.project}</T>
+              <View style={st.starters} accessibilityLabel={N.project}>
+                <Chip on label={(choices.find((p) => p.id === pid)?.quick ? GLOSSARY.noProject : choices.find((p) => p.id === pid)?.name) ?? N.project} onPress={() => setProjectsOpen((v) => !v)} testID="project-picker" />
+                {projectsOpen ? choices.map((p) => (
+                  <Chip key={p.id} on={pid === p.id} label={p.quick ? GLOSSARY.noProject : p.name} onPress={() => { setProjectId(p.id); setProjectsOpen(false); }} testID={`project-${p.id}`} />
+                )) : null}
+              </View>
+              </>
+            ) : (
+              <>
+              <T style={[TYPE.footnote, st.cap, { color: c['muted-foreground'] }]}>{N.project}</T>
+              <View style={st.chips} accessibilityLabel={N.project}>
+                {choices.map((p) => (
+                  <Chip key={p.id} on={pid === p.id} label={p.quick ? GLOSSARY.noProject : p.name} onPress={() => setProjectId(p.id)} testID={`project-${p.id}`} />
+                ))}
+              </View>
+              </>
+            )}
+          {agents.length === 0 ? <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{A.noAgents}</T> : agents.length === 1 ? null : (
+            <>
+              <T style={[TYPE.footnote, st.cap, { color: c['muted-foreground'] }]}>{A.agent}</T>
+              <View style={st.chips} accessibilityLabel={A.agent}>
+                {agents.map((k) => (
+                  <Chip key={k} on={agent === k} label={AGENT_CHOICE_LABEL[k]} onPress={() => setKind(k)} testID={`agent-${k}`} />
+                ))}
+              </View>
+            </>
+          )}
           {models.length > 0 ? (
             <>
               <T style={[TYPE.footnote, st.cap, { color: c['muted-foreground'] }]}>{V.model}</T>
@@ -99,27 +124,6 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
               <Chip key={t.id} on={text === t.text} label={t.label} onPress={() => setText(t.text)} testID={`template-${t.id}`} />
             ))}
           </View>
-          {choices.length === 0 ? <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{A.noProjects}</T>
-            : choices.length > N.projectChipMax ? (
-              <>
-              <T style={[TYPE.footnote, st.cap, { color: c['muted-foreground'] }]}>{N.project}</T>
-              <View style={st.starters} accessibilityLabel={N.project}>
-                <Chip on label={(choices.find((p) => p.id === pid)?.quick ? GLOSSARY.noProject : choices.find((p) => p.id === pid)?.name) ?? N.project} onPress={() => setProjectsOpen((v) => !v)} testID="project-picker" />
-                {projectsOpen ? choices.map((p) => (
-                  <Chip key={p.id} on={pid === p.id} label={p.quick ? GLOSSARY.noProject : p.name} onPress={() => { setProjectId(p.id); setProjectsOpen(false); }} testID={`project-${p.id}`} />
-                )) : null}
-              </View>
-              </>
-            ) : (
-              <>
-              <T style={[TYPE.footnote, st.cap, { color: c['muted-foreground'] }]}>{N.project}</T>
-              <View style={st.chips} accessibilityLabel={N.project}>
-                {choices.map((p) => (
-                  <Chip key={p.id} on={pid === p.id} label={p.quick ? GLOSSARY.noProject : p.name} onPress={() => setProjectId(p.id)} testID={`project-${p.id}`} />
-                ))}
-              </View>
-              </>
-            )}
           {error ? <RpcNote raw={error} testID="new-chat-error" /> : null}
         </ScrollView>
         <View style={[st.bottom, { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopColor: c.separator, backgroundColor: c.background, paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }]}>

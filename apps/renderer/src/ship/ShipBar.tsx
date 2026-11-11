@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { shortBranch } from '../chat/branchBadge';
 import { middle } from './model';
 import { PrChip } from './PrChip';
-import { failingRunIds, RerunLink, ShipAction, ShipSheets, FixStatus, useShipState } from './ShipParts';
+import { failingRunIds, ShipSheets, FixStatus, useShipState } from './ShipParts';
 import { ChecksList } from './ChecksList';
 import { registerShipBar, setChecksOpen } from './shipStore';
 
@@ -36,10 +36,6 @@ export function ShipBar({ sessionId }: { sessionId: string }) {
         {git ? <BranchChip branch={git.branch} /> : null}
         {git && git.ahead > 0 ? <span data-testid="ship-ahead" className="shrink-0 type-meta tabular-nums text-muted-foreground">{SHIP_UI.ahead(git.ahead)}</span> : null}
         {pr ? <PrChip sessionId={sessionId} pr={pr} checks={checks} onPress={() => setChecksOpen(sessionId, !ui.checksOpen)} expanded={ui.checksOpen} /> : null}
-        <span className="ml-auto flex shrink-0 items-center gap-2">
-          {state?.kind === 'pr-failing' ? <RerunLink sessionId={sessionId} /> : null}
-          {state ? <ShipAction sessionId={sessionId} state={state} fixSends={fixSends} /> : null}
-        </span>
       </div>
       {ui.checksOpen && pr ? <div data-testid="ship-checks" className="px-3 pb-2"><ChecksList checks={checks} /></div> : null}
       <FixStatus sessionId={sessionId} sentAt={ui.fixSentAt} held={review?.shipHold === true} tries={fixSends} />

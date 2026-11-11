@@ -1,0 +1,23 @@
+# IDX-1185 native screens. testID only. Needs the shots build (EXPO_PUBLIC_PHONE_SHOTS=1) or a paired Mac.
+appId: dev.emberyard.idx.phone
+---
+- launchApp
+- tapOn:
+    id: "tab-projects"
+- assertVisible:
+    id: "screen-projects"
+- swipe:
+    direction: DOWN
+    id: "projects-list"
+- assertVisible:
+    id: "screen-projects"
+- tapOn:
+    id: "tab-inbox"
+- tapOn:
+    id: "open-settings"
+- assertVisible:
+    id: "settings-usage"
+- tapOn:
+    id: "settings-usage"
+- assertVisible:
+    id: "screen-usage"

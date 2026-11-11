@@ -24,8 +24,6 @@ export interface RowDotFacts {
 }
 export interface RowDot { kind: GlyphKind; label: string; /** True when the dot means "this needs you". */ blocker: boolean }
 
-const QUIET: readonly GlyphKind[] = ['idle', 'done', 'unread'];
-
 export function rowDot(f: RowDotFacts): RowDot {
   const base = glyphFor(f.status === 'needs_you' ? 'idle' : f.status, f.unread); // ticket 755: the status word alone never says Needs you
   const look = lookOf(f.attn);
@@ -40,6 +38,7 @@ export function rowDot(f: RowDotFacts): RowDot {
   if (f.startFailed) return { kind: 'error', label: f.failedLabel, blocker: true };
   const kind = look.glyph;
   const label = f.attn.state === 'new_reply' ? ATTENTION_STATE.states.new_reply.word : base.label;
-  if (f.limitTip && QUIET.includes(kind)) return { kind: 'limit', label: f.limitTip, blocker: true };
+  // Ticket 1183 (R3-25): a plan limit is one fact (footer meter and header pill). It does not paint a dot on every chat row.
+  void f.limitTip;
   return { kind, label, blocker: false };
 }

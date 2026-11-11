@@ -152,26 +152,14 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
   const riskChipHint = tier === 'high' ? `${riskHint(permission)}. ${APPROVAL_FLOW.copy.highNote}` : riskHint(permission);
   const canAnswer = (state === 'idle' || state === 'failed') && !resuming;
 
-  const rowLine = variant === 'row' ? <RowHead permission={permission} now={age} showProject={showProject} /> : null;
+  const rowLine = variant === 'row' ? <RowHead permission={permission} now={age} showProject={showProject} showChip={!compact} /> : null;
+  const reasonLine = permission.held
+    ? <HeldLine held={permission.held} {...(variant === 'row' ? { className: 'mt-1' } : {})} />
+    : reasonText ? <p data-risk-reason={permission.risk?.level} title={riskHint(permission)} className="mt-1 text-sm text-muted-foreground">{reasonText}</p> : null;
+  const askLine = <RowCommand permission={permission} command={command} showAll={showAll} onShowAll={() => setShowAll((v) => !v)} className="mt-0 min-w-0 flex-1" expandable={!!reasonText || !!permission.held} />;
 
-  return (
-    <CardFrame ref={sectionRef} tier={tier} variant={variant} enter={enter} aria-label="Permission request" data-testid="approval-card" data-state={state}
-      data-permission-card={permission.sessionId} {...(variant === 'row' && active ? { 'data-selected': '' } : {})} {...(permission.risk ? { 'data-risk-level': permission.risk.level } : {})}>
-      {variant === 'full' ? <FrameHead tier={tier} title={title} hint={riskChipHint} /> : rowLine}
-      {variant === 'full' && note ? <p data-note className="mt-1 text-sm text-muted-foreground">{note}</p> : null}
-      {/* The consequence in one muted line. Low risk says nothing more than its chip and its title; a Bypass-held request says why it was held. */}
-      {permission.held ? <HeldLine held={permission.held} {...(variant === 'row' ? { className: 'mt-1' } : {})} />
-        : reasonText ? <p data-risk-reason={permission.risk?.level} title={riskHint(permission)} className="mt-1 text-sm text-muted-foreground">{reasonText}</p> : null}
-      {state === 'confirm' ? <p data-testid="approval-confirm" role="status" className="mt-3 text-sm font-medium text-foreground">{APPROVAL_FLOW.copy.confirmTitle}</p> : null}
-      {compact ? <RowCommand permission={permission} command={command} showAll={showAll} onShowAll={() => setShowAll((v) => !v)} />
-        : steps && command && plainStep ? <PlainCommand text={steps.steps[0]!.text} />
-        : steps && command ? <CommandSteps command={command} d={steps} held={heldSteps} expanded={unfold} /> : <PermissionBody permission={permission} />}
-      {permission.held ? null : bypass && variant === 'full' ? <p data-bypass-note className="mt-2 text-xs text-muted-foreground">{APPROVAL_CARD.copy.bypassNote(agent)}</p> : null}
-      {state === 'review' ? <p data-serious-title className="mt-3 text-sm font-medium text-foreground">{SERIOUS_APPROVAL.copy.title}</p> : null}
-
-      {/* The answer row: what the card offers on the left (quiet, only while the pointer or focus is on the card), Deny then Allow on the right. */}
-      {state === 'undo' ? (
-        <div data-testid="approval-undo-line" role="status" className="mt-3 flex w-full min-w-0 items-center justify-end gap-2">
+  const answerRow = state === 'undo' ? (
+        <div data-testid="approval-undo-line" role="status" className={cn('flex min-w-0 items-center justify-end gap-2', compact ? 'shrink-0' : 'mt-3 w-full')}>
           <span className="min-w-0 flex-1 text-sm text-muted-foreground">{APPROVAL_FLOW.copy.allowing(flow.secondsLeft(Date.now()))}</span>
           <Button size="sm" variant="secondary" data-testid="approval-undo" className={SLOT} onClick={flow.undo}>{APPROVAL_FLOW.copy.undo}</Button>
           <Button size="sm" data-testid="approval-send-now" className={SLOT} onClick={guardKeyboard(armed, flow.sendNow)}>{APPROVAL_FLOW.copy.sendNow} <Kbd keys={KEYS.allow} tone="on-primary" className={hint} /></Button>
@@ -180,7 +168,7 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
         <p data-testid="approval-sent" role="status" className="mt-3 text-right text-sm text-muted-foreground">{sentWord(flow.decision, resuming)}</p>
       ) : reason ? null : (
         // While the note box is open it carries the one Deny (Enter) and Close (Esc): a second Deny above it would send without the note.
-        <div data-answer-row className="mt-3 flex w-full min-w-0 items-center gap-2">
+        <div data-answer-row className={cn('flex min-w-0 items-center gap-2', compact ? 'shrink-0' : 'mt-3 w-full')}>
         <div data-permission-actions data-testid="approval-actions" className="flex min-w-0 shrink-0 items-center justify-end gap-2">
           {state === 'confirm' ? (
             <>
@@ -215,26 +203,54 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
             </div>
           ) : null}
         </div>
+      );
+
+  return (
+    <CardFrame ref={sectionRef} tier={tier} variant={variant} enter={enter} aria-label="Permission request" data-testid="approval-card" data-state={state}
+      data-layout={compact ? 'two-line' : undefined} data-permission-card={permission.sessionId} {...(variant === 'row' && active ? { 'data-selected': '' } : {})} {...(permission.risk ? { 'data-risk-level': permission.risk.level } : {})}>
+      {compact ? (
+        <div data-testid="inbox-two-line" className="flex flex-col gap-1">
+          {rowLine}
+          <div className="flex min-w-0 items-center gap-2">
+            {askLine}
+            <RiskChip permission={permission} />
+            {answerRow}
+          </div>
+          {showAll ? reasonLine : null}
+          {reason ? (
+            <ReasonBox label={`Tell ${agent} why, or what to do instead`} placeholder="e.g. Don't delete it, archive it instead" submitLabel={stopped ? STOPPED_ASK.copy.denyWhy : APPROVAL_FLOW.copy.deny}
+              onSubmit={(t) => flow.press('deny', { message: denyMessage(t) })} onClose={() => { setReason(false); refocusCard(sectionRef.current); }} />
+          ) : null}
+        </div>
+      ) : (
+        <>
+          {variant === 'full' ? <FrameHead tier={tier} title={title} hint={riskChipHint} /> : rowLine}
+          {variant === 'full' && note ? <p data-note className="mt-1 text-sm text-muted-foreground">{note}</p> : null}
+          {reasonLine}
+          {state === 'confirm' ? <p data-testid="approval-confirm" role="status" className="mt-3 text-sm font-medium text-foreground">{APPROVAL_FLOW.copy.confirmTitle}</p> : null}
+          {steps && command && plainStep ? <PlainCommand text={steps.steps[0]!.text} />
+            : steps && command ? <CommandSteps command={command} d={steps} held={heldSteps} expanded={unfold} /> : <PermissionBody permission={permission} />}
+          {permission.held ? null : bypass && variant === 'full' ? <p data-bypass-note className="mt-2 text-xs text-muted-foreground">{APPROVAL_CARD.copy.bypassNote(agent)}</p> : null}
+          {state === 'review' ? <p data-serious-title className="mt-3 text-sm font-medium text-foreground">{SERIOUS_APPROVAL.copy.title}</p> : null}
+          {answerRow}
+          {state === 'review' ? <p data-hold-hint className="mt-2 text-right type-caption text-muted-foreground">{SERIOUS_APPROVAL.copy.holdCaption}</p> : null}
+          {flow.error && state === 'failed' ? <p data-testid="approval-error" role="alert" className="mt-2 text-right text-sm text-error-foreground">{flow.error}</p> : null}
+          {flow.note ? <p data-testid="approval-note" role="status" className="mt-2 text-right text-sm text-muted-foreground">{flow.note}</p> : null}
+          {reason ? (
+            <ReasonBox label={`Tell ${agent} why, or what to do instead`} placeholder="e.g. Don't delete it, archive it instead" submitLabel={stopped ? STOPPED_ASK.copy.denyWhy : APPROVAL_FLOW.copy.deny}
+              onSubmit={(t) => flow.press('deny', { message: denyMessage(t) })} onClose={() => { setReason(false); refocusCard(sectionRef.current); }} />
+          ) : null}
+          {variant === 'full' ? <StoppedNote sessionId={permission.sessionId} /> : null}
+          {variant === 'full' && !stopped && state !== 'sent' && state !== 'undo' ? <AutoAllowNote at={permission.autoAllowAt} /> : null}
+          {variant === 'full' && hasDraft && state !== 'sent' ? <p data-testid="approval-composer-note" className="mt-2 text-right text-xs text-muted-foreground">{APPROVAL_FLOW.copy.composerNote}</p> : null}
+        </>
       )}
-      {state === 'review' ? <p data-hold-hint className="mt-2 text-right type-caption text-muted-foreground">{SERIOUS_APPROVAL.copy.holdCaption}</p> : null}
-      {flow.error && state === 'failed' ? <p data-testid="approval-error" role="alert" className="mt-2 text-right text-sm text-error-foreground">{flow.error}</p> : null}
-      {flow.note ? <p data-testid="approval-note" role="status" className="mt-2 text-right text-sm text-muted-foreground">{flow.note}</p> : null}
-
-      {reason ? (
-        <ReasonBox label={`Tell ${agent} why, or what to do instead`} placeholder="e.g. Don't delete it, archive it instead" submitLabel={stopped ? STOPPED_ASK.copy.denyWhy : APPROVAL_FLOW.copy.deny}
-          onSubmit={(t) => flow.press('deny', { message: denyMessage(t) })} onClose={() => { setReason(false); refocusCard(sectionRef.current); }} />
-      ) : null}
-
-      {/* Foot */}
-      {variant === 'full' ? <StoppedNote sessionId={permission.sessionId} /> : null}
-      {variant === 'full' && !stopped && state !== 'sent' && state !== 'undo' ? <AutoAllowNote at={permission.autoAllowAt} /> : null}
-      {variant === 'full' && hasDraft && state !== 'sent' ? <p data-testid="approval-composer-note" className="mt-2 text-right text-xs text-muted-foreground">{APPROVAL_FLOW.copy.composerNote}</p> : null}
     </CardFrame>
   );
 }
 
 /** Row form, line 1: project · CLI mark (only if not the default) · chat title · age since it started waiting. */
-function RowHead({ permission, now, showProject }: { permission: Permission; now: number; showProject: boolean }) {
+function RowHead({ permission, now, showProject, showChip = true }: { permission: Permission; now: number; showProject: boolean; showChip?: boolean }) {
   const session = useIdx((s) => s.sessions[permission.sessionId]);
   const project = useIdx((s) => (session ? s.projects[session.projectId]?.name : undefined));
   const waited = Math.max(0, (now || Date.now()) - permission.ts);
@@ -243,7 +259,7 @@ function RowHead({ permission, now, showProject }: { permission: Permission; now
       {showProject && project ? <span className="shrink-0 text-sm text-muted-foreground">{project}</span> : null}
       {session ? <CliMark session={session} /> : null}
       <span className="min-w-0 flex-1 truncate card-title">{session ? sessionLabel(session) : NEEDS_YOU.label}</span>
-      <RiskChip permission={permission} />
+      {showChip ? <RiskChip permission={permission} /> : null}
       <time data-testid="approval-row-age" className="shrink-0 text-sm tabular-nums text-muted-foreground transition-quick group-hover/row:opacity-0 group-has-[[data-row-menu]:focus-visible]/row:opacity-0">{formatAge(waited)}</time>
     </div>
   );
@@ -253,15 +269,15 @@ function RowHead({ permission, now, showProject }: { permission: Permission; now
  * Row form, line 3: what it asks. One mono line that gives up its MIDDLE when it does not fit ("pnpm --filter web test … --reporter=verbose":
  * the start says what it is, the end says how it ends), the whole text on hover (title) and, wrapped, in the expanded state (Show all).
  */
-function RowCommand({ permission, command, showAll, onShowAll }: { permission: Permission; command: string | null; showAll: boolean; onShowAll: () => void }) {
+function RowCommand({ permission, command, showAll, onShowAll, className, expandable }: { permission: Permission; command: string | null; showAll: boolean; onShowAll: () => void; className?: string; /** A reason or other detail is waiting behind Show all. */ expandable?: boolean }) {
   const text = command ?? toolSummary(permission.tool, permission.input);
   const flat = text.replace(/\s+/g, ' ').trim();
   const head = useRef<HTMLSpanElement>(null);
   const cut = useOverflowing([head], [flat, showAll]);
-  const long = text.includes('\n') || text.length > APPROVAL_CARD.collapsedChars / 3 || cut;
+  const long = expandable || text.includes('\n') || text.length > APPROVAL_CARD.collapsedChars / 3 || cut;
   const [start, end] = splitMiddle(flat);
   return (
-    <div data-command className="mt-1 flex min-w-0 items-start gap-2">
+    <div data-command className={cn('flex min-w-0 items-start gap-2', className)}>
       {showAll ? (
         <code data-testid="approval-command" data-clamped="false" className="min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere type-code text-foreground">{text}</code>
       ) : (

@@ -2433,7 +2433,7 @@ export const LAYOUT = {
    * IDX-1165 (wave 4): a Settings page is ONE column of this width (CSS px), centred, at every window size (IDX-1183 r2: 760; 880 was tried and put controls too far from their labels). The wide 1400 column (IDX-814) is gone:
    * it put a control about 1500 pt from its label. Under `settingsTopNavBelow` window px the nav is a Select at the top of the column.
    */
-  settingsColumnWidth: 760,
+  settingsColumnWidth: 720,
   /** IDX-1183: Activity and Projects are one centred column too (it was the whole window: 2400 px tables of 13 px text on a 4K screen); IDX-1183 r2: Activity is one 960 column of full-width cards. */
   activityColumnWidth: 960,
   projectsColumnWidth: 1280,
@@ -4308,8 +4308,8 @@ export const STOP_CONFIRM = {
 } as const;
 
 export const LIVE_STATUS = {
-  /** From this long without any signal from the agent the line says how long it has been quiet ("no output for 1m 05s"). R2-07: 60 s, so a fresh turn never shows it beside an equal elapsed time. */
-  signalAfterMs: 60_000,
+  /** IDX-1183 R3-35: past 30 s with no output the line adds the word "quiet" once. It does not repeat the clock. */
+  signalAfterMs: 30_000,
   /** From this long without output the line says so plainly and offers Stop beside it. */
   quietHintMs: 90_000,
   /**
@@ -4338,7 +4338,8 @@ export const LIVE_STATUS = {
     /** IDX-755: the same count and words as the Background work list and the header chip. */
     alsoRunning: (n: number): string => `${BACKGROUND_WORK.count(n)} in ${BACKGROUND_WORK.title}`,
     queued: (n: number): string => (n === 1 ? '1 message queued' : `${n} messages queued`),
-    lastOutput: (ago: string): string => `no output for ${ago}`,
+    /** The clock on the line is already the elapsed time. This word does not repeat it. */
+    lastOutput: (_ago: string): string => 'quiet',
     quiet: (ago: string): string => `No output for ${ago}, still working`,
     stop: 'Stop',
     stopTitle: 'Stop this turn',
@@ -9177,6 +9178,8 @@ export const REWIND = {
     noticeDetail: (time: string, files: number | null) => (files === null ? time : `${time} · ${files === 1 ? '1 file' : `${files} files`} restored`),
     noticeCodeOnly: (prompt: string) => `Restored files to before “${prompt}”`,
     noticeFrom: (title: string) => `Earlier chat kept: ${title}`,
+    /** IDX-1183 R3-03: the new chat links the source. The source title is not changed. */
+    fromLine: (title: string) => `From: ${title}`,
     noticeContinued: 'Continued from here in a new chat',
     openOther: 'Open',
   },
@@ -11344,8 +11347,11 @@ export const approvalRiskLine = (level: keyof typeof APPROVAL_RISK, reason: stri
 
 export const APPROVALS = {
   section: 'Approvals',
-  /** "If I don't answer within N seconds": 0 = Never. The default answer is the judge's. */
-  timeout: { defaultSec: 30, minSec: 5, maxSec: 120, never: 0, choices: [5, 10, 15, 30, 60, 90, 120, 0] as readonly number[] },
+  /**
+   * "If I don't answer within N seconds": 0 = Never. The default answer is the judge's. IDX-1183: unset reads as Never (was 30 s): nothing is
+   * answered for the person unless they chose it. The stored value is untouched; someone who picked a number keeps it.
+   */
+  timeout: { defaultSec: 0, minSec: 5, maxSec: 120, never: 0, choices: [5, 10, 15, 30, 60, 90, 120, 0] as readonly number[] },
   /** A CAUTION request is allowed on timeout only when no IDX window is focused AND this is on. Off by default. */
   cautionWhenAway: false,
   /** While CAUTION waits for the user to leave, the window state is looked at this often. */

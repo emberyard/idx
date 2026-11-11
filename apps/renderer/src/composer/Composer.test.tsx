@@ -22,10 +22,10 @@ const methods = (calls: { method: string }[]) => calls.map((c) => c.method).filt
 
 
 describe('Composer', () => {
-  it('an empty Claude chat offers the terminal from the composer menu', () => {
+  it('an empty Claude chat has no terminal icon on the message box', () => {
     const claude = makeProfile();
     renderWithIdx(<Composer />, { state: { activeProjectId: 'p1', activeSessionByProject: { p1: null }, projects: { p1: makeProject({ id: 'p1' }) }, profiles: [claude], draft: { model: null, mode: 'ask' as const, profileId: claude.id }, sessions: {}, messages: {} } });
-    expect(screen.getByTestId('empty-chat-menu')).toBeInTheDocument();
+    expect(screen.queryByTestId('empty-chat-menu')).toBeNull();
   });
   it('the header is always shown, so the composer does not take the context meter', () => {
     const ctx = makeMessage({ id: 'context:r', sessionId: 's1', role: 'system', parts: [{ type: 'context', usedTokens: 144_000, maxTokens: 200_000, percentage: 72 }] });

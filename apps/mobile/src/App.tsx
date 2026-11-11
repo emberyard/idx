@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { loadThemeChoice } from './theme';
 import { NavFrame } from './nav';
 import { AppState } from 'react-native';
@@ -50,10 +50,13 @@ function Paired({ host }: { host: PairedHost }) {
   useSavedLists(host.origin);
   const route = useApp((x) => x.route);
   const compat = useApp((x) => x.compat);
-  // IDX-746: a Mac this app cannot work with gets the update screen, not broken lists. Nothing is lost; Try again re-runs the handshake.
-  if (compat && compat.verdict !== 'ok') {
-    return <UpdateNeededScreen kind={compat.verdict === 'mac-too-old' ? 'macOld' : 'appOld'} hostVersion={compat.hostVersion} minVersion={featureSince('pair.native')} origin={host.origin}
-      onTryAgain={() => { useApp.setState({ compat: null }); conn.stop(); conn.start(); }} />;
+  // A Mac that is too old can still be read. The phone app being too old stays a wall.
+  const [readOnly, setReadOnly] = useState(false);
+  const macTooOld = compat?.verdict === 'mac-too-old';
+  if (compat && compat.verdict !== 'ok' && !(macTooOld && readOnly)) {
+    return <UpdateNeededScreen kind={macTooOld ? 'macOld' : 'appOld'} hostVersion={compat.hostVersion} minVersion={featureSince('pair.native')} origin={host.origin}
+      onTryAgain={() => { useApp.setState({ compat: null }); conn.stop(); conn.start(); }}
+      {...(macTooOld ? { onReadOnly: () => setReadOnly(true) } : {})} />;
   }
   const screen = (() => {
     switch (route.name) {

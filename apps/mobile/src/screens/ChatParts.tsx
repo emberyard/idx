@@ -4,7 +4,7 @@ import { parseMarkdown, splitFences, type Inline, type ListItem } from '@idx/pho
 import { PHONE_CHAT_V2 } from '@idx/protocol/config';
 import { HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { s } from '../ui';
-import { T, TextButton } from '../kit';
+import { Press, T, TextButton } from '../kit';
 import { Sheet } from '../chat/Sheet';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 
@@ -35,11 +35,11 @@ function Inlines({ items, color, style }: { items: Inline[]; color: string; styl
           const href = part.t === 'link' ? part.href : part.href;
           const label = part.t === 'link' ? part.s : part.href;
           return (
-            <T key={i} style={[TYPE.prose, st.link, { color: c.link }]} accessibilityRole="link" onPress={() => void Linking.openURL(href)}>{label}</T>
+            <T key={i} style={[TYPE.prose, st.link, { color: c.foreground }]} accessibilityRole="link" onPress={() => void Linking.openURL(href)}>{label}</T>
           );
         }
         return (
-          <T key={i} style={[TYPE.code, { color: c.link }]} accessibilityRole="link" onPress={() => void copyText(part.s)}>{part.s}</T>
+          <T key={i} style={[TYPE.code, st.link, { color: c.foreground }]} accessibilityRole="link" onPress={() => void copyText(part.s)}>{part.s}</T>
         );
       })}
     </T>
@@ -84,10 +84,13 @@ export function CodeBlock({ text, lang, open }: { text: string; lang?: string; o
       <View style={[st.codeHead, { borderBottomColor: c['well-border'] }]}>
         <T style={[TYPE.footnote, SEMIBOLD, s.grow, { color: c['well-muted'] }]} testID="code-lang">{label}{open ? ' …' : ''}</T>
         {every.length > 1 || wide ? (
-          <TextButton inline label={PHONE_NATIVE.chat.fullScreen} testID="code-full" onPress={() => setFull(true)} />
+          <Press onPress={() => setFull(true)} testID="code-full" label={PHONE_NATIVE.chat.fullScreen} style={st.inkHit}>
+            <T style={[TYPE.footnote, { color: c.foreground }]}>{PHONE_NATIVE.chat.fullScreen}</T>
+          </Press>
         ) : null}
-        <TextButton inline label={copied ? C.copied : C.copyCode} accessibilityLabel={C.copyCode} testID="code-copy"
-          onPress={() => { void copyText(text).then(() => setCopied(true)); }} />
+        <Press onPress={() => { void copyText(text).then(() => setCopied(true)); }} testID="code-copy" label={C.copyCode} style={st.inkHit}>
+          <T style={[TYPE.footnote, { color: c.foreground }]}>{copied ? C.copied : C.copyCode}</T>
+        </Press>
       </View>
       <View style={st.codeInner}>
         {lines.map((line, i) => (
@@ -105,7 +108,9 @@ export function CodeBlock({ text, lang, open }: { text: string; lang?: string; o
       {full ? <Sheet visible tall onClose={() => setFull(false)} testID="code-sheet">
         <View style={[st.sheetHead]}>
           <T style={[TYPE.headline, s.grow, { color: c['foreground-strong'] }]}>{label}</T>
-          <TextButton label={C.copyCode} onPress={() => void copyText(text)} testID="code-sheet-copy" />
+          <Press onPress={() => void copyText(text)} testID="code-sheet-copy" label={C.copyCode} style={st.inkHit}>
+            <T style={[TYPE.subhead, { color: c.foreground }]}>{C.copyCode}</T>
+          </Press>
         </View>
         <View style={[st.sheetWell, { backgroundColor: c.well, borderColor: c['well-border'] }]}>
           <T style={[TYPE.code, { color: c['well-foreground'] }]} selectable testID="code-sheet-text">{softBreaks(text)}</T>
@@ -142,27 +147,6 @@ function Table({ head, rows }: { head: Inline[][]; rows: Inline[][][] }) {
   const { c } = useTheme();
   const frame = useWindowDimensions().width - SPACE.lg * 2;
   const widths = columnWidths(head, rows);
-  const wide = widths.reduce((a, b) => a + b, 0) > frame;
-  // A wide grid hides the last column until a sideways scroll. On a phone each row becomes a record: the header is the label, the cell is the value, and nothing is cut off.
-  if (wide) {
-    return (
-      <View style={{ gap: SPACE.sm }} testID="md-table">
-        {rows.map((row, r) => (
-          <View key={r} style={[st.record, { backgroundColor: c.card, borderColor: c.separator }]}>
-            {widths.map((_, i) => {
-              const name = head[i]?.map((part) => ('s' in part ? part.s : part.href)).join('') ?? '';
-              return (
-                <View key={i} style={st.recordRow}>
-                  <T style={[TYPE.footnote, st.recordLabel, { color: c['muted-foreground'] }]}>{name}</T>
-                  <View style={s.grow}><Inlines items={row[i] ?? []} color={c.foreground} /></View>
-                </View>
-              );
-            })}
-          </View>
-        ))}
-      </View>
-    );
-  }
   const line = (cells: Inline[][], header: boolean, key: string, last = false) => (
     <View key={key} style={[st.tr, { borderBottomColor: c.separator, borderBottomWidth: last ? 0 : HAIRLINE, backgroundColor: header ? c.muted : 'transparent' }]}>
       {widths.map((w, i) => (
@@ -173,7 +157,7 @@ function Table({ head, rows }: { head: Inline[][]; rows: Inline[][][] }) {
     </View>
   );
   return (
-    <View style={[st.table, { backgroundColor: c.card, width: frame }]} testID="md-table">
+    <View style={[st.table, { backgroundColor: c.card, width: frame }]} testID="md-table-grid">
       <ScrollView horizontal showsHorizontalScrollIndicator style={{ width: frame }}>
         <View>
           {line(head, true, 'h')}
@@ -227,6 +211,7 @@ const st = StyleSheet.create({
   recordRow: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.md },
   recordLabel: { width: SPACE.xxl * 2 + SPACE.lg },
   link: { textDecorationLine: 'underline' },
+  inkHit: { minHeight: HIT, justifyContent: 'center', paddingHorizontal: SPACE.xs },
   sheetHead: { flexDirection: 'row', alignItems: 'center' },
   sheetWell: { borderRadius: RADIUS.control, borderWidth: HAIRLINE, padding: SPACE.md },
   diffRow: { flexDirection: 'row', alignItems: 'flex-start' },
