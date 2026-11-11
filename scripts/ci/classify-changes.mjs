@@ -55,6 +55,7 @@ export const LIGHT_PACKAGES = [
   ['packages/adapter-grok/', '@idx/adapter-grok'],
   ['packages/adapter-kimi/', '@idx/adapter-kimi'],
   ['packages/adapter-opencode/', '@idx/adapter-opencode'],
+  ['packages/link/', '@idx/link'],
   ['packages/mcp/', '@idx/mcp'],
   ['packages/phone-core/', '@idx/phone-core'],
   ['packages/protocol/', '@idx/protocol'],
