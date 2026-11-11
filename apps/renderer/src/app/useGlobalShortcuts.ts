@@ -4,7 +4,7 @@ import { openReport } from '../obs/obs';
 import { useShortcuts } from '../keys/shortcuts';
 import { useAskStop, useRequestStop } from '../composer/useRequestStop';
 import { useActions, useIdxStore } from '../store/context';
-import { ABOUT, CHAT_ACTIONS, CHAT_STOP, DATA_REMOVAL, DOCK_MENU, GUIDE, PANEL_MENU, PROJECT_MENU, RENDERER, OBSERVABILITY, WHATS_NEW } from '#config';
+import { ABOUT, CHAT_ACTIONS, CHAT_STOP, DATA_REMOVAL, DOCK_MENU, GUIDE, PANEL_MENU, PROJECT_MENU, LAYOUT, RENDERER, OBSERVABILITY, WHATS_NEW } from '#config';
 import { VIEW_WINDOW } from '@idx/protocol/config-desktop';
 import { placeTargets, runProjectRow } from '../shell/placeMenu';
 import { useClosingHelp } from '../chat/stopChat';
@@ -12,6 +12,7 @@ import { openWhatsNew } from '../shell/WhatsNew';
 import { openYantraPicker } from '../yantra-import/YantraPicker';
 import { preload } from '../host/preload';
 import { adjacentStop, walkOrder } from '../sidebar/chatOrder';
+import { clamp, defaultPanelWidth, panelBounds, panelPlacement, sidebarBounds, sidebarWidthFor } from '../shell/layout';
 import { waitingCount } from '../store/needsYou';
 import { selectActiveSessionId, stripOrder } from '../store/selectors';
 import { useOverlayStore } from '../ui/overlay';
@@ -117,6 +118,15 @@ export function useGlobalShortcuts() {
     return () => { off(); window.removeEventListener('keyup', up, true); };
   }, [store]);
   /** ticket 339 / 1183 (R2A2): previous/next chat in the order the sidebar shows: the Needs you group first, then "This project" (pinned, then recent), wrapping at the ends. */
+  const nudgeSize = (part: 'sidebar' | 'panel', dir: 1 | -1) => {
+    const st = store.getState();
+    const w = window.innerWidth;
+    const side = sidebarWidthFor(st.sizes.sidebar, w);
+    if (part === 'sidebar') { if (st.sidebarOpen && w >= LAYOUT.sidebar.narrowBelow) actions.resize('sidebar', clamp(side + dir * LAYOUT.handleNudge, sidebarBounds())); return; }
+    if (!st.rightPanel.open || panelPlacement(w) !== 'dock') return;
+    const b = panelBounds(w, st.sidebarOpen ? side : 0);
+    actions.resize('panel', clamp((st.sizes.panel ?? defaultPanelWidth(w, st.sidebarOpen ? side : 0)) + dir * LAYOUT.handleNudge, b));
+  };
   const cycleSession = (dir: 1 | -1) => {
     const st = store.getState();
     const next = adjacentStop(walkOrder(st, st.activeProjectId, Date.now()), selectActiveSessionId(st), dir);
@@ -246,6 +256,11 @@ export function useGlobalShortcuts() {
       if (id && s) void actions.setPinned(id, !s.pinned);
     },
     'archive.go': () => actions.openArchive(),
+    // ticket 1183 (R2A2, UX-60): keyboard resizing without Tab stops on the handles.
+    'sidebar.wider': () => nudgeSize('sidebar', 1),
+    'sidebar.narrower': () => nudgeSize('sidebar', -1),
+    'panel.wider': () => nudgeSize('panel', 1),
+    'panel.narrower': () => nudgeSize('panel', -1),
     'region.next': () => { stepRegion(1); },
     'region.prev': () => { stepRegion(-1); },
     'session.prev': () => cycleSession(-1),

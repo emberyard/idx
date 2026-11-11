@@ -2077,8 +2077,9 @@ export const CHAT_ACTIONS = {
   forkTo: { label: 'Fork to another CLI\u2026', on: ['header', 'sidebar', 'palette'] },
   retry: { label: 'Retry last answer', command: 'chat-retry', on: ALL_SURFACES },
   rewind: { label: 'Rewind\u2026', command: 'chat-rewind', on: ALL_SURFACES },
-  stop: { label: 'Stop chat', command: 'chat-stop', on: ALL_SURFACES },
-  archive: { label: 'Archive chat', shortcut: 'session.archive', on: ALL_SURFACES },
+  // ticket 1183 (R2A2, UX-23): one idea, two verbs: Archive (hide, restorable) and Stop (end the process); the row says no "chat" (the menu is the chat's). "Put away" (hide until it replies) is left: it is the snooze engine, a third meaning the owner decides on.
+  stop: { label: 'Stop', command: 'chat-stop', on: ALL_SURFACES },
+  archive: { label: 'Archive', shortcut: 'session.archive', on: ALL_SURFACES },
   showTerminal: { label: 'Show terminal', on: ['header', 'sidebar', 'palette'] },
   showChat: { label: 'Show chat', on: ['header', 'sidebar', 'palette'] },
   popOut: { label: ACTION_COPY.popOut, shortcut: 'view.popOut', on: ALL_SURFACES },
@@ -7448,6 +7449,11 @@ export const SHORTCUTS = [
   { id: 'archive.go', keys: ['ctrl+mod+a'], label: 'Archive', scope: 'app' },
   { id: 'region.next', keys: ['f6'], label: 'Next area (sidebar, chat, message box, panel)', scope: 'app' },
   { id: 'region.prev', keys: ['shift+f6'], label: 'Previous area', scope: 'app' },
+  // ticket 1183 (R2A2, UX-60): the resize handles are not Tab stops (they took focus with no ring, two dead Tabs per cycle), so resizing by keyboard is these keys; a click on a handle still lets the arrow keys nudge it.
+  { id: 'sidebar.wider', keys: ['ctrl+mod+right'], label: 'Make the sidebar wider', scope: 'app' },
+  { id: 'sidebar.narrower', keys: ['ctrl+mod+left'], label: 'Make the sidebar narrower', scope: 'app' },
+  { id: 'panel.wider', keys: ['ctrl+mod+shift+left'], label: 'Make the right panel wider', scope: 'app' },
+  { id: 'panel.narrower', keys: ['ctrl+mod+shift+right'], label: 'Make the right panel narrower', scope: 'app' },
   // IDX-217: chat columns (2-3 chats of the project side by side on a wide window). ⌥⌘C, ⌥⌘← and ⌥⌘→ were free in the app and are not
   // macOS-wide shortcuts. Opening a chat in a column from the keyboard: ⇧↵ in ⌘K / ⌘P (palette.openInColumn); ⌘W closes the focused column.
   { id: 'column.new', keys: ['mod+alt+c'], label: 'New chat in a new column', scope: 'app', menu: 'chat', menuLabel: 'New Chat in New Column', command: 'new-column' },
@@ -7582,7 +7588,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'composer.focus': G('chat'), 'chat.width': G('chat'), 'folds.expandAll': G('chat'), 'folds.collapseAll': G('chat'), 'detail.cycle': G('chat'), 'session.rename': G('chat'), 'session.fork': G('chat'), 'session.archive': G('chat'),
   'answer.copy': G('chat'), 'shell.runLast': G('chat'), 'session.copyTranscript': G('chat'), 'transcript.find': G('chat', true), 'transcript.jumpLatest': G('chat'), 'transcript.prevPrompt': G('chat'), 'transcript.nextPrompt': G('chat'),
   'attention.next': G('project'), 'project.prev': G('project'), 'project.next': G('project'), 'project.quickSwitch': G('project'), 'project.recent': G('project'), 'project.recentBack': G('project'), 'session.prev': G('project'),
-  'history.back': G('project'), 'history.forward': G('project'), 'session.next': G('project'), 'session.pin': G('project'), 'archive.go': G('project'), 'region.next': G('everywhere'), 'region.prev': G('everywhere'), 'column.new': G('chat'), 'column.prev': G('project'), 'column.next': G('project'), 'sidebar.moveUp': G('project'), 'sidebar.moveDown': G('project'), 'tab.moveLeft': G('project'), 'tab.moveRight': G('project'), 'project.switch': G('project', true), 'view.zoomReset': G('windows'), 'view.zoomIn': G('windows', true),
+  'history.back': G('project'), 'history.forward': G('project'), 'session.next': G('project'), 'session.pin': G('project'), 'archive.go': G('project'), 'sidebar.wider': G('windows'), 'sidebar.narrower': G('windows'), 'panel.wider': G('windows'), 'panel.narrower': G('windows'), 'region.next': G('everywhere'), 'region.prev': G('everywhere'), 'column.new': G('chat'), 'column.prev': G('project'), 'column.next': G('project'), 'sidebar.moveUp': G('project'), 'sidebar.moveDown': G('project'), 'tab.moveLeft': G('project'), 'tab.moveRight': G('project'), 'project.switch': G('project', true), 'view.zoomReset': G('windows'), 'view.zoomIn': G('windows', true),
   'view.zoomOut': G('windows', true), 'view.fullscreen': G('windows', true),
   'composer.send': G('chat'), 'composer.sendNow': G('chat'), 'composer.redirect': G('chat'), 'composer.newline': G('chat'), 'composer.history': G('chat'), 'composer.cycleMode': G('chat'), 'composer.acceptNextStep': G('chat'), 'composer.clearDraft': G('chat'), 'composer.clearCtrlC': G('chat'), 'composer.historySearch': G('chat'),
   'composer.mention': G('chat'), 'composer.shellMode': G('chat'), 'composer.stash': G('chat'), 'composer.editor': G('chat'), 'composer.model': G('chat'), 'composer.command': G('chat'), 'composer.menu': G('chat'), 'rewind.open': G('chat'),

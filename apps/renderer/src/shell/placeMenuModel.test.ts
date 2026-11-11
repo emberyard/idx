@@ -5,6 +5,7 @@ import { useLabsStore } from '../store/labs';
 import { makeProject } from '../test/fixtures';
 import { findMenuEntry, type MenuEntry, topRows } from '../ui';
 import { rememberGrokModels } from '../store/grokStart';
+import { AppWindow, ExternalLink } from 'lucide-react';
 import { leafRows, placeMenu, projectPaletteRows, runProjectRow } from './placeMenu';
 
 const actions = () => ({
@@ -98,5 +99,16 @@ describe('IDX-236: Background agents… in the project menu', () => {
     setLab('limited', ['other']); expect(has(folder)).toBe(true); expect(has(sandbox)).toBe(true);
     setLab('off'); expect(has(folder)).toBe(true);
     useLabsStore.setState({ snapshot: null, load: 'loading' });
+  });
+});
+
+describe('IDX-1183 (R2A2, R2-25): the project menu does not draw two different commands with one icon', () => {
+  it('Open in new window (app window), Move to window and Open in (square arrow out) each have their own icon', () => {
+    const top = placeMenu(folder, actions(), { ...everything, openIn: () => [{ kind: 'item', id: 'open-in', label: 'Open in', icon: ExternalLink, onSelect: () => undefined }] as MenuEntry[] }).filter((e): e is Extract<MenuEntry, { kind: 'item' }> => e.kind === 'item');
+    const icon = (id: string) => top.find((e) => e.id === id)?.icon;
+    expect(icon('new-window')).toBe(AppWindow);
+    expect(icon('open-in')).toBe(ExternalLink);
+    const icons = ['new-window', 'move-to-window', 'open-in'].map(icon);
+    expect(new Set(icons).size).toBe(icons.length);
   });
 });

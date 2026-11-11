@@ -200,7 +200,7 @@ describe('Sidebar (ticket 66): Quick chats', () => {
     fireEvent.contextMenu(row);
     const labels = (await screen.findAllByRole('menuitem')).map((m) => m.textContent ?? '');
     // ticket 529: a chat with no project gets the chat menu (never "Archive project" / "Discard sandbox"), plus Move to a project…
-    expect(labels.some((t) => t.startsWith('Archive chat'))).toBe(true);
+    expect(labels.some((t) => t.startsWith('Archive'))).toBe(true);
     expect(labels.some((t) => /Discard sandbox|Archive project/.test(t))).toBe(false);
     await user.click(screen.getByRole('menuitem', { name: /^Move to a project/ }));
     expect(pm().pickFolder).toHaveBeenCalledWith(expect.objectContaining({ purpose: 'keep' }));
