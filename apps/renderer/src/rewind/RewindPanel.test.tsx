@@ -181,7 +181,10 @@ describe('IDX-227 entry points', () => {
     open(null);
     const panel = await screen.findByTestId('rewind-panel');
     expect(panel).toHaveAttribute('data-anchored', 'composer');
-    expect(panel.style.bottom).toBe('108px'); // 600 (host bottom) - 500 (slot top) + 8
+    // IDX-1164 (K6): the panel is a Popover anchored to the box slot, opening upward, so it sits above the slot and the Popover keeps it clear of it (no inline `bottom` any more).
+    const pop = panel.closest('[data-kit="popover"]') as HTMLElement;
+    expect(pop).not.toBeNull();
+    expect(Number.parseFloat(pop.style.top)).toBeLessThanOrEqual(500);
     spy.mockRestore();
   });
 

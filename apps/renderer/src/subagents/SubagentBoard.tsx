@@ -32,7 +32,7 @@ function BoardChat({ session, now, report }: { session: Session; now: number; re
         <h3 className="min-w-16 flex-1 truncate group-label text-muted-foreground">{sessionLabel(session)}</h3>
         <CliMark session={session} always surface="panel" />
         <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{running > 0 ? SUBAGENT_BOARD.copy.running(running) : `updated ${formatAge(Math.max(0, now - at))}`}</span>
-        <Button size="xs" variant="ghost-muted" onClick={() => void actions.openChat(session.projectId, session.id)}>{SUBAGENT_BOARD.copy.openChat}</Button>
+        <Button size="sm" variant="quiet" onClick={() => void actions.openChat(session.projectId, session.id)}>{SUBAGENT_BOARD.copy.openChat}</Button>
       </header>
       <div className="flex min-w-0 flex-col px-1">
         {rows.map((r) => (
@@ -72,7 +72,7 @@ export function SubagentBoard() {
         <h2 className="card-title">{SUBAGENT_BOARD.copy.title}</h2>
         <span data-board-total className="text-xs tabular-nums text-muted-foreground">{SUBAGENT_BOARD.copy.running(total)}</span>
         <span className="flex-1" />
-        <Button size="xs" variant="ghost-muted" onClick={() => useSubagentBoard.getState().set(false)}>{SUBAGENT_BOARD.copy.close}</Button>
+        <Button size="sm" variant="quiet" onClick={() => useSubagentBoard.getState().set(false)}>{SUBAGENT_BOARD.copy.close}</Button>
       </div>
       <p className="px-3 text-xs text-muted-foreground">{SUBAGENT_BOARD.copy.hint} {SUBAGENT_BOARD.copy.scopeNote}</p>
       {front ? <ChildrenBoard mainId={front} /> : null}

@@ -65,7 +65,7 @@ export function OutputView({ call, live }: { call: ToolCall; live: boolean; chat
         <p data-testid="output-summary" className="text-sm text-muted-foreground wrap-anywhere">{command ? <span className="type-code-inline">{command}</span> : toolSummary(call.name, call.input, (p) => projectRelative(root, p))}</p>
       </Header>
       {facts.failing ? <p data-testid="output-failing" className="rounded-md border border-well-border bg-well px-2 py-1.5 type-code text-danger-text wrap-anywhere">{facts.failing}</p> : null}
-      {markdown ? <Button size="xs" variant="outline" className="self-start" aria-pressed={plain} onClick={() => setPlain(!plain)}>{plain ? DETAILS.copy.formatted : DETAILS.copy.rawText}</Button> : null}
+      {markdown ? <Button size="sm" variant="secondary" className="self-start" aria-pressed={plain} onClick={() => setPlain(!plain)}>{plain ? DETAILS.copy.formatted : DETAILS.copy.rawText}</Button> : null}
       {markdown && !plain ? <div data-output-markdown className="min-w-0"><Markdown text={text} /></div> : <LinesViewer text={text} failed={failed} saveAs={saveName(call)} running={running} />}
     </div>
   );
@@ -87,8 +87,8 @@ export function DiffItemView({ call, chat }: { call: ToolCall; chat?: string | u
       <Header title={rel} facts={facts}
         status={counts ? <span data-counts className="tabular-nums"><span className="text-ok-text">+{counts.add}</span>{counts.del > 0 ? <span className="ml-1 text-diff-del">−{counts.del}</span> : null}</span> : null} />
       <div className="flex flex-wrap items-center gap-1.5">
-        {path ? <Button size="xs" variant="ghost-muted" onClick={() => editor.open(path)}><Code />{DETAILS.copy.diff.openEditor}</Button> : null}
-        {path ? <Button size="xs" variant="ghost-muted" onClick={() => void copyText(path, 'the path')}><Copy />{DETAILS.copy.diff.copyPath}</Button> : null}
+        {path ? <Button size="sm" variant="quiet" onClick={() => editor.open(path)}><Code />{DETAILS.copy.diff.openEditor}</Button> : null}
+        {path ? <Button size="sm" variant="quiet" onClick={() => void copyText(path, 'the path')}><Copy />{DETAILS.copy.diff.copyPath}</Button> : null}
         {path && chat ? <OpenChip item={{ kind: 'file', id: path }} label={FILE_OPEN.copy.chipTitle(rel)}><Eye aria-hidden />{DETAILS.copy.open}</OpenChip> : null}
       </div>
       {failed && call.output ? <p className="text-xs text-danger-text wrap-anywhere">{call.output.split('\n')[0]}</p> : null}
@@ -115,8 +115,8 @@ export function PlanView({ call, live }: { call: ToolCall; live: boolean }) {
         <>
           <div data-testid="plan-body" className="text-sm"><Markdown text={plan} /></div>
           <div className="flex gap-1.5">
-            <Button size="xs" variant="ghost-muted" onClick={() => void copyText(plan, 'the plan')}><Copy />{DETAILS.copy.plan.copy}</Button>
-            <Button size="xs" variant="ghost-muted" onClick={() => void saveCopy('plan.md', plan)}><Download />{DETAILS.copy.saveCopy}</Button>
+            <Button size="sm" variant="quiet" onClick={() => void copyText(plan, 'the plan')}><Copy />{DETAILS.copy.plan.copy}</Button>
+            <Button size="sm" variant="quiet" onClick={() => void saveCopy('plan.md', plan)}><Download />{DETAILS.copy.saveCopy}</Button>
           </div>
         </>
       ) : <p className="text-xs text-muted-foreground">{status === 'running' ? DETAILS.copy.starting : DETAILS.copy.plan.empty}</p>}

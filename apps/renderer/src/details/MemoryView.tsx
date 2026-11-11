@@ -5,7 +5,7 @@ import type { ContextEntry, ContextRecord, ForkLinks } from '../host/rpc';
 import { relativeAge } from '../lib/format';
 import { errorMessage } from '../lib/useAsync';
 import { useActions, useClient, useIdxStore } from '../store/context';
-import { Button, IconButton, Segmented, toast } from '../ui';
+import { Button, IconButton, Segmented, Textarea, TextLink, toast, Truncate } from '../ui';
 
 type Scope = 'chat' | 'project';
 
@@ -29,8 +29,7 @@ function ForkLinksRow({ sessionId, projectId, nonce }: { sessionId: string; proj
     <ul data-fork-links className="flex flex-col gap-0.5">
       {peers.map((x) => (
         <li key={`${x.dir}:${x.sessionId}`}>
-          <button type="button" data-fork-link={x.dir} data-fork-peer={x.sessionId} onClick={() => open(x.sessionId)}
-            className="min-w-0 truncate text-left text-xs text-foreground underline decoration-muted-foreground/50 hover:decoration-current focus-ring" title={x.label}>{x.label}</button>
+          <TextLink tone="inherit" data-fork-link={x.dir} data-fork-peer={x.sessionId} onClick={() => open(x.sessionId)} className="block max-w-full type-meta"><Truncate text={x.label} className="block" /></TextLink>
         </li>
       ))}
     </ul>
@@ -80,10 +79,9 @@ function Line({ e, chatTitle, onChanged }: { e: ContextEntry; chatTitle?: string
     <li data-memory-entry={e.id} data-kind={e.kind} data-origin={e.origin} data-pinned={e.pinned || undefined} className="group flex items-start gap-2 py-1.5">
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         {editing ? (
-          <textarea aria-label={CHAT_MEMORY.copy.edit} autoFocus value={draft} rows={3} maxLength={CHAT_MEMORY.appendMaxChars}
+          <Textarea aria-label={CHAT_MEMORY.copy.edit} autoFocus value={draft} rows={3} maxLength={CHAT_MEMORY.appendMaxChars}
             onChange={(ev) => setDraft(ev.target.value)}
-            onKeyDown={(ev) => { if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); save(); } else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); setEditing(false); setDraft(e.text); } }}
-            className="w-full rounded-lg border border-field-border bg-background px-2 py-1 text-sm text-foreground focus-ring" />
+            onKeyDown={(ev) => { if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); save(); } else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); setEditing(false); setDraft(e.text); } }} />
         ) : (
           <span data-memory-text className="min-w-0 whitespace-pre-wrap break-words text-sm text-foreground">{e.text}</span>
         )}
@@ -96,21 +94,21 @@ function Line({ e, chatTitle, onChanged }: { e: ContextEntry; chatTitle?: string
         </span>
         {editing ? (
           <span className="flex gap-1 pt-1">
-            <Button size="xs" onClick={save}>{CHAT_MEMORY.copy.save}</Button>
-            <Button size="xs" variant="ghost-muted" onClick={() => { setEditing(false); setDraft(e.text); }}>{CHAT_MEMORY.copy.cancel}</Button>
+            <Button size="sm" onClick={save}>{CHAT_MEMORY.copy.save}</Button>
+            <Button size="sm" variant="quiet" onClick={() => { setEditing(false); setDraft(e.text); }}>{CHAT_MEMORY.copy.cancel}</Button>
           </span>
         ) : null}
       </div>
       {!editing ? (
         <span className="flex shrink-0 items-center">
           {e.source.messageId ? (
-            <IconButton label={CHAT_MEMORY.copy.showSource} size="xs" variant="ghost-muted" data-memory-goto
+            <IconButton label={CHAT_MEMORY.copy.showSource} size="xs" variant="quiet" data-memory-goto
               onClick={() => void actions.revealMessage({ projectId: e.projectId, sessionId: e.sessionId, messageId: e.source.messageId!, ts: e.source.ts })}><ExternalLink /></IconButton>
           ) : null}
-          <IconButton label={e.pinned ? CHAT_MEMORY.copy.unpin : CHAT_MEMORY.copy.pin} size="xs" variant="ghost-muted" aria-pressed={e.pinned} data-memory-pin
+          <IconButton label={e.pinned ? CHAT_MEMORY.copy.unpin : CHAT_MEMORY.copy.pin} size="xs" variant="quiet" aria-pressed={e.pinned} data-memory-pin
             onClick={() => void call(() => client.call('context.update', { entryId: e.id, pinned: !e.pinned }))}>{e.pinned ? <PinOff /> : <Pin />}</IconButton>
-          <IconButton label={CHAT_MEMORY.copy.edit} size="xs" variant="ghost-muted" data-memory-edit onClick={() => { setDraft(e.text); setEditing(true); }}><Pencil /></IconButton>
-          <IconButton label={CHAT_MEMORY.copy.remove} size="xs" variant="ghost-muted" data-memory-delete
+          <IconButton label={CHAT_MEMORY.copy.edit} size="xs" variant="quiet" data-memory-edit onClick={() => { setDraft(e.text); setEditing(true); }}><Pencil /></IconButton>
+          <IconButton label={CHAT_MEMORY.copy.remove} size="xs" variant="quiet" data-memory-delete
             onClick={() => void call(async () => { await client.call('context.remove', { entryId: e.id }); toast({ title: CHAT_MEMORY.copy.removed }); })}><Trash2 /></IconButton>
         </span>
       ) : null}
@@ -148,7 +146,7 @@ export function MemoryView({ sessionId, projectId }: { sessionId: string; projec
     <div data-testid="memory-view" data-scope={scope} className="flex flex-col gap-3 p-3">
       <div className="flex items-start gap-2">
         <p className="min-w-0 flex-1 text-xs text-muted-foreground">{CHAT_MEMORY.copy.tip}</p>
-        <IconButton label={CHAT_MEMORY.copy.refresh} size="xs" variant="ghost-muted" data-memory-refresh onClick={refresh}><RefreshCw /></IconButton>
+        <IconButton label={CHAT_MEMORY.copy.refresh} size="xs" variant="quiet" data-memory-refresh onClick={refresh}><RefreshCw /></IconButton>
       </div>
       <ForkLinksRow sessionId={sessionId} projectId={projectId} nonce={nonce} />
       <Segmented<Scope> label={CHAT_MEMORY.copy.title} value={scope} onValueChange={setScope}

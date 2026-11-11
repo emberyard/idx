@@ -1,13 +1,6 @@
 {
   "rewind/RewindPanel.tsx": {
-    "deprecated-variant": 4,
-    "hand-card": 1,
-    "hand-dialog": 1,
     "hand-menu": 1,
     "raw-button": 1
-  },
-  "rewind/SnapshotRestore.tsx": {
-    "deprecated-variant": 7,
-    "xs-outside-row": 1
   }
 }
