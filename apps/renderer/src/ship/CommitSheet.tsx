@@ -1,11 +1,11 @@
 import { REVIEW, SHIP_UI } from '@idx/protocol/config-review';
 import type { CommitPlan, CommitPlanFile, SecretFinding } from '@idx/protocol/schemas';
 import { CircleAlert, ShieldAlert } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { cn } from '../lib/cn';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
-import { Button, Check, Input, Radio, Skeleton, toast } from '../ui';
+import { Button, Check, Input, Radio, Skeleton } from '../ui';
 import { ShipConfirm } from './ShipConfirm';
 import { isPlanRefusal } from './planRefusal';
 import { closeSheet, refreshShip, replan, setCommitted, useShipUi } from './shipStore';
@@ -85,6 +85,9 @@ function SheetBody({ sessionId, plan }: { sessionId: string; plan: CommitPlan })
   const toggle = (p: string): void => setTicked((cur) => { const n = new Set(cur); if (!n.delete(p)) n.add(p); return n; });
   const add = chosen.reduce((n, f) => n + f.add, 0);
   const del = chosen.reduce((n, f) => n + f.del, 0);
+  const filesLine = `Files: ${chosen.length} (+${add} −${del})`;
+  // The host drafts the line from the files that start ticked. Unticking rewrites that one line and leaves the rest of the message.
+  useEffect(() => { setBody((b) => (b.includes('Files:') ? b.replace(/Files: \d+ \(\+\d+ −\d+\)/, filesLine) : b)); }, [filesLine]);
   const branchLine = protectedBranch ? S.branchProtected(plan.branch.name) : plan.branch.name.startsWith(REVIEW.chatCopyBranchPrefix) ? S.branchCopy(plan.branch.name) : S.branchPlain(plan.branch.name);
   const targetBranch = asNew ? newName.trim() : plan.branch.name;
 
@@ -104,7 +107,6 @@ function SheetBody({ sessionId, plan }: { sessionId: string; plan: CommitPlan })
       throw e;
     }
     setCommitted(sessionId, { sha: r.sha, branch: r.branch }, chosen.map((f) => f.path));
-    toast({ title: SHIP_UI.committedToast(r.sha.slice(0, 7), r.branch), tone: 'success' });
   };
   const describe = (e: unknown): string => {
     const m = errorMessage(e);

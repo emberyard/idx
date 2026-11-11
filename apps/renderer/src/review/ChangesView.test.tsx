@@ -37,6 +37,7 @@ describe('changes-view', () => {
     expect(rows[0]).toHaveTextContent('sort.py');
     expect(rows[0]).toHaveTextContent('+1');
     expect(rows[0]).toHaveTextContent('−1');
+    expect(rows[1]!.textContent).not.toContain('−0');
     expect(screen.getByTestId('file-list-toggle')).toHaveTextContent('2 files changed');
     expect(screen.getAllByTestId('diff-row').map((r) => r.dataset.kind)).toContain('del');
     expect(screen.getByTestId('ship-bar')).toBeInTheDocument();
@@ -65,7 +66,8 @@ describe('changes-view', () => {
     const { user } = view(reviewHost(), { ...base, messages: { s1: msgs } } as never);
     await ready();
     await user.click(screen.getByRole('radio', { name: C.scope.turn }));
-    expect(await screen.findByText(C.turnNotSaved)).toBeInTheDocument();
+    expect(await screen.findByTestId('changes-card-files')).toHaveTextContent('src/sort.py');
+    expect(screen.getByTestId('changes-card-reason')).toHaveTextContent(CHANGED_FILES.diffGone);
     expect(screen.getByTestId('changes-view')).toHaveAttribute('data-scope', 'turn');
     expect(screen.queryByTestId('scope-fallback-note')).toBeNull();
   });
@@ -100,7 +102,8 @@ describe('changes-view', () => {
   it('an empty turn, an error with Retry, and a vanished turn copy', async () => {
     const empty = reviewHost({ files: [] });
     const a = view(empty);
-    expect(await screen.findByText(C.emptyTurn)).toBeInTheDocument();
+    // The card lists src/sort.py, so an empty diff does not say the turn changed nothing.
+    expect(await screen.findByTestId('changes-card-files')).toHaveTextContent('src/sort.py');
     a.unmount();
     let fail = true;
     const err = reviewHost({ overrides: { 'session.changes': () => (fail ? Promise.reject(new Error('Unknown diff: chat-claude:f5')) : result([file('src/sort.py')])) } });
@@ -174,7 +177,7 @@ describe('changes-scope', () => {
       'session.changes': (p) => {
         if (p.scope === 'turn' && first) { first = false; return result([file('turn-only.ts')]); }
         if (p.scope === 'turn') return new Promise((r) => { releaseTurn = r; }).then(() => result([file('late-turn.ts')]));
-        return new Promise((r) => setTimeout(() => r(commit), 20));
+        return new Promise((r) => setTimeout(() => r(commit), 250));
       },
     } });
     const { user } = view(client);
@@ -199,14 +202,16 @@ describe('changes-scope', () => {
     const { user } = view(client);
     await ready();
     await user.click(screen.getByRole('radio', { name: C.scope.commit }));
-    await has('theirs.ts');
+    expect(await screen.findByTestId('outside-chat-toggle')).toBeInTheDocument();
     expect(within(screen.getByTestId('file-list')).queryByText('theirs.ts')).toBeNull();
-    expect(screen.getByTestId('outside-chat-toggle')).toHaveTextContent('Also changed outside this chat (1)');
+    expect(screen.getByTestId('outside-chat-toggle')).toHaveTextContent(`${C.notFromChat} (1)`);
+    expect(document.querySelector('[data-testid="file-header"][data-path-id="theirs.ts"]')).toBeNull();
     await user.click(screen.getByTestId('outside-chat-toggle'));
     expect(within(screen.getByTestId('file-list')).getByText('theirs.ts')).toBeInTheDocument();
     expect(screen.getAllByTestId('not-from-chat')).toHaveLength(1);
     await user.click(screen.getByRole('radio', { name: C.scope.chat }));
-    expect(await screen.findByTestId('read-only-note')).toHaveTextContent(C.chatReadOnly);
+    expect(screen.queryByTestId('read-only-note')).toBeNull();
+    expect(screen.queryByText(C.chatReadOnly)).toBeNull();
     await ready();
     expect(screen.queryByTestId('hunk-revert')).toBeNull();
     expect(screen.queryByTestId('hunk-accept')).toBeNull();
@@ -214,10 +219,34 @@ describe('changes-scope', () => {
     // but comments are allowed there
     expect(screen.getAllByTestId('comment-add').length).toBeGreaterThan(0);
   });
+  it('IDX-1183 R3-05: a chat that is not a git repository, with the turn copy gone, shows the card\'s files and one reason in every scope', async () => {
+    const gone = { ...result([]), unavailable: CHANGED_FILES.diffGone };
+    const client = reviewHost({ overrides: {
+      'git.status': () => ({ repo: false, branch: '', copy: false, protected: false, defaultBranch: null, upstream: null, ahead: 0, behind: 0, dirty: 0, lastCommit: null }),
+      'session.changes': (p) => (p.scope === 'chat' ? result([]) : p.scope === 'commit' ? { ...result([]), unavailable: C.scopeDisabled.notGit } : gone),
+    } });
+    const { user } = view(client);
+    const story = async () => {
+      const box = await screen.findByTestId('changes-card-files');
+      expect(box).toHaveTextContent('src/sort.py');
+      expect(screen.getByTestId('changes-card-reason')).toHaveTextContent(CHANGED_FILES.diffGone);
+      expect(screen.queryByText(C.emptyChat)).toBeNull();
+      expect(screen.queryByText(C.scopeDisabled.notGit)).toBeNull();
+      expect(screen.queryByTestId('read-only-note')).toBeNull();
+    };
+    await story();
+    await user.click(screen.getByRole('radio', { name: C.scope.commit }));
+    await story();
+    await user.click(screen.getByRole('radio', { name: C.scope.chat }));
+    await story();
+    await user.click(screen.getByRole('radio', { name: C.scope.turn }));
+    await story();
+  });
   it('a folder that is not a repository disables Since last commit with its reason', async () => {
     const client = reviewHost({ overrides: { 'git.status': () => ({ repo: false, branch: '', copy: false, protected: false, defaultBranch: null, upstream: null, ahead: 0, behind: 0, dirty: 0, lastCommit: null }) } });
-    view(client);
-    await ready();
+    const state = reviewState();
+    state.messages.s1 = [];
+    view(client, state);
     await waitFor(() => expect(screen.getByRole('radio', { name: C.scope.commit })).toHaveAttribute('aria-disabled', 'true'));
     expect(screen.getByRole('radio', { name: C.scope.commit })).toHaveAttribute('title', C.scopeDisabled.notGit);
   });

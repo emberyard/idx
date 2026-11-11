@@ -1,0 +1,8 @@
+{
+  "headline": "Review and ship tell one story: the files on the card, the files you tick, and one place for the actions.",
+  "behind": [
+    "When a chat is not a git repository and the turn copy is gone, Changes shows that card's files with one reason in every scope, and the Read only strip is gone.",
+    "A commit message counts the ticked files. A zero diff side is hidden. Files that are not from this chat stay in a collapsed group.",
+    "Pull-request checks are read every 5 seconds while they run. Re-run and Send failure live on the turn card, and the ship sheet names the remote as owner/repo with the commands behind Show commands."
+  ]
+}

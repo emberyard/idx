@@ -111,7 +111,8 @@ export class GitService {
       throw conflict(SHIP_HOST.copy.scanFailed(e instanceof Error ? e.message : 'unknown'));
     });
     const key = ticketKeyFor(s, this.d.host.jiraKey(sessionId), branch);
-    const ticked = files.filter((f) => f.fromChat);
+    const anyAccepted = files.some((f) => (f.accepted ?? 0) > 0);
+    const ticked = files.filter((f) => f.fromChat && (!anyAccepted || (f.accepted ?? 0) > 0));
     const sums = { add: ticked.reduce((n, f) => n + f.add, 0), del: ticked.reduce((n, f) => n + f.del, 0) };
     const since = await this.lastCommitMs(repo);
     const lines = this.d.host.turns(sessionId).filter((t) => t.ts > since).map((t) => t.line);

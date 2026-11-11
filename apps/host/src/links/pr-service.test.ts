@@ -317,14 +317,14 @@ describe('pr.create: the two exact commands, and what is recorded', () => {
 describe('checks: polling reads only, with the spec\'s interval and stop rules', () => {
   const ghPoll = (from: number): string[] => e.fx.ghCalls().slice(from).map((c) => `${c.argv[0]} ${c.argv[1]}`);
 
-  it('polls `pr view` and `pr checks` only; every 30 s while a check is pending and the chat is visible, 120 s when it is not', async () => {
+  it('polls `pr view` and `pr checks` only; every 5 s while a check is pending and the chat is visible, 120 s when it is not', async () => {
     e = await makeShipEnv();
     await onBranch();
     await open();
     e.fx.gh({ checks: [CHECK('typecheck', 'build', 'pending', 777), CHECK('lint', 'lint', 'pass', 778)] });
     e.focused.add(e.sid);
     let from = e.fx.ghCalls().length;
-    e.env.tick(29_000);
+    e.env.tick(4_000);
     await e.pr.tick();
     expect(e.fx.ghCalls().length).toBe(from); // not due yet
     e.env.tick(2_000);
@@ -332,7 +332,7 @@ describe('checks: polling reads only, with the spec\'s interval and stop rules',
     expect(ghPoll(from)).toEqual(['pr view', 'pr checks']);
     expect(e.prEvents.at(-1)).toMatchObject({ pr: { checks: 'pending' } });
     expect((e.prEvents.at(-1)!.checks as unknown[]).length).toBe(2);
-    // Visible and still pending: due again 30 s later.
+    // Visible and still pending: due again 5 s later.
     from = e.fx.ghCalls().length;
     e.env.tick(31_000);
     await e.pr.tick();

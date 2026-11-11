@@ -73,7 +73,8 @@ describe('Commit sheet (spec 5.1)', () => {
     fireEvent.change(screen.getByTestId('commit-subject'), { target: { value: 'ABC-12 Sort helper' } });
     await tap(answer());
     expect(commit).toHaveBeenCalledTimes(1);
-    expect(commit.mock.calls[0]![0]).toEqual({ sessionId: 's1', paths: ['src/sort.py'], subject: 'ABC-12 Sort helper', body: 'Added the helper.\n\nFiles: 2 (+21 −2)' });
+    expect(screen.getByTestId('commit-body')).toHaveValue('Added the helper.\n\nFiles: 1 (+18 −2)');
+    expect(commit.mock.calls[0]![0]).toEqual({ sessionId: 's1', paths: ['src/sort.py'], subject: 'ABC-12 Sort helper', body: 'Added the helper.\n\nFiles: 1 (+18 −2)' });
     expect(getShipUi('s1').committed).toEqual({ sha: 'a1b2c3d4e5f6a7b8', branch: 'idx/abc123def456' });
   });
 
@@ -91,6 +92,7 @@ describe('Commit sheet (spec 5.1)', () => {
     expect(tick('README.md').checked).toBe(true);
     expect(tick('src/sort.py').checked).toBe(false); // this chat's file, but nothing in it was accepted
     expect(screen.getByTestId('commit-tick-accepted')).toHaveTextContent('Only accepted (1)');
+    expect(screen.getByTestId('commit-body')).toHaveValue('Added the helper.\n\nFiles: 1 (+3 −0)');
     await tap(answer());
     expect((commit.mock.calls[0]![0] as { paths: string[] }).paths).toEqual(['README.md']);
     expect(getShipUi('s7').committedPaths).toEqual(['README.md']);

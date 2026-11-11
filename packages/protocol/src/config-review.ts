@@ -313,7 +313,7 @@ export const REVIEW = {
   /** Checks back into the chat (section 6). */
   checks: {
     /** While any check is pending and the chat is visible in a window; otherwise `idlePollMs`. PR state with no check pending uses `JIRA_LINKS.gh.pollMs`. */
-    pollMs: 30_000,
+    pollMs: 5_000,
     idlePollMs: 120_000,
     /** Stop polling this long after the last push. */
     stopAfterMs: 6 * 60 * 60_000,

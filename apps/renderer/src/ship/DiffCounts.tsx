@@ -2,7 +2,7 @@
 export function DiffCounts({ add, del, className }: { add: number; del: number; className?: string }) {
   return (
     <span data-testid="diff-counts" className={`inline-flex shrink-0 items-baseline gap-1.5 tabular-nums ${className ?? ''}`}>
-      {add > 0 || del === 0 ? <span className="text-success-foreground">+{add}</span> : null}
+      {add > 0 ? <span className="text-success-foreground">+{add}</span> : null}
       {del > 0 ? <span className="text-diff-del">−{del}</span> : null}
     </span>
   );
