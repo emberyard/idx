@@ -4,9 +4,10 @@ import { inboxV2Of, phoneShip, requestDetail, riskKind, swipeApprovable, swipeDe
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
+import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import type { Permission } from '@idx/protocol/schemas';
 import { Sheet } from '../chat/Sheet';
-import { prLine } from '../chat/ShipCard';
+import { PrChip } from '../chat/ShipCard';
 import { usePr } from '../ship';
 import { CommandWell } from '../chat/Approval';
 import { unpairMac } from '../cache';
@@ -25,11 +26,11 @@ function DoneRow({ r, word, first, projectName }: { r: { session: { id: string; 
   const { pr, checks } = usePr(r.session.id);
   const ship = pr ? phoneShip(pr, checks) : null;
   const state = r.unread ? A.newReply : word ?? undefined;
-  const detail = [state, ship ? prLine(ship) : null].filter(Boolean).join(' · ') || undefined;
+  const detail = state || undefined;
   return (
     <Row testID={`chat-${r.session.id}`} first={first} kind={r.session.kind} strong={r.unread}
       eyebrow={projectName(r.project)} age={ago(r.session.lastEventAt)} title={r.session.title || GLOSSARY.newChat}
-      detail={detail} detailTone={r.unread ? 'new' : r.failed || ship?.kind === 'failing' ? 'error' : undefined}
+      detail={detail} detailTone={r.unread ? 'new' : r.failed || ship?.kind === 'failing' ? 'error' : undefined} footer={ship ? <View style={st.prChip}><PrChip ship={ship} /></View> : undefined}
       onPress={() => go({ name: 'chat', id: r.session.id })} />
   );
 }
@@ -61,7 +62,7 @@ function Swipe({ onLater, children }: { onLater: () => void; children: React.Rea
   return (
     <View>
       <Animated.View style={[st.reveal, { backgroundColor: c['attn-surface'], opacity: x.interpolate({ inputRange: [0, SPACE.lg, SWIPE_PX], outputRange: [0, 0.6, 1], extrapolate: 'clamp' }) }]} pointerEvents="none">
-        <T style={[TYPE.headline, { color: c['attn-text'] }]}>{V.later}</T>
+        <T style={[TYPE.headline, { color: c['attn-text'] }]}>{PHONE_WORDS.buttons.later}</T>
       </Animated.View>
       <Animated.View style={{ transform: [{ translateX: x }] }} {...pan.panHandlers} testID="swipe-row">{children}</Animated.View>
     </View>
@@ -95,7 +96,7 @@ function NeedsCard({ r, p, online, onAllow, onDeny, onLater }: { r: NeedsYouRow;
   const serious = action.kind === 'review';
   const title = r.session.title || GLOSSARY.newChat;
   const command = p ? requestDetail(p.input) ?? p.description : undefined;
-  const what = error ? (r.item.summary ?? ND.stopped) : action.kind === 'answer' ? action.label : (p?.title ?? r.item.summary ?? A.waiting);
+  const what = error ? (r.item.summary ?? PHONE_WORDS.state.failed) : action.kind === 'answer' ? action.label : (p?.title ?? r.item.summary ?? A.waiting);
   const project = r.project && !r.project.quick ? r.project.name : GLOSSARY.noProject;
   const open = () => go({ name: 'chat', id });
   const dot = error || serious ? c['danger-solid'] : risk === 'medium' ? c.attn : null;
@@ -117,12 +118,12 @@ function NeedsCard({ r, p, online, onAllow, onDeny, onLater }: { r: NeedsYouRow;
         {serious ? <T style={[TYPE.footnote, { color: c['danger-text'] }]}>{ND.seriousHint}</T> : null}
       </Press>
       <View style={[st.actions, { borderTopColor: c.separator }]}>
-        <Button variant="quiet" label={V.later} accessibilityLabel={`${V.later}: ${title}`} onPress={onLater} disabled={!online} testID={`later-${id}`} style={st.hit} />
+        <Button variant="quiet" label={PHONE_WORDS.buttons.later} accessibilityLabel={`${PHONE_WORDS.buttons.later}: ${title}`} onPress={onLater} disabled={!online} testID={`later-${id}`} style={st.hit} />
         <View style={s.grow} />
         {action.kind === 'allow' ? (
           <>
-            <Button variant={risk === 'medium' ? 'primary' : 'secondary'} label={V.deny} accessibilityLabel={`${V.deny}: ${title}`} onPress={onDeny} disabled={!online} testID={`deny-${id}`} style={st.hit} />
-            <Button variant={risk === 'medium' ? 'quiet' : 'primary'} label={V.approve} accessibilityLabel={`${V.approve}: ${title}`} onPress={onAllow} disabled={!online} testID={`allow-${id}`} style={st.hit} />
+            <Button variant={risk === 'medium' ? 'primary' : 'secondary'} label={PHONE_WORDS.buttons.deny} accessibilityLabel={`${PHONE_WORDS.buttons.deny}: ${title}`} onPress={onDeny} disabled={!online} testID={`deny-${id}`} style={st.hit} />
+            <Button variant={risk === 'medium' ? 'quiet' : 'primary'} label={PHONE_WORDS.buttons.allow} accessibilityLabel={`${PHONE_WORDS.buttons.allow}: ${title}`} onPress={onAllow} disabled={!online} testID={`allow-${id}`} style={st.hit} />
           </>
         ) : action.kind === 'review' ? (
           <Button variant="primary" label={ND.review} accessibilityLabel={`${ND.review}: ${title}`} onPress={open} testID={`review-${id}`} style={st.hit} />
@@ -230,7 +231,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
 
         {inbox.running.length > 0 ? (
           <View style={st.next}>
-            <SectionTitle plain title={V.running} count={inbox.running.length} />
+            <SectionTitle plain title={PHONE_WORDS.groups.working} count={inbox.running.length} />
             <Group testID="inbox-running">
               {inbox.running.map((r, i) => (
                 <Row key={r.session.id} testID={`chat-${r.session.id}`} first={i === 0} kind={r.session.kind} eyebrow={projectName(r.project)} age={ago(r.session.lastEventAt)}
@@ -288,7 +289,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
         {confirm?.title ? <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{confirm.title}</T> : null}
         <CommandWell text={confirm?.command ?? ''} full testID="inbox-confirm-command" />
         <Button size="big" variant="primary" label={V.confirmCancel} onPress={() => setConfirm(null)} testID="inbox-confirm-cancel" />
-        <Button size="big" variant="quiet" label={V.confirmAllow} onPress={() => { const id = confirm?.id; setConfirm(null); if (id) { tapHaptic(); void allow(id); } }} testID="inbox-confirm-send" />
+        <Button size="big" variant="quiet" label={PHONE_WORDS.buttons.allow} onPress={() => { const id = confirm?.id; setConfirm(null); if (id) { tapHaptic(); void allow(id); } }} testID="inbox-confirm-send" />
       </Sheet>
     </Screen>
   );
@@ -309,6 +310,7 @@ const st = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: SPACE.sm, paddingHorizontal: SPACE.sm, paddingVertical: SPACE.sm, borderTopWidth: HAIRLINE },
   reveal: { position: 'absolute', left: 0, top: 0, bottom: 0, width: SWIPE_PX + SPACE.lg, justifyContent: 'center', paddingLeft: SPACE.lg, borderRadius: RADIUS.card },
   hit: { minWidth: HIT, minHeight: HIT },
+  prChip: { alignSelf: 'flex-start', marginTop: SPACE.xs },
   link: { paddingHorizontal: SPACE.lg, paddingTop: SPACE.xs },
   resultsLink: { marginHorizontal: SPACE.lg, marginTop: SPACE.md, borderRadius: RADIUS.card, overflow: 'hidden' },
 });

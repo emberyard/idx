@@ -41,6 +41,8 @@ export interface RowProps {
   /** Hides the hairline above (the first row of a group). */
   first?: boolean | undefined; onPress?: (() => void) | undefined; testID: string; accessory?: ReactNode; variant?: RowVariant; selected?: boolean;
   accessibilityLabel?: string | undefined; accessibilityHint?: string | undefined; accessibilityState?: { expanded?: boolean; selected?: boolean } | undefined; children?: ReactNode;
+  /** A line under the detail (the pull request chip on a Done row). */
+  footer?: ReactNode;
   /** `radio` for a one-of-many list (Appearance). */
   role?: 'button' | 'radio';
 }
@@ -49,7 +51,7 @@ export interface RowProps {
  * A list row: the chat title first (full width, with its age), then the CLI mark and project, then what happened behind a status dot. The mark and the dot
  * share one 16 pt column, so every line starts on the same edge. `strong` bolds the title (an unread reply).
  */
-export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detailLines = 2, detailMark, flag, strong, first, onPress, testID, accessory, variant = 'list', selected, accessibilityLabel, accessibilityHint, accessibilityState, children, role = 'button' }: RowProps) {
+export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detailLines = 2, detailMark, flag, strong, first, onPress, testID, accessory, variant = 'list', selected, accessibilityLabel, accessibilityHint, accessibilityState, children, role = 'button', footer }: RowProps) {
   const { c } = useTheme();
   const dotColor = detailTone === 'needs' ? c.attn : detailTone === 'error' ? c.danger : detailTone === 'new' ? c.foreground : detailTone === 'running' ? c['muted-foreground'] : null;
   const detailColor = detailTone === 'error' ? c['danger-text'] : detailTone === 'new' ? c['foreground-strong'] : c['muted-foreground'];
@@ -81,6 +83,7 @@ export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detail
                 <T style={[TYPE.subhead, st.grow, { color: detailColor }]} numberOfLines={detailLines}>{markText(detail, detailMark, c['foreground-strong'])}</T>
               </View>
             ) : null}
+            {footer}
           </>
         )}
       </View>

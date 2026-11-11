@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
+import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import { tapHaptic } from './haptic';
 import { Toast } from './kit';
 
@@ -26,6 +27,6 @@ export function useArmedAction(ms: number) {
 
 /** The Undo line. Nothing has been sent yet. */
 export function UndoToast({ note, onUndo, testID }: { note: string | null; onUndo: () => void; testID: string }) {
-  return <Toast variant="undo" note={note} onAction={onUndo} actionLabel={V.undo} testID={testID} />;
+  return <Toast variant="undo" note={note} onAction={onUndo} actionLabel={PHONE_WORDS.buttons.undo} testID={testID} />;
 }
 
