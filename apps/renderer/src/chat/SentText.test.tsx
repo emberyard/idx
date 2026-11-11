@@ -62,3 +62,17 @@ describe('IDX-346 a sent message with a pasted block', () => {
     expect(transcriptMarkdown('T', messages)).toContain('const v39 = 39;');
   });
 });
+
+describe('IDX-1183 UX-33: attached files in a plain message', () => {
+  it('a message with only text and an attached file shows a chip with the file name, never the absolute path', () => {
+    renderWithIdx(<SentText text={'check this one\n\n@/private/tmp/scratch/projects/checkout-app/README.md'} />);
+    expect(screen.getByText('check this one')).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Attached files' })).toHaveTextContent('README.md');
+    expect(document.body.textContent).not.toContain('/private/tmp');
+  });
+  it('a path-like line that is not an attachment is left alone', () => {
+    renderWithIdx(<SentText text={'mail me at a@b.com about @team'} />);
+    expect(screen.queryByRole('list', { name: 'Attached files' })).toBeNull();
+    expect(screen.getByText('mail me at a@b.com about @team')).toBeInTheDocument();
+  });
+});

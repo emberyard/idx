@@ -4,7 +4,8 @@ import { useId, useState } from 'react';
 import { foldedLongText, splitSentText, type SentBlock } from '../composer/paste';
 import { cn } from '../lib/cn';
 import { basename } from '../lib/fileUrl';
-import { Button } from '../ui';
+import { preload } from '../host/preload';
+import { Button, Tooltip } from '../ui';
 
 /** Copies text; the label says Copied for a moment and goes back when focus or the pointer leaves. */
 function CopyButton({ text }: { text: string }) {
@@ -67,8 +68,12 @@ function Mentions({ text }: { text: string }) {
       {files.length > 0 ? (
         <ul aria-label="Attached files" className="flex flex-wrap gap-1.5">
           {files.map((f) => (
-            <li key={f} title={f} className="flex min-w-0 max-w-full items-center gap-1.5 rounded-lg border border-border bg-card px-2 py-1 text-xs">
-              <FileText aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /><span className="truncate">{basename(f)}</span>
+            <li key={f} className="min-w-0 max-w-full">
+              <Tooltip label={f}>
+                <Button type="button" size="sm" variant="secondary" aria-label={`${basename(f)}: ${PASTE_CHIP.revealFile(basename(f))}`} className="max-w-full justify-start" onClick={() => { void preload().revealInFinder(f).catch(() => {}); }}>
+                  <FileText aria-hidden /><span className="truncate">{basename(f)}</span>
+                </Button>
+              </Tooltip>
             </li>
           ))}
         </ul>
@@ -95,6 +100,8 @@ export function SentText({ text, muted = false }: { text: string; muted?: boolea
       </div>
     );
   }
+  // ticket 1183 (UX-33): files sent with a message are `@/abs/path` lines; every message shows them as chips, never the raw path.
+  if (/^@\/\S/m.test(text)) return <Mentions text={text} />;
   const folded = foldedLongText(text);
   if (folded) return <LongText text={text} shown={folded.shown} lines={folded.lines} />;
   return <p className="whitespace-pre-wrap wrap-anywhere">{text}</p>;

@@ -352,6 +352,7 @@ export function CliPicker({ compact = false, terminalStart = false, hideWhenFixe
       entries.push({ kind: 'item', id: p.id, label: p.label, description: detail(p), onSelect: () => flow.ask(p) });
     }
   } else {
+    const later: Array<{ provider: AgentChoice; name: string; list: Profile[] }> = [];
     for (const provider of ['claude', 'gemini', 'antigravity', 'grok', 'cursor', 'kimi', 'opencode', 'dsh'] as const) {
       const list = profiles.filter((p) => kindInfo(p).agent === provider);
       // DeepSeek Harness (preview) is in the profile list only while its Settings switch is on, so no check is needed here.
@@ -360,6 +361,8 @@ export function CliPicker({ compact = false, terminalStart = false, hideWhenFixe
       const blocked = terminalStart && !TERMINAL_START_CLIS[provider];
       // One account: the row is the CLI itself. Several: the CLI is a heading and each account a row under it.
       if (list.length > 1) entries.push({ kind: 'label', id: `head-${provider}`, label: name, glyph: <BrandIcon id={provider} size="icon-sm" /> });
+      // ticket 1183 (UX-03): a CLI that is not ready is not a choice: it goes to its own group below, where a row opens setup.
+      if ((notSetUp as readonly string[]).includes(provider) && !list.some((p) => p.id === current?.id)) { later.push({ provider, name, list }); continue; }
       for (const p of list) {
         const rest = [
           p.label !== name && list.length === 1 ? p.label : null,
@@ -376,10 +379,18 @@ export function CliPicker({ compact = false, terminalStart = false, hideWhenFixe
         });
       }
     }
+    const openSetUp = () => (projectId ? actions.openSettings('profiles') : useCliReadiness.getState().requestCards());
+    if (later.length > 0 && !terminalStart) {
+      entries.push({ kind: 'separator', id: 'not-ready-sep' });
+      entries.push({ kind: 'label', id: 'not-ready', label: CLI_READINESS.notSetUpGroup });
+      for (const g of later) {
+        entries.push({ kind: 'item', id: `not-ready:${g.provider}`, label: g.name, glyph: <BrandIcon id={g.provider} size="icon-sm" />, description: CLI_READINESS.notSetUpRowHint(g.name), onSelect: openSetUp });
+      }
+    }
     // ticket 1162: the "Not set up" line left the New chat page; it is here and in Settings ▸ Accounts.
     if (notSetUp.length > 0 && !terminalStart) {
       entries.push({ kind: 'separator', id: 'not-set-up-sep' });
-      entries.push({ kind: 'item', id: 'not-set-up-open', label: CLI_READINESS.setUp, onSelect: () => (projectId ? actions.openSettings('profiles') : useCliReadiness.getState().requestCards()) });
+      entries.push({ kind: 'item', id: 'not-set-up-open', label: CLI_READINESS.setUp, onSelect: openSetUp });
     }
     // ticket 288: pin the chosen account as this project's default for new chats (never a pay-per-token one).
     if (projectId && current && !terminalStart) {

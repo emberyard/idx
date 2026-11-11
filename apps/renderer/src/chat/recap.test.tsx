@@ -1,5 +1,5 @@
 import { screen, waitFor } from '@testing-library/react';
-import { act } from 'react';
+import { act, useState } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { END_OF_TURN, PUT_AWAY, REOPEN_COST, RECAP } from '#config';
 import type { ChatRecap, LabsSnapshot } from '@idx/protocol/schemas';
@@ -203,5 +203,42 @@ describe('RecapCard, Simpler layout', () => {
     const items = [{ kind: 'user', id: 'u1', text: 'x', images: [] }, { kind: 'summary', ...summary }] as Parameters<typeof latestSummary>[0];
     expect(latestSummary(items)?.id).toBe(summary.id);
     expect(latestSummary([...items, { kind: 'user', id: 'u2', text: 'y', images: [] }] as Parameters<typeof latestSummary>[0])).toBeNull();
+  });
+});
+
+describe('IDX-1183 UX-21: the card belongs to its own chat', () => {
+  function Switcher() {
+    const [id, setId] = useState('s1');
+    return <><button onClick={() => setId('s2')}>switch</button><button onClick={() => setId('s3')}>switch fresh</button><RecapCard sessionId={id} /></>;
+  }
+  const setup = () => {
+    const now = Date.now();
+    const mk = (id: string, ago: number) => makeSession({ id, projectId: 'p1', title: id, lastEventAt: now - ago, lastActivityAt: now - ago });
+    const hi = [makeMessage({ role: 'user', parts: [textPart('hi')] })];
+    const client = createFakeHost({ 'session.recap': (p: { id: string }) => facts({ sessionId: p.id, lastReply: p.id === 's1' ? 'Reply from chat one.' : 'Reply from chat two.', firstAsks: [p.id === 's1' ? 'Chat one started here' : 'Chat two started here'] }) });
+    return renderWithIdx(<Switcher />, { client, state: { sessions: { s1: mk('s1', 2 * HOUR), s2: mk('s2', 3 * HOUR), s3: mk('s3', 1000) }, messages: { s1: hi, s2: hi, s3: hi }, profiles: [makeProfile()] } });
+  };
+  it('switching chats never leaves the first chat\'s card in front: the new chat shows its own', async () => {
+    const { user } = setup();
+    expect(await screen.findByText('Reply from chat one.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'switch' }));
+    expect(screen.queryByText('Reply from chat one.')).toBeNull();
+    expect(await screen.findByText('Reply from chat two.')).toBeInTheDocument();
+    expect(document.querySelector('[data-recap-card]')).toHaveAttribute('data-recap-card', 's2');
+  });
+  it('a chat opened fresh (not idle) shows no card, whatever the previous chat showed', async () => {
+    const { user } = setup();
+    expect(await screen.findByText('Reply from chat one.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'switch fresh' }));
+    expect(screen.queryByText('Reply from chat one.')).toBeNull();
+    expect(document.querySelector('[data-recap-card]')).toBeNull();
+  });
+  it('Continue here on one chat does not hide the next chat\'s card', async () => {
+    const { user } = setup();
+    await screen.findByText('Reply from chat one.');
+    await user.click(screen.getByRole('button', { name: RECAP.copy.continue }));
+    expect(document.querySelector('[data-recap-card]')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'switch' }));
+    expect(await screen.findByText('Reply from chat two.')).toBeInTheDocument();
   });
 });

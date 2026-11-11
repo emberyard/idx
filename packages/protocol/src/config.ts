@@ -3964,6 +3964,8 @@ export const LIST_CAPS = {
  * max, the newest models see at most a 2576 px long edge, and only PNG / JPEG / GIF / WebP are accepted.
  */
 export const COMPOSER = {
+  /** IDX-1183 (UX-37): after Esc Esc clears the draft, this line says how to get it back, for this long. */
+  draftCleared: { text: 'Draft cleared · ↑ to restore', ms: 4000 },
   /** IDX-230: neutral (many chats are not about code), the same for Claude and Gemini. The first is a new chat nobody has typed in. */
   placeholder: 'Message',
   placeholderNew: 'Start a chat',
@@ -6705,6 +6707,9 @@ export const CLI_READINESS = {
   setUp: 'Set up…',
   /** R2-10: the tag on a CLI row in the picker that is not ready (the row stays where it is; no separate "Not set up: …" line). */
   notSetUpTag: 'Not set up',
+  /** IDX-1183 (UX-03): the picker's own group for them: a row there opens setup, it never picks a CLI that cannot run. */
+  notSetUpGroup: 'Not set up',
+  notSetUpRowHint: (name: string): string => `${name} cannot run yet. Set up…`,
   signedInRetry: 'I signed in, try again',
   accountDetail: {
     grokSignedOut: 'Run `grok` once in a terminal to sign in',
@@ -7398,9 +7403,9 @@ export const SHORTCUTS = [
   { id: 'view.popOut', keys: ['mod+alt+n'], label: CHAT_ACTIONS.popOut.label, scope: 'app', menu: 'view', menuLabel: menuBarLabel(CHAT_ACTIONS.popOut.label), command: 'pop-out' },
   { id: 'view.dockBack', keys: ['mod+alt+b'], label: CHAT_ACTIONS.dockBack.label, scope: 'app', menu: 'view', menuLabel: menuBarLabel(CHAT_ACTIONS.dockBack.label), command: 'dock-back' },
   { id: 'turn.stop', keys: ['mod+.'], label: 'Stop the running turn', scope: 'app', menu: 'chat', menuLabel: 'Stop Turn', command: 'stop-turn' },
-  // IDX-221/665: Esc never stops a turn by accident. With messages queued it sends them all now as one message (no question); otherwise it opens
-  // "Stop this turn?" above the composer (↵ stops, Esc keeps going). ⌘. and the Stop button open the same question.
-  { id: 'turn.stopAsk', keys: ['esc'], label: 'Send queued messages now, or ask to stop the running turn (↵ stops, Esc keeps going)', scope: 'app' },
+  // IDX-1183: Esc only closes things (menu, popover, dialog, panel). It never sends a queued message. ⌘. and the Stop button stop at once.
+  // With Settings > "Stop with a single Esc" on (off by default), Esc stops when no layer is open and nothing is queued.
+  { id: 'turn.stopAsk', keys: ['esc'], label: 'Close the open layer (stops the running turn only if "Stop with a single Esc" is on)', scope: 'app' },
   // IDX-231: steps the chat width (Auto, Narrow, Medium, Wide, Full) for the project in front. ⌃⌘W is free in the app and in macOS; ⌘W closes, so the extra ⌃ keeps the two apart.
   { id: 'chat.width', keys: ['ctrl+mod+w'], label: 'Chat width: next size', scope: 'app', menu: 'chat', menuLabel: 'Chat Width: Next Size', command: 'next-chat-width' },
   // IDX-247: folds. ⌥⌘E, ⌥⌘⇧E and ⌥⌘L are free in the app and in macOS (checked with shortcutCollisions). The design proposed ⌥⌘C for Collapse all,
@@ -8731,6 +8736,8 @@ export const SHELL_MODE = {
     firstUseRun: 'Run it',
     firstUseCancel: 'Cancel',
     needsChat: 'Send a first message to start this chat, then ! commands run here.',
+    /** IDX-1183 (UX-28): the inline way out of that dead end. */
+    sendAsMessage: 'Send as message',
     toolbarHint: 'The agent reads the output with your next message',
     off: 'Shell mode is off. Turn it on in Settings \u25b8 General.',
     waitingApproval: 'An approval is waiting. Answer it first, then run the command.',
@@ -9001,7 +9008,7 @@ export const INTERRUPT = {
   /** The Settings ▸ General row. */
   setting: {
     label: 'Stop with a single Esc',
-    description: 'Off: Esc on a running turn asks "Stop this turn?" first (↵ stops, Esc keeps going). On: Esc stops at once, like the claude CLI. With messages queued, Esc always sends them together instead of stopping.',
+    description: 'Off: Esc only closes menus, popovers and dialogs. On: with nothing open and nothing queued, Esc also stops a running turn at once, like the claude CLI. The Stop button and ⌘. always stop at once.',
   },
   copy: {
     title: 'Stop this turn?',
