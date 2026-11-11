@@ -112,13 +112,15 @@ function useGhosts(entries: readonly NeedsYouEntry[], column: RefObject<HTMLElem
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ghosts.length, column]);
   const leavingKey = ghosts.filter((x) => x.leaving).map((x) => x.entry.sessionId).join(',');
+  const ghostsNow = useRef(ghosts);
+  ghostsNow.current = ghosts;
   useEffect(() => {
     if (leavingKey === '') return;
     const id = window.setTimeout(() => {
-      setGhosts((g) => {
-        for (const x of g) if (x.leaving) clear(x.entry.sessionId);
-        return g.filter((x) => !x.leaving);
-      });
+      // `clear` writes to a store other rows read: never from inside a state updater (that runs while React renders, and it warned "Cannot update a component while rendering").
+      const gone = ghostsNow.current.filter((x) => x.leaving).map((x) => x.entry.sessionId);
+      setGhosts((g) => g.filter((x) => !x.leaving));
+      for (const sid of gone) clear(sid);
     }, HOME_PAGE.answeredLeaveMs);
     return () => window.clearTimeout(id);
   }, [leavingKey, clear]);

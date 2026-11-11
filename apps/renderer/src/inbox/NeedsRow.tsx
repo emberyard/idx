@@ -127,7 +127,7 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, disar
     // Lane A's row form is the whole card (head, risk chip and consequence, command, answer slots, undo / confirm / review states).
     return (
       <li ref={root} data-testid="inbox-row" data-session={sessionId} data-kind={kind} data-risk={tier ?? undefined} data-active={active || undefined} data-disarmed={disarmed || undefined} aria-busy={disarmed || undefined} tabIndex={-1} style={heldHeight > 0 ? { minHeight: heldHeight } : undefined} onClickCapture={capture} onPointerDownCapture={(e) => { if (disarmed && (e.target as Element).closest('button')) { e.stopPropagation(); e.preventDefault(); } }}
-        className={cn('group/row relative flex flex-col gap-1 rounded-lg outline-none', active && 'row-current', arrived && 'rail-in', disarmed && '[&_button]:cursor-progress')}>
+        className={cn('group/row relative flex flex-col gap-1 rounded-lg', !active && 'outline-none', active && 'row-current', arrived && 'rail-in', disarmed && '[&_button]:cursor-progress')}>
         <ApprovalCard permission={request} variant="row" active={active && !disarmed} showProject={showProject} primary={primary} />
         {more > 0 ? <Button variant="quiet" size="sm" data-testid="row-more" onClick={open} className="ml-3 self-start">{C.moreInChat(more)}</Button> : null}
         <Tooltip label={C.menu} className="absolute top-4 right-4">
@@ -142,7 +142,7 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, disar
   return (
     <li ref={root} data-testid="inbox-row" data-session={sessionId} data-kind={kind} data-risk={tier ?? undefined} data-active={active || undefined} data-disarmed={disarmed || undefined} tabIndex={-1}
       onClickCapture={capture}
-      className={cn('group/row relative flex flex-col rounded-lg outline-none transition-quick', active && 'row-current', arrived && 'rail-in', disarmed && '[&_button]:cursor-progress')}>
+      className={cn('group/row relative flex flex-col rounded-lg transition-quick', !active && 'outline-none', active && 'row-current', arrived && 'rail-in', disarmed && '[&_button]:cursor-progress')}>
       <Card className="flex flex-col gap-1">
       {arming}
       <div className="flex min-h-6 min-w-0 items-center gap-2 type-meta text-muted-foreground">

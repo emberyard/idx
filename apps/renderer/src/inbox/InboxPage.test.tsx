@@ -563,7 +563,8 @@ describe('the Board is the Inbox (IDX-1163)', () => {
 describe('IDX-1183 UXC: answered cards never move under the pointer', () => {
   const gone = (store: ReturnType<typeof seed>['store'], id: string) => act(() => { store.setState((s) => ({ permissions: { ...s.permissions, [id]: [] }, attention: s.attention.filter((x) => x.sessionId !== id), sessions: { ...s.sessions, [id]: { ...s.sessions[id]!, status: 'working' } } })); });
 
-  it('UX-09: while the pointer rests in the column the answered row stays past the linger, and leaves once it is out', async () => {
+  it('UX-09: while the pointer rests in the column the answered row stays past the linger, and leaves once it is out (and React is never asked to update a component while it renders)', async () => {
+    const warn = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const safe = { risk: { level: 'safe' as const, reason: 'Reads files' } };
     const { user, store } = seed({ sessions: [waiting('a', 5), waiting('b', 2)], permissions: [ask('a', 5, safe), ask('b', 2, safe)], attention: [item('a', 5), item('b', 2)], handlers: { 'session.answerPermission': (() => ({})) as never } });
     await arm();
@@ -576,6 +577,9 @@ describe('IDX-1183 UXC: answered cards never move under the pointer', () => {
     expect(screen.getByTestId('inbox-row-answered')).not.toHaveAttribute('data-leaving');
     await user.unhover(screen.getByTestId('inbox-col-needs'));
     await waitFor(() => expect(screen.getByTestId('inbox-row-answered')).toHaveAttribute('data-leaving'), { timeout: 2500 });
+    await waitFor(() => expect(screen.queryByTestId('inbox-row-answered')).toBeNull(), { timeout: 1500 });
+    expect(warn.mock.calls.filter((c) => String(c[0]).includes('Cannot update a component'))).toEqual([]);
+    warn.mockRestore();
   }, 20000);
 
   it('UX-09: the answered row keeps the height the card had when it was pressed, not the shorter one it shrank to', async () => {
@@ -610,6 +614,8 @@ describe('IDX-1183 UXC: answered cards never move under the pointer', () => {
     expect(b).toHaveAttribute('data-active');
     expect(b!.querySelector('[data-selected]')).not.toBeNull();
     expect(a!.querySelector('[data-selected]')).toBeNull();
+    expect(b!.className).not.toMatch(/outline-none/); // the ring of the selected card is drawn (outline-none used to cancel it)
+    expect(b!.className).toMatch(/row-current/);
     await arm();
     await user.keyboard('3');
     expect(answered).toHaveBeenCalledTimes(1);
