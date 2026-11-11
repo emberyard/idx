@@ -19,6 +19,7 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadMessages, loadSessions } from '../store/hydrate';
 import { myViews, viewWindowTitle } from '../store/selectors';
 import { TerminalView } from '../terminal';
+import { PendingAllowWatch } from '../approval/PendingAllowWatch';
 import { Button, EmptyState, StatusGlyph, Tooltip, ToastViewport } from '../ui';
 import { glyphFor } from '../sidebar/status';
 
@@ -110,7 +111,7 @@ export function ViewWindow() {
         ) : (
           <>
             <PictureInPicture2 aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
-            <h1 className="min-w-0 flex-1 truncate text-sm font-medium">{title}</h1>
+            <h1 className="min-w-0 flex-1 truncate card-title">{title}</h1>
           </>
         )}
         {g && waiting ? <span data-testid="view-attention"><StatusGlyph kind={g.kind} label={g.label} /></span> : null}
@@ -132,6 +133,7 @@ export function ViewWindow() {
         )}
       </main>
       <CommandPalette />
+      <PendingAllowWatch />
       <ToastViewport />
     </div>
   );

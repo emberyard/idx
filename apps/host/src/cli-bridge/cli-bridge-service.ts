@@ -638,7 +638,7 @@ export class CliBridge {
     if (!p) throw new ControlError('not_found', CONTROL_COPY.notFound('approval waiting', clip(approvalId, L.echoIdChars)));
     if (p.resolvedAs) throw new ControlError('conflict', 'That approval was already answered.');
     const r = await rpc('session.answerPermission', {
-      id: chatId, permissionId: approvalId, decision: a.decision as 'allow' | 'deny',
+      id: chatId, permissionId: approvalId, decision: a.decision as 'allow' | 'deny', via: 'agent',
       ...(typeof a.message === 'string' ? { message: a.message } : {}),
       ...(a.answers ? { answers: a.answers as Record<string, string | string[]> } : {}),
     });

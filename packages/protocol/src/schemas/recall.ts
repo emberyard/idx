@@ -46,6 +46,21 @@ export const RecallSearchParams = z.object({
 });
 export type RecallSearchParams = z.infer<typeof RecallSearchParams>;
 
+/**
+ * IDX-1165: the Past chats list on the Projects page: the index's chats newest first, with no query. Paged by `before` (an `updatedAt`; with `beforeId`
+ * the last row's id, so chats with the same time are neither repeated nor skipped). Sub-agent and headless runs are left out with `ownOnly`.
+ */
+export const RecallRecentParams = z.object({
+  limit: z.number().int().min(1).max(RECALL.recent.maxLimit).optional(),
+  before: z.number().optional(),
+  beforeId: z.string().max(RECALL.tools.idMaxChars).optional(),
+  cli: RecallCli.optional(),
+  /** Part of the folder path (case-insensitive). */
+  folder: z.string().max(RECALL.text.folderMaxChars).optional(),
+  ownOnly: z.boolean().optional(),
+});
+export type RecallRecentParams = z.infer<typeof RecallRecentParams>;
+
 export const RecallStatus = z.object({
   enabled: z.boolean(),
   state: z.enum(['off', 'building', 'ready']),

@@ -71,15 +71,12 @@ describe('ticket 314: the strip above the composer', () => {
     expect(screen.queryByTestId('limit-banner')).toBeNull(); // nothing reached
     setUsage(weekly(at));
     const banner = screen.getByTestId('limit-banner');
-    expect(screen.getByTestId('limit-title')).toHaveTextContent(`Weekly limit reached on Personal · resets ${whenText(at)}`);
-    // IDX-589: an IMPORTANT-level surface: starts with who must act, then what happens next; warning tokens, a dashed edge, never red
-    expect(screen.getByTestId('limit-title')).toHaveTextContent(new RegExp(`^${C.lead}`));
+    expect(screen.getByTestId('limit-title')).toHaveTextContent(`Weekly limit reached · resets ${whenText(at)}`);
+    // R2-15 / RM-65: a plain banner (no tinted fill, no left bar); the title is the limit and its reset time, never red.
     expect(screen.getByTestId('limit-next')).toHaveTextContent(C.next(whenText(at)));
-    expect(screen.getByTestId('limit-banner').className).toMatch(/border-warning-border.*bg-warning-surface/);
-    expect(screen.getByTestId('limit-banner').className).not.toMatch(/border-dashed/);
-    expect(screen.getByTestId('limit-banner').className).not.toMatch(/error|destructive|red/);
-    expect(banner.className).not.toMatch(/error/);
-    expect(banner).toHaveAttribute('role', 'status');
+    expect(banner.innerHTML).not.toMatch(/border-l-2|bg-attn-surface|border-attn-border/);
+    expect(banner.className).not.toMatch(/error|destructive|red/);
+    expect(banner.querySelector('[role="status"]')).not.toBeNull();
   });
   it('clears itself once the reset time passes', () => {
     renderWithIdx(<LimitReached sessionId="s1" />, { state: base([personal], [rejected('Usage limit reached · weekly limit', Date.now() + 60_000)]) });

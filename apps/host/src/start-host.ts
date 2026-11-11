@@ -87,6 +87,13 @@ import { CompareService, laneWorktreeOf } from './compare/compare-service.js';
 import { WorktreeService } from './worktree/worktree-service.js';
 import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
 import { LinksService } from './links/links-service.js';
+import { ShipStore } from './git/ship-store.js';
+import { GitService } from './git/git-service.js';
+import { PlanBook } from './git/plan-book.js';
+import { ShipRunner, ghBinaryFor } from './git/git-run.js';
+import { buildShipHost } from './git/ship-wiring.js';
+import { PrService } from './links/pr-service.js';
+import { shipHoldReason } from './git/ship-hold.js';
 import { SyncCheckService } from './sync/sync-check-service.js';
 import { ChatRecapReader } from './recap/chat-recap.js';
 import { SafetyPrefsService } from './safety/safety-prefs.js';
@@ -116,7 +123,7 @@ import type { StoreHomes } from './outside/stores.js';
 import { KeepAwakeService } from './power/keep-awake-service.js';
 import { ErrorStore } from '@idx/protocol/log-file';
 import { FRECENCY } from '@idx/protocol/config-frecency';
-import { ACCOUNT_KIND_INFO, AGENT_CHOICE_LABEL, ANTIGRAVITY, APPROVALS, QUIET_FILES, CLI_BRIDGE, CHAT_MEMORY, CHAT_PROCESSES, CONTEXT_CHANGES, CONTEXT_INTEL, CONTEXT_REVIEW, GROK_CLI, HEALTH, LABS, LESSONS, LIMIT_CARD, OBSERVABILITY, REAL_SMOKE, TURN, UNITS, USAGE_BAR, USAGE_LEDGER, USAGE_SAMPLES, type LabFeature } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, AGENT_CHOICE_LABEL, ANTIGRAVITY, APPROVALS, CODEX_CLI, QUIET_FILES, CLI_BRIDGE, CHAT_MEMORY, CHAT_PROCESSES, CONTEXT_CHANGES, CONTEXT_INTEL, CONTEXT_REVIEW, GROK_CLI, HEALTH, LABS, LESSONS, LIMIT_CARD, OBSERVABILITY, REAL_SMOKE, TURN, UNITS, USAGE_BAR, USAGE_LEDGER, USAGE_SAMPLES, type LabFeature } from '@idx/protocol/config';
 import { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 import { describeError } from '@idx/protocol/observability';
 import { join } from 'node:path';
@@ -125,6 +132,9 @@ import { GrokCliService } from './grok/grok-cli-service.js';
 import { GrokDriver } from '@idx/adapter-grok';
 import { CursorCliService } from './cursor/cursor-cli-service.js';
 import { KimiCliService } from './kimi/kimi-cli-service.js';
+import { CodexCliService } from './codex/codex-cli-service.js';
+import { CodexSafetyService } from './codex/codex-safety.js';
+import { CodexDriver, offeredModes, probeCodexCatalog } from '@idx/adapter-codex';
 import { createKimiDriver } from '@idx/adapter-kimi';
 import { OpenCodeCliService } from './opencode/opencode-cli-service.js';
 import { createOpenCodeDriver } from '@idx/adapter-opencode';
@@ -157,7 +167,7 @@ export interface StartHostOptions {
   /** IDX-701: a headless host's own secrets key (Secret Service or key file), instead of waiting for the desktop. */
   secretsSelfProvide?: (() => Promise<SecretsProvision>) | undefined;
   /** A registry, or a builder that gets the host's `claude` resolver (IDX-46) for the real Claude driver. */
-  drivers?: DriverRegistry | ((ctx: { claudeCli: ClaudeCliService; settings: SettingsService; paths: IdxPaths; labs: LabsService }) => DriverRegistry) | undefined;
+  drivers?: DriverRegistry | ((ctx: { claudeCli: ClaudeCliService; settings: SettingsService; paths: IdxPaths; labs: LabsService; /** IDX-1166: the reason a request is held while the chat's ship hold is on (the agent's own push or PR write during a fix), else null. */ shipHold: (sessionId: string, tool: string, input: unknown) => string | null }) => DriverRegistry) | undefined;
   /** IDX-46: check that a `claude` CLI exists before every Claude launch (the daemon with the real driver). */
   claudePreflight?: boolean | undefined;
   /** IDX-63: what new chats inherit from ~/.claude/settings.json (the daemon with the real driver). */
@@ -180,6 +190,8 @@ export interface StartHostOptions {
   grokProbe?: ((ctx: { grokCli: GrokCliService; settings: SettingsService; paths: IdxPaths }) => NonNullable<AccountServiceDeps['grokProbe']>) | undefined;
   /** IDX-532: the same for a Cursor account. */
   cursorProbe?: ((ctx: { cursorCli: CursorCliService; paths: IdxPaths }) => NonNullable<AccountServiceDeps['cursorProbe']>) | undefined;
+  /** IDX-1167: the same for a Codex account (`model/list` over `codex app-server`; no thread, no prompt). */
+  codexProbe?: ((ctx: { codexCli: CodexCliService; paths: IdxPaths; modes: () => string[] }) => NonNullable<AccountServiceDeps['codexProbe']>) | undefined;
   /** IDX-969: the same for a Kimi account. */
   kimiProbe?: ((ctx: { kimiCli: KimiCliService; paths: IdxPaths }) => NonNullable<AccountServiceDeps['kimiProbe']>) | undefined;
   /** IDX-970: the same for an OpenCode account. */
@@ -192,6 +204,8 @@ export interface StartHostOptions {
   grokCli?: GrokCliService | undefined;
   /** IDX-459: injectable Cursor CLI finder (tests). */
   cursorCli?: CursorCliService | undefined;
+  /** IDX-1167: injectable Codex CLI finder (tests). */
+  codexCli?: CodexCliService | undefined;
   /** IDX-969: injectable Kimi CLI finder (tests). */
   kimiCli?: KimiCliService | undefined;
   /** IDX-970: injectable OpenCode CLI finder (tests). */
@@ -373,7 +387,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     selfProvide: options.secretsSelfProvide,
   });
   let accountsRef: AccountService | null = null;
-  const profiles = new ProfileService(deps, secrets, { prepareFolder: async (a) => { await accountsRef?.prepareFolder(a); } });
+  const profiles = new ProfileService(deps, secrets, { prepareFolder: async (a) => { await accountsRef?.prepareFolder(a); }, codexOffered: () => labs.state(CODEX_CLI.labId) !== 'off' }); // IDX-1167: Codex is listed only while its Labs switch is not Off
   profilesRef = profiles;
   secrets.onUnlock(() => {
     const moved = profiles.encryptPlaintext();
@@ -445,6 +459,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const grokCli = options.grokCli ?? new GrokCliService({ setting: () => settings.get().grokPath, log });
   const cursorCli = options.cursorCli ?? new CursorCliService({ setting: () => settings.get().cursorPath, log });
   const kimiCli = options.kimiCli ?? new KimiCliService({ setting: () => settings.get().kimiPath, log });
+  const codexCli = options.codexCli ?? new CodexCliService({ setting: () => settings.get().codexPath, log, platform: process.platform });
+  // IDX-1167: the one gate for Codex (Labs switch, recorded live check, allow rules, MCP tools). Read only; nothing here starts Codex.
+  const codexSafety = new CodexSafetyService({ db, enabled: () => labs.state(CODEX_CLI.labId) !== 'off', version: () => codexCli.version(), now });
   const opencodeCli = options.opencodeCli ?? new OpenCodeCliService({ setting: () => settings.get().opencodePath, log });
   const dshCli = options.dshCli ?? new DshCliService({ setting: () => settings.get().dshPath, enabled: () => true, log });
   profiles.dshEnabled = () => true;
@@ -457,6 +474,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     profiles, now, log, claudePath: () => claudeCli.ensure(), geminiPath: () => geminiCli.path(),
     cursorCheck: (profileEnv) => cursorCli.check({ profileEnv }),
     kimiCheck: (profileEnv) => kimiCli.check({ profileEnv }),
+    codexCheck: (profileEnv) => (labs.state(CODEX_CLI.labId) === 'off' ? Promise.resolve(undefined) : codexCli.check({ profileEnv })), // IDX-1167: Off = Codex is not even looked for
     opencodeCheck: (profileEnv) => opencodeCli.check({ profileEnv }),
     grokCheck: (profileEnv) => grokCli.check({ profileEnv }),
     agyPath: async () => { if (!(await geminiCli.agyFound())) throw new Error(ANTIGRAVITY.copy.notFound); return geminiCli.agyPath(); },
@@ -469,6 +487,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     ...(options.grokProbe ? { grokProbe: options.grokProbe({ grokCli, settings, paths }) } : {}),
     ...(options.cursorProbe ? { cursorProbe: options.cursorProbe({ cursorCli, paths }) } : {}),
     ...(options.kimiProbe ? { kimiProbe: options.kimiProbe({ kimiCli, paths }) } : {}),
+    ...(options.codexProbe ? { codexProbe: options.codexProbe({ codexCli, paths, modes: () => offeredModes(codexSafety.gate()) }) } : {}),
     ...(options.opencodeProbe ? { opencodeProbe: options.opencodeProbe({ opencodeCli, paths }) } : {}),
     // A change to OpenCode's config (a new provider) drops the remembered list so the next picker ask reads it again.
     ...(options.accountFetch ? { fetch: options.accountFetch } : {}),
@@ -480,7 +499,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       void accounts.warm([ACCOUNTS.defaultIds.opencode]);
     });
   }
-  const given = typeof options.drivers === 'function' ? options.drivers({ claudeCli, settings, paths, labs }) : options.drivers;
+  // IDX-1166: the chat's ship hold (table `ship_state`), read on every request of a Claude chat in Bypass and by the approval service.
+  const shipStore = new ShipStore(db);
+  const given = typeof options.drivers === 'function' ? options.drivers({ claudeCli, settings, paths, labs, shipHold: (sid, tool, input) => { let held = true; try { held = shipStore.held(sid); } catch { /* a failing lookup holds a push rather than letting it through */ } return shipHoldReason(held, tool, input); } }) : options.drivers;
   // Mutable on purpose: subsystem E adds its drivers after the services exist (SessionService keeps this reference).
   const drivers: DriverRegistry = { ...given };
   const modelProbe = options.modelProbe?.({ claudeCli, paths });
@@ -508,17 +529,19 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     ...(options.bypassEmailTransport ? { transport: options.bypassEmailTransport } : {}),
   });
   // ticket 190: smart approvals; `allow` is wired once the session service exists.
-  let allowOnce: (sessionId: string, permissionId: string) => Promise<unknown> = () => Promise.reject(new Error('not ready'));
+  let allowOnce: (sessionId: string, permissionId: string, rule?: string) => Promise<unknown> = () => Promise.reject(new Error('not ready'));
   const approvals = new ApprovalService({
     now, log, settings, home: homedir(), file: join(paths.root, APPROVALS.logFile),
     session: (id) => { try { const s = sessionsRef?.get(id); return s && sessionsRef ? { cwd: sessionsRef.cwdFor(s), mode: s.permissionMode ?? 'ask', projectId: s.projectId } : undefined; } catch { return undefined; } },
     resolvePath: realOrSelf,
-    allow: (sid, pid) => allowOnce(sid, pid),
+    allow: (sid, pid, rule) => allowOnce(sid, pid, rule),
     // IDX-786: Trust ▸ Answer for me. Absent or 0 waits for the person. The old Labs switch is retired.
     awayAllowed: () => (settings.get().approvalAwayMinutes ?? AWAY_ANSWER.offMinutes) > AWAY_ANSWER.offMinutes,
     answerAway: (sid, pid, extra) => (sessionsRef ? sessionsRef.answerPermission(sid, pid, 'allow', extra as AnswerExtra) : Promise.reject(new Error('not ready'))),
     noteAway: (sid, pid, what) => { sessionsRef?.noteAway(sid, pid, what); },
     ran: (r) => bypassNotifier.add(r),
+    // IDX-1166: the agent's own push and PR writes are held in every mode while the chat's ship hold is on.
+    shipHeld: (sid) => shipStore.held(sid),
   });
   let sessionsRef: SessionService | null = null;
   let orchestrationRef: OrchestrationService | null = null; // IDX-729: built right after the session service (it needs it)
@@ -567,6 +590,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   });
   let copies: WorktreeService | undefined;
   const sessions = new SessionService({
+    ship: shipStore,
     jobHistory: history,
     laneWorkspace: (sessionId) => laneWorktreeOf(db, sessionId),
     copyWorkspace: (sessionId) => copies?.pathFor(sessionId) ?? null,
@@ -581,7 +605,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         return monthStopApplies(monthUsd, limits) ? SPEND_ALERTS.copy.stopped(formatUsd(monthUsd), formatUsd(limits.monthUsd)) : null;
       } catch { return null; }
     },
-    drivers, workChanged: () => keepAwake.refresh(), approvals, projects, profiles, attention, snooze, orchestration: { statusChanged: (id, st) => orchestrationRef?.statusChanged(id, st) }, memory, contextChanges, settings, rules, labs, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli, kimiCli, opencodeCli, dshCli } : {}), ...(modelProbe ? { modelProbe } : {}),
+    drivers, workChanged: () => keepAwake.refresh(), approvals, projects, profiles, attention, snooze, orchestration: { statusChanged: (id, st) => orchestrationRef?.statusChanged(id, st) }, memory, contextChanges, settings, rules, labs, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, opencodeCli, dshCli } : {}), ...(modelProbe ? { modelProbe } : {}),
     // IDX-63: real Claude settings only where a real CLI runs (tests and fake-driver runs pass their own or none).
     ...(options.claudeDefaults ? { claudeDefaults: options.claudeDefaults } : {}),
     ...(options.checkTranscripts ? { checkTranscripts: true } : {}),
@@ -629,7 +653,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     interrupt: (id) => sessions.interrupt(id),
     accounts: () => {
       const usageByAccount = new Map(accounts.usage().map((u) => [u.accountId, u]));
-      return profiles.list().map((pr) => ({
+      return profiles.listPublic().map((pr) => ({
         id: pr.id, label: pr.label, provider: pr.provider, metered: pr.metered === true,
         windows: (usageByAccount.get(pr.id)?.windows ?? []).map((w) => ({ id: w.id, ...(w.percent !== undefined ? { percent: w.percent } : {}) })),
       }));
@@ -657,6 +681,14 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     db, now, log, labs, secrets,
     session: (id) => { try { const s = sessions.get(id); return s ? { projectId: s.projectId, cwd: sessions.cwdFor(s) } : undefined; } catch { return undefined; } },
   });
+  // IDX-1166 lane C: commit, push, open a pull request and read its checks, from the chat. Every git and gh command goes through the allow-list in ShipRunner.
+  const chatFocus = new Map<string, { focused: boolean; sessionId: string | null }>();
+  const shipHost = buildShipHost({ sessions, links, focused: (id) => [...chatFocus.values()].some((f) => f.focused && f.sessionId === id) });
+  const shipRunner = new ShipRunner({ ghBinary: () => ghBinaryFor(process.env, paths.root) });
+  const shipPlans = new PlanBook(now);
+  const gitService = new GitService({ db, now, log, host: shipHost, runner: shipRunner, store: shipStore, plans: shipPlans });
+  const prService = new PrService({ db, now, log, host: shipHost, runner: shipRunner, core: gitService.core, store: shipStore, plans: shipPlans, broadcast: (e, payload) => deps.broadcast(e, payload) });
+  prService.resume();
   // IDX-520: Sync check (Labs, Limited). Constructing it reads and runs nothing; a run starts only when Diagnostics asks.
   const syncCheck = new SyncCheckService({ db, now, log, labs, projects, recap: new ChatRecapReader(db), jira: links });
   // IDX-747: Re-check and the 5-minute poll (Labs: Keep usage up to date). One reading at a time, only while the host runs.
@@ -696,6 +728,18 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
           ...(manual ? { readKeychain: readCursorKeychain } : {}),
           http: cursorSessionHttp(),
         }));
+      }
+      if (agent === 'codex') {
+        if (labs.state(CODEX_CLI.labId) === 'off') return { error: CODEX_CLI.gate.off }; // IDX-1167: no Codex process while the switch is Off
+        // IDX-1167: `account/rateLimits/read` over a promptless `codex app-server` (no thread, no turn). Unknown stays unknown: no windows = an error line, never 0 %.
+        try {
+          const path = await codexCli.usablePath();
+          if (!path) return { error: CODEX_CLI.notFoundMessage };
+          if ((await codexCli.signedIn(await profiles.resolveEnv(id).catch(() => ({})))) === false) return { error: CODEX_CLI.signInHint('codex') };
+          mkdirSync(join(paths.root, CODEX_CLI.probeDirName), { recursive: true });
+          const cat = await probeCodexCatalog({ codexPath: () => path, cwd: join(paths.root, CODEX_CLI.probeDirName), baseEnv: { ...process.env }, clientVersion: HOST_VERSION });
+          return cat.usage ? { info: cat.usage } : { error: CODEX_CLI.copy.noUsage };
+        } catch (e) { return { error: e instanceof Error ? e.message : String(e) }; }
       }
       if (agent === 'gemini') return { error: USAGE_READERS.gemini.reason };
       return { error: USAGE_READERS.codex.reason };
@@ -748,7 +792,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // (at its last heartbeat) and writes the "IDX closed" gap since the last run.
   try { time.start(); } catch (err) { log('time ledger start failed', err); }
   keepAwake.start();
-  allowOnce = (sid, pid) => sessions.answerPermission(sid, pid, 'allow');
+  allowOnce = (sid, pid, rule) => sessions.answerPermission(sid, pid, 'allow', rule === undefined ? {} : { rule });
   applyNavMigration(projects, db, log);
   applySandboxCleanup(projects, settings, log);
   let terminalCount = (): number => 0;
@@ -786,7 +830,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       return loaded.groups.find((g) => g.kind === 'memory' && g.status === 'listed')?.items.map((item) => ({ name: item.name, path: item.path })) ?? [];
     },
   });
-  registerCoreHandlers(server, { supervisor, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, kimiCli, opencodeCli, dshCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, memory, contextChanges, contextIntel, contextReview: (p) => {
+  registerCoreHandlers(server, { supervisor, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, codexSafety, opencodeCli, dshCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, git: gitService, pr: prService, memory, contextChanges, contextIntel, contextReview: (p) => {
     const allowed = labs.allows(CONTEXT_REVIEW.labId, { projectId: p.projectId }) && labs.allows(CONTEXT_CHANGES.labId, { projectId: p.projectId });
     let projectPath: string | null = null;
     try { projectPath = projects.get(p.projectId).path; } catch { projectPath = null; }
@@ -874,18 +918,19 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         if (id === 'gemini') { const r = await geminiCli.resolve(); return r.found ? { found: true, path: r.path } : { found: false }; }
         if (id === 'grok') { const r = await grokCli.resolve(); return r.found ? { found: true, path: r.path } : { found: false }; }
         if (id === 'cursor') { const path = await cursorCli.usablePath(); return path ? { found: true, path, version: cursorCli.version() } : { found: false }; }
+        if (id === 'codex') { const path = await codexCli.usablePath(); return path ? { found: true, path, version: codexCli.version() } : { found: false }; }
         if (id === 'kimi') { const path = await kimiCli.usablePath(); return path ? { found: true, path, version: kimiCli.version() } : { found: false }; }
         if (id === 'opencode') { const path = await opencodeCli.usablePath(); return path ? { found: true, path, version: opencodeCli.version() } : { found: false }; }
         const found = await geminiCli.agyFound();
         if (!found) return { found: false };
         try { return { found: true, path: await geminiCli.agyPath() }; } catch { return { found: false }; }
-      }, realRun),
+      }, realRun, labs.state(CODEX_CLI.labId) === 'off' ? new Set(['codex']) : new Set<string>()),
       Promise.all(projects.list().slice(0, CONNECTIONS.maxProjects).map(async (p) => ({ id: p.id, name: p.name, servers: await mcpNames(p.path) }))),
     ]);
     const live = await liveServers(sessions.list(), (id) => sessions.mcpStatus(id));
     return assembleOverview({
       now: Date.now(),
-      accounts: profiles.list().map((p) => ({ id: p.id, label: p.label, kind: profiles.kind(p.id) })),
+      accounts: profiles.listPublic().map((p) => ({ id: p.id, label: p.label, kind: profiles.kind(p.id) })),
       last: accounts.lastStatus(),
       projects: saved,
       live,
@@ -902,7 +947,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     if (!labs.allows(PHONE_USAGE.labId)) return { enabled: false, accounts: [] };
     // Every account is listed; one the CLI never reported for has no windows and reads "Unknown" on the phone (never 0%).
     const reported = new Map(accounts.usage().map((u) => [u.accountId, u]));
-    const accountsOut = profiles.list().map((p) => {
+    const accountsOut = profiles.listPublic().map((p) => {
       const u = reported.get(p.id);
       return {
         label: p.label, provider: p.provider,
@@ -921,7 +966,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   server.handle('phone.alerts.fcm.subscribe', (p) => phone.alertsChanged(phone.push.fcmSubscribe(p.deviceId, p.subscription)));
   server.handle('phone.alerts.fcm.unsubscribe', (p) => phone.alertsChanged(phone.push.fcmUnsubscribe(p.deviceId)));
   // IDX-169/170: folder pre-trust for the CLIs, Always-allow rules, macOS permission guide.
-  const quietFiles = registerTrust(server, { projects, log, dataDir: paths.root, now, askFirst: () => settings.get().quietFilesAskFirst ?? QUIET_FILES.askFirstDefault, sharing: (id) => settings.get().intelFilesEnabled === true && settings.get().intelFiles?.[id] !== undefined, approvals: { setFocus: (w, f, s) => { approvals.setFocus(w, f, s); time.focus(w, f, s); }, entries: () => approvals.entries(), settings, answerBypassOffer: (sid, mid, accept) => sessions.answerBypassOffer(sid, mid, accept), bypassLog: () => bypassNotifier.entries() } });
+  const quietFiles = registerTrust(server, { projects, log, dataDir: paths.root, now, askFirst: () => settings.get().quietFilesAskFirst ?? QUIET_FILES.askFirstDefault, sharing: (id) => settings.get().intelFilesEnabled === true && settings.get().intelFiles?.[id] !== undefined, approvals: { setFocus: (w, f, s) => { approvals.setFocus(w, f, s); time.focus(w, f, s); chatFocus.set(w, { focused: f, sessionId: s }); }, entries: () => approvals.entries(), settings, answerBypassOffer: (sid, mid, accept) => sessions.answerBypassOffer(sid, mid, accept), bypassLog: () => bypassNotifier.entries() } });
   // IDX-736 Shared instructions: point the other CLIs at the person's own CLAUDE.md. status/preview write nothing; apply is one click per CLI.
   const sharedInstructions = new SharedInstructionsService({ home: homedir(), projects, quiet: quietFiles, now, log });
   server.handle('instructions.status', (p) => sharedInstructions.status(p));
@@ -964,6 +1009,14 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // IDX-969 / IDX-998: Kimi chats over `kimi acp` on the shared ACP harness base. The account is always listed.
   if (options.claudePreflight && drivers.kimi === undefined) {
     drivers.kimi = (sessionId) => createKimiDriver(sessionId, { kimiPath: () => kimiCli.path(), cliVersion: () => kimiCli.version(), baseEnv: process.env, clientVersion: HOST_VERSION });
+  }
+  // IDX-1167: Codex chats over `codex app-server` (own driver; read-only sandbox, every write asks IDX). The account is always listed; signed out = no process.
+  if (options.claudePreflight && drivers.codex === undefined) {
+    drivers.codex = (sessionId) => new CodexDriver(sessionId, {
+      codexPath: () => codexCli.path(), cliVersion: () => codexCli.version(), baseEnv: process.env, clientVersion: HOST_VERSION,
+      signedIn: () => codexCli.signedIn(), log: (m) => log(`codex: ${m}`),
+      gate: () => codexSafety.gate(), // IDX-1167: Accept edits and Bypass need the recorded live check; allow rules or MCP tools refuse every writing mode
+    });
   }
   // IDX-970: OpenCode chats over `opencode acp` on the shared ACP harness base (offered only while Settings > OpenCode is on).
   if (options.claudePreflight && drivers.opencode === undefined) {

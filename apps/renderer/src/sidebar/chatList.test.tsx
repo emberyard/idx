@@ -83,30 +83,28 @@ describe('IDX-563 / ticket 617 chat list sections (pure)', () => {
 });
 
 describe('IDX-563 sidebar chat list', () => {
-  it('shows 10, then See more, then N parked chats (folded, never archived), then View all', async () => {
+  it('shows 10, then N parked chats (folded, never archived), then one Show all link (IDX-1183: no separate See more)', async () => {
     usePrefs.getState().update({ parked: { c14: 1, c15: 1, c16: 1, c17: 1, c18: 1, c19: 1 } });
     const { user, store } = renderWithIdx(<Sidebar />, { state: state() });
     expect(rows()).toEqual(Array.from({ length: 10 }, (_, i) => `c${i}`));
-    await user.click(screen.getByRole('button', { name: 'See 4 more' }));
-    expect(rows()).toEqual(Array.from({ length: 14 }, (_, i) => `c${i}`));
-    expect(screen.queryByRole('button', { name: /See .* more/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^See .* more$/ })).toBeNull();
     const parked = screen.getByRole('button', { name: PUT_AWAY.copy.row(6) });
     expect(parked).toHaveAttribute('aria-expanded', 'false');
     expect(rows()).not.toContain('c14');
     await user.click(parked);
-    expect(rows().slice(14)).toEqual(['c14', 'c15', 'c16', 'c17', 'c18', 'c19']);
-    expect(screen.queryByRole('button', { name: /View all/ })).toBeNull(); // the fold holds the rest
-    await user.click(parked);
-    expect(screen.queryByRole('button', { name: /View all/ })).toBeNull();
-    expect(store.getState().view).not.toBe('chats');
+    expect(rows().slice(10)).toEqual(['c14', 'c15', 'c16', 'c17', 'c18', 'c19']);
+    await user.click(screen.getByRole('button', { name: 'Show all 20' }));
+    expect(store.getState().view).toBe('chat');
+    expect(rows().length).toBeGreaterThan(10);
   });
 
-  it('a parked chat waiting on you is listed again', () => {
+  it('IDX-1183: a parked chat that waits on you is in the Needs you group, not in its list', () => {
     usePrefs.getState().update({ parked: { c18: 1, c19: 1 } });
     const s = many();
     s.c19 = { ...s.c19!, status: 'needs_you' };
     renderWithIdx(<Sidebar />, { state: state(s, { attention: [makeAttention({ sessionId: 'c19', projectId: 'p1', kind: 'question', since: now })] }) });
-    expect(rows()).toContain('c19');
+    expect(rows()).not.toContain('c19');
+    expect(within(screen.getByRole('region', { name: 'Needs you' })).getByText('Chat 19')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: PUT_AWAY.copy.row(1) })).toBeInTheDocument();
   });
 

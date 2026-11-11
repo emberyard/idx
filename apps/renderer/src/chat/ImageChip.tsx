@@ -1,3 +1,4 @@
+import { cn } from '../lib/cn';
 import { ImageOff, RotateCw, X } from 'lucide-react';
 import { useState } from 'react';
 import { REASONS } from '../composer/attachments';
@@ -70,18 +71,19 @@ export function ImageChip({ path, name, showName = false, mark, failed, source, 
           className="inline-flex h-control-xs shrink-0 items-center gap-1 rounded-md px-2 text-muted-foreground outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:text-muted-foreground disabled:opacity-100">
           <RotateCw aria-hidden className="size-icon-sm" />Retry
         </button>
-        {onRemove ? <IconButton label={`Remove ${name}`} size="xs" variant="ghost-muted" onClick={onRemove}><X /></IconButton> : null}
+        {onRemove ? <IconButton label={`Remove ${name}`} size="xs" variant="quiet" onClick={onRemove}><X /></IconButton> : null}
       </div>
     );
   }
 
   const label = dims ? `${name} · ${dims.w} × ${dims.h}` : name;
   return (
-    <div className="flex min-w-0 items-center gap-1">
+    // ticket 1183 (UX-34): a chip with a remove button is ONE chip, the × inside its edge (like a file chip), not a button floating beside it.
+    <div data-image-chip-frame={onRemove ? 'removable' : undefined} className={cn('flex min-w-0 items-center gap-1', onRemove && !mark && 'rounded-lg border border-border bg-card')}>
       <button type="button" aria-label={mark ? `Preview ${name}, ${mark}` : `Preview ${name}`} title={mark ? `${label} · ${mark}` : label} onClick={() => setOpen(true)}
         className={mark
           ? 'flex min-w-0 items-center gap-1 rounded-md px-1 text-left text-xs text-muted-foreground outline-none transition-quick hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring'
-          : 'flex min-w-0 items-center gap-2 rounded-lg border border-border bg-card p-1 pr-2.5 text-left text-xs outline-none transition-quick hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring'}>
+          : cn('flex min-w-0 items-center gap-2 rounded-lg p-1 pr-2.5 text-left text-xs outline-none transition-quick hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring', !onRemove && 'border border-border bg-card')}>
         {mark ? null : <img src={nonce > 0 ? `${fileUrl(shown)}?r=${nonce}` : fileUrl(shown)} alt={showName ? '' : name} data-image-chip=""
           onLoad={(e) => setDims({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
           onError={() => setError(IMAGE_LOAD_FAILED)}
@@ -89,7 +91,7 @@ export function ImageChip({ path, name, showName = false, mark, failed, source, 
         {showName ? <span className="max-w-attachment-name-max truncate text-muted-foreground">{name}</span> : null}
         {showName && mark ? <span data-image-mark className="shrink-0 text-subtle-foreground">· {mark}</span> : null}
       </button>
-      {onRemove ? <IconButton label={`Remove ${name}`} size="xs" variant="ghost-muted" onClick={onRemove}><X /></IconButton> : null}
+      {onRemove ? <IconButton label={`Remove ${name}`} size="xs" variant="quiet" onClick={onRemove}><X /></IconButton> : null}
       <Dialog open={open} onOpenChange={setOpen} title={basename(name) || 'Image'} {...(dims || mark ? { description: [mark, dims ? `${dims.w} × ${dims.h} px` : ''].filter(Boolean).join(' · ') } : {})} className="w-auto max-w-lightbox-w">
         <div className="p-4 pt-3">
           <img src={nonce > 0 ? `${fileUrl(shown)}?r=${nonce}` : fileUrl(shown)} alt={name} className="max-h-lightbox-h max-w-full rounded-lg object-contain" />

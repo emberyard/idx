@@ -1,0 +1,50 @@
+[
+  {
+    "path": "ui/*",
+    "rules": "*",
+    "reason": "the kit itself"
+  },
+  {
+    "path": "chat/Markdown.tsx",
+    "rules": [
+      "raw-table"
+    ],
+    "reason": "tables in user content (rendered Markdown), not UI"
+  },
+  {
+    "path": "chat/LazyMarkdown.tsx",
+    "rules": [
+      "raw-table"
+    ],
+    "reason": "tables in user content (rendered Markdown), not UI"
+  },
+  {
+    "path": "details/FilePreviews.tsx",
+    "rules": "*",
+    "reason": "previews of the user's own files (CSV, HTML, notebooks): their markup is content"
+  },
+  {
+    "path": "terminal/*",
+    "rules": "*",
+    "reason": "the xterm host: its own input and key handling"
+  },
+  {
+    "path": "panel/BrowserView*.tsx",
+    "rules": "*",
+    "reason": "webview chrome inputs (address bar may move to Input later)"
+  },
+  {
+    "path": "browse/*",
+    "rules": [
+      "raw-input"
+    ],
+    "reason": "the webview address bar and find box are webview chrome (they may move to Input later)"
+  },
+  {
+    "path": "composer/Composer.tsx",
+    "rules": [
+      "raw-textarea"
+    ],
+    "reason": "the message-box editor textarea: key handling and the send keys belong to it"
+  }
+]

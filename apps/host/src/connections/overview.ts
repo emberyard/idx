@@ -11,6 +11,7 @@ export const CONNECTION_CLIS = [
   { id: 'gemini', label: 'Gemini' },
   { id: 'grok', label: 'Grok' },
   { id: 'cursor', label: 'Cursor' },
+  { id: 'codex', label: 'Codex' },
   { id: 'kimi', label: 'Kimi' },
   { id: 'opencode', label: 'OpenCode' },
   { id: 'agy', label: 'Antigravity' },
@@ -27,9 +28,12 @@ const versionOf = (stdout: string): string | undefined =>
 export async function probeClis(
   locate: (id: (typeof CONNECTION_CLIS)[number]['id']) => Promise<LocatedCli>,
   run: Run,
+  /** IDX-1167: CLIs left out of the page (Codex while its Labs switch is Off). */
+  skip: ReadonlySet<string> = new Set(),
 ): Promise<{ id: string; label: string; found: boolean; version?: string | undefined; unreadable: boolean }[]> {
   const out = [];
   for (const cli of CONNECTION_CLIS) {
+    if (skip.has(cli.id)) continue;
     const located: LocatedCli = await locate(cli.id).catch(() => ({ found: false }));
     if (!located.found || !located.path) { out.push({ id: cli.id, label: cli.label, found: false, unreadable: false }); continue; }
     if (located.version) { out.push({ id: cli.id, label: cli.label, found: true, version: located.version, unreadable: false }); continue; }

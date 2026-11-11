@@ -18,10 +18,12 @@ const models = [
 ];
 const ctx = { models, projectModel: null, profileModel: null };
 const row = (o: Parameters<typeof makeSession>[0]) => {
-  renderWithIdx(<SessionRow session={makeSession({ title: 'Row', lastEventAt: Date.now(), lastActivityAt: Date.now(), ...o })} active={false} now={Date.now()} onSelect={() => {}} />, {
-    state: { models, profiles: [makeProfile({ id: 'personal' })] },
+  const session = makeSession({ title: 'Row', lastEventAt: Date.now(), lastActivityAt: Date.now(), ...o });
+  renderWithIdx(<SessionRow session={session} active={false} now={Date.now()} onSelect={() => {}} />, {
+    state: { models, profiles: [makeProfile({ id: 'personal' })], sessions: { [session.id]: session } },
   });
-  return screen.getByRole('button', { name: /Row/ });
+  // ticket 1176: the row is the button plus its trailing meta (age, state word, marks) side by side; `row()` is the whole row, `button` its main button.
+  return screen.getByRole('button', { name: /Row/ }).closest('[data-chat-row]') as HTMLElement;
 };
 
 describe('rowDetail (IDX-15): only what is not the default', () => {
@@ -77,27 +79,30 @@ describe('SessionRow (IDX-15)', () => {
   // ticket 617: the CLI mark and the second line are off by default (Settings ▸ Sidebar); this block tests them shown.
   beforeEach(() => { usePrefs.setState({ sidebarItems: { cliMark: true, rowMeta: true } }); });
   afterEach(() => { usePrefs.setState({ sidebarItems: {} }); });
-  it('IDX-755: Bypass is the composer chip only, so a chat row in Bypass has no badge', () => {
+  it('ticket 1171: a chat row in Bypass carries the red Bypass badge (it was composer-only, ticket 755)', () => {
     const b = row({ permissionMode: 'bypass' });
-    expect(b.querySelector('[data-mode-badge]')).toBeNull();
-    expect(b).not.toHaveTextContent('Bypass');
+    const badge = b.querySelector('[data-mode-badge]');
+    expect(badge).toHaveAttribute('data-mode-badge', 'danger');
+    expect(badge).toHaveAttribute('title', 'Bypass');
+    expect(badge).toHaveClass('text-danger-text');
+    expect(badge?.className ?? '').not.toMatch(/bg-danger/);
   });
-  it('IDX-382: a chat in the mode its project starts in has no badge, even Bypass', () => {
+  it('IDX-382: a chat in the mode its project starts in has no badge, except Bypass: the mode that never asks is never quiet', () => {
     usePrefs.getState().update({ alwaysBypass: true });
     const b = row({ permissionMode: 'bypass' });
-    expect(b.querySelector('[data-mode-badge]')).toBeNull();
+    expect(b.querySelector('[data-mode-badge]')).toHaveAttribute('data-mode-badge', 'danger');
     usePrefs.getState().update({ alwaysBypass: false });
   });
   it('IDX-789: a failed send uses the error mark, and a working row uses the working colour', () => {
     row({ status: 'error' });
     expect(screen.getByRole('img', { name: 'Error' })).toHaveAttribute('data-glyph', 'error');
   });
-  it('IDX-789: a working row uses the working colour at full contrast', () => {
+  it('IDX-789: a working row loader is ink (no hue), at full contrast', () => {
     const session = makeSession({ title: 'Busy', status: 'working', lastEventAt: Date.now(), lastActivityAt: Date.now() });
     renderWithIdx(<SessionRow session={session} active={false} now={Date.now()} onSelect={() => {}} />, {
       state: { models, profiles: [makeProfile({ id: 'personal' })], sessions: { [session.id]: session } },
     });
-    expect(document.querySelector('[data-loader-mark]')).toHaveClass('text-status-working');
+    expect(document.querySelector('[data-loader-mark]')).toHaveClass('text-foreground/70');
   });
   it('IDX-942: a working row whose CLI is running keeps its breathing mark; one whose CLI is not running stands still (no mark moving for hours)', () => {
     const session = makeSession({ title: 'Busy', status: 'working', lastEventAt: Date.now(), lastActivityAt: Date.now() });
@@ -117,13 +122,31 @@ describe('SessionRow (IDX-15)', () => {
   it('IDX-382: the status glyph is at the left with its label, the time says what it counts', () => {
     const b = row({ status: 'working' });
     const glyph = screen.getByRole('img', { name: 'Working' });
-    expect(b.firstElementChild?.firstElementChild).toBe(glyph);
+    // ticket 1164 (K2): the kit Row's leading slot holds the mark, first in the row's one button.
+    expect(b.querySelector('button')!.firstElementChild?.firstElementChild).toBe(glyph);
     expect(b.querySelector('[data-age]')).toHaveAttribute('title', expect.stringMatching(/^Last activity: /));
+  });
+  it('ticket 1159 (bug): a chat waiting for a go-ahead is never idle: it wears the Needs you mark and word even with no attention item or request held', () => {
+    const b = row({ status: 'needs_you' });
+    expect(b.querySelector('[data-glyph="approval"]')).not.toBeNull();
+    expect(b.querySelector('[data-glyph="idle"]')).toBeNull();
+    expect(b.querySelector('[data-mark-slot]')).toBeNull();
+    // ticket 1176: the pinned Needs you group says it, so the row keeps its mark and age and drops the word (the title is cut once).
+    expect(b.querySelector('[data-state-word]')).toBeNull();
+  });
+  it('ticket 1159: working, failed and finished chats carry their shaped mark and word; idle has neither', () => {
+    // IDX-1183 (RM-26): one way to show a state in a list: the glyph. The word is the hover text.
+    const b = row({ status: 'working' });
+    expect(b.querySelector('[data-state-word]')).toBeNull();
+    expect(b.querySelector('[data-glyph]')).not.toBeNull();
+    expect(b.querySelector('button')).toHaveAttribute('aria-description', expect.stringContaining('Working'));
   });
   it('a default session is one line: status dot, title, relative time; no second line', () => {
     const b = row({});
-    expect(screen.getByRole('img', { name: 'Nothing running' })).toBeInTheDocument();
-    expect(b).toHaveTextContent(/^Row\s*(Cc)?\s*now$/);
+    // ticket 1159: an idle chat has no mark at all (no hollow circle), only an empty slot that keeps titles aligned.
+    expect(b.querySelector('[data-glyph]')).toBeNull();
+    expect(b.querySelector('[data-mark-slot]')).not.toBeNull();
+    expect(b).toHaveTextContent(/^Row\s*now$/);
     expect(b.querySelector('[data-preview]')).toBeNull();
     expect(b).not.toHaveTextContent('Claude');
     expect(b).not.toHaveTextContent('ask');
@@ -131,8 +154,9 @@ describe('SessionRow (IDX-15)', () => {
   it('a non-default session keeps the mode badge; the model is hover text, not a second line', () => {
     const b = row({ model: 'fam-b', permissionMode: 'plan', kind: 'gemini' });
     expect(b.querySelector('[data-preview]')).toBeNull();
-    expect(b).toHaveAttribute('title', expect.stringContaining('Fam B 4.6'));
-    expect(b.querySelector('[data-mode-badge]')).toHaveTextContent('Plan only');
+    expect(b.querySelector('button')).toHaveAttribute('aria-description', expect.stringContaining('Fam B 4.6'));
+    expect(b.querySelector('[data-mode-badge]')).toHaveAttribute('title', 'Plan only');
+    expect(b.querySelectorAll('[data-row-chip]')).toHaveLength(1); // IDX-1183 (1.10): one chip at rest; the CLI mark gives way to it
   });
   it("reads the project's remembered model from prefs", () => {
     rememberModel('p1', 'fam-b');
@@ -141,20 +165,20 @@ describe('SessionRow (IDX-15)', () => {
   });
   it('re-renders when a new model is picked for the project (no other state change)', () => {
     const b = row({ model: 'fam-b' });
-    expect(b).toHaveAttribute('title', expect.stringContaining('Fam B 4.6'));
+    expect(b.querySelector('button')).toHaveAttribute('aria-description', expect.stringContaining('Fam B 4.6'));
     act(() => rememberModel('p1', 'fam-b'));
-    expect(b.getAttribute('title') ?? '').toContain('Fam B 4.6');
+    expect(b.querySelector('button')!.getAttribute('aria-description') ?? '').toContain('Fam B 4.6');
     act(() => rememberModel('p1', 'fam-a'));
-    expect(b).toHaveAttribute('title', expect.stringContaining('Fam B 4.6'));
+    expect(b.querySelector('button')).toHaveAttribute('aria-description', expect.stringContaining('Fam B 4.6'));
   });
 });
 
 describe('ticket 422: a chat cut off by a restart', () => {
-  it('shows the quiet outline glyph (one shape for "not running") with a tooltip that says why', () => {
-    row({ restartInterrupt: { at: 1, was: 'working' } });
-    const glyph = screen.getByRole('img', { name: /interrupted by restart/ });
-    expect(glyph).toHaveAttribute('data-glyph', 'stopped');
-    expect(glyph).toHaveAttribute('title', expect.stringContaining('Interrupted by restart'));
+  it('shows no mark, and the row tooltip says why', () => {
+    const b = row({ restartInterrupt: { at: 1, was: 'working' } });
+    // ticket 1159: no ring any more; the reason lives in the row's hover text.
+    expect(b.querySelector('[data-glyph]')).toBeNull();
+    expect(b.querySelector('button')).toHaveAttribute('aria-description', expect.stringContaining('Interrupted by restart'));
   });
   it('a chat that was not interrupted keeps its normal glyph', () => {
     row({});

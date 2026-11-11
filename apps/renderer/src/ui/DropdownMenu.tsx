@@ -17,7 +17,7 @@ import { Portal } from './Portal';
 import { usePresence } from './presence';
 
 export type MenuEntry =
-  | { kind: 'item'; id: string; label: string; description?: string; /** Ticket 812: the description is the muted "no description" line. */ quietDescription?: boolean; icon?: LucideIcon; /** Ticket 813: a company mark, drawn in the icon slot. */ glyph?: ReactNode; keys?: string; disabled?: boolean; destructive?: boolean; /** Amber row (a mode that runs without asking). Never the error colour. */ caution?: boolean; checked?: boolean; /** Leave the menu open (e.g. to switch to a sub-list). */ keepOpen?: boolean; /** ticket 153: small tag after the label (e.g. Early). */ tag?: string; /** ticket 153: a trailing × that runs this and leaves the menu open. */ onRemove?: () => void; removeLabel?: string; /** ticket 632: the row's explanation as hover text and accessible description only (one-line rows). */ tooltip?: string; /** ticket 204: opens these entries in place of the menu's own (a Back row first; ← goes back), e.g. the Open in targets. */ submenu?: MenuEntry[]; /** Ticket 812: stays at the bottom of a searchable menu and is not filtered. */ pin?: 'end'; /** The raw model id, shown small and used by id search. */ code?: string; /** A quiet count, not part of the name. */ quiet?: string; /** Extra search text (provider, capability). */ searchExtra?: string; pinned?: boolean; onPin?: () => void; onSelect: () => void }
+  | { kind: 'item'; id: string; label: string; description?: string; /** Ticket 812: the description is the muted "no description" line. */ quietDescription?: boolean; icon?: LucideIcon; /** Ticket 813: a company mark, drawn in the icon slot. */ glyph?: ReactNode; keys?: string; disabled?: boolean; destructive?: boolean; /** Red row, like a destructive one (Bypass: a mode that never asks). ticket 1171: never amber, amber is Needs you. */ caution?: boolean; /** ticket 1171: a small glyph at the end of the row, before the tick (the mode bars). */ trailing?: ReactNode; checked?: boolean; /** Leave the menu open (e.g. to switch to a sub-list). */ keepOpen?: boolean; /** ticket 153: small tag after the label (e.g. Early). */ tag?: string; /** ticket 153: a trailing × that runs this and leaves the menu open. */ onRemove?: () => void; removeLabel?: string; /** ticket 632: the row's explanation as hover text and accessible description only (one-line rows). */ tooltip?: string; /** ticket 204: opens these entries in place of the menu's own (a Back row first; ← goes back), e.g. the Open in targets. */ submenu?: MenuEntry[]; /** Ticket 812: stays at the bottom of a searchable menu and is not filtered. */ pin?: 'end'; /** The raw model id, shown small and used by id search. */ code?: string; /** A quiet count, not part of the name. */ quiet?: string; /** Extra search text (provider, capability). */ searchExtra?: string; pinned?: boolean; onPin?: () => void; onSelect: () => void }
   | { kind: 'separator'; id: string }
   | { kind: 'label'; id: string; label: string; /** ticket 98: a quiet pulsing glyph (e.g. a list still loading). */ busy?: boolean; /** Ticket 813: a company mark beside the heading. */ glyph?: ReactNode };
 
@@ -41,6 +41,10 @@ export function typeaheadMatch(labels: readonly string[], active: number, state:
   }
   return null;
 }
+
+/** ticket 1164: a plain menu, or one with labelled sections; item height is `size.menu-item` (28). */
+export const DROPDOWN_MENU_VARIANTS = ['menu', 'sections'] as const;
+export const DROPDOWN_MENU_SIZE_TOKENS = { md: 'menu-item' } as const;
 
 export interface MenuTriggerProps {
   ref: (el: HTMLElement | null) => void;
@@ -94,7 +98,7 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
   }), [anchorRef]);
   const menu = useRef<HTMLDivElement>(null);
   const { mounted, closing } = usePresence(open);
-  const pos = useFloating(anchor, menu, mounted, { side, align });
+  const pos = useFloating(anchor, menu, mounted, { side, align, avoid: true });
   // ticket 204: one level of drill-down inside the same popup (no flyout to place), so it anchors and scrolls like the menu itself.
   // ticket 639: a submenu can hold submenus (Project settings ▸ Colour ▸); Back and ← return one level, not to the top.
   const [subs, setSubs] = useState<Array<{ label: string; entries: MenuEntry[] }>>([]);
@@ -259,6 +263,7 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
           <div
             ref={menu}
             role="menu"
+            data-kit="dropdown-menu" data-variant={rows.some((e) => e.kind === 'label') ? 'sections' : 'menu'}
             data-closing={closing || undefined}
             aria-hidden={closing || undefined}
             aria-label={label}
@@ -268,7 +273,7 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
             aria-activedescendant={items[active] ? optionDomId(menuId, items[active].id) : undefined}
             onKeyDown={onKeyDown}
             style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, maxHeight: pos?.maxHeight, maxWidth: pos ? `min(var(--idx-size-menu-max), ${pos.maxWidth}px)` : undefined, visibility: pos ? 'visible' : 'hidden' }}
-            className={cn('app-no-drag fixed z-50 min-w-menu-min animate-popup-in overscroll-contain rounded-lg border border-border bg-popover p-1 text-sm shadow-none outline-none data-[closing]:pointer-events-none data-[closing]:animate-popup-out', filtering ? 'flex flex-col overflow-hidden' : 'overflow-y-auto')}
+            className={cn('app-no-drag fixed z-50 min-w-menu-min animate-popup-in overscroll-contain rounded-lg border border-border bg-popover p-1 text-sm shadow-menu outline-none data-[closing]:pointer-events-none data-[closing]:animate-popup-out', filtering ? 'flex flex-col overflow-hidden min-w-80' : 'overflow-y-auto')}
           >
             {filtering && search ? (
               <input
@@ -288,7 +293,7 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
               <div role="group" aria-label={search.sort.labels.group} className="mb-1 flex gap-1">
                 {(['recent', 'most', 'az'] as const).map((id) => (
                   <button key={id} type="button" aria-pressed={search.sort!.value === id}
-                    className="rounded-sm px-1.5 py-0.5 text-xs text-muted-foreground aria-pressed:bg-tab-active aria-pressed:text-foreground"
+                    className="rounded-sm px-1.5 py-0.5 text-xs text-muted-foreground aria-pressed:bg-overlay-selected aria-pressed:text-foreground"
                     onClick={() => search.sort!.set(id)}>
                     {id === 'recent' ? search.sort!.labels.recent : id === 'most' ? search.sort!.labels.most : search.sort!.labels.az}
                   </button>
@@ -326,31 +331,32 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
                   onClick={() => { if (!e.disabled) choose(e); }}
                   className={cn(
                     'flex min-h-menu-item cursor-default items-center gap-2 rounded-sm px-2 py-1 transition-quick',
-                    'data-[active]:bg-tab-active [&_svg]:size-icon',
-                    e.destructive ? 'text-error-foreground [&_svg]:text-error-foreground' : e.caution ? 'text-warning-foreground [&_svg]:text-warning-foreground' : '[&_svg]:text-muted-foreground',
+                    'data-[active]:bg-overlay-selected [&_svg]:size-icon',
+                    e.destructive || e.caution ? 'text-danger-text [&_svg]:text-danger-text' : '[&_svg]:text-muted-foreground',
                   )}
                 >
                   {e.glyph ?? (Icon ? <Icon aria-hidden className={cn(dim)} /> : anyIcon ? <span aria-hidden className="size-icon shrink-0" /> : null)}
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span id={`${domId}-label`} className="flex min-w-0 items-center gap-1.5"><span className={cn('truncate', dim)}>{e.label}</span>{e.tag ? <Badge>{e.tag}</Badge> : null}</span>
-                    {e.code && e.code !== e.label ? <span aria-hidden className="truncate font-mono text-xs text-muted-foreground">{e.code}</span> : null}
+                    {e.code && e.code !== e.label ? <span aria-hidden className="truncate type-code text-muted-foreground">{e.code}</span> : null}
                     {e.quiet ? <span aria-hidden className="shrink-0 text-xs text-muted-foreground">{e.quiet}</span> : null}
                     {/* ticket 82: a long description wraps inside the capped menu width instead of pushing the menu off-screen. */}
                     {/* ticket 587: only the label and icon dim; the reason keeps normal muted contrast (the whole-row opacity made it 2.78:1). */}
                     {e.tooltip && !e.description ? <span id={`${domId}-desc`} className="sr-only">{e.tooltip}</span> : null}
                     {e.description ? <span id={`${domId}-desc`} className={descriptions === 'tooltip' ? 'sr-only' : cn('text-xs text-pretty', 'text-muted-foreground')}><InlineCode text={e.description} /></span> : null}
                   </span>
+                  {e.trailing ?? null}
                   {e.checked ? <Check aria-hidden /> : null}
                   {e.submenu ? <ChevronRight aria-hidden /> : null}
                   {e.keys ? <Kbd keys={e.keys} /> : null}
                   {e.onPin ? (
                     <button type="button" aria-label={e.pinned ? MODEL_MENU.copy.unpin : MODEL_MENU.copy.pin} aria-pressed={e.pinned === true} data-testid={`pin:${e.id}`}
-                      className="grid size-control-xs shrink-0 place-items-center rounded-sm hover:bg-hover"
+                      className="grid size-control-xs shrink-0 place-items-center rounded-sm state-fill"
                       onClick={(ev) => { ev.stopPropagation(); e.onPin?.(); }}><Star aria-hidden className={e.pinned ? 'fill-current' : ''} /></button>
                   ) : null}
                   {e.onRemove ? (
                     <button type="button" aria-label={e.removeLabel ?? 'Remove'} title={e.removeLabel ?? 'Remove'} data-testid={`remove:${e.id}`}
-                      className="grid size-control-xs shrink-0 place-items-center rounded-sm hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="grid size-control-xs shrink-0 place-items-center rounded-sm state-fill focus-ring"
                       onClick={(ev) => { ev.stopPropagation(); e.onRemove?.(); }}><X aria-hidden /></button>
                   ) : null}
                 </div>
@@ -373,7 +379,7 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
                       data-pin="end"
                       onMouseEnter={() => idx >= 0 && setActive(idx)}
                       onClick={() => choose(e)}
-                      className="flex min-h-menu-item cursor-default items-center gap-2 rounded-sm px-2 py-1 data-[active]:bg-tab-active"
+                      className="flex min-h-menu-item cursor-default items-center gap-2 rounded-sm px-2 py-1 data-[active]:bg-overlay-selected"
                     >
                       <span id={`${domId}-label`} className="min-w-0 flex-1 truncate">{e.label}</span>
                       {e.submenu ? <ChevronRight aria-hidden /> : null}

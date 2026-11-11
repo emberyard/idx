@@ -6,6 +6,7 @@ import { applyManualOrder } from './manualOrder';
 import { usePrefs } from '../theme/prefs';
 import { sortByTurn, turnRanks } from './turnSort';
 import { keepListed } from './listKeep';
+import { waitingChats } from '../store/needsYou';
 import { orderedActive } from './useChatOrder';
 
 /**
@@ -16,7 +17,9 @@ import { orderedActive } from './useChatOrder';
  * ones past the list's cap are one "All N chats" away), and the chat in front is always shown.
  */
 export function visibleChatIds(st: IdxState, projectId: string, now: number): string[] {
-  const chats = projectChats(st, projectId);
+  // ticket 1183: a chat that waits on you is in the Needs you group, not in the project's rows: the keys walk the rows (⌘⇧U walks the waiting ones).
+  const waiting = new Set(waitingChats(st).map((w) => w.sessionId));
+  const chats = projectChats(st, projectId).filter((c) => !waiting.has(c.id));
   const current = st.activeProjectId === projectId ? selectActiveSessionId(st) : null;
   const { cap } = chatListLimits();
   void now;
@@ -36,4 +39,23 @@ export function adjacentChat(order: readonly string[], current: string | null, d
   const at = current ? order.indexOf(current) : -1;
   if (at < 0) return order.at(dir === 1 ? 0 : -1) ?? null;
   return order[(at + dir + order.length) % order.length] ?? null;
+}
+
+/** One stop of the walk: a chat and its project (the Needs you group holds chats of every project). */
+export interface WalkStop { projectId: string; sessionId: string }
+
+/**
+ * ticket 1183 (R2A2): the chats ⌥⌘↑ / ⌥⌘↓ walk, in the order the sidebar shows them: the Needs you group first (every project, oldest wait first), then the
+ * rows of the project in front. A waiting chat is listed once (in the group), so it appears once here; no chat the sidebar shows is skipped.
+ */
+export function walkOrder(st: IdxState, projectId: string | null, now: number): WalkStop[] {
+  const group: WalkStop[] = waitingChats(st).map((w) => ({ projectId: w.projectId, sessionId: w.sessionId }));
+  const rows: WalkStop[] = projectId ? visibleChatIds(st, projectId, now).map((sessionId) => ({ projectId, sessionId })) : [];
+  return [...group, ...rows];
+}
+
+/** The stop before / after the chat in front in a walk; wraps; none in front = the first / last. */
+export function adjacentStop(order: readonly WalkStop[], current: string | null, dir: 1 | -1): WalkStop | null {
+  const id = adjacentChat(order.map((o) => o.sessionId), current, dir);
+  return order.find((o) => o.sessionId === id) ?? null;
 }

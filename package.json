@@ -18,6 +18,7 @@
     "remote:config": "node scripts/remote/config-cli.mjs",
     "test:remote": "node --test scripts/remote/remote.test.mjs",
     "test": "pnpm -r --if-present --workspace-concurrency=1 test",
+    "test:appearance": "IDX_APPEARANCE=only pnpm --filter @idx/renderer --filter @idx/phone --filter @idx/tokens test",
     "test:faults": "pnpm --dir apps/host exec vitest run test/faults && pnpm --dir packages/acp exec vitest run src/connection.faults.test.ts",
     "build": "pnpm -r --if-present build",
     "lint": "node scripts/lint.mjs",

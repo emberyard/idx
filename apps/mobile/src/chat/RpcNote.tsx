@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { friendlyRpc } from '@idx/phone-core';
 import { PHONE_CHAT_V2 } from '@idx/protocol/config';
-import { SPACE, TYPE, useTheme } from '../theme';
-import { T } from '../ui';
+import { TYPE, useTheme } from '../theme';
+import { T, TextButton } from '../kit';
 
 const C = PHONE_CHAT_V2.copy;
 
@@ -14,10 +14,8 @@ export function RpcNote({ raw, testID = 'chat-error' }: { raw: string; testID?: 
   const mapped = friendlyRpc(raw);
   return (
     <View testID={testID} accessibilityRole="alert">
-      <T style={[TYPE.footnote, { color: c['error-foreground'] }]}>{mapped.text}</T>
-      <Pressable accessibilityRole="button" onPress={() => setOpen((o) => !o)} testID={`${testID}-details`} hitSlop={SPACE.xs}>
-        <T style={[TYPE.footnote, { color: c.link }]}>{open ? C.hideDetails : C.details}</T>
-      </Pressable>
+      <T style={[TYPE.footnote, { color: c['danger-text'] }]}>{mapped.text}</T>
+      <TextButton inline expanded={open} label={open ? C.hideDetails : C.details} onPress={() => setOpen((o) => !o)} testID={`${testID}-details`} />
       {open ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID={`${testID}-raw`}>{mapped.detail}</T> : null}
     </View>
   );

@@ -1,0 +1,677 @@
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { APPROVALS } from '#config';
+import { HOME_PAGE } from '@idx/protocol/config-home';
+import type { ChatResult } from '@idx/protocol/schemas';
+import { createFakeHost } from '../test/fakeHost';
+import { makeAttention, makePermission, makeProject, makeSession } from '../test/fixtures';
+import { renderWithIdx } from '../test/render';
+import { installResizeObserver } from '../test/resizeObserver';
+import { createActions } from '../store/actions';
+import { InboxPage } from './InboxPage';
+import { clearSignal, noteSignals } from '../store/liveSignal';
+
+/** IDX-1163 lane B: the Inbox page (Needs you, Working, Done today) from one store. */
+
+const NOW = Date.now();
+const MIN = 60_000;
+const P = { p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo', path: '/code/idx', quick: false }), p2: makeProject({ id: 'p2', name: 'site', kind: 'repo', path: '/code/site', quick: false }) };
+const arm = () => new Promise((r) => setTimeout(r, APPROVALS.armMs + 60));
+
+const waiting = (id: string, minutesAgo: number, o: Partial<ReturnType<typeof makeSession>> = {}) => makeSession({ id, projectId: 'p1', title: `Chat ${id}`, status: 'needs_you', lastActivityAt: NOW - minutesAgo * MIN, createdAt: NOW - (minutesAgo + 30) * MIN, ...o });
+const ask = (id: string, minutesAgo: number, o = {}) => makePermission({ id: `perm-${id}`, sessionId: id, ts: NOW - minutesAgo * MIN, risk: { level: 'caution', reason: 'Runs a script from the project' }, input: { command: `pnpm test ${id}` }, ...o });
+const item = (id: string, minutesAgo: number, kind: 'permission' | 'question' | 'error' | 'done' = 'permission') => makeAttention({ sessionId: id, projectId: 'p1', kind, since: NOW - minutesAgo * MIN });
+const result = (sessionId: string, o: Partial<ChatResult> = {}): ChatResult => ({
+  sessionId, projectId: 'p1', replyId: 'r1', summaryId: `sum-${sessionId}`, spokenSummary: 'Renamed the button. Then checked it.', finishedAt: NOW - 5 * MIN, outcome: 'done',
+  files: { count: 3, add: 12, del: 2, list: [], diff: true }, workedMs: 60_000, steps: 4, ...o,
+} as ChatResult);
+
+function seed(extra: { sessions?: ReturnType<typeof makeSession>[]; permissions?: ReturnType<typeof makePermission>[]; attention?: ReturnType<typeof makeAttention>[]; results?: ChatResult[]; handlers?: Parameters<typeof createFakeHost>[0] } = {}) {
+  const sessions = extra.sessions ?? [];
+  const perms: Record<string, ReturnType<typeof makePermission>[]> = {};
+  for (const p of extra.permissions ?? []) (perms[p.sessionId] ??= []).push(p);
+  const client = createFakeHost({ 'session.results': () => extra.results ?? [], ...extra.handlers });
+  return renderWithIdx(<InboxPage />, {
+    client,
+    state: { connection: 'open', projects: P, windowProjectIds: ['p1', 'p2'], sessions: Object.fromEntries(sessions.map((s) => [s.id, s])), permissions: perms, attention: extra.attention ?? [], view: 'home' },
+  });
+}
+
+afterEach(() => { vi.useRealTimers(); });
+
+describe('the Inbox page (IDX-1163)', () => {
+  it('has its root testids, keeps data-home-page, and says what is empty in one line each', async () => {
+    // One chat is working, so the columns show; the empty ones say so.
+    seed({ sessions: [makeSession({ id: 'i', projectId: 'p1', status: 'working', lastActivityAt: NOW - MIN })] });
+    expect(screen.getByTestId('inbox-page')).toHaveAttribute('data-home-page');
+    expect(screen.getByRole('heading', { name: HOME_PAGE.copy.title })).toBeInTheDocument();
+    expect(screen.getByTestId('inbox-col-needs')).toBeInTheDocument();
+    expect(screen.getByTestId('inbox-col-working')).toBeInTheDocument();
+    expect(screen.getByTestId('inbox-col-done')).toBeInTheDocument();
+    expect(screen.getByTestId('inbox-empty-needs')).toHaveTextContent(HOME_PAGE.copy.calm.title);
+    await waitFor(() => expect(screen.getByTestId('inbox-empty-done')).toHaveTextContent(HOME_PAGE.copy.empty.done));
+    expect(screen.getByTestId('inbox-counts')).toHaveTextContent('Nothing needs you · 1 working · 0 done today');
+  });
+
+  it('first run with no project: one next step, no empty columns', async () => {
+    renderWithIdx(<InboxPage />, { state: { connection: 'open', view: 'home' } });
+    expect(await screen.findByTestId('home-next')).toHaveAttribute('data-home-next', 'first');
+    expect(screen.getByTestId('home-open-folder')).toBeInTheDocument();
+  });
+
+  it('Needs you lists every waiting chat, oldest first, never capped; the count line says the same number', () => {
+    const sessions = Array.from({ length: 25 }, (_, i) => waiting(`w${i}`, 100 - i));
+    seed({ sessions, permissions: sessions.map((s, i) => ask(s.id, 100 - i)), attention: sessions.map((s, i) => item(s.id, 100 - i)) });
+    const rows = screen.getAllByTestId('inbox-row');
+    expect(rows).toHaveLength(25);
+    expect(rows.map((r) => r.getAttribute('data-session'))).toEqual(sessions.map((s) => s.id));
+    expect(screen.getByTestId('inbox-counts')).toHaveTextContent('25 need you');
+  });
+
+  it('a row shows the risk word with a shape, the plain consequence, the whole command, and Deny sits left of Allow', () => {
+    const s = waiting('a', 5);
+    seed({ sessions: [s], permissions: [ask('a', 5, { risk: { level: 'safe', reason: 'Reads files inside the project' }, input: { command: 'ls -la src' } })], attention: [item('a', 5)] });
+    const row = screen.getByTestId('inbox-row');
+    expect(within(row).getByTestId('approval-risk')).toHaveTextContent('Low risk');
+    expect(row).toHaveAttribute('data-kind', 'tool');
+    expect(within(row).getByTestId('approval-card')).toHaveAttribute('data-layout', 'two-line');
+    expect(row.querySelector('[data-risk-reason]')).toBeNull();
+    fireEvent.click(within(row).getByTestId('approval-show-all'));
+    expect(row.querySelector('[data-risk-reason]')).toHaveTextContent('Reads files inside the project');
+    expect(within(row).getByTestId('approval-command')).toHaveTextContent('ls -la src');
+    expect(within(row).getByTestId('approval-row-head')).not.toHaveTextContent('idx'); // IDX-1183: one project in the list, so no project name on the card
+    expect(within(row).getByTestId('approval-row-head')).toHaveTextContent('Chat a');
+    const deny = within(row).getByTestId('approval-deny');
+    const allow = within(row).getByTestId('approval-allow');
+    expect(deny.compareDocumentPosition(allow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('High risk shows Review in the Allow slot, not Allow; a Bypass-held request counts as High with the held line', () => {
+    seed({
+      sessions: [waiting('a', 5), waiting('b', 4)],
+      permissions: [ask('a', 5, { risk: { level: 'serious', reason: 'Deletes files' } }), ask('b', 4, { risk: { level: 'safe', reason: 'x' }, held: { reason: 'it publishes', label: 'Publish', key: 'publish' } })],
+      attention: [item('a', 5), item('b', 4)],
+    });
+    const [a, b] = screen.getAllByTestId('inbox-row');
+    expect(within(a!).getByTestId('approval-review')).toBeInTheDocument();
+    expect(within(a!).queryByTestId('approval-allow')).toBeNull();
+    expect(b).toHaveAttribute('data-risk', 'high');
+    expect(b!.querySelector('[data-bypass-held]')).toBeNull();
+    fireEvent.click(within(b!).getByTestId('approval-show-all'));
+    expect(b!.querySelector('[data-bypass-held]')).toHaveTextContent('it publishes');
+  });
+
+  it('a waiting chat whose request is not loaded shows a skeleton row, fetches it with one message, and never shows Allow before it is there', async () => {
+    const s = waiting('a', 5);
+    const fetched = vi.fn(() => ({ messages: [], pendingPermissions: [ask('a', 5)] }));
+    seed({ sessions: [s], attention: [item('a', 5)], handlers: { 'session.messages': fetched } });
+    // In the count and in the page at once, before the request arrives.
+    expect(screen.getByTestId('inbox-counts')).toHaveTextContent('1 needs you');
+    const row = screen.getByTestId('inbox-row');
+    expect(row).toHaveAttribute('data-kind', 'loading');
+    expect(within(row).queryByTestId('approval-allow')).toBeNull();
+    await waitFor(() => expect(screen.getByTestId('inbox-row')).toHaveAttribute('data-kind', 'tool'));
+    expect(fetched).toHaveBeenCalledWith({ sessionId: 'a', limit: 1 });
+    expect(within(screen.getByTestId('inbox-row')).getByTestId('approval-allow')).toBeInTheDocument();
+  });
+
+  it('Medium needs two presses and shows the whole command; High is Review then hold, never an Allow; Undo sends nothing', async () => {
+    const answered = vi.fn(() => ({}));
+    const { user } = seed({
+      sessions: [waiting('a', 5), waiting('b', 4), waiting('c', 3)],
+      permissions: [ask('a', 5), ask('b', 4, { risk: { level: 'serious', reason: 'Deletes' } }), ask('c', 3, { risk: { level: 'safe', reason: 'x' } })],
+      attention: [item('a', 5), item('b', 4), item('c', 3)], handlers: { 'session.answerPermission': answered as never },
+    });
+    await arm();
+    const [a, b, c] = screen.getAllByTestId('inbox-row');
+    await user.click(within(a!).getByTestId('approval-allow'));
+    expect(within(a!).getByTestId('approval-confirm')).toBeInTheDocument();
+    expect(answered).not.toHaveBeenCalled();
+    await user.click(within(b!).getByTestId('approval-review'));
+    expect(within(b!).queryByTestId('approval-allow')).toBeNull();
+    expect(b!.querySelector('[data-hold-allow]')).not.toBeNull();
+    expect(answered).not.toHaveBeenCalled();
+    await user.click(within(c!).getByTestId('approval-allow'));
+    await user.click(within(c!).getByTestId('approval-undo'));
+    expect(answered).not.toHaveBeenCalled();
+  });
+
+  it('never says "Nothing needs you" while a chat waits on an error or a question with no request; a dismissed error is gone; several requests are one chat headed by the newest', () => {
+    seed({ sessions: [waiting('e', 9, { status: 'error' }), waiting('q', 5)], attention: [item('e', 9, 'error'), item('q', 5, 'question')] });
+    expect(screen.queryByTestId('inbox-empty-needs')).toBeNull();
+    expect(screen.getAllByTestId('inbox-row')).toHaveLength(2);
+    expect(screen.getByTestId('inbox-counts')).toHaveTextContent('1 needs you');
+    expect(screen.getByTestId('inbox-counts')).toHaveTextContent('1 failed');
+    expect(screen.getByTestId('inbox-col-failed')).toHaveTextContent('Failed');
+    expect(screen.getByTestId('inbox-col-failed').querySelector('[data-count-tone="danger"]')).toHaveTextContent('1');
+  });
+  it('a dismissed error leaves the page', () => {
+    seed({ sessions: [waiting('q', 5, { status: 'idle' }), makeSession({ id: 'e', projectId: 'p1', status: 'error' })], attention: [] });
+    expect(screen.getByTestId('inbox-empty-needs')).toBeInTheDocument();
+  });
+  it('a chat with several requests is one row, headed by its newest, with the rest counted', () => {
+    seed({ sessions: [waiting('q', 5)], permissions: [ask('q', 9, { id: 'old', input: { command: 'old ask' } }), ask('q', 1, { id: 'new', input: { command: 'new ask' } })], attention: [item('q', 9)] });
+    expect(screen.getAllByTestId('inbox-row')).toHaveLength(1);
+    expect(screen.getByTestId('approval-command')).toHaveTextContent('new ask');
+    expect(screen.getByTestId('row-more')).toHaveTextContent('+1 more in this chat');
+  });
+
+  describe('rows that move under the pointer', () => {
+    const leave = (store: ReturnType<typeof seed>['store'], id: string) => act(() => {
+      store.setState((st) => ({ permissions: { ...st.permissions, [id]: [] }, attention: st.attention.filter((x) => x.sessionId !== id), sessions: { ...st.sessions, [id]: { ...st.sessions[id]!, status: 'working' } } }));
+    });
+    const setup = async () => {
+      const answered = vi.fn(() => ({}));
+      const r = seed({ sessions: [waiting('a', 5), waiting('b', 3)], permissions: [ask('a', 5), ask('b', 3)], attention: [item('a', 5), item('b', 3)], handlers: { 'session.answerPermission': answered as never } });
+      await arm();
+      return { ...r, answered };
+    };
+    it('(a) a click aimed at the old row, inside the arming window, answers nothing; the moved row is visibly off', async () => {
+      const { user, store } = await setup();
+      const oldAllow = within(screen.getAllByTestId('inbox-row')[0]!).getByTestId('approval-allow');
+      leave(store, 'a'); // it left without an answer from here: no ghost, row b moves up under the pointer
+      const row = screen.getByTestId('inbox-row');
+      expect(row).toHaveAttribute('data-session', 'b');
+      expect(row).toHaveAttribute('data-disarmed');
+      await user.click(within(row).getByTestId('approval-allow'));
+      expect(within(row).queryByTestId('approval-confirm')).toBeNull();
+      expect(oldAllow.isConnected).toBe(false);
+    });
+    it('(b) after the window the same click works', async () => {
+      const { user, store } = await setup();
+      leave(store, 'a');
+      await arm();
+      const row = screen.getByTestId('inbox-row');
+      expect(row).not.toHaveAttribute('data-disarmed');
+      await user.click(within(row).getByTestId('approval-allow'));
+      expect(within(row).getByTestId('approval-confirm')).toBeInTheDocument();
+    });
+    it('(c) the answer key is off inside the window and works after it', async () => {
+      const { store } = await setup();
+      const key = (k: string) => act(() => { fireEvent.keyDown(window, { key: k }); });
+      key('j');
+      leave(store, 'a'); // it now sits under Working, so the walk order changed too
+      key('k');
+      key('1');
+      expect(screen.queryByTestId('approval-confirm')).toBeNull();
+      await arm();
+      key('1');
+      expect(screen.getByTestId('approval-confirm')).toBeInTheDocument();
+    });
+    it('focus goes to the row, never to an answer button', async () => {
+      await setup();
+      act(() => { fireEvent.keyDown(window, { key: 'j' }); });
+      const row = screen.getAllByTestId('inbox-row')[0]!;
+      expect(row.contains(document.activeElement)).toBe(true);
+      expect(document.activeElement?.tagName).not.toBe('BUTTON');
+    });
+  });
+
+  it('at most four request fetches are in flight at once', async () => {
+    const sessions = Array.from({ length: 9 }, (_, i) => waiting(`w${i}`, 50 - i));
+    let live = 0; let peak = 0;
+    const handler = () => new Promise<{ messages: never[]; pendingPermissions: never[] }>((resolve) => { live++; peak = Math.max(peak, live); setTimeout(() => { live--; resolve({ messages: [], pendingPermissions: [] }); }, 20); });
+    seed({ sessions, attention: sessions.map((s, i) => item(s.id, 50 - i)), handlers: { 'session.messages': handler } });
+    await waitFor(() => expect(screen.getAllByTestId('inbox-row').every((r) => r.getAttribute('data-kind') === 'terminal')).toBe(true));
+    expect(peak).toBe(HOME_PAGE.requestFetchMax);
+  });
+
+  it('a single question shows its options as buttons (no Deny) and answers with the chosen one; Open chat opens it', async () => {
+    const q = makePermission({ id: 'pq', sessionId: 'a', tool: 'AskUserQuestion', isQuestion: true, ts: NOW - 3 * MIN, input: { questions: [{ question: 'Which port?', header: 'Port', multiSelect: false, options: [{ label: '3000', description: 'Default' }, { label: '8080', description: 'Alt' }] }] } });
+    const answered = vi.fn(() => ({}));
+    const { user } = seed({ sessions: [waiting('a', 3)], permissions: [q], attention: [item('a', 3, 'question')], handlers: { 'session.answerPermission': answered as never } });
+    const row = screen.getByTestId('inbox-row');
+    expect(row).toHaveAttribute('data-kind', 'question');
+    expect(within(row).getByTestId('risk-chip')).toHaveTextContent('Question');
+    const options = within(row).getAllByTestId('inbox-option');
+    expect(options).toHaveLength(2);
+    expect(within(row).queryByTestId('inbox-deny')).toBeNull();
+    expect(within(row).queryByTestId('approval-deny')).toBeNull();
+    expect(within(row).getByTestId('inbox-open')).toBeInTheDocument();
+    expect(options[0]).toHaveAttribute('aria-keyshortcuts', '1'); // ticket 1164 (K2): the key is the Kbd in the kit Button and its shortcut attribute, not a `title`
+    await arm();
+    await user.click(options[1]!);
+    expect(answered).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'a', permissionId: 'pq', decision: 'allow', answers: { 'Which port?': '8080' } }));
+  });
+
+  it('an error wait says Failed with Open chat; a terminal prompt says Needs you with Open chat; a plan opens the chat', async () => {
+    const plan = makePermission({ id: 'pp', sessionId: 'c', tool: 'ExitPlanMode', ts: NOW - MIN, input: { plan: 'Step one\nStep two' } });
+    const { user, store, client } = seed({
+      sessions: [waiting('a', 9, { status: 'error', lastError: 'The CLI exited with code 1' }), waiting('b', 7, { lastEventAt: NOW - 7 * MIN }), waiting('c', 1)],
+      permissions: [plan], attention: [item('a', 9, 'error')],
+    });
+    const rows = screen.getAllByTestId('inbox-row');
+    expect(rows.map((r) => r.getAttribute('data-kind'))).toEqual(['terminal', 'plan', 'error']);
+    expect(screen.getByTestId('inbox-col-failed')).toContainElement(rows[2]!);
+    expect(within(rows[2]!).getByTestId('risk-chip')).toHaveTextContent('Failed');
+    expect(within(rows[2]!).getByTestId('row-ask')).toHaveTextContent('The CLI exited with code 1');
+    expect(within(rows[2]!).getByTestId('row-ask').className).not.toMatch(/danger|error/);
+    expect(within(rows[0]!).queryByTestId('risk-chip')).toBeNull();
+    expect(within(rows[0]!).getByTestId('inbox-reply')).toHaveAttribute('placeholder', 'Reply…');
+    expect(within(rows[0]!).getByTestId('inbox-reply-send')).toHaveTextContent('Send');
+    expect(within(rows[1]!).getByTestId('risk-chip')).toHaveTextContent('Plan');
+    const replyRow = rows.find((r) => r.getAttribute('data-kind') === 'terminal')!;
+    await user.type(within(replyRow).getByTestId('inbox-reply'), 'Go ahead');
+    expect(document.activeElement).toBe(within(replyRow).getByTestId('inbox-reply'));
+    await user.keyboard('{Enter}');
+    expect(client.calls.find((c) => c.method === 'session.send')?.params).toEqual({ sessionId: 'b', text: 'Go ahead', attachments: [] });
+    await user.click(within(rows[1]!).getByTestId('inbox-open'));
+    expect(store.getState().view).toBe('chat');
+  });
+
+  it('answering: Allow sends the answer; the row then keeps its height and says Allowed, and leaves after the linger', async () => {
+    const answered = vi.fn(() => ({}));
+    const safe = { risk: { level: 'safe' as const, reason: 'Reads files' } };
+    const { user, store } = seed({ sessions: [waiting('a', 5), waiting('b', 2)], permissions: [ask('a', 5, safe), ask('b', 2, safe)], attention: [item('a', 5), item('b', 2)], handlers: { 'session.answerPermission': answered as never } });
+    await arm();
+    const first = screen.getAllByTestId('inbox-row')[0]!;
+    await user.click(within(first).getByTestId('approval-allow'));
+    // Low risk: the answer is held for the undo window; Send now sends at once.
+    expect(answered).not.toHaveBeenCalled();
+    await user.click(within(first).getByTestId('approval-send-now'));
+    expect(answered).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'a', permissionId: 'perm-a', decision: 'allow' }));
+    // The host took it: the request and the item are gone.
+    act(() => { store.setState((s) => ({ permissions: { ...s.permissions, a: [] }, attention: s.attention.filter((x) => x.sessionId !== 'a'), sessions: { ...s.sessions, a: { ...s.sessions.a!, status: 'working' } } })); });
+    const ghost = await screen.findByTestId('inbox-row-answered');
+    expect(ghost).toHaveTextContent('Allowed');
+    // ticket 1183: the answered row is the card's place with its context, not an empty box: it names the project and the chat.
+    expect(ghost).not.toHaveTextContent('idx'); // IDX-1183: one project in the list, so no project name on a card
+    expect(ghost).toHaveTextContent('Chat a');
+    expect(ghost).toHaveAttribute('data-session', 'a');
+    expect(screen.getAllByTestId('inbox-row')).toHaveLength(1);
+    await waitFor(() => expect(screen.queryByTestId('inbox-row-answered')).toBeNull(), { timeout: HOME_PAGE.answeredLingerMs * 2 + 1500 });
+  }, 15000);
+
+  it('rows hold their place while the pointer is on the page; a new older wait joins at the end', () => {
+    const { store } = seed({ sessions: [waiting('a', 5), waiting('b', 3)], permissions: [ask('a', 5), ask('b', 3)], attention: [item('a', 5), item('b', 3)] });
+    act(() => { screen.getByTestId('inbox-page').dispatchEvent(new Event('pointerenter')); });
+    act(() => {
+      store.setState((s) => ({
+        sessions: { ...s.sessions, z: waiting('z', 60) }, permissions: { ...s.permissions, z: [ask('z', 60)] }, attention: [...s.attention, item('z', 60)],
+      }));
+    });
+    expect(screen.getAllByTestId('inbox-row').map((r) => r.getAttribute('data-session'))).toEqual(['a', 'b', 'z']);
+  });
+
+  it('keyboard: J and K move between rows across columns, Enter opens the chat, 1 allows and 3 denies the active row', async () => {
+    const answered = vi.fn(() => ({}));
+    const { store } = seed({
+      sessions: [waiting('a', 5), waiting('b', 3), makeSession({ id: 'w1', projectId: 'p1', title: 'Busy', status: 'working' })],
+      permissions: [ask('a', 5, { risk: { level: 'safe', reason: 'x' } }), ask('b', 3, { risk: { level: 'safe', reason: 'x' } })], attention: [item('a', 5), item('b', 3)], handlers: { 'session.answerPermission': answered as never },
+    });
+    await arm();
+    const key = (k: string) => act(() => { fireEvent.keyDown(window, { key: k }); });
+    key('j');
+    expect(screen.getAllByTestId('inbox-row')[0]).toHaveAttribute('data-active');
+    key('j');
+    expect(screen.getAllByTestId('inbox-row')[1]).toHaveAttribute('data-active');
+    key('j');
+    expect(screen.getByTestId('inbox-working-row')).toHaveAttribute('data-active');
+    key('k');
+    key('1');
+    // Low risk: key 1 starts the undo window; nothing is sent yet. Send now sends.
+    expect(answered).not.toHaveBeenCalled();
+    act(() => { within(screen.getAllByTestId('inbox-row')[1]!).getByTestId('approval-send-now').click(); });
+    await waitFor(() => expect(answered).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'b', decision: 'allow' })));
+    key('k');
+    key('3');
+    expect(answered).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'a', decision: 'deny' }));
+    key('Enter');
+    await waitFor(() => expect(store.getState().view).toBe('chat'));
+  });
+
+  it('keys do nothing while typing in a field', async () => {
+    const answered = vi.fn(() => ({}));
+    seed({ sessions: [waiting('a', 5)], permissions: [ask('a', 5)], attention: [item('a', 5)], handlers: { 'session.answerPermission': answered as never } });
+    await arm();
+    act(() => { fireEvent.keyDown(window, { key: 'j' }); });
+    const field = document.createElement('textarea');
+    document.body.append(field);
+    field.focus();
+    act(() => { fireEvent.keyDown(field, { key: '1' }); });
+    expect(answered).not.toHaveBeenCalled();
+    field.remove();
+  });
+
+  it('one 960 px column at every width: Needs you, Working, Done today in that order (IDX-1183)', () => {
+    const ro = installResizeObserver();
+    try {
+      seed({ sessions: [makeSession({ id: 'i', projectId: 'p1' })] });
+      const cols = () => screen.getByTestId('inbox-columns').getAttribute('data-columns');
+      for (const w of [1926, 1664, 1184]) { ro.resizeAll(w); expect(cols()).toBe('1'); }
+      // Needs you is first in the DOM in every layout.
+      const order = [...screen.getByTestId('inbox-columns').querySelectorAll('[data-testid^="inbox-col-"]')].map((e) => e.getAttribute('data-testid'));
+      expect(order).toEqual(['inbox-col-needs', 'inbox-col-working', 'inbox-col-done']);
+    } finally { ro.restore(); }
+  });
+
+  it('Working: a plain "Working" with elapsed time when nothing is known; the host note when it has one; Stop asks the host', async () => {
+    const release = vi.fn(() => ({ stopped: true }));
+    const started = NOW - 125_000;
+    const { user, store } = seed({
+      sessions: [makeSession({ id: 'w1', projectId: 'p1', title: 'Build it', status: 'working', lastActivityAt: started }), makeSession({ id: 'w2', projectId: 'p1', title: 'Pack it', status: 'working', lastActivityAt: NOW - 60_000 })],
+      handlers: { 'session.release': release as never },
+    });
+    act(() => { store.setState({ activity: { w2: { kind: 'compacting' } } }); });
+    const rows = screen.getAllByTestId('inbox-working-row');
+    expect(rows.map((r) => r.getAttribute('data-session'))).toEqual(['w1', 'w2']);
+    expect(within(rows[0]!).queryByTestId('row-step')).toBeNull(); // no data: nothing after the title, never a filler word
+    expect(within(rows[0]!).getByTestId('row-elapsed')).toHaveTextContent(/^2m/);
+    // The step is read at the shared one-second tick, not subscribed to: it shows within a second.
+    await waitFor(() => expect(within(screen.getAllByTestId('inbox-working-row')[1]!).getByTestId('row-step')).toHaveTextContent(/\S/), { timeout: 3000 });
+    await user.click(within(rows[0]!).getByTestId('row-stop'));
+    expect(release).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'w1' }));
+  });
+
+  it('Working shows 12 and then "Show n more"', async () => {
+    const sessions = Array.from({ length: 15 }, (_, i) => makeSession({ id: `w${i}`, projectId: 'p1', title: `Job ${i}`, status: 'working', lastActivityAt: NOW - (i + 1) * MIN }));
+    const { user } = seed({ sessions });
+    expect(screen.getAllByTestId('inbox-working-row')).toHaveLength(HOME_PAGE.workingShown);
+    await user.click(screen.getByTestId('inbox-working-more'));
+    expect(screen.getAllByTestId('inbox-working-row')).toHaveLength(15);
+  });
+
+  it('Done today: outcome sentence and file counts, newest first, 10 then "Show n more"; Review opens the changes of that turn', async () => {
+    const sessions = Array.from({ length: 12 }, (_, i) => makeSession({ id: `d${i}`, projectId: 'p1', title: `Task ${i}` }));
+    const results = sessions.map((s, i) => result(s.id, { finishedAt: NOW - (i + 1) * MIN, ...(i === 1 ? { files: { count: 0, add: 0, del: 0, list: [], diff: false }, spokenSummary: null, summaryId: null } : {}), ...(i === 2 ? { outcome: 'failed' as const } : {}) }));
+    const { user, store } = seed({ sessions, results, attention: [item('d0', 1, 'done')] });
+    await waitFor(() => expect(screen.getAllByTestId('inbox-done-row')).toHaveLength(HOME_PAGE.doneShown));
+    const rows = screen.getAllByTestId('inbox-done-row');
+    expect(rows.map((r) => r.getAttribute('data-session')).slice(0, 3)).toEqual(['d0', 'd1', 'd2']);
+    expect(within(rows[0]!).getByTestId('row-outcome')).toHaveTextContent('Renamed the button.');
+    expect(within(rows[0]!).getByTestId('row-files')).toHaveTextContent('3 files +12 −2');
+    expect(rows[0]).toHaveAttribute('data-unread');
+    expect(within(rows[1]!).getByTestId('row-outcome')).toHaveTextContent(HOME_PAGE.copy.noWrittenAnswer);
+    expect(within(rows[1]!).queryByTestId('row-files')).toBeNull();
+    expect(within(rows[1]!).queryByTestId('row-review')).toBeNull();
+    expect(within(rows[2]!).getByTestId('row-failed')).toHaveTextContent('Failed');
+    await user.click(within(rows[0]!).getByTestId('row-review'));
+    await waitFor(() => expect(store.getState().diffTarget).toEqual({ sessionId: 'd0', messageId: 'sum-d0' }));
+    expect(store.getState().rightPanel).toMatchObject({ open: true, tab: 'diff' });
+    await user.click(screen.getByTestId('inbox-done-more'));
+    expect(screen.getAllByTestId('inbox-done-row')).toHaveLength(12);
+  });
+
+  it('a chat that finished but waits or works now is listed in its own group, not twice', async () => {
+    seed({ sessions: [waiting('a', 5), makeSession({ id: 'b', projectId: 'p1', status: 'working' })], permissions: [ask('a', 5)], attention: [item('a', 5)], results: [result('a'), result('b')] });
+    await waitFor(() => expect(screen.getByTestId('inbox-counts')).toHaveTextContent('1 needs you · 1 working · 0 done today'));
+    expect(screen.queryAllByTestId('inbox-done-row')).toHaveLength(0);
+  });
+
+  it('Unsaved work and My tickets are closed folds under Done today', async () => {
+    const card = { projectId: 'p2', description: null, descriptionSource: null, stack: [], monorepo: false, git: true, remote: null, branch: 'main', dirty: 3, unpushed: 0, chats: 0, lastActivityAt: NOW - 120 * 86_400_000, lastActivitySource: 'commit', state: 'dormant', unsaved: true, unsavedReasons: ['dirty'], suggestArchive: false, folderMissing: false, sampled: false, computedAt: NOW };
+    const client = createFakeHost({ 'session.results': () => [] });
+    const { user } = renderWithIdx(<InboxPage />, {
+      client, state: { connection: 'open', projects: P, windowProjectIds: ['p1'], view: 'home', projectCards: { p2: card as never }, sessions: { t: makeSession({ id: 't', projectId: 'p1', lastActivityAt: NOW - MIN, labels: { ticket: 'IDX-9' } }) } },
+    });
+    const unsaved = screen.getByTestId('inbox-fold-unsaved');
+    expect(unsaved).not.toHaveAttribute('data-open');
+    expect(screen.queryByTestId('inbox-unsaved-row')).toBeNull();
+    await user.click(within(unsaved).getByRole('button'));
+    expect(screen.getByTestId('inbox-unsaved-row')).toHaveAttribute('data-project', 'p2');
+    await user.click(within(screen.getByTestId('inbox-fold-tickets')).getByRole('button'));
+    expect(screen.getByTestId('inbox-ticket-row')).toHaveAttribute('data-ticket', 'IDX-9');
+  });
+});
+
+describe('polish: card and Inbox (IDX-1179)', () => {
+  it('nothing at all is a calm page with ONE next step: start a chat in a project, open Projects, or add a project', async () => {
+    const { unmount } = seed({ sessions: [] });
+    const next = await screen.findByTestId('home-next');
+    expect(next).toHaveAttribute('data-home-next', 'calm');
+    expect(next).toHaveTextContent(HOME_PAGE.copy.calm.title);
+    expect(next).toHaveTextContent(HOME_PAGE.copy.calm.meaning);
+    expect(screen.getByTestId('home-start-chat')).toHaveTextContent(HOME_PAGE.copy.calm.startChat);
+    expect(screen.queryByTestId('inbox-columns')).toBeNull();
+    unmount();
+    renderWithIdx(<InboxPage />, { state: { connection: 'open', projects: P, windowProjectIds: [], view: 'home' } });
+    expect(await screen.findByTestId('home-next')).toHaveAttribute('data-home-next', 'closed');
+    expect(screen.getByTestId('home-projects')).toBeInTheDocument();
+  });
+
+  it('first run with no project says what a project is and offers to add one', async () => {
+    renderWithIdx(<InboxPage />, { state: { connection: 'open', view: 'home' } });
+    const next = await screen.findByTestId('home-next');
+    expect(next).toHaveTextContent(HOME_PAGE.copy.calm.noProjectTitle);
+    expect(next).toHaveTextContent(HOME_PAGE.copy.calm.noProjectMeaning);
+    expect(screen.getByTestId('home-open-folder')).toHaveTextContent(HOME_PAGE.copy.calm.addProject);
+  });
+
+  it('with nothing waiting but other rows, Needs you is one quiet line above them (IDX-1183: one column, no calm block)', () => {
+    seed({ sessions: [makeSession({ id: 'w', projectId: 'p1', status: 'working', lastActivityAt: NOW - MIN })] });
+    const col = screen.getByTestId('inbox-col-needs');
+    expect(within(col).getByTestId('inbox-empty-needs')).toHaveTextContent(HOME_PAGE.copy.empty.needs);
+  });
+
+  it('the counts line is read aloud but only drawn when the page is stacked; the three heads share one height', () => {
+    const ro = installResizeObserver();
+    try {
+      seed({ sessions: [ makeSession({ id: 'w', projectId: 'p1', status: 'working', lastActivityAt: NOW - MIN })] });
+      ro.resizeAll(1926);
+      expect(screen.getByTestId('inbox-counts').className).toMatch(/sr-only/);
+      const heads = ['needs', 'working', 'done'].map((c) => screen.getByTestId(`inbox-col-${c}`).querySelector('h2')!.parentElement!);
+      for (const h of heads) expect(h.className).toMatch(/\bh-8\b/);
+      ro.resizeAll(1184);
+      expect(screen.getByTestId('inbox-counts').className).toMatch(/sr-only/); // IDX-1183: each head carries its count, the line is never drawn
+    } finally { ro.restore(); }
+  });
+
+  it('Working: elapsed reads 4m 07s under ten minutes and 16m after, and Stop sits over it rather than beside it', () => {
+    seed({ sessions: [makeSession({ id: 'a', projectId: 'p1', title: 'A', status: 'working', lastActivityAt: NOW - 247_000 }), makeSession({ id: 'b', projectId: 'p1', title: 'B', status: 'working', lastActivityAt: NOW - 16 * MIN - 17_000 })] });
+    const rows = screen.getAllByTestId('inbox-working-row');
+    const el = (id: string) => within(rows.find((r) => r.getAttribute('data-session') === id)!).getByTestId('row-elapsed');
+    expect(el('a')).toHaveTextContent(/^4m \d{2}s$/);
+    expect(el('b')).toHaveTextContent(/^16m$/);
+    expect(within(rows[0]!).getByTestId('row-stop').closest('[data-row-trailing]')!.className).toMatch(/\babsolute\b/); // the kit Row's trailing slot overlays the meta
+  });
+
+  it('Done: Review is a quiet action (hover or an unread row), a failed row has the X in the glyph column and Failed on line two', async () => {
+    const sessions = [makeSession({ id: 'd0', projectId: 'p1', title: 'Seen' }), makeSession({ id: 'd1', projectId: 'p1', title: 'Fresh' }), makeSession({ id: 'd2', projectId: 'p1', title: 'Broke' })];
+    seed({ sessions, results: [result('d0', { finishedAt: NOW - MIN }), result('d1', { finishedAt: NOW - 2 * MIN }), result('d2', { finishedAt: NOW - 3 * MIN, outcome: 'failed' })], attention: [item('d1', 2, 'done')] });
+    await waitFor(() => expect(screen.getAllByTestId('inbox-done-row')).toHaveLength(3));
+    const row = (id: string) => screen.getAllByTestId('inbox-done-row').find((r) => r.getAttribute('data-session') === id)!;
+    expect(within(row('d0')).getByTestId('row-review').className).toMatch(/opacity-0/);
+    expect(within(row('d1')).getByTestId('row-review').className).not.toMatch(/opacity-0/);
+    const failed = row('d2');
+    expect(failed.querySelector('[role=img][aria-label=Failed]')).not.toBeNull();
+    expect(within(failed).getByTestId('row-failed')).toHaveTextContent('Failed');
+    expect(within(failed).getByTestId('row-title').contains(within(failed).getByTestId('row-failed'))).toBe(false); // line two is under the row's one button
+  });
+
+  it('a row that just moved is "not ready", not disabled: its buttons keep their look and a bar fills under it; both end with the window', async () => {
+    const answered = vi.fn(() => ({}));
+    const { store } = seed({ sessions: [waiting('a', 5), waiting('b', 3)], permissions: [ask('a', 5), ask('b', 3)], attention: [item('a', 5), item('b', 3)], handlers: { 'session.answerPermission': answered as never } });
+    await arm();
+    act(() => { store.setState((st) => ({ permissions: { ...st.permissions, a: [] }, attention: st.attention.filter((x) => x.sessionId !== 'a'), sessions: { ...st.sessions, a: { ...st.sessions.a!, status: 'working' } } })); });
+    const row = screen.getByTestId('inbox-row');
+    expect(row).toHaveAttribute('data-disarmed');
+    expect(row).toHaveAttribute('aria-busy', 'true');
+    expect(within(row).getByTestId('row-arming')).toBeInTheDocument();
+    expect(within(row).getByTestId('approval-allow')).not.toBeDisabled();
+    expect(row.className).not.toMatch(/opacity/);
+    await arm();
+    expect(screen.getByTestId('inbox-row')).not.toHaveAttribute('data-disarmed');
+    expect(screen.queryByTestId('row-arming')).toBeNull();
+  });
+
+  it('an answered row fades first (it keeps its place), then goes and the rows below close up', async () => {
+    const safe = { risk: { level: 'safe' as const, reason: 'Reads files' } };
+    const { user, store } = seed({ sessions: [waiting('a', 5), waiting('b', 2)], permissions: [ask('a', 5, safe), ask('b', 2, safe)], attention: [item('a', 5), item('b', 2)], handlers: { 'session.answerPermission': (() => ({})) as never } });
+    await arm();
+    const first = screen.getAllByTestId('inbox-row')[0]!;
+    await user.click(within(first).getByTestId('approval-deny'));
+    act(() => { store.setState((s) => ({ permissions: { ...s.permissions, a: [] }, attention: s.attention.filter((x) => x.sessionId !== 'a'), sessions: { ...s.sessions, a: { ...s.sessions.a!, status: 'working' } } })); });
+    await user.unhover(screen.getByTestId('inbox-col-needs')); // the pointer is out of the column, so the row goes after the linger
+    const ghost = await screen.findByTestId('inbox-row-answered');
+    expect(ghost).not.toHaveAttribute('data-leaving');
+    await waitFor(() => expect(screen.getByTestId('inbox-row-answered')).toHaveAttribute('data-leaving'), { timeout: HOME_PAGE.answeredLingerMs * 2 });
+    await waitFor(() => expect(screen.queryByTestId('inbox-row-answered')).toBeNull(), { timeout: 1500 });
+  }, 15000);
+});
+
+describe('the Board is the Inbox (IDX-1163)', () => {
+  it('view "cockpit" lands on "home"; openCockpit is openHome', () => {
+    const client = createFakeHost();
+    const { store } = renderWithIdx(<InboxPage />, { client, state: { projects: P } });
+    const actions = createActions(client, store);
+    act(() => { store.setState({ view: 'cockpit' }); });
+    expect(store.getState().view).toBe('home');
+    act(() => { store.setState({ view: 'chat' }); actions.openCockpit(); });
+    expect(store.getState().view).toBe('home');
+  });
+
+  /* ── ticket 1183 round 2: approval cards, working rows, answered cards ── */
+
+  it('R2-26: a chat silent for six minutes says "No output 6m" in plain ink (never amber); a short silence says nothing', () => {
+    // The signal is read when the row draws, so it is set before the page opens.
+    noteSignals([{ type: 'delta', sessionId: 'q1' } as never], Date.now() - 6 * MIN - 5000);
+    noteSignals([{ type: 'delta', sessionId: 'q2' } as never], Date.now() - 40_000);
+    seed({ sessions: [makeSession({ id: 'q1', projectId: 'p1', title: 'Quiet', status: 'working', lastActivityAt: NOW - 7 * MIN }), makeSession({ id: 'q2', projectId: 'p1', title: 'Fresh', status: 'working', lastActivityAt: NOW - 3 * MIN })] });
+    try {
+      const rows = screen.getAllByTestId('inbox-working-row');
+      const row = (id: string) => rows.find((r) => r.getAttribute('data-session') === id)!;
+      const q = within(row('q1')).getByTestId('row-quiet');
+      expect(q).toHaveTextContent('No output 6m');
+      expect(q.className).not.toMatch(/attn|amber|danger|error/);
+      expect(within(row('q2')).queryByTestId('row-quiet')).toBeNull();
+    } finally { clearSignal('q1'); clearSignal('q2'); }
+  });
+
+  it('R2-27: the project is not repeated on cards when one project waits, and only the first card has the filled Allow', async () => {
+    seed({ sessions: [waiting('a', 5), waiting('b', 4)], permissions: [ask('a', 5), ask('b', 4)], attention: [item('a', 5), item('b', 4)] });
+    const [a, b] = screen.getAllByTestId('inbox-row');
+    expect(within(a!).getByTestId('approval-row-head')).not.toHaveTextContent('idx');
+    expect(within(a!).getByTestId('approval-allow').getAttribute('data-variant')).toBe('primary');
+    expect(within(b!).getByTestId('approval-allow').getAttribute('data-variant')).toBe('secondary');
+    expect(document.querySelectorAll('[data-testid="approval-allow"][data-variant="primary"]')).toHaveLength(1);
+  });
+
+  it('R2-27: Deny with a note is not drawn at rest (it shows on hover or keyboard focus) but is still one press away', async () => {
+    const { user } = seed({ sessions: [waiting('a', 5)], permissions: [ask('a', 5)], attention: [item('a', 5)] });
+    await arm();
+    const secondary = screen.getByTestId('approval-secondary');
+    expect(secondary.className).toMatch(/opacity-0/);
+    expect(secondary.className).toMatch(/group-hover\/perm:opacity-100/);
+    await user.click(screen.getByTestId('approval-deny-note'));
+    expect(document.querySelector('[data-reason-box]')).not.toBeNull();
+  });
+
+  it('answered: Allow on a Low request offers Undo and Run now in the Inbox row during the undo window, and Undo sends nothing', async () => {
+    const answered = vi.fn(() => ({}));
+    const { user } = seed({ sessions: [waiting('a', 5)], permissions: [ask('a', 5, { risk: { level: 'safe', reason: 'Reads files' } })], attention: [item('a', 5)], handlers: { 'session.answerPermission': answered as never } });
+    await arm();
+    await user.click(screen.getByTestId('approval-allow'));
+    const line = screen.getByTestId('approval-undo-line');
+    expect(line).toHaveTextContent('Allowing in 5 s');
+    expect(within(line).getByTestId('approval-undo')).toHaveTextContent('Undo');
+    expect(within(line).getByTestId('approval-send-now')).toHaveTextContent('Run now');
+    await user.click(within(line).getByTestId('approval-undo'));
+    expect(answered).not.toHaveBeenCalled();
+    expect(screen.getByTestId('approval-allow')).toBeInTheDocument();
+  });
+
+  it('Done today is a plain list: no card, no divider under a row', async () => {
+    seed({ sessions: [makeSession({ id: 'd0', projectId: 'p1', title: 'Seen' })], results: [result('d0', { finishedAt: NOW - MIN })] });
+    await waitFor(() => expect(screen.getAllByTestId('inbox-done-row')).toHaveLength(1));
+    const list = screen.getByTestId('inbox-done-row').closest('ul')!;
+    expect(list.className).not.toMatch(/divide|border|bg-card/);
+  });
+});
+
+describe('IDX-1183 UXC: answered cards never move under the pointer', () => {
+  const gone = (store: ReturnType<typeof seed>['store'], id: string) => act(() => { store.setState((s) => ({ permissions: { ...s.permissions, [id]: [] }, attention: s.attention.filter((x) => x.sessionId !== id), sessions: { ...s.sessions, [id]: { ...s.sessions[id]!, status: 'working' } } })); });
+
+  it('UX-09: while the pointer rests in the column the answered row stays past the linger, and leaves once it is out (and React is never asked to update a component while it renders)', async () => {
+    const warn = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const safe = { risk: { level: 'safe' as const, reason: 'Reads files' } };
+    const { user, store } = seed({ sessions: [waiting('a', 5), waiting('b', 2)], permissions: [ask('a', 5, safe), ask('b', 2, safe)], attention: [item('a', 5), item('b', 2)], handlers: { 'session.answerPermission': (() => ({})) as never } });
+    await arm();
+    const first = screen.getAllByTestId('inbox-row')[0]!;
+    await user.click(within(first).getByTestId('approval-deny'));
+    gone(store, 'a');
+    await screen.findByTestId('inbox-row-answered');
+    // The pointer is on the column from the click until it leaves: past the linger the row is still there (it used to be dropped under the pointer).
+    await act(() => new Promise((r) => setTimeout(r, HOME_PAGE.answeredLingerMs + 1700)));
+    expect(screen.getByTestId('inbox-row-answered')).not.toHaveAttribute('data-leaving');
+    await user.unhover(screen.getByTestId('inbox-col-needs'));
+    await waitFor(() => expect(screen.getByTestId('inbox-row-answered')).toHaveAttribute('data-leaving'), { timeout: 2500 });
+    await waitFor(() => expect(screen.queryByTestId('inbox-row-answered')).toBeNull(), { timeout: 1500 });
+    expect(warn.mock.calls.filter((c) => String(c[0]).includes('Cannot update a component'))).toEqual([]);
+    warn.mockRestore();
+  }, 20000);
+
+  it('UX-09: the answered row keeps the height the card had when it was pressed, not the shorter one it shrank to', async () => {
+    const heights = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.matches('[data-testid="inbox-row"]') ? (this.querySelector('[data-testid="approval-confirm"]') ? 190 : 120) : 0;
+    });
+    try {
+      const { user, store } = seed({ sessions: [waiting('a', 5), waiting('b', 2)], permissions: [ask('a', 5), ask('b', 2)], attention: [item('a', 5), item('b', 2)], handlers: { 'session.answerPermission': (() => ({})) as never } });
+      await arm();
+      const first = screen.getAllByTestId('inbox-row')[0]!;
+      await user.click(within(first).getByTestId('approval-allow'));
+      await user.click(within(first).getByTestId('approval-allow'));
+      gone(store, 'a');
+      const ghost = await screen.findByTestId('inbox-row-answered');
+      expect(ghost.style.minHeight).toBe('190px');
+    } finally { heights.mockRestore(); }
+  });
+
+  it('UX-10/11: arrow keys move a visible selection to a card and 1 / 2 / 3 act on that card only, even when focus was on another control of the page', async () => {
+    const answered = vi.fn(() => ({}));
+    const safe = { risk: { level: 'safe' as const, reason: 'x' } };
+    const { user } = seed({ sessions: [waiting('a', 5), waiting('b', 3)], permissions: [ask('a', 5, safe), ask('b', 3, safe)], attention: [item('a', 5), item('b', 3)], handlers: { 'session.answerPermission': answered as never } });
+    await arm();
+    const [a, b] = screen.getAllByTestId('inbox-row');
+    // Nothing is selected yet: a number acts on nothing.
+    await user.keyboard('3');
+    expect(answered).not.toHaveBeenCalled();
+    expect(a!.querySelector('[data-selected]')).toBeNull();
+    // Focus sits on a button of the page (the row's menu), then the arrow keys select the second card.
+    within(a!).getByRole('button', { name: HOME_PAGE.copy.menu }).focus();
+    await user.keyboard('{ArrowDown}{ArrowDown}');
+    expect(b).toHaveAttribute('data-active');
+    expect(b!.querySelector('[data-selected]')).not.toBeNull();
+    expect(a!.querySelector('[data-selected]')).toBeNull();
+    expect(b!.className).not.toMatch(/outline-none/); // the ring of the selected card is drawn (outline-none used to cancel it)
+    expect(b!.className).toMatch(/row-current/);
+    await arm();
+    await user.keyboard('3');
+    expect(answered).toHaveBeenCalledTimes(1);
+    expect(answered).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'b', decision: 'deny' }));
+  });
+
+  it('R3-11: a keyboard answer keeps that card through the settle, then selects the next card and does not arm it', async () => {
+    const safe = { risk: { level: 'safe' as const, reason: 'Reads files' } };
+    const { user, store } = seed({
+      sessions: [waiting('a', 5), waiting('b', 2)],
+      permissions: [ask('a', 5, safe), ask('b', 2, { risk: { level: 'serious', reason: 'Deletes the build' }, input: { command: 'rm -rf ./build' } })],
+      attention: [item('a', 5), item('b', 2)],
+      handlers: { 'session.answerPermission': (() => ({})) as never },
+    });
+    await arm();
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getAllByTestId('inbox-row')[0]).toHaveAttribute('data-session', 'a');
+    expect(screen.getAllByTestId('inbox-row')[0]).toHaveAttribute('data-active');
+    await user.keyboard('1');
+    act(() => { store.setState((s) => ({ permissions: { ...s.permissions, a: [] }, attention: s.attention.filter((x) => x.sessionId !== 'a'), sessions: { ...s.sessions, a: { ...s.sessions.a!, status: 'working' } } })); });
+    const ghost = await screen.findByTestId('inbox-row-answered');
+    expect(ghost).toHaveAttribute('data-session', 'a');
+    expect(ghost).toHaveAttribute('data-active');
+    const high = screen.getByTestId('inbox-row');
+    expect(high).toHaveAttribute('data-session', 'b');
+    expect(high).not.toHaveAttribute('data-active');
+    await user.keyboard('1');
+    expect(within(high).getByTestId('approval-card')).not.toHaveAttribute('data-state', 'review');
+    await act(() => new Promise((r) => setTimeout(r, HOME_PAGE.answeredLingerMs + 500)));
+    await waitFor(() => expect(screen.queryByTestId('inbox-row-answered')).toBeNull(), { timeout: 2500 });
+    const next = screen.getByTestId('inbox-row');
+    expect(next).toHaveAttribute('data-session', 'b');
+    expect(next).toHaveAttribute('data-active');
+    await user.keyboard('1');
+    expect(within(next).getByTestId('approval-card')).not.toHaveAttribute('data-state', 'review');
+    await user.keyboard('{ArrowUp}');
+    await arm();
+    await user.keyboard('1');
+    expect(within(next).getByTestId('approval-card')).toHaveAttribute('data-state', 'review');
+  }, 20000);
+});

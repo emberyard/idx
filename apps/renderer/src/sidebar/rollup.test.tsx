@@ -54,9 +54,9 @@ describe('ticket 652 the roll-up on tabs and folded sidebar headers', () => {
     act(() => store.setState({ attention: [] }));
     expect(tab('notes').querySelector('[data-rollup]')).toBeNull();
   });
-  it('needs you on a tab keeps its own look (the quiet count) and no dot is added beside it', () => {
+  it('IDX-1183 (RM-24): needs you on a tab shows nothing (no amber dot) and no roll-up dot is added', () => {
     renderWithIdx(<ProjectStrip />, { state: { ...state, sessions: { ...sessions, c: { ...sessions.c, status: 'needs_you' as const } }, attention: [ask('c', 'p3'), done('d', 'p3')] } });
-    expect(tab('notes').querySelector('[data-needs-you-count="1"]')).not.toBeNull();
+    expect(tab('notes').querySelector('[data-needs-you-count]')).toBeNull();
     expect(tab('notes').querySelector('[data-rollup]')).toBeNull();
   });
   it('a folded project row shows the dot; expanded, the chat rows show it and the project row does not', () => {
@@ -64,7 +64,7 @@ describe('ticket 652 the roll-up on tabs and folded sidebar headers', () => {
     expect(row('p3').querySelector('[data-rollup="new_reply"]')).not.toBeNull();
     act(() => store.setState({ nav: { ...DEFAULT_NAV, expanded: ['p3'] } }));
     expect(row('p3').querySelector(':scope > div [data-rollup]')).toBeNull();
-    expect(document.querySelector('[data-chat-row="c"] [data-glyph="unread"]')).not.toBeNull();
+    expect(document.querySelector('[data-chat-row="c"] [data-glyph="done"]')).not.toBeNull();
   });
   it('a folded Open projects header rolls up its projects: needs you wins over a new reply', () => {
     const { store } = renderWithIdx(<Sidebar />, { state: { ...state, nav: { ...DEFAULT_NAV, otherOpen: false }, attention: [done('c', 'p3')] } });

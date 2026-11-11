@@ -33,8 +33,8 @@ export function ClaudeSetupNotice({ kind, check, onRetry, retryLabel = 'Try agai
   const why = kind === 'missing' ? checkProblem(check) : undefined;
   return (
     <div role="alert" data-testid="claude-setup-notice" data-kind={kind}
-      className={cn('flex flex-col gap-2 rounded-xl border border-warning-border bg-warning-surface px-3 py-2.5 text-sm', className)}>
-      <p className="flex items-start gap-2 font-medium text-warning-foreground">
+      className={cn('flex flex-col gap-2 rounded-lg border border-attn-border bg-attn-surface px-3 py-2.5 text-sm', className)}>
+      <p className="flex items-start gap-2 font-medium text-attn-text">
         <TriangleAlert aria-hidden className="mt-0.5 size-icon-sm shrink-0" />
         <span>{title}</span>
       </p>
@@ -42,13 +42,13 @@ export function ClaudeSetupNotice({ kind, check, onRetry, retryLabel = 'Try agai
       <div className="flex flex-wrap gap-1.5">
         {kind === 'missing' ? (
           <>
-            <Button size="xs" variant="primary" onClick={() => void preload().openExternal(CLAUDE_CLI.installDocsUrl)}>Install Claude Code</Button>
-            <Button size="xs" variant="outline" onClick={() => actions.openSettings('profiles')}>Set path in Settings</Button>
+            <Button size="sm" variant="primary" onClick={() => void preload().openExternal(CLAUDE_CLI.installDocsUrl)}>Install Claude Code</Button>
+            <Button size="sm" variant="secondary" onClick={() => actions.openSettings('profiles')}>Set path in Settings</Button>
           </>
         ) : check?.path ? (
-          <Button size="xs" variant="primary" onClick={() => void actions.signInToClaude(check.path!)}>Sign in</Button>
+          <Button size="sm" variant="primary" onClick={() => void actions.signInToClaude(check.path!)}>Sign in</Button>
         ) : null}
-        {onRetry ? <Button size="xs" variant="ghost" onClick={onRetry}>{retryLabel}</Button> : null}
+        {onRetry ? <Button size="sm" variant="ghost" onClick={onRetry}>{retryLabel}</Button> : null}
       </div>
     </div>
   );

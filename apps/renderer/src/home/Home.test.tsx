@@ -16,6 +16,10 @@ const png = () => Object.assign(new File(['x'], 'image.png', { type: 'image/png'
 function Shortcuts() { useGlobalShortcuts(); return null; }
 
 describe('Home (IDX-25)', () => {
+  it('IDX-1156: the page exposes exactly one level-1 heading', () => {
+    renderWithIdx(<ChatView />);
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+  });
   it('renders when no project is active: the line, the centred composer (focused), the start-a-chat placeholder', async () => {
     renderWithIdx(<ChatView />);
     expect(screen.getByRole('heading', { name: NEW_CHAT_TITLE })).toBeInTheDocument();
@@ -86,6 +90,7 @@ describe('Home (IDX-25)', () => {
     } });
     expect(screen.queryByRole('heading', { name: NEW_CHAT_TITLE })).toBeNull();
     // ticket 456: ⌘N is the New chat page: no project in front, tabs kept, the last-used draft, the composer focused.
+    act(() => { store.setState({ activeProjectId: null, view: 'home' }); }); // IDX-1162: with a project in front ⌘N is that project's chat
     act(() => { fireEvent.keyDown(window, { key: 'n', metaKey: true }); });
     expect(store.getState()).toMatchObject({ activeProjectId: null, view: 'chat', windowProjectIds: ['p1'] });
     expect(store.getState().draft).toEqual({ model: 'sonnet', mode: 'plan', profileId: 'work' });

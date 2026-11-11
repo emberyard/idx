@@ -1,19 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { contrast, over, parseColor, srgbToOklch, toHex } from '../src/color.ts';
-import { measure, paint, type Palette, PAIRS, resolveToken } from '../src/contrast.ts';
+import { measure, paint, PAIRS, resolveToken } from '../src/contrast.ts';
 import { toCss } from '../src/css.ts';
-import { ansiV2, colorsV2, FONT_FILES, HAIRLINE_PCT, LOOK, LOOK_THEMES, lookBase, type LookTheme, textV2, windowBackgroundV2, WORKING_HUE } from '../src/look.ts';
-import { ansi, ANSI_NAMES, ansiVar, COLOR_ROLES, colors, NO_PURPLE, text } from '../src/tokens.ts';
-import { cie76 } from './cie76.ts';
+import { ansiV2, colorsV2, FONT_FILES, HAIRLINE_PCT, LOOK, LOOK_THEMES, lookBase, lookPalette, type LookTheme, textV2, windowBackgroundV2 } from '../src/look.ts';
+import { ANSI_NAMES, ansiVar, COLOR_ROLES, NO_PURPLE, text } from '../src/tokens.ts';
 
-/** The contrast engine measures a palette per base theme; a new-look theme is measured as its base (Balanced as dark). */
-const paletteOf = (t: LookTheme): Palette => {
-  const base = lookBase[t];
-  return {
-    colors: { light: colors.light, dark: colors.dark, [base]: colorsV2[t] } as Palette['colors'],
-    ansi: { light: ansi.light, dark: ansi.dark, [base]: ansiV2[t] } as Palette['ansi'],
-  };
-};
+const paletteOf = lookPalette;
 
 describe('IDX-670 new look: contrast engine, 0 failures (AA) in Light, Dark and Balanced', () => {
   for (const t of LOOK_THEMES) {
@@ -51,18 +43,8 @@ describe('IDX-670 new look: palette rules', () => {
         expect(c.c > NO_PURPLE.maxChroma && c.h >= NO_PURPLE.from && c.h <= NO_PURPLE.to, `${t} ansi ${name}`).toBe(false);
       }
     });
-    it(`${t}: working is blue at hue ${WORKING_HUE}`, () => {
-      expect(colorsV2[t]['status-working']).toMatch(new RegExp(` ${WORKING_HUE}\\)$`));
-      expect(Math.abs(lch(colorsV2[t]['status-working']).h - WORKING_HUE)).toBeLessThan(6);
-    });
     it(`${t}: hairlines are ${HAIRLINE_PCT[lookBase[t]]}% ink`, () => {
       for (const role of ['border', 'sidebar-border'] as const) expect(colorsV2[t][role], `${t}.${role}`).toMatch(new RegExp(`/ ${HAIRLINE_PCT[lookBase[t]] / 100}\\)$`));
-    });
-    it(`${t}: the six status colours stay at least 11 apart (CIE76, IDX-585)`, () => {
-      const set = ['status-working', 'status-approval', 'status-input', 'status-plan', 'status-done', 'status-error'] as const;
-      for (let i = 0; i < set.length; i++) for (let j = i + 1; j < set.length; j++) {
-        expect(cie76(colorsV2[t][set[i]!], colorsV2[t][set[j]!]), `${t} ${set[i]} vs ${set[j]}`).toBeGreaterThanOrEqual(11);
-      }
     });
     it(`${t}: native window background matches the page background`, () => {
       expect(windowBackgroundV2[t]).toBe(toHex(Object.values(parseColor(colorsV2[t].background)).slice(0, 3)));

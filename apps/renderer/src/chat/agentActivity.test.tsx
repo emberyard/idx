@@ -110,7 +110,9 @@ describe('ticket 62 rendering', () => {
     expect(within(card).getByText('Explore')).toBeInTheDocument();
     expect(within(card).getByText('List project files')).toBeInTheDocument();
     expect(card).not.toHaveTextContent('29.5k tokens'); // ticket 632: tokens moved to the tooltip
-    expect(card.querySelector('[data-detail-chip]')).toHaveAttribute('title', expect.stringContaining('29.5k tokens'));
+    const chip = card.querySelector('[data-detail-chip]') as HTMLElement;
+    await user.hover(chip);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('29.5k tokens');
     expect(within(card).getByTestId('subagent-live')).toHaveTextContent('Using Bash');
     // ticket 632: Stop asks first; Cancel keeps it running
     await user.click(within(card).getByRole('button', { name: 'Stop Explore' }));
@@ -229,7 +231,7 @@ describe('ticket 62 rendering', () => {
     const soon = Date.now() + 3_600_000;
     const msgs = [makeMessage({ id: 'l1', role: 'system', parts: [{ type: 'notice', kind: 'limit', title: 'Usage limit reached · 5-hour limit', limitStatus: 'rejected', resetsAt: soon, tone: 'error' }] })];
     const { unmount } = renderWithIdx(<LimitBanner sessionId="s1" />, { state: chatState(msgs) });
-    expect(screen.getByTestId('limit-banner')).toHaveTextContent(/Session limit reached on your account · resets/);
+    expect(screen.getByTestId('limit-banner')).toHaveTextContent(/Session limit reached · resets/);
     unmount();
     const past = [makeMessage({ id: 'l1', role: 'system', parts: [{ type: 'notice', kind: 'limit', title: 'x', limitStatus: 'rejected', resetsAt: Date.now() - 1 }] })];
     renderWithIdx(<LimitBanner sessionId="s1" />, { state: chatState(past) });

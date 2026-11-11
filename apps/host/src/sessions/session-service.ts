@@ -1,3 +1,4 @@
+import { APPROVAL_CARD } from '@idx/protocol/config-approval-card';
 import { channelFor } from '@idx/protocol/working-rules';
 import { START_FAILURE } from '@idx/protocol/config-start-failure';
 import { ChatLabeler } from './chat-labeler.js';
@@ -22,13 +23,13 @@ import { isRouterModel, listModelsInline, pickIncludedModel } from '@idx/adapter
 import { decideTerminalLaunch, transcriptFileState, transcriptPermissionMode } from './transcript-file.js';
 import { findGrokSessionFile, grokRecordsToMessages, grokTerminalHolds, newGrokRecords, readGrokSnapshot } from '@idx/adapter-grok';
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
-import { ACCOUNT_KIND_INFO, ANTIGRAVITY, agyChatDeclared, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, LAST_USED, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, DSH_CLI, CHAT_TERMINAL, CHAT_SYNC, UNSEEN_OWN_MAX, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, NEXT_STEPS, modeFromCliSurface, CLI_READINESS, type SendingKind } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, ANTIGRAVITY, CODEX_CLI, agyChatDeclared, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, LAST_USED, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, DSH_CLI, CHAT_TERMINAL, CHAT_SYNC, UNSEEN_OWN_MAX, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, NEXT_STEPS, modeFromCliSurface, CLI_READINESS, type SendingKind } from '@idx/protocol/config';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
 import type {
   AttentionKind, ChatOptions, EffortId, ElicitationAnswer, FileDiff, Message, ModelInfo, Permission, PermissionRisk, Project, PermissionDecision, PermissionMode, PermissionResolution, Session, SessionEvent, SessionKind,
-  SessionStatus, UserInput, ReturnedMessage, ShellPart,
+  SessionStatus, UserInput, ReturnedMessage, ShellPart, Part,
   SessionSearchHit, McpServer, ClaudeDefaults, HostSettings, PhoneState, TerminalChat, RewindMode, RewindPlan, RewindResult,
 } from '@idx/protocol/schemas';
 import type { AttentionService } from '../attention/attention-service.js';
@@ -37,6 +38,7 @@ import type { GeminiCliService } from '../gemini/gemini-cli-service.js';
 import type { GrokCliService } from '../grok/grok-cli-service.js';
 import type { CursorCliService } from '../cursor/cursor-cli-service.js';
 import type { KimiCliService } from '../kimi/kimi-cli-service.js';
+import type { CodexCliService } from '../codex/codex-cli-service.js';
 import type { OpenCodeCliService } from '../opencode/opencode-cli-service.js';
 import type { DshCliService } from '../dsh/dsh-cli-service.js';
 import type { ApprovalService } from '../approvals/approval-service.js';
@@ -64,6 +66,9 @@ const toSlashCommands = (list: readonly CommandInfo[]): SlashCommand[] => list.m
   name: c.name, description: c.description, ...(c.argumentHint ? { argumentHint: c.argumentHint } : {}), ...(c.terminalOnly ? { terminalOnly: true } : {}),
 }));
 import { TurnSnapshots } from './turn-snapshots.js';
+import { ReviewService } from '../review/review-service.js';
+import type { ShipStore } from '../git/ship-store.js';
+import { REVIEW } from '@idx/protocol/config-review';
 import { SnapshotService, type TurnOwner } from '../snapshots/snapshot-service.js';
 import type { SnapReason } from '../snapshots/shadow-store.js';
 import type { LineWhy, SnapshotFileDiff, SnapshotPlan, SnapshotRestoreResult } from '@idx/protocol/schemas';
@@ -102,6 +107,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly labelBranch?: ((folder: string) => Promise<string | undefined>) | undefined;
   /** IDX-597: the git worktree a Try it N ways run works in (null = this chat has none: it works in its project folder). */
   readonly laneWorkspace?: ((sessionId: string) => string | null) | undefined;
+  /** IDX-1166 lane C: what shipping a chat has done (`ship_state`): lane B's review reads the fix count and the ship hold from it. Absent = no ship state (0, off). */
+  readonly ship?: Pick<ShipStore, 'get' | 'remove'> | undefined;
   /** Ticket 625: this chat's own copy (a worktree). Null = none. */
   readonly copyWorkspace?: ((sessionId: string) => string | null) | undefined;
   /** Ticket 625: make the copy before the first launch. Absent = the chat stays in the project folder. */
@@ -134,6 +141,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly geminiCli?: (Pick<GeminiCliService, 'ensure'> & Partial<Pick<GeminiCliService, 'path' | 'agyPath'>>) | undefined;
   /** IDX-459: when set, every Cursor session first checks the Cursor CLI exists. */
   readonly cursorCli?: (Pick<CursorCliService, 'ensure'> & Partial<Pick<CursorCliService, 'path'>>) | undefined;
+  /** IDX-1167: when set, every Codex session first checks the Codex CLI exists. */
+  readonly codexCli?: (Pick<CodexCliService, 'ensure'> & Partial<Pick<CodexCliService, 'path'>>) | undefined;
   /** IDX-969: when set, every Kimi session first checks the Kimi CLI exists. */
   readonly kimiCli?: (Pick<KimiCliService, 'ensure'> & Partial<Pick<KimiCliService, 'path'>>) | undefined;
   /** IDX-970: when set, every OpenCode session first checks the OpenCode CLI exists. */
@@ -288,7 +297,7 @@ export type TerminalClaudeSignal =
 export interface HandoffTarget {
   providerSessionId: string; cwd: string; profileId?: string | undefined;
   /** IDX-38: which CLI resumes it in the terminal (absent = claude). */
-  kind?: 'claude' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | undefined;
+  kind?: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | undefined;
   /** IDX-468: env the terminal CLI runs with, the same switches the chat's own process had (Grok: telemetry off, lean). */
   env?: Readonly<Record<string, string>> | undefined;
   /** IDX-77: the same CLI binary the chat runs (Settings path first), so both write to the same store. */
@@ -313,16 +322,17 @@ const errorMessage = (err: unknown): string => (err instanceof Error ? err.messa
 const SDK_MISSING_BINARY = /native binary not found|pathToClaudeCodeExecutable|spawn .*ENOENT|ENOENT.*claude/i;
 /** Eager resume: Claude chats, and Gemini chats over ACP (an `agy:` chat is terminal-only, never spawned unasked). */
 /** IDX-468: CLIs whose terminal reports no hooks: their status is derived from the terminal's output (OutputIdle). */
-const hooklessKind = (kind: Session['kind']): boolean => kind === 'gemini' || kind === 'grok' || kind === 'cursor' || kind === 'kimi' || kind === 'opencode';
+const hooklessKind = (kind: Session['kind']): boolean => kind === 'codex' || kind === 'gemini' || kind === 'grok' || kind === 'cursor' || kind === 'kimi' || kind === 'opencode';
 const eagerResumable = (s: Session): boolean => !!s.providerSessionId && (s.kind === 'claude' || (s.kind === 'gemini' && s.providerSessionId.startsWith('gemini:')));
 const isGeminiNotFound = (err: unknown): boolean => err instanceof RpcError && err.code === RpcErrorCode.GeminiNotFound;
 const isGrokNotFound = (err: unknown): boolean => err instanceof RpcError && err.code === RpcErrorCode.GrokNotFound;
 const isCursorNotFound = (err: unknown): boolean => err instanceof RpcError && err.code === RpcErrorCode.CursorNotFound;
+const isCodexNotFound = (err: unknown): boolean => err instanceof RpcError && err.code === RpcErrorCode.CodexNotFound;
 const isKimiNotFound = (err: unknown): boolean => err instanceof RpcError && err.code === RpcErrorCode.KimiNotFound;
 const isOpenCodeNotFound = (err: unknown): boolean => err instanceof RpcError && err.code === RpcErrorCode.OpenCodeNotFound;
 const isDshNotFound = (err: unknown): boolean => err instanceof RpcError && err.code === RpcErrorCode.DshNotFound;
 const launchError = (verb: string, err: unknown): string => (isClaudeNotFound(err) ? CLAUDE_CLI.notFoundMessage
-  : isGeminiNotFound(err) ? GEMINI_CLI.notFoundMessage : isGrokNotFound(err) ? GROK_CLI.notFoundMessage : isCursorNotFound(err) ? CURSOR_CLI.notFoundMessage : isKimiNotFound(err) ? KIMI_CLI.notFoundMessage : isOpenCodeNotFound(err) ? OPENCODE_CLI.notFoundMessage : isDshNotFound(err) ? DSH_CLI.notFoundMessage : `${verb} failed: ${errorMessage(err)}`);
+  : isGeminiNotFound(err) ? GEMINI_CLI.notFoundMessage : isGrokNotFound(err) ? GROK_CLI.notFoundMessage : isCursorNotFound(err) ? CURSOR_CLI.notFoundMessage : isKimiNotFound(err) ? KIMI_CLI.notFoundMessage : isCodexNotFound(err) ? CODEX_CLI.notFoundMessage : isOpenCodeNotFound(err) ? OPENCODE_CLI.notFoundMessage : isDshNotFound(err) ? DSH_CLI.notFoundMessage : `${verb} failed: ${errorMessage(err)}`);
 
 /** Protocol `UserInput` → contract `SendInput`. */
 const toSendInput = (input: UserInput): SendInput => ({
@@ -382,6 +392,13 @@ export interface AnswerExtra {
   mode?: PermissionMode | undefined;
   /** IDX-234: the reply to an MCP elicitation. */
   elicitation?: ElicitationAnswer | undefined;
+  /** IDX-1183: a person answered (from this Mac or the phone), or another chat did (Act for me): the transcript gets a quiet line saying who decided what and when. */
+  via?: 'mac' | 'phone' | 'agent' | undefined;
+  /** IDX-1185: the paired phone's name and path, set by the gateway. Absent keeps the older "your phone" line. */
+  phoneName?: string | undefined;
+  phonePath?: 'tailscale' | 'lan' | undefined;
+  /** IDX-1183: nobody pressed; IDX answered by a rule the person chose (its words, `APPROVAL_CARD.copy.rule`). The decision line names it. */
+  rule?: string | undefined;
 }
 
 /** IDX-653: real activity in a chat: a message you sent or a reply, with text. Tool steps, results, system rows and usage lines are not. */
@@ -454,6 +471,10 @@ export class SessionService {
   readonly snapshots: TurnSnapshots;
   /** IDX-625 P1: shadow snapshots of the chat's folder at every turn edge, for every CLI (Settings ▸ Labs ▸ Turn snapshots). */
   readonly turnSnaps: SnapshotService;
+  /** IDX-1166 (wave 5 lane B): review of what the agent changed: scopes, reverts and their undo, accepted marks, line comments, the note after a revert. */
+  readonly review: ReviewService;
+  /** IDX-1166: parts a user message gets when it is stored (the note put in front of it), by message id, until it arrives. */
+  private readonly pendingParts = new Map<string, Part[]>();
   /** IDX-224: images from the CLI's own record are saved under the data dir's image folder. */
   private readonly saveHistoryImage: SaveImage;
   /** IDX-157: when each chat was last used (send, an event from its CLI, a start); idle = now minus this. */
@@ -571,22 +592,42 @@ export class SessionService {
     });
     this.modelCache = new ModelCache(join(deps.paths.root, MODELS.cacheFile), deps.now);
     this.commandCache = new CommandCache(join(deps.paths.root, COMPOSER.commandCacheFile));
-    this.snapshots = new TurnSnapshots(join(deps.paths.root, DIFFS.dirName), deps.log);
+    this.snapshots = new TurnSnapshots(join(deps.paths.root, DIFFS.dirName), deps.log, deps.now);
     this.turnSnaps = new SnapshotService({
       root: join(deps.paths.root, SNAPSHOTS.dirName), log: deps.log, now: deps.now,
       allows: (projectId) => deps.labs?.allows(SNAPSHOTS.labId, { projectId }) ?? false,
     });
+    this.review = new ReviewService({
+      db: deps.db, now: deps.now, log: deps.log, snapshots: this.snapshots, turnSnaps: this.turnSnaps,
+      host: {
+        session: (id) => { const s = this.get(id); return { id: s.id, projectId: s.projectId, cwd: this.cwdFor(s), title: s.title }; },
+        prompts: (id) => this.promptsOf(id),
+        filesChanged: (id) => this.store.filesChangedMessages(id),
+        getMessage: (id) => this.store.getMessage(id),
+        snapshotBefore: async (id) => { const s = this.get(id); try { return (await this.turnSnaps.before(s.projectId, this.cwdFor(s), 'before-revert', id)) !== null; } catch { return false; } },
+        send: (id, input) => this.send(id, input),
+        refreshMessage: (id, messageId) => this.refreshMessage(id, messageId),
+        ship: (id) => { const r = this.deps.ship?.get(id); return { fixSends: r?.fixSends ?? 0, shipHold: r?.shipHold ?? false }; },
+      },
+    });
+    queueMicrotask(() => this.review.sweep());
     this.saveHistoryImage = historyImageSaver(join(deps.paths.root, COMPOSER.imageStoreDir));
   }
 
   list(opts: { projectId?: string | undefined; includeArchived?: boolean | undefined } = {}): Session[] {
-    return this.store.listSessions(opts);
+    return this.store.listSessions(opts).map((s) => this.withTurnStart(s));
   }
 
   get(id: string): Session {
     const s = this.store.getSession(id);
     if (!s) throw notFound('session', id);
-    return s;
+    return this.withTurnStart(s);
+  }
+
+  /** IDX-1163: the running turn's start (kept in memory like `workingSince`, so a restart never shows a stale one) on a working chat. */
+  private withTurnStart(s: Session): Session {
+    const at = this.workingSince.get(s.id);
+    return s.status === 'working' && at !== undefined ? { ...s, turnStartedAt: at } : s;
   }
 
   /**
@@ -645,6 +686,7 @@ export class SessionService {
 
   async create(raw: CreateSessionInput): Promise<Session> {
     const input = { ...raw, kind: this.kindFor(raw.kind, raw.profileId) };
+    if (input.kind === 'codex') this.requireCodex(input.projectId); // IDX-1167: refused before anything is recorded
     this.factoryFor(input.kind);
     // IDX-46: no Claude Code → a typed error before anything is recorded, so the UI keeps the prompt and says how to fix it.
     await this.ensureCli(input.kind);
@@ -818,7 +860,7 @@ export class SessionService {
 
   async contextMap(id: string): Promise<ContextMap> {
     const session = this.get(id);
-    const cli = session.kind === 'claude' || session.kind === 'grok' || session.kind === 'cursor' || session.kind === 'kimi' || session.kind === 'opencode' || session.kind === 'dsh' ? session.kind : this.isAntigravity(session) ? 'antigravity' : 'gemini';
+    const cli = session.kind === 'claude' || session.kind === 'codex' || session.kind === 'grok' || session.kind === 'cursor' || session.kind === 'kimi' || session.kind === 'opencode' || session.kind === 'dsh' ? session.kind : this.isAntigravity(session) ? 'antigravity' : 'gemini';
     const base = { sessionId: id, cli, takenAt: Date.now(), slices: [] };
     if (cli !== 'claude') return { ...base, level: CONTEXT_MAP.cli[cli].level };
     const driver = this.usableDriver(id);
@@ -833,7 +875,7 @@ export class SessionService {
    */
   async cliLoaded(id: string): Promise<CliLoaded> {
     const session = this.get(id);
-    const cli = session.kind === 'claude' || session.kind === 'grok' || session.kind === 'cursor' || session.kind === 'kimi' || session.kind === 'opencode' ? session.kind : this.isAntigravity(session) ? 'antigravity' : 'gemini';
+    const cli = session.kind === 'claude' || session.kind === 'codex' || session.kind === 'grok' || session.kind === 'cursor' || session.kind === 'kimi' || session.kind === 'opencode' ? session.kind : this.isAntigravity(session) ? 'antigravity' : 'gemini';
     const now = Date.now();
     const driver = this.usableDriver(id);
     if (cli === 'claude') {
@@ -981,8 +1023,13 @@ export class SessionService {
       const rules = first && channelFor(session.kind) === 'first-turn' && driver.acceptsContext === true ? this.deps.rules?.pack(session.projectId) : undefined;
       const rulesText = rules && rules.text !== '' ? rules.text : undefined;
       const measured = this.measuredLine(id, driver); // IDX-662: what IDX measured since the person last wrote
-      const context = [rulesText, measured, shellContext?.text].filter((t): t is string => t !== undefined && t !== '').join('\n\n');
-      const sent = await driver.send({ ...toSendInput(input), ...(context !== '' ? { context } : {}) });
+      // IDX-1166: after a revert the agent hears of it once, in front of the owner's next message (section 4.4); never on its own.
+      const note = this.review.pendingNote(id);
+      const noteInContext = note !== null && driver.acceptsContext === true;
+      const context = [rulesText, measured, shellContext?.text, noteInContext ? note.text : undefined].filter((t): t is string => t !== undefined && t !== '').join('\n\n');
+      const toSend = toSendInput(input);
+      const sent = await driver.send({ ...(note !== null && !noteInContext ? { ...toSend, text: `${note.text}\n\n${toSend.text}` } : toSend), ...(context !== '' ? { context } : {}) });
+      if (note !== null) this.noteSpent(id, sent.messageId, note.text, noteInContext ? undefined : toSend.text);
       if (rules && rulesText !== undefined) this.deps.rules?.recordSent(id, rulesText, rules.ruleIds);
       shellContext?.commit();
       this.restart.clear(id); // IDX-422: a new message ends the interruption mark
@@ -1098,8 +1145,46 @@ export class SessionService {
   private queuedMessage(e: OutboxEntry): Message {
     return {
       id: e.id, sessionId: e.sessionId, role: 'user', ts: e.createdAt, queued: true, queuedAs: e.delivery === 'now' ? 'now' : 'next', heldBy: e.heldBy,
-      parts: [...(e.text.length > 0 ? [{ type: 'text' as const, text: e.text }] : []), ...e.images.map((path) => ({ type: 'image' as const, path }))],
+      parts: [...(e.text.length > 0 ? [{ type: 'text' as const, text: e.text }] : []), ...e.images.map((path) => ({ type: 'image' as const, path })), ...this.reviewParts(e.sessionId, e.id)],
     };
+  }
+
+  /** IDX-1166: the `review_comments` part of a user message that carried line comments (none for any other message). */
+  private reviewParts(sessionId: string, messageId: string): Part[] {
+    const items = this.review.commentsPart(sessionId, messageId);
+    return items.length > 0 ? [{ type: 'review_comments', items }] : [];
+  }
+
+  /** IDX-1166: the note went to the agent with this message: it is spent, and the message shows "Told the agent" above the owner's own words. */
+  private noteSpent(sessionId: string, messageId: string, note: string, restoreText: string | undefined): void {
+    this.review.noteSent(sessionId);
+    this.pendingParts.set(messageId, [{ type: 'agent_note', text: note }]);
+    this.refreshMessage(sessionId, messageId, restoreText);
+  }
+
+  /**
+   * IDX-1166: a user message got review parts after it was stored or shown (the note in front of it, the comments it carried): upsert it
+   * with them and tell the windows. `restoreText` puts the owner's own words back as the message text (a CLI that cannot take hidden context
+   * was sent the note in its text; the chat still shows what the owner typed).
+   */
+  private refreshMessage(sessionId: string, messageId: string, restoreText?: string): void {
+    const row = this.store.getMessage(messageId);
+    if (!row) {
+      const queued = this.store.outboxGet(messageId);
+      if (queued) this.emit(sessionId, { type: 'message', message: this.queuedMessage(queued) });
+      return;
+    }
+    const extra = this.pendingParts.get(messageId);
+    let parts: Part[] = row.parts.filter((p) => p.type !== 'review_comments');
+    if (extra && !parts.some((p) => p.type === 'agent_note')) parts = [...extra, ...parts];
+    if (restoreText !== undefined) {
+      let done = false;
+      parts = parts.map((p) => (!done && p.type === 'text' ? ((done = true), { ...p, text: restoreText }) : p));
+    }
+    parts = [...parts, ...this.reviewParts(sessionId, messageId)];
+    this.pendingParts.delete(messageId);
+    if (JSON.stringify(parts) === JSON.stringify(row.parts)) return;
+    this.emit(sessionId, { type: 'message', message: this.store.upsertMessage({ ...row, parts }) });
   }
 
   /** IDX-199: the turn is over: send the next message IDX held, if any. The one after it goes when that turn ends. */
@@ -1114,10 +1199,16 @@ export class SessionService {
       this.emit(id, { type: 'message_removed', messageId: next.id });
       try {
         const shellContext = this.takeShellContext(id, driver);
-        const context = [this.measuredLine(id, driver), shellContext?.text].filter((t): t is string => t !== undefined && t !== '').join('\n\n');
+        // IDX-1166: the note after a revert goes in front of this message, as it would have in front of a direct send.
+        const note = this.review.pendingNote(id);
+        const noteInContext = note !== null && driver.acceptsContext === true;
+        const context = [this.measuredLine(id, driver), shellContext?.text, noteInContext ? note.text : undefined].filter((t): t is string => t !== undefined && t !== '').join('\n\n');
         // Live chat 4 Nov 2026: a held message sent here was never known as IDX's own, so its turn came back as "Updated from terminal".
         this.noteOwnPrompt(id, next.text);
-        const sent = await driver.send({ text: next.text, ...(next.images.length > 0 ? { imagePaths: next.images } : {}), ...(context !== '' ? { context } : {}) });
+        const sent = await driver.send({ text: note !== null && !noteInContext ? `${note.text}\n\n${next.text}` : next.text, ...(next.images.length > 0 ? { imagePaths: next.images } : {}), ...(context !== '' ? { context } : {}) });
+        this.review.messageDelivered(id, next.id, sent.messageId);
+        if (note !== null) this.noteSpent(id, sent.messageId, note.text, noteInContext ? undefined : next.text);
+        else this.refreshMessage(id, sent.messageId);
         this.markDelivered(id, sent.messageId);
         shellContext?.commit();
         this.store.outboxRemove(next.id);
@@ -1422,11 +1513,12 @@ export class SessionService {
    * returns that chat. Nothing runs until the next send (an Antigravity chat opens as its terminal on Resume).
    */
   async adoptOutside(input: {
-    projectId: string; kind: 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode'; profileId: string; providerSessionId: string; title: string | undefined; firstPrompt: string | undefined;
+    projectId: string; kind: 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode'; profileId: string; providerSessionId: string; title: string | undefined; firstPrompt: string | undefined;
     createdAt: number | undefined; lastModified: number; messages: readonly DriverMessage[]; mark: StoreMark | undefined; permissionMode?: PermissionMode | undefined;
   }): Promise<Session> {
     const held = this.store.findByProviderSession(input.providerSessionId);
     if (held) return held.archived ? this.unarchive(held.id) : held;
+    if (input.kind === 'codex') this.requireCodex(input.projectId); // IDX-1167: reading a past Codex chat stays read-only; adopting it makes an agent
     const project = this.deps.projects.get(input.projectId);
     this.deps.profiles.get(input.profileId); // the account exists (built in, made at host start)
     const now = this.deps.now();
@@ -1661,7 +1753,38 @@ export class SessionService {
     // The driver normally echoes `permissionResolved`; resolve here too in case it does not.
     const resolved = this.onPermissionResolved(id, permissionId, decision);
     if (!resolved) throw notFound('permission', permissionId);
+    if (extra.via || extra.rule) this.noteDecision(id, permission, decision, extra);
     return resolved;
+  }
+
+  /**
+   * IDX-1183: every answer a person gave is written into the transcript as a quiet line: who decided, what, when, and from where. It is a stored message, so it survives a reload.
+   * Best effort: a failure to write the line never fails the answer.
+   */
+  private noteDecision(id: string, permission: Permission, decision: PermissionDecision, by: Pick<AnswerExtra, 'via' | 'rule' | 'phoneName' | 'phonePath'>): void {
+    try {
+      const ts = this.deps.now();
+      const what = (permission.tool === 'Bash' && typeof (permission.input as { command?: unknown } | null)?.command === 'string' ? (permission.input as { command: string }).command : permission.title ?? permission.tool).split('\n')[0]!.slice(0, APPROVAL_CARD.decisionWhatChars);
+      const verb = decision === 'deny' ? 'Denied' : decision === 'always' ? 'Always allowed' : 'Allowed';
+      const message: Message = {
+        id: `decision:${permission.id}`, sessionId: id, role: 'system', ts,
+        parts: [{ type: 'notice', kind: 'info', title: this.decisionTitle(verb, what, by), detail: new Date(ts).toISOString(), tone: 'info' }],
+      };
+      this.emit(id, { type: 'message', message: this.store.upsertMessage(message) });
+    } catch (e) { this.deps.log(`session ${id}: decision line failed: ${(e as Error).message}`); }
+  }
+
+  /** IDX-1183: who answered, in the decision line's words: a rule the person chose, another chat, or the person (Mac / phone). */
+  private decisionTitle(verb: string, what: string, by: Pick<AnswerExtra, 'via' | 'rule' | 'phoneName' | 'phonePath'>): string {
+    const C = APPROVAL_CARD.copy;
+    if (by.rule !== undefined) return C.byRule(verb, by.rule, what);
+    if (by.via === 'agent') return C.byRule(verb, C.rule.actForMe, what);
+    if (by.via === 'phone') {
+      const path = by.phonePath ? PHONE_REMOTE.copy.phonePath[by.phonePath] : undefined;
+      const who = by.phoneName && path ? `${by.phoneName} through ${path}` : by.phoneName ?? 'your phone';
+      return `${verb} by you from ${who}: ${what}`;
+    }
+    return `${verb} by you from your Mac: ${what}`;
   }
 
   /**
@@ -1838,15 +1961,19 @@ export class SessionService {
     return diffs;
   }
 
-  /** Revert a file (or one hunk) of a turn to its pre-turn content (audit Later). Never overwrites later edits. */
-  async revert(sessionId: string, messageId: string, path: string, hunk?: number): Promise<{ path: string; reverted: 'file' | 'hunk' }> {
-    const session = this.get(sessionId);
-    await this.snapshotBefore(session, 'before-revert'); // IDX-625: IDX changes files: the folder is saved first
-    const r = await this.snapshots.revert(sessionId, messageId, this.cwdFor(session), path, hunk);
-    if (r.ok) return { path, reverted: r.reverted };
-    if (r.reason === 'not_found') throw notFound(hunk === undefined ? 'file in this turn' : 'hunk in this turn', hunk === undefined ? path : `${path}#${hunk}`);
-    if (r.reason === 'changed') throw conflict(`${path} changed after this turn; revert it by hand`);
-    throw invalid(`${path} has no pre-turn copy to revert to`);
+  /**
+   * Revert a file (or one hunk) of a turn to its pre-turn content (audit Later). Never overwrites later edits. IDX-1166: `scope: 'commit'`
+   * reverts against the last commit instead; `hunkHash` refuses a diff that changed; the answer carries the token that undoes it.
+   */
+  async revert(sessionId: string, messageId: string, path: string, hunk?: number, opts: { scope?: 'turn' | 'commit' | undefined; hunkHash?: string | undefined } = {}): Promise<{ path: string; reverted: 'file' | 'hunk'; undoToken: string }> {
+    return this.review.revert({ sessionId, messageId, path, hunk, scope: opts.scope, hunkHash: opts.hunkHash });
+  }
+
+  /** IDX-1166: the chat is deleted for good: its turn copies, undo copies, marks, comments and note go. (Chats are only archived today; nothing calls this yet.) */
+  removeChatData(id: string): void {
+    this.snapshots.removeSession(id);
+    this.review.removeSession(id);
+    this.deps.ship?.remove(id);
   }
 
   // ---- IDX-625 P1: turn snapshots ----
@@ -2014,7 +2141,7 @@ export class SessionService {
       return;
     }
     // IDX-515: a Cursor chat's list (and its modes) is kept on its account too, so a terminal-first chat finds it later.
-    if (((driver.kind === 'cursor' || driver.kind === 'kimi') || driver.kind === 'opencode') && hasCatalog(driver) && profileId !== undefined) {
+    if (((driver.kind === 'cursor' || driver.kind === 'kimi') || driver.kind === 'opencode' || driver.kind === 'codex') && hasCatalog(driver) && profileId !== undefined) {
       const modes = hasModes(driver) ? driver.supportedModes() : Promise.resolve(undefined);
       Promise.all([driver.supportedModels(), modes]).then(
         ([list, m]) => { if (list.length > 0) this.deps.accountSignals?.models(profileId, list.map(toModelInfo), 'acp', m); },
@@ -2229,7 +2356,7 @@ export class SessionService {
     await this.syncFromStore(id, h ? { markerKey: `handoff-${h.since}` } : {});
     // IDX-468: Grok / Cursor keep their history in their own store (not read back): one marker says the terminal's turns are not shown.
     // IDX-488: Grok's store is read back above; only a Grok chat whose session folder cannot be found says so, like Cursor (undocumented store).
-    if (h && this.terminalWorked.delete(id) && (session.kind === 'cursor' || session.kind === 'kimi' || session.kind === 'opencode' || (session.kind === 'grok' && !(await this.grokStoreFile(session))))) {
+    if (h && this.terminalWorked.delete(id) && (session.kind === 'cursor' || session.kind === 'kimi' || session.kind === 'opencode' || session.kind === 'codex' || (session.kind === 'grok' && !(await this.grokStoreFile(session))))) {
       this.showSynced(id, [], { count: 0, note: CHAT_SYNC.unseenNote(CHAT_TERMINAL.name[session.kind]!), key: `handoff-${h.since}`, now: this.deps.now() });
     }
     this.followed.delete(id);
@@ -2378,8 +2505,8 @@ export class SessionService {
   private async pauseForHandoffOnce(id: string): Promise<HandoffTarget> {
     const session = this.get(id);
     if (session.kind === 'gemini') return this.stopForGeminiTerminal(id);
-    if (session.kind === 'grok' || session.kind === 'cursor' || session.kind === 'kimi' || session.kind === 'opencode') return this.stopForAcpTerminal(id, session.kind);
-    if (session.kind !== 'claude') throw invalid(`Only Claude, Gemini, Grok, Cursor, Kimi and OpenCode sessions can be opened in a terminal (this one is ${session.kind})`);
+    if (session.kind === 'grok' || session.kind === 'cursor' || session.kind === 'kimi' || session.kind === 'opencode' || session.kind === 'codex') return this.stopForAcpTerminal(id, session.kind);
+    if (session.kind !== 'claude') throw invalid(`Only Claude, Codex, Gemini, Grok, Cursor, Kimi and OpenCode sessions can be opened in a terminal (this one is ${session.kind})`);
     const cwd = this.cwdFor(session);
     const entry = this.live.get(id);
     if (entry && !entry.paused && isClaudeDriver(entry.driver)) {
@@ -2446,13 +2573,13 @@ export class SessionService {
    * (Grok: the dir name under ~/.grok/sessions, measured; Cursor: the chat id = store dir, bundle). A chat nobody has answered yet has
    * no stored conversation, so it cannot be resumed. Sending from the chat later reloads it (Grok session/load, Cursor --resume).
    */
-  private async stopForAcpTerminal(id: string, kind: 'grok' | 'cursor' | 'kimi' | 'opencode'): Promise<HandoffTarget> {
+  private async stopForAcpTerminal(id: string, kind: 'grok' | 'cursor' | 'kimi' | 'opencode' | 'codex'): Promise<HandoffTarget> {
     if (this.live.has(id)) await this.stop(id);
     const latest = this.get(id);
     // ticket 476: a chat nobody has said anything in (no turn in the chat, none read back) started as the CLI's own terminal UI.
     const terminalFirst = kind === 'grok' || kind === 'cursor' ? !this.store.hasUserMessage(id) : false;
     if (!latest.providerSessionId && !terminalFirst) throw conflict('Session has no provider session to open in a terminal yet');
-    const svc = kind === 'grok' ? this.deps.grokCli : kind === 'cursor' ? this.deps.cursorCli : kind === 'kimi' ? this.deps.kimiCli : this.deps.opencodeCli;
+    const svc = kind === 'grok' ? this.deps.grokCli : kind === 'cursor' ? this.deps.cursorCli : kind === 'kimi' ? this.deps.kimiCli : kind === 'codex' ? this.deps.codexCli : this.deps.opencodeCli;
     let cliPath: string | undefined;
     try { cliPath = await svc?.path?.(); } catch { cliPath = undefined; }
     const env = kind === 'grok' ? { ...GROK_CLI.privacyEnv, ...(this.deps.settings?.get().grokUseClaudeSetup === true ? {} : GROK_CLI.leanEnv) } : undefined;
@@ -2598,7 +2725,8 @@ export class SessionService {
     let fork: Session;
     try {
       const at = await this.rewindResumeAt(session, message);
-      fork = await this.forkFrom(session, { title: `${session.title}${REWIND.titleSuffix}`, before: message.id, ...(at ? { at } : { fresh: true }) });
+      // IDX-1183 R3-03: the new chat keeps its own title (the source title, unchanged). The source chat is not renamed.
+      fork = await this.forkFrom(session, { title: session.title, before: message.id, ...(at ? { at } : { fresh: true }) });
     } catch (err) {
       if (filesRestored > 0) this.rewindNotice(id, { title: REWIND.copy.noticeCodeOnly(quote), detail: REWIND.copy.noticeDetail(when, filesRestored) });
       throw err;
@@ -2934,6 +3062,20 @@ export class SessionService {
     return scheduledJobs(this.store.scheduleMessages(id), this.deps.now(), this.liveSince.get(id) ?? 0);
   }
 
+  /** ticket 1165: every waiting scheduled job across the running chats (the Activity page's Scheduled list), soonest first. A chat that fails to read is skipped. */
+  scheduleList(): Array<{ sessionId: string; projectId: string; job: ReturnType<typeof scheduledJobs>[number] }> {
+    const now = this.deps.now();
+    const out: Array<{ sessionId: string; projectId: string; job: ReturnType<typeof scheduledJobs>[number] }> = [];
+    for (const id of this.live.keys()) {
+      try {
+        const s = this.store.getSession(id);
+        if (!s) continue;
+        for (const job of scheduledJobs(this.store.scheduleMessages(id), now, this.liveSince.get(id) ?? 0)) out.push({ sessionId: id, projectId: s.projectId, job });
+      } catch { /* one unreadable chat must not hide the others */ }
+    }
+    return out.sort((x, y) => (x.job.nextAt ?? Infinity) - (y.job.nextAt ?? Infinity));
+  }
+
   private touch(id: string): void { this.lastUsed.set(id, this.deps.now()); }
 
   /** IDX-232: what the windows were last told about each chat's CLI (see `emitLive`). */
@@ -3017,6 +3159,7 @@ export class SessionService {
     if (kind === 'grok') { await this.deps.grokCli?.ensure(); return undefined; }
     if (kind === 'cursor') { await this.deps.cursorCli?.ensure(); return undefined; }
     if (kind === 'kimi') { await this.deps.kimiCli?.ensure(); return undefined; }
+    if (kind === 'codex') { await this.deps.codexCli?.ensure(); return undefined; }
     if (kind === 'opencode') { await this.deps.opencodeCli?.ensure(); return undefined; }
     if (kind === 'dsh') { await this.deps.dshCli?.ensure(); return undefined; }
     return kind === 'claude' && this.deps.claudeCli ? this.deps.claudeCli.ensure() : undefined;
@@ -3049,7 +3192,15 @@ export class SessionService {
   private kindFor(kind: SessionKind, profileId: string | undefined): SessionKind {
     if (kind !== 'claude') return kind;
     const provider = this.deps.profiles.get(profileId ?? DEFAULT_PROFILE_ID).provider;
-    return provider === 'gemini' ? 'gemini' : provider === 'grok' ? 'grok' : provider === 'cursor' ? 'cursor' : provider === 'kimi' ? 'kimi' : provider === 'opencode' ? 'opencode' : provider === 'dsh' ? 'dsh' : kind;
+    return provider === 'gemini' ? 'gemini' : provider === 'grok' ? 'grok' : provider === 'cursor' ? 'cursor' : provider === 'kimi' ? 'kimi' : provider === 'codex' ? 'codex' : provider === 'opencode' ? 'opencode' : provider === 'dsh' ? 'dsh' : kind;
+  }
+
+  /**
+   * IDX-1167: Codex is an agent only while Settings > Labs > "Codex as an agent" is on (or Limited to this project). No Labs service = refused:
+   * the adapter has never run against a real Codex, so nothing unproven starts by default.
+   */
+  private requireCodex(projectId: string): void {
+    if (this.deps.labs?.allows(CODEX_CLI.labId, { projectId }) !== true) throw invalid(CODEX_CLI.gate.off);
   }
 
   private factoryFor(kind: SessionKind): DriverFactory {
@@ -3094,6 +3245,7 @@ export class SessionService {
   }
 
   private async launchOnce(session: Session, from: LaunchFrom): Promise<void> {
+    if (session.kind === 'codex') this.requireCodex(session.projectId); // IDX-1167: no Codex process while the switch is Off
     await loginEnvReady(); // IDX-96: every driver (Claude, Gemini ACP, agy) spawns with the merged login env
     const cliPath = await this.ensureCli(session.kind);
     let existing = this.live.get(session.id);
@@ -3129,7 +3281,7 @@ export class SessionService {
       // IDX-157/158: the CLI this spawns is labelled with the chat (Settings ▸ Diagnostics ▸ Running now).
       // IDX-157: make room first, so the cap holds even while this one starts.
       if (!existing) await this.enforceCap(session.id);
-      const ctx = { sessionId: session.id, kind: (session.kind === 'gemini' ? 'gemini' : session.kind === 'grok' ? 'grok' : session.kind === 'cursor' ? 'cursor' : session.kind === 'kimi' ? 'kimi' : session.kind === 'opencode' ? 'opencode' : session.kind === 'dsh' ? 'dsh' : 'claude') as ChildKind };
+      const ctx = { sessionId: session.id, kind: (session.kind === 'gemini' ? 'gemini' : session.kind === 'grok' ? 'grok' : session.kind === 'cursor' ? 'cursor' : session.kind === 'kimi' ? 'kimi' : session.kind === 'codex' ? 'codex' : session.kind === 'opencode' ? 'opencode' : session.kind === 'dsh' ? 'dsh' : 'claude') as ChildKind };
       if (from.kind === 'resume') await procContext.run(ctx, () => entry.driver.resume({ ...opts, providerSessionId: from.providerSessionId, fork: from.fork, ...(from.at ? { resumeAt: from.at } : {}) }));
       else await procContext.run(ctx, () => entry.driver.start(opts));
       if (claudeRules && claudeRules.text !== '') this.deps.rules?.recordSent(session.id, claudeRules.text, claudeRules.ruleIds);
@@ -3178,7 +3330,11 @@ export class SessionService {
         else if (st.status !== 'working' && st.status !== 'needs_you') void this.dispatchHeld(sessionId);
         // IDX-63: a turn IDX ran is over: remember where the transcript stands (outside changes show as a moved leaf).
         // IDX-625: the turn's end snapshot (every CLI); a wait on a permission is still the same turn.
-        if (st.status === 'idle' || st.status === 'done' || st.status === 'error') this.turnSnaps.endTurn(sessionId);
+        if (st.status === 'idle' || st.status === 'done' || st.status === 'error') {
+          const ended = this.turnSnaps.endTurn(sessionId);
+          // IDX-1166 (decision 12): a CLI that reported no file edits still gets its turn's files, read from the shadow store.
+          if (ended) void ended.then((r) => (r ? this.noteSnapshotFiles(sessionId, r.messageId) : undefined)).catch((err: unknown) => this.deps.log(`files of the turn for ${sessionId} dropped`, err));
+        }
         if (was === 'working' && st.status !== 'working') {
           if (this.stopRequested.delete(sessionId) && st.status === 'idle') this.noteStopped(sessionId);
           void this.recordMark(sessionId, st.status !== 'error');
@@ -3248,6 +3404,14 @@ export class SessionService {
       ...(m.queued ? { queued: true } : {}),
       ...(m.parentToolUseId ? { parentToolUseId: m.parentToolUseId } : {}),
     };
+    // IDX-1166: a user message that waited for its note or carried line comments shows them (they were set before it reached here).
+    if (m.role === 'user' && !m.partial) {
+      const extra = this.pendingParts.get(m.id);
+      const comments = this.reviewParts(sessionId, m.id);
+      if (extra) message.parts = [...extra, ...message.parts];
+      if (comments.length > 0) message.parts = [...message.parts.filter((p) => p.type !== 'review_comments'), ...comments];
+      if (extra && !m.queued) this.pendingParts.delete(m.id);
+    }
     // Partial (streaming) and queued (not yet delivered, IDX-63) messages are shown, never stored.
     if (m.queued) {
       // IDX-199: written down the moment it is accepted, removed the moment the agent has read it.
@@ -3358,9 +3522,28 @@ export class SessionService {
         metrics.count(`turns.${session?.kind ?? 'unknown'}`);
         metrics.count(`tokens.in.${model}`, part.inputTokens);
         metrics.count(`tokens.out.${model}`, part.outputTokens);
-        metrics.count(`cost.${model}`, part.costUsd);
+        if (part.costUsd !== null) metrics.count(`cost.${model}`, part.costUsd); // IDX-1167: an unknown cost counts nothing (never 0)
       }
     }
+  }
+
+  /**
+   * IDX-1166: the turn ended and its CLI did not say which files it changed (no `files_changed` part since the prompt): the files come from
+   * the shadow store, as a part marked `source: 'snapshot'` on the turn's summary row (or a row of its own). Nothing when snapshots are off.
+   */
+  private async noteSnapshotFiles(sessionId: string, promptId: string): Promise<void> {
+    const session = this.store.getSession(sessionId);
+    if (!session || session.archived) return;
+    const prompt = this.store.getMessage(promptId);
+    const since = prompt?.ts ?? 0;
+    if (this.store.filesChangedMessages(sessionId).some((m) => m.ts >= since && !m.parts.some((p) => p.type === 'files_changed' && p.source === 'snapshot'))) return; // the CLI reported them
+    const files = await this.review.snapshotFiles(sessionId, promptId);
+    if (!files) return;
+    if (this.store.getMessage(`turn:snap:${promptId}`)) return;
+    const part: Part = { type: 'files_changed', files, source: 'snapshot' };
+    const summary = this.store.listMessages(sessionId, { limit: REVIEW.host.summaryScanMessages }).filter((m) => m.role === 'system' && m.ts >= since && !m.parentToolUseId && m.parts.some((p) => p.type === 'worked' || p.type === 'usage') && !m.parts.some((p) => p.type === 'files_changed')).at(-1);
+    const message: Message = summary ? { ...summary, parts: [...summary.parts, part] } : { id: `turn:snap:${promptId}`, sessionId, role: 'system', parts: [part], ts: this.deps.now() };
+    this.emit(sessionId, { type: 'message', message: this.store.upsertMessage(message) });
   }
 
   /**
@@ -3377,7 +3560,7 @@ export class SessionService {
       if (session && !message.parts.some((p) => p.type === 'tool_result')) {
         try {
           const midTurn = session.status === 'working' || session.status === 'needs_you';
-          if (!midTurn) this.turnSnaps.endTurn(sessionId); // a turn whose end was never seen closes here
+          if (!midTurn) void this.turnSnaps.endTurn(sessionId); // a turn whose end was never seen closes here
           this.turnSnaps.beginTurn(this.turnOwner(session), message.id);
         } catch (err) { this.deps.log(`turn snapshot start for ${sessionId} failed`, err); }
       }
@@ -3411,7 +3594,7 @@ export class SessionService {
     this.store.insertPermission(permission);
     // IDX-920: reading past chats only reads (and each read already shows as its own line in the chat): never a card, in any mode.
     if (permission.elicitation === undefined && isRecallTool(permission.tool, CLI_BRIDGE.serverName) && (this.pastChatsOn?.() ?? false)) {
-      void this.answerPermission(sessionId, permission.id, 'allow').catch((err) => this.deps.log(`past-chats allow failed for ${sessionId}`, err));
+      void this.answerPermission(sessionId, permission.id, 'allow', { rule: APPROVAL_CARD.copy.rule.pastChats }).catch((err) => this.deps.log(`past-chats allow failed for ${sessionId}`, err));
       return;
     }
     // IDX-660 / IDX-739: a Bypass chat's request is answered Allow once here, with no card, unless it is on the held list (then the
@@ -3423,6 +3606,7 @@ export class SessionService {
       try { notices = this.deps.approvals?.noticesOf?.(permission.id); } catch { notices = undefined; }
       if (bypass === 'noted') this.emitBypassLine(sessionId, permission, notices);
       // IDX-916: a plan approved by Bypass leaves plan mode straight back into Bypass.
+      // IDX-1183: a noted Bypass answer has its Bypass line above; a quiet one (a routine command) stays without a row (IDX-941), its record is in the approvals log.
       const extra = permission.tool === APPROVALS.planTool ? { mode: 'bypass' as const } : undefined;
       void this.answerPermission(sessionId, permission.id, 'allow', extra).catch((err) => this.deps.log(`bypass allow failed for ${sessionId}`, err));
       return;
@@ -4172,7 +4356,7 @@ export class SessionService {
   }
 
   private update(id: string, patch: SessionPatch): Session {
-    const session = this.store.updateSession(id, { ...patch, updatedAt: this.deps.now() });
+    const session = this.withTurnStart(this.store.updateSession(id, { ...patch, updatedAt: this.deps.now() }));
     this.emit(id, { type: 'session', session });
     return session;
   }
@@ -4198,7 +4382,7 @@ export class SessionService {
     if (status === 'working' && before.status !== 'working') this.restart.clear(id);
     if (status === 'working') { if (before.status !== 'working') this.workingSince.set(id, now); } else this.workingSince.delete(id);
     if (before.status !== status) this.deps.workChanged?.();
-    return this.store.getSession(id) ?? session;
+    return this.withTurnStart(this.store.getSession(id) ?? session);
   }
 
   /**

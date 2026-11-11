@@ -11,12 +11,13 @@ import { ScheduledWork } from './ScheduledWork';
 import { LiveStatusLine } from './LiveStatusLine';
 import { LiveItemsContext } from './liveItems';
 import { PermissionCard } from './PermissionCard';
+import { NextWaitingRow } from '../approval/NextWaitingRow';
 import { ChatLinksProvider } from './ChatLinks';
 import { ProjectRootContext } from './ToolStep';
 import { FoldScopeContext } from '../ui/Fold';
 import { DetailLevelContext, useChatDetailLevel } from './detailLevel';
 import { useReadingWidth } from '../lib/readingWidth';
-import { AsyncBoundary, EmptyState, SkeletonList } from '../ui';
+import { AsyncBoundary, Button, EmptyState, SkeletonList } from '../ui';
 import { paintMatches } from './find';
 import { buildTimeline } from './timeline';
 import { useRawTranscript } from './replayRepair';
@@ -28,12 +29,19 @@ import { useDelayedFlag, useHistoryPaging } from './useHistoryPaging';
 import { chatSwitchPainted } from '../obs/obs';
 import { useChatFocused } from '../store/chatScope';
 import { latestSummary, RecapCard } from './RecapCard';
+import { ReplyCard } from './ReplyCard';
 import { FollowContext, followTarget } from './follow';
 import { useLab } from '../store/labs';
 import { FinishedAgentsRow } from './FinishedAgents';
 import { foldFinishedAgents, itemOwnsMessage, leaveMemory } from './longChat';
 import { tailForIndex, tailStart } from './transcriptWindow';
 import { scrollParent } from './useHistoryPaging';
+
+/**
+ * ticket 1177 T1: rows of one turn (steps, answer, changed files, notices) sit one step closer than turns do: 12 inside a turn, 24 between turns.
+ * A user message, a divider or a shell run starts a new turn.
+ */
+const INSIDE_TURN = new Set<string>(['work', 'text', 'files', 'agent', 'summary', 'notice']);
 
 /** Keys that scroll the transcript by hand (ticket 400: they pause Follow mode). */
 const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', ' ']);
@@ -47,7 +55,6 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   const pending = useIdx((s) => (sessionId ? s.permissions[sessionId] ?? EMPTY_PERMISSIONS : EMPTY_PERMISSIONS));
   const sendingOut = useHasOutgoing(sessionId ?? '');
   const working = useIdx((s) => (sessionId ? s.sessions[sessionId]?.status === 'working' : false));
-  const windowKind = useIdx((s) => s.windowKind);
   const width = useReadingWidth();
   const { level } = useChatDetailLevel(sessionId);
   // ticket 217: a pending card takes keyboard focus and the 1/2/3 keys only in the focused column.
@@ -195,7 +202,24 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
     row.scrollIntoView({ block: 'center' });
     row.setAttribute('data-revealed', 'true');
     const range = document.createRange();
-    range.selectNodeContents(row);
+    const term = target.term?.trim();
+    const walker = term ? document.createTreeWalker(row, NodeFilter.SHOW_TEXT) : null;
+    let marked = false;
+    if (walker && term) {
+      let node = walker.nextNode();
+      while (node) {
+        const text = node.textContent ?? '';
+        const at = text.toLowerCase().indexOf(term.toLowerCase());
+        if (at >= 0) {
+          range.setStart(node, at);
+          range.setEnd(node, at + term.length);
+          marked = true;
+          break;
+        }
+        node = walker.nextNode();
+      }
+    }
+    if (!marked) range.selectNodeContents(row);
     paintMatches([range], range);
     const timer = window.setTimeout(() => { row.removeAttribute('data-revealed'); paintMatches([], undefined); }, SEARCH.revealHighlightMs);
     return () => { window.clearTimeout(timer); row.removeAttribute('data-revealed'); paintMatches([], undefined); };
@@ -228,25 +252,25 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
       <ChatLinksProvider projectId={project?.id ?? null} root={project?.path ?? ''}>
       {start > 0 ? (
         <div className={cn('mx-auto flex w-full justify-center px-gutter pt-4', width)}>
-          <button type="button" className="rounded-full px-3 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => setTail((t) => Math.min(shownLen.current, t + LONG_CHAT.tailPage))}>
+          <Button variant="quiet" size="sm" onClick={() => setTail((t) => Math.min(shownLen.current, t + LONG_CHAT.tailPage))} className="text-muted-foreground">
             {LONG_CHAT.showEarlier}
-          </button>
+          </Button>
         </div>
       ) : null}
-      <div ref={logRef} role="log" aria-label="Transcript" aria-live="polite" className={cn('mx-auto flex min-h-full w-full flex-col justify-start gap-transcript px-gutter pr-8 pb-8 pt-6 [overflow-anchor:none]', width)}>
+      <div ref={logRef} role="log" aria-label="Transcript" aria-live="polite" className={cn('mx-auto flex min-h-full w-full flex-col justify-start gap-transcript px-gutter pb-6 pt-6 [overflow-anchor:none] [&>:empty]:hidden', width)}>
         <h2 className="sr-only">Transcript</h2>
         <LiveItemsContext.Provider value={items}>
           <FollowContext.Provider value={follow}>
           {windowed.map((item, i) => (
-            <div key={item.id} data-row-id={item.id}>
+            <div key={item.id} data-row-id={item.id} className={cn(i > 0 && INSIDE_TURN.has(item.kind) && INSIDE_TURN.has(windowed[i - 1]!.kind) && '-mt-3')}>
               {mark?.dividerId && itemOwnsMessage(item.id, mark.dividerId) ? <NewSinceDivider /> : null}
               {item.kind === 'finished-agents'
                 ? <FinishedAgentsRow group={item} sessionId={sessionId} />
                 : <TranscriptRow item={item} sessionId={sessionId} latest={item.id === lastAnswerId} enter={seen !== null && !seen.has(item.id)} />}
             </div>
           ))}
-          {/* Same follow state as the open work fold, so this line stays off while that fold already names the step. */}
-          <LiveStatusLine sessionId={sessionId} items={items} besideClock={windowKind !== 'view'} />
+          {/* ticket 1161: the live line sits directly under the turn while a reply runs: step, its elapsed time, last output age. */}
+          <LiveStatusLine sessionId={sessionId} items={items} />
           </FollowContext.Provider>
         </LiveItemsContext.Provider>
         {/* ticket 663: what was just sent, on screen before the host has it (the CLI may still be starting). */}
@@ -257,8 +281,11 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         {/* ticket 705: where the chat stands, when it is opened after being idle (one per chat: keyed so the open time is per chat). */}
         {/* ticket 926: a chat that stopped with an error ends with what went wrong and Retry, where the reader's eye already is. */}
         <TranscriptStopError sessionId={sessionId} />
-        <RecapCard key={sessionId} sessionId={sessionId} summary={latestSummary(items)} />
-        {pending.map((p, i) => <PermissionCard key={p.id} permission={p} active={i === 0 && focused} enter={seen !== null && !seen.has(p.id)} />)}
+        <RecapCard key={`recap-${sessionId}`} sessionId={sessionId} summary={latestSummary(items)} />
+        {sessionId ? <ReplyCard key={`reply-${sessionId}`} sessionId={sessionId} /> : null}
+        {pending.filter((p) => p.sessionId === sessionId).map((p, i) => <PermissionCard key={p.id} permission={p} active={i === 0 && focused} enter={seen !== null && !seen.has(p.id)} />)}
+        {/* ticket 1163: once the last request of this chat is answered, one row offers the next chat that needs you. */}
+        {sessionId ? <NextWaitingRow key={`next-${sessionId}`} sessionId={sessionId} /> : null}
       </div>
       </ChatLinksProvider>
       </DetailLevelContext.Provider>

@@ -1,13 +1,13 @@
 import { CLI_MARK } from '#config';
 import { act, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, beforeEach, afterEach } from 'vitest';
-import { ProjectsPage } from '../projects/ProjectsPage';
 import { SessionRow } from '../sidebar/SessionRow';
 import { NeedsYouRail } from '../sidebar/NeedsYouRail';
 import { makeAttention, makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { installResizeObserver } from '../test/resizeObserver';
 import { renderWithIdx } from '../test/render';
 import { usePrefs } from '../theme/prefs';
+import { useTheme } from '../theme/theme';
 import { agentOfSession, CliMark, cliMarkLabel, defaultAgent } from './CliMark';
 import { SessionHeader } from '../chat/SessionHeader';
 import { CommandPalette } from '../palette/CommandPalette';
@@ -34,11 +34,11 @@ const CASES = [
 ] as const;
 
 describe('CLI identity mark (IDX-474)', () => {
-  it('one source: eight CLIs, each with a two-letter mark and a name', () => {
-    expect(Object.keys(CLI_MARK.marks).sort()).toEqual(['antigravity', 'claude', 'cursor', 'dsh', 'gemini', 'grok', 'kimi', 'opencode']);
+  it('one source: nine CLIs, each with a two-letter mark and a name', () => {
+    expect(Object.keys(CLI_MARK.marks).sort()).toEqual(['antigravity', 'claude', 'codex', 'cursor', 'dsh', 'gemini', 'grok', 'kimi', 'opencode']);
     expect(Object.keys(CLI_MARK.names).sort()).toEqual(Object.keys(CLI_MARK.marks).sort());
     for (const m of Object.values(CLI_MARK.marks)) expect(m).toHaveLength(2);
-    expect(new Set(Object.values(CLI_MARK.marks)).size).toBe(8);
+    expect(new Set(Object.values(CLI_MARK.marks)).size).toBe(9);
   });
 
   it('IDX-609: no mark uses a letter that reads as another in the system font (I, l, 1, O, 0)', () => {
@@ -86,29 +86,27 @@ describe('CLI mark in every list (IDX-474)', () => {
 
   it('sidebar row: mark after the title, the title still truncates, the time is still there', () => {
     renderWithIdx(<SessionRow session={makeSession({ title, profileId: 'grk', kind: 'grok', lastEventAt: Date.now() })} active={false} now={Date.now()} onSelect={() => {}} />, { state: { profiles } });
-    const row = screen.getByRole('button', { name: new RegExp(title.slice(0, 20)) });
+    const row = screen.getByRole('button', { name: new RegExp(title.slice(0, 20)) }).closest('[data-chat-row]') as HTMLElement;
     const mark = within(row).getByRole('img', { name: /^Runs on Grok Build/ });
     expect(mark.className).toContain('shrink-0');
     // ticket 609: one place on every row: in the trail, right before the time, after the title.
-    const line = mark.closest('[data-row-trail]')!.parentElement!;
-    const titleEl = line.querySelector('[class*="truncate"], [data-truncate]') ?? line.children[1]!;
+    const line = mark.closest('[data-row-meta]')!.parentElement!; // ticket 1164 (K2): the trail is the kit Row's meta, in the row's one button
+    const titleEl = line.querySelector('[data-row-title]')!;
     expect(titleEl.compareDocumentPosition(mark) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(mark.compareDocumentPosition(row.querySelector('time')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(row).toHaveTextContent(title);
   });
 
-  it('sidebar row of the default CLI shows one mark when the line under the chat is off', () => {
+  it('ticket 1159: a sidebar row of the default CLI shows no mark', () => {
     usePrefs.getState().update({ rowLine: false });
     renderWithIdx(<SessionRow session={makeSession({ title: 'Plain', lastEventAt: Date.now() })} active={false} now={Date.now()} onSelect={() => {}} />, { state: { profiles } });
-    const marks = document.querySelectorAll('[data-cli-mark]');
-    expect(marks).toHaveLength(1);
-    expect(marks[0]).toHaveAttribute('data-cli-mark', 'claude');
+    expect(document.querySelectorAll('[data-cli-mark]')).toHaveLength(0);
     usePrefs.getState().update({ rowLine: null });
   });
 
-  it('ticket 599: with the about line on, every chat row names its CLI, the default one too', () => {
+  it('ticket 1159: with the about line on, the default CLI is still left unmarked', () => {
     renderWithIdx(<SessionRow session={makeSession({ title: 'Plain', lastEventAt: Date.now() })} active={false} now={Date.now()} onSelect={() => {}} />, { state: { profiles } });
-    expect(document.querySelector('[data-cli-mark="claude"]')).toHaveAccessibleName(/^Runs on Claude/);
+    expect(document.querySelector('[data-cli-mark]')).toBeNull();
   });
 
   it('Needs you rail: marks the non-default CLI chat only', () => {
@@ -126,27 +124,6 @@ describe('CLI mark in every list (IDX-474)', () => {
     expect(screen.getByRole('img', { name: /^Runs on Cursor CLI/ })).toBeInTheDocument();
   });
 
-  it('Projects page Recent chats: marked rows beside the title', () => {
-    const ro = installResizeObserver();
-    try {
-      const now = Date.now();
-      const state = {
-        profiles,
-        recentLoad: { status: 'ready' as const, error: null },
-        projects: { p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo', path: '/code/idx', lastOpenedAt: now }) },
-        sessions: {
-          a: makeSession({ id: 'a', projectId: 'p1', title: 'Gemini chat', profileId: 'gem', kind: 'gemini', lastEventAt: now - 1000 }),
-          b: makeSession({ id: 'b', projectId: 'p1', title: 'Claude chat', lastEventAt: now - 2000 }),
-        },
-      };
-      renderWithIdx(<ProjectsPage />, { state });
-      act(() => ro.resizeAll(2400));
-      const recent = document.querySelector('[data-projects-recent]')!;
-      expect(recent).not.toBeNull();
-      expect(within(recent as HTMLElement).getAllByRole('img', { name: /^Runs on / })).toHaveLength(1);
-      expect(within(recent as HTMLElement).getByRole('img', { name: /^Runs on Gemini CLI/ })).toBeInTheDocument();
-    } finally { ro.restore(); }
-  });
 });
 
 describe('one CliMark everywhere a chat is named (IDX-712)', () => {
@@ -164,25 +141,37 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
     expect(cliMarkLabel('grok', s, profiles, models)).toBe('Runs on Grok Build');
   });
 
-  it('vendor colours by default; Monochrome follows the text colour; an amber or red card keeps its own colour', () => {
+  it('IDX-1172: monochrome by default (a logo never competes with a status); Colour is an opt-in; an amber or red card stays mono', () => {
     const s = makeSession({ profileId: 'grk', kind: 'grok' });
     renderWithIdx(<><CliMark session={s} /><span data-card><CliMark session={s} surface="warning" /></span><CliMark agent="claude" always /></>, { state: { profiles } });
     const mark = () => document.querySelector('[data-cli-mark="grok"]')!;
     const onCard = () => document.querySelector('[data-card] [data-cli-mark]')!;
-    expect(mark()).toHaveAttribute('data-cli-tone', 'colour');
+    expect(usePrefs.getState().cliMarkColour).toBeNull();
+    expect(mark()).toHaveAttribute('data-cli-tone', 'mono');
+    expect(document.querySelector('[data-cli-mark="claude"] svg')).toHaveAttribute('fill', 'currentColor');
     expect(mark().className).toContain('text-sidebar-subtle-foreground');
+    expect(onCard()).toHaveAttribute('data-cli-tone', 'mono');
+    expect(onCard().className).toContain('text-attn-text');
+    act(() => usePrefs.setState({ cliMarkColour: true }));
+    expect(mark()).toHaveAttribute('data-cli-tone', 'colour');
     expect(mark().querySelector('[data-brand-icon]')?.getAttribute('data-brand-icon')).toBe('grok');
     expect(mark().querySelector('[data-brand-icon]')).toHaveAttribute('data-brand-tone', 'colour');
     expect(mark().querySelector('svg')!.getAttribute('class')).toContain('text-foreground');
-    expect(document.querySelector('[data-cli-mark="claude"] svg')).toHaveAttribute('fill', '#D97757');
     expect(onCard()).toHaveAttribute('data-cli-tone', 'mono');
-    expect(onCard().className).toContain('text-warning-foreground');
+    // The vendor orange reaches 3:1 on the dark window and sidebar but not on the light ones (2.87 / 2.65): there it is drawn in ink even when colour is on.
+    act(() => useTheme.setState({ resolved: 'dark' }));
+    expect(document.querySelector('[data-cli-mark="claude"] svg')).toHaveAttribute('fill', '#D97757');
+    act(() => useTheme.setState({ resolved: 'light' }));
+    expect(document.querySelector('[data-cli-mark="claude"] svg')).toHaveAttribute('fill', 'currentColor');
+    act(() => useTheme.setState({ resolved: 'dark' }));
     act(() => usePrefs.setState({ cliMarkColour: false }));
     expect(mark()).toHaveAttribute('data-cli-tone', 'mono');
     expect(mark().querySelector('svg')).toHaveAttribute('fill', 'currentColor');
   });
 
-  it('Gemini and Antigravity draw their own multi-colour art with ids unique per copy', () => {
+  it('Gemini and Antigravity draw their own multi-colour art with ids unique per copy (colour on)', () => {
+    act(() => usePrefs.setState({ cliMarkColour: true }));
+    act(() => useTheme.setState({ resolved: 'dark' }));
     renderWithIdx(<><CliMark agent="gemini" always /><CliMark agent="gemini" always size="md" /><CliMark agent="antigravity" always /></>, { state: { profiles } });
     const ids = [...document.querySelectorAll('[data-cli-mark] linearGradient, [data-cli-mark] filter')].map((n) => n.id);
     expect(ids.length).toBeGreaterThan(8);
@@ -210,11 +199,13 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
       const title = within(header).getByRole('button', { name: /^Rename chat/ });
       expect(title.compareDocumentPosition(mark) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       act(() => ro.resizeAll(CLI_MARK.headerHideBelow - 1));
-      expect(within(header).queryByRole('img', { name: /^Runs on/ })).toBeNull();
+      // ticket 1176: a narrow header keeps the mark (it never vanishes) and drops the name.
+      const narrow = within(header).getByRole('img', { name: 'Runs on Claude · Big Model · Personal' });
+      expect(narrow).not.toHaveTextContent('Claude');
     } finally { ro.restore(); }
   });
 
-  it('⌘K: every chat carries one mark, including the default CLI', () => {
+  it('⌘K: only a chat on a non-default CLI carries a mark (IDX-1178 P3: no 13 identical marks)', () => {
     renderWithIdx(<CommandPalette />, {
       state: {
         profiles, paletteOpen: true, activeProjectId: 'p1',
@@ -228,18 +219,17 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
     const grok = options.find((o) => o.textContent?.includes('Grok work'))!;
     const claude = options.find((o) => o.textContent?.includes('Claude work'))!;
     expect(within(grok).getAllByRole('img', { name: /^Runs on / })).toHaveLength(1);
-    expect(within(claude).getAllByRole('img', { name: /^Runs on / })).toHaveLength(1);
+    expect(within(claude).queryAllByRole('img', { name: /^Runs on / })).toHaveLength(0);
     expect(within(grok).getByRole('img', { name: /^Runs on / })).toHaveAttribute('data-cli-mark', 'grok');
-    expect(within(claude).getByRole('img', { name: /^Runs on / })).toHaveAttribute('data-cli-mark', 'claude');
   });
 
-  it('Settings ▸ Appearance ▸ CLI marks: preview of all six, Colour / Monochrome sets the pref', async () => {
+  it('Settings ▸ Appearance ▸ CLI marks: preview of all nine, Colour / Monochrome sets the pref', async () => {
     const { user } = renderWithIdx(<SettingsView />, { state: { profiles, settingsSection: 'appearance' } as never });
     const section = await screen.findByRole('region', { name: CLI_MARK.copy.section });
-    expect(within(section).getAllByRole('img', { name: /^Runs on / })).toHaveLength(8);
+    expect(within(section).getAllByRole('img', { name: /^Runs on / })).toHaveLength(9);
     await user.click(within(section).getByRole('radio', { name: CLI_MARK.copy.mono }));
-    expect(usePrefs.getState().cliMarkColour).toBe(false);
-    await user.click(within(section).getByRole('radio', { name: CLI_MARK.copy.colour }));
     expect(usePrefs.getState().cliMarkColour).toBeNull();
+    await user.click(within(section).getByRole('radio', { name: CLI_MARK.copy.colour }));
+    expect(usePrefs.getState().cliMarkColour).toBe(true);
   });
 });

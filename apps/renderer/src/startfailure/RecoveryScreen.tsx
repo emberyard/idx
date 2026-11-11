@@ -3,7 +3,7 @@ import { DB_RECOVERY, type BackupInfo, type RecoveryAction, type RecoveryReport 
 import { copyText } from '../lib/clipboard';
 import { formatBytes } from '../lib/format';
 import { preload } from '../host/preload';
-import { Button } from '../ui';
+import { Button, Card, Row, Tooltip } from '../ui';
 
 const C = DB_RECOVERY;
 
@@ -51,7 +51,7 @@ function SelectedCopy({ report, picked, busy, onPick, onRestore }: {
   const chosen = report.backups.find((b) => b.name === picked) ?? report.backups[0]!;
   const can = chosen.usable && (chosen.schema === null || chosen.schema <= report.appSchema);
   return (
-    <div data-testid="recovery-choose" className="grid w-full max-w-3xl grid-cols-[auto_minmax(0,1fr)] overflow-hidden rounded-xl border border-border bg-card text-left">
+    <Card padded={false} data-testid="recovery-choose" className="grid w-full max-w-3xl grid-cols-[auto_minmax(0,1fr)] overflow-hidden text-left">
       <ul className="w-sidebar overflow-auto border-r border-border">
         {report.backups.map((b, i) => {
           const openable = b.usable && (b.schema === null || b.schema <= report.appSchema);
@@ -61,11 +61,9 @@ function SelectedCopy({ report, picked, busy, onPick, onRestore }: {
           return (
             <li key={b.name}>
               {!openable && prevOpen ? <p className="px-3 pt-3 text-2xs text-muted-foreground">{C.screen.leaveThese}</p> : null}
-              <button type="button" aria-pressed={on} onClick={() => onPick(b.name)} className={`flex w-full flex-col items-start gap-0.5 border-l-2 px-3 py-2 text-left text-xs ${on ? 'border-foreground bg-muted text-foreground' : 'border-transparent text-foreground hover:bg-muted'}`}>
-                <span>{when(b.createdAt)}</span>
-                <span className="text-2xs opacity-80">{formatBytes(b.bytes)}{b.schema != null ? ` · ${C.settings.schemaOf(b.schema)}` : ''}</span>
-                {!openable ? <span className="text-2xs">{b.usable ? C.screen.newerBackup : C.screen.unusableBackup}</span> : null}
-              </button>
+              <Row variant="selectable" size="lg" selected={on} onClick={() => onPick(b.name)} title={when(b.createdAt)}
+                description={`${formatBytes(b.bytes)}${b.schema != null ? ` · ${C.settings.schemaOf(b.schema)}` : ''}`}
+                {...(!openable ? { meta: b.usable ? C.screen.newerBackup : C.screen.unusableBackup } : {})} />
             </li>
           );
         })}
@@ -73,13 +71,13 @@ function SelectedCopy({ report, picked, busy, onPick, onRestore }: {
       <div className="flex flex-col items-start gap-4 p-6">
         <div className="flex flex-col gap-2">
           <p className="text-sm font-medium text-foreground">{C.screen.selectedTitle}</p>
-          <p className="text-2xl font-medium text-foreground">{when(chosen.createdAt)}</p>
+          <p className="type-stat text-foreground">{when(chosen.createdAt)}</p>
           <p className="text-sm text-muted-foreground">{formatBytes(chosen.bytes)}{chosen.schema != null ? ` · ${C.settings.schemaOf(chosen.schema)}` : ''}{C.settings.reason[chosen.reason] ? ` · ${C.settings.reason[chosen.reason]}` : ''}</p>
           <p className="max-w-prose text-sm text-muted-foreground">{can ? C.screen.selectedBody : (chosen.usable ? C.screen.newerBackup : C.screen.unusableBackup)}</p>
           {can ? <Button size="sm" variant="primary" className="self-start" disabled={busy} data-testid="recovery-pick" onClick={() => onRestore(chosen.name)}>{busy ? C.screen.busy : C.screen.pickerRestore}</Button> : null}
         </div>
       </div>
-    </div>
+    </Card>
   );
 }
 
@@ -147,7 +145,7 @@ export function RecoveryScreen({ report }: { report: RecoveryReport }) {
       <div className="app-drag h-topbar shrink-0 border-b border-border" />
       <div className="grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)]">
         <aside className="flex w-sidebar flex-col gap-4 border-r border-border bg-card px-8 py-10">
-          <p data-testid="recovery-title" className="text-lg font-medium text-foreground">{info.title}</p>
+          <p data-testid="recovery-title" className="section-title">{info.title}</p>
           <p data-testid="recovery-reason" className="text-sm text-muted-foreground">{info.reason}</p>
           <p data-testid="recovery-promise" className="text-sm text-foreground">{C.screen.kept}</p>
           <p className="mt-auto text-2xs text-muted-foreground">{C.screen.foldersLine(report.dataDir)}</p>
@@ -161,25 +159,27 @@ export function RecoveryScreen({ report }: { report: RecoveryReport }) {
           )}
           {message ? <p data-testid="recovery-error" role="status" className="text-xs text-error-foreground">{message}</p> : null}
           {step === 'confirmFresh' ? (
-            <div data-testid="recovery-confirm" className="flex w-full flex-col items-start gap-2 rounded-xl border border-border bg-card p-3 text-xs">
+            <Card size="sm" data-testid="recovery-confirm" className="flex w-full flex-col items-start gap-2 type-meta">
               <p>{C.screen.startFreshConfirm}</p>
               <div className="flex gap-2">
                 <Button size="sm" variant="primary" onClick={() => setStep('main')}>{C.screen.pickerCancel}</Button>
-                <Button size="sm" variant="outline" disabled={busy} data-testid="recovery-fresh" onClick={() => void run('startFresh')}>{C.screen.startFreshButton}</Button>
+                <Button size="sm" variant="secondary" disabled={busy} data-testid="recovery-fresh" onClick={() => void run('startFresh')}>{C.screen.startFreshButton}</Button>
               </div>
-            </div>
+            </Card>
           ) : (
             <div className="flex flex-wrap items-center gap-2">
               {showList && first === 'restoreLatest' ? null : (
                 <Button size="sm" variant="primary" disabled={busy} onClick={() => onExit(first)}>{busy ? C.screen.busy : label(first)}</Button>
               )}
               {rest.map((a) => (
-                <Button key={a} size="sm" variant="outline" data-exit={a} disabled={busy} title={C.exits[a].hint || undefined} onClick={() => onExit(a)}>{label(a)}</Button>
+                C.exits[a].hint
+                  ? <Tooltip key={a} label={C.exits[a].hint}><Button size="sm" variant="secondary" data-exit={a} disabled={busy} onClick={() => onExit(a)}>{label(a)}</Button></Tooltip>
+                  : <Button key={a} size="sm" variant="secondary" data-exit={a} disabled={busy} onClick={() => onExit(a)}>{label(a)}</Button>
               ))}
               {exits.includes('chooseBackup') && !showList ? (
-                <Button size="sm" variant="outline" data-exit="chooseBackup" disabled={busy} onClick={() => onExit('chooseBackup')}>{label('chooseBackup')}</Button>
+                <Button size="sm" variant="secondary" data-exit="chooseBackup" disabled={busy} onClick={() => onExit('chooseBackup')}>{label('chooseBackup')}</Button>
               ) : null}
-              <Button size="sm" variant="ghost-muted" onClick={() => onExit('copy')}>{C.exits.copy.label}</Button>
+              <Button size="sm" variant="quiet" onClick={() => onExit('copy')}>{C.exits.copy.label}</Button>
             </div>
           )}
           <details className="max-w-full text-xs text-muted-foreground">

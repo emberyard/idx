@@ -8,7 +8,7 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import type { IdxStore } from '../store/store';
 import { isAntigravity } from '../store/profiles';
 import { useSessionActions } from '../store/sessionActions';
-import { Button, Dialog, toast } from '../ui';
+import { Button, Dialog, Radio, RadioGroup, Select, toast } from '../ui';
 
 /**
  * ticket 460 A3: Fork to another CLI. Pick the CLI (by account) and a model; the host builds the hand-off pack (record lines with their
@@ -90,28 +90,25 @@ export function ForkToCli() {
     <Dialog open={sessionId !== null} onOpenChange={(o) => { if (!o) done(); }} title={C.title} description={C.intro} initialFocusRef={confirmRef}>
       <form data-fork-to className="flex flex-col gap-3 p-4" onSubmit={(e) => { e.preventDefault(); void go(); }}>
         {targets.length === 0 ? <p className="text-sm text-muted-foreground">{C.noAccounts}</p> : (
-          <fieldset className="flex flex-col gap-1">
-            <legend className="pb-1 text-sm text-muted-foreground">{C.account}</legend>
+          <RadioGroup label={C.account} className="gap-1">
             {targets.map((p) => (
               <label key={p.id} data-fork-account={p.id} data-fork-cli={p.provider} className="flex items-center gap-2 text-sm text-foreground">
-                <input type="radio" name="fork-account" value={p.id} checked={profileId === p.id} onChange={() => setProfileId(p.id)} />
+                <Radio value={p.id} checked={profileId === p.id} onChange={() => setProfileId(p.id)} />
                 <span className="min-w-0 truncate">{cliName(p.provider)} · {p.label}</span>
               </label>
             ))}
-          </fieldset>
+          </RadioGroup>
         )}
         {native ? <p data-fork-native className="text-sm text-muted-foreground">{C.claudeNative}</p> : target ? (
           <label className="flex flex-col gap-1 text-sm">
             <span className="text-muted-foreground">{C.model}</span>
-            <select data-fork-model value={model} onChange={(e) => setModel(e.target.value)} disabled={models === null}
-              className="h-input rounded-lg border border-field-border bg-background px-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-              <option value="">{models === null ? C.modelsLoading : C.modelDefault}</option>
-              {(models ?? []).filter((m) => !m.isDefault).map((m) => <option key={m.value} value={m.value}>{m.displayName}</option>)}
-            </select>
+            <Select testId="fork-model" label={C.model} value={model} onValueChange={setModel} disabled={models === null} loading={models === null} className="min-w-48"
+              emptyText={C.modelsLoading}
+              options={[{ id: '', label: models === null ? C.modelsLoading : C.modelDefault }, ...(models ?? []).filter((m) => !m.isDefault).map((m) => ({ id: m.value, label: m.displayName }))]} />
           </label>
         ) : null}
         <div className="flex justify-end gap-2">
-          <Button type="button" variant="outline" onClick={done}>{C.cancel}</Button>
+          <Button type="button" variant="secondary" onClick={done}>{C.cancel}</Button>
           <Button ref={confirmRef} type="submit" data-fork-confirm disabled={!target || busy}>{native ? C.useNative : C.confirm}</Button>
         </div>
       </form>

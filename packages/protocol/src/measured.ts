@@ -48,7 +48,7 @@ export function turnMeasure(m: MessageLike): TurnMeasure | null {
     ms,
     steps: worked?.toolCount ?? 0,
     ...(usage && (usage.outputTokens > 0 || usage.inputTokens > 0) ? { outTokens: usage.outputTokens } : {}),
-    ...(usage && usage.costUsd > 0 ? { costUsd: usage.costUsd } : {}),
+    ...(usage && usage.costUsd !== null && usage.costUsd > 0 ? { costUsd: usage.costUsd } : {}),
     ...(usage?.cliDurationMs !== undefined ? { cliMs: usage.cliDurationMs } : {}),
   };
 }

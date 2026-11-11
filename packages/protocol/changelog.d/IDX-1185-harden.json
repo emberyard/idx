@@ -1,0 +1,6 @@
+{
+  "headline": "A phone can no longer turn on Bypass, and Tailscale's public link is refused.",
+  "behind": [
+    "A request that comes in through Tailscale Funnel is refused. Over Tailscale Serve, the request has to be from this Mac's own Tailscale login. A web sign-in that has been idle for 30 days is refused. Switching a chat into Bypass from a phone is refused until that can be confirmed on the phone; switching to a stricter mode still works."
+  ]
+}

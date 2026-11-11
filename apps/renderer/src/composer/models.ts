@@ -285,7 +285,7 @@ export function modelChipLabel(current: string | null | undefined, menu: ModelMe
     if (named) return named;
   }
   const resolved = defaultName(models);
-  return resolved && resolved !== 'Auto' && resolved !== MODELS.autoLabel ? resolved : menu.auto.label;
+  return resolved && resolved !== 'Auto' && resolved !== MODELS.autoLabel && !isBareDefault(resolved) ? resolved : menu.auto.label;
 }
 
 /** The real name behind the default row: the explicit row it resolves to, else its description. */
@@ -339,11 +339,14 @@ export function quietModelName(model: string | null | undefined, models: readonl
   return tail.length > CHAT_IDENTITY.quietMax ? `${tail.slice(0, CHAT_IDENTITY.quietMax - 1)}${CHAT_IDENTITY.ellipsis}` : tail;
 }
 
+/** ticket 1157: a bare "Default" names no model; the chip says it is the model ("Default model"). */
+const isBareDefault = (name: string): boolean => /^default(\s*\(.*\))?$/i.test(name.trim());
+
 export function modelLabel(model: string | null | undefined, models: readonly ModelInfo[]): string {
-  if (!model || model === MODELS.defaultAlias) return defaultName(models) ?? MODELS.unknownLabel;
+  if (!model || model === MODELS.defaultAlias) { const n = defaultName(models); return n === null ? MODELS.unknownLabel : isBareDefault(n) ? MODELS.autoLabel : n; }
   const hit = models.find((m) => m.value === model) ?? models.find((m) => !isDefaultModel(m) && m.resolvedModel === model);
   // ticket 92: a raw Gemini id reads as its friendly name; a custom id (ticket 97) too when it has that shape.
-  if (hit) return isDefaultModel(hit) ? hit.displayName : displayNameOf(hit);
+  if (hit) return isDefaultModel(hit) ? (isBareDefault(hit.displayName) ? MODELS.autoLabel : hit.displayName) : displayNameOf(hit);
   // Gemini's Auto reads "Auto" even before its list has loaded; a bare alias never shows in lower case (ticket 176).
   if (model === MODELS.autoAlias) return MODELS.autoLabel;
   return geminiModelName(model)?.label ?? humanModelId(model);
@@ -394,7 +397,7 @@ export const savedCustomModels = (account: Pick<Profile, 'provider' | 'config'> 
   account?.provider === 'gemini' ? parseModelIds(account.config?.models, ACCOUNTS.custom.modelsMax) : [];
 
 /** ticket 98: the chat's account (live session's, else the draft's) and whether its agent is Gemini. */
-export function useChatAgent(): { accountId: string | null; gemini: boolean; grok: boolean; cursor: boolean; kimi: boolean; opencode: boolean; dsh: boolean; antigravity: boolean; agent: 'claude' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' } {
+export function useChatAgent(): { accountId: string | null; gemini: boolean; grok: boolean; cursor: boolean; codex: boolean; kimi: boolean; opencode: boolean; dsh: boolean; antigravity: boolean; agent: 'claude' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' } {
   const id = useChatSessionId();
   const accountId = useIdx((s) => (id ? s.sessions[id]?.profileId : null) ?? s.draft.profileId ?? null);
   // Gemini parity: the list belongs to the chat's CLI. A Gemini chat/draft must not keep showing Claude's models.
@@ -403,6 +406,8 @@ export function useChatAgent(): { accountId: string | null; gemini: boolean; gro
   const grok = useIdx((s) => (id ? s.sessions[id]?.kind === 'grok' : s.profiles.find((p) => p.id === s.draft.profileId)?.provider === 'grok'));
   // Cursor is its own agent too (its own model list; the same four modes as Gemini).
   const cursor = useIdx((s) => (id ? s.sessions[id]?.kind === 'cursor' : s.profiles.find((p) => p.id === s.draft.profileId)?.provider === 'cursor'));
+  // ticket 1167: Codex offers only the modes the host's gate allows now (Plan only and Ask first until a live check is recorded).
+  const codex = useIdx((s) => (id ? s.sessions[id]?.kind === 'codex' : s.profiles.find((p) => p.id === s.draft.profileId)?.provider === 'codex'));
   // Kimi Code is its own agent (its own model list from `configOptions`, its own modes).
   const kimi = useIdx((s) => (id ? s.sessions[id]?.kind === 'kimi' : s.profiles.find((p) => p.id === s.draft.profileId)?.provider === 'kimi'));
   // OpenCode is its own agent (its own model list from `configOptions`, its own modes).
@@ -411,7 +416,7 @@ export function useChatAgent(): { accountId: string | null; gemini: boolean; gro
   const dsh = useIdx((s) => (id ? s.sessions[id]?.kind === 'dsh' : s.profiles.find((p) => p.id === s.draft.profileId)?.provider === 'dsh'));
   // ticket 734: Antigravity is a Gemini-kind chat on an Antigravity account; `agent` stays 'gemini' for the model lists and memory, `antigravity` picks its mode list.
   const antigravity = useIdx((s) => { const pid = (id ? s.sessions[id]?.profileId : null) ?? s.draft.profileId; return gemini && isAntigravity(s.profiles.find((p) => p.id === pid)); });
-  return { accountId, gemini, grok, cursor, kimi, opencode, dsh, antigravity, agent: kimi ? 'kimi' : opencode ? 'opencode' : dsh ? 'dsh' : cursor ? 'cursor' : grok ? 'grok' : gemini ? 'gemini' : 'claude' };
+  return { accountId, gemini, grok, cursor, codex, kimi, opencode, dsh, antigravity, agent: kimi ? 'kimi' : opencode ? 'opencode' : dsh ? 'dsh' : cursor ? 'cursor' : grok ? 'grok' : gemini ? 'gemini' : 'claude' };
 }
 
 /** ticket 532: what the host said about a remembered Grok / Cursor list: when it was taken, whether it is old, a refresh running, why a probe failed. */

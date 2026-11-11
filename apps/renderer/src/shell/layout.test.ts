@@ -1,13 +1,13 @@
 import { LAYOUT } from '#config';
 import { size } from '@idx/tokens';
 import { describe, expect, it } from 'vitest';
-import { composerBounds, DEFAULT_SIZES, defaultPanelWidth, overlayPanelWidth, panelBounds, panelPlacement, sidebarBounds, sidebarWidthFor, sizesFromSaved } from './layout';
+import { composerBounds, DEFAULT_SIZES, defaultPanelWidth, panelBounds, panelPlacement, sidebarBounds, sidebarWidthFor, sizesFromSaved } from './layout';
 
 const px = (v: string) => Number.parseInt(v, 10);
 
 describe('layout bounds (config LAYOUT)', () => {
   it('config defaults and minimums agree with the size tokens', () => {
-    expect(LAYOUT.sidebar).toEqual({ min: 200, max: 420, default: 256 });
+    expect(LAYOUT.sidebar).toEqual({ min: 200, max: 420, default: 256, compact: 240, compactBelow: 1280, narrowBelow: 1100, narrow: 224, railWidth: 56 });
     expect(LAYOUT.sidebar.default).toBe(px(size.sidebar));
     expect(LAYOUT.sidebar.min).toBe(px(size['sidebar-min']));
     expect(LAYOUT.rightPanel.default).toBe(px(size.panel));
@@ -24,13 +24,13 @@ describe('layout bounds (config LAYOUT)', () => {
     expect(panelBounds(500, 256).max).toBe(320); // never below the minimum
   });
   it('composer max is half the viewport, never below the minimum', () => {
-    expect(composerBounds(900)).toEqual({ min: 72, max: 450 });
-    expect(composerBounds(100)).toEqual({ min: 72, max: 72 });
+    expect(composerBounds(900)).toEqual({ min: 24, max: 450 });
+    expect(composerBounds(40)).toEqual({ min: 24, max: 24 });
   });
   it('saved sizes are validated', () => {
     expect(sizesFromSaved({})).toEqual(DEFAULT_SIZES);
     expect(sizesFromSaved({ rightPanelWidth: 0 }).panel).toBeNull();
-    expect(sizesFromSaved({ sidebarWidth: Number.NaN, rightPanelWidth: 900.4, composerMaxHeight: 40 })).toEqual({ sidebar: 256, panel: 900, composer: 72 });
+    expect(sizesFromSaved({ sidebarWidth: Number.NaN, rightPanelWidth: 900.4, composerMaxHeight: 40 })).toEqual({ sidebar: 256, panel: 900, composer: 40 });
   });
 });
 
@@ -42,20 +42,14 @@ describe('responsive panel', () => {
     expect(defaultPanelWidth(900, 0)).toBe(LAYOUT.rightPanel.min); // 315 → the minimum
     expect(defaultPanelWidth(940, 256)).toBe(940 - 256 - LAYOUT.mainMin); // capped so the chat keeps mainMin
   });
-  it('docks while the chat keeps a readable column beside a minimum panel, floats over the chat below that (ticket 926)', () => {
-    const fit = LAYOUT.rightPanel.dockChatMin + LAYOUT.rightPanel.min;
-    expect(panelPlacement(fit, 0)).toBe('dock');
-    expect(panelPlacement(fit - 1, 0)).toBe('overlay');
-    expect(panelPlacement(1280, 256)).toBe('dock');
-    expect(panelPlacement(1024, 256)).toBe('overlay'); // was docked: the chat got about 410 px
-
-    expect(panelPlacement(626, 0)).toBe('overlay'); // a 720 window at 115% zoom
-  });
-  it('a floating panel keeps its width, never under its minimum nor wider than the window', () => {
-    expect(overlayPanelWidth(540, 626)).toBe(540);
-    expect(overlayPanelWidth(900, 626)).toBe(626);
-    expect(overlayPanelWidth(200, 626)).toBe(LAYOUT.rightPanel.min);
-    expect(overlayPanelWidth(540, 300)).toBe(300);
+  it('IDX-1183 R2-63/64: the panel pushes the chat from splitMinWindow wide and replaces it under that, never overlays', () => {
+    expect(LAYOUT.rightPanel.splitMinWindow).toBe(1200);
+    expect(panelPlacement(1920)).toBe('dock');
+    expect(panelPlacement(1440)).toBe('dock'); // was a floating sheet over the transcript and the message box
+    expect(panelPlacement(1200)).toBe('dock');
+    expect(panelPlacement(1199)).toBe('replace');
+    expect(panelPlacement(1024)).toBe('replace');
+    expect(panelPlacement(626)).toBe('replace');
   });
 });
 

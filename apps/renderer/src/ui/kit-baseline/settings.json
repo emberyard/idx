@@ -1,0 +1,12 @@
+{
+  "settings/CliBridge.tsx": {
+    "hand-dialog": 1
+  },
+  "settings/SettingsSearch.tsx": {
+    "hand-menu": 1,
+    "raw-input": 1
+  },
+  "settings/parts.tsx": {
+    "raw-button": 1
+  }
+}

@@ -2,11 +2,11 @@ import { ACCOUNTS } from '#config';
 import { useCallback, useEffect, useState } from 'react';
 import type { AccountSharing, Profile } from '../host/rpc';
 import { useClient } from '../store/context';
-import { Badge, Button, Segmented, toast } from '../ui';
+import { Badge, Button, Check, Segmented, TextLink, toast } from '../ui';
 
 const C = ACCOUNTS.share.copy;
 type Mode = 'share' | 'clean' | 'selected';
-const TONE = { linked: 'success', own: 'neutral', 'not-shared': 'neutral', missing: 'neutral', 'copy-clean': 'warning', refreshed: 'success', broken: 'warning' } as const;
+const TONE = { linked: 'ok', own: 'neutral', 'not-shared': 'neutral', missing: 'neutral', 'copy-clean': 'neutral', refreshed: 'ok', broken: 'danger' } as const;
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 /**
@@ -30,9 +30,9 @@ export function ShareSetup({ account, onChanged }: { account: Profile; onChanged
   const mode = data?.mode ?? account.sharingMode;
   return (
     <div data-testid="share-setup" className="flex flex-col gap-1 text-xs">
-      <button type="button" aria-expanded={open} aria-label={`${C.heading}: ${account.label}`} className="self-start text-muted-foreground underline-offset-2 hover:underline" onClick={() => setOpen((v) => !v)}>
+      <TextLink aria-expanded={open} aria-label={`${C.heading}: ${account.label}`} className="self-start" onClick={() => setOpen((v) => !v)}>
         {C.heading}: {C.modes[account.sharingMode]}
-      </button>
+      </TextLink>
       {open ? (
         <div className="flex flex-col gap-2 rounded-md border border-border p-2">
           <Segmented<Mode> label={`${C.heading} for ${account.label}`} value={mode}
@@ -43,14 +43,14 @@ export function ShareSetup({ account, onChanged }: { account: Profile; onChanged
             {(data?.rows ?? []).map((r) => (
               <li key={r.id} data-share-item={r.id} data-state={r.state} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
                 {mode === 'selected' ? (
-                  <input type="checkbox" className="accent-primary" aria-label={`Share ${r.label}`} checked={data?.selected.includes(r.id) ?? false} onChange={(e) => toggle(r.id, e.target.checked)} />
+                  <Check aria-label={`Share ${r.label}`} checked={data?.selected.includes(r.id) ?? false} onChange={(e) => toggle(r.id, e.target.checked)} />
                 ) : null}
                 <span className="text-foreground">{r.label}</span>
                 <Badge tone={TONE[r.state]}>{C.states[r.state] ?? r.state}</Badge>
                 <code className="min-w-0 max-w-full truncate font-mono text-muted-foreground" title={r.source}>{r.source}</code>
-                {r.state === 'broken' ? <Button size="xs" variant="ghost" aria-label={`${C.relink}: ${r.label}`} onClick={() => void apply(client.call('account.relinkShare', { id: account.id, item: r.id }))}>{C.relink}</Button> : null}
+                {r.state === 'broken' ? <Button size="sm" variant="ghost" aria-label={`${C.relink}: ${r.label}`} onClick={() => void apply(client.call('account.relinkShare', { id: account.id, item: r.id }))}>{C.relink}</Button> : null}
                 {r.state === 'own' && r.id !== 'settings' && r.id !== 'settingsLayer' && mode !== 'clean'
-                  ? <Button size="xs" variant="ghost-muted" aria-label={`${C.replaceWithLink}: ${r.label}`} onClick={() => void apply(client.call('account.relinkShare', { id: account.id, item: r.id, replace: true }))}>{C.replaceWithLink}</Button> : null}
+                  ? <Button size="sm" variant="quiet" aria-label={`${C.replaceWithLink}: ${r.label}`} onClick={() => void apply(client.call('account.relinkShare', { id: account.id, item: r.id, replace: true }))}>{C.replaceWithLink}</Button> : null}
                 <span className="basis-full text-muted-foreground">{r.detail ?? C.stateHint[r.state]}</span>
               </li>
             ))}

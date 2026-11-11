@@ -125,7 +125,7 @@ describe('ticket 472: the CLI is fixed once the chat has started', () => {
 describe('ticket 472 / ticket 476: the Start card only offers CLIs that can start a terminal chat', () => {
   it('Claude, Antigravity, Grok and Cursor are pickable; Gemini says why it is chat view only and cannot be picked', async () => {
     const { user, store } = renderWithIdx(<TerminalDraftStart />, { client: host(CLAUDE), state: draftState('personal', { surface: 'terminal' }) as never });
-    expect(TERMINAL_START_CLIS).toEqual({ claude: true, antigravity: true, gemini: false, grok: true, cursor: true, kimi: false, opencode: false, dsh: false });
+    expect(TERMINAL_START_CLIS).toEqual({ claude: true, codex: false, antigravity: true, gemini: false, grok: true, cursor: true, kimi: false, opencode: false, dsh: false });
     await user.click(screen.getByRole('button', { name: /^CLI: / }));
     const menu = screen.getByRole('menu', { name: CLI_CHIP.menuLabel });
     const row = within(menu).getByRole('menuitemcheckbox', { name: /^Gemini/ });
@@ -206,5 +206,26 @@ describe('ticket 472: the Cursor account is not "flat"', () => {
   it('billing varies (the plan pool is included, the rest bills per token); the account itself is not metered, so the per-model confirm is what guards the billed ones', () => {
     expect(ACCOUNT_CAPABILITIES['cursor-default'].billing).toBe('varies');
     expect(isMetered(cur)).toBe(false);
+  });
+});
+
+describe('IDX-1183 UX-03: CLIs the host cannot find are not choices', () => {
+  it('on a project page, opening the CLI menu groups a missing CLI under "Not installed"; picking it opens setup and never changes the CLI', async () => {
+    const { CLI_READINESS } = await import('#config');
+    const client = createFakeHost({
+      'account.models': () => ({ models: CLAUDE, source: 'cli' }), 'session.models': () => CLAUDE,
+      'gemini.check': () => ({ found: false, auth: 'none', agyFound: false, tried: [] }) as never,
+      'grok.check': () => ({ found: true, auth: 'ok', tried: [] }) as never,
+      'cursor.check': () => ({ found: true, tried: [] }) as never,
+    });
+    const { user, store } = renderWithIdx(<CliPicker />, { client, state: draftState('personal') });
+    await user.click(screen.getByRole('button', { name: /^CLI: / }));
+    expect(await screen.findByText(CLI_READINESS.notInstalledGroup)).toBeInTheDocument();
+    const row = screen.getByRole('menuitem', { name: new RegExp(`^${AGENT_CHOICE_LABEL.gemini}`) });
+    expect(row).toHaveTextContent(CLI_READINESS.notInstalledRowHint(AGENT_CHOICE_LABEL.gemini));
+    expect(screen.getByRole('menuitemcheckbox', { name: new RegExp(`^${AGENT_CHOICE_LABEL.grok}`) })).toBeInTheDocument(); // an installed one stays a choice
+    await user.click(row);
+    expect(store.getState().draft.profileId).toBe('personal');
+    expect(store.getState().settingsSection).toBe('profiles');
   });
 });

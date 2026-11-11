@@ -39,20 +39,20 @@ function DevServerRow({ projectId, server: s, rowCls, onOpen }: { projectId: str
     <div data-dev-server={s.port} data-leaked={s.leaked ? 'true' : undefined} className="flex flex-col gap-0.5">
       <div className="flex items-center gap-1">
         <button type="button" onClick={() => onOpen(s.url)} className={`${rowCls} min-w-0 flex-1`}>
-          <Server aria-hidden className="size-icon shrink-0 text-success-foreground" />
-          <span className="min-w-0 flex-1 truncate font-mono text-xs">{hp}</span>
+          <Server aria-hidden className="size-icon shrink-0 text-foreground" />
+          <span className="min-w-0 flex-1 truncate type-code">{hp}</span>
           <span className="shrink-0 text-xs text-muted-foreground">{s.process} · {s.pid}</span>
         </button>
-        <Button ref={confirm.trigger} size="xs" variant="ghost-muted" aria-label={copy.stopAria(hp)} data-action="stop-dev-server" onClick={confirm.ask}>{copy.stop}</Button>
+        <Button ref={confirm.trigger} size="xs" variant="quiet" aria-label={copy.stopAria(hp)} data-action="stop-dev-server" onClick={confirm.ask}>{copy.stop}</Button>
       </div>
       {startedBy || s.leaked ? (
         <p className="flex flex-wrap items-center gap-x-2 px-2 text-xs text-muted-foreground">
           {startedBy ? <span data-dev-server-chat className="min-w-0 truncate">{startedBy}</span> : null}
-          {s.leaked ? <span data-dev-server-leaked title={copy.leakedHelp} className="inline-flex items-center gap-1 text-warning-foreground"><TriangleAlert aria-hidden className="size-icon-sm" />{copy.leaked}</span> : null}
+          {s.leaked ? <span data-dev-server-leaked title={copy.leakedHelp} className="inline-flex items-center gap-1 text-muted-foreground"><TriangleAlert aria-hidden className="size-icon-sm" />{copy.leaked}</span> : null}
         </p>
       ) : null}
       {confirm.asking ? <StopConfirm className="px-2" question={copy.stopQuestion(hp)} onConfirm={() => void stop()} onCancel={confirm.close} /> : null}
-      {failed ? <p role="status" data-dev-server-error className="px-2 text-xs text-error-foreground">{copy.stopFailed(hp)}</p> : null}
+      {failed ? <p role="status" data-dev-server-error className="px-2 text-xs text-danger-text">{copy.stopFailed(hp)}</p> : null}
     </div>
   );
 }
@@ -71,7 +71,7 @@ export function BrowserStartPage({ projectId, servers, recent, onOpen, onClearRe
   // ticket 638: at most `recentShown` rows on screen; the stored list keeps more (nothing is dropped by showing fewer). "Clear recent" empties it.
   const web = recent.filter((u) => !/^file:/i.test(u)).flatMap((u) => { const kept = recentUrl(u, template); return kept ? [kept] : []; }).slice(0, BROWSER.recentShown);
   const recentLabel = (u: string): string => { const q = searchQueryOf(u, template); return q !== null ? copy.recentSearch(q) : u.replace(/^https?:\/\//, ''); };
-  const rowCls = 'flex min-h-menu-item items-center gap-2 rounded-md px-2 py-1 text-left text-sm transition-quick hover:bg-hover focus-visible:bg-hover';
+  const rowCls = 'flex min-h-menu-item items-center gap-2 rounded-md px-2 py-1 text-left text-sm transition-quick state-fill focus-visible:bg-hover';
   const mine = [
     ...(index ? [{ key: 'index', icon: FileText, name: copy.projectPage, help: copy.projectPageHelp, target: index }] : []),
     ...(lastFile && pathOfFileUrl(lastFile) !== index ? [{ key: 'last', icon: Clock, name: pathOfFileUrl(lastFile)?.split('/').filter(Boolean).at(-1) ?? lastFile, help: copy.lastFile, target: lastFile }] : []),
@@ -81,7 +81,7 @@ export function BrowserStartPage({ projectId, servers, recent, onOpen, onClearRe
       <div className="mx-auto flex max-w-browser-start flex-col gap-6 px-4 py-8">
         {mine.length > 0 ? (
           <section aria-label={copy.project} className="flex flex-col gap-1">
-            <h2 className="px-2 text-xs font-medium text-muted-foreground">{copy.project}</h2>
+            <h2 className="px-2 group-label text-muted-foreground">{copy.project}</h2>
             {mine.map((m) => (
               <button key={m.key} type="button" data-start={m.key} onClick={() => onOpen(m.target)} className={rowCls}>
                 <m.icon aria-hidden className="size-icon shrink-0 text-muted-foreground" />
@@ -92,7 +92,7 @@ export function BrowserStartPage({ projectId, servers, recent, onOpen, onClearRe
           </section>
         ) : null}
         <section aria-label="Dev servers" className="flex flex-col gap-1">
-          <h2 className="px-2 text-xs font-medium text-muted-foreground">{copy.running}</h2>
+          <h2 className="px-2 group-label text-muted-foreground">{copy.running}</h2>
           {servers.length === 0 ? (
             <p className="px-2 text-sm text-muted-foreground">{copy.noServer}</p>
           ) : servers.map((s) => (
@@ -102,10 +102,10 @@ export function BrowserStartPage({ projectId, servers, recent, onOpen, onClearRe
         {web.length > 0 ? (
           <section aria-label="Recent" className="flex flex-col gap-1">
             <div className="flex items-center justify-between gap-2 px-2">
-              <h2 className="text-xs font-medium text-muted-foreground">{copy.recent}</h2>
+              <h2 className="group-label text-muted-foreground">{copy.recent}</h2>
               {onClearRecent ? (
                 <button type="button" data-action="clear-recent" onClick={onClearRecent}
-                  className="inline-flex h-control-xs items-center rounded-sm px-1 text-xs text-muted-foreground transition-quick hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{copy.clearRecent}</button>
+                  className="inline-flex h-control-xs items-center rounded-sm px-1 text-xs text-muted-foreground transition-quick hover:text-foreground focus-ring">{copy.clearRecent}</button>
               ) : null}
             </div>
             {web.map((u) => (

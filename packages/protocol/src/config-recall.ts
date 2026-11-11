@@ -97,6 +97,9 @@ export const RECALL = {
     maxWords: 12,
   },
 
+  /** IDX-1165: the Past chats list (no query): rows per page. */
+  recent: { defaultLimit: 50, maxLimit: 100 },
+
   read: {
     /** Characters of messages one read returns (a chat cannot pull months of history into its context at once). */
     maxChars: 8000,
@@ -152,6 +155,48 @@ export const RECALL = {
   noiseTags: ['system-reminder', 'session_context', 'user_info', 'command-name', 'command-message', 'command-args', 'local-command-stdout', 'local-command-stderr',
     'local-command-caveat', 'environment_context', 'permissions instructions', 'app-context', 'user_instructions', 'task-notification', 'ide_opened_file', 'ide_selection'] as readonly string[],
 
+  /** IDX-1165: words of the Past chats tab on the Projects page. */
+  page: {
+    title: 'Past chats',
+    searchLabel: 'past chats',
+    allTools: 'All tools',
+    allProjects: 'All projects',
+    projectFilter: 'Project',
+    hideAgent: 'Hide agent runs',
+    started: (a: string, b: string) => `started ${a} \u00b7 last ${b}`,
+    /** IDX-1183: a CLI that saves no start time or folder (Cursor) says so, never a made-up age or an empty cell. */
+    startedNone: (b: string) => `start not recorded \u00b7 last ${b}`,
+    timeNone: 'Time not recorded',
+    folderNone: 'Folder not recorded',
+    inIdx: 'In IDX',
+    resume: 'Resume',
+    open: 'Open',
+    read: 'Read',
+    addAndResume: 'Add project and resume',
+    readOnly: 'Read only',
+    readOnlyWhy: (cli: string) => `${cli} chats can be read here, not resumed`,
+    copyResume: 'Copy resume command',
+    copiedResume: 'Resume command copied',
+    more: 'More',
+    empty: 'No past chats found.',
+    noMatch: (q: string) => `No past chat matches \u201c${q}\u201d.`,
+    off: 'Past chats are not indexed.',
+    turnOn: 'Turn on',
+    building: (n: number) => `Reading CLI stores\u2026 ${n.toLocaleString()} chats so far`,
+    unreadable: (names: string) => `Could not read: ${names}.`,
+    /** The search box waits this long after a keystroke; the index status is asked this often while it builds. */
+    debounceMs: 200,
+    /** Row height (px) and how often ages are redrawn. */
+    rowPx: 44,
+    clockMs: 60_000,
+    statusPollMs: 2000,
+    codexMark: 'Cx',
+    loadingMore: 'Loading more\u2026',
+    failed: 'Past chats did not load.',
+    retry: 'Try again',
+    resumeCommand: { codex: (id: string) => `codex resume ${id}` } as Readonly<Record<string, (id: string) => string>>,
+  },
+
   copy: {
     paletteGroup: 'Past chats',
     paletteNote: (n: number) => `${n} past ${n === 1 ? 'chat' : 'chats'} on this Mac`,
@@ -180,6 +225,7 @@ export const RECALL = {
     noTarget: 'Open a chat first, then quote into it.',
     quotedHeader: (source: string) => `From a past chat (${source}):`,
     settingIndex: 'Search all past chats on this Mac',
+    settingIndexShort: 'Reads other CLIs\u2019 saved chats so ⌘K can find them.',
     settingIndexHelp: 'Reads the chats Claude Code, Codex, Gemini, Grok and Cursor saved on this Mac into a private word index for ⌘K. Read-only: chat files are never changed. Secrets are removed.',
     settingTools: 'Chats can look up past chats',
     settingToolsHelp: 'Gives every chat two read-only tools: search past chats and read one. Each read shows as one line in the chat. No approval is asked.',

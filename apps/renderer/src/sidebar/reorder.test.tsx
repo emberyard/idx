@@ -49,6 +49,7 @@ describe('ticket 298 reordering', () => {
     expect(rows('chats:p1:recent')).toEqual(['a', 'b', 'c']);
     const row = document.querySelector('[data-chat-row="c"]') as HTMLElement;
     fireEvent.click(within(row).getByRole('button', { name: 'Chat actions' }));
+    await user.click(screen.getByRole('menuitem', { name: 'More' }));
     await user.click(screen.getByRole('menuitem', { name: /^Move to top/ }));
     expect(rows('chats:p1:recent')).toEqual(['c', 'a', 'b']);
     expect(store.getState().nav.order.chats.p1).toEqual(['c']);
@@ -57,9 +58,10 @@ describe('ticket 298 reordering', () => {
 
   // ticket 632: was "disabled" (ticket 473); the first row simply has no Move to top / Move up.
   it('the first row cannot move up or to the top: those menu items are left out', async () => {
-    renderWithIdx(<Sidebar />, { state: state() });
+    const { user } = renderWithIdx(<Sidebar />, { state: state() });
     const row = document.querySelector('[data-chat-row="a"]') as HTMLElement;
     fireEvent.click(within(row).getByRole('button', { name: 'Chat actions' }));
+    await user.click(screen.getByRole('menuitem', { name: 'More' }));
     expect(screen.queryByRole('menuitem', { name: /^Move to top/ })).toBeNull();
     expect(screen.queryByRole('menuitem', { name: /^Move up/ })).toBeNull();
     expect(screen.getByRole('menuitem', { name: /^Move down/ })).not.toHaveAttribute('aria-disabled', 'true');
@@ -154,11 +156,16 @@ describe('IDX-603: a press that wobbles on a sidebar row is a click, not a lost 
     expect(callsDuring(() => wobble(chat(), 90))).toEqual([]);
   });
 
-  it('a project row opens when the press wobbled 5 px; a real drag does not open it', () => {
-    const plain = callsDuring(() => fireEvent.click(project()));
-    expect(plain).toContain('project.open');
-    expect(callsDuring(() => wobble(project(), 5))).toEqual(plain);
-    expect(callsDuring(() => wobble(project(), 90))).not.toContain('project.open');
+  it('a project row toggles its chats when the press wobbled 5 px; a real drag does not (IDX-1183: a click shows or hides, it does not open)', () => {
+    renderWithIdx(<Sidebar />, { state: state() });
+    const open = () => document.querySelector('[data-project-row="p2"]')?.hasAttribute('data-expanded') === true;
+    const was = open();
+    fireEvent.click(project());
+    expect(open()).toBe(!was);
+    wobble(project(), 5);
+    expect(open()).toBe(was);
+    wobble(project(), 90);
+    expect(open()).toBe(was);
   });
 
   it('a wobble released over a neighbouring row does not rewrite the order', () => {

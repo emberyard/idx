@@ -1,35 +1,33 @@
 import { useEdgeFadeY } from '../lib/useEdgeFade';
 import { useProjectCardsSync } from '../projects/cards';
-import { openShortcutsGuide } from '../keys/guideStore';
 import { hintShortcut } from '../keys/hints';
-import { GLOSSARY, keysFor, SHORTCUT_LEARNING, SIDEBAR_LAYOUT, SIDEBAR_NAV, TIME_LEDGER } from '#config';
+import { keysFor, SIDEBAR_LAYOUT, SIDEBAR_NAV, shortcutInfo } from '#config';
 
-import { Archive, ChevronDown, Clock, House, Keyboard, LayoutGrid, LayoutList, Settings, SquarePen } from 'lucide-react';
-import { HOME_PAGE } from '@idx/protocol/config-home';
-import { COCKPIT } from '@idx/protocol/config-cockpit';
+import { ChevronDown, Gauge, Inbox, LayoutList, Settings, SquarePen } from 'lucide-react';
 import type React from 'react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useArchive } from '../archive/useArchive';
 import { cn } from '../lib/cn';
 import { formatShortcut } from '../lib/format';
+import { useNeedsYouList } from '../store/attention';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
 import { focusedProjectId, isListedProject, projectLabel, sidebarChats, thisProjectId } from '../store/selectors';
-import { IconButton, Tooltip, Truncate } from '../ui';
+import { IconButton, Row, Tooltip } from '../ui';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { placeNoun } from '../shell/placeMenu';
 import { ChatsList } from './ChatsList';
 
 import { OtherProjects } from './OtherProjects';
 import { SidebarHold, useSidebarHold } from './stableOrder';
+import { useRovingSidebar } from './roving';
 import { ThisProject } from './ThisProject';
-import { WindowsTip } from './WindowsTip';
 import { TurnFilter, TurnReminders } from './TurnFilter';
 import { TurnList } from './TurnList';
 import { FrecencyEngine } from './FrecencyEngine';
 import { ObserverEngine } from './ObserverEngine';
 import { SupervisorEngine } from './SupervisorEngine';
-import { WatchList } from './WatchList';
+import { NeedsYouRail } from './NeedsYouRail';
 import { useTurnFilter } from './turnFilterStore';
 import { useOpenOnlyMigration } from './openOnlyMigration';
 import { useAutoUnpark } from './park';
@@ -40,26 +38,45 @@ import { SectionMenu } from './SectionMenu';
 import { usePrefs } from '../theme/prefs';
 import { UpdateFooter } from '../shell/UpdateFooter';
 
-function NavItem({ icon, label, keys, current, onClick, count }: { icon: ReactNode; label: string; keys?: string | undefined; current: boolean; onClick: () => void; count?: number }) {
+function NavItem({ icon, label, keys, current, onClick, count, failed, testId, roving }: { icon: ReactNode; label: string; keys?: string | undefined; current: boolean; onClick: () => void; count?: number | undefined; failed?: number | undefined; testId?: string; roving?: boolean }) {
+  // ticket 1164 (K2): the nav row is the kit `Row` (nav, 32). The count and the key hint share the right edge; the hint takes the count's place on hover (no shift).
+  const hasMeta = count !== undefined || !!keys;
   return (
-    <button type="button" aria-current={current || undefined} onClick={() => { onClick(); if (keys) hintShortcut(keys, label); }}
-      className={cn('group flex h-row-slim w-full items-center gap-2 rounded-md px-2.5 text-left text-sm font-medium text-sidebar-foreground transition-quick',
-        current ? 'bg-sidebar-row-active shadow-none' : 'hover:bg-sidebar-row-hover')}>
-      {icon}
-      <span className="flex-1">{label}{count !== undefined ? <span className="ml-1.5 font-normal tabular-nums text-sidebar-muted-foreground">{' '}{count}</span> : null}</span>
-      <span className="hidden text-xs text-sidebar-muted-foreground group-hover:inline group-focus-visible:inline">{keys ? formatShortcut(keys) : null}</span>
-    </button>
+    <Row variant="nav" size="md" title={label} leading={icon} selected={current}
+      onClick={() => { onClick(); if (keys) hintShortcut(keys, label); }}
+      controlProps={{ ...(testId ? { 'data-testid': testId } : {}), ...(roving ? { 'data-roving': 'nav' } : {}) }}
+      {...(hasMeta ? { meta: (
+        <span className="grid text-right text-xs tabular-nums">
+          {count !== undefined || (failed !== undefined && failed > 0) ? <span className="col-start-1 row-start-1 flex justify-end gap-1.5 transition-quick group-hover/row:opacity-0 group-focus-within/row:opacity-0">{count !== undefined ? <span data-nav-count={count} className="font-normal text-attn-text">{count}</span> : null}{failed !== undefined && failed > 0 ? <span data-failed-count={failed} className="font-normal text-danger-text">{failed}<span className="sr-only"> Failed</span></span> : null}</span> : null}
+          {keys ? <span className="col-start-1 row-start-1 opacity-0 transition-quick group-hover/row:opacity-100 group-focus-within/row:opacity-100"><span className="text-muted-foreground">{formatShortcut(keys)}</span></span> : null}
+        </span>
+      ) } : {})} />
   );
 }
 
 /**
- * ticket 295 sidebar (design: Confluence: How it works > Sidebar navigation). Top to bottom: New chat, Home (ticket 727) and Projects (ticket 456), NEEDS YOU
- * (only when a chat in any project waits), THIS PROJECT (the one in front: pinned and recent chats, New chat), CHATS (no project, a fold;
+ * ticket 1163: the Inbox row (where a window lands; it replaces the Home and Board rows). It carries the Needs you count from the one list
+ * (`useNeedsYouCount`) and nothing at 0. Home and Board both open it: the page is the same one.
+ */
+function InboxNav({ current }: { current: boolean }) {
+  const actions = useActions();
+  // Failures are counted apart from "needs you" (the Inbox page already splits them). The amber number is waits; the red number is failed chats.
+  const items = useNeedsYouList();
+  const failed = items.filter((i) => i.waiting.cause === 'error').length;
+  const n = items.length - failed;
+  return <NavItem testId="nav-inbox" roving icon={<Inbox aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={shortcutInfo('inbox.go').label} keys={keysFor('inbox.go')}
+    current={current} count={n > 0 ? n : undefined} failed={failed} onClick={() => actions.openHome()} />;
+}
+
+/**
+ * ticket 295 sidebar (design: Confluence: How it works > Sidebar navigation). Top to bottom: New chat, Inbox (ticket 1163) and Projects (ticket 456), NEEDS YOU
+ * (only when a chat in any project waits; pinned at the top of the scroll area), THIS PROJECT (the one in front: pinned and recent chats, New chat), CHATS (no project, a fold;
  * ticket 564: above the projects), OPEN PROJECTS (one closed line each, a fold), then Archived, Settings and Shortcuts.
  * A project's own window (ticket 76) swaps New chat / Projects for a switcher (the project's name opens the project browser) and
  * has no Other projects: one project, one window. Rows never move under the pointer (stableOrder.ts).
  */
 import { UsageStrip } from '../usage/UsageStrip';
+import { UsageBar } from '../usage/UsageBar';
 export function Sidebar() {
   useProjectCardsSync(); // ticket 706: the hover text of a project line
   const focused = useIdx(focusedProjectId);
@@ -71,29 +88,26 @@ export function Sidebar() {
   const stillHere = useIdx((s) => last !== null && s.windowProjectIds.includes(last) && isListedProject(s.projects[last]));
   const current = inFront ?? (stillHere ? last : null);
   const onProjects = useIdx((s) => s.view === 'projects');
-  const onHome = useIdx((s) => s.view === 'home'); // ticket 727
-  const onBoard = useIdx((s) => s.view === 'cockpit');
+  const onActivity = useIdx((s) => s.view === 'activity');
+  const onInbox = useIdx((s) => s.view === 'home' || s.view === 'cockpit'); // ticket 1163: the Board's route lands on the Inbox
   const onNewChat = useIdx((s) => s.activeProjectId === null && s.view === 'chat');
-  // ticket 737 (Simpler layout): no Your turn filter and no Watch list (Stuck and Failing are Needs you reasons); their stored switches are kept.
+  // ticket 737 (Simpler layout): no Your turn filter; its stored switch is kept. (ticket 1163: the Watch list is gone; a stored 'watch' switch is ignored.)
   const simpler = useSimpler();
   const showFilter = useItemShown('turnFilter') && !simpler;
   const turnFiltered = useTurnFilter((t) => t.filter !== 'all') && showFilter;
-  const showWatch = useItemShown('watch') && !simpler;
   const showChats = useItemShown('chats');
   const showOpen = useItemShown('openProjects');
-  const showArchive = useItemShown('archived');
   const order = usePrefs((p) => sectionOrder(p));
   // ticket 817: no count on Projects: it read as the number of projects below (Open / Other projects counts its own list); the Projects page counts all.
   // ticket 879: every element earns its place. An empty No project fold is not drawn; the first chat with no project brings it back, in its
   // own place. (Other projects stays: its menu and its Running in closed projects list work with no other project open.)
   const quickCount = useIdx((s) => sidebarChats(s).length);
-  // ticket 925: the windows tip waits until there are two projects to spread over windows; on a first run it was the one card in an empty sidebar.
-  const manyProjects = useIdx((s) => Object.values(s.projects).filter(isListedProject).length >= 2);
   const actions = useActions();
   const client = useClient();
   const store = useIdxStore();
   const ref = useRef<HTMLElement>(null);
   const hold = useSidebarHold(ref);
+  useRovingSidebar(ref); // ticket 1183: one Tab stop, arrow keys inside
   const scroller = useRef<HTMLDivElement>(null);
   const scrollFade = useEdgeFadeY(scroller);
   useOpenOnlyMigration(!focused);
@@ -105,19 +119,20 @@ export function Sidebar() {
   useEffect(() => { if (store.getState().recentLoad.status === 'idle') void loadAllSessions(client, store); }, [client, store]);
   return (
     <SidebarHold.Provider value={hold}>
-      <nav ref={ref} aria-label="Sidebar" {...pointerFocus} data-new-chat={onNewChat || undefined} data-projects={onProjects || undefined} data-window-role={focused ? 'project' : 'main'}
-        className={cn('@container surface-grain flex h-full w-full flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground')}>
+      <nav ref={ref} aria-label="Sidebar" data-sidebar-edge {...pointerFocus} data-new-chat={onNewChat || undefined} data-projects={onProjects || undefined} data-window-role={focused ? 'project' : 'main'}
+        className={cn('@container surface-grain flex h-full w-full flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground ')}>
         {focused ? <ProjectSwitcher projectId={focused} /> : (
-          <div className="flex flex-col gap-0.5 px-2 pt-2">
+          <div className="flex flex-col px-2 pt-2">
             {/* ticket 886: New chat starts where you are: in the project in front, and with no project only when none is in front
                 (Home, Projects, a chat with no project). ⌘N stays the key for a chat with no project, so the key is shown only when the button does that
                 (⌘T follows focus and is not always a chat: ticket 469). */}
             <NavItem icon={<SquarePen aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="New chat" keys={inFront ? undefined : keysFor('chat.new')} current={onNewChat}
               onClick={() => void (inFront ? actions.newChatInProject(inFront) : actions.newChat())} />
-            {/* ticket 727: Home (where the window lands) sits between New chat and Projects. */}
-            <NavItem icon={<House aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={HOME_PAGE.copy.navLabel} current={onHome} onClick={() => actions.openHome()} />
-            <NavItem icon={<LayoutGrid aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={COCKPIT.nav} current={onBoard} onClick={() => actions.openCockpit()} />
-            <NavItem icon={<LayoutList aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Projects" keys={keysFor('projects.go')} current={onProjects} onClick={() => actions.openProjects()} />
+            {/* ticket 1163: the Inbox (where the window lands, with the Needs you count) sits between New chat and Projects; it replaces Home and Board. */}
+            <InboxNav current={onInbox} />
+            <NavItem roving icon={<LayoutList aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Projects" keys={keysFor('projects.go')} current={onProjects} onClick={() => actions.openProjects()} />
+            {/* ticket 1183 (RM-28): Activity is a row with a word, not a bare gauge icon in the footer. */}
+            <NavItem roving testId="activity-button" icon={<Gauge aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Activity" keys={keysFor('activity.go')} current={onActivity} onClick={() => actions.openActivity()} />
           </div>
         )}
         {/* ticket 617: each optional part can be hidden (Settings ▸ General ▸ Sidebar, or right-click its header); the engine always runs. */}
@@ -125,11 +140,12 @@ export function Sidebar() {
         <ObserverEngine />
         <SupervisorEngine />
         <FrecencyEngine />
-        {showWatch ? <SectionMenu label={sidebarItem('watch').label} hideId="watch"><WatchList /></SectionMenu> : null}
         {/* ticket 82: rows scrolled under New chat / Projects fade out instead of showing half a row under a hard edge. */}
         <div ref={scroller} onScroll={scrollFade.onScroll} data-fade={scrollFade.fade === 'none' ? undefined : scrollFade.fade}
-          className="edge-fade-y min-h-0 flex-1 overflow-y-auto px-2 py-2">
-          {/* The Board is the only triage list. The sidebar does not repeat Needs you. */}
+          // ticket 1164 (K2): under 16rem (the narrow window's sidebar) a chat nested under a project moves 16 px right instead of 24, so a title keeps its room.
+          className="edge-fade-y min-h-0 flex-1 overflow-y-auto px-2 py-2 @max-3xs:[--spacing-tree-indent:--spacing(4)]">
+          {/* ticket 1163: Needs you is pinned here, above This project: every chat that waits, from the one list the header count and the palette also read. */}
+          <NeedsYouRail />
           {turnFiltered ? <TurnList /> : null}
           <div hidden={turnFiltered}>
             {/* ticket 424: sections are told apart by a hairline and the same rhythm, never by colour. */}
@@ -143,29 +159,23 @@ export function Sidebar() {
             </div>
           </div>
         </div>
-        {manyProjects ? <WindowsTip /> : null}
         {/* ticket 626: the usage strip (Settings ▸ General ▸ Usage strip: sidebar footer, top bar or off). */}
         <UsageStrip place="sidebar" />
-        {showArchive ? <ArchivedEntry /> : null}
+        {/* ticket 1165: the Archived entry is gone (Projects ▸ Archived replaces it); this keeps the per-project archive counts the project menu reads. */}
+        <ArchiveCounts />
         <UpdateFooter />
-        <footer className="flex h-control min-w-0 items-center gap-1 px-2 pb-2">
+        {/* ticket 1176 (W3): one 44 px footer row: the account's usage left, the gear (and the time ledger) right. The strip under the main area is gone. */}
+        <footer className="flex h-topbar min-w-0 shrink-0 items-center gap-1 px-2">
+          <UsageBar place="sidebar" />
+          {/* ticket 1165: Activity moved into the nav list above (ticket 1183). The pair is pushed right with ml-auto. */}
+          <span className="ml-auto flex shrink-0 items-center gap-1">
           <Tooltip label="Settings" keys={keysFor('settings.open')}>
-            <IconButton label="Settings" size="sm" variant="ghost-muted" data-testid="settings-button" onClick={() => actions.openSettings()}>
+            <IconButton label="Settings" size="sm" variant="quiet" data-testid="settings-button" onClick={() => actions.openSettings()}>
               <Settings />
             </IconButton>
           </Tooltip>
-          {/* ticket 732: "Where did my time go", next to Settings in the quiet footer. ticket 737 (Simpler layout): gone; Diagnostics and ⌘K open it. */}
-          {simpler ? null : (
-            <Tooltip label={TIME_LEDGER.copy.sidebarButton}>
-              <IconButton label={TIME_LEDGER.copy.sidebarButton} size="sm" variant="ghost-muted" data-testid="time-button" onClick={() => actions.openSettings('time')}><Clock /></IconButton>
-            </Tooltip>
-          )}
-          {/* ticket 183: the guide is always one click away. Footer next to Settings: rarely used, so out of the way of the daily controls and no risk of a misclick. */}
-          <Tooltip label="All keyboard shortcuts" keys={keysFor('shortcuts.guide')}>
-            <IconButton label={SHORTCUT_LEARNING.copy.shortcutsButton} size="sm" variant="ghost-muted" data-testid="shortcuts-button" onClick={() => openShortcutsGuide()}>
-              <Keyboard />
-            </IconButton>
-          </Tooltip>
+          </span>
+          {/* ticket 1159: the keyboard icon is gone from the footer: the shortcuts overlay opens with its key (keys.guide) and from the palette (Keyboard shortcuts). */}
         </footer>
       </nav>
     </SidebarHold.Provider>
@@ -184,30 +194,17 @@ const pointerFocus = {
   onBlurCapture: (e: React.FocusEvent<HTMLElement>) => { if (document.hasFocus()) (e.target as HTMLElement).removeAttribute?.('data-pointer'); },
 };
 
-/** ticket 174: archived things are hidden, never deleted: this entry (always there, with the count) is where they are. */
-function ArchivedEntry() {
-  const actions = useActions();
-  const current = useIdx((s) => s.view === 'archive');
+/** ticket 174: archived chats per project, kept fresh for the project menu's "Archived chats (N)". Renders nothing. */
+function ArchiveCounts(): null {
   const store = useIdxStore();
   const entries = useArchive().data?.entries;
-  const count = entries?.length ?? 0;
   useEffect(() => {
     if (!entries) return;
     const byProject: Record<string, number> = {};
     for (const e of entries) if (e.kind === 'session') byProject[e.projectId] = (byProject[e.projectId] ?? 0) + 1;
     store.setState({ archiveByProject: byProject });
   }, [entries, store]);
-  if (count === 0 && !current) return null;
-  return (
-    <div className="px-2 pb-1">
-      <button type="button" data-archived-entry aria-current={current || undefined} onClick={() => actions.openArchive()}
-        className={cn('flex h-control-sm w-full items-center gap-2 rounded-md px-2.5 text-left text-xs text-sidebar-muted-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground',
-          current && 'bg-sidebar-row-active text-sidebar-foreground')}>
-        <Archive aria-hidden className="size-icon-sm shrink-0" />
-        <span className="flex-1">{GLOSSARY.archive} <span className="tabular-nums text-sidebar-muted-foreground">({count})</span></span>
-      </button>
-    </div>
-  );
+  return null;
 }
 
 /** ticket 76 a project's own window: the project's name ▾ (opens the project browser) and its New chat. */
@@ -216,17 +213,13 @@ function ProjectSwitcher({ projectId }: { projectId: string }) {
   const project = useIdx((s) => s.projects[projectId]);
   const name = projectLabel(project);
   return (
-    <div className="flex flex-col gap-0.5 px-2 pt-2" data-project-switcher={projectId}>
-      <button type="button" aria-haspopup="dialog" aria-label={`Project: ${name}. Switch project`} onClick={() => actions.openBrowser({ kind: 'projects' })}
-        className="flex h-row-slim w-full items-center gap-2 rounded-md px-2.5 text-left text-sm font-medium text-sidebar-foreground transition-quick hover:bg-sidebar-row-hover">
-        <PlaceIcon project={project} className="size-icon shrink-0 text-sidebar-muted-foreground" />
-        <Truncate text={name} className="min-w-0 flex-1" />
-        <ChevronDown aria-hidden className="size-icon-sm shrink-0 text-sidebar-muted-foreground" />
-      </button>
+    <div className="flex flex-col px-2 pt-2" data-project-switcher={projectId}>
+      <Row variant="nav" size="md" title={name} leading={<PlaceIcon project={project} className="size-icon" />} meta={<ChevronDown aria-hidden className="size-icon-sm" />}
+        onClick={() => actions.openBrowser({ kind: 'projects' })} controlProps={{ 'aria-haspopup': 'dialog', 'aria-label': `Project: ${name}. Switch project` }} />
       <NavItem icon={<SquarePen aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={SIDEBAR_NAV.copy.newChatIn(placeNoun(project))} current={false}
         onClick={() => void actions.newChatInProject(projectId)} />
-      <NavItem icon={<LayoutGrid aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={COCKPIT.nav} current={false}
-        onClick={() => actions.openCockpit()} />
+      <InboxNav current={false} />
+      <NavItem testId="activity-button" icon={<Gauge aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Activity" keys={keysFor('activity.go')} current={false} onClick={() => actions.openActivity()} />
     </div>
   );
 }

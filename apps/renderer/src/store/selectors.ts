@@ -66,6 +66,17 @@ export const isListedProject = (p: Pick<Project, 'kind' | 'quick' | 'archived'> 
 export function stripProjectIds(windowProjectIds: readonly string[], projects: Record<string, Project>): string[] {
   return windowProjectIds.filter((id) => isListedProject(projects[id]));
 }
+/**
+ * ticket 1183: where a chat started from the New chat page goes. The page has no project in front, so its "In:" row preselects the project the person
+ * was last in (the open project opened most recently); "No project" only when there is none, or when the person chose it. Only the preselected value:
+ * where existing chats live does not change.
+ */
+export function homeTargetProject(s: Pick<IdxState, 'windowProjectIds' | 'projects' | 'homeIn'>): string | null {
+  const open = stripProjectIds(s.windowProjectIds, s.projects).filter((id) => !isQuickChat(s.projects[id]) && !s.projects[id]!.archived);
+  if (s.homeIn === null) return null;
+  if (s.homeIn !== undefined && open.includes(s.homeIn)) return s.homeIn;
+  return [...open].sort((a, b) => s.projects[b]!.lastOpenedAt - s.projects[a]!.lastOpenedAt)[0] ?? null;
+}
 export const stripOrder = (s: Pick<IdxState, 'windowProjectIds' | 'projects'>): string[] => stripProjectIds(s.windowProjectIds, s.projects);
 
 /**
@@ -445,4 +456,11 @@ export function browseProjects(infos: readonly ProjectInfo[], filter: string, so
   return hit.sort(sort === 'name' ? byName
     : sort === 'status' ? (a, b) => STATUS_RANK[a.status] - STATUS_RANK[b.status] || b.lastAt - a.lastAt
     : (a, b) => b.lastAt - a.lastAt || byName(a, b));
+}
+
+/** ticket 1178: true when the chat in front has a turn the host can diff (its files-changed part is marked `diff: true`). */
+export function selectChatHasChanges(s: IdxState): boolean {
+  const id = selectActiveSessionId(s);
+  const messages = id ? s.messages[id] : undefined;
+  return !!messages && messages.some((m) => m.parts.some((p) => p.type === 'files_changed' && p.diff === true));
 }

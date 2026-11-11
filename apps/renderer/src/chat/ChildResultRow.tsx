@@ -25,7 +25,7 @@ export function ChildResultRow({ part, sessionId }: { part: NoticePart & { child
         <GitBranch aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
         <span data-child-title title={part.title} className={cn('min-w-0 flex-1 truncate text-sm font-normal', r.outcome === 'failed' ? 'text-error-foreground' : 'text-foreground')}>{part.title}</span>
         {agent ? <CliMark agent={agent} always size="sm" surface="panel" /> : null}
-        {part.linkSessionId ? <Button size="xs" variant="ghost-muted" data-child-open onClick={() => { void actions.openChat(projectId, part.linkSessionId!); }}>{C.cardOpen}</Button> : null}
+        {part.linkSessionId ? <Button size="sm" variant="quiet" data-child-open onClick={() => { void actions.openChat(projectId, part.linkSessionId!); }}>{C.cardOpen}</Button> : null}
       </div>
       {/* ticket 940: the child's answer is an answer: tables, lists and code read as such (it showed as raw markdown with pipes and stars). */}
       {part.detail ? <div data-child-text className="min-w-0 text-sm"><Markdown text={part.detail} /></div> : null}

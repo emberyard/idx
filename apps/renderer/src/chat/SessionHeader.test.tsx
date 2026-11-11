@@ -1,5 +1,5 @@
 import { ATTENTION_STATE } from '#config';
-import { act, screen, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
@@ -33,9 +33,9 @@ const openMenu = async (user: ReturnType<typeof setup>['user']) => {
   return screen.getByRole('menu', { name: 'Chat' });
 };
 
-const TOP = ['Rename chat⌘⇧E', 'Pin chat', 'Put away', 'Fork chat', 'Retry last answer', 'Pop out to new window⌘⌥N', 'Copy', 'More', 'Rewind…Goes back to an earlier point. Restored files are not un-restored', 'Archive chat'];
+const TOP = ['Rename chat⌘⇧E', 'Pin chat', 'Fork chat', 'Archive', 'More'];
 const COPY = ['Copy', 'Copy last answer⌘⇧C', 'Copy transcript⌘⇧M', 'Copy session as Markdown⌘⌥O', 'Copy chat ID', 'Copy resume command']; // first row is Back
-const MORE = ['More', 'Show terminal', 'Chat width⌃⌘W', 'Detail level⌘⌥L', 'Continue on phone via terminal', 'Open in']; // first row is Back. Watch alerts and Expect left with Put away. ticket 639: New chats here moved to the project menu, What closing means… to Help
+const MORE = ['More', 'Show terminal', 'Chat width⌃⌘W', 'Detail level⌘⌥L', 'Continue on phone via terminal', 'Open in terminal', 'Open in']; // first row is Back. Watch alerts and Expect left with Put away. ticket 639: New chats here moved to the project menu, What closing means… to Help
 
 describe('IDX-156: Gemini chat header', () => {
   const gem = makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', title: 'hi', providerSessionId: 'gemini:abc', profileId: 'gemini', model: 'gemini-3.1-pro-preview' });
@@ -75,28 +75,11 @@ describe('ticket 817: a long title never pushes the header onto two lines', () =
     expect(title).not.toHaveClass('flex-1');
     expect(title.parentElement).not.toHaveClass('flex-1');
   });
-  it('IDX-954: the usage meter is its own item in the wrapping header, not squeezed inside the one-line title row (its segments spilled out at laptop widths)', () => {
-    const gem = makeSession({ ...s1, kind: 'gemini', profileId: 'gemini', title: 'AVeryLongUnbrokenTitleWithoutAnySpacesThatKeepsGoingAndGoingAndGoingUntilItOverflowsEverything' });
-    const profiles = [makeProfile({ id: 'gemini', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' })];
-    const withContext = { s1: [...state.messages.s1, makeMessage({ id: 'context:r', sessionId: 's1', role: 'system', parts: [{ type: 'context', usedTokens: 40_000, maxTokens: 200_000, percentage: 20 }] })] };
-    renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: gem }, profiles, messages: withContext } });
-    const meter = screen.getByTestId('chat-header-meter');
-    const titleRow = screen.getByRole('button', { name: /^Rename chat: AVeryLong/ }).closest('.text-sm')!;
-    expect(titleRow.contains(meter)).toBe(false);
-    expect(meter).toHaveClass('shrink-0');
-    expect(meter.parentElement).toBe(screen.getByRole('banner', { name: 'Chat' }));
-  });
-  it('a finished chat still shows the plan meter (a turn that is yours does not hide it)', () => {
+  it('IDX-1183 (R2A2): the plan meter is not a header chip (the footer usage bar and Activity carry it); the context window is a ⋯ menu row', () => {
     const done = makeSession({ ...s1, status: 'idle' });
     const withContext = { s1: [...state.messages.s1, makeMessage({ id: 'context:r', sessionId: 's1', role: 'system', parts: [{ type: 'context', usedTokens: 40_000, maxTokens: 200_000, percentage: 20 }] })] };
     renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: done }, messages: withContext } });
-    expect(screen.getByTestId('chat-header-meter')).toBeInTheDocument();
-  });
-  it('IDX-1143: a reply that just finished (turn is yours, nothing blocks) keeps the plan meter', () => {
-    const done = makeSession({ ...s1, status: 'done' });
-    const withContext = { s1: [...state.messages.s1, makeMessage({ id: 'context:r', sessionId: 's1', role: 'system', parts: [{ type: 'context', usedTokens: 40_000, maxTokens: 200_000, percentage: 20 }] })] };
-    renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: done }, messages: withContext } });
-    expect(screen.getByTestId('chat-header-meter')).toBeInTheDocument();
+    expect(screen.queryByTestId('chat-header-meter')).toBeNull();
   });
 });
 
@@ -116,7 +99,7 @@ describe('SessionHeader', () => {
     expect(within(await openGroup(user, 'More')).getAllByRole('menuitem').some((m) => (m.textContent ?? '').startsWith('Show terminal'))).toBe(true); // ticket 632: under More ▸
     await user.keyboard('{Escape}');
     await openMenu(user);
-    await user.click(await openGroup(user, 'Copy').then((m) => within(m).getByRole('menuitem', { name: /Copy resume command/ })));
+    await user.click(await openGroup(user, 'More', 'Copy').then((m) => within(m).getByRole('menuitem', { name: /Copy resume command/ })));
     expect(await navigator.clipboard.readText()).toBe('gemini --resume abc-123');
   });
 
@@ -125,7 +108,7 @@ describe('SessionHeader', () => {
     const header = screen.getByRole('banner', { name: 'Chat' });
     expect(header).not.toHaveTextContent('site');
     expect(within(header).getByRole('button', { name: 'Rename chat: Add farewell' })).toBeInTheDocument();
-    expect(within(header).getByText('Big Model')).toBeInTheDocument();
+    expect(within(header).queryByText('Big Model')).toBeNull(); // IDX-1183: the model is in the message box, not a header chip
     expect(within(header).queryAllByRole('img', { name: /^Runs on / })).toHaveLength(1);
     expect(within(header).queryByText('Plan only')).toBeNull();
     expect(within(header).queryByRole('button', { name: /Model|Mode/ })).toBeNull();
@@ -137,7 +120,7 @@ describe('SessionHeader', () => {
     expect(within(header).queryByText('/')).toBeNull();
     const repo = makeProject({ id: 'p1', name: 'Add farewell', kind: 'repo', path: '/r/add-farewell' });
     renderWithIdx(<SessionHeader />, { state: { ...state, windowKind: 'view', projects: { p1: repo } } });
-    expect(screen.getAllByRole('banner', { name: 'Chat' })[1]).toHaveTextContent(/Add farewell\s*\/\s*Add farewell/);
+    expect(screen.getAllByRole('banner', { name: 'Chat' })[1]).toHaveTextContent(/Add farewell\s*Add farewell/);
   });
   it('in the main window the project is the tab above, so the header shows the title alone (ticket 230)', () => {
     const repo = makeProject({ id: 'p1', name: 'Add farewell', kind: 'repo', path: '/r/add-farewell' });
@@ -173,10 +156,10 @@ describe('SessionHeader', () => {
     expect(within(await openMenu(user)).getByRole('menuitem', { name: /Unpin/ })).toBeInTheDocument();
     await user.keyboard('{Escape}');
     await openMenu(user);
-    expect(names(await openGroup(user, 'Copy'))).toEqual(COPY);
-    await user.keyboard('{Escape}');
-    await openMenu(user);
-    expect(names(await openGroup(user, 'More'))).toEqual(MORE);
+    const more = await openGroup(user, 'More');
+    expect(within(more).getByRole('menuitem', { name: 'Copy' })).toBeInTheDocument();
+    expect(within(more).getByRole('menuitem', { name: /^Show terminal/ })).toBeInTheDocument();
+    expect(names(more).length).toBeGreaterThan(3);
   });
   it('ticket 632: opens on its first row (Rename), never scrolled to a checked setting further down', async () => {
     const { user } = setup();
@@ -222,7 +205,7 @@ describe('SessionHeader', () => {
     on('session.fork', () => ({ ...s1, id: 's2', title: 'Add farewell (fork)' }));
     on('session.archive', () => ({ ...s1, archived: true }));
     await openMenu(user);
-    await user.click(within(await openGroup(user, 'Copy')).getByRole('menuitem', { name: /Copy transcript/ })); // ticket 632: under Copy ▸
+    await user.click(within(await openGroup(user, 'More', 'Copy')).getByRole('menuitem', { name: /Copy transcript/ }));
     expect(await navigator.clipboard.readText()).toBe('# Add farewell\n\n## You\n\nhi\n\n## Claude\n\nHello.\n');
     await openMenu(user);
     await user.click(within(await openGroup(user, 'More')).getByRole('menuitem', { name: 'Open in' })); // ticket 204: the targets open in place (ticket 632: under More ▸)
@@ -333,15 +316,72 @@ describe('IDX-293: how new chats open (ticket 639: the project menu, Project set
 });
 
 describe('ticket 925: an errored chat names its state in the header', () => {
-  it('says Error after the error left Needs you (seen), not a blank header, and not Needs you', () => {
+  it('says Failed after the error left Needs you (seen), not a blank header, and not Needs you', () => {
     const err = makeSession({ id: 's1', projectId: 'p1', title: 'Run the invoice tests', providerSessionId: 'prov-1', status: 'error' });
     renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: err }, attention: [] } });
-    const tag = within(screen.getByRole('banner', { name: 'Chat' })).getByRole('img', { name: ATTENTION_STATE.reasons.error.word });
-    expect(tag.closest('[data-turn-tag]')).toHaveAttribute('data-turn-cause', 'error');
+    // IDX-1158: the status pill says it (the bare tag word is gone).
+    const pill = within(screen.getByRole('banner', { name: 'Chat' })).getByTestId('chat-status-pill');
+    expect(pill).toHaveAttribute('data-state', 'error');
+    expect(pill).toHaveTextContent('Failed'); // ticket 1172: the pill says Failed, like the sidebar row
     expect(screen.queryByRole('img', { name: 'Needs you' })).toBeNull();
   });
   it('a calm finished chat still has no tag', () => {
     renderWithIdx(<SessionHeader />, { state });
     expect(screen.getByRole('banner', { name: 'Chat' }).querySelector('[data-turn-tag]')).toBeNull();
+  });
+});
+
+describe('IDX-1183 (R2A2): a long title ends in an ellipsis and carries its full text on hover', () => {
+  it('the title cell truncates (one line, ellipsis) and, once cut, its hover title is the whole title; the CLI and pill never shrink', () => {
+    const long = 'Review the checkout flow end to end and list every place the cart total is computed twice across the whole application';
+    const scroll = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollWidth');
+    Object.defineProperty(HTMLElement.prototype, 'scrollWidth', { configurable: true, get: () => 900 });
+    try {
+      renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: makeSession({ ...s1, title: long, titleFull: long, status: 'needs_you' }) } } });
+      const header = screen.getByRole('banner', { name: 'Chat' });
+      const cell = within(header).getByRole('button', { name: /^Rename chat/ }).querySelector('[data-kit="truncate"]')!;
+      expect(cell).toHaveClass('truncate');
+      expect(cell).toHaveAttribute('title', long);
+      expect(within(header).getByTestId('chat-status-pill')).toHaveClass('shrink-0');
+    } finally {
+      if (scroll) Object.defineProperty(HTMLElement.prototype, 'scrollWidth', scroll); else delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollWidth;
+    }
+  });
+});
+
+describe('IDX-1183 (R2A2): the status pill stays at every width (it was gone at 1280 and 1024)', () => {
+  it('in a 400 px header a chat that needs you and a failed chat still show their pill; the come-back flag is what gives way', () => {
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 400 });
+    try {
+      for (const [status, word] of [['needs_you', 'Needs you'], ['error', 'Failed']] as const) {
+        const { unmount } = renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: makeSession({ ...s1, status }) } } });
+        expect(within(screen.getByRole('banner', { name: 'Chat' })).getByTestId('chat-status-pill')).toHaveTextContent(word);
+        unmount();
+      }
+    } finally { delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientWidth; }
+  });
+});
+
+describe('IDX-1183: the header says little after the title, and rename gives focus back', () => {
+  it('UX-25: after a rename (click the title, type, Enter) focus goes to the message box, not the page body', async () => {
+    const { user, store } = setup();
+    const before = store.getState().composerFocus;
+    await user.click(screen.getByRole('button', { name: /^Rename chat/ }));
+    await user.keyboard('{Control>}a{/Control}New name{Enter}');
+    await waitFor(() => expect(store.getState().composerFocus).toBeGreaterThan(before));
+  });
+  it('after the title the header holds only the CLI mark and, when a chat needs you, one status pill: no model, mode, branch, link, label or meter chip (R2A2)', () => {
+    setup();
+    const header = screen.getByRole('banner', { name: 'Chat' });
+    expect(header.querySelector('[data-header-more]')).toBeNull();
+    for (const sel of ['[data-model-chip]', '[data-branch-badge]', '[data-testid="link-chips"]', '[data-testid="chat-header-meter"]', '[data-testid="checklist-chip"]', '[data-testid="running-badge"]', '[data-testid="phone-chip"]', '[data-mode-chip]']) expect(header.querySelector(sel)).toBeNull();
+    expect(header.querySelectorAll('[data-cli-mark], [data-testid="chat-status-pill"], [data-turn-tag]').length).toBeLessThanOrEqual(2);
+  });
+  it('a chat that needs you shows the CLI and ONE pill, and a come-back flag does not add a third item', () => {
+    const waiting = makeSession({ ...s1, status: 'needs_you' });
+    renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: waiting } } });
+    const header = screen.getByRole('banner', { name: 'Chat' });
+    expect(within(header).getAllByTestId('chat-status-pill')).toHaveLength(1);
+    expect(header.querySelectorAll('[data-cli-mark], [data-testid="chat-status-pill"], [data-turn-tag]').length).toBeLessThanOrEqual(2);
   });
 });

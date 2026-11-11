@@ -1,0 +1,6 @@
+{
+  "headline": "A sub-agent's token count stays on its hover text.",
+  "behind": [
+    "The token count on a running sub-agent is the shared hover text again, and the Open file button keeps its name. Nothing you stored changed."
+  ]
+}

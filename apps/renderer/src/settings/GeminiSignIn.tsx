@@ -1,13 +1,14 @@
-import { GEMINI_CLI, GEMINI_SIGN_IN, HEADLESS, SECRETS, type GeminiSignIn as Method } from '#config';
-import { KeyRound } from 'lucide-react';
+import { GEMINI_CLI, GEMINI_SIGN_IN, HEADLESS, SECRETS, SETTING_HOMES, type GeminiSignIn as Method } from '#config';
+import { KeyRound, TriangleAlert, CircleAlert } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { preload } from '../host/preload';
 import type { Profile, SecretsStatus } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useClient } from '../store/context';
 import { usePrefs } from '../theme/prefs';
-import { Button, Dialog, Input, toast } from '../ui';
+import { Button, Dialog, DialogFooter, Input, toast } from '../ui';
 import { GEMINI_FREE_KEY_NOTE, GEMINI_FREE_PLANS_NOTE } from '../gemini/GeminiSetupNotice';
+import { SettingRow } from './row';
 
 /** Where saved keys live, kept live from `secrets.changed`; null until the host answers. */
 export function useSecretsStatus(): SecretsStatus | null {
@@ -37,15 +38,14 @@ export function SecretsNote({ status }: { status: SecretsStatus | null }) {
   }
   // Ticket 701: `keyfile` (a headless host with no keyring) is a warning like the test key, not an error.
   const warning = status.state === 'insecure' || status.state === 'keyfile';
-  return <p role={warning ? undefined : 'alert'} className={cn('text-xs', warning ? 'text-warning-foreground' : 'text-error-foreground')}>{status.message}</p>;
+  return <p role={warning ? undefined : 'alert'} className={cn('text-xs', warning ? 'text-muted-foreground' : 'text-danger-text')}>{warning ? <TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" /> : <CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />}{status.message}</p>;
 }
 
 /**
  * Settings ▸ Profiles ▸ Reset saved keys…: the way out of a lost or foreign Keychain key. Main (which alone holds the
  * provider token) wipes every saved key on the host and deletes the wrapped key file; the next save makes a new key.
  */
-export function ResetSavedKeys({ onReset }: { onReset(): void }) {
-  const status = useSecretsStatus();
+export function ResetSavedKeys({ onReset, status }: { onReset(): void; status: SecretsStatus | null }) {
   const [open, setOpen] = useState(false);
   const cancel = useRef<HTMLButtonElement>(null);
   if (status === null || (!status.sealed && status.state !== 'unavailable')) return null;
@@ -55,15 +55,17 @@ export function ResetSavedKeys({ onReset }: { onReset(): void }) {
     if (r.ok) { toast({ title: SECRETS.copy.resetDone }); onReset(); }
     else toast({ title: "Saved keys weren't reset", description: r.message, tone: 'error' });
   };
+  const home = SETTING_HOMES['action:resetSavedKeys'];
+  const words = home?.kind === 'setting' ? { label: home.label, help: home.help } : { label: 'Reset saved keys', help: undefined };
   return (
-    <div className="flex justify-end py-3">
-      <Button size="sm" variant="outline" onClick={() => setOpen(true)}>{SECRETS.copy.resetLabel}</Button>
+    <SettingRow label={words.label} help={words.help}>
+      <Button size="sm" variant="secondary" className="text-danger-text" data-setting-action="action:resetSavedKeys" data-setting-key="action:resetSavedKeys" onClick={() => setOpen(true)}>{SECRETS.copy.resetLabel}</Button>
       <Dialog open={open} onOpenChange={setOpen} severity="danger" title={SECRETS.copy.resetTitle} description={SECRETS.copy.resetBody} initialFocusRef={cancel}>
-        <div className="flex justify-end gap-2 p-4">
-          <Button ref={cancel} variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-          <Button variant="destructive" onClick={() => void confirm()}>{SECRETS.copy.resetConfirm}</Button>
-        </div>
+        <DialogFooter>
+          <Button ref={cancel} variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
+          <Button variant="danger" onClick={() => void confirm()}>{SECRETS.copy.resetConfirm}</Button>
+        </DialogFooter>
       </Dialog>
-    </div>
+    </SettingRow>
   );
 }

@@ -1,5 +1,7 @@
-import { CLOSE_MANY, OUTSIDE_CHATS, PERMISSION_MODE_IDS, GLOSSARY, CLAUDE_CLI, OPENCODE_CLI, KIMI_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, sendingCopyFor, SIDEBAR_NAV, START_OVER, STOPPED_ASK, LAST_USED, agyPermissionModes } from '#config';
+import { CLOSE_MANY, EDIT_PROMPT, OUTSIDE_CHATS, PERMISSION_MODE_IDS, GLOSSARY, CLAUDE_CLI, OPENCODE_CLI, KIMI_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, sendingCopyFor, SIDEBAR_NAV, START_OVER, STOPPED_ASK, LAST_USED, agyPermissionModes } from '#config';
 import { markChatSwitch } from '../obs/obs';
+import { normalizeProjectsTab, resolveSettingsTarget, type Reveal, type SettingsTarget } from '../settings/routes';
+import { useSettingReveal } from '../settings/reveal';
 import { openPageForChat } from '../openNow/helpers';
 import { finishedChats } from '../openNow/model';
 import { askPutAwayFinished, useOpenNow } from '../openNow/state';
@@ -18,7 +20,7 @@ import { loadMessages, loadSessions, loadUntilMessage } from './hydrate';
 import { agentOf, modeForProject, pickMode, rememberMode, resolveMode, type ModeAgent } from './modes';
 import { carryOnSwitch } from './cliSwitch';
 import { type ChatSurface, rememberSurface, surfaceForProject, usePrefs, tuned } from '../theme/prefs';
-import { chatTerminalTab } from '../chat/ChatTerminal';
+import { chatTerminalTab } from '../chat/chatTerminalTab';
 import { agentChoiceOf, canStartInTerminal, terminalStartProfile, isAntigravity, profileForProject, rememberProfile, sortProfiles } from './profiles';
 import { recoverDraft, markWorking, setDraftStartFailure } from '../startfailure/failedStarts';
 import { modelStillListed, preferredModel, rememberModel } from '../composer/modelPrefs';
@@ -28,11 +30,11 @@ import { focusAreaItem, noteNothing } from './focusAreaUi';
 import { newTarget } from './newByFocus';
 import { applyManualOrder, moveWithin, pruneManual, type MoveTo } from '../sidebar/manualOrder';
 import { nextWaiting } from './needsYou';
-import { byPinRank, closesOnArchive, focusedProjectId, isListedProject, isQuickChat, isSandbox, poppedSession, projectChats, projectLabel, sessionLabel, selectActiveSessionId, stripOrder, windowPlaces } from './selectors';
+import { byPinRank, closesOnArchive, focusedProjectId, homeTargetProject, isListedProject, isQuickChat, isSandbox, poppedSession, projectChats, projectLabel, sessionLabel, selectActiveSessionId, selectChatHasChanges, stripOrder, windowPlaces } from './selectors';
 import type { ResizablePart } from '../shell/layout';
 import { currentPlace, moveTo, placeIsOpenable, recordPlace, stepTarget } from './chatHistory';
 import { columnsFromSaved, columnsOf, columnsToSaved, reconcileColumns, visibleSlots, withChatInColumn, withoutColumn } from './columns';
-import type { BrowserSpec, ClosedEntry, DiffTarget, Draft, IdxStore, NavState, PaletteScope, SettingsSection, TerminalTab } from './store';
+import type { BrowserSpec, ClosedEntry, DiffTarget, Draft, IdxState, IdxStore, NavState, PaletteScope, TerminalTab } from './store';
 import { addOutgoing, loadFailedOutgoing, moveOutgoing, patchOutgoing, removeOutgoing, saveFailedOutgoing, type Outgoing } from './outgoing';
 
 /** ticket 199: 'queue' = Send mid-turn (folded in at the next step), 'now' = Send now (cuts the reply being written), 'redirect' = stop, then send. */
@@ -58,7 +60,7 @@ export interface Actions {
   openProject(projectId: string): Promise<void>;
   selectSession(projectId: string, sessionId: string | null): void;
   /** Opens the session, loads history back to `messageId` and asks the transcript to scroll to and highlight it. */
-  revealMessage(hit: { projectId: string; sessionId: string; messageId: string; ts: number }): Promise<void>;
+  revealMessage(hit: { projectId: string; sessionId: string; messageId: string; ts: number; term?: string }): Promise<void>;
   /** `as`: ticket 115: open it in the chat view or as `claude` in the chat column's terminal (default: the project's choice). */
   newSession(opts?: { as?: ChatSurface }): Promise<Session | null>;
   /** ticket 461 ⌘T: a new item of the kind that has focus (terminal tab, Browser tab), else a new chat (`newSession`). See store/newByFocus.ts. */
@@ -130,7 +132,8 @@ export interface Actions {
    * ticket 227: Rewind to a prompt. A conversation rewind opens the new chat with the prompt back in its message box;
    * a code-only rewind stays in the chat. Says what happened (files restored) or why it could not. Null on failure.
    */
-  rewindTo(sessionId: string, messageId: string, mode: RewindMode): Promise<RewindResult | null>;
+  /** ticket 1183 (UX-31): `opts.resend` sends that text as the next message of the new chat, in place of putting the old prompt back in its box. */
+  rewindTo(sessionId: string, messageId: string, mode: RewindMode, opts?: { resend?: string }): Promise<RewindResult | null>;
   /**
    * Hides the row at once with an Undo toast; `session.archive` (which stops the driver) is sent only
    * when the Undo window closes, so Undo never has to restart a turn. dispose() flushes it.
@@ -172,7 +175,7 @@ export interface Actions {
    * ticket 456 Projects (⌘0, ⌘⇧H, the launch page): the full-width table of every project and the chats with no project. Nothing is
    * in front, the strip keeps its tabs. A project's own window has no such page: it opens the project switcher.
    */
-  openProjects(): void;
+  openProjects(tab?: 'projects' | 'past' | 'archived'): void;
   /** ticket 727: Home, like Projects: nothing in front, the tabs stay. */
   openHome(): void;
   /** ticket 1045: the command board. Nothing in front, the tabs stay. */
@@ -306,9 +309,13 @@ export interface Actions {
   resize(part: ResizablePart, px: number): void;
   setResizing(resizing: boolean): void;
   openDiff(target: DiffTarget): void;
-  openSettings(section?: SettingsSection): void;
+  /** ticket 1165: any id, old or new (`SETTINGS_ROUTES`): Settings entries stay in Settings, 'usage' and 'time' open Activity, 'archive' opens Projects ▸ Archived. `reveal` scrolls a section or row into view. */
+  openSettings(section?: SettingsTarget, opts?: { reveal?: Reveal; query?: string }): void;
+  /** ticket 1165: back to the view Settings was opened from (the chat when there was none). */
   closeSettings(): void;
-  /** ticket 174: the in-window Archive page (sidebar ▸ Archived, ⌘K ▸ Show archived, the toast's View archived). */
+  /** ticket 1165: the Activity place; `region: 'time'` scrolls its Time region into view. */
+  openActivity(region?: 'time'): void;
+  /** ticket 1165: Projects ▸ Archived (the toast's View archived, the project menu, ⌘K ▸ Show archived). */
   openArchive(opts?: { query?: string }): void;
   /** ticket 174: archived chats in a project (for its menu). */
   archivedCount(projectId: string): number;
@@ -350,6 +357,12 @@ export function activeChats(s: { windowProjectIds: readonly string[]; activeSess
   return out;
 }
 
+/** ticket 1178: the tab a closed panel opens on (see `togglePanel`). */
+function openingTab(s: IdxState): PanelTab {
+  if (selectChatHasChanges(s)) return 'diff';
+  return s.rightPanel.tab === 'diff' ? 'files' : s.rightPanel.tab;
+}
+
 export function createActions(client: HostClient, store: IdxStore): Actions {
   const { getState: get, setState: set } = store;
   // ticket 663: bubbles that did not go come back after a reload; every change to them is kept.
@@ -359,6 +372,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     let last = get().outgoing;
     store.subscribe((s) => { if (s.outgoing !== last) { last = s.outgoing; saveFailedOutgoing(s.windowId, s.outgoing); } });
   }
+  // ticket 1163: the Board's view id is gone; anything that still sets it (an old link, a script) lands on the Inbox, which is the `home` view.
+  store.subscribe((s) => { if (s.view === 'cockpit') set({ view: 'home' }); });
   const fail = (title: string) => (e: unknown) => {
     toast({ title, description: e instanceof Error ? e.message : String(e), tone: 'error' });
   };
@@ -566,7 +581,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   };
 
   /** The first send of a draft (or Start on a terminal draft): the session with exactly the chips' values. */
-  const createSession = async (opts: { as?: ChatSurface } = {}): Promise<Session | null> => {
+  const createSession = async (opts: { as?: ChatSurface; adopt?: string } = {}): Promise<Session | null> => {
     const s = get();
     if (!s.activeProjectId || !s.draft.profileId) return null;
     const draftProfile = s.profiles.find((p) => p.id === s.draft.profileId);
@@ -592,7 +607,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         ...(inTerminal ? { deferStart: true } : {}),
       });
       openedDrafts.delete(session.projectId);
-      set((st) => ({ sessions: { ...st.sessions, [session.id]: session }, messagesLoad: { ...st.messagesLoad, [session.id]: { status: 'ready', error: null } } }));
+      set((st) => ({
+        sessions: { ...st.sessions, [session.id]: session }, messagesLoad: { ...st.messagesLoad, [session.id]: { status: 'ready', error: null } },
+        ...(opts.adopt !== undefined && !inTerminal ? handOver(st, opts.adopt, session.projectId, session.id, false) : {}),
+      }));
       // ticket 460 A3: the draft was a Fork to another CLI: link the new chat to its parent (both ways). A failed link never stops the chat.
       const fork = get().forkPending;
       if (fork && fork.projectId === session.projectId) {
@@ -657,12 +675,20 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   };
 
   const newChat = async (firstPrompt?: string): Promise<Session | null> => {
-    if (!firstPrompt?.trim()) { openNewChat(); return null; }
+    if (!firstPrompt?.trim()) {
+      // ticket 1162: a new chat opened with a real project in front is that project's blank chat, not "No project". A quick chat's own
+      // folder is generated, so from there (and from Home, Projects, Settings with nothing in front) New chat is the project-less page.
+      const s = get();
+      const front = s.activeProjectId ? s.projects[s.activeProjectId] : undefined;
+      if (front && !isQuickChat(front) && !front.archived && s.windowProjectIds.includes(front.id)) return newSession();
+      openNewChat();
+      return null;
+    }
     return startChat(firstPrompt);
   };
 
   /** One host call: the quick chat's folder (named from `firstPrompt` when there is text) and its session. */
-  const startChat = async (firstPrompt: string): Promise<Session | null> => {
+  const startChat = async (firstPrompt: string, adopt?: string): Promise<Session | null> => {
     const { draft } = get();
     set({ startingChat: true });
     try {
@@ -679,6 +705,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         sessions: { ...st.sessions, [session.id]: session },
         sessionsLoad: { ...st.sessionsLoad, [project.id]: { status: 'ready', error: null } },
         messagesLoad: { ...st.messagesLoad, [session.id]: { status: 'ready', error: null } },
+        ...(adopt !== undefined ? handOver(st, adopt, project.id, session.id, true) : {}),
       }));
       const started = get().profiles.find((p) => p.id === session.profileId);
       rememberProfile(project.id, session.profileId, started ? agentChoiceOf(started) : agentOf(session.kind));
@@ -744,6 +771,11 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   };
 
   const sendInner = async (text: string, attachments: AttachmentRef[], mode: SendMode): Promise<SendResult> => {
+    // ticket 1183: a first message typed on the New chat page goes to the project its "In:" row preselects (the one last in front), not to a throwaway quick chat.
+    if (!get().activeProjectId && selectActiveSessionId(get()) === null) {
+      const target = homeTargetProject(get());
+      if (target) { await openProject(target); await newSession(); }
+    }
     let sessionId = selectActiveSessionId(get());
     // ticket 110: a quick chat is one conversation until you add another; with its view closed (⌘W), typing continues it.
     const front = get().activeProjectId;
@@ -810,6 +842,23 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     return deliver(key, isChat ? key : null, again);
   };
 
+  /**
+   * ticket 1182: the draft becomes the chat its first send created in ONE store update: the chat in front, the draft's bubbles under
+   * the chat's key and the composer's text all change together. Done in steps (project in front, then the chat selected after a
+   * host call, then the bubbles moved after the create resolved) the chat view saw a draft with no bubble in between, centred the
+   * box again and docked it a second time about 100 ms after Enter. `front`: a new sandbox (Home) also comes in front here; a chat in a
+   * project only gets selected in its project, as selectSession does.
+   */
+  const handOver = (st: IdxState, from: string, projectId: string, sessionId: string, front: boolean): Partial<IdxState> => {
+    let map = st.outgoing;
+    for (const id of (map[from] ?? []).map((o) => o.id)) map = moveOutgoing(map, from, sessionId, id);
+    return {
+      outgoing: map, ...(front ? { activeProjectId: projectId, view: 'chat' as const } : {}),
+      activeSessionByProject: { ...st.activeSessionByProject, [projectId]: sessionId },
+      draftBecame: { from, to: sessionId },
+    };
+  };
+
   /** ticket 663: takes one bubble to the host: creates the chat first for a draft, then sends. A failure keeps the bubble (Retry, Edit). */
   const deliver = async (key: string, sessionIdIn: string | null, out: Outgoing): Promise<SendResult> => {
     let sessionId = sessionIdIn;
@@ -827,7 +876,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       // On Home (no project in front) the first message starts a sandbox chat; in a project, a session.
       let pending = creating.get(key);
       if (!pending) {
-        pending = (get().activeProjectId ? createSession({ as: 'chat' }) : startChat(out.text)).finally(() => creating.delete(key));
+        pending = (get().activeProjectId ? createSession({ as: 'chat', adopt: key }) : startChat(out.text, key)).finally(() => creating.delete(key));
         creating.set(key, pending);
       }
       const created = await pending;
@@ -1043,14 +1092,14 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   };
 
   /** ticket 456: the Projects page in a main window (nothing in front; the tabs stay); a project's own window opens its switcher. */
-  const openProjects = (tab: 'projects' | 'noProject' = 'projects') => {
+  const openProjects = (tab: 'projects' | 'past' | 'archived' | 'noProject' = 'projects') => {
     // A popped-out window is one view. The Projects page cannot stay there (the view is put back in front).
     // The project switcher is what the Projects chord does in a project's own window.
     if (get().windowKind === 'view' || focusedProjectId(get())) { set({ paletteOpen: true, paletteScope: 'recent' }); return; }
     set((s) => ({
       activeProjectId: null,
       windowProjectIds: windowPlaces(s.windowProjectIds, s.projects, null),
-      view: 'projects', projectsTab: tab, paletteOpen: false,
+      view: 'projects', projectsTab: normalizeProjectsTab(tab), projectsLegacyTab: tab === 'noProject' ? 'noProject' : null, paletteOpen: false,
     }));
   };
 
@@ -1487,7 +1536,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
           preload().closeThisWindow();
           break;
         case 'settings':
-          set({ view: 'chat' });
+          api.closeSettings();
           break;
         case 'panelTab': {
           const r = await closePanelTab(step.tab);
@@ -1601,7 +1650,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         return null;
       }
     },
-    async rewindTo(sessionId, messageId, mode) {
+    async rewindTo(sessionId, messageId, mode, opts) {
       try {
         const r = await client.call('session.rewind', { sessionId, messageId, mode });
         putSession(r.session);
@@ -1611,6 +1660,18 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         }
         // No load state for the new chat: selectSession loads its copied history the normal way.
         selectSession(r.session.projectId, r.session.id);
+        if (opts?.resend !== undefined) {
+          // ticket 1183 (UX-31): edit and resend: the edited text goes to the new chat at once (the earlier chat is kept as it was).
+          const text = opts.resend;
+          await client.call('session.send', { sessionId: r.session.id, text, attachments: [] }).catch(fail(EDIT_PROMPT.failed));
+          // Ticket 1183 R3-03: rewind copies the source title onto the fork (titleFromFirstPrompt only names a default title),
+          // so the header kept the source name. The open chat takes the resent prompt; the source chat is not renamed.
+          const next = text.replace(/\s+/g, ' ').trim();
+          const opened = get().sessions[r.session.id];
+          if (opened && next && opened.title !== next) await api.renameSession(r.session.id, next);
+          toast({ title: 'Resent in a new chat', description: 'The earlier chat is kept.', tone: 'success' });
+          return r;
+        }
         if (r.prompt) set((s) => ({ composerPut: { key: r.session.id, text: r.prompt, nonce: (s.composerPut?.nonce ?? 0) + 1 }, composerFocus: s.composerFocus + 1 }));
         toast({ title: mode === 'both' ? `Rewound: ${r.filesRestored === 1 ? '1 file' : `${r.filesRestored} files`} restored, new chat open` : 'Rewound: new chat open', description: 'The earlier chat is kept.', tone: 'success' });
         return r;
@@ -1630,7 +1691,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       pendingArchives.set(sessionId, timer);
       toast({
         title: `Archived “${sessionLabel(sess)}”`,
-        description: 'Hidden, not deleted. Find it under Archive at the bottom of the sidebar.',
+        description: 'Hidden, not deleted. It is in Projects \u203a Archived.', // ticket 1183 (UX-22): the real place
         durationMs: tuned('archiveToastMs'),
         secondaryAction: { label: GLOSSARY.archive, onClick: () => api.openArchive() },
         action: {
@@ -1776,7 +1837,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     setColumnFit(fit) {
       if (get().columnFit !== fit) set({ columnFit: fit });
     },
-    async revealMessage({ projectId, sessionId, messageId, ts }) {
+    async revealMessage({ projectId, sessionId, messageId, ts, term }) {
       // ticket 7: a hit in a popped-out chat is shown in its own window (focused), never reopened here.
       const popped = poppedSession(get(), projectId, sessionId);
       if (popped) { void preload().views.focus(popped.id); return; }
@@ -1784,7 +1845,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       void openProject(projectId);
       selectSession(projectId, sessionId);
       if (await loadUntilMessage(client, store, sessionId, messageId, ts)) {
-        set((s) => ({ transcriptTarget: { sessionId, messageId, nonce: (s.transcriptTarget?.nonce ?? 0) + 1 } }));
+        set((s) => ({ transcriptTarget: { sessionId, messageId, ...(term ? { term } : {}), nonce: (s.transcriptTarget?.nonce ?? 0) + 1 } }));
       }
     },
     attachToComposer: (paths, skipped = 0) => set((s) => ({
@@ -1793,13 +1854,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     mentionInComposer: (text) => set((s) => ({
       view: 'chat', composerFocus: s.composerFocus + 1, composerInsert: { text, nonce: (s.composerInsert?.nonce ?? 0) + 1 },
     })),
-    openProjects: () => openProjects(),
+    openProjects: (tab) => openProjects(tab),
     openHome,
-    openCockpit: () => set((s) => ({
-      activeProjectId: null,
-      windowProjectIds: windowPlaces(s.windowProjectIds, s.projects, null),
-      view: 'cockpit', paletteOpen: false,
-    })),
+    // ticket 1163: the Board is gone; its old entry points (palette, links, scripts) land on the Inbox, which is the `home` view.
+    openCockpit: () => openHome(),
     async send({ text, attachments, mode }) {
       // A New chat is opening: the session in front is about to change, so nothing is sent to it (the composer keeps the text).
       if (get().startingChat) return { sent: false, cliMissing: false };
@@ -1925,7 +1983,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       }
     },
     async openOutsideChat(chat) {
-      const agent: ModeAgent = chat.cli === 'antigravity' ? 'gemini' : chat.cli;
+      const agent: ModeAgent = chat.cli === 'antigravity' ? 'gemini' : chat.cli === 'codex' ? 'claude' : chat.cli; // Codex has no mode memory of its own yet (lane C1 adds it)
       const session = await client.call('outside.open', { projectId: chat.projectId, cli: chat.cli, nativeId: chat.nativeId, permissionMode: modeForProject(chat.projectId, agent) })
         .catch(fail(OUTSIDE_CHATS.copy.openFailed));
       if (!session) return false;
@@ -2125,22 +2183,38 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     openFileInPanel: (projectId, path, line) => set((st) => ({
       rightPanel: { open: true, tab: 'files' }, fileTarget: { projectId, path, nonce: (st.fileTarget?.nonce ?? 0) + 1, ...(line !== undefined ? { line } : {}) },
     })),
-    togglePanel: () => set((s) => ({ rightPanel: { ...s.rightPanel, open: !s.rightPanel.open }, ...(s.rightPanel.open ? { panelMaximized: false } : {}) })),
+    // ticket 1178: opening the panel lands on what has something to show: Diff when this chat's turn changed files, else the tab used last
+    // (Diff with nothing to diff would only fold into the rail, so that falls back to Files).
+    togglePanel: () => set((s) => (s.rightPanel.open
+      ? { rightPanel: { ...s.rightPanel, open: false }, panelMaximized: false }
+      : { rightPanel: { open: true, tab: openingTab(s) } })),
     closePanel: () => set((s) => ({ rightPanel: { ...s.rightPanel, open: false }, panelMaximized: false })),
     toggleMaximizePanel: () => set((s) => (s.rightPanel.open
       ? { panelMaximized: !s.panelMaximized }
-      : { rightPanel: { ...s.rightPanel, open: true }, panelMaximized: true })),
+      : { rightPanel: { open: true, tab: openingTab(s) }, panelMaximized: true })),
     toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
     resize: (part, px) => set((s) => (s.sizes[part] === px ? {} : { sizes: { ...s.sizes, [part]: px } })),
     setResizing: (resizing) => set({ resizing }),
     openDiff: (target) => set({ diffTarget: target, rightPanel: { open: true, tab: 'diff' } }),
-    openSettings: (section) => set((s) => ({ view: 'settings', settingsSection: section ?? s.settingsSection })),
-    closeSettings: () => set({ view: 'chat' }),
+    openSettings(section, opts) {
+      const r = resolveSettingsTarget(section ?? get().settingsSection);
+      if (r.view === 'activity') { api.openActivity(r.region); return; }
+      if (r.view === 'projects') { api.openArchive(opts?.query ? { query: opts.query } : undefined); return; }
+      const reveal = opts?.reveal ?? r.reveal;
+      if (reveal) useSettingReveal.getState().showRoute(r.section, reveal);
+      set((s) => ({
+        view: 'settings', settingsSection: r.section, settingsSub: r.sub ?? null,
+        // Remember where Settings was opened from, once: moving between entries must not overwrite it.
+        settingsReturn: s.view === 'settings' ? s.settingsReturn : s.view,
+      }));
+    },
+    closeSettings: () => set((s) => ({ view: s.settingsReturn && s.settingsReturn !== 'settings' ? s.settingsReturn : 'chat', settingsReturn: null })),
+    openActivity: (region) => set((s) => ({ view: 'activity', activityRegion: region ?? null, paletteOpen: false, settingsReturn: s.view === 'settings' ? s.settingsReturn : s.settingsReturn })),
     archivedCount: (projectId) => get().archiveByProject[projectId] ?? 0,
     openArchive(opts) {
       // A chat still inside its Undo window is archived on the host now, so the page lists it.
       for (const id of [...pendingArchives.keys()]) void flushArchive(id);
-      set({ view: 'archive', paletteOpen: false, archiveQuery: opts?.query ?? '' });
+      set({ view: 'archive', projectsTab: 'archived', projectsLegacyTab: null, paletteOpen: false, archiveQuery: opts?.query ?? '' });
     },
     setPaletteOpen: (paletteOpen, scope = 'all') => set({ paletteOpen, paletteScope: paletteOpen ? scope : 'all' }),
     async newSandbox(opts) {

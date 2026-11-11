@@ -1,11 +1,15 @@
 import { DAY_MS, PALETTE_MATCH, RENDERER } from '#config';
 import { FRECENCY } from '@idx/protocol/config-frecency';
 import type { ComponentType, ReactNode } from 'react';
+import type { GlyphKind } from '../ui';
 import { fuzzyScore } from '../lib/fuzzy';
 
 export interface PaletteItem {
   id: string;
-  group: 'Projects' | 'Chats' | 'Settings' | 'From terminal' | 'Commands' | 'Messages' | 'Past chats' | 'Archive';
+  /** ticket 1163: 'Needs you' = every waiting chat, from the one Needs you list; first section, never capped. */
+  group: 'Needs you' | 'Projects' | 'Chats' | 'Settings' | 'From terminal' | 'Commands' | 'Messages' | 'Past chats' | 'Archive';
+  /** ticket 1163: a Needs you row's state mark (the shape of its most serious request). */
+  glyph?: { kind: GlyphKind; label: string };
   /** ticket 935: the heading the row is drawn under when it is not the group's own name (a chat under "Chats in billing-api"). */
   heading?: string;
   label: string;
@@ -22,6 +26,8 @@ export interface PaletteItem {
   runNewWindow?: () => void;
   /** ticket 182: pinned rows come first in their group (the quick switcher). */
   pinned?: boolean;
+  /** ticket 1183 UX-26: the quick switcher lists the project in front first (then by last use). Set only there. */
+  current?: boolean;
   /** ticket 174: shown as a tag after the label (an archived item says so). */
   tag?: string;
   /** ticket 165: ⌥↵ brings the result here (a project open in another window MOVES into this one). */
@@ -43,7 +49,7 @@ export interface PaletteItem {
   /** ticket 935: a score already worked out by the row's own matcher (Settings); ranked beside the rest on the same scale. */
   score?: number;
 }
-const GROUP_ORDER = { Projects: 0, Chats: 1, Settings: 2, 'From terminal': 3, Commands: 4, Messages: 5, 'Past chats': 6, Archive: 7 } as const;
+const GROUP_ORDER = { 'Needs you': 0, Projects: 1, Chats: 2, Settings: 3, 'From terminal': 4, Commands: 5, Messages: 6, 'Past chats': 7, Archive: 8 } as const;
 const recencyBoost = (recency: number, now: number) => (recency > 0 ? Math.max(0, RENDERER.paletteRecencyMaxBoost - (now - recency) / DAY_MS) : 0);
 
 /** ticket 539: what a habit adds to a typed match (small and capped: a better match still wins). */
@@ -88,7 +94,7 @@ export function matchScore(query: string, label: string, extra = ''): number | n
 export function rankPalette(items: readonly PaletteItem[], query: string, now: number, limit: number, groupCaps?: Partial<Record<PaletteItem['group'], number>>): PaletteItem[] {
   if (!query.trim()) {
     const sorted = [...items]
-      .sort((a, b) => GROUP_ORDER[a.group] - GROUP_ORDER[b.group] || Number(b.pinned ?? false) - Number(a.pinned ?? false) || Number(b.running) - Number(a.running) || (b.frecency ?? 0) - (a.frecency ?? 0) || b.recency - a.recency);
+      .sort((a, b) => GROUP_ORDER[a.group] - GROUP_ORDER[b.group] || Number(b.pinned ?? false) - Number(a.pinned ?? false) || Number(b.current ?? false) - Number(a.current ?? false) || Number(b.running) - Number(a.running) || (b.frecency ?? 0) - (a.frecency ?? 0) || b.recency - a.recency);
     if (!groupCaps) return sorted.slice(0, limit);
     const seen = new Map<PaletteItem['group'], number>();
     return sorted.filter((i) => {
@@ -97,14 +103,52 @@ export function rankPalette(items: readonly PaletteItem[], query: string, now: n
       return n <= (groupCaps[i.group] ?? limit);
     });
   }
-  return items
-    .map((i) => ({ i, s: i.score ?? matchScore(query, i.label, `${i.hint ?? ''}${i.match ? ` ${i.match}` : ''}`) }))
-    .filter((x): x is { i: PaletteItem; s: number } => x.s !== null)
+  const scored = items
+    .map((i) => ({ i, s: i.score ?? matchScore(query, i.label, `${i.hint ?? ''}${i.match ? ` ${i.match}` : ''}`), seen: i.score !== undefined || !i.match || i.group !== 'Chats' || matchScore(query, i.label, i.hint ?? '') !== null }))
+    .filter((x): x is { i: PaletteItem; s: number; seen: boolean } => x.s !== null);
+  // ticket 1183 (R2-69): a row that matched only through hidden text (a chat's first prompt, a path) shows nothing the person typed. While any row matches in what
+  // is drawn (label or hint), those are dropped; with none, the hidden hits stay so a search by hidden text still finds something.
+  const kept = scored.some((x) => x.seen) ? scored.filter((x) => x.seen) : scored;
+  return kept
     .map((x) => ({ i: x.i, s: x.s + (x.i.running ? 5 : 0) + (x.i.pinned ? 3 : 0) + recencyBoost(x.i.recency, now) + frecencyBoost(x.i.frecency) }))
     .sort((a, b) => b.s - a.s)
     .slice(0, limit)
-    .map((x) => x.i);
+    .map((x) => (x.i.marks || x.i.score !== undefined ? x.i : withMarks(x.i, query)));
 }
+
+/**
+ * ticket 1183 (R2-69): the characters of `label` that `query` matched, as [start, length] ranges for `Marked`: each query word at the start of a label word, else
+ * inside the label; failing that the letters in order (an abbreviation), merged into runs. Empty when the label itself does not show the query.
+ */
+export function matchRanges(query: string, label: string): Array<[number, number]> {
+  const l = label.toLowerCase();
+  const qs = words(query);
+  if (qs.length === 0) return [];
+  const out: Array<[number, number]> = [];
+  for (const w of qs) {
+    let at = -1;
+    for (const m of l.matchAll(/[\p{L}\p{N}]+/gu)) if (m[0].startsWith(w)) { at = m.index!; break; }
+    if (at < 0) at = l.indexOf(w);
+    if (at < 0) { out.length = 0; break; }
+    out.push([at, w.length]);
+  }
+  if (out.length === 0) {
+    const q = query.toLowerCase().replace(/\s+/g, '');
+    let ti = 0;
+    for (const ch of q) {
+      const i = l.indexOf(ch, ti);
+      if (i < 0) return [];
+      const last = out[out.length - 1];
+      if (last && last[0] + last[1] === i) last[1] += 1; else out.push([i, 1]);
+      ti = i + 1;
+    }
+  }
+  return out.sort((a, b) => a[0] - b[0]);
+}
+const withMarks = (i: PaletteItem, query: string): PaletteItem => {
+  const marks = matchRanges(query, i.label);
+  return marks.length > 0 ? { ...i, marks } : i;
+};
 
 const core = (s: string): string => s.trim().replace(/(\u2026|\.\.\.)$/, '').trim();
 /**

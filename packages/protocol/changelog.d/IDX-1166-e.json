@@ -1,0 +1,16 @@
+{
+  "headline": "A turn ends with a card you can act on: review, undo, commit, open a pull request, and see failed checks come back",
+  "new": [
+    "The card under a finished turn shows what changed, with Review and Undo, and where the work is now: uncommitted, committed, pushed, or a pull request with its checks running, passed or failing.",
+    "Commit… opens a sheet with every changed file. Only the files this chat changed are ticked, a secret check runs first, and on a protected branch it commits to a new branch by default.",
+    "Push and open PR… shows the repository, the branch, the commits, the title and the description, then the exact push and gh commands, before anything leaves your Mac. A title without a ticket key asks for one. Force-push and pushing to a protected branch are not offered.",
+    "A failing check can be sent to the agent in one press, and the card shows what the agent will be told. From the third send it asks first. While that fix runs the agent's own push is held, also in Bypass.",
+    "The chat header and the sidebar row show the pull request with its check state. Commit… and Open pull request… are in the chat menu and ⌘K, and a message has Restore to here."
+  ],
+  "improved": [
+    "Every confirmation here is the approval card: Low is one press, Medium shows the whole command and asks again, High is Review then hold."
+  ],
+  "behind": [
+    "The approval card's frame is its own component now (CardFrame), shared by the approval card and these confirmations. The chat no longer polls GitHub; it reads the host's pr event."
+  ]
+}

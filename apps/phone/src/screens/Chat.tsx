@@ -1,22 +1,26 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { GLOSSARY, PHONE_REMOTE, UNITS, bypassConfirmedFor, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
+import { GLOSSARY, PHONE_REMOTE, UNITS, bypassConfirmedFor, permissionModeDescription, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
+import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { repairReplays } from '@idx/protocol/replay-repair';
 import type { Message } from '@idx/protocol/schemas';
-import { isReachabilityError, queueSend } from '@idx/phone-core';
+import { isReachabilityError, phoneShip, queueSend } from '@idx/phone-core';
 import { hrefOf, loadChat, loadResult, loadSafety, useConn } from '../app';
 import { enqueue, readOutbox, writeOutbox } from '../outbox';
 import { prependChat, upsertSession, usePhone } from '../store';
 import { MessageView, RichText, resultsOf } from '../parts/Message';
 import { useWide } from './Home';
 import { PermissionCard } from '../parts/PermissionCard';
-import { ResultCard, resultRepeats } from '../parts/ResultCard';
-import { ResultDetail } from '../parts/ResultDetail';
-import { useV2 } from '../v2';
-import { BypassSheet, Header, ModeBadge, ago, statusWord, useCliName, when } from '../parts/ui';
+import { PrChip } from '../parts/PrChip';
+import { TurnEndCard } from '../parts/TurnEndCard';
+import { usePr } from '../ship';
+import { loadModels, useV2 } from '../v2';
+import { BypassSheet, Header, ago, elapsed, shortModel, statusWord, useCliName, when } from '../parts/ui';
 import { Icon } from '../parts/icons';
 import { Skeleton } from './Home';
 import { stepTitle } from '../steps';
+import { BareButton, Button, Chip, EmptyState, IconButton, Loader, RowButton, RowMeta, Sheet, Textarea } from '../kit';
+import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 
 const A = PHONE_REMOTE.app;
 const W = PHONE_WEB.copy;
@@ -32,26 +36,67 @@ interface SpeechRec {
   onerror: (() => void) | null;
 }
 
-/**
- * IDX-922: the live line of a running turn: how long since you sent it and the last step it took ("Working · 2m · Edited Usage.tsx"),
- * instead of a bare grey "Working". Pure, so a test can pin it.
- */
-export function workingLine(messages: readonly Message[], now: number): string {
-  let since: number | null = null;
-  let step: string | null = null;
+/** Quiet is said only after a minute without output (IDX-1185 PH-41). Before that the line is the step and the elapsed time. */
+export const QUIET_AFTER_MS = 60 * UNITS.secondMs;
+/** A live clock ticks every second only while it is under ten minutes (POLISH R8); after that the minute is all that changes. */
+const TICK_FAST_UNTIL_MS = 10 * 60 * UNITS.secondMs;
+
+/** The steps of the running turn (everything the agent did since the last message you sent), oldest first. */
+export function turnSteps(messages: readonly Message[]): Array<{ id: string; title: string }> {
+  const out: Array<{ id: string; title: string }> = [];
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i]!;
-    if (step === null && m.role === 'assistant') {
-      const last = [...m.parts].reverse().find((x) => x.type === 'tool_use');
-      if (last && last.type === 'tool_use') step = stepTitle(last.name, last.input);
-    }
-    if (m.role === 'user') {
-      if (m.queued) continue;
-      since = m.ts;
-      break;
-    }
+    if (m.role === 'user' && !m.queued) break;
+    if (m.role !== 'assistant') continue;
+    const here: Array<{ id: string; title: string }> = [];
+    for (const x of m.parts) if (x.type === 'tool_use') here.push({ id: x.id, title: stepTitle(x.name, x.input) });
+    out.unshift(...here);
   }
-  return [A.working, since !== null && now - since >= UNITS.secondMs ? ago(since, now) : null, step].filter(Boolean).join(' · ');
+  return out;
+}
+
+/** When the running turn began (your last message that is not just queued), or null. */
+export function turnStart(messages: readonly Message[]): number | null {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i]!;
+    if (m.role === 'user' && !m.queued) return m.ts;
+  }
+  return null;
+}
+
+/**
+ * IDX-922 / IDX-1180: the live line of a running turn, the desktop's: what it is doing, how long, and how long it has been quiet only once
+ * it has been ("Edited Usage.tsx · 3m 04s · quiet 40s"). One function joins the parts with " · " (no double spaces). Pure, so a test can pin it.
+ */
+export function workingLine(messages: readonly Message[], now: number, lastOutputAt?: number): string {
+  const since = turnStart(messages);
+  const steps = turnSteps(messages);
+  const step = steps.length > 0 ? steps[steps.length - 1]!.title : null;
+  const quiet = lastOutputAt !== undefined && now - lastOutputAt >= QUIET_AFTER_MS ? `${W.quiet} ${elapsed(now - lastOutputAt)}` : null;
+  return [step ?? PHONE_WORDS.state.running, since !== null && now - since >= UNITS.secondMs ? elapsed(now - since) : null, quiet].filter(Boolean).join(' · ');
+}
+
+/**
+ * IDX-1180: the live line of a running turn: a loader, what it is doing, how long, and (only when it went quiet) how long it has been
+ * quiet. Tap it for the steps so far; the list is on demand, not in the way.
+ */
+function LiveLine({ line, steps, results }: { line: string; steps: ReadonlyArray<{ id: string; title: string }>; results: Map<string, { isError: boolean }> }) {
+  if (steps.length === 0) return <p className="working" role="status" data-testid="working"><Loader /><span className="live-text">{line}</span></p>;
+  return (
+    <details className="live" data-testid="live">
+      <summary className="working" role="status" data-testid="working">
+        <Loader /><span className="live-text">{line}</span>
+        <Icon name="chevron" className="chev live-chev" />
+      </summary>
+      <ol className="live-steps" data-testid="live-steps">
+        {steps.map((st, i) => {
+          const r = results.get(st.id);
+          const running = r === undefined && i === steps.length - 1;
+          return <li key={st.id} className={r?.isError ? 'step-failed' : running ? 'step-running' : undefined}>{r?.isError ? <Icon name="x" /> : null}{st.title}{r?.isError ? ` · ${A.toolFailed}` : ''}</li>;
+        })}
+      </ol>
+    </details>
+  );
 }
 
 /** One chat: its messages (live), what it waits on, and the message box (Stop while it works). */
@@ -73,6 +118,10 @@ export function ChatScreen({ id }: { id: string }) {
   const [more, setMore] = useState(true);
   const safety = usePhone((s) => s.safety);
   const [picking, setPicking] = useState(() => new URLSearchParams(window.location.search).get('preview') === 'mode');
+  const [pickingModel, setPickingModel] = useState(false);
+  const accountId = session?.profileId;
+  const models = useV2((s) => (accountId ? s.models[accountId] : undefined));
+  useEffect(() => { if (pickingModel && accountId) void loadModels(conn, accountId); }, [pickingModel, accountId, conn]);
   useEffect(() => {
     if (!picking) return undefined;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setPicking(false); };
@@ -97,7 +146,18 @@ export function ChatScreen({ id }: { id: string }) {
     if (mode === 'bypass' && session && !bypassConfirmedFor(safety, session.projectId)) { setPicking(false); setConfirming(true); return; }
     void setMode(mode);
   };
+  const chooseModel = async (model: string) => {
+    setPickingModel(false);
+    setError(null);
+    try {
+      const next = await conn.call('session.setModel', { id, model });
+      upsertSession(next);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
   const list = useRef<HTMLDivElement>(null);
+  const fillRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
 
   useEffect(() => {
@@ -109,6 +169,9 @@ export function ChatScreen({ id }: { id: string }) {
   const status = session?.status;
   const result = usePhone((s) => s.results?.[id] ?? null);
   const v2On = useV2((s) => s.on);
+  // IDX-1166: the chat's pull request (header chip, ship row): read when the chat opens and again when a turn ends; after that the Mac's `pr` event moves it.
+  const prState = usePr(online ? conn : null, id, true, `${status}:${result?.finishedAt ?? 0}`);
+  const ship = prState.pr ? phoneShip(prState.pr, prState.checks) : null;
   useEffect(() => {
     if (!online || status === 'working') return;
     void loadResult(conn, id, v2On);
@@ -125,9 +188,6 @@ export function ChatScreen({ id }: { id: string }) {
   }, [conn, id, online, unread]);
 
   const messages = repairReplays(chat?.messages ?? []).messages; // IDX-953: replayed rows shown once, as in the window
-  const lastReply = [...messages].reverse().find((m) => m.role === 'assistant');
-  const replyText = lastReply?.parts.map((p) => (p.type === 'text' ? p.text : '')).join('\n') ?? '';
-  const repeats = resultRepeats(result?.spokenSummary, replyText);
   const results = useMemo(() => resultsOf(messages), [messages]);
   const streaming = Object.values(chat?.streaming ?? {}).filter((t) => t.trim());
   const pending = chat?.pending ?? [];
@@ -135,7 +195,17 @@ export function ChatScreen({ id }: { id: string }) {
   useLayoutEffect(() => {
     const el = list.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [messages.length, streaming.join('').length, pending.length, result?.finishedAt]);
+  }, [messages.length, streaming.join('').length, pending.length, result?.finishedAt, ship?.text, ship?.kind]);
+
+  // A card or the result's detail that arrives after the first scroll grows the thread: while the reader is at the end, stay at the end.
+  useEffect(() => {
+    const el = list.current;
+    const fill = fillRef.current;
+    if (!el || !fill || typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(() => { if (stick.current) el.scrollTop = el.scrollHeight; });
+    ro.observe(fill);
+    return () => ro.disconnect();
+  }, [chat?.loaded]);
 
   const loadEarlier = async () => {
     const oldest = messages[0];
@@ -217,13 +287,14 @@ export function ChatScreen({ id }: { id: string }) {
   const working = session?.status === 'working';
   const wide = useWide();
   const [now, setNow] = useState(() => Date.now());
+  const startedAt = turnStart(messages);
+  const tickMs = working ? (startedAt !== null && now - startedAt >= TICK_FAST_UNTIL_MS ? UNITS.secondMs * 15 : UNITS.secondMs) : wide ? 30_000 : 0;
   useEffect(() => {
-    if (!working && !wide) return undefined;
-    const t = setInterval(() => setNow(Date.now()), working ? UNITS.secondMs * 15 : 30_000);
+    if (tickMs === 0) return undefined;
+    const t = setInterval(() => setNow(Date.now()), tickMs);
     return () => clearInterval(t);
-  }, [working, wide]);
+  }, [tickMs]);
   const agent = useCliName(session);
-  const word = session ? statusWord(session.status) : null;
   const sessions = usePhone((s) => s.sessions);
   const waiting = usePhone((s) => s.waiting);
   const rail = Object.values(sessions).sort((a, b) => b.lastEventAt - a.lastEventAt).slice(0, 12);
@@ -231,66 +302,88 @@ export function ChatScreen({ id }: { id: string }) {
   return (
     <main className={`screen screen-chat${messages.length <= 4 && streaming.length === 0 ? ' chat-short' : ''}${desk ? ' is-desk' : ''}`}>
       <div className="desk-col">
-      <Header back={!desk} title={desk ? W.title : (session?.title || GLOSSARY.newChat)} subtitle={desk ? undefined : [project?.name, agent, word].filter(Boolean).join(' · ')} />
+      <Header back={!desk} title={desk ? W.title : (session?.title || GLOSSARY.newChat)} subtitle={desk ? undefined : [project?.name, agent].filter(Boolean).join(' · ')}
+        action={ship && !desk ? <span className="bar-hit"><PrChip ship={ship} short={false} /></span> : undefined} />
       {desk ? (
         <ul className="desk-chats" data-testid="chat-rail">
           {rail.map((s) => {
             const line = waiting[s.id]?.title || s.preview || statusWord(s.status);
             return (
-              <li key={s.id}><a href={hrefOf({ name: 'chat', id: s.id })} aria-current={s.id === id ? 'page' : undefined}><span>{s.title || GLOSSARY.newChat}</span><span className="row-meta">{when(s.lastEventAt, now)}</span>{line ? <span className="rail-line">{line}</span> : null}</a></li>
+              <li key={s.id}><a href={hrefOf({ name: 'chat', id: s.id })} aria-current={s.id === id ? 'page' : undefined}><span>{s.title || GLOSSARY.newChat}</span><RowMeta>{when(s.lastEventAt, now)}</RowMeta>{line ? <span className="rail-line">{line}</span> : null}</a></li>
             );
           })}
         </ul>
       ) : null}
       </div>
       {picking ? (
-        <div className="sheet-back" role="presentation" onClick={() => setPicking(false)}>
-          <fieldset className="sheet pick mode-pick" data-testid="mode-picker" onClick={(e) => e.stopPropagation()}>
-            <legend>{A.mode}</legend>
-            {PHONE_REMOTE.modes.map((m) => (
-              <button key={m} type="button" className="choice" data-testid={`mode-${m}`} aria-pressed={session?.permissionMode === m} onClick={() => chooseMode(m)}>
-                <span>{permissionModeInfo(m).label}</span><small>{permissionModeInfo(m).description}</small>
-              </button>
-            ))}
-          </fieldset>
-        </div>
+        <Sheet variant="action" group onClose={() => setPicking(false)} aria-labelledby="mode-pick-title" data-testid="mode-picker">
+          <span className="pick-label" id="mode-pick-title">{A.mode}</span>
+          {PHONE_REMOTE.modes.map((m) => {
+            const info = permissionModeInfo(m);
+            const on = session?.permissionMode === m;
+            return (
+              <RowButton key={m} variant="selectable" data-testid={`mode-${m}`} aria-pressed={on} onClick={() => chooseMode(m)}>
+                <span className={info.dangerous ? 'word-danger' : undefined}>{info.label}</span>
+                {on ? <Icon name="check" /> : null}
+                <small>{permissionModeDescription(m, 'claude', safety.bypassHeld)}</small>
+              </RowButton>
+            );
+          })}
+        </Sheet>
+      ) : null}
+      {pickingModel ? (
+        <Sheet variant="action" group onClose={() => setPickingModel(false)} aria-label={PHONE_REMOTE.v2.newChat.model} data-testid="model-picker">
+          <span className="pick-label">{PHONE_REMOTE.v2.newChat.model}</span>
+          {(models?.models ?? []).map((m) => (
+            <RowButton key={m.value} variant="selectable" data-testid={`model-${m.value}`} aria-pressed={session?.model === m.value} onClick={() => void chooseModel(m.value)}>
+              <span>{m.displayName}</span>
+              {session?.model === m.value ? <Icon name="check" /> : null}
+            </RowButton>
+          ))}
+        </Sheet>
       ) : null}
       {confirming ? <BypassSheet onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); void setMode('bypass', true); }} /> : null}
       <div className="chat-body">
       {desk ? (
         <>
           <h2 className="desk-letter-title" dir="auto">{session?.title || GLOSSARY.newChat}</h2>
-          {project?.name || agent || word ? <p className="desk-kicker">{[project?.name, agent, word].filter(Boolean).join(' · ')}</p> : null}
+          {project?.name || agent ? <p className="desk-kicker">{[project?.name, agent].filter(Boolean).join(' · ')}</p> : null}
         </>
       ) : null}
       <div className="thread" ref={list} data-testid="thread"
         onScroll={(e) => { const el = e.currentTarget; const near = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX; stick.current = near; setAtEnd((prev) => (prev === near ? prev : near)); }}>
-        {chat?.loaded && more && messages.length >= A.pageSize ? <button type="button" className="btn btn-quiet load-earlier" onClick={() => void loadEarlier()}>{A.loadEarlier}</button> : null}
-        <div className="thread-fill">
-        {!chat?.loaded && messages.length === 0 ? (online ? <Skeleton rows={2} /> : queued.length > 0 ? null : <p className="empty" data-testid="chat-unknown">{W.mac.chatUnknown}</p>) : null}
+        {chat?.loaded && more && messages.length >= A.pageSize ? <Button variant="quiet" className="load-earlier" onClick={() => void loadEarlier()}>{A.loadEarlier}</Button> : null}
+        <div className="thread-fill" ref={fillRef}>
+        {!chat?.loaded && messages.length === 0 ? (online ? <Skeleton rows={2} /> : queued.length > 0 ? null : <EmptyState data-testid="chat-unknown">{W.mac.chatUnknown}</EmptyState>) : null}
         {messages.map((m) => <MessageView key={m.id} m={m} results={results} />)}
         {streaming.map((t, i) => <div key={i} className="msg msg-agent msg-streaming"><RichText text={t} /></div>)}
-        {working && streaming.length === 0 ? <p className="working" role="status" data-testid="working"><span className="pulse" aria-hidden />{workingLine(messages, now)}</p> : null}
-        {pending.map((p) => <PermissionCard key={p.id} p={p} sessionId={id} />)}
-        {result && !working && pending.length === 0 ? (v2On ? <ResultDetail result={result} loading={!result.detail} repeats={repeats} /> : <ResultCard result={result} repeats={repeats} />) : null}
+        {working ? <LiveLine line={workingLine(messages, now, Math.max(session?.lastEventAt ?? 0, messages[messages.length - 1]?.ts ?? 0))} steps={turnSteps(messages)} results={results} /> : null}
+        {result && !working && pending.length === 0 ? <TurnEndCard result={result} sessionId={id} working={false} /> : null}
         </div>
       </div>
-      {atEnd ? null : <button type="button" className="jump" data-testid="jump-latest" onClick={() => { stick.current = true; setAtEnd(true); list.current?.scrollTo({ top: list.current.scrollHeight }); }}>{W.jumpLatest}</button>}
+      {/* IDX-1180: a waiting request sits above the message box, in the thumb's reach, not in the middle of the thread. */}
+      {pending.length > 0 ? <div className="dock-card" data-testid="approval-dock">{pending.map((p) => <PermissionCard key={p.id} p={p} sessionId={id} />)}</div> : null}
+      {atEnd ? null : <BareButton className="jump" data-testid="jump-latest" onClick={() => { stick.current = true; setAtEnd(true); list.current?.scrollTo({ top: list.current.scrollHeight }); }}>{W.jumpLatest}</BareButton>}
       <form className="composer" onSubmit={(e) => { e.preventDefault(); void send(); }}>
         {error ? <p className="error-text" role="alert">{error}</p> : null}
         {!online ? <p className="composer-note" role="status" data-testid="composer-offline">{queued.length > 0 ? W.composer.queued(queued.length) : W.composer.offline}</p> : queued.length > 0 ? <p className="composer-note" role="status" data-testid="composer-queued">{W.composer.queued(queued.length)}</p> : null}
         <div className="composer-row">
           {session ? (
-            <button type="button" className="mode-inline" data-testid="mode-button" aria-expanded={picking} aria-label={`${A.changeMode}: ${permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}`} onClick={() => setPicking((v) => !v)}>
-              <ModeBadge mode={session.permissionMode} projectId={session.projectId} />
-              <span className="mode-word">{permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}</span>
-            </button>
+            <>
+              <Chip inline variant="value" data-testid="model-button" aria-expanded={pickingModel} aria-label={PHONE_REMOTE.v2.newChat.model} onClick={() => setPickingModel(true)}>
+                {shortModel(session.model) ?? PHONE_NATIVE.chat.modelFallback}
+              </Chip>
+              <Chip inline variant="value" data-testid="mode-button" aria-expanded={picking} aria-label={`${A.changeMode}: ${permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}`} onClick={() => setPicking((v) => !v)}>
+                <span className={permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).dangerous ? 'word-danger' : undefined}>{permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}</span>
+              </Chip>
+            </>
           ) : null}
-          {canDictate ? <button type="button" className={`round-btn round-quiet dictate-btn${hearing ? ' is-hot' : ''}`} data-testid="dictate" aria-pressed={hearing} aria-label={hearing ? W.composer.dictateStop : W.composer.dictate} onClick={dictate}><Icon name="mic" /></button> : null}
-          <textarea aria-label={A.messagePlaceholder} placeholder={A.messagePlaceholder} rows={1} value={text} data-testid="composer"
+          {canDictate ? <IconButton round="quiet" className={`dictate-btn${hearing ? ' is-hot' : ''}`} data-testid="dictate" aria-pressed={hearing} aria-label={hearing ? W.composer.dictateStop : W.composer.dictate} onClick={dictate}><Icon name="mic" /></IconButton> : null}
+          <Textarea bare aria-label={A.messagePlaceholder} placeholder={A.messagePlaceholder} rows={1} value={text} data-testid="composer"
             onChange={(e) => setText(e.target.value)} enterKeyHint="send" />
-          {working ? <button type="button" className="round-btn round-quiet" data-testid="stop" aria-label={W.composer.stop} onClick={stop}><Icon name="stop" /></button> : null}
-          {text.trim() || sending ? <button type="submit" className="round-btn round-primary" data-testid="send" aria-label={W.composer.send} disabled={sending}><Icon name="up" /></button> : null}
+          {working
+            ? <IconButton round="primary" data-testid="stop" aria-label={PHONE_WORDS.buttons.stop} onClick={stop}><Icon name="stop" /></IconButton>
+            : <IconButton type="submit" round="primary" data-testid="send" aria-label={PHONE_WORDS.buttons.send} disabled={sending || !text.trim()}><Icon name="up" /></IconButton>}
         </div>
       </form>
       </div>

@@ -1,16 +1,22 @@
+import { useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
 import { riskKind, swipeApprovable } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
+import type { Permission } from '@idx/protocol/schemas';
 import type { NeedsYouRow } from '../store';
 import { go, hrefOf, useConn } from '../app';
 import { usePhone } from '../store';
-import { requestDetail } from '../steps';
+import { questionsOf, requestDetail } from '../steps';
 import { RiskPill, ToolActions } from './Approve';
 import { CliMark, when } from './ui';
+import { Button, Notice, RiskChip, RowMeta } from '../kit';
+import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 
 const A = PHONE_REMOTE.app;
 const N = PHONE_WEB.copy.needs;
+/** How many of a question's options its Inbox card lists (the rest are "+N more"; the chat has them all). */
+const QUESTION_OPTIONS_SHOWN = 3;
 
 /**
  * IDX-922: one chat that waits on you, as a card (the iPhone app's Inbox card): who and when with the risk in words, the title, what it
@@ -27,39 +33,79 @@ export function NeedsCard({ row, now, quiet = false, current = false }: { row: N
   const open = () => go({ name: 'chat', id: row.session.id });
   const later = () => { void conn.call('snooze.set', { sessionId: row.session.id, wakeAt: null }).catch(() => undefined); };
   const command = p && !p.isQuestion ? p.description ?? requestDetail(p.input) : undefined;
-  const ask = failed ? row.item.summary ?? N.open
-    : kind === 'question' ? N.question : kind === 'plan' ? N.plan : p?.elicitation ? N.form
-      : p ? p.title ?? p.displayName ?? p.tool : row.item.summary ?? N.checking;
-  const tone = failed || kind === 'high' ? 'danger' : 'needs';
+  // IDX-1180: a question card says the question itself and its first options; the card no longer hides them behind "Asks you a question".
+  const questions = kind === 'question' && p && !p.elicitation ? questionsOf(p.input) : [];
+  const firstQuestion = questions[0];
+  const ask = firstQuestion ? firstQuestion.question : kind === 'question' ? N.question : kind === 'plan' ? N.plan : p?.elicitation ? N.form
+    : p ? p.title ?? p.displayName ?? p.tool : N.checking;
+  // The request's own title leads a card. When the request is not known (still loading) or the chat stopped, the chat's name leads instead:
+  // it is the only thing that says which chat this is. The chat's name is never printed beside a request that already says what it is (PH2).
+  const identify = failed || !p;
+  const chatName = row.session.title || GLOSSARY.newChat;
+  const headline = identify ? chatName : ask;
   const project = row.project && !row.project.quick ? row.project.name : null;
-  return (
-    <article className={`needs-card needs-${tone}`} data-kind={row.item.kind} data-risk={kind ?? undefined} data-open={current ? '' : undefined} data-testid="needs-card">
-      <div className="needs-top">
-        <span className="row-meta">
-          <CliMark session={row.session} />
-          {project ? <span className="shrink">{project}</span> : null}
-          <span>{when(row.item.since, now)}</span>
-        </span>
-        {failed ? <span className="pill pill-high">{A.failed}</span>
-          : kind === 'low' || kind === 'medium' ? <RiskPill risk={kind} />
-            : kind === 'question' || kind === 'plan' ? <span className="pill pill-quiet">{PHONE_V2.copy.risk[kind]}</span> : null}
+  const summary = failed ? (row.item.summary && row.item.summary !== PHONE_WORDS.state.failed && row.item.summary !== chatName ? row.item.summary : null) : null;
+  const options = firstQuestion?.options ?? [];
+  const shown = options.slice(0, QUESTION_OPTIONS_SHOWN);
+  const lead = <p className="needs-ask needs-ask-lead" dir="auto" style={{ WebkitLineClamp: 2 }}>{headline}</p>;
+  const actions = quiet ? null : p && (swipeApprovable(p) || (kind === 'high' && !p.isQuestion && !p.elicitation))
+    ? <ToolActions p={p} sessionId={row.session.id} variant="inbox" onReview={open} />
+    : (
+      <div className="actions actions-row">
+        <Button variant="primary" data-testid="open" disabled={!online && !failed} onClick={open}>{kind === 'question' ? PHONE_WORDS.buttons.answer : N.open}</Button>
       </div>
-      <p className={`needs-ask needs-ask-lead${tone === 'danger' ? ' word-danger' : ''}`} dir="auto">{ask}</p>
-      {quiet ? <p className="needs-title needs-title-quiet" dir="auto">{row.session.title || GLOSSARY.newChat}</p> : <a className="needs-title needs-title-quiet" dir="auto" href={hrefOf({ name: 'chat', id: row.session.id })}><span>{row.session.title || GLOSSARY.newChat}</span></a>}
-      {command ? <pre className="cmd-text cmd-compact"><code>{command}</code></pre> : null}
-      {p?.risk?.reason && p.risk.reason !== ask ? <p className="notice">{p.risk.reason}</p> : null}
-      {quiet ? null : p && swipeApprovable(p) ? <ToolActions p={p} sessionId={row.session.id} variant="inbox" onLater={later} />
-        : p && kind === 'high' && !p.isQuestion && !p.elicitation ? (
-          <>
-            {p.risk?.reason && p.risk.reason !== ask ? null : <p className="notice word-danger">{N.seriousHint}</p>}
-            <ToolActions p={p} sessionId={row.session.id} variant="inbox" onLater={later} onReview={open} />
-          </>
-        ) : (
-          <div className="actions actions-row">
-            {failed ? null : <button type="button" className="btn btn-quiet btn-later" data-testid="later" disabled={!online} onClick={later}>{N.later}</button>}
-            <button type="button" className="btn btn-primary" data-testid="open" onClick={open}>{kind === 'question' ? N.answer : N.open}</button>
-          </div>
-        )}
+    );
+  return (
+    <SwipeLater onLater={later} show={!failed && !quiet} className="needs-card" data-kind={row.item.kind} data-risk={kind ?? undefined} data-open={current ? '' : undefined} data-testid="needs-card">
+        <div className="needs-top">
+          <RowMeta>
+            <CliMark session={row.session} />
+            {project ? <span className="shrink">{project}</span> : null}
+            <span>{when(row.item.since, now)}</span>
+          </RowMeta>
+          {failed ? <RiskChip risk="high">{PHONE_WORDS.state.failed}</RiskChip>
+            : kind === 'low' || kind === 'medium' || kind === 'high' ? <RiskPill risk={kind} />
+              : kind === 'question' || kind === 'plan' ? <RiskChip risk="quiet">{PHONE_WORDS.risk[kind]}</RiskChip> : null}
+        </div>
+        {quiet ? lead : <a className="needs-link" href={hrefOf({ name: 'chat', id: row.session.id })} aria-label={identify ? chatName : `${ask}. ${chatName}`}>{lead}</a>}
+        {summary ? <Notice className="needs-consequence" dir="auto">{summary}</Notice> : null}
+        {!online && !failed ? <Notice>{N.allowOffline}</Notice> : null}
+        {shown.length > 0 ? (
+          <ul className="needs-options" data-testid="needs-options">
+            {shown.map((o) => <li key={o.label}><b>{o.label}</b>{o.description ? <span dir="auto">{o.description}</span> : null}</li>)}
+            {options.length > shown.length ? <li className="needs-more">{N.moreOptions(options.length - shown.length)}</li> : null}
+          </ul>
+        ) : null}
+        {command ? <pre className="cmd-text cmd-compact" style={{ WebkitLineClamp: 1 }}><code>{command}</code></pre> : null}
+        {actions}
+    </SwipeLater>
+  );
+}
+
+/** IDX-1185 PH-25: Later is a swipe to the right, not a third button. */
+function SwipeLater({ children, onLater, show, ...rest }: { children: ReactNode; onLater: () => void; show: boolean } & HTMLAttributes<HTMLElement>) {
+  const start = useRef<number | null>(null);
+  const [open, setOpen] = useState(false);
+  return (
+    <article
+      {...rest}
+      onPointerDown={(e) => { start.current = e.clientX; }}
+      onPointerUp={(e) => {
+        if (show && start.current !== null && e.clientX - start.current >= 48) setOpen(true);
+        start.current = null;
+      }}
+      onPointerCancel={() => { start.current = null; }}>
+      {show && open ? <Button variant="quiet" data-testid="later" onClick={() => { setOpen(false); onLater(); }}>{PHONE_WORDS.buttons.later}</Button> : null}
+      {children}
     </article>
   );
+}
+
+/** The most urgent waiting request first: serious, then medium, then a question or a plan, then low, then a chat that stopped; the oldest first inside each group. */
+const URGENCY: Record<string, number> = { high: 0, medium: 1, unknown: 1, question: 2, plan: 2, low: 3 };
+export function urgencyRank(row: NeedsYouRow, p: Permission | undefined): number {
+  return row.item.kind === 'error' ? 4 : URGENCY[riskKind(p)] ?? 1;
+}
+export function byUrgency(rows: readonly NeedsYouRow[], waiting: Readonly<Record<string, Permission | undefined>>): NeedsYouRow[] {
+  return [...rows].sort((a, b) => urgencyRank(a, waiting[a.session.id]) - urgencyRank(b, waiting[b.session.id]) || a.item.since - b.item.since);
 }

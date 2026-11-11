@@ -4,8 +4,9 @@ import { PERMISSIONS } from '#config';
 import { createFakeHost } from '../test/fakeHost';
 import { getPreloadMock } from '../test/preloadMock';
 import { renderWithIdx } from '../test/render';
+import { makeSession } from '../test/fixtures';
 import { usePrefs } from '../theme/prefs';
-import { DriftBanner, PermissionsCenter, PermissionsIntro, PermissionsWatcher, usePermissions } from './Permissions';
+import { AutomationGuardRow, DriftBanner, PermissionsCenter, PermissionsIntro, PermissionsWatcher, usePermissions } from './Permissions';
 
 type Status = 'granted' | 'denied' | 'not-asked' | 'unknown';
 /** A fake macOS: statuses in a map, `grant` flips one, nothing real is touched. */
@@ -51,6 +52,20 @@ describe('Settings ▸ Mac permissions (IDX-209)', () => {
     expect(box).not.toBeChecked();
     await user.click(box);
     expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ agentsControlMacApps: true });
+  });
+
+  it('IDX-1165: AutomationGuardRow is one SwitchRow (agentsControlMacApps), off by default, writes {agentsControlMacApps: true} once, and shows no other permission UI', async () => {
+    const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: 0 }), 'settings.set': (p) => ({ sandboxCleanupDays: 0, ...p }) });
+    const { user } = renderWithIdx(<AutomationGuardRow />, { client });
+    expect(document.querySelectorAll('[data-setting-key="agentsControlMacApps"]')).toHaveLength(1);
+    const box = await screen.findByRole('switch', { name: PERMISSIONS.automationGuard.label });
+    await waitFor(() => expect(box).not.toBeDisabled());
+    expect(box).not.toBeChecked();
+    await user.click(box);
+    await waitFor(() => expect(box).toBeChecked());
+    expect(client.calls.filter((c) => c.method === 'settings.set').map((c) => c.params)).toEqual([{ agentsControlMacApps: true }]);
+    expect(document.querySelector('[data-perm-center]')).toBeNull();
+    expect(document.querySelector('[data-perm-row]')).toBeNull();
   });
 
   it('Automation guard: a second click right after the first still turns it off (IDX-434)', async () => {
@@ -121,18 +136,34 @@ describe('Settings ▸ Mac permissions (IDX-209)', () => {
     expect(usePrefs.getState().permissionsIntroSeen).toBe(true);
   });
 
-  it('first run offers the walk once; Skip is remembered and it does not come back', async () => {
+  // IDX-1183 UX-01: the offer is a notice (no modal over the new chat, no stolen focus) and waits until a first chat exists.
+  it('first run: no modal and nothing before a first chat; after it a notice offers the walk once; Not now is remembered and it does not come back', async () => {
     fakeMac();
-    const { user } = renderWithIdx(<><PermissionsWatcher /><PermissionsIntro /></>);
-    const dlg = await screen.findByRole('dialog', { name: PERMISSIONS.setup.title });
-    await user.click(within(dlg).getByRole('button', { name: 'Skip for now' }));
-    expect(usePrefs.getState().permissionsIntroSeen).toBe(true);
+    const chat = { sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) } };
+    const a = renderWithIdx(<><PermissionsWatcher /><PermissionsIntro /></>);
+    await waitFor(() => expect(usePermissions.getState().loaded).toBe(true));
+    expect(document.querySelector('[data-perm-intro]')).toBeNull();
     expect(screen.queryByRole('dialog')).toBeNull();
+    a.unmount();
+    const { user } = renderWithIdx(<><PermissionsWatcher /><PermissionsIntro /></>, { state: chat });
+    const note = await screen.findByRole('status');
+    expect(note).toHaveTextContent(PERMISSIONS.setup.title);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await user.click(within(note).getByRole('button', { name: PERMISSIONS.setup.notNow }));
+    expect(usePrefs.getState().permissionsIntroSeen).toBe(true);
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('first run: Start on the notice opens the one-at-a-time walk', async () => {
+    fakeMac();
+    const { user } = renderWithIdx(<><PermissionsWatcher /><PermissionsIntro /></>, { state: { sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) } } });
+    await user.click(within(await screen.findByRole('status')).getByRole('button', { name: PERMISSIONS.setup.start }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent(/1 of/);
   });
 
   it('first run stays away when everything recommended is already granted', async () => {
     fakeMac({ fullDisk: 'granted', notifications: 'granted', 'files.desktop': 'granted', 'files.documents': 'granted', 'files.downloads': 'granted' });
-    renderWithIdx(<><PermissionsWatcher /><PermissionsIntro /></>);
+    renderWithIdx(<><PermissionsWatcher /><PermissionsIntro /></>, { state: { sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) } } });
     await act(async () => {});
     await waitFor(() => expect(usePermissions.getState().loaded).toBe(true));
     expect(screen.queryByRole('dialog')).toBeNull();

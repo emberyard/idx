@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { accountFor, type Connection } from '@idx/phone-core';
 import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_REMOTE, permissionModeInfo, phoneStartMode, type PhoneKind } from '@idx/protocol/config';
 import { back, go, upsertSession, useApp } from '../store';
-import { HAIRLINE, MAX_SCALE, RADIUS, SPACE, TYPE, useTheme } from '../theme';
+import { BIG, HAIRLINE, MAX_SCALE, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { RpcNote } from '../chat/RpcNote';
-import { Bar, Btn, Chip, Screen, T, s, useKeyboardUp } from '../ui';
+import { Bar, Screen, s, useKeyboardUp } from '../ui';
+import { Button, Chip, T, Textarea } from '../kit';
 
 const A = PHONE_REMOTE.app;
 const N = PHONE_REMOTE.native.copy;
@@ -66,38 +67,9 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
     <Screen testID="screen-new-chat" edges={['top', 'left', 'right']}>
       <Bar title={GLOSSARY.newChat} onBack={back} />
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView style={{ flex: 1, marginBottom: SPACE.xxl * 3 + insets.bottom }} contentContainerStyle={st.page} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
-          <TextInput style={[st.field, TYPE.body, { color: c.foreground, backgroundColor: c.card, borderColor: c.separator }]} multiline value={text} onChangeText={setText}
-            maxFontSizeMultiplier={MAX_SCALE} placeholder={A.firstMessagePlaceholder} placeholderTextColor={c['subtle-foreground']} accessibilityLabel={A.firstMessagePlaceholder} testID="first-message" />
-          <T style={[TYPE.footnote, st.cap, { color: c['muted-foreground'] }]}>{A.agent}</T>
-          <View style={st.chips} accessibilityLabel={A.agent}>
-            {agents.length === 0 ? <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{A.noAgents}</T> : agents.map((k) => (
-              <Chip key={k} on={agent === k} mark={k} label={AGENT_CHOICE_LABEL[k]} onPress={() => setKind(k)} testID={`agent-${k}`} />
-            ))}
-          </View>
-          {models.length > 0 ? (
-            <>
-              <T style={[TYPE.footnote, st.cap, { color: c['muted-foreground'] }]}>{V.model}</T>
-              <View style={st.chips} accessibilityLabel={V.model}>
-                <Chip on={model === ''} label={V.modelDefault} onPress={() => setModel('')} testID="model-default" />
-                {models.map((m) => (
-                  <Chip key={m.id} on={model === m.id} label={m.label || m.id} onPress={() => setModel(m.id)} testID={`model-${m.id}`} />
-                ))}
-              </View>
-            </>
-          ) : null}
-          <T style={[TYPE.footnote, st.cap, { color: c['muted-foreground'] }]}>{A.mode}</T>
-          <View style={st.chips} accessibilityLabel={A.mode}>
-            {NATIVE_START_MODES.map((m) => (
-              <Chip key={m} on={startMode === m} label={permissionModeInfo(m).label} onPress={() => setMode(m)} testID={`mode-${m}`} />
-            ))}
-          </View>
-          <T style={[TYPE.footnote, st.cap, { color: c['muted-foreground'] }]}>{V.templates}</T>
-          <View style={st.starters} accessibilityLabel={V.templates}>
-            {V.templatesList.map((t) => (
-              <Chip key={t.id} on={text === t.text} label={t.label} onPress={() => setText(t.text)} testID={`template-${t.id}`} />
-            ))}
-          </View>
+        <ScrollView style={{ flex: 1, marginBottom: SPACE.sm + BIG + HAIRLINE + (keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm)) }} contentContainerStyle={st.page} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
+          <Textarea style={st.field} value={text} onChangeText={setText}
+            placeholder={A.firstMessagePlaceholder} accessibilityLabel={A.firstMessagePlaceholder} testID="first-message" />
           {choices.length === 0 ? <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{A.noProjects}</T>
             : choices.length > N.projectChipMax ? (
               <>
@@ -119,10 +91,43 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
               </View>
               </>
             )}
+          {agents.length === 0 ? <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{A.noAgents}</T> : agents.length === 1 ? null : (
+            <>
+              <T style={[TYPE.footnote, st.cap, { color: c['muted-foreground'] }]}>{A.agent}</T>
+              <View style={st.chips} accessibilityLabel={A.agent}>
+                {agents.map((k) => (
+                  <Chip key={k} on={agent === k} label={AGENT_CHOICE_LABEL[k]} onPress={() => setKind(k)} testID={`agent-${k}`} />
+                ))}
+              </View>
+            </>
+          )}
+          {models.length > 0 ? (
+            <>
+              <T style={[TYPE.footnote, st.cap, { color: c['muted-foreground'] }]}>{V.model}</T>
+              <View style={st.chips} accessibilityLabel={V.model}>
+                <Chip on={model === ''} label={V.modelDefault} onPress={() => setModel('')} testID="model-default" />
+                {models.map((m) => (
+                  <Chip key={m.id} on={model === m.id} label={m.label || m.id} onPress={() => setModel(m.id)} testID={`model-${m.id}`} />
+                ))}
+              </View>
+            </>
+          ) : null}
+          <T style={[TYPE.footnote, st.cap, { color: c['muted-foreground'] }]}>{A.mode}</T>
+          <View style={st.chips} accessibilityLabel={A.mode}>
+            {NATIVE_START_MODES.map((m) => (
+              <Chip key={m} mode={m} on={startMode === m} label={permissionModeInfo(m).label} onPress={() => setMode(m)} testID={`mode-${m}`} />
+            ))}
+          </View>
+          <T style={[TYPE.footnote, st.cap, { color: c['muted-foreground'] }]}>{V.templates}</T>
+          <View style={st.starters} accessibilityLabel={V.templates}>
+            {V.templatesList.map((t) => (
+              <Chip key={t.id} on={text === t.text} label={t.label} onPress={() => setText(t.text)} testID={`template-${t.id}`} />
+            ))}
+          </View>
           {error ? <RpcNote raw={error} testID="new-chat-error" /> : null}
         </ScrollView>
         <View style={[st.bottom, { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopColor: c.separator, backgroundColor: c.background, paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }]}>
-          <Btn big kind="primary" label={busy ? A.starting : A.start} onPress={() => void start()} disabled={busy || !pid || !agent || !text.trim()} testID="start-chat" />
+          <Button size="big" variant="primary" label={busy ? A.starting : A.start} onPress={() => void start()} disabled={busy || !pid || !agent || !text.trim()} testID="start-chat" />
         </View>
       </KeyboardAvoidingView>
     </Screen>

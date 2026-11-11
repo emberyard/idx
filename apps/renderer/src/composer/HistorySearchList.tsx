@@ -1,7 +1,7 @@
 import { COMPOSER } from '#config';
 import { History } from 'lucide-react';
 import { useMemo, useRef } from 'react';
-import { Listbox, type ListboxOption, useAvailableHeight } from '../ui';
+import { Card, Listbox, type ListboxOption, useAvailableHeight } from '../ui';
 import { type HistoryHit, promptLabel } from './historySearch';
 import { size } from '@idx/tokens';
 
@@ -17,9 +17,9 @@ export function HistorySearchList({ hits, active, onActive, onPick }: { hits: re
     return { id: String(i), label, icon: <History aria-hidden />, ...(more > 0 ? { description: COMPOSER.historyMoreLines(more) } : {}) };
   }), [hits]);
   return (
-    <div ref={box} data-composer-history style={{ maxHeight }} className="bg-popover absolute inset-x-0 bottom-full z-30 mb-2 max-h-composer-max overflow-y-auto overscroll-contain rounded-xl border border-border shadow-none">
+    <Card variant="raised" padded={false} ref={box} data-composer-history style={{ maxHeight }} className="absolute inset-x-0 bottom-full z-30 mb-2 max-h-composer-max overflow-y-auto overscroll-contain shadow-menu">
       <Listbox id={HISTORY_SEARCH_ID} label={COMPOSER.historySearchLabel} options={options} activeId={options[active] ? String(active) : null}
         onActiveChange={(id) => onActive(Number(id))} onSelect={(id) => onPick(Number(id))} emptyText={COMPOSER.historySearchEmpty} />
-    </div>
+    </Card>
   );
 }

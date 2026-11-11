@@ -14,15 +14,15 @@ export function ShellFirstUse({ folder, onRun, onCancel }: { folder: string; onR
   return (
     <div ref={root} role="alertdialog" aria-labelledby="shell-first-title" aria-describedby="shell-first-detail" data-testid="shell-first-use"
       onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onCancel(); } }}
-      className="mb-2 flex items-start gap-3 rounded-xl border border-border bg-muted px-3 py-2.5 text-xs text-muted-foreground">
+      className="mb-2 flex items-start gap-3 rounded-lg border border-border bg-muted px-3 py-2.5 text-xs text-muted-foreground">
       <SquareTerminal aria-hidden className="mt-0.5 size-icon shrink-0" />
       <div className="min-w-0 flex-1">
         <p id="shell-first-title" className="font-medium text-foreground">{C.firstUseTitle}</p>
         <p id="shell-first-detail" className="mt-0.5">{C.firstUseDetail(folder)}</p>
       </div>
       <div className="flex shrink-0 items-center gap-1">
-        <Button data-run size="xs" variant="primary" onClick={onRun}>{C.firstUseRun}</Button>
-        <Button size="xs" variant="ghost-muted" onClick={onCancel}>{C.firstUseCancel}</Button>
+        <Button data-run size="sm" variant="primary" onClick={onRun}>{C.firstUseRun}</Button>
+        <Button size="sm" variant="quiet" onClick={onCancel}>{C.firstUseCancel}</Button>
       </div>
     </div>
   );

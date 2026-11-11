@@ -1,19 +1,22 @@
-import { GLOSSARY, ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, AGENT_CHOICE_LABEL, DSH_CLI, ANTIGRAVITY, CLI_CHIP, TERMINAL_START_CLIS, DEFAULT_PERMISSION_MODE, MODELS, MODE_MENU, MODE_JUDGE, PERMISSION_MODES, MODEL_MENU, MODE_RISK, CHAT_OPTIONS, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, opencodePermissionModes, grokPermissionModes, agyPermissionModes, AGY_MODES, permissionModeInfo, permissionModeDescription, unavailableModes } from '#config';
+import { CLI_READINESS, GLOSSARY, ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, AGENT_CHOICE_LABEL, DSH_CLI, ANTIGRAVITY, CLI_CHIP, TERMINAL_START_CLIS, DEFAULT_PERMISSION_MODE, MODELS, MODE_MENU, MODE_JUDGE, PERMISSION_MODES, MODEL_MENU, MODE_RISK, modeTone, CHAT_OPTIONS, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, codexPermissionModes, opencodePermissionModes, grokPermissionModes, agyPermissionModes, AGY_MODES, permissionModeInfo, permissionModeDescription, unavailableModes } from '#config';
+import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { brandIconForAgent } from '@idx/protocol/brand-icons';
 import { BrandIcon } from '../ui/BrandIcon';
-import { ChevronDown, Plus, UserRound } from 'lucide-react';
+import { ChevronDown, Lock, Plus, UserRound } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { PermissionMode, Profile } from '../host/rpc';
 import type { AgentChoice } from '#config';
 import { MeteredConfirm } from '../accounts/parts';
 import { autoLabel, planOf, useAccountMeta } from '../accounts/meta';
 import { glanceEntries } from '../accounts/info';
-import { consentedIn, isMetered, kindInfo, setProjectDefaultAccount } from '../store/profiles';
+import { useCliReadiness } from '../home/cliReadinessStore';
+import { chatCli, consentedIn, isMetered, kindInfo, setProjectDefaultAccount } from '../store/profiles';
 import { useSwitchFlow } from '../accounts/SwitchAccount';
 import { switchTargets } from '../accounts/limit';
 import { cn } from '../lib/cn';
 import { relativeAge } from '../lib/format';
-import { useActions, useIdx, useIdxStore } from '../store/context';
+import { useHostSettings } from '../settings/row';
+import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { bypassConfirmed, confirmBypass, resolveMode } from '../store/modes';
 import { useClaudeDefaults } from '../store/claudeDefaults';
 import { usePrefs } from '../theme/prefs';
@@ -28,6 +31,7 @@ import { effortControl, effortLabel, useChatOptionsState } from './ChatOptionsPi
 import { buildModelMenu, chipModel, isAutoChoice, modelChipLabel, splitLatest, useChatAgent, useChatModels, type ModelMenu, type ModelRow } from './models';
 import { modelSections, quietCount, tallyModelUse, type ModelStat } from './modelUse';
 import { modeIcon } from './modeIcons';
+import { ModeGlyph, modeClass } from '../ui/ModeGlyph';
 
 
 const chip = 'h-control-sm gap-1 px-2 text-muted-foreground';
@@ -134,7 +138,8 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
     });
   }
   const C = MODEL_MENU.copy;
-  const search = { label: C.searchLabel, placeholder: C.searchPlaceholder, empty: C.searchEmpty, rank: 'model' as const, sort: { value: sort, set: (modelListSort: typeof sort) => usePrefs.getState().update({ modelListSort }), labels: { recent: C.sortRecent, most: C.sortMost, az: C.sortAz, group: C.sortLabel } } };
+  // ticket 1183 (UX-04): the sort tabs only appear once there is a list to sort (fewer than MODEL_MENU.sortMinModels models: nothing to order).
+  const search = { label: C.searchLabel, placeholder: C.searchPlaceholder, empty: C.searchEmpty, rank: 'model' as const, ...(models.length < MODEL_MENU.sortMinModels ? {} : { sort: { value: sort, set: (modelListSort: typeof sort) => usePrefs.getState().update({ modelListSort }), labels: { recent: C.sortRecent, most: C.sortMost, az: C.sortAz, group: C.sortLabel } } }) };
   return (
     <>
     <DropdownMenu label="Model" side="top" entries={entries} search={search}
@@ -151,10 +156,13 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
         const mark = !isAutoChoice(current, menu) && row
           ? (early ? MODELS.early.tag : menu.provider === 'cursor' && billed ? MODELS.cursorGroups.billedTag : null)
           : null;
-        const title = [name, mark, said].filter(Boolean).join('. ');
+        const shownEffort = effort.kind === 'menu' && effort.levels.some((l) => l.id === options.effort) ? options.effort : undefined;
+        // ticket 1162: the chip names the real model and, when one is set, its effort.
+        const chipText = shownEffort ? `${label} · ${effortLabel(shownEffort)}` : label;
+        const title = [name, shownEffort ? C.effort(effortLabel(shownEffort)) : null, mark, said].filter(Boolean).join('. ');
         return (
           <Button {...p} aria-label={name} title={title} variant="ghost" data-picker="model" className={chipFor('model')}>
-            {compact ? null : <ChipLabel>{label}</ChipLabel>}{mark && !compact ? <span data-capability className="rounded-full bg-muted px-1.5 text-foreground">{mark}</span> : null}<ChevronDown />
+            {compact ? null : <ChipLabel>{chipText}</ChipLabel>}{mark && !compact ? <span data-capability className="rounded-full bg-muted px-1.5 text-foreground">{mark}</span> : null}<ChevronDown />
           </Button>
         );
       }} />
@@ -226,9 +234,9 @@ export const FROM_CLAUDE_SETTINGS = 'from Claude Code settings';
 
 /** ticket 98: a Gemini chat offers only the modes its CLI really has (from its own availableModes when known); ticket 504: the Chat settings popover lists the same modes. */
 export function useAllowedModes(): readonly string[] {
-  const { gemini, grok, cursor, kimi, opencode, dsh, antigravity } = useChatAgent();
+  const { gemini, grok, cursor, codex, kimi, opencode, dsh, antigravity } = useChatAgent();
   const agentModes = useIdx((s) => s.agentModes);
-  return useMemo(() => (dsh ? DSH_CLI.modes : antigravity ? agyPermissionModes() : kimi ? kimiPermissionModes() : opencode ? opencodePermissionModes() : grok ? grokPermissionModes() : cursor ? cursorPermissionModes(agentModes ?? undefined) : gemini ? geminiPermissionModes(agentModes ?? undefined) : PERMISSION_MODES.map((m) => m.id)), [gemini, grok, cursor, kimi, opencode, dsh, antigravity, agentModes]);
+  return useMemo(() => (dsh ? DSH_CLI.modes : codex ? codexPermissionModes(agentModes ?? undefined) : antigravity ? agyPermissionModes() : kimi ? kimiPermissionModes() : opencode ? opencodePermissionModes() : grok ? grokPermissionModes() : cursor ? cursorPermissionModes(agentModes ?? undefined) : gemini ? geminiPermissionModes(agentModes ?? undefined) : PERMISSION_MODES.map((m) => m.id)), [gemini, grok, cursor, codex, kimi, opencode, dsh, antigravity, agentModes]);
 }
 
 /** Order, labels and one-line descriptions come from config (sourced from the SDK's PermissionMode docs). */
@@ -241,9 +249,9 @@ export function ModePicker() {
   // ticket 63: a chat not started yet begins in Claude Code's own default mode (like the terminal); say where it came from.
   const claudeMode = useClaudeDefaults((d) => d.defaults?.permissionMode ?? null);
   const alwaysBypass = usePrefs((p) => p.alwaysBypass);
-  const { agent: memoryAgent, antigravity } = useChatAgent();
-  // ticket 734: Antigravity has its own mode wording and list, and no mode memory (a new Antigravity chat starts at Ask first).
-  const chatAgent = antigravity ? 'antigravity' as const : memoryAgent;
+  const { agent: memoryAgent, antigravity, codex } = useChatAgent();
+  // ticket 734: Antigravity has its own mode wording and list, and no mode memory (a new Antigravity chat starts at Ask first). ticket 1167: Codex dims what its gate does not allow, with the reason.
+  const chatAgent = antigravity ? 'antigravity' as const : codex ? 'codex' as const : memoryAgent;
   const agent = memoryAgent; // ticket 471: every CLI has its own mode memory (Cursor no longer shares Gemini's)
   const rememberOn = usePrefs((p) => p.rememberModeChoice);
   // ticket 330: where a blank composer's mode came from (read when the mode or the memory changes).
@@ -251,13 +259,15 @@ export function ModePicker() {
   void rememberOn;
   const fromSettings = !hasChat && !alwaysBypass && source === 'claude-settings' ? claudeMode : null;
   const [confirming, setConfirming] = useState(false);
+  const held = useHostSettings().data?.approvalBypassHeld ?? BYPASS_HELD.defaultHeld;
+  const describe = (id: PermissionMode) => permissionModeDescription(id, chatAgent, held);
   const allowed = useAllowedModes();
   const agentModes = useIdx((s) => s.agentModes);
   const store = useIdxStore();
   useEffect(() => {
     if (!hasChat && !allowed.includes(mode)) store.setState((s) => ({ draft: { ...s.draft, mode: DEFAULT_PERMISSION_MODE } }));
   }, [hasChat, allowed, mode, store]);
-  const info = { ...permissionModeInfo(mode), description: permissionModeDescription(mode, chatAgent) };
+  const info = { ...permissionModeInfo(mode), description: describe(mode) };
   const ModeIcon = modeIcon(info.icon);
   const memo = source === 'project' || source === 'last' ? ` (${MODE_MEMORY.from[source]})` : '';
   const title = `Permission mode: ${info.label}. ${info.description}${fromSettings === mode ? ` (${FROM_CLAUDE_SETTINGS})` : memo}${info.dangerous && memo ? ` ${MODE_MEMORY.bypassInherited}` : ''}`;
@@ -268,9 +278,9 @@ export function ModePicker() {
   };
   const modeRow = (m: (typeof PERMISSION_MODES)[number]): MenuEntry => ({
     kind: 'item', id: m.id, label: m.label, icon: modeIcon(m.icon),
-    description: m.id === fromSettings ? `${permissionModeDescription(m.id, chatAgent)} · ${FROM_CLAUDE_SETTINGS}` : permissionModeDescription(m.id, chatAgent),
+    tooltip: m.id === fromSettings ? `${describe(m.id)} · ${FROM_CLAUDE_SETTINGS}` : describe(m.id),
     ...(MODE_RISK.caution.includes(m.id) ? { tag: antigravity ? `${MODE_RISK.cautionTag} · ${AGY_MODES.autoTag}` : MODE_RISK.cautionTag } : {}),
-    checked: m.id === mode, caution: m.dangerous, onSelect: () => choose(m.id),
+    checked: m.id === mode, onSelect: () => choose(m.id),
   });
   const offered = (id: string) => allowed.includes(id) || id === mode;
   const extra = PERMISSION_MODES.filter((m) => (MODE_MENU.extra as readonly string[]).includes(m.id) && offered(m.id)).map(modeRow);
@@ -280,8 +290,6 @@ export function ModePicker() {
         entries={[
           ...PERMISSION_MODES.filter((m) => (MODE_MENU.primary as readonly string[]).includes(m.id) && offered(m.id)).map(modeRow),
           ...(extra.length > 0 ? [{ kind: 'item', id: 'more-modes', label: MODE_MENU.more, submenu: extra, onSelect: () => undefined } as MenuEntry] : []),
-          { kind: 'separator', id: 'judge-sep' },
-          { kind: 'item', id: MODE_JUDGE.id, label: MODE_JUDGE.label, icon: modeIcon(MODE_JUDGE.icon), description: MODE_JUDGE.description, onSelect: () => actions.openSettings('permissions') },
           // ticket 562 / ticket 711: a mode this CLI cannot do stays in the list, dimmed, with the reason (never faked, never hidden).
           ...unavailableModes(chatAgent, allowed, agentModes ?? undefined).filter((u) => u.id !== mode).map((u): MenuEntry => ({
             kind: 'item', id: u.id, label: permissionModeInfo(u.id).label, description: u.reason, disabled: true, onSelect: () => undefined,
@@ -290,8 +298,8 @@ export function ModePicker() {
           ...(antigravity && hasChat ? [{ kind: 'separator', id: 'applies-sep' } as MenuEntry, { kind: 'label', id: 'applies-next', label: AGY_MODES.appliesNext } as MenuEntry] : []),
         ]}
         trigger={(p) => (
-          <Button {...p} aria-label={`Mode: ${info.label}`} title={title} variant="ghost" data-picker="mode" className={cn(chipFor('mode'), info.dangerous && 'text-warning-foreground [&_svg]:text-warning-foreground')}>
-            <ModeIcon /><ChipLabel>{GLOSSARY.chip.mode(info.label, mode)}</ChipLabel><ChevronDown />
+          <Button {...p} aria-label={`Mode: ${info.label}`} title={title} variant="ghost" data-picker="mode" className={cn(chipFor('mode'), modeClass(mode, 'chip'))}>
+            <ModeIcon /><ChipLabel>{GLOSSARY.chip.mode(info.label, mode)}</ChipLabel>{info.step >= 3 ? <ModeGlyph mode={mode} /> : null}<ChevronDown />
           </Button>
         )} />
       <BypassConfirm open={confirming} scope="thisProject" onCancel={() => setConfirming(false)}
@@ -309,32 +317,50 @@ export function ModePicker() {
  * `terminalStart` is the ⌥⌘T Start card: a CLI that cannot start as a terminal chat yet (TERMINAL_START_CLIS) is listed with
  * "Chat view only" and cannot be picked, so the card never turns into a chat silently.
  */
-export function CliPicker({ compact = false, terminalStart = false }: { compact?: boolean; terminalStart?: boolean } = {}) {
+export function CliPicker({ compact = false, terminalStart = false, hideWhenFixed = false }: { compact?: boolean; terminalStart?: boolean; hideWhenFixed?: boolean } = {}) {
   const actions = useActions();
   const profiles = useIdx((s) => s.profiles);
   const projectId = useIdx((s) => s.activeProjectId);
   const consentFor = useIdx((s) => s.draft.consentFor ?? null);
   const chatId = useChatSessionId();
   const locked = chatId !== null;
-  const profileId = useIdx((s) => (chatId ? s.sessions[chatId]?.profileId : null) ?? s.draft.profileId);
+  const session = useIdx((s) => (chatId ? s.sessions[chatId] : undefined));
+  const draftProfileId = useIdx((s) => s.draft.profileId);
   const [confirming, setConfirming] = useState<Profile | null>(null);
-  const current = profiles.find((p) => p.id === profileId);
-  const cli: AgentChoice = current ? kindInfo(current).agent : 'claude';
+  // ticket 1157: a started chat names its own CLI (`session.kind`), never a default.
+  const { profile: current, cli } = chatCli(profiles, session, draftProfileId);
   const cliName = AGENT_CHOICE_LABEL[cli];
   const sameCli = profiles.filter((p) => kindInfo(p).agent === cli);
   const metaDetails = useAccountMeta((s) => s.details);
   const plan = current ? planOf(metaDetails[current.id]) : undefined;
   // The account name rides along only when this CLI has a second account to tell it from.
-  const label = current ? CLI_CHIP.label(cliName, sameCli.length > 1 ? current.label : undefined) : 'No CLI';
+  const label = current || locked ? CLI_CHIP.label(cliName, current && sameCli.length > 1 ? current.label : undefined) : 'No CLI';
   const choose = (p: Profile) => {
     if (isMetered(p) && !consentedIn(p, projectId) && consentFor !== p.id) { setConfirming(p); return; }
     actions.setDraftProfile(p.id);
   };
   const entries: MenuEntry[] = [];
+  const storeNotSetUp = useCliReadiness((r) => r.notSetUp);
+  // ticket 1183 (UX-03): a chat or project page never ran the New chat page's checks, so it offered CLIs that are not installed as if they worked.
+  // When the menu opens, ask the host which of the other CLIs it cannot find; those join the not-ready ones, in their own group.
+  const client = useClient();
+  const [missing, setMissing] = useState<readonly string[]>([]);
+  const providersKey = locked ? '' : [...new Set(profiles.map((p) => kindInfo(p).agent))].filter((a) => a !== current?.provider && ['gemini', 'grok', 'cursor', 'opencode'].includes(a)).join(',');
+  const checkMissing = () => {
+    if (providersKey === '') return;
+    const one = (a: string): Promise<string | null> => {
+      const done = (r: { found?: boolean } | undefined): string | null => (r?.found === false ? a : null);
+      const call = a === 'gemini' ? client.call('gemini.check', {}) : a === 'grok' ? client.call('grok.check', {}) : a === 'cursor' ? client.call('cursor.check', {}) : client.call('opencode.check', {});
+      return call.then(done, () => null);
+    };
+    void Promise.all(providersKey.split(',').map(one)).then((list) => setMissing(list.filter((x): x is string => x !== null)));
+  };
+  const notSetUp = useMemo(() => [...new Set([...storeNotSetUp, ...missing])], [storeNotSetUp, missing]);
   const defaultHere = usePrefs((s) => (projectId ? s.defaultAccountByProject[projectId] : undefined));
   const flow = useSwitchFlow(chatId);
   const canSwitch = locked && switchTargets(profiles, current).length > 0;
-  const detail = (p: Profile): string => `${metaDetails[p.id] ? autoLabel(p, metaDetails[p.id]) : kindInfo(p).label}${isMetered(p) ? ` · ${ACCOUNTS.copy.meteredBadge}` : ''}`;
+  // R2-10: a subtitle only when it adds facts: "Gemini (your setup)" under "Gemini" says nothing, so that part is dropped.
+  const detail = (p: Profile): string => [...(metaDetails[p.id] ? autoLabel(p, metaDetails[p.id]) : '').split(' · ').filter((x) => x !== '' && !/\(your setup\)$/.test(x)), isMetered(p) ? ACCOUNTS.copy.meteredBadge : ''].filter(Boolean).join(' · ');
   if (locked) {
     // ticket 288: a started chat can move to another account of the same CLI, after a warning. Always by hand.
     entries.push({ kind: 'label', id: 'switch-head', label: CAPABILITY_COPY.switch.heading });
@@ -342,15 +368,17 @@ export function CliPicker({ compact = false, terminalStart = false }: { compact?
       entries.push({ kind: 'item', id: p.id, label: p.label, description: detail(p), onSelect: () => flow.ask(p) });
     }
   } else {
+    const later: Array<{ provider: AgentChoice; name: string; list: Profile[]; missing: boolean }> = [];
     for (const provider of ['claude', 'gemini', 'antigravity', 'grok', 'cursor', 'kimi', 'opencode', 'dsh'] as const) {
       const list = profiles.filter((p) => kindInfo(p).agent === provider);
       // DeepSeek Harness (preview) is in the profile list only while its Settings switch is on, so no check is needed here.
       if (list.length === 0) continue;
-      if (entries.length > 0) entries.push({ kind: 'separator', id: `sep-${provider}` });
       const name = AGENT_CHOICE_LABEL[provider];
       const blocked = terminalStart && !TERMINAL_START_CLIS[provider];
       // One account: the row is the CLI itself. Several: the CLI is a heading and each account a row under it.
       if (list.length > 1) entries.push({ kind: 'label', id: `head-${provider}`, label: name, glyph: <BrandIcon id={provider} size="icon-sm" /> });
+      // ticket 1183 (UX-03): a CLI that is not ready is not a choice: it goes to its own group below, where a row opens setup.
+      if ((notSetUp as readonly string[]).includes(provider) && !list.some((p) => p.id === current?.id)) { later.push({ provider, name, list, missing: missing.includes(provider) }); continue; }
       for (const p of list) {
         const rest = [
           p.label !== name && list.length === 1 ? p.label : null,
@@ -360,12 +388,26 @@ export function CliPicker({ compact = false, terminalStart = false }: { compact?
           provider === 'dsh' ? DSH_CLI.previewWarning : null,
         ].filter(Boolean).join(' · ');
         entries.push({
-          kind: 'item', id: p.id, label: list.length === 1 ? name : p.label, glyph: <BrandIcon id={provider} size="icon-sm" />, checked: p.id === profileId,
-          ...(provider === 'dsh' ? { tag: DSH_CLI.previewLabel } : {}),
+          kind: 'item', id: p.id, label: list.length === 1 ? name : p.label, glyph: <BrandIcon id={provider} size="icon-sm" />, checked: p.id === current?.id,
+          ...(provider === 'dsh' ? { tag: DSH_CLI.previewLabel } : (notSetUp as readonly string[]).includes(provider) && p.id !== current?.id ? { tag: CLI_READINESS.notSetUpTag } : {}),
           ...(blocked ? { disabled: true, tag: CLI_CHIP.chatViewOnlyTag, description: CLI_CHIP.chatViewOnly(name) } : { description: rest }),
           onSelect: () => choose(p),
         });
       }
+    }
+    const openSetUp = () => (projectId ? actions.openSettings('profiles') : useCliReadiness.getState().requestCards());
+    if (later.length > 0 && !terminalStart) {
+      entries.push({ kind: 'separator', id: 'not-ready-sep' });
+      const allMissing = later.every((g) => g.missing);
+      entries.push({ kind: 'label', id: 'not-ready', label: allMissing ? CLI_READINESS.notInstalledGroup : CLI_READINESS.notSetUpGroup });
+      for (const g of later) {
+        entries.push({ kind: 'item', id: `not-ready:${g.provider}`, label: g.name, glyph: <BrandIcon id={g.provider} size="icon-sm" />, description: g.missing ? CLI_READINESS.notInstalledRowHint(g.name) : CLI_READINESS.notSetUpRowHint(g.name), onSelect: openSetUp });
+      }
+    }
+    // ticket 1162: the "Not set up" line left the New chat page; it is here and in Settings ▸ Accounts.
+    if (notSetUp.length > 0 && !terminalStart) {
+      entries.push({ kind: 'separator', id: 'not-set-up-sep' });
+      entries.push({ kind: 'item', id: 'not-set-up-open', label: CLI_READINESS.setUp, onSelect: openSetUp });
     }
     // ticket 288: pin the chosen account as this project's default for new chats (never a pay-per-token one).
     if (projectId && current && !terminalStart) {
@@ -384,17 +426,20 @@ export function CliPicker({ compact = false, terminalStart = false }: { compact?
   const glance = current ? glanceEntries({ accounts: profiles, details: metaDetails, usage: metaUsage, defaultId: null, now: Date.now(), metered: isMetered }).find((e) => e.id === current.id) : undefined;
   const glanceBits = glance ? [glance.billing !== CAPABILITY_COPY.billing.varies ? glance.billing : undefined, glance.headroom !== ACCOUNTS.info.glance.notReported ? glance.headroom : undefined, glance.sharesWith ? ACCOUNTS.info.glance.sharesWith(glance.sharesWith) : undefined].filter(Boolean) : [];
   const accountBit = current ? `${current.label}${plan ? ` · ${plan}` : ''}${glanceBits.length ? ` · ${glanceBits.join(' · ')}` : ''}` : '';
+  // ticket 1162: in a started chat whose CLI cannot change, the chip is gone (the header names the CLI). One that can move to another account stays.
+  if (hideWhenFixed && locked && !canSwitch) return <>{flow.dialogs}</>;
   const title = `${cliName}${accountBit ? ` (${accountBit})` : ''}${agyNote}${metered ? ` (${ACCOUNTS.copy.meteredBadge.toLowerCase()})` : ''}${locked ? `. ${CLI_CHIP.fixed(cliName)} ${canSwitch ? CLI_CHIP.fixedMovable : CLI_CHIP.fixedNoAccounts}` : ''}`;
   return (
     <>
-      <DropdownMenu label={CLI_CHIP.menuLabel} side="top" entries={entries}
+      <DropdownMenu label={CLI_CHIP.menuLabel} side="top" entries={entries} onOpenChange={(o) => { if (o) checkMissing(); }}
         trigger={(p) => (
           <Button {...p} disabled={locked && !canSwitch} title={title}
             aria-label={`${CLI_CHIP.ariaPrefix}: ${label}`} variant="ghost" data-picker="profile" data-cli={cli} data-metered={metered || undefined} data-locked={locked || undefined}
-            className={cn(chipFor('profile'), metered && 'text-warning-foreground [&_svg]:text-warning-foreground')}>
+            // ticket 1157: a fixed CLI is read at full strength (the disabled fade failed contrast) with a lock, not grey text.
+            className={cn(chipFor('profile'), locked && !canSwitch && 'disabled:opacity-100', metered && 'text-foreground [&_svg]:text-foreground')}>
             {/* ticket 813: the account chip carries that account's company mark (ticket 793 kept a terminal glyph here, which hid the mark). A compact slab drops the name; a started chat keeps it. */}
-            {current ? <BrandIcon id={cli} size="icon-sm" tone={metered ? 'mono' : 'auto'} className={cn(metered && 'text-warning-foreground')} /> : <UserRound />}
-            {compact ? null : <ChipLabel>{label}</ChipLabel>}{locked && !canSwitch ? null : <ChevronDown />}
+            {current ? <BrandIcon id={cli} size="icon-sm" tone={metered ? 'mono' : 'auto'} className={cn(metered && 'text-foreground')} /> : <UserRound />}
+            {compact ? null : <ChipLabel>{label}</ChipLabel>}{locked && !canSwitch ? <Lock data-testid="cli-locked-icon" aria-hidden /> : <ChevronDown />}
           </Button>
         )} />
       {flow.dialogs}

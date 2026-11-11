@@ -3,7 +3,9 @@ import { firstPending } from '@idx/phone-core';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import type { Connection } from './connection';
 import { listenForAlertTaps, registerServiceWorker, setBadge } from './alerts';
-import { badgeCount, catchUpSince, onProject, onProjectRemoved, onSessionEvent, restoreLists, setChat, setHome, usePhone } from './store';
+import { badgeCount, catchUpSince, keepLists, onProject, onProjectRemoved, onSessionEvent, restoreLists, setChat, setHome, usePhone } from './store';
+import { putPr } from './ship';
+import { PendingAllowHost } from './parts/Approve';
 import { ScreenBoundary } from './parts/ScreenBoundary';
 import { TabBar } from './parts/TabBar';
 import { ProjectsScreen } from './screens/Projects';
@@ -18,6 +20,8 @@ import { SettingsScreen } from './screens/Settings';
 import { UsageScreen } from './screens/Usage';
 import { captureShare } from './share';
 import { applyTheme, loadV2, useV2 } from './v2';
+import { ButtonLink, Notice } from './kit';
+import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 
 export const ConnContext = createContext<Connection | null>(null);
 export function useConn(): Connection {
@@ -119,6 +123,8 @@ export async function loadWaiting(conn: Connection, ids: readonly string[]): Pro
     for (const id of Object.keys(waiting)) if (!ids.includes(id)) delete waiting[id];
     return { waiting };
   });
+  const s = usePhone.getState();
+  keepLists({ projects: s.projects, sessions: Object.values(s.sessions), attention: s.attention, profiles: s.profiles });
 }
 
 /** IDX-674 P0: one chat's latest finished answer (the result card). */
@@ -153,13 +159,13 @@ function Banner({ route }: { route: Route }) {
   const a = PHONE_REMOTE.app;
   if (conn === 'unpaired') {
     return (
-      <div className="banner banner-error" role="alert" data-testid="phone-unpaired">
+      <Notice banner variant="error" role="alert" data-testid="phone-unpaired">
         <p>{a.unpaired}</p>
-        <a className="btn btn-secondary" href="/pair">{a.pairAgain}</a>
-      </div>
+        <ButtonLink start href="/pair">{PHONE_WORDS.buttons.pairAgain}</ButtonLink>
+      </Notice>
     );
   }
-  return <div className="banner" role="status" data-testid="phone-offline">{conn === 'connecting' ? a.connecting : a.offline}</div>;
+  return <Notice banner role="status" data-testid="phone-offline">{conn === 'connecting' ? a.connecting : a.offline}</Notice>;
 }
 
 /** IDX-624: the phone app. Every screen reads the store; the connection keeps it current (events) and reloads after a reconnect. */
@@ -179,6 +185,8 @@ export function App({ conn }: { conn: Connection }) {
       conn.on('snooze.changed', (p) => usePhone.setState({ snoozes: p.items })),
       conn.on('project.changed', (p) => onProject(p.project)),
       conn.on('project.removed', (p) => onProjectRemoved(p.id)),
+      // IDX-1166: the Mac pushes a chat's pull request and checks when they change; the phone never polls.
+      conn.on('pr', (p) => putPr(p.sessionId, { pr: p.pr, checks: p.checks, loaded: true, unavailable: p.unavailable })),
     ];
     // IDX-624 S2: waking up (visible again, back from the bfcache, network back) checks the socket and replaces a frozen one.
     const wake = () => { if (document.visibilityState === 'visible') void conn.resume(); };
@@ -234,6 +242,7 @@ export function App({ conn }: { conn: Connection }) {
   const tab = route.name === 'home' || route.name === 'projects' ? route.name : null;
   return (
     <ConnContext.Provider value={conn}>
+      <PendingAllowHost />
       <Banner route={route} />
       {/* IDX-922: one odd answer from the Mac breaks one screen, with a way out, never the whole app. Keyed so a new route starts clean. */}
       <ScreenBoundary key={hrefOf(route)}>{screen}</ScreenBoundary>

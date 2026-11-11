@@ -2,7 +2,7 @@ import type { IntelService } from './intel/intel-service.js';
 import { emptyActivity } from './usage/usage-activity.js';
 import type { RulesService } from './rules/rules-service.js';
 import type { LayeredDefaultsService } from './rules/layered-defaults-service.js';
-import { ACCOUNTS, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, DSH_CLI, finishedLab, HOST_BIND_ADDRESS, PHONE_REMOTE, PROTOCOL_VERSION, SEARCH, UNITS } from '@idx/protocol/config';
+import { ACCOUNTS, CODEX_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, DSH_CLI, finishedLab, HOST_BIND_ADDRESS, PHONE_REMOTE, PROTOCOL_VERSION, SEARCH, UNITS } from '@idx/protocol/config';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
@@ -13,6 +13,8 @@ import type { GeminiCliService } from './gemini/gemini-cli-service.js';
 import type { GrokCliService } from './grok/grok-cli-service.js';
 import type { CursorCliService } from './cursor/cursor-cli-service.js';
 import type { KimiCliService } from './kimi/kimi-cli-service.js';
+import type { CodexCliService } from './codex/codex-cli-service.js';
+import type { CodexSafetyService } from './codex/codex-safety.js';
 import type { OpenCodeCliService } from './opencode/opencode-cli-service.js';
 import { openCodeConfigPath, readCustomProviders, saveCustomProvider } from '@idx/adapter-opencode';
 import type { DshCliService } from './dsh/dsh-cli-service.js';
@@ -57,6 +59,8 @@ import type { BgAgentsService } from './bgagents/bg-agents-service.js';
 import type { CompareService } from './compare/compare-service.js';
 import type { WorktreeService } from './worktree/worktree-service.js';
 import type { LinksService } from './links/links-service.js';
+import type { GitService } from './git/git-service.js';
+import type { PrService } from './links/pr-service.js';
 import type { SyncCheckService } from './sync/sync-check-service.js';
 import { sdkVersions } from './util/package-versions.js';
 import { statSync } from 'node:fs';
@@ -86,6 +90,10 @@ export interface HostServices {
   cursorCli?: CursorCliService | undefined;
   /** IDX-969 (optional so older test wiring keeps compiling; startHost always passes it). */
   kimiCli?: KimiCliService | undefined;
+  /** IDX-1167 (optional like the others). */
+  codexCli?: CodexCliService | undefined;
+  /** IDX-1167: the Codex gate (Labs switch, recorded live check, allow rules, MCP tools). */
+  codexSafety?: CodexSafetyService | undefined;
   /** IDX-970 (optional so older test wiring keeps compiling; startHost always passes it). */
   opencodeCli?: OpenCodeCliService | undefined;
   /** IDX-971 (optional like the others). */
@@ -138,6 +146,9 @@ export interface HostServices {
   compare?: CompareService | undefined;
   /** IDX-726 / IDX-627: Jira and the chat's PR (Labs). */
   links?: LinksService | undefined;
+  /** IDX-1166 lane C: commit, push and pull request from the chat (optional so older test wiring keeps compiling; startHost always passes them). */
+  git?: GitService | undefined;
+  pr?: PrService | undefined;
   /** IDX-708 (optional so older test wiring keeps compiling; startHost always passes it). */
   labs?: LabsService | undefined;
   /** Ticket 521: Log health and a chat's timeline (read-only). */
@@ -188,7 +199,7 @@ export function registerCoreHandlers(
   const safety = (): SafetyPrefsService => { if (!s.safety) throw new RpcError(RpcErrorCode.Conflict, 'Safety settings are not available'); return s.safety; };
   // IDX-699: what keeps the Mac awake now; main asks once after it connects, then follows `power.keepAwake`.
   server.handle('power.keepAwake', () => s.keepAwake?.snapshot() ?? { chats: 0, jobs: 0, mode: 'never' as const });
-  server.handle('safety.get', () => safety().get());
+  server.handle('safety.get', () => ({ ...safety().get(), bypassHeld: s.settings.get().approvalBypassHeld ?? [] }));
   server.handle('safety.set', (p) => safety().set(p));
   server.handle('safety.import', (p) => safety().import(p));
   // IDX-708: Settings ▸ Labs. Without the service (old test wiring) the list is empty: every feature reads Off.
@@ -267,6 +278,7 @@ export function registerCoreHandlers(
     if (!s.usage) throw new RpcError(RpcErrorCode.Conflict, 'The usage ledger is not available');
     return s.usage.exportActivity(p);
   });
+  server.handle('schedule.list', () => ({ items: s.sessions.scheduleList() }));
   server.handle('usage.samples', (p) => s.usageSamples?.list(p) ?? []);
   server.handle('supervisor.list', () => s.supervisor?.list() ?? { enabled: false, watching: 0, checkedAt: null, chats: [] });
   // IDX-732: the time ledger (same switch as the usage ledger; local only, ids and times).
@@ -380,7 +392,7 @@ export function registerCoreHandlers(
   });
   // IDX-78: usage per account (last known), the per-account model list for the picker, the custom endpoint Check.
   server.handle('account.usage', () => s.accounts?.usage() ?? []);
-  server.handle('account.details', () => s.profiles.list().flatMap((a) => {
+  server.handle('account.details', () => s.profiles.listPublic().flatMap((a) => {
     const details = s.accounts?.details(a.id);
     return details ? [{ accountId: a.id, details }] : [];
   }));
@@ -435,6 +447,28 @@ export function registerCoreHandlers(
   server.handle('jira.tag', (p) => links().tag(p.sessionId, p.key));
   server.handle('jira.chat', (p) => s.links?.chat(p.sessionId) ?? null);
   server.handle('pr.status', (p) => s.links?.prStatus(p.sessionId) ?? null);
+  // IDX-1166 (wave 5 lane C): commit, push, open a pull request and send failed checks back. Every git and gh command is checked by the allow-list first.
+  const gitSvc = (): GitService => { if (!s.git) throw new RpcError(RpcErrorCode.Conflict, 'Git is not available'); return s.git; };
+  const prSvc = (): PrService => { if (!s.pr) throw new RpcError(RpcErrorCode.Conflict, 'Pull requests are not available'); return s.pr; };
+  server.handle('git.status', (p) => gitSvc().status(p.sessionId));
+  server.handle('git.commitPlan', (p) => gitSvc().commitPlan(p.sessionId));
+  server.handle('git.commit', (p) => gitSvc().commit(p));
+  server.handle('git.undoCommit', async (p) => { await gitSvc().undoCommit(p.sessionId, p.sha); return {}; });
+  server.handle('git.renameBranch', (p) => gitSvc().renameBranch(p.sessionId, p.name));
+  server.handle('pr.plan', (p) => prSvc().plan(p.sessionId));
+  server.handle('pr.create', (p) => prSvc().create(p));
+  server.handle('pr.checks', (p) => prSvc().checks(p.sessionId));
+  server.handle('pr.failureReport', (p) => prSvc().failureReport(p.sessionId));
+  // IDX-1183 UX-48: the review comments waiting to be sent go in the same message as the failing checks (one send, not two).
+  server.handle('pr.sendFailure', async (p) => {
+    const ids = p.withComments ?? [];
+    const extra = ids.length > 0 ? s.sessions.review.draftsText(p.sessionId, ids) : undefined;
+    const sent = await prSvc().sendFailure(p.sessionId, p.confirmThird === true, extra);
+    if (ids.length > 0) s.sessions.review.markDraftsSent(p.sessionId, ids, sent.messageId);
+    return sent;
+  });
+  server.handle('pr.rerunFailed', async (p) => { await prSvc().rerunFailed(p.sessionId); return {}; });
+  server.handle('pr.shipHold', (p) => { prSvc().shipHold(p.sessionId, p.on); return {}; });
   // IDX-236: Background agents (Labs). Off answers an empty list and runs nothing.
   const noBg = { enabled: false, state: 'off' as const, agents: [], dropped: 0, claudePath: null, readAt: null };
   server.handle('bgAgents.list', () => s.bgAgents?.list() ?? noBg);
@@ -562,7 +596,7 @@ export function registerCoreHandlers(
     return ok;
   });
   server.handle('session.jobTail', (p) => s.sessions.jobTail(p.id, p.taskId));
-  server.handle('session.answerPermission', (p) => s.sessions.answerPermission(p.id, p.permissionId, p.decision, { message: p.message, answers: p.answers, mode: p.mode, elicitation: p.elicitation }));
+  server.handle('session.answerPermission', (p) => s.sessions.answerPermission(p.id, p.permissionId, p.decision, { message: p.message, answers: p.answers, mode: p.mode, elicitation: p.elicitation, via: p.via ?? 'mac', phoneName: p.phoneName, phonePath: p.phonePath }));
   server.handle('session.setModel', (p) => s.sessions.setModel(p.id, p.model));
   server.handle('session.setMode', (p) => s.sessions.setMode(p.id, p.mode));
   server.handle('session.rename', (p) => s.sessions.rename(p.id, p.title));
@@ -578,7 +612,14 @@ export function registerCoreHandlers(
   server.handle('session.models', (p) => s.sessions.models(p.sessionId, p.profileId));
   // Per-turn diffs from host snapshots; a turn without them is NotFound (the UI hides "Open diff").
   server.handle('session.diff', (p) => s.sessions.diff(p.sessionId, p.messageId));
-  server.handle('session.revert', (p) => s.sessions.revert(p.sessionId, p.messageId, p.path, p.hunk));
+  server.handle('session.revert', (p) => s.sessions.revert(p.sessionId, p.messageId, p.path, p.hunk, { scope: p.scope, hunkHash: p.hunkHash }));
+  // IDX-1166 (wave 5 lane B): review of what the agent changed.
+  server.handle('session.revertUndo', (p) => s.sessions.review.revertUndo(p));
+  server.handle('session.changes', (p) => s.sessions.review.changes(p));
+  server.handle('review.get', (p) => s.sessions.review.get(p.sessionId));
+  server.handle('review.accept', (p) => { s.sessions.review.accept(p); return {}; });
+  server.handle('review.comment', (p) => s.sessions.review.comment(p));
+  server.handle('review.sendComments', (p) => s.sessions.review.sendComments(p));
   server.handle('mcp.status', (p) => s.sessions.mcpStatus(p.sessionId));
   server.handle('session.contextMap', (p) => s.sessions.contextMap(p.sessionId));
   server.handle('session.contextChanges', (p) => s.contextChanges?.view(p.sessionId) ?? null);
@@ -592,6 +633,7 @@ export function registerCoreHandlers(
   server.handle('session.search', (p) => { const base = s.sessions.search(p.query, p.limit); return s.outside && !s.recall?.enabled() ? s.outside.withHits(p.query, base, p.limit ?? SEARCH.defaultLimit) : base; });
   const recall = (): RecallService => { if (!s.recall) throw new RpcError(RpcErrorCode.Conflict, 'Past chats are not available'); return s.recall; };
   server.handle('recall.search', (p) => recall().search(p));
+  server.handle('recall.recent', (p) => recall().recent(p));
   server.handle('recall.read', (p) => recall().read(p));
   server.handle('recall.status', () => recall().status());
   server.handle('recall.rebuild', () => recall().rebuild());
@@ -657,6 +699,7 @@ export function registerCoreHandlers(
     if (has('grokPath')) s.grokCli.invalidate();
     if (has('cursorPath')) s.cursorCli?.invalidate();
     if (has('kimiPath')) s.kimiCli?.invalidate();
+    if (has('codexPath')) s.codexCli?.invalidate();
     if (has('kimiEnabled')) s.profiles.syncKimi(true);
     if (has('opencodePath')) s.opencodeCli?.invalidate();
     if (has('opencodeEnabled')) s.profiles.syncOpenCode(true);
@@ -687,6 +730,24 @@ export function registerCoreHandlers(
     // IDX-458: the built-in Grok account; only the presence of a saved login or XAI_API_KEY is looked at, never its content.
     const profileEnv = await s.profiles.resolveEnv(ACCOUNTS.defaultIds.grok).catch(() => ({}));
     return s.grokCli.check({ ignoreSetting: p.ignoreSetting, profileEnv });
+  });
+  // IDX-1167: read only; starts nothing.
+  server.handle('codex.safety', () => {
+    if (!s.codexSafety) throw new Error('The Codex gate is not available in this host');
+    return s.codexSafety.state();
+  });
+  // IDX-1167: THE OWNER'S LIVE CHECK. Records `codexVerified` only when the named Ask first Codex chat really had a write raise an IDX approval.
+  server.handle('codex.verify', (p) => {
+    if (!s.codexSafety) throw new Error('The Codex gate is not available in this host');
+    return s.codexSafety.recordVerified(p.sessionId);
+  });
+  server.handle('codex.check', async (p) => {
+    if (s.labs && s.labs.state(CODEX_CLI.labId) === 'off') return { found: false, tried: [], error: CODEX_CLI.gate.off }; // IDX-1167: Off = Codex is not looked for
+    // IDX-1167: the built-in Codex account unless asked. `--version` and `codex login status` only: never a login.
+    const id = p.profileId ?? ACCOUNTS.defaultIds.codex;
+    const profileEnv = id ? await s.profiles.resolveEnv(id).catch(() => ({})) : {};
+    if (!s.codexCli) return { found: false, tried: [], error: CODEX_CLI.notFoundMessage };
+    return s.codexCli.check({ ignoreSetting: p.ignoreSetting, profileEnv });
   });
   server.handle('kimi.check', async (p) => {
     // IDX-969: the built-in Kimi account unless asked. `--version` and a presence check only: never a login.

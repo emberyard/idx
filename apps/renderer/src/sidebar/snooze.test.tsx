@@ -92,6 +92,7 @@ describe('snooze in the sidebar', () => {
   it('the row menu offers Put away with the five choices; 1 hour asks the host for now + 1 hour and offers Undo', async () => {
     const { user, client } = renderWithIdx(<Sidebar />, { state: base(three()) });
     fireEvent.contextMenu(screen.getByRole('button', { name: /Chat b/ }));
+    await user.click(screen.getByRole('menuitem', { name: 'More' }));
     await user.click(screen.getByRole('menuitem', { name: PUT_AWAY.copy.menu }));
     for (const label of [PUT_AWAY.copy.untilReply, '1 hour', 'This evening', 'Tomorrow morning', 'Pick a time…']) {
       expect(await screen.findByRole('menuitem', { name: label })).toBeInTheDocument();
@@ -111,11 +112,13 @@ describe('snooze in the sidebar', () => {
   it('Until it replies sends a null time; Pick a time opens a dialog that refuses the past and sends the picked time', async () => {
     const { user, client } = renderWithIdx(<><Sidebar /><SnoozePickerForTest /></>, { state: base(three()) });
     fireEvent.contextMenu(screen.getByRole('button', { name: /Chat a(?!ctions)/ }));
+    await user.click(screen.getByRole('menuitem', { name: 'More' }));
     await user.click(screen.getByRole('menuitem', { name: PUT_AWAY.copy.menu }));
     await user.click(await screen.findByRole('menuitem', { name: PUT_AWAY.copy.untilReply }));
     expect(client.calls.find((c) => c.method === 'snooze.set')?.params).toEqual({ sessionId: 'a', wakeAt: null });
 
     fireEvent.contextMenu(screen.getByRole('button', { name: /Chat b/ }));
+    await user.click(screen.getByRole('menuitem', { name: 'More' }));
     await user.click(screen.getByRole('menuitem', { name: PUT_AWAY.copy.menu }));
     await user.click(await screen.findByRole('menuitem', { name: /Pick a time/ }));
     const input = document.querySelector<HTMLInputElement>('[data-snooze-time]')!;
@@ -151,10 +154,11 @@ describe('snooze in the sidebar', () => {
     expect(screen.getByRole('button', { name: new RegExp(PUT_AWAY.copy.row(1)) })).toBeInTheDocument();
   });
 
-  it('a chat that needs you stays in its list while put away (Needs you always overrides)', () => {
+  it('a chat that needs you is in the Needs you group, not in its list, while put away (Needs you always overrides)', () => {
     const sessions = { a: s('a', { createdAt: now - 1000, status: 'needs_you' }), b: s('b', { createdAt: now - 2000 }) };
     renderWithIdx(<Sidebar />, { state: base(sessions, { snoozes: { a: z('a'), b: z('b') }, attention: [makeAttention({ sessionId: 'a', projectId: 'p1', kind: 'permission' })] }) });
-    expect(rows()).toEqual(['a']);
+    expect(rows()).toEqual([]); // IDX-1183: listed once, in the Needs you group
+    expect(screen.getByTestId('needs-you-group')).toHaveTextContent('Chat a');
     expect(screen.getByRole('button', { name: new RegExp(PUT_AWAY.copy.row(1)) })).toBeInTheDocument();
   });
 
@@ -164,13 +168,14 @@ describe('snooze in the sidebar', () => {
     expect(document.querySelector('[data-glyph="unread"]')).toBeNull(); // the fold is closed and the other chat has no reply
     act(() => store.setState({ snoozes: {} })); // the host woke it
     expect(rows()).toEqual(['a', 'b']);
-    expect(document.querySelector('[data-chat-row="b"] [data-glyph="unread"]')).not.toBeNull(); // it came back with the New reply dot
+    expect(document.querySelector('[data-chat-row="b"] [data-glyph="done"]')).not.toBeNull(); // it came back with the New reply dot
   });
 
   it('a put-away chat offers Bring back (not Put away) in its menu', async () => {
     const { user, client } = renderWithIdx(<Sidebar />, { state: base(three(), { snoozes: { b: z('b') } }) });
     await user.click(screen.getByRole('button', { name: new RegExp(PUT_AWAY.copy.row(1)) }));
     fireEvent.contextMenu(screen.getByRole('button', { name: /Chat b/ }));
+    await user.click(screen.getByRole('menuitem', { name: 'More' }));
     expect(screen.queryByRole('menuitem', { name: PUT_AWAY.copy.menu })).toBeNull();
     await user.click(screen.getByRole('menuitem', { name: PUT_AWAY.copy.back }));
     expect(client.calls.find((c) => c.method === 'snooze.wake')?.params).toEqual({ sessionId: 'b', quiet: true });

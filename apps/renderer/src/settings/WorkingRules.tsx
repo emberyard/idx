@@ -1,12 +1,12 @@
 import { WORKING_RULES } from '#config';
 import type { HostSettings, WorkingRuleView, WorkingRulesState } from '@idx/protocol/schemas';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, Ellipsis } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
-import { AsyncBoundary, Badge, Button, Dialog, DropdownMenu, SkeletonList, Switch, toast } from '../ui';
-import { LayeredDefaults } from './LayeredDefaults';
-import { Card, Row } from './parts';
+import { AsyncBoundary, Button, Dialog, DialogFooter, DropdownMenu, IconButton, SkeletonList, Switch, Textarea, toast } from '../ui';
+import { KeySwitchRow } from './KeySwitchRow';
+import { Section, SettingRow } from './row';
 
 type Override = { on?: boolean | undefined; text?: string | undefined };
 type Record_ = Record<string, Override>;
@@ -21,13 +21,19 @@ function patchFor(settings: HostSettings, scope: string, change: (rec: Record_) 
   return { workingRulesByProject: all };
 }
 
-/** Settings ▸ Working rules (ticket 547): the standing instructions sent to every chat, per rule on/off and text, for all projects or one. */
-export function WorkingRules() {
+/**
+ * Settings ▸ Rules & memory ▸ Working rules (ticket 547, rows: 1165): the standing instructions sent to every chat. One switch for the pack, "Applies to"
+ * (every project or one), then one row per rule (switch, ⋯ Edit text…, a dot and a reset slot while it differs). The heading ⋯ holds "Reset all rules".
+ * `scope` may be handed in (the page shares it with Templates and instructions); alone, the component keeps its own.
+ */
+export function WorkingRules({ scope: scopeProp, onScope }: { scope?: string; onScope?: (s: string) => void } = {}) {
   const C = WORKING_RULES;
   const client = useClient();
   const all = useIdx((s) => s.projects);
   const projects = useMemo(() => Object.values(all).filter((p) => !p.archived).sort((a, b) => b.lastOpenedAt - a.lastOpenedAt), [all]);
-  const [scope, setScope] = useState(USER);
+  const [ownScope, setOwnScope] = useState(USER);
+  const scope = scopeProp ?? ownScope;
+  const setScope = (v: string) => { setOwnScope(v); onScope?.(v); };
   const [confirmAll, setConfirmAll] = useState(false);
   const state = useAsync<WorkingRulesState>(() => client.call('rules.get', scope === USER ? {} : { projectId: scope }), [scope]);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
@@ -54,72 +60,63 @@ export function WorkingRules() {
 
   const d = state.data;
   const rules = d?.rules ?? [];
+  const anyChanged = rules.some((r) => r.edited || r.on !== r.defaultOn);
+  const picker = (
+    <DropdownMenu label={C.scopeLabel} align="end"
+      entries={[{ kind: 'item', id: USER, label: C.scopeUser, checked: scope === USER, onSelect: () => setScope(USER) },
+        ...projects.map((p) => ({ kind: 'item' as const, id: p.id, label: p.name, checked: scope === p.id, onSelect: () => setScope(p.id) }))]}
+      trigger={(p) => <Button {...p} variant="secondary" size="sm" aria-label={`${C.scopeLabel}: ${scopeName}`}><span className="max-w-48 truncate">{scopeName}</span><ChevronDown /></Button>} />
+  );
   return (
-    <div className="flex flex-col gap-3">
-      <p className="text-sm text-muted-foreground">{C.intro}</p>
-      <Card>
-        <Row label={C.masterLabel} description={C.masterHelp}>
-          <Switch aria-label={C.masterLabel} checked={d?.enabled ?? true} disabled={!d}
-            onChange={(e) => void save((r) => r, { workingRulesEnabled: e.target.checked })} />
-        </Row>
-        <Row label={C.scopeLabel} description={scope === USER ? undefined : C.projectHelp}>
-          <DropdownMenu label={C.scopeLabel} align="end"
-            entries={[{ kind: 'item', id: USER, label: C.scopeUser, checked: scope === USER, onSelect: () => setScope(USER) },
-              ...projects.map((p) => ({ kind: 'item' as const, id: p.id, label: p.name, checked: scope === p.id, onSelect: () => setScope(p.id) }))]}
-            trigger={(p) => <Button {...p} variant="outline" size="sm" aria-label={`${C.scopeLabel}: ${scopeName}`}><span className="max-w-48 truncate">{scopeName}</span><ChevronDown /></Button>} />
-        </Row>
-      </Card>
-      <AsyncBoundary status={state.status} error={state.error} isEmpty={false} onRetry={state.retry} errorTitle="Working rules didn't load" empty={null}
-        skeleton={<SkeletonList rows={4} label="Loading working rules" />}>
-        <div className="flex flex-col gap-3">
-          {rules.map((r) => <RuleCard key={r.id} rule={r} disabled={!d?.enabled}
-            onToggle={(on) => void setRule(r.id, (o) => ({ ...o, on }))}
-            onText={(text) => void setRule(r.id, (o) => {
-              const { text: _drop, ...rest } = o;
-              return text === '' || text === r.defaultText ? rest : { ...rest, text };
-            })}
-            onReset={() => void save((rec) => { delete rec[r.id]; return rec; })} />)}
+    <>
+      <Section name={C.section} title={C.section}
+        more={<span className="flex flex-wrap items-center justify-between gap-2"><span className="min-w-0 flex-1"><span className="block">{C.intro}</span>{scope === USER ? null : <span className="block">{C.projectHelp}</span>}</span><span className="flex items-center gap-2"><span>{C.scopeLabel}</span>{picker}</span></span>}
+        menu={[{ kind: 'item', id: 'reset-all-rules', label: 'Reset all rules', disabled: !anyChanged, onSelect: () => setConfirmAll(true) }]}>
+        <KeySwitchRow k="workingRulesEnabled" checked={d?.enabled ?? true} disabled={!d} onChange={(v) => void save((r) => r, { workingRulesEnabled: v })} />
+        <div data-setting-key="workingRules">
+          <AsyncBoundary status={state.status} error={state.error} isEmpty={false} onRetry={state.retry} errorTitle="Working rules didn't load" empty={null}
+            skeleton={<SkeletonList rows={4} label="Loading working rules" />}>
+            {rules.map((r) => <RuleRow key={r.id} rule={r} disabled={!d?.enabled}
+              onToggle={(on) => void setRule(r.id, (o) => ({ ...o, on }))}
+              onText={(text) => void setRule(r.id, (o) => {
+                const { text: _drop, ...rest } = o;
+                return text === '' || text === r.defaultText ? rest : { ...rest, text };
+              })}
+              onReset={() => void save((rec) => { delete rec[r.id]; return rec; })} />)}
+          </AsyncBoundary>
         </div>
-        {rules.some((r) => r.edited || r.on !== r.defaultOn) ? <div><Button variant="outline" size="sm" onClick={() => setConfirmAll(true)}>{C.resetAll}</Button></div> : null}
-      </AsyncBoundary>
-      <LayeredDefaults projectId={scope === USER ? undefined : scope} />
+      </Section>
       <Dialog open={confirmAll} onOpenChange={setConfirmAll} title={C.resetAll} description={C.resetAllConfirm}>
-        <div className="flex justify-end gap-2 p-4">
+        <DialogFooter>
           <Button variant="ghost" onClick={() => setConfirmAll(false)}>Cancel</Button>
           <Button onClick={() => { setConfirmAll(false); void save(() => ({})); }}>{C.resetAll}</Button>
-        </div>
+        </DialogFooter>
       </Dialog>
-    </div>
+    </>
   );
 }
 
-function RuleCard({ rule, disabled, onToggle, onText, onReset }: { rule: WorkingRuleView; disabled: boolean; onToggle: (on: boolean) => void; onText: (text: string) => void; onReset: () => void }) {
+function RuleRow({ rule, disabled, onToggle, onText, onReset }: { rule: WorkingRuleView; disabled: boolean; onToggle: (on: boolean) => void; onText: (text: string) => void; onReset: () => void }) {
   const C = WORKING_RULES;
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(rule.text);
   useEffect(() => setDraft(rule.text), [rule.text]);
   const pristine = !rule.edited && rule.on === rule.defaultOn;
   return (
-    <Card>
-      <div data-rule-id={rule.id} className="flex flex-col gap-2 p-4">
-        <div className="flex items-start gap-3">
-          <div className="min-w-0 flex-1">
-            <p className="flex items-center gap-2 text-sm font-medium">{rule.title}<Badge tone={rule.source === 'built-in' ? 'neutral' : 'primary'}>{C.sourceLabel[rule.source]}</Badge></p>
-            <p className="text-xs break-words text-muted-foreground">{rule.summary}</p>
-          </div>
-          <Switch aria-label={`${C.ruleOnLabel}: ${rule.title}`} checked={rule.on} disabled={disabled} onChange={(e) => onToggle(e.target.checked)} />
-        </div>
-        <div className="flex items-center gap-2">
-          <Button size="xs" variant="ghost-muted" aria-expanded={open} aria-label={`${C.editLabel}: ${rule.title}`} onClick={() => setOpen(!open)}>{C.editLabel}<ChevronDown /></Button>
-          {pristine ? null : <Button size="xs" variant="ghost-muted" aria-label={`${C.resetRule}: ${rule.title}`} onClick={onReset}>{C.resetRule}</Button>}
-        </div>
-        {open ? (
-          <textarea aria-label={`${C.editLabel}: ${rule.title}`} rows={6} maxLength={C.textMaxChars} value={draft} disabled={disabled}
+    <div data-rule-id={rule.id} data-setting-item={rule.id} className="border-b border-border/70 last:border-b-0">
+      <SettingRow label={rule.title} legacyHelp={rule.summary} changed={!pristine} defaultLabel={rule.edited ? C.sourceLabel['built-in'] : rule.defaultOn ? 'On' : 'Off'} onReset={onReset}
+        below={open ? (
+          <Textarea variant="code" aria-label={`${C.editLabel}: ${rule.title}`} rows={6} maxLength={C.textMaxChars} value={draft} disabled={disabled}
             onChange={(e) => setDraft(e.target.value)}
-            onBlur={() => { const t = draft.trim(); if (t !== rule.text.trim()) onText(t); }}
-            className="w-full resize-y rounded-lg border border-field-border bg-background px-2.5 py-2 font-mono text-xs text-foreground shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-(--idx-effect-disabled-opacity)" />
-        ) : null}
-      </div>
-    </Card>
+            onBlur={() => { const t = draft.trim(); if (t !== rule.text.trim()) onText(t); }} />
+        ) : undefined}>
+        {rule.source === 'built-in' ? null : <span className="type-meta text-muted-foreground">{C.sourceLabel[rule.source]}</span>}
+        {/* ticket 1183 r2: the menu sits before the switch, so every rule's switch is on the same right edge as the master switch. */}
+        <DropdownMenu label={`${rule.title} menu`} align="end"
+          entries={[{ kind: 'item', id: 'edit', label: `${C.editLabel}…`, onSelect: () => setOpen(!open) }]}
+          trigger={(p) => <IconButton {...p} label={`${rule.title}: more`} size="xs" variant="quiet"><Ellipsis aria-hidden /></IconButton>} />
+        <Switch aria-label={`${C.ruleOnLabel}: ${rule.title}`} checked={rule.on} disabled={disabled} onChange={(e) => onToggle(e.target.checked)} />
+      </SettingRow>
+    </div>
   );
 }

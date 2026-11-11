@@ -1,0 +1,31 @@
+{
+  "why": "IDX-1154: these test files check how the app looks or is worded (class names, exact copy, CSS text, source scans for style), not whether it works. They still run on every pull request in the `appearance` job and report red or green, but they are not part of `gate`, so a visual change can merge without a repair round. Move a file out of this list when it is rewritten to check behaviour through stable handles.",
+  "files": [
+    "apps/renderer/src/ui/Toast.test.tsx",
+    "apps/renderer/src/ui/focus.test.tsx",
+    "apps/renderer/src/chat/TranscriptRhythm.test.tsx",
+    "apps/renderer/src/composer/chipMatrix.test.tsx",
+    "apps/renderer/src/chat/Transcript.test.tsx",
+    "apps/renderer/src/chat/ContextChangesSection.test.tsx",
+    "apps/renderer/src/ui/basic.test.tsx",
+    "apps/renderer/src/chat/ContextMapView.test.tsx",
+    "apps/renderer/src/chat/NeverHide.test.tsx",
+    "apps/renderer/src/lib/colourClasses.test.ts",
+    "apps/renderer/src/settings/ApprovalSettings.test.tsx",
+    "apps/renderer/src/chat/FailedStepLive.test.tsx",
+    "apps/renderer/src/chat/RestartedRow.test.tsx",
+    "apps/renderer/src/palette/Archived.test.tsx",
+    "apps/renderer/src/sidebar/ProjectName.test.tsx",
+    "apps/renderer/src/chat/StreamingStable.test.tsx",
+    "apps/renderer/src/ui/AsyncBoundaryDelay.test.tsx",
+    "apps/renderer/src/lib/noInlineOpenIn.test.ts",
+    "apps/renderer/src/keys/tooltipKeys.test.ts",
+    "apps/renderer/src/glossary.test.ts",
+    "apps/renderer/src/ui/Loader.test.tsx",
+    "apps/phone/src/surface.test.ts",
+    "apps/phone/src/header.test.tsx",
+    "apps/phone/src/motion.test.tsx",
+    "apps/phone/src/honest.test.tsx",
+    "packages/tokens/test/css.test.ts"
+  ]
+}

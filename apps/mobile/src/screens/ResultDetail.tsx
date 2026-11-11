@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { nextAction, type Connection } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
 import type { ChatResult } from '@idx/protocol/schemas';
 import { back, go, useApp } from '../store';
 import { HAIRLINE, SPACE, TYPE, useTheme } from '../theme';
-import { Bar, Btn, EmptyState, Group, Screen, SectionTitle, SkeletonRows, T } from '../ui';
+import { Bar, Group, Screen, SectionTitle } from '../ui';
+import { Badge, Button, EmptyState, Skeleton, T, TextButton } from '../kit';
 
 const A = PHONE_REMOTE.app;
 const R = PHONE_REMOTE.v2.result;
@@ -31,7 +32,7 @@ export function ResultDetailScreen({ conn, id }: { conn: Connection; id: string 
     return (
       <Screen testID="screen-result">
         <Bar title={A.result} onBack={back} />
-        <SkeletonRows testID="result-loading" />
+        <Skeleton testID="result-loading" />
       </Screen>
     );
   }
@@ -57,7 +58,7 @@ export function ResultDetailScreen({ conn, id }: { conn: Connection; id: string 
       </Group>
     )
   );
-  const fileTone = (add: number, del: number) => (del === 0 && add > 0 ? c.success : add === 0 && del > 0 ? c.error : c.foreground);
+  const fileTone = (add: number, del: number) => (del === 0 && add > 0 ? c['ok-text'] : add === 0 && del > 0 ? c['danger-text'] : c.foreground);
   const shownFiles = filesOpen ? result.files.list : result.files.list.slice(0, R.filesShown);
   const hiddenFiles = result.files.list.length - shownFiles.length;
   return (
@@ -77,10 +78,7 @@ export function ResultDetailScreen({ conn, id }: { conn: Connection; id: string 
             {d.checks.length === 0 ? <T style={[TYPE.subhead, st.pad, { color: c['muted-foreground'] }]} testID="result-checks-none">{R.checksNone}</T> : (
               <View style={st.chips} testID="result-checks">
                 {d.checks.map((ch) => (
-                  <View key={ch.id} style={[st.chip, { borderColor: ch.ok ? c.success : c.error, backgroundColor: c.card }]} testID={`check-${ch.id}`}>
-                    <T style={[TYPE.footnote, { color: ch.ok ? c.success : c['error-foreground'] }]}>{ch.ok ? R.checkPassed : R.checkFailed}</T>
-                    <T style={[TYPE.footnote, { color: c.foreground }]}>{ch.label}</T>
-                  </View>
+                  <Badge key={ch.id} tone={ch.ok ? 'ok' : 'danger'} text={`${ch.ok ? R.checkPassed : R.checkFailed} ${ch.label}`} testID={`check-${ch.id}`} />
                 ))}
               </View>
             )}
@@ -93,14 +91,12 @@ export function ResultDetailScreen({ conn, id }: { conn: Connection; id: string 
               {shownFiles.map((f, i) => (
                 <View key={f.path} style={[st.file, i > 0 ? { borderTopWidth: HAIRLINE, borderTopColor: c.separator } : null]}>
                   <T style={[TYPE.code, st.path, { color: fileTone(f.add, f.del) }]} numberOfLines={1} ellipsizeMode="middle">{f.path}</T>
-                  <T style={[TYPE.footnote, { color: f.add > 0 ? c.success : c['muted-foreground'] }]}>+{f.add}</T>
-                  <T style={[TYPE.footnote, { color: f.del > 0 ? c.error : c['muted-foreground'] }]}>−{f.del}</T>
+                  <T style={[TYPE.footnote, { color: f.add > 0 ? c['ok-text'] : c['muted-foreground'] }]}>+{f.add}</T>
+                  <T style={[TYPE.footnote, { color: f.del > 0 ? c['danger-text'] : c['muted-foreground'] }]}>−{f.del}</T>
                 </View>
               ))}
               {hiddenFiles > 0 ? (
-                <Pressable accessibilityRole="button" onPress={() => setFilesOpen(true)} testID="result-files-more" style={st.line}>
-                  <T style={[TYPE.subhead, { color: c.link }]}>{R.moreFiles(hiddenFiles)}</T>
-                </Pressable>
+                <View style={st.line}><TextButton label={R.moreFiles(hiddenFiles)} onPress={() => setFilesOpen(true)} testID="result-files-more" /></View>
               ) : null}
             </Group>
           </>
@@ -110,8 +106,8 @@ export function ResultDetailScreen({ conn, id }: { conn: Connection; id: string 
           <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>
             {next.kind === 'reply' ? R.nextReply(next.question) : next.kind === 'review' ? R.nextReview : R.nextDone}
           </T>
-          {next.kind === 'reply' ? <Btn big kind="primary" label={R.actionReply} onPress={() => go({ name: 'chat', id })} testID="result-reply" /> : null}
-          {next.kind === 'review' ? <Btn big kind="primary" label={R.actionReview} onPress={() => go({ name: 'chat', id })} testID="result-review" /> : null}
+          {next.kind === 'reply' ? <Button size="big" variant="primary" label={R.actionReply} onPress={() => go({ name: 'chat', id })} testID="result-reply" /> : null}
+          {next.kind === 'review' ? <Button size="big" variant="primary" label={R.actionReview} onPress={() => go({ name: 'chat', id })} testID="result-review" /> : null}
         </View>
       </ScrollView>
     </Screen>
@@ -123,7 +119,6 @@ const st = StyleSheet.create({
   pad: { marginHorizontal: SPACE.lg, marginTop: SPACE.sm },
   line: { paddingHorizontal: SPACE.lg, paddingVertical: SPACE.md },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.sm, marginHorizontal: SPACE.lg },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, minHeight: SPACE.xxl, paddingHorizontal: SPACE.md, borderRadius: SPACE.lg, borderWidth: HAIRLINE },
   file: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.lg, paddingVertical: SPACE.md },
   path: { flex: 1 },
   next: { margin: SPACE.lg, gap: SPACE.sm },

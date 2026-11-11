@@ -1,6 +1,6 @@
 import { DETAILS, shortcutCollisions } from '#config';
-import { act, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, fireEvent, screen, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import type { Message, Part } from '../host/rpc';
 import { makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -187,7 +187,13 @@ describe('IDX-528: header clarity', () => {
     detailsMemory.open('s1', A); detailsMemory.pin('s1', A); detailsMemory.open('s1', B);
     renderWithIdx(<DetailsView projectId="p1" />, { state: state(turn([task('toolu_B', 'completed')])) });
     expect(screen.getAllByTestId('preview-marker')).toHaveLength(1);
-    expect(screen.getAllByRole('tab').some((t) => t.getAttribute('title')?.includes(DETAILS.copy.previewHint))).toBe(true);
+    const preview = screen.getAllByRole('tab').find((t) => t.querySelector('[data-testid="preview-marker"]'));
+    expect(preview).toBeTruthy();
+    vi.useFakeTimers();
+    fireEvent.pointerEnter(preview!.parentElement!);
+    act(() => { vi.advanceTimersByTime(600); });
+    expect(screen.getByRole('tooltip')).toHaveTextContent(DETAILS.copy.previewHint);
+    vi.useRealTimers();
     expect(screen.getByRole('button', { name: DETAILS.copy.pinTab })).toBeInTheDocument();
     expect(DETAILS.copy.pinTab).toBe('Keep open');
   });

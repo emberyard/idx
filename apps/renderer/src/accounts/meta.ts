@@ -87,7 +87,7 @@ export function topWindow(u: AccountUsage | undefined, now = Date.now()): UsageW
 export const usageWarns = (w: UsageWindowShape | undefined): boolean => w?.percent !== undefined && w.percent >= ACCOUNTS.usage.warnAtPercent;
 
 /**
- * ticket 754: the one displayed percent. Stored points are already rounded by `usagePercent` on the way in;
+ * ticket 754: the one displayed percent. Stored points are already rounded-sm by `usagePercent` on the way in;
  * this applies that same function again so a surface can never invent its own rounding.
  */
 export function displayUsagePercent(points: number | undefined): number | undefined {

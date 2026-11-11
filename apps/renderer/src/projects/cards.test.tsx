@@ -69,13 +69,13 @@ describe('Projects page cards (IDX-706)', () => {
     const row = (id: string) => document.querySelector(`[data-projects-row="${id}"]`) as HTMLElement;
     await waitFor(() => expect(row('p1')).toHaveTextContent('Idx: a cockpit for coding CLIs'));
     expect(row('p1')).toHaveTextContent('emberyard/idx · main');
-    expect(row('p1').querySelector('[data-project-state]')).toHaveTextContent('Active');
+    expect(row('p1').querySelector('[data-project-state]')).not.toHaveTextContent('Active'); // IDX-1183 r2: only another state is written
     expect(row('p2').querySelector('[data-project-state]')).toHaveTextContent('Dormant');
     expect(within(row('p2')).getByRole('button', { name: 'Suggest archive: old-site' })).toBeInTheDocument();
     expect(within(row('p3')).queryByRole('button', { name: /Suggest archive/ })).toBeNull();
     expect(row('p3').querySelector('[data-project-unsaved]')).toHaveTextContent('Unsaved work');
     expect(row('p3').querySelector('[data-project-unsaved]')).toHaveAttribute('title', '4 changed files not committed');
-    expect(row('p3')).toHaveTextContent(PROJECT_CARDS.copy.noDescription);
+    expect(row('p3')).not.toHaveTextContent(PROJECT_CARDS.copy.noDescription); // IDX-1183 r2: no filler line
     expect(row('p4')).toHaveTextContent(PROJECT_CARDS.copy.reading);
     expect(row('p4').querySelector('[data-project-state]')).toBeNull(); // no state claim before the folder was read
     expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(expect.arrayContaining([PROJECT_CARDS.copy.column, PROJECT_CARDS.copy.stateColumn]));
@@ -102,7 +102,7 @@ describe('Projects page cards (IDX-706)', () => {
   it('a host that cannot answer leaves the page working without cards', async () => {
     const client = createFakeHost({ 'project.cards': () => { throw new Error('down'); } });
     renderWithIdx(<ProjectsPage />, { client, state: { ...ready, projects: { p1: projects.p1 }, sessions: {} } });
-    expect(await screen.findByText('idx')).toBeInTheDocument();
+    expect((await screen.findAllByText('idx')).length).toBeGreaterThan(0);
     expect(document.querySelector('[data-projects-row="p1"]')).toHaveTextContent('Reading…');
   });
 });
@@ -112,9 +112,9 @@ describe('Sidebar project hover (IDX-706)', () => {
     const client = createFakeHost({ 'project.cards': () => ({ cards: [card(), card({ projectId: 'p2', computedAt: null })], refreshing: 0 }) });
     renderWithIdx(<Sidebar />, { client, state: { ...ready, projects: { p1: projects.p1, p2: projects.p2 }, sessions: {}, activeProjectId: null, windowProjectIds: ['p1', 'p2'] } });
     const p1 = () => document.querySelector('[data-project-row="p1"] [data-project-open]') as HTMLElement;
-    await waitFor(() => expect(p1().getAttribute('title')).toContain('Idx: a cockpit for coding CLIs'));
-    expect(p1().getAttribute('title')).toContain('Active: last activity 2d ago');
-    expect(p1().getAttribute('title')?.startsWith('idx: click to open, drag to reorder')).toBe(true);
-    expect((document.querySelector('[data-project-row="p2"] [data-project-open]') as HTMLElement).getAttribute('title')).toBe('old-site: click to open, drag to reorder');
+    await waitFor(() => expect(p1().getAttribute('aria-description')).toContain('Idx: a cockpit for coding CLIs'));
+    expect(p1().getAttribute('aria-description')).toContain('Active: last activity 2d ago');
+    expect(p1().getAttribute('aria-description')?.startsWith('idx: click to show or hide its chats, drag to reorder')).toBe(true);
+    expect((document.querySelector('[data-project-row="p2"] [data-project-open]') as HTMLElement).getAttribute('aria-description')).toBe('old-site: click to show or hide its chats, drag to reorder');
   });
 });

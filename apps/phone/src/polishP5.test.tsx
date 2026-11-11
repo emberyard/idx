@@ -1,0 +1,176 @@
+import { cleanup, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Attention, Message, Permission, Project, Session } from '@idx/protocol/schemas';
+import { ConnContext } from './app';
+import type { Connection } from './connection';
+import { Home } from './screens/Home';
+import { ChatScreen, QUIET_AFTER_MS, turnSteps, workingLine } from './screens/Chat';
+import { numberLines } from './screens/Changes';
+import { BrandIcon, elapsed, shortModel } from './parts/ui';
+import { NO_SAFETY, setHome, usePhone } from './store';
+
+/** IDX-1180 (polish P5): the phone web app's Inbox shows every waiting request most urgent first, a chat docks its request above the message box, a running chat has a live line, a diff has numbers, marks are one colour. */
+const now = Date.now();
+const project = { id: 'p1', name: 'idx', path: '/work/idx', kind: 'folder' } as unknown as Project;
+const session = (id: string, over: Partial<Session> = {}): Session => ({
+  id, projectId: 'p1', profileId: 'a', kind: 'claude', title: `Chat ${id}`, status: 'needs_you', createdAt: 1, updatedAt: 1, lastEventAt: now - 60_000, pinned: false, archived: false, ...over,
+} as Session);
+const att = (sessionId: string, since: number): Attention => ({ sessionId, projectId: 'p1', kind: 'permission', since });
+const perm = (id: string, sid: string, level: 'safe' | 'caution' | 'serious' | null, over: Partial<Permission> = {}): Permission =>
+  ({ id, sessionId: sid, ts: 1, tool: 'Bash', title: `Ask ${id}`, input: { command: `run ${id}` }, description: `run ${id}`, ...(level ? { risk: { level, reason: `Why ${id}` } } : {}), isQuestion: false, allowAlways: true, ...over } as unknown as Permission);
+const conn = { call: vi.fn(async () => ({})), retryNow: vi.fn() } as unknown as Connection;
+const withConn = (ui: React.ReactElement) => render(<ConnContext.Provider value={conn}>{ui}</ConnContext.Provider>);
+
+afterEach(() => { cleanup(); window.location.hash = ''; usePhone.setState({ conn: 'connecting', safety: NO_SAFETY, waiting: {}, chats: {} }); });
+
+describe('Inbox: every waiting request, most urgent first', () => {
+  const seed = () => {
+    setHome({ projects: [project], sessions: [session('a'), session('b'), session('c'), session('d'), session('e'), session('f')], attention: [att('a', 1), att('b', 2), att('c', 3), att('d', 4), att('e', 5), att('f', 6)], profiles: [] }, now);
+    usePhone.setState({
+      conn: 'online', loadedAt: now, fromCache: false,
+      waiting: {
+        a: perm('a', 'a', 'safe'), b: perm('b', 'b', 'caution'), c: perm('c', 'c', 'serious'),
+        d: perm('d', 'd', null, { isQuestion: true, tool: 'AskUserQuestion', title: 'Which crop?', input: { questions: [{ question: 'Which crop should I use?', options: [{ label: 'Centre', description: 'Always the middle' }, { label: 'Face aware' }, { label: 'Top' }, { label: 'Left' }], multiSelect: false }] } }),
+        e: perm('e', 'e', 'safe'), f: perm('f', 'f', 'caution'),
+      },
+    });
+  };
+  it('shows all six cards (no "5 more waiting"), with Deny then the primary button and no Later until a swipe', () => {
+    seed();
+    withConn(<Home />);
+    const cards = screen.getAllByTestId('needs-card');
+    expect(cards).toHaveLength(6);
+    expect(screen.queryByTestId('needs-more')).toBeNull();
+    expect(screen.queryByTestId('later')).toBeNull();
+    for (const c of cards) {
+      const buttons = [...c.querySelectorAll('button')].map((b) => b.getAttribute('data-testid'));
+      expect(buttons[buttons.length - 1]).toMatch(/^(allow|review|open)$/);
+      if (buttons.includes('deny')) expect(buttons[buttons.length - 2]).toBe('deny');
+    }
+  });
+  it('puts the serious request first, then medium, then the question, then low; the oldest first inside a group', () => {
+    seed();
+    withConn(<Home />);
+    const order = screen.getAllByTestId('needs-card').map((c) => c.getAttribute('data-risk'));
+    expect(order).toEqual(['high', 'medium', 'medium', 'question', 'low', 'low']);
+  });
+  it('a question card says the question and its first three options, and counts the rest', () => {
+    seed();
+    withConn(<Home />);
+    const q = screen.getAllByTestId('needs-card').find((c) => c.getAttribute('data-risk') === 'question')!;
+    expect(within(q).getByText('Which crop should I use?')).toBeInTheDocument();
+    const options = within(q).getByTestId('needs-options');
+    expect(options.textContent).toContain('Centre');
+    expect(options.textContent).toContain('Face aware');
+    expect(options.textContent).toContain('Top');
+    expect(options.textContent).toContain('+1 more');
+    expect(within(q).getByTestId('open')).toHaveTextContent('Answer');
+  });
+  it('a request card does not print the chat name next to the request, and shows the command on one line', () => {
+    seed();
+    withConn(<Home />);
+    const c = screen.getAllByTestId('needs-card').find((x) => x.getAttribute('data-risk') === 'high')!;
+    expect(c.textContent).not.toContain('Chat c');
+    expect(c.textContent).toContain('run c');
+    expect(c.textContent).not.toContain('Why c');
+  });
+  it('one waiting request docks its buttons (solo)', () => {
+    setHome({ projects: [project], sessions: [session('a')], attention: [att('a', 1)], profiles: [] }, now);
+    usePhone.setState({ conn: 'online', loadedAt: now, fromCache: false, waiting: { a: perm('a', 'a', 'caution') } });
+    withConn(<Home />);
+    expect(document.querySelector('.cards-solo .actions-row')).not.toBeNull();
+  });
+});
+
+describe('Working rows and unread flags', () => {
+  it('a working chat shows the loader (not a dot), a display model name and no word "Working" in its row', () => {
+    setHome({ projects: [project], sessions: [session('w', { status: 'working', model: 'claude-sonnet-4-5-20250929', lastEventAt: now - 40_000, preview: 'Reading the schema' })], attention: [], profiles: [] }, now);
+    usePhone.setState({ conn: 'online', loadedAt: now, fromCache: false });
+    withConn(<Home />);
+    const row = screen.getByTestId('running').querySelector('li')!;
+    expect(row.querySelector('[data-testid="loader"]')).not.toBeNull();
+    expect(row.querySelector('.dot-working')).toBeNull();
+    expect(row.textContent).toContain('Sonnet 4.5');
+    expect(row.textContent).not.toContain('claude-sonnet');
+    expect(row.textContent).not.toMatch(/Working/);
+  });
+  it('an unread done chat has its flag at the right edge, after the text, not a dot before it', () => {
+    setHome({ projects: [project], sessions: [session('u', { status: 'idle' })], attention: [{ sessionId: 'u', projectId: 'p1', kind: 'done', since: now - 120_000 } as Attention], profiles: [] }, now);
+    usePhone.setState({ conn: 'online', loadedAt: now, fromCache: false });
+    withConn(<Home />);
+    const row = screen.getByTestId('done-row');
+    expect(row.querySelector('.row-dot')).toBeNull();
+    const flag = row.querySelector('.row-flag')!;
+    expect(flag).not.toBeNull();
+    expect(row.firstElementChild?.classList.contains('row-main')).toBe(true);
+    expect(flag.compareDocumentPosition(row.querySelector('.row-main')!) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+  });
+});
+
+describe('model names, clocks and marks', () => {
+  it('a model id is shown as a name a person reads', () => {
+    expect(shortModel('claude-sonnet-4-5-20250929')).toBe('Sonnet 4.5');
+    expect(shortModel('gemini-2.5-pro')).toBe('Gemini 2.5 Pro');
+    expect(shortModel('claude-sonnet')).toBe('Sonnet');
+    expect(shortModel(undefined)).toBeNull();
+  });
+  it('elapsed time has one form: 42s, 4m 07s, 16m, 1h 05m, 2d 3h', () => {
+    expect(elapsed(42_000)).toBe('42s');
+    expect(elapsed(247_000)).toBe('4m 07s');
+    expect(elapsed(16 * 60_000)).toBe('16m');
+    expect(elapsed(65 * 60_000)).toBe('1h 05m');
+    expect(elapsed((2 * 24 + 3) * 3_600_000)).toBe('2d 3h');
+  });
+  it('a CLI mark is one colour: the ink around it, never the vendor colours', () => {
+    const { container } = render(<BrandIcon id="gemini" />);
+    const svg = container.querySelector('svg')!;
+    expect(svg.getAttribute('data-brand-tone')).toBe('mono');
+    expect(svg.getAttribute('fill')).toBe('currentColor');
+    expect(svg.querySelector('[fill], linearGradient, radialGradient')).toBeNull();
+  });
+});
+
+describe('the live line', () => {
+  const msgs = (lastAt: number): Message[] => [
+    { id: 'u', sessionId: 's', role: 'user', ts: now - 247_000, parts: [{ type: 'text', text: 'go' }] },
+    { id: 'a', sessionId: 's', role: 'assistant', ts: lastAt, parts: [{ type: 'tool_use', id: 't1', name: 'Read', input: { file_path: 'src/a.ts' } }, { type: 'tool_use', id: 't2', name: 'Bash', input: { command: 'pnpm test' } }] },
+  ] as Message[];
+  it('names the step, the elapsed time and (only after 30 s of quiet) how long it was quiet, joined with single " · "', () => {
+    expect(workingLine(msgs(now - 5_000), now, now - 5_000)).toBe('Ran pnpm test · 4m 07s');
+    expect(workingLine(msgs(now - 5_000), now, now - QUIET_AFTER_MS)).toBe('Ran pnpm test · 4m 07s · quiet 1m 00s');
+    expect(workingLine(msgs(now - 5_000), now)).not.toMatch(/ {2}/);
+  });
+  it('lists the turn\'s steps on demand', () => {
+    expect(turnSteps(msgs(now - 5_000)).map((x) => x.title)).toEqual(['Read a.ts', 'Ran pnpm test']);
+  });
+  it('a running chat renders the line and its step list behind a tap', () => {
+    const s = session('r', { status: 'working' });
+    usePhone.setState({ conn: 'online', projects: [project], sessions: { r: s }, attention: [], profiles: [], chats: { r: { messages: msgs(now - 5_000), pending: [], streaming: {}, loaded: true } }, loadedAt: now, waiting: {} });
+    withConn(<ChatScreen id="r" />);
+    expect(screen.getByTestId('working')).toHaveTextContent('Ran pnpm test');
+    expect(screen.getByTestId('live-steps').querySelectorAll('li')).toHaveLength(2);
+  });
+});
+
+describe('a waiting request docks above the message box', () => {
+  it('is outside the scrolling thread and before the message box', () => {
+    const s = session('r', { status: 'needs_you' });
+    usePhone.setState({ conn: 'online', projects: [project], sessions: { r: s }, attention: [att('r', 1)], profiles: [], chats: { r: { messages: [], pending: [perm('x', 'r', 'caution')], streaming: {}, loaded: true } }, loadedAt: now, waiting: {} });
+    withConn(<ChatScreen id="r" />);
+    const dock = screen.getByTestId('approval-dock');
+    expect(screen.getByTestId('thread').contains(dock)).toBe(false);
+    const composer = screen.getByTestId('composer').closest('form')!;
+    expect(dock.compareDocumentPosition(composer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(dock).getByTestId('allow')).toBeInTheDocument();
+  });
+});
+
+describe('diff line numbers', () => {
+  it('numbers lines from the hunk header: context and added by their new number, deleted by their old one', () => {
+    const rows = numberLines(['@@ -10,3 +20,4 @@', ' keep', '-gone', '+new a', '+new b']);
+    expect(rows.map((r) => [r.kind, r.no])).toEqual([['hunk', null], ['ctx', 20], ['del', 11], ['add', 21], ['add', 22]]);
+  });
+  it('a line with no header before it carries no number rather than a wrong one', () => {
+    expect(numberLines(['+x', ' y']).map((r) => r.no)).toEqual([null, null]);
+  });
+});

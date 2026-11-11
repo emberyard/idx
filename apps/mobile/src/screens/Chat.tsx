@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { allowPath, chatV2On, repairReplays, isReachabilityError, pxFromEnd, questionsOf, queueSend, requestDetail, stepTitle, sticksToEnd, type Connection } from '@idx/phone-core';
 import { GLOSSARY, PERMISSION_ANSWER, PHONE_CHAT_V2, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
@@ -12,7 +12,9 @@ import { UndoToast, useArmedAction } from '../safeAllow';
 import { back, go, useApp } from '../store';
 import { HAIRLINE, HIT, MAX_SCALE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { RpcNote } from '../chat/RpcNote';
-import { Bar, Btn, Chevron, Screen, T, s, statusWord, useKeyboardUp } from '../ui';
+import { BarPrChip, ShipCard, useChatPr } from '../chat/ShipCard';
+import { Bar, Screen, s, statusWord, useKeyboardUp } from '../ui';
+import { Button, Chevron, Loader, Press, T, Textarea } from '../kit';
 import { ChatV2 } from './ChatV2';
 import { CodeBlock, Prose, splitFences } from './ChatParts';
 
@@ -59,6 +61,7 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
   }, [messages]);
   const streaming = Object.values(chat?.streaming ?? {}).filter((t) => t.trim());
   const working = online && session?.status === 'working'; // IDX-942: not shown as live while the Mac is unreachable
+  useChatPr(conn, id, !!working);
   const sendEnabled = !sending && !!text.trim();
   const offline = !online;
 
@@ -100,7 +103,7 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
   return (
     <Screen testID="screen-chat" edges={['top', 'left', 'right']}>
       <Bar title={session?.title || GLOSSARY.newChat} subtitle={[project?.name, session ? statusWord(session.status) : null].filter(Boolean).join(' · ')}
-        onBack={back} />
+        onBack={back} action={<BarPrChip id={id} />} />
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView ref={scroller} style={s.fill} contentContainerStyle={st.thread} keyboardDismissMode="interactive"
           scrollEventThrottle={32}
@@ -118,38 +121,38 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
           {Object.entries(chat?.streaming ?? {}).filter(([, t]) => t.trim()).map(([id, t]) => <View key={id} style={st.agent}><Prose text={t} /></View>)}
           {working && streaming.length === 0 ? (
             <View style={st.working} testID="chat-working">
-              <ActivityIndicator size="small" color={c['muted-foreground']} />
+              <Loader />
               <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{A.working}</T>
             </View>
           ) : null}
           {(chat?.pending ?? []).map((p) => <PermissionCard key={p.id} p={p} sessionId={id} conn={conn} />)}
+          <ShipCard id={id} conn={conn} working={!!working} />
         </ScrollView>
         {showJump ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={PHONE_CHAT_V2.copy.jumpLatest} testID="jump-latest"
+          <Press label={PHONE_CHAT_V2.copy.jumpLatest} testID="jump-latest" hitSlop={0}
             onPress={() => { stick.current = true; setShowJump(false); scroller.current?.scrollToEnd({ animated: true }); }}
             style={[st.jump, { backgroundColor: c.card, borderColor: c.separator }]}>
             <Chevron color={c.foreground} dir="down" size={SPACE.md} />
             <T style={[TYPE.footnote, { color: c.foreground }]}>{PHONE_CHAT_V2.copy.jumpLatest}</T>
-          </Pressable>
+          </Press>
         ) : null}
         <View style={[st.composer, { borderTopColor: c.separator, backgroundColor: c.background, paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }]}>
           {offline ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="offline-reason">{queued.length > 0 ? PHONE_CHAT_V2.copy.queuedSend : PHONE_CHAT_V2.copy.macUnreachable}</T> : null}
           {error ? <RpcNote raw={error} /> : null}
           <View style={st.composerRow}>
-            <TextInput style={[st.input, TYPE.body, { color: c.foreground, backgroundColor: c.card, borderColor: c.separator }]} multiline value={text} onChangeText={setText}
-              maxFontSizeMultiplier={MAX_SCALE} placeholder={A.messagePlaceholder} placeholderTextColor={c['subtle-foreground']} accessibilityLabel={A.messagePlaceholder} testID="composer" />
+            <Textarea style={st.input} value={text} onChangeText={setText}
+              placeholder={A.messagePlaceholder} accessibilityLabel={A.messagePlaceholder} testID="composer" />
             {working ? (
-              <Pressable accessibilityRole="button" accessibilityLabel={A.stop} onPress={stop} testID="stop" hitSlop={SPACE.xs}
-                style={({ pressed }) => [st.round, { backgroundColor: c['error-surface'] }, pressed ? s.pressed : null]}>
-                <View style={[st.stopSquare, { backgroundColor: c['error-foreground'] }]} />
-              </Pressable>
+              <Press label={A.stop} onPress={stop} testID="stop" style={[st.round, { backgroundColor: c.muted }]}>
+                <View style={[st.stopSquare, { backgroundColor: c.foreground }]} />
+              </Press>
             ) : null}
-            <Pressable accessibilityRole="button" accessibilityLabel={offline ? PHONE_CHAT_V2.copy.macUnreachable : A.send} accessibilityState={{ disabled: !sendEnabled }} disabled={!sendEnabled} onPress={() => void send()} testID="send" hitSlop={SPACE.xs}
-              style={({ pressed }) => [offline ? st.reason : st.round, { backgroundColor: sendEnabled ? c.accent : c.muted }, pressed ? s.pressed : null]}>
+            <Press label={offline ? PHONE_CHAT_V2.copy.macUnreachable : A.send} disabled={!sendEnabled} onPress={() => void send()} testID="send"
+              style={[offline ? st.reason : st.round, { backgroundColor: sendEnabled ? c.accent : c.muted }]}>
               {offline
                 ? <T style={[TYPE.caption, { color: sendEnabled ? c['on-accent'] : c['subtle-foreground'], textAlign: 'center' }]} maxFontSizeMultiplier={1}>{PHONE_CHAT_V2.copy.macUnreachable}</T>
                 : <Chevron color={sendEnabled ? c['on-accent'] : c['subtle-foreground']} dir="up" size={SPACE.lg} />}
-            </Pressable>
+            </Press>
           </View>
         </View>
       </KeyboardAvoidingView>
@@ -174,14 +177,14 @@ function MessageView({ m, failed }: { m: Message; failed: ReadonlySet<string> })
         const bad = failed.has(p.id);
         return [(
           <View key={i} style={st.step} testID="step">
-            <View style={[st.stepDot, { backgroundColor: bad ? c.error : c['attn-running'] }]} />
-            <T style={[TYPE.footnote, s.shrink, { color: bad ? c['error-foreground'] : c['muted-foreground'] }]} numberOfLines={2}>{stepTitle(p.name, p.input)}{bad ? ` · ${A.toolFailed}` : ''}</T>
+            <View style={[st.stepDot, { backgroundColor: bad ? c.danger : c['muted-foreground'] }]} />
+            <T style={[TYPE.footnote, s.shrink, { color: bad ? c['danger-text'] : c['muted-foreground'] }]} numberOfLines={2}>{stepTitle(p.name, p.input)}{bad ? ` · ${A.toolFailed}` : ''}</T>
           </View>
         )];
       }
       case 'files_changed': return [<T key={i} style={muted}>{A.changedFiles(p.files.length)}</T>];
       case 'worked': return [<T key={i} style={muted}>{A.worked(Math.round(p.durationMs / UNITS.secondMs), p.toolCount)}</T>];
-      case 'notice': return [<T key={i} style={[TYPE.footnote, { color: p.tone === 'error' ? c['error-foreground'] : c['muted-foreground'] }]}>{p.title}</T>];
+      case 'notice': return [<T key={i} style={[TYPE.footnote, { color: p.tone === 'error' ? c['danger-text'] : c['muted-foreground'] }]}>{p.title}</T>];
       default: return [];
     }
   });

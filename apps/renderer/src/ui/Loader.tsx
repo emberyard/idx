@@ -2,8 +2,8 @@ import { useLayoutEffect, useRef } from 'react';
 import { cn } from '../lib/cn';
 
 /**
- * ticket 651: the ONE loader. A faint full track with a short arc on it, in the quiet ink (never amber: amber is only for "needs you").
- * The track is what makes it read as "in progress" at 10 px; an open ring without one looked like a refresh arrow or a half-drawn
+ * ticket 651: the ONE loader. A faint full track with a short arc on it, in the quiet ink (never amber: amber is only for "needs you"; 70% of `foreground`).
+ * The track is what makes it read as "in progress" at 12 px (the status-glyph size, ticket 1175); an open ring without one looked like a refresh arrow or a half-drawn
  * circle, and when it stepped (a sixth of a turn, then a third-of-a-second hold) or stood still it read as stuck.
  *
  *   moving (default)  one smooth, linear turn per `--idx-motion-loader-period`; compositor-only (transform), no main-thread work.
@@ -15,6 +15,9 @@ import { cn } from '../lib/cn';
  * Every moving loader is phase-locked to the document clock (startTime 0): two loaders on screen turn together, and a re-render or a
  * remount continues the turn where it was instead of jumping back to the top.
  */
+/** ticket 1164: one variant (the ring); `still` / `quiet` are modes of it. The inline size is `size.icon-status` (12), the default `size.icon` is the wrapper's. */
+export const LOADER_VARIANTS = ['spinner'] as const;
+export const LOADER_SIZE_TOKENS = { sm: 'icon-status', md: 'icon' } as const;
 export function Loader({ still = false, quiet = false, className }: { still?: boolean; quiet?: boolean; className?: string | undefined }) {
   const ref = useRef<SVGSVGElement>(null);
   useLayoutEffect(() => {
@@ -23,9 +26,9 @@ export function Loader({ still = false, quiet = false, className }: { still?: bo
     }
   }, [still, quiet]);
   return (
-    <svg ref={ref} aria-hidden viewBox="0 0 16 16" fill="none" data-loader-mark={quiet ? 'quiet' : still ? 'still' : 'moving'}
-      className={cn('size-2.5 shrink-0 text-muted-foreground', quiet ? 'opacity-(--idx-effect-disabled-opacity)' : still ? 'animate-loader-breathe' : 'animate-loader', className)}>
-      <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="2.5" strokeOpacity="0.25" />
+    <svg ref={ref} aria-hidden data-kit="loader" data-variant="spinner" viewBox="0 0 16 16" fill="none" data-loader-mark={quiet ? 'quiet' : still ? 'still' : 'moving'}
+      className={cn('size-icon-status shrink-0 text-foreground/70', quiet ? 'opacity-(--idx-effect-disabled-opacity)' : still ? '' : 'animate-loader', className)}>
+      <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="2.5" strokeOpacity="0.3" />
       <path d="M8 2a6 6 0 0 1 6 6" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
     </svg>
   );

@@ -2,7 +2,7 @@ import { parseColor, rgbaToHex } from './color.ts';
 import { phoneCssVars } from './phone.ts';
 import { ansiV2, colorsV2, fontV2, LOOK, lookBase, type LookTheme, radiusV2, sizeV2, textV2, themedV2 } from './look.ts';
 import {
-  ansi, ANSI_NAMES, ansiVar, breakpoints, ios, colors, QR_CODE, TERMINAL_SELECTION, TERMINAL_FIND, terminalFont, COLOR_ROLES, ease, effect, font, motion, radius, shadow, size, text, themed,
+  ansi, ANSI_NAMES, ansiVar, breakpoints, ios, colors, QR_CODE, TERMINAL_SELECTION, TERMINAL_FIND, terminalFont, COLOR_ROLES, ease, effect, font, motion, radius, shadow, size, text, themed, titles,
   type ThemeName,
 } from './tokens.ts';
 
@@ -44,10 +44,9 @@ function contractAliases(t: ThemeName, well: string = colors[t].well): string[] 
     decl('error', 'var(--idx-error)'),
     decl('success', 'var(--idx-success)'),
     decl('warning', 'var(--idx-warning)'),
-    decl('info', 'var(--idx-info)'),
     decl('font-mono', 'var(--idx-font-mono)'),
     decl('text-code', `${terminalFont.size}px`),
-    decl('control-radius', 'var(--idx-radius-control)'),
+    decl('control-radius', 'var(--idx-radius-md)'),
     // Names subsystem E's terminal components use in arbitrary-value classes.
     decl('background', 'var(--idx-background)'),
     decl('foreground', 'var(--idx-foreground)'),
@@ -64,11 +63,22 @@ function contractAliases(t: ThemeName, well: string = colors[t].well): string[] 
   ];
 }
 
+/**
+ * IDX-1173: nothing is drawn under `MIN_DRAWN_PX` at any Display size. The window is zoomed (Compact = 0.9), so a 12 px caption is drawn at 10.8.
+ * The app writes the zoom to `--idx-zoom` (display/useDisplaySize.ts); a step that could be drawn under the floor is `max(size, floor / zoom)`,
+ * which is the size itself at 1.0 and above, and a larger CSS size at Compact that draws as 12. Steps of 14 and up stay as they are (14 x 0.9 = 12.6).
+ */
+export const MIN_DRAWN_PX = 12;
+const flooredSize = (fs: string): string => (Number.parseFloat(fs) * 0.9 < MIN_DRAWN_PX ? `max(${fs}, var(--idx-floor))` : fs);
+
 function sharedVars(): string[] {
   return [
+    decl('idx-zoom', '1'),
+    decl('idx-floor', `calc(${MIN_DRAWN_PX}px / var(--idx-zoom))`),
     decl('idx-font-sans', font.sans),
     decl('idx-font-mono', font.mono),
-    ...Object.entries(text).flatMap(([k, [fs, lh]]) => [decl(`idx-text-${k}`, fs), decl(`idx-leading-${k}`, lh)]),
+    ...Object.entries(text).flatMap(([k, [fs, lh]]) => [decl(`idx-text-${k}`, flooredSize(fs)), decl(`idx-leading-${k}`, lh)]),
+    ...Object.entries(titles).flatMap(([k, t]) => [decl(`idx-title-${k}-size`, `var(--idx-text-${t.text})`), decl(`idx-title-${k}-leading`, `var(--idx-leading-${t.text})`), decl(`idx-title-${k}-weight`, t.weight)]),
     ...Object.entries(radius).map(([k, v]) => decl(`idx-radius-${k}`, v)),
     ...Object.entries(size).map(([k, v]) => decl(`idx-size-${k}`, v)),
     ...Object.entries(motion).map(([k, v]) => decl(`idx-motion-${k}`, v)),
@@ -85,7 +95,7 @@ function lookSharedVars(): string[] {
   return [
     decl('idx-font-sans', fontV2.sans),
     decl('idx-font-mono', fontV2.mono),
-    ...Object.entries(textV2).flatMap(([k, v]) => [decl(`idx-text-${k}`, v![0]), decl(`idx-leading-${k}`, v![1])]),
+    ...Object.entries(textV2).flatMap(([k, v]) => [decl(`idx-text-${k}`, flooredSize(v![0])), decl(`idx-leading-${k}`, v![1])]),
     ...Object.entries(radiusV2).map(([k, v]) => decl(`idx-radius-${k}`, v!)),
     ...Object.entries(sizeV2).map(([k, v]) => decl(`idx-size-${k}`, v!)),
   ];
@@ -109,7 +119,8 @@ function themeMapping(): string[] {
     decl('container-chat', 'var(--idx-size-chat)'),
     decl('container-chat-wide', 'var(--idx-size-chat-wide)'),
     decl('container-chat-fluid', 'clamp(var(--idx-size-chat), var(--idx-size-chat-share), var(--idx-size-chat-max))'),
-    decl('container-chat-auto', 'clamp(var(--idx-size-chat), var(--idx-size-chat-share), var(--idx-size-chat-auto-max))'),
+    // IDX-1161: Auto is the one measure plus the side gutters, or the whole column when that is narrower.
+    decl('container-chat-auto', 'min(100%, calc(var(--chat-measure) + 2 * var(--idx-size-gutter)))'),
     ...Object.keys(shadow.light).map((k) => decl(`shadow-${k}`, `var(--idx-shadow-${k})`)),
     ...Object.entries(ease).map(([k, v]) => decl(`ease-${k}`, v)),
     ...Object.entries(breakpoints).map(([k, v]) => decl(`breakpoint-${k}`, `${v}px`)),

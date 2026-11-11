@@ -4,13 +4,14 @@ import { useId, useState } from 'react';
 import { foldedLongText, splitSentText, type SentBlock } from '../composer/paste';
 import { cn } from '../lib/cn';
 import { basename } from '../lib/fileUrl';
-import { Button } from '../ui';
+import { preload } from '../host/preload';
+import { Button, Tooltip } from '../ui';
 
 /** Copies text; the label says Copied for a moment and goes back when focus or the pointer leaves. */
 function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
   return (
-    <Button size="xs" variant="ghost-muted" aria-label={PASTE_CHIP.copy} onBlur={() => setCopied(false)}
+    <Button size="sm" variant="quiet" aria-label={PASTE_CHIP.copy} onBlur={() => setCopied(false)}
       onClick={() => { void navigator.clipboard?.writeText(text).then(() => setCopied(true), () => setCopied(false)); }}>
       {copied ? <Check /> : <Copy />}{copied ? PASTE_CHIP.copied : 'Copy'}
     </Button>
@@ -38,7 +39,7 @@ function PastedBlock({ block, index, total, muted }: { block: SentBlock; index: 
         </button>
         <span className="opacity-0 transition-quick group-hover/paste:opacity-100 group-focus-within/paste:opacity-100"><CopyButton text={block.text} /></span>
       </div>
-      {open ? <pre id={panel} aria-label={`${name} text`} className="whitespace-pre-wrap wrap-anywhere border-t border-border p-2 font-mono text-code-inline text-foreground">{block.text}</pre> : null}
+      {open ? <pre id={panel} aria-label={`${name} text`} className="whitespace-pre-wrap wrap-anywhere border-t border-border p-2 type-code text-foreground">{block.text}</pre> : null}
     </div>
   );
 }
@@ -50,7 +51,7 @@ function LongText({ text, shown, lines }: { text: string; shown: string; lines: 
     <div data-long-text className="flex min-w-0 flex-col gap-1">
       <p className="whitespace-pre-wrap wrap-anywhere">{open ? text : shown}</p>
       <div className="flex items-center gap-1">
-        <Button size="xs" variant="ghost-muted" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? PASTE_CHIP.showLess : PASTE_CHIP.showAll(lines)}</Button>
+        <Button size="sm" variant="quiet" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? PASTE_CHIP.showLess : PASTE_CHIP.showAll(lines)}</Button>
         <CopyButton text={text} />
       </div>
     </div>
@@ -67,8 +68,12 @@ function Mentions({ text }: { text: string }) {
       {files.length > 0 ? (
         <ul aria-label="Attached files" className="flex flex-wrap gap-1.5">
           {files.map((f) => (
-            <li key={f} title={f} className="flex min-w-0 max-w-full items-center gap-1.5 rounded-lg border border-border bg-card px-2 py-1 text-xs">
-              <FileText aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /><span className="truncate">{basename(f)}</span>
+            <li key={f} className="min-w-0 max-w-full">
+              <Tooltip label={f}>
+                <Button type="button" size="sm" variant="secondary" aria-label={`${basename(f)}: ${PASTE_CHIP.revealFile(basename(f))}`} className="max-w-full justify-start" onClick={() => { void preload().revealInFinder(f).catch(() => {}); }}>
+                  <FileText aria-hidden /><span className="truncate">{basename(f)}</span>
+                </Button>
+              </Tooltip>
             </li>
           ))}
         </ul>
@@ -95,6 +100,8 @@ export function SentText({ text, muted = false }: { text: string; muted?: boolea
       </div>
     );
   }
+  // ticket 1183 (UX-33): files sent with a message are `@/abs/path` lines; every message shows them as chips, never the raw path.
+  if (/^@\/\S/m.test(text)) return <Mentions text={text} />;
   const folded = foldedLongText(text);
   if (folded) return <LongText text={text} shown={folded.shown} lines={folded.lines} />;
   return <p className="whitespace-pre-wrap wrap-anywhere">{text}</p>;

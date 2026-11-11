@@ -1,9 +1,16 @@
-import { screen } from '@testing-library/react';
-import { expect, it } from 'vitest';
+import { act as rtlAct, screen, within } from '@testing-library/react';
+import { makeProject, makeSession } from '../test/fixtures';
+import { beforeEach, expect, it } from 'vitest';
 import { mockMatchMedia } from '../test/media';
 import { renderWithIdx } from '../test/render';
 import { AppShell } from './AppShell';
 import { TopBar } from './TopBar';
+
+// ticket 1183: the panel sits beside the chat from 1200 px (jsdom's own 1024 would make it replace the chat); these cases are about the docked layout.
+beforeEach(() => {
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
+  rtlAct(() => { window.dispatchEvent(new Event('resize')); });
+});
 
 const ui = (
   <AppShell
@@ -24,23 +31,38 @@ it('lays out banner, sidebar, main and the panel when open', async () => {
   await user.click(screen.getByRole('button', { name: 'Toggle right panel' }));
   expect(store.getState().rightPanel.open).toBe(false);
   expect(screen.queryByRole('complementary')).toBeNull();
-  await user.click(screen.getByRole('button', { name: 'Search projects, chats and commands' }));
+  await user.click(screen.getByTestId('topbar-more'));
+  await user.click(await screen.findByRole('menuitem', { name: /^Search/ }));
   expect(store.getState().paletteOpen).toBe(true);
 });
 
-it('collapses the sidebar below 1000px and shows it as an overlay on toggle', async () => {
+it('IDX-1183 (R2A2, R2-22): under 1100px the sidebar is an icon rail (never hidden): the icons, the Needs you count and the project marks, each with a name; the rail button opens the full sidebar over the page', async () => {
   mockMatchMedia(() => false);
-  const { user } = renderWithIdx(ui);
+  const { user } = renderWithIdx(ui, { state: { windowProjectIds: ['p1'], projects: { p1: makeProject({ id: 'p1', name: 'site', kind: 'repo', path: '/x/site' }) }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'needs_you' }) } } });
+  const rail = screen.getByRole('navigation', { name: 'Sidebar (icons)' });
+  expect(rail.getBoundingClientRect().width || 56).toBeLessThanOrEqual(56);
+  for (const name of ['New chat', /^Inbox/, 'Projects', 'Activity', 'site', 'Settings', 'Open sidebar']) expect(within(rail).getByRole('button', { name })).toBeInTheDocument();
+  expect(rail.querySelectorAll('[data-nav-count]').length).toBeLessThanOrEqual(1); // the one count, on the Inbox icon
   expect(screen.queryByRole('navigation', { name: 'Sessions' })).toBeNull();
-  await user.click(screen.getByRole('button', { name: 'Toggle sidebar' }));
+  await user.click(within(rail).getByRole('button', { name: 'Open sidebar' }));
   expect(screen.getByRole('navigation', { name: 'Sessions' })).toBeInTheDocument();
+  await user.click(within(rail).getByRole('button', { name: 'Open sidebar' }));
+  expect(screen.queryByRole('navigation', { name: 'Sessions' })).toBeNull();
+});
+it('IDX-1183 (R2A2): the sidebar key opens the full sidebar over the page from the rail (the store flag flips, as the shortcut does)', async () => {
+  mockMatchMedia(() => false);
+  const { store } = renderWithIdx(ui);
+  expect(screen.queryByRole('navigation', { name: 'Sessions' })).toBeNull();
+  rtlAct(() => { store.setState((s) => ({ sidebarOpen: !s.sidebarOpen })); });
+  expect(await screen.findByRole('navigation', { name: 'Sessions' })).toBeInTheDocument();
 });
 it('ticket 456: the top bar New chat shows only while the sidebar is hidden; it opens the composer and creates nothing yet (Polish A)', async () => {
   mockMatchMedia(() => true);
   const { user, client, store } = renderWithIdx(ui);
   expect(screen.queryByRole('button', { name: 'New chat' })).toBeNull();
   await user.click(screen.getByRole('button', { name: 'Toggle sidebar' }));
-  await user.click(screen.getByRole('button', { name: 'New chat' }));
+  await user.click(screen.getByRole('button', { name: /More:/ }));
+  await user.click(screen.getByRole('menuitem', { name: 'New chat' }));
   expect(client.calls.map((c) => c.method)).not.toContain('session.quickStart');
   expect(store.getState().activeProjectId).toBeNull();
 });

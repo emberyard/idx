@@ -1,13 +1,13 @@
 import { act, screen, within } from '@testing-library/react';
 import { useRef } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { REWIND } from '#config';
 import { Composer } from '../composer/Composer';
-import { useStopConfirm } from '../composer/stopState';
 import { Transcript } from '../chat/Transcript';
 import type { RewindPlan } from '../host/rpc';
 import { makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
+import { useOverlayStore } from '../ui';
 import { RewindPanel } from './RewindPanel';
 import { useRewind } from './rewindStore';
 
@@ -37,7 +37,7 @@ const box = () => screen.getByRole('textbox', { name: 'Message' }) as HTMLTextAr
 const radio = (mode: string) => screen.getByRole('radio', { name: new RegExp(`^${mode}`) });
 const open = (id: string | null = 'u2') => act(() => useRewind.getState().open('s1', id));
 const handlers = (c: { handlers: unknown }) => c.handlers as Record<string, (p: unknown) => unknown>;
-afterEach(() => { act(() => { useRewind.getState().close(); useStopConfirm.getState().close(); }); });
+afterEach(() => { act(() => { useRewind.getState().close(); }); });
 
 describe('IDX-227 Rewind panel', () => {
   it('shows the dry run, the not-tracked warning and the retention note; the safe choice is the default and Enter confirms it', async () => {
@@ -62,15 +62,15 @@ describe('IDX-227 Rewind panel', () => {
     expect(box()).toHaveFocus();
   });
 
-  it('no checkpoint: code and both are disabled with the reason, conversation still works', async () => {
+  it('IDX-1183 UX-32: no checkpoint: only what works is offered (no disabled choices) and the reason is said once', async () => {
     const { client } = renderWithIdx(<Harness />, { state: state() });
     handlers(client)['session.rewindPlan'] = () => ok({ code: { available: false, reason: C.noCheckpoint, ...none } });
     open();
     await screen.findByTestId('rewind-no-code');
-    expect(radio(C.code)).toBeDisabled();
-    expect(radio(C.both)).toBeDisabled();
-    expect(radio(C.code)).toHaveTextContent(C.noCheckpoint);
+    expect(screen.queryByRole('radio', { name: new RegExp(`^${C.code}`) })).toBeNull();
+    expect(screen.queryByRole('radio', { name: new RegExp(`^${C.both}`) })).toBeNull();
     expect(radio(C.conversation)).toBeEnabled();
+    expect(screen.getAllByText(C.noCheckpoint)).toHaveLength(1);
     expect(screen.queryByTestId('rewind-preview')).toBeNull();
   });
 
@@ -150,11 +150,48 @@ describe('IDX-227 entry points', () => {
     expect(screen.queryByTestId('rewind-panel')).toBeNull();
   });
 
-  it('on a running turn Esc keeps meaning Stop this turn; it never opens Rewind', async () => {
+  it('R2-08: Esc that closes a layer, and the Esc right after it, never open Rewind; a fresh Esc Esc later still does', async () => {
+    const { user } = renderWithIdx(<Harness />, { state: state() });
+    const clock = vi.spyOn(Date, 'now');
+    await user.click(box());
+    clock.mockReturnValue(10_000);
+    const layer = useOverlayStore.getState().push(null);
+    await user.keyboard('{Escape}'); // closes a menu (a layer was open)
+    act(() => useOverlayStore.getState().pop(layer));
+    clock.mockReturnValue(10_200);
+    await user.keyboard('{Escape}{Escape}');
+    expect(screen.queryByTestId('rewind-panel')).toBeNull();
+    clock.mockReturnValue(11_000);
+    await user.keyboard('{Escape}{Escape}');
+    expect(screen.getByTestId('rewind-panel')).toBeInTheDocument();
+    clock.mockRestore();
+  });
+
+  it('R2-08: opened from the message box it sits above the box (8 px clear of the box slot), not over it', async () => {
+    const rect = (top: number, bottom: number) => ({ top, bottom, left: 0, right: 800, width: 800, height: bottom - top, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+    const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute('data-testid') === 'composer-slot' ? rect(500, 600) : rect(0, 600);
+    });
+    function WithSlot() {
+      const ref = useRef<HTMLDivElement>(null);
+      return <div ref={ref} className="relative"><RewindPanel sessionId="s1" boundary={ref} /><div data-testid="composer-slot"><Composer /></div></div>;
+    }
+    renderWithIdx(<WithSlot />, { state: state() });
+    open(null);
+    const panel = await screen.findByTestId('rewind-panel');
+    expect(panel).toHaveAttribute('data-anchored', 'composer');
+    // IDX-1164 (K6): the panel is a Popover anchored to the box slot, opening upward, so it sits above the slot and the Popover keeps it clear of it (no inline `bottom` any more).
+    const pop = panel.closest('[data-kit="popover"]') as HTMLElement;
+    expect(pop).not.toBeNull();
+    expect(Number.parseFloat(pop.style.top)).toBeLessThanOrEqual(500);
+    spy.mockRestore();
+  });
+
+  it('on a running turn Esc stops nothing by default and never opens Rewind', async () => {
     const { user } = renderWithIdx(<Harness />, { state: { ...state('claude', 'working'), messages: { s1: [...msgs, makeMessage({ id: 'a2', sessionId: 's1', role: 'assistant', parts: [{ type: 'tool_use', id: 't', name: 'Bash', input: {} }] })] } } });
     await user.click(box());
     await user.keyboard('{Escape}');
-    expect(screen.getByTestId('stop-confirm')).toBeInTheDocument();
+    expect(screen.queryByTestId('stop-confirm')).toBeNull();
     await user.keyboard('{Escape}{Escape}');
     expect(screen.queryByTestId('rewind-panel')).toBeNull();
   });
@@ -173,9 +210,10 @@ describe('IDX-227 entry points', () => {
   it('every prompt in the transcript has Rewind to here, which opens the panel at that prompt', async () => {
     const { user, client } = renderWithIdx(<><Transcript sessionId="s1" /><Harness /></>, { state: state() });
     handlers(client)['session.rewindPlan'] = () => ok();
-    const buttons = screen.getAllByTestId('rewind-here');
-    expect(buttons).toHaveLength(2);
-    await user.click(buttons[1]!);
+    const menus = screen.getAllByRole('button', { name: 'Message actions' });
+    expect(menus).toHaveLength(2);
+    await user.click(menus[1]!);
+    await user.click(screen.getByRole('menuitem', { name: 'Restore to here' }));
     expect(useRewind.getState()).toMatchObject({ sessionId: 's1', messageId: 'u2' });
   });
 });

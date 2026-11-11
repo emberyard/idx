@@ -34,7 +34,7 @@ export type NoticePart = Extract<Part, { type: 'notice' }>;
 export type ShellPart = Extract<Part, { type: 'shell' }>;
 export type TimelineItem =
   /** `queued` (ticket 63): sent mid-turn, not yet delivered to Claude; always shown last, editable / cancellable. */
-  | { kind: 'user'; id: string; text: string; images: string[]; queued?: true; /** ticket 199: how it was sent, and who holds it until the agent reads it. */ queuedAs?: 'next' | 'now'; heldBy?: 'cli' | 'host'; /** ticket 505: Grok: queued messages ahead of this one. */ queuePosition?: number; /** ticket 148: a name per image ("Screenshot 2"). */ imageNames?: string[]; /** ticket 739: sent while the agent worked and now received by it. */ delivered?: true; /** ticket 823: typed on the paired phone. */ via?: 'phone'; /** A picture stayed on the message and was not sent. Stays under the bubble. */ note?: string; noteTone?: 'info' | 'warning' | 'error'; /** The pictures on this message were not sent. */ held?: true }
+  | { kind: 'user'; id: string; text: string; images: string[]; queued?: true; /** ticket 199: how it was sent, and who holds it until the agent reads it. */ queuedAs?: 'next' | 'now'; heldBy?: 'cli' | 'host'; /** ticket 505: Grok: queued messages ahead of this one. */ queuePosition?: number; /** ticket 148: a name per image ("Screenshot 2"). */ imageNames?: string[]; /** ticket 739: sent while the agent worked and now received by it. */ delivered?: true; /** ticket 823: typed on the paired phone. */ via?: 'phone'; /** A picture stayed on the message and was not sent. Stays under the bubble. */ note?: string; noteTone?: 'info' | 'warning' | 'error'; /** The pictures on this message were not sent. */ held?: true; /** ticket 1166: line comments this message carries (the text is what the agent got; the bubble shows the rows). */ reviewComments?: { id: string; path: string; line: number; endLine: number; text: string }[]; /** ticket 1166: the note put in front of this message after a revert (shown as a muted line above it). */ agentNote?: string }
   /** ticket 63: "Updated from terminal": the turns after it were read back from a terminal session. */
   | { kind: 'synced'; id: string; count: number; note?: string | undefined; fork?: boolean | undefined; branchable?: boolean | undefined; /** ticket 650: turns the chat's own CLI ran on its own (a timer or background job woke it). */ self?: true }
   /** Rows a CLI replay repeated are left out of the view (`hidden`), or shown as stored (`raw`); the divider offers the other view. */
@@ -42,7 +42,7 @@ export type TimelineItem =
   | { kind: 'work'; id: string; lead?: Lead; /** ticket 505: the turn's changed-file count, said once on this row. */ fileCount?: number; /** Message id for Open diff, when the host kept snapshots. The files card is not drawn again. */ diffMessageId?: string; durationMs: number | null; startedAt: number; /** ticket 661: a turn split by the agent's sentences: when this run of steps began (`durationMs` is then the run's own). */ runStartedAt?: number; entries: WorkEntry[]; live: boolean; usage?: Usage; /** ticket 380: the turn's sent files show under its answer text, not under this row. */ sentBelow?: true; /** ticket 187: a finished turn with no prose answer (tool-only, error, thought only): its footer sits under this row. */ footer?: true; sameModel?: true; /** ticket 693: the last row of a finished turn whose CLI reported a cost: the row shows it (metered accounts only). */ turnEnd?: true; /** ticket 693: the agent's own "Expected: …" for this turn against the app's clock for the whole turn. */ expected?: TurnExpected }
   /** ticket 661: `interim`: what the agent said between its steps (always in the flow, never the turn's answer). */
   | { kind: 'text'; id: string; lead?: Lead; text: string; streaming: boolean; answer?: Answer; interim?: true; /** ticket 380: the files Claude sent this turn (SendUserFile), shown under this text, the last of the turn. */ sent?: ToolCall[] }
-  | { kind: 'files'; id: string; messageId: string; files: ChangedFile[]; diff: boolean }
+  | { kind: 'files'; id: string; messageId: string; files: ChangedFile[]; diff: boolean; source?: 'cli' | 'snapshot' }
   /** ticket 402: the end-of-turn card, last of a finished turn that left something to say and passed the thresholds (only when `buildTimeline` is given them). */
   | { kind: 'summary'; id: string; summary: TurnSummary }
   /** ticket 62: a subagent (Agent tool call) with its live task state and its own nested steps. */
@@ -209,7 +209,7 @@ function foldTurn(turn: Turn, live: boolean, side: Side, working: boolean, summa
       // The work row carries the count. The files card is always the list under the turn.
       const row = items.findLast((i): i is Extract<TimelineItem, { kind: 'work' }> => i.kind === 'work');
       if (row && !multi) { row.fileCount = part.files.length; if (part.diff === true) row.diffMessageId = messageId; }
-      items.push({ kind: 'files', id: `${messageId}-files`, messageId, files: part.files, diff: part.diff === true });
+      items.push({ kind: 'files', id: `${messageId}-files`, messageId, files: part.files, diff: part.diff === true, ...(part.source ? { source: part.source } : {}) });
     }
   });
   // ticket 402: a finished turn with steps ends with its summary (what failed, what still runs; the files are the card above, ticket 577), from the turn's own data.
@@ -245,7 +245,7 @@ function foldTurn(turn: Turn, live: boolean, side: Side, working: boolean, summa
   if (!live) {
     const end = items.findLast((i): i is Extract<TimelineItem, { kind: 'work' }> => i.kind === 'work');
     if (end) {
-      if (usage?.type === 'usage' && usage.costUsd > 0) end.turnEnd = true;
+      if (usage?.type === 'usage' && usage.costUsd !== null && usage.costUsd > 0) end.turnEnd = true;
       const turnMs = workedMs ?? (usage?.type === 'usage' && usage.durationMs > 0 ? usage.durationMs : null);
       const said = parts.flatMap(({ part }) => (part.type === 'text' ? [part.text] : [])).join('\n');
       const exp = turnMs !== null ? parseExpectation(said) : null;
@@ -338,7 +338,15 @@ function userItem(m: Message, names?: ReadonlyMap<string, string>): TimelineItem
     ...(m.queued ? { queued: true as const, queuedAs: m.queuedAs ?? 'next', heldBy: m.heldBy ?? 'cli', ...(m.queuePosition !== undefined ? { queuePosition: m.queuePosition } : {}) } : {}),
     ...(m.delivered && !m.queued ? { delivered: true as const } : {}),
     ...(m.parts.some((p) => p.type === 'text' && p.via === 'phone') ? { via: 'phone' as const } : {}),
+    ...reviewParts(m),
   };
+}
+
+/** ticket 1166: the review comments and the agent note of a user message, when it has them. */
+function reviewParts(m: Message): { reviewComments?: { id: string; path: string; line: number; endLine: number; text: string }[]; agentNote?: string } {
+  const rc = m.parts.find((p) => p.type === 'review_comments');
+  const an = m.parts.find((p) => p.type === 'agent_note');
+  return { ...(rc?.type === 'review_comments' ? { reviewComments: rc.items } : {}), ...(an?.type === 'agent_note' ? { agentNote: an.text } : {}) };
 }
 
 /**

@@ -8,8 +8,8 @@ import { SessionEvent, events } from '../src/schemas/events.js';
 const SPEC_METHODS = [
   'project.list', 'project.create', 'project.createSandbox', 'project.promote', 'project.archive', 'project.open',
   'session.list', 'session.create', 'session.resume', 'session.fork', 'session.rewindPlan', 'session.rewind', 'session.snapshotPlan', 'session.snapshotRestore', 'session.snapshotUndo', 'session.snapshotFileDiff', 'session.lineWhy', 'session.send', 'session.interrupt',
-  'session.cancelQueued', 'session.promoteQueued', 'session.takeQueued', 'session.reorderQueued', 'session.takeReturned', 'session.returnToChat', 'session.transcript', 'session.keepChatBranch', 'session.startOver', 'session.setPhoneAccess', 'session.phoneState', 'session.measured', 'session.terminalChats', 'session.importTerminal', 'claude.defaults',
-  'diagnostics.info', 'db.status', 'db.backupNow', 'db.setBackupKeep', /* IDX-549 */ 'metrics.week', 'metrics.record', 'usage.status', 'smoke.last', 'usage.daily', 'usage.spend', 'usage.costBar', 'usage.event', 'usage.reset', 'usage.export', /* IDX-747 */ 'usage.recheck', 'usage.samples', 'usage.eaters', /* IDX-972 */ 'usage.activity', 'usage.activityExport', /* ticket 506 */ 'supervisor.list', /* ticket 540 */ 'usage.timeline', /* IDX-732 */ 'time.status', 'time.summary', 'time.session', 'time.insights', 'release.event', 'time.presence', 'time.reset', 'time.export',
+  'session.cancelQueued', 'session.promoteQueued', 'session.takeQueued', 'session.reorderQueued', 'session.takeReturned', 'session.returnToChat', 'session.transcript', 'session.keepChatBranch', 'session.startOver', 'session.setPhoneAccess', 'session.phoneState', 'session.measured', 'session.terminalChats', 'session.importTerminal', 'claude.defaults', 'codex.check',
+  'diagnostics.info', 'db.status', 'db.backupNow', 'db.setBackupKeep', /* IDX-549 */ 'metrics.week', 'metrics.record', 'usage.status', 'smoke.last', 'usage.daily', 'usage.spend', 'usage.costBar', 'usage.event', 'usage.reset', 'usage.export', /* IDX-747 */ 'usage.recheck', 'usage.samples', 'usage.eaters', /* IDX-972 */ 'usage.activity', 'usage.activityExport', /* ticket 1165 */ 'schedule.list', /* ticket 506 */ 'supervisor.list', /* ticket 540 */ 'usage.timeline', /* IDX-732 */ 'time.status', 'time.summary', 'time.session', 'time.insights', 'release.event', 'time.presence', 'time.reset', 'time.export',
   'session.answerPermission', 'session.setModel', 'session.setMode', 'session.rename', 'session.archive',
   'terminal.open', 'terminal.write', 'terminal.resize', 'terminal.close',
   'files.tree', 'files.read', 'files.watch', 'files.watchDirs', 'attention.list', 'attention.dismiss',
@@ -18,7 +18,7 @@ const SPEC_METHODS = [
 const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'account.status', 'account.consent', 'account.usage', 'account.details', 'account.lastStatus', 'account.diagnose', 'account.repair', 'account.info', 'account.setNote', 'account.validateFolder', 'account.sharing', 'account.setSharing', 'account.relinkShare', 'account.revealFolder', 'account.folderState', 'account.retiredFolders', 'account.revealRetired', 'account.deleteFolder', 'account.dismissFolder', 'account.models', 'account.checkEndpoint', 'session.setAccount', 'session.messages', 'window.unregister', 'files.reveal', 'session.commands', 'session.models', 'session.diff',
   'session.quickStart', 'project.rename', 'settings.get', 'settings.set', 'settings.reset', 'rules.get', 'rules.forChat', 'defaults.get', 'defaults.set', 'defaults.texts', 'intel.preview', 'intel.apply', 'intel.remove', 'session.setPinned',
   'session.unarchive', 'project.unarchive', 'archive.takeNotice', 'project.saveAsProject', 'project.delete', 'project.setPinned', 'project.reorderPinned', 'profile.setEnv', 'session.search', 'search.status', 'search.setEnabled', 'search.rebuild', 'prompt.history', 'session.revert', 'mcp.status', 'session.contextMap', 'session.contextChanges', 'session.cliLoaded', 'mcp.reconnect', 'mcp.toggle', 'mcp.call', 'mcp.state', 'mcp.undo', 'connections.overview', 'session.setChatOptions', 'session.moveToBackground', 'session.chatOptionsInfo', 'session.smartSummarise', // IDX-1132
-  'secrets.status', 'secrets.provide', 'secrets.reset', 'host.info', 'claude.check', 'gemini.check', 'gemini.adoptShellKey', 'grok.check', 'cursor.check', 'kimi.check', 'opencode.check', 'opencode.providers', 'opencode.saveProvider', 'dsh.check', 'shellEnv.status', 'shellEnv.refresh',
+  'secrets.status', 'secrets.provide', 'secrets.reset', 'host.info', 'claude.check', 'gemini.check', 'gemini.adoptShellKey', 'grok.check', 'cursor.check', 'codex.safety', 'codex.verify', 'kimi.check', 'opencode.check', 'opencode.providers', 'opencode.saveProvider', 'dsh.check', 'shellEnv.status', 'shellEnv.refresh',
   'view.list', 'view.open', 'view.move', 'view.close', 'view.locate',
   'session.continueAfterRestart', 'session.dismissRestart', 'runstate.snapshot', // IDX-422
   'session.stopTask', 'session.jobTail', 'session.runShell', 'session.stopShell', 'draft.editCreate', 'draft.editRead', 'draft.editDiscard', 'terminal.rerun', 'terminal.foreground', 'terminal.clear',
@@ -34,6 +34,7 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   'bgAgents.list', 'bgAgents.stop', 'bgAgents.peek', // IDX-236
   'found.list', 'found.scan', 'found.ignore', 'found.restore', 'found.config', 'found.setConfig', // IDX-725
   'jira.status', 'jira.save', 'jira.clear', 'jira.issue', 'jira.tag', 'jira.chat', 'pr.status', // IDX-726 / IDX-627
+  'session.changes', 'session.revertUndo', 'review.get', 'review.accept', 'review.comment', 'review.sendComments', 'git.status', 'git.commitPlan', 'git.commit', 'git.undoCommit', 'git.renameBranch', 'pr.plan', 'pr.create', 'pr.checks', 'pr.failureReport', 'pr.sendFailure', 'pr.rerunFailed', 'pr.shipHold', // IDX-1166
   'otherFiles.ask', 'otherFiles.decide', 'otherFiles.list', 'otherFiles.undo', 'trust.rules', 'trust.removeRule', 'permissions.macos', 'permissions.openPane',
   'approvals.focus', 'approvals.log', 'approvals.alwaysAsk', 'approvals.bypassLog', 'approvals.bypassOffer',
   // IDX-157: chat process lifecycle.
@@ -44,7 +45,7 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   'phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test',
   'phone.alerts.fcm.get', 'phone.alerts.fcm.subscribe', 'phone.alerts.fcm.unsubscribe',
   'health.summary', 'session.timeline' /* IDX-521 */, 'orchestration.board', 'orchestration.delegate', 'orchestration.stop', 'orchestration.collect' /* IDX-729 */, 'limitResume.list', 'limitResume.arm', 'limitResume.clear' /* IDX-800 */, 'snooze.list', 'snooze.set', 'snooze.wake' /* IDX-698 */, 'frecency.record', 'frecency.scores', 'frecency.forget' /* IDX-539 */, 'annotate.list', 'annotate.add', 'annotate.resolve', 'annotate.remove' /* IDX-516 */, 'session.recap', 'session.suggest', 'session.mergedPrs' /* IDX-705 */, 'session.result', 'session.results' /* IDX-674 */,
-  'outside.list', 'outside.preview', 'outside.open', 'outside.hide' /* IDX-716 */, 'recall.search', 'recall.read', 'recall.status', 'recall.rebuild' /* IDX-920 */,
+  'outside.list', 'outside.preview', 'outside.open', 'outside.hide' /* IDX-716 */, 'recall.search', 'recall.read', 'recall.status', 'recall.rebuild' /* IDX-920 */, 'recall.recent' /* IDX-1165 */,
 
   'context.read', 'context.append', 'context.update', 'context.remove', 'context.refresh' /* IDX-460 */,
   'context.pack', 'context.linkFork', 'context.forks' /* IDX-460 A3 */,
@@ -242,7 +243,6 @@ describe('rpc contract', () => {
     expect(AWAY_ANSWER.copy.autonomousLabel).toBe('Bypass');
     expect(AWAY_ANSWER.copy.offerTitle).toBe('Start new chats in Bypass?');
     expect(AWAY_ANSWER.copy.offerBody.startsWith('Bypass ')).toBe(true);
-    expect(TAB_MODE_MARK.composerOnly).toEqual(['bypass']);
     expect(PERMISSION_MODES.filter((m) => m.dangerous).map((m) => m.id)).toEqual(['bypass']);
     expect([...PERMISSION_MODES.map((m) => m.id)].sort()).toEqual([...PERMISSION_MODE_IDS].sort());
   });

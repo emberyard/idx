@@ -1,7 +1,7 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { loadThemeChoice } from './theme';
-import { NavFrame } from './nav';
-import { AppState } from 'react-native';
+import { PhoneNav } from './nav';
+import { AppState, Linking } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Connection } from '@idx/phone-core';
@@ -10,22 +10,11 @@ import { restoreLists, saveLists } from './cache';
 import { connect, loadHome, loadLabs } from './net';
 import { onProject, onProjectRemoved, onSessionEvent, useApp } from './store';
 import { useTheme } from './theme';
-import { ChatScreen } from './screens/Chat';
-import { ActivityScreen } from './screens/Activity';
-import { InboxScreen } from './screens/Inbox';
-import { InboxV2 } from './screens/InboxV2';
-import { ProjectDetail } from './screens/ProjectDetail';
-import { ProjectsScreen } from './screens/Projects';
-import { SearchScreen } from './screens/Search';
-import { ShellFrame } from './tabs';
-import { NewChatScreen } from './screens/NewChat';
 import { PairScreen } from './screens/Pair';
 import { UpdateNeededScreen } from './screens/UpdateNeeded';
 import { featureSince } from '@idx/protocol/config-compat';
-import { ResultDetailScreen } from './screens/ResultDetail';
-import { ResultsScreen } from './screens/Results';
-import { UsageScreen } from './screens/Usage';
-import { SettingsScreen } from './screens/Settings';
+import { putPr } from './ship';
+import { applyLink, clearAutoSkip, openSingleWait } from './links';
 
 /**
  * IDX-674 P1: the native iPhone app. Not paired: the pairing screen. Paired: one socket to the Mac (bearer token from the
@@ -48,45 +37,38 @@ function Paired({ host }: { host: PairedHost }) {
   const conn = useMemo(() => connect(host), [host]);
   useLive(conn);
   useSavedLists(host.origin);
-  const route = useApp((x) => x.route);
+  useOpenWaiting();
   const compat = useApp((x) => x.compat);
-  // IDX-746: a Mac this app cannot work with gets the update screen, not broken lists. Nothing is lost; Try again re-runs the handshake.
-  if (compat && compat.verdict !== 'ok') {
-    return <UpdateNeededScreen kind={compat.verdict === 'mac-too-old' ? 'macOld' : 'appOld'} hostVersion={compat.hostVersion} minVersion={featureSince('pair.native')} origin={host.origin}
-      onTryAgain={() => { useApp.setState({ compat: null }); conn.stop(); conn.start(); }} />;
+  // A Mac that is too old can still be read. The phone app being too old stays a wall.
+  const [readOnly, setReadOnly] = useState(false);
+  const macTooOld = compat?.verdict === 'mac-too-old';
+  if (compat && compat.verdict !== 'ok' && !(macTooOld && readOnly)) {
+    return <UpdateNeededScreen kind={macTooOld ? 'macOld' : 'appOld'} hostVersion={compat.hostVersion} minVersion={featureSince('pair.native')} origin={host.origin}
+      onTryAgain={() => { useApp.setState({ compat: null }); conn.stop(); conn.start(); }}
+      {...(macTooOld ? { onReadOnly: () => setReadOnly(true) } : {})} />;
   }
-  const screen = (() => {
-    switch (route.name) {
-      case 'chat': return <ChatScreen key={route.id} id={route.id} conn={conn} />;
-      case 'new-chat': return <NewChatScreen conn={conn} projectId={route.projectId} />;
-      case 'project': return <Shell><ProjectDetail key={route.id} id={route.id} conn={conn} /></Shell>;
-      case 'results': return <ResultsScreen conn={conn} />;
-      case 'result': return <ResultDetailScreen conn={conn} id={route.id} />;
-      case 'usage': return <UsageScreen conn={conn} />;
-      case 'settings': return <SettingsScreen conn={conn} origin={host.origin} />;
-      default: return <Root conn={conn} />;
-    }
-  })();
-  return <NavFrame>{screen}</NavFrame>;
+  return <PhoneNav conn={conn} />;
 }
 
-/** IDX-746: with the Mac's Phone app v2 switch on, the four-tab shell; otherwise the single Inbox screen, as before. */
-function Root({ conn }: { conn: Connection }) {
-  const v2 = useApp((x) => x.v2);
-  const tab = useApp((x) => x.tab);
-  if (!v2) return <InboxScreen conn={conn} />;
-  return (
-    <Shell>
-      {tab === 'activity' ? <ActivityScreen /> : tab === 'inbox' ? <InboxV2 conn={conn} /> : tab === 'projects' ? <ProjectsScreen conn={conn} /> : <SearchScreen conn={conn} />}
-    </Shell>
-  );
-}
-
-/** The v2 frame: a screen above the tab bar. A project opened from Projects or Search keeps the bar. */
-function Shell({ children }: { children: React.ReactNode }) {
-  const v2 = useApp((x) => x.v2);
-  if (!v2) return <>{children}</>;
-  return <ShellFrame>{children}</ShellFrame>;
+/** One waiting request opens that chat on launch and each time the app comes to the front. A chat link does the same. */
+function useOpenWaiting(): void {
+  const attention = useApp((s) => s.attention);
+  const homeLoaded = useApp((s) => s.homeLoaded);
+  useEffect(() => {
+    const open = (url: string | null | undefined) => { if (url) applyLink(url); };
+    void Linking.getInitialURL().then(open);
+    const sub = Linking.addEventListener('url', (e) => open(e.url));
+    return () => sub.remove();
+  }, []);
+  useEffect(() => { if (homeLoaded) openSingleWait(); }, [attention, homeLoaded]);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st !== 'active') return;
+      clearAutoSkip();
+      openSingleWait();
+    });
+    return () => sub.remove();
+  }, []);
 }
 
 /** Round 2: show the lists saved on this phone until the Mac answers, and save each fresh load from the Mac. */
@@ -118,6 +100,8 @@ function useLive(conn: Connection): void {
       conn.on('snooze.changed', (p) => useApp.setState({ snoozes: p.items })),
       conn.on('project.changed', (p) => onProject(p.project)),
       conn.on('project.removed', (p) => onProjectRemoved(p.id)),
+      // IDX-1166: the Mac pushes a chat's pull request and checks when they change; the app never polls.
+      conn.on('pr', (p) => putPr(p.sessionId, { pr: p.pr, checks: p.checks, loaded: true, unavailable: p.unavailable })),
     ];
     // Back in front: check the socket (a frozen one is replaced) and reload what the screens show.
     const sub = AppState.addEventListener('change', (st) => { if (st === 'active') void conn.resume(); });

@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { WORKING_RULES } from '#config';
+import { SETTINGS_NAV, WORKING_RULES } from '#config';
 import { resolveRules } from '@idx/protocol/working-rules';
 import type { HostSettings } from '@idx/protocol/schemas';
 import { makeProject } from '../test/fixtures';
@@ -26,6 +26,7 @@ function host(initial: Partial<HostSettings> = {}) {
   return { client, get: () => settings };
 }
 const sets = (client: ReturnType<typeof host>['client']) => client.calls.filter((c) => c.method === 'settings.set').map((c) => c.params);
+const opener = (title: string) => ({ name: `${title}: more` });
 const card = async (title: string) => (await screen.findByText(title)).closest('[data-rule-id]') as HTMLElement;
 
 describe('Settings ▸ Working rules (IDX-547)', () => {
@@ -43,7 +44,8 @@ describe('Settings ▸ Working rules (IDX-547)', () => {
     const h = host();
     const { user } = renderWithIdx(<WorkingRules />, { client: h.client });
     const c = await card(FIRST.title);
-    await user.click(within(c).getByRole('button', { name: `${C.editLabel}: ${FIRST.title}` }));
+    await user.click(within(c).getByRole('button', opener(FIRST.title)));
+    await user.click(await screen.findByRole('menuitem', { name: `${C.editLabel}…` }));
     const area = within(c).getByRole('textbox');
     await user.clear(area);
     await user.type(area, 'Only this.');
@@ -56,22 +58,23 @@ describe('Settings ▸ Working rules (IDX-547)', () => {
     await waitFor(() => expect(h.get().workingRules).toEqual({}));
   });
 
-  it('reset one removes only that key; it is disabled while nothing differs from the default', async () => {
+  it('reset one (the reset slot) removes only that key; the slot is empty while nothing differs from the default', async () => {
     const h = host({ workingRules: { [FIRST.id]: { on: false }, [SECOND.id]: { on: true } } });
     const { user } = renderWithIdx(<WorkingRules />, { client: h.client });
     const c = await card(FIRST.title);
-    const reset = within(c).getByRole('button', { name: `${C.resetRule}: ${FIRST.title}` });
-    await waitFor(() => expect(reset).toBeEnabled());
+    const reset = await within(c).findByRole('button', { name: `${SETTINGS_NAV.copy.reset}: ${FIRST.title}` });
+    expect(c.querySelector('[data-changed]')).not.toBeNull();
     await user.click(reset);
     await waitFor(() => expect(h.get().workingRules).toEqual({ [SECOND.id]: { on: true } }));
-    await waitFor(() => expect(within(screen.getByText(FIRST.title).closest('[data-rule-id]') as HTMLElement).queryByRole('button', { name: `${C.resetRule}: ${FIRST.title}` })).toBeNull());
+    await waitFor(() => expect(within(screen.getByText(FIRST.title).closest('[data-rule-id]') as HTMLElement).queryByRole('button', { name: `${SETTINGS_NAV.copy.reset}: ${FIRST.title}` })).toBeNull());
   });
 
   it('reset all asks first, then sets the record to {}', async () => {
     const h = host({ workingRules: { [FIRST.id]: { on: false } } });
     const { user } = renderWithIdx(<WorkingRules />, { client: h.client });
     await card(FIRST.title);
-    await user.click(screen.getByRole('button', { name: C.resetAll }));
+    await user.click(screen.getByRole('button', { name: `${C.section}: more` }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Reset all rules' }));
     const dlg = await screen.findByRole('dialog');
     expect(within(dlg).getByText(C.resetAllConfirm)).toBeInTheDocument();
     expect(sets(h.client)).toEqual([]);
@@ -101,5 +104,18 @@ describe('Settings ▸ Working rules (IDX-547)', () => {
     await user.click(within(c).getByRole('switch'));
     await waitFor(() => expect(sets(h.client)).toEqual([{ workingRulesByProject: { p1: { [FIRST.id]: { on: true } } } }]));
     expect(h.get().workingRules).toEqual({ [FIRST.id]: { on: false } });
+  });
+
+  it('one wrapper carries data-setting-key="workingRules"; each rule is an item; defaults are 8 on and 2 off', async () => {
+    const h = host();
+    renderWithIdx(<WorkingRules />, { client: h.client });
+    await card(FIRST.title);
+    expect(document.querySelectorAll('[data-setting-key="workingRules"]')).toHaveLength(1);
+    expect(document.querySelectorAll('[data-setting-key="workingRulesEnabled"]')).toHaveLength(1);
+    const items = document.querySelectorAll('[data-setting-key="workingRules"] [data-setting-item]');
+    expect(items).toHaveLength(C.rules.length);
+    expect([...items].filter((e) => (e.querySelector('input[role=switch], input[type=checkbox]') as HTMLInputElement).checked)).toHaveLength(C.rules.filter((r) => r.defaultOn).length);
+    expect(C.rules.filter((r) => r.defaultOn)).toHaveLength(8);
+    expect(document.querySelectorAll('[data-setting-key="workingRules"] [data-setting-key]')).toHaveLength(0);
   });
 });

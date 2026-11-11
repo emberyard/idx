@@ -5,7 +5,7 @@ import { formatDuration } from '../lib/format';
 import { useActions, useClient, useIdx } from '../store/context';
 import { useLab } from '../store/labs';
 import { isAntigravity } from '../store/profiles';
-import { Badge, Button, Dialog, Input, Segmented, toast } from '../ui';
+import { Badge, Button, Card, Dialog, Input, Row, Segmented, Select, Textarea, toast } from '../ui';
 
 const C = TRY_N_WAYS.copy;
 
@@ -24,7 +24,7 @@ export function LaneColumn({ run, lane, onKeep, onDiscard, onTests, onOpen, busy
   const kept = run.keptLane === lane.n;
   const t = lane.tests;
   return (
-    <section data-compare-lane={lane.n} data-lane-state={lane.state} aria-label={C.runLabel(lane.n)} className="flex min-w-64 flex-1 flex-col gap-2 rounded-lg border border-border p-3 text-sm">
+    <Card size="sm" role="region" data-compare-lane={lane.n} data-lane-state={lane.state} aria-label={C.runLabel(lane.n)} className="flex min-w-64 flex-1 flex-col gap-2 type-ui">
       <header className="flex items-center gap-2">
         <span className="font-medium text-foreground">{C.runLabel(lane.n)}</span>
         <span className="truncate text-xs text-muted-foreground">{lane.kind}{lane.model ? ` · ${lane.model}` : ''}</span>
@@ -53,12 +53,12 @@ export function LaneColumn({ run, lane, onKeep, onDiscard, onTests, onOpen, busy
         {lane.answer ?? <span className="text-muted-foreground">{C.noAnswer}</span>}
       </div>
       <footer className="mt-auto flex flex-wrap items-center gap-1">
-        <Button size="xs" variant="outline" onClick={onOpen}>{C.open_chat}</Button>
-        {run.mode === 'code' && run.testCommand && lane.worktree ? <Button size="xs" variant="outline" disabled={busy || t.state === 'running'} onClick={onTests}>{C.runTests}</Button> : null}
-        {run.keptLane === null && lane.state === 'active' ? <Button size="xs" disabled={busy} onClick={onKeep}>{C.keep}</Button> : null}
-        {run.mode === 'code' && lane.worktree && !kept ? <Button size="xs" variant="outline" disabled={busy} onClick={onDiscard}>{C.discard}</Button> : null}
+        <Button size="sm" variant="quiet" onClick={onOpen}>{C.open_chat}</Button>
+        {run.mode === 'code' && run.testCommand && lane.worktree ? <Button size="sm" variant="quiet" disabled={busy || t.state === 'running'} onClick={onTests}>{C.runTests}</Button> : null}
+        {run.keptLane === null && lane.state === 'active' ? <Button size="sm" variant="secondary" disabled={busy} onClick={onKeep}>{C.keep}</Button> : null}
+        {run.mode === 'code' && lane.worktree && !kept ? <Button size="sm" variant="quiet" disabled={busy} onClick={onDiscard}>{C.discard}</Button> : null}
       </footer>
-    </section>
+    </Card>
   );
 }
 
@@ -80,10 +80,10 @@ function CompareView({ client, id, onBack }: { client: HostClient; id: string; o
   return (
     <div data-compare-view className="flex flex-col gap-3">
       <div className="flex items-center gap-2 text-xs text-muted-foreground">
-        <Button size="xs" variant="ghost" onClick={onBack}>{C.back}</Button>
+        <Button size="sm" variant="ghost" onClick={onBack}>{C.back}</Button>
         <span className="truncate" title={run.task}>{run.task}</span>
         {run.baseSha ? <span className="ml-auto font-mono">{C.base(run.baseSha.slice(0, 7))}</span> : null}
-        <Button size="xs" variant="ghost" onClick={() => { void refresh(); }}>{C.refresh}</Button>
+        <Button size="sm" variant="ghost" onClick={() => { void refresh(); }}>{C.refresh}</Button>
       </div>
       <div className="flex gap-2 overflow-x-auto pb-1">
         {run.lanes.map((l) => (
@@ -93,8 +93,8 @@ function CompareView({ client, id, onBack }: { client: HostClient; id: string; o
         ))}
       </div>
       <div data-compare-agreement className="grid gap-2 text-sm md:grid-cols-2">
-        <div><h3 className="mb-1 text-xs font-medium text-muted-foreground">{C.agree}</h3>{run.agree.length === 0 ? <p className="text-xs text-muted-foreground">{C.agreeNone}</p> : <ul className="list-disc pl-4">{run.agree.map((s) => <li key={s}>{s}</li>)}</ul>}</div>
-        <div><h3 className="mb-1 text-xs font-medium text-muted-foreground">{C.disagree}</h3><ul className="list-disc pl-4">{run.differ.map((d) => <li key={`${d.n}-${d.text}`}><span className="text-muted-foreground">{C.runLabel(d.n)}: </span>{d.text}</li>)}</ul></div>
+        <div><h3 className="mb-1 group-label text-muted-foreground">{C.agree}</h3>{run.agree.length === 0 ? <p className="text-xs text-muted-foreground">{C.agreeNone}</p> : <ul className="list-disc pl-4">{run.agree.map((s) => <li key={s}>{s}</li>)}</ul>}</div>
+        <div><h3 className="mb-1 group-label text-muted-foreground">{C.disagree}</h3><ul className="list-disc pl-4">{run.differ.map((d) => <li key={`${d.n}-${d.text}`}><span className="text-muted-foreground">{C.runLabel(d.n)}: </span>{d.text}</li>)}</ul></div>
       </div>
     </div>
   );
@@ -125,19 +125,17 @@ function StartForm({ client, projectId, onStarted }: { client: HostClient; proje
     <div data-compare-start className="flex flex-col gap-3 text-sm">
       <p className="text-muted-foreground">{C.intro}</p>
       <label className="flex flex-col gap-1"><span className="text-xs text-muted-foreground">{C.taskLabel}</span>
-        <textarea data-compare-task value={task} maxLength={TRY_N_WAYS.maxTaskChars} onChange={(e) => { setTask(e.target.value); }} placeholder={C.taskPlaceholder} rows={4}
-          className="w-full resize-y rounded-lg border border-field-border bg-background p-2.5 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" /></label>
+        <Textarea data-compare-task value={task} maxLength={TRY_N_WAYS.maxTaskChars} onChange={(e) => { setTask(e.target.value); }} placeholder={C.taskPlaceholder} rows={4} /></label>
       <Segmented label="Mode" value={mode} onValueChange={setMode} options={[{ value: 'code', label: C.modeCode }, { value: 'research', label: C.modeResearch }]} />
       <p className="text-xs text-muted-foreground">{mode === 'code' ? C.modeCodeHint : C.modeResearchHint}</p>
       <Segmented label={C.runsLabel} value={String(count)} onValueChange={(v) => { setCount(Number(v)); }}
         options={Array.from({ length: TRY_N_WAYS.runs.max - TRY_N_WAYS.runs.min + 1 }, (_, i) => ({ value: String(TRY_N_WAYS.runs.min + i), label: String(TRY_N_WAYS.runs.min + i) }))} />
       <div className="flex flex-col gap-1.5">
         {Array.from({ length: count }, (_, i) => (
-          <label key={i} className="flex items-center gap-2"><span className="w-16 text-xs text-muted-foreground">{C.runLabel(i + 1)}</span>
-            <select data-compare-account={i + 1} value={pick(i)} onChange={(e) => { const next = [...accounts]; next[i] = e.target.value; setAccounts(next); }}
-              className="h-input min-w-0 flex-1 rounded-lg border border-field-border bg-background px-2 text-sm text-foreground">
-              {profiles.map((p) => <option key={p.id} value={p.id}>{p.label} ({p.provider})</option>)}
-            </select></label>
+          <div key={i} className="flex items-center gap-2"><span className="w-16 text-xs text-muted-foreground">{C.runLabel(i + 1)}</span>
+            <Select testId={`compare-account-${i + 1}`} label={`${C.runLabel(i + 1)} account`} className="min-w-0 flex-1" value={pick(i) || null} emptyText="No accounts"
+              onValueChange={(id) => { const next = [...accounts]; next[i] = id; setAccounts(next); }}
+              options={profiles.map((p) => ({ id: p.id, label: `${p.label} (${p.provider})` }))} /></div>
         ))}
       </div>
       {mode === 'code' ? (
@@ -158,11 +156,9 @@ function RunList({ client, projectId, onOpen }: { client: HostClient; projectId:
   if (runs.length === 0) return null;
   return (
     <div data-compare-list className="mt-4 flex flex-col gap-1 border-t border-border pt-3">
-      <h3 className="text-xs font-medium text-muted-foreground">{C.list}</h3>
+      <h3 className="group-label text-muted-foreground">{C.list}</h3>
       {runs.map((r) => (
-        <button key={r.id} type="button" data-compare-run={r.id} onClick={() => { onOpen(r.id); }} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <span className="min-w-0 flex-1 truncate">{r.task}</span><span className="text-xs text-muted-foreground">{r.lanes} · {r.mode}</span>
-        </button>
+        <Row key={r.id} title={r.task} meta={`${r.lanes} · ${r.mode}`} onClick={() => { onOpen(r.id); }} controlProps={{ 'data-compare-run': r.id }} />
       ))}
     </div>
   );

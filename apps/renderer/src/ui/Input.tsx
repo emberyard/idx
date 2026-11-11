@@ -1,13 +1,23 @@
 import type { ComponentProps } from 'react';
 import { cn } from '../lib/cn';
 
-export function Input({ className, ...rest }: ComponentProps<'input'>) {
+/** ticket 1164: the contract's size tokens (`size.input` 32, `size.input-sm` 28) and variants (the search variant is `SearchField`). */
+export const INPUT_SIZE_TOKENS = { md: 'input', sm: 'input-sm' } as const;
+export const INPUT_VARIANTS = ['text'] as const;
+
+/**
+ * ticket 1175 (polish R2 / R4 / R5 / R7 / R12): the same height as a Button of its size (md 32, sm 28), the control radius (8), no fill of its own (a hole cut
+ * into a card is not a field), a visible edge that firms on hover, the shared 2 px focus ring, content at the disabled opacity.
+ */
+export function Input({ className, size = 'md', ...rest }: Omit<ComponentProps<'input'>, 'size'> & { size?: 'md' | 'sm' }) {
   return (
     <input
+      data-kit="input" data-variant="text" data-size={size}
       className={cn(
-        'h-input w-full rounded-lg border border-field-border bg-background px-2.5 text-sm text-foreground shadow-none transition-quick',
-        'placeholder:text-subtle-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-        'disabled:opacity-(--idx-effect-disabled-opacity)',
+        'w-full rounded-md border border-field-border bg-transparent px-3 text-sm text-foreground shadow-none transition-quick',
+        size === 'sm' ? 'h-input-sm' : 'h-input',
+        'placeholder:text-subtle-foreground hover:border-foreground/40 focus-ring aria-invalid:border-danger-text',
+        'disabled:pointer-events-none disabled:opacity-(--idx-effect-disabled-opacity)',
         className,
       )}
       {...rest}

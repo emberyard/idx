@@ -156,6 +156,9 @@ describe('IDX-746 P2 A. the current phone against the last releases\' Macs', () 
 function decoderProblems(snap: ProtocolSnapshot, cur: ProtocolSnapshot): string[] {
   const bad: string[] = [];
   const allowed = new Set(KNOWN_STRICT_PHONE_LIMITS.filter((k) => k.phone === snap.version).map((k) => k.where));
+  // IDX-1166: every phone older than the release that adds the review_comments and agent_note message parts skips those parts
+  // (the real decoder drops only the part, the message and its text stay: packages/protocol/test/review-ship.test.ts proves it).
+  if (compareVersions(snap.version, NEW_PARTS_SINCE) < 0) allowed.add('session.messages');
   for (const m of snap.phoneMethods) {
     const now = cur.methods[m];
     if (!now || allowed.has(m)) continue;
@@ -229,6 +232,9 @@ describe('IDX-746 P2 the contract tests can fail', () => {
   });
 });
 
+/** IDX-1166: the first release whose Mac may send `review_comments` and `agent_note` message parts (same as the `review.ship` feature). */
+const NEW_PARTS_SINCE = '0.1.82';
+
 /**
  * Releases whose phone decodes enums strictly (no open enums before the handshake release, IDX-746 R3) cannot read a value added after
  * them. Each row names the phone release, the method or `event:<name>`, and why; the list is closed: a new row needs a reason, and
@@ -263,5 +269,12 @@ const KNOWN_STRICT_PHONE_ENUM_LIMITS: Array<{ phone: string; value: string; why:
   phone,
   value,
   why: 'DeepSeek Harness is always listed. A phone from this release needs the app update to read a "dsh" chat or account.',
+}))),
+// IDX-1167: Codex is always listed too (its built-in account), so a strict phone from before it needs the app update to read a "codex" chat or account.
+...['0.1.66', '0.1.67', '0.1.68', '0.1.69', '0.1.70', '0.1.71', '0.1.72', '0.1.73', '0.1.74', '0.1.75', '0.1.76', '0.1.77', '0.1.78', '0.1.79', '0.1.80',
+].flatMap((phone) => ['codex', 'codex-default'].map((value) => ({
+  phone,
+  value,
+  why: 'Codex is always listed. A phone from this release needs the app update to read a "codex" chat or account.',
 }))),
 ];

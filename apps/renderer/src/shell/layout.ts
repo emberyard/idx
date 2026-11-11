@@ -1,4 +1,4 @@
-import { DETAILS, LAYOUT } from '#config';
+import { LAYOUT } from '#config';
 
 /** Resizable parts of a window. Values are px; every bound comes from config `LAYOUT`. */
 export type ResizablePart = 'sidebar' | 'panel' | 'composer';
@@ -32,33 +32,17 @@ export function defaultPanelWidth(windowWidth: number, sidebarWidth: number): nu
 /** ticket 211: the sidebar width: the dragged one, or on a wide window the wider default (never dragged = still the stock default). */
 export function sidebarWidthFor(stored: number, windowWidth: number): number {
   const wide = windowWidth >= LAYOUT.wide.minWidth && stored === DEFAULT_SIZES.sidebar;
-  return clamp(wide ? LAYOUT.wide.sidebarDefault : stored, sidebarBounds());
+  // ticket 1176: a small window gives the sidebar a smaller share (experience.json big_screen.fallback): an undragged sidebar is 240 under 1280 wide and `narrow` (224, ticket 1164) under 1100.
+  const small = stored === DEFAULT_SIZES.sidebar ? (windowWidth < LAYOUT.sidebar.narrowBelow ? LAYOUT.sidebar.narrow : windowWidth < LAYOUT.sidebar.compactBelow ? LAYOUT.sidebar.compact : null) : null;
+  return clamp(small ?? (wide ? LAYOUT.wide.sidebarDefault : stored), sidebarBounds());
 }
 
 /**
- * the panel docks beside the chat when the chat keeps a readable column (`rightPanel.dockChatMin`, ticket 926) next to a minimum panel;
- * otherwise it floats over the chat (the chat column keeps the full width under it), so neither is squeezed.
+ * ticket 1183 (R2-63, R2-64): the panel never covers the chat. From `rightPanel.splitMinWindow` wide the chat and the panel sit side by side (the panel
+ * pushes the chat); under it the panel takes the whole column in place of the chat, with a back control in its toolbar. No overlay, no drawer, no scrim.
  */
-export function panelPlacement(windowWidth: number, sidebarWidth: number): 'dock' | 'overlay' {
-  return windowWidth - sidebarWidth >= LAYOUT.rightPanel.dockChatMin + LAYOUT.rightPanel.min ? 'dock' : 'overlay';
-}
-
-/**
- * ticket 259: the Details tab docks beside the chat from `DETAILS.sideBySideMinWindow` wide when the chat column still gets `mainMin`
- * next to a panel of at least `DETAILS.panelMinWidth`; otherwise it is a drawer over the chat (with a scrim; the chat stays mounted).
- */
-export function detailsPlacement(windowWidth: number, sidebarWidth: number): 'dock' | 'drawer' {
-  return windowWidth >= DETAILS.sideBySideMinWindow && windowWidth - sidebarWidth >= LAYOUT.mainMin + DETAILS.panelMinWidth ? 'dock' : 'drawer';
-}
-
-/** The drawer is never wider than the window less a strip of chat to click on (to close it), nor narrower than the Details minimum. */
-export function drawerWidth(preferred: number, windowWidth: number): number {
-  return Math.round(Math.max(Math.min(DETAILS.panelMinWidth, windowWidth), Math.min(preferred, windowWidth - LAYOUT.mainMin / 4)));
-}
-
-/** Width of a floating panel: its stored/default width, never wider than the space beside the window edge. */
-export function overlayPanelWidth(preferred: number, available: number): number {
-  return Math.round(Math.max(Math.min(LAYOUT.rightPanel.min, available), Math.min(preferred, available)));
+export function panelPlacement(windowWidth: number): 'dock' | 'replace' {
+  return windowWidth >= LAYOUT.rightPanel.splitMinWindow ? 'dock' : 'replace';
 }
 
 /** Composer max height: up to half the viewport. */

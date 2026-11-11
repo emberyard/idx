@@ -90,7 +90,9 @@ export function FoldChevron({ open, className }: { open: boolean; className?: st
 }
 
 /** Classes of a header button: the whole row, at least control-sm tall, left aligned. */
-export const FOLD_HEADER = 'flex min-h-control-sm w-full min-w-0 items-center gap-1.5 text-left text-sm transition-quick focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default';
+export const FOLD_HEADER = 'flex min-h-control-sm w-full min-w-0 items-center gap-1.5 text-left text-sm transition-quick focus-ring-inset disabled:cursor-default';
+
+export const FOLD_VARIANTS = ['default'] as const;
 
 export interface FoldProps {
   /** Stable fold id (see foldMemory). Omit for local, forgotten state. */
@@ -116,7 +118,7 @@ export interface FoldProps {
 export function Fold({ id, memory, defaultOpen = false, label, disabled = false, actions, children, className, headerClassName, panelClassName, title, ...rest }: FoldProps) {
   const fold = useFold(id ?? null, defaultOpen, { disabled, ...(memory ? { memory } : {}) });
   return (
-    <div data-fold={id} data-open={fold.open || undefined} className={cn('min-w-0', className)} {...rest}>
+    <div data-fold={id} data-kit="fold" data-variant="default" data-open={fold.open || undefined} className={cn('min-w-0', className)} {...rest}>
       <div data-fold-head className="flex min-w-0 items-center gap-1">
         <button {...fold.buttonProps} disabled={disabled} title={title}
           className={cn(FOLD_HEADER, 'text-muted-foreground hover:text-foreground', headerClassName)}>
@@ -128,4 +130,25 @@ export function Fold({ id, memory, defaultOpen = false, label, disabled = false,
       {fold.open ? <div {...fold.panelProps} className={panelClassName}>{children}</div> : null}
     </div>
   );
+}
+
+/**
+ * ticket 1164 (wave 3, lane K3): the controlled disclosure toggle, for a "More" / "Advanced" / "Tools (3)" line whose open state lives in the caller (a panel that
+ * stays mounted, a setting remembered elsewhere). Same chevron, 28 high, same ink and ring as the `Fold` header; the caller wires `aria-controls` to its panel.
+ */
+export const FOLD_TOGGLE_VARIANTS = ['default'] as const;
+export function FoldToggle({ open, onToggle, controls, className, children, ...rest }: { open: boolean; onToggle: () => void; controls?: string | undefined; className?: string | undefined; children: ReactNode } & Record<`data-${string}`, string | boolean | undefined>) {
+  return (
+    <button type="button" aria-expanded={open} aria-controls={controls} onClick={onToggle} data-kit="fold-toggle" data-variant="default" {...rest}
+      className={cn('inline-flex h-control-sm w-fit items-center gap-1.5 rounded-md px-1 type-meta font-medium text-muted-foreground transition-quick hover:text-foreground focus-ring', className)}>
+      <FoldChevron open={open} />
+      {children}
+    </button>
+  );
+}
+
+/** The whole-row header of a `useFold` fold that is laid out by the caller (a licence list, an error list): the fold's own button props, the shared header classes. */
+export const FOLD_HEADER_VARIANTS = ['default'] as const;
+export function FoldHeader({ fold, className, children }: { fold: FoldState; className?: string | undefined; children: ReactNode }) {
+  return <button {...fold.buttonProps} data-kit="fold-header" data-variant="default" className={cn(FOLD_HEADER, 'rounded-md', className)}>{children}</button>;
 }

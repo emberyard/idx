@@ -45,8 +45,8 @@ export function ProfileEnvEditor({ profile, onSaved }: { profile: Profile; onSav
         <ul aria-label={`${profile.label} variables`} className="flex flex-col gap-1">
           {keys.map((k) => (
             <li key={k} className="flex items-center gap-2">
-              <code className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">{`${k}=••••`}</code>
-              <Button size="xs" variant="ghost-muted" disabled={busy} aria-label={`Remove ${k}`}
+              <code className="min-w-0 flex-1 truncate type-code text-muted-foreground">{`${k}=••••`}</code>
+              <Button size="sm" variant="quiet" disabled={busy} aria-label={`Remove ${k}`}
                 onClick={() => void save(k, null, "Variable wasn't removed")}>Remove</Button>
             </li>
           ))}
@@ -57,7 +57,7 @@ export function ProfileEnvEditor({ profile, onSaved }: { profile: Profile; onSav
           aria-invalid={badName || undefined} onChange={(e) => setName(e.target.value)} className="min-w-0 flex-1 font-mono" />
         <Input aria-label="Variable value" type="password" placeholder="Value" value={value} autoComplete="off"
           onChange={(e) => setValue(e.target.value)} className="min-w-0 flex-1" />
-        <Button type="submit" size="sm" variant="outline" aria-label="Save variable" disabled={busy || !trimmed || badName || !value}>Save</Button>
+        <Button type="submit" size="sm" variant="secondary" aria-label="Save variable" disabled={busy || !trimmed || badName || !value}>Save</Button>
       </form>
       {badName ? <p role="alert" className="text-xs text-error-foreground">Use letters, digits and _ only, not starting with a digit.</p> : null}
       <p className="text-xs text-muted-foreground">{profile.provider === 'gemini' ? PROFILE_ENV_HELP_GEMINI : PROFILE_ENV_HELP}</p>

@@ -23,9 +23,9 @@ export function BrowserFindBar({ tab, focusNonce, onFind, onClose }: {
           else if (e.key === 'Escape') { e.preventDefault(); onClose(); }
         }} />
       <span role="status" className="shrink-0 px-1 text-xs tabular-nums text-muted-foreground">{f && text ? `${f.active}/${f.matches}` : ''}</span>
-      <IconButton label={`Previous match (${formatShortcut(keysFor('find.prev'))})`} size="xs" variant="ghost-muted" disabled={!text} onClick={() => onFind(text, false, true)}><ChevronUp /></IconButton>
-      <IconButton label={`Next match (${formatShortcut(keysFor('find.next'))})`} size="xs" variant="ghost-muted" disabled={!text} onClick={() => onFind(text, true, true)}><ChevronDown /></IconButton>
-      <IconButton label="Close find" size="xs" variant="ghost-muted" onClick={onClose}><X /></IconButton>
+      <IconButton label={`Previous match (${formatShortcut(keysFor('find.prev'))})`} size="xs" variant="quiet" disabled={!text} onClick={() => onFind(text, false, true)}><ChevronUp /></IconButton>
+      <IconButton label={`Next match (${formatShortcut(keysFor('find.next'))})`} size="xs" variant="quiet" disabled={!text} onClick={() => onFind(text, true, true)}><ChevronDown /></IconButton>
+      <IconButton label="Close find" size="xs" variant="quiet" onClick={onClose}><X /></IconButton>
     </div>
   );
 }

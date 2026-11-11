@@ -1,0 +1,37 @@
+import type { ComponentProps } from 'react';
+import { StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
+import { SymbolView } from 'expo-symbols';
+import { CODE_SCALE, MAX_SCALE, SPACE, TYPE } from '../theme';
+import { CHEVRON_SYMBOL, SF_SYMBOL, type IconName } from './symbols';
+
+export type { IconName };
+
+/**
+ * IDX-1164 (wave 3, lane K5): the native kit's smallest parts, moved out of `ui.tsx` unchanged: the text component, the chevron and the drawn icons.
+ * `ui.tsx` re-exports them for one release.
+ */
+/** Text with Dynamic Type capped at `MAX_SCALE`; code (the monospaced face) at `CODE_SCALE`. A caller's own cap wins. */
+export function T({ style, children, ...rest }: ComponentProps<typeof Text> & { style?: StyleProp<TextStyle> }) {
+  const mono = StyleSheet.flatten(style)?.fontFamily === TYPE.code.fontFamily;
+  return <Text maxFontSizeMultiplier={mono ? CODE_SCALE : MAX_SCALE} style={style} {...rest}>{children}</Text>;
+}
+
+/** A system chevron. `up` is the send mark; `down` opens a chip or a folded step. */
+export function Chevron({ color, dir = 'left', size = SPACE.md }: { color: string; dir?: 'left' | 'right' | 'up' | 'down'; size?: number }) {
+  return (
+    <View style={{ width: size, height: size, justifyContent: 'center', alignItems: 'center' }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <SymbolView name={CHEVRON_SYMBOL[dir]} tintColor={color} size={size} weight="regular" style={{ width: size, height: size }} />
+    </View>
+  );
+}
+
+/**
+ * SF Symbols (expo-symbols), one name per icon, regular weight, the caller's ink.
+ */
+export function Icon({ name, color, size = SPACE.xl }: { name: IconName; color: string; size?: number }) {
+  return (
+    <View style={{ width: size, height: size }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID={`icon-${name}`}>
+      <SymbolView name={SF_SYMBOL[name]} tintColor={color} size={size} weight="regular" style={{ width: size, height: size }} />
+    </View>
+  );
+}

@@ -1,11 +1,10 @@
 import { REWIND } from '#config';
 import { SquareTerminal } from 'lucide-react';
 import { type KeyboardEvent, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { cn } from '../lib/cn';
 import { useAsync } from '../lib/useAsync';
 import { useActions, useClient, useIdx } from '../store/context';
 import { EMPTY_MESSAGES } from '../store/store';
-import { Button, Kbd, Skeleton, useOverlayRegistration } from '../ui';
+import { Button, Card, Kbd, Listbox, Popover, Radio, RadioGroup, Skeleton } from '../ui';
 import type { Message, RewindMode, RewindPlan } from '../host/rpc';
 import { useRewind } from './rewindStore';
 import { SnapshotRestore } from './SnapshotRestore';
@@ -36,32 +35,21 @@ export function RewindPanel({ sessionId, boundary }: { sessionId: string; bounda
 function PanelBody({ sessionId, messageId, boundary }: { sessionId: string; messageId: string | null; boundary: RefObject<HTMLElement | null> }) {
   const actions = useActions();
   const close = useRewind((s) => s.close);
-  const root = useRef<HTMLDivElement>(null);
-  useOverlayRegistration(true, root);
   const done = () => { close(); actions.focusComposer(); };
-  // Anchor: just under the prompt row (above it when there is no room); above the message box when no row is in view.
-  const [pos, setPos] = useState<{ top?: number; bottom?: number } | null>(null);
-  useLayoutEffect(() => {
-    const host = boundary.current;
-    const panel = root.current;
-    if (!host || !panel) return;
-    const row = messageId ? host.querySelector<HTMLElement>(`[data-prompt-id="${CSS.escape(messageId)}"]`) : null;
-    const h = host.getBoundingClientRect();
-    const put = (next: { top?: number; bottom?: number }) => setPos((cur) => (cur && cur.top === next.top && cur.bottom === next.bottom ? cur : next));
-    if (!row) { put({ bottom: 8 }); return; }
-    const r = row.getBoundingClientRect();
-    const need = panel.offsetHeight + 8;
-    const below = r.bottom - h.top + 8;
-    const top = below + need <= h.height ? below : Math.max(8, r.top - h.top - need);
-    put({ top: Math.round(Math.min(top, Math.max(8, h.height - need))) });
-  });
+  // Anchor: just under the prompt row (above it when there is no room); above the message box (the foot of the chat) when no row is in view (R2-08: above the message box slot, not over it).
+  const foot = useRef<HTMLSpanElement>(null);
+  const anchor = useMemo<RefObject<HTMLElement | null>>(() => ({
+    get current() { return (messageId ? boundary.current?.querySelector<HTMLElement>(`[data-prompt-id="${CSS.escape(messageId)}"]`) : null) ?? boundary.current?.querySelector<HTMLElement>('[data-testid="composer-slot"]') ?? foot.current; },
+  }), [boundary, messageId]);
   return (
-    <div ref={root} role="dialog" aria-label={C.panelTitle} data-testid="rewind-panel" data-anchored={messageId ? 'prompt' : 'composer'}
-      onKeyDown={(e) => { if (e.key === 'Escape' && !e.nativeEvent.isComposing) { e.preventDefault(); e.stopPropagation(); done(); } }}
-      style={{ ...pos, visibility: pos ? 'visible' : 'hidden' }}
-      className="absolute left-1/2 z-30 w-rewind-panel max-w-full -translate-x-1/2 rounded-xl border border-border bg-popover p-3 text-sm text-foreground shadow-lg">
-      {messageId ? <Detail sessionId={sessionId} messageId={messageId} done={done} /> : <Picker sessionId={sessionId} />}
-    </div>
+    <>
+      <span ref={foot} aria-hidden className="pointer-events-none absolute inset-x-0 bottom-2 h-0" />
+      <Popover open onOpenChange={(o) => { if (!o) done(); }} anchorRef={anchor} label={C.panelTitle} side={messageId ? 'bottom' : 'top'} align="center" className="w-rewind-panel max-w-full p-3 type-ui">
+        <div data-testid="rewind-panel" data-anchored={messageId ? 'prompt' : 'composer'}>
+          {messageId ? <Detail sessionId={sessionId} messageId={messageId} done={done} /> : <Picker sessionId={sessionId} />}
+        </div>
+      </Popover>
+    </>
   );
 }
 
@@ -70,26 +58,22 @@ function Picker({ sessionId }: { sessionId: string }) {
   const pick = useRewind((s) => s.pick);
   const list = useMemo(() => recentPrompts(messages), [messages]);
   const [active, setActive] = useState(0);
-  const box = useRef<HTMLUListElement>(null);
-  useEffect(() => { box.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus({ preventScroll: true }); }, [active]);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => { box.current?.focus({ preventScroll: true }); }, [active, list.length]);
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(list.length - 1, a + 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(0, a - 1)); }
     else if (e.key === 'Enter' && list[active]) { e.preventDefault(); pick(list[active]!.id); }
   };
   return (
-    <div onKeyDown={onKey}>
+    <div>
       <p className="mb-2 font-medium">Rewind to which prompt?</p>
       {list.length === 0 ? <p className="text-muted-foreground">No prompts to go back to yet.</p> : (
-        <ul ref={box} role="listbox" aria-label="Your recent prompts" className="flex max-h-composer-max flex-col gap-0.5 overflow-y-auto">
-          {list.map((m, i) => (
-            <li key={m.id} role="option" aria-selected={i === active} tabIndex={i === active ? 0 : -1} onClick={() => pick(m.id)} onMouseEnter={() => setActive(i)}
-              className={cn('flex min-h-control items-center gap-3 rounded-lg px-2 outline-none transition-quick', i === active ? 'bg-hover text-foreground' : 'hover:bg-hover')}>
-              <span className="min-w-0 flex-1 truncate">{snip(textOf(m)) || 'Image'}</span>
-              <span className="shrink-0 text-xs text-muted-foreground">{timeOf(m.ts)}</span>
-            </li>
-          ))}
-        </ul>
+        <div ref={box} tabIndex={0} className="outline-none focus-ring" onKeyDown={onKey}>
+          <Listbox id="rewind-prompts" label="Your recent prompts" className="max-h-composer-max overflow-y-auto" emptyText="No prompts to go back to yet."
+            activeId={list[active]?.id ?? null} onActiveChange={(id) => { const i = list.findIndex((m) => m.id === id); if (i >= 0) setActive(i); }} onSelect={(id) => pick(id)}
+            options={list.map((m) => ({ id: m.id, label: snip(textOf(m)) || 'Image', meta: timeOf(m.ts) }))} />
+        </div>
       )}
       <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground"><Kbd keys="up" /><Kbd keys="down" /> choose <Kbd keys="enter" /> next <Kbd keys="esc" /> {C.cancel}</p>
     </div>
@@ -117,6 +101,7 @@ function Detail({ sessionId, messageId, done }: { sessionId: string; messageId: 
   const group = useRef<HTMLDivElement>(null);
   const p = plan.data;
   const options = p ? optionsOf(p) : [];
+  const unavailable = p ? [p.conversation.available ? null : p.conversation.reason, p.code.available ? null : p.code.reason].filter((r): r is string => !!r) : [];
   const mode: RewindMode | null = picked !== undefined ? picked : options.some((o) => o.mode === 'conversation' && o.reason === null) ? 'conversation' : null;
   // A layout effect: the choice is focused in the same commit that shows it (a passive effect ran a tick later, so a key press
   // or a test could land between the first paint and the focus).
@@ -140,7 +125,7 @@ function Detail({ sessionId, messageId, done }: { sessionId: string; messageId: 
       const next = enabled[(Math.max(at, 0) + (e.key === 'ArrowDown' ? 1 : -1) + enabled.length) % enabled.length]!;
       setMode(next.mode);
       requestAnimationFrame(() => group.current?.querySelector<HTMLElement>(`[data-mode="${next.mode}"]`)?.focus({ preventScroll: true }));
-    } else if (e.key === 'Enter' && (e.target as HTMLElement).getAttribute('role') === 'radio') {
+    } else if (e.key === 'Enter' && (e.target as HTMLElement).closest('[data-kit="radio"], [role="radio"]')) {
       e.preventDefault();
       void confirm();
     }
@@ -149,7 +134,7 @@ function Detail({ sessionId, messageId, done }: { sessionId: string; messageId: 
     return (
       <div className="flex flex-col gap-2">
         <p className="text-error-foreground">{plan.error}</p>
-        <div className="flex justify-end gap-2"><Button size="sm" variant="outline" onClick={plan.retry}>Try again</Button><Button size="sm" variant="secondary" onClick={done}>{C.cancel}</Button></div>
+        <div className="flex justify-end gap-2"><Button size="sm" variant="secondary" onClick={plan.retry}>Try again</Button><Button size="sm" variant="secondary" onClick={done}>{C.cancel}</Button></div>
       </div>
     );
   }
@@ -167,27 +152,32 @@ function Detail({ sessionId, messageId, done }: { sessionId: string; messageId: 
           <p data-testid="rewind-fallback">{C.geminiUnavailable}</p>
           <div className="flex justify-end gap-2">
             <Button size="sm" variant="primary" onClick={() => { close(); void actions.openTerminal(sessionId); }}><SquareTerminal aria-hidden className="size-icon-sm" />{C.continueInTerminal}</Button>
-            <Button size="sm" variant="outline" onClick={done}>{C.cancel}</Button>
+            <Button size="sm" variant="secondary" onClick={done}>{C.cancel}</Button>
           </div>
         </div>
       ) : (
         <>
-          <div ref={group} role="radiogroup" aria-label="What to restore" className="flex flex-col gap-1">
-            {options.map((o) => (
-              <button key={o.mode} type="button" role="radio" data-mode={o.mode} aria-checked={mode === o.mode} disabled={o.reason !== null}
-                tabIndex={mode === o.mode ? 0 : -1} onClick={() => setMode(o.mode)}
-                className={cn('flex flex-col items-start rounded-lg border px-3 py-2 text-left outline-none transition-quick focus-visible:ring-2 focus-visible:ring-ring',
-                  mode === o.mode ? 'border-ring bg-hover' : 'border-border hover:bg-hover', o.reason !== null && 'cursor-not-allowed text-muted-foreground hover:bg-transparent')}>
-                <span className="font-medium">{o.label}</span>
-                <span className="text-xs text-muted-foreground">{o.reason ?? o.detail}</span>
-              </button>
-            ))}
+          <div ref={group}>
+            {/* ticket 1183 (UX-32): only what can be done is offered; why the rest cannot is said once, below. */}
+            <RadioGroup label="What to restore">
+              {options.filter((o) => o.reason === null).map((o) => (
+                <Card key={o.mode} padded={false}>
+                  <Radio data-mode={o.mode} checked={mode === o.mode} onChange={() => setMode(o.mode)}>
+                    <span className="flex flex-col items-start">
+                      <span className="font-medium">{o.label}</span>
+                      <span className="text-xs text-muted-foreground">{o.detail}</span>
+                    </span>
+                  </Radio>
+                </Card>
+              ))}
+            </RadioGroup>
           </div>
-          {p.code.available ? <FilePreview code={p.code} /> : <p data-testid="rewind-no-code" className="text-xs text-muted-foreground">{p.code.reason}</p>}
+          {p.code.available ? <FilePreview code={p.code} /> : null}
+          {unavailable.length > 0 ? <p data-testid="rewind-no-code" className="text-xs text-muted-foreground">{[...new Set(unavailable)].join(' ')}</p> : null}
           <p className="text-xs text-muted-foreground">{C.notTracked} {C.retention(p.retentionDays)}</p>
           <div className="flex justify-end gap-2">
-            <Button size="sm" variant="outline" onClick={done}>{C.cancel}<Kbd keys="esc" /></Button>
-            <Button size="sm" variant={mode === 'conversation' ? 'primary' : 'destructive'} disabled={!mode || busy} data-testid="rewind-confirm" onClick={() => void confirm()}>
+            <Button size="sm" variant="secondary" onClick={done}>{C.cancel}<Kbd keys="esc" /></Button>
+            <Button size="sm" variant={mode === 'conversation' ? 'primary' : 'danger'} disabled={!mode || busy} data-testid="rewind-confirm" onClick={() => void confirm()}>
               {mode ? options.find((o) => o.mode === mode)!.label : 'Choose what to restore'}{mode ? <Kbd keys="enter" tone="on-primary" /> : null}
             </Button>
           </div>

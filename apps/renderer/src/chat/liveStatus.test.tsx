@@ -7,7 +7,6 @@ import { lastSignal, noteSignals } from '../store/liveSignal';
 import { makeMessage, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { LiveStatusLine } from './LiveStatusLine';
-import { useStopConfirm } from '../composer/stopState';
 import { liveStatus, liveStatusText, quietLevel, type LiveStatusInput } from './liveStatus';
 import { FollowContext } from './follow';
 import { buildTimeline, type TaskPart } from './timeline';
@@ -140,7 +139,7 @@ describe('ticket 347 liveStatus: what the chat is doing now', () => {
       expect(liveStatus(input([prompt], { status }))).toBeNull();
     }
   });
-  it('quiet scale: nothing, last output age, then the plain no-output hint', () => {
+  it('quiet scale: nothing, quiet age, then the plain no-output hint', () => {
     const base = liveStatus(input([prompt, use('b1', 'Bash', { command: 'x' }, T + 1000)], { lastSignalAt: T + 42_000 - 3000 }))!;
     expect(quietLevel(base)).toBe('none');
     expect(quietLevel({ ...base, quietMs: LIVE_STATUS.signalAfterMs })).toBe('age');
@@ -154,23 +153,28 @@ describe('ticket 347 LiveStatusLine in the thread', () => {
   afterEach(() => vi.useRealTimers());
   const state = (status: SessionStatus, messages: Message[]) => ({ activeProjectId: 'p1', connection: 'open' as const, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status }) }, messages: { s1: messages } });
 
-  it('shows the step without the chat clock, then the no-output hint with Stop; goes away when the chat goes idle', () => {
+  it('shows the step with its own clock and the age of the last output (ticket 1161), then the no-output hint with Stop; goes away when the chat goes idle', () => {
     const msgs = [prompt, use('b1', 'Bash', { command: 'npm test' }, T + 1000)];
     noteSignals([{ sessionId: 's1', type: 'status', status: 'working' }], T + 9000);
     const { store, client } = renderWithIdx(<LiveStatusLine sessionId="s1" items={buildTimeline(msgs, true)} />, { state: state('working', msgs) });
     const line = () => screen.getByTestId('live-status');
-    expect(line().querySelector('[data-live-text]')?.textContent).toBe('Working · Bash npm test');
+    expect(line().querySelector('[data-live-text]')?.textContent).toBe('Working · Bash npm test · 9s');
     act(() => { vi.advanceTimersByTime(5000); });
-    expect(line().querySelector('[data-live-text]')?.textContent).toBe('Working · Bash npm test');
+    expect(line().querySelector('[data-live-text]')?.textContent).toBe('Working · Bash npm test · 14s');
+    // IDX-1177 T10: no quiet part while the agent spoke 5 s ago; it shows after 30 s of silence, in the same string, joined with " · ".
+    expect(line().querySelector('[data-live-age]')).toBeNull();
+    act(() => { vi.advanceTimersByTime(25_000); });
+    // IDX-1183 R3-35: past 30 s the line adds the word "quiet" and does not repeat the clock.
+    expect(line().querySelector('[data-live-age]')?.textContent).toBe(' · quiet');
+    expect(line().textContent?.match(/quiet/g)).toEqual(['quiet']);
+    expect(line().textContent).not.toMatch(/\s{2}|·\s*·/);
     expect(screen.queryByRole('button', { name: LIVE_STATUS.copy.stop })).toBeNull();
-    act(() => { vi.advanceTimersByTime(100_000); });
+    act(() => { vi.advanceTimersByTime(60_000); });
     expect(line().textContent).toMatch(/No activity for 1m \d+s/);
     expect(line()).toHaveAttribute('data-quiet', 'quiet');
     act(() => { screen.getByRole('button', { name: LIVE_STATUS.copy.stop }).click(); });
-    // IDX-665: Stop asks "Stop this turn?" (above the composer) before anything stops.
-    expect(client.calls.some((c) => c.method === 'session.interrupt')).toBe(false);
-    expect(useStopConfirm.getState().sessionId).toBe('s1');
-    act(() => useStopConfirm.getState().close());
+    // IDX-1183: Stop stops at once.
+    expect(client.calls.some((c) => c.method === 'session.takeQueued')).toBe(true);
     act(() => { store.setState((s) => ({ sessions: { ...s.sessions, s1: { ...s.sessions.s1!, status: 'idle' } } })); });
     expect(screen.queryByTestId('live-status')).toBeNull();
   });
@@ -210,7 +214,7 @@ describe('ticket 347 LiveStatusLine in the thread', () => {
     const after = applySessionEvent(st as never, { sessionId: 's9', type: 'delta', messageId: 'm', kind: 'text', text: 'x' } as never) as { activity?: Record<string, unknown> };
     expect(after.activity?.s9).toBeUndefined();
   });
-  it('ticket 839 a stalled turn is said even while the work fold is open (the fold names the tool, not the silence)', () => {
+  it('ticket 839 a stalled turn is said while the work fold is open', () => {
     const msgs = [prompt, use('b1', 'Bash', { command: 'npm test' }, T + 1000)];
     noteSignals([{ sessionId: 's1', type: 'status', status: 'working' }], T + 9000);
     const items = buildTimeline(msgs, true);
@@ -221,11 +225,11 @@ describe('ticket 347 LiveStatusLine in the thread', () => {
       </FollowContext.Provider>,
       { state: state('working', msgs) },
     );
-    expect(screen.queryByTestId('live-status')).toBeNull();
+    expect(screen.getByTestId('live-status')).not.toHaveAttribute('data-stalled');
     act(() => { vi.advanceTimersByTime(LIVE_STATUS.quietHintMs); });
     expect(screen.getByTestId('live-status')).toHaveAttribute('data-stalled');
   });
-  it('ticket 793: an open work fold already shows the step, so the extra line stays away', () => {
+  it('ticket 1161: the live line stays under the turn while the work fold is open, naming the step', () => {
     const msgs = [prompt, use('b1', 'Bash', { command: 'npm test' }, T + 1000)];
     const items = buildTimeline(msgs, true);
     const work = items.find((i) => i.kind === 'work' && i.live);
@@ -235,7 +239,7 @@ describe('ticket 347 LiveStatusLine in the thread', () => {
       </FollowContext.Provider>,
       { state: state('working', msgs) },
     );
-    expect(screen.queryByTestId('live-status')).toBeNull();
+    expect(screen.getByTestId('live-status').textContent).toMatch(/Bash npm test/);
   });
   it('ticket 755: a wait is not said again on the thread line', () => {
     renderWithIdx(<LiveStatusLine sessionId="s1" items={buildTimeline([prompt], true)} />, { state: state('needs_you', [prompt]) });

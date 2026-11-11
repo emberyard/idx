@@ -351,7 +351,9 @@ describe('phone alerts end to end', () => {
     const s = await desk!.call('session.create', { projectId: project.id, kind: 'claude' });
     await desk!.call('session.send', { id: s.id, input: { text: '!permission rm -rf build' } });
     await waitFor(() => pushes.find((p) => p.payload.kind === 'approval'));
-    // The host's smart approvals answer this one by itself (nobody is at the Mac): the turn then finishes.
+    // IDX-1183: nothing answers it by itself (it used to be allowed at once when nobody was at the Mac); the person allows it, then the turn finishes.
+    const pending = (await desk!.call('session.messages', { id: s.id, limit: 1 })).pendingPermissions;
+    await desk!.call('session.answerPermission', { id: s.id, permissionId: pending[0]!.id, decision: 'allow' });
     await until(async () => (await statusOf(s.id)) === 'done');
     await settle();
     expect(pushes.map((p) => `${p.endpoint === endpointB ? 'B' : 'A'}:${p.payload.kind}`)).toEqual(['B:approval']);

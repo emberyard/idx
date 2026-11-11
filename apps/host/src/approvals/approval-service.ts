@@ -4,8 +4,11 @@ import { APPROVALS, DATA_PERMISSIONS, type ApprovalLevel } from '@idx/protocol/c
 import { type Judgement, judgeTool, summarizeTool } from '@idx/protocol/approvals';
 import { bypassVerdict, type BypassNotice, type BypassVerdict } from '@idx/protocol/bypass-policy';
 import { BYPASS_HELD, heldKeyLabel } from '@idx/protocol/config-bypass';
+import { REVIEW } from '@idx/protocol/config-review';
+import { APPROVAL_CARD } from '@idx/protocol/config-approval-card';
 import { AWAY_ANSWER, awayAnswers, awayPlanMode, classifyWaiting, isAway, type AwayKind, type AwayPresence } from '@idx/protocol/config-away';
 import type { HostSettings, PermissionRisk } from '@idx/protocol/schemas';
+import { SHIP_HOLD_RULE, shipHoldReason } from '../git/ship-hold.js';
 
 /** ticket 179: what happened to one request. `asked` = waiting for the user (a card is showing). */
 export type ApprovalOutcome = 'asked' | 'held' | 'allowed-away' | 'allowed-timeout' | 'allowed-bypass' | 'you-allowed' | 'you-denied' | 'away-chose';
@@ -17,6 +20,8 @@ export interface ApprovalEntry {
   via?: 'phone' | undefined; always?: boolean | undefined;
   /** IDX-916: the risky kinds this request did in Bypass without a card (it ran and the person was told). */
   notices?: BypassNotice[] | undefined;
+  /** IDX-1166: held because the chat's ship hold is on (the agent's own push or PR write while a fix from failed checks runs). Held in every mode. */
+  shipHold?: boolean | undefined;
 }
 
 /** IDX-916: one request that ran in Bypass with something risky in it: what the notices (chat line, phone, email, log) are made of. */
@@ -38,8 +43,8 @@ export interface ApprovalDeps {
   session(sessionId: string): { cwd: string; mode: string; projectId?: string | undefined } | undefined;
   /** Real path of an absolute path (symlinks followed). */
   resolvePath?: ((p: string) => string) | undefined;
-  /** Allow once; rejects when the request was already answered. */
-  allow(sessionId: string, permissionId: string): Promise<unknown>;
+  /** Allow once; rejects when the request was already answered. IDX-1183: `rule` = the words of the setting that answered, for the chat's decision line. */
+  allow(sessionId: string, permissionId: string, rule?: string): Promise<unknown>;
   timers?: { set(fn: () => void, ms: number): unknown; clear(t: unknown): void } | undefined;
   /** IDX-742: Labs ▸ Answer for me when away, for the chat's project. Absent = the feature is off. */
   awayAllowed?: ((projectId: string | undefined) => boolean) | undefined;
@@ -49,6 +54,8 @@ export interface ApprovalDeps {
   noteAway?: ((sessionId: string, permissionId: string, what: string) => void) | undefined;
   /** IDX-916: a risky request ran in Bypass without a card: tell the person (phone alert, email, the What Bypass did log). */
   ran?: ((r: BypassRan) => void) | undefined;
+  /** IDX-1166 (wave 5, 6.5 #2): the chat's ship hold is on: its own `git push` and `gh pr create|edit|merge|ready` are held as High risk in every mode, Bypass included. */
+  shipHeld?: ((sessionId: string) => boolean) | undefined;
 }
 
 /**
@@ -114,7 +121,6 @@ export class ApprovalService {
 
   setFocus(windowId: string, focused: boolean, sessionId: string | null): void { this.#focus.set(windowId, { focused, sessionId }); }
   #appFocused(): boolean { return [...this.#focus.values()].some((f) => f.focused); }
-  #chatFocused(sessionId: string): boolean { return [...this.#focus.values()].some((f) => f.focused && f.sessionId === sessionId); }
 
   entries(): ApprovalEntry[] { return [...this.#entries.values()].sort((a, b) => b.ts - a.ts).slice(0, APPROVALS.logMax); }
 
@@ -129,8 +135,17 @@ export class ApprovalService {
     if (permission.elicitation !== undefined || permission.isQuestion === true || (APPROVALS.contentTools as readonly string[]).includes(permission.tool)) return undefined;
     const info = this.d.session(sessionId);
     if (!info) return undefined;
+    const held = this.#shipHold(sessionId, permission.tool, permission.input);
+    if (held !== null) return { level: 'serious', reason: held, ruleId: SHIP_HOLD_RULE };
     const j = this.judge(permission.tool, permission.input, info.cwd);
     return { level: j.level, reason: j.reason, ruleId: j.ruleId };
+  }
+
+  /** IDX-1166: the reason this request is held by the chat's ship hold, or null. Never throws. A lookup that fails counts as "on": a push waits rather than slips through. */
+  #shipHold(sessionId: string, tool: string, input: unknown): string | null {
+    let held = false;
+    try { held = this.d.shipHeld?.(sessionId) ?? false; } catch { held = true; }
+    try { return shipHoldReason(held, tool, input); } catch { return null; }
   }
 
   /** IDX-739: the Bypass verdict for a request in this chat (settings applied: the kinds set to Hold and ask, "Always ask for this kind"). */
@@ -216,6 +231,15 @@ export class ApprovalService {
       return 'noted';
     }
     if ((APPROVALS.contentTools as readonly string[]).includes(permission.tool)) return false;
+    // IDX-1166: while a fix from failed checks runs, the agent's own push and PR writes wait for the owner, Bypass or not (the Allow on the card still works).
+    const shipHeld = this.#shipHold(sessionId, permission.tool, permission.input);
+    if (shipHeld !== null) {
+      this.#record({
+        id: permission.id, ts: this.d.now(), sessionId, tool: permission.tool, summary: summarizeTool(permission.tool, permission.input), level: 'serious', ruleId: SHIP_HOLD_RULE, reason: shipHeld,
+        outcome: 'held', shipHold: true, ...(info.projectId === undefined ? {} : { projectId: info.projectId }),
+      });
+      return false;
+    }
     const v = this.bypassVerdict(permission.tool, permission.input, info.cwd);
     const entry = {
       id: permission.id, ts: this.d.now(), sessionId, tool: permission.tool, summary: summarizeTool(permission.tool, permission.input), level: v.level, ruleId: v.ruleId, reason: v.reason,
@@ -250,6 +274,7 @@ export class ApprovalService {
   /** IDX-739: why a waiting request was held in Bypass (for the card), or undefined. Survives a host restart (the log is kept). */
   heldOf(permissionId: string): { reason: string; label: string; key: string } | undefined {
     const e = this.#entries.get(permissionId);
+    if (e?.shipHold === true && e.outcome === 'held') return { reason: e.reason, label: REVIEW.copy.chip.letAgentPush, key: SHIP_HOLD_RULE };
     if (!e || e.bypassKey === undefined || e.outcome !== 'held') return undefined;
     return { reason: e.reason, label: heldKeyLabel(e.bypassKey), key: e.bypassKey };
   }
@@ -266,21 +291,21 @@ export class ApprovalService {
   plan(sessionId: string, permission: { id: string; tool: string; input: unknown }): { autoAllowAt?: number } {
     const info = this.d.session(sessionId);
     if (!info || info.mode === 'bypass') return {};
-    const j = this.judge(permission.tool, permission.input, info.cwd);
+    const shipHeld = this.#shipHold(sessionId, permission.tool, permission.input);
+    const j = shipHeld !== null ? { level: 'serious' as const, ruleId: SHIP_HOLD_RULE, reason: shipHeld } : this.judge(permission.tool, permission.input, info.cwd);
     const entry: ApprovalEntry = {
       id: permission.id, ts: this.d.now(), sessionId, tool: permission.tool, summary: summarizeTool(permission.tool, permission.input),
-      level: j.level, ruleId: j.ruleId, reason: j.reason, outcome: j.level === 'serious' ? 'held' : 'asked',
+      level: j.level, ruleId: j.ruleId, reason: j.reason, outcome: j.level === 'serious' ? 'held' : 'asked', ...(shipHeld !== null ? { shipHold: true } : {}),
     };
     this.#record(entry);
     const s = this.d.settings.get();
     const timeoutSec = s.approvalTimeoutSec ?? APPROVALS.timeout.defaultSec;
-    if (j.level === 'safe' && !this.#chatFocused(sessionId)) {
-      this.#timer(permission.id, 0, () => this.#fire(sessionId, permission.id, 'allowed-away'));
-      return {};
-    }
+    // IDX-1183 (R3-04): nothing is answered for the person unless they chose it. "If I don't answer" is the only rule here and it does what it
+    // says: Never = never, N s = after N s, whether or not anyone is looking. (Was: a safe request in a chat nobody had in focus, the Inbox
+    // included, was allowed at once, whatever this setting said.)
     if (timeoutSec === APPROVALS.timeout.never || j.level === 'serious') return {};
     if (j.level === 'safe') {
-      this.#timer(permission.id, timeoutSec * APPROVALS.secondMs, () => this.#fire(sessionId, permission.id, 'allowed-timeout'));
+      this.#timer(permission.id, timeoutSec * APPROVALS.secondMs, () => this.#fire(sessionId, permission.id, timeoutSec));
       return { autoAllowAt: this.d.now() + timeoutSec * APPROVALS.secondMs };
     }
     if (s.approvalCautionWhenAway ?? APPROVALS.cautionWhenAway) this.#timer(permission.id, timeoutSec * APPROVALS.secondMs, () => this.#cautionDue(sessionId, permission.id, timeoutSec));
@@ -344,16 +369,16 @@ export class ApprovalService {
   #cautionDue(sessionId: string, id: string, timeoutSec: number): void {
     const s = this.d.settings.get();
     if (!(s.approvalCautionWhenAway ?? APPROVALS.cautionWhenAway)) return;
-    if (!this.#appFocused()) { this.#fire(sessionId, id, 'allowed-timeout'); return; }
+    if (!this.#appFocused()) { this.#fire(sessionId, id, timeoutSec); return; }
     this.#timer(id, APPROVALS.cautionRecheckMs, () => this.#cautionDue(sessionId, id, timeoutSec));
   }
 
-  #fire(sessionId: string, id: string, outcome: 'allowed-away' | 'allowed-timeout'): void {
+  #fire(sessionId: string, id: string, timeoutSec: number): void {
     this.#timers.delete(id);
     const e = this.#entries.get(id);
     if (!e || (e.outcome !== 'asked')) return;
-    this.#record({ ...e, outcome });
-    this.d.allow(sessionId, id).catch(() => { /* answered meanwhile */ });
+    this.#record({ ...e, outcome: 'allowed-timeout' });
+    this.d.allow(sessionId, id, APPROVAL_CARD.copy.rule.timeout(timeoutSec)).catch(() => { /* answered meanwhile */ });
   }
 
   #record(e: ApprovalEntry): void {

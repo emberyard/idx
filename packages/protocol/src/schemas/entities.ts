@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { AWAY_ANSWER } from '../config-away.js';
 import { SPEND_ALERTS } from '../config-spend.js';
-import { ACCOUNT_KINDS, ACCOUNTS, CLAUDE_CLI, CONNECTIONS, PERMISSION_MODE_IDS, PHONE_ACCESS, PHONE_REMOTE, SANDBOX_CLEANUP_MAX_DAYS, GEMINI_CLI, GROK_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, DSH_CLI, CHAT_PROCESSES, APPROVALS, WORKING_RULES, KEEP_AWAKE, USAGE_SAMPLES, SMART_TITLES } from '../config.js';
+import { ACCOUNT_KINDS, ACCOUNTS, CLAUDE_CLI, CONNECTIONS, PERMISSION_MODE_IDS, PHONE_ACCESS, PHONE_REMOTE, SANDBOX_CLEANUP_MAX_DAYS, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CODEX_CLI, KIMI_CLI, OPENCODE_CLI, DSH_CLI, CHAT_PROCESSES, APPROVALS, WORKING_RULES, KEEP_AWAKE, USAGE_SAMPLES, SMART_TITLES } from '../config.js';
 
 export const Id = z.string().min(1);
 /**
@@ -41,7 +41,7 @@ export const Project = z.object({
 });
 export type Project = z.infer<typeof Project>;
 
-export const Provider = z.enum(['claude', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh']);
+export const Provider = z.enum(['claude', 'codex', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh']);
 export type Provider = z.infer<typeof Provider>;
 /** IDX-68: what kind of sign-in an account is (see ACCOUNT_KIND_INFO). */
 export const AccountKind = z.enum(ACCOUNT_KINDS);
@@ -128,7 +128,7 @@ export type Profile = z.infer<typeof Profile>;
 /** Ticket 282: what the host can add to the info panel; everything else comes from the account row and the CLI's own check. */
 export const AccountInfo = z.object({
   id: Id,
-  agent: z.enum(['claude', 'gemini', 'antigravity', 'grok', 'cursor', 'kimi', 'opencode', 'dsh']),
+  agent: z.enum(['claude', 'codex', 'gemini', 'antigravity', 'grok', 'cursor', 'kimi', 'opencode', 'dsh']),
   version: z.string().optional(),
   usedBy: z.object({ projects: z.number().int().nonnegative(), chats: z.number().int().nonnegative(), lastUsedAt: Timestamp.optional() }),
   models: z.object({ count: z.number().int().nonnegative(), listedAt: Timestamp }).optional(),
@@ -346,7 +346,7 @@ export const UsageRecheckRow = z.object({ accountId: Id, ok: z.boolean(), check:
 export type UsageRecheckRow = z.infer<typeof UsageRecheckRow>;
 export const AccountLabel = z.string().trim().min(1).max(ACCOUNTS.labelMax);
 
-export const SessionKind = z.enum(['claude', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh', 'shell']);
+export const SessionKind = z.enum(['claude', 'codex', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh', 'shell']);
 export type SessionKind = z.infer<typeof SessionKind>;
 export const SessionStatus = z.enum(['idle', 'working', 'needs_you', 'done', 'error']);
 export type SessionStatus = z.infer<typeof SessionStatus>;
@@ -415,6 +415,8 @@ export const Session = z.object({
   lastEventAt: Timestamp,
   /** IDX-653: the last real activity (a message sent or a reply with text). Absent = never (a host before v28 or a chat with nothing said). */
   lastActivityAt: Timestamp.optional(),
+  /** IDX-1163: when the running turn began; set only while the chat is working. Absent = not working, or a host before this field (readers fall back to lastActivityAt). */
+  turnStartedAt: Timestamp.optional(),
   pinned: z.boolean(),
   archived: z.boolean(),
   /** IDX-174: when it was archived and why. Absent = archived before the host recorded it. */
@@ -545,6 +547,8 @@ export const PhoneTailscale = z.object({
   running: z.boolean(),
   /** This Mac's MagicDNS name without the trailing dot, e.g. `mac.tail1234.ts.net`. */
   dnsName: z.string().optional(),
+  /** This Mac's Tailscale login (`User[Self.UserID].LoginName` from `status --json`). Absent when Tailscale did not say. */
+  selfLogin: z.string().optional(),
   /** `tailscale serve` already forwards HTTPS to the phone port (unknown = absent). */
   serving: z.boolean().optional(),
   serveCommand: z.string(),
@@ -625,8 +629,9 @@ export const UsagePart = z.object({
   inputTokens: z.number().int().nonnegative(),
   outputTokens: z.number().int().nonnegative(),
   durationMs: z.number().int().nonnegative(),
-  costUsd: z.number().nonnegative(),
-  totalCostUsd: z.number().nonnegative(),
+  /** IDX-1167: null = the CLI did not report a cost (Codex never does). Unknown is never 0: 0 would read as free. */
+  costUsd: z.number().nonnegative().nullable(),
+  totalCostUsd: z.number().nonnegative().nullable(),
   totalTokens: z.number().int().nonnegative(),
   /**
    * IDX-505: a many-step turn makes several model calls and `inputTokens` adds every call's prompt together, so it can be many times the
@@ -675,7 +680,16 @@ export const FilesChangedPart = z.object({
   files: z.array(FileChange),
   /** Set by the host when it holds before/after snapshots for the turn; "Open diff" shows only then. */
   diff: z.boolean().optional(),
+  /** IDX-1166: `cli` = the CLI reported these edits; `snapshot` = the host read them from the shadow store at turn end (a CLI that reports none). Absent = `cli`. */
+  source: z.enum(['cli', 'snapshot']).optional(),
 });
+/** IDX-1166: the review comments a user message carries (its text part is what the agent got); the transcript shows them as one bubble. */
+export const ReviewCommentsPart = z.object({
+  type: z.literal('review_comments'),
+  items: z.array(z.object({ id: z.string().min(1), path: z.string().min(1), line: z.number().int().positive(), endLine: z.number().int().positive(), text: z.string() })),
+});
+/** IDX-1166: the note IDX put in front of the owner's message after a revert or undo (the transcript shows "Told the agent: …"). */
+export const AgentNotePart = z.object({ type: z.literal('agent_note'), text: z.string() });
 /** IDX-63: "Updated from terminal" marker before turns IDX read back from the transcript (terminal edits). */
 export const SyncedPart = z.object({
   /** IDX-650: `self` = turns the chat's own running CLI ran on its own (a timer or background job woke it), not a terminal. */
@@ -804,7 +818,7 @@ export const ContextPart = z.object({
 export type ContextPart = z.infer<typeof ContextPart>;
 export const Part = z.discriminatedUnion('type', [
   TextPart, ImagePart, ToolUsePart, ToolResultPart, ThinkingPart, WorkedPart, FilesChangedPart, UsagePart,
-  TaskPart, NoticePart, ContextPart, SyncedPart, ShellPart,
+  TaskPart, NoticePart, ContextPart, SyncedPart, ShellPart, ReviewCommentsPart, AgentNotePart,
 ]);
 export type Part = z.infer<typeof Part>;
 
@@ -1252,8 +1266,18 @@ export const FileDiff = z.object({
   patch: z.string(),
   /** `binary` / `too_large`: no patch, the view says so. Absent = text. */
   kind: z.enum(['text', 'binary', 'too_large']).optional(),
+  /** IDX-1183: bytes of a `binary` / `too_large` file as it is now (before it, for a deleted one), when the host had them at hand. */
+  size: z.number().int().nonnegative().optional(),
   add: z.number().int().nonnegative(),
   del: z.number().int().nonnegative(),
+  /** IDX-1166: the status letter of the file (A, M, D, R); absent from an older host. */
+  status: z.enum(['added', 'modified', 'deleted', 'renamed']).optional(),
+  /** IDX-1166: the old path of a renamed file. */
+  oldPath: z.string().min(1).optional(),
+  /** IDX-1166: a generated file (lock file, build output): folded by default. */
+  generated: z.boolean().optional(),
+  /** IDX-1166: sha1 of each hunk's text, in order; a revert or accept sends one so a changed diff is refused, never misapplied. */
+  hunkHashes: z.array(z.string().min(1)).optional(),
 });
 export type FileDiff = z.infer<typeof FileDiff>;
 
@@ -1307,6 +1331,10 @@ export const HostSettings = z.object({
   grokUseClaudeSetup: z.boolean().optional(),
   /** IDX-459: an explicit `cursor-agent` path. Empty or absent = find it automatically. */
   cursorPath: z.string().max(CURSOR_CLI.pathMaxLength).optional(),
+  /** IDX-1167: an explicit `codex` path. Empty or absent = find it automatically. */
+  codexPath: z.string().max(CODEX_CLI.pathMaxLength).optional(),
+  /** IDX-1167: Codex is offered in the CLI picker when this is on. Absent = on when a signed-in `codex` is found, else off. */
+  codexEnabled: z.boolean().optional(),
   /** IDX-969: an explicit `kimi` path. Empty or absent = find it automatically. */
   kimiPath: z.string().max(KIMI_CLI.pathMaxLength).optional(),
   /** IDX-969: Kimi Code is offered in the CLI picker only when this is on. Absent = off. */
@@ -1433,7 +1461,7 @@ export type HostSettings = z.infer<typeof HostSettings>;
 /** IDX-157: one live process group IDX started (Settings ▸ Diagnostics ▸ Running now). Never content. */
 export const RunningProcess = z.object({
   pid: z.number().int(),
-  kind: z.enum(['claude', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh', 'agy', 'probe', 'pty', 'other']),
+  kind: z.enum(['claude', 'codex', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh', 'agy', 'probe', 'pty', 'other']),
   sessionId: z.string().optional(),
   title: z.string().optional(),
   projectName: z.string().optional(),
@@ -1587,6 +1615,29 @@ export type CursorCheck = z.infer<typeof CursorCheck>;
  * `signedIn` comes from whether Kimi's own config holds a provider key or a saved login (presence only; the key is never read or sent).
  */
 export const KimiCheck = CursorCheck;
+/**
+ * IDX-1167 pre-flight for Codex: installed? version? signed in? Same shape as the Cursor one. `signedIn` comes from `codex login status` (exit 0 = signed in;
+ * a read-only command, never a sign-in). `tooOld` = a version below `CODEX_CLI.minVersion` ("Update Codex to use it in IDX").
+ */
+export const CodexCheck = CursorCheck.extend({ tooOld: z.boolean().optional() });
+export type CodexCheck = z.infer<typeof CodexCheck>;
+
+/**
+ * IDX-1167 (safety follow-up): what the Codex gate says now. `verified` = a live check is recorded for the installed build. `blocked` = reasons the
+ * owner's own Codex setup could act with no IDX approval (allow rules, MCP tools); every mode that writes is refused while any exists.
+ * `modes` is the list the Mode menu is built from (plus `blocked:<kind>` markers). Read only; nothing here starts Codex.
+ */
+export const CodexSafety = z.object({
+  enabled: z.boolean(),
+  verified: z.boolean(),
+  verifiedVersion: z.string().optional(),
+  installedVersion: z.string().optional(),
+  blocked: z.array(z.object({ kind: z.enum(['rules', 'mcp']), reason: z.string(), detail: z.string().optional() })),
+  modes: z.array(z.string()),
+  /** Why the live check was not recorded (`codex.verify` only). */
+  problems: z.array(z.string()).optional(),
+});
+export type CodexSafety = z.infer<typeof CodexSafety>;
 export type KimiCheck = CursorCheck;
 
 /**

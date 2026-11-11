@@ -1,18 +1,18 @@
 import { LESSONS } from '#config';
+import { X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { Lesson, LessonConflict, LessonEvidence, Message } from '../host/rpc';
 import { relativeAge } from '../lib/format';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { useLab } from '../store/labs';
 import { projectLabel, selectActiveSessionId } from '../store/selectors';
-import { Button, Dialog, Input, toast, Tooltip } from '../ui';
+import { Button, Card, Dialog, DialogFooter, IconButton, Input, Row, Textarea, toast, Tooltip } from '../ui';
 import { type ConflictChoice, ConflictCompare } from './ConflictCompare';
 import { EvidencePicker } from './EvidencePicker';
 import { type LessonDraft, useLessonsUi } from './lessonsUi';
 
 const C = LESSONS.copy;
 const L = LESSONS.limits;
-const field = 'w-full rounded-lg border border-field-border bg-background px-2.5 py-1.5 text-sm text-foreground shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
 /** ticket 522: mounted once in the app. Both dialogs exist only while Labs ▸ Lessons is on. */
 export function Lessons() {
@@ -84,26 +84,26 @@ function SaveForm({ draft, onClose }: { draft: LessonDraft; onClose: () => void 
             <Input ref={titleRef} value={title} maxLength={L.title} onChange={(e) => setTitle(e.target.value)} />
           </label>
           <label className="flex flex-col gap-1 text-xs text-muted-foreground">{C.fields.symptom}
-            <textarea className={field} rows={3} value={symptom} maxLength={L.symptom} onChange={(e) => setSymptom(e.target.value)} />
+            <Textarea rows={3} value={symptom} maxLength={L.symptom} onChange={(e) => setSymptom(e.target.value)} />
           </label>
           <label className="flex flex-col gap-1 text-xs text-muted-foreground">{C.fields.fix}
-            <textarea className={field} rows={5} value={fix} maxLength={L.fix} onChange={(e) => setFix(e.target.value)} />
+            <Textarea rows={5} value={fix} maxLength={L.fix} onChange={(e) => setFix(e.target.value)} />
           </label>
           <label className="flex flex-col gap-1 text-xs text-muted-foreground">{C.fields.tags}
             <Input value={tags} onChange={(e) => setTags(e.target.value)} />
           </label>
           <EvidenceList evidence={evidence} onRemove={(i) => setEvidence((list) => list.filter((_, k) => k !== i))} />
           <div>
-            <Button size="xs" variant="ghost" onClick={() => setPicking((v) => !v)}>{C.evidence.add}</Button>
+            <Button size="sm" variant="ghost" onClick={() => setPicking((v) => !v)}>{C.evidence.add}</Button>
             {picking ? <EvidencePicker sessionId={draft.sessionId} attached={evidence} full={evidence.length >= L.evidence} onAdd={(e) => setEvidence((list) => (list.length >= L.evidence ? list : [...list, e]))} /> : null}
           </div>
         </>
       ) : <ConflictCompare draft={{ title: title.trim(), symptom: symptom.trim(), fix: fix.trim() }} conflicts={conflicts} choices={choices} onChoose={(id, c) => setChoices((m) => ({ ...m, [id]: c }))} />}
-      <div className="flex justify-end gap-2">
+      <DialogFooter className="p-0">
         {conflicts !== null ? <Button variant="ghost" onClick={() => { setConflicts(null); setChoices({}); }}>{C.back}</Button> : null}
         <Button variant="ghost" onClick={onClose}>{C.cancel}</Button>
         <Button type="submit" disabled={!ok || busy}>{busy && conflicts === null ? C.contradiction.checking : C.save}</Button>
-      </div>
+      </DialogFooter>
     </form>
   );
 }
@@ -121,11 +121,12 @@ function EvidenceList({ evidence, onRemove, onGo }: { evidence: readonly LessonE
   return (
     <ul aria-label={C.evidence.heading} className="flex flex-col gap-1">
       {evidence.map((e, i) => (
-        <li key={`${e.kind}-${e.ref}-${e.messageId ?? ''}-${i}`} data-evidence={e.kind} className="flex items-center gap-2 text-xs">
-          <span className="shrink-0 text-muted-foreground">{C.evidence.kinds[e.kind]}</span>
-          <span className="min-w-0 flex-1 truncate" title={e.kind === 'message' ? e.label : e.ref}>{e.label}</span>
-          {onGo && e.sessionId ? <Button size="xs" variant="ghost-muted" data-evidence-goto onClick={() => onGo(e)}>{C.evidence.goBack}</Button> : null}
-          {onRemove ? <Button size="xs" variant="ghost-muted" aria-label={`${C.evidence.remove}: ${e.label}`} onClick={() => onRemove(i)}>×</Button> : null}
+        <li key={`${e.kind}-${e.ref}-${e.messageId ?? ''}-${i}`} data-evidence={e.kind}>
+          <Row size="sm" title={e.label} titleFull={e.kind === 'message' ? e.label : e.ref}
+            meta={<span className="flex items-center gap-1">{C.evidence.kinds[e.kind]}
+              {onGo && e.sessionId ? <Button size="sm" variant="quiet" data-evidence-goto onClick={() => onGo(e)}>{C.evidence.goBack}</Button> : null}
+              {onRemove ? <IconButton size="sm" variant="quiet" label={`${C.evidence.remove}: ${e.label}`} onClick={() => onRemove(i)}><X /></IconButton> : null}
+            </span>} />
         </li>
       ))}
     </ul>
@@ -184,12 +185,12 @@ function LessonRows({ onClose }: { onClose: () => void }) {
     <div className="flex min-h-0 flex-col gap-3 p-4">
       <div className="flex gap-2">
         <Input autoFocus aria-label={C.searchPlaceholder} placeholder={C.searchPlaceholder} value={query} maxLength={LESSONS.limits.queryChars} onChange={(e) => setQuery(e.target.value)} />
-        <Tooltip label={C.copyContextTip}><Button variant="outline" data-lessons-copy-context onClick={() => void copyContext()}>{C.copyContext}</Button></Tooltip>
+        <Tooltip label={C.copyContextTip}><Button variant="secondary" data-lessons-copy-context onClick={() => void copyContext()}>{C.copyContext}</Button></Tooltip>
       </div>
       {rows === null ? null : rows.length === 0 ? <p className="text-sm text-muted-foreground">{query.trim() ? C.noMatch : C.empty}</p> : (
         <ul className="flex min-h-0 flex-col gap-2 overflow-y-auto">
           {rows.map((r) => (
-            <li key={r.id} data-lesson={r.id} data-status={r.status} className="flex flex-col gap-1 rounded-lg border border-border p-3 text-sm">
+            <li key={r.id} data-lesson={r.id} data-status={r.status}><Card size="sm" className="flex flex-col gap-1 type-ui">
               <div className="flex items-baseline gap-2">
                 <span className="min-w-0 flex-1 truncate font-medium" title={r.title}>{r.title}</span>
                 <span className="shrink-0 text-xs text-muted-foreground">{C.statusLabel[r.status]}</span>
@@ -203,17 +204,17 @@ function LessonRows({ onClose }: { onClose: () => void }) {
               </p>
               <EvidenceList evidence={r.evidence} onGo={goBack} />
               <div className="flex flex-wrap gap-2">
-                {r.status === 'active' ? <><Button size="xs" variant="ghost" onClick={() => mark(r.id, 'superseded')}>{C.markSuperseded}</Button><Button size="xs" variant="ghost" onClick={() => mark(r.id, 'false')}>{C.markFalse}</Button></> : <Button size="xs" variant="ghost" onClick={() => mark(r.id, 'active')}>{C.markActive}</Button>}
+                {r.status === 'active' ? <><Button size="sm" variant="ghost" onClick={() => mark(r.id, 'superseded')}>{C.markSuperseded}</Button><Button size="sm" variant="ghost" onClick={() => mark(r.id, 'false')}>{C.markFalse}</Button></> : <Button size="sm" variant="ghost" onClick={() => mark(r.id, 'active')}>{C.markActive}</Button>}
                 <Tooltip label={C.evidence.addTip}>
-                  <Button size="xs" variant="ghost" data-lesson-add-evidence aria-expanded={picking === r.id} disabled={r.evidence.length >= L.evidence} onClick={() => setPicking((p) => (p === r.id ? null : r.id))}>{C.evidence.add}</Button>
+                  <Button size="sm" variant="ghost" data-lesson-add-evidence aria-expanded={picking === r.id} disabled={r.evidence.length >= L.evidence} onClick={() => setPicking((p) => (p === r.id ? null : r.id))}>{C.evidence.add}</Button>
                 </Tooltip>
               </div>
               {picking === r.id ? <EvidencePicker sessionId={activeSessionId} attached={r.evidence} full={r.evidence.length >= L.evidence} onAdd={(e) => attach(r, e)} /> : null}
-            </li>
+            </Card></li>
           ))}
         </ul>
       )}
-      <div className="flex justify-end"><Button variant="ghost" onClick={onClose}>{C.close}</Button></div>
+      <DialogFooter className="p-0"><Button variant="ghost" onClick={onClose}>{C.close}</Button></DialogFooter>
     </div>
   );
 }

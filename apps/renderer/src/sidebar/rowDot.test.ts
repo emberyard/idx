@@ -34,15 +34,15 @@ describe('ticket 887: the dot of a chat row', () => {
   it('a failed start is the cross, with its own words', () => {
     expect(rowDot(facts({ startFailed: true }))).toMatchObject({ kind: 'error', label: 'Did not start', blocker: true });
   });
-  it('an account at its limit shows the limit dot with its words', () => {
-    expect(rowDot(facts({ limitTip: 'Limit reached' }))).toMatchObject({ kind: 'limit', label: 'Limit reached', blocker: true });
+  it('IDX-1183 (R3-25): an account at its limit does not paint a dot on the row (the footer and the header say it once)', () => {
+    expect(rowDot(facts({ limitTip: 'Limit reached' })).kind).toBe('idle');
     expect(rowDot(facts({ limitTip: 'Limit reached', status: 'working', attn: { state: 'running', reason: null } }))).toMatchObject({ kind: 'running', blocker: false });
   });
   it('a new reply is the ink dot, never a blocker', () => {
     expect(rowDot(facts({ unread: true, attn: { state: 'new_reply', reason: null } }))).toMatchObject({ kind: 'unread', blocker: false });
   });
   it('no blocker ever maps to the idle kind', () => {
-    const cases: Partial<RowDotFacts>[] = [{ status: 'error', attn: { state: 'needs_you', reason: 'error' } }, { startFailed: true }, { limitTip: 'x' }, { attn: { state: 'needs_you', reason: 'stuck' } }];
+    const cases: Partial<RowDotFacts>[] = [{ status: 'error', attn: { state: 'needs_you', reason: 'error' } }, { startFailed: true }, { attn: { state: 'needs_you', reason: 'stuck' } }];
     for (const c of cases) expect(rowDot(facts(c)).kind).not.toBe('idle');
   });
 });

@@ -16,7 +16,10 @@ export * from './intel-render.js';
 export * from './cli-loaded.js';
 export * from './config-start-failure.js';
 export * from './config-approval-card.js';
-export * from './config-bypass.js';
+// Bypass names are declared in config.ts (above). config-bypass.ts re-exports them for the "./config-bypass" subpath.
+export * from './config-review.js';
+export * from './secret-scan.js';
+export * from './ship-allow.js';
 export * from './config-correct-course.js';
 export * from './config-layered-defaults.js';
 export * from './layered-defaults.js';
@@ -38,6 +41,7 @@ export * from './sync-check.js';
 export * from './context-intel.js';
 export * from './jira-links.js';
 export * from './config-phone-v2.js';
+export * from './config-allow-all-safe.js';
 export * from './config-time-ledger.js';
 export * from './config-usage-timeline.js';
 // Names declared by both the zod schemas and the driver contract (structurally identical).

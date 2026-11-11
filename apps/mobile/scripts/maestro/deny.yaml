@@ -1,0 +1,10 @@
+appId: dev.emberyard.idx.phone
+---
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible:
+      id: deny
+    timeout: 15000
+- tapOn:
+    id: deny

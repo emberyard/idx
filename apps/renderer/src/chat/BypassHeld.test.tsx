@@ -6,7 +6,9 @@ import { renderWithIdx } from '../test/render';
 import { createFakeHost } from '../test/fakeHost';
 import { PermissionCard } from './PermissionCard';
 import { BypassOfferRow } from './BypassOfferRow';
-import { BypassHeldList } from '../settings/BypassHeldList';
+import { BypassKinds } from '../settings/BypassKinds';
+import { EmailRows } from '../settings/EmailRows';
+const BypassHeldList = () => <><BypassKinds /><EmailRows /></>;
 
 /** IDX-739: what the person sees of the Bypass held list. */
 describe('IDX-739 Bypass held list in the window', () => {

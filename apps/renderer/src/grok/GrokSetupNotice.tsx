@@ -5,7 +5,7 @@ import type { GrokCheck } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { copyText } from '../lib/clipboard';
 import { useActions } from '../store/context';
-import { Button } from '../ui';
+import { Button, Card } from '../ui';
 
 // ticket 475: the same wording pattern as every other CLI (CLI_READINESS.line).
 export const GROK_SIGNED_OUT_TITLE = CLI_READINESS.line.signedOut(CLI_READINESS.names.grok);
@@ -36,10 +36,9 @@ export function GrokSetupNotice({ kind, check, onRetry, retryLabel = 'Try again'
   const title = kind === 'missing' ? CLI_READINESS.line.missing(CLI_READINESS.names.grok) : GROK_SIGNED_OUT_TITLE;
   const lines = [grokCheckProblem(check) ?? detail, ...(kind === 'signed-out' ? GROK_SIGNED_OUT_LINES : []), GROK_CLI.privacyNote].filter((x) => x !== undefined && x !== null && x !== '');
   return (
-    <div role="alert" data-testid="grok-setup-notice" data-kind={kind}
-      className={cn('flex flex-col gap-2 rounded-xl border border-border bg-card px-3 py-2.5 text-sm text-foreground', className)}>
+    <Card role="alert" size="sm" data-testid="grok-setup-notice" data-kind={kind} className={cn('flex flex-col gap-2 type-ui', className)}>
       <p className="flex items-start gap-2 font-medium text-foreground">
-        <TriangleAlert aria-hidden className="mt-0.5 size-icon-sm shrink-0 text-warning-foreground" />
+        <TriangleAlert aria-hidden className="mt-0.5 size-icon-sm shrink-0 text-attn" />
         <span>{title}</span>
       </p>
       {kind === 'missing' ? (
@@ -52,12 +51,12 @@ export function GrokSetupNotice({ kind, check, onRetry, retryLabel = 'Try again'
       <div className="flex flex-wrap items-center gap-1.5">
         {kind === 'missing' ? (
           <>
-            <Button size="xs" variant="primary" onClick={() => void copyText(GROK_CLI.installCommand, 'Install command')}>Copy install command</Button>
-            <Button size="xs" variant="outline" onClick={() => actions.openSettings('profiles')}>Set path in Settings</Button>
+            <Button size="sm" variant="primary" onClick={() => void copyText(GROK_CLI.installCommand, 'Install command')}>Copy install command</Button>
+            <Button size="sm" variant="secondary" onClick={() => actions.openSettings('profiles')}>Set path in Settings</Button>
           </>
         ) : null}
-        {onRetry ? <Button size="xs" variant={kind === 'signed-out' ? 'primary' : 'ghost'} onClick={onRetry}>{retryLabel}</Button> : null}
+        {onRetry ? <Button size="sm" variant={kind === 'signed-out' ? 'primary' : 'ghost'} onClick={onRetry}>{retryLabel}</Button> : null}
       </div>
-    </div>
+    </Card>
   );
 }

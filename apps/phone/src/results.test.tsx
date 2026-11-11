@@ -63,10 +63,10 @@ describe('result card', () => {
     seed({ chats: { a: { messages: [], pending: [], streaming: {}, loaded: true } } });
     const calls: string[] = [];
     withConn((m) => { calls.push(m); return m === 'session.result' ? result('a') : m === 'session.messages' ? { messages: [], pendingPermissions: [] } : {}; }, <ChatScreen id="a" />);
-    await screen.findByTestId('result-card');
+    await screen.findByTestId('turn-end-card');
     expect(calls).toContain('session.result');
     act(() => { usePhone.setState((s) => ({ sessions: { ...s.sessions, a: session('a', { status: 'working' }) } })); });
-    expect(screen.queryByTestId('result-card')).toBeNull();
+    expect(screen.queryByTestId('turn-end-card')).toBeNull();
   });
 });
 

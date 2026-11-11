@@ -5,7 +5,8 @@ import { GLOSSARY } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { useApp } from '../store';
 import { HAIRLINE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
-import { Btn, T, s } from '../ui';
+import { s } from '../ui';
+import { Button, T } from '../kit';
 
 const N = PHONE_NATIVE.next;
 
@@ -26,13 +27,13 @@ export function NextWaiting({ sessionId }: { sessionId: string }) {
   const title = row.session.title || GLOSSARY.newChat;
   const open = () => useApp.setState({ route: { name: 'chat', id: row.session.id } });
   return (
-    <View style={[st.row, { backgroundColor: c.raised, borderColor: c['warning-border'] }]} testID="next-waiting">
+    <View style={[st.row, { backgroundColor: c.raised, borderColor: c.separator }]} testID="next-waiting">
       <View style={s.grow}>
-        <T style={[TYPE.footnote, SEMIBOLD, { color: c['attn-needs-foreground'] }]}>{N.title}</T>
+        <T style={[TYPE.footnote, SEMIBOLD, { color: c['muted-foreground'] }]}>{N.title}</T>
         <T style={[TYPE.subhead, { color: c['foreground-strong'] }]} numberOfLines={2}>{title}</T>
         {others > 0 ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="next-waiting-more">{N.more(others)}</T> : null}
       </View>
-      <Btn kind="primary" label={N.open} accessibilityLabel={`${N.open}: ${title}`} onPress={open} testID="next-waiting-open" />
+      <Button variant="primary" label={N.open} accessibilityLabel={`${N.open}: ${title}`} onPress={open} testID="next-waiting-open" />
     </View>
   );
 }

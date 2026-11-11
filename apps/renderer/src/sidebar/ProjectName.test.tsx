@@ -14,7 +14,8 @@ describe('ProjectName mode badge (IDX-408)', () => {
     expect(screen.getAllByText(/Plan only/).length).toBeGreaterThan(0);
     usePrefs.setState({ ...DEFAULT_PREFS, modeByProject: { p1: 'bypass' }, bypassConfirmed: { p1: true } });
     renderWithIdx(<ProjectName project={project} />, { state: { projects: { p1: project } } });
-    expect(screen.queryByText(/Bypass/)).toBeNull();
+    // ticket 1171: a project that starts chats in Bypass says so, in red (it was composer-only, ticket 755).
+    expect(document.querySelector('[data-mode-badge="danger"]')).toHaveAttribute('title', 'Bypass');
     usePrefs.setState({ ...DEFAULT_PREFS });
   });
 });

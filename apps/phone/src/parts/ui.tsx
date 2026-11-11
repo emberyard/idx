@@ -1,20 +1,24 @@
-import { useId, type ReactNode } from 'react';
-import { DANGER_DIALOGS, GLOSSARY, PHONE_REMOTE, permissionModeInfo, phoneStartMode, type PermissionModeId } from '@idx/protocol/config';
+import type { ReactNode } from 'react';
+import { DANGER_DIALOGS, GLOSSARY, PHONE_REMOTE, MODE_BARS, modeTone, permissionModeDescription, permissionModeInfo, phoneStartMode, type PermissionModeId } from '@idx/protocol/config';
 import type { Session } from '@idx/protocol/schemas';
 import type { Snooze } from '@idx/protocol/schemas';
 import { ACCOUNT_KIND_INFO, CHAT_IDENTITY, CLI_MARK, MODELS, SNOOZE, type AgentChoice } from '@idx/protocol/config';
-import { BRAND_COLOUR, BRAND_ICONS, brandColourMarkup, type BrandIconId } from '@idx/protocol/brand-icons';
+import { BRAND_ICONS, type BrandIconId } from '@idx/protocol/brand-icons';
 import { useConn } from '../app';
 import { usePhone } from '../store';
 import { Icon } from './icons';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
+import { Badge, Button, IconButton, Loader, RowItem, RowMainLink, RowSub, RowTitle, Sheet, SheetActions, type BadgeStatus } from '../kit';
+import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
+
+export { Loader };
 
 const A = PHONE_REMOTE.app;
 
 export function Header({ title, subtitle, back, action }: { title: string; subtitle?: string | undefined; back?: boolean; action?: ReactNode }) {
   return (
     <header className="bar">
-      {back ? <button type="button" className="bar-back" aria-label={A.back} onClick={() => window.history.length > 1 ? window.history.back() : window.location.replace('#/')}><Icon name="back" /></button> : null}
+      {back ? <IconButton variant="ghost" className="bar-back" aria-label={A.back} onClick={() => window.history.length > 1 ? window.history.back() : window.location.replace('#/')}><Icon name="back" /></IconButton> : null}
       <div className="bar-title">
         <h1 dir="auto">{title}</h1>
         {subtitle ? <p>{subtitle}</p> : null}
@@ -26,30 +30,55 @@ export function Header({ title, subtitle, back, action }: { title: string; subti
 
 /** One state per chat, in words (shape + text, never colour alone). */
 export function statusWord(s: Session['status']): string | null {
-  return s === 'working' ? A.working : s === 'needs_you' ? A.waiting : s === 'error' ? A.failed : null;
+  return s === 'working' ? PHONE_WORDS.state.running : s === 'needs_you' ? PHONE_WORDS.state.needs_you : s === 'error' ? PHONE_WORDS.state.failed : null;
 }
 
 export function StatusTag({ status }: { status: Session['status'] }) {
   const word = statusWord(status);
   if (!word) return null;
-  return <span className={`tag tag-${status}`}>{word}</span>;
+  return <Badge status={status as BadgeStatus}>{word}</Badge>;
 }
 
 /** IDX-624 S2: a chat row's mark: its state in words, or "New reply" (dot + word) for a finished reply nobody has read. */
 export function ChatTag({ status, unread }: { status: Session['status']; unread: boolean }) {
   if (statusWord(status) || !unread) return <StatusTag status={status} />;
-  return <><span className="unread-dot" aria-hidden /><span className="tag tag-new" data-testid="chat-unread">{A.newReply}</span></>;
+  return <><span className="unread-dot" aria-hidden /><Badge status="new" data-testid="chat-unread">{PHONE_WORDS.state.new_reply}</Badge></>;
+}
+
+/** IDX-1171: the CSS class that paints a mode's colour on the phone web app: `mode-danger` for Bypass (red), none for every other mode (ink). Amber is never a mode. */
+export const modeClass = (mode: string | undefined): string => (mode && modeTone(mode) === 'danger' ? ' mode-danger' : '');
+
+/** IDX-1171: the 4-bar exposure glyph, the desktop's: a mode fills `step` of the bars. */
+export function ModeBars({ mode }: { mode: string }) {
+  const { step } = permissionModeInfo(mode as PermissionModeId);
+  return (
+    <span className="mode-bars" aria-hidden data-mode-bars={step}>
+      {Array.from({ length: MODE_BARS }, (_, i) => <i key={i} data-on={i < step ? '' : undefined} />)}
+    </span>
+  );
+}
+
+/** IDX-1171: a mode's mark: its own icon, its word and its bars, in its colour. Same on the chip, the picker and the lists, so one mode looks the same everywhere. */
+export function ModeMark({ mode, word = true }: { mode: string; word?: boolean }) {
+  const info = permissionModeInfo(mode as PermissionModeId);
+  return (
+    <span className={`mode-mark${modeClass(mode)}`} data-testid="mode-mark" data-mode={info.id}>
+      {word ? <span className={`mode-word${info.dangerous ? ' word-danger' : ''}`}>{info.label}</span> : null}
+    </span>
+  );
 }
 
 /**
- * IDX-679: the mode badge, by the desktop's rule: only a mode other than the one the project starts new chats in. A mode that runs
- * tools without asking (Bypass) is the amber one, in words and with a "!" mark, never colour alone.
+ * IDX-679: the mode badge, by the desktop's rule: only a mode other than the one the project starts new chats in. IDX-1171: except a mode
+ * that never asks (Bypass), which is always badged, red, with its shield-alert icon, bars and word, never colour alone.
  */
 export function ModeBadge({ mode, projectId }: { mode: string | undefined; projectId: string }) {
   const facts = usePhone((s) => s.safety);
-  if (!mode || mode === startOf(facts, projectId)) return null;
+  if (!mode) return null;
   const info = permissionModeInfo(mode as PermissionModeId);
-  return <span className={`tag tag-mode${info.dangerous ? ' tag-danger' : ''}`} data-testid="mode-badge" title={`Permission mode: ${info.label}. ${info.description}`}>{info.dangerous ? '! ' : ''}{GLOSSARY.chip.mode(info.label, mode)}</span>;
+  if (!info.dangerous && mode === startOf(facts, projectId)) return null;
+  const description = mode === 'bypass' ? permissionModeDescription('bypass', 'claude', facts.bypassHeld) : info.description;
+  return <Badge status="mode" variant={info.dangerous ? 'danger' : 'neutral'} data-testid="mode-badge" title={`Permission mode: ${info.label}. ${description}`}><ModeMark mode={mode} word={false} />{GLOSSARY.chip.mode(info.label, mode)}</Badge>;
 }
 
 /** The mode new chats in this project start in (the desktop's project default, not limited to what a phone may pick). */
@@ -61,16 +90,14 @@ export function startOf(facts: ReturnType<typeof usePhone.getState>['safety'], p
 export function BypassSheet({ onCancel, onConfirm, scope = 'thisProject' }: { onCancel(): void; onConfirm(): void; scope?: keyof typeof DANGER_DIALOGS.bypass.scope }) {
   const C = DANGER_DIALOGS;
   return (
-    <div className="sheet-back" role="presentation" onClick={onCancel}>
-      <section className="sheet card-serious" role="alertdialog" aria-modal="true" aria-labelledby="bypass-title" data-testid="bypass-confirm" onClick={(e) => e.stopPropagation()}>
-        <h2 id="bypass-title">{C.bypass.title(C.bypass.scope[scope])}</h2>
-        <p>{C.bypass.body}</p>
-        <div className="sheet-actions">
-          <button type="button" className="btn" autoFocus data-testid="bypass-cancel" onClick={onCancel}>{C.cancel}</button>
-          <button type="button" className="btn btn-danger" data-testid="bypass-ok" onClick={onConfirm}>{C.bypass.confirm}</button>
-        </div>
-      </section>
-    </div>
+    <Sheet variant="confirm" serious onClose={onCancel} aria-labelledby="bypass-title" data-testid="bypass-confirm">
+      <h2 id="bypass-title">{C.bypass.title(C.bypass.scope[scope])}</h2>
+      <p>{C.bypass.body}</p>
+      <SheetActions>
+        <Button autoFocus data-testid="bypass-cancel" onClick={onCancel}>{C.cancel}</Button>
+        <Button variant="danger" data-testid="bypass-ok" onClick={onConfirm}>{C.bypass.confirm}</Button>
+      </SheetActions>
+    </Sheet>
   );
 }
 
@@ -78,6 +105,22 @@ export function BypassSheet({ onCancel, onConfirm, scope = 'thisProject' }: { on
 export function when(ms: number, now = Date.now()): string {
   return now - ms < 10_000 ? PHONE_WEB.copy.now : ago(ms, now);
 }
+
+/**
+ * IDX-1180 (POLISH R10): how long something has run, one form: 42s, 4m 07s (under ten minutes), 16m, 1h 05m, 2d 3h. Ages of things that
+ * finished stay on `ago` (now, 3m, 2h, 4d).
+ */
+export function elapsed(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  if (m < 10) return `${m}m ${String(s % 60).padStart(2, '0')}s`;
+  if (m < 60) return `${m}m`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h ${String(m % 60).padStart(2, '0')}m`;
+  return `${Math.floor(h / 24)}d ${h % 24}h`;
+}
+
 
 export function ago(ms: number, now = Date.now()): string {
   const s = Math.max(0, Math.round((now - ms) / 1000));
@@ -118,13 +161,13 @@ export function SnoozedList({ items, hrefOf: hrefFor }: { items: ReadonlyArray<{
       <summary data-testid="snoozed-row" title={SNOOZE.copy.rowHint}>{SNOOZE.copy.row(items.length)}</summary>
       <ul className="list">
         {items.map(({ chat, snooze }) => (
-          <li key={chat.id} className="row row-snoozed" data-testid="snoozed-chat">
-            <a className="row-main" href={hrefFor(chat.id)}>
-              <span dir="auto" className="row-title">{chat.title || GLOSSARY.newChat}</span>
-              <span className="row-sub">{SNOOZE.copy.phoneState} · {snoozeWhen(snooze)}</span>
-            </a>
-            <button type="button" className="btn btn-small" data-testid="snooze-wake" onClick={() => void conn.call('snooze.wake', { sessionId: chat.id }).catch(() => undefined)}>{SNOOZE.copy.phoneWake}</button>
-          </li>
+          <RowItem snoozed key={chat.id} data-testid="snoozed-chat">
+            <RowMainLink href={hrefFor(chat.id)}>
+              <RowTitle dir="auto">{chat.title || GLOSSARY.newChat}</RowTitle>
+              <RowSub>{SNOOZE.copy.phoneState} · {snoozeWhen(snooze)}</RowSub>
+            </RowMainLink>
+            <Button small data-testid="snooze-wake" onClick={() => void conn.call('snooze.wake', { sessionId: chat.id }).catch(() => undefined)}>{SNOOZE.copy.phoneWake}</Button>
+          </RowItem>
         ))}
       </ul>
     </details>
@@ -138,27 +181,38 @@ export function agentOf(session: Pick<Session, 'kind' | 'profileId'>, profiles: 
   return session.kind === 'gemini' && kind !== undefined && ACCOUNT_KIND_INFO[kind as keyof typeof ACCOUNT_KIND_INFO]?.agent === 'antigravity' ? 'antigravity' : session.kind;
 }
 
-/** Ticket 813 / ticket 837: the company mark from the shared registry (same ids as the desktop), in the vendor's own colours, unaltered. */
+/**
+ * Ticket 813 / ticket 837 / IDX-1180: the company mark from the shared registry (same ids as the desktop). One colour: the surrounding ink
+ * (`currentColor`), the desktop's default (CLI marks ▸ Colour is off). Vendor colour would be a fifth hue beside the four status hues
+ * (COLOUR-TYPE 3.1), so the phone never paints it.
+ */
 export function BrandIcon({ id, label }: { id: BrandIconId; label?: string }) {
   const icon = BRAND_ICONS[id];
-  const uid = useId();
-  const colour = BRAND_COLOUR[id];
   return (
-    <svg data-brand-icon={id} data-brand-tone={colour ? 'colour' : 'mono'} viewBox={icon.viewBox} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}
-      className={colour?.kind === 'ink' ? 'brand-icon brand-ink' : 'brand-icon'} fill={colour?.kind === 'flat' ? colour.fill : 'currentColor'}>
-      {colour?.kind === 'art'
-        ? <g dangerouslySetInnerHTML={{ __html: brandColourMarkup(colour.markup, uid) }} />
-        : icon.paths.map((d) => <path key={d.slice(0, 16)} d={d} />)}
+    <svg data-brand-icon={id} data-brand-tone="mono" viewBox={icon.viewBox} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}
+      className="brand-icon" fill="currentColor">
+      {icon.paths.map((d) => <path key={d.slice(0, 16)} d={d} />)}
     </svg>
   );
 }
 
 /** IDX-712 / ticket 813: the company mark for the CLI a chat runs on, named in words for VoiceOver. */
-/** IDX-1131: a short model id for a phone row. Unknown and the default alias show nothing. */
+/**
+ * IDX-1131 / IDX-1180: the name a person reads for a model id: "claude-sonnet-4-5-20250929" is "Sonnet 4.5", "gemini-2.5-pro" is
+ * "Gemini 2.5 Pro". The vendor prefix and a trailing date go, digit groups join with a dot, words get a capital. The default alias shows
+ * nothing. Never a raw id in a row.
+ */
 export function shortModel(model: string | undefined): string | null {
   if (!model || model === MODELS.defaultAlias) return null;
   const tail = model.split('/').filter(Boolean).pop() ?? model;
-  return tail.length > CHAT_IDENTITY.quietMax ? `${tail.slice(0, CHAT_IDENTITY.quietMax - 1)}${CHAT_IDENTITY.ellipsis}` : tail;
+  const parts = tail.replace(/-\d{8}$/, '').replace(/^claude-/, '').split(/[-_\s]+/).filter(Boolean);
+  const words: string[] = [];
+  for (const w of parts) {
+    if (/^\d+$/.test(w) && /^\d+(\.\d+)*$/.test(words[words.length - 1] ?? '')) words[words.length - 1] += `.${w}`;
+    else words.push(w);
+  }
+  const name = words.map((w) => (/^\d/.test(w) ? w : `${w.charAt(0).toUpperCase()}${w.slice(1)}`)).join(' ');
+  return name.length > CHAT_IDENTITY.quietMax ? `${name.slice(0, CHAT_IDENTITY.quietMax - 1)}${CHAT_IDENTITY.ellipsis}` : name;
 }
 
 export function CliMark({ session }: { session: Pick<Session, 'kind' | 'profileId'> }) {

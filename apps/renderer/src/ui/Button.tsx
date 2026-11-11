@@ -1,51 +1,98 @@
 import type { ComponentProps } from 'react';
 import { cn } from '../lib/cn';
+import { Loader } from './Loader';
+import { Tooltip } from './Tooltip';
 
-export type ButtonVariant = 'primary' | 'outline' | 'ghost' | 'ghost-muted' | 'secondary' | 'destructive';
+/** ticket 1164 (wave 3): the five variants of the contract (`KIT.Button`). */
+export type ButtonVariantName = 'primary' | 'secondary' | 'ghost' | 'quiet' | 'danger';
+/** @deprecated Old names kept for one release, same look as their target: `outline` = `secondary`, `ghost-muted` = `quiet`, `destructive` = `danger`. */
+export type ButtonVariantAlias = 'outline' | 'ghost-muted' | 'destructive';
+export type ButtonVariant = ButtonVariantName | ButtonVariantAlias;
 export type ButtonSize = 'md' | 'sm' | 'xs';
+/** @deprecated alias -> canonical variant. The guard (`deprecated-variant`) counts the uses still on an old name. */
+export const BUTTON_ALIASES: Readonly<Record<ButtonVariantAlias, ButtonVariantName>> = { outline: 'secondary', 'ghost-muted': 'quiet', destructive: 'danger' };
+const canonical = (v: ButtonVariant): ButtonVariantName => (v in BUTTON_ALIASES ? BUTTON_ALIASES[v as ButtonVariantAlias] : (v as ButtonVariantName));
 
+/**
+ * ticket 1175 (polish P0, POLISH-SPEC R7 / R12): ONE state system for every button.
+ *   rest      the variant's own fill
+ *   hover     `overlay-hover`   (primary: `primary-hover`)
+ *   pressed   `overlay-pressed` (primary: `primary-pressed`), never an opacity change
+ *   focus     the shared 2 px `focus` ring, 2 px outside (`focus-ring`), keyboard only
+ *   selected  `aria-pressed="true"`: `overlay-selected` + strong text
+ *   disabled  content at the disabled opacity, no hover, no pointer; a disabled primary is NOT primary-coloured (a quiet `overlay-hover` fill)
+ *   hint      a Kbd inside a button is 16 tall (`kbd-sm`, 12/16 tabular); 20 is for everywhere else
+ *   loading   `loading`: a 12 px Loader in place of the leading icon, width unchanged
+ * Hover and pressed never change size, weight, border width or padding.
+ */
 const base =
-  'inline-flex shrink-0 select-none items-center justify-center gap-1.5 whitespace-nowrap font-medium transition-quick ' +
-  'active:opacity-80 disabled:pointer-events-none disabled:opacity-(--idx-effect-disabled-opacity) ' +
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ' +
-  '[&_svg]:size-icon [&_svg]:shrink-0';
-const variants: Record<ButtonVariant, string> = {
-  // ticket 82: a disabled primary (an empty composer's Send) is a quiet muted fill, not the ink button at 64% that read
-  // as nearly enabled.
-  primary: 'focus-visible:ring-offset-2 focus-visible:ring-offset-background bg-primary text-primary-foreground shadow-none hover:bg-primary-hover disabled:bg-muted disabled:text-subtle-foreground disabled:opacity-100',
-  outline: 'border border-input bg-popover text-foreground hover:bg-hover [&_svg]:text-muted-foreground',
-  ghost: 'text-foreground hover:bg-hover [&_svg]:text-muted-foreground',
-  'ghost-muted': 'text-muted-foreground hover:bg-hover hover:text-foreground',
-  secondary: 'bg-secondary text-foreground hover:bg-hover',
-  destructive: 'bg-error text-error-contrast hover:bg-error/90 disabled:bg-muted',
+  'inline-flex shrink-0 select-none items-center justify-center gap-1.5 whitespace-nowrap font-medium transition-quick focus-ring ' +
+  'disabled:pointer-events-none disabled:opacity-(--idx-effect-disabled-opacity) ' +
+  'aria-pressed:bg-overlay-selected aria-pressed:text-foreground-strong ' +
+  '[&_svg]:size-icon [&_svg]:shrink-0 [&_kbd]:h-kbd-sm [&_kbd]:min-w-kbd-sm [&_kbd]:text-caption [&_kbd]:tabular-nums';
+const variants: Record<ButtonVariantName, string> = {
+  // A disabled primary (an empty message box's Send) is a quiet muted fill, never the ink button at 64% (that read as nearly enabled).
+  primary: 'bg-primary text-primary-foreground shadow-none hover:bg-primary-hover active:bg-primary-pressed aria-pressed:bg-primary-pressed aria-pressed:text-primary-foreground disabled:bg-overlay-hover disabled:text-subtle-foreground disabled:opacity-100',
+  // ticket 1164: `secondary` is the hairline button on the popover fill (the old `outline`, 209 uses); the old filled `bg-secondary` look is gone.
+  secondary: 'state-layer border border-input bg-popover text-foreground [&_svg]:text-muted-foreground',
+  ghost: 'text-foreground hover:bg-overlay-hover active:bg-overlay-pressed [&_svg]:text-muted-foreground',
+  // The quiet toolbar look the owner approved in polish P1 (the old `ghost-muted`, 274 uses): muted ink, foreground on hover.
+  quiet: 'text-muted-foreground hover:bg-overlay-hover hover:text-foreground active:bg-overlay-pressed',
+  // The one solid red (`danger-solid` + `on-danger`, the values the old `error` / `error-contrast` aliases carry).
+  danger: 'bg-danger-solid text-on-danger hover:bg-danger-solid/85 active:bg-danger-solid/70 disabled:bg-overlay-hover disabled:text-subtle-foreground disabled:opacity-100',
 };
 const sizes: Record<ButtonSize, string> = {
-  md: 'h-control rounded-control px-3 text-sm',
-  sm: 'h-control-sm rounded-control px-2.5 text-sm',
+  md: 'h-control rounded-md px-3 text-sm',
+  sm: 'h-control-sm rounded-md px-2 text-sm',
   xs: 'h-control-xs rounded-md px-2 text-xs [&_svg]:size-icon-sm',
 };
 const iconSizes: Record<ButtonSize, string> = { md: 'size-control', sm: 'size-control-sm', xs: 'size-control-xs' };
+/** The token behind each size's height (`size.control` 32, `-sm` 28, `-xs` 24); the contract manifest reads the px from here. */
+export const BUTTON_SIZE_TOKENS = { md: 'control', sm: 'control-sm', xs: 'control-xs' } as const satisfies Record<ButtonSize, string>;
+export const BUTTON_VARIANTS = Object.keys(variants) as readonly ButtonVariantName[];
+export const BUTTON_SIZES = Object.keys(sizes) as readonly ButtonSize[];
 
 export interface ButtonProps extends ComponentProps<'button'> {
   variant?: ButtonVariant;
   size?: ButtonSize;
+  /** Shows a Loader in place of the leading icon and ignores clicks. The width does not change. */
+  loading?: boolean;
 }
-export function Button({ variant = 'primary', size = 'md', className, type = 'button', ...rest }: ButtonProps) {
-  return <button type={type} className={cn(base, variants[variant], sizes[size], className)} {...rest} />;
+export function Button({ variant = 'primary', size = 'md', loading = false, className, type = 'button', children, ...rest }: ButtonProps) {
+  const v = canonical(variant);
+  return (
+    <button type={type} className={cn(base, variants[v], sizes[size], className)} data-kit="button" data-variant={v} data-size={size} data-loading={loading || undefined} aria-busy={loading || undefined} {...rest}>
+      {loading ? <span data-button-loader aria-hidden className="inline-grid size-icon shrink-0 place-items-center"><Loader className="size-icon-status! text-current!" /></span> : null}
+      {loading ? <span data-button-label>{children}</span> : children}
+    </button>
+  );
 }
 
-export interface IconButtonProps extends Omit<ButtonProps, 'aria-label'> {
+export type IconButtonVariant = 'ghost' | 'quiet' | 'subtle' | 'danger';
+/** The filled icon button: a quiet fill at rest that steps up on hover and press. */
+const subtle = 'bg-overlay-hover text-foreground hover:bg-overlay-pressed active:bg-overlay-pressed aria-pressed:bg-overlay-selected [&_svg]:text-muted-foreground';
+export const ICON_BUTTON_VARIANTS: readonly IconButtonVariant[] = ['ghost', 'quiet', 'subtle', 'danger'];
+export interface IconButtonProps extends Omit<ButtonProps, 'aria-label' | 'variant'> {
   label: string;
+  /** The four contract variants; the other Button names still pass through so today's call sites keep their look. */
+  variant?: IconButtonVariant | ButtonVariant;
   shape?: 'square' | 'round';
+  /** Wraps the button in a `Tooltip` with `label` (and `keys`). Off by default: a button that already sits in its own Tooltip keeps one. */
+  tooltip?: boolean;
+  keys?: string;
 }
-export function IconButton({ label, variant = 'ghost', size = 'md', shape = 'square', className, ...rest }: IconButtonProps) {
-  return (
+export function IconButton({ label, variant = 'ghost', size = 'md', shape = 'square', tooltip = false, keys, className, ...rest }: IconButtonProps) {
+  const isSubtle = variant === 'subtle';
+  const button = (
     <Button
       aria-label={label}
-      variant={variant}
+      variant={isSubtle ? 'ghost' : variant}
       size={size}
-      className={cn('px-0', iconSizes[size], shape === 'round' ? 'rounded-full' : 'rounded-control', className)}
+      className={cn('px-0', iconSizes[size], shape === 'round' ? 'rounded-full' : 'rounded-md', isSubtle && subtle, className)}
       {...rest}
+      data-kit="icon-button"
+      data-variant={isSubtle ? 'subtle' : canonical(variant)}
     />
   );
+  return tooltip ? <Tooltip label={label} {...(keys ? { keys } : {})}>{button}</Tooltip> : button;
 }

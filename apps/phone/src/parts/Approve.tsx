@@ -1,18 +1,20 @@
-import { useEffect, useRef, useState } from 'react';
-import { allowPath, riskOf, type Risk } from '@idx/phone-core';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { ALLOW_ALL_SAFE } from '@idx/protocol/config-allow-all-safe';
+import { allowPath, allowingRow, APPROVAL_TEST_IDS, createPendingAllows, denyNoteMessage, riskOf, type AllowSend, type ArmedAllow, type Risk } from '@idx/phone-core';
+import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
 import { PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/config';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
-import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { Permission, PermissionDecision } from '@idx/protocol/schemas';
 import { useConn } from '../app';
 import { usePhone } from '../store';
 import { requestDetail } from '../steps';
+import { Button, CardHead, Input, LinkButton, Notice, RiskChip, Sheet, SheetActions, SheetSub, Toast } from '../kit';
+import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 
 const A = PHONE_REMOTE.app;
 const C = PHONE_CHAT_V2.copy;
 const W = PHONE_WEB.copy.approval;
-const N = PHONE_WEB.copy.needs;
 /** A command longer than this folds to a few lines, with Show the whole command (a sheet always shows all of it). */
 const FOLD_CHARS = 240;
 
@@ -21,15 +23,149 @@ export const riskFor = (p: Permission): Risk => (p.held ? 'high' : riskOf(p));
 
 /** The risk in words on a tinted pill (never colour alone): Low (grey), Medium (amber) or High (red). */
 export function RiskPill({ risk }: { risk: Risk }) {
-  const text = risk === 'high' ? C.labelHigh : risk === 'medium' ? C.labelMedium : C.labelLow;
-  return <span className={`pill pill-${risk}`} data-testid="risk-pill">{text}</span>;
+  const text = risk === 'high' ? PHONE_WORDS.risk.serious : risk === 'medium' ? PHONE_WORDS.risk.caution : PHONE_WORDS.risk.safe;
+  return <RiskChip risk={risk} data-testid="risk-pill">{text}</RiskChip>;
 }
 
-/** Why the Mac thinks this is risky: a red block when serious (the iPhone app's look), a quiet line otherwise. */
+/** Why the Mac thinks this is risky, in ink. The risk chip carries the colour (IDX-1185 PH-09). */
 export function RiskReason({ p, risk }: { p: Permission; risk: Risk }) {
   const text = p.held ? BYPASS_HELD.copy.heldLine(p.held.reason) : p.risk?.reason;
   if (!text) return null;
-  return <p className={risk === 'high' ? 'risk-block' : 'risk-line'} data-testid={p.held ? 'held' : 'risk-reason'}>{text}</p>;
+  return <p className="risk-line" data-testid={p.held ? 'held' : 'risk-reason'} data-risk={risk}>{text}</p>;
+}
+
+/**
+ * IDX-1185 PH-01: the undo window lives here, not in a card. Leaving the chat does not cancel it and does not send it.
+ * A send happens once, only after a press, and only for that request. Losing the Mac or closing the page drops every armed Allow.
+ */
+const allowTitles = new Map<string, string>();
+let allowSender: (item: AllowSend) => void = () => {};
+let allowVersion = 0;
+const allowListeners = new Set<() => void>();
+function bumpAllows(): void {
+  allowVersion += 1;
+  for (const listener of allowListeners) listener();
+}
+const pendingAllows = createPendingAllows((item) => {
+  bumpAllows();
+  allowSender(item);
+});
+
+export function setAllowSender(send: (item: AllowSend) => void): void {
+  allowSender = send;
+}
+
+export function resetPendingAllows(): void {
+  pendingAllows.dropAll();
+  allowTitles.clear();
+  bumpAllows();
+}
+
+export function pressPendingAllow(requestId: string, sessionId: string, title: string): boolean {
+  allowTitles.set(requestId, title);
+  const ok = pendingAllows.pressAllow(requestId, sessionId);
+  bumpAllows();
+  return ok;
+}
+
+export function pressPendingAllowAll(items: readonly (AllowSend & { title?: string })[]): string | null {
+  for (const item of items) if (item.title) allowTitles.set(item.requestId, item.title);
+  const id = pendingAllows.pressAllowAll(items);
+  bumpAllows();
+  return id;
+}
+
+function useAllowVersion(): number {
+  return useSyncExternalStore((cb) => { allowListeners.add(cb); return () => { allowListeners.delete(cb); }; }, () => allowVersion);
+}
+
+let allowHosts = 0;
+const hostListeners = new Set<() => void>();
+function addAllowHost(delta: number): void {
+  allowHosts = Math.max(0, allowHosts + delta);
+  for (const listener of hostListeners) listener();
+}
+function useAllowHosted(): boolean {
+  return useSyncExternalStore((cb) => { hostListeners.add(cb); return () => { hostListeners.delete(cb); }; }, () => allowHosts > 0);
+}
+
+function AllowToast({ rows, batch }: { rows: readonly ArmedAllow[]; batch: boolean }) {
+  const conn = useConn();
+  const first = rows[0];
+  if (!first) return null;
+  const seconds = pendingAllows.secondsLeft(first.requestId);
+  const row = allowingRow(seconds);
+  const titles = rows.map((item) => allowTitles.get(item.requestId)).filter((title): title is string => !!title);
+  const undo = () => {
+    if (batch && first.batchId) pendingAllows.undoBatch(first.batchId);
+    else pendingAllows.undo(first.requestId);
+    bumpAllows();
+  };
+  const runNow = () => {
+    if (batch && first.batchId) pendingAllows.runNowBatch(first.batchId);
+    else pendingAllows.runNow(first.requestId);
+    bumpAllows();
+  };
+  return (
+    <div data-batch={batch ? first.batchId ?? '' : undefined}>
+      <Toast variant="undo" data-testid={APPROVAL_TEST_IDS.undo} actionLabel={row.undo} actionTestId={APPROVAL_TEST_IDS.undoButton} onAction={undo}>{row.line}</Toast>
+      {titles.length > 0 ? <ul data-testid="allow-undo-list">{titles.map((title) => <li key={title}>{title}</li>)}</ul> : null}
+      <Button small variant="quiet" data-testid={APPROVAL_TEST_IDS.deny} onClick={() => { pendingAllows.deny(first.requestId); bumpAllows(); void conn.call('session.answerPermission', { id: first.sessionId, permissionId: first.requestId, decision: 'deny' }); }}>{PHONE_WORDS.buttons.deny}</Button>
+      <Button small variant="quiet" data-testid={APPROVAL_TEST_IDS.runNow} onClick={runNow}>{row.runNow}</Button>
+    </div>
+  );
+}
+
+/** The undo rows for every armed Allow. Mounted once on the app so they stay up after the chat unmounts. A card mounts the same rows only when the app host is absent (unit tests). */
+export function PendingAllowToasts({ host = false, only }: { host?: boolean; only?: string }) {
+  const version = useAllowVersion();
+  void version;
+  const hosted = useAllowHosted();
+  useEffect(() => {
+    if (!host) return undefined;
+    addAllowHost(1);
+    const tick = setInterval(() => { if (pendingAllows.list().length > 0) bumpAllows(); }, ALLOW_ALL_SAFE.tickMs);
+    const hide = () => { pendingAllows.dropAll(); bumpAllows(); };
+    window.addEventListener('pagehide', hide);
+    return () => {
+      addAllowHost(-1);
+      clearInterval(tick);
+      window.removeEventListener('pagehide', hide);
+    };
+  }, [host]);
+  if (!host && hosted) return null;
+  const rows = pendingAllows.list().filter((item) => !only || item.requestId === only);
+  const batches = new Map<string, ArmedAllow[]>();
+  const singles: ArmedAllow[] = [];
+  for (const item of rows) {
+    if (item.batchId) {
+      const group = batches.get(item.batchId) ?? [];
+      group.push(item);
+      batches.set(item.batchId, group);
+    } else singles.push(item);
+  }
+  if (rows.length === 0) return null;
+  return (
+    <div data-testid="pending-allows" style={host ? { position: 'fixed', left: 16, right: 16, top: 'calc(env(safe-area-inset-top) + 56px)', zIndex: 40 } : undefined}>
+      {singles.map((item) => <AllowToast key={item.requestId} rows={[item]} batch={false} />)}
+      {[...batches.entries()].map(([id, group]) => <AllowToast key={id} rows={group} batch />)}
+    </div>
+  );
+}
+
+/** Binds the shared store to this phone's connection and drops armed Allows when the Mac goes away. */
+export function PendingAllowHost() {
+  const conn = useConn();
+  const state = usePhone((s) => s.conn);
+  const prev = useRef(state);
+  useEffect(() => {
+    setAllowSender((item) => { void conn.call('session.answerPermission', { id: item.sessionId, permissionId: item.requestId, decision: 'allow' }); });
+  }, [conn]);
+  useEffect(() => {
+    if (prev.current === 'online' && state !== 'online') { pendingAllows.dropAll(); bumpAllows(); }
+    prev.current = state;
+  }, [state]);
+  return <PendingAllowToasts host />;
 }
 
 /** "Command" with Copy, the whole command wrapped (never sideways); a long one folds behind Show the whole command. */
@@ -41,10 +177,10 @@ export function CommandWell({ text, fold = true, testId = 'command' }: { text: s
     <div className="cmd">
       <div className="cmd-bar">
         <span className="cmd-label">{W.command}</span>
-        <button type="button" className="link-btn" onClick={() => { void navigator.clipboard?.writeText(text).then(() => setCopied(true), () => undefined); }}>{copied ? W.copied : W.copy}</button>
+        <LinkButton onClick={() => { void navigator.clipboard?.writeText(text).then(() => setCopied(true), () => undefined); }}>{copied ? W.copied : W.copy}</LinkButton>
       </div>
       <pre className={`cmd-text${folded ? ' cmd-folded' : ''}`} data-testid={testId}><code>{text}</code></pre>
-      {folded ? <button type="button" className="btn btn-quiet btn-wide" data-testid="command-all" onClick={() => setOpen(true)}>{W.showAll}</button> : null}
+      {folded ? <Button variant="quiet" wide data-testid="command-all" onClick={() => setOpen(true)}>{W.showAll}</Button> : null}
     </div>
   );
 }
@@ -64,41 +200,48 @@ export function HoldButton({ label, onDone, disabled, testId }: { label: string;
   };
   useEffect(() => stop, []);
   return (
-    <button type="button" className={`btn btn-big btn-hold${holding ? ' is-holding' : ''}`} data-testid={testId} disabled={disabled} aria-describedby={`${testId}-hint`}
+    <Button size="big" hold holding={holding} data-testid={testId} disabled={disabled} aria-describedby={`${testId}-hint`}
       style={{ ['--hold-ms' as string]: `${PHONE_WEB.holdMs}ms` }}
       onPointerDown={(e) => { e.preventDefault(); start(); }} onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop} onContextMenu={(e) => e.preventDefault()}
       onKeyDown={(e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); start(); } }}
       onKeyUp={(e) => { if (e.key === ' ' || e.key === 'Enter') stop(); }}>
       <span className="hold-fill" aria-hidden />
       <span className="hold-label">{holding ? W.holding : label}</span>
-    </button>
+    </Button>
   );
 }
 
 /**
- * The answer buttons of a tool request, shared by the chat card and the Inbox card, by the iPhone app's rule (`allowPath`):
+ * The answer buttons of a tool request, shared by the chat card and the Inbox card, by the iPhone app's rule (`allowPath`), in fixed slots (IDX-1163): Later, then Deny, then Allow or Review rightmost:
  * low risk sends after a 5 s Undo; medium opens a sheet with the whole command; high shows a red Review instead of Allow, which opens
  * "Read this before you allow it" with a press-and-hold Allow (in the Inbox, Review opens the chat). Deny is always one tap.
  */
 export function ToolActions({ p, sessionId, variant, onLater, onReview }: { p: Permission; sessionId: string; variant: 'chat' | 'inbox'; onLater?: () => void; onReview?: () => void }) {
+  void onLater;
   const conn = useConn();
   const online = usePhone((s) => s.conn === 'online');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sheet, setSheet] = useState<{ kind: 'medium' | 'high'; decision: PermissionDecision } | null>(null);
-  const [armed, setArmed] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  const [note, setNote] = useState<string | null>(null);
+  const holdNote = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const version = useAllowVersion();
+  void version;
+  const hosted = useAllowHosted();
+  const armed = pendingAllows.list().some((item) => item.requestId === p.id);
+  useEffect(() => {
+    setAllowSender((item) => { void conn.call('session.answerPermission', { id: item.sessionId, permissionId: item.requestId, decision: 'allow' }); });
+  }, [conn]);
   const risk = riskFor(p);
   const high = risk === 'high';
   const title = p.title ?? p.displayName ?? p.tool;
   const command = p.description ?? requestDetail(p.input) ?? title;
 
-  const answer = async (decision: PermissionDecision) => {
+  const answer = async (decision: PermissionDecision, message?: string) => {
     setBusy(true);
     setError(null);
     try {
-      await conn.call('session.answerPermission', { id: sessionId, permissionId: p.id, decision });
+      await conn.call('session.answerPermission', { id: sessionId, permissionId: p.id, decision, ...(message ? { message } : {}) });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -106,67 +249,80 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview }: { p: P
       setBusy(false);
     }
   };
-  const undo = () => { if (timer.current) clearTimeout(timer.current); timer.current = null; setArmed(false); };
   const request = (decision: PermissionDecision) => {
     setError(null);
     if (high) { if (variant === 'inbox') onReview?.(); else setSheet({ kind: 'high', decision: 'allow' }); return; }
-    if (allowPath(p) === 'undo') {
-      undo();
-      setArmed(true);
-      timer.current = setTimeout(() => { timer.current = null; setArmed(false); void answer(decision); }, PHONE_CHAT_V2.undoMs);
+    // Medium stays two presses (MEDIUM_APPROVAL.oneTap is false). Low arms the shared store.
+    if (allowPath(p) === 'undo' && decision === 'allow') {
+      pressPendingAllow(p.id, sessionId, title);
       return;
     }
     setSheet({ kind: 'medium', decision });
   };
   const send = (d: PermissionDecision) => { setSheet(null); void answer(d); };
+  const openNote = () => { if (holdNote.current) clearTimeout(holdNote.current); holdNote.current = null; if (online) setNote(''); };
+  const sendNote = () => {
+    const message = denyNoteMessage(note ?? '');
+    setNote(null);
+    pendingAllows.undo(p.id);
+    bumpAllows();
+    void answer('deny', message);
+  };
 
   return (
     <>
       {error ? <p className="error-text" role="alert">{error}</p> : null}
-      {!online && variant === 'inbox' ? <p className="notice">{N.allowOffline}</p> : null}
-      {armed ? (
-        <div className="undo" role="status" data-testid="allow-undo">
-          <span>{PHONE_V2.copy.undoAllow}</span>
-          <button type="button" className="btn btn-small btn-quiet" data-testid="allow-undo-btn" onClick={undo}>{PHONE_V2.copy.undo}</button>
-        </div>
-      ) : (
+      {armed ? (hosted ? null : <PendingAllowToasts only={p.id} />) : (
         <div className={`actions${variant === 'inbox' ? ' actions-row' : ''}`}>
-          {variant === 'inbox' && onLater ? <button type="button" className="btn btn-quiet btn-later" data-testid="later" disabled={busy || !online} onClick={onLater}>{N.later}</button> : null}
-          {high ? <button type="button" className="btn btn-primary" data-testid="review" disabled={busy || (!online && variant === 'chat')} onClick={() => request('allow')}>{N.review}</button> : null}
-          <button type="button" className="btn" data-testid="deny" disabled={busy || !online} onClick={() => { undo(); void answer('deny'); }}>{C.deny}</button>
-          {high ? null : <button type="button" className="btn btn-primary" data-testid="allow" disabled={busy || !online} onClick={() => request('allow')}>{C.allow}</button>}
-          {variant === 'chat' && p.allowAlways && !high ? <button type="button" className="btn btn-quiet btn-wide" data-testid="always" disabled={busy || !online} onClick={() => request('always')}>{A.always}</button> : null}
+          <Button data-testid={APPROVAL_TEST_IDS.deny} disabled={busy || !online}
+            onClick={() => { pendingAllows.undo(p.id); bumpAllows(); void answer('deny'); }}
+            onContextMenu={(e) => { e.preventDefault(); openNote(); }}
+            onPointerDown={() => { if (holdNote.current) clearTimeout(holdNote.current); holdNote.current = setTimeout(openNote, 450); }}
+            onPointerUp={() => { if (holdNote.current) clearTimeout(holdNote.current); holdNote.current = null; }}
+            onPointerLeave={() => { if (holdNote.current) clearTimeout(holdNote.current); holdNote.current = null; }}>{PHONE_WORDS.buttons.deny}</Button>
+          {high
+            ? <Button variant="primary" data-testid={APPROVAL_TEST_IDS.review} disabled={busy || (!online && variant === 'chat')} onClick={() => request('allow')}>{PHONE_WORDS.buttons.review}</Button>
+            : <Button variant="primary" data-testid={APPROVAL_TEST_IDS.allow} disabled={busy || !online} onClick={() => request('allow')}>{PHONE_WORDS.buttons.allow}</Button>}
+          {variant === 'chat' && p.allowAlways && !high ? <Button variant="quiet" wide data-testid="always" disabled={busy || !online} onClick={() => request('always')}>{A.always}</Button> : null}
         </div>
       )}
+      {note !== null ? (
+        <Sheet variant="tall" onClose={() => setNote(null)} aria-labelledby={`deny-note-${p.id}`} data-testid="deny-note-sheet">
+          <h2 id={`deny-note-${p.id}`}>{APPROVAL_FLOW.copy.denyNote}</h2>
+          <Input aria-label={APPROVAL_FLOW.copy.denyNote} data-testid={APPROVAL_TEST_IDS.denyNote} value={note} onChange={(e) => setNote(e.target.value)} />
+          <SheetActions layout="stack">
+            <Button size="big" variant="primary" data-testid="deny-note-send" disabled={busy || !online} onClick={sendNote}>{PHONE_WORDS.buttons.deny}</Button>
+            <Button size="big" variant="quiet" onClick={() => setNote(null)}>{C.confirmCancel}</Button>
+          </SheetActions>
+        </Sheet>
+      ) : null}
       {sheet ? (
-        <div className="sheet-back" role="presentation" onClick={() => setSheet(null)}>
-          <section className={`sheet sheet-confirm${sheet.kind === 'high' ? ' sheet-high' : ''}`} role="alertdialog" aria-modal="true" aria-labelledby={`allow-${p.id}`} data-testid="allow-confirm" onClick={(e) => e.stopPropagation()}>
+        <Sheet variant={sheet.kind === 'high' ? 'review' : 'confirm'} onClose={() => setSheet(null)} aria-labelledby={`allow-${p.id}`} data-testid="allow-confirm">
             {sheet.kind === 'high' ? (
               <>
-                <span className="needs-label needs-label-danger"><i aria-hidden />{C.labelHigh}</span>
+                <span className="needs-label needs-label-danger"><i aria-hidden />{PHONE_WORDS.risk.serious}</span>
                 <h2 id={`allow-${p.id}`}>{W.seriousTitle}</h2>
-                <p className="sheet-sub">{title}</p>
+                <SheetSub>{title}</SheetSub>
                 <p className="risk-block">{p.held ? BYPASS_HELD.copy.heldLine(p.held.reason) : p.risk?.reason ?? W.highLine}</p>
                 <CommandWell text={command} fold={false} testId="allow-confirm-command" />
-                <HoldButton label={W.hold} testId="allow-confirm-send" disabled={busy || !online} onDone={() => send('allow')} />
-                <p className="notice notice-center" id="allow-confirm-send-hint">{W.holdHint}</p>
-                <button type="button" className="btn btn-big" data-testid="sheet-deny" onClick={() => send('deny')}>{C.deny}</button>
-                <button type="button" className="btn btn-big btn-quiet" autoFocus data-testid="allow-confirm-cancel" onClick={() => setSheet(null)}>{C.confirmCancel}</button>
+                <HoldButton label={PHONE_WORDS.buttons.hold} testId="allow-confirm-send" disabled={busy || !online} onDone={() => send('allow')} />
+                <Notice center id="allow-confirm-send-hint">{W.holdHint}</Notice>
+                <Button size="big" data-testid="sheet-deny" onClick={() => send('deny')}>{PHONE_WORDS.buttons.deny}</Button>
+                <Button size="big" variant="quiet" autoFocus data-testid="allow-confirm-cancel" onClick={() => setSheet(null)}>{C.confirmCancel}</Button>
               </>
             ) : (
               <>
-                <div className="card-head"><h2 id={`allow-${p.id}`}>{C.confirmTitle}</h2><RiskPill risk={risk} /></div>
-                <p className="sheet-sub">{title}</p>
+                <CardHead><h2 id={`allow-${p.id}`}>{C.confirmTitle}</h2><RiskPill risk={risk} /></CardHead>
+                <SheetSub>{title}</SheetSub>
                 <CommandWell text={command} fold={false} testId="allow-confirm-command" />
                 <RiskReason p={p} risk={risk} />
-                <div className="sheet-actions sheet-actions-stack">
-                  <button type="button" className="btn btn-big btn-primary" data-testid="allow-confirm-send" disabled={busy || !online} onClick={() => send(sheet.decision)}>{sheet.decision === 'always' ? A.always : C.allow}</button>
-                  <button type="button" className="btn btn-big btn-quiet" autoFocus data-testid="allow-confirm-cancel" onClick={() => setSheet(null)}>{C.confirmCancel}</button>
-                </div>
+                <SheetActions layout="stack">
+                  <Button size="big" variant="primary" data-testid="allow-confirm-send" disabled={busy || !online} onClick={() => send(sheet.decision)}>{sheet.decision === 'always' ? A.always : PHONE_WORDS.buttons.allow}</Button>
+                  <Button size="big" variant="quiet" autoFocus data-testid="allow-confirm-cancel" onClick={() => setSheet(null)}>{C.confirmCancel}</Button>
+                </SheetActions>
               </>
             )}
-          </section>
-        </div>
+        </Sheet>
       ) : null}
     </>
   );

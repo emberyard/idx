@@ -1,10 +1,12 @@
+import { CircleAlert, Ellipsis } from 'lucide-react';
 import { INTEL_POINTERS } from '#config';
 import type { HostSettings, IntelFilePlan, IntelPreview, Project } from '@idx/protocol/schemas';
 import { useMemo, useState } from 'react';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
-import { Badge, Button, Dialog, Switch, toast } from '../ui';
-import { Card, Row } from './parts';
+import { Badge, Button, Dialog, DialogFooter, DropdownMenu, IconButton, toast } from '../ui';
+import { KeySwitchRow } from './KeySwitchRow';
+import { Section, SettingRow } from './row';
 import { isImport, useOtherFileAsks } from './OtherFiles';
 
 const U = INTEL_POINTERS.ui;
@@ -35,27 +37,28 @@ export function IntelSettings() {
   };
 
   return (
-    <div className="flex flex-col gap-3">
-      <p className="text-sm text-muted-foreground">{INTEL_POINTERS.intro}</p>
-      <Card>
-        <Row label={INTEL_POINTERS.masterLabel} description={INTEL_POINTERS.masterHelp}>
-          <Switch aria-label={INTEL_POINTERS.masterLabel} checked={enabled} disabled={!settings.data || busy}
-            onChange={(e) => void run(() => client.call('settings.set', { intelFilesEnabled: e.target.checked }), '')} />
-        </Row>
-        {!enabled || projects.length === 0 ? (!enabled ? null : <Row label={U.noProjects}><span /></Row>) : projects.map((p) => {
+    <>
+      <Section name="Context pointers" title="Context pointers" more={INTEL_POINTERS.intro}
+        menu={writtenCount > 0 ? [{ kind: 'item', id: 'turn-off-remove', label: U.resetButton, destructive: true, disabled: busy, onSelect: () => setResetting(true) }] : []}>
+        <KeySwitchRow k="intelFilesEnabled" checked={enabled} disabled={!settings.data || busy}
+          onChange={(v) => void run(() => client.call('settings.set', { intelFilesEnabled: v }), '')} />
+        {!enabled ? null : projects.length === 0 ? <SettingRow label={U.noProjects} /> : projects.map((p) => {
           const w = written[p.id];
           return (
-            <Row key={p.id} label={p.name} description={w ? (w.created ? U.writtenCreated : U.writtenAppended) : enabled ? U.notWritten : U.offHint}>
-              <div className="flex items-center gap-2" data-project-id={p.id}>
-                {w ? <Badge tone="primary">{INTEL_POINTERS.file}</Badge> : null}
-                <Button size="sm" variant="outline" disabled={!enabled || busy} aria-label={`${U.previewButton}: ${p.name}`} onClick={() => void open(p)}>{U.previewButton}</Button>
-                {w ? <Button size="sm" variant="ghost-muted" disabled={busy} aria-label={`${U.removeButton}: ${p.name}`} onClick={() => setRemoving(p)}>{U.removeButton}</Button> : null}
-              </div>
-            </Row>
+            <div key={p.id} data-project-id={p.id} className="border-b border-border/70 last:border-b-0">
+              <SettingRow label={p.name} help={w ? (w.created ? U.writtenCreated : U.writtenAppended) : U.notWritten}>
+                {w ? <Badge tone="neutral">{INTEL_POINTERS.file}</Badge> : null}
+                <Button size="sm" variant="secondary" disabled={busy} aria-label={`${U.previewButton}: ${p.name}`} onClick={() => void open(p)}>{U.previewButton}</Button>
+                {w ? (
+                  <DropdownMenu label={`${p.name} menu`} align="end"
+                    entries={[{ kind: 'item', id: 'remove', label: U.removeButton, disabled: busy, onSelect: () => setRemoving(p) }]}
+                    trigger={(t) => <IconButton {...t} label={`${p.name}: more`} size="xs" variant="quiet"><Ellipsis aria-hidden /></IconButton>} />
+                ) : null}
+              </SettingRow>
+            </div>
           );
         })}
-      </Card>
-      {writtenCount > 0 ? <div><Button variant="outline" size="sm" disabled={busy} onClick={() => setResetting(true)}>{U.resetButton}</Button></div> : null}
+      </Section>
 
       <Dialog open={preview !== null} onOpenChange={(o) => { if (!o) setPreview(null); }} title={preview ? U.previewTitle(preview.project.name) : ''} description={U.previewIntro}>
         {preview ? (
@@ -70,19 +73,19 @@ export function IntelSettings() {
       </Dialog>
 
       <Dialog open={removing !== null} onOpenChange={(o) => { if (!o) setRemoving(null); }} title={removing ? U.removeTitle(removing.name) : ''} description={U.removeIntro}>
-        <div className="flex justify-end gap-2 p-4">
+        <DialogFooter>
           <Button variant="ghost" onClick={() => setRemoving(null)}>{U.cancel}</Button>
           <Button onClick={() => { const id = removing?.id; setRemoving(null); if (id) void run(() => removeAndReport(id), U.removedDone); }}>{U.removeButton}</Button>
-        </div>
+        </DialogFooter>
       </Dialog>
 
       <Dialog open={resetting} onOpenChange={setResetting} title={U.resetTitle} description={U.resetIntro(writtenCount)}>
-        <div className="flex justify-end gap-2 p-4">
+        <DialogFooter>
           <Button variant="ghost" onClick={() => setResetting(false)}>{U.cancel}</Button>
           <Button onClick={() => { setResetting(false); void run(async () => { await removeAndReport(undefined); await client.call('settings.set', { intelFilesEnabled: false }); }, U.removedDone); }}>{U.resetButton}</Button>
-        </div>
+        </DialogFooter>
       </Dialog>
-    </div>
+    </>
   );
 
   /** Once pointers are in AGENTS.md, a project with a CLAUDE.md gets the question "Let Claude read AGENTS.md?" (nothing written yet). */
@@ -103,14 +106,14 @@ function FilePreview({ file }: { file: IntelFilePlan }) {
       <header className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2 text-xs">
         <span className="text-muted-foreground">{U.where[file.where]}</span>
         <code className="break-all">{file.path}</code>
-        <Badge tone={file.action === 'blocked' ? 'warning' : 'neutral'}>{labels[file.action]}</Badge>
+        <Badge tone={file.action === 'blocked' ? 'danger' : 'neutral'}>{file.action === 'blocked' ? <CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" /> : null}{labels[file.action]}</Badge>
         {file.tokens > 0 ? <span className="text-muted-foreground">{U.tokens(file.tokens)}</span> : null}
       </header>
       {file.reason ? <p className="px-3 py-2 text-xs text-muted-foreground">{file.reason}</p> : null}
       {file.removed.length + file.added.length === 0 ? (file.reason ? null : <p className="px-3 py-2 text-xs text-muted-foreground">{U.noDiff}</p>) : (
-        <pre className="overflow-auto px-3 py-2 font-mono text-xs">
-          {file.removed.map((l, i) => <div key={`r${i}`} data-diff="removed" className="text-error-foreground">{`- ${l}`}</div>)}
-          {file.added.map((l, i) => <div key={`a${i}`} data-diff="added" className="text-success-foreground">{`+ ${l}`}</div>)}
+        <pre className="overflow-auto px-3 py-2 type-code">
+          {file.removed.map((l, i) => <div key={`r${i}`} data-diff="removed" className="text-danger-text">{`- ${l}`}</div>)}
+          {file.added.map((l, i) => <div key={`a${i}`} data-diff="added" className="text-ok-text">{`+ ${l}`}</div>)}
         </pre>
       )}
     </section>

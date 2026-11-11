@@ -28,6 +28,7 @@ const clampTo = (v: number, min: number, max: number) => Math.round(Math.min(max
  * A drag-to-resize separator: hit area = the `resize-handle` size token, a hairline that lights up on hover, drag and
  * keyboard focus, arrow keys nudge by `LAYOUT.handleNudge`, Home/End jump to the bounds, double-click resets.
  */
+export const RESIZE_HANDLE_VARIANTS = ['horizontal', 'vertical'] as const;
 export function ResizeHandle({ orientation, label, value, min, max, defaultValue, direction, onChange, onDragChange, className, stretch = true }: ResizeHandleProps) {
   const drag = useRef<{ start: number; value: number; pointerId: number } | null>(null);
   const vertical = orientation === 'vertical';
@@ -57,12 +58,14 @@ export function ResizeHandle({ orientation, label, value, min, max, defaultValue
   return (
     <div
       role="separator"
+      data-kit="resize-handle" data-variant={orientation}
       aria-label={label}
       aria-orientation={orientation}
       aria-valuenow={clampTo(value, min, max)}
       aria-valuemin={min}
       aria-valuemax={max}
-      tabIndex={0}
+      // ticket 1183 (UX-60): not a Tab stop. It took focus with no visible ring (two dead Tabs per cycle). A click still focuses it, so the arrow keys nudge it after that.
+      tabIndex={-1}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         e.preventDefault();

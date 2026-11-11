@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { JIRA_LINKS } from '@idx/protocol/config-jira';
 import type { JiraStatus, LabRow } from '@idx/protocol/schemas';
@@ -40,13 +40,22 @@ describe('Settings ▸ Connections ▸ Jira (IDX-726)', () => {
     expect(client.calls.find((c) => c.method === 'jira.save')?.params).toEqual({ site: 'https://t.example.net', email: 'me@example.com' });
     expect(await screen.findByRole('alert')).toHaveTextContent(JIRA_LINKS.copy.badSite);
     await user.click(screen.getByRole('button', { name: JIRA_LINKS.copy.remove }));
+    // Remove asks first: nothing is cleared until the dialog is confirmed
+    const dialog = await screen.findByRole('dialog');
+    expect(client.calls.find((c) => c.method === 'jira.clear')).toBeUndefined();
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(client.calls.find((c) => c.method === 'jira.clear')).toBeUndefined();
+    await user.click(screen.getByRole('button', { name: JIRA_LINKS.copy.remove }));
+    await user.click(within(await screen.findByRole('dialog')).getByTestId('danger-confirm'));
+    expect(client.calls.find((c) => c.method === 'jira.clear')?.params).toEqual({});
     expect(await screen.findByText(JIRA_LINKS.copy.notConnected)).toBeInTheDocument();
   });
 
   it('says where each credential lives; a snapshot that says Off does not hide the card', async () => {
     useLabsStore.setState({ snapshot: { features: [labRow('off')] }, load: 'ready' });
     renderWithIdx(<JiraCard />, { client: createFakeHost({ 'jira.status': () => none }) });
-    for (const line of JIRA_LINKS.copy.whereLines) expect(screen.getByText(line)).toBeInTheDocument();
+    // IDX-1183 r2: a `command` in the line is drawn as code, so the words are checked without the backticks.
+    for (const line of JIRA_LINKS.copy.whereLines) expect(document.querySelector('[data-jira-where]')!.textContent).toContain(line.replace(/`/g, ''));
     expect(screen.queryByText(JIRA_LINKS.copy.switchOff)).toBeNull();
     expect(document.querySelector('[data-jira-off]')).toBeNull();
   });

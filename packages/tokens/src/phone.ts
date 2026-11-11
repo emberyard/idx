@@ -4,8 +4,8 @@ import type { ColorRole, ThemeName } from './tokens.ts';
 
 /**
  * IDX-922: the phone look both phone apps share (the web app in apps/phone and the iPhone app in apps/mobile), as token roles, so a
- * colour decision is made once. Ink for actions (the Mac's own primary, not a second accent), amber only for Needs you, red only for
- * danger, grey for everything else. A badge is a tinted surface with the role's foreground text, never white on amber (that measured
+ * colour decision is made once. Ink for actions (the Mac's own primary, not a second accent), amber (`attn`) only for Needs you, red (`danger`) for
+ * stop-and-read (a mode that never asks, High risk, a failure), grey for everything else (IDX-1170 meaning map). A badge is a tinted surface with the role's foreground text, never white on amber (that measured
  * 1.9:1 on 4 Nov). The web app reads these names as `var(--idx-<role>)`; the iPhone app resolves them with `resolveToken`.
  */
 export interface PhoneSwatch { fill: ColorRole; text: ColorRole }
@@ -14,14 +14,14 @@ export const PHONE_LOOK = {
   /** Buttons that do the main thing (Send, Allow, Start), the selected chip, the unread dot. */
   accent: { fill: 'primary', text: 'primary-foreground' },
   /** Needs you: the dot and the word on the page, and the count badge (tinted surface + amber text). */
-  needs: { fill: 'warning-surface', text: 'attn-needs-foreground' },
-  needsDot: 'attn-needs',
+  needs: { fill: 'attn-surface', text: 'attn-text' },
+  needsDot: 'attn',
   /** Danger: a high-risk approval, a failed chat, a destructive confirm button (tinted, red text: white on red reads 3.5:1 in dark). */
-  danger: { fill: 'error-surface', text: 'error-foreground' },
+  danger: { fill: 'danger-surface', text: 'danger-text' },
   /** Quiet chips (a mode that differs, a file count). */
   quiet: { fill: 'muted', text: 'muted-foreground' },
-  /** Links only (steel blue); never a button. */
-  link: 'info-foreground',
+  /** Links only (the focus steel blue, underlined on screen); never a button. */
+  link: 'focus-text',
   /** A card one step above `card` (the Mac card, a needs-you card). */
   raised: 'popover',
 } as const satisfies {
@@ -33,7 +33,7 @@ export const PHONE_LOOK = {
  * amber gave dark ink only 4.4:1, and white on amber was 1.9:1. Pinned to one theme on purpose; the iPhone app names these `attn-fill`
  * and `on-attn`, and the web app reads them as `--idx-phone-attn-fill` / `--idx-phone-on-attn`.
  */
-export const PHONE_ATTN_BADGE = { fill: { theme: 'dark', role: 'attn-needs' }, text: { theme: 'dark', role: 'primary-foreground' } } as const satisfies Record<'fill' | 'text', { theme: ThemeName; role: ColorRole }>;
+export const PHONE_ATTN_BADGE = { fill: { theme: 'dark', role: 'attn' }, text: { theme: 'dark', role: 'primary-foreground' } } as const satisfies Record<'fill' | 'text', { theme: ThemeName; role: ColorRole }>;
 
 /** Text on the solid red Hold to allow button: the light theme's near-white ink in both themes (dark ink on red read 3.4:1). */
 export const PHONE_ON_DANGER = { theme: 'light', role: 'primary-foreground' } as const satisfies { theme: ThemeName; role: ColorRole };

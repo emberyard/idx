@@ -24,6 +24,20 @@ function setup(status: 'idle' | 'working' | null) {
 }
 
 describe('actions', () => {
+  it('IDX-1178: opening the panel lands on Diff when the turn changed files, else on the tab used last (never an empty Diff)', () => {
+    const { store, actions } = setup('idle');
+    store.setState({ rightPanel: { open: false, tab: 'terminal' } });
+    actions.togglePanel();
+    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'terminal' });
+    actions.togglePanel();
+    store.setState({ rightPanel: { open: false, tab: 'diff' } });
+    actions.togglePanel();
+    expect(store.getState().rightPanel.tab).toBe('files'); // Diff with nothing to diff only folds into the rail
+    actions.togglePanel();
+    store.setState({ messages: { s1: [makeMessage({ id: 'm1', sessionId: 's1', role: 'system', parts: [{ type: 'files_changed', files: [{ path: 'a.ts', add: 1, del: 0 }], diff: true }] })] } });
+    actions.togglePanel();
+    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'diff' });
+  });
   it('IDX-104: New chat in a project open in another window asks main to start it THERE (newChat), nothing here', async () => {
     const { store, host, actions } = setup(null);
     store.setState((s) => ({ projects: { ...s.projects, p2: makeProject({ id: 'p2', kind: 'repo' }) } }));
@@ -240,6 +254,12 @@ describe('actions', () => {
     actions.openProjects();
     expect(store.getState()).toMatchObject({ activeProjectId: 'p1', view: 'chat', paletteOpen: true, paletteScope: 'recent' });
     store.setState({ dedicatedProjectId: null, paletteOpen: false });
+    // IDX-1162: in a main window with a real project in front, New chat is that project's blank chat, not "No project".
+    await actions.newChat();
+    expect(store.getState()).toMatchObject({ activeProjectId: 'p1', view: 'chat' });
+    expect(store.getState().activeSessionByProject.p1).toBeNull();
+    // With nothing in front (Home, Projects) it is the project-less page.
+    store.setState({ activeProjectId: null });
     await actions.newChat();
     expect(store.getState()).toMatchObject({ activeProjectId: null, view: 'chat' });
   });
@@ -250,7 +270,7 @@ describe('actions', () => {
     await actions.newChat();
     expect(store.getState().view).toBe('chat');
     actions.openBrowser({ kind: 'chats', projectId: null });
-    expect(store.getState()).toMatchObject({ view: 'projects', projectsTab: 'noProject' });
+    expect(store.getState()).toMatchObject({ view: 'projects', projectsLegacyTab: 'noProject' });
     actions.openBrowser({ kind: 'projects' });
     expect(store.getState()).toMatchObject({ view: 'projects', projectsTab: 'projects' });
     actions.openBrowser({ kind: 'chats', projectId: 'p1' });

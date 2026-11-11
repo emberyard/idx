@@ -16,7 +16,7 @@ import { plural } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { useIdx } from '../store/context';
 import { EMPTY_MESSAGES } from '../store/store';
-import { Button, StatusGlyph } from '../ui';
+import { Button, Meter, StatusGlyph } from '../ui';
 import { agentTickMs } from './agentFacts';
 import { OpenChip } from './OpenChip';
 import { LinesViewer, saveCopy } from './LinesViewer';
@@ -26,7 +26,7 @@ function Header({ title, status, facts, children }: { title: string; status?: Re
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <div className="flex min-w-0 items-center gap-2">
-        <h2 data-testid="item-title" className="min-w-0 truncate text-sm font-medium">{title}</h2>
+        <h2 data-testid="item-title" className="min-w-0 truncate card-title">{title}</h2>
         {status ? <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">{status}</span> : null}
       </div>
       {children}
@@ -62,10 +62,10 @@ export function OutputView({ call, live }: { call: ToolCall; live: boolean; chat
     <div data-testid="output-view" data-status={status} className="flex min-w-0 flex-col gap-3 p-3">
       <Header title={`${toolTitle(call.name, call.input)}`} facts={factLine}
         status={<><StatusGlyph kind={running ? 'working' : failed ? 'error' : 'done'} label={running ? 'Running' : failed ? 'Failed' : 'Done'} />{running ? 'Running' : failed ? 'Failed' : 'Done'}</>}>
-        <p data-testid="output-summary" className="text-sm text-muted-foreground wrap-anywhere">{command ? <span className="font-mono text-code-inline">{command}</span> : toolSummary(call.name, call.input, (p) => projectRelative(root, p))}</p>
+        <p data-testid="output-summary" className="text-sm text-muted-foreground wrap-anywhere">{command ? <span className="type-code-inline">{command}</span> : toolSummary(call.name, call.input, (p) => projectRelative(root, p))}</p>
       </Header>
-      {facts.failing ? <p data-testid="output-failing" className="rounded-md border border-well-border bg-well px-2.5 py-1.5 font-mono text-code-inline text-error-foreground wrap-anywhere">{facts.failing}</p> : null}
-      {markdown ? <Button size="xs" variant="outline" className="self-start" aria-pressed={plain} onClick={() => setPlain(!plain)}>{plain ? DETAILS.copy.formatted : DETAILS.copy.rawText}</Button> : null}
+      {facts.failing ? <p data-testid="output-failing" className="rounded-md border border-well-border bg-well px-2 py-1.5 type-code text-danger-text wrap-anywhere">{facts.failing}</p> : null}
+      {markdown ? <Button size="sm" variant="secondary" className="self-start" aria-pressed={plain} onClick={() => setPlain(!plain)}>{plain ? DETAILS.copy.formatted : DETAILS.copy.rawText}</Button> : null}
       {markdown && !plain ? <div data-output-markdown className="min-w-0"><Markdown text={text} /></div> : <LinesViewer text={text} failed={failed} saveAs={saveName(call)} running={running} />}
     </div>
   );
@@ -85,15 +85,15 @@ export function DiffItemView({ call, chat }: { call: ToolCall; chat?: string | u
   return (
     <div data-testid="diff-view" className="flex min-w-0 flex-col gap-3 p-3">
       <Header title={rel} facts={facts}
-        status={counts ? <span data-counts className="tabular-nums"><span className="text-success-foreground">+{counts.add}</span>{counts.del > 0 ? <span className="ml-1 text-diff-del">−{counts.del}</span> : null}</span> : null} />
+        status={counts ? <span data-counts className="tabular-nums"><span className="text-ok-text">+{counts.add}</span>{counts.del > 0 ? <span className="ml-1 text-diff-del">−{counts.del}</span> : null}</span> : null} />
       <div className="flex flex-wrap items-center gap-1.5">
-        {path ? <Button size="xs" variant="ghost-muted" onClick={() => editor.open(path)}><Code />{DETAILS.copy.diff.openEditor}</Button> : null}
-        {path ? <Button size="xs" variant="ghost-muted" onClick={() => void copyText(path, 'the path')}><Copy />{DETAILS.copy.diff.copyPath}</Button> : null}
+        {path ? <Button size="sm" variant="quiet" onClick={() => editor.open(path)}><Code />{DETAILS.copy.diff.openEditor}</Button> : null}
+        {path ? <Button size="sm" variant="quiet" onClick={() => void copyText(path, 'the path')}><Copy />{DETAILS.copy.diff.copyPath}</Button> : null}
         {path && chat ? <OpenChip item={{ kind: 'file', id: path }} label={FILE_OPEN.copy.chipTitle(rel)}><Eye aria-hidden />{DETAILS.copy.open}</OpenChip> : null}
       </div>
-      {failed && call.output ? <p className="text-xs text-error-foreground wrap-anywhere">{call.output.split('\n')[0]}</p> : null}
+      {failed && call.output ? <p className="text-xs text-danger-text wrap-anywhere">{call.output.split('\n')[0]}</p> : null}
       {lines ? (
-        <div className="overflow-x-auto rounded-md border border-well-border bg-well py-1 font-mono text-code-inline text-well-foreground">
+        <div className="overflow-x-auto rounded-md border border-well-border bg-well py-1 type-code text-well-foreground">
           <UnifiedLines lines={lines} numbers={false} />
         </div>
       ) : <p className="text-xs text-muted-foreground">{DETAILS.copy.diff.tooLarge}</p>}
@@ -115,8 +115,8 @@ export function PlanView({ call, live }: { call: ToolCall; live: boolean }) {
         <>
           <div data-testid="plan-body" className="text-sm"><Markdown text={plan} /></div>
           <div className="flex gap-1.5">
-            <Button size="xs" variant="ghost-muted" onClick={() => void copyText(plan, 'the plan')}><Copy />{DETAILS.copy.plan.copy}</Button>
-            <Button size="xs" variant="ghost-muted" onClick={() => void saveCopy('plan.md', plan)}><Download />{DETAILS.copy.saveCopy}</Button>
+            <Button size="sm" variant="quiet" onClick={() => void copyText(plan, 'the plan')}><Copy />{DETAILS.copy.plan.copy}</Button>
+            <Button size="sm" variant="quiet" onClick={() => void saveCopy('plan.md', plan)}><Download />{DETAILS.copy.saveCopy}</Button>
           </div>
         </>
       ) : <p className="text-xs text-muted-foreground">{status === 'running' ? DETAILS.copy.starting : DETAILS.copy.plan.empty}</p>}
@@ -133,7 +133,7 @@ export function TodosView({ chat }: { chat: string }) {
   return (
     <div data-testid="todos-view" className="flex min-w-0 flex-col gap-3 p-3">
       <Header title={CHECKLIST.title} facts={[DETAILS.copy.todos.progress(list.done, list.items.length)]}>
-        <div aria-hidden className="h-1 overflow-hidden rounded-full bg-hover"><div className="h-full rounded-full bg-status-working" style={{ width: `${pct}%` }} /></div>
+        <Meter tone="neutral" value={pct} label={DETAILS.copy.todos.progress(list.done, list.items.length)} />
       </Header>
       <ul data-testid="todos-list">
         {list.items.map((i) => <ChecklistItemRow key={i.id} text={i.text} activeText={i.activeText} status={i.status} blocked={i.blockedBy.some((b) => list.items.find((x) => x.id === b && x.status !== 'completed') !== undefined)} />)}

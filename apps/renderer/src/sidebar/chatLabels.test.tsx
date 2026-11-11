@@ -59,15 +59,16 @@ describe('sidebar row', () => {
       b: [makeMessage({ id: 'b0', sessionId: 'b', role: 'user', ts: now - 10, parts: [textPart('Plan the billing work')] })],
     },
   });
-  it('shows the did line on the second line; an automatic line 1 carries the ticket, a name you gave does not', () => {
+  it('the did line is the row hover text (a row is one line, ticket 1159); an automatic line 1 carries the ticket, a name you gave does not', () => {
     renderWithIdx(<Sidebar />, { state: st() });
     const auto = document.querySelector('[data-chat-row="a"]')!;
-    expect(auto.querySelector('[data-preview]')).toHaveTextContent('7 files · +210 −40 · PR #9');
+    expect(auto.querySelector('[data-preview]')).toBeNull();
+    expect(auto.querySelector('button')).toHaveAttribute('aria-description', expect.stringContaining('7 files · +210 −40 · PR #9'));
     expect(auto).toHaveTextContent('IDX-123 · Tidy the sidebar');
     const named = document.querySelector('[data-chat-row="b"]')!;
     expect(named).toHaveTextContent('My own name');
     expect(named).not.toHaveTextContent(/^IDX-123 · My own name/);
-    expect(named.querySelector('[data-preview]')).toHaveTextContent('IDX-123 · 7 files');
+    expect(named.querySelector('button')).toHaveAttribute('aria-description', expect.stringContaining('IDX-123 · 7 files'));
   });
   it('a narrow window keeps one-line rows: no did line', () => {
     mockMatchMedia(() => false);
@@ -101,6 +102,13 @@ describe('header chips', () => {
     expect(buttons[2]!.getAttribute('title')).toBe(CHAT_LABELS.copy.prOpenTip(9));
     await user.click(buttons[0]!);
     expect(await navigator.clipboard.readText()).toBe('feat/IDX-123-sidebar');
+  });
+
+  it('IDX-1183: each fact once: a branch label that repeats the header badge is no second chip', () => {
+    renderWithIdx(<LabelChips sessionId="a" branch="feat/IDX-123-sidebar" />, { state: { sessions: { a: makeSession({ id: 'a', labels: LABELS }) } } });
+    const group = screen.getByRole('group', { name: CHAT_LABELS.copy.chipsLabel });
+    expect(within(group).queryByText('feat/IDX-123-sidebar')).toBeNull();
+    expect(within(group).getByText('apps/host')).toBeInTheDocument();
   });
 
   it('ticket 819: a PR number read from chat text with no lookup result shows no PR chip, and no ticket chip', () => {

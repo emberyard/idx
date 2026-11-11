@@ -49,6 +49,10 @@
             {
               "scheme": "idx",
               "host": "pair"
+            },
+            {
+              "scheme": "idx",
+              "host": "chat"
             }
           ],
           "category": [

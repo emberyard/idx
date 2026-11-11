@@ -1,3 +1,4 @@
+import { LAYOUT } from '#config';
 import { VimSettingsLoad } from '../composer/vimSettings';
 import { UsageTimelineRecorder } from '../usage/UsageTimelineRecorder';
 import { AutoParkEngine } from '../sidebar/AutoParkEngine';
@@ -18,16 +19,16 @@ import { SnoozePicker } from '../chat/SnoozePicker';
 import { ForkToCli } from '../chat/ForkToCli';
 import { CloseProjectDialog } from '../shell/closeProjectConfirm';
 function RouteFallback() {
-  return <div role="status" aria-label="Loading" className="flex h-full items-center justify-center bg-background"><div className="h-4 w-24 animate-pulse rounded-full bg-muted" /></div>;
+  return <div role="status" aria-label="Loading" className="h-full bg-background" />;
 }
 
-const ArchivePage = lazy(() => import('../archive/ArchivePage').then((m) => ({ default: m.ArchivePage })));
+const ActivityPage = lazy(() => import('../activity/ActivityPage').then((m) => ({ default: m.ActivityPage })));
 import { useIdleArchiveNotice } from '../archive/useIdleArchiveNotice';
+import { useWindowSize } from '../lib/useWindowSize';
 const ChatsPage = lazy(() => import('../browse/Browser').then((m) => ({ default: m.ChatsPage })));
 const TilesView = lazy(() => import('../shell/TilesView').then((m) => ({ default: m.TilesView })));
 import { ProjectsPage } from '../projects/ProjectsPage';
-import { HomePage } from '../home/HomePage';
-import { CockpitPage } from '../cockpit/CockpitPage';
+import { InboxPage } from '../inbox/InboxPage';
 import { BrowserView } from '../panel/BrowserView';
 import { DiffView } from '../panel/DiffView';
 import { DetailsView } from '../details/DetailsView';
@@ -62,7 +63,9 @@ import { ProjectTrustDialog, TrustEffects } from '../settings/TrustSettings';
 import { createIdxStore, type IdxStore } from '../store/store';
 import { usePrefs } from '../theme/prefs';
 import { useBrowserPrefsSync } from '../settings/BrowserSettings';
-import { Button, EmptyState, Skeleton, ToastViewport } from '../ui';
+import { PendingAllowWatch } from '../approval/PendingAllowWatch';
+import { Button, EmptyState, ToastViewport } from '../ui';
+import { BootSkeleton, BootVeil } from '../shell/BootSkeleton';
 import { WhatsNewCard } from '../shell/WhatsNew';
 import { ChatColumns } from './ChatColumns';
 import { StartedElsewhere } from '../shell/StartedElsewhere';
@@ -190,18 +193,18 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   const lockActions = useActions();
   useEffect(() => { void lockActions.refreshWindowLocks().catch(() => {}); }, [windowsKey, lockActions]);
   // ticket 383: Settings ▸ General ▸ Project tabs (on by default, ticket 964; off: the sidebar alone lists the projects).
-  const showTabs = usePrefs((p) => p.showProjectTabs);
+  // ticket 1160: the tab strip needs two or more open projects, and Settings never shows it.
+  const tabsPref = usePrefs((p) => p.showProjectTabs);
+  const enoughForTabs = useIdx((s) => s.windowProjectIds.length >= 2 && s.view !== 'settings');
+  const showTabs = tabsPref && enoughForTabs;
   useBrowserPrefsSync(); // ticket 527
+  // ticket 1165: under LAYOUT.settingsTopNavBelow the Settings list is a Select at the top of the page, so the sidebar slot stays empty.
+  const { width: windowWidth } = useWindowSize();
+  const settingsTopNav = windowWidth < LAYOUT.settingsTopNavBelow;
 
   if (boot.status === 'idle' || boot.status === 'loading') {
     return (
-      <div role="status" aria-label={`Starting ${productName()}`} className="flex h-full flex-col">
-        <div className="h-topbar border-b border-border" />
-        <div className="flex flex-1">
-          <div className="w-sidebar bg-sidebar p-2"><Skeleton className="h-session-card w-full rounded-md" /></div>
-          <div className="flex-1" />
-        </div>
-      </div>
+      <BootSkeleton label={`Starting ${productName()}`} />
     );
   }
   if (boot.status === 'error') {
@@ -214,11 +217,12 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   }
   return (
     <>
+      <BootVeil />
       <UsageTimelineRecorder />
       <AppShell
         topBar={<TopBar strip={showTabs ? <ProjectStrip /> : null} />}
-        sidebar={view === 'settings' ? <SettingsNav /> : <Sidebar />}
-        main={view === 'settings' ? <Suspense fallback={<RouteFallback />}><SettingsView /></Suspense> : view === 'projects' ? <ProjectsPage /> : view === 'home' ? <HomePage /> : view === 'cockpit' ? <Suspense fallback={<RouteFallback />}><CockpitPage /></Suspense> : view === 'chats' ? <Suspense fallback={<RouteFallback />}><ChatsPage /></Suspense> : view === 'archive' ? <Suspense fallback={<RouteFallback />}><ArchivePage /></Suspense> : view === 'tiles' ? <Suspense fallback={<RouteFallback />}><TilesView /></Suspense> : <><ChatColumns /><TerminalDrawer /></>}
+        sidebar={view === 'settings' ? (settingsTopNav ? null : <SettingsNav />) : <Sidebar />}
+        main={view === 'settings' ? <Suspense fallback={<RouteFallback />}><SettingsView /></Suspense> : view === 'projects' || view === 'archive' ? <ProjectsPage /> : view === 'home' || view === 'cockpit' ? <InboxPage /> : view === 'chats' ? <Suspense fallback={<RouteFallback />}><ChatsPage /></Suspense> : view === 'activity' ? <Suspense fallback={<RouteFallback />}><ActivityPage /></Suspense> : view === 'tiles' ? <Suspense fallback={<RouteFallback />}><TilesView /></Suspense> : <><ChatColumns /><TerminalDrawer /></>}
         // ticket 82: Settings is a full page; the project's right panel (terminal, files…) stays shut there instead of
         // squeezing it. It comes back as it was on Back to chats.
         panel={projectId && view !== 'settings' ? (
@@ -234,7 +238,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
         ) : null}
       />
       {reconnecting ? (
-        <div role="status" aria-live="polite" className="fixed bottom-3 left-1/2 z-50 -translate-x-1/2 rounded-full border border-border bg-warning-surface px-3 py-1 text-xs text-warning-foreground">
+        <div role="status" aria-live="polite" className="fixed bottom-3 left-1/2 z-50 -translate-x-1/2 rounded-full border border-border bg-muted px-3 py-1 text-xs text-foreground">
           Reconnecting to the host…
         </div>
       ) : null}
@@ -262,6 +266,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <DriftBanner />
       <TrustEffects />
       <FocusReporter />
+      <PendingAllowWatch />
       <ToastViewport />
       <WorktreeDialogs />
       <WhatsNewCard />
@@ -295,16 +300,10 @@ function Starting({ queue }: { queue: Queued[] }) {
     return () => { window.removeEventListener('keydown', onKey, true); offMenu(); };
   }, [queue]);
   return (
-    <div role="status" aria-label={`Starting ${productName()}`} className="flex h-full flex-col bg-background">
-      <div className="app-drag h-topbar border-b border-border" />
-      <div className="flex flex-1">
-        <div className="w-sidebar bg-sidebar p-2"><Skeleton className="h-session-card w-full rounded-md" /></div>
-        <div className="flex flex-1 items-center justify-center">
-          {/* ticket 942: the sidebar placeholder is the one moving thing here; the words stay still. */}
-          <p className="text-sm text-muted-foreground">Starting {productName()}…</p>
-        </div>
-      </div>
-    </div>
+    <BootSkeleton label={`Starting ${productName()}`} drag>
+      {/* ticket 942: the placeholder is still; only the words say it is working. */}
+      <p className="text-sm text-muted-foreground">Starting {productName()}…</p>
+    </BootSkeleton>
   );
 }
 

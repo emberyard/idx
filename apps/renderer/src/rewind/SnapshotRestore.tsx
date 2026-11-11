@@ -67,20 +67,20 @@ function Body({ sessionId, messageId }: { sessionId: string; messageId: string }
             {step.result.refused.length > 0 && step.result.files > 0 ? ` ${C.refusedSome(step.result.refused.length)}` : ''}
             {step.result.skipped.length > 0 ? ` ${C.skipped(step.result.skipped.length)}` : ''}
           </p>
-          {step.result.files > 0 ? <Button size="sm" variant="outline" data-testid="snapshot-undo" onClick={() => void undo(step.result.undoId)}>{C.undo}</Button> : null}
+          {step.result.files > 0 ? <Button size="sm" variant="secondary" data-testid="snapshot-undo" onClick={() => void undo(step.result.undoId)}>{C.undo}</Button> : null}
         </div>
       ) : step.kind === 'undone' ? (
         <p data-testid="snapshot-result">{C.undone}{step.result.refused.length > 0 ? ` ${C.refusedSome(step.result.refused.length)}` : ''}</p>
       ) : step.kind === 'error' ? (
         <p className="text-error-foreground">{step.message}</p>
       ) : plan.status === 'error' ? (
-        <div className="flex items-center justify-between gap-2"><p className="text-error-foreground">{plan.error}</p><Button size="sm" variant="outline" onClick={plan.retry}>Try again</Button></div>
+        <div className="flex items-center justify-between gap-2"><p className="text-error-foreground">{plan.error}</p><Button size="sm" variant="secondary" onClick={plan.retry}>Try again</Button></div>
       ) : !p ? (
         <div aria-busy className="flex flex-col gap-1"><Skeleton className="h-4 w-1/2" /><p className="text-xs text-muted-foreground">{C.checking}</p></div>
       ) : !p.available ? (
         <>
           <p data-testid="snapshot-none" className="text-xs text-muted-foreground">{p.reason}</p>
-          {p.undo ? <div className="flex justify-end"><Button size="sm" variant="outline" data-testid="snapshot-undo" disabled={working || step.kind === 'busy'} onClick={() => void undo(p.undo!.undoId)}>{C.undo}</Button></div> : null}
+          {p.undo ? <div className="flex justify-end"><Button size="sm" variant="secondary" data-testid="snapshot-undo" disabled={working || step.kind === 'busy'} onClick={() => void undo(p.undo!.undoId)}>{C.undo}</Button></div> : null}
         </>
       ) : (
         <>
@@ -89,14 +89,14 @@ function Body({ sessionId, messageId }: { sessionId: string; messageId: string }
           {p.skipped.length > 0 ? <p className="text-xs text-muted-foreground">{C.skipped(p.skipped.length)}</p> : null}
           {working ? <p className="text-xs text-muted-foreground">{C.working}</p> : null}
           <div className="flex justify-end gap-2">
-            {p.undo ? <Button size="sm" variant="outline" data-testid="snapshot-undo" disabled={working || step.kind === 'busy'} onClick={() => void undo(p.undo!.undoId)}>{C.undo}</Button> : null}
+            {p.undo ? <Button size="sm" variant="secondary" data-testid="snapshot-undo" disabled={working || step.kind === 'busy'} onClick={() => void undo(p.undo!.undoId)}>{C.undo}</Button> : null}
             {p.files.length === 0 ? null : step.kind === 'confirm' || step.kind === 'busy' ? (
               <>
-                <Button size="sm" variant="outline" onClick={() => setStep({ kind: 'plan' })} disabled={step.kind === 'busy'}>{C.cancel}</Button>
-                <Button size="sm" variant="destructive" data-testid="snapshot-confirm" disabled={working || step.kind === 'busy' || chosen.length === 0} onClick={() => void restore()}>{C.confirm(chosen.length)}</Button>
+                <Button size="sm" variant="secondary" onClick={() => setStep({ kind: 'plan' })} disabled={step.kind === 'busy'}>{C.cancel}</Button>
+                <Button size="sm" variant="danger" data-testid="snapshot-confirm" disabled={working || step.kind === 'busy' || chosen.length === 0} onClick={() => void restore()}>{C.confirm(chosen.length)}</Button>
               </>
             ) : (
-              <Button size="sm" variant="destructive" data-testid="snapshot-restore" disabled={working || chosen.length === 0} onClick={() => setStep({ kind: 'confirm' })}>{C.restore}</Button>
+              <Button size="sm" variant="secondary" data-testid="snapshot-restore" disabled={working || chosen.length === 0} onClick={() => setStep({ kind: 'confirm' })}>{C.restore}</Button>
             )}
           </div>
           {step.kind === 'confirm' ? <p data-testid="snapshot-confirm-title" className="text-right text-xs text-muted-foreground">{C.confirmTitle}</p> : null}
@@ -110,7 +110,7 @@ function Body({ sessionId, messageId }: { sessionId: string; messageId: string }
 function FileList({ sessionId, messageId, plan, left, onToggle, disabled }: { sessionId: string; messageId: string; plan: SnapshotPlan; left: ReadonlySet<string>; onToggle: (path: string) => void; disabled: boolean }) {
   if (plan.files.length === 0) return <p className="text-xs text-muted-foreground">{C.nothing}</p>;
   return (
-    <ul data-testid="snapshot-files" className="flex max-h-72 flex-col gap-1 overflow-y-auto rounded-lg bg-well px-3 py-2 font-mono text-xs text-well-foreground">
+    <ul data-testid="snapshot-files" className="flex max-h-72 flex-col gap-1 overflow-y-auto rounded-lg bg-well px-3 py-2 type-code text-well-foreground">
       {plan.files.map((f) => <FileRow key={f.path} sessionId={sessionId} messageId={messageId} file={f} left={left.has(f.path)} onToggle={() => onToggle(f.path)} disabled={disabled} />)}
     </ul>
   );
@@ -127,7 +127,7 @@ function FileRow({ sessionId, messageId, file, left, onToggle, disabled }: { ses
           : <span aria-hidden className="size-control-xs shrink-0" />}
         <span className={cn('min-w-0 flex-1 truncate', file.status === 'changed' && 'text-well-muted')}>{file.path}</span>
         <span className="shrink-0 font-sans text-muted-foreground">{left ? C.leave : C.effects[file.effect]}</span>
-        <Button size="xs" variant="ghost" aria-expanded={open} data-testid="snapshot-show-diff" onClick={() => setOpen((o) => !o)}>{open ? C.hideDiff : C.showDiff}</Button>
+        <Button size="sm" variant="ghost" aria-expanded={open} data-testid="snapshot-show-diff" onClick={() => setOpen((o) => !o)}>{open ? C.hideDiff : C.showDiff}</Button>
       </div>
       {reason ? <p data-testid="snapshot-reason" className="pl-8 font-sans text-muted-foreground">{reason}</p> : null}
       {open ? <FileDiffView sessionId={sessionId} messageId={messageId} file={file} /> : null}

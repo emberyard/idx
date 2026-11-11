@@ -4,7 +4,7 @@ import type { HostClient } from '../host/rpc';
 import { useActions, useClient, useIdxStore } from '../store/context';
 import { putAwayMany } from '../store/putAway';
 import { useOptionalTerminalRegistry } from '../terminal';
-import { Button, Dialog, toast } from '../ui';
+import { Button, Dialog, DialogFooter, toast } from '../ui';
 import { finishedChats } from './model';
 import { askPutAwayFinished, useCloseMany } from './state';
 
@@ -54,10 +54,10 @@ export function CloseManyDialog() {
   const body = ask.kind === 'chats' ? C.confirmChatsBody : C.confirmTerminalsBody(ask.running);
   return (
     <Dialog open onOpenChange={(o) => { if (!o) close(); }} initialFocusRef={go} title={title} description={body}>
-      <div className="flex items-center justify-end gap-2 p-4" data-close-many={ask.kind} data-close-many-count={n}>
-        <Button variant="outline" onClick={close}>{C.cancel}</Button>
+      <DialogFooter data-close-many={ask.kind} data-close-many-count={n}>
+        <Button variant="secondary" onClick={close}>{C.cancel}</Button>
         <Button ref={go} onClick={confirm}>{ask.kind === 'chats' ? C.confirmChatsGo(n) : C.confirmTerminalsGo(n)}</Button>
-      </div>
+      </DialogFooter>
     </Dialog>
   );
 }

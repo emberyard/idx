@@ -28,7 +28,19 @@ const deps = (over: Partial<FileOpenDeps> = {}): FileOpenDeps => ({ actions: act
 
 beforeEach(() => {
   resetDetailsMemoryForTests();
-  act(() => { usePrefs.getState().update({ ...DEFAULT_PREFS }); useFileLine.setState({ at: null }); });
+  // IDX-1183 UX-38: the default home of a file is Files; the older cases in this file are about Details, so they pin it (the default has its own case below).
+  act(() => { usePrefs.getState().update({ ...DEFAULT_PREFS, openPins: { file: 'details' } }); useFileLine.setState({ at: null }); });
+});
+
+describe('IDX-1183 UX-38: a file from an answer opens in Files', () => {
+  it('with no pin, a click on a project file selects it in the Files tab at its line (not Details, not the system app)', () => {
+    act(() => { usePrefs.getState().update({ ...DEFAULT_PREFS }); });
+    const d = deps();
+    expect(openFile(d, { abs: `${ROOT}/src/cart.ts`, line: 7 })).toBe('idx');
+    expect(d.actions.openFileInPanel).toHaveBeenCalledWith('p1', 'src/cart.ts', 7);
+    expect(d.actions.openPanel).not.toHaveBeenCalledWith('details');
+    expect(pm().openInEditor).not.toHaveBeenCalled();
+  });
 });
 
 describe('ticket 365: the file-open model (one function, every surface)', () => {
@@ -175,7 +187,7 @@ describe('ticket 365: the file-open model (one function, every surface)', () => 
       act(() => usePrefs.getState().update({ openPins: { file: 'terminal', page: 'files' } as never }));
       const d = deps();
       openFile(d, { abs: `${ROOT}/a.ts` });
-      expect(detailsMemory.get('s1').active).toEqual({ kind: 'file', id: `${ROOT}/a.ts` });
+      expect(d.actions.openFileInPanel).toHaveBeenCalledWith('p1', 'a.ts', undefined); // the home tab (Files)
     });
   });
   it('the menu is the same everywhere: app, editor, Reveal, Copy path, and Copy path:line only with a line', () => {
@@ -240,16 +252,19 @@ describe('ticket 365: the surfaces use it', () => {
   });
 });
 
-describe('ticket 365: Settings > Open files with', () => {
+describe('ticket 365: Settings > Clicking a file opens', () => {
   it('IDX is the default; the choice is stored, swaps what a click does, and the sentence says so; junk is sanitised', async () => {
-    const { FileOpenSettings } = await import('../settings/LinkSettings');
+    const { FileRows } = await import('../settings/LinkSettings');
     const { sanitizePrefs } = await import('../theme/prefs');
     expect(usePrefs.getState().fileOpen).toBe('idx');
-    const { user } = renderWithIdx(<FileOpenSettings />);
-    const group = screen.getByRole('tablist', { name: 'Open files with' });
-    expect(within(group).getAllByRole('tab')).toHaveLength(2);
+    const { user } = renderWithIdx(<FileRows />);
+    await user.click(within(document.querySelector('[data-setting-key="fileOpen"]') as HTMLElement).getByRole('button', { name: /Clicking a file opens/ }));
+    expect(await screen.findAllByRole('menuitemcheckbox')).toHaveLength(2);
+    await user.keyboard('{Escape}');
+    await user.click(within(document.querySelector('[data-setting-key="fileOpen"]') as HTMLElement).getByRole('button', { name: 'More' }));
     expect(screen.getByText(/A click opens a file in Details/)).toBeInTheDocument();
-    await user.click(within(group).getAllByRole('tab')[1]!);
+    await user.click(within(document.querySelector('[data-setting-key="fileOpen"]') as HTMLElement).getByRole('button', { name: /Clicking a file opens/ }));
+    await user.click((await screen.findAllByRole('menuitemcheckbox'))[1]!);
     expect(usePrefs.getState().fileOpen).toBe('editor');
     expect(screen.getByText(/A click opens a file in .*⌘-click opens it in Details/)).toBeInTheDocument();
     expect(sanitizePrefs({ fileOpen: 'evil' }).fileOpen).toBe('idx');

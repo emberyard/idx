@@ -30,7 +30,8 @@ describe('App', () => {
     expect(screen.getByRole('status', { name: `Starting ${PRODUCT_NAME}` })).toBeInTheDocument();
     expect(await screen.findByRole('tab', { name: /idx/ })).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: 'Sidebar' })).toBeInTheDocument();
-    expect(screen.getByRole('form', { name: 'Composer' })).toBeInTheDocument();
+    // IDX-1163: a main window opens on the Inbox, not on the chat; the project's chat is one click on its tab.
+    expect(screen.getByTestId('inbox-page')).toBeInTheDocument();
   });
   it('boot error offers retry', async () => {
     let fail = true;
@@ -55,7 +56,8 @@ describe('App', () => {
     await act(async () => { fireEvent.keyDown(window, { key: 'u', metaKey: true, shiftKey: true }); });
     expect(store.getState().activeSessionByProject.p2).toBe('s2');
     act(() => { fireEvent.keyDown(window, { key: ',', metaKey: true }); });
-    expect(screen.getByRole('navigation', { name: 'Settings' })).toBeInTheDocument();
+    // ticket 1165: a window narrower than LAYOUT.settingsTopNavBelow (jsdom is 1024) has the list at the top of the page instead of in the sidebar slot.
+    expect(await screen.findByTestId('settings-column')).toBeInTheDocument();
   });
   it('⌘N creates nothing until the first prompt; sending it makes the quick chat (named from the prompt) and docks', async () => {
     mockMatchMedia(() => true);
@@ -67,6 +69,7 @@ describe('App', () => {
     const store = createIdxStore('w1');
     render(<App client={client} store={store} />);
     await screen.findByRole('tab', { name: /idx/ });
+    act(() => { store.setState({ activeProjectId: null, homeIn: null }); }); // IDX-1162: with a project in front ⌘N is that project's chat; this is the project-less page. IDX-1183: No project chosen under "In:" (otherwise the project last in front is preselected)
     await act(async () => { fireEvent.keyDown(window, { key: 'n', metaKey: true }); });
     // Polish A: the Home composer, focused; no host call, no chat, no folder.
     expect(client.calls.some((c) => c.method === 'session.quickStart' || c.method === 'project.createSandbox' || c.method === 'session.create')).toBe(false);

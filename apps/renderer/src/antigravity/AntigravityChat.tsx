@@ -5,7 +5,7 @@ import { preload } from '../host/preload';
 import { useActions, useClient, useIdx } from '../store/context';
 import { isAntigravity } from '../store/profiles';
 import { TerminalView } from '../terminal';
-import { Button } from '../ui';
+import { Button, TextLink } from '../ui';
 import { StartFailure } from '../startfailure/StartFailure';
 import { markWorking, setDraftStartFailure, useDraftStartFailure } from '../startfailure/failedStarts';
 import { CliPicker, ModePicker } from '../composer/Pickers';
@@ -37,7 +37,7 @@ export function useIsAntigravityDraft(sessionId: string | null): boolean {
 }
 
 const FaqLink = () => (
-  <button type="button" className="underline decoration-muted-foreground/50 underline-offset-2" onClick={() => void preload().openExternal(ANTIGRAVITY.faqUrl)}>{ANTIGRAVITY.copy.faqLink}</button>
+  <TextLink onClick={() => void preload().openExternal(ANTIGRAVITY.faqUrl)}>{ANTIGRAVITY.copy.faqLink}</TextLink>
 );
 
 /**
@@ -79,8 +79,8 @@ export function AntigravityChat({ projectId, sessionId }: { projectId: string; s
           <Orbit aria-hidden className="size-6 text-muted-foreground" />
           <p className="text-sm font-medium text-foreground">Antigravity is not running</p>
           <p className="text-xs text-muted-foreground">{resumable ? ANTIGRAVITY.copy.resumeHint : 'No conversation was recorded for this chat, so this starts a new one.'}</p>
-          {lastError ? <p className="text-xs text-warning-foreground">{lastError}</p> : null}
-          <Button size="sm" variant="outline" disabled={busy} onClick={resume}>{resumable ? ANTIGRAVITY.copy.resume : 'Open Antigravity in the terminal'}</Button>
+          {lastError ? <p className="text-xs text-danger-text">{lastError}</p> : null}
+          <Button size="sm" variant="secondary" disabled={busy} onClick={resume}>{resumable ? ANTIGRAVITY.copy.resume : 'Open Antigravity in the terminal'}</Button>
         </div>
       )}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-3 py-1.5 text-xs text-muted-foreground">
@@ -88,7 +88,7 @@ export function AntigravityChat({ projectId, sessionId }: { projectId: string; s
         <FaqLink />
         {/* ticket 734: the Mode menu of an Antigravity chat; agy reads the flag when it starts, so the menu says a change waits for the next start or resume. */}
         <ModePicker />
-        {exited ? <Button size="xs" variant="ghost" disabled={busy} onClick={resume}>{resumable ? ANTIGRAVITY.copy.resume : 'Open Antigravity again'}</Button> : null}
+        {exited ? <Button size="sm" variant="ghost" disabled={busy} onClick={resume}>{resumable ? ANTIGRAVITY.copy.resume : 'Open Antigravity again'}</Button> : null}
       </div>
     </div>
   );
@@ -115,7 +115,7 @@ export function AntigravityStart() {
       <p className="flex items-center gap-2 text-sm font-medium text-foreground" title={ANTIGRAVITY.copy.boundary}><Orbit aria-hidden className="size-icon" />{ANTIGRAVITY.copy.agentLabel}</p>
       <p className="text-xs text-muted-foreground">{ANTIGRAVITY.copy.explain}</p>
       {kept ? (
-        <div data-testid="antigravity-kept-draft" className="flex w-full max-w-md flex-col gap-0.5 rounded-xl border border-border bg-muted px-3 py-2 text-left text-xs">
+        <div data-testid="antigravity-kept-draft" className="flex w-full max-w-md flex-col gap-0.5 rounded-lg border border-border bg-muted px-3 py-2 text-left text-xs">
           <span className="font-medium text-foreground">{CLI_SWITCH.antigravityDraft.heading}{kept.attachments > 0 ? ` · ${CLI_SWITCH.antigravityDraft.attachments(kept.attachments)}` : ''}</span>
           {kept.text ? <span className="line-clamp-2 break-words text-muted-foreground">{kept.text.slice(0, CLI_SWITCH.antigravityDraft.previewChars)}</span> : null}
           <span className="text-xs text-muted-foreground">{CLI_SWITCH.antigravityDraft.hint}</span>

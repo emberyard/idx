@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
+import { Alert, ScrollView, useWindowDimensions, View } from 'react-native';
 import type { Connection } from '@idx/phone-core';
-import { PHONE_REMOTE } from '@idx/protocol/config';
+import { PHONE_REMOTE, PHONE_USAGE } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import type { PhoneAlertKind, PhoneAlerts } from '@idx/protocol/schemas';
 import { unpairMac } from '../cache';
 import { APP_VERSION } from '../appInfo';
-import { back, useApp } from '../store';
+import { back, go, useApp } from '../store';
 import { HAIRLINE, HIT, setThemeChoice, SPACE, TYPE, useTheme, useThemeChoice, type ThemeChoice } from '../theme';
-import { Bar, Group, Screen, SectionTitle, SwitchRow, T } from '../ui';
+import { Bar, Group, Screen, SectionTitle } from '../ui';
+import { Row, SwitchRow, T } from '../kit';
 
 const S = PHONE_REMOTE.v2.settings;
 const C = PHONE_REMOTE.copy;
@@ -72,10 +73,8 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
         <SectionTitle plain title={S.appearance} />
         <Group testID="settings-appearance">
           {THEMES.map((name, i) => (
-            <Pressable key={name} accessibilityRole="radio" accessibilityLabel={NS.themes[name]} accessibilityHint={name === 'system' ? 'Follows this iPhone.' : 'Pins this look on this iPhone.'} accessibilityState={{ selected: theme === name }} onPress={() => setThemeChoice(name)} testID={`theme-${name}`} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', minHeight: HIT, paddingHorizontal: SPACE.lg, gap: SPACE.md, borderTopWidth: i === 0 ? 0 : HAIRLINE, borderTopColor: c.separator, opacity: pressed ? 0.6 : 1 })}>
-              <T style={[TYPE.body, { color: c['foreground-strong'], flex: 1 }]}>{NS.themes[name]}</T>
-              {theme === name ? <T accessibilityElementsHidden style={[TYPE.body, { color: c.foreground, width: 22, textAlign: 'right' }]}>✓</T> : <View style={{ width: 22 }} />}
-            </Pressable>
+            <Row key={name} variant="selectable" role="radio" first={i === 0} selected={theme === name} title={NS.themes[name]} accessibilityLabel={NS.themes[name]}
+              accessibilityHint={name === 'system' ? 'Follows this iPhone.' : 'Pins this look on this iPhone.'} onPress={() => setThemeChoice(name)} testID={`theme-${name}`} />
           ))}
         </Group>
         <T style={[TYPE.footnote, foot, { color: c['muted-foreground'] }]} testID="appearance-note">
@@ -93,7 +92,11 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
             )) : null}
           </Group>
         </View>
-        {alertNote ? <T style={[TYPE.footnote, foot, { color: alertError ? c['error-foreground'] : c['muted-foreground'] }]} accessibilityRole={alertError ? 'alert' : undefined}>{alertNote}</T> : null}
+        {alertNote ? <T style={[TYPE.footnote, foot, { color: alertError ? c['danger-text'] : c['muted-foreground'] }]} accessibilityRole={alertError ? 'alert' : undefined}>{alertNote}</T> : null}
+        <SectionTitle plain title={PHONE_USAGE.copy.title} />
+        <Group>
+          <Row variant="setting" first title={PHONE_USAGE.copy.title} onPress={() => go({ name: 'usage' })} testID="settings-usage" accessibilityLabel={PHONE_USAGE.copy.title} />
+        </Group>
         <SectionTitle plain title={NS.about} />
         <Group>
           <Fact label={S.appVersion} value={APP_VERSION} testID="app-version" first />
@@ -116,15 +119,17 @@ const foot = { marginHorizontal: SPACE.lg + SPACE.lg, marginTop: SPACE.sm };
 function Fact({ label, value, testID, first, small, tone }: { label: string; value: string; testID: string; first?: boolean; small?: boolean; tone?: 'ok' | 'wait' | 'bad' }) {
   const { c } = useTheme();
   const stack = useWindowDimensions().fontScale > STACK_SCALE;
-  const dot = tone === 'ok' ? c.success : tone === 'bad' ? c.error : tone === 'wait' ? c['attn-needs'] : null;
+  const dot = tone === 'ok' ? c.ok : tone === 'bad' ? c.danger : tone === 'wait' ? c.attn : null;
   return (
-    <View testID={testID} style={{ flexDirection: stack ? 'column' : 'row', alignItems: stack ? 'flex-start' : 'center', minHeight: HIT, paddingVertical: SPACE.md, paddingHorizontal: SPACE.lg, gap: stack ? SPACE.xs / 2 : SPACE.md, borderTopWidth: first ? 0 : HAIRLINE, borderTopColor: c.separator }}>
-      <T style={[TYPE.body, { color: c['foreground-strong'] }]}>{label}</T>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, flex: stack ? undefined : 1, justifyContent: stack ? 'flex-start' : 'flex-end' }}>
-        {dot ? <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dot }} /> : null}
-        <T style={[small ? TYPE.footnote : TYPE.body, { color: tone === 'bad' ? c['error-foreground'] : c['muted-foreground'], flexShrink: 1, textAlign: stack ? 'left' : 'right' }]} selectable>{value}</T>
+    <Row variant="setting" testID={testID} first={first}>
+      <View style={{ flexDirection: stack ? 'column' : 'row', alignItems: stack ? 'flex-start' : 'center', gap: stack ? SPACE.xs / 2 : SPACE.md }}>
+        <T style={[TYPE.body, { color: c['foreground-strong'] }]}>{label}</T>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, flex: stack ? undefined : 1, justifyContent: stack ? 'flex-start' : 'flex-end' }}>
+          {dot ? <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dot }} /> : null}
+          <T style={[small ? TYPE.footnote : TYPE.body, { color: tone === 'bad' ? c['danger-text'] : c['muted-foreground'], flexShrink: 1, textAlign: stack ? 'left' : 'right' }]} selectable>{value}</T>
+        </View>
       </View>
-    </View>
+    </Row>
   );
 }
 
@@ -138,8 +143,8 @@ function hostAddress(origin: string | undefined): string {
 function PressRemove({ label, onPress }: { label: string; onPress: () => void }) {
   const { c } = useTheme();
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint="Asks you to confirm before this phone forgets the Mac." onPress={onPress} testID="unpair" style={({ pressed }) => ({ minHeight: HIT, justifyContent: 'center', paddingHorizontal: SPACE.lg, opacity: pressed ? 0.6 : 1 })}>
-      <T style={[TYPE.body, { color: c['error-foreground'] }]}>{label}</T>
-    </Pressable>
+    <Row variant="setting" first accessibilityLabel={label} accessibilityHint="Asks you to confirm before this phone forgets the Mac." onPress={onPress} testID="unpair">
+      <T style={[TYPE.body, { color: c['danger-text'] }]}>{label}</T>
+    </Row>
   );
 }

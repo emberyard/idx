@@ -6,7 +6,7 @@ import { copyText } from '../lib/clipboard';
 import { useNow } from '../lib/useNow';
 import { Linkified } from '../links/Linkified';
 import { useActions } from '../store/context';
-import { FOLD_HEADER, FoldChevron, IconButton, StatusGlyph, Tooltip, useFold } from '../ui';
+import { Button, FOLD_HEADER, FoldChevron, IconButton, StatusGlyph, Tooltip, useFold } from '../ui';
 import { agentTickMs } from '../details/agentFacts';
 import { OpenChip } from '../details/OpenChip';
 import { refOfCall } from '../details/itemKinds';
@@ -38,7 +38,7 @@ function LiveOutput({ text }: { text: string }) {
     if (el.scrollHeight - el.scrollTop - el.clientHeight > 1) el.scrollTop = el.scrollHeight;
   }, [text]);
   return (
-    <pre ref={ref} data-output data-live className="max-h-composer-max overflow-y-auto whitespace-pre-wrap wrap-anywhere rounded-md border border-well-border bg-well px-2.5 py-2 font-mono text-code-inline text-well-foreground">
+    <pre ref={ref} data-output data-live className="max-h-composer-max overflow-y-auto whitespace-pre-wrap wrap-anywhere rounded-md border border-well-border bg-well px-2.5 py-2 type-code text-well-foreground">
       <Linkified text={tail} />
     </pre>
   );
@@ -67,30 +67,30 @@ export function ShellRunRow({ item, sessionId, enter }: { item: ShellItem; sessi
   return (
     <div data-shell-run data-status={part.status} data-testid="shell-run" className={cn('min-w-0', enter && 'animate-message-in')}>
       <div className="flex min-w-0 items-center gap-1">
-        <button {...fold.buttonProps} className={cn(FOLD_HEADER, 'group/step w-auto flex-1 gap-2 py-1 text-foreground hover:text-foreground')}>
+        <Button variant="quiet" size="sm" {...fold.buttonProps} className="justify-start gap-1.5 font-normal group/step flex-1 gap-2 text-foreground min-w-0">
           <FoldChevron open={fold.open} />
           <SquareTerminal aria-hidden className={cn('size-icon shrink-0', failed ? 'text-error-foreground' : 'text-muted-foreground')} />
           <span className="shrink-0 font-normal">{C.rowTitle}</span>
-          <span data-shell-command title={part.command} className="min-w-0 truncate font-mono text-code-inline text-muted-foreground">{firstLine}{multi ? ' …' : ''}</span>
+          <span data-shell-command title={part.command} className="min-w-0 truncate type-code-inline text-muted-foreground">{firstLine}{multi ? ' …' : ''}</span>
           <span className="flex-1" />
           {running ? <span data-running className="flex shrink-0 items-center"><StatusGlyph kind="working" label="Running" /></span> : null}
           <span data-shell-state className={cn('shrink-0 text-xs', failed ? 'text-error-foreground' : 'text-muted-foreground')}>{end.word}</span>
           {end.fact ? <span data-elapsed className="shrink-0 text-xs text-muted-foreground tabular-nums">{end.fact}</span> : null}
-        </button>
+        </Button>
         {running ? (
           <Tooltip label={C.stop}>
-            <IconButton label={C.stop} size="xs" variant="ghost-muted" data-testid="shell-stop" onClick={() => void actions.stopShell(sessionId, item.id)}><Square /></IconButton>
+            <IconButton label={C.stop} size="xs" variant="quiet" data-testid="shell-stop" onClick={() => void actions.stopShell(sessionId, item.id)}><Square /></IconButton>
           </Tooltip>
         ) : null}
         <Tooltip label={C.copyBoth}>
-          <IconButton label={C.copyBoth} size="xs" variant="ghost-muted" data-testid="shell-copy" onClick={copyAll}><Copy /></IconButton>
+          <IconButton label={C.copyBoth} size="xs" variant="quiet" data-testid="shell-copy" onClick={copyAll}><Copy /></IconButton>
         </Tooltip>
         {details ? <OpenChip item={details} label={DETAILS.copy.openOutput}><PanelRight aria-hidden />{DETAILS.copy.openOutput}</OpenChip> : null}
       </div>
       {part.context === 'unsupported' ? <p data-shell-context="unsupported" className="ml-6 text-xs text-muted-foreground">{C.contextUnsupported}</p> : null}
       {fold.open ? (
         <div {...fold.panelProps} className="mb-2 ml-6 mt-0.5 flex min-w-0 flex-col gap-1">
-          {multi ? <pre data-shell-script className="max-h-composer-max overflow-y-auto whitespace-pre-wrap wrap-anywhere rounded-md border border-well-border bg-well px-2.5 py-2 font-mono text-code-inline text-well-foreground">{part.command}</pre> : null}
+          {multi ? <pre data-shell-script className="max-h-composer-max overflow-y-auto whitespace-pre-wrap wrap-anywhere rounded-md border border-well-border bg-well px-2.5 py-2 type-code text-well-foreground">{part.command}</pre> : null}
           {part.error ? <p data-shell-error className="text-xs text-error-foreground wrap-anywhere">{part.error}</p> : null}
           {part.output.trim() === ''
             ? (running ? null : <p data-shell-empty className="text-xs text-muted-foreground">{C.noOutput}</p>)

@@ -1,13 +1,6 @@
-import { cn } from '../lib/cn';
 import { CLAUDE_CLI, CLI_PATH } from '#config';
-import { productName } from '../lib/productName';
-import { useState } from 'react';
 import type { ClaudeCheck, ShellEnvStatus } from '../host/rpc';
-import { errorMessage } from '../lib/useAsync';
-import { useClient } from '../store/context';
-import { useAsync } from '../lib/useAsync';
-import { Button, Fold, toast } from '../ui';
-import { CliPathField } from './CliPathField';
+import type { CliSpec } from './CliPathField';
 import { checkProblem } from '../claude/ClaudeSetupNotice';
 
 const SOURCE: Record<NonNullable<ClaudeCheck['source']>, string> = {
@@ -32,79 +25,11 @@ export function shellEnvLine(e: ShellEnvStatus): string {
 }
 
 /**
- * ticket 47: Settings ▸ General ▸ Claude Code. Empty = find it automatically (shell PATH, then the usual install
- * locations). Detect fills in what the app finds on its own; the line below always says what will actually run.
+ * ticket 47, ticket 1165: the Claude card's path line. Empty = find it automatically (shell PATH, then the usual install locations). Detect (card menu) fills in
+ * what the app finds on its own; the line under the field always says what will actually run. "Refresh login shell" and the Tools PATH list moved to Diagnostics.
  */
-export function ClaudeCodePath() {
-  const client = useClient();
-  const settings = useAsync(() => client.call('settings.get', {}), []);
-  const [nonce, setNonce] = useState(0);
-  const check = useAsync(() => client.call('claude.check', {}), [nonce]);
-  const [draft, setDraft] = useState<string | null>(null);
-  const [detecting, setDetecting] = useState(false);
-  const shellEnv = useAsync(() => client.call('shellEnv.status', {}), []);
-  const [env, setEnv] = useState<ShellEnvStatus | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
-  const refresh = async () => {
-    setRefreshing(true);
-    try {
-      setEnv(await client.call('shellEnv.refresh', {}));
-      setNonce((n) => n + 1);
-    } catch (err) {
-      toast({ title: "Couldn't refresh the shell environment", description: errorMessage(err), tone: 'error' });
-    } finally {
-      setRefreshing(false);
-    }
-  };
-  const shell = env ?? shellEnv.data ?? null;
-  const saved = settings.data?.claudePath ?? '';
-  const value = draft ?? saved;
-  const save = async (path: string) => {
-    const next = path.trim();
-    if (next !== saved) {
-      await client.call('settings.set', { claudePath: next }).then(settings.retry, (e: unknown) => {
-        toast({ title: "Setting wasn't saved", description: errorMessage(e), tone: 'error' });
-      });
-    }
-    setDraft(null);
-    setNonce((n) => n + 1);
-  };
-  const detect = async () => {
-    setDetecting(true);
-    try {
-      const found = await client.call('claude.check', { ignoreSetting: true });
-      if (found.found && found.path) await save(found.path);
-      else toast({ title: CLAUDE_CLI.notFoundMessage, description: `Looked in ${found.tried.length} places.`, tone: 'warning' });
-    } catch (e) {
-      toast({ title: "Couldn't detect Claude Code", description: errorMessage(e), tone: 'error' });
-    } finally {
-      setDetecting(false);
-    }
-  };
-  const c = check.data;
-  return (
-    <CliPathField label="Claude Code" description={`The claude command ${productName()} runs. Leave empty to find it automatically.`}
-      inputLabel="Claude Code path" placeholder="Automatic" maxLength={CLAUDE_CLI.pathMaxLength} value={value}
-      disabled={settings.status !== 'ready' && settings.data === null} detecting={detecting}
-      onChange={setDraft} onBlur={() => { if (draft !== null) void save(draft); }} onDetect={() => void detect()}
-      statusTestId="claude-path-status" found={c ? c.found : undefined} warn={!!c && !c.found}
-      status={check.status === 'loading' && !c ? 'Checking…' : c ? claudeStatusLine(c) : check.error ?? ''}
-      extra={<>
-        <Button size="sm" variant="ghost-muted" disabled={refreshing} title="Re-read PATH and other settings from your login shell"
-          onClick={() => void refresh()}>{refreshing ? 'Refreshing…' : 'Refresh login shell'}</Button>
-        {shell && (
-          // ticket 82: the PATH (often 1000+ characters) is one click away, one entry per line in a capped scroll well,
-          // instead of a wall of wrapped text that pushed the row's label to the middle of the page.
-          <div data-testid="shell-env-status" data-source={shell.source} className="w-full text-xs">
-            <Fold id="shell-env-path" label={<span className="min-w-0 truncate">{shellEnvLine(shell)}</span>} className="w-full"
-              headerClassName={cn('min-h-control-xs w-auto text-xs', shell.source === 'fallback' ? 'text-warning-foreground' : 'text-muted-foreground hover:text-foreground')}
-              panelClassName="ml-6">
-              <pre aria-label="Tools PATH" className="mt-1 max-h-licence-text-max overflow-auto rounded-lg border border-border bg-well p-2 font-mono text-xs text-well-foreground">
-                {shell.path.split(':').join('\n')}
-              </pre>
-            </Fold>
-          </div>
-        )}
-      </>} />
-  );
-}
+export const CLAUDE_SPEC: CliSpec<ClaudeCheck> = {
+  id: 'claude', pathKey: 'claudePath', maxLength: CLAUDE_CLI.pathMaxLength, statusTestId: 'claude-path-status',
+  check: (client, p) => client.call('claude.check', p ?? {}), statusLine: claudeStatusLine,
+  notFound: CLAUDE_CLI.notFoundMessage, detectFailed: "Couldn't detect Claude Code",
+};

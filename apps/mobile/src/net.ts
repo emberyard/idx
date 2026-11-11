@@ -137,11 +137,12 @@ export async function loadWaiting(c: Connection, ids: readonly string[]): Promis
 /**
  * Allow on an Inbox row, after Undo (low) or the confirm sheet (medium). The request is read again first, and only a plain
  * low or medium risk request that the Mac did not hold is answered. A swipe never calls this. Returns whether it was allowed.
+ * IDX-1183: only the request that was pressed (`permissionId`): a newer one that took its place after the Undo window is never answered.
  */
-export async function allowFromInbox(c: Connection, sessionId: string): Promise<boolean> {
+export async function allowFromInbox(c: Connection, sessionId: string, permissionId: string): Promise<boolean> {
   const r = await c.call('session.messages', { id: sessionId, limit: 1 }).catch(() => null);
   const p = r ? firstPending(r.pendingPermissions) : undefined;
-  if (!p || !swipeApprovable(p)) return false;
+  if (!p || p.id !== permissionId || !swipeApprovable(p)) return false;
   try {
     await c.call('session.answerPermission', { id: sessionId, permissionId: p.id, decision: 'allow' });
     useApp.setState((s) => { const { [sessionId]: _gone, ...waiting } = s.waiting; return { waiting }; });

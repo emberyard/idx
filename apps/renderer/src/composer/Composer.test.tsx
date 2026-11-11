@@ -3,8 +3,6 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { act, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { useStopConfirm } from './stopState';
-import { resetEscRepeat } from './useRequestStop';
 import { SENDING } from '#config';
 import { makeMessage, makePermission, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
 import { createFakeHost } from '../test/fakeHost';
@@ -18,16 +16,16 @@ const state = (status: 'idle' | 'working', extra = {}) => ({
   messages: { s1: [makeMessage({ sessionId: 's1', role: 'user', parts: [textPart('earlier prompt')] })] },
   ...extra,
 });
-// The model picker loads the chat's catalogue (account.models, then session.models); these tests are about turn control.
-const methods = (calls: { method: string }[]) => calls.map((c) => c.method).filter((m) => m !== 'session.models' && m !== 'account.models' && m !== 'prompt.history');
+// The model picker loads the chat's catalogue (account.models, then session.models). The mode menu reads settings for the live Bypass sentence. These tests are about turn control.
+const methods = (calls: { method: string }[]) => calls.map((c) => c.method).filter((m) => m !== 'session.models' && m !== 'account.models' && m !== 'prompt.history' && m !== 'settings.get');
 
 
-afterEach(() => { resetEscRepeat(); useStopConfirm.getState().close(); });
+
 describe('Composer', () => {
-  it('an empty Claude chat offers the terminal from the composer menu', () => {
+  it('an empty Claude chat has no terminal icon on the message box', () => {
     const claude = makeProfile();
     renderWithIdx(<Composer />, { state: { activeProjectId: 'p1', activeSessionByProject: { p1: null }, projects: { p1: makeProject({ id: 'p1' }) }, profiles: [claude], draft: { model: null, mode: 'ask' as const, profileId: claude.id }, sessions: {}, messages: {} } });
-    expect(screen.getByTestId('empty-chat-menu')).toBeInTheDocument();
+    expect(screen.queryByTestId('empty-chat-menu')).toBeNull();
   });
   it('the header is always shown, so the composer does not take the context meter', () => {
     const ctx = makeMessage({ id: 'context:r', sessionId: 's1', role: 'system', parts: [{ type: 'context', usedTokens: 144_000, maxTokens: 200_000, percentage: 72 }] });
@@ -89,15 +87,13 @@ describe('Composer', () => {
     await user.type(screen.getByRole('textbox', { name: 'Message' }), 'stop{Meta>}{Enter}{/Meta}');
     expect(methods(client.calls)).toEqual(['session.interrupt', 'session.send']);
   });
-  it('IDX-665: the Stop button asks first; Enter stops', async () => {
+  it('IDX-1183: the Stop button stops at once, with no question', async () => {
     const { user, client } = renderWithIdx(<Composer />, { state: state('working') });
     await user.click(screen.getByRole('button', { name: 'Stop' }));
-    expect(methods(client.calls)).toEqual([]);
-    expect(screen.getByTestId('stop-confirm')).toBeInTheDocument();
-    await user.keyboard('{Enter}');
     expect(methods(client.calls)).toEqual(['session.takeQueued']);
+    expect(screen.queryByTestId('stop-confirm')).toBeNull();
   });
-  it('IDX-221: Esc in the composer asks first (Enter stops); Esc with the @ menu open only closes the menu', async () => {
+  it('IDX-1183: Esc in the composer never stops a running turn; with the @ menu open it only closes the menu', async () => {
     const { user, client } = renderWithIdx(<Composer />, { state: state('working') });
     const box = screen.getByRole('textbox', { name: 'Message' });
     await user.type(box, '@');
@@ -105,14 +101,13 @@ describe('Composer', () => {
     expect(methods(client.calls)).not.toContain('session.takeQueued');
     await user.keyboard('{Escape}');
     expect(methods(client.calls)).not.toContain('session.takeQueued');
-    expect(screen.getByTestId('stop-confirm')).toBeInTheDocument();
-    await user.keyboard('{Enter}');
-    expect(methods(client.calls)).toContain('session.takeQueued');
+    expect(screen.queryByTestId('stop-confirm')).toBeNull();
+    expect(methods(client.calls)).not.toContain('session.takeQueued');
   });
   it('the Stop tooltip names both keys', async () => {
     const { user } = renderWithIdx(<Composer />, { state: state('working') });
     await user.hover(screen.getByRole('button', { name: 'Stop' }));
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('Stop (⌘.) · asks first');
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Stop (⌘.)');
   });
   it('Stop stays visible while you type during a turn, beside Send now and Send buttons', async () => {
     const { user, client } = renderWithIdx(<Composer />, { state: state('working') });
@@ -121,8 +116,46 @@ describe('Composer', () => {
     await user.click(screen.getByRole('button', { name: 'Send' }));
     expect(methods(client.calls)).toEqual(['session.send']);
     await user.click(screen.getByRole('button', { name: 'Stop' }));
-    expect(methods(client.calls)).toEqual(['session.send']);
-    expect(screen.getByTestId('stop-confirm')).toBeInTheDocument();
+    expect(methods(client.calls)).toEqual(['session.send', 'session.takeQueued']);
+  });
+  it('IDX-1177 C1: an empty box shows a quiet disabled Send (muted fill, no opacity), never an enabled-looking one', () => {
+    renderWithIdx(<Composer />, { state: state('idle') });
+    const send = screen.getByTestId('composer-send');
+    expect(send).toBeDisabled();
+    expect(send.className).toContain('disabled:bg-overlay-hover');
+    expect(send.className).toContain('disabled:text-subtle-foreground');
+    expect(send.className).toContain('disabled:opacity-100');
+    expect(send.className).not.toContain('!');
+  });
+  it('IDX-1177 C2: Send and Stop are the same round 28 slot, the last in the toolbar; the ids follow the mode', async () => {
+    const idle = renderWithIdx(<Composer />, { state: state('idle') });
+    const slot = () => screen.getByRole('group', { name: 'Message options' }).querySelector('[data-actions]')!.querySelectorAll('button').item(0) as HTMLElement;
+    expect(slot()).toBe(screen.getByTestId('composer-send'));
+    expect(slot()).toHaveClass('size-control-sm', 'rounded-full');
+    expect(slot()).not.toHaveAttribute('data-stop');
+    idle.unmount();
+    renderWithIdx(<Composer />, { state: state('working') });
+    expect(slot()).toHaveAttribute('data-stop');
+    expect(slot()).toHaveClass('size-control-sm', 'rounded-full');
+    expect(slot()).toHaveAccessibleName('Stop');
+    expect(screen.queryByTestId('composer-send')).toBeNull(); // nothing typed: only the Stop slot
+  });
+  it('IDX-1177 1b-23: Attach and the ring stay left with the chips; mid-turn typing only adds Send (and Send now) left of Stop', async () => {
+    const { user } = renderWithIdx(<Composer />, { state: state('working') });
+    const bar = screen.getByRole('group', { name: 'Message options' });
+    const actions = bar.querySelector('[data-actions]') as HTMLElement;
+    const lead = bar.querySelector('[data-lead]') as HTMLElement;
+    const attach = screen.getByRole('button', { name: /attach/i });
+    expect(lead).toContainElement(attach);
+    expect(actions).not.toContainElement(attach);
+    expect(actions.querySelectorAll('button')).toHaveLength(1);
+    await user.type(screen.getByRole('textbox', { name: 'Message' }), 'next');
+    expect(lead).toContainElement(attach);
+    const buttons = Array.from(actions.querySelectorAll('button'));
+    const names = buttons.map((c) => c.getAttribute('aria-label'));
+    expect(names.at(-1)).toBe('Stop');
+    expect(names.at(-2)).toBe('Send');
+    expect(buttons.at(-1)).toHaveAttribute('data-stop');
   });
   it('recalls the previous prompt with ↑', async () => {
     const { user } = renderWithIdx(<Composer />, { state: state('idle') });

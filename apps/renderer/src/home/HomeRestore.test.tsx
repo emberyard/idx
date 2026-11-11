@@ -67,17 +67,19 @@ describe('restore (IDX-25)', () => {
     expect(await screen.findByRole('heading', { name: PROJECTS_PAGE.title })).toBeInTheDocument();
     expect(screen.queryByText('No projects yet')).toBeNull();
     expect(screen.getByRole('navigation', { name: 'Sidebar' })).toHaveAttribute('data-projects');
-    expect(screen.queryAllByRole('tab', { name: /idx/ })).toHaveLength(0);
+    expect(screen.queryByTestId('topbar-project')).toBeNull();
     // ticket 456: Projects lists every project with its chat count in one table.
     expect(await screen.findByRole('table', { name: 'Projects' })).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: 'Project actions: idx' })).toBeInTheDocument(); // ticket 565: Open in new window is in this menu, not a button
     expect(screen.queryByRole('button', { name: /Open in new window/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /All projects…/ })).toBeNull();
   });
-  it('App: a window with projects shows its project, not Home', async () => {
+  it('App: a window with projects opens on the Inbox; its saved tab stays selected and the chat is one click away (IDX-1163)', async () => {
     mockMatchMedia(() => true);
-    render(<App client={host(win(['p1'], 'p1'))} store={createIdxStore('w1')} />);
-    expect(await screen.findByRole('tab', { name: /idx/ })).toHaveAttribute('aria-selected', 'true');
+    const store = createIdxStore('w1');
+    render(<App client={host(win(['p1'], 'p1'))} store={store} />);
+    expect(await screen.findByTestId('inbox-page')).toBeInTheDocument();
+    expect(store.getState().activeProjectId).toBe('p1');
     expect(screen.queryByRole('heading', { name: NEW_CHAT_TITLE })).toBeNull();
   });
 });
@@ -99,7 +101,7 @@ describe('Home holds through the host round trip (IDX-25)', () => {
     });
     const store = createIdxStore('w1');
     render(<App client={client} store={store} />);
-    await screen.findByRole('tab', { name: /idx/ });
+    await screen.findAllByRole('tab', { name: /idx/ });
     // Let boot-time saves echo back first (on a loaded machine they can land after the key press and win).
     await waitFor(() => expect(pm().persistWindow).toHaveBeenCalled(), { timeout: 5000 });
     await echoesLanded();
@@ -186,8 +188,9 @@ describe('⌘W and closing tabs (IDX-25)', () => {
     mockMatchMedia(() => true);
     const store = createIdxStore('w1');
     render(<App client={host(win(['p1'], 'p1'))} store={store} />);
-    await screen.findByRole('tab', { name: /idx/ });
-    act(() => { store.setState((s) => ({ activeSessionByProject: { ...s.activeSessionByProject, p1: 's1' } })); });
+    await screen.findByTestId('inbox-page');
+    act(() => { store.setState((s) => ({ view: 'chat', activeSessionByProject: { ...s.activeSessionByProject, p1: 's1' } })); });
+    await screen.findByTestId('topbar-project');
     act(() => { fireEvent.keyDown(window, { key: 'w', metaKey: true }); });
     expect(screen.queryByRole('heading', { name: NEW_CHAT_TITLE })).toBeNull();
     act(() => { fireEvent.keyDown(window, { key: 'w', metaKey: true }); });

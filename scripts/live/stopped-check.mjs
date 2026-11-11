@@ -54,6 +54,8 @@ const openQuick = async (projectId) => {
   await sleep(900);
 };
 const btn = (re) => M.eval(`(() => { const b = [...document.querySelectorAll('[data-permission-card] button')].find((b) => new RegExp(${JSON.stringify(re)}).test(b.innerText.trim())); return b ? { text: b.innerText.trim(), disabled: b.disabled } : null; })()`);
+const tbtn = (id) => M.eval(`(() => { const b = document.querySelector('[data-permission-card] [data-testid=${id}]'); return b ? { text: b.innerText.trim(), disabled: b.disabled } : null; })()`);
+const clickTid = (id) => M.eval(`(() => { const b = document.querySelector('[data-permission-card] [data-testid=${id}]'); b?.click(); return !!b; })()`);
 const clickBtn = (re) => M.eval(`(() => { const b = [...document.querySelectorAll('[data-permission-card] button')].find((b) => new RegExp(${JSON.stringify(re)}).test(b.innerText.trim())); b?.click(); return !!b; })()`);
 let PROJECTS = [];
 const status = async (id) => { for (const projectId of PROJECTS) { const f = (await host.call('session.list', { projectId })).find((x) => x.id === id); if (f) return f.status; } return undefined; };
@@ -147,16 +149,16 @@ try {
 
   // ---- approval: Resume and allow / deny ----
   await openChat(appr.id);
-  await until('approval card stopped', async () => (await btn('Resume and deny')) || (await btn('^Review')) ? true : null, 15000);
-  const allow = await btn('Resume and allow'); const deny = await btn('Resume and deny'); const always = await btn('Always allow');
+  await until('approval card stopped', async () => (await tbtn('approval-deny')) || (await tbtn('approval-review')) ? true : null, 15000);
+  const allow = await tbtn('approval-allow'); const deny = await tbtn('approval-deny'); const always = await tbtn('approval-always');
   // IDX-955: #753 (IDX-937/916): this request (sudo rm -rf) is serious, so Deny leads (here "Resume and deny") and Allow sits behind Review + hold; there is no filled "Resume and allow".
-  const review = await btn('^Review');
+  const review = await tbtn('approval-review');
   check('371: a serious approval on a stopped chat leads with Resume and deny, offers Review (no filled Resume and allow, no Always allow)', !allow && !!deny && !!review && !always, { allow, deny, review, always });
-  await clickBtn('^Review');
-  const holdBtn = await until('hold to allow', () => btn('^Hold to allow'), 5000).catch(() => null);
+  await clickTid('approval-review');
+  const holdBtn = await until('hold to allow', () => tbtn('approval-hold'), 5000).catch(() => null);
   check('371: Review shows the hold-to-allow button (the way to Resume and allow)', !!holdBtn, holdBtn);
   await shot('stopped-5-approval-stopped');
-  await clickBtn('Resume and deny');
+  await clickTid('approval-deny');
   await until('approval message delivered', async () => clog().some((e) => e.event === 'turn' && /^Re: your request to/.test(e.prompt ?? '')), 30000);
   const t2 = clog().find((e) => e.event === 'turn' && /^Re: your request to/.test(e.prompt ?? ''));
   check('371: Resume and deny sent the verdict as the next message', /sudo rm -rf \/var\/tmp\/build/.test(t2?.prompt ?? '') && /I do not allow it/.test(t2?.prompt ?? ''), t2?.prompt);

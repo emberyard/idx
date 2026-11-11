@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { contrast, oklchToSrgb, parseColor, srgbToOklch, toHex } from '../src/color.ts';
 import { paint, resolveToken } from '../src/contrast.ts';
 import { cie76 } from './cie76.ts';
-import { ansi, ANSI_NAMES, CLI_MARK_HUES, COLOR_ROLES, colors, ease, FOCUS_HUE, motion, NO_PURPLE, PROJECT_ACCENT_HUES, radius, size, text, windowBackground } from '../src/tokens.ts';
+import { ansi, ANSI_NAMES, CLI_MARK_HUES, COLOR_ROLES, colors, ease, FOCUS_HUE, motion, NO_PURPLE, PROJECT_ACCENT_HUES, radius, size, text, titles, TYPE_ALIASES, typeRoles, windowBackground } from '../src/tokens.ts';
 
 describe('colour conversion', () => {
   it('reproduces the reference primary hex (validates the math)', () => {
@@ -105,23 +105,58 @@ describe('themes', () => {
 });
 
 describe('scales', () => {
+  it('IDX-1170: the title ladder is page 22/600, section 17/600, card 14/500, all from the type roles', () => {
+    expect(titles.page).toEqual({ text: 'title-page', weight: '600' });
+    expect(titles.section).toEqual({ text: 'title-section', weight: '600' });
+    expect(titles.card).toEqual({ text: 'ui', weight: '500' }); // ticket 1183: card titles 14/500
+    expect(text[titles.page.text]).toEqual(['22px', '28px']);
+    expect(text[titles.section.text]).toEqual(['17px', '24px']);
+    expect(text[titles.card.text]).toEqual(['14px', '20px']); // IDX-1183: card titles are 14/500 (direction 1.5)
+    expect(text[titles.page.text][0]).not.toBe(text.sm[0]);
+  });
+  it('IDX-1170: the old text keys are aliases of the roles that replace them (same size and line where the role did not move)', () => {
+    for (const [old, now] of Object.entries(TYPE_ALIASES)) {
+      expect(Object.keys(text), old).toContain(old);
+      expect(Object.keys(text), now).toContain(now);
+    }
+    expect(text['3xs']).toEqual(text.caption);
+    expect(text['2xs']).toEqual(text.caption);
+    expect(text.xs).toEqual(text.meta);
+    expect(text.sm).toEqual(text.ui);
+    expect(text.prose).toEqual(text.read);
+    expect(text.prompt).toEqual(text.read);
+  });
+  it('IDX-1170: every type role is built from a text step, with a weight from {400, 500, 600} and tabular numerals on captions, metas, code and the big number', () => {
+    for (const [name, r] of Object.entries(typeRoles)) {
+      expect(Object.keys(text), name).toContain(r.text);
+      expect(['400', '500', '600'], name).toContain(r.weight);
+    }
+    for (const k of ['caption', 'meta', 'ui', 'code', 'stat'] as const) expect(typeRoles[k].numerals, k).toBe('tabular');
+    for (const k of ['read', 'title-page', 'title-section', 'title-card'] as const) expect(typeRoles[k].numerals, k).toBe('proportional');
+  });
+  it('IDX-1173: answer headings step down 22 > 20 > 17 > 15, h3 and h4 differ by weight, and the phone roles name real iOS steps', () => {
+    const px = (k: keyof typeof text) => Number.parseFloat(text[k][0]);
+    expect([px('title-page'), px('md-h1'), px('title-section'), px('read')]).toEqual([22, 20, 17, 15]);
+    expect([typeRoles['md-h1'].weight, typeRoles['md-h2'].weight, typeRoles['md-h3'].weight, typeRoles['md-h4'].weight]).toEqual(['600', '600', '600', '500']);
+    expect(typeRoles['md-h2'].text).toBe('read');
+    expect(typeRoles.button).toMatchObject({ text: 'ui', weight: '500' });
+    expect(typeRoles.header).toMatchObject({ text: 'meta', weight: '500' });
+  });
   it('IDX-926: no text step under 12 px, and only captions at 12', () => {
     for (const [k, [fs]] of Object.entries(text)) expect(Number.parseFloat(fs), k).toBeGreaterThanOrEqual(12);
-    expect(Object.entries(text).filter(([, [fs]]) => fs === '12px').map(([k]) => k).sort()).toEqual(['2xs', '3xs']);
+    expect(Object.entries(text).filter(([, [fs]]) => fs === '12px').map(([k]) => k).sort()).toEqual(['2xs', '3xs', 'caption']);
   });
   it('has the chrome type, control height and radius from spec §10', () => {
     expect(text.sm).toEqual(['14px', '20px']);
     // IDX-926: meta text (the most used size) is 13 px, the macOS body size; it was 12 (desktop critique: 57-76% of chrome text at 12).
     expect(text.xs).toEqual(['13px', '18px']);
     expect(size.control).toBe('32px');
-    expect(radius.control).toBe('8px');
-    expect(size.topbar).toBe('52px');
+    expect(radius.md).toBe('8px');
+    expect(size.topbar).toBe('44px');
     expect(size.sidebar).toBe('256px');
     expect(size['page-gutter']).toBe('clamp(20px, 2.2cqw, 48px)');
     expect(size['page-wide']).toBe('100%');
     expect(size['page-side']).toBe('480px');
-    expect(radius['3xl']).toBe('22px');
-    expect(radius['2xl']).toBe('18px');
   });
 });
 
@@ -191,7 +226,7 @@ describe('project accents (IDX-379: clearly colours, not grey)', () => {
         // red is only for danger: the slot hue stays out of 330..60 around the error (22) and warning (62) hues except the pink at 336, which is checked by distance
         const h = lch(slot).h;
         expect(h >= 90 && h <= 270 || h >= 330 && h < 345, `${t} project-${i} hue ${h.toFixed(0)}`).toBe(true);
-        for (const role of ['error', 'error-foreground', 'warning', 'warning-foreground', 'status-approval'] as const) {
+        for (const role of ['danger', 'danger-text', 'attn', 'attn-text'] as const) {
           expect(dist(slot, colors[t][role]), `${t} project-${i} vs ${role}`).toBeGreaterThanOrEqual(0.1);
         }
       }
@@ -229,23 +264,15 @@ describe('CLI mark colours (IDX-712: optional, calm, never amber, red or purple)
 });
 
 /**
- * IDX-585: the waiting-on-you statuses must be told apart by people with colour-blindness too, so approval, input and plan
- * (and the neighbours they sit beside) keep a CIE76 distance of at least 11 (below about 11 two colours are hard to tell apart),
- * and the three differ by SHAPE as well (StatusGlyph.test.tsx). Before this, approval and input were the same hex.
+ * IDX-585 (kept, narrowed by IDX-1170): the meaning-colour distance rules now live in meaning.test.ts (OKLab >= .10 between status hues, >= .12
+ * from the focus blue, never hue alone). What stays here is the CIE76 helper's own check.
  */
 describe('status colour distance (IDX-585, CIE76)', () => {
-  const SET = ['status-working', 'status-approval', 'status-input', 'status-plan', 'status-done', 'status-error'] as const;
-  const MIN_DELTA = 11;
   for (const t of ['light', 'dark'] as const) {
-    it(`${t}: approval and input are not the same hex`, () => {
-      expect(colors[t]['status-approval']).not.toBe(colors[t]['status-input']);
-    });
-    it(`${t}: every pair of the six status colours is at least ${MIN_DELTA} apart`, () => {
-      const table: string[] = [];
+    it(`${t}: the four meaning colours are at least 11 apart in CIE76 (danger, attn, ok, focus)`, () => {
+      const SET = ['danger', 'attn', 'ok', 'focus'] as const;
       for (let i = 0; i < SET.length; i++) for (let j = i + 1; j < SET.length; j++) {
-        const d = cie76(colors[t][SET[i]!], colors[t][SET[j]!]);
-        table.push(`${SET[i]} / ${SET[j]}: ${d.toFixed(1)}`);
-        expect(d, `${t} ${SET[i]} vs ${SET[j]}\n${table.join('\n')}`).toBeGreaterThanOrEqual(MIN_DELTA);
+        expect(cie76(colors[t][SET[i]!], colors[t][SET[j]!]), `${t} ${SET[i]} vs ${SET[j]}`).toBeGreaterThanOrEqual(11);
       }
     });
   }

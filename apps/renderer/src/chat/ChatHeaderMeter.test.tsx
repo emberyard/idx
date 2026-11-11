@@ -37,16 +37,20 @@ describe('ticket 798: meter beside the chat title', () => {
     };
     renderWithIdx(<ChatHeaderMeter sessionId="s1" profileId="personal" />, { state: { profiles, messages, sessions: { s1: makeSession({ id: 's1' }) } } });
     const meter = screen.getByTestId('chat-header-meter');
-    expect(meter).toHaveTextContent('Weekly');
-    expect(meter).toHaveTextContent('42%');
-    expect(meter).toHaveTextContent('5-hour');
-    expect(meter).toHaveTextContent('18%');
+    // ticket 1176 (H1): at rest the button shows the context; the plan windows are in its hover text.
     expect(meter).toHaveTextContent(CHAT_HEADER_METER.context);
     expect(meter).toHaveTextContent('22%');
-    expect(meter.textContent?.indexOf('Weekly')).toBeLessThan(meter.textContent!.indexOf('5-hour'));
-    expect(meter.textContent?.indexOf('5-hour')).toBeLessThan(meter.textContent!.indexOf(CHAT_HEADER_METER.context));
+    expect(meter.getAttribute('title')).toContain('Weekly');
+    expect(meter.getAttribute('title')).toContain('42%');
+    expect(meter.getAttribute('title')).toContain('5-hour');
+    expect(meter.getAttribute('title')).toContain('18%');
+    expect(meter).toHaveTextContent('22%');
+    const tip = meter.getAttribute('title')!;
+    expect(tip.indexOf('Weekly')).toBeLessThan(tip.indexOf('5-hour'));
+    expect(tip.indexOf('5-hour')).toBeLessThan(tip.indexOf(CHAT_HEADER_METER.context));
     expect(meter).not.toHaveTextContent(/credit/i);
-    expect(meter.className).not.toMatch(/animate|transition/);
+    // ticket 1164: the button is the kit Button (it eases its hover colour); the numbers themselves never animate.
+    for (const seg of meter.querySelectorAll('[role="meter"]')) expect(seg.className).not.toMatch(/animate|transition/);
   });
 
   it('stays hidden when nothing was reported', () => {
@@ -99,19 +103,20 @@ describe('IDX-941: tokens and cost in the header', () => {
     const messages = { s1: [usage({}), usage({ cacheReadTokens: 20_000 })] };
     renderWithIdx(<ChatHeaderMeter sessionId="s1" profileId="gem" />, { state: { profiles: [gemini], messages, sessions: { s1: makeSession({ id: 's1', kind: 'gemini' }) } } });
     // (40k*0.75 + 1k*3.75)/1e6 = 0.03375 ; second: (20k*0.75 + 20k*0.075 + 1k*3.75)/1e6 = 0.02025 ; total 0.054
-    expect(screen.getByTestId('chat-header-cost')).toHaveTextContent('≈ $0.05 est.');
+    expect(screen.getByTestId('chat-header-cost')).toHaveTextContent('$0.05');
     const title = screen.getByTestId('chat-header-meter').getAttribute('title') ?? '';
     expect(title).toContain('Tokens: 80k in, 2k out');
     expect(title).toContain('estimate from Gemini 3.8 Flash list prices, checked 2026-11-04');
   });
   it('a CLI-reported cost is used as is; an unknown model gets no invented price', () => {
     renderWithIdx(<ChatHeaderMeter sessionId="s1" profileId="personal" />, { state: { profiles, messages: { s1: [usage({ costUsd: 0.5, model: 'x' })] }, sessions: { s1: makeSession({ id: 's1', kind: 'claude' }) } } });
-    expect(screen.getByTestId('chat-header-cost')).toHaveTextContent('≈ $0.50');
+    expect(screen.getByTestId('chat-header-cost')).toHaveTextContent('$0.50');
     expect(screen.getByTestId('chat-header-cost')).not.toHaveTextContent('est.');
   });
-  it('no price on file: no dollar, and the hover says why', () => {
+  it('no price on file: no dollar and no "Cost not priced" chip (IDX-1183); with other figures on the button, its hover still says why', () => {
     renderWithIdx(<ChatHeaderMeter sessionId="s1" profileId="gem" />, { state: { profiles: [gemini], messages: { s1: [usage({ model: 'mystery-9' })] }, sessions: { s1: makeSession({ id: 's1', kind: 'gemini' }) } } });
     expect(screen.queryByTestId('chat-header-cost')).toBeNull();
-    expect(screen.getByTestId('chat-header-meter').getAttribute('title')).toContain('no price on file for mystery-9');
+    expect(screen.queryByTestId('chat-header-unpriced')).toBeNull();
+    expect(screen.queryByTestId('chat-header-meter')).toBeNull();
   });
 });

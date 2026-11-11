@@ -1,14 +1,16 @@
 import { FolderOpen } from 'lucide-react';
-import { useRef, useState, type ReactNode } from 'react';
+import { useRef, useState } from 'react';
+import { DATA_PAGE, SETTINGS_NAV } from '#config';
 import { DB_RECOVERY, type BackupInfo } from '@idx/protocol/config-db-safety';
 import { preload } from '../host/preload';
 import { formatAge, formatBytes } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
-import { Button, Dialog, IconButton, Input, toast } from '../ui';
-import { Card, Row } from './parts';
+import { Button, Dialog, DialogFooter, Input, toast } from '../ui';
+import { Section, SettingRow } from './row';
 
 const C = DB_RECOVERY.settings;
+const P = DATA_PAGE.copy;
 const openable = (schema: number | null, appSchema: number | undefined, usable: boolean): boolean => usable && (appSchema == null || schema == null || schema <= appSchema);
 
 /** Copies you can restore sit above the safety copies taken of the file you already have. */
@@ -24,23 +26,16 @@ function blocked(b: BackupInfo, appSchema: number | undefined): string | null {
   return null;
 }
 
-/** Closed by default. The fields mount only while open, so they cannot paint over the folder row. */
-function BackupKeep({ openLabel, children }: { openLabel: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="border-b border-border">
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-row-slim w-full items-center px-4 py-3 text-left text-sm text-foreground">
-        {openLabel}
-      </button>
-      {open ? children : null}
-    </div>
-  );
-}
-
-/** Settings ▸ Data ▸ Backups. The copies are the screen, the way Time Machine lists snapshots. Confirm names only the one you picked. */
-export function BackupsCard() {
+/** One `db.status` for the Backups section and the Backup retention fold. */
+export function useBackupStatus() {
   const client = useClient();
-  const status = useAsync(() => client.call('db.status', {}), []);
+  return useAsync(() => client.call('db.status', {}), []);
+}
+export type BackupStatus = ReturnType<typeof useBackupStatus>;
+
+/** Settings ▸ Data ▸ Backups. The copies are the section, the way Time Machine lists snapshots. Confirm names only the one you picked. */
+export function BackupsSection({ status }: { status: BackupStatus }) {
+  const client = useClient();
   const [busy, setBusy] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
   const cancel = useRef<HTMLButtonElement>(null);
@@ -57,8 +52,6 @@ export function BackupsCard() {
     setBusy(false);
     status.retry();
   };
-  const setKeep = (keep: number | null) => { void client.call('db.setBackupKeep', { keep }).then(status.retry, () => status.retry()); };
-  const setDays = (shortenDays: number | null) => { if (!s) return; void client.call('db.setBackupKeep', { keep: s.keep, shortenDays }).then(status.retry, () => status.retry()); };
   const restore = async () => {
     if (!picked) return;
     const running = await client.call('session.list', {}).then((l) => l.filter((x) => x.status === 'working' && !x.archived).length, () => 0);
@@ -67,65 +60,74 @@ export function BackupsCard() {
     if (!r.ok && !r.cancelled) toast({ title: C.failed, description: r.message, tone: 'error' });
     setPicked(null);
   };
-  const reasonOf = (r: keyof typeof C.reason) => C.reason[r];
-  const facts = (b: BackupInfo): string => [formatBytes(b.bytes), b.schema != null ? C.schemaOf(b.schema) : '', reasonOf(b.reason)].filter(Boolean).join(' · ');
-
+  const facts = (b: BackupInfo): string => [formatBytes(b.bytes), b.schema != null ? C.schemaOf(b.schema) : '', C.reason[b.reason]].filter(Boolean).join(' · ');
+  const menu = s ? [{ kind: 'item' as const, id: 'open-backups', label: C.openFolder, icon: FolderOpen, onSelect: () => void preload().revealInFinder(s.dir) }] : [];
+  const more = [P.chatsStay, s?.maintenance ? C.maintenanceLine(formatAge(Date.now() - s.maintenance.at), s.maintenance.messages, s.maintenance.permissions, s.maintenance.compact) : '', s && s.asides > 0 ? C.asideLine(s.asides) : ''].filter(Boolean).join(' ');
   return (
-    <Card>
-      <Row label={C.cardTitle} description={s ? (newest ? C.last(formatAge(Date.now() - newest.createdAt), formatBytes(newest.bytes)) : C.none) : C.cardIntro}>
-        <Button size="sm" variant="outline" disabled={busy || !s} data-testid="backup-now" onClick={() => void backupNow()}>{busy ? C.backingUp : C.backupNow}</Button>
-      </Row>
-      <Row label={C.messagesLabel} description={C.chatsStay} compact><span /></Row>
-      {s?.maintenance ? (
-        <Row label={C.maintenanceLabel} description={C.maintenanceLine(formatAge(Date.now() - s.maintenance.at), s.maintenance.messages, s.maintenance.permissions, s.maintenance.compact)} compact><span /></Row>
-      ) : null}
-      {s && all.length === 0 ? <Row label={C.none} description={C.emptyCopies} compact><span /></Row> : null}
+    <Section name={P.sections.backups} menu={menu} more={more}>
+      <SettingRow k="action:backupNow" label={C.backupNow} help={s ? (newest ? C.last(formatAge(Date.now() - newest.createdAt), formatBytes(newest.bytes)) : C.none) : undefined} more={C.cardIntro}>
+        <Button size="sm" variant="secondary" loading={busy} disabled={busy || !s} data-testid="backup-now" onClick={() => void backupNow()}>{C.backupNow}</Button>
+      </SettingRow>
+      {s && all.length === 0 ? <SettingRow label={C.none} help={C.emptyCopies} /> : null}
       {all.filter((b) => !blocked(b, s?.appSchema)).map((b) => (
-        <Row key={b.name} label={new Date(b.createdAt).toLocaleString()} description={facts(b)} compact>
-          <Button size="xs" variant="outline" data-testid="backup-restore" onClick={() => setPicked(b.name)}>{C.restoreOne}</Button>
-        </Row>
+        <SettingRow key={b.name} label={new Date(b.createdAt).toLocaleString()} help={facts(b)}>
+          <Button size="sm" variant="secondary" data-testid="backup-restore" onClick={() => setPicked(b.name)}>{C.restoreOne}</Button>
+        </SettingRow>
       ))}
-      {all.some((b) => blocked(b, s?.appSchema)) ? <p className="px-4 pt-3 text-2xs text-muted-foreground">{DB_RECOVERY.screen.leaveThese}</p> : null}
-      {all.filter((b) => blocked(b, s?.appSchema)).map((b) => {
-        const why = blocked(b, s?.appSchema);
-        return (
-          <Row key={b.name} label={new Date(b.createdAt).toLocaleString()} description={facts(b)} compact>
-            <span className="text-2xs text-subtle-foreground">{why}</span>
-          </Row>
-        );
-      })}
-      {s ? (
-        // A flex (or any display) on a child of <details> beats the browser rule that hides a closed disclosure, so the
-        // fields painted on top of the next row. Render them only while open.
-        <BackupKeep openLabel={C.keepLabel}>
-          <Row label={C.shortenLabel} description={C.shortenHint} compact>
-            <div className="flex items-center gap-2">
-              <Input type="number" aria-label={C.shortenLabel} className="w-20" min={s.shortenMin} max={s.shortenMax} value={s.shortenDays}
-                onChange={(e) => { const n = Number(e.target.value); if (Number.isInteger(n) && n >= s.shortenMin && n <= s.shortenMax) setDays(n); }} />
-              <span className="text-2xs text-muted-foreground">{C.shortenUnit}</span>
-              <Button size="xs" variant="ghost-muted" aria-label="Reset shorten days" disabled={s.shortenDays === s.shortenDefault} onClick={() => setDays(null)}>{C.reset}</Button>
-            </div>
-          </Row>
-          <Row label={C.keepLabel} description={C.keepHint} compact>
-            <div className="flex items-center gap-2">
-              <Input type="number" aria-label={C.keepLabel} className="w-20" min={s.keepMin} max={s.keepMax} value={s.keep}
-                onChange={(e) => { const n = Number(e.target.value); if (Number.isInteger(n) && n >= s.keepMin && n <= s.keepMax) setKeep(n); }} />
-              <Button size="xs" variant="ghost-muted" disabled={s.keep === s.keepDefault} onClick={() => setKeep(null)}>{C.reset}</Button>
-            </div>
-          </Row>
-        </BackupKeep>
-      ) : null}
-      {s ? (
-        <Row label={C.folderLabel} description={s.asides > 0 ? `${C.onThisMac}. ${C.asideLine(s.asides)}` : C.onThisMac} compact>
-          <IconButton label={C.openFolder} title={s.dir} size="sm" onClick={() => void preload().revealInFinder(s.dir)}><FolderOpen /></IconButton>
-        </Row>
-      ) : null}
+      {all.filter((b) => blocked(b, s?.appSchema)).map((b) => (
+        <SettingRow key={b.name} label={new Date(b.createdAt).toLocaleString()} help={facts(b)}>
+          <span className="type-meta text-subtle-foreground">{blocked(b, s?.appSchema)}</span>
+        </SettingRow>
+      ))}
       <Dialog open={picked !== null} onOpenChange={(o) => { if (!o) setPicked(null); }} title={C.restoreTitle} description={chosen ? C.restoreBody(new Date(chosen.createdAt).toLocaleString()) : ''} initialFocusRef={cancel}>
-        <div className="flex justify-end gap-2 p-4">
+        <DialogFooter>
           <Button ref={cancel} variant="primary" onClick={() => setPicked(null)}>{C.restoreCancel}</Button>
-          <Button variant="outline" disabled={!picked} data-testid="backup-restore-confirm" onClick={() => void restore()}>{C.restoreButton}</Button>
-        </div>
+          <Button variant="secondary" disabled={!picked} data-testid="backup-restore-confirm" onClick={() => void restore()}>{C.restoreButton}</Button>
+        </DialogFooter>
       </Dialog>
-    </Card>
+    </Section>
+  );
+}
+
+/** A number the host keeps (`db.setBackupKeep`), not a setting with a home: an input with its unit, the changed dot, and a reset that undoes. */
+function RetentionRow({ label, help, more, unit, value, dflt, min, max, write }: { label: string; help: string; more: string; unit: string; value: number; dflt: number; min: number; max: number; write(n: number | null): Promise<unknown> }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const changed = value !== dflt;
+  const commit = () => {
+    if (draft === null) return;
+    const t = draft.trim();
+    if (t === '') { setDraft(null); if (changed) void write(null); return; }
+    const n = Number(t);
+    if (!/^\d+$/.test(t) || n < min || n > max) { setError(`Enter a whole number from ${min} to ${max}.`); return; }
+    setError(null); setDraft(null);
+    if (n !== value) void write(n);
+  };
+  const reset = () => {
+    const before = value;
+    setDraft(null); setError(null);
+    void write(null);
+    toast({ title: SETTINGS_NAV.copy.resetDone(label), durationMs: SETTINGS_NAV.undoMs, action: { label: SETTINGS_NAV.copy.undo, onClick: () => void write(before) } });
+  };
+  return (
+    <SettingRow label={label} help={help} more={more} error={error} changed={changed} defaultLabel={String(dflt)} onReset={reset}>
+      <Input size="sm" inputMode="numeric" aria-label={label} aria-invalid={error ? true : undefined} value={draft ?? String(value)} placeholder={String(dflt)} className="w-24 text-right tabular-nums"
+        onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') commit(); else if (e.key === 'Escape' && draft !== null) { e.stopPropagation(); setDraft(null); setError(null); } }} />
+      <span className="w-16 shrink-0 type-meta text-muted-foreground">{unit}</span>
+    </SettingRow>
+  );
+}
+
+/** Advanced ▸ Backup retention: how long a large tool result stays whole and how many daily copies are kept. */
+export function BackupRetention({ status }: { status: BackupStatus }) {
+  const client = useClient();
+  const s = status.data;
+  if (!s) return null;
+  const save = (p: { keep: number | null; shortenDays?: number | null }) => client.call('db.setBackupKeep', p).then(status.retry, () => status.retry());
+  return (
+    <Section name={P.sections.retention}>
+      <RetentionRow label={C.shortenLabel} help={P.shortenHelp} more={C.shortenHint} unit={C.shortenUnit} value={s.shortenDays} dflt={s.shortenDefault} min={s.shortenMin} max={s.shortenMax} write={(n) => save({ keep: s.keep, shortenDays: n })} />
+      <RetentionRow label={C.keepLabel} help={P.keepHelp} more={`${C.keepHint}`} unit={P.keepUnit} value={s.keep} dflt={s.keepDefault} min={s.keepMin} max={s.keepMax} write={(n) => save({ keep: n })} />
+    </Section>
   );
 }

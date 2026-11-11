@@ -10,7 +10,7 @@ import { toast } from '../ui/Toast';
  * Reading-column max width per chat width (ticket 231, see `CHAT_WIDTH` in config). The chat column is the `@container`; the
  * transcript, the composer, the limit banner and the new-chat hero share this class so their edges line up, and the blocks
  * inside (tool steps, tables, code) fill that column.
- * - `auto`    like `medium` until the column passes ~1550 px, then wider, capped at `chat-auto-max` (1152 px = 1.5x the prose line; ticket 926)
+ * - `auto`    the one measure (`chat-measure`, 720 px of content) plus the gutters, at every window size where it fits (ticket 1161)
  * - `narrow`  `chat` (736 px)
  * - `medium`  what Normal was: 62% of the column, 736 to 960 px
  * - `wide`    `chat-wide` (1152 px)
@@ -23,15 +23,15 @@ export const READING_WIDTH: Readonly<Record<ChatWidth, string>> = {
 const px = (v: string): number => Number.parseFloat(v);
 
 /**
- * The Auto reading column in CSS px for a window `windowPx` wide (real px) at Display size Auto: the same `clamp(chat, chat-share
- * of the chat column, chat-auto-max)` the CSS draws (`container-chat-auto`), with the column = the window in CSS px (after the
- * Display size zoom) minus the sidebar. Returns the width and the share of the real window it covers.
+ * The Auto reading column in CSS px for a window `windowPx` wide (real px) at Display size Auto: what the CSS draws (`container-chat-auto`),
+ * the one measure (`chat-measure`) plus the two side gutters, or the whole chat column when that is narrower. The column = the window in
+ * CSS px (after the Display size zoom) minus the sidebar. Returns the width and the share of the real window it covers.
  */
 export function autoReadingWidth(windowPx: number): { cssPx: number; share: number } {
   const zoom = scaleOf(autoSize(windowPx));
   const css = windowPx / zoom;
   const column = css - (css >= LAYOUT.wide.minWidth ? LAYOUT.wide.sidebarDefault : LAYOUT.sidebar.default);
-  const cssPx = Math.min(px(size['chat-auto-max']), Math.max(px(size.chat), (px(size['chat-share']) / 100) * column));
+  const cssPx = Math.min(column, px(size['chat-measure']) + 2 * px(size.gutter));
   return { cssPx, share: (cssPx * zoom) / windowPx };
 }
 

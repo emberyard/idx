@@ -13,12 +13,13 @@ How IDX is built, where the words live, how to run a live test, and how a releas
 ## Where config lives
 
 - Words, limits and the shortcut list: `packages/protocol/src/config.ts`. Smaller areas have their own `config-*.ts` beside it.
-- Labs switches: `LABS.features` in that file (13 now). A saved switch is a row in the host settings table, key `lab:<id>`. No database migration.
+- Labs switches: `LABS.features` in that file (14 now). A saved switch is a row in the host settings table, key `lab:<id>`. No database migration.
 - Shortcut rows: `SHORTCUTS` in the same file. Menus, Settings and this guide read that list. Do not type a key anywhere else.
 
 ### Labs switches
 
 - Auto-park old chats (`chats.auto-park`) ships off
+- Codex as an agent (`agents.codex`) ships off
 - Gemini runs commands through IDX (`chats.gemini-terminal`) ships off
 - Answer for me when away (`approvals.away-answer`) ships off, retired
 - Chats started elsewhere (`chats.started-elsewhere`) ships on
@@ -35,33 +36,31 @@ How IDX is built, where the words live, how to run a live test, and how a releas
 ### Settings, full list
 
 - General (`general`)
-- Trust & permissions (`permissions`)
+- Notifications (`notifications`)
 - Appearance (`appearance`)
+- Keyboard (`shortcuts`)
 - Accounts & CLIs (`profiles`)
 - Connections (`connections`)
 - Phone (`phone`)
-- Working rules (`rules`)
-- Shared instructions (`instructions`)
-- Shared context (`context`)
-- Shortcuts (`shortcuts`)
-- Archive (`archive`)
-- Data & privacy (`data`)
+- Rules & memory (`rules`)
+- Trust (`permissions`)
+- Data (`data`)
 - Labs (`labs`)
-- Usage (`usage`)
-- Time (`time`)
 - Diagnostics (`diagnostics`)
 - About (`about`)
 
 ### Settings, shorter list
 
 - General (`general`)
+- Notifications (`notifications`)
 - Appearance (`appearance`)
+- Keyboard (`shortcuts`)
 - Accounts & CLIs (`profiles`)
+- Connections (`connections`)
 - Phone (`phone`)
 - Rules & memory (`rules`)
 - Trust (`permissions`)
 - Data (`data`)
-- About (`about`)
 
 ### Keys the guide names
 

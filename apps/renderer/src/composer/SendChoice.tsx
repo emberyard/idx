@@ -20,7 +20,7 @@ export function SendChoice({ question, canAnswer, mode, onPick }: {
   const title = question ? c.questionTitle : c.approvalTitle;
   return (
     <div role="group" aria-label={title} data-testid="send-choice" data-mode={mode}
-      className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-border bg-muted px-3 py-2 text-sm text-foreground">
+      className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border bg-muted px-3 py-2 text-sm text-foreground">
       <span className="min-w-0 flex-1">
         <span className="block font-medium">{title}</span>
         <span className="block text-xs text-muted-foreground">{mode === 'now' ? c.skipCardDetail : c.sendAnywayDetail}</span>
@@ -35,7 +35,7 @@ export function SendChoice({ question, canAnswer, mode, onPick }: {
         <Button size="sm" variant={mode === 'now' ? 'primary' : 'secondary'} data-choice="skip-card" title={c.skipCardDetail} onClick={() => onPick('skip-card')}>
           {c.skipCard}<Kbd keys="ctrl+enter" tone={mode === 'now' ? 'on-primary' : 'default'} />
         </Button>
-        <Button size="sm" variant="outline" data-choice="answer-first" onClick={() => onPick('answer-first')}>{c.answerFirst}<Kbd keys="esc" /></Button>
+        <Button size="sm" variant="secondary" data-choice="answer-first" onClick={() => onPick('answer-first')}>{c.answerFirst}<Kbd keys="esc" /></Button>
       </span>
     </div>
   );

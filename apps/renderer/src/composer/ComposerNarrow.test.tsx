@@ -43,14 +43,15 @@ describe('Composer toolbar structure', () => {
     renderWithIdx(<Composer />, { state });
     const toolbar = screen.getByRole('group', { name: 'Message options' });
     expect(toolbar).toHaveClass('flex-nowrap');
-    expect(screen.getByRole('group', { name: 'Chat settings' })).toHaveClass('min-w-(--pickers-min)', 'flex-1');
+    expect(screen.getByRole('group', { name: 'Chat settings' })).toHaveClass('min-w-(--pickers-min)');
     const order = { model: 'shrink-1000!', mode: 'shrink!' };
     for (const [role, cls] of Object.entries(order)) {
       const c = toolbar.querySelector(`[data-picker="${role}"]`);
       expect(c).toHaveClass(cls);
       expect(c).toHaveClass('min-w-(--picker-min)');
     }
-    expect(toolbar.querySelector('[data-picker="profile"]')).not.toBeNull();
+    // IDX-1162: this chat is started and its CLI is fixed, so the CLI chip is not drawn (the header names the CLI).
+    expect(toolbar.querySelector('[data-picker="profile"]')).toBeNull();
   });
   it('a running turn keeps Stop in the send slot and does not put the mid-turn hint in the row', () => {
     renderWithIdx(<Composer />, { state });
@@ -111,7 +112,7 @@ describe('Composer toolbar at a narrow width (IDX-484)', () => {
     renderWithIdx(<Composer />, { state });
     const group = screen.getByRole('group', { name: 'Chat settings' });
     const order = Array.from(group.querySelectorAll('[data-picker]')).map((e) => (e as HTMLElement).dataset.picker);
-    expect(order).toEqual(['profile', 'model', 'mode']);
+    expect(order).toEqual(['model', 'mode']);
     // Every chip may shrink to its minimum and no further; none is ever removed or hidden by width.
     for (const c of group.querySelectorAll<HTMLElement>('[data-picker]')) expect(c).toHaveClass('min-w-(--picker-min)');
     expect(group).toHaveClass('min-w-(--pickers-min)');

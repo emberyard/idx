@@ -50,3 +50,19 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, active: boolean
     };
   }, [ref, active, initial]);
 }
+
+/**
+ * ticket 1183 (R2-52): the focus ring is for the KEYBOARD. A text field always matches `:focus-visible`, so a field focused by the page on open
+ * (Settings search, a palette) drew the ring with no key pressed. `data-focus-kbd` is set on <html> by Tab (the keyboard moving focus) and cleared by
+ * any pointer press; styles.css hides the ring on text fields while it is absent. A field you click into shows its caret and border, not the ring.
+ */
+export const FOCUS_KBD_ATTR = 'data-focus-kbd';
+export function installFocusModality(doc: Document = document): () => void {
+  const root = doc.documentElement;
+  const onKey = (e: KeyboardEvent) => { if (e.key === 'Tab') root.setAttribute(FOCUS_KBD_ATTR, ''); };
+  const onPointer = () => root.removeAttribute(FOCUS_KBD_ATTR);
+  doc.addEventListener('keydown', onKey, true);
+  doc.addEventListener('pointerdown', onPointer, true);
+  return () => { doc.removeEventListener('keydown', onKey, true); doc.removeEventListener('pointerdown', onPointer, true); };
+}
+if (typeof document !== 'undefined') installFocusModality();

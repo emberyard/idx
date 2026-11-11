@@ -1,25 +1,30 @@
-import { useEffect, useMemo } from 'react';
-import { PHONE_REMOTE } from '@idx/protocol/config';
+import { useEffect, useMemo, useState } from 'react';
+import { ACCOUNTS, DEV_MARKER, PHONE_REMOTE } from '@idx/protocol/config';
+import { usageResetLine, usageUsedLine } from '@idx/phone-core';
 import { useConn } from '../app';
 import { usePhone } from '../store';
-import { Section, ago } from '../parts/ui';
-import { loadUsage, untilText, useV2, usageRows, type UsageRow } from '../v2';
+import { Header, Section, ago } from '../parts/ui';
+import { loadUsage, useV2, usageRows, type UsageRow } from '../v2';
 import { MacCard } from '../parts/MacCard';
 import { Skeleton } from './Home';
+import { Button, EmptyState, Meter, MeterLine, Notice, RowButton, RowItem, RowTitle, Sheet } from '../kit';
 
 const U = PHONE_REMOTE.v2.usage;
 
-function Meters({ row }: { row: UsageRow }) {
-  const now = Date.now();
+function Meters({ row, onSwitch }: { row: UsageRow; onSwitch?: (() => void) | undefined }) {
   return (
     <>
-      {row.meters.map((m) => (
-        <div key={m.id} className="meter-row" data-testid="usage-meter">
-          <div className="meter-line"><span>{m.label}</span><b className={m.warn ? 'meter-warn' : ''}>{m.percent}%</b></div>
-          <div className="meter" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={m.percent} aria-label={`${row.profile.label} ${m.label}`}><i style={{ width: `${m.percent}%` }} /></div>
-          <small className="notice">{m.reached ? `${U.reached} · ` : ''}{m.resetsAt !== undefined && untilText(m.resetsAt, now) !== null ? U.resetsIn(untilText(m.resetsAt, now)!) : ''}</small>
-        </div>
-      ))}
+      {row.meters.map((m) => {
+        const reached = m.reached || m.percent >= 100;
+        const reset = usageResetLine(m.resetsAt ?? null);
+        return (
+          <Meter key={m.id} data-testid="usage-meter" percent={m.percent} state={reached ? 'reached' : m.warn ? 'near' : 'ok'} label={`${row.profile.label} ${m.label}`}
+            head={<MeterLine label={m.label} state={reached ? 'reached' : m.warn ? 'near' : 'ok'} value={usageUsedLine(m.percent)} />}>
+            {reset ? <Notice as="small" data-testid="usage-reset">{reset}</Notice> : null}
+            {reached && onSwitch ? <Button data-testid="switch-account" onClick={onSwitch}>{ACCOUNTS.copy.switchAccount}</Button> : null}
+          </Meter>
+        );
+      })}
     </>
   );
 }
@@ -36,30 +41,30 @@ export function UsageScreen() {
   const usage = useV2((s) => s.usage);
   const usageAt = useV2((s) => s.usageAt);
   useEffect(() => { if (online) void loadUsage(conn); }, [conn, online]);
+  const sessions = usePhone((s) => s.sessions);
+  const [switching, setSwitching] = useState<UsageRow | null>(null);
   const rows = useMemo(() => usageRows(profiles, usage ?? [], Date.now()), [profiles, usage]);
-  const plan = rows.filter((r) => r.kind !== 'billed');
+  const plan = rows.filter((r) => r.kind === 'meters');
   const billed = rows.filter((r) => r.kind === 'billed');
   const fullest = plan.flatMap((r) => r.meters).reduce<(typeof plan)[number]['meters'][number] | null>((best, m) => (!best || m.percent > best.percent ? m : best), null);
+  const fresh = usageAt !== null && Date.now() - usageAt < 10_000;
+  const others = (row: UsageRow) => profiles.filter((p) => p.id !== row.profile.id && p.provider === row.profile.provider && !p.metered);
   return (
     <main className="screen screen-edge" data-testid="usage-screen">
-      <header className="large-bar"><div className="large-titles"><h1>{U.title}</h1>{fullest ? <p className="glance" data-testid="usage-glance">{fullest.percent}% · {fullest.label}</p> : null}</div></header>
-      <p className="lede">{usageAt ? `${U.fromMac} · ${U.asOf(ago(usageAt))}` : U.fromMac}</p>
+      {/* IDX-1180: the standard pushed header, with Back (this screen was a dead end: no way back but the browser). */}
+      <Header back title={U.title} subtitle={fullest ? `${usageUsedLine(fullest.percent)} · ${fullest.label}` : undefined} />
+      <p className="lede lede-top" data-testid="usage-asof">{usageAt ? `${U.fromMac} · ${fresh ? `Updated ${DEV_MARKER.justNow}` : U.asOf(ago(usageAt))}` : U.fromMac}</p>
       {online ? null : <MacCard />}
       {/* IDX-922: "No accounts" only when the Mac said so; before it answers, a skeleton or "not known yet". */}
-      {loadedAt === null ? (online ? <Skeleton rows={2} lists /> : null) : rows.length === 0 && online ? <p className="empty empty-pad">{U.empty}</p> : null}
+      {loadedAt === null ? (online ? <Skeleton rows={2} lists /> : null) : rows.length === 0 && online ? <EmptyState variant="page">{U.empty}</EmptyState> : null}
       {plan.length > 0 ? (
         <Section title={U.subscriptions}>
           <ul className="list">
             {plan.map((r) => (
-              <li key={r.profile.id} className="row row-column" data-testid="usage-account">
-                <span className="row-title">{r.profile.label}</span>
-                {r.kind === 'meters' ? <Meters row={r} /> : (
-                  <>
-                    <b data-testid="usage-unknown">{U.unknown}</b>
-                    <small className="notice">{r.profile.provider === 'claude' ? U.noneYet : U.unknownNote}</small>
-                  </>
-                )}
-              </li>
+              <RowItem variant="setting" key={r.profile.id} data-testid="usage-account">
+                <RowTitle>{r.profile.label}</RowTitle>
+                <Meters row={r} onSwitch={others(r).length > 0 ? () => setSwitching(r) : undefined} />
+              </RowItem>
             ))}
           </ul>
         </Section>
@@ -68,13 +73,25 @@ export function UsageScreen() {
         <Section title={U.billed}>
           <ul className="list">
             {billed.map((r) => (
-              <li key={r.profile.id} className="row row-column" data-testid="usage-billed">
-                <span className="row-title">{r.profile.label}</span>
-                <small className="notice">{U.billedNote}</small>
-              </li>
+              <RowItem variant="setting" key={r.profile.id} data-testid="usage-billed">
+                <RowTitle>{r.profile.label}</RowTitle>
+                <Notice as="small">{U.billedNote}</Notice>
+              </RowItem>
             ))}
           </ul>
         </Section>
+      ) : null}
+      {switching ? (
+        <Sheet variant="action" onClose={() => setSwitching(null)} aria-label={ACCOUNTS.copy.switchAccount} data-testid="switch-account-sheet">
+          <h2>{ACCOUNTS.copy.switchAccount}</h2>
+          {others(switching).map((p) => (
+            <RowButton key={p.id} data-testid={`switch-to-${p.id}`} onClick={() => {
+              const chat = Object.values(sessions).find((s) => s.profileId === switching.profile.id);
+              setSwitching(null);
+              if (chat) void conn.call('session.setAccount', { id: chat.id, profileId: p.id });
+            }}>{p.label}</RowButton>
+          ))}
+        </Sheet>
       ) : null}
     </main>
   );

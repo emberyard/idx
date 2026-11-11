@@ -1,10 +1,10 @@
 import { NEW_CHAT_TERMINAL_LINK, START_OVER } from '#config';
 import type { Project } from '../host/rpc';
-import { isQuickChat, projectLabel } from '../store/selectors';
+import { NewChatHeading } from '../newchat/NewChatHeading';
 import { useChatSessionId } from '../store/chatScope';
 import { useActions, useIdx } from '../store/context';
 import { SquareTerminal } from 'lucide-react';
-import { DropdownMenu } from '../ui';
+import { IconButton } from '../ui';
 
 /**
  * Title over the centred composer of an empty chat. A quick chat's folder name is generated, so it is never shown.
@@ -17,25 +17,24 @@ export function EmptyCliAction() {
   const blankClaude = useIdx((s) => (chatId && s.sessions[chatId]?.kind === 'claude' ? chatId : null));
   const draftClaude = useIdx((s) => chatId === null && s.activeProjectId !== null && s.profiles.find((p) => p.id === s.draft.profileId)?.provider === 'claude');
   if (!draftClaude && !blankClaude) return null;
+  // R2-12: one action is a button with a tooltip, not a one-item menu.
+  const start = draftClaude;
   return (
-    <DropdownMenu label={NEW_CHAT_TERMINAL_LINK.menu} align="end" entries={[{
-      kind: 'item', id: 'claude-terminal',
-      label: draftClaude ? NEW_CHAT_TERMINAL_LINK.copy.start : NEW_CHAT_TERMINAL_LINK.copy.open,
-      onSelect: () => { if (draftClaude) void actions.startClaudeTerminal(); else if (blankClaude) void actions.openChatTerminal(blankClaude); },
-    }]} trigger={(p) => <button type="button" {...p} aria-label={NEW_CHAT_TERMINAL_LINK.menu} title={NEW_CHAT_TERMINAL_LINK.menu} data-testid="empty-chat-menu" className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-hover hover:text-foreground"><SquareTerminal aria-hidden className="size-icon-sm" /></button>} />
+    <IconButton label={start ? NEW_CHAT_TERMINAL_LINK.copy.start : NEW_CHAT_TERMINAL_LINK.copy.open} tooltip size="sm" data-testid="empty-chat-menu"
+      onClick={() => { if (start) void actions.startClaudeTerminal(); else if (blankClaude) void actions.openChatTerminal(blankClaude); }}>
+      <SquareTerminal aria-hidden />
+    </IconButton>
   );
 }
 
 export function NewChatHero({ project }: { project: Project | undefined }) {
-  const quick = isQuickChat(project);
   const chatId = useChatSessionId();
   const existing = useIdx((s) => chatId !== null && s.sessions[chatId] !== undefined);
+  // ticket 1178 E1: a draft says what to do and where; an existing blank chat keeps its own line.
+  if (!existing) return <NewChatHeading project={project} as="h1" />;
   return (
     <div className="group mx-auto flex w-full max-w-chat flex-col items-center gap-1 px-gutter pb-5 pt-3 text-center">
-      <div className="flex w-full items-center justify-center gap-1">
-      <h1 className="max-w-full text-base font-medium tracking-tight text-foreground [overflow-wrap:anywhere]">{existing ? START_OVER.copy.emptyChatTitle : quick || !project ? 'Start a chat' : `Start a chat in ${projectLabel(project)}`}</h1>
-      </div>
-
+      <h1 className="page-title max-w-full [overflow-wrap:anywhere]">{START_OVER.copy.emptyChatTitle}</h1>
     </div>
   );
 }

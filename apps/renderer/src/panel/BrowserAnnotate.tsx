@@ -27,20 +27,20 @@ export function BrowserAnnotateBar({ a }: { a: Ann }) {
         <>
           <span className="min-w-0 flex-1 text-muted-foreground">{C.hint}</span>
           {a.comments.length > 0 ? (
-            <button type="button" className="rounded-sm px-1 text-muted-foreground transition-quick hover:bg-hover" onClick={a.toggleList}>{C.listOpen(open)}</button>
+            <Button size="sm" variant="quiet" onClick={a.toggleList}>{C.listOpen(open)}</Button>
           ) : null}
-          <Button size="sm" variant="ghost-muted" onClick={a.stop}>{C.actionOn}</Button>
+          <Button size="sm" variant="quiet" onClick={a.stop}>{C.actionOn}</Button>
         </>
       ) : (
         <>
-          <span data-testid="annotate-target" className="max-w-full shrink-0 truncate font-mono text-xs text-muted-foreground" title={a.pick.target.selector}>{C.picked(whatOf(a))}</span>
+          <span data-testid="annotate-target" className="max-w-full shrink-0 truncate type-code text-muted-foreground" title={a.pick.target.selector}>{C.picked(whatOf(a))}</span>
           <Segmented label={C.action} size="xs" value={a.kind} onValueChange={a.setKind}
             options={ANNOTATE.kinds.map((k) => ({ value: k, label: C.kindLabels[k], hint: C.kindHelp[k] }))} />
           <Input autoFocus aria-label={C.kindLabels[a.kind]} className="w-auto min-w-40 flex-1 basis-48" maxLength={ANNOTATE.limits.noteChars} value={a.note}
             placeholder={C.notePlaceholder[a.kind]} onChange={(e) => a.setNote(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void a.submit(); } }} />
           <Button size="sm" disabled={a.busy} onClick={() => void a.submit()}><Send />{a.kind === 'comment' ? C.save : C.send}</Button>
-          <Button size="sm" variant="ghost-muted" onClick={a.cancelPick}>{C.cancel}</Button>
+          <Button size="sm" variant="quiet" onClick={a.cancelPick}>{C.cancel}</Button>
         </>
       )}
     </section>
@@ -64,23 +64,22 @@ export function BrowserAnnotateList({ a, onClose }: { a: Ann; onClose: () => voi
         <span className="text-muted-foreground">{C.listOpen(openOnes.length)}{done.length > 0 ? `, ${C.listResolved(done.length)}` : ''}</span>
         <div className="flex-1" />
         {done.length > 0 ? (
-          <button type="button" aria-pressed={showResolved} onClick={() => setShowResolved((v) => !v)}
-            className="rounded-sm px-1 text-muted-foreground transition-quick hover:bg-hover">{showResolved ? C.hideResolved : C.showResolved}</button>
+          <Button size="sm" variant="quiet" aria-pressed={showResolved} onClick={() => setShowResolved((v) => !v)}>{showResolved ? C.hideResolved : C.showResolved}</Button>
         ) : null}
-        <Tooltip label={C.close}><IconButton label={C.close} size="xs" variant="ghost-muted" onClick={onClose}><X /></IconButton></Tooltip>
+        <Tooltip label={C.close}><IconButton label={C.close} size="xs" variant="quiet" onClick={onClose}><X /></IconButton></Tooltip>
       </div>
       <ol className="min-h-0 flex-1 overflow-auto text-xs">
         {shown.length === 0 ? <li className="px-2 py-1 text-muted-foreground">{C.listEmpty}</li> : shown.map((c) => (
           <li key={c.id} data-annotation={c.id} data-status={c.status} className={cn('flex items-start gap-2 border-b border-border px-2 py-1', c.status === 'resolved' && 'text-muted-foreground')}>
             <div className="min-w-0 flex-1">
               <div className={cn('whitespace-pre-wrap break-words', c.status === 'resolved' && 'line-through')}>{c.note || `(${kindWord(c)})`}</div>
-              <div className="truncate font-mono text-xs text-muted-foreground" title={where(c)}>{kindWord(c)} · {where(c)}</div>
+              <div className="truncate type-code text-muted-foreground" title={where(c)}>{kindWord(c)} · {where(c)}</div>
             </div>
-            <Tooltip label={C.sendAgain}><IconButton label={C.sendAgain} size="xs" variant="ghost-muted" onClick={() => a.resend(c)}><Send /></IconButton></Tooltip>
+            <Tooltip label={C.sendAgain}><IconButton label={C.sendAgain} size="xs" variant="quiet" onClick={() => a.resend(c)}><Send /></IconButton></Tooltip>
             {c.status === 'open'
-              ? <Tooltip label={C.resolve}><IconButton label={C.resolve} size="xs" variant="ghost-muted" onClick={() => void a.setResolved(c, true)}><Check /></IconButton></Tooltip>
-              : <Tooltip label={C.reopen}><IconButton label={C.reopen} size="xs" variant="ghost-muted" onClick={() => void a.setResolved(c, false)}><RotateCcw /></IconButton></Tooltip>}
-            <Tooltip label={C.remove}><IconButton label={C.remove} size="xs" variant="ghost-muted" onClick={() => void a.remove(c)}><Trash2 /></IconButton></Tooltip>
+              ? <Tooltip label={C.resolve}><IconButton label={C.resolve} size="xs" variant="quiet" onClick={() => void a.setResolved(c, true)}><Check /></IconButton></Tooltip>
+              : <Tooltip label={C.reopen}><IconButton label={C.reopen} size="xs" variant="quiet" onClick={() => void a.setResolved(c, false)}><RotateCcw /></IconButton></Tooltip>}
+            <Tooltip label={C.remove}><IconButton label={C.remove} size="xs" variant="quiet" onClick={() => void a.remove(c)}><Trash2 /></IconButton></Tooltip>
           </li>
         ))}
       </ol>

@@ -5,7 +5,7 @@ import type { Message } from '../host/rpc';
 import type { IdxState } from '../store/store';
 import { poppedSession } from '../store/selectors';
 import { type ChatCli, chatCli, featureState } from './cliFeatures';
-import { chatTerminalTab } from './ChatTerminal';
+import { chatTerminalTab } from './chatTerminalTab';
 import { isAntigravity } from '../store/profiles';
 import { chatTerminalToggle, type ChatTerminalToggle } from './chatTerminalToggle';
 import { buildTimeline } from './timeline';

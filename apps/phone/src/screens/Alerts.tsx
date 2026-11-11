@@ -5,6 +5,9 @@ import { useConn } from '../app';
 import { alertSupport, readEnv, subscribePush, unsubscribePush, type AlertSupport } from '../alerts';
 import { usePhone } from '../store';
 import { Header, Section } from '../parts/ui';
+import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
+import { Button, Notice, Switch } from '../kit';
+import { Icon } from '../parts/icons';
 
 const A = PHONE_REMOTE.app;
 const C = PHONE_REMOTE.push.copy;
@@ -16,16 +19,6 @@ const CHANNEL = 'webpush' as const;
 const SUPPORT_LINE: Record<Exclude<AlertSupport, 'ok'>, string> = {
   'needs-https': A.alertsNeedHttps, 'needs-home-screen': A.alertsNeedHomeScreen, unsupported: A.alertsUnsupported, denied: A.alertsDenied,
 };
-
-function Toggle({ label, checked, disabled, onChange, testId }: { label: string; checked: boolean; disabled?: boolean; onChange: (v: boolean) => void; testId: string }) {
-  return (
-    <label className="row toggle">
-      <span className="row-main"><span className="row-label">{label}</span></span>
-      <input type="checkbox" role="switch" checked={checked} disabled={disabled} data-testid={testId} onChange={(e) => onChange(e.target.checked)} />
-      <span className="switch" aria-hidden />
-    </label>
-  );
-}
 
 /** IDX-624 S2: this phone's alerts: turn on (permission + subscription), which kinds, Reset, a test alert, turn off. */
 export function AlertsScreen({ support: given }: { support?: AlertSupport }) {
@@ -74,27 +67,46 @@ export function AlertsScreen({ support: given }: { support?: AlertSupport }) {
       <Header back title={C.title} />
       <div className="form">
         <p className="muted">{C.help}</p>
-        {support !== 'ok' ? <p className={support === 'denied' ? 'error-text' : 'notice'} role="status" data-testid="alerts-support">{SUPPORT_LINE[support]}</p> : null}
-        {problem ? <p className="error-text" role="alert">{problem}</p> : null}
-        {state && support === 'ok' && !state.subscribed ? (
-          <button type="button" className="btn btn-primary btn-wide" data-testid="alerts-on" disabled={busy || !online} onClick={() => void turnOn()}>{busy ? A.alertsTurningOn : A.alertsOn}</button>
+        {support !== 'ok' || !state?.subscribed ? (
+          <ol className="list" data-testid="alerts-checklist">
+            <li data-testid="alerts-step-home">
+              {support !== 'needs-home-screen' ? <Icon name="check" /> : null}
+              <span>Add to Home Screen</span>
+              {support === 'needs-home-screen' ? <Notice data-testid="alerts-support">{SUPPORT_LINE[support]}</Notice> : null}
+            </li>
+            <li data-testid="alerts-step-allow">
+              {state?.subscribed && support === 'ok' ? <Icon name="check" /> : null}
+              <span>Allow alerts</span>
+              {support === 'ok' && state && !state.subscribed ? <Button variant="primary" wide data-testid="alerts-on" disabled={busy || !online} onClick={() => void turnOn()}>{busy ? A.alertsTurningOn : A.alertsOn}</Button> : null}
+              {support === 'denied' ? <p className="error-text" role="status" data-testid="alerts-support">{SUPPORT_LINE.denied}</p> : null}
+              {support === 'needs-https' || support === 'unsupported' ? <Notice data-testid="alerts-support">{SUPPORT_LINE[support]}</Notice> : null}
+            </li>
+            <li data-testid="alerts-step-test">
+              {note ? <Icon name="check" /> : null}
+              <span>Send a test</span>
+              <Button wide data-testid="alerts-test" disabled={busy || !online || !state?.subscribed} onClick={() => void test()}>{A.alertsTest}</Button>
+            </li>
+          </ol>
         ) : null}
+        {support !== 'ok' ? <Button data-testid="alerts-retry" disabled={busy || !online} onClick={() => load()}>{PHONE_WORDS.buttons.tryAgain}</Button> : null}
+        {problem ? <p className="error-text" role="alert">{problem}</p> : null}
+
         {state?.subscribed && support === 'ok' ? <p className="muted" role="status" data-testid="alerts-live">{A.alertsLive}</p> : null}
       </div>
       {state?.subscribed ? (
-        <Section title={A.alerts} action={state.custom ? <button type="button" className="btn btn-small" data-testid="alerts-reset" disabled={busy} onClick={() => void set({ reset: true })}>{A.alertsReset}</button> : undefined}>
+        <Section title={A.alerts} action={state.custom ? <Button small data-testid="alerts-reset" disabled={busy} onClick={() => void set({ reset: true })}>{A.alertsReset}</Button> : undefined}>
           <ul className="list">
-            <li><Toggle label={C.enabled} checked={state.enabled} disabled={busy} testId="alerts-enabled" onChange={(v) => void set({ enabled: v })} /></li>
+            <li><Switch label={C.enabled} checked={state.enabled} disabled={busy} data-testid="alerts-enabled" onChange={(v) => void set({ enabled: v })} /></li>
             {PHONE_REMOTE.push.kinds.map((k) => (
-              <li key={k}><Toggle label={C.kindLabel[k]} checked={state.kinds[k]} disabled={busy || !state.enabled} testId={`alerts-kind-${k}`} onChange={(v) => void set({ kinds: { [k]: v } })} /></li>
+              <li key={k}><Switch label={C.kindLabel[k]} checked={state.kinds[k]} disabled={busy || !state.enabled} data-testid={`alerts-kind-${k}`} onChange={(v) => void set({ kinds: { [k]: v } })} /></li>
             ))}
           </ul>
         </Section>
       ) : null}
       {state?.subscribed ? (
         <div className="form">
-          <button type="button" className="btn btn-wide" data-testid="alerts-test" disabled={busy || !online} onClick={() => void test()}>{A.alertsTest}</button>
-          <button type="button" className="btn btn-quiet btn-wide" data-testid="alerts-off" disabled={busy || !online} onClick={() => void turnOff()}>{A.alertsOff}</button>
+          <Button wide data-testid="alerts-test" disabled={busy || !online} onClick={() => void test()}>{A.alertsTest}</Button>
+          <Button variant="quiet" wide data-testid="alerts-off" disabled={busy || !online} onClick={() => void turnOff()}>{A.alertsOff}</Button>
         </div>
       ) : null}
       <div className="form">

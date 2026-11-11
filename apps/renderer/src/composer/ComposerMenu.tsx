@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import type { SlashCommand } from '../host/rpc';
 import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
-import { Listbox, type ListboxOption, SkeletonList, useAvailableHeight } from '../ui';
+import { Card, Listbox, type ListboxOption, SkeletonList, useAvailableHeight } from '../ui';
 import { flattenEntries, isTerminalOnly, rankCommands, rankPaths, type Trigger } from './trigger';
 
 export const COMPOSER_MENU_ID = 'composer-menu';
@@ -86,7 +86,7 @@ export function ComposerMenu({ trigger, projectId, sessionId, activeId, onActive
   return (
     // ticket 82: opaque, not glass. It sits inside the composer slab, whose own backdrop blur is the backdrop root for
     // anything inside it, so a glass menu here could not blur what is behind it: text showed through, crisp, in dark.
-    <div ref={box} data-composer-menu style={{ maxHeight }} className="bg-popover absolute inset-x-0 bottom-full z-30 mb-2 max-h-composer-max overflow-y-auto overscroll-contain rounded-xl border border-border shadow-none">
+    <Card variant="raised" padded={false} ref={box} data-composer-menu style={{ maxHeight }} className="absolute inset-x-0 bottom-full z-30 mb-2 max-h-composer-max overflow-y-auto overscroll-contain shadow-menu">
       {source.status === 'loading' && !source.data ? (
         <div className="p-2"><SkeletonList rows={3} rowClassName="h-menu-item" label={COMPOSER.mentionLoading} /></div>
       ) : source.status === 'error' ? (
@@ -104,6 +104,6 @@ export function ComposerMenu({ trigger, projectId, sessionId, activeId, onActive
           emptyText={emptyText}
         />
       )}
-    </div>
+    </Card>
   );
 }

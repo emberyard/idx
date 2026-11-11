@@ -1,0 +1,126 @@
+import { NEEDS_YOU, PERMISSION_ANSWER, PHONE_USAGE } from '@idx/protocol/config';
+import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
+import type { Risk } from './chatv2.ts';
+
+/**
+ * IDX-1185 PH-16: medium stays two presses (Allow, then Allow on the confirm sheet).
+ * The review asked for one tap plus undo. That changes friction, so it waits for the owner.
+ * Do not set `oneTap` to true in this package.
+ */
+export const MEDIUM_APPROVAL = { presses: 2 as const, oneTap: false as const };
+
+export type ButtonEmphasis = 'secondary' | 'primary';
+export type ButtonSide = 'left' | 'right';
+
+export interface ApprovalButton {
+  side: ButtonSide;
+  emphasis: ButtonEmphasis;
+  /** What the control does. High stays Review, then hold: that friction is not changed here. */
+  action: 'deny' | 'allow' | 'review' | 'keepPlanning' | 'approvePlan';
+}
+
+/**
+ * IDX-1185 PH-03 / PH-18: Deny (or Keep planning) is the secondary control on the left.
+ * Allow, Review, or Approve plan is the primary control on the right, for every risk.
+ */
+export function approvalButtons(kind: Risk | 'plan'): readonly [ApprovalButton, ApprovalButton] {
+  if (kind === 'plan') {
+    return [
+      { side: 'left', emphasis: 'secondary', action: 'keepPlanning' },
+      { side: 'right', emphasis: 'primary', action: 'approvePlan' },
+    ];
+  }
+  return [
+    { side: 'left', emphasis: 'secondary', action: 'deny' },
+    { side: 'right', emphasis: 'primary', action: kind === 'high' ? 'review' : 'allow' },
+  ];
+}
+
+/** IDX-1185 PH-21: the undo row. The count is whole seconds, tabular at the call site. */
+export function allowingRow(seconds: number): { line: string; undo: string; runNow: string } {
+  const s = Math.max(0, Math.ceil(seconds));
+  return { line: APPROVAL_FLOW.copy.allowing(s), undo: APPROVAL_FLOW.copy.undo, runNow: APPROVAL_FLOW.copy.sendNow };
+}
+
+/** IDX-1185 PH-20: the deny message the host already accepts (`session.answerPermission` `message`). */
+export function denyNoteMessage(note: string): string {
+  const text = note.trim();
+  if (!text) return PERMISSION_ANSWER.denyDefault;
+  const body = `${PERMISSION_ANSWER.denyReasonPrefix}\n${text}`;
+  return body.length > PERMISSION_ANSWER.messageMaxChars ? body.slice(0, PERMISSION_ANSWER.messageMaxChars) : body;
+}
+
+export interface QuestionChoice {
+  question: string;
+  /** True when the question allows more than one option. */
+  multi: boolean;
+  picked: readonly string[];
+  /** Free text from "Other answer". Empty when unused. */
+  other: string;
+}
+
+export type QuestionAnswer =
+  | { ok: true; decision: 'allow'; answers: Record<string, string | string[]> }
+  | { ok: false; reason: 'empty' | 'single-many' | 'blank-question' };
+
+/**
+ * IDX-1185 PH-17: one payload for a question card (multi-select and free text).
+ * Keys are the question text, matching `session.answerPermission` `answers`.
+ * Sends nothing by itself. An empty question is refused.
+ */
+export function answerQuestion(choices: readonly QuestionChoice[]): QuestionAnswer {
+  const answers: Record<string, string | string[]> = {};
+  for (const choice of choices) {
+    const question = choice.question.trim();
+    if (!question) return { ok: false, reason: 'blank-question' };
+    const other = choice.other.trim();
+    const picked = choice.picked.map((label) => label.trim()).filter((label) => label !== '');
+    if (choice.multi) {
+      const labels = other ? [...picked.filter((label) => label !== other), other] : picked;
+      if (labels.length === 0) return { ok: false, reason: 'empty' };
+      answers[question] = labels;
+    } else if (other) {
+      answers[question] = other;
+    } else if (picked.length === 1) {
+      answers[question] = picked[0]!;
+    } else if (picked.length === 0) {
+      return { ok: false, reason: 'empty' };
+    } else {
+      return { ok: false, reason: 'single-many' };
+    }
+  }
+  if (Object.keys(answers).length === 0) return { ok: false, reason: 'empty' };
+  return { ok: true, decision: 'allow', answers };
+}
+
+export interface BatchCandidate {
+  requestId: string;
+  sessionId: string;
+  risk: Risk;
+}
+
+/** IDX-1185 PH-19: only low-risk tool approvals go in Allow all. Medium and high stay on their own cards. */
+export function lowRiskBatch(items: readonly BatchCandidate[]): AllowSendLike[] {
+  return items.filter((item) => item.risk === 'low').map(({ requestId, sessionId }) => ({ requestId, sessionId }));
+}
+
+interface AllowSendLike { requestId: string; sessionId: string }
+
+/** IDX-1185 PH-54: "1 needs you" / "2 need you". The same words as `NEEDS_YOU.count`. */
+export function needsYouCount(n: number): string {
+  return NEEDS_YOU.count(n);
+}
+
+/** IDX-1185 PH-34: both phones say how much is used, and when the window resets. A missing figure stays "Unknown". */
+export function usageUsedLine(percent: number | null): string {
+  return percent === null ? PHONE_USAGE.copy.unknown : PHONE_USAGE.copy.used(percent);
+}
+
+/** "Resets 14:20" in local time, or null when the host gave no reset. */
+export function usageResetLine(resetsAt: number | null): string | null {
+  if (resetsAt === null || !Number.isFinite(resetsAt)) return null;
+  const d = new Date(resetsAt);
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return PHONE_USAGE.copy.resets(`${hh}:${mm}`);
+}

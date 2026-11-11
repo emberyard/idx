@@ -6,6 +6,7 @@ import { useFloating } from './floating';
 import { hintShortcut } from '../keys/hints';
 import { Kbd } from './Kbd';
 import { Portal } from './Portal';
+import { usePresence } from './presence';
 
 /**
  * ticket 204: a menu hands focus back to its button when it closes; after a mouse click that must not pop the button's
@@ -17,14 +18,29 @@ if (typeof window !== 'undefined') {
   window.addEventListener('keydown', () => { pointerLast = false; }, true);
 }
 
-/** `className` styles the anchor wrapper, e.g. `min-w-0` so a truncating trigger can shrink inside a flex row. */
+/**
+ * ticket 1175 (polish X10 / R8): tooltips warm up. When one closed less than `RENDERER.tooltipWarmMs` ago, the next opens at once, so moving the pointer
+ * along a toolbar waits for the first tooltip only. Module state: one clock for the whole window.
+ */
+let lastClosedAt = -Infinity;
+const warm = (): boolean => Date.now() - lastClosedAt < RENDERER.tooltipWarmMs;
+/** Test hook: forget the last close. */
+export function resetTooltipWarmth(): void { lastClosedAt = -Infinity; }
+
+/**
+ * ticket 1175 (polish X9): a tooltip is a floating layer like a menu: `popover` fill, a hairline, the menu shadow, radius sm (6), 13/18 text, the default
+ * Kbd tone. It used to be the inverted foreground colour, the brightest object on screen in dark. It fades out (120, ease in) instead of vanishing.
+ *
+ * `className` styles the anchor wrapper, e.g. `min-w-0` so a truncating trigger can shrink inside a flex row. */
+export const TOOLTIP_VARIANTS = ['label', 'label-key'] as const;
 export function Tooltip({ label, keys, side = 'top', className, children }: { label: string; keys?: string; side?: 'top' | 'bottom'; className?: string; children: ReactElement<Record<string, unknown>> }) {
   const [open, setOpen] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   const anchor = useRef<HTMLSpanElement>(null);
   const floating = useRef<HTMLDivElement>(null);
   const id = useId();
-  const pos = useFloating(anchor, floating, open, { side, align: 'center' });
+  const { mounted, closing } = usePresence(open);
+  const pos = useFloating(anchor, floating, mounted, { side, align: 'center' });
   useEffect(() => () => window.clearTimeout(timer.current), []);
   useEffect(() => {
     if (!open) return;
@@ -35,9 +51,15 @@ export function Tooltip({ label, keys, side = 'top', className, children }: { la
     window.addEventListener('pointerdown', onDown, true);
     return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('pointerdown', onDown, true); };
   }, [open]);
+  // Stamp the moment a tooltip stops being asked for (not when its fade ends): the next one reads "warm" from here.
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (wasOpen.current && !open) lastClosedAt = Date.now();
+    wasOpen.current = open;
+  }, [open]);
   const show = (delayed: boolean) => {
     window.clearTimeout(timer.current);
-    if (delayed) timer.current = window.setTimeout(() => setOpen(true), tuned('tooltipDelayMs'));
+    if (delayed && !warm()) timer.current = window.setTimeout(() => setOpen(true), tuned('tooltipDelayMs'));
     else setOpen(true);
   };
   const hide = () => {
@@ -47,17 +69,19 @@ export function Tooltip({ label, keys, side = 'top', className, children }: { la
   return (
     <span ref={anchor} className={cn('inline-flex', className)} onPointerEnter={() => show(true)} onPointerLeave={hide} onPointerDown={hide} onFocus={() => { if (!pointerLast) show(false); }} onBlur={hide} onClick={keys ? () => { hintShortcut(keys, label); } : undefined}>
       {cloneElement(children, { 'aria-describedby': open ? id : undefined })}
-      {open ? (
+      {mounted ? (
         <Portal>
           <div
             ref={floating}
             id={id}
             role="tooltip"
+            data-kit="tooltip" data-variant={keys ? 'label-key' : 'label'}
             style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, maxHeight: pos?.maxHeight, maxWidth: pos ? `min(var(--idx-size-tooltip-max), ${pos.maxWidth}px)` : undefined, visibility: pos ? 'visible' : 'hidden' }}
-            className="pointer-events-none fixed z-50 flex overflow-hidden animate-tooltip-in items-center gap-1.5 rounded-md bg-foreground px-2 py-1 text-xs text-background shadow-none"
+            data-closing={closing || undefined}
+            className="pointer-events-none fixed z-50 flex overflow-hidden animate-tooltip-in items-center gap-2 rounded-sm border border-border bg-popover px-2 py-1 text-meta text-foreground shadow-menu data-[closing]:animate-tooltip-out"
           >
             {label}
-            {keys ? <Kbd keys={keys} tone="on-inverse" /> : null}
+            {keys ? <Kbd keys={keys} /> : null}
           </div>
         </Portal>
       ) : null}

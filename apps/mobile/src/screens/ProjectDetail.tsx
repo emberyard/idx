@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ScrollView } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { RefreshControl, ScrollView } from 'react-native';
 import { chatsOf, projectRows, type Connection } from '@idx/phone-core';
 import { GLOSSARY } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import type { ChatResult } from '@idx/protocol/schemas';
 import { loadCards } from '../net';
 import { back, go, useApp } from '../store';
-import { Bar, Btn, EmptyState, Group, InfoRow, Row, Screen, SectionTitle, T, ago, statusWord } from '../ui';
+import { Bar, Group, Screen, SectionTitle, ago, statusWord } from '../ui';
+import { Button, EmptyState, InfoRow, Row, T } from '../kit';
 import { TYPE, SPACE, useTheme } from '../theme';
 import { statusLine } from './Projects';
 
@@ -26,13 +27,14 @@ export function ProjectDetail({ id, conn }: { id: string; conn?: Connection | un
   const row = useMemo(() => { const r = projectRows({ projects, sessions, attention }); return [...r.pinned, ...r.rest].find((x) => x.project.id === id); }, [projects, sessions, attention, id]);
   const chats = useMemo(() => chatsOf({ sessions }, id), [sessions, id]);
   const [results, setResults] = useState<ChatResult[]>([]);
-  useEffect(() => {
-    if (!conn) return;
-    let live = true;
+  const [refreshing, setRefreshing] = useState(false);
+  const load = useCallback(() => {
+    if (!conn) return Promise.resolve();
     void loadCards(conn);
-    void conn.call('session.results', {}).then((r) => { if (live) setResults(r.filter((x) => x.projectId === id).slice(0, PHONE_V2.projectResultsMax)); }).catch(() => undefined);
-    return () => { live = false; };
+    return conn.call('session.results', {}).then((r) => setResults(r.filter((x) => x.projectId === id).slice(0, PHONE_V2.projectResultsMax)), () => undefined);
   }, [conn, id]);
+  useEffect(() => { void load(); }, [load]);
+  const refresh = async () => { setRefreshing(true); await load(); setRefreshing(false); };
 
   if (!project) {
     return (
@@ -45,8 +47,9 @@ export function ProjectDetail({ id, conn }: { id: string; conn?: Connection | un
   return (
     <Screen testID="screen-project" edges={['top', 'left', 'right']}>
       <Bar title={project.name} subtitle={row ? statusLine(row, null) : undefined} onBack={back} />
-      <ScrollView testID="project-detail" contentContainerStyle={{ paddingTop: SPACE.md, paddingBottom: SPACE.xxl }}>
-        <Btn big kind="primary" label={P.newChat} onPress={() => go({ name: 'new-chat', projectId: id })} testID="project-new-chat" style={{ marginHorizontal: SPACE.lg }} />
+      <ScrollView testID="project-detail" contentContainerStyle={{ paddingTop: SPACE.md, paddingBottom: SPACE.xxl }}
+        refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['muted-foreground']} /> : undefined}>
+        <Button size="big" variant="primary" label={P.newChat} onPress={() => go({ name: 'new-chat', projectId: id })} testID="project-new-chat" style={{ marginHorizontal: SPACE.lg }} />
         <SectionTitle title={P.chats} count={chats.length} />
         {chats.length === 0 ? <T style={[TYPE.subhead, { color: c['muted-foreground'], marginHorizontal: SPACE.lg + SPACE.lg }]} testID="project-no-chats">{P.noChats}</T> : (
           <Group>

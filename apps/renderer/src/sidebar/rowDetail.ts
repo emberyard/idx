@@ -1,4 +1,5 @@
-import { GLOSSARY, MODELS, TAB_MODE_MARK, type PermissionModeId, permissionModeInfo } from '#config';
+import { GLOSSARY, MODELS, type PermissionModeId, permissionModeInfo, permissionModeDescription } from '#config';
+import { BYPASS_HELD, type SettableHeld } from '@idx/protocol/config-bypass';
 import type { Message, ModelInfo, Permission, Session } from '../host/rpc';
 import { isUnresolvedModelId, modelLabel } from '../composer/models';
 
@@ -39,20 +40,23 @@ export function rowDetail(session: Session, ctx: RowDetailContext): RowPart[] {
 }
 
 /** ticket 382: the one mode badge: its label, whether it is the red one (a mode that runs tools without asking), and its hover text. */
-export interface ModeBadgeInfo { label: string; danger: boolean; hint: string }
+export interface ModeBadgeInfo { /** The mode id, so the badge draws that mode's own icon and bars (ticket 1171). */ mode: PermissionModeId; label: string; danger: boolean; hint: string }
 
 /**
  * ticket 382 mode badge rule: a badge appears only where the mode CHANGES from its parent. A chat shows one only when it runs in a mode
  * other than the one its project starts new chats in (`inherited`); a project shows one only when it differs from what new chats start
  * in everywhere; "New chat" shows one only when that differs from the app default. So an inherited Bypass is said once, on the project
  * (or on New chat), never repeated on every row (ticket 330: never silent).
+ * ticket 1171: the one exception is the mode that never asks (Bypass). It is always badged, red, on its own chat row and project row even when
+ * inherited: it must never be missing from the row of the chat that is running in it.
  */
-export function modeBadge(mode: PermissionModeId | null | undefined, inherited: PermissionModeId): ModeBadgeInfo | null {
-  // ticket 755: Bypass is the composer chip only. Other modes still badge where they differ from the parent.
-  // Ask first is the quiet default. Naming it on every row that is safer than the project mode ate the title.
-  if (!mode || mode === 'ask' || mode === inherited || TAB_MODE_MARK.composerOnly.includes(mode)) return null;
+export function modeBadge(mode: PermissionModeId | null | undefined, inherited: PermissionModeId, held: readonly SettableHeld[] = BYPASS_HELD.defaultHeld): ModeBadgeInfo | null {
+  if (!mode) return null;
   const info = permissionModeInfo(mode);
-  return { label: GLOSSARY.chip.mode(info.label, mode), danger: info.dangerous, hint: `Permission mode: ${info.label}. ${info.description}` };
+  // Ask first is the quiet default. Naming it on every row that is safer than the project mode ate the title. A dangerous mode is never quiet.
+  if (!info.dangerous && (mode === 'ask' || mode === inherited)) return null;
+  const description = mode === 'bypass' ? permissionModeDescription('bypass', 'claude', held) : info.description;
+  return { mode, label: GLOSSARY.chip.mode(info.label, mode), danger: info.dangerous, hint: `Permission mode: ${info.label}. ${description}` };
 }
 
 /** Lower-case words without punctuation: "What we have..???" and "what we have" are the same words. */

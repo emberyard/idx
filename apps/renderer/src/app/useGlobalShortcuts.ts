@@ -4,14 +4,15 @@ import { openReport } from '../obs/obs';
 import { useShortcuts } from '../keys/shortcuts';
 import { useAskStop, useRequestStop } from '../composer/useRequestStop';
 import { useActions, useIdxStore } from '../store/context';
-import { ABOUT, CHAT_ACTIONS, CHAT_STOP, DATA_REMOVAL, DOCK_MENU, GUIDE, PANEL_MENU, PROJECT_MENU, RENDERER, OBSERVABILITY, WHATS_NEW } from '#config';
+import { ABOUT, CHAT_ACTIONS, CHAT_STOP, DATA_REMOVAL, DOCK_MENU, GUIDE, PANEL_MENU, PROJECT_MENU, LAYOUT, RENDERER, OBSERVABILITY, WHATS_NEW } from '#config';
 import { VIEW_WINDOW } from '@idx/protocol/config-desktop';
 import { placeTargets, runProjectRow } from '../shell/placeMenu';
 import { useClosingHelp } from '../chat/stopChat';
 import { openWhatsNew } from '../shell/WhatsNew';
 import { openYantraPicker } from '../yantra-import/YantraPicker';
 import { preload } from '../host/preload';
-import { adjacentChat, visibleChatIds } from '../sidebar/chatOrder';
+import { adjacentStop, walkOrder } from '../sidebar/chatOrder';
+import { clamp, defaultPanelWidth, panelBounds, panelPlacement, sidebarBounds, sidebarWidthFor } from '../shell/layout';
 import { waitingCount } from '../store/needsYou';
 import { selectActiveSessionId, stripOrder } from '../store/selectors';
 import { useOverlayStore } from '../ui/overlay';
@@ -31,6 +32,7 @@ import { TILES } from '@idx/protocol/config-tiles';
 import { runTileCommand } from '../store/tiles';
 import { usePanelPopOut } from '../panel/panelPopOut';
 import { useHistoryStep } from '../chat/useHistoryNav';
+import { focusMainSoon, focusWaitingCardSoon, stepRegion } from './regions';
 
 /**
  * ticket 53 / ticket 633: the area ⌘W and ⌘T act on: the focused element's, else the last area focused or clicked (a click on
@@ -115,13 +117,22 @@ export function useGlobalShortcuts() {
     window.addEventListener('keyup', up, true);
     return () => { off(); window.removeEventListener('keyup', up, true); };
   }, [store]);
-  /** ticket 339: previous/next chat in the order "This project" lists them (pinned, then recent, your own order first), wrapping at the ends. */
+  /** ticket 339 / 1183 (R2A2): previous/next chat in the order the sidebar shows: the Needs you group first, then "This project" (pinned, then recent), wrapping at the ends. */
+  const nudgeSize = (part: 'sidebar' | 'panel', dir: 1 | -1) => {
+    const st = store.getState();
+    const w = window.innerWidth;
+    const side = sidebarWidthFor(st.sizes.sidebar, w);
+    if (part === 'sidebar') { if (st.sidebarOpen && w >= LAYOUT.sidebar.narrowBelow) actions.resize('sidebar', clamp(side + dir * LAYOUT.handleNudge, sidebarBounds())); return; }
+    if (!st.rightPanel.open || panelPlacement(w) !== 'dock') return;
+    const b = panelBounds(w, st.sidebarOpen ? side : 0);
+    actions.resize('panel', clamp((st.sizes.panel ?? defaultPanelWidth(w, st.sidebarOpen ? side : 0)) + dir * LAYOUT.handleNudge, b));
+  };
   const cycleSession = (dir: 1 | -1) => {
     const st = store.getState();
-    const projectId = st.activeProjectId;
-    if (!projectId) return;
-    const id = adjacentChat(visibleChatIds(st, projectId, Date.now()), selectActiveSessionId(st), dir);
-    if (id) actions.selectSession(projectId, id);
+    const next = adjacentStop(walkOrder(st, st.activeProjectId, Date.now()), selectActiveSessionId(st), dir);
+    if (!next) return;
+    if (next.projectId === st.activeProjectId) actions.selectSession(next.projectId, next.sessionId);
+    else void actions.openChat(next.projectId, next.sessionId);
   };
   /** ticket 298: ⌥⇧⌘↑ / ⌥⇧⌘↓. The row keeps keyboard focus where it lands. */
   const moveSidebarRow = (to: 'up' | 'down') => {
@@ -178,7 +189,7 @@ export function useGlobalShortcuts() {
   useShortcuts({
     palette: () => actions.setPaletteOpen(true),
     'shortcuts.guide': () => openShortcutsGuide(focusGroupNow(store.getState())),
-    'attention.next': () => actions.jumpToNextAttention(),
+    'attention.next': () => { actions.jumpToNextAttention(); focusWaitingCardSoon(); },
     // A popped-out window is a pinned lens. Replacing its chat here is undone by the view staying in front, so the new chat goes to the project window.
     'chat.new': () => {
       const s = store.getState();
@@ -189,7 +200,10 @@ export function useGlobalShortcuts() {
         if (r.here) toast({ title: VIEW_WINDOW.newChatStays });
       });
     },
-    'projects.go': () => actions.openProjects(),
+    'projects.go': () => { actions.openProjects(); focusMainSoon(); }, // ticket 1183 (UX-61): the key moves focus into the view
+    'activity.go': () => { actions.openActivity(); focusMainSoon(); },
+    // ticket 1163: the Inbox (the Board's and Home's key; the Board route lands here too).
+    'inbox.go': () => { actions.openHome(); focusMainSoon(); },
     // ticket 461: a new item of the kind in focus (terminal, Browser tab), else a chat. The menu command and the key take this one path.
     'session.new': () => void actions.newInFocus(focusedPaneNow()),
     // ticket 109: an empty sandbox project, opened like any project.
@@ -235,6 +249,20 @@ export function useGlobalShortcuts() {
     'project.recentBack': () => cycleRecent(-1),
     'history.back': () => stepHistory(-1),
     'history.forward': () => stepHistory(1),
+    'session.pin': () => { // ticket 1183 (UX-62): ⌥⌘P pins or unpins the chat in front
+      const st = store.getState();
+      const id = selectActiveSessionId(st);
+      const s = id ? st.sessions[id] : undefined;
+      if (id && s) void actions.setPinned(id, !s.pinned);
+    },
+    'archive.go': () => actions.openArchive(),
+    // ticket 1183 (R2A2, UX-60): keyboard resizing without Tab stops on the handles.
+    'sidebar.wider': () => nudgeSize('sidebar', 1),
+    'sidebar.narrower': () => nudgeSize('sidebar', -1),
+    'panel.wider': () => nudgeSize('panel', 1),
+    'panel.narrower': () => nudgeSize('panel', -1),
+    'region.next': () => { stepRegion(1); },
+    'region.prev': () => { stepRegion(-1); },
     'session.prev': () => cycleSession(-1),
     'session.next': () => cycleSession(1),
     'project.switch': (i) => {
@@ -255,11 +283,22 @@ export function useGlobalShortcuts() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || e.metaKey || e.shiftKey || e.altKey || e.ctrlKey) return;
-      if (isEditable(e.target) || useOverlayStore.getState().count > 0) return;
+      // ticket 1165: in Settings, Esc goes back (SettingsView); it never stops a turn there.
+      if (isEditable(e.target) || useOverlayStore.getState().count > 0 || store.getState().view === 'settings') return;
       const id = selectActiveSessionId(store.getState());
-      if (id) requestStop(id); // ticket 221 / ticket 665: sends the queued messages as one, else asks first
+      if (id) requestStop(id); // Ticket 1183: queued messages go together; with nothing queued, stop only when "Stop with a single Esc" is on
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
+  // ticket 1183 (UX-59): F6 / Shift+F6 walk the areas (sidebar, chat, message box, panel). A bare function key is not a chord, so it has its own listener.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'F6' || e.metaKey || e.altKey || e.ctrlKey || useOverlayStore.getState().count > 0) return;
+      e.preventDefault();
+      stepRegion(e.shiftKey ? -1 : 1);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
 }

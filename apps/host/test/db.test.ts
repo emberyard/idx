@@ -102,7 +102,7 @@ describe('database', () => {
       expect(migrate(db)).toBe(migrations.length);
       expect(db.pragma('user_version', { simple: true })).toBe(migrations.length);
       // v29 (IDX-698) adds chat_snoozes and v30 (IDX-700) the search tables (chat_fts and its shadow tables, chat_fts_map, search_state; tested in chat-search-index.test.ts).
-      expect(tables(db).filter((t) => !/^chat_fts|^search_state$/.test(t))).toEqual([...oldTables, 'safety_prefs', 'chat_snoozes', 'project_cards', 'time_spans', 'time_state', 'job_history', 'release_events', 'found_folders', 'found_ignores', 'context_entries', 'chat_forks', 'usage_samples', 'compare_runs', 'compare_lanes', 'lessons', 'orch_children', 'frecency', 'page_annotations', 'background_jobs', 'context_snapshots', 'chat_copies', 'project_setup', 'worktree_setup_ran'].sort()); // v46 context_snapshots; v48 chat copies
+      expect(tables(db).filter((t) => !/^chat_fts|^search_state$/.test(t))).toEqual([...oldTables, 'safety_prefs', 'chat_snoozes', 'project_cards', 'time_spans', 'time_state', 'job_history', 'release_events', 'found_folders', 'found_ignores', 'context_entries', 'chat_forks', 'usage_samples', 'compare_runs', 'compare_lanes', 'lessons', 'orch_children', 'frecency', 'page_annotations', 'background_jobs', 'context_snapshots', 'chat_copies', 'project_setup', 'worktree_setup_ran', 'review_marks', 'review_comments', 'review_notes', 'ship_state'].sort()); // v46 context_snapshots; v48 chat copies; v54 review, v55 ship state (IDX-1166)
       // v27 (IDX-655) adds nullable deleted_at / origin_project_name; every older value is unchanged. v28 (IDX-653) adds last_activity_at (stripped).
       expect(withoutLater(rowsOf(db, oldTables))).toEqual({ ...before,
         projects: (before['projects'] as object[]).map((r) => ({ ...r, deleted_at: null })),
@@ -192,7 +192,7 @@ describe('database', () => {
     const cols = (t: string): string[] => (db.prepare(`PRAGMA table_info(${t})`).all() as Array<{ name: string }>).map((c) => c.name);
     // IDX-62 (v7), IDX-63 (v8), IDX-68 accounts (v9), IDX-65 browser views (v10), IDX-76 preview (v11), IDX-77 handoff (v12)
     // IDX-110 quick (v13), IDX-174 archive reason (v14) and IDX-180 title source (v15) land, in that order.
-    expect(migrations.length).toBe(53); // v53 smart titles; v52 dsh kind; v51 OpenCode kind; v50 Kimi kind; v49 job process group; v48 chat copies
+    expect(migrations.length).toBe(56); // v56 codex kind (IDX-1167); v55 ship state (IDX-1166 lane C); v54 review marks, comments and notes (IDX-1166); v53 smart titles; v52 dsh kind; v51 OpenCode kind; v50 Kimi kind; v49 job process group; v48 chat copies
     expect(cols('time_spans')).toEqual(expect.arrayContaining(['kind', 'start_ts', 'end_ts', 'hb_ts', 'basis', 'cause', 'end_cause', 'closed_by_restart'])); // IDX-732 (v33)
     expect(cols('job_history')).toEqual(expect.arrayContaining(['kind', 'start_ts', 'end_ts', 'outcome', 'stuck', 'closed_by_restart'])); // IDX-732 P5 (v34)
     expect(cols('messages')).toContain('delivered'); // IDX-739 (v35)

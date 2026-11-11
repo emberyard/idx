@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 
 const ROOT = new URL('../../../', import.meta.url).pathname;
 const lib = (await import(new URL('../../../scripts/ci/classify-changes.mjs', import.meta.url).href)) as any;
+const guardMap = (await import(new URL('../../../scripts/ci/guard-map.mjs', import.meta.url).href) as any).loadGuardMap(new URL('../../../', import.meta.url).pathname);
 const release = (await import(new URL('../../../scripts/release/release.mjs', import.meta.url).href)) as any;
 const workflow = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');
 
@@ -140,18 +141,18 @@ describe('classify-changes lanes (IDX-844)', () => {
     const run = (args: string[]) => spawnSync('node', [join(ROOT, 'scripts/ci/classify-changes.mjs'), ...args], { encoding: 'utf8' });
     const ok = run(['--branch', BRANCH, '--title', TITLE, '--same-repo', 'true', '--name-status', join(dir, 'ns.txt'), '--diff', join(dir, 'd.txt')]);
     expect(ok.status).toBe(0);
-    expect(ok.stdout).toMatch(/^lane=release-bump\nheavy=false\nfast=true\nlight=false\nregression=false\npackages=\ndependents=\nreason=.+\n$/);
+    expect(ok.stdout).toMatch(/^lane=release-bump\nheavy=false\nfast=true\nlight=false\nrenderer=false\nregression=false\npackages=\ndependents=\nguards=\nreason=.+\n$/);
     const bad = run(['--branch', BRANCH, '--title', TITLE, '--same-repo', 'true', '--name-status', join(dir, 'missing.txt'), '--diff', join(dir, 'd.txt')]);
     expect(bad.stdout).toMatch(/^lane=full\nheavy=true\nfast=false\n/);
     const none = run([]);
-    expect(none.stdout).toMatch(/^lane=full\nheavy=true\nfast=false\nlight=false\nregression=false\n/);
+    expect(none.stdout).toMatch(/^lane=full\nheavy=true\nfast=false\nlight=false\nrenderer=false\nregression=false\n/);
   });
 });
 
 describe('classify-changes dev lane (IDX-1113)', () => {
   const devPr = (files: string[], extra: Record<string, unknown> = {}) => lib.classify({
     branch: 'feat/IDX-1113-something', title: 'IDX-1113 Something', base: 'dev', sameRepo: true,
-    nameStatus: files.map((f) => `M\t${f}`).join('\n') + '\n', diff: '', ...extra,
+    nameStatus: files.map((f) => `M\t${f}`).join('\n') + '\n', diff: '', guardMap, ...extra,
   });
   it('a package-only pull request into dev is the light lane', () => {
     const r = devPr(['packages/protocol/src/config.ts', 'apps/desktop/src/main/index.ts']);
@@ -159,10 +160,46 @@ describe('classify-changes dev lane (IDX-1113)', () => {
     expect(r.packages).toBe('@idx/desktop,@idx/protocol');
     expect(r.dependents).toBe('');
   });
+  it('renderer=true only when the renderer is in the test list, not when it is only a dependent (IDX-1169)', () => {
+    expect(devPr(['apps/renderer/src/App.tsx', 'packages/tokens/src/index.ts']).renderer).toBe(true);
+    expect(devPr(['apps/desktop/src/main/index.ts']).renderer).toBe(false);
+    const dep = devPr(['packages/protocol/src/config.ts'], { deps: { '@idx/renderer': ['@idx/protocol'] } });
+    expect(dep.dependents).toBe('@idx/renderer');
+    expect(dep.renderer).toBe(false);
+    expect(lib.formatOutput(devPr(['apps/renderer/src/App.tsx']))).toMatch(/\nlight=true\nrenderer=true\nregression=false\n/);
+    expect(devPr(['pnpm-lock.yaml']).renderer ?? false).toBe(false);
+  });
+  it('a host-only change also runs the renderer guards that scan host source (IDX-1188: the IDX-1166 hole)', () => {
+    const r = devPr(['apps/host/src/review/revert.ts']);
+    expect(r.packages).toBe('@idx/host');
+    expect(r.renderer).toBe(false);
+    expect(r.guards.split(',')).toEqual(expect.arrayContaining(['apps/renderer/src/lib/constantsLint.test.ts', 'apps/renderer/src/accounts/capabilities.test.tsx']));
+    expect(r.guards).not.toContain('apps/host/test/accounts.test.ts'); // host's own suite already runs
+    expect(lib.formatOutput(r)).toMatch(/\nguards=apps\/[^\n]*constantsLint\.test\.ts[^\n]*\nreason=/);
+  });
+  it('a renderer change does not name the renderer guards again, but names the protocol ones that read it', () => {
+    const r = devPr(['apps/renderer/src/App.tsx']);
+    expect(r.renderer).toBe(true);
+    expect(r.guards).not.toContain('apps/renderer/');
+    expect(r.guards).toContain('packages/protocol/test/personal-strings.test.ts');
+  });
+  it('a change names only the guards that scan it, and no guard map is doubt: the full lane', () => {
+    expect(devPr(['packages/adapter-kimi/src/index.ts']).guards.split(',')).not.toContain('apps/renderer/src/lib/constantsLint.test.ts');
+    expect(devPr(['packages/adapter-kimi/src/index.ts']).guards.split(',')).toContain('packages/protocol/test/personal-strings.test.ts'); // it scans every package
+    const noMap = devPr(['apps/host/src/a.ts'], { guardMap: null });
+    expect(noMap).toMatchObject({ lane: 'full', heavy: true });
+  });
   it('dependents are typechecked, not added to the test list', () => {
     const r = devPr(['packages/protocol/src/config.ts'], { deps: { '@idx/renderer': ['@idx/protocol'], '@idx/desktop': ['@idx/host'] } });
     expect(r.packages).toBe('@idx/protocol');
     expect(r.dependents).toBe('@idx/renderer');
+  });
+  it('a protocol or phone-core change also tests the phone apps that read it, not the other dependents (IDX-1188)', () => {
+    const deps = { '@idx/phone': ['@idx/protocol'], '@idx/mobile': ['@idx/phone-core'], '@idx/phone-core': ['@idx/protocol'], '@idx/renderer': ['@idx/protocol'], '@idx/desktop': ['@idx/host'] };
+    const r = devPr(['packages/protocol/src/config-review.ts'], { deps });
+    expect(r.packages).toBe('@idx/mobile,@idx/phone,@idx/phone-core,@idx/protocol');
+    expect(r.dependents).toBe('@idx/renderer');
+    expect(devPr(['apps/host/src/a.ts'], { deps }).packages).toBe('@idx/host');
   });
   it('a lockfile or a workflow file on a dev pull request stays full', () => {
     expect(devPr(['packages/protocol/src/config.ts', 'pnpm-lock.yaml']).lane).toBe('full');
@@ -189,7 +226,7 @@ describe('ci.yml gate script (IDX-844)', () => {
     return body.split('\n').map((l) => l.replace(/^ {10}/, '')).join('\n');
   })();
   const results = ['success', 'failure', 'cancelled', 'skipped'];
-  const run = (env: Record<string, string>) => spawnSync('bash', ['-ec', gate], { env: { PATH: process.env.PATH ?? '', LIGHT: 'false', REGRESSION: 'false', LIGHT_JOB: 'skipped', PROMO: 'skipped', ...env }, encoding: 'utf8' }).status;
+  const run = (env: Record<string, string>) => spawnSync('bash', ['-ec', gate], { env: { PATH: process.env.PATH ?? '', LIGHT: 'false', RLIGHT: 'false', GUARDS: '', REGRESSION: 'false', LIGHT_JOB: 'skipped', RLIGHT_JOB: 'skipped', GUARDS_JOB: 'skipped', PROMO: 'skipped', ...env }, encoding: 'utf8' }).status;
   const pass = (e: Record<string, string>) => run(e) === 0;
 
   it('passes in exactly four shapes and fails every other combination', () => {
@@ -228,6 +265,21 @@ describe('ci.yml gate script (IDX-844)', () => {
     expect(pass({ ...light, LIGHT_JOB: 'success' })).toBe(true);
     expect(pass({ ...light, LIGHT_JOB: 'failure' })).toBe(false);
     expect(pass({ ...light, LIGHT_JOB: 'skipped' })).toBe(false);
+    // IDX-1169: with the renderer in the light test list, every shard job must have succeeded too.
+    const lightR = { ...light, LIGHT_JOB: 'success', RLIGHT: 'true' };
+    expect(pass({ ...lightR, RLIGHT_JOB: 'success' })).toBe(true);
+    for (const r of ['failure', 'cancelled', 'skipped', '']) expect(pass({ ...lightR, RLIGHT_JOB: r })).toBe(false);
+    expect(pass({ ...light, LIGHT_JOB: 'success', RLIGHT: 'false', RLIGHT_JOB: 'success' })).toBe(false); // ran when not asked for: contradictory
+    expect(pass({ ...light, LIGHT_JOB: 'success', RLIGHT: 'false', RLIGHT_JOB: 'skipped' })).toBe(true);
+    // IDX-1188: the cross-package guard job must succeed exactly when the classifier named guards
+    const lightG = { ...light, LIGHT_JOB: 'success', RLIGHT: 'false', RLIGHT_JOB: 'skipped', GUARDS: 'apps/renderer/src/lib/constantsLint.test.ts' };
+    expect(pass({ ...lightG, GUARDS_JOB: 'success' })).toBe(true);
+    for (const r of ['failure', 'cancelled', 'skipped', '']) expect(pass({ ...lightG, GUARDS_JOB: r })).toBe(false);
+    expect(pass({ ...lightG, GUARDS: '', GUARDS_JOB: 'success' })).toBe(false);
+    expect(pass({ ...lightG, GUARDS: '', GUARDS_JOB: 'skipped' })).toBe(true);
+    expect(pass({ CHANGES: 'success', HEAVY: 'true', FAST: 'false', CHECK: 'success', RENDER: 'success', FAST_JOB: 'skipped', GUARDS_JOB: 'success' })).toBe(false);
+    // a renderer shard job that ran on any other lane is not a valid shape
+    expect(pass({ CHANGES: 'success', HEAVY: 'true', FAST: 'false', CHECK: 'success', RENDER: 'success', FAST_JOB: 'skipped', RLIGHT_JOB: 'success' })).toBe(false);
     const promo = { CHANGES: 'success', HEAVY: 'true', FAST: 'false', LIGHT: 'false', REGRESSION: 'true', CHECK: 'success', RENDER: 'success', FAST_JOB: 'skipped', LIGHT_JOB: 'skipped' };
     expect(pass({ ...promo, PROMO: 'success' })).toBe(true);
     expect(pass({ ...promo, PROMO: 'skipped' })).toBe(false);
@@ -238,15 +290,30 @@ describe('ci.yml gate script (IDX-844)', () => {
 describe('ci.yml wiring (IDX-844)', () => {
   it('the fast job needs changes, runs only on fast=true, and gate needs it', () => {
     expect(workflow).toMatch(/\n  release-bump-fast:\n    needs: \[changes\]\n    if: needs\.changes\.result == 'success' && needs\.changes\.outputs\.fast == 'true'\n/);
-    expect(workflow).toMatch(/\n  gate:\n    needs: \[changes, check, renderer-test, release-bump-fast, light, promotion-regression\]\n/);
+    expect(workflow).toMatch(/\n  gate:\n    needs: \[changes, check, renderer-test, release-bump-fast, light, renderer-test-light, guards, promotion-regression\]\n/);
     expect(workflow).toContain("needs.changes.outputs.light == 'true'");
+    // IDX-1169: the light lane's renderer tests are sharded 4 ways like the full lane's, and run only when asked for.
+    expect(workflow).toMatch(/\n  renderer-test-light:\n    needs: \[changes\]\n    if: needs\.changes\.result == 'success' && needs\.changes\.outputs\.light == 'true' && needs\.changes\.outputs\.renderer == 'true'\n/);
+    expect(workflow).toMatch(/\n  guards:\n    needs: \[changes\]\n    if: needs\.changes\.result == 'success' && needs\.changes\.outputs\.light == 'true' && needs\.changes\.outputs\.guards != ''\n/);
+    expect(workflow).toContain('node scripts/ci/run-guards.mjs "$GUARDS"');
+    expect(workflow.split('vitest run --shard=${{ matrix.shard }}/4').length - 1).toBe(2);
     expect(workflow).toContain('node scripts/ci/promotion-check.mjs');
     expect(workflow).not.toContain('regression.sh');
   });
 
+  it('the light job tests before it builds, as the full lane does (IDX-1174: the desktop build rewrites the notices file for Linux)', () => {
+    const light = workflow.slice(workflow.indexOf('\n  light:'), workflow.indexOf('\n  renderer-test-light:'));
+    const test = light.indexOf('"${test_args[@]}" test');
+    const build = light.indexOf('"${with_deps[@]}" build');
+    expect(test).toBeGreaterThan(0);
+    expect(build).toBeGreaterThan(test);
+    const full = workflow.slice(workflow.indexOf('\n  check:'), workflow.indexOf('\n  renderer-test:'));
+    expect(full.indexOf('run: pnpm build')).toBeGreaterThan(full.indexOf('--filter \'!@idx/renderer\' test'));
+  });
+
   it('heavy jobs still run whenever changes did not succeed or said heavy', () => {
     const cond = "if: always() && (needs.changes.result != 'success' || needs.changes.outputs.heavy == 'true')";
-    expect(workflow.split(cond).length - 1).toBe(2);
+    expect(workflow.split(cond).length - 1).toBe(3); // check, renderer-test, and the non-blocking appearance job (IDX-1154)
   });
 
   it('the changes job calls the classifier and exports heavy and fast', () => {

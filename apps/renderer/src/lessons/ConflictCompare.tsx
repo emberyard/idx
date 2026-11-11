@@ -1,6 +1,6 @@
 import { LESSONS } from '#config';
 import type { Lesson, LessonConflict } from '../host/rpc';
-import { Segmented } from '../ui';
+import { Card, Segmented } from '../ui';
 
 const C = LESSONS.copy.contradiction;
 export type ConflictChoice = 'supersede' | 'keep';
@@ -9,13 +9,13 @@ const reasonOf = (c: LessonConflict): string => (c.kind === 'words' && c.words ?
 
 function Side({ heading, title, symptom, fix, note }: { heading: string; title: string; symptom: string; fix: string; note?: string }) {
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-1 rounded-lg border border-border p-2 text-sm">
+    <Card size="sm" className="flex min-w-0 flex-1 flex-col gap-1 type-ui">
       <span className="text-xs font-medium text-muted-foreground">{heading}</span>
       <span className="break-words font-medium">{title}</span>
       <p className="whitespace-pre-wrap break-words text-muted-foreground">{symptom}</p>
       <p className="whitespace-pre-wrap break-words">{fix}</p>
       {note ? <span className="text-xs text-muted-foreground">{note}</span> : null}
-    </div>
+    </Card>
   );
 }
 
@@ -31,7 +31,7 @@ export function ConflictCompare({ draft, conflicts, choices, onChoose }: {
 }) {
   return (
     <div data-conflicts className="flex flex-col gap-3">
-      <h3 className="text-sm font-medium">{C.heading}</h3>
+      <h3 className="card-title">{C.heading}</h3>
       <p className="text-xs text-muted-foreground">{C.explain}</p>
       {conflicts.map((c) => (
         <div key={c.lesson.id} data-conflict={c.lesson.id} data-choice={choices[c.lesson.id] ?? 'keep'} className="flex flex-col gap-2">

@@ -103,18 +103,16 @@ describe('ticket 282 in Settings ▸ Accounts', () => {
     return { ...view, client };
   }
 
-  it('the strip lists every account with billing and headroom, above the groups', async () => {
+  it('the strip of accounts is gone: the CLI cards below carry each account (ticket 1183 r2)', async () => {
     setup();
-    const strip = await screen.findByTestId('glance-strip');
-    expect(strip).toHaveTextContent(I.glance.heading);
-    expect(within(strip.querySelector('[data-glance="main"]') as HTMLElement).getByTestId('glance-headroom')).toHaveTextContent('79% of week left');
-    expect(strip.querySelector('[data-glance="key"]')).toHaveTextContent('Pay per token');
-    expect(strip.querySelectorAll('li')).toHaveLength(3);
+    await screen.findAllByRole('region');
+    expect(screen.queryByTestId('glance-strip')).toBeNull();
   });
 
   it('Info opens the panel with the plain rows; the identity is masked until shown; the note is saved on leaving the field', async () => {
     const { user, client } = setup();
-    await user.click(await screen.findByRole('button', { name: 'Info Main' }));
+    await user.click(await screen.findByRole('button', { name: 'Main: more' }));
+    await user.click(await screen.findByRole('menuitem', { name: /^Info/ }));
     const panel = await screen.findByTestId('account-info');
     await waitFor(() => expect(panel).toHaveTextContent('Claude Code 2.1.295'));
     expect(within(panel).getByTestId('info-identity')).toHaveTextContent('mar…@northwind.example');

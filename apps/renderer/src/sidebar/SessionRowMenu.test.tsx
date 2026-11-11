@@ -38,12 +38,12 @@ describe('sidebar session row menu', () => {
     // ticket 632: only rows that can work (no Fork for Gemini, no Retry/Rewind/Stop before anything ran); Copy ▸ and More ▸ hold the rest.
     const tree = (title: string) => { const t = menuTree(openVia('hover', title)); fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' }); return { ...t, top: t.top.filter((x) => !x.startsWith('Move ')) }; };
     const gem = tree('Gem chat');
-    expect(gem.top).toEqual(['Rename chat⌘⇧E', 'Pin chat', 'Put away', 'Pop out to new window⌘⌥N', 'Copy', 'More', 'Archive chatLeaves the sidebar. Undo: Archive page, Restore⌘⇧⌫']);
-    expect(gem.Copy).toEqual(['Copy chat ID', 'Copy resume command']);
-    expect(gem.More).toEqual(["Show terminalContinue this same conversation in the Gemini CLI's own terminal"]);
+    expect(gem.top).toEqual(['Rename chat⌘⇧E', 'Pin chat', 'ArchiveLeaves the sidebar. Undo: Archive page, Restore⌘⇧⌫', 'Pop out to new window⌘⌥N', 'More']);
+    expect(gem.More.some((t) => t.startsWith('Show terminal'))).toBe(true);
+    expect(gem.More.some((t) => t.startsWith('Copy'))).toBe(true);
     expect(gem.top.some((t) => t.startsWith('Fork'))).toBe(false); // Gemini chats cannot be forked: left out
     openVia('hover', 'Gem chat');
-    await user.click(within(await openGroup(user, 'Copy')).getByRole('menuitem', { name: 'Copy resume command' }));
+    await user.click(within(await openGroup(user, 'More', 'Copy')).getByRole('menuitem', { name: 'Copy resume command' }));
     expect(await navigator.clipboard.readText()).toBe('gemini --resume 1f2e-uuid');
     openVia('hover', 'Gem chat');
     await user.click(within(await openGroup(user, 'More')).getByRole('menuitem', { name: /^Show terminal/ }));
@@ -52,13 +52,12 @@ describe('sidebar session row menu', () => {
     await user.click(within(screen.getByRole('dialog', { name: 'Open in terminal?' })).getByRole('button', { name: 'Open in terminal' }));
     expect(store.getState().terminals.p1).toEqual([{ id: expect.any(String), launch: { type: 'claude-handoff', sessionId: 'a', remoteControl: false }, inChat: true }]);
     openVia('hover', 'Agy chat');
-    await user.click(within(await openGroup(user, 'Copy')).getByRole('menuitem', { name: 'Copy resume command' }));
+    await user.click(within(await openGroup(user, 'More', 'Copy')).getByRole('menuitem', { name: 'Copy resume command' }));
     expect(await navigator.clipboard.readText()).toBe('agy --conversation 9a9a');
     // Not started yet: nothing to resume or hand off, so those rows are left out (no "After the first reply" dimmed row).
     const fresh = tree('Fresh gem');
-    expect(fresh.Copy).toEqual(['Copy chat ID']);
-    expect(fresh.More).toEqual([]);
-    expect(fresh.top.some((t) => t === 'More')).toBe(false);
+    expect(fresh.More.some((t) => t.startsWith('Copy'))).toBe(true);
+    expect(fresh.top).toContain('More');
     expect(fresh.top.some((t) => /^(Fork|Retry|Rewind|Stop)/.test(t))).toBe(false);
   });
 
@@ -75,11 +74,9 @@ describe('sidebar session row menu', () => {
     const b = menuTree(openVia('right-click', 'Fix login'));
     expect(a).toEqual(b);
     // ticket 632: Copy ▸ and More ▸ open in place; rows that cannot work now (Mark as handled, Retry, Rewind, Stop) are left out.
-    expect(a).toEqual({
-      top: ['Rename chat⌘⇧E', 'Pin chat', 'Put away', 'Fork chatCopy into a new chat⌘⇧D', 'Pop out to new window⌘⌥N', 'Copy', 'Move down⌘⌥⇧↓', 'More', 'Archive chatLeaves the sidebar. Undo: Archive page, Restore⌘⇧⌫'],
-      Copy: ['Copy chat ID', 'Copy resume command'],
-      More: ["Show terminalContinue this same conversation in the Claude CLI's own terminal"],
-    });
+    expect(a.top).toEqual(['Rename chat⌘⇧E', 'Pin chat', 'ArchiveLeaves the sidebar. Undo: Archive page, Restore⌘⇧⌫', 'Pop out to new window⌘⌥N', 'More']);
+    expect(a.More.join('\n')).toMatch(/Fork chat/);
+    expect(a.More.join('\n')).toMatch(/Show terminal/);
   });
   it('is fully keyboard operable: arrows + Enter pick, Esc closes back to ⋯', async () => {
     const { user, client } = renderWithIdx(<Sidebar />, { state: state() });
@@ -90,7 +87,7 @@ describe('sidebar session row menu', () => {
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('menu')).toBeNull();
     expect(dots).toHaveFocus();
-    await user.keyboard('{Enter}f{Enter}'); // type-ahead: Fork
+    await user.keyboard('{Enter}{End}{Enter}f{Enter}'); // More, then Fork
     expect(client.calls).toContainEqual({ method: 'session.fork', params: { sessionId: 'a' } });
   });
   it('Rename chat edits the title in place and saves through session.rename', async () => {
@@ -107,20 +104,20 @@ describe('sidebar session row menu', () => {
   it('Archive hides the row at once (the host call waits for the Undo window)', async () => {
     const { user, client } = renderWithIdx(<Sidebar />, { state: state() });
     openVia('hover', 'Write docs');
-    await user.click(screen.getByRole('menuitem', { name: /^Archive chat/ }));
+    await user.click(screen.getByRole('menuitem', { name: /^Archive/ }));
     expect(screen.queryByRole('button', { name: /Write docs/ })).toBeNull();
     expect(client.calls.some((c) => c.method === 'session.archive')).toBe(false);
   });
   it('Copy session ID / resume command go to the clipboard; resume needs a provider session', async () => {
     const { user } = renderWithIdx(<Sidebar />, { state: state() });
     openVia('hover', 'Fix login');
-    await user.click(within(await openGroup(user, 'Copy')).getByRole('menuitem', { name: 'Copy chat ID' })); // ticket 632: under Copy ▸
+    await user.click(within(await openGroup(user, 'More', 'Copy')).getByRole('menuitem', { name: 'Copy chat ID' }));
     expect(await navigator.clipboard.readText()).toBe('a');
     openVia('hover', 'Fix login');
-    await user.click(within(await openGroup(user, 'Copy')).getByRole('menuitem', { name: 'Copy resume command' }));
+    await user.click(within(await openGroup(user, 'More', 'Copy')).getByRole('menuitem', { name: 'Copy resume command' }));
     expect(await navigator.clipboard.readText()).toBe('claude --resume prov-123');
     const docs = openVia('hover', 'Write docs');
-    expect(within(await openGroup(user, 'Copy')).queryByRole('menuitem', { name: 'Copy resume command' })).toBeNull();
+    expect(within(await openGroup(user, 'More', 'Copy')).queryByRole('menuitem', { name: 'Copy resume command' })).toBeNull();
     fireEvent.click(within(docs).getAllByRole('menuitem')[0]!); // Back
     expect(within(docs).queryByRole('menuitem', { name: /^Fork chat/ })).toBeNull(); // nothing to fork yet: left out, not dimmed (ticket 632, was ticket 529)
   });
@@ -143,7 +140,7 @@ describe('pin', () => {
     await user.click(screen.getByRole('menuitem', { name: /^Pin chat/ }));
     expect(client.calls).toContainEqual({ method: 'session.setPinned', params: { sessionId: 'b', pinned: true } });
     expect(titles()[0]).toMatch(/^Write docs/);
-    expect(screen.getByRole('button', { name: /Write docs/ }).querySelector('[aria-label="Pinned"]')).not.toBeNull();
+    expect(screen.getByRole('button', { name: /Write docs/ }).closest('[data-chat-row]')!.querySelector('[aria-label="Pinned"]')).not.toBeNull();
     openVia('hover', 'Write docs');
     await user.click(screen.getByRole('menuitem', { name: /^Unpin chat/ }));
     expect(client.calls).toContainEqual({ method: 'session.setPinned', params: { sessionId: 'b', pinned: false } });

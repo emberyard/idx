@@ -1,14 +1,14 @@
-import { ACCOUNT_DIAGNOSE, ACCOUNT_KINDS, ACCOUNT_KIND_INFO, ACCOUNT_WIZARD, GOOGLE_ROUTES, googleRoute, ACCOUNTS, AGENT_CHOICE_LABEL, AGY_CHAT, ANTIGRAVITY, CAPABILITY_COPY, DEFAULT_PROFILE_ID, LIST_CAPS, PRODUCT_NAME, type AccountKindId, type AgentChoice } from '#config';
+import { CLI_READINESS, ACCOUNT_DIAGNOSE, ACCOUNT_KINDS, ACCOUNT_KIND_INFO, ACCOUNT_WIZARD, GOOGLE_ROUTES, googleRoute, ACCOUNTS, AGENT_CHOICE_LABEL, AGY_CHAT, ANTIGRAVITY, CAPABILITY_COPY, DEFAULT_PROFILE_ID, LIST_CAPS, PRODUCT_NAME, type AccountKindId } from '#config';
 import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
 import { BrandIcon } from '../ui/BrandIcon';
-import { ChevronDown, Pencil, Plus } from 'lucide-react';
-import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { Check, Circle, Ellipsis, Plus, TriangleAlert, CircleAlert } from 'lucide-react';
+import { createContext, type FormEvent, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { AccountConfig, AccountDiagnosis, AccountStatus, Profile } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useActions, useClient, useIdx } from '../store/context';
 import { isMetered, kindInfo } from '../store/profiles';
 import { usePrefs } from '../theme/prefs';
-import { Badge, Button, Dialog, DropdownMenu, Fold, IconButton, InlineCode, Input, Segmented, Switch, Tooltip, toast } from '../ui';
+import { Badge, Button, Check as CheckField, Dialog, DropdownMenu, Fold, IconButton, InlineCode, Input, Segmented, Switch, TextLink, toast, Tooltip, type MenuEntry } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { preload } from '../host/preload';
 import { AccountIcon, LocalBadge, MeteredBadge, StatusLine, UsageMeter, accountKind, stateLabel } from '../accounts/parts';
@@ -23,8 +23,8 @@ import { CapabilityFold, UsageArea } from '../accounts/capabilities';
 import { AccountFolder, RetiredFolders } from '../accounts/AccountFolder';
 import { dropSignInsExcept, startSignIn, useSignIn } from '../accounts/signin';
 import { ProfileEnvEditor } from './ProfileEnv';
-import { ResetSavedKeys, SecretsNote, canSaveIn, useSecretsStatus } from './GeminiSignIn';
-import { Card } from './parts';
+import { SecretsNote, canSaveIn, useSecretsStatus } from './GeminiSignIn';
+import { useCliReadiness } from '../home/cliReadinessStore';
 import { ListFilter, NoMatches, ShowAllButton, useCappedList } from '../ui/ListControls';
 
 type Field = { key: keyof AccountConfig; label: string; placeholder?: string; secret?: boolean; advanced?: boolean; hint?: string; existingOnly?: boolean };
@@ -36,6 +36,7 @@ const FIELDS: Record<AccountKindId, Field[]> = {
   'grok-default': [],
   'cursor-default': [],
   'kimi-default': [],
+  'codex-default': [],
   'opencode-default': [],
   'antigravity-default': [],
   // ticket 275: only reminders (nothing here changes how agy runs); its own folder is made by the host.
@@ -182,9 +183,9 @@ function ConfigFields({ kind, values, saved, onChange, accountId }: {
       {kind === 'claude-custom' ? <CustomEndpointFields values={values} saved={saved} onChange={onChange} accountId={accountId} /> : null}
       {GOOGLE_ROUTES.licenceKinds.includes(kind) ? <LicenceField values={values} saved={saved} onChange={onChange} /> : null}
       {hasAdvanced && !advanced ? (
-        <button type="button" className="inline-flex h-control-xs items-center self-start text-xs text-muted-foreground underline decoration-muted-foreground/50 underline-offset-2" onClick={() => setAdvanced(true)}>
+        <TextLink className="inline-flex h-control-xs items-center self-start" onClick={() => setAdvanced(true)}>
           Advanced…
-        </button>
+        </TextLink>
       ) : null}
     </div>
   );
@@ -195,7 +196,7 @@ function LicenceField({ values, saved, onChange }: { values: Record<string, stri
   const on = (values[GOOGLE_ROUTES.licenceKey] ?? saved?.[GOOGLE_ROUTES.licenceKey as keyof AccountConfig] ?? '') === GOOGLE_ROUTES.licenceValue;
   return (
     <label data-testid="licence-field" className="flex cursor-pointer items-start gap-2 text-xs">
-      <input type="checkbox" className="mt-0.5 accent-primary" checked={on} aria-label={GOOGLE_ROUTES.copy.licenceLabel}
+      <CheckField className="mt-0.5" checked={on} aria-label={GOOGLE_ROUTES.copy.licenceLabel}
         onChange={(e) => onChange(GOOGLE_ROUTES.licenceKey, e.target.checked ? GOOGLE_ROUTES.licenceValue : '')} />
       <span className="flex flex-col gap-0.5"><span className="text-foreground">{GOOGLE_ROUTES.copy.licenceLabel}</span><span className="text-muted-foreground">{GOOGLE_ROUTES.copy.licenceHint}</span></span>
     </label>
@@ -269,16 +270,16 @@ function CustomEndpointFields({ values, saved, onChange, accountId }: {
           options={CUSTOM.copy.headers.map(([value, label, hint]) => ({ value, label, hint }))} />
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" size="xs" variant="outline" disabled={check.busy} onClick={run}>{check.busy ? 'Checking…' : 'Check'}</Button>
+        <Button type="button" size="sm" variant="secondary" disabled={check.busy} onClick={run}>{check.busy ? 'Checking…' : 'Check'}</Button>
         {check.text ? (
-          <span role="status" data-testid="endpoint-check" data-ok={check.ok || undefined} className={cn('text-xs', check.ok ? 'text-success-foreground' : 'text-warning-foreground')}>{check.text}</span>
+          <span role="status" data-testid="endpoint-check" data-ok={check.ok || undefined} className={cn('text-xs', check.ok ? 'text-ok-text' : 'text-muted-foreground')}>{check.text}</span>
         ) : null}
       </div>
       {listed.length > 0 ? (
         <p className="text-xs text-muted-foreground">
           Served: {listed.slice(0, 8).join(', ')}{listed.length > 8 ? '…' : ''}
           {' · '}
-          <button type="button" className="underline decoration-muted-foreground/50 underline-offset-2" onClick={() => onChange('models', listed.join(', '))}>Use these</button>
+          <TextLink onClick={() => onChange('models', listed.join(', '))}>Use these</TextLink>
         </p>
       ) : null}
     </div>
@@ -295,10 +296,10 @@ export function defaultAccountName(kind: AccountKindId, existing: readonly Pick<
   }
 }
 
-function AddAccount({ onAdded, existing }: { onAdded(p: Profile): void; existing: readonly Profile[] }) {
+/** ticket 1165: the "Add an account" wizard, opened by the page head's button or by a card's foot (which starts on that CLI's usual kind). Same fields, same `account.create`. */
+function AddAccountDialog({ open, onOpenChange, initialKind, onAdded, existing }: { open: boolean; onOpenChange(o: boolean): void; initialKind: AccountKindId; onAdded(p: Profile): void; existing: readonly Profile[] }) {
   const client = useClient();
-  const [open, setOpen] = useState(false);
-  const [kind, setKind] = useState<AccountKindId>('claude-subscription');
+  const [kind, setKind] = useState<AccountKindId>(initialKind);
   const [typedLabel, setTypedLabel] = useState<string | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -307,6 +308,7 @@ function AddAccount({ onAdded, existing }: { onAdded(p: Profile): void; existing
   const [source, setSource] = useState<'new' | 'existing'>('new');
   const [folderOk, setFolderOk] = useState(false);
   const first = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (open) setKind(initialKind); }, [open, initialKind]);
   const info = ACCOUNT_KIND_INFO[kind];
   const secrets = useSecretsStatus();
   // Fail closed (ticket 34 rule): with no usable secret store a key cannot be saved.
@@ -327,7 +329,7 @@ function AddAccount({ onAdded, existing }: { onAdded(p: Profile): void; existing
     try {
       const config = Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim() !== ''));
       const p = await client.call('account.create', { kind, label: name, config, ...(ACCOUNTS.share.kinds.includes(kind) && !useExisting ? { sharing: share ? 'share' as const : 'clean' as const } : {}) });
-      setOpen(false);
+      onOpenChange(false);
       reset();
       onAdded(p);
       toast({ title: `${name} added`, ...(info.signIn ? { description: 'Use Sign in to log in with its own CLI login.' } : {}) });
@@ -339,8 +341,7 @@ function AddAccount({ onAdded, existing }: { onAdded(p: Profile): void; existing
   };
   return (
     <>
-      <Button size="sm" variant="outline" onClick={() => setOpen(true)}><Plus />Add account</Button>
-      <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) reset(); }} title="Add an account" initialFocusRef={first}>
+      <Dialog open={open} onOpenChange={(o) => { onOpenChange(o); if (!o) reset(); }} title="Add an account" initialFocusRef={first}>
         <form aria-label="Add an account" onSubmit={(e) => void submit(e)} className="flex flex-col gap-3 p-4">
           <p className="text-xs text-foreground">{ACCOUNT_WIZARD.copy.chooseHeading}</p>
           <WizardChoices kind={kind} onPick={(c) => { setKind(c.kinds[0]!); setValues({}); setSource('new'); setFolderOk(false); }} />
@@ -357,7 +358,7 @@ function AddAccount({ onAdded, existing }: { onAdded(p: Profile): void; existing
           <label className="flex flex-col gap-1 text-xs text-muted-foreground">
             <span className="text-foreground">Name</span>
             <Input ref={first} aria-label="Account name" placeholder={info.label} value={label} maxLength={ACCOUNTS.labelMax} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setTypedLabel(e.target.value)} />
-            {clash ? <span role="alert" data-testid="add-account-clash" className="text-warning-foreground">{ACCOUNTS.copy.duplicateName(clash.label)}</span> : null}
+            {clash ? <span role="alert" data-testid="add-account-clash" className="text-muted-foreground"><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{ACCOUNTS.copy.duplicateName(clash.label)}</span> : null}
           </label>
           {canExist ? (
             <Segmented<'new' | 'existing'> label="Where its sign-in lives" value={source}
@@ -368,14 +369,14 @@ function AddAccount({ onAdded, existing }: { onAdded(p: Profile): void; existing
           <ConfigFields kind={kind} values={values} onChange={(k, v) => setValues((cur) => ({ ...cur, [k]: v }))} />
           {canExist && source === 'new' ? (
             <label className="flex cursor-pointer items-start gap-2 text-xs">
-              <input type="checkbox" className="mt-0.5 accent-primary" checked={share} onChange={(e) => setShare(e.target.checked)} aria-label={ACCOUNTS.share.copy.modes.share} />
+              <CheckField className="mt-0.5" checked={share} onChange={(e) => setShare(e.target.checked)} aria-label={ACCOUNTS.share.copy.modes.share} />
               <span className="flex flex-col gap-0.5"><span className="text-foreground">{ACCOUNTS.share.copy.modes.share}</span><span className="text-muted-foreground">{ACCOUNTS.share.copy.modeHint.share}</span></span>
             </label>
           ) : null}
           {kind === 'antigravity-google' ? <AntigravityTypeField values={values} onChange={(k, v) => setValues((cur) => ({ ...cur, [k]: v }))} /> : null}
           {FIELDS[kind].some((f) => f.secret) ? <SecretsNote status={secrets} /> : null}
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button type="button" variant="secondary" onClick={() => onOpenChange(false)}>Cancel</Button>
             <Button type="submit" disabled={busy || blocked || clash !== undefined || label.trim() === '' || (useExisting && !folderOk)}>Add</Button>
           </div>
         </form>
@@ -403,6 +404,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
   const details = useAccountMeta((s) => s.details[account.id]);
   const usage = useAccountMeta((s) => s.usage[account.id]);
   const signedIn = status?.state === 'signed-in' || (status?.state === 'configured' && info.signIn);
+  useEffect(() => { if (editing) setName(account.label); }, [editing, account.label]);
   const rename = async (next: string | null) => {
     setRenaming(false);
     if (next === null) return;
@@ -438,29 +440,43 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
     }
   };
   const problem = !checking && status?.problem ? (
-    <span className="flex flex-wrap items-center gap-2 text-xs text-warning-foreground" data-testid="account-problem">
-      <span>{problemReason(status)}</span>
-      <Button size="xs" variant="outline" aria-label={`Retry check ${account.label}`} onClick={() => onCheck(true)}>Retry</Button>
-      {info.signIn ? null : <Button size="xs" variant="ghost" aria-label={`Diagnose ${account.label}`} onClick={onDiagnose}>Diagnose</Button>}
+    <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground" data-testid="account-problem">
+      <span><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{problemReason(status)}</span>
+      <Button size="sm" variant="secondary" aria-label={`Retry check ${account.label}`} onClick={() => onCheck(true)}>Retry</Button>
+      {info.signIn ? null : <Button size="sm" variant="ghost" aria-label={`Diagnose ${account.label}`} onClick={onDiagnose}>Diagnose</Button>}
     </span>
   ) : null;
+  // ticket 1165: the row's actions sit in one ⋯ menu; a signed-out account keeps its "Sign in" button in plain sight.
+  const entries: MenuEntry[] = [
+    ...(info.signIn && signedIn ? [
+      { kind: 'item' as const, id: 'switch', label: ACCOUNTS.copy.switchAccount, description: 'Runs the CLI\'s own sign-in again', onSelect: () => startSignIn(client, account) },
+      ...(info.provider === 'claude'
+        ? [{ kind: 'item' as const, id: 'out', label: ACCOUNTS.copy.signOut, description: 'Runs `claude auth logout` for this account', onSelect: () => startSignIn(client, account, 'logout') }]
+        : []),
+      { kind: 'separator' as const, id: 'sep-sign-in' },
+    ] : []),
+    { kind: 'item', id: 'rename', label: 'Rename', onSelect: () => setRenaming(true) },
+    { kind: 'item', id: 'check', label: 'Check', disabled: checking, onSelect: () => onCheck() },
+    { kind: 'item', id: 'diagnose', label: 'Diagnose…', onSelect: onDiagnose },
+    { kind: 'item', id: 'info', label: 'Info', onSelect: () => setShowInfo(true) },
+    { kind: 'item', id: 'edit', label: 'Edit…', onSelect: () => setEditing(true) },
+    ...(builtIn ? [] : [
+      { kind: 'separator' as const, id: 'sep-remove' },
+      { kind: 'item' as const, id: 'remove', label: 'Remove…', destructive: true, onSelect: () => setRemoving(true) },
+    ]),
+  ];
   return (
-    <div data-account={account.id} data-account-kind={kind} className="flex flex-col gap-2 border-b border-border px-4 py-3 last:border-b-0">
+    <div data-account={account.id} data-account-kind={kind} className="flex flex-col gap-2 border-b border-border/70 px-4 py-3 last:border-b-0">
       <div className="flex items-start gap-3">
-        <AccountIcon account={account} />
+        <AccountIcon account={account} className="mt-2 text-foreground" />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           {/* ticket 82: the row keeps the rename field's height, so starting a rename never shifts it. */}
           <p className="flex min-h-control-sm min-w-0 items-center gap-2 text-sm font-medium">
             {renaming
               ? <InlineEdit value={account.label} label={`Rename ${account.label}`} onDone={(n) => void rename(n)} className="min-w-0 flex-1 rounded-sm bg-muted px-1 text-sm" />
               : <span data-testid="account-name" className="truncate" title={account.label}>{account.label}</span>}
-            {renaming ? null : (
-              <Tooltip label="Rename">
-                <IconButton label={`Rename ${account.label}`} size="xs" variant="ghost-muted" onClick={() => setRenaming(true)}><Pencil /></IconButton>
-              </Tooltip>
-            )}
             {isMetered(account) ? <MeteredBadge /> : kind === 'claude-custom' ? <LocalBadge /> : null}
-            {route?.badge ? <Tooltip label={route.why}><span data-testid="route-badge"><Badge tone="warning">{route.label}</Badge></span></Tooltip> : null}
+            {route?.badge ? <Tooltip label={route.why}><span data-testid="route-badge"><Badge tone="neutral">{route.label}</Badge></span></Tooltip> : null}
           </p>
           {/* ticket 78: what the CLI reports (plan, email, project); the user's name above always wins. */}
           <p data-testid="account-auto-label" className="truncate text-xs text-muted-foreground" title={info.label}>
@@ -469,49 +485,31 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
           {/* ticket 82: the status line drops what the line above already says (plan, email). */}
           <StatusLine status={status} pending={checking} hideDetail={Boolean(status?.problem)} omit={[autoLabel(account, details), details?.email, details?.plan].filter(Boolean).join(' ')} />
           {problem}
-          {!checking && status?.state === 'not-signed-in' && info.signIn && !signIn ? (
-            <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground" data-testid="account-signed-out-hint">
-              <span>Sign in to use this account.</span>
-              <Button size="xs" variant="outline" aria-label={`Sign in ${account.label} (from status)`} onClick={() => startSignIn(client, account)}>{ACCOUNTS.copy.signIn}</Button>
-            </span>
-          ) : null}
           <AccountFolder account={account} hideSameIdentity={Boolean(sameEmailAs)} />
           {/* ticket 290: accounts from before the name guard can share a name; say so once, with the way out. */}
           {sameNameAs && !renaming ? (
-            <span data-testid="account-duplicate-name" className="flex flex-wrap items-center gap-2 text-xs text-warning-foreground">
-              <span>{ACCOUNTS.copy.duplicateNameExisting(sameNameAs)}</span>
-              <Button size="xs" variant="outline" aria-label={`Rename ${account.label} (same name)`} onClick={() => setRenaming(true)}>Rename</Button>
+            <span data-testid="account-duplicate-name" className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              <span><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{ACCOUNTS.copy.duplicateNameExisting(sameNameAs)}</span>
+              <Button size="sm" variant="secondary" aria-label={`Rename ${account.label} (same name)`} onClick={() => setRenaming(true)}>Rename</Button>
             </span>
           ) : null}
           {sameEmailAs ? <span data-testid="account-same-email" className="text-xs text-muted-foreground">Same email as {sameEmailAs}. Each account keeps its own login, so this one still needs its own sign-in.</span> : null}
           {/* ticket 82: no usage bars for an account that is signed out or expired (they describe a login it no longer has). */}
           {status?.state === 'not-signed-in' || status?.state === 'expired' ? null : <UsageArea account={account} meter={<UsageMeter usage={usage} asOf className="mt-1 max-w-md" />} />}
-          <ShareSetup account={account} onChanged={onChanged} />
           <CapabilityFold account={account} />
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          {info.signIn && signedIn ? (
-            <DropdownMenu label={`${account.label} sign-in`} align="end"
-              entries={[
-                { kind: 'item', id: 'switch', label: ACCOUNTS.copy.switchAccount, description: 'Runs the CLI\'s own sign-in again', onSelect: () => startSignIn(client, account) },
-                ...(info.provider === 'claude'
-                  ? [{ kind: 'item' as const, id: 'out', label: ACCOUNTS.copy.signOut, description: 'Runs `claude auth logout` for this account', onSelect: () => startSignIn(client, account, 'logout') }]
-                  : []),
-              ]}
-              trigger={(p) => <Button {...p} size="sm" variant="ghost" aria-label={`${ACCOUNTS.copy.signedIn}: ${account.label}`}>{ACCOUNTS.copy.signedIn}<ChevronDown /></Button>} />
-          ) : info.signIn ? (
-            <Button size="sm" variant="outline" aria-label={`Sign in ${account.label}`} onClick={() => startSignIn(client, account)}>{ACCOUNTS.copy.signIn}</Button>
+          {info.signIn && !signedIn ? (
+            <Button size="sm" variant="secondary" aria-label={`Sign in ${account.label}`} onClick={() => startSignIn(client, account)}>{ACCOUNTS.copy.signIn}</Button>
           ) : null}
-          <Button size="sm" variant="ghost" disabled={checking} aria-label={`Check ${account.label}`} onClick={() => onCheck()}>Check</Button>
-          {info.signIn ? <Button size="sm" variant="ghost" aria-label={`Diagnose ${account.label}`} onClick={onDiagnose}>Diagnose</Button> : null}
-          <Button size="sm" variant="ghost" aria-label={`Info ${account.label}`} onClick={() => setShowInfo(true)}>Info</Button>
-          <Button size="sm" variant="ghost" aria-expanded={editing} aria-label={`${editing ? 'Close' : 'Edit'} ${account.label}`} onClick={() => setEditing((v) => !v)}>{editing ? 'Close' : 'Edit'}</Button>
+          <DropdownMenu label={`${account.label} menu`} align="end" entries={entries}
+            trigger={(p) => <IconButton {...p} label={`${account.label}: more`} size="xs" variant="quiet"><Ellipsis aria-hidden /></IconButton>} />
         </div>
       </div>
       <AccountInfoPanel account={account} status={status} open={showInfo} onClose={() => setShowInfo(false)} />
       {signIn ? <SignInPanel account={account} state={signIn} onDiagnose={onDiagnose} /> : null}
-      {editing ? (
-        <div className="flex flex-col gap-3 pl-7">
+      <Dialog open={editing} onOpenChange={(o) => { setEditing(o); if (!o) setValues({}); }} title={`Edit ${account.label}`}>
+        <div className="flex flex-col gap-3 p-4">
           <label className="flex flex-col gap-1 text-xs text-muted-foreground">
             <span className="text-foreground">Name</span>
             <Input aria-label="Account name" value={name} maxLength={ACCOUNTS.labelMax} onChange={(e) => setName(e.target.value)} />
@@ -519,21 +517,23 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
           <ConfigFields kind={kind} values={values} saved={account.config} accountId={account.id} onChange={(k, v) => setValues((cur) => ({ ...cur, [k]: v }))} />
           {kind === 'antigravity-google' ? <AntigravityTypeField values={values} saved={account.config} onChange={(k, v) => setValues((cur) => ({ ...cur, [k]: v }))} /> : null}
           {AGY_KINDS.includes(kind) ? <AgyAccountSwitches account={account} onChanged={onChanged} /> : null}
-          <div className="flex items-center gap-2">
-            <Button size="sm" onClick={() => void save()}>Save</Button>
-            {builtIn ? null : <Button size="sm" variant="ghost-muted" onClick={() => setRemoving(true)}>Remove…</Button>}
-          </div>
-          <div className="flex flex-col gap-1">
-            <p className="text-xs font-medium">Extra variables</p>
-            <ProfileEnvEditor profile={account} onSaved={onChanged} />
+          <Fold label="Advanced" data-testid="account-edit-advanced">
+            <div className="flex flex-col gap-1 pb-1 pl-6">
+              <p className="text-xs font-medium">Extra variables</p>
+              <ProfileEnvEditor profile={account} onSaved={onChanged} />
+            </div>
+          </Fold>
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setEditing(false)}>Cancel</Button>
+            <Button onClick={() => void save()}>Save</Button>
           </div>
         </div>
-      ) : null}
+      </Dialog>
       <Dialog open={removing} onOpenChange={setRemoving} severity="danger" title={ACCOUNTS.folder.copy.removeTitle(account.label)} initialFocusRef={cancelRemove}
         description={ACCOUNTS.folder.copy.removeBody}>
         <div className="flex justify-end gap-2 p-4">
-          <Button ref={cancelRemove} variant="outline" onClick={() => setRemoving(false)}>Cancel</Button>
-          <Button variant="destructive" onClick={() => void remove()}>Remove from {PRODUCT_NAME}</Button>
+          <Button ref={cancelRemove} variant="secondary" onClick={() => setRemoving(false)}>Cancel</Button>
+          <Button variant="danger" onClick={() => void remove()}>Remove from {PRODUCT_NAME}</Button>
         </div>
       </Dialog>
     </div>
@@ -545,7 +545,7 @@ export function AntigravityNote() {
   return (
     <div data-testid="antigravity-note" className="flex flex-col gap-1 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
       <p className="text-foreground">{ANTIGRAVITY.copy.explain}</p>
-      <p>{ANTIGRAVITY.copy.boundary} <button type="button" className="underline decoration-muted-foreground/50 underline-offset-2" onClick={() => void preload().openExternal(ANTIGRAVITY.faqUrl)}>{ANTIGRAVITY.copy.faqLink}</button></p>
+      <p>{ANTIGRAVITY.copy.boundary} <TextLink onClick={() => void preload().openExternal(ANTIGRAVITY.faqUrl)}>{ANTIGRAVITY.copy.faqLink}</TextLink></p>
       <p>{ANTIGRAVITY.copy.noRotation}</p>
       <p>{ANTIGRAVITY.copy.signInHint}</p>
     </div>
@@ -564,35 +564,6 @@ function AntigravityTypeField({ values, saved, onChange }: { values: Record<stri
   );
 }
 
-/** Ticket 282 "Connected accounts at a glance": one chip per account, billing, headroom, the default, shared usage. */
-function GlanceStrip({ accounts }: { accounts: readonly Profile[] }) {
-  const details = useAccountMeta((s) => s.details);
-  const usage = useAccountMeta((s) => s.usage);
-  const defaultId = usePrefs((s) => s.defaultProfileId);
-  if (accounts.length === 0) return null;
-  const entries = glanceEntries({ accounts, details, usage, defaultId: defaultId ?? DEFAULT_PROFILE_ID, now: Date.now(), metered: isMetered });
-  return (
-    <section data-testid="glance-strip" aria-label={ACCOUNTS.info.glance.heading} className="flex flex-col gap-1.5">
-      <h2 className="section-title">{ACCOUNTS.info.glance.heading}</h2>
-      <ul className="flex flex-wrap gap-2">
-        {entries.map((e) => (
-          <li key={e.id} data-glance={e.id} title={glanceText(e)} className="flex min-w-0 max-w-full flex-col gap-0.5 rounded-md border border-border px-2.5 py-1.5 text-xs">
-            <span className="flex min-w-0 items-center gap-1.5"><span className="truncate font-medium text-foreground">{e.label}</span>{e.metered ? <MeteredBadge /> : null}</span>
-            {e.billing === CAPABILITY_COPY.billing.varies && e.headroom === ACCOUNTS.info.glance.notReported ? null : (
-              <span className="text-muted-foreground">
-                {e.billing !== CAPABILITY_COPY.billing.varies ? e.billing : null}
-                {e.billing !== CAPABILITY_COPY.billing.varies && e.headroom !== ACCOUNTS.info.glance.notReported ? ' · ' : null}
-                {e.headroom !== ACCOUNTS.info.glance.notReported ? <span data-testid="glance-headroom">{e.headroom}</span> : null}
-              </span>
-            )}
-            {e.sharesWith ? <span data-testid="glance-shares" className="text-muted-foreground">{ACCOUNTS.info.glance.sharesWith(e.sharesWith)}</span> : null}
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
 const accountText = (a: Profile): string => `${a.label} ${a.kind}`;
 
 /** The status line already says the short label. The failure line keeps only the rest. */
@@ -603,27 +574,52 @@ function problemReason(status: AccountStatus): string {
   return detail;
 }
 
-/** ticket 76: one provider's accounts, capped with "Show all N" and a filter once there are many. */
-function ProviderAccounts({ provider, accounts, row }: { provider: AgentChoice; accounts: Profile[]; row(a: Profile): ReactNode }) {
-  const list = useCappedList(accounts, { cap: LIST_CAPS.accounts, text: accountText });
-  if (accounts.length === 0) return null;
+/** The usual new account for each CLI's card foot: the wizard opens on it. */
+const FOOT_KIND: Record<'claude' | 'gemini' | 'antigravity', AccountKindId> = { claude: 'claude-subscription', gemini: 'gemini-google', antigravity: 'antigravity-google' };
+
+interface AccountsCtx { accounts: Profile[]; statuses: Record<string, AccountStatus>; row(a: Profile): ReactNode; openAdd(kind?: AccountKindId): void; refresh(): void }
+const AccountsContext = createContext<AccountsCtx | null>(null);
+function useAccountsCtx(): AccountsCtx {
+  const c = useContext(AccountsContext);
+  if (!c) throw new Error('AccountsController is missing');
+  return c;
+}
+
+/** For a row outside the account list (Reset saved keys) that must reload the accounts afterwards. */
+export function useAccountsRefresh(): { refresh(): void } {
+  return { refresh: useAccountsCtx().refresh };
+}
+
+/** The accounts of every CLI card, capped with "Show all N" and a filter once there are many (ticket 76). */
+export function AccountList({ provider }: { provider: 'claude' | 'gemini' | 'antigravity' }) {
+  const { accounts, row } = useAccountsCtx();
+  const mine = accounts.filter((a) => kindInfo(a).agent === provider);
   const name = AGENT_CHOICE_LABEL[provider];
+  const list = useCappedList(mine, { cap: LIST_CAPS.accounts, text: accountText });
+  if (mine.length === 0) return null;
   return (
-    <section data-agent={provider} className="flex flex-col gap-2">
-      <h2 className="section-title flex items-center gap-1.5"><BrandIcon id={provider} size="icon" />{name}</h2>
-      {provider === 'antigravity' ? <AntigravityNote /> : null}
-      {list.filterable ? <ListFilter label={`Filter ${name} accounts`} value={list.query} onChange={list.setQuery} /> : null}
-      <Card><NoMatches list={list} noun={`${name} accounts`} />{list.shown.map(row)}</Card>
-      <ShowAllButton list={list} noun="accounts" />
-    </section>
+    <div data-agent={provider} className="flex flex-col">
+      {provider === 'antigravity' ? <div className="border-b border-border/70 px-4 py-3"><AntigravityNote /></div> : null}
+      {list.filterable ? <div className="border-b border-border/70 px-4 py-2"><ListFilter label={`Filter ${name} accounts`} value={list.query} onChange={list.setQuery} /></div> : null}
+      <NoMatches list={list} noun={`${name} accounts`} />
+      {list.shown.map(row)}
+      <div className="px-4 empty:hidden"><ShowAllButton list={list} noun="accounts" /></div>
+    </div>
   );
 }
 
-/**
- * Settings ▸ Accounts (ticket 68). The two built-in accounts are your existing setup (zero setup). Added accounts sign in
- * through each CLI's own login in the terminal; the app never sees a login token. Metered ones are marked and confirmed.
- */
-export function Accounts() {
+/** "Add account": the page head's button (the usual kind), or a card's foot (that CLI's kind). Both open the one wizard. */
+export function AddAccountButton({ provider, foot = false }: { provider?: 'claude' | 'gemini' | 'antigravity'; foot?: boolean }) {
+  const { openAdd } = useAccountsCtx();
+  const name = provider ? AGENT_CHOICE_LABEL[provider] : null;
+  return (
+    <Button size="sm" variant="secondary" {...(name ? { 'aria-label': `Add account to ${name}` } : {})} data-testid={foot ? 'cli-card-add-account' : 'accounts-add-account'}
+      onClick={() => openAdd(provider ? FOOT_KIND[provider] : undefined)}><Plus />Add account</Button>
+  );
+}
+
+/** The accounts' state shared by the page: their statuses and checks, the "Add account" wizard and the Diagnose dialog (both open from anywhere on the page). */
+export function AccountsController({ children }: { children: ReactNode }) {
   const actions = useActions();
   const client = useClient();
   const accounts = useIdx((s) => s.profiles);
@@ -631,6 +627,7 @@ export function Accounts() {
   const [statuses, setStatuses] = useState<Record<string, AccountStatus>>({});
   const [checking, setChecking] = useState<Record<string, boolean>>({});
   const [diagnose, setDiagnose] = useState<{ id: string; label: string } | null>(null);
+  const [add, setAdd] = useState<{ open: boolean; kind: AccountKindId }>({ open: false, kind: 'claude-subscription' });
   // Ticket 274: Check always answers. A host error becomes a line on the row, never silence.
   const check = useCallback((id: string, patient = false) => {
     setChecking((c) => ({ ...c, [id]: true }));
@@ -663,31 +660,65 @@ export function Accounts() {
   // A removed account takes its sign-in terminal with it.
   useEffect(() => { if (ids) dropSignInsExcept(client, new Set(ids.split(','))); }, [client, ids]);
   const details = useAccountMeta((s) => s.details);
-  const refresh = () => { void actions.refreshProfiles(); };
-  const secrets = useSecretsStatus();
+  const refresh = useCallback(() => { void actions.refreshProfiles(); }, [actions]);
+  const value: AccountsCtx = {
+    accounts, statuses, refresh, openAdd: (kind) => setAdd({ open: true, kind: kind ?? 'claude-subscription' }),
+    row: (a) => {
+      const mail = details[a.id]?.email?.toLowerCase();
+      const other = mail ? accounts.find((o) => o.id !== a.id && kindInfo(o).agent === kindInfo(a).agent && details[o.id]?.email?.toLowerCase() === mail) : undefined;
+      return <AccountRow key={a.id} account={a} status={statuses[a.id]} checking={checking[a.id] === true} onCheck={(patient) => check(a.id, patient)} onChanged={refresh}
+        onDiagnose={() => setDiagnose({ id: a.id, label: a.label })} sameEmailAs={other?.label}
+        sameNameAs={accounts.find((o) => o.id !== a.id && o.label.trim().toLowerCase() === a.label.trim().toLowerCase())?.label} />;
+    },
+  };
   return (
-    <div className="flex flex-col gap-4">
-      {secrets && secrets.state !== 'keychain' && secrets.state !== 'locked' && secrets.state !== 'secret-service' ? <SecretsNote status={secrets} /> : null}
-      <GlanceStrip accounts={accounts} />
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-sm text-muted-foreground">Chats use your own Claude and Gemini setup unless you pick another account in the composer. {ACCOUNTS.signIn.honestNote}</p>
-        <AddAccount existing={accounts} onAdded={(p) => { refresh(); check(p.id); }} />
-      </div>
-      {(['claude', 'gemini', 'antigravity'] as const).map((provider) => (
-        <ProviderAccounts key={provider} provider={provider} accounts={accounts.filter((a) => kindInfo(a).agent === provider)}
-          row={(a) => {
-            const mail = details[a.id]?.email?.toLowerCase();
-            const other = mail ? accounts.find((o) => o.id !== a.id && kindInfo(o).agent === kindInfo(a).agent && details[o.id]?.email?.toLowerCase() === mail) : undefined;
-            return <AccountRow key={a.id} account={a} status={statuses[a.id]} checking={checking[a.id] === true} onCheck={(patient) => check(a.id, patient)} onChanged={refresh}
-              onDiagnose={() => setDiagnose({ id: a.id, label: a.label })} sameEmailAs={other?.label}
-              sameNameAs={accounts.find((o) => o.id !== a.id && o.label.trim().toLowerCase() === a.label.trim().toLowerCase())?.label} />;
-          }} />
-      ))}
-      <RetiredFolders refreshKey={ids} />
-      <ResetSavedKeys onReset={refresh} />
+    <AccountsContext.Provider value={value}>
+      {children}
+      <AddAccountDialog open={add.open} onOpenChange={(o) => setAdd((cur) => ({ ...cur, open: o }))} initialKind={add.kind} existing={accounts} onAdded={(p) => { refresh(); check(p.id); }} />
       <DiagnoseDialog target={diagnose} onClose={() => setDiagnose(null)} />
+    </AccountsContext.Provider>
+  );
+}
+
+/** What sits above the cards: the setup notice, the secret store's state, the accounts at a glance and what chats use by default. */
+export function AccountsIntro() {
+  const { accounts } = useAccountsCtx();
+  const secrets = useSecretsStatus();
+  const notSetUp = useCliReadiness((r) => r.notSetUp);
+  return (
+    <div className="flex flex-col gap-3">
+      {/* ticket 1162: moved here from under the New chat message box. */}
+      {notSetUp.length > 0 ? <p data-testid="cli-not-set-up" className="text-xs text-muted-foreground">{CLI_READINESS.notSetUp(notSetUp.map((c) => AGENT_CHOICE_LABEL[c]).join(', '))}</p> : null}
+      {/* ticket 1183 r2: the test-key note names an env variable (developer text), so it sits behind Details; a real problem keeps its line. */}
+      {secrets && secrets.state !== 'keychain' && secrets.state !== 'locked' && secrets.state !== 'secret-service'
+        ? (secrets.state === 'insecure' || secrets.state === 'keyfile' ? <Fold id="accounts-secrets-note" label="Saved keys"><div className="pt-1"><SecretsNote status={secrets} /></div></Fold> : <SecretsNote status={secrets} />)
+        : null}
+      <p className="text-sm text-muted-foreground">Chats use your own Claude and Gemini setup unless you pick another account in the composer. {ACCOUNTS.signIn.honestNote}</p>
     </div>
   );
+}
+
+/** Advanced › Share setup: each account that can share your own CLI setup (ticket 279), with its mode and what it inherits. */
+export function ShareSetupList() {
+  const { accounts, refresh } = useAccountsCtx();
+  const shareable = accounts.filter((a) => a.sharingMode !== undefined);
+  if (shareable.length === 0) return <p className="px-4 py-3 type-meta text-muted-foreground">No account shares your setup yet.</p>;
+  return (
+    <>
+      {shareable.map((a) => (
+        <div key={a.id} data-share-account={a.id} className="flex flex-col gap-1 border-b border-border/70 px-4 py-3 last:border-b-0">
+          <span className="type-ui text-foreground">{a.label}</span>
+          <ShareSetup account={a} onChanged={refresh} />
+        </div>
+      ))}
+    </>
+  );
+}
+
+/** Retired account folders, kept where they were (ticket 281 / 308). */
+export function RetiredAccountFolders() {
+  const { accounts } = useAccountsCtx();
+  return <RetiredFolders refreshKey={accounts.map((a) => a.id).join(',')} />;
 }
 
 /**
@@ -733,7 +764,7 @@ function DiagnoseDialog({ target, onClose }: { target: { id: string; label: stri
       description={(d?.findings ?? []).some((f) => f.repair) ? `${C.intro(PRODUCT_NAME)} ${C.repairNote}` : C.intro(PRODUCT_NAME)}>
       <div className="flex flex-col gap-3 p-4">
         {report.busy ? <p role="status" className="text-xs text-muted-foreground">Checking…</p> : null}
-        {report.error ? <p role="alert" className="text-xs text-error-foreground">{report.error}</p> : null}
+        {report.error ? <p role="alert" className="text-xs text-danger-text"><CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{report.error}</p> : null}
         {report.note ? <p role="status" className="text-xs text-muted-foreground">{report.note}</p> : null}
         {d ? (
           <>
@@ -752,10 +783,10 @@ function DiagnoseDialog({ target, onClose }: { target: { id: string; label: stri
                         <p>{C.repairAsk(f.repair.willDo)}</p>
                         <div className="flex gap-2">
                           <Button size="sm" onClick={() => repair(d.id, f.repair!.id)}>{C.repairConfirm}</Button>
-                          <Button size="sm" variant="outline" onClick={() => setAsking(null)}>{C.repairCancel}</Button>
+                          <Button size="sm" variant="secondary" onClick={() => setAsking(null)}>{C.repairCancel}</Button>
                         </div>
                       </div>
-                    ) : <Button size="sm" variant="outline" className="mt-2" disabled={report.busy} onClick={() => setAsking(f.repair!.id)}>{f.repair.label}</Button>) : null}
+                    ) : <Button size="sm" variant="secondary" className="mt-2" disabled={report.busy} onClick={() => setAsking(f.repair!.id)}>{f.repair.label}</Button>) : null}
                   </li>
                 ))}
               </ol>
@@ -768,8 +799,8 @@ function DiagnoseDialog({ target, onClose }: { target: { id: string; label: stri
           </>
         ) : null}
         <div className="flex justify-end gap-2">
-          <Button variant="outline" disabled={!text} onClick={() => { void navigator.clipboard?.writeText(text ?? '').then(() => toast({ title: 'Copied' }), () => toast({ title: "Couldn't copy", tone: 'error' })); }}>Copy</Button>
-          <Button variant="outline" disabled={report.busy || !target} onClick={() => target && run(target.id)}>Run again</Button>
+          <Button variant="secondary" disabled={!text} onClick={() => { void navigator.clipboard?.writeText(text ?? '').then(() => toast({ title: 'Copied' }), () => toast({ title: "Couldn't copy", tone: 'error' })); }}>Copy</Button>
+          <Button variant="secondary" disabled={report.busy || !target} onClick={() => target && run(target.id)}>Run again</Button>
           <Button ref={close} onClick={onClose}>Close</Button>
         </div>
       </div>

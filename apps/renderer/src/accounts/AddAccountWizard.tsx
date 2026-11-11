@@ -1,6 +1,7 @@
 import { ACCOUNT_CAPABILITIES, ACCOUNT_KIND_INFO, ACCOUNT_WIZARD, CAPABILITY_COPY, CAPABILITY_IDS, CAPABILITY_LABELS, type AccountKindId, type CapabilityId, type CapabilityState } from '#config';
 import { useState } from 'react';
 import { cn } from '../lib/cn';
+import { Table, Td, TextLink, Th, Tr } from '../ui';
 
 type Choice = (typeof ACCOUNT_WIZARD.choices)[number];
 const W = ACCOUNT_WIZARD.copy;
@@ -39,7 +40,7 @@ export function WizardChoices({ kind, onPick }: { kind: AccountKindId; onPick(ch
         const metered = c.kinds.every((k) => ACCOUNT_KIND_INFO[k].metered);
         return (
           <button key={c.id} type="button" role="radio" aria-checked={on} data-choice={c.id} onClick={() => onPick(c)}
-            className={cn('flex min-w-0 flex-col gap-0.5 rounded-md border px-2.5 py-2 text-left text-xs', on ? 'border-primary bg-primary/10' : 'border-border hover:bg-hover')}>
+            className={cn('flex min-w-0 flex-col gap-0.5 rounded-md border px-2.5 py-2 text-left text-xs', on ? 'border-border bg-overlay-selected' : 'border-border state-fill')}>
             <span className="text-foreground">{c.title}</span>
             <span className="text-muted-foreground">{c.pitch}</span>
             <span className="text-xs text-muted-foreground">{metered ? CAPABILITY_COPY.billing['per-token'] : compareBilling(c)} · {signInText(c)}</span>
@@ -57,24 +58,22 @@ export function WizardNotes({ kind }: { kind: AccountKindId }) {
   return (
     <div className="flex flex-col gap-1.5 text-xs">
       <p data-testid="wizard-signin" className="text-muted-foreground">{c.signInText}</p>
-      {'warn' in c && c.warn ? <p data-testid="wizard-warn" role="note" className="text-warning-foreground">{c.warn}</p> : null}
-      <button type="button" aria-expanded={open} className="inline-flex h-control-xs items-center self-start text-muted-foreground underline-offset-2 hover:underline" onClick={() => setOpen((v) => !v)}>{W.compareHeading}</button>
+      {'warn' in c && c.warn ? <p data-testid="wizard-warn" role="note" className="text-muted-foreground">{c.warn}</p> : null}
+      <TextLink aria-expanded={open} className="inline-flex h-control-xs items-center self-start" onClick={() => setOpen((v) => !v)}>{W.compareHeading}</TextLink>
       {open ? (
-        <div className="overflow-x-auto">
-          <table data-testid="wizard-compare" className="w-full border-collapse text-xs">
+        <Table label={W.compareHeading} data-testid="wizard-compare" className="type-meta">
             <thead>
-              <tr><th className="p-1 text-left font-normal text-muted-foreground" />{ACCOUNT_WIZARD.choices.map((x) => <th key={x.id} scope="col" className={cn('p-1 text-left font-normal', x.id === c.id ? 'text-foreground' : 'text-muted-foreground')}>{x.title}</th>)}</tr>
+              <Tr><Th />{ACCOUNT_WIZARD.choices.map((x) => <Th key={x.id} className={x.id === c.id ? 'text-foreground' : undefined}>{x.title}</Th>)}</Tr>
             </thead>
             <tbody>
-              <tr><th scope="row" className="p-1 text-left font-normal text-muted-foreground">{W.billingRow}</th>{ACCOUNT_WIZARD.choices.map((x) => <td key={x.id} className="p-1">{compareBilling(x)}</td>)}</tr>
-              <tr><th scope="row" className="p-1 text-left font-normal text-muted-foreground">{W.signInRow}</th>{ACCOUNT_WIZARD.choices.map((x) => <td key={x.id} className="p-1">{signInText(x)}</td>)}</tr>
+              <Tr><Th scope="row">{W.billingRow}</Th>{ACCOUNT_WIZARD.choices.map((x) => <Td key={x.id}>{compareBilling(x)}</Td>)}</Tr>
+              <Tr><Th scope="row">{W.signInRow}</Th>{ACCOUNT_WIZARD.choices.map((x) => <Td key={x.id}>{signInText(x)}</Td>)}</Tr>
               {CAPABILITY_IDS.map((id) => (
-                <tr key={id} data-capability={id}><th scope="row" className="p-1 text-left font-normal text-muted-foreground">{CAPABILITY_LABELS[id].label}</th>
-                  {ACCOUNT_WIZARD.choices.map((x) => { const cell = compareCell(x, id); return <td key={x.id} data-state={cell.state} className={cell.state === 'no' ? 'p-1 text-muted-foreground' : 'p-1'}>{cell.text}</td>; })}</tr>
+                <Tr key={id} data-capability={id}><Th scope="row">{CAPABILITY_LABELS[id].label}</Th>
+                  {ACCOUNT_WIZARD.choices.map((x) => { const cell = compareCell(x, id); return <Td key={x.id} data-state={cell.state} className={cell.state === 'no' ? 'text-muted-foreground' : undefined}>{cell.text}</Td>; })}</Tr>
               ))}
             </tbody>
-          </table>
-        </div>
+        </Table>
       ) : null}
     </div>
   );

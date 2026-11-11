@@ -8,6 +8,7 @@ import { HealthNotice } from './health.js';
 import { Lesson } from './lessons.js';
 import { ContextChanged } from './context.js';
 import { SupervisorFlag } from '../supervisor.js';
+import { PrEvent } from './review.js';
 
 /**
  * Payload of `session.event`. `message` is an upsert keyed by message id (streaming re-sends);
@@ -55,6 +56,8 @@ export const events = {
   /** IDX addition: a `claude` started in this terminal wrote its session id. */
   'terminal.claudeSession': z.object({ terminalId: Id, providerSessionId: Id }),
   'attention.changed': z.object({ items: z.array(Attention) }),
+  /** IDX-1166: a chat's pull request or its checks changed (pushed by the host's poller; windows and phones never poll). */
+  pr: PrEvent,
   /** IDX-698: the snoozed chats changed (snoozed, woken by time or reply, or Wake now). */
   'snooze.changed': z.object({ items: z.array(Snooze) }),
   /** Ticket 521: a warning or error kept repeating (once per message per cooldown). */

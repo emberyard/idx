@@ -1,15 +1,16 @@
-import { AGENT_ACTIVITY, NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GROK_CLI, GROK_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, MENU_DANGER, PERMISSION_MODES, RENDERER, REWIND, SENDING, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, opencodePermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo, keysFor } from '#config';
+import { AGENT_ACTIVITY, NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GROK_CLI, GROK_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, MENU_DANGER, PERMISSION_MODES, RENDERER, REWIND, SENDING, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, codexPermissionModes, opencodePermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo, keysFor } from '#config';
+import { HighRiskArrivals } from '../approval/HighRiskArrivals';
 import { StartFailure } from '../startfailure/StartFailure';
 import { armLimitReminder, useChatLimit, whenText } from '../accounts/limit';
 import { SpendBanner } from '../accounts/SpendBanner';
 import { UsageWarning } from '../accounts/UsageWarning';
 import { formatShortcut } from '../lib/format';
 import { foldersOf, readDrop } from '../lib/dropModel';
-import { ArrowUp, Compass, Paperclip, Play, SquareTerminal, Zap } from 'lucide-react';
+import { ArrowUp, Compass, Paperclip, Play, Square, SquareTerminal, Zap } from 'lucide-react';
 import { CORRECT_COURSE, composeBrief, correctionPlan } from '@idx/protocol/config-correct-course';
 import { useLab } from '../store/labs';
 import { ContextReviewAboveSend } from '../chat/ContextReviewCard';
-import { type FormEvent, type KeyboardEvent, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type FormEvent, type KeyboardEvent, memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { useReadingWidth } from '../lib/readingWidth';
@@ -37,7 +38,7 @@ import { useComposerResize } from './ComposerResize';
 import { COMPOSER_MENU_ID, ComposerMenu } from './ComposerMenu';
 import { ChatSettingsChip } from './ChatSettings';
 import { EffortPicker } from './ChatOptionsPickers';
-import { EmptyCliAction } from '../app/NewChatHero';
+
 import { CliPicker, ModelPicker, ModePicker } from './Pickers';
 import { SwitchNote } from './SwitchNote';
 import { useChatAgent } from './models';
@@ -52,10 +53,10 @@ import { usePrefs, tuned } from '../theme/prefs';
 import { useOverlayStore } from '../ui/overlay';
 import { useRewind } from '../rewind/rewindStore';
 import { SendChoice, type BlockedChoice } from './SendChoice';
-import { StopConfirm } from './StopConfirm';
 import { parseQuestions } from '../chat/toolSteps';
-import { queuedCount as countQueued, useStopConfirm } from './stopState';
-import { useAskStop, useRequestStop } from './useRequestStop';
+import { useSessionActions } from '../store/sessionActions';
+import { queuedCount as countQueued } from './stopState';
+import { useRequestStop, useStopNow } from './useRequestStop';
 import { useHintFits } from './toolbarFit';
 import { caretRows } from './caretRows';
 import { applyCompletion, detectTrigger, isTerminalOnly, terminalCommand, type Trigger } from './trigger';
@@ -70,10 +71,23 @@ import { decodeBox, encodeBox, loadShellSettings, saveShellSettings, useShellSet
 import { applyVimKey, freshVim } from './vim';
 import { useVimSettings } from './vimSettings';
 import { useSimpler } from '../store/labs';
+import { BypassLine } from './BypassConfirm';
 
 // ticket 221 / ticket 665: the button, ⌘. and Esc all ask "Stop this turn?" first (Esc with messages queued sends them instead).
 const SEND_KEY = formatShortcut(keysFor('composer.send'));
-const STOP_TOOLTIP = `Stop (${shortcutInfo('turn.stop').keys.map((k) => formatShortcut(k)).join(' or ')}) · asks first`;
+/**
+ * ticket 1177 (C2): the Send / Stop slot is one round 28 box; its two icons crossfade in place (opacity and transform only, `fast`, the
+ * incoming one grows from .9; reduced motion cuts, no scale). The family buttons that appear mid-turn just fade in, no travel.
+ */
+const FAMILY_IN = 'animate-[idx-fade-in_var(--idx-motion-fast)_var(--ease-out)_backwards]';
+function SlotIcon({ on, children }: { on: boolean; children: ReactNode }) {
+  return (
+    <span aria-hidden className={cn('absolute inset-0 grid place-items-center transition-[opacity,transform] duration-(--idx-motion-fast) ease-(--ease-standard) motion-reduce:scale-100', on ? 'scale-100 opacity-100' : 'scale-90 opacity-0')}>
+      {children}
+    </span>
+  );
+}
+const STOP_TOOLTIP = `Stop (${shortcutInfo('turn.stop').keys.map((k) => formatShortcut(k)).join(' or ')})`;
 
 /**
  * Polish A: a chat's draft when the composer shows it: text parked in the store (Settings round trip, a failed send)
@@ -147,6 +161,13 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   }, [client, projectId, sessionId]);
   /** Ticket 351: text cleared with Esc Esc or Ctrl+C (oldest first). The CLI saves it to history so Up brings it back. */
   const [cleared, setCleared] = useState<readonly string[]>([]);
+  // ticket 1183 (UX-37): Esc Esc clears the draft; for a few seconds one line says Up brings it back.
+  const [clearedNote, setClearedNote] = useState(false);
+  useEffect(() => {
+    if (!clearedNote) return;
+    const t = window.setTimeout(() => setClearedNote(false), COMPOSER.draftCleared.ms);
+    return () => window.clearTimeout(t);
+  }, [clearedNote]);
   const prompts = useMemo(() => {
     const messages = sessionId ? idxStoreForDraft.getState().messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES;
     return mergeHistory(projectPrompts, [...promptHistory(messages, tuned('promptHistory')), ...cleared], tuned('promptHistory'));
@@ -156,7 +177,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   // Ticket 351: Shift+Tab cycles the permission mode (what the chip shows).
   const mode = useIdx((s) => (sessionId ? s.sessions[sessionId]?.permissionMode : null) ?? s.draft.mode);
   const agentModes = useIdx((s) => s.agentModes);
-  const { gemini: draftGemini, grok: draftGrok, cursor: draftCursor, kimi: draftKimi, opencode: draftOpenCode } = useChatAgent();
+  const { gemini: draftGemini, grok: draftGrok, cursor: draftCursor, codex: draftCodex, kimi: draftKimi, opencode: draftOpenCode } = useChatAgent();
   const [modeNote, setModeNote] = useState('');
   /** Ticket 352: Ctrl+R history search: the box holds the query; `draft` is what was typed before, restored by Esc. */
   const [search, setSearch] = useState<{ draft: string; active: number } | null>(null);
@@ -214,10 +235,10 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     wasPending.current = pending;
   }, [pending, focused]);
   // ticket 221: this chat's "Stop this turn?" confirm (it belongs to the column whose chat is running).
-  const confirmOpen = useStopConfirm((s) => sessionId !== null && s.sessionId === sessionId) && working;
   const queuedCount = useIdx((s) => (sessionId ? countQueued(s.messages[sessionId] ?? EMPTY_MESSAGES) : 0));
   const requestStop = useRequestStop();
-  const askStop = useAskStop();
+  const sessionActions = useSessionActions();
+  const askStop = useStopNow();
   const focusBox = useCallback(() => { box.current?.focus({ preventScroll: true }); }, []);
   const toolbar = useRef<HTMLDivElement>(null);
   const hintFits = useHintFits(toolbar);
@@ -253,6 +274,13 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   useLayoutEffect(() => {
     const prev = draftKey.current;
     if (prev === key) return;
+    // ticket 1182: the draft just became this chat (its first send created it): what was typed since stays in the box, and the draft is left empty.
+    const became = idxStoreForDraft.getState().draftBecame;
+    if (became && became.from === prev && became.to === key) {
+      draftKey.current = key;
+      draftMemory.set(prev, { text: '', attachments: [] }, true);
+      return;
+    }
     draftMemory.set(prev, { text: encodeBox(shellRef.current, textRef.current), attachments: saveAttachments(attItemsRef.current) }, true);
     draftKey.current = key;
     const next = takeDraft(idxStoreForDraft, key);
@@ -365,6 +393,11 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     for (let i = list.length - 1; i >= 0; i--) { const p = list[i]!.parts[0]; if (p?.type === 'shell' && p.status === 'running') return list[i]!.id; }
     return null;
   });
+  // ticket 1183 (UX-28): in a chat that has not started, Enter in shell mode says why under the box and offers "Send as message".
+  const [shellNote, setShellNote] = useState(false);
+  const [sendAsMessage, setSendAsMessage] = useState(false);
+  useEffect(() => { if (!shell) setShellNote(false); }, [shell]);
+  useEffect(() => { if (sendAsMessage && !shell) { setSendAsMessage(false); void submit('send'); } }); // eslint-disable-line react-hooks/exhaustive-deps
   const leaveShell = () => { setShell(false); setExplaining(false); setHist(HISTORY_IDLE); };
   const enterShell = (rest: string) => {
     setShell(true); setText(rest); setTrigger(null); setHist(HISTORY_IDLE);
@@ -459,6 +492,14 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   useEffect(() => { void endEdit(); }, [key, endEdit]);
 
   const lastEsc = useRef(0);
+  // R2-08: an Esc that closes a menu, popover or dialog is never the first of an Esc Esc. The window sees it before the layer closes (count > 0).
+  const layerClosedAt = useRef(0);
+  useEffect(() => {
+    const on = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape' && useOverlayStore.getState().count > 0) layerClosedAt.current = Date.now(); };
+    window.addEventListener('keydown', on, true);
+    return () => window.removeEventListener('keydown', on, true);
+  }, []);
+  const layerJustClosed = () => Date.now() - layerClosedAt.current <= REWIND.layerCloseMs;
   // Ticket 359: vim keys. Off until Settings says so. The memory is per composer; the switch is for the whole window.
   const vimOn = useVimSettings((s) => s.enabled);
   const [vimMode, setVimMode] = useState<'insert' | 'normal'>('insert');
@@ -574,7 +615,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const runShell = async (confirmed = false) => {
     const command = text.trim();
     if (command === '' || startingChat || handedOff) return;
-    if (!sessionId) { toast({ title: SHELL_MODE.copy.needsChat, tone: 'warning' }); return; }
+    if (!sessionId) { setShellNote(true); return; } // ticket 1183 (UX-28): the reason shows under the box, not in a corner toast
     if (pending && questions === null) { toast({ title: SHELL_MODE.copy.waitingApproval, tone: 'warning' }); return; }
     if (!useShellSettings.getState().loaded) await loadShellSettings(client);
     if (!useShellSettings.getState().explained && !confirmed) { setExplaining(true); return; }
@@ -631,7 +672,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     }
     // Ticket 351: Shift+Tab cycles the permission mode, like the CLI. With no other mode to go to (Gemini) it keeps its normal job (focus back).
     if (e.key === 'Tab' && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && !e.nativeEvent.isComposing) {
-      const allowed = draftKimi || kimiChat ? kimiPermissionModes() : draftOpenCode || opencodeChat ? opencodePermissionModes() : draftGrok || grokChat ? grokPermissionModes() : draftCursor || cursorChat ? cursorPermissionModes(agentModes ?? undefined) : draftGemini || geminiChat ? geminiPermissionModes(agentModes ?? undefined) : PERMISSION_MODES.map((m) => m.id);
+      const allowed = draftCodex ? codexPermissionModes(agentModes ?? undefined) : draftKimi || kimiChat ? kimiPermissionModes() : draftOpenCode || opencodeChat ? opencodePermissionModes() : draftGrok || grokChat ? grokPermissionModes() : draftCursor || cursorChat ? cursorPermissionModes(agentModes ?? undefined) : draftGemini || geminiChat ? geminiPermissionModes(agentModes ?? undefined) : PERMISSION_MODES.map((m) => m.id);
       const next = nextMode(mode, allowed);
       if (next) {
         e.preventDefault();
@@ -677,18 +718,19 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     }
     // ticket 199: Esc on the "waiting card" choice goes back to the card (the text stays in the box).
     if (e.key === 'Escape' && choice !== null && !e.nativeEvent.isComposing) { e.preventDefault(); pick('answer-first'); return; }
-    // ticket 221 / ticket 665: Esc on a running turn sends the queued messages as one (no question), else asks "Stop this turn?"; with the confirm open it is "Keep going".
-    // A dialog or popover that is open keeps Esc for itself.
-    if (e.key === 'Escape' && !e.nativeEvent.isComposing && sessionId && (working || confirmOpen)) {
-      if (!confirmOpen && useOverlayStore.getState().count > 0) return;
+    // Ticket 1183: a layer that is open keeps this Esc (it only closes). With none open, queued messages go together; with nothing queued,
+    // "Stop with a single Esc" (off by default) stops. Ctrl+Enter on an empty box is the other way to send the queue.
+    if (e.key === 'Escape' && !e.nativeEvent.isComposing && sessionId && working) {
+      if (useOverlayStore.getState().count > 0) return;
       e.preventDefault();
       requestStop(sessionId);
       return;
     }
     // ticket 227: Esc Esc on an idle chat with an empty message box opens Rewind (the claude CLI's key). While a turn runs Esc keeps
     // meaning "Stop this turn?" (above), so the two never compete; an open dialog or menu keeps its own Esc.
-    if (e.key === 'Escape' && !e.nativeEvent.isComposing && sessionId && !working && !confirmOpen && text.length === 0 && att.items.length === 0) {
+    if (e.key === 'Escape' && !e.nativeEvent.isComposing && sessionId && !working && text.length === 0 && att.items.length === 0) {
       const now = Date.now();
+      if (layerJustClosed()) { lastEsc.current = 0; return; }
       const twice = now - lastEsc.current <= REWIND.doubleEscMs;
       lastEsc.current = twice ? 0 : now;
       if (twice && useOverlayStore.getState().count === 0 && (idxStore.getState().messages[sessionId] ?? []).some((m) => m.role === 'user')) {
@@ -698,12 +740,13 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       }
     }
     // Ticket 351: Esc Esc with text in the box clears it and keeps it in history (↑ brings it back), like the CLI. Esc while a turn runs still asks to stop (above).
-    if (e.key === 'Escape' && !e.nativeEvent.isComposing && !working && !confirmOpen && text.length > 0 && useOverlayStore.getState().count === 0) {
+    if (e.key === 'Escape' && !e.nativeEvent.isComposing && !working && text.length > 0 && useOverlayStore.getState().count === 0) {
       const now = Date.now();
       const twice = now - lastEsc.current <= REWIND.doubleEscMs;
       lastEsc.current = twice ? 0 : now;
       if (twice) {
         e.preventDefault();
+        setClearedNote(true);
         setCleared((c) => [...c, encodeBox(shell, text)]);
         setText('');
         setHist(HISTORY_IDLE);
@@ -716,6 +759,12 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       if (edge && onLeave(e.key === 'ArrowDown' ? 'first' : 'last')) { e.preventDefault(); return; }
     }
     const rows = (e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey ? caretRows(el) : null;
+    // ticket 1183 (UX-30): sending the queue now is its own key (Ctrl+Enter with an empty box), never Esc.
+    if (e.key === 'Enter' && e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !e.nativeEvent.isComposing && sessionId && working && text.length === 0 && queuedCount > 0) {
+      e.preventDefault();
+      void sessionActions.sendQueuedNow(sessionId);
+      return;
+    }
     const intent = keyIntent(
       { key: e.key, shiftKey: e.shiftKey, metaKey: e.metaKey, ctrlKey: e.ctrlKey, isComposing: e.nativeEvent.isComposing },
       { working: midTurn, menuOpen: menuOpen && !(e.key === 'Enter' && !activeOpt), caretAtStart: el.selectionStart === 0 && el.selectionEnd === 0, caretAtEnd: el.selectionStart === el.value.length, empty: text.length === 0, browsingHistory: hist.index !== null, ...(rows ? { firstRow: rows.first, lastRow: rows.last } : {}) },
@@ -742,12 +791,13 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
 
   return (
     <div className={cn('mx-auto w-full px-gutter pb-4', readingWidth)}>
+      <HighRiskArrivals />
       {/* On Home the pre-flight above shows the same notice (re-checked), so it is not repeated here. */}
       {handedOff && sessionId ? (
-        <div role="status" data-testid="handoff-banner" className="mb-2 flex items-center gap-2 rounded-xl border border-border bg-muted px-3 py-2 text-xs text-muted-foreground">
+        <div role="status" data-testid="handoff-banner" className="mb-2 flex items-center gap-2 rounded-lg border border-border bg-muted px-3 py-2 text-xs text-muted-foreground">
           <SquareTerminal aria-hidden className="size-icon-sm shrink-0" />
           <span className="min-w-0 flex-1"><span className="font-medium text-foreground">{CHAT_SYNC.bannerTitle}</span> · {CHAT_SYNC.bannerDetail}</span>
-          <Button size="xs" variant="secondary" disabled={returning}
+          <Button size="sm" variant="secondary" disabled={returning}
             onClick={() => { setReturning(true); void actions.returnToChat(sessionId).finally(() => setReturning(false)); }}>
             {CHAT_SYNC.returnLabel}
           </Button>
@@ -790,8 +840,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       ) : null}
       <UsageWarning profileId={accountId} sessionId={sessionId} />
       <SpendBanner profileId={accountId} sessionId={sessionId} />
-      {mode === 'bypass' ? <p role="status" data-bypass-line className="mb-2 px-1 text-xs text-muted-foreground">Bypass · {MENU_DANGER.bypass}</p> : null}
-      {confirmOpen && sessionId ? <StopConfirm sessionId={sessionId} queued={queuedCount} focusComposer={focusBox} /> : null}
+      {mode === 'bypass' ? <BypassLine /> : null}
       {choice !== null && pending ? <SendChoice question={questions !== null} canAnswer={canAnswer} mode={choice} onPick={pick} /> : null}
       <span aria-live="polite" className="sr-only">{modeNote}</span>
       {sessionId ? null : <SwitchNote />}
@@ -807,7 +856,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       <form
         aria-label="Composer"
         title={midTurn && !shell ? words.hint : undefined}
-        data-mode={shell ? 'shell' : undefined}
+        data-mode={shell ? 'shell' : mode === 'bypass' ? 'bypass' : undefined}
         {...{ [FOLDER_DROP.ownerAttr]: 'composer' }}
         onSubmit={onSubmit}
         // Enter/leave stop here so the chat column's zone steps aside while the pointer is over the slab.
@@ -849,6 +898,13 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             <span className="min-w-0 truncate" title={projectEntry?.path}>{folderName ? SHELL_MODE.copy.label(folderName) : SHELL_MODE.copy.labelShort}</span>
             <span className="ml-auto shrink-0 font-normal text-muted-foreground">{SHELL_MODE.copy.leave}</span>
           </div>
+        ) : null}
+        {clearedNote && text === '' ? <p data-draft-cleared role="status" className="px-4 pt-2 text-xs text-muted-foreground">{COMPOSER.draftCleared.text}</p> : null}
+        {shell && shellNote ? (
+          <p data-shell-note role="status" className="flex flex-wrap items-center gap-2 px-4 pt-1 text-xs text-muted-foreground">
+            <span className="min-w-0">{SHELL_MODE.copy.needsChat}</span>
+            <Button size="sm" variant="quiet" data-shell-send-as-message onClick={() => { setText(`!${text}`); setShell(false); setShellNote(false); setSendAsMessage(true); }}>{SHELL_MODE.copy.sendAsMessage}</Button>
+          </p>
         ) : null}
         {search ? (
           <HistorySearchList hits={searchHits} active={search.active} onActive={(active) => setSearch({ ...search, active })}
@@ -897,8 +953,13 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           disabled={blocked}
           onChange={(e) => {
             const v = e.target.value;
-            // ticket 357: a `!` first on an empty box (typed or pasted) switches to shell mode and is not part of the command, like the CLI.
-            if (!shell && !search && shellOn && text === '' && v.startsWith('!') && hist.index === null) { enterShell(v.slice(1)); return; }
+            // ticket 357: a `!` first on an empty box switches to shell mode and is not part of the command, like the CLI.
+            // ticket 1183 (UX-28): only when the person TYPES it; pasted text that starts with `!` stays text, "!" and all.
+            const typed = (e.nativeEvent as InputEvent).inputType === 'insertText';
+            // R3-08: a new chat (no session yet) keeps a leading "!" as text. Shell mode is for a chat that already exists.
+            if (!shell && !search && shellOn && sessionId && text === '' && v.startsWith('!') && typed && hist.index === null) { enterShell(v.slice(1)); return; }
+            if (shellNote) setShellNote(false);
+            if (clearedNote) setClearedNote(false);
             if (search) setSearch({ ...search, active: 0 });
             setText(v);
             setTrigger(shell ? null : detectTrigger(v, e.target.selectionStart));
@@ -910,57 +971,74 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           onKeyDown={onKeyDown}
           placeholder={search ? COMPOSER.historySearchPlaceholder : shell ? SHELL_MODE.copy.placeholder : handedOff ? CHAT_SYNC.composerPlaceholder : pending ? SENDING.waitingPlaceholder : startingChat ? COMPOSER.startingPlaceholder : limitReached ? LIMIT_REACHED.copy.hint(chatLimit.reach?.resetsAt !== undefined ? whenText(chatLimit.reach.resetsAt, chatLimit.now) : null) : composerPlaceholder(emptySandbox)}
           style={sizing.style}
-          className={cn('field-sizing-content min-h-composer-min w-full resize-none bg-transparent px-4 text-foreground outline-none placeholder:text-muted-foreground disabled:opacity-(--idx-effect-disabled-opacity)', shell ? 'pt-1.5 font-mono text-code-inline' : 'pt-3 text-prompt')}
+          className={cn('field-sizing-content min-h-composer-min w-full resize-none bg-transparent px-4 text-foreground outline-none placeholder:text-muted-foreground disabled:opacity-(--idx-effect-disabled-opacity)', shell ? 'pt-1.5 type-code-inline' : 'pt-3 text-read')}
         />
         {/* Order: CLI, Model, Effort, Mode, Chat settings (tickets 472, 504). Room runs out in this order: the Settings word, CLI label, model label, the queue hint, mode label (see toolbarFit.ts). */}
-        <div ref={toolbar} role="group" aria-label="Message options" data-compact={compact || undefined} className="relative mt-1 flex flex-nowrap items-center gap-1 px-2.5 pt-1 pb-2">
-          <div role="group" aria-label="Chat settings" data-pickers className="flex min-w-(--pickers-min) flex-1 items-center gap-1">
+        <div ref={toolbar} role="group" aria-label="Message options" data-compact={compact || undefined} className="relative mt-2 flex flex-nowrap items-center gap-1 px-3 pb-3">
+          <div role="group" aria-label="Chat settings" data-pickers className="flex min-w-(--pickers-min) items-center gap-1">
             {/* ticket 1117: a new chat picks its CLI first. The chip stays on a started chat (locked). Effort and chat options stay in the palette. */}
-            <CliPicker compact={compact} /><ModelPicker compact={compact} /><ModePicker /><EmptyCliAction />
+            <CliPicker compact={compact} hideWhenFixed /><ModelPicker compact={compact} /><ModePicker />
+          </div>
+          {/* ticket 1177 (1b-23): Attach and the ring join the chips on the left; typing mid-turn only changes the right cluster, so neither ever moves. */}
+          <div data-lead className="flex shrink-0 items-center gap-1">
+            {/* ticket 62: with the chat header hidden, the running tray lives here. Context is the ring beside Attach. */}
+            {/* ticket 231: the width button lives in the header; with the header hidden it sits here, before Attach. */}
+            {statusHere ? <ChatWidthButton /> : null}
+            {statusHere && sessionId ? <span data-chat-status className="flex shrink-0 items-center gap-0.5"><ChecklistChip sessionId={sessionId} /><RunningTray sessionId={sessionId} /><ContextMeter sessionId={sessionId} /><CacheWarmChip sessionId={sessionId} /></span> : null}
+            <Tooltip label={COMPOSER.attachFiles}>
+              <IconButton label={COMPOSER.attachFiles} size="sm" variant="quiet" disabled={blocked} onClick={() => fileInput.current?.click()}><Paperclip /></IconButton>
+            </Tooltip>
+            <input ref={fileInput} type="file" multiple hidden onChange={(e) => { void att.addFiles(Array.from(e.target.files ?? []), 'drop'); e.target.value = ''; }} />
+            {/* The header meter (or this toolbar, when the header is hidden) owns the warn state. The ring is the calm readout below that. A view with no header keeps the ring. */}
+            {sessionId && !ringYields ? <ContextRing sessionId={sessionId} /> : null}
           </div>
           {shell && hintFits ? <span data-shell-hint className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{SHELL_MODE.copy.toolbarHint}</span> : null}
           {shell ? <span data-hint-probe data-text={SHELL_MODE.copy.toolbarHint} aria-hidden className="pointer-events-none invisible absolute whitespace-nowrap text-2xs before:content-[attr(data-text)]" /> : null}
+          {/* The send family, right-anchored. The last slot is ONE round 28 box: Send when idle, Stop while a turn runs (ticket 1177 C2), so nothing moves when a turn starts. */}
           <div data-actions className="ml-auto flex shrink-0 items-center gap-1">
-          {/* ticket 62: with the chat header hidden, the running tray lives here. Context is the ring beside Send. */}
-          {/* ticket 231: the width button lives in the header; with the header hidden it sits here, left of Attach. */}
-          {statusHere ? <ChatWidthButton /> : null}
-          {statusHere && sessionId ? <span data-chat-status className="flex shrink-0 items-center gap-0.5"><ChecklistChip sessionId={sessionId} /><RunningTray sessionId={sessionId} /><ContextMeter sessionId={sessionId} /><CacheWarmChip sessionId={sessionId} /></span> : null}
-          <Tooltip label={COMPOSER.attachFiles}>
-            <IconButton label={COMPOSER.attachFiles} size="sm" variant="ghost-muted" disabled={blocked} onClick={() => fileInput.current?.click()}><Paperclip /></IconButton>
-          </Tooltip>
-          <input ref={fileInput} type="file" multiple hidden onChange={(e) => { void att.addFiles(Array.from(e.target.files ?? []), 'drop'); e.target.value = ''; }} />
-          {/* The header meter (or this toolbar, when the header is hidden) owns the warn state. The ring is the calm readout below that. A view with no header keeps the ring. */}
-          {sessionId && !ringYields ? <ContextRing sessionId={sessionId} /> : null}
-          {/* While a turn runs, Stop never hides: typing adds Send now (Claude only) and Send beside it. */}
-          {working ? (
-            <Tooltip label={STOP_TOOLTIP}>
-              <Button size="sm" variant="secondary" data-stop onClick={() => { if (sessionId) askStop(sessionId); }}>Stop</Button>
-            </Tooltip>
-          ) : null}
-          {canCorrect && correctPlan.ok ? (
-            <Tooltip label={`${CORRECT_COURSE.copy.label} · ${CORRECT_COURSE.copy.tooltip} ${correctPlan.plan.when}`}>
-              <IconButton label={CORRECT_COURSE.copy.label} shape="round" size="sm" variant="secondary" data-testid="correct-course" disabled={blocked || startingChat}
-                onClick={() => void submit(correctPlan.plan.method === 'now' ? 'now' : 'queue', false, true)}><Compass /></IconButton>
-            </Tooltip>
-          ) : null}
-          {midTurn && !shell && words.noNow === undefined && (text.trim() || att.items.length > 0) ? (
-            <Tooltip label={`${SENDING.names.sendNow} (${formatShortcut(shortcutInfo('composer.sendNow').keys[0] ?? '')}) · ${SENDING.explain.sendNow}`}>
-              <IconButton label={SENDING.names.sendNow} shape="round" size="sm" variant="secondary" disabled={blocked || startingChat} onClick={() => void submit('now')}><Zap /></IconButton>
-            </Tooltip>
-          ) : null}
-          {shell ? (
-            text.trim() ? (
-              <Tooltip label={COMPOSER.shellRunTooltip}>
-                <IconButton type="submit" label={COMPOSER.shellRun} shape="round" size="sm" variant="primary" disabled={blocked || startingChat}><Play /></IconButton>
+            {canCorrect && correctPlan.ok ? (
+              <Tooltip label={`${CORRECT_COURSE.copy.label} · ${CORRECT_COURSE.copy.tooltip} ${correctPlan.plan.when}`}>
+                <IconButton label={CORRECT_COURSE.copy.label} shape="round" size="sm" variant="secondary" data-testid="correct-course" disabled={blocked || startingChat} className={FAMILY_IN}
+                  onClick={() => void submit(correctPlan.plan.method === 'now' ? 'now' : 'queue', false, true)}><Compass /></IconButton>
               </Tooltip>
-            ) : null
-          ) : !midTurn || text.trim() || att.items.length > 0 ? (
-            <Tooltip label={midTurn ? `${words.sendLabel} (${SEND_KEY}) · ${words.sendExplain}` : `Send (${SEND_KEY})`}>
-              <IconButton type="submit" label={midTurn ? words.sendLabel : 'Send'} shape="round" size="sm" variant="primary" disabled={blocked || startingChat || (!text.trim() && att.items.length === 0)}>
-                <ArrowUp />
-              </IconButton>
-            </Tooltip>
-          ) : null}
+            ) : null}
+            {midTurn && !shell && words.noNow === undefined && hasContent ? (
+              <Tooltip label={`${SENDING.names.sendNow} (${formatShortcut(shortcutInfo('composer.sendNow').keys[0] ?? '')}) · ${SENDING.explain.sendNow}`}>
+                <IconButton label={SENDING.names.sendNow} shape="round" size="sm" variant="secondary" className={FAMILY_IN} disabled={blocked || startingChat} onClick={() => void submit('now')}><Zap /></IconButton>
+              </Tooltip>
+            ) : null}
+            {shell && working && text.trim() ? (
+              <Tooltip label={COMPOSER.shellRunTooltip}>
+                <IconButton type="submit" label={COMPOSER.shellRun} shape="round" size="sm" variant="primary" className={FAMILY_IN} disabled={blocked || startingChat}><Play /></IconButton>
+              </Tooltip>
+            ) : null}
+            {/* Typing mid-turn: Send fades in to the LEFT of the Stop slot. */}
+            {!shell && working && hasContent ? (
+              <Tooltip label={`${words.sendLabel} (${SEND_KEY}) · ${words.sendExplain}`}>
+                <IconButton type="submit" label={words.sendLabel} shape="round" size="sm" variant="primary" data-testid="composer-send" className={FAMILY_IN} disabled={blocked || startingChat}>
+                  <ArrowUp />
+                </IconButton>
+              </Tooltip>
+            ) : null}
+            {working ? (
+              <Tooltip label={STOP_TOOLTIP}>
+                <IconButton label="Stop" shape="round" size="sm" variant="secondary" className="relative" data-stop onClick={() => { if (sessionId) askStop(sessionId); }}>
+                  <SlotIcon on={false}><ArrowUp /></SlotIcon><SlotIcon on><Square className="size-2.5! fill-current" /></SlotIcon>
+                </IconButton>
+              </Tooltip>
+            ) : shell ? (
+              text.trim() ? (
+                <Tooltip label={COMPOSER.shellRunTooltip}>
+                  <IconButton type="submit" label={COMPOSER.shellRun} shape="round" size="sm" variant="primary" disabled={blocked || startingChat}><Play /></IconButton>
+                </Tooltip>
+              ) : <span aria-hidden className="size-control-sm shrink-0" />
+            ) : (
+              <Tooltip label={midTurn ? `${words.sendLabel} (${SEND_KEY}) · ${words.sendExplain}` : `Send (${SEND_KEY})`}>
+                <IconButton type="submit" label={midTurn ? words.sendLabel : 'Send'} shape="round" size="sm" variant="primary" data-testid="composer-send" className="relative" disabled={blocked || startingChat || !hasContent}>
+                  <SlotIcon on><ArrowUp /></SlotIcon><SlotIcon on={false}><Square className="size-2.5! fill-current" /></SlotIcon>
+                </IconButton>
+              </Tooltip>
+            )}
           </div>
         </div>
         <div className="hidden" data-composer-palette><EffortPicker compact={compact} /><ChatSettingsChip compact={compact} /></div>

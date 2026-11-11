@@ -514,6 +514,12 @@ export class SessionStore {
     return { summaries: rows.map((r) => ({ ts: r.ts, parts: validParts(r.parts) })), lastUserTs: last?.ts ?? undefined };
   }
 
+  /** IDX-1166: the chat's messages that carry a `files_changed` part (the turn summaries the review reads), oldest first. */
+  filesChangedMessages(sessionId: string): Message[] {
+    const rows = this.db.prepare(`SELECT * FROM messages WHERE session_id = ? AND role = 'system' AND parts LIKE '%"type":"files_changed"%' ORDER BY ts ASC, rowid ASC`).all(sessionId) as MessageRow[];
+    return rows.map(toMessage);
+  }
+
   hasUserMessage(sessionId: string): boolean {
     return this.db.prepare("SELECT 1 FROM messages WHERE session_id = ? AND role = 'user' LIMIT 1").get(sessionId) !== undefined;
   }

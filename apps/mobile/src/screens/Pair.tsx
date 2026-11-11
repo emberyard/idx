@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Linking, Platform, ScrollView, StyleSheet, type TextInput, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { normalizeTypedCode, pairTargetFromTyped, parsePairingUrl, type PairError, type PairTarget } from '@idx/phone-core';
 import { PHONE_REMOTE } from '@idx/protocol/config';
@@ -9,7 +9,8 @@ import { addHost, type PairedHost } from '../hosts';
 import { pair } from '../net';
 import { useApp } from '../store';
 import { HAIRLINE, HIT, MAX_SCALE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
-import { Btn, Group, Screen, T, s } from '../ui';
+import { Group, Screen, s } from '../ui';
+import { Button, Input, Loader, Press, T } from '../kit';
 import { openInSafari } from './UpdateNeeded';
 
 const N = PHONE_REMOTE.native.copy;
@@ -104,8 +105,8 @@ export function PairScreen() {
                 <T style={[TYPE.headline, { color: c['foreground-strong'] }]}>{N.pairErrorTitle.camera}</T>
                 <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{N.cameraDenied}</T>
                 <View style={st.updateActions}>
-                  <Btn kind="plain" label={N.openSettings} onPress={() => void Linking.openSettings()} testID="pair-open-settings" />
-                  <Btn kind="plain" label={N.typeInstead} onPress={() => { setDenied(false); setTyping(true); }} testID="pair-type" />
+                  <Button variant="ghost" label={N.openSettings} onPress={() => void Linking.openSettings()} testID="pair-open-settings" />
+                  <Button variant="ghost" label={N.typeInstead} onPress={() => { setDenied(false); setTyping(true); }} testID="pair-type" />
                 </View>
               </View>
             </View>
@@ -121,9 +122,9 @@ export function PairScreen() {
                 </View>
               </View>
               <T style={[TYPE.subhead, s.center, { color: c['muted-foreground'] }]} testID="pair-looking">{N.lookingForCode}</T>
-              <Pressable accessibilityRole="button" accessibilityState={{ selected: torch }} hitSlop={SPACE.sm} onPress={() => setTorch((v) => !v)} testID="pair-torch" style={st.torch}>
+              <Press state={{ selected: torch }} hitSlop={SPACE.sm} onPress={() => setTorch((v) => !v)} testID="pair-torch" style={st.torch}>
                 <T style={[TYPE.subhead, SEMIBOLD, { color: c.link }]}>{torch ? N.torchOn : N.torch}</T>
-              </Pressable>
+              </Press>
             </View>
           ) : null}
 
@@ -131,16 +132,16 @@ export function PairScreen() {
             <Group>
               <View style={st.form}>
                 <T style={label}>{N.addressLabel}</T>
-                <TextInput ref={addressField} style={field} value={address} onChangeText={(v) => {
+                <Input ref={addressField} style={field} value={address} onChangeText={(v) => {
                   setAddress(v);
                   if (parsePairingUrl(v.trim())) setCode('');
-                }} placeholder={N.addressPlaceholder} placeholderTextColor={c['subtle-foreground']} maxFontSizeMultiplier={MAX_SCALE}
+                }} placeholder={N.addressPlaceholder}
                   autoCapitalize="none" autoCorrect={false} autoComplete="url" textContentType="URL" keyboardType="url" testID="pair-address" accessibilityLabel={N.addressLabel}
                   returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => { if (parsePairingUrl(address.trim())) submitTyped(); else codeField.current?.focus(); }} />
                 {parsePairingUrl(address.trim()) ? null : (
                 <>
                 <T style={[label, st.gapTop]}>{P.codeLabel}</T>
-                <TextInput ref={codeField} style={[field, { letterSpacing: 2 }]} value={code} onChangeText={(v) => setCode(normalizeTypedCode(v))} autoCapitalize="characters" autoCorrect={false} autoComplete="off" textContentType="none" testID="pair-code" accessibilityLabel={P.codeLabel} maxLength={PHONE_REMOTE.pairing.codeLength} maxFontSizeMultiplier={MAX_SCALE}
+                <Input ref={codeField} style={[field, { letterSpacing: 2 }]} value={code} onChangeText={(v) => setCode(normalizeTypedCode(v))} autoCapitalize="characters" autoCorrect={false} autoComplete="off" textContentType="none" testID="pair-code" accessibilityLabel={P.codeLabel} maxLength={PHONE_REMOTE.pairing.codeLength}
                   returnKeyType="go" onSubmitEditing={() => { if (!busy && pairTargetFromTyped(address, code)) submitTyped(); }} />
                 </>
                 )}
@@ -151,20 +152,20 @@ export function PairScreen() {
 
           {busy && !typing ? (
             <View style={st.busy} testID="pair-busy">
-              <ActivityIndicator color={c['muted-foreground']} />
+              <Loader />
               <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{N.pairing}</T>
             </View>
           ) : null}
 
           {error ? (
-            <View style={[st.problem, { backgroundColor: error.update ? c['error-surface'] : c['warning-surface'] }]} accessibilityRole="alert" testID="pair-error">
+            <View style={[st.problem, { backgroundColor: error.update ? c['danger-surface'] : c['attn-surface'] }]} accessibilityRole="alert" testID="pair-error">
               <View style={s.grow}>
                 <T style={[TYPE.headline, { color: c['foreground-strong'] }]}>{error.title}</T>
                 <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{error.text}</T>
                 {error.update ? (
                   <View style={st.updateActions}>
-                    <Btn kind="plain" label={PHONE_COMPAT.copy.tryAgain} onPress={() => void run(error.update!)} disabled={busy} testID="pair-retry" />
-                    <Btn kind="plain" label={PHONE_COMPAT.copy.useInSafari} onPress={() => void openInSafari(error.update!.origin)} testID="pair-safari" />
+                    <Button variant="ghost" label={PHONE_COMPAT.copy.tryAgain} onPress={() => void run(error.update!)} disabled={busy} testID="pair-retry" />
+                    <Button variant="ghost" label={PHONE_COMPAT.copy.useInSafari} onPress={() => void openInSafari(error.update!.origin)} testID="pair-safari" />
                   </View>
                 ) : null}
               </View>
@@ -183,16 +184,16 @@ export function PairScreen() {
             </View>
           )}
           <View style={st.actions}>
-            {scanning || denied ? <Btn big label={N.cancel} onPress={() => { setScanning(false); setDenied(false); setTorch(false); }} testID="pair-scan-cancel" />
+            {scanning || denied ? <Button size="big" label={N.cancel} onPress={() => { setScanning(false); setDenied(false); setTorch(false); }} testID="pair-scan-cancel" />
               : typing ? (
                 <>
-                  <Btn big kind="primary" label={busy ? N.pairing : N.pair} onPress={submitTyped} disabled={busy || !pairTargetFromTyped(address, code)} testID="pair-submit" />
-                  <Btn kind="plain" label={N.scan} onPress={() => void startScan()} disabled={busy} testID="pair-scan" />
+                  <Button size="big" variant="primary" label={busy ? N.pairing : N.pair} onPress={submitTyped} disabled={busy || !pairTargetFromTyped(address, code)} testID="pair-submit" />
+                  <Button variant="ghost" label={N.scan} onPress={() => void startScan()} disabled={busy} testID="pair-scan" />
                 </>
               ) : (
                 <>
-                  <Btn big kind="primary" label={N.scan} onPress={() => void startScan()} disabled={busy} testID="pair-scan" />
-                  <Btn kind="quiet" label={N.typeInstead} onPress={() => setTyping(true)} testID="pair-type" />
+                  <Button size="big" variant="primary" label={N.scan} onPress={() => void startScan()} disabled={busy} testID="pair-scan" />
+                  <Button variant="quiet" label={N.typeInstead} onPress={() => setTyping(true)} testID="pair-type" />
                 </>
               )}
           </View>

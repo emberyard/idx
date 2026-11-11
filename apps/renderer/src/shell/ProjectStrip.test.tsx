@@ -40,26 +40,14 @@ it('IDX-1000: one tab stop, and ArrowRight / End move which project is in front'
   fireEvent.keyDown(screen.getByRole('tab', { name: /sandbox-7/ }), { key: 'Home' });
   expect(store.getState().activeProjectId).toBe('p1');
 });
-it('IDX-577: a tab whose project has chats waiting on you shows the number beside the diamond, never a bare diamond', () => {
+it('IDX-1183 (RM-24): a tab whose project has chats waiting on you carries no dot (the sidebar Needs you group and the Inbox row carry it)', () => {
   renderWithIdx(<ProjectStrip />, { state: { ...state, sessions: {
     a: makeSession({ id: 'a', projectId: 'p2', status: 'needs_you' as const }), b: makeSession({ id: 'b', projectId: 'p2', status: 'needs_you' as const }),
   }, attention: [makeAttention({ sessionId: 'a', projectId: 'p2', kind: 'permission' }), makeAttention({ sessionId: 'b', projectId: 'p2', kind: 'question' })] } });
   const tab = screen.getByRole('tab', { name: /sandbox-7/ });
-  expect(within(tab).getByRole('img', { name: '2 need you' })).toBeInTheDocument();
-  expect(within(tab).getByText('2')).toBeInTheDocument();
-});
-it('ticket 636: the tab mark is a quiet number (neutral, no amber shape) whatever the risk of the waiting request', () => {
-  const cases = [['safe', 'needs-you-count'], ['caution', 'needs-you-count'], ['serious', 'needs-you-count']] as const;
-  for (const [level, glyph] of cases) {
-    const { unmount } = renderWithIdx(<ProjectStrip />, { state: { ...state,
-      sessions: { a: makeSession({ id: 'a', projectId: 'p2', status: 'needs_you' as const }) },
-      attention: [makeAttention({ sessionId: 'a', projectId: 'p2', kind: 'permission' })],
-      permissions: { a: [makePermission({ id: 'x', sessionId: 'a', risk: { level, reason: 'r' } })] } } });
-    const mark = within(screen.getByRole('tab', { name: /sandbox-7/ })).getByRole('img', { name: '1 needs you' });
-    expect(mark, level).toHaveAttribute('data-glyph', glyph);
-    expect(mark.innerHTML, level).not.toMatch(/warning|approval|error/);
-    unmount();
-  }
+  expect(within(tab).queryByRole('img', { name: /need/ })).toBeNull();
+  expect(tab.querySelector('[data-glyph="needs-you-count"]')).toBeNull();
+  expect(within(tab).queryByText('2')).toBeNull();
 });
 it('switches project on click', async () => {
   const { user, client } = renderWithIdx(<ProjectStrip />, { state });
@@ -322,7 +310,7 @@ it('ticket 415: the × has its own hit target and gap from the menu button, away
 });
 it('IDX-611: every tab has the same box: the same end slot and body padding active or not; the menu button and × sit over the slot and only visibility differs', () => {
   renderWithIdx(<ProjectStrip />, { state });
-  expect(PROJECT_CLOSE.endSlot).toBe(PROJECT_CLOSE.hit + PROJECT_CLOSE.gap + PROJECT_CLOSE.menuHit);
+  expect(PROJECT_CLOSE.endSlot).toBe(PROJECT_CLOSE.hit);
   const items = [...document.querySelectorAll<HTMLElement>('[data-strip-item]')];
   expect(items.length).toBeGreaterThan(1);
   for (const it of items) expect(it.style.paddingRight).toBe(`${PROJECT_CLOSE.endSlot}px`);
@@ -333,8 +321,9 @@ it('IDX-611: every tab has the same box: the same end slot and body padding acti
   const closeFront = screen.getByRole('button', { name: 'Close idx' });
   const closeBack = screen.getByRole('button', { name: 'Close sandbox-7' });
   for (const c of [closeFront, closeBack]) {
-    expect(c.className).toContain('absolute');
-    expect(c.className).toContain('right-0');
+    // ticket 1164 (K2): the × is the kit IconButton inside a Tooltip anchor; the anchor is the absolutely placed box.
+    expect(c.parentElement!.className).toContain('absolute');
+    expect(c.parentElement!.className).toContain('right-0');
     expect(c.style.marginLeft).toBe('');
     expect(c.style.width).toBe(`${PROJECT_CLOSE.hit}px`);
     expect(c.style.height).toBe(`${PROJECT_CLOSE.hit}px`);
@@ -483,7 +472,13 @@ it('ticket 415: Close project in the tab menu is its own group at the end (never
 
 it('IDX-631: a tab\'s hover text is its name and its folder, not a sentence about tabs', () => {
   renderWithIdx(<ProjectStrip />, { state: { ...state, projects: { ...state.projects, p1: mkp({ id: 'p1', name: 'idx', kind: 'repo', path: '/Users/me/code/idx' }) } } });
-  expect(screen.getByRole('tab', { name: /idx/ })).toHaveAttribute('title', 'idx\n…/code/idx');
+  const tab = screen.getByRole('tab', { name: /idx/ });
+  vi.useFakeTimers();
+  fireEvent.pointerEnter(tab.parentElement!);
+  act(() => { vi.advanceTimersByTime(600); });
+  expect(screen.getByRole('tooltip')).toHaveTextContent('idx');
+  expect(screen.getByRole('tooltip')).toHaveTextContent('…/code/idx');
+  vi.useRealTimers();
 });
 
 describe('ticket 638 (panels audit F8): slot numbers show only while ⌘ is held', () => {

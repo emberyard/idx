@@ -1,55 +1,58 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProject } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import type { SettingsSection } from '../store/store';
 import { usePrefs } from '../theme/prefs';
 import { useTheme } from '../theme/theme';
+import { SETTING_HOMES } from '#config';
 import { searchSettings, settingEntries } from './settingsIndex';
 import { SettingsNav } from './SettingsNav';
+import { useSettingsSearch } from './searchStore';
 import { SettingsView } from './SettingsView';
 import { useSettingReveal } from './reveal';
 
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 30)); });
 
-/** The pages whose rows are settings (Shortcuts lists keys, which ⌘K already offers as commands; Diagnostics is read-outs). */
-const PAGES: SettingsSection[] = ['general', 'chats', 'appearance', 'profiles', 'connections', 'phone', 'rules', 'context', 'permissions', 'data', 'about'];
-/** Rows that only show a fact or a link, not a choice. */
-const NOT_SETTINGS: Partial<Record<SettingsSection, string[]>> = {
-  connections: ['Not connected.'],
-  data: ['Messages'],
-  about: ['IDX', 'Background service', 'Website', 'Terms of use', 'Privacy', 'Licence', 'Third-party notices', 'Chromium and Node.js'],
-};
+/** Every page renders inside the frame; the rows that already carry a home key must belong to that page's entry. */
+const PAGES: SettingsSection[] = ['general', 'notifications', 'appearance', 'shortcuts', 'profiles', 'connections', 'phone', 'rules', 'permissions', 'data', 'labs', 'diagnostics', 'about'];
 
-async function rowsOf(page: SettingsSection) {
+async function keysOf(page: SettingsSection) {
   const client = createFakeHost({ 'mcp.status': () => ({ sessionId: null, servers: [] }) });
   const r = renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: page, projects: { p1: makeProject({ id: 'p1', name: 'demo' }) } } });
   await settle();
   for (const t of document.querySelectorAll<HTMLButtonElement>('[data-advanced-toggle][aria-expanded=false]')) await act(async () => { t.click(); });
   await settle();
-  const labels = [...document.querySelectorAll<HTMLElement>('[data-setting-label]')].map((x) => x.dataset.settingLabel!);
-  const headings = [...document.querySelectorAll('section > h2')].map((h) => h.textContent ?? '');
+  const keys = [...document.querySelectorAll<HTMLElement>('[data-setting-key]')].map((x) => x.dataset.settingKey!);
   r.unmount();
-  return { labels, headings };
+  return keys;
 }
 
-describe('ticket 935: the settings index matches the pages', () => {
-  it('every row on a settings page is in the index, and every indexed row is on its page', async () => {
-    const entries = settingEntries().filter((e) => !e.isPage);
-    for (const page of PAGES) {
-      const { labels, headings } = await rowsOf(page);
-      const indexed = entries.filter((e) => e.page === page);
-      const missing = labels.filter((l) => !(NOT_SETTINGS[page] ?? []).includes(l) && !indexed.some((e) => (e.row ?? e.title) === l));
-      expect({ page, missing }).toEqual({ page, missing: [] });
-      const gone = indexed.filter((e) => !e.sometimes && !(e.block ? headings.includes(e.block) : labels.includes(e.row ?? e.title)));
-      expect({ page, gone: gone.map((e) => e.title) }).toEqual({ page, gone: [] });
+describe('ticket 935 / IDX-1165: the settings index is built from the homes', () => {
+  it('every home of kind setting has an index entry, and a row with a key sits on its own entry', async () => {
+    const entries = settingEntries();
+    for (const [key, home] of Object.entries(SETTING_HOMES)) {
+      if (home.kind !== 'setting') continue;
+      expect(entries.some((e) => e.key === key && e.page === home.entry), key).toBe(true);
     }
-  }, 30_000);
+    for (const page of PAGES) {
+      for (const key of await keysOf(page)) {
+        const home = SETTING_HOMES[key];
+        expect({ page, key, entry: home?.kind === 'setting' ? home.entry : null }).toEqual({ page, key, entry: page });
+      }
+    }
+  }, 60_000);
   it('ids are unique and every page of Settings has an entry', () => {
     const ids = settingEntries().map((e) => e.id);
     expect(new Set(ids).size).toBe(ids.length);
-    for (const p of [...PAGES, 'shortcuts', 'labs', 'diagnostics', 'usage', 'instructions'] as const) expect(settingEntries().some((e) => e.isPage && e.page === p)).toBe(true);
+    for (const p of PAGES) expect(settingEntries().some((e) => e.isPage && e.page === p)).toBe(true);
+  });
+  it('places that left Settings are results that open them', () => {
+    const top = (q: string) => searchSettings(settingEntries(), q, 3).map((r) => r.entry);
+    expect(top('usage')[0]!.place?.route).toMatchObject({ view: 'activity' });
+    expect(top('archive')[0]!.place?.route).toMatchObject({ view: 'projects', tab: 'archived' });
+    expect(top('scheduled')[0]!.place?.route).toMatchObject({ view: 'activity' });
   });
 });
 
@@ -69,6 +72,7 @@ describe('ticket 935: searching settings', () => {
 });
 
 describe('ticket 935: the search box in Settings', () => {
+  beforeEach(() => { useSettingsSearch.getState().clear(); });
   const ui = <><SettingsNav /><SettingsView /></>;
   it('lists matches with where they live and their value; Enter opens the page and rings the row, Esc clears', async () => {
     usePrefs.getState().update({ displaySize: 'large' });
@@ -80,12 +84,14 @@ describe('ticket 935: the search box in Settings', () => {
     expect(first).toHaveTextContent('Display size');
     expect(first).toHaveTextContent('Large');
     expect(first).toHaveTextContent('Appearance');
-    // the sections give way to the results while the box has text
-    expect(screen.queryByRole('button', { name: 'Phone' })).toBeNull();
+    expect(first).toHaveTextContent('Size');
+    // IDX-1183 r2: the results fill the main pane; the rail keeps listing the pages
+    expect(screen.getByRole('button', { name: 'Phone' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'General' })).toBeNull();
     await user.keyboard('{Enter}');
     expect(store.getState().settingsSection).toBe('appearance');
     await waitFor(() => expect(document.querySelector('[data-setting-reveal]')).not.toBeNull());
-    expect(document.querySelector('[data-setting-reveal=block] > h2')).toHaveTextContent('Display size');
+    expect(document.querySelector('[data-setting-reveal]')).toHaveAttribute('data-setting-key', 'displaySize');
     await user.click(box);
     await user.keyboard('{Escape}');
     expect(box).toHaveValue('');

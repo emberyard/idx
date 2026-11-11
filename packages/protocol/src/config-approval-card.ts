@@ -7,6 +7,7 @@
  */
 
 import { PHONE_NATIVE } from './config-phone-native.js';
+import { PHONE_V2 } from './config-phone-v2.js';
 
 /** What one step of a command does. `unknown` = the card could not tell (never guessed up to "high risk"). */
 export type StepTag = 'read' | 'manage' | 'files' | 'network' | 'runs' | 'unknown' | 'spend' | 'delete';
@@ -113,11 +114,15 @@ export const SERIOUS_APPROVAL = {
     hold: PHONE_NATIVE.approval.hold,
     holding: PHONE_NATIVE.approval.holding,
     holdHint: PHONE_NATIVE.approval.holdHint,
+    /** The one caption line under Hold to allow (the longer hint is the button's tooltip). */
+    holdCaption: 'Letting go early sends nothing',
     notNow: 'Not now',
   },
 } as const;
 
 export const APPROVAL_CARD = {
+  /** The quiet decision line in the transcript names the command, cut to this many characters. */
+  decisionWhatChars: 120,
   /** Steps shown before "Show all" (and line-clamped text for a single long step). */
   collapsedSteps: 3,
   /** A single step longer than this many lines is clamped while collapsed. */
@@ -126,6 +131,8 @@ export const APPROVAL_CARD = {
   collapsedChars: 360,
   /** "Always allow a · b · c +2 more": how many patterns the button names. */
   alwaysShown: 2,
+  /** A one-line command that does not fit gives up its middle but keeps this many characters of its end (Inbox row). */
+  middleTailChars: 24,
   /** How long Copy says "Copied". */
   copiedMs: 1500,
   /** Longest pattern shown on the button before it is cut (the full list is in its hover text). */
@@ -152,13 +159,71 @@ export const APPROVAL_CARD = {
     stepsLabel: 'What it will run',
     /** "Always allow" scope, per CLI behaviour (see `alwaysScope` in command-steps.ts). */
     alwaysPatterns: (shown: string, more: number) => `Always allow ${shown}${more > 0 ? ` +${more} more` : ''}`,
-    alwaysExact: 'Always allow this exact command',
-    alwaysTool: (tool: string) => `Always allow ${tool} in this chat`,
+    /** A scope that lasts only for this chat says so on the button (the hover text repeats it). A scope saved to the project keeps "Always allow". */
+    chatPatterns: (shown: string, more: number) => `For this chat: allow ${shown}${more > 0 ? ` +${more} more` : ''}`,
+    alwaysExact: 'For this chat: allow this exact command',
+    alwaysTool: (tool: string) => `For this chat: allow ${tool}`,
     alwaysPlain: 'Always allow',
     alwaysHintChat: 'For the rest of this chat',
     alwaysHintProject: 'Saved to this project’s Claude settings',
     alwaysHintGrok: 'For the rest of this chat; Grok may also remember it for this project',
     /** Shown when the chat is in Bypass and the CLI asked anyway (Grok keeps its own safety prompts, IDX-660 finding). */
     bypassNote: (agent: string) => `This chat is in Bypass, and ${agent} asked anyway.`,
+    /**
+     * IDX-1183: the quiet decision line of an answer nobody pressed for, naming the rule the person chose that gave it. Every answer IDX gives
+     * on its own writes one (a press writes "… by you from your Mac / phone").
+     */
+    byRule: (verb: string, rule: string, what: string) => `${verb} by ${rule}: ${what}`,
+    rule: {
+      timeout: (sec: number) => `your Trust setting “If I don’t answer” (${sec} s)`,
+      pastChats: 'the past chats tool (reading only)',
+      actForMe: 'another chat (Act for me)',
+    },
+  },
+} as const;
+
+/**
+ * IDX-1163: the one answer flow of the approval card (desktop chat and Inbox row, same words as the phone). Friction scales with
+ * risk: Low = one press and a short Undo; Medium = press, see the whole command, press again; High = Review, then hold.
+ * Allow and Deny sit in two fixed slots, right-aligned: Deny, then Allow or Review (or Hold to allow) rightmost.
+ */
+export const APPROVAL_FLOW = {
+  /** Low risk: how long Allow waits before it is sent. Undo inside this time sends nothing. */
+  undoMs: PHONE_V2.undoMs,
+  /** After an answer is sent, how long the request may stay in the list before the card says it did not go through. */
+  confirmMs: 3000,
+  /** How long the quiet "Allowed" / "Denied" line stays if the request lingers. */
+  sentLineMs: 10_000,
+  copy: {
+    stateWord: PHONE_NATIVE.approval.needsYou,
+    allow: PHONE_V2.copy.approve,
+    deny: PHONE_V2.copy.deny,
+    risk: PHONE_V2.copy.risk,
+    confirmTitle: PHONE_V2.copy.confirmTitle,
+    notNow: PHONE_V2.copy.confirmCancel,
+    undo: PHONE_V2.copy.undo,
+    sendNow: PHONE_V2.copy.runNow,
+    allowing: (s: number): string => `Allowing in ${s} s`,
+    /** Undo was pressed after the answer had already gone: nothing can be taken back, so it says so. */
+    tooLate: 'Too late to undo. It was already sent, so the command may have started.',
+    allowed: 'Allowed',
+    denied: 'Denied',
+    alwaysAllowed: 'Allowed, and remembered',
+    sending: 'Sending…',
+    failed: PHONE_V2.copy.approveFailed,
+    denyNote: 'Deny with a note…',
+    /** A question has no Deny: you answer it, or skip it and say what to do instead. The note box names the chat's own CLI. */
+    skipNote: 'Skip, with a note…',
+    skip: 'Skip',
+    skipWhy: (agent: string): string => `Tell ${agent} what to do instead`,
+    highNote: 'High risk always asks. It never offers "always allow".',
+    composerNote: 'Your message is sent after you answer',
+    next: PHONE_NATIVE.next.title,
+    nextLine: (title: string): string => `Next: ${title} needs you`,
+    more: (n: number): string => `+${n} more`,
+    open: PHONE_NATIVE.next.open,
+    /** Row form: the line before the command when the request is an edit. */
+    edit: 'Edit',
+    showAll: APPROVAL_CARD.copy.showAllLines,
   },
 } as const;

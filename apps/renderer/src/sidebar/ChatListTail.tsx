@@ -10,6 +10,8 @@ import { usePrefs } from '../theme/prefs';
 import { ShowAllChats } from './ProjectRow';
 import { useChatOrder } from './useChatOrder';
 import { keepListed } from './listKeep';
+import { LABEL_PAD, LABEL_PAD_NESTED, ROW_NESTED } from './geometry';
+import { Button, Row, Truncate } from '../ui';
 import { wakeWords } from '../lib/snoozeTime';
 import { useSnoozeOps } from '../store/useSnooze';
 import { useSimpler } from '../store/labs';
@@ -62,8 +64,7 @@ function SnoozeLine({ sessionId, pad }: { sessionId: string; pad: string }) {
   return (
     <div data-snooze-line={sessionId} className={cn('flex items-center gap-2 pr-2 pb-0.5 text-xs text-sidebar-muted-foreground', pad)}>
       <span className="min-w-0 flex-1 truncate">{wakeWords(z.wakeAt, Date.now())}</span>
-      <button type="button" data-snooze-wake={sessionId} onClick={() => ops.wake(sessionId)}
-        className="shrink-0 rounded-md px-1.5 py-0.5 text-xs text-sidebar-foreground transition-quick hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-ring">{SNOOZE.copy.wakeNow}</button>
+      <Button size="xs" variant="quiet" data-snooze-wake={sessionId} onClick={() => ops.wake(sessionId)}>{SNOOZE.copy.wakeNow}</Button>
     </div>
   );
 }
@@ -75,9 +76,8 @@ function PutAwayLine({ sessionId, pad }: { sessionId: string; pad: string }) {
   const when = z && z.wakeAt !== null ? wakeWords(z.wakeAt, Date.now()) : PUT_AWAY.copy.untilReply;
   return (
     <div data-put-away-line={sessionId} className={cn('flex items-center gap-2 pr-2 pb-0.5 text-xs text-sidebar-muted-foreground', pad)}>
-      <span className="min-w-0 flex-1 truncate" title={when}>{when}</span>
-      <button type="button" data-put-away-back={sessionId} onClick={() => ops.bringBack(sessionId)}
-        className="shrink-0 rounded-md px-1.5 py-0.5 text-xs text-sidebar-foreground transition-quick hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-ring">{PUT_AWAY.copy.back}</button>
+      <Truncate text={when} className="flex-1" />
+      <Button size="xs" variant="quiet" data-put-away-back={sessionId} onClick={() => ops.bringBack(sessionId)}>{PUT_AWAY.copy.back}</Button>
     </div>
   );
 }
@@ -89,7 +89,7 @@ export function ChatListTail<T>({ projectId, listed, total, moreCount, older, ex
   snoozed?: readonly T[]; snoozedId?(x: T): string;
 }) {
   const C = CHAT_LIST.copy;
-  const pad = nested ? 'pl-8.5' : 'pl-2.5';
+  const pad = nested ? LABEL_PAD_NESTED : LABEL_PAD;
   const [snoozedOpen, setSnoozedOpen] = useState(false);
   // One "N put away" fold (snoozed first, then chats an older build parked).
   {
@@ -97,23 +97,16 @@ export function ChatListTail<T>({ projectId, listed, total, moreCount, older, ex
     const shown = snoozedOpen ? away : [];
     return (
       <>
-        {moreCount > 0 ? (
-          <button type="button" data-see-more-chats={projectId ?? 'quick'} onClick={() => setExtra(extra + CHAT_LIST.pageSize)}
-            className={cn('self-start rounded-md py-1 pr-2 text-xs text-sidebar-muted-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', pad)}>
-            {C.seeMore(Math.min(CHAT_LIST.pageSize, moreCount))}
-          </button>
-        ) : null}
+        {/* ticket 1183: one link for the rest of the list (it was "See N more" and "View all N chats", two links for one list). */}
         {away.length > 0 ? (
           <>
-            <button type="button" data-put-away-chats={projectId ?? 'quick'} aria-expanded={snoozedOpen} title={PUT_AWAY.copy.rowHint} onClick={() => setSnoozedOpen(!snoozedOpen)}
-              className={cn('flex items-center gap-1 self-start rounded-md py-1 pr-2 text-xs text-sidebar-muted-foreground transition-quick hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', pad)}>
-              <ChevronRight aria-hidden className={cn('size-icon-status transition-quick', snoozedOpen && 'rotate-90')} />
-              {PUT_AWAY.copy.row(away.length)}
-            </button>
-            {shown.map((x) => <Fragment key={snoozedId(x)}>{renderRow(x)}<PutAwayLine sessionId={snoozedId(x)} pad={nested ? 'pl-12' : 'pl-8'} /></Fragment>)}
+            <Row variant="list" size="sm" className={nested ? ROW_NESTED : undefined} title={PUT_AWAY.copy.row(away.length)} onClick={() => setSnoozedOpen(!snoozedOpen)}
+              leading={<ChevronRight aria-hidden className={cn('size-icon-sm transition-quick', snoozedOpen && 'rotate-90')} />}
+              controlProps={{ 'data-put-away-chats': projectId ?? 'quick', 'aria-expanded': snoozedOpen, 'aria-description': PUT_AWAY.copy.rowHint }} />
+            {shown.map((x) => <Fragment key={snoozedId(x)}>{renderRow(x)}<PutAwayLine sessionId={snoozedId(x)} pad={pad} /></Fragment>)}
           </>
         ) : null}
-        {total > listed + away.length ? <ShowAllChats projectId={projectId} total={total} nested={nested} /> : null}
+        {total > listed + away.length ? <ShowAllChats projectId={projectId} total={total} nested={nested} onExpand={() => setExtra(total)} /> : null}
       </>
     );
   }

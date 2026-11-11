@@ -42,13 +42,18 @@ describe('whose turn it is: sidebar (IDX-502)', () => {
   it('a row says Needs you only while the chat is blocked on you; a finished reply, a working chat and an idle one say nothing there', () => {
     const st = state();
     renderWithIdx(<Sidebar />, { state: { ...st, sessions: { ...st.sessions, i: { ...st.sessions.i!, status: 'needs_you', providerSessionId: 'p' } }, attention: [makeAttention({ sessionId: 'i', projectId: 'p1', kind: 'question' })] } });
-    const row = (name: RegExp) => screen.getAllByRole('button', { name }).find((b) => b.parentElement?.hasAttribute('data-chat-row'))!;
+    const row = (name: RegExp) => screen.getAllByRole('button', { name }).find((b) => b.parentElement?.hasAttribute('data-chat-row'))!.parentElement!; // the whole row (ticket 1176: the meta sits beside the button)
     expect(within(row(/Fix login/)).queryByRole('img', { name: new RegExp(`^${SIMPLER.copy.turnLabel.you}`) })).toBeNull();
     expect(row(/Fix login/).parentElement!.querySelector('[data-turn-rail]')).toBeNull();
-    expect(within(row(/Write docs/)).queryByText(SIMPLER.copy.turnLabel.ai)).toBeNull();
-    // IDX-755: the blocked row's one mark is its dot (the question square); the Needs you list says what it needs.
-    expect(row(/Old idea/).querySelector('[data-glyph]')).toHaveAttribute('data-glyph', 'answer');
-    expect(row(/Old idea/).parentElement!.querySelector('[data-turn-tag]')).toBeNull();
+    // ticket 1159: a working chat's row now carries its state word (the status mark's word), not the turn tag.
+    expect(row(/Write docs/).querySelector('[data-turn-tag]')).toBeNull();
+    expect(row(/Write docs/).querySelector('[data-state-word]')).toBeNull(); // IDX-1183 (RM-26): the glyph says it, the word is the hover text
+    expect(row(/Write docs/).querySelector('[data-glyph]')).not.toBeNull();
+    // IDX-755 / IDX-1183: the blocked chat is listed once, in the Needs you group, with one mark (the question square); no project row repeats it.
+    expect(screen.queryAllByRole('button', { name: /Old idea/ }).find((b) => b.parentElement?.hasAttribute('data-chat-row'))).toBeUndefined();
+    const needs = document.querySelector('[data-needs-row="i"]')!;
+    expect(needs.querySelector('[data-glyph]')).toHaveAttribute('data-glyph', 'approval');
+    expect(needs.querySelector('[data-turn-tag]')).toBeNull();
   });
 
   it('nothing to say: no filter row on a quiet sidebar', () => {
@@ -60,10 +65,10 @@ describe('whose turn it is: sidebar (IDX-502)', () => {
   it('a request that waits is Needs you and agrees with the attention item', () => {
     const st = state();
     renderWithIdx(<Sidebar />, { state: { ...st, sessions: { ...st.sessions, i: { ...st.sessions.i!, status: 'needs_you', providerSessionId: 'p' } }, attention: [makeAttention({ sessionId: 'i', projectId: 'p1', kind: 'question' })] } });
-    // IDX-755: the row and the Needs you list read one rule: the list has it with its word, the row has its dot.
-    expect(document.querySelector('[data-needs-row="i"]')).toBeNull();
-    const row = screen.getAllByRole('button', { name: /Old idea/ }).find((b) => b.parentElement?.hasAttribute('data-chat-row'))!;
-    expect(row.querySelector('[data-glyph]')).toHaveAttribute('data-glyph', 'answer');
+    // IDX-755 / IDX-1163: the row and the Needs you group read one rule: the pinned group lists it, the row has its dot.
+    expect(document.querySelector('[data-needs-row="i"]')).not.toBeNull();
+    expect(screen.queryAllByRole('button', { name: /Old idea/ }).find((b) => b.parentElement?.hasAttribute('data-chat-row'))).toBeUndefined(); // IDX-1183: once, not twice
+    expect(document.querySelector('[data-needs-row="i"] [data-glyph]')).toHaveAttribute('data-glyph', 'approval');
   });
 
   it('the row menu has no Come back, Clear come-back or Mark as handled', () => {
@@ -72,6 +77,7 @@ describe('whose turn it is: sidebar (IDX-502)', () => {
     for (const gone of [TURN.flag.label, TURN.flag.clear, TURN.flag.handled]) {
       expect(screen.queryByRole('menuitem', { name: gone }), gone).toBeNull();
     }
+    fireEvent.click(screen.getByRole('menuitem', { name: 'More' }));
     expect(screen.getByRole('menuitem', { name: 'Put away' })).toBeInTheDocument();
   });
 });
@@ -86,20 +92,12 @@ describe('whose turn it is: chat header (IDX-502)', () => {
     expect(screen.getByRole('banner', { name: 'Chat' }).querySelector('[data-turn-tag]')).toBeNull();
   });
 
-  it('a working chat shows one slow ring with the CLI\'s sentence on hover, no words', () => {
+  it('IDX-1183 (R2-01): a working chat has NO loader in the header (it had a second one beside the pill); the live line under the answer is the one working mark', () => {
     header(makeSession({ id: 'w', projectId: 'p1', status: 'working', providerSessionId: 'x' }));
-    const tag = screen.getByRole('banner', { name: 'Chat' }).querySelector('[data-turn-tag]')!;
-    expect(tag).toHaveAttribute('data-turn-tag', 'ai');
-    expect(tag.querySelector('[data-turn-working] [data-loader-mark=moving]')).not.toBeNull();
-    expect(tag.textContent).toBe('');
-    expect(tag.getAttribute('title')).toContain(SIMPLER.copy.turnLead.ai);
-  });
-
-  it('IDX-942: a chat left on working whose CLI is not running: the header ring stands still and says why on hover', () => {
-    header(makeSession({ id: 'z', projectId: 'p1', status: 'working', providerSessionId: 'x' }), { liveKnown: true, live: {} });
-    const tag = screen.getByRole('banner', { name: 'Chat' }).querySelector('[data-turn-tag]')!;
-    expect(tag.querySelector('[data-turn-working] [data-loader-mark=quiet]')).not.toBeNull();
-    expect(tag.getAttribute('title')).toContain(MOTION_RULES.stoppedTitle);
+    const bar = screen.getByRole('banner', { name: 'Chat' });
+    expect(bar.querySelector('[data-turn-working]')).toBeNull();
+    expect(bar.querySelector('[data-loader-mark]')).toBeNull();
+    expect(screen.queryByTestId('chat-status-pill')).toBeNull(); // Working is not a pill either
   });
 
   it('a Grok chat in a terminal that went quiet shows no tag in front; an unfocused column still says Not sure, judged from the output', () => {

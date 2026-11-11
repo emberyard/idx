@@ -7,7 +7,7 @@ import { useNow } from '../lib/useNow';
 import { useClient, useIdx } from '../store/context';
 import { useLab } from '../store/labs';
 import { EMPTY_MESSAGES } from '../store/store';
-import { Button } from '../ui';
+import { Button, Tooltip } from '../ui';
 
 const C = SCHEDULED_WORK.copy;
 
@@ -37,7 +37,7 @@ export function ScheduledWork({ sessionId }: { sessionId: string }) {
   };
   return (
     <section data-testid="scheduled-work" aria-label={C.title} className="transcript-card min-w-0 border-border bg-card text-xs">
-      <h3 className="flex items-center gap-2 px-2 pt-1.5 font-normal text-muted-foreground">
+      <h3 className="flex items-center gap-2 px-2 pt-1.5 group-label text-muted-foreground">
         <CalendarClock aria-hidden className="size-icon-sm shrink-0" />
         <span>{C.title}</span>
         <span className="font-normal tabular-nums">{C.count(jobs.length)}</span>
@@ -49,7 +49,7 @@ export function ScheduledWork({ sessionId }: { sessionId: string }) {
               <p className="truncate text-muted-foreground">{jobLine(j, now)}</p>
               <p className="truncate" title={j.prompt}>{j.prompt.slice(0, SCHEDULED_WORK.promptChars)}</p>
             </div>
-            <Button size="xs" variant="ghost" title={C.cancelHint} onClick={() => cancel(j)}>{C.cancel}</Button>
+            <Tooltip label={C.cancelHint}><Button size="sm" variant="ghost" onClick={() => cancel(j)}>{C.cancel}</Button></Tooltip>
           </li>
         ))}
       </ul>

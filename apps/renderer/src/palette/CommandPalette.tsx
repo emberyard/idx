@@ -1,6 +1,5 @@
-import { ACTION_COPY, CLI_MARK, GLOSSARY, OUTSIDE_CHATS, parseSearchQuery, revealInFolderLabel, splitLabelFilters, labelsMatch, CHAT_OPTIONS, CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, NEEDS_YOU, OPEN_LINKS, SIDEBAR_NAV, SUBAGENT_BOARD } from '#config';
-import { HOME_PAGE } from '@idx/protocol/config-home';
-import { COCKPIT } from '@idx/protocol/config-cockpit';
+import { ACTION_COPY, APPROVAL_RISK, ATTENTION_STATE, CLI_MARK, GLOSSARY, OUTSIDE_CHATS, parseSearchQuery, revealInFolderLabel, splitLabelFilters, labelsMatch, CHAT_OPTIONS, CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, NEEDS_YOU, OPEN_LINKS, SIDEBAR_NAV, SUBAGENT_BOARD } from '#config';
+import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { useSubagentBoard } from '../subagents/boardStore';
 import { openLastTheOtherWay } from '../links/openLink';
 import { useClosingHelp } from '../chat/stopChat';
@@ -23,11 +22,14 @@ import { PALETTE_MATCH, RECALL, RECALL_CLI_NAMES, SETTINGS_SEARCH } from '#confi
 import { folderName, openPastChat, shortDate } from '../recall/pastChat';
 import { compactTime, formatAge, uiPlatform } from '../lib/format';
 import { Age } from '../sidebar/marks';
-import { iconOf } from '../settings/settingsIndex';
+import { iconNameOf } from '../settings/settingsIndex';
+import { navIcon } from '../settings/navIcons';
 import { useOpenSetting, useSettingSearch } from '../settings/useSettingSearch';
 import { StatusGlyph } from '../ui';
+import { useNeedsYouList } from '../store/attention';
+import { glyphOfRisk, worstRisk } from '../chat/risk';
+import { listGlyph } from '../sidebar/marks';
 import { glyphFor } from '../sidebar/status';
-import { useElementWidth } from '../lib/useElementWidth';
 import { preload } from '../host/preload';
 import { runShortcut } from '../keys/shortcuts';
 import { openShortcutsGuide } from '../keys/guideStore';
@@ -36,13 +38,15 @@ import { hintShortcut } from '../keys/hints';
 import { focusGroupNow } from '../app/useGlobalShortcuts';
 import { useAskStop } from '../composer/useRequestStop';
 import { Search } from 'lucide-react';
-import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { copyTerminalOutput, saveTerminalOutput, useOptionalTerminalRegistry } from '../terminal';
 import { activityAt, isListedSession, isProjectBusy, isQuickChat, isSandbox, placeOf, poppedSession, projectLabel, SANDBOX_LABEL, SANDBOX_PLACE, selectActiveSessionId, sessionLabel } from '../store/selectors';
 import { placeNoun, placeTargets, projectPaletteRows } from '../shell/placeMenu';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { useTheme } from '../theme/theme';
+import { REVIEW } from '@idx/protocol/config-review';
+import { openSheet as openShipSheet } from '../ship/shipStore';
 import { Dialog, Kbd, Listbox, moveActive, optionDomId, toast } from '../ui';
 import { refreshFrecency, useFrecencyScores } from '../store/frecency';
 import { distinctHint, dropLoneHeadings, headingOf, inDrawnOrder, type PaletteItem, rankPalette } from './palette';
@@ -55,6 +59,8 @@ import { TILES } from '@idx/protocol/config-tiles';
 import { runTileCommand } from '../store/tiles';
 
 const LIST_ID = 'palette-list';
+/** ticket 1163: what Home and Board were called: typing them still finds the Inbox. */
+const INBOX_ALIASES = 'board home cockpit';
 /** D1: how ⌘K labels a quick chat (it has no strip tab). */
 export const SANDBOX_CHAT_HINT = SANDBOX_PLACE;
 /** ticket 108: a sandbox project's hint (its folder path is the app's, so it says what it is instead). */
@@ -69,6 +75,7 @@ export function CommandPalette() {
   const myWindow = useIdx((s) => s.windowId);
   const projects = useIdx((s) => s.projects);
   const sessions = useIdx((s) => s.sessions);
+  const needsYou = useNeedsYouList();
   const store = useIdxStore();
 
   const actions = useActions();
@@ -147,6 +154,24 @@ export function CommandPalette() {
       runBringHere: () => void actions.openChat(x.projectId, x.id, 'bringHere'),
       ...(x.projectId === st.activeProjectId && st.columnFit >= 2 ? { runInColumn: () => actions.openInColumn(x.id) } : {}),
     }));
+    // ticket 1163: every chat that needs you, from the one Needs you list (the sidebar group, the header count and the Inbox read the same list).
+    const needsYouItems = needsYou.map((e): PaletteItem => {
+      const x = e.session;
+      const worst = e.waiting.cause === 'permission' ? worstRisk(e.waiting.requests) : null;
+      const word = e.waiting.cause === 'permission' ? (worst ? APPROVAL_RISK[worst].label : PHONE_V2.copy.risk.medium) : e.waiting.cause === 'question' ? PHONE_V2.copy.risk.question : ATTENTION_STATE.reasons.error.word;
+      return {
+        id: `needs-you:${e.sessionId}`, group: 'Needs you', label: sessionLabel(x), recency: Number.MAX_SAFE_INTEGER - e.since, sessionId: x.id, running: true,
+        glyph: { kind: worst ? listGlyph(glyphOfRisk(worst)) : e.waiting.cause === 'error' ? 'error' : e.waiting.cause === 'question' ? 'input' : 'approval', label: NEEDS_YOU.label },
+        hint: e.waiting.attention?.summary ?? placeOf(projects[e.projectId]),
+        match: `${NEEDS_YOU.label} ${placeOf(projects[e.projectId])} ${word}`,
+        meta: <span data-testid="palette-needs-you" data-session={x.id} className="inline-flex items-center gap-1">{e.waiting.cause === 'error' ? null : <><span data-risk-word>{word}</span><span aria-hidden>·</span></>}<Age at={e.since} now={now} what="Waiting since" /></span>,
+        run: () => {
+          const popped = poppedSession(store.getState(), x.projectId, x.id);
+          if (popped) { void preload().views.focus(popped.id); return; }
+          void actions.openChat(x.projectId, x.id);
+        },
+      };
+    });
     const cmd = (id: string, label: string, run: () => void, keys?: string): PaletteItem =>
       ({ id: `cmd:${id}`, group: 'Commands', label, recency: 0, running: false, run, ...(keys ? { keys } : {}) });
     /** A command that is also a shortcut: its key hint comes from the shared table (config.ts). */
@@ -170,10 +195,14 @@ export function CommandPalette() {
       ...(a.keys ? { keys: a.keys } : {}), ...(a.description ? { hint: a.description } : {}), ...(a.disabled ? { disabled: true } : {}) }])) : [];
     const commands = [
       sc('chat.new', 'New chat', () => void actions.newChat()),
+      // ticket 1166: ship from the chat in front. Both only open the sheet (the Changes view's ship bar, or under the latest card); nothing is committed or sent from here.
+      ...(frontChat ? [
+        cmd('ship.commit', REVIEW.copy.card.commit, () => { openShipSheet(frontChat, 'commit'); actions.openPanel('diff'); }),
+        cmd('ship.pr', REVIEW.copy.card.openPullRequest, () => { openShipSheet(frontChat, 'ship'); actions.openPanel('diff'); }),
+      ] : []),
       sc('projects.go', 'Projects', () => actions.openProjects()),
-      // ticket 727: Home, where a main window lands.
-      cmd('home', HOME_PAGE.copy.paletteCommand, () => actions.openHome()),
-      cmd('board', COCKPIT.palette, () => actions.openCockpit()),
+      // ticket 1163: the Inbox is where a window lands; it replaces Home and Board, whose old words still find it ("board", "home", "cockpit").
+      { ...sc('inbox.go', shortcutInfo('inbox.go').label, () => actions.openHome()), match: INBOX_ALIASES },
       // ticket 99: only with a project in front (on the New chat page it would have nothing to add a chat to).
       ...(active ? [cmd('session.new', SIDEBAR_NAV.copy.newChatIn(noun), () => void actions.newSession())] : []),
       sc('sandbox.new', ACTION_COPY.newSandbox, () => void actions.newSandbox()),
@@ -237,12 +266,15 @@ export function CommandPalette() {
       // ticket 529: pop out / dock back, rename, fork, pin, retry, rewind, stop, archive, show terminal and the copy actions: one builder (chat/chatActions.ts).
       ...chatItems,
       sc('settings.open', 'Open settings', () => actions.openSettings()),
+      // ticket 1165: Activity (limits, cost, scheduled work, time) and Past chats are places; "Usage", "Time ledger" and "Archive" below open them too.
+      sc('activity.go', 'Activity', () => actions.openActivity()),
+      cmd('past-chats', 'Past chats', () => actions.openProjects('past')),
       // ticket 522: the lessons ledger (Labs ▸ Lessons), on demand only.
       ...(labs.allows(LESSONS.labId, { projectId: st.activeProjectId }) ? [{ ...cmd('lessons', LESSONS.copy.palette, openLessons), hint: LESSONS.copy.paletteHint }] : []),
       // ticket 732: the time ledger's view.
-      cmd('time-ledger', TIME_LEDGER.copy.paletteCommand, () => actions.openSettings('time')),
+      cmd('time-ledger', TIME_LEDGER.copy.paletteCommand, () => actions.openActivity('time')),
       // ticket 747: the Usage page (Labs `usage.page`).
-      ...(labs.allows(USAGE_PAGE.labId) ? [cmd('usage-page', USAGE_PAGE.copy.paletteCommand, () => actions.openSettings('usage'))] : []),
+      ...(labs.allows(USAGE_PAGE.labId) ? [cmd('usage-page', USAGE_PAGE.copy.paletteCommand, () => actions.openActivity())] : []),
 
       // ticket 167: every key-only action has a click path: the guide, reopen-closed and find-in-transcript were menu/key only.
       sc('shortcuts.guide', 'Keyboard shortcuts', () => openShortcutsGuide(focusGroupNow(store.getState()))),
@@ -279,14 +311,18 @@ export function CommandPalette() {
         // ticket 935: only a place elsewhere is worth a tag; "This window" on every row said nothing.
         return w === undefined || w === myWindow ? undefined : GLOSSARY.window.elsewhere;
       };
+      // ticket 1183 UX-26: the project in front, and its chats, come first; after that by last use (not the other projects' chats first).
+      const front = st.activeProjectId;
       return [
-        ...projectItems.map((i) => { const p = projects[i.id.slice('project:'.length)]; const tag = where(p?.id ?? ''); return { ...i, ...(p?.pinned ? { pinned: true } : {}), ...(tag ? { tag } : {}) }; }),
-        ...sessionItems.map((i) => { const s = sessions[i.id.slice('session:'.length)]; const tag = s ? where(s.projectId) : undefined; return { ...i, ...(tag ? { tag } : {}) }; }),
+        ...projectItems.map((i) => { const p = projects[i.id.slice('project:'.length)]; const tag = where(p?.id ?? ''); return { ...i, ...(p?.pinned ? { pinned: true } : {}), ...(p?.id === front ? { current: true } : {}), ...(tag ? { tag } : {}) }; }),
+        ...sessionItems.map((i) => { const s = sessions[i.id.slice('session:'.length)]; const tag = s ? where(s.projectId) : undefined; return { ...i, ...(s?.projectId === front ? { current: true } : {}), ...(tag ? { tag } : {}) }; }),
       ];
     }
-    return recentOnly ? [...projectItems, ...sessionItems] : [...projectItems, ...sessionItems, ...commands];
+    // ticket 1163: a waiting chat is listed once, in Needs you, not again under its project's Chats.
+    const waitingIds = new Set(needsYou.map((e) => e.sessionId));
+    return recentOnly ? [...projectItems, ...sessionItems] : [...needsYouItems, ...projectItems, ...sessionItems.filter((i) => !(i.sessionId && waitingIds.has(i.sessionId))), ...commands];
     // `open`: the active project/session are read from the store each time the palette opens.
-  }, [open, recentOnly, scope, openByWindow, myWindow, projects, sessions, store, actions, setTheme, yantra, archiveCount, handoff.confirm, makeChatOps, closingHelp, askStop, fre]);
+  }, [open, recentOnly, scope, openByWindow, myWindow, projects, sessions, needsYou, store, actions, setTheme, yantra, archiveCount, handoff.confirm, makeChatOps, closingHelp, askStop, fre]);
   const prompt = scope === 'projects' ? 'Go to a project (recent first)' : scope === 'switch' ? 'Switch to a project or chat' : recentOnly ? 'Open a recent project or chat' : 'Search projects, chats and commands';
 
   // Full-text search over message text (audit Later): asked of the host after a pause, listed under the ranked items.
@@ -352,7 +388,7 @@ export function CommandPalette() {
     const where = session ? placeOf(projects[h.projectId]) : archivedEntry!.where;
     const chatName = chat ? sessionLabel(chat) : archivedEntry!.title;
     const projectName = projects[h.projectId] ? projectLabel(projects[h.projectId]) : where;
-    const reveal = () => actions.revealMessage({ projectId: h.projectId, sessionId: h.sessionId, messageId: h.messageId, ts: h.ts });
+    const reveal = () => actions.revealMessage({ projectId: h.projectId, sessionId: h.sessionId, messageId: h.messageId, ts: h.ts, term: parsed.text });
     return [{
       // ticket 935: the chat it is in (and its project) is the hint; the CLI name on every row said nothing the chat's own mark does not.
       id: `message:${h.messageId}`, group: 'Messages', label: h.snippet, marks: h.matches.length > 0 ? h.matches : [[h.matchStart, h.matchLength]], ...(archivedEntry ? { tag: GLOSSARY.archive } : {}),
@@ -361,7 +397,7 @@ export function CommandPalette() {
       recency: h.ts, running: false,
       run: archivedEntry ? () => void archiveOps.restore([archivedEntry]).then((done) => { if (done.length > 0) return reveal(); return undefined; }) : () => void reveal(),
     }];
-  }), [hits, sessions, projects, actions, archive, archiveOps]);
+  }), [hits, sessions, projects, actions, archive, archiveOps, parsed.text]);
   const pastItems = useMemo(() => {
     const now = Date.now();
     // A chat already listed under Messages (a chat of this app) is not repeated here.
@@ -374,7 +410,7 @@ export function CommandPalette() {
       recency: p.updatedAt, running: false,
       // Held by a chat here: open that chat at the message; otherwise the read-only reader, at the message.
       run: p.held
-        ? () => { const h = p.held!; if (h.messageId) void actions.revealMessage({ projectId: h.projectId, sessionId: h.sessionId, messageId: h.messageId, ts: p.ts }); else void actions.openChat(h.projectId, h.sessionId); }
+        ? () => { const h = p.held!; if (h.messageId) void actions.revealMessage({ projectId: h.projectId, sessionId: h.sessionId, messageId: h.messageId, ts: p.ts, term: parsed.text }); else void actions.openChat(h.projectId, h.sessionId); }
         : () => openPastChat(p.id, p.seq, parsed.text),
     }));
   }, [past, hits, actions, parsed.text]);
@@ -404,7 +440,7 @@ export function CommandPalette() {
   const settingHits = useSettingSearch(rankQuery, SETTINGS_SEARCH.paletteLimit, open && !recentOnly && !labelFiltering);
   const openSetting = useOpenSetting();
   const settingItems = useMemo(() => settingHits.map((r): PaletteItem => ({
-    id: `setting:${r.entry.id}`, group: 'Settings', label: r.entry.title, ...(r.where ? { hint: r.where } : {}), score: r.score, settingIcon: iconOf(r.entry),
+    id: `setting:${r.entry.id}`, group: 'Settings', label: r.entry.title, ...(r.where ? { hint: r.where } : {}), score: r.score, settingIcon: navIcon(iconNameOf(r.entry)),
     // The value is set apart from the trail, so "Appearance  Auto" never reads as one phrase.
     ...(r.value ? { meta: <span data-setting-value className="text-muted-foreground">{r.value}</span> } : {}),
     recency: 0, running: false, run: () => openSetting(r.entry),
@@ -415,17 +451,33 @@ export function CommandPalette() {
   // ticket 76: no query = a few of each group (hundreds of chats never push Commands out); the footer says how many more.
   // ticket 935: in the order drawn (each heading once), so the arrow keys walk the list top to bottom.
   const results = useMemo(() => {
-    const top = rankPalette(ranked, rankQuery, Date.now(), tuned('paletteResults'), LIST_CAPS.palette);
+    const top = rankPalette(ranked, rankQuery, Date.now(), tuned('paletteResults'), { ...LIST_CAPS.palette, 'Needs you': Number.POSITIVE_INFINITY });
     // ticket 935: a message in a chat already listed above is left out (the chat row opens it); the same chat twice was most of the noise.
     const listedChats = new Set(top.flatMap((r) => (r.group === 'Chats' && r.sessionId ? [r.sessionId] : [])));
     const messages = messageItems.filter((m) => !(m.sessionId && listedChats.has(m.sessionId)));
     return inDrawnOrder(dropLoneHeadings([...top, ...messages.slice(0, LIST_CAPS.palette.Messages), ...pastItems.slice(0, LIST_CAPS.palette['Past chats'])]));
   }, [ranked, rankQuery, messageItems, pastItems]);
-  const searchable = ranked.length - results.filter((r) => r.group !== 'Messages' && r.group !== 'Past chats').length;
   // ticket 935: Enter with nothing to open says so again (the empty note flashes) instead of doing nothing at all.
   const [nudge, setNudge] = useState(0);
   const activeId = results.some((r) => r.id === active) ? active : results[0]?.id ?? null;
 
+  // ticket 1178 P6/P7: rows fade out at a scroll edge instead of being cut, and the scrollbar thumb shows only while the list is scrolled or hovered.
+  const listBox = useRef<HTMLDivElement>(null);
+  const [fade, setFade] = useState<'start' | 'end' | 'both' | undefined>(undefined);
+  const scrollTimer = useRef<number | undefined>(undefined);
+  const measureFade = (scrolled = false) => {
+    const el = listBox.current;
+    if (!el) return;
+    const start = el.scrollTop > 1;
+    const end = el.scrollTop + el.clientHeight < el.scrollHeight - 1;
+    const next = start && end ? 'both' : start ? 'start' : end ? 'end' : undefined;
+    setFade((f) => (f === next ? f : next));
+    if (!scrolled) return;
+    el.setAttribute('data-scrolling', '');
+    window.clearTimeout(scrollTimer.current);
+    scrollTimer.current = window.setTimeout(() => el.removeAttribute('data-scrolling'), RENDERER.paletteScrollbarMs);
+  };
+  useEffect(() => { if (open) { const t = window.setTimeout(() => measureFade(), RENDERER.paletteMeasureMs); return () => window.clearTimeout(t); } return undefined; }, [open, results.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const close = () => { actions.setPaletteOpen(false); setQuery(''); setActive(null); };
   const run = (id: string, mode: 'default' | 'newWindow' | 'bringHere' | 'column' = 'default') => {
     const it = results.find((r) => r.id === id);
@@ -444,21 +496,17 @@ export function CommandPalette() {
     else if (e.key === 'Enter') { e.preventDefault(); setNudge((n) => n + 1); }
   };
 
-  // ticket 218: a narrow palette keeps the three hints that matter (Move, Open, Close) and drops the rest instead of wrapping them.
-  const footer = useRef<HTMLElement>(null);
-  const footerW = useElementWidth(footer);
-  const showHint = (min: number) => footerW === null || footerW >= min;
   return (
     <>
-        <Dialog open={open} onOpenChange={(o) => !o && close()} title="Command palette" hideTitle placement="top" className="max-w-palette ![background-color:var(--idx-popover)] ![backdrop-filter:none]" initialFocusRef={input}>
-      <div className="flex min-h-control shrink-0 items-center gap-2 border-b border-border px-4 py-2 focus-within:border-foreground">
+        <Dialog open={open} onOpenChange={(o) => !o && close()} title={scope === 'switch' ? 'Switch project or chat' : scope === 'projects' ? 'Go to a project' : 'Command palette'} hideTitle placement="top" dim={false} className="max-w-palette ![background-color:var(--idx-popover)] ![backdrop-filter:none]" initialFocusRef={input}>
+      <div className="flex min-h-control shrink-0 items-center gap-2 border-b border-border px-4 py-2">
         <Search aria-hidden className="size-icon text-muted-foreground" />
         <input ref={input} aria-label={prompt} placeholder={prompt}
           aria-controls={LIST_ID} aria-activedescendant={activeId ? optionDomId(LIST_ID, activeId) : undefined}
           value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKeyDown}
-          className="h-control-xs min-h-control-xs flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground" />
+          className="h-control-xs min-h-control-xs flex-1 bg-transparent text-title-card outline-none placeholder:text-muted-foreground" />
       </div>
-      <div data-testid="palette-list" className="min-h-0 flex-1 overflow-y-auto overscroll-contain" style={{ maxHeight: `${LAYOUT.paletteListVh}vh` }}>
+      <div data-testid="palette-list" ref={listBox} data-fade={fade} onScroll={() => measureFade(true)} className="scroll-reveal edge-fade-y min-h-0 flex-1 overflow-y-auto overscroll-contain" style={{ maxHeight: `${LAYOUT.paletteListVh}vh` }}>
         {results.length === 0 && query.trim() ? (
           <div key={nudge} role="status" data-testid="palette-empty" data-nudge={nudge > 0 || undefined} className="flex flex-col items-start gap-1 px-4 py-6 text-left motion-safe:data-nudge:animate-fade-in">
             <p className="max-w-full text-sm break-words">{SETTINGS_SEARCH.copy.paletteEmpty(query.trim())}</p>
@@ -473,19 +521,18 @@ export function CommandPalette() {
             const mark = glyph && glyph.kind !== 'idle' && glyph.kind !== 'done' ? glyph : null;
             // Every chat row keeps the mark's place, so titles line up whether or not a row has a mark.
             const SettingIcon = r.settingIcon;
-            const slot = SettingIcon ? { icon: <SettingIcon aria-hidden className="size-icon-sm" /> } : r.group === 'Chats' ? { icon: mark ? <StatusGlyph kind={mark.kind} label={mark.label} /> : <span aria-hidden data-mark-slot className="size-icon shrink-0" /> } : {};
-            return { id: r.id, label: r.label, group: headingOf(r), ...(r.id.startsWith('project:') && projects[r.id.slice(8)] ? { icon: <PlaceIcon project={projects[r.id.slice(8)]} className="size-icon-sm" /> } : {}), ...slot, ...(r.hint ? { description: r.hint } : {}), ...(r.meta ? { meta: r.meta } : {}), ...(r.keys ? { keys: r.keys } : {}), ...(r.tag ? { tag: r.tag } : {}), ...(r.marks ? { marks: r.marks } : {}), ...(r.disabled ? { disabled: true } : {}), ...(chat ? { trail: <CliMark session={chat} always surface="panel" /> } : {}) };
+            const slot = SettingIcon ? { icon: <SettingIcon aria-hidden className="size-icon-sm" /> } : r.glyph ? { icon: <StatusGlyph kind={r.glyph.kind} label={r.glyph.label} /> } : r.group === 'Chats' ? { icon: mark ? <StatusGlyph kind={mark.kind} label={mark.label} /> : <span aria-hidden data-mark-slot className="size-icon shrink-0" /> } : {};
+            return { id: r.id, label: r.label, group: headingOf(r), icon: <span data-palette-icon className="grid size-icon shrink-0 place-items-center">{r.id.startsWith('project:') && projects[r.id.slice(8)] ? <PlaceIcon project={projects[r.id.slice(8)]} className="size-icon-sm" /> : (slot as { icon?: ReactNode }).icon ?? null}</span>, ...(r.hint ? { description: r.hint } : {}), ...(r.meta ? { meta: r.meta } : {}), ...(r.keys ? { keys: r.keys } : {}), ...(r.tag ? { tag: r.tag } : {}), ...(r.marks ? { marks: r.marks } : {}), ...(r.disabled ? { disabled: true } : {}), ...(chat ? { trail: <CliMark session={chat} surface="panel" bare /> } : {}) };
           })} />
         )}
       </div>
-      <footer ref={footer} className="flex min-h-control shrink-0 flex-nowrap items-center gap-x-3 border-t border-border px-4 py-1.5 text-xs text-muted-foreground">
+      <footer className="flex min-h-control shrink-0 flex-nowrap items-center gap-x-3 border-t border-border px-4 py-1.5 text-xs text-muted-foreground">
         <div className="flex min-w-0 flex-1 items-center gap-x-3 overflow-hidden">
         <span className="flex shrink-0 items-center gap-1"><Kbd keys="up" /><Kbd keys="down" /> Move</span>
         <span className="flex items-center gap-1"><Kbd keys="enter" /> Open</span>
         <span className="flex items-center gap-1"><Kbd keys="esc" /> Close</span>
         {searching ? <span data-testid="palette-searching" className="min-w-0 truncate">{SEARCH.copy.searching}</span> : null}
         {indexNote ? <span data-testid="palette-index-note" className="min-w-0 truncate">{indexNote}</span> : null}
-        {!query.trim() && searchable > 0 && showHint(LAYOUT.paletteFooter.more) ? <span data-testid="palette-more" className="shrink-0 tabular-nums">{`Type to search ${searchable} more`}</span> : null}
         </div>
         <span data-testid="palette-count" role="status" className="shrink-0 tabular-nums">{SEARCH.copy.resultCount(results.length)}</span>
       </footer>

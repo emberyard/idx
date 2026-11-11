@@ -1,0 +1,7 @@
+{
+  "headline": "After Edit and resend the header names the open chat, and the terminal has a Back to chat control.",
+  "behind": [
+    "Edit and resend names the new chat from the resent prompt. The header uses the same title as the selected row. From stays once, on the rewind line in the transcript.",
+    "The chat-column terminal keeps a Back to chat button at the top (⌘⇧.). The header drops the search icon and does not show the terminal switch beside a status pill."
+  ]
+}

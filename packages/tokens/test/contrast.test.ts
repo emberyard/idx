@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { contrast, over, parseColor } from '../src/color.ts';
 import { MIN, measure, PAIRS, paint, resolveToken } from '../src/contrast.ts';
-import { ANSI_NAMES, ansiVar, COLOR_ROLES, colors } from '../src/tokens.ts';
+import { ANSI_NAMES, ansiVar, COLOR_ROLES, colors, effect } from '../src/tokens.ts';
 import { toCss } from '../src/css.ts';
 
 describe('colour maths', () => {
@@ -19,18 +19,18 @@ describe('colour maths', () => {
     expect(over({ r: 1, g: 1, b: 1, a: 0.5 }, { r: 0, g: 0, b: 0, a: 1 }).r).toBeCloseTo(0.5);
   });
   it('resolves color-mix tints through the token they reference', () => {
-    expect(resolveToken('dark', 'warning-surface').a).toBeCloseTo(0.09);
+    expect(resolveToken('dark', 'attn-surface').a).toBeCloseTo(0.1);
+    expect(resolveToken('dark', 'warning-surface').a).toBeCloseTo(0.1); // the old name is an alias
     expect(() => paint('dark', ['hover'])).toThrow(/not opaque/);
   });
   it('quantises paint to 8-bit sRGB like the screen', () => {
     const c = paint('light', ['sidebar', 'grain']);
     for (const v of [c.r, c.g, c.b]) expect(Math.abs(v * 255 - Math.round(v * 255))).toBeLessThan(1e-9);
   });
-  it('models the sidebar grain as measured (darkens light, lightens dark by 1-3 levels)', () => {
-    const d = paint('dark', ['sidebar', 'grain']).r - paint('dark', ['sidebar']).r;
-    const l = paint('light', ['sidebar', 'grain']).r - paint('light', ['sidebar']).r;
-    expect(Math.round(d * 255)).toBeGreaterThanOrEqual(2);
-    expect(Math.round(l * 255)).toBeLessThanOrEqual(-1);
+  it('draws no grain (IDX-1183): a painted sidebar is exactly its token, so the Needs-you group cannot become a third fill', () => {
+    expect(paint('dark', ['sidebar', 'grain'])).toEqual(paint('dark', ['sidebar']));
+    expect(paint('light', ['sidebar', 'grain'])).toEqual(paint('light', ['sidebar']));
+    expect(effect['grain-opacity']).toBe('0');
   });
 });
 

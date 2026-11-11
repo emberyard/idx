@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { TriangleAlert } from 'lucide-react';
 import { useFirstRunPending } from '../setup/FirstRunSetup';
 import { create } from 'zustand';
 import { PERMISSIONS, type PermissionDef, type PermissionGroup, type PermissionStatus } from '#config';
 import { preload, type PermissionState } from '../host/preload';
-import { errorMessage, useAsync } from '../lib/useAsync';
-import { useClient } from '../store/context';
+import { errorMessage } from '../lib/useAsync';
+import { useClient, useIdx } from '../store/context';
 import { usePrefs } from '../theme/prefs';
-import { Badge, type BadgeTone, Button, Dialog, Switch, toast } from '../ui';
-import { Row } from './parts';
+import { Badge, type BadgeTone, Button, Dialog, Notice, toast, Card as KitCard } from '../ui';
+import { SwitchRow, useHomeValue, type HomeValue } from './row';
 import { canGrant, defsIn, fixFor, reconcile, sameKeys, setupSteps, statusOf, type States } from './permissionsModel';
 
-const TONE: Record<PermissionStatus, BadgeTone> = { granted: 'success', denied: 'warning', 'not-asked': 'neutral', unknown: 'neutral' };
+const TONE: Record<PermissionStatus, BadgeTone> = { granted: 'ok', denied: 'neutral', 'not-asked': 'neutral', unknown: 'neutral' };
 
 interface PermissionStore {
   states: States;
@@ -80,7 +81,7 @@ function PermRow({ def }: { def: PermissionDef }) {
       <p className="text-xs break-words text-muted-foreground"><span className="font-medium">Risk: </span>{def.risk}</p>
       <div className="flex flex-wrap gap-2 pt-1">
         {canGrant(def, status) ? <Button size="sm" data-perm-grant={def.id} aria-label={`${B.grant}: ${def.name}`} onClick={() => { void grant(def.id); }}>{B.grant}</Button> : null}
-        {def.pane !== null ? <Button size="sm" variant="outline" data-perm-pane={def.id} aria-label={`${B.openSettings}: ${def.name}`} onClick={() => { void openPane(def.id); }}>{B.openSettings}</Button> : null}
+        {def.pane !== null ? <Button size="sm" variant="secondary" data-perm-pane={def.id} aria-label={`${B.openSettings}: ${def.name}`} onClick={() => { void openPane(def.id); }}>{B.openSettings}</Button> : null}
       </div>
     </li>
   );
@@ -90,15 +91,16 @@ function Group({ group }: { group: PermissionGroup }) {
   const g = PERMISSIONS.groups[group];
   return (
     <section className="flex flex-col gap-2" data-perm-group={group}>
-      <h2 className="text-sm font-medium text-muted-foreground">{g.title}</h2>
+      <h2 className="section-title">{g.title}</h2>
       <p className="text-xs text-muted-foreground">{g.help}</p>
-      <ul className="rounded-xl border border-border bg-card">{defsIn(group).map((d) => <PermRow key={d.id} def={d} />)}</ul>
+      <KitCard padded={false}><ul>{defsIn(group).map((d) => <PermRow key={d.id} def={d} />)}</ul></KitCard>
     </section>
   );
 }
 
 /** Settings ▸ Mac permissions: the explanation, the guard, the setup button and the three groups. */
-export function PermissionsCenter() {
+/** `guard` false leaves the AppleScript switch out: it stays on Trust (Agents on this Mac) while the rest moves to Diagnostics (ticket 1165). */
+export function PermissionsCenter({ guard = true }: { guard?: boolean } = {}) {
   const loaded = usePermissions((s) => s.loaded);
   const refresh = usePermissions((s) => s.refresh);
   const states = usePermissions((s) => s.states);
@@ -108,13 +110,13 @@ export function PermissionsCenter() {
   return (
     <div className="flex flex-col gap-4" data-perm-center>
       <p className="text-xs text-muted-foreground">{PERMISSIONS.intro}</p>
-      <p className="rounded-lg border border-border bg-card px-3 py-2 text-xs" data-perm-inheritance>{PERMISSIONS.inheritance}</p>
+      <KitCard size="sm" data-perm-inheritance><p className="type-meta">{PERMISSIONS.inheritance}</p></KitCard>
       <div className="flex items-center gap-2">
         <Button size="sm" disabled={!loaded || steps.length === 0} onClick={() => setSetup(true)}>Set up all recommended</Button>
         <Button size="sm" variant="ghost" onClick={() => { void refresh(); }}>{PERMISSIONS.buttons.recheck}</Button>
         {loaded && steps.length === 0 ? <span className="text-xs text-muted-foreground">Nothing left to set up.</span> : null}
       </div>
-      <AutomationGuardRow />
+      {guard ? <KitCard padded={false}><AutomationGuardRow /></KitCard> : null}
       {(['recommended', 'optional', 'never'] as const).map((g) => <Group key={g} group={g} />)}
       <SetupFlow open={setup} onClose={() => setSetup(false)} />
     </div>
@@ -123,17 +125,17 @@ export function PermissionsCenter() {
 
 // ---- Automation guard ----
 
+/** The Trust page's "Let agents control other Mac apps" switch (host `agentsControlMacApps`, off by default). It renders no other permission UI. */
 export function AutomationGuardRow() {
   const client = useClient();
-  const settings = useAsync(() => client.call('settings.get', {}), [client]);
+  const home = useHomeValue<boolean>('agentsControlMacApps');
   // ticket 434: the box shows what was just chosen. The click does not bubble to the label (that second activation
   // toggled the box again and both events reported "on", so the off save never stuck). Saves run in order: a slow
   // "on" cannot be written after "off".
   const [chosen, setChosen] = useState<boolean | null>(null);
-  const on = chosen ?? settings.data?.agentsControlMacApps ?? false;
+  const on = chosen ?? Boolean(home.value);
   const chain = useRef(Promise.resolve());
   const desired = useRef<boolean | null>(null);
-  const G = PERMISSIONS.automationGuard;
   const save = (next: boolean): void => {
     desired.current = next;
     setChosen(next);
@@ -146,7 +148,6 @@ export function AutomationGuardRow() {
         } catch (err: unknown) {
           if (desired.current === null) {
             setChosen(null);
-            settings.retry();
             toast({ title: "Setting wasn't saved", description: errorMessage(err), tone: 'error' });
           }
           return;
@@ -154,15 +155,8 @@ export function AutomationGuardRow() {
       }
     });
   };
-  return (
-    <div className="rounded-xl border border-border bg-card" data-automation-guard>
-      <Row label={G.label} description={G.help}>
-        <Switch aria-label={G.label} checked={on} disabled={settings.data === null}
-          onClick={(e) => e.stopPropagation()}
-          onChange={(e) => save(e.target.checked)} />
-      </Row>
-    </div>
-  );
+  const model: HomeValue<boolean> = { value: on, default: false, changed: on, ready: home.ready, set: save, reset: () => save(false) };
+  return <div data-automation-guard><SwitchRow k="agentsControlMacApps" model={model} onChange={save} /></div>;
 }
 
 // ---- "Set up all recommended" ----
@@ -204,7 +198,7 @@ export function SetupFlow({ open, onClose }: { open: boolean; onClose(): void })
       <div className="flex flex-wrap justify-between gap-2 p-4">
         <Button variant="ghost" onClick={finish}>{S.stop}</Button>
         <div className="flex gap-2">
-          {!acted ? <Button variant="outline" onClick={advance}>{S.skipStep}</Button> : null}
+          {!acted ? <Button variant="secondary" onClick={advance}>{S.skipStep}</Button> : null}
           {acted
             ? <Button ref={first} data-setup-next onClick={advance}>{S.next}</Button>
             : <Button ref={first} data-setup-go onClick={() => { setActed(true); void (prompt ? grant(def.id) : openPane(def.id)); }}>{prompt ? PERMISSIONS.buttons.grant : PERMISSIONS.buttons.openSettings}</Button>}
@@ -214,26 +208,30 @@ export function SetupFlow({ open, onClose }: { open: boolean; onClose(): void })
   );
 }
 
-/** First run: one calm screen offering the walk. Skipping, finishing or stopping is remembered; it never returns unless asked. */
+/**
+ * First run: an offer for the walk, once. ticket 1183 (UX-01): not a modal over the new chat (it took the focus off the message box the moment a first folder was opened):
+ * a calm notice at the top that waits until a first chat exists, so the person types first and is asked after. Skipping, finishing or stopping is remembered; it never returns unless asked.
+ */
 export function PermissionsIntro() {
   const seen = usePrefs((p) => p.permissionsIntroSeen);
   const firstRun = useFirstRunPending();
+  const hasChat = useIdx((s) => Object.keys(s.sessions).length > 0);
   const loaded = usePermissions((s) => s.loaded);
   const states = usePermissions((s) => s.states);
   const steps = useMemo(() => setupSteps(states), [states]);
   const [walking, setWalking] = useState(false);
-  const skip = useRef<HTMLButtonElement>(null);
   const S = PERMISSIONS.setup;
   const hasMac = useMemo(() => steps.length > 0, [steps]);
-  if (seen || firstRun || !loaded || (!hasMac && !walking)) return null;
+  if (seen || firstRun || !loaded || (!hasChat && !walking) || (!hasMac && !walking)) return null;
   if (walking) return <SetupFlow open onClose={() => setWalking(false)} />;
+  const dismiss = (): void => usePrefs.getState().update({ permissionsIntroSeen: true });
   return (
-    <Dialog open onOpenChange={(o) => { if (!o) usePrefs.getState().update({ permissionsIntroSeen: true }); }} title={S.title} description={S.intro} initialFocusRef={skip}>
-      <div className="flex justify-end gap-2 p-4" data-perm-intro>
-        <Button ref={skip} variant="outline" onClick={() => usePrefs.getState().update({ permissionsIntroSeen: true })}>Skip for now</Button>
-        <Button onClick={() => setWalking(true)}>{S.start}</Button>
-      </div>
-    </Dialog>
+    <div data-perm-intro className="pointer-events-none fixed inset-x-0 top-12 z-40 flex justify-center px-4">
+      <Notice variant="info" title={S.title} onDismiss={dismiss} dismissLabel={S.notNow} className="pointer-events-auto w-full max-w-xl shadow-menu"
+        action={<Button size="sm" variant="secondary" onClick={() => setWalking(true)}>{S.start}</Button>}>
+        {S.intro}
+      </Notice>
+    </div>
   );
 }
 
@@ -251,14 +249,14 @@ export function DriftBanner() {
   if (drift.length === 0) return null;
   const dismiss = (): void => usePrefs.getState().update({ permissionsDriftHidden: { ...hidden, ...Object.fromEntries(drift.map((d) => [d.id, true as const])) } });
   return (
-    <div role="status" data-perm-drift className="fixed right-3 bottom-14 z-50 flex max-w-sm flex-col gap-2 rounded-xl border border-border bg-warning-surface p-3 text-xs text-warning-foreground shadow-lg">
-      <p className="text-sm font-medium">{D.title(drift.length)}</p>
+    <div role="status" data-perm-drift className="fixed right-3 bottom-14 z-50 flex max-w-sm flex-col gap-2 rounded-lg border border-border bg-overlay-hover p-3 text-xs text-foreground shadow-lg">
+      <p className="text-sm font-medium"><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{D.title(drift.length)}</p>
       <p>{D.body}</p>
       <ul className="flex flex-col gap-1">
         {drift.map((d) => (
           <li key={d.id} className="flex items-center gap-2" data-drift-id={d.id}>
             <span className="min-w-0 flex-1 truncate">{d.name}</span>
-            <Button size="sm" variant="outline" data-drift-fix={d.id} aria-label={`${D.fix}: ${d.name}`}
+            <Button size="sm" variant="secondary" data-drift-fix={d.id} aria-label={`${D.fix}: ${d.name}`}
               onClick={() => { void (fixFor(d, statusOf(states, d.id)) === 'grant' ? grant(d.id) : openPane(d.id)); }}>{D.fix}</Button>
           </li>
         ))}

@@ -1,10 +1,10 @@
 import { countTabSwitch } from '../keys/hints';
-import { keysFor, PROJECT_CLOSE, STRIP_SLOTS } from '#config';
+import { NEEDS_YOU, PROJECT_CLOSE, STRIP_SLOTS } from '#config';
 import { shortPath } from '../browse/Browser';
 import { dragSlop } from '../lib/clickSlop';
 import { liveReorder } from '../lib/liveReorder';
 import { moveTab, shownStripOrder } from '../sidebar/projectOrder';
-import { ChevronDown, Plus, X } from 'lucide-react';
+import { ChevronDown, X } from 'lucide-react';
 import { type DragEvent, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type WheelEvent } from 'react';
 import { preload } from '../host/preload';
 import { cn } from '../lib/cn';
@@ -15,7 +15,7 @@ import { createTabWarmer } from '../store/tabWarm';
 import { needsYouByProject, rollupFor, useAttentionByProject, useNeedsYouList } from '../store/attention';
 import { RollupDot } from '../sidebar/RollupMark';
 import { projectLabel } from '../store/selectors';
-import { DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate, WaitingMark } from '../ui';
+import { DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { TabOverflowMenu } from '../ui/TabOverflow';
 import { rovingTab } from '../ui/tablist';
@@ -197,6 +197,7 @@ export function ProjectStrip() {
           if (!p) return null;
           // ticket 631: the hover text is the name and the folder (two lines); what project tabs are lives in the Shortcuts guide.
           const tabEl = (
+            <Tooltip label={`${projectLabel(p)}\n${shortPath(p.path)}`} className="min-w-0">
             <button
             ref={(el) => { tabs.current[id] = el; }}
             type="button"
@@ -204,7 +205,6 @@ export function ProjectStrip() {
             aria-selected={id === activeId}
             tabIndex={id === activeId ? 0 : -1}
             data-strip-tab={id}
-            title={`${projectLabel(p)}\n${shortPath(p.path)}`}
             draggable
             onClick={() => activate(id)}
             onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); actions.closeProject(id); } }}
@@ -226,20 +226,21 @@ export function ProjectStrip() {
             }}
             className={cn(
               // Tabs ellipsize down to `strip-tab-min`, then the strip scrolls; never a mid-word cut.
-              'idx-tab inline-flex h-control-sm min-w-(--tab-min) max-w-sidebar shrink items-center gap-1.5 rounded-control pl-2.5 text-sm font-medium transition-quick',
+              'inline-flex h-control-sm min-w-(--tab-min) max-w-sidebar shrink items-center gap-2 rounded-md pl-2 text-sm font-medium transition-quick',
               // ticket 611: every tab has the same box. The menu button and the close button live in a reserved end slot (the item's right padding),
               // positioned over it, so a tab never changes width or moves its neighbours when it takes or loses focus.
-              id === activeId ? 'pr-2.5 text-foreground-strong' : 'pr-2.5 text-muted-foreground hover:text-foreground',
+              id === activeId ? 'pr-2 text-foreground-strong' : 'pr-2 text-muted-foreground hover:text-foreground',
             )}
           >
             {slots && i < STRIP_SLOTS.max ? (
-              <span data-strip-slot={i + 1} aria-hidden className="inline-grid size-icon-sm shrink-0 place-items-center rounded-sm bg-hover text-xs font-semibold tabular-nums text-foreground">{i + 1}</span>
+              <span data-strip-slot={i + 1} aria-hidden className="inline-grid size-icon-sm shrink-0 place-items-center rounded-sm bg-hover text-xs font-medium tabular-nums text-foreground">{i + 1}</span>
             ) : <PlaceIcon project={p} className="size-icon-sm shrink-0 text-muted-foreground" />}
             <Truncate text={projectLabel(p)} data-tab-label />
             <TabModeMark projectId={id} />
-            <WaitingMark quiet count={needsYou.get(id) ?? 0} />
+            {/* ticket 1183 (RM-24): no amber dot on the tab: the sidebar's Needs you group and Inbox row carry it. A new reply still shows the ink dot. */}
             {(needsYou.get(id) ?? 0) > 0 ? null : <RollupDot rollup={rollupFor(byProject, [id])} />}
           </button>
+            </Tooltip>
           );
           return (
             <Fragment key={id}>
@@ -255,31 +256,33 @@ export function ProjectStrip() {
                 }}
               />
             ) : (
-            // ticket 611: the item reserves PROJECT_CLOSE.endSlot px at its right end for every tab; the menu button (front tab only) and the × sit
+            // ticket 1183: every tab reserves room for the close button only (PROJECT_CLOSE.endSlot); the front tab's menu button shows on hover over the label's end, on the tab's own fill, so no tab carries a wide empty end. A tab the strip clips (even partly) is invisible, never a lone letter: it is in the "N more" menu.
+            // ticket 611: the item reserves px at its right end; the menu button (front tab only) and the × sit
             // over that slot, so focus changes toggle visibility only, never width. Middle-click closes too.
             <div role="presentation" data-strip-item={id} style={{ paddingRight: PROJECT_CLOSE.endSlot }}
               onMouseEnter={() => warm.current?.hover(orderedRef.current, i)}
               onMouseLeave={() => warm.current?.leave()}
-              className={cn('group/tab relative flex shrink items-center rounded-control transition-quick', id === activeId ? 'bg-tab-active shadow-none ring-1 ring-border' : 'hover:bg-hover')}>
+              className={cn('group/tab relative flex shrink items-center rounded-md transition-quick', hidden.includes(id) && id !== activeId && 'invisible', id === activeId ? 'bg-overlay-selected shadow-none' : 'hover:bg-overlay-hover')}>
             {tabEl}
             {id === activeId ? (
-              // The tab in front carries a visible menu (ticket 61): Open in new window, Rename, Reveal… (right-click still works).
-              <IconButton label={`${projectLabel(p)}: project actions`} size="xs" variant="ghost-muted" aria-haspopup="menu" aria-expanded={menuFor === id}
+              // The tab in front carries a menu (ticket 61): Open in new window, Rename, Reveal… (right-click still works). ticket 1160: shown on hover, focus or while open.
+              <IconButton label={`${projectLabel(p)}: project actions`} size="xs" variant="quiet" aria-haspopup="menu" aria-expanded={menuFor === id}
                 data-strip-menu={id} style={{ right: PROJECT_CLOSE.hit + PROJECT_CLOSE.gap }}
-                className="absolute top-1/2 -translate-y-1/2 shrink-0" onClick={(e) => void openMenu(id, e.currentTarget.closest<HTMLElement>('[data-strip-item]') ?? e.currentTarget)}>
+                className={cn('absolute top-1/2 -translate-y-1/2 shrink-0 bg-overlay-selected', menuFor === id ? 'visible' : 'invisible group-hover/tab:visible group-focus-within/tab:visible')} onClick={(e) => void openMenu(id, e.currentTarget.closest<HTMLElement>('[data-strip-item]') ?? e.currentTarget)}>
                 <ChevronDown />
               </IconButton>
             ) : null}
-            {/* ticket 415: Close has a real hit target (PROJECT_CLOSE.hit), a clear gap (PROJECT_CLOSE.gap) from the menu button. It shows on hover, keyboard
-                focus and for the tab in front, always inside the reserved end slot (ticket 611), so nothing shifts. Pointer only (tabIndex -1): keyboard users
+            {/* ticket 415: Close has a real hit target (PROJECT_CLOSE.hit), a clear gap (PROJECT_CLOSE.gap) from the menu button. It shows on hover and keyboard
+                focus (ticket 1160: not at rest, also on the tab in front), always inside the reserved end slot (ticket 611), so nothing shifts. Pointer only (tabIndex -1): keyboard users
                 close from the tab's menu (context-menu key) or with ⌘W. */}
-            <button type="button" tabIndex={-1} aria-label={`Close ${projectLabel(p)}`} title="Close project (chats keep running; Undo in the notice)" data-strip-close={id}
-              style={{ width: PROJECT_CLOSE.hit, height: PROJECT_CLOSE.hit }}
-              onClick={(e) => { e.stopPropagation(); actions.closeProject(id); }}
-              className={cn('absolute right-0 top-1/2 inline-flex shrink-0 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-quick hover:bg-hover hover:text-foreground [&_svg]:size-icon-sm',
-                id === activeId ? 'visible' : 'invisible group-hover/tab:visible focus-visible:visible')}>
-              <X aria-hidden />
-            </button>
+            <Tooltip label="Close project (chats keep running; Undo in the notice)" className="absolute right-0 top-1/2 -translate-y-1/2">
+              <IconButton label={`Close ${projectLabel(p)}`} size="xs" variant="quiet" tabIndex={-1} data-strip-close={id}
+                style={{ width: PROJECT_CLOSE.hit, height: PROJECT_CLOSE.hit }}
+                onClick={(e) => { e.stopPropagation(); actions.closeProject(id); }}
+                className="invisible group-hover/tab:visible group-focus-within/tab:visible focus-visible:visible">
+                <X aria-hidden />
+              </IconButton>
+            </Tooltip>
             </div>
             )}
             </Fragment>
@@ -293,12 +296,6 @@ export function ProjectStrip() {
           tabs.current[pid]?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
           void actions.openProject(pid);
         }} />
-      {/* ticket 230: this + opens a PROJECT as a tab; chats are made with New chat (left) or the sidebar's New chat. */}
-      <Tooltip label="Open a project as a tab" keys={keysFor('project.quickSwitch')}>
-        <IconButton label="Open a project" size="sm" variant="ghost-muted" className="app-no-drag" onClick={() => actions.setPaletteOpen(true, 'projects')}>
-          <Plus />
-        </IconButton>
-      </Tooltip>
       <DropdownMenu label="Project tab" entries={entries} anchorRef={menuAnchor} open={menuFor !== null} onOpenChange={(o) => !o && setMenuFor(null)} />
     </div>
   );

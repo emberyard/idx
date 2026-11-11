@@ -7,7 +7,7 @@ import { compactTime } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
 import { Button, Dialog } from '../ui';
-import { Row } from './parts';
+import { SettingRow } from './row';
 
 type Ready = Extract<RollbackInfo, { state: 'ready' }>;
 
@@ -28,13 +28,16 @@ export function PreviousVersion() {
   const ready = data?.state === 'ready' ? data : null;
   const blocked = ready !== null && (ready.restore.kind === 'no-backup' || ready.restore.kind === 'unknown');
   const busy = progress.phase === 'downloading' || progress.phase === 'installing';
+  const long = ready !== null && ready.restore.kind === 'no-backup' ? C.noBackup(ready.target.version) : ready !== null && ready.restore.kind === 'unknown' ? C.unknownSchema(ready.target.version) : undefined;
   return (
     <>
-      <Row label={C.row} description={<span data-testid="rollback-description">{busy ? progressText(progress) : description}</span>}>
-        {ready ? (
-          <Button size="sm" variant="outline" data-testid="rollback-open" disabled={blocked || busy} onClick={() => setConfirming(true)}>{C.button(ready.target.version)}</Button>
-        ) : null}
-      </Row>
+      <div data-testid="rollback-description">
+        <SettingRow label={C.row} help={busy ? progressText(progress) : description} more={long}>
+          {ready ? (
+            <Button size="sm" variant="secondary" data-testid="rollback-open" disabled={blocked || busy} onClick={() => setConfirming(true)}>{C.button(ready.target.version)}</Button>
+          ) : null}
+        </SettingRow>
+      </div>
       {ready && (fallback !== null || (blocked && ready.restore.kind === 'unknown')) ? <Fallback info={ready} reason={fallback} /> : null}
       {ready && confirming ? (
         <ConfirmRollback info={ready} onClose={() => setConfirming(false)} onFallback={(why) => { setConfirming(false); setFallback(why); }} />
@@ -46,8 +49,8 @@ export function PreviousVersion() {
 function describe(d: Ready): string {
   const C = ROLLBACK.copy;
   const head = C.describe(d.target.version, d.target.date ?? '');
-  if (d.restore.kind === 'no-backup') return `${head} ${C.noBackup(d.target.version)}`;
-  if (d.restore.kind === 'unknown') return `${head} ${C.unknownSchema(d.target.version)}`;
+  if (d.restore.kind === 'no-backup') return C.noBackupShort(d.target.version);
+  if (d.restore.kind === 'unknown') return C.unknownSchemaShort(d.target.version);
   return head;
 }
 
@@ -81,7 +84,7 @@ function ConfirmRollback({ info, onClose, onFallback }: { info: Ready; onClose: 
       <div data-testid="rollback-confirm" className="flex flex-col gap-3 p-4">
         {restore ? (
           <section aria-label={C.lostHeading} className="flex flex-col gap-1 rounded-lg border border-border bg-well p-3 text-sm text-well-foreground">
-            <h3 className="text-xs font-semibold">{C.lostHeading}</h3>
+            <h3 className="group-label">{C.lostHeading}</h3>
             {losses === null ? <p className="text-xs">…</p> : losses === 'failed' ? <p className="text-xs">{C.lostUnknown}</p> : (
               <ul data-testid="rollback-losses" className="flex flex-col gap-0.5 text-xs">
                 {losses.chatsStarted + losses.chatsWithNewMessages === 0 ? <li>{C.lostNothing}</li> : null}
@@ -96,8 +99,8 @@ function ConfirmRollback({ info, onClose, onFallback }: { info: Ready; onClose: 
         ) : null}
         {error ? <p role="alert" className="text-xs text-error-foreground">{error}</p> : null}
         <div className="flex justify-end gap-2">
-          <Button ref={cancel} variant="outline" data-dialog-cancel onClick={onClose}>{C.cancel}</Button>
-          <Button variant="destructive" data-testid="rollback-confirm-button" disabled={losses === null} onClick={() => void go()}>{C.confirm(v)}</Button>
+          <Button ref={cancel} variant="secondary" data-dialog-cancel onClick={onClose}>{C.cancel}</Button>
+          <Button variant="danger" data-testid="rollback-confirm-button" disabled={losses === null} onClick={() => void go()}>{C.confirm(v)}</Button>
         </div>
       </div>
     </Dialog>
@@ -115,9 +118,9 @@ function Fallback({ info, reason }: { info: Ready; reason: string | null }) {
       {reason ? <p className="text-xs text-muted-foreground">{reason}</p> : null}
       <ol className="list-decimal pl-5 text-xs text-muted-foreground">{C.fallbackSteps(v).map((s) => <li key={s}>{s}</li>)}</ol>
       <div className="flex flex-wrap gap-2">
-        {info.target.dmgUrl ? <Button size="sm" variant="outline" onClick={() => void preload().rollback.openDmg(v)}><Download aria-hidden />{C.dmgButton(v)}</Button> : null}
+        {info.target.dmgUrl ? <Button size="sm" variant="secondary" onClick={() => void preload().rollback.openDmg(v)}><Download aria-hidden />{C.dmgButton(v)}</Button> : null}
         {canRestore ? (
-          <Button size="sm" variant="destructive" onClick={() => void preload().rollback.restoreAndQuit(v)}>{info.restore.kind === 'required' ? C.fallbackRestore : C.fallbackNoRestore}</Button>
+          <Button size="sm" variant="danger" onClick={() => void preload().rollback.restoreAndQuit(v)}>{info.restore.kind === 'required' ? C.fallbackRestore : C.fallbackNoRestore}</Button>
         ) : null}
       </div>
     </div>

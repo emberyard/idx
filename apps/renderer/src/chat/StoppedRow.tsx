@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Message } from '../host/rpc';
 import { useIdx } from '../store/context';
 import { useSessionActions } from '../store/sessionActions';
-import { Button } from '../ui';
+import { Button, Tooltip } from '../ui';
 
 /** Messages that carry state, not conversation: they do not count as "something came after the stop". */
 const isQuietMessage = (m: Message) => m.parts.length > 0 && m.parts.every((p) => (INTERRUPT.quietParts as readonly string[]).includes(p.type));
@@ -51,8 +51,8 @@ export function StoppedRow({ sessionId, messageId }: { sessionId: string; messag
     <div role={live ? 'status' : undefined} aria-busy={busy || undefined} data-notice="stopped" data-live={live ? '' : undefined} className="-mt-3 flex min-w-0 flex-col text-xs text-muted-foreground">
       <div className="flex min-h-control-xs flex-wrap items-center gap-x-2">
         <span>{INTERRUPT.copy.stoppedRow}</span>
-        {live ? <Button size="xs" variant="ghost" disabled={busy} data-action="continue" aria-keyshortcuts="Alt+Enter" title={INTERRUPT.copy.continueHint} className="font-semibold text-foreground" onClick={() => run(() => sa.continueTurn(sessionId))}>{INTERRUPT.copy.continue}</Button> : null}
-        {state !== null && state !== '' ? <Button size="xs" variant="ghost-muted" disabled={busy} data-action="retry" aria-label={INTERRUPT.copy.retry} title={INTERRUPT.copy.retry} className="px-2 text-subtle-foreground" onClick={() => run(() => sa.retryPrompt(sessionId, state))}>{INTERRUPT.copy.retryShort}</Button> : null}
+        {live ? <Tooltip label={INTERRUPT.copy.continueHint}><Button size="sm" variant="ghost" disabled={busy} data-action="continue" aria-keyshortcuts="Alt+Enter" className="font-medium text-foreground" onClick={() => run(() => sa.continueTurn(sessionId))}>{INTERRUPT.copy.continue}</Button></Tooltip> : null}
+        {state !== null && state !== '' ? <Tooltip label={INTERRUPT.copy.retry}><Button size="sm" variant="quiet" disabled={busy} data-action="retry" aria-label={INTERRUPT.copy.retry} className="text-subtle-foreground" onClick={() => run(() => sa.retryPrompt(sessionId, state))}>{INTERRUPT.copy.retryShort}</Button></Tooltip> : null}
       </div>
     </div>
   );

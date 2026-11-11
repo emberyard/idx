@@ -53,6 +53,17 @@ describe('IDX-62 agent activity in the host', () => {
     expect(env.sessions.messages(s.id).messages).toEqual([]);
   });
 
+  it('IDX-1163: a working chat carries turnStartedAt (get, list and later session events); an idle one carries none', async () => {
+    const { s, d } = await started();
+    expect(env.sessions.get(s.id).turnStartedAt).toBeUndefined();
+    d.events.emit('status', { status: 'working' });
+    const at = env.sessions.get(s.id).turnStartedAt;
+    expect(typeof at).toBe('number');
+    expect(env.sessions.list().find((x) => x.id === s.id)?.turnStartedAt).toBe(at);
+    d.events.emit('status', { status: 'idle' });
+    expect(env.sessions.get(s.id).turnStartedAt).toBeUndefined();
+  });
+
   it('stops a task through the driver', async () => {
     const { s, d } = await started();
     await env.sessions.stopTask(s.id, 'b1');

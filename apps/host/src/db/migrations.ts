@@ -996,4 +996,103 @@ export const migrations: readonly string[] = [
   `
   ALTER TABLE sessions ADD COLUMN smart TEXT;
   `,
+  // v54 (IDX-1166, wave 5 lane B): the owner's review of a chat, kept by the host so it survives a reload and shows in every window and on the phone.
+  // review_marks = "accepted" files and hunks (hunk_hash '' = the whole file), review_comments = line comments (drafts until sent), review_notes = the
+  // one-paragraph note put in front of the owner's next message after a revert (files_json = its entries, so two reverts merge and an undo removes its own).
+  // All three go with the chat (ON DELETE CASCADE); they are kept while it is archived.
+  `
+  CREATE TABLE review_marks (
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    path TEXT NOT NULL,
+    hunk_hash TEXT NOT NULL DEFAULT '',
+    at INTEGER NOT NULL,
+    PRIMARY KEY (session_id, path, hunk_hash)
+  );
+  CREATE TABLE review_comments (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    path TEXT NOT NULL,
+    side TEXT NOT NULL CHECK (side IN ('old','new')),
+    line INTEGER NOT NULL,
+    end_line INTEGER NOT NULL,
+    line_text TEXT NOT NULL DEFAULT '[]',
+    text TEXT NOT NULL,
+    state TEXT NOT NULL CHECK (state IN ('draft','sent','resolved')),
+    message_id TEXT,
+    at INTEGER NOT NULL
+  );
+  CREATE INDEX review_comments_session ON review_comments(session_id, at);
+  CREATE INDEX review_comments_message ON review_comments(message_id);
+  CREATE TABLE review_notes (
+    session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+    text TEXT NOT NULL,
+    files_json TEXT NOT NULL DEFAULT '[]',
+    at INTEGER NOT NULL
+  );
+  `,
+  // v55 (IDX-1166, wave 5 lane C): what shipping a chat has done and the guard on its agent. One row per chat, made on the first commit, push, pull request or hold.
+  // commits_json = the shas this chat committed (newest last): "Undo commit" is only for the newest of them while it is not pushed. pushed_at = the last push IDX made.
+  // fix_sends = failures sent to the agent for pr_number (back to 0 for a new PR or when its checks pass), ship_hold = the agent's own push and PR writes are held (also in Bypass)
+  // until the owner pushes from IDX or turns it off, fix_sent_at = when the last fix was sent. last_checks_json = the PR and checks as last polled. Goes with the chat.
+  `
+  CREATE TABLE ship_state (
+    session_id TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+    branch TEXT,
+    last_sha TEXT,
+    commits_json TEXT NOT NULL DEFAULT '[]',
+    pushed_at INTEGER,
+    pr_number INTEGER,
+    pr_url TEXT,
+    base TEXT,
+    fix_sends INTEGER NOT NULL DEFAULT 0,
+    fix_sent_at INTEGER,
+    ship_hold INTEGER NOT NULL DEFAULT 0,
+    last_checks_json TEXT,
+    notified_sha TEXT
+  );
+  `,
+  // v56 (IDX-1167 Codex): a profile's provider and a chat's kind may now be 'codex' (after DeepSeek Harness's v52). Same rebuild as v52 (foreign keys are off
+  // while `migrate` runs this); every value keeps its meaning and every column added since v52 (`smart`) is carried over.
+  `
+  CREATE TABLE profiles_v56 (
+    id TEXT PRIMARY KEY,
+    label TEXT NOT NULL,
+    provider TEXT NOT NULL CHECK (provider IN ('claude','codex','gemini','grok','cursor','kimi','opencode','dsh')),
+    env TEXT NOT NULL DEFAULT '{}',
+    model TEXT, kind TEXT NOT NULL DEFAULT 'claude-default', config TEXT NOT NULL DEFAULT '{}', folder TEXT, folder_origin TEXT,
+    folder_created_at INTEGER, last_checked_at INTEGER, sharing_mode TEXT, sharing_items TEXT, note TEXT
+  );
+  INSERT INTO profiles_v56 (id, label, provider, env, model, kind, config, folder, folder_origin, folder_created_at, last_checked_at, sharing_mode, sharing_items, note)
+  SELECT id, label, provider, env, model, kind, config, folder, folder_origin, folder_created_at, last_checked_at, sharing_mode, sharing_items, note FROM profiles;
+  DROP TABLE profiles;
+  ALTER TABLE profiles_v56 RENAME TO profiles;
+
+  CREATE TABLE sessions_v56 (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES projects(id),
+    profile_id TEXT NOT NULL REFERENCES profiles(id),
+    kind TEXT NOT NULL CHECK (kind IN ('claude','codex','gemini','grok','cursor','kimi','opencode','dsh','shell')),
+    title TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('idle','working','needs_you','done','error')),
+    provider_session_id TEXT,
+    model TEXT,
+    permission_mode TEXT CHECK (permission_mode IS NULL OR permission_mode IN ('ask','accept-edits','plan','auto','dont-ask','bypass')),
+    last_error TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    last_event_at INTEGER NOT NULL,
+    pinned INTEGER NOT NULL DEFAULT 0,
+    archived INTEGER NOT NULL DEFAULT 0,
+    phone_access INTEGER, transcript_mark TEXT, preview TEXT, handoff TEXT, archived_at INTEGER, archived_reason TEXT,
+    title_source TEXT, title_full TEXT, chat_options TEXT, restart_interrupt TEXT, origin_project_name TEXT, last_activity_at INTEGER, labels TEXT, smart TEXT
+  );
+  INSERT INTO sessions_v56 (id, project_id, profile_id, kind, title, status, provider_session_id, model, permission_mode, last_error, created_at, updated_at,
+    last_event_at, pinned, archived, phone_access, transcript_mark, preview, handoff, archived_at, archived_reason, title_source, title_full, chat_options, restart_interrupt, origin_project_name, last_activity_at, labels, smart)
+  SELECT id, project_id, profile_id, kind, title, status, provider_session_id, model, permission_mode, last_error, created_at, updated_at,
+    last_event_at, pinned, archived, phone_access, transcript_mark, preview, handoff, archived_at, archived_reason, title_source, title_full, chat_options, restart_interrupt, origin_project_name, last_activity_at, labels, smart FROM sessions;
+  DROP TABLE sessions;
+  ALTER TABLE sessions_v56 RENAME TO sessions;
+  CREATE INDEX sessions_project ON sessions(project_id, last_event_at DESC);
+  CREATE INDEX sessions_recent ON sessions(kind, archived, last_event_at DESC);
+  `,
 ];

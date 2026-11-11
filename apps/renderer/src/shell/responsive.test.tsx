@@ -1,5 +1,6 @@
 import { LAYOUT } from '#config';
-import { act, screen, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ChatView } from '../app/ChatView';
 import { Composer } from '../composer/Composer';
@@ -40,12 +41,21 @@ describe('shell: panel docks or floats by window width', () => {
 
   it('wide window: docked sidebar, panel docked at 35% of the window', () => {
     mockMatchMedia(() => true);
-    setWindow(1440);
+    setWindow(1920);
     renderWithIdx(shell, { state: panelOpen });
     const aside = screen.getByRole('complementary', { name: 'Panel' });
     expect(aside).toHaveAttribute('data-placement', 'dock');
-    expect(aside).toHaveStyle({ width: `${defaultPanelWidth(1440, LAYOUT.sidebar.default)}px` });
+    expect(aside).toHaveStyle({ width: `${defaultPanelWidth(1920, LAYOUT.sidebar.default)}px` });
     expect(screen.getByRole('separator', { name: 'Resize panel' })).toBeInTheDocument();
+  });
+
+  it('IDX-1183 R2-63: a 1440 window docks the panel beside the chat (the chat is pushed, never covered), no scrim', () => {
+    mockMatchMedia(() => true);
+    setWindow(1440);
+    renderWithIdx(shell, { state: panelOpen });
+    expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveAttribute('data-placement', 'dock');
+    expect(screen.queryByTestId('details-scrim')).toBeNull();
+    expect(screen.getByText('chat').closest('main')).not.toHaveAttribute('hidden');
   });
 
   it('ticket 814: in tiles the sidebar stays docked beside the board, never floating over a tile', () => {
@@ -57,23 +67,26 @@ describe('shell: panel docks or floats by window width', () => {
     expect(col).not.toHaveClass('absolute');
   });
 
-  it('half-screen window: sidebar collapsed, panel still docks while the chat keeps a readable column beside it (ticket 926)', () => {
+  it('IDX-1183 R2-64: under 1200 the panel takes the chat\'s place (the chat stays mounted but hidden), with no resize handle and no scrim', () => {
     mockMatchMedia(() => false);
-    setWindow(LAYOUT.rightPanel.dockChatMin + LAYOUT.rightPanel.min);
-    renderWithIdx(shell, { state: panelOpen });
-    expect(screen.queryByTestId('sidebar-column')).toBeNull();
-    expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveAttribute('data-placement', 'dock');
-  });
-
-  it('narrower than a readable chat + the panel minimum: the panel floats over the chat (never squeezes it), no resize handle', () => {
-    mockMatchMedia(() => false);
-    setWindow(LAYOUT.rightPanel.dockChatMin + LAYOUT.rightPanel.min - 1);
+    setWindow(1199);
     renderWithIdx(shell, { state: panelOpen });
     const aside = screen.getByRole('complementary', { name: 'Panel' });
-    expect(aside).toHaveAttribute('data-placement', 'overlay');
-    expect(aside).toHaveClass('absolute');
-    expect(Number.parseFloat(aside.style.width)).toBeGreaterThanOrEqual(LAYOUT.rightPanel.min);
+    expect(aside).toHaveAttribute('data-placement', 'replace');
+    expect(aside).not.toHaveClass('absolute');
+    expect(screen.getByText('chat').closest('main')).toHaveAttribute('hidden');
     expect(screen.queryByRole('separator', { name: 'Resize panel' })).toBeNull();
+    expect(screen.queryByTestId('details-scrim')).toBeNull();
+  });
+  it('IDX-1183 R2-64: the back control in the replacing panel brings the chat back, driven by a real click', async () => {
+    mockMatchMedia(() => false);
+    setWindow(1024);
+    const user = userEvent.setup();
+    const views = { files: <div>files</div>, browser: <div>b</div>, diff: <div>d</div>, terminal: <div>t</div>, details: <div>x</div> };
+    renderWithIdx(<AppShell topBar={<div>top</div>} sidebar={null} main={<div>chat</div>} panel={<RightPanel views={views} />} />, { state: panelOpen });
+    expect(screen.getByText('chat').closest('main')).toHaveAttribute('hidden');
+    await user.click(screen.getByRole('button', { name: 'Chat' }));
+    await waitFor(() => expect(screen.getByText('chat').closest('main')).not.toHaveAttribute('hidden'));
   });
 
   it('a dragged width is kept; the window-scaled default applies only to an undragged panel', () => {
@@ -86,7 +99,8 @@ describe('shell: panel docks or floats by window width', () => {
 
 describe('composer: pickers go icon-only on a compact slab', () => {
   it(`below ${LAYOUT.composerCompactMaxWidth}px the model and profile chips show only icons (names stay accessible)`, () => {
-    renderWithIdx(<Composer />, { state: chat });
+    // ticket 1162: a started chat has no CLI chip, so this is a new chat.
+    renderWithIdx(<Composer />, { state: { ...chat, activeSessionByProject: {}, draft: { model: null, mode: 'ask' as const, profileId: 'personal' } } });
     const toolbar = screen.getByRole('group', { name: 'Message options' });
     ro.resizeAll(LAYOUT.composerCompactMaxWidth - 1);
     expect(toolbar).toHaveAttribute('data-compact', 'true');
@@ -113,14 +127,14 @@ describe('right panel: tab labels collapse to icons on a narrow panel', () => {
     renderWithIdx(<RightPanel views={views} />, { state });
     ro.resizeAll(LAYOUT.panelTabLabelsMinWidth - 1);
     const mixed = within(screen.getByRole('tablist', { name: 'Panel' })).getAllByRole('tab');
-    expect(mixed.map((t) => t.getAttribute('aria-label'))).toEqual([null, 'Browser', 'Diff', 'Terminal', 'Details']);
+    expect(mixed.map((t) => t.getAttribute('aria-label'))).toEqual([null, 'Browser', 'Changes', 'Terminal', 'Details']);
     expect(mixed[0]).toHaveTextContent('Files');
   });
   it(`below ${LAYOUT.panelActiveLabelMinWidth}px: icon-only tabs named by aria-label and title`, () => {
     renderWithIdx(<RightPanel views={views} />, { state });
     ro.resizeAll(LAYOUT.panelActiveLabelMinWidth - 1);
     const tabs = within(screen.getByRole('tablist', { name: 'Panel' })).getAllByRole('tab');
-    expect(tabs.map((t) => t.getAttribute('aria-label'))).toEqual(['Files', 'Browser', 'Diff', 'Terminal', 'Details']);
+    expect(tabs.map((t) => t.getAttribute('aria-label'))).toEqual(['Files', 'Browser', 'Changes', 'Terminal', 'Details']);
     for (const t of tabs) { expect(t).toHaveTextContent(''); expect(t).toHaveAttribute('title'); }
   });
   it('roomy panel: text labels', () => {
@@ -161,19 +175,17 @@ describe('settings: two columns when roomy, one when narrow', () => {
     expect(container.querySelector('[data-settings-layout]')).toHaveAttribute('data-settings-layout', 'stack');
     const rows = container.querySelectorAll('[data-row-layout]');
     expect(rows.length).toBeGreaterThan(0);
-    for (const r of rows) { expect(r).toHaveAttribute('data-row-layout', 'stack'); expect(r).toHaveClass('flex-col'); }
+    for (const r of rows) expect(r).toHaveAttribute('data-row-layout', 'stack');
   });
-  it('roomy page: label and control side by side, except a wide row of several controls', () => {
+  it('roomy page: label and control side by side', () => {
     const { container } = renderWithIdx(<SettingsView />, { state: { view: 'settings' } });
     ro.resizeAll(LAYOUT.settingsSplitMinWidth);
     expect(container.querySelector('[data-settings-layout]')).toHaveAttribute('data-settings-layout', 'split');
     const rows = [...container.querySelectorAll('[data-row-layout]')];
     expect(rows.length).toBeGreaterThan(1);
-    const wide = rows.filter((r) => r.getAttribute('data-setting-label') === 'Reset to defaults');
-    const split = rows.filter((r) => r.getAttribute('data-setting-label') !== 'Reset to defaults');
-    expect(wide).toHaveLength(1);
-    expect(wide[0]).toHaveAttribute('data-row-layout', 'stack');
-    for (const r of split) { expect(r).toHaveAttribute('data-row-layout', 'split'); expect(r).not.toHaveClass('flex-col'); }
+    // ticket 1176 (S1): Reset to defaults is one 'Reset a CLI…' button now, so no row of General is wide.
+    const split = rows;
+    for (const r of split) expect(r).toHaveAttribute('data-row-layout', 'split');
   });
 });
 
@@ -193,15 +205,11 @@ describe('chat column: fluid, centred reading width', () => {
 });
 
 describe('top bar: labelled buttons go icon-only when very narrow', () => {
-  it(`below ${LAYOUT.topBarCompactMaxWidth}px "New chat" and "Search" drop their labels, keep their names`, async () => {
+  it(`below ${LAYOUT.topBarCompactMaxWidth}px "New chat" drops its label, keeps its name (the Search button left the bar: ticket 1160)`, async () => {
     const { TopBar } = await import('./TopBar');
     renderWithIdx(<TopBar strip={<div />} />, { state: { ...ready, sidebarOpen: false } });
-    expect(screen.getByRole('button', { name: 'New chat' })).toHaveTextContent('New chat');
+    expect(screen.queryByRole('button', { name: 'New chat' })).toBeNull();
     ro.resizeAll(LAYOUT.topBarCompactMaxWidth - 1);
     expect(screen.getByRole('banner')).toHaveAttribute('data-compact', 'true');
-    expect(screen.getByRole('button', { name: 'New chat' })).toHaveTextContent('');
-    expect(screen.getByRole('button', { name: 'Search projects, chats and commands' })).toHaveTextContent('');
-    ro.resizeAll(LAYOUT.topBarCompactMaxWidth);
-    expect(screen.getByRole('button', { name: 'Search projects, chats and commands' })).toHaveTextContent('Search');
   });
 });

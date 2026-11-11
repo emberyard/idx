@@ -16,7 +16,7 @@ import { Dialog } from '../ui/Dialog';
 import { BrandIcon } from '../ui/BrandIcon';
 import { EMPTY_TERMINALS, type TerminalTab } from '../store/store';
 import { TerminalView, useTerminalRegistry } from '../terminal';
-import { Button, DropdownMenu, EmptyState, IconButton, type MenuEntry, menuModel, Tooltip } from '../ui';
+import { Button, DialogFooter, DropdownMenu, EmptyState, IconButton, menuModel, Tooltip, type MenuEntry } from '../ui';
 import { rovingTab } from '../ui/tablist';
 import { askCloseTerminals } from '../openNow/closeMany';
 import { usePrefs } from '../theme/prefs';
@@ -110,10 +110,10 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
     <Dialog open={ask !== null} onOpenChange={(o) => { if (!o) setAsk(null); }} initialFocusRef={closeBtn}
       title={`Close ${ask?.label ?? 'terminal'}?`}
       description={`${ask?.command ?? 'A command'} is still running in this terminal. Closing the tab stops it.`}>
-      <div className="flex items-center justify-end gap-2 p-4">
-        <Button variant="outline" onClick={() => setAsk(null)}>Cancel</Button>
+      <DialogFooter>
+        <Button variant="secondary" onClick={() => setAsk(null)}>Cancel</Button>
         <Button ref={closeBtn} onClick={() => { const a = ask; setAsk(null); if (a) doClose(a.id, a.closePanel); }}>Close terminal</Button>
-      </div>
+      </DialogFooter>
     </Dialog>
   );
   // ticket 598: right-click a terminal tab: Close / Close other terminals / Close all terminals (the last two ask first, with the count).
@@ -130,7 +130,7 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
   if (tabs.length === 0 || !current) {
     return (
       <>
-        <EmptyState icon={SquareTerminal} title="No terminal yet" description="Opens in the project folder. A Claude terminal is the quieter button."
+        <EmptyState variant="page" icon={SquareTerminal} title="No terminal yet" description="Opens in the project folder. A Claude terminal is the quieter button."
           action={<div className="flex flex-col items-center gap-2">
             <Button size="sm" onClick={() => void actions.openTerminal()}>New terminal</Button>
             <Button size="sm" variant="ghost" onClick={() => void actions.startClaudeTerminal()}>New Claude terminal</Button>
@@ -154,20 +154,20 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
           <div key={t.id} className={cn('flex h-control-xs shrink-0 items-center rounded-md text-xs', t.id === current ? 'text-foreground' : 'text-muted-foreground')}>
             <button type="button" role="tab" id={`terminal-tab-${t.id}`} aria-controls={`terminal-panel-${t.id}`} tabIndex={t.id === current ? 0 : -1} data-tab-id={t.id} aria-selected={t.id === current} onClick={() => setActive(t.id)} className="idx-tab inline-flex h-full items-center gap-1 px-2"
               onContextMenu={(e) => { e.preventDefault(); tabMenuAnchor.current = e.currentTarget; setTabMenu(t.id); }}><BrandIcon id="terminal" size="icon-status" />{labels[i]}</button>
-            <IconButton label={`Close ${labels[i]}`} tabIndex={-1} size="xs" variant="ghost-muted" onClick={() => void requestClose(t.id, false)}><X /></IconButton>
+            <IconButton label={`Close ${labels[i]}`} tabIndex={-1} size="xs" variant="quiet" onClick={() => void requestClose(t.id, false)}><X /></IconButton>
           </div>
         ))}
       </div>
         <TabOverflowMenu label="More terminals" tabs={strip.overflow.map(({ id, i }) => ({ id, label: labels[i] ?? '' }))} onSelect={setActive} />
-        <IconButton label="New terminal tab" size="xs" variant="ghost-muted" onClick={() => void actions.openTerminal()}><Plus /></IconButton>
+        <IconButton label="New terminal tab" size="xs" variant="quiet" onClick={() => void actions.openTerminal()}><Plus /></IconButton>
         {/* ticket 115: one click: a Claude chat running the real CLI, in the chat column (⌥⌘T). */}
         <Tooltip label="New Claude chat in a terminal" keys={keysFor('claude.terminal')}>
-          <IconButton label="New Claude chat in a terminal" size="xs" variant="ghost-muted" onClick={() => void actions.startClaudeTerminal()}><Bot /></IconButton>
+          <IconButton label="New Claude chat in a terminal" size="xs" variant="quiet" onClick={() => void actions.startClaudeTerminal()}><Bot /></IconButton>
         </Tooltip>
         <div className="flex-1" />
         {currentTab && !popped[currentTab.id] ? (
           <Tooltip label={TERMINAL.recovery.copy.hint}>
-            <IconButton label={TERMINAL.recovery.copy.label} size="xs" variant="ghost-muted" onClick={() => registry.redraw(currentTab.id)}><RefreshCw /></IconButton>
+            <IconButton label={TERMINAL.recovery.copy.label} size="xs" variant="quiet" onClick={() => registry.redraw(currentTab.id)}><RefreshCw /></IconButton>
           </Tooltip>
         ) : null}
       </div>

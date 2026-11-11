@@ -37,7 +37,7 @@ const failMsg = (sid: string, n: number) => makeMessage({ sessionId: sid, role: 
 
 beforeEach(() => {
   localStorage.clear();
-  usePrefs.setState({ ...DEFAULT_PREFS, sidebarItems: { watch: true } }); // ticket 617: the separate Watch list is opt-in; this file tests it
+  usePrefs.setState({ ...DEFAULT_PREFS }); // IDX-1163: the separate Watch list is gone (Stuck and Failing are a mark on the row)
   useTurnFilter.setState({ filter: 'all' });
   useObserverStore.setState({ byChat: {}, list: [] });
   vi.mocked(pm().setReminder).mockClear();
@@ -48,9 +48,9 @@ describe('Watch list and row mark (ticket 514)', () => {
   it('marks a silent working chat on its row and leaves quiet chats alone; there is no Watch list', () => {
     renderWithIdx(<Sidebar />, { state: state() });
     expect(screen.queryByRole('region', { name: OBSERVER.copy.aria })).toBeNull();
-    const row = screen.getAllByRole('button', { name: /Silent build/ }).find((b) => b.querySelector('[data-observer-mark]'))!;
+    const row = screen.getAllByRole('button', { name: /Silent build/ }).map((b) => b.closest('[data-chat-row]')!).find((r) => r.querySelector('[data-observer-mark]'))!;
     expect(row.querySelector('[data-observer-mark="stuck"]')).toHaveAttribute('title', expect.stringContaining('not why'));
-    expect(screen.getAllByRole('button', { name: /Fresh work/ })[0]!.querySelector('[data-observer-mark]')).toBeNull();
+    expect(screen.getAllByRole('button', { name: /Fresh work/ })[0]!.closest('[data-chat-row]')!.querySelector('[data-observer-mark]')).toBeNull();
   });
 
   it('a quiet sidebar has no Watch list at all', () => {

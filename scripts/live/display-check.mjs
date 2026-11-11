@@ -359,7 +359,7 @@ try {
     await click(tabRe, '[role=tab]'); await sleep(300);
   };
   /** An approval card of the open chat: the tool card with its Allow / Deny buttons (not an auto-allowed note). */
-  const cardUp = () => M.eval(`(() => { const bs = [...document.querySelectorAll('button')]; /* IDX-955: a serious request leads with Deny and offers Review, not Allow once (#753) */ return bs.some((b) => /^(Allow once|Review)/i.test(b.innerText.trim())) && bs.some((b) => /^Deny\\b/i.test(b.innerText.trim())); })()`);
+  const cardUp = () => M.eval(`(() => { /* IDX-955: a serious request leads with Deny and offers Review, not Allow (#753) */ return !!document.querySelector('[data-testid=approval-allow],[data-testid=approval-review]') && !!document.querySelector('[data-testid=approval-deny]'); })()`);
   const panelTab = (re) => async () => { await openChat('chat-claude'); if (!(await M.eval(`!!document.querySelector('[role=tablist][aria-label=Panel]')`))) await click('Toggle right panel'); await sleep(400); await click(re); await sleep(900); };
   const SCREENS = [
     ['projects', async () => { await clickNav('^Projects'); }],
@@ -668,7 +668,7 @@ try {
     const ans1 = await M.eval('JSON.stringify(window.__ans)').then(JSON.parse);
     check('columns: pressing 1 with focus outside a card answers no approval (IDX-384; clicks are checked below)', ans1.length === 0, ans1);
     await M.eval(`window.__ans.length = 0`);
-    await M.eval(`(() => { const b = [...document.querySelectorAll('[data-chat-column="2"] section[role=group] button')].find((x) => /^(Allow once|Deny)/.test(x.innerText)); /* IDX-955: serious requests show Deny first, Allow sits behind Review (#753); either answers that chat */ /* IDX-660: the card's first buttons are now Show all / Copy on the command */ b?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); b?.click(); })()`); await sleep(500);
+    await M.eval(`(() => { const b = document.querySelector('[data-chat-column="2"] section[role=group] [data-testid=approval-allow], [data-chat-column="2"] section[role=group] [data-testid=approval-deny]'); /* IDX-955: serious requests show Deny first, Allow sits behind Review (#753); either answers that chat */ /* IDX-660: the card's first buttons are now Show all / Copy on the command */ b?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); b?.click(); })()`); await sleep(500);
     const ans2 = await M.eval('JSON.stringify(window.__ans)').then(JSON.parse);
     check('columns: clicking a button on another column card focuses that column and answers that chat, not the focused one', ans2.length === 1 && ans2[0][0] === cB && (await colState()).cols?.focus === 2, { ans2, st: await colState() });
     await M.eval(`window.__idxTest.setState((s) => ({ permissions: { ...s.permissions, ${JSON.stringify(cA)}: [], ${JSON.stringify(cB)}: [] } }))`);
@@ -701,17 +701,11 @@ try {
     // Approvals rail and sheet, sidebar previews (ticket 217).
     await setW(3840, 2160);
     await setCols(['chat-claude', cA, 'chat-gemini'], 0); await sleep(800);
-    // IDX-374: both chats are seeded as running; a chat that is not running says Resume and allow (IDX-371), not Allow once.
-    await M.eval(`window.__ans.length = 0; window.__idxTest.setState((s) => ({ live: { ...s.live, ${JSON.stringify(cA)}: true, ${JSON.stringify(cB)}: true }, permissions: { ...s.permissions, ${JSON.stringify(cA)}: [window.__card(${JSON.stringify(cA)}, 'perm-a')], ${JSON.stringify(cB)}: [window.__card(${JSON.stringify(cB)}, 'perm-b')] } }))`); await sleep(500);
-    const railInfo = await M.eval(`(() => { const a = document.querySelector('[data-testid=approvals-rail]'); if (!a) return null; const r = a.getBoundingClientRect(); return { w: Math.round(r.width), right: Math.round(r.right), vw: innerWidth, requests: a.querySelectorAll('[data-rail-request]').length, chats: [...a.querySelectorAll('[data-rail-chat]')].map((x) => x.dataset.railChat) }; })()`);
-    check(`rail: ${COLS.railWidth}px wide beside the columns inside the window, listing every waiting chat of the project (also one not in a column)`, railInfo && railInfo.w === COLS.railWidth && railInfo.right <= railInfo.vw + 1 && railInfo.requests === 2 && railInfo.chats.includes(cB), railInfo);
-    const domR = await colDom();
-    check('rail: the columns keep at least their minimum width beside the rail', domR.length === 3 && domR.every((c) => c.w >= COLS.minWidth - 1), domR.map((c) => c.w));
-    check('rail: no overflow, clipping, overlap or covered control with the rail', (await auditNow()).length === 0, await auditNow());
-    await shot('3-col-rail', 3840, 2160);
-    await M.eval(`[...document.querySelectorAll('[data-rail-request="perm-b"] button')].find((b) => /Allow once/.test(b.innerText))?.click()`); await sleep(400);
-    const ansR = await M.eval('JSON.stringify(window.__ans)').then(JSON.parse);
-    check('rail: Allow once answers exactly that request of that chat, whichever column has focus', ansR.length === 1 && ansR[0][0] === cB && ansR[0][1] === 'perm-b' && ansR[0][2] === 'allow', ansR);
+    // IDX-374: both chats are seeded as running; a chat that is not running says Resume and allow (IDX-371), not Allow.
+    await M.eval(`window.__ans.length = 0; window.__idxTest.setState((s) => ({ live: { ...s.live, ${JSON.stringify(cA)}: true, ${JSON.stringify(cB)}: true }, permissions: { ...s.permissions, ${JSON.stringify(cA)}: [window.__card(${JSON.stringify(cA)}, 'perm-a')], ${JSON.stringify(cB)}: [window.__card(${JSON.stringify(cB)}, 'perm-b')] } }))`); await until('both requests are in the store', () => M.eval(`!!window.__idxTest.getState().permissions[${JSON.stringify(cA)}]?.length && !!window.__idxTest.getState().permissions[${JSON.stringify(cB)}]?.length`));
+    // IDX-1163/IDX-1179: the approvals rail and the Needs you sheet are gone (the Inbox and the sidebar's Needs you group carry the list); the card in the chat answers its own request.
+    check('rail: there is no approvals rail beside the columns any more', await M.eval(`!document.querySelector('[data-testid=approvals-rail],[data-rail-request],[data-testid=needs-you-sheet]')`), null);
+    await M.eval(`document.querySelector('[data-testid=approval-card][data-permission-card=${JSON.stringify(cB)}] [data-testid=approval-allow], [data-permission-card=${JSON.stringify(cB)}] [data-testid=approval-allow]')?.click()`); await sleep(400);
     const prevOff = await M.eval(`document.querySelectorAll('nav[aria-label=Sidebar] [data-chat-row] [data-preview]').length`); // chat rows only: the Needs you rail keeps its place line
     // Simpler: prefs.rowLine defaults on, and a window at LAYOUT.wide (2200+) shows title + one [data-preview] line.
     check('sidebar: by default a wide window shows the title and one line under each chat that has one', prevOff > 0, prevOff);
@@ -720,10 +714,6 @@ try {
     check('sidebar: turning the line off leaves title-only rows', prevHidden === 0, prevHidden);
     await M.eval(`window.__idxTest.prefs.getState().update({ rowLine: true })`); await sleep(300);
     await setW(1700, 1000); await sleep(600);
-    const sheet = await M.eval(`(() => { const b = document.querySelector('[data-testid=needs-you-sheet]'); return { sheet: !!b, rail: !!document.querySelector('[data-testid=approvals-rail]'), cols: document.querySelectorAll('[data-chat-column]').length }; })()`);
-    check('rail: with no room for it the same list is the Needs you sheet in the focused column header', sheet.sheet && !sheet.rail && sheet.cols === 2, sheet);
-    const msheet = await menuOf('[data-testid=needs-you-sheet]');
-    check('rail: the Needs you sheet anchors to its button', msheet && msheet.inside && msheet.near && msheet.overlapX, msheet);
     // IDX-382 (was: no [data-preview] at all): the model / agent facts (data-detail before) and the wide-only "what it is doing" line now share
     // ONE meta line, `[data-preview]`. Under the wide threshold only the facts may be there (here the Gemini chats say "Gemini"); a
     // preview of what the chat is doing (wide only, ticket 217) must not.

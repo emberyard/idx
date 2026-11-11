@@ -221,3 +221,15 @@ describe('IDX-346 chips: names, keys, copy', () => {
     expect(pm().revealInFinder).toHaveBeenCalledWith('/Users/r/spec.pdf');
   });
 });
+
+describe('IDX-1183 UX-34: one chip', () => {
+  it('a pasted image chip has its remove button inside the chip frame, like a file chip', async () => {
+    const { AttachmentStrip } = await import('./AttachmentStrip');
+    const { renderWithIdx } = await import('../test/render');
+    renderWithIdx(<AttachmentStrip items={[{ id: 'i1', kind: 'image', name: 'shot.png', path: '/tmp/shot.png', source: '/tmp/shot.png' } as never]} onRemove={() => undefined} />);
+    const frame = document.querySelector('[data-image-chip-frame="removable"]');
+    expect(frame).not.toBeNull();
+    expect(frame!.querySelector('button[aria-label="Remove shot.png"]')).not.toBeNull();
+    expect(frame!.querySelector('button[aria-label="Preview shot.png"]')).not.toBeNull();
+  });
+});

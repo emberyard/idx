@@ -28,7 +28,8 @@ function host(rows: SharedCliRow[] = [row()]) {
 describe('Settings > Shared instructions (IDX-736)', () => {
   it('shows the source, one status line per CLI, and writes nothing on open', async () => {
     const client = host([row(), row({ cli: 'grok', name: 'Grok Build', how: 'native', status: 'in-sync', canApply: false, file: null })]);
-    renderWithIdx(<SharedInstructions />, { client, state });
+    const { user } = renderWithIdx(<SharedInstructions />, { client, state });
+    await user.click(await screen.findByText('Sources'));
     expect((await screen.findAllByText((t) => t.includes(C.sourceLine('/p/CLAUDE.md', 40)))).length).toBeGreaterThan(0);
     expect((await screen.findAllByText(S.status['not-set-up'])).length).toBeGreaterThan(0);
     expect((await screen.findAllByText(S.status['in-sync'])).length).toBeGreaterThan(0);
@@ -39,7 +40,7 @@ describe('Settings > Shared instructions (IDX-736)', () => {
   it('previews the exact lines and applies only after Apply', async () => {
     const client = host();
     const { user } = renderWithIdx(<SharedInstructions />, { client, state });
-    const open = (await screen.findAllByRole('button', { name: `${C.previewButton}: Gemini CLI` }))[1]!; // the project card
+    const open = (await screen.findAllByRole('button', { name: `${C.previewButton}: Gemini CLI (This project)` }))[0]!;
     await user.click(open);
     const dlg = await screen.findByRole('dialog');
     expect(within(dlg).getByText('/p/GEMINI.md')).toBeInTheDocument();
@@ -47,13 +48,14 @@ describe('Settings > Shared instructions (IDX-736)', () => {
     expect(calls(client, 'instructions.apply')).toEqual([]);
     await user.click(within(dlg).getByRole('button', { name: C.applyButton }));
     await waitFor(() => expect(calls(client, 'instructions.apply')).toEqual([{ scope: 'project', projectId: 'p1', cli: 'gemini' }]));
-    expect((await screen.findAllByRole('button', { name: `${C.undoButton}: Gemini CLI` })).length).toBeGreaterThan(0);
+    await user.click(await screen.findByRole('button', { name: 'Gemini CLI (This project): more' }));
+    expect(await screen.findByRole('menuitem', { name: C.undoButton })).toBeInTheDocument();
   });
 
   it('Cancel writes nothing', async () => {
     const client = host();
     const { user } = renderWithIdx(<SharedInstructions />, { client, state });
-    await user.click((await screen.findAllByRole('button', { name: `${C.previewButton}: Gemini CLI` }))[0]!);
+    await user.click((await screen.findAllByRole('button', { name: new RegExp(`^${C.previewButton}: Gemini CLI`) }))[0]!);
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: C.cancel }));
     expect(calls(client, 'instructions.apply')).toEqual([]);
   });
@@ -61,14 +63,25 @@ describe('Settings > Shared instructions (IDX-736)', () => {
   it('Undo goes through the Files IDX changed list', async () => {
     const client = host([row({ status: 'in-sync', canApply: false, undoId: 'u1' })]);
     const { user } = renderWithIdx(<SharedInstructions />, { client, state });
-    await user.click((await screen.findAllByRole('button', { name: `${C.undoButton}: Gemini CLI` }))[0]!);
+    await user.click((await screen.findAllByRole('button', { name: /^Gemini CLI \(.*\): more$/ }))[0]!);
+    await user.click(await screen.findByRole('menuitem', { name: C.undoButton }));
     await waitFor(() => expect(calls(client, 'otherFiles.undo')).toEqual([{ id: 'u1' }]));
   });
 
-  it('a blocked row has no button and says why', async () => {
-    const client = host([row({ cli: 'cursor', name: 'Cursor', status: 'not-available', canApply: false, reason: 'a file with this name is already there', file: '/p/.cursor/rules/x.mdc' })]);
+  it('a CLI that is not available in either column is not listed', async () => {
+    const client = host([row(), row({ cli: 'cursor', name: 'Cursor', status: 'not-available', canApply: false, reason: 'a file with this name is already there', file: '/p/.cursor/rules/x.mdc' })]);
     renderWithIdx(<SharedInstructions />, { client, state });
-    expect((await screen.findAllByText(/a file with this name is already there/)).length).toBeGreaterThan(0);
-    expect(screen.queryByRole('button', { name: `${C.previewButton}: Cursor` })).toBeNull();
+    await screen.findAllByText(S.status['not-set-up']);
+    expect(document.querySelector('[data-cli-row="gemini"]')).not.toBeNull();
+    expect(document.querySelector('[data-cli-row="cursor"]')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Cursor/ })).toBeNull();
+  });
+
+  it('is one line per CLI (IDX-1183 r3)', async () => {
+    renderWithIdx(<SharedInstructions />, { client: host([row(), row({ cli: 'grok', name: 'Grok Build', status: 'in-sync', canApply: false })]), state });
+    await screen.findAllByText(S.status['in-sync']);
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(document.querySelectorAll('[data-cli-row]')).toHaveLength(2);
+    expect(document.querySelectorAll('select')).toHaveLength(0);
   });
 });

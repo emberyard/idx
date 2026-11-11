@@ -1,10 +1,12 @@
 import { RulesDialog, useChatRules } from './RulesDisclosure';
-import { AGENT_CHOICE_LABEL, CHAT_IDENTITY, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, CLI_MARK, DETAIL_LEVEL, GEMINI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TURN, WORKING_RULES } from '#config';
+import { AGENT_CHOICE_LABEL, CHAT_IDENTITY, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, CLI_MARK, DETAIL_LEVEL, GEMINI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TOP_BAR, TURN, WORKING_RULES } from '#config';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
-import { Archive, ArrowDownToLine, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Smartphone, ShieldAlert, Trash2, X } from 'lucide-react';
-import { type KeyboardEvent, memo, useEffect, useRef, useState } from 'react';
+import { Archive, ArrowDownToLine, ChevronRight, ExternalLink, GitBranch, GitPullRequest, ListChecks, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MessageSquare, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Smartphone, ShieldAlert, SquareTerminal, Trash2, X } from 'lucide-react';
+import { type KeyboardEvent, memo, useEffect, useMemo, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useShortcuts } from '../keys/shortcuts';
+import { useHeaderSlot } from '../shell/headerSlot';
 import { copyText } from '../lib/clipboard';
 import { cn } from '../lib/cn';
 import { useShallow } from 'zustand/react/shallow';
@@ -14,6 +16,7 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import type { IdxState } from '../store/store';
 import { fullHistory } from '../store/hydrate';
 import { hasPlaceholderName, isQuickChat, projectLabel, sessionLabel } from '../store/selectors';
+import { useDisplayedChatTitle } from '../sidebar/displayedTitle';
 import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatScope';
 import { useSessionActions } from '../store/sessionActions';
 import { type ChatSurface, usePrefs } from '../theme/prefs';
@@ -25,12 +28,12 @@ import { useChatActionOps } from './useChatActionOps';
 import { useIsAntigravityChat } from '../antigravity/AntigravityChat';
 import { Segmented } from '../ui/Segmented';
 import { useOpenInEntries } from '../lib/editor';
-import { LabelChips } from './LabelChips';
-import { LinkChips, useChatLinks } from './LinkChips';
-import { BranchBadge, ResolveConflicts, useBranchBadge } from './branchBadge';
+import { useChatLinks } from './LinkChips';
+import { shipMenuEntries } from '../ship/shipMenu';
+import { useBranchBadge, useConflictPrompt, usePutConflictPrompt } from './branchBadge';
 import { useRemoveCopy } from './WorktreeDialogs';
 import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
-import { Button, Dialog, DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate } from '../ui';
+import { Button, Dialog, DropdownMenu, IconButton, Input, type MenuEntry, Tooltip, Truncate } from '../ui';
 import { CliMark } from '../ui/CliMark';
 import { McpServers } from '../settings/McpServers';
 import { ChatSettingsChip } from '../composer/ChatSettings';
@@ -42,8 +45,8 @@ import { EMPTY_MESSAGES } from '../store/store';
 import { canHandOff, resumeCommand } from '../lib/resumeCommand';
 import { chatTerminalToggle } from './chatTerminalToggle';
 import { TurnTag } from './TurnTag';
+import { ChatStatusPill, usePillState } from './ChatStatusPill';
 import { HistoryButtons } from './HistoryButtons';
-import { MeasuredChip } from './MeasuredChip';
 import { isBlocker } from '../store/turn';
 import { useTurn } from '../store/useTurn';
 import { useNow } from '../lib/useNow';
@@ -51,32 +54,12 @@ import { useOpenInTerminalConfirm } from './OpenInTerminalConfirm';
 import { preload } from '../host/preload';
 import type { PhoneState } from '../host/rpc';
 
-/**
- * ticket 63: phone access (Claude Code Remote Control) of the chat in front. Quiet chip: on = opens the claude.ai/code
- * link; connecting = dimmed; error = warning tone, the reason in its tooltip. Off shows nothing (ticket 632: the chat menu's "Allow phone access" turns it on).
- */
-function PhoneChip({ phone, className }: { phone: PhoneState | undefined; className?: string | undefined }) {
-  if (!phone || phone.status === 'off') return null;
-  const url = phone.url;
-  const tip = phone.status === 'error' ? `Phone access failed${phone.error ? `: ${phone.error}` : ''}`
-    : phone.status === 'connecting' ? 'Connecting phone access…' : 'Open this chat on your phone or in the Claude app';
-  return (
-    <button type="button" data-testid="phone-chip" data-status={phone.status} title={tip} aria-label={`Phone: ${tip}`}
-      disabled={phone.status !== 'on' || !url} onClick={() => { if (url) void preload().openExternal(url); }}
-      className={cn(chip, 'shrink-0 transition-quick hover:bg-hover hover:text-foreground disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-        phone.status === 'connecting' && 'text-muted-foreground', phone.status === 'error' && 'text-warning-foreground', className)}>
-      <Smartphone aria-hidden />{phone.status === 'on' ? 'Phone on' : 'Phone'}
-    </button>
-  );
-}
-
-import { ChecklistChip, ContextMeter, RunningTray } from './ChatStatus';
-import { ChatHeaderMeter } from './ChatHeaderMeter';
-import { CacheWarmChip } from './CacheWarmChip';
+import { ContextMeter, RunningTray } from './ChatStatus';
 import { chatCli, featureState, standardEntry } from './cliFeatures';
-import { NeedsYouSheet } from '../app/ApprovalsRail';
 import { agentOfSession } from '../ui/CliMark';
 import { buildChatMenu } from './chatMenu';
+import { chatChecklist } from './checklist';
+import { setChecksOpen } from '../ship/shipStore';
 import { useChatWidthEntries } from './ChatWidthMenu';
 import { useDetailLevelEntries } from './DetailLevelMenu';
 import { chatTasks, latestContext } from './timeline';
@@ -99,9 +82,9 @@ function TitleEditor({ initial, onDone, className }: { initial: string; onDone: 
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(null); }
   };
   return (
-    <input ref={ref} aria-label="Chat title" value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={onKeyDown}
+    <Input size="sm" ref={ref} aria-label="Chat title" value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={onKeyDown}
       onBlur={() => finish(value)}
-      className={cn('h-control-xs min-w-0 flex-1 rounded-md border border-field-border bg-background px-1.5 text-sm font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', className)} />
+      className={cn('min-w-0 flex-1 font-medium', className)} />
   );
 }
 
@@ -110,7 +93,7 @@ function CloseColumn({ column, className }: { column: number; className?: string
   const actions = useActions();
   return (
     <Tooltip label="Close column" keys={keysFor('close.focused')} side="bottom">
-      <IconButton label="Close column" size="xs" variant="ghost-muted" className={className} onClick={() => actions.closeColumn(column)}><X /></IconButton>
+      <IconButton label="Close column" size="xs" variant="quiet" className={className} onClick={() => actions.closeColumn(column)}><X /></IconButton>
     </Tooltip>
   );
 }
@@ -121,29 +104,35 @@ function CloseColumn({ column, className }: { column: number; className?: string
  * The model, account and mode live only in the composer (ticket 58, 230: each fact is shown once). The project is the tab
  * above (ticket 230), so the title stands alone; a popped-out chat window has no tab strip and keeps `project / title`.
  */
-type HeaderFields = Pick<Session, 'id' | 'projectId' | 'title' | 'titleFull' | 'providerSessionId' | 'pinned' | 'kind' | 'status' | 'profileId' | 'model'> & { handedOff: boolean };
+type HeaderFields = Pick<Session, 'id' | 'projectId' | 'title' | 'titleFull' | 'providerSessionId' | 'pinned' | 'kind' | 'status' | 'profileId' | 'model' | 'permissionMode'> & { handedOff: boolean };
 function headerFields(s: Session | undefined): HeaderFields | undefined {
-  return s && { id: s.id, projectId: s.projectId, title: s.title, titleFull: s.titleFull, providerSessionId: s.providerSessionId, pinned: s.pinned, kind: s.kind, status: s.status, profileId: s.profileId, model: s.model, handedOff: s.handoff !== undefined };
+  return s && { id: s.id, projectId: s.projectId, title: s.title, titleFull: s.titleFull, providerSessionId: s.providerSessionId, pinned: s.pinned, kind: s.kind, status: s.status, profileId: s.profileId, model: s.model, permissionMode: s.permissionMode, handedOff: s.handoff !== undefined };
 }
 
-/** The model this chat is on. Full id on hover; several models list them. */
-function ModelChip({ session, className }: { session: Pick<Session, 'id' | 'model'>; className?: string | undefined }) {
-  const models = useIdx((s) => s.models);
-  const messages = useIdx((s) => s.messages[session.id]);
-  const name = quietModelName(session.model, models);
-  if (!name) return null;
-  const used = messages ? modelsUsed(messages) : [];
-  const names = used.map((u) => quietModelName(u.model, models) ?? u.model);
-  const tip = [session.model ?? name, used.length > 1 ? CHAT_IDENTITY.copy.modelsUsed(used.length) : '', ...names].filter(Boolean).join('\n');
-  return <span data-model-chip title={tip} className={cn('min-w-0 max-w-1/4 shrink truncate text-xs text-muted-foreground', className)}>{name}</span>;
+/** ticket 1160: while this header draws into the top bar it tells the bar so, and the bar drops its own page title and menu. */
+function SlotClaim() {
+  useLayoutEffect(() => {
+    useHeaderSlot.getState().setClaimed(true);
+    return () => useHeaderSlot.getState().setClaimed(false);
+  }, []);
+  return null;
 }
 
-/** The turn tag owns the age clock, so a tick does not re-measure the title. */
+/**
+ * The turn tag owns the age clock, so a tick does not re-measure the title. ticket 1183 (R2A2): after the title the header says at most two things (the
+ * CLI, then ONE of: the status pill, or the come-back flag when no pill is shown).
+ */
 function HeaderTurn({ sessionId, hidden, column, className, compact }: { sessionId: string | null; hidden: boolean; column: boolean; className?: string | undefined; compact: boolean }) {
   const now = useNow(hidden ? 0 : RENDERER.ageTickMs);
   const turn = useTurn(sessionId, now);
-  if (hidden) return null;
-  return <TurnTag info={turn} variant="header" sessionId={sessionId ?? undefined} column={column} now={now} className={className} compact={compact} />;
+  const pill = usePillState(sessionId);
+  // ticket 1183 (R2A2): a narrow header drops the come-back flag, never the status pill: Needs you, Failed and Limit are the reason to look at the chat, at every width (they were gone at 1280 and 1024).
+  return (
+    <>
+      {column ? null : <ChatStatusPill sessionId={sessionId} className={className} />}
+      {hidden || (pill && !column) ? null : <TurnTag info={turn} variant="header" sessionId={sessionId ?? undefined} column={column} now={now} className={className} compact={compact} pilled={!column} />}
+    </>
+  );
 }
 
 /**
@@ -155,6 +144,11 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const scope = useChatScope();
   // ticket 217: in chat columns the header says which chat each column is, so it is always shown there.
   const multi = (scope?.columns ?? 1) > 1;
+  // ticket 1160: a single chat column draws its header into the top bar's slot (one 44 px row). Columns, pop-out windows and a test
+  // with no bar keep the row where it was.
+  const slotEl = useHeaderSlot((s) => s.el);
+  const navEl = useHeaderSlot((s) => s.navEl);
+  const inBar = !embedded && !multi && slotEl !== null;
   // ticket 737 (Simpler layout): the Chat header switch is gone; the header always shows (the stored value is kept for the old layout).
   const simplerHeader = useSimpler();
   const enabled = usePrefs((p) => p.sessionHeader) || embedded || multi || simplerHeader;
@@ -178,7 +172,18 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const sa = useSessionActions();
   const openIn = useOpenInEntries();
   const inViewWindow = useIdx((s) => s.windowKind === 'view');
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditingNow] = useState(false);
+  // ticket 1183 (UX-25): rename hands focus back to what had it (the message box, a menu's trigger), never to the page body.
+  const beforeEdit = useRef<HTMLElement | null>(null);
+  const setEditing = (on: boolean) => {
+    if (on) beforeEdit.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setEditingNow(on);
+    if (!on) {
+      const el = beforeEdit.current;
+      beforeEdit.current = null;
+      requestAnimationFrame(() => { if (el && el.isConnected && el !== document.body) el.focus(); else actions.focusComposer(); });
+    }
+  };
   const [menuOpen, setMenuOpen] = useState(false);
   // ticket 201: the chat's MCP servers (state, Reconnect, Turn on / off) in a small dialog.
   const [mcpOpen, setMcpOpen] = useState(false);
@@ -193,6 +198,9 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const phoneCap = useAccountCapabilities(useIdx((s) => (sessionId ? s.sessions[sessionId]?.profileId : undefined))).view('phoneAccess');
   // ticket 115: Chat ↔ Terminal: the same conversation in the chat view or in the real `claude` CLI (one writer at a time).
   const chatTerm = useChatTerminalTab(session?.projectId ?? null, sessionId);
+  // R3-27: the status pill or the terminal icon, not both.
+  const headerPill = usePillState(sessionId);
+  const sidebarOpen = useIdx((s) => s.sidebarOpen);
   const agyChat = useIsAntigravityChat(sessionId);
   const toggle = session ? chatTerminalToggle(session, { inViewWindow }) : ({ state: 'hidden' } as const);
   const terminals = useOptionalTerminalRegistry();
@@ -224,6 +232,12 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   // ticket 217: a column header also holds the close button and the Needs you badge: its chips give way sooner.
   const rowW = rowRaw === null ? null : rowRaw - (multi ? LAYOUT.columns.headerExtraPx : 0);
   const branch = useBranchBadge(sessionId || 'none');
+  const conflictPrompt = useConflictPrompt(sessionId || 'none');
+  const putConflictPrompt = usePutConflictPrompt(sessionId || 'none');
+  const messagesHere = useIdx((st) => (sessionId ? st.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
+  const checklist = useMemo(() => chatChecklist(messagesHere), [messagesHere]);
+  // R3-03: the same string the selected sidebar row shows. Called before the draft return so the hook order stays fixed.
+  const shownTitle = useDisplayedChatTitle(session ?? { title: '', pinned: false }, messagesHere);
   // A draft column (a new chat nobody has sent into yet) still needs its close control.
   if (multi && enabled && !sessionId && !embedded) {
     return (
@@ -235,8 +249,8 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   }
   if (!enabled || !session || !sessionId) return null;
 
-  const noDrag = embedded ? 'app-no-drag' : undefined;
-  const Row = embedded ? 'div' : 'header';
+  const noDrag = embedded || inBar ? 'app-no-drag' : undefined;
+  const Row = embedded || inBar ? 'div' : 'header';
   const started = session.providerSessionId !== undefined;
   const resume = resumeCommand(session);
   const phoneOn = phone?.status === 'on' || phone?.status === 'connecting';
@@ -269,12 +283,20 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
     // ticket 632 (menus audit ticket 635): the one chat menu (buildChatMenu), the same list the sidebar row shows; this header adds only its
     // own rows under Copy ▸ and More ▸. Chat width and Detail level sit under More (⌃⌘W, ⌘⌥L and ⌘K too); Fast mode and Output style
     // left this menu (the composer's Chat settings has them).
-    return buildChatMenu(acts, {
+    const chatMenu = buildChatMenu(acts, {
       inFront: true,
+      surface: 'header',
+      ship: shipMenuEntries(sessionId, () => actions.openPanel('diff')),
       markdown: sessionCopyEntries({ client, store, sessionId, title }, agyChat, copyTools),
       // ticket 304: the terminal this chat is shown in (Terminal view, or Antigravity, which is only a terminal): its text, plain.
       copy: terminalId && terminals ? [{ kind: 'item', id: 'copy-terminal', label: 'Copy terminal output', icon: Copy, keys: keysFor('terminal.copyOutput'), submenu: terminalCopyEntries(terminals, terminalId), onSelect: () => undefined }] : [],
       more: [
+        // ticket 1183 (R2A2): what used to be chips on the header row. Only the facts you can act on are rows: the pull request, its ticket, the branch name, a conflict, the agent's to-do list.
+        ...(links.pr ? [{ kind: 'item', id: 'pull-request', label: `Pull request #${links.pr.number}`, icon: GitPullRequest, description: 'Checks and changes', onSelect: () => { setChecksOpen(sessionId, true); actions.openPanel('diff'); } } satisfies MenuEntry] : []),
+        ...(links.ticket?.url ? [{ kind: 'item', id: 'ticket', label: `Open ${links.ticket.key}`, icon: ExternalLink, onSelect: () => void preload().openExternal(links.ticket!.url!) } satisfies MenuEntry] : []),
+        ...(branch ? [{ kind: 'item', id: 'copy-branch', label: 'Copy branch name', icon: GitBranch, description: branch.branch, onSelect: () => void copyText(branch.branch, 'Branch') } satisfies MenuEntry] : []),
+        ...(conflictPrompt ? [{ kind: 'item', id: 'resolve-conflicts', label: WORKTREE_TASK.copy.resolveWith(session.kind in AGENT_CHOICE_LABEL ? AGENT_CHOICE_LABEL[session.kind as keyof typeof AGENT_CHOICE_LABEL] : CLI_CHIP.menuLabel), icon: GitFork, onSelect: () => putConflictPrompt(conflictPrompt) } satisfies MenuEntry] : []),
+        ...(checklist.items.length > 0 ? [{ kind: 'item', id: 'checklist', label: `To-do ${checklist.done} of ${checklist.items.length}`, icon: ListChecks, onSelect: () => actions.openPanel('details') } satisfies MenuEntry] : []),
         // ticket 231 / 247: the width choices (incl. Only this window) and how much of the work shows.
         { kind: 'item', id: 'chat-width', label: 'Chat width', icon: MoveHorizontal, keys: keysFor('chat.width'), submenu: widthEntries, onSelect: () => undefined },
         { kind: 'item', id: 'detail-level', label: DETAIL_LEVEL.copy.menu, icon: ChevronsDownUp, keys: keysFor('detail.cycle'), submenu: detail.level, onSelect: () => undefined },
@@ -284,11 +306,17 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
         // ticket 201: MCP servers are a Claude Code feature; the list needs the chat to be running.
         standardEntry(cli, 'mcp', { kind: 'item', id: 'mcp', label: MCP.copy.menuEntry, icon: Plug, disabled: !live, description: 'State, Reconnect, Turn on or off', onSelect: () => setMcpOpen(true) }),
         // ticket 63: phone access is Claude Code Remote Control (a subscription login, after the first reply).
-        standardEntry(cli, 'phone', { kind: 'item', id: 'phone', label: 'Allow phone access', icon: Smartphone, checked: phoneOn, disabled: !started || !phoneCap.enabled, onSelect: () => void actions.setPhoneAccess(sessionId, !phoneOn) }),
+        standardEntry(cli, 'phone', { kind: 'item', id: 'phone', label: 'Allow phone access', icon: Smartphone, checked: phoneOn, disabled: !started || !phoneCap.enabled,
+          // ticket 1183 (R2A2): the phone chip left the header row; its state (connecting, failed and why) is this row's description and the link is the next row.
+          ...(phone?.status === 'error' ? { description: `Failed${phone.error ? `: ${phone.error}` : ''}` } : phone?.status === 'connecting' ? { description: 'Connecting…' } : {}),
+          onSelect: () => void actions.setPhoneAccess(sessionId, !phoneOn) }),
+        ...(phone?.status === 'on' && phone.url ? [{ kind: 'item', id: 'phone-open', label: 'Open on your phone', icon: ExternalLink, description: 'Opens the claude.ai link', onSelect: () => void preload().openExternal(phone.url!) } satisfies MenuEntry] : []),
         standardEntry(cli, 'phoneTerminal', { kind: 'item', id: 'phone-terminal', label: 'Continue on phone via terminal', icon: Smartphone, disabled: !started || !phoneCap.enabled,
           description: 'Terminal with Remote Control', onSelect: () => handoff.confirm(() => void actions.openTerminal(sessionId, { remoteControl: true })) }),
         // ticket 375: only while nothing has been said in it and it is not running.
         ...(session.kind === 'claude' && started ? [{ kind: 'item', id: 'start-over', label: START_OVER.copy.action, icon: RotateCcw, disabled: !nothingSaid || live, description: START_OVER.copy.menuHint, onSelect: () => void actions.startChatOver(sessionId).catch(() => undefined) } satisfies MenuEntry] : []),
+        // R3-07: the message box no longer has a terminal icon. This opens a terminal tab in the right panel and leaves the chat in place.
+        { kind: 'item', id: 'open-terminal', label: 'Open in terminal', icon: SquareTerminal, onSelect: () => { void actions.openTerminal(); } },
         ...(rules && rules.channel !== 'none' ? [{ kind: 'item', id: 'working-rules', label: WORKING_RULES.disclosure.title, icon: ScrollText,
           description: rules.enabled ? WORKING_RULES.disclosure.on : WORKING_RULES.disclosure.off, onSelect: () => { if (rules.enabled) setRulesOpen(true); else actions.openSettings('rules'); } } satisfies MenuEntry] : []),
         // ticket 639: New chats here moved to the project menu (Project settings ▸) and What closing means… to the Help menu.
@@ -297,46 +325,47 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
         ...(branch?.copy ? [{ kind: 'item', id: 'remove-copy', label: WORKTREE_TASK.copy.remove, icon: Trash2, onSelect: () => useRemoveCopy.getState().open(sessionId) } satisfies MenuEntry] : []),
       ],
     });
+    // ticket 1183 (R2A2, R2-67): the header's one ⋯ menu holds CHAT actions only. Search, open a project, tiles, the window menu and keep-awake left it (the palette, ⌘K, and their own keys have them).
+    return chatMenu;
   };
+  const switchSurface = (v: ChatSurface) => {
+    if (v === 'terminal' && !chatTerm) {
+      if (started && !session.handedOff) handoff.confirm(() => void actions.openChatTerminal(sessionId));
+      else void actions.openChatTerminal(sessionId);
+    } else if (v === 'chat' && chatTerm) void actions.returnToChat(sessionId);
+  };
+  const cliName = CHAT_TERMINAL.name[session.kind] ?? CHAT_TERMINAL.name.claude!;
 
-  return (
-    // Embedded in a window's <header> it is a group: a nested <header> would be a second banner landmark.
-    <Row ref={rowRef as never} aria-label="Chat" role={embedded ? 'group' : undefined} data-embedded={embedded || undefined}
-      className={embedded ? 'group/hdr flex min-w-0 flex-1 flex-wrap items-center gap-2' : 'group/hdr relative z-10 flex min-h-row-slim min-w-0 max-w-full shrink-0 flex-wrap items-start gap-x-2 gap-y-0.5 border-b border-border bg-background px-3 py-0.5'}>
+  const row = (
+    // Embedded in a window's <header> (or drawn into the top bar) it is a group: a nested <header> would be a second banner landmark.
+    <Row ref={rowRef as never} aria-label="Chat" role={embedded || inBar ? 'group' : undefined} data-embedded={embedded || undefined} data-in-bar={inBar || undefined}
+      className={inBar ? 'group/hdr flex h-full min-w-0 flex-1 flex-nowrap items-center gap-2' : embedded ? 'group/hdr flex min-w-0 flex-1 flex-wrap items-center gap-2' : 'group/hdr relative z-10 flex min-h-row-slim min-w-0 max-w-full shrink-0 flex-wrap items-start gap-x-2 gap-y-0.5 border-b border-border bg-background px-3 py-0.5'}>
       {/* ticket 697: Back / Forward through the chats and projects opened here (⌘[ / ⌘]); a pop-out window has no trail. */}
-      {embedded || inViewWindow || (multi && !focused) ? null : <HistoryButtons className={noDrag} />}
+      {embedded || inViewWindow || (multi && !focused) || !sidebarOpen ? null : inBar ? (navEl ? createPortal(<HistoryButtons className={noDrag} />, navEl) : null) : <HistoryButtons className={noDrag} />}
       {/* ticket 817: one line: a long title gives way (ellipsis, full text on hover) instead of pushing the CLI mark onto a second header line. */}
       {/* The title sizes to its text and gives way first; the CLI mark sits right after it on the same line (never under it, where the
           title's box ran over the mark), and the model name shrinks after the title. The row itself never grows past the header. */}
-      <div className="flex min-h-control-xs min-w-0 max-w-full flex-1 flex-nowrap items-center gap-1 overflow-hidden text-sm">
+      <div className="flex min-h-control-sm min-w-0 max-w-full flex-1 flex-nowrap items-center gap-2 overflow-hidden text-sm">
         {place ? <Truncate text={projectLabel(place)} className="max-w-1/3 shrink-0 text-muted-foreground" /> : null}
-        {place ? <span aria-hidden className="text-muted-foreground">/</span> : null}
+        {place ? <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /> : null}
         {editing ? (
           // ticket 180: the field opens with the FULL text behind a shortened title; leaving it as is renames nothing.
           <TitleEditor className={noDrag} initial={session.titleFull ?? title} onDone={(next) => { setEditing(false); if (next !== null && next.trim() !== (session.titleFull ?? title)) void sa.renameSession(sessionId, next); }} />
         ) : (
           <Tooltip label="Rename" keys={keysFor('session.rename')} side="bottom" className="min-w-0">
             {/* A long title ellipsizes (full text on hover) so the menu chevron and chips stay on screen. */}
-            <button type="button" aria-label={`Rename chat: ${title}`} onClick={() => setEditing(true)}
-              className={cn('inline-flex h-control-xs min-w-12 max-w-full items-center rounded-md px-1 font-medium text-foreground transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', noDrag)}>
+            <button type="button" aria-label={`Rename chat: ${shownTitle}`} onClick={() => setEditing(true)}
+              className={cn('inline-flex h-control-sm min-w-12 max-w-full items-center rounded-md px-1 text-foreground transition-quick', inBar ? 'card-title' : 'font-medium', 'hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', noDrag)}>
               {/* ticket 632 (H8): the header has room now, so it shows the whole title (first line), ellipsised only by width. */}
-              <Truncate text={session.titleFull?.split('\n').find((l) => l.trim() !== '')?.trim() || title} full={session.titleFull} />
+              <Truncate text={shownTitle} full={session.titleFull ?? shownTitle} />
             </button>
           </Tooltip>
         )}
-        {session && headerAgent && (rowW === null || rowW >= CLI_MARK.headerHideBelow) ? <CliMark session={session} agent={headerAgent} always words size="md" surface="panel" className={cn('shrink-0', noDrag)} /> : null}
-        {session ? <ModelChip session={session} className={noDrag} /> : null}
+        {/* ticket 1176 (H3, H1): the CLI is its mark and name in muted ink, no box; narrow, the mark alone (it never vanishes). Then the mode chip (Auto and Bypass only), the status pill and the elapsed time: one left cluster. */}
+        {session && headerAgent ? <CliMark session={session} agent={headerAgent} always words={rowW === null || rowW >= CLI_MARK.headerHideBelow} size="md" surface="panel" className={cn('shrink-0 border-transparent bg-transparent px-0 text-muted-foreground', noDrag)} /> : null}
+        <HeaderTurn sessionId={sessionId} hidden={rowW !== null && rowW < TURN.headerHideBelow} column={multi && !focused} className={noDrag} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} />
       </div>
-      {sessionId && !isBlocker(turn) ? <ChatHeaderMeter sessionId={sessionId} profileId={session.profileId} className={cn('shrink-0', noDrag)} /> : null}
-      {sessionId && (rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth) ? <BranchBadge sessionId={sessionId} className={cn('shrink-0', noDrag)} /> : null}
-      {sessionId ? <ResolveConflicts sessionId={sessionId} cli={session.kind in AGENT_CHOICE_LABEL ? AGENT_CHOICE_LABEL[session.kind as keyof typeof AGENT_CHOICE_LABEL] : CLI_CHIP.menuLabel} /> : null}
-      {/* ticket 798: weekly, 5-hour and context left, after the title and its CLI. Hidden until a report exists. Ticket 954: its own item in the
-          wrapping header, never inside the one-line title row (ticket 817), where a narrow window squeezed it until its segments spilled out. */}
-      {/* While a chat is blocked on you the header has one status. A finished reply keeps the meter. Context stays on the composer ring and in the chat menu. */}
-      {/* ticket 702: what the host read from the chat by rules (ticket, branch, area, PR); gone at the narrow widths where the other chips go. */}
-      {rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth ? <LinkChips ticket={links.ticket} pr={links.pr} className={cn('max-w-1/3', noDrag)} /> : null}
-      {rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth ? <LabelChips sessionId={sessionId} pr={links.pr} className={cn('max-w-1/3', noDrag)} /> : null}
-      <HeaderTurn sessionId={sessionId} hidden={rowW !== null && rowW < TURN.headerHideBelow} column={multi && !focused} className={noDrag} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} />
+      {/* ticket 1183 (R2A2, RM-29): after the title the header says at most two things (the CLI in muted ink and one status pill). The model, mode, branch, pull request, ticket, labels and meters are not chips here: the facts that need an action are rows of the one ⋯ menu below (chat actions only), the rest live in the message box and the panel. */}
       {multi && !focused && pendingHere > 0 ? (
         // Icon and count only: a column header is crowded, and the title must keep its room.
         <span data-testid="column-pending" role="img" aria-label={`${NEEDS_YOU.label} (${pendingHere})`} className={cn(chip, 'shrink-0 gap-0.5 px-1 tabular-nums text-foreground')} title="This chat is waiting on you">
@@ -349,52 +378,51 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
           "processed", never shown as if it were the context size. */}
       {/* ticket 662: the chat's total on the app's clock; the hover text has turns, steps, tokens and cost where reported. */}
       {/* Needs you is the status. A second "Worked 1m" beside it is another voice in the same header. */}
-      {sessionId && !isBlocker(turn) && (rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth) ? <MeasuredChip sessionId={sessionId} className={cn(chip, 'shrink-0')} /> : null}
-      {usage && metered ? (
+      {usage && metered && !inBar ? (
         <span data-testid="session-usage" className={cn(chip, 'tabular-nums')}
           title={hasCost(usage)
-            ? `This chat so far: ≈ ${formatUsd(usage.totalCostUsd)} (the CLI's API-equivalent estimate, not a bill). ${formatTokens(usage.totalTokens)} tokens processed across all turns: each turn re-sends the conversation, so this grows much faster than the context. Each turn shows its share on hover: on Worked…, or under a text-only answer.`
+            ? `This chat so far: ≈ ${formatUsd(usage.totalCostUsd ?? 0)} (the CLI's API-equivalent estimate, not a bill). ${formatTokens(usage.totalTokens)} tokens processed across all turns: each turn re-sends the conversation, so this grows much faster than the context. Each turn shows its share on hover: on Worked…, or under a text-only answer.`
             : `This chat so far: ${formatTokens(usage.totalTokens)} tokens processed across all turns (this CLI reports no cost estimate). Each turn re-sends the conversation, so this grows much faster than the context.`}>
-          {hasCost(usage) ? `≈ ${formatUsd(usage.totalCostUsd)}` : `${formatTokens(usage.totalTokens)} processed`}
+          {hasCost(usage) && usage.totalCostUsd !== null ? formatUsd(usage.totalCostUsd) : `${formatTokens(usage.totalTokens)} processed`}
         </span>
       ) : null}
       {/* Needs you (an approval, a question, an error) owns the header. A finished reply is still your turn to type, and Chat | CLI stays: it is the switch for every CLI that can hand off. */}
-      {toggle.state !== 'hidden' && !isBlocker(turn) ? (
+      {/* ticket 1183 (R2-05): fixed slots. While the chat waits on you the switch keeps its place (invisible, out of the Tab order) instead of leaving, so the right cluster never jumps between chats. */}
+      {toggle.state !== 'hidden' && !headerPill ? (
+        inBar ? (
+          // ticket 1160: a small icon toggle in the bar (Chat <-> the CLI); the words and the reason a disabled switch gives are its hover text.
+          <Tooltip label={toggle.state === 'disabled' && !chatTerm ? toggle.reason : chatTerm ? TOP_BAR.copy.toChat : TOP_BAR.copy.toCli(cliName)} side="bottom">
+            <IconButton label={chatTerm ? TOP_BAR.copy.toChat : TOP_BAR.copy.toCli(cliName)} size="sm" variant="quiet" data-testid="chat-cli-toggle" aria-pressed={chatTerm !== null && chatTerm !== undefined}
+              disabled={toggle.state === 'disabled' && !chatTerm} className={cn('shrink-0', noDrag, isBlocker(turn) && 'invisible')} onClick={() => switchSurface(chatTerm ? 'chat' : 'terminal')}>
+              {chatTerm ? <MessageSquare /> : <SquareTerminal />}
+            </IconButton>
+          </Tooltip>
+        ) : (
         // ticket 115 / ticket 468: Claude, Gemini, Grok and Cursor chats can run in their own CLI (same conversation); the switch says why when it cannot yet.
         // ticket 577: one line always (the control wraps by default, and two lines made the header taller than its row, over the transcript at narrow widths); the title gives way instead.
-        <Segmented<ChatSurface> label="Show this chat as" className={cn('shrink-0 flex-nowrap', noDrag)} value={chatTerm ? 'terminal' : 'chat'}
-          options={[{ value: 'chat', label: CHAT_TERMINAL.copy.chatLabel, hint: CHAT_TERMINAL.copy.chatHint }, { value: 'terminal', label: CHAT_TERMINAL.copy.cliLabel(CHAT_TERMINAL.name[session.kind] ?? CHAT_TERMINAL.name.claude!), hint: toggle.state === 'disabled' && !chatTerm ? toggle.reason : toggle.hint, disabled: toggle.state === 'disabled' && !chatTerm }]}
-          onValueChange={(v) => {
-            if (v === 'terminal' && !chatTerm) {
-              if (started && !session.handedOff) handoff.confirm(() => void actions.openChatTerminal(sessionId));
-              else void actions.openChatTerminal(sessionId);
-            } else if (v === 'chat' && chatTerm) void actions.returnToChat(sessionId);
-          }} />
+        <Segmented<ChatSurface> label="Show this chat as" className={cn('shrink-0 flex-nowrap', noDrag, isBlocker(turn) && 'invisible')} value={chatTerm ? 'terminal' : 'chat'}
+          options={[{ value: 'chat', label: CHAT_TERMINAL.copy.chatLabel, hint: CHAT_TERMINAL.copy.chatHint }, { value: 'terminal', label: CHAT_TERMINAL.copy.cliLabel(cliName), hint: toggle.state === 'disabled' && !chatTerm ? toggle.reason : toggle.hint, disabled: toggle.state === 'disabled' && !chatTerm }]}
+          onValueChange={switchSurface} />
+        )
       ) : null}
-      {/* ticket 632 (H5): only while phone access is on (or connecting / failed); turning it on is the chat menu's "Allow phone access". */}
-      <PhoneChip phone={phone} className={noDrag} />
       {/* ticket 62: background tasks / subagents of this chat, and how full its context window is. */}
       <span className={cn('flex shrink-0 items-center gap-0.5', noDrag)}>
         {/* ticket 504: an Antigravity chat is only a terminal (no composer), so its Chat settings (CLI, account, plan, what it leaves to its terminal) sit here. */}
         {agyChat ? <ChatSettingsChip toolbar={false} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} /> : null}
         {/* ticket 632 (W1): at rest the header holds the title, Chat | Terminal and ⋯. These show only while they have something to say:
             the agent's checklist, work left running (while its list at the foot is out of view), a context past the warn level. */}
-        <ChecklistChip sessionId={sessionId} />
-        <RunningTray sessionId={sessionId} open={jobsOpen} onOpenChange={setJobsOpen} anchor={moreRef} />
+        <RunningTray sessionId={sessionId} open={jobsOpen} onOpenChange={setJobsOpen} anchor={moreRef} chip={false} />
         {/* The header meter already draws the percent. This stays for the chat menu's Context window, with no second chip. */}
         <ContextMeter sessionId={sessionId} showChip={false} open={contextOpen} onOpenChange={setContextOpen} anchor={moreRef} />
-        {/* ticket 626: a quiet "cache warm ~Nm" / "cache cold" after a Claude turn, only when the CLI reported the cache lifetime. */}
-        {rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth ? <CacheWarmChip sessionId={sessionId} /> : null}
+        {/* ticket 626 / ticket 1176 (H1): "cache warm ~Nm" moved into the meter button's hover text (ChatHeaderMeter). */}
       </span>
       {/* ticket 632 (H7): no width button here: ⌃⌘W and the chat menu's Chat width set it (a hidden header puts the button in the composer). */}
       {/* ticket 58: no model / mode chips here — the composer right below shows (and changes) both. */}
       <span ref={moreRef} className="inline-flex shrink-0">
-        <DropdownMenu label="Chat" align="end" openOn="first" descriptions="tooltip" entries={menuOpen ? buildEntries() : []} anchorRef={menuAnchor} open={menuOpen} onOpenChange={setMenuOpen}
-          trigger={(p) => <Button {...p} aria-label="More chat actions" size="xs" variant="ghost-muted" className={cn('size-control-xs px-0', noDrag)}><Ellipsis /></Button>} />
+        <DropdownMenu label="Chat" align="end" openOn="first" descriptions="tooltip" entries={menuOpen ? buildEntries() : []} anchorRef={menuAnchor} open={menuOpen} onOpenChange={(o) => { if (o && inBar) void actions.refreshWindowLocks().catch(() => undefined); setMenuOpen(o); }}
+          trigger={(p) => <IconButton {...p} label="More chat actions" size="sm" variant="quiet" className={noDrag}><Ellipsis /></IconButton>} />
       </span>
       {rules && rules.channel !== 'none' && rulesOpen ? <RulesDialog rules={rules} open onOpenChange={setRulesOpen} /> : null}
-      {/* No room for the approvals rail: its list is a button in the focused column's header. */}
-      {multi && focused && scope && !scope.rail ? <NeedsYouSheet projectId={session.projectId} /> : null}
       {/* Far end, away from the chat menu: closing a column never touches the chat (it keeps running). */}
       {multi && scope ? <CloseColumn column={scope.column} className="ml-1" /> : null}
       {handoff.dialog}
@@ -405,4 +433,5 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       ) : null}
     </Row>
   );
+  return inBar ? createPortal(<><SlotClaim />{row}</>, slotEl) : row;
 });

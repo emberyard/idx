@@ -17,6 +17,7 @@ import { thinkingLabel, workCounts } from './workSummary';
 import { hidesThinking, useDetailLevelInForce, useFoldDefault } from './detailLevel';
 import { useSimpler } from '../store/labs';
 import { followWorkDefault, useFollow } from './follow';
+import { Button } from '../ui';
 
 /**
  * One entry of a work fold (also a subagent's nested steps, ticket 62). `live`/`now` drive a running step's status and time.
@@ -30,17 +31,16 @@ export function Entry({ entry, live = false, now = 0, foldId }: { entry: WorkEnt
   if (entry.kind === 'tool') return <ToolStep call={entry.call} live={live} now={now} />;
   return (
     <div data-fold={foldId}>
-      <button {...fold.buttonProps} disabled={empty}
-        className={cn(FOLD_HEADER, 'rounded-md px-1 py-1 text-foreground/80 hover:bg-hover hover:text-foreground disabled:hover:text-foreground/80')}>
+      <Button variant="quiet" size="sm" {...fold.buttonProps} disabled={empty} className="justify-start gap-1.5 font-normal w-full">
         {empty ? <span aria-hidden className="size-icon shrink-0" /> : <FoldChevron open={fold.open} />}
         <span className="min-w-0 truncate font-normal">{empty ? 'Thinking' : thinkingLabel(entry.text)}</span>
-      </button>
+      </Button>
       {fold.open ? <div {...fold.panelProps} className="mb-2 ml-6 text-sm text-muted-foreground"><Markdown text={thinkingMarkdown(entry.text)} /></div> : null}
     </div>
   );
 }
 
-export function WorkRow({ item, now, metered = false, sessionId }: { item: Extract<TimelineItem, { kind: 'work' }>; now: number; metered?: boolean | undefined; sessionId?: string | undefined }) {
+export function WorkRow({ item, now, metered = false, sessionId, ended = false }: { item: Extract<TimelineItem, { kind: 'work' }>; now: number; metered?: boolean | undefined; sessionId?: string | undefined; /** ticket 1177 1b-24: this turn just ended here: its time, diff button and footer fade in. */ ended?: boolean }) {
   const empty = item.entries.length === 0;
   const { steps, failed, fixed, files: counted } = workCounts(item.entries, item.live);
   // ticket 926: in a chat that stopped with an error, a run with a failed step starts open, so the failure is on screen next to the error card.
@@ -56,7 +56,7 @@ export function WorkRow({ item, now, metered = false, sessionId }: { item: Extra
   // ticket 737 (Simpler layout): the Show usage of each turn switch is gone; usage stays on hover.
   const simplerUsage = useSimpler();
   const footerOn = usePrefs((p) => p.showTurnUsage) && !simplerUsage;
-  const cost = item.turnEnd && metered && !footerOn && item.usage && item.usage.costUsd > 0 ? `≈ ${formatUsd(item.usage.costUsd)}` : null;
+  const cost = item.turnEnd && metered && !footerOn && item.usage && item.usage.costUsd !== null && item.usage.costUsd > 0 ? `≈ ${formatUsd(item.usage.costUsd)}` : null;
   const exp = item.expected;
   // ticket 246: the closed row says what is inside: "Worked · 5 steps · 1 failed · 2 retried · 2 files".
   // ticket 755: the duration lives on the header. A row names the run and the steps.
@@ -69,15 +69,14 @@ export function WorkRow({ item, now, metered = false, sessionId }: { item: Extra
   return (
     <div className="py-0.5" data-fold={item.id} data-work-row>
       <div className="group/work flex min-w-0 items-center gap-2">
-      <button {...fold.buttonProps} disabled={empty}
-        title={item.usage && !item.live ? usageLine(item.usage, { metered, modelLabel }) : undefined}
-        className={cn(FOLD_HEADER, 'h-control-sm min-w-0 w-auto rounded-md px-1 text-muted-foreground hover:bg-hover hover:text-foreground')}>
+      <Button variant="quiet" size="sm" {...fold.buttonProps} disabled={empty}
+        title={item.usage && !item.live ? usageLine(item.usage, { metered, modelLabel }) : undefined} className="justify-start gap-1.5 font-normal min-w-0 text-muted-foreground">
         {empty ? <span aria-hidden className="size-icon shrink-0" /> : <FoldChevron open={fold.open} />}
         {/* ticket 942: the label never pulses. The live line under the thread is its one moving mark; a pulsing label beside it was a second. */}
         <span data-work-label data-live={item.live || undefined} className="min-w-0 truncate">
           {head}
           {steps > 0 ? ` \u00b7 ${plural(steps, 'step')}` : null}
-          {failed > 0 ? <span data-failed-count className="text-error-foreground">{` \u00b7 ${WORK_ROW.failed(failed)}`}</span> : null}
+          {failed > 0 ? <span data-failed-count className="text-danger-text">{` \u00b7 ${WORK_ROW.failed(failed)}`}</span> : null}
           {fixed > 0 ? <span data-failed-count="fixed">{` \u00b7 ${WORK_ROW.retried(fixed)}`}</span> : null}
           {files > 0 ? ` \u00b7 ${plural(files, 'file')}` : null}
           {cost ? <span data-turn-cost>{` \u00b7 ${cost}`}</span> : null}
@@ -85,16 +84,16 @@ export function WorkRow({ item, now, metered = false, sessionId }: { item: Extra
         {exp ? (
             // ticket 739: the agent's "Expected: …" line is hidden from the reply and shown here, as a small chip.
             <span data-expected={exp.live ? 'running' : exp.over ? 'over' : 'within'} title={exp.live ? TURN_ACTUALS.expected.titleLive(exp.label) : TURN_ACTUALS.expected.title(exp.label, formatDuration(exp.actualMs), exp.over)}
-              className={cn('ml-2 inline-block rounded-full border px-2 text-xs align-middle', exp.over ? 'border-warning-foreground/40 text-warning-foreground' : 'border-border')}>
+              className={cn('ml-2 inline-block rounded-full border px-2 text-xs align-middle', exp.over ? 'border-border text-foreground' : 'border-border')}>
               {`${TURN_ACTUALS.expected.note(exp.label)}${exp.over ? ` (${TURN_ACTUALS.expected.over})` : ''}`}
             </span>
         ) : null}
         {/* ticket 361: the running step is named by the live status line at the bottom of the chat; not repeated here. */}
-      </button>
+      </Button>
       {item.diffMessageId && sessionId ? (
-        <button type="button" className="inline-flex h-control-xs shrink-0 items-center rounded-md px-1 text-xs text-muted-foreground hover:bg-hover hover:text-foreground" onClick={() => actions?.openDiff({ sessionId, messageId: item.diffMessageId! })}>Open diff</button>
+        <Button variant="quiet" size="sm" onClick={() => actions?.openDiff({ sessionId, messageId: item.diffMessageId! })} className="inline-flex shrink-0 items-center text-muted-foreground">Open diff</Button>
       ) : null}
-      {took ? <span data-work-time className="shrink-0 pr-1 text-xs tabular-nums text-subtle-foreground">{took}</span> : null}
+      {took ? <span data-work-time className={cn('shrink-0 pr-1 text-xs tabular-nums text-subtle-foreground', ended && 'animate-footer-in')}>{took}</span> : null}
       </div>
       {fold.open ? <div {...fold.panelProps} data-steps className="pb-2 pl-6">{item.entries.map((e, i) => (e.kind === 'thinking' && hidesThinking(level) && !thoughtOnly ? null : <Entry key={i} entry={e} live={item.live} now={now} foldId={`${item.id}:thinking:${i}`} />))}</div> : null}
       {/* ticket 152: files Claude sent show without opening the fold. */}
@@ -102,7 +101,7 @@ export function WorkRow({ item, now, metered = false, sessionId }: { item: Extra
       {/* ticket 271: pictures a tool returned stay in view while the steps are folded (the open steps show their own). */}
       {!fold.open ? item.entries.map((e) => (e.kind === 'tool' && e.call.images?.length ? <ToolImages key={e.call.id} call={e.call} className="ml-6" /> : null)) : null}
       {/* ticket 187: a finished turn with no prose (tool-only, thought only, an error) keeps its footer here. */}
-      {item.footer && item.usage && sessionId && !item.live ? <TurnFooter sessionId={sessionId} usage={item.usage} sameModel={item.sameModel === true} omitTime={item.durationMs !== null} className="block py-1" /> : null}
+      {item.footer && item.usage && sessionId && !item.live ? <TurnFooter sessionId={sessionId} usage={item.usage} sameModel={item.sameModel === true} omitTime={item.durationMs !== null} className={cn('block py-1', ended && 'animate-footer-in')} /> : null}
     </div>
   );
 }

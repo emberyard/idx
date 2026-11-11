@@ -3,6 +3,8 @@
  * (the other is `client.ts`, which translates between this map and the wire).
  * Entity types come straight from the protocol's zod schemas.
  */
+import type { ScheduleListResult } from '@idx/protocol/schemas';
+export type { ScheduleListResult };
 import type { ActivityExportParams, ActivityQuery, ActivityResult, DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageCostBar, UsageDailyRow, UsageEaters, UsageStatus } from '@idx/protocol/observability';
 export type { UsageCostBar };
 import type { TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary } from '@idx/protocol/time-ledger';
@@ -17,9 +19,12 @@ import type { BgAgentsResult, BgPeekResult, CompareListResult, CompareRun, Compa
 export type { CompareLane, CompareRun } from '@idx/protocol/schemas';
 import type { ChatTicket, JiraIssue, JiraStatus, PrInfo } from '@idx/protocol/schemas';
 export type { ChatTicket, JiraIssue, JiraStatus, PrInfo } from '@idx/protocol/schemas';
+// ticket 1166 (wave 5): review and ship from the chat. The shapes are the protocol's own (`schemas/review.ts`); the words are `REVIEW` in `@idx/protocol/config-review`.
+import type { ChangesBase, ChangesScope, CommitPlan, CommitPlanFile, FileStatus, GitCommitParams, GitStatus, PrCheck, PrChecksResult, PrCreateParams, PrEvent, PrPlan, ReviewComment, ReviewCommentParams, ReviewGetResult, ReviewMark, SecretFinding, SessionChangesParams, SessionChangesResult } from '@idx/protocol/schemas';
+export type { ChangesBase, ChangesScope, CommitPlan, CommitPlanFile, FileStatus, GitCommitParams, GitStatus, PrCheck, PrChecksResult, PrCreateParams, PrEvent, PrPlan, ReviewComment, ReviewCommentParams, ReviewGetResult, ReviewMark, SecretFinding, SessionChangesParams, SessionChangesResult };
 export type { BgAgent, BgAgentsResult, BgPeekResult, FoundFolder, FoundListResult, ProjectCard, ProjectCardsResult, SyncCheckResult } from '@idx/protocol/schemas';
 import type { CliBridgeState, LabsSetParams, LabsSnapshot, RollbackLosses } from '@idx/protocol/schemas';
-import type { ChatRecap, ChatSuggestion, MergedChat, SuggestParams } from '@idx/protocol/schemas';
+import type { ChatRecap, ChatResult, ChatResultsParams, ChatSuggestion, MergedChat, SuggestParams } from '@idx/protocol/schemas';
 import type { ContextAppendParams, ContextChanged, ContextEntry, ContextLayers, ContextReadParams, ContextRecord, ContextUpdateParams, ForkLinks, ForkPack } from '@idx/protocol/schemas';
 export type { ContextEntry, ContextLayers, ContextRecord, ForkLinks, ForkPack };
 import type { ChatTimeline, HealthNotice, HealthSummary } from '@idx/protocol/schemas';
@@ -45,7 +50,7 @@ export type { View };
 export type { ElicitationRequest, ElicitationAnswer, ChatOptions, EffortId, ChatLabels } from '@idx/protocol/schemas';
 import type { ChatOptions, EffortId } from '@idx/protocol/schemas';
 import type { ElicitationAnswer as WireElicitationAnswer } from '@idx/protocol/schemas';
-import type { AccountInfo, FolderValidation, AccountSharing, AccountFolderState, RetiredFolder, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, UsageSample, UsageRecheckRow, Activity, Attention, ClaudeCheck, LiveUsage, ClaudeDefaults, ConnectionsOverview, ContextMap, ContextChangesView, ContextReviewParams, ContextReviewResult, CliLoaded, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, PhoneState, Profile, Project, SecretsStatus, Session, SessionSearchHit, SearchIndexStatus, RecallHit, RecallRead, RecallReadParams, RecallSearchParams, RecallStatus, ShellEnvStatus, SlashCommand, TerminalChat, GeminiCheck, GrokCheck, CursorCheck, DshCheck, YantraProject, RunningProcesses, RunningProcess, ReleaseResult, WorkingRulesState, LayeredDefaultsState, ChatRules } from '@idx/protocol/schemas';
+import type { AccountInfo, FolderValidation, AccountSharing, AccountFolderState, RetiredFolder, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, UsageSample, UsageRecheckRow, Activity, Attention, ClaudeCheck, LiveUsage, ClaudeDefaults, ConnectionsOverview, ContextMap, ContextChangesView, ContextReviewParams, ContextReviewResult, CliLoaded, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, PhoneState, Profile, Project, SecretsStatus, Session, SessionSearchHit, SearchIndexStatus, RecallHit, RecallRead, RecallReadParams, RecallRecentParams, RecallSearchParams, RecallStatus, ShellEnvStatus, SlashCommand, TerminalChat, GeminiCheck, GrokCheck, CursorCheck, DshCheck, YantraProject, RunningProcesses, RunningProcess, ReleaseResult, WorkingRulesState, LayeredDefaultsState, ChatRules } from '@idx/protocol/schemas';
 export type { AccountInfo, FolderValidation, AccountSharing, AccountFolderState, RetiredFolder, RunningProcesses, RunningProcess, ReleaseResult, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, ClaudeCheck, ClaudeDefaults, ContextMap, ContextChangesView, ContextReviewResult, CliLoaded, McpServer, PhoneState, SecretsStatus, SessionSearchHit, SearchIndexStatus, RecallHit, RecallRead, RecallStatus, ShellEnvStatus, TerminalChat, GeminiCheck, GrokCheck, CursorCheck, DshCheck, YantraProject };
 
 /** Wire layout (A's loose object) plus the renderer's remembered panel tab. */
@@ -177,6 +182,8 @@ export interface RpcMap {
   /** ticket 475: Cursor pre-flight (`--version` + `status`, never a login). */
   'cursor.check': { params: { ignoreSetting?: boolean; profileId?: string }; result: CursorCheck };
   'kimi.check': { params: { ignoreSetting?: boolean; profileId?: string }; result: CursorCheck };
+  /** The host method only; the Codex card comes with its own lane. */
+  'codex.check': { params: { ignoreSetting?: boolean; profileId?: string }; result: CursorCheck & { tooOld?: boolean } };
   'opencode.check': { params: { ignoreSetting?: boolean; profileId?: string }; result: CursorCheck };
   'opencode.providers': { params: Record<string, never>; result: { path: string; providers: Array<{ id: string; name: string; baseUrl: string; key: string; models: Array<{ id: string; name: string; context?: number }> }> } };
   'opencode.saveProvider': { params: { id: string; name: string; baseUrl: string; modelId: string; modelName?: string; context?: number; keyEnv?: string }; result: { ok: boolean; path?: string; error?: string } };
@@ -190,7 +197,7 @@ export interface RpcMap {
   /** One history page, oldest first; the cursor is the oldest loaded message (`beforeTs` + `beforeId`). */
   'session.messages': { params: { sessionId: string; beforeTs?: number; beforeId?: string; limit?: number }; result: { messages: Message[]; pendingPermissions: Permission[] } };
   'session.create': {
-    params: { projectId: string; profileId: string; kind: 'claude' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh'; permissionMode: PermissionMode; model?: string; chatOptions?: ChatOptions; meteredConsent?: boolean };
+    params: { projectId: string; profileId: string; kind: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh'; permissionMode: PermissionMode; model?: string; chatOptions?: ChatOptions; meteredConsent?: boolean };
     result: Session;
   };
   'session.send': {
@@ -238,6 +245,8 @@ export interface RpcMap {
   /** ticket 705: recap facts, New chat suggestions, chats that merged their own PR. */
   'session.recap': { params: { id: string }; result: ChatRecap };
   'session.suggest': { params: SuggestParams; result: ChatSuggestion[] };
+  /** ticket 1163: answers that finished since a time (the Inbox's Done today). */
+  'session.results': { params: ChatResultsParams; result: ChatResult[] };
   'session.mergedPrs': { params: Empty; result: MergedChat[] };
   /** ticket 460: the chat memory record: read a chat or a project roll-up, add / edit / pin / delete a line, rebuild now. */
   'context.read': { params: ContextReadParams; result: ContextRecord };
@@ -261,6 +270,8 @@ export interface RpcMap {
   'outside.hide': { params: { projectId: string; cli: OutsideCli; nativeId: string; hidden: boolean }; result: OutsideChat | null };
   /** ticket 920: Past chats: every CLI's saved chats on this Mac (read-only index). */
   'recall.search': { params: RecallSearchParams; result: RecallHit[] };
+  /** ticket 1165: the Past chats list, newest first, no query; paged by `before` + `beforeId`. */
+  'recall.recent': { params: RecallRecentParams; result: RecallHit[] };
   'recall.read': { params: RecallReadParams; result: RecallRead };
   'recall.status': { params: Record<string, never>; result: RecallStatus };
   'recall.rebuild': { params: Record<string, never>; result: RecallStatus };
@@ -350,6 +361,7 @@ export interface RpcMap {
   'usage.reset': { params: Empty; result: { deleted: number } };
   'usage.export': { params: Empty; result: { path: string; rows: number } };
   'usage.activity': { params: ActivityQuery; result: ActivityResult };
+  'schedule.list': { params: Record<string, never>; result: ScheduleListResult };
   'usage.activityExport': { params: ActivityExportParams; result: { path: string; rows: number } };
   /** ticket 732: the time ledger (same switch as the usage ledger): state, a range's summary, one chat's totals, reset and export. */
   'time.status': { params: Empty; result: TimeStatus };
@@ -402,7 +414,27 @@ export interface RpcMap {
   'session.models': { params: { profileId?: string; sessionId?: string }; result: ModelInfo[] };
   'session.diff': { params: { sessionId: string; messageId: string }; result: FileDiff[] };
   /** Revert one file of a turn (or one hunk of it, by index) to its pre-turn content. */
-  'session.revert': { params: { sessionId: string; messageId: string; path: string; hunk?: number }; result: { path: string; reverted: 'file' | 'hunk' } };
+  'session.revert': { params: { sessionId: string; messageId: string; path: string; hunk?: number; scope?: 'turn' | 'commit'; hunkHash?: string }; result: { path: string; reverted: 'file' | 'hunk'; undoToken?: string } };
+  /** ticket 1166: put back what a revert replaced (only while the file still equals what the revert wrote). */
+  'session.revertUndo': { params: { sessionId: string; undoToken: string }; result: { path: string } };
+  /** ticket 1166: the files of one scope of the Changes view (`unavailable` says why a scope cannot be shown). */
+  'session.changes': { params: SessionChangesParams; result: SessionChangesResult };
+  'review.get': { params: { sessionId: string }; result: ReviewGetResult };
+  'review.accept': { params: { sessionId: string; path: string; hunkHash?: string; on: boolean }; result: Record<string, never> };
+  'review.comment': { params: ReviewCommentParams; result: ReviewComment };
+  'review.sendComments': { params: { sessionId: string; ids: string[]; delivery?: 'queue' | 'now' }; result: { messageId: string } };
+  'git.status': { params: { sessionId: string }; result: GitStatus };
+  'git.commitPlan': { params: { sessionId: string }; result: CommitPlan };
+  'git.commit': { params: GitCommitParams; result: { sha: string; branch: string } };
+  'git.undoCommit': { params: { sessionId: string; sha: string }; result: Record<string, never> };
+  'git.renameBranch': { params: { sessionId: string; name: string }; result: { branch: string } };
+  'pr.plan': { params: { sessionId: string }; result: PrPlan };
+  'pr.create': { params: PrCreateParams; result: PrInfo };
+  'pr.checks': { params: { sessionId: string }; result: PrChecksResult | null };
+  'pr.failureReport': { params: { sessionId: string }; result: { text: string; failing: number } };
+  'pr.sendFailure': { params: { sessionId: string; confirmThird?: boolean }; result: { messageId: string } };
+  'pr.rerunFailed': { params: { sessionId: string }; result: Record<string, never> };
+  'pr.shipHold': { params: { sessionId: string; on: boolean }; result: Record<string, never> };
   /** MCP servers of a running Claude session (this one if it runs); sessionId null = none runs. */
   'mcp.status': { params: { sessionId?: string }; result: { sessionId: string | null; servers: McpServer[] } };
   /** ticket 201: SDK reconnectMcpServer / toggleMcpServer on a running chat; the fresh list comes back. */
@@ -569,6 +601,8 @@ export interface EventMap {
   'terminal.claudeSession': { terminalId: string; providerSessionId: string };
   'attention.changed': { items: AttentionItem[] };
   'snooze.changed': { items: Snooze[] };
+  /** ticket 1166: a chat's pull request or its checks changed; read this, never poll. */
+  pr: PrEvent;
   /** Ticket 521: a warning kept repeating. */
   'health.notice': HealthNotice;
   /** ticket 729 */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compactTime, formatAge, formatDuration, formatShortcut, plural, pluralWord } from './format';
+import { compactTime, formatAge, formatDuration, formatElapsed, formatShortcut, plural, pluralWord } from './format';
 
 it('formats durations like the transcript fold', () => {
   expect(formatDuration(11_000)).toBe('11s');
@@ -73,5 +73,17 @@ describe('IDX-411 compactTime', () => {
     const jan = at(2027, 0, 2, 10, 0);
     expect(compactTime(at(2026, 11, 20, 9, 0), jan)).toBe('20 Dec 2026');
     expect(compactTime(at(2026, 11, 31, 23, 0), jan)).toBe('Thu 23:00');
+  });
+});
+
+describe('formatElapsed (IDX-1179, polish R10)', () => {
+  it('shows seconds only under ten minutes, then minutes only, then hours and days', () => {
+    expect(formatElapsed(42_000)).toBe('42s');
+    expect(formatElapsed(247_000)).toBe('4m 07s');
+    expect(formatElapsed(9 * 60_000 + 59_000)).toBe('9m 59s');
+    expect(formatElapsed(16 * 60_000 + 17_000)).toBe('16m');
+    expect(formatElapsed(65 * 60_000)).toBe('1h 05m');
+    expect(formatElapsed(51 * 3_600_000)).toBe('2d 3h');
+    expect(formatElapsed(-5)).toBe('0s');
   });
 });

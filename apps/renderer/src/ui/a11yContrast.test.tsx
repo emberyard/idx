@@ -27,14 +27,15 @@ describe('focus ring (WCAG 1.4.11)', () => {
     for (const v of ['primary', 'outline', 'ghost', 'ghost-muted', 'secondary', 'destructive'] as const) {
       const { container, unmount } = render(<Button variant={v}>x</Button>);
       const cls = container.querySelector('button')!.className;
-      expect(cls, v).toContain('focus-visible:ring-ring');
+      // ticket 1175: one ring for every button, the `focus-ring` utility (2 px `focus`, full strength, drawn 2 px OUTSIDE the control).
+      expect(cls, v).toMatch(/(^|\s)focus-ring(\s|$)/);
       expect(cls, v).not.toMatch(/ring-ring\/\d/);
       unmount();
     }
   });
-  it('a primary button rings outside its fill, so the fill never carries the ring', () => {
-    const { container } = render(<Button>x</Button>);
-    expect(container.querySelector('button')!.className).toMatch(/ring-offset-2.*ring-offset-background|ring-offset-background.*ring-offset-2/);
+  it('every button rings outside its fill (outline offset), so a fill never carries the ring', () => {
+    const rule = /@utility focus-ring \{[^}]*\{[^}]*outline-offset: var\(--idx-size-focus-offset\)/.exec(css);
+    expect(rule, 'the focus-ring utility draws an outline offset by the focus-offset token').not.toBeNull();
   });
   it('declares and meets 3:1 for the ring on every surface a button sits on, both themes', () => {
     const names = PAIRS.filter((p) => /focus ring/.test(p.name)).map((p) => p.name);
@@ -97,7 +98,7 @@ describe('forced-colors and prefers-contrast', () => {
       shapes[kind] = container.querySelector('[data-glyph-shape]')?.getAttribute('data-glyph-shape') ?? (container.querySelector('svg') ? 'icon' : null);
       unmount();
     }
-    expect(shapes).toEqual({ idle: 'dot', working: 'loader', approval: 'icon', input: 'square', plan: 'diamond', done: 'icon', error: 'icon' });
+    expect(shapes).toEqual({ idle: 'dot', working: 'loader', approval: 'icon', input: 'icon', plan: 'icon', done: 'icon', error: 'icon' });
     const { container } = render(<StatusGlyph kind="idle" label="stopped" hollow />);
     expect(container.querySelector('[data-glyph-shape]')!.getAttribute('data-glyph-shape')).toBe('hollow');
   });

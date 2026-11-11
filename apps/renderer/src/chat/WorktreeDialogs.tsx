@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
 import { Button } from '../ui/Button';
+import { Input } from '../ui/Input';
 import { Dialog } from '../ui/Dialog';
 import { toast } from '../ui/Toast';
 import { useClient } from '../store/context';
@@ -45,9 +46,8 @@ function SetupDialog() {
   return (
     <Dialog open onOpenChange={(o) => { if (!o) close(); }} title={C.setupTitle} description={C.setupHelp}>
       <form className="flex flex-col gap-3 px-4 pb-4" onSubmit={(e) => { e.preventDefault(); save(command); }}>
-        <input aria-label={C.setupTitle} data-setup-command value={command} placeholder={C.setupPlaceholder} maxLength={WORKTREE_TASK.commandMax}
-          onChange={(e) => setCommand(e.target.value)}
-          className="h-control rounded-md border border-border bg-background px-2 text-sm" />
+        <Input aria-label={C.setupTitle} data-setup-command value={command} placeholder={C.setupPlaceholder} maxLength={WORKTREE_TASK.commandMax}
+          onChange={(e) => setCommand(e.target.value)} />
         <div className="flex justify-between gap-2">
           <Button type="button" variant="ghost" disabled={saved === ''} onClick={() => save('')}>{C.setupReset}</Button>
           <Button type="submit">{C.setupSave}</Button>
@@ -90,13 +90,13 @@ function RemoveDialog() {
             {preview.dirtyLines.length > 0 ? (
               <div>
                 <p className="text-muted-foreground">{C.uncommitted}</p>
-                <ul data-copy-dirty className="font-mono text-xs">{preview.dirtyLines.map((l) => <li key={l}>{l}</li>)}</ul>
+                <ul data-copy-dirty className="type-code">{preview.dirtyLines.map((l) => <li key={l}>{l}</li>)}</ul>
               </div>
             ) : null}
             {preview.unpushed.length > 0 ? (
               <div>
                 <p className="text-muted-foreground">{C.unpushed}{preview.unpushedNote ? ` (${preview.unpushedNote})` : ''}</p>
-                <ul data-copy-unpushed className="font-mono text-xs">{preview.unpushed.map((l) => <li key={l}>{l}</li>)}</ul>
+                <ul data-copy-unpushed className="type-code">{preview.unpushed.map((l) => <li key={l}>{l}</li>)}</ul>
               </div>
             ) : null}
           </>

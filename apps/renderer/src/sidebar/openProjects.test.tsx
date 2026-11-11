@@ -76,8 +76,8 @@ describe('ticket 415: the sidebar lists open projects only', () => {
     const working = { ...sessions, n: { ...sessions.n, status: 'working' as const } };
     const { user } = renderWithIdx(<Sidebar />, { state: { ...state, sessions: working, attention: [makeAttention({ sessionId: 'c', projectId: 'p2', kind: 'permission', since: now })], windowProjectIds: ['p1'] } });
     expect(rowsOf()).toEqual([]);
-    expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull();
-    expect(screen.queryByText(/Hero copy/)).toBeNull();
+    // IDX-1163: the pinned Needs you group lists it (the chat is in a project that is not open here).
+    expect(within(screen.getByRole('region', { name: 'Needs you' })).getByText('Hero copy')).toBeInTheDocument();
     const closed = document.querySelector('[data-closed-running]')!;
     expect(closed).not.toBeNull();
     expect(closed.querySelector('[data-closed-running-row="p3"]')).not.toBeNull();

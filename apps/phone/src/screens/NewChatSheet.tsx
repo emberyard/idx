@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AGENT_CHOICE_LABEL, PHONE_REMOTE, bypassConfirmedFor, permissionModeInfo, phoneStartMode, type PhoneKind, type PhoneMode } from '@idx/protocol/config';
+import { AGENT_CHOICE_LABEL, PHONE_REMOTE, bypassConfirmedFor, permissionModeDescription, permissionModeInfo, phoneStartMode, type PhoneKind, type PhoneMode } from '@idx/protocol/config';
 import { modelQueryRank } from '@idx/protocol/model-search';
 import { BrandIcon } from '../parts/ui';
 import { go, hrefOf, loadSafety, useConn } from '../app';
@@ -8,8 +8,10 @@ import { useListsKnown } from './Home';
 import { upsertSession, usePhone } from '../store';
 import { loadModels, useV2 } from '../v2';
 import { BypassSheet } from '../parts/ui';
+import { Icon } from '../parts/icons';
 import { takeShareDraft } from '../share';
 import { accountFor, agentsOf } from './NewChat';
+import { Button, ButtonLink, Chip, EmptyBlock, EmptyState, Field, Input, Notice, Select, Textarea } from '../kit';
 
 const A = PHONE_REMOTE.app;
 const N = PHONE_REMOTE.v2.newChat;
@@ -87,59 +89,57 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
   return (
     <main className="screen screen-form" data-testid="new-chat-sheet">
       <header className="bar bar-sheet">
-        <button type="button" className="btn btn-quiet bar-text-btn" data-testid="sheet-cancel" onClick={() => (window.history.length > 1 ? window.history.back() : window.location.replace('#/'))}>{N.cancel}</button>
+        <Button variant="quiet" className="bar-text-btn" data-testid="sheet-cancel" onClick={() => (window.history.length > 1 ? window.history.back() : window.location.replace('#/'))}>{N.cancel}</Button>
         <div className="bar-title bar-title-center"><h1>{N.title}</h1></div>
         <span />
       </header>
       <form className="form" onSubmit={(e) => { e.preventDefault(); void start(); }}>
         {/* IDX-922: the message first (ChatGPT's and the iPhone app's order); where and how it runs are chips under it. */}
-        <textarea className="field field-tall field-prompt" aria-label={N.prompt} placeholder={N.prompt} value={text} data-testid="first-message" onChange={(e) => setText(e.target.value)} autoFocus />
-        <div className="chips" data-testid="sheet-templates" role="group" aria-label={N.templates}>
-          {N.templatesList.map((t) => <button key={t.id} type="button" className="chip" data-testid={`template-${t.id}`} onClick={() => setText(t.text)}>{t.label}</button>)}
-        </div>
-        {/* IDX-922: before the Mac answers there is nothing to pick yet (never "no agent is set up"); with no projects, add one here. */}
+        <Textarea prompt aria-label={N.prompt} placeholder={N.prompt} value={text} data-testid="first-message" onChange={(e) => setText(e.target.value)} />
+        {/* IDX-1185 PH-55: prompt, Project, CLI (hidden when there is one), Model, Mode, then suggestions. */}
         {choices.length === 0 ? (known ? (
-          <div className="empty-block" data-testid="new-chat-no-projects">
+          <EmptyBlock data-testid="new-chat-no-projects">
             <p>{E.noProjectsYet}</p>
-            <a className="btn btn-primary" href={hrefOf({ name: 'new-project' })}>{A.newProject}</a>
-          </div>
-        ) : <p className="empty" data-testid="new-chat-unknown">{E.unknownYet}</p>) : (
-          <label className="pick-row"><span className="pick-label">{N.project}</span>
-            <select className="field select" data-testid="sheet-project" value={pid} onChange={(e) => changeProject(e.target.value)}>
+            <ButtonLink variant="primary" href={hrefOf({ name: 'new-project' })}>{A.newProject}</ButtonLink>
+          </EmptyBlock>
+        ) : <EmptyState data-testid="new-chat-unknown">{E.unknownYet}</EmptyState>) : (
+          <Field label={N.project}>
+            <Select data-testid="sheet-project" value={pid} onChange={(e) => changeProject(e.target.value)}>
               {choices.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
-          </label>
+            </Select>
+          </Field>
         )}
-        {agents.length === 0 ? (known ? <p className="empty">{A.noAgents}</p> : null) : (
+        {agents.length === 0 ? (known ? <EmptyState>{A.noAgents}</EmptyState> : null) : agents.length === 1 ? null : (
           <fieldset className="pick pick-row-chips">
             <legend>{N.cli}</legend>
-            {agents.map((k) => <button key={k} type="button" className="chip chip-big" aria-pressed={agent === k} data-testid={`sheet-cli-${k}`} onClick={() => setKind(k)}><BrandIcon id={k} />{AGENT_CHOICE_LABEL[k]}</button>)}
+            {agents.map((k) => <Chip key={k} variant="filter" big aria-pressed={agent === k} data-testid={`sheet-cli-${k}`} onClick={() => setKind(k)}><BrandIcon id={k} />{AGENT_CHOICE_LABEL[k]}</Chip>)}
           </fieldset>
         )}
-        <details className="fold">
-          <summary>{PHONE_WEB.copy.howItRuns}</summary>
-        <label className="pick-row"><span className="pick-label">{N.model}</span>
-          <input className="field" data-testid="sheet-model-search" aria-label={N.model} value={modelQuery} onChange={(e) => setModelQuery(e.target.value)} placeholder={N.model} />
-          <select className="field select" data-testid="sheet-model" value={model} onChange={(e) => setModel(e.target.value)} disabled={!account}>
+        <Field label={N.model}>
+          <Input data-testid="sheet-model-search" aria-label={N.model} value={modelQuery} onChange={(e) => setModelQuery(e.target.value)} placeholder={N.model} />
+          <Select data-testid="sheet-model" value={model} onChange={(e) => setModel(e.target.value)} disabled={!account}>
             <option value="">{N.modelDefault}</option>
             {(models?.models ?? []).filter((m) => !m.isDefault && modelQueryRank(modelQuery, { id: m.value, name: m.displayName }) !== null).map((m) => <option key={m.value} value={m.value}>{m.displayName} ({m.value})</option>)}
-          </select>
-          {models?.loading ? <small className="notice">{N.modelsLoading}</small> : models && models.models.length === 0 ? <small className="notice">{N.modelsNone}</small> : null}
-        </label>
+          </Select>
+          {models?.loading ? <Notice as="small">{N.modelsLoading}</Notice> : models && models.models.length === 0 ? <Notice as="small">{N.modelsNone}</Notice> : null}
+        </Field>
         <fieldset className="pick pick-row-chips">
           <legend>{N.mode}</legend>
           {PHONE_REMOTE.modes.map((m) => (
-            <button key={m} type="button" className={`chip chip-big${permissionModeInfo(m).dangerous ? ' chip-danger' : ''}`} aria-pressed={mode === m} onClick={() => pick(m)} data-testid={`mode-${m}`}>
-              {permissionModeInfo(m).label}
-            </button>
+            <Chip key={m} variant="filter" big aria-pressed={mode === m} onClick={() => pick(m)} data-testid={`mode-${m}`}>
+              <span className={permissionModeInfo(m).dangerous ? 'word-danger' : undefined}>{permissionModeInfo(m).label}</span>
+              {mode === m ? <Icon name="check" /> : null}
+            </Chip>
           ))}
-          <small className="notice pick-note" data-testid="mode-note">{permissionModeInfo(mode).description}</small>
+          <Notice as="small" className="pick-note" data-testid="mode-note">{permissionModeDescription(mode, 'claude', safety.bypassHeld)}</Notice>
         </fieldset>
-        </details>
+        <div className="chips" data-testid="sheet-templates" role="group" aria-label={N.templates}>
+          {N.templatesList.map((t) => <Chip key={t.id} variant="value" data-testid={`template-${t.id}`} onClick={() => setText(t.text)}>{t.label}</Chip>)}
+        </div>
         {error ? <p className="error-text" role="alert">{error}</p> : null}
       </form>
       <div className="dock">
-        <button type="button" className="btn btn-primary btn-big btn-wide" data-testid="start-chat" disabled={!ready} onClick={() => void start()}>{busy ? N.starting : N.start}</button>
+        <Button variant="primary" size="big" wide data-testid="start-chat" disabled={!ready} onClick={() => void start()}>{busy ? N.starting : N.start}</Button>
       </div>
       {confirming ? <BypassSheet onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); setConfirmed((c) => ({ ...c, [pid]: true })); setMode('bypass'); }} /> : null}
     </main>

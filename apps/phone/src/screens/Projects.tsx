@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react';
-import { projectRows, type ProjectRow } from '@idx/phone-core';
+import { needsYouCount, projectRows, type ProjectRow } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { go, hrefOf } from '../app';
@@ -8,6 +8,7 @@ import { MacCard } from '../parts/MacCard';
 import { Icon } from '../parts/icons';
 import { when } from '../parts/ui';
 import { Skeleton, useListsKnown, useWide } from './Home';
+import { Button, EmptyAction, EmptyState, IconButton, RowLink, RowMain, RowMeta, RowTitle } from '../kit';
 
 const A = PHONE_REMOTE.app;
 const W = PHONE_WEB.copy;
@@ -16,13 +17,13 @@ const W = PHONE_WEB.copy;
 function Facts({ row, fresh }: { row: ProjectRow; fresh: number }) {
   const F = W.projectFacts;
   return (
-    <span className="row-meta row-meta-wrap">
-      {row.needs > 0 ? <span className="word word-needs">{F.needs(row.needs)}</span> : null}
+    <RowMeta wrap>
+      {row.needs > 0 ? <span className="word">{needsYouCount(row.needs)}</span> : null}
       {row.running > 0 ? <span>{F.running(row.running)}</span> : null}
       {fresh > 0 ? <span className="word word-new" data-testid="project-unread">{A.unreadCount(fresh)}</span> : null}
       <span>{F.chats(row.chats)}</span>
       <span>{when(row.lastAt)}</span>
-    </span>
+    </RowMeta>
   );
 }
 
@@ -55,33 +56,33 @@ export function ProjectsScreen() {
       <div className="desk-col">
       <header className="large-bar">
         <h1>{W.tabs.projects}</h1>
-        {noProjects ? null : <button type="button" className="icon-btn icon-btn-ink" aria-label={A.newProject} data-testid="new-project" onClick={() => go({ name: 'new-project' })}><Icon name="plus" /></button>}
+        {noProjects ? null : <IconButton variant="ghost" aria-label={A.newProject} data-testid="new-project" onClick={() => go({ name: 'new-project' })}><Icon name="plus" /></IconButton>}
       </header>
       {state === 'online' ? null : <MacCard />}
-      {loadedAt === null ? (state === 'connecting' || state === 'online' ? <Skeleton lists /> : <p className="empty empty-pad">{W.mac.unknown}</p>) : (
+      {loadedAt === null ? (state === 'connecting' || state === 'online' ? <Skeleton lists /> : <EmptyState variant="page">{W.mac.unknown}</EmptyState>) : (
         <section className="section">
-          {all.length === 0 && quick.length === 0 ? (known ? <div className="quiet-cta"><p className="empty empty-lead" data-testid="no-projects">{W.projectsEmpty}</p><button type="button" className="btn btn-primary" onClick={() => go({ name: 'new-project' })}>{A.newProject}</button></div> : null) : (
+          {all.length === 0 && quick.length === 0 ? (known ? <EmptyAction><EmptyState lead data-testid="no-projects">{W.projectsEmpty}</EmptyState><Button variant="primary" onClick={() => go({ name: 'new-project' })}>{A.newProject}</Button></EmptyAction> : null) : (
             <ul className="list" data-testid="projects">
               {all.map((r, i) => (
                 <li key={r.project.id}>
-                  <a className="row row-two" href={hrefOf({ name: 'project', id: r.project.id })} data-unread={freshOf(r.project.id) > 0 || undefined} data-open={wide && i === 0 ? '' : undefined}>
-                    <span className="row-main">
-                      <span dir="auto" className="row-title">{r.project.name}</span>
+                  <RowLink size="lg" href={hrefOf({ name: 'project', id: r.project.id })} data-unread={freshOf(r.project.id) > 0 || undefined} data-open={wide && i === 0 ? '' : undefined}>
+                    <RowMain>
+                      <RowTitle dir="auto">{r.project.name}</RowTitle>
                       <Facts row={r} fresh={freshOf(r.project.id)} />
-                    </span>
+                    </RowMain>
                     <Icon name="chevron" className="chev" />
-                  </a>
+                  </RowLink>
                 </li>
               ))}
               {quick.map(({ p, chats }) => (
                 <li key={p.id}>
-                  <a className="row row-two" href={hrefOf({ name: 'project', id: p.id })} data-testid="quick-chats">
-                    <span className="row-main">
-                      <span dir="auto" className="row-title">{GLOSSARY.chats}</span>
-                      <span className="row-meta"><span>{W.projectFacts.chats(chats.length)}</span><span>{when(chats[0]!.lastEventAt)}</span></span>
-                    </span>
+                  <RowLink size="lg" href={hrefOf({ name: 'project', id: p.id })} data-testid="quick-chats">
+                    <RowMain>
+                      <RowTitle dir="auto">{GLOSSARY.chats}</RowTitle>
+                      <RowMeta><span>{W.projectFacts.chats(chats.length)}</span><span>{when(chats[0]!.lastEventAt)}</span></RowMeta>
+                    </RowMain>
                     <Icon name="chevron" className="chev" />
-                  </a>
+                  </RowLink>
                 </li>
               ))}
             </ul>
@@ -97,7 +98,7 @@ export function ProjectsScreen() {
               <p className="desk-kicker">{W.projectFacts.chats(chatsOf({ sessions }, all[0].project.id).length)}</p>
               <ul className="desk-chats">
                 {chatsOf({ sessions }, all[0].project.id).slice(0, 8).map((c) => (
-                  <li key={c.id}><a href={hrefOf({ name: 'chat', id: c.id })}><span>{c.title || GLOSSARY.newChat}</span><span className="row-meta">{when(c.lastEventAt)}</span>{c.preview ? <span className="rail-line">{c.preview}</span> : null}</a></li>
+                  <li key={c.id}><a href={hrefOf({ name: 'chat', id: c.id })}><span>{c.title || GLOSSARY.newChat}</span><RowMeta>{when(c.lastEventAt)}</RowMeta>{c.preview ? <span className="rail-line">{c.preview}</span> : null}</a></li>
                 ))}
               </ul>
             </div>

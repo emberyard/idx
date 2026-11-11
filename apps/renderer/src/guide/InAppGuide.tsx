@@ -23,7 +23,7 @@ export function InAppGuide() {
         <div className="flex max-h-composer-max flex-col gap-4 overflow-y-auto px-4 pb-4" data-testid="in-app-guide">
           {GUIDE.topics.map((topic) => (
             <section key={topic.id} data-guide-topic={topic.id} className="flex flex-col gap-1 border-b border-border pb-3 last:border-b-0">
-              <h3 className="text-sm font-medium">{topic.title}</h3>
+              <h3 className="card-title">{topic.title}</h3>
               {topic.lines.map((line) => <p key={line} className="text-sm text-muted-foreground">{line}</p>)}
               {topic.shortcuts.length > 0 ? (
                 <ul className="flex flex-col gap-1">
@@ -40,7 +40,7 @@ export function InAppGuide() {
                 </ul>
               ) : null}
               <div>
-                <Button size="xs" variant="outline" onClick={() => openPage(topic.settings)}>{GUIDE.openSettings}</Button>
+                <Button size="sm" variant="secondary" onClick={() => openPage(topic.settings)}>{GUIDE.openSettings}</Button>
               </div>
             </section>
           ))}
@@ -48,7 +48,7 @@ export function InAppGuide() {
       ) : (
         <div className="flex flex-col gap-3 px-4 pb-4" data-testid="in-app-guide-off">
           <p className="text-sm">{GUIDE.off}</p>
-          <div><Button size="sm" variant="outline" onClick={() => openPage('labs')}>{GUIDE.openSettings}</Button></div>
+          <div><Button size="sm" variant="secondary" onClick={() => openPage('labs')}>{GUIDE.openSettings}</Button></div>
         </div>
       )}
     </Dialog>

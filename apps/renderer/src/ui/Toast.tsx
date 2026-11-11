@@ -1,4 +1,5 @@
 import { useOverlayStore } from './overlay';
+import { useToastSession } from './toastSession';
 import { tuned } from '../theme/prefs';
 import { RENDERER } from '#config';
 import { size } from '@idx/tokens';
@@ -9,11 +10,16 @@ import { cn } from '../lib/cn';
 import { uid } from '../lib/uid';
 import { Button, IconButton } from './Button';
 import { exitMs } from './presence';
+import { StatusGlyph } from './StatusGlyph';
 
 export interface ToastInput {
   title: string;
   description?: string;
-  tone?: 'neutral' | 'success' | 'warning' | 'error';
+  /**
+   * ticket 1172 meaning map: `success` green + check, `error` red + circle-alert, `attn` amber + the Needs-you triangle (work cannot continue until the person
+   * acts), `warning` a warning that needs no action: ink + triangle-alert (never amber), `neutral` ink + info (never blue).
+   */
+  tone?: 'neutral' | 'success' | 'warning' | 'attn' | 'error';
   action?: { label: string; onClick: () => void };
   /** ticket 67: a second, quieter action (e.g. "Report…" next to "Details"). */
   secondaryAction?: { label: string; onClick: () => void };
@@ -21,6 +27,10 @@ export interface ToastInput {
   durationMs?: number;
   /** ticket 183: 'bottom' = a calm tip near the bottom edge (shortcut hints); default is the top-right stack. */
   placement?: 'top' | 'bottom';
+  /** ticket 1164: marks an Undo toast (its action takes the thing back); only the contract variant changes, never the timing. */
+  undo?: boolean;
+  /** R3-12: a toast about one chat is hidden while another chat is open. */
+  sessionId?: string;
 }
 interface ToastItem extends ToastInput { id: string; /** Playing its exit (ticket 61) before it is removed. */ leaving?: boolean }
 
@@ -63,8 +73,12 @@ export const useToasts = create<{ items: ToastItem[]; push(t: ToastInput): strin
 }));
 export const toast = (t: ToastInput): string => useToasts.getState().push(t);
 
-const ICON = { neutral: Info, success: CircleCheck, warning: TriangleAlert, error: CircleAlert } as const;
-const TINT = { neutral: 'text-foreground', success: 'text-success-foreground', warning: 'text-warning-foreground', error: 'text-error-foreground' } as const;
+/** ticket 1164: the contract's variants. A toast with an Undo action is `undo` (the phones draw it with the same 5 s window); every non-error tone is `info`. */
+export const TOAST_VARIANTS = ['info', 'undo', 'error'] as const;
+const ICON = { neutral: Info, success: CircleCheck, warning: TriangleAlert, attn: TriangleAlert, error: CircleAlert } as const;
+const TINT = { neutral: 'text-muted-foreground', success: 'text-ok-text', warning: 'text-muted-foreground', attn: 'text-attn-text', error: 'text-danger-text' } as const;
+/** The lead word a screen reader hears before the title, so the tone is never colour alone. */
+const LEAD = { neutral: '', success: 'Done. ', warning: 'Warning. ', attn: 'Needs you. ', error: 'Error. ' } as const;
 
 /**
  * ticket 218: a calm tip never sits on the composer's Send / Attach row (it did in short windows, where the bottom-right
@@ -123,7 +137,9 @@ function useClearOfComposer(ref: React.RefObject<HTMLElement | null>, count: num
 }
 
 export function ToastViewport() {
-  const items = useToasts((s) => s.items);
+  // Outside IdxProvider (the crash notice) there is no open chat, so every toast shows. Inside, a toast stays with its chat.
+  const scope = useToastSession();
+  const items = useToasts((s) => s.items).filter((t) => !scope.present || t.sessionId === undefined || t.sessionId === scope.id);
   const dismiss = useToasts((s) => s.dismiss);
   const hold = useToasts((s) => s.hold);
   const aboveComposer = useAboveComposer(items.some((t) => t.placement === 'bottom'));
@@ -132,12 +148,18 @@ export function ToastViewport() {
   const topRef = useRef<HTMLDivElement>(null);
   const topItems = items.filter((t) => t.placement !== 'bottom');
   const topMax = useClearOfComposer(topRef, topItems.length);
+  // ticket 1183 (R2-45): the default stack covered the user's bubble at the top of the transcript. With a composer on screen it now floats just above it (bottom
+  // right, like a tip); the transcript above is the thing you read, the strip above the message box is the thing you do not. With none (Settings, Inbox) it stays top right.
+  const defaultAbove = useAboveComposer(topItems.length > 0);
   const style = nativeLeft !== null ? { right: `calc(100vw - ${nativeLeft}px + var(--spacing) * 3)` } : undefined;
+  const topStyle = defaultAbove
+    ? { top: 'auto', bottom: `calc(${defaultAbove.bottom}px + var(--spacing) * 2)`, right: tipRight(defaultAbove.right, nativeLeft), maxWidth: defaultAbove.width > 0 ? defaultAbove.width : undefined, maxHeight: `calc(100vh - ${defaultAbove.bottom}px - var(--idx-size-topbar) - var(--spacing) * 4)` }
+    : topMax === null ? style : { ...style, maxHeight: topMax };
   const view = (list: ToastItem[]) => list.map((t) => <ToastCard key={t.id} t={t} onDismiss={dismiss} onHold={hold} />);
   return (
     <>
       {/* Clear of the window edge and of the header row below the top bar. */}
-      <div ref={topRef} aria-live={topItems.some((t) => t.tone === 'error') ? 'assertive' : 'polite'} data-toast-region="top" style={topMax === null ? style : { ...style, maxHeight: topMax }}
+      <div ref={topRef} aria-live={topItems.some((t) => t.tone === 'error') ? 'assertive' : 'polite'} data-toast-region="top" data-above-composer={defaultAbove ? '' : undefined} style={topStyle}
         className="pointer-events-none fixed right-3 top-[calc(var(--idx-size-topbar)+var(--idx-size-row-slim))] z-50 mt-3 flex w-toast flex-col gap-2 overflow-hidden">
         {view([...topItems].reverse())}
       </div>
@@ -155,13 +177,15 @@ function ToastCard({ t, onDismiss, onHold }: { t: ToastItem; onDismiss: (id: str
   const tone = t.tone ?? 'neutral';
   const Icon = ICON[tone];
   return (
-    <div role={tone === 'error' ? 'alert' : 'status'} data-closing={t.leaving || undefined}
+    <div role={tone === 'error' ? 'alert' : 'status'} data-kit="toast" data-variant={tone === 'error' ? 'error' : t.undo ? 'undo' : 'info'} data-closing={t.leaving || undefined}
       onMouseEnter={() => onHold(t.id, true)} onMouseLeave={() => onHold(t.id, false)} onFocus={() => onHold(t.id, true)} onBlur={() => onHold(t.id, false)}
       onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onDismiss(t.id); } }}
-      className="pointer-events-auto flex animate-toast-in gap-2.5 rounded-lg border border-border bg-popover p-3 shadow-none data-[closing]:pointer-events-none data-[closing]:animate-toast-out">
-      <Icon aria-hidden className={cn('mt-0.5 size-icon shrink-0', TINT[tone])} />
+      className="pointer-events-auto flex animate-toast-in gap-2.5 rounded-lg border border-border bg-popover p-3 shadow-menu data-[closing]:pointer-events-none data-[closing]:animate-toast-out">
+      {tone === 'attn'
+        ? <span aria-hidden data-toast-mark="attn" className="mt-0.5 inline-flex size-icon shrink-0 items-center justify-center"><StatusGlyph kind="approval" label="Needs you" /></span>
+        : <Icon aria-hidden data-toast-mark={tone} className={cn('mt-0.5 size-icon shrink-0', TINT[tone])} />}
       <div className="min-w-0 flex-1">
-        <p className="text-sm">{t.title}</p>
+        <p className="text-sm"><span className="sr-only">{LEAD[tone]}</span>{t.title}</p>
         {t.description ? <p className="text-xs text-muted-foreground">{t.description}</p> : null}
         {t.action || t.secondaryAction ? (
           // ticket 631: the actions wrap in a narrow card instead of running past its edge (a clipped "Turn off all hints").

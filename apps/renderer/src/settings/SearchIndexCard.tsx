@@ -2,21 +2,24 @@ import { SEARCH } from '#config';
 import { useCallback, useEffect, useState } from 'react';
 import type { SearchIndexStatus } from '../host/rpc';
 import { useClient } from '../store/context';
-import { Button, Switch, toast } from '../ui';
-import { Card, Row } from './parts';
+import { Switch, toast } from '../ui';
+import { SettingRow } from './row';
 
 const C = SEARCH.copy;
 
 /** What the index is doing, in words (shared by the Settings row and its tests). */
 export function searchIndexLine(s: SearchIndexStatus | null): string {
-  if (!s) return C.settingHint;
+  if (!s) return C.settingShort;
   if (s.state === 'off') return C.off;
   if (s.state === 'building') return C.building(s.indexed, s.total);
   return C.ready(s.indexed);
 }
 
-/** ticket 700, Settings ▸ Data: the switch for the chat-text search index (default on), its state, and Rebuild index. */
-export function SearchIndexCard() {
+/**
+ * ticket 700, Settings ▸ Data ▸ Search: the switch for the chat-text search index (default on) with its state as the help line. The Rebuild button moved to
+ * Diagnostics ▸ Rebuild indexes (ticket 1165).
+ */
+export function SearchIndexRow() {
   const client = useClient();
   const [status, setStatus] = useState<SearchIndexStatus | null>(null);
   const [busy, setBusy] = useState(false);
@@ -29,18 +32,14 @@ export function SearchIndexCard() {
     const t = setInterval(() => { void refresh(); }, SEARCH.index.statusPollMs);
     return () => clearInterval(t);
   }, [status?.state, refresh]);
+  const set = (enabled: boolean): void => {
+    setBusy(true);
+    void client.call('search.setEnabled', { enabled }).then(setStatus, fail("Setting wasn't saved")).finally(() => setBusy(false));
+  };
+  const on = status?.enabled ?? true;
   return (
-    <Card>
-      <Row label={C.settingLabel} description={C.settingHint} compact>
-        <Switch aria-label={C.settingLabel} data-testid="search-index-switch" checked={status?.enabled ?? true} disabled={!status || busy}
-          onChange={(e) => { setBusy(true); void client.call('search.setEnabled', { enabled: e.target.checked }).then(setStatus, fail("Setting wasn't saved")).finally(() => setBusy(false)); }} />
-      </Row>
-      <Row label="Search index" description={searchIndexLine(status)} compact>
-        <Button size="sm" variant="outline" data-testid="search-index-rebuild" disabled={!status?.enabled || status.state === 'building' || busy}
-          onClick={() => { setBusy(true); void client.call('search.rebuild', {}).then(setStatus, fail("Couldn't rebuild")).finally(() => setBusy(false)); }}>
-          {status?.state === 'building' ? C.rebuilding : C.rebuild}
-        </Button>
-      </Row>
-    </Card>
+    <SettingRow label={C.settingLabel} help={searchIndexLine(status)} more={C.settingHint} changed={!on} defaultLabel="On" onReset={() => set(true)} disabled={!status || busy} onActivate={() => set(!on)}>
+      <Switch aria-label={C.settingLabel} data-testid="search-index-switch" checked={on} disabled={!status || busy} onChange={(e) => set(e.target.checked)} />
+    </SettingRow>
   );
 }

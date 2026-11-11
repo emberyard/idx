@@ -1,0 +1,12 @@
+{
+  "projects/FoundFolders.tsx": {
+    "raw-button": 1
+  },
+  "projects/PastChatsTab.tsx": {
+    "hand-chip": 1
+  },
+  "projects/ProjectsTable.tsx": {
+    "raw-button": 2,
+    "raw-input": 1
+  }
+}

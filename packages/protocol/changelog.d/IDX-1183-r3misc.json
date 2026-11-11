@@ -1,0 +1,8 @@
+{
+  "headline": "Settings, Projects, Activity and the panel read quieter",
+  "improved": [
+    "Settings sits in a 720 px column just to the right of its list, and the search field does not take a focus ring until you press Tab.",
+    "Projects is a table on the page, with one mark per row. Activity hides an empty time card and names paused chats as links.",
+    "The changes toolbar keeps Wrap and Whitespace in its menu, and a narrow panel's Chat tab says when a reply is still running."
+  ]
+}

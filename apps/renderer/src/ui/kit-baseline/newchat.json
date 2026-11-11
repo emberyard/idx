@@ -1,0 +1,9 @@
+{
+  "newchat/ChatSuggestions.tsx": {
+    "raw-button": 1,
+    "title-on-control": 1
+  },
+  "newchat/InRow.tsx": {
+    "raw-button": 2
+  }
+}

@@ -74,7 +74,8 @@ export function keepLists(data: Lists, now = Date.now()): void {
   const sessions = [...data.sessions].sort((a, b) => b.lastEventAt - a.lastEventAt).slice(0, C.maxSessions);
   const ids = new Set(sessions.map((x) => x.id));
   try {
-    window.localStorage.setItem(C.key, JSON.stringify({ at: now, projects: data.projects, sessions, attention: data.attention.filter((a) => ids.has(a.sessionId)), profiles: data.profiles }));
+    const waiting = Object.fromEntries(Object.entries(usePhone.getState().waiting).filter(([id]) => ids.has(id)));
+    window.localStorage.setItem(C.key, JSON.stringify({ at: now, projects: data.projects, sessions, attention: data.attention.filter((a) => ids.has(a.sessionId)), profiles: data.profiles, waiting }));
   } catch { /* private mode or full: nothing kept */ }
 }
 
@@ -84,12 +85,12 @@ export function restoreLists(now = Date.now()): boolean {
   let kept: unknown;
   try { kept = JSON.parse(window.localStorage.getItem(PHONE_WEB.cache.key) ?? 'null'); } catch { return false; }
   if (!kept || typeof kept !== 'object') return false;
-  const k = kept as Partial<Lists> & { at?: unknown };
+  const k = kept as Partial<Lists> & { at?: unknown; waiting?: PhoneState['waiting'] };
   if (typeof k.at !== 'number' || now - k.at > PHONE_WEB.cache.maxAgeMs || now < k.at) return false;
   if (![k.projects, k.sessions, k.attention, k.profiles].every(Array.isArray)) return false;
   usePhone.setState({
     projects: k.projects!, sessions: Object.fromEntries(k.sessions!.map((x) => [x.id, x])), attention: k.attention!, profiles: k.profiles!,
-    loadedAt: k.at, fromCache: true,
+    loadedAt: k.at, fromCache: true, ...(k.waiting && typeof k.waiting === 'object' ? { waiting: k.waiting } : {}),
   });
   return true;
 }

@@ -49,10 +49,10 @@ describe('ticket 416 terminal attention', () => {
     expect(result.current).toBeNull();
   });
 
-  it('ticket 636: a bare needs_you status (no request) is not waiting; a finished reply never flashes the edge', () => {
+  it('ticket 1159: a needs_you status with no request is still waiting (never calm); a finished reply never flashes the edge', () => {
     const Probe = () => <span data-testid="probe">{String(useChatAttention('s1'))}</span>;
     renderWithIdx(<Probe />, { state: { sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'needs_you' }) } } });
-    expect(screen.getByTestId('probe').textContent).toBe('null');
+    expect(screen.getByTestId('probe').textContent).toBe('waiting');
     const { result } = renderHook(() => useAttentionFlash('done'));
     expect(result.current).toBeNull();
   });

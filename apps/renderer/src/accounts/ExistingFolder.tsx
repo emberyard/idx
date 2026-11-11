@@ -8,7 +8,7 @@ import { Button, Input } from '../ui';
 
 const V = ACCOUNTS.validate.copy;
 const MARK = { ok: '✓', warn: '!', block: '✕' } as const;
-const TONE = { ok: 'text-muted-foreground', warn: 'text-warning-foreground', block: 'text-error-foreground' } as const;
+const TONE = { ok: 'text-muted-foreground', warn: 'text-foreground', block: 'text-danger-text' } as const;
 
 /**
  * Ticket 281 "Use an existing folder": pick (or paste) a folder you already keep a sign-in in, and see the checks as a table
@@ -42,7 +42,7 @@ export function ExistingFolder({ provider, value, onChange, onValid, selfId }: {
         <span className="text-foreground">{V.pasteLabel}</span>
         <span className="flex items-center gap-2">
           <Input aria-label={V.pasteLabel} placeholder="~/.claude-work" autoComplete="off" spellCheck={false} value={value} onChange={(e) => onChange(e.target.value)} />
-          <Button type="button" size="sm" variant="outline" onClick={choose}>{V.pick}</Button>
+          <Button type="button" size="sm" variant="secondary" onClick={choose}>{V.pick}</Button>
         </span>
       </label>
       <p className="text-muted-foreground">{V.hint}</p>

@@ -1,11 +1,11 @@
-import { AGENT_ACTIVITY, BACKGROUND_REPLY, BACKGROUND_WORK, HOOK_BLOCK, LIMIT_REACHED, QUIET_WORK, RENDERER, REWIND } from '#config';
+import { AGENT_ACTIVITY, BACKGROUND_REPLY, BACKGROUND_WORK, HOOK_BLOCK, LIMIT_REACHED, QUIET_WORK, RENDERER, REWIND, TRANSCRIPT_CHECK } from '#config';
 import { Bot, Check, CircleAlert, CircleCheck, CircleStop, Gauge, Info, type LucideIcon, Minimize2, RotateCw, Rewind, Square, Webhook, Copy } from 'lucide-react';
 import { memo, useState } from 'react';
 import { cn } from '../lib/cn';
 import { formatDuration, formatTokens, plural } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { useActions, useIdx, useIdxOr } from '../store/context';
-import { Button, Fold, FOLD_HEADER, FoldChevron, StatusGlyph, type GlyphKind, useFold } from '../ui';
+import { Button, Fold, FOLD_HEADER, FoldChevron, type GlyphKind, StatusGlyph, useFold } from '../ui';
 import type { NoticePart, TaskPart, TimelineItem } from './timeline';
 import { Entry } from './WorkRow';
 import { useFoldDefault } from './detailLevel';
@@ -95,12 +95,11 @@ function HookGroup({ parts, id }: { parts: NoticePart[]; id: string }) {
   const label = `${event ? `${event} hooks` : 'Hooks'}${messages > 0 ? ` · ${plural(messages, 'message', 'messages')}` : ''}${errors ? ` · ${names.length === 1 && errors === 1 ? `${names[0]} ${QUIET_WORK.hookProblem}` : `${plural(errors, 'hook', 'hooks')} ${QUIET_WORK.hookProblem}`}` : ''}`;
   return (
     <div data-notice="hook" data-hook-group={parts.length} className="text-xs text-muted-foreground">
-      <button {...fold.buttonProps}
-        className={cn(FOLD_HEADER, 'min-h-control-xs rounded-md px-1 text-xs hover:bg-hover hover:text-foreground')}>
+      <Button variant="quiet" size="sm" {...fold.buttonProps} className="w-full justify-start gap-1.5 font-normal">
         <FoldChevron open={open} />
         <Webhook aria-hidden className="size-icon-sm shrink-0" />
         <span className="min-w-0 truncate">{label}</span>
-      </button>
+      </Button>
       {open ? <div {...fold.panelProps} className="ml-6 flex flex-col gap-0.5">{parts.map((p, i) => <NoticeRowImpl key={i} id={`${id}:${i}`} part={p} />)}</div> : null}
     </div>
   );
@@ -116,7 +115,7 @@ function RewindNotice({ part }: { part: NoticePart }) {
       <span className="min-w-0 truncate font-normal text-foreground" title={part.title}>{part.title}</span>
       {part.detail ? <span className="shrink-0">· {part.detail}</span> : null}
       {other ? (
-        <Button size="xs" variant="ghost-muted" title={part.linkLabel} onClick={() => void actions.openChat(other.projectId, other.id)}>{REWIND.copy.openOther} “{other.title}”</Button>
+        <Button size="sm" variant="quiet" data-rewind-from title={part.linkLabel} onClick={() => void actions.openChat(other.projectId, other.id)}>{REWIND.copy.fromLine(other.title)}</Button>
       ) : null}
     </div>
   );
@@ -137,14 +136,14 @@ function HookBlockNotice({ part, id, repeat }: { part: NoticePart; id: string | 
   return (
     <div data-notice="hook" data-hook-block data-repeat={repeat > 1 ? repeat : undefined} className="text-xs text-muted-foreground">
       <div className="flex min-w-0 items-center gap-1">
-        <button {...fold.buttonProps} className={cn(FOLD_HEADER, 'min-h-control-xs w-auto flex-1 rounded-md px-1 text-xs hover:bg-hover hover:text-foreground')}>
+        <Button variant="quiet" size="sm" {...fold.buttonProps} className="min-w-0 flex-1 shrink justify-start gap-1.5 font-normal">
           <FoldChevron open={open} />
           <Webhook aria-hidden className="size-icon-sm shrink-0" />
           <span className="shrink-0">{HOOK_BLOCK.copy.title}{repeat > 1 ? ` \u00b7 ${HOOK_BLOCK.copy.times(repeat)}` : ''}</span>
           {!open && first ? <span className="min-w-0 truncate opacity-80">{`\u00b7 ${first}`}</span> : null}
-        </button>
+        </Button>
         {text ? (
-          <Button size="xs" variant="ghost-muted" aria-label={HOOK_BLOCK.copy.copy} onClick={copy} onBlur={() => setCopied(false)}>
+          <Button size="sm" variant="quiet" aria-label={HOOK_BLOCK.copy.copy} onClick={copy} onBlur={() => setCopied(false)}>
             {copied ? <Check /> : <Copy />}{copied ? HOOK_BLOCK.copy.copied : HOOK_BLOCK.copy.copy}
           </Button>
         ) : null}
@@ -152,7 +151,7 @@ function HookBlockNotice({ part, id, repeat }: { part: NoticePart; id: string | 
       {open ? (
         <div {...fold.panelProps} className="mb-1 ml-6 flex flex-col gap-1">
           <p data-hook-source>{HOOK_BLOCK.copy.source(block.event, block.tool, block.file)}. {HOOK_BLOCK.copy.sourceNote}</p>
-          {text ? <pre aria-label={HOOK_BLOCK.copy.messageLabel} className="whitespace-pre-wrap rounded-md border border-well-border bg-well p-2 font-mono text-code-inline text-well-foreground">{text}</pre> : null}
+          {text ? <pre aria-label={HOOK_BLOCK.copy.messageLabel} className="whitespace-pre-wrap rounded-md border border-well-border bg-well p-2 type-code text-well-foreground">{text}</pre> : null}
         </div>
       ) : null}
     </div>
@@ -194,29 +193,30 @@ function NoticeRowImpl({ part, group, id, repeat = 1, sessionId }: { part: Notic
   const toned = !quietHook && (part.tone === 'error' || part.tone === 'warning');
   const Icon = toned ? CircleAlert : noticeIcon[part.kind];
   const suffix = noticeSuffix(part);
+  const noteOnly = !!detail && titleOf(part) === TRANSCRIPT_CHECK.notSavedTitle;
   // ticket 222: a hook's problem opens to the hook's own message, and says the hook is the user's (their Claude settings).
   const problem = isHookProblem(part);
   return (
     <div data-notice={part.kind} className="text-xs text-muted-foreground">
-      <button {...fold.buttonProps} aria-expanded={detail ? open : undefined} disabled={!detail}
-        className={cn(FOLD_HEADER, 'min-h-control-xs text-xs enabled:hover:text-foreground')}>
+      <Button variant="quiet" size="sm" {...fold.buttonProps} aria-expanded={detail ? open : undefined} disabled={!detail} className="w-full justify-start gap-1.5 font-normal disabled:opacity-100">
         {detail ? <FoldChevron open={open} /> : <span aria-hidden className="size-icon shrink-0" />}
-        <Icon aria-hidden className={cn('size-icon-sm shrink-0', toned && part.tone === 'error' && 'text-error-foreground', toned && part.tone === 'warning' && 'text-warning-foreground')} />
+        {/* ticket 1177 T15: one leading glyph. The "Claude Code isn't saving this chat" note has no action: ink, the chevron alone and the word Note first. */}
+        {noteOnly ? null : <Icon aria-hidden className={cn('size-icon-sm shrink-0', toned && part.tone === 'error' && 'text-danger', toned && part.tone === 'warning' && 'text-muted-foreground')} />}
         {/* ticket 926: the title never shrinks to a letter next to the summary ("I · All six …" was "Background task finished" squeezed). */}
-        <span className={cn('truncate', part.kind === 'task_done' && !taskName ? 'shrink-0' : 'min-w-0')}>{taskName ? BACKGROUND_REPLY.title(taskName, part.tone === 'error') : titleOf(part)}</span>
+        <span className={cn('truncate', part.kind === 'task_done' && !taskName ? 'shrink-0' : 'min-w-0')}>{taskName ? BACKGROUND_REPLY.title(taskName, part.tone === 'error') : noteOnly ? `Note: ${titleOf(part)}` : titleOf(part)}</span>
         {suffix ? <span className="shrink-0">· {suffix}</span> : null}
         {part.kind === 'task_done' && detail && !open ? <span data-reply-summary title={reply ? undefined : detail} className="min-w-0 truncate opacity-80">· {reply ? replySummary(detail) : detail}</span> : null}
-      </button>
+      </Button>
       {open && problem ? <p data-hook-source className="mb-1 ml-6 text-xs text-muted-foreground">{QUIET_WORK.hookSource}</p> : null}
       {open && detail && reply ? (
         // ticket 926: a reply reads like any answer: markdown at the reading size, full height (a very long one folds after its opening block).
-        <div {...fold.panelProps} data-background-reply className="mb-1 ml-6 mt-1 border-l-2 border-border pl-3 text-foreground">
+        <div {...fold.panelProps} data-background-reply className="mb-1 ml-6 mt-1 text-foreground">
           <ReplyBody id={(id ?? 'notice') + ':rest'} text={detail} />
         </div>
       ) : open && detail && !detail.includes('\n') && detail.length < AGENT_ACTIVITY.shortReplyChars ? (
         <p {...fold.panelProps} className="mb-1 ml-6 text-sm text-foreground">{detail}</p>
       ) : open && detail ? (
-        <pre {...fold.panelProps} className="mb-1 ml-6 whitespace-pre-wrap rounded-md border border-well-border bg-well p-2 font-mono text-code-inline text-well-foreground">{detail}</pre>
+        <pre {...fold.panelProps} className="mb-1 ml-6 whitespace-pre-wrap rounded-md border border-well-border bg-well p-2 type-code text-well-foreground">{detail}</pre>
       ) : null}
     </div>
   );
@@ -234,7 +234,7 @@ export function ActivityLine({ sessionId }: { sessionId: string }) {
   const Icon = activity.kind === 'retry' ? RotateCw : Minimize2;
   return (
     <p role="status" data-testid="chat-activity" className="flex items-center gap-1.5 text-xs text-muted-foreground">
-      <Icon aria-hidden className="size-icon-sm shrink-0 animate-pulse-status" />
+      <Icon aria-hidden className="size-icon-sm shrink-0" />
       <span>{text}</span>
     </p>
   );

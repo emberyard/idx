@@ -45,7 +45,7 @@ export function SyncCheckCard() {
       <div className="flex min-w-0 flex-col gap-3 p-3" data-sync-check>
         <div className="flex items-start justify-between gap-3">
           <p className="min-w-0 text-xs text-muted-foreground">{C.intro}</p>
-          <Button size="sm" variant="outline" disabled={busy} data-sync-run onClick={() => run(result !== null)}>{busy ? C.running : result ? C.again : C.run}</Button>
+          <Button size="sm" variant="secondary" disabled={busy} data-sync-run onClick={() => run(result !== null)}>{busy ? C.running : result ? C.again : C.run}</Button>
         </div>
         {failed ? <p className="text-sm text-error-foreground" role="alert" data-sync-failed>{C.failed}</p> : null}
         {result === null && !failed ? <p className="text-sm text-muted-foreground" data-sync-idle>{C.notRun}</p> : null}
@@ -67,7 +67,7 @@ function Result({ r, onOpen }: { r: SyncCheckResult; onOpen: (f: SyncFinding) =>
         if (list.length === 0) return null;
         return (
           <section key={rule} className="flex min-w-0 flex-col gap-1" data-sync-rule={rule} aria-label={C.rules[rule].title}>
-            <h4 className="text-sm font-semibold" title={C.rules[rule].hint}>{C.rules[rule].title} <span className="font-normal text-muted-foreground">({list.length})</span></h4>
+            <h4 className="card-title" title={C.rules[rule].hint}>{C.rules[rule].title} <span className="font-normal text-muted-foreground">({list.length})</span></h4>
             <ul className="flex min-w-0 flex-col divide-y divide-border">
               {list.map((f) => (
                 <li key={f.id} className="flex min-w-0 items-center justify-between gap-3 py-1.5" data-sync-finding={f.id}>

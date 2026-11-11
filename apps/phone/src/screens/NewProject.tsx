@@ -7,6 +7,7 @@ import { onProject, usePhone } from '../store';
 import { Header, ago } from '../parts/ui';
 import { Icon } from '../parts/icons';
 import { Skeleton } from './Home';
+import { EmptyState, RowButton, RowMain, RowSub, RowTitle, SearchInput } from '../kit';
 
 const A = PHONE_REMOTE.app;
 const F = PHONE_WEB.copy.folders;
@@ -54,28 +55,28 @@ export function NewProject() {
     <main className="screen screen-edge">
       <Header back title={A.newProject} />
       <section className="section">
-        <button type="button" className="row row-action" data-testid="new-sandbox" disabled={busy} onClick={() => void run(() => conn.call('project.createSandbox', {}))}>
-          <span className="row-main"><span className="row-title">{A.sandbox}</span><span className="row-sub">{A.sandboxHelp}</span></span>
+        <RowButton action data-testid="new-sandbox" disabled={busy} onClick={() => void run(() => conn.call('project.createSandbox', {}))}>
+          <RowMain><RowTitle>{A.sandbox}</RowTitle><RowSub>{A.sandboxHelp}</RowSub></RowMain>
           <Icon name="chevron" className="chev" />
-        </button>
+        </RowButton>
       </section>
       <section className="section">
         <div className="section-head"><h2>{A.fromFolder}</h2></div>
-        <input className="field" type="search" aria-label={A.searchFolders} placeholder={A.searchFolders} value={query} onChange={(e) => setQuery(e.target.value)} />
+        <SearchInput aria-label={A.searchFolders} placeholder={A.searchFolders} value={query} onChange={(e) => setQuery(e.target.value)} />
         {error ? <p className="error-text" role="alert">{error}</p> : null}
         {failed ? <p className="error-text" role="alert" data-testid="folders-failed">{F.failed}</p>
-          : folders === null ? (online ? <Skeleton label={F.loading} /> : <p className="empty">{F.offline}</p>) : null}
-        {folders && shown.length === 0 ? <p className="empty">{A.noFolders}</p> : null}
+          : folders === null ? (online ? <Skeleton label={F.loading} /> : <EmptyState>{F.offline}</EmptyState>) : null}
+        {folders && shown.length === 0 ? <EmptyState>{A.noFolders}</EmptyState> : null}
         {shown.length === 0 ? null : <ul className="list" data-testid="folders">
           {shown.map((f) => (
             <li key={f.path}>
-              <button type="button" className="row row-action" disabled={busy} onClick={() => void run(() => conn.call('project.create', { path: f.path }))}>
-                <span className="row-main">
-                  <span className="row-title">{f.name}</span>
-                  <span className="row-sub">{f.parent}{f.git ? ` · ${A.gitFolder}` : ''} · {ago(f.modifiedAt)}</span>
-                </span>
+              <RowButton action disabled={busy} onClick={() => void run(() => conn.call('project.create', { path: f.path }))}>
+                <RowMain>
+                  <RowTitle>{f.name}</RowTitle>
+                  <RowSub>{f.parent}{f.git ? ` · ${A.gitFolder}` : ''} · {ago(f.modifiedAt)}</RowSub>
+                </RowMain>
                 <span className="add-word" aria-hidden>{A.addProject}</span>
-              </button>
+              </RowButton>
             </li>
           ))}
         </ul>}

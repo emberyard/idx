@@ -1,12 +1,13 @@
 import { MCP } from '#config';
-import { Plug, Power, RefreshCw } from 'lucide-react';
+import { CircleAlert, Ellipsis, Plug, Power, RefreshCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { McpServer } from '../host/rpc';
 import { errorMessage } from '../lib/useAsync';
 import { plural } from '../lib/format';
 import { useClient } from '../store/context';
-import { Badge, type BadgeTone, Button, EmptyState, Loader, SkeletonList, toast } from '../ui';
+import { Badge, type BadgeTone, Button, DropdownMenu, EmptyState, IconButton, Loader, SkeletonList, Switch, toast } from '../ui';
 import { BrandIcon } from '../ui/BrandIcon';
+import { SettingRow } from './row';
 
 /*
  * ticket 201: the MCP servers a running Claude chat has (SDK mcpServerStatus), each with its state in plain words, its tool
@@ -14,7 +15,7 @@ import { BrandIcon } from '../ui/BrandIcon';
  * Settings ▸ Connections and by the chat menu's "Tool servers (MCP)" dialog. A server that needs sign-in cannot be signed in
  * from here (the SDK has no method for it): the line says where.
  */
-export const MCP_TONE: Readonly<Record<string, BadgeTone>> = { connected: 'success', failed: 'error', 'needs-auth': 'warning' };
+export const MCP_TONE: Readonly<Record<string, BadgeTone>> = { connected: 'ok', failed: 'danger', 'needs-auth': 'attn' };
 export const needsAttention = (s: McpServer): boolean => s.status === 'failed' || s.status === 'needs-auth';
 
 function detail(s: McpServer): string {
@@ -22,7 +23,11 @@ function detail(s: McpServer): string {
   return [s.scope, s.status === 'connected' ? plural(s.toolCount, 'tool') : null, s.serverVersion ? `v${s.serverVersion}` : null].filter(Boolean).join(' · ');
 }
 
-export function McpServers({ sessionId, initial, reload = 0 }: { sessionId: string | null; initial?: McpServer[] | undefined; reload?: number }) {
+/**
+ * `variant="list"` is the chat menu's dialog (cards with buttons). `variant="rows"` is Settings ▸ Connections (ticket 1165): one settings row per server,
+ * the row switch is Turn on / off (`mcp.toggle`) and the row ⋯ holds Reconnect (`mcp.reconnect`).
+ */
+export function McpServers({ sessionId, initial, reload = 0, variant = 'list' }: { sessionId: string | null; initial?: McpServer[] | undefined; reload?: number; variant?: 'list' | 'rows' }) {
   const client = useClient();
   const [servers, setServers] = useState<McpServer[] | null>(initial ?? null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -56,10 +61,42 @@ export function McpServers({ sessionId, initial, reload = 0 }: { sessionId: stri
     }
   };
   // A raw program error (e.g. "Cannot read properties of undefined") is not for the person; the host log keeps it.
-  if (error) return <EmptyState compact icon={Plug} title={MCP.copy.statusFailedTitle} description={MCP.copy.statusFailed} />;
+  if (error) return <EmptyState compact centered icon={Plug} title={MCP.copy.statusFailedTitle} description={MCP.copy.statusFailed} />;
   if (servers === null) return <SkeletonList rows={3} label="Loading MCP servers" />;
-  if (!target) return <EmptyState compact icon={Plug} title="No chat is running" description="Open or start a chat to see its MCP servers." />;
-  if (servers.length === 0) return <EmptyState compact icon={Plug} title={MCP.copy.none} description="Add one with claude mcp add, or in a project's .mcp.json." />;
+  if (!target) return <EmptyState compact centered icon={Plug} title="No chat is running" description="Open or start a chat to see its MCP servers." />;
+  if (servers.length === 0) return <EmptyState compact centered icon={Plug} title={MCP.copy.none} description="Add one with claude mcp add, or in a project's .mcp.json." />;
+  if (variant === 'rows') {
+    return (
+      <ul aria-label="MCP servers" className="flex flex-col">
+        {servers.map((s) => {
+          const off = s.status === 'disabled';
+          const pending = busy === s.name;
+          const help = (
+            <div className="flex flex-col gap-0.5">
+              <p className={s.error ? 'break-words text-danger-text' : 'break-words'} title={detail(s)}>{s.error ? <CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" /> : null}{detail(s)}</p>
+              {MCP.statusHelp[s.status] ? <p>{MCP.statusHelp[s.status]}</p> : null}
+              {s.status === 'connected' && s.toolNames && s.toolNames.length > 0
+                ? <p className="truncate type-code-inline" title={s.toolNames.join(', ')}>{s.toolNames.join(', ')}{s.toolCount > s.toolNames.length ? ', …' : ''}</p> : null}
+            </div>
+          );
+          return (
+            <li key={s.name} data-mcp-server={s.name} data-status={s.status} className="border-b border-border/70 last:border-b-0">
+              <SettingRow label={s.name} legacyHelp={help}>
+                <Badge tone={MCP_TONE[s.status] ?? 'neutral'}>{MCP.statusLabels[s.status] ?? s.status}</Badge>
+                {pending ? <Loader /> : null}
+                <Switch aria-label={`${off ? MCP.copy.enable : MCP.copy.disable} ${s.name}`} checked={!off} disabled={pending} onChange={() => void act(s, off ? 'on' : 'off')} />
+                {off ? null : (
+                  <DropdownMenu label={`${s.name} menu`} align="end"
+                    entries={[{ kind: 'item', id: 'reconnect', label: MCP.copy.reconnect, icon: RefreshCw, disabled: pending, onSelect: () => void act(s, 'reconnect') }]}
+                    trigger={(p) => <IconButton {...p} label={`${s.name}: more`} size="xs" variant="quiet"><Ellipsis aria-hidden /></IconButton>} />
+                )}
+              </SettingRow>
+            </li>
+          );
+        })}
+      </ul>
+    );
+  }
   return (
     <ul aria-label="MCP servers" className="flex flex-col">
       {servers.map((s) => {
@@ -71,17 +108,17 @@ export function McpServers({ sessionId, initial, reload = 0 }: { sessionId: stri
               <BrandIcon id="mcp" size="icon" className="text-muted-foreground" />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium" title={s.name}>{s.name}</p>
-                <p className={s.error ? 'truncate text-xs text-error-foreground' : 'truncate text-xs text-muted-foreground'} title={detail(s)}>{detail(s)}</p>
+                <p className={s.error ? 'truncate text-xs text-danger-text' : 'truncate text-xs text-muted-foreground'} title={detail(s)}>{s.error ? <CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" /> : null}{detail(s)}</p>
               </div>
               <Badge tone={MCP_TONE[s.status] ?? 'neutral'}>{MCP.statusLabels[s.status] ?? s.status}</Badge>
               <div className="flex shrink-0 items-center gap-1">
-                {off ? null : <Button size="xs" variant="outline" disabled={pending} aria-label={`Reconnect ${s.name}`} onClick={() => void act(s, 'reconnect')}>{pending ? <Loader /> : <RefreshCw aria-hidden />}{pending ? MCP.copy.reconnecting : MCP.copy.reconnect}</Button>}
-                <Button size="xs" variant="ghost" disabled={pending} aria-label={`${off ? MCP.copy.enable : MCP.copy.disable} ${s.name}`} onClick={() => void act(s, off ? 'on' : 'off')}><Power aria-hidden />{off ? MCP.copy.enable : MCP.copy.disable}</Button>
+                {off ? null : <Button size="sm" variant="secondary" disabled={pending} aria-label={`Reconnect ${s.name}`} onClick={() => void act(s, 'reconnect')}>{pending ? <Loader /> : <RefreshCw aria-hidden />}{pending ? MCP.copy.reconnecting : MCP.copy.reconnect}</Button>}
+                <Button size="sm" variant="ghost" disabled={pending} aria-label={`${off ? MCP.copy.enable : MCP.copy.disable} ${s.name}`} onClick={() => void act(s, off ? 'on' : 'off')}><Power aria-hidden />{off ? MCP.copy.enable : MCP.copy.disable}</Button>
               </div>
             </div>
             <p className="text-xs text-muted-foreground">{MCP.statusHelp[s.status] ?? ''}</p>
             {s.status === 'connected' && s.toolNames && s.toolNames.length > 0
-              ? <p className="truncate font-mono text-code-inline text-muted-foreground" title={s.toolNames.join(', ')}>{s.toolNames.join(', ')}{s.toolCount > s.toolNames.length ? ', …' : ''}</p> : null}
+              ? <p className="truncate type-code-inline text-muted-foreground" title={s.toolNames.join(', ')}>{s.toolNames.join(', ')}{s.toolCount > s.toolNames.length ? ', …' : ''}</p> : null}
           </li>
         );
       })}

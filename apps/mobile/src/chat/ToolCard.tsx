@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { stepTitle, tail, type DiffLine, type ToolCardData } from '@idx/phone-core';
 import { PHONE_CHAT_V2 } from '@idx/protocol/config';
 import { HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { copyText } from '../screens/ChatParts';
-import { Chevron, T, s } from '../ui';
+import { s } from '../ui';
+import { Chevron, Press, T, TextButton } from '../kit';
 
 const C = PHONE_CHAT_V2.copy;
 
@@ -18,21 +19,19 @@ export function ToolCard({ card }: { card: ToolCardData }) {
   // A failure opens by itself: its last lines are what you came to read.
   const [open, setOpen] = useState(card.state === 'failed');
   const bad = card.state === 'failed';
-  const dot = bad ? c.error : card.state === 'running' ? c['attn-running'] : c['muted-foreground'];
   const word = bad ? C.failed : card.state === 'running' ? C.running : C.done;
   return (
-    <View style={[st.card, { backgroundColor: c.card, borderColor: bad ? c.error : c.separator }]} testID="step">
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${stepTitle(card.name, card.input)}, ${word}`}
-        onPress={() => setOpen((o) => !o)} testID={`tool-${card.id}`} style={({ pressed }) => [st.head, pressed ? s.pressed : null]}>
-        <View style={[st.dot, { backgroundColor: dot }]} />
-        <T style={[TYPE.subhead, s.shrink, { color: bad ? c['error-foreground'] : c.foreground }]} numberOfLines={open ? undefined : 2}>{stepTitle(card.name, card.input)}{bad ? ` · ${C.failed}` : ''}</T>
+    <View style={st.card} testID="step">
+      <Press state={{ expanded: open }} label={`${stepTitle(card.name, card.input)}, ${word}`}
+        onPress={() => setOpen((o) => !o)} testID={`tool-${card.id}`} hitSlop={0} style={st.head}>
+        <T style={[TYPE.subhead, s.shrink, { color: bad ? c['danger-text'] : c['muted-foreground'] }]} numberOfLines={open ? undefined : 1}>{stepTitle(card.name, card.input)}{bad ? ` · ${C.failed}` : ''}</T>
         {card.diff ? (
           <T style={[TYPE.footnote, SEMIBOLD, st.counts]} maxFontSizeMultiplier={1.3}>
-            <T style={{ color: c.success }}>+{card.diff.added}</T>{' '}<T style={{ color: c.error }}>−{card.diff.removed}</T>
+            <T style={{ color: c['ok-text'] }}>+{card.diff.added}</T>{' '}<T style={{ color: c['danger-text'] }}>−{card.diff.removed}</T>
           </T>
         ) : null}
         <Chevron color={c['muted-foreground']} dir={open ? 'up' : 'down'} size={SPACE.md} />
-      </Pressable>
+      </Press>
       {open ? <ToolBody card={card} /> : null}
     </View>
   );
@@ -51,9 +50,7 @@ function ToolBody({ card }: { card: ToolCardData }) {
           {shown.map((l, i) => <DiffRow key={i} l={l} n={i + 1} />)}
         </View>
         {lines.length > PHONE_CHAT_V2.diffMaxLines ? (
-          <Pressable accessibilityRole="button" onPress={() => setAll((a) => !a)} testID="diff-more" hitSlop={SPACE.sm}>
-            <T style={[TYPE.footnote, SEMIBOLD, { color: c.link }]}>{all ? C.showLess : C.showMore(lines.length - shown.length)}</T>
-          </Pressable>
+          <TextButton inline label={all ? C.showLess : C.showMore(lines.length - shown.length)} onPress={() => setAll((a) => !a)} testID="diff-more" />
         ) : null}
       </View>
     );
@@ -67,9 +64,9 @@ function ToolBody({ card }: { card: ToolCardData }) {
         <View style={st.outHead}>
           {out.hidden > 0 ? <T style={[TYPE.footnote, { color: c['well-muted'] }]} testID="output-hidden">{C.earlierLines(out.hidden)}</T> : <View />}
           {out.lines.length > 0 ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={C.copyOutput} onPress={() => void copyText(out.lines.join('\n'))} hitSlop={SPACE.sm} testID="output-copy">
-              <T style={[TYPE.footnote, SEMIBOLD, { color: c.link }]}>{C.copyCode}</T>
-            </Pressable>
+            <Press onPress={() => void copyText(out.lines.join('\n'))} testID="output-copy" label={C.copyOutput} style={{ minHeight: HIT, justifyContent: 'center' }}>
+              <T style={[TYPE.footnote, { color: c.foreground }]}>{C.copyCode}</T>
+            </Press>
           ) : null}
         </View>
         {out.lines.length === 0
@@ -78,7 +75,7 @@ function ToolBody({ card }: { card: ToolCardData }) {
             <View>
               {out.lines.map((l, i) => {
                 const bad = card.state === 'failed' && /\b(error|fail|failed|exception)\b/i.test(l);
-                return <T key={i} style={[TYPE.code, { color: bad ? c['error-foreground'] : c['well-foreground'] }]} selectable testID={bad ? 'output-error' : 'output-line'}>{l || ' '}</T>;
+                return <T key={i} style={[TYPE.code, { color: bad ? c['danger-text'] : c['well-foreground'] }]} selectable testID={bad ? 'output-error' : 'output-line'}>{l || ' '}</T>;
               })}
             </View>
           )}
@@ -90,7 +87,7 @@ function ToolBody({ card }: { card: ToolCardData }) {
 function DiffRow({ l, n }: { l: DiffLine; n: number }) {
   const { c } = useTheme();
   const hunk = l.text.startsWith('@@');
-  const color = l.kind === 'add' ? c.success : l.kind === 'del' ? c.error : c['well-foreground'];
+  const color = l.kind === 'add' ? c['ok-text'] : l.kind === 'del' ? c['danger-text'] : c['well-foreground'];
   const bg = l.kind === 'add' ? c['diff-add'] : l.kind === 'del' ? c['diff-del'] : 'transparent';
   return (
     <View style={[st.diffRow, { backgroundColor: bg }]} testID={`diff-${l.kind}`}>
@@ -101,7 +98,7 @@ function DiffRow({ l, n }: { l: DiffLine; n: number }) {
 }
 
 const st = StyleSheet.create({
-  card: { borderRadius: RADIUS.card, borderWidth: HAIRLINE, overflow: 'hidden' },
+  card: { overflow: 'hidden' },
   head: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT, paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm },
   dot: { width: SPACE.xs * 1.5, height: SPACE.xs * 1.5, borderRadius: SPACE.xs },
   counts: { marginLeft: SPACE.xs },

@@ -1,7 +1,7 @@
 import { SEND_LATENCY } from '#config';
 import { describe, expect, it } from 'vitest';
 import { createFakeHost } from '../test/fakeHost';
-import { makeMessage, makeProfile, makeSession, textPart } from '../test/fixtures';
+import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
 import { createActions } from './actions';
 import { addOutgoing, loadFailedOutgoing, moveOutgoing, patchOutgoing, removeOutgoing, visibleOutgoing, type Outgoing } from './outgoing';
 import { createIdxStore } from './store';
@@ -138,6 +138,40 @@ describe('ticket 663: a New chat\'s first send', () => {
     expect(await actions.retryOutgoing('p1', o!.id)).toEqual({ sent: true });
     expect(store.getState().outgoing['p1']).toBeUndefined();
     expect(store.getState().activeSessionByProject['p1']).toBe('new2');
+  });
+
+  // IDX-1182: the chat view centres the box whenever the chat in front has no bubble; a state with the new chat selected while its
+  // bubble still sat under the draft's key re-centred it for a frame and the box docked twice.
+  it('the draft becomes the chat in one update: no state has the new chat in front while its bubble is still under the draft', async () => {
+    const { store, host, actions } = setup();
+    host.handlers['session.create'] = () => makeSession({ id: 'new1', projectId: 'p1', status: 'idle' });
+    host.handlers['session.send'] = () => undefined;
+    const seen: string[] = [];
+    const off = store.subscribe((s) => {
+      if (s.activeSessionByProject['p1'] === 'new1') seen.push(`${s.outgoing['p1']?.length ?? 0}/${s.draftBecame?.from}>${s.draftBecame?.to}`);
+    });
+    expect(await actions.send({ text: 'one', attachments: [], mode: 'send' })).toEqual({ sent: true });
+    off();
+    expect(seen.length).toBeGreaterThan(0);
+    expect(new Set(seen)).toEqual(new Set(['0/p1>new1']));
+  });
+
+  it('from Home: the new sandbox comes in front with its chat selected and the bubble moved, all in the same update', async () => {
+    const store = createIdxStore('w1', {
+      activeProjectId: null, view: 'chat', profiles: [makeProfile({ id: 'personal', provider: 'claude' })],
+      draft: { ...createIdxStore('w0').getState().draft, profileId: 'personal', mode: 'ask' },
+    });
+    const host = createFakeHost();
+    const actions = createActions(host, store);
+    host.handlers['session.quickStart'] = () => ({ project: makeProject({ id: 'q1', path: '/tmp/q1', name: 'q1' }), session: makeSession({ id: 'new1', projectId: 'q1', status: 'idle' }) });
+    host.handlers['project.open'] = () => makeProject({ id: 'q1', path: '/tmp/q1', name: 'q1' });
+    host.handlers['session.send'] = () => undefined;
+    const seen: string[] = [];
+    const off = store.subscribe((s) => { if (s.activeProjectId === 'q1') seen.push(`${s.activeSessionByProject['q1']}/${s.outgoing['']?.length ?? 0}`); });
+    expect(await actions.send({ text: 'hello', attachments: [], mode: 'send' })).toEqual({ sent: true });
+    off();
+    expect(seen.length).toBeGreaterThan(0);
+    expect(new Set(seen)).toEqual(new Set(['new1/0']));
   });
 });
 

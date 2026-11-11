@@ -3,6 +3,7 @@ import type { ChatRecap } from '@idx/protocol/schemas';
 import { useEffect, useMemo, useState } from 'react';
 import type { Actions } from '../store/actions';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
+import type { HostClient } from '../host/rpc';
 import type { IdxStore } from '../store/store';
 import { useLab, useSimpler } from '../store/labs';
 import { usePutAwayOps } from '../store/putAway';
@@ -14,7 +15,7 @@ import { isBlocker, type TurnInfo } from '../store/turn';
 import { formatAge } from '../lib/format';
 import { usePrefs } from '../theme/prefs';
 import { parkWithUndo } from '../sidebar/park';
-import { Button } from '../ui';
+import { Button, Tooltip } from '../ui';
 import { InlineMarkdown } from './inlineMarkdown';
 import { changedDetail, costHint, handoffMessage, recapLines, recapView, shouldShowRecap } from './recap';
 
@@ -35,6 +36,16 @@ export async function startHandoff(actions: Actions, store: IdxStore, sessionId:
   if (store.getState().draft.profileId !== session.profileId) actions.setDraftProfile(session.profileId, { remember: false });
   const text = handoffMessage(facts, { id: session.id, title: session.title }, texts);
   store.setState((s) => ({ composerPut: { key: session.projectId, text, nonce: (s.composerPut?.nonce ?? 0) + 1 }, composerFocus: s.composerFocus + 1 }));
+}
+
+/** ticket 1183 (UX-55): Start fresh with notes from anywhere: asks the host for the chat's facts, then opens the hand-off draft. */
+export async function startFreshWithNotes(client: HostClient, actions: Actions, store: IdxStore, sessionId: string): Promise<void> {
+  const projectId = store.getState().sessions[sessionId]?.projectId;
+  const [facts, texts] = await Promise.all([
+    client.call('session.recap', { id: sessionId }),
+    client.call('defaults.texts', textsParams(projectId)).catch(() => ({})),
+  ]);
+  await startHandoff(actions, store, sessionId, facts, texts);
 }
 
 /** ticket 737 (Simpler layout): the summary of the latest turn, when nothing was sent after it (the recap shows it instead of its own card). */
@@ -70,33 +81,41 @@ export function RecapCard({ sessionId, summary = null }: { sessionId: string; /*
   const hasMessages = useIdx((s) => (s.messages[sessionId]?.length ?? 0) > 0);
   const lastAt = session ? session.lastActivityAt ?? session.lastEventAt : 0;
   // The idle time when the chat was opened (this component mounts per chat), fixed for the card's life.
-  const [opened] = useState(() => ({ at: Date.now(), lastAt }));
+  // ticket 1183 (UX-21): everything the card holds is tagged with the chat it belongs to. A card whose chat is no longer the one in front
+  // (a switch that kept this instance, a slow answer arriving late) shows nothing, and the new chat starts from its own open time.
+  const [openedFor, setOpenedFor] = useState(() => ({ id: sessionId, at: Date.now(), lastAt }));
+  const opened = openedFor.id === sessionId ? openedFor : { id: sessionId, at: Date.now(), lastAt };
+  useEffect(() => { if (openedFor.id !== sessionId) setOpenedFor(opened); }, [openedFor.id, sessionId, opened]);
   const idleMs = opened.at - opened.lastAt;
-  const [dismissed, setDismissed] = useState(false);
-  const [facts, setFacts] = useState<ChatRecap | null>(null);
+  const [dismissedFor, setDismissedFor] = useState<string | null>(null);
+  const dismissed = dismissedFor === sessionId;
+  const setDismissed = (v: boolean): void => setDismissedFor(v ? sessionId : null);
+  const [factsFor, setFactsFor] = useState<{ id: string; facts: ChatRecap } | null>(null);
+  const facts = factsFor?.id === sessionId ? factsFor.facts : null;
   const turn = useTurn(sessionId);
   const lab = useLab(REOPEN_COST.labId);
   // ticket 737 (Simpler layout): one card for where the chat stands: the recap (opened after idle) and the latest end-of-turn summary; the cost line needs no switch.
   const simpler = useSimpler();
   const putAway = usePutAwayOps();
   const [summaryGone, setSummaryGone] = useState<string | null>(null);
-  const show = !dismissed && session !== undefined && lastAt === opened.lastAt
+  // ticket 1183 (UX-56): a chat that stopped with an error has ONE failure card (the error card at the end of the transcript, with Start fresh / Retry): no second card.
+  const show = !dismissed && session !== undefined && session.status !== 'error' && lastAt === opened.lastAt
     && shouldShowRecap({ on, minutes, idleAtOpenMs: idleMs, working: session.status === 'working', hasMessages });
   const turnSummary = simpler && !dismissed && summary && summary.id !== summaryGone && session?.status !== 'working' ? summary : null;
   useEffect(() => {
     if (!show || facts) return;
     let live = true;
-    client.call('session.recap', { id: sessionId }).then((f) => { if (live) setFacts(f); }, () => undefined);
+    client.call('session.recap', { id: sessionId }).then((f) => { if (live && f?.sessionId === sessionId) setFactsFor({ id: sessionId, facts: f }); }, () => undefined);
     return () => { live = false; };
   }, [show, facts, client, sessionId]);
   const view = useMemo(() => (facts ? recapView(facts) : null), [facts]);
   if (turnSummary && !(show && facts && view && session)) {
     return (
-      <section aria-label={END_OF_TURN.copy.title} data-recap-card={sessionId} data-recap-summary-only className="transcript-card border-border bg-card">
+      <section aria-label={END_OF_TURN.copy.title} data-recap-card={sessionId} data-recap-summary-only className="transcript-card bg-card">
         <div className="flex flex-col gap-2 px-3 py-2.5">
           <div className="flex items-center gap-2">
-            <h3 className="flex-1 text-xs font-medium text-foreground">{END_OF_TURN.copy.title}</h3>
-            <Button size="xs" variant="ghost-muted" data-recap-action="hide-summary" onClick={() => setSummaryGone(turnSummary.id)}>{RECAP.copy.continue}</Button>
+            <h3 className="flex-1 group-label text-foreground">{END_OF_TURN.copy.title}</h3>
+            <Button size="sm" variant="quiet" data-recap-action="hide-summary" onClick={() => setSummaryGone(turnSummary.id)}>{RECAP.copy.continue}</Button>
           </div>
           <TurnSummaryParts summary={turnSummary.summary} />
         </div>
@@ -114,17 +133,17 @@ export function RecapCard({ sessionId, summary = null }: { sessionId: string; /*
   });
   if (rows.length === 0) rows.push({ id: 'last-reply', label: C.lastReply, text: C.noReply });
   const fresh = (
-    <Button key="fresh" size="sm" variant={freshFirst ? 'primary' : 'outline'} data-recap-action="fresh" title={C.freshHelp}
-      onClick={() => { setDismissed(true); void client.call('defaults.texts', textsParams(store.getState().sessions[sessionId]?.projectId)).catch(() => ({})).then((texts) => startHandoff(actions, store, sessionId, facts, texts)); }}>{C.fresh}</Button>
+    <Tooltip label={C.freshHelp}><Button key="fresh" size="sm" variant={freshFirst ? 'primary' : 'secondary'} data-recap-action="fresh" 
+ onClick={() => { setDismissed(true); void client.call('defaults.texts', textsParams(store.getState().sessions[sessionId]?.projectId)).catch(() => ({})).then((texts) => startHandoff(actions, store, sessionId, facts, texts)); }}>{C.fresh}</Button></Tooltip>
   );
   const cont = (
-    <Button key="continue" size="sm" variant={freshFirst ? 'outline' : 'primary'} data-recap-action="continue" title={C.continueHelp}
-      onClick={() => { setDismissed(true); actions.focusComposer(); }}>{C.continue}</Button>
+    <Tooltip label={C.continueHelp}><Button key="continue" size="sm" variant={freshFirst ? 'secondary' : 'primary'} data-recap-action="continue" 
+ onClick={() => { setDismissed(true); actions.focusComposer(); }}>{C.continue}</Button></Tooltip>
   );
   return (
-    <section aria-label={C.title} data-recap-card={sessionId} data-recap-fresh-primary={freshFirst || undefined} className="transcript-card border-border bg-card">
+    <section aria-label={C.title} data-recap-card={sessionId} data-recap-fresh-primary={freshFirst || undefined} className="transcript-card bg-card">
       <div className="flex flex-col gap-2 px-3 py-2.5">
-        <h3 className="text-xs font-medium text-foreground">{C.title}</h3>
+        <h3 className="group-label text-foreground">{C.title}</h3>
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
           {rows.map((row) => (
             <div key={row.id} data-recap-row={row.id} className="contents">
@@ -140,7 +159,7 @@ export function RecapCard({ sessionId, summary = null }: { sessionId: string; /*
         {hint?.known ? <p data-recap-cost="known" className="text-xs text-muted-foreground">{hint.line}{freshFirst ? ` ${REOPEN_COST.copy.bigNote}` : ''}</p> : null}
         <div className="flex flex-wrap items-center gap-2">
           {freshFirst ? [fresh, cont] : [cont, fresh]}
-          <Button size="sm" variant="ghost-muted" data-recap-action="done" title={simpler ? PUT_AWAY.copy.rowHint : C.doneHelp}
+          <Button size="sm" variant="quiet" data-recap-action="done" title={simpler ? PUT_AWAY.copy.rowHint : C.doneHelp}
             onClick={() => { setDismissed(true); if (simpler) putAway.at(session.id, null); else parkWithUndo(session); }}>{simpler ? PUT_AWAY.copy.menu : C.done}</Button>
         </div>
       </div>

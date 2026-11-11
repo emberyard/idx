@@ -43,6 +43,8 @@ export function makeSessionEnv(opts: {
   grok?: boolean;
   /** IDX-459: also register this Cursor driver (the real CursorAcpDriver over the fake cursor-agent). */
   cursor?: DriverRegistry['cursor'];
+  /** IDX-1167: also register this Codex driver (the real CodexDriver over the fake app-server). */
+  codex?: DriverRegistry['codex'];
   /** IDX-552: also register this Grok driver (the real GrokDriver over a fake CLI). */
   grokDriver?: DriverRegistry['grok'];
   /** IDX-157 */
@@ -61,6 +63,8 @@ export function makeSessionEnv(opts: {
   memory?: SessionServiceDeps['memory'];
   /** IDX-827: remember what each CLI was last used with (a real store over the test db), and the account's model list. */
   lastUsed?: boolean; accountModels?: SessionServiceDeps['accountModels'];
+  /** IDX-1166 lane C: the ship state the review reads (fix count, ship hold). */
+  ship?: SessionServiceDeps['ship'];
 } = {}): SessionEnv {
   const env = makeTestEnv();
   const made: FakeDriver[] = [];
@@ -81,6 +85,7 @@ export function makeSessionEnv(opts: {
       made.push(d);
       return d;
     } } : {}),
+    ...(opts.codex ? { codex: opts.codex } : {}),
     ...(opts.grokDriver ? { grok: opts.grokDriver } : {}),
     ...(opts.grok ? { grok: (sessionId: string) => {
       const d = new FakeDriver(sessionId, { kind: 'grok', autoReply: false, now: env.deps.now, queuesMidTurn: true, ...(opts.holdPrefix ? { holdPrefix: opts.holdPrefix } : {}) });
@@ -106,6 +111,7 @@ export function makeSessionEnv(opts: {
     ...(opts.memory ? { memory: opts.memory } : {}),
     ...(opts.lastUsed ? { lastUsed: new LastUsedStore(env.deps.db) } : {}),
     ...(opts.accountModels ? { accountModels: opts.accountModels } : {}),
+    ...(opts.ship ? { ship: opts.ship } : {}),
   });
   const project = projects.create({ path: env.root });
   return {

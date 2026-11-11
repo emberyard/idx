@@ -2,7 +2,7 @@ import { keysFor } from '#config';
 import { formatShortcut } from '../lib/format';
 import { ChevronDown, ChevronUp, X } from 'lucide-react';
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { IconButton, Input, Tooltip } from '../ui';
+import { Card, IconButton, Input, Tooltip } from '../ui';
 import { findRanges, paintMatches } from './find';
 
 /**
@@ -31,9 +31,9 @@ export function FindBar({ scope, version, onClose }: { scope: RefObject<HTMLElem
   useEffect(() => () => paintMatches([], undefined), []);
   const step = (d: 1 | -1) => { if (n > 0) { setAt((index + d + n) % n); setGo((g) => g + 1); } };
   return (
-    <div role="search" aria-label="Find in transcript" data-find-ignore
-      className="absolute right-3 top-2 z-20 flex items-center gap-1 rounded-lg border border-border bg-popover p-1 shadow-none">
-      <Input ref={box} type="search" aria-label="Find in transcript" placeholder="Find" value={query} className="h-control-sm w-find-input text-sm"
+    <Card variant="raised" padded={false} role="search" aria-label="Find in transcript" data-find-ignore
+      className="absolute right-3 top-2 z-20 flex items-center gap-1 p-1 shadow-menu">
+      <Input ref={box} type="search" aria-label="Find in transcript" placeholder="Find" value={query} size="sm" className="w-find-input"
         onChange={(e) => { setQuery(e.target.value); setAt(0); setGo((g) => g + 1); }}
         onKeyDown={(e) => {
           if (e.key === 'Enter') { e.preventDefault(); step(e.shiftKey ? -1 : 1); }
@@ -42,9 +42,9 @@ export function FindBar({ scope, version, onClose }: { scope: RefObject<HTMLElem
       <span role="status" className="min-w-find-count px-1 text-center text-xs tabular-nums text-muted-foreground">
         {query.trim() ? (n === 0 ? 'No matches' : `${index + 1} of ${n}`) : ''}
       </span>
-      <Tooltip label="Previous match" keys={keysFor('find.prev')}><IconButton label="Previous match" size="xs" variant="ghost-muted" disabled={n === 0} onClick={() => step(-1)}><ChevronUp /></IconButton></Tooltip>
-      <Tooltip label="Next match" keys={keysFor('find.next')}><IconButton label="Next match" size="xs" variant="ghost-muted" disabled={n === 0} onClick={() => step(1)}><ChevronDown /></IconButton></Tooltip>
-      <IconButton label={`Close find (${formatShortcut(keysFor('transcript.find'))} reopens)`} size="xs" variant="ghost-muted" onClick={onClose}><X /></IconButton>
-    </div>
+      <Tooltip label="Previous match" keys={keysFor('find.prev')}><IconButton label="Previous match" size="xs" variant="quiet" disabled={n === 0} onClick={() => step(-1)}><ChevronUp /></IconButton></Tooltip>
+      <Tooltip label="Next match" keys={keysFor('find.next')}><IconButton label="Next match" size="xs" variant="quiet" disabled={n === 0} onClick={() => step(1)}><ChevronDown /></IconButton></Tooltip>
+      <IconButton label={`Close find (${formatShortcut(keysFor('transcript.find'))} reopens)`} size="xs" variant="quiet" onClick={onClose}><X /></IconButton>
+    </Card>
   );
 }

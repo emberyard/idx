@@ -1,0 +1,223 @@
+{
+  "why": "IDX-1188: a test that lives in one package but reads the files of another (a lint over source text, a fixture, a manifest). The quick route tests only the packages a pull request touches, so such a test never ran when only the scanned package changed (IDX-1166: constantsLint scans host, a host-only change merged green and broke dev). `scans` = repo paths the test reads (a path ending in / is a directory prefix). scripts/classify-changes.mjs adds the test to the quick route when a changed file is under one of them and the test's own package is not already being tested. packages/protocol/test/guard-map.test.ts fails when a test reads another package and is in neither list.",
+  "guards": [
+    {
+      "test": "apps/renderer/src/lib/constantsLint.test.ts",
+      "scans": [
+        "apps/desktop/src/",
+        "apps/host/src/"
+      ]
+    },
+    {
+      "test": "apps/renderer/src/keys/noHardcodedKeys.test.ts",
+      "scans": [
+        "apps/desktop/src/"
+      ]
+    },
+    {
+      "test": "apps/renderer/src/lib/tokenGuard.test.ts",
+      "scans": [
+        "apps/phone/",
+        "apps/mobile/src/"
+      ]
+    },
+    {
+      "test": "apps/renderer/src/lib/typeGuard.test.ts",
+      "scans": [
+        "apps/phone/",
+        "apps/mobile/src/"
+      ]
+    },
+    {
+      "test": "apps/renderer/src/accounts/capabilities.test.tsx",
+      "scans": [
+        "apps/desktop/src/",
+        "apps/host/src/"
+      ]
+    },
+    {
+      "test": "apps/renderer/src/composer/latestModels.test.tsx",
+      "scans": [
+        "packages/adapter-cursor/src/fixtures/"
+      ]
+    },
+    {
+      "test": "apps/host/test/accounts-polish.test.ts",
+      "scans": [
+        "packages/adapter-claude/test/fixtures/"
+      ]
+    },
+    {
+      "test": "apps/host/test/antigravity.test.ts",
+      "scans": [
+        "packages/adapter-gemini/src/",
+        "apps/renderer/src/antigravity/"
+      ]
+    },
+    {
+      "test": "apps/host/test/accounts.test.ts",
+      "scans": [
+        "apps/desktop/src/",
+        "apps/renderer/src/",
+        "packages/adapter-claude/src/",
+        "packages/adapter-gemini/src/",
+        "packages/protocol/src/",
+        "packages/salvage/"
+      ]
+    },
+    {
+      "test": "apps/desktop/src/main/packaging.test.ts",
+      "scans": [
+        "packages/adapter-claude/src/options.ts"
+      ]
+    },
+    {
+      "test": "apps/desktop/src/notices/notices.test.ts",
+      "scans": [
+        "**/package.json",
+        "apps/renderer/src/assets/"
+      ]
+    },
+    {
+      "test": "packages/phone-core/test/contract.test.ts",
+      "scans": [
+        "packages/protocol/fixtures/host/"
+      ]
+    },
+    {
+      "test": "packages/protocol/test/personal-strings.test.ts",
+      "scans": [
+        "apps/",
+        "packages/"
+      ]
+    },
+    {
+      "test": "packages/protocol/test/appearance-checks.test.ts",
+      "scans": [
+        "apps/renderer/",
+        "apps/phone/",
+        "packages/tokens/"
+      ]
+    },
+    {
+      "test": "packages/protocol/test/changelog.test.ts",
+      "scans": [
+        "apps/desktop/package.json"
+      ]
+    },
+    {
+      "test": "packages/protocol/test/compat.test.ts",
+      "scans": [
+        "apps/mobile/app.json",
+        "apps/mobile/src/appInfo.ts"
+      ]
+    },
+    {
+      "test": "packages/protocol/test/release-script.test.ts",
+      "scans": [
+        "**/package.json",
+        "README.md"
+      ]
+    },
+    {
+      "test": "packages/protocol/test/release-switches.test.ts",
+      "scans": [
+        "apps/mobile/",
+        "package.json"
+      ]
+    },
+    {
+      "test": "packages/protocol/test/ci-classify.test.ts",
+      "scans": [
+        "apps/desktop/src/main/",
+        "apps/desktop/src/notices/"
+      ]
+    },
+    {
+      "test": "packages/protocol/test/guard-map.test.ts",
+      "scans": [
+        "apps/",
+        "packages/"
+      ]
+    },
+    {
+      "test": "apps/renderer/src/ui/kitGuard.test.ts",
+      "scans": [
+        "scripts/lint/"
+      ]
+    },
+    {
+      "test": "apps/phone/src/kit/kitGuard.test.ts",
+      "scans": [
+        "scripts/lint/"
+      ]
+    },
+    {
+      "test": "apps/renderer/src/ui/kitContract.test.tsx",
+      "scans": [
+        "packages/tokens/src/"
+      ]
+    },
+    {
+      "test": "apps/renderer/src/ellipsisGlyph.test.ts",
+      "scans": [
+        "apps/desktop/src/",
+        "apps/phone/src/",
+        "apps/mobile/src/",
+        "packages/protocol/src/",
+        "packages/adapter-codex/src/",
+        "packages/adapter-gemini/src/"
+      ]
+    },
+    {
+      "test": "apps/renderer/src/lib/decorationGuard.test.ts",
+      "scans": [
+        "apps/phone/src/"
+      ]
+    },
+    {
+      "test": "packages/protocol/test/config-plain-node.test.ts",
+      "scans": [
+        "apps/desktop/package.json",
+        "apps/desktop/scripts/",
+        "apps/desktop/electron-builder.ts"
+      ]
+    },
+    {
+      "test": "apps/renderer/src/composer/bypassAsksSource.test.ts",
+      "scans": [
+        "apps/phone/src/",
+        "apps/mobile/src/",
+        "packages/protocol/src/config-bypass.ts"
+      ]
+    },
+    {
+      "test": "apps/host/test/answer-paths-guard.test.ts",
+      "scans": [
+        "apps/",
+        "packages/"
+      ]
+    }
+  ],
+  "notGuards": {
+    "apps/desktop/src/main/obs/obs.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
+    "apps/host/test/bypass-notifier.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
+    "apps/host/test/faults/cli-faults.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
+    "apps/host/test/headless.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
+    "apps/host/test/share-setup.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
+    "apps/host/test/working-rules-drivers.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
+    "apps/renderer/src/composer/modePlaces.test.tsx": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
+    "apps/renderer/src/glossary.test.ts": "Reads its own package only; also an appearance check (scripts/ci/appearance-checks.json), not part of the blocking run.",
+    "apps/renderer/src/lib/tokenContrast.test.ts": "Reads its own package's source and @idx/tokens through the import graph; no other package's files.",
+    "packages/adapter-cursor/src/cursor-driver.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
+    "packages/adapter-cursor/src/cursor-map.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
+    "packages/adapter-dsh/src/dsh.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
+    "packages/adapter-gemini/src/agy-stream-driver.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
+    "packages/adapter-kimi/src/kimi-driver.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
+    "packages/adapter-opencode/src/opencode-driver.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
+    "packages/protocol/test/compat-fixtures.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
+    "packages/protocol/test/live-ports.test.ts": "Reads scripts/ only; a change under scripts/ is never a package-only change, so it takes the full lane.",
+    "packages/protocol/test/live-suites.test.ts": "Reads scripts/ only; a change under scripts/ is never a package-only change, so it takes the full lane.",
+    "packages/protocol/test/observability.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11)."
+  }
+}

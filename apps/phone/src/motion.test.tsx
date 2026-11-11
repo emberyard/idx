@@ -39,18 +39,22 @@ describe('no loader left on for ever', () => {
 });
 
 describe('one motion language (docs/design/motion-language.md)', () => {
-  it('every repeating mark uses the shared periods, never a literal one', () => {
+  it('the only repeating mark is the live line, on the shared period, never a literal one', () => {
     const literal = css.match(/animation:\s*pulse\s+[\d.]+m?s/g) ?? [];
     expect(literal).toEqual([]);
-    expect(css).toMatch(/\.dot-working \{[^}]*var\(--idx-motion-pulse-period\)/);
-    expect(css).toMatch(/\.skeleton-row i \{[^}]*var\(--idx-motion-skeleton-period\)/);
+    const looping = css.match(/animation:[^;{]*infinite/g) ?? [];
+    expect(looping).toEqual(['animation: pulse var(--idx-motion-pulse-period) ease-in-out infinite']);
+    expect(css).toMatch(/\.pulse \{[^}]*var\(--idx-motion-pulse-period\)/);
+    expect(css).not.toMatch(/\.dot-working \{[^}]*animation/);
+    expect(css).not.toMatch(/\.skeleton-row i \{[^}]*animation/);
   });
-  it('reduced motion: working marks breathe slowly instead of freezing, and the hold-to-allow fill keeps its real time', () => {
-    const block = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
-    expect(block).toMatch(/\.dot-working, \.pulse, \.mac-dot-wait, \.skeleton-row i \{ animation: pulse var\(--idx-motion-loader-breathe\)/);
+  it('reduced motion turns every animation off, and the hold-to-allow fill keeps its real time', () => {
+    const block = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'), css.indexOf(':root:not([data-conn="online"])'));
+    expect(block).toMatch(/animation: none !important/);
+    expect(block).not.toMatch(/infinite/);
     expect(block).toMatch(/\.btn-hold\.is-holding \.hold-fill \{ transition: transform var\(--hold-ms\) linear !important; \}/);
   });
   it('while the Mac is not connected a working dot is still (the last known status is not shown as live)', () => {
-    expect(css).toMatch(/:root:not\(\[data-conn="online"\]\) :is\(\.dot-working, \.pulse\) \{ animation: none !important;/);
+    expect(css).toMatch(/:root:not\(\[data-conn="online"\]\) :is\(\.dot-working, \.pulse, \.loader\) \{ animation: none !important;/);
   });
 });

@@ -8,7 +8,7 @@ import { UsageTimeline, UsageTimelineParams } from '../usage-timeline.js';
 import { ReleaseEventKind, TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary, TimeSummaryParams } from '../time-ledger.js';
 import {
   RunningProcesses, ReleaseResult, HostInfo,
-  Attention, Bounds, ClaudeCheck, ClaudeDefaults, CursorCheck, KimiCheck, OpenCodeCheck, DshCheck, PhoneState, PhoneFolder, PhonePairing, PhoneRemoteStatus, PhoneAlerts, PhoneAlertKinds, PhoneFcmAlerts, PhoneFcmSubscription, PhoneUsage, PhonePushChannel, TerminalChat, McpServer, ConnectionsOverview, ContextMap, CliLoaded, HostSettings, WorkingRulesState, LayeredDefaultsState, ChatRules, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck, GrokCheck,
+  Attention, Bounds, ClaudeCheck, ClaudeDefaults, CursorCheck, CodexCheck, CodexSafety, KimiCheck, OpenCodeCheck, DshCheck, PhoneState, PhoneFolder, PhonePairing, PhoneRemoteStatus, PhoneAlerts, PhoneAlertKinds, PhoneFcmAlerts, PhoneFcmSubscription, PhoneUsage, PhonePushChannel, TerminalChat, McpServer, ConnectionsOverview, ContextMap, CliLoaded, HostSettings, WorkingRulesState, LayeredDefaultsState, ChatRules, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck, GrokCheck,
   IntelPreview, IntelRemoveResult, Account, AccountConfig, AccountFolderState, AccountSharing, FolderValidation, AccountInfo, RetiredFolder, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, UsageSample, UsageRecheckRow, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
 } from './entities.js';
 import { yantraImportMethods } from './yantra-import.js';
@@ -22,6 +22,7 @@ import { FoundConfigSchema, FoundListResult } from './found-folder.js';
 import { BgAgentsResult, BgPeekResult } from './bg-agents.js';
 import { CompareListResult, CompareRun, CompareStartParams } from './compare.js';
 import { ChatTicket, JiraIssue, JiraStatus, PrInfo } from './jira-links.js';
+import { CommitPlan, GitCommitParams, GitStatus, PrChecksResult, PrCreateParams, PrPlan, ReviewCommentParams, ReviewComment, ReviewGetResult, SessionChangesParams, SessionChangesResult } from './review.js';
 import { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot } from './safety.js';
 import { CliBridgeCallParams, CliBridgeCallResult, CliBridgeState, CliBridgeUndoParams } from './cli-bridge.js';
 import { LabsSetParams, LabsSnapshot, RollbackLosses, RollbackLossesParams } from './labs.js';
@@ -30,7 +31,7 @@ import { ChatTimeline, HealthSummary, HealthSummaryParams } from './health.js';
 import { Annotation, AnnotateAddParams, AnnotateListParams, AnnotateRemoveParams, AnnotateResolveParams } from './annotation.js';
 import { Lesson, LessonAddParams, LessonCheckParams, LessonConflict, LessonContextParams, LessonContextResult, LessonSearchParams, LessonSetStatusParams, LessonUpdateParams } from './lessons.js';
 import { OutsideChat, OutsideCli, OutsideList, OutsidePreview, OutsideRef } from './outside.js';
-import { RecallHit, RecallRead, RecallReadParams, RecallSearchParams, RecallStatus } from './recall.js';
+import { RecallHit, RecallRead, RecallReadParams, RecallRecentParams, RecallSearchParams, RecallStatus } from './recall.js';
 import { ChatRecap, ChatResult, ChatResultParams, ChatResultsParams, ChatSuggestion, MergedChat, SuggestParams } from './recap.js';
 import { ContextAppendParams, ContextEntry, ContextReadParams, ContextRecord, ContextUpdateParams, ForkLinks, ForkPack } from './context.js';
 import { ContextChangesView } from './context-changes.js';
@@ -52,7 +53,7 @@ export const SessionSearchHit = z.object({
   /** IDX-700: every match inside `snippet` as [start, length] (the index highlights all of them). */
   matches: z.array(z.tuple([z.number().int().nonnegative(), z.number().int().positive()])).default([]),
   /** IDX-700: the CLI of the chat (the ⌘K row shows its mark). */
-  cli: z.enum(['claude', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh', 'shell']).default('claude'),
+  cli: z.enum(['claude', 'codex', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh', 'shell']).default('claude'),
   /** IDX-716: the hit is in a chat started elsewhere (not an IDX chat): `sessionId` / `messageId` are index keys, open it through `outside.*`. */
   outside: z.object({ cli: OutsideCli, nativeId: Id, title: z.string() }).optional(),
 });
@@ -273,6 +274,13 @@ const HostHelloResult = z.object({
   phoneMin: z.string().nullable().default(null),
   phoneLatest: z.string().nullable().default(null),
 });
+
+/** ticket 1165: one waiting scheduled job and the chat that holds it (`scheduledJobs` in `scheduled.ts` works the list out). */
+export const ScheduledJobWire = z.object({
+  key: z.string(), kind: z.enum(['cron', 'wakeup']), jobId: z.string().nullable(), prompt: z.string(), recurring: z.boolean(), cron: z.string().nullable(), createdAt: z.number(), nextAt: z.number().nullable(),
+});
+export const ScheduleListResult = z.object({ items: z.array(z.object({ sessionId: z.string(), projectId: z.string(), job: ScheduledJobWire })) });
+export type ScheduleListResult = z.infer<typeof ScheduleListResult>;
 
 export const methods = {
   'host.ping': { params: Empty, result: z.object({ pong: z.literal(true), ts: Timestamp }) },
@@ -664,6 +672,8 @@ export const methods = {
    * index and reads every store again. Nothing here writes to a CLI's files.
    */
   'recall.search': { params: RecallSearchParams, result: z.array(RecallHit) },
+  /** IDX-1165: the same chats newest first with no query (the Projects page's Past chats tab), paged by `before`. */
+  'recall.recent': { params: RecallRecentParams, result: z.array(RecallHit) },
   'recall.read': { params: RecallReadParams, result: RecallRead },
   'recall.status': { params: z.object({}), result: RecallStatus },
   'recall.rebuild': { params: z.object({}), result: RecallStatus },
@@ -698,6 +708,11 @@ export const methods = {
       mode: PermissionMode.optional(),
       /** IDX-234: the reply to an MCP elicitation (decision allow = accept, deny = decline; `cancel` closes it unanswered). */
       elicitation: ElicitationAnswer.optional(),
+      /** IDX-1183: where the answer came from, for the quiet decision line in the transcript. Set by the host for a phone and for another chat (Act for me); absent = this Mac. */
+      via: z.enum(['mac', 'phone', 'agent']).optional(),
+      /** IDX-1185: set by the phone gateway from the paired device, never trusted from the client. */
+      phoneName: z.string().min(1).max(60).optional(),
+      phonePath: z.enum(['tailscale', 'lan']).optional(),
     }),
     result: Permission,
   },
@@ -746,9 +761,58 @@ export const methods = {
    * pre-turn content. Conflict when the file changed since the turn; NotFound for an unknown turn, path or hunk.
    */
   'session.revert': {
-    params: z.object({ sessionId: Id, messageId: Id, path: z.string().min(1), hunk: z.number().int().nonnegative().optional() }),
-    result: z.object({ path: z.string(), reverted: z.enum(['file', 'hunk']) }),
+    params: z.object({
+      sessionId: Id, messageId: Id, path: z.string().min(1), hunk: z.number().int().nonnegative().optional(),
+      /** IDX-1166: `turn` (default) = against the turn's copies; `commit` = against HEAD in the chat's folder (`messageId` is then ignored: pass the latest turn's). */
+      scope: z.enum(['turn', 'commit']).optional(),
+      /** IDX-1166: the hunk's `FileDiff.hunkHashes` entry; refused (Conflict) when the diff changed since the owner saw it. */
+      hunkHash: z.string().min(1).optional(),
+    }),
+    result: z.object({
+      path: z.string(), reverted: z.enum(['file', 'hunk']),
+      /** IDX-1166: pass to `session.revertUndo` to put back the bytes this revert replaced. */
+      undoToken: z.string().min(1).optional(),
+    }),
   },
+  /** IDX-1166: "Undo revert": puts back what a revert replaced, only while the file still equals what the revert wrote (else Conflict). */
+  'session.revertUndo': { params: z.object({ sessionId: Id, undoToken: z.string().min(1) }), result: z.object({ path: z.string() }) },
+  /**
+   * IDX-1166: the files of one scope of the Changes view. `turn` = the per-turn copies (else the shadow store); `commit` = git in the chat's folder
+   * against HEAD; `chat` = the shadow store from before the chat's first turn to now. A scope that cannot be shown answers `unavailable` with the reason.
+   */
+  'session.changes': { params: SessionChangesParams, result: SessionChangesResult },
+  /** IDX-1166: the owner's review of this chat: accepted marks, comment drafts, the note waiting for the next message, fix sends, the ship hold. */
+  'review.get': { params: z.object({ sessionId: Id }), result: ReviewGetResult },
+  /** IDX-1166: mark a file or one hunk reviewed (`on: false` removes the mark). Touches no git and no file. */
+  'review.accept': { params: z.object({ sessionId: Id, path: z.string().min(1), hunkHash: z.string().min(1).optional(), on: z.boolean() }), result: Empty },
+  /** IDX-1166: add, edit, delete, resolve or reopen a line comment. Nothing is sent. Answers the comment. */
+  'review.comment': { params: ReviewCommentParams, result: ReviewComment },
+  /** IDX-1166: send drafts to the agent as ONE message (text = `REVIEW.copy.commentsMessage`, plus a `review_comments` part). */
+  'review.sendComments': { params: z.object({ sessionId: Id, ids: z.array(Id).min(1).max(200), delivery: z.enum(['queue', 'now']).optional() }), result: z.object({ messageId: Id }) },
+  /** IDX-1166: branch, upstream, ahead/behind, dirty count and last commit of the chat's folder (the ship bar). `repo: false` = not a git folder. */
+  'git.status': { params: z.object({ sessionId: Id }), result: GitStatus },
+  /** IDX-1166: what the Commit sheet shows: files with ticks, the secret check, the drafted message, the branch rule. Changes nothing. */
+  'git.commitPlan': { params: z.object({ sessionId: Id }), result: CommitPlan },
+  /** IDX-1166: commit only `paths` (optionally on a new branch). Refused without `confirmProtected` on a protected branch and without `secretsReviewed` with findings. */
+  'git.commit': { params: GitCommitParams, result: z.object({ sha: z.string(), branch: z.string() }) },
+  /** IDX-1166: "Undo commit" (`reset --soft HEAD~1`), only while HEAD is `sha` and it is not pushed. */
+  'git.undoCommit': { params: z.object({ sessionId: Id, sha: z.string().min(7).max(64) }), result: Empty },
+  /** IDX-1166: rename the chat copy's branch before its first push. */
+  'git.renameBranch': { params: z.object({ sessionId: Id, name: z.string().min(1).max(200) }), result: z.object({ branch: z.string() }) },
+  /** IDX-1166: what the Ship sheet shows (remote, visibility, base, commits, drafted title and body). Changes nothing. */
+  'pr.plan': { params: z.object({ sessionId: Id }), result: PrPlan },
+  /** IDX-1166: push the branch and open the pull request (two exact commands, shown to the owner first). */
+  'pr.create': { params: PrCreateParams, result: PrInfo },
+  /** IDX-1166: the PR and its checks as last polled; null = no PR. */
+  'pr.checks': { params: z.object({ sessionId: Id }), result: PrChecksResult.nullable() },
+  /** IDX-1166: exactly what the agent will be told about the failing checks (`REVIEW.copy.failureReport`). */
+  'pr.failureReport': { params: z.object({ sessionId: Id }), result: z.object({ text: z.string(), failing: z.number().int().nonnegative() }) },
+  /** IDX-1166: send the failure report to the agent as one message; sets the ship hold and counts the send. */
+  'pr.sendFailure': { params: z.object({ sessionId: Id, /** IDX-1166 lane C: the owner answered "The agent has tried 3 times on this PR. Send again?" (needed from the 3rd send). */ confirmThird: z.boolean().optional(), /** IDX-1183: ids of draft review comments to send in the same message (one send for everything waiting). */ withComments: z.array(Id).optional() }), result: z.object({ messageId: Id }) },
+  /** IDX-1166: `gh run rerun <id> --failed` for the failing checks (spends GitHub Actions minutes; asked first). */
+  'pr.rerunFailed': { params: z.object({ sessionId: Id }), result: Empty },
+  /** IDX-1166: "Let the agent push": `on: true` holds the agent's own push and PR writes (also in Bypass), `false` lets them through. */
+  'pr.shipHold': { params: z.object({ sessionId: Id, on: z.boolean() }), result: Empty },
   /**
    * IDX addition (audit Later): MCP servers as a running Claude session sees them (they come from the user's Claude
    * Code config). The given session when it runs, else any running Claude session; `sessionId` null = none runs.
@@ -916,6 +980,15 @@ export const methods = {
   'claude.check': { params: z.object({ ignoreSetting: z.boolean().optional() }), result: ClaudeCheck },
   /** IDX-38: Gemini pre-flight; `profileId` picks whose env (GEMINI_API_KEY) counts, default the first Gemini profile. */
   /** IDX-459: Cursor pre-flight (found? signed in?). Runs `cursor-agent --version` and `status`; never a login. */
+  /** IDX-1167: Codex pre-flight (found? version? signed in?). Runs `codex --version` and `codex login status`; never a login. */
+  'codex.check': { params: z.object({ ignoreSetting: z.boolean().optional(), profileId: z.string().optional() }), result: CodexCheck },
+  /** IDX-1167: what the Codex gate allows now (switch, live check, allow rules, MCP tools). Read only; starts nothing. */
+  'codex.safety': { params: z.object({}), result: CodexSafety },
+  /**
+   * IDX-1167: THE OWNER'S LIVE CHECK. Records `codexVerified` only when the named Ask first Codex chat really had a write raise an IDX approval,
+   * the installed build is at or above the minimum, and no allow rule or MCP tool is in the way. Runs no Codex and sends no prompt itself.
+   */
+  'codex.verify': { params: z.object({ sessionId: Id }), result: CodexSafety },
   /** IDX-969: Kimi pre-flight (found? signed in?). Runs `kimi --version`; never a login. */
   'kimi.check': { params: z.object({ ignoreSetting: z.boolean().optional(), profileId: z.string().optional() }), result: KimiCheck },
   /** IDX-970: OpenCode pre-flight (found? signed in?). Runs `opencode --version`; never a login. */
@@ -1012,6 +1085,8 @@ export const methods = {
   'usage.activity': { params: ActivityQuery, result: ActivityResult },
   /** IDX-972: the same rows (no row limit) written as CSV or JSON to the Downloads folder; the first lines say the filter and what the numbers cover. */
   'usage.activityExport': { params: ActivityExportParams, result: z.object({ path: z.string(), rows: z.number().int().nonnegative() }) },
+  /** ticket 1165 (wave 4): the jobs (/loop, CronCreate, ScheduleWakeup) waiting in the running chats' CLIs, soonest first. Read from each chat's own tool calls; nothing is guessed. */
+  'schedule.list': { params: Empty, result: ScheduleListResult },
   /** IDX-732: the time ledger's state (recording follows `usageTracking`), how many spans it holds, the idle limit. */
   'time.status': { params: Empty, result: TimeStatus },
   /** IDX-732: "Where did my time go" for [from, to) (local day or week from the renderer): totals, groups, per-day swimlanes, gaps by cause. */

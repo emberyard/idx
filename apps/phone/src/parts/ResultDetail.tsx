@@ -3,6 +3,7 @@ import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { ChatResult } from '@idx/protocol/schemas';
 import { hrefOf } from '../app';
 import { nextAction } from '../v2';
+import { Button, ButtonLink, Notice } from '../kit';
 
 const A = PHONE_REMOTE.app;
 const R = PHONE_REMOTE.v2.result;
@@ -22,7 +23,7 @@ function List({ title, items, testId }: { title: string; items: readonly string[
  * files, and one next action at the bottom. Every sentence is the agent's own (the Mac sorts them by rules, never a model); a section with
  * nothing in it is left out, and the short summary stays when the Mac sent no detail.
  */
-export function ResultDetail({ result, loading, repeats = false }: { result: ChatResult; loading: boolean; repeats?: boolean }) {
+export function ResultDetail({ result, loading, repeats = false, hideFiles = false }: { result: ChatResult; loading: boolean; repeats?: boolean; hideFiles?: boolean }) {
   const d = result.detail;
   const next = nextAction(result);
   const worked = result.workedMs !== null ? A.worked(Math.round(result.workedMs / UNITS.secondMs), result.steps ?? 0) : null;
@@ -36,7 +37,7 @@ export function ResultDetail({ result, loading, repeats = false }: { result: Cha
           <List title={R.notDone} items={d.notDone} testId="result-notdone" />
           <div className="result-block" data-testid="result-checks">
             <h3>{R.checks}</h3>
-            {d.checks.length === 0 ? <p className="notice">{R.checksNone}</p> : (
+            {d.checks.length === 0 ? <Notice>{R.checksNone}</Notice> : (
               <ul className="checks">{d.checks.map((c) => <li key={c.id} className={c.ok ? 'check-ok' : 'check-bad'}><span aria-hidden>{c.ok ? '✓' : '✗'}</span> {c.label} <span className="check-word">{c.ok ? R.checkPassed : R.checkFailed}</span></li>)}</ul>
             )}
           </div>
@@ -44,24 +45,26 @@ export function ResultDetail({ result, loading, repeats = false }: { result: Cha
       ) : (
         <>
           {repeats ? null : <p className="result-summary" data-testid="result-summary">{result.spokenSummary ?? A.noSummary}</p>}
-          <p className="notice">{loading ? R.detailsLoading : R.detailsMissing}</p>
+          <Notice>{loading ? R.detailsLoading : R.detailsMissing}</Notice>
         </>
       )}
-      {result.files.count > 0 ? (
+      {!hideFiles && result.files.count > 0 ? (
         <div className="result-block" data-testid="result-files">
-          <h3>{R.files} · {result.files.count} <span className="notice">+{result.files.add} −{result.files.del}</span></h3>
-          <ul className="files">{result.files.list.map((f) => <li key={f.path}><code>{f.path}</code> <span className="notice">+{f.add} −{f.del}</span></li>)}</ul>
-          {result.files.count > result.files.list.length ? <p className="notice">{A.filesCount(result.files.count - result.files.list.length)} more on the Mac.</p> : null}
+          <h3>{R.files} · {result.files.count} <Notice as="span">+{result.files.add} −{result.files.del}</Notice></h3>
+          <ul className="files">{result.files.list.map((f) => <li key={f.path}><code>{f.path}</code> <Notice as="span">+{f.add} −{f.del}</Notice></li>)}</ul>
+          {result.files.count > result.files.list.length ? <Notice>{A.filesCount(result.files.count - result.files.list.length)} more on the Mac.</Notice> : null}
         </div>
       ) : null}
-      {worked ? <p className="notice">{worked}</p> : null}
+      {worked ? <Notice>{worked}</Notice> : null}
+      {hideFiles && next.kind === 'review' ? null : (
       <div className="result-next" data-testid="result-next">
-        <p className={`notice${next.kind === 'failed' ? ' word-danger' : ''}`}>{next.kind === 'reply' ? R.nextReply(next.question) : next.kind === 'review' ? R.nextReview : next.kind === 'failed' ? PHONE_WEB.copy.result.nextFailed : R.nextDone}</p>
-        {next.kind === 'review' && result.summaryId
-          ? <a className="btn btn-primary btn-wide" data-testid="see-changes" href={hrefOf({ name: 'changes', id: result.sessionId, summaryId: result.summaryId })}>{R.actionReview}</a>
+        <Notice {...(next.kind === 'failed' ? { className: 'word-danger' } : {})}>{next.kind === 'reply' ? R.nextReply(next.question) : next.kind === 'review' ? R.nextReview : next.kind === 'failed' ? PHONE_WEB.copy.result.nextFailed : R.nextDone}</Notice>
+        {!hideFiles && next.kind === 'review' && result.summaryId
+          ? <ButtonLink variant="primary" wide data-testid="see-changes" href={hrefOf({ name: 'changes', id: result.sessionId, summaryId: result.summaryId })}>{R.actionReview}</ButtonLink>
           : null}
-        {next.kind === 'reply' || next.kind === 'failed' ? <button type="button" className="btn btn-primary btn-wide" data-testid="result-reply" onClick={() => document.querySelector<HTMLTextAreaElement>('textarea')?.focus()}>{next.kind === 'failed' ? PHONE_WEB.copy.result.actionFailed : R.actionReply}</button> : null}
+        {next.kind === 'reply' || next.kind === 'failed' ? <Button variant="primary" wide data-testid="result-reply" onClick={() => document.querySelector<HTMLTextAreaElement>('textarea')?.focus()}>{next.kind === 'failed' ? PHONE_WEB.copy.result.actionFailed : R.actionReply}</Button> : null}
       </div>
+      )}
     </section>
   );
 }

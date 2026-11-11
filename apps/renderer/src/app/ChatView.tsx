@@ -25,9 +25,10 @@ import { cn } from '../lib/cn';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { HomeHero } from '../home/HomeHero';
 import { InRow } from '../newchat/InRow';
+import { WhereRow } from '../newchat/WhereRow';
+import { NewChatHeading } from '../newchat/NewChatHeading';
 import { ChatSuggestions } from '../newchat/ChatSuggestions';
 import { TicketStart } from '../newchat/TicketStart';
-import { AutonomousOffer, showAutonomousOffer } from '../settings/AutonomousOffer';
 import { poppedSession } from '../store/selectors';
 import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatScope';
 import { PoppedOutStub } from '../views/PoppedOutStub';
@@ -45,7 +46,7 @@ import { preload } from '../host/preload';
 import { pathsFromFiles } from '../composer/attachments';
 import { useEmptyChat } from './useEmptyChat';
 import { useSwipeHistory } from '../chat/useHistoryNav';
-import { useDockFlip } from './useDockFlip';
+import { DockFlip, useExitHold } from './useDockFlip';
 import { ChatTerminal, useChatTerminalTab } from '../chat/ChatTerminal';
 import { focusedTerminalView } from '../terminal';
 import { AntigravityChat, AntigravityStart, useIsAntigravityChat, useIsAntigravityDraft } from '../antigravity/AntigravityChat';
@@ -128,17 +129,17 @@ export function ChatView() {
   useEffect(() => { if (home) actions.focusComposer(); }, [home, actions]);
   // Only a chat with nothing in it centres the box. A thread, even one turn, keeps the box on the floor
   // so the header stays a header and the reply is not floating in the middle of the window.
-  const centred = (home || empty) && !draftSending;
+  // ticket 1177: the message on its way keeps the box docked after the chat exists too (its row is still outgoing, under the draft's key or the chat's), so the box docks once, not twice.
+  const sendingHere = useIdx((s) => (s.outgoing[sessionId ?? '']?.length ?? 0) > 0 || (s.outgoing[projectId ?? '']?.length ?? 0) > 0);
+  const centred = (home || empty) && !draftSending && !sendingHere;
   // A short exchange sits on the composer. A long one keeps the reading column at the top.
   const hug = useIdx((st) => {
     if (!sessionId || centred) return false;
     const n = st.messages[sessionId]?.length ?? 0;
     return n > 0 && n <= 6;
   });
-  // Polish A: docking moves the composer with a transform (no layout shift), not an animated flex-grow.
+  // Polish A: docking moves the composer with a transform (no layout shift), not an animated flex-grow (<DockFlip> below).
   const composerSlot = useRef<HTMLDivElement>(null);
-  const below = useRef<HTMLDivElement>(null);
-  useDockFlip(composerSlot, below, centred);
   // ticket 7: the chat is popped out into its own window: it lives there (composer, approvals), not here.
   const popped = useIdx((s) => (projectId ? poppedSession(s, projectId, sessionId) : null));
   // ticket 115: a chat shown as its terminal: the real `claude` CLI takes the transcript's and composer's place.
@@ -147,6 +148,8 @@ export function ChatView() {
   const agyChat = useIsAntigravityChat(sessionId);
   const agyDraft = useIsAntigravityDraft(sessionId);
   const termDraft = useIsTerminalDraft(sessionId) && !home;
+  const introBox = useRef<HTMLDivElement>(null);
+  const intro = useExitHold(centred && !sessionId && !termDraft && !agyDraft, introBox);
   // ticket 531: a chat that has really answered is the account New chat falls back to after a failed start.
   const answered = useIdx((st) => { const x = sessionId ? st.sessions[sessionId] : undefined; return x !== undefined && x.status !== 'error' && (st.messages[x.id] ?? []).some((m) => m.role === 'assistant'); });
   const answeredProfile = useIdx((st) => (sessionId ? st.sessions[sessionId]?.profileId : undefined));
@@ -205,10 +208,10 @@ export function ChatView() {
       {/* A popped-out chat shows this row in its title bar (ViewWindow), not twice. */}
       {/* ticket 793: an empty chat that already exists still has its header (title, menu). Home and a draft do not. */}
       {inViewWindow || (centred && !sessionId) ? null : <SessionHeader />}
-      <div className={cn('group/thread relative flex min-h-0 flex-col', home ? 'flex-initial' : 'flex-1 basis-0')}>
+      <div className={cn('group/thread relative flex min-h-0 flex-col', home && !draftSending ? 'flex-initial' : 'flex-1 basis-0')}>
         {!centred && findOpen ? <FindBar key={find} scope={scroller} version={messages} onClose={() => { setFindOpen(false); actions.focusComposer(); }} /> : null}
         <div ref={scroller} data-transcript-scroller
-          className={cn('min-h-0 overflow-y-auto [overflow-anchor:none]', home ? 'flex-initial pt-8' : 'flex-1 basis-0', (centred || hug) && 'flex flex-col justify-end')}>
+          className={cn('min-h-0 overflow-y-auto [overflow-anchor:none]', home && !draftSending ? 'flex-initial pt-8' : 'flex-1 basis-0', (centred || hug) && 'flex flex-col justify-end')}>
           {draftSending && draftOutKey !== null ? <DraftOutgoing outKey={draftOutKey} /> : home ? <HomeHero /> : empty ? <NewChatHero project={project} /> : <ErrorBoundary label="The transcript"><Transcript sessionId={sessionId} /></ErrorBoundary>}
           </div>
           {!centred && follow.showJump ? <JumpToLatest onJump={follow.jump} /> : null}
@@ -218,15 +221,23 @@ export function ChatView() {
       {!centred && sessionId ? <LimitBanner sessionId={sessionId} /> : null}
       {/* ticket 643: the quiet-files question sits in the flow above the message box of a chat in its project, never over other UI. */}
       {askHere ? <OtherFileAskBar projectId={projectId} /> : null}
+      {/* ticket 1162: where the chat goes sits directly above the message box: the project chip here, the "In:" row on Home. */}
+      {intro.mounted ? (
+        // ticket 1177 (1b-25): when the first message goes, the heading and the In row fade out (exit 120, ease in) where they stood, out of the flow, while the box slides down.
+        <div ref={introBox} data-new-chat-intro data-leaving={intro.leaving || undefined} style={intro.leaving ? { top: intro.top } : undefined}
+          className={cn(intro.leaving && 'pointer-events-none absolute inset-x-0 animate-[idx-fade-out_var(--idx-motion-exit)_var(--ease-in)_forwards]')}>
+          {home ? <><NewChatHeading project={undefined} /><InRow /></> : <WhereRow />}
+        </div>
+      ) : null}
       <div ref={composerSlot} data-testid="composer-slot">
         {termDraft ? <TerminalDraftStart /> : agyDraft ? <AntigravityStart /> : <Composer />}
       </div>
+      {/* R2-16: the one-time "Start new chats in Bypass?" offer is gone from this screen; the choice lives in Settings ▸ Trust ▸ New chats start in. */}
       {/* ticket 705 O2: a draft (New chat, or a new chat in a project) suggests a matching recent chat; never in a chat. */}
-      {showAutonomousOffer(home ? 'home' : 'empty-project') && centred && !sessionId && !termDraft && !agyDraft ? <AutonomousOffer /> : null}
       {centred && !sessionId && !termDraft && !agyDraft ? <TicketStart /> : null}
       {centred && !sessionId && !termDraft && !agyDraft ? <ChatSuggestions /> : null}
-      {home ? <InRow /> : null}
-      <div ref={below} data-testid="chat-below" aria-hidden={home ? undefined : true}
+      <DockFlip target={composerSlot} centred={centred} />
+      <div data-testid="chat-below" aria-hidden={home ? undefined : true}
         className={cn('min-h-0 basis-0', centred ? 'grow' : 'grow-0')} />
     </div>
   );
@@ -236,7 +247,7 @@ export function ChatView() {
 function DraftOutgoing({ outKey }: { outKey: string }) {
   const width = useReadingWidth();
   return (
-    <div role="log" aria-label="Transcript" className={cn('mx-auto flex w-full flex-col gap-transcript px-gutter pb-8 pt-6', width)}>
+    <div role="log" aria-label="Transcript" className={cn('mx-auto flex w-full flex-col gap-transcript px-gutter pb-6 pt-6', width)}>
       <OutgoingRows outKey={outKey} sessionId={null} />
     </div>
   );

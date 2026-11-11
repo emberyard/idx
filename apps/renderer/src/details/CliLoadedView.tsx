@@ -1,5 +1,5 @@
 import { CLI_FEATURES, CLI_LOADED } from '#config';
-import { FileText, RefreshCw, SquareTerminal } from 'lucide-react';
+import { CircleAlert, FileText, RefreshCw, SquareTerminal } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import type { CliLoaded } from '../host/rpc';
 import { chatCli } from '../chat/cliFeatures';
@@ -8,7 +8,7 @@ import { useIsAntigravityChat } from '../antigravity/AntigravityChat';
 import { useEditor } from '../lib/editor';
 import { errorMessage } from '../lib/useAsync';
 import { useActions, useClient, useIdx } from '../store/context';
-import { IconButton } from '../ui';
+import { IconButton, Tooltip } from '../ui';
 
 type Group = CliLoaded['groups'][number];
 type Item = Group['items'][number];
@@ -29,10 +29,10 @@ function Row({ g, item, cli, openFile, toTerminal }: { g: Group; item: Item; cli
         ) : null}
       </div>
       {item.path ? (
-        <IconButton label={`${CLI_LOADED.openInEditor(editor.label)}: ${item.name}`} size="xs" variant="ghost-muted" onClick={() => openFile(item.path!)}><FileText /></IconButton>
+        <IconButton label={`${CLI_LOADED.openInEditor(editor.label)}: ${item.name}`} size="xs" variant="quiet" onClick={() => openFile(item.path!)}><FileText /></IconButton>
       ) : null}
       {editable(g, item, cli) ? (
-        <IconButton label={`${CLI_LOADED.editInTerminal}: ${item.name}`} title={CLI_LOADED.editHint[g.kind]} size="xs" variant="ghost-muted" onClick={toTerminal}><SquareTerminal /></IconButton>
+        <Tooltip label={CLI_LOADED.editHint[g.kind]}><IconButton label={`${CLI_LOADED.editInTerminal}: ${item.name}`} size="xs" variant="quiet" onClick={toTerminal}><SquareTerminal /></IconButton></Tooltip>
       ) : null}
     </li>
   );
@@ -72,9 +72,9 @@ export function CliLoadedView({ sessionId }: { sessionId: string }) {
     <div data-testid="cli-loaded" data-cli={cli} className="flex flex-col gap-3 p-3">
       <div className="flex items-start gap-2">
         <p className="min-w-0 flex-1 text-xs text-muted-foreground">{CLI_LOADED.hint(cliName)} {CLI_LOADED.cli[cli].note}</p>
-        <IconButton label={CLI_LOADED.reload} size="xs" variant="ghost-muted" onClick={() => setNonce((n) => n + 1)}><RefreshCw /></IconButton>
+        <IconButton label={CLI_LOADED.reload} size="xs" variant="quiet" onClick={() => setNonce((n) => n + 1)}><RefreshCw /></IconButton>
       </div>
-      {error ? <p role="alert" className="text-xs text-warning-foreground">{error}</p> : null}
+      {error ? <p role="alert" className="flex items-start gap-1 text-xs text-danger-text"><CircleAlert aria-hidden className="mt-px size-icon-sm shrink-0" />{error}</p> : null}
       {!error && !data ? <p role="status" className="text-xs text-muted-foreground">{CLI_LOADED.loading(cliName)}</p> : null}
       {data?.waiting ? <p data-testid="cli-loaded-waiting" className="text-xs text-muted-foreground">{CLI_LOADED.waiting}</p> : null}
       {data && !data.waiting ? CLI_LOADED.order.map((k) => {
@@ -82,14 +82,14 @@ export function CliLoadedView({ sessionId }: { sessionId: string }) {
         if (!g) return null;
         return (
           <section key={k} data-loaded-group={k} data-status={g.status} aria-label={CLI_LOADED.labels[k]} className="flex flex-col">
-            <h3 className="flex items-baseline justify-between gap-2 text-xs font-medium text-foreground">
+            <h3 className="flex items-baseline justify-between gap-2 group-label text-foreground">
               <span>{CLI_LOADED.labels[k]}</span>
               {g.status === 'listed' && g.items.length > 0 ? <span className="shrink-0 font-normal text-muted-foreground">{CLI_LOADED.count(g.items.length + (g.more ?? 0))}</span> : null}
             </h3>
             {g.status === 'notReported' ? <p className="text-xs text-muted-foreground">{CLI_LOADED.notReported(cliName)}</p>
               : g.items.length === 0 ? <p className="text-xs text-muted-foreground">{CLI_LOADED.empty[k]}</p>
               : (
-                <ul className="flex flex-col divide-y divide-border">
+                <ul className="flex flex-col">
                   {g.items.map((item, i) => <Row key={`${item.name}:${i}`} g={g} item={item} cli={cli} openFile={editor.open} toTerminal={toTerminal} />)}
                   {g.more ? <li className="py-1 text-xs text-muted-foreground">{CLI_LOADED.more(g.more)}</li> : null}
                 </ul>

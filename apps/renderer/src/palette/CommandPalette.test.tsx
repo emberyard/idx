@@ -72,11 +72,8 @@ it('Stop shows only while the active session runs a turn, with ⌘. as its hint'
   const opt = await search(user, 'stop the running');
   expect(opt).toHaveTextContent('⌘.');
   await user.keyboard('{Enter}');
-  // IDX-665: it asks "Stop this turn?" first, like every other Stop.
-  expect(client.calls.some((c) => c.method === 'session.interrupt')).toBe(false);
-  const { useStopConfirm } = await import('../composer/stopState');
-  expect(useStopConfirm.getState().sessionId).toBe('s9');
-  useStopConfirm.getState().close();
+  // IDX-1183: Stop stops at once, like every other Stop.
+  expect(client.calls.some((c) => c.method === 'session.takeQueued')).toBe(true);
 });
 it('Attach latest screenshot runs the composer’s ⌘⇧V handler', async () => {
   const handler = vi.fn();
@@ -109,7 +106,7 @@ it('Keep / Discard are not offered for a regular project; New sandbox always is'
   await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'sandbox');
   expect(screen.queryByText(/Move to a project/)).toBeNull();
   expect(screen.queryByText(/Discard sandbox/)).toBeNull();
-  expect(screen.getByText('New sandbox')).toBeInTheDocument();
+  expect(screen.getByRole('option', { name: /New sandbox/ })).toBeInTheDocument(); // the typed word is a <mark> inside the label (ticket 1183)
 });
 
 it('searches message text across sessions after a pause and opens the matching session (audit Later)', async () => {
@@ -176,7 +173,8 @@ it('ticket 76: 500 projects and 300 "hi" chats stay bounded per group, still off
   const options = screen.getAllByRole('option');
   expect(options.length).toBeLessThan(120);
   expect(screen.getByRole('group', { name: 'Commands' })).toBeInTheDocument();
-  expect(screen.getByTestId('palette-more')).toHaveTextContent(/Type to search \d+ more/);
+  expect(screen.queryByTestId('palette-more')).toBeNull(); // IDX-1178 P5: the footer counts results once, with no "type to search" line
+  expect(screen.getByTestId('palette-count')).toHaveTextContent(/\d+ results/);
   expect(screen.getByTestId('palette-list').getAttribute('style')).toContain('60vh');
   expect(screen.getByTestId('palette-list').nextElementSibling?.className).toMatch(/flex-nowrap/);
   expect(screen.getByTestId('palette-list').nextElementSibling?.className).not.toMatch(/overflow-hidden/);
@@ -247,4 +245,23 @@ it('IDX-631: a project row shows no folder path unless two projects share its na
   expect(group).not.toHaveTextContent('deep');
   await user.keyboard('code/deep');
   expect(screen.getAllByRole('option')[0]).toHaveTextContent('zeta');
+});
+
+// IDX-1183 UX-26: ⌘P is the switcher: titled for what it does, the project in front and its chats first, then by last use (it listed another project's newer chat first).
+it('UX-26: the switcher is titled "Switch project or chat" and lists the front project\'s chats before a newer chat of another project', () => {
+  renderWithIdx(<CommandPalette />, { state: {
+    ...state, paletteScope: 'switch' as const,
+    sessions: {
+      s1: makeSession({ id: 's1', projectId: 'p2', title: 'Newest in blog', lastEventAt: 9000, lastActivityAt: 9000 }),
+      s2: makeSession({ id: 's2', projectId: 'p1', title: 'Older in idx', lastEventAt: 100, lastActivityAt: 100 }),
+    },
+  } });
+  expect(screen.getByRole('dialog', { name: 'Switch project or chat' })).toBeInTheDocument();
+  const chats = within(screen.getByRole('listbox')).getAllByRole('option').map((o) => o.textContent ?? '').filter((t) => /Newest in blog|Older in idx/.test(t));
+  expect(chats[0]).toContain('Older in idx');
+  expect(chats[1]).toContain('Newest in blog');
+});
+it('UX-26: ⌘K keeps the title "Command palette" (commands live there)', () => {
+  renderWithIdx(<CommandPalette />, { state });
+  expect(screen.getByRole('dialog', { name: 'Command palette' })).toBeInTheDocument();
 });

@@ -67,14 +67,14 @@ export function AgyPreflightLine({ agy }: { agy: NonNullable<GeminiCheck['agy']>
   const label = `Antigravity CLI${agy.version ? ` ${agy.version}` : ''}`;
   const where = agy.where === 'chat' ? AGY_CHAT.copy.businessChat : AGY_CHAT.copy.consumerTerminalOnly;
   const signIn = agy.path ? (
-    <Button size="xs" variant="outline" onClick={() => void actions.signInToGemini(agy.path!)}>
+    <Button size="sm" variant="secondary" onClick={() => void actions.signInToGemini(agy.path!)}>
       <SquareTerminal aria-hidden className="size-icon-sm" />Sign in
     </Button>
   ) : null;
   if (agy.signedIn === false) {
     return (
       <div data-testid="agy-preflight" data-state="signed-out" className="mt-2 flex flex-col items-center gap-1.5 text-xs">
-        <p className="flex items-center gap-1.5 text-warning-foreground">
+        <p className="flex items-center gap-1.5 text-attn-text">
           <TriangleAlert aria-hidden className="size-icon-sm shrink-0" />
           <span>{label}: {AGY_CHAT.copy.signedOut}</span>
         </p>
@@ -86,7 +86,7 @@ export function AgyPreflightLine({ agy }: { agy: NonNullable<GeminiCheck['agy']>
   return (
     <div data-testid="agy-preflight" data-state={agy.signedIn === true ? 'signed-in' : 'unknown'} data-where={agy.where} className="mt-1 flex flex-col items-center gap-1 text-xs text-muted-foreground">
       <p className="flex items-center gap-1.5">
-        <CircleCheck aria-hidden className="size-icon-sm text-success-foreground" />
+        <CircleCheck aria-hidden className="size-icon-sm text-ok" />
         <span>{label}{agy.signedIn === true ? ' · signed in' : ''}</span>
       </p>
       <p>{where}</p>

@@ -5,7 +5,7 @@ import type { ChatLabels, PrInfo } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useActions, useIdx } from '../store/context';
 import { usePrefs } from '../theme/prefs';
-import { toast } from '../ui';
+import { Button, toast } from '../ui';
 
 /** The labels as a stable string, so a header re-renders only when a fact changed (the session object is replaced on every event). */
 const keyOf = (l: ChatLabels | undefined): string => (l ? JSON.stringify(l) : '');
@@ -16,7 +16,7 @@ const keyOf = (l: ChatLabels | undefined): string => (l ? JSON.stringify(l) : ''
  * its page. The tooltip says where the label came from and what a click does. Settings can hide them all.
  * The "did" line sits in the tooltip of the group. CLI and model are not repeated here (the composer shows both).
  */
-export function LabelChips({ sessionId, className, hideTicket, pr }: { sessionId: string; className?: string | undefined; hideTicket?: string | undefined; pr?: PrInfo | null | undefined }) {
+export function LabelChips({ sessionId, className, hideTicket, pr, branch }: { sessionId: string; /** The branch the header's badge already shows: a label naming the same branch is not a second chip (ticket 1183). */ branch?: string | undefined; className?: string | undefined; hideTicket?: string | undefined; pr?: PrInfo | null | undefined }) {
   const actions = useActions();
   const on = usePrefs((p) => p.chatHeaderLabels !== false);
   const key = useIdx((s) => keyOf(s.sessions[sessionId]?.labels));
@@ -29,7 +29,7 @@ export function LabelChips({ sessionId, className, hideTicket, pr }: { sessionId
   const open = (url: string): void => { void preload().openExternal(url); };
   const chips: Array<{ id: string; text: string; tip: string; act: () => void }> = [];
   // ticket 819: no ticket chip here. A key read from chat text is a guess (an example, a quote); the chat's own verified ticket has its chip beside this group.
-  if (labels.branch) {
+  if (labels.branch && labels.branch !== branch) {
     const b = labels.branch;
     chips.push({ id: 'branch', text: b, tip: c.branchTip(b), act: () => copy(b, b) });
   }
@@ -45,10 +45,9 @@ export function LabelChips({ sessionId, className, hideTicket, pr }: { sessionId
     <span data-testid="label-chips" role="group" aria-label={c.chipsLabel} title={[did, c.derived].filter(Boolean).join(' · ')}
       className={cn('flex min-w-0 shrink items-center gap-1 overflow-hidden', className)}>
       {chips.map((x) => (
-        <button key={x.id} type="button" data-label={x.id.split(':')[0]} title={x.tip} aria-label={`${x.text}. ${x.tip}`} onClick={x.act}
-          className="inline-flex h-control-xs min-w-0 max-w-40 shrink items-center rounded-md bg-hover px-1.5 text-xs text-muted-foreground transition-quick hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <Button variant="quiet" size="sm" key={x.id} data-label={x.id.split(':')[0]} title={x.tip} aria-label={`${x.text}. ${x.tip}`} onClick={x.act} className="inline-flex min-w-0 max-w-40 shrink items-center text-muted-foreground">
           <span className="truncate">{x.text}</span>
-        </button>
+        </Button>
       ))}
     </span>
   );

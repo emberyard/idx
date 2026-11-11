@@ -62,7 +62,7 @@ export function TabOverflowMenu({ tabs, label, onSelect, className }: { tabs: Re
       entries={tabs.map((t) => ({ kind: 'item' as const, id: t.id, label: t.label, onSelect: () => onSelect(t.id) }))}
       trigger={(p) => (
         <button type="button" {...p} aria-label={`${label}: ${tabs.length} more`}
-          className={cn('flex h-control-xs shrink-0 items-center gap-0.5 rounded-md px-1.5 text-xs text-muted-foreground transition-quick hover:bg-hover hover:text-foreground', className)}>
+          className={cn('flex h-control-xs shrink-0 items-center gap-0.5 rounded-md px-1.5 text-xs text-muted-foreground transition-quick state-fill hover:text-foreground', className)}>
           {`${tabs.length} more`}<ChevronDown aria-hidden className="size-icon-sm" />
         </button>
       )} />

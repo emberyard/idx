@@ -1,5 +1,5 @@
 import { CLI_MARK, LIMIT_CARD, LIMIT_REACHED } from '#config';
-import { ArrowRightLeft, BellRing, ExternalLink, TriangleAlert, X } from 'lucide-react';
+import { ArrowRightLeft, BellRing, ExternalLink } from 'lucide-react';
 import { useState } from 'react';
 import { preload } from '../host/preload';
 import { useClient, useIdxStore } from '../store/context';
@@ -9,7 +9,7 @@ import { openLink } from '../links/openLink';
 import { forkTargets, useForkTo } from '../chat/ForkToCli';
 import { useIdx } from '../store/context';
 import { useLab } from '../store/labs';
-import { Button, IconButton, Switch, toast } from '../ui';
+import { Button, Check, Notice, toast, Tooltip } from '../ui';
 import { ContinueWithAccount } from './ContinueWithAccount';
 import { useAccountCapabilities } from './capabilities';
 import { reminderKey, useChatLimit, useLimitReminders, whenText } from './limit';
@@ -67,53 +67,46 @@ export function LimitReached({ sessionId }: { sessionId: string }) {
     store.setState((s) => { const { [sessionId]: _gone, ...resumeAt } = s.resumeAt; return { resumeAt }; });
     void client.call('limitResume.clear', { sessionId }).catch(() => undefined);
   };
+  // R2-15 / RM-65: a plain banner. Ink title (limit, reset time), the amber glyph is the only colour; one filled-looking action (Wait and notify), the rest quiet.
   return (
-    <div className={cn('mx-auto w-full px-gutter pb-1', width)}>
-      {/* ticket 589: IMPORTANT level: warning tint, warning icon, solid warning edge. A dashed edge read as a placeholder. Red stays for a failure. */}
-      <div role="status" data-testid="limit-banner" data-limit="rejected" data-level="important"
-        className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-l-sm rounded-r-lg border-l-2 border-warning-border bg-warning-surface px-3 py-1.5 text-sm text-foreground">
-        <TriangleAlert aria-hidden className="size-icon shrink-0 text-warning-foreground" />
-        <span className="flex min-w-0 flex-1 basis-48 flex-col">
-          <span data-testid="limit-title"><span className="font-medium text-warning-foreground">{C.lead}</span> {C.title(reach.name, accountName, resets)}</span>
-          <span data-testid="limit-next" className="text-xs text-muted-foreground">{card && session.kind !== 'claude' ? L.next(cli, resets) : C.next(resets)}</span>
-          <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+    <div data-testid="limit-banner" data-limit="rejected" data-level="important" className={cn('mx-auto w-full px-gutter pb-2', width)}>
+      <Notice variant="action" onDismiss={() => setDismissed(key)} dismissLabel={C.dismiss}>
+        <span className="flex min-w-0 flex-col gap-2">
+          <span data-testid="limit-title" className="font-medium text-foreground-strong">{C.title(reach.name, resets)}</span>
+          {card && session.kind !== 'claude' ? <span data-testid="limit-next" className="type-meta">{L.next(cli, resets)}</span> : <span data-testid="limit-next" className="sr-only">{C.next(resets)}</span>}
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            {reach.resetsAt !== undefined ? (
+              waiting ? (
+                <span data-testid="limit-waiting" className="flex items-center gap-1 text-muted-foreground" title={C.waitingNote}>
+                  <BellRing aria-hidden className="size-icon-sm" />{C.waiting(whenText(reach.resetsAt, now))}
+                  <Button size="sm" variant="quiet" onClick={cancel}>{C.cancelWait}</Button>
+                </span>
+              ) : (
+                <Tooltip label={C.waitingNote}><Button size="sm" variant="secondary" data-testid="limit-wait" onClick={wait}>{C.wait}</Button></Tooltip>
+              )
+            ) : null}
+            <ContinueWithAccount sessionId={sessionId} label={C.switchAccount} signInOnly />
+            {canHandOff ? (
+              <Tooltip label={L.continueTip}><Button size="sm" variant="ghost" data-testid="limit-handoff" onClick={() => openFork(sessionId)}><ArrowRightLeft />{L.continueElsewhere}</Button></Tooltip>
+            ) : null}
+            {caps.usageStyle === 'plan-windows' ? (
+              <Button size="sm" variant="ghost" data-testid="limit-usage" onClick={() => openLink(LIMIT_REACHED.usageUrl)}><ExternalLink />{C.openUsage}</Button>
+            ) : null}
             {armed && reach.resetsAt !== undefined ? (
               <span data-testid="limit-resume-armed" className="flex items-center gap-1">
                 {L.resumeArmed(whenText(reach.resetsAt, now))}
-                <Button size="xs" variant="ghost-muted" data-testid="limit-resume-undo" onClick={undoResume}>{L.resumeUndo}</Button>
+                <Button size="sm" variant="quiet" data-testid="limit-resume-undo" onClick={undoResume}>{L.resumeUndo}</Button>
               </span>
             ) : (
-              <span className="flex items-center gap-1.5">
-                <Switch data-testid="limit-resume-tick" aria-label={L.resumeTick} checked={false}
-                  disabled={reach.resetsAt === undefined} title={reach.resetsAt === undefined ? L.resumeNoTime : undefined}
-                  onChange={armResume} />
+              <label className="-ml-1 flex items-center gap-1" title={reach.resetsAt === undefined ? L.resumeNoTime : L.resumeClosed}>
+                <Check data-testid="limit-resume-tick" aria-label={L.resumeTick} checked={false} disabled={reach.resetsAt === undefined} onChange={armResume} />
                 {L.resumeTick}
-              </span>
+              </label>
             )}
-            <span data-testid="limit-resume-closed">{L.resumeClosed}</span>
+            <span data-testid="limit-resume-closed" className="sr-only">{L.resumeClosed}</span>
           </span>
         </span>
-        <span className="flex flex-wrap items-center gap-1">
-          <ContinueWithAccount sessionId={sessionId} label={C.switchAccount} signInOnly />
-          {canHandOff ? (
-            <Button size="xs" variant="ghost" data-testid="limit-handoff" title={L.continueTip} onClick={() => openFork(sessionId)}><ArrowRightLeft />{L.continueElsewhere}</Button>
-          ) : null}
-          {reach.resetsAt !== undefined ? (
-            waiting ? (
-              <span data-testid="limit-waiting" className="flex items-center gap-1 text-xs text-muted-foreground" title={C.waitingNote}>
-                <BellRing aria-hidden className="size-icon-sm" />{C.waiting(whenText(reach.resetsAt, now))}
-                <Button size="xs" variant="ghost-muted" onClick={cancel}>{C.cancelWait}</Button>
-              </span>
-            ) : (
-              <Button size="xs" variant="ghost" data-testid="limit-wait" title={C.waitingNote} onClick={wait}><BellRing />{C.wait}</Button>
-            )
-          ) : null}
-          {caps.usageStyle === 'plan-windows' ? (
-            <Button size="xs" variant="ghost" data-testid="limit-usage" onClick={() => openLink(LIMIT_REACHED.usageUrl)}><ExternalLink />{C.openUsage}</Button>
-          ) : null}
-          <IconButton label={C.dismiss} size="xs" variant="ghost-muted" onClick={() => setDismissed(key)}><X /></IconButton>
-        </span>
-      </div>
+      </Notice>
     </div>
   );
 }

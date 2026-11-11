@@ -81,6 +81,7 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     expect(screen.getAllByTestId('code-block').length).toBeGreaterThan(0);
     expect(screen.getByText('echo hi')).toBeTruthy();
     await act(async () => { fireEvent(screen.getByTestId('msg-agent'), 'longPress'); });
+    await fireEvent.press(screen.getByTestId('menu-share'));
     expect(share).toHaveBeenCalledWith({ message: answer });
     await fireEvent.press(screen.getByTestId('tool-b'));
     expect(screen.getByTestId('output-hidden')).toHaveTextContent(PHONE_CHAT_V2.copy.earlierLines(8));
@@ -97,7 +98,7 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     const cap = StyleSheet.flatten(screen.getByTestId('permission-scroll').props.style).maxHeight as number;
     expect(cap).toBeGreaterThanOrEqual(PHONE_CHAT_V2.pinnedMaxPt);
     expect(within(screen.getByTestId('permission-scroll')).queryByTestId('allow')).toBeNull();
-    expect(screen.queryByTestId('risk-pill')).toBeNull();
+    expect(screen.getByTestId('risk-pill')).toBeTruthy();
     expect(screen.getByTestId('approval-more')).toHaveTextContent(PHONE_CHAT_V2.copy.more(1));
     expect(screen.getByTestId('allow')).toHaveTextContent(PHONE_CHAT_V2.copy.allow);
     expect(screen.getByTestId('deny')).toHaveTextContent(PHONE_CHAT_V2.copy.deny);
@@ -112,7 +113,7 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     setup([perm('p1', 'caution')], on);
     const { conn, calls } = fakeConn();
     await view(conn);
-    expect(screen.queryByTestId('risk-pill')).toBeNull();
+    expect(screen.getByTestId('risk-pill')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('allow'));
     expect(screen.getByTestId('allow-confirm-command-text')).toHaveTextContent('pnpm -r test');
     expect(calls.filter(([k]) => k === 'session.answerPermission')).toHaveLength(0);
@@ -125,16 +126,28 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     setup([perm('p1', 'serious')], on);
     const { conn, calls } = fakeConn();
     await view(conn);
-    expect(screen.queryByTestId('risk-pill')).toBeNull();
+    expect(screen.getByTestId('risk-pill')).toBeTruthy();
     expect(screen.getByTestId('allow')).toHaveTextContent(PHONE_NATIVE.needs.review);
     await fireEvent.press(screen.getByTestId('allow'));
     expect(screen.getByTestId('allow-serious-command-text')).toHaveTextContent('pnpm -r test');
-    const hold = screen.getByTestId('allow-serious-hold');
+    const hold = screen.getByTestId('allow-confirm-send');
     await act(async () => { fireEvent(hold, 'pressIn'); jest.advanceTimersByTime(MOTION.hold / 2); fireEvent(hold, 'pressOut'); jest.advanceTimersByTime(MOTION.hold); });
     expect(calls.filter(([k]) => k === 'session.answerPermission')).toHaveLength(0);
     await act(async () => { fireEvent(hold, 'pressIn'); jest.advanceTimersByTime(MOTION.hold + 50); });
     expect(calls.filter(([k]) => k === 'session.answerPermission')).toEqual([['session.answerPermission', { id: 's', permissionId: 'p1', decision: 'allow' }]]);
   });
+
+  for (const level of ['safe', 'caution', 'serious'] as const) {
+    it(`IDX-1163: Deny comes before ${level === 'serious' ? 'Review' : 'Allow'} (${level} risk)`, async () => {
+      setup([perm('p1', level)], on);
+      await view(fakeConn().conn);
+      const deny = (await screen.findAllByTestId('deny')).at(-1)!;
+      const allow = screen.getAllByTestId('allow').at(-1)!;
+      const kids = deny.parent!.children;
+      expect(kids.indexOf(deny)).toBeGreaterThanOrEqual(0);
+      expect(kids.indexOf(deny)).toBeLessThan(kids.indexOf(allow));
+    });
+  }
 
   it('Deny is one tap', async () => {
     setup([perm('p1', 'caution')], on);
@@ -177,7 +190,7 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     expect(screen.queryByTestId('chip-model')).toBeNull();
   });
 
-  it('model / mode sheet: model is read-only, mode switches, Bypass asks first, Stop and Continue', async () => {
+  it('model / mode sheet: model is plain text, mode switches, Bypass asks first, Stop stays in the composer', async () => {
     setup([], on, { status: 'working' });
     const { conn, calls } = fakeConn();
     await view(conn);
@@ -196,16 +209,15 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     expect(calls.filter(([k]) => k === 'session.setMode').at(-1)).toEqual(['session.setMode', { id: 's', mode: 'bypass', confirmBypass: true }]);
   });
 
-  it('Continue sends a message when idle; the voice placeholder is not shown', async () => {
-    setup([], on);
-    const { conn, calls } = fakeConn();
+  it('the settings sheet has no Stop or Continue; Stop stays on the composer while the chat works', async () => {
+    setup([], on, { status: 'working' });
+    const { conn } = fakeConn();
     await view(conn);
     expect(screen.queryByTestId('voice')).toBeNull();
-    expect(screen.getByTestId('send')).toBeTruthy();
+    expect(screen.getByTestId('stop')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('chip-model'));
-    expect(screen.getByTestId('sheet-stop').props.accessibilityState).toMatchObject({ disabled: true });
-    await act(async () => { await fireEvent.press(screen.getByTestId('sheet-continue')); });
-    expect(calls.at(-1)).toEqual(['session.send', { id: 's', input: { text: PHONE_CHAT_V2.copy.continueText } }]);
+    expect(screen.queryByTestId('sheet-stop')).toBeNull();
+    expect(screen.queryByTestId('sheet-continue')).toBeNull();
   });
 
   it('offline Send says why and keeps the message to retry', async () => {

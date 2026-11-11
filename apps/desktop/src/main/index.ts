@@ -251,10 +251,15 @@ async function main(): Promise<void> {
   host.onConnected(() => { void secretsProvider.sync(); });
   host.onSecretsChanged((s) => { void secretsProvider.onStatus(s); });
 
+  // IDX-1181 (1b-13): the theme choice is kept in a small file next to the window roster; read before any window exists.
+  const themePrefFile = join(userData, 'theme-preference');
+  try { const v = readFileSync(themePrefFile, 'utf8').trim(); if (v === 'light' || v === 'dark' || v === 'system') nativeTheme.themeSource = v; } catch { /* first launch: system */ }
+
   const persister = new WindowPersister((w) => host.windowSaveLayout(w), C.WINDOW_SAVE_DEBOUNCE_MS, createLogger('persist'));
   const factory = createElectronWindowFactory({
     preloadPath: join(import.meta.dirname, '../preload/index.cjs'),
     renderer,
+    // IDX-1181 (1b-13): `themeSource` follows the IDX choice (System, Light or Dark), so the colour painted before the page loads is the app's, not the Mac's.
     background: () => (nativeTheme.shouldUseDarkColors ? windowBackground.dark : windowBackground.light),
     title: IDENTITY.windowTitle,
     // IDX-7 scratch instances (dev builds only, opt-in): never on screen; CDP drives and captures them.
@@ -838,6 +843,7 @@ async function main(): Promise<void> {
       captureFullTab: (tabId) => saveClipboardImageTo(clipboardImageDir, () => browser.captureFull(tabId)),
       browserViewWindow,
       closeWindow: (wid) => { factory.browserWindow(wid)?.close(); },
+      setThemePreference: (pref) => { nativeTheme.themeSource = pref; try { writeFileSync(themePrefFile, pref); } catch { /* next launch paints by the system */ } },
       // IDX-104: a window main just opened gets the request once its page has loaded (the preload holds it until the app
       // subscribes); a window already up gets it now.
       newChatIn: (wid, projectId, fresh) => {

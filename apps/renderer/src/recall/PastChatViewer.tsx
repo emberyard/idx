@@ -5,11 +5,9 @@ import type { RecallRead } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { isListedSession, selectActiveSessionId, sessionLabel } from '../store/selectors';
-import { Button, Dialog, DropdownMenu, type MenuEntry, toast } from '../ui';
+import { Button, Dialog, DropdownMenu, toast, Tooltip, type MenuEntry } from '../ui';
 import { Marked } from '../ui/Listbox';
-import { closePastChat, folderName, quoteExcerpt, sourceLine, usePastChat, wordMarks } from './pastChat';
-
-const OUTSIDE_OPENABLE = new Set(['claude', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'antigravity']);
+import { closePastChat, folderName, OUTSIDE_OPENABLE, quoteExcerpt, sourceLine, usePastChat, wordMarks } from './pastChat';
 
 /**
  * ticket 920: the read-only reader of a past chat (from ⌘K). Shows the messages around the hit with the words that found it marked; a message can
@@ -100,7 +98,7 @@ export function PastChatViewer() {
           {state === 'gone' ? <p className="py-6 text-left text-sm text-muted-foreground">{C.viewerGone}</p> : null}
           {state === 'error' ? <p className="py-6 text-left text-sm text-error-foreground">{C.viewerError}</p> : null}
           {data && first > 0 ? (
-            <div className="pb-2 text-center"><Button size="xs" variant="ghost-muted" onClick={() => setSpan((s) => ({ ...s, before: Math.min(s.before + RECALL.read.viewerAround, RECALL.read.maxMessages) }))}>{C.viewerEarlier}</Button></div>
+            <div className="pb-2 text-center"><Button size="sm" variant="quiet" onClick={() => setSpan((s) => ({ ...s, before: Math.min(s.before + RECALL.read.viewerAround, RECALL.read.maxMessages) }))}>{C.viewerEarlier}</Button></div>
           ) : null}
           <ol className="flex flex-col gap-2" onKeyDown={(e) => {
             if (!data || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
@@ -118,11 +116,10 @@ export function PastChatViewer() {
               return (
                 <li key={m.seq}>
                   <button type="button" data-seq={m.seq} ref={hit ? hitRef : undefined} aria-pressed={on} data-hit={hit || undefined} onClick={() => setPicked(m.seq)}
-                    className={cn('w-full rounded-md border-l-2 py-2 pl-3 pr-3 text-left transition-quick focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                      on ? 'border-l-foreground bg-hover' : 'border-l-transparent hover:bg-hover')}>
+                    className={cn('w-full rounded-md px-3 py-2 text-left transition-quick focus-ring', on ? 'bg-overlay-selected' : 'state-fill')}>
                     <span className="mb-0.5 block text-xs font-medium text-muted-foreground">{m.role === 'user' ? C.you : C.reply}</span>
                     {/* The picked message shows whole, with the remembered words marked; the others stay short until picked. */}
-                    <span className={cn('block whitespace-pre-wrap break-words text-sm leading-relaxed', !on && 'line-clamp-(--past-chat-clamp)')} style={on ? undefined : ({ '--past-chat-clamp': RECALL.read.clampLines } as React.CSSProperties)}>
+                    <span className={cn('block whitespace-pre-wrap break-words type-read', !on && 'line-clamp-(--past-chat-clamp)')} style={on ? undefined : ({ '--past-chat-clamp': RECALL.read.clampLines } as React.CSSProperties)}>
                       {on ? <Marked text={m.text} marks={wordMarks(m.text, words, RECALL.read.marksPerWord)} /> : m.text}
                     </span>
                   </button>
@@ -131,14 +128,14 @@ export function PastChatViewer() {
             })}
           </ol>
           {data && last < data.total - 1 ? (
-            <div className="pt-2 text-center"><Button size="xs" variant="ghost-muted" onClick={() => setSpan((s) => ({ ...s, after: Math.min(s.after + RECALL.read.viewerAround, RECALL.read.maxMessages) }))}>{C.viewerLater}</Button></div>
+            <div className="pt-2 text-center"><Button size="sm" variant="quiet" onClick={() => setSpan((s) => ({ ...s, after: Math.min(s.after + RECALL.read.viewerAround, RECALL.read.maxMessages) }))}>{C.viewerLater}</Button></div>
           ) : null}
         </div>
         <footer className="flex flex-wrap items-center gap-2 px-4 py-3">
           <span className="mr-auto text-xs text-muted-foreground tabular-nums">{data ? C.viewerPosition(seq + 1, data.total) : ''}</span>
           <Button size="sm" variant="ghost" disabled={!excerpt} onClick={() => { void navigator.clipboard?.writeText(excerpt).then(() => toast({ title: C.copied }), () => undefined); }}><Copy aria-hidden />{C.copyExcerpt}</Button>
           <DropdownMenu label={C.quoteInto} search={{ label: C.quoteSearch, placeholder: C.quoteSearch, empty: C.quoteNone }} entries={entries.length ? entries : [{ kind: 'item', id: 'none', label: C.noTarget, disabled: true, onSelect: () => undefined }]} align="end" side="top" openOn="first"
-            trigger={(p) => <Button {...p} size="sm" variant="outline" disabled={!excerpt} title={C.quoteIntoHelp}><Quote aria-hidden />{C.quoteInto}</Button>} />
+            trigger={(p) => <Tooltip label={C.quoteIntoHelp}><Button {...p} size="sm" variant="secondary" disabled={!excerpt}><Quote aria-hidden />{C.quoteInto}</Button></Tooltip>} />
           {openHere ? <Button size="sm" onClick={openHere}><ExternalLink aria-hidden />{C.openHere}</Button> : null}
         </footer>
       </div>

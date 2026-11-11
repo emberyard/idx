@@ -41,9 +41,14 @@ export interface ListboxProps {
 }
 
 /**
+ * ticket 1175 (polish X12): the active option is the `overlay-selected` fill, with no outline box; its radius is the container's minus the list padding
+ * (a 4 px list in a 12 px menu gives 8; the palette's 8 px list in a 16 px dialog gives 8). Disabled is the shared disabled opacity.
  * Focus stays in the owning input (aria-activedescendant); this only renders + handles pointer. Icons are muted and icon-sized unless
  * they bring their own colour or size (ticket 935: a status mark keeps its colour, so Needs you reads as Needs you).
  */
+/** ticket 1164: one variant, the picker (a search box over it is the owner's own input; the list is the same). */
+export const LISTBOX_VARIANTS = ['picker'] as const;
+export const LISTBOX_SIZE_TOKENS = { md: 'menu-item' } as const;
 export function Listbox({ id, label, options, activeId, onActiveChange, onSelect, emptyText, className }: ListboxProps) {
   // Keep the active option visible when the list scrolls inside its container (arrows, paging).
   useEffect(() => {
@@ -52,14 +57,14 @@ export function Listbox({ id, label, options, activeId, onActiveChange, onSelect
   }, [id, activeId]);
   if (options.length === 0) {
     return (
-      <div id={id} role="listbox" aria-label={label} className={cn('flex flex-col p-1', className)}>
+      <div id={id} role="listbox" aria-label={label} data-kit="listbox" data-variant="picker" className={cn('flex flex-col p-1', className)}>
         <p role="status" className="px-3 py-4 text-center text-sm text-muted-foreground">{emptyText}</p>
       </div>
     );
   }
   const groups = [...new Set(options.map((o) => o.group ?? ''))];
   return (
-    <div id={id} role="listbox" aria-label={label} className={cn('flex flex-col p-1', className)}>
+    <div id={id} role="listbox" aria-label={label} data-kit="listbox" data-variant="picker" className={cn('flex flex-col p-1', className)}>
       {groups.map((g) => (
         <div key={g || 'default'} role="group" aria-label={g || label}>
           {g ? <div className="px-2 pb-1 pt-2 text-xs font-medium text-muted-foreground">{g}</div> : null}
@@ -73,13 +78,14 @@ export function Listbox({ id, label, options, activeId, onActiveChange, onSelect
               onMouseMove={() => o.id !== activeId && onActiveChange(o.id)}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => { if (!o.disabled) onSelect(o.id); }}
-              className="flex min-h-menu-item cursor-default items-center gap-2 rounded-md px-2 py-1 text-sm aria-selected:bg-hover aria-selected:shadow-[inset_0_0_0_1px_var(--idx-foreground)] aria-disabled:opacity-50 [&_svg:not([class*='size-'])]:size-icon [&_svg:not([class*='text-'])]:text-muted-foreground"
+              className="flex min-h-menu-item cursor-default items-center gap-2 rounded-md px-2 py-1 text-sm aria-selected:bg-overlay-selected aria-disabled:opacity-(--idx-effect-disabled-opacity) [&_svg:not([class*='size-'])]:size-icon [&_svg:not([class*='text-'])]:text-muted-foreground"
             >
               {o.icon}
               <span className={o.description ? 'min-w-0 max-w-3/5 shrink-0 truncate' : 'min-w-0 flex-1 truncate'}>{o.marks && o.marks.length > 0 ? <Marked text={o.label} marks={o.marks} /> : o.label}</span>
               {o.trail}
               {o.tag ? <Badge>{o.tag}</Badge> : null}
               {o.description ? <span className="min-w-0 flex-1 truncate text-right text-xs text-muted-foreground">{o.description}</span> : null}
+              {o.meta && o.description ? <span aria-hidden className="-mx-1 shrink-0 text-xs text-muted-foreground">·</span> : null}
               {o.meta ? <span data-option-meta className="shrink-0 text-xs tabular-nums text-muted-foreground">{o.meta}</span> : null}
               {o.keys ? <Kbd keys={o.keys} /> : null}
             </div>
@@ -98,7 +104,7 @@ export function Marked({ text, marks }: { text: string; marks: ReadonlyArray<rea
     if (start < at || start >= text.length) return;
     const end = Math.min(text.length, start + len);
     if (start > at) parts.push(text.slice(at, start));
-    parts.push(<mark key={i} data-search-match className="rounded-xs bg-selection px-0 text-foreground">{text.slice(start, end)}</mark>);
+    parts.push(<mark key={i} data-search-match className="rounded-sm bg-selection px-0 text-foreground">{text.slice(start, end)}</mark>);
     at = end;
   });
   if (at < text.length) parts.push(text.slice(at));

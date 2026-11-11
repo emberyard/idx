@@ -3,7 +3,7 @@ import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { START_FAILURE, type StartFailureKind } from '@idx/protocol/config-start-failure';
 import { cn } from '../lib/cn';
 import { copyText } from '../lib/clipboard';
-import { Button } from '../ui';
+import { Button, Card } from '../ui';
 
 /** One exit that is a plain button. */
 export interface FailureExit { label: string; onClick: () => void; busy?: boolean }
@@ -57,19 +57,19 @@ export function StartFailureView({ kind = 'unknown', copy, moreExits, idPrefix =
     <div data-testid={idPrefix} data-start-failure data-kind={kind} role="alert" tabIndex={-1} onKeyDown={onKeyDown}
       className={cn('mx-auto flex w-full max-w-prose flex-col items-start gap-3 px-gutter py-6 text-left outline-none', className)}>
       <p className="flex items-center gap-2 text-sm font-medium text-foreground">
-        <TriangleAlert aria-hidden className="size-icon shrink-0 text-warning-foreground" />
+        <TriangleAlert aria-hidden className="size-icon shrink-0 text-attn" />
         <span data-testid={`${idPrefix}-title`}>{cliName ? `${cliName}: ${info.title}` : info.title}</span>
       </p>
       <p data-testid={`${idPrefix}-reason`} className="text-xs text-muted-foreground">{info.reason}</p>
-      {fixBody ? <div data-testid={`${idPrefix}-fix-body`} className="flex w-full flex-col items-start gap-2 rounded-xl border border-border bg-card px-3 py-2.5 text-xs text-muted-foreground">{fixBody}</div> : null}
+      {fixBody ? <Card size="sm" data-testid={`${idPrefix}-fix-body`} className="flex w-full flex-col items-start gap-2 type-meta text-muted-foreground">{fixBody}</Card> : null}
       <div data-testid={`${idPrefix}-exits`} className="flex flex-wrap items-center justify-start gap-2">
         <Button ref={retryRef} size="sm" variant="primary" data-exit="retry" disabled={retry.busy} onClick={retry.onClick}>{retry.busy ? C.retrying : retry.label}</Button>
-        {fix ? <Button size="sm" variant="outline" data-exit="fix" disabled={fix.busy} onClick={fix.onClick}>{fix.label}</Button> : null}
-        {switchTo ? <Button size="sm" variant="outline" data-exit="switch" disabled={switchTo.busy} onClick={switchTo.onClick}>{switchTo.label}</Button> : null}
+        {fix ? <Button size="sm" variant="secondary" data-exit="fix" disabled={fix.busy} onClick={fix.onClick}>{fix.label}</Button> : null}
+        {switchTo ? <Button size="sm" variant="secondary" data-exit="switch" disabled={switchTo.busy} onClick={switchTo.onClick}>{switchTo.label}</Button> : null}
         {chooseCli}
         {moreExits}
         {back ? <Button size="sm" variant="ghost" data-exit="back" onClick={back}>{C.back}</Button> : null}
-        <Button size="sm" variant="ghost-muted" data-exit="copy" onClick={() => void copyText(text, C.copied)}>{C.copyDetails}</Button>
+        <Button size="sm" variant="quiet" data-exit="copy" onClick={() => void copyText(text, C.copied)}>{C.copyDetails}</Button>
       </div>
       <details open={spoken && message.includes('\n')} className="max-w-full text-xs text-muted-foreground">
         <summary className="cursor-pointer select-none">{C.details}</summary>

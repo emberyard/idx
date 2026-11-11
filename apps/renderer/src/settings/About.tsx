@@ -7,10 +7,10 @@ import { ArrowLeft, ExternalLink, PackageOpen, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { preload } from '../host/preload';
 import { useAsync } from '../lib/useAsync';
-import { useActions, useClient } from '../store/context';
-import { cn } from '../lib/cn';
-import { AsyncBoundary, Badge, Button, EmptyState, FOLD_HEADER, FoldAllTextButton, FoldChevron, type FoldMemory, IconButton, Input, SkeletonList, toast, useFold, useFoldGroup } from '../ui';
-import { Card, Row } from './parts';
+import { useActions } from '../store/context';
+import { AsyncBoundary, Badge, Button, EmptyState, FoldAllTextButton, FoldChevron, FoldHeader, IconButton, Input, SkeletonList, toast, type FoldMemory, useFold, useFoldGroup } from '../ui';
+import { Card } from './parts';
+import { Section, Sections, SettingRow } from './row';
 import { useUpdateStatus } from '../shell/UpdatePill';
 import { UpdateControls } from '../shell/UpdateControls';
 import { checkFailure, describeUpdate } from '../shell/updateText';
@@ -27,7 +27,7 @@ const loadNotices = async (): Promise<Notice[]> => (await import('@idx/desktop/n
 /** The app's own licence (repo-root LICENSE; proprietary, not open source), bundled as text and loaded on demand. */
 export const loadAppLicence = async (): Promise<string> => (await import('../../../../LICENSE?raw')).default;
 
-/** Settings ▸ About ▸ licence row: the licence id and copyright, with the full text one click away. */
+/** Settings ▸ About ▸ Licence: the licence id and copyright, with the full text one click away. */
 function AppLicence() {
   // ticket 251: the licence text is a fold on the one primitive (it was a View / Hide button), loaded when first opened.
   const [memo, setMemo] = useState<boolean | undefined>(undefined);
@@ -36,16 +36,16 @@ function AppLicence() {
   const fold = useFold('app-licence', false, { memory: { value: memo, set: setMemo } });
   return (
     <>
-      <Row label="Licence" description={`${productName()} is proprietary software, private beta use only. ${ABOUT.copyright}. ${ABOUT.licence.name}.`} compact>
+      <SettingRow label={ABOUT.page.licenceLabel} help={ABOUT.page.licenceHelp} more={`${productName()} is proprietary software, private beta use only. ${ABOUT.copyright}. ${ABOUT.licence.name}.`}>
         <Badge>{ABOUT.licence.spdx}</Badge>
-      </Row>
+      </SettingRow>
       <div className="px-4 pb-2">
-        <button {...fold.buttonProps} className={cn(FOLD_HEADER, 'min-h-control-sm text-muted-foreground hover:text-foreground')}>
+        <FoldHeader fold={fold} className="min-h-control-sm text-muted-foreground hover:text-foreground">
           <FoldChevron open={fold.open} />
-          <span>Licence text</span>
-        </button>
+          <span>{ABOUT.page.licenceText}</span>
+        </FoldHeader>
         {fold.open ? (
-          <pre {...fold.panelProps} data-testid="app-licence-text" className="ml-6 max-h-licence-text-max overflow-auto whitespace-pre-wrap rounded-md bg-muted p-2 font-mono text-xs text-muted-foreground">
+          <pre {...fold.panelProps} data-testid="app-licence-text" className="ml-6 max-h-licence-text-max overflow-auto whitespace-pre-wrap rounded-md bg-muted p-2 type-code text-muted-foreground">
             {text.data ?? '…'}
           </pre>
         ) : null}
@@ -60,73 +60,69 @@ async function openRuntimeLicences() {
   }
 }
 
-/** Settings ▸ About: version and build, the terms-page wording, links, notices. App menu ▸ About opens it. */
+/** A link row: one button that opens a web page. */
+function LinkRow({ label, button, aria, url }: { label: string; button: string; aria: string; url: string }) {
+  return (
+    <SettingRow label={label}>
+      <Button size="sm" variant="secondary" aria-label={aria} onClick={() => void preload().openExternal(url)}>{button}<ExternalLink aria-hidden /></Button>
+    </SettingRow>
+  );
+}
+
+/**
+ * Settings ▸ About (ticket 1165): Version and updates · Install previous version · Links · Licence · Third-party notices. App menu ▸ About opens it. The background
+ * service's version is on Diagnostics ▸ Versions.
+ */
 export function About() {
-  const client = useClient();
   const actions = useActions();
   const guideOn = useGuideOn();
-  const host = useAsync(() => client.call('host.version', {}), []);
   // the real status first (e.g. an update already downloaded), then live changes.
   const status = useUpdateStatus();
-  const open = (url: string) => void preload().openExternal(url);
   // ticket 395: a failed update check is a quiet note here (dismissible until the next failure), never in the sidebar.
   const failure = checkFailure(status);
   const [dismissed, setDismissed] = useState<string | null>(null);
   const note = failure !== undefined && dismissed !== failure.key;
   const failed = failure !== undefined;
   useEffect(() => { if (!failed) setDismissed(null); }, [failed]);
+  const P = ABOUT.page;
   return (
-    <div className="flex flex-col gap-4">
-      <Card>
-        <Row label={productName()} description={BUILD_COMMIT ? undefined : ABOUT.devBuildLabel}>
+    <Sections>
+      <Section name={P.sections.version}>
+        <SettingRow label={productName()} help={BUILD_COMMIT ? undefined : ABOUT.devBuildLabel}>
           <div className="flex flex-col items-end">
-            <span className="text-sm tabular-nums">{preload().appVersion}</span>
-            <span data-testid="build-id" className="font-mono text-xs text-muted-foreground">{BUILD_COMMIT ? `${ABOUT.buildLabel} ${BUILD_COMMIT}` : ABOUT.devBuildLabel}</span>
+            <span className="type-ui tabular-nums">{preload().appVersion}</span>
+            <span data-testid="build-id" className="type-code text-muted-foreground">{BUILD_COMMIT ? `${ABOUT.buildLabel} ${BUILD_COMMIT}` : ABOUT.devBuildLabel}</span>
           </div>
-        </Row>
-        {nightlyFlavor() ? <Row label="Chats" description="Not the stable app, and not the dev app."><span className="font-mono text-sm text-muted-foreground">{appIdentity('nightly').dataDirName}</span></Row> : null}
-        <Row label={ABOUT.serviceLabel}><span className="text-sm tabular-nums">{host.data?.version ?? '…'}</span></Row>
-        <Row label="Updates" description={failure ? undefined : describeUpdate(status).text}>
+        </SettingRow>
+        {nightlyFlavor() ? <SettingRow label={P.chatsLabel} help={P.chatsHelp}><span className="font-mono type-ui text-muted-foreground">{appIdentity('nightly').dataDirName}</span></SettingRow> : null}
+        <SettingRow label={P.updatesLabel} help={failure ? undefined : describeUpdate(status).text}>
           {note ? null : <UpdateControls status={status} withCheck />}
-        </Row>
+        </SettingRow>
         {note ? <UpdateCheckNote failure={failure!} onDismiss={() => setDismissed(failure!.key)} /> : null}
-        <PreviousVersion />
-      </Card>
+      </Section>
       <WhatsNewList version={preload().appVersion} />
-      <Card>
-        <div className="flex flex-col gap-2 px-4 py-3 text-sm">
-          <p>{ABOUT.bringYourOwn}</p>
-          <p>{ABOUT.gemini}</p>
-          <p className="text-xs text-muted-foreground">{ABOUT.independence}</p>
-        </div>
-      </Card>
-      <Card>
+      <Section name={P.sections.previous}><PreviousVersion /></Section>
+      <Section name={P.sections.links} more={<><span className="block">{ABOUT.bringYourOwn}</span><span className="mt-1 block">{ABOUT.gemini}</span><span className="mt-1 block">{ABOUT.independence}</span></>}>
         {guideOn ? (
-          <Row label={GUIDE.settingsRow} description={GUIDE.settingsHint} compact>
-            <Button size="sm" variant="outline" aria-label={GUIDE.settingsRow} onClick={() => openInAppGuide()}>{GUIDE.title}</Button>
-          </Row>
+          <SettingRow label={GUIDE.settingsRow} help={GUIDE.settingsHint}>
+            <Button size="sm" variant="secondary" aria-label={GUIDE.settingsRow} onClick={() => openInAppGuide()}>{GUIDE.title}</Button>
+          </SettingRow>
         ) : null}
-        <Row label="Website" compact>
-          <Button size="sm" variant="outline" aria-label="Open website" onClick={() => open(ABOUT.siteUrl)}>Open<ExternalLink aria-hidden /></Button>
-        </Row>
-        <Row label="Terms of use" compact>
-          <Button size="sm" variant="outline" aria-label="Open terms of use" onClick={() => open(ABOUT.termsUrl)}>Open<ExternalLink aria-hidden /></Button>
-        </Row>
-        <Row label="Privacy" compact>
-          <Button size="sm" variant="outline" aria-label="Open privacy policy" onClick={() => open(ABOUT.privacyUrl)}>Open<ExternalLink aria-hidden /></Button>
-        </Row>
-        <Row label="Feedback and bugs" compact>
-          <Button size="sm" variant="outline" aria-label="Report an issue" onClick={() => open(ABOUT.issuesUrl)}>Report an issue<ExternalLink aria-hidden /></Button>
-        </Row>
-        <AppLicence />
-        <Row label="Third-party notices" description="Third-party packages bundled in the app, with their licences." compact>
-          <Button size="sm" variant="outline" aria-label="View third-party notices" onClick={() => actions.openSettings('notices')}>View</Button>
-        </Row>
-        <Row label="Chromium and Node.js" description="Licences of the Electron runtime." compact>
-          <Button size="sm" variant="outline" aria-label="Open Chromium and Node.js licences" onClick={() => void openRuntimeLicences()}>Open</Button>
-        </Row>
-      </Card>
-    </div>
+        <LinkRow label={P.website} button="Open" aria="Open website" url={ABOUT.siteUrl} />
+        <LinkRow label={P.terms} button="Open" aria="Open terms of use" url={ABOUT.termsUrl} />
+        <LinkRow label={P.privacy} button="Open" aria="Open privacy policy" url={ABOUT.privacyUrl} />
+        <LinkRow label={P.feedback} button="Report an issue" aria="Report an issue" url={ABOUT.issuesUrl} />
+      </Section>
+      <Section name={P.sections.licence}><AppLicence /></Section>
+      <Section name={P.sections.notices}>
+        <SettingRow label={P.noticesLabel} help={P.noticesHelp}>
+          <Button size="sm" variant="secondary" aria-label="View third-party notices" onClick={() => actions.openSettings('notices')}>View</Button>
+        </SettingRow>
+        <SettingRow label={P.runtimeLabel} help={P.runtimeHelp}>
+          <Button size="sm" variant="secondary" aria-label="Open Chromium and Node.js licences" onClick={() => void openRuntimeLicences()}>Open</Button>
+        </SettingRow>
+      </Section>
+    </Sections>
   );
 }
 
@@ -135,12 +131,12 @@ function NoticeRow({ n, memory }: { n: Notice; memory: FoldMemory }) {
   const fold = useFold(`${n.name}@${n.version}`, false, { memory });
   return (
     <li className="border-b border-border last:border-b-0">
-      <button {...fold.buttonProps} className={cn(FOLD_HEADER, 'min-h-row-slim px-4 py-1.5 hover:bg-hover')}>
+      <FoldHeader fold={fold} className="min-h-row-slim px-4 py-1.5 state-fill">
         <FoldChevron open={fold.open} />
         <span className="min-w-0 flex-1 truncate">{n.name}</span>
         <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{n.version}</span>
-        <Badge tone={n.license === 'Proprietary' ? 'warning' : 'neutral'}>{n.license}</Badge>
-      </button>
+        <Badge tone={'neutral'}>{n.license}</Badge>
+      </FoldHeader>
       {fold.open ? (
         <div {...fold.panelProps} className="flex flex-col gap-2 px-4 pb-3 pl-11">
           {n.repository ? (
@@ -149,7 +145,7 @@ function NoticeRow({ n, memory }: { n: Notice; memory: FoldMemory }) {
               <IconButton size="xs" label={`Open source of ${n.name}`} onClick={() => void preload().openExternal(n.repository)}><ExternalLink /></IconButton>
             </div>
           ) : null}
-          <pre className="max-h-licence-text-max overflow-auto whitespace-pre-wrap rounded-md bg-muted p-2 font-mono text-xs text-muted-foreground">{n.licenseText || `Licensed under ${n.license}; the package ships no licence file.`}</pre>
+          <pre className="max-h-licence-text-max overflow-auto whitespace-pre-wrap rounded-md bg-muted p-2 type-code text-muted-foreground">{n.licenseText || `Licensed under ${n.license}; the package ships no licence file.`}</pre>
         </div>
       ) : null}
     </li>
@@ -201,8 +197,8 @@ function UpdateCheckNote({ failure, onDismiss }: { failure: NonNullable<ReturnTy
   return (
     <div data-testid="update-check-note" role="status" className="flex items-center gap-2 border-t border-border px-4 py-2 text-xs text-muted-foreground">
       <p className="min-w-0 flex-1">{failure.text}{failure.at ? ` ${failure.at}` : ''}</p>
-      <Button size="sm" variant="outline" onClick={() => void preload().update.check()}>{UPDATE_UI.retry}</Button>
-      <IconButton label={UPDATE_UI.dismissNote} size="xs" shape="round" variant="ghost-muted" onClick={onDismiss}><X /></IconButton>
+      <Button size="sm" variant="secondary" onClick={() => void preload().update.check()}>{UPDATE_UI.retry}</Button>
+      <IconButton label={UPDATE_UI.dismissNote} size="xs" shape="round" variant="quiet" onClick={onDismiss}><X /></IconButton>
     </div>
   );
 }

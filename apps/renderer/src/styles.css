@@ -3,6 +3,9 @@
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
+/* ticket 1161: the conversation width. Prose, tables, code and the message box all read this (the value, 720 CSS pixels, is size.chat-measure in packages/tokens). */
+:root { --chat-measure: var(--idx-size-chat-measure); }
+
 @theme {
   /* ticket 651: every repeating indicator is smooth. The stepped versions jumped and held, which read as a stall. */
   --animate-skeleton: idx-skeleton var(--idx-motion-skeleton-period) var(--ease-standard) infinite;
@@ -18,12 +21,21 @@
   --animate-popup-in: idx-popup-in var(--idx-motion-base) var(--ease-out) backwards;
   --animate-popup-out: idx-popup-out var(--idx-motion-exit) var(--ease-in) forwards;
   --animate-tooltip-in: idx-fade-in var(--idx-motion-fast) var(--ease-out) backwards;
+  --animate-tooltip-out: idx-fade-out var(--idx-motion-exit) var(--ease-in) forwards;
   --animate-fade-in: idx-fade-in var(--idx-motion-slow) var(--ease-out) backwards;
+  --animate-reveal: idx-fade-in var(--idx-motion-base) var(--ease-out) backwards;
+  --animate-fade-fast: idx-fade-in var(--idx-motion-fast) var(--ease-standard) backwards;
+  /* ticket 1181 (1b-8): the header's New chat button arrives after the sidebar has started to leave. */
+  --animate-header-in: idx-fade-in var(--idx-motion-fast) var(--ease-out) var(--idx-motion-enter-delay) backwards;
   --animate-toast-in: idx-toast-in var(--idx-motion-base) var(--ease-out) backwards;
   --animate-toast-out: idx-fade-out var(--idx-motion-exit) var(--ease-in) forwards;
-  --animate-panel-in: idx-panel-in var(--idx-motion-panel) var(--ease-drawer) backwards;
-  --animate-sidebar-in: idx-sidebar-in var(--idx-motion-panel) var(--ease-drawer) backwards;
+  /* ticket 1181 (1b-5/6/7): a docked surface slides by transform inside a clip: in = slow 240 drawer, out = base 180 standard (never faster than the column moves). */
+  --animate-panel-in: idx-panel-in var(--idx-motion-slow) var(--ease-drawer) backwards;
+  --animate-panel-out: idx-panel-out var(--idx-motion-base) var(--ease-standard) forwards;
+  --animate-sidebar-in: idx-sidebar-in var(--idx-motion-slow) var(--ease-drawer) backwards;
+  --animate-sidebar-out: idx-sidebar-out var(--idx-motion-base) var(--ease-standard) forwards;
   --animate-drawer-in: idx-drawer-in var(--idx-motion-panel) var(--ease-drawer) backwards;
+  --animate-footer-in: idx-fade-in var(--idx-motion-base) var(--ease-out) backwards; /* ticket 1177 1b-24: the end-of-turn footer, opacity only */
   --animate-message-in: idx-message-in var(--idx-motion-slow) var(--ease-out) backwards;
   @keyframes idx-skeleton { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
   @keyframes idx-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
@@ -34,8 +46,10 @@
   @keyframes idx-fade-in { from { opacity: 0; } }
   @keyframes idx-fade-out { to { opacity: 0; } }
   @keyframes idx-toast-in { from { opacity: 0; transform: translateY(calc(var(--idx-motion-rise) * -1)); } }
-  @keyframes idx-panel-in { from { opacity: 0; transform: translateX(var(--idx-motion-shift)); } }
-  @keyframes idx-sidebar-in { from { opacity: 0; transform: translateX(calc(var(--idx-motion-shift) * -1)); } }
+  @keyframes idx-panel-in { from { opacity: var(--idx-slide-fade); transform: translateX(var(--idx-slide-travel)); } }
+  @keyframes idx-panel-out { to { opacity: var(--idx-slide-fade); transform: translateX(var(--idx-slide-travel)); } }
+  @keyframes idx-sidebar-in { from { opacity: var(--idx-slide-fade); transform: translateX(calc(var(--idx-slide-travel) * -1)); } }
+  @keyframes idx-sidebar-out { to { opacity: var(--idx-slide-fade); transform: translateX(calc(var(--idx-slide-travel) * -1)); } }
   @keyframes idx-drawer-in { from { opacity: 0; transform: translateY(var(--idx-motion-shift)); } }
   @keyframes idx-message-in { from { opacity: 0; transform: translateY(var(--idx-motion-rise)); } }
 }
@@ -57,11 +71,15 @@
     background: var(--idx-background);
     color: var(--idx-foreground);
     font-family: var(--idx-font-sans);
-    font-size: var(--idx-text-sm);
-    line-height: var(--idx-leading-sm);
+    font-size: var(--idx-text-ui);
+    line-height: var(--idx-leading-ui);
+    /* ticket 1173: figures line up everywhere (a column of ages, costs, counts); only reading text is proportional (type-read, .prose-idx). */
+    font-variant-numeric: tabular-nums;
     -webkit-font-smoothing: antialiased;
     overflow: hidden;
   }
+  /* ticket 1181: how far a docked surface slides: its own width. Reduced motion: it appears in place (and only its edge fades). */
+  :root { --idx-slide-travel: 100%; --idx-slide-fade: 1; }
   :root[data-theme-swapping] *, :root[data-theme-swapping] *::before, :root[data-theme-swapping] *::after {
     transition: none !important;
   }
@@ -71,7 +89,10 @@
   ::-webkit-scrollbar { width: var(--idx-size-scrollbar); height: var(--idx-size-scrollbar); }
   ::-webkit-scrollbar-thumb { background: var(--idx-scrollbar-thumb); border-radius: var(--idx-size-scrollbar); }
   ::-webkit-scrollbar-thumb:hover { background: var(--idx-scrollbar-thumb-hover); }
-  :focus-visible { outline: var(--idx-size-focus-ring) solid var(--idx-ring); outline-offset: var(--idx-size-focus-offset); }
+  :focus-visible { outline: var(--idx-size-focus-ring) solid var(--idx-focus); outline-offset: var(--idx-size-focus-offset); }
+  /* ticket 1175 (polish R6): every UI icon draws a 1.5 CSS px stroke at every size (non-scaling), so a 14 px icon is not thinner than a 16 px one. */
+  svg.lucide { stroke-width: calc(var(--idx-size-hairline) * 1.5); }
+  svg.lucide :is(path, circle, line, polyline, polygon, rect, ellipse) { vector-effect: non-scaling-stroke; }
   @media not (forced-colors: active) { [data-chat-row] > button[data-pointer]:focus-visible { outline: none; } }
   /* ticket 617: a mouse click on any sidebar control never draws the ring (Chromium shows it after a header toggles); the keyboard still does. */
   @media not (forced-colors: active) { nav[aria-label='Sidebar'] [data-pointer]:focus-visible { outline: none; } }
@@ -80,13 +101,15 @@
   .cv-row { content-visibility: auto; contain-intrinsic-size: auto 4.5rem; }
   /* ticket 670: code in the new look is JetBrains Mono with its ligatures off (=> stays two characters, as typed). */
   :root[data-look="v2"] :is(code, pre, kbd, samp, .font-mono) { font-variant-ligatures: none; font-feature-settings: "calt" 0, "liga" 0; }
+  /* ticket 1181 (1b-1): reduced motion = nothing travels or scales, opacity fades stay as short as the token says, decorative loops run once. */
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
-      animation-duration: 0.01ms !important;
       animation-iteration-count: 1 !important;
-      transition-duration: 0.01ms !important;
       scroll-behavior: auto !important;
     }
+    [data-switch] > span { transition-property: color, background-color, border-color, opacity !important; }
+    [data-attn-flash='waiting'] { animation-name: idx-attn-static !important; }
+    [data-setting-reveal='row'] { animation-name: idx-setting-static !important; }
     /* ticket 651: a loader never freezes into a still arc (that reads as stuck). With reduced motion it does not turn; it breathes, slowly. */
     [data-loader-mark]:not([data-loader-mark="quiet"]) {
       animation-name: idx-breathe !important;
@@ -147,6 +170,52 @@
   }
 }
 
+/* ticket 1181: reduced motion zeroes every distance and scale (unlayered: tokens.css is, and an unlayered rule beats @layer base). */
+@media (prefers-reduced-motion: reduce) {
+  :root:root {
+    --idx-motion-rise: calc(var(--idx-size-hairline) * 0); --idx-motion-shift: calc(var(--idx-size-hairline) * 0); --idx-motion-popup-scale: 1; --idx-slide-travel: 0%; --idx-slide-fade: 0;
+    /* a fade is all that is left, and it is as short as a hover */
+    --idx-motion-base: var(--idx-motion-fast); --idx-motion-slow: var(--idx-motion-fast); --idx-motion-panel: var(--idx-motion-fast); --idx-motion-stream-fade: var(--idx-motion-fast);
+  }
+}
+/* ticket 1175 (polish R12): the ONE keyboard focus ring: 2 px `focus`, 2 px outside the control. `focus-ring-inset` draws it 2 px inside, for rows in
+   clipping lists, menus and the sidebar. Only on keyboard focus (focus-visible), never on a pointer click. */
+@utility focus-ring {
+  &:focus-visible { outline: var(--idx-size-focus-ring) solid var(--idx-focus); outline-offset: var(--idx-size-focus-offset); }
+}
+@utility focus-ring-inset {
+  &:focus-visible { outline: var(--idx-size-focus-ring) solid var(--idx-focus); outline-offset: calc(var(--idx-size-focus-offset) * -1); }
+}
+/* ticket 1183 (UX-59): F6 lands on the transcript; its ring sits inside the edge (an outside ring is cut by the scroller's overflow). */
+[data-transcript-scroller]:focus-visible, aside[aria-label='Panel']:focus-visible { outline-offset: calc(var(--idx-size-focus-offset) * -1); }
+/* ticket 1183 (R2-52): a text field matches :focus-visible whenever it has focus, so a page that focuses its search on open drew the ring with no key pressed.
+   Keyboard only: `data-focus-kbd` (ui/focus.ts) is on <html> after Tab and off after a pointer press. */
+html:not([data-focus-kbd]) :is(input, textarea, [contenteditable='true']):focus-visible { outline: none; box-shadow: none; }
+html[data-focus-kbd] [data-settings-search]:focus-within { border-color: var(--idx-focus); outline: var(--idx-size-focus-ring) solid var(--idx-focus); outline-offset: var(--idx-size-focus-offset); }
+/* ticket 1175 (polish R7): hover / pressed on a control whose rest fill is already a translucent or opaque surface (outline, secondary): the overlay token is
+   laid OVER the fill (a background image), so the step is visible whatever the rest fill is. Controls with no fill use bg-overlay-* directly. */
+@utility state-layer {
+  &:hover { background-color: var(--idx-overlay-hover); }
+  &:active { background-color: var(--idx-overlay-pressed); }
+}
+/* ticket 1181 (1b-18): hover and pressed for a custom row or control with no fill of its own. One utility, so a pressed row never equals a hovered one. */
+@utility state-fill {
+  &:hover { background-color: var(--idx-overlay-hover); }
+  &:active { background-color: var(--idx-overlay-pressed); }
+}
+/* ticket 1181 (1b-4): a theme change cross-fades the whole window (document.startViewTransition in theme.ts); nothing else animates during it. */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--idx-motion-base); animation-timing-function: var(--ease-standard); }
+@media (prefers-reduced-motion: reduce) { ::view-transition-group(root), ::view-transition-old(root), ::view-transition-new(root) { animation: none; } }
+/* ticket 1175 (polish R7): loading = a 12 px Loader in place of the leading icon (or centred, with the label kept invisible so the width does not change). */
+button[data-loading] { position: relative; pointer-events: none; }
+button[data-loading] > [data-button-label] { display: contents; }
+button[data-loading] > [data-button-label] > svg:not([data-loader-mark]) { display: none; }
+button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-label] { visibility: hidden; }
+button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loader] { position: absolute; inset: 0; margin: auto; }
+/* The same ring, drawn on a wrapper whose hidden input has the keyboard focus (Check, Switch). */
+@utility focus-ring-within {
+  &:has(:focus-visible) { outline: var(--idx-size-focus-ring) solid var(--idx-focus); outline-offset: var(--idx-size-focus-offset); }
+}
 @utility transition-quick {
   transition-property: color, background-color, border-color, opacity, transform, box-shadow;
   transition-duration: var(--idx-motion-fast);
@@ -172,12 +241,12 @@
   /* The sheet under the front one is not drawn. `inert` already skips it. Visibility, not the hidden attribute, so the stack still exists. */
   visibility: hidden;
 }
-/* Selected tab is a quiet rule, not the same fill as hover. Uses the text colour, not an accent. */
+/* ticket 1183 (RM-15): a selected tab is the selected overlay fill, the same one Segmented, rows and menus use (no inset underline). */
 .idx-tab {
   padding-bottom: calc(var(--idx-size-hairline) * 2);
 }
 .idx-tab[aria-selected='true'] {
-  box-shadow: inset 0 calc(var(--idx-size-hairline) * -2) 0 0 var(--idx-foreground);
+  background-color: var(--idx-overlay-selected);
 }
 @utility composer-surface {
   background-color: var(--idx-card);
@@ -189,6 +258,8 @@
   &:focus-within { outline-color: var(--idx-input); }
   /* ticket 357: shell mode (a `!` command runs on this Mac): a firmer ring, so the mode is never missed. */
   &[data-mode='shell'], &[data-mode='shell']:focus-within { outline: calc(var(--idx-size-hairline) * 2) solid var(--idx-ring); }
+  /* ticket 1183: a chat in Bypass wears the mode's red on the box itself (and keeps it while focused), so Bypass is never just a pill. */
+  &[data-mode='bypass'], &[data-mode='bypass']:focus-within { outline: calc(var(--idx-size-hairline) * 2) solid var(--idx-danger); }
 }
 @utility surface-grain {
   position: relative;
@@ -231,20 +302,96 @@
   &[data-fade=end], &[data-fade=both] { --fade-end: var(--idx-size-strip-fade); }
   mask-image: linear-gradient(to bottom, transparent, black var(--fade-start), black calc(100% - var(--fade-end)), transparent);
 }
-/* ticket 211: one section heading (Settings, Diagnostics, Archive): firmer than the muted body, clearly above a row label. */
-@utility section-title {
-  font-size: var(--idx-text-sm);
-  line-height: var(--idx-leading-sm);
-  font-weight: 500;
+/*
+ * ticket 1173: the type roles (spec §3.3). One role = one size, line, weight, tracking and numerals, defined once in packages/tokens (`typeRoles`,
+ * `titles`) and used through these utilities. A component names the role; it never sets a size and a weight together by hand
+ * (typeGuard.test.ts). Titles carry the strong ink; the other roles take their colour from the element.
+ */
+@utility page-title {
+  font-size: var(--idx-title-page-size);
+  line-height: var(--idx-title-page-leading);
+  font-weight: var(--idx-title-page-weight);
+  letter-spacing: -0.01em;
   color: var(--idx-foreground-strong);
 }
-/* ticket 211 / ticket 424: a group label in the sidebar (layer 1 of section > project > chat): small, sentence case, widely tracked and in the
-   subtle colour, so a section header can never be mistaken for a project (semibold, strong) or a chat (normal weight) row. */
+@utility section-title {
+  font-size: var(--idx-title-section-size);
+  line-height: var(--idx-title-section-leading);
+  font-weight: var(--idx-title-section-weight);
+  color: var(--idx-foreground-strong);
+}
+/* R2-16: the one hero line of the New chat screen (28/34, 600). Not a role of the type scale (packages/tokens is another lane's); it is used once. */
+@utility hero-title {
+  font-size: calc(var(--idx-title-page-size) * 28 / 22);
+  line-height: calc(var(--idx-title-page-leading) * 34 / 28);
+  font-weight: var(--idx-title-page-weight);
+  letter-spacing: -0.01em;
+  color: var(--idx-foreground-strong);
+}
+@utility card-title {
+  font-size: var(--idx-title-card-size);
+  line-height: var(--idx-title-card-leading);
+  font-weight: var(--idx-title-card-weight);
+  color: var(--idx-foreground-strong);
+}
+/* Conversation text: answers, the user bubble and the message box read at one size, so you write at the size you read. */
+@utility type-read {
+  font-size: var(--idx-text-read);
+  line-height: var(--idx-leading-read);
+  font-weight: 400;
+  font-variant-numeric: proportional-nums;
+}
+/* UI body, row title, menu item, table cell. */
+@utility type-ui {
+  font-size: var(--idx-text-ui);
+  line-height: var(--idx-leading-ui);
+  font-weight: 400;
+}
+@utility type-button {
+  font-size: var(--idx-text-ui);
+  line-height: var(--idx-leading-ui);
+  font-weight: 500;
+}
+/* Second line, description, a table's numbers in a meta row. */
+@utility type-meta {
+  font-size: var(--idx-text-meta);
+  line-height: var(--idx-leading-meta);
+  font-weight: 400;
+}
+/* ticket 211 / ticket 424 / ticket 1173: a group label in the sidebar and every small section label, column header and table header (meta size, 500). */
 @utility group-label {
-  font-size: var(--idx-text-xs);
-  line-height: var(--idx-leading-xs);
+  font-size: var(--idx-text-meta);
+  line-height: var(--idx-leading-meta);
   font-weight: 500;
   letter-spacing: 0;
+}
+/* Times, counts, key hints, chips, badges, the risk chip: never wraps. */
+@utility type-caption {
+  font-size: var(--idx-text-caption);
+  line-height: var(--idx-leading-caption);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+@utility type-code {
+  font-family: var(--idx-font-mono);
+  font-size: var(--idx-text-code);
+  line-height: var(--idx-leading-code);
+  font-weight: 400;
+}
+/* Inline code: the mono face at the code size (13), on the line of the text around it. One code size, so a screen gains no extra size from it. */
+@utility type-code-inline {
+  font-family: var(--idx-font-mono);
+  font-size: var(--idx-text-code);
+  line-height: inherit;
+  font-weight: 400;
+}
+/* A big number (usage, time). */
+@utility type-stat {
+  font-size: var(--idx-text-stat);
+  line-height: var(--idx-leading-stat);
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 @utility app-drag { -webkit-app-region: drag; }
 @utility app-no-drag { -webkit-app-region: no-drag; }
@@ -257,6 +404,14 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   border-style: solid;
   overflow: hidden;
 }
+/* DIRECTION 1.2: in dark an in-flow card is a fill step. The border stays in light. */
+[data-theme="dark"] .transcript-card { border-width: 0; }
+/* ticket 1177 (motion rules, Disclosure): a step or fold body opens by grid-template-rows 0fr -> 1fr (base, standard), closes in exit, in; a tall body opens at once and fades in. */
+[data-disclosure] { display: grid; grid-template-rows: 0fr; contain: layout paint style; }
+[data-disclosure][data-state='open'] { grid-template-rows: 1fr; transition: grid-template-rows var(--idx-motion-base) var(--ease-standard); }
+[data-disclosure][data-state='closing'] { grid-template-rows: 0fr; transition: grid-template-rows var(--idx-motion-exit) var(--ease-in); }
+[data-disclosure][data-instant] { transition: none; }
+[data-disclosure][data-fade] > div { animation: idx-fade-in var(--idx-motion-fast) var(--ease-out) backwards; }
 /* Shortcut marks on a permission card stay out of the way until the card is the thing in hand. */
 [data-permission-card] kbd { opacity: 0 !important; }
 [data-permission-card]:focus-within kbd { opacity: 1 !important; }
@@ -268,21 +423,23 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
 @utility rail-in {
   animation: idx-rail-in var(--idx-motion-base) var(--ease-out) backwards;
 }
-/* ticket 416 / ticket 636: the terminal in front pulses its edge once when its chat starts needing him (--attn-needs); a finished reply never flashes. */
+/* ticket 416 / ticket 636: the terminal in front pulses its edge once when its chat starts needing him (--attn); a finished reply never flashes. */
 @utility attn-flash {
-  &[data-attn-flash='waiting'] { --attn-flash: var(--idx-attn-needs); animation: idx-attn-flash var(--attn-flash-ms, 1.4s) var(--ease-out); }
+  &[data-attn-flash='waiting'] { --attn-flash: var(--idx-attn); animation: idx-attn-flash var(--idx-motion-attention) var(--ease-out); }
 }
 @keyframes idx-attn-flash {
   0% { box-shadow: inset 0 0 0 var(--idx-size-focus-ring) color-mix(in oklab, var(--attn-flash) 70%, transparent); }
   100% { box-shadow: inset 0 0 0 var(--idx-size-focus-ring) transparent; }
 }
+@keyframes idx-attn-static { 0%, 99% { box-shadow: inset 0 0 0 var(--idx-size-focus-ring) color-mix(in oklab, var(--attn-flash) 70%, transparent); } 100% { box-shadow: inset 0 0 0 var(--idx-size-focus-ring) transparent; } }
+@keyframes idx-setting-static { 0%, 99% { background-color: color-mix(in oklab, var(--idx-primary) 12%, transparent); } 100% { background-color: transparent; } }
 @keyframes idx-rail-in { from { opacity: 0; transform: translateY(calc(var(--idx-motion-rise) * -1)); } }
 /* ticket 935: a setting found by search: a row is ringed inside and tinted, then the tint fades; a titled block (Display size) gets a ring
    just outside it, clear of its heading. The ring holds until the attribute goes. Reduced motion: no fade. */
 [data-setting-reveal='row'] {
   border-radius: var(--radius-lg);
   box-shadow: inset 0 0 0 var(--idx-size-focus-ring) var(--idx-ring);
-  animation: idx-setting-reveal var(--setting-reveal-ms) var(--ease-out) forwards;
+  animation: idx-setting-reveal var(--idx-motion-attention) var(--ease-out) 2 forwards;
 }
 [data-setting-reveal='block'] {
   border-radius: var(--radius-xl);
@@ -313,7 +470,7 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   & .line.diff-add { background: var(--idx-diff-add-surface); }
   & .line.diff-del { background: var(--idx-diff-del-surface); }
   & .line.diff-hunk { color: var(--idx-well-muted); }
-  & .line[data-target] { background: color-mix(in srgb, var(--idx-warning) 20%, transparent); }
+  & .line[data-target] { background: color-mix(in srgb, var(--idx-focus) 20%, transparent); }
   &[data-line-numbers] code { counter-reset: line; }
   /* ticket 59: a wrapped line continues at the code column, not under the number (hanging indent = gutter 4ch + 2ch). */
   &[data-line-numbers] .line { padding-left: 6ch; text-indent: -6ch; }
@@ -333,7 +490,7 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   max-width: 75ch;
   margin-inline: auto;
   padding-block: var(--idx-size-block-gap);
-  & .prose-idx { font-size: max(var(--idx-text-prose), var(--idx-text-base)); line-height: 1.65; }
+  & .prose-idx { font-size: var(--idx-text-read); line-height: var(--idx-leading-read); }
 }
 /*
  * ticket 926: a wide table fades at its right edge while there is more to scroll to (component audit: "cut at the right edge with no cue").
@@ -346,9 +503,23 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   animation: idx-hfade linear both;
   animation-timeline: scroll(self inline);
 }
+/*
+ * ticket 1177 C5: the transcript fades into the message box instead of being cut at its top edge, only while there is more below. The same
+ * scroll-driven technique as the table fade (no script, nothing per token): full 24 px until the last 48 px of scroll, none at the end. A
+ * transcript that fits has no scroll range, so no fade.
+ */
+@property --idx-vfade { syntax: '<length>'; initial-value: 0; inherits: false; }
+@keyframes idx-vfade { from { --idx-vfade: var(--idx-size-strip-fade); } to { --idx-vfade: 0; } }
+[data-transcript-scroller] {
+  mask-image: linear-gradient(to bottom, var(--idx-foreground) calc(100% - var(--idx-vfade)), transparent);
+  animation: idx-vfade linear both;
+  animation-timeline: scroll(self block);
+  animation-range: calc(100% - 3rem) 100%;
+}
 @utility prose-idx {
-  font-size: var(--idx-text-prose);
-  line-height: var(--idx-leading-prose);
+  font-size: var(--idx-text-read);
+  line-height: var(--idx-leading-read);
+  font-variant-numeric: proportional-nums;
   /* ticket 149: an unbroken long word, URL or path wraps instead of widening the transcript (code blocks scroll). */
   overflow-wrap: anywhere;
   min-width: 0;
@@ -357,36 +528,52 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   & > [data-block] { margin-block: var(--idx-size-block-gap); }
   & > [data-block]:first-child { margin-top: 0; }
   & > [data-block]:last-child { margin-bottom: 0; }
+  /* ticket 1161: a table or code block starts at the prose's left edge and grows to the right only as far as its content needs: never narrower than the
+     measure, never wider than the wide-block cap or the room left in the chat column (the column excludes a docked right panel), and anything wider scrolls
+     inside its own box. Room = column width minus the prose's left offset minus a margin; pure CSS, no measuring. */
+  & > [data-wide-block] {
+    width: max-content;
+    min-width: 100%;
+    max-width: max(100%, min(var(--idx-size-chat-wide-block), calc(100cqw - (100cqw - min(100cqw, var(--chat-measure) + 2 * var(--idx-size-gutter))) / 2 - 3 * var(--idx-size-gutter))));
+  }
   /* ticket 926: sentences stop at a readable line; code, tables and cards keep the whole reading column. */
-  & > p, & > ul, & > ol, & > blockquote, & > h1, & > h2, & > h3, & > h4, & > h5, & > h6 { max-width: var(--idx-size-prose-measure); }
-  /* ticket 926: in a wide reading column (a big window) answers step up to the base size, so 4K text is not the laptop's 15 px. */
-  /* 75rem = 1200 px of reading column (a container query cannot read a token). */
-  @container (min-width: 75rem) { font-size: max(var(--idx-text-prose), var(--idx-text-base)); line-height: 1.65; }
-  /* ticket 926: headings scale from the answer's own size (16 px in a wide column made h3 the same size as body text). */
-  & h1 { font-size: 1.15em; font-weight: 600; line-height: 1.35; }
-  & h2 { font-size: 1.08em; font-weight: 600; line-height: 1.4; }
-  & h3 { font-size: 1em; font-weight: 600; line-height: 1.45; }
-  & h4, & h5, & h6 { font-size: 1em; font-weight: 600; line-height: 1.4; }
+  & > p, & > ul, & > ol, & > blockquote, & > h1, & > h2, & > h3, & > h4, & > h5, & > h6 { max-width: max(var(--idx-size-prose-measure), var(--chat-measure)); }
+  /* ticket 1173: answers read at `read` (15/24) at every width, the size of the message box. Headings step down h1 20 > h2 17 > h3 15 (semibold) > h4 15 (medium),
+     all below the 22 page title, so a heading is a heading and not body text with a heavier weight. Sizes come from the `md-*` type roles in packages/tokens. */
+  & h1 { font-size: var(--idx-text-md-h1); line-height: var(--idx-leading-md-h1); font-weight: 600; }
+  /* ticket 1183 r3: markdown H2 is 15/600 (the reading size), not the 17 section title. Bold is 600, never 700. */
+  & h2 { font-size: var(--idx-text-read); line-height: var(--idx-leading-read); font-weight: 600; }
+  & strong, & b { font-weight: 600; }
+  & h3 { font-size: var(--idx-text-read); line-height: var(--idx-leading-read); font-weight: 600; }
+  & h4, & h5, & h6 { font-size: var(--idx-text-read); line-height: var(--idx-leading-read); font-weight: 500; }
+  /* A heading takes room above (it opens a new part) and sits close to what it introduces. */
+  & > * + h1, & > * + h2 { margin-top: 1.5em; }
+  & > * + h3, & > * + h4, & > * + h5, & > * + h6 { margin-top: 1.1em; }
+  & > :is(h1, h2, h3, h4, h5, h6) + * { margin-top: 0.4em; }
   & a { overflow-wrap: anywhere; }
   & ul, & ol { margin: 0; list-style: disc; padding-left: 1.5em; }
+  /* ticket 1177 T12: a list after a paragraph keeps the prose gap (the reset above had zeroed it). */
+  & > * + :is(ul, ol) { margin-top: var(--idx-size-prose-gap); }
   & ol { list-style: decimal; }
   & ul ul { list-style: circle; }
   /* ticket 926: a numbered list nested in a numbered list counts a, b, c, then i, ii, iii, so its depth reads at a glance. */
   & ol ol { list-style: lower-alpha; }
   & ol ol ol { list-style: lower-roman; }
-  & li + li { margin-top: 0.35em; }
-  & li > ul, & li > ol { margin-top: 0.35em; }
+  & li + li { margin-top: var(--idx-size-spacing); }
+  & li > ul, & li > ol { margin-top: var(--idx-size-spacing); }
   & .contains-task-list { list-style: none; padding-left: 0.15em; }
   & .task-list-item { list-style: none; }
   & .task-list-item input { margin-inline-end: 0.4em; accent-color: var(--idx-primary); }
   & blockquote { margin: 0; border-left: calc(var(--idx-size-focus-ring) * 1.5) solid var(--idx-field-border); padding-left: 0.9em; color: var(--idx-muted-foreground); }
   & blockquote p { margin: 0; }
   /* ticket 222 / ticket 801: a wide table scrolls; the first column stays put; rows alternate so cells stay readable. */
-  & table { border-collapse: separate; border-spacing: 0; min-width: 100%; }
-  & th, & td { border: var(--idx-size-hairline) solid var(--idx-border); padding: 0.25em 0.5em; overflow-wrap: normal; word-break: normal; vertical-align: top; text-align: start; background: var(--idx-card); }
-  & th { font-weight: 600; background: var(--idx-muted); white-space: nowrap; }
-  & tbody tr:nth-child(even) > td { background: color-mix(in oklab, var(--idx-muted) 72%, var(--idx-card)); }
-  & th:first-child, & td:first-child { position: sticky; inset-inline-start: 0; z-index: 1; }
+  & table { border-collapse: separate; border-spacing: 0; min-width: 100%; font-size: var(--idx-text-ui); line-height: var(--idx-leading-ui); font-variant-numeric: tabular-nums; }
+  /* ticket 1177 T2: one outer hairline and radius lg on the wrapper, horizontal rules only, no vertical lines, no zebra, transparent cells, 8 12 padding. */
+  & th, & td { border: 0; border-bottom: var(--idx-size-hairline) solid var(--idx-border); padding: calc(var(--idx-size-spacing) * 2) calc(var(--idx-size-spacing) * 3); overflow-wrap: normal; word-break: normal; vertical-align: top; text-align: start; background: transparent; }
+  & th { font-size: var(--idx-text-meta); line-height: var(--idx-leading-meta); font-weight: 500; color: var(--idx-muted-foreground); white-space: nowrap; }
+  & tbody tr:last-child > td { border-bottom: 0; }
+  & td.num, & th.num { text-align: end; font-variant-numeric: tabular-nums; }
+  & th:first-child, & td:first-child { position: sticky; inset-inline-start: 0; z-index: 1; background: var(--idx-background); }
   & th:first-child { z-index: 2; }
   /* ticket 944: the first column names the row (a model id, a file, a name): one line, never broken at its hyphens ("gemini-/x-pro-0"). */
   & td:first-child { white-space: nowrap; }
@@ -432,7 +619,7 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
 /* Resting chips stay quiet. The disclosure mark appears when the chip is the pointer or keyboard target. */
 .composer-surface [data-picker] .lucide-chevron-down {
   opacity: 0.35;
-  transition: opacity var(--idx-motion-fast, 120ms) ease;
+  transition: opacity var(--idx-motion-fast) var(--ease-standard);
 }
 .composer-surface [data-picker]:hover .lucide-chevron-down,
 .composer-surface [data-picker]:focus-visible .lucide-chevron-down,
@@ -443,17 +630,33 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
 .composer-surface [data-stop] {
   color: var(--idx-foreground);
 }
-[data-permission-card] {
-  background: var(--idx-popover);
-  border-color: var(--idx-border);
-  box-shadow: none;
+/* ticket 1179 (polish A3/A4): an approval card is an in-flow card (card fill + hairline, no shadow, set on the card itself). Its rail is an inset shadow of
+   the card's own shape in the current text colour (set on the rail element), so it follows the corner instead of ending flat against the curve. */
+/* ticket 1179 (polish item 6 / I13): a row of the Inbox that just changed place is "not ready yet" for APPROVALS.armMs: its buttons keep their look (a disabled
+   look would say "you cannot"; this says "a moment") and a thin bar fills under it over that time (transform only; the duration is set inline from the
+   arming window). Under reduced motion the bar is simply there, full, until the window ends. */
+@utility arming-bar {
+  transform-origin: left;
+  animation: idx-arming linear both;
+  @media (prefers-reduced-motion: reduce) { animation: none; }
+}
+@keyframes idx-arming { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+/* A row that is leaving fades at the exit speed (ease in); its place is then closed up by the list's FLIP (inbox/listMotion.ts). */
+@utility row-leave {
+  transition: opacity var(--idx-motion-exit) var(--ease-in);
+  &[data-leaving] { opacity: 0; }
+}
+/* The Inbox row the keyboard is on (J / K): the same 2 px "you are here" ring as focus, 2 px outside the card. */
+@utility row-current {
+  outline: var(--idx-size-focus-ring) solid var(--idx-focus);
+  outline-offset: var(--idx-size-focus-offset);
 }
 .bg-sidebar-row-active { box-shadow: none; border-radius: var(--idx-radius-md); }
-nav[aria-label='Sidebar'] { padding-top: 0.25rem; }
-[data-settings-layout] { padding-top: 1.75rem; }
-@media (min-width: 100rem) {
-  :root { --idx-text-prose: 1.0625rem; --idx-leading-prose: 1.75rem; }
-}
+nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
+[data-settings-layout] { padding-top: 1.5rem; }
+/* ticket 1161 / ticket 1173: everything small in the transcript (steps, cards, notices, times) reads as meta, so the transcript keeps its quiet steps. The one other
+   override this block used to hold (the bubble forced to 16) is gone: the user bubble and the answer are both `read` (text-read, prose-idx). */
+[role='log'] :is(.text-sm, .text-2xs, .text-3xs) { font-size: var(--idx-text-meta); line-height: var(--idx-leading-meta); }
 /* ticket 962: an empty chat is one block, centred. The transcript column must not keep growing, or the title
    parks at the bottom of the window. order:-1 is only the New chat page (no session header). On an existing
    empty chat it pulled the composer over the header. */
@@ -465,7 +668,11 @@ nav[aria-label='Sidebar'] { padding-top: 0.25rem; }
 [data-placement='dock'] [data-transcript-scroller] { display: flex; flex-direction: column; }
 [data-placement='dock'] [data-transcript-scroller] > :first-child { margin-top: 0; }
 /* order:-1 only on the New chat page. On an existing empty chat it pulled the composer over the header. */
-[data-new-chat-page][data-placement='center'] [data-testid='composer-slot'] { order: -1; margin-top: 12vh; }
+[data-new-chat-page][data-placement='center'] [data-testid='composer-slot'] { order: -1; }
+/* ticket 1162: the "In:" row sits directly above the box; the gap from the top belongs to it. */
+/* ticket 1183: the heading and the In row now sit inside `[data-new-chat-intro]` (ticket 1177), so it is the intro block that goes first, in DOM order with the box
+   and the one-time offer under it: heading, In row, box, offer. (The old rule matched the children, which are no longer flex items, and left the box above its heading.) */
+[data-new-chat-page][data-placement='center'] [data-new-chat-intro] { order: -1; }
 [data-placement='center'] [data-testid='chat-below'] { display: none; }
 /* An existing empty or one-exchange chat keeps its header pinned. The composer sits up from the
    bottom (optical centre). The old rule centred the header with the text, so the sentence hit the rule. */
@@ -477,16 +684,22 @@ nav[aria-label='Sidebar'] { padding-top: 0.25rem; }
   justify-content: flex-end;
 }
 [data-placement='center']:not([data-new-chat-page]) [data-testid='composer-slot'] { margin-bottom: 28vh; }
-/* Dark: overlays stay flat. A shadow on a near-black page reads as mud. */
-[data-theme='dark'] .shadow-md,
-[data-theme='dark'] .shadow-lg,
-[data-theme='dark'] .shadow-xl { box-shadow: none; }
 /* Tool work is a dim row. The answer stays the loud thing (chat-claude-dark-thread). */
 [data-theme='dark'] .dialog-backdrop { backdrop-filter: none; background-color: var(--idx-backdrop); }
 [data-tool-step] { color: var(--idx-muted-foreground); }
 [data-tool-step][data-status='error'] { color: var(--idx-error-foreground); }
 [data-tool-step] [data-tool-summary] { font-weight: 400; }
-[data-theme='dark'] pre, [data-theme='dark'] code { background-color: var(--idx-well); }
-/* A well already is the code surface. Nested code must not paint a second black slab. */
-[data-theme='dark'] .bg-well :is(pre, code),
-[data-theme='dark'] [data-command] :is(pre, code) { background-color: transparent; }
+/* ticket 1175 (polish X1): there is NO global rule that paints `pre` / `code` black. The code well is a class (`bg-well`) that CodeBlock, the streaming
+   block and a tool step's output box put on themselves; inline code is a faint tint (chat/Markdown.tsx INLINE_CODE). */
+
+/* ticket 1178 (polish P7): a list whose scrollbar thumb is drawn only while it scrolls or the pointer is over it, inset 4 px from the edge. */
+@utility scroll-reveal {
+  &::-webkit-scrollbar { width: calc(var(--idx-size-scrollbar) + var(--idx-size-spacing)); }
+  &::-webkit-scrollbar-thumb { background-color: transparent; border-right: var(--idx-size-spacing) solid transparent; background-clip: padding-box; }
+  &:hover::-webkit-scrollbar-thumb, &[data-scrolling]::-webkit-scrollbar-thumb { background-color: var(--idx-scrollbar-thumb); }
+}
+
+/* ticket 1176 (W4): the sidebar edge is one separator: in dark the fill step alone, in light the hairline too (the step is only .946 vs .972). */
+[data-theme="dark"] [data-sidebar-edge] { border-right-width: 0; }
+/* ticket 1183 (direction 1.2): in dark an in-flow card is a fill step with no border; in light its hairline is the edge. */
+[data-theme="dark"] [data-kit="card"] { border-color: transparent; }

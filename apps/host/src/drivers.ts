@@ -5,12 +5,13 @@ import { probeGeminiCatalog } from '@idx/adapter-gemini';
 import { probeGrokCatalog } from '@idx/adapter-grok';
 import { probeCursorCatalog } from '@idx/adapter-cursor';
 import { probeKimiCatalog } from '@idx/adapter-kimi';
+import { probeCodexCatalog } from '@idx/adapter-codex';
 import { probeOpenCodeCatalog } from '@idx/adapter-opencode';
 import { toModelInfo } from './sessions/model-cache.js';
 import type { AccountProbe, AccountServiceDeps } from './accounts/account-service.js';
 import type { LaunchEnv } from './accounts/account-env.js';
 import { procContext } from '@idx/protocol/proc';
-import { ENV_FAKE_CHECKPOINTS, ENV_FAKE_DRIVER, FAKE_DRIVER_HOLD_PROMPT, FAKE_DRIVER_PERMISSION_PROMPT, GEMINI_CLI, GROK_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, USAGE_SAMPLES } from '@idx/protocol/config';
+import { ENV_FAKE_CHECKPOINTS, ENV_FAKE_DRIVER, FAKE_DRIVER_HOLD_PROMPT, FAKE_DRIVER_PERMISSION_PROMPT, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CODEX_CLI, KIMI_CLI, OPENCODE_CLI, USAGE_SAMPLES } from '@idx/protocol/config';
 import { MODELS } from '@idx/protocol/config';
 import type { HeldCategory } from '@idx/protocol/config-bypass';
 import type { DriverRegistry, ModelOption } from '@idx/protocol/driver';
@@ -25,14 +26,14 @@ import { FAKE_DEV_COMMANDS, FAKE_DEV_MODELS, FakeDriver } from './sessions/fake-
 export function defaultDrivers(
   env: Readonly<Record<string, string | undefined>> = process.env,
   /** IDX-46: the resolved `claude` (ClaudeCliService.currentPath), read when each driver is created. */
-  opts: { claudeExecutable?: (() => string) | undefined; macAutomationAllowed?: (() => boolean) | undefined; agentProgressSummaries?: (() => boolean) | undefined; promptSuggestions?: (() => boolean) | undefined; saveImage?: SaveImage | undefined; bypassPolicy?: (() => { askSecrets: boolean; alwaysAsk: readonly string[]; heldCategories?: readonly HeldCategory[] | undefined }) | undefined } = {},
+  opts: { claudeExecutable?: (() => string) | undefined; macAutomationAllowed?: (() => boolean) | undefined; agentProgressSummaries?: (() => boolean) | undefined; promptSuggestions?: (() => boolean) | undefined; saveImage?: SaveImage | undefined; bypassPolicy?: ((sessionId: string) => { askSecrets: boolean; alwaysAsk: readonly string[]; heldCategories?: readonly HeldCategory[] | undefined; shipHold?: ((tool: string, input: unknown) => string | null) | undefined }) | undefined } = {},
 ): DriverRegistry {
   if (env[ENV_FAKE_DRIVER] === '1') {
     return { claude: (sessionId) => Object.assign(new FakeDriver(sessionId, { autoReply: true, permissionPrefix: FAKE_DRIVER_PERMISSION_PROMPT, holdPrefix: FAKE_DRIVER_HOLD_PROMPT, checkpoints: env[ENV_FAKE_CHECKPOINTS] === '1' }), { commands: FAKE_DEV_COMMANDS, models: FAKE_DEV_MODELS }) };
   }
   const cfg = claudeDriverConfig({ env });
   return {
-    claude: (sessionId) => new ClaudeDriver({ sessionId, ...cfg, claudeExecutable: opts.claudeExecutable?.() ?? cfg.claudeExecutable, baseEnv: { ...env }, macAutomationAllowed: opts.macAutomationAllowed, agentProgressSummaries: opts.agentProgressSummaries, promptSuggestions: opts.promptSuggestions, saveImage: opts.saveImage, bypassPolicy: opts.bypassPolicy }),
+    claude: (sessionId) => new ClaudeDriver({ sessionId, ...cfg, claudeExecutable: opts.claudeExecutable?.() ?? cfg.claudeExecutable, baseEnv: { ...env }, macAutomationAllowed: opts.macAutomationAllowed, agentProgressSummaries: opts.agentProgressSummaries, promptSuggestions: opts.promptSuggestions, saveImage: opts.saveImage, bypassPolicy: opts.bypassPolicy === undefined ? undefined : () => opts.bypassPolicy!(sessionId) }),
   };
 }
 
@@ -158,6 +159,24 @@ export function defaultKimiProbe(
       timeoutMs: MODELS.probeTimeoutMs, ...(ctx.clientVersion ? { clientVersion: ctx.clientVersion } : {}),
     }));
     return { models: r.models.map(toModelInfo), modes: r.modes };
+  };
+}
+
+/** IDX-1167: the same for one Codex account: `codex app-server`, `initialize` + `model/list` in an empty folder, killed; no thread, no sign-in call, no prompt. */
+export function defaultCodexProbe(
+  env: Readonly<Record<string, string | undefined>>,
+  /** `modes` = what the Codex gate allows now (plus `blocked:<kind>` markers), so the Mode menu dims the rest with the reason. */
+  ctx: { codexPath: () => Promise<string>; dataRoot: string; clientVersion?: string | undefined; modes?: (() => string[]) | undefined },
+): NonNullable<AccountServiceDeps['codexProbe']> {
+  return async (launch: LaunchEnv) => {
+    await loginEnvReady();
+    const cwd = join(ctx.dataRoot, CODEX_CLI.probeDirName);
+    await mkdir(cwd, { recursive: true });
+    const r = await asProbe(() => probeCodexCatalog({
+      codexPath: ctx.codexPath, cwd, baseEnv: { ...env }, profileEnv: launch.env, envUnset: launch.unset,
+      timeoutMs: MODELS.probeTimeoutMs, ...(ctx.clientVersion ? { clientVersion: ctx.clientVersion } : {}),
+    }));
+    return { models: r.models.map(toModelInfo), modes: ctx.modes?.() ?? [] };
   };
 }
 

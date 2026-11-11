@@ -93,7 +93,7 @@ export function createSessionActions(client: HostClient, store: IdxStore, action
       const text = prompt.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n');
       const attachments: AttachmentRef[] = prompt.parts.flatMap((p) => (p.type === 'image' ? [{ path: p.path, kind: 'image' as const }] : []));
       return client.call('session.send', { sessionId, text, attachments }).then(() => true, (e: unknown) => {
-        toast({ title: "Couldn't retry", description: e instanceof Error ? e.message : String(e), tone: 'error' });
+        toast({ title: "Couldn't retry", description: e instanceof Error ? e.message : String(e), tone: 'error', sessionId });
         return false;
       });
     },

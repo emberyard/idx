@@ -6,13 +6,17 @@
 //   release-bump  a release version-bump PR (scripts/release/release.mjs) and NOTHING else. Heavy jobs skipped, the small
 //                 `release-bump-fast` job runs the tests that guard what a bump touches.
 //   full          everything else. Any doubt (bad input, an unknown file, an unexpected status, a diff line we do not recognise) is full.
-// Output: lane=, heavy=, fast=, light=, regression=, packages=, reason=.
+// Output: lane=, heavy=, fast=, light=, renderer=, regression=, packages=, dependents=, reason=.
+//   guards= (IDX-1188): tests that live in a package this PR does not test but read files of one it changed (scripts/ci/guard-map.json); job `guards` runs them.
+//   renderer=true only on the light lane when @idx/renderer is among the packages to test: its suite (about 450 files) is too slow for one runner,
+//   so the light lane runs it in the same 4 shards as the full lane (job `renderer-test-light`) and the light job tests the other packages.
 //   heavy=true only for `full`. fast=true only for `release-bump`. light=true only for a pull request into `dev`
 //   whose files all sit inside workspace packages (IDX-1113). regression=true when the pull request promotes `dev` into `main`.
 // The release-bump check is deliberately strict because a mistake lets untested code merge: branch AND title AND same repo AND exact file set AND
 // per-file change status AND the changed lines of the version-bearing files must be the bump lines and nothing else.
 import { readFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { guardsFor, loadGuardMap } from './guard-map.mjs';
 
 const KEY = '[A-Z][A-Z0-9]+-\\d+';
 const SEMVER = '\\d+\\.\\d+\\.\\d+';
@@ -33,7 +37,7 @@ const FIXTURE_RE = new RegExp(`^packages/protocol/fixtures/host/${SEMVER}\\.json
 /** A real bump always touches these; a "bump" without them is something else. */
 const REQUIRED = ['package.json', 'apps/desktop/package.json', README, CONFIG, CHANGELOG];
 
-const full = (reason, extra = {}) => ({ lane: 'full', heavy: true, fast: false, light: false, regression: false, packages: '', dependents: '', ...extra, reason });
+const full = (reason, extra = {}) => ({ lane: 'full', heavy: true, fast: false, light: false, regression: false, packages: '', dependents: '', guards: '', ...extra, reason });
 
 /** Workspace package directories the light lane knows how to test. A file outside these, on a dev PR, is the full lane. */
 export const LIGHT_PACKAGES = [
@@ -44,6 +48,7 @@ export const LIGHT_PACKAGES = [
   ['apps/mobile/', '@idx/mobile'],
   ['packages/acp/', '@idx/acp'],
   ['packages/adapter-claude/', '@idx/adapter-claude'],
+  ['packages/adapter-codex/', '@idx/adapter-codex'],
   ['packages/adapter-cursor/', '@idx/adapter-cursor'],
   ['packages/adapter-dsh/', '@idx/adapter-dsh'],
   ['packages/adapter-gemini/', '@idx/adapter-gemini'],
@@ -54,6 +59,7 @@ export const LIGHT_PACKAGES = [
   ['packages/phone-core/', '@idx/phone-core'],
   ['packages/protocol/', '@idx/protocol'],
   ['packages/tokens/', '@idx/tokens'],
+  ['services/relay/', '@idx/relay'],
 ];
 
 /**
@@ -61,10 +67,17 @@ export const LIGHT_PACKAGES = [
  * `deps` maps a package name to the @idx/* names it depends on.
  * Testing only the edited package misses the app that imports it (Nx/Turborepo affected, one hop).
  */
+export const SHARED_WITH_PHONES = ['@idx/protocol', '@idx/phone-core'];
+export const PHONE_APPS = ['@idx/phone', '@idx/mobile', '@idx/phone-core'];
+
 export function withDependents(changed, deps) {
   const out = new Set(changed);
-  for (const [pkg, needs] of Object.entries(deps ?? {})) {
-    if ((needs ?? []).some((n) => out.has(n))) out.add(pkg);
+  // IDX-1188: repeat until nothing is added, so a dependent of a dependent (protocol -> phone-core -> mobile) is found whatever the order.
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const [pkg, needs] of Object.entries(deps ?? {})) {
+      if (!out.has(pkg) && (needs ?? []).some((n) => out.has(n))) { out.add(pkg); grew = true; }
+    }
   }
   return [...out].sort();
 }
@@ -171,7 +184,7 @@ export function bumpLinesOnly(file, lines, version) {
  * Pure: the lane for one pull request.
  * input: { branch, title, sameRepo (boolean), nameStatus (text), diff (text of `git diff -U0` limited to the version-bearing files) }
  */
-export function classify({ branch = '', title = '', sameRepo = false, nameStatus = '', diff = '', base = '', deps = {} } = {}) {
+export function classify({ branch = '', title = '', sameRepo = false, nameStatus = '', diff = '', base = '', deps = {}, guardMap = null } = {}) {
   const asFull = (reason) => full(reason, { regression: isPromotion({ base: String(base), branch, title }) });
   const rows = parseNameStatus(String(nameStatus));
   if (rows === null) return asFull('could not read the changed-file list');
@@ -184,13 +197,21 @@ export function classify({ branch = '', title = '', sameRepo = false, nameStatus
   // IDX-1113: a pull request into dev runs typecheck, build and the tests of the packages it touches.
   // A release-bump branch keeps the strict bump rules even if someone opens it against dev.
   if (!b && baseName === 'dev') {
-    const packages = changedPackages(files);
-    if (packages === null) return asFull('pull request into dev touches a file outside a workspace package');
-    const affected = withDependents(packages, deps);
+    const changed = changedPackages(files);
+    if (changed === null) return asFull('pull request into dev touches a file outside a workspace package');
+    const affected = withDependents(changed, deps);
+    // IDX-1188: the phone apps read the wording and rules of protocol and phone-core, and their suites take seconds, so when one of
+    // those changes the phone apps are tested, not only typechecked (#909 reworded protocol, merged green, broke the phone tests).
+    const phoneRead = changed.some((p) => SHARED_WITH_PHONES.includes(p));
+    const packages = phoneRead ? affected.filter((p) => changed.includes(p) || PHONE_APPS.includes(p)) : changed;
     const dependents = affected.filter((p) => !packages.includes(p));
+    // IDX-1188: a test in another package that reads what this PR changed must run too. No map = doubt = full lane.
+    if (guardMap === null) return asFull('guard map not available');
+    const testedDirs = LIGHT_PACKAGES.filter(([, name]) => packages.includes(name)).map(([prefix]) => prefix.replace(/\/$/, ''));
+    const guards = guardsFor(files, testedDirs, guardMap);
     // Tests run for the packages that changed. Dependents are typechecked and built only:
     // a protocol change would otherwise re-run every app suite and the light lane would not be light.
-    return { lane: 'light', heavy: false, fast: false, light: true, regression: false, packages: packages.join(','), dependents: dependents.join(','), reason: `pull request into dev: test ${packages.join(',')} typecheck ${affected.join(',')}` };
+    return { lane: 'light', heavy: false, fast: false, light: true, renderer: packages.includes('@idx/renderer'), regression: false, packages: packages.join(','), dependents: dependents.join(','), guards: guards.join(','), reason: `pull request into dev: test ${packages.join(',')} typecheck ${affected.join(',')}` };
   }
   if (!b) return asFull('branch is not a release bump branch');
   const t = TITLE_RE.exec(String(title));
@@ -222,7 +243,7 @@ export function classify({ branch = '', title = '', sameRepo = false, nameStatus
 
 /** Pure: the GITHUB_OUTPUT text for a result. */
 export function formatOutput(r) {
-  return `lane=${r.lane}\nheavy=${r.heavy}\nfast=${r.fast}\nlight=${r.light === true}\nregression=${r.regression === true}\npackages=${r.packages ?? ''}\ndependents=${r.dependents ?? ''}\nreason=${String(r.reason).replace(/[\r\n]+/g, ' ')}\n`;
+  return `lane=${r.lane}\nheavy=${r.heavy}\nfast=${r.fast}\nlight=${r.light === true}\nrenderer=${r.renderer === true}\nregression=${r.regression === true}\npackages=${r.packages ?? ''}\ndependents=${r.dependents ?? ''}\nguards=${r.guards ?? ''}\nreason=${String(r.reason).replace(/[\r\n]+/g, ' ')}\n`;
 }
 
 export function depsFromManifests(manifests) {
@@ -269,6 +290,7 @@ function main(argv) {
       nameStatus: read('--name-status'),
       diff: read('--diff'),
       deps: arg(argv, '--deps') ? loadDeps(arg(argv, '--deps')) : workspaceDeps(arg(argv, '--root') || '.'),
+      guardMap: (() => { try { return loadGuardMap(arg(argv, '--root') || fileURLToPath(new URL('../..', import.meta.url))); } catch { return null; } })(), // unreadable = doubt, and only the dev lane needs it
     });
   } catch (e) {
     result = full(`classifier error: ${e.message}`);

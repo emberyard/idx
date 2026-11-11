@@ -9,8 +9,8 @@ const walk = (dir: string): string[] => readdirSync(dir).flatMap((n) => {
 });
 
 describe('danger dialogs (ticket 586)', () => {
-  it('only the danger level has a colour token, an icon and square corners', () => {
-    expect(DIALOG_SEVERITY.levels.danger).toEqual({ token: 'error', icon: 'shield-alert', shape: 'square' });
+  it('only the danger level has a colour token, an icon (and the same rounded corners as every dialog, IDX-1175)', () => {
+    expect(DIALOG_SEVERITY.levels.danger).toEqual({ token: 'error', icon: 'shield-alert', shape: 'rounded' });
     for (const k of ['normal', 'important'] as const) expect(DIALOG_SEVERITY.levels[k]).toEqual({ token: null, icon: null, shape: 'rounded' });
   });
 
@@ -18,7 +18,7 @@ describe('danger dialogs (ticket 586)', () => {
     const root = join(__dirname, '..');
     const bad: string[] = [];
     for (const file of walk(root)) {
-      const parts = readFileSync(file, 'utf8').split('<Dialog').slice(1);
+      const parts = readFileSync(file, 'utf8').split(/<Dialog(?=[\s>])/).slice(1);
       for (const part of parts) {
         const body = part.split('</Dialog>')[0] ?? '';
         if (body.includes('variant="destructive"') && !body.includes('severity="danger"')) bad.push(file);

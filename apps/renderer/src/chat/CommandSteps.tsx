@@ -1,26 +1,39 @@
 import { APPROVAL_CARD, STEP_TAGS } from '@idx/protocol/config-approval-card';
 import type { CommandDescription, CommandStep } from '@idx/protocol/command-steps';
-import { Check, Copy } from 'lucide-react';
+import { Check, Copy, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { cn } from '../lib/cn';
 import { copyText } from '../lib/clipboard';
-import { Button } from '../ui';
+import { Button, IconButton, Tooltip } from '../ui';
 
 /**
- * ticket 660: the command of an approval, shown ONCE: one row per step (split at `;` `&&` `||` `|`), each with a tag saying what it
- * does. Long lists fold after `APPROVAL_CARD.collapsedSteps` rows (a single long step after `collapsedLines` lines) with Show all;
- * Copy copies the exact command. Red is only the tag of a step that deletes or can spend money.
+ * ticket 660: the command of an approval, shown ONCE: one row per step (split at `;` `&&` `||` `|`). Long lists fold after `APPROVAL_CARD.collapsedSteps` rows (a single long step after `collapsedLines` lines) with Show all;
+ * Copy copies the exact command. Red is only the risk mark of a step that deletes or can spend money.
  */
 const OP_SHOWN: Readonly<Record<string, string>> = { '&&': '&&', '||': '||', '|': '|', '&': '&' };
 
-function TagChip({ step }: { step: CommandStep }) {
+/**
+ * ticket 1183: no tag chips (reads, writes, AWS · reads…). The only mark a step can carry is one red risk mark when it deletes or can spend
+ * money; its words are in the tooltip and the accessible name. Everything else is the command, plain.
+ */
+function RiskMark({ step }: { step: CommandStep }) {
   const t = STEP_TAGS[step.tag];
+  if (!t.danger) return null;
   return (
-    <span data-step-tag={step.tag} title={t.hint}
-      className={cn('inline-flex h-fit shrink-0 items-center whitespace-nowrap rounded-sm border px-1.5 font-sans text-xs leading-5',
-        t.danger ? 'border-attn-error/60 text-attn-error-foreground' : 'border-border text-muted-foreground')}>
-      {step.provider ? `${step.provider} · ${t.label}` : t.label}
-    </span>
+    <Tooltip label={t.hint}>
+      <span data-step-risk={step.tag} role="img" aria-label={t.label} className="inline-flex h-5 shrink-0 items-center text-danger-text"><TriangleAlert aria-hidden className="size-icon-sm" /></span>
+    </Tooltip>
+  );
+}
+
+/** ticket 1179 (polish A6): Copy is one icon at the command's right end (never a word that wraps under a long command); its tooltip says what it copies. */
+function CopyButton({ copied, onCopy, className }: { copied: boolean; onCopy: () => void; className?: string }) {
+  return (
+    <Tooltip label={copied ? APPROVAL_CARD.copy.copied : APPROVAL_CARD.copy.copyTitle} {...(className ? { className } : {})}>
+      <IconButton size="xs" variant="quiet" label={APPROVAL_CARD.copy.copyTitle} data-copy-command className="shrink-0" onClick={onCopy}>
+        {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
+      </IconButton>
+    </Tooltip>
   );
 }
 
@@ -57,11 +70,9 @@ export function CommandSteps({ command, d, held, expanded = false }: { command: 
     const row = ordered[0]!;
     return (
       <div data-command data-steps="1" className="mt-2 flex items-start gap-2">
-        {row.step.trivial ? null : <TagChip step={row.step} />}
-        <span className="min-w-0 whitespace-pre-wrap wrap-anywhere bg-transparent font-mono text-code text-foreground">{row.step.text}</span>
-        <Button size="xs" variant="ghost-muted" title={APPROVAL_CARD.copy.copyTitle} data-copy-command onClick={() => void copy()}>
-          {copied ? <Check aria-hidden /> : <Copy aria-hidden />}{copied ? APPROVAL_CARD.copy.copied : APPROVAL_CARD.copy.copy}
-        </Button>
+        <RiskMark step={row.step} />
+        <span className="min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere bg-transparent type-code text-foreground">{row.step.text}</span>
+        <CopyButton copied={copied} onCopy={() => void copy()} className="ml-auto" />
       </div>
     );
   }
@@ -71,32 +82,28 @@ export function CommandSteps({ command, d, held, expanded = false }: { command: 
       <ol aria-label={APPROVAL_CARD.copy.stepsLabel} className="flex min-w-0 flex-1 flex-col gap-1 px-3 py-2">
         {shown.map((row, i) => (
           <li key={i} data-step={i} data-trivial={row.step.trivial || undefined} {...(row.heldReason ? { 'data-held': '' } : {})}
-            className={cn('flex min-w-0 flex-wrap items-start gap-2', row.step.trivial && 'text-muted-foreground', row.heldReason && 'rounded-sm bg-attn-needs/15 px-1.5 py-1')}>
-            {row.step.trivial && !row.heldReason ? <span className="w-0 shrink-0" /> : <TagChip step={row.step} />}
-            <code className={cn('min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere font-mono text-code', long && !open && 'line-clamp-3')}>
+            className={cn('flex min-w-0 flex-wrap items-start gap-2', row.step.trivial && 'text-muted-foreground', row.heldReason && 'rounded-sm px-1.5 py-1 text-foreground-strong')}>
+            <RiskMark step={row.step} />
+            <code className={cn('min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere type-code', long && !open && 'line-clamp-3')}>
               {row.step.op && OP_SHOWN[row.step.op] ? <span aria-hidden className="mr-1.5 text-muted-foreground">{OP_SHOWN[row.step.op]}</span> : null}
               {row.step.text}
             </code>
-            {row.heldReason ? <span data-held-reason className="basis-full pl-0.5 text-sm font-medium text-attn-needs-foreground">{row.heldReason}</span> : null}
+            {row.heldReason ? <span data-held-reason className="basis-full pl-0.5 text-sm text-foreground">{row.heldReason}</span> : null}
           </li>
         ))}
       </ol>
       {foldable ? null : (
-        <Button size="xs" variant="ghost-muted" className="mr-1 mt-1 shrink-0" title={APPROVAL_CARD.copy.copyTitle} data-copy-command onClick={() => void copy()}>
-          {copied ? <Check aria-hidden /> : <Copy aria-hidden />}{copied ? APPROVAL_CARD.copy.copied : APPROVAL_CARD.copy.copy}
-        </Button>
+        <CopyButton copied={copied} onCopy={() => void copy()} className="mr-1 mt-1" />
       )}
       </div>
       {foldable ? (
       <div className="flex items-center gap-1 border-t border-well-border px-2 py-1">
         {!expanded ? (
-          <Button size="xs" variant="ghost-muted" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+          <Button size="sm" variant="quiet" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
             {open ? APPROVAL_CARD.copy.showLess : many ? APPROVAL_CARD.copy.showAll(d.steps.length) : APPROVAL_CARD.copy.showAllLines}
           </Button>
         ) : null}
-        <Button size="xs" variant="ghost-muted" className="ml-auto" title={APPROVAL_CARD.copy.copyTitle} data-copy-command onClick={() => void copy()}>
-          {copied ? <Check aria-hidden /> : <Copy aria-hidden />}{copied ? APPROVAL_CARD.copy.copied : APPROVAL_CARD.copy.copy}
-        </Button>
+        <CopyButton copied={copied} onCopy={() => void copy()} className="ml-auto" />
       </div>
       ) : null}
     </div>

@@ -39,6 +39,7 @@ export const JIRA_LINKS = {
     site: 'Site',
     sitePlaceholder: 'https://your-team.atlassian.net',
     email: 'Email',
+    emailPlaceholder: 'you@example.com',
     token: 'API token',
     tokenPlaceholder: 'Paste a Jira API token',
     tokenHelp: 'Create one at id.atlassian.com ▸ Security ▸ API tokens.',

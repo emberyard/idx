@@ -1,9 +1,272 @@
 /**
  * Every IDX constant lives here (CLAUDE.md rule).
  * Browser-safe: must not import node built-ins (enforced by test/surface.test.ts).
+ * Plain Node loads this file by path (no bundler, no .js-to-.ts mapping). It must not import or re-export a relative module.
  */
 
+/**
+ * IDX-739 / IDX-916: what Bypass does with risky requests. IDX-916 (4 Nov 2026): Bypass never asks and never blocks. A risky kind
+ * runs and the person is told (a line in the chat, a phone alert, an email when set up) with how to undo it where that is possible.
+ * A kind set to "Hold and ask" in Settings waits for the person as a normal approval card that says why ("Held in Bypass: <reason>").
+ * One table for every chat CLI (Claude through an SDK PreToolUse callback, Gemini / Grok / Cursor through IDX answering their
+ * permission requests); `bypass-policy.ts` reads it. It lives in this file so plain Node can load config.ts; `config-bypass.ts` re-exports it.
+ * Browser-safe: no node built-ins.
+ */
+
+/** What a held request is, in one word. `learnable` = "Stop asking for this in this project" may be offered after enough Allows. */
+export type HeldCategory = 'publish' | 'secret' | 'spend' | 'force-push' | 'delete-outside' | 'remote-delete' | 'system' | 'guardrail' | 'write-outside' | 'pipe-to-shell' | 'download' | 'always-ask';
+
+/** The kinds the setting `approvalBypassHeld` can switch ("always ask" is the person's own list and is always held). */
+export type SettableHeld = Exclude<HeldCategory, 'always-ask'>;
+
+export const BYPASS_HELD = {
+  /** The rows Settings ▸ Trust & permissions lists (in this order), and whether the person can teach IDX to stop asking for one. */
+  categories: {
+    publish: { label: 'Publish or deploy', examples: 'npm publish, docker push, gh release, or a deploy', learnable: true },
+    spend: { label: 'Spend money', examples: 'creating or scaling a cloud resource, or a paid call', learnable: false },
+    secret: { label: 'Send a secret off this Mac', examples: 'a key file sent with curl or scp', learnable: false },
+    'force-push': { label: 'Force-push to main', examples: 'git push --force to main, master, or the default branch', learnable: true },
+    'delete-outside': { label: 'Delete outside the project', examples: 'a delete outside this folder, including the whole project', learnable: false },
+    'remote-delete': { label: 'Delete in another service', examples: 'a delete or trash call in another service', learnable: true },
+    'write-outside': { label: 'Write outside your home folder', examples: 'files under /etc, /usr, or /Library', learnable: true },
+    system: { label: 'Admin rights and system settings', examples: 'sudo, system settings, or shutdown. A kill by number is allowed.', learnable: true },
+    guardrail: { label: 'Change a safeguard', examples: 'hooks, agent files, or a shell start-up file', learnable: true },
+    'pipe-to-shell': { label: 'Run a downloaded script', examples: 'a download piped into a shell', learnable: true },
+    download: { label: 'Download a model', examples: 'ollama pull', learnable: true },
+    'always-ask': { label: 'A kind you asked to always be asked for', examples: 'Settings ▸ Diagnostics ▸ Approvals ▸ Always ask for this kind', learnable: false },
+  } as Readonly<Record<HeldCategory, { label: string; examples: string; learnable: boolean }>>,
+  /**
+   * IDX-916: the kinds Bypass holds BY DEFAULT: none. Every risky kind runs and the person is told. A kind the person sets to "Hold and
+   * ask" (`approvalBypassHeld`) waits for them. "A kind you asked to always be asked for" (their own rule) is always held.
+   */
+  defaultHeld: [] as readonly SettableHeld[],
+  /** IDX-916: the order of the per-kind rows in Settings ▸ Trust & permissions ▸ Bypass (the five that cost the most first). */
+  rowOrder: ['publish', 'secret', 'force-push', 'delete-outside', 'spend', 'remote-delete', 'system', 'guardrail', 'write-outside', 'pipe-to-shell', 'download'] as readonly SettableHeld[],
+  /** IDX-1165 (wave 4): the 11 kinds grouped by how bad a surprise is, in the order Settings ▸ Trust lists them. The order within a group is `rowOrder`'s. */
+  groups: [
+    { id: 'money', label: 'Money and secrets', kinds: ['spend', 'secret', 'publish'] },
+    { id: 'undo', label: 'Can’t undo', kinds: ['force-push', 'remote-delete', 'delete-outside'] },
+    { id: 'outside', label: 'Reaches outside', kinds: ['write-outside', 'system', 'guardrail', 'pipe-to-shell', 'download'] },
+  ] as readonly { id: string; label: string; kinds: readonly SettableHeld[] }[],
+  /** IDX-916: how to undo each kind after it ran, in plain words (the notice and the email say it). Empty = nothing IDX can suggest. */
+  undo: {
+    publish: 'If it was a mistake, unpublish or deprecate the version (npm unpublish / npm deprecate, gh release delete).',
+    secret: 'Treat the key as leaked: rotate it at its provider.',
+    spend: 'Stop it at the provider if you did not want it; your provider budget cap is the real limit.',
+    'force-push': 'The overwritten commits are still in the reflog of the Mac that pushed (git reflog), and can be pushed back.',
+    // IDX-933: rm skips the Trash (the old line sent people to look there).
+    'delete-outside': 'rm skips the Trash and IDX keeps no copy of files outside the project; only a backup (such as Time Machine) can bring them back.',
+    'remote-delete': 'Deleted in the other service; restore it there if it keeps a bin.',
+    system: '',
+    guardrail: 'Settings ▸ Files changed lists the safeguard files IDX saw change.',
+    'write-outside': '',
+    'pipe-to-shell': '',
+    download: 'Delete the model if you did not want it (ollama rm <name>).',
+    'always-ask': '',
+  } as Readonly<Record<HeldCategory, string>>,
+  /** IDX-916: how notices are batched so a busy chat never floods the phone or the inbox. */
+  notice: {
+    /** Notices that arrive within this window go out together (one phone alert per chat, one email). */
+    batchMs: 60_000,
+    /** At most one email this often; notices in between wait for the next one. */
+    emailGapMs: 10 * 60_000,
+    /** Lines in one email (the rest are counted: "and 4 more"). */
+    maxLines: 25,
+    /** Characters of a command shown in a notice. */
+    commandChars: 400,
+    /** Notices kept for Settings ▸ Diagnostics ▸ What Bypass did. */
+    logMax: 200,
+    /** The email's sender when the person set none: Resend's shared test sender (it only delivers to the Resend account's own address). */
+    defaultFrom: 'onboarding@resend.dev',
+    /** Resend's send endpoint (the same provider the old app used) and the key's environment variable. */
+    resendUrl: 'https://api.resend.com/emails',
+    keyEnv: 'RESEND_API_KEY',
+    sendTimeoutMs: 10_000,
+  },
+  /** What stays allowed in Bypass, for the Settings list (plain words). */
+  allowedExamples: 'Everything else: reads, edits and deletes inside the project, builds and tests, installs, local git, pushing a feature branch (also with --force), gh pr create / merge / comment, curl, ssh, MCP reads and writes, kill <PID>.',
+  /** A force-push (or remote branch delete) to one of these is held; any other named branch is allowed. */
+  protectedBranches: ['main', 'master', 'trunk', 'develop', 'production', 'prod', 'HEAD'] as readonly string[],
+  /** Deploy CLIs: held unless the first positional word is one of these (local or read-only work). */
+  deployClis: ['vercel', 'netlify', 'wrangler', 'firebase', 'heroku', 'railway', 'surge', 'now'] as readonly string[],
+  deployReadSubs: ['dev', 'whoami', 'login', 'logout', 'ls', 'list', 'logs', 'log', 'inspect', 'status', 'info', 'help', 'version', 'env', 'pull', 'link', 'serve', 'emulators:start', 'emulators:exec', 'tail', 'init', 'build', 'types', 'open', 'projects', 'teams'] as readonly string[],
+  /**
+   * IDX-859: a `curl -X DELETE` to one of these is the person tearing down their own paid sandbox (it saves money), never "delete in
+   * another service". Each word that looks like a URL on the command must match one (source strings, tested as RegExp).
+   */
+  teardownUrls: ['^https://app\\.daytona\\.io/api/sandbox/[\\w${}-]+(\\?[\\w=&.-]*)?$'] as readonly string[],
+  /** IDX-916: a POST to one of these creates paid compute (no CLI involved), so it is "Spend money". */
+  spendUrls: ['^https://app\\.daytona\\.io/api/sandbox/?(\\?.*)?$', '^https://api\\.runpod\\.io/', '^https://cloud\\.lambdalabs\\.com/api/v1/instance-operations/launch'] as readonly string[],
+  /**
+   * IDX-916: a credential sent only to its own service is the person using it, not a leak (no notice). `path` matches the file,
+   * `hosts` every web host on the line (loopback is always fine). Anything else that reads a credential and sends data is reported.
+   */
+  credentialHosts: [
+    { name: 'Atlassian token', path: '/\\.atlassian-token$', hosts: '(^|\\.)atlassian\\.(net|com)$' },
+    { name: 'Hugging Face token', path: '/\\.cache/huggingface/|/\\.huggingface/', hosts: '(^|\\.)(huggingface\\.co|hf\\.co)$' },
+    { name: 'GitHub CLI login', path: '/\\.config/gh/', hosts: '(^|\\.)github(usercontent)?\\.com$' },
+    { name: 'AWS credentials', path: '/\\.aws/', hosts: '(^|\\.)amazonaws\\.com$' },
+    { name: 'Google Cloud credentials', path: '/\\.config/gcloud/', hosts: '(^|\\.)googleapis\\.com$' },
+  ] as readonly { name: string; path: string; hosts: string }[],
+  /** IDX-916: task-runner script names that publish or deploy (`make release`, `npm run deploy`, `pnpm ship`). */
+  releaseScripts: '^(release|publish|deploy|ship)([:_-].*)?$',
+  /** IDX-916: global git settings that run code or redirect pushes (`git config --global <key> …` is "Change a safeguard"). */
+  gitGlobalGuarded: '^(core\\.(hookspath|sshcommand|fsmonitor|pager|editor|askpass)|credential\\.|alias\\.|include\\.|includeif\\.|url\\.|http\\.proxy|https\\.proxy)',
+  /** `gh <group> <action>` that are held; `*` = every action except `ghReadActions`. */
+  ghHeld: { release: '*', repo: ['create', 'delete', 'archive', 'unarchive', 'rename', 'transfer'], workflow: ['run', 'enable', 'disable'] } as Readonly<Record<string, '*' | readonly string[]>>,
+  ghReadActions: ['view', 'list', 'ls', 'download', 'status', '--help', '-h', 'help'] as readonly string[],
+  /** `gh` global flags that take a value (skipped to find the group and action). */
+  ghValueFlags: ['-R', '--repo', '--hostname'] as readonly string[],
+  /** `git` global options that take a value (skipped to find the sub-command). */
+  gitValueFlags: ['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--config-env'] as readonly string[],
+  /** `git push` options that take a value. */
+  gitPushValueFlags: ['-o', '--push-option', '--repo', '--receive-pack', '--exec'] as readonly string[],
+  /** Commands of `APPROVALS.seriousCommands` (rule system.settings) that are allowed with one of these first words (they only read). */
+  systemReadSubs: {
+    defaults: ['read', 'read-type', 'domains', 'find', 'export', 'help'],
+    launchctl: ['list', 'print', 'blame', 'version', 'help', 'print-disabled'],
+    diskutil: ['list', 'info', 'activity', 'listFilesystems'],
+    pmset: ['-g'],
+    crontab: ['-l'],
+    scutil: ['--get', '--dns', '--proxy', '-r', '--nwi'],
+    csrutil: ['status'],
+    spctl: ['--status', '-a', '--assess'],
+    networksetup: ['-listallnetworkservices', '-listallhardwareports', '-getinfo', '-getdnsservers', '-getairportnetwork', '-listnetworkserviceorder'],
+    systemsetup: ['-gettimezone', '-getcomputername', '-getremotelogin'],
+  } as Readonly<Record<string, readonly string[]>>,
+  /** `security` actions that change the keychain (held); every other one (find-*, dump-*, list-*) only reads. */
+  keychainChange: '^(delete|add|set|import|create|unlock|lock|remove|default|login)-',
+  /** MCP tool names, split on `_` / `-`: a word here holds the call. Spend is never learned. */
+  mcpSpendWords: ['pay', 'charge', 'purchase', 'buy', 'subscribe', 'generate', 'transfer', 'refund', 'invoice', 'checkout', 'order', 'upscale', 'dubbing'] as readonly string[],
+  mcpPublishWords: ['publish', 'deploy', 'unpublish'] as readonly string[],
+  mcpDeleteWords: ['delete', 'remove', 'trash', 'destroy', 'purge', 'drop', 'archive'] as readonly string[],
+  /** Shell wrappers whose `-c` string is judged as a command of its own (nested at most `maxDepth` deep). */
+  shells: ['bash', 'sh', 'zsh', 'dash', 'ksh', 'fish'] as readonly string[],
+  maxDepth: 4,
+  /** Variables a command can name that IDX knows without running anything. */
+  knownVars: ['HOME', 'PWD', 'TMPDIR'] as readonly string[],
+  /** IDX-739 learning: after this many Allows of the same held kind in one project, offer once to stop asking there. */
+  learnAfter: 3,
+  /** A learned key is at most this long (the command head, lower-cased). */
+  keyMaxChars: 96,
+  /** Per project, at most this many learned keys and offered keys are kept (oldest dropped). */
+  maxKeysPerProject: 50,
+  copy: {
+    /** The card's line under the headline (a kind set to Hold and ask). */
+    heldLine: (reason: string) => `Held in Bypass: ${reason}`,
+    heldHint: 'You set this kind to Hold and ask. Settings ▸ Trust & permissions ▸ Bypass changes it back to Tell me.',
+    /** The quiet proposal after enough Allows of one kind in a project. */
+    offer: (label: string, project: string) => `Stop asking for “${label}” in ${project}?`,
+    offerHint: 'Only this kind, only in this project, only in Bypass. Undo any time in Settings ▸ Trust & permissions.',
+    offerYes: 'Stop asking here',
+    offerNo: 'Keep asking',
+    offerDoneYes: (label: string) => `Bypass no longer asks for “${label}” in this project.`,
+    offerDoneNo: 'Bypass keeps asking for this kind.',
+    learnedReason: 'You told Bypass to stop asking for this in this project',
+    /** Settings ▸ Trust & permissions ▸ Bypass. */
+    section: 'Bypass',
+    sectionHelp: 'These run, and IDX tells you: a line in the chat, a phone alert, and an email if you set one up. Hold and ask waits first.',
+    notifyChoice: 'Tell me',
+    holdChoice: 'Hold and ask',
+    choiceLabel: (label: string) => `In Bypass: ${label}`,
+    resetRow: 'Reset',
+    resetAll: 'Reset all to Tell me',
+    /** IDX-1165: Reset all makes Bypass hold less, so it asks first and names the change. */
+    resetAllTitle: 'Reset all to Tell me?',
+    resetAllBody: (n: number) => `Hold and ask → Tell me for ${n} ${n === 1 ? 'kind' : 'kinds'}. Bypass will run ${n === 1 ? 'it' : 'them'} and tell you instead of waiting for you.`,
+    resetAllNothing: 'Every kind is already Tell me.',
+    resetStopTitle: 'Ask again for every kind?',
+    moreAllowed: 'What stays allowed',
+    allowedTitle: 'Runs without a notice',
+    learnedTitle: 'You said stop asking',
+    learnedEmpty: 'Nothing yet. Only kinds set to Hold and ask can be taught here: after you allow one 3 times in a project, Bypass offers to stop asking there.',
+    neverLearned: 'Asks each time, unless you pick Always allow',
+    remove: 'Ask again',
+    reset: 'Reset',
+    resetConfirm: 'Bypass asks again for every kind you said stop asking for, in every project.',
+    /** The in-chat line when a risky kind ran in Bypass. */
+    ranTitle: (label: string) => `Ran in Bypass: ${label}`,
+    undoLabel: 'To undo',
+    /** Email. */
+    emailLabel: 'Email me what Bypass ran',
+    emailHelp: 'Risky actions that cannot be taken back, are public or cost money: an email right away. The rest: one Activity email at most every 10 minutes. Each shows the whole command, why, what it touched and how to undo it. Uses your Resend key (RESEND_API_KEY in IDX’s environment, or a key file). Empty = no email.',
+    emailPlaceholder: 'you@example.com',
+    emailKeyFileLabel: 'Resend key file',
+    emailKeyFileHelp: 'Optional: a file with a line RESEND_API_KEY=… (read when an email goes out, never shown or stored by IDX).',
+    emailFromLabel: 'Send from',
+    emailFromHelp: 'An address on a domain you verified at Resend. Empty = Resend’s test sender, which only reaches your own Resend address.',
+    emailSave: 'Save',
+    emailSubject: (n: number, kinds: string) => `IDX Bypass ran ${n} risky ${n === 1 ? 'command' : 'commands'}: ${kinds}`,
+    emailIntro: 'Bypass ran these without asking, as you set it. Nothing was blocked.',
+    emailMore: (n: number) => `and ${n} more (Settings ▸ Diagnostics ▸ What Bypass did)`,
+    emailOpen: 'Open the chat',
+    emailFooter: 'Change what Bypass tells you about in IDX ▸ Settings ▸ Trust & permissions ▸ Bypass.',
+    /** Phone alert's second line (kinds only: an alert never carries commands or paths). */
+    phoneLine: (labels: string) => `Ran in Bypass: ${labels}`,
+    /** Diagnostics. */
+    logTitle: 'What Bypass did',
+    logEmpty: 'Bypass has not run anything risky yet.',
+    logSent: (how: string) => `Told you: ${how}`,
+    /** The CLI that cannot be told about (terminal-only). */
+    agyNote: 'Antigravity decides its own approvals; IDX cannot see or report what it runs in its terminal.',
+    terminalNote: 'In a terminal chat the CLI decides its own approvals; Bypass notices cover the chat view.',
+  },
+} as const;
+
+/**
+ * IDX-1183: how a held kind is named inside the one Bypass sentence. Order is `rowOrder`, so the sentence lists kinds
+ * the way Settings lists them.
+ */
+export const BYPASS_ASK_PHRASE: Readonly<Record<SettableHeld, string>> = {
+  publish: 'publishing',
+  secret: 'sending a secret off this Mac',
+  spend: 'spending',
+  'force-push': 'force-pushing main',
+  'delete-outside': 'deleting outside the project',
+  'remote-delete': 'deleting in another service',
+  system: 'using admin rights or changing system settings',
+  guardrail: 'changing a safeguard',
+  'write-outside': 'writing outside your home folder',
+  'pipe-to-shell': 'running a downloaded script',
+  download: 'downloading a model',
+};
+
+/** The sentence when the held list is empty, and the quiet link beside it. */
+export const BYPASS_ASKS_NONE = 'Runs everything without asking, including publishing, spending, force-pushing main and deleting outside the project.';
+export const BYPASS_ASKS_CHOOSE = 'Choose what to hold';
+
+const joinOr = (parts: readonly string[]): string => {
+  if (parts.length <= 1) return parts[0] ?? '';
+  if (parts.length === 2) return `${parts[0]} or ${parts[1]}`;
+  return `${parts.slice(0, -1).join(', ')} or ${parts[parts.length - 1]}`;
+};
+
+/**
+ * The one sentence that says what Bypass asks for, from the kinds actually set to Hold and ask.
+ * An empty list (the default) says Bypass runs those actions too. Kinds that are not held are not named.
+ */
+export function bypassAsksSentence(held: readonly SettableHeld[]): string {
+  const on = BYPASS_HELD.rowOrder.filter((k) => held.includes(k));
+  if (on.length === 0) return BYPASS_ASKS_NONE;
+  return `Asks only before ${joinOr(on.map((k) => BYPASS_ASK_PHRASE[k]))}.`;
+}
+
+/** The category of a learn key (`publish:vercel deploy` → publish). */
+export function heldCategoryOf(key: string): HeldCategory | undefined {
+  const c = key.slice(0, key.indexOf(':'));
+  return c in BYPASS_HELD.categories ? (c as HeldCategory) : undefined;
+}
+
+/** The person-facing name of a learn key: "Publish or deploy: vercel deploy". */
+export function heldKeyLabel(key: string): string {
+  const c = heldCategoryOf(key);
+  const rest = key.slice(key.indexOf(':') + 1);
+  return c ? `${BYPASS_HELD.categories[c].label}: ${rest}` : key;
+}
+
+
 /** Front-facing product name. Everything user-visible reads this; never hardcode the display name. */
+
 export const PRODUCT_NAME = 'IDX';
 /** Software codename / bundle id. Not user-visible. */
 export const APP_ID = 'dev.emberyard.idx';
@@ -246,6 +509,38 @@ export const CHAT_TITLE = {
  * up unless the person chooses it, because "people would assume it exists, then suddenly see it's gone". Before IDX-191
  * the default was 14 days; database migration v16 (migrations.ts) clears a stored value of exactly 14.
  */
+/** ticket 1165 (wave 4, L1): the Data page. One line of help per row (80 characters at most); longer words are `more`. */
+export const DATA_PAGE = {
+  copy: {
+    sections: { backups: 'Backups', archive: 'Archive rules', search: 'Search', recorded: 'Recorded activity', imports: 'Import', storage: 'Storage', removal: 'Remove all data', retention: 'Backup retention' },
+    archiveMore: 'Archived chats, projects and sandboxes are listed in Projects > Archived, where you can restore them.',
+    sandboxHelp: 'Archived at startup, never deleted. Pinned sandboxes stay.',
+    tidyHelp: 'Blank chats idle for 10 minutes are archived. You can restore them.',
+    tidyMore: 'They show in Projects > Archived as "auto-archived: empty chat". Off by default.',
+    backupsFolder: 'Open backups folder',
+    chatsStay: 'Messages are never deleted. A large old tool result may be shortened after a backup. The newest tool result in each chat stays whole.',
+    usageDeleteLabel: 'Delete usage ledger',
+    usageDeleteHelp: (n: number | null) => (n === null ? 'Every saved usage row.' : n === 0 ? 'No rows saved.' : `${n.toLocaleString('en-US')} rows saved.`),
+    usageDeleteTitle: 'Delete the usage ledger?',
+    usageDeleteBody: 'Deletes every saved usage row: model, account, token counts and cost per turn. This cannot be undone. Chats are not touched.',
+    usageDeleteConfirm: 'Delete usage ledger',
+    timeDeleteLabel: 'Delete time ledger',
+    timeDeleteHelp: (n: number | null) => (n === null ? 'Every saved time span.' : n === 0 ? 'No time saved.' : `${n.toLocaleString('en-US')} spans saved.`),
+    timeDeleteTitle: 'Delete the time ledger?',
+    timeDeleteBody: 'Deletes every saved time span, and the saved job and update history. This cannot be undone. Chats are not touched.',
+    timeDeleteConfirm: 'Delete time ledger',
+    deleteAction: 'Delete…',
+    importHelp: 'Add folders you used in Yantra. Yantra is only read.',
+    storageCopies: 'Chat copies',
+    copiesHelp: 'Reclaim removes installs and build output only.',
+    removeHelp: 'Deletes everything IDX stores. Asks you to type a name.',
+    shortenHelp: 'Only large tool results older than this, after a backup.',
+    keepHelp: 'Older daily copies beyond this number are removed.',
+    keepMore: 'The newest copy of each database version, and every copy taken before an upgrade, stay.',
+    keepUnit: 'copies',
+  },
+} as const;
+
 export const SANDBOX_CLEANUP_DEFAULT_DAYS = 0;
 export const SANDBOX_CLEANUP_MAX_DAYS = 3650;
 /** Settings > General > "Archive idle sandboxes after": Never first; a saved custom number is added to the list. */
@@ -297,6 +592,8 @@ export const UNITS = {
   hoursPerDay: 24,
   /** formatDuration counts days once the clock passes two days. */
   hoursBeforeDays: 48,
+  /** ticket 1179 (polish R10): an elapsed time shows its seconds only under this many minutes ("4m 07s"); after it, minutes only ("16m"). */
+  elapsedSecondsUnderMinutes: 10,
   minuteMs: 60_000,
   /** Bytes in a KB as Finder shows file sizes in previews (binary). */
   kb: 1024,
@@ -889,6 +1186,8 @@ export const OUTSIDE_CHATS = {
   scanLimit: 300,
   /** A file bigger than this is listed but not parsed (no count, no preview, not indexed). */
   maxParseBytes: 48 * 1024 * 1024,
+  /** IDX-1167: Codex rollouts are one file per thread in dated folders; only this many bytes of each head are read to find its folder, id and first prompt, and this many (newest) files are looked at. */
+  codex: { headBytes: 64 * 1024, filesChecked: 600, firstPromptChars: 300 },
   /** A list is answered from the cache for this long (Orca-style rescan budget); a Refresh or a new project path reads again. */
   cacheMs: 30_000,
   /** The background pass (index for ⌘K): first run after start, then every `everyMs`; one project at a time, `pauseMs` apart. */
@@ -1041,6 +1340,16 @@ export const PHONE_REMOTE = {
   cookieName: 'idx_phone',
   /** 400 days (the longest a browser keeps a cookie); revoking in Settings ends it at once. */
   cookieMaxAgeSec: 400 * 24 * 60 * 60,
+  /**
+   * IDX-1185: the web cookie is idle for 30 days. The browser may still send it; the gateway refuses it and changes nothing.
+   * The native bearer token is not covered here (no expiry until the Face ID lane).
+   */
+  cookieIdleMs: 30 * 24 * 60 * 60 * 1000,
+  /**
+   * IDX-1185: until the Face ID lane replaces this one constant, a phone cannot move a chat into Bypass.
+   * `'face-id'` restores the earlier confirm-on-the-phone rule for that lane to build on.
+   */
+  bypassFromPhone: 'mac-only' as 'mac-only' | 'face-id',
   pairing: {
     /** One-time code: shown as a QR (in the URL fragment, never sent in a request line) and as text to type. */
     codeLength: 8,
@@ -1162,14 +1471,16 @@ export const PHONE_REMOTE = {
     'account.usage', 'account.models', 'phone.usage', 'labs.get',
     // IDX-746 P5: read-only. Project cards (branch, unsaved counts) for the Projects tab; message-text search and whether its index is ready for Search.
     'project.cards', 'session.search', 'search.status',
+    // IDX-1166: read-only PR and review state, and the one write the phone gets: sending the failing checks to the agent (a message; the same 3rd-send confirm and ship hold). Commit, push, revert and accept stay on the Mac.
+    'pr.status', 'pr.checks', 'review.get', 'pr.failureReport', 'pr.sendFailure',
   ] as const,
   /** Methods about the calling phone itself: the gateway overwrites `deviceId` with the paired device's own id (a phone never names another). */
   deviceScoped: ['phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test', 'phone.alerts.fcm.get', 'phone.alerts.fcm.subscribe', 'phone.alerts.fcm.unsubscribe'] as const,
   /** Host events a phone receives. */
-  events: ['session.event', 'attention.changed', 'project.changed', 'project.removed', 'snooze.changed'] as const,
+  events: ['session.event', 'attention.changed', 'project.changed', 'project.removed', 'snooze.changed', 'pr'] as const,
   /** Chat kinds a phone may start (Antigravity is terminal-only; plain shells are not chats). */
-  kinds: ['claude', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh'] as const,
-  /** Modes a phone may start a chat in or switch to. IDX-679 (Rahul, 28 Oct): Bypass is allowed, with the desktop's one confirmation; Don't ask and Auto stay on the Mac. */
+  kinds: ['claude', 'codex', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh'] as const,
+  /** Modes a phone may name. IDX-1185: Bypass stays in the list so a switch back is a mode the guard understands, but `bypassFromPhone` refuses moving into it until Face ID. Don't ask and Auto stay on the Mac. */
   modes: ['ask', 'accept-edits', 'plan', 'bypass'] as const,
   defaultMode: 'ask',
   /** New project from a folder: the subfolders of the folders that hold the user's projects (never the whole disk). */
@@ -1235,7 +1546,12 @@ export const PHONE_REMOTE = {
       help: 'Your phone shows an alert when a chat needs you. An alert says only the project, the chat name and what happened, never what was written.',
       enabled: 'Alerts on this phone',
       kindLabel: { approval: 'Needs you', finished: 'A chat finished', failed: 'A chat stopped with an error', stopped: 'A chat was stopped', supervisor: 'A working chat looks stuck, failing, looping or over its budget', limit: 'A chat hit a usage limit', bypass: 'Ran something risky (publish, spend, a secret, force-push, a delete outside the project)' } as Readonly<Record<'approval' | 'finished' | 'failed' | 'stopped' | 'supervisor' | 'limit' | 'bypass', string>>,
+      /** Settings rows: short words; the long ones above stay behind More. */
+      kindRow: { approval: 'Needs you', finished: 'A chat finished', failed: 'A chat stopped with an error', stopped: 'A chat was stopped', supervisor: 'A working chat looks stuck or failing', limit: 'A chat hit a usage limit', bypass: 'Something risky ran in Bypass' } as Readonly<Record<'approval' | 'finished' | 'failed' | 'stopped' | 'supervisor' | 'limit' | 'bypass', string>>,
       reset: 'Reset alerts to default',
+      resetTitle: (name: string): string => `Reset alerts for ${name}?`,
+      resetBody: 'Alerts go back to on, with every kind of alert on. This phone may show more alerts than it does now.',
+      none: 'No paired phone yet. Pair one on the Phone page, then its alerts are set here.',
       subscribed: 'Alerts are set up on this phone.',
       notSubscribed: 'Alerts are not set up yet. On the phone, open Alerts and tap Turn on alerts.',
       gone: 'The phone stopped accepting alerts. On the phone, open Alerts and turn them on again.',
@@ -1325,6 +1641,10 @@ export const PHONE_REMOTE = {
     listeningLan: (port: number): string => `Listening on every network (port ${port}).`,
     notListening: 'Not listening.',
     portBusy: (port: number): string => `Port ${port} is in use by another app.`,
+    /** IDX-1185: a phone asked to move a chat into Bypass. Switching to a stricter mode is still allowed. */
+    bypassOnMac: 'Change to Bypass on the Mac',
+    /** IDX-1185: the path named on the decision line. */
+    phonePath: { tailscale: 'Tailscale', lan: 'Wi-Fi' } as const,
     tailscaleTitle: 'Tailscale (recommended)',
     tailscaleWhy: 'Tailscale links your phone and this Mac privately, from anywhere, with HTTPS. It is free for personal use.',
     tailscaleMissing: 'Tailscale is not installed on this Mac.',
@@ -1550,6 +1870,7 @@ export const PHONE_REMOTE = {
       resetsOn: (t: string): string => `resets ${t}`,
       dueNow: 'now',
       reached: 'Limit reached',
+      nearLimit: 'Near limit',
       glance: (label: string, pct: number): string => `${label} ${pct}%`,
     },
     settings: {
@@ -1831,6 +2152,20 @@ export const STOPPED_ASK = {
  * (isQuickChat, 'quick', project.kind 'sandbox', the `archived` flag) keep their names. `banned` is what the glossary test
  * (apps/renderer/src/glossary.test.ts) searches renderer and desktop copy for: an old term reappearing fails the build.
  */
+/** ticket 1160: the one slim header row (44 px). Names for the pages that have no chat, and the words of the menu that took over the bar's extra buttons. */
+export const TOP_BAR = {
+  viewTitle: { settings: 'Settings', home: 'Inbox', projects: 'Projects', cockpit: 'Inbox', chats: 'Chats', archive: 'Archive', tiles: 'Tiles' } as Readonly<Record<string, string>>,
+  copy: {
+    moreMenu: 'More: search, project tabs, window',
+    search: 'Search\u2026',
+    openProject: 'Open a project as a tab',
+    /** The one project of a window, shown as the first part of the breadcrumb; a click opens the project switcher. */
+    projectCrumb: (name: string): string => `${name}: switch project`,
+    toCli: (cli: string): string => `Show as ${cli}`,
+    toChat: 'Back to chat',
+  },
+} as const;
+
 export const GLOSSARY = {
   chat: 'Chat',
   chats: 'Chats',
@@ -1919,11 +2254,8 @@ export const PANEL_MENU = {
   maximize: 'Maximize panel',
   restore: 'Restore panel',
   close: 'Close panel',
-  /**
-   * IDX-926: a panel open on a tab with nothing for this chat (Diff before the first change) folds to a slim rail of tab icons
-   * instead of taking a third of the window to say "No changes"; it opens out by itself once the tab has something.
-   */
-  rail: { label: 'Panel tabs', diffEmpty: 'Diff: no changes in this chat yet', open: (tab: string): string => `Show ${tab}` },
+  /** R2-64: the way back to the chat when the panel took its place (a window under `LAYOUT.rightPanel.splitMinWindow`). */
+  backToChat: 'Chat',
   /**
    * Ticket 530: View ▸ Right Panel lists one shortcut per tab (the words are the tab's). Pop out stays the one control inside
    * the panel (the menu after the tabs). The same action is also this submenu row, so the menu bar can reach it; it is not a
@@ -2022,8 +2354,9 @@ export const CHAT_ACTIONS = {
   forkTo: { label: 'Fork to another CLI\u2026', on: ['header', 'sidebar', 'palette'] },
   retry: { label: 'Retry last answer', command: 'chat-retry', on: ALL_SURFACES },
   rewind: { label: 'Rewind\u2026', command: 'chat-rewind', on: ALL_SURFACES },
-  stop: { label: 'Stop chat', command: 'chat-stop', on: ALL_SURFACES },
-  archive: { label: 'Archive chat', shortcut: 'session.archive', on: ALL_SURFACES },
+  // ticket 1183 (R2A2, UX-23): one idea, two verbs: Archive (hide, restorable) and Stop (end the process); the row says no "chat" (the menu is the chat's). "Put away" (hide until it replies) is left: it is the snooze engine, a third meaning the owner decides on.
+  stop: { label: 'Stop', command: 'chat-stop', on: ALL_SURFACES },
+  archive: { label: 'Archive', shortcut: 'session.archive', on: ALL_SURFACES },
   showTerminal: { label: 'Show terminal', on: ['header', 'sidebar', 'palette'] },
   showChat: { label: 'Show chat', on: ['header', 'sidebar', 'palette'] },
   popOut: { label: ACTION_COPY.popOut, shortcut: 'view.popOut', on: ALL_SURFACES },
@@ -2078,7 +2411,7 @@ type ChatActionRow = { readonly label: string; readonly shortcut?: string; reado
  * separator above it, a shield in the danger colour and `aria-describedby` on this line. Chat actions read these in `buildChatActions`.
  */
 export const MENU_DANGER = {
-  bypass: 'Asks only before publishing, spending, force-pushing main or deleting outside the project. What runs cannot be taken back',
+  bypass: bypassAsksSentence(BYPASS_HELD.defaultHeld),
   archive: 'Leaves the sidebar. Undo: Archive page, Restore',
   rewind: 'Goes back to an earlier point. Restored files are not un-restored',
   retry: 'Asks the last prompt again. Files it changes stay changed',
@@ -2246,8 +2579,13 @@ export interface PermissionModeInfo {
   /** One plain sentence under the title in the mode menu, the phone list and Settings > Trust. */
   readonly description: string;
   /** Lucide name. The renderer maps it; a component never picks its own glyph for a mode. */
-  readonly icon: 'shield-question' | 'file-pen' | 'sparkles' | 'shield-x' | 'list-checks' | 'shield';
-  /** Runs tools without any approval: amber styling and a confirm-once-per-project dialog. */
+  readonly icon: 'shield-question' | 'file-pen' | 'shield-half' | 'shield-x' | 'list-checks' | 'shield-alert';
+  /**
+   * IDX-1171: where the mode sits on the one exposure scale, safest to most dangerous, the same on desktop, phone web and native. It is
+   * the number of filled bars in the 4-bar glyph (Plan 0, Ask first and Don't ask 1, Accept edits 2, Auto 3, Bypass 4).
+   */
+  readonly step: 0 | 1 | 2 | 3 | 4;
+  /** Runs tools without any approval: red (the `danger` colour, "stop and read") and a confirm-once-per-project dialog. Only step 4. */
   readonly dangerous: boolean;
 }
 
@@ -2255,14 +2593,27 @@ export interface PermissionModeInfo {
 export const MODE_ROW_PREFIX = 'Mode:';
 /** Picker order (Rahul, IDX-12): Ask first, Accept edits, Auto, Don't ask, Plan only, Bypass. */
 export const PERMISSION_MODES: readonly PermissionModeInfo[] = [
-  { id: 'ask', label: 'Ask first', icon: 'shield-question', description: 'Asks before edits and commands your settings do not allow', dangerous: false },
-  { id: 'accept-edits', label: 'Accept edits', icon: 'file-pen', description: 'Approves file edits; asks for commands and anything outside the project', dangerous: false },
-  { id: 'auto', label: 'Auto', icon: 'sparkles', description: 'A classifier approves safe calls and asks when it is unsure', dangerous: false },
-  { id: 'dont-ask', label: "Don't ask", icon: 'shield-x', description: 'Never asks, and denies anything that was not approved ahead of time', dangerous: false },
-  { id: 'plan', label: 'Plan only', icon: 'list-checks', description: 'Plans the work and does not run tools', dangerous: false },
+  { id: 'ask', label: 'Ask first', icon: 'shield-question', description: 'Asks before edits and commands your settings do not allow', step: 1, dangerous: false },
+  { id: 'accept-edits', label: 'Accept edits', icon: 'file-pen', description: 'Approves file edits; asks for commands and anything outside the project', step: 2, dangerous: false },
+  { id: 'auto', label: 'Auto', icon: 'shield-half', description: 'A classifier approves safe calls and asks when it is unsure', step: 3, dangerous: false },
+  { id: 'dont-ask', label: "Don't ask", icon: 'shield-x', description: 'Never asks, and denies anything that was not approved ahead of time', step: 1, dangerous: false },
+  { id: 'plan', label: 'Plan only', icon: 'list-checks', description: 'Plans the work and does not run tools', step: 0, dangerous: false },
   // The held-list sentence is the one Bypass line (ticket 789). Do not add a second one.
-  { id: 'bypass', label: 'Bypass', icon: 'shield', description: 'Runs everything except publishing, spending, force-push to main and deletes outside the project. Cannot be undone.', dangerous: true },
+  { id: 'bypass', label: 'Bypass', icon: 'shield-alert', description: bypassAsksSentence(BYPASS_HELD.defaultHeld), step: 4, dangerous: true },
 ];
+
+/** IDX-1171: the exposure glyph draws this many bars; a mode fills `step` of them. */
+export const MODE_BARS = 4;
+
+/**
+ * IDX-1171: the ONE colour rule for a mode, read by every place that shows one (composer chip, menu row, chat settings, sidebar rows,
+ * header chip, Settings, phone web, native). Amber never marks a mode (amber is Needs you); Bypass is the only red one; the rest are ink.
+ * The shape (icon and bars) and the word say which mode it is, so colour is never the only cue.
+ */
+export type ModeTone = 'danger' | 'ink';
+export function modeTone(id: string): ModeTone {
+  return PERMISSION_MODES.find((m) => m.id === id)?.dangerous ? 'danger' : 'ink';
+}
 
 /**
  * IDX-793: the mode menu shows Ask first, Accept edits, Plan only and Bypass.
@@ -2281,6 +2632,7 @@ export const MODE_MENU = {
 export const MODE_JUDGE = {
   id: 'approve-for-me',
   label: 'Approve for me',
+  /** R2-09: shown as hover text only; the row is a one-line link at the foot of the mode menu. */
   description: 'Reviews low and medium risk requests for you. Opens Trust. This is not a chat mode.',
   icon: 'scale',
 } as const;
@@ -2296,15 +2648,15 @@ export function permissionModeInfo(id: PermissionModeId): PermissionModeInfo {
 
 export const LAYOUT = {
   /** Left sidebar width. Default matches the `sidebar` size token (spec §9: 256px). */
-  sidebar: { min: 200, max: 420, default: 256 },
+  sidebar: { min: 200, max: 420, default: 256, /** ticket 1176: an undragged sidebar is this wide under `compactBelow` window px, and the minimum under `narrowBelow`. */ compact: 240, compactBelow: 1280, narrowBelow: 1100, /** ticket 1164 (K2): the undragged width under `narrowBelow`: 200 cut chat titles to about 10 characters at 1024; a dragged width is still free down to `min`. */ narrow: 224, /** ticket 1183 (R2A2): under `narrowBelow` the sidebar is this icon rail (px), and the full sidebar opens over the page. */ railWidth: 56 },
   /** Right panel width; max is a fraction of the window width. Default matches the `panel` size token. */
   rightPanel: {
     min: 320, maxFraction: 0.6, default: 540, defaultFraction: 0.35,
     /**
-     * IDX-926: the panel docks beside the chat only when the chat keeps at least this much next to it; below that it floats over the
-     * chat (desktop critique: at 1024 wide a docked panel took 35% and squeezed the chat to about 410 px, under a readable line).
+     * IDX-1183 (R2-63, R2-64): from this window width (px) the panel sits beside the chat and pushes it; under it the panel replaces the chat
+     * (with a back control) and never overlays it. It was a floating sheet over the transcript and the message box at 1440.
      */
-    dockChatMin: 560,
+    splitMinWindow: 1200,
   },
   /** The chat column never gets narrower than this when the panel or sidebar grows. */
   mainMin: 360,
@@ -2332,22 +2684,37 @@ export const LAYOUT = {
    * keeps its label, and under `panelActiveLabelMinWidth` all tabs are icon-only (name on hover and to screen readers).
    * IDX-794: every tab keeps its short label from 360px. Narrower than that, only the selected tab keeps its label, then icons only.
    */
-  panelTabLabelsMinWidth: 360,
-  panelActiveLabelMinWidth: 280,
+  panelTabLabelsMinWidth: 600,
+  panelActiveLabelMinWidth: 400,
   /**
    * IDX-218: the chat header drops the "Continue on phone" label as it narrows, so the title and the chat menu never get
    * squeezed to a few pixels (they did at Display size Large). IDX-230: the model and account chips left the header.
    */
   headerPhoneLabelMinWidth: 640,
+  /** ticket 1183: a sidebar chat row keeps at least this many px of its title readable; the state word, then the PR number and a quiet mode badge, yield before the title gets narrower. */
+  sidebarRowMinTitle: 150,
+  /** ticket 1183: below this title width (px) the Bypass badge on a chat row drops its word and keeps its red shield. */
+  sidebarRowMinTitleBypass: 96,
+  /** ticket 1183: the chat header's chips yield in order as it narrows, so the title keeps its room: the check words beside the PR number go below this header width (px), the area chips below the next, every chip below `headerPhoneLabelMinWidth`. */
+  headerChipWordsMinWidth: 1100,
+  headerAreaChipsMinWidth: 1000,
+  /** ticket 1183: the branch badge in the chat header shows from this header width (px); the pull request chip, the more useful of the two, from `headerPhoneLabelMinWidth`. */
+  headerBranchMinWidth: 900,
   /** IDX-218: a command palette footer shows Move, Open and Close always, and each of these hints from this width up (it wrapped them). */
   paletteFooter: { newWindow: 380, more: 540, bringHere: 640 },
   /** IDX-790: the palette list grows to this share of the window so Commands are not stuck under the fold. */
   paletteListVh: 60,
   /** IDX-18: a Settings page narrower than this stacks each row's control under its label (one column). */
   settingsSplitMinWidth: 560,
-  /** IDX-814: a Settings page in a window at least this wide (CSS px) uses a wider column, so a 4K screen is not a 1000 px strip. */
-  settingsWideMinWidth: 1800,
-  settingsWideMaxWidth: 1400,
+  /**
+   * IDX-1165 (wave 4): a Settings page is ONE column of this width (CSS px), centred, at every window size (IDX-1183 r2: 760; 880 was tried and put controls too far from their labels). The wide 1400 column (IDX-814) is gone:
+   * it put a control about 1500 pt from its label. Under `settingsTopNavBelow` window px the nav is a Select at the top of the column.
+   */
+  settingsColumnWidth: 720,
+  /** IDX-1183: Activity and Projects are one centred column too (it was the whole window: 2400 px tables of 13 px text on a 4K screen); IDX-1183 r2: Activity is one 960 column of full-width cards. */
+  activityColumnWidth: 960,
+  projectsColumnWidth: 1280,
+  settingsTopNavBelow: 1100,
   /**
    * IDX-204: the sidebar's windows tip card starts collapsed to its title in a window shorter than this (the user's own choice wins).
    * IDX-577: raised from 720 to 1200: open, the card took about 130 px of a 1440x900 sidebar and the lower rows sat under it; it now opens by default
@@ -2361,7 +2728,7 @@ export const LAYOUT = {
    */
   window: { minWidth: 720, minHeight: 480, defaultFraction: 0.8 },
   /** Composer text area max height (drag its top edge); max is a fraction of the viewport height. Default = `composer-max` token. */
-  composer: { min: 72, maxFraction: 0.5, default: 320 },
+  composer: { min: 24, maxFraction: 0.5, default: 320 },
   /** Arrow-key nudge of a focused resize handle. The hit area is the `resize-handle` size token. */
   handleNudge: 16,
   /**
@@ -2438,7 +2805,7 @@ export const MODELS = {
   /** IDX-470: the Cursor menu's two groups (the badge text comes from `CURSOR_CLI.copy`); a billed row carries `billedTag`. */
   cursorGroups: { included: 'Included in your plan', billed: 'Billed per token', billedTag: 'Billed' },
   /** Section label above the list: the provider of the chat's agent. */
-  providerLabel: { claude: 'Claude', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode', dsh: 'DeepSeek Harness' },
+  providerLabel: { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode', dsh: 'DeepSeek Harness' },
   /**
    * IDX-155: the quiet transcript line when the user switches a chat's model or account after it has turns
    * (a `notice` kind `info`). Never on chat start.
@@ -2499,6 +2866,7 @@ export const MODELS = {
     claude: [] as readonly EarlyModel[],
     grok: [] as readonly EarlyModel[],
     kimi: [] as readonly EarlyModel[],
+    codex: [] as readonly EarlyModel[],
     opencode: [] as readonly EarlyModel[],
     cursor: [] as readonly EarlyModel[],
     dsh: [] as readonly EarlyModel[],
@@ -2549,6 +2917,8 @@ export const MODELS = {
  * `families` and `maxLatest` into the layered defaults so a new family can be featured without a release.
  */
 export const MODEL_MENU = {
+  /** IDX-1183 (UX-04): the Recent / Most used / A-Z tabs show only from this many models. */
+  sortMinModels: 8,
   verifiedOn: '2026-10-31',
   /** Removed from an id before its family is read (Cursor's effort / fast variants, Gemini's preview suffixes). Never the first word. */
   variantWords: ['low', 'medium', 'high', 'xhigh', 'max', 'none', 'minimal', 'extra', 'fast', 'thinking', 'preview', 'customtools', 'exp', 'latest'] as readonly string[],
@@ -2557,19 +2927,20 @@ export const MODEL_MENU = {
     gemini: [] as readonly string[],
     grok: [] as readonly string[],
     kimi: [] as readonly string[],
+    codex: [] as readonly string[],
     opencode: [] as readonly string[],
     cursor: ['composer', 'grok', 'claude-opus', 'claude-fable', 'gpt-sol', 'gemini-argon', 'claude-sonnet', 'claude-haiku', 'gpt-luna', 'gemini-flash'] as readonly string[],
     dsh: [] as readonly string[],
   },
   /** At most this many rows under Latest (the rest of the newest rows go to More). */
-  maxLatest: { claude: 6, gemini: 5, grok: 4, cursor: 10, kimi: 4, opencode: 4, dsh: 6 },
+  maxLatest: { claude: 6, codex: 6, gemini: 5, grok: 4, cursor: 10, kimi: 4, opencode: 4, dsh: 6 },
   copy: {
     latest: 'Latest',
     more: (n: number): string => `More models (${n})`,
     moreHint: 'Older versions and other models this CLI lists',
     olderTag: 'Older',
     /** Ticket 812: the box at the top of the model menu. It stays put while the list scrolls. */
-    searchPlaceholder: 'Search models...',
+    searchPlaceholder: 'Search models…',
     searchLabel: 'Search models',
     searchEmpty: 'No matching model',
     /** IDX-1125: sections and the sort above the list. Counts are chats or replies that really ran. */
@@ -2600,11 +2971,11 @@ export const MODEL_MENU = {
 } as const;
 
 /**
- * IDX-711: one risk word per mode, the same for every CLI. Bypass is amber (confirm once per project); Auto lets the
- * CLI approve calls on its own judgement, so its row carries a caution tag.
+ * IDX-711: one risk word per mode, the same for every CLI. Bypass is red (`danger`, IDX-1171; confirm once per project); Auto lets the
+ * CLI approve calls on its own judgement, so its row carries a tag in ink that says so.
  */
 export const MODE_RISK = {
-  cautionTag: 'Caution',
+  cautionTag: 'Approves on its own',
   caution: ['auto'] as readonly PermissionModeId[],
 } as const;
 
@@ -2685,7 +3056,7 @@ export const TURN_ACTUALS = {
   },
 } as const;
 
-export const SEND_MODE = { claude: 'steer', gemini: 'host-hold', grok: 'native-queue', cursor: 'host-hold', kimi: 'host-hold', opencode: 'host-hold', dsh: 'host-hold' } as const satisfies Record<keyof typeof MODELS.providerLabel, 'steer' | 'native-queue' | 'host-hold'>;
+export const SEND_MODE = { claude: 'steer', codex: 'steer', gemini: 'host-hold', grok: 'native-queue', cursor: 'host-hold', kimi: 'host-hold', opencode: 'host-hold', dsh: 'host-hold' } as const satisfies Record<keyof typeof MODELS.providerLabel, 'steer' | 'native-queue' | 'host-hold'>;
 export type SendingKind = keyof typeof SEND_MODE;
 /** The copy for any chat kind; a kind with no chat sending of its own (a terminal) reads like Claude. */
 export const sendingCopyFor = (kind: string | undefined): SendingCopy => sendingCopy(kind !== undefined && isSendingKind(kind) ? kind : 'claude');
@@ -2959,11 +3330,10 @@ export const TAB_DRAG = { clickSlopPx: 12 } as const;
  * gap away from the icon (the drag handle) and the tab's own menu, and only shows on hover, keyboard focus or for the tab in front.
  */
 /**
- * ticket 755: Bypass is the composer chip only. Project tabs do not repeat it (the hint remains for any non-Bypass mark a caller still builds).
+ * ticket 755: project tabs do not repeat the mode (the hint remains for any mark a caller still builds). IDX-1171: Bypass is no longer
+ * "composer only": it is red on the chip, the line above the box, the chat settings row, the chat row and the project row.
  */
 export const TAB_MODE_MARK = {
-  /** Modes named on the composer chip and nowhere else (the row badge and the project tab). */
-  composerOnly: ['bypass'] as readonly PermissionModeId[],
   hint: (mode: string, description: string) => `New chats in this project start in ${mode}. ${description}`,
 } as const;
 
@@ -2979,8 +3349,8 @@ export const PROJECT_CLOSE = {
   gap: 6,
   /** Width (px) of the menu button; with `hit` and `gap` it makes the end slot every tab reserves. */
   menuHit: 24,
-  /** IDX-611: end slot reserved on EVERY tab (menu button + gap + close), so focus never changes a tab's width. */
-  endSlot: 24 + 6 + 24,
+  /** IDX-611: end slot reserved on EVERY tab, so focus never changes a tab's width. ticket 1183: the close button only; the front tab's menu button shows on hover over the label's end (it used to reserve 54 px on every tab: a wide empty end). */
+  endSlot: 24,
   /** The "Closed <name>. Undo" toast stays this long (ms). */
   undoToastMs: 8000,
   /** The one-time "open projects only" note stays this long (ms). */
@@ -3019,6 +3389,9 @@ export const TAB_WARM = {
 } as const;
 
 export const RENDERER = {
+  /** ticket 1178 (polish P6/P7): the ⌘K list keeps its scrollbar thumb this long after a scroll, and measures its edges this long after opening. */
+  paletteScrollbarMs: 900,
+  paletteMeasureMs: 60,
   settleAfterMs: 24 * 60 * 60 * 1000,
   toastDurationMs: 5000,
   /** ticket 387 (audit V1): most toasts shown at once per corner; a new one pushes the oldest (without an action first) out. */
@@ -3030,10 +3403,15 @@ export const RENDERER = {
   /** IDX-174: the "Archived · Undo · View archived" toast stays this long; a chat's host archive waits it out (Undo). */
   archiveToastMs: 8000,
   tooltipDelayMs: 500,
+  /** IDX-1175 (polish R8): a tooltip that closed less than this long ago lets the next one open at once, so moving along a toolbar does not re-wait. */
+  tooltipWarmMs: 300,
   /** IDX-61: panels, the drawer and the sidebar slide in only when opened this long after the window loaded (never at launch or restore). */
   motionSettleMs: 1000,
   /** ticket 61: surfaces mounting within this long of a Settings swap or breakpoint flip are re-mounts, not openings: no enter motion. */
   motionQuietMs: 50,
+  /** IDX-1181: most elements a layout slide (lib/flip.ts) measures at once; and how long element transitions stay off after a theme change begins its cross-fade, past its duration. */
+  flipMaxElements: 320,
+  themeSwapHoldMs: 40,
   clockTickMs: 1000,
   /** Refresh of relative ages ("3h", "6d") in lists such as Settings ▸ Archive. */
   ageTickMs: 30_000,
@@ -3050,7 +3428,7 @@ export const RENDERER = {
   newChatInBootWaitMs: 30_000,
   terminalOnlyCommands: ['login', 'logout', 'plugin', 'hooks', 'memory', 'voice', 'vim', 'theme', 'config', 'doctor'],
   fileUrlScheme: 'idx-file',
-  storage: { theme: 'idx.theme', prefs: 'idx.prefs', updateDismissed: 'idx.update.dismissed', whatsNewSeen: 'idx.whatsnew.seen', windowsTipDismissed: 'idx.tip.windows', windowsTipCollapsed: 'idx.tip.windows.collapsed', windowsTipSeen: 'idx.tip.windows.seen' },
+  storage: { theme: 'idx.theme', prefs: 'idx.prefs', bootLayout: 'idx.layout.boot', updateDismissed: 'idx.update.dismissed', whatsNewSeen: 'idx.whatsnew.seen', windowsTipDismissed: 'idx.tip.windows', windowsTipCollapsed: 'idx.tip.windows.collapsed', windowsTipSeen: 'idx.tip.windows.seen' },
   /**
    * `quietMs` (IDX-49): a dropped host socket (e.g. after the Mac wakes) reconnects silently; "Reconnecting to the
    * host…" shows only when it is still down after this long.
@@ -3068,10 +3446,18 @@ export const RENDERER = {
   toolOutputPreviewLines: 12,
   /** …and never more than this many characters before "Show more" (one huge line). */
   toolOutputPreviewChars: 2000,
+  /** ticket 1177: a step or fold body up to this tall (CSS px) opens and closes by height; a taller one opens at once and fades in. */
+  disclosureMaxPx: 240,
+  /** ticket 1177: how long a closing body stays mounted (the motion exit token, 120 ms). */
+  disclosureExitMs: 120,
+  /** ticket 1177: a chat name in a sentence is cut at this many characters with one ellipsis. */
+  chatNameMaxChars: 48,
   /** "Show more" renders at most this many characters; longer output says how much was left out. */
   toolOutputMaxChars: 100_000,
   /** Inline Edit/Write diffs show this many lines before "Show more". */
   toolDiffPreviewLines: 16,
+  /** IDX-1161: a new file's diff (a Write) shows this many lines, then "Open in panel" instead of "Show more". */
+  newFileDiffPreviewLines: 6,
   /** Above this many lines of old+new text an Edit diff is not computed inline (LCS cost); it shows sizes instead. */
   toolDiffMaxLines: 2000,
   /** A finished step shorter than this shows no clock. "0.0s" beside a command that did not take time is noise. */
@@ -3121,17 +3507,49 @@ export const RENDERER = {
 /** IDX-456: the Projects page and the New chat page. The page is "Projects"; "Home" no longer exists. */
 export const PROJECTS_PAGE = {
   title: 'Projects',
-  tabs: { projects: GLOSSARY.projects, noProject: 'Chats with no project' },
+  tabs: { projects: GLOSSARY.projects, past: 'Past chats', archived: 'Archived', noProject: 'Chats with no project' },
+  /** IDX-1165: the sort control, the table columns that are new, and the Add project dialog. */
+  sorts: [{ id: 'recent', label: 'Recent' }, { id: 'name', label: 'Name' }, { id: 'status', label: 'Needs you' }] as const,
+  tablist: 'Projects page',
+  newSandboxLabel: 'New sandbox',
+  addProject: 'Add project',
+  addProjectHint: 'Pick a folder, or choose one found on this Mac',
+  noProjectRow: (n: number) => `${GLOSSARY.noProject} \u00b7 ${n} ${n === 1 ? 'chat' : 'chats'}`,
+  noProjectAbout: 'Quick chats that belong to no folder',
+  allChats: 'All chats\u2026',
+  backToProjects: 'Back to Projects',
+  statesColumn: 'State',
+  needs: 'Needs you',
+  working: 'Working',
+  needsCount: (n: number) => `${n} ${n === 1 ? 'chat needs' : 'chats need'} you`,
+  workingCount: (n: number) => `${n} working`,
+  rowActions: 'Actions',
+  removeFromList: 'Remove from list\u2026',
+  deleteSandbox: 'Delete sandbox\u2026',
+  reveal: 'Reveal in Finder',
+  afterRestart: 'After a restart',
+  afterRestartChoices: [{ id: 'follow', label: 'Follow the setting' }, { id: 'on', label: 'Continue where it stopped' }, { id: 'off', label: "Don't continue" }] as const,
+  renameTitle: 'Rename',
+  renameLabel: 'Project name',
+  renameSave: 'Rename',
+  addDialog: { title: 'Add project', choose: 'Choose a folder\u2026', drop: 'Or drop a folder anywhere in the window.', found: 'Found on this Mac', foundEmpty: 'No other project folders found.', close: 'Close' },
+  archivedRule: (days: number) => `Archived after ${days} idle days`,
+  archivedRuleOff: 'Idle projects are not archived on their own',
+  archivedRuleChange: 'Change',
   searchLabel: 'projects',
   columns: { name: 'Name', path: 'Path', chats: 'Chats', activity: 'Last activity', window: 'Window', actions: 'Actions' },
   window: { here: GLOSSARY.window.here, elsewhere: GLOSSARY.window.elsewhere, closed: '' },
   recentTitle: 'Recent chats',
   recentEmpty: 'No chats yet.',
   empty: 'No projects yet. Add a folder (or drop one here), or start a sandbox.',
+  /** IDX-1178 (polish E1): first launch. */
+  emptyTitle: 'Add your first project',
+  emptyHint: 'Pick a folder to work in (or drop one here), or start a sandbox to try it with no setup.',
   noChatsEmpty: 'No chats without a project yet. Use New chat and leave it on No project.',
-  /** The New chat page: where the chat goes. */
-  inLabel: 'In:',
+  /** The New chat page: where the chat goes (no visible label: the choice speaks for itself, R2-16). */
   noProject: GLOSSARY.noProject,
+  /** IDX-1178 (polish E1): the one line over a new chat's box; it names the project when the chat has one. */
+  newChatHeading: (project: string | null): string => (project ? `What should we work on in ${project}?` : 'What should we work on today?'),
   inAria: 'Where the chat goes',
 } as const;
 
@@ -3302,8 +3720,6 @@ export const CHAT_LIST = {
   parkPreview: 8,
   copy: {
     sortTurn: 'Chats: Your turn first',
-    /** `n` = how many this click adds (never more than are left). */
-    seeMore: (n: number) => `See ${n} more`,
     parkedRow: (n: number) => (n === 1 ? '1 parked chat' : `${n} parked chats`),
     parkedHint: 'Chats you marked Done with this. They come back by themselves when they need you or start working. Nothing is archived.',
     sortCreated: 'Chats: Newest created first',
@@ -3319,7 +3735,7 @@ export const CHAT_LIST = {
     parkNote: 'Parked chats fold into one row at the end of each list and come back by themselves when they need you or start working. Nothing is deleted or archived.',
     parkConfirm: (n: number) => (n === 1 ? 'Park 1 chat' : `Park ${n} chats`),
     cancel: 'Cancel',
-    viewAll: (n: number) => (n === 1 ? 'View all 1 chat' : `View all ${n} chats`),
+    viewAll: (n: number) => `Show all ${n}`,
     sortRecent: 'Chats: Latest activity first',
     /** IDX-653: Settings ▸ General ▸ Sidebar chats. */
     orderLabel: 'Chat order',
@@ -3667,7 +4083,7 @@ export const NEEDS_YOU = {
    * second line, ticket 217) line 2 holds "Stopped · project". Narrower, line 2 is left out and the same words stay in the hover text
    * and the accessible name. Row heights (px) for the virtual list: one line / two lines.
    */
-  rowPx: { one: LISTS.rowPx.compact, two: 52 },
+  rowPx: { one: 28, two: 52 },
 } as const;
 
 /**
@@ -3684,7 +4100,6 @@ export const NEEDS_YOU = {
 export const SIDEBAR_ITEMS = [
   // IDX-630: off by default: Needs you is the one list of what needs you (Stuck and Failing included). Both stay available here.
   { id: 'turnFilter', kind: 'section', label: 'Your turn filter', help: 'The Your turn, AI working and Come back counts under Projects.', default: false },
-  { id: 'watch', kind: 'section', label: 'Watch', help: 'A separate list of the chats the watch rules flagged (Stuck, Failing, Over). Stuck and Failing are in Needs you anyway.', default: false },
   { id: 'chats', kind: 'section', label: 'No project', help: 'Chats that are not in a project.', default: true },
   { id: 'openProjects', kind: 'section', label: 'Open projects', help: 'One line for each other open project.', default: true },
   { id: 'archived', kind: 'section', label: 'Archive', help: 'The Archive entry at the bottom.', default: true },
@@ -3829,6 +4244,8 @@ export const LIST_CAPS = {
  * max, the newest models see at most a 2576 px long edge, and only PNG / JPEG / GIF / WebP are accepted.
  */
 export const COMPOSER = {
+  /** IDX-1183 (UX-37): after Esc Esc clears the draft, this line says how to get it back, for this long. */
+  draftCleared: { text: 'Draft cleared · ↑ to restore', ms: 4000 },
   /** IDX-230: neutral (many chats are not about code), the same for Claude and Gemini. The first is a new chat nobody has typed in. */
   placeholder: 'Message',
   placeholderNew: 'Start a chat',
@@ -4168,8 +4585,8 @@ export const STOP_CONFIRM = {
 } as const;
 
 export const LIVE_STATUS = {
-  /** From this long without any signal from the agent the line says when the last one was ("last output 24 s ago"). */
-  signalAfterMs: 15_000,
+  /** IDX-1183 R3-35: past 30 s with no output the line adds the word "quiet" once. It does not repeat the clock. */
+  signalAfterMs: 30_000,
   /** From this long without output the line says so plainly and offers Stop beside it. */
   quietHintMs: 90_000,
   /**
@@ -4183,7 +4600,7 @@ export const LIVE_STATUS = {
   copy: {
     sent: 'Sent \u00b7 waiting for the model',
     thinking: 'Thinking',
-    writing: 'Writing the answer',
+    writing: 'Writing',
     working: 'Working',
     /** ticket 755: the same word as the header. The thread line does not print it again. */
     waitingYou: NEEDS_YOU.label,
@@ -4198,7 +4615,8 @@ export const LIVE_STATUS = {
     /** IDX-755: the same count and words as the Background work list and the header chip. */
     alsoRunning: (n: number): string => `${BACKGROUND_WORK.count(n)} in ${BACKGROUND_WORK.title}`,
     queued: (n: number): string => (n === 1 ? '1 message queued' : `${n} messages queued`),
-    lastOutput: (ago: string): string => `last output ${ago} ago`,
+    /** The clock on the line is already the elapsed time. This word does not repeat it. */
+    lastOutput: (_ago: string): string => 'quiet',
     quiet: (ago: string): string => `No output for ${ago}, still working`,
     stop: 'Stop',
     stopTitle: 'Stop this turn',
@@ -4703,6 +5121,10 @@ export const FILES_PANEL = {
     largeProject: 'Large project: folders refresh when you open them',
     emptyFolder: 'Folder is empty',
     previewEmpty: 'Choose a file to read it here.',
+    /** IDX-1178 (polish RP3): the preview pane with no file open is a page empty state with a next action. */
+    noFileTitle: 'No file open',
+    noFileHint: 'Pick a file from the list to read it here.',
+    openNamed: (name: string) => `Open ${name}`,
     slowLoad: 'Still reading this folder. Large folders can take a few seconds.',
     capped: (shown: number, why: 'entries' | 'time') =>
       why === 'time' ? `Stopped after ${shown.toLocaleString('en-US')} items (the folder is very large). Use Filter to find a file.` : `Showing the first ${shown.toLocaleString('en-US')} items. Use Filter to find a file.`,
@@ -4781,7 +5203,7 @@ export const CHANGED_FILES = {
   more: (n: number): string => `Show ${n} more ${n === 1 ? 'file' : 'files'}`,
   less: 'Show fewer',
   /** IDX-926: the Diff panel when the host no longer has a turn's snapshot ("Unknown diff: <id>" was shown as is). */
-  diffGone: 'The saved copy of this change is gone, so its line-by-line diff cannot be shown. The files on disk are not affected.',
+  diffGone: 'The saved copy of this turn is gone. Your files are not affected.',
 } as const;
 
 export const FILE_OPEN = {
@@ -4832,7 +5254,7 @@ export type FileOpenMode = (typeof FILE_OPEN.modes)[number];
 export const OPEN_PLACE = {
   kinds: ['file', 'diff', 'plan', 'todo', 'page', 'output'] as const,
   /** Home tab per kind. */
-  home: { file: 'details', diff: 'diff', plan: 'details', todo: 'details', page: 'browser', output: 'details' } as const,
+  home: { file: 'files', diff: 'diff', plan: 'details', todo: 'details', page: 'browser', output: 'details' } as const,
   /** Tabs a person may pin a kind to. A kind with one entry has no setting. */
   allowed: { file: ['details', 'files'], diff: ['diff'], plan: ['details'], todo: ['details'], page: ['browser'], output: ['details'] } as const,
   copy: {
@@ -5047,6 +5469,7 @@ export const TURN = {
     grok: { chat: 'exact', terminal: 'output' },
     cursor: { chat: 'exact', terminal: 'output' },
     kimi: { chat: 'exact', terminal: 'output' },
+    codex: { chat: 'exact', terminal: 'output' },
     opencode: { chat: 'exact', terminal: 'output' },
     dsh: { chat: 'exact', terminal: 'output' },
     antigravity: { chat: 'output', terminal: 'output' },
@@ -5058,6 +5481,7 @@ export const TURN = {
     grok: turnSentences('Grok'),
     cursor: turnSentences('Cursor'),
     kimi: turnSentences('Kimi'),
+    codex: turnSentences('Codex'),
     opencode: turnSentences('OpenCode'),
     dsh: turnSentences('DeepSeek Harness'),
     antigravity: { ...turnSentences('Antigravity'), working: 'Antigravity is writing in its terminal.', quiet: 'Antigravity stopped writing. It is terminal only and does not tell ' + PRODUCT_NAME + ' whether it is waiting for you.' },
@@ -5264,6 +5688,21 @@ export const ABOUT = {
   devBuildLabel: 'development build',
   /** IDX-792: the process behind the window. "Host" is an internal name. */
   serviceLabel: 'Background service',
+  /** ticket 1165 (wave 4, L1): the About page's sections and one-line words. */
+  page: {
+    sections: { version: 'Version and updates', previous: 'Install previous version', links: 'Links', licence: 'Licence', notices: 'Third-party notices' },
+    updatesLabel: 'Updates',
+    chatsLabel: 'Chats',
+    chatsHelp: 'Not the stable app, and not the dev app.',
+    licenceLabel: 'Licence',
+    licenceHelp: 'Proprietary software. Private beta use only.',
+    licenceText: 'Licence text',
+    noticesLabel: 'Third-party notices',
+    noticesHelp: 'Packages bundled in the app, with their licences.',
+    runtimeLabel: 'Chromium and Node.js',
+    runtimeHelp: 'Licences of the Electron runtime.',
+    website: 'Website', terms: 'Terms of use', privacy: 'Privacy', feedback: 'Feedback and bugs',
+  },
 } as const;
 
 /**
@@ -5843,7 +6282,7 @@ export const GROK_CLI = {
     'accept-edits': `Done by ${PRODUCT_NAME}: approves Grok's file edit requests; asks for the rest`,
     plan: 'Grok plans without executing tools',
     auto: "Grok's own auto mode: Grok decides which calls need you",
-    bypass: `Done by ${PRODUCT_NAME}: approves every Grok request except publishing, spending, force-push to main and deletes outside the project`,
+    bypass: bypassAsksSentence(BYPASS_HELD.defaultHeld),
   } as Readonly<Partial<Record<PermissionModeId, string>>>,
 } as const;
 
@@ -6009,7 +6448,7 @@ export const CURSOR_CLI = {
     'accept-edits': `Done by ${PRODUCT_NAME}: approves Cursor's file edit requests; asks for the rest`,
     plan: 'Read-only: Cursor plans without editing (set when the chat starts)',
     auto: "Cursor's Smart Auto: its classifier runs safe calls and asks for the rest (set when the chat starts)",
-    bypass: `Done by ${PRODUCT_NAME}: approves every Cursor request except publishing, spending, force-push to main and deletes outside the project`,
+    bypass: bypassAsksSentence(BYPASS_HELD.defaultHeld),
   } as Readonly<Partial<Record<PermissionModeId, string>>>,
 } as const;
 
@@ -6092,9 +6531,169 @@ export const KIMI_CLI = {
     'accept-edits': `Done by ${PRODUCT_NAME}: approves Kimi's file edit requests; asks for the rest`,
     plan: "Kimi's plan mode: read-only, no tools run",
     auto: "Kimi's Auto: it approves safe operations and asks for the rest",
-    bypass: `Done by ${PRODUCT_NAME}: approves every Kimi request except publishing, spending, force-push to main and deletes outside the project`,
+    bypass: bypassAsksSentence(BYPASS_HELD.defaultHeld),
   } as Readonly<Partial<Record<PermissionModeId, string>>>,
 } as const;
+
+/**
+ * IDX-1167 (wave 6, lane C0): Codex (OpenAI, `codex app-server`, JSONL JSON-RPC on stdio). Every protocol fact below is from the generated
+ * schema of the tag rust-v0.167.1 (github.com/openai/codex, codex-rs/app-server-protocol/schema/typescript) and the app-server docs
+ * (learn.chatgpt.com/docs/app-server), read 11 Nov 2026; see docs/adapters/codex.md for the verified and the still-unverified list.
+ * IDX never runs a Codex sign-in. Codex never runs with a writable sandbox or its own approval answers: every request below is built
+ * from `safe` and nothing else.
+ */
+export const CODEX_CLI = {
+  /** The empty folder the promptless model-list and limits probe runs in, under the data root. */
+  probeDirName: 'codex-probe',
+  binaryNames: ['codex'] as readonly string[],
+  /** Searched after the setting, the env override and the login shell. */
+  candidateDirs: ['~/.local/bin', '~/.npm-global/bin', '~/.bun/bin', '/opt/homebrew/bin', '/usr/local/bin'] as readonly string[],
+  envPath: 'IDX_CODEX_PATH',
+  versionArgs: ['--version'] as readonly string[],
+  versionTimeoutMs: 8000,
+  /** UNVERIFIED output format (no `codex` on the build machine): any `x.y.z` on the line is the version. */
+  versionPattern: '(\\d+\\.\\d+\\.\\d+(?:[-+][\\w.]+)?)',
+  /** The oldest build whose schema was read (rust-v0.167.1). An older build is not driven: "Update Codex to use it in IDX". Unverified below this. */
+  minVersion: '0.167.1',
+  /** `codex app-server`; stdio is the documented default transport, named anyway so a changed default never opens a socket. */
+  appServerArgs: ['app-server', '--listen', 'stdio://'] as readonly string[],
+  /** CLI reference: `codex login status` exits 0 when signed in. Read-only; IDX never runs `codex login`. */
+  loginStatusArgs: ['login', 'status'] as readonly string[],
+  loginStatusTimeoutMs: 8000,
+  handshakeTimeoutMs: 30_000,
+  killGraceMs: 2000,
+  stopWaitExtraMs: 1000,
+  quietHintMs: 30_000,
+  /** How long a turn may take to end after `turn/interrupt` before IDX ends it locally. */
+  cancelGraceMs: 5000,
+  pathMaxLength: 4096,
+  installDocsUrl: 'https://github.com/openai/codex',
+  installHint: 'Install Codex from github.com/openai/codex, or set its path in Settings.',
+  /** Shown as text with Copy, never run (README of github.com/openai/codex at rust-v0.167.1, read 11 Nov 2026). */
+  installCommand: 'curl -fsSL https://chatgpt.com/codex/install.sh | sh',
+  notFoundMessage: 'Codex not found. Install it (github.com/openai/codex) or set its path in Settings.',
+  /** The owner's own sign-in, typed in a terminal. Shown with Copy, never run. */
+  signInCommand: 'codex login',
+  signInHint: (bin: string): string => `Codex isn't signed in. Open a terminal and run \`${bin} login\`, then send again.`,
+  signedOutLead: "Codex isn't signed in.",
+  updateHint: (version: string | undefined): string => `Codex ${version ?? '(version unknown)'}. If this keeps failing, update it yourself in a terminal.`,
+  updateMarker: 'update it yourself in a terminal',
+  tooOldHint: (version: string | undefined, min: string): string => `Update Codex to use it in IDX (needs ${min} or newer${version ? `, found ${version}` : ''}).`,
+  unsupportedHint: (version: string | undefined): string => `Codex ${version ?? '(version unknown)'} is not supported yet: it sent a message IDX does not know.`,
+  quietHint: 'Codex has not reported a step for a while; it may still be thinking.',
+  emptyTurn: 'Codex sent an empty reply. Send again; if it repeats, start a new chat.',
+  /** Chats Codex ran itself: `~/.codex/sessions/<y>/<m>/<d>/rollout-<time>-<thread id>.jsonl` (read-only past-chat recall). */
+  sessionsDir: '~/.codex/sessions',
+  /** `codex resume <id>` (CLI reference); also what Copy resume command copies. */
+  resumeArgs: (id: string): readonly string[] => ['resume', id],
+  /**
+   * THE SAFETY TABLE. Every `thread/start`, `thread/resume`, `thread/fork` and `turn/start` IDX builds takes its sandbox and approval
+   * values from here. `sandbox` is always read-only: Codex cannot write unless it asks, and every ask reaches IDX (a patch outside a
+   * writable root is `AskUser` in codex-rs/core/src/safety.rs; a command that leaves the sandbox is `Prompt` in exec_policy.rs).
+   * Never `workspace-write`, `danger-full-access`, `externalSandbox`, never approval policy `never` together with anything but read-only,
+   * never a reviewer other than the person (`auto_review` is a model answering Codex's approvals).
+   */
+  safe: {
+    sandbox: 'read-only',
+    sandboxPolicy: { type: 'readOnly', networkAccess: false },
+    approvalPolicy: 'on-request',
+    /** Plan only: read-only and Codex asks for nothing; a write is refused by Codex itself (`never` rejects a patch outside the sandbox). */
+    planApprovalPolicy: 'never',
+    approvalsReviewer: 'user',
+  } as const,
+  /** `clientInfo.name` and the capabilities IDX sends: `experimentalApi` stays false (the stable surface only). */
+  clientName: 'idx',
+  /** Only `accept`, `acceptForSession`, `decline`, `cancel` are ever sent as a decision (never an execpolicy or network amendment). */
+  decisions: { allow: 'accept', always: 'acceptForSession', deny: 'decline', cancel: 'cancel' } as const,
+  /** Letters kept of a command or patch shown on a card. */
+  cardMaxChars: 8000,
+  /** Output of one step kept in the chat (the rest is cut with a note). */
+  stepOutputMaxChars: 20_000,
+  /** The stderr lines shown under a stop-error (Details). */
+  stderrLines: 20,
+  settings: {
+    switchLabel: 'Codex',
+    switchHint: 'Offer Codex as a CLI in the CLI picker. On when a signed-in Codex is found. IDX never signs in for you: run `codex login` in a terminal.',
+    pathLabel: 'Codex',
+    pathHint: (cmd: string): string => `The ${cmd} command used for Codex chats. Leave empty to find it automatically.`,
+  },
+  copy: {
+    provider: 'Codex',
+    noUsage: 'Not reported by Codex',
+    noEfforts: 'Codex did not report efforts',
+    noImages: 'Codex did not report image input for this model',
+    planCard: 'Codex has no plan card in IDX yet',
+  },
+  /**
+   * IDX-1167 (safety follow-up): the adapter was built from documentation and source and has never run against a real Codex. Everything
+   * here keeps unproven behaviour away from the owner. The Labs switch ships Off; Ask first and Plan only are the only modes before a live
+   * check is recorded; a Codex setup that could act with no IDX approval refuses every mode that writes.
+   */
+  labId: 'agents.codex',
+  /** The one line of help under the switch (Settings > Labs). */
+  labHelp: 'Codex as an agent. Not yet verified on this Mac.',
+  /** Offered with no recorded live check. Everything else that Codex can do in IDX waits for `codexVerified`. */
+  baselineModes: ['plan', 'ask'] as readonly PermissionModeId[],
+  /** Modes that let IDX (or nobody) answer a Codex write request: they need the live check first. */
+  verifiedModes: ['accept-edits', 'bypass'] as readonly PermissionModeId[],
+  /** Modes in which Codex can change something. Plan only is read-only and asks for nothing. Refused while allow rules or MCP tools exist. */
+  writeModes: ['ask', 'accept-edits', 'bypass'] as readonly PermissionModeId[],
+  /** The settings row the owner's live check writes. Never written by anything else (`CodexSafety.recordVerified`). */
+  verifiedKey: 'codexVerified',
+  /** The prefix the host puts before a refusal marker in the mode list it reports (`blocked:rules`, `blocked:mcp`). */
+  blockedMarker: 'blocked:',
+  gate: {
+    notVerified: 'Not verified against your Codex version yet',
+    rules: 'Your Codex has allow rules (~/.codex/rules) that can run commands without asking IDX.',
+    mcp: 'Your Codex has MCP tools set up that it may run without asking IDX.',
+    off: 'Codex is off. Turn on Settings > Labs > Codex as an agent.',
+    modeRefused: (mode: string, why: string): string => `${mode} is not available for Codex: ${why}. Use Plan only.`,
+    /** The owner's step, named so the docs and the error text agree. */
+    ownerStep: 'Verify Codex on this Mac (docs/adapters/codex.md, "Verify Codex on this Mac")',
+  },
+  /** What the verification needs: one Ask first session in which a write came to IDX as an approval, and a build at or above `minVersion`. */
+  verify: {
+    needsMode: 'ask' as PermissionModeId,
+    minApprovals: 1,
+    /** The permission kinds that count as "a write raised an IDX approval". */
+    writeKinds: ['Edit', 'Write'] as readonly string[],
+  },
+  /**
+   * IDX mode -> who answers Codex's requests. All offered modes run `sandbox: read-only` (see `safe`). `approve`: 'none' = the person
+   * always; 'edits' = IDX answers file-change requests inside the project folder itself. Bypass answers nothing here: every request goes to
+   * the host's Bypass policy (held kinds become cards). Auto and Don't ask are dimmed: no reviewed equivalent (WAVE6-SPEC A3).
+   */
+  modes: {
+    ask: { approve: 'none', policy: 'on-request' },
+    'accept-edits': { approve: 'edits', policy: 'on-request' },
+    plan: { approve: 'none', policy: 'never' },
+    auto: { approve: 'none', policy: 'on-request', detail: 'Codex has no reviewed auto mode in IDX yet.' },
+    'dont-ask': { approve: 'none', policy: 'on-request', detail: 'Codex has no deny-by-default mode.' },
+    bypass: { approve: 'none', policy: 'on-request' },
+  } as Readonly<Record<PermissionModeId, { readonly approve: 'none' | 'edits'; readonly policy: 'on-request' | 'never'; readonly detail?: string }>>,
+  modeCopy: {
+    ask: 'Asks before each change',
+    'accept-edits': `Done by ${PRODUCT_NAME}: approves Codex's file edits inside the project folder; asks for the rest`,
+    plan: 'Read-only: Codex plans without editing and asks for nothing',
+    bypass: bypassAsksSentence(BYPASS_HELD.defaultHeld),
+  } as Readonly<Partial<Record<PermissionModeId, string>>>,
+} as const;
+
+/** IDX-1167: the modes a Codex chat offers (Auto and Don't ask are listed dimmed with `CODEX_CLI.modes[id].detail`). */
+export function codexPermissionModes(reported?: readonly string[]): PermissionModeId[] {
+  const known = PERMISSION_MODE_IDS.filter((id) => CODEX_CLI.modes[id].detail === undefined);
+  // Nothing reported yet = the baseline only (never more than is proven). A report lists what the host's gate allows now.
+  if (reported === undefined) return known.filter((id) => CODEX_CLI.baselineModes.includes(id));
+  return known.filter((id) => reported.includes(id));
+}
+/** The reason a mode that Codex could take is dimmed now: the refusal the host reported, else "not verified yet". */
+export function codexModeReason(id: PermissionModeId, reported?: readonly string[]): string {
+  const detail = CODEX_CLI.modes[id].detail;
+  if (detail !== undefined) return detail;
+  const marks = (reported ?? []).filter((m) => m.startsWith(CODEX_CLI.blockedMarker)).map((m) => m.slice(CODEX_CLI.blockedMarker.length));
+  if (CODEX_CLI.writeModes.includes(id) && marks.length > 0) return marks.includes('rules') ? CODEX_CLI.gate.rules : CODEX_CLI.gate.mcp;
+  return CODEX_CLI.gate.notVerified;
+}
 
 /**
  * IDX-970: OpenCode (`opencode acp`). Every fact below was seen on opencode 2.2.5 (real `initialize`, `session/new`, `session/prompt`,
@@ -6217,7 +6816,7 @@ export const OPENCODE_CLI = {
     ask: 'Asks before each shell command and file change',
     'accept-edits': `Done by ${PRODUCT_NAME}: approves OpenCode's file edit requests; asks for shell commands`,
     plan: "OpenCode's plan agent: read-only, it does not edit files",
-    bypass: `Done by ${PRODUCT_NAME}: approves every OpenCode request except publishing, spending, force-push to main and deletes outside the project`,
+    bypass: bypassAsksSentence(BYPASS_HELD.defaultHeld),
   } as Readonly<Partial<Record<PermissionModeId, string>>>,
 } as const;
 
@@ -6291,14 +6890,14 @@ export const DSH_CLI = {
 } as const;
 
 /** IDX-470: the chat agents whose mode lines can differ. */
-export type ModeAgent = 'claude' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'antigravity';
+export type ModeAgent = 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'antigravity';
 
 /** IDX-711: what each mode means for Gemini CLI (its own mode names: default, auto_edit, plan, yolo; `gemini --help` 0.65.0). */
 export const GEMINI_MODE_COPY: Readonly<Partial<Record<PermissionModeId, string>>> = {
   ask: "Gemini's default mode: asks before each tool",
   'accept-edits': 'Edits run without asking; everything else asks',
   plan: "Gemini's plan mode: read-only",
-  bypass: `Done by ${PRODUCT_NAME}: approves every Gemini request except publishing, spending, force-push to main and deletes outside the project`,
+  bypass: bypassAsksSentence(BYPASS_HELD.defaultHeld),
 };
 /** IDX-711: modes Gemini CLI does not have, shown dimmed with this reason (`gemini --help` 0.65.0 approval modes). */
 export const GEMINI_UNAVAILABLE_MODES: Readonly<Partial<Record<PermissionModeId, string>>> = {
@@ -6332,9 +6931,13 @@ export const AGY_MODES = {
   autoTag: 'Preview',
 } as const;
 
-/** IDX-470: one mode's one-line description for one CLI. Claude's wording is the base; Gemini, Grok and Cursor override what differs. */
-export function permissionModeDescription(id: PermissionModeId, agent: ModeAgent = 'claude'): string {
-  const own = agent === 'grok' ? GROK_CLI.modeCopy[id] : agent === 'cursor' ? CURSOR_CLI.modeCopy[id] : agent === 'kimi' ? KIMI_CLI.modeCopy[id] : agent === 'opencode' ? OPENCODE_CLI.modeCopy[id] : agent === 'gemini' ? GEMINI_MODE_COPY[id] : agent === 'antigravity' ? AGY_MODE_COPY[id] : undefined;
+/**
+ * IDX-470: one mode's one-line description for one CLI. Claude's wording is the base; Gemini, Grok and Cursor override what differs.
+ * Bypass (except agy's own skip-permissions) is `bypassAsksSentence` of the live held list, never a fixed "except these" line.
+ */
+export function permissionModeDescription(id: PermissionModeId, agent: ModeAgent = 'claude', held: readonly SettableHeld[] = BYPASS_HELD.defaultHeld): string {
+  if (id === 'bypass' && agent !== 'antigravity') return bypassAsksSentence(held);
+  const own = agent === 'grok' ? GROK_CLI.modeCopy[id] : agent === 'cursor' ? CURSOR_CLI.modeCopy[id] : agent === 'kimi' ? KIMI_CLI.modeCopy[id] : agent === 'codex' ? CODEX_CLI.modeCopy[id] : agent === 'opencode' ? OPENCODE_CLI.modeCopy[id] : agent === 'gemini' ? GEMINI_MODE_COPY[id] : agent === 'antigravity' ? AGY_MODE_COPY[id] : undefined;
   return own ?? permissionModeInfo(id).description;
 }
 
@@ -6345,7 +6948,7 @@ export function permissionModeDescription(id: PermissionModeId, agent: ModeAgent
  */
 export function unavailableModes(agent: ModeAgent, offered: readonly string[], reported?: readonly string[]): Array<{ id: PermissionModeId; reason: string }> {
   if (agent === 'claude') return [];
-  const table: Readonly<Partial<Record<PermissionModeId, string>>> = agent === 'grok' ? GROK_CLI.unavailableModes : agent === 'gemini' ? GEMINI_UNAVAILABLE_MODES : agent === 'antigravity' ? AGY_UNAVAILABLE_MODES : agent === 'kimi' ? Object.fromEntries(PERMISSION_MODE_IDS.flatMap((id) => (KIMI_CLI.modes[id].detail !== undefined ? [[id, KIMI_CLI.modes[id].detail]] : []))) : Object.fromEntries(cursorUnavailableModes(reported).map((u) => [u.id, u.reason]));
+  const table: Readonly<Partial<Record<PermissionModeId, string>>> = agent === 'grok' ? GROK_CLI.unavailableModes : agent === 'gemini' ? GEMINI_UNAVAILABLE_MODES : agent === 'antigravity' ? AGY_UNAVAILABLE_MODES : agent === 'kimi' ? Object.fromEntries(PERMISSION_MODE_IDS.flatMap((id) => (KIMI_CLI.modes[id].detail !== undefined ? [[id, KIMI_CLI.modes[id].detail]] : []))) : agent === 'codex' ? Object.fromEntries(PERMISSION_MODE_IDS.map((id) => [id, codexModeReason(id, reported)])) : Object.fromEntries(cursorUnavailableModes(reported).map((u) => [u.id, u.reason]));
   return PERMISSION_MODE_IDS.filter((id) => !offered.includes(id)).map((id) => ({ id, reason: table[id] ?? `${agent === 'antigravity' ? CLI_FEATURES.names.antigravity : MODELS.providerLabel[agent]} did not report this mode.` }));
 }
 
@@ -6387,6 +6990,14 @@ export const CLI_READINESS = {
   /** IDX-638 (panels audit F16): the New chat page folds every CLI that is not ready, except the one the composer is on, into one line. */
   notSetUp: (names: string): string => `Not set up: ${names}`,
   setUp: 'Set up…',
+  /** R2-10: the tag on a CLI row in the picker that is not ready (the row stays where it is; no separate "Not set up: …" line). */
+  notSetUpTag: 'Not set up',
+  /** IDX-1183 (UX-03): the picker's own group for them: a row there opens setup, it never picks a CLI that cannot run. */
+  notSetUpGroup: 'Not set up',
+  notSetUpRowHint: (name: string): string => `${name} cannot run yet. Set up…`,
+  /** IDX-1183 (UX-03): a CLI the host could not find at all: its own group, and the row says how to get it. */
+  notInstalledGroup: 'Not installed',
+  notInstalledRowHint: (name: string): string => `${name} is not installed. Install…`,
   signedInRetry: 'I signed in, try again',
   accountDetail: {
     grokSignedOut: 'Run `grok` once in a terminal to sign in',
@@ -7021,6 +7632,11 @@ export const BROWSER_LOAD = {
   } satisfies Record<BrowserLoadErrorKind, { title: string; reason: (subject: string) => string }>,
 } as const;
 
+/** ticket 1183: keyboard navigation and the header branch text. Frames to wait for a view / a card to draw before focus is given up; the type-ahead window in a list. */
+export const FOCUS_NAV = { viewFocusFrames: 12, cardFocusFrames: 60, typeAheadMs: 1000 } as const;
+/** ticket 1183 (R2-03): a branch name longer than `maxChars` is cut in the middle: `head` characters, an ellipsis, the last `tail`. */
+export const BRANCH_BADGE = { maxChars: 24, head: 14, tail: 9 } as const;
+
 export const SHORTCUTS = [
   { id: 'palette', keys: ['mod+k'], label: 'Command palette', scope: 'app', menu: 'view', menuLabel: 'Command Palette…', command: 'command-palette' },
   // IDX-167: the shortcuts guide (Help ▸ Keyboard Shortcuts, ⌘K). ⌘/ is free in the app and in macOS; the composer's bare `/` is a slash command, not this chord.
@@ -7064,6 +7680,8 @@ export const SHORTCUTS = [
   { id: 'panel.details', keys: ['ctrl+mod+5'], label: 'Show Details', scope: 'app', menu: 'view', menuLabel: 'Details', command: 'panel-details' },
   // Decision D5 (IDX-37): a quick terminal under the chat, in the session's project folder. Esc stays with the shell; ⌃` again (hide) or ⌘L (composer.focus) returns to the composer.
   { id: 'drawer.toggle', keys: ['ctrl+`'], label: 'Toggle terminal drawer', scope: 'app', menu: 'view', menuLabel: 'Toggle Terminal Drawer', command: 'toggle-terminal-drawer' },
+  // IDX-1183 R3-07: the chat-column terminal has one way back at the top of that view. ⌘⇧. was free.
+  { id: 'chat.back', keys: ['mod+shift+.'], label: 'Back to chat', scope: 'app' },
   // IDX-304: copies the terminal in front as plain text (whole scrollback); the Copy… button and ⌘K offer the other choices. ⌘⇧O was free in the app and is not a macOS-wide shortcut.
   { id: 'terminal.copyOutput', keys: ['mod+shift+o'], label: 'Copy the terminal output (whole scrollback)', scope: 'app', menu: 'edit', menuLabel: 'Copy Terminal Output', command: 'copy-terminal-output' },
   // IDX-304: the whole session as Markdown (the conversation; the menu and ⌘K add last answer, last turns and tool work). ⌥⌘O was free in the app and is not a macOS-wide shortcut.
@@ -7075,9 +7693,8 @@ export const SHORTCUTS = [
   { id: 'view.popOut', keys: ['mod+alt+n'], label: CHAT_ACTIONS.popOut.label, scope: 'app', menu: 'view', menuLabel: menuBarLabel(CHAT_ACTIONS.popOut.label), command: 'pop-out' },
   { id: 'view.dockBack', keys: ['mod+alt+b'], label: CHAT_ACTIONS.dockBack.label, scope: 'app', menu: 'view', menuLabel: menuBarLabel(CHAT_ACTIONS.dockBack.label), command: 'dock-back' },
   { id: 'turn.stop', keys: ['mod+.'], label: 'Stop the running turn', scope: 'app', menu: 'chat', menuLabel: 'Stop Turn', command: 'stop-turn' },
-  // IDX-221/665: Esc never stops a turn by accident. With messages queued it sends them all now as one message (no question); otherwise it opens
-  // "Stop this turn?" above the composer (↵ stops, Esc keeps going). ⌘. and the Stop button open the same question.
-  { id: 'turn.stopAsk', keys: ['esc'], label: 'Send queued messages now, or ask to stop the running turn (↵ stops, Esc keeps going)', scope: 'app' },
+  // IDX-1183: the first Esc closes an open layer and does nothing else. With none open, queued messages go together. With nothing queued, Esc stops only when "Stop with a single Esc" is on.
+  { id: 'turn.stopAsk', keys: ['esc'], label: 'Close the open layer. With none open, send queued messages together. With nothing queued, stop the turn only if "Stop with a single Esc" is on', scope: 'app' },
   // IDX-231: steps the chat width (Auto, Narrow, Medium, Wide, Full) for the project in front. ⌃⌘W is free in the app and in macOS; ⌘W closes, so the extra ⌃ keeps the two apart.
   { id: 'chat.width', keys: ['ctrl+mod+w'], label: 'Chat width: next size', scope: 'app', menu: 'chat', menuLabel: 'Chat Width: Next Size', command: 'next-chat-width' },
   // IDX-247: folds. ⌥⌘E, ⌥⌘⇧E and ⌥⌘L are free in the app and in macOS (checked with shortcutCollisions). The design proposed ⌥⌘C for Collapse all,
@@ -7103,6 +7720,10 @@ export const SHORTCUTS = [
   // IDX-66: Home = the projects home (every project with its status, plus a quick-chat composer). ⌘0 is its key (the
   // Claude Desktop / browser "first place" slot); ⌘⇧H, its key before IDX-66, still works. Tabs stay in the strip.
   { id: 'projects.go', keys: ['mod+0', 'mod+shift+h'], label: 'Projects', scope: 'app', menu: 'go', menuLabel: 'Projects', command: 'go-projects' },
+  // IDX-1163: the Inbox (every chat that needs you, what works, what finished today) replaces Home and Board. Both old words still find it in the palette.
+  // IDX-1165: Activity (limits, cost, scheduled work and time) is a place, not a Settings page. ⌘⇧Y was free (checked by the conflict test).
+  { id: 'activity.go', keys: ['mod+shift+y'], label: 'Activity', scope: 'app', menu: 'go', menuLabel: 'Activity', command: 'go-activity' },
+  { id: 'inbox.go', keys: ['mod+shift+i'], label: 'Inbox', scope: 'app', menu: 'go', menuLabel: 'Inbox', command: 'go-inbox' },
   { id: 'attention.next', keys: ['mod+shift+u'], label: NEEDS_YOU.nextChat, scope: 'app', menu: 'go', menuLabel: 'Next Needs You', command: 'next-needs-you' },
   { id: 'project.prev', keys: ['mod+shift+['], label: 'Previous project tab', scope: 'app', menu: 'go', menuLabel: 'Previous Project', command: 'prev-project' },
   // IDX-182: the quick switcher (VS Code / Cursor / Linear habit): fuzzy projects and chats, open ones marked. ⌘P was free.
@@ -7116,6 +7737,16 @@ export const SHORTCUTS = [
   { id: 'history.forward', keys: ['mod+]'], label: CHAT_HISTORY.copy.forward, scope: 'app' },
   { id: 'session.prev', keys: ['mod+alt+up'], label: 'Previous chat in the sidebar', scope: 'app', menu: 'go', menuLabel: 'Previous Chat', command: 'prev-session' },
   { id: 'session.next', keys: ['mod+alt+down'], label: 'Next chat in the sidebar', scope: 'app', menu: 'go', menuLabel: 'Next Chat', command: 'next-session' },
+  // IDX-1183 (UX-62): pin the chat in front (Claude desktop's key); open the Archive; and F6 / ⇧F6 walk the regions (sidebar, chat, message box, panel) as Claude desktop does.
+  { id: 'session.pin', keys: ['mod+alt+p'], label: 'Pin or unpin the chat', scope: 'app' },
+  { id: 'archive.go', keys: ['ctrl+mod+a'], label: 'Open the Archive', scope: 'app' },
+  { id: 'region.next', keys: ['f6'], label: 'Next area (sidebar, chat, message box, panel)', scope: 'app' },
+  { id: 'region.prev', keys: ['shift+f6'], label: 'Previous area', scope: 'app' },
+  // ticket 1183 (R2A2, UX-60): the resize handles are not Tab stops (they took focus with no ring, two dead Tabs per cycle), so resizing by keyboard is these keys; a click on a handle still lets the arrow keys nudge it.
+  { id: 'sidebar.wider', keys: ['ctrl+mod+right'], label: 'Make the sidebar wider', scope: 'app' },
+  { id: 'sidebar.narrower', keys: ['ctrl+mod+left'], label: 'Make the sidebar narrower', scope: 'app' },
+  { id: 'panel.wider', keys: ['ctrl+mod+shift+left'], label: 'Make the right panel wider', scope: 'app' },
+  { id: 'panel.narrower', keys: ['ctrl+mod+shift+right'], label: 'Make the right panel narrower', scope: 'app' },
   // IDX-217: chat columns (2-3 chats of the project side by side on a wide window). ⌥⌘C, ⌥⌘← and ⌥⌘→ were free in the app and are not
   // macOS-wide shortcuts. Opening a chat in a column from the keyboard: ⇧↵ in ⌘K / ⌘P (palette.openInColumn); ⌘W closes the focused column.
   { id: 'column.new', keys: ['mod+alt+c'], label: 'New chat in a new column', scope: 'app', menu: 'chat', menuLabel: 'New Chat in New Column', command: 'new-column' },
@@ -7241,16 +7872,16 @@ export interface ShortcutGuideInfo {
 const G = (group: ShortcutGuideGroup, standard?: true): ShortcutGuideInfo => (standard ? { group, standard } : { group });
 export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   palette: G('everywhere'), 'shortcuts.guide': G('everywhere'), 'settings.open': G('everywhere', true), 'close.focused': G('everywhere', true),
-  'tab.reopen': G('everywhere', true), 'edit.pasteMatchStyle': G('everywhere', true), 'projects.go': G('project'),
+  'tab.reopen': G('everywhere', true), 'edit.pasteMatchStyle': G('everywhere', true), 'projects.go': G('project'), 'inbox.go': G('project'), 'activity.go': G('project'),
   'chat.new': G('chat', true), 'session.new': G('project', true), 'sandbox.new': G('project'), 'claude.terminal': G('terminal'),
   'window.new': G('windows'), 'project.open': G('project', true), 'window.close': G('windows', true),
   'composer.pasteScreenshot': G('chat'), 'sidebar.toggle': G('everywhere'), 'panel.toggle': G('files'), 'panel.maximize': G('files'),
   'panel.files': G('files'), 'panel.browser': G('files'), 'panel.diff': G('files'), 'panel.terminal': G('files'), 'panel.details': G('files'),
-  'terminal.copyOutput': G('terminal'), 'terminal.fontBigger': G('terminal'), 'terminal.fontSmaller': G('terminal'), 'terminal.fontReset': G('terminal'), 'terminal.clear': G('terminal'), 'session.copyMarkdown': G('chat'), 'drawer.toggle': G('terminal'), 'view.popOut': G('windows'), 'view.dockBack': G('windows'), 'turn.stop': G('chat', true), 'turn.stopAsk': G('chat'),
+  'chat.back': G('chat'), 'terminal.copyOutput': G('terminal'), 'terminal.fontBigger': G('terminal'), 'terminal.fontSmaller': G('terminal'), 'terminal.fontReset': G('terminal'), 'terminal.clear': G('terminal'), 'session.copyMarkdown': G('chat'), 'drawer.toggle': G('terminal'), 'view.popOut': G('windows'), 'view.dockBack': G('windows'), 'turn.stop': G('chat', true), 'turn.stopAsk': G('chat'),
   'composer.focus': G('chat'), 'chat.width': G('chat'), 'folds.expandAll': G('chat'), 'folds.collapseAll': G('chat'), 'detail.cycle': G('chat'), 'session.rename': G('chat'), 'session.fork': G('chat'), 'session.archive': G('chat'),
   'answer.copy': G('chat'), 'shell.runLast': G('chat'), 'session.copyTranscript': G('chat'), 'transcript.find': G('chat', true), 'transcript.jumpLatest': G('chat'), 'transcript.prevPrompt': G('chat'), 'transcript.nextPrompt': G('chat'),
   'attention.next': G('project'), 'project.prev': G('project'), 'project.next': G('project'), 'project.quickSwitch': G('project'), 'project.recent': G('project'), 'project.recentBack': G('project'), 'session.prev': G('project'),
-  'history.back': G('project'), 'history.forward': G('project'), 'session.next': G('project'), 'column.new': G('chat'), 'column.prev': G('project'), 'column.next': G('project'), 'sidebar.moveUp': G('project'), 'sidebar.moveDown': G('project'), 'tab.moveLeft': G('project'), 'tab.moveRight': G('project'), 'project.switch': G('project', true), 'view.zoomReset': G('windows'), 'view.zoomIn': G('windows', true),
+  'history.back': G('project'), 'history.forward': G('project'), 'session.next': G('project'), 'session.pin': G('project'), 'archive.go': G('project'), 'sidebar.wider': G('windows'), 'sidebar.narrower': G('windows'), 'panel.wider': G('windows'), 'panel.narrower': G('windows'), 'region.next': G('everywhere'), 'region.prev': G('everywhere'), 'column.new': G('chat'), 'column.prev': G('project'), 'column.next': G('project'), 'sidebar.moveUp': G('project'), 'sidebar.moveDown': G('project'), 'tab.moveLeft': G('project'), 'tab.moveRight': G('project'), 'project.switch': G('project', true), 'view.zoomReset': G('windows'), 'view.zoomIn': G('windows', true),
   'view.zoomOut': G('windows', true), 'view.fullscreen': G('windows', true),
   'composer.send': G('chat'), 'composer.sendNow': G('chat'), 'composer.redirect': G('chat'), 'composer.newline': G('chat'), 'composer.history': G('chat'), 'composer.cycleMode': G('chat'), 'composer.acceptNextStep': G('chat'), 'composer.clearDraft': G('chat'), 'composer.clearCtrlC': G('chat'), 'composer.historySearch': G('chat'),
   'composer.mention': G('chat'), 'composer.shellMode': G('chat'), 'composer.stash': G('chat'), 'composer.editor': G('chat'), 'composer.model': G('chat'), 'composer.command': G('chat'), 'composer.menu': G('chat'), 'rewind.open': G('chat'),
@@ -7578,19 +8209,26 @@ export const CHAT_PROCESSES = {
  * restarts the chat), Copy error, Diagnostics. It replaces a grey "This chat stopped: <raw text>" line with no action. Pure logic: `describeStopError`.
  */
 export const STOP_ERROR = {
-  title: 'Stopped with an error',
+  /** IDX-1183 (UX-55): the CLI no longer has this chat's conversation: Retry cannot work, so the card offers a fresh start with notes. */
+  conversationGonePattern: /conversation .{1,80} was not found on this Mac/i,
+  startFresh: 'Start fresh with notes',
+  startFreshHint: 'Open a new chat in this project with the key points of this one in the box',
+  title: 'The agent stopped',
   retry: 'Retry',
   retryHint: 'Send your last message again (this restarts the chat)',
   restart: 'Restart chat',
   restartHint: 'Start the chat again; nothing is sent',
-  copy: 'Copy error',
-  copyWhat: 'Error',
-  log: 'Diagnostics',
+  copy: 'Copy output',
+  copyWhat: 'Output',
+  log: 'Open log',
   logHint: 'Open Settings > Diagnostics: the app and CLI logs',
   showDetail: 'Show the full message',
   hideDetail: 'Hide the full message',
   /** The CLI's text is folded under its first line past this many characters. */
   detailFoldChars: 160,
+  /** IDX-1158: the card always shows the end of the CLI's own output (where it says what failed): at most this many lines and characters; the rest is behind "Show the full message". */
+  excerptLines: 6,
+  excerptChars: 400,
   /** Plain reasons for the API status codes Claude Code reports as "API Error: <code> …". */
   statuses: {
     400: 'The model service refused the request.',
@@ -7634,6 +8272,24 @@ export function describeStopError(raw: string): { reason: string; detail: string
     ? { reason: /[.!?]$/.test(first) ? first : `${first}.`, detail: null, status }
     : { reason: STOP_ERROR.fallback, detail: text, status };
 }
+
+/** IDX-1158: the end of a failed chat's output (the last lines, cut from the front when long) and whether anything was left out. */
+export function stopExcerpt(detail: string): { text: string; clipped: boolean } {
+  const lines = detail.replace(/\s+$/, '').split('\n');
+  let text = lines.slice(-STOP_ERROR.excerptLines).join('\n');
+  let clipped = lines.length > STOP_ERROR.excerptLines;
+  if (text.length > STOP_ERROR.excerptChars) { text = `\u2026${text.slice(-STOP_ERROR.excerptChars)}`; clipped = true; }
+  return { text, clipped };
+}
+
+/** IDX-1158: the chat header's status pill: one word per state of the chat, in the status hues (tokens). Idle chats show none. */
+export const CHAT_PILL = {
+  states: ['working', 'needs_you', 'limit', 'error', 'done'] as const,
+  label: { working: 'Working', needs_you: 'Needs you', limit: 'Limit', error: 'Failed', done: 'Done' } as Readonly<Record<'working' | 'needs_you' | 'limit' | 'error' | 'done', string>>,
+  /** The header is too narrow below this width (px): the pill drops, the title keeps its room. */
+  hideBelow: 360,
+} as const;
+export type ChatPillState = (typeof CHAT_PILL.states)[number];
 
 export const CHAT_STOP = {
   /** localStorage: the one-time "a chat was stopped to free memory" tip was shown. */
@@ -7749,17 +8405,20 @@ export const CHAT_OPTIONS = {
  * docs/adapters/grok.md (Grok reports `reasoningEfforts`; setting one mid-chat is not wired, see `effort.grok`).
  */
 export const CLI_FEATURES = {
-  clis: ['claude', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh', 'antigravity'] as const,
-  names: { claude: 'Claude', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode', dsh: DSH_CLI.copy.provider, antigravity: 'Antigravity' } as Readonly<Record<'claude' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'antigravity', string>>,
+  clis: ['claude', 'codex', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh', 'antigravity'] as const,
+  names: { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode', dsh: DSH_CLI.copy.provider, antigravity: 'Antigravity' } as Readonly<Record<'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'antigravity', string>>,
   controls: ['effort', 'context', 'fork', 'fastMode', 'outputStyle', 'mcp', 'phone', 'phoneTerminal'] as const,
   claudeOnly: ['fork', 'fastMode', 'outputStyle', 'mcp', 'phone', 'phoneTerminal'] as const,
-  contextFrom: ['claude', 'grok', 'opencode', 'dsh'] as const,
+  contextFrom: ['claude', 'codex', 'grok', 'opencode', 'dsh'] as const,
+  /** IDX-1167: the Claude-only controls Codex also has (WAVE6-SPEC A4: fork yes, phone yes; fast mode, output style, MCP list and phone terminal no). Read by the chat settings in lane C1. */
+  codexAlso: ['fork', 'phone'] as const,
   /** Why a CLI has no effort control. Claude's own reasons (model without levels, list not loaded) are below. */
   effort: {
     gemini: 'Gemini has no thinking-effort setting.',
     grok: 'Grok did not list effort levels for this model.',
     cursor: 'Cursor has no separate effort setting.',
     kimi: 'Kimi has a Thinking on/off switch, not effort levels.',
+    codex: CODEX_CLI.copy.noEfforts,
     opencode: 'OpenCode lists effort levels, but IDX cannot set them in a chat yet; set it in the OpenCode terminal.',
     dsh: 'DeepSeek Harness lists effort levels (Off, Low, High, Max); setting one from the app is not wired yet.',
     antigravity: 'Antigravity runs in its own terminal; set the effort there.',
@@ -7804,6 +8463,8 @@ export const CHAT_SETTINGS = {
   /** The chip's visible word (a compact toolbar shows the icon only). IDX-926: "Settings" here was a second Settings beside the app's. */
   chip: 'Chat options',
   rows: { cli: 'CLI', account: 'Account', model: 'Model', effort: 'Thinking effort', mode: 'Permission mode', fast: 'Fast mode', style: 'Output style', context: 'Context window' },
+  /** IDX-1171: the word beside a meter's colour, so colour is never the only cue. Amber from the warn line, red when full. */
+  meterWords: { near: 'Near limit', full: 'Limit reached' },
   on: 'On',
   off: 'Off',
   /** Row notes. */
@@ -7983,6 +8644,7 @@ export const SEARCH = {
   },
   copy: {
     settingLabel: 'Index chat text for search',
+    settingShort: 'Lets ⌘K find words from any chat in milliseconds.',
     settingHint: 'Lets ⌘K find anything said in any chat, in any CLI, in milliseconds. Your words and the replies are indexed (not tool output); the index stays in IDX\u2019s database on this Mac.',
     rebuild: 'Rebuild index',
     rebuilding: 'Rebuilding\u2026',
@@ -8077,10 +8739,11 @@ export const CONTEXT_MAP = {
     gemini: { level: 'none', note: 'Gemini does not tell the app what fills its context.' },
     cursor: { level: 'none', note: 'Cursor does not tell the app what fills its context.' },
     kimi: { level: 'none', note: 'Kimi does not tell the app what fills its context.' },
+    codex: { level: 'total', note: 'Codex reports the size of the last prompt and the model\u2019s context window, not what fills it.' },
     opencode: { level: 'total', note: 'OpenCode reports how full the window is after each reply, not what fills it.' },
     dsh: { level: 'total', note: 'DeepSeek Harness reports how full the context is (used and window size) after a reply, not what fills it.' },
     antigravity: { level: 'none', note: 'Antigravity runs in its own terminal; look at its context there.' },
-  } as Readonly<Record<'claude' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'antigravity', { level: 'breakdown' | 'total' | 'none'; note: string }>>,
+  } as Readonly<Record<'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'antigravity', { level: 'breakdown' | 'total' | 'none'; note: string }>>,
   breakdownNotReported: (cli: string): string => `${cli} does not report a breakdown.`,
   /** Claude, but the chat's process is not running (the SDK answers only a live session). */
   waiting: 'The breakdown is read from the running chat. Send a message to start it, then open this again.',
@@ -8233,10 +8896,11 @@ export const CLI_LOADED = {
     grok: { level: 'commands', note: 'Grok lists its slash commands. It does not tell the app which rules files, skills or hooks it loaded.' },
     cursor: { level: 'commands', note: 'Cursor lists its slash commands. It does not tell the app which rules, skills or hooks it loaded.' },
     kimi: { level: 'commands', note: 'Kimi lists its slash commands and skills. It does not tell the app which rules or hooks it loaded.' },
+    codex: { level: 'none', note: 'Codex does not tell the app which rules, skills or hooks it loaded.' },
     opencode: { level: 'commands', note: 'OpenCode lists its slash commands and skills. It does not tell the app which rules or hooks it loaded.' },
     dsh: { level: 'none', note: 'DeepSeek Harness does not tell the app what it loaded (its connection sends no command list).' },
     antigravity: { level: 'none', note: 'Antigravity runs in its own terminal; look at what it loaded there.' },
-  } as Readonly<Record<'claude' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'antigravity', { level: 'full' | 'commands' | 'none'; note: string }>>,
+  } as Readonly<Record<'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'antigravity', { level: 'full' | 'commands' | 'none'; note: string }>>,
 } as const;
 
 /**
@@ -8370,6 +9034,8 @@ export const SHELL_MODE = {
     firstUseRun: 'Run it',
     firstUseCancel: 'Cancel',
     needsChat: 'Send a first message to start this chat, then ! commands run here.',
+    /** IDX-1183 (UX-28): the inline way out of that dead end. */
+    sendAsMessage: 'Send as message',
     toolbarHint: 'The agent reads the output with your next message',
     off: 'Shell mode is off. Turn it on in Settings \u25b8 General.',
     waitingApproval: 'An approval is waiting. Answer it first, then run the command.',
@@ -8544,15 +9210,14 @@ export const LIMIT_REACHED = {
   /** Claude's own page for plan usage (claude.ai Settings > Usage); opened through the open-links rules. */
   usageUrl: 'https://claude.ai/settings/usage',
   copy: {
-    /** IDX-589: the banner is an IMPORTANT-level surface (warning tokens, never red): it starts with who must act, then names the limit, the account and the reset. */
-    lead: 'Action needed from you:',
-    title: (window: string, account: string, resets: string | null) => `${window} limit reached on ${account}${resets ? ` · resets ${resets}` : ''}`,
+    /** R2-15: the banner title is the limit and the reset time; the account name is in the sidebar, no "Action needed from you:" lead. */
+    title: (window: string, resets: string | null) => `${window} limit reached${resets ? ` · resets ${resets}` : ''}`,
     /** IDX-589: what happens next, in words, under the title. */
     next: (resets: string | null) => (resets ? `This chat waits until ${resets}.` : 'This chat waits until the limit resets.'),
     /** Placeholder of the message box while the limit is reached. Send sets the reminder; it does not send the draft. */
     hint: (when: string | null) => (when ? `Waits until ${when}` : 'Waits until the limit resets'),
     switchAccount: 'Switch account for this chat',
-    wait: 'Wait: notify me when it resets',
+    wait: 'Wait and notify',
     waiting: (when: string) => `We will notify you at ${when}`,
     waitingNote: `Works while ${PRODUCT_NAME} is open.`,
     cancelWait: 'Cancel reminder',
@@ -8581,7 +9246,7 @@ export const LIMIT_REACHED = {
 export const LIMIT_CARD = {
   labId: 'chats.limit-card',
   /** Failure codes that mean "a limit was reached", per chat kind (the host writes a `limit` notice for them). */
-  codes: { gemini: ['quota'], grok: ['quota'], cursor: ['rate_limit', 'plan_blocked'] } as Readonly<Record<string, readonly string[]>>,
+  codes: { gemini: ['quota'], grok: ['quota'], cursor: ['rate_limit', 'plan_blocked'], codex: ['rate_limit'] } as Readonly<Record<string, readonly string[]>>,
   /** Where no limit signal is read: said in the PR, never guessed. */
   notDetected: ['antigravity', 'terminal chats (any CLI)', 'shell'] as const,
   /** The notice row's title; the card names the window from it (`Usage` when the CLI names none). */
@@ -8641,7 +9306,7 @@ export const INTERRUPT = {
   /** The Settings ▸ General row. */
   setting: {
     label: 'Stop with a single Esc',
-    description: 'Off: Esc on a running turn asks "Stop this turn?" first (↵ stops, Esc keeps going). On: Esc stops at once, like the claude CLI. With messages queued, Esc always sends them together instead of stopping.',
+    description: 'Off: Esc closes an open layer, and with none open sends queued messages together. It does not stop a turn. On: with nothing open and nothing queued, Esc also stops a running turn at once. The Stop button and ⌘. always stop at once. Ctrl+Enter on an empty box also sends the queue.',
   },
   copy: {
     title: 'Stop this turn?',
@@ -8729,6 +9394,30 @@ export const RESTART_RESUME = {
  * Keys: ↵ on a prompt row's "Rewind to here" or the /rewind command; Esc Esc (idle, empty message box) opens the panel;
  * while a turn runs Esc keeps meaning "Stop this turn?" (INTERRUPT), so the two never compete.
  */
+/** IDX-1183 (UX-31): edit a prompt in its own bubble and resend it. */
+/** IDX-1183 (R2-13): the compact card under an answer that waits on a plain-words reply. */
+export const REPLY_CARD = {
+  title: 'Reply to go ahead',
+  goAhead: 'Go ahead',
+  notNow: 'Not now',
+  /** What each button sends, in the person's voice. */
+  goAheadText: 'Go ahead.',
+  notNowText: 'Not now.',
+  failed: "Couldn't send",
+} as const;
+
+export const EDIT_PROMPT = {
+  /** A prompt longer than this is not edited in its bubble (the message box is the place for it). */
+  maxChars: 20_000,
+  edit: 'Edit and resend',
+  label: 'Edit message',
+  resend: 'Resend',
+  cancel: 'Cancel',
+  /** Said plainly next to the field: what happens to the turns after this prompt. */
+  note: 'Resend starts a new chat from this message. This chat keeps its answer and everything after it.',
+  failed: "Couldn't resend",
+} as const;
+
 export const REWIND = {
   /** Claude Code sweeps file snapshots after about this long (its `cleanupPeriodDays`, default 30). */
   retentionDays: 30,
@@ -8736,6 +9425,8 @@ export const REWIND = {
   recentPrompts: 20,
   /** Two Esc presses this close together (idle, empty message box) open the panel. */
   doubleEscMs: 600,
+  /** R2-08: an Esc within this long of one that closed a layer never starts or counts toward Esc Esc. */
+  layerCloseMs: 500,
   titleSuffix: ' (rewound)',
   noticeIdPrefix: 'rewind:',
   command: { name: 'rewind', description: 'Go back to an earlier prompt: restore files, the conversation, or both' },
@@ -8770,6 +9461,8 @@ export const REWIND = {
     noticeDetail: (time: string, files: number | null) => (files === null ? time : `${time} · ${files === 1 ? '1 file' : `${files} files`} restored`),
     noticeCodeOnly: (prompt: string) => `Restored files to before “${prompt}”`,
     noticeFrom: (title: string) => `Earlier chat kept: ${title}`,
+    /** IDX-1183 R3-03: the new chat links the source. The source title is not changed. */
+    fromLine: (title: string) => `From: ${title}`,
     noticeContinued: 'Continued from here in a new chat',
     openOther: 'Open',
   },
@@ -8998,6 +9691,8 @@ export const ACCOUNT_KINDS = [
   // IDX-458: Grok Build, the user's own `grok` sign-in (one built-in account; IDX never signs in for it).
   'grok-default',
   'kimi-default',
+  // IDX-1167: Codex, the user's own `codex` sign-in (one built-in account; IDX never signs in for it).
+  'codex-default',
   'opencode-default',
   // IDX-971: DeepSeek Harness (preview), the user's own `dsh` and DeepSeek key (one built-in account).
   'dsh-default',
@@ -9006,7 +9701,7 @@ export type AccountKindId = (typeof ACCOUNT_KINDS)[number];
 
 export interface AccountKindInfo {
   /** What the account is stored as (profiles.provider). Antigravity accounts are stored as `gemini` (Google family). */
-  readonly provider: 'claude' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh';
+  readonly provider: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh';
   /** IDX-275: the agent the user picks (pickers, Settings groups). Same as `provider` except Antigravity. */
   readonly agent: AgentChoice;
   readonly label: string;
@@ -9019,9 +9714,9 @@ export interface AccountKindInfo {
   readonly addable: boolean;
 }
 
-export type AgentChoice = 'claude' | 'gemini' | 'antigravity' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh';
+export type AgentChoice = 'claude' | 'codex' | 'gemini' | 'antigravity' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh';
 /** The one name of each CLI (ticket 472: the CLI chip, its menu, the Start card and Settings all say these). */
-export const AGENT_CHOICE_LABEL: Record<AgentChoice, string> = { claude: 'Claude', gemini: 'Gemini', antigravity: 'Antigravity', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode', dsh: DSH_CLI.copy.provider };
+export const AGENT_CHOICE_LABEL: Record<AgentChoice, string> = { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', antigravity: 'Antigravity', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode', dsh: DSH_CLI.copy.provider };
 
 /**
  * ticket 472: the CLI chip (first in the toolbar: CLI, Model, Effort, Mode). It is named by the CLI; the account shows after
@@ -9046,7 +9741,7 @@ export const CLI_CHIP = {
  * its TUI in a terminal chat; Antigravity is always a terminal (its own Start card). The rest are chat view only until their
  * launch plans exist: flip a flag here and the card offers the CLI.
  */
-export const TERMINAL_START_CLIS: Record<AgentChoice, boolean> = { claude: true, antigravity: true, gemini: false, grok: true, cursor: true, kimi: false, opencode: false, dsh: false };
+export const TERMINAL_START_CLIS: Record<AgentChoice, boolean> = { claude: true, codex: false, antigravity: true, gemini: false, grok: true, cursor: true, kimi: false, opencode: false, dsh: false };
 
 /**
  * ticket 476: why Gemini is the one CLI the Start card lists as chat view only. Gemini CLI names its session file itself and prints no
@@ -9086,10 +9781,10 @@ export const BILLED_MODEL_CONFIRM = {
  * product "Claude Code", so a Claude chat is named "Claude".
  */
 export const CLI_MARK = {
-  marks: { claude: 'Cc', gemini: 'Ge', antigravity: 'Ag', grok: 'Gk', cursor: 'Cu', kimi: 'Ki', opencode: 'Pe', dsh: 'Ds' } as Record<AgentChoice, string>,
-  names: { claude: 'Claude', gemini: 'Gemini', antigravity: 'Antigravity', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode', dsh: 'DeepSeek' } as Record<AgentChoice, string>,
+  marks: { claude: 'Cc', codex: 'Cx', gemini: 'Ge', antigravity: 'Ag', grok: 'Gk', cursor: 'Cu', kimi: 'Ki', opencode: 'Pe', dsh: 'Ds' } as Record<AgentChoice, string>,
+  names: { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', antigravity: 'Antigravity', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode', dsh: 'DeepSeek' } as Record<AgentChoice, string>,
   /** IDX-712: the CLI's name for the tooltip and the accessible name ("Runs on Claude · Opus 4.6 · Personal"). Claude, not "Claude Code" (Agent SDK branding rules). */
-  products: { claude: 'Claude', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok Build', cursor: 'Cursor CLI', kimi: 'Kimi Code', opencode: 'OpenCode', dsh: 'DeepSeek Harness (preview)' } as Record<AgentChoice, string>,
+  products: { claude: 'Claude', codex: 'Codex CLI', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok Build', cursor: 'Cursor CLI', kimi: 'Kimi Code', opencode: 'OpenCode', dsh: 'DeepSeek Harness (preview)' } as Record<AgentChoice, string>,
   copy: {
     label: (name: string): string => `Runs on ${name}`,
     /** IDX-712: the CLI, then the model and the account where known (a part nobody reported is left out, never guessed). */
@@ -9137,8 +9832,8 @@ export const SUBAGENT_BOARD = {
   /** A finished or failed row stays listed this long after it ended, then drops off the tree and the board (the transcript keeps it). */
   recentMs: 600_000,
   /** Which CLIs tell IDX about their sub-agents today (checked against the adapters, 2026-10-31). */
-  reported: { claude: true, gemini: true, antigravity: false, grok: false, cursor: false, kimi: false } as Record<AgentChoice, boolean>,
-  names: { claude: 'Claude', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok Build', cursor: 'Cursor CLI', kimi: 'Kimi Code', opencode: 'OpenCode' } as Record<AgentChoice, string>,
+  reported: { claude: true, codex: true, gemini: true, antigravity: false, grok: false, cursor: false, kimi: false } as Record<AgentChoice, boolean>,
+  names: { claude: 'Claude', codex: 'Codex CLI', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok Build', cursor: 'Cursor CLI', kimi: 'Kimi Code', opencode: 'OpenCode' } as Record<AgentChoice, string>,
   /** Rows a chat's tree shows before "and n more" (the board has them all). */
   treeMaxRows: 6,
   lastLineMaxChars: 120,
@@ -9188,6 +9883,7 @@ export const ACCOUNT_KIND_INFO: Record<AccountKindId, AccountKindInfo> = {
   'gemini-google': { provider: 'gemini', agent: 'gemini', label: 'Gemini Google sign-in', description: 'A Google work or school account with a Code Assist Standard or Enterprise licence, kept in its own Gemini folder. Free, Google AI Pro and Google AI Ultra accounts use Antigravity instead.', metered: false, signIn: true, addable: true },
   'gemini-vertex': { provider: 'gemini', agent: 'gemini', label: 'Gemini via Google Cloud (Vertex)', description: 'Your Google Cloud project. Billed per token by Google.', metered: true, signIn: false, addable: true },
   'cursor-default': { provider: 'cursor', agent: 'cursor', label: 'Cursor (your setup)', description: 'Whatever plain `cursor-agent` is signed in with on this Mac. Grok and Composer are included in your plan; other models bill per token. Sign in with `cursor-agent login` in a terminal.', metered: false, signIn: false, addable: false },
+  'codex-default': { provider: 'codex', agent: 'codex', label: 'Codex (your setup)', description: 'Whatever plain `codex` is signed in with on this Mac. Sign in with `codex login` in a terminal.', metered: false, signIn: false, addable: false },
   'kimi-default': { provider: 'kimi', agent: 'kimi', label: 'Kimi (your setup)', description: 'Whatever plain `kimi` is signed in with on this Mac. Sign in with `kimi login` in a terminal.', metered: false, signIn: false, addable: false },
   'opencode-default': { provider: 'opencode', agent: 'opencode', label: 'OpenCode (your setup)', description: 'Whatever plain `opencode` is signed in with on this Mac. Sign in with `opencode login` in a terminal.', metered: false, signIn: false, addable: false },
   'dsh-default': { provider: 'dsh', agent: 'dsh', label: 'DeepSeek Harness (preview)', description: 'Whatever plain `dsh` is set up with on this Mac. Preview: it may change or break between versions. It runs on a DeepSeek API key that you add yourself (DEEPSEEK_API_KEY or its credentials file) and is billed to that key.', metered: false, signIn: false, addable: false },
@@ -9304,6 +10000,7 @@ export const ACCOUNT_CAPABILITIES = {
   // ticket 472: not flat: the plan's own pool (Grok, Composer) is included, every other model bills per token, so billing 'varies' and the per-model confirm (BILLED_MODEL_CONFIRM) guards the billed ones.
   'cursor-default': { capabilities: claudeOnly, usageStyle: 'plan-windows', billing: 'varies', modelsSource: 'acp' },
   'kimi-default': { capabilities: claudeOnly, usageStyle: 'none', billing: 'varies', modelsSource: 'acp' },
+  'codex-default': { capabilities: claudeOnly, usageStyle: 'plan-windows', billing: 'varies', modelsSource: 'acp' },
   'opencode-default': { capabilities: claudeOnly, usageStyle: 'none', billing: 'varies', modelsSource: 'acp' },
   // IDX-971: a DeepSeek API key, billed per token by DeepSeek; the harness reports context only over ACP.
   'dsh-default': { capabilities: claudeOnly, usageStyle: 'none', billing: 'per-token', modelsSource: 'acp' },
@@ -9442,7 +10139,7 @@ export function googleRoute(kind: AccountKindId, config: { codeAssistLicence?: s
 
 export const ACCOUNTS = {
   /** Built-in default accounts (ids kept from the old profiles: `personal`, `gemini`). */
-  defaultIds: { claude: 'personal', gemini: 'gemini', grok: 'grok', cursor: 'cursor', kimi: 'kimi', opencode: 'opencode', dsh: 'dsh' } as const,
+  defaultIds: { claude: 'personal', codex: 'codex', gemini: 'gemini', grok: 'grok', cursor: 'cursor', kimi: 'kimi', opencode: 'opencode', dsh: 'dsh' } as const,
   /** IDX-275: the built-in "Antigravity (your setup)" account (stored as a `gemini`-provider row; made on host start). */
   antigravityDefaultId: 'antigravity',
   /** Where IDX keeps per-account CLI folders, under the IDX data root. */
@@ -9635,6 +10332,8 @@ export const ACCOUNTS = {
   },
   copy: {
     meteredBadge: 'Metered',
+    meterNear: 'Near limit',
+    meterFull: 'Limit reached',
     localBadge: 'Local',
     switchAccount: 'Switch account',
     signOut: 'Sign out',
@@ -9678,7 +10377,7 @@ export const ACCOUNTS = {
     configured: 'Configured',
     incomplete: 'Needs details',
     unknown: 'Not checked',
-    newAccountName: (provider: 'claude' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh', n: number) => `${provider === 'gemini' ? 'Gemini' : provider === 'grok' ? 'Grok' : provider === 'cursor' ? 'Cursor' : provider === 'kimi' ? 'Kimi' : provider === 'opencode' ? 'OpenCode' : provider === 'dsh' ? 'DeepSeek Harness' : 'Claude'} account ${n}`,
+    newAccountName: (provider: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh', n: number) => `${provider === 'gemini' ? 'Gemini' : provider === 'grok' ? 'Grok' : provider === 'cursor' ? 'Cursor' : provider === 'kimi' ? 'Kimi' : provider === 'codex' ? 'Codex' : provider === 'opencode' ? 'OpenCode' : provider === 'dsh' ? 'DeepSeek Harness' : 'Claude'} account ${n}`,
     accountRemoved: 'This account was removed. Close this tab, or add the account again in Settings ▸ Accounts.',
     folderDotDot: "Use the folder's full path, without '..' in it.",
     nameRequired: 'Give the account a name.',
@@ -9796,9 +10495,10 @@ export const ACCOUNTS = {
       grok: 'Your own `grok` sign-in, used by hand. Nothing switches accounts for you.',
           cursor: 'Your own Cursor sign-in, used by hand. IDX never signs in for you and never switches accounts.',
     kimi: 'Your own Kimi sign-in, used by hand. IDX never signs in for you and never switches accounts.',
+    codex: 'Your own Codex sign-in, used by hand. IDX never signs in for you and never switches accounts.',
     opencode: 'Your own OpenCode setup and providers, used by hand. IDX never signs in for you and never switches accounts.',
-    } as Record<'claude' | 'gemini' | 'antigravity' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh', string>,
-    agentLabel: { claude: 'Claude Code', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode' } as Record<'claude' | 'gemini' | 'antigravity' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh', string>,
+    } as Record<'claude' | 'codex' | 'gemini' | 'antigravity' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh', string>,
+    agentLabel: { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI', antigravity: 'Antigravity', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode' } as Record<'claude' | 'codex' | 'gemini' | 'antigravity' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh', string>,
     signInMethod: {
       'claude-default': 'Your own setup', 'claude-subscription': 'Subscription login', 'claude-api-key': 'API key', 'claude-bedrock': 'Amazon Bedrock',
       'claude-vertex': 'Google Vertex', 'claude-custom': 'Custom address', 'gemini-default': 'Your own setup', 'cursor-default': 'Your own setup', 'gemini-api-key': 'API key',
@@ -10043,6 +10743,8 @@ export const USAGE_BAR = {
     recheckOne: (name: string) => `Re-check ${name}`,
     rechecking: 'Checking…',
     panelTitle: 'Usage · all accounts',
+    /** ticket 1165: the last row of the footer popover. */
+    openActivity: 'Open Activity',
     notChecked: 'Not checked yet',
     reported: (time: string) => `Reported ${time}`,
     nextCheck: (time: string) => `next check ${time}`,
@@ -10274,14 +10976,11 @@ export type UsageRangeId = (typeof USAGE_PAGE.ranges)[number]['id'];
  * shows up by itself: the chips come from the values it holds; only the display name below is optional.
  */
 export const USAGE_ACTIVITY = {
-  views: [
-    { id: 'today', label: 'Today', group: 'chat', range: 'today' },
-    { id: 'week', label: 'This week', group: 'day', range: 'week' },
-    { id: 'project', label: 'By project', group: 'project', range: null },
-    { id: 'cli', label: 'By CLI', group: 'cli', range: null },
-    { id: 'chat', label: 'By chat', group: 'chat', range: null },
+  /** ticket 1165 (wave 4): the Breakdown's group switch. Chat first: "which chats cost it". */
+  groups: [
+    { id: 'chat', label: 'Chat' }, { id: 'cli', label: 'CLI' }, { id: 'account', label: 'Account' }, { id: 'project', label: 'Project' }, { id: 'model', label: 'Model' },
   ] as const,
-  defaultView: 'week' as 'today' | 'week' | 'project' | 'cli' | 'chat',
+  defaultGroup: 'chat' as 'chat' | 'cli' | 'account' | 'project' | 'model',
   ranges: [{ id: 'today', label: 'Today', days: 1 }, { id: 'week', label: '7 days', days: 7 }, { id: 'month', label: '30 days', days: 30 }, { id: 'custom', label: 'Custom', days: 0 }] as const,
   defaultRange: 'week' as 'today' | 'week' | 'month' | 'custom',
   /** "Long turns" means a single turn at least this long. */
@@ -10298,6 +10997,80 @@ export const USAGE_ACTIVITY = {
   accentClis: ['gemini', 'grok', 'cursor', 'antigravity', 'kimi'] as readonly string[],
   statusNames: { idle: GLOSSARY.status.idle, working: 'Working', needs_you: 'Needs you', done: 'Finished', error: 'Error' } as Readonly<Record<string, string>>,
   exportFilePrefix: 'IDX-activity',
+  /** ticket 1165 (wave 4): the Activity page (`R/activity/`). Sizes, counts and every word of the new regions. */
+  page: {
+    /** A limit card is at least this wide (rem); the grid puts as many in a row as fit (4 at the owner's size). */
+    limitCardMinRem: 25,
+    limitsSkeletonCards: 2,
+    /** Breakdown: rows before "Show more", the step after it, and the fixed row height the virtual list needs. */
+    breakdownRows: 25, rowPx: 44, virtualizeOver: 60, tableMaxHeightRem: 36, timeTableRowPx: 32, timeTableMaxHeightRem: 20,
+    /** Bars: the tallest bar's height in the Daily chart (rem) and the widest bar (rem). */
+    dailyHeightRem: 7, dailyBarMaxRem: 2.5, dailyMaxDays: 62, dailyLabelsMax: 8,
+    /** The names under a reached limit: this many, then "+n". */
+    pausedNames: 3,
+    /** Chats in these states count as stopped by a reached limit on their account. */
+    pausedStatuses: ['working', 'needs_you', 'error'] as readonly string[],
+    /** Scheduled prompt: characters in the one-line view (the hover has all of it). */
+    promptChars: 160,
+    /** Chats whose cost is listed under the headline when the range shows no chats yet. */
+    copy: {
+      title: 'Activity',
+      stepBack: 'Earlier period', stepForward: 'Later period', stepToday: 'Back to now',
+      refresh: 'Refresh',
+      more: 'More',
+      menu: { csv: 'Export activity as CSV', json: 'Export activity as JSON', ledger: 'Export usage ledger', timeCsv: 'Export time ledger as CSV', timeJson: 'Export time ledger as JSON', reads: 'What IDX reads' },
+      readsTitle: 'What IDX reads',
+      readsClose: 'Close',
+      readsSettings: 'Which CLIs IDX reads is set per CLI in Settings > Accounts & CLIs.',
+      limits: {
+        title: 'Limits', checked: (ago: string) => ago, recheckAll: 'Re-check all', rechecking: 'Checking…', recheck: 'Re-check',
+        none: 'No account reports plan limits yet.', failed: (why: string) => (/^could not/i.test(why) ? why : `Could not read: ${why}`), neverRead: 'Not read yet',
+        near: 'Near limit', reached: 'Limit reached', notReported: 'Not reported',
+        resets: (clock: string, left: string) => `Resets ${clock} · in ${left}`, resetsUnknown: 'Reset time not reported',
+        resetsIn: (left: string) => `resets in ${left}`, reachedLine: (left: string) => `Limit reached · resets in ${left}`, reachedNoReset: 'Limit reached · reset time not reported',
+        ahead: (n: number) => `${n}% faster than an even pace`,
+        /** IDX-1183 r2: a failed refresh is a quiet note with when it last worked, not a red line. */
+        lastChecked: (minutes: number) => (minutes < 1 ? 'Last checked just now' : minutes === 1 ? 'Last checked 1 min ago' : `Last checked ${minutes} min ago`), neverChecked: 'Not checked yet', retry: 'Retry',
+        paused: (names: string) => `Likely paused here: ${names}`, pausedNone: 'No chat looks stopped by it right now.',
+        /** IDX-1183: no CLI reports which chats a limit paused; IDX works it out from chat states, so it says "likely" and why. */
+        pausedWhy: 'Inferred by IDX, not reported by the CLI: chats on this account that are working, waiting for you or failed while the limit is reached, plus chats whose own transcript says the limit was hit.',
+        pausedMore: (n: number) => `+${n} more`,
+        spentToday: 'Spent today', spentMonth: 'This month', costNone: 'Not reported',
+        balance: 'Balance you typed', balanceLeft: 'Left', estimated: 'Estimated', spentSince: (usd: string) => `${usd} spent since`, setBalance: 'Set balance', clearBalance: 'Clear balance',
+        balanceInput: 'Balance in dollars', balanceSet: 'Set', balanceHelp: 'The balance you had when you started counting. IDX subtracts the cost the CLI reported since; use outside IDX is not known.',
+        noLimitClis: (names: string) => `${names} do not report plan limits.`,
+        noLimitOne: (name: string) => `${name} does not report plan limits.`,
+        cliMark: (cli: string) => cli,
+      },
+      cost: {
+        title: 'Cost', byCli: 'By CLI', daily: 'Daily', dailyTurns: 'Turns per day', breakdown: 'Breakdown', filter: 'Filter', filterOn: 'Filters on', clear: 'Clear filters',
+        total: 'Total', turns: (n: number, chats: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'turn' : 'turns'} · ${chats.toLocaleString('en-US')} ${chats === 1 ? 'chat' : 'chats'}`,
+        vs: (pct: number) => `${pct > 0 ? '+' : pct < 0 ? '-' : ''}${Math.abs(pct)}% vs the period before`, noPrev: 'Nothing recorded in the period before',
+        unpriced: (n: number) => (n === 1 ? '1 turn had no cost from the CLI.' : `${n.toLocaleString('en-US')} turns had no cost from the CLI.`),
+        noneReported: 'No turn in this range reported a cost.',
+        empty: 'Nothing recorded in this range.', recordingOff: 'Recording is off.', turnOn: 'Turn on', turnedOn: 'Recording is on', turnOnFailed: 'Could not turn recording on',
+        share: 'Share', chats: 'Chats', turnsCol: 'Turns', out: 'Output tokens', time: 'Time', cost: 'Cost', last: 'Last', name: 'Name',
+        showMore: (n: number) => `Show ${n.toLocaleString('en-US')} more`, showFewer: 'Show fewer', truncated: (n: number) => `${n.toLocaleString('en-US')} more rows are not shown. Export has all of them.`,
+        dayTip: (day: string, parts: string) => `${day}: ${parts}`, dayNone: 'cost not reported',
+        footNote: '* Some turns in this row had no cost from the CLI.',
+        openChat: (name: string) => `Open chat ${name}`, filterRow: (name: string) => `Filter by ${name}`,
+        chipRemove: (what: string) => `Remove filter ${what}`, bypass: 'Bypass only',
+      },
+      scheduled: {
+        title: 'Scheduled', count: (n: number) => `${n}`, none: 'No scheduled tasks in running chats.', openChat: 'Open a running chat to see its tasks.',
+        repeats: 'Repeats', once: 'Once', wakeup: 'Wake-up', next: (when: string) => `next ${when}`, nextUnknown: 'next time not known',
+        cancel: 'Cancel', cancelAsk: 'Cancel this task?', cancelYes: 'Cancel task', cancelKeep: 'Keep', cancelHint: 'Asks the CLI to cancel this task with its own command.',
+        failed: (why: string) => `Could not read scheduled tasks: ${why}`, noProject: 'No project',
+      },
+      time: {
+        title: 'Time', focus: 'Focus', agent: 'Agent', wait: 'Wait', review: 'Review', notMeasured: 'Not measured',
+        empty: 'No time recorded in this range.', nothingYet: 'Nothing recorded yet', recordingOff: 'Recording is off.',
+        byProject: 'By project', byChat: 'By chat', byCli: 'By CLI', byTicket: 'By ticket', worklog: 'Worklog suggestions', history: 'History',
+        ticketAddress: 'Ticket address', daily: 'Per day', total: 'Total', name: 'Name', perDay: (day: string, parts: string) => `${day}: ${parts}`,
+      },
+      go: { palette: 'Activity' },
+    },
+  },
   copy: {
     title: 'Activity',
     lead: 'Where the time and tokens went, from the chats you ran in the app. Work done in a terminal or another app is not counted here.',
@@ -10334,9 +11107,9 @@ export const USAGE_ACTIVITY = {
     noPrevious: 'Nothing recorded in the period before',
     daysTitle: 'Output tokens per day',
     daysEmpty: 'No days to show.',
-    colName: { day: 'Day', cli: 'CLI', project: 'Project', model: 'Model', chat: 'Chat' },
+    colName: { day: 'Day', cli: 'CLI', project: 'Project', model: 'Model', chat: 'Chat', account: 'Account' },
     colTurns: 'Turns', colChats: 'Chats', colOut: 'Output', colIn: 'Input', colCost: 'Cost', colTime: 'Working', colLast: 'Last turn', colCli: 'CLI', colProject: 'Project', colState: 'State',
-    unknown: { day: 'Unknown day', cli: 'Unknown CLI', project: 'Deleted or unknown project', model: 'Unknown model', chat: 'Deleted chat' },
+    unknown: { day: 'Unknown day', cli: 'Unknown CLI', project: 'Deleted or unknown project', model: 'Unknown model', chat: 'Deleted chat', account: 'Unknown account' },
     loading: 'Loading…',
     failed: (why: string) => `Could not load activity: ${why}`,
     retry: 'Try again',
@@ -10365,7 +11138,7 @@ export const USAGE_ACTIVITY = {
     noCostPlan: 'not reported',
   },
 } as const;
-export type ActivityViewId = (typeof USAGE_ACTIVITY.views)[number]['id'];
+export type ActivityGroupId = (typeof USAGE_ACTIVITY.groups)[number]['id'];
 
 /**
  * IDX-521: signal vs noise. The host log writes one line for a message and then counts its repeats (`HEALTH.dedupe`); the Health
@@ -10526,7 +11299,7 @@ export const SAFETY_PREFS = {
 } as const;
 
 /** IDX-679: the parts of the safety snapshot the Bypass rules read (the host's `safety.get`). */
-export interface BypassFacts { trustByProject: Readonly<Record<string, string>>; bypassConfirmed: Readonly<Record<string, boolean>>; alwaysBypass: boolean; defaultMode: string | null }
+export interface BypassFacts { trustByProject: Readonly<Record<string, string>>; bypassConfirmed: Readonly<Record<string, boolean>>; alwaysBypass: boolean; defaultMode: string | null; /** Kinds set to Hold and ask. Missing = the default (none). */ bypassHeld?: readonly SettableHeld[] | undefined }
 
 /** Bypass asks once per project: never while Always use Bypass is on, never in a project at the Full level, not again once confirmed. Same rule as the desktop. */
 export function bypassConfirmedFor(facts: BypassFacts, projectId: string | null): boolean {
@@ -10556,7 +11329,7 @@ export const DIALOG_SEVERITY = {
   levels: {
     normal: { token: null, icon: null, shape: 'rounded' },
     important: { token: null, icon: null, shape: 'rounded' },
-    danger: { token: 'error', icon: 'shield-alert', shape: 'square' },
+    danger: { token: 'error', icon: 'shield-alert', shape: 'rounded' },
   },
 } as const satisfies { default: string; levels: Record<string, { token: string | null; icon: string | null; shape: 'rounded' | 'square' }> };
 export type DialogSeverity = keyof typeof DIALOG_SEVERITY.levels;
@@ -10787,8 +11560,9 @@ export const PERMISSIONS = {
   },
   setup: {
     title: 'Set up permissions',
-    intro: 'IDX can ask macOS for the recommended permissions now, one at a time, so nothing surprises you later. Each step explains what will happen before the macOS question appears. You can skip any step or stop and continue later from Settings ▸ Mac permissions.',
+    intro: 'IDX can ask macOS for the recommended permissions now, one at a time, so nothing surprises you later. You can skip any step.',
     start: 'Start',
+    notNow: 'Not now',
     skipStep: 'Skip this one',
     stop: 'Stop for now',
     next: 'Next',
@@ -10848,7 +11622,7 @@ export type ApprovalLevel = (typeof APPROVAL_LEVELS)[number];
  */
 export const APPROVAL_RISK = {
   safe: { label: 'Low risk', hint: 'Low risk: stays inside your project', icon: 'shield-check', glyph: 'approval-safe', tone: 'calm' },
-  caution: { label: 'Check this', hint: 'Check this: it changes something or reaches outside', icon: 'shield-alert', glyph: 'approval', tone: 'warning' },
+  caution: { label: 'Medium risk', hint: 'Medium risk: it changes something or reaches outside', icon: 'shield-alert', glyph: 'approval', tone: 'warning' },
   serious: { label: 'High risk', hint: 'High risk: it can delete, publish, spend or touch secrets. It always waits for you', icon: 'octagon-alert', glyph: 'approval-serious', tone: 'danger' },
 } as const satisfies Record<'safe' | 'caution' | 'serious', { label: string; hint: string; icon: string; glyph: string; tone: 'calm' | 'warning' | 'danger' }>;
 /** The reason line under the title: "<label>: <why>". */
@@ -10856,8 +11630,11 @@ export const approvalRiskLine = (level: keyof typeof APPROVAL_RISK, reason: stri
 
 export const APPROVALS = {
   section: 'Approvals',
-  /** "If I don't answer within N seconds": 0 = Never. The default answer is the judge's. */
-  timeout: { defaultSec: 30, minSec: 5, maxSec: 120, never: 0, choices: [5, 10, 15, 30, 60, 90, 120, 0] as readonly number[] },
+  /**
+   * "If I don't answer within N seconds": 0 = Never. The default answer is the judge's. IDX-1183: unset reads as Never (was 30 s): nothing is
+   * answered for the person unless they chose it. The stored value is untouched; someone who picked a number keeps it.
+   */
+  timeout: { defaultSec: 0, minSec: 5, maxSec: 120, never: 0, choices: [5, 10, 15, 30, 60, 90, 120, 0] as readonly number[] },
   /** A CAUTION request is allowed on timeout only when no IDX window is focused AND this is on. Off by default. */
   cautionWhenAway: false,
   /** While CAUTION waits for the user to leave, the window state is looked at this often. */
@@ -11105,8 +11882,6 @@ export const DETAILS = {
   historyMax: 30,
   /** The Details panel never docks narrower than this (px, after Display size zoom). */
   panelMinWidth: 420,
-  /** From this window width (CSS px) Details sits beside the chat; below it is a drawer over the chat with a scrim. */
-  sideBySideMinWindow: 1100,
   /** A stored reference id longer than this is not read back (storage is untrusted). */
   itemIdMaxChars: 512,
   /** Animation frames a keyboard open waits for the Details header to mount before giving up on moving focus. */
@@ -11145,7 +11920,6 @@ export const DETAILS = {
     copyResult: 'Copy result',
     copied: 'Copied',
     stop: 'Stop',
-    drawerScrim: 'Close Details',
     back: 'Previous item opened', forward: 'Next item opened',
     /** The visible word on the Follow toggle (it shows only when the chat has sub-agents) and its accessible name. */
     followLabel: 'Follow',
@@ -11160,6 +11934,8 @@ export const DETAILS = {
     kindLabel: { agent: 'Sub-agent', output: 'Output', diff: 'Changes', plan: 'Plan', todos: 'To-do', file: 'File' } as Readonly<Record<string, string>>,
     /** ticket 261: the long-output chip in a tool step and the viewer's controls. */
     openOutput: 'Open full output',
+    /** IDX-1161: the end of a new file's short preview in a chat. */
+    openInPanel: 'Open in panel',
     /** ticket 944: a markdown result (a web page, an MCP tool's text) opens formatted; this shows the plain lines with search and save. */
     rawText: 'Show plain text',
     formatted: 'Show formatted',
@@ -11291,6 +12067,8 @@ export const ANSWER_MARKUP = {
 
 export const CODE_FOLD = {
   minLines: 30,
+  /** IDX-1177 T16: a diff or patch fence is a slab of tinted rows: it folds past 20 lines to the 12-line preview, wherever it sits (including an answer shown in full). */
+  diffMinLines: 20,
   /**
    * IDX-940: inside an answer shown in full ("Show long answers in full"), a code block folds only past this many lines. Measured: the
    * longest code block in 8,267 answers on this Mac was 41 lines (p99 29), so a 45-line answer block was cut to 12 lines.
@@ -11380,10 +12158,10 @@ export const OPEN_MODE = {
  * (`grok --help` 1.0.67; the id is the ACP session id, measured). Cursor: `cursor-agent --resume <chat id>` (`--help`; bundle).
  */
 export const CHAT_TERMINAL = {
-  cli: { claude: 'claude', gemini: 'gemini', grok: 'grok', cursor: 'cursor-agent', kimi: 'kimi', opencode: 'opencode' } as Readonly<Record<string, string>>,
-  name: { claude: 'Claude', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode' } as Readonly<Record<string, string>>,
+  cli: { claude: 'claude', codex: 'codex', gemini: 'gemini', grok: 'grok', cursor: 'cursor-agent', kimi: 'kimi', opencode: 'opencode' } as Readonly<Record<string, string>>,
+  name: { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode' } as Readonly<Record<string, string>>,
   /** CLIs whose own terminal can open the same stored session. DeepSeek Harness is absent: it has no resume flag and no session/load. */
-  resumeKinds: ['claude', 'gemini', 'grok', 'cursor', 'kimi', 'opencode'] as const,
+  resumeKinds: ['claude', 'codex', 'gemini', 'grok', 'cursor', 'kimi', 'opencode'] as const,
   copy: {
     /** IDX-925: the header switch shows the same conversation in the chat view or in the CLI's own terminal; the label names the CLI so it never reads as "open a terminal". */
     chatLabel: 'Chat',
@@ -11529,7 +12307,6 @@ export const TERMINAL_START = {
  */
 /** IDX-427 / IDX-790: the empty chat no longer prints a terminal link. The same action sits in this menu. */
 export const NEW_CHAT_TERMINAL_LINK = {
-  menu: 'Empty chat actions',
   copy: { start: 'Start in the Claude terminal instead', open: 'Open in the Claude terminal instead' },
 } as const;
 
@@ -11579,6 +12356,7 @@ export const CLI_SWITCH = {
     // Cursor offers Ask first, Accept edits, Plan only and Bypass (IDX-562: done by IDX answering its requests); Smart Auto (IDX-711) only once the build reports its modes; Don't ask is not real.
     cursor: cursorPermissionModes(undefined),
     kimi: kimiPermissionModes(),
+    codex: codexPermissionModes(),
     opencode: opencodePermissionModes(),
     dsh: DSH_CLI.modes as readonly PermissionModeId[],
   } as Readonly<Record<AgentChoice, readonly PermissionModeId[]>>,
@@ -11635,7 +12413,7 @@ export function grokContextWindow(v: unknown): GrokContextWindow {
 }
 
 export const NEW_CHAT_CLI = {
-  ids: ['last', 'claude', 'gemini', 'antigravity', 'grok', 'cursor', 'kimi', 'opencode', 'dsh'] as readonly StartCliId[],
+  ids: ['last', 'claude', 'codex', 'gemini', 'antigravity', 'grok', 'cursor', 'kimi', 'opencode', 'dsh'] as readonly StartCliId[],
   default: 'last' as StartCliId,
   label: 'New chats start with',
   lastLabel: 'Last used',
@@ -11693,6 +12471,7 @@ export const WORKING_RULES = {
     grok: 'first-turn',
     cursor: 'first-turn',
     kimi: 'first-turn',
+    codex: 'first-turn',
     opencode: 'first-turn',
     agy: 'first-turn',
   },
@@ -12406,20 +13185,7 @@ export const SETTINGS_RESET = {
       { keys: ['autoResumeClaude'], label: 'Claude terminals after a restart', show: (v) => (v.autoResumeClaude ? 'Resume' : 'Ask') },
       { keys: ['terminalScrollback'], label: TERMINAL.scrollbackCopy.label, show: (v) => Number(v.terminalScrollback).toLocaleString('en-US') },
       { keys: ['terminalCopyOnSelect'], label: TERMINAL_COPY_ON_SELECT.label, show: resetOnOff('terminalCopyOnSelect') },
-      { keys: ['runShellEnabled', 'runShellConfirmAll', 'runShellOff', 'runShellCustom'], label: RUN_SHELL.settings.section,
-        show: (v) => `${v.runShellEnabled === false ? 'Off' : 'On'}${v.runShellConfirmAll ? ', ask every time' : ''}${Array.isArray(v.runShellOff) && v.runShellOff.length > 0 ? `, ${v.runShellOff.length} kind(s) not asked` : ''}${Array.isArray(v.runShellCustom) && v.runShellCustom.length > 0 ? `, ${v.runShellCustom.length} own word(s)` : ''}` },
-      { keys: ['chatWidth'], label: CHAT_WIDTH.copy.section, show: resetLabel('chatWidth', CHAT_WIDTH.labels) },
-      { keys: ['detailLevel'], label: DETAIL_LEVEL.copy.section, show: resetLabel('detailLevel', DETAIL_LEVEL.labels) },
-      { keys: ['openBackgroundReplies'], label: BACKGROUND_REPLY.setting.label, show: resetOnOff('openBackgroundReplies') },
-      { keys: ['showLongAnswersInFull'], label: LONG_REPLY.setting.label, show: resetOnOff('showLongAnswersInFull') },
-      { keys: ['chatColumns'], label: 'Chat columns', show: resetOnOff('chatColumns') },
-      { keys: ['showProjectTabs', 'projectTabsChosen'], label: SIDEBAR_NAV.copy.showTabs, show: (v) => (v.showProjectTabs === false ? 'Off' : 'On') },
-      { keys: ['stopWithSingleEsc'], label: INTERRUPT.setting.label, show: resetOnOff('stopWithSingleEsc') },
-      { keys: ['showTurnUsage'], label: TURN_USAGE.setting.label, show: resetOnOff('showTurnUsage') },
       { keys: ['latestModelsFirst'], label: MODEL_MENU.setting.label, show: resetOnOff('latestModelsFirst') },
-      { keys: ['sessionHeader'], label: 'Chat header', show: (v) => (v.sessionHeader ? 'Show' : 'Hide') },
-      { keys: ['showShortcutHints'], label: SHORTCUT_LEARNING.copy.hintsLabel, show: resetOnOff('showShortcutHints') },
-      { keys: ['shortcutHintMode'], label: SHORTCUT_LEARNING.copy.modeLabel, show: resetLabel('shortcutHintMode', SHORTCUT_LEARNING.copy.modeLabels) },
       { keys: ['editor'], label: 'Open files in', show: (v) => (v.editor === null || v.editor === undefined ? 'Automatic' : String(v.editor)) },
       { keys: ['linkMode'], label: OPEN_LINKS.copy.setting, show: resetLabel('linkMode', OPEN_LINKS.labels) },
       { keys: ['fileOpen'], label: FILE_OPEN.copy.setting, show: resetLabel('fileOpen', FILE_OPEN.labels) },
@@ -12427,16 +13193,14 @@ export const SETTINGS_RESET = {
       { keys: ['browserStart'], label: BROWSER_PREFS.copy.startLabel, show: (v) => (v.browserStart === null ? 'Default' : v.browserStart === '' ? 'Built-in start page' : String(v.browserStart)) },
       { keys: ['tuning'], label: TUNING.copy.section, show: (v) => { const t = (v.tuning ?? {}) as Record<string, number>; const n = Object.keys(t).length; return n === 0 ? 'All defaults' : TUNING.rows.filter((r) => t[r.id] !== undefined).map((r) => `${r.label} ${t[r.id]}`).join(', '); } },
       { keys: ['browserAttachErrors'], label: BROWSER_ATTACH.copy.settingLabel, show: resetNumber('browserAttachErrors', BROWSER_ATTACH.defaultMaxErrors) },
-      { keys: ['chatListPerProject'], label: CHAT_LIST.copy.perProjectLabel, show: resetNumber('chatListPerProject', CHAT_LIST.perProject) },
-      { keys: ['sidebarItems', 'sidebarOrder', 'sidebarFolds'], label: SIDEBAR_LAYOUT.copy.title,
-        show: (v) => SIDEBAR_ITEMS.map((i) => { const m = (v.sidebarItems ?? {}) as Record<string, boolean>; return `${i.label} ${(m[i.id] ?? i.default) ? 'Shown' : 'Hidden'}`; }).join(', ') + (Array.isArray(v.sidebarOrder) ? `, order ${(v.sidebarOrder as string[]).join(' > ')}` : '') },
-      { keys: ['usageStrip'], label: USAGE_STRIP.copy.settingLabel, show: resetLabel('usageStrip', USAGE_STRIP.labels) },
       { keys: ['endOfTurnSeconds'], label: END_OF_TURN.copy.minSecondsLabel, show: resetNumber('endOfTurnSeconds', END_OF_TURN.minSeconds) },
       { keys: ['endOfTurnSteps'], label: END_OF_TURN.copy.minStepsLabel, show: resetNumber('endOfTurnSteps', END_OF_TURN.minSteps) },
-      { keys: ['stuckJobMinutes'], label: STUCK_JOBS.copy.settingLabel, show: resetNumber('stuckJobMinutes', STUCK_JOBS.capMinutes) },
       { keys: ['recapOn'], label: RECAP.copy.settingLabel, show: (v) => (v.recapOn === false ? 'Off' : 'On') },
       { keys: ['recapMinutes'], label: RECAP.copy.minutesLabel, show: resetNumber('recapMinutes', RECAP.idleMinutes) },
       { keys: ['newChatSuggest'], label: SUGGEST.copy.settingLabel, show: (v) => (v.newChatSuggest === false ? 'Off' : 'On') },
+    ],
+    notifications: [
+      { keys: ['stuckJobMinutes'], label: STUCK_JOBS.copy.settingLabel, show: resetNumber('stuckJobMinutes', STUCK_JOBS.capMinutes) },
       { keys: ['observerOff', 'observerOn', 'observerLimits'], label: OBSERVER.copy.settingsTitle,
         show: (v) => OBSERVER.ids.map((id) => {
           const r = OBSERVER.rules[id];
@@ -12444,8 +13208,6 @@ export const SETTINGS_RESET = {
           const lim = (v.observerLimits as Record<string, number> | undefined)?.[id];
           return `${r.word} ${off ? OBSERVER.copy.off : OBSERVER.copy.on}${r.unit && !off ? ` (${resolveObserverLimit(id, lim)} ${r.unit})` : ''}`;
         }).join(', ') },
-      { keys: ['grokStart'], label: GROK_START.modelLabel, show: (v) => { const g = v.grokStart as { model: string | null; effort: string | null } | undefined; return g && (g.model || g.effort) ? [g.model, g.effort].filter(Boolean).join(' · ') : GROK_START.cliDefault; } },
-      { keys: ['grokContextWindow'], label: GROK_CONTEXT.settingLabel, show: (v) => GROK_CONTEXT.labels[grokContextWindow(v.grokContextWindow)] },
     ],
     permissions: [
       { keys: ['rememberModeChoice'], label: MODE_MEMORY.label, show: resetOnOff('rememberModeChoice') },
@@ -12453,11 +13215,23 @@ export const SETTINGS_RESET = {
       { keys: ['alwaysBypass'], label: 'Always use Bypass', show: resetOnOff('alwaysBypass') },
     ],
     appearance: [
+      { keys: ['chatWidth'], label: CHAT_WIDTH.copy.section, show: resetLabel('chatWidth', CHAT_WIDTH.labels) },
+      { keys: ['detailLevel'], label: DETAIL_LEVEL.copy.section, show: resetLabel('detailLevel', DETAIL_LEVEL.labels) },
+      { keys: ['openBackgroundReplies'], label: BACKGROUND_REPLY.setting.label, show: resetOnOff('openBackgroundReplies') },
+      { keys: ['showLongAnswersInFull'], label: LONG_REPLY.setting.label, show: resetOnOff('showLongAnswersInFull') },
+      { keys: ['chatColumns'], label: 'Chat columns', show: resetOnOff('chatColumns') },
+      { keys: ['showProjectTabs', 'projectTabsChosen'], label: SIDEBAR_NAV.copy.showTabs, show: (v) => (v.showProjectTabs === false ? 'Off' : 'On') },
+      { keys: ['chatListPerProject'], label: CHAT_LIST.copy.perProjectLabel, show: resetNumber('chatListPerProject', CHAT_LIST.perProject) },
+      { keys: ['sidebarItems', 'sidebarOrder', 'sidebarFolds'], label: SIDEBAR_LAYOUT.copy.title,
+        show: (v) => SIDEBAR_ITEMS.map((i) => { const m = (v.sidebarItems ?? {}) as Record<string, boolean>; return `${i.label} ${(m[i.id] ?? i.default) ? 'Shown' : 'Hidden'}`; }).join(', ') + (Array.isArray(v.sidebarOrder) ? `, order ${(v.sidebarOrder as string[]).join(' > ')}` : '') },
       { keys: ['theme'], label: 'Colour scheme', show: (v) => String(v.theme) },
       { keys: ['displaySize'], label: 'Display size, everywhere', show: resetLabel('displaySize', DISPLAY.labels) },
       { keys: ['displaySizeByWindow'], label: DISPLAY.copy.thisWindow, show: (v) => { const n = Object.keys((v.displaySizeByWindow as Record<string, unknown>) ?? {}).length; return n === 0 ? DISPLAY.copy.sameEverywhere : `${n} window(s) with their own size`; } },
     ],
     shortcuts: [
+      { keys: ['stopWithSingleEsc'], label: INTERRUPT.setting.label, show: resetOnOff('stopWithSingleEsc') },
+      { keys: ['showShortcutHints'], label: SHORTCUT_LEARNING.copy.hintsLabel, show: resetOnOff('showShortcutHints') },
+      { keys: ['shortcutHintMode'], label: SHORTCUT_LEARNING.copy.modeLabel, show: resetLabel('shortcutHintMode', SHORTCUT_LEARNING.copy.modeLabels) },
       { keys: ['mutedShortcuts'], label: SHORTCUT_LEARNING.copy.mutedTitle, show: (v) => { const n = Array.isArray(v.mutedShortcuts) ? v.mutedShortcuts.length : 0; return n === 0 ? SHORTCUT_LEARNING.copy.mutedNone : `${n} muted`; } },
     ],
   } as Readonly<Record<string, readonly SettingsResetEntry[]>>,
@@ -12471,19 +13245,16 @@ export const SETTINGS_RESET = {
     sections: {
       profiles: 'Accounts: sign-in, folders and credentials are never reset here.',
       connections: 'Connections: servers and stored credentials are never reset here.',
-      rules: 'Working rules: each rule has its own Reset.',
-      context: 'Shared context: it has its own "turn off and remove everything added" button, which only takes back files the app wrote.',
-      archive: 'Archive: the clean-up period is stored by the host and has its own choices.',
+      rules: 'Rules & memory: each rule has its own Reset, and the context pointers have their own "turn off and remove everything added" button.',
       data: 'Data: these are removal actions, not preferences.',
       diagnostics: 'Diagnostics: nothing here has a default to go back to.',
-      usage: 'Usage: a balance you typed has its own Clear; the rest is read-only.',
       about: 'About: nothing to reset.',
     } as Readonly<Record<string, string>>,
     /** Settings that live in the host (not in the preferences this Reset reads) and keep their own controls. */
     host: ['sandboxCleanupDays', 'agentProgressSummaries', 'shellMode', 'composerVim', 'notifyAttention', 'notifySound', 'notifyFinished', 'autoContinueInterrupted', 'autoContinueByProject', 'tidyEmptyChats', 'phoneAccessDefault', 'workingRules', 'intelFilesEnabled', 'intelFiles', 'usageTracking', 'trackerBaseUrl', 'keepAwake', 'CLI paths'] as readonly string[],
   },
   copy: {
-    button: (section: string) => `Reset ${section} to default`,
+    button: (_section: string) => 'Reset this page',
     title: (section: string) => `Reset ${section} to default?`,
     intro: (n: number) => `${n === 1 ? 'This setting goes' : `These ${n} settings go`} back to the default:`,
     change: (from: string, to: string) => `${from} → ${to}`,
@@ -12941,6 +13712,13 @@ export const LABS = {
       since: '0.1.57', ships: 'off', limited: { kind: 'projects' },
     },
 {
+      // IDX-1167: the Codex adapter has never run against a real Codex, so the whole agent ships Off (CODEX_CLI.labId).
+      id: 'agents.codex', name: 'Codex as an agent',
+      what: 'Codex as an agent. Not yet verified on this Mac.',
+      writes: 'Starts your own signed-in codex command as a chat in the project folder; every file change and command comes to you as a request. Never signs in for you.',
+      since: '0.1.82', ships: 'off', limited: { kind: 'projects' },
+    },
+{
       // IDX-238: starts processes on the Mac on the CLI's request, so it is a Labs feature (Off).
       id: 'chats.gemini-terminal', name: 'Gemini runs commands through IDX',
       what: 'Gemini chats let IDX run the shell commands Gemini asks for (instead of Gemini running them itself). A command that keeps running after the answer shows under Background work, with its end.',
@@ -12951,7 +13729,7 @@ export const LABS = {
       // IDX-786: the switch moved to Settings ▸ Trust (Answer for me). Retired so an old On does not keep a second control.
       // IDX-785: Spend alerts, Try it N ways, Background agents and Found folders are finished (FINISHED_LABS), not rows here.
       id: 'approvals.away-answer', name: 'Answer for me when away',
-      what: 'Moved to Settings > Trust > Answer for me. This switch does nothing. An old answer stays noted in Settings > About > Diagnostics.',
+      what: 'Moved to Settings > Trust > Answer for me. This switch does nothing. An old answer stays noted in Settings > Diagnostics.',
       writes: 'Nothing.',
       since: '0.1.58', ships: 'off', retired: true, limited: { kind: 'projects' },
     },
@@ -13010,7 +13788,7 @@ export const LABS = {
     },
     {
       id: 'settings.cli-bridge', name: `Let CLIs talk to ${PRODUCT_NAME}`,
-      what: `Claude Code or another CLI can read and run ${PRODUCT_NAME} through a local tool server: status, settings, chats, jobs, approvals and alerts. This is the same switch as in Settings > Accounts & CLIs > Connections, where five more switches decide what a CLI may do and every change it made is listed with Undo.`,
+      what: `Claude Code or another CLI can read and run ${PRODUCT_NAME} through a local tool server: status, settings, chats, jobs, approvals and alerts. This is the same switch as in Settings > Connections, where five more switches decide what a CLI may do and every change it made is listed with Undo.`,
       writes: 'Only what the switches in Connections allow: with Read alone it changes nothing. Changes settings, chats or answers approvals only when that switch is on; every change is logged. Never deletes a chat; never shows keys or tokens.',
       since: '0.1.73', ships: 'off', limited: { kind: 'projects' },
     },
@@ -13028,18 +13806,32 @@ export const LABS = {
   idMaxChars: 64,
   maxProjects: 200,
   copy: {
-    intro: 'New features that write outside IDX, start processes, act on their own or talk to a new service arrive here first, Off or Limited. Off takes effect at once, without a restart, and keeps everything the feature made.',
+    intro: 'New features that write outside IDX, start processes or act on their own arrive here first. Off takes effect at once and keeps what the feature made.',
+    /** Said once at the top of the page, not on every row. */
+    limitedNote: 'Limited means only the projects you pick.',
+    /** The longest help line under a row's name. */
+    lineMax: 80,
+    /** ticket 1165: the one line under each row's name (80 characters at most); the long words sit behind More. */
+    lines: {
+      'chats.auto-park': 'Parks a chat on its own after 7 idle days.',
+      'chats.gemini-terminal': 'Lets IDX run the shell commands Gemini asks for.',
+      'chats.started-elsewhere': 'Lists chats each CLI saved outside the app.',
+      'chats.context-changes': 'Remembers what filled the context after each turn.',
+      'chats.context-review': 'Asks you to approve a new compaction summary first.',
+      'chats.memory-record': 'Records what each chat is about, with its sources.',
+      'files.turn-snapshots': 'Saves the project folder before and after each turn.',
+      'help.guide': 'Opens a short guide from Help and the command palette.',
+      'chats.worktree-per-task': 'A new chat in a git project works in its own copy.',
+      'chats.memory-vectors': 'Re-ranks project-memory search with a small local hash.',
+      'desktop.browser': 'Opens a chat page in a browser on the phone address.',
+    } as Readonly<Record<string, string>>,
     empty: 'No Labs features yet. A feature that needs a switch appears here in the release that adds it.',
+    /** IDX-1183: the section's own heading (the page is already titled Labs). */
+    sectionTitle: 'Features',
     stateLabels: { off: 'Off', limited: 'Limited', on: 'On' } as Record<LabState, string>,
     writes: 'Writes',
-    since: (v: string) => `Since ${v}`,
-    shipsAs: (s: string) => `Ships ${s}`,
     limitedProjects: 'Limited to these projects',
     limitedProjectsNone: 'No project chosen yet: Limited does nothing until you pick one.',
-    /** Shown on the row before Limited is chosen, so the middle position is a real choice. */
-    limitedHintProjects: 'Limited means only the projects you pick.',
-    limitedHintCap: 'Limited means up to the number you set.',
-    limitedCap: (n: number, unit: string) => `Limited to ${n} ${unit}`,
     choose: 'Projects',
     saveFailed: 'Could not change that switch. Nothing changed.',
     unreachable: 'Labs switches could not be read; every Labs feature is treated as Off until they can.',
@@ -13050,9 +13842,9 @@ export const LABS = {
    * (Trust is the section; Diagnostics is a tab under About). The window turns each phrase into a link.
    */
   links: [
-    { phrase: 'Settings > About > Diagnostics', section: 'diagnostics' },
+    { phrase: 'Settings > Diagnostics', section: 'diagnostics' },
     { phrase: 'Settings > Trust', section: 'permissions' },
-    { phrase: 'Settings > Accounts & CLIs > Connections', section: 'connections' },
+    { phrase: 'Settings > Connections', section: 'connections' },
   ] as const,
 } as const;
 
@@ -13097,19 +13889,58 @@ export const SIMPLER = {
     rowLineLabel: 'Line under each chat',
     rowLineHelp: 'One line under the title: what the chat changed (files, lines, pull request) or what you asked it, made on this Mac from the chat, no AI and no cost. Model and last words are in the row\u2019s hover text.',
   },
-  /** Eight sections. Chats sits under General, Shortcuts under Appearance, Labs and Diagnostics under About. */
-  sections: [
-    { id: 'general', label: 'General', holds: ['general', 'chats'] },
-    { id: 'appearance', label: 'Appearance', holds: ['appearance', 'shortcuts'] },
-    { id: 'profiles', label: 'Accounts & CLIs', holds: ['profiles', 'connections', 'usage'] },
-    { id: 'phone', label: 'Phone', holds: ['phone'] },
-    { id: 'rules', label: 'Rules & memory', holds: ['rules', 'instructions', 'context'] },
-    { id: 'permissions', label: 'Trust', holds: ['permissions'] },
-    { id: 'data', label: 'Data', holds: ['data'] },
-    { id: 'about', label: 'About', holds: ['about', 'labs', 'diagnostics'] },
-  ] as const,
 } as const;
-export type SimplerSectionId = (typeof SIMPLER.sections)[number]['id'];
+
+/**
+ * IDX-1165 (wave 4): Settings is 10 entries and one closed Advanced group. Ids are the surviving internal ids (`shortcuts` is labelled Keyboard,
+ * `profiles` Accounts & CLIs, `permissions` Trust). Old ids that left (`chats`, `instructions`, `context`, `usage`, `time`, `archive`, `notices`) are
+ * aliases resolved by the renderer's `SETTINGS_ROUTES`. `icon` names a lucide icon; the renderer maps it. Nothing here is a tab or a card.
+ */
+export const SETTINGS_NAV = {
+  entries: [
+    { id: 'general', label: 'General', icon: 'SlidersHorizontal' },
+    { id: 'notifications', label: 'Notifications', icon: 'Bell' },
+    { id: 'appearance', label: 'Appearance', icon: 'Palette' },
+    { id: 'shortcuts', label: 'Keyboard', icon: 'Keyboard' },
+    { id: 'profiles', label: 'Accounts & CLIs', icon: 'UserRound' },
+    { id: 'connections', label: 'Connections', icon: 'Plug' },
+    { id: 'phone', label: 'Phone', icon: 'Smartphone' },
+    { id: 'rules', label: 'Rules & memory', icon: 'ListChecks' },
+    { id: 'permissions', label: 'Trust', icon: 'ShieldCheck' },
+    { id: 'data', label: 'Data', icon: 'HardDrive' },
+  ],
+  advanced: [
+    { id: 'labs', label: 'Labs', icon: 'FlaskConical' },
+    { id: 'diagnostics', label: 'Diagnostics', icon: 'Activity' },
+    { id: 'about', label: 'About', icon: 'Info' },
+  ],
+  copy: {
+    advanced: 'Advanced',
+    /** The foot of the nav: where Esc goes. `place` is the view the person came from. */
+    backTo: (place: string) => `Back to ${place}`,
+    places: { chat: 'chat', home: 'Inbox', cockpit: 'Inbox', projects: 'Projects', activity: 'Activity', chats: 'Chats', tiles: 'Tiles', archive: 'Projects' } as Readonly<Record<string, string>>,
+    /** The 1024 fallback: the nav is a Select at the top of the column and search is an icon that opens its field in place. */
+    topNavLabel: 'Settings page',
+    searchOpen: 'Search settings',
+    /** A row's marks. */
+    changed: (def: string) => `Changed. Default: ${def}`,
+    reset: 'Reset to default',
+    resetDone: (label: string) => `Reset ${label}`,
+    undo: 'Undo',
+    more: 'More',
+    less: 'Less',
+    advancedFold: (n: number) => `Advanced \u00B7 ${n} setting${n === 1 ? '' : 's'}`,
+    resetPage: 'Reset this page\u2026',
+    pageMenu: 'Page menu',
+    placeResult: (place: string) => `Opens ${place}`,
+    emptyList: 'Nothing added.',
+    add: 'Add',
+    invalid: 'Not saved.',
+  },
+  /** How long the reset toast keeps its Undo: the phone's undo window (`PHONE_V2.undoMs`, asserted equal by settingsFrame.test.tsx; this file imports nothing). */
+  undoMs: 5_000,
+} as const;
+export type SettingsNavId = (typeof SETTINGS_NAV.entries)[number]['id'] | (typeof SETTINGS_NAV.advanced)[number]['id'];
 
 /**
  * IDX-670 New look (B revised), phase P0: the switch and its scaffolding. The tokens live in `@idx/tokens` (`look.ts`); the renderer
@@ -13173,6 +14004,8 @@ export const ROLLBACK = {
     lostUnknown: 'Could not count the chats since then; everything after that backup is lost.',
     lostSettings: 'Settings changed since then go back to how they were.',
     keptAside: (name: string) => `The current file is kept beside it (idx.db.replaced-…), never deleted. Backup used: ${name}.`,
+    noBackupShort: (v: string) => `No backup ${v} can open, so it is not offered.`,
+    unknownSchemaShort: (v: string) => `${v}'s data format is unknown, so it is not offered.`,
     noBackup: (v: string) => `There is no backup ${v} can open (backups are kept for a limited number of days). Going back would leave ${v} unable to start, so it is not offered.`,
     unknownSchema: (v: string) => `${PRODUCT_NAME} does not know which data format ${v} uses, so it cannot tell whether a restore is needed. Download it by hand only if you know it matches.`,
     confirm: (v: string) => `Install ${v}`,
@@ -13236,7 +14069,7 @@ export function fallbackShellFor(platform: string): string {
 export const FIRST_RUN = {
   labId: 'setup.first-run',
   /** The CLIs it lists, in order (Antigravity is read from the Gemini check). */
-  clis: ['claude', 'gemini', 'antigravity', 'grok', 'cursor', 'kimi', 'opencode', 'dsh'] as readonly AgentChoice[],
+  clis: ['claude', 'codex', 'gemini', 'antigravity', 'grok', 'cursor', 'kimi', 'opencode', 'dsh'] as readonly AgentChoice[],
   /**
    * IDX-925: the install command shown (with Copy, never run) under a CLI that is not installed. Only commands read from the vendor's own
    * page: Claude code.claude.com/docs/en/setup and Gemini github.com/google-gemini/gemini-cli (both read 4 Nov 2026); Grok and Cursor reuse
@@ -13248,28 +14081,36 @@ export const FIRST_RUN = {
     grok: GROK_CLI.installCommand,
     cursor: CURSOR_CLI.installCommand,
     kimi: KIMI_CLI.installCommand,
+    codex: CODEX_CLI.installCommand,
     opencode: OPENCODE_CLI.installCommand,
     dsh: DSH_CLI.installCommand,
   } as Readonly<Partial<Record<AgentChoice, string>>>,
   copy: {
     title: `Welcome to ${PRODUCT_NAME}`,
-    intro: 'A quick look at what is on this Mac. Nothing here signs in, installs or sends anything: install commands are only shown for you to copy. You can skip it.',
+    /** IDX-1183 (UX-01): one line. The card only reads what is installed; nothing signs in, installs or sends. */
+    intro: 'Open a folder to start your first chat. Nothing here signs in or installs anything.',
     cliHeading: 'Your CLIs',
     checking: 'Checking…',
     state: { ok: 'Ready', missing: 'Not installed', 'signed-out': 'Not signed in', 'old-build': 'Old build', unknown: 'Could not check' } as Readonly<Record<string, string>>,
     nextStep: { missing: 'Install it yourself, then Check again.', 'signed-out': 'Sign in from a terminal, then Check again.', 'old-build': 'Update it yourself in a terminal.', unknown: 'Check again in a moment.' } as Readonly<Record<string, string>>,
     checkAgain: 'Check again',
     noneReady: 'No CLI is ready yet. You can still look around; set one up whenever you like.',
+    /** IDX-1183 (UX-01): the CLIs that are not installed wait behind this one row (their install commands inside). */
+    addAnother: (n: number): string => `Add another CLI (${n})`,
+    /** An uninstalled CLI with no command we could verify (Antigravity). */
+    installYourself: 'Install it yourself, then Check again.',
     defaultHeading: 'New chats start with',
-    defaultHint: 'Only the CLIs that are ready are listed. You can change this later in Settings.',
     lastUsed: 'Last used',
     dataHeading: 'Where your data lives',
     dataHint: 'Chats, settings and backups stay in this folder on this Mac.',
     dataUnknown: 'Shown in Settings ▸ Diagnostics.',
     skip: 'Skip for now',
-    /** IDX-925: the last step is the first project (Skip for now only closes). */
-    openFolder: 'Open your first folder',
-    installCopy: 'Copy only',
+    /** IDX-925: the last step is the first project (Skip for now only closes). IDX-1183: it opens the folder picker, then the new chat. */
+    openFolder: 'Open a folder',
+    /** IDX-1183 (UX-02): an icon button inside the command's field; after the click it says Copied in place for `copiedMs`. */
+    copy: 'Copy',
+    copied: 'Copied',
+    copiedMs: 1500,
     installWhat: 'Install command',
     installRun: 'Run this in a terminal, then Check again:',
   },
@@ -13337,7 +14178,7 @@ export const LESSONS = {
     searchPlaceholder: 'Search lessons',
     empty: 'No lessons yet. Use "Save as lesson" under an answer to keep one.',
     noMatch: 'No lesson matches.',
-    off: 'Lessons is off. Turn it on in Settings ▸ Labs ▸ Lessons.',
+    off: 'Lessons is not available right now.',
     fields: { title: 'Title', symptom: 'What went wrong', fix: 'What fixed it', contradicts: 'Contradicts', tags: 'Tags (separate with commas)' },
     tagsLabel: 'Tags',
     contradiction: {
@@ -13482,7 +14323,7 @@ export const ACCOUNT_DIAGNOSE = {
     'claude-default': 'subscription', 'claude-subscription': 'subscription', 'claude-api-key': 'api-key', 'claude-bedrock': 'cloud',
     'claude-vertex': 'cloud', 'claude-custom': 'api-key', 'gemini-default': 'subscription', 'gemini-api-key': 'api-key',
     'gemini-google': 'subscription', 'gemini-vertex': 'cloud', 'cursor-default': 'none', 'dsh-default': 'none', 'antigravity-default': 'none',
-    'antigravity-google': 'none', 'grok-default': 'none', 'kimi-default': 'none', 'opencode-default': 'none',
+    'antigravity-google': 'none', 'grok-default': 'none', 'kimi-default': 'none', 'codex-default': 'none', 'opencode-default': 'none',
   } as Record<AccountKindId, 'subscription' | 'api-key' | 'cloud' | 'none'>,
   /** Names of the variables that hold a key for a key account (a name is checked for being set; its value is never read out). Cloud accounts can use SSO / ADC, so a missing one proves nothing and is not listed. */
   credentialEnv: {
@@ -13549,6 +14390,11 @@ export const LAST_USED = {
   fromLastTime: 'From last time',
   /** Settings ▸ General, one control per CLI. */
   reset: 'Reset to defaults',
+  /** ticket 1176 (S1): the one button, its menu rows and the inline confirm. */
+  pick: 'Reset a CLI\u2026',
+  resetOne: (cli: string) => `Reset ${cli}`,
+  confirm: (cli: string) => `Clear what ${cli} remembers?`,
+  cancel: 'Cancel',
   resetHint: 'Clears the model, mode, effort and account remembered for this CLI. The next new chat uses the built-in defaults.',
   /** A remembered model or account is gone. Never an error. */
   gone: 'That choice is no longer available, so the default is used.',

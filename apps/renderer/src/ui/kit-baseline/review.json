@@ -1,0 +1,23 @@
+{
+  "review/CommentBox.tsx": {
+    "hand-dialog": 1,
+    "raw-button": 1,
+    "raw-textarea": 1,
+    "title-on-control": 1
+  },
+  "review/DiffBody.tsx": {
+    "raw-button": 3,
+    "xs-outside-row": 1
+  },
+  "review/FileList.tsx": {
+    "raw-button": 1
+  },
+  "review/HunkHeader.tsx": {
+    "hand-dialog": 1,
+    "raw-button": 1,
+    "title-on-control": 2
+  },
+  "review/ReviewBubbles.tsx": {
+    "raw-button": 1
+  }
+}

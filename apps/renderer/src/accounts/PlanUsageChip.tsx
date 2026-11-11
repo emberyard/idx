@@ -8,7 +8,7 @@ import { useIdx, useIdxStore } from '../store/context';
 import { limitInputStamp, settleUsage, whenText } from './limit';
 import { asOfText, displayUsagePercent, isReached, limitWhy, resetText, useAccountMeta, usageGlance, windowInfo, type UsageTone } from './meta';
 import { useAccountCapabilities } from './capabilities';
-import { meterTone } from './parts';
+import { Meter } from '../ui';
 
 const TONE_TEXT: Record<UsageTone, string | undefined> = { ok: undefined, approaching: undefined, reached: 'text-error-foreground' };
 
@@ -71,9 +71,7 @@ export function PlanUsageChip({ profileId, model = null, sessionId = null, compa
                     <span className="truncate text-foreground">{label}</span>
                     <span className="shrink-0 tabular-nums text-muted-foreground">{shownWindow !== undefined ? `${shownWindow}% used` : stands ? 'Limit reached' : 'Reported'}</span>
                   </span>
-                  <span role="meter" aria-label={`${label} usage`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p} className="relative h-1 overflow-hidden rounded-full bg-muted">
-                    <span className={cn('absolute inset-y-0 left-0 rounded-full', meterTone(p))} style={{ width: `${p}%` }} />
-                  </span>
+                  <Meter value={p} label={`${label} usage`} valueText={shownWindow !== undefined ? `${shownWindow}% used` : stands ? 'Limit reached' : 'Reported'} />
                   {reset ? <span className="text-xs text-muted-foreground">{ACCOUNTS.copy.usageResets} {reset}</span> : null}
                 </li>
               );
