@@ -194,6 +194,13 @@ describe('classify-changes dev lane (IDX-1113)', () => {
     expect(r.packages).toBe('@idx/protocol');
     expect(r.dependents).toBe('@idx/renderer');
   });
+  it('a protocol or phone-core change also tests the phone apps that read it, not the other dependents (IDX-1188)', () => {
+    const deps = { '@idx/phone': ['@idx/protocol'], '@idx/mobile': ['@idx/phone-core'], '@idx/phone-core': ['@idx/protocol'], '@idx/renderer': ['@idx/protocol'], '@idx/desktop': ['@idx/host'] };
+    const r = devPr(['packages/protocol/src/config-review.ts'], { deps });
+    expect(r.packages).toBe('@idx/mobile,@idx/phone,@idx/phone-core,@idx/protocol');
+    expect(r.dependents).toBe('@idx/renderer');
+    expect(devPr(['apps/host/src/a.ts'], { deps }).packages).toBe('@idx/host');
+  });
   it('a lockfile or a workflow file on a dev pull request stays full', () => {
     expect(devPr(['packages/protocol/src/config.ts', 'pnpm-lock.yaml']).lane).toBe('full');
     expect(devPr(['.github/workflows/ci.yml']).lane).toBe('full');
