@@ -1,0 +1,6 @@
+{
+  "headline": "Opening a chat in its terminal no longer depends on the terminal view being loaded beside the chat actions.",
+  "behind": [
+    "The chat-terminal lookup used by actions now lives apart from the terminal view, so a test setup that reaches the actions does not mount the real terminal before the view is ready."
+  ]
+}
