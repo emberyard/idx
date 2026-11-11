@@ -30,7 +30,9 @@ describe('Ship sheet: push and open a pull request (spec 5.4)', () => {
   it('shows what leaves this Mac before anything does: remote, repository and visibility, branch, base, commits, title, body', async () => {
     const { client } = mount();
     await screen.findByTestId('ship-commits');
-    expect(screen.getByTestId('ship-remote')).toHaveTextContent('origin · file:///scratch/remote.git');
+    expect(screen.getByTestId('ship-remote')).toHaveTextContent('origin (o/r)');
+    expect(screen.getByTestId('ship-remote')).not.toHaveTextContent('file://');
+    expect(screen.queryByTestId('ship-commands')).toBeNull();
     expect(screen.getByTestId('ship-repo')).toHaveTextContent('o/r · private');
     expect(screen.getByTestId('ship-head')).toHaveValue('feat/ABC-12-x');
     expect(screen.getByTestId('ship-base')).toHaveTextContent('dev'); // ticket 1164: the kit Select (a button with the chosen base)
@@ -43,6 +45,8 @@ describe('Ship sheet: push and open a pull request (spec 5.4)', () => {
   it('IDX-1183 UX-47: a private repository takes ONE confirm: the sheet shows the exact push and gh commands, and one press runs them', async () => {
     const { create } = mount();
     await screen.findByTestId('ship-commits');
+    expect(screen.queryByTestId('ship-commands')).toBeNull();
+    await tap(screen.getByTestId('ship-show-commands'));
     expect(screen.getByTestId('ship-sends')).toHaveTextContent('This sends to o/r on GitHub:');
     expect(screen.getByTestId('ship-commands').textContent).toBe('git push -u origin feat/ABC-12-x\ngh pr create --base dev --head feat/ABC-12-x --title "ABC-12 Add is_sorted helper" --body-file -');
     expect(screen.queryByTestId('approval-confirm')).toBeNull();
@@ -63,6 +67,8 @@ describe('Ship sheet: push and open a pull request (spec 5.4)', () => {
     expect(screen.getByTestId('approval-review')).toBeInTheDocument();
     await tap(screen.getByTestId('approval-review'));
     expect(create).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('ship-commands')).toBeNull();
+    await tap(screen.getByTestId('ship-show-commands'));
     expect(screen.getByTestId('ship-commands').textContent).toContain('gh pr create');
     fireEvent.pointerDown(screen.getByTestId('approval-hold'), { button: 0 });
     await act(async () => { await vi.advanceTimersByTimeAsync(SERIOUS_APPROVAL.holdMs + 50); });
@@ -93,6 +99,7 @@ describe('Ship sheet: push and open a pull request (spec 5.4)', () => {
     await screen.findByTestId('ship-commits');
     expect(allow()).toHaveTextContent('Open PR');
     fireEvent.click(screen.getByRole('checkbox', { name: 'Open as draft' }));
+    await tap(screen.getByTestId('ship-show-commands'));
     await tap(allow());
     expect(screen.getByTestId('ship-commands').textContent).toBe('gh pr create --base dev --head feat/ABC-12-x --title "ABC-12 Add is_sorted helper" --body-file - --draft');
     expect(screen.queryByText(/git push/)).toBeNull();

@@ -656,7 +656,7 @@ describe('IDX-1166 words', () => {
     expect(REVIEW.largeFiles).toBe(20);
     expect(REVIEW.largeLines).toBe(1500);
     expect(REVIEW.maxLinesShown).toBe(5000);
-    expect(REVIEW.checks).toMatchObject({ pollMs: 30_000, idlePollMs: 120_000, stopAfterMs: 6 * 60 * 60_000, maxPolled: 20, logLines: 120, logChars: 6000, failuresBeforeStop: 3 });
+    expect(REVIEW.checks).toMatchObject({ pollMs: 5_000, idlePollMs: 120_000, stopAfterMs: 6 * 60 * 60_000, maxPolled: 20, logLines: 120, logChars: 6000, failuresBeforeStop: 3 });
     expect(REVIEW.checkCommands).toBe('test|typecheck|lint|check|build');
     expect(REVIEW.generated).toEqual(['pnpm-lock.yaml', 'package-lock.json', 'yarn.lock', 'Cargo.lock', 'poetry.lock', '*.min.js', '*.map', 'dist/', 'build/', '__snapshots__/', '*.snap']);
   });

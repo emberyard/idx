@@ -2,11 +2,10 @@ import { REVIEW, SHIP_UI } from '@idx/protocol/config-review';
 import type { PrPlan } from '@idx/protocol/schemas';
 import { TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
-import { preload } from '../host/preload';
 import { cn } from '../lib/cn';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
-import { Button, Check, Input, Select, Skeleton, toast } from '../ui';
+import { Button, Check, Input, Select, Skeleton } from '../ui';
 import { SheetShell } from './CommitSheet';
 import { isProtectedBranch, shipCommands, titleHasKey } from './model';
 import { ShipConfirm } from './ShipConfirm';
@@ -69,6 +68,8 @@ function Body({ sessionId, plan }: { sessionId: string; plan: PrPlan }) {
   const commands = shipCommands({ head, base, title: title.trim(), draft, pushed: plan.pushed });
   const renamed = head !== plan.head;
   const [renameError, setRenameError] = useState<string | null>(null);
+  const [showCommands, setShowCommands] = useState(false);
+  const remoteName = plan.repo && !/^file:|^https?:\/\/127\.|^https?:\/\/localhost/i.test(plan.repo) ? plan.repo : null;
 
   const create = async (): Promise<void> => {
     let pr;
@@ -82,7 +83,6 @@ function Body({ sessionId, plan }: { sessionId: string; plan: PrPlan }) {
     setPr(client, sessionId, pr);
     lsSet(baseKey, base);
     lsSet(draftKey, draft ? '1' : '0');
-    toast({ title: SHIP_UI.prOpened(pr.number), tone: 'success', ...(pr.url ? { action: { label: S.openPr, onClick: () => void preload().openExternal(pr.url!) } } : {}) });
   };
   const rename = async (): Promise<void> => {
     setRenameError(null);
@@ -99,7 +99,7 @@ function Body({ sessionId, plan }: { sessionId: string; plan: PrPlan }) {
       </div>
       <dl className="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-x-3 gap-y-4 text-sm">
         <dt className="text-muted-foreground">{SHIP_UI.remote}</dt>
-        <dd data-testid="ship-remote" className="min-w-0 truncate border border-transparent px-3 type-code" title={plan.url}>origin · {plan.url}</dd>
+        <dd data-testid="ship-remote" className="min-w-0 truncate border border-transparent px-3 type-code" title={remoteName ? plan.url : undefined}>{remoteName ? `origin (${remoteName})` : 'origin'}</dd>
         <dt className="text-muted-foreground">{SHIP_UI.head}</dt>
         <dd className="flex min-w-0 items-center gap-2">
           {plan.pushed ? <span data-testid="ship-head" className="min-w-0 truncate border border-transparent px-3 type-code">{head}</span> : (
@@ -146,23 +146,25 @@ function Body({ sessionId, plan }: { sessionId: string; plan: PrPlan }) {
       {blocked && blocked !== SHIP_UI_KEY ? <p data-testid="ship-blocked" role="status" className="type-meta text-muted-foreground">{blocked}</p> : null}
 
       {/* One confirm: the sheet is it. What the second press used to unfold is on the sheet (a public repository keeps its Review and hold, which unfold it). */}
-      {isPublic ? null : (
-        <div data-testid="ship-detail" className="flex flex-col gap-2 text-sm">
-          <p data-testid="ship-sends">{S.sends(plan.repo)}</p>
-          <pre data-testid="ship-commands" className="overflow-x-auto whitespace-pre-wrap rounded-md bg-well px-3 py-2 type-code text-well-foreground">{commands.join('\n')}</pre>
-          {plan.pushed ? null : <p className="type-caption text-muted-foreground">{REVIEW.copy.sheet.pushCannotUndo}</p>}
-        </div>
-      )}
-      <ShipConfirm nested sheetConfirms id={`ship:${sessionId}`} sessionId={sessionId} action="open-pr" ctx={{ 'public-repo': isPublic }} headline={`${plan.pushed ? S.openPr : S.push}?`}
-        label={plan.pushed ? S.openPr : S.push} disabled={blocked !== null || renamed} describeError={describeShipError}
-        {...(isPublic ? { consequence: SHIP_UI.publicWarn(plan.repo) } : {})}
-        detail={(
-          <div className="flex flex-col gap-2 text-sm">
+      <div data-testid="ship-detail" className="flex flex-col gap-2 text-sm">
+        <Button variant="quiet" size="sm" data-testid="ship-show-commands" aria-expanded={showCommands} onClick={() => setShowCommands((v) => !v)} className="w-fit">{showCommands ? 'Hide commands' : 'Show commands'}</Button>
+        {showCommands ? (
+          <>
             <p data-testid="ship-sends">{S.sends(plan.repo)}</p>
             <pre data-testid="ship-commands" className="overflow-x-auto whitespace-pre-wrap rounded-md bg-well px-3 py-2 type-code text-well-foreground">{commands.join('\n')}</pre>
             {plan.pushed ? null : <p className="type-caption text-muted-foreground">{REVIEW.copy.sheet.pushCannotUndo}</p>}
+          </>
+        ) : null}
+      </div>
+      <ShipConfirm nested sheetConfirms id={`ship:${sessionId}`} sessionId={sessionId} action="open-pr" ctx={{ 'public-repo': isPublic }} headline={`${plan.pushed ? S.openPr : S.push}?`}
+        label={plan.pushed ? S.openPr : S.push} disabled={blocked !== null || renamed} describeError={describeShipError}
+        {...(isPublic ? { consequence: SHIP_UI.publicWarn(plan.repo) } : {})}
+        detail={showCommands ? (
+          <div className="flex flex-col gap-2 text-sm">
+            <p data-testid="ship-sends-hold">{S.sends(plan.repo)}</p>
+            <pre data-testid="ship-commands-hold" className="overflow-x-auto whitespace-pre-wrap rounded-md bg-well px-3 py-2 type-code text-well-foreground">{commands.join('\n')}</pre>
           </div>
-        )}
+        ) : null}
         onConfirm={create} onNotNow={() => closeSheet(sessionId)} onDone={() => { closeSheet(sessionId); refreshShip(sessionId); }}>
         <p className="mt-1 text-sm text-muted-foreground">{head} → {base} · {plan.repo}</p>
       </ShipConfirm>

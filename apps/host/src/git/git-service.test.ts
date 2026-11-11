@@ -385,6 +385,9 @@ describe('commit: only the ticked paths', () => {
     const plan = await e.git.commitPlan(e.sid);
     expect(plan.draft.subject).toBe('Add is_sorted helper'); // no key known: none is invented
     expect(plan.draft.body).toBe('I added the helper.\nThen I fixed the second file.\n\nFiles: 2 (+2 −5)');
+    e.env.sessions.review.accept({ sessionId: e.sid, path: 'src/a.txt', on: true });
+    const accepted = await e.git.commitPlan(e.sid);
+    expect(accepted.draft.body).toBe('I added the helper.\nThen I fixed the second file.\n\nFiles: 1 (+1 −3)');
     expect(plan.branch.suggested).toBe('idx/add-is-sorted-helper');
     e.fx.git(['switch', '-q', '-c', 'feat/IDX-12-thing']);
     e.fx.git(['commit', '--allow-empty', '-qm', 'x']);

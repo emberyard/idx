@@ -21,6 +21,9 @@ export interface FileListProps {
   onRevert: (fm: FileModel) => void;
   /** Files changed in the working tree but not by this chat. Collapsed until opened (ticket 1183, UX-42). */
   outside?: readonly FileModel[];
+  /** Controlled open state so the diff can hide these files until the group is opened. */
+  outsideOpen?: boolean;
+  onOutsideOpen?: (open: boolean) => void;
   className?: string;
 }
 
@@ -51,7 +54,9 @@ function FileRow({ m, i, active, current, onPick, setActive, p }: {
 export function FileList(p: FileListProps) {
   const handle = useRef<VirtualListHandle>(null);
   const [active, setActive] = useState(0);
-  const [outsideOpen, setOutsideOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const outsideOpen = p.outsideOpen ?? ownOpen;
+  const setOutsideOpen = (open: boolean): void => { setOwnOpen(open); p.onOutsideOpen?.(open); };
   const outside = p.outside ?? [];
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>): void => {
     if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
@@ -66,9 +71,9 @@ export function FileList(p: FileListProps) {
         renderRow={(m, i) => <FileRow m={m} i={i} active={active} current={p.current} onPick={p.onPick} setActive={setActive} p={p} />} />
       {outside.length > 0 ? (
         <div data-testid="outside-chat-files">
-          <Button variant="quiet" size="sm" aria-expanded={outsideOpen} data-testid="outside-chat-toggle" onClick={() => setOutsideOpen((o) => !o)} className="w-full justify-start text-muted-foreground">
+          <Button variant="quiet" size="sm" aria-expanded={outsideOpen} data-testid="outside-chat-toggle" onClick={() => setOutsideOpen(!outsideOpen)} className="w-full justify-start text-muted-foreground">
             {outsideOpen ? <ChevronDown aria-hidden className="size-icon-sm" /> : <ChevronRight aria-hidden className="size-icon-sm" />}
-            Also changed outside this chat ({outside.length})
+            {C.notFromChat} ({outside.length})
           </Button>
           {outsideOpen ? outside.map((m, i) => <FileRow key={m.path} m={m} i={p.models.length + i} active={active} current={p.current} onPick={p.onPick} setActive={setActive} p={p} />) : null}
         </div>
