@@ -61,7 +61,7 @@ export function Bar({ title, subtitle, onBack, backLabel, action }: { title: str
     <View>
       <View style={[s.bar, { borderBottomColor: c.separator }]}>
         {onBack ? (
-          <Button variant="ghost" label={from} accessibilityLabel={`${A.back}, ${from}`} onPress={onBack} testID="bar-back" style={s.back}
+          <Button variant="ghost" label={from} accessibilityLabel={`${A.back}, ${from}`} onPress={onBack} testID="bar-back" style={s.back} labelStyle={s.backWord}
             icon={<Chevron color={c.foreground} size={SPACE.lg + SPACE.xs} />} />
         ) : <View style={s.barSide} />}
         <View style={s.barTitle}>
@@ -193,6 +193,7 @@ export const s = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', minHeight: HIT + SPACE.xs, paddingHorizontal: SPACE.sm, paddingVertical: SPACE.xs, borderBottomWidth: HAIRLINE },
   /** The Back button: a ghost Button, left-aligned, with the chevron and the previous screen's name. */
   back: { width: 96, flexShrink: 1, justifyContent: 'flex-start', paddingHorizontal: 0, gap: SPACE.xs / 2, backgroundColor: 'transparent' },
+  backWord: { fontWeight: '400', flexShrink: 1 },
   barSide: { width: 96, alignItems: 'flex-end', justifyContent: 'center' },
   barTitle: { flex: 1, alignItems: 'center', justifyContent: 'center', minWidth: 0 },
   largeHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACE.lg, paddingTop: SPACE.sm, paddingBottom: SPACE.xs, gap: SPACE.sm, minHeight: HIT + SPACE.md },

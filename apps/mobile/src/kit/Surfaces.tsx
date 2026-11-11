@@ -46,11 +46,11 @@ export const METER_NEAR = 80;
 export const METER_REACHED = 100;
 
 /** A usage bar. `percent` null = the CLI did not report it: an empty track, never a zero. Amber near the limit, red at it. */
-export function Meter({ percent, width, testID, label }: { percent: number | null; width?: number | `${number}%`; testID?: string; label?: string }) {
+export function Meter({ percent, width, testID, label, tone }: { percent: number | null; width?: number | `${number}%`; testID?: string; label?: string; /** The caller's own verdict (a limit the Mac reported below 100%) wins over the share. */ tone?: 'ok' | 'near' | 'reached' }) {
   const { c } = useTheme();
   const known = percent !== null && Number.isFinite(percent);
   const v = known ? Math.min(100, Math.max(0, percent)) : 0;
-  const state = !known ? 'unknown' : v >= METER_REACHED ? 'reached' : v >= METER_NEAR ? 'near' : 'ok';
+  const state = !known ? 'unknown' : tone ?? (v >= METER_REACHED ? 'reached' : v >= METER_NEAR ? 'near' : 'ok');
   const fill = state === 'reached' ? c.danger : state === 'near' ? c.attn : c.accent;
   return (
     <View style={[st.track, { backgroundColor: c.muted }, width !== undefined ? { width } : st.grow]} testID={testID} accessibilityRole="progressbar" accessibilityLabel={label}
