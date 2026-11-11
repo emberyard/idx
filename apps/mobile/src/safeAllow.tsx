@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { tapHaptic } from './haptic';
 import { HAIRLINE, RADIUS, SPACE, TYPE, useTheme } from './theme';
-import { Btn, T } from './ui';
+import { Button, T } from './kit';
 
 const V = PHONE_V2.copy;
 
@@ -33,7 +33,7 @@ export function UndoToast({ note, onUndo, testID }: { note: string | null; onUnd
   return (
     <View style={[st.bar, { backgroundColor: c.card, borderColor: c.separator }]} accessibilityRole="alert" testID={testID}>
       <T style={[TYPE.subhead, st.grow, { color: c.foreground }]}>{note}</T>
-      <Btn kind="plain" label={V.undo} onPress={onUndo} testID={`${testID}-undo`} />
+      <Button variant="ghost" label={V.undo} onPress={onUndo} testID={`${testID}-undo`} />
     </View>
   );
 }

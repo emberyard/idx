@@ -16,7 +16,7 @@ export const ROLES = [
   'background', 'foreground', 'foreground-strong', 'card', 'popover', 'muted', 'muted-foreground', 'subtle-foreground', 'border', 'input', 'field-border',
   'primary', 'primary-foreground', 'secondary', 'hover', 'message', 'ring',
   'attn', 'attn-text', 'attn-surface', 'attn-border',
-  'danger', 'danger-text', 'danger-surface', 'danger-solid', 'on-danger', 'ok', 'ok-text', 'well', 'well-foreground', 'well-muted', 'well-border',
+  'danger', 'danger-text', 'danger-surface', 'danger-solid', 'on-danger', 'ok', 'ok-text', 'ok-surface', 'well', 'well-foreground', 'well-muted', 'well-border',
 ] as const satisfies readonly ColorRole[];
 export type Role = (typeof ROLES)[number];
 /** Token roles plus the phone's derived ones: `accent` (buttons, links, selection), `on-accent` (text on it), `accent-tint` (tinted fills), `separator` (list lines). */

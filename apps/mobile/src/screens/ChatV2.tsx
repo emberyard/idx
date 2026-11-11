@@ -14,7 +14,8 @@ import { ToolCard } from '../chat/ToolCard';
 import { loadChat, loadSafety } from '../net';
 import { back, go, upsertSession, useApp } from '../store';
 import { CHROME_SCALE, HAIRLINE, HIT, MAX_SCALE, MEDIUM, RADIUS, SPACE, TYPE, useTheme } from '../theme';
-import { Bar, Chevron, Icon, Screen, T, s, statusWord, useKeyboardUp } from '../ui';
+import { Bar, Screen, s, statusWord, useKeyboardUp } from '../ui';
+import { Chevron, Icon, T } from '../kit';
 import { Prose, copyText } from './ChatParts';
 import { ModeBars, modeInk } from '../ModeMark';
 

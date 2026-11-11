@@ -6,7 +6,8 @@ import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import type { ChatResult } from '@idx/protocol/schemas';
 import { loadCards } from '../net';
 import { back, go, useApp } from '../store';
-import { Bar, Btn, EmptyState, Group, InfoRow, Row, Screen, SectionTitle, T, ago, statusWord } from '../ui';
+import { Bar, Group, Screen, SectionTitle, ago, statusWord } from '../ui';
+import { Button, EmptyState, InfoRow, Row, T } from '../kit';
 import { TYPE, SPACE, useTheme } from '../theme';
 import { statusLine } from './Projects';
 
@@ -46,7 +47,7 @@ export function ProjectDetail({ id, conn }: { id: string; conn?: Connection | un
     <Screen testID="screen-project" edges={['top', 'left', 'right']}>
       <Bar title={project.name} subtitle={row ? statusLine(row, null) : undefined} onBack={back} />
       <ScrollView testID="project-detail" contentContainerStyle={{ paddingTop: SPACE.md, paddingBottom: SPACE.xxl }}>
-        <Btn big kind="primary" label={P.newChat} onPress={() => go({ name: 'new-chat', projectId: id })} testID="project-new-chat" style={{ marginHorizontal: SPACE.lg }} />
+        <Button size="big" variant="primary" label={P.newChat} onPress={() => go({ name: 'new-chat', projectId: id })} testID="project-new-chat" style={{ marginHorizontal: SPACE.lg }} />
         <SectionTitle title={P.chats} count={chats.length} />
         {chats.length === 0 ? <T style={[TYPE.subhead, { color: c['muted-foreground'], marginHorizontal: SPACE.lg + SPACE.lg }]} testID="project-no-chats">{P.noChats}</T> : (
           <Group>

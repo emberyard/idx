@@ -15,7 +15,8 @@ import { allowFromInbox, denyFromInbox, laterFromInbox, loadHome, loadWaiting } 
 import { UndoToast, useArmedAction } from '../safeAllow';
 import { go, useApp } from '../store';
 import { HAIRLINE, HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
-import { Btn, Chevron, CliMark, EmptyState, Group, IconButton, LargeHeader, MacCard, Row, Screen, SectionTitle, SkeletonRows, T, ago, clock, s, statusWord, useCompactHeader } from '../ui';
+import { Group, LargeHeader, Screen, SectionTitle, ago, clock, s, statusWord, useCompactHeader } from '../ui';
+import { Button, Chevron, CliMark, EmptyState, IconButton, MacCard, Row, Skeleton, T } from '../kit';
 
 const A = PHONE_REMOTE.app;
 
@@ -116,19 +117,19 @@ function NeedsCard({ r, p, online, onAllow, onDeny, onLater }: { r: NeedsYouRow;
         {serious ? <T style={[TYPE.footnote, { color: c['danger-text'] }]}>{ND.seriousHint}</T> : null}
       </Pressable>
       <View style={[st.actions, { borderTopColor: c.separator }]}>
-        <Btn kind="quiet" label={V.later} accessibilityLabel={`${V.later}: ${title}`} onPress={onLater} disabled={!online} testID={`later-${id}`} style={st.hit} />
+        <Button variant="quiet" label={V.later} accessibilityLabel={`${V.later}: ${title}`} onPress={onLater} disabled={!online} testID={`later-${id}`} style={st.hit} />
         <View style={s.grow} />
         {action.kind === 'allow' ? (
           <>
-            <Btn kind={risk === 'medium' ? 'primary' : 'secondary'} label={V.deny} accessibilityLabel={`${V.deny}: ${title}`} onPress={onDeny} disabled={!online} testID={`deny-${id}`} style={st.hit} />
-            <Btn kind={risk === 'medium' ? 'quiet' : 'primary'} label={V.approve} accessibilityLabel={`${V.approve}: ${title}`} onPress={onAllow} disabled={!online} testID={`allow-${id}`} style={st.hit} />
+            <Button variant={risk === 'medium' ? 'primary' : 'secondary'} label={V.deny} accessibilityLabel={`${V.deny}: ${title}`} onPress={onDeny} disabled={!online} testID={`deny-${id}`} style={st.hit} />
+            <Button variant={risk === 'medium' ? 'quiet' : 'primary'} label={V.approve} accessibilityLabel={`${V.approve}: ${title}`} onPress={onAllow} disabled={!online} testID={`allow-${id}`} style={st.hit} />
           </>
         ) : action.kind === 'review' ? (
-          <Btn kind="primary" label={ND.review} accessibilityLabel={`${ND.review}: ${title}`} onPress={open} testID={`review-${id}`} style={st.hit} />
+          <Button variant="primary" label={ND.review} accessibilityLabel={`${ND.review}: ${title}`} onPress={open} testID={`review-${id}`} style={st.hit} />
         ) : action.kind === 'answer' ? (
-          <Btn kind="primary" label={ND.answer} onPress={open} testID={`answer-${id}`} style={st.hit} />
+          <Button variant="primary" label={ND.answer} onPress={open} testID={`answer-${id}`} style={st.hit} />
         ) : action.kind === 'open' ? (
-          <Btn kind="secondary" label={ND.open} onPress={open} testID={`open-${id}`} style={st.hit} />
+          <Button variant="secondary" label={ND.open} onPress={open} testID={`open-${id}`} style={st.hit} />
         ) : (
           <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID={`checking-${id}`}>{ND.checking}</T>
         )}
@@ -199,7 +200,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
     body = state === 'offline'
       ? <EmptyState title={I.offlineTitle} hint={I.offlineHint} actionLabel={PHONE_NATIVE.mac.retry} onAction={() => void refresh()} testID="inbox-offline" />
       : state === 'unpaired' ? null
-        : <><SectionTitle plain title={A.needsYou} /><SkeletonRows testID="inbox-loading" rows={3} /></>;
+        : <><SectionTitle plain title={A.needsYou} /><Skeleton testID="inbox-loading" rows={3} /></>;
   } else if (total === 0 && online) {
     body = <EmptyState title={N.emptyTitle} hint={N.emptyHint} actionLabel={N.newChat} onAction={() => go({ name: 'new-chat' })} testID="inbox-empty" />;
   } else {
@@ -248,7 +249,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
             })}
           </Group>
         )}
-        {inbox.doneMore > 0 && !more ? <View style={st.link}><Btn kind="plain" label={`${V.seeAll} ${inbox.done.length + inbox.doneMore}`} onPress={() => setMore(true)} testID="done-see-all" /></View> : null}
+        {inbox.doneMore > 0 && !more ? <View style={st.link}><Button variant="ghost" label={`${V.seeAll} ${inbox.done.length + inbox.doneMore}`} onPress={() => setMore(true)} testID="done-see-all" /></View> : null}
         <Pressable accessibilityRole="button" onPress={() => go({ name: 'results' })} testID="open-results" style={({ pressed }) => [st.resultsLink, { backgroundColor: c.card }, pressed ? s.pressed : null]}>
           <T style={[TYPE.body, s.grow, { color: c.foreground }]}>{I.seeResults}</T>
           <Chevron color={c['subtle-foreground']} dir="right" size={SPACE.md} />
@@ -287,8 +288,8 @@ export function InboxV2({ conn }: { conn?: Connection }) {
         <T style={[TYPE.title3, { color: c['foreground-strong'] }]}>{V.confirmTitle}</T>
         {confirm?.title ? <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{confirm.title}</T> : null}
         <CommandWell text={confirm?.command ?? ''} full testID="inbox-confirm-command" />
-        <Btn big kind="primary" label={V.confirmCancel} onPress={() => setConfirm(null)} testID="inbox-confirm-cancel" />
-        <Btn big kind="quiet" label={V.confirmAllow} onPress={() => { const id = confirm?.id; setConfirm(null); if (id) { tapHaptic(); void allow(id); } }} testID="inbox-confirm-send" />
+        <Button size="big" variant="primary" label={V.confirmCancel} onPress={() => setConfirm(null)} testID="inbox-confirm-cancel" />
+        <Button size="big" variant="quiet" label={V.confirmAllow} onPress={() => { const id = confirm?.id; setConfirm(null); if (id) { tapHaptic(); void allow(id); } }} testID="inbox-confirm-send" />
       </Sheet>
     </Screen>
   );

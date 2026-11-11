@@ -6,7 +6,8 @@ import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { loadUsage } from '../net';
 import { back, useApp } from '../store';
 import { HAIRLINE, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
-import { Bar, EmptyState, Group, Screen, SectionTitle, T, ago, s } from '../ui';
+import { Bar, Group, Screen, SectionTitle, ago, s } from '../ui';
+import { EmptyState, T } from '../kit';
 
 
 const C = PHONE_USAGE.copy;

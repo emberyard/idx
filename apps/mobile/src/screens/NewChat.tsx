@@ -6,7 +6,8 @@ import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_REMOTE, permissionModeInfo, phoneSt
 import { back, go, upsertSession, useApp } from '../store';
 import { HAIRLINE, MAX_SCALE, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { RpcNote } from '../chat/RpcNote';
-import { Bar, Btn, Chip, Screen, T, s, useKeyboardUp } from '../ui';
+import { Bar, Screen, s, useKeyboardUp } from '../ui';
+import { Button, Chip, T } from '../kit';
 
 const A = PHONE_REMOTE.app;
 const N = PHONE_REMOTE.native.copy;
@@ -122,7 +123,7 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
           {error ? <RpcNote raw={error} testID="new-chat-error" /> : null}
         </ScrollView>
         <View style={[st.bottom, { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopColor: c.separator, backgroundColor: c.background, paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }]}>
-          <Btn big kind="primary" label={busy ? A.starting : A.start} onPress={() => void start()} disabled={busy || !pid || !agent || !text.trim()} testID="start-chat" />
+          <Button size="big" variant="primary" label={busy ? A.starting : A.start} onPress={() => void start()} disabled={busy || !pid || !agent || !text.trim()} testID="start-chat" />
         </View>
       </KeyboardAvoidingView>
     </Screen>

@@ -3,7 +3,8 @@ import { Linking, Pressable, ScrollView, Share, StyleSheet, useWindowDimensions,
 import { parseMarkdown, splitFences, type Inline, type ListItem } from '@idx/phone-core';
 import { PHONE_CHAT_V2 } from '@idx/protocol/config';
 import { HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
-import { T, s } from '../ui';
+import { s } from '../ui';
+import { T } from '../kit';
 import { Sheet } from '../chat/Sheet';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 

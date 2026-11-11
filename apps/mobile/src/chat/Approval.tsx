@@ -10,7 +10,8 @@ import { UndoToast, useArmedAction } from '../safeAllow';
 import { copyText } from '../screens/ChatParts';
 import { useApp } from '../store';
 import { BIG, HAIRLINE, HIT, MOTION, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
-import { Btn, T, Tag, s } from '../ui';
+import { s } from '../ui';
+import { Button, RiskChip, T } from '../kit';
 import { Sheet } from './Sheet';
 
 const A = PHONE_REMOTE.app;
@@ -29,8 +30,8 @@ export function commandLines(text: string): number {
 /** The small risk label: words, never colour alone. Serious is red (danger); medium is amber; low is neutral. */
 export function RiskPill({ risk, question, plan }: { risk: Risk; question?: boolean; plan?: boolean }) {
   const text = question ? C.labelQuestion : plan ? PHONE_V2.copy.risk.plan : risk === 'high' ? C.labelHigh : risk === 'medium' ? C.labelMedium : C.labelLow;
-  const quiet = question || plan;
-  return <View accessibilityLabel={text}><Tag text={text} tone={quiet ? 'quiet' : risk === 'high' ? 'danger' : risk === 'medium' ? 'needs' : 'quiet'} testID="risk-pill" /></View>;
+  const level = question ? 'question' : plan ? 'plan' : risk === 'high' ? 'serious' : risk === 'medium' ? 'caution' : 'safe';
+  return <RiskChip level={level} text={text} />;
 }
 
 /**
@@ -162,7 +163,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap }: { 
           </Pressable>
         ))}
         {err}
-        <Btn kind="quiet" label={A.deny} disabled={off} onPress={() => void answer('deny')} testID="deny" />
+        <Button variant="quiet" label={A.deny} disabled={off} onPress={() => void answer('deny')} testID="deny" />
       </>
     );
   } else if (isPlan) {
@@ -172,8 +173,8 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap }: { 
         {plan ? <ScrollView style={[st.plan, { backgroundColor: c.background }]} nestedScrollEnabled><T style={[TYPE.subhead, { color: c.foreground }]} selectable>{plan}</T></ScrollView> : null}
         {err}
         <View style={st.actions}>
-          <Btn big kind="primary" label={A.approvePlan} disabled={off} onPress={() => void answer('allow')} testID="approve-plan" style={s.grow} />
-          <Btn big label={A.keepPlanning} disabled={off} onPress={() => void answer('deny', { message: PERMISSION_ANSWER.keepPlanning })} testID="keep-planning" style={s.grow} />
+          <Button size="big" variant="primary" label={A.approvePlan} disabled={off} onPress={() => void answer('allow')} testID="approve-plan" style={s.grow} />
+          <Button size="big" label={A.keepPlanning} disabled={off} onPress={() => void answer('deny', { message: PERMISSION_ANSWER.keepPlanning })} testID="keep-planning" style={s.grow} />
         </View>
       </>
     );
@@ -200,8 +201,8 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap }: { 
           <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{title}</T>
           <CommandWell text={command} full testID="allow-confirm-command" />
           {reason ? <T style={muted}>{reason}</T> : null}
-          <Btn big kind="primary" label={C.confirmCancel} onPress={() => setConfirm(null)} testID="allow-confirm-cancel" />
-          <Btn big kind="quiet" label={C.allow} disabled={off} onPress={sendAllow} testID="allow-confirm-send" />
+          <Button size="big" variant="primary" label={C.confirmCancel} onPress={() => setConfirm(null)} testID="allow-confirm-cancel" />
+          <Button size="big" variant="quiet" label={C.allow} disabled={off} onPress={sendAllow} testID="allow-confirm-send" />
         </Sheet>
         <Sheet visible={confirm === 'serious'} tall onClose={() => setConfirm(null)} testID="allow-serious">
           <T style={[TYPE.title3, { color: c['foreground-strong'] }]} accessibilityRole="header">{P.seriousTitle}</T>
@@ -210,19 +211,19 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap }: { 
           <CommandWell text={command} full testID="allow-serious-command" />
           <HoldButton label={P.hold} disabled={off} onDone={sendAllow} testID="allow-serious-hold" />
           <T style={[TYPE.footnote, s.center, { color: c['muted-foreground'] }]}>{P.holdHint}</T>
-          <Btn big label={C.deny} disabled={off} onPress={() => { setConfirm(null); void answer('deny'); }} testID="allow-serious-deny" />
+          <Button size="big" label={C.deny} disabled={off} onPress={() => { setConfirm(null); void answer('deny'); }} testID="allow-serious-deny" />
           {/* Not now only closes this sheet; the request keeps waiting (Deny is the answer that says no). */}
-          <Btn kind="quiet" label={C.confirmCancel} onPress={() => setConfirm(null)} testID="allow-serious-cancel" />
+          <Button variant="quiet" label={C.confirmCancel} onPress={() => setConfirm(null)} testID="allow-serious-cancel" />
         </Sheet>
       </>
     );
     footer = (
       <>
         <View style={st.actions}>
-          <Btn big label={C.deny} disabled={off} onPress={() => { armed.cancel(); void answer('deny'); }} testID="deny" style={st.answer} />
+          <Button size="big" label={C.deny} disabled={off} onPress={() => { armed.cancel(); void answer('deny'); }} testID="deny" style={st.answer} />
           {serious
-            ? <Btn big kind="primary" label={PHONE_NATIVE.needs.review} disabled={off} onPress={press} testID="allow" style={st.answer} accessibilityLabel={`${PHONE_NATIVE.needs.review}: ${title}`} />
-            : <Btn big kind="primary" label={C.allow} disabled={off} onPress={press} testID="allow" style={st.answer} />}
+            ? <Button size="big" variant="primary" label={PHONE_NATIVE.needs.review} disabled={off} onPress={press} testID="allow" style={st.answer} accessibilityLabel={`${PHONE_NATIVE.needs.review}: ${title}`} />
+            : <Button size="big" variant="primary" label={C.allow} disabled={off} onPress={press} testID="allow" style={st.answer} />}
         </View>
         <UndoToast note={armed.note} onUndo={armed.cancel} testID="allow-undo" />
       </>

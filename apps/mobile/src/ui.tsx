@@ -1,19 +1,22 @@
-import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
-import { ActivityIndicator, Keyboard, Platform, Pressable, StyleSheet, Switch, Text, TextInput, View, type NativeSyntheticEvent, type NativeScrollEvent, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Keyboard, Platform, StyleSheet, View, type NativeSyntheticEvent, type NativeScrollEvent } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
-import { AGENT_CHOICE_LABEL, CLI_MARK, GLOSSARY, PHONE_REMOTE, PHONE_USAGE } from '@idx/protocol/config';
-import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
+import { GLOSSARY, PHONE_REMOTE, PHONE_USAGE } from '@idx/protocol/config';
 import { REVIEW } from '@idx/protocol/config-review';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
-import { BrandMark, isBrandIcon } from './BrandMark';
-import { ModeBars, modeInk } from './ModeMark';
 import type { Session } from '@idx/protocol/schemas';
+import { Button, Chevron, Loader, Meter, Row, T } from './kit';
 import { useApp, type Place } from './store';
-import { BIG, CHROME_SCALE, CODE_SCALE, HAIRLINE, HIT, MAX_SCALE, MEDIUM, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme, type Palette } from './theme';
+import { CHROME_SCALE, HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from './theme';
+
+// IDX-1164 (wave 3, lane K5): the controls moved to `./kit` (Button, IconButton, Row, Chip, Badge, Switch, Segmented, SearchField, EmptyState, Skeleton, Loader,
+// Sheet, Toast, Meter, Card, Notice and the widgets). This file keeps the layout helpers and re-exports the moved names (with their old spellings) for one release.
+export { T, Chevron, Icon, IconButton, Chip, Segmented, SearchField, EmptyState, Row, InfoRow, CliMark, markText, MacCard, badgeColors, type IconName } from './kit';
+export { SwitchRow, Skeleton as SkeletonRows, Badge as Tag } from './kit';
+export { Button as Btn } from './kit';
 
 const A = PHONE_REMOTE.app;
 const N = PHONE_REMOTE.native.copy;
-const M = PHONE_NATIVE.mac;
 
 /**
  * IDX-743, round 2: the phone's small UI kit. iOS-shaped (compact nav bar with a chevron back, large titles, inset grouped lists),
@@ -26,114 +29,6 @@ export function Screen({ children, testID, edges = ['top', 'left', 'right', 'bot
     <SafeAreaView style={[s.fill, { backgroundColor: c.background }]} edges={edges} testID={testID}>
       {children}
     </SafeAreaView>
-  );
-}
-
-/** Text with Dynamic Type capped at `MAX_SCALE`; code (the monospaced face) at `CODE_SCALE`. A caller's own cap wins. */
-export function T({ style, children, ...rest }: ComponentProps<typeof Text> & { style?: StyleProp<TextStyle> }) {
-  const mono = StyleSheet.flatten(style)?.fontFamily === TYPE.code.fontFamily;
-  return <Text maxFontSizeMultiplier={mono ? CODE_SCALE : MAX_SCALE} style={style} {...rest}>{children}</Text>;
-}
-
-/** A thin chevron drawn with two borders, so it is crisp at any size and needs no icon font. */
-const CHEVRON_TURN = { left: '45deg', right: '-135deg', up: '135deg', down: '-45deg' } as const;
-
-/** A chevron drawn with two borders. `up` is the send mark; `down` opens a chip or a folded step. */
-export function Chevron({ color, dir = 'left', size = SPACE.md }: { color: string; dir?: 'left' | 'right' | 'up' | 'down'; size?: number }) {
-  const w = HAIRLINE * 2.5;
-  const shift = dir === 'left' ? size * 0.25 : dir === 'right' ? -size * 0.25 : 0;
-  const lift = dir === 'up' ? size * 0.2 : dir === 'down' ? -size * 0.2 : 0;
-  return (
-    <View style={{ width: size, height: size, justifyContent: 'center', alignItems: 'center' }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <View style={{ width: size * 0.62, height: size * 0.62, borderLeftWidth: w, borderBottomWidth: w, borderColor: color, transform: [{ rotate: CHEVRON_TURN[dir] }], marginLeft: shift, marginTop: lift }} />
-    </View>
-  );
-}
-
-export type IconName = 'inbox' | 'folder' | 'search' | 'pulse' | 'plus' | 'gear' | 'arrow-up' | 'stop' | 'close';
-
-/**
- * The app's drawn icons (no icon font, no image assets): one stroke weight, one box. Inbox is a tray, Projects a folder, Search a lens,
- * Activity three lines of a feed, Settings a toothed ring.
- */
-export function Icon({ name, color, size = SPACE.xl }: { name: IconName; color: string; size?: number }) {
-  const sw = Math.max(1.5, size / 13);
-  const box = { width: size, height: size } as const;
-  const hide = { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const };
-  if (name === 'folder') {
-    return (
-      <View style={[box, { justifyContent: 'flex-end', paddingBottom: size * 0.1 }]} {...hide}>
-        <View style={{ height: size * 0.62, borderWidth: sw, borderColor: color, borderRadius: size * 0.14 }} />
-        <View style={{ position: 'absolute', top: size * 0.14, left: 0, width: size * 0.44, height: size * 0.2, borderWidth: sw, borderBottomWidth: 0, borderColor: color, borderTopLeftRadius: size * 0.12, borderTopRightRadius: size * 0.12 }} />
-      </View>
-    );
-  }
-  if (name === 'search') {
-    return (
-      <View style={box} {...hide}>
-        <View style={{ position: 'absolute', top: size * 0.08, left: size * 0.08, width: size * 0.62, height: size * 0.62, borderRadius: size, borderWidth: sw, borderColor: color }} />
-        <View style={{ position: 'absolute', width: size * 0.34, height: sw, borderRadius: sw, backgroundColor: color, bottom: size * 0.17, right: size * 0.02, transform: [{ rotate: '45deg' }] }} />
-      </View>
-    );
-  }
-  if (name === 'pulse') {
-    return (
-      <View style={[box, { justifyContent: 'center', gap: size * 0.17, paddingHorizontal: size * 0.06 }]} {...hide}>
-        {[1, 0.72, 0.44].map((w) => <View key={w} style={{ height: sw, width: `${w * 100}%`, borderRadius: sw, backgroundColor: color }} />)}
-      </View>
-    );
-  }
-  if (name === 'plus' || name === 'close') {
-    return (
-      <View style={[box, { alignItems: 'center', justifyContent: 'center', transform: name === 'close' ? [{ rotate: '45deg' }] : [] }]} {...hide}>
-        <View style={{ position: 'absolute', width: size * 0.7, height: sw, borderRadius: sw, backgroundColor: color }} />
-        <View style={{ position: 'absolute', width: sw, height: size * 0.7, borderRadius: sw, backgroundColor: color }} />
-      </View>
-    );
-  }
-  if (name === 'gear') {
-    const tooth = { position: 'absolute' as const, top: 0, left: size / 2 - sw, width: sw * 2, height: size * 0.22, borderRadius: sw / 2, backgroundColor: color };
-    return (
-      <View style={[box, { alignItems: 'center', justifyContent: 'center' }]} {...hide}>
-        {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => (
-          <View key={deg} style={[StyleSheet.absoluteFill, { transform: [{ rotate: `${deg}deg` }] }]}><View style={tooth} /></View>
-        ))}
-        <View style={{ width: size * 0.68, height: size * 0.68, borderRadius: size, borderWidth: sw, borderColor: color, alignItems: 'center', justifyContent: 'center' }}>
-          <View style={{ width: size * 0.22, height: size * 0.22, borderRadius: size, borderWidth: sw, borderColor: color }} />
-        </View>
-      </View>
-    );
-  }
-  if (name === 'arrow-up') {
-    return (
-      <View style={[box, { alignItems: 'center', justifyContent: 'center' }]} {...hide}>
-        <View style={{ position: 'absolute', width: sw * 1.2, height: size * 0.62, top: size * 0.24, borderRadius: sw, backgroundColor: color }} />
-        <View style={{ position: 'absolute', top: size * 0.2, width: size * 0.44, height: size * 0.44, borderLeftWidth: sw * 1.2, borderTopWidth: sw * 1.2, borderColor: color, transform: [{ rotate: '45deg' }] }} />
-      </View>
-    );
-  }
-  if (name === 'stop') {
-    return <View style={[box, { alignItems: 'center', justifyContent: 'center' }]} {...hide}><View style={{ width: size * 0.42, height: size * 0.42, borderRadius: size * 0.08, backgroundColor: color }} /></View>;
-  }
-  // inbox: a tray with a lip
-  return (
-    <View style={[box, { justifyContent: 'flex-end', paddingBottom: size * 0.1 }]} {...hide}>
-      <View style={{ height: size * 0.42, borderWidth: sw, borderColor: color, borderBottomLeftRadius: size * 0.14, borderBottomRightRadius: size * 0.14, borderTopLeftRadius: size * 0.04, borderTopRightRadius: size * 0.04 }} />
-      <View style={{ position: 'absolute', bottom: size * 0.1 + size * 0.42 - sw, left: size * 0.1, right: size * 0.1, height: size * 0.36, borderWidth: sw, borderBottomWidth: 0, borderColor: color, borderTopLeftRadius: size * 0.12, borderTopRightRadius: size * 0.12 }} />
-      <View style={{ position: 'absolute', bottom: size * 0.1 + size * 0.18, left: size * 0.3, right: size * 0.3, height: sw, borderRadius: sw, backgroundColor: color }} />
-    </View>
-  );
-}
-
-/** A round 44 pt icon button in the header (Settings, New chat). The label is for VoiceOver. */
-export function IconButton({ name, label, onPress, testID, tone = 'plain' }: { name: IconName; label: string; onPress: () => void; testID: string; tone?: 'plain' | 'filled' }) {
-  const { c } = useTheme();
-  const filled = tone === 'filled';
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} testID={testID} hitSlop={SPACE.xs}
-      style={({ pressed }) => [s.iconBtn, { backgroundColor: filled ? c.accent : c.muted }, pressed ? s.pressed : null]}>
-      <Icon name={name} color={filled ? c['on-accent'] : c.foreground} size={SPACE.lg + SPACE.xs} />
-    </Pressable>
   );
 }
 
@@ -166,11 +61,8 @@ export function Bar({ title, subtitle, onBack, backLabel, action }: { title: str
     <View>
       <View style={[s.bar, { borderBottomColor: c.separator }]}>
         {onBack ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={`${A.back}, ${from}`} onPress={onBack} testID="bar-back" hitSlop={SPACE.sm}
-            style={({ pressed }) => [s.back, pressed ? s.pressed : null]}>
-            <Chevron color={c.foreground} size={SPACE.lg + SPACE.xs} />
-            <T style={[TYPE.body, s.backWord, { color: c.foreground }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{from}</T>
-          </Pressable>
+          <Button variant="ghost" label={from} accessibilityLabel={`${A.back}, ${from}`} onPress={onBack} testID="bar-back" style={s.back}
+            icon={<Chevron color={c.foreground} size={SPACE.lg + SPACE.xs} />} />
         ) : <View style={s.barSide} />}
         <View style={s.barTitle}>
           <T style={[TYPE.headline, { color: c['foreground-strong'] }]} numberOfLines={1} accessibilityRole="header" maxFontSizeMultiplier={CHROME_SCALE}>{title}</T>
@@ -208,84 +100,6 @@ export function useCompactHeader(): { compact: boolean; onScroll: (e: NativeSynt
   return { compact, onScroll, scrollEventThrottle: 16 };
 }
 
-type Kind = 'primary' | 'secondary' | 'tinted' | 'plain' | 'quiet' | 'danger' | 'destructive';
-/**
- * Buttons. primary: ink fill (one per screen or card). secondary: neutral fill. tinted: soft neutral fill. plain: ink text only.
- * quiet: muted text. danger: soft red fill (Stop, Deny on a serious request). destructive: red fill with white text (the one
- * serious Allow). `big` = the iOS large button (50 pt), else 44 pt.
- */
-export function Btn({ label, onPress, kind = 'secondary', big, disabled, testID, style, accessibilityLabel, icon }: {
-  label: string; onPress: () => void; kind?: Kind; big?: boolean; disabled?: boolean; testID: string; style?: StyleProp<ViewStyle>;
-  accessibilityLabel?: string; icon?: ReactNode;
-}) {
-  const { c } = useTheme();
-  const { bg, fg } = btnColors(kind, c);
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress} testID={testID}
-      style={({ pressed }) => [s.btn, big ? s.btnBig : null, kind === 'plain' || kind === 'quiet' ? s.btnBare : null, { backgroundColor: bg, opacity: disabled ? 0.38 : pressed ? 0.72 : 1 }, style]}>
-      {icon}
-      <T style={[big ? TYPE.headline : [TYPE.body, SEMIBOLD], { color: fg }]} numberOfLines={1}>{label}</T>
-    </Pressable>
-  );
-}
-
-export function btnColors(kind: Kind, c: Palette): { bg: string; fg: string } {
-  switch (kind) {
-    case 'primary': return { bg: c.accent, fg: c['on-accent'] };
-    case 'tinted': return { bg: c['accent-tint'], fg: c['foreground-strong'] };
-    case 'plain': return { bg: 'transparent', fg: c['foreground-strong'] };
-    case 'quiet': return { bg: 'transparent', fg: c['muted-foreground'] };
-    case 'danger': return { bg: c['danger-surface'], fg: c['danger-text'] };
-    case 'destructive': return { bg: c['danger-solid'], fg: c['on-danger'] };
-    default: return { bg: c.muted, fg: c['foreground-strong'] };
-  }
-}
-
-/** A selectable capsule (New chat: project, agent, mode). Selected = ink edge and a soft fill, plus a check for VoiceOver's sake. */
-export function Chip({ label, on, onPress, testID, mark, mode }: { label: string; on: boolean; onPress: () => void; testID: string; mark?: string; /** IDX-1171: a permission mode; Bypass paints red (word and edge), picked or not, and every mode draws its bars. */ mode?: string }) {
-  const { c } = useTheme();
-  const m = modeInk(c, mode, on ? c['foreground-strong'] : c.foreground);
-  return (
-    <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} testID={testID}
-      style={({ pressed }) => [s.chip, { backgroundColor: on ? (m.bg ?? c['accent-tint']) : c.card, borderColor: m.border ?? (on ? c.accent : c.separator), borderWidth: on ? HAIRLINE * 1.5 : HAIRLINE }, pressed ? s.pressed : null]}>
-      {mark ? <BrandMark id={mark} size={16} /> : null}
-      <T style={[TYPE.subhead, MEDIUM, { color: m.fg }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{label}</T>
-      {mode ? <ModeBars mode={mode} color={m.fg} /> : null}
-    </Pressable>
-  );
-}
-
-/** A settings switch. The track and thumb use surface tokens; the on state uses the ink accent, never a second colour. */
-export function SwitchRow({ label, hint, value, onChange, disabled, testID, first }: {
-  label: string; hint?: string; value: boolean; onChange: (next: boolean) => void; disabled?: boolean; testID: string; first?: boolean;
-}) {
-  const { c } = useTheme();
-  return (
-    <View testID={testID} style={[s.switchRow, { borderTopWidth: first ? 0 : HAIRLINE, borderTopColor: c.separator, opacity: disabled ? 0.38 : 1 }]}>
-      <T style={[TYPE.body, s.grow, { color: c['foreground-strong'] }]}>{label}</T>
-      <Switch style={{ flexShrink: 0 }} accessibilityLabel={label} accessibilityHint={hint} value={value} onValueChange={onChange} disabled={disabled} trackColor={{ false: c.muted, true: c.accent }} thumbColor={c.card} ios_backgroundColor={c.muted} />
-    </View>
-  );
-}
-
-/** A segmented control (Appearance: System, Light, Dark). One row, equal parts, 44 pt tall. */
-export function Segmented<V extends string>({ value, options, onChange, testID }: { value: V; options: ReadonlyArray<{ id: V; label: string }>; onChange: (v: V) => void; testID: string }) {
-  const { c } = useTheme();
-  return (
-    <View style={[s.segment, { backgroundColor: c.muted }]} accessibilityRole="radiogroup" testID={testID}>
-      {options.map((o) => {
-        const on = o.id === value;
-        return (
-          <Pressable key={o.id} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={o.label} onPress={() => onChange(o.id)} testID={`${testID}-${o.id}`}
-            style={[s.segmentPart, on ? { backgroundColor: c.card, borderColor: c.accent, borderWidth: HAIRLINE } : null]}>
-            <T style={[TYPE.subhead, MEDIUM, { color: on ? c['foreground-strong'] : c['muted-foreground'] }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{o.label}</T>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-}
-
 /** A section heading above a grouped list. Sentence case: capitals are harder to read and VoiceOver spells them. */
 export function SectionTitle({ title, count, inset = true, tone }: { title: string; count?: number; inset?: boolean; tone?: 'needs' | undefined; plain?: boolean }) {
   const { c } = useTheme();
@@ -303,170 +117,20 @@ export function Group({ children, tone, testID }: { children: ReactNode; tone?: 
   return <View style={[s.group, look]} testID={testID} accessibilityLabel={tone === 'needs' ? 'needs' : undefined}>{children}</View>;
 }
 
-/**
- * A list row: the chat title first (full width, with its age), then the CLI mark and project, then what happened behind a status
- * dot. The mark and the dot share one 16 pt column, so every line starts on the same edge. `first` hides the hairline above;
- * `strong` bolds the title (an unread reply). The row is at least 44 pt tall.
- */
-export function Row({ title, eyebrow, kind, age, detail, detailTone, detailLines = 2, detailMark, flag, strong, first, onPress, testID, accessory }: {
-  title: string; eyebrow?: string | undefined; kind?: string | undefined; age?: string | undefined; detail?: string | undefined;
-  detailTone?: 'needs' | 'error' | 'new' | 'running' | undefined; detailLines?: number; detailMark?: string | undefined; flag?: string | undefined; strong?: boolean; first?: boolean; onPress: () => void; testID: string; accessory?: ReactNode;
-}) {
-  const { c } = useTheme();
-  const dotColor = detailTone === 'needs' ? c.attn : detailTone === 'error' ? c.danger : detailTone === 'new' ? c.foreground : detailTone === 'running' ? c['muted-foreground'] : null;
-  const detailColor = detailTone === 'error' ? c['danger-text'] : detailTone === 'new' ? c['foreground-strong'] : c['muted-foreground'];
-  return (
-    <Pressable accessibilityRole="button" onPress={onPress} testID={testID} style={({ pressed }) => [s.row, pressed ? { backgroundColor: c.hover } : null]}>
-      {!first ? <View style={[s.rowLine, { backgroundColor: c.separator }]} /> : null}
-      <View style={s.rowMain}>
-        <View style={s.rowTitle}>
-          <T style={[TYPE.body, strong ? SEMIBOLD : MEDIUM, s.shrink, s.grow, { color: c['foreground-strong'] }]} numberOfLines={2}>{title}</T>
-          {flag ? <Tag text={flag} tone={detailTone === 'error' ? 'error' : 'needs'} /> : null}
-          {age ? <T style={[TYPE.footnote, TYPE.num, s.age, { color: c['subtle-foreground'] }]}>{age}</T> : null}
-        </View>
-        {eyebrow || (kind && !detail) ? (
-          <View style={s.rowMeta}>
-            <View style={s.lead}>{kind ? <CliMark kind={kind} /> : null}</View>
-            <T style={[TYPE.footnote, s.shrink, { color: c['muted-foreground'] }]} numberOfLines={1}>{eyebrow ?? ''}</T>
-          </View>
-        ) : null}
-        {detail ? (
-          <View style={s.rowMeta}>
-            {kind && !eyebrow ? <View style={[s.lead, s.leadTop]}><CliMark kind={kind} /></View> : null}
-            <View style={[s.lead, s.leadTop]}>{dotColor ? <View style={[s.dot, { backgroundColor: dotColor }]} /> : null}</View>
-            <T style={[TYPE.subhead, s.grow, { color: detailColor }]} numberOfLines={detailLines}>{markText(detail, detailMark, c['foreground-strong'])}</T>
-          </View>
-        ) : null}
-      </View>
-      {accessory ?? <Chevron color={c['subtle-foreground']} dir="right" size={SPACE.md} />}
-    </Pressable>
-  );
-}
-
-/** A row that only informs (no press, no chevron). A branch name is one of these. */
-export function InfoRow({ title, detail, first, testID }: { title: string; detail?: string | undefined; first?: boolean; testID: string }) {
-  const { c } = useTheme();
-  return (
-    <View accessibilityRole="text" testID={testID} style={s.row}>
-      {!first ? <View style={[s.rowLine, { backgroundColor: c.separator }]} /> : null}
-      <View style={s.rowMain}>
-        <T style={[TYPE.body, { color: c['foreground-strong'] }]} numberOfLines={2}>{title}</T>
-        {detail ? <T style={[TYPE.subhead, { color: c['muted-foreground'] }]} numberOfLines={2}>{detail}</T> : null}
-      </View>
-    </View>
-  );
-}
-
-/** Which CLI a chat runs on: the company mark (ticket 813), with the name for VoiceOver. */
-export function CliMark({ kind: raw }: { kind: string }) {
-  const { c } = useTheme();
-  // A plain terminal chat draws the terminal mark rather than two letters.
-  const kind = raw === 'shell' ? 'terminal' : raw;
-  const name = (AGENT_CHOICE_LABEL as Readonly<Record<string, string>>)[kind] ?? (CLI_MARK.names as Readonly<Record<string, string>>)[kind] ?? kind;
-  if (!isBrandIcon(kind)) return <T style={[TYPE.caption, { color: c['muted-foreground'] }]} numberOfLines={1}>{name.slice(0, 2)}</T>;
-  return <BrandMark id={kind} size={14} />;
-}
-
-/** A small inline pill (risk word, New reply). Words carry the meaning; colour only repeats it. */
-export function Tag({ text, tone = 'quiet', testID }: { text: string; tone?: 'quiet' | 'needs' | 'error' | 'new' | 'danger'; testID?: string }) {
-  const { c } = useTheme();
-  const look = tagColors(tone, c);
-  return (
-    <View style={[s.tag, { backgroundColor: look.bg }]} testID={testID}>
-      <T style={[TYPE.caption, SEMIBOLD, { color: look.fg }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{text}</T>
-    </View>
-  );
-}
-
-export function tagColors(tone: 'quiet' | 'needs' | 'error' | 'new' | 'danger', c: Palette): { bg: string; fg: string } {
-  if (tone === 'needs') return { bg: c['attn-surface'], fg: c['attn-text'] };
-  if (tone === 'error' || tone === 'danger') return { bg: c['danger-surface'], fg: c['danger-text'] };
-  if (tone === 'new') return { bg: c['accent-tint'], fg: c['foreground-strong'] };
-  return { bg: c.muted, fg: c['muted-foreground'] };
-}
-
-/** Bold the matched words inside a snippet. The rest stays plain. */
-export function markText(text: string, mark: string | undefined, color: string): ReactNode {
-  const q = mark?.trim();
-  if (!q) return text;
-  const parts = text.split(new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'ig'));
-  return parts.map((part, i) => part.toLowerCase() === q.toLowerCase()
-    ? <T key={i} style={[TYPE.subhead, SEMIBOLD, { color }]}>{part}</T>
-    : part);
-}
-
-/** A calm centred state: an icon, a title, one line, and at most one action. */
-export function EmptyState({ title, hint, busy, testID, actionLabel, onAction, icon = 'inbox' }: { title: string; hint?: string; busy?: boolean; testID?: string; actionLabel?: string; onAction?: () => void; icon?: IconName }) {
-  const { c } = useTheme();
-  return (
-    <View style={s.emptyState} testID={testID}>
-      <View style={[s.emptyIcon, { backgroundColor: c.muted }]} accessibilityElementsHidden>
-        {busy ? <ActivityIndicator color={c['muted-foreground']} /> : <Icon name={icon} color={c['muted-foreground']} size={SPACE.xl + SPACE.xs} />}
-      </View>
-      <T style={[TYPE.title3, s.center, { color: c['foreground-strong'] }]}>{title}</T>
-      {hint ? <T style={[TYPE.subhead, s.center, { color: c['muted-foreground'] }]}>{hint}</T> : null}
-      {actionLabel && onAction ? <Btn kind="primary" label={actionLabel} onPress={onAction} testID={`${testID}-action`} style={s.emptyAction} /> : null}
-    </View>
-  );
-}
-
-/** List-shaped placeholders so the inbox does not jump from a spinner to rows. */
-export function SkeletonRows({ testID, rows = 4 }: { testID: string; rows?: number }) {
-  const { c } = useTheme();
-  return (
-    <Group testID={testID}>
-      {Array.from({ length: rows }, (_, i) => (
-        <View key={i} style={s.row} accessibilityElementsHidden>
-          {!i ? null : <View style={[s.rowLine, { backgroundColor: c.separator }]} />}
-          <View style={s.rowMain}>
-            <View style={[s.bone, { width: '62%', backgroundColor: c.muted }]} />
-            <View style={[s.bone, s.boneShort, { backgroundColor: c.muted }]} />
-          </View>
-        </View>
-      ))}
-    </Group>
-  );
-}
-
-/** One search box: 44 pt, a lens, a clear button, and Cancel while it is focused. */
-export function SearchField({ value, onChange, placeholder, testID, onCancel }: { value: string; onChange: (v: string) => void; placeholder: string; testID: string; onCancel?: () => void }) {
-  const { c } = useTheme();
-  const [focused, setFocused] = useState(false);
-  return (
-    <View style={s.searchRow}>
-      <View style={[s.searchBox, { backgroundColor: c.muted }]}>
-        <Icon name="search" color={c['muted-foreground']} size={SPACE.lg + SPACE.xs / 2} />
-        <TextInput style={[TYPE.body, s.grow, { color: c.foreground, padding: 0 }]} value={value} onChangeText={onChange} autoCapitalize="none" autoCorrect={false}
-          returnKeyType="search" maxFontSizeMultiplier={MAX_SCALE} placeholder={placeholder} placeholderTextColor={c['subtle-foreground']} accessibilityLabel={placeholder}
-          onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} testID={testID} />
-        {value.length > 0 ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={PHONE_V2.copy.search.cancel} onPress={() => onChange('')} testID={`${testID}-clear`} hitSlop={SPACE.md}
-            style={[s.clear, { backgroundColor: c['subtle-foreground'] }]}>
-            <Icon name="close" color={c.background} size={SPACE.md} />
-          </Pressable>
-        ) : null}
-      </View>
-      {focused && onCancel ? <Btn kind="plain" label={PHONE_V2.copy.search.cancel} onPress={onCancel} testID={`${testID}-cancel`} /> : null}
-    </View>
-  );
-}
-
-/** Inbox / Activity usage: a short meter, the words, and a chevron. At least 44 pt. */
+/** Inbox usage: a short meter, the words, and a chevron. At least 44 pt. */
 export function UsageGlance({ text, percent, onPress }: { text: string; percent: number; onPress: () => void }) {
   const { c } = useTheme();
-  const near = percent >= PHONE_USAGE_NEAR;
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} testID="usage-glance" style={({ pressed }) => [s.glance, { backgroundColor: c.card }, pressed ? { opacity: 0.8 } : null]}>
-      <View style={[s.glanceTrack, { backgroundColor: c.muted }]}>
-        <View style={[s.glanceFill, { width: `${Math.min(100, Math.max(0, percent))}%`, backgroundColor: near ? c.attn : c.accent }]} />
-      </View>
-      <T style={[TYPE.subhead, TYPE.num, s.shrink, s.grow, { color: c.foreground }]} numberOfLines={1}>{text}</T>
-      <Chevron color={c['subtle-foreground']} dir="right" size={SPACE.md} />
-    </Pressable>
+    <View style={[s.glance, { backgroundColor: c.card }]}>
+      <Row variant="nav" first testID="usage-glance" onPress={onPress} accessibilityLabel={text}>
+        <View style={s.glanceBody}>
+          <Meter percent={percent} width={SPACE.xxl} />
+          <T style={[TYPE.subhead, TYPE.num, s.shrink, s.grow, { color: c.foreground }]} numberOfLines={1}>{text}</T>
+        </View>
+      </Row>
+    </View>
   );
 }
-/** A meter at or past this share draws amber (the Usage screen's own "near" rule decides the words). */
-const PHONE_USAGE_NEAR = 80;
 
 /** True while the iOS keyboard is up (the composer then drops the home-indicator padding: the keyboard covers it). */
 export function useKeyboardUp(): boolean {
@@ -513,43 +177,9 @@ export function ConnectionLine() {
   const bad = conn === 'unpaired';
   return (
     <View style={[s.conn, { backgroundColor: c.muted }]} testID={`conn-${conn}`} accessibilityRole="alert">
-      {conn === 'connecting' ? <ActivityIndicator size="small" color={c['muted-foreground']} /> : <View style={[s.dot, { backgroundColor: c['subtle-foreground'] }]} />}
+      {conn === 'connecting' ? <Loader /> : <View style={[s.dot, { backgroundColor: c['subtle-foreground'] }]} />}
       <T style={[TYPE.footnote, s.shrink, { color: c.foreground }]}>{text}</T>
     </View>
-  );
-}
-
-/**
- * The Mac card at the top of the Inbox: which Mac, whether it answers, and how old the lists below are. Offline it never pretends:
- * it says when the Mac was last seen and when the lists were made. Unpaired it offers Pair again.
- */
-export function MacCard({ onRetry, onPairAgain, onOpen }: { onRetry: () => void; onPairAgain: () => void; onOpen: () => void }) {
-  const { c } = useTheme();
-  const conn = useApp((x) => x.conn);
-  const since = useApp((x) => x.offlineSince);
-  const host = useApp((x) => x.hosts?.[0] ?? null);
-  const homeAt = useApp((x) => x.homeAt);
-  const name = host?.label ? host.label.replace(/:\d+$/, '') : M.fallbackName;
-  const online = conn === 'online';
-  const removed = conn === 'unpaired';
-  const dot = online ? c.ok : conn === 'connecting' ? c['muted-foreground'] : c['subtle-foreground'];
-  const state = online ? M.connected : removed ? M.removed : conn === 'connecting' ? M.connecting : since ? `${M.offline} · ${M.lastSeen(clock(since))}` : M.offline;
-  const lists = online ? null : homeAt ? M.listsFrom(clock(homeAt)) : removed ? null : M.noLists;
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={[name, state, lists].filter(Boolean).join(', ')} accessibilityHint={M.openSettings} onPress={onOpen} testID={`mac-card-${conn}`}
-      style={({ pressed }) => [s.mac, { backgroundColor: c.card, borderColor: c.separator }, pressed ? { opacity: 0.85 } : null]}>
-      <View style={s.macTop}>
-        {conn === 'connecting' ? <ActivityIndicator size="small" color={c['muted-foreground']} /> : <View style={[s.macDot, { backgroundColor: dot }]} />}
-        <View style={s.grow}>
-          <T style={[TYPE.subhead, SEMIBOLD, { color: c['foreground-strong'] }]} numberOfLines={1}>{name}</T>
-          <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="mac-card-state">{state}</T>
-          {lists ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="mac-card-lists">{lists}</T> : null}
-        </View>
-        {conn === 'offline' && homeAt !== null ? <Btn kind="plain" label={M.retry} onPress={onRetry} testID="mac-card-retry" /> : null}
-        {removed ? <Btn kind="primary" label={M.pairAgain} onPress={onPairAgain} testID="pair-again" /> : null}
-        {online ? <Chevron color={c['subtle-foreground']} dir="right" size={SPACE.md} /> : null}
-      </View>
-    </Pressable>
   );
 }
 
@@ -561,50 +191,20 @@ export const s = StyleSheet.create({
   bold: SEMIBOLD,
   pressed: { opacity: 0.6 },
   bar: { flexDirection: 'row', alignItems: 'center', minHeight: HIT + SPACE.xs, paddingHorizontal: SPACE.sm, paddingVertical: SPACE.xs, borderBottomWidth: HAIRLINE },
-  back: { flexDirection: 'row', alignItems: 'center', width: 96, flexShrink: 1, minHeight: HIT, gap: SPACE.xs / 2 },
-  backWord: { flexShrink: 1 },
+  /** The Back button: a ghost Button, left-aligned, with the chevron and the previous screen's name. */
+  back: { width: 96, flexShrink: 1, justifyContent: 'flex-start', paddingHorizontal: 0, gap: SPACE.xs / 2, backgroundColor: 'transparent' },
   barSide: { width: 96, alignItems: 'flex-end', justifyContent: 'center' },
   barTitle: { flex: 1, alignItems: 'center', justifyContent: 'center', minWidth: 0 },
   largeHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACE.lg, paddingTop: SPACE.sm, paddingBottom: SPACE.xs, gap: SPACE.sm, minHeight: HIT + SPACE.md },
   largeCompact: { minHeight: HIT, paddingTop: 0, borderBottomWidth: HAIRLINE },
-  iconBtn: { width: HIT, height: HIT, borderRadius: HIT / 2, alignItems: 'center', justifyContent: 'center' },
-  btn: { minHeight: HIT, paddingHorizontal: SPACE.lg, borderRadius: RADIUS.control, flexDirection: 'row', gap: SPACE.sm, alignItems: 'center', justifyContent: 'center' },
-  btnBig: { minHeight: BIG, borderRadius: RADIUS.button },
-  btnBare: { paddingHorizontal: SPACE.sm },
-  chip: { minHeight: HIT, maxWidth: '100%', flexShrink: 1, paddingHorizontal: SPACE.lg, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: SPACE.sm },
-  segment: { flexDirection: 'row', padding: SPACE.xs / 2, borderRadius: RADIUS.control + SPACE.xs / 2, gap: SPACE.xs / 2 },
-  segmentPart: { flex: 1, minHeight: HIT - SPACE.xs, alignItems: 'center', justifyContent: 'center', borderRadius: RADIUS.control, paddingHorizontal: SPACE.sm },
   section: { marginTop: SPACE.xl, marginBottom: SPACE.sm, marginHorizontal: SPACE.lg + SPACE.lg, letterSpacing: 0.4 },
   flush: { marginHorizontal: SPACE.xs, marginTop: SPACE.md, marginBottom: 0 },
   listTop: { paddingTop: SPACE.sm },
   group: { marginHorizontal: SPACE.lg, borderRadius: RADIUS.card, overflow: 'hidden' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: HIT, paddingVertical: SPACE.md, paddingLeft: SPACE.lg, paddingRight: SPACE.md },
-  switchRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: HIT, paddingVertical: SPACE.md, paddingHorizontal: SPACE.lg },
-  rowLine: { position: 'absolute', top: 0, left: SPACE.lg, right: 0, height: HAIRLINE },
-  rowMain: { flex: 1, gap: SPACE.xs },
-  rowTitle: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.sm },
-  rowMeta: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
-  lead: { width: SPACE.lg, alignItems: 'center', justifyContent: 'center' },
-  /** Puts the status dot on the first line of subhead text. */
-  leadTop: { alignSelf: 'flex-start', height: TYPE.subhead.lineHeight },
-  age: { marginTop: (TYPE.body.lineHeight! - TYPE.footnote.lineHeight!) / 2 },
-  tag: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: SPACE.xs, borderRadius: RADIUS.pill, paddingHorizontal: SPACE.sm, paddingVertical: SPACE.xs / 2 },
   dot: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs },
   conn: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, alignSelf: 'center', marginTop: SPACE.sm, marginHorizontal: SPACE.lg, paddingVertical: SPACE.xs + SPACE.xs / 2, paddingHorizontal: SPACE.md, borderRadius: RADIUS.pill },
   empty: { marginHorizontal: SPACE.lg, marginVertical: SPACE.sm },
-  emptyState: { alignItems: 'center', justifyContent: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.xl, paddingVertical: SPACE.xxl },
-  emptyIcon: { width: HIT + SPACE.lg, height: HIT + SPACE.lg, borderRadius: (HIT + SPACE.lg) / 2, alignItems: 'center', justifyContent: 'center', marginBottom: SPACE.xs },
-  emptyAction: { marginTop: SPACE.sm, minWidth: HIT * 3 },
-  bone: { height: SPACE.md, borderRadius: RADIUS.control },
-  boneShort: { width: '40%', height: SPACE.sm + SPACE.xs / 2 },
-  searchRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
-  searchBox: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT, borderRadius: RADIUS.control + SPACE.xs / 2, paddingHorizontal: SPACE.md },
-  clear: { width: SPACE.lg + SPACE.xs, height: SPACE.lg + SPACE.xs, borderRadius: SPACE.md, alignItems: 'center', justifyContent: 'center' },
-  glance: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: HIT, marginHorizontal: SPACE.lg, marginTop: SPACE.sm, paddingHorizontal: SPACE.lg, paddingVertical: SPACE.sm, borderRadius: RADIUS.card },
-  glanceTrack: { width: SPACE.xxl, height: SPACE.sm - SPACE.xs / 2, borderRadius: RADIUS.pill, overflow: 'hidden' },
-  glanceFill: { height: SPACE.sm },
+  glance: { marginHorizontal: SPACE.lg, marginTop: SPACE.sm, borderRadius: RADIUS.card, overflow: 'hidden' },
+  glanceBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: SPACE.md },
   pad: { padding: SPACE.lg, gap: SPACE.md },
-  mac: { marginHorizontal: SPACE.lg, marginTop: SPACE.sm, paddingHorizontal: SPACE.lg, paddingVertical: SPACE.md, borderRadius: RADIUS.card, borderWidth: HAIRLINE },
-  macTop: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md },
-  macDot: { width: SPACE.md, height: SPACE.md, borderRadius: SPACE.md, alignSelf: 'flex-start', marginTop: (TYPE.subhead.lineHeight! - SPACE.md) / 2 },
 });

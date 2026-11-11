@@ -9,7 +9,8 @@ import { addHost, type PairedHost } from '../hosts';
 import { pair } from '../net';
 import { useApp } from '../store';
 import { HAIRLINE, HIT, MAX_SCALE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
-import { Btn, Group, Screen, T, s } from '../ui';
+import { Group, Screen, s } from '../ui';
+import { Button, T } from '../kit';
 import { openInSafari } from './UpdateNeeded';
 
 const N = PHONE_REMOTE.native.copy;
@@ -104,8 +105,8 @@ export function PairScreen() {
                 <T style={[TYPE.headline, { color: c['foreground-strong'] }]}>{N.pairErrorTitle.camera}</T>
                 <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{N.cameraDenied}</T>
                 <View style={st.updateActions}>
-                  <Btn kind="plain" label={N.openSettings} onPress={() => void Linking.openSettings()} testID="pair-open-settings" />
-                  <Btn kind="plain" label={N.typeInstead} onPress={() => { setDenied(false); setTyping(true); }} testID="pair-type" />
+                  <Button variant="ghost" label={N.openSettings} onPress={() => void Linking.openSettings()} testID="pair-open-settings" />
+                  <Button variant="ghost" label={N.typeInstead} onPress={() => { setDenied(false); setTyping(true); }} testID="pair-type" />
                 </View>
               </View>
             </View>
@@ -163,8 +164,8 @@ export function PairScreen() {
                 <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{error.text}</T>
                 {error.update ? (
                   <View style={st.updateActions}>
-                    <Btn kind="plain" label={PHONE_COMPAT.copy.tryAgain} onPress={() => void run(error.update!)} disabled={busy} testID="pair-retry" />
-                    <Btn kind="plain" label={PHONE_COMPAT.copy.useInSafari} onPress={() => void openInSafari(error.update!.origin)} testID="pair-safari" />
+                    <Button variant="ghost" label={PHONE_COMPAT.copy.tryAgain} onPress={() => void run(error.update!)} disabled={busy} testID="pair-retry" />
+                    <Button variant="ghost" label={PHONE_COMPAT.copy.useInSafari} onPress={() => void openInSafari(error.update!.origin)} testID="pair-safari" />
                   </View>
                 ) : null}
               </View>
@@ -183,16 +184,16 @@ export function PairScreen() {
             </View>
           )}
           <View style={st.actions}>
-            {scanning || denied ? <Btn big label={N.cancel} onPress={() => { setScanning(false); setDenied(false); setTorch(false); }} testID="pair-scan-cancel" />
+            {scanning || denied ? <Button size="big" label={N.cancel} onPress={() => { setScanning(false); setDenied(false); setTorch(false); }} testID="pair-scan-cancel" />
               : typing ? (
                 <>
-                  <Btn big kind="primary" label={busy ? N.pairing : N.pair} onPress={submitTyped} disabled={busy || !pairTargetFromTyped(address, code)} testID="pair-submit" />
-                  <Btn kind="plain" label={N.scan} onPress={() => void startScan()} disabled={busy} testID="pair-scan" />
+                  <Button size="big" variant="primary" label={busy ? N.pairing : N.pair} onPress={submitTyped} disabled={busy || !pairTargetFromTyped(address, code)} testID="pair-submit" />
+                  <Button variant="ghost" label={N.scan} onPress={() => void startScan()} disabled={busy} testID="pair-scan" />
                 </>
               ) : (
                 <>
-                  <Btn big kind="primary" label={N.scan} onPress={() => void startScan()} disabled={busy} testID="pair-scan" />
-                  <Btn kind="quiet" label={N.typeInstead} onPress={() => setTyping(true)} testID="pair-type" />
+                  <Button size="big" variant="primary" label={N.scan} onPress={() => void startScan()} disabled={busy} testID="pair-scan" />
+                  <Button variant="quiet" label={N.typeInstead} onPress={() => setTyping(true)} testID="pair-type" />
                 </>
               )}
           </View>

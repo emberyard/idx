@@ -13,7 +13,8 @@ import { back, go, useApp } from '../store';
 import { HAIRLINE, HIT, MAX_SCALE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { RpcNote } from '../chat/RpcNote';
 import { BarPrChip, ShipCard, useChatPr } from '../chat/ShipCard';
-import { Bar, Btn, Chevron, Screen, T, s, statusWord, useKeyboardUp } from '../ui';
+import { Bar, Screen, s, statusWord, useKeyboardUp } from '../ui';
+import { Button, Chevron, T } from '../kit';
 import { ChatV2 } from './ChatV2';
 import { CodeBlock, Prose, splitFences } from './ChatParts';
 

@@ -4,7 +4,8 @@ import { stepTitle, tail, type DiffLine, type ToolCardData } from '@idx/phone-co
 import { PHONE_CHAT_V2 } from '@idx/protocol/config';
 import { HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { copyText } from '../screens/ChatParts';
-import { Chevron, T, s } from '../ui';
+import { s } from '../ui';
+import { Chevron, T } from '../kit';
 
 const C = PHONE_CHAT_V2.copy;
 

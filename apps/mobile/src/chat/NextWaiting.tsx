@@ -5,7 +5,8 @@ import { GLOSSARY } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { useApp } from '../store';
 import { HAIRLINE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
-import { Btn, T, s } from '../ui';
+import { s } from '../ui';
+import { Button, T } from '../kit';
 
 const N = PHONE_NATIVE.next;
 
@@ -32,7 +33,7 @@ export function NextWaiting({ sessionId }: { sessionId: string }) {
         <T style={[TYPE.subhead, { color: c['foreground-strong'] }]} numberOfLines={2}>{title}</T>
         {others > 0 ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="next-waiting-more">{N.more(others)}</T> : null}
       </View>
-      <Btn kind="primary" label={N.open} accessibilityLabel={`${N.open}: ${title}`} onPress={open} testID="next-waiting-open" />
+      <Button variant="primary" label={N.open} accessibilityLabel={`${N.open}: ${title}`} onPress={open} testID="next-waiting-open" />
     </View>
   );
 }

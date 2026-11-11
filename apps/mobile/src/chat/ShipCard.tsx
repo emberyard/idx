@@ -6,7 +6,8 @@ import type { ChatResult } from '@idx/protocol/schemas';
 import { go, useApp } from '../store';
 import { loadPr, markFixSent, usePr, usePrs } from '../ship';
 import { HAIRLINE, MEDIUM, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
-import { Btn, T, s } from '../ui';
+import { s } from '../ui';
+import { Button, T } from '../kit';
 import { Sheet } from './Sheet';
 
 const C = REVIEW.copy;
@@ -101,9 +102,9 @@ export function ShipCard({ id, conn, working }: { id: string; conn: Connection; 
       {note ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="from-the-mac">{note}</T> : null}
       <View style={st.actions}>
         {card && result?.summaryId && result.files.diff
-          ? <Btn big kind="secondary" label={C.review} testID="see-changes" style={st.action} onPress={() => go({ name: 'changes', id, summaryId: result.summaryId! })} /> : null}
+          ? <Button size="big" variant="secondary" label={C.review} testID="see-changes" style={st.action} onPress={() => go({ name: 'changes', id, summaryId: result.summaryId! })} /> : null}
         {ship?.url && (ship.kind === 'pending' || ship.kind === 'passing' || ship.kind === 'none')
-          ? <Btn big kind="secondary" label={C.card.openPr} testID="open-pr" style={st.action} onPress={() => void Linking.openURL(ship.url!)} /> : null}
+          ? <Button size="big" variant="secondary" label={C.card.openPr} testID="open-pr" style={st.action} onPress={() => void Linking.openURL(ship.url!)} /> : null}
         {ship?.canSendFailure ? <SendFailure id={id} conn={conn} disabled={!online} /> : null}
       </View>
     </View>
@@ -146,7 +147,7 @@ function SendFailure({ id, conn, disabled }: { id: string; conn: Connection; dis
   const ask = sendFailureAsk(third ?? 1);
   return (
     <>
-      <Btn big kind="primary" label={C.card.sendFailure} testID="send-failure" disabled={disabled} style={st.primary} onPress={() => setStep('loading')} />
+      <Button size="big" variant="primary" label={C.card.sendFailure} testID="send-failure" disabled={disabled} style={st.primary} onPress={() => setStep('loading')} />
       <Sheet visible={step !== 'closed'} onClose={close} testID="send-failure-sheet">
         <T style={[TYPE.title3, { color: c['foreground-strong'] }]}>{step === 'third' && third !== null ? C.thirdSend(third) : SHIP_UI.sendFixHead}</T>
         {step === 'third' ? <T style={[TYPE.subhead, SEMIBOLD, { color: c['attn-text'] }]} testID="risk-word">{ask.word}</T> : null}
@@ -162,8 +163,8 @@ function SendFailure({ id, conn, disabled }: { id: string; conn: Connection; dis
         ) : null}
         {error ? <T style={[TYPE.subhead, { color: c['danger-text'] }]} testID="send-failure-error">{error}</T> : null}
         <View style={st.actions}>
-          <Btn big kind="secondary" label={C.notNow} testID="send-failure-cancel" style={st.action} onPress={close} />
-          <Btn big kind="primary" label={C.card.sendFailure} testID="send-failure-go" style={st.primary} disabled={step === 'loading' || step === 'sending' || report === null} onPress={() => void send(step === 'third')} />
+          <Button size="big" variant="secondary" label={C.notNow} testID="send-failure-cancel" style={st.action} onPress={close} />
+          <Button size="big" variant="primary" label={C.card.sendFailure} testID="send-failure-go" style={st.primary} disabled={step === 'loading' || step === 'sending' || report === null} onPress={() => void send(step === 'third')} />
         </View>
       </Sheet>
     </>

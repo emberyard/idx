@@ -8,7 +8,8 @@ import { unpairMac } from '../cache';
 import { loadHome } from '../net';
 import { go, useApp } from '../store';
 import { HAIRLINE, SPACE, TYPE, useTheme } from '../theme';
-import { Btn, Chevron, EmptyState, Group, LargeHeader, Row, Screen, SectionTitle, SkeletonRows, T, UsageGlance, ago, s, statusWord, useCompactHeader } from '../ui';
+import { Group, LargeHeader, Screen, SectionTitle, UsageGlance, ago, s, statusWord, useCompactHeader } from '../ui';
+import { Button, Chevron, EmptyState, Row, Skeleton, T } from '../kit';
 
 const A = PHONE_REMOTE.app;
 const N = PHONE_REMOTE.native.copy;
@@ -61,7 +62,7 @@ export function InboxScreen({ conn }: { conn?: Connection }) {
   if (!loaded && total === 0) {
     body = state === 'offline'
       ? <EmptyState title={N.offlineTitle} hint={N.offlineHint} actionLabel={N.retry} onAction={() => void refresh()} testID="inbox-offline" />
-      : <SkeletonRows testID="inbox-loading" />;
+      : <Skeleton testID="inbox-loading" />;
   } else if (total === 0) {
     body = <EmptyState title={N.emptyTitle} hint={N.emptyHint} actionLabel={N.newChat} onAction={() => go({ name: 'new-chat' })} testID="inbox-empty" />;
   } else {
@@ -126,20 +127,20 @@ export function InboxScreen({ conn }: { conn?: Connection }) {
     <Screen testID="screen-inbox">
       <LargeHeader compact={compact.compact} title={N.inbox} action={(
         <View style={st.actions}>
-          <Btn kind="plain" label={PHONE_REMOTE.v2.settings.open} onPress={() => go({ name: 'settings' })} testID="open-settings" />
-          {usageOn ? <Btn kind="plain" label={N.usage} onPress={() => go({ name: 'usage' })} testID="open-usage" /> : null}
-          <Btn kind="plain" label={N.results} onPress={() => go({ name: 'results' })} disabled={!hasResults} testID="open-results" />
+          <Button variant="ghost" label={PHONE_REMOTE.v2.settings.open} onPress={() => go({ name: 'settings' })} testID="open-settings" />
+          {usageOn ? <Button variant="ghost" label={N.usage} onPress={() => go({ name: 'usage' })} testID="open-usage" /> : null}
+          <Button variant="ghost" label={N.results} onPress={() => go({ name: 'results' })} disabled={!hasResults} testID="open-results" />
         </View>
       )} />
       {glance ? <UsageGlance text={glance.text} percent={glance.percent} onPress={() => go({ name: 'usage' })} /> : null}
       {hasResults ? null : <T style={[TYPE.footnote, st.needs, { color: c['muted-foreground'] }]} testID="results-needs">{PHONE_COMPAT.copy.needsFeature(featureSince('results.v1'))}</T>}
-      {unpaired ? <View style={s.pad}><Btn big kind="primary" label={A.pairAgain} onPress={() => void pairAgain()} testID="pair-again" /></View> : null}
+      {unpaired ? <View style={s.pad}><Button size="big" variant="primary" label={A.pairAgain} onPress={() => void pairAgain()} testID="pair-again" /></View> : null}
       <ScrollView style={{ flex: 1 }} contentContainerStyle={st.list} testID="inbox-list" onScroll={compact.onScroll} scrollEventThrottle={compact.scrollEventThrottle}
         refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['muted-foreground']} /> : undefined}>
         {body}
       </ScrollView>
       <View style={[st.toolbar, { borderTopColor: c.separator, backgroundColor: c.background }]}>
-        <Btn big kind="tinted" label={N.newChat} onPress={() => go({ name: 'new-chat' })} testID="open-new-chat" icon={<Plus color={c.accent} />} />
+        <Button size="big" variant="secondary" label={N.newChat} onPress={() => go({ name: 'new-chat' })} testID="open-new-chat" icon={<Plus color={c.accent} />} />
       </View>
     </Screen>
   );

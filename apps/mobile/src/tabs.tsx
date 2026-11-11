@@ -4,7 +4,8 @@ import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { needsYou } from '@idx/phone-core';
 import { goTab, useApp, type Tab } from './store';
 import { CHROME_SCALE, HAIRLINE, MEDIUM, SEMIBOLD, SPACE, TYPE, useTheme } from './theme';
-import { Icon, T, type IconName } from './ui';
+import { type IconName } from './ui';
+import { Icon, T } from './kit';
 
 const ICON: Readonly<Record<Tab, IconName>> = { inbox: 'inbox', projects: 'folder' };
 

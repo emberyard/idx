@@ -3,7 +3,7 @@ import { Pressable, View } from 'react-native';
 import { friendlyRpc } from '@idx/phone-core';
 import { PHONE_CHAT_V2 } from '@idx/protocol/config';
 import { SPACE, TYPE, useTheme } from '../theme';
-import { T } from '../ui';
+import { T } from '../kit';
 
 const C = PHONE_CHAT_V2.copy;
 

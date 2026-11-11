@@ -8,7 +8,8 @@ import { unpairMac } from '../cache';
 import { APP_VERSION } from '../appInfo';
 import { back, useApp } from '../store';
 import { HAIRLINE, HIT, setThemeChoice, SPACE, TYPE, useTheme, useThemeChoice, type ThemeChoice } from '../theme';
-import { Bar, Group, Screen, SectionTitle, SwitchRow, T } from '../ui';
+import { Bar, Group, Screen, SectionTitle } from '../ui';
+import { SwitchRow, T } from '../kit';
 
 const S = PHONE_REMOTE.v2.settings;
 const C = PHONE_REMOTE.copy;

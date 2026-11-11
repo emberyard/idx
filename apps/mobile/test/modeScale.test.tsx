@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { PERMISSION_MODES, PHONE_REMOTE, modeTone } from '@idx/protocol/config';
 import { ModeBars, modeInk } from '../src/ModeMark';
 import { PALETTES } from '../src/theme';
-import { Chip, tagColors } from '../src/ui';
+import { Chip, badgeColors } from '../src/kit';
 
 /**
  * Ticket 1171 (colour lane M), iPhone app: the same mode scale as the desktop. Bypass, and only Bypass, paints with the danger roles; no
@@ -63,6 +63,6 @@ describe('native: every mode in every place (ticket 1171)', () => {
 
   it('the danger tag tone paints the danger roles (it was the error roles)', () => {
     const c = PALETTES.light;
-    expect(tagColors('danger', c)).toEqual({ bg: c['danger-surface'], fg: c['danger-text'] });
+    expect(badgeColors('danger', c)).toEqual({ bg: c['danger-surface'], fg: c['danger-text'] });
   });
 });
