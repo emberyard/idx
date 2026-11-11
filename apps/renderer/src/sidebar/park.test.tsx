@@ -79,8 +79,8 @@ describe('park in the sidebar', () => {
     fireEvent.contextMenu(screen.getAllByRole('button', { name: /Chat a/ }).find((x) => x.parentElement?.hasAttribute('data-chat-row'))!);
     expect(screen.getByRole('menuitem', { name: PUT_AWAY.copy.menu })).toBeInTheDocument();
     fireEvent.keyDown(screen.getByRole('menu', { name: 'Chat actions' }), { key: 'Escape' });
-    fireEvent.contextMenu(screen.getAllByRole('button', { name: /Chat b/ }).find((x) => x.parentElement?.hasAttribute('data-chat-row'))!);
-    expect(screen.queryByRole('menuitem', { name: PUT_AWAY.copy.menu })).toBeNull();
+    // IDX-1183: the chat that waits is in the Needs you group only, so it has no project row to put away.
+    expect(screen.queryAllByRole('button', { name: /Chat b/ }).find((x) => x.parentElement?.hasAttribute('data-chat-row'))).toBeUndefined();
   });
 
   it('a parked chat that starts working is unparked for good', () => {

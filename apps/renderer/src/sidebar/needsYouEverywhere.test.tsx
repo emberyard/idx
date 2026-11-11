@@ -100,9 +100,8 @@ describe('IDX-1163: one number, one list, everywhere', () => {
     // 2. the Inbox nav row
     expect(screen.getByTestId('nav-inbox')).toHaveTextContent('Inbox');
     expect(screen.getByTestId('nav-inbox').querySelector('[data-nav-count]')).toHaveAttribute('data-nav-count', '5');
-    // 3. header pill
-    const pill = screen.getByTestId('needs-you-count');
-    expect(pill).toHaveTextContent(NEEDS_YOU.count(5));
+    // 3. header pill: IDX-1183 (RM-23) only while the sidebar is hidden (its Inbox row carries the count)
+    expect(screen.queryByTestId('needs-you-count')).toBeNull();
     // 4. palette section: first heading, every waiting chat
     const section = screen.getByRole('group', { name: 'Needs you' });
     const rows = [...section.querySelectorAll('[data-testid="palette-needs-you"]')];
@@ -141,7 +140,6 @@ describe('IDX-1163: one number, one list, everywhere', () => {
     const { store } = renderWithIdx(ui, { state: world });
     act(() => store.setState({ attention: [...attention, makeAttention({ sessionId: 'idle', projectId: 'p2', kind: 'question', since: now })] }));
     expect(screen.getByTestId('needs-you-group')).toHaveAttribute('data-count', '6');
-    expect(screen.getByTestId('needs-you-count')).toHaveTextContent(NEEDS_YOU.count(6));
     expect(screen.getByTestId('nav-inbox').querySelector('[data-nav-count]')).toHaveAttribute('data-nav-count', '6');
     expect(screen.getAllByTestId('palette-needs-you')).toHaveLength(6);
     act(() => store.setState({ attention }));
@@ -149,10 +147,17 @@ describe('IDX-1163: one number, one list, everywhere', () => {
     expect(screen.getAllByTestId('palette-needs-you')).toHaveLength(5);
   });
 
-  it('the header pill and the Inbox row open the Inbox; a group row opens its chat', async () => {
-    const { user, store } = renderWithIdx(ui, { state: { ...world, paletteOpen: false } });
-    await user.click(screen.getByTestId('needs-you-count'));
+  it('IDX-1183 (RM-23): the header pill shows the same count only while the sidebar is hidden, and opens the Inbox', async () => {
+    const { user, store } = renderWithIdx(ui, { state: { ...world, paletteOpen: false, sidebarOpen: false } });
+    expect(screen.queryByTestId('needs-you-group')).toBeNull();
+    const pill = screen.getByTestId('needs-you-count');
+    expect(pill).toHaveTextContent(NEEDS_YOU.count(5));
+    await user.click(pill);
     expect(store.getState().view).toBe('home');
+  });
+
+  it('the Inbox row opens the Inbox; a group row opens its chat', async () => {
+    const { user, store } = renderWithIdx(ui, { state: { ...world, paletteOpen: false } });
     await user.click(screen.getByTestId('nav-inbox'));
     expect(store.getState().view).toBe('home');
     await user.click(within(screen.getByTestId('needs-you-group')).getByRole('button', { name: /^Deploy preview\./ }));

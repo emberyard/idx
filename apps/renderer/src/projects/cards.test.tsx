@@ -114,7 +114,7 @@ describe('Sidebar project hover (IDX-706)', () => {
     const p1 = () => document.querySelector('[data-project-row="p1"] [data-project-open]') as HTMLElement;
     await waitFor(() => expect(p1().getAttribute('aria-description')).toContain('Idx: a cockpit for coding CLIs'));
     expect(p1().getAttribute('aria-description')).toContain('Active: last activity 2d ago');
-    expect(p1().getAttribute('aria-description')?.startsWith('idx: click to open, drag to reorder')).toBe(true);
-    expect((document.querySelector('[data-project-row="p2"] [data-project-open]') as HTMLElement).getAttribute('aria-description')).toBe('old-site: click to open, drag to reorder');
+    expect(p1().getAttribute('aria-description')?.startsWith('idx: click to show or hide its chats, drag to reorder')).toBe(true);
+    expect((document.querySelector('[data-project-row="p2"] [data-project-open]') as HTMLElement).getAttribute('aria-description')).toBe('old-site: click to show or hide its chats, drag to reorder');
   });
 });

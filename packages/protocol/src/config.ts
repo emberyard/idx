@@ -3440,8 +3440,6 @@ export const CHAT_LIST = {
   parkPreview: 8,
   copy: {
     sortTurn: 'Chats: Your turn first',
-    /** `n` = how many this click adds (never more than are left). */
-    seeMore: (n: number) => `See ${n} more`,
     parkedRow: (n: number) => (n === 1 ? '1 parked chat' : `${n} parked chats`),
     parkedHint: 'Chats you marked Done with this. They come back by themselves when they need you or start working. Nothing is archived.',
     sortCreated: 'Chats: Newest created first',
@@ -3457,7 +3455,7 @@ export const CHAT_LIST = {
     parkNote: 'Parked chats fold into one row at the end of each list and come back by themselves when they need you or start working. Nothing is deleted or archived.',
     parkConfirm: (n: number) => (n === 1 ? 'Park 1 chat' : `Park ${n} chats`),
     cancel: 'Cancel',
-    viewAll: (n: number) => (n === 1 ? 'View all 1 chat' : `View all ${n} chats`),
+    viewAll: (n: number) => `Show all ${n}`,
     sortRecent: 'Chats: Latest activity first',
     /** IDX-653: Settings ▸ General ▸ Sidebar chats. */
     orderLabel: 'Chat order',
@@ -7346,6 +7344,11 @@ export const BROWSER_LOAD = {
   } satisfies Record<BrowserLoadErrorKind, { title: string; reason: (subject: string) => string }>,
 } as const;
 
+/** ticket 1183: keyboard navigation and the header branch text. Frames to wait for a view / a card to draw before focus is given up; the type-ahead window in a list. */
+export const FOCUS_NAV = { viewFocusFrames: 12, cardFocusFrames: 60, typeAheadMs: 1000 } as const;
+/** ticket 1183 (R2-03): a branch name longer than `maxChars` is cut in the middle: `head` characters, an ellipsis, the last `tail`. */
+export const BRANCH_BADGE = { maxChars: 24, head: 14, tail: 9 } as const;
+
 export const SHORTCUTS = [
   { id: 'palette', keys: ['mod+k'], label: 'Command palette', scope: 'app', menu: 'view', menuLabel: 'Command Palette…', command: 'command-palette' },
   // IDX-167: the shortcuts guide (Help ▸ Keyboard Shortcuts, ⌘K). ⌘/ is free in the app and in macOS; the composer's bare `/` is a slash command, not this chord.
@@ -7445,6 +7448,11 @@ export const SHORTCUTS = [
   { id: 'history.forward', keys: ['mod+]'], label: CHAT_HISTORY.copy.forward, scope: 'app' },
   { id: 'session.prev', keys: ['mod+alt+up'], label: 'Previous chat in the sidebar', scope: 'app', menu: 'go', menuLabel: 'Previous Chat', command: 'prev-session' },
   { id: 'session.next', keys: ['mod+alt+down'], label: 'Next chat in the sidebar', scope: 'app', menu: 'go', menuLabel: 'Next Chat', command: 'next-session' },
+  // IDX-1183 (UX-62): pin the chat in front (Claude desktop's key); open the Archive; and F6 / ⇧F6 walk the regions (sidebar, chat, message box, panel) as Claude desktop does.
+  { id: 'session.pin', keys: ['mod+alt+p'], label: 'Pin or unpin the chat', scope: 'app' },
+  { id: 'archive.go', keys: ['ctrl+mod+a'], label: 'Archive', scope: 'app' },
+  { id: 'region.next', keys: ['f6'], label: 'Next area (sidebar, chat, message box, panel)', scope: 'app' },
+  { id: 'region.prev', keys: ['shift+f6'], label: 'Previous area', scope: 'app' },
   // IDX-217: chat columns (2-3 chats of the project side by side on a wide window). ⌥⌘C, ⌥⌘← and ⌥⌘→ were free in the app and are not
   // macOS-wide shortcuts. Opening a chat in a column from the keyboard: ⇧↵ in ⌘K / ⌘P (palette.openInColumn); ⌘W closes the focused column.
   { id: 'column.new', keys: ['mod+alt+c'], label: 'New chat in a new column', scope: 'app', menu: 'chat', menuLabel: 'New Chat in New Column', command: 'new-column' },
@@ -7579,7 +7587,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'composer.focus': G('chat'), 'chat.width': G('chat'), 'folds.expandAll': G('chat'), 'folds.collapseAll': G('chat'), 'detail.cycle': G('chat'), 'session.rename': G('chat'), 'session.fork': G('chat'), 'session.archive': G('chat'),
   'answer.copy': G('chat'), 'shell.runLast': G('chat'), 'session.copyTranscript': G('chat'), 'transcript.find': G('chat', true), 'transcript.jumpLatest': G('chat'), 'transcript.prevPrompt': G('chat'), 'transcript.nextPrompt': G('chat'),
   'attention.next': G('project'), 'project.prev': G('project'), 'project.next': G('project'), 'project.quickSwitch': G('project'), 'project.recent': G('project'), 'project.recentBack': G('project'), 'session.prev': G('project'),
-  'history.back': G('project'), 'history.forward': G('project'), 'session.next': G('project'), 'column.new': G('chat'), 'column.prev': G('project'), 'column.next': G('project'), 'sidebar.moveUp': G('project'), 'sidebar.moveDown': G('project'), 'tab.moveLeft': G('project'), 'tab.moveRight': G('project'), 'project.switch': G('project', true), 'view.zoomReset': G('windows'), 'view.zoomIn': G('windows', true),
+  'history.back': G('project'), 'history.forward': G('project'), 'session.next': G('project'), 'session.pin': G('project'), 'archive.go': G('project'), 'region.next': G('everywhere'), 'region.prev': G('everywhere'), 'column.new': G('chat'), 'column.prev': G('project'), 'column.next': G('project'), 'sidebar.moveUp': G('project'), 'sidebar.moveDown': G('project'), 'tab.moveLeft': G('project'), 'tab.moveRight': G('project'), 'project.switch': G('project', true), 'view.zoomReset': G('windows'), 'view.zoomIn': G('windows', true),
   'view.zoomOut': G('windows', true), 'view.fullscreen': G('windows', true),
   'composer.send': G('chat'), 'composer.sendNow': G('chat'), 'composer.redirect': G('chat'), 'composer.newline': G('chat'), 'composer.history': G('chat'), 'composer.cycleMode': G('chat'), 'composer.acceptNextStep': G('chat'), 'composer.clearDraft': G('chat'), 'composer.clearCtrlC': G('chat'), 'composer.historySearch': G('chat'),
   'composer.mention': G('chat'), 'composer.shellMode': G('chat'), 'composer.stash': G('chat'), 'composer.editor': G('chat'), 'composer.model': G('chat'), 'composer.command': G('chat'), 'composer.menu': G('chat'), 'rewind.open': G('chat'),
@@ -7978,8 +7986,8 @@ export function stopExcerpt(detail: string): { text: string; clipped: boolean } 
 
 /** IDX-1158: the chat header's status pill: one word per state of the chat, in the status hues (tokens). Idle chats show none. */
 export const CHAT_PILL = {
-  states: ['working', 'needs_you', 'error', 'done'] as const,
-  label: { working: 'Working', needs_you: 'Needs you', error: 'Failed', done: 'Done' } as Readonly<Record<'working' | 'needs_you' | 'error' | 'done', string>>,
+  states: ['working', 'needs_you', 'limit', 'error', 'done'] as const,
+  label: { working: 'Working', needs_you: 'Needs you', limit: 'Limit', error: 'Failed', done: 'Done' } as Readonly<Record<'working' | 'needs_you' | 'limit' | 'error' | 'done', string>>,
   /** The header is too narrow below this width (px): the pill drops, the title keeps its room. */
   hideBelow: 360,
 } as const;

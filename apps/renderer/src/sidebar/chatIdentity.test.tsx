@@ -23,12 +23,13 @@ const state = (nav: Partial<typeof DEFAULT_NAV> = {}) => ({
   sessions: {
     a: makeSession({ id: 'a', projectId: 'p1', title: 'Hi', titleSource: 'auto-local', status: 'working', lastEventAt: now, providerSessionId: 'pa' }),
     b: makeSession({ id: 'b', projectId: 'p1', title: 'Billing rewrite', titleSource: 'user', status: 'idle', lastEventAt: now - 1000, providerSessionId: 'pb' }),
-    c: makeSession({ id: 'c', projectId: 'p1', title: 'Hi', titleSource: 'auto-local', status: 'needs_you', profileId: 'grok', kind: 'grok', lastEventAt: now - 2000, providerSessionId: 'pc' }),
+    c: makeSession({ id: 'c', projectId: 'p1', title: 'Hi', titleSource: 'auto-local', status: 'idle', profileId: 'grok', kind: 'grok', lastEventAt: now - 2000, providerSessionId: 'pc' }),
     d: makeSession({ id: 'd', projectId: 'p1', title: 'Hi', titleSource: 'auto-local', status: 'error', lastEventAt: now - 3000, providerSessionId: 'pd' }),
     e: makeSession({ id: 'e', projectId: 'p1', title: 'Hi', titleSource: 'auto-local', status: 'done', lastEventAt: now - 4000, providerSessionId: 'pe' }),
   },
   // ticket 617: an error is a blocker through its attention item (needsYou.ts: a bare status never counts).
-  attention: [makeAttention({ sessionId: 'c', projectId: 'p1', kind: 'permission' }), makeAttention({ sessionId: 'd', projectId: 'p1', kind: 'error' })],
+  // IDX-1183: d waits on you, so it is in the Needs you group and not in the project's list; c (Grok) is an ordinary row.
+  attention: [makeAttention({ sessionId: 'd', projectId: 'p1', kind: 'error' })],
   messages: {
     a: asks('a', 'fix the sidebar overflow on narrow windows'),
     b: asks('b', 'split the invoice export', 'now handle refunds'),
@@ -76,15 +77,15 @@ describe('chat identity row (ticket 599)', () => {
   it('ticket 1159: the CLI mark shows only when the chat\'s CLI differs from the default CLI', () => {
     renderWithIdx(<Sidebar />, { state: state() });
     expect(within(rowOf(/rerun the corpus dedupe/).parentElement!).getByRole('img', { name: /Grok/ }).querySelector('[data-brand-icon]')).toHaveAttribute('data-brand-icon', 'grok');
-    expect(rowOf(/summarise the release notes/).parentElement!.querySelector('[data-cli-mark]')).toBeNull();
+    expect(rowOf(/rename columns in export\.py/).parentElement!.querySelector('[data-cli-mark]')).toBeNull();
   });
-  it('IDX-755: a blocked row carries one mark, its dot: no cause word, no rail (the Needs you list says what it needs)', () => {
+  it('IDX-755 / IDX-1183: a chat that waits is listed once, in the Needs you group with one mark (no cause word, no rail), not again in its project', () => {
     renderWithIdx(<Sidebar />, { state: state() });
-    for (const re of [/rerun the corpus dedupe/, /summarise the release notes/]) {
-      const r = rowOf(re);
-      expect(r.querySelector('[data-turn-tag]')).toBeNull();
-      expect(r.querySelector('[data-glyph]')?.getAttribute('data-glyph')).not.toBe('idle');
-    }
+    expect(screen.queryByRole('button', { name: /summarise the release notes/ })).toBeNull(); // not in the project list
+    const group = within(screen.getByRole('region', { name: 'Needs you' }));
+    const r = group.getAllByRole('button')[0]!;
+    expect(r.querySelector('[data-turn-tag]')).toBeNull();
+    expect(r.closest('[data-needs-row]')!.querySelector('[data-glyph]')?.getAttribute('data-glyph')).not.toBe('idle');
     expect(document.querySelector('[data-turn-rail]')).toBeNull();
     // ticket 617: a finished reply and a working chat say nothing on the row either (the unread dot and the spinner do).
     expect(within(rowOf(/fix the sidebar overflow/)).queryByRole('img', { name: TURN.label.ai })).toBeNull();
@@ -105,8 +106,11 @@ describe('chat identity row (ticket 599)', () => {
     expect(trail.className).not.toMatch(/(^|\s)min-w-0(\s|$)/);
     expect(trail.querySelector('[data-turn-tag]')).toBeNull();
     expect(trail.querySelector('[data-cli-mark]')).not.toBeNull();
-    expect(trail.querySelector('[data-cli-mark]')!.compareDocumentPosition(trail.querySelector('[data-age]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(r.querySelector('[data-age]')?.parentElement?.className).toContain('shrink-0');
+    // IDX-1183: the age is its own element beside the trail, hidden until the row is hovered or focused (a waiting chat keeps its age in the Needs you group).
+    const age = r.querySelector('[data-row-age]')!;
+    expect(age.className).toContain('opacity-0');
+    expect(age.className).toContain('group-hover:opacity-100');
+    expect(age.querySelector('[data-age]')).not.toBeNull();
   });
   it('ticket 614: a mouse press marks the row (no focus ring for the mouse), a key press clears it; the rail is a thin hairline; a finished tag is quiet', () => {
     renderWithIdx(<Sidebar />, { state: state() });
@@ -146,10 +150,10 @@ describe('chat identity row (ticket 599)', () => {
   });
   it('Recent keeps recency; a stored Your turn first order reads as Latest activity', () => {
     const view = renderWithIdx(<Sidebar />, { state: state() });
-    expect(ids()).toEqual(['a', 'b', 'c', 'd', 'e']);
+    expect(ids()).toEqual(['a', 'b', 'c', 'e']); // d waits: it is in the Needs you group
     view.unmount();
     renderWithIdx(<Sidebar />, { state: state({ chatSort: 'turn' }) });
-    expect(ids()).toEqual(['a', 'b', 'c', 'd', 'e']);
+    expect(ids()).toEqual(['a', 'b', 'c', 'e']); // d waits: it is in the Needs you group
   });
 });
 

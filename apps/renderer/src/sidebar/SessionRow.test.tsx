@@ -134,7 +134,11 @@ describe('SessionRow (IDX-15)', () => {
     expect(b.querySelector('[data-state-word]')).toBeNull();
   });
   it('ticket 1159: working, failed and finished chats carry their shaped mark and word; idle has neither', () => {
-    expect(row({ status: 'working' }).querySelector('[data-state-word]')).toHaveTextContent('Working');
+    // IDX-1183 (RM-26): one way to show a state in a list: the glyph. The word is the hover text.
+    const b = row({ status: 'working' });
+    expect(b.querySelector('[data-state-word]')).toBeNull();
+    expect(b.querySelector('[data-glyph]')).not.toBeNull();
+    expect(b.querySelector('button')).toHaveAttribute('aria-description', expect.stringContaining('Working'));
   });
   it('a default session is one line: status dot, title, relative time; no second line', () => {
     const b = row({});
@@ -151,6 +155,7 @@ describe('SessionRow (IDX-15)', () => {
     expect(b.querySelector('[data-preview]')).toBeNull();
     expect(b.querySelector('button')).toHaveAttribute('aria-description', expect.stringContaining('Fam B 4.6'));
     expect(b.querySelector('[data-mode-badge]')).toHaveTextContent('Plan only');
+    expect(b.querySelectorAll('[data-row-chip]')).toHaveLength(1); // IDX-1183 (1.10): one chip at rest; the CLI mark gives way to it
   });
   it("reads the project's remembered model from prefs", () => {
     rememberModel('p1', 'fam-b');

@@ -84,3 +84,11 @@ describe('ticket 885: the row line puts the purpose before the facts', () => {
     expect(rowLineParts('', '1 file · +290 −0')).toEqual({ purpose: '', facts: '1 file · +290 −0' });
   });
 });
+
+describe('IDX-1183 (R2-44): emphasis marks go in pairs only', () => {
+  it('keeps the underscore in a name, drops the marks of real emphasis', () => {
+    expect(cleanAsk('Add an is_sorted helper to the list')).toBe('Add an is_sorted helper to the list');
+    expect(cleanAsk('fix _this_ and **that** and ~~old~~')).toBe('fix this and that and old');
+    expect(cleanAsk('call my_func_name twice')).toBe('call my_func_name twice');
+  });
+});

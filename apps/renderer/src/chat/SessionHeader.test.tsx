@@ -1,5 +1,5 @@
 import { ATTENTION_STATE } from '#config';
-import { act, screen, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
@@ -84,7 +84,9 @@ describe('ticket 817: a long title never pushes the header onto two lines', () =
     const titleRow = screen.getByRole('button', { name: /^Rename chat: AVeryLong/ }).closest('.text-sm')!;
     expect(titleRow.contains(meter)).toBe(false);
     expect(meter).toHaveClass('shrink-0');
-    expect(meter.parentElement).toBe(screen.getByRole('banner', { name: 'Chat' }));
+    // IDX-1183: it sits in the header's hover cluster (data-header-more), a direct child of the header, not after the title.
+    expect(meter.parentElement).toHaveAttribute('data-header-more');
+    expect(meter.parentElement!.parentElement).toBe(screen.getByRole('banner', { name: 'Chat' }));
   });
   it('a finished chat still shows the plan meter (a turn that is yours does not hide it)', () => {
     const done = makeSession({ ...s1, status: 'idle' });
@@ -345,5 +347,25 @@ describe('ticket 925: an errored chat names its state in the header', () => {
   it('a calm finished chat still has no tag', () => {
     renderWithIdx(<SessionHeader />, { state });
     expect(screen.getByRole('banner', { name: 'Chat' }).querySelector('[data-turn-tag]')).toBeNull();
+  });
+});
+
+describe('IDX-1183: the header says little after the title, and rename gives focus back', () => {
+  it('UX-25: after a rename (click the title, type, Enter) focus goes to the message box, not the page body', async () => {
+    const { user, store } = setup();
+    const before = store.getState().composerFocus;
+    await user.click(screen.getByRole('button', { name: /^Rename chat/ }));
+    await user.keyboard('{Control>}a{/Control}New name{Enter}');
+    await waitFor(() => expect(store.getState().composerFocus).toBeGreaterThan(before));
+  });
+  it('after the title the header holds only the CLI mark and, when a chat needs you, one status pill; model and the rest wait for hover', () => {
+    const { container } = setup();
+    const more = container.querySelector('[data-header-more]')!;
+    expect(more.className).toContain('opacity-0');
+    expect(more.className).toContain('group-hover/hdr:opacity-100');
+    expect(more.className).toContain('group-focus-within/hdr:opacity-100');
+    expect(more.querySelector('[data-model-chip]')).not.toBeNull(); // the model is in the hover cluster, not beside the title
+    const titleRow = screen.getByRole('button', { name: /^Rename chat/ }).closest('.text-sm')!;
+    expect(titleRow.querySelector('[data-model-chip]')).toBeNull();
   });
 });

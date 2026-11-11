@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { BRANCH_BADGE } from '#config';
 import { WORKTREE_TASK, branchBadgeText } from '@idx/protocol/config-worktree';
 import { useClient, useIdxStore } from '../store/context';
 import { cn } from '../lib/cn';
@@ -77,8 +78,9 @@ export function useBranchBadge(sessionId: string): Badge | null {
 /** ticket 1176 (H1, R9): a long hex tail in a branch or worktree id is cut in the middle ('idx/1b05…d503'); the full text is the hover. */
 export function shortBranch(branch: string): string {
   const m = /^(.*?)([0-9a-f]{9,})$/i.exec(branch);
-  if (m) return `${m[1]}${m[2]!.slice(0, 4)}\u2026${m[2]!.slice(-4)}`;
-  return branch;
+  const cut = m ? `${m[1]}${m[2]!.slice(0, 4)}\u2026${m[2]!.slice(-4)}` : branch;
+  // ticket 1183 (R2-03): a long name is cut in the MIDDLE ('feat/ticket-12-a…ted-helper'), where an end cut hid the part that tells branches apart; the full name is the hover.
+  return cut.length > BRANCH_BADGE.maxChars ? `${cut.slice(0, BRANCH_BADGE.head)}\u2026${cut.slice(-BRANCH_BADGE.tail)}` : cut;
 }
 
 /** The small branch badge: name, clean or unsaved, ahead and behind. */

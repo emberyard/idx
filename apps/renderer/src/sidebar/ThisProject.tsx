@@ -24,6 +24,7 @@ import { rollupFor, useAttentionByProject } from '../store/attention';
 import { SectionRollup } from './RollupMark';
 import type { RowReorder } from './reorder';
 import { useRowFlip } from './rowFlip';
+import { useWaitingIds, withoutWaiting } from './waitingOnce';
 
 /**
  * ticket 295 THIS PROJECT: the project in front, always open and visually apart from the rest: its name in the header (the ⋯ is
@@ -41,11 +42,15 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
   const pending = useIdx((s) => s.pendingArchive);
   const activeSession = useIdx((s) => (s.activeProjectId === projectId ? selectActiveSessionId(s) : null));
   const [menuOpen, setMenuOpen] = useState(false);
-  const fold = useSidebarFold('thisProject');
+  const foldPref = useSidebarFold('thisProject');
+  // ticket 1183 (UX-06): group headers appear once there are two projects; with one, the project line stands alone and its chats are always shown.
+  const several = useIdx((st) => st.windowProjectIds.filter((id) => st.projects[id] && !st.projects[id]!.archived).length > 1);
+  const fold = { open: !several || foldPref.open, set: foldPref.set };
   const byProject = useAttentionByProject();
   const [renaming, setRenaming] = useState(false);
   const dots = useRef<HTMLButtonElement | null>(null);
-  const chats = useMemo(() => projectChats({ sessions, pendingArchive: pending }, projectId), [sessions, pending, projectId]);
+  const waiting = useWaitingIds(); // ticket 1183: a chat that waits on you is in the Needs you group only
+  const chats = useMemo(() => withoutWaiting(projectChats({ sessions, pendingArchive: pending }, projectId), waiting), [sessions, pending, projectId, waiting]);
   const list = useProjectChatList(projectId, chats, activeSession, now);
   const { sections } = list;
   const byId = useMemo(() => new Map(chats.map((x) => [x.id, x])), [chats]);
@@ -67,6 +72,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
         <>
           {/* ticket 382: the section header, the same style as every other section; the project is the row under it. */}
           {/* ticket 617: the header folds the project's chats (remembered); a right-click offers Move section up / down. */}
+          {several ? (
           <h2 data-section-head className="flex h-control-sm items-center group-label">
             <Tooltip label={SIDEBAR_LAYOUT.copy.foldHint} className="h-full min-w-0 flex-1">
               <Button variant="quiet" size="sm" aria-expanded={fold.open} onClick={() => fold.set(!fold.open)} className="w-full min-w-0 justify-start gap-2">
@@ -76,6 +82,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
               </Button>
             </Tooltip>
           </h2>
+          ) : null}
           {renaming ? (
             <div className="flex min-h-row-slim items-center px-1">
               <InlineEdit value={project.name} label="Rename project" className="w-full" onDone={(next) => {

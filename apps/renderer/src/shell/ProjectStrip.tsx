@@ -237,10 +237,7 @@ export function ProjectStrip() {
             ) : <PlaceIcon project={p} className="size-icon-sm shrink-0 text-muted-foreground" />}
             <Truncate text={projectLabel(p)} data-tab-label />
             <TabModeMark projectId={id} />
-            {/* ticket 1160: a dot, not a count badge; the number is in its name and hover text. */}
-            {(needsYou.get(id) ?? 0) > 0 ? (
-              <span role="img" aria-label={NEEDS_YOU.count(needsYou.get(id) ?? 0)} title={NEEDS_YOU.count(needsYou.get(id) ?? 0)} data-glyph="needs-you-count" data-needs-you-count={needsYou.get(id)} className="size-2 shrink-0 rounded-full bg-attn" />
-            ) : null}
+            {/* ticket 1183 (RM-24): no amber dot on the tab: the sidebar's Needs you group and Inbox row carry it. A new reply still shows the ink dot. */}
             {(needsYou.get(id) ?? 0) > 0 ? null : <RollupDot rollup={rollupFor(byProject, [id])} />}
           </button>
           );

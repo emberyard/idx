@@ -112,10 +112,14 @@ describe('IDX-249 sidebar folds', () => {
     expect(store.getState().nav.expanded).toEqual([]);
   });
 
-  it('ticket 886: clicking a project name switches to it (its last chat) and does not just fold it open', async () => {
+  it('IDX-1183 (UX-17): clicking a project line shows or hides its chats in place; it does not leave the chat in front', async () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state });
-    await user.click(document.querySelector<HTMLElement>('[data-project-row="p2"] [data-project-open]')!);
-    await waitFor(() => expect(store.getState().activeProjectId).toBe('p2'));
+    const line = document.querySelector<HTMLElement>('[data-project-row="p2"] [data-project-open]')!;
+    await user.click(line);
+    expect(store.getState().nav.expanded).toContain('p2');
+    expect(store.getState().activeProjectId).toBe('p1');
+    await user.click(line);
+    expect(store.getState().nav.expanded).not.toContain('p2');
   });
 
   it('ticket 886: New chat starts in the project in front; with none in front it is a chat with no project (⌘N)', async () => {
@@ -137,10 +141,11 @@ describe('IDX-249 sidebar folds', () => {
     expect(store.getState().nav.expanded).toEqual([]);
   });
 
-  it('a closed Quick chats fold still lists a quick chat that waits on you', () => {
+  it('IDX-1183: a quick chat that waits on you is in the Needs you group only, not in the (closed) Quick chats fold', () => {
     renderWithIdx(<Sidebar />, { state: { ...state, projects: { ...projects, c1: makeProject({ id: 'c1', name: 'Quick', kind: 'sandbox' }) }, sessions: { ...sessions, q: makeSession({ id: 'q', projectId: 'c1', title: 'Quick', status: 'needs_you' }) }, attention: [makeAttention({ sessionId: 'q', projectId: 'c1', kind: 'question', since: now })] } });
     expect(screen.getByRole('button', { name: /^No project/ })).toHaveAttribute('aria-expanded', 'false');
-    expect(document.querySelector('[data-quick-chat="c1"]')).not.toBeNull();
+    expect(document.querySelector('[data-quick-chat="c1"]')).toBeNull();
+    expect(within(screen.getByRole('region', { name: 'Needs you' })).getByText('Quick')).toBeInTheDocument();
   });
 
   it('IDX-564: opening a chat with no project changes no project fold (This project stays, expanded projects stay expanded)', async () => {

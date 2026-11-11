@@ -1,0 +1,83 @@
+import { FOCUS_NAV } from '#config';
+import { sidebarStop } from '../sidebar/roving';
+
+/**
+ * ticket 1183 (UX-59): F6 / Shift+F6 walk the window's areas, as Claude desktop does: the sidebar, the chat, the message box, the right panel.
+ * Each area lands on one place (the sidebar's one Tab stop, the transcript, the message box, the panel). An area that is not on screen is skipped.
+ */
+export const REGIONS = ['sidebar', 'chat', 'composer', 'panel'] as const;
+export type Region = (typeof REGIONS)[number];
+
+const root = (r: Region): HTMLElement | null => {
+  switch (r) {
+    case 'sidebar': return document.querySelector<HTMLElement>('nav[data-sidebar-edge]');
+    case 'chat': return document.querySelector<HTMLElement>('[data-transcript-scroller]');
+    case 'composer': return document.querySelector<HTMLElement>('textarea[aria-label="Message"]');
+    case 'panel': return document.querySelector<HTMLElement>('aside[aria-label="Panel"]');
+  }
+};
+
+/** Which area holds this element (the message box is inside the chat column, so it is tested first). */
+export function regionOf(el: Element | null): Region | null {
+  if (!el) return null;
+  for (const r of ['composer', 'sidebar', 'panel', 'chat'] as const) {
+    const box = root(r);
+    if (box && (box === el || box.contains(el))) return r;
+  }
+  // The rest of the chat column (header, find bar, the queue above the message box) counts as the chat.
+  return el.closest('main, [data-chat-root]') ? 'chat' : null;
+}
+
+/** Put focus in an area. Returns false when the area is not on screen. */
+export function focusRegion(r: Region): boolean {
+  const el = root(r);
+  if (!el || el.closest('[hidden], [inert]')) return false;
+  let target: HTMLElement | null = el;
+  if (r === 'sidebar') target = sidebarStop(el);
+  else if (r === 'panel') target = el.querySelector<HTMLElement>('[role="tab"][aria-selected="true"], button:not([disabled]), [tabindex="0"]') ?? el;
+  if (!target) return false;
+  if (target.tabIndex < 0 && !target.matches('button, a, input, textarea, select')) target.setAttribute('tabindex', '-1');
+  target.focus({ preventScroll: r === 'chat' });
+  return document.activeElement === target;
+}
+
+/** The next (+1) or previous (-1) area from where focus is; wraps. With focus nowhere (the page body) it starts from the sidebar / the message box. */
+export function stepRegion(dir: 1 | -1): Region | null {
+  const here = regionOf(document.activeElement);
+  const start = here ? REGIONS.indexOf(here) : dir === 1 ? -1 : 0;
+  for (let i = 1; i <= REGIONS.length; i++) {
+    const r = REGIONS[(start + dir * i + REGIONS.length * 2) % REGIONS.length]!;
+    if (focusRegion(r)) return r;
+  }
+  return null;
+}
+
+/**
+ * ticket 1183 (UX-61): going to a view with its key (Inbox, Projects, Activity) puts focus in that view, not on the sidebar row it left behind
+ * (the first card was about 15 Tabs away). Waits for the view to draw, then focuses its first control; a view with none keeps focus where it was.
+ */
+export function focusMainSoon(): void {
+  let tries = 0;
+  const go = () => {
+    const main = document.querySelector<HTMLElement>('main');
+    const target = main?.querySelector<HTMLElement>('[data-testid="inbox-row"] button:not([disabled]), [data-testid="inbox-col-needs"] button:not([disabled]), button:not([disabled]), a[href], input:not([disabled]), [tabindex="0"]');
+    if (target) { target.focus(); return; }
+    if (++tries < FOCUS_NAV.viewFocusFrames) requestAnimationFrame(go);
+  };
+  requestAnimationFrame(go);
+}
+
+/**
+ * ticket 1183 (UX-11, UX-62): opening a chat that waits on a request (from the Needs you group or the next-waiting key) puts focus on its card, so
+ * 1 / 2 / 3 answer it at once. Focus stayed on the sidebar row and the keys did nothing until a click in the transcript. Gives up quietly after
+ * about a second (a question or an error has no card; focus then stays where it was).
+ */
+export function focusWaitingCardSoon(): void {
+  let tries = 0;
+  const go = () => {
+    const card = document.querySelector<HTMLElement>('main [data-permission-card]');
+    if (card) { if (!card.hasAttribute('tabindex')) card.setAttribute('tabindex', '-1'); card.focus({ preventScroll: true }); return; }
+    if (++tries < FOCUS_NAV.cardFocusFrames) requestAnimationFrame(go);
+  };
+  requestAnimationFrame(go);
+}

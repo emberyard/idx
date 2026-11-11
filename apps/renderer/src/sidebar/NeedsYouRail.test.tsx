@@ -80,32 +80,27 @@ it('IDX-295: lists every chat that waits, in every project including the one in 
       ],
     },
   });
-  expect(screen.getByRole('button', { name: 'Dismiss Here' })).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Dismiss Elsewhere' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /^Dismiss/ })).toBeNull(); // IDX-1183 (UX-19): no x that changes nothing
   expect(screen.getByLabelText('2 need you')).toBeInTheDocument();
   expect(screen.getByTestId('needs-you-group')).toHaveAttribute('data-count', '2');
 });
 
-it('each item has a hover × that dismisses it (attention.dismiss) without opening the session', async () => {
+it('IDX-1183 (UX-19): a waiting chat has no Dismiss button: it stays listed until it is answered (the x changed nothing, the chat still waited)', async () => {
   const now = Date.now();
-  const { user, store, client } = renderWithIdx(<NeedsYouRail />, {
+  const { user, client } = renderWithIdx(<NeedsYouRail />, {
     state: {
       activeProjectId: null,
       projects: { p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo' }) },
-      sessions: { s1: makeSession({ id: 's1', projectId: 'p1', title: 'Ask me' }), s2: makeSession({ id: 's2', projectId: 'p1', title: 'Other' }) },
-      attention: [
-        makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'question', since: now }),
-        makeAttention({ sessionId: 's2', projectId: 'p1', kind: 'error', since: now }),
-      ],
+      sessions: { s1: makeSession({ id: 's1', projectId: 'p1', title: 'Ask me' }) },
+      attention: [makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'question', since: now })],
     },
   });
-  const x = screen.getByRole('button', { name: 'Dismiss Ask me' });
-  expect(x.closest('[data-row-trailing]')).toHaveClass('opacity-0'); // the kit Row's trailing slot fades in on hover or focus
-  await user.click(x);
-  expect(client.calls).toEqual([{ method: 'attention.dismiss', params: { sessionId: 's1' } }]);
-  expect(store.getState().attention.map((a) => a.sessionId)).toEqual(['s2']);
-  expect(store.getState().activeSessionByProject.p1).toBeUndefined();
-  expect(screen.queryByText('Ask me')).toBeNull();
+  expect(screen.queryByRole('button', { name: /Dismiss/ })).toBeNull();
+  const row = screen.getByRole('button', { name: /Ask me/ });
+  await user.hover(row);
+  expect(screen.queryByRole('button', { name: /Dismiss/ })).toBeNull();
+  expect(client.calls.some((c) => c.method === 'attention.dismiss')).toBe(false);
+  expect(screen.getByText('Ask me')).toBeInTheDocument();
 });
 
 it('IDX-295: a quick chat waiting on you is listed too, named "Quick chat" rather than by its title twice', () => {
@@ -158,11 +153,11 @@ it('IDX-1163: a stopped chat says so in the hover text and the accessible name; 
   expect(row).toHaveAccessibleName(expect.stringContaining('Stopped'));
   expect(row.querySelector('[data-stopped]')).toHaveTextContent('x');
   expect(row.querySelector('[data-preview]')).toBeNull();
-  expect(screen.getByRole('button', { name: 'Dismiss x' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Dismiss x' })).toBeNull();
 });
 
 it('ticket 591: each risk level shows its own glyph on the rail row, and no verdict keeps the plain approval shape', () => {
-  const cases = [['safe', 'approval-safe'], ['caution', 'approval'], ['serious', 'approval']] as const; // IDX-1183: a High-risk request is the amber triangle on a list row (red is failed); its card says High risk
+  const cases = [['safe', 'approval'], ['caution', 'approval'], ['serious', 'approval']] as const; // IDX-1183 (R2-24): one shape for one meaning: every approval is the filled triangle on a list row (red is failed); the card says the risk
   for (const [level, glyph] of cases) {
     const { unmount } = renderWithIdx(<NeedsYouRail />, {
       state: {
