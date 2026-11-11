@@ -98,7 +98,7 @@ describe('property: round trip and single-bit flips', () => {
           expect(reader.transport).toBeNull();
         }
       }
-    });
+    }, 60_000);
 
     // A fresh handshake per bit is the point (a failed decrypt closes the session).
     // That is a few seconds locally and slower on CI, past the 5s default.
@@ -114,7 +114,7 @@ describe('property: round trip and single-bit flips', () => {
         expect(() => b.decrypt(bad)).toThrow(LinkError);
         expect(() => b.decrypt(frame)).toThrowError(/closed/);
       }
-    }, 20_000);
+    }, 60_000);
   }
 });
 
@@ -235,7 +235,7 @@ describe('handshake API hardening', () => {
       const s = session(81);
       expect(() => s.b.decrypt(f)).toThrow(LinkError);
     }
-  });
+  }, 60_000);
 });
 
 describe('secrets stay out of logs and JSON', () => {

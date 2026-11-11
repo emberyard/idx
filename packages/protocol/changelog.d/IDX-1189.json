@@ -1,0 +1,7 @@
+{
+  "headline": "The release notes match what this build actually includes.",
+  "behind": [
+    "The 0.1.82 notes no longer describe the unused remote-link cryptography, which is not in this release.",
+    "A phone built for 0.1.81 still reads this host. Codex chats and the Codex account are sent in a shape that phone already understands."
+  ]
+}
