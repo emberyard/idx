@@ -182,6 +182,8 @@ export interface RpcMap {
   /** ticket 475: Cursor pre-flight (`--version` + `status`, never a login). */
   'cursor.check': { params: { ignoreSetting?: boolean; profileId?: string }; result: CursorCheck };
   'kimi.check': { params: { ignoreSetting?: boolean; profileId?: string }; result: CursorCheck };
+  /** The host method only; the Codex card comes with its own lane. */
+  'codex.check': { params: { ignoreSetting?: boolean; profileId?: string }; result: CursorCheck & { tooOld?: boolean } };
   'opencode.check': { params: { ignoreSetting?: boolean; profileId?: string }; result: CursorCheck };
   'opencode.providers': { params: Record<string, never>; result: { path: string; providers: Array<{ id: string; name: string; baseUrl: string; key: string; models: Array<{ id: string; name: string; context?: number }> }> } };
   'opencode.saveProvider': { params: { id: string; name: string; baseUrl: string; modelId: string; modelName?: string; context?: number; keyEnv?: string }; result: { ok: boolean; path?: string; error?: string } };
@@ -195,7 +197,7 @@ export interface RpcMap {
   /** One history page, oldest first; the cursor is the oldest loaded message (`beforeTs` + `beforeId`). */
   'session.messages': { params: { sessionId: string; beforeTs?: number; beforeId?: string; limit?: number }; result: { messages: Message[]; pendingPermissions: Permission[] } };
   'session.create': {
-    params: { projectId: string; profileId: string; kind: 'claude' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh'; permissionMode: PermissionMode; model?: string; chatOptions?: ChatOptions; meteredConsent?: boolean };
+    params: { projectId: string; profileId: string; kind: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh'; permissionMode: PermissionMode; model?: string; chatOptions?: ChatOptions; meteredConsent?: boolean };
     result: Session;
   };
   'session.send': {
