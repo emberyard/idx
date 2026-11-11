@@ -7,7 +7,7 @@ export type CompareMode = z.infer<typeof CompareMode>;
 
 /** One lane the person asks for: which CLI / account / model. Everything optional falls back to what a new chat in that project would use. */
 export const CompareLaneSpec = z.object({
-  kind: z.enum(['claude', 'gemini', 'grok', 'cursor', 'kimi', 'opencode']).optional(),
+  kind: z.enum(['claude', 'codex', 'gemini', 'grok', 'cursor', 'kimi', 'opencode']).optional(),
   profileId: z.string().min(1).optional(),
   model: z.string().min(1).optional(),
   meteredConsent: z.boolean().optional(),

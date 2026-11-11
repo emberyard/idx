@@ -1,5 +1,5 @@
 import { AGY_MODE, GEMINI_MODE } from '@idx/adapter-gemini'
-import { CLAUDE_TERMINAL_MODE, CURSOR_CLI, GROK_CLI, KIMI_CLI, OPENCODE_CLI, TERMINAL_START } from '@idx/protocol/config'
+import { CLAUDE_TERMINAL_MODE, CODEX_CLI, CURSOR_CLI, GROK_CLI, KIMI_CLI, OPENCODE_CLI, TERMINAL_START } from '@idx/protocol/config'
 import { buildClaudeLaunchCommand, buildExecLine, shellQuote } from '@idx/salvage-pty'
 import type { TerminalOpenParams } from '@idx/protocol'
 import type { HandoffTarget } from '../sessions/session-service.js'
@@ -86,6 +86,10 @@ export async function planLaunch(p: TerminalOpenParams, deps: LaunchDeps, termin
         const env = Object.entries(t.env ?? {}).map(([k, v]) => `${k}=${v}`)
         const line = env.length > 0 ? buildExecLine('/usr/bin/env', [...env, bin, ...args]) : buildExecLine(bin, args)
         return { cwd: t.cwd, profileId: t.profileId ?? p.profileId, launchLine: line, captureClaude: false }
+      }
+      // IDX-1167: a Codex chat resumes in Codex's own terminal (`codex resume <thread id>`); the chat's app-server was stopped first (one writer).
+      if (t.kind === 'codex') {
+        return { cwd: t.cwd, profileId: t.profileId ?? p.profileId, launchLine: buildExecLine(t.cliPath ?? CODEX_CLI.binaryNames[0]!, [...CODEX_CLI.resumeArgs(t.providerSessionId)]), captureClaude: false }
       }
       if (t.kind === 'opencode' || t.kind === 'kimi') {
         const spec = t.kind === 'opencode' ? OPENCODE_CLI : KIMI_CLI

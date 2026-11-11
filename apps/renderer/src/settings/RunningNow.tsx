@@ -8,7 +8,7 @@ import { Card, Row } from './parts';
 
 // ticket 712: the CLI names come from the one CLI_MARK table.
 const P = CLI_MARK.products;
-const AGENT: Record<RunningProcess['kind'], string> = { claude: P.claude, gemini: P.gemini, grok: P.grok, cursor: P.cursor, kimi: P.kimi, opencode: P.opencode, dsh: P.dsh, agy: P.antigravity, probe: 'Model list check', pty: 'Terminal', other: 'Process' };
+const AGENT: Record<RunningProcess['kind'], string> = { claude: P.claude, codex: P.codex, gemini: P.gemini, grok: P.grok, cursor: P.cursor, kimi: P.kimi, opencode: P.opencode, dsh: P.dsh, agy: P.antigravity, probe: 'Model list check', pty: 'Terminal', other: 'Process' };
 const gbWords = (n: number): string => (n >= UNITS.kb ** 3 ? `${Math.round(n / UNITS.kb ** 3)} GB` : formatBytes(n));
 const minutesLabel = (m: number): string => (m === 0 ? 'Never' : m < UNITS.minutesPerHour ? `${m} min` : `${m / UNITS.minutesPerHour} h`);
 
