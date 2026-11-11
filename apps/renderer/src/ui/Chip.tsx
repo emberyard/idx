@@ -46,6 +46,8 @@ export interface ChipProps {
   /** The accessible name when it must differ from the visible text ("All browser tabs" for "All tabs 5"). */
   ariaLabel?: string | undefined;
 }
+/** ticket 1164 (K6): contract props (`KIT.Chip.props`), typed against `ChipProps`. */
+export const CHIP_PROPS = ['ariaLabel', 'removeLabel'] as const satisfies readonly (keyof ChipProps)[];
 export function Chip({ variant = 'filter', size = 'md', label, icon, selected = false, disabled = false, onClick, onRemove, removeLabel, tone = 'quiet', haspopup = 'listbox', expanded, className, testId, ariaLabel }: ChipProps) {
   const data = { 'data-kit': 'chip', 'data-variant': variant, 'data-size': size, 'data-testid': testId } as const;
   if (variant === 'status' || variant === 'risk') {

@@ -1,7 +1,7 @@
 import { ACCOUNTS } from '#config';
 import { Bell, Folder, GitBranch, Plus, Settings, Trash2 } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { Badge, Button, Card, Check, Chip, DropdownMenu, EmptyState, Field, IconButton, Input, Kbd, Listbox, Loader, Meter, Notice, Popover, Row, SearchField, Segmented, Select, SegmentedMeter, Skeleton, SkeletonList, SortTh, StatusGlyph, Switch, Table, Tabs, Td, Textarea, Th, Tooltip, Tr } from '..';
+import { Badge, Button, Card, Check, Chip, DropdownMenu, EmptyState, Field, FoldChevron, FoldHeader, FoldToggle, IconButton, Input, Kbd, KIT_PROPS, Listbox, Loader, Meter, Notice, Popover, Radio, RadioGroup, Row, SearchField, Segmented, Select, SegmentedMeter, Skeleton, SkeletonList, SortTh, StatusGlyph, Switch, Table, Tabs, Td, Textarea, TextLink, Th, Tooltip, Tr, useFold } from '..';
 import { Dialog } from '../Dialog';
 import { DialogFooter } from '../DialogFooter';
 import { ToastViewport, toast } from '../Toast';
@@ -138,6 +138,12 @@ function Toggles() {
           <Cell label="disabled"><Check aria-label="Tick" defaultChecked={o === 'on'} disabled /></Cell>
         </Line>
       ))}
+      {(['off', 'on'] as const).map((o) => (
+        <Line key={o} name={`Radio ${o}`}>
+          {([['rest', undefined], ['hover', 'hover'], ['pressed', 'active'], ['focus', 'focus-visible']] as const).map(([s, f]) => <Cell key={s} label={s} force={f}><Radio aria-label="Pick" name={`sheet-${o}-${s}`} defaultChecked={o === 'on'} /></Cell>)}
+          <Cell label="disabled"><Radio aria-label="Pick" name={`sheet-${o}-off`} defaultChecked={o === 'on'} disabled /></Cell>
+        </Line>
+      ))}
       <Line name="Segmented">
         {(['sm', 'xs'] as const).map((s) => <Cell key={s} label={s}><Segmented label="Mode" size={s} value="b" onValueChange={noop} options={[{ value: 'a', label: 'Ask' }, { value: 'b', label: 'Accept edits' }, { value: 'c', label: 'Plan' }, { value: 'd', label: 'Bypass', disabled: true }]} /></Cell>)}
         <Cell label="hover" force="hover"><Segmented label="Mode" value="a" onValueChange={noop} options={[{ value: 'a', label: 'Ask' }, { value: 'b', label: 'Plan' }]} /></Cell>
@@ -225,13 +231,58 @@ function Indicators() {
   );
 }
 
+function FoldPartsStates() {
+  const closed = useFold(null, false);
+  const open = useFold(null, true);
+  return (
+    <>
+      <Line name="FoldToggle">
+        {([['rest', undefined], ['hover', 'hover'], ['focus', 'focus-visible']] as const).map(([st, f]) => <Cell key={st} label={st} force={f}><FoldToggle open={false} onToggle={noop}>More</FoldToggle></Cell>)}
+        <Cell label="open"><FoldToggle open onToggle={noop}>Tools (3)</FoldToggle></Cell>
+      </Line>
+      <Line name="FoldHeader">
+        {([['rest', undefined], ['hover', 'hover'], ['focus', 'focus-visible']] as const).map(([st, f]) => <Cell key={st} label={st} force={f}><div className="w-56"><FoldHeader fold={closed}><FoldChevron open={false} />Licences</FoldHeader></div></Cell>)}
+        <Cell label="open"><div className="w-56"><FoldHeader fold={open}><FoldChevron open />Licences</FoldHeader></div></Cell>
+      </Line>
+    </>
+  );
+}
+function Parts() {
+  return (
+    <Block title="Radio group, Row parts, Chip names, TextLink, Fold parts" note="added after the first kit sheet: now in the contract">
+      <Line name="RadioGroup">
+        <Cell label="vertical"><RadioGroup label="Account">{['Claude · work', 'Codex · personal', 'Gemini · spare'].map((n, i) => <label key={n} className="flex items-center gap-2 type-ui"><Radio value={n} defaultChecked={i === 0} disabled={i === 2} /><span>{n}</span></label>)}</RadioGroup></Cell>
+        <Cell label="horizontal"><RadioGroup label="Where" orientation="horizontal">{['This chat', 'All chats'].map((n, i) => <label key={n} className="flex items-center gap-2 type-ui"><Radio value={n} defaultChecked={i === 0} /><span>{n}</span></label>)}</RadioGroup></Cell>
+      </Line>
+      <Line name="Row parts">
+        <Cell label="titleFull, titleData, rootProps"><div className="w-64"><Row title="Release notes for Nov…" titleFull="Release notes for November" titleData={{ 'data-chat-title': 'c1' }} rootProps={{ 'data-chat-row': 'c1' }} leading={<Folder />} meta="2m" onClick={noop} /></div></Cell>
+        <Cell label="children, on its own line"><div className="w-64"><Row title="Run the cart tests" leading={<GitBranch />} meta="12m" onClick={noop}><div className="pl-6 type-meta text-muted-foreground">2 sub-agents running</div></Row></div></Cell>
+      </Line>
+      <Line name="Chip names">
+        <Cell label="ariaLabel"><Chip variant="value" label="All tabs 5" ariaLabel="All browser tabs" /></Cell>
+        <Cell label="removeLabel"><Chip variant="removable" label="src/app" removeLabel="Remove folder src/app" onRemove={noop} /></Cell>
+      </Line>
+      <Line name="TextLink">
+        {([['rest', undefined], ['hover', 'hover'], ['focus', 'focus-visible']] as const).map(([st, f]) => <Cell key={st} label={st} force={f}><span className="type-ui text-foreground">Not what you wanted? <TextLink>Use these</TextLink></span></Cell>)}
+        <Cell label="inherit"><span className="type-ui text-foreground">Signed in. <TextLink tone="inherit">Sign out</TextLink></span></Cell>
+        <Cell label="disabled"><span className="type-ui text-foreground">Unavailable. <TextLink disabled>Retry</TextLink></span></Cell>
+      </Line>
+      <FoldPartsStates />
+      <Line name="testId">
+        <Cell label="Tabs, Meter, Select: data-testid"><div className="flex items-center gap-3"><Tabs label="View" value="a" onValueChange={noop} items={[{ value: 'a', label: 'Chat', testId: 'tab-chat' }]} /><div className="w-24"><Meter value={FINE} label="Weekly" testId="meter-weekly" /></div><div className="w-32"><Select label="Branch" value="main" onValueChange={noop} options={[{ id: 'main', label: 'main' }]} emptyText="None" testId="select-branch" /></div></div></Cell>
+      </Line>
+      <div className="type-meta text-muted-foreground" data-kit-props>{Object.entries(KIT_PROPS).map(([n, p]) => `${n}: ${(p ?? []).join(', ')}`).join('  |  ')}</div>
+    </Block>
+  );
+}
+
 /** The inline components: everything that sits in a page. */
 export function KitSheet() {
   return (
     <div data-kit-sheet className="flex min-h-screen flex-col gap-4 bg-background p-6 text-foreground">
       <header className="flex items-baseline gap-4"><h1 className="page-title">Kit sheet</h1><span className="type-meta text-muted-foreground">Every component, variant, size and state. Test page, not shipped.</span></header>
       <div className="grid grid-cols-2 items-start gap-4">
-        <div className="flex min-w-0 flex-col gap-4"><ButtonStates /><IconButtons /><Toggles /></div>
+        <div className="flex min-w-0 flex-col gap-4"><ButtonStates /><IconButtons /><Toggles /><Parts /></div>
         <div className="flex min-w-0 flex-col gap-4"><Fields /><Rows /><Containers /><Indicators /></div>
       </div>
     </div>
