@@ -104,7 +104,8 @@ export class GitService {
         const accepted = new Set(marks.filter((m) => m.path === e.path && m.hunkHash !== undefined).map((m) => m.hunkHash));
         unreviewed = hunkHashes(diffs.get(e.path)!).filter((h) => !accepted.has(h)).length;
       }
-      return { path: e.path, status: statusWord(e.kind), add: n.add, del: n.del, fromChat: chatFiles.has(e.path), untracked: e.kind === 'untracked', unreviewed };
+      const accepted = wholeFile ? 1 : new Set(marks.filter((m) => m.path === e.path && m.hunkHash !== undefined).map((m) => m.hunkHash)).size;
+      return { path: e.path, status: statusWord(e.kind), add: n.add, del: n.del, fromChat: chatFiles.has(e.path), untracked: e.kind === 'untracked', unreviewed, accepted };
     });
     const secrets = await this.scan(repo, entries, files.map((f) => f.path)).catch((e: unknown) => {
       throw conflict(SHIP_HOST.copy.scanFailed(e instanceof Error ? e.message : 'unknown'));

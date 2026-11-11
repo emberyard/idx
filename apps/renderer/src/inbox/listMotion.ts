@@ -26,16 +26,31 @@ export function useArrivals(keys: readonly string[]): ReadonlySet<string> {
 
 const reduced = (): boolean => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+/** Where each row (a direct child with `data-session`) is, relative to the list's own top (so scrolling is not a move). */
+function measureTops(list: HTMLElement): Map<string, number> {
+  const base = list.getBoundingClientRect().top;
+  return new Map([...list.children].filter((c): c is HTMLElement => c instanceof HTMLElement && c.dataset.session !== undefined).map((r) => [r.dataset.session!, r.getBoundingClientRect().top - base]));
+}
+
 /** Rows are the direct children of `ref` that carry `data-session`; `shapeKey` changes whenever the set or the order of rows or their heights can have changed. */
 export function useListFlip(ref: RefObject<HTMLElement | null>, shapeKey: string): void {
   const tops = useRef(new Map<string, number>());
   const lastKey = useRef(shapeKey);
+  // A row that grows or shrinks by itself (a card opening its confirm, an answer line) moves the rows below it without a commit of this list. Their places are
+  // read again whenever the list's own size changes, so the slide that follows a later change starts from where the rows really were, not from where they were
+  // when the list last changed shape (it used to replay a move that had already happened).
+  useLayoutEffect(() => {
+    const list = ref.current;
+    if (!list || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => { tops.current = measureTops(list); });
+    ro.observe(list);
+    return () => ro.disconnect();
+  }, [ref, shapeKey]); // the list may mount after the first commit (nothing waiting yet), so it is looked for again whenever its rows change
   useLayoutEffect(() => {
     const list = ref.current;
     if (!list) return;
-    const base = list.getBoundingClientRect().top;
     const rows = [...list.children].filter((c): c is HTMLElement => c instanceof HTMLElement && c.dataset.session !== undefined);
-    const now = new Map(rows.map((r) => [r.dataset.session!, r.getBoundingClientRect().top - base]));
+    const now = measureTops(list);
     const before = tops.current;
     const moved = lastKey.current !== shapeKey;
     lastKey.current = shapeKey;

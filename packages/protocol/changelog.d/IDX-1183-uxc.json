@@ -1,0 +1,10 @@
+{
+  "headline": "Answered cards stay put, number keys act on the card you selected, Review opens a diff with content.",
+  "fixed": [
+    "In the Inbox an answered card keeps the height it had and its place while the pointer is in the list, so the next card no longer slides under your click.",
+    "In the Inbox the arrow keys select a card and 1, 2 and 3 answer that card, even when focus was on another button of the page; the key hints show on the selected card.",
+    "Review opens \"Since last commit\" with its files, and says why, when the turn has no line-by-line view. A file that is new only offers Delete file, not a per-change Revert that failed.",
+    "Accept now stages a change: the turn-end card counts what you accepted and the commit sheet starts from those files. After a partial commit the card marks the committed files and says how many were not committed.",
+    "The button that remembers an answer for this chat now says so on the button. The pull request description no longer opens by repeating its title."
+  ]
+}

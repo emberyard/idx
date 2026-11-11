@@ -402,7 +402,8 @@ export function alwaysLabel(s: AlwaysScope): string {
   if (s.kind === 'tool') return c.alwaysTool(s.tool);
   const cut = (x: string): string => (x.length > APPROVAL_CARD.alwaysPatternChars ? `${x.slice(0, APPROVAL_CARD.alwaysPatternChars - 1)}…` : x);
   const shown = s.patterns.slice(0, APPROVAL_CARD.alwaysShown).map(cut).join(' · ');
-  return c.alwaysPatterns(shown, Math.max(0, s.patterns.length - APPROVAL_CARD.alwaysShown));
+  const more = Math.max(0, s.patterns.length - APPROVAL_CARD.alwaysShown);
+  return s.kind === 'patterns' ? c.chatPatterns(shown, more) : c.alwaysPatterns(shown, more);
 }
 
 /**

@@ -60,7 +60,10 @@ export function SheetShell({ children, testid = 'commit-sheet', label = SHIP_UI.
 
 function SheetBody({ sessionId, plan }: { sessionId: string; plan: CommitPlan }) {
   const client = useClient();
-  const initial = useMemo(() => new Set(plan.files.filter((f) => f.fromChat).map((f) => f.path)), [plan.files]);
+  const chatSet = useMemo(() => new Set(plan.files.filter((f) => f.fromChat).map((f) => f.path)), [plan.files]);
+  // Accept stages: once anything was accepted in the Changes view, the sheet starts from the files with something accepted (this chat's files only).
+  const acceptedSet = useMemo(() => new Set(plan.files.filter((f) => f.fromChat && (f.accepted ?? 0) > 0).map((f) => f.path)), [plan.files]);
+  const initial = acceptedSet.size > 0 ? acceptedSet : chatSet;
   const [ticked, setTicked] = useState<ReadonlySet<string>>(initial);
   const protectedBranch = plan.branch.protected;
   const suggested = plan.branch.suggested !== '' ? plan.branch.suggested : `${REVIEW.chatCopyBranchPrefix}${branchSlug(plan.draft.subject) || 'changes'}`;
@@ -101,7 +104,7 @@ function SheetBody({ sessionId, plan }: { sessionId: string; plan: CommitPlan })
       if (isPlanRefusal(m)) replan(sessionId, m);
       throw e;
     }
-    setCommitted(sessionId, { sha: r.sha, branch: r.branch });
+    setCommitted(sessionId, { sha: r.sha, branch: r.branch }, chosen.map((f) => f.path));
     toast({ title: SHIP_UI.committedToast(r.sha.slice(0, 7), r.branch), tone: 'success' });
   };
   const describe = (e: unknown): string => {
@@ -141,7 +144,8 @@ function SheetBody({ sessionId, plan }: { sessionId: string; plan: CommitPlan })
           <span>{SHIP_UI.files}</span>
           <span className="flex gap-3">
             <Button variant="quiet" size="sm" data-testid="commit-tick-all"  onClick={() => setTicked(new Set(plan.files.map((f) => f.path)))}>{S.tickAll}</Button>
-            <Button variant="quiet" size="sm" data-testid="commit-tick-chat"  onClick={() => setTicked(new Set(initial))}>{S.onlyThisChat}</Button>
+            {acceptedSet.size > 0 ? <Button variant="quiet" size="sm" data-testid="commit-tick-accepted" onClick={() => setTicked(new Set(acceptedSet))}>{S.onlyAccepted(acceptedSet.size)}</Button> : null}
+            <Button variant="quiet" size="sm" data-testid="commit-tick-chat"  onClick={() => setTicked(new Set(chatSet))}>{S.onlyThisChat}</Button>
           </span>
         </div>
         {plan.files.length === 0 ? <p data-testid="commit-nothing" className="text-sm text-muted-foreground">{REVIEW.copy.nothingToCommit}</p> : (

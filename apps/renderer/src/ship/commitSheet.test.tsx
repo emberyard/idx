@@ -77,6 +77,34 @@ describe('Commit sheet (spec 5.1)', () => {
     expect(getShipUi('s1').committed).toEqual({ sha: 'a1b2c3d4e5f6a7b8', branch: 'idx/abc123def456' });
   });
 
+  // These two use their own chat ids: the sheet shares one in-flight plan per chat.
+  function mountOwn(sid: string, files: ReturnType<typeof plan>['files']) {
+    const commit = vi.fn((_p: unknown) => ({ sha: 'a1b2c3d4e5f6a7b8', branch: 'idx/abc123def456' }));
+    const client = createFakeHost({ 'git.commitPlan': () => plan({ files }), 'git.commit': commit });
+    openSheet(sid, 'commit');
+    return { ...renderWithIdx(<CommitSheet sessionId={sid} />, { client }), commit };
+  }
+  it('IDX-1183 UX-44: Accept stages: once anything was accepted, the sheet starts from the accepted files only, and the commit remembers which files it took', async () => {
+    const { commit } = mountOwn('s7', plan().files.map((f) => (f.path === 'README.md' ? { ...f, accepted: 2 } : f)));
+    await screen.findByTestId('commit-files');
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(tick('README.md').checked).toBe(true);
+    expect(tick('src/sort.py').checked).toBe(false); // this chat's file, but nothing in it was accepted
+    expect(screen.getByTestId('commit-tick-accepted')).toHaveTextContent('Only accepted (1)');
+    await tap(answer());
+    expect((commit.mock.calls[0]![0] as { paths: string[] }).paths).toEqual(['README.md']);
+    expect(getShipUi('s7').committedPaths).toEqual(['README.md']);
+  });
+
+  it('with nothing accepted the sheet starts from the files this chat changed, as before', async () => {
+    mountOwn('s8', plan().files.map((f) => ({ ...f, accepted: 0 })));
+    await screen.findByTestId('commit-files');
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(tick('src/sort.py').checked).toBe(true);
+    expect(tick('README.md').checked).toBe(true);
+    expect(screen.queryByTestId('commit-tick-accepted')).toBeNull();
+  });
+
   it('the commit button is disabled with no ticks, and with no subject (negative)', async () => {
     const { commit } = mount();
     await screen.findByTestId('commit-files');
