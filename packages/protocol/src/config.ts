@@ -2421,6 +2421,8 @@ export const LAYOUT = {
   /** ticket 1183: the chat header's chips yield in order as it narrows, so the title keeps its room: the check words beside the PR number go below this header width (px), the area chips below the next, every chip below `headerPhoneLabelMinWidth`. */
   headerChipWordsMinWidth: 1100,
   headerAreaChipsMinWidth: 1000,
+  /** ticket 1183: the branch badge in the chat header shows from this header width (px); the pull request chip, the more useful of the two, from `headerPhoneLabelMinWidth`. */
+  headerBranchMinWidth: 900,
   /** IDX-218: a command palette footer shows Move, Open and Close always, and each of these hints from this width up (it wrapped them). */
   paletteFooter: { newWindow: 380, more: 540, bringHere: 640 },
   /** IDX-790: the palette list grows to this share of the window so Commands are not stuck under the fold. */
