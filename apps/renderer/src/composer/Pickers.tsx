@@ -14,7 +14,7 @@ import { useSwitchFlow } from '../accounts/SwitchAccount';
 import { switchTargets } from '../accounts/limit';
 import { cn } from '../lib/cn';
 import { relativeAge } from '../lib/format';
-import { useActions, useIdx, useIdxStore } from '../store/context';
+import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { bypassConfirmed, confirmBypass, resolveMode } from '../store/modes';
 import { useClaudeDefaults } from '../store/claudeDefaults';
 import { usePrefs } from '../theme/prefs';
@@ -340,7 +340,22 @@ export function CliPicker({ compact = false, terminalStart = false, hideWhenFixe
     actions.setDraftProfile(p.id);
   };
   const entries: MenuEntry[] = [];
-  const notSetUp = useCliReadiness((r) => r.notSetUp);
+  const storeNotSetUp = useCliReadiness((r) => r.notSetUp);
+  // ticket 1183 (UX-03): a chat or project page never ran the New chat page's checks, so it offered CLIs that are not installed as if they worked.
+  // When the menu opens, ask the host which of the other CLIs it cannot find; those join the not-ready ones, in their own group.
+  const client = useClient();
+  const [missing, setMissing] = useState<readonly string[]>([]);
+  const providersKey = locked ? '' : [...new Set(profiles.map((p) => kindInfo(p).agent))].filter((a) => a !== current?.provider && ['gemini', 'grok', 'cursor', 'opencode'].includes(a)).join(',');
+  const checkMissing = () => {
+    if (providersKey === '') return;
+    const one = (a: string): Promise<string | null> => {
+      const done = (r: { found?: boolean } | undefined): string | null => (r?.found === false ? a : null);
+      const call = a === 'gemini' ? client.call('gemini.check', {}) : a === 'grok' ? client.call('grok.check', {}) : a === 'cursor' ? client.call('cursor.check', {}) : client.call('opencode.check', {});
+      return call.then(done, () => null);
+    };
+    void Promise.all(providersKey.split(',').map(one)).then((list) => setMissing(list.filter((x): x is string => x !== null)));
+  };
+  const notSetUp = useMemo(() => [...new Set([...storeNotSetUp, ...missing])], [storeNotSetUp, missing]);
   const defaultHere = usePrefs((s) => (projectId ? s.defaultAccountByProject[projectId] : undefined));
   const flow = useSwitchFlow(chatId);
   const canSwitch = locked && switchTargets(profiles, current).length > 0;
@@ -353,7 +368,7 @@ export function CliPicker({ compact = false, terminalStart = false, hideWhenFixe
       entries.push({ kind: 'item', id: p.id, label: p.label, description: detail(p), onSelect: () => flow.ask(p) });
     }
   } else {
-    const later: Array<{ provider: AgentChoice; name: string; list: Profile[] }> = [];
+    const later: Array<{ provider: AgentChoice; name: string; list: Profile[]; missing: boolean }> = [];
     for (const provider of ['claude', 'gemini', 'antigravity', 'grok', 'cursor', 'kimi', 'opencode', 'dsh'] as const) {
       const list = profiles.filter((p) => kindInfo(p).agent === provider);
       // DeepSeek Harness (preview) is in the profile list only while its Settings switch is on, so no check is needed here.
@@ -363,7 +378,7 @@ export function CliPicker({ compact = false, terminalStart = false, hideWhenFixe
       // One account: the row is the CLI itself. Several: the CLI is a heading and each account a row under it.
       if (list.length > 1) entries.push({ kind: 'label', id: `head-${provider}`, label: name, glyph: <BrandIcon id={provider} size="icon-sm" /> });
       // ticket 1183 (UX-03): a CLI that is not ready is not a choice: it goes to its own group below, where a row opens setup.
-      if ((notSetUp as readonly string[]).includes(provider) && !list.some((p) => p.id === current?.id)) { later.push({ provider, name, list }); continue; }
+      if ((notSetUp as readonly string[]).includes(provider) && !list.some((p) => p.id === current?.id)) { later.push({ provider, name, list, missing: missing.includes(provider) }); continue; }
       for (const p of list) {
         const rest = [
           p.label !== name && list.length === 1 ? p.label : null,
@@ -383,9 +398,10 @@ export function CliPicker({ compact = false, terminalStart = false, hideWhenFixe
     const openSetUp = () => (projectId ? actions.openSettings('profiles') : useCliReadiness.getState().requestCards());
     if (later.length > 0 && !terminalStart) {
       entries.push({ kind: 'separator', id: 'not-ready-sep' });
-      entries.push({ kind: 'label', id: 'not-ready', label: CLI_READINESS.notSetUpGroup });
+      const allMissing = later.every((g) => g.missing);
+      entries.push({ kind: 'label', id: 'not-ready', label: allMissing ? CLI_READINESS.notInstalledGroup : CLI_READINESS.notSetUpGroup });
       for (const g of later) {
-        entries.push({ kind: 'item', id: `not-ready:${g.provider}`, label: g.name, glyph: <BrandIcon id={g.provider} size="icon-sm" />, description: CLI_READINESS.notSetUpRowHint(g.name), onSelect: openSetUp });
+        entries.push({ kind: 'item', id: `not-ready:${g.provider}`, label: g.name, glyph: <BrandIcon id={g.provider} size="icon-sm" />, description: g.missing ? CLI_READINESS.notInstalledRowHint(g.name) : CLI_READINESS.notSetUpRowHint(g.name), onSelect: openSetUp });
       }
     }
     // ticket 1162: the "Not set up" line left the New chat page; it is here and in Settings ▸ Accounts.
@@ -415,7 +431,7 @@ export function CliPicker({ compact = false, terminalStart = false, hideWhenFixe
   const title = `${cliName}${accountBit ? ` (${accountBit})` : ''}${agyNote}${metered ? ` (${ACCOUNTS.copy.meteredBadge.toLowerCase()})` : ''}${locked ? `. ${CLI_CHIP.fixed(cliName)} ${canSwitch ? CLI_CHIP.fixedMovable : CLI_CHIP.fixedNoAccounts}` : ''}`;
   return (
     <>
-      <DropdownMenu label={CLI_CHIP.menuLabel} side="top" entries={entries}
+      <DropdownMenu label={CLI_CHIP.menuLabel} side="top" entries={entries} onOpenChange={(o) => { if (o) checkMissing(); }}
         trigger={(p) => (
           <Button {...p} disabled={locked && !canSwitch} title={title}
             aria-label={`${CLI_CHIP.ariaPrefix}: ${label}`} variant="ghost" data-picker="profile" data-cli={cli} data-metered={metered || undefined} data-locked={locked || undefined}

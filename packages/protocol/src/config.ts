@@ -6712,6 +6712,9 @@ export const CLI_READINESS = {
   /** IDX-1183 (UX-03): the picker's own group for them: a row there opens setup, it never picks a CLI that cannot run. */
   notSetUpGroup: 'Not set up',
   notSetUpRowHint: (name: string): string => `${name} cannot run yet. Set up…`,
+  /** IDX-1183 (UX-03): a CLI the host could not find at all: its own group, and the row says how to get it. */
+  notInstalledGroup: 'Not installed',
+  notInstalledRowHint: (name: string): string => `${name} is not installed. Install…`,
   signedInRetry: 'I signed in, try again',
   accountDetail: {
     grokSignedOut: 'Run `grok` once in a terminal to sign in',
