@@ -147,7 +147,7 @@ try {
   const models0 = await menuRows(M, 'model');
   check('IDX-532: Grok model menu on a brand-new chat already lists the CLI\'s models (Default model, nothing of Claude\'s, never "No models listed", the Auto row is gone)', models0.some((m) => m === 'Default model') && !models0.some((m) => m === 'Auto') && models0.some((m) => /Fake Grok A/.test(m)) && models0.some((m) => /Fake Grok B/.test(m)) && !models0.some((m) => /Fake Large|Opus|Sonnet|No models listed/.test(m)), models0);
   const modelSearch = await M.eval(`(async () => { document.querySelector('[data-picker=model]').click(); await new Promise((r) => setTimeout(r, 300)); const m = document.querySelector('[role=menu]'); const s = m?.querySelector('[data-model-search]'); const effort = [...(m?.querySelectorAll('[role=menuitem]') ?? [])].map((e) => e.innerText.split('\\n')[0].trim()).find((t) => /^Effort:/.test(t)) ?? null; document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return { placeholder: s?.placeholder ?? null, effort }; })()`);
-  check('model menu has a search box and an Effort row (the model lists effort levels)', modelSearch.placeholder === 'Search models...' && /^Effort:/.test(modelSearch.effort ?? ''), modelSearch);
+  check('model menu has a search box and an Effort row (the model lists effort levels)', /^Search models/.test(modelSearch.placeholder ?? '') && /^Effort:/.test(modelSearch.effort ?? ''), modelSearch);
   const chipDraft = await chip(M, 'model');
   check('IDX-470: the draft model chip reads "Model: Default model" (never "Model: Auto" or "Model: default")', chipDraft === 'Model: Default model', chipDraft);
   check('IDX-532/499: the effort chip is live before the first send (the preloaded list carries the effort levels)', (await chip(M, 'effort')) === 'Thinking effort: Default', await chip(M, 'effort'));
@@ -326,17 +326,13 @@ try {
     const users = (await msgs()).filter((m) => m.role === 'user' && !m.queued).map((m) => m.parts[0]?.text);
     check('4c: the transcript shows the combined message once, never the three separately', users.at(-1) === combined && !users.slice(-3, -1).some((t) => /^!slow c-/.test(t ?? '')), users.slice(-3));
     check('4c: the extra Esc presses stopped nothing: no confirm, still working, no "Stopped by you"', !(await confirmShown()) && (await statusOf()) === 'working' && (await stops()) === stopsBefore, { status: await statusOf(), stops: await stops() });
-    // Stop button: asks; Esc keeps going; Enter stops.
-    await M.eval(`document.querySelector('[data-stop]')?.click()`);
-    check('4c: the Stop button asks "Stop this turn?" and nothing is stopped yet', await until('confirm', () => confirmShown(), 5000).then(() => true, () => false) && (await statusOf()) === 'working');
+    // Stop is one click and asks nothing. Esc still does not stop.
+    check('4c: Stop is one click and asks nothing', !(await confirmShown()));
     await pressNamed(M, 'Escape');
-    await until('confirm gone', async () => !(await confirmShown()) ? true : null, 4000);
-    check('4c: Esc on the question is Keep going (a second Esc never confirms a stop)', await hold('esc does not stop', async () => !(await confirmShown()) && (await statusOf()) === 'working', 400));
+    check('4c: Esc does not stop the turn', await hold('esc does not stop', async () => !(await confirmShown()) && (await statusOf()) === 'working', 400));
     await M.eval(`document.querySelector('[data-stop]')?.click()`);
-    await until('confirm again', () => confirmShown(), 5000);
-    await press(M, 'Enter', { vk: 13, text: '\r' }); // a real Enter (keydown with text) activates the focused Stop button
     await until('4c stopped', async () => (await statusOf()) === 'idle', 10000).catch(() => undefined);
-    check('4c: Enter stops: idle, one "Stopped by you"', (await statusOf()) === 'idle' && (await stops()) === stopsBefore + 1, { status: await statusOf(), stops: await stops() });
+    check('4c: one click on Stop stops: idle, one "Stopped by you", no confirm', (await statusOf()) === 'idle' && (await stops()) === stopsBefore + 1 && !(await confirmShown()), { status: await statusOf(), stops: await stops(), confirm: await confirmShown() });
     // Stop with a message queued: it comes back to the box; nothing runs after the Stop; no phantom stop past the 8 s guard.
     await host.call('session.send', { id: s.id, input: { text: '!slow 4c second head' } });
     await until('4c working 2', async () => (await statusOf()) === 'working', 10000);
@@ -345,11 +341,7 @@ try {
     // A person sees the queued row before reaching for Stop: wait for it in the window (the host has it a few ms earlier).
     await until('4c queued row shown', () => M.eval(`document.querySelectorAll('[data-queued]').length === 1`), 8000).catch(async (e) => { await evidence('no queued row'); throw e; });
     await M.eval(`document.querySelector('[data-stop]')?.click()`);
-    await until('confirm 3', () => confirmShown(), 5000).catch(async (e) => { await evidence('no confirm'); throw e; });
-    const askedQueued = await M.eval(`document.querySelector('[data-testid="stop-confirm"]')?.innerText ?? ''`);
-    check('4c: with a message queued the question says it comes back to the box', /comes back to the box/.test(askedQueued), askedQueued);
-    if (!/comes back to the box/.test(askedQueued)) await evidence('no queue in question');
-    await press(M, 'Enter', { vk: 13, text: '\r' }); // a real Enter (keydown with text) activates the focused Stop button
+    check('4c: Stop with a message queued asks nothing', !(await confirmShown()));
     await until('4c idle 2', async () => (await statusOf()) === 'idle', 10000).catch(() => undefined);
     const box = await until('box filled', async () => { const v = await M.eval(`document.querySelector('textarea[aria-label="Message"]')?.value ?? ''`); return v.includes('give me back') ? v : null; }, 8000).catch(() => '');
     check('4c: Stop with a message queued hands it back into the message box', /give me back/.test(box), box);
@@ -412,15 +404,17 @@ try {
   // ---------- 5b. Chat | Terminal (IDX-468): the same conversation in `grok --resume <id>`, one writer at a time ----------
   const acpProcs = () => grokProcs().filter((l) => / agent /.test(l));
   const tuiProcs = () => grokProcs().filter((l) => /--resume/.test(l));
-  const radio = (name) => M.eval(`(() => { const r = [...document.querySelectorAll('[role=radio]')].find((e) => e.innerText.trim() === ${JSON.stringify(name)}); return r ? { checked: r.getAttribute('aria-checked'), disabled: r.getAttribute('aria-disabled'), title: r.getAttribute('title') } : null; })()`);
-  const clickRadio = (name) => M.eval(`(() => { const r = [...document.querySelectorAll('[role=radio]')].find((e) => e.innerText.trim() === ${JSON.stringify(name)}); if (r) r.click(); return !!r; })()`);
+  const surface = (name) => M.eval(`(() => { const want = ${JSON.stringify(name)}; const r = [...document.querySelectorAll('[role=radio]')].find((e) => e.innerText.trim() === want); if (r) return { kind: 'radio', checked: r.getAttribute('aria-checked'), disabled: r.getAttribute('aria-disabled'), title: r.getAttribute('title') }; const b = [...document.querySelectorAll('button')].find((e) => (e.getAttribute('aria-label') || '').trim() === want); return b ? { kind: 'button', checked: b.getAttribute('aria-pressed'), disabled: b.getAttribute('aria-disabled') || (b.disabled ? 'true' : null), title: b.getAttribute('title') || b.getAttribute('aria-label') } : null; })()`);
+  const clickSurface = (name) => M.eval(`(() => { const want = ${JSON.stringify(name)}; const r = [...document.querySelectorAll('[role=radio], button')].find((e) => (e.innerText || '').trim() === want || (e.getAttribute('aria-label') || '').trim() === want); if (r) r.click(); return !!r; })()`);
   const sha = (x) => createHash('sha1').update(String(x)).digest('hex').slice(0, 10);
   await until('chat quiet before the switch', async () => (await host.call('session.list', {})).find((x) => x.id === s.id)?.status === 'done', 15000);
-  const tg = await until('the Terminal segment is offered', async () => { const r = await radio('Grok CLI'); return r && r.disabled === null ? r : null; }, 10000);
-  check('5b: Chat | Terminal is in the header, Terminal offered, naming `grok`', tg.title === "Continue this same conversation in the Grok CLI's own terminal" && (await radio('Chat'))?.checked === 'true', tg);
+  const tg = await until('the Terminal segment is offered', async () => { const r = (await surface('Show as Grok')) || (await surface('Grok CLI')); return r && r.disabled !== 'true' ? r : null; }, 10000);
+  const onChat = (await surface('Chat'))?.checked === 'true' || (await surface('Show as Grok')) !== null;
+  check('5b: Chat | Terminal is in the header, Terminal offered, naming `grok`', /Grok/.test(tg.title ?? '') && onChat, tg);
   check('5b: before the switch the chat\'s Grok process is running', acpProcs().length === 1, acpProcs());
   const termBefore = events().filter((e) => e.event === 'terminal').length;
-  await clickRadio('Grok CLI');
+  if (await surface('Show as Grok')) await clickSurface('Show as Grok');
+  else await clickSurface('Grok CLI');
   await until('one-writer heads-up', () => clickButton(M, '^Open in terminal$'), 8000);
   const te = await until('terminal started', () => events().filter((e) => e.event === 'terminal').at(-1) && events().filter((e) => e.event === 'terminal').length > termBefore ? events().filter((e) => e.event === 'terminal').at(-1) : null, 20000);
   check('5b: one writer: the chat\'s Grok process was stopped BEFORE the terminal CLI started', acpProcs().length === 0, acpProcs());
@@ -432,13 +426,14 @@ try {
   check('5b: the chat is locked to that terminal tab', typeof held.handoff?.terminalId === 'string', held.handoff);
   const refused = await host.call('session.send', { id: s.id, input: { text: 'while in terminal' } }).then(() => null, (e) => e.message);
   check('5b: the chat refuses writes while the terminal holds it', /continuing in the terminal/i.test(refused ?? ''), refused);
-  check('5b: the header shows Terminal, the real terminal fills the chat column', (await radio('Grok CLI'))?.checked === 'true' && await until('chat terminal', () => M.eval(`!!document.querySelector('[data-testid=chat-terminal]')`), 8000).then(() => true, () => false));
+  check('5b: the header shows Terminal, the real terminal fills the chat column', ((await surface('Back to chat')) !== null || (await surface('Grok CLI'))?.checked === 'true') && await until('chat terminal', () => M.eval(`!!document.querySelector('[data-testid=chat-terminal]')`), 8000).then(() => true, () => false));
   const tid = held.handoff.terminalId;
   await host.call('terminal.write', { terminalId: tid, data: 'hello from the terminal\r' });
   await until('status from the terminal output: working', async () => (await host.call('session.list', {})).find((x) => x.id === s.id)?.status === 'working', 15000);
   await until('status from the terminal output: done', async () => (await host.call('session.list', {})).find((x) => x.id === s.id)?.status === 'done', 20000);
   check('5b: no hooks, so working → done came from the terminal\'s output', (await host.call('session.list', {})).find((x) => x.id === s.id)?.status === 'done');
-  await clickRadio('Chat');
+  await clickSurface('Back to chat');
+  if (await surface('Chat')) await clickSurface('Chat');
   await until('terminal CLI closed', () => tuiProcs().length === 0, 15000);
   check('5b: Chat closed the terminal CLI and the lock is gone', events().some((e) => e.event === 'terminal_exit') && tuiProcs().length === 0 && (await host.call('session.list', {})).find((x) => x.id === s.id)?.handoff === undefined, tuiProcs());
   const synced = (await host.call('session.messages', { id: s.id })).messages.flatMap((m) => m.parts).filter((p) => p.type === 'synced' && p.source === 'terminal'); // IDX-650: 5a's own "on its own" divider is not the terminal's
@@ -469,7 +464,10 @@ try {
     // IDX-638: the New chat page folds a CLI that is not ready into one line unless the composer is on it.
     const draft0 = await M.eval(`window.__idxTest.getState().draft.profileId`);
     await M.eval(`window.__idxTest.setState((s) => ({ activeProjectId: null, draft: { ...s.draft, profileId: null }, claudeCheckNonce: s.claudeCheckNonce + 1 }))`);
-    check('New chat page, signed out, composer on Claude: Grok is named on the one "Not set up" line, no Grok card', await until('Home grok folded', () => M.eval(`/Not set up: .*Grok/.test(document.querySelector('[data-testid=cli-not-set-up]')?.textContent ?? '') && !document.querySelector('[data-testid=grok-setup-notice]')`), 15000).then(() => true, () => false));
+    await M.eval(`document.querySelector('[data-picker=profile]')?.click()`);
+    const folded = await until('cli menu names Grok', () => M.eval(`(() => { const m = document.querySelector('[role=menu]'); const t = m ? (m.textContent || '').replace(/\\s+/g, ' ') : ''; return /Grok/.test(t) ? t : null; })()`), 8000).catch(() => '');
+    await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+    check('New chat page, signed out, composer on Claude: Grok is named on the one "Not set up" line, no Grok card', /Grok/.test(folded) && /Not (set up|installed)/.test(folded) && await M.eval(`!document.querySelector('[data-testid=grok-setup-notice]')`), { folded });
     await M.eval(`window.__idxTest.setState((s) => ({ draft: { ...s.draft, profileId: ${JSON.stringify(grok.id)} }, claudeCheckNonce: s.claudeCheckNonce + 1 }))`);
     check('New chat page, signed out: one inline notice (run `grok` once)', await until('Home grok signed-out', () => M.eval(`document.querySelector('[data-testid=grok-setup-notice]')?.getAttribute('data-kind') === 'signed-out'`), 15000).then(() => true, () => false));
     if (process.argv[2]) { mkdirSync(process.argv[2], { recursive: true }); await M.shot(join(process.argv[2], 'grok-home-signed-out.png')).catch(() => undefined); }

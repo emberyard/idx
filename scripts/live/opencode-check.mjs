@@ -143,8 +143,8 @@ try {
   if (!(await M.eval(`!!document.querySelector('[data-chat-row="${s.id}"] button')`))) { await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((x) => x.click())`); await sleep(500); }
   await until('chat row', () => M.eval(`!!document.querySelector('[data-chat-row="${s.id}"] button')`), 10_000);
   await M.eval(`document.querySelector('[data-chat-row="${s.id}"] button').click()`);
-  const label = await until('CLI chip', () => M.eval(`document.querySelector('button[data-picker="profile"]')?.getAttribute('aria-label') ?? null`), 10_000).catch(() => null);
-  check('the open OpenCode chat shows the CLI chip named "OpenCode" in the composer', label === 'CLI: OpenCode', label);
+  const label = await until('header names OpenCode', () => M.eval(`(() => { const m = document.querySelector('[data-cli-mark="opencode"]'); const t = m ? (m.getAttribute('aria-label') || '') + ' ' + (m.textContent || '') : ''; return /OpenCode/.test(t) ? t : null; })()`), 10_000).catch(() => null);
+  check('the open OpenCode chat names OpenCode in the header', !!label && /OpenCode/.test(label), label);
 } catch (err) {
   check('run completed', false, String(err?.stack ?? err));
 } finally {
