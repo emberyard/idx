@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { tapHaptic } from './haptic';
-import { HAIRLINE, RADIUS, SPACE, TYPE, useTheme } from './theme';
-import { Button, T } from './kit';
+import { Toast } from './kit';
 
 const V = PHONE_V2.copy;
 
@@ -28,17 +26,6 @@ export function useArmedAction(ms: number) {
 
 /** The Undo line. Nothing has been sent yet. */
 export function UndoToast({ note, onUndo, testID }: { note: string | null; onUndo: () => void; testID: string }) {
-  const { c } = useTheme();
-  if (!note) return null;
-  return (
-    <View style={[st.bar, { backgroundColor: c.card, borderColor: c.separator }]} accessibilityRole="alert" testID={testID}>
-      <T style={[TYPE.subhead, st.grow, { color: c.foreground }]}>{note}</T>
-      <Button variant="ghost" label={V.undo} onPress={onUndo} testID={`${testID}-undo`} />
-    </View>
-  );
+  return <Toast variant="undo" note={note} onAction={onUndo} actionLabel={V.undo} testID={testID} />;
 }
 
-const st = StyleSheet.create({
-  bar: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, marginHorizontal: SPACE.lg, marginBottom: SPACE.sm, paddingLeft: SPACE.lg, paddingVertical: SPACE.xs, borderRadius: RADIUS.control, borderWidth: HAIRLINE },
-  grow: { flex: 1 },
-});

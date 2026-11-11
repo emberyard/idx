@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Linking, Platform, ScrollView, StyleSheet, type TextInput, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { normalizeTypedCode, pairTargetFromTyped, parsePairingUrl, type PairError, type PairTarget } from '@idx/phone-core';
 import { PHONE_REMOTE } from '@idx/protocol/config';
@@ -10,7 +10,7 @@ import { pair } from '../net';
 import { useApp } from '../store';
 import { HAIRLINE, HIT, MAX_SCALE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { Group, Screen, s } from '../ui';
-import { Button, T } from '../kit';
+import { Button, Input, Loader, Press, T } from '../kit';
 import { openInSafari } from './UpdateNeeded';
 
 const N = PHONE_REMOTE.native.copy;
@@ -122,9 +122,9 @@ export function PairScreen() {
                 </View>
               </View>
               <T style={[TYPE.subhead, s.center, { color: c['muted-foreground'] }]} testID="pair-looking">{N.lookingForCode}</T>
-              <Pressable accessibilityRole="button" accessibilityState={{ selected: torch }} hitSlop={SPACE.sm} onPress={() => setTorch((v) => !v)} testID="pair-torch" style={st.torch}>
+              <Press state={{ selected: torch }} hitSlop={SPACE.sm} onPress={() => setTorch((v) => !v)} testID="pair-torch" style={st.torch}>
                 <T style={[TYPE.subhead, SEMIBOLD, { color: c.link }]}>{torch ? N.torchOn : N.torch}</T>
-              </Pressable>
+              </Press>
             </View>
           ) : null}
 
@@ -132,16 +132,16 @@ export function PairScreen() {
             <Group>
               <View style={st.form}>
                 <T style={label}>{N.addressLabel}</T>
-                <TextInput ref={addressField} style={field} value={address} onChangeText={(v) => {
+                <Input ref={addressField} style={field} value={address} onChangeText={(v) => {
                   setAddress(v);
                   if (parsePairingUrl(v.trim())) setCode('');
-                }} placeholder={N.addressPlaceholder} placeholderTextColor={c['subtle-foreground']} maxFontSizeMultiplier={MAX_SCALE}
+                }} placeholder={N.addressPlaceholder}
                   autoCapitalize="none" autoCorrect={false} autoComplete="url" textContentType="URL" keyboardType="url" testID="pair-address" accessibilityLabel={N.addressLabel}
                   returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => { if (parsePairingUrl(address.trim())) submitTyped(); else codeField.current?.focus(); }} />
                 {parsePairingUrl(address.trim()) ? null : (
                 <>
                 <T style={[label, st.gapTop]}>{P.codeLabel}</T>
-                <TextInput ref={codeField} style={[field, { letterSpacing: 2 }]} value={code} onChangeText={(v) => setCode(normalizeTypedCode(v))} autoCapitalize="characters" autoCorrect={false} autoComplete="off" textContentType="none" testID="pair-code" accessibilityLabel={P.codeLabel} maxLength={PHONE_REMOTE.pairing.codeLength} maxFontSizeMultiplier={MAX_SCALE}
+                <Input ref={codeField} style={[field, { letterSpacing: 2 }]} value={code} onChangeText={(v) => setCode(normalizeTypedCode(v))} autoCapitalize="characters" autoCorrect={false} autoComplete="off" textContentType="none" testID="pair-code" accessibilityLabel={P.codeLabel} maxLength={PHONE_REMOTE.pairing.codeLength}
                   returnKeyType="go" onSubmitEditing={() => { if (!busy && pairTargetFromTyped(address, code)) submitTyped(); }} />
                 </>
                 )}
@@ -152,7 +152,7 @@ export function PairScreen() {
 
           {busy && !typing ? (
             <View style={st.busy} testID="pair-busy">
-              <ActivityIndicator color={c['muted-foreground']} />
+              <Loader />
               <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{N.pairing}</T>
             </View>
           ) : null}

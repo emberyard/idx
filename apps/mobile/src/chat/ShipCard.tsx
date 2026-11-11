@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
 import { fromTheMac, phoneCard, phoneShip, sendFailureAsk, thirdSendAsk, type Connection, type PhoneShip, type PrGlyph } from '@idx/phone-core';
 import { REVIEW, SHIP_UI } from '@idx/protocol/config-review';
 import type { ChatResult } from '@idx/protocol/schemas';
@@ -7,7 +7,7 @@ import { go, useApp } from '../store';
 import { loadPr, markFixSent, usePr, usePrs } from '../ship';
 import { HAIRLINE, MEDIUM, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { s } from '../ui';
-import { Button, T } from '../kit';
+import { Button, Press, T, TextButton } from '../kit';
 import { Sheet } from './Sheet';
 
 const C = REVIEW.copy;
@@ -20,12 +20,12 @@ export function PrChip({ ship, short = true }: { ship: PhoneShip; short?: boolea
   const tone = ship.glyph === 'fail' ? c['danger-text'] : ship.glyph === 'pass' ? c['ok-text'] : c['muted-foreground'];
   const label = `PR #${ship.number}: ${ship.hover}`;
   return (
-    <Pressable accessibilityRole={ship.url ? 'link' : 'text'} accessibilityLabel={label} testID="pr-chip" disabled={!ship.url} hitSlop={SPACE.sm}
+    <Press role={(ship.url ? 'link' : 'text') as 'link'} label={label} testID="pr-chip" disabled={!ship.url} hitSlop={SPACE.sm}
       onPress={() => { if (ship.url) void Linking.openURL(ship.url); }} style={[st.chip, { backgroundColor: c.muted }]}>
       <T style={[TYPE.footnote, TYPE.num, SEMIBOLD, { color: c['foreground-strong'] }]}>#{ship.number}</T>
       {ship.glyph ? <T style={[TYPE.footnote, SEMIBOLD, { color: tone }]} testID="check-glyph" accessibilityElementsHidden importantForAccessibility="no">{GLYPH[ship.glyph]}</T> : null}
       {short ? <T style={[TYPE.footnote, { color: ship.glyph === 'fail' ? c['danger-text'] : c['muted-foreground'] }]} numberOfLines={1}>{ship.short}</T> : null}
-    </Pressable>
+    </Press>
   );
 }
 
@@ -155,9 +155,7 @@ function SendFailure({ id, conn, disabled }: { id: string; conn: Connection; dis
         {step === 'loading' ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{SHIP_UI.loading}</T> : null}
         {report ? (
           <View>
-            <Pressable accessibilityRole="button" accessibilityState={{ expanded: !folded }} onPress={() => setFolded((f) => !f)} testID="failure-report-toggle" style={st.fold}>
-              <T style={[TYPE.subhead, SEMIBOLD, { color: c.link }]}>{C.whatAgentGets}</T>
-            </Pressable>
+            <TextButton expanded={!folded} label={C.whatAgentGets} onPress={() => setFolded((f) => !f)} testID="failure-report-toggle" />
             {folded ? null : <View style={[st.report, { backgroundColor: c.well, borderColor: c['well-border'] }]}><T style={[TYPE.code, { color: c['well-foreground'] }]} testID="failure-report" selectable>{report}</T></View>}
           </View>
         ) : null}
@@ -181,6 +179,5 @@ const st = StyleSheet.create({
   actions: { flexDirection: 'row', gap: SPACE.md },
   action: { flex: 1 },
   primary: { flex: 2 },
-  fold: { minHeight: SPACE.xxl + SPACE.xs, justifyContent: 'center' },
   report: { borderWidth: HAIRLINE, borderRadius: RADIUS.code, padding: SPACE.md },
 });

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
+import { Alert, ScrollView, useWindowDimensions, View } from 'react-native';
 import type { Connection } from '@idx/phone-core';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
@@ -9,7 +9,7 @@ import { APP_VERSION } from '../appInfo';
 import { back, useApp } from '../store';
 import { HAIRLINE, HIT, setThemeChoice, SPACE, TYPE, useTheme, useThemeChoice, type ThemeChoice } from '../theme';
 import { Bar, Group, Screen, SectionTitle } from '../ui';
-import { SwitchRow, T } from '../kit';
+import { Row, SwitchRow, T } from '../kit';
 
 const S = PHONE_REMOTE.v2.settings;
 const C = PHONE_REMOTE.copy;
@@ -73,10 +73,8 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
         <SectionTitle plain title={S.appearance} />
         <Group testID="settings-appearance">
           {THEMES.map((name, i) => (
-            <Pressable key={name} accessibilityRole="radio" accessibilityLabel={NS.themes[name]} accessibilityHint={name === 'system' ? 'Follows this iPhone.' : 'Pins this look on this iPhone.'} accessibilityState={{ selected: theme === name }} onPress={() => setThemeChoice(name)} testID={`theme-${name}`} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', minHeight: HIT, paddingHorizontal: SPACE.lg, gap: SPACE.md, borderTopWidth: i === 0 ? 0 : HAIRLINE, borderTopColor: c.separator, opacity: pressed ? 0.6 : 1 })}>
-              <T style={[TYPE.body, { color: c['foreground-strong'], flex: 1 }]}>{NS.themes[name]}</T>
-              {theme === name ? <T accessibilityElementsHidden style={[TYPE.body, { color: c.foreground, width: 22, textAlign: 'right' }]}>✓</T> : <View style={{ width: 22 }} />}
-            </Pressable>
+            <Row key={name} variant="selectable" role="radio" first={i === 0} selected={theme === name} title={NS.themes[name]} accessibilityLabel={NS.themes[name]}
+              accessibilityHint={name === 'system' ? 'Follows this iPhone.' : 'Pins this look on this iPhone.'} onPress={() => setThemeChoice(name)} testID={`theme-${name}`} />
           ))}
         </Group>
         <T style={[TYPE.footnote, foot, { color: c['muted-foreground'] }]} testID="appearance-note">
@@ -139,8 +137,8 @@ function hostAddress(origin: string | undefined): string {
 function PressRemove({ label, onPress }: { label: string; onPress: () => void }) {
   const { c } = useTheme();
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint="Asks you to confirm before this phone forgets the Mac." onPress={onPress} testID="unpair" style={({ pressed }) => ({ minHeight: HIT, justifyContent: 'center', paddingHorizontal: SPACE.lg, opacity: pressed ? 0.6 : 1 })}>
+    <Row variant="setting" first accessibilityLabel={label} accessibilityHint="Asks you to confirm before this phone forgets the Mac." onPress={onPress} testID="unpair">
       <T style={[TYPE.body, { color: c['danger-text'] }]}>{label}</T>
-    </Pressable>
+    </Row>
   );
 }

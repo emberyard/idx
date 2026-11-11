@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { stepTitle, tail, type DiffLine, type ToolCardData } from '@idx/phone-core';
 import { PHONE_CHAT_V2 } from '@idx/protocol/config';
 import { HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { copyText } from '../screens/ChatParts';
 import { s } from '../ui';
-import { Chevron, T } from '../kit';
+import { Chevron, Press, T, TextButton } from '../kit';
 
 const C = PHONE_CHAT_V2.copy;
 
@@ -23,8 +23,8 @@ export function ToolCard({ card }: { card: ToolCardData }) {
   const word = bad ? C.failed : card.state === 'running' ? C.running : C.done;
   return (
     <View style={[st.card, { backgroundColor: c.card, borderColor: bad ? c.danger : c.separator }]} testID="step">
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${stepTitle(card.name, card.input)}, ${word}`}
-        onPress={() => setOpen((o) => !o)} testID={`tool-${card.id}`} style={({ pressed }) => [st.head, pressed ? s.pressed : null]}>
+      <Press state={{ expanded: open }} label={`${stepTitle(card.name, card.input)}, ${word}`}
+        onPress={() => setOpen((o) => !o)} testID={`tool-${card.id}`} hitSlop={0} style={st.head}>
         <View style={[st.dot, { backgroundColor: dot }]} />
         <T style={[TYPE.subhead, s.shrink, { color: bad ? c['danger-text'] : c.foreground }]} numberOfLines={open ? undefined : 2}>{stepTitle(card.name, card.input)}{bad ? ` · ${C.failed}` : ''}</T>
         {card.diff ? (
@@ -33,7 +33,7 @@ export function ToolCard({ card }: { card: ToolCardData }) {
           </T>
         ) : null}
         <Chevron color={c['muted-foreground']} dir={open ? 'up' : 'down'} size={SPACE.md} />
-      </Pressable>
+      </Press>
       {open ? <ToolBody card={card} /> : null}
     </View>
   );
@@ -52,9 +52,7 @@ function ToolBody({ card }: { card: ToolCardData }) {
           {shown.map((l, i) => <DiffRow key={i} l={l} n={i + 1} />)}
         </View>
         {lines.length > PHONE_CHAT_V2.diffMaxLines ? (
-          <Pressable accessibilityRole="button" onPress={() => setAll((a) => !a)} testID="diff-more" hitSlop={SPACE.sm}>
-            <T style={[TYPE.footnote, SEMIBOLD, { color: c.link }]}>{all ? C.showLess : C.showMore(lines.length - shown.length)}</T>
-          </Pressable>
+          <TextButton inline label={all ? C.showLess : C.showMore(lines.length - shown.length)} onPress={() => setAll((a) => !a)} testID="diff-more" />
         ) : null}
       </View>
     );
@@ -68,9 +66,7 @@ function ToolBody({ card }: { card: ToolCardData }) {
         <View style={st.outHead}>
           {out.hidden > 0 ? <T style={[TYPE.footnote, { color: c['well-muted'] }]} testID="output-hidden">{C.earlierLines(out.hidden)}</T> : <View />}
           {out.lines.length > 0 ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={C.copyOutput} onPress={() => void copyText(out.lines.join('\n'))} hitSlop={SPACE.sm} testID="output-copy">
-              <T style={[TYPE.footnote, SEMIBOLD, { color: c.link }]}>{C.copyCode}</T>
-            </Pressable>
+            <TextButton inline align="flex-end" label={C.copyCode} accessibilityLabel={C.copyOutput} onPress={() => void copyText(out.lines.join('\n'))} testID="output-copy" />
           ) : null}
         </View>
         {out.lines.length === 0

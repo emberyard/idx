@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { has, inboxOf, usageGlanceMeter, type Connection } from '@idx/phone-core';
 import { PHONE_COMPAT, featureSince } from '@idx/protocol/config-compat';
 import { GLOSSARY, PHONE_REMOTE, SNOOZE } from '@idx/protocol/config';
@@ -9,7 +9,7 @@ import { loadHome } from '../net';
 import { go, useApp } from '../store';
 import { HAIRLINE, SPACE, TYPE, useTheme } from '../theme';
 import { Group, LargeHeader, Screen, SectionTitle, UsageGlance, ago, s, statusWord, useCompactHeader } from '../ui';
-import { Button, Chevron, EmptyState, Row, Skeleton, T } from '../kit';
+import { Button, Chevron, EmptyState, Press, Row, Skeleton, T } from '../kit';
 
 const A = PHONE_REMOTE.app;
 const N = PHONE_REMOTE.native.copy;
@@ -104,11 +104,10 @@ export function InboxScreen({ conn }: { conn?: Connection }) {
 
         {inbox.putAway.length > 0 ? (
           <View>
-            <Pressable accessibilityRole="button" accessibilityState={{ expanded: showAway }} onPress={() => setShowAway((v) => !v)} testID="put-away-fold"
-              style={({ pressed }) => [st.fold, pressed ? s.pressed : null]}>
+            <Press state={{ expanded: showAway }} onPress={() => setShowAway((v) => !v)} testID="put-away-fold" hitSlop={0} style={st.fold}>
               <View style={{ transform: [{ rotate: showAway ? '90deg' : '0deg' }] }}><Chevron color={c['muted-foreground']} dir="right" size={SPACE.md} /></View>
               <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{N.putAway(inbox.putAway.length)}</T>
-            </Pressable>
+            </Press>
             {showAway ? (
               <Group>
                 {inbox.putAway.map((r, i) => (

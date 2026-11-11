@@ -11,7 +11,7 @@ import { copyText } from '../screens/ChatParts';
 import { useApp } from '../store';
 import { BIG, HAIRLINE, HIT, MOTION, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { s } from '../ui';
-import { Button, RiskChip, T } from '../kit';
+import { Button, Press, RiskChip, T, TextButton } from '../kit';
 import { Sheet } from './Sheet';
 
 const A = PHONE_REMOTE.app;
@@ -48,15 +48,11 @@ export function CommandWell({ text, full, testID = 'command' }: { text: string; 
     <View style={[st.well, { backgroundColor: c.well, borderColor: c['well-border'] }]} testID={testID}>
       <View style={st.wellHead}>
         <T style={[TYPE.footnote, SEMIBOLD, { color: c['well-muted'] }]}>{P.command}</T>
-        <Pressable accessibilityRole="button" accessibilityLabel={C.copyCode} onPress={() => void copyText(text)} testID={`${testID}-copy`} style={st.wellAction}>
-          <T style={[TYPE.footnote, SEMIBOLD, { color: c.link }]}>{C.copyCode}</T>
-        </Pressable>
+        <TextButton inline align="flex-end" label={C.copyCode} onPress={() => void copyText(text)} testID={`${testID}-copy`} />
       </View>
       <T style={[TYPE.code, { color: c['well-foreground'] }]} selectable numberOfLines={shown ? undefined : COMMAND_FOLD_LINES} testID={`${testID}-text`}>{text}</T>
       {folds ? (
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen((o) => !o)} testID={`${testID}-more`} style={st.wellAction}>
-          <T style={[TYPE.footnote, SEMIBOLD, { color: c.link }]}>{open ? P.showLess : `${P.showAll} · ${PHONE_NATIVE.needs.moreLines(lines - COMMAND_FOLD_LINES)}`}</T>
-        </Pressable>
+        <TextButton inline expanded={open} label={open ? P.showLess : `${P.showAll} · ${PHONE_NATIVE.needs.moreLines(lines - COMMAND_FOLD_LINES)}`} onPress={() => setOpen((o) => !o)} testID={`${testID}-more`} />
       ) : null}
     </View>
   );
@@ -156,11 +152,11 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap }: { 
     body = (
       <>
         {single.options.map((o, i) => (
-          <Pressable key={o.label} accessibilityRole="button" disabled={off} onPress={() => void answer('allow', { answers: { [single.question]: o.label } })} testID={`answer-${i}`}
-            style={({ pressed }) => [st.option, { backgroundColor: c.card, borderColor: c.separator, opacity: off ? 0.38 : pressed ? 0.7 : 1 }]}>
+          <Press key={o.label} disabled={off} onPress={() => void answer('allow', { answers: { [single.question]: o.label } })} testID={`answer-${i}`} hitSlop={0}
+            style={[st.option, { backgroundColor: c.card, borderColor: c.separator, opacity: off ? 0.38 : 1 }]}>
             <T style={[TYPE.body, SEMIBOLD, { color: c['foreground-strong'] }]}>{o.label}</T>
             {o.description ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{o.description}</T> : null}
-          </Pressable>
+          </Press>
         ))}
         {err}
         <Button variant="quiet" label={A.deny} disabled={off} onPress={() => void answer('deny')} testID="deny" />
@@ -252,7 +248,6 @@ const st = StyleSheet.create({
   plan: { maxHeight: TYPE.subhead.lineHeight! * 8, padding: SPACE.md, borderRadius: RADIUS.control, flexGrow: 0 },
   well: { borderRadius: RADIUS.control, borderWidth: HAIRLINE, paddingHorizontal: SPACE.md, paddingBottom: SPACE.sm, gap: SPACE.xs },
   wellHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: HIT - SPACE.sm },
-  wellAction: { minHeight: HIT - SPACE.sm, justifyContent: 'center' },
   warn: { padding: SPACE.md, borderRadius: RADIUS.control },
   option: { minHeight: BIG, justifyContent: 'center', paddingHorizontal: SPACE.lg, paddingVertical: SPACE.sm, borderRadius: RADIUS.control, borderWidth: HAIRLINE, gap: SPACE.xs / 2 },
   hold: { minHeight: BIG, borderRadius: RADIUS.button, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },

@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { nextAction, type Connection } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
 import type { ChatResult } from '@idx/protocol/schemas';
 import { back, go, useApp } from '../store';
 import { HAIRLINE, SPACE, TYPE, useTheme } from '../theme';
 import { Bar, Group, Screen, SectionTitle } from '../ui';
-import { Button, EmptyState, Skeleton, T } from '../kit';
+import { Button, EmptyState, Skeleton, T, TextButton } from '../kit';
 
 const A = PHONE_REMOTE.app;
 const R = PHONE_REMOTE.v2.result;
@@ -99,9 +99,7 @@ export function ResultDetailScreen({ conn, id }: { conn: Connection; id: string 
                 </View>
               ))}
               {hiddenFiles > 0 ? (
-                <Pressable accessibilityRole="button" onPress={() => setFilesOpen(true)} testID="result-files-more" style={st.line}>
-                  <T style={[TYPE.subhead, { color: c.link }]}>{R.moreFiles(hiddenFiles)}</T>
-                </Pressable>
+                <View style={st.line}><TextButton label={R.moreFiles(hiddenFiles)} onPress={() => setFilesOpen(true)} testID="result-files-more" /></View>
               ) : null}
             </Group>
           </>

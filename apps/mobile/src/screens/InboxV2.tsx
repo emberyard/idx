@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, PanResponder, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Animated, PanResponder, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { inboxV2Of, phoneShip, requestDetail, riskKind, swipeApprovable, swipeDecision, type Connection, type NeedsYouRow } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
@@ -16,7 +16,7 @@ import { UndoToast, useArmedAction } from '../safeAllow';
 import { go, useApp } from '../store';
 import { HAIRLINE, HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { Group, LargeHeader, Screen, SectionTitle, ago, clock, s, statusWord, useCompactHeader } from '../ui';
-import { Button, Chevron, CliMark, EmptyState, IconButton, MacCard, Row, Skeleton, T } from '../kit';
+import { Button, CliMark, EmptyState, IconButton, MacCard, Press, Row, Skeleton, T } from '../kit';
 
 const A = PHONE_REMOTE.app;
 
@@ -101,7 +101,7 @@ function NeedsCard({ r, p, online, onAllow, onDeny, onLater }: { r: NeedsYouRow;
   const dot = error || serious ? c['danger-solid'] : risk === 'medium' ? c.attn : null;
   return (
     <View style={[st.card, { backgroundColor: c.raised, borderColor: c.separator }]} testID={`needs-${id}`}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${title}, ${what}`} onPress={open} testID={`needs-open-${id}`} style={({ pressed }) => [st.cardTop, pressed ? s.pressed : null]}>
+      <Press label={`${title}, ${what}`} onPress={open} testID={`needs-open-${id}`} hitSlop={0} style={st.cardTop}>
         <View style={st.meta}>
           <CliMark kind={r.session.kind} />
           <T style={[TYPE.footnote, TYPE.num, s.shrink, s.grow, { color: c['muted-foreground'] }]} numberOfLines={1}>{`${project} · ${ago(r.item.since)}`}</T>
@@ -115,7 +115,7 @@ function NeedsCard({ r, p, online, onAllow, onDeny, onLater }: { r: NeedsYouRow;
           <T style={[TYPE.code, { color: c['muted-foreground'] }]} numberOfLines={2} testID={`needs-command-${id}`}>{command}</T>
         ) : null}
         {serious ? <T style={[TYPE.footnote, { color: c['danger-text'] }]}>{ND.seriousHint}</T> : null}
-      </Pressable>
+      </Press>
       <View style={[st.actions, { borderTopColor: c.separator }]}>
         <Button variant="quiet" label={V.later} accessibilityLabel={`${V.later}: ${title}`} onPress={onLater} disabled={!online} testID={`later-${id}`} style={st.hit} />
         <View style={s.grow} />
@@ -250,10 +250,9 @@ export function InboxV2({ conn }: { conn?: Connection }) {
           </Group>
         )}
         {inbox.doneMore > 0 && !more ? <View style={st.link}><Button variant="ghost" label={`${V.seeAll} ${inbox.done.length + inbox.doneMore}`} onPress={() => setMore(true)} testID="done-see-all" /></View> : null}
-        <Pressable accessibilityRole="button" onPress={() => go({ name: 'results' })} testID="open-results" style={({ pressed }) => [st.resultsLink, { backgroundColor: c.card }, pressed ? s.pressed : null]}>
-          <T style={[TYPE.body, s.grow, { color: c.foreground }]}>{I.seeResults}</T>
-          <Chevron color={c['subtle-foreground']} dir="right" size={SPACE.md} />
-        </Pressable>
+        <View style={[st.resultsLink, { backgroundColor: c.card }]}>
+          <Row variant="nav" first title={I.seeResults} onPress={() => go({ name: 'results' })} testID="open-results" />
+        </View>
 
         {inbox.putAway.length > 0 ? (
           <>
@@ -311,5 +310,5 @@ const st = StyleSheet.create({
   reveal: { position: 'absolute', left: 0, top: 0, bottom: 0, width: SWIPE_PX + SPACE.lg, justifyContent: 'center', paddingLeft: SPACE.lg, borderRadius: RADIUS.card },
   hit: { minWidth: HIT, minHeight: HIT },
   link: { paddingHorizontal: SPACE.lg, paddingTop: SPACE.xs },
-  resultsLink: { flexDirection: 'row', alignItems: 'center', minHeight: HIT, marginHorizontal: SPACE.lg, marginTop: SPACE.md, paddingHorizontal: SPACE.lg, borderRadius: RADIUS.card },
+  resultsLink: { marginHorizontal: SPACE.lg, marginTop: SPACE.md, borderRadius: RADIUS.card, overflow: 'hidden' },
 });
