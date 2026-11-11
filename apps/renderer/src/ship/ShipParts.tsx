@@ -60,13 +60,17 @@ const ACTION_WORD = { commit: C.card.commit, 'push-pr': C.card.pushAndOpenPr, 'o
 /** The ship row's one action slot. */
 export function ShipAction({ sessionId, state, fixSends }: { sessionId: string; state: ShipState; fixSends: number }) {
   const run = useShipRun(sessionId, state, fixSends);
-  if (state.action === null || run === null) return null;
+  const { sheet } = useShipUi(sessionId);
+  // While a sheet is open it carries the one confirming button; a second primary in the footer would compete with it.
+  if (state.action === null || run === null || sheet !== null) return null;
   return <Button size="sm" variant="secondary" data-testid={`ship-action-${state.action}`} data-ship-action onClick={run}>{ACTION_WORD[state.action]}</Button>;
 }
 
-/** "Re-run failed" as a text link left of the action (Medium: it spends CI minutes). */
+/** "Re-run failed" as a quiet button left of the action (Medium: it spends CI minutes): the same look as Undo and Undo commit. */
 export function RerunLink({ sessionId }: { sessionId: string }) {
-  return <button type="button" data-testid="ship-rerun" className="type-meta text-muted-foreground transition-quick hover:text-foreground focus-ring" onClick={() => openSheet(sessionId, 'rerun')}>{C.card.rerunFailed}</button>;
+  const { sheet } = useShipUi(sessionId);
+  if (sheet !== null) return null;
+  return <Button size="sm" variant="ghost-muted" data-testid="ship-rerun" onClick={() => openSheet(sessionId, 'rerun')}>{C.card.rerunFailed}</Button>;
 }
 
 /** The confirm for sending the failure again (Medium from the 3rd send), with "What the agent gets" unfolded. */
@@ -85,8 +89,8 @@ function FixConfirm({ sessionId, fixSends }: { sessionId: string; fixSends: numb
 /** "What the agent gets": the exact text, read from the host only when it is opened. */
 export function ReportFold({ text, error, open }: { text: string | null; error?: string | null; open?: boolean }) {
   return (
-    <details data-testid="report-fold" open={open} className="text-sm">
-      <summary className="cursor-pointer text-muted-foreground hover:text-foreground">{C.whatAgentGets}</summary>
+    <details data-testid="report-fold" open={open} className="type-meta">
+      <summary className="cursor-pointer type-meta text-muted-foreground hover:text-foreground">{C.whatAgentGets}</summary>
       {error ? <p role="alert" className="mt-1 text-error-foreground">{error}</p> : <pre data-testid="report-text" className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap rounded-md bg-well px-3 py-2 type-code text-well-foreground">{text ?? ''}</pre>}
     </details>
   );
@@ -98,7 +102,7 @@ export function WhatAgentGets({ sessionId }: { sessionId: string }) {
   const [open, setOpen] = useState(false);
   const report = useAsync(() => (open ? client.call('pr.failureReport', { sessionId }) : Promise.resolve(null)), [client, sessionId, open]);
   return (
-    <details data-testid="report-lazy" onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)} className="text-sm">
+    <details data-testid="report-lazy" onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)} className="type-meta">
       <summary className="cursor-pointer type-meta text-muted-foreground hover:text-foreground">{C.whatAgentGets}</summary>
       {open ? <pre data-testid="report-text" className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap rounded-md bg-well px-3 py-2 type-code text-well-foreground">{report.data?.text ?? report.error ?? '…'}</pre> : null}
     </details>
@@ -129,18 +133,18 @@ export function ShipSheets({ sessionId, fixSends, runIds }: { sessionId: string;
 export function UndoCommit({ sessionId, sha }: { sessionId: string; sha: string }) {
   const client = useClient();
   return (
-    <button type="button" data-testid="undo-commit" className="shrink-0 underline decoration-border underline-offset-2 transition-quick hover:text-foreground focus-ring"
+    <Button size="sm" variant="ghost-muted" data-testid="undo-commit" className="shrink-0"
       onClick={() => {
         client.call('git.undoCommit', { sessionId, sha }).then(
           () => { setCommitted(sessionId, null); toast({ title: SHIP_UI.undoneToast(sha.slice(0, 7)) }); },
           (e: unknown) => { refreshShip(sessionId); toast({ title: `${SHIP_UI.undoCommitFailed}: ${errorMessage(e)}`, tone: 'error' }); },
         );
-      }}>{C.card.undoCommit}</button>
+      }}>{C.card.undoCommit}</Button>
   );
 }
 
 /** While a fix from a failed check runs: where the loop is, and that the agent's own push is held (with the owner's way to lift that). */
-export function FixStatus({ sessionId, sentAt, held }: { sessionId: string; sentAt: number | null; held: boolean }) {
+export function FixStatus({ sessionId, sentAt, held, tries }: { sessionId: string; sentAt: number | null; held: boolean; tries?: number }) {
   const client = useClient();
   const status = useIdx((s) => s.sessions[sessionId]?.status);
   const [now, setNow] = useState(() => Date.now());
@@ -149,12 +153,12 @@ export function FixStatus({ sessionId, sentAt, held }: { sessionId: string; sent
   if (sentAt === null && !held) return null;
   return (
     <div data-testid="fix-status" className="flex min-w-0 flex-col gap-0.5 type-meta text-muted-foreground">
-      {sentAt !== null ? <span data-testid="fix-sent">{C.fixSent(formatAge(Math.max(0, now - sentAt)))}</span> : null}
+      {sentAt !== null ? <span data-testid="fix-sent">{C.fixSent(formatAge(Math.max(0, now - sentAt)), tries)}</span> : null}
       {held ? (
         <span data-testid="ship-held" className="flex min-w-0 flex-wrap items-center gap-2">
           <span>{SHIP_UI.heldPush}</span>
-          <button type="button" data-testid="ship-let-push" className="underline decoration-border underline-offset-2 hover:text-foreground focus-ring"
-            onClick={() => { void client.call('pr.shipHold', { sessionId, on: false }).then(() => refreshShip(sessionId), (e: unknown) => toast({ title: errorMessage(e), tone: 'error' })); }}>{C.chip.letAgentPush}</button>
+          <Button size="xs" variant="ghost-muted" data-testid="ship-let-push"
+            onClick={() => { void client.call('pr.shipHold', { sessionId, on: false }).then(() => refreshShip(sessionId), (e: unknown) => toast({ title: errorMessage(e), tone: 'error' })); }}>{C.chip.letAgentPush}</Button>
         </span>
       ) : null}
     </div>

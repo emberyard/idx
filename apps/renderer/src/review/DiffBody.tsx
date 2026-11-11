@@ -3,6 +3,7 @@ import { REVIEW } from '@idx/protocol/config-review';
 import { Plus } from 'lucide-react';
 import { type Ref, type KeyboardEvent, type ReactNode, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
+import { formatBytes } from '../lib/format';
 import { Button } from '../ui';
 import { diffNum, diffTone } from '../panel/DiffLines';
 import { BodyContext, type BodyCtx, useBody } from './ctx';
@@ -53,7 +54,7 @@ function LineRow({ row, cursor }: { row: Extract<Row, { t: 'line' }>; cursor: bo
     <div data-testid="diff-row" data-kind={l.kind} data-cursor={cursor || undefined} aria-selected={picked || undefined} style={{ height: row.h, width: b.contentW }}
       onClick={() => { b.act.setCursor(row.key); if (a) b.act.pickLine({ path: row.fm.file.path, side: a.side, line: a.line }); }}
       className={cn('group/line relative flex cursor-pointer type-code text-well-foreground', diffTone[l.kind], dragging && 'bg-overlay-selected', (cursor || picked) && cursorRing)}>
-      <div className="sticky left-0 z-1 flex shrink-0 bg-well">
+      <div className="sticky left-0 z-1 flex shrink-0 bg-card">
         <div className={cn('flex shrink-0 items-start', l.kind === 'add' ? 'bg-diff-add-surface' : l.kind === 'del' ? 'bg-diff-del-surface' : '')}>
           <AddSlot path={row.fm.path} side={a?.side ?? 'new'} line={a?.line ?? null} hunkHash={row.hunk.hash} pins={row.pins} />
           <span className={diffNum}>{l.oldNo ?? ''}</span>
@@ -101,12 +102,13 @@ function NoteRow({ row }: { row: Extract<Row, { t: 'note' }> }) {
   const style = { width: b.viewportW };
   if (row.kind === 'binary') {
     const [from, to] = patch.split('→').map((s) => s.trim());
-    return <div data-testid="note-binary" style={style} className={noteBase}>{from && to ? C.binary(from, to) : 'Binary file'}</div>;
+    const size = row.fm.file.size;
+    return <div data-testid="note-binary" style={style} className={noteBase}>{from && to ? C.binary(from, to) : size !== undefined ? `Binary file · ${formatBytes(size)}` : 'Binary file'}</div>;
   }
   if (row.kind === 'large') {
     return (
       <div data-testid="note-large" style={style} className={noteBase}>
-        <span>{patch ? C.tooLarge(patch) : 'Too large to show'}</span>
+        <span>{patch ? C.tooLarge(patch) : row.fm.file.size !== undefined ? C.tooLarge(formatBytes(row.fm.file.size)) : 'Too large to show'}</span>
         <Button size="xs" variant="ghost-muted" onClick={() => b.act.openEditor(row.fm.path)}>{C.openInEditor}</Button>
       </div>
     );
@@ -245,7 +247,7 @@ export function DiffBody({ flat, ctx, setViewport, onSend, canSend, handle, dim 
     <BodyContext.Provider value={ctx}>
       <div ref={scroller} onScroll={onScroll} onKeyDown={onKeyDown} tabIndex={0} role="region" aria-label={label} data-testid="diff-body" data-rendered={end - start} data-total={rows.length}
         style={dim ? { opacity: VIEW.dimmedOpacity } : undefined}
-        className="relative min-h-0 flex-1 overflow-auto overscroll-contain bg-well focus-ring-inset">
+        className="relative min-h-0 flex-1 overflow-auto overscroll-contain bg-card focus-ring-inset">
         {pinned ? (
           <div data-testid="pinned-file" className="sticky top-0 left-0 z-2 -mb-8 h-8" style={{ width: ctx.viewportW }}>
             <FileHeader fm={pinned} collapsed={false} cursor={false} pinned />

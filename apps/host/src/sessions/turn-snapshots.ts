@@ -310,7 +310,8 @@ export class TurnSnapshots {
       const a = f.before.kind === 'file' ? join(dir, f.before.blob) : null;
       const b = f.after.kind === 'file' ? join(dir, f.after.blob) : null;
       if ((a && isBinary(a)) || (b && isBinary(b))) {
-        out.push(describeDiff({ path: rel, patch: '', add: 0, del: 0, kind: 'binary', status }));
+        const bin = b ?? a;
+        out.push(describeDiff({ path: rel, patch: '', add: 0, del: 0, kind: 'binary', status, ...(bin ? { size: statSync(bin).size } : {}) }));
         continue;
       }
       out.push(describeDiff({ ...(await this.unified(rel, a, b, ws)), status }, { whitespaceHidden: ws }));

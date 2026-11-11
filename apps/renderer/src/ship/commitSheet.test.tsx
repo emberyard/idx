@@ -29,6 +29,14 @@ const answer = (id = 'approval-allow'): HTMLElement => screen.getByTestId(id);
 const tap = async (el: HTMLElement): Promise<void> => { fireEvent.click(el, { detail: 1 }); await act(async () => { await vi.advanceTimersByTimeAsync(0); }); };
 
 describe('Commit sheet (spec 5.1)', () => {
+  it('on a protected branch the choice is a drawn radio pair and the warning has a shape, not only grey text (IDX-1183)', async () => {
+    mount(protectedPlan());
+    await screen.findByTestId('commit-branch-choice');
+    expect(document.querySelectorAll('[data-testid="commit-branch-choice"] [data-radio]')).toHaveLength(2);
+    expect(screen.getByTestId('commit-branch-line')).toHaveAttribute('data-protected', 'true');
+    expect(screen.getByTestId('commit-branch-line').querySelector('svg')).not.toBeNull();
+  });
+
   it('only the files this chat changed start ticked; untracked files from elsewhere and a .env never do (the 43-file case)', async () => {
     mount();
     await screen.findByTestId('commit-files');

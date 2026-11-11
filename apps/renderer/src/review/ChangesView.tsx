@@ -41,6 +41,16 @@ export function resetScopeMemory(): void { lastScope.clear(); }
 const isConflict = (e: unknown): boolean => (typeof e === 'object' && e !== null && (e as { code?: unknown }).code === RpcErrorCode.Conflict) || /changed since|conflict/i.test(e instanceof Error ? e.message : '');
 const readPref = (key: string): boolean => { try { return localStorage.getItem(key) === '1'; } catch { return false; } };
 const writePref = (key: string, on: boolean): void => { try { localStorage.setItem(key, on ? '1' : '0'); } catch { /* private window: not remembered */ } };
+// the folded files of a chat's Changes view are remembered per chat (a reload brings them back). `null` = never chosen, so a large change may still open folded.
+const foldKey = (sessionId: string): string => `idx.changes.folded.${sessionId}`;
+function readFolds(sessionId: string | null): ReadonlySet<string> | null {
+  if (!sessionId) return null;
+  try { const raw = localStorage.getItem(foldKey(sessionId)); const v: unknown = raw === null ? null : JSON.parse(raw); return Array.isArray(v) ? new Set(v.filter((x): x is string => typeof x === 'string')) : null; } catch { return null; }
+}
+function writeFolds(sessionId: string | null, set: ReadonlySet<string>): void {
+  if (!sessionId) return;
+  try { localStorage.setItem(foldKey(sessionId), JSON.stringify([...set])); } catch { /* private window: not remembered */ }
+}
 
 /** The project's changes, unless popped out into its own window (then shown there only). */
 export function ChangesView({ projectId }: { projectId: string }) {
@@ -115,7 +125,8 @@ function Changes({ projectId }: { projectId: string }) {
   }, [reason, changes.data, scope, sessionId]);
 
   // ---- per-view state: folds, reverts, refusals, pins ----
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(EMPTY);
+  const [collapsed, setCollapsedState] = useState<ReadonlySet<string>>(() => readFolds(sessionId) ?? EMPTY);
+  const setCollapsed = useCallback((n: ReadonlySet<string>) => { setCollapsedState(n); writeFolds(sessionId, n); }, [sessionId]);
   const [folds, setFolds] = useState<ReadonlySet<string>>(EMPTY);
   const [showAll, setShowAll] = useState<ReadonlySet<string>>(EMPTY);
   const [showGenerated, setShowGenerated] = useState<ReadonlySet<string>>(EMPTY);
@@ -133,16 +144,17 @@ function Changes({ projectId }: { projectId: string }) {
   useEffect(() => {
     if (keyRef.current === viewKey) return;
     keyRef.current = viewKey;
-    setReverted(new Map()); setRefused(new Map()); setConfirming(null); setFolds(EMPTY); setShowAll(EMPTY); setShowGenerated(EMPTY); setCursor(null); setCollapsed(EMPTY);
-  }, [viewKey]);
+    setReverted(new Map()); setRefused(new Map()); setConfirming(null); setFolds(EMPTY); setShowAll(EMPTY); setShowGenerated(EMPTY); setCursor(null); setCollapsedState(readFolds(sessionId) ?? EMPTY);
+  }, [viewKey, sessionId]);
   // A large change opens with its files folded (once per view key).
   const largeFor = useRef('');
   useEffect(() => {
     if (!files || !parsed.done || largeFor.current === changes.key) return;
     largeFor.current = changes.key;
+    if (readFolds(sessionId) !== null) return;
     const lines = files.reduce((n, f) => n + f.add + f.del, 0);
     if (files.length > REVIEW.largeFiles || lines > REVIEW.largeLines) setCollapsed(new Set(files.map((f) => rel(f.path))));
-  }, [files, parsed.done, changes.key, rel]);
+  }, [files, parsed.done, changes.key, rel, sessionId, setCollapsed]);
 
   // ticket 252: ⌥⌘E / ⇧⌥⌘E act here while focus is in the changes (the same fold-all keys as before).
   useFoldRegion('diff', { expand: () => setCollapsed(EMPTY), collapse: () => setCollapsed(new Set(parsed.models.map((m) => m.path))) });
@@ -256,7 +268,8 @@ function Changes({ projectId }: { projectId: string }) {
       setReverted((m) => new Map(m).set(key, info));
       setRefused((m) => { const n = new Map(m); n.delete(key); return n; });
       const name = fm.path.slice(fm.path.lastIndexOf('/') + 1);
-      toast({ title: hunk ? C.revertToast(hunk.index + 1, name) : `Reverted ${name}`, tone: 'success', ...(info.undoToken ? { action: { label: 'Undo', onClick: () => void undo(key, info) } } : {}) });
+      // The row now says "Reverted" with its own "Undo revert": one undo control for one action, so the toast only confirms.
+      toast({ title: hunk ? C.revertToast(hunk.index + 1, name) : `Reverted ${name}`, tone: 'success' });
     } catch (e) {
       if (isConflict(e)) setRefused((m) => new Map(m).set(key, true));
       else fail("Couldn't revert", e);
@@ -376,6 +389,8 @@ function Changes({ projectId }: { projectId: string }) {
   const state = !sessionId || noTurns ? 'empty' : changes.status === 'error' ? 'error' : reason ? 'unavailable' : changes.status === 'loading' ? 'loading' : files && files.length === 0 ? 'empty' : 'ready';
 
   const emptyFor = (): ReactElement => {
+    const listedOnCard = messages.some((m) => m.parts.some((p) => p.type === 'files_changed' && p.files.length > 0));
+    if (noTurns && sessionId && listedOnCard) return <EmptyState variant="page" icon={FileDiff} title={C.turnNotSaved} description={C.turnNotSavedWhy} action={<Button size="xs" variant="outline" data-testid="turn-not-saved-commit" onClick={() => setScope('commit')}>{C.scope.commit}</Button>} />;
     if (noTurns || !sessionId) return <EmptyState variant="page" icon={FileDiff} title={C.emptyChat} description="Files the agent edits show here, turn by turn." />;
     if (scope === 'commit') {
       const sub = git && git.ahead > 0 ? C.commitsNotPushed(git.ahead) : git?.branch ? C.upToDate(git.branch) : undefined;

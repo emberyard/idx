@@ -32,7 +32,9 @@ describe('PR chip and sidebar mark (spec 5.7)', () => {
     renderWithIdx(<PrMeta sessionId="s1" />, { client });
     expect(screen.queryByTestId('row-pr')).toBeNull();
     act(() => client.emit('pr', { type: 'pr', sessionId: 's1', pr: prOpen('pending'), checks: [check('build', 'pending')] }));
-    expect(screen.getByTestId('row-pr')).toHaveTextContent('#894');
+    // The glyph alone sits on the row (a long title keeps its room); the number and the word are the hover and the label.
+    expect(screen.getByTestId('row-pr')).toHaveAttribute('aria-label', expect.stringContaining('#894'));
+    expect(screen.getByTestId('row-pr')).not.toHaveTextContent('#894');
     expect(screen.getByTestId('row-pr')).toHaveAttribute('data-glyph', 'pending');
     act(() => client.emit('pr', { type: 'pr', sessionId: 's1', pr: prOpen('failing'), checks: [check('build', 'fail')] }));
     expect(screen.getByTestId('row-pr')).toHaveAttribute('data-glyph', 'fail');

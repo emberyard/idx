@@ -9,7 +9,6 @@ import { useFileMenu } from '../files/useFileMenu';
 import { cn } from '../lib/cn';
 import { plural } from '../lib/format';
 import { CheckGlyph } from '../ship/CheckGlyph';
-import { BranchChip } from '../ship/ShipBar';
 import { headKind } from '../ship/model';
 import { failingRunIds, FixStatus, RerunLink, ShipAction, ShipSheets, UndoCommit, useShipRun, useShipState, WhatAgentGets } from '../ship/ShipParts';
 import { markUndone, useHasShipBar } from '../ship/shipStore';
@@ -48,7 +47,7 @@ function ChangedRow({ file: f, rel, sessionId, messageId, diffAvailable, reverte
     <>
       <span data-testid="card-file-status" title={letter?.word} className={cn('w-3 shrink-0 text-center text-xs', f.status ? STATUS_TONE[f.status] : '')}>{letter?.letter ?? ''}</span>
       <span className={cn('max-w-[70%] shrink-0 truncate text-left', reverted ? 'text-muted-foreground' : 'text-foreground')} title={f.path}>{name}</span>
-      <span data-changed-dir className="min-w-0 flex-1 truncate text-left text-muted-foreground" title={f.path}>{dir}</span>
+      <span data-changed-dir className="min-w-0 flex-1 truncate text-left font-sans type-meta text-subtle-foreground" title={f.path}>{dir}</span>
       {reverted ? <span data-testid="card-file-reverted" className="shrink-0 font-sans type-caption text-muted-foreground">{C.card.revertedWord}</span> : null}
       <Counts add={f.add} del={f.del} />
     </>
@@ -172,11 +171,11 @@ export function TurnEndCard({ sessionId, messageId, files, diffAvailable, source
               onClick={() => setUndoOpen((v) => !v)}>{C.undo}</Button>
           ) : null}
           {unknown ? (
-            <Button size="xs" variant="ghost" data-testid="turn-end-review" data-slot="review" onClick={review}>{C.card.showUncommitted}</Button>
+            <Button size="xs" variant="secondary" data-testid="turn-end-review" data-slot="review" onClick={review}>{C.card.showUncommitted}</Button>
           ) : undone ? (
-            <Button size="xs" variant="ghost" data-testid="turn-end-review" data-slot="review" onClick={undoTheUndo}>{C.card.undoTheUndo}</Button>
+            <Button size="xs" variant="secondary" data-testid="turn-end-review" data-slot="review" onClick={undoTheUndo}>{C.card.undoTheUndo}</Button>
           ) : (
-            <Button size="xs" variant="ghost" data-testid="turn-end-review" data-slot="review" onClick={review}>{C.review}</Button>
+            <Button size="xs" variant="secondary" data-testid="turn-end-review" data-slot="review" onClick={review}>{C.review}</Button>
           )}
         </span>
       </header>
@@ -196,12 +195,11 @@ export function TurnEndCard({ sessionId, messageId, files, diffAvailable, source
         </ul>
       ) : null}
       {shipState ? (
-        <div data-testid="turn-end-ship" data-ship={shipState.kind} className="flex h-control min-w-0 items-center gap-2 border-t border-border px-3 text-sm text-muted-foreground">
+        <div data-testid="turn-end-ship" data-ship={shipState.kind} className="flex h-control min-w-0 items-center gap-2 border-t border-border px-3 type-meta text-muted-foreground">
           {shipState.glyph ? <CheckGlyph kind={shipState.glyph} /> : null}
-          <span data-testid="turn-end-ship-text" className={cn('min-w-0 truncate', shipState.kind === 'pr-failing' && 'text-error-foreground')} title={shipState.text}>{shipState.text}</span>
-          {shipState.kind === 'committed' && shipState.sha ? <UndoCommit sessionId={sessionId} sha={shipState.sha} /> : null}
-          {ship.git ? <BranchChip branch={ship.git.branch} className="ml-auto" /> : null}
-          <span className="flex shrink-0 items-center gap-3">
+          <span data-testid="turn-end-ship-text" className={cn('min-w-0 flex-1 truncate type-meta', shipState.kind === 'pr-failing' && 'text-error-foreground')} title={shipState.text}>{shipState.text}</span>
+          <span className="ml-auto flex shrink-0 items-center gap-2">
+            {shipState.kind === 'committed' && shipState.sha ? <UndoCommit sessionId={sessionId} sha={shipState.sha} /> : null}
             {failing ? <RerunLink sessionId={sessionId} /> : null}
             <ShipAction sessionId={sessionId} state={shipState} fixSends={ship.review?.fixSends ?? 0} />
           </span>
@@ -210,7 +208,7 @@ export function TurnEndCard({ sessionId, messageId, files, diffAvailable, source
       {latest ? (
         <div className="px-3 pb-2 empty:hidden">
           {failing ? <div className="pb-2"><WhatAgentGets sessionId={sessionId} /></div> : null}
-          <FixStatus sessionId={sessionId} sentAt={ship.ui.fixSentAt} held={ship.review?.shipHold === true} />
+          <FixStatus sessionId={sessionId} sentAt={ship.ui.fixSentAt} held={ship.review?.shipHold === true} tries={ship.review?.fixSends ?? 0} />
         </div>
       ) : null}
       {undoOpen ? <div className="px-3 pb-3"><UndoTurn sessionId={sessionId} messageId={messageId} onClose={() => setUndoOpen(false)} /></div> : null}

@@ -1,5 +1,6 @@
 import { REVIEW, SHIP_UI } from '@idx/protocol/config-review';
 import type { CommitPlan, CommitPlanFile, SecretFinding } from '@idx/protocol/schemas';
+import { ShieldAlert } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { cn } from '../lib/cn';
 import { errorMessage, useAsync } from '../lib/useAsync';
@@ -10,6 +11,8 @@ import { isPlanRefusal } from './planRefusal';
 import { closeSheet, refreshShip, replan, setCommitted, useShipUi } from './shipStore';
 import { once, useReleaseOnce } from './useOnce';
 import { branchSlug } from './model';
+import { AutoText } from './AutoText';
+import { Radio } from './Radio';
 
 const S = REVIEW.copy.sheet;
 
@@ -44,7 +47,7 @@ export function CommitSheet({ sessionId }: { sessionId: string }) {
 
 export function SheetShell({ children, testid = 'commit-sheet', label = SHIP_UI.commitSheet }: { children: React.ReactNode; testid?: string; label?: string }) {
   return (
-    <section data-testid={testid} aria-label={label} className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-card p-4">{children}</section>
+    <section data-testid={testid} aria-label={label} className="flex min-w-0 flex-col gap-3 pt-2">{children}</section>
   );
 }
 
@@ -105,27 +108,29 @@ function SheetBody({ sessionId, plan }: { sessionId: string; plan: CommitPlan })
     <SheetShell>
       <div className="flex min-w-0 items-baseline justify-between gap-2">
         <h3 className="card-title">{SHIP_UI.commitSheet}</h3>
-        <span data-testid="commit-branch-line" className="min-w-0 truncate text-sm text-muted-foreground" title={branchLine}>{branchLine}</span>
+        <span data-testid="commit-branch-line" data-protected={protectedBranch || undefined} className={cn('inline-flex min-w-0 items-center gap-1 type-meta', protectedBranch ? 'font-medium text-foreground' : 'text-muted-foreground')} title={branchLine}>
+          {protectedBranch ? <ShieldAlert aria-hidden className="size-icon-sm shrink-0" /> : null}<span className="truncate">{branchLine}</span>
+        </span>
       </div>
 
       {protectedBranch ? (
         <fieldset data-testid="commit-branch-choice" className="flex flex-col gap-2">
           <legend className="sr-only">{SHIP_UI.branchChoice}</legend>
           <label className="flex min-w-0 items-center gap-2 text-sm">
-            <input type="radio" name={`branch-${sessionId}`} data-testid="commit-target-new" checked={target === 'new'} onChange={() => setTarget('new')} />
+            <Radio name={`branch-${sessionId}`} data-testid="commit-target-new" checked={target === 'new'} onChange={() => setTarget('new')} />
             <span className="shrink-0">{S.newBranch}</span>
-            <Input size="sm" aria-label={SHIP_UI.newBranchName} data-testid="commit-new-branch" value={newName} disabled={target !== 'new'} className="min-w-0 flex-1 type-code"
+            <Input aria-label={SHIP_UI.newBranchName} data-testid="commit-new-branch" value={newName} disabled={target !== 'new'} className="min-w-0 flex-1 type-code"
               onChange={(e) => setNewName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} />
           </label>
-          <label className="flex items-center gap-2 text-sm">
-            <input type="radio" name={`branch-${sessionId}`} data-testid="commit-target-here" checked={target === 'here'} onChange={() => setTarget('here')} />
+          <label className="flex min-w-0 items-center gap-2 text-sm">
+            <Radio name={`branch-${sessionId}`} data-testid="commit-target-here" checked={target === 'here'} onChange={() => setTarget('here')} />
             <span>{S.commitOn(plan.branch.name)}</span>
           </label>
         </fieldset>
       ) : null}
 
       <div className="flex flex-col gap-1">
-        <div className="flex items-center justify-between gap-2 type-caption text-muted-foreground">
+        <div className="flex items-center justify-between gap-2 type-meta text-muted-foreground">
           <span>{SHIP_UI.files}</span>
           <span className="flex gap-3">
             <button type="button" data-testid="commit-tick-all" className="hover:text-foreground focus-ring" onClick={() => setTicked(new Set(plan.files.map((f) => f.path)))}>{S.tickAll}</button>
@@ -157,21 +162,20 @@ function SheetBody({ sessionId, plan }: { sessionId: string; plan: CommitPlan })
       ) : null}
 
       <div className="flex flex-col gap-1">
-        <div className="flex items-center justify-between type-caption text-muted-foreground">
+        <div className="flex items-center justify-between type-meta text-muted-foreground">
           <label htmlFor={`subject-${sessionId}`}>{S.messageSubject}</label>
           <span data-testid="commit-subject-count" className={cn('tabular-nums', subject.length > REVIEW.commit.subjectMax && 'font-medium text-foreground')}>{S.subjectCount(subject.length, REVIEW.commit.subjectMax)}</span>
         </div>
         <Input id={`subject-${sessionId}`} data-testid="commit-subject" value={subject} onChange={(e) => setSubject(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} />
-        <label htmlFor={`body-${sessionId}`} className="mt-1 type-caption text-muted-foreground">{S.messageBody}</label>
-        <textarea id={`body-${sessionId}`} data-testid="commit-body" rows={4} value={body} onChange={(e) => setBody(e.target.value)}
-          className="w-full resize-y rounded-control border border-field-border bg-transparent px-3 py-2 text-sm text-foreground focus-ring" />
+        <label htmlFor={`body-${sessionId}`} className="mt-1 type-meta text-muted-foreground">{S.messageBody}</label>
+        <AutoText id={`body-${sessionId}`} data-testid="commit-body" value={body} onChange={(e) => setBody(e.target.value)} />
       </div>
 
-      {blocked ? <p data-testid="commit-blocked" role="status" className="text-sm text-muted-foreground">{blocked}</p> : null}
+      {blocked ? <p data-testid="commit-blocked" role="status" className="type-meta text-muted-foreground">{blocked}</p> : null}
 
       <ShipConfirm id={`commit:${sessionId}`} sessionId={sessionId} action="commit" ctx={{ 'protected-branch': onProtected, 'secret-finding': findings.length > 0 }}
         headline={headline} label={label} disabled={blocked !== null} describeError={describe}
-        consequence={findings.length > 0 ? findings.map((f) => S.secretLine(f.path, f.line, f.kind, f.match)).join('\n') : S.branchProtected(plan.branch.name)}
+        {...(findings.length > 0 ? { consequence: findings.map((f) => S.secretLine(f.path, f.line, f.kind, f.match)).join('\n') } : {})}
         detail={(
           <div className="flex flex-col gap-1 text-sm">
             <ul data-testid="ship-detail-files" className="type-code text-muted-foreground">{chosen.map((f) => <li key={f.path}>{letter(f)} {f.path}</li>)}</ul>

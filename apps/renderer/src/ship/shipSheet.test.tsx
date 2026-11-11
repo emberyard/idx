@@ -129,6 +129,15 @@ describe('Ship sheet: push and open a pull request (spec 5.4)', () => {
       expect(screen.queryByTestId('ship-no-key')).toBeNull();
     });
 
+    it('the missing-key hint is said once, and the base is a drawn select with a chevron (IDX-1183)', async () => {
+      mount(prPlan({ key: null, title: 'Add helper' }));
+      await screen.findByTestId('ship-commits');
+      const sheet = screen.getByTestId('ship-sheet');
+      expect(within(sheet).queryAllByText(/need a key|ticket key/i).map((n) => n.textContent)).toHaveLength(2); // the short label and the one hint, no third line
+      expect(screen.queryByTestId('ship-blocked')).toBeNull();
+      expect(screen.getByTestId('ship-base').className).toContain('appearance-none');
+    });
+
     it('"Open without a key" enables it and sends allowNoKey', async () => {
       const { create } = mount(prPlan({ key: null, title: 'Add helper' }));
       await screen.findByTestId('ship-commits');

@@ -619,7 +619,7 @@ describe('IDX-1166 words', () => {
     expect(C.chip.running(3, 9)).toBe('Checks running 3 of 9');
     expect(C.chip.failing(2)).toBe('2 checks failing');
     expect(C.notify(894, 2)).toBe('PR #894: 2 checks failing');
-    expect(C.thirdSend(3)).toBe('The agent has tried 3 times on this PR. Send again?');
+    expect(C.thirdSend(2)).toBe('The agent has already tried 2 times on this PR. This would be try 3. Send again?');
     expect(C.fixSent('4m')).toBe('Fix sent 4m ago · waiting for the agent');
     expect(C.ship.rejected).toBe('The remote branch has commits this one does not. Pull and merge by hand, then push again.');
     expect(C.ship.ghSignedOut).toBe('gh is not signed in: run gh auth login in a terminal');

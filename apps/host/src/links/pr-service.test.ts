@@ -580,14 +580,14 @@ describe('failure report, send, re-run and the hold', () => {
     await e.pr.sendFailure(e.sid, false);
     await e.pr.sendFailure(e.sid, false);
     expect(e.sent).toHaveLength(2);
-    const msg = await refuses(e.pr.sendFailure(e.sid, false), /tried 3 times/);
-    expect(msg).toBe(REVIEW.copy.thirdSend(3));
+    const msg = await refuses(e.pr.sendFailure(e.sid, false), /tried 2 times/);
+    expect(msg).toBe(REVIEW.copy.thirdSend(2)); // sends already made; this would be the 3rd
     expect(e.sent).toHaveLength(2);
     expect(e.store.get(e.sid)!.fixSends).toBe(2);
     await e.pr.sendFailure(e.sid, true);
     expect(e.sent).toHaveLength(3);
     expect(e.store.get(e.sid)!.fixSends).toBe(3);
-    await refuses(e.pr.sendFailure(e.sid, false), /tried 4 times/);
+    await refuses(e.pr.sendFailure(e.sid, false), /tried 3 times/);
   });
 
   it('a send that fails restores the hold and the count', async () => {
