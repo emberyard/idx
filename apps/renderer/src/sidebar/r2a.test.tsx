@@ -57,6 +57,16 @@ describe('UX-18: one stable tree, newest first', () => {
     act(() => store.setState({ attention: [], sessions: { ...st.sessions } }));
     expect(rows()).toEqual(['a', 'b', 'c', 'w']); // back, appended: nothing moved under the pointer
   });
+
+  it('a put-away chat that wakes is appended, so rows under the pointer keep their place', async () => {
+    const z = { sessionId: 'z', projectId: 'p1', wakeAt: null, createdAt: now };
+    const st = world({ ...base(), z: chat('z', 'Snoozed', 2) }, { snoozes: { z } });
+    const { user, store } = renderWithIdx(<Sidebar />, { state: st });
+    expect(rows()).toEqual(['a', 'b', 'c']);
+    await user.hover(screen.getByRole('navigation', { name: 'Sidebar' }));
+    act(() => store.setState({ snoozes: {} }));
+    expect(rows()).toEqual(['a', 'b', 'c', 'z']);
+  });
 });
 
 describe('RM-22 / R2-20: a waiting chat is listed once', () => {
