@@ -19,6 +19,7 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadMessages, loadSessions } from '../store/hydrate';
 import { myViews, viewWindowTitle } from '../store/selectors';
 import { TerminalView } from '../terminal';
+import { PendingAllowWatch } from '../approval/PendingAllowWatch';
 import { Button, EmptyState, StatusGlyph, Tooltip, ToastViewport } from '../ui';
 import { glyphFor } from '../sidebar/status';
 
@@ -132,6 +133,7 @@ export function ViewWindow() {
         )}
       </main>
       <CommandPalette />
+      <PendingAllowWatch />
       <ToastViewport />
     </div>
   );

@@ -63,6 +63,7 @@ import { ProjectTrustDialog, TrustEffects } from '../settings/TrustSettings';
 import { createIdxStore, type IdxStore } from '../store/store';
 import { usePrefs } from '../theme/prefs';
 import { useBrowserPrefsSync } from '../settings/BrowserSettings';
+import { PendingAllowWatch } from '../approval/PendingAllowWatch';
 import { Button, EmptyState, ToastViewport } from '../ui';
 import { BootSkeleton, BootVeil } from '../shell/BootSkeleton';
 import { WhatsNewCard } from '../shell/WhatsNew';
@@ -265,6 +266,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <DriftBanner />
       <TrustEffects />
       <FocusReporter />
+      <PendingAllowWatch />
       <ToastViewport />
       <WorktreeDialogs />
       <WhatsNewCard />

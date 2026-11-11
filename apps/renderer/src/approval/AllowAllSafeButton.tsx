@@ -6,8 +6,11 @@ import type { HostClient } from '../host/rpc';
 import { clearAnswerDraft } from '../store/answerDrafts';
 import { useActionsOr, useClient, useIdx, useIdxStore } from '../store/context';
 import { sessionLabel } from '../store/selectors';
-import type { IdxStore } from '../store/store';
+import type { IdxState, IdxStore } from '../store/store';
 import { Button, Card, Check, Tooltip } from '../ui';
+import { toast, useToasts } from '../ui/Toast';
+import { isChatStopped } from '../chat/stoppedAsk';
+import { PRESSED_ALLOW } from './pressedCopy';
 import { cn } from '../lib/cn';
 import { safeRequests } from './allowAllSafe';
 
@@ -19,13 +22,14 @@ import { safeRequests } from './allowAllSafe';
  *  - the list is frozen when the confirmation opens; a request that arrives later is never in it;
  *  - at send time each frozen request is checked again against the store and sent only if it is still safe, still pending and still its
  *    chat's newest request; anything else stays waiting;
- *  - the countdown lives in this module, not in the component, so it never repeats a send; ticket 1183 (R3-04): it lives only while its
- *    undo line is on screen and the app is in front: leaving the page or the window losing focus is Undo (nothing is sent);
+ *  - the countdown lives in this module, not in the component, so it never repeats a send. Ticket 1183: leaving the page, switching
+ *    chats, or the window losing focus does not undo it. It is dropped only when a pressed request is gone or replaced, its chat
+ *    is stopped or archived, the host connection drops, or the app is quitting;
  *  - a failed answer leaves that request waiting and says why; the rest still go through.
  */
 
 interface Item { id: string; sessionId: string; project: string; chat: string; what: string }
-interface Outcome { allowed: number; skipped: number; failed: number; undone: boolean }
+interface Outcome { allowed: number; skipped: number; failed: number; undone: boolean; why?: string }
 type Phase = 'idle' | 'confirm' | 'undo' | 'result';
 
 interface Flow {
@@ -45,16 +49,25 @@ const useFlow = create<Flow>(() => EMPTY);
 
 let timer: ReturnType<typeof setTimeout> | undefined;
 let deps: { client: HostClient; store: IdxStore } | undefined;
+let watchStop: (() => void) | undefined;
+let toastId: string | undefined;
 
 const clearTimer = (): void => { if (timer !== undefined) { clearTimeout(timer); timer = undefined; } };
+const clearWatch = (): void => { watchStop?.(); watchStop = undefined; };
+const dismissToast = (): void => {
+  if (toastId === undefined) return;
+  useToasts.getState().dismiss(toastId);
+  toastId = undefined;
+};
 
 /** For tests: forget everything, including a pending countdown. */
-export function resetAllowAllSafe(): void { clearTimer(); deps = undefined; useFlow.setState(EMPTY, true); }
+export function resetAllowAllSafe(): void { clearTimer(); clearWatch(); dismissToast(); deps = undefined; useFlow.setState(EMPTY, true); }
 
 /** The reason this request could not be allowed by Allow all safe, in words (null = no failure). For the Needs you row of that request. */
 export function useAllowFailure(permissionId: string): string | null {
   const reason = useFlow((s) => s.failures[permissionId]);
-  return reason === undefined ? null : ALLOW_ALL_SAFE.copy.failed(reason);
+  if (reason === undefined) return null;
+  return reason.endsWith('not sent.') ? reason : ALLOW_ALL_SAFE.copy.failed(reason);
 }
 
 const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
@@ -65,6 +78,8 @@ async function send(): Promise<void> {
   const flow = useFlow.getState();
   if (flow.phase !== 'undo' || !deps) return;
   clearTimer();
+  clearWatch();
+  dismissToast();
   const { client, store } = deps;
   // Check again, now: only what is still its chat's newest request and still safe goes.
   const stillSafe = new Set(safeRequests(store.getState()).map((p) => p.id));
@@ -88,6 +103,8 @@ async function send(): Promise<void> {
 
 function closeFlow(): void {
   clearTimer();
+  clearWatch();
+  dismissToast();
   useFlow.setState({ phase: 'idle', items: [], ticked: {}, outcome: null });
 }
 
@@ -95,9 +112,55 @@ function undo(): void {
   const s = useFlow.getState();
   if (s.phase !== 'undo') return;
   clearTimer();
+  clearWatch();
+  dismissToast();
   const excluded = { ...s.excluded };
   for (const i of s.items) delete excluded[i.id];
   useFlow.setState({ phase: 'result', excluded, outcome: { allowed: 0, skipped: 0, failed: 0, undone: true } });
+}
+
+/** Drop the whole batch. Nothing is sent. The result line says why. */
+function dropBatch(why: string): void {
+  const s = useFlow.getState();
+  if (s.phase !== 'undo') return;
+  clearTimer();
+  clearWatch();
+  dismissToast();
+  const excluded = { ...s.excluded };
+  for (const i of s.items) delete excluded[i.id];
+  useFlow.setState({ phase: 'result', excluded, outcome: { allowed: 0, skipped: 0, failed: 0, undone: true, why } });
+}
+
+function itemWhy(st: IdxState, item: Item): string | null {
+  if (st.connection === 'closed') return PRESSED_ALLOW.disconnected;
+  if (st.pendingArchive[item.sessionId] || st.sessions[item.sessionId]?.archived) return PRESSED_ALLOW.archived;
+  if (isChatStopped(st, item.sessionId)) return PRESSED_ALLOW.stopped;
+  const list = st.permissions[item.sessionId];
+  if (list === undefined) return null;
+  const current = list.find((p) => p.id === item.id);
+  if (!current) return PRESSED_ALLOW.gone;
+  const what = oneLine(current.title ?? toolSummary(current.tool, current.input));
+  if (what !== item.what) return PRESSED_ALLOW.replaced;
+  return null;
+}
+
+/** One request in the batch can no longer be sent. The others keep their window. */
+function dropItem(item: Item, why: string): void {
+  const s = useFlow.getState();
+  if (s.phase !== 'undo' || !s.ticked[item.id]) return;
+  const ticked = { ...s.ticked, [item.id]: false };
+  const excluded = { ...s.excluded };
+  delete excluded[item.id];
+  const failures = { ...s.failures, [item.id]: why };
+  const still = s.items.some((i) => ticked[i.id]);
+  if (!still) {
+    clearTimer();
+    clearWatch();
+    dismissToast();
+    useFlow.setState({ phase: 'result', ticked, excluded, failures, outcome: { allowed: 0, skipped: 0, failed: 0, undone: true, why } });
+    return;
+  }
+  useFlow.setState({ ticked, excluded, failures });
 }
 
 /**
@@ -144,6 +207,32 @@ function start(client: HostClient, store: IdxStore): void {
   for (const i of chosen) delete failures[i.id];
   useFlow.setState({ phase: 'undo', deadline: Date.now() + ALLOW_ALL_SAFE.undoMs, excluded, failures });
   timer = setTimeout(() => { void send(); }, ALLOW_ALL_SAFE.undoMs);
+  clearWatch();
+  watchStop = store.subscribe((st) => {
+    const flow = useFlow.getState();
+    if (flow.phase !== 'undo') { clearWatch(); return; }
+    if (st.connection === 'closed') { dropBatch(PRESSED_ALLOW.disconnected); return; }
+    for (const item of flow.items) {
+      if (!flow.ticked[item.id]) continue;
+      const why = itemWhy(st, item);
+      if (why === PRESSED_ALLOW.disconnected) { dropBatch(why); return; }
+      if (why) dropItem(item, why);
+    }
+  });
+  const quit = (): void => dropBatch(PRESSED_ALLOW.quitting);
+  window.addEventListener('beforeunload', quit);
+  const prev = watchStop;
+  watchStop = () => { prev?.(); window.removeEventListener('beforeunload', quit); };
+  dismissToast();
+  const seconds = Math.max(1, Math.ceil(ALLOW_ALL_SAFE.undoMs / ALLOW_ALL_SAFE.secondMs));
+  toastId = toast({
+    title: `Allow all safe · ${ALLOW_ALL_SAFE.copy.allowing(chosen.length, seconds)}`,
+    undo: true,
+    tone: 'neutral',
+    durationMs: ALLOW_ALL_SAFE.undoMs + ALLOW_ALL_SAFE.secondMs,
+    action: { label: ALLOW_ALL_SAFE.copy.undo, onClick: () => undo() },
+    secondaryAction: { label: ALLOW_ALL_SAFE.copy.sendNow, onClick: () => { void send(); } },
+  });
 }
 
 const C = ALLOW_ALL_SAFE.copy;
@@ -162,17 +251,6 @@ export function AllowAllSafeButton({ className }: { className?: string }) {
     const t = setInterval(() => setNow(Date.now()), ALLOW_ALL_SAFE.tickMs);
     return () => clearInterval(t);
   }, [phase]);
-
-  // ticket 1183 (R3-04): the countdown never outlives its undo line or the app being in front: leaving, blur or hiding is Undo.
-  useEffect(() => {
-    if (phase !== 'undo') return;
-    const blur = (): void => undo();
-    const hide = (): void => { if (document.visibilityState === 'hidden') undo(); };
-    window.addEventListener('blur', blur);
-    document.addEventListener('visibilitychange', hide);
-    return () => { window.removeEventListener('blur', blur); document.removeEventListener('visibilitychange', hide); };
-  }, [phase]);
-  useEffect(() => () => undo(), []);
 
   const root = useRef<HTMLDivElement>(null);
   // ticket 1183 (R2-29): Escape and a press outside close the confirmation (it stayed open across pages and resizes).
@@ -243,7 +321,9 @@ export function AllowAllSafeButton({ className }: { className?: string }) {
 }
 
 function ResultLine({ outcome }: { outcome: Outcome }) {
-  const parts = outcome.undone
+  const parts = outcome.why
+    ? [outcome.why]
+    : outcome.undone
     ? [C.undone]
     : [outcome.allowed > 0 ? C.allowed(outcome.allowed) : '', outcome.skipped > 0 ? C.skipped(outcome.skipped) : '', outcome.failed > 0 ? C.failedSummary(outcome.failed) : ''].filter(Boolean);
   return (

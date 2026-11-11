@@ -157,21 +157,22 @@ describe('IDX-1163 Allow all safe: undo and sending', () => {
     expect(answers(client)).toHaveLength(3);
   });
 
-  it('IDX-1183: leaving the page during the countdown is Undo: nothing is sent', async () => {
+  it('IDX-1183: leaving the page during the countdown still sends each pressed request once', async () => {
     const { client, unmount } = renderWithIdx(<AllowAllSafeButton />, { state: board() });
     open(); go();
     unmount();
-    await advance(ALLOW_ALL_SAFE.undoMs * 4);
-    expect(answers(client)).toHaveLength(0);
+    await advance(ALLOW_ALL_SAFE.undoMs + 100);
+    expect(answers(client).map((a) => a.permissionId).sort()).toEqual(['perm-a', 'perm-b', 'perm-c']);
+    await advance(ALLOW_ALL_SAFE.undoMs * 3);
+    expect(answers(client)).toHaveLength(3);
   });
 
-  it('IDX-1183: the window losing focus during the countdown is Undo: nothing is sent', async () => {
+  it('IDX-1183: the window losing focus during the countdown still sends', async () => {
     const { client } = renderWithIdx(<AllowAllSafeButton />, { state: board() });
     open(); go();
     act(() => { window.dispatchEvent(new Event('blur')); });
-    await advance(ALLOW_ALL_SAFE.undoMs * 4);
-    expect(answers(client)).toHaveLength(0);
-    expect(screen.getByTestId('allow-all-safe-result')).toBeInTheDocument();
+    await advance(ALLOW_ALL_SAFE.undoMs + 100);
+    expect(answers(client)).toHaveLength(3);
   });
 
   it('a ticked-off item is not sent', async () => {

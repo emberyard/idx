@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Permission, PermissionAnswerExtra } from '../host/rpc';
 import { useStoppedChat } from '../chat/stoppedAsk';
 import { useActions, useIdxStore } from '../store/context';
-import { cancelAllUndo, cancelUndo, clearFailed, holdCountdown, type PendingDecision, type Sender, sendAnswer, sendPendingNow, startUndo, usePending } from './pending';
+import { cancelPressed, cancelUndo, clearFailed, clearPressedNote, type PendingDecision, type Sender, sendAnswer, sendPendingNow, startUndo, usePending, usePressedNotes } from './pending';
+import { PRESSED_ALLOW } from './pressedCopy';
 import { riskTier, type RiskTier } from './riskWord';
 
 /**
@@ -46,6 +47,7 @@ export function useAnswerFlow(permission: Permission): AnswerFlow {
   const tier = riskTier(permission);
   const [local, setLocal] = useState<'idle' | 'confirm' | 'review'>('idle');
   const [lateNote, setLateNote] = useState<string | null>(null);
+  const pressedNote = usePressedNotes((s) => s.notes[id] ?? null);
   const stage = useRef(0);
 
   const sender = (decision: PendingDecision, extra?: PermissionAnswerExtra): Sender => ({
@@ -65,23 +67,14 @@ export function useAnswerFlow(permission: Permission): AnswerFlow {
 
   const go = useCallback((s: 'idle' | 'confirm' | 'review') => { stage.current = Date.now(); localRef.current = s; setLocal(s); }, []);
 
-  // ticket 1183 (R3-04): a countdown belongs to this request while a card shows it and the app is in front. The last card for it leaving
-  // (another chat, another page) or the window losing focus cancels it: nothing is sent.
-  useEffect(() => holdCountdown(id), [id]);
-  useEffect(() => {
-    const stop = (): void => { if (document.visibilityState === 'hidden') cancelAllUndo(); };
-    const blur = (): void => { cancelAllUndo(); };
-    window.addEventListener('blur', blur);
-    document.addEventListener('visibilitychange', stop);
-    return () => { window.removeEventListener('blur', blur); document.removeEventListener('visibilitychange', stop); };
-  }, []);
-  // ticket 1183: the request changed under the card (the real command arrived): what was pressed was not this, so the press is forgotten.
+  // Ticket 1183: leaving the card, switching chats, or the window blurring does not cancel a press. The request changing under the card does:
+  // what was pressed is not this command, so nothing is sent.
   const inputKey = JSON.stringify(permission.input ?? null);
   const seenInput = useRef(inputKey);
   useEffect(() => {
     if (seenInput.current === inputKey) return;
     seenInput.current = inputKey;
-    cancelUndo(id);
+    cancelPressed(id, PRESSED_ALLOW.replaced);
     if (localRef.current !== 'idle') go('idle');
   }, [inputKey, id, go]);
 
@@ -92,6 +85,7 @@ export function useAnswerFlow(permission: Permission): AnswerFlow {
     if (cur?.state === 'sent') return;
     if (cur?.state === 'failed') clearFailed(id);
     setLateNote(null);
+    clearPressedNote(id);
     if (decision === 'deny') { sendAnswer(id, sessionId, 'deny', sender('deny', extra)); return; }
     if (decision === 'always') {
       if (tier === 'high') return;
@@ -109,7 +103,7 @@ export function useAnswerFlow(permission: Permission): AnswerFlow {
     // Low risk. A stopped chat resumes on the answer, so it is not held back: the click already says what it does.
     if (stoppedRef.current) { sendAnswer(id, sessionId, 'allow', sender('allow', extra)); return; }
     stage.current = Date.now();
-    startUndo(id, sessionId, sender('allow', extra));
+    startUndo(id, sessionId, sender('allow', extra), APPROVAL_FLOW.undoMs, inputKey);
   };
 
   const holdDone = (): void => {
@@ -135,7 +129,7 @@ export function useAnswerFlow(permission: Permission): AnswerFlow {
     sendNow: () => sendPendingNow(id),
     cancel: () => { if (localRef.current !== 'idle') go('idle'); },
     error: entry?.error ?? null,
-    note: lateNote,
+    note: lateNote ?? pressedNote,
     secondsLeft: (now) => (entry?.state === 'undo' ? Math.max(0, Math.ceil((entry.until - now) / APPROVALS.secondMs)) : 0),
   };
 }
