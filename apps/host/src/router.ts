@@ -14,6 +14,7 @@ import type { GrokCliService } from './grok/grok-cli-service.js';
 import type { CursorCliService } from './cursor/cursor-cli-service.js';
 import type { KimiCliService } from './kimi/kimi-cli-service.js';
 import type { CodexCliService } from './codex/codex-cli-service.js';
+import type { CodexSafetyService } from './codex/codex-safety.js';
 import type { OpenCodeCliService } from './opencode/opencode-cli-service.js';
 import { openCodeConfigPath, readCustomProviders, saveCustomProvider } from '@idx/adapter-opencode';
 import type { DshCliService } from './dsh/dsh-cli-service.js';
@@ -91,6 +92,8 @@ export interface HostServices {
   kimiCli?: KimiCliService | undefined;
   /** IDX-1167 (optional like the others). */
   codexCli?: CodexCliService | undefined;
+  /** IDX-1167: the Codex gate (Labs switch, recorded live check, allow rules, MCP tools). */
+  codexSafety?: CodexSafetyService | undefined;
   /** IDX-970 (optional so older test wiring keeps compiling; startHost always passes it). */
   opencodeCli?: OpenCodeCliService | undefined;
   /** IDX-971 (optional like the others). */
@@ -389,7 +392,7 @@ export function registerCoreHandlers(
   });
   // IDX-78: usage per account (last known), the per-account model list for the picker, the custom endpoint Check.
   server.handle('account.usage', () => s.accounts?.usage() ?? []);
-  server.handle('account.details', () => s.profiles.list().flatMap((a) => {
+  server.handle('account.details', () => s.profiles.listPublic().flatMap((a) => {
     const details = s.accounts?.details(a.id);
     return details ? [{ accountId: a.id, details }] : [];
   }));
@@ -721,7 +724,18 @@ export function registerCoreHandlers(
     const profileEnv = await s.profiles.resolveEnv(ACCOUNTS.defaultIds.grok).catch(() => ({}));
     return s.grokCli.check({ ignoreSetting: p.ignoreSetting, profileEnv });
   });
+  // IDX-1167: read only; starts nothing.
+  server.handle('codex.safety', () => {
+    if (!s.codexSafety) throw new Error('The Codex gate is not available in this host');
+    return s.codexSafety.state();
+  });
+  // IDX-1167: THE OWNER'S LIVE CHECK. Records `codexVerified` only when the named Ask first Codex chat really had a write raise an IDX approval.
+  server.handle('codex.verify', (p) => {
+    if (!s.codexSafety) throw new Error('The Codex gate is not available in this host');
+    return s.codexSafety.recordVerified(p.sessionId);
+  });
   server.handle('codex.check', async (p) => {
+    if (s.labs && s.labs.state(CODEX_CLI.labId) === 'off') return { found: false, tried: [], error: CODEX_CLI.gate.off }; // IDX-1167: Off = Codex is not looked for
     // IDX-1167: the built-in Codex account unless asked. `--version` and `codex login status` only: never a login.
     const id = p.profileId ?? ACCOUNTS.defaultIds.codex;
     const profileEnv = id ? await s.profiles.resolveEnv(id).catch(() => ({})) : {};

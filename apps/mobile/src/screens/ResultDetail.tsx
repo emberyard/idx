@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { nextAction, type Connection } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
 import type { ChatResult } from '@idx/protocol/schemas';
 import { back, go, useApp } from '../store';
 import { HAIRLINE, SPACE, TYPE, useTheme } from '../theme';
-import { Bar, Btn, EmptyState, Group, Screen, SectionTitle, SkeletonRows, T } from '../ui';
+import { Bar, Group, Screen, SectionTitle } from '../ui';
+import { Badge, Button, EmptyState, Skeleton, T, TextButton } from '../kit';
 
 const A = PHONE_REMOTE.app;
 const R = PHONE_REMOTE.v2.result;
@@ -31,7 +32,7 @@ export function ResultDetailScreen({ conn, id }: { conn: Connection; id: string 
     return (
       <Screen testID="screen-result">
         <Bar title={A.result} onBack={back} />
-        <SkeletonRows testID="result-loading" />
+        <Skeleton testID="result-loading" />
       </Screen>
     );
   }
@@ -77,10 +78,7 @@ export function ResultDetailScreen({ conn, id }: { conn: Connection; id: string 
             {d.checks.length === 0 ? <T style={[TYPE.subhead, st.pad, { color: c['muted-foreground'] }]} testID="result-checks-none">{R.checksNone}</T> : (
               <View style={st.chips} testID="result-checks">
                 {d.checks.map((ch) => (
-                  <View key={ch.id} style={[st.chip, { borderColor: ch.ok ? c.ok : c.danger, backgroundColor: c.card }]} testID={`check-${ch.id}`}>
-                    <T style={[TYPE.footnote, { color: ch.ok ? c['ok-text'] : c['danger-text'] }]}>{ch.ok ? R.checkPassed : R.checkFailed}</T>
-                    <T style={[TYPE.footnote, { color: c.foreground }]}>{ch.label}</T>
-                  </View>
+                  <Badge key={ch.id} tone={ch.ok ? 'ok' : 'danger'} text={`${ch.ok ? R.checkPassed : R.checkFailed} ${ch.label}`} testID={`check-${ch.id}`} />
                 ))}
               </View>
             )}
@@ -98,9 +96,7 @@ export function ResultDetailScreen({ conn, id }: { conn: Connection; id: string 
                 </View>
               ))}
               {hiddenFiles > 0 ? (
-                <Pressable accessibilityRole="button" onPress={() => setFilesOpen(true)} testID="result-files-more" style={st.line}>
-                  <T style={[TYPE.subhead, { color: c.link }]}>{R.moreFiles(hiddenFiles)}</T>
-                </Pressable>
+                <View style={st.line}><TextButton label={R.moreFiles(hiddenFiles)} onPress={() => setFilesOpen(true)} testID="result-files-more" /></View>
               ) : null}
             </Group>
           </>
@@ -110,8 +106,8 @@ export function ResultDetailScreen({ conn, id }: { conn: Connection; id: string 
           <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>
             {next.kind === 'reply' ? R.nextReply(next.question) : next.kind === 'review' ? R.nextReview : R.nextDone}
           </T>
-          {next.kind === 'reply' ? <Btn big kind="primary" label={R.actionReply} onPress={() => go({ name: 'chat', id })} testID="result-reply" /> : null}
-          {next.kind === 'review' ? <Btn big kind="primary" label={R.actionReview} onPress={() => go({ name: 'chat', id })} testID="result-review" /> : null}
+          {next.kind === 'reply' ? <Button size="big" variant="primary" label={R.actionReply} onPress={() => go({ name: 'chat', id })} testID="result-reply" /> : null}
+          {next.kind === 'review' ? <Button size="big" variant="primary" label={R.actionReview} onPress={() => go({ name: 'chat', id })} testID="result-review" /> : null}
         </View>
       </ScrollView>
     </Screen>
@@ -123,7 +119,6 @@ const st = StyleSheet.create({
   pad: { marginHorizontal: SPACE.lg, marginTop: SPACE.sm },
   line: { paddingHorizontal: SPACE.lg, paddingVertical: SPACE.md },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.sm, marginHorizontal: SPACE.lg },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, minHeight: SPACE.xxl, paddingHorizontal: SPACE.md, borderRadius: SPACE.lg, borderWidth: HAIRLINE },
   file: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.lg, paddingVertical: SPACE.md },
   path: { flex: 1 },
   next: { margin: SPACE.lg, gap: SPACE.sm },

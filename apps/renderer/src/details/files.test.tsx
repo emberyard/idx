@@ -190,7 +190,7 @@ describe('ticket 263: Changes and where files open from', () => {
     expect(c).toHaveTextContent('three');
   });
   it('an Edit step opens its change, which links to the file preview; the files-changed card and a sent file carry one Open control per file', async () => {
-    usePrefs.getState().update({ detailLevel: 'everything' });
+    usePrefs.getState().update({ detailLevel: 'everything', openPins: { file: 'details' } });
     const { user } = renderWithIdx(<><Transcript sessionId="s1" /><DetailsView projectId="p1" /></>, { state: state(edits, { rightPanel: { open: false, tab: 'files' as const } }), client: createFakeHost({ 'files.read': () => text('one\nthree') }) });
     await user.click(document.querySelector('[data-detail-chip="diff:e1"]')!);
     const v = await screen.findByTestId('diff-view');
@@ -204,8 +204,9 @@ describe('ticket 263: Changes and where files open from', () => {
     const btns = screen.getAllByRole('button', { name: /^Open (?!diff)/ });
     expect(btns).toHaveLength(2);
     await user.click(screen.getByRole('button', { name: FILE_OPEN.copy.chipTitle('docs/README.md') }));
-    expect(detailsMemory.get('s1').active).toEqual({ kind: 'file', id: `${ROOT}/docs/README.md` });
-    expect(store.getState().rightPanel.tab).toBe('details');
+    // IDX-1183 UX-38: the file opens in the Files tab, selected; Details does not take it.
+    expect(store.getState().rightPanel).toMatchObject({ open: true, tab: 'files' });
+    expect(detailsMemory.get('s1').active).toBeNull();
   });
   it('[ and ] step through the files of the chat', async () => {
     openFile(`${ROOT}/src/a.ts`);

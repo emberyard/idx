@@ -27,6 +27,8 @@ export interface TabsProps<V extends string> {
 /** ticket 1164: `segmented` tabs are 24 high, `underline` tabs 28 (the control tokens); an icon-only strip is the `iconOnly` prop of either. */
 export const TABS_VARIANTS = ['segmented', 'underline'] as const;
 export const TABS_SIZE_TOKENS = { xs: 'control-xs', sm: 'control-sm' } as const;
+/** ticket 1164 (K6): contract props (`KIT.Tabs.props`): the extra fields of a tab item, typed against `TabItem`. */
+export const TABS_PROPS = ['testId'] as const satisfies readonly (keyof TabItem<string>)[];
 export function Tabs<V extends string>({ label, items, value, onValueChange, variant = 'segmented', idBase, iconOnly = false }: TabsProps<V>) {
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
   const onKeyDown = (e: KeyboardEvent) => {

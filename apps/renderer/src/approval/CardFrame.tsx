@@ -4,7 +4,7 @@ import { guardKeyboard } from '../chat/cardFocus';
 import { HoldAllow } from '../chat/HoldAllow';
 import { riskIcon } from '../chat/risk';
 import { cn } from '../lib/cn';
-import { Button } from '../ui';
+import { Button, Card } from '../ui';
 import { type RiskTier, tierLevel } from './riskWord';
 
 /**
@@ -14,10 +14,11 @@ import { type RiskTier, tierLevel } from './riskWord';
  * `ApprovalCard` renders its own section through `CardFrame` and its chip through `RiskChipView`; nothing about how it looks or behaves changed.
  */
 
+/** ticket 1183: one chip fill for every tier; the tier shows in the icon and the word (amber while it waits, red for High), never in a tinted box. */
 const CHIP: Record<RiskTier, string> = {
-  low: 'bg-muted text-muted-foreground',
-  medium: 'bg-attn/15 text-attn-text',
-  high: 'bg-error-surface text-error-foreground',
+  low: 'text-muted-foreground',
+  medium: 'text-attn-text',
+  high: 'text-danger-text',
 };
 
 /** The risk chip: shape (icon) plus word, never colour alone. */
@@ -25,7 +26,7 @@ export function RiskChipView({ tier, hint }: { tier: RiskTier; hint?: string | u
   const Icon = riskIcon(tierLevel(tier));
   return (
     <span data-testid="approval-risk" data-risk-chip={tier} {...(hint ? { title: hint } : {})}
-      className={cn('inline-flex h-badge shrink-0 items-center gap-1 rounded-sm px-1.5 type-caption font-medium tabular-nums', CHIP[tier])}>
+      className={cn('inline-flex h-badge shrink-0 items-center gap-1 rounded-sm bg-overlay-hover px-1.5 type-caption font-medium tabular-nums', CHIP[tier])}>
       <Icon aria-hidden className="size-icon-sm" />{APPROVAL_FLOW.copy.risk[tier]}
     </span>
   );
@@ -41,22 +42,24 @@ export interface CardFrameProps extends Omit<HTMLAttributes<HTMLElement>, 'class
   children: ReactNode;
 }
 
-/** The section and its accent rail (red only for High risk; an inset shadow of the card's own shape, never a strip clipped by it). */
+/**
+ * The card (the kit's `Card`). ticket 1183: no rail, no tinted fill and no border change for any tier (red lives in the risk chip only, the High risk chip); in dark the card is a fill step
+ * with no border, in light a hairline (the kit's Card draws both). `data-accent` stays as a data attribute for tests and scripts.
+ */
 export const CardFrame = forwardRef<HTMLElement, CardFrameProps>(function CardFrame({ tier, variant = 'full', enter = false, className, children, ...rest }, ref) {
-  const high = tier === 'high';
   return (
-    <section ref={ref} role="group" tabIndex={-1} data-variant={variant} data-risk={tier} data-accent={high ? 'danger' : 'needs'} {...rest}
-      className={cn('group/perm relative border-border bg-card outline-none focus-ring', variant === 'full' ? 'transcript-card p-4' : 'rounded-lg border p-4', enter && 'animate-message-in', className)}>
+    <Card ref={ref as never} role="group" tabIndex={-1} data-variant={variant} data-risk={tier} data-accent={tier === 'high' ? 'danger' : 'needs'} {...rest}
+      className={cn('group/perm relative outline-none focus-ring', enter && 'animate-message-in', className)}>
       {children}
-    </section>
+    </Card>
   );
 });
 
-/** Head of the full card: the state word on the left, the risk chip on the right. */
-export function FrameHead({ tier, stateWord = APPROVAL_FLOW.copy.stateWord, hint }: { tier: RiskTier; stateWord?: string; hint?: string | undefined }) {
+/** Head of a card: the title (14/500) on the left, the risk chip on the right. The state word ("Needs you") is gone: the Inbox column and the transcript say it. */
+export function FrameHead({ tier, title, hint }: { tier: RiskTier; title: ReactNode; hint?: string | undefined }) {
   return (
-    <header className="flex min-h-5 items-center justify-between gap-2">
-      <span data-testid="approval-state" className="text-xs font-medium text-muted-foreground">{stateWord}</span>
+    <header className="flex min-h-5 items-start justify-between gap-3">
+      <h3 data-headline className="min-w-0 card-title">{title}</h3>
       <RiskChipView tier={tier} hint={hint} />
     </header>
   );
@@ -88,7 +91,7 @@ export function AnswerRow({ tier, state, allowLabel, notNowLabel = APPROVAL_FLOW
       {state === 'review' ? (
         <HoldAllow armed={armed} disabled={disabled ?? false} className={SLOT} onDone={onHoldDone} />
       ) : tier === 'high' && state === 'idle' ? (
-        <Button size="sm" variant="secondary" data-testid="approval-review" data-review disabled={disabled || allowDisabled} className={cn(SLOT, 'border-error/70 text-error-foreground hover:bg-error-surface')} onClick={click}>
+        <Button size="sm" variant="secondary" data-testid="approval-review" data-review disabled={disabled || allowDisabled} className={SLOT} onClick={click}>
           {SERIOUS_APPROVAL.copy.review}</Button>
       ) : (
         <Button size="sm" data-testid="approval-allow" className={SLOT} disabled={disabled || allowDisabled} onClick={click}>{allowLabel}</Button>

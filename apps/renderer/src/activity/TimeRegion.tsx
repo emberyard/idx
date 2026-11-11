@@ -20,7 +20,7 @@ const T = USAGE_ACTIVITY.page.copy.time;
 const P = USAGE_ACTIVITY.page;
 const V = TIME_LEDGER.view;
 
-const LANE_CLASS = { you: 'bg-primary', agents: 'bg-foreground/60', waits: 'bg-muted-foreground/40' } as const;
+const LANE_CLASS = { you: 'bg-foreground', agents: 'bg-foreground/60', waits: 'bg-muted-foreground/40' } as const;
 const LANES = ['you', 'agents', 'waits'] as const;
 
 /** "1h 5m" for a total. A stretch nobody measured is a hatched tile of its own, never a zero here. */
@@ -63,35 +63,40 @@ function Body({ s, days, from, to, timelineOn }: { s: TimeSummary; days: number;
   return (
     <>
       <p className="text-xs text-muted-foreground" data-time-since>{[since, s.enabled ? null : C.off].filter(Boolean).join(' ')}</p>
-      <div className="grid grid-cols-2 gap-2 @2xl:grid-cols-3">
-        <Tile id="focus" label={C.tiles.focus} ms={t.focus} hint={C.tileHint.focus(productName(), limitMin)} swatch={LANE_CLASS.you} />
-        <Tile id="agent" label={C.tiles.agent} ms={t.agent} hint={t.agent > 0 && t.agentWall !== t.agent ? C.tileHint.agentWall(dur(t.agentWall)) : C.tileHint.agent} swatch={LANE_CLASS.agents} />
-        <Tile id="wait" label={C.tiles.wait} ms={t.wait} hint={C.waits(t.waits, t.medianWaitMs === null ? null : dur(t.medianWaitMs))} swatch={LANE_CLASS.waits} />
-        <Tile id="review" label={C.tiles.review} ms={t.review} hint={C.tileHint.review} />
-        <Tile id="notMeasured" label={C.tiles.notMeasured} ms={t.notMeasured} hint={gapLine || C.tileHint.notMeasured} swatch="hatch-unmeasured border border-border" />
-      </div>
-      {t.agentOutput > 0 || t.restartClosed > 0 ? (
-        <p className="text-xs text-muted-foreground">{[t.agentOutput > 0 ? C.outputBasis(dur(t.agentOutput)) : null, t.restartClosed > 0 ? C.restartClosed(t.restartClosed) : null].filter(Boolean).join(' · ')}</p>
-      ) : null}
-      {nothing ? <EmptyState compact icon={Clock} title={s.enabled ? T.empty : T.recordingOff} /> : days > TIME_LEDGER.view.laneDaysMax ? <PerDay days={s.days} /> : <Lanes days={s.days} week={days > 1} since={s.since} />}
-      {nothing ? null : <Groups s={s} />}
-      <Fold id="activity-time-worklog" label={T.worklog}><div className="pt-2"><WorklogCards ticketDays={s.ticketDays} /></div></Fold>
-      {timelineOn ? <Fold id="activity-time-how" label={USAGE_TIMELINE.copy.section(productName())}><div className="pt-2"><HowIUse from={from} to={to} /></div></Fold> : null}
-      <Fold id="activity-time-history" label={T.history}><div className="pt-2"><HistoryCards range={{ from, to }} /></div></Fold>
+      {nothing ? null : (
+        <>
+          {/* ticket 1183 r2: four numbers in one row: the label above the figure, no dots, no hint lines (the hover has them). */}
+          <dl className="grid gap-x-6 gap-y-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(9rem, 1fr))' }}>
+            <Tile id="focus" label={C.tiles.focus} ms={t.focus} hint={C.tileHint.focus(productName(), limitMin)} />
+            <Tile id="agent" label={C.tiles.agent} ms={t.agent} hint={t.agent > 0 && t.agentWall !== t.agent ? C.tileHint.agentWall(dur(t.agentWall)) : C.tileHint.agent} />
+            <Tile id="wait" label={C.tiles.wait} ms={t.wait} hint={C.waits(t.waits, t.medianWaitMs === null ? null : dur(t.medianWaitMs))} />
+            <Tile id="notMeasured" label={C.tiles.notMeasured} ms={t.notMeasured} hint={gapLine || C.tileHint.notMeasured} />
+          </dl>
+          {t.agentOutput > 0 || t.restartClosed > 0 ? (
+            <p className="text-xs text-muted-foreground">{[t.agentOutput > 0 ? C.outputBasis(dur(t.agentOutput)) : null, t.restartClosed > 0 ? C.restartClosed(t.restartClosed) : null].filter(Boolean).join(' · ')}</p>
+          ) : null}
+        </>
+      )}
+      {nothing ? <EmptyState compact icon={Clock} title={!s.enabled ? T.recordingOff : s.since === null ? T.nothingYet : T.empty} /> : days > TIME_LEDGER.view.laneDaysMax ? <PerDay days={s.days} /> : <Lanes days={s.days} week={days > 1} since={s.since} />}
+      {/* One "Details" holds the breakdowns, the worklog, how the app is used and the history. */}
+      <Fold id="activity-time-details" label="Details">
+        <div className="flex flex-col pt-1">
+          {nothing ? null : <Groups s={s} />}
+          <Fold id="activity-time-worklog" label={T.worklog}><div className="pt-2"><WorklogCards ticketDays={s.ticketDays} /></div></Fold>
+          {timelineOn ? <Fold id="activity-time-how" label={USAGE_TIMELINE.copy.section(productName())}><div className="pt-2"><HowIUse from={from} to={to} /></div></Fold> : null}
+          <Fold id="activity-time-history" label={T.history}><div className="pt-2"><HistoryCards range={{ from, to }} /></div></Fold>
+        </div>
+      </Fold>
     </>
   );
 }
 
-function Tile({ id, label, ms, hint, swatch }: { id: string; label: string; ms: number; hint: string; swatch?: string | undefined }) {
+function Tile({ id, label, ms, hint }: { id: string; label: string; ms: number; hint: string }) {
   return (
-    <Card className="flex min-w-0 flex-col gap-0.5 p-3" data-time-tile={id} data-ms={Math.round(ms)}>
-      <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        {swatch ? <span aria-hidden className={`size-2 shrink-0 rounded-full ${swatch}`} /> : null}
-        <span className="truncate">{label}</span>
-      </span>
-      <span className="type-stat">{dur(ms)}</span>
-      <span className="type-meta text-muted-foreground" title={hint}>{hint}</span>
-    </Card>
+    <div className="flex min-w-0 flex-col gap-0.5" data-time-tile={id} data-ms={Math.round(ms)} title={hint}>
+      <dt className="type-meta text-muted-foreground">{label}</dt>
+      <dd className="type-stat tabular-nums">{dur(ms)}</dd>
+    </div>
   );
 }
 
@@ -103,12 +108,12 @@ function Lanes({ days, week, since }: { days: TimeDay[]; week: boolean; since: n
     <section className="flex flex-col gap-2" aria-label={C.viewTitle}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground" aria-hidden>
         {LANES.map((k) => <span key={k} className="flex items-center gap-1.5"><span className={`h-1.5 w-3 rounded-full ${LANE_CLASS[k]}`} />{C.lanes[k]}</span>)}
-        <span className="flex items-center gap-1.5"><span className="hatch-unmeasured h-1.5 w-3 rounded-full border border-border" />{C.lanes.gaps}</span>
+        <span className="flex items-center gap-1.5"><span className="h-1.5 w-3 rounded-full bg-foreground/15" />{C.lanes.gaps}</span>
       </div>
       <div className="flex flex-col gap-1.5">
         {before.length > 0 ? (
           <p data-testid="activity-time-before" className="flex items-center gap-2 type-meta text-muted-foreground">
-            <span aria-hidden className="hatch-unmeasured h-3 w-6 shrink-0 rounded-sm border border-border" />
+            <span aria-hidden className="h-3 w-6 shrink-0 rounded-sm bg-foreground/15" />
             {before.length === 1 ? dayName(before[0]!) : `${dayName(before[0]!)} – ${dayName(before.at(-1)!)}`}: {C.gapCause.before}
           </p>
         ) : null}
@@ -133,7 +138,7 @@ function DayLanes({ d, label }: { d: TimeDay; label: boolean }) {
     <div className="flex items-center gap-2" data-time-day={d.day}>
       {label ? <span className="w-16 shrink-0 whitespace-nowrap type-meta text-muted-foreground tabular-nums" title={d.day}>{day}</span> : null}
       <div role="img" aria-label={summary} title={summary} className="relative min-w-0 flex-1 overflow-hidden rounded-md border border-border bg-well px-0 py-1">
-        {d.lanes.gaps.map((g) => <span key={`g${g.s}`} data-time-gap={g.cause} title={`${C.gapCause[g.cause]} · ${dur(g.e - g.s)}`} className="hatch-unmeasured absolute inset-y-0" style={pos(g.s, g.e)} />)}
+        {d.lanes.gaps.map((g) => <span key={`g${g.s}`} data-time-gap={g.cause} title={`${C.gapCause[g.cause]} · ${dur(g.e - g.s)}`} className="absolute inset-y-0 bg-foreground/10" style={pos(g.s, g.e)} />)}
         {LANES.map((k) => (
           <div key={k} className="relative h-1.5 [&+&]:mt-1" data-time-lane={k} data-count={d.lanes[k].length}>
             {d.lanes[k].map(([s, e]) => <span key={s} className={`absolute inset-y-0 rounded-full ${LANE_CLASS[k]}`} style={pos(s, e)} />)}
@@ -154,7 +159,7 @@ function TimeTable({ id, label, rows, name }: { id: string; label: string; rows:
   const H = C.columns;
   const cell = (k: keyof Ms4) => (r: TimeGroupRow) => <span className="text-muted-foreground tabular-nums">{ms(r[k])}</span>;
   const cols: Column<TimeGroupRow>[] = [
-    { id: 'name', label: H.name, width: 'minmax(0,1fr)', sort: (r) => name(r).toLowerCase(), cell: (r) => <span className="block truncate" title={name(r)}>{name(r)}</span> },
+    { id: 'name', label: H.name, width: 'minmax(7.5rem,1fr)', sort: (r) => name(r).toLowerCase(), cell: (r) => <span className="block truncate" title={name(r)}>{name(r)}</span> },
     { id: 'focus', label: H.focus, width: '5.5rem', right: true, sort: (r) => r.focus, cell: cell('focus') },
     { id: 'agent', label: H.agent, width: '5.5rem', right: true, sort: (r) => r.agent, cell: cell('agent') },
     { id: 'wait', label: H.wait, width: '5.5rem', right: true, sort: (r) => r.wait, cell: cell('wait') },

@@ -9,7 +9,7 @@ export type Usage = Extract<Part, { type: 'usage' }>;
  * Gemini parity: the CLI gave a cost estimate. Gemini reports none (both costs 0): its usage omits "≈ $…" rather than
  * showing a misleading "≈ $0.00".
  */
-export const hasCost = (u: Pick<Usage, 'costUsd' | 'totalCostUsd'>): boolean => u.costUsd !== 0 || u.totalCostUsd !== 0;
+export const hasCost = (u: Pick<Usage, 'costUsd' | 'totalCostUsd'>): boolean => (u.costUsd !== null && u.costUsd !== 0) || (u.totalCostUsd !== null && u.totalCostUsd !== 0);
 
 /**
  * "Opus · 7k in · 300 out · 43s · ≈ $0.05" for a turn. ticket 155: `modelLabel` (the turn's model, by name) leads the
@@ -36,7 +36,7 @@ export const isMultiCall = (u: Pick<Usage, 'calls'>): boolean => (u.calls ?? 1) 
  * report says "cost not measured" and is never shown as zero or free. Empty when a cost is known but the account is not metered.
  */
 export function costText(u: Pick<Usage, 'costUsd' | 'totalCostUsd'>, metered: boolean | undefined): string {
-  if (!hasCost(u)) return TURN_ACTUALS.costNotMeasured;
+  if (!hasCost(u) || u.costUsd === null) return TURN_ACTUALS.costNotMeasured;
   return metered === true ? `≈ ${formatUsd(u.costUsd)}` : '';
 }
 
@@ -55,7 +55,7 @@ export function usageBriefLine(u: Usage, opts: { metered?: boolean | undefined; 
   return cost ? `${base} · ${cost}` : base;
 }
 
-export interface ModelUse { model: string; replies: number; ms: number; inputTokens: number; outputTokens: number; costUsd: number }
+export interface ModelUse { model: string; replies: number; ms: number; inputTokens: number; outputTokens: number; costUsd: number; /** ticket 1167: replies that reported no cost (left out of costUsd, never counted as 0). */ unknownCost?: number }
 /**
  * ticket 187: the models a chat has used, from its loaded turns (model, time, tokens, cost are already on each turn's usage):
  * per real model, newest used first. Turns without a model (read back from a terminal) are not counted: never a wrong model.
@@ -80,7 +80,7 @@ export function modelsUsed(messages: readonly Message[]): ModelUse[] {
     for (const p of m.parts) {
       if (p.type !== 'usage' || !p.model) continue;
       const cur = by.get(p.model) ?? { model: p.model, replies: 0, ms: 0, inputTokens: 0, outputTokens: 0, costUsd: 0 };
-      by.set(p.model, { ...cur, replies: cur.replies + 1, ms: cur.ms + p.durationMs, inputTokens: cur.inputTokens + p.inputTokens, outputTokens: cur.outputTokens + p.outputTokens, costUsd: cur.costUsd + p.costUsd });
+      by.set(p.model, { ...cur, replies: cur.replies + 1, ms: cur.ms + p.durationMs, inputTokens: cur.inputTokens + p.inputTokens, outputTokens: cur.outputTokens + p.outputTokens, costUsd: cur.costUsd + (p.costUsd ?? 0), ...(p.costUsd === null ? { unknownCost: (cur.unknownCost ?? 0) + 1 } : cur.unknownCost ? { unknownCost: cur.unknownCost } : {}) });
       const at = order.indexOf(p.model);
       if (at >= 0) order.splice(at, 1);
       order.unshift(p.model);

@@ -89,7 +89,7 @@ export function CliLoadedView({ sessionId }: { sessionId: string }) {
             {g.status === 'notReported' ? <p className="text-xs text-muted-foreground">{CLI_LOADED.notReported(cliName)}</p>
               : g.items.length === 0 ? <p className="text-xs text-muted-foreground">{CLI_LOADED.empty[k]}</p>
               : (
-                <ul className="flex flex-col divide-y divide-border">
+                <ul className="flex flex-col">
                   {g.items.map((item, i) => <Row key={`${item.name}:${i}`} g={g} item={item} cli={cli} openFile={editor.open} toTerminal={toTerminal} />)}
                   {g.more ? <li className="py-1 text-xs text-muted-foreground">{CLI_LOADED.more(g.more)}</li> : null}
                 </ul>

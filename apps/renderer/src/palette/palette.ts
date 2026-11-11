@@ -26,6 +26,8 @@ export interface PaletteItem {
   runNewWindow?: () => void;
   /** ticket 182: pinned rows come first in their group (the quick switcher). */
   pinned?: boolean;
+  /** ticket 1183 UX-26: the quick switcher lists the project in front first (then by last use). Set only there. */
+  current?: boolean;
   /** ticket 174: shown as a tag after the label (an archived item says so). */
   tag?: string;
   /** ticket 165: ⌥↵ brings the result here (a project open in another window MOVES into this one). */
@@ -92,7 +94,7 @@ export function matchScore(query: string, label: string, extra = ''): number | n
 export function rankPalette(items: readonly PaletteItem[], query: string, now: number, limit: number, groupCaps?: Partial<Record<PaletteItem['group'], number>>): PaletteItem[] {
   if (!query.trim()) {
     const sorted = [...items]
-      .sort((a, b) => GROUP_ORDER[a.group] - GROUP_ORDER[b.group] || Number(b.pinned ?? false) - Number(a.pinned ?? false) || Number(b.running) - Number(a.running) || (b.frecency ?? 0) - (a.frecency ?? 0) || b.recency - a.recency);
+      .sort((a, b) => GROUP_ORDER[a.group] - GROUP_ORDER[b.group] || Number(b.pinned ?? false) - Number(a.pinned ?? false) || Number(b.current ?? false) - Number(a.current ?? false) || Number(b.running) - Number(a.running) || (b.frecency ?? 0) - (a.frecency ?? 0) || b.recency - a.recency);
     if (!groupCaps) return sorted.slice(0, limit);
     const seen = new Map<PaletteItem['group'], number>();
     return sorted.filter((i) => {

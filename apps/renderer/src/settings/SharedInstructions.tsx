@@ -1,5 +1,5 @@
 import { SHARED_INSTRUCTIONS as S } from '@idx/protocol/config-shared-instructions';
-import { ChevronDown, EllipsisVertical, TriangleAlert } from 'lucide-react';
+import { ChevronDown, Ellipsis, TriangleAlert } from 'lucide-react';
 import type { SharedCliRow, SharedPreview, SharedScopeView } from '@idx/protocol/schemas';
 import { useMemo, useState } from 'react';
 import { errorMessage, useAsync } from '../lib/useAsync';
@@ -127,7 +127,7 @@ function Cell({ sc, cli }: { sc: Scope; cli: string }) {
         {row.undoId ? (
           <DropdownMenu label={`${row.name} ${COLUMN[sc.scope]} menu`} align="end"
             entries={[{ kind: 'item', id: 'undo', label: C.undoButton, disabled: sc.busy, onSelect: () => void sc.undo(row) }]}
-            trigger={(p) => <IconButton {...p} label={`${row.name} (${COLUMN[sc.scope]}): more`} size="xs" variant="quiet"><EllipsisVertical aria-hidden /></IconButton>} />
+            trigger={(p) => <IconButton {...p} label={`${row.name} (${COLUMN[sc.scope]}): more`} size="xs" variant="quiet"><Ellipsis aria-hidden /></IconButton>} />
         ) : null}
       </div>
       <p className="type-meta text-muted-foreground"><RowText row={row} /></p>

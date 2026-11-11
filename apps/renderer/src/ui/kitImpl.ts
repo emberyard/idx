@@ -1,33 +1,34 @@
-import { type KitImpl, size } from '@idx/tokens';
+import { type KitImpl, type KitName, size } from '@idx/tokens';
 import { BADGE_SIZE_TOKENS, BADGE_VARIANTS } from './Badge';
 import { BUTTON_SIZE_TOKENS, BUTTON_VARIANTS, ICON_BUTTON_VARIANTS } from './Button';
 import { CARD_PADDING, CARD_VARIANTS } from './Card';
 import { CHECK_SIZE_TOKENS, CHECK_VARIANTS } from './Check';
-import { CHIP_SIZE_TOKENS, CHIP_VARIANTS } from './Chip';
+import { CHIP_PROPS, CHIP_SIZE_TOKENS, CHIP_VARIANTS } from './Chip';
 import { DIALOG_SIZE_TOKENS, DIALOG_VARIANTS } from './Dialog';
 import { DIALOG_FOOTER_VARIANTS } from './DialogFooter';
 import { DROPDOWN_MENU_SIZE_TOKENS, DROPDOWN_MENU_VARIANTS } from './DropdownMenu';
 import { EMPTY_STATE_VARIANTS } from './EmptyState';
 import { FIELD_VARIANTS } from './Field';
-import { FOLD_VARIANTS } from './Fold';
+import { FOLD_HEADER_VARIANTS, FOLD_TOGGLE_VARIANTS, FOLD_VARIANTS } from './Fold';
 import { INPUT_SIZE_TOKENS, INPUT_VARIANTS } from './Input';
 import { KBD_SIZE_TOKENS, KBD_VARIANTS } from './Kbd';
 import { LISTBOX_SIZE_TOKENS, LISTBOX_VARIANTS } from './Listbox';
 import { LOADER_SIZE_TOKENS, LOADER_VARIANTS } from './Loader';
-import { METER_SIZE_TOKENS, METER_VARIANTS } from './Meter';
+import { METER_PROPS, METER_SIZE_TOKENS, METER_VARIANTS } from './Meter';
 import { NOTICE_MIN_STEPS, NOTICE_VARIANTS } from './Notice';
 import { POPOVER_VARIANTS } from './Popover';
+import { RADIO_GROUP_VARIANTS, RADIO_SIZE_TOKENS, RADIO_VARIANTS } from './Radio';
 import { RESIZE_HANDLE_VARIANTS } from './ResizeHandle';
-import { ROW_SIZE_TOKENS, ROW_VARIANTS } from './Row';
+import { ROW_PROPS, ROW_SIZE_TOKENS, ROW_VARIANTS } from './Row';
 import { SEARCH_FIELD_SIZE_TOKENS, SEARCH_FIELD_VARIANTS } from './SearchField';
 import { SEGMENTED_SIZE_TOKENS, SEGMENTED_VARIANTS } from './Segmented';
-import { SELECT_SIZE_TOKENS, SELECT_VARIANTS } from './Select';
+import { SELECT_PROPS, SELECT_SIZE_TOKENS, SELECT_VARIANTS } from './Select';
 import { SKELETON_VARIANTS } from './Skeleton';
 import { STATUS_GLYPH_SIZE_TOKENS, STATUS_GLYPH_VARIANTS } from './StatusGlyph';
 import { STOP_CONFIRM_VARIANTS } from './StopConfirm';
 import { SWITCH_SIZE_TOKENS, SWITCH_VARIANTS } from './Switch';
 import { TABLE_SIZE_TOKENS, TABLE_VARIANTS } from './Table';
-import { TABS_SIZE_TOKENS, TABS_VARIANTS } from './Tabs';
+import { TABS_PROPS, TABS_SIZE_TOKENS, TABS_VARIANTS } from './Tabs';
 import { TEXTAREA_MIN_STEPS, TEXTAREA_VARIANTS } from './Textarea';
 import { TOAST_VARIANTS } from './Toast';
 import { TOOLTIP_VARIANTS } from './Tooltip';
@@ -76,10 +77,22 @@ export const KIT_IMPL: KitImpl = {
   Skeleton: entry(SKELETON_VARIANTS),
   Kbd: entry(KBD_VARIANTS, KBD_SIZE_TOKENS),
   Fold: entry(FOLD_VARIANTS),
+  FoldToggle: entry(FOLD_TOGGLE_VARIANTS),
+  FoldHeader: entry(FOLD_HEADER_VARIANTS),
+  Radio: entry(RADIO_VARIANTS, RADIO_SIZE_TOKENS),
+  RadioGroup: entry(RADIO_GROUP_VARIANTS),
   StatusGlyph: entry(STATUS_GLYPH_VARIANTS, STATUS_GLYPH_SIZE_TOKENS),
   TextLink: entry(TEXT_LINK_VARIANTS),
   Truncate: entry(TRUNCATE_VARIANTS),
   VirtualList: entry(VIRTUAL_LIST_VARIANTS),
   ResizeHandle: entry(RESIZE_HANDLE_VARIANTS),
   StopConfirm: entry(STOP_CONFIRM_VARIANTS),
+};
+
+/**
+ * ticket 1164 (K6): the contract props of the desktop kit (`KIT[name].props`), read from the lists the components export (each typed against its own props). The contract
+ * test compares this with `KIT` and renders every one, so a prop added to a component without a contract entry, or listed without doing anything, fails.
+ */
+export const KIT_PROPS: Partial<Record<KitName, readonly string[]>> = {
+  Row: ROW_PROPS, Chip: CHIP_PROPS, Tabs: TABS_PROPS, Meter: METER_PROPS, Select: SELECT_PROPS,
 };

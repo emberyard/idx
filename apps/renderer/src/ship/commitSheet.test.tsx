@@ -44,7 +44,7 @@ describe('Commit sheet (spec 5.1)', () => {
     expect(tick('README.md').checked).toBe(true);
     expect(tick('notes.txt').checked).toBe(false);
     expect(tick('.env').checked).toBe(false);
-    expect(within(row('notes.txt')).getAllByTestId('commit-tag').map((t) => t.textContent)).toEqual(['Not from this chat', 'Untracked']);
+    expect(within(row('notes.txt')).getAllByTestId('commit-tag').map((t) => t.textContent)).toEqual(['Not from this chat · Untracked']); // IDX-1183: one plain word per row
     expect(within(row('README.md')).getByTestId('commit-tag')).toHaveTextContent('Not reviewed (2 changes)');
   });
 

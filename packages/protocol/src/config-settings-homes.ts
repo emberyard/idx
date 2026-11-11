@@ -45,7 +45,7 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   grokPath: set('profiles', 'Grok', 'Grok path', 'Where the grok command is. Automatic finds it.'),
   cursorPath: set('profiles', 'Cursor', 'Cursor path', 'Where cursor-agent is. Automatic finds it.'),
   codexPath: set('profiles', 'Codex', 'Codex path', 'Where the codex command is. Automatic finds it.'),
-  codexEnabled: set('profiles', 'Codex', 'Offer Codex in the CLI picker', 'On when a signed-in Codex is found.'),
+  codexEnabled: retired('No control: Codex is switched on in Settings > Labs > Codex as an agent (IDX-1167). This stored value is never read.'),
   kimiPath: set('profiles', 'More CLIs', 'Kimi path', 'Where the kimi command is. Automatic finds it.'),
   opencodePath: set('profiles', 'More CLIs', 'OpenCode path', 'Where the opencode command is. Automatic finds it.'),
   dshPath: adv('profiles', 'More CLIs', 'DeepSeek Harness path', 'Where the dsh command is. Automatic finds it.'),

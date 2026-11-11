@@ -245,7 +245,7 @@ function foldTurn(turn: Turn, live: boolean, side: Side, working: boolean, summa
   if (!live) {
     const end = items.findLast((i): i is Extract<TimelineItem, { kind: 'work' }> => i.kind === 'work');
     if (end) {
-      if (usage?.type === 'usage' && usage.costUsd > 0) end.turnEnd = true;
+      if (usage?.type === 'usage' && usage.costUsd !== null && usage.costUsd > 0) end.turnEnd = true;
       const turnMs = workedMs ?? (usage?.type === 'usage' && usage.durationMs > 0 ? usage.durationMs : null);
       const said = parts.flatMap(({ part }) => (part.type === 'text' ? [part.text] : [])).join('\n');
       const exp = turnMs !== null ? parseExpectation(said) : null;

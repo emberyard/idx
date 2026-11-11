@@ -1,7 +1,7 @@
-import { ACCOUNTS, USAGE_ABSENT, USAGE_ACTIVITY, USAGE_PAGE } from '#config';
+import { ACCOUNTS, USAGE_ACTIVITY, USAGE_PAGE } from '#config';
 import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
 import { creditOutlook } from '@idx/protocol/observability';
-import { CircleAlert, Ellipsis, RefreshCw, TriangleAlert } from 'lucide-react';
+import { CircleAlert, Ellipsis, Info, RefreshCw, TriangleAlert } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { startAccountMetaFeed, useAccountMeta } from '../accounts/meta';
 import type { UsageDailyRow } from '@idx/protocol/observability';
@@ -12,7 +12,7 @@ import { useClient, useIdx } from '../store/context';
 import { usePrefs } from '../theme/prefs';
 import { Button, Card as KitCard, DropdownMenu, IconButton, Input, Skeleton, type MenuEntry } from '../ui';
 import { BrandIcon } from '../ui/BrandIcon';
-import { checkedText, newestCheck } from '../usage/barModel';
+import { checkedText, minutesAgo, newestCheck } from '../usage/barModel';
 import { stripAccounts, type StripAccount, type StripWindow } from '../usage/stripModel';
 import { spendOf } from '../usage/usagePageModel';
 import { useRecheck } from '../usage/UsageBar';
@@ -106,6 +106,22 @@ function BalanceEditor({ id, onDone }: { id: string; onDone: () => void }) {
   );
 }
 
+/**
+ * A refresh that failed needs no action (the last figures stay as they were): ink and an info mark, when it was last checked, and Retry. Nothing red.
+ * `text` is only given when there are no figures at all, so the words say why.
+ */
+function RefreshNote({ text, at, now, busy, onRetry, testId }: { text?: string; at: number | undefined; now: number; busy: boolean; onRetry: () => void; testId: string }) {
+  return (
+    <p className="flex flex-wrap items-center gap-x-1.5 type-meta text-muted-foreground" data-testid={testId}>
+      <Info aria-hidden className="size-icon-sm shrink-0" />
+      {text ? <span>{text}</span> : null}
+      <span className="tabular-nums">{at === undefined ? L.neverChecked : L.lastChecked(minutesAgo(at, now))}</span>
+      <span aria-hidden>·</span>
+      <Button size="sm" variant="ghost" disabled={busy} onClick={onRetry}>{L.retry}</Button>
+    </p>
+  );
+}
+
 function Card({ c, now, onRecheck, busy, daily }: { c: LimitCard; now: number; onRecheck: () => void; busy: boolean; daily: readonly UsageDailyRow[] }) {
   const a = c.account;
   const sessions = useIdx((s) => s.sessions);
@@ -137,7 +153,7 @@ function Card({ c, now, onRecheck, busy, daily }: { c: LimitCard; now: number; o
         </span> : null}
       </header>
       {c.kind === 'plan' ? <ul className="flex flex-col gap-3">{a.windows.map((w) => <WindowBlock key={w.id} w={w} now={now} />)}</ul> : null}
-      {c.kind === 'failed' ? <p className="type-meta text-danger-text" data-testid="activity-limit-failed"><CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{L.failed(c.failure ?? '')}</p> : null}
+      {c.kind === 'failed' ? <RefreshNote testId="activity-limit-failed" text={L.failed(c.failure ?? '')} at={a.check?.at} now={now} busy={busy} onRetry={onRecheck} /> : null}
       {c.kind === 'metered' ? <Metered a={a} daily={daily} now={now} /> : null}
       {editing ? <BalanceEditor id={a.id} onDone={() => setEditing(false)} /> : null}
       {reached ? (
@@ -145,7 +161,7 @@ function Card({ c, now, onRecheck, busy, daily }: { c: LimitCard; now: number; o
           {paused.length === 0 ? L.pausedNone : <>{L.paused(names)}{paused.length > P.pausedNames ? ` ${L.pausedMore(paused.length - P.pausedNames)}` : ''}</>}
         </p>
       ) : null}
-      {c.kind === 'plan' && a.check?.ok === false ? <p className="type-meta text-danger-text">{L.failed(a.check.failure?.message ?? '')}</p> : null}
+      {c.kind === 'plan' && a.check?.ok === false ? <RefreshNote testId="activity-limit-stale" at={a.check.at} now={now} busy={busy} onRetry={onRecheck} /> : null}
     </KitCard>
   );
 }
@@ -164,15 +180,13 @@ export function LimitsRegion({ nonce }: { nonce: number }) {
   const { busy, run } = useRecheck();
   useEffect(() => startAccountMetaFeed(client), [client]);
   const accounts = useMemo(() => stripAccounts(profiles, usage, details, now), [profiles, usage, details, now]);
-  const { cards, noLimit, unread } = useMemo(() => limitCards(accounts, profiles), [accounts, profiles]);
+  const { cards } = useMemo(() => limitCards(accounts, profiles), [accounts, profiles]);
   const metered = cards.some((c) => c.kind === 'metered');
   const daily = useAsync(() => (metered ? client.call('usage.daily', { days: USAGE_PAGE.dailyDays }).catch(() => [] as UsageDailyRow[]) : Promise.resolve([] as UsageDailyRow[])), [client, metered, nonce]);
   const checked = newestCheck(accounts);
   const canCheck = accounts.some((a) => a.planWindows);
-  const names = (list: readonly StripAccount[]): string => [...new Set(list.map((a) => a.cli))].join(', ');
-  const clis = [...new Set(noLimit.map((a) => a.cli))];
   return (
-    <Region id="activity-limits" card={false} title={L.title} note={cards.length > 0 || checked !== undefined ? checkedText(checked, now) : undefined}
+    <Region id="activity-limits" card={cards.length === 0} title={L.title} note={cards.length > 0 || checked !== undefined ? checkedText(checked, now) : undefined}
       actions={canCheck ? <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => void run()}><RefreshCw aria-hidden className="size-icon-sm" />{busy === 'all' ? L.rechecking : L.recheckAll}</Button> : undefined}>
       {!loaded && cards.length === 0 ? (
         <div className="grid gap-3" style={{ gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, ${P.limitCardMinRem}rem), 1fr))` }} aria-busy>
@@ -185,12 +199,6 @@ export function LimitsRegion({ nonce }: { nonce: number }) {
           {cards.map((c) => <Card key={c.account.id} c={c} now={now} busy={busy === c.account.id || busy === 'all'} onRecheck={() => void run(c.account.id)} daily={daily.data ?? []} />)}
         </div>
       )}
-      {clis.length > 0 || unread.length > 0 ? (
-        <p className="type-meta text-muted-foreground" data-testid="activity-no-limit" title={USAGE_ABSENT.notReported}>
-          {clis.length > 0 ? (clis.length === 1 ? L.noLimitOne(clis[0]!) : L.noLimitClis(clis.join(', '))) : ''}
-          {unread.length > 0 ? `${clis.length > 0 ? ' ' : ''}${names(unread)}: ${L.neverRead}.` : ''}
-        </p>
-      ) : null}
     </Region>
   );
 }

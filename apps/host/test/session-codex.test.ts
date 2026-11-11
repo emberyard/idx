@@ -27,7 +27,7 @@ function setup(held: HostSettings['approvalBypassHeld'] = ['publish', 'secret', 
     allow: async () => {},
   });
   server = new FakeAppServer();
-  env = makeSessionEnv({ approvals, codex: (sessionId: string) => new CodexDriver(sessionId, { codexPath: () => '/fake/codex', spawn: server.spawn, baseEnv: {}, quietHintMs: 60_000, handshakeTimeoutMs: 3000 }) } as never);
+  env = makeSessionEnv({ approvals, labs: { allows: () => true }, codex: (sessionId: string) => new CodexDriver(sessionId, { codexPath: () => '/fake/codex', spawn: server.spawn, baseEnv: {}, quietHintMs: 60_000, handshakeTimeoutMs: 3000, gate: () => ({ verified: true }) }) } as never);
   sessions = env.sessions;
 }
 

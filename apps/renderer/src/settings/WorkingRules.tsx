@@ -1,10 +1,10 @@
 import { WORKING_RULES } from '#config';
 import type { HostSettings, WorkingRuleView, WorkingRulesState } from '@idx/protocol/schemas';
-import { ChevronDown, EllipsisVertical } from 'lucide-react';
+import { ChevronDown, Ellipsis } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
-import { AsyncBoundary, Badge, Button, Dialog, DialogFooter, DropdownMenu, IconButton, SkeletonList, Switch, Textarea, toast } from '../ui';
+import { AsyncBoundary, Button, Dialog, DialogFooter, DropdownMenu, IconButton, SkeletonList, Switch, Textarea, toast } from '../ui';
 import { KeySwitchRow } from './KeySwitchRow';
 import { Section, SettingRow } from './row';
 
@@ -110,11 +110,12 @@ function RuleRow({ rule, disabled, onToggle, onText, onReset }: { rule: WorkingR
             onChange={(e) => setDraft(e.target.value)}
             onBlur={() => { const t = draft.trim(); if (t !== rule.text.trim()) onText(t); }} />
         ) : undefined}>
-        {rule.source === 'built-in' ? null : <Badge tone="neutral">{C.sourceLabel[rule.source]}</Badge>}
-        <Switch aria-label={`${C.ruleOnLabel}: ${rule.title}`} checked={rule.on} disabled={disabled} onChange={(e) => onToggle(e.target.checked)} />
+        {rule.source === 'built-in' ? null : <span className="type-meta text-muted-foreground">{C.sourceLabel[rule.source]}</span>}
+        {/* ticket 1183 r2: the menu sits before the switch, so every rule's switch is on the same right edge as the master switch. */}
         <DropdownMenu label={`${rule.title} menu`} align="end"
           entries={[{ kind: 'item', id: 'edit', label: `${C.editLabel}…`, onSelect: () => setOpen(!open) }]}
-          trigger={(p) => <IconButton {...p} label={`${rule.title}: more`} size="xs" variant="quiet"><EllipsisVertical aria-hidden /></IconButton>} />
+          trigger={(p) => <IconButton {...p} label={`${rule.title}: more`} size="xs" variant="quiet"><Ellipsis aria-hidden /></IconButton>} />
+        <Switch aria-label={`${C.ruleOnLabel}: ${rule.title}`} checked={rule.on} disabled={disabled} onChange={(e) => onToggle(e.target.checked)} />
       </SettingRow>
     </div>
   );

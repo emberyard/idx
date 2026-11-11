@@ -29,7 +29,7 @@ export type Part =
   | { type: 'thinking'; text: string }
   | { type: 'worked'; durationMs: number; toolCount: number }
   /** IDX-30: tokens, time and cost of the turn (see schemas UsagePart). */
-  | { type: 'usage'; inputTokens: number; outputTokens: number; durationMs: number; costUsd: number; totalCostUsd: number; totalTokens: number;
+  | { type: 'usage'; inputTokens: number; outputTokens: number; durationMs: number; costUsd: number | null; totalCostUsd: number | null; totalTokens: number;
       /** IDX-505: model calls in the turn, and the prompt size of the last one (see schemas UsagePart). */ calls?: number; lastInputTokens?: number; /** IDX-662 */ cliDurationMs?: number;
       /** IDX-155: the model that answered (as the CLI reported it); the host stamps `profileId` and fills a missing model. */
       model?: string; /** IDX-496: reported apart; absent = the CLI did not say. */ cacheReadTokens?: number; cacheWriteTokens?: number; /** IDX-626 */ cacheTtl?: '5m' | '1h'; reasoningTokens?: number; /** ticket 166: the chat's chip value when the turn started. */ requestedModel?: string; profileId?: string; /** ticket 202 */ effort?: EffortId; fastMode?: boolean; outputStyle?: string }

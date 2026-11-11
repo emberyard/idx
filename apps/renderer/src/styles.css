@@ -317,6 +317,14 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
   font-weight: var(--idx-title-section-weight);
   color: var(--idx-foreground-strong);
 }
+/* R2-16: the one hero line of the New chat screen (28/34, 600). Not a role of the type scale (packages/tokens is another lane's); it is used once. */
+@utility hero-title {
+  font-size: calc(var(--idx-title-page-size) * 28 / 22);
+  line-height: calc(var(--idx-title-page-leading) * 34 / 28);
+  font-weight: var(--idx-title-page-weight);
+  letter-spacing: -0.01em;
+  color: var(--idx-foreground-strong);
+}
 @utility card-title {
   font-size: var(--idx-title-card-size);
   line-height: var(--idx-title-card-leading);
@@ -657,7 +665,7 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 /* ticket 1162: the "In:" row sits directly above the box; the gap from the top belongs to it. */
 /* ticket 1183: the heading and the In row now sit inside `[data-new-chat-intro]` (ticket 1177), so it is the intro block that goes first, in DOM order with the box
    and the one-time offer under it: heading, In row, box, offer. (The old rule matched the children, which are no longer flex items, and left the box above its heading.) */
-[data-new-chat-page][data-placement='center'] :is([data-new-chat-intro], [data-autonomous-offer]) { order: -1; }
+[data-new-chat-page][data-placement='center'] [data-new-chat-intro] { order: -1; }
 [data-placement='center'] [data-testid='chat-below'] { display: none; }
 /* An existing empty or one-exchange chat keeps its header pinned. The composer sits up from the
    bottom (optical centre). The old rule centred the header with the text, so the sentence hit the rule. */

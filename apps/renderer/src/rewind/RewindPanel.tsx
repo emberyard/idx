@@ -48,7 +48,12 @@ function PanelBody({ sessionId, messageId, boundary }: { sessionId: string; mess
     const row = messageId ? host.querySelector<HTMLElement>(`[data-prompt-id="${CSS.escape(messageId)}"]`) : null;
     const h = host.getBoundingClientRect();
     const put = (next: { top?: number; bottom?: number }) => setPos((cur) => (cur && cur.top === next.top && cur.bottom === next.bottom ? cur : next));
-    if (!row) { put({ bottom: 8 }); return; }
+    if (!row) {
+      // R2-08: above the message box, not over it.
+      const slot = host.querySelector<HTMLElement>('[data-testid="composer-slot"]');
+      put({ bottom: slot ? Math.max(8, Math.round(h.bottom - slot.getBoundingClientRect().top + 8)) : 8 });
+      return;
+    }
     const r = row.getBoundingClientRect();
     const need = panel.offsetHeight + 8;
     const below = r.bottom - h.top + 8;

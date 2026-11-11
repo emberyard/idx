@@ -1,0 +1,14 @@
+#!/usr/bin/env node
+// IDX-1164 K5: serves ONE scene id to the fixture-only shots build (EXPO_PUBLIC_PHONE_SHOTS=1) on 127.0.0.1:8765, so a Maestro flow can drive that scene by testID.
+//   node apps/mobile/scripts/maestro/scene-server.mjs chat-medium &   then   maestro test apps/mobile/scripts/maestro/k5-kit.yaml
+// Scene ids are the keys of SCENES in src/shots.tsx. Stop it (kill the process) when the flow is done.
+import { createServer } from 'node:http';
+
+const id = process.argv[2] ?? 'inbox';
+const port = Number(process.env.EXPO_PUBLIC_SHOT_PORT ?? 8765);
+createServer((req, res) => {
+  const u = new URL(req.url ?? '/', 'http://x');
+  if (u.pathname === '/scene') { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ id, n: 1 })); return; }
+  if (u.pathname === '/ack') { res.end('ok'); return; }
+  res.statusCode = 404; res.end();
+}).listen(port, '127.0.0.1', () => console.log(`scene ${id} on 127.0.0.1:${port}`));

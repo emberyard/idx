@@ -68,7 +68,7 @@ export interface AccountServiceDeps {
   cursorCheck?: ((profileEnv: Record<string, string>) => Promise<{ found: boolean; signedIn?: boolean | undefined; version?: string | undefined; signInHint?: string | undefined; error?: string | undefined }>) | undefined;
   /** IDX-475: the Grok pre-flight (`--version` + saved-login file presence, never starts Grok) under the account's env. Absent = Grok status is unknown. */
   /** IDX-1167: the Codex pre-flight (`--version` + `codex login status`, never a login). Absent = Codex status is unknown. */
-  codexCheck?: ((profileEnv: Record<string, string>) => Promise<{ found: boolean; signedIn?: boolean | undefined; tooOld?: boolean | undefined; version?: string | undefined; signInHint?: string | undefined; error?: string | undefined }>) | undefined;
+  codexCheck?: ((profileEnv: Record<string, string>) => Promise<{ found: boolean; signedIn?: boolean | undefined; tooOld?: boolean | undefined; version?: string | undefined; signInHint?: string | undefined; error?: string | undefined } | undefined>) | undefined;
   /** IDX-969: the Kimi pre-flight (`--version` + a presence check of Kimi's own sign-in, never a login). Absent = Kimi status is unknown. */
   kimiCheck?: ((profileEnv: Record<string, string>) => Promise<{ found: boolean; signedIn?: boolean | undefined; version?: string | undefined; signInHint?: string | undefined; error?: string | undefined }>) | undefined;
   /** IDX-970: the OpenCode pre-flight (`--version` only, never a login). Absent = OpenCode status is unknown. */

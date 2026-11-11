@@ -52,6 +52,24 @@ describe('turn-end card: every state (spec 2)', () => {
     expect(order()).toEqual(['undo', 'review']);
   });
 
+  it('R2-35: a zero side is not drawn ("+3", never "+3 −0"), signed counts use U+2212, and the first action is "Discard changes"', async () => {
+    mount();
+    await ship();
+    const card = screen.getByTestId('turn-end-card');
+    const rows = [...card.querySelectorAll('[data-changed-file]')];
+    expect(rows.find((r) => r.getAttribute('data-changed-file') === 'README.md')).toHaveTextContent(/\+3$/);
+    expect(card.querySelector('[data-changed-file="README.md"] .text-diff-del')).toBeNull();
+    expect(card.querySelector('[data-changed-file="src/sort.py"]')).toHaveTextContent('−2');
+    expect(screen.getByTestId('turn-end-undo')).toHaveTextContent('Discard changes');
+  });
+  it('R2 lift 10: a zero side is not printed (no "−0"), and only one Undo shows once the turn is committed', async () => {
+    mount({}, { files: [{ path: '/proj/a.ts', add: 4, del: 0 }] });
+    const card = screen.getByTestId('turn-end-card');
+    expect(card).toHaveTextContent('+4');
+    expect(card.textContent).not.toMatch(/−0/);
+    expect(screen.getByTestId('turn-end-undo')).toBeInTheDocument();
+  });
+
   it('large: more than 20 files adds "Large change" and opens folded', () => {
     const many = Array.from({ length: 24 }, (_, i) => ({ path: `/proj/src/f${i}.ts`, add: 1, del: 0 }));
     mount({}, { files: many });
@@ -126,7 +144,7 @@ describe('turn-end card: every state (spec 2)', () => {
     expect(within(row).getByTestId('turn-end-ship-text')).toHaveTextContent('PR #894 · 2 checks failing: build, lint');
     expect(within(row).getByTestId('check-glyph')).toHaveAttribute('data-glyph', 'fail');
     const slot = [...row.querySelectorAll('button')].map((b) => b.textContent);
-    expect(slot.slice(-2)).toEqual(['Re-run failed', 'Send failure to agent']);
+    expect(slot.slice(-2)).toEqual(['Re-run failed checks', 'Send failure to agent']);
   });
 
   it('PR merged and closed: the words, and no action', async () => {

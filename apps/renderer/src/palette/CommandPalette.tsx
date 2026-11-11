@@ -311,9 +311,11 @@ export function CommandPalette() {
         // ticket 935: only a place elsewhere is worth a tag; "This window" on every row said nothing.
         return w === undefined || w === myWindow ? undefined : GLOSSARY.window.elsewhere;
       };
+      // ticket 1183 UX-26: the project in front, and its chats, come first; after that by last use (not the other projects' chats first).
+      const front = st.activeProjectId;
       return [
-        ...projectItems.map((i) => { const p = projects[i.id.slice('project:'.length)]; const tag = where(p?.id ?? ''); return { ...i, ...(p?.pinned ? { pinned: true } : {}), ...(tag ? { tag } : {}) }; }),
-        ...sessionItems.map((i) => { const s = sessions[i.id.slice('session:'.length)]; const tag = s ? where(s.projectId) : undefined; return { ...i, ...(tag ? { tag } : {}) }; }),
+        ...projectItems.map((i) => { const p = projects[i.id.slice('project:'.length)]; const tag = where(p?.id ?? ''); return { ...i, ...(p?.pinned ? { pinned: true } : {}), ...(p?.id === front ? { current: true } : {}), ...(tag ? { tag } : {}) }; }),
+        ...sessionItems.map((i) => { const s = sessions[i.id.slice('session:'.length)]; const tag = s ? where(s.projectId) : undefined; return { ...i, ...(s?.projectId === front ? { current: true } : {}), ...(tag ? { tag } : {}) }; }),
       ];
     }
     // ticket 1163: a waiting chat is listed once, in Needs you, not again under its project's Chats.
@@ -496,7 +498,7 @@ export function CommandPalette() {
 
   return (
     <>
-        <Dialog open={open} onOpenChange={(o) => !o && close()} title="Command palette" hideTitle placement="top" dim={false} className="max-w-palette ![background-color:var(--idx-popover)] ![backdrop-filter:none]" initialFocusRef={input}>
+        <Dialog open={open} onOpenChange={(o) => !o && close()} title={scope === 'switch' ? 'Switch project or chat' : scope === 'projects' ? 'Go to a project' : 'Command palette'} hideTitle placement="top" dim={false} className="max-w-palette ![background-color:var(--idx-popover)] ![backdrop-filter:none]" initialFocusRef={input}>
       <div className="flex min-h-control shrink-0 items-center gap-2 border-b border-border px-4 py-2">
         <Search aria-hidden className="size-icon text-muted-foreground" />
         <input ref={input} aria-label={prompt} placeholder={prompt}

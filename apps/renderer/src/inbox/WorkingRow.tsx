@@ -2,7 +2,7 @@ import { HOME_PAGE } from '@idx/protocol/config-home';
 import { Square } from 'lucide-react';
 import { memo, useEffect, useRef } from 'react';
 import { cn } from '../lib/cn';
-import { formatElapsed } from '../lib/format';
+import { formatAge, formatElapsed } from '../lib/format';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { lastSignal } from '../store/liveSignal';
 import { placeOf, sessionLabel } from '../store/selectors';
@@ -25,9 +25,8 @@ export const WorkingRow = memo(function WorkingRow({ row, now, active, narrow, o
   const project = useIdx((s) => s.projects[row.projectId]);
   const step = liveStepOf(store.getState(), session.id, now);
   const silent = narrow ? null : quietMs(lastSignal(session.id), now);
-  // ticket 1183: "quiet 7m" next to "7m" says one thing twice; it shows when output stopped after the run started, and always once it is long enough to warn (amber).
-  const quiet = silent !== null && (silent >= HOME_PAGE.quietAmberMs || now - row.startedAt - silent > HOME_PAGE.quietSameMs) ? silent : null;
-  const amber = quiet !== null && quiet >= HOME_PAGE.quietAmberMs;
+  // ticket 1183 (R2-26): amber means "waits on you", so silence is ink. It is said once, as "No output 6m", and only past the stuck threshold.
+  const quiet = silent !== null && silent >= HOME_PAGE.quietAmberMs ? silent : null;
   const elapsed = formatElapsed(Math.max(0, now - row.startedAt));
   const root = useRef<HTMLLIElement>(null);
   useEffect(() => { if (active) root.current?.scrollIntoView({ block: 'nearest' }); }, [active]);
@@ -40,7 +39,7 @@ export const WorkingRow = memo(function WorkingRow({ row, now, active, narrow, o
           <span className="flex items-center gap-3">
             {step ? <span data-testid="row-step" className="max-w-64 truncate type-meta text-muted-foreground">{step}</span> : null}
             <CliMark session={session} surface="panel" />
-            {quiet !== null ? <span data-testid="row-quiet" className={cn('shrink-0 type-caption tabular-nums', amber ? 'text-attn-text' : 'text-muted-foreground')}>{C.quiet(formatElapsed(quiet))}</span> : null}
+            {quiet !== null ? <span data-testid="row-quiet" className="shrink-0 type-caption tabular-nums text-foreground">{C.quiet(formatAge(quiet))}</span> : null}
             <span data-testid="row-elapsed" className="type-caption tabular-nums text-muted-foreground transition-quick group-hover/row:opacity-0 group-has-[[data-row-stop]:focus-visible]/row:opacity-0" title={row.exact ? undefined : 'Since the last activity'}>{C.elapsed(elapsed)}</span>
           </span>
         }

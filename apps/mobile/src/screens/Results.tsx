@@ -4,7 +4,8 @@ import { latestResult, unreadIds, type Connection, type ResultCard } from '@idx/
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { back, go, useApp } from '../store';
 import { SPACE } from '../theme';
-import { Bar, EmptyState, Group, Row, Screen, ago } from '../ui';
+import { Bar, Group, Screen, ago } from '../ui';
+import { EmptyState, Row } from '../kit';
 
 const A = PHONE_REMOTE.app;
 const N = PHONE_REMOTE.native.copy;

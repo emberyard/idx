@@ -19,7 +19,7 @@ export type KitName =
   | 'Button' | 'IconButton' | 'Input' | 'SearchField' | 'Textarea' | 'Select' | 'Field' | 'Switch' | 'Check' | 'Segmented' | 'Tabs'
   | 'Row' | 'Card' | 'Notice' | 'Badge' | 'Chip' | 'Meter' | 'Table' | 'DropdownMenu' | 'Listbox' | 'Popover' | 'Dialog' | 'DialogFooter'
   | 'Sheet' | 'Toast' | 'Tooltip' | 'EmptyState' | 'Loader' | 'Skeleton' | 'Kbd' | 'Fold' | 'StatusGlyph' | 'Truncate' | 'VirtualList'
-  | 'ResizeHandle' | 'StopConfirm' | 'TextLink';
+  | 'ResizeHandle' | 'StopConfirm' | 'TextLink' | 'Radio' | 'RadioGroup' | 'FoldToggle' | 'FoldHeader';
 
 export interface KitSpec {
   variants: readonly string[];
@@ -38,6 +38,12 @@ export interface KitSpec {
   role: string | null;
   minTarget: { desktop: number; phone: 44 };
   surfaces: readonly KitSurface[];
+  /**
+   * Props a caller may pass beyond `variant` and `size` that are part of the contract (a hook for a test or a screen reader name, an escape hatch to the root
+   * element). The desktop kit exports the same list from the component (typed against its props, so a rename fails the build) and `kitContract.test.tsx`
+   * renders each one and checks what it does.
+   */
+  props?: readonly string[];
 }
 
 const D: readonly KitSurface[] = ['desktop'];
@@ -120,7 +126,7 @@ export const KIT: Readonly<Record<KitName, KitSpec>> = {
     roles: { plain: FIELD_ROLES.text, code: { rest: 'well', focus: 'well', disabled: 'well', invalid: 'well' } }, ink: { plain: FIELD_INK.text, code: { rest: 'well-foreground', disabled: 'well-muted', invalid: 'danger-text' } },
     tokens: ['field-border', 'foreground', 'subtle-foreground', 'danger-text', 'well', 'well-foreground', 'well-muted', 'well-border', 'focus'], radius: 'md', motion: null, role: 'textbox', minTarget: T(28), surfaces: ALL,
   }),
-  Select: spec({
+  Select: spec({ props: ['testId'],
     variants: ['default'], sizes: { desktop: { md: 32, sm: 28 }, phone: { regular: 44 } }, states: ['rest', 'hover', 'focus', 'disabled', 'invalid', 'open'],
     roles: { default: { rest: 'background', open: 'background', focus: 'background', disabled: 'background', invalid: 'background' } }, ink: { default: { rest: 'foreground', disabled: 'subtle-foreground', invalid: 'danger-text' } },
     tokens: ['field-border', 'foreground', 'subtle-foreground', 'danger-text', 'popover', 'muted-foreground', ...overlay, 'focus'], radius: 'md', motion: 'base', role: 'combobox', minTarget: T(28), surfaces: ALL,
@@ -137,9 +143,17 @@ export const KIT: Readonly<Record<KitName, KitSpec>> = {
     roles: { checkbox: { off: 'background', on: 'primary' } }, ink: { checkbox: { off: 'foreground', on: 'primary-foreground' } },
     tokens: ['field-border', 'primary', 'primary-foreground', 'foreground', 'focus'], radius: 'sm', motion: 'fast', role: 'checkbox', minTarget: T(24), surfaces: DPW,
   }),
+  Radio: spec({
+    variants: ['radio'], sizes: { desktop: { xs: 28 } }, states: ['rest', 'hover', 'pressed', 'focus', 'disabled', 'on', 'off'],
+    roles: { radio: { off: 'background', on: 'primary', hover: 'overlay-hover', pressed: 'overlay-pressed' } }, ink: { radio: { off: 'foreground', on: 'primary-foreground' } },
+    tokens: ['field-border', 'foreground', 'primary', 'primary-hover', 'primary-pressed', 'primary-foreground', ...overlay, 'focus'], radius: 'full', motion: 'fast', role: 'radio', minTarget: T(24), surfaces: D,
+  }),
+  RadioGroup: spec({ variants: ['vertical', 'horizontal'], states: ['rest'], tokens: ['foreground'], radius: 'md', motion: null, role: 'radiogroup', minTarget: T(24), surfaces: D }),
+  FoldToggle: spec({ variants: ['default'], states: ['rest', 'hover', 'focus', 'open'], tokens: ['muted-foreground', 'foreground', 'focus'], radius: 'md', motion: 'fast', role: 'button', minTarget: T(28), surfaces: D }),
+  FoldHeader: spec({ variants: ['default'], states: ['rest', 'hover', 'focus', 'open'], tokens: ['muted-foreground', 'foreground', 'focus'], radius: 'md', motion: 'fast', role: 'button', minTarget: T(28), surfaces: D }),
   Segmented: spec({ variants: ['text'], sizes: { desktop: { sm: 28, xs: 28 }, phone: { regular: 36 } }, states: hoverStates, roles: segRoles('text'), ink: segInk('text'), tokens: SEG_TOKENS, radius: 'md', motion: 'fast', role: 'radiogroup', minTarget: T(24), surfaces: ALL }),
-  Tabs: spec({ variants: ['segmented', 'underline'], sizes: { desktop: { xs: 28, sm: 28 }, phone: { regular: 49 } }, states: [...hoverStates], roles: segRoles('segmented', 'underline'), ink: segInk('segmented', 'underline'), tokens: SEG_TOKENS, radius: 'md', motion: 'fast', role: 'tablist', minTarget: T(28), surfaces: ALL }),
-  Row: spec({
+  Tabs: spec({ props: ['testId'], variants: ['segmented', 'underline'], sizes: { desktop: { xs: 28, sm: 28 }, phone: { regular: 49 } }, states: [...hoverStates], roles: segRoles('segmented', 'underline'), ink: segInk('segmented', 'underline'), tokens: SEG_TOKENS, radius: 'md', motion: 'fast', role: 'tablist', minTarget: T(28), surfaces: ALL }),
+  Row: spec({ props: ['rootProps', 'rootRef', 'children', 'titleFull', 'titleData'],
     variants: ['list', 'setting', 'selectable', 'nav'], sizes: { desktop: { sm: 28, md: 32, lg: 40 }, phone: { md: 56, lg: 64 } }, states: [...hoverStates, 'loading'],
     roles: ROW_ROLES, ink: ROW_INK, tokens: [...overlay, 'foreground', 'foreground-strong', 'muted-foreground', 'focus'], radius: 'md', motion: 'fast', role: null, minTarget: T(28), surfaces: ALL,
   }),
@@ -156,11 +170,11 @@ export const KIT: Readonly<Record<KitName, KitSpec>> = {
     variants: ['neutral', 'ok', 'attn', 'danger'], sizes: { desktop: { md: 20 }, phone: { md: 22 } }, states: ['rest'], roles: BADGE_ROLES, ink: BADGE_INK,
     tokens: ['overlay-hover', 'muted-foreground', 'ok-surface', 'ok-text', 'attn-surface', 'attn-text', 'danger-surface', 'danger-text'], radius: 'sm', motion: null, minTarget: T(20), surfaces: ALL,
   }),
-  Chip: spec({
+  Chip: spec({ props: ['ariaLabel', 'removeLabel'],
     variants: CHIP_VARIANTS, sizes: { desktop: { sm: 20, md: 28 }, phone: { md: 32 } }, states: hoverStates, roles: CHIP_ROLES, ink: CHIP_INK,
     tokens: [...overlay, 'field-border', 'muted-foreground', 'foreground', 'foreground-strong', 'focus'], radius: 'full', motion: 'fast', role: null, minTarget: T(24), surfaces: ALL,
   }),
-  Meter: spec({
+  Meter: spec({ props: ['testId'],
     variants: ['bar', 'ring', 'segmented'], sizes: { desktop: { bar: 4, ring: 16 }, phone: { bar: 6 } }, states: ['ok', 'near', 'reached', 'unknown'],
     roles: Object.fromEntries(['bar', 'ring', 'segmented'].map((v) => [v, { ok: 'foreground', near: 'attn', reached: 'danger', unknown: 'overlay-hover' }])) as KitSpec['roles'],
     ink: Object.fromEntries(['bar', 'ring', 'segmented'].map((v) => [v, { ok: 'muted-foreground', near: 'attn-text', reached: 'danger-text', unknown: 'muted-foreground' }])) as KitSpec['ink'],

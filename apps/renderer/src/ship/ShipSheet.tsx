@@ -1,5 +1,6 @@
 import { REVIEW, SHIP_UI } from '@idx/protocol/config-review';
 import type { PrPlan } from '@idx/protocol/schemas';
+import { TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { preload } from '../host/preload';
 import { cn } from '../lib/cn';
@@ -96,12 +97,12 @@ function Body({ sessionId, plan }: { sessionId: string; plan: PrPlan }) {
           {plan.repo} · <span data-testid="ship-visibility" data-visibility={visibility} className={cn(isPublic && 'font-medium text-error-foreground')}>{isPublic ? S.public : visibility === 'private' ? S.private : SHIP_UI.internalRepo}</span>
         </span>
       </div>
-      <dl className="grid grid-cols-[5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 text-sm">
+      <dl className="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-x-3 gap-y-4 text-sm">
         <dt className="text-muted-foreground">{SHIP_UI.remote}</dt>
-        <dd data-testid="ship-remote" className="min-w-0 truncate type-code" title={plan.url}>origin · {plan.url}</dd>
+        <dd data-testid="ship-remote" className="min-w-0 truncate border border-transparent px-3 type-code" title={plan.url}>origin · {plan.url}</dd>
         <dt className="text-muted-foreground">{SHIP_UI.head}</dt>
         <dd className="flex min-w-0 items-center gap-2">
-          {plan.pushed ? <span data-testid="ship-head" className="min-w-0 truncate type-code">{head}</span> : (
+          {plan.pushed ? <span data-testid="ship-head" className="min-w-0 truncate border border-transparent px-3 type-code">{head}</span> : (
             <>
               <Input data-testid="ship-head" aria-label={SHIP_UI.head} value={head} className="min-w-0 flex-1 type-code" onChange={(e) => setHead(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} />
               {renamed ? <Button size="sm" variant="secondary" data-testid="ship-rename" onClick={() => void rename()}>{REVIEW.copy.sheet.renameBranch}</Button> : null}
@@ -109,7 +110,7 @@ function Body({ sessionId, plan }: { sessionId: string; plan: PrPlan }) {
           )}
         </dd>
         <dt className="text-muted-foreground">{SHIP_UI.base}</dt>
-        <dd className="relative w-fit min-w-40">
+        <dd className="relative min-w-0">
           <Select testId="ship-base" label={SHIP_UI.base} value={base} onValueChange={setBase} emptyText={SHIP_UI.base} className="type-code"
             options={(plan.bases.includes(base) ? plan.bases : [base, ...plan.bases]).map((b) => ({ id: b, label: b }))} />
         </dd>
@@ -128,7 +129,7 @@ function Body({ sessionId, plan }: { sessionId: string; plan: PrPlan }) {
       <div className="flex flex-col gap-1">
         <label htmlFor={`pr-title-${sessionId}`} className="flex items-center justify-between type-meta text-muted-foreground">
           <span>{SHIP_UI.title}</span>
-          {needKey ? <span data-testid="ship-no-key" className="font-medium text-error-foreground">{S.noKey}</span> : null}
+          {needKey ? <span data-testid="ship-no-key" className="inline-flex items-center gap-1 text-attn-text"><TriangleAlert aria-hidden className="size-icon-sm" />{S.noKey}</span> : null}
         </label>
         <Input id={`pr-title-${sessionId}`} data-testid="ship-title" value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} />
         {!keyFound ? (
@@ -144,7 +145,7 @@ function Body({ sessionId, plan }: { sessionId: string; plan: PrPlan }) {
 
       {blocked && blocked !== SHIP_UI_KEY ? <p data-testid="ship-blocked" role="status" className="type-meta text-muted-foreground">{blocked}</p> : null}
 
-      <ShipConfirm id={`ship:${sessionId}`} sessionId={sessionId} action="open-pr" ctx={{ 'public-repo': isPublic }} headline={`${plan.pushed ? S.openPr : S.push}?`}
+      <ShipConfirm nested id={`ship:${sessionId}`} sessionId={sessionId} action="open-pr" ctx={{ 'public-repo': isPublic }} headline={`${plan.pushed ? S.openPr : S.push}?`}
         label={plan.pushed ? S.openPr : S.push} disabled={blocked !== null || renamed} describeError={describeShipError}
         {...(isPublic ? { consequence: SHIP_UI.publicWarn(plan.repo) } : {})}
         detail={(

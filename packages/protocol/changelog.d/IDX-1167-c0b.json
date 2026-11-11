@@ -1,0 +1,12 @@
+{
+  "headline": "Codex is off until you turn it on, and its riskier modes wait for a live check",
+  "new": [
+    "Settings > Labs > Codex as an agent, Off by default. Off: Codex is not offered anywhere (no CLI choice, no account card, no phone start, no adopting a past Codex chat). Past Codex chats stay readable.",
+    "With it on, only Plan only and Ask first run. Accept edits and Bypass are dimmed (Not verified against your Codex version yet) until you record a live check on this Mac."
+  ],
+  "improved": [
+    "If your own Codex has allow rules (~/.codex/rules) or MCP tools set up, IDX refuses every Codex mode that can write and says why, because those could act without asking you.",
+    "Codex reports no cost, so IDX shows Not reported instead of $0 and leaves it out of totals."
+  ],
+  "switches": ["Codex as an agent"]
+}

@@ -120,3 +120,29 @@ export function classifyCodexError(message: string, info: unknown, bin: string):
 
 /** Last N lines of stderr, for Details under a stop-error. */
 export const stderrTail = (stderr: string): string => stderr.trim().split('\n').slice(-CODEX_CLI.stderrLines).join('\n')
+
+/**
+ * IDX-1167 (safety follow-up): what the host knows about this Codex setup, asked before a chat starts, on a mode change and before every turn.
+ * `verified` = a live check is recorded for the installed build (`codexVerified`). `blocked` = the owner's own Codex setup could act with no
+ * IDX approval (allow rules, MCP tools). No gate dependency = unverified and not blocked: only the baseline modes (Plan only, Ask first).
+ */
+export interface CodexGate { verified: boolean; blocked?: ReadonlyArray<{ kind: 'rules' | 'mcp'; reason: string }> | undefined }
+export const NO_GATE: CodexGate = { verified: false }
+
+/** Why a mode cannot run now, or undefined when it can. Plan only is read-only and asks for nothing, so it always runs. Auto and Don't ask run as Ask first (their own note). */
+export function modeRefusal(mode: IdxPermissionMode, gate: CodexGate): string | undefined {
+  const eff = effectiveMode(mode)
+  if (eff === 'plan') return undefined
+  const blocked = gate.blocked ?? []
+  if (blocked.length > 0 && CODEX_CLI.writeModes.includes(eff)) return CODEX_CLI.gate.modeRefused(modeLabel(mode), blocked.map((b) => b.reason).join(' '))
+  if (CODEX_CLI.verifiedModes.includes(eff) && !gate.verified) return CODEX_CLI.gate.modeRefused(modeLabel(mode), CODEX_CLI.gate.notVerified)
+  return undefined
+}
+const modeLabel = (mode: string): string => (mode === 'accept-edits' ? 'Accept edits' : mode === 'bypass' ? 'Bypass' : mode === 'ask' ? 'Ask first' : mode === 'plan' ? 'Plan only' : mode)
+
+/** The mode ids the Mode menu may offer now, plus a `blocked:<kind>` marker per refusal so the menu can say why. */
+export function offeredModes(gate: CodexGate): string[] {
+  const blocked = gate.blocked ?? []
+  const base = PERMISSION_MODE_IDS.filter((id) => CODEX_CLI.modes[id].detail === undefined && modeRefusal(id, gate) === undefined)
+  return [...base, ...blocked.map((b) => `${CODEX_CLI.blockedMarker}${b.kind}`)]
+}

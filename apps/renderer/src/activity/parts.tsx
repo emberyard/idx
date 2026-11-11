@@ -84,8 +84,8 @@ export function DataTable<T>({ label, testid, columns, rows, rowKey, sort, onSor
             <div key={c.id} role="columnheader" aria-sort={on ? (sort!.dir === 'asc' ? 'ascending' : 'descending') : c.sort ? 'none' : undefined} className={cn('min-w-0', c.right && 'text-right')}>
               {c.sort ? (
                 <Tooltip label={USAGE_ACTIVITY.copy.sortBy(c.label)}>
-                  <Button variant="quiet" size="sm" onClick={() => onSort(c.id)} className={cn('max-w-full', c.right ? '-mr-2 flex-row-reverse' : '-ml-2', on && 'text-foreground')}>
-                    <span className="truncate">{c.label}</span>
+                  <Button variant="quiet" size="sm" onClick={() => onSort(c.id)} className={cn('max-w-none', c.right ? '-mr-2 flex-row-reverse' : '-ml-2', on && 'text-foreground')}>
+                    <span className="whitespace-nowrap">{c.label}</span>
                     {on ? (sort!.dir === 'asc' ? <ArrowUp aria-hidden className="size-icon-sm shrink-0" /> : <ArrowDown aria-hidden className="size-icon-sm shrink-0" />) : null}
                   </Button>
                 </Tooltip>
@@ -96,7 +96,7 @@ export function DataTable<T>({ label, testid, columns, rows, rowKey, sort, onSor
       </div>
       {/* The list scrolls inside its own box, so the header and the totals stay in view while a month of rows moves. */}
       <div className="flex min-h-0 flex-col" style={{ maxHeight: `${maxHeightRem}rem` }}>
-        <VirtualList items={rows} rowPx={rowPx} label={label} virtualizeOver={P.virtualizeOver} getKey={rowKey} className="min-h-0 flex-1 divide-y divide-border"
+        <VirtualList items={rows} rowPx={rowPx} label={label} virtualizeOver={P.virtualizeOver} getKey={rowKey} className="min-h-0 flex-1"
           renderRow={(r) => (
             <div role="row" style={template} {...(rowProps?.(r) ?? {})} className="group grid h-full items-center gap-x-3 px-3 type-ui state-fill">
               {columns.map((c) => <div key={c.id} role="cell" className={cn('min-w-0', c.right && 'text-right tabular-nums')}>{c.cell(r)}</div>)}

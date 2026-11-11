@@ -1,4 +1,4 @@
-import { CircleAlert, EllipsisVertical } from 'lucide-react';
+import { CircleAlert, Ellipsis } from 'lucide-react';
 import { INTEL_POINTERS } from '#config';
 import type { HostSettings, IntelFilePlan, IntelPreview, Project } from '@idx/protocol/schemas';
 import { useMemo, useState } from 'react';
@@ -52,7 +52,7 @@ export function IntelSettings() {
                 {w ? (
                   <DropdownMenu label={`${p.name} menu`} align="end"
                     entries={[{ kind: 'item', id: 'remove', label: U.removeButton, disabled: busy, onSelect: () => setRemoving(p) }]}
-                    trigger={(t) => <IconButton {...t} label={`${p.name}: more`} size="xs" variant="quiet"><EllipsisVertical aria-hidden /></IconButton>} />
+                    trigger={(t) => <IconButton {...t} label={`${p.name}: more`} size="xs" variant="quiet"><Ellipsis aria-hidden /></IconButton>} />
                 ) : null}
               </SettingRow>
             </div>

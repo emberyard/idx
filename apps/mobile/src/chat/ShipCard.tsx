@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
 import { fromTheMac, phoneCard, phoneShip, sendFailureAsk, thirdSendAsk, type Connection, type PhoneShip, type PrGlyph } from '@idx/phone-core';
 import { REVIEW, SHIP_UI } from '@idx/protocol/config-review';
 import type { ChatResult } from '@idx/protocol/schemas';
 import { go, useApp } from '../store';
 import { loadPr, markFixSent, usePr, usePrs } from '../ship';
 import { HAIRLINE, MEDIUM, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
-import { Btn, T, s } from '../ui';
+import { s } from '../ui';
+import { Button, Press, T, TextButton } from '../kit';
 import { Sheet } from './Sheet';
 
 const C = REVIEW.copy;
@@ -19,12 +20,12 @@ export function PrChip({ ship, short = true }: { ship: PhoneShip; short?: boolea
   const tone = ship.glyph === 'fail' ? c['danger-text'] : ship.glyph === 'pass' ? c['ok-text'] : c['muted-foreground'];
   const label = `PR #${ship.number}: ${ship.hover}`;
   return (
-    <Pressable accessibilityRole={ship.url ? 'link' : 'text'} accessibilityLabel={label} testID="pr-chip" disabled={!ship.url} hitSlop={SPACE.sm}
+    <Press role={(ship.url ? 'link' : 'text') as 'link'} label={label} testID="pr-chip" disabled={!ship.url} hitSlop={SPACE.sm}
       onPress={() => { if (ship.url) void Linking.openURL(ship.url); }} style={[st.chip, { backgroundColor: c.muted }]}>
       <T style={[TYPE.footnote, TYPE.num, SEMIBOLD, { color: c['foreground-strong'] }]}>#{ship.number}</T>
       {ship.glyph ? <T style={[TYPE.footnote, SEMIBOLD, { color: tone }]} testID="check-glyph" accessibilityElementsHidden importantForAccessibility="no">{GLYPH[ship.glyph]}</T> : null}
       {short ? <T style={[TYPE.footnote, { color: ship.glyph === 'fail' ? c['danger-text'] : c['muted-foreground'] }]} numberOfLines={1}>{ship.short}</T> : null}
-    </Pressable>
+    </Press>
   );
 }
 
@@ -101,9 +102,9 @@ export function ShipCard({ id, conn, working }: { id: string; conn: Connection; 
       {note ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="from-the-mac">{note}</T> : null}
       <View style={st.actions}>
         {card && result?.summaryId && result.files.diff
-          ? <Btn big kind="secondary" label={C.review} testID="see-changes" style={st.action} onPress={() => go({ name: 'changes', id, summaryId: result.summaryId! })} /> : null}
+          ? <Button size="big" variant="secondary" label={C.review} testID="see-changes" style={st.action} onPress={() => go({ name: 'changes', id, summaryId: result.summaryId! })} /> : null}
         {ship?.url && (ship.kind === 'pending' || ship.kind === 'passing' || ship.kind === 'none')
-          ? <Btn big kind="secondary" label={C.card.openPr} testID="open-pr" style={st.action} onPress={() => void Linking.openURL(ship.url!)} /> : null}
+          ? <Button size="big" variant="secondary" label={C.card.openPr} testID="open-pr" style={st.action} onPress={() => void Linking.openURL(ship.url!)} /> : null}
         {ship?.canSendFailure ? <SendFailure id={id} conn={conn} disabled={!online} /> : null}
       </View>
     </View>
@@ -146,7 +147,7 @@ function SendFailure({ id, conn, disabled }: { id: string; conn: Connection; dis
   const ask = sendFailureAsk(third ?? 1);
   return (
     <>
-      <Btn big kind="primary" label={C.card.sendFailure} testID="send-failure" disabled={disabled} style={st.primary} onPress={() => setStep('loading')} />
+      <Button size="big" variant="primary" label={C.card.sendFailure} testID="send-failure" disabled={disabled} style={st.primary} onPress={() => setStep('loading')} />
       <Sheet visible={step !== 'closed'} onClose={close} testID="send-failure-sheet">
         <T style={[TYPE.title3, { color: c['foreground-strong'] }]}>{step === 'third' && third !== null ? C.thirdSend(third) : SHIP_UI.sendFixHead}</T>
         {step === 'third' ? <T style={[TYPE.subhead, SEMIBOLD, { color: c['attn-text'] }]} testID="risk-word">{ask.word}</T> : null}
@@ -154,16 +155,14 @@ function SendFailure({ id, conn, disabled }: { id: string; conn: Connection; dis
         {step === 'loading' ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{SHIP_UI.loading}</T> : null}
         {report ? (
           <View>
-            <Pressable accessibilityRole="button" accessibilityState={{ expanded: !folded }} onPress={() => setFolded((f) => !f)} testID="failure-report-toggle" style={st.fold}>
-              <T style={[TYPE.subhead, SEMIBOLD, { color: c.link }]}>{C.whatAgentGets}</T>
-            </Pressable>
+            <TextButton expanded={!folded} label={C.whatAgentGets} onPress={() => setFolded((f) => !f)} testID="failure-report-toggle" />
             {folded ? null : <View style={[st.report, { backgroundColor: c.well, borderColor: c['well-border'] }]}><T style={[TYPE.code, { color: c['well-foreground'] }]} testID="failure-report" selectable>{report}</T></View>}
           </View>
         ) : null}
         {error ? <T style={[TYPE.subhead, { color: c['danger-text'] }]} testID="send-failure-error">{error}</T> : null}
         <View style={st.actions}>
-          <Btn big kind="secondary" label={C.notNow} testID="send-failure-cancel" style={st.action} onPress={close} />
-          <Btn big kind="primary" label={C.card.sendFailure} testID="send-failure-go" style={st.primary} disabled={step === 'loading' || step === 'sending' || report === null} onPress={() => void send(step === 'third')} />
+          <Button size="big" variant="secondary" label={C.notNow} testID="send-failure-cancel" style={st.action} onPress={close} />
+          <Button size="big" variant="primary" label={C.card.sendFailure} testID="send-failure-go" style={st.primary} disabled={step === 'loading' || step === 'sending' || report === null} onPress={() => void send(step === 'third')} />
         </View>
       </Sheet>
     </>
@@ -180,6 +179,5 @@ const st = StyleSheet.create({
   actions: { flexDirection: 'row', gap: SPACE.md },
   action: { flex: 1 },
   primary: { flex: 2 },
-  fold: { minHeight: SPACE.xxl + SPACE.xs, justifyContent: 'center' },
   report: { borderWidth: HAIRLINE, borderRadius: RADIUS.code, padding: SPACE.md },
 });

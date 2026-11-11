@@ -30,9 +30,8 @@ export function startOfLocalDay(now: number): number {
 }
 
 /** How many columns a main area of `width` CSS px holds; unknown (not measured yet) is treated as roomy. */
-export function columnsFor(width: number | null): 1 | 2 | 3 {
-  if (width === null || width >= HOME_PAGE.threeColumnsMinPx) return 3;
-  return width >= HOME_PAGE.twoColumnsMinPx ? 2 : 1;
+export function columnsFor(_width: number | null): 1 {
+  return 1; // ticket 1183: one 960 px column at every width (Needs you, then Working, then Done today); three unequal columns left most of the page empty.
 }
 
 /* ── risk ───────────────────────────────────────────────────────────────────────────────────────────────────── */

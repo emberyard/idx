@@ -1,6 +1,5 @@
 import { ArrowLeft } from 'lucide-react';
 import { ACTION_COPY, keysFor, SETTINGS_NAV } from '#config';
-import { useState } from 'react';
 import { cn } from '../lib/cn';
 import { foldMemory, useFoldMemory } from '../store/foldMemory';
 import { useActions, useIdx } from '../store/context';
@@ -37,9 +36,6 @@ export function SettingsNav() {
   const stored = useFoldMemory(FOLD_SCOPE, FOLD_ID);
   const inAdvanced = ADVANCED_IDS.includes(current);
   const open = inAdvanced || stored === true;
-  // ticket 935: while the search box has text, its results take the place of the entries.
-  const [query, setQuery] = useState('');
-  const searching = query.trim().length > 0;
   const back = useBackLabel();
   const row = (id: string, label: string, icon: string, indent: boolean) => {
     const Icon = navIcon(icon);
@@ -51,9 +47,8 @@ export function SettingsNav() {
   };
   return (
     <nav aria-label="Settings" data-testid="settings-nav" className="surface-grain flex h-full w-full flex-col gap-0.5 border-r border-sidebar-border bg-sidebar p-2 text-sidebar-foreground">
-      <div className={cn('flex flex-col pb-1.5', searching && 'min-h-0 flex-1')}><SettingsSearch query={query} onQuery={setQuery} /></div>
-      {searching ? null : (
-        <>
+      <div className="flex flex-col pb-1.5"><SettingsSearch /></div>
+      <>
           {PAGE_LIST.filter((p) => !p.advanced).map((p) => row(p.id, p.label, p.icon, false))}
           <div role="separator" className="mx-2 my-1.5 border-t border-sidebar-border" />
           <FoldToggle open={open} data-testid="settings-nav-advanced" onToggle={() => foldMemory.set(FOLD_SCOPE, FOLD_ID, !open)} className="px-2 text-sidebar-muted-foreground hover:text-sidebar-foreground">
@@ -61,8 +56,7 @@ export function SettingsNav() {
           </FoldToggle>
           {open ? PAGE_LIST.filter((p) => p.advanced).map((p) => row(p.id, p.label, p.icon, true)) : null}
           <div className="flex-1" />
-        </>
-      )}
+      </>
       <Row variant="nav" size="md" title={back} leading={<ArrowLeft aria-hidden />} meta={<Kbd keys="esc" />} onClick={() => actions.closeSettings()}
         controlProps={{ 'data-testid': 'settings-back', 'aria-label': back }} />
     </nav>

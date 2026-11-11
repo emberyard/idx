@@ -1,0 +1,131 @@
+import { forwardRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { Pressable, StyleSheet, Switch as NativeSwitch, TextInput, View, type StyleProp, type TextInputProps, type TextStyle } from 'react-native';
+import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
+import { CHROME_SCALE, HAIRLINE, HIT, MAX_SCALE, MEDIUM, RADIUS, SPACE, TYPE, useTheme } from '../theme';
+import { Button } from './Button';
+import { Icon, T } from './base';
+import { ROW_SIZES } from './Row';
+
+/**
+ * IDX-1164 (wave 3, lane K5): the native fields on the shared contract: Input, Textarea, SearchField, Field (label, hint, error), Switch and Segmented.
+ * The size tables are the manifest. Every field is at least 44 pt, a card fill with a hairline edge, and says what it is for VoiceOver.
+ */
+export const INPUT_VARIANTS = ['text'] as const;
+export const INPUT_SIZES = { regular: HIT } as const;
+export const SEARCH_VARIANTS = ['search'] as const;
+export const SEARCH_SIZES = { regular: HIT } as const;
+export const TEXTAREA_VARIANTS = ['plain', 'code'] as const;
+export const TEXTAREA_SIZES = { regular: HIT * 2 } as const;
+export const FIELD_VARIANTS = ['default'] as const;
+export const SWITCH_VARIANTS = ['switch'] as const;
+/** The native switch is 31 pt tall on iOS. */
+export const SWITCH_SIZES = { regular: 31 } as const;
+export const SEGMENTED_VARIANTS = ['text'] as const;
+export const SEGMENTED_SIZES = { regular: 36 } as const;
+
+type FieldProps = Omit<TextInputProps, 'style'> & { testID: string; style?: StyleProp<TextStyle>; invalid?: boolean };
+
+/** One line of text. `invalid` paints the danger edge and says so to VoiceOver. */
+export const Input = forwardRef<ComponentRef<typeof TextInput>, FieldProps>(function Input({ style, invalid, testID, ...rest }, ref) {
+  const { c } = useTheme();
+  const [focus, setFocus] = useState(false);
+  return (
+    <TextInput ref={ref} testID={testID} maxFontSizeMultiplier={MAX_SCALE} placeholderTextColor={c['subtle-foreground']} accessibilityState={{ disabled: rest.editable === false }}
+      onFocus={(e) => { setFocus(true); rest.onFocus?.(e); }} onBlur={(e) => { setFocus(false); rest.onBlur?.(e); }}
+      style={[TYPE.body, st.field, { color: c.foreground, backgroundColor: c.card, borderColor: invalid ? c['danger-text'] : focus ? c.accent : c.separator }, rest.editable === false ? st.off : null, style]} {...rest} />
+  );
+});
+
+/** Several lines. `code` is the monospaced well (a command, a path). */
+export const Textarea = forwardRef<ComponentRef<typeof TextInput>, FieldProps & { variant?: (typeof TEXTAREA_VARIANTS)[number] }>(function Textarea({ variant = 'plain', style, invalid, testID, ...rest }, ref) {
+  const { c } = useTheme();
+  const [focus, setFocus] = useState(false);
+  const code = variant === 'code';
+  return (
+    <TextInput ref={ref} multiline textAlignVertical="top" testID={testID} maxFontSizeMultiplier={MAX_SCALE} placeholderTextColor={code ? c['well-muted'] : c['subtle-foreground']}
+      onFocus={(e) => { setFocus(true); rest.onFocus?.(e); }} onBlur={(e) => { setFocus(false); rest.onBlur?.(e); }}
+      style={[code ? TYPE.code : TYPE.body, st.field, st.area, code ? { color: c['well-foreground'], backgroundColor: c.well, borderColor: invalid ? c['danger-text'] : focus ? c.accent : c['well-border'] }
+        : { color: c.foreground, backgroundColor: c.card, borderColor: invalid ? c['danger-text'] : focus ? c.accent : c.separator }, style]} {...rest} />
+  );
+});
+
+/** A label above a field, with a hint under it and an error in the danger ink. */
+export function Field({ label, hint, error, children, testID }: { label: string; hint?: string | undefined; error?: string | null | undefined; children: ReactNode; testID?: string }) {
+  const { c } = useTheme();
+  return (
+    <View style={st.fieldWrap} testID={testID}>
+      <T style={[TYPE.footnote, MEDIUM, { color: c['muted-foreground'] }]}>{label}</T>
+      {children}
+      {error ? <T style={[TYPE.footnote, { color: c['danger-text'] }]} accessibilityRole="alert">{error}</T> : hint ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{hint}</T> : null}
+    </View>
+  );
+}
+
+/** One search box: 44 pt, a lens, a clear button, and Cancel while it is focused. */
+export function SearchField({ value, onChange, placeholder, testID, onCancel }: { value: string; onChange: (v: string) => void; placeholder: string; testID: string; onCancel?: () => void }) {
+  const { c } = useTheme();
+  const [focused, setFocused] = useState(false);
+  return (
+    <View style={st.searchRow}>
+      <View style={[st.searchBox, { backgroundColor: c.muted }]}>
+        <Icon name="search" color={c['muted-foreground']} size={SPACE.lg + SPACE.xs / 2} />
+        <TextInput style={[TYPE.body, st.grow, { color: c.foreground, padding: 0 }]} value={value} onChangeText={onChange} autoCapitalize="none" autoCorrect={false}
+          returnKeyType="search" maxFontSizeMultiplier={MAX_SCALE} placeholder={placeholder} placeholderTextColor={c['subtle-foreground']} accessibilityLabel={placeholder}
+          onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} testID={testID} />
+        {value.length > 0 ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={PHONE_V2.copy.search.cancel} onPress={() => onChange('')} testID={`${testID}-clear`} hitSlop={SPACE.md}
+            style={[st.clear, { backgroundColor: c['subtle-foreground'] }]}>
+            <Icon name="close" color={c.background} size={SPACE.md} />
+          </Pressable>
+        ) : null}
+      </View>
+      {focused && onCancel ? <Button variant="ghost" label={PHONE_V2.copy.search.cancel} onPress={onCancel} testID={`${testID}-cancel`} /> : null}
+    </View>
+  );
+}
+
+/** A settings switch row. The track and thumb use surface tokens; the on state uses the ink accent, never a second colour. */
+export function Switch({ label, hint, value, onChange, disabled, testID, first }: {
+  label: string; hint?: string; value: boolean; onChange: (next: boolean) => void; disabled?: boolean; testID: string; first?: boolean;
+}) {
+  const { c } = useTheme();
+  return (
+    <View testID={testID} style={[st.switchRow, { borderTopWidth: first ? 0 : HAIRLINE, borderTopColor: c.separator, opacity: disabled ? 0.38 : 1 }]}>
+      <T style={[TYPE.body, st.grow, { color: c['foreground-strong'] }]}>{label}</T>
+      <NativeSwitch style={st.noShrink} accessibilityLabel={label} accessibilityHint={hint} value={value} onValueChange={onChange} disabled={disabled} trackColor={{ false: c.muted, true: c.accent }} thumbColor={c.card} ios_backgroundColor={c.muted} />
+    </View>
+  );
+}
+
+/** A segmented control (Appearance: System, Light, Dark). One row, equal parts. */
+export function Segmented<V extends string>({ value, options, onChange, testID }: { value: V; options: ReadonlyArray<{ id: V; label: string }>; onChange: (v: V) => void; testID: string }) {
+  const { c } = useTheme();
+  return (
+    <View style={[st.segment, { backgroundColor: c.muted }]} accessibilityRole="radiogroup" testID={testID}>
+      {options.map((o) => {
+        const on = o.id === value;
+        return (
+          <Pressable key={o.id} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={o.label} onPress={() => onChange(o.id)} testID={`${testID}-${o.id}`}
+            style={[st.segmentPart, on ? { backgroundColor: c.card, borderColor: c.accent, borderWidth: HAIRLINE } : null]}>
+            <T style={[TYPE.subhead, MEDIUM, { color: on ? c['foreground-strong'] : c['muted-foreground'] }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{o.label}</T>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+const st = StyleSheet.create({
+  grow: { flex: 1 },
+  noShrink: { flexShrink: 0 },
+  field: { minHeight: INPUT_SIZES.regular, borderRadius: RADIUS.control, borderWidth: HAIRLINE, paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm },
+  area: { minHeight: TEXTAREA_SIZES.regular },
+  off: { opacity: 0.38 },
+  fieldWrap: { gap: SPACE.xs },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
+  searchBox: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: SEARCH_SIZES.regular, borderRadius: RADIUS.control + SPACE.xs / 2, paddingHorizontal: SPACE.md },
+  clear: { width: SPACE.lg + SPACE.xs, height: SPACE.lg + SPACE.xs, borderRadius: SPACE.md, alignItems: 'center', justifyContent: 'center' },
+  switchRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: ROW_SIZES.md, paddingVertical: SPACE.md, paddingHorizontal: SPACE.lg },
+  segment: { flexDirection: 'row', padding: SPACE.xs / 2, borderRadius: RADIUS.control + SPACE.xs / 2, gap: SPACE.xs / 2 },
+  segmentPart: { flex: 1, minHeight: SEGMENTED_SIZES.regular, alignItems: 'center', justifyContent: 'center', borderRadius: RADIUS.control, paddingHorizontal: SPACE.sm },
+});

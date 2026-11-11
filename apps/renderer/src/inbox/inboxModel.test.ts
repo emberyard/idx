@@ -43,9 +43,9 @@ describe('IDX-1163 Inbox model (pure)', () => {
     expect(needsKind(wait({ attention: item }), new Set(['s1']))).toBe('terminal');
     expect(needsKind(wait({}), none)).toBe('terminal');
   });
-  it('columns by main width: 3 from 1700, 2 from 1280, else 1; unknown is roomy', () => {
-    expect([1926, 1700, 1664, 1280, 1184, 800].map(columnsFor)).toEqual([3, 3, 2, 2, 1, 1]);
-    expect(columnsFor(null)).toBe(3);
+  it('one column at every width (IDX-1183: a 960 px column, Needs you then Working then Done today)', () => {
+    expect([1926, 1700, 1664, 1280, 1184, 800].map(columnsFor)).toEqual([1, 1, 1, 1, 1, 1]);
+    expect(columnsFor(null)).toBe(1);
   });
   it('Working is the chat status, oldest start first, never a waiting chat, archived or shell', () => {
     const sessions = {
