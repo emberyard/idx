@@ -3,6 +3,7 @@ import { type KeyboardEvent, type ReactNode, useRef } from 'react';
 import { cn } from '../lib/cn';
 import { uiPlatform } from '../lib/format';
 import { nextTabIndex } from './tablist';
+import { Tooltip } from './Tooltip';
 
 export interface TabItem<V extends string> { value: V; label: string; icon?: LucideIcon; /** ticket 257: a small count after the label (Details: open items). */ badge?: number;
   /** ticket 586 / ticket 638: an option that is risky to pick (Bypass): chosen = red tint + a check mark, so colour is not the only cue; not chosen = a plain
@@ -10,7 +11,7 @@ export interface TabItem<V extends string> { value: V; label: string; icon?: Luc
   danger?: boolean;
   /** ticket 1164 (K3): a `data-testid` on the tab button (a page's tests and live checks address its tabs by it). */
   testId?: string;
-  /** Hover text on the tab (a preview hint). Stays off the close button. */
+  /** Hover text on the tab (a preview hint), shown with the kit Tooltip. Stays off the close button. */
   title?: string;
   /** A mark after the label (Details: Preview). */
   adornment?: ReactNode;
@@ -88,8 +89,7 @@ export function Tabs<V extends string>({ label, items, value, onValueChange, var
         const selected = t.value === value;
         const Icon = t.icon;
         const iconsOnly = !!Icon && (iconOnly === true || (iconOnly === 'inactive' && !selected));
-        return (
-          <div key={t.value} className={cn('flex min-w-0 shrink-0 items-center', t.className)}>
+        const button = (
             <button
               data-testid={t.testId}
               ref={(el) => { refs.current[t.value] = el; }}
@@ -99,7 +99,7 @@ export function Tabs<V extends string>({ label, items, value, onValueChange, var
               aria-controls={idBase ? `${idBase}-panel-${t.value}` : undefined}
               aria-selected={selected}
               aria-label={iconsOnly ? (t.badge ? `${t.label}, ${t.badge} open` : t.label) : undefined}
-              title={iconsOnly ? t.label : t.title}
+              title={iconsOnly ? t.label : undefined}
               tabIndex={selected ? 0 : -1}
               onClick={() => onValueChange(t.value)}
               onDoubleClick={t.onDoubleClick}
@@ -121,6 +121,10 @@ export function Tabs<V extends string>({ label, items, value, onValueChange, var
               {t.badge ? <span data-tab-badge className="rounded-sm bg-hover px-1 text-xs tabular-nums text-muted-foreground">{t.badge}</span> : null}
               {t.adornment}
             </button>
+        );
+        return (
+          <div key={t.value} className={cn('flex min-w-0 shrink-0 items-center', t.className)}>
+            {t.title && !iconsOnly ? <Tooltip label={t.title} className="min-w-0">{button}</Tooltip> : button}
             {onClose ? (
               <button type="button" tabIndex={-1} aria-label={closeLabel?.(t) ?? `Close ${t.label}`} onClick={() => closeTab(t.value)}
                 className="grid size-control-xs shrink-0 place-items-center rounded-md text-muted-foreground transition-quick focus-ring-inset hover:bg-overlay-hover hover:text-foreground">

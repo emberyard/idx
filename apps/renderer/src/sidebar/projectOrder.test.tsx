@@ -1,4 +1,4 @@
-import { act, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { layoutFromWire, layoutToWire } from '../host/client';
 import { ProjectStrip } from '../shell/ProjectStrip';
@@ -52,7 +52,11 @@ describe('IDX-383 one project order for the tab strip and the sidebar', () => {
     renderWithIdx(<ProjectStrip />, { state: { projects, windowProjectIds: ['a', 'b', 'c'], activeProjectId: 'a', nav: { ...DEFAULT_NAV, ...nav('manual', ['c']) } } });
     const tabs = within(screen.getByRole('tablist', { name: 'Projects' })).getAllByRole('tab');
     expect(tabs.map((t) => t.getAttribute('data-strip-tab'))).toEqual(['c', 'a', 'b']);
-    expect(tabs[0]).toHaveAttribute('title', expect.stringMatching(/^[^\n]+\n\S+$/));
+    vi.useFakeTimers();
+    fireEvent.pointerEnter(tabs[0]!.parentElement!);
+    act(() => { vi.advanceTimersByTime(600); });
+    expect(screen.getByRole('tooltip').textContent ?? '').toMatch(/\S+\s+\S+/);
+    vi.useRealTimers();
     act(() => {});
     vi.unstubAllGlobals();
   });

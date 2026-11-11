@@ -472,7 +472,13 @@ it('ticket 415: Close project in the tab menu is its own group at the end (never
 
 it('IDX-631: a tab\'s hover text is its name and its folder, not a sentence about tabs', () => {
   renderWithIdx(<ProjectStrip />, { state: { ...state, projects: { ...state.projects, p1: mkp({ id: 'p1', name: 'idx', kind: 'repo', path: '/Users/me/code/idx' }) } } });
-  expect(screen.getByRole('tab', { name: /idx/ })).toHaveAttribute('title', 'idx\n…/code/idx');
+  const tab = screen.getByRole('tab', { name: /idx/ });
+  vi.useFakeTimers();
+  fireEvent.pointerEnter(tab.parentElement!);
+  act(() => { vi.advanceTimersByTime(600); });
+  expect(screen.getByRole('tooltip')).toHaveTextContent('idx');
+  expect(screen.getByRole('tooltip')).toHaveTextContent('…/code/idx');
+  vi.useRealTimers();
 });
 
 describe('ticket 638 (panels audit F8): slot numbers show only while ⌘ is held', () => {

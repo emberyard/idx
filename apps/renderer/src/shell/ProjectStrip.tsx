@@ -197,6 +197,7 @@ export function ProjectStrip() {
           if (!p) return null;
           // ticket 631: the hover text is the name and the folder (two lines); what project tabs are lives in the Shortcuts guide.
           const tabEl = (
+            <Tooltip label={`${projectLabel(p)}\n${shortPath(p.path)}`} className="min-w-0">
             <button
             ref={(el) => { tabs.current[id] = el; }}
             type="button"
@@ -204,7 +205,6 @@ export function ProjectStrip() {
             aria-selected={id === activeId}
             tabIndex={id === activeId ? 0 : -1}
             data-strip-tab={id}
-            title={`${projectLabel(p)}\n${shortPath(p.path)}`}
             draggable
             onClick={() => activate(id)}
             onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); actions.closeProject(id); } }}
@@ -240,6 +240,7 @@ export function ProjectStrip() {
             {/* ticket 1183 (RM-24): no amber dot on the tab: the sidebar's Needs you group and Inbox row carry it. A new reply still shows the ink dot. */}
             {(needsYou.get(id) ?? 0) > 0 ? null : <RollupDot rollup={rollupFor(byProject, [id])} />}
           </button>
+            </Tooltip>
           );
           return (
             <Fragment key={id}>

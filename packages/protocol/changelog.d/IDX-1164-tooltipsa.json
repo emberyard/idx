@@ -1,0 +1,6 @@
+{
+  "headline": "Hover text on usage, details and project tabs now uses the same tooltip as the rest of the app.",
+  "behind": [
+    "The usage bar, the usage strip, Open and sub-agent chips, details tabs and project tabs show their extra hover text in the shared tooltip. A details tab you have kept no longer repeats its name on hover. A special file in the file tree still uses the browser tooltip, because that row sits in a long list. Nothing you stored changed."
+  ]
+}

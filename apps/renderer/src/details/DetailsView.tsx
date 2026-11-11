@@ -79,7 +79,8 @@ function ItemTabs({ chat, items, root }: { chat: string; items: ReturnType<typeo
           const key = itemKey(ref);
           return {
             value: key, label, icon: Icon, className: 'max-w-details-tab',
-            title: pinned ? label : `${label}\n${DETAILS.copy.previewHint}`,
+            // A kept tab's name is already visible. Only a preview tab has hover text, and it says how to keep it.
+            ...(pinned ? {} : { title: `${label}\n${DETAILS.copy.previewHint}` }),
             onDoubleClick: () => detailsMemory.pin(chat, ref),
             attrs: { 'data-details-tab': key, ...(pinned ? { 'data-pinned': 'true' } : {}) },
             adornment: pinned ? null : <span data-testid="preview-marker" className="shrink-0 rounded-md border border-border px-1 text-xs text-muted-foreground">{DETAILS.copy.previewMarker}</span>,
