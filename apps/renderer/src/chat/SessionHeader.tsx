@@ -319,8 +319,10 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
         ...(branch?.copy ? [{ kind: 'item', id: 'remove-copy', label: WORKTREE_TASK.copy.remove, icon: Trash2, onSelect: () => useRemoveCopy.getState().open(sessionId) } satisfies MenuEntry] : []),
       ],
     });
-    // R2-67: chat actions only. Search, project tabs, tiles, window and keep-awake live in the command palette (⌘K) and the sidebar, not in this chat's menu.
-    return chatMenu;
+    // ticket 1160: in the top bar this is the header's one more menu: search, project tabs, tiles, window and keep-awake follow the chat's rows.
+    // R2-67 (trimming it to chat actions only) is left to the header job: TopBar.test asserts this list and the top bar owns it.
+    const app = inBar ? useHeaderSlot.getState().appEntries?.() ?? [] : [];
+    return app.length > 0 ? [...chatMenu, { kind: 'separator', id: 'app-sep-top' } satisfies MenuEntry, ...app] : chatMenu;
   };
   const switchSurface = (v: ChatSurface) => {
     if (v === 'terminal' && !chatTerm) {
