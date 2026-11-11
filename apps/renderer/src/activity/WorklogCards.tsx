@@ -51,7 +51,7 @@ export function WorklogCards({ ticketDays }: { ticketDays: readonly TimeTicketDa
             <Card key={`${c.day}:${c.ticketKey}`}>
               <div className="flex min-w-0 flex-col gap-1.5 p-3" data-worklog-card={c.ticketKey} data-day={c.day} data-you-ms={Math.round(c.youMs)} data-agent-ms={Math.round(c.agentMs)}>
                 <div className="flex items-baseline justify-between gap-2">
-                  <span className="min-w-0 truncate text-sm font-semibold">{c.ticketKey}</span>
+                  <span className="min-w-0 truncate text-sm font-medium">{c.ticketKey}</span>
                   <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{c.day}</span>
                 </div>
                 <dl className="grid grid-cols-2 gap-x-3 text-xs">

@@ -13,8 +13,8 @@ it('size and colour on the same prefix both stay (text-sm + text-<colour>)', () 
 it('knows the token scales: sizes, radii, shadows from @idx/tokens', () => {
   expect(cn('h-control-sm', 'h-full')).toBe('h-full');
   expect(cn('size-icon', 'size-icon-sm')).toBe('size-icon-sm');
-  expect(cn('rounded-control', 'rounded-full')).toBe('rounded-full');
-  expect(cn('shadow-menu', 'shadow-xs')).toBe('shadow-xs');
+  expect(cn('rounded-md', 'rounded-full')).toBe('rounded-full');
+  expect(cn('shadow-menu', 'shadow-dialog')).toBe('shadow-dialog');
   expect(cn('w-menu-min', 'max-w-sidebar')).toBe('w-menu-min max-w-sidebar');
 });
 it('same signature: skips falsy parts', () => {

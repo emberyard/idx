@@ -17,7 +17,7 @@ export function NextStepChips({ steps, onPick, onHide }: { steps: readonly strin
           <Button variant="quiet" size="sm" key={text} data-next-step={i} title={NEXT_STEPS.copy.chipTitle(text)}
             onClick={() => onPick(text)} className="flex min-w-0 max-w-full items-center gap-2 text-left text-foreground">
             <span className="min-w-0 truncate">{text}</span>
-            {i === 0 ? <kbd title={NEXT_STEPS.copy.tabTitle} className="shrink-0 rounded-xs border border-border px-1 text-muted-foreground">{NEXT_STEPS.copy.tabHint}</kbd> : null}
+            {i === 0 ? <kbd title={NEXT_STEPS.copy.tabTitle} className="shrink-0 rounded-sm border border-border px-1 text-muted-foreground">{NEXT_STEPS.copy.tabHint}</kbd> : null}
           </Button>
         ))}
       </div>

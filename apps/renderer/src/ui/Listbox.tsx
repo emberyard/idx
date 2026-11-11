@@ -104,7 +104,7 @@ export function Marked({ text, marks }: { text: string; marks: ReadonlyArray<rea
     if (start < at || start >= text.length) return;
     const end = Math.min(text.length, start + len);
     if (start > at) parts.push(text.slice(at, start));
-    parts.push(<mark key={i} data-search-match className="rounded-xs bg-selection px-0 text-foreground">{text.slice(start, end)}</mark>);
+    parts.push(<mark key={i} data-search-match className="rounded-sm bg-selection px-0 text-foreground">{text.slice(start, end)}</mark>);
     at = end;
   });
   if (at < text.length) parts.push(text.slice(at));

@@ -195,8 +195,6 @@ function Containers() {
     <Block title="Card, Notice, Badge, Table, EmptyState">
       <Line name="Card">
         {(['plain', 'raised'] as const).map((v) => <Cell key={v} label={v}><Card variant={v} className="w-56" title="Usage">Weekly, nearly used up.</Card></Cell>)}
-        <Cell label="alert, attn"><Card variant="alert" tone="attn" className="w-56" title="Needs you">Run the cart tests?</Card></Cell>
-        <Cell label="alert, danger"><Card variant="alert" tone="danger" className="w-56" title="Failed">It stopped before it answered.</Card></Cell>
         <Cell label="compact"><Card size="sm" className="w-48">Tighter inside.</Card></Cell>
       </Line>
       <Line name="Notice">

@@ -142,7 +142,7 @@ function Card({ c, now, onRecheck, busy, daily }: { c: LimitCard; now: number; o
   ];
   const names = paused.slice(0, P.pausedNames).map((s) => s.title).join(', ');
   return (
-    <KitCard variant={reached ? 'alert' : 'plain'} tone="danger" data-testid="activity-limit-card" data-account={a.id} data-state={c.state} data-kind={c.kind} className="group relative flex min-w-0 flex-col gap-3 overflow-hidden">
+    <KitCard variant="plain" data-testid="activity-limit-card" data-account={a.id} data-state={c.state} data-kind={c.kind} className="group relative flex min-w-0 flex-col gap-3 overflow-hidden">
       <header className="flex min-w-0 items-center gap-2">
         {icon ? <BrandIcon id={icon} size="icon" /> : null}
         <h3 className="min-w-0 truncate card-title" title={a.label}>{a.label}</h3>

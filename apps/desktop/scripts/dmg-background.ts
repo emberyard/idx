@@ -52,7 +52,7 @@ export function backgroundHtml(glyphDataUri: string, scale: 1 | 2): string {
   .tag { font-size: ${text.xs[0]}; line-height: ${text.xs[1]}; color: ${t['muted-foreground']}; }
   .dot { width: 3px; height: 3px; border-radius: 50%; background: ${t['subtle-foreground']}; }
   .slot {
-    position: absolute; width: ${SLOT.width}px; height: ${SLOT.height}px; border-radius: ${radius['3xl']};
+    position: absolute; width: ${SLOT.width}px; height: ${SLOT.height}px; border-radius: ${radius.xl};
     background: linear-gradient(180deg, color-mix(in oklch, ${t.card} 70%, transparent), color-mix(in oklch, ${t.sidebar} 40%, transparent));
     border: ${size.hairline} solid ${t.border};
     box-shadow: inset 0 1px 0 ${t['well-raised']}, ${shadow.dark.dialog};
