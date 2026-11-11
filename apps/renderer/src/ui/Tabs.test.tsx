@@ -8,6 +8,23 @@ function H() {
   const [v, setV] = useState<'unified' | 'split'>('unified');
   return <Tabs label="Diff mode" value={v} onValueChange={setV} items={[{ value: 'unified', label: 'Unified' }, { value: 'split', label: 'Split' }]} />;
 }
+it('a close button per tab, and Delete or the platform close key moves focus to the neighbour', async () => {
+  const closed: string[] = [];
+  function C() {
+    const [items, setItems] = useState([{ value: 'a', label: 'One' }, { value: 'b', label: 'Two' }, { value: 'c', label: 'Three' }]);
+    const [v, setV] = useState('b');
+    return <Tabs label="Open" value={v} onValueChange={setV} onClose={(id) => { closed.push(id); setItems((xs) => { const i = xs.findIndex((t) => t.value === id); const neighbour = xs[i + 1] ?? xs[i - 1]; if (neighbour) setV(neighbour.value); return xs.filter((t) => t.value !== id); }); }} items={items} />;
+  }
+  const user = userEvent.setup();
+  render(<C />);
+  expect(screen.getByRole('button', { name: 'Close Two' })).toBeInTheDocument();
+  screen.getByRole('tab', { name: 'Two' }).focus();
+  await user.keyboard('{Delete}');
+  expect(closed).toEqual(['b']);
+  expect(screen.getByRole('tab', { name: 'Three' })).toHaveFocus();
+  await user.keyboard('{Meta>}w{/Meta}');
+  expect(closed).toContain('c');
+});
 it('is a tablist with arrow-key selection', async () => {
   const user = userEvent.setup();
   render(<H />);

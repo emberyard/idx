@@ -1,6 +1,7 @@
-import { Check, type LucideIcon } from 'lucide-react';
-import { type KeyboardEvent, useRef } from 'react';
+import { Check, X, type LucideIcon } from 'lucide-react';
+import { type KeyboardEvent, type ReactNode, useRef } from 'react';
 import { cn } from '../lib/cn';
+import { uiPlatform } from '../lib/format';
 import { nextTabIndex } from './tablist';
 
 export interface TabItem<V extends string> { value: V; label: string; icon?: LucideIcon; /** ticket 257: a small count after the label (Details: open items). */ badge?: number;
@@ -8,7 +9,15 @@ export interface TabItem<V extends string> { value: V; label: string; icon?: Luc
    * option (its icon, e.g. a shield, marks it), so the red never makes it look picked. */
   danger?: boolean;
   /** ticket 1164 (K3): a `data-testid` on the tab button (a page's tests and live checks address its tabs by it). */
-  testId?: string }
+  testId?: string;
+  /** Hover text on the tab (a preview hint). Stays off the close button. */
+  title?: string;
+  /** A mark after the label (Details: Preview). */
+  adornment?: ReactNode;
+  onDoubleClick?: () => void;
+  className?: string;
+  attrs?: Record<`data-${string}`, string | undefined>;
+}
 export interface TabsProps<V extends string> {
   label: string;
   items: readonly TabItem<V>[];
@@ -16,22 +25,52 @@ export interface TabsProps<V extends string> {
   onValueChange: (v: V) => void;
   variant?: 'segmented' | 'underline';
   idBase?: string;
+  className?: string;
   /**
    * Show only each tab's icon; its label becomes the accessible name and the hover title (a narrow header).
    * `'inactive'` (ticket 218): the selected tab keeps its label, the others show their icon only (a header that is
    * nearly wide enough), so the step from labels to icons is gradual instead of one jump.
    */
   iconOnly?: boolean | 'inactive';
+  /** Each tab gets its own close button. Delete, Backspace, or the platform close key (⌘W / Ctrl+W) on the focused tab closes it; focus moves to the neighbour. */
+  onClose?: (value: V) => void;
+  /** Accessible name of a tab's close button. Default `Close <label>`. */
+  closeLabel?: (item: TabItem<V>) => string;
+}
+
+/** Delete, Backspace, or the platform's close-tab key, with no other modifiers. */
+function isTabCloseKey(e: KeyboardEvent): boolean {
+  if (e.altKey || e.shiftKey) return false;
+  if ((e.key === 'Delete' || e.key === 'Backspace') && !e.metaKey && !e.ctrlKey) return true;
+  if (e.key.toLowerCase() !== 'w') return false;
+  const mac = uiPlatform() === 'darwin';
+  return mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
 }
 
 /** ticket 1164: `segmented` tabs are 24 high, `underline` tabs 28 (the control tokens); an icon-only strip is the `iconOnly` prop of either. */
 export const TABS_VARIANTS = ['segmented', 'underline'] as const;
 export const TABS_SIZE_TOKENS = { xs: 'control-xs', sm: 'control-sm' } as const;
-/** ticket 1164 (K6): contract props (`KIT.Tabs.props`): the extra fields of a tab item, typed against `TabItem`. */
-export const TABS_PROPS = ['testId'] as const satisfies readonly (keyof TabItem<string>)[];
-export function Tabs<V extends string>({ label, items, value, onValueChange, variant = 'segmented', idBase, iconOnly = false }: TabsProps<V>) {
+/** ticket 1164 (K6, K7): contract props (`KIT.Tabs.props`). `testId` is a tab item field; `onClose` makes every tab closable. */
+export const TABS_PROPS = ['testId', 'onClose'] as const satisfies readonly (keyof TabItem<string> | keyof TabsProps<string>)[];
+export function Tabs<V extends string>({ label, items, value, onValueChange, variant = 'segmented', idBase, className, iconOnly = false, onClose, closeLabel }: TabsProps<V>) {
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const closeTab = (v: V) => {
+    if (!onClose) return;
+    const i = items.findIndex((t) => t.value === v);
+    const neighbour = items[i + 1] ?? items[i - 1];
+    onClose(v);
+    if (neighbour) queueMicrotask(() => refs.current[neighbour.value]?.focus());
+  };
   const onKeyDown = (e: KeyboardEvent) => {
+    if (onClose && isTabCloseKey(e)) {
+      const focused = items.find((t) => refs.current[t.value] === document.activeElement);
+      const target = focused?.value ?? (items.some((t) => t.value === value) ? value : undefined);
+      if (target === undefined) return;
+      e.preventDefault();
+      e.stopPropagation();
+      closeTab(target);
+      return;
+    }
     if (e.altKey || e.metaKey || e.ctrlKey) return;
     const i = items.findIndex((t) => t.value === value);
     const n = nextTabIndex(items.length, i < 0 ? 0 : i, e.key);
@@ -44,41 +83,51 @@ export function Tabs<V extends string>({ label, items, value, onValueChange, var
   };
   return (
     <div role="tablist" aria-label={label} onKeyDown={onKeyDown} data-kit="tabs" data-variant={variant} data-size={variant === 'segmented' ? 'xs' : 'sm'}
-      className={variant === 'segmented' ? 'inline-flex items-center gap-0.5 rounded-lg bg-input/40 p-0.5' : 'flex min-w-0 items-center gap-1 overflow-x-auto'}>
+      className={cn(variant === 'segmented' ? 'inline-flex items-center gap-0.5 rounded-lg bg-input/40 p-0.5' : 'flex min-w-0 items-center gap-1 overflow-x-auto', className)}>
       {items.map((t) => {
         const selected = t.value === value;
         const Icon = t.icon;
         const iconsOnly = !!Icon && (iconOnly === true || (iconOnly === 'inactive' && !selected));
         return (
-          <button
-            key={t.value}
-            data-testid={t.testId}
-            ref={(el) => { refs.current[t.value] = el; }}
-            type="button"
-            role="tab"
-            id={idBase ? `${idBase}-tab-${t.value}` : undefined}
-            aria-controls={idBase ? `${idBase}-panel-${t.value}` : undefined}
-            aria-selected={selected}
-            aria-label={iconsOnly ? (t.badge ? `${t.label}, ${t.badge} open` : t.label) : undefined}
-            title={iconsOnly ? t.label : undefined}
-            tabIndex={selected ? 0 : -1}
-            onClick={() => onValueChange(t.value)}
-            className={cn(
-              // ticket 1181 (1b-15): one state set for both variants (hover, pressed, selected are fills; focus is drawn INSIDE, because the row scrolls and clips an outside ring).
-              'inline-flex shrink-0 items-center gap-1.5 font-medium transition-quick focus-ring-inset [&_svg]:size-icon-sm',
-              variant === 'segmented' ? 'h-control-xs rounded-md px-2 text-xs' : 'h-control-sm rounded-md px-2 text-sm',
-              // A risky option (Bypass) wears the danger text colour and its shield whether or not it is picked (ticket 1183: amber is Needs you, never a mode); picked, it also gets the tint and a check.
-              t.danger && selected ? 'bg-danger-surface text-danger-text'
-                : selected ? 'bg-overlay-selected text-foreground-strong'
-                  : t.danger ? 'text-danger-text hover:bg-danger-surface active:bg-danger-surface'
-                  : 'text-muted-foreground hover:bg-overlay-hover hover:text-foreground active:bg-overlay-pressed',
-            )}
-          >
-            {Icon ? <Icon aria-hidden /> : null}
-            {iconsOnly ? null : t.label}
-            {t.danger && selected ? <Check aria-hidden data-tab-check /> : null}
-            {t.badge ? <span data-tab-badge className="rounded-sm bg-hover px-1 text-xs tabular-nums text-muted-foreground">{t.badge}</span> : null}
-          </button>
+          <div key={t.value} className={cn('flex min-w-0 shrink-0 items-center', t.className)}>
+            <button
+              data-testid={t.testId}
+              ref={(el) => { refs.current[t.value] = el; }}
+              type="button"
+              role="tab"
+              id={idBase ? `${idBase}-tab-${t.value}` : undefined}
+              aria-controls={idBase ? `${idBase}-panel-${t.value}` : undefined}
+              aria-selected={selected}
+              aria-label={iconsOnly ? (t.badge ? `${t.label}, ${t.badge} open` : t.label) : undefined}
+              title={iconsOnly ? t.label : t.title}
+              tabIndex={selected ? 0 : -1}
+              onClick={() => onValueChange(t.value)}
+              onDoubleClick={t.onDoubleClick}
+              {...t.attrs}
+              className={cn(
+                // ticket 1181 (1b-15): one state set for both variants (hover, pressed, selected are fills; focus is drawn INSIDE, because the row scrolls and clips an outside ring).
+                'inline-flex min-w-0 shrink-0 items-center gap-1.5 font-medium transition-quick focus-ring-inset [&_svg]:size-icon-sm',
+                variant === 'segmented' ? 'h-control-xs rounded-md px-2 text-xs' : 'h-control-sm rounded-md px-2 text-sm',
+                // A risky option (Bypass) wears the danger text colour and its shield whether or not it is picked (ticket 1183: amber is Needs you, never a mode); picked, it also gets the tint and a check.
+                t.danger && selected ? 'bg-danger-surface text-danger-text'
+                  : selected ? 'bg-overlay-selected text-foreground-strong'
+                    : t.danger ? 'text-danger-text hover:bg-danger-surface active:bg-danger-surface'
+                    : 'text-muted-foreground hover:bg-overlay-hover hover:text-foreground active:bg-overlay-pressed',
+              )}
+            >
+              {Icon ? <Icon aria-hidden /> : null}
+              {iconsOnly ? null : <span className="min-w-0 truncate">{t.label}</span>}
+              {t.danger && selected ? <Check aria-hidden data-tab-check /> : null}
+              {t.badge ? <span data-tab-badge className="rounded-sm bg-hover px-1 text-xs tabular-nums text-muted-foreground">{t.badge}</span> : null}
+              {t.adornment}
+            </button>
+            {onClose ? (
+              <button type="button" tabIndex={-1} aria-label={closeLabel?.(t) ?? `Close ${t.label}`} onClick={() => closeTab(t.value)}
+                className="grid size-control-xs shrink-0 place-items-center rounded-md text-muted-foreground transition-quick focus-ring-inset hover:bg-overlay-hover hover:text-foreground">
+                <X aria-hidden className="size-icon-sm" />
+              </button>
+            ) : null}
+          </div>
         );
       })}
     </div>

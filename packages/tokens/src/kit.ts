@@ -12,7 +12,7 @@ import type { ColorRole, radius, motion } from './tokens.ts';
  */
 export type KitSurface = 'desktop' | 'phone-web' | 'native';
 
-export const KIT_STATES = ['rest', 'hover', 'pressed', 'focus', 'selected', 'disabled', 'loading', 'invalid', 'open', 'on', 'off', 'sorted', 'dismissible', 'ok', 'near', 'reached', 'unknown'] as const;
+export const KIT_STATES = ['rest', 'hover', 'pressed', 'focus', 'selected', 'disabled', 'loading', 'invalid', 'open', 'on', 'off', 'sorted', 'dismissible', 'ok', 'near', 'reached', 'unknown', 'neutral'] as const;
 export type KitState = (typeof KIT_STATES)[number];
 
 export type KitName =
@@ -152,7 +152,7 @@ export const KIT: Readonly<Record<KitName, KitSpec>> = {
   FoldToggle: spec({ variants: ['default'], states: ['rest', 'hover', 'focus', 'open'], tokens: ['muted-foreground', 'foreground', 'focus'], radius: 'md', motion: 'fast', role: 'button', minTarget: T(28), surfaces: D }),
   FoldHeader: spec({ variants: ['default'], states: ['rest', 'hover', 'focus', 'open'], tokens: ['muted-foreground', 'foreground', 'focus'], radius: 'md', motion: 'fast', role: 'button', minTarget: T(28), surfaces: D }),
   Segmented: spec({ variants: ['text'], sizes: { desktop: { sm: 28, xs: 28 }, phone: { regular: 36 } }, states: hoverStates, roles: segRoles('text'), ink: segInk('text'), tokens: SEG_TOKENS, radius: 'md', motion: 'fast', role: 'radiogroup', minTarget: T(24), surfaces: ALL }),
-  Tabs: spec({ props: ['testId'], variants: ['segmented', 'underline'], sizes: { desktop: { xs: 28, sm: 28 }, phone: { regular: 49 } }, states: [...hoverStates], roles: segRoles('segmented', 'underline'), ink: segInk('segmented', 'underline'), tokens: SEG_TOKENS, radius: 'md', motion: 'fast', role: 'tablist', minTarget: T(28), surfaces: ALL }),
+  Tabs: spec({ props: ['testId', 'onClose'], variants: ['segmented', 'underline'], sizes: { desktop: { xs: 28, sm: 28 }, phone: { regular: 49 } }, states: [...hoverStates], roles: segRoles('segmented', 'underline'), ink: segInk('segmented', 'underline'), tokens: SEG_TOKENS, radius: 'md', motion: 'fast', role: 'tablist', minTarget: T(28), surfaces: ALL }),
   Row: spec({ props: ['rootProps', 'rootRef', 'children', 'titleFull', 'titleData'],
     variants: ['list', 'setting', 'selectable', 'nav'], sizes: { desktop: { sm: 28, md: 32, lg: 40 }, phone: { md: 56, lg: 64 } }, states: [...hoverStates, 'loading'],
     roles: ROW_ROLES, ink: ROW_INK, tokens: [...overlay, 'foreground', 'foreground-strong', 'muted-foreground', 'focus'], radius: 'md', motion: 'fast', role: null, minTarget: T(28), surfaces: ALL,
@@ -174,10 +174,10 @@ export const KIT: Readonly<Record<KitName, KitSpec>> = {
     variants: CHIP_VARIANTS, sizes: { desktop: { sm: 20, md: 28 }, phone: { md: 32 } }, states: hoverStates, roles: CHIP_ROLES, ink: CHIP_INK,
     tokens: [...overlay, 'field-border', 'muted-foreground', 'foreground', 'foreground-strong', 'focus'], radius: 'full', motion: 'fast', role: null, minTarget: T(24), surfaces: ALL,
   }),
-  Meter: spec({ props: ['testId'],
-    variants: ['bar', 'ring', 'segmented'], sizes: { desktop: { bar: 4, ring: 16 }, phone: { bar: 6 } }, states: ['ok', 'near', 'reached', 'unknown'],
-    roles: Object.fromEntries(['bar', 'ring', 'segmented'].map((v) => [v, { ok: 'foreground', near: 'attn', reached: 'danger', unknown: 'overlay-hover' }])) as KitSpec['roles'],
-    ink: Object.fromEntries(['bar', 'ring', 'segmented'].map((v) => [v, { ok: 'muted-foreground', near: 'attn-text', reached: 'danger-text', unknown: 'muted-foreground' }])) as KitSpec['ink'],
+  Meter: spec({ props: ['testId', 'tone'],
+    variants: ['bar', 'ring', 'segmented'], sizes: { desktop: { bar: 4, ring: 16 }, phone: { bar: 6 } }, states: ['ok', 'near', 'reached', 'unknown', 'neutral'],
+    roles: Object.fromEntries(['bar', 'ring', 'segmented'].map((v) => [v, { ok: 'foreground', near: 'attn', reached: 'danger', unknown: 'overlay-hover', neutral: 'foreground' }])) as KitSpec['roles'],
+    ink: Object.fromEntries(['bar', 'ring', 'segmented'].map((v) => [v, { ok: 'muted-foreground', near: 'attn-text', reached: 'danger-text', unknown: 'muted-foreground', neutral: 'muted-foreground' }])) as KitSpec['ink'],
     tokens: ['foreground', 'attn', 'attn-text', 'danger', 'danger-text', 'overlay-hover', 'muted-foreground'], radius: 'full', motion: null, role: 'meter', minTarget: T(4), surfaces: ALL,
   }),
   Table: spec({

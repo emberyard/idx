@@ -151,6 +151,7 @@ function Toggles() {
       <Line name="Tabs">
         <Cell label="segmented"><Tabs label="View" value="b" onValueChange={noop} items={[{ value: 'a', label: 'Chat' }, { value: 'b', label: 'Changes', badge: 3 }, { value: 'c', label: 'Files' }]} /></Cell>
         <Cell label="underline"><Tabs label="View" variant="underline" value="b" onValueChange={noop} items={[{ value: 'a', label: 'Chat' }, { value: 'b', label: 'Changes' }, { value: 'c', label: 'Files' }]} /></Cell>
+        <Cell label="closable"><Tabs label="Open items" variant="underline" value="b" onValueChange={noop} onClose={noop} items={[{ value: 'a', label: 'Plan' }, { value: 'b', label: 'Notes' }, { value: 'c', label: 'Diff' }]} /></Cell>
       </Line>
       {(['filter', 'value', 'removable', 'status', 'risk'] as const).map((v) => (
         <Line key={v} name={`Chip ${v}`}>
@@ -218,6 +219,7 @@ function Indicators() {
     <Block title="Meter, Loader, Skeleton, Kbd, StatusGlyph">
       <Line name="Meter bar">
         {([[FINE, 'ok'], [NEAR, 'near'], [100, 'reached'], [null, 'unknown']] as const).map(([n, s]) => <Cell key={s} label={s}><div className="w-48"><Meter value={n} label="Weekly" valueText={n === null ? 'Not reported' : `${n}% used`} /></div></Cell>)}
+        <Cell label="neutral"><div className="w-48"><Meter tone="neutral" value={100} label="Checklist" valueText="3 of 3" /></div></Cell>
         <Cell label="segmented"><div className="w-48"><SegmentedMeter label="Plan" segments={[{ id: 's', label: 'Session', value: HALF }, { id: 'w', label: 'Weekly', value: NEAR }, { id: 'x', label: 'Opus', value: null }]} /></div></Cell>
       </Line>
       <Line name="Meter ring">{([[FINE, 'ok'], [NEAR, 'near'], [100, 'reached'], [null, 'unknown']] as const).map(([n, s]) => <Cell key={s} label={s}><Meter variant="ring" value={n} label="Context" /></Cell>)}</Line>
