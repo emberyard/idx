@@ -195,7 +195,7 @@ export interface IdxState {
   /** `skipped`: dropped items with no file on disk (reported in the same toast as other refusals). */
   composerAttach: { paths: string[]; skipped?: number; nonce: number } | null;
   /** A message to bring into view and highlight (⌘K message hit); `nonce` makes a repeat count. */
-  transcriptTarget: { sessionId: string; messageId: string; nonce: number } | null;
+  transcriptTarget: { sessionId: string; messageId: string; nonce: number; term?: string } | null;
   /** Dev-server URL last printed in each project's terminals (audit Later); `dismissed` until a different URL shows up. */
   /** Sessions archived in the UI whose host call waits out the Undo window; hidden from the sidebar. */
   pendingArchive: Record<string, true>;

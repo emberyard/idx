@@ -327,7 +327,8 @@ describe('hunk-revert and file-revert', () => {
     const client = reviewHost();
     const { user } = view(client);
     await ready();
-    await user.click(screen.getByTestId('whitespace-toggle'));
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    await user.click(await screen.findByRole('menuitemcheckbox', { name: C.whitespace }));
     await waitFor(() => expect((calls(client, 'session.changes').at(-1)!.params as { ignoreWhitespace?: boolean }).ignoreWhitespace).toBe(true));
     expect(screen.getByTestId('hunk-revert')).toBeDisabled();
     expect(screen.getByTestId('hunk-accept')).toBeDisabled();

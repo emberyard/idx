@@ -2,7 +2,7 @@
   "headline": "A chat that fails now says why, and shows its state",
   "new": [
     "A failed chat shows what went wrong, the end of the CLI's own output, and Retry, Copy output and Open log buttons.",
-    "The chat header shows a pill: Working, Needs you, Error or Done."
+    "The chat header shows a pill only when a chat needs you, failed, or reached its limit."
   ],
   "fixed": [
     "The Copy and Diagnostics buttons on a stopped chat were always hidden; they are now visible.",

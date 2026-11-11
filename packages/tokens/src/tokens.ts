@@ -318,7 +318,8 @@ export const typeRoles = {
   button: { text: 'ui', weight: '500', tracking: '0', numerals: 'tabular', wrap: 'one line' },
   header: { text: 'meta', weight: '500', tracking: '0', numerals: 'tabular', wrap: '1 line + ellipsis' },
   'md-h1': { text: 'md-h1', weight: '600', tracking: '0', numerals: 'proportional', wrap: 'wraps' },
-  'md-h2': { text: 'title-section', weight: '600', tracking: '0', numerals: 'proportional', wrap: 'wraps' },
+  /* IDX-1183 r3: a markdown H2 is the reading size at 600, so a long answer stays inside four sizes. */
+  'md-h2': { text: 'read', weight: '600', tracking: '0', numerals: 'proportional', wrap: 'wraps' },
   'md-h3': { text: 'read', weight: '600', tracking: '0', numerals: 'proportional', wrap: 'wraps' },
   'md-h4': { text: 'read', weight: '500', tracking: '0', numerals: 'proportional', wrap: 'wraps' },
 } as const satisfies Record<string, { text: keyof typeof text; weight: '400' | '500' | '600'; tracking: string; numerals: 'tabular' | 'proportional'; wrap: string }>;
