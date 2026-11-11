@@ -31,7 +31,7 @@ describe('ticket 339: Previous / Next Chat walk the order the sidebar shows', ()
   }
   it('pinned first, then recent; archived chats are not in it', () => {
     const { store } = renderWithIdx(<Sidebar />, { state: state() });
-    expect(visibleChatIds(store.getState(), 'p1', now)).toEqual(['c', 'a', 'b', 'd']);
+    expect(visibleChatIds(store.getState(), 'p1', now)).toEqual(['c', 'a', 'b']); // IDX-1183: d waits on you, so it is in the Needs you group
   });
   it('adjacentChat wraps, starts at the ends when nothing is in front, and is null for no chats', () => {
     expect(adjacentChat(['x', 'y', 'z'], 'z', 1)).toBe('x');

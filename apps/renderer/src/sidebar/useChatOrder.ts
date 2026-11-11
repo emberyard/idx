@@ -29,11 +29,11 @@ export function useChatOrder(projectId: string, sections: ChatSections, sort: Ch
   const profiles = useIdx((s) => s.profiles);
   const permissions = useIdx((s) => s.permissions);
   const marks = usePrefs((p) => p.turnMarks);
-  const pinnedIds = useStableOrder(useMemo(() => applyManualOrder(sections.pinned.map((x) => x.id), manual), [sections.pinned, key]), key); // eslint-disable-line react-hooks/exhaustive-deps -- `key` is `manual` by value
+  const pinnedIds = useStableOrder(useMemo(() => applyManualOrder(sections.pinned.map((x) => x.id), manual), [sections.pinned, key]), key, { newOnTop: true }); // eslint-disable-line react-hooks/exhaustive-deps -- `key` is `manual` by value
   const recentIds = useStableOrder(useMemo(() => {
     const ids = applyManualOrder(orderedActive(sections.active, sort), manual);
     return sort === 'turn' ? sortByTurn(ids, turnRanks(ids, { sessions, attention, profiles, permissions }, marks)) : ids;
-  }, [sections.active, key, sort, sessions, attention, profiles, permissions, marks]), key); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [sections.active, key, sort, sessions, attention, profiles, permissions, marks]), key, { newOnTop: true }); // eslint-disable-line react-hooks/exhaustive-deps
   return {
     pinnedIds, recentIds,
     pinned: { list: reorderKeys.chats(projectId, 'pinned'), visible: pinnedIds },

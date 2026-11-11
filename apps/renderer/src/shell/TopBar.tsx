@@ -120,7 +120,8 @@ export function TopBar({ strip }: { strip: ReactNode }) {
         </Tooltip>
       ) : null}
       {/* ticket 1176 (H8): one separator, in the tab mode too. */}
-      {claimed && crumb ? <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /> : null}
+      {/* ticket 1183 (R2-04, RM-31): tabs OR a breadcrumb, never both fighting. After tabs the chat title follows an 8 px gap and a hairline (no floating chevron); the chevron is only the one-project breadcrumb. */}
+      {claimed && crumb ? (strip ? <span aria-hidden data-testid="topbar-divider" className="mx-2 h-4 w-px shrink-0 bg-border" /> : <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />) : null}
       {/* Pages without a chat name themselves here; a chat draws its own header into the slot. */}
       {!claimed && TOP_BAR.viewTitle[view] ? <span data-testid="topbar-title" className="min-w-0 shrink truncate pl-1 card-title">{TOP_BAR.viewTitle[view]}</span> : null}
       <div ref={useHeaderSlot.getState().setEl} data-testid="topbar-chat" className="flex min-w-40 flex-1 items-center" />
@@ -133,8 +134,8 @@ export function TopBar({ strip }: { strip: ReactNode }) {
           <Search />
         </IconButton>
       </Tooltip>
-      {/* ticket 1163: how many chats need you, from the one Needs you list; hidden at 0; a click opens the Inbox. */}
-      <NeedsYouCount />
+      {/* ticket 1163: how many chats need you, from the one Needs you list; hidden at 0; a click opens the Inbox. ticket 1183 (RM-23): only while the sidebar is hidden (its Inbox row carries the count). */}
+      {sidebarShown ? null : <NeedsYouCount />}
       {/* The sidebar footer carries the update state; with the sidebar hidden this pill keeps a ready update visible. */}
       {sidebarShown ? null : <span className="mx-1 flex"><UpdatePill compact={compact} /></span>}
       {claimed ? null : (

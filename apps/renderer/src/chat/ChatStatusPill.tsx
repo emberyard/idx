@@ -1,12 +1,18 @@
 import { CHAT_PILL, type ChatPillState } from '#config';
+import { useChatLimit } from '../accounts/limit';
 import { cn } from '../lib/cn';
 import { useIdxOr } from '../store/context';
 import { StatusGlyph, type GlyphKind } from '../ui/StatusGlyph';
 
-/** ticket 1158: the chat's state for the header pill, from the host's status. An idle chat shows no pill. */
-const BY_STATUS: Readonly<Record<string, ChatPillState>> = { working: 'working', needs_you: 'needs_you', error: 'error', done: 'done' };
-export function pillState(status: string | undefined): ChatPillState | null {
-  return status !== undefined ? BY_STATUS[status] ?? null : null;
+/**
+ * ticket 1183 (R2-02): the header pill says a state only when the chat needs you: Needs you, Failed, or Limit (its account has reached a plan limit and
+ * it is not running). Working and Done say nothing here (the live line and the transcript do). It follows the real chat state: a chat stopped at a
+ * limit was a green "Done" while its banner said "Action needed from you".
+ */
+const BY_STATUS: Readonly<Record<string, ChatPillState>> = { needs_you: 'needs_you', error: 'error' };
+export function pillState(status: string | undefined, limited = false): ChatPillState | null {
+  const own = status !== undefined ? BY_STATUS[status] ?? null : null;
+  return own ?? (limited && status !== 'working' ? 'limit' : null);
 }
 
 /**
@@ -16,18 +22,23 @@ export function pillState(status: string | undefined): ChatPillState | null {
 const TONE: Record<ChatPillState, string> = {
   working: 'bg-overlay-hover text-foreground',
   needs_you: 'bg-attn-surface text-attn-text',
+  limit: 'bg-attn-surface text-attn-text',
   error: 'bg-danger-surface text-danger-text',
   done: 'bg-ok-surface text-ok-text',
 };
 /** The same mark the chat wears in the sidebar, the pinned group and the palette (StatusGlyph), so one state is one mark everywhere. */
-const MARK: Record<ChatPillState, GlyphKind> = { working: 'working', needs_you: 'approval', error: 'error', done: 'done' };
+const MARK: Record<ChatPillState, GlyphKind> = { working: 'working', needs_you: 'approval', limit: 'limit', error: 'error', done: 'done' };
 
 /** ticket 1158: Working / Needs you / Error / Done in the chat header. The words carry the meaning, the hue only backs them. */
 export function ChatStatusPill({ sessionId, className }: { sessionId: string | null; className?: string | undefined }) {
-  const state = useIdxOr((s) => (sessionId ? pillState(s.sessions[sessionId]?.status) : null), null);
+  const session = useIdxOr((s) => (sessionId ? s.sessions[sessionId] : undefined), undefined);
+  // The same answer as the limit banner under the header (account usage, else the chat's own limit notice), so the two never disagree.
+  const { reach } = useChatLimit(sessionId);
+  const limitTip = reach ? `${reach.name} limit reached` : undefined;
+  const state = pillState(session?.status, reach !== null);
   if (!state) return null;
   return (
-    <span data-testid="chat-status-pill" data-state={state} data-glyph-kind={MARK[state]} className={cn('inline-flex h-pill shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 text-caption font-medium', TONE[state], className)}>
+    <span data-testid="chat-status-pill" data-state={state} {...(state === 'limit' && limitTip ? { title: limitTip } : {})} data-glyph-kind={MARK[state]} className={cn('inline-flex h-pill shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 text-caption font-medium', TONE[state], className)}>
       <span aria-hidden className="inline-flex"><StatusGlyph kind={MARK[state]} label={CHAT_PILL.label[state]} /></span>
       {CHAT_PILL.label[state]}
     </span>

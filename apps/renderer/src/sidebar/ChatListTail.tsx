@@ -97,10 +97,7 @@ export function ChatListTail<T>({ projectId, listed, total, moreCount, older, ex
     const shown = snoozedOpen ? away : [];
     return (
       <>
-        {moreCount > 0 ? (
-          <Row variant="list" size="sm" className={nested ? ROW_NESTED : undefined} title={C.seeMore(Math.min(CHAT_LIST.pageSize, moreCount))} leading={<span aria-hidden />}
-            onClick={() => setExtra(extra + CHAT_LIST.pageSize)} controlProps={{ 'data-see-more-chats': projectId ?? 'quick' }} />
-        ) : null}
+        {/* ticket 1183: one link for the rest of the list (it was "See N more" and "View all N chats", two links for one list). */}
         {away.length > 0 ? (
           <>
             <Row variant="list" size="sm" className={nested ? ROW_NESTED : undefined} title={PUT_AWAY.copy.row(away.length)} onClick={() => setSnoozedOpen(!snoozedOpen)}

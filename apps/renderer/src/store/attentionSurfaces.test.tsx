@@ -53,14 +53,13 @@ describe('ticket 636 attention surfaces read the one Needs you list', () => {
     expect(needsYouList(waitingChats(s))).toHaveLength(1);
   });
 
-  it('project tabs: exactly one tab marked (a quiet number), no spinner or check on any tab', () => {
+  it('project tabs: no amber dot (ticket 1183, RM-24), and no spinner or check on any tab', () => {
     installResizeObserver();
     renderWithIdx(<ProjectStrip />, { state: seed() });
     // ticket 652: unread replies roll up as the ink dot (never a spinner or check); needs you stays one quiet number.
     const marks = screen.getByRole('tablist').querySelectorAll('[data-glyph]:not([data-glyph="unread"])');
-    expect(marks).toHaveLength(1);
-    expect(marks[0]).toHaveAttribute('data-glyph', 'needs-you-count');
-    expect(within(screen.getByRole('tab', { name: /proj-7/ })).getByRole('img', { name: '1 needs you' })).toBeInTheDocument();
+    expect(marks).toHaveLength(0);
+    expect(within(screen.getByRole('tab', { name: /proj-7/ })).queryByRole('img', { name: '1 needs you' })).toBeNull();
   });
 
   it('Dock badge: the window reports exactly the Needs you chat ids to main, and again when the list changes', async () => {

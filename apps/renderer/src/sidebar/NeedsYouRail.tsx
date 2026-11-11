@@ -1,5 +1,4 @@
 import { LIST_CAPS, NEEDS_YOU, RENDERER, SIDEBAR_NAV } from '#config';
-import { X } from 'lucide-react';
 import { useMemo } from 'react';
 import { glyphOfRisk, worstRisk } from '../chat/risk';
 import { isChatStopped, stoppedRailLabel } from '../chat/stoppedAsk';
@@ -9,10 +8,11 @@ import { type NeedsYouEntry, useNeedsYouList } from '../store/attention';
 import { useActions, useIdx } from '../store/context';
 import { placeOf, sessionLabel } from '../store/selectors';
 import type { WaitCause } from '../store/needsYou';
-import { type GlyphKind, IconButton, Row, useEnterMotion } from '../ui';
+import { type GlyphKind, Row, useEnterMotion } from '../ui';
 import { CliMark } from '../ui/CliMark';
 import { Age, ChatMark, SectionLabel } from './marks';
 import { ICON_SLOT, ROW_PAD } from './geometry';
+import { focusWaitingCardSoon } from '../app/regions';
 
 /** The state mark of a waiting chat when it has no request with a verdict. The label is the plain cause. */
 const GLYPH: Record<WaitCause, { kind: GlyphKind; label: string }> = {
@@ -46,10 +46,10 @@ function RailList({ items }: { items: NeedsYouEntry[] }) {
   const maxRows = LIST_CAPS.railExpandedRows * NEEDS_YOU.rowPx.one;
   const enter = useEnterMotion('rail-in');
   // ticket 76: one open rule for every list (focus the window that has it, else here / a new window).
-  const open = (a: NeedsYouEntry) => void actions.openChat(a.projectId, a.sessionId);
+  const open = (a: NeedsYouEntry) => { void actions.openChat(a.projectId, a.sessionId); if (a.waiting.cause === 'permission') focusWaitingCardSoon(); }; // ticket 1183 (UX-11): 1 / 2 / 3 work at once
   return (
     <section aria-label={SIDEBAR_NAV.copy.needsYou} data-testid="needs-you-group" data-sidebar-section="needs-you" data-count={items.length}
-      className={cn('sticky top-0 z-10 -mx-2 mb-4 flex flex-col gap-px bg-sidebar px-2', enter)}>
+      className={cn('sticky top-0 z-10 -mx-2 mb-3 flex flex-col gap-px bg-sidebar px-2', enter)}>
       {/* ticket 1176 (SB6, SB7): no band and no rule; an empty 24 px chevron slot puts the label on the label column; the count is amber text in the age column (the title already says Needs you, so no chip). */}
       <div className={cn('flex h-control-sm items-center gap-2', ROW_PAD)}>
         <span aria-hidden className={ICON_SLOT} />
@@ -62,7 +62,9 @@ function RailList({ items }: { items: NeedsYouEntry[] }) {
           // ticket 591: a request's chat takes the shape of its most serious request; with no verdict it keeps the plain approval shape.
           const worst = a.waiting.cause === 'permission' ? worstRisk(a.waiting.requests) : null;
           const g = GLYPH[a.waiting.cause];
-          const kind = worst ? glyphOfRisk(worst) : g.kind;
+          // ticket 1183 (R2-24): one shape for one meaning: every approval is the filled triangle (the card says the risk).
+          const raw = worst ? glyphOfRisk(worst) : g.kind;
+          const kind: GlyphKind = raw.startsWith('approval') ? 'approval' : raw;
           // ticket 371: a request whose chat is not running is not live: it says so (hover text), and opening it offers Resume and send answer.
           const stopped = isChatStopped({ live, liveKnown, sessions }, a.sessionId) ? stoppedRailLabel(a.waiting.cause) : null;
           const what = a.waiting.attention?.summary ?? NEEDS_YOU.cause[a.waiting.cause];
@@ -73,12 +75,10 @@ function RailList({ items }: { items: NeedsYouEntry[] }) {
               title={title} titleData={{ 'data-stopped': stopped ? '' : undefined }}
               leading={<ChatMark kind={kind} label={g.label} />}
               controlProps={{ 'aria-label': `${title}. ${hover}` }}
-              // The age ends on the same edge as every other row's; the dismiss button overlays it on hover (opacity only, a keyboard focus reveals it too). A chat with a request
-              // pending is answered, not dismissed (dismissing would change nothing: the request still waits).
-              meta={<span data-row-trail className="flex shrink-0 items-center justify-end gap-1.5 transition-quick group-hover:opacity-0 group-focus-within:opacity-0"><CliMark session={sessions[a.sessionId]} /><Age at={a.since} now={now} what="Waiting since" /></span>}
-              trailing={a.waiting.requests.length === 0 ? (
-                <IconButton label={`Dismiss ${title}`} size="xs" variant="quiet" onClick={() => void actions.dismissAttention(a.sessionId)}><X /></IconButton>
-              ) : undefined} />
+              // ticket 1183 (UX-19): no Dismiss button. A chat that waits keeps its row until it is answered (the x changed nothing: the chat still waited).
+              // The age stays: a row that waits on you is the one row that always shows its age.
+              meta={<span data-row-trail className="flex shrink-0 items-center justify-end gap-1.5"><CliMark session={sessions[a.sessionId]} /><Age at={a.since} now={now} what="Waiting since" /></span>}
+            />
           );
         })}
       </div>

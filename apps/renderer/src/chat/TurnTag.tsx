@@ -2,9 +2,6 @@ import { ATTENTION_STATE, SIMPLER, TURN } from '#config';
 import { isSimpler, useSimpler } from '../store/labs';
 import { Bell, Flag } from 'lucide-react';
 import { cn } from '../lib/cn';
-import { Loader } from '../ui/Loader';
-import { useIdxOr } from '../store/context';
-import { quietTitle, useQuietMark } from './quietMotion';
 import { formatAge } from '../lib/format';
 import type { TurnInfo } from '../store/turn';
 import { isBlocker } from '../store/turn';
@@ -31,19 +28,16 @@ const TONE: Record<TurnInfo['turn'], string> = {
  * `header` also says Not sure (the honest answer for a CLI in a terminal that reports nothing) and Nothing pending. The sentence behind it
  * is the tooltip. Colour is never the only channel: the words are there.
  */
-export function TurnTag({ info, variant, now, className, compact = false, column = false, sessionId, pilled = false }: { info: TurnInfo | null; variant: 'row' | 'header'; now: number; className?: string | undefined; compact?: boolean; /** ticket 632: the header of a chat column that is not focused, which keeps every state (it is read at a glance from the side). */ column?: boolean; /** ticket 942: the chat, so the header's working mark can stand still when its work is not visibly going on. */ sessionId?: string | undefined; /** ticket 1158: the header's status pill says Working / Needs you / Error, so the tag keeps only the flag. */ pilled?: boolean }) {
+export function TurnTag({ info, variant, now, className, compact = false, column = false, pilled = false }: { info: TurnInfo | null; variant: 'row' | 'header'; now: number; className?: string | undefined; compact?: boolean; /** ticket 632: the header of a chat column that is not focused, which keeps every state (it is read at a glance from the side). */ column?: boolean; /** ticket 942: the chat, so the header's working mark can stand still when its work is not visibly going on. */ sessionId?: string | undefined; /** ticket 1158: the header's status pill says Working / Needs you / Error, so the tag keeps only the flag. */ pilled?: boolean }) {
   // ticket 737 (Simpler layout): one attention vocabulary: Needs you / Working, and Not sure only where the CLI cannot tell (no "Nothing pending").
   const simpler = useSimpler();
-  const quiet = useQuietMark(sessionId, variant === 'header' && info?.turn === 'ai');
-  const liveKnown = useIdxOr((s) => s.liveKnown, false);
-  const procLive = useIdxOr((s) => (sessionId ? s.live[sessionId] === true : true), true);
   if (!info) return null;
   const LABEL = simpler ? SIMPLER.copy.turnLabel : TURN.label;
   const SHORT = simpler ? SIMPLER.copy.turnLabel : TURN.short;
   // ticket 617: a row says Your turn only when the chat is blocked on you (approval, question, error); finished and working say nothing there
   // (the unread dot and the spinner do). ticket 632 (H1): the header of the chat you are reading says the same: a tag only for a blocker
   // (Your turn, Nothing pending and Not sure were words about a chat already in front); working is the one loader (ticket 651). An unfocused column keeps every state.
-  const working = variant === 'header' && !column && info.turn === 'ai';
+  // ticket 1183 (R2-01): the header has no loader at all (it had a second one beside the pill): the one working mark is the live line under the answer.
   // ticket 755: a row carries one mark for a blocked chat, its dot; what it needs is said once, in the Needs you list. The row tag is only the
   // person's own come-back flag.
   // ticket 925: a chat that stopped with an error says Error in its header even after the error left the Needs you list (seen or dismissed):
@@ -52,14 +46,6 @@ export function TurnTag({ info, variant, now, className, compact = false, column
   // The open chat already shows the request. A second "Needs you" chip repeats the sidebar list.
   const shown = variant === 'row' || pilled ? false : ended || (column && (info.turn === 'you' || info.turn === 'ai' || info.turn === 'unknown' || (info.turn === 'idle' && !simpler)));
   const title = turnTitle(info, now);
-  if (working) {
-    return (
-      <span data-turn-tag={info.turn} data-turn-cause={info.cause} data-turn-flagged={info.flagged || undefined} title={quiet ? `${quietTitle(liveKnown, procLive)}. ${title}` : title} className={cn('inline-flex shrink-0 items-center gap-1', className)}>
-        <span role="img" aria-label={LABEL.ai} data-turn-working data-quiet={quiet || undefined} className="inline-flex size-icon-status items-center justify-center"><Loader quiet={quiet} /></span>
-        {info.flagged ? <FlagMark info={info} header compact={compact} /> : null}
-      </span>
-    );
-  }
   if (!shown && !info.flagged) return null;
   // ticket 755: an error is not a request: the header says Error (the word of the Needs you list), not Needs you.
   const label = info.cause === 'error' ? ATTENTION_STATE.reasons.error.word : compact ? SHORT[info.turn] : LABEL[info.turn];

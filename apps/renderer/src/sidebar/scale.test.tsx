@@ -160,7 +160,7 @@ describe('ticket 76 sidebar windows', () => {
     expect(screen.getByRole('button', { name: /^No project/ })).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByRole('button', { name: /New chat in this project/ })).toBeInTheDocument();
     expect(document.querySelector('[data-new-chat-in]')).toBeNull();
-    await user.click(screen.getByRole('button', { name: /View all 31 chats/ }));
+    await user.click(screen.getByRole('button', { name: /Show all 31/ }));
     expect(store.getState()).toMatchObject({ view: 'chats', chatsFor: 'p2' });
     // ticket 112: switching project from a project window is the ⌘K switcher (projects and chats), not a modal list.
     await user.click(screen.getByRole('button', { name: 'Project: project-002. Switch project' }));

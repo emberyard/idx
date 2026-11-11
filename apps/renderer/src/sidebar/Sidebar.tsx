@@ -20,6 +20,7 @@ import { ChatsList } from './ChatsList';
 
 import { OtherProjects } from './OtherProjects';
 import { SidebarHold, useSidebarHold } from './stableOrder';
+import { useRovingSidebar } from './roving';
 import { ThisProject } from './ThisProject';
 import { TurnFilter, TurnReminders } from './TurnFilter';
 import { TurnList } from './TurnList';
@@ -84,6 +85,7 @@ export function Sidebar() {
   const stillHere = useIdx((s) => last !== null && s.windowProjectIds.includes(last) && isListedProject(s.projects[last]));
   const current = inFront ?? (stillHere ? last : null);
   const onProjects = useIdx((s) => s.view === 'projects');
+  const onActivity = useIdx((s) => s.view === 'activity');
   const onInbox = useIdx((s) => s.view === 'home' || s.view === 'cockpit'); // ticket 1163: the Board's route lands on the Inbox
   const onNewChat = useIdx((s) => s.activeProjectId === null && s.view === 'chat');
   // ticket 737 (Simpler layout): no Your turn filter; its stored switch is kept. (ticket 1163: the Watch list is gone; a stored 'watch' switch is ignored.)
@@ -102,6 +104,7 @@ export function Sidebar() {
   const store = useIdxStore();
   const ref = useRef<HTMLElement>(null);
   const hold = useSidebarHold(ref);
+  useRovingSidebar(ref); // ticket 1183: one Tab stop, arrow keys inside
   const scroller = useRef<HTMLDivElement>(null);
   const scrollFade = useEdgeFadeY(scroller);
   useOpenOnlyMigration(!focused);
@@ -125,6 +128,8 @@ export function Sidebar() {
             {/* ticket 1163: the Inbox (where the window lands, with the Needs you count) sits between New chat and Projects; it replaces Home and Board. */}
             <InboxNav current={onInbox} />
             <NavItem icon={<LayoutList aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Projects" keys={keysFor('projects.go')} current={onProjects} onClick={() => actions.openProjects()} />
+            {/* ticket 1183 (RM-28): Activity is a row with a word, not a bare gauge icon in the footer. */}
+            <NavItem testId="activity-button" icon={<Gauge aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Activity" keys={keysFor('activity.go')} current={onActivity} onClick={() => actions.openActivity()} />
           </div>
         )}
         {/* ticket 617: each optional part can be hidden (Settings ▸ General ▸ Sidebar, or right-click its header); the engine always runs. */}
@@ -159,11 +164,8 @@ export function Sidebar() {
         {/* ticket 1176 (W3): one 44 px footer row: the account's usage left, the gear (and the time ledger) right. The strip under the main area is gone. */}
         <footer className="flex h-topbar min-w-0 shrink-0 items-center gap-1 px-2">
           <UsageBar place="sidebar" />
-          {/* ticket 1165: Activity (limits, cost, scheduled work, time) is a place you visit: its door sits left of the gear. ticket 1183: the pair is pushed right with ml-auto (a flex-1 spacer split the row with the usage line and cut it short). */}
+          {/* ticket 1165: Activity moved into the nav list above (ticket 1183). The pair is pushed right with ml-auto. */}
           <span className="ml-auto flex shrink-0 items-center gap-1">
-          <Tooltip label="Activity" keys={keysFor('activity.go')}>
-            <IconButton label="Activity" size="sm" variant="quiet" data-testid="activity-button" onClick={() => actions.openActivity()}><Gauge /></IconButton>
-          </Tooltip>
           <Tooltip label="Settings" keys={keysFor('settings.open')}>
             <IconButton label="Settings" size="sm" variant="quiet" data-testid="settings-button" onClick={() => actions.openSettings()}>
               <Settings />
@@ -214,6 +216,7 @@ function ProjectSwitcher({ projectId }: { projectId: string }) {
       <NavItem icon={<SquarePen aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={SIDEBAR_NAV.copy.newChatIn(placeNoun(project))} current={false}
         onClick={() => void actions.newChatInProject(projectId)} />
       <InboxNav current={false} />
+      <NavItem testId="activity-button" icon={<Gauge aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Activity" keys={keysFor('activity.go')} current={false} onClick={() => actions.openActivity()} />
     </div>
   );
 }

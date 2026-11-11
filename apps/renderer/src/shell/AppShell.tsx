@@ -1,5 +1,4 @@
-import { breakpoints } from '@idx/tokens';
-import { DETAILS, RENDERER } from '#config';
+import { DETAILS, LAYOUT, RENDERER } from '#config';
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { useWindowSize } from '../lib/useWindowSize';
@@ -18,7 +17,8 @@ const ShellContext = createContext<ShellCtx>({ wide: true, overlayOpen: false, s
 export const useShell = () => useContext(ShellContext);
 
 export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; sidebar: ReactNode; main: ReactNode; panel: ReactNode }) {
-  const wide = useMediaQuery(`(min-width: ${breakpoints.wide}px)`);
+  // ticket 1183 (R2-22, UX-58): under LAYOUT.sidebar.narrowBelow (1100) the sidebar leaves the layout (the overlay behind its toggle) instead of staying 150-224 px wide with chat titles cut to 3-8 characters.
+  const wide = useMediaQuery(`(min-width: ${LAYOUT.sidebar.narrowBelow}px)`);
   const sidebarOpen = useIdx((s) => s.sidebarOpen);
   const panelOpen = useIdx((s) => s.rightPanel.open);
   const maximized = useIdx((s) => s.panelMaximized && s.rightPanel.open);

@@ -29,7 +29,7 @@ beforeEach(() => {
 afterEach(() => { for (const s of spies.splice(0)) s.mockRestore(); vi.unstubAllGlobals(); });
 
 const pr = (): PrInfo => ({ number: 894, state: 'OPEN', url: 'https://example.test/pr/894', title: 't', branch: 'feat/x', checks: 'failing' } as unknown as PrInfo);
-function mount(title: string, permissionMode: 'plan' | 'bypass' = 'plan') {
+function mount(title: string, permissionMode: 'ask' | 'bypass' = 'ask') { // IDX-1183 (1.10): a row holds one chip, so the PR number shows when no mode badge does
   const client = createFakeHost();
   const session = makeSession({ id: 's1', title, status: 'done', permissionMode, lastEventAt: Date.now(), lastActivityAt: Date.now() });
   renderWithIdx(<SessionRow session={session} active={false} now={Date.now()} onSelect={() => {}} />, {

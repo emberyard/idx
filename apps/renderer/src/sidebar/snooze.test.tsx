@@ -151,10 +151,11 @@ describe('snooze in the sidebar', () => {
     expect(screen.getByRole('button', { name: new RegExp(PUT_AWAY.copy.row(1)) })).toBeInTheDocument();
   });
 
-  it('a chat that needs you stays in its list while put away (Needs you always overrides)', () => {
+  it('a chat that needs you is in the Needs you group, not in its list, while put away (Needs you always overrides)', () => {
     const sessions = { a: s('a', { createdAt: now - 1000, status: 'needs_you' }), b: s('b', { createdAt: now - 2000 }) };
     renderWithIdx(<Sidebar />, { state: base(sessions, { snoozes: { a: z('a'), b: z('b') }, attention: [makeAttention({ sessionId: 'a', projectId: 'p1', kind: 'permission' })] }) });
-    expect(rows()).toEqual(['a']);
+    expect(rows()).toEqual([]); // IDX-1183: listed once, in the Needs you group
+    expect(screen.getByTestId('needs-you-group')).toHaveTextContent('Chat a');
     expect(screen.getByRole('button', { name: new RegExp(PUT_AWAY.copy.row(1)) })).toBeInTheDocument();
   });
 
