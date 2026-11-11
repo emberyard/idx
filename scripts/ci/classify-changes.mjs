@@ -48,6 +48,7 @@ export const LIGHT_PACKAGES = [
   ['apps/mobile/', '@idx/mobile'],
   ['packages/acp/', '@idx/acp'],
   ['packages/adapter-claude/', '@idx/adapter-claude'],
+  ['packages/adapter-codex/', '@idx/adapter-codex'],
   ['packages/adapter-cursor/', '@idx/adapter-cursor'],
   ['packages/adapter-dsh/', '@idx/adapter-dsh'],
   ['packages/adapter-gemini/', '@idx/adapter-gemini'],

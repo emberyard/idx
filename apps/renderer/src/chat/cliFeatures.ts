@@ -11,7 +11,7 @@ export type FeatureControl = (typeof CLI_FEATURES.controls)[number];
 /** The CLI behind a chat or draft; null for something that is not a chat (a Shell session). Antigravity is a Gemini-kind chat on an Antigravity account. */
 export function chatCli(kind: string | undefined, antigravity: boolean): ChatCli | null {
   if (kind === 'gemini') return antigravity ? 'antigravity' : 'gemini';
-  return kind === 'claude' || kind === 'grok' || kind === 'cursor' || kind === 'kimi' || kind === 'opencode' || kind === 'dsh' ? kind : null;
+  return kind === 'claude' || kind === 'codex' || kind === 'grok' || kind === 'cursor' || kind === 'kimi' || kind === 'opencode' || kind === 'dsh' ? kind : null;
 }
 
 export type FeatureState = { supported: true } | { supported: false; reason: string };

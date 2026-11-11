@@ -123,7 +123,7 @@ import type { StoreHomes } from './outside/stores.js';
 import { KeepAwakeService } from './power/keep-awake-service.js';
 import { ErrorStore } from '@idx/protocol/log-file';
 import { FRECENCY } from '@idx/protocol/config-frecency';
-import { ACCOUNT_KIND_INFO, AGENT_CHOICE_LABEL, ANTIGRAVITY, APPROVALS, QUIET_FILES, CLI_BRIDGE, CHAT_MEMORY, CHAT_PROCESSES, CONTEXT_CHANGES, CONTEXT_INTEL, CONTEXT_REVIEW, GROK_CLI, HEALTH, LABS, LESSONS, LIMIT_CARD, OBSERVABILITY, REAL_SMOKE, TURN, UNITS, USAGE_BAR, USAGE_LEDGER, USAGE_SAMPLES, type LabFeature } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, AGENT_CHOICE_LABEL, ANTIGRAVITY, APPROVALS, CODEX_CLI, QUIET_FILES, CLI_BRIDGE, CHAT_MEMORY, CHAT_PROCESSES, CONTEXT_CHANGES, CONTEXT_INTEL, CONTEXT_REVIEW, GROK_CLI, HEALTH, LABS, LESSONS, LIMIT_CARD, OBSERVABILITY, REAL_SMOKE, TURN, UNITS, USAGE_BAR, USAGE_LEDGER, USAGE_SAMPLES, type LabFeature } from '@idx/protocol/config';
 import { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 import { describeError } from '@idx/protocol/observability';
 import { join } from 'node:path';
@@ -132,6 +132,8 @@ import { GrokCliService } from './grok/grok-cli-service.js';
 import { GrokDriver } from '@idx/adapter-grok';
 import { CursorCliService } from './cursor/cursor-cli-service.js';
 import { KimiCliService } from './kimi/kimi-cli-service.js';
+import { CodexCliService } from './codex/codex-cli-service.js';
+import { CodexDriver, probeCodexCatalog } from '@idx/adapter-codex';
 import { createKimiDriver } from '@idx/adapter-kimi';
 import { OpenCodeCliService } from './opencode/opencode-cli-service.js';
 import { createOpenCodeDriver } from '@idx/adapter-opencode';
@@ -187,6 +189,8 @@ export interface StartHostOptions {
   grokProbe?: ((ctx: { grokCli: GrokCliService; settings: SettingsService; paths: IdxPaths }) => NonNullable<AccountServiceDeps['grokProbe']>) | undefined;
   /** IDX-532: the same for a Cursor account. */
   cursorProbe?: ((ctx: { cursorCli: CursorCliService; paths: IdxPaths }) => NonNullable<AccountServiceDeps['cursorProbe']>) | undefined;
+  /** IDX-1167: the same for a Codex account (`model/list` over `codex app-server`; no thread, no prompt). */
+  codexProbe?: ((ctx: { codexCli: CodexCliService; paths: IdxPaths }) => NonNullable<AccountServiceDeps['codexProbe']>) | undefined;
   /** IDX-969: the same for a Kimi account. */
   kimiProbe?: ((ctx: { kimiCli: KimiCliService; paths: IdxPaths }) => NonNullable<AccountServiceDeps['kimiProbe']>) | undefined;
   /** IDX-970: the same for an OpenCode account. */
@@ -199,6 +203,8 @@ export interface StartHostOptions {
   grokCli?: GrokCliService | undefined;
   /** IDX-459: injectable Cursor CLI finder (tests). */
   cursorCli?: CursorCliService | undefined;
+  /** IDX-1167: injectable Codex CLI finder (tests). */
+  codexCli?: CodexCliService | undefined;
   /** IDX-969: injectable Kimi CLI finder (tests). */
   kimiCli?: KimiCliService | undefined;
   /** IDX-970: injectable OpenCode CLI finder (tests). */
@@ -452,6 +458,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const grokCli = options.grokCli ?? new GrokCliService({ setting: () => settings.get().grokPath, log });
   const cursorCli = options.cursorCli ?? new CursorCliService({ setting: () => settings.get().cursorPath, log });
   const kimiCli = options.kimiCli ?? new KimiCliService({ setting: () => settings.get().kimiPath, log });
+  const codexCli = options.codexCli ?? new CodexCliService({ setting: () => settings.get().codexPath, log, platform: process.platform });
   const opencodeCli = options.opencodeCli ?? new OpenCodeCliService({ setting: () => settings.get().opencodePath, log });
   const dshCli = options.dshCli ?? new DshCliService({ setting: () => settings.get().dshPath, enabled: () => true, log });
   profiles.dshEnabled = () => true;
@@ -464,6 +471,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     profiles, now, log, claudePath: () => claudeCli.ensure(), geminiPath: () => geminiCli.path(),
     cursorCheck: (profileEnv) => cursorCli.check({ profileEnv }),
     kimiCheck: (profileEnv) => kimiCli.check({ profileEnv }),
+    codexCheck: (profileEnv) => codexCli.check({ profileEnv }),
     opencodeCheck: (profileEnv) => opencodeCli.check({ profileEnv }),
     grokCheck: (profileEnv) => grokCli.check({ profileEnv }),
     agyPath: async () => { if (!(await geminiCli.agyFound())) throw new Error(ANTIGRAVITY.copy.notFound); return geminiCli.agyPath(); },
@@ -476,6 +484,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     ...(options.grokProbe ? { grokProbe: options.grokProbe({ grokCli, settings, paths }) } : {}),
     ...(options.cursorProbe ? { cursorProbe: options.cursorProbe({ cursorCli, paths }) } : {}),
     ...(options.kimiProbe ? { kimiProbe: options.kimiProbe({ kimiCli, paths }) } : {}),
+    ...(options.codexProbe ? { codexProbe: options.codexProbe({ codexCli, paths }) } : {}),
     ...(options.opencodeProbe ? { opencodeProbe: options.opencodeProbe({ opencodeCli, paths }) } : {}),
     // A change to OpenCode's config (a new provider) drops the remembered list so the next picker ask reads it again.
     ...(options.accountFetch ? { fetch: options.accountFetch } : {}),
@@ -593,7 +602,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         return monthStopApplies(monthUsd, limits) ? SPEND_ALERTS.copy.stopped(formatUsd(monthUsd), formatUsd(limits.monthUsd)) : null;
       } catch { return null; }
     },
-    drivers, workChanged: () => keepAwake.refresh(), approvals, projects, profiles, attention, snooze, orchestration: { statusChanged: (id, st) => orchestrationRef?.statusChanged(id, st) }, memory, contextChanges, settings, rules, labs, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli, kimiCli, opencodeCli, dshCli } : {}), ...(modelProbe ? { modelProbe } : {}),
+    drivers, workChanged: () => keepAwake.refresh(), approvals, projects, profiles, attention, snooze, orchestration: { statusChanged: (id, st) => orchestrationRef?.statusChanged(id, st) }, memory, contextChanges, settings, rules, labs, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, opencodeCli, dshCli } : {}), ...(modelProbe ? { modelProbe } : {}),
     // IDX-63: real Claude settings only where a real CLI runs (tests and fake-driver runs pass their own or none).
     ...(options.claudeDefaults ? { claudeDefaults: options.claudeDefaults } : {}),
     ...(options.checkTranscripts ? { checkTranscripts: true } : {}),
@@ -717,6 +726,17 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
           http: cursorSessionHttp(),
         }));
       }
+      if (agent === 'codex') {
+        // IDX-1167: `account/rateLimits/read` over a promptless `codex app-server` (no thread, no turn). Unknown stays unknown: no windows = an error line, never 0 %.
+        try {
+          const path = await codexCli.usablePath();
+          if (!path) return { error: CODEX_CLI.notFoundMessage };
+          if ((await codexCli.signedIn(await profiles.resolveEnv(id).catch(() => ({})))) === false) return { error: CODEX_CLI.signInHint('codex') };
+          mkdirSync(join(paths.root, CODEX_CLI.probeDirName), { recursive: true });
+          const cat = await probeCodexCatalog({ codexPath: () => path, cwd: join(paths.root, CODEX_CLI.probeDirName), baseEnv: { ...process.env }, clientVersion: HOST_VERSION });
+          return cat.usage ? { info: cat.usage } : { error: CODEX_CLI.copy.noUsage };
+        } catch (e) { return { error: e instanceof Error ? e.message : String(e) }; }
+      }
       if (agent === 'gemini') return { error: USAGE_READERS.gemini.reason };
       return { error: USAGE_READERS.codex.reason };
     },
@@ -806,7 +826,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       return loaded.groups.find((g) => g.kind === 'memory' && g.status === 'listed')?.items.map((item) => ({ name: item.name, path: item.path })) ?? [];
     },
   });
-  registerCoreHandlers(server, { supervisor, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, kimiCli, opencodeCli, dshCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, git: gitService, pr: prService, memory, contextChanges, contextIntel, contextReview: (p) => {
+  registerCoreHandlers(server, { supervisor, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, opencodeCli, dshCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, git: gitService, pr: prService, memory, contextChanges, contextIntel, contextReview: (p) => {
     const allowed = labs.allows(CONTEXT_REVIEW.labId, { projectId: p.projectId }) && labs.allows(CONTEXT_CHANGES.labId, { projectId: p.projectId });
     let projectPath: string | null = null;
     try { projectPath = projects.get(p.projectId).path; } catch { projectPath = null; }
@@ -894,6 +914,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         if (id === 'gemini') { const r = await geminiCli.resolve(); return r.found ? { found: true, path: r.path } : { found: false }; }
         if (id === 'grok') { const r = await grokCli.resolve(); return r.found ? { found: true, path: r.path } : { found: false }; }
         if (id === 'cursor') { const path = await cursorCli.usablePath(); return path ? { found: true, path, version: cursorCli.version() } : { found: false }; }
+        if (id === 'codex') { const path = await codexCli.usablePath(); return path ? { found: true, path, version: codexCli.version() } : { found: false }; }
         if (id === 'kimi') { const path = await kimiCli.usablePath(); return path ? { found: true, path, version: kimiCli.version() } : { found: false }; }
         if (id === 'opencode') { const path = await opencodeCli.usablePath(); return path ? { found: true, path, version: opencodeCli.version() } : { found: false }; }
         const found = await geminiCli.agyFound();
@@ -984,6 +1005,13 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // IDX-969 / IDX-998: Kimi chats over `kimi acp` on the shared ACP harness base. The account is always listed.
   if (options.claudePreflight && drivers.kimi === undefined) {
     drivers.kimi = (sessionId) => createKimiDriver(sessionId, { kimiPath: () => kimiCli.path(), cliVersion: () => kimiCli.version(), baseEnv: process.env, clientVersion: HOST_VERSION });
+  }
+  // IDX-1167: Codex chats over `codex app-server` (own driver; read-only sandbox, every write asks IDX). The account is always listed; signed out = no process.
+  if (options.claudePreflight && drivers.codex === undefined) {
+    drivers.codex = (sessionId) => new CodexDriver(sessionId, {
+      codexPath: () => codexCli.path(), cliVersion: () => codexCli.version(), baseEnv: process.env, clientVersion: HOST_VERSION,
+      signedIn: () => codexCli.signedIn(), log: (m) => log(`codex: ${m}`),
+    });
   }
   // IDX-970: OpenCode chats over `opencode acp` on the shared ACP harness base (offered only while Settings > OpenCode is on).
   if (options.claudePreflight && drivers.opencode === undefined) {

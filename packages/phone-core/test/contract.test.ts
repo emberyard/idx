@@ -270,4 +270,11 @@ const KNOWN_STRICT_PHONE_ENUM_LIMITS: Array<{ phone: string; value: string; why:
   value,
   why: 'DeepSeek Harness is always listed. A phone from this release needs the app update to read a "dsh" chat or account.',
 }))),
+// IDX-1167: Codex is always listed too (its built-in account), so a strict phone from before it needs the app update to read a "codex" chat or account.
+...['0.1.66', '0.1.67', '0.1.68', '0.1.69', '0.1.70', '0.1.71', '0.1.72', '0.1.73', '0.1.74', '0.1.75', '0.1.76', '0.1.77', '0.1.78', '0.1.79', '0.1.80',
+].flatMap((phone) => ['codex', 'codex-default'].map((value) => ({
+  phone,
+  value,
+  why: 'Codex is always listed. A phone from this release needs the app update to read a "codex" chat or account.',
+}))),
 ];
