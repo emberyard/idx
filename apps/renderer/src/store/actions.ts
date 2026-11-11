@@ -1965,7 +1965,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       }
     },
     async openOutsideChat(chat) {
-      const agent: ModeAgent = chat.cli === 'antigravity' ? 'gemini' : chat.cli;
+      const agent: ModeAgent = chat.cli === 'antigravity' ? 'gemini' : chat.cli === 'codex' ? 'claude' : chat.cli; // Codex has no mode memory of its own yet (lane C1 adds it)
       const session = await client.call('outside.open', { projectId: chat.projectId, cli: chat.cli, nativeId: chat.nativeId, permissionMode: modeForProject(chat.projectId, agent) })
         .catch(fail(OUTSIDE_CHATS.copy.openFailed));
       if (!session) return false;

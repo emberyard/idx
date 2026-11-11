@@ -8,7 +8,7 @@ import { UsageTimeline, UsageTimelineParams } from '../usage-timeline.js';
 import { ReleaseEventKind, TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary, TimeSummaryParams } from '../time-ledger.js';
 import {
   RunningProcesses, ReleaseResult, HostInfo,
-  Attention, Bounds, ClaudeCheck, ClaudeDefaults, CursorCheck, KimiCheck, OpenCodeCheck, DshCheck, PhoneState, PhoneFolder, PhonePairing, PhoneRemoteStatus, PhoneAlerts, PhoneAlertKinds, PhoneFcmAlerts, PhoneFcmSubscription, PhoneUsage, PhonePushChannel, TerminalChat, McpServer, ConnectionsOverview, ContextMap, CliLoaded, HostSettings, WorkingRulesState, LayeredDefaultsState, ChatRules, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck, GrokCheck,
+  Attention, Bounds, ClaudeCheck, ClaudeDefaults, CursorCheck, CodexCheck, KimiCheck, OpenCodeCheck, DshCheck, PhoneState, PhoneFolder, PhonePairing, PhoneRemoteStatus, PhoneAlerts, PhoneAlertKinds, PhoneFcmAlerts, PhoneFcmSubscription, PhoneUsage, PhonePushChannel, TerminalChat, McpServer, ConnectionsOverview, ContextMap, CliLoaded, HostSettings, WorkingRulesState, LayeredDefaultsState, ChatRules, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck, GrokCheck,
   IntelPreview, IntelRemoveResult, Account, AccountConfig, AccountFolderState, AccountSharing, FolderValidation, AccountInfo, RetiredFolder, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, UsageSample, UsageRecheckRow, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
 } from './entities.js';
 import { yantraImportMethods } from './yantra-import.js';
@@ -53,7 +53,7 @@ export const SessionSearchHit = z.object({
   /** IDX-700: every match inside `snippet` as [start, length] (the index highlights all of them). */
   matches: z.array(z.tuple([z.number().int().nonnegative(), z.number().int().positive()])).default([]),
   /** IDX-700: the CLI of the chat (the ⌘K row shows its mark). */
-  cli: z.enum(['claude', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh', 'shell']).default('claude'),
+  cli: z.enum(['claude', 'codex', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh', 'shell']).default('claude'),
   /** IDX-716: the hit is in a chat started elsewhere (not an IDX chat): `sessionId` / `messageId` are index keys, open it through `outside.*`. */
   outside: z.object({ cli: OutsideCli, nativeId: Id, title: z.string() }).optional(),
 });
@@ -975,6 +975,8 @@ export const methods = {
   'claude.check': { params: z.object({ ignoreSetting: z.boolean().optional() }), result: ClaudeCheck },
   /** IDX-38: Gemini pre-flight; `profileId` picks whose env (GEMINI_API_KEY) counts, default the first Gemini profile. */
   /** IDX-459: Cursor pre-flight (found? signed in?). Runs `cursor-agent --version` and `status`; never a login. */
+  /** IDX-1167: Codex pre-flight (found? version? signed in?). Runs `codex --version` and `codex login status`; never a login. */
+  'codex.check': { params: z.object({ ignoreSetting: z.boolean().optional(), profileId: z.string().optional() }), result: CodexCheck },
   /** IDX-969: Kimi pre-flight (found? signed in?). Runs `kimi --version`; never a login. */
   'kimi.check': { params: z.object({ ignoreSetting: z.boolean().optional(), profileId: z.string().optional() }), result: KimiCheck },
   /** IDX-970: OpenCode pre-flight (found? signed in?). Runs `opencode --version`; never a login. */
