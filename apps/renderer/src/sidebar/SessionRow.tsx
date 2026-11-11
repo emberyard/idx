@@ -194,7 +194,9 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   // ticket 1159: a chat row is one line; everything the second line used to say (what it did, the model, the CLI, why it is stopped) is the hover text.
   const stoppedHint = interrupted ? RESTART_RESUME.copy.glyphTitle : stopped ? CHAT_STOP.copy.stoppedTitle : '';
   const chipText = [branch ? branch.branch : '', pr && pr.state === 'OPEN' ? `PR #${pr.number}` : ''].filter(Boolean).join(' \u00b7 ');
-  const hoverText = [fullName, stateWord, limitTip ?? '', mode?.label ?? '', smartHover, cliName, modelBit ?? '', ...meta, chipText, stoppedHint].filter(Boolean).join(' \u00b7 ');
+  // The short name is line 1 under the wide threshold and when the about line is off. The full first message stays in the hover.
+  const fullAsk = session.titleFull && session.titleFull !== fullName ? session.titleFull : '';
+  const hoverText = [fullName, stateWord, limitTip ?? '', mode?.label ?? '', smartHover, cliName, modelBit ?? '', ...meta, chipText, stoppedHint, fullAsk].filter(Boolean).join(' \u00b7 ');
   const shieldLeads = mode?.danger === true && showMode && (stopped || interrupted || glyph.kind === 'idle' || glyph.kind === 'done' || glyph.kind === 'unread');
   return (
     // ticket 1164 (K2): the row is the kit `Row` (list, 28): its outer element carries the reorder target, the yield measure and the data hooks; the meta sits on the Row's right edge and the hover actions overlay it.

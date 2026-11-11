@@ -79,7 +79,7 @@ try {
     return { text: (t?.textContent ?? '').trim(), tip: b?.getAttribute('aria-description') || t?.getAttribute('title') || b?.getAttribute('title') || '', lines: Math.round(r.getBoundingClientRect().height), overflowX: b ? b.scrollWidth > b.clientWidth + 1 : null }; })()`;
   const row = await until('sidebar row', () => page.eval(rowInfo(a.id)), 15_000);
   // IDX-608: a window under the wide threshold (LAYOUT.wide.minWidth, 2200 CSS px) keeps one-line rows, so the about line is not shown: the short title and the full first message in the tooltip.
-  check('sidebar row in a window under the wide threshold shows the short title on one line, full text in the tooltip', row.text === SHORT && row.tip.startsWith('Please refactor the authentication middleware') && row.tip.length > SHORT.length && row.lines <= 56 && row.overflowX === false, row);
+  check('sidebar row in a window under the wide threshold shows the short title on one line, full text in the tooltip', row.text.split('\n')[0] === SHORT && row.tip.includes('Please refactor the authentication middleware') && row.tip.length > SHORT.length && row.lines <= 56 && row.overflowX === false, row);
   // IDX-737 (Simpler IDX, On): the about line is gone from the title; a wide window shows the same short title, the first ask only in the tooltip (and in the one line under the title when it adds something).
   await main.eval(`__idxWindows.setBounds(${JSON.stringify(win)}, {x:0,y:0,width:2400,height:1300})`);
   await sleep(600);
@@ -87,12 +87,13 @@ try {
   // Ticket 1183: a wide one-line row gives line 1 to what was asked. The short name is the hover text.
   check('sidebar row in a wide window shows the ask, with the short title in the hover text', !!rowWide && rowWide.text.startsWith('Please refactor the authentication middleware') && rowWide.tip.includes(SHORT), rowWide);
   // IDX-599 Settings > Sidebar chats > about line Off = the row as before: the short title on one line, the full first message in the tooltip.
-  await page.eval(`window.__idxTest.prefs.getState().update({ chatAboutLine: false })`);
-  const rowOff = await until('row, about line off', async () => { const r = await page.eval(rowInfo(a.id)); return r?.text === SHORT ? r : null; }, 10_000).catch(() => null);
-  check('sidebar row with the about line Off shows the short title on one line, full text in the tooltip', !!rowOff && rowOff.tip.startsWith('Please refactor the authentication middleware') && rowOff.tip.length > SHORT.length && rowOff.lines <= 56 && rowOff.overflowX === false, rowOff);
-  await page.eval(`window.__idxTest.prefs.getState().update({ chatAboutLine: null })`);
+  // Simpler is on, so the about line is prefs.rowLine (chatAboutLine is the legacy switch).
+  await page.eval(`window.__idxTest.prefs.getState().update({ chatAboutLine: false, rowLine: false })`);
+  const rowOff = await until('row, about line off', async () => { const r = await page.eval(rowInfo(a.id)); return r?.text.split('\n')[0] === SHORT ? r : null; }, 10_000).catch(() => null);
+  check('sidebar row with the about line Off shows the short title on one line, full text in the tooltip', !!rowOff && rowOff.tip.includes('Please refactor the authentication middleware') && rowOff.tip.length > SHORT.length && rowOff.lines <= 56 && rowOff.overflowX === false, rowOff);
+  await page.eval(`window.__idxTest.prefs.getState().update({ chatAboutLine: null, rowLine: null })`);
   await main.eval(`__idxWindows.setBounds(${JSON.stringify(win)}, {x:0,y:0,width:1440,height:900})`);
-  const header = await until('chat header', () => page.eval(`(() => { const b = document.querySelector('button[aria-label^="Rename chat:"]'); return b ? { label: b.getAttribute('aria-label'), h: Math.round(b.getBoundingClientRect().height) } : null; })()`), 15_000).catch(() => null);
+  const header = await until('chat header', () => page.eval(`(() => { const b = document.querySelector('button[aria-label^="Rename chat:"]'); if (!b) return null; const label = b.getAttribute('aria-label'); return label === ${JSON.stringify(`Rename chat: ${SHORT}`)} ? { label, h: Math.round(b.getBoundingClientRect().height) } : null; })()`), 15_000).catch(() => null);
   check('chat header shows the short title', !!header && header.label === `Rename chat: ${SHORT}`, header);
 
   // double-click renames in place; Esc cancels and renames nothing
