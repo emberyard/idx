@@ -8,14 +8,14 @@ import { Button } from './Button';
  * IDX-1164 (wave 3, lane K5): the native surfaces on the shared contract: Card, Notice, Meter, EmptyState, Loader, Skeleton and Toast. Each one has the
  * variant and size table the manifest (`kit/index.ts`) reads, and one look for the whole app.
  */
-export const CARD_VARIANTS = ['plain', 'raised', 'alert'] as const;
+export const CARD_VARIANTS = ['plain', 'raised'] as const;
 export const CARD_SIZES = { md: SPACE.lg } as const;
 export type CardVariant = (typeof CARD_VARIANTS)[number];
 
-/** A padded surface. `raised` sits above the page (the pinned approval), `alert` has an amber edge (something is waiting on you). */
+/** A padded surface. `raised` sits above the page (the pinned approval) (ticket 1183: no `alert` edge variant; a status is a chip). */
 export function Card({ children, variant = 'plain', testID, padded = true, style }: { children: ReactNode; variant?: CardVariant; testID?: string; padded?: boolean; style?: object }) {
   const { c } = useTheme();
-  const look = variant === 'raised' ? { backgroundColor: c.raised, borderColor: c.separator } : variant === 'alert' ? { backgroundColor: c.card, borderColor: c['attn-border'] } : { backgroundColor: c.card, borderColor: c.separator };
+  const look = variant === 'raised' ? { backgroundColor: c.raised, borderColor: c.separator } : { backgroundColor: c.card, borderColor: c.separator };
   return <View testID={testID} style={[st.card, padded ? st.padded : null, look, style]}>{children}</View>;
 }
 
