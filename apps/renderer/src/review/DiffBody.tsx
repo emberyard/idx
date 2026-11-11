@@ -109,7 +109,7 @@ function NoteRow({ row }: { row: Extract<Row, { t: 'note' }> }) {
     return (
       <div data-testid="note-large" style={style} className={noteBase}>
         <span>{patch ? C.tooLarge(patch) : row.fm.file.size !== undefined ? C.tooLarge(formatBytes(row.fm.file.size)) : 'Too large to show'}</span>
-        <Button size="xs" variant="ghost-muted" onClick={() => b.act.openEditor(row.fm.path)}>{C.openInEditor}</Button>
+        <Button size="xs" variant="quiet" onClick={() => b.act.openEditor(row.fm.path)}>{C.openInEditor}</Button>
       </div>
     );
   }

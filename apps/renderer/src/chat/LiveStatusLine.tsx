@@ -86,9 +86,9 @@ const Line = memo(function Line({ sessionId, input }: { sessionId: string; input
           <span data-live-why className="min-w-0 flex-1 basis-64" title={why}>{why}</span>
           {kept ? null : (
             <span data-live-actions className="flex shrink-0 items-center gap-1">
-              <Button size="xs" variant="outline" title={LIVE_STATUS.copy.keepWaitingTitle} onClick={() => { keptWaiting.set(sessionId, signalAt); rerender((n) => n + 1); }}>{LIVE_STATUS.copy.keepWaiting}</Button>
-              {s.stoppable ? <Button size="xs" variant="outline" title={LIVE_STATUS.copy.stopTitle} onClick={() => askStop(sessionId)}><Square />{LIVE_STATUS.copy.stop}</Button> : null}
-              <Button size="xs" variant="outline" title={LIVE_STATUS.copy.logTitle} onClick={() => actions.openSettings('diagnostics')}><LifeBuoy />{LIVE_STATUS.copy.log}</Button>
+              <Button size="sm" variant="secondary" title={LIVE_STATUS.copy.keepWaitingTitle} onClick={() => { keptWaiting.set(sessionId, signalAt); rerender((n) => n + 1); }}>{LIVE_STATUS.copy.keepWaiting}</Button>
+              {s.stoppable ? <Button size="sm" variant="secondary" title={LIVE_STATUS.copy.stopTitle} onClick={() => askStop(sessionId)}><Square />{LIVE_STATUS.copy.stop}</Button> : null}
+              <Button size="sm" variant="secondary" title={LIVE_STATUS.copy.logTitle} onClick={() => actions.openSettings('diagnostics')}><LifeBuoy />{LIVE_STATUS.copy.log}</Button>
             </span>
           )}
         </div>

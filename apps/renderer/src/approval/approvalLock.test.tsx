@@ -75,7 +75,7 @@ describe('approval lock: order, words and slots of every answer button', () => {
   it('plan and question cards (chat wrapper): choices in order, never Always on a plan, no Deny on a question', () => {
     const p = renderWithIdx(<PermissionCard permission={PLAN} active />);
     const planCard = screen.getByRole('group', { name: 'Plan approval' });
-    const planWords = buttons(planCard).map((b) => b.split('|')[0]);
+    const planWords = buttons(planCard).map((b) => b.split('|')[0] ?? '');
     expect(planWords.findIndex((w) => /Approve and switch to Accept edits/.test(w))).toBeLessThan(planWords.findIndex((w) => /Approve and switch to Ask first/.test(w)));
     expect(planWords.findIndex((w) => /Ask first/.test(w))).toBeLessThan(planWords.findIndex((w) => /Keep planning/.test(w)));
     expect(planWords.some((w) => /Always/.test(w))).toBe(false);

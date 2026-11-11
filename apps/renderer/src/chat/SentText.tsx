@@ -10,7 +10,7 @@ import { Button } from '../ui';
 function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
   return (
-    <Button size="xs" variant="ghost-muted" aria-label={PASTE_CHIP.copy} onBlur={() => setCopied(false)}
+    <Button size="sm" variant="quiet" aria-label={PASTE_CHIP.copy} onBlur={() => setCopied(false)}
       onClick={() => { void navigator.clipboard?.writeText(text).then(() => setCopied(true), () => setCopied(false)); }}>
       {copied ? <Check /> : <Copy />}{copied ? PASTE_CHIP.copied : 'Copy'}
     </Button>
@@ -50,7 +50,7 @@ function LongText({ text, shown, lines }: { text: string; shown: string; lines: 
     <div data-long-text className="flex min-w-0 flex-col gap-1">
       <p className="whitespace-pre-wrap wrap-anywhere">{open ? text : shown}</p>
       <div className="flex items-center gap-1">
-        <Button size="xs" variant="ghost-muted" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? PASTE_CHIP.showLess : PASTE_CHIP.showAll(lines)}</Button>
+        <Button size="sm" variant="quiet" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? PASTE_CHIP.showLess : PASTE_CHIP.showAll(lines)}</Button>
         <CopyButton text={text} />
       </div>
     </div>

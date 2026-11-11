@@ -49,7 +49,7 @@ export function ScheduledWork({ sessionId }: { sessionId: string }) {
               <p className="truncate text-muted-foreground">{jobLine(j, now)}</p>
               <p className="truncate" title={j.prompt}>{j.prompt.slice(0, SCHEDULED_WORK.promptChars)}</p>
             </div>
-            <Button size="xs" variant="ghost" title={C.cancelHint} onClick={() => cancel(j)}>{C.cancel}</Button>
+            <Button size="sm" variant="ghost" title={C.cancelHint} onClick={() => cancel(j)}>{C.cancel}</Button>
           </li>
         ))}
       </ul>

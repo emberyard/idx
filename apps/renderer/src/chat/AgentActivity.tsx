@@ -116,7 +116,7 @@ function RewindNotice({ part }: { part: NoticePart }) {
       <span className="min-w-0 truncate font-normal text-foreground" title={part.title}>{part.title}</span>
       {part.detail ? <span className="shrink-0">· {part.detail}</span> : null}
       {other ? (
-        <Button size="xs" variant="ghost-muted" title={part.linkLabel} onClick={() => void actions.openChat(other.projectId, other.id)}>{REWIND.copy.openOther} “{other.title}”</Button>
+        <Button size="sm" variant="quiet" title={part.linkLabel} onClick={() => void actions.openChat(other.projectId, other.id)}>{REWIND.copy.openOther} “{other.title}”</Button>
       ) : null}
     </div>
   );
@@ -144,7 +144,7 @@ function HookBlockNotice({ part, id, repeat }: { part: NoticePart; id: string | 
           {!open && first ? <span className="min-w-0 truncate opacity-80">{`\u00b7 ${first}`}</span> : null}
         </button>
         {text ? (
-          <Button size="xs" variant="ghost-muted" aria-label={HOOK_BLOCK.copy.copy} onClick={copy} onBlur={() => setCopied(false)}>
+          <Button size="sm" variant="quiet" aria-label={HOOK_BLOCK.copy.copy} onClick={copy} onBlur={() => setCopied(false)}>
             {copied ? <Check /> : <Copy />}{copied ? HOOK_BLOCK.copy.copied : HOOK_BLOCK.copy.copy}
           </Button>
         ) : null}

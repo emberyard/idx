@@ -1,7 +1,7 @@
 import { CONTEXT_CHANGES, CONTEXT_REVIEW } from '#config';
 import type { ContextReviewFlag, ContextSnapshot } from '@idx/protocol/schemas';
 import { useEffect, useState } from 'react';
-import { Button } from '../ui';
+import { Button, Textarea } from '../ui';
 import { useClient, useIdx } from '../store/context';
 import { useLab } from '../store/labs';
 
@@ -64,10 +64,9 @@ export function ContextReviewCard({
       {editing ? (
         <label className="flex flex-col gap-1 text-xs">
           <span>{kind === 'compaction' ? C.noteLabel : C.titleFork}</span>
-          <textarea data-testid="context-review-editor" value={draft} onChange={(e) => setDraft(e.target.value)}
-            className="min-h-16 rounded-lg border border-field-border bg-background px-2 py-1 text-sm text-foreground" />
+          <Textarea data-testid="context-review-editor" value={draft} onChange={(e) => setDraft(e.target.value)} rows={3} />
           <span>
-            <Button type="button" size="xs" variant="secondary" data-testid="context-review-save"
+            <Button type="button" size="sm" variant="secondary" data-testid="context-review-save"
               onClick={() => { if (kind === 'compaction') onSaveNote(draft); else onSavePack(draft); setEditing(false); }}>
               {kind === 'compaction' ? C.saveNote : C.savePack}
             </Button>
@@ -75,10 +74,10 @@ export function ContextReviewCard({
         </label>
       ) : null}
       <div className="flex gap-2">
-        <Button type="button" size="xs" variant="primary" data-testid="context-review-approve" onClick={onApprove}>{C.approve}</Button>
-        <Button type="button" size="xs" variant="secondary" data-testid="context-review-edit"
+        <Button type="button" size="sm" variant="primary" data-testid="context-review-approve" onClick={onApprove}>{C.approve}</Button>
+        <Button type="button" size="sm" variant="secondary" data-testid="context-review-edit"
           onClick={() => { setDraft(kind === 'fork' ? text : ''); setEditing(true); }}>{C.edit}</Button>
-        <Button type="button" size="xs" variant="outline" data-testid="context-review-dismiss" onClick={onDismiss}>{C.dismiss}</Button>
+        <Button type="button" size="sm" variant="secondary" data-testid="context-review-dismiss" onClick={onDismiss}>{C.dismiss}</Button>
       </div>
     </section>
   );

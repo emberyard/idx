@@ -57,7 +57,7 @@ export function StopErrorCard({ sessionId, message, extra }: { sessionId: string
             {message.trim() !== '' ? <Button size="sm" variant="ghost" onClick={() => void copyText(message, STOP_ERROR.copyWhat)}><Copy aria-hidden />{STOP_ERROR.copy}</Button> : null}
             <Button size="sm" variant="ghost" title={STOP_ERROR.logHint} onClick={() => actions.openSettings('diagnostics')}><LifeBuoy aria-hidden />{STOP_ERROR.log}</Button>
             {excerpt?.clipped ? (
-              <Button size="sm" variant="ghost-muted" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? STOP_ERROR.hideDetail : STOP_ERROR.showDetail}</Button>
+              <Button size="sm" variant="quiet" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? STOP_ERROR.hideDetail : STOP_ERROR.showDetail}</Button>
             ) : null}
             {extra}
           </div>

@@ -390,7 +390,7 @@ function Changes({ projectId }: { projectId: string }) {
 
   const emptyFor = (): ReactElement => {
     const listedOnCard = messages.some((m) => m.parts.some((p) => p.type === 'files_changed' && p.files.length > 0));
-    if (noTurns && sessionId && listedOnCard) return <EmptyState variant="page" icon={FileDiff} title={C.turnNotSaved} description={C.turnNotSavedWhy} action={<Button size="xs" variant="outline" data-testid="turn-not-saved-commit" onClick={() => setScope('commit')}>{C.scope.commit}</Button>} />;
+    if (noTurns && sessionId && listedOnCard) return <EmptyState variant="page" icon={FileDiff} title={C.turnNotSaved} description={C.turnNotSavedWhy} action={<Button size="sm" variant="secondary" data-testid="turn-not-saved-commit" onClick={() => setScope('commit')}>{C.scope.commit}</Button>} />;
     if (noTurns || !sessionId) return <EmptyState variant="page" icon={FileDiff} title={C.emptyChat} description="Files the agent edits show here, turn by turn." />;
     if (scope === 'commit') {
       const sub = git && git.ahead > 0 ? C.commitsNotPushed(git.ahead) : git?.branch ? C.upToDate(git.branch) : undefined;
@@ -431,7 +431,7 @@ function Changes({ projectId }: { projectId: string }) {
         <div className="p-3"><SkeletonList rows={4} rowClassName="h-control" label="Loading diff" /></div>
       ) : state === 'error' ? (
         <EmptyState variant="page" tone="error" icon={FileDiff} title="Diff didn't load" description={/^Unknown diff\b/.test(changes.error ?? '') ? CHANGED_FILES.diffGone : changes.error ?? undefined}
-          action={<Button size="xs" variant="outline" onClick={changes.reload}>Retry</Button>} />
+          action={<Button size="sm" variant="secondary" onClick={changes.reload}>Retry</Button>} />
       ) : state === 'unavailable' ? (
         <EmptyState variant="page" icon={FileDiff} title={reason ?? ''} />
       ) : state === 'empty' ? emptyFor() : (

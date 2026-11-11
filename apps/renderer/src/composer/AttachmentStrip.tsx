@@ -82,7 +82,7 @@ export function AttachmentStrip({ items, onRemove, onReplace, onInline }: {
                 {fileFacts(a) ? <span className="shrink-0 text-muted-foreground">{fileFacts(a)}</span> : null}
               </button>
             )}
-            {a.kind === 'image' ? null : <IconButton label={`Remove ${a.name}`} size="xs" variant="ghost-muted" onClick={() => { if (open === a.id) setOpen(null); onRemove(a.id); }}><X /></IconButton>}
+            {a.kind === 'image' ? null : <IconButton label={`Remove ${a.name}`} size="xs" variant="quiet" onClick={() => { if (open === a.id) setOpen(null); onRemove(a.id); }}><X /></IconButton>}
           </li>
         ))}
       </ul>
@@ -90,7 +90,7 @@ export function AttachmentStrip({ items, onRemove, onReplace, onInline }: {
         <section id={PREVIEW_ID} aria-label={`${expanded.name} preview`} className="rounded-lg border border-border bg-muted">
           <pre className="max-h-composer-max overflow-auto whitespace-pre p-2 type-code text-foreground">{expanded.text}</pre>
           <div className="flex justify-end gap-1 border-t border-border p-1">
-            <Button size="xs" variant="ghost-muted" aria-label={PASTE_CHIP.copy} onBlur={() => setCopied(false)}
+            <Button size="sm" variant="quiet" aria-label={PASTE_CHIP.copy} onBlur={() => setCopied(false)}
               onClick={() => { void navigator.clipboard?.writeText(expanded.text).then(() => setCopied(true), () => setCopied(false)); }}>
               {copied ? <Check /> : <Copy />}{copied ? PASTE_CHIP.copied : PASTE_CHIP.copyShort}
             </Button>

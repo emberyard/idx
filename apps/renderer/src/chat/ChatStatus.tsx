@@ -109,17 +109,17 @@ function TaskRow({ task, sessionId, messages, now, nested = false, onOpened }: {
       <div className="flex shrink-0 items-center gap-0.5">
         {/* ticket 258 (absorbs 200): a sub-agent's row opens the same Details view the chat's chip opens. */}
         {task.taskType === 'local_agent' && task.toolUseId ? (
-          <IconButton label={`Open ${task.description || taskKind(task)} in Details`} size="xs" variant="ghost-muted" onClick={() => { details.open({ kind: 'agent', id: task.toolUseId! }); onOpened?.(); }}><PanelRight /></IconButton>
+          <IconButton label={`Open ${task.description || taskKind(task)} in Details`} size="xs" variant="quiet" onClick={() => { details.open({ kind: 'agent', id: task.toolUseId! }); onOpened?.(); }}><PanelRight /></IconButton>
         ) : null}
         {file ? (
-          <IconButton label={`Open output in ${editor.label}`} size="xs" variant="ghost-muted" onClick={() => editor.open(file)}><FileText /></IconButton>
+          <IconButton label={`Open output in ${editor.label}`} size="xs" variant="quiet" onClick={() => editor.open(file)}><FileText /></IconButton>
         ) : null}
         {/* ticket 200: a task the turn is waiting on can go to the background (the terminal's Ctrl+B); the SDK moves it, the turn goes on. */}
         {task.status === 'running' && !task.background && task.toolUseId ? (
-          <IconButton label={`Move ${task.description || taskKind(task)} to the background`} size="xs" variant="ghost-muted" onClick={() => void actions.moveToBackground(sessionId, task.toolUseId)}><ChevronsRight /></IconButton>
+          <IconButton label={`Move ${task.description || taskKind(task)} to the background`} size="xs" variant="quiet" onClick={() => void actions.moveToBackground(sessionId, task.toolUseId)}><ChevronsRight /></IconButton>
         ) : null}
         {task.status === 'running' ? (
-          <IconButton label={`Stop ${task.description || taskKind(task)}`} size="xs" variant="ghost-muted" onClick={() => void actions.stopTask(sessionId, task.taskId)}><Square /></IconButton>
+          <IconButton label={`Stop ${task.description || taskKind(task)}`} size="xs" variant="quiet" onClick={() => void actions.stopTask(sessionId, task.taskId)}><Square /></IconButton>
         ) : null}
       </div>
     </li>
@@ -308,7 +308,7 @@ export function ContextMeter({ sessionId, open: openProp, onOpenChange, anchor: 
           </Button>
           {mapOpen && cli ? <ContextMapView sessionId={sessionId} cli={cli} cliName={CLI_FEATURES.names[cli]} /> : null}
           <p className="text-xs text-muted-foreground">Compacting summarises the conversation so far to free space. Claude Code also does it on its own when the context fills up.</p>
-          <Button size="sm" variant="outline" disabled={working} title={working ? 'Available when Claude finishes this turn' : undefined} onClick={compact} className="self-start">
+          <Button size="sm" variant="secondary" disabled={working} title={working ? 'Available when Claude finishes this turn' : undefined} onClick={compact} className="self-start">
             <Minimize2 />Compact now
           </Button>
         </div>

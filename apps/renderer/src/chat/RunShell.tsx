@@ -144,8 +144,8 @@ export function RunConfirm({ run }: { run: RunShell }) {
       <p className="text-well-muted">{why}</p>
       <pre data-run-confirm-text className="mt-1.5 whitespace-pre-wrap break-words rounded-md border border-well-border bg-well-raised p-2 type-code">{run.text}</pre>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <Button size="xs" variant="primary" data-run-confirm-run onClick={run.confirm}>{C.confirmRun}</Button>
-        <Button ref={cancel} size="xs" variant="outline" data-run-confirm-cancel onClick={run.cancel}>{C.confirmCancel}</Button>
+        <Button size="sm" variant="primary" data-run-confirm-run onClick={run.confirm}>{C.confirmRun}</Button>
+        <Button ref={cancel} size="sm" variant="secondary" data-run-confirm-cancel onClick={run.cancel}>{C.confirmCancel}</Button>
         <span className="text-well-muted">{run.risk.reasons.length > 0 ? C.confirmRemember : ''}</span>
       </div>
     </div>

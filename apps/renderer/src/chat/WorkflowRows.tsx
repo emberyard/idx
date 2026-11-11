@@ -53,7 +53,7 @@ function Row({ task, now }: { task: TaskPart; now: number }) {
           </div>
           {task.summary ? <p data-workflow-line className="min-w-0 truncate" title={task.summary}>{task.summary}</p> : null}
           {folder ? (
-            <Button size="xs" variant="ghost-muted" data-workflow-folder className="self-start" onClick={() => { void preload().revealInFinder(folder).catch(() => undefined); }}>
+            <Button size="xs" variant="quiet" data-workflow-folder className="self-start" onClick={() => { void preload().revealInFinder(folder).catch(() => undefined); }}>
               <FolderOpen aria-hidden />{C.transcripts}
             </Button>
           ) : <p data-workflow-folder-unknown>{C.transcriptsUnknown}</p>}

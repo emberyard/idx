@@ -96,7 +96,7 @@ export function RecapCard({ sessionId, summary = null }: { sessionId: string; /*
         <div className="flex flex-col gap-2 px-3 py-2.5">
           <div className="flex items-center gap-2">
             <h3 className="flex-1 group-label text-foreground">{END_OF_TURN.copy.title}</h3>
-            <Button size="xs" variant="ghost-muted" data-recap-action="hide-summary" onClick={() => setSummaryGone(turnSummary.id)}>{RECAP.copy.continue}</Button>
+            <Button size="sm" variant="quiet" data-recap-action="hide-summary" onClick={() => setSummaryGone(turnSummary.id)}>{RECAP.copy.continue}</Button>
           </div>
           <TurnSummaryParts summary={turnSummary.summary} />
         </div>
@@ -114,11 +114,11 @@ export function RecapCard({ sessionId, summary = null }: { sessionId: string; /*
   });
   if (rows.length === 0) rows.push({ id: 'last-reply', label: C.lastReply, text: C.noReply });
   const fresh = (
-    <Button key="fresh" size="sm" variant={freshFirst ? 'primary' : 'outline'} data-recap-action="fresh" title={C.freshHelp}
+    <Button key="fresh" size="sm" variant={freshFirst ? 'primary' : 'secondary'} data-recap-action="fresh" title={C.freshHelp}
       onClick={() => { setDismissed(true); void client.call('defaults.texts', textsParams(store.getState().sessions[sessionId]?.projectId)).catch(() => ({})).then((texts) => startHandoff(actions, store, sessionId, facts, texts)); }}>{C.fresh}</Button>
   );
   const cont = (
-    <Button key="continue" size="sm" variant={freshFirst ? 'outline' : 'primary'} data-recap-action="continue" title={C.continueHelp}
+    <Button key="continue" size="sm" variant={freshFirst ? 'secondary' : 'primary'} data-recap-action="continue" title={C.continueHelp}
       onClick={() => { setDismissed(true); actions.focusComposer(); }}>{C.continue}</Button>
   );
   return (
@@ -140,7 +140,7 @@ export function RecapCard({ sessionId, summary = null }: { sessionId: string; /*
         {hint?.known ? <p data-recap-cost="known" className="text-xs text-muted-foreground">{hint.line}{freshFirst ? ` ${REOPEN_COST.copy.bigNote}` : ''}</p> : null}
         <div className="flex flex-wrap items-center gap-2">
           {freshFirst ? [fresh, cont] : [cont, fresh]}
-          <Button size="sm" variant="ghost-muted" data-recap-action="done" title={simpler ? PUT_AWAY.copy.rowHint : C.doneHelp}
+          <Button size="sm" variant="quiet" data-recap-action="done" title={simpler ? PUT_AWAY.copy.rowHint : C.doneHelp}
             onClick={() => { setDismissed(true); if (simpler) putAway.at(session.id, null); else parkWithUndo(session); }}>{simpler ? PUT_AWAY.copy.menu : C.done}</Button>
         </div>
       </div>

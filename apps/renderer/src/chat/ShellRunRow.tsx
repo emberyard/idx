@@ -79,11 +79,11 @@ export function ShellRunRow({ item, sessionId, enter }: { item: ShellItem; sessi
         </button>
         {running ? (
           <Tooltip label={C.stop}>
-            <IconButton label={C.stop} size="xs" variant="ghost-muted" data-testid="shell-stop" onClick={() => void actions.stopShell(sessionId, item.id)}><Square /></IconButton>
+            <IconButton label={C.stop} size="xs" variant="quiet" data-testid="shell-stop" onClick={() => void actions.stopShell(sessionId, item.id)}><Square /></IconButton>
           </Tooltip>
         ) : null}
         <Tooltip label={C.copyBoth}>
-          <IconButton label={C.copyBoth} size="xs" variant="ghost-muted" data-testid="shell-copy" onClick={copyAll}><Copy /></IconButton>
+          <IconButton label={C.copyBoth} size="xs" variant="quiet" data-testid="shell-copy" onClick={copyAll}><Copy /></IconButton>
         </Tooltip>
         {details ? <OpenChip item={details} label={DETAILS.copy.openOutput}><PanelRight aria-hidden />{DETAILS.copy.openOutput}</OpenChip> : null}
       </div>

@@ -224,7 +224,7 @@ function ResultLine({ outcome }: { outcome: Outcome }) {
   return (
     <div data-testid="allow-all-safe-result" role="status" className={cn('flex items-center gap-2 text-sm', outcome.failed > 0 ? 'text-attn-error-foreground' : 'text-muted-foreground')}>
       <span>{parts.join(' ')}</span>
-      <Button variant="ghost" size="xs" onClick={closeFlow}>{C.dismiss}</Button>
+      <Button variant="ghost" size="sm" onClick={closeFlow}>{C.dismiss}</Button>
     </div>
   );
 }

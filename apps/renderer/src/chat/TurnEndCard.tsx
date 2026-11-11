@@ -167,15 +167,15 @@ export function TurnEndCard({ sessionId, messageId, files, diffAvailable, source
         {!unknown && !undone ? <Counts add={add} del={del} /> : null}
         <span data-testid="turn-end-actions" className="ml-auto flex shrink-0 items-center gap-1">
           {!unknown && !undone && snaps ? (
-            <Button size="xs" variant="ghost-muted" data-testid="turn-end-undo" data-slot="undo" disabled={working} aria-expanded={undoOpen} {...(undoTitle ? { title: undoTitle } : {})}
+            <Button size="sm" variant="quiet" data-testid="turn-end-undo" data-slot="undo" disabled={working} aria-expanded={undoOpen} {...(undoTitle ? { title: undoTitle } : {})}
               onClick={() => setUndoOpen((v) => !v)}>{C.undo}</Button>
           ) : null}
           {unknown ? (
-            <Button size="xs" variant="secondary" data-testid="turn-end-review" data-slot="review" onClick={review}>{C.card.showUncommitted}</Button>
+            <Button size="sm" variant="secondary" data-testid="turn-end-review" data-slot="review" onClick={review}>{C.card.showUncommitted}</Button>
           ) : undone ? (
-            <Button size="xs" variant="secondary" data-testid="turn-end-review" data-slot="review" onClick={undoTheUndo}>{C.card.undoTheUndo}</Button>
+            <Button size="sm" variant="secondary" data-testid="turn-end-review" data-slot="review" onClick={undoTheUndo}>{C.card.undoTheUndo}</Button>
           ) : (
-            <Button size="xs" variant="secondary" data-testid="turn-end-review" data-slot="review" onClick={review}>{C.review}</Button>
+            <Button size="sm" variant="secondary" data-testid="turn-end-review" data-slot="review" onClick={review}>{C.review}</Button>
           )}
         </span>
       </header>

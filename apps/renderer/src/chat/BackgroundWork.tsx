@@ -99,7 +99,7 @@ function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: st
           <span data-bg-name className="min-w-0 truncate text-foreground" title={hover}>{title}</span>
           <span data-bg-state className="shrink-0 text-muted-foreground">{stateWord}</span>
           {stuck ? <span data-bg-stuck-label className="shrink-0 font-medium tabular-nums text-muted-foreground"><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{STUCK_JOBS.copy.label(formatDuration(elapsed))}</span> : null}
-          {stoppable ? <Button ref={stop.trigger} size="xs" variant="ghost-muted" className="ml-auto" data-bg-stop data-bg-stuck-stop={stuck ? '' : undefined} aria-label={`${BACKGROUND_WORK.stop} ${title}`} aria-expanded={stop.asking} onClick={stop.ask}>{BACKGROUND_WORK.stopAsk}</Button> : null}
+          {stoppable ? <Button ref={stop.trigger} size="sm" variant="quiet" className="ml-auto" data-bg-stop data-bg-stuck-stop={stuck ? '' : undefined} aria-label={`${BACKGROUND_WORK.stop} ${title}`} aria-expanded={stop.asking} onClick={stop.ask}>{BACKGROUND_WORK.stopAsk}</Button> : null}
           <span data-bg-meta className="shrink-0 tabular-nums text-muted-foreground">
             {formatDuration(elapsed)}
             {progress.done !== null && progress.total !== null ? ` · ${BACKGROUND_WORK.counted(progress.done, progress.total)}` : ''}
@@ -113,7 +113,7 @@ function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: st
         {silent && silentMs !== null ? (
           <span data-bg-silent className="flex min-w-0 flex-wrap items-center gap-x-2 text-muted-foreground">
             <span className="tabular-nums">{BACKGROUND_WORK.silent(formatDuration(silentMs))}</span>
-            <Button size="xs" variant="ghost-muted" data-bg-keep-waiting title={BACKGROUND_WORK.keepWaitingTitle} onClick={() => setKeptAt(changedAt)}>{BACKGROUND_WORK.keepWaiting}</Button>
+            <Button size="sm" variant="quiet" data-bg-keep-waiting title={BACKGROUND_WORK.keepWaitingTitle} onClick={() => setKeptAt(changedAt)}>{BACKGROUND_WORK.keepWaiting}</Button>
           </span>
         ) : null}
         {percent !== null ? (
@@ -124,8 +124,8 @@ function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: st
         {stop.asking ? <StopConfirm destructive initialFocus="cancel" question={BACKGROUND_WORK.confirmJob(title, formatDuration(elapsed))} onConfirm={() => { stop.close(); void actions.stopTask(sessionId, task.taskId); }} onCancel={stop.close} /> : null}
         {(agent && task.toolUseId) || file ? (
           <div className="flex min-w-0 items-center gap-1 pt-0.5 opacity-0 transition-quick group-hover/bg:opacity-100 group-focus-within/bg:opacity-100">
-            {agent && task.toolUseId ? <Button size="xs" variant="ghost-muted" onClick={() => details.open({ kind: 'agent', id: task.toolUseId! })}>{BACKGROUND_WORK.openAgent}</Button> : null}
-            {file ? <Button size="xs" variant="ghost-muted" onClick={() => editor.open(file)}>{BACKGROUND_WORK.viewLog}</Button> : null}
+            {agent && task.toolUseId ? <Button size="sm" variant="quiet" onClick={() => details.open({ kind: 'agent', id: task.toolUseId! })}>{BACKGROUND_WORK.openAgent}</Button> : null}
+            {file ? <Button size="sm" variant="quiet" onClick={() => editor.open(file)}>{BACKGROUND_WORK.viewLog}</Button> : null}
           </div>
         ) : null}
       </div>
@@ -167,8 +167,8 @@ function FailedJob({ task, sessionId, messages, now }: { task: TaskPart; session
         {lastLine ? <span data-bg-line data-bg-tail={tail.length > 0 ? '' : undefined} className="min-w-0 truncate font-mono text-muted-foreground" title={lastLine}>{lastLine}</span> : null}
       </div>
       <div className="flex shrink-0 items-center gap-0.5">
-        {file ? <Button size="xs" variant="ghost-muted" onClick={() => editor.open(file)}>{BACKGROUND_WORK.viewLog}</Button> : null}
-        <IconButton label={`${BACKGROUND_WORK.dismiss}: ${title}`} size="xs" variant="ghost-muted" data-bg-dismiss onClick={() => dismiss(task.taskId)}><X /></IconButton>
+        {file ? <Button size="sm" variant="quiet" onClick={() => editor.open(file)}>{BACKGROUND_WORK.viewLog}</Button> : null}
+        <IconButton label={`${BACKGROUND_WORK.dismiss}: ${title}`} size="xs" variant="quiet" data-bg-dismiss onClick={() => dismiss(task.taskId)}><X /></IconButton>
       </div>
     </li>
   );
