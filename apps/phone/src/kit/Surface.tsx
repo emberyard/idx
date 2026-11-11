@@ -6,8 +6,8 @@ import { cx } from './cx';
 // CSS classes the app already had. The variant tables are the manifest `kitContract.test.tsx` compares with the contract in `@idx/tokens`.
 // ---------------------------------------------------------------------------------------------------------------------------------------------------------
 
-/** Card: `plain` is today's `.card`, `raised` the same on the elevated fill, `alert` the card with a risk edge (`risk` medium amber, high red). */
-export const CARD_VARIANTS = ['plain', 'raised', 'alert'] as const;
+/** Card: `plain` is today's `.card`, `raised` the same on the elevated fill, (ticket 1183: the `alert` variant is gone from the contract; `risk` still draws the approval frame's edge). */
+export const CARD_VARIANTS = ['plain', 'raised'] as const;
 export type CardVariant = (typeof CARD_VARIANTS)[number];
 export const CARD_SIZES = { md: 16 } as const;
 export type CardRisk = 'low' | 'medium' | 'high';
@@ -15,7 +15,7 @@ export type CardRisk = 'low' | 'medium' | 'high';
 export interface CardProps extends HTMLAttributes<HTMLElement> {
   variant?: CardVariant;
   as?: 'section' | 'article' | 'div';
-  /** The approval card's tool-request frame (`card-risk`), edge by risk. Implies `alert` for medium and high. */
+  /** The approval card's tool-request frame (`card-risk`), edge by risk. */
   risk?: CardRisk;
   /** A question card (the options and an answer field). */
   question?: boolean;
@@ -23,7 +23,7 @@ export interface CardProps extends HTMLAttributes<HTMLElement> {
   serious?: boolean;
 }
 export function Card({ variant, as = 'section', risk, question, serious, className, ...rest }: CardProps) {
-  const v: CardVariant = variant ?? (risk === 'medium' || risk === 'high' ? 'alert' : 'plain');
+  const v: CardVariant = variant ?? 'plain';
   const El = as;
   return <El {...rest} className={cx('card', risk && `card-risk card-${risk}`, question && 'card-question', serious && 'card-serious', className)} data-kit="card" data-variant={v} data-size="md" data-risk={risk} />;
 }
