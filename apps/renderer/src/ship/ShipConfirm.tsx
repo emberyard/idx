@@ -2,6 +2,7 @@ import { APPROVAL_FLOW, SERIOUS_APPROVAL } from '@idx/protocol/config-approval-c
 import { REVIEW, type ShipActionId, type ShipContext } from '@idx/protocol/config-review';
 import { useRef, type ReactNode } from 'react';
 import { AnswerRow, CardFrame, FrameHead } from '../approval/CardFrame';
+import { cn } from '../lib/cn';
 import { useTierFlow } from '../approval/useAnswerFlow';
 import { refocusCard, useArmed } from '../chat/cardFocus';
 import { confirmFor } from './model';
@@ -37,6 +38,8 @@ export interface ShipConfirmProps {
   onNotNow: () => void;
   onDone?: () => void;
   notNowLabel?: string;
+  /** The confirm sits inside a sheet that is already a card: it is the sheet's own footer, with no card of its own (ticket 1183 R2-34). */
+  nested?: boolean;
   /** Turns an error into the words shown under the row. */
   describeError?: (e: unknown) => string;
 }
@@ -59,12 +62,10 @@ export function ShipConfirm(p: ShipConfirmProps) {
   if (tier === 'low') {
     return <div data-testid="ship-confirm" data-action={p.action} data-risk={tier} data-state={flow.state} data-ship-card={p.sessionId}>{row}{error}</div>;
   }
-  const high = tier === 'high';
-  return (
-    <CardFrame ref={ref} tier={tier} aria-label={REVIEW.safety[p.action].action} data-testid="ship-confirm" data-action={p.action} data-state={flow.state} data-ship-card={p.sessionId} className="mt-3">
-      <FrameHead tier={tier} stateWord={REVIEW.safety[p.action].action} hint={decision.word} />
-      <h3 data-headline className="mt-1 min-w-0 card-title">{p.headline}</h3>
-      {p.consequence ? <div data-testid="ship-consequence" className={high ? 'mt-1 text-sm font-medium text-error-foreground' : 'mt-1 text-sm text-foreground'}>{p.consequence}</div> : null}
+  const body = (
+    <>
+      <FrameHead tier={tier} title={p.headline} hint={decision.word} />
+      {p.consequence ? <div data-testid="ship-consequence" className="mt-1 text-sm text-muted-foreground">{p.consequence}</div> : null}
       {p.children}
       {open ? <div data-testid="ship-detail" className="mt-3">{p.detail}</div> : null}
       {flow.state === 'confirm' ? <p data-testid="approval-confirm" role="status" className="mt-3 text-sm font-medium text-foreground">{APPROVAL_FLOW.copy.confirmTitle}</p> : null}
@@ -72,6 +73,14 @@ export function ShipConfirm(p: ShipConfirmProps) {
       {row}
       {flow.state === 'review' ? <p data-hold-hint className="mt-2 text-right type-caption text-muted-foreground">{SERIOUS_APPROVAL.copy.holdCaption}</p> : null}
       {error}
+    </>
+  );
+  if (p.nested) {
+    return <div role="group" ref={ref as never} aria-label={REVIEW.safety[p.action].action} data-testid="ship-confirm" data-action={p.action} data-risk={tier} data-state={flow.state} data-ship-card={p.sessionId} tabIndex={-1} className={cn('mt-1 outline-none focus-ring')}>{body}</div>;
+  }
+  return (
+    <CardFrame ref={ref} tier={tier} aria-label={REVIEW.safety[p.action].action} data-testid="ship-confirm" data-action={p.action} data-state={flow.state} data-ship-card={p.sessionId} className="mt-3">
+      {body}
     </CardFrame>
   );
 }

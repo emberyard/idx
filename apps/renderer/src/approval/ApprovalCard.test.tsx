@@ -81,7 +81,7 @@ describe('words', () => {
       expect(tid('approval-risk')).toHaveTextContent(word);
       expect(tid('approval-risk').querySelector('svg')).not.toBeNull();
       expect(screen.getByText(`Because ${p.id}`)).toHaveAttribute('data-risk-reason');
-      expect(document.querySelector('[data-step-tag]')).not.toBeNull();
+      expect(document.querySelector('[data-step-tag]')).toBeNull(); // IDX-1183: the risk chip is the one tag (no "deletes" / "reads" chip beside the command)
       unmount();
     }
   });
@@ -435,7 +435,7 @@ describe('polish (IDX-1179)', () => {
     show(HIGH);
     mouse(tid('approval-review'));
     expect(document.querySelector('[data-serious-title]')!.className).not.toMatch(/error|danger/);
-    expect(document.querySelector('[data-risk-reason]')!.className).toMatch(/text-error-foreground/);
+    expect(document.querySelector('[data-risk-reason]')!.className).not.toMatch(/error|danger/); // IDX-1183: the reason is plain ink, the chip carries the red
     expect(tid('approval-hold').className).toMatch(/bg-danger-solid/); // ticket 1164: the hold button is the kit's danger Button (the same solid red)
     expect(document.querySelector('[data-hold-hint]')).toHaveTextContent(SERIOUS_APPROVAL.copy.holdCaption);
     expect(document.querySelector('[data-hold-hint]')).not.toHaveTextContent(SERIOUS_APPROVAL.copy.holdHint);
@@ -453,7 +453,31 @@ describe('polish (IDX-1179)', () => {
     const card = tid('approval-card');
     expect(card.className).toMatch(/bg-card/);
     expect(card.className).not.toMatch(/bg-popover|shadow-/);
-    expect(card.querySelector('[data-accent-rail]')?.className).toMatch(/accent-rail/);
+    expect(card.querySelector('[data-accent-rail]')).toBeNull(); // IDX-1183: no rail on any card
     for (const id of ['approval-always', 'approval-deny-note']) expect(tid(id).className).toMatch(/text-muted-foreground/);
+  });
+});
+
+describe('round 2 (ticket 1183): quieter cards, same behaviour', () => {
+  it('R2-32: a High risk card has one red mark (the chip): no rail, no state word, no "deletes" tag, no helper line; Review is a plain button', () => {
+    show(HIGH);
+    const card = tid('approval-card');
+    expect(card.querySelector('[data-accent-rail]')).toBeNull();
+    expect(maybe('approval-state')).toBeNull();
+    expect(card.querySelector('[data-step-tag]')).toBeNull();
+    expect(maybe('approval-high-note')).toBeNull();
+    expect(tid('approval-risk').className).toMatch(/text-danger-text/);
+    expect(tid('approval-risk').getAttribute('title')).toContain(APPROVAL_FLOW.copy.highNote);
+    expect(tid('approval-review').className).not.toMatch(/error|danger/);
+    expect(card.className).not.toMatch(/error|danger/);
+    // The behaviour is unchanged: Deny left of Review, and a press never allows.
+    expect(slots()).toEqual(['approval-deny', 'approval-review']);
+  });
+  it('R2-31: the Undo line reads "Allowing in 5 s" with Undo and Run now, and the card never says Needs you', () => {
+    show(LOW);
+    mouse(tid('approval-allow'));
+    expect(tid('approval-undo-line')).toHaveTextContent('Allowing in 5 s');
+    expect(tid('approval-send-now')).toHaveTextContent('Run now');
+    expect(tid('approval-card')).not.toHaveTextContent('Needs you');
   });
 });

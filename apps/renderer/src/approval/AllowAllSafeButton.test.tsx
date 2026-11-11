@@ -242,3 +242,27 @@ describe('IDX-1163 Allow all safe: the palette entry point', () => {
     expect(screen.queryByTestId('allow-all-safe-confirm')).toBeNull();
   });
 });
+
+describe('ticket 1183 round 2: the confirmation does not stay open', () => {
+  it('R2-28: it says "low-risk" in lower case and carries a border and the menu shadow', () => {
+    renderWithIdx(<AllowAllSafeButton />, { state: board() });
+    open();
+    const card = screen.getByTestId('allow-all-safe-confirm');
+    expect(card).toHaveAttribute('aria-label', 'Allow 3 low-risk requests?');
+    expect(card.className).toMatch(/shadow-menu/);
+    expect(card.className).toMatch(/border/);
+  });
+  it('R2-29: Escape anywhere, a press outside and a change of page each close it, and send nothing', () => {
+    const { client, store } = renderWithIdx(<AllowAllSafeButton />, { state: { ...board(), view: 'home' } });
+    open();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByTestId('allow-all-safe-confirm')).toBeNull();
+    open();
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByTestId('allow-all-safe-confirm')).toBeNull();
+    open();
+    act(() => { store.setState({ view: 'chat' }); });
+    expect(screen.queryByTestId('allow-all-safe-confirm')).toBeNull();
+    expect(answers(client)).toHaveLength(0);
+  });
+});

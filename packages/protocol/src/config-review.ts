@@ -364,6 +364,8 @@ export const REVIEW = {
       uncommitted: (branch: string): string => `Uncommitted on ${branch}`,
       committed: (sha: string, branch: string): string => `Committed ${sha} on ${branch}`,
       undoCommit: 'Undo commit',
+      /** The head's "put this turn's files back" action. It is not "Undo": the footer's Undo commit would read as the same thing. */
+      discard: 'Discard changes',
       pushed: (remoteBranch: string): string => `Pushed to ${remoteBranch}`,
       prRunning: (n: number, done: number, total: number): string => `PR #${n} · Checks running ${done} of ${total}`,
       prPassing: (n: number): string => `PR #${n} · Checks passed`,
@@ -375,7 +377,7 @@ export const REVIEW = {
       openPullRequest: 'Open pull request…',
       openPr: 'Open PR',
       sendFailure: 'Send failure to agent',
-      rerunFailed: 'Re-run failed',
+      rerunFailed: 'Re-run failed checks',
       undoTheUndo: SNAPSHOTS.copy.undo,
       undoWorking: SNAPSHOTS.copy.working,
       moreFiles: 'more files',
@@ -490,6 +492,9 @@ export const REVIEW = {
       commitN: (n: number): string => `Commit ${n} ${n === 1 ? 'file' : 'files'}`,
       confirmOnProtected: (name: string): string => `Commit on ${name}?`,
       secretsTitle: 'Possible secrets in these files',
+      /** The word on a file row that holds a finding, and the question of the confirm that follows the banner (the banner already names the files). */
+      secretWord: 'secret',
+      secretsConfirm: 'Commit with these secrets?',
       secretLine: (path: string, line: number | null, kind: string, match: string): string => `${path}${line === null ? '' : `:${line}`} · ${kind} · ${match}`,
       messageSubject: 'Subject',
       messageBody: 'Message',
@@ -572,6 +577,8 @@ export const SHIP_UI = {
   fixTickMs: 30_000,
   /** A branch chip longer than this gives up its middle. */
   branchChipChars: 28,
+  /** A branch inside a status sentence (the turn-end card) gives up its middle only past this many characters; the line truncates when it overflows. */
+  statusBranchChars: 48,
   commitSheet: 'Commit',
   shipSheet: 'Push and open PR',
   branch: 'Branch',
