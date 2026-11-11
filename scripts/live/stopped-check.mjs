@@ -41,23 +41,26 @@ const shot = async (name) => {
   writeFileSync(join(OUT, `${name}.png`), Buffer.from(r.data, 'base64'));
   await M.send('Emulation.clearDeviceMetricsOverride');
 };
-const openChat = async (id) => {
-  if (!(await M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`))) { await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`); await sleep(500); }
-  await until('chat row', () => M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`), 10000);
-  await M.eval(`document.querySelector('[data-chat-row="${id}"] button').click()`);
+const clickChat = async (id, what) => {
+  // A chat that needs you is listed in Needs you only (ticket 1183). Otherwise it is a chat row under its project or Quick chats.
+  const needs = `[data-needs-row="${id}"] button`;
+  const row = `[data-chat-row="${id}"] button`;
+  if (await M.eval(`!!document.querySelector(${JSON.stringify(needs)})`)) {
+    await M.eval(`document.querySelector(${JSON.stringify(needs)}).click()`);
+  } else {
+    if (!(await M.eval(`!!document.querySelector(${JSON.stringify(row)})`))) {
+      await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand], [data-show-all-chats], [data-sidebar-section=quick-chats] button[aria-expanded="false"]')].forEach((b) => b.click())`);
+      await sleep(300);
+    }
+    await until(what, () => M.eval(`!!document.querySelector(${JSON.stringify(row)})`), 10000);
+    await M.eval(`document.querySelector(${JSON.stringify(row)}).click()`);
+  }
   await sleep(900);
 };
+const openChat = async (id) => { await clickChat(id, 'chat row'); };
 const openQuick = async (projectId) => {
-  // Quick chats are ordinary chat rows in the Quick chats group (data-chat-row), not the old data-quick-chat list.
   const sid = await M.eval(`(() => { const st = window.__idxTest.getState(); return Object.values(st.sessions).find((s) => s.projectId === ${JSON.stringify(projectId)})?.id ?? null; })()`);
-  if (!(await M.eval(`!!document.querySelector('[data-chat-row="${sid}"] button')`))) {
-    await M.eval(`[...document.querySelectorAll('[data-show-all-chats]')].forEach((b) => b.click())`);
-    await M.eval(`document.querySelector('[data-sidebar-section=quick-chats] button[aria-expanded="false"]')?.click()`);
-    await sleep(300);
-  }
-  await until('quick chat row', () => M.eval(`!!document.querySelector('[data-chat-row="${sid}"] button')`), 10000);
-  await M.eval(`document.querySelector('[data-chat-row="${sid}"] button').click()`);
-  await sleep(900);
+  await clickChat(sid, 'quick chat row');
 };
 const btn = (re) => M.eval(`(() => { const b = [...document.querySelectorAll('[data-permission-card] button')].find((b) => new RegExp(${JSON.stringify(re)}).test(b.innerText.trim())); return b ? { text: b.innerText.trim(), disabled: b.disabled } : null; })()`);
 const tbtn = (id) => M.eval(`(() => { const b = document.querySelector('[data-permission-card] [data-testid=${id}]'); return b ? { text: b.innerText.trim(), disabled: b.disabled } : null; })()`);
@@ -112,15 +115,18 @@ try {
   await until('resume enabled', async () => ((await btn('Resume and send answer'))?.disabled === false ? true : null), 4000);
   check('371: choosing enables it', (await btn('Resume and send answer'))?.disabled === false, await btn('Resume and send answer'));
   const rail = await q('[data-sidebar-section=needs-you]');
-  check('371: the sidebar has no second Needs you inbox; the card is where the stopped question is answered', rail === null && (await btn('Resume and send answer'))?.disabled === false, rail);
-  const railCount = null;
-  if (!(await M.eval(`!!document.querySelector('[data-sidebar-section=quick-chats] [data-quick-chat]')`))) await M.eval(`document.querySelector('[data-sidebar-section=quick-chats] button[aria-expanded]')?.click()`);
+  // Needs you is the one list. The stopped question is still answered on the card, and the chat is not also a quick-chat row.
+  const alsoQuick = await M.eval(`!!document.querySelector('[data-sidebar-section=quick-chats] [data-chat-row="${ask.id}"], [data-sidebar-section=quick-chats] [data-quick-chat]')`);
+  check('371: Needs you lists the stopped chat once, and the card is where the question is answered', rail !== null && !alsoQuick && (await btn('Resume and send answer'))?.disabled === false, { rail, alsoQuick });
   const qHead = await q('[data-sidebar-section=quick-chats] button[aria-expanded]');
-  // IDX-955: #737 (IDX-879) removed the quick-chats fold's separate "N waiting" badge: the waiting chat keeps its row and dot, the Needs you list counts it, once.
-  const qDot = await M.eval(`document.querySelector('[data-sidebar-section=quick-chats] [data-quick-chat] [data-glyph]')?.getAttribute('data-glyph') ?? null`);
-  check('371: the Chats fold carries no second "waiting" badge, and its waiting chat keeps its dot', !/waiting/.test(qHead ?? '') && !!qDot && !['idle', 'done'].includes(qDot), { railCount, qHead, qDot });
+  const qDot = await M.eval(`document.querySelector('[data-needs-row="${ask.id}"] [data-glyph]')?.getAttribute('data-glyph') ?? ''`);
+  check('371: the Chats fold carries no second "waiting" badge, and Needs you keeps the chat dot', !/waiting/.test(qHead ?? '') && !!qDot && !['idle', 'done'].includes(qDot), { qHead, qDot });
   check('371: nothing resumed by itself (no new CLI start since the kill)', clog().filter((e) => e.event === 'start').length === starts0, clog().filter((e) => e.event === 'start').length - starts0);
   await shot('stopped-2-question-stopped-with-choice');
+  // The quit dialog is answered Cancel in a scratch run, then the process is killed. Chromium has not written localStorage yet,
+  // so the next launch would open the card with nothing selected. Flush first; the permission id itself is unchanged in the database.
+  const draftsBefore = await M.eval(`Object.keys(localStorage).filter((k) => k.startsWith('idx.answerDraft.'))`);
+  await run.main.eval(`(() => { process.mainModule.require('electron').session.defaultSession.flushStorageData(); return true; })()`);
 
   // ---- relaunch again: the unsent choice survives ----
   await M.eval(`[...document.querySelectorAll('button')].find((b) => /^Projects/.test((b.getAttribute('aria-label') || b.innerText || '').trim()))?.click()`);
@@ -131,7 +137,8 @@ try {
   await openQuick(quick.id);
   await until('stopped card after relaunch', async () => (await btn('Resume and send answer')) ? 'resume' : null, 15000);
   const kept = await M.eval(`document.querySelector('[data-permission-card] [data-option="Disable it"] input')?.checked === true`);
-  check('371: after a relaunch the card is still there, still stopped, and your choice is still selected', kept === true && (await btn('Resume and send answer'))?.disabled === false, kept);
+  const draftsAfter = await M.eval(`Object.keys(localStorage).filter((k) => k.startsWith('idx.answerDraft.'))`);
+  check('371: after a relaunch the card is still there, still stopped, and your choice is still selected', kept === true && (await btn('Resume and send answer'))?.disabled === false, { kept, draftsBefore, draftsAfter });
   check('371: ...and still no CLI was started (no auto resume on launch)', clog().filter((e) => e.event === 'start').length === starts0);
   await shot('stopped-3-after-relaunch');
 
