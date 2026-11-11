@@ -1,6 +1,0 @@
-{
-  "headline": "The phone app's Inbox, chat and changes screens are finished.",
-  "behind": [
-    "Phone Inbox shows every waiting request, most urgent first; a chat docks its request above the message box; a running chat has a live line with its steps; diffs have line numbers and scroll sideways; usage has a Back button; CLI marks are one colour."
-  ]
-}

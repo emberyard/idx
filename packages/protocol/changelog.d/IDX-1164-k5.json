@@ -1,9 +1,0 @@
-{
-  "headline": "The iPhone app's buttons, rows, chips, fields, sheets and tab bar now come from one set of parts, so they look and behave the same on every screen.",
-  "behind": [
-    "Back, Allow, Deny, Undo, Show more and Copy now share one button family and one pressed look; the Stop and Turn on Bypass buttons are now solid red.",
-    "Rows share one height, one pressed colour and one chevron; the Appearance choices are drawn rows with a check.",
-    "Chips are 32 pt tall with a 44 pt tap area; the pull request chip shows in Done rows.",
-    "Three screens nobody could open (Activity, Search and a Coming soon page) are removed; the Inbox and chat still work with the lab switches off."
-  ]
-}

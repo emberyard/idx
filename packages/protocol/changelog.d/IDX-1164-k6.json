@@ -1,6 +1,0 @@
-{
-  "headline": "Details, rewind, sub-agents, try-it-N-ways, delegate, lessons and the report dialog now use the same buttons, fields, pickers and cards as the rest of the app, and the shared parts include a radio button.",
-  "behind": [
-    "These screens draw their buttons, text boxes, pickers, cards and rows from one set of parts, so they look and behave the same as everywhere else. The rewind panel now opens as a floating panel that closes when you click outside it. The shared set also gains a radio with a named group (arrow keys move and choose) and every earlier addition is documented. Nothing you stored changed."
-  ]
-}

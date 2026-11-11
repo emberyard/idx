@@ -1,6 +1,0 @@
-{
-  "headline": "On the phone web app, Allow stays armed after you leave the chat, and the Inbox can allow every low-risk request at once.",
-  "behind": [
-    "The undo countdown stays on screen until it sends or you undo it. Deny can carry a note. An empty Inbox has no second New chat button. Medium risk still asks twice."
-  ]
-}
