@@ -52,7 +52,7 @@ export function StoppedRow({ sessionId, messageId }: { sessionId: string; messag
       <div className="flex min-h-control-xs flex-wrap items-center gap-x-2">
         <span>{INTERRUPT.copy.stoppedRow}</span>
         {live ? <Tooltip label={INTERRUPT.copy.continueHint}><Button size="sm" variant="ghost" disabled={busy} data-action="continue" aria-keyshortcuts="Alt+Enter" className="font-semibold text-foreground" onClick={() => run(() => sa.continueTurn(sessionId))}>{INTERRUPT.copy.continue}</Button></Tooltip> : null}
-        {state !== null && state !== '' ? <Tooltip label={INTERRUPT.copy.retry}><Button size="sm" variant="quiet" disabled={busy} data-action="retry" aria-label={INTERRUPT.copy.retry} className="px-2 text-subtle-foreground" onClick={() => run(() => sa.retryPrompt(sessionId, state))}>{INTERRUPT.copy.retryShort}</Button></Tooltip> : null}
+        {state !== null && state !== '' ? <Tooltip label={INTERRUPT.copy.retry}><Button size="sm" variant="quiet" disabled={busy} data-action="retry" aria-label={INTERRUPT.copy.retry} className="text-subtle-foreground" onClick={() => run(() => sa.retryPrompt(sessionId, state))}>{INTERRUPT.copy.retryShort}</Button></Tooltip> : null}
       </div>
     </div>
   );

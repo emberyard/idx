@@ -431,7 +431,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       {/* ticket 58: no model / mode chips here — the composer right below shows (and changes) both. */}
       <span ref={moreRef} className="inline-flex shrink-0">
         <DropdownMenu label="Chat" align="end" openOn="first" descriptions="tooltip" entries={menuOpen ? buildEntries() : []} anchorRef={menuAnchor} open={menuOpen} onOpenChange={(o) => { if (o && inBar) void actions.refreshWindowLocks().catch(() => undefined); setMenuOpen(o); }}
-          trigger={(p) => <Button {...p} aria-label="More chat actions" size="sm" variant="quiet" className={cn('size-control-sm px-0', noDrag)}><Ellipsis /></Button>} />
+          trigger={(p) => <IconButton {...p} label="More chat actions" size="sm" variant="quiet" className={noDrag}><Ellipsis /></IconButton>} />
       </span>
       {rules && rules.channel !== 'none' && rulesOpen ? <RulesDialog rules={rules} open onOpenChange={setRulesOpen} /> : null}
       {/* Far end, away from the chat menu: closing a column never touches the chat (it keeps running). */}

@@ -33,7 +33,7 @@ export function FindBar({ scope, version, onClose }: { scope: RefObject<HTMLElem
   return (
     <Card variant="raised" padded={false} role="search" aria-label="Find in transcript" data-find-ignore
       className="absolute right-3 top-2 z-20 flex items-center gap-1 p-1 shadow-menu">
-      <Input ref={box} type="search" aria-label="Find in transcript" placeholder="Find" value={query} className="h-control-sm w-find-input text-sm"
+      <Input ref={box} type="search" aria-label="Find in transcript" placeholder="Find" value={query} size="sm" className="w-find-input"
         onChange={(e) => { setQuery(e.target.value); setAt(0); setGo((g) => g + 1); }}
         onKeyDown={(e) => {
           if (e.key === 'Enter') { e.preventDefault(); step(e.shiftKey ? -1 : 1); }

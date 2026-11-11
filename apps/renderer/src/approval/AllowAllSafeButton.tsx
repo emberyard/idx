@@ -177,7 +177,7 @@ export function AllowAllSafeButton({ className }: { className?: string }) {
           role="group"
           aria-label={C.confirmTitle(chosen.length)}
           onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); closeFlow(); } }}
-          className="absolute right-0 top-full z-30 mt-2 w-xl max-w-[90vw] text-sm shadow-menu"
+          className="absolute right-0 top-full z-30 mt-2 w-xl max-w-[90vw] shadow-menu"
         >
           <p className="font-medium text-foreground">{C.confirmTitle(chosen.length)}</p>
           <p className="mt-0.5 text-xs text-muted-foreground">{C.confirmNote}</p>
