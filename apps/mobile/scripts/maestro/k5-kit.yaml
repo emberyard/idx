@@ -1,0 +1,19 @@
+# IDX-1164 K5: the kit's press targets, by testID, on the fixture-only shots build (EXPO_PUBLIC_PHONE_SHOTS=1; the scene server picks the scene).
+# Scene `chat-medium`: Allow opens the confirm sheet (the whole command), Cancel closes it, Allow does not send until the sheet's own button.
+# Run on the Mac with the scene set first:  node apps/mobile/scripts/maestro/scene-server.mjs chat-medium &  then  maestro test apps/mobile/scripts/maestro/k5-kit.yaml
+appId: dev.emberyard.idx.phone
+---
+- assertVisible:
+    id: "allow"
+- assertVisible:
+    id: "deny"
+- tapOn:
+    id: "allow"
+- assertVisible:
+    id: "allow-confirm-send"
+- assertVisible:
+    id: "allow-confirm-cancel"
+- tapOn:
+    id: "allow-confirm-cancel"
+- assertNotVisible:
+    id: "allow-confirm-send"

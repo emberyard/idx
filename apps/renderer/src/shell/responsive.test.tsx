@@ -1,5 +1,6 @@
 import { LAYOUT } from '#config';
-import { act, screen, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ChatView } from '../app/ChatView';
 import { Composer } from '../composer/Composer';
@@ -48,12 +49,13 @@ describe('shell: panel docks or floats by window width', () => {
     expect(screen.getByRole('separator', { name: 'Resize panel' })).toBeInTheDocument();
   });
 
-  it('IDX-1178: a 1440 window floats the panel over the chat with a scrim (680 of chat beside it left no margin)', () => {
+  it('IDX-1183 R2-63: a 1440 window docks the panel beside the chat (the chat is pushed, never covered), no scrim', () => {
     mockMatchMedia(() => true);
     setWindow(1440);
     renderWithIdx(shell, { state: panelOpen });
-    expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveAttribute('data-placement', 'overlay');
-    expect(screen.getByTestId('details-scrim')).toBeInTheDocument();
+    expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveAttribute('data-placement', 'dock');
+    expect(screen.queryByTestId('details-scrim')).toBeNull();
+    expect(screen.getByText('chat').closest('main')).not.toHaveAttribute('hidden');
   });
 
   it('ticket 814: in tiles the sidebar stays docked beside the board, never floating over a tile', () => {
@@ -65,23 +67,26 @@ describe('shell: panel docks or floats by window width', () => {
     expect(col).not.toHaveClass('absolute');
   });
 
-  it('half-screen window: sidebar collapsed, panel still docks while the chat keeps a readable column beside it (ticket 926)', () => {
+  it('IDX-1183 R2-64: under 1200 the panel takes the chat\'s place (the chat stays mounted but hidden), with no resize handle and no scrim', () => {
     mockMatchMedia(() => false);
-    setWindow(1108);
-    renderWithIdx(shell, { state: panelOpen });
-    expect(screen.queryByTestId('sidebar-column')).toBeNull();
-    expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveAttribute('data-placement', 'dock');
-  });
-
-  it('narrower than a readable chat + the panel minimum: the panel floats over the chat (never squeezes it), no resize handle', () => {
-    mockMatchMedia(() => false);
-    setWindow(1099);
+    setWindow(1199);
     renderWithIdx(shell, { state: panelOpen });
     const aside = screen.getByRole('complementary', { name: 'Panel' });
-    expect(aside).toHaveAttribute('data-placement', 'overlay');
-    expect(aside).toHaveClass('absolute');
-    expect(Number.parseFloat(aside.style.width)).toBeGreaterThanOrEqual(LAYOUT.rightPanel.min);
+    expect(aside).toHaveAttribute('data-placement', 'replace');
+    expect(aside).not.toHaveClass('absolute');
+    expect(screen.getByText('chat').closest('main')).toHaveAttribute('hidden');
     expect(screen.queryByRole('separator', { name: 'Resize panel' })).toBeNull();
+    expect(screen.queryByTestId('details-scrim')).toBeNull();
+  });
+  it('IDX-1183 R2-64: the back control in the replacing panel brings the chat back, driven by a real click', async () => {
+    mockMatchMedia(() => false);
+    setWindow(1024);
+    const user = userEvent.setup();
+    const views = { files: <div>files</div>, browser: <div>b</div>, diff: <div>d</div>, terminal: <div>t</div>, details: <div>x</div> };
+    renderWithIdx(<AppShell topBar={<div>top</div>} sidebar={null} main={<div>chat</div>} panel={<RightPanel views={views} />} />, { state: panelOpen });
+    expect(screen.getByText('chat').closest('main')).toHaveAttribute('hidden');
+    await user.click(screen.getByRole('button', { name: 'Chat' }));
+    await waitFor(() => expect(screen.getByText('chat').closest('main')).not.toHaveAttribute('hidden'));
   });
 
   it('a dragged width is kept; the window-scaled default applies only to an undragged panel', () => {

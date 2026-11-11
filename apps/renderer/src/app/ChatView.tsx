@@ -29,7 +29,6 @@ import { WhereRow } from '../newchat/WhereRow';
 import { NewChatHeading } from '../newchat/NewChatHeading';
 import { ChatSuggestions } from '../newchat/ChatSuggestions';
 import { TicketStart } from '../newchat/TicketStart';
-import { AutonomousOffer, showAutonomousOffer } from '../settings/AutonomousOffer';
 import { poppedSession } from '../store/selectors';
 import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatScope';
 import { PoppedOutStub } from '../views/PoppedOutStub';
@@ -233,8 +232,8 @@ export function ChatView() {
       <div ref={composerSlot} data-testid="composer-slot">
         {termDraft ? <TerminalDraftStart /> : agyDraft ? <AntigravityStart /> : <Composer />}
       </div>
+      {/* R2-16: the one-time "Start new chats in Bypass?" offer is gone from this screen; the choice lives in Settings ▸ Trust ▸ New chats start in. */}
       {/* ticket 705 O2: a draft (New chat, or a new chat in a project) suggests a matching recent chat; never in a chat. */}
-      {showAutonomousOffer(home ? 'home' : 'empty-project') && centred && !sessionId && !termDraft && !agyDraft ? <AutonomousOffer /> : null}
       {centred && !sessionId && !termDraft && !agyDraft ? <TicketStart /> : null}
       {centred && !sessionId && !termDraft && !agyDraft ? <ChatSuggestions /> : null}
       <DockFlip target={composerSlot} centred={centred} />

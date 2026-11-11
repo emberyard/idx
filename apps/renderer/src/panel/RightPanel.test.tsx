@@ -5,6 +5,7 @@ import { getPreloadMock } from '../test/preloadMock';
 import { usePanelPopOut } from './panelPopOut';
 import { renderWithIdx } from '../test/render';
 import { RightPanel } from './RightPanel';
+import { AppShell } from '../shell/AppShell';
 
 it('switches tabs and closes', async () => {
   const views = { files: <p>files view</p>, browser: <p>browser view</p>, diff: <p>diff view</p>, terminal: <p>terminal view</p>, details: <p>details view</p> };
@@ -58,4 +59,18 @@ it('the panel menu closes and maximizes the panel too', async () => {
   await user.click(screen.getByRole('button', { name: 'Panel menu' }));
   await user.click(await screen.findByRole('menuitem', { name: /Close panel/ }));
   expect(store.getState().rightPanel.open).toBe(false);
+});
+
+// IDX-1183 UX-39: the Changes tab of a chat with no changes used to fold the whole panel into a 28 px icon rail. It opens like every tab now.
+it('UX-39: clicking Changes in a chat with no changes keeps the panel open on that tab (no rail)', async () => {
+  const views = { files: <p>files view</p>, browser: <p>browser view</p>, diff: <p>No changes in this chat yet</p>, terminal: <p>terminal view</p>, details: <p>details view</p> };
+  const { user, store } = renderWithIdx(
+    <AppShell topBar={<div>top</div>} sidebar={null} main={<div>chat</div>} panel={<RightPanel views={views} />} />,
+    { state: { boot: { status: 'ready' as const, error: null }, activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1' }) }, rightPanel: { open: true, tab: 'files' } } },
+  );
+  await user.click(screen.getByRole('tab', { name: 'Changes' }));
+  expect(store.getState().rightPanel).toMatchObject({ open: true, tab: 'diff' });
+  expect(screen.getByRole('tabpanel')).toHaveTextContent('No changes in this chat yet');
+  expect(screen.queryByTestId('panel-rail')).toBeNull();
+  expect(screen.getByRole('complementary', { name: 'Panel' })).toBeInTheDocument();
 });

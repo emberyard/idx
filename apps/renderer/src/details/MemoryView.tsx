@@ -165,7 +165,7 @@ export function MemoryView({ sessionId, projectId }: { sessionId: string; projec
               <span>{CHAT_MEMORY.copy.kinds[k]}</span>
               <span className="shrink-0 font-normal text-muted-foreground">{list.length}</span>
             </h3>
-            <ul className="flex flex-col divide-y divide-border">
+            <ul className="flex flex-col">
               {list.map((e) => <Line key={e.id} e={e} chatTitle={scope === 'project' ? titles.get(e.sessionId) : undefined} onChanged={reload} />)}
             </ul>
           </section>

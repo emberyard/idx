@@ -1,4 +1,4 @@
-import { ChevronDown, EllipsisVertical, Search } from 'lucide-react';
+import { ChevronDown, Ellipsis, Search } from 'lucide-react';
 import { LAYOUT, SETTINGS_NAV } from '#config';
 import { useEffect, useRef, useState } from 'react';
 import { useNarrowerThan } from '../lib/useElementWidth';
@@ -12,7 +12,8 @@ import { StackContext } from './row/context';
 import { HeadSlotContext } from './pages/headSlot';
 import { useRevealOnPage } from './reveal';
 import { pageLabel, PAGE_LIST } from './settingsIndex';
-import { SettingsSearch } from './SettingsSearch';
+import { SettingsSearch, SettingsSearchResults } from './SettingsSearch';
+import { useSettingsSearch } from './searchStore';
 import { useSettingsReset } from './SettingsReset';
 
 /** Is the keyboard in a place that owns Esc itself (a text field, a menu, a dialog)? */
@@ -25,16 +26,15 @@ const isTyping = (t: EventTarget | null): boolean => t instanceof HTMLElement &&
 function TopNav({ section }: { section: string }) {
   const actions = useActions();
   const [searching, setSearching] = useState(false);
-  const [query, setQuery] = useState('');
   return (
     <div data-testid="settings-top-nav" className="flex flex-col gap-2">
       <div className="flex items-center gap-2">
         <DropdownMenu label={SETTINGS_NAV.copy.topNavLabel} align="start"
           entries={PAGE_LIST.map((p) => ({ kind: 'item' as const, id: p.id, label: p.label, checked: p.id === section, onSelect: () => actions.openSettings(p.id) }))}
           trigger={(p) => <Button {...p} variant="secondary" size="sm" aria-label={`${SETTINGS_NAV.copy.topNavLabel}: ${pageLabel(section as never)}`} className="min-w-40 justify-between">{pageLabel(section as never)}<span aria-hidden>▾</span></Button>} />
-        <IconButton label={SETTINGS_NAV.copy.searchOpen} size="sm" variant="quiet" aria-pressed={searching} onClick={() => { setSearching(!searching); setQuery(''); }}><Search aria-hidden /></IconButton>
+        <IconButton label={SETTINGS_NAV.copy.searchOpen} size="sm" variant="quiet" aria-pressed={searching} onClick={() => { setSearching(!searching); useSettingsSearch.getState().clear(); }}><Search aria-hidden /></IconButton>
       </div>
-      {searching ? <KitCard size="sm" className="p-2"><SettingsSearch query={query} onQuery={setQuery} autoFocus /></KitCard> : null}
+      {searching ? <KitCard size="sm" className="p-2"><SettingsSearch autoFocus /></KitCard> : null}
     </div>
   );
 }
@@ -47,7 +47,7 @@ function PageMenu({ section, title }: { section: string; title: string }) {
     <>
       <DropdownMenu label={SETTINGS_NAV.copy.pageMenu} align="end"
         entries={[{ kind: 'item', id: 'reset-page', label: SETTINGS_NAV.copy.resetPage, onSelect: reset.open }]}
-        trigger={(p) => <IconButton {...p} label={SETTINGS_NAV.copy.pageMenu} size="sm" variant="quiet" data-testid="settings-reset"><EllipsisVertical aria-hidden /></IconButton>} />
+        trigger={(p) => <IconButton {...p} label={SETTINGS_NAV.copy.pageMenu} size="sm" variant="quiet" data-testid="settings-reset"><Ellipsis aria-hidden /></IconButton>} />
       {reset.dialog}
     </>
   );
@@ -67,6 +67,7 @@ export function SettingsView() {
   const outer = useRef<HTMLDivElement>(null);
   const [headSlot, setHeadSlot] = useState<HTMLElement | null>(null);
   const stack = useNarrowerThan(page, LAYOUT.settingsSplitMinWidth);
+  const listing = useSettingsSearch((s) => s.query.trim().length > 0 && !s.picked);
   const { width } = useWindowSize();
   const topNav = width < LAYOUT.settingsTopNavBelow;
   useRevealOnPage(page, outer, section);
@@ -86,20 +87,24 @@ export function SettingsView() {
       <div ref={page} data-settings-layout={stack ? 'stack' : 'split'} data-testid="settings-column" style={{ maxWidth: LAYOUT.settingsColumnWidth }}
         className={cn('mx-auto flex w-full flex-col gap-8 pt-8 pb-12')}>
         {topNav ? <TopNav section={section} /> : null}
-        <div className="flex items-center justify-between gap-2">
-          <h1 className="page-title">{title}</h1>
-          <div className="flex items-center gap-2">
-            <div ref={setHeadSlot} data-testid="settings-head-actions" className="flex items-center gap-2" />
-            <PageMenu section={section} title={title} />
-          </div>
-        </div>
-        <PageContext.Provider value={section}>
-          <StackContext.Provider value={stack}>
-            <HeadSlotContext.Provider value={headSlot}>
-              <HostSettingsProvider><Body /></HostSettingsProvider>
-            </HeadSlotContext.Provider>
-          </StackContext.Provider>
-        </PageContext.Provider>
+        {listing ? <SettingsSearchResults /> : (
+          <>
+            <div className="flex items-center justify-between gap-2">
+              <h1 className="page-title">{title}</h1>
+              <div className="flex items-center gap-2">
+                <div ref={setHeadSlot} data-testid="settings-head-actions" className="flex items-center gap-2" />
+                <PageMenu section={section} title={title} />
+              </div>
+            </div>
+            <PageContext.Provider value={section}>
+              <StackContext.Provider value={stack}>
+                <HeadSlotContext.Provider value={headSlot}>
+                  <HostSettingsProvider><Body /></HostSettingsProvider>
+                </HeadSlotContext.Provider>
+              </StackContext.Provider>
+            </PageContext.Provider>
+          </>
+        )}
       </div>
     </div>
   );

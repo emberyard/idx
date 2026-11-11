@@ -16,6 +16,8 @@ describe('Settings ▸ Gemini CLI path (Gemini parity)', () => {
         : { found: true, path: saved, source: 'setting', version: '0.63.0', auth: 'google-login', agyFound: false, tried: [] }),
     });
     const { user } = renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: 'profiles' } });
+    await screen.findByRole('textbox', { name: 'Gemini CLI path' });
+    await user.click((await screen.findAllByRole('button', { name: 'Details' }))[0]!); // IDX-1183 r2: the status line is behind Details
     expect(await screen.findByText(/Gemini CLI 0\.63\.0 at \/opt\/homebrew\/bin\/gemini \(from your shell PATH\) · Google sign-in/)).toBeInTheDocument();
     const field = screen.getByRole('textbox', { name: 'Gemini CLI path' });
     await user.click(screen.getByRole('button', { name: 'Gemini CLI: more' }));

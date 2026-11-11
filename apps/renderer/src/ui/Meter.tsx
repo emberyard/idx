@@ -34,6 +34,8 @@ export interface MeterProps {
   /** ticket 1164 (K3): a `data-testid` on the meter element (pages and live checks address their meters by it). */
   testId?: string;
 }
+/** ticket 1164 (K6): contract props (`KIT.Meter.props`), typed against `MeterProps`. */
+export const METER_PROPS = ['testId'] as const satisfies readonly (keyof MeterProps)[];
 export function Meter({ variant = 'bar', value, label, valueText, className, testId }: MeterProps) {
   const state = meterState(value);
   const v = value === null ? null : clamp(value);

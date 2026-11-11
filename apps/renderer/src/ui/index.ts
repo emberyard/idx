@@ -2,6 +2,7 @@ export * from './Button';
 export * from './Input';
 export * from './Kbd';
 export * from './Check';
+export * from './Radio';
 export * from './Switch';
 export * from './Badge';
 export * from './Skeleton';

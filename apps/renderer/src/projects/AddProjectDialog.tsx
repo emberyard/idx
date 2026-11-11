@@ -21,8 +21,8 @@ export function AddProjectDialog({ open, onClose }: { open: boolean; onClose(): 
           </Tooltip>
           <p className="text-sm text-muted-foreground">{D.drop}</p>
         </div>
-        <h3 className="section-title">{D.found}</h3>
-        <Card padded={false} className="flex max-h-[50vh] min-h-48 flex-col overflow-hidden">
+        <h3 className="group-label text-muted-foreground">{D.found}</h3>
+        <Card padded={false} className="flex max-h-[50vh] flex-col overflow-hidden">
           <FoundFoldersPanel compact />
         </Card>
       </div>

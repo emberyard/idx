@@ -81,7 +81,8 @@ describe('Activity page: limits (ticket 1165)', () => {
     expect(screen.getByTestId('activity-page')).toBeInTheDocument();
     await waitFor(() => expect(cards().map((c) => c.dataset.account)).toEqual(['work', 'max', 'light', 'api']));
     expect(cards().map((c) => c.dataset.state)).toEqual(['reached', 'near', 'ok', 'ok']);
-    expect(screen.getByTestId('activity-no-limit')).toHaveTextContent('Gemini does not report plan limits.');
+    // IDX-1183 r2: the sentence about CLIs that do not report limits is gone.
+    expect(screen.queryByTestId('activity-no-limit')).toBeNull();
   });
   it('a reached card says Limit reached with the time left, names the chats it paused, and the 91% card says Near limit', async () => {
     renderWithIdx(<ActivityPage />, { client: host(), state });
@@ -192,7 +193,8 @@ describe('Activity page: cost (ticket 1165)', () => {
   });
   it('empty, recording off and a failing call each say so inside their own region; the others stay', async () => {
     const empty = renderWithIdx(<ActivityPage />, { client: host({ 'usage.activity': () => result({ rows: [], rowCount: 0, totals: totals({ turns: 0, chats: 0, costCliUsd: null, out: null, durationMs: null }), previous: null, days: [], coverage: { rows: 0, since: null, imported: 0 } }) }), state });
-    expect(await screen.findByTestId('activity-cost-empty')).toHaveTextContent(C.cost.empty);
+    // IDX-1183 r2: an empty Cost card is not drawn.
+    await waitFor(() => expect(screen.queryByTestId('activity-cost')).toBeNull());
     empty.unmount();
     const off = renderWithIdx(<ActivityPage />, { client: host({ 'usage.status': () => ({ enabled: false, rows: 0, since: null }) }), state });
     expect(await screen.findByTestId('activity-ledger-off')).toHaveTextContent(C.cost.recordingOff);
@@ -230,12 +232,13 @@ describe('Activity page: scheduled and time (ticket 1165)', () => {
   });
   it('no tasks: one plain line', async () => {
     renderWithIdx(<ActivityPage />, { client: host({ 'schedule.list': () => ({ items: [] }) }), state });
-    expect(await screen.findByTestId('activity-scheduled-none')).toHaveTextContent(C.scheduled.none);
+    await waitFor(() => expect(screen.queryByTestId('activity-scheduled')).toBeNull());
   });
   it('time: tiles for the range, lanes, and totals of a group table equal its rows', async () => {
     const { user } = renderWithIdx(<ActivityPage />, { client: host(), state });
     const tile = await waitFor(() => { const e = document.querySelector('[data-time-tile=focus]'); if (!e) throw new Error('none'); return e as HTMLElement; });
     expect(tile.textContent).toContain('1h 0m');
+    await user.click((await screen.findAllByRole('button', { name: 'Details' }))[0]!);
     await user.click(screen.getByRole('button', { name: /By project/ }));
     const table = await screen.findByTestId('activity-time-projects');
     expect(table.querySelector('[data-total=focus]')).toHaveTextContent('1h 0m');
@@ -263,6 +266,7 @@ describe('keys that live on Activity (ticket 1165, section 8)', () => {
   it('usageCredit and trackerBaseUrl each have exactly one control here, and the Time folds open', async () => {
     const { user } = renderWithIdx(<ActivityPage />, { client: host(), state });
     await screen.findAllByTestId('activity-limit-card');
+    await user.click((await screen.findAllByRole('button', { name: 'Details' }))[0]!);
     await user.click(await screen.findByRole('button', { name: C.time.worklog }));
     await waitFor(() => expect(document.querySelectorAll('[data-setting-key="trackerBaseUrl"]')).toHaveLength(1));
     expect(document.querySelectorAll('[data-setting-key="usageCredit"]')).toHaveLength(1);

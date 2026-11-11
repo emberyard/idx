@@ -249,3 +249,22 @@ it('IDX-631: a project row shows no folder path unless two projects share its na
   await user.keyboard('code/deep');
   expect(screen.getAllByRole('option')[0]).toHaveTextContent('zeta');
 });
+
+// IDX-1183 UX-26: ⌘P is the switcher: titled for what it does, the project in front and its chats first, then by last use (it listed another project's newer chat first).
+it('UX-26: the switcher is titled "Switch project or chat" and lists the front project\'s chats before a newer chat of another project', () => {
+  renderWithIdx(<CommandPalette />, { state: {
+    ...state, paletteScope: 'switch' as const,
+    sessions: {
+      s1: makeSession({ id: 's1', projectId: 'p2', title: 'Newest in blog', lastEventAt: 9000, lastActivityAt: 9000 }),
+      s2: makeSession({ id: 's2', projectId: 'p1', title: 'Older in idx', lastEventAt: 100, lastActivityAt: 100 }),
+    },
+  } });
+  expect(screen.getByRole('dialog', { name: 'Switch project or chat' })).toBeInTheDocument();
+  const chats = within(screen.getByRole('listbox')).getAllByRole('option').map((o) => o.textContent ?? '').filter((t) => /Newest in blog|Older in idx/.test(t));
+  expect(chats[0]).toContain('Older in idx');
+  expect(chats[1]).toContain('Newest in blog');
+});
+it('UX-26: ⌘K keeps the title "Command palette" (commands live there)', () => {
+  renderWithIdx(<CommandPalette />, { state });
+  expect(screen.getByRole('dialog', { name: 'Command palette' })).toBeInTheDocument();
+});

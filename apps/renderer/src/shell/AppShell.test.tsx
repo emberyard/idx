@@ -1,9 +1,15 @@
-import { screen } from '@testing-library/react';
-import { expect, it } from 'vitest';
+import { act as rtlAct, screen } from '@testing-library/react';
+import { beforeEach, expect, it } from 'vitest';
 import { mockMatchMedia } from '../test/media';
 import { renderWithIdx } from '../test/render';
 import { AppShell } from './AppShell';
 import { TopBar } from './TopBar';
+
+// ticket 1183: the panel sits beside the chat from 1200 px (jsdom's own 1024 would make it replace the chat); these cases are about the docked layout.
+beforeEach(() => {
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
+  rtlAct(() => { window.dispatchEvent(new Event('resize')); });
+});
 
 const ui = (
   <AppShell

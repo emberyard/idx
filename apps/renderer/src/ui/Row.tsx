@@ -19,6 +19,8 @@ export type RowSize = (typeof ROW_SIZES)[number];
 export const ROW_SIZE_TOKENS = { sm: 'control-sm', md: 'control', lg: 5 * 2 } as const satisfies Record<RowSize, string | number>;
 const heights: Record<RowSize, string> = { sm: 'min-h-control-sm', md: 'min-h-control', lg: 'min-h-10' };
 
+/** ticket 1164 (K6): the props beyond variant and size that belong to the contract (`KIT.Row.props`); typed against `RowProps`, so a rename fails the build. */
+export const ROW_PROPS = ['rootProps', 'rootRef', 'children', 'titleFull', 'titleData'] as const satisfies readonly (keyof RowProps)[];
 export interface RowProps {
   variant?: RowVariant;
   size?: RowSize;

@@ -24,21 +24,31 @@ const host = (o: { claude?: unknown; grok?: unknown } = {}) => createFakeHost({
 beforeEach(() => { usePrefs.getState().update({ firstRunSeen: false, newChatCli: 'last' }); labOn(true); });
 
 describe('ticket 517: first-run setup card', () => {
-  it('shows each CLI state, lists only ready CLIs as a default and never signs in or installs', async () => {
+  it('lists the CLIs that are installed, keeps the missing ones behind "Add another CLI" with a copy button, and never signs in or installs', async () => {
     const { client, user } = renderWithIdx(<FirstRunSetup />, { client: host(), state: ready });
     const dlg = await screen.findByRole('dialog');
     await waitFor(() => expect(within(dlg).getByText(FIRST_RUN.copy.state['ok']!)).toBeTruthy());
     expect(dlg.querySelector('[data-cli="claude"]')?.getAttribute('data-state')).toBe('ok');
-    expect(dlg.querySelector('[data-cli="grok"]')?.getAttribute('data-state')).toBe('missing');
-    expect(within(dlg).queryByRole('radio', { name: 'Grok' })).toBeNull();
-    await user.click(within(dlg).getByRole('radio', { name: 'Claude' }));
-    expect(usePrefs.getState().newChatCli).toBe('claude');
+    // IDX-1183 UX-01: an uninstalled CLI is not in the list above; it waits behind one row and says "Not installed".
+    expect(dlg.querySelector('[data-cli="grok"]')).toBeNull();
+    expect(dlg.querySelector('[data-install-command]')).toBeNull();
+    // one ready CLI = nothing to choose
+    expect(within(dlg).queryByRole('radiogroup')).toBeNull();
     expect(client.calls.map((c) => c.method).filter((m) => !m.endsWith('.check'))).toEqual([]);
+    await user.click(within(dlg).getByRole('button', { name: /^Add another CLI/ }));
+    expect(dlg.querySelector('[data-cli="grok"]')?.getAttribute('data-state')).toBe('missing');
+    expect(dlg.querySelector('[data-cli="grok"]')).toHaveTextContent(FIRST_RUN.copy.state['missing']!);
     // ticket 925: a missing CLI shows its install command to copy (never run); Antigravity has none verified, so it gets none.
     expect(dlg.querySelector('[data-cli="grok"] [data-install-command]')).toHaveTextContent(FIRST_RUN.install.grok!);
     expect(dlg.querySelector('[data-cli="gemini"] [data-install-command]')).toHaveTextContent(FIRST_RUN.install.gemini!);
     expect(dlg.querySelector('[data-cli="antigravity"] [data-install-command]')).toBeNull();
-    expect(dlg.querySelector('[data-cli="claude"] [data-install-command]')).toBeNull();
+    expect(dlg.querySelector('[data-cli="antigravity"]')).toHaveTextContent(FIRST_RUN.copy.installYourself);
+    // UX-02: the button is an icon named "Copy: <CLI>"; after the click it says "Copied" in place, no toast.
+    const copyGrok = within(dlg).getByRole('button', { name: `${FIRST_RUN.copy.copy}: Grok` });
+    await user.click(copyGrok);
+    await waitFor(() => expect(within(dlg).getByRole('button', { name: `${FIRST_RUN.copy.copied}: Grok` })).toBeTruthy());
+    expect(await navigator.clipboard.readText()).toBe(FIRST_RUN.install.grok);
+    expect(screen.queryByText('Install command copied')).toBeNull();
     // ticket 925: the last step is a first project: the main button closes the card and opens the folder picker.
     expect(within(dlg).queryByRole('button', { name: 'Done' })).toBeNull();
     await user.click(within(dlg).getByRole('button', { name: FIRST_RUN.copy.openFolder }));
@@ -46,11 +56,19 @@ describe('ticket 517: first-run setup card', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(pm().pickFolder).toHaveBeenCalledTimes(1);
   });
+  it('with two ready CLIs it offers which one new chats start with', async () => {
+    const { user } = renderWithIdx(<FirstRunSetup />, { client: host({ grok: { found: true, version: '1.0.0', auth: 'cli', tried: [] } }), state: ready });
+    const dlg = await screen.findByRole('dialog');
+    await user.click(await within(dlg).findByRole('radio', { name: 'Grok' }));
+    expect(usePrefs.getState().newChatCli).toBe('grok');
+  });
   it('with no CLI ready it says so, offers no default and can be skipped', async () => {
     const { user } = renderWithIdx(<FirstRunSetup />, { client: host({ claude: { found: false, tried: [] } }), state: ready });
     const dlg = await screen.findByRole('dialog');
     await waitFor(() => expect(dlg.querySelector('[data-none-ready]')).not.toBeNull());
     expect(within(dlg).queryByRole('radiogroup')).toBeNull();
+    // nothing installed: the install commands are open already (no dead end), the first one being Claude's
+    expect(dlg.querySelector('[data-cli="claude"] [data-install-command]')).toHaveTextContent(FIRST_RUN.install.claude!);
     await user.click(within(dlg).getByRole('button', { name: FIRST_RUN.copy.skip }));
     expect(usePrefs.getState().firstRunSeen).toBe(true);
     expect(usePrefs.getState().newChatCli).toBe('last');
@@ -60,6 +78,7 @@ describe('ticket 517: first-run setup card', () => {
     const dlg = await screen.findByRole('dialog');
     await waitFor(() => expect(dlg.querySelector('[data-cli="claude"]')?.getAttribute('data-state')).toBe('signed-out'));
     expect(within(dlg).queryByRole('radio', { name: 'Claude' })).toBeNull();
+    expect(dlg.querySelector('[data-cli="claude"]')).toHaveTextContent(FIRST_RUN.copy.nextStep['signed-out']!);
   });
   it('still runs when a stored switch is off, and stays away after it was shown, before boot, and on an existing install', () => {
     labOn(false);

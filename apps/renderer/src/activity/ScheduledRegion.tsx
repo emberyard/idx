@@ -84,13 +84,14 @@ export function ScheduledRegion({ nonce }: { nonce: number }) {
       () => toast({ title: 'Could not ask the CLI to cancel', tone: 'error' }),
     );
   };
+  if (data.status !== 'loading' && !failed && items.length === 0) return null;
   return (
-    <Region id="activity-scheduled" title={<>{C.title} <span className="font-normal text-muted-foreground tabular-nums">{C.count(items.length)}</span></>}>
+    <Region id="activity-scheduled" title={<>{C.title} <span className="ml-1.5 type-meta font-normal text-muted-foreground tabular-nums">{C.count(items.length)}</span></>}>
       {data.status === 'loading' && !data.data ? <p className="type-ui text-muted-foreground" aria-busy>{USAGE_ACTIVITY.copy.loading}</p> : items.length === 0 ? (
         <p className="type-ui text-muted-foreground" data-testid="activity-scheduled-none">{C.none}</p>
       ) : (
         <Card>
-          <ul className="divide-y divide-border">
+          <ul>
             {items.map((i) => <Row key={`${i.sessionId}:${i.job.key}`} item={i} session={sessions[i.sessionId]} project={projects[i.projectId]} now={now} onCancel={cancel} />)}
           </ul>
         </Card>

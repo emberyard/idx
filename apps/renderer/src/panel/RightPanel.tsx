@@ -1,5 +1,5 @@
 import { REVIEW } from '@idx/protocol/config-review';
-import { Ellipsis, FileDiff, FolderTree, Globe, Info, Maximize2, Minimize2, PictureInPicture2, SquareTerminal, X } from 'lucide-react';
+import { ArrowLeft, Ellipsis, FileDiff, FolderTree, Globe, Info, Maximize2, Minimize2, PictureInPicture2, SquareTerminal, X } from 'lucide-react';
 import { poppedElsewhere, selectActiveSessionId } from '../store/selectors';
 import { ACTION_COPY, DETAILS, keysFor, LAYOUT, PANEL_MENU } from '#config';
 import { usePanelPopOut, useRegisterPopOut } from './panelPopOut';
@@ -7,7 +7,8 @@ import { type ReactNode, useRef } from 'react';
 import { useElementWidth } from '../lib/useElementWidth';
 import type { PanelTab } from '../host/rpc';
 import { useActions, useIdx } from '../store/context';
-import { IconButton, Tabs, Tooltip } from '../ui';
+import { useShell } from '../shell/AppShell';
+import { Button, IconButton, Tabs, Tooltip } from '../ui';
 import { DropdownMenu, type MenuEntry } from '../ui/DropdownMenu';
 import { menuModel } from '../ui/menuModel';
 
@@ -27,6 +28,7 @@ export function RightPanel({ views }: { views: Record<PanelTab, ReactNode> }) {
   const projectId = useIdx((s) => s.activeProjectId);
   const sessionId = useIdx(selectActiveSessionId);
   const diffPopped = useIdx((s) => (s.activeProjectId ? poppedElsewhere(s, { kind: 'diff', projectId: s.activeProjectId, ref: {} }) !== null : false));
+  const { panelReplaces } = useShell();
   const header = useRef<HTMLDivElement>(null);
   // a narrow panel steps down instead of clipping the last label off its edge: every label, then the selected tab's only
   // (ticket 218), then icons only. The thresholds count the buttons on the right (the Diff tab has one more).
@@ -44,17 +46,21 @@ export function RightPanel({ views }: { views: Record<PanelTab, ReactNode> }) {
     <>
       {/* ticket 59: the same row height as the chat header beside it, so the two hairlines line up across the window. */}
       <div ref={header} data-icon-tabs={iconOnly === true || undefined} className="flex h-row-slim shrink-0 items-center gap-2 border-b border-border px-3">
+        {/* R2-64: the window is too narrow for chat and panel side by side, so the panel took the chat's place; this is the way back (same as Close, named for where it goes). */}
+        {panelReplaces && !maximized ? <Button size="sm" variant="quiet" data-panel-back onClick={() => actions.closePanel()}><ArrowLeft aria-hidden />{PANEL_MENU.backToChat}</Button> : null}
         <Tabs label="Panel" variant="underline" idBase="panel" items={TABS} value={tab} iconOnly={iconOnly} onValueChange={(t) => actions.openPanel(t)} />
         {/* ticket 565: Pop out lives in this menu, never as a header button (a stray click opened a window). The menu sits right after the
             tabs, far from Maximize / Close; the spot Pop out had beside them stays empty, so nothing new moves under the pointer. */}
         <DropdownMenu label={PANEL_MENU.label} entries={menu} openOn="first" descriptions="tooltip"
           trigger={(p) => <Tooltip label={PANEL_MENU.label}><IconButton {...p} label={PANEL_MENU.label} size="sm" variant="quiet" data-panel-menu><Ellipsis /></IconButton></Tooltip>} />
         <div className="flex-1" />
-        <Tooltip label={maximized ? PANEL_MENU.restore : PANEL_MENU.maximize} keys={keysFor('panel.maximize')}>
-          <IconButton label={maximized ? PANEL_MENU.restore : PANEL_MENU.maximize} size="sm" variant="quiet" onClick={() => actions.toggleMaximizePanel()}>
-            {maximized ? <Minimize2 /> : <Maximize2 />}
-          </IconButton>
-        </Tooltip>
+        {panelReplaces && !maximized ? null : (
+          <Tooltip label={maximized ? PANEL_MENU.restore : PANEL_MENU.maximize} keys={keysFor('panel.maximize')}>
+            <IconButton label={maximized ? PANEL_MENU.restore : PANEL_MENU.maximize} size="sm" variant="quiet" onClick={() => actions.toggleMaximizePanel()}>
+              {maximized ? <Minimize2 /> : <Maximize2 />}
+            </IconButton>
+          </Tooltip>
+        )}
         <Tooltip label={PANEL_MENU.close} keys={keysFor('panel.toggle')}>
           <IconButton label={PANEL_MENU.close} size="sm" variant="quiet" onClick={() => actions.closePanel()}><X /></IconButton>
         </Tooltip>

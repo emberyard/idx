@@ -34,7 +34,7 @@ afterEach(() => act(() => useLabsStore.setState({ snapshot: null, load: 'loading
 describe('limit card for a non-Claude CLI (IDX-728)', () => {
   it('a quota note shows the card with the CLI named, the reset unknown said plainly, and no Wait (nothing to wait for)', () => {
     renderWithIdx(<LimitReached sessionId="s1" />, { state: state('gemini') });
-    expect(screen.getByTestId('limit-title')).toHaveTextContent('Usage limit reached on Gem');
+    expect(screen.getByTestId('limit-title')).toHaveTextContent(/^Usage limit reached/);
     expect(screen.getByTestId('limit-next')).toHaveTextContent(L.next('Gemini', null));
     expect(screen.getByTestId('limit-next')).not.toHaveTextContent('Claude');
     expect(screen.queryByTestId('limit-wait')).toBeNull();

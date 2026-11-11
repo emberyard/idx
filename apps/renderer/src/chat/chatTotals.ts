@@ -65,7 +65,8 @@ export function chatTotals(messages: readonly Message[], now: number): ChatTotal
       t.turns += 1;
       t.inputTokens += p.inputTokens;
       t.outputTokens += p.outputTokens;
-      if (p.costUsd > 0) { t.costUsd += p.costUsd; t.reported = true; continue; }
+      // ticket 1167: null = the CLI reported no cost (Codex never does): it is unknown, never 0. It is priced from the table only when the model has a row, else counted in `unpriced` (left out, and said so).
+      if (p.costUsd !== null && p.costUsd > 0) { t.costUsd += p.costUsd; t.reported = true; continue; }
       const e = estimateUsd(p, now);
       if (e) { t.costUsd += e.usd; t.estimated = true; t.pricedAs = e.name; } else { t.unpriced += 1; t.unpricedModel = p.model; }
     }

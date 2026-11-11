@@ -5,7 +5,8 @@ import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { loadCards } from '../net';
 import { go, useApp } from '../store';
 import { SPACE, useTheme } from '../theme';
-import { EmptyState, Group, LargeHeader, Row, Screen, SearchField, SectionTitle, ago, useCompactHeader } from '../ui';
+import { Group, LargeHeader, Screen, SectionTitle, ago, useCompactHeader } from '../ui';
+import { EmptyState, Row, SearchField } from '../kit';
 
 const P = PHONE_V2.copy.projects;
 

@@ -3,7 +3,6 @@ import { act, fireEvent, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Message, Part } from '../host/rpc';
 import { Transcript } from '../chat/Transcript';
-import { detailsPlacement, drawerWidth } from '../shell/layout';
 import { makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { usePrefs } from '../theme/prefs';
@@ -57,16 +56,6 @@ describe('ticket 257: the per-chat Details store (references only)', () => {
 });
 
 describe('ticket 259: where Details goes', () => {
-  it('docks beside the chat from 1100 px when the chat keeps its width; below that, or with a wide sidebar, it is a drawer', () => {
-    expect(detailsPlacement(1100, 256)).toBe('dock');
-    expect(detailsPlacement(1099, 0)).toBe('drawer');
-    expect(detailsPlacement(1100, 420)).toBe('drawer');
-    expect(detailsPlacement(2560, 300)).toBe('dock');
-  });
-  it('a drawer is never narrower than the Details minimum and always leaves a strip of chat to click', () => {
-    expect(drawerWidth(300, 720)).toBe(DETAILS.panelMinWidth);
-    expect(drawerWidth(2000, 720)).toBeLessThan(720);
-  });
   it('the keys are bare, so no chord collides', () => {
     for (const id of ['details.open', 'details.next', 'details.prev', 'details.closeItem', 'details.dismiss'] as const) expect(shortcutCollisions(id)).toEqual([]);
   });

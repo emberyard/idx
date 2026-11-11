@@ -1,0 +1,6 @@
+{
+  "headline": "The shared parts now include a radio button, and every shared part is documented and shown on the kit page.",
+  "behind": [
+    "A radio with a named group replaces the browser's blue disc where it is used: arrow keys move and choose, and a screen reader names the group. The older parts added during the kit work now have entries in the contract."
+  ]
+}
