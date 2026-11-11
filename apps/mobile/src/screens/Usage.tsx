@@ -1,22 +1,15 @@
 import { useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { usageView, type Connection, type UsageAccountView, type UsageState } from '@idx/phone-core';
+import { usageResetLine, usageUsedLine, usageView, type Connection, type UsageState } from '@idx/phone-core';
 import { PHONE_USAGE } from '@idx/protocol/config';
-import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { loadUsage } from '../net';
 import { back, useApp } from '../store';
-import { HAIRLINE, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
-import { Bar, Group, Screen, SectionTitle, ago, s } from '../ui';
+import { HAIRLINE, SPACE, TYPE, useTheme } from '../theme';
+import { Bar, Group, Screen, SectionTitle, ago } from '../ui';
 import { EmptyState, Meter, T } from '../kit';
 
 
 const C = PHONE_USAGE.copy;
-
-/** One verdict per account with the number that drives it: the fullest window's share left (windows come fullest first). */
-export function verdict(a: UsageAccountView): string {
-  const w = a.windows.find((x) => x.percent !== null);
-  return w && w.percent !== null && a.state !== 'unknown' ? PHONE_NATIVE.usage.verdict(C.state[a.state], Math.max(0, 100 - w.percent), w.label) : C.state[a.state];
-}
 
 /**
  * IDX-747 P6 (lab D): what each account last reported, as one calm glance. A window with no figure says "Unknown" and draws no bar
@@ -50,23 +43,22 @@ export function UsageScreen({ conn }: { conn?: Connection }) {
                   <View key={`${a.label}:${i}`} testID={`usage-account-${i}`}>
                     <SectionTitle title={a.label} />
                     <Group>
-                      <View style={st.state}>
-                        <T style={[TYPE.subhead, SEMIBOLD, s.grow, { color: tone(a.state, a.windows.find((x) => x.percent !== null)?.percent ?? null) }]} testID={`usage-state-${i}`}>{verdict(a)}</T>
-                        {/* No report time is not news: the state word stands alone (it used to sit next to a second "Unknown"). */}
-                        {a.reportedAt === null ? null : <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{C.reported(ago(a.reportedAt))}</T>}
-                      </View>
-                      {a.windows.length === 0 ? <T style={[TYPE.footnote, st.pad, { color: c['muted-foreground'] }]} testID={`usage-unknown-${i}`}>{a.provider === 'claude' ? C.unknownHint : C.notReported}</T> : a.windows.map((w) => (
+                      {a.reportedAt === null ? null : <T style={[TYPE.footnote, st.pad, { color: c['muted-foreground'] }]}>{C.reported(ago(a.reportedAt))}</T>}
+                      {a.windows.length === 0 ? <T style={[TYPE.footnote, st.pad, { color: c['muted-foreground'] }]} testID={`usage-unknown-${i}`}>{a.provider === 'claude' ? C.unknownHint : C.notReported}</T> : a.windows.map((w) => {
+                        const reset = usageResetLine(w.resetsAt);
+                        return (
                         <View key={w.id} style={[st.win, { borderTopWidth: HAIRLINE, borderTopColor: c.separator }]} testID={`usage-window-${i}-${w.id}`}>
                           <View style={st.line}>
                             <T style={[TYPE.body, st.grow, { color: c.foreground }]}>{w.label}</T>
-                            <T style={[TYPE.body, { color: tone(w.state, w.percent) }]}>{w.percent === null ? C.unknown : C.left(Math.max(0, 100 - w.percent))}{w.state === 'near' || w.state === 'limited' ? ` · ${C.state[w.state]}` : ''}</T>
+                            <T style={[TYPE.body, TYPE.num, { color: tone(w.state, w.percent) }]}>{usageUsedLine(w.percent)}{w.state === 'near' || w.state === 'limited' ? ` · ${C.state[w.state]}` : ''}</T>
                           </View>
                           {w.percent !== null ? (
                             <Meter percent={w.percent} tone={full(w.state, w.percent) ? 'reached' : w.state === 'limited' || w.state === 'near' ? 'near' : 'ok'} testID={`usage-meter-${i}-${w.id}`} label={w.label} />
                           ) : null}
-                          {w.resetsAt !== null ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{C.resets(new Date(w.resetsAt).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }))}</T> : null}
+                          {reset ? <T style={[TYPE.footnote, TYPE.num, { color: c['muted-foreground'] }]} testID={`usage-reset-${i}-${w.id}`}>{reset}</T> : null}
                         </View>
-                      ))}
+                        );
+                      })}
                     </Group>
                   </View>
                 ))}

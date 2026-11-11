@@ -5,7 +5,7 @@ import type { Session } from '@idx/protocol/schemas';
 import type { BypassFacts } from '@idx/protocol/config';
 import { s } from '../ui';
 import { Chip, Button, T } from '../kit';
-import { RADIUS, SPACE, TYPE, useTheme } from '../theme';
+import { SPACE, TYPE, useTheme } from '../theme';
 import { Sheet } from './Sheet';
 
 const C = PHONE_CHAT_V2.copy;
@@ -15,11 +15,14 @@ const C = PHONE_CHAT_V2.copy;
  * `session.setModel` is not a phone call). Mode uses the same call and the same Bypass confirmation as the web phone app; Auto and
  * Don't ask are not offered.
  */
-export function SettingsSheet({ visible, onClose, session, safety, working, onMode, onStop, onContinue, error, modelName }: {
-  visible: boolean; onClose: () => void; session: Session | undefined; safety: BypassFacts; working: boolean;
-  onMode: (mode: PermissionModeId, confirmBypass: boolean) => void; onStop: () => void; onContinue: () => void; error: string | null;
-  /** The human name from the Mac's model list. Absent = the id the session stored. */
+export function SettingsSheet({ visible, onClose, session, safety, onMode, onModel, error, modelName, models = [] }: {
+  visible: boolean; onClose: () => void; session: Session | undefined; safety: BypassFacts;
+  onMode: (mode: PermissionModeId, confirmBypass: boolean) => void;
+  /** Present when the Mac lists models (`session.setModel`). Absent = the name is plain text. */
+  onModel?: (model: string) => void;
+  error: string | null;
   modelName?: string;
+  models?: ReadonlyArray<{ id: string; label: string }>;
 }) {
   const { c } = useTheme();
   const [confirming, setConfirming] = useState(false);
@@ -47,10 +50,15 @@ export function SettingsSheet({ visible, onClose, session, safety, working, onMo
       ) : (
         <>
           <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{C.model}</T>
-          <View style={[st.model, { backgroundColor: c.card }]} testID="sheet-model">
-            <T style={[TYPE.body, { color: c.foreground }]}>{modelName ?? session?.model ?? C.modelUnknown}</T>
-          </View>
-          <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{C.modelNote}</T>
+          {onModel && models.length > 0 ? (
+            <View style={st.chips} testID="sheet-model">
+              {models.map((m) => (
+                <Chip key={m.id} label={m.label} on={m.label === modelName || m.id === session?.model} onPress={() => onModel(m.id)} testID={`sheet-model-${m.id}`} />
+              ))}
+            </View>
+          ) : (
+            <T style={[TYPE.body, { color: c.foreground }]} testID="sheet-model">{modelName ?? session?.model ?? C.modelUnknown}</T>
+          )}
           <T style={[TYPE.footnote, st.heading, { color: c['muted-foreground'] }]}>{C.modeHeading}</T>
           <View style={st.chips}>
             {PERMISSION_MODES.filter((m) => (PHONE_REMOTE.modes as readonly string[]).includes(m.id)).map((m) => (
@@ -59,10 +67,6 @@ export function SettingsSheet({ visible, onClose, session, safety, working, onMo
           </View>
           <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{C.bypassNote}</T>
           {error ? <T style={[TYPE.footnote, { color: c['danger-text'] }]} accessibilityRole="alert" testID="settings-error">{error}</T> : null}
-          <View style={st.row}>
-            <Button size="big" label={C.stop} variant="danger" disabled={!working} onPress={onStop} testID="sheet-stop" style={s.grow} />
-            <Button size="big" label={C.continue} disabled={working} onPress={onContinue} testID="sheet-continue" style={s.grow} />
-          </View>
         </>
       )}
     </Sheet>
@@ -74,6 +78,5 @@ const st = StyleSheet.create({
   gap: { gap: SPACE.md },
   row: { flexDirection: 'row', gap: SPACE.md },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.sm },
-  model: { padding: SPACE.md, borderRadius: RADIUS.control },
   heading: { marginTop: SPACE.sm },
 });
