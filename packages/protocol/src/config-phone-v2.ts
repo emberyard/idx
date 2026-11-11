@@ -92,7 +92,9 @@ export const PHONE_V2 = {
     later: 'Later',
     undo: 'Undo',
     rule: 'Nothing is approved by accident.',
-    undoAllow: 'Allow is waiting. Undo if that was a slip.',
+    /** IDX-1185 PH-21: same words as APPROVAL_FLOW.copy.allowing(5). The live count comes from phone-core `allowingRow`. */
+    undoAllow: 'Allowing in 5 s',
+    runNow: 'Run now',
     undoLater: 'Moved to Later. Undo to put it back.',
     confirmTitle: 'Allow this?',
     confirmAllow: 'Allow',
@@ -109,7 +111,7 @@ export const PHONE_V2 = {
     soon: 'This tab is coming in the next update.',
     projects: {
       title: 'Projects', filterPlaceholder: 'Filter projects', pinned: 'Pinned', all: 'All, by last activity', empty: 'No projects yet.', noMatch: 'No project matches.',
-      quiet: 'Quiet', needs: (n: number) => `${n} needs you`, running: (n: number) => `${n} running`, newChat: 'New chat', chats: 'Chats', noChats: 'No chats in this project yet.',
+      quiet: 'Quiet', needs: (n: number) => (n === 1 ? '1 needs you' : `${n} need you`), running: (n: number) => `${n} running`, newChat: 'New chat', chats: 'Chats', noChats: 'No chats in this project yet.',
       branch: 'Branch', branchNone: 'Not a git folder, or the Mac has not read it yet.', unsaved: (dirty: number | null, unpushed: number | null) => [
         dirty ? `${dirty} changed file${dirty === 1 ? '' : 's'}` : null, unpushed ? `${unpushed} commit${unpushed === 1 ? '' : 's'} not pushed` : null].filter(Boolean).join(' · ') || 'Nothing unsaved',
       worktrees: 'The Mac does not report worktrees to the phone yet.', results: 'Recent results', noResults: 'Nothing finished here lately.', resultsEmpty: 'Finished chats appear here.', back: 'Projects',

@@ -77,6 +77,14 @@ describe('kit contract (IDX-1164 K0)', () => {
     expect(expectedImpl('phone-web').Sheet).toBeDefined();
   });
 
+  it('list status glyphs match the phone contract (IDX-1185 PH-64)', () => {
+    expect(WIDGETS.statusGlyph.keys).toEqual(['waiting', 'failed', 'working']);
+    expect(WIDGETS.statusGlyph.waiting).toMatchObject({ shape: 'triangle', lucide: 'triangle', sfSymbol: 'triangle.fill', motion: 'still', sizePt: 12 });
+    expect(WIDGETS.statusGlyph.failed).toMatchObject({ shape: 'x', lucide: 'x', sfSymbol: 'xmark', motion: 'still' });
+    expect(WIDGETS.statusGlyph.working).toMatchObject({ shape: 'ring', lucide: 'circle', sfSymbol: 'circle', motion: 'still' });
+    expect(KIT.StatusGlyph.tokens).toEqual(expect.arrayContaining(['attn', 'danger', 'muted-foreground']));
+  });
+
   it('button heights are the control tokens: 32, 28 and xs = 28 (IDX-1183)', () => {
     expect(KIT.Button.sizes.desktop).toEqual({ md: 32, sm: 28, xs: 28 });
     expect(KIT.IconButton.sizes.desktop).toEqual(KIT.Button.sizes.desktop);
