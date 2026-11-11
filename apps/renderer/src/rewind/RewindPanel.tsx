@@ -40,14 +40,16 @@ function PanelBody({ sessionId, messageId, boundary }: { sessionId: string; mess
   useOverlayRegistration(true, root);
   const done = () => { close(); actions.focusComposer(); };
   // Anchor: just under the prompt row (above it when there is no room); above the message box when no row is in view.
-  const [pos, setPos] = useState<{ top?: number; bottom?: number } | null>(null);
-  useLayoutEffect(() => {
+  const [pos, setPos] = useState<{ top?: number; bottom?: number; maxHeight?: number } | null>(null);
+  const place = (): void => {
     const host = boundary.current;
     const panel = root.current;
     if (!host || !panel) return;
     const row = messageId ? host.querySelector<HTMLElement>(`[data-prompt-id="${CSS.escape(messageId)}"]`) : null;
     const h = host.getBoundingClientRect();
-    const put = (next: { top?: number; bottom?: number }) => setPos((cur) => (cur && cur.top === next.top && cur.bottom === next.bottom ? cur : next));
+    // ticket 1183 (UX-32): never taller than the window it sits in (it scrolls inside), so Restore / Never mind are always reachable.
+    const maxHeight = Math.max(REWIND.panelMinHeightPx, Math.round(h.height - REWIND.panelEdgePx));
+    const put = (next: { top?: number; bottom?: number }) => setPos((cur) => (cur && cur.top === next.top && cur.bottom === next.bottom && cur.maxHeight === maxHeight ? cur : { ...next, maxHeight }));
     if (!row) {
       // R2-08: above the message box, not over it.
       const slot = host.querySelector<HTMLElement>('[data-testid="composer-slot"]');
@@ -55,16 +57,26 @@ function PanelBody({ sessionId, messageId, boundary }: { sessionId: string; mess
       return;
     }
     const r = row.getBoundingClientRect();
-    const need = panel.offsetHeight + 8;
+    const need = Math.min(panel.offsetHeight, maxHeight) + 8;
     const below = r.bottom - h.top + 8;
     const top = below + need <= h.height ? below : Math.max(8, r.top - h.top - need);
     put({ top: Math.round(Math.min(top, Math.max(8, h.height - need))) });
-  });
+  };
+  useLayoutEffect(place);
+  // The panel grows when the plan arrives (after this component last rendered): place it again then, so it never runs off the bottom.
+  useEffect(() => {
+    const panel = root.current;
+    if (!panel || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => place());
+    ro.observe(panel);
+    return () => ro.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   return (
     <div ref={root} role="dialog" aria-label={C.panelTitle} data-testid="rewind-panel" data-anchored={messageId ? 'prompt' : 'composer'}
       onKeyDown={(e) => { if (e.key === 'Escape' && !e.nativeEvent.isComposing) { e.preventDefault(); e.stopPropagation(); done(); } }}
       style={{ ...pos, visibility: pos ? 'visible' : 'hidden' }}
-      className="absolute left-1/2 z-30 w-rewind-panel max-w-full -translate-x-1/2 rounded-lg border border-border bg-popover p-3 text-sm text-foreground shadow-menu">
+      className="absolute left-1/2 z-30 w-rewind-panel max-w-full -translate-x-1/2 overflow-y-auto rounded-lg border border-border bg-popover p-3 text-sm text-foreground shadow-menu">
       {messageId ? <Detail sessionId={sessionId} messageId={messageId} done={done} /> : <Picker sessionId={sessionId} />}
     </div>
   );
@@ -122,6 +134,7 @@ function Detail({ sessionId, messageId, done }: { sessionId: string; messageId: 
   const group = useRef<HTMLDivElement>(null);
   const p = plan.data;
   const options = p ? optionsOf(p) : [];
+  const unavailable = p ? [p.conversation.available ? null : p.conversation.reason, p.code.available ? null : p.code.reason].filter((r): r is string => !!r) : [];
   const mode: RewindMode | null = picked !== undefined ? picked : options.some((o) => o.mode === 'conversation' && o.reason === null) ? 'conversation' : null;
   // A layout effect: the choice is focused in the same commit that shows it (a passive effect ran a tick later, so a key press
   // or a test could land between the first paint and the focus).
@@ -178,17 +191,19 @@ function Detail({ sessionId, messageId, done }: { sessionId: string; messageId: 
       ) : (
         <>
           <div ref={group} role="radiogroup" aria-label="What to restore" className="flex flex-col gap-1">
-            {options.map((o) => (
+            {/* ticket 1183 (UX-32): only what can be done is offered; why the rest cannot is said once, below. */}
+            {options.filter((o) => o.reason === null).map((o) => (
               <button key={o.mode} type="button" role="radio" data-mode={o.mode} aria-checked={mode === o.mode} disabled={o.reason !== null}
                 tabIndex={mode === o.mode ? 0 : -1} onClick={() => setMode(o.mode)}
                 className={cn('flex flex-col items-start rounded-lg border px-3 py-2 text-left outline-none transition-quick focus-ring',
                   mode === o.mode ? 'border-ring bg-hover' : 'border-border state-fill', o.reason !== null && 'cursor-not-allowed text-muted-foreground hover:bg-transparent')}>
                 <span className="font-medium">{o.label}</span>
-                <span className="text-xs text-muted-foreground">{o.reason ?? o.detail}</span>
+                <span className="text-xs text-muted-foreground">{o.detail}</span>
               </button>
             ))}
           </div>
-          {p.code.available ? <FilePreview code={p.code} /> : <p data-testid="rewind-no-code" className="text-xs text-muted-foreground">{p.code.reason}</p>}
+          {p.code.available ? <FilePreview code={p.code} /> : null}
+          {unavailable.length > 0 ? <p data-testid="rewind-no-code" className="text-xs text-muted-foreground">{[...new Set(unavailable)].join(' ')}</p> : null}
           <p className="text-xs text-muted-foreground">{C.notTracked} {C.retention(p.retentionDays)}</p>
           <div className="flex justify-end gap-2">
             <Button size="sm" variant="outline" onClick={done}>{C.cancel}<Kbd keys="esc" /></Button>

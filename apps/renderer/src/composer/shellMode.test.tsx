@@ -1,8 +1,8 @@
-import { act, screen } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SHELL_MODE } from '#config';
 import { createFakeHost } from '../test/fakeHost';
-import { makeMessage, makePermission, makeProject, makeSession, textPart } from '../test/fixtures';
+import { makeMessage, makePermission, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { useToasts } from '../ui/Toast';
 import { Composer } from './Composer';
@@ -63,7 +63,7 @@ describe('ticket 357: shell mode in the message box', () => {
     await user.keyboard('{Backspace}');
     expect(form()).not.toHaveAttribute('data-mode');
   });
-  it('a ! typed after other text, or in the middle, is just a character; a paste starting with ! enters the mode', async () => {
+  it('a ! typed after other text, or in the middle, is just a character; a paste starting with ! stays text (IDX-1183)', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: state() });
     await user.type(box(), 'wow!');
     expect(form()).not.toHaveAttribute('data-mode');
@@ -71,8 +71,8 @@ describe('ticket 357: shell mode in the message box', () => {
     await user.clear(box());
     await user.click(box());
     await user.paste('!echo pasted');
-    expect(form()).toHaveAttribute('data-mode', 'shell');
-    expect(box()).toHaveValue('echo pasted');
+    expect(form()).not.toHaveAttribute('data-mode');
+    expect(box()).toHaveValue('!echo pasted');
   });
   it('Enter runs the command through the host, sends nothing to the agent, clears the box and drops back to normal mode', async () => {
     const client = host();
@@ -145,8 +145,26 @@ describe('ticket 357: shell mode in the message box', () => {
     const { user } = renderWithIdx(<Composer />, { client, state: { activeProjectId: 'p1', activeSessionByProject: { p1: null }, projects: { p1: makeProject({ id: 'p1', path: '/work/my-app', kind: 'repo' }) } } });
     await user.type(box(), '!ls{Enter}');
     expect(shellCalls(client.calls)).toEqual([]);
-    expect(toastTitles()).toContain(SHELL_MODE.copy.needsChat);
+    expect(screen.getByRole('status')).toHaveTextContent(SHELL_MODE.copy.needsChat); // IDX-1183: under the box, not a corner toast
+    expect(toastTitles()).not.toContain(SHELL_MODE.copy.needsChat);
     expect(box()).toHaveValue('ls');
+  });
+  it('IDX-1183 UX-28: "Send as message" sends the command text as a normal message, "!" kept', async () => {
+    const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: 0, shellModeExplained: true }) as never, 'session.create': () => makeSession({ id: 's9', projectId: 'p1' }) });
+    const claude = makeProfile();
+    const { user } = renderWithIdx(<Composer />, { client, state: { activeProjectId: 'p1', activeSessionByProject: { p1: null }, projects: { p1: makeProject({ id: 'p1', path: '/work/my-app', kind: 'repo' }) }, profiles: [claude], draft: { model: null, mode: 'ask' as const, profileId: claude.id }, sessions: {}, messages: {} } });
+    await user.type(box(), '!ls{Enter}');
+    await user.click(screen.getByRole('button', { name: SHELL_MODE.copy.sendAsMessage }));
+    expect(form()).not.toHaveAttribute('data-mode');
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'session.create')).toBe(true)); // the chat starts: it was sent, not run as a command
+    expect(client.calls.some((c) => c.method === 'session.runShell')).toBe(false);
+  });
+  it('IDX-1183 UX-28: pasted text that starts with "!" stays text; no shell mode, the "!" is kept', async () => {
+    const { user } = renderWithIdx(<Composer />, { client: host(), state: state() });
+    await user.click(box());
+    await user.paste('!important: read this first');
+    expect(form()).not.toHaveAttribute('data-mode');
+    expect(box()).toHaveValue('!important: read this first');
   });
   it('Ctrl+C on an empty box stops the running command, else leaves shell mode', async () => {
     const running = makeMessage({ id: 'shell:7', sessionId: 's1', role: 'system', parts: [{ type: 'shell', command: 'sleep 30', cwd: '/w', status: 'running', output: '', startedAt: 1, context: 'pending' }] });

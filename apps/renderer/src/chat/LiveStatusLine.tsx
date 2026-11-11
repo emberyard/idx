@@ -6,7 +6,7 @@ import { useNow } from '../lib/useNow';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { lastSignal } from '../store/liveSignal';
 import { waitCauseOf } from '../store/needsYou';
-import { useAskStop } from '../composer/useRequestStop';
+import { useStopNow } from '../composer/useRequestStop';
 import { EMPTY_MESSAGES, EMPTY_PERMISSIONS } from '../store/store';
 import { Button, StatusGlyph, Tooltip } from '../ui';
 import { useDetailLevelInForce } from './detailLevel';
@@ -52,7 +52,7 @@ function messageSig(messages: readonly { id: string; role: string; queued?: bool
 const Line = memo(function Line({ sessionId, input }: { sessionId: string; input: LiveStatusInput }) {
   const now = useNow(RENDERER.clockTickMs);
   const level = useDetailLevelInForce();
-  const askStop = useAskStop();
+  const askStop = useStopNow();
   const actions = useActions();
   const kind = useIdx((st) => st.sessions[sessionId]?.kind);
   const [, rerender] = useState(0);

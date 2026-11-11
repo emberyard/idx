@@ -3,7 +3,6 @@ import { useRef } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { REWIND } from '#config';
 import { Composer } from '../composer/Composer';
-import { useStopConfirm } from '../composer/stopState';
 import { Transcript } from '../chat/Transcript';
 import type { RewindPlan } from '../host/rpc';
 import { makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
@@ -38,7 +37,7 @@ const box = () => screen.getByRole('textbox', { name: 'Message' }) as HTMLTextAr
 const radio = (mode: string) => screen.getByRole('radio', { name: new RegExp(`^${mode}`) });
 const open = (id: string | null = 'u2') => act(() => useRewind.getState().open('s1', id));
 const handlers = (c: { handlers: unknown }) => c.handlers as Record<string, (p: unknown) => unknown>;
-afterEach(() => { act(() => { useRewind.getState().close(); useStopConfirm.getState().close(); }); });
+afterEach(() => { act(() => { useRewind.getState().close(); }); });
 
 describe('IDX-227 Rewind panel', () => {
   it('shows the dry run, the not-tracked warning and the retention note; the safe choice is the default and Enter confirms it', async () => {
@@ -63,16 +62,26 @@ describe('IDX-227 Rewind panel', () => {
     expect(box()).toHaveFocus();
   });
 
-  it('no checkpoint: code and both are disabled with the reason, conversation still works', async () => {
+  it('IDX-1183 UX-32: no checkpoint: only what works is offered (no disabled choices) and the reason is said once', async () => {
     const { client } = renderWithIdx(<Harness />, { state: state() });
     handlers(client)['session.rewindPlan'] = () => ok({ code: { available: false, reason: C.noCheckpoint, ...none } });
     open();
     await screen.findByTestId('rewind-no-code');
-    expect(radio(C.code)).toBeDisabled();
-    expect(radio(C.both)).toBeDisabled();
-    expect(radio(C.code)).toHaveTextContent(C.noCheckpoint);
+    expect(screen.queryByRole('radio', { name: new RegExp(`^${C.code}`) })).toBeNull();
+    expect(screen.queryByRole('radio', { name: new RegExp(`^${C.both}`) })).toBeNull();
     expect(radio(C.conversation)).toBeEnabled();
+    expect(screen.getAllByText(C.noCheckpoint)).toHaveLength(1);
     expect(screen.queryByTestId('rewind-preview')).toBeNull();
+  });
+
+  it('IDX-1183 UX-32: the panel is never taller than its window: it scrolls inside, so the buttons stay reachable', async () => {
+    const { client } = renderWithIdx(<Harness />, { state: state() });
+    handlers(client)['session.rewindPlan'] = () => ok();
+    open();
+    const panel = await screen.findByTestId('rewind-panel');
+    expect(panel.style.maxHeight).not.toBe('');
+    expect(panel.className).toContain('overflow-y-auto');
+    expect(screen.getByTestId('rewind-confirm')).toBeInTheDocument();
   });
 
   it('only the file restore is possible: nothing is preselected and Enter does nothing until a choice is made', async () => {
@@ -185,11 +194,11 @@ describe('IDX-227 entry points', () => {
     spy.mockRestore();
   });
 
-  it('on a running turn Esc keeps meaning Stop this turn; it never opens Rewind', async () => {
+  it('on a running turn Esc stops nothing by default and never opens Rewind', async () => {
     const { user } = renderWithIdx(<Harness />, { state: { ...state('claude', 'working'), messages: { s1: [...msgs, makeMessage({ id: 'a2', sessionId: 's1', role: 'assistant', parts: [{ type: 'tool_use', id: 't', name: 'Bash', input: {} }] })] } } });
     await user.click(box());
     await user.keyboard('{Escape}');
-    expect(screen.getByTestId('stop-confirm')).toBeInTheDocument();
+    expect(screen.queryByTestId('stop-confirm')).toBeNull();
     await user.keyboard('{Escape}{Escape}');
     expect(screen.queryByTestId('rewind-panel')).toBeNull();
   });

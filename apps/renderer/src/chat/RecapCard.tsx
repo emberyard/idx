@@ -70,10 +70,17 @@ export function RecapCard({ sessionId, summary = null }: { sessionId: string; /*
   const hasMessages = useIdx((s) => (s.messages[sessionId]?.length ?? 0) > 0);
   const lastAt = session ? session.lastActivityAt ?? session.lastEventAt : 0;
   // The idle time when the chat was opened (this component mounts per chat), fixed for the card's life.
-  const [opened] = useState(() => ({ at: Date.now(), lastAt }));
+  // ticket 1183 (UX-21): everything the card holds is tagged with the chat it belongs to. A card whose chat is no longer the one in front
+  // (a switch that kept this instance, a slow answer arriving late) shows nothing, and the new chat starts from its own open time.
+  const [openedFor, setOpenedFor] = useState(() => ({ id: sessionId, at: Date.now(), lastAt }));
+  const opened = openedFor.id === sessionId ? openedFor : { id: sessionId, at: Date.now(), lastAt };
+  useEffect(() => { if (openedFor.id !== sessionId) setOpenedFor(opened); }, [openedFor.id, sessionId, opened]);
   const idleMs = opened.at - opened.lastAt;
-  const [dismissed, setDismissed] = useState(false);
-  const [facts, setFacts] = useState<ChatRecap | null>(null);
+  const [dismissedFor, setDismissedFor] = useState<string | null>(null);
+  const dismissed = dismissedFor === sessionId;
+  const setDismissed = (v: boolean): void => setDismissedFor(v ? sessionId : null);
+  const [factsFor, setFactsFor] = useState<{ id: string; facts: ChatRecap } | null>(null);
+  const facts = factsFor?.id === sessionId ? factsFor.facts : null;
   const turn = useTurn(sessionId);
   const lab = useLab(REOPEN_COST.labId);
   // ticket 737 (Simpler layout): one card for where the chat stands: the recap (opened after idle) and the latest end-of-turn summary; the cost line needs no switch.
@@ -86,7 +93,7 @@ export function RecapCard({ sessionId, summary = null }: { sessionId: string; /*
   useEffect(() => {
     if (!show || facts) return;
     let live = true;
-    client.call('session.recap', { id: sessionId }).then((f) => { if (live) setFacts(f); }, () => undefined);
+    client.call('session.recap', { id: sessionId }).then((f) => { if (live) setFactsFor({ id: sessionId, facts: f }); }, () => undefined);
     return () => { live = false; };
   }, [show, facts, client, sessionId]);
   const view = useMemo(() => (facts ? recapView(facts) : null), [facts]);

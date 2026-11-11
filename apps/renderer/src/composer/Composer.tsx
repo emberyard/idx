@@ -52,10 +52,10 @@ import { usePrefs, tuned } from '../theme/prefs';
 import { useOverlayStore } from '../ui/overlay';
 import { useRewind } from '../rewind/rewindStore';
 import { SendChoice, type BlockedChoice } from './SendChoice';
-import { StopConfirm } from './StopConfirm';
 import { parseQuestions } from '../chat/toolSteps';
-import { queuedCount as countQueued, useStopConfirm } from './stopState';
-import { useAskStop, useRequestStop } from './useRequestStop';
+import { useSessionActions } from '../store/sessionActions';
+import { queuedCount as countQueued } from './stopState';
+import { useRequestStop, useStopNow } from './useRequestStop';
 import { useHintFits } from './toolbarFit';
 import { caretRows } from './caretRows';
 import { applyCompletion, detectTrigger, isTerminalOnly, terminalCommand, type Trigger } from './trigger';
@@ -86,7 +86,7 @@ function SlotIcon({ on, children }: { on: boolean; children: ReactNode }) {
     </span>
   );
 }
-const STOP_TOOLTIP = `Stop (${shortcutInfo('turn.stop').keys.map((k) => formatShortcut(k)).join(' or ')}) · asks first`;
+const STOP_TOOLTIP = `Stop (${shortcutInfo('turn.stop').keys.map((k) => formatShortcut(k)).join(' or ')})`;
 
 /**
  * Polish A: a chat's draft when the composer shows it: text parked in the store (Settings round trip, a failed send)
@@ -227,10 +227,10 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     wasPending.current = pending;
   }, [pending, focused]);
   // ticket 221: this chat's "Stop this turn?" confirm (it belongs to the column whose chat is running).
-  const confirmOpen = useStopConfirm((s) => sessionId !== null && s.sessionId === sessionId) && working;
   const queuedCount = useIdx((s) => (sessionId ? countQueued(s.messages[sessionId] ?? EMPTY_MESSAGES) : 0));
   const requestStop = useRequestStop();
-  const askStop = useAskStop();
+  const sessionActions = useSessionActions();
+  const askStop = useStopNow();
   const focusBox = useCallback(() => { box.current?.focus({ preventScroll: true }); }, []);
   const toolbar = useRef<HTMLDivElement>(null);
   const hintFits = useHintFits(toolbar);
@@ -385,6 +385,11 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     for (let i = list.length - 1; i >= 0; i--) { const p = list[i]!.parts[0]; if (p?.type === 'shell' && p.status === 'running') return list[i]!.id; }
     return null;
   });
+  // ticket 1183 (UX-28): in a chat that has not started, Enter in shell mode says why under the box and offers "Send as message".
+  const [shellNote, setShellNote] = useState(false);
+  const [sendAsMessage, setSendAsMessage] = useState(false);
+  useEffect(() => { if (!shell) setShellNote(false); }, [shell]);
+  useEffect(() => { if (sendAsMessage && !shell) { setSendAsMessage(false); void submit('send'); } }); // eslint-disable-line react-hooks/exhaustive-deps
   const leaveShell = () => { setShell(false); setExplaining(false); setHist(HISTORY_IDLE); };
   const enterShell = (rest: string) => {
     setShell(true); setText(rest); setTrigger(null); setHist(HISTORY_IDLE);
@@ -602,7 +607,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const runShell = async (confirmed = false) => {
     const command = text.trim();
     if (command === '' || startingChat || handedOff) return;
-    if (!sessionId) { toast({ title: SHELL_MODE.copy.needsChat, tone: 'warning' }); return; }
+    if (!sessionId) { setShellNote(true); return; } // ticket 1183 (UX-28): the reason shows under the box, not in a corner toast
     if (pending && questions === null) { toast({ title: SHELL_MODE.copy.waitingApproval, tone: 'warning' }); return; }
     if (!useShellSettings.getState().loaded) await loadShellSettings(client);
     if (!useShellSettings.getState().explained && !confirmed) { setExplaining(true); return; }
@@ -705,17 +710,17 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     }
     // ticket 199: Esc on the "waiting card" choice goes back to the card (the text stays in the box).
     if (e.key === 'Escape' && choice !== null && !e.nativeEvent.isComposing) { e.preventDefault(); pick('answer-first'); return; }
-    // ticket 221 / ticket 665: Esc on a running turn sends the queued messages as one (no question), else asks "Stop this turn?"; with the confirm open it is "Keep going".
-    // A dialog or popover that is open keeps Esc for itself.
-    if (e.key === 'Escape' && !e.nativeEvent.isComposing && sessionId && (working || confirmOpen)) {
-      if (!confirmOpen && useOverlayStore.getState().count > 0) return;
+    // ticket 1183 (UX-30): Esc on a running turn only closes things. A dialog or popover that is open keeps Esc for itself; with none open and
+    // nothing queued, Settings > "Stop with a single Esc" (off by default) stops. Esc never sends a queued message.
+    if (e.key === 'Escape' && !e.nativeEvent.isComposing && sessionId && working) {
+      if (useOverlayStore.getState().count > 0) return;
       e.preventDefault();
       requestStop(sessionId);
       return;
     }
     // ticket 227: Esc Esc on an idle chat with an empty message box opens Rewind (the claude CLI's key). While a turn runs Esc keeps
     // meaning "Stop this turn?" (above), so the two never compete; an open dialog or menu keeps its own Esc.
-    if (e.key === 'Escape' && !e.nativeEvent.isComposing && sessionId && !working && !confirmOpen && text.length === 0 && att.items.length === 0) {
+    if (e.key === 'Escape' && !e.nativeEvent.isComposing && sessionId && !working && text.length === 0 && att.items.length === 0) {
       const now = Date.now();
       if (layerJustClosed()) { lastEsc.current = 0; return; }
       const twice = now - lastEsc.current <= REWIND.doubleEscMs;
@@ -727,7 +732,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       }
     }
     // Ticket 351: Esc Esc with text in the box clears it and keeps it in history (↑ brings it back), like the CLI. Esc while a turn runs still asks to stop (above).
-    if (e.key === 'Escape' && !e.nativeEvent.isComposing && !working && !confirmOpen && text.length > 0 && useOverlayStore.getState().count === 0) {
+    if (e.key === 'Escape' && !e.nativeEvent.isComposing && !working && text.length > 0 && useOverlayStore.getState().count === 0) {
       const now = Date.now();
       const twice = now - lastEsc.current <= REWIND.doubleEscMs;
       lastEsc.current = twice ? 0 : now;
@@ -745,6 +750,12 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       if (edge && onLeave(e.key === 'ArrowDown' ? 'first' : 'last')) { e.preventDefault(); return; }
     }
     const rows = (e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey ? caretRows(el) : null;
+    // ticket 1183 (UX-30): sending the queue now is its own key (Ctrl+Enter with an empty box), never Esc.
+    if (e.key === 'Enter' && e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !e.nativeEvent.isComposing && sessionId && working && text.length === 0 && queuedCount > 0) {
+      e.preventDefault();
+      void sessionActions.sendQueuedNow(sessionId);
+      return;
+    }
     const intent = keyIntent(
       { key: e.key, shiftKey: e.shiftKey, metaKey: e.metaKey, ctrlKey: e.ctrlKey, isComposing: e.nativeEvent.isComposing },
       { working: midTurn, menuOpen: menuOpen && !(e.key === 'Enter' && !activeOpt), caretAtStart: el.selectionStart === 0 && el.selectionEnd === 0, caretAtEnd: el.selectionStart === el.value.length, empty: text.length === 0, browsingHistory: hist.index !== null, ...(rows ? { firstRow: rows.first, lastRow: rows.last } : {}) },
@@ -820,7 +831,6 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       <UsageWarning profileId={accountId} sessionId={sessionId} />
       <SpendBanner profileId={accountId} sessionId={sessionId} />
       {mode === 'bypass' ? <BypassLine /> : null}
-      {confirmOpen && sessionId ? <StopConfirm sessionId={sessionId} queued={queuedCount} focusComposer={focusBox} /> : null}
       {choice !== null && pending ? <SendChoice question={questions !== null} canAnswer={canAnswer} mode={choice} onPick={pick} /> : null}
       <span aria-live="polite" className="sr-only">{modeNote}</span>
       {sessionId ? null : <SwitchNote />}
@@ -879,6 +889,12 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             <span className="ml-auto shrink-0 font-normal text-muted-foreground">{SHELL_MODE.copy.leave}</span>
           </div>
         ) : null}
+        {shell && shellNote ? (
+          <p data-shell-note role="status" className="flex flex-wrap items-center gap-2 px-4 pt-1 text-xs text-muted-foreground">
+            <span className="min-w-0">{SHELL_MODE.copy.needsChat}</span>
+            <Button size="sm" variant="quiet" data-shell-send-as-message onClick={() => { setText(`!${text}`); setShell(false); setShellNote(false); setSendAsMessage(true); }}>{SHELL_MODE.copy.sendAsMessage}</Button>
+          </p>
+        ) : null}
         {search ? (
           <HistorySearchList hits={searchHits} active={search.active} onActive={(active) => setSearch({ ...search, active })}
             onPick={(at) => { const hit = searchHits[at]; setSearch(null); putBox(hit ? hit.text : search.draft); focusBox(); }} />
@@ -926,8 +942,11 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           disabled={blocked}
           onChange={(e) => {
             const v = e.target.value;
-            // ticket 357: a `!` first on an empty box (typed or pasted) switches to shell mode and is not part of the command, like the CLI.
-            if (!shell && !search && shellOn && text === '' && v.startsWith('!') && hist.index === null) { enterShell(v.slice(1)); return; }
+            // ticket 357: a `!` first on an empty box switches to shell mode and is not part of the command, like the CLI.
+            // ticket 1183 (UX-28): only when the person TYPES it; pasted text that starts with `!` stays text, "!" and all.
+            const typed = (e.nativeEvent as InputEvent).inputType === 'insertText';
+            if (!shell && !search && shellOn && text === '' && v.startsWith('!') && typed && hist.index === null) { enterShell(v.slice(1)); return; }
+            if (shellNote) setShellNote(false);
             if (search) setSearch({ ...search, active: 0 });
             setText(v);
             setTrigger(shell ? null : detectTrigger(v, e.target.selectionStart));
