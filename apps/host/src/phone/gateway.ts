@@ -39,6 +39,11 @@ export interface GatewayDeps {
    * addresses only in home Wi-Fi mode. Anything else is DNS rebinding or a misdirected request and gets 421.
    */
   allowedHosts: (port: number) => ReadonlySet<string>;
+  /**
+   * IDX-1185: this Mac's Tailscale login from `status --json`. Used only for a loopback request that looks like Serve.
+   * Absent (Tailscale not probed, or no login) fails closed for those requests.
+   */
+  macLogin?: (() => string | undefined) | undefined;
   /** A request named a host not (yet) in the list: the Tailscale name may be new, so its facts are read again (throttled). */
   onUnknownHost?: ((host: string) => void) | undefined;
   /** A phone answered a request (before it is forwarded): the approvals log says "from phone". */
@@ -137,6 +142,40 @@ export function originOk(req: IncomingMessage, allowed: ReadonlySet<string>, nat
   return sameOrigin(req, allowed);
 }
 
+/**
+ * IDX-1185: Tailscale Serve sets `Tailscale-Funnel-Request: ?1` on public Funnel traffic and strips a client-sent copy
+ * (tailscale `ipn/ipnlocal/serve.go` `addTailscaleIdentityHeaders`, read 2026-11-11). Any request that carries the header,
+ * including an underscore spoof (`Tailscale_Funnel_Request`), is public-URL traffic and is refused. Node lower-cases names.
+ */
+export function isFunnelRequest(req: IncomingMessage): boolean {
+  return Object.keys(req.headers).some((k) => k.replaceAll('_', '-').toLowerCase() === 'tailscale-funnel-request');
+}
+
+/** A loopback request that arrived through Tailscale Serve (identity headers, HTTPS forwarding, or the MagicDNS host). */
+export function serveShaped(req: IncomingMessage): boolean {
+  if (!isLoopback(req)) return false;
+  if (header(req, 'x-forwarded-proto') === 'https') return true;
+  if (header(req, 'tailscale-user-login') !== undefined) return true;
+  if (header(req, 'tailscale-headers-info') !== undefined) return true;
+  return namedHosts(req).some((h) => h.split(':')[0]!.endsWith('.ts.net'));
+}
+
+/**
+ * IDX-1185: on Serve, `Tailscale-User-Login` must be this Mac's own login. Serve strips a client-sent copy and sets it from WhoIs
+ * (https://tailscale.com/docs/features/tailscale-serve). A forged header on a connection that is not loopback is ignored.
+ * A Serve-shaped request with no login, or a login we cannot check, is refused.
+ */
+export function serveLoginOk(req: IncomingMessage, macLogin: string | undefined): boolean {
+  if (!serveShaped(req)) return true;
+  const login = header(req, 'tailscale-user-login');
+  return typeof macLogin === 'string' && macLogin.length > 0 && login === macLogin;
+}
+
+/** IDX-1185: the web cookie is idle after `cookieIdleMs`. A missing last-seen uses the pairing time. */
+export function cookieFresh(device: { lastSeenAt?: number | undefined; pairedAt: number }, now: number): boolean {
+  return now - (device.lastSeenAt ?? device.pairedAt) <= PHONE_REMOTE.cookieIdleMs;
+}
+
 export function readCookie(req: IncomingMessage, name: string): string | null {
   for (const part of (header(req, 'cookie') ?? '').split(';')) {
     const i = part.indexOf('=');
@@ -208,8 +247,12 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
   const deviceOf = (req: IncomingMessage): StoredDevice | null => {
     const bearer = readBearer(req);
     if (bearer) return deps.store.find(bearer);
-    return deps.store.find(readCookie(req, PHONE_REMOTE.cookieName));
+    const device = deps.store.find(readCookie(req, PHONE_REMOTE.cookieName));
+    if (!device || !cookieFresh(device, deps.now())) return null;
+    return device;
   };
+  /** Funnel and a Serve login that is not this Mac's are refused before any pairing code is used or any device is written. */
+  const blocked = (req: IncomingMessage): boolean => isFunnelRequest(req) || !serveLoginOk(req, deps.macLogin?.());
   const touch = (device: StoredDevice, via: Via, force = false): void => {
     const t = deps.now();
     if (!force && t - (lastTouch.get(device.id) ?? 0) < PHONE_REMOTE.limits.lastSeenWriteMs) return;
@@ -301,6 +344,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
   };
 
   const server = createServer((req, res) => {
+    if (blocked(req)) return send(res, S.forbidden, '');
     if (misdirected(req)) return send(res, PHONE_REMOTE.misdirected, '');
     const pathname = new URL(req.url ?? '/', 'http://phone').pathname;
     if (req.method === 'POST' && pathname === '/api/pair') {
@@ -349,6 +393,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
       const url = new URL(req.url ?? '/', 'http://phone');
       const pathname = url.pathname;
       const desktopSocket = pathname === DESKTOP_BROWSER.wsPath;
+      if (isFunnelRequest(req) || !serveLoginOk(req, deps.macLogin?.())) return reject(socket, '403 Forbidden');
       if (misdirected(req)) return reject(socket, '421 Misdirected Request');
       if (pathname !== '/ws' && !desktopSocket) return reject(socket, '404 Not Found');
       // Browser chat is a separate socket. It stays closed until its Labs switch is on.
@@ -429,7 +474,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
           const a = g.params as { permissionId?: unknown; decision?: unknown };
           if (typeof a.permissionId === 'string' && typeof a.decision === 'string') deps.onAnswer?.(a.permissionId, a.decision);
           // IDX-1183: the transcript's decision line says it came from the phone (set here, from the socket, never taken from what the phone sends).
-          g.params = { ...(g.params as object), via: 'phone' };
+          g.params = { ...(g.params as object), via: 'phone', phoneName: device.name, phonePath: via };
         }
         {
           const a = g.params as { id?: unknown; sessionId?: unknown } | null;

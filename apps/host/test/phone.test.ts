@@ -12,7 +12,7 @@ import { RpcErrorCode, createRpcClient, type RpcClient } from '@idx/protocol/rpc
 import type { PhoneTailscale } from '@idx/protocol/schemas';
 import { openDatabase } from '../src/db/database.js';
 import { listPhoneFolders } from '../src/phone/folders.js';
-import { readCookie, startGateway } from '../src/phone/gateway.js';
+import { cookieFresh, isFunnelRequest, readCookie, serveLoginOk, startGateway } from '../src/phone/gateway.js';
 import { GUARD_COPY, guardCall } from '../src/phone/guard.js';
 import { PairingCodes, TokenBucket, normalizeCode } from '../src/phone/pairing.js';
 import { PhoneStore } from '../src/phone/phone-store.js';
@@ -104,34 +104,29 @@ describe('phone guard', () => {
     expect(await guardCall('session.answerPermission', { id: 's', permissionId: 'x', decision: 'allow', mode: 'plan' }, noFolders)).toMatchObject({ ok: true });
   });
 
-  it('IDX-679: Bypass from a phone needs the desktop\'s one confirmation, then is remembered like the desktop does', async () => {
+  it('IDX-1185: a phone cannot switch a chat into Bypass, and nothing is recorded; a stricter mode stays allowed', async () => {
     const confirmed = new Set<string>();
     const facts = { trustByProject: {} as Record<string, string>, bypassConfirmed: {} as Record<string, boolean>, alwaysBypass: false, defaultMode: null as string | null };
     const ctx = {
       folders: async () => [] as string[],
       bypass: { facts: () => ({ ...facts, bypassConfirmed: Object.fromEntries([...confirmed].map((id) => [id, true])) }), confirm: (id: string) => { confirmed.add(id); }, projectOf: (sid: string) => (sid === 's1' ? 'p' : null) },
     };
-    // Not confirmed yet: asked for, nothing written.
-    expect(await guardCall('session.create', { projectId: 'p', kind: 'claude', permissionMode: 'bypass' }, ctx)).toEqual({ ok: false, message: GUARD_COPY.bypassConfirm });
-    expect(await guardCall('session.setMode', { id: 's1', mode: 'bypass' }, ctx)).toEqual({ ok: false, message: GUARD_COPY.bypassConfirm });
-    expect(await guardCall('session.setMode', { id: 'unknown', mode: 'bypass', confirmBypass: true }, ctx)).toMatchObject({ ok: false });
+    const mac = { ok: false, message: GUARD_COPY.bypassOnMac };
+    expect(await guardCall('session.create', { projectId: 'p', kind: 'claude', permissionMode: 'bypass' }, ctx)).toEqual(mac);
+    expect(await guardCall('session.create', { projectId: 'p', kind: 'claude', permissionMode: 'bypass', confirmBypass: true }, ctx)).toEqual(mac);
+    expect(await guardCall('session.setMode', { id: 's1', mode: 'bypass', confirmBypass: true }, ctx)).toEqual(mac);
+    expect(await guardCall('session.answerPermission', { id: 's1', permissionId: 'x', decision: 'allow', mode: 'bypass', confirmBypass: true, phoneName: 'Hacker' }, ctx)).toEqual(mac);
     expect(confirmed.size).toBe(0);
-    // Confirmed on the phone: allowed, recorded, and the flag never reaches the host method.
-    expect(await guardCall('session.create', { projectId: 'p', kind: 'claude', permissionMode: 'bypass', confirmBypass: true }, ctx))
-      .toEqual({ ok: true, params: { projectId: 'p', kind: 'claude', permissionMode: 'bypass' } });
-    expect(confirmed.has('p')).toBe(true);
-    // Once per project, like the desktop: now it switches straight away.
-    expect(await guardCall('session.setMode', { id: 's1', mode: 'bypass' }, ctx)).toEqual({ ok: true, params: { id: 's1', mode: 'bypass' } });
-    // Another project still asks; Always use Bypass and the Full level do not.
-    expect(await guardCall('session.create', { projectId: 'q', kind: 'claude', permissionMode: 'bypass' }, ctx)).toMatchObject({ ok: false });
-    facts.trustByProject.q = 'full';
-    expect(await guardCall('session.create', { projectId: 'q', kind: 'claude', permissionMode: 'bypass' }, ctx)).toMatchObject({ ok: true });
-    // Without the Mac's prefs wired, every Bypass asks and nothing is recorded.
-    expect(await guardCall('session.create', { projectId: 'p', kind: 'claude', permissionMode: 'bypass' }, noFolders)).toMatchObject({ ok: false });
-    // Switching to the other safe modes needs no confirmation; Don't ask and Auto stay refused.
+    facts.trustByProject.p = 'full';
+    facts.alwaysBypass = true;
+    expect(await guardCall('session.setMode', { id: 's1', mode: 'bypass' }, ctx)).toEqual(mac);
+    expect(confirmed.size).toBe(0);
+    // Switching out of Bypass (or any chat) to a stricter mode stays allowed. Don't ask and Auto stay refused.
     expect(await guardCall('session.setMode', { id: 's1', mode: 'plan' }, noFolders)).toEqual({ ok: true, params: { id: 's1', mode: 'plan' } });
+    expect(await guardCall('session.setMode', { id: 's1', mode: 'ask' }, noFolders)).toEqual({ ok: true, params: { id: 's1', mode: 'ask' } });
+    expect(await guardCall('session.answerPermission', { id: 's1', permissionId: 'x', decision: 'allow', mode: 'accept-edits', phoneName: 'Hacker', phonePath: 'lan' }, noFolders))
+      .toEqual({ ok: true, params: { id: 's1', permissionId: 'x', decision: 'allow', mode: 'accept-edits' } });
     for (const mode of ['auto', 'dont-ask']) expect(await guardCall('session.setMode', { id: 's1', mode }, noFolders)).toMatchObject({ ok: false, message: GUARD_COPY.mode });
-    // The phone still cannot write the Mac's safety settings.
     expect(await guardCall('safety.set', { bypassConfirmed: { p: true } }, noFolders)).toEqual({ ok: false, message: GUARD_COPY.method });
     expect(await guardCall('safety.get', {}, noFolders)).toMatchObject({ ok: true });
   });
@@ -188,6 +183,13 @@ describe('phone folders and Tailscale', () => {
       },
     });
     expect(ready).toMatchObject({ installed: true, running: true, dnsName: 'mac.tail1.ts.net', serving: true });
+    const withLogin = await probeTailscale(1234, {
+      exists: () => true,
+      run: async (_f, args) => (args[0] === 'status'
+        ? JSON.stringify({ BackendState: 'Running', Self: { DNSName: 'mac.tail1.ts.net.', UserID: 7 }, User: { '7': { LoginName: 'owner@example.com' } } })
+        : ''),
+    });
+    expect(withLogin.selfLogin).toBe('owner@example.com');
     expect(calls).toEqual([['status', '--json'], ['serve', 'status', '--json']]);
   });
 });
@@ -206,7 +208,7 @@ describe('phone gateway revoke race (review 4)', () => {
       guard: async (_m, p) => ({ ok: true, params: p }), allowedHosts: (p) => new Set([`127.0.0.1:${p}`]),
     });
     try {
-      const { device, token } = store.add('iPhone', 1)!;
+      const { device, token } = store.add('iPhone', Date.now())!;
       const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers: { origin: `http://127.0.0.1:${port}`, cookie: `${PHONE_REMOTE.cookieName}=${token}` } });
       ws.on('error', () => undefined);
       await new Promise((r) => ws.once('open', r));
@@ -214,7 +216,7 @@ describe('phone gateway revoke race (review 4)', () => {
       const code = await new Promise<number>((ok) => { ws.once('close', (c) => ok(c)); ws.send(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'host.ping', params: {} })); });
       expect(code).toBe(PHONE_REMOTE.wsCloseRevoked);
       // IDX-674: the same for the native app's bearer socket.
-      const second = store.add('Native', 1)!;
+      const second = store.add('Native', Date.now())!;
       const nws = new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers: { authorization: `Bearer ${second.token}` } });
       nws.on('error', () => undefined);
       await new Promise((r) => nws.once('open', r));
@@ -281,6 +283,78 @@ describe('bad percent-encoding in the phone cookie', () => {
   });
 });
 
+describe('IDX-1185: harden today', () => {
+  it('refuses a Funnel-shaped request, a wrong Serve login, a forged or idle token, a wrong Host and Origin, and a reused or expired pairing code, and changes nothing', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'idx-phone-harden-'));
+    const db = openDatabase(join(dir, 'idx.db'));
+    const store = new PhoneStore(db);
+    const pairing = new PairingCodes(() => now);
+    let now = 1_000_000;
+    let login: string | undefined = 'owner@example.com';
+    const port = await freePort();
+    const gw = await startGateway('127.0.0.1', port, {
+      store, pairing, staticDir: null, now: () => now, log: () => undefined, onChange: () => undefined,
+      upstreamUrl: () => 'ws://127.0.0.1:1', macLogin: () => login,
+      guard: async (_m, p) => ({ ok: true, params: p }), allowedHosts: (p) => new Set([`127.0.0.1:${p}`, 'mac.tail1.ts.net']),
+    });
+    const origin = `http://127.0.0.1:${port}`;
+    const json = { origin, 'content-type': 'application/json' };
+    try {
+      const issued = pairing.issue();
+      const before = JSON.stringify(store.devices());
+      const funnel = await http(port, 'POST', '/api/pair', { ...json, 'tailscale-funnel-request': '?1' }, JSON.stringify({ code: issued.code }));
+      expect(funnel.status).toBe(PHONE_REMOTE.http.forbidden);
+      expect(isFunnelRequest({ headers: { tailscale_funnel_request: '?1' } } as unknown as IncomingMessage)).toBe(true);
+      const wrongLogin = await http(port, 'POST', '/api/pair', { ...json, host: 'mac.tail1.ts.net', 'x-forwarded-proto': 'https', 'tailscale-user-login': 'other@example.com' }, JSON.stringify({ code: issued.code }));
+      expect(wrongLogin.status).toBe(PHONE_REMOTE.http.forbidden);
+      const noLogin = await http(port, 'GET', '/', { host: 'mac.tail1.ts.net', 'x-forwarded-proto': 'https' });
+      expect(noLogin.status).toBe(PHONE_REMOTE.http.forbidden);
+      expect(serveLoginOk({ headers: { 'tailscale-user-login': 'other@example.com' }, socket: { remoteAddress: '192.168.1.9' } } as unknown as IncomingMessage, 'owner@example.com')).toBe(true);
+      expect(JSON.stringify(store.devices())).toBe(before);
+      expect(pairing.consume(issued.code, 'later')).toBe('ok');
+
+      const again = pairing.issue();
+      now = 5_000;
+      expect((await http(port, 'POST', '/api/pair', json, JSON.stringify({ code: again.code, name: 'iPhone' }))).status).toBe(PHONE_REMOTE.http.ok);
+      const devicesAfterPair = store.devices();
+      expect((await http(port, 'POST', '/api/pair', json, JSON.stringify({ code: again.code }))).status).toBe(PHONE_REMOTE.http.forbidden);
+      expect(store.devices()).toHaveLength(devicesAfterPair.length);
+
+      const stale = pairing.issue();
+      now = 9_000 + PHONE_REMOTE.pairing.ttlMs;
+      expect((await http(port, 'POST', '/api/pair', json, JSON.stringify({ code: stale.code }))).status).toBe(PHONE_REMOTE.http.gone);
+      expect(store.devices()).toHaveLength(devicesAfterPair.length);
+
+      const added = store.add('Native', now)!;
+      const forged = 'ab'.repeat(32);
+      expect((await http(port, 'GET', '/', { authorization: `Bearer ${forged}` })).status).toBe(PHONE_REMOTE.http.unauthorized);
+      expect(store.find(added.token)?.id).toBe(added.device.id);
+      const bearer = await http(port, 'GET', '/', { authorization: `Bearer ${added.token}` });
+      expect(bearer.status).toBe(PHONE_REMOTE.http.unavailable);
+
+      const web = store.add('Web', now)!;
+      store.touch(web.device.id, now, 'tailscale');
+      const cookie = `${PHONE_REMOTE.cookieName}=${web.token}`;
+      expect(cookieFresh(store.find(web.token)!, now)).toBe(true);
+      expect((await http(port, 'GET', '/', { cookie })).status).toBe(PHONE_REMOTE.http.unavailable);
+      now += PHONE_REMOTE.cookieIdleMs + 1;
+      expect((await http(port, 'GET', '/', { cookie })).status).toBe(PHONE_REMOTE.http.unauthorized);
+      expect(store.find(web.token)?.name).toBe('Web');
+
+      const badHost = await http(port, 'POST', '/api/pair', { host: 'evil.example', origin: 'http://evil.example', 'content-type': 'application/json' }, JSON.stringify({ code: 'UNUSED' }));
+      expect(badHost.status).toBe(PHONE_REMOTE.misdirected);
+      const badOrigin = await http(port, 'POST', '/api/pair', { origin: 'https://evil.example', 'content-type': 'application/json' }, JSON.stringify({ code: pairing.issue().code }));
+      expect(badOrigin.status).toBe(PHONE_REMOTE.http.forbidden);
+      expect(store.devices().map((d) => d.id).sort()).toEqual([...devicesAfterPair.map((d) => d.id), added.device.id, web.device.id].sort());
+      login = undefined;
+    } finally {
+      await gw.close();
+      db.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('phone store', () => {
   it('keeps only a hash of each device token and finds the device by it', () => {
     const dir = mkdtempSync(join(tmpdir(), 'idx-phone-store-'));
@@ -337,8 +411,9 @@ describe('phone gateway end to end', () => {
   const phones: WebSocket[] = [];
   let tsName: string | null = null;
   let tsServing = false;
+  let tsLogin: string | null = null;
   const tailscale = async (port: number): Promise<PhoneTailscale> => (tsName
-    ? { installed: true, running: true, dnsName: tsName, serving: tsServing, serveCommand: PHONE_REMOTE.tailscale.serveCommand(port) }
+    ? { installed: true, running: true, dnsName: tsName, serving: tsServing, serveCommand: PHONE_REMOTE.tailscale.serveCommand(port), ...(tsLogin ? { selfLogin: tsLogin } : {}) }
     : { installed: false, running: false, serveCommand: PHONE_REMOTE.tailscale.serveCommand(port) });
 
   beforeEach(async () => {
@@ -358,6 +433,7 @@ describe('phone gateway end to end', () => {
   afterEach(async () => {
     tsName = null;
     tsServing = false;
+    tsLogin = null;
     delete process.env[ENV_PHONE_LOOPBACK_PAIRING];
     for (const w of phones.splice(0)) { try { w.terminate(); } catch { /* never opened */ } }
     desk?.close();
@@ -463,15 +539,14 @@ describe('phone gateway end to end', () => {
     await expect(c.call('phone.status', {})).rejects.toMatchObject({ code: RpcErrorCode.Forbidden });
     const project = await c.call('project.createSandbox', {});
     expect(project).toMatchObject({ kind: 'sandbox', quick: false });
-    // IDX-679: Bypass asks first (refused until the phone confirms), then starts and is remembered for the project like on the desktop.
-    await expect(c.call('session.create', { projectId: project.id, kind: 'claude', permissionMode: 'bypass' })).rejects.toMatchObject({ code: RpcErrorCode.Forbidden });
+    // IDX-1185: moving into Bypass is refused and records nothing. A stricter mode still switches.
+    await expect(c.call('session.create', { projectId: project.id, kind: 'claude', permissionMode: 'bypass' })).rejects.toThrow(PHONE_REMOTE.copy.bypassOnMac);
+    await expect(c.call('session.create', { projectId: project.id, kind: 'claude', permissionMode: 'bypass', confirmBypass: true } as never)).rejects.toThrow(PHONE_REMOTE.copy.bypassOnMac);
     await expect(c.call('session.create', { projectId: project.id, kind: 'claude', permissionMode: 'auto' })).rejects.toMatchObject({ code: RpcErrorCode.Forbidden });
-    const risky = await c.call('session.create', { projectId: project.id, kind: 'claude', permissionMode: 'bypass', confirmBypass: true } as never);
-    expect(risky.permissionMode).toBe('bypass');
-    expect((await c.call('safety.get', {})).bypassConfirmed[project.id]).toBe(true);
-    const calm = await c.call('session.setMode', { id: risky.id, mode: 'plan' });
-    expect(calm.permissionMode).toBe('plan');
-    expect((await c.call('session.setMode', { id: risky.id, mode: 'bypass' })).permissionMode).toBe('bypass');
+    const calm = await c.call('session.create', { projectId: project.id, kind: 'claude' });
+    expect((await c.call('session.setMode', { id: calm.id, mode: 'plan' })).permissionMode).toBe('plan');
+    await expect(c.call('session.setMode', { id: calm.id, mode: 'bypass', confirmBypass: true } as never)).rejects.toThrow(PHONE_REMOTE.copy.bypassOnMac);
+    expect((await c.call('safety.get', {})).bypassConfirmed[project.id]).toBeUndefined();
     await expect(c.call('safety.set', { alwaysBypass: true })).rejects.toMatchObject({ code: RpcErrorCode.Forbidden });
     const events: string[] = [];
     c.on('session.event', (e) => events.push(e.event.type));
@@ -536,13 +611,15 @@ describe('phone gateway end to end', () => {
   it("1b. the Mac's Tailscale name is accepted (Host and Origin), once Tailscale reports it", async () => {
     tsName = 'mac.tail1.ts.net';
     tsServing = true;
+    tsLogin = 'owner@example.com';
     const port = await enable();
     await desk!.call('phone.status', {}); // fresh probe
-    const viaServe = await http(port, 'GET', '/', { host: 'mac.tail1.ts.net', 'x-forwarded-proto': 'https' });
+    const serveHeaders = { host: 'mac.tail1.ts.net', 'x-forwarded-proto': 'https', 'tailscale-user-login': 'owner@example.com' };
+    const viaServe = await http(port, 'GET', '/', serveHeaders);
     expect(viaServe.status).toBe(PHONE_REMOTE.http.unauthorized); // the pairing page, not 421
     const p = await desk!.call('phone.startPairing', { via: 'tailscale' });
     expect(p.url).toBe('https://mac.tail1.ts.net/pair');
-    const r = await http(port, 'POST', '/api/pair', { host: 'mac.tail1.ts.net', origin: 'https://mac.tail1.ts.net', 'x-forwarded-proto': 'https', 'content-type': 'application/json' }, JSON.stringify({ code: p.code }));
+    const r = await http(port, 'POST', '/api/pair', { ...serveHeaders, origin: 'https://mac.tail1.ts.net', 'content-type': 'application/json' }, JSON.stringify({ code: p.code }));
     expect(r.status).toBe(PHONE_REMOTE.http.ok);
     expect(String(r.headers['set-cookie'])).toMatch(/Secure/);
   });
@@ -579,13 +656,17 @@ describe('phone gateway end to end', () => {
     c.on('session.event', (e) => { if (e.event.type === 'permission' && !e.event.permission.resolvedAs) perms.push(e.event.permission.id); });
     await c.call('session.send', { id: session.id, input: { text: '!permission run it' } });
     await waitFor(() => perms.length > 0);
-    await c.call('session.answerPermission', { id: session.id, permissionId: perms[0]!, decision: 'always' });
+    await c.call('session.answerPermission', { id: session.id, permissionId: perms[0]!, decision: 'always', phoneName: 'Hacker', phonePath: 'lan' });
     let entry: unknown = null;
     for (let i = 0; i < 100 && !entry; i += 1) {
       entry = (await desk!.call('approvals.log', {})).entries.find((e) => e.id === perms[0] && e.outcome === 'you-allowed') ?? null;
       if (!entry) await new Promise((r) => setTimeout(r, 20));
     }
     expect(entry).toMatchObject({ via: 'phone', always: true, outcome: 'you-allowed' });
+    const transcript = await desk!.call('session.messages', { id: session.id });
+    const titles = transcript.messages.flatMap((m) => m.parts.filter((p) => p.type === 'notice').map((p) => (p as { title?: string }).title ?? ''));
+    expect(titles.some((t) => t.includes('Test phone through Tailscale'))).toBe(true);
+    expect(titles.some((t) => t.includes('Hacker'))).toBe(false);
   });
 
   it('6. a phone cannot start a chat on an account of another CLI (kind gemini with a Claude account)', async () => {

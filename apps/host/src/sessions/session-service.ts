@@ -394,6 +394,9 @@ export interface AnswerExtra {
   elicitation?: ElicitationAnswer | undefined;
   /** IDX-1183: a person answered (from this Mac or the phone), or another chat did (Act for me): the transcript gets a quiet line saying who decided what and when. */
   via?: 'mac' | 'phone' | 'agent' | undefined;
+  /** IDX-1185: the paired phone's name and path, set by the gateway. Absent keeps the older "your phone" line. */
+  phoneName?: string | undefined;
+  phonePath?: 'tailscale' | 'lan' | undefined;
   /** IDX-1183: nobody pressed; IDX answered by a rule the person chose (its words, `APPROVAL_CARD.copy.rule`). The decision line names it. */
   rule?: string | undefined;
 }
@@ -1758,7 +1761,7 @@ export class SessionService {
    * IDX-1183: every answer a person gave is written into the transcript as a quiet line: who decided, what, when, and from where. It is a stored message, so it survives a reload.
    * Best effort: a failure to write the line never fails the answer.
    */
-  private noteDecision(id: string, permission: Permission, decision: PermissionDecision, by: Pick<AnswerExtra, 'via' | 'rule'>): void {
+  private noteDecision(id: string, permission: Permission, decision: PermissionDecision, by: Pick<AnswerExtra, 'via' | 'rule' | 'phoneName' | 'phonePath'>): void {
     try {
       const ts = this.deps.now();
       const what = (permission.tool === 'Bash' && typeof (permission.input as { command?: unknown } | null)?.command === 'string' ? (permission.input as { command: string }).command : permission.title ?? permission.tool).split('\n')[0]!.slice(0, APPROVAL_CARD.decisionWhatChars);
@@ -1772,11 +1775,16 @@ export class SessionService {
   }
 
   /** IDX-1183: who answered, in the decision line's words: a rule the person chose, another chat, or the person (Mac / phone). */
-  private decisionTitle(verb: string, what: string, by: Pick<AnswerExtra, 'via' | 'rule'>): string {
+  private decisionTitle(verb: string, what: string, by: Pick<AnswerExtra, 'via' | 'rule' | 'phoneName' | 'phonePath'>): string {
     const C = APPROVAL_CARD.copy;
     if (by.rule !== undefined) return C.byRule(verb, by.rule, what);
     if (by.via === 'agent') return C.byRule(verb, C.rule.actForMe, what);
-    return `${verb} by you from ${by.via === 'phone' ? 'your phone' : 'your Mac'}: ${what}`;
+    if (by.via === 'phone') {
+      const path = by.phonePath ? PHONE_REMOTE.copy.phonePath[by.phonePath] : undefined;
+      const who = by.phoneName && path ? `${by.phoneName} through ${path}` : by.phoneName ?? 'your phone';
+      return `${verb} by you from ${who}: ${what}`;
+    }
+    return `${verb} by you from your Mac: ${what}`;
   }
 
   /**
