@@ -112,7 +112,7 @@ try {
   check('2 at the default panel width the list starts as a thin rail', folded === true, folded);
   await M.eval(`document.querySelector('[data-testid=browser-reports] button[aria-label="Show reports list"]')?.click()`);
   await until('list open', () => M.eval(`!!document.querySelector('[role=list][aria-label=Reports]')`), WAIT);
-  const listShape = () => M.eval(`[...document.querySelectorAll('[role=list][aria-label=Reports] [role=group]')].map((g) => ({ folder: g.getAttribute('aria-label'), rows: [...g.querySelectorAll('[role=listitem] button[title] span.truncate')].map((s) => s.textContent) }))`);
+  const listShape = () => M.eval(`[...document.querySelectorAll('[role=list][aria-label=Reports] [role=group]')].map((g) => ({ folder: g.getAttribute('aria-label'), rows: [...g.querySelectorAll('[role=listitem] [data-row-title]')].map((s) => s.textContent) }))`);
   const shape = await listShape();
   check('2 named by <title>, grouped by folder, newest change first', JSON.stringify(shape) === JSON.stringify([{ folder: 'research/swap-test', rows: ['Swap test'] }, { folder: 'research', rows: ['L40S bench', 'Five cuts'] }]), shape);
   check('2 the report in front is the highlighted row', (await M.eval(`document.querySelector('[role=list][aria-label=Reports] [data-active]')?.dataset.report`)) === files.swap);
@@ -124,7 +124,7 @@ try {
 
   step('reuse');
   const before = (await tabs()).length;
-  await M.eval(`[...document.querySelectorAll('[role=list][aria-label=Reports] [role=listitem] button[title]')].find((b) => b.textContent.startsWith('Five cuts')).click()`);
+  await M.eval(`[...document.querySelectorAll('[role=list][aria-label=Reports] [role=listitem]')].find((li) => li.querySelector('[data-row-title]')?.textContent.startsWith('Five cuts'))?.querySelector('button')?.click()`);
   await until('cuts in front', async () => (await tabs()).find((t) => t.active)?.url === url(files.cuts), WAIT);
   check('3 a report already open: its row switches to its tab (no new tab)', (await tabs()).length === before, { before, after: (await tabs()).length });
   await M.eval(`(() => { const i = document.querySelector('input[aria-label="Search reports"]'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, 'bench'); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
@@ -134,7 +134,7 @@ try {
   await M.eval(`(() => { const i = document.querySelector('input[aria-label="Search reports"]'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, ''); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
 
   step('changed on disk');
-  await M.eval(`[...document.querySelectorAll('[role=list][aria-label=Reports] [role=listitem] button[title]')].find((b) => b.textContent.startsWith('Swap test')).click()`);
+  await M.eval(`[...document.querySelectorAll('[role=list][aria-label=Reports] [role=listitem]')].find((li) => li.querySelector('[data-row-title]')?.textContent.startsWith('Swap test'))?.querySelector('button')?.click()`);
   await until('swap in front', async () => (await tabs()).find((t) => t.active)?.url === url(files.swap), WAIT);
   await until('swap loaded', async () => { const t = (await tabs()).find((x) => x.active); return !!t?.loadedAt && !t.isLoading; }, WAIT);
   check('4 no dot before the file changes', (await M.eval(`document.querySelectorAll('[data-testid=report-changed]').length`)) === 0);
@@ -145,7 +145,7 @@ try {
   const dotMs = Date.now() - t0;
   const dot = await M.eval(`(() => { const b = document.querySelector('[data-testid=report-changed]'); if (!b) return null; const s = b.querySelector('span'); const probe = document.createElement('span'); probe.style.backgroundColor = 'var(--idx-warning)'; document.body.append(probe); const amber = getComputedStyle(probe).backgroundColor; probe.remove(); return { cls: s.className, bg: getComputedStyle(s).backgroundColor, amber, row: b.closest('[role=listitem]').dataset.report }; })()`);
   check(`4 the changed report shows a dot within the poll (${dotMs} ms)`, !!dot && dot.row === files.swap, dot);
-  check('4 the dot is calm: the info colour, never amber', !!dot && /bg-info/.test(dot.cls) && !!dot.amber && dot.amber !== 'rgba(0, 0, 0, 0)' && dot.bg !== dot.amber, dot);
+  check('4 the dot is calm: the foreground colour, never amber', !!dot && /bg-foreground/.test(dot.cls) && !!dot.amber && dot.amber !== 'rgba(0, 0, 0, 0)' && dot.bg !== dot.amber, dot);
   const title2 = await until('title updated', async () => { const s = await listShape(); return s.flatMap((g) => g.rows).includes('Swap test v2') ? s : null; }, 6000).catch(() => null);
   check('4 the list takes the new <title> from disk', !!title2, title2 ?? await listShape());
   await M.shot(join(OUT, '4-changed-dot-1440-dark.png'));
