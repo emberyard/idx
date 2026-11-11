@@ -95,7 +95,7 @@ describe('Settings ▸ Labs (IDX-708)', () => {
     expect(within(li).queryByText('Nothing.')).toBeNull();
     await user.click(within(li).getByRole('button', { name: 'More' }));
     expect(within(li).getByText(/Nothing\./)).toBeInTheDocument();
-    await user.click(within(li).getByRole('radio', { name: 'Limited' }));
+    await user.click(within(li).getByRole('button', { name: 'Limited to…' }));
     await waitFor(() => expect(li).toHaveAttribute('data-lab-state', 'limited'));
     expect(client.calls.find((c) => c.method === 'labs.set')?.params).toEqual({ id: 'test.fixture', state: 'limited' });
     expect(screen.getByText(LABS.copy.limitedProjectsNone)).toBeInTheDocument();
@@ -190,7 +190,7 @@ describe('Settings ▸ About ▸ Install previous version (IDX-708)', () => {
       b: makeSession({ id: 'b', title: 'Fresh chat', lastEventAt: Date.now(), lastActivityAt: Date.now() }),
     } } });
     expect(await screen.findByText(AUTO_PARK.copy.previewLine(1))).toBeInTheDocument();
-    await user.click(screen.getByRole('radio', { name: 'On' }));
+    await user.click(screen.getByRole('switch', { name: 'Auto-park old chats' }));
     const dlg = await screen.findByRole('dialog');
     expect(within(dlg).getByText(AUTO_PARK.copy.preview(1))).toBeInTheDocument();
     expect(within(dlg).getByText(/Old chat/)).toBeInTheDocument();

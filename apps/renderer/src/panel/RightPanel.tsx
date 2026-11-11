@@ -20,6 +20,20 @@ const TABS = [
   { value: 'details', label: DETAILS.copy.tab, icon: Info },
 ] as const;
 
+function PanelBack() {
+  const actions = useActions();
+  const live = useIdx((s) => {
+    const id = selectActiveSessionId(s);
+    const session = id ? s.sessions[id] : undefined;
+    return session?.status === 'working';
+  });
+  return (
+    <Button size="sm" variant="quiet" data-panel-back data-live={live || undefined} onClick={() => actions.closePanel()}>
+      <ArrowLeft aria-hidden />{PANEL_MENU.backToChat}{live ? <span className="text-muted-foreground"> · Writing</span> : null}
+    </Button>
+  );
+}
+
 export function RightPanel({ views }: { views: Record<PanelTab, ReactNode> }) {
   const tab = useIdx((s) => s.rightPanel.tab);
   const maximized = useIdx((s) => s.panelMaximized);
@@ -47,7 +61,7 @@ export function RightPanel({ views }: { views: Record<PanelTab, ReactNode> }) {
       {/* ticket 59: the same row height as the chat header beside it, so the two hairlines line up across the window. */}
       <div ref={header} data-icon-tabs={iconOnly === true || undefined} className="flex h-row-slim shrink-0 items-center gap-2 border-b border-border px-3">
         {/* R2-64: the window is too narrow for chat and panel side by side, so the panel took the chat's place; this is the way back (same as Close, named for where it goes). */}
-        {panelReplaces && !maximized ? <Button size="sm" variant="quiet" data-panel-back onClick={() => actions.closePanel()}><ArrowLeft aria-hidden />{PANEL_MENU.backToChat}</Button> : null}
+        {panelReplaces && !maximized ? <PanelBack /> : null}
         <Tabs label="Panel" variant="underline" idBase="panel" items={TABS} value={tab} iconOnly={iconOnly} onValueChange={(t) => actions.openPanel(t)} />
         {/* ticket 565: Pop out lives in this menu, never as a header button (a stray click opened a window). The menu sits right after the
             tabs, far from Maximize / Close; the spot Pop out had beside them stays empty, so nothing new moves under the pointer. */}

@@ -65,6 +65,8 @@ describe('IDX-1165 Accounts & CLIs: every key once', () => {
     const g = await card('Gemini');
     expect(await within(g).findByRole('button', { name: 'Sign in Gemini' })).toBeInTheDocument();
     expect(within(c).queryByRole('button', { name: /^Sign in / })).toBeNull();
+    const missing = screen.queryByRole('button', { name: /Not installed/ });
+    if (missing) await user.click(missing);
     const grok = await card('Grok');
     await waitFor(() => expect(within(grok).getByTestId('cli-chip')).toHaveAttribute('data-found', 'false'));
     expect(within(grok).getByTestId('grok-path-status')).toHaveTextContent('Not installed');
@@ -178,10 +180,14 @@ describe('IDX-1165 settings writes keep their payloads', () => {
 
   it('Read plan usage is on by default on Grok, Cursor and Antigravity; switching it off writes false, as before', async () => {
     const { user, client } = setup();
+    // Not-installed CLIs sit in a closed fold once their check returns (IDX-1183 r3). Re-query after it opens: the first switch unmounts when the card moves.
+    await user.click(await screen.findByRole('button', { name: /Not installed/ }));
     for (const [cardName, key] of [['Grok', 'readGrokUsage'], ['Cursor', 'readCursorUsage'], ['Antigravity', 'readAgyUsage']] as const) {
-      const card = await screen.findByRole('region', { name: cardName });
-      const sw = await within(card).findByRole('switch', { name: 'Read plan usage' });
-      await waitFor(() => expect(sw).not.toBeDisabled());
+      await waitFor(() => {
+        const card = screen.getByRole('region', { name: cardName });
+        expect(within(card).getByRole('switch', { name: 'Read plan usage' })).not.toBeDisabled();
+      });
+      const sw = within(screen.getByRole('region', { name: cardName })).getByRole('switch', { name: 'Read plan usage' });
       expect(sw).toBeChecked();
       await user.click(sw);
       await waitFor(() => expect(calls(client, 'settings.set')).toContainEqual({ method: 'settings.set', params: { [key]: false } }));

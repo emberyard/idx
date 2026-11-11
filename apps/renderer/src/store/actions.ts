@@ -60,7 +60,7 @@ export interface Actions {
   openProject(projectId: string): Promise<void>;
   selectSession(projectId: string, sessionId: string | null): void;
   /** Opens the session, loads history back to `messageId` and asks the transcript to scroll to and highlight it. */
-  revealMessage(hit: { projectId: string; sessionId: string; messageId: string; ts: number }): Promise<void>;
+  revealMessage(hit: { projectId: string; sessionId: string; messageId: string; ts: number; term?: string }): Promise<void>;
   /** `as`: ticket 115: open it in the chat view or as `claude` in the chat column's terminal (default: the project's choice). */
   newSession(opts?: { as?: ChatSurface }): Promise<Session | null>;
   /** ticket 461 ⌘T: a new item of the kind that has focus (terminal tab, Browser tab), else a new chat (`newSession`). See store/newByFocus.ts. */
@@ -1832,7 +1832,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     setColumnFit(fit) {
       if (get().columnFit !== fit) set({ columnFit: fit });
     },
-    async revealMessage({ projectId, sessionId, messageId, ts }) {
+    async revealMessage({ projectId, sessionId, messageId, ts, term }) {
       // ticket 7: a hit in a popped-out chat is shown in its own window (focused), never reopened here.
       const popped = poppedSession(get(), projectId, sessionId);
       if (popped) { void preload().views.focus(popped.id); return; }
@@ -1840,7 +1840,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       void openProject(projectId);
       selectSession(projectId, sessionId);
       if (await loadUntilMessage(client, store, sessionId, messageId, ts)) {
-        set((s) => ({ transcriptTarget: { sessionId, messageId, nonce: (s.transcriptTarget?.nonce ?? 0) + 1 } }));
+        set((s) => ({ transcriptTarget: { sessionId, messageId, ...(term ? { term } : {}), nonce: (s.transcriptTarget?.nonce ?? 0) + 1 } }));
       }
     },
     attachToComposer: (paths, skipped = 0) => set((s) => ({

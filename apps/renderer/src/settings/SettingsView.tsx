@@ -34,7 +34,7 @@ function TopNav({ section }: { section: string }) {
           trigger={(p) => <Button {...p} variant="secondary" size="sm" aria-label={`${SETTINGS_NAV.copy.topNavLabel}: ${pageLabel(section as never)}`} className="min-w-40 justify-between">{pageLabel(section as never)}<span aria-hidden>▾</span></Button>} />
         <IconButton label={SETTINGS_NAV.copy.searchOpen} size="sm" variant="quiet" aria-pressed={searching} onClick={() => { setSearching(!searching); useSettingsSearch.getState().clear(); }}><Search aria-hidden /></IconButton>
       </div>
-      {searching ? <KitCard size="sm" className="p-2"><SettingsSearch autoFocus /></KitCard> : null}
+      {searching ? <KitCard size="sm" className="p-2"><SettingsSearch /></KitCard> : null}
     </div>
   );
 }
@@ -85,7 +85,7 @@ export function SettingsView() {
   return (
     <div ref={outer} className="@container h-0 min-h-0 flex-1 overflow-y-auto overscroll-contain px-gutter">
       <div ref={page} data-settings-layout={stack ? 'stack' : 'split'} data-testid="settings-column" style={{ maxWidth: LAYOUT.settingsColumnWidth }}
-        className={cn('mx-auto flex w-full flex-col gap-8 pt-8 pb-12')}>
+        className={cn('ml-12 mr-auto flex w-full flex-col gap-8 pt-8 pb-12')}>
         {topNav ? <TopNav section={section} /> : null}
         {listing ? <SettingsSearchResults /> : (
           <>
