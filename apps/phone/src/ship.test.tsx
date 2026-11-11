@@ -138,7 +138,7 @@ describe('Send failure to agent', () => {
     });
     await open();
     fireEvent.click(screen.getByTestId('send-failure-go'));
-    await screen.findByText('The agent has tried 3 times on this PR. Send again?');
+    await screen.findByText('The agent has already tried 3 times on this PR. This would be try 4. Send again?');
     expect(screen.getByTestId('risk-word')).toHaveTextContent('Medium risk');
     expect(calls.filter((c) => c[0] === 'pr.sendFailure')).toHaveLength(1);
     const [left, right] = [...screen.getByTestId('send-failure-sheet').querySelectorAll('.sheet-actions button')];

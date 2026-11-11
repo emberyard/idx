@@ -28,7 +28,7 @@ export function ProjectRowMenu({ project }: { project: Project }) {
   return (
     <DropdownMenu label="Project actions" align="end" open={open} onOpenChange={setOpen}
       entries={open ? placeMenu(project, actions, { openIn, places: placeTargets(store.getState(), project.id), ...(openHere(store.getState(), project.id) ? { close: () => actions.closeProject(project.id) } : {}) }) : []}
-      trigger={(p) => <IconButton {...p} label={label} size="xs" variant="ghost-muted" data-row-menu><Ellipsis /></IconButton>} />
+      trigger={(p) => <IconButton {...p} label={label} size="xs" variant="quiet" data-row-menu><Ellipsis /></IconButton>} />
   );
 }
 
@@ -43,7 +43,7 @@ export function ChatRowMenu({ session, rename }: { session: Session; rename: () 
     <>
       <DropdownMenu label="Chat actions" align="end" open={open} onOpenChange={setOpen}
         entries={open ? sessionRowEntries({ store, actions, makeOps, session, inFront: false, rename, openColumn: null, order: [] }) : []}
-        trigger={(p) => <IconButton {...p} label={`Chat actions: ${sessionLabel(session)}`} size="xs" variant="ghost-muted" data-row-menu><Ellipsis /></IconButton>} />
+        trigger={(p) => <IconButton {...p} label={`Chat actions: ${sessionLabel(session)}`} size="xs" variant="quiet" data-row-menu><Ellipsis /></IconButton>} />
       {handoff.dialog}
     </>
   );
@@ -116,7 +116,7 @@ export function ProjectManageMenu({ project, onAllChats }: { project: Project; o
   return (
     <>
       <DropdownMenu label="Project actions" align="end" open={open} onOpenChange={setOpen} entries={plain}
-        trigger={(p) => <IconButton {...p} label={`Project actions: ${name}`} size="xs" variant="ghost-muted" data-row-menu><Ellipsis /></IconButton>} />
+        trigger={(p) => <IconButton {...p} label={`Project actions: ${name}`} size="xs" variant="quiet" data-row-menu><Ellipsis /></IconButton>} />
       {renaming ? <RenameDialog project={project} onClose={() => setRenaming(false)} /> : null}
       {removing ? <RemoveDialog project={project} onClose={() => setRemoving(false)} /> : null}
     </>
@@ -134,7 +134,7 @@ function RenameDialog({ project, onClose }: { project: Project; onClose: () => v
         <input ref={input} aria-label={PROJECTS_PAGE.renameLabel} value={value} onChange={(e) => setValue(e.target.value)}
           className="h-control rounded-md border border-field-border bg-background px-2 text-sm text-foreground focus-ring" />
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose}>{DANGER_DIALOGS.cancel}</Button>
+          <Button type="button" variant="secondary" onClick={onClose}>{DANGER_DIALOGS.cancel}</Button>
           <Button type="submit" disabled={value.trim() === ''}>{PROJECTS_PAGE.renameSave}</Button>
         </DialogFooter>
       </form>
@@ -165,8 +165,8 @@ function RemoveDialog({ project, onClose }: { project: Project; onClose: () => v
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} severity="danger" title={sandbox ? D.deleteTitle(name) : D.removeTitle(name)}
       description={sandbox ? D.deleteLost(project.path) : D.removeLost(project.path)} initialFocusRef={cancel}>
       <DialogFooter>
-        <Button ref={cancel} variant="outline" onClick={onClose}>{DANGER_DIALOGS.cancel}</Button>
-        <Button variant="destructive" onClick={() => void run()}>{sandbox ? D.deleteConfirm : D.removeConfirm}</Button>
+        <Button ref={cancel} variant="secondary" onClick={onClose}>{DANGER_DIALOGS.cancel}</Button>
+        <Button variant="danger" onClick={() => void run()}>{sandbox ? D.deleteConfirm : D.removeConfirm}</Button>
       </DialogFooter>
     </Dialog>
   );

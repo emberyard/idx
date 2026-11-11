@@ -41,20 +41,20 @@ export function AnswerActions({ sessionId, answer, latest, ended = false }: { se
         data-latest={latest || undefined}
         className={cn('flex shrink-0 items-center gap-1 transition-quick', !latest && "opacity-0 group-hover/answer:opacity-100 focus-within:opacity-100 has-[[aria-expanded='true']]:opacity-100")}>
         <Tooltip side="bottom" label={copied ? 'Copied' : 'Copy answer'} keys={keysFor('answer.copy')}>
-          <IconButton label="Copy answer" size="sm" variant="ghost-muted" onClick={copy} onBlur={() => setCopied(false)}>
+          <IconButton label="Copy answer" size="sm" variant="quiet" onClick={copy} onBlur={() => setCopied(false)}>
             {copied ? <Check /> : <Copy />}
           </IconButton>
         </Tooltip>
         {answer.promptId ? (
           <Tooltip side="bottom" label={working ? 'Retry (wait for this turn to end)' : 'Retry'}>
-            <IconButton label="Retry" size="sm" variant="ghost-muted" disabled={working}
+            <IconButton label="Retry" size="sm" variant="quiet" disabled={working}
               onClick={() => { if (answer.promptId) void sa.retryPrompt(sessionId, answer.promptId); }}>
               <RefreshCw />
             </IconButton>
           </Tooltip>
         ) : null}
         <DropdownMenu label="More answer actions" align="end" descriptions="tooltip" entries={more}
-          trigger={(p) => <Tooltip side="bottom" label="More"><IconButton {...p} label="More answer actions" size="sm" variant="ghost-muted"><Ellipsis /></IconButton></Tooltip>} />
+          trigger={(p) => <Tooltip side="bottom" label="More"><IconButton {...p} label="More answer actions" size="sm" variant="quiet"><Ellipsis /></IconButton></Tooltip>} />
       </div>
     </div>
   );

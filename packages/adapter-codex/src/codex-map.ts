@@ -6,8 +6,8 @@ import { resolvedChangePath } from '@idx/protocol'
 import { CodexProtocolError, isObject, nonEmpty, obj, optStr, readChanges, str, type ItemInfo } from './codex-guards.js'
 import { APPROVAL_METHODS, type ApprovalMethod, type FileUpdateChange, type JsonObject } from './codex-types.js'
 
-export const clip = (s: string, max: number = CODEX_CLI.cardMaxChars): string => (s.length > max ? `${s.slice(0, max)}\n... (${s.length - max} more characters)` : s)
-const clipOutput = (s: string): string => (s.length > CODEX_CLI.stepOutputMaxChars ? `${s.slice(0, CODEX_CLI.stepOutputMaxChars)}\n... (output cut: ${s.length - CODEX_CLI.stepOutputMaxChars} more characters)` : s)
+export const clip = (s: string, max: number = CODEX_CLI.cardMaxChars): string => (s.length > max ? `${s.slice(0, max)}\n… (${s.length - max} more characters)` : s)
+const clipOutput = (s: string): string => (s.length > CODEX_CLI.stepOutputMaxChars ? `${s.slice(0, CODEX_CLI.stepOutputMaxChars)}\n… (output cut: ${s.length - CODEX_CLI.stepOutputMaxChars} more characters)` : s)
 
 /** Lines added and removed by one change. A unified diff counts its +/- lines; an add or delete without hunk markers counts every line. Derived, not reported by Codex. */
 export function lineCounts(c: FileUpdateChange): { add: number; del: number } {

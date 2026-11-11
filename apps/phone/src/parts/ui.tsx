@@ -8,13 +8,17 @@ import { useConn } from '../app';
 import { usePhone } from '../store';
 import { Icon } from './icons';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
+import { Badge, Button, IconButton, Loader, RowItem, RowMainLink, RowSub, RowTitle, Sheet, SheetActions, type BadgeStatus } from '../kit';
+import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
+
+export { Loader };
 
 const A = PHONE_REMOTE.app;
 
 export function Header({ title, subtitle, back, action }: { title: string; subtitle?: string | undefined; back?: boolean; action?: ReactNode }) {
   return (
     <header className="bar">
-      {back ? <button type="button" className="bar-back" aria-label={A.back} onClick={() => window.history.length > 1 ? window.history.back() : window.location.replace('#/')}><Icon name="back" /></button> : null}
+      {back ? <IconButton variant="ghost" className="bar-back" aria-label={A.back} onClick={() => window.history.length > 1 ? window.history.back() : window.location.replace('#/')}><Icon name="back" /></IconButton> : null}
       <div className="bar-title">
         <h1 dir="auto">{title}</h1>
         {subtitle ? <p>{subtitle}</p> : null}
@@ -26,19 +30,19 @@ export function Header({ title, subtitle, back, action }: { title: string; subti
 
 /** One state per chat, in words (shape + text, never colour alone). */
 export function statusWord(s: Session['status']): string | null {
-  return s === 'working' ? A.working : s === 'needs_you' ? A.waiting : s === 'error' ? A.failed : null;
+  return s === 'working' ? PHONE_WORDS.state.running : s === 'needs_you' ? PHONE_WORDS.state.needs_you : s === 'error' ? PHONE_WORDS.state.failed : null;
 }
 
 export function StatusTag({ status }: { status: Session['status'] }) {
   const word = statusWord(status);
   if (!word) return null;
-  return <span className={`tag tag-${status}`}>{word}</span>;
+  return <Badge status={status as BadgeStatus}>{word}</Badge>;
 }
 
 /** IDX-624 S2: a chat row's mark: its state in words, or "New reply" (dot + word) for a finished reply nobody has read. */
 export function ChatTag({ status, unread }: { status: Session['status']; unread: boolean }) {
   if (statusWord(status) || !unread) return <StatusTag status={status} />;
-  return <><span className="unread-dot" aria-hidden /><span className="tag tag-new" data-testid="chat-unread">{A.newReply}</span></>;
+  return <><span className="unread-dot" aria-hidden /><Badge status="new" data-testid="chat-unread">{PHONE_WORDS.state.new_reply}</Badge></>;
 }
 
 /** IDX-1171: the CSS class that paints a mode's colour on the phone web app: `mode-danger` for Bypass (red), none for every other mode (ink). Amber is never a mode. */
@@ -73,7 +77,7 @@ export function ModeBadge({ mode, projectId }: { mode: string | undefined; proje
   if (!mode) return null;
   const info = permissionModeInfo(mode as PermissionModeId);
   if (!info.dangerous && mode === startOf(facts, projectId)) return null;
-  return <span className={`tag tag-mode${info.dangerous ? ' tag-danger' : ''}`} data-testid="mode-badge" title={`Permission mode: ${info.label}. ${info.description}`}><ModeMark mode={mode} word={false} />{GLOSSARY.chip.mode(info.label, mode)}</span>;
+  return <Badge status="mode" variant={info.dangerous ? 'danger' : 'neutral'} data-testid="mode-badge" title={`Permission mode: ${info.label}. ${info.description}`}><ModeMark mode={mode} word={false} />{GLOSSARY.chip.mode(info.label, mode)}</Badge>;
 }
 
 /** The mode new chats in this project start in (the desktop's project default, not limited to what a phone may pick). */
@@ -85,16 +89,14 @@ export function startOf(facts: ReturnType<typeof usePhone.getState>['safety'], p
 export function BypassSheet({ onCancel, onConfirm, scope = 'thisProject' }: { onCancel(): void; onConfirm(): void; scope?: keyof typeof DANGER_DIALOGS.bypass.scope }) {
   const C = DANGER_DIALOGS;
   return (
-    <div className="sheet-back" role="presentation" onClick={onCancel}>
-      <section className="sheet card-serious" role="alertdialog" aria-modal="true" aria-labelledby="bypass-title" data-testid="bypass-confirm" onClick={(e) => e.stopPropagation()}>
-        <h2 id="bypass-title">{C.bypass.title(C.bypass.scope[scope])}</h2>
-        <p>{C.bypass.body}</p>
-        <div className="sheet-actions">
-          <button type="button" className="btn" autoFocus data-testid="bypass-cancel" onClick={onCancel}>{C.cancel}</button>
-          <button type="button" className="btn btn-danger" data-testid="bypass-ok" onClick={onConfirm}>{C.bypass.confirm}</button>
-        </div>
-      </section>
-    </div>
+    <Sheet variant="confirm" serious onClose={onCancel} aria-labelledby="bypass-title" data-testid="bypass-confirm">
+      <h2 id="bypass-title">{C.bypass.title(C.bypass.scope[scope])}</h2>
+      <p>{C.bypass.body}</p>
+      <SheetActions>
+        <Button autoFocus data-testid="bypass-cancel" onClick={onCancel}>{C.cancel}</Button>
+        <Button variant="danger" data-testid="bypass-ok" onClick={onConfirm}>{C.bypass.confirm}</Button>
+      </SheetActions>
+    </Sheet>
   );
 }
 
@@ -118,10 +120,6 @@ export function elapsed(ms: number): string {
   return `${Math.floor(h / 24)}d ${h % 24}h`;
 }
 
-/** IDX-1180 (PH6): the one loader: a 12 px ring with a turning arc, in ink. A working chat shows this, never a dot (a dot means "unread"). */
-export function Loader({ label }: { label?: string }) {
-  return <span className="loader" role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true} data-testid="loader" />;
-}
 
 export function ago(ms: number, now = Date.now()): string {
   const s = Math.max(0, Math.round((now - ms) / 1000));
@@ -162,13 +160,13 @@ export function SnoozedList({ items, hrefOf: hrefFor }: { items: ReadonlyArray<{
       <summary data-testid="snoozed-row" title={SNOOZE.copy.rowHint}>{SNOOZE.copy.row(items.length)}</summary>
       <ul className="list">
         {items.map(({ chat, snooze }) => (
-          <li key={chat.id} className="row row-snoozed" data-testid="snoozed-chat">
-            <a className="row-main" href={hrefFor(chat.id)}>
-              <span dir="auto" className="row-title">{chat.title || GLOSSARY.newChat}</span>
-              <span className="row-sub">{SNOOZE.copy.phoneState} · {snoozeWhen(snooze)}</span>
-            </a>
-            <button type="button" className="btn btn-small" data-testid="snooze-wake" onClick={() => void conn.call('snooze.wake', { sessionId: chat.id }).catch(() => undefined)}>{SNOOZE.copy.phoneWake}</button>
-          </li>
+          <RowItem snoozed key={chat.id} data-testid="snoozed-chat">
+            <RowMainLink href={hrefFor(chat.id)}>
+              <RowTitle dir="auto">{chat.title || GLOSSARY.newChat}</RowTitle>
+              <RowSub>{SNOOZE.copy.phoneState} · {snoozeWhen(snooze)}</RowSub>
+            </RowMainLink>
+            <Button small data-testid="snooze-wake" onClick={() => void conn.call('snooze.wake', { sessionId: chat.id }).catch(() => undefined)}>{SNOOZE.copy.phoneWake}</Button>
+          </RowItem>
         ))}
       </ul>
     </details>

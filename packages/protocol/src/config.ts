@@ -2372,7 +2372,7 @@ export function permissionModeInfo(id: PermissionModeId): PermissionModeInfo {
 
 export const LAYOUT = {
   /** Left sidebar width. Default matches the `sidebar` size token (spec §9: 256px). */
-  sidebar: { min: 200, max: 420, default: 256, /** ticket 1176: an undragged sidebar is this wide under `compactBelow` window px, and the minimum under `narrowBelow`. */ compact: 240, compactBelow: 1280, narrowBelow: 1100 },
+  sidebar: { min: 200, max: 420, default: 256, /** ticket 1176: an undragged sidebar is this wide under `compactBelow` window px, and the minimum under `narrowBelow`. */ compact: 240, compactBelow: 1280, narrowBelow: 1100, /** ticket 1164 (K2): the undragged width under `narrowBelow`: 200 cut chat titles to about 10 characters at 1024; a dragged width is still free down to `min`. */ narrow: 224 },
   /** Right panel width; max is a fraction of the window width. Default matches the `panel` size token. */
   rightPanel: {
     min: 320, maxFraction: 0.6, default: 540, defaultFraction: 0.35,

@@ -6,7 +6,6 @@ import type { Attention, Project, ProjectCard, Session, SessionSearchHit } from 
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { ProjectDetail } from '../src/screens/ProjectDetail';
 import { ProjectsScreen } from '../src/screens/Projects';
-import { SearchScreen } from '../src/screens/Search';
 import { searchMessages } from '../src/net';
 import { useApp } from '../src/store';
 
@@ -87,46 +86,8 @@ describe('Project detail', () => {
   });
 });
 
-describe('Search', () => {
-  it('needs 2 letters, then shows chats by title, message hits and projects, and never sends a short query', async () => {
-    const { conn, calls } = fakeConn({ 'session.search': () => [hit()], 'search.status': () => ({ enabled: true, state: 'ready', indexed: 1, total: 1 }) });
-    await render(wrap(<SearchScreen conn={conn} />));
-    expect(screen.getByTestId('search-hint')).toBeTruthy();
-    await act(async () => { fireEvent.changeText(screen.getByTestId('search-input'), 'p'); });
-    await act(settle);
-    expect(calls).toHaveLength(0);
-    await act(async () => { fireEvent.changeText(screen.getByTestId('search-input'), 'pair'); });
-    await act(settle);
-    expect(screen.getByTestId('hit-m1')).toBeTruthy();
-    expect(screen.getByTestId('found-chat-a')).toBeTruthy();
-    expect(calls.find((c) => c[0] === 'session.search')![1]).toEqual({ query: 'pair', limit: PHONE_V2.search.hitLimit });
-  });
-  it('finds a project by name', async () => {
-    await render(wrap(<SearchScreen />));
-    fireEvent.changeText(screen.getByTestId('search-input'), 'p2');
-    expect(await screen.findByTestId('found-project-p2')).toBeTruthy();
-  });
-  it('filter chips narrow the chats and clear', async () => {
-    useApp.setState({ sessions: { ...useApp.getState().sessions, g: session('g', { title: 'Pairing gemini', kind: 'gemini' as never }) } });
-    await render(wrap(<SearchScreen />));
-    fireEvent.changeText(screen.getByTestId('search-input'), 'pairing');
-    expect(await screen.findByTestId('found-chat-a')).toBeTruthy();
-    expect(screen.getByTestId('found-chat-g')).toBeTruthy();
-    await act(async () => { fireEvent.press(screen.getByTestId('search-filters')); });
-    await act(async () => { fireEvent.press(screen.getByTestId('filter-cli-gemini')); });
-    await waitFor(() => expect(screen.queryByTestId('found-chat-a')).toBeNull());
-    expect(screen.getByTestId('found-chat-g')).toBeTruthy();
-    await act(async () => { fireEvent.press(screen.getByTestId('filter-clear')); });
-    expect(await screen.findByTestId('found-chat-a')).toBeTruthy();
-  });
-  it('says so when the Mac index is off or search failed, and the scope line is always there', async () => {
-    const off = fakeConn({ 'session.search': () => [], 'search.status': () => ({ enabled: false, state: 'off', indexed: 0, total: 0 }) });
-    await render(wrap(<SearchScreen conn={off.conn} />));
-    expect(screen.getByTestId('search-scope')).toHaveTextContent(PHONE_V2.copy.search.scope);
-    await act(async () => { fireEvent.changeText(screen.getByTestId('search-input'), 'pairing'); });
-    await act(settle);
-    expect(screen.getByTestId('search-note')).toHaveTextContent(PHONE_V2.copy.search.indexOff);
-  });
+// IDX-1164: the Search screen was unreachable and is gone; the net call stays (nothing in `net.ts` changed).
+describe('searchMessages', () => {
   it('searchMessages: failure is reported, not thrown; an older Mac without search.status reads as ready', async () => {
     expect(await searchMessages(fakeConn({}).conn, 'pair')).toEqual({ ok: false });
     expect(await searchMessages(fakeConn({ 'session.search': () => [hit()] }).conn, 'pair')).toMatchObject({ ok: true, index: 'ready' });

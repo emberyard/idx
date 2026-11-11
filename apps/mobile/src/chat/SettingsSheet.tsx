@@ -3,7 +3,8 @@ import { StyleSheet, View } from 'react-native';
 import { bypassConfirmedFor, DANGER_DIALOGS, PERMISSION_MODES, PHONE_CHAT_V2, PHONE_REMOTE, type PermissionModeId } from '@idx/protocol/config';
 import type { Session } from '@idx/protocol/schemas';
 import type { BypassFacts } from '@idx/protocol/config';
-import { Chip, Btn, T, s } from '../ui';
+import { s } from '../ui';
+import { Chip, Button, T } from '../kit';
 import { RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { Sheet } from './Sheet';
 
@@ -32,15 +33,15 @@ export function SettingsSheet({ visible, onClose, session, safety, working, onMo
     <Sheet visible={visible} onClose={close} testID="settings-sheet">
       <View style={st.bar}>
         <T style={[TYPE.headline, { color: c['foreground-strong'] }]} accessibilityRole="header">{C.settings}</T>
-        <Btn kind="plain" label={C.close} onPress={close} testID="settings-done" />
+        <Button variant="ghost" label={C.close} onPress={close} testID="settings-done" />
       </View>
       {confirming ? (
         <View style={st.gap} testID="bypass-confirm">
-          <T style={[TYPE.headline, { color: c['error-foreground'] }]}>{DANGER_DIALOGS.bypass.title(DANGER_DIALOGS.bypass.scope.thisProject)}</T>
+          <T style={[TYPE.headline, { color: c['danger-text'] }]}>{DANGER_DIALOGS.bypass.title(DANGER_DIALOGS.bypass.scope.thisProject)}</T>
           <T style={[TYPE.subhead, { color: c.foreground }]}>{DANGER_DIALOGS.bypass.body}</T>
           <View style={st.row}>
-            <Btn big label={DANGER_DIALOGS.cancel} onPress={() => setConfirming(false)} testID="bypass-cancel" style={s.grow} />
-            <Btn big kind="danger" label={DANGER_DIALOGS.bypass.confirm} onPress={() => { setConfirming(false); onMode('bypass', true); }} testID="bypass-ok" style={s.grow} />
+            <Button size="big" label={DANGER_DIALOGS.cancel} onPress={() => setConfirming(false)} testID="bypass-cancel" style={s.grow} />
+            <Button size="big" variant="danger" label={DANGER_DIALOGS.bypass.confirm} onPress={() => { setConfirming(false); onMode('bypass', true); }} testID="bypass-ok" style={s.grow} />
           </View>
         </View>
       ) : (
@@ -57,10 +58,10 @@ export function SettingsSheet({ visible, onClose, session, safety, working, onMo
             ))}
           </View>
           <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{C.bypassNote}</T>
-          {error ? <T style={[TYPE.footnote, { color: c['error-foreground'] }]} accessibilityRole="alert" testID="settings-error">{error}</T> : null}
+          {error ? <T style={[TYPE.footnote, { color: c['danger-text'] }]} accessibilityRole="alert" testID="settings-error">{error}</T> : null}
           <View style={st.row}>
-            <Btn big label={C.stop} kind="danger" disabled={!working} onPress={onStop} testID="sheet-stop" style={s.grow} />
-            <Btn big label={C.continue} disabled={working} onPress={onContinue} testID="sheet-continue" style={s.grow} />
+            <Button size="big" label={C.stop} variant="danger" disabled={!working} onPress={onStop} testID="sheet-stop" style={s.grow} />
+            <Button size="big" label={C.continue} disabled={working} onPress={onContinue} testID="sheet-continue" style={s.grow} />
           </View>
         </>
       )}

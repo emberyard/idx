@@ -35,7 +35,7 @@ export function LineWhyBar({ sessionId, promptId, picked, onClose }: { sessionId
     <div data-testid="line-why" role="region" aria-label={C.action} className="flex flex-col gap-1 border-t border-border bg-popover px-3 py-2 text-xs">
       <div className="flex items-center gap-2">
         <p className="min-w-0 flex-1 truncate font-medium">{C.action} <span className="font-mono font-normal text-muted-foreground">{picked.path.split('/').at(-1)}:{picked.line}</span></p>
-        <IconButton label={C.close} size="xs" variant="ghost-muted" onClick={onClose}><X /></IconButton>
+        <IconButton label={C.close} size="xs" variant="quiet" onClick={onClose}><X /></IconButton>
       </div>
       {picked.side === 'old' ? <p className="text-muted-foreground">{C.oldSide}</p> : null}
       {why.status === 'error' ? <p className="text-error-foreground">{why.error}</p>
@@ -46,7 +46,7 @@ export function LineWhyBar({ sessionId, promptId, picked, onClose }: { sessionId
             <p className="text-muted-foreground"><span>{C.asked}: </span><span className="text-foreground">“{d.turn.prompt}”</span></p>
             {d.turn.explanation ? <p className="text-muted-foreground"><span>{C.said}: </span><span className="text-foreground">{d.turn.explanation}</span></p> : null}
             <div>
-              <Button size="xs" variant="ghost" data-testid="line-why-jump" onClick={() => void actions.revealMessage({ projectId: d.turn!.projectId, sessionId: d.turn!.sessionId, messageId: d.turn!.messageId, ts: d.turn!.ts })}>{C.jump}</Button>
+              <Button size="sm" variant="ghost" data-testid="line-why-jump" onClick={() => void actions.revealMessage({ projectId: d.turn!.projectId, sessionId: d.turn!.sessionId, messageId: d.turn!.messageId, ts: d.turn!.ts })}>{C.jump}</Button>
             </div>
           </div>
         )

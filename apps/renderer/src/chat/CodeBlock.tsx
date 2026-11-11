@@ -73,12 +73,12 @@ export function CodeBlock({ code, lang, lineNumbers = false, targetLine, targetN
       <div data-code-header className="absolute right-1.5 top-1.5 z-10 flex items-center gap-0.5 rounded-md bg-well-raised px-1 type-code opacity-0 transition-quick group-hover/code:opacity-100 group-focus-within/code:opacity-100">
         <span className="text-well-muted">{lang ? lang : 'Code'}{foldable ? ` · ${CODE_FOLD.copy.lines(total)}` : ''}</span>
         {run ? <RunButtons run={run} /> : null}
-        <IconButton label={wrap ? ANSWER_MARKUP.copy.wrapOff : ANSWER_MARKUP.copy.wrapOn} aria-pressed={wrap} size="xs" variant="ghost-muted"
+        <IconButton label={wrap ? ANSWER_MARKUP.copy.wrapOff : ANSWER_MARKUP.copy.wrapOn} aria-pressed={wrap} size="xs" variant="quiet"
           className="text-well-muted hover:bg-well-border hover:text-well-foreground aria-pressed:text-well-foreground"
           onClick={() => setWrap(!wrap)}>
           <WrapText />
         </IconButton>
-        <IconButton label={copied ? ANSWER_MARKUP.copy.copied : ANSWER_MARKUP.copy.copyCode} size="xs" variant="ghost-muted" className="text-well-muted hover:bg-well-border hover:text-well-foreground"
+        <IconButton label={copied ? ANSWER_MARKUP.copy.copied : ANSWER_MARKUP.copy.copyCode} size="xs" variant="quiet" className="text-well-muted hover:bg-well-border hover:text-well-foreground"
           onClick={() => { void navigator.clipboard?.writeText(code); setCopied(true); }}>
           {copied ? <Check /> : <Copy />}
         </IconButton>

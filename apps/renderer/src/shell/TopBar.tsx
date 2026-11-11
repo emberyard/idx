@@ -27,7 +27,7 @@ export function SidebarToggle() {
   const { wide, overlayOpen, setOverlayOpen } = useShell();
   return (
     <Tooltip label="Toggle sidebar" keys={keysFor('sidebar.toggle')}>
-      <IconButton label="Toggle sidebar" size="sm" variant="ghost-muted" className="app-no-drag"
+      <IconButton label="Toggle sidebar" size="sm" variant="quiet" className="app-no-drag"
         onClick={() => (wide ? actions.toggleSidebar() : setOverlayOpen(!overlayOpen))}>
         <PanelLeft />
       </IconButton>
@@ -112,12 +112,13 @@ export function TopBar({ strip }: { strip: ReactNode }) {
       {sidebarShown ? null : <span ref={useHeaderSlot.getState().setNavEl} data-testid="topbar-nav" className="flex shrink-0 items-center" />}
       {/* Two or more open projects: the tab strip. One project: its name (a click opens the project switcher). */}
       {strip ? <div className="min-w-0 max-w-1/2 shrink">{strip}</div> : crumb ? (
-        <button type="button" data-testid="topbar-project" aria-label={TOP_BAR.copy.projectCrumb(projectLabel(crumb))} title={crumb.path}
-          onClick={() => actions.setPaletteOpen(true, 'projects')}
-          className="app-no-drag inline-flex h-control-sm min-w-0 max-w-1/3 shrink items-center gap-1.5 rounded-control px-2 text-sm text-muted-foreground transition-quick hover:bg-overlay-hover hover:text-foreground focus-ring">
-          <PlaceIcon project={crumb} className="size-icon-sm shrink-0" />
-          <Truncate text={projectLabel(crumb)} />
-        </button>
+        <Tooltip label={crumb.path} className="min-w-0 max-w-1/3 shrink">
+          <Button variant="quiet" size="sm" data-testid="topbar-project" aria-label={TOP_BAR.copy.projectCrumb(projectLabel(crumb))}
+            onClick={() => actions.setPaletteOpen(true, 'projects')} className="app-no-drag min-w-0 max-w-full">
+            <PlaceIcon project={crumb} className="size-icon-sm shrink-0" />
+            <Truncate text={projectLabel(crumb)} />
+          </Button>
+        </Tooltip>
       ) : null}
       {/* ticket 1176 (H8): one separator, in the tab mode too. */}
       {claimed && crumb ? <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /> : null}
@@ -129,7 +130,7 @@ export function TopBar({ strip }: { strip: ReactNode }) {
       <LockToggle />
       {/* ticket 1163: the one visible way to search (the same as the palette key); the menu row stays. */}
       <Tooltip label={TOP_BAR.copy.search} keys={keysFor('palette')}>
-        <IconButton label={TOP_BAR.copy.search} size="sm" variant="ghost-muted" data-testid="topbar-search" className="app-no-drag" onClick={() => actions.setPaletteOpen(true)}>
+        <IconButton label={TOP_BAR.copy.search} size="sm" variant="quiet" data-testid="topbar-search" className="app-no-drag" onClick={() => actions.setPaletteOpen(true)}>
           <Search />
         </IconButton>
       </Tooltip>
@@ -141,11 +142,11 @@ export function TopBar({ strip }: { strip: ReactNode }) {
         <DropdownMenu label="More" align="end" entries={menuOpen ? buildEntries() : []} anchorRef={menuAnchor} open={menuOpen}
           onOpenChange={(o) => { if (o) void actions.refreshWindowLocks().catch(() => {}); setMenuOpen(o); }}
           trigger={(p) => (
-            <Button {...p} aria-label={TOP_BAR.copy.moreMenu} title={TOP_BAR.copy.moreMenu} data-testid="topbar-more" size="sm" variant="ghost-muted" className="app-no-drag size-control-sm px-0"><Ellipsis /></Button>
+            <Tooltip label={TOP_BAR.copy.moreMenu}><IconButton {...p} label={TOP_BAR.copy.moreMenu} data-testid="topbar-more" size="sm" variant="quiet" className="app-no-drag"><Ellipsis /></IconButton></Tooltip>
           )} />
       )}
       <Tooltip label="Toggle right panel" keys={keysFor('panel.toggle')}>
-        <IconButton label="Toggle right panel" size="sm" variant="ghost-muted" className="app-no-drag" aria-pressed={panelShown} onClick={() => actions.togglePanel()}>
+        <IconButton label="Toggle right panel" size="sm" variant="quiet" className="app-no-drag" aria-pressed={panelShown} onClick={() => actions.togglePanel()}>
           <PanelRight />
         </IconButton>
       </Tooltip>

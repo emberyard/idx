@@ -95,7 +95,7 @@ export function OutputBlock({ text: raw, error = false, label, lines = tuned('to
         </pre>
       )}
       {cut && chipFor && chat && refOfCall(chipFor)?.kind === 'output' ? <OutputChip call={chipFor} /> : cut ? (
-        <Button size="xs" variant="ghost-muted" className="mt-1" aria-expanded={full} onClick={() => setFull(!full)}>
+        <Button size="sm" variant="quiet" className="mt-1" aria-expanded={full} onClick={() => setFull(!full)}>
           {full ? FOLDS.copy.showFewer : hiddenLines > 0 ? `Show ${plural(hiddenLines, 'more line', 'more lines')}` : FOLDS.copy.showMoreBare}
         </Button>
       ) : null}
@@ -123,7 +123,7 @@ export function KeyValueView({ input }: { input: unknown }) {
           ))}
         </dl>
       )}
-      <Button size="xs" variant="ghost-muted" className="mt-1" aria-pressed={raw} onClick={() => setRaw(!raw)}>{raw ? 'Formatted' : 'Raw JSON'}</Button>
+      <Button size="sm" variant="quiet" className="mt-1" aria-pressed={raw} onClick={() => setRaw(!raw)}>{raw ? 'Formatted' : 'Raw JSON'}</Button>
     </div>
   );
 }
@@ -167,7 +167,7 @@ export function EditDiff({ name, input, panel }: { name: string; input: unknown;
           <span className="text-xs text-muted-foreground">{plural(hidden, 'more line', 'more lines')}</span>
         </div>
       ) : hidden > 0 || full ? (
-        <Button size="xs" variant="ghost-muted" className="mt-1" aria-expanded={full} onClick={() => setFull(!full)}>
+        <Button size="sm" variant="quiet" className="mt-1" aria-expanded={full} onClick={() => setFull(!full)}>
           {full ? FOLDS.copy.showFewer : `Show ${plural(hidden, 'more line', 'more lines')}`}
         </Button>
       ) : null}
@@ -248,10 +248,10 @@ export function CommandSection({ command }: { command: string }) {
   return (
     <div data-command-section className="group/cmd min-w-0">
       <div className="flex items-center gap-1">
-        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={cn(FOLD_HEADER, 'w-auto gap-1.5 py-0.5 text-muted-foreground hover:text-foreground')}>
+        <Button variant="quiet" size="sm" aria-expanded={open} onClick={() => setOpen(!open)} className="justify-start gap-1.5 font-normal text-muted-foreground min-w-0">
           <FoldChevron open={open} /><span>{QUIET_WORK.commandLabel}</span>
-        </button>
-        <Button size="xs" variant="ghost-muted" aria-label={QUIET_WORK.copyCommand} onClick={copy} onBlur={() => setCopied(false)} className="opacity-0 transition-quick group-hover/cmd:opacity-100 group-focus-within/cmd:opacity-100">
+        </Button>
+        <Button size="sm" variant="quiet" aria-label={QUIET_WORK.copyCommand} onClick={copy} onBlur={() => setCopied(false)} className="opacity-0 transition-quick group-hover/cmd:opacity-100 group-focus-within/cmd:opacity-100">
           {copied ? <Check /> : <Copy />}{copied ? QUIET_WORK.copiedCommand : null}
         </Button>
       </div>
@@ -347,7 +347,7 @@ function OpenFile({ path }: { path: string }) {
   const editor = useEditor();
   return (
     <Tooltip label={`Open in ${editor.label}`}>
-      <IconButton label={`Open ${path} in ${editor.label}`} size="xs" variant="ghost-muted" onClick={() => editor.open(path)}><Code /></IconButton>
+      <IconButton label={`Open ${path} in ${editor.label}`} size="xs" variant="quiet" onClick={() => editor.open(path)}><Code /></IconButton>
     </Tooltip>
   );
 }

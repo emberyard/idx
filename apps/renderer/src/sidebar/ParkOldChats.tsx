@@ -54,7 +54,7 @@ export function ParkOldChats({ open, onOpenChange }: { open: boolean; onOpenChan
           </ul>
         ) : null}
         <div className="flex justify-end gap-2">
-          <Button variant="outline" onClick={() => onOpenChange(false)}>{C.cancel}</Button>
+          <Button variant="secondary" onClick={() => onOpenChange(false)}>{C.cancel}</Button>
           <Button ref={confirm} data-park-confirm disabled={list.length === 0} onClick={() => { const ids = list.map((x) => x.id); if (simpler) void putAwayMany(client, ids, PUT_AWAY.copy.putAwayMany(ids.length)); else parkManyWithUndo(ids); onOpenChange(false); }}>{simpler ? PUT_AWAY.copy.bulkConfirm(list.length) : C.parkConfirm(list.length)}</Button>
         </div>
       </div>

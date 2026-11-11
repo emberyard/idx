@@ -266,7 +266,7 @@ export function FilesView({ projectId }: { projectId: string }) {
             <>
               {previewOnly ? (
                 <div className="flex h-control items-center gap-1 border-b border-border px-2">
-                  <IconButton label="Back to files" size="xs" variant="ghost-muted" onClick={() => setShowPreview(false)}><ChevronLeft /></IconButton>
+                  <IconButton label="Back to files" size="xs" variant="quiet" onClick={() => setShowPreview(false)}><ChevronLeft /></IconButton>
                   <TruncatePath path={selected} className="flex-1 type-code text-muted-foreground" />
                 </div>
               ) : null}
@@ -275,7 +275,7 @@ export function FilesView({ projectId }: { projectId: string }) {
           ) : (
             <div className="flex min-h-0 flex-1 overflow-auto">
               <EmptyState variant="page" icon={FileText} title={FILES_PANEL.copy.noFileTitle} description={FILES_PANEL.copy.noFileHint}
-                action={readme ? <Button size="sm" variant="outline" data-testid="files-open-readme" onClick={() => pick(readme)}>{FILES_PANEL.copy.openNamed(readme)}</Button> : undefined} />
+                action={readme ? <Button size="sm" variant="secondary" data-testid="files-open-readme" onClick={() => pick(readme)}>{FILES_PANEL.copy.openNamed(readme)}</Button> : undefined} />
             </div>
           )}
         </section>

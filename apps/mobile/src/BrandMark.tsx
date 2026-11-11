@@ -6,7 +6,7 @@ import { useTheme } from './theme';
 const PX: Record<BrandIconSize, number> = { 12: 12, 14: 14, 16: 16, 20: 20 };
 
 /** Ticket 813: the shared registry, drawn from a bundled PNG (the native app has no SVG library). */
-export function BrandMark({ id, size = 14 }: { id: string; size?: BrandIconSize }) {
+export function BrandMark({ id, size = 14, mono }: { id: string; size?: BrandIconSize; /** One ink for every company (the phone web's mono CLI marks): the mark takes this colour. */ mono?: string }) {
   const { name } = useTheme();
   const uri = BRAND_PNG[BRAND_COLOUR[id as BrandIconId]?.kind === 'ink' && name === 'dark' ? `${id}-white` : id];
   const known = (BRAND_ICONS as Record<string, { label: string } | undefined>)[id];
@@ -16,7 +16,7 @@ export function BrandMark({ id, size = 14 }: { id: string; size?: BrandIconSize 
       accessibilityRole="image"
       accessibilityLabel={known.label}
       source={{ uri }}
-      style={{ width: PX[size], height: PX[size] }}
+      style={[{ width: PX[size], height: PX[size] }, mono ? { tintColor: mono } : null]}
     />
   );
 }

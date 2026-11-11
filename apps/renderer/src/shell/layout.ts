@@ -32,8 +32,8 @@ export function defaultPanelWidth(windowWidth: number, sidebarWidth: number): nu
 /** ticket 211: the sidebar width: the dragged one, or on a wide window the wider default (never dragged = still the stock default). */
 export function sidebarWidthFor(stored: number, windowWidth: number): number {
   const wide = windowWidth >= LAYOUT.wide.minWidth && stored === DEFAULT_SIZES.sidebar;
-  // ticket 1176: a small window gives the sidebar a smaller share (experience.json big_screen.fallback): an undragged sidebar is 240 under 1280 wide and the minimum under 1100.
-  const small = stored === DEFAULT_SIZES.sidebar ? (windowWidth < LAYOUT.sidebar.narrowBelow ? LAYOUT.sidebar.min : windowWidth < LAYOUT.sidebar.compactBelow ? LAYOUT.sidebar.compact : null) : null;
+  // ticket 1176: a small window gives the sidebar a smaller share (experience.json big_screen.fallback): an undragged sidebar is 240 under 1280 wide and `narrow` (224, ticket 1164) under 1100.
+  const small = stored === DEFAULT_SIZES.sidebar ? (windowWidth < LAYOUT.sidebar.narrowBelow ? LAYOUT.sidebar.narrow : windowWidth < LAYOUT.sidebar.compactBelow ? LAYOUT.sidebar.compact : null) : null;
   return clamp(small ?? (wide ? LAYOUT.wide.sidebarDefault : stored), sidebarBounds());
 }
 

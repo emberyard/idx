@@ -143,12 +143,18 @@ export function ToastViewport() {
   const topRef = useRef<HTMLDivElement>(null);
   const topItems = items.filter((t) => t.placement !== 'bottom');
   const topMax = useClearOfComposer(topRef, topItems.length);
+  // ticket 1183 (R2-45): the default stack covered the user's bubble at the top of the transcript. With a composer on screen it now floats just above it (bottom
+  // right, like a tip); the transcript above is the thing you read, the strip above the message box is the thing you do not. With none (Settings, Inbox) it stays top right.
+  const defaultAbove = useAboveComposer(topItems.length > 0);
   const style = nativeLeft !== null ? { right: `calc(100vw - ${nativeLeft}px + var(--spacing) * 3)` } : undefined;
+  const topStyle = defaultAbove
+    ? { top: 'auto', bottom: `calc(${defaultAbove.bottom}px + var(--spacing) * 2)`, right: tipRight(defaultAbove.right, nativeLeft), maxWidth: defaultAbove.width > 0 ? defaultAbove.width : undefined, maxHeight: `calc(100vh - ${defaultAbove.bottom}px - var(--idx-size-topbar) - var(--spacing) * 4)` }
+    : topMax === null ? style : { ...style, maxHeight: topMax };
   const view = (list: ToastItem[]) => list.map((t) => <ToastCard key={t.id} t={t} onDismiss={dismiss} onHold={hold} />);
   return (
     <>
       {/* Clear of the window edge and of the header row below the top bar. */}
-      <div ref={topRef} aria-live={topItems.some((t) => t.tone === 'error') ? 'assertive' : 'polite'} data-toast-region="top" style={topMax === null ? style : { ...style, maxHeight: topMax }}
+      <div ref={topRef} aria-live={topItems.some((t) => t.tone === 'error') ? 'assertive' : 'polite'} data-toast-region="top" data-above-composer={defaultAbove ? '' : undefined} style={topStyle}
         className="pointer-events-none fixed right-3 top-[calc(var(--idx-size-topbar)+var(--idx-size-row-slim))] z-50 mt-3 flex w-toast flex-col gap-2 overflow-hidden">
         {view([...topItems].reverse())}
       </div>

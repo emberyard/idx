@@ -34,19 +34,19 @@ export function BrowserDeviceBar({ device, onChange }: { device: DeviceMode; onC
   };
   return (
     <div role="toolbar" aria-label="Device toolbar" className="flex items-center gap-1 border-b border-border px-2 pb-2 text-xs">
-      <DropdownMenu label="Device" entries={entries} trigger={(p) => <Button {...p} size="xs" variant="outline">{label}</Button>} />
+      <DropdownMenu label="Device" entries={entries} trigger={(p) => <Button {...p} size="xs" variant="secondary">{label}</Button>} />
       <Input aria-label="Width" inputMode="numeric" className="w-device-dim text-center tabular-nums" value={w}
         onChange={(e) => setW(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') commit(); }} />
       <span aria-hidden className="text-muted-foreground">×</span>
       <Input aria-label="Height" inputMode="numeric" className="w-device-dim text-center tabular-nums" value={h}
         onChange={(e) => setH(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') commit(); }} />
-      <IconButton label="Rotate" size="xs" variant="ghost-muted"
+      <IconButton label="Rotate" size="xs" variant="quiet"
         onClick={() => onChange({ ...device, width: device.height, height: device.width, rotated: !device.rotated })}><RotateCcwSquare /></IconButton>
       <DropdownMenu label="Device pixel ratio" entries={DPRS.map((r): MenuEntry => ({ kind: 'item', id: `dpr-${r}`, label: `${r}x`, checked: device.dpr === r, onSelect: () => onChange({ ...device, dpr: r }) }))}
         trigger={(p) => <Button {...p} size="xs" variant="ghost" aria-label="Device pixel ratio">DPR {device.dpr}</Button>} />
       <Button size="xs" variant={device.touch ? 'secondary' : 'ghost'} aria-pressed={device.touch} onClick={() => onChange({ ...device, touch: !device.touch })}>Touch</Button>
       <div className="flex-1" />
-      <IconButton label="Close device toolbar" size="xs" variant="ghost-muted" onClick={() => onChange(null)}><X /></IconButton>
+      <IconButton label="Close device toolbar" size="xs" variant="quiet" onClick={() => onChange(null)}><X /></IconButton>
     </div>
   );
 }

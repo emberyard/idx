@@ -6,7 +6,7 @@ import { cn } from '../lib/cn';
 import type { Permission, PermissionAnswerExtra, PermissionDecision, PermissionMode } from '../host/rpc';
 import { useActions, useIdx } from '../store/context';
 import { useClaudeDefaults } from '../store/claudeDefaults';
-import { Button, Kbd, StatusGlyph } from '../ui';
+import { Button, Input, Kbd, StatusGlyph } from '../ui';
 import { ElicitationCard } from './ElicitationCard';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { type Question, parseQuestions, str } from './toolSteps';
@@ -116,7 +116,7 @@ function PlanCard({ permission, active, enter }: { permission: Permission; activ
       </div>
       <div className="mt-3 flex flex-col items-start gap-1.5">
         {choices.map((c, i) => (
-          <Button key={c.id} ref={i === 0 ? firstRef : undefined} size="sm" variant={i === 0 ? 'primary' : i === 1 ? 'outline' : 'ghost'}
+          <Button key={c.id} ref={i === 0 ? firstRef : undefined} size="sm" variant={i === 0 ? 'primary' : i === 1 ? 'secondary' : 'ghost'}
             data-choice={c.id} aria-expanded={c.mode === null ? keep : undefined} onClick={guardKeyboard(armed, () => choose(c))}>
             {c.mode === null ? `${c.label} (tell ${agent} what to change)` : c.label}
             <Kbd keys={PERMISSION_ANSWER.planKeys[i] ?? ''} tone={i === 0 ? 'on-primary' : 'default'} />
@@ -226,12 +226,12 @@ function QuestionCard({ permission, active, enter }: { permission: Permission; a
                   p.other ? 'border-input bg-hover' : 'border-transparent')}>
                   <input type={type} name={`${groupId}-${qi}`} checked={p.other} onChange={() => pickOther(qi)} className="accent-current" />
                   <span className="shrink-0 text-foreground">{PERMISSION_ANSWER.otherLabel}</span>
-                  <input ref={(el) => { otherRefs.current[qi] = el; }} type="text" aria-label={`${PERMISSION_ANSWER.otherLabel} answer for: ${q.question}`}
+                  <Input size="sm" ref={(el) => { otherRefs.current[qi] = el; }} type="text" aria-label={`${PERMISSION_ANSWER.otherLabel} answer for: ${q.question}`}
                     value={p.otherText} placeholder="Type your own answer" maxLength={PERMISSION_ANSWER.messageMaxChars}
                     onFocus={() => { if (!p.other) pickOther(qi, false); }}
                     onChange={(e) => { const v = e.target.value; update(qi, (x) => ({ ...x, otherText: v, other: true, labels: q.multiSelect ? x.labels : [] })); }}
                     onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } }}
-                    className="h-control-sm min-w-0 flex-1 rounded-md border border-field-border bg-background px-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-ring" />
+                    className="min-w-0 flex-1" />
                   {qi === current ? <Kbd keys={String(q.options.length + 1)} /> : null}
                 </label>
               </div>
@@ -244,7 +244,7 @@ function QuestionCard({ permission, active, enter }: { permission: Permission; a
           {stopped ? (resuming ? STOPPED_ASK.copy.resuming : qs.length > 1 ? STOPPED_ASK.copy.sendAnswers : STOPPED_ASK.copy.sendAnswer) : qs.length > 1 ? 'Submit answers' : 'Submit answer'}
         </Button>
         {/* A question has no Deny: you answer it, or skip it and say what to do instead (the box names this chat's own CLI). */}
-        {!reason ? <Button size="sm" variant="ghost-muted" className="type-meta" data-testid="question-skip" onClick={() => setReason(true)}>{APPROVAL_FLOW.copy.skipNote}</Button> : null}
+        {!reason ? <Button size="sm" variant="quiet" className="type-meta" data-testid="question-skip" onClick={() => setReason(true)}>{APPROVAL_FLOW.copy.skipNote}</Button> : null}
       </div>
       {reason ? (
         <ReasonBox label={APPROVAL_FLOW.copy.skipWhy(agent)} placeholder="e.g. Just pick the simplest option" submitLabel={stopped ? STOPPED_ASK.copy.denyWhy : APPROVAL_FLOW.copy.skip}

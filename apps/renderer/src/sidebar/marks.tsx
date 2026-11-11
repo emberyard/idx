@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react';
 import { cn } from '../lib/cn';
-import { StatusGlyph, type GlyphKind } from '../ui';
+import { Badge, StatusGlyph, type GlyphKind } from '../ui';
 import { formatAge } from '../lib/format';
 import { modeIcon } from '../composer/modeIcons';
 import { permissionModeInfo } from '#config';
-import { ModeGlyph, modeClass } from '../ui/ModeGlyph';
+import { ModeGlyph } from '../ui/ModeGlyph';
 import type { ModeBadgeInfo } from './rowDetail';
 
 /**
@@ -33,11 +33,9 @@ export function Age({ at, now, what = 'Last activity' }: { at: number; now: numb
 export function ModeBadge({ info, compact = false }: { info: ModeBadgeInfo; /** ticket 1183: a row too narrow for the word keeps the icon (red for Bypass) and drops the word; the word stays in the hover text. */ compact?: boolean }) {
   const Icon = modeIcon(permissionModeInfo(info.mode).icon);
   return (
-    <span data-mode-badge={info.danger ? 'danger' : 'mode'} data-mode={info.mode} role="img" aria-label={info.hint} title={info.hint}
-      className={cn('inline-flex h-badge shrink-0 items-center gap-0.5 rounded-sm px-1 text-xs font-medium',
-        info.danger ? modeClass(info.mode, 'chip') : 'bg-sidebar-row-hover text-sidebar-muted-foreground')}>
+    <Badge tone={info.danger ? 'danger' : 'neutral'} data-mode-badge={info.danger ? 'danger' : 'mode'} data-mode={info.mode} role="img" aria-label={info.hint} title={info.hint} className="shrink-0 gap-0.5">
       <Icon aria-hidden className={compact ? 'size-icon-status' : 'hidden size-icon-status @3xs:block'} />{compact ? null : info.label}{!compact && permissionModeInfo(info.mode).step >= 3 ? <ModeGlyph mode={info.mode} className="ml-0.5" /> : null}
-    </span>
+    </Badge>
   );
 }
 

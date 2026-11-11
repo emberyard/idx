@@ -23,7 +23,7 @@ export function useRestart(): { busy: boolean; restart: () => Promise<void> } {
 export function UpdateControls({ status, withCheck = false }: { status: UpdateStatus; withCheck?: boolean }) {
   const { busy, restart } = useRestart();
   const check = (label: string, disabled = false) =>
-    <Button size="sm" variant="outline" disabled={disabled} onClick={() => void preload().update.check()}>{label}</Button>;
+    <Button size="sm" variant="secondary" disabled={disabled} onClick={() => void preload().update.check()}>{label}</Button>;
   if (status.state === 'ready') return <ReadyButtons status={status} busy={busy} restart={restart} withCheck={withCheck} check={check} />;
   if (status.state === 'error') return status.version === undefined ? (withCheck ? check(UPDATE_UI.check) : null) : check(UPDATE_UI.retry);
   if (!withCheck) return null;
@@ -34,8 +34,8 @@ function ReadyButtons({ status, busy, restart, withCheck, check }: { status: Rea
   return (
     <div className="flex flex-wrap items-center justify-end gap-1.5">
       <Button size="sm" disabled={busy} onClick={() => void restart()}>{UPDATE_UI.restart}</Button>
-      <Button size="sm" variant="outline" onClick={() => void preload().openExternal(UPDATE_NOTES_URL(status.version))}>{UPDATE_UI.notes}</Button>
-      {status.skipped ? null : <Button size="sm" variant="ghost-muted" onClick={() => void preload().update.skip()}>{UPDATE_UI.skip}</Button>}
+      <Button size="sm" variant="secondary" onClick={() => void preload().openExternal(UPDATE_NOTES_URL(status.version))}>{UPDATE_UI.notes}</Button>
+      {status.skipped ? null : <Button size="sm" variant="quiet" onClick={() => void preload().update.skip()}>{UPDATE_UI.skip}</Button>}
       {withCheck ? check(status.checking ? UPDATE_UI.checking : UPDATE_UI.check, status.checking === true) : null}
     </div>
   );

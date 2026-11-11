@@ -1,4 +1,4 @@
-import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode } from 'react';
+import type { AnchorHTMLAttributes, ButtonHTMLAttributes, HTMLAttributes, MouseEvent, ReactNode, Ref } from 'react';
 import { cn } from '../lib/cn';
 import { Loader } from './Loader';
 import { Truncate } from './Truncate';
@@ -23,6 +23,10 @@ export interface RowProps {
   variant?: RowVariant;
   size?: RowSize;
   title: string;
+  /** The uncut title (a chat's full name): the hover text whenever it differs from `title`. */
+  titleFull?: string | undefined;
+  /** `data-*` hooks for the title element (a test or a script reads them there). */
+  titleData?: Record<`data-${string}`, string | undefined>;
   description?: string;
   leading?: ReactNode;
   meta?: ReactNode;
@@ -33,19 +37,24 @@ export interface RowProps {
   disabled?: boolean;
   loading?: boolean;
   href?: string;
-  onClick?: () => void;
-  className?: string;
+  onClick?: (e: MouseEvent<HTMLElement>) => void;
+  className?: string | undefined;
   /** Extra attributes for the row's control (a `data-testid`, an `aria-label`, a drag handler). */
   controlProps?: Omit<ButtonHTMLAttributes<HTMLButtonElement> & AnchorHTMLAttributes<HTMLAnchorElement>, 'className'> & Record<`data-${string}`, string | undefined>;
   testId?: string;
+  /** Extra attributes for the row's outer element (a `data-*` id, drag-and-drop handlers, a `title`): the element that holds the control and its trailing actions. */
+  rootProps?: Omit<HTMLAttributes<HTMLDivElement>, 'className'> & Record<`data-${string}`, string | boolean | undefined>;
+  rootRef?: Ref<HTMLDivElement>;
+  /** Content under the row on its own full-width line (sub-agents, tags); never inside the control. */
+  children?: ReactNode;
 }
-export function Row({ variant = 'list', size = 'sm', title, description, leading, meta, trailing, trailingOnHover = true, selected = false, disabled = false, loading = false, href, onClick, className, controlProps, testId }: RowProps) {
+export function Row({ variant = 'list', size = 'sm', title, titleFull, titleData, description, leading, meta, trailing, trailingOnHover = true, selected = false, disabled = false, loading = false, href, onClick, className, controlProps, testId, rootProps, rootRef, children }: RowProps) {
   const interactive = onClick !== undefined || href !== undefined;
   const inner = (
     <>
-      {loading ? <span aria-hidden data-row-leading className="inline-grid size-icon shrink-0 place-items-center"><Loader className="size-icon-status" /></span> : leading ? <span data-row-leading className="inline-grid size-icon shrink-0 place-items-center text-muted-foreground [&_svg]:size-icon">{leading}</span> : null}
+      {loading ? <span aria-hidden data-row-leading className="inline-grid size-icon shrink-0 place-items-center"><Loader className="size-icon-status" /></span> : leading ? <span data-row-leading className="inline-grid size-icon shrink-0 place-items-center text-muted-foreground [&_svg:not([class*=size-])]:size-icon">{leading}</span> : null}
       <span className="flex min-w-0 flex-1 flex-col">
-        <Truncate text={title} className={cn('type-ui', selected ? 'text-foreground-strong' : 'text-foreground')} data-row-title="" />
+        <Truncate text={title} full={titleFull} className={cn('type-ui', selected ? 'text-foreground-strong' : 'text-foreground')} data-row-title="" {...titleData} />
         {description ? <Truncate text={description} className="type-meta text-muted-foreground" data-row-description="" /> : null}
       </span>
       {meta ? <span data-row-meta className="ml-auto shrink-0 pl-2 text-right text-meta tabular-nums text-muted-foreground">{meta}</span> : null}
@@ -70,11 +79,12 @@ export function Row({ variant = 'list', size = 'sm', title, description, leading
       ? <button type="button" disabled={disabled} aria-pressed={variant === 'selectable' ? selected : undefined} onClick={onClick} {...common}>{inner}</button>
       : <div {...(common as object)}>{inner}</div>;
   return (
-    <div data-kit="row" data-variant={variant} data-size={size} data-testid={testId} data-interactive={interactive || undefined} className={cn('group/row relative flex min-w-0 items-center', className)}>
+    <div ref={rootRef} {...rootProps} data-kit="row" data-variant={variant} data-size={size} data-testid={testId} data-interactive={interactive || undefined} className={cn('group/row relative flex min-w-0 items-center', Boolean(children) && 'flex-wrap', className)}>
       {control}
       {trailing ? (
         <div data-row-trailing className={cn('absolute inset-y-0 right-1 flex items-center gap-1', trailingOnHover && 'opacity-0 transition-quick group-focus-within/row:opacity-100 group-hover/row:opacity-100')}>{trailing}</div>
       ) : null}
+      {children ? <div data-row-below className="w-full basis-full">{children}</div> : null}
     </div>
   );
 }

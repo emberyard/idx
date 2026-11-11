@@ -55,7 +55,7 @@ export function StopConfirm({ sessionId, queued, focusComposer }: { sessionId: s
         <Button ref={primary} size="sm" variant="primary" data-choice="stop" onClick={() => resolve('stop')}>
           {c.stop}<Kbd keys="enter" tone="on-primary" />
         </Button>
-        <Button size="sm" variant="outline" data-choice="keep" onClick={() => resolve('keep')}>
+        <Button size="sm" variant="secondary" data-choice="keep" onClick={() => resolve('keep')}>
           {c.keepGoing}<Kbd keys="esc" />
         </Button>
       </span>

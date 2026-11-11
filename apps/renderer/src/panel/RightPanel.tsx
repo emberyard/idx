@@ -48,15 +48,15 @@ export function RightPanel({ views }: { views: Record<PanelTab, ReactNode> }) {
         {/* ticket 565: Pop out lives in this menu, never as a header button (a stray click opened a window). The menu sits right after the
             tabs, far from Maximize / Close; the spot Pop out had beside them stays empty, so nothing new moves under the pointer. */}
         <DropdownMenu label={PANEL_MENU.label} entries={menu} openOn="first" descriptions="tooltip"
-          trigger={(p) => <Tooltip label={PANEL_MENU.label}><IconButton {...p} label={PANEL_MENU.label} size="sm" variant="ghost-muted" data-panel-menu><Ellipsis /></IconButton></Tooltip>} />
+          trigger={(p) => <Tooltip label={PANEL_MENU.label}><IconButton {...p} label={PANEL_MENU.label} size="sm" variant="quiet" data-panel-menu><Ellipsis /></IconButton></Tooltip>} />
         <div className="flex-1" />
         <Tooltip label={maximized ? PANEL_MENU.restore : PANEL_MENU.maximize} keys={keysFor('panel.maximize')}>
-          <IconButton label={maximized ? PANEL_MENU.restore : PANEL_MENU.maximize} size="sm" variant="ghost-muted" onClick={() => actions.toggleMaximizePanel()}>
+          <IconButton label={maximized ? PANEL_MENU.restore : PANEL_MENU.maximize} size="sm" variant="quiet" onClick={() => actions.toggleMaximizePanel()}>
             {maximized ? <Minimize2 /> : <Maximize2 />}
           </IconButton>
         </Tooltip>
         <Tooltip label={PANEL_MENU.close} keys={keysFor('panel.toggle')}>
-          <IconButton label={PANEL_MENU.close} size="sm" variant="ghost-muted" onClick={() => actions.closePanel()}><X /></IconButton>
+          <IconButton label={PANEL_MENU.close} size="sm" variant="quiet" onClick={() => actions.closePanel()}><X /></IconButton>
         </Tooltip>
       </div>
       <div role="tabpanel" id={`panel-panel-${tab}`} aria-labelledby={`panel-tab-${tab}`} className="flex min-h-0 flex-1 flex-col">

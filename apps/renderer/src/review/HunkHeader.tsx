@@ -76,24 +76,24 @@ export function FileHeader({ fm, collapsed, cursor, pinned = false }: { fm: File
       {confirming ? (
         <span role="alertdialog" aria-label={C.untrackedRevert} data-testid="untracked-confirm" className="flex items-center gap-2 type-meta text-foreground">
           <span>{C.untrackedRevert}</span>
-          <Button size="xs" variant="ghost" onClick={b.act.cancelConfirm}>{REVIEW.copy.notNow}</Button>
-          <Button size="xs" variant="outline" data-testid="untracked-delete" onClick={() => b.act.confirmRevertFile(fm)}>Delete file</Button>
+          <Button size="sm" variant="ghost" onClick={b.act.cancelConfirm}>{REVIEW.copy.notNow}</Button>
+          <Button size="sm" variant="secondary" data-testid="untracked-delete" onClick={() => b.act.confirmRevertFile(fm)}>Delete file</Button>
         </span>
       ) : canAct ? (
         <>
           {refused ? <RefusedNote /> : null}
           {rev ? (
-            rev.undoToken ? <Button size="xs" variant="ghost-muted" className={slot} data-testid="file-undo-revert" onClick={() => b.act.undoRevert(fm.path)}><Undo2 />{lbl(C.undoRevert)}</Button> : <span className={cn(slot, 'inline-flex h-control-xs')} aria-hidden />
+            rev.undoToken ? <Button size="sm" variant="quiet" className={slot} data-testid="file-undo-revert" onClick={() => b.act.undoRevert(fm.path)}><Undo2 />{lbl(C.undoRevert)}</Button> : <span className={cn(slot, 'inline-flex h-control-xs')} aria-hidden />
           ) : (
-            <Button size="xs" variant="ghost-muted" className={cn(slot, reveal)} data-cursor={cursor || undefined} data-testid="file-revert" aria-label={`${C.revertFile} ${fm.path}`} onClick={() => b.act.revertFile(fm)}><Undo2 />{lbl(C.revertFile)}</Button>
+            <Button size="sm" variant="quiet" className={cn(slot, reveal)} data-cursor={cursor || undefined} data-testid="file-revert" aria-label={`${C.revertFile} ${fm.path}`} onClick={() => b.act.revertFile(fm)}><Undo2 />{lbl(C.revertFile)}</Button>
           )}
-          <Button size="xs" variant="ghost-muted" aria-pressed={accepted} className={cn(slot, !accepted && reveal)} data-testid="file-accept" aria-label={`${accepted ? C.accepted : C.acceptFile} ${fm.path}`} onClick={() => b.act.acceptFile(fm)}>
+          <Button size="sm" variant="quiet" aria-pressed={accepted} className={cn(slot, !accepted && reveal)} data-testid="file-accept" aria-label={`${accepted ? C.accepted : C.acceptFile} ${fm.path}`} onClick={() => b.act.acceptFile(fm)}>
             <Check />{lbl(accepted ? C.accepted : C.acceptFile)}
           </Button>
         </>
       ) : null}
       <Tooltip label={REVIEW.copy.openInEditor}>
-        <IconButton label={`Open ${fm.path} in editor`} size="xs" variant="ghost-muted" onClick={() => b.act.openEditor(fm.path)}><Code /></IconButton>
+        <IconButton label={`Open ${fm.path} in editor`} size="xs" variant="quiet" onClick={() => b.act.openEditor(fm.path)}><Code /></IconButton>
       </Tooltip>
     </div>
   );
@@ -106,7 +106,7 @@ function RefusedNote() {
     <span role="alert" data-testid="revert-refused" className="flex min-w-0 items-center gap-2 type-meta text-foreground">
       <TriangleAlert aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
       <span className="min-w-0 truncate" title={C.revertRefused}>{C.revertRefused}</span>
-      {b.scope === 'turn' ? <Button size="xs" variant="outline" data-testid="show-in-commit" className="shrink-0" onClick={b.act.showInCommit}>{C.showInSinceLastCommit}</Button> : null}
+      {b.scope === 'turn' ? <Button size="sm" variant="secondary" data-testid="show-in-commit" className="shrink-0" onClick={b.act.showInCommit}>{C.showInSinceLastCommit}</Button> : null}
     </span>
   );
 }
@@ -137,15 +137,15 @@ export function HunkHeader({ fm, hunk, accepted, reverted, cursor }: { fm: FileM
         {off ? null : (
           <>
             {reverted ? (
-              b.reverted.get(key)?.undoToken || b.reverted.get(fm.path)?.undoToken ? <Button size="xs" variant="ghost-muted" className={slot} data-testid="hunk-undo-revert" aria-label={`${C.undoRevert} ${label} in ${fm.path}`} onClick={() => b.act.undoRevert(b.reverted.has(key) ? key : fm.path)}><Undo2 />{lbl(C.undoRevert)}</Button> : <span className={cn(slot, 'inline-flex h-control-xs')} aria-hidden />
+              b.reverted.get(key)?.undoToken || b.reverted.get(fm.path)?.undoToken ? <Button size="sm" variant="quiet" className={slot} data-testid="hunk-undo-revert" aria-label={`${C.undoRevert} ${label} in ${fm.path}`} onClick={() => b.act.undoRevert(b.reverted.has(key) ? key : fm.path)}><Undo2 />{lbl(C.undoRevert)}</Button> : <span className={cn(slot, 'inline-flex h-control-xs')} aria-hidden />
             ) : accepted ? (
               <span className={cn(slot, 'inline-flex h-control-xs')} aria-hidden />
             ) : (
-              <Button size="xs" variant="ghost-muted" disabled={needWs} data-cursor={cursor || undefined} className={cn(slot, reveal)} data-testid="hunk-revert" aria-label={`${C.revert} ${label} in ${fm.path}`} title={disabledHint}
+              <Button size="sm" variant="quiet" disabled={needWs} data-cursor={cursor || undefined} className={cn(slot, reveal)} data-testid="hunk-revert" aria-label={`${C.revert} ${label} in ${fm.path}`} title={disabledHint}
                 onClick={() => b.act.revertHunk(fm, hunk)}><Undo2 />{lbl(C.revert)}</Button>
             )}
             {reverted ? <span className={cn(slot, 'inline-flex h-control-xs')} aria-hidden /> : (
-              <Button size="xs" variant="ghost-muted" aria-pressed={accepted} disabled={needWs} data-cursor={cursor || undefined} className={cn(slot, !accepted && reveal)} data-testid="hunk-accept"
+              <Button size="sm" variant="quiet" aria-pressed={accepted} disabled={needWs} data-cursor={cursor || undefined} className={cn(slot, !accepted && reveal)} data-testid="hunk-accept"
                 aria-label={`${accepted ? C.unaccept : C.accept} ${label} in ${fm.path}`} title={disabledHint} onClick={() => b.act.acceptHunk(fm, hunk)}>
                 <Check />{lbl(accepted ? C.accepted : C.accept)}
               </Button>

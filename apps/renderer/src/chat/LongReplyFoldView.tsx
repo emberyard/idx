@@ -2,7 +2,7 @@ import { CODE_FOLD, LONG_REPLY } from '#config';
 import { useMemo } from 'react';
 import { cn } from '../lib/cn';
 import { usePrefs } from '../theme/prefs';
-import { FOLD_HEADER, FoldChevron, useFold } from '../ui';
+import { Button, FOLD_HEADER, FoldChevron, useFold } from '../ui';
 import { CodeFoldMinContext } from './codeFold';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { splitLongReply, type LongReplySplit } from './longReply';
@@ -33,11 +33,11 @@ export function LongReplyFold({ id, split }: { id: string; split: LongReplySplit
     <>
       <Markdown text={split.head} />
       <div data-long-reply={fold.open ? 'open' : 'folded'} className="mt-2">
-        <button {...fold.buttonProps} className={cn(FOLD_HEADER, 'h-control-sm rounded-md px-1 text-muted-foreground hover:bg-hover hover:text-foreground')}>
+        <Button variant="quiet" size="sm" {...fold.buttonProps} className="justify-start gap-1.5 font-normal w-full text-muted-foreground">
           <FoldChevron open={fold.open} />
           <span className="shrink-0">{fold.open ? LONG_REPLY.less : LONG_REPLY.label(split.restLines)}</span>
           {!fold.open && holds ? <span data-long-reply-holds className="min-w-0 truncate opacity-80">· {holds}</span> : null}
-        </button>
+        </Button>
         {fold.open ? <div {...fold.panelProps}><Markdown text={split.rest} /></div> : null}
       </div>
     </>

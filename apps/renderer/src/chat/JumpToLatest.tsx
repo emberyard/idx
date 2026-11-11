@@ -2,6 +2,7 @@ import { keysFor, RENDERER } from '#config';
 import { Tooltip } from '../ui/Tooltip';
 import { ArrowDown } from 'lucide-react';
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Button } from '../ui';
 
 const nearBottom = (el: HTMLElement) => el.scrollHeight - el.scrollTop - el.clientHeight <= RENDERER.followLatestPx;
 
@@ -167,10 +168,9 @@ export function JumpToLatest({ onJump }: { onJump: () => void }) {
   return (
     <div className="pointer-events-none sticky bottom-0 h-0">
       <div className="absolute inset-x-0 bottom-3 flex justify-center">
-        <Tooltip label="Jump to latest" keys={keysFor('transcript.jumpLatest')}><button type="button" aria-label="Jump to latest" onClick={onJump}
-          className="pointer-events-auto inline-flex h-control-xs animate-popup-in items-center gap-1 rounded-full border border-border bg-card px-2.5 text-xs font-medium text-foreground shadow-menu transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-icon-sm">
+        <Tooltip label="Jump to latest" keys={keysFor('transcript.jumpLatest')}><Button variant="secondary" size="sm" aria-label="Jump to latest" onClick={onJump} className="pointer-events-auto animate-popup-in shadow-menu">
           <ArrowDown aria-hidden />Latest
-        </button></Tooltip>
+        </Button></Tooltip>
       </div>
     </div>
   );

@@ -3,7 +3,8 @@ import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { APP_VERSION } from '../appInfo';
 import { SPACE, TYPE, useTheme } from '../theme';
-import { Btn, Screen, T } from '../ui';
+import { Screen } from '../ui';
+import { Button, T } from '../kit';
 
 export type UpdateKind = 'macPairing' | 'macOld' | 'appOld';
 
@@ -37,9 +38,9 @@ export function UpdateNeededScreen({ kind, hostVersion, minVersion, origin, onTr
           {kind === 'appOld' ? <T style={[TYPE.footnote, st.center, { color: c['muted-foreground'] }]} testID="update-app-version">{PHONE_NATIVE.settings.thisApp(APP_VERSION)}</T> : null}
           <View style={st.actions}>
             {kind === 'appOld'
-              ? <Btn big kind="primary" label={C.openTestFlight} onPress={() => void Linking.openURL(PHONE_COMPAT.testflightUrl)} testID="update-testflight" />
-              : <Btn big kind="primary" label={C.tryAgain} onPress={onTryAgain} testID="update-retry" />}
-            <Btn kind="plain" label={C.useInSafari} onPress={() => void openInSafari(origin)} testID="update-safari" />
+              ? <Button size="big" variant="primary" label={C.openTestFlight} onPress={() => void Linking.openURL(PHONE_COMPAT.testflightUrl)} testID="update-testflight" />
+              : <Button size="big" variant="primary" label={C.tryAgain} onPress={onTryAgain} testID="update-retry" />}
+            <Button variant="ghost" label={C.useInSafari} onPress={() => void openInSafari(origin)} testID="update-safari" />
           </View>
         </View>
       </ScrollView>
