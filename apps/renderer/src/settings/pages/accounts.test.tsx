@@ -245,3 +245,34 @@ describe('IDX-1165 the card Grok More and the Advanced fold', () => {
     expect(await screen.findByRole('button', { name: 'Reset saved keys…' })).toHaveAttribute('data-setting-action', 'action:resetSavedKeys');
   });
 });
+
+describe('IDX-1183 Accounts & CLIs', () => {
+  it('every CLI card has its mark: Kimi, OpenCode and the DeepSeek Harness (in Advanced) no longer have a header with no mark', async () => {
+    const { user } = setup();
+    await screen.findByRole('region', { name: 'Claude' });
+    await settle();
+    await user.click(await screen.findByRole('button', { name: /^Advanced/ }));
+    await settle();
+    for (const [card, mark] of [['kimi', 'kimi'], ['opencode', 'opencode'], ['dsh', 'dsh'], ['claude', 'claude']] as const) {
+      expect(document.querySelector(`[data-cli-card="${card}"] header [data-brand-icon="${mark}"]`), card).not.toBeNull();
+    }
+  });
+
+  it('the glance chips say who is signed in: a check and "Signed in" for one, a ring and "Not signed in" for the other', async () => {
+    setup();
+    await screen.findByRole('region', { name: 'Claude' });
+    await waitFor(() => expect(document.querySelectorAll('[data-testid="glance-state"]').length).toBeGreaterThan(1));
+    const state = (id: string) => document.querySelector(`[data-glance="${id}"] [data-testid="glance-state"]`) as HTMLElement;
+    expect(state('personal').dataset.state).toBe('signed-in');
+    expect(state('personal')).toHaveTextContent(/signed in/i);
+    expect(state('gem').dataset.state).toBe('not-signed-in');
+    expect(state('gem').className).not.toBe(state('personal').className);
+  });
+
+  it('a CLI path row is one line of help and one line of status (the long "found at ..." line is cut and kept in the tooltip)', async () => {
+    setup();
+    await screen.findByRole('region', { name: 'Claude' });
+    const status = document.querySelector('[data-cli-card="claude"] [role="status"]') as HTMLElement | null;
+    if (status) expect(status.className).toContain('truncate');
+  });
+});

@@ -23,7 +23,7 @@ const TIERS = ['bg-foreground/90', 'bg-foreground/65', 'bg-foreground/45', 'bg-f
 export const costText = (v: number | null): string | null => (v === null ? null : formatUsd(v));
 
 function Cell({ text, tabular = true }: { text: string | null; tabular?: boolean }) {
-  return text === null ? <NotReported /> : <span className={cn(tabular && 'tabular-nums')}>{text}</span>;
+  return text === null ? <NotReported dash /> : <span className={cn(tabular && 'tabular-nums')}>{text}</span>;
 }
 
 function CliMark({ cli }: { cli: string }) {
@@ -35,24 +35,31 @@ function CliMark({ cli }: { cli: string }) {
 function Daily({ bars }: { bars: DayBar[] }) {
   const clis = cliOrder(bars);
   const max = Math.max(0, ...bars.map((b) => b.cost ?? 0));
+  // ticket 1183: when no turn in the range reported a cost, the bars show turns (the host's own count) and the title says so; a chart of dashes told nothing.
+  const byTurns = max === 0 && bars.some((b) => b.turns > 0);
+  const maxTurns = Math.max(1, ...bars.map((b) => b.turns));
   const weekdays = bars.length <= P.dailyLabelsMax;
   const label = (day: string): string => new Date(`${day}T12:00:00`).toLocaleDateString(undefined, weekdays ? { weekday: 'short', day: 'numeric' } : { day: 'numeric' });
   return (
     <div data-testid="activity-daily" className="flex min-w-0 flex-col gap-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h3 className="card-title">{C.daily}</h3>
+        <h3 className="card-title">{byTurns ? C.dailyTurns : C.daily}</h3>
         <ul className="flex flex-wrap gap-x-3 type-meta text-muted-foreground">
           {clis.map((c, i) => <li key={c} className="flex items-center gap-1.5"><i aria-hidden className={cn('size-2.5 rounded-sm', TIERS[i % TIERS.length])} />{cliLabel(c)}</li>)}
         </ul>
       </div>
       <ul className="flex items-end gap-1" style={{ height: `${P.dailyHeightRem}rem` }}>
         {bars.map((b, bi) => {
-          const tip = b.turns === 0 ? 'no turns' : b.cost === null ? C.dayNone : b.parts.filter((p) => p.cost !== null).map((p) => `${cliLabel(p.cli)} ${formatUsd(p.cost!)} · ${p.turns} ${p.turns === 1 ? 'turn' : 'turns'}`).join(', ');
+          const tip = b.turns === 0 ? 'no turns' : byTurns ? b.parts.map((p) => `${cliLabel(p.cli)} ${p.turns} ${p.turns === 1 ? 'turn' : 'turns'}`).join(', ') : b.cost === null ? C.dayNone : b.parts.filter((p) => p.cost !== null).map((p) => `${cliLabel(p.cli)} ${formatUsd(p.cost!)} · ${p.turns} ${p.turns === 1 ? 'turn' : 'turns'}`).join(', ');
           const summary = C.dayTip(label(b.day), tip);
           return (
             <li key={b.day} tabIndex={0} aria-label={summary} data-day={b.day} data-cost={b.cost ?? ''} className="group/day relative flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1 rounded-sm focus-ring">
               <div className="flex w-full flex-1 flex-col-reverse justify-start overflow-hidden rounded-t-sm" style={{ maxWidth: `${P.dailyBarMaxRem}rem` }}>
-                {b.cost === null ? (b.turns > 0 ? <span className="pb-1 text-center type-caption text-muted-foreground">—</span> : null)
+                {byTurns ? clis.map((c, i) => {
+                  const part = b.parts.find((p) => p.cli === c);
+                  return part?.turns ? <div key={c} className={cn('w-full', TIERS[i % TIERS.length])} style={{ height: `${(part.turns / maxTurns) * 100}%`, marginTop: 1 }} /> : null;
+                })
+                  : b.cost === null ? (b.turns > 0 ? <span className="pb-1 text-center type-caption text-muted-foreground">—</span> : null)
                   : clis.map((c, i) => {
                     const part = b.parts.find((p) => p.cli === c);
                     return part?.cost ? <div key={c} className={cn('w-full', TIERS[i % TIERS.length])} style={{ height: `${(part.cost / max) * 100}%`, marginTop: 1 }} /> : null;
@@ -73,9 +80,9 @@ function ByCli({ res }: { res: ActivityResult }) {
   const total = res.totals.costCliUsd;
   const cols: Column<ActivityRow>[] = [
     { id: 'name', label: A.copy.colName.cli, width: 'minmax(0,1fr)', sort: (r) => cliLabel(r.key).toLowerCase(), cell: (r) => <span className="flex min-w-0 items-center gap-2"><CliMark cli={r.key} /><span className="truncate">{cliLabel(r.key)}</span></span> },
-    { id: 'chats', label: C.chats, width: '4.5rem', right: true, sort: (r) => r.chats, cell: (r) => <span className="tabular-nums">{r.chats}</span> },
-    { id: 'share', label: C.share, width: '7rem', right: true, sort: (r) => sharePercent(r.costCliUsd, total), cell: (r) => { const s = sharePercent(r.costCliUsd, total); return <Cell text={s === null ? null : `${s}%`} />; } },
-    { id: 'cost', label: C.cost, width: '7rem', right: true, sort: (r) => r.costCliUsd, cell: (r) => <Cell text={costText(r.costCliUsd)} /> },
+    { id: 'chats', label: C.chats, width: '4rem', right: true, sort: (r) => r.chats, cell: (r) => <span className="tabular-nums">{r.chats}</span> },
+    { id: 'share', label: C.share, width: '4.5rem', right: true, sort: (r) => sharePercent(r.costCliUsd, total), cell: (r) => { const s = sharePercent(r.costCliUsd, total); return <Cell text={s === null ? null : `${s}%`} />; } },
+    { id: 'cost', label: C.cost, width: '5.5rem', right: true, sort: (r) => r.costCliUsd, cell: (r) => <Cell text={costText(r.costCliUsd)} /> },
   ];
   const col = cols.find((c) => c.id === sort?.id);
   const rows = useMemo(() => sortBy(res.rows, col, sort?.dir ?? 'desc'), [res.rows, col, sort?.dir]);
@@ -120,7 +127,7 @@ function Breakdown({ res, group, filters, now, onRow, onOpen }: { res: ActivityR
     { id: 'turns', label: C.turnsCol, width: '5rem', right: true, sort: (r) => r.turns, cell: (r) => <span className="tabular-nums">{r.turns.toLocaleString('en-US')}</span> },
     { id: 'out', label: C.out, width: '7rem', right: true, sort: (r) => r.out, cell: (r) => <Cell text={r.out === null ? null : formatTokens(r.out)} /> },
     { id: 'time', label: C.time, width: '7rem', right: true, sort: (r) => r.durationMs, cell: (r) => <Cell text={r.durationMs === null ? null : formatDuration(r.durationMs)} /> },
-    { id: 'cost', label: C.cost, width: '7rem', right: true, sort: (r) => r.costCliUsd, cell: (r) => (r.costCliUsd === null ? <NotReported /> : <span className="tabular-nums" title={r.unpricedTurns > 0 ? A.copy.costNote(r.unpricedTurns) : undefined}>{formatUsd(r.costCliUsd)}{r.unpricedTurns > 0 ? '*' : ''}</span>) },
+    { id: 'cost', label: C.cost, width: '7rem', right: true, sort: (r) => r.costCliUsd, cell: (r) => (r.costCliUsd === null ? <NotReported dash /> : <span className="tabular-nums" title={r.unpricedTurns > 0 ? A.copy.costNote(r.unpricedTurns) : undefined}>{formatUsd(r.costCliUsd)}{r.unpricedTurns > 0 ? '*' : ''}</span>) },
     { id: 'last', label: C.last, width: '6rem', right: true, sort: (r) => r.lastTs, cell: (r) => <span className="text-muted-foreground tabular-nums">{relativeAge(now - r.lastTs)}</span> },
   ];
   const col = cols.find((c) => c.id === sort?.id);

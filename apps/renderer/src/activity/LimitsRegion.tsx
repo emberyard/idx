@@ -150,7 +150,7 @@ function Card({ c, now, onRecheck, busy, daily }: { c: LimitCard; now: number; o
       {c.kind === 'metered' ? <Metered a={a} daily={daily} now={now} /> : null}
       {editing ? <BalanceEditor id={a.id} onDone={() => setEditing(false)} /> : null}
       {reached ? (
-        <p className="type-meta text-muted-foreground" data-testid="activity-limit-paused">
+        <p className="type-meta text-muted-foreground" data-testid="activity-limit-paused" data-inferred title={paused.length === 0 ? undefined : L.pausedWhy}>
           {paused.length === 0 ? L.pausedNone : <>{L.paused(names)}{paused.length > P.pausedNames ? ` ${L.pausedMore(paused.length - P.pausedNames)}` : ''}</>}
         </p>
       ) : null}
@@ -181,7 +181,7 @@ export function LimitsRegion({ nonce }: { nonce: number }) {
   const names = (list: readonly StripAccount[]): string => [...new Set(list.map((a) => a.cli))].join(', ');
   const clis = [...new Set(noLimit.map((a) => a.cli))];
   return (
-    <Region id="activity-limits" title={L.title} note={cards.length > 0 || checked !== undefined ? checkedText(checked, now) : undefined}
+    <Region id="activity-limits" card={false} title={L.title} note={cards.length > 0 || checked !== undefined ? checkedText(checked, now) : undefined}
       actions={canCheck ? <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => void run()}><RefreshCw aria-hidden className="size-icon-sm" />{busy === 'all' ? L.rechecking : L.recheckAll}</Button> : undefined}>
       {!loaded && cards.length === 0 ? (
         <div className="grid gap-3" style={{ gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, ${P.limitCardMinRem}rem), 1fr))` }} aria-busy>

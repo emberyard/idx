@@ -76,3 +76,15 @@ export function projectsByFolder(projects: Readonly<Record<string, { id: string;
   for (const p of Object.values(projects)) if (!p.archived) out.set(trimSlash(p.path), p.id);
   return out;
 }
+
+/** ticket 1183: the age line of a past-chat row. A time the host does not have (`0`) is "not recorded", never an age counted from 1970. */
+export function whenText(hit: { startedAt: number; updatedAt: number }, now: number, age: (ms: number) => string): string {
+  const P = RECALL.page;
+  if (hit.updatedAt > 0 && hit.startedAt > 0) return P.started(age(now - hit.startedAt), age(now - hit.updatedAt));
+  if (hit.updatedAt > 0) return P.startedNone(age(now - hit.updatedAt));
+  return P.timeNone;
+}
+
+/** ticket 1183: where a past chat was: its project, else its folder, else "Folder not recorded" (Cursor keeps no folder). */
+export const whereText = (projectName: string | undefined, folder: string, short: (path: string) => string): string =>
+  projectName ?? (folder ? short(folder) : RECALL.page.folderNone);

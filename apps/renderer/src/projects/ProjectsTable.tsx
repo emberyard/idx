@@ -67,7 +67,7 @@ function Row({ r, now, where, active, card, onHover, showWindow, onAllChats }: {
   const name = projectLabel(i.project);
   return (
     <div role="row" data-projects-row={i.project.id} data-active={active || undefined} aria-selected={active} onMouseEnter={onHover}
-      className="group relative flex h-full items-center gap-3 rounded-md px-3 text-sm transition-quick state-fill data-[active]:bg-overlay-selected">
+      className="group relative flex h-full items-center gap-3 rounded-md pl-3 pr-12 text-sm transition-quick state-fill data-[active]:bg-overlay-selected">
       <span className={COL.status}>
         {r.needs > 0 ? <StatusGlyph kind="approval" mark="dot" label={statusText(i)} /> : r.working > 0 ? <StatusGlyph kind="working" label="Working" /> : <PlaceIcon project={i.project} className="size-icon text-muted-foreground" />}
       </span>
@@ -88,14 +88,17 @@ function Row({ r, now, where, active, card, onHover, showWindow, onAllChats }: {
       <span title={i.project.path} className={cn(COL.path, 'truncate text-xs text-muted-foreground')}>{shortPath(i.project.path)}</span>
       {showWindow ? <span className={cn(COL.window, 'text-xs text-muted-foreground')}>{where === 'elsewhere' ? PROJECTS_PAGE.window.elsewhere : where === 'here' ? PROJECTS_PAGE.window.here : PROJECTS_PAGE.window.closed}</span> : null}
       {/* Actions float over the row's right edge on hover or focus: they never take a column's width (R3). */}
-      <div className="absolute right-2 flex items-center gap-1 rounded-md bg-card pl-2 opacity-0 transition-quick focus-within:opacity-100 group-hover:opacity-100 group-data-[active]:opacity-100" data-row-actions>
-        <Button size="xs" variant="outline" onClick={() => void actions.openChat(i.project.id)}>{where === 'elsewhere' ? 'Focus' : 'Open'}</Button>
-        <Tooltip label={i.project.pinned ? ACTION_COPY.unpin : ACTION_COPY.pinProject}>
-          <IconButton label={`${i.project.pinned ? ACTION_COPY.unpin : ACTION_COPY.pin}: ${name}`} size="xs" variant="ghost-muted" onClick={() => void actions.pinProject(i.project.id, !i.project.pinned)}>
-            <Pin />
-          </IconButton>
-        </Tooltip>
-        <ProjectManageMenu project={i.project} onAllChats={onAllChats} />
+      {/* ticket 1183: the ⋯ menu is on every row at rest (quiet); Open and Pin join it on hover, focus or the selected row. */}
+      <div className="absolute right-2 flex items-center gap-1 rounded-md pl-2" data-row-actions>
+        <span className="flex items-center gap-1 rounded-md bg-card pl-1 opacity-0 transition-quick focus-within:opacity-100 group-hover:opacity-100 group-data-[active]:opacity-100">
+          <Button size="xs" variant="outline" onClick={() => void actions.openChat(i.project.id)}>{where === 'elsewhere' ? 'Focus' : 'Open'}</Button>
+          <Tooltip label={i.project.pinned ? ACTION_COPY.unpin : ACTION_COPY.pinProject}>
+            <IconButton label={`${i.project.pinned ? ACTION_COPY.unpin : ACTION_COPY.pin}: ${name}`} size="xs" variant="ghost-muted" onClick={() => void actions.pinProject(i.project.id, !i.project.pinned)}>
+              <Pin />
+            </IconButton>
+          </Tooltip>
+        </span>
+        <span className="text-muted-foreground"><ProjectManageMenu project={i.project} onAllChats={onAllChats} /></span>
       </div>
     </div>
   );
@@ -138,7 +141,7 @@ function TableHead({ query, setQuery, sort, setSort, count, onKeyDown }: { query
       <label className="relative flex min-w-48 flex-1 basis-48 items-center">
         <Search aria-hidden className="pointer-events-none absolute left-2 size-icon-sm text-muted-foreground" />
         <input type="search" aria-label={`Search ${PROJECTS_PAGE.searchLabel}`} placeholder={`Search ${PROJECTS_PAGE.searchLabel}`} value={query} autoFocus onChange={(e) => setQuery(e.target.value)} onKeyDown={onKeyDown} data-browser-search
-          className="h-control-sm w-full rounded-md border border-field-border bg-background pl-7 pr-2 text-sm text-foreground transition-quick placeholder:text-muted-foreground focus-ring" />
+          className="h-control-sm w-full rounded-md border border-field-border bg-background pl-7 pr-2 text-sm text-foreground transition-quick placeholder:text-muted-foreground focus-visible:border-[var(--idx-focus)] focus-visible:shadow-[0_0_0_1px_var(--idx-focus)] focus-visible:outline-none" />
       </label>
       <span className="text-xs tabular-nums text-muted-foreground" aria-live="polite">{count}</span>
       <Segmented label={`Sort ${PROJECTS_PAGE.searchLabel}`} value={sort} onValueChange={setSort} options={PROJECTS_PAGE.sorts.map((o) => ({ value: o.id, label: o.label }))} />
