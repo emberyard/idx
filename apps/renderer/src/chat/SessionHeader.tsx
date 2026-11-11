@@ -1,5 +1,5 @@
 import { RulesDialog, useChatRules } from './RulesDisclosure';
-import { AGENT_CHOICE_LABEL, CHAT_IDENTITY, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, CLI_MARK, DETAIL_LEVEL, GEMINI, keysFor, LAYOUT, MCP, NEEDS_YOU, REWIND, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TOP_BAR, TURN, WORKING_RULES } from '#config';
+import { AGENT_CHOICE_LABEL, CHAT_IDENTITY, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, CLI_MARK, DETAIL_LEVEL, GEMINI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TOP_BAR, TURN, WORKING_RULES } from '#config';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
 import { Archive, ArrowDownToLine, ChevronRight, ExternalLink, GitBranch, GitPullRequest, ListChecks, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MessageSquare, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Smartphone, ShieldAlert, SquareTerminal, Trash2, X } from 'lucide-react';
@@ -16,6 +16,7 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import type { IdxState } from '../store/store';
 import { fullHistory } from '../store/hydrate';
 import { hasPlaceholderName, isQuickChat, projectLabel, sessionLabel } from '../store/selectors';
+import { useDisplayedChatTitle } from '../sidebar/displayedTitle';
 import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatScope';
 import { useSessionActions } from '../store/sessionActions';
 import { type ChatSurface, usePrefs } from '../theme/prefs';
@@ -197,6 +198,9 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const phoneCap = useAccountCapabilities(useIdx((s) => (sessionId ? s.sessions[sessionId]?.profileId : undefined))).view('phoneAccess');
   // ticket 115: Chat ↔ Terminal: the same conversation in the chat view or in the real `claude` CLI (one writer at a time).
   const chatTerm = useChatTerminalTab(session?.projectId ?? null, sessionId);
+  // R3-27: the status pill or the terminal icon, not both.
+  const headerPill = usePillState(sessionId);
+  const sidebarOpen = useIdx((s) => s.sidebarOpen);
   const agyChat = useIsAntigravityChat(sessionId);
   const toggle = session ? chatTerminalToggle(session, { inViewWindow }) : ({ state: 'hidden' } as const);
   const terminals = useOptionalTerminalRegistry();
@@ -232,19 +236,8 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const putConflictPrompt = usePutConflictPrompt(sessionId || 'none');
   const messagesHere = useIdx((st) => (sessionId ? st.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
   const checklist = useMemo(() => chatChecklist(messagesHere), [messagesHere]);
-  // R3-03: a chat forked by edit-and-resend keeps the open title. The source is a muted link, not a rename.
-  const fromId = useIdx((s) => {
-    if (!sessionId) return null;
-    const list = s.messages[sessionId] ?? EMPTY_MESSAGES;
-    for (let i = list.length - 1; i >= 0; i--) {
-      for (const p of list[i]!.parts) {
-        if (p.type === 'notice' && p.kind === 'rewind' && p.title.startsWith('Rewound') && p.linkSessionId) return p.linkSessionId;
-      }
-    }
-    return null;
-  });
-  const fromTitle = useIdx((s) => (fromId ? s.sessions[fromId]?.title ?? null : null));
-  const fromProject = useIdx((s) => (fromId ? s.sessions[fromId]?.projectId ?? null : null));
+  // R3-03: the same string the selected sidebar row shows. Called before the draft return so the hook order stays fixed.
+  const shownTitle = useDisplayedChatTitle(session ?? { title: '', pinned: false }, messagesHere);
   // A draft column (a new chat nobody has sent into yet) still needs its close control.
   if (multi && enabled && !sessionId && !embedded) {
     return (
@@ -348,7 +341,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
     <Row ref={rowRef as never} aria-label="Chat" role={embedded || inBar ? 'group' : undefined} data-embedded={embedded || undefined} data-in-bar={inBar || undefined}
       className={inBar ? 'group/hdr flex h-full min-w-0 flex-1 flex-nowrap items-center gap-2' : embedded ? 'group/hdr flex min-w-0 flex-1 flex-wrap items-center gap-2' : 'group/hdr relative z-10 flex min-h-row-slim min-w-0 max-w-full shrink-0 flex-wrap items-start gap-x-2 gap-y-0.5 border-b border-border bg-background px-3 py-0.5'}>
       {/* ticket 697: Back / Forward through the chats and projects opened here (⌘[ / ⌘]); a pop-out window has no trail. */}
-      {embedded || inViewWindow || (multi && !focused) ? null : inBar ? (navEl ? createPortal(<HistoryButtons className={noDrag} />, navEl) : null) : <HistoryButtons className={noDrag} />}
+      {embedded || inViewWindow || (multi && !focused) || !sidebarOpen ? null : inBar ? (navEl ? createPortal(<HistoryButtons className={noDrag} />, navEl) : null) : <HistoryButtons className={noDrag} />}
       {/* ticket 817: one line: a long title gives way (ellipsis, full text on hover) instead of pushing the CLI mark onto a second header line. */}
       {/* The title sizes to its text and gives way first; the CLI mark sits right after it on the same line (never under it, where the
           title's box ran over the mark), and the model name shrinks after the title. The row itself never grows past the header. */}
@@ -361,16 +354,13 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
         ) : (
           <Tooltip label="Rename" keys={keysFor('session.rename')} side="bottom" className="min-w-0">
             {/* A long title ellipsizes (full text on hover) so the menu chevron and chips stay on screen. */}
-            <button type="button" aria-label={`Rename chat: ${title}`} onClick={() => setEditing(true)}
+            <button type="button" aria-label={`Rename chat: ${shownTitle}`} onClick={() => setEditing(true)}
               className={cn('inline-flex h-control-sm min-w-12 max-w-full items-center rounded-md px-1 text-foreground transition-quick', inBar ? 'card-title' : 'font-medium', 'hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', noDrag)}>
               {/* ticket 632 (H8): the header has room now, so it shows the whole title (first line), ellipsised only by width. */}
-              <Truncate text={session.titleFull?.split('\n').find((l) => l.trim() !== '')?.trim() || title} full={session.titleFull} />
+              <Truncate text={shownTitle} full={session.titleFull ?? shownTitle} />
             </button>
           </Tooltip>
         )}
-        {fromId && fromTitle && fromProject ? (
-          <Button size="sm" variant="quiet" data-from-chat className={cn('shrink truncate font-normal text-muted-foreground', noDrag)} onClick={() => void actions.openChat(fromProject, fromId)}>{REWIND.copy.fromLine(fromTitle)}</Button>
-        ) : null}
         {/* ticket 1176 (H3, H1): the CLI is its mark and name in muted ink, no box; narrow, the mark alone (it never vanishes). Then the mode chip (Auto and Bypass only), the status pill and the elapsed time: one left cluster. */}
         {session && headerAgent ? <CliMark session={session} agent={headerAgent} always words={rowW === null || rowW >= CLI_MARK.headerHideBelow} size="md" surface="panel" className={cn('shrink-0 border-transparent bg-transparent px-0 text-muted-foreground', noDrag)} /> : null}
         <HeaderTurn sessionId={sessionId} hidden={rowW !== null && rowW < TURN.headerHideBelow} column={multi && !focused} className={noDrag} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} />
@@ -398,7 +388,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       ) : null}
       {/* Needs you (an approval, a question, an error) owns the header. A finished reply is still your turn to type, and Chat | CLI stays: it is the switch for every CLI that can hand off. */}
       {/* ticket 1183 (R2-05): fixed slots. While the chat waits on you the switch keeps its place (invisible, out of the Tab order) instead of leaving, so the right cluster never jumps between chats. */}
-      {toggle.state !== 'hidden' ? (
+      {toggle.state !== 'hidden' && !headerPill ? (
         inBar ? (
           // ticket 1160: a small icon toggle in the bar (Chat <-> the CLI); the words and the reason a disabled switch gives are its hover text.
           <Tooltip label={toggle.state === 'disabled' && !chatTerm ? toggle.reason : chatTerm ? TOP_BAR.copy.toChat : TOP_BAR.copy.toCli(cliName)} side="bottom">

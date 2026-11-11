@@ -1664,6 +1664,11 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
           // ticket 1183 (UX-31): edit and resend: the edited text goes to the new chat at once (the earlier chat is kept as it was).
           const text = opts.resend;
           await client.call('session.send', { sessionId: r.session.id, text, attachments: [] }).catch(fail(EDIT_PROMPT.failed));
+          // Ticket 1183 R3-03: rewind copies the source title onto the fork (titleFromFirstPrompt only names a default title),
+          // so the header kept the source name. The open chat takes the resent prompt; the source chat is not renamed.
+          const next = text.replace(/\s+/g, ' ').trim();
+          const opened = get().sessions[r.session.id];
+          if (opened && next && opened.title !== next) await api.renameSession(r.session.id, next);
           toast({ title: 'Resent in a new chat', description: 'The earlier chat is kept.', tone: 'success' });
           return r;
         }

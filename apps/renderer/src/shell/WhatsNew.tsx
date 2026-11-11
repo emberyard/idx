@@ -52,7 +52,7 @@ export function openWhatsNew(openSettings: (section: 'about') => void): void {
   window.setTimeout(() => typeof document !== 'undefined' && document.querySelector('[data-testid=whats-new]')?.scrollIntoView({ block: 'start' }), WHATS_NEW.scrollDelayMs);
 }
 
-/** One version: date, then You will see this (headlines and New / Improved / Fixed) and Behind the scenes. */
+/** One version: date, then You will see this. Behind the scenes stays in the changelog and out of About (R3-42). */
 export function WhatsNewEntry({ entry }: { entry: ChangelogEntry }) {
   const groups = whatsNewGroups(entry);
   return (
@@ -72,16 +72,6 @@ export function WhatsNewEntry({ entry }: { entry: ChangelogEntry }) {
             </ul>
           </div>
         ))}
-      </div>
-      <div className="flex flex-col gap-0.5" data-whats-new-group="behind">
-        <h4 className="section-title">{WHATS_NEW.behind}</h4>
-        {groups.behind.length === 0
-          ? <p className="text-sm text-muted-foreground">{WHATS_NEW.behindNone}</p>
-          : (
-            <ul className="flex list-disc flex-col gap-0.5 pl-5 text-sm text-muted-foreground">
-              {groups.behind.map((l) => <li key={l}>{l}</li>)}
-            </ul>
-          )}
       </div>
     </section>
   );
