@@ -371,8 +371,17 @@ export class PrService {
       e.nextAt = now + JIRA_LINKS.gh.pollMs;
       return;
     }
-    // Something is pending (or no check has appeared yet): look again soon while the chat is open in a window, less often otherwise.
-    e.nextAt = now + (list.length === 0 ? JIRA_LINKS.gh.pollMs : this.d.host.visible(e.sessionId) ? REVIEW.checks.pollMs : REVIEW.checks.idlePollMs);
+    // Something is pending (or no check has appeared yet). No check yet: the slow PR-state interval.
+    // A pending check: the fast interval for at most one pull request — the visible, focused chat.
+    // If several chats report visible, the lowest session id wins; every other polled pull request waits `idlePollMs`.
+    e.nextAt = now + (list.length === 0 ? JIRA_LINKS.gh.pollMs : this.fastPoll(e.sessionId) ? REVIEW.checks.pollMs : REVIEW.checks.idlePollMs);
+  }
+
+  /** True only for the single visible, focused chat among the pull requests being polled. */
+  private fastPoll(sessionId: string): boolean {
+    if (!this.d.host.visible(sessionId)) return false;
+    const visible = [...this.tracked.keys()].filter((id) => this.d.host.visible(id)).sort();
+    return visible[0] === sessionId;
   }
 
   // ---- pr.failureReport / pr.sendFailure / pr.rerunFailed / pr.shipHold ---------------------------------------------------------
