@@ -9,6 +9,7 @@ import { renderWithIdx } from '../test/render';
 import { installResizeObserver } from '../test/resizeObserver';
 import { createActions } from '../store/actions';
 import { InboxPage } from './InboxPage';
+import { clearSignal, noteSignals } from '../store/liveSignal';
 
 /** IDX-1163 lane B: the Inbox page (Needs you, Working, Done today) from one store. */
 
@@ -498,5 +499,62 @@ describe('the Board is the Inbox (IDX-1163)', () => {
     expect(store.getState().view).toBe('home');
     act(() => { store.setState({ view: 'chat' }); actions.openCockpit(); });
     expect(store.getState().view).toBe('home');
+  });
+
+  /* ── ticket 1183 round 2: approval cards, working rows, answered cards ── */
+
+  it('R2-26: a chat silent for six minutes says "No output 6m" in plain ink (never amber); a short silence says nothing', () => {
+    // The signal is read when the row draws, so it is set before the page opens.
+    noteSignals([{ type: 'delta', sessionId: 'q1' } as never], Date.now() - 6 * MIN - 5000);
+    noteSignals([{ type: 'delta', sessionId: 'q2' } as never], Date.now() - 40_000);
+    seed({ sessions: [makeSession({ id: 'q1', projectId: 'p1', title: 'Quiet', status: 'working', lastActivityAt: NOW - 7 * MIN }), makeSession({ id: 'q2', projectId: 'p1', title: 'Fresh', status: 'working', lastActivityAt: NOW - 3 * MIN })] });
+    try {
+      const rows = screen.getAllByTestId('inbox-working-row');
+      const row = (id: string) => rows.find((r) => r.getAttribute('data-session') === id)!;
+      const q = within(row('q1')).getByTestId('row-quiet');
+      expect(q).toHaveTextContent('No output 6m');
+      expect(q.className).not.toMatch(/attn|amber|danger|error/);
+      expect(within(row('q2')).queryByTestId('row-quiet')).toBeNull();
+    } finally { clearSignal('q1'); clearSignal('q2'); }
+  });
+
+  it('R2-27: the project is not repeated on cards when one project waits, and only the first card has the filled Allow', async () => {
+    seed({ sessions: [waiting('a', 5), waiting('b', 4)], permissions: [ask('a', 5), ask('b', 4)], attention: [item('a', 5), item('b', 4)] });
+    const [a, b] = screen.getAllByTestId('inbox-row');
+    expect(within(a!).getByTestId('approval-row-head')).not.toHaveTextContent('idx');
+    expect(within(a!).getByTestId('approval-allow').getAttribute('data-variant')).toBe('primary');
+    expect(within(b!).getByTestId('approval-allow').getAttribute('data-variant')).toBe('secondary');
+    expect(document.querySelectorAll('[data-testid="approval-allow"][data-variant="primary"]')).toHaveLength(1);
+  });
+
+  it('R2-27: Deny with a note is not drawn at rest (it shows on hover or keyboard focus) but is still one press away', async () => {
+    const { user } = seed({ sessions: [waiting('a', 5)], permissions: [ask('a', 5)], attention: [item('a', 5)] });
+    await arm();
+    const secondary = screen.getByTestId('approval-secondary');
+    expect(secondary.className).toMatch(/opacity-0/);
+    expect(secondary.className).toMatch(/group-hover\/perm:opacity-100/);
+    await user.click(screen.getByTestId('approval-deny-note'));
+    expect(document.querySelector('[data-reason-box]')).not.toBeNull();
+  });
+
+  it('answered: Allow on a Low request offers Undo and Run now in the Inbox row during the undo window, and Undo sends nothing', async () => {
+    const answered = vi.fn(() => ({}));
+    const { user } = seed({ sessions: [waiting('a', 5)], permissions: [ask('a', 5, { risk: { level: 'safe', reason: 'Reads files' } })], attention: [item('a', 5)], handlers: { 'session.answerPermission': answered as never } });
+    await arm();
+    await user.click(screen.getByTestId('approval-allow'));
+    const line = screen.getByTestId('approval-undo-line');
+    expect(line).toHaveTextContent('Allowing in 5 s');
+    expect(within(line).getByTestId('approval-undo')).toHaveTextContent('Undo');
+    expect(within(line).getByTestId('approval-send-now')).toHaveTextContent('Run now');
+    await user.click(within(line).getByTestId('approval-undo'));
+    expect(answered).not.toHaveBeenCalled();
+    expect(screen.getByTestId('approval-allow')).toBeInTheDocument();
+  });
+
+  it('Done today is a plain list: no card, no divider under a row', async () => {
+    seed({ sessions: [makeSession({ id: 'd0', projectId: 'p1', title: 'Seen' })], results: [result('d0', { finishedAt: NOW - MIN })] });
+    await waitFor(() => expect(screen.getAllByTestId('inbox-done-row')).toHaveLength(1));
+    const list = screen.getByTestId('inbox-done-row').closest('ul')!;
+    expect(list.className).not.toMatch(/divide|border|bg-card/);
   });
 });

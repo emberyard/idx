@@ -52,6 +52,16 @@ describe('turn-end card: every state (spec 2)', () => {
     expect(order()).toEqual(['undo', 'review']);
   });
 
+  it('R2-35: a zero side is not drawn ("+3", never "+3 −0"), signed counts use U+2212, and the first action is "Discard changes"', async () => {
+    mount();
+    await ship();
+    const card = screen.getByTestId('turn-end-card');
+    const rows = [...card.querySelectorAll('[data-changed-file]')];
+    expect(rows.find((r) => r.getAttribute('data-changed-file') === 'README.md')).toHaveTextContent(/\+3$/);
+    expect(card.querySelector('[data-changed-file="README.md"] .text-diff-del')).toBeNull();
+    expect(card.querySelector('[data-changed-file="src/sort.py"]')).toHaveTextContent('−2');
+    expect(screen.getByTestId('turn-end-undo')).toHaveTextContent('Discard changes');
+  });
   it('large: more than 20 files adds "Large change" and opens folded', () => {
     const many = Array.from({ length: 24 }, (_, i) => ({ path: `/proj/src/f${i}.ts`, add: 1, del: 0 }));
     mount({}, { files: many });

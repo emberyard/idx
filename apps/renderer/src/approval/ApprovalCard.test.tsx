@@ -457,3 +457,27 @@ describe('polish (IDX-1179)', () => {
     for (const id of ['approval-always', 'approval-deny-note']) expect(tid(id).className).toMatch(/text-muted-foreground/);
   });
 });
+
+describe('round 2 (ticket 1183): quieter cards, same behaviour', () => {
+  it('R2-32: a High risk card has one red mark (the chip): no rail, no state word, no "deletes" tag, no helper line; Review is a plain button', () => {
+    show(HIGH);
+    const card = tid('approval-card');
+    expect(card.querySelector('[data-accent-rail]')).toBeNull();
+    expect(maybe('approval-state')).toBeNull();
+    expect(card.querySelector('[data-step-tag]')).toBeNull();
+    expect(maybe('approval-high-note')).toBeNull();
+    expect(tid('approval-risk').className).toMatch(/text-danger-text/);
+    expect(tid('approval-risk').getAttribute('title')).toContain(APPROVAL_FLOW.copy.highNote);
+    expect(tid('approval-review').className).not.toMatch(/error|danger/);
+    expect(card.className).not.toMatch(/error|danger/);
+    // The behaviour is unchanged: Deny left of Review, and a press never allows.
+    expect(slots()).toEqual(['approval-deny', 'approval-review']);
+  });
+  it('R2-31: the Undo line reads "Allowing in 5 s" with Undo and Run now, and the card never says Needs you', () => {
+    show(LOW);
+    mouse(tid('approval-allow'));
+    expect(tid('approval-undo-line')).toHaveTextContent('Allowing in 5 s');
+    expect(tid('approval-send-now')).toHaveTextContent('Run now');
+    expect(tid('approval-card')).not.toHaveTextContent('Needs you');
+  });
+});

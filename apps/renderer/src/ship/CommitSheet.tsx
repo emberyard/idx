@@ -13,6 +13,7 @@ import { once, useReleaseOnce } from './useOnce';
 import { branchSlug } from './model';
 import { AutoText } from './AutoText';
 import { Radio } from './Radio';
+import { DiffCounts } from './DiffCounts';
 
 const S = REVIEW.copy.sheet;
 
@@ -151,7 +152,7 @@ function SheetBody({ sessionId, plan }: { sessionId: string; plan: CommitPlan })
                 <span aria-hidden title={REVIEW.copy.status[f.status].word} className="w-3 shrink-0 text-center text-muted-foreground">{letter(f)}</span>
                 <span className="min-w-0 flex-1 truncate text-foreground" title={f.path}>{f.path}</span>
                 <Tags f={f} secret={findings.some((x) => x.path === f.path)} />
-                <span className="shrink-0 tabular-nums"><span className="text-success-foreground">+{f.add}</span> <span className="text-diff-del">−{f.del}</span></span>
+                <DiffCounts add={f.add} del={f.del} />
               </li>
             ))}
           </ul>
@@ -189,7 +190,7 @@ function SheetBody({ sessionId, plan }: { sessionId: string; plan: CommitPlan })
         )}
         notNowLabel={REVIEW.copy.notNow}
         onConfirm={commit} onNotNow={() => closeSheet(sessionId)} onDone={() => { closeSheet(sessionId); refreshShip(sessionId); }}>
-        <p className="mt-1 text-sm text-muted-foreground tabular-nums">{S.commitN(chosen.length)} · <span className="text-success-foreground">+{add}</span> <span className="text-diff-del">−{del}</span> · {targetBranch}</p>
+        <p className="mt-1 text-sm text-muted-foreground tabular-nums">{S.commitN(chosen.length)} · <DiffCounts add={add} del={del} /> · {targetBranch}</p>
       </ShipConfirm>
     </SheetShell>
   );

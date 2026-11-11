@@ -9,13 +9,14 @@ import { useFileMenu } from '../files/useFileMenu';
 import { cn } from '../lib/cn';
 import { plural } from '../lib/format';
 import { CheckGlyph } from '../ship/CheckGlyph';
+import { DiffCounts } from '../ship/DiffCounts';
 import { headKind } from '../ship/model';
 import { failingRunIds, FixStatus, RerunLink, ShipAction, ShipSheets, UndoCommit, useShipRun, useShipState, WhatAgentGets } from '../ship/ShipParts';
 import { markUndone, useHasShipBar } from '../ship/shipStore';
 import { UndoTurn } from '../ship/UndoTurn';
 import { useActions, useClient, useIdx } from '../store/context';
 import { useLab } from '../store/labs';
-import { Button, FOLD_HEADER, FoldChevron, toast, useFold } from '../ui';
+import { Button, Card, FOLD_HEADER, FoldChevron, toast, useFold } from '../ui';
 import { fileParts, isInsideProject, projectRelative } from './paths';
 import type { ChangedFile } from './timeline';
 
@@ -25,14 +26,7 @@ const STATUS_TONE = { added: 'text-success-foreground', modified: 'text-muted-fo
 /** A file as the card shows it. The host may add the status letter and a reverted mark; the card claims neither when it was not given them. */
 export type CardFile = ChangedFile & { status?: 'added' | 'modified' | 'deleted' | 'renamed'; reverted?: boolean };
 
-function Counts({ add, del }: { add: number; del: number }) {
-  return (
-    <span data-testid="card-counts" className="inline-flex shrink-0 items-baseline gap-1.5 tabular-nums">
-      {add > 0 || del === 0 ? <span className="text-success-foreground">+{add}</span> : null}
-      {del > 0 ? <span className="text-diff-del">−{del}</span> : null}
-    </span>
-  );
-}
+const Counts = DiffCounts;
 
 /** One changed file, 28 high: status letter, name (never cut), folder (dim), counts; the open-in-panel icon shows on hover and never takes room. */
 function ChangedRow({ file: f, rel, sessionId, messageId, diffAvailable, reverted }: { file: CardFile; rel: string; sessionId: string; messageId: string; diffAvailable: boolean; reverted: boolean }) {
@@ -159,8 +153,8 @@ export function TurnEndCard({ sessionId, messageId, files, diffAvailable, source
   // No files and nothing unknown: no card, the turn footer is unchanged.
   if (files.length === 0 && !unknown) return null;
   return (
-    <section aria-label="Changed files" tabIndex={0} onKeyDown={key} data-testid="turn-end-card" data-state={dataState} data-head={head} data-latest={latest || undefined}
-      data-session={sessionId} className={cn('transcript-card border-border bg-card focus-ring', enter && 'animate-message-in')}>
+    <Card role="region" padded={false} aria-label="Changed files" tabIndex={0} onKeyDown={key} data-testid="turn-end-card" data-state={dataState} data-head={head} data-latest={latest || undefined}
+      data-session={sessionId} className={cn('focus-ring', enter && 'animate-message-in')}>
       <header className="group/files flex h-control items-center gap-2 px-3 text-sm text-muted-foreground">
         <span data-testid="turn-end-head" className="min-w-0 truncate font-medium text-foreground">{headText}</span>
         {head === 'large' ? <span data-testid="turn-end-large" className="shrink-0 type-caption text-muted-foreground">{C.card.large}</span> : null}
@@ -213,6 +207,6 @@ export function TurnEndCard({ sessionId, messageId, files, diffAvailable, source
       ) : null}
       {undoOpen ? <div className="px-3 pb-3"><UndoTurn sessionId={sessionId} messageId={messageId} onClose={() => setUndoOpen(false)} /></div> : null}
       {latest && !barOnScreen ? <div ref={sheetRef} className="px-3 pb-3 empty:hidden"><ShipSheets sessionId={sessionId} fixSends={ship.review?.fixSends ?? 0} runIds={runIds} /></div> : null}
-    </section>
+    </Card>
   );
 }

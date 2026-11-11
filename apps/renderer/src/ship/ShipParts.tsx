@@ -61,12 +61,10 @@ const ACTION_WORD = { commit: C.card.commit, 'push-pr': C.card.pushAndOpenPr, 'o
 /** The ship row's one action slot. */
 export function ShipAction({ sessionId, state, fixSends }: { sessionId: string; state: ShipState; fixSends: number }) {
   const run = useShipRun(sessionId, state, fixSends);
-  const { sheet, fixSentAt } = useShipUi(sessionId);
+  const { sheet } = useShipUi(sessionId);
   // While a sheet is open it carries the one confirming button; a second primary in the footer would compete with it.
   if (state.action === null || run === null || sheet !== null) return null;
-  // ticket 1183 (R2-43): while a fix from the last send is still being worked on, the send button says so instead of offering the same send again.
-  const fixing = state.action === 'send-failure' && fixSentAt !== null;
-  return <Button size="sm" variant="secondary" data-testid={`ship-action-${state.action}`} data-ship-action disabled={fixing} onClick={run}>{fixing ? C.card.fixRunning : ACTION_WORD[state.action]}</Button>;
+  return <Button size="sm" variant="secondary" data-testid={`ship-action-${state.action}`} data-ship-action onClick={run}>{ACTION_WORD[state.action]}</Button>;
 }
 
 /** "Re-run failed checks" as a quiet button left of the action (Medium: it spends CI minutes): the same look as Undo and Undo commit. */

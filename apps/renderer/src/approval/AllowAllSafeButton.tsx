@@ -1,5 +1,5 @@
 import { ALLOW_ALL_SAFE } from '@idx/protocol/config-allow-all-safe';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { toolSummary } from '../chat/tools';
 import type { HostClient } from '../host/rpc';
@@ -126,6 +126,8 @@ export function useAllowAllSafe(): { count: number; open(): void; close(): void;
     clearTimer();
     useFlow.setState({ phase: 'confirm', items, ticked: Object.fromEntries(items.map((i) => [i.id, true])), outcome: null });
     actions?.openHome();
+    // ticket 1183 (R2-29): the confirmation never outlives the page it was opened on; any other view closes it.
+    const stop = store.subscribe((st) => { if (useFlow.getState().phase !== 'confirm') stop(); else if (st.view !== 'home') { stop(); closeFlow(); } });
   }, [store, client, actions]);
   return { count, open, close: closeFlow, phase };
 }
@@ -160,12 +162,23 @@ export function AllowAllSafeButton({ className }: { className?: string }) {
     return () => clearInterval(t);
   }, [phase]);
 
+  const root = useRef<HTMLDivElement>(null);
+  // ticket 1183 (R2-29): Escape and a press outside close the confirmation (it stayed open across pages and resizes).
+  useEffect(() => {
+    if (phase !== 'confirm') return;
+    const onKey = (e: KeyboardEvent): void => { if (e.key === 'Escape') closeFlow(); };
+    const onDown = (e: PointerEvent): void => { if (e.target instanceof Node && !root.current?.contains(e.target)) closeFlow(); };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('pointerdown', onDown);
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('pointerdown', onDown); };
+  }, [phase]);
+
   const chosen = flow.items.filter((i) => flow.ticked[i.id]);
   const showButton = count > 0 && phase !== 'undo';
   if (!showButton && phase === 'idle') return null;
 
   return (
-    <div data-testid="allow-all-safe-root" className={cn('relative inline-flex flex-col items-end', className)}>
+    <div ref={root} data-testid="allow-all-safe-root" className={cn('relative inline-flex flex-col items-end', className)}>
       {showButton ? (
         <Tooltip label={C.buttonHint}><Button data-testid="allow-all-safe" variant="secondary" size="sm" aria-label={C.button(count)} aria-expanded={phase === 'confirm'} onClick={open}>
           {C.buttonLabel} <span data-testid="allow-all-safe-count" className="type-caption tabular-nums">{count}</span>
@@ -177,7 +190,7 @@ export function AllowAllSafeButton({ className }: { className?: string }) {
           role="group"
           aria-label={C.confirmTitle(chosen.length)}
           onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); closeFlow(); } }}
-          className="absolute right-0 top-full z-30 mt-2 w-xl max-w-[90vw] shadow-menu"
+          className="absolute right-0 top-full z-30 mt-2 w-xl max-w-[90vw] border-border shadow-menu"
         >
           <p className="font-medium text-foreground">{C.confirmTitle(chosen.length)}</p>
           <p className="mt-0.5 text-xs text-muted-foreground">{C.confirmNote}</p>
@@ -200,8 +213,8 @@ export function AllowAllSafeButton({ className }: { className?: string }) {
             ))}
           </ul>
           <div className="mt-3 flex items-center justify-end gap-2">
-            <Button data-testid="allow-all-safe-cancel" variant="secondary" size="sm" onClick={closeFlow}>{C.confirmCancel}</Button>
-            <Button data-testid="allow-all-safe-go" size="sm" disabled={chosen.length === 0} onClick={() => start(client, store)}>{C.confirmGo(chosen.length)}</Button>
+            <Button data-testid="allow-all-safe-cancel" variant="secondary" onClick={closeFlow}>{C.confirmCancel}</Button>
+            <Button data-testid="allow-all-safe-go" disabled={chosen.length === 0} onClick={() => start(client, store)}>{C.confirmGo(chosen.length)}</Button>
           </div>
         </Card>
       ) : null}

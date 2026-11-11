@@ -366,8 +366,6 @@ export const REVIEW = {
       undoCommit: 'Undo commit',
       /** The head's "put this turn's files back" action. It is not "Undo": the footer's Undo commit would read as the same thing. */
       discard: 'Discard changes',
-      /** The send button while a fix from the last send is still being worked on. */
-      fixRunning: 'Fix running',
       pushed: (remoteBranch: string): string => `Pushed to ${remoteBranch}`,
       prRunning: (n: number, done: number, total: number): string => `PR #${n} · Checks running ${done} of ${total}`,
       prPassing: (n: number): string => `PR #${n} · Checks passed`,
