@@ -217,7 +217,7 @@ const st = StyleSheet.create({
   item: { flexDirection: 'row', gap: SPACE.sm, alignItems: 'flex-start' },
   quote: { borderLeftWidth: SPACE.xs / 2, paddingLeft: SPACE.md },
   code: { borderRadius: RADIUS.control, borderWidth: HAIRLINE, overflow: 'hidden' },
-  codeHead: { minHeight: HIT, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACE.md, borderBottomWidth: HAIRLINE },
+  codeHead: { minHeight: HIT, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: SPACE.md, paddingHorizontal: SPACE.md, borderBottomWidth: HAIRLINE },
   codeInner: { paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm },
   hint: { paddingHorizontal: SPACE.md, paddingBottom: SPACE.sm },
   table: { borderRadius: RADIUS.control, overflow: 'hidden' },

@@ -117,13 +117,15 @@ function Fact({ label, value, testID, first, small, tone }: { label: string; val
   const stack = useWindowDimensions().fontScale > STACK_SCALE;
   const dot = tone === 'ok' ? c.ok : tone === 'bad' ? c.danger : tone === 'wait' ? c.attn : null;
   return (
-    <View testID={testID} style={{ flexDirection: stack ? 'column' : 'row', alignItems: stack ? 'flex-start' : 'center', minHeight: HIT, paddingVertical: SPACE.md, paddingHorizontal: SPACE.lg, gap: stack ? SPACE.xs / 2 : SPACE.md, borderTopWidth: first ? 0 : HAIRLINE, borderTopColor: c.separator }}>
-      <T style={[TYPE.body, { color: c['foreground-strong'] }]}>{label}</T>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, flex: stack ? undefined : 1, justifyContent: stack ? 'flex-start' : 'flex-end' }}>
-        {dot ? <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dot }} /> : null}
-        <T style={[small ? TYPE.footnote : TYPE.body, { color: tone === 'bad' ? c['danger-text'] : c['muted-foreground'], flexShrink: 1, textAlign: stack ? 'left' : 'right' }]} selectable>{value}</T>
+    <Row variant="setting" testID={testID} first={first}>
+      <View style={{ flexDirection: stack ? 'column' : 'row', alignItems: stack ? 'flex-start' : 'center', gap: stack ? SPACE.xs / 2 : SPACE.md }}>
+        <T style={[TYPE.body, { color: c['foreground-strong'] }]}>{label}</T>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, flex: stack ? undefined : 1, justifyContent: stack ? 'flex-start' : 'flex-end' }}>
+          {dot ? <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dot }} /> : null}
+          <T style={[small ? TYPE.footnote : TYPE.body, { color: tone === 'bad' ? c['danger-text'] : c['muted-foreground'], flexShrink: 1, textAlign: stack ? 'left' : 'right' }]} selectable>{value}</T>
+        </View>
       </View>
-    </View>
+    </Row>
   );
 }
 

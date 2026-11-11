@@ -275,6 +275,7 @@ export const SCENES: Record<string, SceneDef> = {
   'ship-running': { data: base, pr: { sh1: PR_RUNNING }, screen: chat('sh1') },
   'ship-passing': { data: base, pr: { sh1: PR_PASSING }, screen: chat('sh1') },
   'ship-changes': { data: base, screen: () => <ChangesScreen conn={conn} id="d1" summaryId="sum" /> },
+  'inbox-done': { data: () => { const d = base(); return { ...d, sessions: d.sessions.filter((x) => x.status !== 'needs_you'), attention: [], waiting: {} }; }, pr: { d1: PR_FAILING }, screen: () => tabbed(<InboxV2 conn={conn} />) },
   'inbox-pr': { data: base, pr: { d1: PR_FAILING }, screen: () => tabbed(<InboxV2 conn={conn} />) },
   'inbox-v1': { data: base, v1: true, screen: () => <InboxScreen conn={conn} /> },
   'chat-v1': { data: base, v1: true, screen: chat('d1') },

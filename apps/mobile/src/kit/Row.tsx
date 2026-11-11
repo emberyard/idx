@@ -90,10 +90,11 @@ export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detail
       {trailing}
     </>
   );
-  if (!onPress) return <View accessibilityRole="text" accessibilityLabel={accessibilityLabel} testID={testID} style={st.row}>{body}</View>;
+  const rowStyle = trailing === null ? [st.row, st.rowEnd] : st.row;
+  if (!onPress) return <View accessibilityRole="text" accessibilityLabel={accessibilityLabel} testID={testID} style={rowStyle}>{body}</View>;
   return (
     <Pressable accessibilityRole={role} accessibilityLabel={accessibilityLabel} accessibilityHint={accessibilityHint} accessibilityState={{ ...(variant === 'selectable' ? { selected: !!selected } : null), ...accessibilityState }} onPress={onPress} testID={testID}
-      style={({ pressed }) => [st.row, pressed ? { backgroundColor: c.hover } : null]}>
+      style={({ pressed }) => [rowStyle, pressed ? { backgroundColor: c.hover } : null]}>
       {body}
     </Pressable>
   );
@@ -124,6 +125,8 @@ const st = StyleSheet.create({
   grow: { flex: 1 },
   shrink: { flexShrink: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: ROW_SIZES.md, paddingVertical: SPACE.md, paddingLeft: SPACE.lg, paddingRight: SPACE.md },
+  /** No chevron at the end: the same 16 pt edge as the left. */
+  rowEnd: { paddingRight: SPACE.lg },
   line: { position: 'absolute', top: 0, left: SPACE.lg, right: 0, height: HAIRLINE },
   main: { flex: 1, gap: SPACE.xs },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.sm },

@@ -4,6 +4,7 @@ import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { CHROME_SCALE, HAIRLINE, HIT, MAX_SCALE, MEDIUM, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { Button } from './Button';
 import { Icon, T } from './base';
+import { ROW_SIZES } from './Row';
 
 /**
  * IDX-1164 (wave 3, lane K5): the native fields on the shared contract: Input, Textarea, SearchField, Field (label, hint, error), Switch and Segmented.
@@ -124,7 +125,7 @@ const st = StyleSheet.create({
   searchRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   searchBox: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: SEARCH_SIZES.regular, borderRadius: RADIUS.control + SPACE.xs / 2, paddingHorizontal: SPACE.md },
   clear: { width: SPACE.lg + SPACE.xs, height: SPACE.lg + SPACE.xs, borderRadius: SPACE.md, alignItems: 'center', justifyContent: 'center' },
-  switchRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: HIT, paddingVertical: SPACE.md, paddingHorizontal: SPACE.lg },
+  switchRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: ROW_SIZES.md, paddingVertical: SPACE.md, paddingHorizontal: SPACE.lg },
   segment: { flexDirection: 'row', padding: SPACE.xs / 2, borderRadius: RADIUS.control + SPACE.xs / 2, gap: SPACE.xs / 2 },
   segmentPart: { flex: 1, minHeight: SEGMENTED_SIZES.regular, alignItems: 'center', justifyContent: 'center', borderRadius: RADIUS.control, paddingHorizontal: SPACE.sm },
 });
