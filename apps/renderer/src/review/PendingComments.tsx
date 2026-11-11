@@ -32,18 +32,18 @@ export function PendingComments({ drafts, busy, onDiscard, onSend }: { drafts: r
         <DropdownMenu label="More" align="start" entries={[
           { kind: 'item', id: 'send-now', label: C.sendNow, onSelect: () => onSend('now') },
           { kind: 'item', id: 'preview', label: preview ? 'Hide what the agent gets' : C.whatAgentGets, onSelect: () => setPreview((p) => !p) },
-        ]} trigger={(p) => <IconButton {...p} label="More ways to send" size="xs" variant="ghost-muted"><Ellipsis /></IconButton>} />
+        ]} trigger={(p) => <IconButton {...p} label="More ways to send" size="xs" variant="quiet"><Ellipsis /></IconButton>} />
         <span className="flex-1" />
         {asking ? (
           <>
             <span className="type-meta text-foreground">{`Discard ${drafts.length}?`}</span>
-            <Button size="xs" variant="ghost" onClick={() => setAsking(false)}>Keep</Button>
-            <Button size="xs" variant="outline" data-testid="pending-discard-confirm" onClick={() => { setAsking(false); onDiscard(); }}>{C.discard}</Button>
+            <Button size="sm" variant="ghost" onClick={() => setAsking(false)}>Keep</Button>
+            <Button size="sm" variant="secondary" data-testid="pending-discard-confirm" onClick={() => { setAsking(false); onDiscard(); }}>{C.discard}</Button>
           </>
         ) : (
-          <Button size="xs" variant="ghost" data-testid="pending-discard" onClick={() => setAsking(true)}>{C.discard}</Button>
+          <Button size="sm" variant="ghost" data-testid="pending-discard" onClick={() => setAsking(true)}>{C.discard}</Button>
         )}
-        <Button size="xs" variant="primary" data-testid="pending-send" loading={busy} onClick={() => onSend('queue')}>{C.sendToAgent}</Button>
+        <Button size="sm" variant="primary" data-testid="pending-send" loading={busy} onClick={() => onSend('queue')}>{C.sendToAgent}</Button>
       </div>
     </div>
   );

@@ -1,6 +1,6 @@
 import { NEXT_STEPS } from '#config';
 import { X } from 'lucide-react';
-import { IconButton, Tooltip } from '../ui';
+import { Button, IconButton, Tooltip } from '../ui';
 import { cn } from '../lib/cn';
 
 /**
@@ -14,19 +14,16 @@ export function NextStepChips({ steps, onPick, onHide }: { steps: readonly strin
       <span className="shrink-0 text-muted-foreground">{NEXT_STEPS.copy.label}</span>
       <div className="flex min-w-0 flex-nowrap gap-2 overflow-x-auto scrollbar-none">
         {steps.map((text, i) => (
-          <button
-            key={text} type="button" data-next-step={i} title={NEXT_STEPS.copy.chipTitle(text)}
-            onClick={() => onPick(text)}
-            className={cn('flex h-control-sm min-w-0 max-w-full items-center gap-2 rounded-md border border-border bg-muted px-3 text-left text-foreground hover:bg-hover focus-ring')}
-          >
+          <Button variant="quiet" size="sm" key={text} data-next-step={i} title={NEXT_STEPS.copy.chipTitle(text)}
+            onClick={() => onPick(text)} className="flex min-w-0 max-w-full items-center gap-2 text-left text-foreground">
             <span className="min-w-0 truncate">{text}</span>
             {i === 0 ? <kbd title={NEXT_STEPS.copy.tabTitle} className="shrink-0 rounded-xs border border-border px-1 text-muted-foreground">{NEXT_STEPS.copy.tabHint}</kbd> : null}
-          </button>
+          </Button>
         ))}
       </div>
       {/* ticket 1177 T14: the dismiss button sits right after the chips and shows on hover or focus only (opacity, so the line never reflows). */}
       <Tooltip label={NEXT_STEPS.copy.dismiss}>
-        <IconButton label={NEXT_STEPS.copy.dismiss} size="xs" variant="ghost-muted" onClick={onHide} className="shrink-0 opacity-0 group-focus-within/next:opacity-100 group-hover/next:opacity-100"><X /></IconButton>
+        <IconButton label={NEXT_STEPS.copy.dismiss} size="xs" variant="quiet" onClick={onHide} className="shrink-0 opacity-0 group-focus-within/next:opacity-100 group-hover/next:opacity-100"><X /></IconButton>
       </Tooltip>
     </div>
   );

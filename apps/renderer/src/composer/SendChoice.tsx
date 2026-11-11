@@ -35,7 +35,7 @@ export function SendChoice({ question, canAnswer, mode, onPick }: {
         <Button size="sm" variant={mode === 'now' ? 'primary' : 'secondary'} data-choice="skip-card" title={c.skipCardDetail} onClick={() => onPick('skip-card')}>
           {c.skipCard}<Kbd keys="ctrl+enter" tone={mode === 'now' ? 'on-primary' : 'default'} />
         </Button>
-        <Button size="sm" variant="outline" data-choice="answer-first" onClick={() => onPick('answer-first')}>{c.answerFirst}<Kbd keys="esc" /></Button>
+        <Button size="sm" variant="secondary" data-choice="answer-first" onClick={() => onPick('answer-first')}>{c.answerFirst}<Kbd keys="esc" /></Button>
       </span>
     </div>
   );
