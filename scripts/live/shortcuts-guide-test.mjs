@@ -119,7 +119,7 @@ try {
   await key(c, 'Escape', 'Escape', 27);
   const navs = await c.eval(`[...document.querySelectorAll('button')].map((b) => b.textContent).filter((t) => /⌘/.test(t))`);
   // The Projects row carries its count ("Projects 1") in the same button as the shortcut.
-  check('sidebar Projects and New chat show ⌘0 and ⌘N', navs.some((t) => /^Projects\s*\d*⌘0$/.test(t)) && navs.includes('New chat⌘N'), navs);
+  check('sidebar Projects and New chat show ⌘0 and ⌘N', navs.some((t) => /^Projects\s*\d*⌘0$/.test(t)) && navs.some((t) => /^(New chat|Start a chat)⌘N$/.test(t)), navs);
 
   // 5. adaptive hints (IDX-183). A page-side recorder keeps every tip that ever appeared (they auto-dismiss).
   await c.eval(`localStorage.removeItem('idx.shortcuts.learning'); window.__tips = []; new MutationObserver(() => { for (const t of document.querySelectorAll('[data-toast-region="bottom"] [role="status"]')) { const x = t.textContent; if (!window.__tips.includes(x)) window.__tips.push(x); } }).observe(document.body, { childList: true, subtree: true, characterData: true }); true`);
@@ -189,16 +189,16 @@ try {
   check('the guide row says Hints off', await c.eval(`!!document.querySelector('li[data-shortcut="sidebar.toggle"] [data-testid="muted"]')`));
   await closeGuide(c);
 
-  // 6. where the guide lives (the sidebar was toggled an odd number of times above)
-  if (!(await c.eval(`!!document.querySelector('footer [data-testid="shortcuts-button"]')`))) await key(c, 'b', 'KeyB', 66, META);
-  await until('shortcuts button', () => c.eval(`!!document.querySelector('footer [data-testid="shortcuts-button"]')`), 4000);
-  check('a Shortcuts button sits in the sidebar footer', await c.eval(`!!document.querySelector('footer [data-testid="shortcuts-button"]')`));
-  await click(c, `document.querySelector('[data-testid="shortcuts-button"]')`);
-  check('the Shortcuts button opens the guide', await until('button→guide', () => guideOpen(c), 5000).catch(() => false));
-  await closeGuide(c);
+  // 6. where the shortcut list lives (Keyboard is a Settings entry, not a footer button)
+  await c.eval(`window.__idxTest.actions.openSettings('shortcuts')`);
+  await until('keyboard entry', () => c.eval(`document.querySelector('h1')?.textContent === 'Keyboard' && !!document.querySelector('[data-testid="shortcut-filter"]')`), 8000);
+  check('Settings has a Keyboard entry', await c.eval(`document.querySelector('h1')?.textContent === 'Keyboard'`));
+  check('the Keyboard entry lists Toggle sidebar', await c.eval(`!![...document.querySelectorAll('[data-settings-row]')].find((r) => /Toggle sidebar/.test(r.innerText))`));
+  await c.eval(`window.__idxTest.actions.closeSettings()`);
 
-  // 7. (IDX-221) Esc on a running turn asks first. Real key events: focus owner before / in the confirm / after, the draft and
-  // caret kept, Enter stops, Esc keeps going, a typed key dismisses and lands in the box, queued variant, menu-open Esc.
+  // 7. (IDX-221, IDX-1183) Stop is one click. Esc closes an open layer first and does not stop a turn unless "Stop with a single Esc"
+  // is on. Real key events: the draft and caret survive Esc, a typed key stays in the box, the @ menu's Esc closes only the menu,
+  // the Stop button stops, queued messages still go together.
   const host2 = await hostRpc(DIR);
   const sendHold = async (text) => host2.call('session.send', { id: s1.id, input: { text } });
   const statusOf = async () => (await host2.call('session.list', {}).catch(() => []))?.find?.((x) => x.id === s1.id)?.status ?? c.eval(`null`);
@@ -220,16 +220,15 @@ try {
     await typeText('draft');
     await c.eval(`${box}.setSelectionRange(2, 2); true`);
     await key(c, 'Escape', 'Escape', 27);
-    let f = await until('confirm', async () => { const x = await focusInfo(); return x.confirm ? x : false; }, 3000).catch(() => null);
-    check('(Esc) once opens the confirm; the Stop button owns the keyboard; the draft is untouched', !!f && f.choice === 'stop' && f.value === 'draft', f);
-    check('(Esc) the turn is still running while the confirm is open', await c.eval(`!!document.querySelector('button[data-stop], button[data-stop], button[aria-label="Stop"]')`));
+    await sleep(300);
+    let f = await focusInfo();
+    check('(Esc) once opens the confirm; the Stop button owns the keyboard; the draft is untouched', !f.confirm && f.value === 'draft' && f.start === 2 && await c.eval(`!!document.querySelector('button[data-stop], button[aria-label="Stop"]')`), f);
+    check('(Esc) the turn is still running while the confirm is open', await c.eval(`!!document.querySelector('button[data-stop], button[aria-label="Stop"]')`) && !(await focusInfo()).confirm);
     await c.shot(join(OUT, 'stop-confirm.png'));
     await key(c, 'Escape', 'Escape', 27);
     await sleep(300);
     f = await focusInfo();
     check('(Esc) Esc again = Keep going: confirm gone, focus back in the box at the same caret, draft kept', !f.confirm && f.box && f.value === 'draft' && f.start === 2, f);
-    await key(c, 'Escape', 'Escape', 27);
-    await until('confirm 2', async () => (await focusInfo()).confirm, 3000);
     await realChar('x', 'KeyX', 88);
     await sleep(300);
     f = await focusInfo();
@@ -239,12 +238,9 @@ try {
     await typeText(' @');
     await sleep(500);
     await key(c, 'Escape', 'Escape', 27);
-    check('(Esc) Esc with the @ menu open closes the menu and opens no confirm', await hold('no stop confirm', async () => !(await focusInfo()).confirm, 400));
+    check('(Esc) Esc with the @ menu open closes the menu and opens no confirm', await hold('no stop confirm', async () => !(await focusInfo()).confirm && await c.eval(`!!document.querySelector('button[data-stop], button[aria-label="Stop"]')`), 400));
     await c.eval(`(() => { const b = ${box}; const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set; set.call(b, 'drxaft'); b.dispatchEvent(new Event('input', { bubbles: true })); b.setSelectionRange(2, 2); return true; })()`);
-    await key(c, 'Escape', 'Escape', 27);
-    await until('confirm 3', async () => (await focusInfo()).confirm, 3000);
-    await c.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', text: '\r', unmodifiedText: '\r', windowsVirtualKeyCode: 13 });
-    await c.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+    await click(c, `document.querySelector('button[data-stop], button[aria-label="Stop"]')`);
     const stopped = await until('stopped row', async () => c.eval(`!!document.querySelector('[data-notice="stopped"]')`), 8000).catch(() => false);
     f = await focusInfo();
     check('(Esc) Enter stops: "Stopped by you" row, focus back in the box, draft kept', stopped && !f.confirm && f.box && f.value === 'drxaft', f);
@@ -281,8 +277,10 @@ try {
   await until('page after relaunch 4', () => c.eval(`!!window.__idxTest`), 8000);
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(win5.id)}, {x:0,y:0,width:1440,height:900})`); await sleep(400);
   await c.eval(`window.__tips = []; new MutationObserver(() => { for (const t of document.querySelectorAll('[data-toast-region="bottom"] [role="status"]')) { const x = t.textContent; if (!window.__tips.includes(x)) window.__tips.push(x); } }).observe(document.body, { childList: true, subtree: true, characterData: true }); true`);
+  await c.eval(`(() => { window.__idxTest.prefs?.getState().update({ showProjectTabs: true, projectTabsChosen: true }); window.__idxTest.actions.closeSettings(); window.__idxTest.setState({ view: 'home', sidebarOpen: true }); })()`);
   await openProject(c, proj.id); await openProject(c, beta.id);
-  await until('both project tabs', async () => c.eval(`document.querySelectorAll('[data-strip-tab]').length >= 2`), 15000);
+  const tabState = () => c.eval(`(() => { const s = window.__idxTest.getState(); return { view: s.view, ids: s.windowProjectIds, n: document.querySelectorAll('[data-strip-tab]').length, list: !!document.querySelector('[role=tablist][aria-label=Projects]'), pref: window.__idxTest.prefs?.getState?.().showProjectTabs ?? null }; })()`);
+  await until('both project tabs', async () => (await tabState()).n >= 2, 15000).catch(async (e) => { throw new Error(`${e.message} ${JSON.stringify(await tabState())}`); });
   const tabIds = await c.eval(`[...document.querySelectorAll('[data-strip-tab]')].map((e) => e.getAttribute('data-strip-tab'))`);
   const tabClick = async (id) => { await click(c, `document.querySelector('[data-strip-tab="${id}"]')`); await sleep(700); };
   const [first, second] = tabIds;

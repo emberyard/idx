@@ -1,0 +1,6 @@
+{
+  "headline": "A CLI with no plan limit is named on Activity.",
+  "behind": [
+    "Activity lists a CLI that has been read and has no plan window, with the words \"No plan limit from this CLI\", and does not call that a failed check."
+  ]
+}

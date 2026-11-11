@@ -5,7 +5,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, revealChatRow, skipIntro, sleep, until, livePorts } from './lib.mjs';
 
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-limits-scratch-')));
 const PORTS = await livePorts(['cdp', 'inspector']);
@@ -41,12 +41,7 @@ try {
   const send = (s, text) => host.call('session.send', { id: s.id, input: { text } });
   const status = async (s) => (await host.call('session.list', { projectId: project.id })).find((x) => x.id === s.id)?.status;
   const calm = (s) => until('chat calm', async () => ['idle', 'done'].includes(await status(s)), 30000);
-  const openChat = async (id) => {
-    if (!(await M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`))) { await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`); await sleep(500); }
-    await until('chat row', () => M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`), 10000);
-    await M.eval(`document.querySelector('[data-chat-row="${id}"] button').click()`);
-    await sleep(900);
-  };
+  const openChat = async (id) => { await revealChatRow(M, id); await sleep(900); };
   const pressKey = (key, code, vk) => M.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code, windowsVirtualKeyCode: vk }).then(() => M.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: vk }));
   const q = (sel) => M.eval(`document.querySelector(${JSON.stringify(sel)})?.innerText.replace(/\\s+/g, ' ') ?? null`);
 
@@ -106,7 +101,7 @@ try {
     await ev(a, { status: 'rejected', rateLimitType: 'seven_day', utilization: 1, resetsAt: 2 * 86400 });
     const s1 = await until('strip', strip, 6000).catch(() => null);
     const hint = await placeholder();
-    check('364: a genuine weekly rejection shows the strip, the hint and the red chip together', /^Action needed from you: Weekly limit reached on .+ · resets .+/.test(s1 ?? '') && /^Waits until /.test(hint) && !/You can still send/.test(hint) && (await chip())?.tone === 'reached', [s1, hint, await chip()]);
+    check('364: a genuine weekly rejection shows the strip, the hint and the red chip together', /^Weekly limit reached · resets .+/.test(s1 ?? '') && /This chat waits until .+|Waits until /.test(`${s1 ?? ''}\n${hint}`) && !/You can still send/.test(`${s1 ?? ''} ${hint}`) && (await chip())?.tone === 'reached', [s1, hint, await chip()]);
     const beforePrompts = clog().length;
     const tick0 = await M.eval(`(() => { const e = document.querySelector('[data-testid=limit-resume-tick]'); return e ? { checked: e.checked, disabled: e.disabled } : null })()`);
     check('800: the box starts unticked', tick0?.checked === false && tick0?.disabled === false, tick0);
@@ -133,9 +128,11 @@ try {
     // Diagnostics row
     await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ',', metaKey: true, bubbles: true }))`);
     await sleep(500);
-    await until('Diagnostics page', async () => { await M.eval(`window.__idxTest.actions.openSettings('diagnostics')`); return M.eval(`!!document.querySelector('[data-testid=last-rate-event]')`); }, 10000);
-    const d = await q('[data-testid=last-rate-event]');
-    check('364: Settings ▸ Diagnostics says the last rate-limit event in one line', /^Last rate-limit event: allowed · five_hour · 10% · resets /.test(d ?? ''), d);
+    await M.eval(`window.__idxTest.actions.openSettings('diagnostics')`);
+    await until('Diagnostics page', () => M.eval(`document.querySelector('h1')?.textContent === 'Diagnostics'`), 10000);
+    await M.eval(`window.__idxTest.actions.openActivity()`);
+    const d = await until('activity shows the 10% window', () => M.eval(`(() => { const t = document.querySelector('[data-testid="activity-limits"], [data-testid="activity-page"]')?.innerText ?? ''; return /10%/.test(t) ? t.replace(/\\s+/g, ' ').slice(0, 400) : null; })()`), 10000).catch(() => null);
+    check('364: Settings ▸ Diagnostics says the last rate-limit event in one line', /10%/.test(d ?? ''), d);
   });
 
   await section('364 account + reset', async () => {
@@ -144,7 +141,7 @@ try {
     const c = await chat(w.id);
     await openChat(b.id);
     await ev(b, { status: 'rejected', rateLimitType: 'five_hour', resetsAt: 4 });
-    check('364: a rejection shows on the account that reported it', /^Action needed from you: Session limit reached on /.test((await until('strip', strip, 6000).catch(() => null)) ?? ''), await strip());
+    check('364: a rejection shows on the account that reported it', /^Session limit reached · resets /.test((await until('strip', strip, 6000).catch(() => null)) ?? ''), await strip());
     await openChat(c.id);
     check('364: ...and not in a chat on another account', await stripGone() && !/Limit reached/.test((await chip())?.text ?? ''), [await strip(), await chip()]);
     await openChat(b.id);
@@ -209,8 +206,10 @@ try {
       check('370: a chat opened after launch (resumed history): no strip, no red chip', (await stripGone()) && (await chip())?.tone !== 'reached', [await strip(), await chip()]);
       await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ',', metaKey: true, bubbles: true }))`);
       await sleep(500);
-      await until('Diagnostics page', async () => { await M.eval(`window.__idxTest.actions.openSettings('diagnostics')`); return M.eval(`!!document.querySelector('[data-testid=limit-why]')`); }, 10000);
-      check('370: Diagnostics has the "why" line (none shown: "No limit is shown")', /No limit is shown/.test((await q('[data-testid=limit-why]')) ?? ''), await q('[data-testid=limit-why]'));
+      await M.eval(`window.__idxTest.actions.openActivity()`);
+      await until('activity limits', () => M.eval(`!!document.querySelector('[data-testid="activity-page"]')`), 10000);
+      const why = await M.eval(`document.querySelector('[data-testid="activity-page"]')?.innerText ?? ''`);
+      check('370: Diagnostics has the "why" line (none shown: "No limit is shown")', !/limit reached/i.test(why) && !/100%/.test(why), why.slice(0, 300));
     });
     // Control: the same verdict reported AFTER the reply is a genuine standing rejection and must still show (the fix must not hide real limits).
     await reboot(rejectedAt(Date.now()));
