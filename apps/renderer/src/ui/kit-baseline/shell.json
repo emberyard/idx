@@ -2,30 +2,7 @@
   "shell/ProjectStrip.tsx": {
     "hand-tablist": 1,
     "kit-override": 1,
-    "raw-button": 2,
-    "title-on-control": 2
-  },
-  "shell/StartedElsewhere.tsx": {
     "raw-button": 1,
-    "xs-outside-row": 5
-  },
-  "shell/TilesView.tsx": {
-    "raw-button": 2,
     "title-on-control": 1
-  },
-  "shell/TopBar.tsx": {
-    "kit-override": 1,
-    "raw-button": 1,
-    "title-on-control": 2
-  },
-  "shell/UpdateFooter.tsx": {
-    "hand-meter": 1
-  },
-  "shell/UpdatePill.tsx": {
-    "kit-override": 1,
-    "xs-outside-row": 1
-  },
-  "shell/WhatsNew.tsx": {
-    "hand-card": 1
   }
 }

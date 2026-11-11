@@ -2,6 +2,7 @@ import { describeUpdate, footerShows } from './updateText';
 import { useUpdateStatus } from './UpdatePill';
 import { UpdateControls } from './UpdateControls';
 import { UpdateHeadlines } from './UpdateHeadlines';
+import { Meter } from '../ui';
 
 /**
  * ticket 226: the update state in the sidebar footer, above Settings. Quiet states (idle, checking, up to date, a skipped
@@ -19,9 +20,7 @@ export function UpdateFooter() {
       <p className="text-sidebar-foreground">{text}</p>
       <UpdateHeadlines status={status} />
       {percent === undefined || !Number.isFinite(percent) ? null : (
-        <div role="progressbar" aria-label="Update download" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.max(0, percent))} className="h-1 overflow-hidden rounded-full bg-sidebar-border">
-          <div className="h-full bg-sidebar-foreground/60" style={{ width: `${Math.min(100, Math.max(0, percent))}%` }} />
-        </div>
+        <Meter label="Update download" value={Math.min(100, Math.max(0, percent))} valueText={`${Math.round(Math.min(100, Math.max(0, percent)))}% downloaded`} />
       )}
       <UpdateControls status={status} />
     </section>

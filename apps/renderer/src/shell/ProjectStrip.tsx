@@ -15,7 +15,7 @@ import { createTabWarmer } from '../store/tabWarm';
 import { needsYouByProject, rollupFor, useAttentionByProject, useNeedsYouList } from '../store/attention';
 import { RollupDot } from '../sidebar/RollupMark';
 import { projectLabel } from '../store/selectors';
-import { DropdownMenu, IconButton, type MenuEntry, Truncate } from '../ui';
+import { DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { TabOverflowMenu } from '../ui/TabOverflow';
 import { rovingTab } from '../ui/tablist';
@@ -277,13 +277,14 @@ export function ProjectStrip() {
             {/* ticket 415: Close has a real hit target (PROJECT_CLOSE.hit), a clear gap (PROJECT_CLOSE.gap) from the menu button. It shows on hover and keyboard
                 focus (ticket 1160: not at rest, also on the tab in front), always inside the reserved end slot (ticket 611), so nothing shifts. Pointer only (tabIndex -1): keyboard users
                 close from the tab's menu (context-menu key) or with ⌘W. */}
-            <button type="button" tabIndex={-1} aria-label={`Close ${projectLabel(p)}`} title="Close project (chats keep running; Undo in the notice)" data-strip-close={id}
-              style={{ width: PROJECT_CLOSE.hit, height: PROJECT_CLOSE.hit }}
-              onClick={(e) => { e.stopPropagation(); actions.closeProject(id); }}
-              className={cn('absolute right-0 top-1/2 inline-flex shrink-0 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-quick state-fill hover:text-foreground [&_svg]:size-icon-sm',
-                'invisible group-hover/tab:visible group-focus-within/tab:visible focus-visible:visible')}>
-              <X aria-hidden />
-            </button>
+            <Tooltip label="Close project (chats keep running; Undo in the notice)" className="absolute right-0 top-1/2 -translate-y-1/2">
+              <IconButton label={`Close ${projectLabel(p)}`} size="xs" variant="quiet" tabIndex={-1} data-strip-close={id}
+                style={{ width: PROJECT_CLOSE.hit, height: PROJECT_CLOSE.hit }}
+                onClick={(e) => { e.stopPropagation(); actions.closeProject(id); }}
+                className="invisible group-hover/tab:visible group-focus-within/tab:visible focus-visible:visible">
+                <X aria-hidden />
+              </IconButton>
+            </Tooltip>
             </div>
             )}
             </Fragment>

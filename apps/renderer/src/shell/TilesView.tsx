@@ -32,7 +32,7 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { activityAt, projectLabel, sessionLabel } from '../store/selectors';
 import { tileActions, TILE_DRAG_MIME, runTileCommand, setTileDisplay, syncTiles, useTilesStore } from '../store/tiles';
 import { loadMessages } from '../store/hydrate';
-import { DropdownMenu, IconButton, type MenuEntry, Truncate } from '../ui';
+import { Button, DropdownMenu, IconButton, type MenuEntry, Segmented, Truncate } from '../ui';
 
 /** The tile being dragged. A page can read this when the browser hides the drag payload from scripted drops. */
 let draggingTile: string | null = null;
@@ -110,7 +110,7 @@ function AddTile({ ids, full }: { ids: string[]; full: boolean }) {
   return (
     <div className="flex shrink-0 items-center gap-2 border-t border-border px-2 py-1">
       <DropdownMenu label={TILES.copy.add} entries={full ? [] : entries}
-        trigger={(p) => <button {...p} type="button" disabled={full} data-tiles-add className="inline-flex h-control-sm items-center gap-1 rounded-md px-2 text-xs text-muted-foreground state-fill hover:text-foreground disabled:opacity-100"><Plus aria-hidden className="size-icon-sm" />{TILES.copy.addProject}</button>} />
+        trigger={(p) => <Button {...p} variant="quiet" size="sm" disabled={full} data-tiles-add><Plus aria-hidden />{TILES.copy.addProject}</Button>} />
       <span data-testid="tiles-more" className="text-xs text-muted-foreground">{full ? TILES.copy.full(TILES.max) : TILES.copy.moreOffBoard(ids.length)}</span>
     </div>
   );
@@ -283,19 +283,12 @@ function DensityControl({ id, name, density }: { id: string; name: string; densi
   const actions = useActions();
   const store = useIdxStore();
   return (
-    <div role="group" aria-label={`Density for ${name}`} className="flex shrink-0 overflow-hidden rounded-control border border-border">
-      {TILES.densities.map((d) => (
-        <button key={d} type="button" aria-pressed={density === d} aria-label={TILES.copy.densityLabel(name, TILES.copy.density[d])}
-          title={TILES.copy.densityHint[d]} data-density-option={d} onClick={() => {
-            tileActions.density(id, d);
-            // Full is the live chat, and only the focused tile hosts it. Choosing Full focuses this tile.
-            if (d === 'full') { tileActions.focus(id); void actions.openProject(id); store.setState({ view: 'tiles' }); }
-          }}
-          className={cn('px-2 text-xs transition-quick', density === d ? 'bg-hover text-foreground' : 'text-muted-foreground state-fill')}>
-          {TILES.copy.density[d]}
-        </button>
-      ))}
-    </div>
+    <Segmented size="xs" className="shrink-0" label={`Density for ${name}`} value={density} options={TILES.densities.map((d) => ({ value: d, label: TILES.copy.density[d], hint: TILES.copy.densityHint[d] }))}
+      onValueChange={(d) => {
+        tileActions.density(id, d);
+        // Full is the live chat, and only the focused tile hosts it. Choosing Full focuses this tile.
+        if (d === 'full') { tileActions.focus(id); void actions.openProject(id); store.setState({ view: 'tiles' }); }
+      }} />
   );
 }
 

@@ -52,7 +52,7 @@ export function UpdatePill({ compact = false }: { compact?: boolean }) {
       title={[compact ? UPDATE_PILL.label(version) : '', ...(status.notes ?? [])].filter(Boolean).join('\n') || undefined}
       className={cn('app-no-drag inline-flex h-control-sm shrink-0 animate-popup-in items-center gap-1 rounded-full border border-border bg-popover pr-1 text-sm text-muted-foreground', compact ? 'pl-1' : 'pl-3')}>
       {compact ? null : <span className="truncate">{UPDATE_PILL.label(version)}</span>}
-      <Button size="xs" variant="secondary" className="rounded-full" disabled={busy} onClick={() => void restart()}>
+      <Button size="sm" variant="secondary" disabled={busy} onClick={() => void restart()}>
         <RotateCw aria-hidden />{busy ? UPDATE_PILL.restarting : UPDATE_PILL.restart}
       </Button>
       <IconButton label={UPDATE_PILL.dismiss} size="xs" shape="round" variant="quiet" onClick={dismiss}>

@@ -66,7 +66,7 @@ function OutsideChatList({ projectId, onDone }: { projectId: string; onDone(): v
             <p className="text-sm font-medium">{C.turnOnTitle}</p>
             <p className="text-xs text-muted-foreground">{C.turnOnBody}</p>
           </div>
-          <Button size="xs" variant="secondary" onClick={turnOn}>{C.turnOn}</Button>
+          <Button size="sm" variant="secondary" onClick={turnOn}>{C.turnOn}</Button>
         </div>
       ) : null}
       <div className="mt-3 max-h-composer-max min-h-0 overflow-y-auto overscroll-contain border-y border-border">
@@ -88,15 +88,15 @@ function OutsideChatList({ projectId, onDone }: { projectId: string; onDone(): v
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-1">
-                      <Button size="xs" variant="quiet" aria-expanded={expanded} aria-label={`${C.preview} ${c.title}`} onClick={() => setPreviewOf(expanded ? null : key)}>
+                      <Button size="sm" variant="quiet" aria-expanded={expanded} aria-label={`${C.preview} ${c.title}`} onClick={() => setPreviewOf(expanded ? null : key)}>
                         <ChevronRight aria-hidden className={cn('transition-quick', expanded && 'rotate-90')} />{C.preview}
                       </Button>
                       {c.hidden ? (
-                        <Button size="xs" variant="quiet" onClick={() => void hide(c, false)}>{C.unhide}</Button>
+                        <Button size="sm" variant="quiet" onClick={() => void hide(c, false)}>{C.unhide}</Button>
                       ) : (
-                        <Button size="xs" variant="quiet" aria-label={`${C.hide} ${c.title}`} onClick={() => void hide(c, true)}>{C.hide}</Button>
+                        <Button size="sm" variant="quiet" aria-label={`${C.hide} ${c.title}`} onClick={() => void hide(c, true)}>{C.hide}</Button>
                       )}
-                      <Button size="xs" variant="secondary" aria-label={`${C.open} ${c.title}`} disabled={opening !== null} onClick={() => void open(c)}>
+                      <Button size="sm" variant="secondary" aria-label={`${C.open} ${c.title}`} disabled={opening !== null} onClick={() => void open(c)}>
                         {opening === key ? C.opening : C.open}
                       </Button>
                     </div>
@@ -111,10 +111,9 @@ function OutsideChatList({ projectId, onDone }: { projectId: string; onDone(): v
       <div className="flex flex-wrap items-center gap-2 p-4 pt-2">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           {data && (data.hiddenCount > 0 || showHidden) ? (
-            <button type="button" data-outside-hidden aria-expanded={showHidden} onClick={() => setShowHidden(!showHidden)}
-              className="flex items-center gap-1 self-start rounded-md py-0.5 text-xs text-muted-foreground transition-quick hover:text-foreground">
+            <Button variant="quiet" size="sm" data-outside-hidden aria-expanded={showHidden} onClick={() => setShowHidden(!showHidden)} className="self-start">
               <ChevronRight aria-hidden className={cn('size-icon-status transition-quick', showHidden && 'rotate-90')} />{C.hiddenFold(data.hiddenCount)}
-            </button>
+            </Button>
           ) : null}
           {(data?.unreadable ?? []).map((u) => <p key={u.cli} data-outside-unreadable={u.cli} className="text-xs text-muted-foreground">{u.reason}</p>)}
         </div>
