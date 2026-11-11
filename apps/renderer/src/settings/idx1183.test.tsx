@@ -63,10 +63,10 @@ describe('IDX-1183 Settings', () => {
     expect(document.querySelector('[data-jira-where]')!.className).toContain('bg-card');
   });
 
-  it('Settings is one centred column wider than 760', async () => {
+  it('Settings is one centred column of the configured width (760: an 880 column put controls too far from their labels)', async () => {
     page('general');
     const col = await screen.findByTestId('settings-column');
-    expect(parseInt(col.style.maxWidth, 10)).toBeGreaterThan(760);
+    expect(parseInt(col.style.maxWidth, 10)).toBe(760);
   });
 
   it('the settings search box shows a thin ring on focus, not the 2 px double edge', async () => {

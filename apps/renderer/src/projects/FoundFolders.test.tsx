@@ -76,7 +76,7 @@ describe('Projects page: Add project dialog lists Found folders (IDX-725, IDX-11
     expect(row('/Users/r/code/alpha')).toHaveTextContent('2 worktrees');
     expect(row('/Users/r/code/alpha').querySelector('[data-found-clis]')).toHaveAttribute('data-found-clis', 'grok,claude');
     expect(row('/Users/r/old/beta-copy')).toHaveTextContent('Same repo as …/code/beta');
-    expect(row('/Users/r/old/beta-copy')).toHaveTextContent(PROJECT_NO_DESC);
+    expect(row('/Users/r/old/beta-copy')).not.toHaveTextContent(PROJECT_NO_DESC); // IDX-1183 r2: no filler line
     expect(row('/Users/r/code/gamma')).toHaveTextContent('Same repo as project gamma');
     // worktrees are grouped under their repo, never rows of their own, and open on a click
     expect(document.querySelector('[data-found-row="/Users/r/wt/alpha-feat"]')).toBeNull();
@@ -132,7 +132,7 @@ describe('Projects page: Add project dialog lists Found folders (IDX-725, IDX-11
     });
     renderWithIdx(<ProjectsPage />, { client, state: { ...ready, projects: {}, sessions: {}, projectsLegacyTab: 'found' } });
     expect(await screen.findByText(C.scanning(300))).toBeInTheDocument();
-    expect(document.querySelector('[data-found-scan]')).toBeDisabled();
+    expect(document.querySelector('[data-found-scan]')).toBeNull(); // one state at a time: while it looks, no Scan now button
     await waitFor(() => expect(document.querySelector('[data-found-row="/Users/r/code/alpha"]')).toBeTruthy(), { timeout: FOUND_FOLDERS.renderer.pollMs * 4 + 3000 });
     expect(document.querySelector('[data-found-partial]')).toHaveTextContent(C.partial);
     expect(document.querySelector('[data-found-scan]')).not.toBeDisabled();

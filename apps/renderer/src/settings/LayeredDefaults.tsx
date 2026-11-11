@@ -1,7 +1,7 @@
 import { LAYERED_DEFAULTS } from '@idx/protocol/config-layered-defaults';
 import { diffLines } from '@idx/protocol/layered-defaults';
 import type { LayeredDefaultsState, LayeredItemView } from '@idx/protocol/schemas';
-import { EllipsisVertical } from 'lucide-react';
+import { Ellipsis } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
@@ -82,7 +82,7 @@ function ItemRow({ item, onSave }: { item: LayeredItemView; onSave: (text: strin
             { kind: 'item', id: 'edit', label: `${C.edit}…`, onSelect: () => setEditing(!editing) },
             { kind: 'item', id: 'diff', label: C.diff, checked: showDiff, onSelect: () => setShowDiff(!showDiff) },
           ]}
-          trigger={(p) => <IconButton {...p} label={`${item.title}: more`} size="xs" variant="quiet"><EllipsisVertical aria-hidden /></IconButton>} />
+          trigger={(p) => <IconButton {...p} label={`${item.title}: more`} size="xs" variant="quiet"><Ellipsis aria-hidden /></IconButton>} />
       </SettingRow>
     </div>
   );

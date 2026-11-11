@@ -78,16 +78,16 @@ function Body() {
     <Sections>
       <AccountsIntro />
       <div className="flex flex-col gap-4">
-        <CliCard id="claude" title="Claude" brand="claude" cli={claude} forget="claude" foot={<AddAccountButton provider="claude" foot />}>
+        <CliCard id="claude" title="Claude" brand="claude" cli={claude} forget="claude">
           <AccountList provider="claude" />
         </CliCard>
-        <CliCard id="gemini" title="Gemini" brand="gemini" cli={gemini} forget="gemini" foot={<AddAccountButton provider="gemini" foot />}>
+        <CliCard id="gemini" title="Gemini" brand="gemini" cli={gemini} forget="gemini">
           <AccountList provider="gemini" />
         </CliCard>
         <CliCard id="grok" title="Grok" brand="grok" cli={grok} forget="grok" rows={<SwitchRow k="readGrokUsage" />}
           {...(grokGone ? {} : { more: <><GrokClaudeSetupRow /><GrokStartRows /></>, moreKeys: ['grokUseClaudeSetup', 'grokStart.model', 'grokStart.effort', 'grokContextWindow'] })} />
         <CliCard id="cursor" title="Cursor" brand="cursor" cli={cursor} forget="cursor" rows={<SwitchRow k="readCursorUsage" />} />
-        <CliCard id="antigravity" title="Antigravity" brand="antigravity" rows={<SwitchRow k="readAgyUsage" />} foot={<AddAccountButton provider="antigravity" foot />}>
+        <CliCard id="antigravity" title="Antigravity" brand="antigravity" rows={<SwitchRow k="readAgyUsage" />}>
           <AccountList provider="antigravity" />
         </CliCard>
       </div>
