@@ -36,7 +36,7 @@ export function Popover({ open, onOpenChange, anchorRef, label, side = 'bottom',
   const panel = useRef<HTMLDivElement>(null);
   const fallbackId = useId();
   const { mounted, closing } = usePresence(open);
-  const pos = useFloating(anchorRef, panel, mounted, { side, align });
+  const pos = useFloating(anchorRef, panel, mounted, { side, align, avoid: true });
   useOverlayRegistration(open, panel);
   const [anchorWidth, setAnchorWidth] = useState<number | undefined>(undefined);
   useEffect(() => { if (open && matchAnchorWidth) setAnchorWidth(anchorRef.current?.getBoundingClientRect().width); }, [open, matchAnchorWidth, anchorRef]);

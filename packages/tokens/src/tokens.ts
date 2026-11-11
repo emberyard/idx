@@ -161,8 +161,8 @@ const meaning = {
     attn: oklch(0.8, 0.14, 68), 'attn-text': oklch(0.86, 0.1, 72), 'attn-surface': tint('attn', 10), 'attn-border': tint('attn', 35),
     ok: oklch(0.75, 0.1, 152), 'ok-text': oklch(0.82, 0.11, 152), 'ok-surface': tint('ok', 12),
     focus: oklch(0.72, 0.07, FOCUS_HUE), 'focus-text': oklch(0.78, 0.07, FOCUS_HUE),
-    /* Warm white over any surface: hover 6%, pressed 11%, selected 16%: hover >= 1.10, pressed >= 1.16, selected >= 1.45 against the surface, on sidebar, window, card and popover. */
-    'overlay-hover': oklch(0.95, 0.01, NH, 0.06), 'overlay-pressed': oklch(0.95, 0.01, NH, 0.11), 'overlay-selected': oklch(0.95, 0.01, NH, 0.16),
+    /* Warm white over any surface: hover 6%, pressed 8.5%, selected 11% (IDX-1183, spec 3.2): hover >= 1.10, selected >= 1.14 off hover against the surface, on sidebar, window, card and popover. */
+    'overlay-hover': oklch(0.95, 0.01, NH, 0.06), 'overlay-pressed': oklch(0.95, 0.01, NH, 0.085), 'overlay-selected': oklch(0.95, 0.01, NH, 0.11),
   },
   light: {
     danger: oklch(0.55, 0.2, 24), 'danger-text': oklch(0.49, 0.19, 24), 'danger-surface': tint('danger', 9),
@@ -195,7 +195,7 @@ const light: Table = {
   /* IDX-588: the edge of a text field is the only cue that it is one (WCAG 1.4.11): 3:1 on the window, cards and the sidebar. */
   'field-border': n(0.62, 0.012),
   selection: oklch(0.62, 0.07, FOCUS_HUE, 0.24),
-  sidebar: n(0.946, 0.01), 'sidebar-foreground': n(0.27, 0.0075), 'sidebar-muted-foreground': n(0.44, 0.012), 'sidebar-subtle-foreground': n(0.45, 0.012),
+  sidebar: n(0.943, 0.01), 'sidebar-foreground': n(0.27, 0.0075), 'sidebar-muted-foreground': n(0.44, 0.012), 'sidebar-subtle-foreground': n(0.45, 0.012),
   'sidebar-border': n(0.87, 0.012),
   /* IDX-424 layer cues without hue: the hairline that ties a project's chats to it, the one folder colour. (The raised tab and the selected
      row are `overlay-selected` now: IDX-1170.) */
@@ -214,10 +214,10 @@ const light: Table = {
 };
 const dark: Table = {
   /* Dark is the primary theme (warm charcoal, hue 85). Elevation, lightest at the top of a stack (IDX-1170, spec §3.2):
-     well .12 < sidebar .145 < window .205 < card .25 < popover .29 < message .315.
+     well .12 < sidebar .155 < window .205 < card .255 < popover .295 < message .315 (IDX-1183: the live sidebar, window and card measured 1.06 and 1.09 against the window; there is no grain on top any more, so painted = token).
      Anything that can touch steps >= 1.08:1 and >= .035 L (tested in ladder.test.ts). Not pure black. */
   background: n(0.205), foreground: n(0.93, 0.008), 'foreground-strong': n(0.975, 0.006),
-  card: n(0.25), popover: n(0.29),
+  card: n(0.255), popover: n(0.295),
   /* Warm off-white, like the icon's chat bubble; charcoal text; hover dims a step. */
   primary: n(0.92, 0.01), 'primary-foreground': n(0.2, 0.0075),
   'primary-hover': n(0.85, 0.01),
@@ -228,7 +228,7 @@ const dark: Table = {
   border: n(0.95, 0.01, 0.12), input: n(0.95, 0.01, 0.16),
   'field-border': n(0.95, 0.01, 0.46),
   selection: oklch(0.62, 0.07, FOCUS_HUE, 0.38),
-  sidebar: n(0.145), 'sidebar-foreground': n(0.92, 0.008), 'sidebar-muted-foreground': n(0.78, 0.011), 'sidebar-subtle-foreground': n(0.72, 0.011),
+  sidebar: n(0.155), 'sidebar-foreground': n(0.92, 0.008), 'sidebar-muted-foreground': n(0.78, 0.011), 'sidebar-subtle-foreground': n(0.72, 0.011),
   'sidebar-border': n(0.95, 0.01, 0.12),
   'sidebar-guide': n(0.95, 0.01, 0.12), 'project-icon': n(0.72, 0.02),
   'scrollbar-thumb': n(1, 0, 0.12), 'scrollbar-thumb-hover': n(1, 0, 0.2),
@@ -410,10 +410,11 @@ export const size = {
   hairline: '1px', 'focus-ring': '2px', 'focus-offset': '2px',
   topbar: '44px', 'traffic-inset': '80px',
   sidebar: '256px', 'sidebar-min': '200px', 'session-card': '78px', 'row-slim': '36px',
-  control: '32px', 'control-sm': '28px', 'control-xs': '24px', input: '32px', 'input-sm': '28px',
+  /* IDX-1183: ONE set of control heights, 28 (sm) and 32 (md). `control-xs` keeps its name so every `h-control-xs` still resolves, but it IS 28 now (the review measured 22, 24, 26 and 30 beside 28 and 32 on every screen). A chip is 20 (`chip`), a key cap 16 or 20 (`kbd-sm`, `kbd`). */
+  control: '32px', 'control-sm': '28px', 'control-xs': '28px', input: '32px', 'input-sm': '28px', chip: '20px',
   /** One indent step of a tree (sidebar chats under a project, files under a folder). */
   'tree-indent': '24px',
-  'menu-item': '28px', 'menu-min': '200px', badge: '18px', pill: '22px', kbd: '20px', 'kbd-sm': '16px',
+  'menu-item': '28px', 'menu-min': '200px', badge: '20px', pill: '20px', kbd: '20px', 'kbd-sm': '16px',
   /** IDX-638: the one On/Off switch (every boolean setting): track and thumb; the hit target is the control-xs row around it. */
   'switch-w': '32px', 'switch-h': '18px', 'switch-thumb': '14px',
   icon: '16px', 'icon-sm': '14px', 'icon-status': '12px', 'icon-lg': '20px',
@@ -562,7 +563,7 @@ export const ease = {
 } as const;
 
 export const effect = {
-  'grain-opacity': '0.035',
+  'grain-opacity': '0',
   'grain-size': '256px',
   'disabled-opacity': '0.64',
   'backdrop-blur': '4px',
@@ -580,10 +581,11 @@ export const themed: Record<ThemeName, Record<'glass-blur' | 'glass-saturate' | 
 };
 
 /**
- * What the \`surface-grain\` tile (fractal noise at grain-opacity) adds to a surface, measured from sRGB
- * screenshots of the sidebar in both themes: ≈ grey 185 at 1.76%. Contrast pairs paint it on grained surfaces.
+ * What the \`surface-grain\` tile adds to a surface. IDX-1183: nothing. At 3.5% the noise lifted the dark sidebar about six levels
+ * (#0e0d0b painted as #11100f, 1.06:1 against the window) and, because the sticky Needs-you group repaints the plain colour without it,
+ * drew a third fill. The grain opacity is 0, so a painted surface is its token. Kept so contrast pairs and the class still resolve.
  */
-export const GRAIN_EFFECTIVE = 'rgb(185 185 185 / 0.0176)';
+export const GRAIN_EFFECTIVE = 'rgb(185 185 185 / 0)';
 
 export const shadow: Record<ThemeName, Record<'xs' | 'composer' | 'menu' | 'dialog' | 'control-highlight', string>> = {
   light: {

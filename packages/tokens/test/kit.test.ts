@@ -71,14 +71,14 @@ describe('kit contract (IDX-1164 K0)', () => {
   }
 
   it('expectedImpl restricts to a surface and reads that surface\'s unit (px or pt)', () => {
-    expect(expectedImpl('desktop').Button).toEqual({ variants: ['primary', 'secondary', 'ghost', 'quiet', 'danger'], sizes: { md: 32, sm: 28, xs: 24 } });
+    expect(expectedImpl('desktop').Button).toEqual({ variants: ['primary', 'secondary', 'ghost', 'quiet', 'danger'], sizes: { md: 32, sm: 28, xs: 28 } });
     expect(expectedImpl('native').Button?.sizes).toEqual({ regular: 44, big: 50 });
     expect(expectedImpl('desktop').Sheet).toBeUndefined();
     expect(expectedImpl('phone-web').Sheet).toBeDefined();
   });
 
-  it('button heights are the control tokens: 32, 28, 24 (R2)', () => {
-    expect(KIT.Button.sizes.desktop).toEqual({ md: 32, sm: 28, xs: 24 });
+  it('button heights are the control tokens: 32, 28 and xs = 28 (IDX-1183)', () => {
+    expect(KIT.Button.sizes.desktop).toEqual({ md: 32, sm: 28, xs: 28 });
     expect(KIT.IconButton.sizes.desktop).toEqual(KIT.Button.sizes.desktop);
   });
 

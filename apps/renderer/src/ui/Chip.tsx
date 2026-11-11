@@ -5,12 +5,12 @@ import { cn } from '../lib/cn';
 /**
  * ticket 1164 (wave 3 kit): the one chip. `filter` toggles (`aria-pressed`), `value` is a picker trigger (`aria-haspopup`, a chevron), `removable` carries an x button
  * named `Remove <name>`, `status` and `risk` are read-only marks that take their tone from the shared widgets (`WIDGETS.statusChip` / `riskChip` in @idx/tokens): a
- * glyph and a word, never a colour alone. Heights: `sm` 24, `md` 28. Round (radius full), muted ink, the shared state fills, the shared focus ring.
+ * glyph and a word, never a colour alone. Heights: `sm` 20 (the chip), `md` 28. Round (radius full), muted ink, the shared state fills, the shared focus ring.
  */
 export const CHIP_VARIANTS = ['filter', 'value', 'removable', 'status', 'risk'] as const;
 export type ChipVariant = (typeof CHIP_VARIANTS)[number];
-export const CHIP_SIZE_TOKENS = { sm: 'control-xs', md: 'control-sm' } as const;
-const heights = { sm: 'h-control-xs', md: 'h-control-sm' } as const;
+export const CHIP_SIZE_TOKENS = { sm: 'chip', md: 'control-sm' } as const;
+const heights = { sm: 'h-chip', md: 'h-control-sm' } as const;
 /** `quiet` is ink; `attn` waits on you; `danger` stopped; `ok` done (the meaning map). Status and risk chips pick one. */
 export type ChipTone = 'quiet' | 'neutral' | 'attn' | 'danger' | 'ok';
 const tones: Record<ChipTone, string> = {
