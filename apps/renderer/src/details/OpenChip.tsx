@@ -57,9 +57,9 @@ function OpenChipIn({ chat, item, label = DETAILS.copy.openIn, className, childr
     );
   }
   return (
-    <Button size="xs" variant="ghost-muted" data-detail-chip={itemKey(item)} data-chat={chat} data-active={active || undefined} aria-pressed={isFile ? undefined : active}
+    <Button size="sm" variant="quiet" data-detail-chip={itemKey(item)} data-chat={chat} data-active={active || undefined} aria-pressed={isFile ? undefined : active}
       title={isFile ? FILE_OPEN.copy.chipTitle(basename(item.id)) : `${active ? 'Close' : DETAILS.copy.open} in Details`} aria-label={label}
-      className={cn('shrink-0', active && 'bg-hover text-foreground', className)}
+      className={cn('shrink-0', className)}
       onClick={press} onKeyDown={onKeyDown}>
       {children ?? <><PanelRight aria-hidden />{DETAILS.copy.open}</>}
     </Button>

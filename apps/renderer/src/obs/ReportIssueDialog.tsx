@@ -4,7 +4,7 @@ import { OBSERVABILITY } from '#config';
 import { preload, type BundlePreview } from '../host/preload';
 import { formatBytes } from '../lib/format';
 import { productName } from '../lib/productName';
-import { Button, Dialog, toast } from '../ui';
+import { Button, Chip, Dialog, DialogFooter, Textarea, toast } from '../ui';
 import { useReportDialog } from './obs';
 
 /**
@@ -50,9 +50,8 @@ export function ReportIssueDialog() {
       <div className="flex flex-col gap-3 p-4">
         <label className="flex flex-col gap-1 text-xs text-muted-foreground">
           What happened? (optional)
-          <textarea ref={noteRef} value={note} maxLength={OBSERVABILITY.bundle.noteMaxChars} rows={4} aria-label="What happened"
+          <Textarea ref={noteRef} value={note} maxLength={OBSERVABILITY.bundle.noteMaxChars} rows={4} aria-label="What happened"
             onChange={(e) => { setNote(e.target.value); setPreview(null); }}
-            className="w-full resize-y rounded-lg border border-field-border bg-background px-2.5 py-2 text-sm text-foreground shadow-none placeholder:text-subtle-foreground focus-ring"
             placeholder="What you were doing, what you expected, what you saw." />
         </label>
         {preview ? (
@@ -61,9 +60,7 @@ export function ReportIssueDialog() {
             <ul aria-label="Files in the report" className="flex flex-wrap gap-1">
               {preview.files.map((f) => (
                 <li key={f.name}>
-                  <Button size="xs" variant={f.name === shown ? 'secondary' : 'ghost'} aria-pressed={f.name === shown} onClick={() => setShown(f.name)}>
-                    {f.name} <span className="text-muted-foreground">{formatBytes(f.bytes)}</span>
-                  </Button>
+                  <Chip label={`${f.name} ${formatBytes(f.bytes)}`} selected={f.name === shown} onClick={() => setShown(f.name)} />
                 </li>
               ))}
             </ul>
@@ -72,12 +69,12 @@ export function ReportIssueDialog() {
             </pre>
           </div>
         ) : null}
-        <div className="flex justify-end gap-2">
-          <Button variant="outline" onClick={() => close(false)}>Cancel</Button>
+        <DialogFooter className="p-0">
+          <Button variant="secondary" onClick={() => close(false)}>Cancel</Button>
           {preview
             ? <Button disabled={busy} onClick={() => void save()}><FileArchive aria-hidden />Save to Downloads</Button>
             : <Button disabled={busy} onClick={() => void buildPreview()}>Preview contents</Button>}
-        </div>
+        </DialogFooter>
       </div>
     </Dialog>
   );

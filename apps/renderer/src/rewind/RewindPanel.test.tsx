@@ -74,16 +74,6 @@ describe('IDX-227 Rewind panel', () => {
     expect(screen.queryByTestId('rewind-preview')).toBeNull();
   });
 
-  it('IDX-1183 UX-32: the panel is never taller than its window: it scrolls inside, so the buttons stay reachable', async () => {
-    const { client } = renderWithIdx(<Harness />, { state: state() });
-    handlers(client)['session.rewindPlan'] = () => ok();
-    open();
-    const panel = await screen.findByTestId('rewind-panel');
-    expect(panel.style.maxHeight).not.toBe('');
-    expect(panel.className).toContain('overflow-y-auto');
-    expect(screen.getByTestId('rewind-confirm')).toBeInTheDocument();
-  });
-
   it('only the file restore is possible: nothing is preselected and Enter does nothing until a choice is made', async () => {
     const { user, client } = renderWithIdx(<Harness />, { state: state() });
     handlers(client)['session.rewindPlan'] = () => ok({ conversation: { available: false, reason: C.noConversation } });
@@ -190,7 +180,10 @@ describe('IDX-227 entry points', () => {
     open(null);
     const panel = await screen.findByTestId('rewind-panel');
     expect(panel).toHaveAttribute('data-anchored', 'composer');
-    expect(panel.style.bottom).toBe('108px'); // 600 (host bottom) - 500 (slot top) + 8
+    // IDX-1164 (K6): the panel is a Popover anchored to the box slot, opening upward, so it sits above the slot and the Popover keeps it clear of it (no inline `bottom` any more).
+    const pop = panel.closest('[data-kit="popover"]') as HTMLElement;
+    expect(pop).not.toBeNull();
+    expect(Number.parseFloat(pop.style.top)).toBeLessThanOrEqual(500);
     spy.mockRestore();
   });
 

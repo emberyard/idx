@@ -9089,9 +9089,6 @@ export const RESTART_RESUME = {
  * while a turn runs Esc keeps meaning "Stop this turn?" (INTERRUPT), so the two never compete.
  */
 export const REWIND = {
-  /** IDX-1183 (UX-32): the panel keeps this many px from the window edge and is never shorter than the min (it scrolls inside). */
-  panelEdgePx: 16,
-  panelMinHeightPx: 120,
   /** Claude Code sweeps file snapshots after about this long (its `cleanupPeriodDays`, default 30). */
   retentionDays: 30,
   /** "/rewind" and Esc Esc list this many of the latest prompts. */

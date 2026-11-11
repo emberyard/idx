@@ -9,7 +9,7 @@ import { formatDuration } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { matchShortcut } from '../keys/shortcuts';
 import { useActions, useIdx } from '../store/context';
-import { Button, StatusGlyph, StopConfirm, useStopConfirm } from '../ui';
+import { Button, Card, StatusGlyph, StopConfirm, useStopConfirm } from '../ui';
 import { type AgentItem, agentDurationMs, agentFailedCount, agentIdentity, agentResultLine, agentState, agentStepCount, agentStepsLabel, agentTickMs, agentTokens } from './agentFacts';
 import { agentRef } from './useChatItems';
 import { InlineMarkdown, stripInlineMarkdown } from '../chat/inlineMarkdown';
@@ -56,7 +56,7 @@ function SubagentCardImpl({ item, sessionId }: { item: AgentItem; sessionId: str
     if (dismissKeys.some((k) => matchShortcut(e, k)) && !isActive(ref)) { e.preventDefault(); e.stopPropagation(); focusComposer(); }
   };
   return (
-    <div data-subagent data-status={task?.status ?? (item.live ? 'running' : 'completed')} className={cn('min-w-0 rounded-lg border border-border', active && 'border-ring bg-hover')}>
+    <Card padded={false} data-subagent data-status={task?.status ?? (item.live ? 'running' : 'completed')} className={cn('min-w-0', active && 'border-ring')}>
       <div className="flex min-w-0 items-start gap-2">
       <button type="button" data-detail-chip={`${ref.kind}:${ref.id}`} data-chat={sessionId} data-active={active || undefined} aria-pressed={active} onClick={onClick} onKeyDown={onKeyDown}
         title={`${active ? 'Close' : DETAILS.copy.open} ${type} in Details${tokens ? `\n${tokens}` : ''}`}
@@ -76,14 +76,13 @@ function SubagentCardImpl({ item, sessionId }: { item: AgentItem; sessionId: str
       </button>
       {running && task && canStop ? (
         <div className="ml-2 shrink-0 self-center pr-1">
-          <Button ref={stop.trigger} size="xs" variant="ghost-muted" aria-label={`Stop ${type}`} aria-expanded={stop.asking} onClick={stop.ask}><Square />Stop</Button>
+          <Button ref={stop.trigger} size="sm" variant="quiet" aria-label={`Stop ${type}`} aria-expanded={stop.asking} onClick={stop.ask}><Square />Stop</Button>
         </div>
       ) : null}
       </div>
       {stop.asking && running && task ? <StopConfirm className="px-2 pb-1.5 pl-8" question={STOP_CONFIRM.agent} onConfirm={() => { stop.close(); void actions.stopTask(sessionId, task.taskId); }} onCancel={stop.close} /> : null}
       {/* ticket 314: work that died on a plan limit is Stopped with a manual Resume (a button, so it sits outside the chip's own button). */}
-      {limitStop ? <p data-testid="subagent-limit" className="flex flex-wrap items-center gap-2 px-2 pb-1.5 pl-8 text-xs text-muted-foreground">{LIMIT_REACHED.copy.stopped(limitStop)} <LimitResume sessionId={sessionId} /></p> : null}
-    </div>
+      {limitStop ? <p data-testid="subagent-limit" className="flex flex-wrap items-center gap-2 px-2 pb-1.5 pl-8 text-xs text-muted-foreground">{LIMIT_REACHED.copy.stopped(limitStop)} <LimitResume sessionId={sessionId} /></p> : null}</Card>
   );
 }
 export const SubagentCard = memo(SubagentCardImpl);

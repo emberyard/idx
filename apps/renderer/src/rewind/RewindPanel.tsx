@@ -5,7 +5,7 @@ import { cn } from '../lib/cn';
 import { useAsync } from '../lib/useAsync';
 import { useActions, useClient, useIdx } from '../store/context';
 import { EMPTY_MESSAGES } from '../store/store';
-import { Button, Kbd, Skeleton, useOverlayRegistration } from '../ui';
+import { Button, Kbd, Popover, Skeleton } from '../ui';
 import type { Message, RewindMode, RewindPlan } from '../host/rpc';
 import { useRewind } from './rewindStore';
 import { SnapshotRestore } from './SnapshotRestore';
@@ -36,49 +36,21 @@ export function RewindPanel({ sessionId, boundary }: { sessionId: string; bounda
 function PanelBody({ sessionId, messageId, boundary }: { sessionId: string; messageId: string | null; boundary: RefObject<HTMLElement | null> }) {
   const actions = useActions();
   const close = useRewind((s) => s.close);
-  const root = useRef<HTMLDivElement>(null);
-  useOverlayRegistration(true, root);
   const done = () => { close(); actions.focusComposer(); };
-  // Anchor: just under the prompt row (above it when there is no room); above the message box when no row is in view.
-  const [pos, setPos] = useState<{ top?: number; bottom?: number; maxHeight?: number } | null>(null);
-  const place = (): void => {
-    const host = boundary.current;
-    const panel = root.current;
-    if (!host || !panel) return;
-    const row = messageId ? host.querySelector<HTMLElement>(`[data-prompt-id="${CSS.escape(messageId)}"]`) : null;
-    const h = host.getBoundingClientRect();
-    // ticket 1183 (UX-32): never taller than the window it sits in (it scrolls inside), so Restore / Never mind are always reachable.
-    const maxHeight = Math.max(REWIND.panelMinHeightPx, Math.round(h.height - REWIND.panelEdgePx));
-    const put = (next: { top?: number; bottom?: number }) => setPos((cur) => (cur && cur.top === next.top && cur.bottom === next.bottom && cur.maxHeight === maxHeight ? cur : { ...next, maxHeight }));
-    if (!row) {
-      // R2-08: above the message box, not over it.
-      const slot = host.querySelector<HTMLElement>('[data-testid="composer-slot"]');
-      put({ bottom: slot ? Math.max(8, Math.round(h.bottom - slot.getBoundingClientRect().top + 8)) : 8 });
-      return;
-    }
-    const r = row.getBoundingClientRect();
-    const need = Math.min(panel.offsetHeight, maxHeight) + 8;
-    const below = r.bottom - h.top + 8;
-    const top = below + need <= h.height ? below : Math.max(8, r.top - h.top - need);
-    put({ top: Math.round(Math.min(top, Math.max(8, h.height - need))) });
-  };
-  useLayoutEffect(place);
-  // The panel grows when the plan arrives (after this component last rendered): place it again then, so it never runs off the bottom.
-  useEffect(() => {
-    const panel = root.current;
-    if (!panel || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => place());
-    ro.observe(panel);
-    return () => ro.disconnect();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  // Anchor: just under the prompt row (above it when there is no room); above the message box (the foot of the chat) when no row is in view (R2-08: above the message box slot, not over it).
+  const foot = useRef<HTMLSpanElement>(null);
+  const anchor = useMemo<RefObject<HTMLElement | null>>(() => ({
+    get current() { return (messageId ? boundary.current?.querySelector<HTMLElement>(`[data-prompt-id="${CSS.escape(messageId)}"]`) : null) ?? boundary.current?.querySelector<HTMLElement>('[data-testid="composer-slot"]') ?? foot.current; },
+  }), [boundary, messageId]);
   return (
-    <div ref={root} role="dialog" aria-label={C.panelTitle} data-testid="rewind-panel" data-anchored={messageId ? 'prompt' : 'composer'}
-      onKeyDown={(e) => { if (e.key === 'Escape' && !e.nativeEvent.isComposing) { e.preventDefault(); e.stopPropagation(); done(); } }}
-      style={{ ...pos, visibility: pos ? 'visible' : 'hidden' }}
-      className="absolute left-1/2 z-30 w-rewind-panel max-w-full -translate-x-1/2 overflow-y-auto rounded-lg border border-border bg-popover p-3 text-sm text-foreground shadow-menu">
-      {messageId ? <Detail sessionId={sessionId} messageId={messageId} done={done} /> : <Picker sessionId={sessionId} />}
-    </div>
+    <>
+      <span ref={foot} aria-hidden className="pointer-events-none absolute inset-x-0 bottom-2 h-0" />
+      <Popover open onOpenChange={(o) => { if (!o) done(); }} anchorRef={anchor} label={C.panelTitle} side={messageId ? 'bottom' : 'top'} align="center" className="w-rewind-panel max-w-full p-3 type-ui">
+        <div data-testid="rewind-panel" data-anchored={messageId ? 'prompt' : 'composer'}>
+          {messageId ? <Detail sessionId={sessionId} messageId={messageId} done={done} /> : <Picker sessionId={sessionId} />}
+        </div>
+      </Popover>
+    </>
   );
 }
 
@@ -167,7 +139,7 @@ function Detail({ sessionId, messageId, done }: { sessionId: string; messageId: 
     return (
       <div className="flex flex-col gap-2">
         <p className="text-error-foreground">{plan.error}</p>
-        <div className="flex justify-end gap-2"><Button size="sm" variant="outline" onClick={plan.retry}>Try again</Button><Button size="sm" variant="secondary" onClick={done}>{C.cancel}</Button></div>
+        <div className="flex justify-end gap-2"><Button size="sm" variant="secondary" onClick={plan.retry}>Try again</Button><Button size="sm" variant="secondary" onClick={done}>{C.cancel}</Button></div>
       </div>
     );
   }
@@ -185,7 +157,7 @@ function Detail({ sessionId, messageId, done }: { sessionId: string; messageId: 
           <p data-testid="rewind-fallback">{C.geminiUnavailable}</p>
           <div className="flex justify-end gap-2">
             <Button size="sm" variant="primary" onClick={() => { close(); void actions.openTerminal(sessionId); }}><SquareTerminal aria-hidden className="size-icon-sm" />{C.continueInTerminal}</Button>
-            <Button size="sm" variant="outline" onClick={done}>{C.cancel}</Button>
+            <Button size="sm" variant="secondary" onClick={done}>{C.cancel}</Button>
           </div>
         </div>
       ) : (
@@ -206,8 +178,8 @@ function Detail({ sessionId, messageId, done }: { sessionId: string; messageId: 
           {unavailable.length > 0 ? <p data-testid="rewind-no-code" className="text-xs text-muted-foreground">{[...new Set(unavailable)].join(' ')}</p> : null}
           <p className="text-xs text-muted-foreground">{C.notTracked} {C.retention(p.retentionDays)}</p>
           <div className="flex justify-end gap-2">
-            <Button size="sm" variant="outline" onClick={done}>{C.cancel}<Kbd keys="esc" /></Button>
-            <Button size="sm" variant={mode === 'conversation' ? 'primary' : 'destructive'} disabled={!mode || busy} data-testid="rewind-confirm" onClick={() => void confirm()}>
+            <Button size="sm" variant="secondary" onClick={done}>{C.cancel}<Kbd keys="esc" /></Button>
+            <Button size="sm" variant={mode === 'conversation' ? 'primary' : 'danger'} disabled={!mode || busy} data-testid="rewind-confirm" onClick={() => void confirm()}>
               {mode ? options.find((o) => o.mode === mode)!.label : 'Choose what to restore'}{mode ? <Kbd keys="enter" tone="on-primary" /> : null}
             </Button>
           </div>
