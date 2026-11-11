@@ -1,6 +1,6 @@
 import { BYPASS_HELD, heldKeyLabel, type SettableHeld } from '@idx/protocol/config-bypass';
 import type { HostSettings } from '@idx/protocol/schemas';
-import { EllipsisVertical } from 'lucide-react';
+import { Ellipsis } from 'lucide-react';
 import { type ReactNode, useRef, useState } from 'react';
 import { useIdx } from '../store/context';
 import { Button, Dialog, DialogFooter, DropdownMenu, FoldToggle, IconButton, Segmented, type MenuEntry, Card as KitCard } from '../ui';
@@ -119,6 +119,6 @@ export function BypassKinds() {
 function ForgetMenu({ onReset }: { onReset(): void }) {
   return (
     <DropdownMenu label={C.learnedTitle} align="end" entries={[{ kind: 'item', id: 'reset-stop', label: C.reset, onSelect: onReset }]}
-      trigger={(p) => <IconButton {...p} label={`${C.learnedTitle}: more`} size="xs" variant="quiet" data-testid="bypass-reset-stop-open"><EllipsisVertical aria-hidden /></IconButton>} />
+      trigger={(p) => <IconButton {...p} label={`${C.learnedTitle}: more`} size="xs" variant="quiet" data-testid="bypass-reset-stop-open"><Ellipsis aria-hidden /></IconButton>} />
   );
 }

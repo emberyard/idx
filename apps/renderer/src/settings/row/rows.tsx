@@ -1,8 +1,8 @@
-import { ChevronDown, EllipsisVertical, RotateCcw, X } from 'lucide-react';
+import { ChevronDown, Ellipsis, Info, RotateCcw, X } from 'lucide-react';
 import { createContext, type ReactNode, useContext, useEffect, useId, useRef, useState } from 'react';
 import { SETTING_HOMES, SETTINGS_NAV, SIMPLER, type SettingsEntryId } from '#config';
 import { cn } from '../../lib/cn';
-import { Button, Dialog, DialogFooter, DropdownMenu, FoldToggle, IconButton, Input, Kbd, Segmented, Switch, TextLink, Tooltip, type MenuEntry, Card as KitCard } from '../../ui';
+import { Button, Dialog, DialogFooter, DropdownMenu, FoldToggle, IconButton, InlineCode, Input, Kbd, Segmented, Switch, TextLink, Tooltip, type MenuEntry, Card as KitCard } from '../../ui';
 import { StackContext } from './context';
 import { useFoldWanted } from '../reveal';
 import { type Encoding, type HomeValue, useHomeValue } from './homeValue';
@@ -37,7 +37,7 @@ export function ResetSlot({ changed, label, onReset }: { changed: boolean; label
 
 /** A 6 px ink dot after the label: this value is not the default. Ink, never a hue. */
 function ChangedDot({ def }: { def: string }) {
-  return <span data-changed-dot role="img" aria-label={C.changed(def)} title={C.changed(def)} className="ml-1.5 inline-block size-1.5 shrink-0 translate-y-[-1px] rounded-full bg-foreground/70 align-middle" />;
+  return <span data-changed-dot role="img" aria-label={C.changed(def)} title={C.changed(def)} className="ml-1.5 inline-block size-1.5 shrink-0 translate-y-[-1px] rounded-full bg-foreground/70 align-middle opacity-0 transition-quick group-hover/row:opacity-100 group-focus-within/row:opacity-100" />;
 }
 
 export interface SettingRowProps {
@@ -93,16 +93,23 @@ export function SettingRow({ k, label, help, more, changed = false, defaultLabel
       {legacyHelp && !error ? <div data-setting-help className="col-span-full min-w-0"><LegacyHelp text={legacyHelp} /></div> : null}
       {hasHelp && !legacyHelp ? (
         <p data-setting-help className={cn('col-span-full min-w-0 type-meta', error ? 'text-danger-text' : 'text-muted-foreground')}>
-          <span>{error ?? w.help}</span>
-          {!error && (more ?? w.more) ? (
-            <TextLink tone="inherit" aria-expanded={open} aria-controls={moreId} onClick={() => setOpen(!open)}
-              className="ml-1.5 font-medium text-foreground">{open ? C.less : C.more}</TextLink>
-          ) : null}
+          <span>{error ?? (w.help ? <InlineCode text={w.help} /> : null)}</span>
+          {!error && (more ?? w.more) ? <MoreIcon open={open} controls={moreId} onToggle={() => setOpen(!open)} /> : null}
         </p>
       ) : null}
-      {open && (more ?? w.more) ? <div id={moreId} className="col-span-full pt-1 type-meta text-muted-foreground">{more ?? w.more}</div> : null}
+      {open && (more ?? w.more) ? <div id={moreId} className="col-span-full pt-1 type-meta text-muted-foreground">{typeof (more ?? w.more) === 'string' ? <InlineCode text={(more ?? w.more) as string} /> : (more ?? w.more)}</div> : null}
       {below ? <div className="col-span-full pt-2">{below}</div> : null}
     </div>
+  );
+}
+
+/** ticket 1183 r2: the long words of a row sit behind an info mark that shows on hover or focus of the row, not a "More" link on every line. */
+function MoreIcon({ open, controls, onToggle }: { open: boolean; controls?: string; onToggle(): void }) {
+  return (
+    <IconButton label={open ? C.less : C.more} size="xs" variant="quiet" aria-expanded={open} {...(controls ? { 'aria-controls': controls } : {})} onClick={onToggle}
+      className={cn('-my-1.5 ml-1 align-middle transition-quick [&_svg]:size-icon-sm', !open && 'opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 focus-visible:opacity-100')}>
+      <Info aria-hidden />
+    </IconButton>
   );
 }
 
@@ -113,7 +120,7 @@ function LegacyHelp({ text }: { text: ReactNode }) {
   return (
     <div className="type-meta break-words text-muted-foreground">
       <p className={open ? 'text-pretty' : 'line-clamp-3 text-pretty'}>{text}</p>
-      {text.length > SIMPLER.copy.descriptionClamp ? <TextLink tone="inherit" aria-expanded={open} onClick={() => setOpen(!open)} className="font-medium text-foreground">{open ? C.less : C.more}</TextLink> : null}
+      {text.length > SIMPLER.copy.descriptionClamp ? <MoreIcon open={open} onToggle={() => setOpen(!open)} /> : null}
     </div>
   );
 }
@@ -328,10 +335,10 @@ export function Section({ name, title, menu, menuKey, more, bare = false, childr
         <h2 className="group-label text-muted-foreground">{title ?? name}</h2>
         {menu && menu.length > 0 ? (
           <DropdownMenu label={`${title ?? name} menu`} align="end" entries={menu}
-            trigger={(p) => <IconButton {...p} {...(menuKey ? { 'data-setting-key': menuKey } : {})} label={`${title ?? name}: more`} size="xs" variant="quiet"><EllipsisVertical aria-hidden /></IconButton>} />
+            trigger={(p) => <IconButton {...p} {...(menuKey ? { 'data-setting-key': menuKey } : {})} label={`${title ?? name}: more`} size="xs" variant="quiet"><Ellipsis aria-hidden /></IconButton>} />
         ) : null}
       </div>
-      {more ? <p className="type-meta text-muted-foreground">{more}</p> : null}
+      {more ? <p className="type-meta text-muted-foreground">{typeof more === 'string' ? <InlineCode text={more} /> : more}</p> : null}
       {bare ? <div className="flex flex-col gap-3">{children}</div> : <KitCard padded={false}>{children}</KitCard>}
     </section>
   );

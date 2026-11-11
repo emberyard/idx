@@ -6,7 +6,8 @@ import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { FileDiff } from '@idx/protocol/schemas';
 import { back, useApp } from '../store';
 import { HAIRLINE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
-import { Bar, Btn, EmptyState, Screen, SkeletonRows, T } from '../ui';
+import { Bar, Screen } from '../ui';
+import { Button, EmptyState, Skeleton, T } from '../kit';
 
 const A = PHONE_REMOTE.app;
 const W = PHONE_WEB.copy.changes;
@@ -38,9 +39,9 @@ export function ChangesScreen({ conn, id, summaryId }: { conn: Connection; id: s
         : problem === 'failed' ? (
           <View style={st.pad}>
             <T style={[TYPE.body, { color: c['foreground-strong'] }]} testID="changes-failed">{W.failed}</T>
-            <Btn kind="secondary" label={W.retry} testID="changes-retry" disabled={!online} onPress={load} />
+            <Button variant="secondary" label={W.retry} testID="changes-retry" disabled={!online} onPress={load} />
           </View>
-        ) : files === null ? (online ? <SkeletonRows testID="changes-loading" /> : <EmptyState title={W.offline} testID="changes-offline" />)
+        ) : files === null ? (online ? <Skeleton testID="changes-loading" /> : <EmptyState title={W.offline} testID="changes-offline" />)
           : files.length === 0 ? <EmptyState title={A.noChanges} testID="changes-empty" />
             : (
               <ScrollView contentContainerStyle={st.page} testID="changes">

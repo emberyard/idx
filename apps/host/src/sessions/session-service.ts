@@ -678,6 +678,7 @@ export class SessionService {
 
   async create(raw: CreateSessionInput): Promise<Session> {
     const input = { ...raw, kind: this.kindFor(raw.kind, raw.profileId) };
+    if (input.kind === 'codex') this.requireCodex(input.projectId); // IDX-1167: refused before anything is recorded
     this.factoryFor(input.kind);
     // IDX-46: no Claude Code → a typed error before anything is recorded, so the UI keeps the prompt and says how to fix it.
     await this.ensureCli(input.kind);
@@ -1509,6 +1510,7 @@ export class SessionService {
   }): Promise<Session> {
     const held = this.store.findByProviderSession(input.providerSessionId);
     if (held) return held.archived ? this.unarchive(held.id) : held;
+    if (input.kind === 'codex') this.requireCodex(input.projectId); // IDX-1167: reading a past Codex chat stays read-only; adopting it makes an agent
     const project = this.deps.projects.get(input.projectId);
     this.deps.profiles.get(input.profileId); // the account exists (built in, made at host start)
     const now = this.deps.now();
@@ -3153,6 +3155,14 @@ export class SessionService {
     return provider === 'gemini' ? 'gemini' : provider === 'grok' ? 'grok' : provider === 'cursor' ? 'cursor' : provider === 'kimi' ? 'kimi' : provider === 'codex' ? 'codex' : provider === 'opencode' ? 'opencode' : provider === 'dsh' ? 'dsh' : kind;
   }
 
+  /**
+   * IDX-1167: Codex is an agent only while Settings > Labs > "Codex as an agent" is on (or Limited to this project). No Labs service = refused:
+   * the adapter has never run against a real Codex, so nothing unproven starts by default.
+   */
+  private requireCodex(projectId: string): void {
+    if (this.deps.labs?.allows(CODEX_CLI.labId, { projectId }) !== true) throw invalid(CODEX_CLI.gate.off);
+  }
+
   private factoryFor(kind: SessionKind): DriverFactory {
     const factory = this.deps.drivers[kind];
     if (!factory) throw invalid(`No driver registered for ${kind} sessions`);
@@ -3195,6 +3205,7 @@ export class SessionService {
   }
 
   private async launchOnce(session: Session, from: LaunchFrom): Promise<void> {
+    if (session.kind === 'codex') this.requireCodex(session.projectId); // IDX-1167: no Codex process while the switch is Off
     await loginEnvReady(); // IDX-96: every driver (Claude, Gemini ACP, agy) spawns with the merged login env
     const cliPath = await this.ensureCli(session.kind);
     let existing = this.live.get(session.id);
@@ -3471,7 +3482,7 @@ export class SessionService {
         metrics.count(`turns.${session?.kind ?? 'unknown'}`);
         metrics.count(`tokens.in.${model}`, part.inputTokens);
         metrics.count(`tokens.out.${model}`, part.outputTokens);
-        metrics.count(`cost.${model}`, part.costUsd);
+        if (part.costUsd !== null) metrics.count(`cost.${model}`, part.costUsd); // IDX-1167: an unknown cost counts nothing (never 0)
       }
     }
   }

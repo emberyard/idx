@@ -1,5 +1,5 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProject } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -9,6 +9,7 @@ import { useTheme } from '../theme/theme';
 import { SETTING_HOMES } from '#config';
 import { searchSettings, settingEntries } from './settingsIndex';
 import { SettingsNav } from './SettingsNav';
+import { useSettingsSearch } from './searchStore';
 import { SettingsView } from './SettingsView';
 import { useSettingReveal } from './reveal';
 
@@ -71,6 +72,7 @@ describe('ticket 935: searching settings', () => {
 });
 
 describe('ticket 935: the search box in Settings', () => {
+  beforeEach(() => { useSettingsSearch.getState().clear(); });
   const ui = <><SettingsNav /><SettingsView /></>;
   it('lists matches with where they live and their value; Enter opens the page and rings the row, Esc clears', async () => {
     usePrefs.getState().update({ displaySize: 'large' });
@@ -83,8 +85,9 @@ describe('ticket 935: the search box in Settings', () => {
     expect(first).toHaveTextContent('Large');
     expect(first).toHaveTextContent('Appearance');
     expect(first).toHaveTextContent('Size');
-    // the entries give way to the results while the box has text
-    expect(screen.queryByRole('button', { name: 'Phone' })).toBeNull();
+    // IDX-1183 r2: the results fill the main pane; the rail keeps listing the pages
+    expect(screen.getByRole('button', { name: 'Phone' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'General' })).toBeNull();
     await user.keyboard('{Enter}');
     expect(store.getState().settingsSection).toBe('appearance');
     await waitFor(() => expect(document.querySelector('[data-setting-reveal]')).not.toBeNull());

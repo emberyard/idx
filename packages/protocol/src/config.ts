@@ -2357,6 +2357,7 @@ export const MODE_MENU = {
 export const MODE_JUDGE = {
   id: 'approve-for-me',
   label: 'Approve for me',
+  /** R2-09: shown as hover text only; the row is a one-line link at the foot of the mode menu. */
   description: 'Reviews low and medium risk requests for you. Opens Trust. This is not a chat mode.',
   icon: 'scale',
 } as const;
@@ -2434,12 +2435,12 @@ export const LAYOUT = {
   /** IDX-18: a Settings page narrower than this stacks each row's control under its label (one column). */
   settingsSplitMinWidth: 560,
   /**
-   * IDX-1165 (wave 4): a Settings page is ONE column of this width (CSS px), centred, at every window size (IDX-1183: 880, up from 760: a 760 column left 700 px empty on each side of a 2560 window). The wide 1400 column (IDX-814) is gone:
+   * IDX-1165 (wave 4): a Settings page is ONE column of this width (CSS px), centred, at every window size (IDX-1183 r2: 760; 880 was tried and put controls too far from their labels). The wide 1400 column (IDX-814) is gone:
    * it put a control about 1500 pt from its label. Under `settingsTopNavBelow` window px the nav is a Select at the top of the column.
    */
-  settingsColumnWidth: 880,
-  /** IDX-1183: Activity and Projects are one centred column too (it was the whole window: 2400 px tables of 13 px text on a 4K screen). */
-  activityColumnWidth: 1440,
+  settingsColumnWidth: 760,
+  /** IDX-1183: Activity and Projects are one centred column too (it was the whole window: 2400 px tables of 13 px text on a 4K screen); IDX-1183 r2: Activity is one 960 column of full-width cards. */
+  activityColumnWidth: 960,
   projectsColumnWidth: 1280,
   settingsTopNavBelow: 1100,
   /**
@@ -3271,8 +3272,7 @@ export const PROJECTS_PAGE = {
   emptyTitle: 'Add your first project',
   emptyHint: 'Pick a folder to work in (or drop one here), or start a sandbox to try it with no setup.',
   noChatsEmpty: 'No chats without a project yet. Use New chat and leave it on No project.',
-  /** The New chat page: where the chat goes. */
-  inLabel: 'In:',
+  /** The New chat page: where the chat goes (no visible label: the choice speaks for itself, R2-16). */
   noProject: GLOSSARY.noProject,
   /** IDX-1178 (polish E1): the one line over a new chat's box; it names the project when the chat has one. */
   newChatHeading: (project: string | null): string => (project ? `What should we work on in ${project}?` : 'What should we work on today?'),
@@ -4311,8 +4311,8 @@ export const STOP_CONFIRM = {
 } as const;
 
 export const LIVE_STATUS = {
-  /** From this long without any signal from the agent the line says how long it has been quiet ("quiet 40s"). IDX-1177: 30 s, so a fresh turn never shows it beside an equal elapsed time. */
-  signalAfterMs: 30_000,
+  /** From this long without any signal from the agent the line says how long it has been quiet ("no output for 1m 05s"). R2-07: 60 s, so a fresh turn never shows it beside an equal elapsed time. */
+  signalAfterMs: 60_000,
   /** From this long without output the line says so plainly and offers Stop beside it. */
   quietHintMs: 90_000,
   /**
@@ -4326,7 +4326,7 @@ export const LIVE_STATUS = {
   copy: {
     sent: 'Sent \u00b7 waiting for the model',
     thinking: 'Thinking',
-    writing: 'Writing the answer',
+    writing: 'Writing',
     working: 'Working',
     /** ticket 755: the same word as the header. The thread line does not print it again. */
     waitingYou: NEEDS_YOU.label,
@@ -4341,7 +4341,7 @@ export const LIVE_STATUS = {
     /** IDX-755: the same count and words as the Background work list and the header chip. */
     alsoRunning: (n: number): string => `${BACKGROUND_WORK.count(n)} in ${BACKGROUND_WORK.title}`,
     queued: (n: number): string => (n === 1 ? '1 message queued' : `${n} messages queued`),
-    lastOutput: (ago: string): string => `quiet ${ago}`,
+    lastOutput: (ago: string): string => `no output for ${ago}`,
     quiet: (ago: string): string => `No output for ${ago}, still working`,
     stop: 'Stop',
     stopTitle: 'Stop this turn',
@@ -6350,6 +6350,40 @@ export const CODEX_CLI = {
     planCard: 'Codex has no plan card in IDX yet',
   },
   /**
+   * IDX-1167 (safety follow-up): the adapter was built from documentation and source and has never run against a real Codex. Everything
+   * here keeps unproven behaviour away from the owner. The Labs switch ships Off; Ask first and Plan only are the only modes before a live
+   * check is recorded; a Codex setup that could act with no IDX approval refuses every mode that writes.
+   */
+  labId: 'agents.codex',
+  /** The one line of help under the switch (Settings > Labs). */
+  labHelp: 'Codex as an agent. Not yet verified on this Mac.',
+  /** Offered with no recorded live check. Everything else that Codex can do in IDX waits for `codexVerified`. */
+  baselineModes: ['plan', 'ask'] as readonly PermissionModeId[],
+  /** Modes that let IDX (or nobody) answer a Codex write request: they need the live check first. */
+  verifiedModes: ['accept-edits', 'bypass'] as readonly PermissionModeId[],
+  /** Modes in which Codex can change something. Plan only is read-only and asks for nothing. Refused while allow rules or MCP tools exist. */
+  writeModes: ['ask', 'accept-edits', 'bypass'] as readonly PermissionModeId[],
+  /** The settings row the owner's live check writes. Never written by anything else (`CodexSafety.recordVerified`). */
+  verifiedKey: 'codexVerified',
+  /** The prefix the host puts before a refusal marker in the mode list it reports (`blocked:rules`, `blocked:mcp`). */
+  blockedMarker: 'blocked:',
+  gate: {
+    notVerified: 'Not verified against your Codex version yet',
+    rules: 'Your Codex has allow rules (~/.codex/rules) that can run commands without asking IDX.',
+    mcp: 'Your Codex has MCP tools set up that it may run without asking IDX.',
+    off: 'Codex is off. Turn on Settings > Labs > Codex as an agent.',
+    modeRefused: (mode: string, why: string): string => `${mode} is not available for Codex: ${why}. Use Plan only.`,
+    /** The owner's step, named so the docs and the error text agree. */
+    ownerStep: 'Verify Codex on this Mac (docs/adapters/codex.md, "Verify Codex on this Mac")',
+  },
+  /** What the verification needs: one Ask first session in which a write came to IDX as an approval, and a build at or above `minVersion`. */
+  verify: {
+    needsMode: 'ask' as PermissionModeId,
+    minApprovals: 1,
+    /** The permission kinds that count as "a write raised an IDX approval". */
+    writeKinds: ['Edit', 'Write'] as readonly string[],
+  },
+  /**
    * IDX mode -> who answers Codex's requests. All offered modes run `sandbox: read-only` (see `safe`). `approve`: 'none' = the person
    * always; 'edits' = IDX answers file-change requests inside the project folder itself. Bypass answers nothing here: every request goes to
    * the host's Bypass policy (held kinds become cards). Auto and Don't ask are dimmed: no reviewed equivalent (WAVE6-SPEC A3).
@@ -6371,8 +6405,19 @@ export const CODEX_CLI = {
 } as const;
 
 /** IDX-1167: the modes a Codex chat offers (Auto and Don't ask are listed dimmed with `CODEX_CLI.modes[id].detail`). */
-export function codexPermissionModes(): PermissionModeId[] {
-  return PERMISSION_MODE_IDS.filter((id) => CODEX_CLI.modes[id].detail === undefined);
+export function codexPermissionModes(reported?: readonly string[]): PermissionModeId[] {
+  const known = PERMISSION_MODE_IDS.filter((id) => CODEX_CLI.modes[id].detail === undefined);
+  // Nothing reported yet = the baseline only (never more than is proven). A report lists what the host's gate allows now.
+  if (reported === undefined) return known.filter((id) => CODEX_CLI.baselineModes.includes(id));
+  return known.filter((id) => reported.includes(id));
+}
+/** The reason a mode that Codex could take is dimmed now: the refusal the host reported, else "not verified yet". */
+export function codexModeReason(id: PermissionModeId, reported?: readonly string[]): string {
+  const detail = CODEX_CLI.modes[id].detail;
+  if (detail !== undefined) return detail;
+  const marks = (reported ?? []).filter((m) => m.startsWith(CODEX_CLI.blockedMarker)).map((m) => m.slice(CODEX_CLI.blockedMarker.length));
+  if (CODEX_CLI.writeModes.includes(id) && marks.length > 0) return marks.includes('rules') ? CODEX_CLI.gate.rules : CODEX_CLI.gate.mcp;
+  return CODEX_CLI.gate.notVerified;
 }
 
 /**
@@ -6624,7 +6669,7 @@ export function permissionModeDescription(id: PermissionModeId, agent: ModeAgent
  */
 export function unavailableModes(agent: ModeAgent, offered: readonly string[], reported?: readonly string[]): Array<{ id: PermissionModeId; reason: string }> {
   if (agent === 'claude') return [];
-  const table: Readonly<Partial<Record<PermissionModeId, string>>> = agent === 'grok' ? GROK_CLI.unavailableModes : agent === 'gemini' ? GEMINI_UNAVAILABLE_MODES : agent === 'antigravity' ? AGY_UNAVAILABLE_MODES : agent === 'kimi' ? Object.fromEntries(PERMISSION_MODE_IDS.flatMap((id) => (KIMI_CLI.modes[id].detail !== undefined ? [[id, KIMI_CLI.modes[id].detail]] : []))) : agent === 'codex' ? Object.fromEntries(PERMISSION_MODE_IDS.flatMap((id) => (CODEX_CLI.modes[id].detail !== undefined ? [[id, CODEX_CLI.modes[id].detail]] : []))) : Object.fromEntries(cursorUnavailableModes(reported).map((u) => [u.id, u.reason]));
+  const table: Readonly<Partial<Record<PermissionModeId, string>>> = agent === 'grok' ? GROK_CLI.unavailableModes : agent === 'gemini' ? GEMINI_UNAVAILABLE_MODES : agent === 'antigravity' ? AGY_UNAVAILABLE_MODES : agent === 'kimi' ? Object.fromEntries(PERMISSION_MODE_IDS.flatMap((id) => (KIMI_CLI.modes[id].detail !== undefined ? [[id, KIMI_CLI.modes[id].detail]] : []))) : agent === 'codex' ? Object.fromEntries(PERMISSION_MODE_IDS.map((id) => [id, codexModeReason(id, reported)])) : Object.fromEntries(cursorUnavailableModes(reported).map((u) => [u.id, u.reason]));
   return PERMISSION_MODE_IDS.filter((id) => !offered.includes(id)).map((id) => ({ id, reason: table[id] ?? `${agent === 'antigravity' ? CLI_FEATURES.names.antigravity : MODELS.providerLabel[agent]} did not report this mode.` }));
 }
 
@@ -6666,6 +6711,8 @@ export const CLI_READINESS = {
   /** IDX-638 (panels audit F16): the New chat page folds every CLI that is not ready, except the one the composer is on, into one line. */
   notSetUp: (names: string): string => `Not set up: ${names}`,
   setUp: 'Set up…',
+  /** R2-10: the tag on a CLI row in the picker that is not ready (the row stays where it is; no separate "Not set up: …" line). */
+  notSetUpTag: 'Not set up',
   signedInRetry: 'I signed in, try again',
   accountDetail: {
     grokSignedOut: 'Run `grok` once in a terminal to sign in',
@@ -7861,7 +7908,7 @@ export const CHAT_PROCESSES = {
  * restarts the chat), Copy error, Diagnostics. It replaces a grey "This chat stopped: <raw text>" line with no action. Pure logic: `describeStopError`.
  */
 export const STOP_ERROR = {
-  title: 'Stopped with an error',
+  title: 'The agent stopped',
   retry: 'Retry',
   retryHint: 'Send your last message again (this restarts the chat)',
   restart: 'Restart chat',
@@ -8856,15 +8903,14 @@ export const LIMIT_REACHED = {
   /** Claude's own page for plan usage (claude.ai Settings > Usage); opened through the open-links rules. */
   usageUrl: 'https://claude.ai/settings/usage',
   copy: {
-    /** IDX-589: the banner is an IMPORTANT-level surface (warning tokens, never red): it starts with who must act, then names the limit, the account and the reset. */
-    lead: 'Action needed from you:',
-    title: (window: string, account: string, resets: string | null) => `${window} limit reached on ${account}${resets ? ` · resets ${resets}` : ''}`,
+    /** R2-15: the banner title is the limit and the reset time; the account name is in the sidebar, no "Action needed from you:" lead. */
+    title: (window: string, resets: string | null) => `${window} limit reached${resets ? ` · resets ${resets}` : ''}`,
     /** IDX-589: what happens next, in words, under the title. */
     next: (resets: string | null) => (resets ? `This chat waits until ${resets}.` : 'This chat waits until the limit resets.'),
     /** Placeholder of the message box while the limit is reached. Send sets the reminder; it does not send the draft. */
     hint: (when: string | null) => (when ? `Waits until ${when}` : 'Waits until the limit resets'),
     switchAccount: 'Switch account for this chat',
-    wait: 'Wait: notify me when it resets',
+    wait: 'Wait and notify',
     waiting: (when: string) => `We will notify you at ${when}`,
     waitingNote: `Works while ${PRODUCT_NAME} is open.`,
     cancelWait: 'Cancel reminder',
@@ -9048,6 +9094,8 @@ export const REWIND = {
   recentPrompts: 20,
   /** Two Esc presses this close together (idle, empty message box) open the panel. */
   doubleEscMs: 600,
+  /** R2-08: an Esc within this long of one that closed a layer never starts or counts toward Esc Esc. */
+  layerCloseMs: 500,
   titleSuffix: ' (rewound)',
   noticeIdPrefix: 'rewind:',
   command: { name: 'rewind', description: 'Go back to an earlier prompt: restore files, the conversation, or both' },
@@ -10647,7 +10695,9 @@ export const USAGE_ACTIVITY = {
         near: 'Near limit', reached: 'Limit reached', notReported: 'Not reported',
         resets: (clock: string, left: string) => `Resets ${clock} · in ${left}`, resetsUnknown: 'Reset time not reported',
         resetsIn: (left: string) => `resets in ${left}`, reachedLine: (left: string) => `Limit reached · resets in ${left}`, reachedNoReset: 'Limit reached · reset time not reported',
-        ahead: (n: number) => `Ahead of pace +${n}`,
+        ahead: (n: number) => `${n}% faster than an even pace`,
+        /** IDX-1183 r2: a failed refresh is a quiet note with when it last worked, not a red line. */
+        lastChecked: (minutes: number) => (minutes < 1 ? 'Last checked just now' : minutes === 1 ? 'Last checked 1 min ago' : `Last checked ${minutes} min ago`), neverChecked: 'Not checked yet', retry: 'Retry',
         paused: (names: string) => `Likely paused here: ${names}`, pausedNone: 'No chat looks stopped by it right now.',
         /** IDX-1183: no CLI reports which chats a limit paused; IDX works it out from chat states, so it says "likely" and why. */
         pausedWhy: 'Inferred by IDX, not reported by the CLI: chats on this account that are working, waiting for you or failed while the limit is reached, plus chats whose own transcript says the limit was hit.',
@@ -10674,14 +10724,14 @@ export const USAGE_ACTIVITY = {
         chipRemove: (what: string) => `Remove filter ${what}`, bypass: 'Bypass only',
       },
       scheduled: {
-        title: 'Scheduled', count: (n: number) => `(${n})`, none: 'No scheduled tasks in running chats.', openChat: 'Open a running chat to see its tasks.',
+        title: 'Scheduled', count: (n: number) => `${n}`, none: 'No scheduled tasks in running chats.', openChat: 'Open a running chat to see its tasks.',
         repeats: 'Repeats', once: 'Once', wakeup: 'Wake-up', next: (when: string) => `next ${when}`, nextUnknown: 'next time not known',
         cancel: 'Cancel', cancelAsk: 'Cancel this task?', cancelYes: 'Cancel task', cancelKeep: 'Keep', cancelHint: 'Asks the CLI to cancel this task with its own command.',
         failed: (why: string) => `Could not read scheduled tasks: ${why}`, noProject: 'No project',
       },
       time: {
         title: 'Time', focus: 'Focus', agent: 'Agent', wait: 'Wait', review: 'Review', notMeasured: 'Not measured',
-        empty: 'No time recorded in this range.', recordingOff: 'Recording is off.',
+        empty: 'No time recorded in this range.', nothingYet: 'Nothing recorded yet', recordingOff: 'Recording is off.',
         byProject: 'By project', byChat: 'By chat', byCli: 'By CLI', byTicket: 'By ticket', worklog: 'Worklog suggestions', history: 'History',
         ticketAddress: 'Ticket address', daily: 'Per day', total: 'Total', name: 'Name', perDay: (day: string, parts: string) => `${day}: ${parts}`,
       },
@@ -11923,7 +11973,6 @@ export const TERMINAL_START = {
  */
 /** IDX-427 / IDX-790: the empty chat no longer prints a terminal link. The same action sits in this menu. */
 export const NEW_CHAT_TERMINAL_LINK = {
-  menu: 'Empty chat actions',
   copy: { start: 'Start in the Claude terminal instead', open: 'Open in the Claude terminal instead' },
 } as const;
 
@@ -13327,6 +13376,13 @@ export const LABS = {
       what: 'Moves a chat to the "N parked chats" fold on its own after 7 idle days, or once the chat merged its own pull request. Never a chat that works, waits on you, is flagged, pinned or snoozed; any activity brings it back.',
       writes: 'Only the parked list on this Mac (the same list as "Done with this"). Nothing is archived, stopped or deleted.',
       since: '0.1.57', ships: 'off', limited: { kind: 'projects' },
+    },
+{
+      // IDX-1167: the Codex adapter has never run against a real Codex, so the whole agent ships Off (CODEX_CLI.labId).
+      id: 'agents.codex', name: 'Codex as an agent',
+      what: 'Codex as an agent. Not yet verified on this Mac.',
+      writes: 'Starts your own signed-in codex command as a chat in the project folder; every file change and command comes to you as a request. Never signs in for you.',
+      since: '0.1.82', ships: 'off', limited: { kind: 'projects' },
     },
 {
       // IDX-238: starts processes on the Mac on the CLI's request, so it is a Labs feature (Off).

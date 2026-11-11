@@ -8,7 +8,7 @@ import type {
   SessionDriver, SessionStatus, StartOptions,
 } from '@idx/protocol/driver'
 import { realAcpSpawn, type AcpSpawn } from '@idx/acp'
-import { assertSafeRequest, classifyCodexError, effectiveMode, modeNote, parseCodexVersion, safetyOf, stderrTail, threadParams, turnParams, versionSupported } from './codex-config.js'
+import { assertSafeRequest, classifyCodexError, effectiveMode, modeNote, modeRefusal, NO_GATE, offeredModes, type CodexGate, parseCodexVersion, safetyOf, stderrTail, threadParams, turnParams, versionSupported } from './codex-config.js'
 import {
   CodexProtocolError, nonEmpty, obj, optStr, readChanges, readItem, readModels, readRateLimits, readThreadResponse, readTokenUsage, readTurn, str,
   type ItemInfo, type TurnInfo,
@@ -36,6 +36,8 @@ export interface CodexDeps {
   cliVersion?: (() => string | undefined) | undefined
   /** Host: `codex login status` (exit 0 = signed in). `false` = no process is spawned at all. `undefined` = cannot tell (start anyway; Codex answers). */
   signedIn?: (() => Promise<boolean | undefined>) | undefined
+  /** IDX-1167: the host's safety gate, read before a start, on a mode change and before each turn. Absent = unverified and not blocked. */
+  gate?: (() => CodexGate | Promise<CodexGate>) | undefined
   /** Each distinct unexpected message is logged here once. */
   log?: ((message: string) => void) | undefined
 }
@@ -137,6 +139,7 @@ export class CodexDriver implements SessionDriver {
         await this.#turn?.done
       } else return this.#steer(input)
     }
+    await this.#assertMode(this.#mode) // the setup may have changed since the chat started (an allow rule or an MCP tool was added)
     const { messageId, items } = this.#message(input)
     this.#begin(items)
     return { messageId }
@@ -243,6 +246,7 @@ export class CodexDriver implements SessionDriver {
 
   /** The mode rides on the next `turn/start` (per-turn override, no restart). Auto and Don't ask run as Ask first and say so. */
   async setMode(mode: IdxPermissionMode): Promise<void> {
+    await this.#assertMode(mode)
     this.#mode = mode
     const note = modeNote(mode)
     if (note !== undefined) this.events.emit('status', { status: this.#status, detail: `${note} Running as Ask first.` })
@@ -257,6 +261,19 @@ export class CodexDriver implements SessionDriver {
   }
 
   async supportedModels(): Promise<ModelOption[]> { return toModelOptions(this.#models) }
+
+  /** The modes the gate allows now (Plan only and Ask first; Accept edits and Bypass only after the live check), with `blocked:<kind>` markers for the Mode menu. */
+  async supportedModes(): Promise<string[]> { return offeredModes(await this.#gate()) }
+
+  async #gate(): Promise<CodexGate> {
+    try { return (await this.#d.gate?.()) ?? NO_GATE } catch { return NO_GATE } // a gate that cannot answer is the strictest one
+  }
+
+  /** Refuses a mode the gate does not allow (nothing is sent to Codex). The reason is the one the Mode menu shows. */
+  async #assertMode(mode: IdxPermissionMode): Promise<void> {
+    const why = modeRefusal(mode, await this.#gate())
+    if (why !== undefined) throw Object.assign(new Error(why), { code: 'mode_refused' })
+  }
 
   async stop(): Promise<void> {
     const conn = this.#conn
@@ -293,6 +310,14 @@ export class CodexDriver implements SessionDriver {
       this.events.emit('failure', { message: text, code: 'not_signed_in' })
       this.#setStatus('error', text)
       throw new Error(text)
+    }
+    try {
+      await this.#assertMode(this.#mode)
+    } catch (err) {
+      const text = errMsg(err)
+      this.events.emit('failure', { message: text, code: 'unsafe_config' })
+      this.#setStatus('error', text)
+      throw err
     }
     try {
       this.#openConn = null
@@ -700,7 +725,7 @@ export class CodexDriver implements SessionDriver {
     this.events.emit('message', { ...open, partial: false })
   }
 
-  /** Tokens only when Codex reported them AND the turn's starting total is known; cost is never reported by Codex (schema-required `costUsd` is 0 and the CLI feature table says "not reported"). */
+  /** Tokens only when Codex reported them AND the turn's starting total is known; cost is never reported by Codex: `costUsd` is null (unknown, never 0 = free). */
   #usageParts(turn: Turn, durationMs: number): Part[] {
     const u = turn.usage
     if (!u) return []
@@ -709,7 +734,7 @@ export class CodexDriver implements SessionDriver {
     if (d && d.inputTokens + d.outputTokens > 0) {
       this.#totalTokens += d.inputTokens + d.outputTokens
       out.push({
-        type: 'usage', inputTokens: d.inputTokens, outputTokens: d.outputTokens, durationMs, costUsd: 0, totalCostUsd: 0, totalTokens: this.#totalTokens,
+        type: 'usage', inputTokens: d.inputTokens, outputTokens: d.outputTokens, durationMs, costUsd: null, totalCostUsd: null, totalTokens: this.#totalTokens,
         cacheReadTokens: d.cacheReadTokens, reasoningTokens: d.reasoningTokens, lastInputTokens: u.last.inputTokens, ...(this.#currentModel ? { model: this.#currentModel } : {}),
       })
     }

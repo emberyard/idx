@@ -1,5 +1,6 @@
-# IDX-746 P4: the v2 shell, by testID. Needs a paired app whose Mac has Settings > Labs > Phone app v2 on (the pairing screen flow in
+# IDX-746 P4, updated by IDX-1164 K5: the v2 shell, by testID. Needs a paired app whose Mac has Settings > Labs > Phone app v2 on (the pairing screen flow in
 # sim-smoke.mjs covers the unpaired app). Not run in CI; run on the Mac:  maestro test apps/mobile/scripts/maestro/v2-shell.yaml
+# The bar has two tabs, Inbox and Projects (Activity and Search were unreachable and are gone).
 appId: dev.emberyard.idx.phone
 ---
 - assertVisible:
@@ -8,9 +9,9 @@ appId: dev.emberyard.idx.phone
     id: "tab-inbox"
 - assertVisible:
     id: "tab-projects"
-- assertVisible:
+- assertNotVisible:
     id: "tab-search"
-- assertVisible:
+- assertNotVisible:
     id: "tab-activity"
 # The Inbox keeps the testIDs the old Inbox had.
 - assertVisible:
@@ -20,20 +21,11 @@ appId: dev.emberyard.idx.phone
 - assertVisible:
     id: "open-results"
 - tapOn:
-    id: "tab-activity"
-- assertVisible:
-    id: "screen-activity"
-- tapOn:
-    id: "activity-results"
+    id: "open-results"
 - assertVisible:
     id: "screen-results"
 - tapOn:
     id: "bar-back"
-- tapOn:
-    id: "tab-inbox"
-- assertVisible:
-    id: "screen-inbox"
-# P5: Projects and Search (same preconditions).
 - tapOn:
     id: "tab-projects"
 - assertVisible:
@@ -41,17 +33,6 @@ appId: dev.emberyard.idx.phone
 - assertVisible:
     id: "projects-filter"
 - tapOn:
-    id: "tab-search"
-- assertVisible:
-    id: "screen-search"
-- tapOn:
-    id: "search-input"
-- inputText: "pairing"
-- assertVisible:
-    id: "search-scope"
-- tapOn:
-    id: "filter-cli-claude"
-- tapOn:
-    id: "filter-clear"
-- tapOn:
     id: "tab-inbox"
+- assertVisible:
+    id: "screen-inbox"

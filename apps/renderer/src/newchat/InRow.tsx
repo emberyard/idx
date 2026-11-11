@@ -33,10 +33,7 @@ export function InRow() {
     void actions.newChatInProject(projectId);
   };
   return (
-    <div role="radiogroup" aria-label={PROJECTS_PAGE.inAria} data-in-row className={cn('mx-auto flex w-full flex-wrap items-center gap-1 px-gutter pb-2', width)}>
-      <span className="text-xs text-muted-foreground">{PROJECTS_PAGE.inLabel}</span>
-      <button type="button" role="radio" aria-checked data-in-option="none"
-        className="flex h-control-xs items-center rounded-sm bg-overlay-selected px-2 text-xs font-medium text-foreground-strong">{PROJECTS_PAGE.noProject}</button>
+    <div role="radiogroup" aria-label={PROJECTS_PAGE.inAria} data-in-row className={cn('mx-auto flex w-full flex-wrap items-center gap-1 px-gutter pb-2 [&>:first-child]:-ml-2', width)}>
       {open.map((p) => (
         <button key={p.id} type="button" role="radio" aria-checked={false} data-in-option={p.id} onClick={() => pick(p.id)}
           className={cn('flex h-control-xs max-w-48 items-center gap-1.5 rounded-sm px-2 text-xs text-muted-foreground transition-quick hover:bg-overlay-hover hover:text-foreground')}>
@@ -44,6 +41,9 @@ export function InRow() {
           <Truncate text={projectLabel(p)} />
         </button>
       ))}
+      {/* R2-17: No project is the last choice, not the first; it stays the selected one on this page. */}
+      <button type="button" role="radio" aria-checked data-in-option="none"
+        className="flex h-control-xs items-center rounded-sm bg-overlay-selected px-2 text-xs text-foreground-strong">{PROJECTS_PAGE.noProject}</button>
     </div>
   );
 }

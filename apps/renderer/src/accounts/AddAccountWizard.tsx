@@ -40,7 +40,7 @@ export function WizardChoices({ kind, onPick }: { kind: AccountKindId; onPick(ch
         const metered = c.kinds.every((k) => ACCOUNT_KIND_INFO[k].metered);
         return (
           <button key={c.id} type="button" role="radio" aria-checked={on} data-choice={c.id} onClick={() => onPick(c)}
-            className={cn('flex min-w-0 flex-col gap-0.5 rounded-md border px-2.5 py-2 text-left text-xs', on ? 'border-primary bg-primary/10' : 'border-border state-fill')}>
+            className={cn('flex min-w-0 flex-col gap-0.5 rounded-md border px-2.5 py-2 text-left text-xs', on ? 'border-border bg-overlay-selected' : 'border-border state-fill')}>
             <span className="text-foreground">{c.title}</span>
             <span className="text-muted-foreground">{c.pitch}</span>
             <span className="text-xs text-muted-foreground">{metered ? CAPABILITY_COPY.billing['per-token'] : compareBilling(c)} · {signInText(c)}</span>

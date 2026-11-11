@@ -4,7 +4,7 @@ import type { Message, Permission, PhoneUsage, Project, ProjectCard, Session, Se
 import type { PairedHost } from './hosts';
 
 /** IDX-746: the v2 shell's bottom tabs (`PHONE_V2.tabs`). With the switch Off only `inbox` exists and is the old single screen. */
-export type Tab = 'inbox' | 'projects' | 'search' | 'activity';
+export type Tab = 'inbox' | 'projects';
 
 export type Route =
   | { name: 'inbox' }

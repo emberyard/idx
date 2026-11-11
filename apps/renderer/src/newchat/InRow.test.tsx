@@ -13,11 +13,11 @@ const projects = {
 };
 
 describe('New chat "In:" row (ticket 456)', () => {
-  it('offers No project (selected) and the open projects, most recently opened first; a project not open here is not offered', () => {
+  it('offers the open projects, most recently opened first, then No project (selected, last); a project not open here is not offered', () => {
     renderWithIdx(<InRow />, { state: { projects, windowProjectIds: ['p2', 'p1'], activeProjectId: null } });
     const group = screen.getByRole('radiogroup', { name: 'Where the chat goes' });
     const options = Array.from(group.querySelectorAll('[data-in-option]')).map((b) => b.getAttribute('data-in-option'));
-    expect(options).toEqual(['none', 'p1', 'p2']);
+    expect(options).toEqual(['p1', 'p2', 'none']);
     expect(screen.getByRole('radio', { name: 'No project' })).toBeChecked();
   });
 

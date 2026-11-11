@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { PERMISSION_MODES, PHONE_REMOTE, modeTone } from '@idx/protocol/config';
 import { ModeBars, modeInk } from '../src/ModeMark';
 import { PALETTES } from '../src/theme';
-import { Chip, tagColors } from '../src/ui';
+import { Chip, badgeColors } from '../src/kit';
 
 /**
  * Ticket 1171 (colour lane M), iPhone app: the same mode scale as the desktop. Bypass, and only Bypass, paints with the danger roles; no
@@ -21,10 +21,10 @@ describe('native: every mode in every place (ticket 1171)', () => {
         const ink = modeInk(c, m.id);
         if (m.id === 'bypass') expect(ink).toMatchObject({ fg: c['danger-text'], bg: c['danger-surface'], border: c['danger-text'], danger: true });
         else expect(ink).toEqual({ fg: c.foreground, bg: undefined, border: undefined, danger: false });
-        for (const amber of [c['attn-needs'], c['attn-needs-foreground'], c['warning-foreground'], c['warning-surface'], c['attn-text'], c.attn])
+        for (const amber of [c['attn-surface'], c['attn-border'], c['attn-text'], c.attn])
           expect([ink.fg, ink.bg, ink.border]).not.toContain(amber); // never an amber or warning colour
       }
-      expect(c['danger-text']).not.toBe(c['warning-foreground']);
+      expect(c['danger-text']).not.toBe(c['attn-text']);
       expect(modeInk(c, undefined).danger).toBe(false);
     });
   }
@@ -63,6 +63,6 @@ describe('native: every mode in every place (ticket 1171)', () => {
 
   it('the danger tag tone paints the danger roles (it was the error roles)', () => {
     const c = PALETTES.light;
-    expect(tagColors('danger', c)).toEqual({ bg: c['danger-surface'], fg: c['danger-text'] });
+    expect(badgeColors('danger', c)).toEqual({ bg: c['danger-surface'], fg: c['danger-text'] });
   });
 });

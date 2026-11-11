@@ -80,13 +80,13 @@ export function CommandSteps({ command, d, held, expanded = false }: { command: 
       <ol aria-label={APPROVAL_CARD.copy.stepsLabel} className="flex min-w-0 flex-1 flex-col gap-1 px-3 py-2">
         {shown.map((row, i) => (
           <li key={i} data-step={i} data-trivial={row.step.trivial || undefined} {...(row.heldReason ? { 'data-held': '' } : {})}
-            className={cn('flex min-w-0 flex-wrap items-start gap-2', row.step.trivial && 'text-muted-foreground', row.heldReason && 'rounded-sm bg-attn/15 px-1.5 py-1')}>
+            className={cn('flex min-w-0 flex-wrap items-start gap-2', row.step.trivial && 'text-muted-foreground', row.heldReason && 'rounded-sm px-1.5 py-1 text-foreground-strong')}>
             {row.step.trivial && !row.heldReason ? <span className="w-0 shrink-0" /> : <TagChip step={row.step} />}
             <code className={cn('min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere type-code', long && !open && 'line-clamp-3')}>
               {row.step.op && OP_SHOWN[row.step.op] ? <span aria-hidden className="mr-1.5 text-muted-foreground">{OP_SHOWN[row.step.op]}</span> : null}
               {row.step.text}
             </code>
-            {row.heldReason ? <span data-held-reason className="basis-full pl-0.5 text-sm font-medium text-attn-text">{row.heldReason}</span> : null}
+            {row.heldReason ? <span data-held-reason className="basis-full pl-0.5 text-sm text-foreground">{row.heldReason}</span> : null}
           </li>
         ))}
       </ol>

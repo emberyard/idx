@@ -46,7 +46,7 @@ export class UsageLedger {
       const acct = this.account(session.profileId);
       const cli = acct && ACCOUNT_KIND_INFO[acct.kind].agent === 'antigravity' ? 'agy' : session.kind;
       // Cost is never invented: a CLI that reported none stores NULL, not 0 (0 would read as "free").
-      const cost = part.costUsd > 0 ? part.costUsd : null;
+      const cost = part.costUsd !== null && part.costUsd > 0 ? part.costUsd : null;
       this.d.db.prepare(`INSERT OR IGNORE INTO usage_events
         (id, kind, ts, day, cli, origin, model, requested_model, account_id, pool, metered, in_total, cache_read, cache_write, out, reasoning, calls,
          cost_usd, cost_source, fast, effort, duration_ms, session_id, project_id, ticket_key)

@@ -16,10 +16,7 @@ export const ROLES = [
   'background', 'foreground', 'foreground-strong', 'card', 'popover', 'muted', 'muted-foreground', 'subtle-foreground', 'border', 'input', 'field-border',
   'primary', 'primary-foreground', 'secondary', 'hover', 'message', 'ring',
   'attn', 'attn-text', 'attn-surface', 'attn-border',
-  'danger', 'danger-text', 'danger-surface', 'danger-solid', 'on-danger', 'ok', 'ok-text', 'well', 'well-foreground', 'well-muted', 'well-border',
-  // Old names (aliases of the roles above, same value) that files of other lanes still read: chat/Approval.tsx, chat/NextWaiting.tsx, chat/SettingsSheet.tsx,
-  // screens/ChatV2.tsx, screens/InboxV2.tsx (waves 2 E / B, lane M). Each lane deletes its names here when its file is clean (class guard baseline).
-  'attn-needs', 'attn-needs-foreground', 'warning-surface', 'warning-border', 'warning-foreground', 'error', 'error-foreground', 'error-surface', 'error-contrast',
+  'danger', 'danger-text', 'danger-surface', 'danger-solid', 'on-danger', 'ok', 'ok-text', 'ok-surface', 'well', 'well-foreground', 'well-muted', 'well-border',
 ] as const satisfies readonly ColorRole[];
 export type Role = (typeof ROLES)[number];
 /** Token roles plus the phone's derived ones: `accent` (buttons, links, selection), `on-accent` (text on it), `accent-tint` (tinted fills), `separator` (list lines). */

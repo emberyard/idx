@@ -158,10 +158,11 @@ export function TurnEndCard({ sessionId, messageId, files, diffAvailable, source
       <header className="group/files flex h-control items-center gap-2 px-3 text-sm text-muted-foreground">
         <span data-testid="turn-end-head" className="min-w-0 truncate font-medium text-foreground">{headText}</span>
         {head === 'large' ? <span data-testid="turn-end-large" className="shrink-0 type-caption text-muted-foreground">{C.card.large}</span> : null}
-        {!unknown && !undone ? <Counts add={add} del={del} /> : null}
         <span data-testid="turn-end-actions" className="ml-auto flex shrink-0 items-center gap-2">
-          {!unknown && !undone && snaps ? (
-            <Button size="sm" variant="ghost" data-testid="turn-end-undo" data-slot="undo" disabled={working} aria-expanded={undoOpen} {...(undoTitle ? { title: undoTitle } : {})}
+          {!unknown && !undone ? <Counts add={add} del={del} /> : null}
+          {/* R2 lift 10: one Undo. Once the turn is committed the ship row's "Undo commit" is the one; before that this "Undo" discards the turn's changes. */}
+          {!unknown && !undone && snaps && !(shipState?.kind === 'committed' && shipState.sha) ? (
+            <Button size="sm" variant="quiet" data-testid="turn-end-undo" data-slot="undo" disabled={working} aria-expanded={undoOpen} {...(undoTitle ? { title: undoTitle } : {})}
               onClick={() => setUndoOpen((v) => !v)}>{C.card.discard}</Button>
           ) : null}
           {unknown ? (

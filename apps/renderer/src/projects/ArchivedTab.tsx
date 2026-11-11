@@ -58,6 +58,8 @@ export function ArchivedTabView({ data }: { data: ReturnType<typeof useArchive> 
     setPicked((p) => { const n = new Set(p); for (const e of done) n.delete(e.key); return n; });
     setBusy(false);
   };
+  // ticket 1183 r2: an empty archive is one centred message: no search box, no rule line over nothing.
+  const empty = data.status === 'ready' && all.length === 0;
   const allShownPicked = shown.length > 0 && shown.every((e) => picked.has(e.key));
   const sortBy = (key: ArchiveSortKey) => setSort((s) => (s.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: key === 'archived' ? 'desc' : 'asc' }));
 
@@ -65,7 +67,7 @@ export function ArchivedTabView({ data }: { data: ReturnType<typeof useArchive> 
     <div className="@container h-full min-h-0 w-full" data-testid="projects-archived">
       <section aria-label="Archive" data-archive-page
         className="flex h-full w-full min-h-0 flex-col gap-3 p-3">
-        <div className="flex flex-wrap items-center gap-2">
+        {empty ? null : <><div className="flex flex-wrap items-center gap-2">
           <SearchField size="sm" label="Search the archive" placeholder="Search the archive" value={query} onValueChange={setQuery} autoFocus className="min-w-0 flex-1" />
           {shown.length > 0 ? (
             <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -80,11 +82,11 @@ export function ArchivedTabView({ data }: { data: ReturnType<typeof useArchive> 
         <p className="px-1 text-xs text-muted-foreground" data-testid="projects-archive-rule">
           {idleDays > 0 ? PROJECTS_PAGE.archivedRule(idleDays) : PROJECTS_PAGE.archivedRuleOff}{' \u00b7 '}
           <TextLink data-testid="projects-archive-rule-change" onClick={() => actions.openSettings('data', { reveal: { key: 'sandboxCleanupDays' } })}>{PROJECTS_PAGE.archivedRuleChange}</TextLink>
-        </p>
+        </p></>}
         <div className="min-h-0 flex-1 overflow-auto">
           <AsyncBoundary status={data.status} error={data.error} onRetry={data.retry} errorTitle="The archive didn't load"
             isEmpty={all.length === 0} skeleton={<SkeletonList rows={3} label="Loading the archive" />}
-            empty={<EmptyState compact icon={ArchiveIcon} title="Nothing archived" description={`Archived projects, sandboxes and chats show up here. ${PRODUCT_NAME} never deletes them.`} />}>
+            empty={<EmptyState variant="page" icon={ArchiveIcon} title="Nothing archived" description={`Archived projects, sandboxes and chats show up here. ${PRODUCT_NAME} never deletes them.`} />}>
             {shown.length === 0 ? <p role="status" className="px-2 py-4 text-sm text-muted-foreground">{ACTION_COPY.noMatch('archived items', query)}</p> : (
               <Card padded={false}>
                 <div role="table" aria-label="Archived items" className={cn('grid', TABLE_RESPONSIVE)} style={{ '--archive-cols': TABLE_COLUMNS } as CSSProperties}>
