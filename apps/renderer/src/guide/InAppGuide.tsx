@@ -40,7 +40,7 @@ export function InAppGuide() {
                 </ul>
               ) : null}
               <div>
-                <Button size="xs" variant="secondary" onClick={() => openPage(topic.settings)}>{GUIDE.openSettings}</Button>
+                <Button size="sm" variant="secondary" onClick={() => openPage(topic.settings)}>{GUIDE.openSettings}</Button>
               </div>
             </section>
           ))}

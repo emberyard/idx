@@ -46,7 +46,7 @@ export function LineWhyBar({ sessionId, promptId, picked, onClose }: { sessionId
             <p className="text-muted-foreground"><span>{C.asked}: </span><span className="text-foreground">“{d.turn.prompt}”</span></p>
             {d.turn.explanation ? <p className="text-muted-foreground"><span>{C.said}: </span><span className="text-foreground">{d.turn.explanation}</span></p> : null}
             <div>
-              <Button size="xs" variant="ghost" data-testid="line-why-jump" onClick={() => void actions.revealMessage({ projectId: d.turn!.projectId, sessionId: d.turn!.sessionId, messageId: d.turn!.messageId, ts: d.turn!.ts })}>{C.jump}</Button>
+              <Button size="sm" variant="ghost" data-testid="line-why-jump" onClick={() => void actions.revealMessage({ projectId: d.turn!.projectId, sessionId: d.turn!.sessionId, messageId: d.turn!.messageId, ts: d.turn!.ts })}>{C.jump}</Button>
             </div>
           </div>
         )

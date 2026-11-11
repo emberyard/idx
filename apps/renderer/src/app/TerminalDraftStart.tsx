@@ -53,7 +53,7 @@ export function TerminalDraftStart() {
       </div>
       <p data-testid="terminal-draft-trust" className="max-w-prose text-xs text-muted-foreground">{TERMINAL_START.copy.trustNote}</p>
       {hasGemini ? <p data-testid="terminal-draft-gemini" className="max-w-prose text-xs text-muted-foreground">{GEMINI_TERMINAL_START.card}</p> : null}
-      <Button size="xs" variant="quiet" onClick={() => actions.switchDraftToChat()}>{TERMINAL_DRAFT.copy.useChat}</Button>
+      <Button size="sm" variant="quiet" onClick={() => actions.switchDraftToChat()}>{TERMINAL_DRAFT.copy.useChat}</Button>
     </div>
   );
 }

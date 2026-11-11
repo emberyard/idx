@@ -11,7 +11,7 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { usePutAwayOps } from '../store/putAway';
 import { projectLabel } from '../store/selectors';
 import { EMPTY_TERMINALS } from '../store/store';
-import { Button, Dialog, IconButton } from '../ui';
+import { Button, Dialog, IconButton, Row } from '../ui';
 import { askCloseTerminals } from './closeMany';
 import { askPutAwayFinished, useOpenNow } from './state';
 import { browserRows, chatRows, finishedChats, panelTerminals, type OpenNowRow } from './model';
@@ -48,14 +48,12 @@ function Section({ title, count, action, children, kind }: { title: string; coun
   );
 }
 
-function Row({ icon, label, age, state, onGo, onClose, closeLabel, goLabel }: { icon: React.ReactNode; label: string; age: string; state?: string | null; onGo(): void; onClose?: (() => void) | undefined; closeLabel: string; goLabel: string }) {
+function OpenRow({ icon, label, age, state, onGo, onClose, closeLabel, goLabel }: { icon: React.ReactNode; label: string; age: string; state?: string | null; onGo(): void; onClose?: (() => void) | undefined; closeLabel: string; goLabel: string }) {
   return (
-    <li className="flex items-center gap-2 rounded-md px-1 py-0.5 text-sm state-fill" data-open-now-row>
-      <span className="shrink-0 text-muted-foreground">{icon}</span>
-      <button type="button" className="min-w-0 flex-1 truncate text-left" title={label} aria-label={`${goLabel}: ${label}`} onClick={onGo}>{label}</button>
-      {state ? <span className="shrink-0 text-xs text-muted-foreground">{state}</span> : null}
-      <span className="shrink-0 text-xs text-muted-foreground" data-open-now-age>{age}</span>
-      {onClose ? <IconButton label={`${closeLabel}: ${label}`} size="xs" variant="quiet" onClick={onClose}><X /></IconButton> : <span className="size-control-xs shrink-0" aria-hidden />}
+    <li data-open-now-row>
+      <Row variant="list" size="sm" title={label} leading={icon} onClick={onGo} controlProps={{ 'aria-label': `${goLabel}: ${label}` }}
+        meta={<span className="flex items-center gap-2">{state ? <span>{state}</span> : null}<span data-open-now-age>{age}</span></span>}
+        trailing={onClose ? <IconButton label={`${closeLabel}: ${label}`} size="xs" variant="quiet" onClick={onClose}><X /></IconButton> : undefined} />
     </li>
   );
 }
@@ -64,7 +62,7 @@ function ChatRow({ r, onGo }: { r: OpenNowRow; onGo(): void }) {
   const attention = useChatAttention(r.id);
   const put = usePutAwayOps();
   const word = ATTENTION_STATE.states[attention.state].word;
-  return <Row icon={<MessageSquare className="size-icon-sm" />} label={r.label} age={ageWords(r)} state={word || null} onGo={onGo} goLabel={C.openRow}
+  return <OpenRow icon={<MessageSquare className="size-icon-sm" />} label={r.label} age={ageWords(r)} state={word || null} onGo={onGo} goLabel={C.openRow}
     closeLabel={C.putAwayRow} onClose={r.closable ? () => put.at(r.id, null) : undefined} />;
 }
 
@@ -104,16 +102,16 @@ export function OpenNowDialog() {
         {total === 0 ? <p className="text-sm text-muted-foreground">{C.empty}</p> : null}
         <Section kind="browser" title={C.sections.browser} count={browser.length}
           action={browser.length > 1 ? <Button size="sm" variant="ghost" onClick={() => closeBrowser(browser.map((r) => r.id))}>{C.closeAllIn(browser.length)}</Button> : undefined}>
-          {browser.map((r) => <Row key={r.id} icon={<Globe className="size-icon-sm" />} label={r.label} age={ageWords(r)} goLabel={C.openRow} closeLabel={C.closeRow}
+          {browser.map((r) => <OpenRow key={r.id} icon={<Globe className="size-icon-sm" />} label={r.label} age={ageWords(r)} goLabel={C.openRow} closeLabel={C.closeRow}
             onGo={() => go(() => { preload().browser.selectTab(projectId, r.id); store.setState({ rightPanel: { open: true, tab: 'browser' } }); })} onClose={() => closeBrowser([r.id])} />)}
         </Section>
         <Section kind="terminals" title={C.sections.terminals} count={panelTabs.length}
           action={panelTabs.length > 1 ? <Button size="sm" variant="ghost" onClick={() => { void askCloseTerminals(client, projectId, panelTabs.map((t) => t.id)); }}>{C.closeAllIn(panelTabs.length)}</Button> : undefined}>
-          {panelTabs.map((t, i) => <Row key={t.id} icon={<SquareTerminal className="size-icon-sm" />} label={labels[i] ?? 'Terminal'} age={C.ageNone} goLabel={C.openRow} closeLabel={C.closeRow}
+          {panelTabs.map((t, i) => <OpenRow key={t.id} icon={<SquareTerminal className="size-icon-sm" />} label={labels[i] ?? 'Terminal'} age={C.ageNone} goLabel={C.openRow} closeLabel={C.closeRow}
             onGo={() => go(() => actions.showTerminal(projectId, t.id))} onClose={() => { void askCloseTerminals(client, projectId, [t.id]); }} />)}
         </Section>
         <Section kind="servers" title={C.sections.servers} count={servers.length}>
-          {servers.map((s) => <Row key={s.url} icon={<Server className="size-icon-sm" />} label={`${hostPort(s.url)} · ${s.process}`} age={C.serverAge} goLabel={C.openRow} closeLabel={C.closeRow}
+          {servers.map((s) => <OpenRow key={s.url} icon={<Server className="size-icon-sm" />} label={`${hostPort(s.url)} · ${s.process}`} age={C.serverAge} goLabel={C.openRow} closeLabel={C.closeRow}
             onGo={() => go(() => actions.openUrlInPanel(projectId, s.url))} />)}
         </Section>
         <Section kind="chats" title={C.sections.chats} count={chats.length}

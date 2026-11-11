@@ -13,7 +13,7 @@ import { glyphFor } from '../sidebar/status';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
 import { browseProjects, type BrowserSort, type ChatRow, chatTitle, projectInfos, type ProjectInfo, projectLabel, sessionLabel, sidebarChats } from '../store/selectors';
-import { Button, IconButton, Segmented, StatusGlyph, Tooltip, Truncate, VirtualList, type VirtualListHandle, WaitingMark } from '../ui';
+import { Button, Card, Chip, IconButton, Segmented, StatusGlyph, Tooltip, Truncate, VirtualList, type VirtualListHandle, WaitingMark } from '../ui';
 import { ChatMark } from '../sidebar/marks';
 import { InlineEdit } from '../ui/InlineEdit';
 import { PlaceIcon, SandboxBadge } from '../shell/PlaceIcon';
@@ -331,15 +331,8 @@ export function ChatBrowserList({ projectId, onDone, autoFocus = false }: { proj
         onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.preventDefault(); e.stopPropagation(); setQuery(''); return; } keys.onKeyDown(e); }} autoFocus={autoFocus} count={list.length} listId={listId} activeDomId={rowId(keys.active)}
         extra={(<>
           <Segmented label="Show" value={status} onValueChange={setStatus} options={STATUS_FILTERS.map((o) => ({ value: o.id, label: o.label }))} />
-          <button type="button" aria-pressed={archived} onClick={() => setArchived(!archived)}
-            className={cn('flex h-control-xs items-center gap-1 rounded-md px-2 text-xs transition-quick', archived ? 'bg-hover text-foreground' : 'text-muted-foreground hover:text-foreground')}>
-            <Archive aria-hidden className="size-icon-sm" />{GLOSSARY.archive}
-          </button>
-          {archived ? (
-            <button type="button" onClick={() => actions.openArchive()} className="flex h-control-xs items-center rounded-md px-2 text-xs text-muted-foreground transition-quick hover:text-foreground">
-              Open the Archive page
-            </button>
-          ) : null}
+          <Chip variant="filter" size="sm" label={GLOSSARY.archive} icon={<Archive aria-hidden />} selected={archived} onClick={() => setArchived(!archived)} />
+          {archived ? <Button size="sm" variant="quiet" onClick={() => actions.openArchive()}>Open the Archive page</Button> : null}
         </>)} />
       {list.length === 0 ? (
         <p role="status" className="px-4 py-6 text-sm text-muted-foreground">
@@ -386,9 +379,9 @@ export function ChatsPage() {
           <SandboxBadge project={project} />
         </h1>
       </header>
-      <div className="flex min-h-0 flex-1 flex-col rounded-lg border border-border bg-card">
+      <Card padded={false} className="flex min-h-0 flex-1 flex-col">
         <ChatBrowserList key={projectId ?? 'quick'} projectId={projectId} onDone={() => undefined} autoFocus />
-      </div>
+      </Card>
       <footer className="flex flex-wrap items-center gap-3 px-1 text-xs text-muted-foreground">
         <span>↑↓ Move</span><span>↵ Open</span><span>{formatShortcut(keysFor('palette.bringHere'))} Bring here</span><span>{formatShortcut(keysFor('palette.openNewWindow'))} {ACTION_COPY.openNewWindow}</span>
         <span>{formatShortcut(keysFor('close.focused'))} Back</span>

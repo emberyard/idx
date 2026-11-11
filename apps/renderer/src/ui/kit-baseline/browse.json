@@ -1,8 +1,6 @@
 {
   "browse/Browser.tsx": {
-    "hand-card": 1,
     "hand-menu": 2,
-    "raw-button": 4,
-    "xs-outside-row": 2
+    "raw-button": 2
   }
 }

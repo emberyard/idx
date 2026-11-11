@@ -1,36 +1,18 @@
 {
-  "panel/BrowserAnnotate.tsx": {
-    "raw-button": 2
-  },
-  "panel/BrowserReports.tsx": {
-    "raw-button": 2,
-    "raw-input": 1,
-    "title-on-control": 1
-  },
   "panel/BrowserSideTabs.tsx": {
     "hand-tablist": 1,
-    "raw-button": 2
+    "raw-button": 1
   },
   "panel/BrowserTabPicker.tsx": {
-    "hand-card": 1,
-    "hand-dialog": 1,
-    "hand-menu": 1,
-    "own-floating": 1,
-    "raw-button": 1,
-    "raw-input": 1,
-    "title-on-control": 1,
-    "xs-outside-row": 2
+    "hand-menu": 1
   },
   "panel/FileTree.tsx": {
-    "raw-button": 2,
+    "raw-button": 1,
     "title-on-control": 1
   },
   "panel/FilesView.tsx": {
     "kit-override": 1,
     "raw-button": 1
-  },
-  "panel/LineWhy.tsx": {
-    "xs-outside-row": 1
   },
   "panel/TerminalPanel.tsx": {
     "hand-tablist": 1,

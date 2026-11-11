@@ -1,9 +1,1 @@
-{
-  "app/NewChatHero.tsx": {
-    "raw-button": 1,
-    "title-on-control": 1
-  },
-  "app/TerminalDraftStart.tsx": {
-    "xs-outside-row": 1
-  }
-}
+{}

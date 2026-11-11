@@ -78,7 +78,7 @@ export function StartFailure({ sessionId, message, kind: kindIn, surface, onRetr
       <>
         <span>{info.fixHint}</span>
         {install ? <code className="select-all rounded-md bg-muted px-2 py-1 font-mono text-foreground">{install}</code> : null}
-        {install ? <Button size="xs" variant="secondary" data-testid="start-failure-copy-install" onClick={() => void copyText(install, 'Install command')}>{C.installCopy}</Button> : null}
+        {install ? <Button size="sm" variant="secondary" data-testid="start-failure-copy-install" onClick={() => void copyText(install, 'Install command')}>{C.installCopy}</Button> : null}
         <span>{CLI_READINESS.neverAuto}</span>
       </>
     );
@@ -123,6 +123,6 @@ export function StartFailure({ sessionId, message, kind: kindIn, surface, onRetr
   return (
     <StartFailureView kind={kind} message={message} cliName={cliName} retry={{ label: C.retry, onClick: onRetry, busy: retrying }} fix={fix} fixBody={fixBody}
       switchTo={switchTo} chooseCli={chooseCli} back={back}
-      extra={sessionId ? <Button size="xs" variant="quiet" data-testid="start-failure-remove" onClick={() => actions.archiveSession(sessionId)}>{C.removeChat}</Button> : null} />
+      extra={sessionId ? <Button size="sm" variant="quiet" data-testid="start-failure-remove" onClick={() => actions.archiveSession(sessionId)}>{C.removeChat}</Button> : null} />
   );
 }

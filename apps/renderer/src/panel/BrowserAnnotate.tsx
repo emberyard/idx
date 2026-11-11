@@ -27,7 +27,7 @@ export function BrowserAnnotateBar({ a }: { a: Ann }) {
         <>
           <span className="min-w-0 flex-1 text-muted-foreground">{C.hint}</span>
           {a.comments.length > 0 ? (
-            <button type="button" className="rounded-sm px-1 text-muted-foreground transition-quick state-fill" onClick={a.toggleList}>{C.listOpen(open)}</button>
+            <Button size="sm" variant="quiet" onClick={a.toggleList}>{C.listOpen(open)}</Button>
           ) : null}
           <Button size="sm" variant="quiet" onClick={a.stop}>{C.actionOn}</Button>
         </>
@@ -64,8 +64,7 @@ export function BrowserAnnotateList({ a, onClose }: { a: Ann; onClose: () => voi
         <span className="text-muted-foreground">{C.listOpen(openOnes.length)}{done.length > 0 ? `, ${C.listResolved(done.length)}` : ''}</span>
         <div className="flex-1" />
         {done.length > 0 ? (
-          <button type="button" aria-pressed={showResolved} onClick={() => setShowResolved((v) => !v)}
-            className="rounded-sm px-1 text-muted-foreground transition-quick state-fill">{showResolved ? C.hideResolved : C.showResolved}</button>
+          <Button size="sm" variant="quiet" aria-pressed={showResolved} onClick={() => setShowResolved((v) => !v)}>{showResolved ? C.hideResolved : C.showResolved}</Button>
         ) : null}
         <Tooltip label={C.close}><IconButton label={C.close} size="xs" variant="quiet" onClick={onClose}><X /></IconButton></Tooltip>
       </div>
