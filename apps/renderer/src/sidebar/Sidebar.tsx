@@ -159,8 +159,8 @@ export function Sidebar() {
         {/* ticket 1176 (W3): one 44 px footer row: the account's usage left, the gear (and the time ledger) right. The strip under the main area is gone. */}
         <footer className="flex h-topbar min-w-0 shrink-0 items-center gap-1 px-2">
           <UsageBar place="sidebar" />
-          <span aria-hidden className="flex-1" />
-          {/* ticket 1165: Activity (limits, cost, scheduled work, time) is a place you visit: its door sits left of the gear. */}
+          {/* ticket 1165: Activity (limits, cost, scheduled work, time) is a place you visit: its door sits left of the gear. ticket 1183: the pair is pushed right with ml-auto (a flex-1 spacer split the row with the usage line and cut it short). */}
+          <span className="ml-auto flex shrink-0 items-center gap-1">
           <Tooltip label="Activity" keys={keysFor('activity.go')}>
             <IconButton label="Activity" size="sm" variant="ghost-muted" data-testid="activity-button" onClick={() => actions.openActivity()}><Gauge /></IconButton>
           </Tooltip>
@@ -169,6 +169,7 @@ export function Sidebar() {
               <Settings />
             </IconButton>
           </Tooltip>
+          </span>
           {/* ticket 1159: the keyboard icon is gone from the footer: the shortcuts overlay opens with its key (keys.guide) and from the palette (Keyboard shortcuts). */}
         </footer>
       </nav>

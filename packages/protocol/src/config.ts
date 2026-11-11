@@ -2415,7 +2415,9 @@ export const LAYOUT = {
    */
   headerPhoneLabelMinWidth: 640,
   /** ticket 1183: a sidebar chat row keeps at least this many px of its title readable; the state word, then the PR number and a quiet mode badge, yield before the title gets narrower. */
-  sidebarRowMinTitle: 112,
+  sidebarRowMinTitle: 150,
+  /** ticket 1183: below this title width (px) the Bypass badge on a chat row drops its word and keeps its red shield. */
+  sidebarRowMinTitleBypass: 96,
   /** ticket 1183: the chat header's chips yield in order as it narrows, so the title keeps its room: the check words beside the PR number go below this header width (px), the area chips below the next, every chip below `headerPhoneLabelMinWidth`. */
   headerChipWordsMinWidth: 1100,
   headerAreaChipsMinWidth: 1000,

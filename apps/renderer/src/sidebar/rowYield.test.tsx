@@ -29,9 +29,9 @@ beforeEach(() => {
 afterEach(() => { for (const s of spies.splice(0)) s.mockRestore(); vi.unstubAllGlobals(); });
 
 const pr = (): PrInfo => ({ number: 894, state: 'OPEN', url: 'https://example.test/pr/894', title: 't', branch: 'feat/x', checks: 'failing' } as unknown as PrInfo);
-function mount(title: string) {
+function mount(title: string, permissionMode: 'plan' | 'bypass' = 'plan') {
   const client = createFakeHost();
-  const session = makeSession({ id: 's1', title, status: 'done', permissionMode: 'plan', lastEventAt: Date.now(), lastActivityAt: Date.now() });
+  const session = makeSession({ id: 's1', title, status: 'done', permissionMode, lastEventAt: Date.now(), lastActivityAt: Date.now() });
   renderWithIdx(<SessionRow session={session} active={false} now={Date.now()} onSelect={() => {}} />, {
     client, state: { profiles: [makeProfile({ id: 'personal' })], sessions: { s1: session }, attention: [] },
   });
@@ -64,6 +64,22 @@ describe('IDX-1183: a sidebar row title is never covered by chips', () => {
     const r = mount('Tiny');
     expect(screen.getByTestId('row-pr')).toBeInTheDocument();
     expect(r).not.toHaveAttribute('data-chips-yielded');
+  });
+});
+
+describe('IDX-1183: the Bypass badge is the last to give', () => {
+  it('with room it keeps its word; squeezed below the bare minimum it keeps the red shield and drops the word, so the title is never empty', () => {
+    widths.titleBox = LAYOUT.sidebarRowMinTitleBypass + 30; widths.titleText = 400;
+    let r = mount('A very long title that would not fit even without any chip at all', 'bypass');
+    expect(r.querySelector('[data-mode-badge]')).toHaveTextContent('Bypass');
+    document.body.innerHTML = '';
+    widths.titleBox = LAYOUT.sidebarRowMinTitleBypass - 30;
+    r = mount('A very long title that would not fit even without any chip at all', 'bypass');
+    const badge = r.querySelector('[data-mode-badge]')!;
+    expect(badge).toHaveAttribute('data-mode-badge', 'danger');
+    expect(badge).not.toHaveTextContent('Bypass');
+    expect(badge.querySelector('svg')).not.toBeNull();
+    expect(r).toHaveAttribute('data-yield', '3');
   });
 });
 

@@ -30,13 +30,13 @@ export function Age({ at, now, what = 'Last activity' }: { at: number; now: numb
  * chip, and red (`danger`) for Bypass on BOTH the chat row and the project row: a chat in the mode that never asks must never look like
  * any other chat. The older "never red on a chat row" rule (ticket 617 / 630) is retired. Other modes are ink; amber is never a mode.
  */
-export function ModeBadge({ info }: { info: ModeBadgeInfo }) {
+export function ModeBadge({ info, compact = false }: { info: ModeBadgeInfo; /** ticket 1183: a row too narrow for the word keeps the icon (red for Bypass) and drops the word; the word stays in the hover text. */ compact?: boolean }) {
   const Icon = modeIcon(permissionModeInfo(info.mode).icon);
   return (
     <span data-mode-badge={info.danger ? 'danger' : 'mode'} data-mode={info.mode} role="img" aria-label={info.hint} title={info.hint}
       className={cn('inline-flex h-badge shrink-0 items-center gap-0.5 rounded-sm px-1 text-xs font-medium',
         info.danger ? modeClass(info.mode, 'chip') : 'bg-sidebar-row-hover text-sidebar-muted-foreground')}>
-      <Icon aria-hidden className="hidden size-icon-status @3xs:block" />{info.label}{permissionModeInfo(info.mode).step >= 3 ? <ModeGlyph mode={info.mode} className="ml-0.5" /> : null}
+      <Icon aria-hidden className={compact ? 'size-icon-status' : 'hidden size-icon-status @3xs:block'} />{compact ? null : info.label}{!compact && permissionModeInfo(info.mode).step >= 3 ? <ModeGlyph mode={info.mode} className="ml-0.5" /> : null}
     </span>
   );
 }

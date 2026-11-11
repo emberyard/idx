@@ -165,7 +165,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   // ticket 1183: the PR number and a quiet mode badge yield after the word: a title is never covered by chips (branch and PR are in the hover text and the chat header).
   const pr = usePr(session.id, { ask: false }).pr;
   const hasChips = (pr !== null && pr !== undefined && pr.state === 'OPEN') || (mode !== null && !mode.danger && showMode);
-  const yieldLevel = useYieldLevel(rowBtn, droppable, hasChips, `${stateWord}|${titleKey(session, about)}|${pr?.number ?? 0}|${mode?.label ?? ''}`);
+  const yieldLevel = useYieldLevel(rowBtn, droppable, hasChips, mode !== null && mode.danger && showMode, `${stateWord}|${titleKey(session, about)}|${pr?.number ?? 0}|${mode?.label ?? ''}`);
   const dropWord = yieldLevel >= 1;
   if (renaming) {
     return (
@@ -203,7 +203,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const hoverText = [fullName, stateWord, smartHover, cliName, modelBit ?? '', ...meta, chipText, stoppedHint].filter(Boolean).join(' \u00b7 ');
   return (
     // ticket 1176 (overlap): the row is the button plus its trailing meta side by side (a wrapping flex row); the hover actions overlay the meta, never the button.
-    <div ref={rowBtn} className={cn('group relative flex flex-wrap items-start rounded-md transition-quick', DROP_LINE, active ? 'bg-sidebar-row-active shadow-none' : 'state-fill')} data-menu-open={menuOpen || undefined} data-chat-row={session.id} data-chips-yielded={yieldLevel >= 2 || undefined} title={yieldLevel >= 2 && chipText ? chipText : undefined} {...target}>
+    <div ref={rowBtn} className={cn('group relative flex flex-wrap items-start rounded-md transition-quick', DROP_LINE, active ? 'bg-sidebar-row-active shadow-none' : 'state-fill')} data-menu-open={menuOpen || undefined} data-chat-row={session.id} data-chips-yielded={yieldLevel >= 2 || undefined} data-yield={yieldLevel || undefined} title={yieldLevel >= 2 && chipText ? chipText : undefined} {...target}>
       <button
         type="button"
         aria-current={active || undefined}
@@ -254,7 +254,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
           className={cn(TRAIL, 'transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0')}>
           {slim ? null : <ObserverMark sessionId={session.id} now={now} />}
           {slim || yieldLevel >= 2 ? null : <span data-row-chip className="inline-flex"><PrMeta sessionId={session.id} /></span>}
-          {mode && showMode && (mode.danger || yieldLevel < 2) ? <span data-row-chip={mode.danger ? undefined : ''} className="inline-flex"><ModeBadge info={mode} /></span> : null}
+          {mode && showMode && (mode.danger || yieldLevel < 2) ? <span data-row-chip={mode.danger ? undefined : ''} className="inline-flex"><ModeBadge info={mode} compact={mode.danger && yieldLevel >= 3} /></span> : null}
           {/* ticket 609: one place for the CLI mark on every row: in the trail, right before the time. */}
           <CliMark session={session} />
           {session.pinned ? <Pin aria-label="Pinned" role="img" className="size-icon-status"><title>Pinned</title></Pin> : null}
@@ -280,16 +280,16 @@ const titleKey = (s: Session, about: string): string => `${s.title}|${about}|${s
 /**
  * ticket 1183 (was ticket 1159, the state word alone): which row parts yield so the title is never covered. 0 = everything shows; 1 = the state word
  * (Working, Failed, Done) is gone; 2 = the PR number and a quiet mode badge are gone too. The lowest level wins at which the whole title fits, or at
- * least `LAYOUT.sidebarRowMinTitle` px of it stay readable. Measured on the row, re-checked when it resizes. Without a layout (tests) it stays 0.
+ * least `LAYOUT.sidebarRowMinTitle` px of it stay readable (3 = the Bypass badge keeps its red shield and drops its word, below `sidebarRowMinTitleBypass`). Measured on the row, re-checked when it resizes. Without a layout (tests) it stays 0.
  */
-function useYieldLevel(row: RefObject<HTMLElement | null>, droppable: boolean, hasChips: boolean, key: string): 0 | 1 | 2 {
-  const [level, setLevel] = useState<0 | 1 | 2>(0);
+function useYieldLevel(row: RefObject<HTMLElement | null>, droppable: boolean, hasChips: boolean, hasDanger: boolean, key: string): 0 | 1 | 2 | 3 {
+  const [level, setLevel] = useState<0 | 1 | 2 | 3>(0);
   const widths = useRef({ word: 0, chips: 0 });
-  const now = useRef<0 | 1 | 2>(0);
+  const now = useRef<0 | 1 | 2 | 3>(0);
   now.current = level;
   useLayoutEffect(() => {
     const el = row.current;
-    if (!el || (!droppable && !hasChips)) { setLevel(0); return; }
+    if (!el || (!droppable && !hasChips && !hasDanger)) { setLevel(0); return; }
     const check = () => {
       const title = el.querySelector<HTMLElement>('[data-row-title]');
       if (!title || title.clientWidth === 0) return;
@@ -300,7 +300,9 @@ function useYieldLevel(row: RefObject<HTMLElement | null>, droppable: boolean, h
       const freed = (l: number): number => (l >= 1 && droppable ? widths.current.word : 0) + (l >= 2 && hasChips ? widths.current.chips : 0);
       const room = (l: number): number => title.clientWidth + freed(l) - freed(now.current);
       const need = Math.min(title.scrollWidth, LAYOUT.sidebarRowMinTitle);
-      const pick: 0 | 1 | 2 = ([0, 1, 2] as const).find((l) => room(l) >= need) ?? 2;
+      const base: 0 | 1 | 2 = ([0, 1, 2] as const).find((l) => room(l) >= need) ?? 2;
+      // The Bypass badge is the last to give: below the bare minimum it keeps its red shield and drops its word.
+      const pick: 0 | 1 | 2 | 3 = base === 2 && room(2) < Math.min(title.scrollWidth, LAYOUT.sidebarRowMinTitleBypass) ? 3 : base;
       setLevel(pick);
     };
     check();
@@ -310,6 +312,6 @@ function useYieldLevel(row: RefObject<HTMLElement | null>, droppable: boolean, h
     const t = el.querySelector('[data-row-title]');
     if (t) ro.observe(t);
     return () => ro.disconnect();
-  }, [row, droppable, hasChips, key]);
+  }, [row, droppable, hasChips, hasDanger, key]);
   return level;
 }
