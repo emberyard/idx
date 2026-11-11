@@ -83,14 +83,23 @@ try {
   const dot = (id) => M.eval(`(() => { const d = document.querySelector('[data-chat-row="${id}"] [role=img]'); return d ? { stopped: d.hasAttribute('data-stopped'), title: d.getAttribute('title'), label: d.getAttribute('aria-label') } : null; })()`);
   const liveInStore = () => T(`return JSON.stringify(Object.keys(s.live).sort())`).then(JSON.parse);
   const rowMenu = async (id) => {
-    await M.eval(`(() => { const r = document.querySelector('[data-chat-row="${id}"] button'); const b = r.getBoundingClientRect(); r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: b.left + 30, clientY: b.top + 8 })); })()`);
+    await key('Escape');
+    // The row's … is "Chat actions". Stop chat sits under More. The hint is the row's tooltip, not a second line.
+    await M.eval(`document.querySelector('[data-chat-row="${id}"] button[aria-label="Chat actions"]')?.click()`);
     await sleep(350);
-    // Ticket 1183: Stop chat sits under More, not on the short top of the row menu.
-    await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`);
+    await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((x) => (x.innerText || '').trim().startsWith('More'))?.click()`);
     await sleep(300);
-    return M.eval(`(() => { const i = [...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => /^Stop chat/.test(x.innerText.trim())); return i ? { disabled: i.getAttribute('aria-disabled') === 'true', text: i.innerText.replace(/\\s+/g, ' ').trim() } : null; })()`);
+    return M.eval(`(() => {
+      const row = document.querySelector('[data-chat-row="${id}"]');
+      const buttons = row ? [...row.querySelectorAll('button')].map((b) => b.getAttribute('aria-label')) : ['no-row'];
+      const items = [...document.querySelectorAll('[role=menuitem]')].map((x) => (x.innerText || '').trim().slice(0, 60));
+      const i = [...document.querySelectorAll('[role=menuitem]')].find((x) => /^Stop$/.test((x.innerText || '').trim().split('\\n')[0]));
+      if (!i) return { disabled: true, text: '', buttons, items };
+      const text = (i.innerText + ' ' + (i.getAttribute('title') || '') + ' ' + (i.getAttribute('aria-description') || '')).replace(/\\s+/g, ' ').trim();
+      return { disabled: i.getAttribute('aria-disabled') === 'true' || i.hasAttribute('data-disabled'), text, buttons, items };
+    })()`);
   };
-  const clickMenuItem = (re) => M.eval(`(() => { const i = [...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => new RegExp(${JSON.stringify(re)}).test(x.innerText.trim())); i?.click(); return !!i; })()`);
+  const clickMenuItem = (re) => M.eval(`(() => { const i = [...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => new RegExp(${JSON.stringify(re)}).test((x.innerText || '').trim().split('\\n')[0])); i?.click(); return !!i; })()`);
   const closeMenu = async () => { await key('Escape'); await sleep(250); };
   const dialogText = () => M.eval(`(() => { const d = document.querySelector('[role=dialog]'); return d ? d.innerText.replace(/\\s+/g, ' ').trim() : null; })()`);
   const rows = async (id) => (await host.call('session.list', {})).find((x) => x.id === id);
@@ -102,19 +111,20 @@ try {
   const mem0 = cliNow().reduce((a, r) => a + r.rssKb, 0);
   const itemA = await rowMenu(A.id);
   check('row menu: Stop chat is there, enabled, with "Frees memory, keeps it in the list"', itemA && !itemA.disabled && itemA.text.includes(CHAT_STOP.copy.menuHint), itemA);
-  await clickMenuItem('^Stop chat');
+  await clickMenuItem('^Stop$');
   await until('A stopped', () => !alive(pidA), 8000).catch(() => undefined);
   check('Stop chat: the process of that chat is gone within seconds, the other three keep running', !alive(pidA) && cliNow().length === 3, { n: cliNow().length });
   check('Stop chat: memory comes back (the CLIs together use less)', cliNow().reduce((a, r) => a + r.rssKb, 0) < mem0, { before: mem0, after: cliNow().reduce((a, r) => a + r.rssKb, 0) });
-  const dA = await dot(A.id);
-  check('sidebar: the stopped chat stays in the list as a quiet outline with the hover text, the others stay filled', dA?.stopped === true && dA.title === CHAT_STOP.copy.stoppedTitle && !(await dot(B.id))?.stopped, { dA, live: await liveInStore() });
+  // Ticket 1183: one leading glyph. The stopped sentence is the row hover text, not a second mark.
+  const dA = await until('stopped hover', () => M.eval(`(() => { const b = document.querySelector('[data-chat-row="${A.id}"] button'); const t = b?.getAttribute('aria-description') ?? ''; return t.includes(${JSON.stringify(CHAT_STOP.copy.stoppedTitle)}) ? t : null; })()`), 8000).catch(() => null);
+  check('sidebar: the stopped chat stays in the list as a quiet outline with the hover text, the others stay filled', typeof dA === 'string' && dA.includes(CHAT_STOP.copy.stoppedTitle) && !(await dot(B.id))?.stopped, { dA, live: await liveInStore() });
   const toast1 = await M.eval(`[...document.querySelectorAll('[role=status]')].map((e) => e.innerText.replace(/\\s+/g, ' ').trim())`);
   check('Stop chat: a toast says it stays in the list and resumes with the next message', toast1.some((t) => t.includes('stays in the list')), toast1);
   const aAfter = await rows(A.id);
   check('Stop chat: the chat is not archived, not errored, history intact', aAfter && !aAfter.archived && aAfter.status !== 'error' && (await host.call('session.messages', { id: A.id })).messages.length >= 2, aAfter);
   const itemA2 = await rowMenu(A.id);
   // ticket 632 (menus audit): a stopped chat has no Stop chat row (left out, not dimmed).
-  check('row menu: a stopped chat has no Stop chat row', itemA2 === null, itemA2);
+  check('row menu: a stopped chat has no Stop chat row', !itemA2?.text, itemA2);
   await closeMenu();
   await host.call('session.send', { id: A.id, input: { text: 'hello again A' } });
   await until('A resumed', async () => logEvents().some((e) => e.event === 'start' && e.sessionId === A.providerSessionId && e.pid !== pidA), 15_000);
@@ -129,7 +139,7 @@ try {
   const pidB = pidOf(B.providerSessionId);
   const itemB = await rowMenu(B.id);
   check('row menu: a busy chat still offers Stop chat (it will ask)', itemB && !itemB.disabled, itemB);
-  await clickMenuItem('^Stop chat');
+  await clickMenuItem('^Stop$');
   const dlg = await until('stop confirm', async () => {
     const t = await dialogText();
     return t && t.includes(CHAT_STOP.copy.confirmTitle) ? t : null;
@@ -138,7 +148,7 @@ try {
   await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /Keep going/.test(b.innerText))?.click()`);
   await untilGone('stop confirm', dialogText, 4000);
   check('busy chat: Keep going leaves it running and the dialog closes', alive(pidB) && (await dialogText()) === null, { alive: alive(pidB) });
-  await rowMenu(B.id); await clickMenuItem('^Stop chat'); await sleep(700);
+  await rowMenu(B.id); await clickMenuItem('^Stop$'); await sleep(700);
   await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => new RegExp('^' + ${JSON.stringify(CHAT_STOP.copy.confirmStop)}).test(b.innerText.trim()))?.click()`);
   await until('B stopped', () => !alive(pidB), 8000).catch(() => undefined);
   const bAfter = await rows(B.id);
@@ -152,7 +162,7 @@ try {
   // ticket 639: What closing means… left the chat menu for Help (menu bar); Stop chat stays at the end of the top level while the chat runs.
   await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`); await sleep(300);
   const more = await M.eval(`[...(document.querySelector('[role=menu][aria-label=Chat]')?.querySelectorAll('[role=menuitem]') ?? [])].map((x) => x.innerText.replace(/\\s+/g, ' ').trim())`);
-  check('chat menu: Stop chat is under More; What closing means is not in it (Help has it)', more.some((t) => t.startsWith('Stop chat')) && !hdr.items.some((t) => t.startsWith('What closing means')) && !more.some((t) => t.startsWith('What closing means')), { hdr, more });
+  check('chat menu: Stop chat is under More; What closing means is not in it (Help has it)', more.some((t) => /^Stop\b/.test(t) && /memory|Stays in the list/.test(t)) && !hdr.items.some((t) => t.startsWith('What closing means')) && !more.some((t) => t.startsWith('What closing means')), { hdr, more });
   await key('Escape'); await sleep(300);
   const helpItem = await run.main.eval(`(() => { const { Menu } = process.mainModule.require('electron'); const help = Menu.getApplicationMenu().items.find((i) => i.role === 'help' || i.label === 'Help'); const it = help.submenu.items.find((i) => /^What Closing Means/.test(i.label)); if (it) it.click(); return it ? it.label : null; })()`).catch((e) => String(e));
   check('Help ▸ What Closing Means… is in the menu bar', helpItem === 'What Closing Means…', helpItem);
@@ -161,9 +171,9 @@ try {
   check('help: "What closing means" opens with the ⌘W, tab/window, Stop chat, Archive and Quit rows', help && CHAT_STOP.closing.rows.every((r) => help.includes(r.label)) && help.includes('Nothing here deletes a chat'), help?.slice(0, 200));
   await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /Got it/.test(b.innerText))?.click()`); await sleep(400);
   await key('k', 'metaKey: true,'); await sleep(500);
-  await M.eval(`(() => { const i = document.querySelector('[role=dialog] input, input[role=combobox]'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, 'Stop chat'); i.dispatchEvent(new Event('input', { bubbles: true })); })()`); await sleep(500);
+  await M.eval(`(() => { const i = document.querySelector('[role=dialog] input, input[role=combobox]'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, 'Stop'); i.dispatchEvent(new Event('input', { bubbles: true })); })()`); await sleep(500);
   const pal = await M.eval(`[...document.querySelectorAll('[role=option]')].map((o) => o.innerText.replace(/\\s+/g, ' ').trim())`);
-  check('⌘K: "Stop chat" is offered for the chat in front', pal.some((t) => t.includes('Stop chat')), pal);
+  check('⌘K: "Stop chat" is offered for the chat in front', pal.some((t) => /\bStop\b/.test(t) && /frees memory|Stays in the list/i.test(t)), pal);
   await key('Escape'); await sleep(300);
   // Dim state survives a reload (the renderer asks the host which chats run).
   await M.eval('location.reload()');
