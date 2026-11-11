@@ -307,8 +307,8 @@ export function ChatScreen({ id }: { id: string }) {
       ) : null}
       </div>
       {picking ? (
-        <Sheet variant="action" as="fieldset" onClose={() => setPicking(false)} data-testid="mode-picker">
-          <legend>{A.mode}</legend>
+        <Sheet variant="action" group onClose={() => setPicking(false)} aria-labelledby="mode-pick-title" data-testid="mode-picker">
+          <span className="pick-label" id="mode-pick-title">{A.mode}</span>
           {PHONE_REMOTE.modes.map((m) => (
             <RowButton key={m} variant="selectable" className={modeClass(m)} data-testid={`mode-${m}`} aria-pressed={session?.permissionMode === m} onClick={() => chooseMode(m)}>
               <ModeMark mode={m} /><small>{permissionModeInfo(m).description}</small>

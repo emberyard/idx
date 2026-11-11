@@ -14,11 +14,10 @@ export const SHEET_VARIANTS = ['action', 'confirm', 'review', 'tall'] as const;
 export type SheetVariant = (typeof SHEET_VARIANTS)[number];
 export const SHEET_SIZES = { max: 90 } as const;
 const SHEET_CLASS: Record<SheetVariant, string> = { action: 'sheet pick mode-pick', confirm: 'sheet sheet-confirm', review: 'sheet sheet-confirm sheet-high', tall: 'sheet' };
-export function Sheet({ variant = 'confirm', onClose, asks = true, serious, edge, as = 'section', className, children, ...rest }: { variant?: SheetVariant; onClose(): void; asks?: boolean; /** The red edge of the Bypass confirmation. */ serious?: boolean; /** A coloured top edge (the ship sheet's third step is amber). */ edge?: 'medium'; as?: 'section' | 'fieldset'; children: ReactNode } & Omit<HTMLAttributes<HTMLElement>, 'role' | 'onClick'>) {
-  const El = as as 'section';
+export function Sheet({ variant = 'confirm', onClose, asks = true, serious, edge, group, className, children, ...rest }: { variant?: SheetVariant; onClose(): void; asks?: boolean; /** The red edge of the Bypass confirmation. */ serious?: boolean; /** A coloured top edge (the ship sheet's third step is amber). */ edge?: 'medium'; /** `group`: a labelled group of choices (the mode picker): a section with role group; its title is the first child with `data-sheet-title`. */ group?: boolean | undefined; children: ReactNode } & Omit<HTMLAttributes<HTMLElement>, 'role' | 'onClick'>) {
   return (
     <div className="sheet-back" role="presentation" onClick={onClose} data-kit="sheet-backdrop">
-      <El {...rest} role={as === 'fieldset' ? undefined : asks ? 'alertdialog' : 'dialog'} aria-modal={as === 'fieldset' ? undefined : true} className={cx(SHEET_CLASS[variant], serious && 'card-serious', edge === 'medium' && 'sheet-medium', className)} data-kit="sheet" data-variant={variant} data-size="max" onClick={(e) => e.stopPropagation()}>{children}</El>
+      <section {...rest} role={group ? 'group' : asks ? 'alertdialog' : 'dialog'} aria-modal={group ? undefined : true} className={cx(SHEET_CLASS[variant], serious && 'card-serious', edge === 'medium' && 'sheet-medium', className)} data-kit="sheet" data-variant={variant} data-size="max" onClick={(e) => e.stopPropagation()}>{children}</section>
     </div>
   );
 }
