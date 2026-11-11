@@ -20,8 +20,8 @@ import { type ProjectRow, projectRows, sortProjectRows, workingByProject } from 
 /** One set of column classes shared by the header and every row so they line up. The widths and the container widths each column appears at are the spec's. */
 const COL = {
   status: 'flex size-icon shrink-0 items-center justify-center',
-  name: 'flex min-w-60 flex-[2] items-center gap-1.5',
-  about: 'hidden min-w-0 flex-[3] @4xl:block',
+  name: 'flex min-w-52 flex-[2] items-center gap-1.5',
+  about: 'hidden min-w-40 flex-[3] @4xl:block',
   needs: 'flex w-22 shrink-0 items-center justify-end gap-1 tabular-nums',
   working: 'hidden w-22 shrink-0 items-center justify-end gap-1 tabular-nums @lg:flex',
   chats: 'hidden w-16 shrink-0 text-right tabular-nums @lg:block',
@@ -83,8 +83,8 @@ function StateCell({ card, now, name }: { card: ProjectCard | undefined; now: nu
   );
 }
 
-function Row({ r, now, where, active, card, onHover, showWindow, onAllChats }: {
-  r: ProjectRow; now: number; where: 'here' | 'elsewhere' | null; active: boolean; card: ProjectCard | undefined; onHover(): void; showWindow: boolean; onAllChats(): void;
+function Row({ r, now, where, active, card, onHover, showWindow, showState, onAllChats }: {
+  r: ProjectRow; now: number; where: 'here' | 'elsewhere' | null; active: boolean; card: ProjectCard | undefined; onHover(): void; showWindow: boolean; showState: boolean; onAllChats(): void;
 }) {
   const actions = useActions();
   const i = r.info;
@@ -108,7 +108,7 @@ function Row({ r, now, where, active, card, onHover, showWindow, onAllChats }: {
       </span>
       <span className={cn(COL.chats, 'text-xs text-muted-foreground')}>{i.chats}</span>
       <span className={cn(COL.activity, 'text-xs text-muted-foreground')}>{formatAge(now - i.lastAt)}</span>
-      <StateCell card={card} now={now} name={name} />
+      {showState ? <StateCell card={card} now={now} name={name} /> : null}
       <span className={COL.path}><MiddlePath path={i.project.path} /></span>
       {showWindow ? <span className={cn(COL.window, 'text-xs text-muted-foreground')}>{where === 'elsewhere' ? PROJECTS_PAGE.window.elsewhere : where === 'here' ? PROJECTS_PAGE.window.here : PROJECTS_PAGE.window.closed}</span> : null}
       {/* The row's actions have a slot of their own (no column is ever drawn over): the menu is always there, Open and Pin join it on hover, focus or the selected row. */}
@@ -139,7 +139,7 @@ function NoProjectRow({ count, active, onOpen, onHover }: { count: number; activ
   );
 }
 
-function TableHeader({ showWindow }: { showWindow: boolean }) {
+function TableHeader({ showWindow, showState }: { showWindow: boolean; showState: boolean }) {
   const head = 'whitespace-nowrap text-xs font-medium text-muted-foreground';
   return (
     <div role="row" className={cn('flex items-center gap-4 border-b border-border pb-1.5 pl-4 pr-3 pt-1', head)}>
@@ -150,7 +150,7 @@ function TableHeader({ showWindow }: { showWindow: boolean }) {
       <span role="columnheader" className={cn(COL.working, 'justify-end')}>{PROJECTS_PAGE.working}</span>
       <span role="columnheader" className={COL.chats}>{PROJECTS_PAGE.columns.chats}</span>
       <span role="columnheader" className={COL.activity}>{PROJECTS_PAGE.columns.activity}</span>
-      <span role="columnheader" className={COL.state}>{PROJECTS_PAGE.statesColumn}</span>
+      {showState ? <span role="columnheader" className={COL.state}>{PROJECTS_PAGE.statesColumn}</span> : null}
       <span role="columnheader" className={COL.path}>{PROJECTS_PAGE.columns.path}</span>
       {showWindow ? <span role="columnheader" className={COL.window}>{PROJECTS_PAGE.columns.window}</span> : null}
       <span aria-hidden className={COL.actions} />
@@ -209,6 +209,8 @@ export function ProjectsTable({ onAllChats, onAdd }: { onAllChats(projectId: str
     void (mode === 'newWindow' ? actions.openProjectWindow(id) : mode === 'bringHere' ? actions.bringProjectHere(id) : actions.openChat(id));
   };
   const keys = useListKeys(items.length, handle, open);
+  // ticket 1183 r2: "Active" on every row says nothing, so the State column is there only while some project has something to say (another state, unsaved work, a suggestion).
+  const showState = list.some((r) => { const c = cards[r.info.project.id]; return c !== undefined && c.computedAt !== null && (c.state !== 'active' || c.unsaved || c.suggestArchive); });
   const firstLoad = load.status !== 'ready' && load.status !== 'error' && Object.keys(sessions).length === 0;
   return (
     <div className="@container flex min-h-0 flex-1 flex-col" data-project-browser data-projects-table>
@@ -226,13 +228,13 @@ export function ProjectsTable({ onAllChats, onAdd }: { onAllChats(projectId: str
         ) : <p role="status" className="px-4 py-6 text-sm text-muted-foreground">{ACTION_COPY.noMatch('projects', query)}</p>
       ) : (
         <div role="table" aria-label={PROJECTS_PAGE.title} className="flex min-h-0 flex-1 flex-col">
-          <TableHeader showWindow={elsewhere.size > 0} />
+          <TableHeader showWindow={elsewhere.size > 0} showState={showState} />
           <VirtualList handle={handle} items={items} rowPx={RENDERER.projects.tableRowPx} role="list" label={PROJECTS_PAGE.title} className="min-h-0 flex-1 px-1 pb-1"
             getKey={(it) => (it.kind === 'none' ? 'no-project' : it.r.info.project.id)}
             renderRow={(it, idx) => it.kind === 'none'
               ? <NoProjectRow count={noProject} active={idx === keys.active} onHover={() => keys.setActive(idx)} onOpen={() => onAllChats(null)} />
               : <Row r={it.r} now={now} card={cards[it.r.info.project.id]} active={idx === keys.active} onHover={() => keys.setActive(idx)} onAllChats={() => onAllChats(it.r.info.project.id)}
-                where={here.includes(it.r.info.project.id) ? 'here' : elsewhere.has(it.r.info.project.id) ? 'elsewhere' : null} showWindow={elsewhere.size > 0} />} />
+                where={here.includes(it.r.info.project.id) ? 'here' : elsewhere.has(it.r.info.project.id) ? 'elsewhere' : null} showWindow={elsewhere.size > 0} showState={showState} />} />
         </div>
       )}
     </div>

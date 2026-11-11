@@ -211,7 +211,7 @@ export function CostRegion({ filters, set, query, nonce, now, enabled }: { filte
       ) : (
         <>
           <div className="flex flex-col gap-1" data-testid="activity-headline">
-            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+            <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1">
               {t!.costCliUsd === null ? <span className="type-ui text-muted-foreground" data-testid="activity-headline-cost"><NotReported /></span> : <b className="type-stat tabular-nums" data-testid="activity-headline-cost">{formatUsd(t!.costCliUsd)}</b>}
               <span className="type-ui text-muted-foreground tabular-nums">· {C.turns(t!.turns, t!.chats)}</span>
               {change !== null ? <span className="type-ui tabular-nums text-muted-foreground" data-testid="activity-change">{C.vs(change)}</span> : null}
