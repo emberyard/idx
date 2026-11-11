@@ -39,8 +39,9 @@ export const WorkingRow = memo(function WorkingRow({ row, now, active, narrow, o
           <span className="flex items-center gap-3">
             {step ? <span data-testid="row-step" className="max-w-64 truncate type-meta text-muted-foreground">{step}</span> : null}
             <CliMark session={session} surface="panel" />
-            {quiet !== null ? <span data-testid="row-quiet" className="shrink-0 type-caption tabular-nums text-foreground">{C.quiet(formatAge(quiet))}</span> : null}
-            <span data-testid="row-elapsed" className="type-caption tabular-nums text-muted-foreground transition-quick group-hover/row:opacity-0 group-has-[[data-row-stop]:focus-visible]/row:opacity-0" title={row.exact ? undefined : 'Since the last activity'}>{C.elapsed(elapsed)}</span>
+            {quiet !== null ? <span data-testid="row-quiet" className="shrink-0 type-caption tabular-nums text-foreground">{C.quiet(formatAge(quiet))}</span> : (
+              <span data-testid="row-elapsed" className="type-caption tabular-nums text-muted-foreground transition-quick group-hover/row:opacity-0 group-has-[[data-row-stop]:focus-visible]/row:opacity-0" title={row.exact ? undefined : 'Since the last activity'}>{C.elapsed(elapsed)}</span>
+            )}
           </span>
         }
         trailing={

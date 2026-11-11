@@ -249,7 +249,7 @@ export function DriftBanner() {
   if (drift.length === 0) return null;
   const dismiss = (): void => usePrefs.getState().update({ permissionsDriftHidden: { ...hidden, ...Object.fromEntries(drift.map((d) => [d.id, true as const])) } });
   return (
-    <div role="status" data-perm-drift className="fixed right-3 bottom-14 z-50 flex max-w-sm flex-col gap-2 rounded-lg border border-border bg-overlay-hover p-3 text-xs text-foreground shadow-lg">
+    <div role="status" data-perm-drift className="fixed right-3 bottom-14 z-50 flex max-w-sm flex-col gap-2 rounded-lg border border-border bg-overlay-hover p-3 text-xs text-foreground shadow-menu">
       <p className="text-sm font-medium"><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{D.title(drift.length)}</p>
       <p>{D.body}</p>
       <ul className="flex flex-col gap-1">

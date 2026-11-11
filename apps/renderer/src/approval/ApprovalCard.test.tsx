@@ -456,7 +456,7 @@ describe('polish (IDX-1179)', () => {
     mouse(tid('approval-review'));
     expect(document.querySelector('[data-serious-title]')!.className).not.toMatch(/error|danger/);
     expect(document.querySelector('[data-risk-reason]')!.className).not.toMatch(/error|danger/); // IDX-1183: the reason is plain ink, the chip carries the red
-    expect(tid('approval-hold').className).toMatch(/bg-danger-solid/); // ticket 1164: the hold button is the kit's danger Button (the same solid red)
+    expect(tid('approval-hold').className).not.toMatch(/bg-danger|text-danger/); // IDX-1178: Hold is a normal button; the risk chip carries the red
     expect(document.querySelector('[data-hold-hint]')).toHaveTextContent(SERIOUS_APPROVAL.copy.holdCaption);
     expect(document.querySelector('[data-hold-hint]')).not.toHaveTextContent(SERIOUS_APPROVAL.copy.holdHint);
   });

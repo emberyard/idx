@@ -168,14 +168,15 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
   const reasonLine = permission.held
     ? <HeldLine held={permission.held} {...(variant === 'row' ? { className: 'mt-1' } : {})} />
     : reasonText ? <p data-risk-reason={permission.risk?.level} title={riskHint(permission)} className="mt-1 text-sm text-muted-foreground">{reasonText}</p> : null;
-  const askLine = <RowCommand permission={permission} command={command} showAll={showAll} onShowAll={() => setShowAll((v) => !v)} className="mt-0 min-w-0 w-full" expandable={!!reasonText || !!permission.held} />;
+  const commandClamped = !!command && (command.includes('\n') || command.replace(/\s+/g, ' ').trim().length > APPROVAL_CARD.collapsedChars / 3);
+  const askLine = <RowCommand permission={permission} command={command} showAll={showAll} onShowAll={() => setShowAll((v) => !v)} className="mt-0 min-w-0 w-full" expandable={commandClamped && (!!reasonText || !!permission.held)} />;
 
   const answerRow = state === 'undo' ? (
         <div data-testid="approval-undo-line" role="status" className={cn('flex min-w-0 items-center justify-end gap-2', compact ? 'shrink-0' : 'mt-3 w-full')}>
           <span className="min-w-0 flex-1 text-sm text-muted-foreground">{APPROVAL_FLOW.copy.allowing(flow.secondsLeft(Date.now()))}</span>
           <Button size="sm" variant="secondary" data-testid="approval-deny" className={SLOT} onClick={click('deny')}>{denyLabel}</Button>
           <Button size="sm" variant="secondary" data-testid="approval-undo" className={SLOT} onClick={flow.undo}>{APPROVAL_FLOW.copy.undo}</Button>
-          <Button size="sm" data-testid="approval-send-now" className={SLOT} onClick={guardKeyboard(armed, flow.sendNow)}>{APPROVAL_FLOW.copy.sendNow} <Kbd keys={KEYS.allow} tone="on-primary" className={hint} /></Button>
+          <Button size="sm" variant="secondary" data-testid="approval-send-now" className={SLOT} onClick={guardKeyboard(armed, flow.sendNow)}>{APPROVAL_FLOW.copy.sendNow} <Kbd keys={KEYS.allow} className={hint} /></Button>
         </div>
       ) : state === 'sent' ? (
         <p data-testid="approval-sent" role="status" className="mt-3 text-right text-sm text-muted-foreground">{sentWord(flow.decision, resuming)}</p>
@@ -232,7 +233,7 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
               {answerRow}
             </div>
           </div>
-          {showAll ? reasonLine : null}
+          {showAll || !commandClamped ? reasonLine : null}
           {reason ? (
             <ReasonBox label={`Tell ${agent} why, or what to do instead`} placeholder="e.g. Don't delete it, archive it instead" submitLabel={stopped ? STOPPED_ASK.copy.denyWhy : APPROVAL_FLOW.copy.deny}
               onSubmit={(t) => flow.press('deny', { message: denyMessage(t) })} onClose={() => { setReason(false); refocusCard(sectionRef.current); }} />

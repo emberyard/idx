@@ -4,21 +4,21 @@ import { useRef } from 'react';
 import { useHostSettings } from '../settings/row';
 import { useActionsOr } from '../store/context';
 import { Button, Dialog } from '../ui';
-import { ModeGlyph, modeClass } from '../ui/ModeGlyph';
+import { modeClass } from '../ui/ModeGlyph';
 import { modeIcon } from './modeIcons';
 
 export type BypassScope = keyof typeof DANGER_DIALOGS.bypass.scope;
 
-/** ticket 1171: the Bypass mark: its own icon, the full four bars and the word, in the one mode red. Used by the confirmation and the line above the box. */
+/** One quiet chip: the mode icon and the word. The sentence under it is unchanged. No signal bars. */
 function BypassMark() {
   const info = permissionModeInfo('bypass');
   const Icon = modeIcon(info.icon);
-  return <><Icon aria-hidden className="size-icon-sm shrink-0" /><ModeGlyph mode="bypass" /><span className="font-medium">{info.label}</span></>;
+  return <><Icon aria-hidden className="size-icon-sm shrink-0" /><span className="font-medium">{info.label}</span></>;
 }
 
 /**
- * The notice above the message box while a chat is in Bypass: a red band with the shield-alert icon, the bars and the word, then the whole sentence
- * (it wraps, it is never cut off). The box under it wears a red edge too (`data-mode="bypass"`), so the mode reads at a glance. Never only colour.
+ * The notice above the message box while a chat is in Bypass: the icon, the word, then the whole sentence
+ * (it wraps, it is never cut off). The box under it keeps the composer edge.
  */
 export function BypassLine() {
   const host = useHostSettings();
@@ -26,7 +26,7 @@ export function BypassLine() {
   const held = host.data?.approvalBypassHeld ?? BYPASS_HELD.defaultHeld;
   const sentence = bypassAsksSentence(held);
   return (
-    <p role="status" data-bypass-line className={`mb-2 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 rounded-md bg-danger-surface px-3 py-2 text-sm text-pretty ${modeClass('bypass', 'text')}`}>
+    <p role="status" data-bypass-line className={`mb-2 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 px-1 py-1 text-sm text-pretty ${modeClass('bypass', 'text')}`}>
       <span className="inline-flex items-center gap-1.5 whitespace-nowrap"><BypassMark /></span><span aria-hidden>·</span>
       <span className="min-w-0 flex-1 basis-60" data-testid="bypass-asks">{sentence}</span>
       {held.length === 0 ? (

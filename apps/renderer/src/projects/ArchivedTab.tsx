@@ -11,6 +11,7 @@ import { isSandbox, projectLabel } from '../store/selectors';
 import { AsyncBoundary, Button, Card, Check, Dialog, DialogFooter, EmptyState, IconButton, SearchField, SkeletonList, TextLink } from '../ui';
 import { DropdownMenu, type MenuEntry } from '../ui/DropdownMenu';
 import { ShowAllButton, useCappedList } from '../ui/ListControls';
+import { shortPath } from '../browse/Browser';
 import { type ArchiveEntry, type ArchiveSort, type ArchiveSortKey, DEFAULT_ARCHIVE_SORT, canDelete, matchesArchive, reasonText, sortArchive } from '../archive/entries';
 import { useArchive, useArchiveOps } from '../archive/useArchive';
 
@@ -160,7 +161,7 @@ function DeleteProjectDialog({ project, onCancel, onConfirm }: { project: Projec
   const sandbox = isSandbox(project ?? undefined);
   const D = DANGER_DIALOGS.archiveDelete;
   // The path and what stays (the folder, the chats) are the danger copy. A shorter line hid both.
-  const description = !project ? '' : sandbox ? D.deleteLost(project.path) : D.removeLost(project.path);
+  const description = !project ? '' : sandbox ? D.deleteLost(shortPath(project.path)) : D.removeLost(shortPath(project.path));
   return (
     <Dialog open={project !== null} onOpenChange={(o) => { if (!o) onCancel(); }} severity="danger" title={sandbox ? D.deleteTitle(name) : D.removeTitle(name)}
       description={description} initialFocusRef={cancel}>

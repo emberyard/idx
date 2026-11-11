@@ -429,7 +429,7 @@ function Changes({ projectId }: { projectId: string }) {
 
   const emptyFor = (): ReactElement => {
     if (noTurns && sessionId && listedOnCard) return <EmptyState variant="page" icon={FileDiff} title={C.turnNotSaved} description={C.turnNotSavedWhy} action={<Button size="sm" variant="secondary" data-testid="turn-not-saved-commit" onClick={() => setScope('commit')}>{C.scope.commit}</Button>} />;
-    if (noTurns || !sessionId) return <EmptyState variant="page" icon={FileDiff} title={C.emptyChat} description="Files the agent edits show here, turn by turn." />;
+    if (noTurns || !sessionId) return <EmptyState variant="page" icon={FileDiff} title={working && scope === 'turn' ? C.turnRunning : C.emptyChat} {...(working && scope === 'turn' ? {} : { description: 'Files the agent edits show here, turn by turn.' })} />;
     if (scope === 'commit') {
       const sub = git && git.ahead > 0 ? C.commitsNotPushed(git.ahead) : git?.branch ? C.upToDate(git.branch) : undefined;
       return <EmptyState variant="page" icon={FileDiff} title={C.nothingToCommit} {...(sub ? { description: sub } : {})} />;
@@ -464,7 +464,7 @@ function Changes({ projectId }: { projectId: string }) {
     <div ref={rootRef} data-testid="changes-view" data-state={state} data-scope={scope} data-layout={column ? 'column' : 'stacked'} data-mode={mode} data-fold-region="diff" className="flex min-h-0 flex-1 flex-col">
       <ScopeBar scope={scope} onScope={pickScope} disabled={disabled} turns={turnChoices} turnLabel={turnLabel} onTurn={(id) => setPicked(id)}
         mode={mode} splitOff={splitOff} onMode={setModeChoice} wrap={wrap} onWrap={setWrap} whitespaceHidden={ignoreWs} onWhitespace={() => setIgnoreWs((v) => !v)} menu={menu} />
-      {working && scope === 'turn' ? <p data-testid="turn-running" className="shrink-0 border-b border-border px-3 py-1 type-meta text-muted-foreground">{C.turnRunning}</p> : null}
+      {working && scope === 'turn' && state !== 'empty' ? <p data-testid="turn-running" className="shrink-0 border-b border-border px-3 py-1 type-meta text-muted-foreground">{C.turnRunning}</p> : null}
       {fellBack === sessionId && scope === 'commit' ? <p data-testid="scope-fallback-note" className="shrink-0 border-b border-border px-3 py-1 type-meta text-muted-foreground">{C.turnFellBack}</p> : null}
       {sessionId ? <ShipBar sessionId={sessionId} /> : null}
       {state === 'loading' ? (

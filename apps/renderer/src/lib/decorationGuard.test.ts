@@ -35,15 +35,12 @@ const BASELINE: Record<string, Record<string, number>> = {
   "apps/phone/src/styles.css": { "gradient used as a fill (mask fades and the checker are allowed)": 5, "backdrop blur": 6 },
   "apps/renderer/src/chat/TurnTag.tsx": { "tinted emphasis background": 1 },
   "apps/renderer/src/chat/risk.ts": { "bold or semibold decoration": 1 },
-  "apps/renderer/src/panel/BrowserSideTabs.tsx": { "inset shadow (no inner shadows)": 1 },
   "apps/renderer/src/panel/BrowserView.tsx": { "looping pulse": 1 },
   "apps/renderer/src/panel/DiffLines.tsx": { "coloured rail (accent-rail, a thick left border)": 3 },
-  "apps/renderer/src/settings/Permissions.tsx": { "Tailwind default shadow (use shadow-menu or shadow-dialog)": 1 },
   "apps/renderer/src/settings/PhoneSettings.tsx": { "uppercase or tracked label": 1 },
   "apps/renderer/src/styles.css": { "gradient used as a fill (mask fades and the checker are allowed)": 2, "inset shadow (no inner shadows)": 5, "backdrop blur": 4, "looping pulse": 2 },
   "apps/renderer/src/ui/Button.tsx": { "tinted emphasis background": 2 },
   "apps/renderer/src/ui/Kbd.tsx": { "tinted emphasis background": 1 },
-  "apps/renderer/src/ui/Segmented.tsx": { "inset shadow (no inner shadows)": 2 },
 };
 const count = (src: string, re: RegExp) => (src.match(re) ?? []).length;
 

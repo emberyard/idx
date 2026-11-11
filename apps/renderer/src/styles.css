@@ -264,8 +264,7 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
   &:focus-within { outline-color: var(--idx-input); }
   /* ticket 357: shell mode (a `!` command runs on this Mac): a firmer ring, so the mode is never missed. */
   &[data-mode='shell'], &[data-mode='shell']:focus-within { outline: calc(var(--idx-size-hairline) * 2) solid var(--idx-ring); }
-  /* ticket 1183: a chat in Bypass wears the mode's red on the box itself (and keeps it while focused), so Bypass is never just a pill. */
-  &[data-mode='bypass'], &[data-mode='bypass']:focus-within { outline: calc(var(--idx-size-hairline) * 2) solid var(--idx-danger); }
+  /* Bypass is the word on the line above the box, not a second red edge. */
 }
 @utility surface-grain {
   position: relative;

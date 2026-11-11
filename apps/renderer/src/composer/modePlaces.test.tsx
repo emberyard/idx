@@ -171,10 +171,10 @@ describe('every mode in every place (ticket 1171)', () => {
     });
   }
 
-  it('ticket 1183: a Bypass chat is unmistakable and complete: a red band with the whole sentence (never cut), and a red edge on the box itself', async () => {
+  it('ticket 1183: a Bypass chat shows the whole sentence (never cut) above the box', async () => {
     const { unmount } = renderWithIdx(<BypassLine />);
     const line = document.querySelector('[data-bypass-line]')!;
-    expect(line).toHaveClass('bg-danger-surface');
+    expect(line).not.toHaveClass('bg-danger-surface');
     expect(line.className).not.toMatch(/truncate|line-clamp|overflow-hidden|whitespace-nowrap/);
     expect(line).toHaveTextContent(MENU_DANGER.bypass);
     expect(line).not.toHaveTextContent('Asks only before');
@@ -186,18 +186,18 @@ describe('every mode in every place (ticket 1171)', () => {
     renderWithIdx(<Composer />, { client: host(), state: chat('ask') });
     expect(await screen.findByRole('form', { name: 'Composer' })).not.toHaveAttribute('data-mode');
   });
-  it('Bypass: the line above the box and the confirmation draw the same red mark (icon, bars, word)', () => {
+  it('Bypass: the line above the box and the confirmation draw the icon and the word, without signal bars', () => {
     const { unmount } = renderWithIdx(<BypassLine />);
     const line = document.querySelector('[data-bypass-line]')!;
     expectTone(line, 'bypass', 'bypass line');
     expectIcon(line, 'bypass', 'bypass line');
-    expectBars(line, 'bypass', 'bypass line');
+    expect(line.querySelector('[data-mode-bars]')).toBeNull();
     unmount();
     renderWithIdx(<BypassConfirm open scope="thisProject" onCancel={() => {}} onConfirm={() => {}} />);
     const mark = document.querySelector('[data-bypass-mark]')!;
     expectTone(mark, 'bypass', 'bypass confirm');
     expectIcon(mark, 'bypass', 'bypass confirm');
-    expectBars(mark, 'bypass', 'bypass confirm');
+    expect(mark.querySelector('[data-mode-bars]')).toBeNull();
   });
 
   it('the bars fill exactly `step` of 4 and are decoration (hidden from the accessibility tree)', () => {

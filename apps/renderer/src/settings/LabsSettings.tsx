@@ -52,6 +52,7 @@ function LabItem({ row }: { row: LabRow }) {
     <>
       <span className="block"><LabText text={row.what} /></span>
       <span className="mt-1 block">{C.writes}: {row.writes} {C.keepsData}</span>
+      <span className="mt-1 block"><TextLink onClick={() => move('limited')}>Limited to…</TextLink></span>
     </>
   );
   const below = extra?.Detail || row.state === 'limited' ? (
@@ -63,10 +64,7 @@ function LabItem({ row }: { row: LabRow }) {
   return (
     <li data-lab={row.id} data-lab-state={row.state} className="relative">
       <SettingRow label={row.name} help={labLine(row)} more={more} below={below}>
-        <span className="flex items-center gap-2">
-          <Switch aria-label={row.name} checked={row.state !== 'off'} onChange={(e) => move(e.target.checked ? 'on' : 'off')} />
-          <TextLink onClick={() => move('limited')}>Limited to…</TextLink>
-        </span>
+        <Switch aria-label={row.name} checked={row.state !== 'off'} onChange={(e) => move(e.target.checked ? 'on' : 'off')} />
       </SettingRow>
       {asking && extra?.Confirm ? <extra.Confirm row={row} next={asking} onDone={(ok) => { const next = asking; setAsking(null); if (ok) void setLab({ id: row.id, state: next }); }} /> : null}
     </li>

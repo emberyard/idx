@@ -18,6 +18,8 @@ import { Button, Dialog, DialogFooter, DropdownMenu, IconButton, type MenuEntry,
  */
 /** ticket 639: Close project is offered where the project is open in this window (the Projects page lists closed ones too). */
 const openHere = (s: { openByWindow: Record<string, string[]>; windowId: string }, id: string): boolean => (s.openByWindow[s.windowId] ?? []).includes(id);
+/** Last two folders, so a Remove dialog does not print a /private/tmp path. The full path stays on the project row. */
+const shortPath = (path: string): string => { const parts = path.split('/').filter(Boolean); return parts.length <= 2 ? path : `…/${parts.slice(-2).join('/')}`; };
 
 export function ProjectRowMenu({ project }: { project: Project }) {
   const actions = useActions();
@@ -163,7 +165,7 @@ function RemoveDialog({ project, onClose }: { project: Project; onClose: () => v
   };
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} severity="danger" title={sandbox ? D.deleteTitle(name) : D.removeTitle(name)}
-      description={sandbox ? D.deleteLost(project.path) : D.removeLost(project.path)} initialFocusRef={cancel}>
+      description={sandbox ? D.deleteLost(shortPath(project.path)) : D.removeLost(shortPath(project.path))} initialFocusRef={cancel}>
       <DialogFooter>
         <Button ref={cancel} variant="secondary" onClick={onClose}>{DANGER_DIALOGS.cancel}</Button>
         <Button variant="danger" onClick={() => void run()}>{sandbox ? D.deleteConfirm : D.removeConfirm}</Button>

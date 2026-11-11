@@ -75,9 +75,8 @@ describe('the Inbox page (IDX-1163)', () => {
     expect(within(row).getByTestId('approval-risk')).toHaveTextContent('Low risk');
     expect(row).toHaveAttribute('data-kind', 'tool');
     expect(within(row).getByTestId('approval-card')).toHaveAttribute('data-layout', 'two-line');
-    expect(row.querySelector('[data-risk-reason]')).toBeNull();
-    fireEvent.click(within(row).getByTestId('approval-show-all'));
     expect(row.querySelector('[data-risk-reason]')).toHaveTextContent('Reads files inside the project');
+    expect(within(row).queryByTestId('approval-show-all')).toBeNull();
     expect(within(row).getByTestId('approval-command')).toHaveTextContent('ls -la src');
     expect(within(row).getByTestId('approval-row-head')).not.toHaveTextContent('idx'); // IDX-1183: one project in the list, so no project name on the card
     expect(within(row).getByTestId('approval-row-head')).toHaveTextContent('Chat a');
@@ -96,9 +95,8 @@ describe('the Inbox page (IDX-1163)', () => {
     expect(within(a!).getByTestId('approval-review')).toBeInTheDocument();
     expect(within(a!).queryByTestId('approval-allow')).toBeNull();
     expect(b).toHaveAttribute('data-risk', 'high');
-    expect(b!.querySelector('[data-bypass-held]')).toBeNull();
-    fireEvent.click(within(b!).getByTestId('approval-show-all'));
     expect(b!.querySelector('[data-bypass-held]')).toHaveTextContent('it publishes');
+    expect(within(b!).queryByTestId('approval-show-all')).toBeNull();
   });
 
   it('a waiting chat whose request is not loaded shows a skeleton row, fetches it with one message, and never shows Allow before it is there', async () => {
