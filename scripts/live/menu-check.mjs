@@ -17,7 +17,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, log, rendererFor, results, sleep, until, openAllProjects, livePorts } from './lib.mjs';
+import { hostRpc, launch, log, rendererFor, results, sleep, until, openAllProjects, revealChatRow, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-menus-'));
 mkdirSync(OUT, { recursive: true });
@@ -45,7 +45,7 @@ const PAGE = `(() => {
 })()`;
 
 /** Node side: is `f` (floating) well placed against `t` (trigger) in a vw x vh window? Returns a list of problems. */
-export function judge(f, t, vw, vh, { loose = false } = {}) {
+export function judge(f, t, vw, vh, { loose = false, span = false } = {}) {
   const bad = [];
   const e = 0.75;
   if (f.l < -e || f.t < -e || f.r > vw + e || f.b > vh + e) bad.push(`outside window (${[f.l, f.t, f.r, f.b].map(Math.round)} in ${vw}x${vh})`);
@@ -57,7 +57,9 @@ export function judge(f, t, vw, vh, { loose = false } = {}) {
   if (gap > GAP_MAX) bad.push(`${Math.round(gap)}px from its trigger (${below ? 'below' : above ? 'above' : right ? 'right of' : 'left of'})`);
   if (below || above) {
     const cx = (t.l + t.r) / 2;
-    if (cx < f.l - 2 || cx > f.r + 2) bad.push(`not over its trigger horizontally (trigger centre ${Math.round(cx)}, box ${Math.round(f.l)}..${Math.round(f.r)})`);
+    const overCentre = cx >= f.l - 2 && cx <= f.r + 2;
+    const overSpan = f.r >= t.l - 2 && f.l <= t.r + 2;
+    if (span ? !overSpan : !overCentre) bad.push(`not over its trigger horizontally (trigger centre ${Math.round(cx)}, box ${Math.round(f.l)}..${Math.round(f.r)})`);
   } else {
     const cy = (t.t + t.b) / 2;
     if (cy < f.t - 2 || cy > f.b + 2) bad.push(`not beside its trigger vertically (trigger centre ${Math.round(cy)}, box ${Math.round(f.t)}..${Math.round(f.b)})`);
@@ -69,7 +71,7 @@ export function judge(f, t, vw, vh, { loose = false } = {}) {
  * Opens one thing: `ref` is a JS expression for the trigger element, `open` a JS expression (default `ref.click()`).
  * The newest floating layer's box is judged against the trigger.
  */
-async function probe(C, ctx, name, { ref, open, loose = false, expect = true, optional = false, wait = 450, shot }) {
+async function probe(C, ctx, name, { ref, open, loose = false, span = false, expect = true, optional = false, wait = 450, shot }) {
   const label = `${ctx.tag} ${name}`;
   try {
     await C.eval(PAGE);
@@ -78,16 +80,27 @@ async function probe(C, ctx, name, { ref, open, loose = false, expect = true, op
       if (!t) return { missing: true };
       t.scrollIntoView?.({ block: 'nearest' });
       const before = new Set(__mc.floats());
-      const tr = __mc.R(t);
+      let tr = __mc.R(t);
       ${open ?? 't.click();'}
       await new Promise((r) => setTimeout(r, ${wait}));
       const fl = __mc.floats().filter((e) => !before.has(e));
       const f = fl.at(-1);
+      // A composer chip's menu clears the message box ([data-float-clear]), not the chip's own edge.
+      // Horizontal alignment stays the chip; the gap is measured from that box.
+      if (f) {
+        const clear = t.closest('[data-float-clear], .composer-surface');
+        if (clear) {
+          const b = clear.getBoundingClientRect();
+          const fr = f.getBoundingClientRect();
+          if (fr.bottom <= b.top + 2) tr = { ...tr, t: b.top, b: b.top };
+          else if (fr.top >= b.bottom - 2) tr = { ...tr, t: b.bottom, b: b.bottom };
+        }
+      }
       return { t: tr, f: f ? __mc.R(f) : null, n: fl.length, vw: innerWidth, vh: innerHeight, role: f?.getAttribute('role') ?? null, label: f?.getAttribute('aria-label') ?? f?.innerText?.slice(0, 30) ?? null };
     })()`);
     if (r.missing) { if (!optional) check(`${label}: trigger exists`, false); else log('skip (not on screen at this size)', label); return null; }
     if (!r.f) { if (expect) check(`${label}: opens`, false, { trigger: r.t }); await C.eval('__mc.close()'); return null; }
-    const bad = judge(r.f, r.t, r.vw, r.vh, { loose });
+    const bad = judge(r.f, r.t, r.vw, r.vh, { loose, span });
     check(`${label}: anchored to its trigger and inside the window`, bad.length === 0, bad.length ? { problems: bad, trigger: r.t, box: r.f, role: r.role, label: r.label } : undefined);
     if (shot) await C.shot(join(OUT, `${shot}.png`));
     await C.eval('__mc.close()');
@@ -170,11 +183,7 @@ try {
   await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 2`));
   const theme = (C, t) => C.eval(`document.documentElement.dataset.theme = ${JSON.stringify(t)}`);
   const openChat = async (C, id, project) => {
-    if (!(await C.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`))) {
-      await C.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
-      await sleep(400);
-    }
-    await C.eval(`document.querySelector('[data-chat-row="${id}"] button')?.click()`);
+    await revealChatRow(C, id);
     await until('chat open', () => C.eval(`!!document.querySelector('[role=log]') && /Menu anchor chat|Beta chat|Second chat/.test(document.body.innerText)`), 8000);
     await sleep(500);
   };
@@ -199,7 +208,11 @@ try {
     check(`${ctx.tag} found menu triggers on screen`, n >= 5, { n, ...(n >= 5 ? {} : { screen: await M.eval(`document.body.innerText.slice(0, 160).replace(/\\s+/g, ' ')`) }) });
     if (size.name !== '3840x2160') await allTooltips(M, ctx);
 
-    // context menus: sidebar project row, chat row; project strip tab
+    // Under 1100px the sidebar is an icon rail; the full list opens over the page.
+    if (!(await M.eval(`(() => { const e = document.querySelector('[data-project-row]'); if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth; })()`))) {
+      await M.eval(`[...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Open sidebar')?.click()`);
+      await until('sidebar over the page', () => M.eval(`(() => { const e = document.querySelector('[data-project-row]'); if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth; })()`), 8000);
+    }
     await probe(M, ctx, 'sidebar project row (right-click)', rowContext('[data-project-row] [data-project-open]'));
     await probe(M, ctx, 'sidebar chat row (right-click)', rowContext('[data-chat-row="chat-a"] button'));
     await probe(M, ctx, 'project strip tab (right-click)', rowContext('[data-project-tab], [role=tab]'));
@@ -267,9 +280,12 @@ try {
   await sleep(500);
   await openChat(M, 'chat-a');
   // file tree row context menu
+  if ((await M.eval(`document.querySelector('button[aria-label="Toggle right panel"]')?.getAttribute('aria-pressed')`)) !== 'true') {
+    await M.eval(`document.querySelector('button[aria-label="Toggle right panel"]')?.click()`);
+  }
   await M.eval(`[...document.querySelectorAll('button, [role=tab]')].find((x) => /^files$/i.test((x.getAttribute('aria-label') || x.innerText || '').trim()))?.click()`);
-  await sleep(800);
-  await probe(M, { tag: '[panel Files]' }, 'file row (right-click)', { ...rowContext('[role=tree] [role=treeitem], [data-file-row], li button[title*="README"]'), expect: false });
+  await until('file row', () => M.eval(`!!document.querySelector('[role=tree] [role=treeitem], [data-file-row]')`), 8000);
+  await probe(M, { tag: '[panel Files]' }, 'file row (right-click)', { ...rowContext('[role=tree] [role=treeitem], [data-file-row], li button[title*="README"]'), expect: false, span: true });
 
   // ---------- project window and chat pop-out ----------
   const ids = async () => new Set((await run.main.eval('__idxWindows.list()')).map((w) => w.id));

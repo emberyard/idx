@@ -18,6 +18,7 @@ import { foldMemory } from '../store/foldMemory';
 import { useFoldRegion } from '../store/foldRegions';
 import { AsyncBoundary, Button, DropdownMenu, EmptyState, FoldAllIconButton, IconButton, Input, SkeletonList, TruncatePath, useScopeFolds } from '../ui';
 import { FileView } from '../details/FileView';
+import { useChatTimeline } from '../details/useChatItems';
 import { FileTree, filesFoldScope, SlowLoadNote, type RowMenu } from './FileTree';
 import { applyRootChanges, splitChanges } from './filesRefresh';
 import type { FileList, FsChange } from '../host/rpc';
@@ -26,6 +27,9 @@ export function FilesView({ projectId }: { projectId: string }) {
   useEditor(); // loads the installed editors, so the file menu names the right one the first time it opens
   const client = useClient();
   const root = useIdx((s) => s.projects[projectId]?.path ?? '');
+  // The Files tab is where a click opens a file now. The chat's writes still belong on that file (the Changes tab).
+  const sessionId = useIdx((s) => s.activeSessionByProject[projectId] ?? null);
+  const timeline = useChatTimeline(sessionId);
   const [version, setVersion] = useState(0);
   const [dirTicks, setDirTicks] = useState<Record<string, number>>({});
   const [overlay, setOverlay] = useState<FileList | null>(null);
@@ -270,7 +274,7 @@ export function FilesView({ projectId }: { projectId: string }) {
                   <TruncatePath path={selected} className="flex-1 type-code text-muted-foreground" />
                 </div>
               ) : null}
-              {filePopped ? <PoppedOutStub view={filePopped} /> : <div className="flex min-h-0 flex-1 flex-col overflow-auto"><FileView key={`${abs}:${previewGen}`} root={root} path={abs} /></div>}
+              {filePopped ? <PoppedOutStub view={filePopped} /> : <div className="flex min-h-0 flex-1 flex-col overflow-auto"><FileView key={`${abs}:${previewGen}`} root={root} path={abs} timeline={timeline} /></div>}
             </>
           ) : (
             <div className="flex min-h-0 flex-1 overflow-auto">

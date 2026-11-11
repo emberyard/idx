@@ -98,7 +98,7 @@ try {
     check('1. "Fix it here" is an inline model picker (a model chip on the failure screen) with one line of words', await M.eval(`!!document.querySelector('[data-testid=start-failure-fix-body] [data-picker=model]')`) && /Pick one below/.test(body), body);
     const text = await M.eval(`document.querySelector('[data-testid=start-failure]').innerText`);
     check('1. plain words: says no model to start on and never mentions a menu that is not there', /No model to start on/.test(text) && !/in the model menu first/.test(text.split('Details')[0]), text);
-    check('1. the header Chat | Terminal switch and the CLI chip are still on screen', await M.eval(`!!document.querySelector('[data-testid=start-failure-cli]') && !!document.querySelector('header[aria-label=Chat]')`));
+    check('1. a failed terminal start still offers the way back to Chat and Choose another CLI', await M.eval(`!!document.querySelector('[data-testid=start-failure-cli]') && (!!document.querySelector('[data-action=back-to-chat]') || !!document.querySelector('[data-exit=switch]') || !!document.querySelector('[aria-label="Show this chat as"]'))`));
     for (const theme of ['light', 'dark']) {
       await M.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
       await M.eval(`document.documentElement.dataset.theme = ${JSON.stringify(theme)}`);

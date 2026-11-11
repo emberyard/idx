@@ -66,12 +66,20 @@ try {
   // 1. startup sweep: a one-time notice, never silent
   const notice = await until('idle notice', async () => (await toasts()).find((t) => /idle sandbox archived/.test(t)), 15000).catch(() => null);
   check('startup: "1 idle sandbox archived" notice with View', !!notice && /View/.test(notice), notice ?? (await C.eval('document.body.innerText.slice(0, 600)')));
-  check('startup: sidebar shows Archive (1)', await until('count', () => C.eval(`!!${byText('button[data-archived-entry]', '^Archive \\(1\\)')}`), 10000).catch(() => false));
+  const archiveBadge = async (n) => {
+    await C.eval(`window.__idxTest.actions.openProjects('archived')`);
+    return until(`archive ${n}`, () => C.eval(`(() => { const t = document.querySelector('[data-testid=projects-tab-archived]'); return t && /(^|\\D)${n}(\\D|$)/.test(t.innerText) ? true : null; })()`), 8000).catch(() => false);
+  };
+  check('startup: Projects shows Archived (1)', await archiveBadge(1));
   check('notice View opens the Archive page', (await click(byText('button', '^View$'))) && !!(await until('page', () => C.eval(`!!document.querySelector('[data-archive-page]')`), 5000).catch(() => false)));
   const row = await until('archive row', async () => (await text('[data-archive-row]'))[0], 8000).catch(() => '');
   check('page: sandbox row says auto-archived: idle 14 days', /Old experiment/.test(row) && /auto-archived: idle 14 days/.test(row), row);
-  await click(byText('button', '^Back to '));
-  await until('chat view', () => C.eval(`!document.querySelector('[data-archive-page]')`), 5000);
+  // Archive is a Projects tab now. Inbox is the way back to the chat list.
+  const leaveArchive = async () => {
+    await click(`document.querySelector('[data-testid=nav-inbox]')`);
+    return until('chat view', () => C.eval(`!document.querySelector('[data-archive-page]') && !document.querySelector('[data-projects-page]')`), 8000);
+  };
+  await leaveArchive();
 
   // 2. archive a chat from its row menu
   await C.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
@@ -85,12 +93,12 @@ try {
   check('toast: Archived “Second chat” with Undo and Archive', !!toast && /Undo/.test(toast) && /Archive/.test(toast), toast);
   check('row is hidden at once', !(await chatOrder()).includes('chat-b'));
 
-  // 3. View archived -> the page lists it, with the reason
-  await click(byText('button', '^Archive$'));
-  await until('page', () => C.eval(`!!document.querySelector('[data-archive-page]')`), 5000);
-  const archived = await until('chat row', async () => (await text('[data-archive-row]')).find((t) => /Second chat/.test(t)), 8000).catch(() => null);
-  check('page lists the chat as archived by you', !!archived && /archived by you/.test(archived) && /First|alpha/.test(archived), archived);
-  check('sidebar count is 2', await until('count', () => C.eval(`!!${byText('button[data-archived-entry]', '^Archive \\(2\\)')}`), 8000).catch(() => false));
+  // 3. The toast's Archive opens the page. That flushes a chat still inside its Undo window, so the page can list it.
+  await click(byText('button, [role=button]', '^Archive$'));
+  await until('page', () => C.eval(`!!document.querySelector('[data-archive-page]')`), 8000);
+  const archived = await until('chat row', async () => (await text('[data-archive-row]')).find((t) => /Second chat/.test(t) && /archived by you/.test(t)), 15000).catch(() => null);
+  check('page lists the chat as archived by you', !!archived && /archived by you/.test(archived) && /alpha/.test(archived), archived);
+  check('Projects Archived count is 2', await archiveBadge(2));
 
   // 3b. IDX-455 layout: one-line rows that fill the pane at 5K / 1440 (IDX_ARCHIVE_SHOTS=<dir> also saves a screenshot per size)
   for (const [w, h] of [[1440, 900], [3840, 2160], [5120, 2880]]) {
@@ -108,19 +116,20 @@ try {
   // 4. Restore -> back where it was
   await click(byText('button', '^Restore Second chat$'));
   await until('row gone from page', async () => !(await text('[data-archive-row]')).some((t) => /Second chat/.test(t)), 8000);
-  await click(byText('button', '^Back to '));
-  await until('chat view', () => C.eval(`!document.querySelector('[data-archive-page]')`), 5000);
+  await leaveArchive();
   await C.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
   const after = await until('restored row', async () => { const o = (await chatOrder()).filter((id) => id.startsWith('chat-') && id !== 'chat-old'); return o.length === 3 ? o : null; }, 8000).catch(() => null);
   check('restored chat is back at its old place', JSON.stringify(after) === JSON.stringify(before), { before, after });
-  check('sidebar count back to 1', await until('count', () => C.eval(`!!${byText('button[data-archived-entry]', '^Archive \\(1\\)')}`), 8000).catch(() => false));
+  check('Projects Archived count is back to 1', await archiveBadge(1));
 
   // 5. IDX-655: delete a project with 3 chats -> the 3 chats stay in the Archive ("beta · deleted project") and restore
   const h = await hostRpc(DIR);
   await h.call('project.archive', { id: beta.id });
-  await click(byText('button[data-archived-entry]', '^Archive'));
-  await until('page', () => C.eval(`!!document.querySelector('[data-archive-page]')`), 5000);
-  await until('beta row', () => C.eval(`!!document.querySelector('[data-archive-row="project:${beta.id}"]')`), 8000);
+  // The archive list reloads when the page mounts. Leave and come back so the host's archive is on the page.
+  await leaveArchive();
+  await C.eval(`window.__idxTest.actions.openArchive()`);
+  await until('page', () => C.eval(`!!document.querySelector('[data-archive-page]')`), 8000);
+  await until('beta row', () => C.eval(`!!document.querySelector('[data-archive-row="project:${beta.id}"]')`), 15000);
   await click(`document.querySelector('[data-archive-row="project:${beta.id}"] button[aria-label^="More for"]')`);
   await until('delete item', () => C.eval(`!!${byText('[role=menuitem]', '^Delete')}`), 4000);
   await click(byText('[role=menuitem]', '^Delete'));

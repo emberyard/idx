@@ -17,7 +17,7 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until, untilGone, openProject, livePorts } from './lib.mjs';
+import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until, untilGone, openProject, revealChatRow, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-undoturn-'));
 mkdirSync(OUT, { recursive: true });
@@ -97,13 +97,13 @@ try {
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const C = await rendererFor(PORTS, first.id);
   await openProject(C, alpha.id);
-  await until('sidebar', () => C.eval(`document.querySelectorAll('[data-project-row]').length >= 1`));
-  await C.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
-  await until('chat row', () => C.eval(`!!document.querySelector('[data-chat-row="${s.id}"] button')`), 8000);
-  await C.eval(`document.querySelector('[data-chat-row="${s.id}"] button').click()`);
+  // The project in front is This project: its chats are not under a data-project-row.
+  await revealChatRow(C, s.id);
   await until('prompt rows', () => C.eval(`document.querySelectorAll('[data-prompt-id]').length === 3`), 10000);
   const q = (sel) => C.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); return e ? e.innerText.replace(/\\s+/g, ' ').trim() : null; })()`);
-  await C.eval(`document.querySelector('[data-prompt-id="${target}"] [data-testid=rewind-here]').click()`);
+  await C.eval(`document.querySelector('[data-prompt-id="${target}"] [data-testid=prompt-menu]')?.click()`);
+  await until('Restore to here', () => C.eval(`!![...document.querySelectorAll('[role=menuitem]')].find((m) => /Restore to here/.test(m.textContent || ''))`), 8000);
+  await C.eval(`[...document.querySelectorAll('[role=menuitem]')].find((m) => /Restore to here/.test(m.textContent || ''))?.click()`);
   await until('panel', () => C.eval(`!!document.querySelector('[data-testid=rewind-panel]')`), 10000);
   await until('snapshot files', () => q('[data-testid=snapshot-files]'), 15000);
   const rows = await C.eval(`[...document.querySelectorAll('[data-testid=snapshot-file]')].map((r) => ({ status: r.dataset.status, text: r.innerText.replace(/\\s+/g, ' ').trim() }))`);
@@ -138,7 +138,9 @@ try {
   await until('line why off', async () => (await why('new', 2)).kind === 'off' ? true : null, 8000).catch(() => null);
   const off = await why('new', 2);
   check('Labs Off: lineWhy answers off', off.kind === 'off', off);
-  await C.eval(`document.querySelector('[data-prompt-id="${target}"] [data-testid=rewind-here]').click()`);
+  await C.eval(`document.querySelector('[data-prompt-id="${target}"] [data-testid=prompt-menu]')?.click()`);
+  await until('Restore to here', () => C.eval(`!![...document.querySelectorAll('[role=menuitem]')].find((m) => /Restore to here/.test(m.textContent || ''))`), 8000);
+  await C.eval(`[...document.querySelectorAll('[role=menuitem]')].find((m) => /Restore to here/.test(m.textContent || ''))?.click()`);
   await until('panel body', () => C.eval(`!!document.querySelector('[data-testid=rewind-prompt]')`), 10000).catch(() => undefined);
   await untilGone('undo offer', () => C.eval(`document.querySelector('[data-testid=snapshot-section]')`));
   check('Labs Off: the panel no longer offers Undo this turn', !(await C.eval(`!!document.querySelector('[data-testid=snapshot-section]')`)));

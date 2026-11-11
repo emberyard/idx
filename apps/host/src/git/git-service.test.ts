@@ -52,9 +52,9 @@ describe('commit: refusals leave everything as it was', () => {
     const plan = await e.git.commitPlan(e.sid);
     expect(plan.token).toMatch(/^[0-9a-f]{32}$/);
     await refuses(e.git.commit({ sessionId: e.sid, paths: ['src/a.txt'], subject: 's', body: '', planToken: 'deadbeefdeadbeefdeadbeefdeadbeef' }), /not the one IDX made/);
-    // Flip the last hex digit to a different one. Appending 0 collides when the real token already ends in 0, and a real token on main is refused for the protected branch, not as a forgery.
-    const near = `${plan.token!.slice(0, -1)}${plan.token!.endsWith('0') ? '1' : '0'}`;
-    await refuses(e.git.commit({ sessionId: e.sid, paths: ['src/a.txt'], subject: 's', body: '', planToken: near }), /not the one IDX made/);
+    const last = plan.token!.slice(-1);
+    const flipped = `${plan.token!.slice(0, -1)}${last === '0' ? '1' : '0'}`;
+    await refuses(e.git.commit({ sessionId: e.sid, paths: ['src/a.txt'], subject: 's', body: '', planToken: flipped }), /not the one IDX made/);
     await refuses(e.git.commit({ sessionId: e.sid, paths: ['src/a.txt'], subject: 's', body: '', planToken: '' }), /not the one IDX made/);
     expect(snapshot()).toEqual(before);
     // Nothing the commit would run was run (the plan itself only read).

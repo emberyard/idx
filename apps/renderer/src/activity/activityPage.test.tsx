@@ -1,6 +1,6 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { LAYOUT, USAGE_ACTIVITY } from '#config';
+import { LAYOUT, USAGE_ABSENT, USAGE_ACTIVITY } from '#config';
 import type { ActivityQuery, ActivityResult, ActivityRow, ActivityTotals } from '@idx/protocol/observability';
 import type { ScheduledJob } from '@idx/protocol/scheduled';
 import { summarizeSpans } from '@idx/protocol/time-ledger';
@@ -270,6 +270,17 @@ describe('keys that live on Activity (ticket 1165, section 8)', () => {
     await user.click(await screen.findByRole('button', { name: C.time.worklog }));
     await waitFor(() => expect(document.querySelectorAll('[data-setting-key="trackerBaseUrl"]')).toHaveLength(1));
     expect(document.querySelectorAll('[data-setting-key="usageCredit"]')).toHaveLength(1);
+  });
+});
+
+describe('a CLI with no plan window', () => {
+  it('says there is no plan limit once the app has read it, and does not call that a failed check', async () => {
+    useAccountMeta.setState({ loaded: true, details: {}, usage: { gem: { accountId: 'gem', updatedAt: NOW, windows: [], check: { at: NOW, source: 'sdk-usage', basis: 'measured', ok: true } } } });
+    renderWithIdx(<ActivityPage />, { client: host(), state });
+    const line = await screen.findByTestId('activity-no-plan');
+    expect(line).toHaveTextContent('Gemini');
+    expect(line).toHaveTextContent(USAGE_ABSENT.notReported);
+    expect(line).not.toHaveTextContent(/check failed/i);
   });
 });
 

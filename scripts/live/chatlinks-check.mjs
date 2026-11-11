@@ -138,7 +138,7 @@ try {
   check('(d) click on the spaced path: it opens in the Browser panel', await opened(enc(SPACED)), await tabsMain());
   await click(sel(NOTES));
   const det = await M.eval(`({ panel: __idxTest.getState().rightPanel, item: document.querySelector('[data-testid=file-view] [data-testid=item-title]')?.innerText ?? null })`);
-  check('(c) click on notes/README.md:2: the project text file opens in Details', det.panel.tab === 'details' && det.item === 'README.md', det);
+  check('(c) click on notes/README.md:2: the project text file opens in the file viewer', det.panel.tab === 'files' && det.item === 'README.md', det);
   const webUrl = 'http://127.0.0.1:9/never.json';
   const extBefore = await run.main.eval('globalThis.__idxOpenedExternal.slice()');
   await click('[role=log] a[data-code-link][data-web-link]');

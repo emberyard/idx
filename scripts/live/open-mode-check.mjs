@@ -64,7 +64,7 @@ const claudeChats = async () => (await host.call('session.list', { includeArchiv
 const newChatIn = (id) => clickProjectNewChat(M, id);
 const listed = (name, id) => async () => (await clickButton(M, `^Expand ${name}$`)) || M.eval(`!!(document.querySelector(${JSON.stringify(`[data-this-project="${id}"]`)}) || document.querySelector(${JSON.stringify(`[data-project-row="${id}"]`)}) || document.querySelector(${JSON.stringify(`[data-new-chat-in="${id}"]`)}))`);
 const surface = async () => ((await has('[data-testid=chat-terminal]')) ? 'terminal' : (await has('textarea[aria-label=Message]')) ? 'chat' : 'none');
-const segment = (label) => M.eval(`(() => { const g = document.querySelector('[role=radiogroup][aria-label="Show this chat as"]'); const b = g && [...g.querySelectorAll('[role=radio]')].find((r) => r.innerText.trim() === ${JSON.stringify(label)}); if (b) b.click(); return !!b; })()`);
+const segment = (label) => M.eval(`(() => { const want = ${JSON.stringify(label)}; const aliases = want === 'Chat' ? ['Chat', 'Back to chat'] : want === 'Claude CLI' ? ['Claude CLI', 'Show as Claude'] : [want]; const g = document.querySelector('[role=radiogroup][aria-label="Show this chat as"]'); const b = g && [...g.querySelectorAll('[role=radio]')].find((r) => aliases.includes(r.innerText.trim())); if (b) { b.click(); return true; } const btn = [...document.querySelectorAll('button')].find((e) => aliases.includes((e.getAttribute('aria-label') || '').trim())); if (btn) { btn.click(); return true; } return false; })()`);
 const openMenuText = async () => {
   await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
   await sleep(500);
@@ -103,7 +103,16 @@ try {
   check('no history: no session yet (a draft)', (await claudeChats()).length === 0);
 
   // 2. start one in the terminal
-  check('"Start in the Claude terminal instead" is offered on the draft', await until('terminal offer', () => clickClaudeTerminalStart(M), 8000).catch(() => false));
+  const clickTerminalOffer = async () => {
+    const direct = await M.eval(`(() => { const b = [...document.querySelectorAll('button')].find((x) => (x.getAttribute('aria-label') || '').trim() === 'Start in the Claude terminal instead'); if (!b) return false; b.click(); return true; })()`);
+    if (direct) return true;
+    if ((await M.eval(`document.querySelector('button[aria-label="Toggle right panel"]')?.getAttribute('aria-pressed')`)) !== 'true') {
+      await M.eval(`document.querySelector('button[aria-label="Toggle right panel"]')?.click()`);
+    }
+    await M.eval(`[...document.querySelectorAll('[role=tab]')].find((t) => (t.getAttribute('aria-label') || t.textContent || '').includes('Terminal'))?.click()`);
+    return M.eval(`(() => { const names = ['New Claude terminal', 'New Claude chat in a terminal']; const b = [...document.querySelectorAll('button')].find((x) => names.includes((x.getAttribute('aria-label') || x.textContent || '').trim())); if (!b) return false; b.click(); return true; })()`);
+  };
+  check('"Start in the Claude terminal instead" is offered on the draft', await until('terminal offer', () => clickTerminalOffer(), 8000).catch(() => false));
   await until('terminal chat', async () => (await surface()) === 'terminal', 15000);
   const p2 = await prefs();
   check('the project remembers Terminal', p2.lastSurfaceByProject?.[alpha.id] === 'terminal', p2.lastSurfaceByProject);
@@ -207,8 +216,8 @@ try {
   check('gamma: the started chat is a Bypass chat in the host', (await claudeChats()).some((c) => c.projectId === gamma.id && c.permissionMode === 'bypass'));
   // IDX-382: the badge says it once, on the project row (the project differs from what new chats start in elsewhere); it is a title, not 'Mode: Bypass' text.
   check('gamma: the sidebar project row carries one Bypass badge', await until('row badge', () => M.eval(`!![...document.querySelectorAll('[title^=Permission]')].some((b) => /Bypass/.test(b.innerText))`), 6000).catch(() => false));
-  check('gamma: New chat is a draft that starts in Bypass, said in words, in amber', (await newChatIn(gamma.id)) && (await until('gamma draft 2', async () => (await modeChip())?.label === 'Mode: Bypass' && /Remembered from last time/.test((await modeChip())?.title ?? ''), 8000).catch(() => false)) === true && /Remembered from last time in this project/.test((await modeChip())?.title ?? '') && /Bypass is on because new chats here start/.test((await modeChip())?.title ?? ''), await modeChip());
-  check('gamma: the draft chip is amber', await M.eval(`(() => { const b = document.querySelector('button[data-picker="mode"]'); return !!b && /text-warning-foreground/.test(b.className) && !/text-error-foreground/.test(b.className); })()`));
+  check('gamma: New chat is a draft that starts in Bypass, said in words', (await newChatIn(gamma.id)) && (await until('gamma draft 2', async () => (await modeChip())?.label === 'Mode: Bypass' && /Remembered from last time/.test((await modeChip())?.title ?? ''), 8000).catch(() => false)) === true && /Remembered from last time in this project/.test((await modeChip())?.title ?? '') && /Bypass is on because new chats here start/.test((await modeChip())?.title ?? ''), await modeChip());
+  check('gamma: the draft chip is the danger colour, not the quiet grey and not amber', await M.eval(`(() => { const b = document.querySelector('button[data-picker="mode"]'); return !!b && /text-danger-text/.test(b.className) && /bg-danger-surface/.test(b.className) && !/warning|attn/.test(b.className); })()`));
   await quit();
   await open();
   await until('gamma in sidebar again', listed('gamma', gamma.id), 10000);

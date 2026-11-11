@@ -40,7 +40,7 @@ try {
   await openAllProjects(C);
   const open = async (name) => { await T(C, `s.actions.openChat(${JSON.stringify(ids[name])}); return 1`); await sleep(GAP); };
   const inRow = async () => {
-    await T(C, `s.actions.newChat(); return 1`);
+    await T(C, `s.setState({ activeProjectId: null, view: 'chat' }); s.actions.newChat(); return 1`);
     await until('In row', () => C.eval(`!!document.querySelector('[data-in-row]')`), 10000);
     await C.eval(`window.dispatchEvent(new Event('focus'))`);
     await until('in options', () => C.eval(`document.querySelectorAll('[data-in-option]').length > 1 ? true : null`), 4000);
