@@ -106,6 +106,7 @@ function Detail({ sessionId, messageId, done }: { sessionId: string; messageId: 
   const group = useRef<HTMLDivElement>(null);
   const p = plan.data;
   const options = p ? optionsOf(p) : [];
+  const unavailable = p ? [p.conversation.available ? null : p.conversation.reason, p.code.available ? null : p.code.reason].filter((r): r is string => !!r) : [];
   const mode: RewindMode | null = picked !== undefined ? picked : options.some((o) => o.mode === 'conversation' && o.reason === null) ? 'conversation' : null;
   // A layout effect: the choice is focused in the same commit that shows it (a passive effect ran a tick later, so a key press
   // or a test could land between the first paint and the focus).
@@ -162,17 +163,19 @@ function Detail({ sessionId, messageId, done }: { sessionId: string; messageId: 
       ) : (
         <>
           <div ref={group} role="radiogroup" aria-label="What to restore" className="flex flex-col gap-1">
-            {options.map((o) => (
+            {/* ticket 1183 (UX-32): only what can be done is offered; why the rest cannot is said once, below. */}
+            {options.filter((o) => o.reason === null).map((o) => (
               <button key={o.mode} type="button" role="radio" data-mode={o.mode} aria-checked={mode === o.mode} disabled={o.reason !== null}
                 tabIndex={mode === o.mode ? 0 : -1} onClick={() => setMode(o.mode)}
                 className={cn('flex flex-col items-start rounded-lg border px-3 py-2 text-left outline-none transition-quick focus-ring',
                   mode === o.mode ? 'border-ring bg-hover' : 'border-border state-fill', o.reason !== null && 'cursor-not-allowed text-muted-foreground hover:bg-transparent')}>
                 <span className="font-medium">{o.label}</span>
-                <span className="text-xs text-muted-foreground">{o.reason ?? o.detail}</span>
+                <span className="text-xs text-muted-foreground">{o.detail}</span>
               </button>
             ))}
           </div>
-          {p.code.available ? <FilePreview code={p.code} /> : <p data-testid="rewind-no-code" className="text-xs text-muted-foreground">{p.code.reason}</p>}
+          {p.code.available ? <FilePreview code={p.code} /> : null}
+          {unavailable.length > 0 ? <p data-testid="rewind-no-code" className="text-xs text-muted-foreground">{[...new Set(unavailable)].join(' ')}</p> : null}
           <p className="text-xs text-muted-foreground">{C.notTracked} {C.retention(p.retentionDays)}</p>
           <div className="flex justify-end gap-2">
             <Button size="sm" variant="secondary" onClick={done}>{C.cancel}<Kbd keys="esc" /></Button>

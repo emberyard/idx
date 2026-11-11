@@ -123,7 +123,7 @@ export function Dialog({ open, onOpenChange, title, hideTitle = false, descripti
           </h2>
           {closeLabel ? (
             <button ref={closeRef} type="button" aria-label={closeLabel} data-dialog-close onClick={() => onOpenChange(false)}
-              className="absolute right-4 top-3 flex size-control items-center justify-center rounded-control text-muted-foreground transition-quick hover:bg-overlay-hover hover:text-foreground active:bg-overlay-pressed focus-ring">
+              className="absolute right-4 top-3 flex size-control items-center justify-center rounded-md text-muted-foreground transition-quick hover:bg-overlay-hover hover:text-foreground active:bg-overlay-pressed focus-ring">
               <X aria-hidden className="size-icon" />
             </button>
           ) : null}

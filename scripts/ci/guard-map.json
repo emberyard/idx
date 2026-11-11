@@ -168,6 +168,12 @@
         "packages/adapter-codex/src/",
         "packages/adapter-gemini/src/"
       ]
+    },
+    {
+      "test": "apps/renderer/src/lib/decorationGuard.test.ts",
+      "scans": [
+        "apps/phone/src/"
+      ]
     }
   ],
   "notGuards": {

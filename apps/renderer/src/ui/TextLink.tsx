@@ -13,7 +13,7 @@ const tones: Record<TextLinkTone, string> = { muted: 'text-muted-foreground hove
 export function TextLink({ tone = 'muted', className, type = 'button', children, ...rest }: ComponentProps<'button'> & { tone?: TextLinkTone }) {
   return (
     <button type={type} data-kit="text-link" data-variant="inline" data-tone={tone} {...rest}
-      className={cn('inline cursor-pointer rounded-xs bg-transparent p-0 text-left font-[inherit] underline decoration-muted-foreground/50 underline-offset-2 transition-quick focus-ring hover:decoration-foreground disabled:pointer-events-none disabled:opacity-(--idx-effect-disabled-opacity)', tones[tone], className)}>
+      className={cn('inline cursor-pointer rounded-sm bg-transparent p-0 text-left font-[inherit] underline decoration-muted-foreground/50 underline-offset-2 transition-quick focus-ring hover:decoration-foreground disabled:pointer-events-none disabled:opacity-(--idx-effect-disabled-opacity)', tones[tone], className)}>
       {children}
     </button>
   );

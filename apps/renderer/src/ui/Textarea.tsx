@@ -17,7 +17,7 @@ export function Textarea({ variant = 'plain', className, rows = 2, ...rest }: Om
   return (
     <textarea
       rows={rows} data-kit="textarea" data-variant={variant} data-size="md"
-      className={cn('min-h-14 w-full resize-none rounded-control border px-3 py-2 transition-quick [field-sizing:content] placeholder:text-subtle-foreground focus-ring aria-invalid:border-danger-text disabled:pointer-events-none disabled:opacity-(--idx-effect-disabled-opacity)', variants[variant], className)}
+      className={cn('min-h-14 w-full resize-none rounded-md border px-3 py-2 transition-quick [field-sizing:content] placeholder:text-subtle-foreground focus-ring aria-invalid:border-danger-text disabled:pointer-events-none disabled:opacity-(--idx-effect-disabled-opacity)', variants[variant], className)}
       {...rest}
     />
   );

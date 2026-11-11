@@ -91,7 +91,7 @@ export function BranchBadge({ sessionId, className }: { sessionId: string; class
   const short = branchBadgeText({ ...badge, branch: shortBranch(badge.branch) });
   return (
     <span data-branch-badge={sessionId} data-branch={badge.branch} data-dirty={badge.dirty ? '1' : '0'} data-copy={badge.copy ? '1' : '0'}
-      title={text} className={cn('inline-flex h-badge max-w-40 shrink-0 items-center rounded-xs bg-overlay-hover px-1.5 text-xs text-muted-foreground', className)}>
+      title={text} className={cn('inline-flex h-badge max-w-40 shrink-0 items-center rounded-sm bg-overlay-hover px-1.5 text-xs text-muted-foreground', className)}>
       {/* ticket 1164 (K2): the ellipsis needs a block that truncates; the flex box around it only centres. */}
       <span className="min-w-0 truncate">{short}</span>
     </span>

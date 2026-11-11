@@ -97,7 +97,7 @@ export const CODE_SCALE = ios.codeFontScale;
 export const HIT = step * 11;
 export const BIG = pt(ios.button);
 export const RADIUS = {
-  card: pt(radius.xl), control: pt(radius.lg), button: pt(radius.xl), bubble: pt(radius['2xl']), pill: pt(radius['3xl']), code: pt(radius.code),
+  card: pt(radius.xl), control: pt(radius.lg), button: pt(radius.xl), bubble: pt(radius.xl), pill: pt(radius.xl), code: pt(radius.lg),
 } as const;
 export const HAIRLINE = pt(size.hairline);
 

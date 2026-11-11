@@ -1,0 +1,11 @@
+{
+  "headline": "Esc only closes things, Stop stops at once, and the chat and message box behave as they say.",
+  "improved": [
+    "Esc never sends a queued message and never cuts a running turn. The Stop button, the palette and the Stop Turn shortcut stop at once, with no question. Settings > Keyboard > \"Stop with a single Esc\" still lets Esc stop, but only when nothing is open and nothing is queued. Ctrl+Enter on an empty box sends the queue now.",
+    "A \"!\" starts shell mode only when you type it first. Pasted text that starts with \"!\" stays text. In a chat that has not started, Enter on a command says why under the box and offers \"Send as message\".",
+    "The \"Where this chat stands\" card belongs to its own chat and cannot show up in another one.",
+    "Files you attach show as file chips in the message you sent, not as the full path.",
+    "The Rewind panel scrolls inside the window so its buttons stay reachable, and shows only the choices that work, with the reason said once.",
+    "CLIs that are not set up are listed in their own group in the CLI menu; picking one opens its setup instead of doing nothing."
+  ]
+}

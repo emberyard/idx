@@ -47,7 +47,7 @@ export function IntelSettings() {
           return (
             <div key={p.id} data-project-id={p.id} className="border-b border-border/70 last:border-b-0">
               <SettingRow label={p.name} help={w ? (w.created ? U.writtenCreated : U.writtenAppended) : U.notWritten}>
-                {w ? <Badge tone="primary">{INTEL_POINTERS.file}</Badge> : null}
+                {w ? <Badge tone="neutral">{INTEL_POINTERS.file}</Badge> : null}
                 <Button size="sm" variant="secondary" disabled={busy} aria-label={`${U.previewButton}: ${p.name}`} onClick={() => void open(p)}>{U.previewButton}</Button>
                 {w ? (
                   <DropdownMenu label={`${p.name} menu`} align="end"

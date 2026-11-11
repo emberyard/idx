@@ -19,7 +19,7 @@ import { SnoozePicker } from '../chat/SnoozePicker';
 import { ForkToCli } from '../chat/ForkToCli';
 import { CloseProjectDialog } from '../shell/closeProjectConfirm';
 function RouteFallback() {
-  return <div role="status" aria-label="Loading" className="flex h-full items-center justify-center bg-background"><div className="h-4 w-24 animate-pulse rounded-full bg-muted" /></div>;
+  return <div role="status" aria-label="Loading" className="h-full bg-background" />;
 }
 
 const ActivityPage = lazy(() => import('../activity/ActivityPage').then((m) => ({ default: m.ActivityPage })));

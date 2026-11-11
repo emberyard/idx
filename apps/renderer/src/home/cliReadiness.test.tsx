@@ -137,11 +137,24 @@ describe('IDX-475: New chat page, one line per CLI, hidden when fine', () => {
     expect(screen.queryByTestId('cli-not-set-up')).toBeNull();
     for (const id of ['gemini', 'grok', 'cursor']) expect(screen.queryByTestId(`${id}-setup-notice`)).toBeNull();
     await user.click(screen.getByRole('button', { name: /^CLI: / }));
-    // R2-10: each CLI that is not ready carries the tag in its own row; there is no separate "Not set up: …" line.
-    expect((await screen.findAllByText(CLI_READINESS.notSetUpTag)).length).toBeGreaterThanOrEqual(2);
+    // IDX-1183: the CLIs that are not ready are one group ("Not set up") with a row each; there is no separate "Not set up: …" line.
+    expect(await screen.findByText(CLI_READINESS.notSetUpGroup)).toBeInTheDocument();
+    expect(screen.getAllByText(/cannot run yet/)).toHaveLength(3);
     expect(screen.queryByText(CLI_READINESS.notSetUp('Gemini, Grok, Cursor'))).toBeNull();
     await user.click(screen.getByRole('menuitem', { name: CLI_READINESS.setUp }));
     for (const id of ['gemini', 'grok', 'cursor']) expect(await screen.findByTestId(`${id}-setup-notice`)).toBeInTheDocument();
+  });
+
+  it('IDX-1183 UX-03: a CLI that is not ready sits in its own group and picking it opens setup; it never becomes the chat\'s CLI', async () => {
+    useCliReadiness.setState({ notSetUp: [], showCards: false });
+    const client = host({ gemini: { found: false, auth: 'none', agyFound: false, tried: [] }, grok: { found: false, auth: 'none', tried: [] }, cursor: { ...cursorOk, signedIn: false } });
+    const { user, store } = renderWithIdx(<><HomeHero /><CliPicker /></>, { client, state: { profiles, draft: { model: null, mode: 'ask' as const, profileId: 'personal' } } });
+    await waitFor(() => expect(useCliReadiness.getState().notSetUp).toEqual(['gemini', 'grok', 'cursor']));
+    await user.click(screen.getByRole('button', { name: /^CLI: / }));
+    expect(await screen.findByText(CLI_READINESS.notSetUpGroup)).toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: new RegExp(`^Gemini`) }));
+    expect(store.getState().draft.profileId).toBe('personal');
+    expect(await screen.findByTestId('gemini-setup-notice')).toBeInTheDocument();
   });
 
   it('ticket 638: the CLI the composer is on keeps its full card; a fine CLI is never listed as not set up', async () => {

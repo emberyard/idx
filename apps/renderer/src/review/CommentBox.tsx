@@ -49,7 +49,7 @@ export function CommentBox({ target }: { target: DraftTarget }) {
       <span className="type-meta text-muted-foreground">{`${target.path}, ${range}${target.side === 'old' ? ' (removed lines)' : ''}`}</span>
       <textarea ref={ref} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKeyDown} aria-label={C.commentPlaceholder} placeholder={C.commentPlaceholder}
         rows={Math.min(VIEW.draft.maxLines, Math.max(VIEW.draft.minLines, lines))}
-        className="type-ui min-h-0 w-full flex-1 resize-none rounded-control border border-input bg-input/40 px-2 py-1 text-foreground placeholder:text-subtle-foreground focus-ring" />
+        className="type-ui min-h-0 w-full flex-1 resize-none rounded-md border border-input bg-input/40 px-2 py-1 text-foreground placeholder:text-subtle-foreground focus-ring" />
       <div className="flex h-control-xs items-center justify-end gap-2">
         {asking ? (
           <>
