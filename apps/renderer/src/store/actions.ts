@@ -20,7 +20,7 @@ import { loadMessages, loadSessions, loadUntilMessage } from './hydrate';
 import { agentOf, modeForProject, pickMode, rememberMode, resolveMode, type ModeAgent } from './modes';
 import { carryOnSwitch } from './cliSwitch';
 import { type ChatSurface, rememberSurface, surfaceForProject, usePrefs, tuned } from '../theme/prefs';
-import { chatTerminalTab } from '../chat/ChatTerminal';
+import { chatTerminalTab } from '../chat/chatTerminalTab';
 import { agentChoiceOf, canStartInTerminal, terminalStartProfile, isAntigravity, profileForProject, rememberProfile, sortProfiles } from './profiles';
 import { recoverDraft, markWorking, setDraftStartFailure } from '../startfailure/failedStarts';
 import { modelStillListed, preferredModel, rememberModel } from '../composer/modelPrefs';
