@@ -12,8 +12,8 @@ import { SidebarHold, useSidebarHold, useStableOrder } from '../sidebar/stableOr
 import { type NeedsYouEntry, useNeedsYouList } from '../store/attention';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
-import { isListedProject } from '../store/selectors';
-import { CircleCheck } from 'lucide-react';
+import { isListedProject, placeOf, sessionLabel } from '../store/selectors';
+import { Check, CircleCheck, X } from 'lucide-react';
 import { Button, EmptyState, Kbd } from '../ui';
 import { formatAge } from '../lib/format';
 import { AllowAllSafeButton, useAllowAllSafe } from '../approval/AllowAllSafeButton';
@@ -116,11 +116,21 @@ function useGhosts(entries: readonly NeedsYouEntry[], column: RefObject<HTMLElem
   return ghosts;
 }
 
+/** The answered row keeps its card and its place: who asked (project, chat) and what you did, in a word with its mark. It is what the card became, not an empty box. */
 function GhostRow({ g }: { g: Ghost }) {
+  const project = useIdx((st) => st.projects[g.entry.projectId]);
+  const allowed = g.decision === 'allow';
+  const Mark = allowed ? Check : X;
   return (
     <li data-testid="inbox-row-answered" data-session={g.entry.sessionId} data-decision={g.decision} data-leaving={g.leaving || undefined} style={{ minHeight: g.height }}
-      className="row-leave flex items-center justify-center rounded-lg border border-border bg-card px-5 text-sm text-muted-foreground">
-      <span role="status">{g.decision === 'allow' ? C.allowed : C.denied}</span>
+      className="row-leave flex flex-col gap-2 rounded-lg border border-border bg-card p-4 pl-5">
+      <div className="flex min-w-0 items-center gap-2 type-meta text-muted-foreground">
+        <span className="max-w-1/3 shrink-0 truncate">{placeOf(project) || C.noProject}</span>
+        <span className="card-title min-w-0 flex-1 truncate">{sessionLabel(g.entry.session)}</span>
+      </div>
+      <p role="status" className={cn('flex items-center gap-2 text-sm font-medium', allowed ? 'text-ok-text' : 'text-muted-foreground')}>
+        <Mark aria-hidden className="size-icon-sm shrink-0" /><span>{allowed ? C.allowed : C.denied}</span>
+      </p>
     </li>
   );
 }
@@ -250,12 +260,21 @@ function CalmEmpty() {
   const kind = !hasProjects ? 'first' : front === null ? 'closed' : 'calm';
   return (
     <div data-testid="home-next" data-home-next={kind} className="min-h-0 flex-1">
-      <EmptyState variant="page" icon={CircleCheck} title={kind === 'first' ? C.calm.noProjectTitle : C.calm.title} description={kind === 'first' ? C.calm.noProjectMeaning : C.calm.meaning}
-        action={kind === 'first'
-          ? <Button data-testid="home-open-folder" onClick={() => void actions.addFolder()}>{C.calm.addProject}<Kbd keys={keysFor('project.open')} tone="on-primary" /></Button>
-          : kind === 'closed'
-            ? <Button data-testid="home-projects" onClick={() => actions.openProjects()}>{C.openProjects}</Button>
-            : <Button data-testid="home-start-chat" onClick={() => void actions.newChatInProject(front!)}>{C.calm.startChat}<Kbd keys={keysFor('chat.new')} tone="on-primary" /></Button>} />
+      <EmptyState variant="page" size="large" icon={CircleCheck} title={kind === 'first' ? C.calm.noProjectTitle : C.calm.title} description={kind === 'first' ? C.calm.noProjectMeaning : C.calm.meaning}
+        action={<>
+          {kind === 'first'
+            ? <Button data-testid="home-open-folder" onClick={() => void actions.addFolder()}>{C.calm.addProject}<Kbd keys={keysFor('project.open')} tone="on-primary" /></Button>
+            : kind === 'closed'
+              ? <Button data-testid="home-projects" onClick={() => actions.openProjects()}>{C.openProjects}</Button>
+              : <Button data-testid="home-start-chat" onClick={() => void actions.newChatInProject(front!)}>{C.calm.startChat}<Kbd keys={keysFor('chat.new')} tone="on-primary" /></Button>}
+          <ul data-testid="home-explain" className="mt-4 flex w-full flex-col gap-3 border-t border-border pt-6 text-left">
+            {C.calm.explain.map((x) => (
+              <li key={x.id} className="flex items-baseline gap-3 type-meta text-muted-foreground">
+                <span className="w-24 shrink-0 font-medium text-foreground">{x.word}</span><span className="min-w-0">{x.line}</span>
+              </li>
+            ))}
+          </ul>
+        </>} />
     </div>
   );
 }

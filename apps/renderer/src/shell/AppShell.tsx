@@ -58,7 +58,7 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
   const placement: 'dock' | 'overlay' | 'drawer' = details ? detailsPlacement(windowWidth, docked) : panelPlacement(windowWidth, docked);
   const panelWidth = placement === 'dock' ? clamp(sizes.panel ?? panelDefault, pb)
     : placement === 'drawer' ? drawerWidth(sizes.panel ?? panelDefault, windowWidth)
-    : overlayPanelWidth(sizes.panel ?? panelDefault, windowWidth - docked);
+    : overlayPanelWidth(sizes.panel ?? panelDefault, windowWidth - docked, windowWidth);
   // ticket 1181 (1b-5..7): the width snaps once; whatever moved because of it (the chat column and its box, the header's left group) slides from
   // where it was by transform, with the same duration and curve as the surface that came or went. Nothing animates a width.
   const shellColumn = useRef<HTMLDivElement>(null);

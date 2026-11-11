@@ -1,7 +1,8 @@
 import { AWAY_ANSWER } from '@idx/protocol/config-away';
-import { ShieldCheck } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
+import { cn } from '../lib/cn';
+import { useReadingWidth } from '../lib/readingWidth';
 import { useClient } from '../store/context';
 import { setGlobalTrust } from '../store/modes';
 import { useSafetyState } from '../store/safetyPrefs';
@@ -26,6 +27,7 @@ export function showAutonomousOffer(place: OfferPlace): boolean {
  */
 export function AutonomousOffer() {
   const client = useClient();
+  const width = useReadingWidth();
   const safety = useSafetyState((s) => s.state);
   const alwaysBypass = usePrefs((p) => p.alwaysBypass);
   const state = useOffer((s) => s.state);
@@ -57,13 +59,16 @@ export function AutonomousOffer() {
     setBusy(true);
     void client.call('settings.set', { autonomousOffer: 'later' }).then(() => useOffer.getState().set('done'), fail);
   };
+  // ticket 1183: a quiet line under the box, in the box's own column, not a card with a shield in the first screen a new user sees. Same words, same two answers.
   return (
-    <div data-autonomous-offer className="mx-auto my-2 flex w-full max-w-prose flex-col gap-2 rounded-lg border border-border bg-card p-3 text-xs text-foreground">
-      <p className="flex items-center gap-2 text-sm font-medium"><ShieldCheck aria-hidden className="size-icon-sm shrink-0" />{C.offerTitle}</p>
-      <p className="text-muted-foreground">{C.offerBody}</p>
-      <div className="flex justify-end gap-2">
-        <Button size="sm" variant="ghost" data-autonomous-later disabled={busy} onClick={later}>{C.offerNo}</Button>
-        <Button size="sm" variant="primary" data-autonomous-yes disabled={busy} onClick={yes}>{C.offerYes}</Button>
+    <div data-autonomous-offer className={cn('mx-auto mt-3 flex w-full items-start justify-between gap-4 px-gutter text-xs', width)}>
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <p className="text-sm font-medium text-foreground">{C.offerTitle}</p>
+        <p className="text-pretty text-muted-foreground">{C.offerBody}</p>
+      </div>
+      <div className="flex shrink-0 items-center gap-1 pt-0.5">
+        <Button size="sm" variant="ghost-muted" data-autonomous-later disabled={busy} onClick={later}>{C.offerNo}</Button>
+        <Button size="sm" variant="secondary" data-autonomous-yes disabled={busy} onClick={yes}>{C.offerYes}</Button>
       </div>
     </div>
   );

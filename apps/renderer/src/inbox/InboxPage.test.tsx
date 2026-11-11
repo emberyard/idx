@@ -255,6 +255,9 @@ describe('the Inbox page (IDX-1163)', () => {
     act(() => { store.setState((s) => ({ permissions: { ...s.permissions, a: [] }, attention: s.attention.filter((x) => x.sessionId !== 'a'), sessions: { ...s.sessions, a: { ...s.sessions.a!, status: 'working' } } })); });
     const ghost = await screen.findByTestId('inbox-row-answered');
     expect(ghost).toHaveTextContent('Allowed');
+    // ticket 1183: the answered row is the card's place with its context, not an empty box: it names the project and the chat.
+    expect(ghost).toHaveTextContent('idx');
+    expect(ghost).toHaveTextContent('Chat a');
     expect(ghost).toHaveAttribute('data-session', 'a');
     expect(screen.getAllByTestId('inbox-row')).toHaveLength(1);
     await waitFor(() => expect(screen.queryByTestId('inbox-row-answered')).toBeNull(), { timeout: HOME_PAGE.answeredLingerMs * 2 + 1500 });
