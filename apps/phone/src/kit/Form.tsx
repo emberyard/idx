@@ -35,13 +35,15 @@ export function SearchInput({ className, ...rest }: Omit<InputHTMLAttributes<HTM
 export const TEXTAREA_VARIANTS = ['plain', 'code'] as const;
 export const TEXTAREA_SIZES = { regular: 88 } as const;
 export interface TextareaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
+  /** `code` is the monospace well (a command or a path the person types). */
+  variant?: (typeof TEXTAREA_VARIANTS)[number] | undefined;
   /** The tall prompt box of New chat (`field-tall field-prompt`). */
   prompt?: boolean | undefined;
   /** The message box inside the composer, which has its own frame. */
   bare?: boolean | undefined;
 }
-export function Textarea({ prompt, bare, className, ...rest }: TextareaProps) {
-  return <textarea {...rest} className={cx(!bare && 'field', prompt && 'field-tall field-prompt', className)} data-kit="textarea" data-variant="plain" data-size="regular" />;
+export function Textarea({ variant = 'plain', prompt, bare, className, ...rest }: TextareaProps) {
+  return <textarea {...rest} className={cx(!bare && 'field', variant === 'code' && 'field-code', prompt && 'field-tall field-prompt', className)} data-kit="textarea" data-variant={variant} data-size="regular" />;
 }
 
 export const SELECT_VARIANTS = ['default'] as const;

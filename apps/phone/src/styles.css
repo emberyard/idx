@@ -705,3 +705,10 @@ a { color: inherit; text-decoration: none; }
 .check:focus-visible { outline: var(--idx-size-focus-ring) solid var(--idx-ring); outline-offset: var(--idx-size-focus-offset); }
 /* The Tabs `underline` variant: the same bar, the current tab underlined. */
 .tabbar[data-variant='underline'] .tab[aria-current='page'] { box-shadow: inset 0 calc(var(--s) * -0.5) 0 var(--idx-foreground); }
+/* IDX-1164 K4: the contract's other Textarea, Meter and Skeleton variants (no screen draws them yet; they use the same tokens as the ones that do). */
+.field-code { font-family: var(--idx-font-mono); font-size: var(--idx-ios-subhead); background: var(--idx-well); color: var(--idx-well-foreground); border-color: var(--idx-well-border); }
+.meter-ring { width: calc(var(--s) * 4); height: calc(var(--s) * 4); border-radius: var(--idx-size-phone-round); background: conic-gradient(var(--idx-foreground) var(--meter-pct, 0%), var(--idx-muted) 0); }
+.meter-steps { height: calc(var(--s) * 1.5); border-radius: var(--idx-size-phone-pill); background: repeating-linear-gradient(90deg, var(--idx-muted) 0 calc(var(--s) * 3), transparent calc(var(--s) * 3) calc(var(--s) * 3.5)); }
+.meter-row[data-state='near'] .meter-ring { background: conic-gradient(var(--idx-attn) var(--meter-pct, 0%), var(--idx-muted) 0); }
+.meter-row[data-state='reached'] .meter-ring { background: conic-gradient(var(--idx-danger) var(--meter-pct, 0%), var(--idx-muted) 0); }
+.skeleton-block { height: calc(var(--s) * 14); border-radius: var(--idx-radius-xl); background: var(--idx-muted); animation: pulse var(--idx-motion-skeleton-period) ease-in-out infinite; }

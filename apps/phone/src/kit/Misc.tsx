@@ -58,11 +58,13 @@ export function Tab({ href, current, label, name, icon, count, ...rest }: { href
 export const METER_VARIANTS = ['bar', 'ring', 'segmented'] as const;
 export const METER_SIZES = { bar: 6 } as const;
 export type MeterState = 'ok' | 'near' | 'reached';
-export function Meter({ percent, state, label, valueText, head, children, ...rest }: { percent: number; state: MeterState; label: string; valueText?: string; /** The label and value line above the bar (`MeterLine`). */ head?: ReactNode; /** What goes under the bar (when it resets). */ children?: ReactNode } & Omit<HTMLAttributes<HTMLDivElement>, 'children'>) {
+export function Meter({ percent, state, label, valueText, variant = 'bar', head, children, ...rest }: { percent: number; state: MeterState; label: string; valueText?: string; /** `bar` is the usage bar; `ring` a 16 pt ring for a tight place; `segmented` ten steps. */ variant?: (typeof METER_VARIANTS)[number]; /** The label and value line above the bar (`MeterLine`). */ head?: ReactNode; /** What goes under the bar (when it resets). */ children?: ReactNode } & Omit<HTMLAttributes<HTMLDivElement>, 'children'>) {
+  const aria = { role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': percent, 'aria-label': label, ...(valueText ? { 'aria-valuetext': valueText } : {}) } as const;
   return (
-    <div {...rest} className="meter-row" data-kit="meter" data-variant="bar" data-size="bar" data-state={state}>
+    <div {...rest} className="meter-row" data-kit="meter" data-variant={variant} data-size="bar" data-state={state}>
       {head}
-      <div className="meter" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} {...(valueText ? { 'aria-valuetext': valueText } : {})} aria-label={label}><i style={{ width: `${percent}%` }} /></div>
+      {variant === 'bar' ? <div className="meter" {...aria}><i style={{ width: `${percent}%` }} /></div>
+        : <div className={variant === 'ring' ? 'meter-ring' : 'meter-steps'} style={{ ['--meter-pct' as string]: `${percent}%` }} {...aria} />}
       {children}
     </div>
   );
@@ -90,7 +92,8 @@ export function Loader({ label }: { label?: string }) {
 
 /** Skeleton: grey placeholder blocks while the first lists load. `rows` shapes the first as the ask of a card and the others as list lines. */
 export const SKELETON_VARIANTS = ['block', 'rows'] as const;
-export function Skeleton({ rows, label, ...rest }: { rows: number; label: string } & Omit<HTMLAttributes<HTMLDivElement>, 'children'>) {
+export function Skeleton({ rows, label, variant = 'rows', ...rest }: { rows: number; label: string; /** `block` is one grey block (a card that is loading); `rows` the list. */ variant?: (typeof SKELETON_VARIANTS)[number] } & Omit<HTMLAttributes<HTMLDivElement>, 'children'>) {
+  if (variant === 'block') return <div role="status" aria-label={label} aria-busy="true" {...rest} className="skeleton-block" data-kit="skeleton" data-variant="block" />;
   return (
     <div className="skeleton" role="status" aria-label={label} data-testid="skeleton" {...rest} data-kit="skeleton" data-variant="rows" aria-busy="true">
       {Array.from({ length: rows }, (_, i) => (
