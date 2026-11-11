@@ -6,7 +6,7 @@ import { copyText } from '../lib/clipboard';
 import { useNow } from '../lib/useNow';
 import { Linkified } from '../links/Linkified';
 import { useActions } from '../store/context';
-import { FOLD_HEADER, FoldChevron, IconButton, StatusGlyph, Tooltip, useFold } from '../ui';
+import { Button, FOLD_HEADER, FoldChevron, IconButton, StatusGlyph, Tooltip, useFold } from '../ui';
 import { agentTickMs } from '../details/agentFacts';
 import { OpenChip } from '../details/OpenChip';
 import { refOfCall } from '../details/itemKinds';
@@ -67,7 +67,7 @@ export function ShellRunRow({ item, sessionId, enter }: { item: ShellItem; sessi
   return (
     <div data-shell-run data-status={part.status} data-testid="shell-run" className={cn('min-w-0', enter && 'animate-message-in')}>
       <div className="flex min-w-0 items-center gap-1">
-        <button {...fold.buttonProps} className={cn(FOLD_HEADER, 'group/step w-auto flex-1 gap-2 py-1 text-foreground hover:text-foreground')}>
+        <Button variant="quiet" size="sm" {...fold.buttonProps} className="justify-start gap-1.5 font-normal group/step flex-1 gap-2 text-foreground min-w-0">
           <FoldChevron open={fold.open} />
           <SquareTerminal aria-hidden className={cn('size-icon shrink-0', failed ? 'text-error-foreground' : 'text-muted-foreground')} />
           <span className="shrink-0 font-normal">{C.rowTitle}</span>
@@ -76,7 +76,7 @@ export function ShellRunRow({ item, sessionId, enter }: { item: ShellItem; sessi
           {running ? <span data-running className="flex shrink-0 items-center"><StatusGlyph kind="working" label="Running" /></span> : null}
           <span data-shell-state className={cn('shrink-0 text-xs', failed ? 'text-error-foreground' : 'text-muted-foreground')}>{end.word}</span>
           {end.fact ? <span data-elapsed className="shrink-0 text-xs text-muted-foreground tabular-nums">{end.fact}</span> : null}
-        </button>
+        </Button>
         {running ? (
           <Tooltip label={C.stop}>
             <IconButton label={C.stop} size="xs" variant="quiet" data-testid="shell-stop" onClick={() => void actions.stopShell(sessionId, item.id)}><Square /></IconButton>

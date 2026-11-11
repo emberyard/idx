@@ -8,6 +8,7 @@ import { useLab } from '../store/labs';
 import { PrChip } from '../ship/PrChip';
 import { setChecksOpen } from '../ship/shipStore';
 import { usePr } from '../ship/usePr';
+import { Button } from '../ui';
 
 /**
  * ticket 726 / 627 (Labs `integrations.jira-pr`): what sits beside a chat's name: the Jira ticket it was started from (a chip that opens the
@@ -50,10 +51,9 @@ export function LinkChips({ ticket, pr, checks = [], sessionId, short = true, cl
   return (
     <span data-testid="link-chips" className={cn('flex min-w-0 shrink items-center gap-1 overflow-hidden', className)}>
       {ticket ? (
-        <button type="button" data-link="ticket" disabled={!ticket.url} title={c.chipHelp(ticket.key, ticket.summary)} aria-label={c.chipHelp(ticket.key, ticket.summary)}
-          onClick={() => open(ticket.url)} className={cn(chip, 'bg-hover hover:text-foreground disabled:cursor-default')}>
+        <Button variant="quiet" size="sm" data-link="ticket" disabled={!ticket.url} title={c.chipHelp(ticket.key, ticket.summary)} aria-label={c.chipHelp(ticket.key, ticket.summary)} onClick={() => open(ticket.url)}>
           <span className="truncate">{ticket.key}</span>
-        </button>
+        </Button>
       ) : null}
       {pr ? (
         <PrChip sessionId={sessionId ?? ''} pr={pr} checks={checks} short={short}

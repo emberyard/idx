@@ -8,7 +8,7 @@ import { useEditor } from '../lib/editor';
 import { useNow } from '../lib/useNow';
 import { useActions, useIdx } from '../store/context';
 import { EMPTY_MESSAGES } from '../store/store';
-import { Button, IconButton, StopConfirm, useStopConfirm } from '../ui';
+import { Button, IconButton, Meter, StopConfirm, useStopConfirm } from '../ui';
 import { usePrefs } from '../theme/prefs';
 import { isLaunchAck } from '../details/agentFacts';
 import { useDetails } from '../details/useDetails';
@@ -117,9 +117,7 @@ function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: st
           </span>
         ) : null}
         {percent !== null ? (
-          <div role="progressbar" aria-label={title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="h-1 overflow-hidden rounded-full bg-hover">
-            <div className="h-full rounded-full bg-foreground/70" style={{ width: `${percent}%` }} />
-          </div>
+          <Meter label={title} value={percent} valueText={`${Math.round(percent)}%`} />
         ) : null}
         {stop.asking ? <StopConfirm destructive initialFocus="cancel" question={BACKGROUND_WORK.confirmJob(title, formatDuration(elapsed))} onConfirm={() => { stop.close(); void actions.stopTask(sessionId, task.taskId); }} onCancel={stop.close} /> : null}
         {(agent && task.toolUseId) || file ? (
@@ -179,9 +177,9 @@ function FinishedAgentJobs({ tasks }: { tasks: readonly TaskPart[] }) {
   const [open, setOpen] = useState(false);
   return (
     <li data-bg-finished-agents={tasks.length} className="px-2 py-1.5">
-      <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="text-left text-muted-foreground hover:text-foreground">
+      <Button variant="quiet" size="sm" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
         {LONG_CHAT.finishedAgents(tasks.length)}
-      </button>
+      </Button>
       {open ? (
         <ul className="mt-1 flex flex-col gap-0.5 pl-4 motion-safe:transition-opacity motion-safe:duration-(--idx-motion-fast) motion-reduce:transition-none">
           {tasks.map((t) => <li key={t.taskId} data-bg-job={t.taskId} className="truncate text-muted-foreground">{t.description || t.subagentType || BACKGROUND_WORK.untitled}</li>)}
@@ -233,12 +231,12 @@ export function BackgroundWork({ sessionId }: { sessionId: string }) {
   const summary = BACKGROUND_WORK.summary(jobs.length, jobs.length > 0 ? formatDuration(oldest) : null, failed.length);
   return (
     <section ref={ref} data-testid="background-work" aria-label={BACKGROUND_WORK.title} className="transcript-card min-w-0 border-border bg-card text-xs">
-      <button type="button" data-bg-header data-bg-toggle aria-expanded={open} onClick={() => setOpen((v) => !v)} className="flex w-full min-w-0 items-center gap-2 px-2 py-1.5 text-left font-normal text-muted-foreground">
+      <Button variant="quiet" size="sm" data-bg-header data-bg-toggle aria-expanded={open} onClick={() => setOpen((v) => !v)} className="w-full min-w-0 justify-start gap-2 font-normal">
         {/* ticket 630: one slow spinner per chat, in its header; lists are static. */}
         <Layers aria-hidden className="size-icon-sm shrink-0" />
         <span data-bg-summary className="min-w-0 truncate font-normal">{summary}</span>
         {failed.length > 0 ? <span data-bg-failed-count className="shrink-0 font-normal tabular-nums text-danger-text">{BACKGROUND_WORK.failedCount(failed.length)}</span> : null}
-      </button>
+      </Button>
       {open ? (
         <ul>
           {failed.map((t) => <FailedJob key={t.taskId} task={t} sessionId={sessionId} messages={messages} now={now} />)}

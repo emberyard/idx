@@ -168,11 +168,11 @@ export function RunningTray({ sessionId, open: openProp, onOpenChange, anchor: a
   return (
     <>
       {chipShown ? (
-        <button ref={chipRef} type="button" data-testid="running-badge" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}
-          aria-label={hint} title={hint} className={cn(chip, 'tabular-nums text-foreground')}>
+        <Button ref={chipRef} variant="quiet" size="sm" data-testid="running-badge" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}
+          aria-label={hint} title={hint} className="tabular-nums text-foreground">
           <Layers aria-hidden />
           <span>{TASKS_CHIP.running(running.length)}</span>
-        </button>
+        </Button>
       ) : null}
       <Popover anchor={anchor} open={open && (chipShown || anchorProp !== undefined)} onClose={() => setOpen(false)} label={TASKS_CHIP.listLabel}>
         <div className="max-h-tray-list-max overflow-y-auto">

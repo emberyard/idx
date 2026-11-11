@@ -38,11 +38,11 @@ function Row({ task, now }: { task: TaskPart; now: number }) {
   const folder = wf?.transcriptDir;
   return (
     <li data-workflow-row={task.taskId} data-workflow-state={task.status} className="min-w-0">
-      <button type="button" data-workflow-toggle aria-expanded={open} aria-label={C.expand(name)} onClick={() => setOpen((v) => !v)} className="flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-hover">
+      <Button variant="quiet" size="sm" data-workflow-toggle aria-expanded={open} aria-label={C.expand(name)} onClick={() => setOpen((v) => !v)} className="flex w-full min-w-0 items-center gap-2 text-left">
         {open ? <ChevronDown aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /> : <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />}
         <span data-workflow-name className="min-w-0 truncate text-foreground/90" title={name}>{name}</span>
         <span data-workflow-summary className="ml-auto shrink-0 tabular-nums text-muted-foreground">{workflowSummary(task, now)}</span>
-      </button>
+      </Button>
       {open ? (
         <dl data-workflow-details className="flex min-w-0 flex-col gap-1 px-2 pb-2 pl-8 text-muted-foreground">
           <div data-workflow-phases className="min-w-0">
