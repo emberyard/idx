@@ -107,14 +107,14 @@ try {
   check('after the approval is gone: back to the dot (the reply is still unread)', facts.afterAsk.tab?.rollup === 'new_reply', facts.afterAsk.tab);
 
   // 3. Reading the chat clears every mark at once.
+  // The chevron is hover-only and the fold unmounts its rows, so open the section and the project through the same actions the row uses.
   await M.eval(`(() => {
-    const sec = document.querySelector('[data-sidebar-section="other-projects"] button[aria-expanded="false"]');
-    sec?.click();
-    const p = document.querySelector('[data-project-row="${back.id}"] button[aria-expanded="false"]');
-    p?.click();
-    document.querySelector('[data-show-all-chats="${back.id}"]')?.click();
+    const a = window.__idxTest.actions;
+    a.setNav({ otherOpen: true });
+    a.toggleExpanded(${JSON.stringify(back.id)}, true);
   })()`);
-  await sleep(400);
+  await until('back project lists its chats', () => M.eval(`!!document.querySelector('[data-project-row="${back.id}"][data-expanded] [data-chat-row="${done.id}"], [data-show-all-chats="${back.id}"]')`), 5000);
+  await M.eval(`document.querySelector('[data-show-all-chats="${back.id}"]')?.click()`);
   await until('back chat row', () => M.eval(`!!document.querySelector('[data-chat-row="${done.id}"]')`), 10000);
   facts.expanded = await read();
   check('expanded: the chat row shows its dot and the project row does not repeat it', facts.expanded.chatDot && !facts.expanded.row?.rollup, facts.expanded);
