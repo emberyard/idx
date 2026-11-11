@@ -218,10 +218,10 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
           <ChatMark kind={stopped || interrupted ? 'idle' : glyph.kind} label={glyph.label} quiet={quietMark} {...(limitTip || quietMark ? { title: [quietMark ? MOTION_RULES.quietTitle : STATUS_HINTS[glyph.kind], limitTip].filter(Boolean).join(' \u00b7 ') } : {})} />
         }
         meta={
-          <>
+          <span className="grid">
             {/* ticket 1183 (RM-25, RM-26, 1.10): at rest a row is its mark and its title, with at most ONE chip: a mode that differs from the project's (Bypass among them) wins, else the open pull request, else a CLI that is not the default.
                 The state word is gone (the glyph says it; its words are the hover text) and the age shows only on hover (a waiting chat is in the Needs you group, which keeps its age). */}
-            <span data-row-trail className="flex shrink-0 items-center justify-end gap-1.5 transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
+            <span data-row-trail className="col-start-1 row-start-1 flex shrink-0 items-center justify-end gap-1.5 transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
               {poppedViewId ? <PictureInPicture2 aria-label="Open in its own window" className="size-icon-status shrink-0" /> : null}
               {/* ticket 82: the chat is continuing in a terminal (ticket 77 handoff); the composer says so too. */}
               {session.handoff ? <SquareTerminal aria-label="Continuing in terminal" data-handoff className="size-icon-status shrink-0" /> : null}
@@ -234,11 +234,11 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
               {session.pinned ? <Pin aria-label="Pinned" role="img" className="size-icon-status"><title>Pinned</title></Pin> : null}
             </span>
             {slim ? null : (
-              <span data-row-age className="absolute right-2 top-1/2 shrink-0 -translate-y-1/2 opacity-0 transition-quick group-hover:opacity-100 group-focus-within:opacity-100 group-hover:right-14 group-focus-within:right-14 group-data-[menu-open]:opacity-0">
+              <span data-row-age className="col-start-1 row-start-1 shrink-0 justify-self-end opacity-0 transition-quick group-hover:mr-14 group-hover:opacity-100 group-focus-within:mr-14 group-focus-within:opacity-100 group-data-[menu-open]:opacity-0">
                 <Age at={attn.state === 'needs_you' && attn.since !== null ? attn.since : activityAt(session)} now={now} {...(attn.state === 'needs_you' && attn.since !== null ? { what: 'Waiting since' } : {})} />
               </span>
             )}
-          </>
+          </span>
         }
         controlProps={{
           // ticket 1181 (1b-20): the status sentences are the row's description for screen readers; the sighted tooltip is the title's own (it shows only when the title is cut).
