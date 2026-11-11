@@ -7451,7 +7451,7 @@ export const SHORTCUTS = [
   { id: 'session.next', keys: ['mod+alt+down'], label: 'Next chat in the sidebar', scope: 'app', menu: 'go', menuLabel: 'Next Chat', command: 'next-session' },
   // IDX-1183 (UX-62): pin the chat in front (Claude desktop's key); open the Archive; and F6 / ⇧F6 walk the regions (sidebar, chat, message box, panel) as Claude desktop does.
   { id: 'session.pin', keys: ['mod+alt+p'], label: 'Pin or unpin the chat', scope: 'app' },
-  { id: 'archive.go', keys: ['ctrl+mod+a'], label: 'Archive', scope: 'app' },
+  { id: 'archive.go', keys: ['ctrl+mod+a'], label: 'Open the Archive', scope: 'app' },
   { id: 'region.next', keys: ['f6'], label: 'Next area (sidebar, chat, message box, panel)', scope: 'app' },
   { id: 'region.prev', keys: ['shift+f6'], label: 'Previous area', scope: 'app' },
   // ticket 1183 (R2A2, UX-60): the resize handles are not Tab stops (they took focus with no ring, two dead Tabs per cycle), so resizing by keyboard is these keys; a click on a handle still lets the arrow keys nudge it.

@@ -103,6 +103,10 @@ export const PAIRS: readonly Pair[] = [
   S('selected fill vs hover fill on window', ['background', 'overlay-selected'], ['background', 'overlay-hover'], { min: 1.06 }),
   S('selected fill vs hover fill on card', ['card', 'overlay-selected'], ['card', 'overlay-hover'], { min: 1.06 }),
   S('pressed fill vs hover fill on window', ['background', 'overlay-pressed'], ['background', 'overlay-hover'], { min: 1.04 }),
+  // IDX-1183 (R2A2, R2-19): a sidebar row at rest, hovered and selected are three clearly different steps (measured in the real window: dark 1.10 / 1.28, light 1.12 / 1.27).
+  S('sidebar row hover vs the sidebar', ['sidebar', 'overlay-hover'], ['sidebar'], { min: 1.08 }),
+  S('sidebar row selected vs the sidebar', ['sidebar', 'overlay-selected'], ['sidebar'], { min: 1.2 }),
+  S('sidebar row selected vs hovered', ['sidebar', 'overlay-selected'], ['sidebar', 'overlay-hover'], { min: 1.08 }),
   S('border vs window', ['background', 'border'], ['background'], { min: 1.2 }),
   S('border vs card', ['card', 'border'], ['card'], { min: 1.2 }),
   S('border vs popover (a light popover is told from a card by its border and the menu shadow)', [...pop, 'border'], pop, { min: 1.2 }),
