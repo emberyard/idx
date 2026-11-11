@@ -6,6 +6,7 @@ import { Header, Section, ago } from '../parts/ui';
 import { loadUsage, untilText, useV2, usageRows, type UsageRow } from '../v2';
 import { MacCard } from '../parts/MacCard';
 import { Skeleton } from './Home';
+import { EmptyState, Meter, MeterLine, Notice, RowItem, RowTitle } from '../kit';
 
 const U = PHONE_REMOTE.v2.usage;
 
@@ -14,11 +15,10 @@ function Meters({ row }: { row: UsageRow }) {
   return (
     <>
       {row.meters.map((m) => (
-        <div key={m.id} className="meter-row" data-testid="usage-meter">
-          <div className="meter-line"><span>{m.label}</span><b className={m.reached || m.percent >= 100 ? 'meter-limit' : m.warn ? 'meter-warn' : ''}>{m.percent}%{m.reached || m.percent >= 100 ? ` · ${U.reached}` : m.warn ? ` · ${U.nearLimit}` : ''}</b></div>
-          <div className="meter" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={m.percent} aria-label={`${row.profile.label} ${m.label}`}><i style={{ width: `${m.percent}%` }} /></div>
-          <small className="notice">{m.resetsAt !== undefined && untilText(m.resetsAt, now) !== null ? U.resetsIn(untilText(m.resetsAt, now)!) : ''}</small>
-        </div>
+        <Meter key={m.id} data-testid="usage-meter" percent={m.percent} state={m.reached || m.percent >= 100 ? 'reached' : m.warn ? 'near' : 'ok'} label={`${row.profile.label} ${m.label}`}
+          head={<MeterLine label={m.label} state={m.reached || m.percent >= 100 ? 'reached' : m.warn ? 'near' : 'ok'} value={`${m.percent}%${m.reached || m.percent >= 100 ? ` · ${U.reached}` : m.warn ? ` · ${U.nearLimit}` : ''}`} />}>
+          <Notice as="small">{m.resetsAt !== undefined && untilText(m.resetsAt, now) !== null ? U.resetsIn(untilText(m.resetsAt, now)!) : ''}</Notice>
+        </Meter>
       ))}
     </>
   );
@@ -47,20 +47,20 @@ export function UsageScreen() {
       <p className="lede lede-top">{usageAt ? `${U.fromMac} · ${U.asOf(ago(usageAt))}` : U.fromMac}</p>
       {online ? null : <MacCard />}
       {/* IDX-922: "No accounts" only when the Mac said so; before it answers, a skeleton or "not known yet". */}
-      {loadedAt === null ? (online ? <Skeleton rows={2} lists /> : null) : rows.length === 0 && online ? <p className="empty empty-pad">{U.empty}</p> : null}
+      {loadedAt === null ? (online ? <Skeleton rows={2} lists /> : null) : rows.length === 0 && online ? <EmptyState variant="page">{U.empty}</EmptyState> : null}
       {plan.length > 0 ? (
         <Section title={U.subscriptions}>
           <ul className="list">
             {plan.map((r) => (
-              <li key={r.profile.id} className="row row-column" data-testid="usage-account">
-                <span className="row-title">{r.profile.label}</span>
+              <RowItem variant="setting" key={r.profile.id} data-testid="usage-account">
+                <RowTitle>{r.profile.label}</RowTitle>
                 {r.kind === 'meters' ? <Meters row={r} /> : (
                   <>
                     <b data-testid="usage-unknown">{U.unknown}</b>
-                    <small className="notice">{r.profile.provider === 'claude' ? U.noneYet : U.unknownNote}</small>
+                    <Notice as="small">{r.profile.provider === 'claude' ? U.noneYet : U.unknownNote}</Notice>
                   </>
                 )}
-              </li>
+              </RowItem>
             ))}
           </ul>
         </Section>
@@ -69,10 +69,10 @@ export function UsageScreen() {
         <Section title={U.billed}>
           <ul className="list">
             {billed.map((r) => (
-              <li key={r.profile.id} className="row row-column" data-testid="usage-billed">
-                <span className="row-title">{r.profile.label}</span>
-                <small className="notice">{U.billedNote}</small>
-              </li>
+              <RowItem variant="setting" key={r.profile.id} data-testid="usage-billed">
+                <RowTitle>{r.profile.label}</RowTitle>
+                <Notice as="small">{U.billedNote}</Notice>
+              </RowItem>
             ))}
           </ul>
         </Section>

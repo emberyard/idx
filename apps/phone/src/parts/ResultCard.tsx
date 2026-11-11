@@ -1,6 +1,7 @@
 import { PHONE_REMOTE, UNITS } from '@idx/protocol/config';
 import type { ChatResult } from '@idx/protocol/schemas';
 import { hrefOf } from '../app';
+import { ButtonLink, Notice } from '../kit';
 
 const A = PHONE_REMOTE.app;
 
@@ -35,9 +36,9 @@ export function ResultCard({ result, repeats = false, hideFiles = false }: { res
     <section className="result" aria-label={A.result} data-testid="result-card">
       <h2 className="result-head">{A.result}</h2>
       {repeats ? null : <p className="result-summary" data-testid="result-summary">{result.spokenSummary ?? A.noSummary}</p>}
-      {files || worked ? <p className="notice">{[files, worked].filter(Boolean).join(' · ')}</p> : null}
+      {files || worked ? <Notice>{[files, worked].filter(Boolean).join(' · ')}</Notice> : null}
       {!hideFiles && result.files.count > 0 && result.files.diff && result.summaryId
-        ? <a className="btn btn-small btn-secondary" data-testid="see-changes" href={hrefOf({ name: 'changes', id: result.sessionId, summaryId: result.summaryId })}>{A.seeChanges}</a>
+        ? <ButtonLink small start data-testid="see-changes" href={hrefOf({ name: 'changes', id: result.sessionId, summaryId: result.summaryId })}>{A.seeChanges}</ButtonLink>
         : null}
     </section>
   );
