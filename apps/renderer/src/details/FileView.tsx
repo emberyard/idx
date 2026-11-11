@@ -17,7 +17,7 @@ import { plural } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { UnifiedLines } from '../panel/DiffLines';
 import { useClient } from '../store/context';
-import { AsyncBoundary, Button, EmptyState, SkeletonList, Tabs } from '../ui';
+import { AsyncBoundary, Button, EmptyState, SkeletonList, Tabs, Tooltip } from '../ui';
 import { CsvPreview, HtmlPreview, ImagePreview, JsonPreview, NotebookPreview } from './FilePreviews';
 import { editsOf } from './itemKinds';
 import { FILE_KIND_LABEL, fileKindOf, hasSourceTab, isTextKind, langFor, type FileKind } from './fileKinds';
@@ -68,10 +68,10 @@ export function FileView({ path, root, timeline = NO_EDITS }: { path: string; ro
   const outsideRead = rel === null && kind === 'markdown' && text.data != null;
   const actions = (
     <div className="flex flex-wrap items-center gap-1.5">
-      <Button size="xs" variant="ghost-muted" onClick={() => editor.open(abs)}><Code />{FILE_OPEN.copy.openInEditor(editor.label)}</Button>
-      <Button size="xs" variant="ghost-muted" onClick={() => void preload().revealInFinder(abs)}><FolderOpen />{FILE_OPEN.copy.reveal}</Button>
-      <Button size="xs" variant="ghost-muted" onClick={() => void copyText(abs, 'the path')}><Copy />{FILE_OPEN.copy.copyPath}</Button>
-      {opensInBrowser && links ? <Button size="xs" variant={kind === 'html' || (isTextKind(kind) && !outsideRead) ? 'primary' : 'ghost-muted'} onClick={() => links.openInPanel(fileHref(abs))}><Globe />{C.openBrowser}</Button> : null}
+      <Button size="sm" variant="quiet" onClick={() => editor.open(abs)}><Code />{FILE_OPEN.copy.openInEditor(editor.label)}</Button>
+      <Button size="sm" variant="quiet" onClick={() => void preload().revealInFinder(abs)}><FolderOpen />{FILE_OPEN.copy.reveal}</Button>
+      <Button size="sm" variant="quiet" onClick={() => void copyText(abs, 'the path')}><Copy />{FILE_OPEN.copy.copyPath}</Button>
+      {opensInBrowser && links ? <Button size="sm" variant={kind === 'html' || (isTextKind(kind) && !outsideRead) ? 'primary' : 'quiet'} onClick={() => links.openInPanel(fileHref(abs))}><Globe />{C.openBrowser}</Button> : null}
     </div>
   );
   const head = (
@@ -87,8 +87,8 @@ export function FileView({ path, root, timeline = NO_EDITS }: { path: string; ro
     <EmptyState compact icon={FileQuestion} title={title} {...(description ? { description } : {})}
       {...(withLocate ? { action: (
         <div className="flex flex-wrap items-center justify-center gap-1.5">
-          <Button size="xs" variant="outline" title={FILE_OPEN.copy.locateTitle} onClick={() => locate({ abs })}><FolderOpen />{FILE_OPEN.copy.locate}</Button>
-          <Button size="xs" variant="ghost-muted" onClick={() => void copyText(abs, 'the path')}><Copy />{FILE_OPEN.copy.copyPath}</Button>
+          <Tooltip label={FILE_OPEN.copy.locateTitle}><Button size="sm" variant="secondary" onClick={() => locate({ abs })}><FolderOpen />{FILE_OPEN.copy.locate}</Button></Tooltip>
+          <Button size="sm" variant="quiet" onClick={() => void copyText(abs, 'the path')}><Copy />{FILE_OPEN.copy.copyPath}</Button>
         </div>) } : {})} />
   );
   let content: React.ReactNode;

@@ -6,7 +6,7 @@ import { Linkified } from '../links/Linkified';
 import { copyText } from '../lib/clipboard';
 import { cn } from '../lib/cn';
 import { plural } from '../lib/format';
-import { Check, IconButton, Input, toast, Tooltip, Button } from '../ui';
+import { Button, Check, IconButton, Input, TextLink, toast, Tooltip } from '../ui';
 import { foldFrames, isFailingLine, numberLines, selectLines, type OutLine } from './outputFacts';
 
 export async function saveCopy(name: string, text: string): Promise<void> {
@@ -64,14 +64,14 @@ export function LinesViewer({ text, failed = false, saveAs, running = false, emp
         <div className="relative min-w-40 flex-1">
           <Search aria-hidden className="pointer-events-none absolute left-2 top-1/2 size-icon-sm -translate-y-1/2 text-muted-foreground" />
           <Input aria-label={DETAILS.copy.search} placeholder={DETAILS.copy.searchPlaceholder} value={query} onChange={(e) => { setQuery(e.target.value); setPages(1); }} className="pl-8 pr-8" />
-          {query ? <IconButton label="Clear search" size="xs" variant="ghost-muted" className="absolute right-1 top-1/2 -translate-y-1/2" onClick={() => setQuery('')}><X /></IconButton> : null}
+          {query ? <IconButton label="Clear search" size="xs" variant="quiet" className="absolute right-1 top-1/2 -translate-y-1/2" onClick={() => setQuery('')}><X /></IconButton> : null}
         </div>
-        <Tooltip label={DETAILS.copy.wrap}><IconButton label={DETAILS.copy.wrap} size="sm" variant="ghost-muted" aria-pressed={wrap} className={cn(wrap && 'bg-hover text-foreground')} onClick={() => setWrap(!wrap)}><WrapText /></IconButton></Tooltip>
+        <Tooltip label={DETAILS.copy.wrap}><IconButton label={DETAILS.copy.wrap} size="sm" variant="quiet" aria-pressed={wrap} onClick={() => setWrap(!wrap)}><WrapText /></IconButton></Tooltip>
         <label className="flex h-control-sm cursor-pointer select-none items-center gap-1.5 rounded-control px-1.5 text-xs text-muted-foreground hover:text-foreground">
           <Check aria-label={DETAILS.copy.errorsOnly} checked={errorsOnly} onChange={(e) => { setErrorsOnly(e.target.checked); setPages(1); }} className="size-auto" />{DETAILS.copy.errorsOnly}
         </label>
-        <Tooltip label={DETAILS.copy.copyOutput}><IconButton label={DETAILS.copy.copyOutput} size="sm" variant="ghost-muted" disabled={text === ''} onClick={() => void copyText(text, 'the text')}><Copy /></IconButton></Tooltip>
-        {saveAs ? <Tooltip label={DETAILS.copy.saveCopy}><IconButton label={DETAILS.copy.saveCopy} size="sm" variant="ghost-muted" disabled={text === ''} onClick={() => void saveCopy(saveAs, text)}><Download /></IconButton></Tooltip> : null}
+        <Tooltip label={DETAILS.copy.copyOutput}><IconButton label={DETAILS.copy.copyOutput} size="sm" variant="quiet" disabled={text === ''} onClick={() => void copyText(text, 'the text')}><Copy /></IconButton></Tooltip>
+        {saveAs ? <Tooltip label={DETAILS.copy.saveCopy}><IconButton label={DETAILS.copy.saveCopy} size="sm" variant="quiet" disabled={text === ''} onClick={() => void saveCopy(saveAs, text)}><Download /></IconButton></Tooltip> : null}
       </div>
       {filtering ? <p data-testid="output-matches" className="text-xs text-muted-foreground tabular-nums">{picked.length === 0 ? DETAILS.copy.noMatches : DETAILS.copy.matches(picked.length, lines.length)}</p> : null}
       {text === '' ? <p className="text-xs text-muted-foreground">{running ? DETAILS.copy.running : emptyText ?? DETAILS.copy.noOutput}</p> : (
@@ -81,11 +81,12 @@ export function LinesViewer({ text, failed = false, saveAs, running = false, emp
               const open = frames.has(r.lines[0]!.no);
               return (
                 <div key={`f${r.lines[0]!.no}`}>
-                  <button type="button" data-frames aria-expanded={open} onClick={() => setFrames((s) => { const n = new Set(s); if (open) n.delete(r.lines[0]!.no); else n.add(r.lines[0]!.no); return n; })}
-                    className="flex w-full items-center gap-3 px-2 py-0.5 text-left text-muted-foreground state-fill hover:text-foreground focus-ring">
-                    <span className="w-10 shrink-0 text-right text-muted-foreground tabular-nums select-none">{r.lines[0]!.no}</span>
-                    <span>{open ? 'Hide' : 'Show'} {DETAILS.copy.frames(r.lines.length)}</span>
-                  </button>
+                  <div className="flex items-center gap-3 px-2 py-0.5">
+                    <span aria-hidden className="w-10 shrink-0 text-right text-muted-foreground tabular-nums select-none">{r.lines[0]!.no}</span>
+                    <TextLink data-frames aria-expanded={open} onClick={() => setFrames((s) => { const n = new Set(s); if (open) n.delete(r.lines[0]!.no); else n.add(r.lines[0]!.no); return n; })}>
+                      {open ? 'Hide' : 'Show'} {DETAILS.copy.frames(r.lines.length)}
+                    </TextLink>
+                  </div>
                   {open ? r.lines.map((l) => <Row key={l.no} line={l} query={query} wrap={wrap} bad={false} />) : null}
                 </div>
               );
@@ -94,7 +95,7 @@ export function LinesViewer({ text, failed = false, saveAs, running = false, emp
           })}
           {hidden > 0 ? (
             <div className="px-2 pt-1">
-              <Button size="xs" variant="ghost-muted" onClick={() => setPages(pages + 1)}>{DETAILS.copy.moreLines(Math.min(hidden, DETAILS.outputPageLines))}</Button>
+              <Button size="xs" variant="quiet" onClick={() => setPages(pages + 1)}>{DETAILS.copy.moreLines(Math.min(hidden, DETAILS.outputPageLines))}</Button>
             </div>
           ) : null}
           {omittedChars > 0 ? <p className="px-2 pt-1 text-xs text-muted-foreground">… {plural(omittedChars, 'more character', 'more characters')} not shown</p> : null}
