@@ -157,8 +157,10 @@ export const APPROVAL_CARD = {
     stepsLabel: 'What it will run',
     /** "Always allow" scope, per CLI behaviour (see `alwaysScope` in command-steps.ts). */
     alwaysPatterns: (shown: string, more: number) => `Always allow ${shown}${more > 0 ? ` +${more} more` : ''}`,
-    alwaysExact: 'Always allow this exact command',
-    alwaysTool: (tool: string) => `Always allow ${tool} in this chat`,
+    /** A scope that lasts only for this chat says so on the button (the hover text repeats it). A scope saved to the project keeps "Always allow". */
+    chatPatterns: (shown: string, more: number) => `For this chat: allow ${shown}${more > 0 ? ` +${more} more` : ''}`,
+    alwaysExact: 'For this chat: allow this exact command',
+    alwaysTool: (tool: string) => `For this chat: allow ${tool}`,
     alwaysPlain: 'Always allow',
     alwaysHintChat: 'For the rest of this chat',
     alwaysHintProject: 'Saved to this project’s Claude settings',

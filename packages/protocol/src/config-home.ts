@@ -37,6 +37,8 @@ export const HOME_PAGE = {
   quietSameMs: 5000,
   /** An answered Needs you row keeps its height and says what happened for this long (and while the pointer is in its column). */
   answeredLingerMs: 3_000,
+  /** An answered row leaves at the latest after this, pointer in the column or not. */
+  answeredSettleMs: 6_000,
   /** An answered row fades for this long (the motion token `exit`, 120) before its place is closed up. */
   answeredLeaveMs: 120,
   /** An answer click older than this no longer explains a row that left (an Undo, a slip). */

@@ -22,7 +22,8 @@ export function useShipState(sessionId: string, opts: { ask?: boolean } = {}) {
   const git = useGitStatus(sessionId, opts.ask !== false);
   const { pr, checks } = usePr(sessionId, opts);
   const ui = useShipUi(sessionId);
-  const review = useReview(sessionId, opts.ask !== false && pr !== null);
+  // The marks are read for the newest card always: the card counts what was accepted (Accept stages), and the fix loop reads the rest of the same answer.
+  const review = useReview(sessionId, opts.ask !== false);
   const state = useMemo(() => deriveShip({ git, pr, checks, committedHere: ui.committed }), [git, pr, checks, ui.committed]);
   return { git, pr, checks, ui, review, state };
 }

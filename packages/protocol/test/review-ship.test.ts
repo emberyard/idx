@@ -645,7 +645,8 @@ describe('IDX-1166 words', () => {
     expect(C.ship.commitBody(['Added is_sorted.', 'Wrote tests.'], 7, 210, 34)).toBe('Added is_sorted.\nWrote tests.\n\nFiles: 7 (+210 −34)');
     expect(C.ship.commitBody(Array.from({ length: 12 }, (_, i) => `t${i}`), 1, 1, 0).split('\n').length).toBe(8 + 2);
     const body = C.ship.body({ title: 'Add sort helper', what: ['Added is_sorted.'], files: [{ path: 'src/sort.py', add: 18, del: 2 }], add: 18, del: 2, checks: ['pnpm test', 'pnpm typecheck'] });
-    expect(body).toBe('Add sort helper\n\nWhat changed\n- Added is_sorted.\n\nFiles: 1 (+18 −2)\n- src/sort.py +18 −2\n\nChecks run in the chat: pnpm test, pnpm typecheck\nChat: Add sort helper (IDX)');
+    expect(body.split('\n')[0]).toBe('What changed'); // IDX-1183: the first line is not the title again
+    expect(body).toBe('What changed\n- Added is_sorted.\n\nFiles: 1 (+18 −2)\n- src/sort.py +18 −2\n\nChecks run in the chat: pnpm test, pnpm typecheck\nChat: Add sort helper (IDX)');
     const many = C.ship.body({ title: 't', what: [], files: Array.from({ length: 33 }, (_, i) => ({ path: `f${i}`, add: 1, del: 0 })), add: 33, del: 0, checks: [] });
     expect(many).toContain('- and 3 more');
     expect(many).toContain('Checks run in the chat: none recorded');

@@ -59,6 +59,7 @@ export function FileHeader({ fm, collapsed, cursor, pinned = false }: { fm: File
   const compact = b.viewportW < VIEW.compactBelow;
   const slot = slotFor(compact);
   const lbl = (t: string): string | null => (compact ? null : t);
+  const deleteOnly = b.scope === 'commit' && fm.status === 'added';
   return (
     <div data-testid="file-header" data-path-id={fm.path} data-cursor={cursor || undefined} data-accepted={accepted || undefined} data-pinned={pinned || undefined} data-target={b.targetPath === fm.path || undefined}
       className={cn('group/head flex h-full min-w-0 items-center gap-2 border-b border-border bg-card pl-3 pr-2', cursor && 'outline-2 -outline-offset-2 outline-focus', (accepted || rev) && 'text-muted-foreground')}>
@@ -85,7 +86,7 @@ export function FileHeader({ fm, collapsed, cursor, pinned = false }: { fm: File
           {rev ? (
             rev.undoToken ? <Button size="sm" variant="quiet" className={slot} data-testid="file-undo-revert" onClick={() => b.act.undoRevert(fm.path)}><Undo2 />{lbl(C.undoRevert)}</Button> : <span className={cn(slot, 'inline-flex h-control-xs')} aria-hidden />
           ) : (
-            <Button size="sm" variant="quiet" className={cn(slot, reveal)} data-cursor={cursor || undefined} data-testid="file-revert" aria-label={`${C.revertFile} ${fm.path}`} onClick={() => b.act.revertFile(fm)}><Undo2 />{lbl(C.revertFile)}</Button>
+            <Button size="sm" variant="quiet" className={cn(slot, reveal)} data-cursor={cursor || undefined} data-testid="file-revert" aria-label={`${deleteOnly ? C.deleteFile : C.revertFile} ${fm.path}`} onClick={() => b.act.revertFile(fm)}><Undo2 />{lbl(deleteOnly ? C.deleteFile : C.revertFile)}</Button>
           )}
           <Button size="sm" variant="quiet" aria-pressed={accepted} className={cn(slot, !accepted && reveal)} data-testid="file-accept" aria-label={`${accepted ? C.accepted : C.acceptFile} ${fm.path}`} onClick={() => b.act.acceptFile(fm)}>
             <Check />{lbl(accepted ? C.accepted : C.acceptFile)}
@@ -122,6 +123,8 @@ export function HunkHeader({ fm, hunk, accepted, reverted, cursor }: { fm: FileM
   const compact = b.viewportW < VIEW.compactBelow;
   const slot = slotFor(compact);
   const lbl = (t: string): string | null => (compact ? null : t);
+  // A file that is new since the last commit has no earlier copy: one change of it cannot be put back, only the whole file deleted (the file header says so).
+  const wholeFileOnly = b.scope === 'commit' && fm.status === 'added';
   return (
     <div data-testid="hunk-header" data-hunk={hunk.hash} data-accepted={accepted || undefined} data-reverted={reverted || undefined} data-cursor={cursor || undefined}
       className={cn('group/head flex h-full min-w-0 items-center gap-2 bg-well-raised pl-3 pr-2 type-meta text-well-muted', cursor && 'outline-2 -outline-offset-2 outline-focus', (accepted || reverted) && 'opacity-(--idx-effect-disabled-opacity)')}>
@@ -138,7 +141,7 @@ export function HunkHeader({ fm, hunk, accepted, reverted, cursor }: { fm: FileM
           <>
             {reverted ? (
               b.reverted.get(key)?.undoToken || b.reverted.get(fm.path)?.undoToken ? <Button size="sm" variant="quiet" className={slot} data-testid="hunk-undo-revert" aria-label={`${C.undoRevert} ${label} in ${fm.path}`} onClick={() => b.act.undoRevert(b.reverted.has(key) ? key : fm.path)}><Undo2 />{lbl(C.undoRevert)}</Button> : <span className={cn(slot, 'inline-flex h-control-xs')} aria-hidden />
-            ) : accepted ? (
+            ) : accepted || wholeFileOnly ? (
               <span className={cn(slot, 'inline-flex h-control-xs')} aria-hidden />
             ) : (
               <Button size="sm" variant="quiet" disabled={needWs} data-cursor={cursor || undefined} className={cn(slot, reveal)} data-testid="hunk-revert" aria-label={`${C.revert} ${label} in ${fm.path}`} title={disabledHint}

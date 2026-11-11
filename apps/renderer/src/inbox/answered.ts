@@ -6,10 +6,11 @@ import { create } from 'zustand';
  * (testids `approval-allow`, `approval-deny`, ...), so it works for any card inside the row and needs nothing from it.
  */
 export type Answered = 'allow' | 'deny';
-interface State { by: Record<string, { decision: Answered; at: number }>; note(sessionId: string, decision: Answered): void; clear(sessionId: string): void }
+/** `height` is the row's height at the moment of the press: the row (and, once it has gone, its place) keeps at least that, so nothing below it moves under the pointer. */
+interface State { by: Record<string, { decision: Answered; at: number; height: number }>; note(sessionId: string, decision: Answered, height?: number): void; clear(sessionId: string): void }
 export const useAnswered = create<State>((set) => ({
   by: {},
-  note: (sessionId, decision) => set((s) => ({ by: { ...s.by, [sessionId]: { decision, at: Date.now() } } })),
+  note: (sessionId, decision, height = 0) => set((s) => ({ by: { ...s.by, [sessionId]: { decision, at: Date.now(), height: Math.max(height, s.by[sessionId]?.height ?? 0) } } })),
   clear: (sessionId) => set((s) => { const { [sessionId]: _gone, ...rest } = s.by; return { by: rest }; }),
 }));
 

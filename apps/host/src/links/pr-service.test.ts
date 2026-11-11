@@ -59,7 +59,8 @@ describe('pr.plan: what the Ship sheet shows, and the plain refusals (nothing is
     expect(p.bases).toEqual(['main']);
     expect(p.commits).toHaveLength(1);
     expect(p.commits[0]).toMatchObject({ subject: `${KEY} Add helper` });
-    expect(p.body).toContain('Add is_sorted helper\n\nWhat changed\n- I added the helper.');
+    expect(p.body.startsWith('What changed\n- I added the helper.')).toBe(true); // IDX-1183: the first line is not the title again
+    expect(p.body.split('\n')[0]).not.toBe(p.title);
     expect(p.body).toContain('Files: 1 (+1 −3)');
     expect(p.body).toContain('- src/a.txt +1 −3');
     expect(p.body).toContain('Checks run in the chat: none recorded');

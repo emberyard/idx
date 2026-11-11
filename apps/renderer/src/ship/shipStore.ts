@@ -12,6 +12,8 @@ export interface ShipUi {
   checksOpen: boolean;
   /** The commit made from this window; checked against `git.status` before it is shown. */
   committed: { sha: string; branch: string } | null;
+  /** The files that commit took (repo-relative), so the card can say which ones it left out. `null` = not known. */
+  committedPaths: readonly string[] | null;
   /** Turns undone from the card: message id -> files put back and the undo id for "Undo the undo". */
   undone: Readonly<Record<string, { files: number; undoId: string | null }>>;
   /** Files reverted in the Changes view, per turn message id (lane D calls `markReverted`). */
@@ -26,7 +28,7 @@ export interface ShipUi {
   nonce: number;
 }
 
-const EMPTY: ShipUi = { sheet: null, checksOpen: false, committed: null, undone: {}, reverted: {}, fixSentAt: null, fixSeenRunning: false, planNonce: 0, notice: null, nonce: 0 };
+const EMPTY: ShipUi = { sheet: null, checksOpen: false, committed: null, committedPaths: null, undone: {}, reverted: {}, fixSentAt: null, fixSeenRunning: false, planNonce: 0, notice: null, nonce: 0 };
 let all: Readonly<Record<string, ShipUi>> = {};
 const subs = new Set<() => void>();
 const mounted = new Map<string, number>();
@@ -46,7 +48,7 @@ export const openSheet = (sessionId: string, sheet: SheetKind): void => set(sess
 export const replan = (sessionId: string, notice: string): void => set(sessionId, (s) => ({ ...s, planNonce: s.planNonce + 1, notice }));
 export const closeSheet = (sessionId: string): void => set(sessionId, (s) => (s.sheet === null ? s : { ...s, sheet: null }));
 export const setChecksOpen = (sessionId: string, open: boolean): void => set(sessionId, (s) => ({ ...s, checksOpen: open }));
-export const setCommitted = (sessionId: string, c: ShipUi['committed']): void => set(sessionId, (s) => ({ ...s, committed: c, nonce: s.nonce + 1 }));
+export const setCommitted = (sessionId: string, c: ShipUi['committed'], paths: readonly string[] | null = null): void => set(sessionId, (s) => ({ ...s, committed: c, committedPaths: c === null ? null : paths, nonce: s.nonce + 1 }));
 export const refreshShip = (sessionId: string): void => set(sessionId, (s) => ({ ...s, nonce: s.nonce + 1 }));
 export const markUndone = (sessionId: string, messageId: string, v: { files: number; undoId: string | null } | null): void =>
   set(sessionId, (s) => { const undone = { ...s.undone }; if (v) undone[messageId] = v; else delete undone[messageId]; return { ...s, undone, nonce: s.nonce + 1 }; });

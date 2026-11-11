@@ -46,7 +46,7 @@ export interface ApprovalCardProps {
 
 /** The two answer slots keep one width in every state, so Allow never moves under the pointer. */
 const SLOT = 'min-w-24';
-const hint = 'opacity-0 transition-opacity group-hover/perm:opacity-100 group-has-[:focus-visible]/perm:opacity-100';
+const hint = 'opacity-0 transition-opacity group-hover/perm:opacity-100 group-has-[:focus-visible]/perm:opacity-100 group-data-[selected]/perm:opacity-100';
 
 /** The risk chip: shape (icon) plus word, never colour alone (drawn by `CardFrame`'s `RiskChipView`). */
 export function RiskChip({ permission }: { permission: Permission }) {
@@ -156,7 +156,7 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
 
   return (
     <CardFrame ref={sectionRef} tier={tier} variant={variant} enter={enter} aria-label="Permission request" data-testid="approval-card" data-state={state}
-      data-permission-card={permission.sessionId} {...(permission.risk ? { 'data-risk-level': permission.risk.level } : {})}>
+      data-permission-card={permission.sessionId} {...(variant === 'row' && active ? { 'data-selected': '' } : {})} {...(permission.risk ? { 'data-risk-level': permission.risk.level } : {})}>
       {variant === 'full' ? <FrameHead tier={tier} title={title} hint={riskChipHint} /> : rowLine}
       {variant === 'full' && note ? <p data-note className="mt-1 text-sm text-muted-foreground">{note}</p> : null}
       {/* The consequence in one muted line. Low risk says nothing more than its chip and its title; a Bypass-held request says why it was held. */}

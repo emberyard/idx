@@ -1,13 +1,14 @@
 import { REVIEW } from '@idx/protocol/config-review';
 import { SNAPSHOTS } from '#config';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SnapshotPlan } from '../host/rpc';
 import { createFakeHost, type FakeHost } from '../test/fakeHost';
 import { makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { check, gitClean, gitCommitted, gitPushed, nine, notRepo, prOpen, review } from '../test/shipFixtures';
-import { resetShipStore } from '../ship/shipStore';
+import { getShipUi, resetShipStore, setCommitted } from '../ship/shipStore';
 import { useLabsStore } from '../store/labs';
 import { TurnEndCard } from './TurnEndCard';
 
@@ -110,6 +111,16 @@ describe('turn-end card: every state (spec 2)', () => {
     expect(within(row).getByTestId('turn-end-ship-text')).toHaveTextContent('Committed a1b2c3d on idx/abc123def456');
     expect(within(row).getByTestId('undo-commit')).toHaveTextContent('Undo commit');
     expect(within(row).getByTestId('ship-action-push-pr')).toHaveTextContent('Push and open PR…');
+  });
+
+  it('IDX-1183: once the turn is committed there is exactly one Undo (Undo commit); the head\'s discard button is gone', async () => {
+    mount({ 'git.status': () => gitCommitted }, { files: [{ path: '/proj/a.ts', add: 4, del: 1 }] });
+    await ship();
+    const card = screen.getByTestId('turn-end-card');
+    expect(card).toHaveAttribute('data-state', 'committed');
+    expect(within(card).getAllByRole('button', { name: /undo/i })).toHaveLength(1);
+    expect(within(card).getByTestId('undo-commit')).toBeInTheDocument();
+    expect(screen.queryByTestId('turn-end-undo')).toBeNull();
   });
 
   it('pushed, no PR: "Pushed to origin/<branch>" and [Open pull request…]', async () => {
@@ -345,5 +356,39 @@ describe('keyboard (only while the card itself has focus)', () => {
     expect(store.getState().diffTarget).toEqual({ sessionId: 's1', messageId: 'm1' });
     await user.keyboard('c');
     expect(await screen.findByTestId('commit-sheet')).toBeInTheDocument(); // the sheet shows under the card when no ship bar is on screen
+  });
+});
+
+describe('IDX-1183 UXC: Accept stages and a partial commit says which files it took', () => {
+  it('UX-44: the card counts the files with something accepted, from the host marks', async () => {
+    mount({ 'review.get': () => review({ accepted: [{ path: 'src/sort.py' }, { path: 'README.md', hunkHash: 'h1' }] }) });
+    expect(await screen.findByTestId('turn-end-accepted')).toHaveTextContent('2 accepted');
+  });
+
+  it('UX-44: nothing accepted, nothing said', async () => {
+    mount();
+    await ship();
+    expect(screen.queryByTestId('turn-end-accepted')).toBeNull();
+  });
+
+  it('UX-46: after a commit of 2 of 3 files the committed rows carry a check and the hash, and the card says "1 file not committed" with a Commit button', async () => {
+    mount({ 'git.status': () => ({ ...gitCommitted, dirty: 1 }) });
+    act(() => { setCommitted('s1', { sha: 'a1b2c3d4e5f6', branch: 'idx/abc123def456' }, ['src/sort.py', 'README.md']); });
+    const left = await screen.findByTestId('turn-end-left');
+    expect(left).toHaveTextContent('1 file not committed');
+    const marks = screen.getAllByTestId('card-file-committed');
+    expect(marks).toHaveLength(2);
+    expect(marks[0]).toHaveTextContent('a1b2c3d');
+    expect(document.querySelector('[data-changed-file="tests/t.py"] [data-testid="card-file-committed"]')).toBeNull();
+    await userEvent.click(within(left).getByTestId('turn-end-commit-left'));
+    expect(getShipUi('s1').sheet).toBe('commit');
+  });
+
+  it('UX-46: a commit that took every file leaves no "not committed" line', async () => {
+    mount({ 'git.status': () => gitCommitted });
+    act(() => { setCommitted('s1', { sha: 'a1b2c3d4e5f6', branch: 'idx/abc123def456' }, ['src/sort.py', 'README.md', 'tests/t.py']); });
+    await ship();
+    expect(screen.queryByTestId('turn-end-left')).toBeNull();
+    expect(screen.getAllByTestId('card-file-committed')).toHaveLength(3);
   });
 });

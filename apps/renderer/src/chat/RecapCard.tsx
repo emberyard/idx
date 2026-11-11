@@ -3,6 +3,7 @@ import type { ChatRecap } from '@idx/protocol/schemas';
 import { useEffect, useMemo, useState } from 'react';
 import type { Actions } from '../store/actions';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
+import type { HostClient } from '../host/rpc';
 import type { IdxStore } from '../store/store';
 import { useLab, useSimpler } from '../store/labs';
 import { usePutAwayOps } from '../store/putAway';
@@ -35,6 +36,16 @@ export async function startHandoff(actions: Actions, store: IdxStore, sessionId:
   if (store.getState().draft.profileId !== session.profileId) actions.setDraftProfile(session.profileId, { remember: false });
   const text = handoffMessage(facts, { id: session.id, title: session.title }, texts);
   store.setState((s) => ({ composerPut: { key: session.projectId, text, nonce: (s.composerPut?.nonce ?? 0) + 1 }, composerFocus: s.composerFocus + 1 }));
+}
+
+/** ticket 1183 (UX-55): Start fresh with notes from anywhere: asks the host for the chat's facts, then opens the hand-off draft. */
+export async function startFreshWithNotes(client: HostClient, actions: Actions, store: IdxStore, sessionId: string): Promise<void> {
+  const projectId = store.getState().sessions[sessionId]?.projectId;
+  const [facts, texts] = await Promise.all([
+    client.call('session.recap', { id: sessionId }),
+    client.call('defaults.texts', textsParams(projectId)).catch(() => ({})),
+  ]);
+  await startHandoff(actions, store, sessionId, facts, texts);
 }
 
 /** ticket 737 (Simpler layout): the summary of the latest turn, when nothing was sent after it (the recap shows it instead of its own card). */
@@ -87,7 +98,8 @@ export function RecapCard({ sessionId, summary = null }: { sessionId: string; /*
   const simpler = useSimpler();
   const putAway = usePutAwayOps();
   const [summaryGone, setSummaryGone] = useState<string | null>(null);
-  const show = !dismissed && session !== undefined && lastAt === opened.lastAt
+  // ticket 1183 (UX-56): a chat that stopped with an error has ONE failure card (the error card at the end of the transcript, with Start fresh / Retry): no second card.
+  const show = !dismissed && session !== undefined && session.status !== 'error' && lastAt === opened.lastAt
     && shouldShowRecap({ on, minutes, idleAtOpenMs: idleMs, working: session.status === 'working', hasMessages });
   const turnSummary = simpler && !dismissed && summary && summary.id !== summaryGone && session?.status !== 'working' ? summary : null;
   useEffect(() => {

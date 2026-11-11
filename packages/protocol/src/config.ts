@@ -2640,6 +2640,8 @@ export const MODELS = {
  * `families` and `maxLatest` into the layered defaults so a new family can be featured without a release.
  */
 export const MODEL_MENU = {
+  /** IDX-1183 (UX-04): the Recent / Most used / A-Z tabs show only from this many models. */
+  sortMinModels: 8,
   verifiedOn: '2026-10-31',
   /** Removed from an id before its family is read (Cursor's effort / fast variants, Gemini's preview suffixes). Never the first word. */
   variantWords: ['low', 'medium', 'high', 'xhigh', 'max', 'none', 'minimal', 'extra', 'fast', 'thinking', 'preview', 'customtools', 'exp', 'latest'] as readonly string[],
@@ -6711,6 +6713,9 @@ export const CLI_READINESS = {
   /** IDX-1183 (UX-03): the picker's own group for them: a row there opens setup, it never picks a CLI that cannot run. */
   notSetUpGroup: 'Not set up',
   notSetUpRowHint: (name: string): string => `${name} cannot run yet. Set up…`,
+  /** IDX-1183 (UX-03): a CLI the host could not find at all: its own group, and the row says how to get it. */
+  notInstalledGroup: 'Not installed',
+  notInstalledRowHint: (name: string): string => `${name} is not installed. Install…`,
   signedInRetry: 'I signed in, try again',
   accountDetail: {
     grokSignedOut: 'Run `grok` once in a terminal to sign in',
@@ -7921,6 +7926,10 @@ export const CHAT_PROCESSES = {
  * restarts the chat), Copy error, Diagnostics. It replaces a grey "This chat stopped: <raw text>" line with no action. Pure logic: `describeStopError`.
  */
 export const STOP_ERROR = {
+  /** IDX-1183 (UX-55): the CLI no longer has this chat's conversation: Retry cannot work, so the card offers a fresh start with notes. */
+  conversationGonePattern: /conversation .{1,80} was not found on this Mac/i,
+  startFresh: 'Start fresh with notes',
+  startFreshHint: 'Open a new chat in this project with the key points of this one in the box',
   title: 'The agent stopped',
   retry: 'Retry',
   retryHint: 'Send your last message again (this restarts the chat)',
@@ -9102,6 +9111,30 @@ export const RESTART_RESUME = {
  * Keys: ↵ on a prompt row's "Rewind to here" or the /rewind command; Esc Esc (idle, empty message box) opens the panel;
  * while a turn runs Esc keeps meaning "Stop this turn?" (INTERRUPT), so the two never compete.
  */
+/** IDX-1183 (UX-31): edit a prompt in its own bubble and resend it. */
+/** IDX-1183 (R2-13): the compact card under an answer that waits on a plain-words reply. */
+export const REPLY_CARD = {
+  title: 'Reply to go ahead',
+  goAhead: 'Go ahead',
+  notNow: 'Not now',
+  /** What each button sends, in the person's voice. */
+  goAheadText: 'Go ahead.',
+  notNowText: 'Not now.',
+  failed: "Couldn't send",
+} as const;
+
+export const EDIT_PROMPT = {
+  /** A prompt longer than this is not edited in its bubble (the message box is the place for it). */
+  maxChars: 20_000,
+  edit: 'Edit and resend',
+  label: 'Edit message',
+  resend: 'Resend',
+  cancel: 'Cancel',
+  /** Said plainly next to the field: what happens to the turns after this prompt. */
+  note: 'Resend starts a new chat from this message. This chat keeps its answer and everything after it.',
+  failed: "Couldn't resend",
+} as const;
+
 export const REWIND = {
   /** Claude Code sweeps file snapshots after about this long (its `cleanupPeriodDays`, default 30). */
   retentionDays: 30,

@@ -27,7 +27,7 @@ import { Counts } from './HunkHeader';
 import { PendingComments } from './PendingComments';
 import { ScopeBar, type TurnChoice } from './ScopeBar';
 import { ShipBar } from '../ship/ShipBar';
-import { markReverted } from '../ship/shipStore';
+import { markReverted, refreshShip } from '../ship/shipStore';
 import { useChanges, useParsed, useReview } from './useChanges';
 
 const C = REVIEW.copy;
@@ -75,15 +75,21 @@ function Changes({ projectId }: { projectId: string }) {
   // ---- scope, turn, layout ----
   const [scope, setScopeState] = useState<ChangesScope>(() => ownTarget?.scope ?? (sessionId ? lastScope.get(sessionId) : undefined) ?? 'turn');
   const setScope = useCallback((s: ChangesScope) => { setScopeState(s); if (sessionId) lastScope.set(sessionId, s); }, [sessionId]);
+  // Review opens the first view that has something to show: only a scope somebody asked for (the opener's, the last one used in this chat, a click on the bar) is kept as it is.
+  const chose = useRef(ownTarget?.scope !== undefined || (sessionId ? lastScope.has(sessionId) : false));
+  const [fellBack, setFellBack] = useState<string | null>(null);
+  const pickScope = useCallback((s: ChangesScope) => { chose.current = true; setFellBack(null); setScope(s); }, [setScope]);
   const seenTarget = useRef(ownTarget);
   useEffect(() => {
-    if (ownTarget && ownTarget !== seenTarget.current) { seenTarget.current = ownTarget; setScope(ownTarget.scope ?? 'turn'); }
+    if (ownTarget && ownTarget !== seenTarget.current) { seenTarget.current = ownTarget; if (ownTarget.scope !== undefined) chose.current = true; setScope(ownTarget.scope ?? 'turn'); }
   }, [ownTarget, setScope]);
   // A different chat reads its own last scope.
   const scopeFor = useRef(sessionId);
   useEffect(() => {
     if (scopeFor.current === sessionId) return;
     scopeFor.current = sessionId;
+    chose.current = sessionId ? lastScope.has(sessionId) : false;
+    setFellBack(null);
     setScopeState((sessionId ? lastScope.get(sessionId) : undefined) ?? 'turn');
   }, [sessionId]);
   const [picked, setPicked] = useState<string | null>(null);
@@ -123,6 +129,16 @@ function Changes({ projectId }: { projectId: string }) {
   useEffect(() => {
     if (reason !== undefined && changes.data) setUnavail((u) => (u.sessionId === sessionId ? { sessionId, reasons: { ...u.reasons, [scope]: reason } } : { sessionId, reasons: { [scope]: reason } }));
   }, [reason, changes.data, scope, sessionId]);
+
+  // This turn has nothing to compare with (the CLI did not report its edits one by one, or the host cannot show it): open "Since last commit", which has the files, and say why.
+  const listedOnCard = useMemo(() => messages.some((m) => m.parts.some((p) => p.type === 'files_changed' && p.files.length > 0)), [messages]);
+  const notRepo = git !== null && git.sessionId === sessionId && !git.repo;
+  useEffect(() => {
+    if (chose.current || scope !== 'turn' || !sessionId || notRepo) return;
+    if (!(noTurns && listedOnCard) && !(reason !== undefined && changes.data)) return;
+    setScopeState('commit');
+    setFellBack(sessionId);
+  }, [scope, sessionId, notRepo, noTurns, listedOnCard, reason, changes.data]);
 
   // ---- per-view state: folds, reverts, refusals, pins ----
   const [collapsed, setCollapsedState] = useState<ReadonlySet<string>>(() => readFolds(sessionId) ?? EMPTY);
@@ -243,12 +259,13 @@ function Changes({ projectId }: { projectId: string }) {
   const acceptHunk = (fm: FileModel, h: HunkModel): void => {
     const on = !review.isAccepted(fm.path, h.hash);
     const here = flat.rows.find((r) => r.t === 'hunk' && r.fm === fm && r.hunk === h);
-    review.accept(fm.path, h.hash, on, fm.hunks.map((x) => x.hash)).catch((e: unknown) => fail("Couldn't accept", e));
+    // Accept stages the change: the card and the commit sheet read the marks again at once (nothing is written to any file).
+    review.accept(fm.path, h.hash, on, fm.hunks.map((x) => x.hash)).then(() => { if (sessionId) refreshShip(sessionId); }, (e: unknown) => fail("Couldn't accept", e));
     if (on && here) { const nx = nextUnaccepted(here); if (nx) { setCursor(nx.key); body.current?.scrollToKey(nx.key); } }
   };
   const acceptFile = (fm: FileModel): void => {
     const on = !review.fileAccepted(fm.path, fm.hunks.map((h) => h.hash));
-    review.accept(fm.path, null, on).catch((e: unknown) => fail("Couldn't accept", e));
+    review.accept(fm.path, null, on).then(() => { if (sessionId) refreshShip(sessionId); }, (e: unknown) => fail("Couldn't accept", e));
   };
 
   // ---- revert ----
@@ -389,7 +406,6 @@ function Changes({ projectId }: { projectId: string }) {
   const state = !sessionId || noTurns ? 'empty' : changes.status === 'error' ? 'error' : reason ? 'unavailable' : changes.status === 'loading' ? 'loading' : files && files.length === 0 ? 'empty' : 'ready';
 
   const emptyFor = (): ReactElement => {
-    const listedOnCard = messages.some((m) => m.parts.some((p) => p.type === 'files_changed' && p.files.length > 0));
     if (noTurns && sessionId && listedOnCard) return <EmptyState variant="page" icon={FileDiff} title={C.turnNotSaved} description={C.turnNotSavedWhy} action={<Button size="sm" variant="secondary" data-testid="turn-not-saved-commit" onClick={() => setScope('commit')}>{C.scope.commit}</Button>} />;
     if (noTurns || !sessionId) return <EmptyState variant="page" icon={FileDiff} title={C.emptyChat} description="Files the agent edits show here, turn by turn." />;
     if (scope === 'commit') {
@@ -421,9 +437,10 @@ function Changes({ projectId }: { projectId: string }) {
 
   return (
     <div ref={rootRef} data-testid="changes-view" data-state={state} data-scope={scope} data-layout={column ? 'column' : 'stacked'} data-mode={mode} data-fold-region="diff" className="flex min-h-0 flex-1 flex-col">
-      <ScopeBar scope={scope} onScope={setScope} disabled={disabled} turns={turnChoices} turnLabel={turnLabel} onTurn={(id) => setPicked(id)}
+      <ScopeBar scope={scope} onScope={pickScope} disabled={disabled} turns={turnChoices} turnLabel={turnLabel} onTurn={(id) => setPicked(id)}
         mode={mode} splitOff={splitOff} onMode={setModeChoice} wrap={wrap} onWrap={setWrap} whitespaceHidden={ignoreWs} onWhitespace={() => setIgnoreWs((v) => !v)} menu={menu} />
       {working && scope === 'turn' ? <p data-testid="turn-running" className="shrink-0 border-b border-border px-3 py-1 type-meta text-muted-foreground">{C.turnRunning}</p> : null}
+      {fellBack === sessionId && scope === 'commit' ? <p data-testid="scope-fallback-note" className="shrink-0 border-b border-border px-3 py-1 type-meta text-muted-foreground">{C.turnFellBack}</p> : null}
       {readOnly ? <p data-testid="read-only-note" className="shrink-0 border-b border-border px-3 py-1 type-meta text-muted-foreground">{C.chatReadOnly}</p> : null}
       {sessionId ? <ShipBar sessionId={sessionId} /> : null}
       {state === 'loading' ? (
