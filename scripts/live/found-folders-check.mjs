@@ -174,10 +174,10 @@ try {
   const shot = async (name) => writeFileSync(join(OUT, name), Buffer.from((await C.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
   const viewport = async (w, h) => { await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${Math.min(w, 1600)},height:${Math.min(h, 1000)}})`); await C.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false }); await sleep(800); };
   await C.eval(`window.__idxTest.actions.openProjects()`);
-  await until('Found folders tab', () => C.eval(`!!document.querySelector('[data-projects-tab=found]')`), 30000);
-  await until('Found folders count', () => C.eval(`/7/.test(document.querySelector('[data-projects-tab=found]')?.innerText ?? '')`), 15000).catch(() => undefined); // the count arrives just after the tab
-  check('Projects page: the Found folders tab shows while the switch is On, with the count from the cache', await C.eval(`/7/.test(document.querySelector('[data-projects-tab=found]').innerText)`), await C.eval(`document.querySelector('[data-projects-tab=found]').innerText`));
-  await C.eval(`document.querySelector('[data-projects-tab=found]').click()`);
+  await until('Add project', () => C.eval(`!!document.querySelector('[data-testid=projects-add]')`), 30000);
+  await C.eval(`document.querySelector('[data-testid=projects-add]').click()`);
+  await until('Found on this Mac', () => C.eval(`!!document.querySelector('[data-testid=projects-add-dialog]')`), 15000);
+  check('Add project lists Found on this Mac, with the count from the cache', await until('found count', () => C.eval(`document.querySelectorAll('[data-found-row]').length >= 7 ? true : null`), 30000).catch(() => false), await C.eval(`document.querySelectorAll('[data-found-row]').length`));
   await until('found rows', () => C.eval(`document.querySelectorAll('[data-found-row]').length >= 7`), 60000);
   for (const [w, h] of [[1440, 900], [3840, 2160]]) {
     await viewport(w, h);
@@ -194,7 +194,13 @@ try {
     const lay = await C.eval(ROW_AUDIT);
     check(`${w}: rows stay 44 px, cells do not overlap or clip, long text is cut with hover text, no sideways scroll`, lay.length === 0, lay.slice(0, 4));
     const longRow = rows[join(HOME, 'code', LONG)];
-    if (w < 3000) check(`${w}: the 300-character heading is cut (full text on hover)`, longRow?.cut === true && longRow.aboutHover.includes('H'.repeat(40)), { cut: longRow?.cut });
+    if (w < 3000) {
+      const full = 'H'.repeat(300);
+      const about = longRow?.about ?? '';
+      const hover = longRow?.aboutHover ?? '';
+      // The card stores a clipped heading. The row must not paint all 300 characters; hover keeps the stored heading, and a column that is narrower than that line cuts it.
+      check(`${w}: the 300-character heading is cut (full text on hover)`, !about.includes(full) && hover.includes('H'.repeat(40)) && (longRow?.cut === true || about.length < full.length), { cut: longRow?.cut, about: about.length });
+    }
     await shot(`found-${w}.png`);
   }
   // worktrees open under their repo
@@ -232,7 +238,7 @@ try {
     .catch((e) => check('the Found folders tab shows the roots, excludes and depth', false, String(e)));
   const host2 = await hostRpc(DIR);
   await host2.call('labs.set', { id: LAB, state: 'off' });
-  check('a stored Off keeps the tab', await C.eval(`!!document.querySelector('[data-projects-tab=found]')`));
+  check('a stored Off keeps the Found list', await C.eval(`document.querySelectorAll('[data-found-row]').length >= 1`));
   const still = await host2.call('found.list');
   check('a stored Off still answers the list', still.enabled === true, still);
   host2.close();
