@@ -349,6 +349,19 @@ describe('IDX-1183 (R2A2): a long title ends in an ellipsis and carries its full
   });
 });
 
+describe('IDX-1183 (R2A2): the status pill stays at every width (it was gone at 1280 and 1024)', () => {
+  it('in a 400 px header a chat that needs you and a failed chat still show their pill; the come-back flag is what gives way', () => {
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 400 });
+    try {
+      for (const [status, word] of [['needs_you', 'Needs you'], ['error', 'Failed']] as const) {
+        const { unmount } = renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: makeSession({ ...s1, status }) } } });
+        expect(within(screen.getByRole('banner', { name: 'Chat' })).getByTestId('chat-status-pill')).toHaveTextContent(word);
+        unmount();
+      }
+    } finally { delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientWidth; }
+  });
+});
+
 describe('IDX-1183: the header says little after the title, and rename gives focus back', () => {
   it('UX-25: after a rename (click the title, type, Enter) focus goes to the message box, not the page body', async () => {
     const { user, store } = setup();

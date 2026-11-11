@@ -125,11 +125,11 @@ function HeaderTurn({ sessionId, hidden, column, className, compact }: { session
   const now = useNow(hidden ? 0 : RENDERER.ageTickMs);
   const turn = useTurn(sessionId, now);
   const pill = usePillState(sessionId);
-  if (hidden) return null;
+  // ticket 1183 (R2A2): a narrow header drops the come-back flag, never the status pill: Needs you, Failed and Limit are the reason to look at the chat, at every width (they were gone at 1280 and 1024).
   return (
     <>
       {column ? null : <ChatStatusPill sessionId={sessionId} className={className} />}
-      {pill && !column ? null : <TurnTag info={turn} variant="header" sessionId={sessionId ?? undefined} column={column} now={now} className={className} compact={compact} pilled={!column} />}
+      {hidden || (pill && !column) ? null : <TurnTag info={turn} variant="header" sessionId={sessionId ?? undefined} column={column} now={now} className={className} compact={compact} pilled={!column} />}
     </>
   );
 }
