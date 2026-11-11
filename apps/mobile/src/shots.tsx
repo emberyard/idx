@@ -84,6 +84,7 @@ const base = (): Data => {
     ses('r1', 'p2', 'cursor', 'Rewrite the footer', 'working', 30_000),
     ses('r2', 'p3', 'gemini', 'Summarise yesterday’s interviews into themes', 'working', 3 * min),
     ses('d1', 'p', 'claude', 'Hero image crop', 'idle', 9 * min),
+    ses('sh1', 'p', 'claude', 'Add an is_sorted helper', 'idle', 10 * min),
     ses('d2', 'p4', 'claude', 'Draft the follow-up email', 'idle', 45 * min),
     ses('d3', 'p2', 'cursor', 'Fix the flaky sitemap test', 'error', 2 * hour),
   ];
@@ -160,6 +161,10 @@ const EDGE_TEXT = [
 const EMPTY: Data = { sessions: [], attention: [], waiting: {}, projects: [] };
 
 const chatMessages = (id: string): Message[] => {
+  if (id === 'sh1') return [
+    { id: 'sh-u', sessionId: 'sh1', role: 'user', ts: now - 12 * min, parts: [{ type: 'text', text: 'Add an is_sorted helper with tests.' }] },
+    { id: 'sh-a', sessionId: 'sh1', role: 'assistant', ts: now - 10 * min, parts: [{ type: 'text', text: 'Added is_sorted in src/sort and its tests.' }] },
+  ] as Message[];
   if (id === 'r1') {
     return [
       { id: 'u', sessionId: id, role: 'user', parts: [{ type: 'text', text: 'Rewrite the footer so the links stack on a phone.' }], ts: now - 4 * min },
@@ -266,10 +271,10 @@ export const SCENES: Record<string, SceneDef> = {
   'inbox-cached': { data: base, net: 'offline', screen: () => tabbed(<InboxV2 conn={conn} />) },
   'inbox-unpaired': { data: base, net: 'unpaired', screen: () => tabbed(<InboxV2 conn={conn} />) },
   chat: { data: base, screen: chat('d1') },
-  'ship-changed': { data: base, screen: chat('d1') },
-  'ship-failing': { data: base, pr: { d1: PR_FAILING }, screen: chat('d1') },
-  'ship-running': { data: base, pr: { d1: PR_RUNNING }, screen: chat('d1') },
-  'ship-passing': { data: base, pr: { d1: PR_PASSING }, screen: chat('d1') },
+  'ship-changed': { data: base, screen: chat('sh1') },
+  'ship-failing': { data: base, pr: { sh1: PR_FAILING }, screen: chat('sh1') },
+  'ship-running': { data: base, pr: { sh1: PR_RUNNING }, screen: chat('sh1') },
+  'ship-passing': { data: base, pr: { sh1: PR_PASSING }, screen: chat('sh1') },
   'ship-changes': { data: base, screen: () => <ChangesScreen conn={conn} id="d1" summaryId="sum" /> },
   'inbox-pr': { data: base, pr: { d1: PR_FAILING }, screen: () => tabbed(<InboxV2 conn={conn} />) },
   'chat-medium': { data: base, pending: { n2: [P_MED] }, screen: chat('n2') },

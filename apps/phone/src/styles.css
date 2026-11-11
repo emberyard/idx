@@ -675,6 +675,7 @@ a { color: inherit; text-decoration: none; }
 .ship-actions .btn { flex: 1; min-height: var(--idx-ios-button); text-align: center; }
 .ship-actions .btn-secondary { flex: 0 0 auto; padding: 0 calc(var(--s) * 5); }
 .ship-actions .btn-primary { flex: 1 1 0; min-width: 0; }
+.ship-actions .btn-secondary:only-child { flex: 1 1 auto; }
 .check-glyph { flex: none; width: calc(var(--s) * 4); height: calc(var(--s) * 4); }
 [data-glyph='pass'] > .check-glyph, .check-glyph[data-glyph='pass'] { color: var(--idx-ok-text); }
 .check-glyph[data-glyph='fail'] { color: var(--idx-danger-text); }
