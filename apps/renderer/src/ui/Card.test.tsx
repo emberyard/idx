@@ -8,7 +8,7 @@ it('renders the three variants with their own fill, and only `alert` has a rail 
     const el = container.querySelector('[data-kit="card"]')!;
     expect(el).toHaveAttribute('data-variant', v);
     expect(el.className).toMatch(v === 'raised' ? /\bbg-popover\b/ : /\bbg-card\b/);
-    expect(/inset_0\.25rem_0_0_0_var\(--idx-danger\)/.test(el.className)).toBe(v === 'alert');
+    expect(el.querySelector('[data-card-rail]')?.className.includes('bg-danger') ?? false).toBe(v === 'alert');
     unmount();
   }
 });

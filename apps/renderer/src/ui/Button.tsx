@@ -39,7 +39,7 @@ const variants: Record<ButtonVariantName, string> = {
   // The quiet toolbar look the owner approved in polish P1 (the old `ghost-muted`, 274 uses): muted ink, foreground on hover.
   quiet: 'text-muted-foreground hover:bg-overlay-hover hover:text-foreground active:bg-overlay-pressed',
   // The one solid red (`danger-solid` + `on-danger`, the values the old `error` / `error-contrast` aliases carry).
-  danger: 'bg-danger-solid text-on-danger hover:bg-danger-solid/90 active:bg-danger-solid/80 disabled:bg-overlay-hover disabled:text-subtle-foreground disabled:opacity-100',
+  danger: 'bg-danger-solid text-on-danger hover:bg-danger-solid/85 active:bg-danger-solid/70 disabled:bg-overlay-hover disabled:text-subtle-foreground disabled:opacity-100',
 };
 const sizes: Record<ButtonSize, string> = {
   md: 'h-control rounded-control px-3 text-sm',

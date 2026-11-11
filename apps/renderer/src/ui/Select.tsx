@@ -29,9 +29,11 @@ export interface SelectProps {
   className?: string;
   id?: string;
   'aria-describedby'?: string | undefined;
+  /** Starts open (a picture of the open list). */
+  defaultOpen?: boolean;
 }
-export function Select({ value, onValueChange, options, label, placeholder, emptyText, size = 'md', disabled = false, invalid = false, loading = false, className, id, 'aria-describedby': describedBy }: SelectProps) {
-  const [open, setOpen] = useState(false);
+export function Select({ value, onValueChange, options, label, placeholder, emptyText, size = 'md', disabled = false, invalid = false, loading = false, className, id, 'aria-describedby': describedBy, defaultOpen = false }: SelectProps) {
+  const [open, setOpen] = useState(defaultOpen);
   const trigger = useRef<HTMLButtonElement>(null);
   const listId = useId();
   const chosen = options.find((o) => o.id === value) ?? null;

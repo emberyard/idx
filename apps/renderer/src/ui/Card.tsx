@@ -4,8 +4,8 @@ import { cn } from '../lib/cn';
 
 /**
  * ticket 1164 (wave 3 kit): the one card. `plain` is the page's card fill with a hairline, `raised` the popover fill (a card on a card), `alert` a plain card with a
- * 4 px rail down the left edge in the tone of what it says (`attn` = waits on you, `danger` = stopped). The rail is an inset shadow, so it follows the radius and
- * takes no width. A card is not interactive: put a `Row` or a `Button` inside it. It is a landmark-free group; when it has a `title` the group is named by it.
+ * 4 px rail down the left edge in the tone of what it says (`attn` = waits on you, `danger` = stopped). The rail is a rounded bar inset from the top and bottom corners (an inset shadow bent
+ * with the corner radius and read as a crescent), drawn over the padding so it takes no width. A card is not interactive: put a `Row` or a `Button` inside it. It is a landmark-free group; when it has a `title` the group is named by it.
  */
 export const CARD_VARIANTS = ['plain', 'raised', 'alert'] as const;
 export type CardVariant = (typeof CARD_VARIANTS)[number];
@@ -17,10 +17,7 @@ const fills: Record<CardVariant, string> = {
   raised: 'bg-popover',
   alert: 'bg-card',
 };
-const rails: Record<CardTone, string> = {
-  attn: 'shadow-[inset_0.25rem_0_0_0_var(--idx-attn)]',
-  danger: 'shadow-[inset_0.25rem_0_0_0_var(--idx-danger)]',
-};
+const rails: Record<CardTone, string> = { attn: 'bg-attn', danger: 'bg-danger' };
 const padding = { md: 'p-4', sm: 'p-3' } as const;
 
 export interface CardProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title'> {
@@ -39,9 +36,10 @@ export function Card({ variant = 'plain', size = 'md', tone = 'attn', padded = t
       role={title ? 'group' : undefined}
       aria-labelledby={title ? titleId : undefined}
       data-kit="card" data-variant={variant} data-size={size} data-tone={variant === 'alert' ? tone : undefined}
-      className={cn('rounded-lg border border-border text-foreground', fills[variant], variant === 'alert' && rails[tone], padded && padding[size], className)}
+      className={cn('rounded-lg border border-border text-foreground', fills[variant], variant === 'alert' && 'relative', padded && padding[size], className)}
       {...rest}
     >
+      {variant === 'alert' ? <span aria-hidden data-card-rail className={cn('absolute inset-y-3 left-0 w-1 rounded-r-full', rails[tone])} /> : null}
       {title ? <h3 id={titleId} className="card-title mb-2">{title}</h3> : null}
       {children}
     </div>

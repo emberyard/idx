@@ -1,7 +1,6 @@
 import { ChevronDown, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cn } from '../lib/cn';
-import { IconButton } from './Button';
 
 /**
  * ticket 1164 (wave 3 kit): the one chip. `filter` toggles (`aria-pressed`), `value` is a picker trigger (`aria-haspopup`, a chevron), `removable` carries an x button
@@ -50,9 +49,11 @@ export function Chip({ variant = 'filter', size = 'md', label, icon, selected = 
   }
   if (variant === 'removable') {
     return (
-      <span {...data} className={cn(base, heights[size], 'border border-field-border pr-0.5 text-muted-foreground', disabled && 'opacity-(--idx-effect-disabled-opacity)', className)}>
+      <span {...data} className={cn(base, heights[size], 'border border-field-border pr-1.5 text-muted-foreground', disabled && 'opacity-(--idx-effect-disabled-opacity)', className)}>
         {icon}{label}
-        <IconButton label={`Remove ${label}`} size="xs" variant="quiet" shape="round" disabled={disabled} onClick={onRemove}><X aria-hidden /></IconButton>
+        {/* A 20 high round button inside the chip, ringed inside so the focus ring never clips against the chip's edge. */}
+        <button type="button" aria-label={`Remove ${label}`} disabled={disabled} onClick={onRemove} data-chip-remove
+          className="-mr-1 grid size-5 shrink-0 place-items-center rounded-full text-muted-foreground transition-quick focus-ring-inset hover:bg-overlay-hover hover:text-foreground active:bg-overlay-pressed disabled:pointer-events-none"><X aria-hidden /></button>
       </span>
     );
   }

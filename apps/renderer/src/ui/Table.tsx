@@ -20,8 +20,8 @@ export interface TableProps extends Omit<ComponentProps<'table'>, 'children'> {
 }
 export function Table({ variant = 'plain', size = 'sm', label, className, children, ...rest }: TableProps) {
   return (
-    <div data-kit="table" data-variant={variant} data-size={size} className="max-w-full overflow-x-auto rounded-md border border-border">
-      <table aria-label={label} className={cn('w-full border-collapse text-left type-ui', rowHeights[size], '[&_tbody_tr+tr]:border-t [&_tbody_tr+tr]:border-border [&_thead_tr]:border-b [&_thead_tr]:border-border', className)} {...rest}>
+    <div data-kit="table" data-variant={variant} data-size={size} className="max-w-full overflow-x-auto rounded-md border border-border bg-background">
+      <table aria-label={label} className={cn('w-full border-collapse text-left type-ui', rowHeights[size], '[&_tbody_tr+tr]:border-t [&_tbody_tr+tr]:border-border [&_thead_tr]:border-b [&_thead_tr]:border-border [&_thead_tr]:bg-background', className)} {...rest}>
         {children}
       </table>
     </div>
@@ -29,19 +29,19 @@ export function Table({ variant = 'plain', size = 'sm', label, className, childr
 }
 interface CellProps { numeric?: boolean; sticky?: boolean }
 export function Th({ numeric, sticky, className, ...rest }: ComponentProps<'th'> & CellProps) {
-  return <th scope="col" className={cn('group-label px-3 text-left text-muted-foreground', numeric && 'text-right tabular-nums', sticky && 'sticky left-0 bg-background', className)} {...rest} />;
+  return <th scope="col" className={cn('group-label px-3 text-left text-muted-foreground', numeric && 'text-right tabular-nums', sticky && 'sticky left-0 bg-inherit', className)} {...rest} />;
 }
 export function Td({ numeric, sticky, className, ...rest }: ComponentProps<'td'> & CellProps) {
-  return <td className={cn('px-3', numeric && 'text-right tabular-nums', sticky && 'sticky left-0 bg-background', className)} {...rest} />;
+  return <td className={cn('px-3', numeric && 'text-right tabular-nums', sticky && 'sticky left-0 bg-inherit', className)} {...rest} />;
 }
 export function Tr({ className, ...rest }: ComponentProps<'tr'>) {
-  return <tr className={cn('transition-quick hover:bg-overlay-hover aria-selected:bg-overlay-selected', className)} {...rest} />;
+  return <tr className={cn('bg-background transition-quick hover:bg-overlay-hover aria-selected:bg-overlay-selected', className)} {...rest} />;
 }
 export type SortDirection = 'ascending' | 'descending' | 'none';
 /** A sortable column header: a button inside the `th`, so the sort is a keyboard action and `aria-sort` reads out. */
 export function SortTh({ sort, onSort, numeric, sticky, children, className, ...rest }: Omit<ComponentProps<'th'>, 'onClick'> & CellProps & { sort: SortDirection; onSort: () => void }) {
   return (
-    <th scope="col" aria-sort={sort} className={cn('px-1', numeric && 'text-right', sticky && 'sticky left-0 bg-background', className)} {...rest}>
+    <th scope="col" aria-sort={sort} className={cn('px-1', numeric && 'text-right', sticky && 'sticky left-0 bg-inherit', className)} {...rest}>
       <button type="button" onClick={onSort} data-sort={sort} className={cn('group-label inline-flex h-control-xs items-center gap-1 rounded-sm px-2 text-muted-foreground transition-quick focus-ring-inset hover:bg-overlay-hover hover:text-foreground active:bg-overlay-pressed', numeric && 'flex-row-reverse', sort !== 'none' && 'text-foreground-strong')}>
         {children}
         {sort === 'ascending' ? <ChevronUp aria-hidden className="size-icon-sm" /> : sort === 'descending' ? <ChevronDown aria-hidden className="size-icon-sm" /> : <span aria-hidden className="size-icon-sm" />}

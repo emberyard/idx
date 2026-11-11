@@ -167,7 +167,6 @@
     "xs-outside-row": 1
   },
   "settings/parts.tsx": {
-    "hand-card": 1,
     "raw-button": 1
   },
   "settings/row/rows.tsx": {
