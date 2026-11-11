@@ -70,7 +70,7 @@ export function ImageChip({ path, name, showName = false, mark, failed, source, 
           className="inline-flex h-control-xs shrink-0 items-center gap-1 rounded-md px-2 text-muted-foreground outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:text-muted-foreground disabled:opacity-100">
           <RotateCw aria-hidden className="size-icon-sm" />Retry
         </button>
-        {onRemove ? <IconButton label={`Remove ${name}`} size="xs" variant="ghost-muted" onClick={onRemove}><X /></IconButton> : null}
+        {onRemove ? <IconButton label={`Remove ${name}`} size="xs" variant="quiet" onClick={onRemove}><X /></IconButton> : null}
       </div>
     );
   }
@@ -89,7 +89,7 @@ export function ImageChip({ path, name, showName = false, mark, failed, source, 
         {showName ? <span className="max-w-attachment-name-max truncate text-muted-foreground">{name}</span> : null}
         {showName && mark ? <span data-image-mark className="shrink-0 text-subtle-foreground">· {mark}</span> : null}
       </button>
-      {onRemove ? <IconButton label={`Remove ${name}`} size="xs" variant="ghost-muted" onClick={onRemove}><X /></IconButton> : null}
+      {onRemove ? <IconButton label={`Remove ${name}`} size="xs" variant="quiet" onClick={onRemove}><X /></IconButton> : null}
       <Dialog open={open} onOpenChange={setOpen} title={basename(name) || 'Image'} {...(dims || mark ? { description: [mark, dims ? `${dims.w} × ${dims.h} px` : ''].filter(Boolean).join(' · ') } : {})} className="w-auto max-w-lightbox-w">
         <div className="p-4 pt-3">
           <img src={nonce > 0 ? `${fileUrl(shown)}?r=${nonce}` : fileUrl(shown)} alt={name} className="max-h-lightbox-h max-w-full rounded-lg object-contain" />

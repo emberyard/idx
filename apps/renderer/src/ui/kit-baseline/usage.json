@@ -1,11 +1,9 @@
 {
   "usage/UsageBar.tsx": {
-    "hand-meter": 1,
-    "raw-button": 7,
-    "title-on-control": 2
+    "raw-button": 1,
+    "title-on-control": 1
   },
   "usage/UsageStrip.tsx": {
-    "hand-meter": 1,
     "raw-button": 1,
     "title-on-control": 1
   }

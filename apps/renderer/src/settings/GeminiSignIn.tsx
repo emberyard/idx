@@ -59,11 +59,11 @@ export function ResetSavedKeys({ onReset, status }: { onReset(): void; status: S
   const words = home?.kind === 'setting' ? { label: home.label, help: home.help } : { label: 'Reset saved keys', help: undefined };
   return (
     <SettingRow label={words.label} help={words.help}>
-      <Button size="sm" variant="outline" className="text-danger-text" data-setting-action="action:resetSavedKeys" data-setting-key="action:resetSavedKeys" onClick={() => setOpen(true)}>{SECRETS.copy.resetLabel}</Button>
+      <Button size="sm" variant="secondary" className="text-danger-text" data-setting-action="action:resetSavedKeys" data-setting-key="action:resetSavedKeys" onClick={() => setOpen(true)}>{SECRETS.copy.resetLabel}</Button>
       <Dialog open={open} onOpenChange={setOpen} severity="danger" title={SECRETS.copy.resetTitle} description={SECRETS.copy.resetBody} initialFocusRef={cancel}>
         <DialogFooter>
-          <Button ref={cancel} variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-          <Button variant="destructive" onClick={() => void confirm()}>{SECRETS.copy.resetConfirm}</Button>
+          <Button ref={cancel} variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
+          <Button variant="danger" onClick={() => void confirm()}>{SECRETS.copy.resetConfirm}</Button>
         </DialogFooter>
       </Dialog>
     </SettingRow>

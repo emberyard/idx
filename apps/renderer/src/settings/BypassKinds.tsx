@@ -1,10 +1,9 @@
 import { BYPASS_HELD, heldKeyLabel, type SettableHeld } from '@idx/protocol/config-bypass';
 import type { HostSettings } from '@idx/protocol/schemas';
-import { ChevronRight, EllipsisVertical } from 'lucide-react';
+import { EllipsisVertical } from 'lucide-react';
 import { type ReactNode, useRef, useState } from 'react';
-import { cn } from '../lib/cn';
 import { useIdx } from '../store/context';
-import { Button, Dialog, DialogFooter, DropdownMenu, IconButton, type MenuEntry, Segmented } from '../ui';
+import { Button, Dialog, DialogFooter, DropdownMenu, FoldToggle, IconButton, Segmented, type MenuEntry, Card as KitCard } from '../ui';
 import { Section, SettingRow, useHostSettings } from './row';
 
 const C = BYPASS_HELD.copy;
@@ -19,7 +18,7 @@ export function ConfirmChange({ open, onOpenChange, title, body, confirm, onConf
     <Dialog open={open} onOpenChange={onOpenChange} title={title} initialFocusRef={cancel}>
       <div data-testid={testId} className="flex flex-col gap-3 p-4 type-ui">{body}</div>
       <DialogFooter>
-        <Button ref={cancel} variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+        <Button ref={cancel} variant="secondary" onClick={() => onOpenChange(false)}>Cancel</Button>
         <Button data-testid={testId ? `${testId}-confirm` : 'confirm-change'} onClick={() => { onOpenChange(false); onConfirm(); }}>{confirm}</Button>
       </DialogFooter>
     </Dialog>
@@ -65,7 +64,7 @@ export function BypassKinds() {
           {BYPASS_HELD.groups.map((g) => (
             <div key={g.id} data-bypass-group={g.id} className="flex flex-col gap-2">
               <h3 className="group-label text-muted-foreground">{g.label}</h3>
-              <div className="rounded-lg border border-border bg-card">
+              <KitCard padded={false}>
                 {g.kinds.map((k) => {
                   const row = BYPASS_HELD.categories[k];
                   const value: Choice = held.includes(k) ? 'hold' : 'notify';
@@ -77,15 +76,13 @@ export function BypassKinds() {
                     </SettingRow>
                   );
                 })}
-              </div>
+              </KitCard>
             </div>
           ))}
         </div>
-        <button type="button" aria-expanded={allowedOpen} data-testid="bypass-allowed-toggle" onClick={() => setAllowedOpen(!allowedOpen)}
-          className="flex h-7 w-fit items-center gap-1.5 rounded-md px-1 type-meta font-medium text-muted-foreground transition-quick hover:text-foreground focus-ring">
-          <ChevronRight aria-hidden className={cn('size-icon-sm transition-quick', allowedOpen && 'rotate-90')} />
+        <FoldToggle open={allowedOpen} data-testid="bypass-allowed-toggle" onToggle={() => setAllowedOpen(!allowedOpen)}>
           <span>{C.moreAllowed}</span>
-        </button>
+        </FoldToggle>
         {allowedOpen ? (
           <div className="flex flex-col gap-1 px-1 type-meta text-muted-foreground">
             <p><span className="font-medium text-foreground">{C.allowedTitle}: </span>{BYPASS_HELD.allowedExamples}</p>
@@ -99,13 +96,13 @@ export function BypassKinds() {
               {rows.length > 0 ? <ForgetMenu onReset={() => setConfirmStop(true)} /> : null}
             </div>
             {rows.length === 0 ? <p data-bypass-learned-empty className="type-meta text-muted-foreground">{C.learnedEmpty}</p> : (
-              <div className="rounded-lg border border-border bg-card">
+              <KitCard padded={false}>
                 {rows.map(({ projectId, key }) => (
                   <SettingRow key={`${projectId}|${key}`} label={heldKeyLabel(key)} help={sentence(projects[projectId]?.name ?? projectId)} attrs={{ 'data-bypass-learned': key, 'data-setting-item': `${projectId}|${key}` }}>
-                    <Button size="sm" variant="outline" onClick={() => drop(projectId, key)}>{C.remove}</Button>
+                    <Button size="sm" variant="secondary" onClick={() => drop(projectId, key)}>{C.remove}</Button>
                   </SettingRow>
                 ))}
-              </div>
+              </KitCard>
             )}
           </div>
         ) : null}
@@ -122,6 +119,6 @@ export function BypassKinds() {
 function ForgetMenu({ onReset }: { onReset(): void }) {
   return (
     <DropdownMenu label={C.learnedTitle} align="end" entries={[{ kind: 'item', id: 'reset-stop', label: C.reset, onSelect: onReset }]}
-      trigger={(p) => <IconButton {...p} label={`${C.learnedTitle}: more`} size="xs" variant="ghost-muted" data-testid="bypass-reset-stop-open"><EllipsisVertical aria-hidden /></IconButton>} />
+      trigger={(p) => <IconButton {...p} label={`${C.learnedTitle}: more`} size="xs" variant="quiet" data-testid="bypass-reset-stop-open"><EllipsisVertical aria-hidden /></IconButton>} />
   );
 }

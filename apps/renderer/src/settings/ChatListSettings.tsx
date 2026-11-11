@@ -25,7 +25,7 @@ export function ChatListSettings({ simpler = false }: { /** ticket 737: the abou
       {/* ticket 653: the chat order every window starts with (Latest activity by default); Reset goes back to it. */}
       <Row label={C.orderLabel} description={C.orderHelp}>
         <div className="flex items-center gap-2">
-          <Button size="xs" variant="outline" disabled={chatOrder === null} onClick={() => update({ chatOrder: null })}>{C.reset}</Button>
+          <Button size="xs" variant="secondary" disabled={chatOrder === null} onClick={() => update({ chatOrder: null })}>{C.reset}</Button>
           <Segmented label={C.orderLabel} value={chatOrder ?? CHAT_LIST.defaultSort} onValueChange={(v) => update({ chatOrder: v === CHAT_LIST.defaultSort ? null : v })}
             options={CHAT_LIST.settingsSorts.map((v) => ({ value: v, label: C.orderChoices[v] }))} />
         </div>
@@ -33,7 +33,7 @@ export function ChatListSettings({ simpler = false }: { /** ticket 737: the abou
       {/* ticket 819: the chips beside the chat name (ticket, branch, area, PR). */}
       <Row label={CHAT_LABELS.copy.settingsLabel} description={CHAT_LABELS.copy.settingsHelp}>
         <div className="flex items-center gap-2">
-          <Button size="xs" variant="outline" disabled={headerLabels === null} onClick={() => update({ chatHeaderLabels: null })}>{CHAT_LABELS.copy.reset}</Button>
+          <Button size="xs" variant="secondary" disabled={headerLabels === null} onClick={() => update({ chatHeaderLabels: null })}>{CHAT_LABELS.copy.reset}</Button>
           <Switch aria-label={CHAT_LABELS.copy.settingsLabel} checked={headerLabels !== false} onChange={(e) => update({ chatHeaderLabels: e.target.checked ? null : false })} />
         </div>
       </Row>
@@ -41,7 +41,7 @@ export function ChatListSettings({ simpler = false }: { /** ticket 737: the abou
       {simpler ? null : <>
       <Row label={I.settingsLabel} description={I.settingsHelp}>
         <div className="flex items-center gap-2">
-          <Button size="xs" variant="outline" disabled={aboutLine === null} onClick={() => update({ chatAboutLine: null })}>{I.reset}</Button>
+          <Button size="xs" variant="secondary" disabled={aboutLine === null} onClick={() => update({ chatAboutLine: null })}>{I.reset}</Button>
           <Switch aria-label={I.settingsLabel} checked={aboutLine !== false} onChange={(e) => update({ chatAboutLine: e.target.checked ? null : false })} />
         </div>
       </Row>

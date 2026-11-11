@@ -1,5 +1,5 @@
 import { type ComponentProps, useLayoutEffect, useRef } from 'react';
-import { cn } from '../lib/cn';
+import { Textarea } from '../ui/Textarea';
 
 /**
  * the sheets' message boxes: the same field as `ui/Input` (edge, radius, focus ring) that grows with its text up to `max-h-64`, so the last line is
@@ -14,7 +14,6 @@ export function AutoText({ className, value, ...rest }: Omit<ComponentProps<'tex
     el.style.height = `${el.scrollHeight + 2}px`;
   }, [value]);
   return (
-    <textarea ref={ref} rows={3} value={value}
-      className={cn('max-h-64 min-h-16 w-full resize-none rounded-control border border-field-border bg-transparent px-3 py-1.5 text-sm text-foreground transition-quick hover:border-foreground/40 focus-ring', className)} {...rest} />
+    <Textarea ref={ref} rows={3} value={value} style={{ maxHeight: '16rem' }} className={className} {...rest} />
   );
 }

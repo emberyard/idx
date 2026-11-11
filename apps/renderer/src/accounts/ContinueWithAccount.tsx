@@ -26,7 +26,7 @@ export function ContinueWithAccount({ sessionId, label = ACCOUNTS.copy.continueW
           description: `${kindInfo(p).label}${isMetered(p) ? ` · ${ACCOUNTS.copy.meteredBadge}` : ''}`,
           onSelect: () => flow.ask(p),
         }))}
-        trigger={(t) => <Button {...t} size="xs" variant="ghost" className="shrink-0">{label}<ChevronDown /></Button>} />
+        trigger={(t) => <Button {...t} size="sm" variant="ghost" className="shrink-0">{label}<ChevronDown /></Button>} />
       {flow.dialogs}
     </>
   );

@@ -35,7 +35,7 @@ export function ImportRows() {
   return (
     <Section name={P.sections.imports}>
       <SettingRow k="action:importYantra" label={YANTRA_IMPORT.copy.settingsLabel} help={found ? P.importHelp : 'No Yantra data found on this Mac.'} more={`${YANTRA_IMPORT.copy.settingsDescription} ${YANTRA_IMPORT.copy.promise}`}>
-        <Button size="sm" variant="outline" disabled={!found} onClick={openYantraPicker}>{YANTRA_IMPORT.copy.menu}</Button>
+        <Button size="sm" variant="secondary" disabled={!found} onClick={openYantraPicker}>{YANTRA_IMPORT.copy.menu}</Button>
       </SettingRow>
     </Section>
   );
@@ -105,7 +105,7 @@ export function RemoveAllData({ plan }: { plan: DataPlan }) {
   };
   return (
     <>
-      <Button size="sm" variant="outline" className="text-danger-text" onClick={() => setOpen(true)}>{C.button(plan.productName)}</Button>
+      <Button size="sm" variant="secondary" className="text-danger-text" onClick={() => setOpen(true)}>{C.button(plan.productName)}</Button>
       <Dialog open={open} onOpenChange={close} severity="danger" title={C.title(plan.productName)} description={C.body(plan.productName)} initialFocusRef={cancel}>
         <div className="flex flex-col gap-3 p-4">
           <ul aria-label="Will be deleted" className="flex max-h-licence-text-max flex-col gap-1 overflow-y-auto rounded-lg border border-border bg-well p-3">
@@ -120,7 +120,7 @@ export function RemoveAllData({ plan }: { plan: DataPlan }) {
           </label>
           <div className="flex justify-end gap-2">
             <Button ref={cancel} variant="primary" onClick={() => close(false)}>Cancel</Button>
-            <Button variant="outline" disabled={!armed} onClick={() => void confirm()}>{C.confirm}</Button>
+            <Button variant="secondary" disabled={!armed} onClick={() => void confirm()}>{C.confirm}</Button>
           </div>
         </div>
       </Dialog>

@@ -30,9 +30,9 @@ function Row({ a, now, busy, asking, peeking, peekText, onAsk, onCancel, onStop,
         <Truncate text={a.name} className="min-w-0 flex-1 font-medium text-foreground" />
         <span className="shrink-0 text-xs text-muted-foreground" data-bg-started>{a.startedAt === null ? C.startedUnknown : C.startedAgo(formatAge(now - a.startedAt))}</span>
         <span className="w-24 shrink-0 text-xs text-foreground" data-bg-status-word>{C.status[a.status]}</span>
-        <Button size="xs" variant="outline" aria-label={C.peekLabel(a.name)} aria-expanded={peeking} onClick={onPeek}>{C.peek}</Button>
-        <Button size="xs" variant="outline" aria-label={C.openLabel(a.name)} onClick={onOpen}><SquareTerminal className="size-icon-sm" />{C.open}</Button>
-        <Button size="xs" variant="outline" disabled={!live || busy || asking} aria-label={C.stopLabel(a.name)} onClick={onAsk}>{C.stop}</Button>
+        <Button size="xs" variant="secondary" aria-label={C.peekLabel(a.name)} aria-expanded={peeking} onClick={onPeek}>{C.peek}</Button>
+        <Button size="xs" variant="secondary" aria-label={C.openLabel(a.name)} onClick={onOpen}><SquareTerminal className="size-icon-sm" />{C.open}</Button>
+        <Button size="xs" variant="secondary" disabled={!live || busy || asking} aria-label={C.stopLabel(a.name)} onClick={onAsk}>{C.stop}</Button>
       </div>
       <Truncate text={a.lastLine ?? C.lastNone} data-bg-last className="block text-xs text-muted-foreground" />
       {asking ? <StopConfirm question={C.stopQuestion(a.name)} initialFocus="cancel" destructive onConfirm={onStop} onCancel={onCancel} /> : null}
@@ -122,7 +122,7 @@ export function BgAgentsDialog() {
         {shown.length > 0 ? <p data-bg-reply className="text-xs text-muted-foreground">{C.replyNote}</p> : null}
         <div className="flex justify-end gap-2">
           <Button variant="ghost" disabled={busy} onClick={() => { void load(); }}>{C.refresh}</Button>
-          <Button ref={doneBtn} variant="outline" onClick={close}>{C.done_}</Button>
+          <Button ref={doneBtn} variant="secondary" onClick={close}>{C.done_}</Button>
         </div>
       </div>
     </Dialog>

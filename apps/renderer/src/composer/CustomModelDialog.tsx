@@ -74,14 +74,14 @@ export function CustomModelDialog({ open, account, saved, listed, onClose, onSav
               {saved.map((id) => (
                 <li key={id} className="flex items-center gap-1 text-sm">
                   <span className="min-w-0 flex-1 truncate type-code">{id}</span>
-                  <IconButton label={`${C.remove} ${id}`} size="xs" variant="ghost-muted" onClick={() => void onSave(nextCustomList(saved, { remove: id }))}><X /></IconButton>
+                  <IconButton label={`${C.remove} ${id}`} size="xs" variant="quiet" onClick={() => void onSave(nextCustomList(saved, { remove: id }))}><X /></IconButton>
                 </li>
               ))}
             </ul>
           </div>
         ) : null}
         <div className="flex justify-end gap-2 py-4">
-          <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+          <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
           <Button type="submit" disabled={busy} data-testid="custom-model-save">{C.save}</Button>
         </div>
       </form>

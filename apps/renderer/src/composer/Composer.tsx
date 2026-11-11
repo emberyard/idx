@@ -767,7 +767,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
         <div role="status" data-testid="handoff-banner" className="mb-2 flex items-center gap-2 rounded-lg border border-border bg-muted px-3 py-2 text-xs text-muted-foreground">
           <SquareTerminal aria-hidden className="size-icon-sm shrink-0" />
           <span className="min-w-0 flex-1"><span className="font-medium text-foreground">{CHAT_SYNC.bannerTitle}</span> · {CHAT_SYNC.bannerDetail}</span>
-          <Button size="xs" variant="secondary" disabled={returning}
+          <Button size="sm" variant="secondary" disabled={returning}
             onClick={() => { setReturning(true); void actions.returnToChat(sessionId).finally(() => setReturning(false)); }}>
             {CHAT_SYNC.returnLabel}
           </Button>
@@ -945,7 +945,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             {statusHere ? <ChatWidthButton /> : null}
             {statusHere && sessionId ? <span data-chat-status className="flex shrink-0 items-center gap-0.5"><ChecklistChip sessionId={sessionId} /><RunningTray sessionId={sessionId} /><ContextMeter sessionId={sessionId} /><CacheWarmChip sessionId={sessionId} /></span> : null}
             <Tooltip label={COMPOSER.attachFiles}>
-              <IconButton label={COMPOSER.attachFiles} size="sm" variant="ghost-muted" disabled={blocked} onClick={() => fileInput.current?.click()}><Paperclip /></IconButton>
+              <IconButton label={COMPOSER.attachFiles} size="sm" variant="quiet" disabled={blocked} onClick={() => fileInput.current?.click()}><Paperclip /></IconButton>
             </Tooltip>
             <input ref={fileInput} type="file" multiple hidden onChange={(e) => { void att.addFiles(Array.from(e.target.files ?? []), 'drop'); e.target.value = ''; }} />
             {/* The header meter (or this toolbar, when the header is hidden) owns the warn state. The ring is the calm readout below that. A view with no header keeps the ring. */}

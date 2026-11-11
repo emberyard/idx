@@ -35,7 +35,7 @@ export function SimplerSidebarRows({ part }: { part: 'main' | 'advanced' }) {
     <>
       {SIDEBAR_ITEMS.filter((i) => ADVANCED_ITEMS.includes(i.id)).map(row)}
       <Row label={C.reset} description={C.resetHelp}>
-        <Button size="sm" variant="outline" disabled={atDefault} onClick={resetSidebarLayout}>{C.reset}</Button>
+        <Button size="sm" variant="secondary" disabled={atDefault} onClick={resetSidebarLayout}>{C.reset}</Button>
       </Row>
     </>
   );

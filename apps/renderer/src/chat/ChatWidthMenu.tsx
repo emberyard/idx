@@ -49,7 +49,7 @@ export function ChatWidthButton({ className }: { className?: string | undefined 
     <DropdownMenu label={CHAT_WIDTH.copy.menu} align="end" entries={entries} open={open} onOpenChange={setOpen}
       trigger={(p) => (
         <Tooltip label={tip} keys={keysFor('chat.width')} side="bottom">
-          <IconButton {...p} label={tip} data-testid="chat-width-button" data-width={width} size="xs" variant="ghost-muted" className={cn('shrink-0', className)}><MoveHorizontal /></IconButton>
+          <IconButton {...p} label={tip} data-testid="chat-width-button" data-width={width} size="xs" variant="quiet" className={cn('shrink-0', className)}><MoveHorizontal /></IconButton>
         </Tooltip>
       )} />
   );

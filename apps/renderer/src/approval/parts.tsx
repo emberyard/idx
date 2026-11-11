@@ -5,7 +5,7 @@ import { cn } from '../lib/cn';
 import { useNow } from '../lib/useNow';
 import type { Permission, PermissionDecision } from '../host/rpc';
 import { isEditableTarget } from '../lib/dom';
-import { Button, Kbd } from '../ui';
+import { Button, Kbd, Textarea } from '../ui';
 import { useStoppedChat } from '../chat/stoppedAsk';
 import { riskStyle } from '../chat/risk';
 import { focusIsIdle, useArmed } from '../chat/cardFocus';
@@ -72,9 +72,8 @@ export function ReasonBox({ label, placeholder, submitLabel, onSubmit, onClose, 
   return (
     <div data-reason-box className="mt-3 flex flex-col gap-2">
       <label htmlFor={id} className="text-xs text-muted-foreground">{label}</label>
-      <textarea id={id} ref={ref} rows={2} value={text} maxLength={PERMISSION_ANSWER.messageMaxChars} placeholder={placeholder}
-        onChange={(e) => setText(e.target.value)} onKeyDown={onKeyDown}
-        className="w-full resize-y rounded-lg border border-field-border bg-background px-3 py-2 text-sm text-foreground shadow-none placeholder:text-subtle-foreground focus-ring" />
+      <Textarea id={id} ref={ref} rows={2} value={text} maxLength={PERMISSION_ANSWER.messageMaxChars} placeholder={placeholder}
+        onChange={(e) => setText(e.target.value)} onKeyDown={onKeyDown} />
       <div className="flex gap-2">
         <Button size="sm" onClick={send} disabled={!allowEmpty && text.trim() === ''}>{submitLabel} <Kbd keys="enter" tone="on-primary" /></Button>
         <Button size="sm" variant="ghost" onClick={onClose}>Cancel <Kbd keys="esc" /></Button>

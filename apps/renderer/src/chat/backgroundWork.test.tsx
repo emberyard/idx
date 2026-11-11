@@ -57,7 +57,7 @@ describe('ticket 393: Background work', () => {
     expect(row.querySelector('[data-bg-name]')).toHaveTextContent('Console dev server');
     expect(row.querySelector('[data-bg-name]')?.getAttribute('title')).toContain(sentence);
     expect(row.querySelector('[data-bg-meta]')).toHaveTextContent('1m');
-    expect(within(row).queryByRole('progressbar')).toBeNull();
+    expect(within(row).queryByRole('meter')).toBeNull();
     expect(within(row).getByRole('button', { name: /^Stop/ })).toBeInTheDocument();
   });
   it('jobPercent reads a percentage the job reported, and nothing else', () => {
@@ -85,11 +85,11 @@ describe('ticket 393: Background work', () => {
     const up = strip.querySelector('[data-bg-job="a"]') as HTMLElement;
     expect(up).toHaveTextContent('Upload the raw files');
     expect(up).toHaveTextContent('1m');
-    expect(within(up).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '15');
+    expect(within(up).getByRole('meter')).toHaveAttribute('aria-valuenow', '15');
     const enc = strip.querySelector('[data-bg-job="b"]') as HTMLElement;
     expect(enc.querySelector('[data-bg-line]')).toBeNull();
     expect(enc).not.toHaveTextContent('No output reported yet');
-    expect(within(enc).queryByRole('progressbar')).toBeNull(); // never a made-up bar
+    expect(within(enc).queryByRole('meter')).toBeNull(); // never a made-up bar
     expect(within(enc).getByRole('button', { name: 'View log' })).toBeInTheDocument();
     expect(up.querySelector('[data-bg-state]')).toHaveTextContent('Running');
     // ticket 756: Stop is words, away from View log, and it asks. Escape, Cancel and Enter keep the job running.
@@ -123,7 +123,7 @@ describe('ticket 393: Background work', () => {
     const row = await waitFor(() => { const r = screen.getByTestId('background-work').querySelector('[data-bg-job="a"]') as HTMLElement; expect(r.querySelectorAll('[data-bg-tail]').length).toBe(1); return r; });
     expect(row.querySelector('[data-bg-tail]')?.textContent).toBe('Transferred 12/50, 24%, ETA 3m10s');
     expect(row).not.toHaveTextContent('old SDK line');
-    expect(within(row).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '24');
+    expect(within(row).getByRole('meter')).toHaveAttribute('aria-valuenow', '24');
     expect(row.querySelector('[data-bg-meta]')).toHaveTextContent('12 of 50 · ETA 3m10s');
     expect(row.querySelector('[data-bg-name]')).toHaveAttribute('title', 'Command: npm run dev');
     expect(asked[0]).toEqual({ sessionId: 's1', taskId: 'a' });

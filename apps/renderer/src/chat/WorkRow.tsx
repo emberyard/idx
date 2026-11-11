@@ -17,6 +17,7 @@ import { thinkingLabel, workCounts } from './workSummary';
 import { hidesThinking, useDetailLevelInForce, useFoldDefault } from './detailLevel';
 import { useSimpler } from '../store/labs';
 import { followWorkDefault, useFollow } from './follow';
+import { Button } from '../ui';
 
 /**
  * One entry of a work fold (also a subagent's nested steps, ticket 62). `live`/`now` drive a running step's status and time.
@@ -30,11 +31,10 @@ export function Entry({ entry, live = false, now = 0, foldId }: { entry: WorkEnt
   if (entry.kind === 'tool') return <ToolStep call={entry.call} live={live} now={now} />;
   return (
     <div data-fold={foldId}>
-      <button {...fold.buttonProps} disabled={empty}
-        className={cn(FOLD_HEADER, 'rounded-md px-1 py-1 text-foreground/80 hover:bg-hover hover:text-foreground disabled:hover:text-foreground/80')}>
+      <Button variant="quiet" size="sm" {...fold.buttonProps} disabled={empty} className="justify-start gap-1.5 font-normal w-full">
         {empty ? <span aria-hidden className="size-icon shrink-0" /> : <FoldChevron open={fold.open} />}
         <span className="min-w-0 truncate font-normal">{empty ? 'Thinking' : thinkingLabel(entry.text)}</span>
-      </button>
+      </Button>
       {fold.open ? <div {...fold.panelProps} className="mb-2 ml-6 text-sm text-muted-foreground"><Markdown text={thinkingMarkdown(entry.text)} /></div> : null}
     </div>
   );
@@ -69,9 +69,8 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
   return (
     <div className="py-0.5" data-fold={item.id} data-work-row>
       <div className="group/work flex min-w-0 items-center gap-2">
-      <button {...fold.buttonProps} disabled={empty}
-        title={item.usage && !item.live ? usageLine(item.usage, { metered, modelLabel }) : undefined}
-        className={cn(FOLD_HEADER, 'h-control-sm min-w-0 w-auto rounded-md px-1 text-muted-foreground hover:bg-hover hover:text-foreground')}>
+      <Button variant="quiet" size="sm" {...fold.buttonProps} disabled={empty}
+        title={item.usage && !item.live ? usageLine(item.usage, { metered, modelLabel }) : undefined} className="justify-start gap-1.5 font-normal min-w-0 text-muted-foreground">
         {empty ? <span aria-hidden className="size-icon shrink-0" /> : <FoldChevron open={fold.open} />}
         {/* ticket 942: the label never pulses. The live line under the thread is its one moving mark; a pulsing label beside it was a second. */}
         <span data-work-label data-live={item.live || undefined} className="min-w-0 truncate">
@@ -90,9 +89,9 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
             </span>
         ) : null}
         {/* ticket 361: the running step is named by the live status line at the bottom of the chat; not repeated here. */}
-      </button>
+      </Button>
       {item.diffMessageId && sessionId ? (
-        <button type="button" className="inline-flex h-control-xs shrink-0 items-center rounded-md px-1 text-xs text-muted-foreground hover:bg-hover hover:text-foreground" onClick={() => actions?.openDiff({ sessionId, messageId: item.diffMessageId! })}>Open diff</button>
+        <Button variant="quiet" size="sm" onClick={() => actions?.openDiff({ sessionId, messageId: item.diffMessageId! })} className="inline-flex shrink-0 items-center text-muted-foreground">Open diff</Button>
       ) : null}
       {took ? <span data-work-time className={cn('shrink-0 pr-1 text-xs tabular-nums text-subtle-foreground', ended && 'animate-footer-in')}>{took}</span> : null}
       </div>
