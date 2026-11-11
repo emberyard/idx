@@ -56,8 +56,6 @@ export function OtherProjects({ currentId }: { currentId: string | null }) {
   const anyWorking = useIdx((s) => Object.values(s.sessions).some((x) => x.status === 'working' && !x.archived));
   const closed = useClosedRunning(here, currentId);
   if (!anyProject && !anyWorking) return null;
-  // ticket 1183 r3: an empty Other projects header is noise once a folder is open and its chat is the list.
-  if (currentId && ordered.length === 0 && closed.length === 0 && pinned.length === 0) return null;
   const body = (
     <>
       {pinned.length > 0 ? (

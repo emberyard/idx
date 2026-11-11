@@ -11,7 +11,6 @@ import { isSandbox, projectLabel } from '../store/selectors';
 import { AsyncBoundary, Button, Card, Check, Dialog, DialogFooter, EmptyState, IconButton, SearchField, SkeletonList, TextLink } from '../ui';
 import { DropdownMenu, type MenuEntry } from '../ui/DropdownMenu';
 import { ShowAllButton, useCappedList } from '../ui/ListControls';
-import { MiddlePath } from './ProjectsTable';
 import { type ArchiveEntry, type ArchiveSort, type ArchiveSortKey, DEFAULT_ARCHIVE_SORT, canDelete, matchesArchive, reasonText, sortArchive } from '../archive/entries';
 import { useArchive, useArchiveOps } from '../archive/useArchive';
 
@@ -160,15 +159,11 @@ function DeleteProjectDialog({ project, onCancel, onConfirm }: { project: Projec
   const name = project ? projectLabel(project) : '';
   const sandbox = isSandbox(project ?? undefined);
   const D = DANGER_DIALOGS.archiveDelete;
+  // The path and what stays (the folder, the chats) are the danger copy. A shorter line hid both.
+  const description = !project ? '' : sandbox ? D.deleteLost(project.path) : D.removeLost(project.path);
   return (
     <Dialog open={project !== null} onOpenChange={(o) => { if (!o) onCancel(); }} severity="danger" title={sandbox ? D.deleteTitle(name) : D.removeTitle(name)}
-      description={sandbox ? 'The sandbox folder goes with it.' : `The project leaves ${PRODUCT_NAME}. The folder on disk stays.`} initialFocusRef={cancel}>
-      {project ? (
-        <details className="px-4 pb-2 text-sm text-muted-foreground">
-          <summary className="cursor-pointer">Path</summary>
-          <p className="pt-1"><MiddlePath path={project.path} /></p>
-        </details>
-      ) : null}
+      description={description} initialFocusRef={cancel}>
       <DialogFooter>
         <Button ref={cancel} variant="secondary" onClick={onCancel}>{DANGER_DIALOGS.cancel}</Button>
         <Button variant="danger" onClick={() => { if (project) onConfirm(project); }}>{sandbox ? D.deleteConfirm : D.removeConfirm}</Button>

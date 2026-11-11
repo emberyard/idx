@@ -74,7 +74,8 @@ function Body() {
   const opencode = useCliPath(OPENCODE_SPEC);
   const secrets = useSecretsStatus();
   const grokGone = grok.check ? !grok.check.found : false;
-  const gone = (c: { check?: { found: boolean } | null }): boolean => Boolean(c.check && !c.check.found);
+  // A saved path that does not run stays on the page, so the reason is visible. Only a CLI with no path and no install is folded away.
+  const gone = (c: { value: string; check?: { found: boolean } | null }): boolean => Boolean(c.check && !c.check.found && c.value.trim() === '');
   const main = [
     { id: 'claude', gone: gone(claude), node: <CliCard id="claude" title="Claude" brand="claude" cli={claude} forget="claude"><AccountList provider="claude" /></CliCard> },
     { id: 'gemini', gone: gone(gemini), node: <CliCard id="gemini" title="Gemini" brand="gemini" cli={gemini} forget="gemini"><AccountList provider="gemini" /></CliCard> },
