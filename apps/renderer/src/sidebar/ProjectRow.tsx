@@ -10,7 +10,7 @@ import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { projectLabel, projectChats, projectSummary, selectActiveSessionId } from '../store/selectors';
-import { Badge, IconButton, Row, StatusGlyph, Tooltip, Truncate } from '../ui';
+import { IconButton, Row, StatusGlyph, Tooltip, Truncate } from '../ui';
 import { modeForProject } from '../store/modes';
 import { usePrefs } from '../theme/prefs';
 import { Age, ModeBadge } from './marks';
@@ -28,6 +28,7 @@ import { moveEntries } from './moveEntries';
 import { DROP_LINE, moveInList, reorderDrag, type RowReorder, useReorderTarget } from './reorder';
 import { ChatListTail, useProjectChatList } from './ChatListTail';
 import { useRowFlip } from './rowFlip';
+import { useWaitingIds, withoutWaiting } from './waitingOnce';
 import { rollupFor, useAttentionByProject } from '../store/attention';
 import { RollupDot } from './RollupMark';
 import { hoverText, useProjectCard } from '../projects/cards';
@@ -89,7 +90,8 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
   const permissions = useIdx((s) => s.permissions);
   const summary = useMemo(() => projectSummary({ sessions, pendingArchive: pending, attention, permissions }, project), [sessions, pending, attention, permissions, project]);
   const tag = useSmartTag();
-  const chats = useMemo(() => (expanded ? projectChats({ sessions, pendingArchive: pending }, project.id).filter((s) => !tag || s.smart?.tags.includes(tag)) : []), [expanded, sessions, pending, project.id, tag]);
+  const waitingIds = useWaitingIds(); // ticket 1183: a chat that waits on you is in the Needs you group only
+  const chats = useMemo(() => (expanded ? withoutWaiting(projectChats({ sessions, pendingArchive: pending }, project.id).filter((s) => !tag || s.smart?.tags.includes(tag)), waitingIds) : []), [expanded, sessions, pending, project.id, tag, waitingIds]);
   const card = useProjectCard(project.id);
   const [menuOpen, setMenuOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
@@ -110,7 +112,8 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
   const open = (e: { metaKey: boolean; altKey: boolean }) => {
     if (e.metaKey) { void actions.openProjectWindow(project.id); return; }
     if (e.altKey) { void actions.bringProjectHere(project.id); return; }
-    void actions.openChat(project.id);
+    // ticket 1183 (UX-17): the project line toggles its chats in place, in every view; a chat row opens the chat. The tree is the same wherever you are.
+    actions.toggleExpanded(project.id);
   };
   // ticket 382: the project's state at the right, by shape: a spinner while a chat works, a diamond + count while chats wait on you; idle says nothing.
   // ticket 652: folded, a reply you have not read in one of its chats shows the chat row's ink dot here (needs you still wins; it clears with the row's dot).
@@ -139,12 +142,14 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
           title={projectLabel(project)}
           leading={<span className="flex transition-quick group-hover/proj:opacity-0 group-focus-within/proj:opacity-0"><PlaceIcon project={project} className="size-icon" /></span>}
           meta={
-            <span data-row-trail className="flex min-w-14 shrink-0 items-center justify-end gap-1.5 text-xs transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
-              <ProjectMarks project={project} />
-              {fresh?.state === 'new_reply' ? <RollupDot rollup={fresh} /> : dot && summary.waiting === 0 ? <StatusGlyph kind={dot.kind} label={dot.label} /> : null}
-              {summary.waiting > 0 ? <Badge tone="attn"><span aria-label={NEEDS_YOU.count(summary.waiting)}>{summary.waiting}</span></Badge> : null}
-              <Age at={summary.activity} now={now} />
-            </span>
+            <>
+              {/* ticket 1183 (R2-06, 1.9, 1.15): one mark for a project's state (a glyph, never a count: the Inbox row counts); its age shows only on hover. */}
+              <span data-row-trail className="flex shrink-0 items-center justify-end gap-1.5 text-xs transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
+                <ProjectMarks project={project} />
+                {fresh?.state === 'new_reply' ? <RollupDot rollup={fresh} /> : dot ? <StatusGlyph kind={dot.kind} label={summary.waiting > 0 ? NEEDS_YOU.count(summary.waiting) : dot.label} /> : null}
+              </span>
+              <span data-row-age className="absolute right-2 top-1/2 -translate-y-1/2 text-xs opacity-0 transition-quick group-hover:right-14 group-hover:opacity-100 group-focus-within:right-14 group-focus-within:opacity-100 group-data-[menu-open]:opacity-0"><Age at={summary.activity} now={now} /></span>
+            </>
           }
           trailing={
             <RowActions inRow label="Project actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots}
@@ -153,7 +158,7 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
           }
           controlProps={{
             'data-project-open': '',
-            'aria-description': [`${projectLabel(project)}: click to open, drag to reorder`, hoverText(card, now)].filter(Boolean).join('\n\n'),
+            'aria-description': [`${projectLabel(project)}: click to show or hide its chats, drag to reorder`, hoverText(card, now)].filter(Boolean).join('\n\n'),
             ...pressToDrag,
             draggable: undefined,
             onDragStart: (e: DragEvent<HTMLElement>) => { e.dataTransfer.setData(PROJECT_MIME, project.id); e.dataTransfer.effectAllowed = 'move'; dragSlop.begin(e); if (reorder) reorderDrag.start(reorder.list, project.id); preload().drag.start(project.id); },
@@ -170,7 +175,7 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
         />
         {/* ticket 1176 (SB4): the project's icon sits in the one icon column; the chevron takes its place while the row is hovered or focused. */}
         <Tooltip label={expanded ? 'Hide its chats' : 'Show its chats (→)'} className="absolute left-1 top-0.5">
-          <IconButton label={expanded ? `Collapse ${projectLabel(project)}` : `Expand ${projectLabel(project)}`} aria-expanded={expanded} size="xs" variant="quiet"
+          <IconButton label={expanded ? `Collapse ${projectLabel(project)}` : `Expand ${projectLabel(project)}`} aria-expanded={expanded} size="xs" variant="quiet" data-no-roving=""
             onClick={() => actions.toggleExpanded(project.id)}
             className="opacity-0 group-hover/proj:opacity-100 focus-visible:opacity-100 group-focus-within/proj:opacity-100">
             <ChevronRight aria-hidden className={cn('transition-quick', expanded && 'rotate-90')} />

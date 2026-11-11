@@ -199,7 +199,18 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const sa = useSessionActions();
   const openIn = useOpenInEntries();
   const inViewWindow = useIdx((s) => s.windowKind === 'view');
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditingNow] = useState(false);
+  // ticket 1183 (UX-25): rename hands focus back to what had it (the message box, a menu's trigger), never to the page body.
+  const beforeEdit = useRef<HTMLElement | null>(null);
+  const setEditing = (on: boolean) => {
+    if (on) beforeEdit.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setEditingNow(on);
+    if (!on) {
+      const el = beforeEdit.current;
+      beforeEdit.current = null;
+      requestAnimationFrame(() => { if (el && el.isConnected && el !== document.body) el.focus(); else actions.focusComposer(); });
+    }
+  };
   const [menuOpen, setMenuOpen] = useState(false);
   // ticket 201: the chat's MCP servers (state, Reconnect, Turn on / off) in a small dialog.
   const [mcpOpen, setMcpOpen] = useState(false);
@@ -358,13 +369,15 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
         )}
         {/* ticket 1176 (H3, H1): the CLI is its mark and name in muted ink, no box; narrow, the mark alone (it never vanishes). Then the mode chip (Auto and Bypass only), the status pill and the elapsed time: one left cluster. */}
         {session && headerAgent ? <CliMark session={session} agent={headerAgent} always words={rowW === null || rowW >= CLI_MARK.headerHideBelow} size="md" surface="panel" className={cn('shrink-0 border-transparent bg-transparent px-0 text-muted-foreground', noDrag)} /> : null}
+        <HeaderTurn sessionId={sessionId} hidden={rowW !== null && rowW < TURN.headerHideBelow} column={multi && !focused} className={noDrag} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} />
+      </div>
+      {/* ticket 1183 (RM-29, R2-03, R2-05): after the title the header says at most two things (the CLI in muted ink and one status pill). Everything else (model, mode, elapsed time,
+          meter, branch, links, labels) is here, shown while the pointer or keyboard focus is in the header; it keeps its room so nothing jumps. */}
+      <div data-header-more className="flex min-w-0 shrink items-center gap-2 opacity-0 transition-quick group-hover/hdr:opacity-100 group-focus-within/hdr:opacity-100">
         {session ? <ModelChip session={session} className={noDrag} /> : null}
         {/* ticket 1176 (hand-off H2 of the colour spec): a chat in Auto or Bypass shows its mode here (the quiet modes live in the message box only). */}
         <ModeChip mode={session.permissionMode} className={noDrag} />
-        <HeaderTurn sessionId={sessionId} hidden={rowW !== null && rowW < TURN.headerHideBelow} column={multi && !focused} className={noDrag} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} />
-        {/* ticket 1176: while the chat works the live line under the turn carries the clock (the header pill says Working); the elapsed time shows once it is not running. */}
         {sessionId && !isBlocker(turn) && session.status !== 'working' && (rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth) ? <MeasuredChip sessionId={sessionId} className={cn(chip, 'shrink-0')} /> : null}
-      </div>
       {sessionId && !isBlocker(turn) ? <ChatHeaderMeter sessionId={sessionId} profileId={session.profileId} className={cn('shrink-0', noDrag)} /> : null}
       {sessionId && (rowW === null || rowW >= LAYOUT.headerBranchMinWidth) ? <BranchBadge sessionId={sessionId} className={cn('shrink-0', noDrag)} /> : null}
       {sessionId ? <ResolveConflicts sessionId={sessionId} cli={session.kind in AGENT_CHOICE_LABEL ? AGENT_CHOICE_LABEL[session.kind as keyof typeof AGENT_CHOICE_LABEL] : CLI_CHIP.menuLabel} /> : null}
@@ -375,6 +388,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       {rowW === null || rowW >= LAYOUT.headerPhoneLabelMinWidth ? <LinkChips ticket={links.ticket} pr={links.pr} checks={links.checks} sessionId={sessionId ?? undefined} short={rowW === null || rowW >= LAYOUT.headerChipWordsMinWidth} className={cn('max-w-1/3', noDrag)} /> : null}
       {/* ticket 1183: each fact once. The branch is the badge before this (a label that only repeats it is skipped) and the pull request is the chip above (the label's own PR chip is not passed). */}
       {rowW === null || rowW >= LAYOUT.headerAreaChipsMinWidth ? <LabelChips sessionId={sessionId} {...(branch ? { branch: branch.branch } : {})} className={cn('max-w-1/3', noDrag)} /> : null}
+      </div>
       {multi && !focused && pendingHere > 0 ? (
         // Icon and count only: a column header is crowded, and the title must keep its room.
         <span data-testid="column-pending" role="img" aria-label={`${NEEDS_YOU.label} (${pendingHere})`} className={cn(chip, 'shrink-0 gap-0.5 px-1 tabular-nums text-foreground')} title="This chat is waiting on you">
@@ -396,19 +410,20 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
         </span>
       ) : null}
       {/* Needs you (an approval, a question, an error) owns the header. A finished reply is still your turn to type, and Chat | CLI stays: it is the switch for every CLI that can hand off. */}
-      {toggle.state !== 'hidden' && !isBlocker(turn) ? (
+      {/* ticket 1183 (R2-05): fixed slots. While the chat waits on you the switch keeps its place (invisible, out of the Tab order) instead of leaving, so the right cluster never jumps between chats. */}
+      {toggle.state !== 'hidden' ? (
         inBar ? (
           // ticket 1160: a small icon toggle in the bar (Chat <-> the CLI); the words and the reason a disabled switch gives are its hover text.
           <Tooltip label={toggle.state === 'disabled' && !chatTerm ? toggle.reason : chatTerm ? TOP_BAR.copy.toChat : TOP_BAR.copy.toCli(cliName)} side="bottom">
             <IconButton label={chatTerm ? TOP_BAR.copy.toChat : TOP_BAR.copy.toCli(cliName)} size="sm" variant="quiet" data-testid="chat-cli-toggle" aria-pressed={chatTerm !== null && chatTerm !== undefined}
-              disabled={toggle.state === 'disabled' && !chatTerm} className={cn('shrink-0', noDrag)} onClick={() => switchSurface(chatTerm ? 'chat' : 'terminal')}>
+              disabled={toggle.state === 'disabled' && !chatTerm} className={cn('shrink-0', noDrag, isBlocker(turn) && 'invisible')} onClick={() => switchSurface(chatTerm ? 'chat' : 'terminal')}>
               {chatTerm ? <MessageSquare /> : <SquareTerminal />}
             </IconButton>
           </Tooltip>
         ) : (
         // ticket 115 / ticket 468: Claude, Gemini, Grok and Cursor chats can run in their own CLI (same conversation); the switch says why when it cannot yet.
         // ticket 577: one line always (the control wraps by default, and two lines made the header taller than its row, over the transcript at narrow widths); the title gives way instead.
-        <Segmented<ChatSurface> label="Show this chat as" className={cn('shrink-0 flex-nowrap', noDrag)} value={chatTerm ? 'terminal' : 'chat'}
+        <Segmented<ChatSurface> label="Show this chat as" className={cn('shrink-0 flex-nowrap', noDrag, isBlocker(turn) && 'invisible')} value={chatTerm ? 'terminal' : 'chat'}
           options={[{ value: 'chat', label: CHAT_TERMINAL.copy.chatLabel, hint: CHAT_TERMINAL.copy.chatHint }, { value: 'terminal', label: CHAT_TERMINAL.copy.cliLabel(cliName), hint: toggle.state === 'disabled' && !chatTerm ? toggle.reason : toggle.hint, disabled: toggle.state === 'disabled' && !chatTerm }]}
           onValueChange={switchSurface} />
         )

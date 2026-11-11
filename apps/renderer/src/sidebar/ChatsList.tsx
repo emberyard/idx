@@ -164,22 +164,24 @@ export function ChatsList() {
   // ticket 76 / 563 / ticket 617: the newest-created up to the cap (See more adds a page); the one in front, working and waiting ones always listed (and
   // kept for the window's life); parked chats are one "N parked" row; the rest is "View all". No row ever moves. (ticket 110: a pinned quick chat is a sandbox project.)
   const { wanted, moreCount, older, snoozedRows } = useMemo(() => {
-    const calls = (r: ChatRow) => urgent.has(r.project.id) || r.session?.status === 'working';
+    // ticket 1183: a chat that waits on you is in the Needs you group only; it comes back here when answered.
+    const calls = (r: ChatRow) => !urgent.has(r.project.id) && r.session?.status === 'working';
     const keep = keepIds('quick', rows.flatMap((r) => (calls(r) || r.project.id === activeId ? [r.project.id] : [])));
     const must = (r: ChatRow) => calls(r) || r.project.id === activeId || keep.has(r.project.id);
     // ticket 698: a snoozed chat folds into its own row unless it waits on the person (`urgent`); a working one still folds.
     const isSnoozed = (r: ChatRow) => r.session !== undefined && snoozeIds[r.session.id] !== undefined && !urgent.has(r.project.id);
+    const isWaiting = (r: ChatRow) => urgent.has(r.project.id);
     const isParked = (r: ChatRow) => r.session !== undefined && parkedIds[r.session.id] !== undefined && !calls(r) && !isSnoozed(r);
     const snoozedRows = rows.filter(isSnoozed);
-    const listed = rows.filter((r) => !isParked(r) && !isSnoozed(r));
+    const listed = rows.filter((r) => !isParked(r) && !isSnoozed(r) && !isWaiting(r));
     const olderRows = rows.filter(isParked);
-    if (!open) return { wanted: rows.filter((r) => calls(r) || r.project.id === activeId).map((r) => r.project.id), moreCount: 0, older: [] as ChatRow[], snoozedRows: [] as ChatRow[] };
+    if (!open) return { wanted: rows.filter((r) => !isWaiting(r) && (calls(r) || r.project.id === activeId)).map((r) => r.project.id), moreCount: 0, older: [] as ChatRow[], snoozedRows: [] as ChatRow[] };
     let room = Math.max(0, cap + extra - listed.filter(must).length);
     const ids = listed.filter((r) => must(r) || room-- > 0).map((r) => r.project.id);
     return { wanted: ids, moreCount: listed.length - ids.length, older: olderRows, snoozedRows };
   }, [rows, urgent, activeId, open, cap, extra, parkedIds, snoozeIds]);
   // ticket 617: parking or bringing back is a deliberate move: it shows at once, in place.
-  const order = useStableOrder(wanted, `${manualKey}|${older.map((r) => r.project.id).join('\n')}`);
+  const order = useStableOrder(wanted, `${manualKey}|${older.map((r) => r.project.id).join('\n')}`, { newOnTop: true });
   const byId = useMemo(() => new Map(rows.map((r) => [r.project.id, r])), [rows]);
   const shown = order.flatMap((id) => { const r = byId.get(id); return r ? [r] : []; });
   const quickGroup: RowReorder = { list: reorderKeys.quick, visible: shown.map((r) => r.project.id) };
@@ -209,11 +211,11 @@ export function ChatsList() {
           </ul>
         ) : null}
         {open ? (
-          <ChatListTail projectId={null} listed={shown.length} total={rows.length} moreCount={moreCount} older={older} extra={extra} setExtra={setExtra} olderOpen={olderOpen} setOlderOpen={setOlderOpen} cap={cap} snoozed={snoozedRows} snoozedId={(r) => r.session?.id ?? r.project.id}
+          <ChatListTail projectId={null} listed={shown.length} total={rows.length - waiting} moreCount={moreCount} older={older} extra={extra} setExtra={setExtra} olderOpen={olderOpen} setOlderOpen={setOlderOpen} cap={cap} snoozed={snoozedRows} snoozedId={(r) => r.session?.id ?? r.project.id}
             renderRow={(row) => <ul key={row.project.id} aria-label={GLOSSARY.noProject} className="flex flex-col gap-px">
               <ChatRowView row={row} now={now} active={row.project.id === activeId} duplicate={(titleCount.get(chatTitle(row)) ?? 0) > 1} onOpen={() => void actions.openChat(row.project.id)} />
             </ul>} />
-        ) : rows.length > shown.length ? <ShowAllChats projectId={null} total={rows.length} /> : null}
+        ) : rows.length - waiting > shown.length ? <ShowAllChats projectId={null} total={rows.length - waiting} /> : null}
       </Fold>
       {/* A quick chat waiting on you stays listed while the fold is closed. */}
       {!open && shown.length > 0 ? (

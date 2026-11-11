@@ -31,6 +31,7 @@ import { TILES } from '@idx/protocol/config-tiles';
 import { runTileCommand } from '../store/tiles';
 import { usePanelPopOut } from '../panel/panelPopOut';
 import { useHistoryStep } from '../chat/useHistoryNav';
+import { focusMainSoon, focusWaitingCardSoon, stepRegion } from './regions';
 
 /**
  * ticket 53 / ticket 633: the area ⌘W and ⌘T act on: the focused element's, else the last area focused or clicked (a click on
@@ -178,7 +179,7 @@ export function useGlobalShortcuts() {
   useShortcuts({
     palette: () => actions.setPaletteOpen(true),
     'shortcuts.guide': () => openShortcutsGuide(focusGroupNow(store.getState())),
-    'attention.next': () => actions.jumpToNextAttention(),
+    'attention.next': () => { actions.jumpToNextAttention(); focusWaitingCardSoon(); },
     // A popped-out window is a pinned lens. Replacing its chat here is undone by the view staying in front, so the new chat goes to the project window.
     'chat.new': () => {
       const s = store.getState();
@@ -189,10 +190,10 @@ export function useGlobalShortcuts() {
         if (r.here) toast({ title: VIEW_WINDOW.newChatStays });
       });
     },
-    'projects.go': () => actions.openProjects(),
-    'activity.go': () => actions.openActivity(),
+    'projects.go': () => { actions.openProjects(); focusMainSoon(); }, // ticket 1183 (UX-61): the key moves focus into the view
+    'activity.go': () => { actions.openActivity(); focusMainSoon(); },
     // ticket 1163: the Inbox (the Board's and Home's key; the Board route lands here too).
-    'inbox.go': () => actions.openHome(),
+    'inbox.go': () => { actions.openHome(); focusMainSoon(); },
     // ticket 461: a new item of the kind in focus (terminal, Browser tab), else a chat. The menu command and the key take this one path.
     'session.new': () => void actions.newInFocus(focusedPaneNow()),
     // ticket 109: an empty sandbox project, opened like any project.
@@ -238,6 +239,15 @@ export function useGlobalShortcuts() {
     'project.recentBack': () => cycleRecent(-1),
     'history.back': () => stepHistory(-1),
     'history.forward': () => stepHistory(1),
+    'session.pin': () => { // ticket 1183 (UX-62): ⌥⌘P pins or unpins the chat in front
+      const st = store.getState();
+      const id = selectActiveSessionId(st);
+      const s = id ? st.sessions[id] : undefined;
+      if (id && s) void actions.setPinned(id, !s.pinned);
+    },
+    'archive.go': () => actions.openArchive(),
+    'region.next': () => { stepRegion(1); },
+    'region.prev': () => { stepRegion(-1); },
     'session.prev': () => cycleSession(-1),
     'session.next': () => cycleSession(1),
     'project.switch': (i) => {
@@ -266,4 +276,14 @@ export function useGlobalShortcuts() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
+  // ticket 1183 (UX-59): F6 / Shift+F6 walk the areas (sidebar, chat, message box, panel). A bare function key is not a chord, so it has its own listener.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'F6' || e.metaKey || e.altKey || e.ctrlKey || useOverlayStore.getState().count > 0) return;
+      e.preventDefault();
+      stepRegion(e.shiftKey ? -1 : 1);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
 }

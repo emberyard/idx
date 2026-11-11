@@ -1673,7 +1673,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       pendingArchives.set(sessionId, timer);
       toast({
         title: `Archived “${sessionLabel(sess)}”`,
-        description: 'Hidden, not deleted. Find it under Archive at the bottom of the sidebar.',
+        description: 'Hidden, not deleted. It is in Projects \u203a Archived.', // ticket 1183 (UX-22): the real place
         durationMs: tuned('archiveToastMs'),
         secondaryAction: { label: GLOSSARY.archive, onClick: () => api.openArchive() },
         action: {

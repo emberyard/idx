@@ -6,13 +6,20 @@ import { createContext, type RefObject, useContext, useEffect, useRef, useState 
  * and new rows are inserted at their wanted place (or, while the user is interacting, appended at the end so nothing
  * under the pointer moves). A full re-sort to `wanted` only happens through `useStableOrder` once the sidebar is idle.
  */
-export function merge(current: readonly string[], wanted: readonly string[], holding: boolean): string[] {
+export function merge(current: readonly string[], wanted: readonly string[], holding: boolean, fresh?: ReadonlySet<string>): string[] {
   const want = new Set(wanted);
   const kept = current.filter((id) => want.has(id));
   const have = new Set(kept);
   const added = wanted.filter((id) => !have.has(id));
   if (added.length === 0) return kept;
-  if (holding) return [...kept, ...added];
+  if (holding) {
+    // ticket 1183: a row this list has never shown (a chat you just started) and that sorts ahead of every row already there goes to the TOP, as the
+    // chat order says; a row that returns (answered, un-parked, woken) is appended so nothing it replaces jumps under the pointer.
+    const first = kept.length > 0 ? wanted.indexOf(kept[0]!) : wanted.length;
+    const top = added.filter((id) => fresh?.has(id) === true && wanted.indexOf(id) < first);
+    const topSet = new Set(top);
+    return [...top, ...kept, ...added.filter((id) => !topSet.has(id))];
+  }
   const out = [...kept];
   for (const id of added) {
     // Insert after the nearest wanted predecessor already placed (gentle: existing rows keep their relative order).
@@ -62,13 +69,17 @@ export function useSidebarHold(ref: RefObject<HTMLElement | null>): boolean {
  * rows that stayed waits until the sidebar is not held, then `LISTS.resortIdleMs` more. Clicking or focusing a row
  * never changes `wanted` (it sorts by genuine activity), and even when activity does, nothing moves under the pointer.
  */
-export function useStableOrder(wanted: readonly string[], resetKey = ''): string[] {
+export function useStableOrder(wanted: readonly string[], resetKey = '', opts: { newOnTop?: boolean } = {}): string[] {
   const holding = useContext(SidebarHold);
   const [order, setOrder] = useState<string[]>(() => [...wanted]);
   // ticket 298: a deliberate move (drag, key, menu) shows at once, hold or not. `resetKey` changes only then.
   const [seenKey, setSeenKey] = useState(resetKey);
   if (seenKey !== resetKey) { setSeenKey(resetKey); setOrder([...wanted]); }
-  const merged = seenKey !== resetKey ? [...wanted] : merge(order, wanted, holding);
+  // ticket 1183: ids this list has already shown (a row that left and comes back is not new).
+  const shown = useRef<Set<string>>(new Set(wanted));
+  const fresh = new Set(wanted.filter((id) => !shown.current.has(id)));
+  const merged = seenKey !== resetKey ? [...wanted] : merge(order, wanted, holding, opts.newOnTop === true ? fresh : undefined);
+  for (const id of merged) shown.current.add(id);
   const mergedRef = useRef(merged);
   mergedRef.current = merged;
   if (!sameOrder(merged, order)) setOrder(merged);

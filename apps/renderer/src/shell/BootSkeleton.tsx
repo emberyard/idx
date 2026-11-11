@@ -1,5 +1,4 @@
-import { breakpoints } from '@idx/tokens';
-import { RENDERER } from '#config';
+import { LAYOUT, RENDERER } from '#config';
 import { type ReactNode, useState } from 'react';
 import { cn } from '../lib/cn';
 import { DEFAULT_SIZES } from './layout';
@@ -29,7 +28,7 @@ export function writeBootLayout(l: BootLayout): void {
 
 export function BootSkeleton({ label, drag = false, children, className }: { label?: string; drag?: boolean; children?: ReactNode; className?: string }) {
   const [layout] = useState(readBootLayout);
-  const docked = layout.sidebarOpen && window.innerWidth >= breakpoints.wide;
+  const docked = layout.sidebarOpen && window.innerWidth >= LAYOUT.sidebar.narrowBelow;
   return (
     <div role={label ? 'status' : undefined} aria-label={label} data-boot-skeleton className={cn('flex h-full bg-background', className)}>
       {docked ? (

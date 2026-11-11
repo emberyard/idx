@@ -168,19 +168,18 @@ describe('Sidebar (ticket 66): Quick chats', () => {
     expect(store.getState().nav.quickOpen).toBe(true);
     const rows = () => within(screen.getByRole('list', { name: 'No project' })).getAllByRole('listitem').map((li) => li.getAttribute('data-quick-chat'));
     expect(rows()).toEqual(Array.from({ length: 12 }, (_, i) => `c${i}`).slice(0, CHAT_LIST.perProject));
-    expect(screen.getByRole('button', { name: 'See 2 more' })).toBeInTheDocument(); // ticket 563
-    await user.click(screen.getByRole('button', { name: 'View all 12 chats' }));
+    expect(screen.queryByRole('button', { name: /^See \d+ more$/ })).toBeNull(); // IDX-1183 (R2-23): one link for the rest, not two
+    await user.click(screen.getByRole('button', { name: 'Show all 12' }));
     expect(store.getState()).toMatchObject({ view: 'projects', projectsLegacyTab: 'noProject' }); // ticket 456: the Chats with no project tab
   });
 
-  it('collapsed, a quick chat waiting on you stays in its project list, not a second inbox', () => {
+  it('IDX-1183: a quick chat waiting on you is listed once, in the Needs you group, not again in its own list', () => {
     const st = many();
     st.sessions.s5 = { ...st.sessions.s5!, status: 'needs_you' };
     renderWithIdx(<Sidebar />, { state: { ...ready, ...st, attention: [{ sessionId: 's5', projectId: 'c5', kind: 'question', since: now }] } });
     expect(screen.getByRole('button', { name: /^No project/ })).not.toHaveTextContent('waiting');
-    // IDX-1163: still listed once in its own list; the pinned Needs you group repeats it by design (one list for the count).
     expect(within(screen.getByRole('region', { name: 'Needs you' })).getAllByRole('button')[0]).toBeInTheDocument();
-    expect(within(screen.getByRole('list', { name: 'No project' })).getAllByRole('listitem').map((li) => li.getAttribute('data-quick-chat'))).toEqual(['c5']);
+    expect(document.querySelector('[data-quick-chat="c5"]')).toBeNull();
   });
 
   it('untitled chats read "New chat", never "New session"', () => {

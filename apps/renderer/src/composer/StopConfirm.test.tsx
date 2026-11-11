@@ -79,15 +79,17 @@ describe('IDX-221: Esc asks before it stops a running turn', () => {
     expect(calls(again.client.calls)).toEqual(['session.takeQueued']);
   });
   for (const kind of ['claude', 'gemini'] as const) {
-    it(`IDX-665 ${kind}: 3 queued + one Esc = one combined send (no confirm, not a stop); Esc twice more right after is ignored`, async () => {
+    it(`IDX-1183 (UX-30) ${kind}: Esc never sends the queue and never cuts the turn; it only asks, like Esc with nothing queued`, async () => {
       const q = [queuedMsg('q1', 'first'), queuedMsg('q2', 'second'), queuedMsg('q3', 'third')];
       const { user, client } = renderWithIdx(<Composer />, { state: running([prompt(1), toolMsg, ...q], kind) });
       client.handlers['session.takeQueued'] = () => ({ count: 3, returned: [] });
       await user.click(box());
-      await user.keyboard('{Escape}{Escape}{Escape}');
-      expect(calls(client.calls)).toEqual(['session.takeQueued']);
-      expect(client.calls.find((c) => c.method === 'session.takeQueued')?.params).toEqual({ sessionId: 's1', then: 'redirect' });
-      expect(screen.queryByTestId('stop-confirm')).toBeNull();
+      await user.keyboard('{Escape}');
+      expect(calls(client.calls)).toEqual([]); // nothing was sent, nothing was taken back, the turn runs on
+      expect(screen.getByTestId('stop-confirm')).toBeInTheDocument();
+      await user.keyboard('{Escape}');
+      expect(screen.queryByTestId('stop-confirm')).toBeNull(); // Esc again is Keep going
+      expect(calls(client.calls)).toEqual([]);
     });
   }
   it('IDX-665: triple Esc with nothing queued never stops (ask, keep going, ask)', async () => {

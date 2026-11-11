@@ -6,6 +6,7 @@ import { applyManualOrder } from './manualOrder';
 import { usePrefs } from '../theme/prefs';
 import { sortByTurn, turnRanks } from './turnSort';
 import { keepListed } from './listKeep';
+import { waitingChats } from '../store/needsYou';
 import { orderedActive } from './useChatOrder';
 
 /**
@@ -16,7 +17,9 @@ import { orderedActive } from './useChatOrder';
  * ones past the list's cap are one "All N chats" away), and the chat in front is always shown.
  */
 export function visibleChatIds(st: IdxState, projectId: string, now: number): string[] {
-  const chats = projectChats(st, projectId);
+  // ticket 1183: a chat that waits on you is in the Needs you group, not in the project's rows: the keys walk the rows (⌘⇧U walks the waiting ones).
+  const waiting = new Set(waitingChats(st).map((w) => w.sessionId));
+  const chats = projectChats(st, projectId).filter((c) => !waiting.has(c.id));
   const current = st.activeProjectId === projectId ? selectActiveSessionId(st) : null;
   const { cap } = chatListLimits();
   void now;

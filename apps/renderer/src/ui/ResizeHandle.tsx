@@ -64,7 +64,8 @@ export function ResizeHandle({ orientation, label, value, min, max, defaultValue
       aria-valuenow={clampTo(value, min, max)}
       aria-valuemin={min}
       aria-valuemax={max}
-      tabIndex={0}
+      // ticket 1183 (UX-60): not a Tab stop. It took focus with no visible ring (two dead Tabs per cycle). A click still focuses it, so the arrow keys nudge it after that.
+      tabIndex={-1}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         e.preventDefault();

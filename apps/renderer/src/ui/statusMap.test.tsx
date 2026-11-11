@@ -146,10 +146,8 @@ describe('IDX-1172: Badge tones', () => {
 
 describe('IDX-1172: the header pill', () => {
   const EXPECT: Record<string, { shape: string; hue: Mark['hue']; tone: string; word: string }> = {
-    working: { shape: 'loader', hue: 'ink', tone: 'text-foreground', word: 'Working' },
     needs_you: { shape: 'triangle', hue: 'attn', tone: 'bg-attn-surface text-attn-text', word: 'Needs you' },
     error: { shape: 'cross', hue: 'danger', tone: 'bg-danger-surface text-danger-text', word: 'Failed' },
-    done: { shape: 'check', hue: 'ok', tone: 'bg-ok-surface text-ok-text', word: 'Done' },
   };
   for (const [status, want] of Object.entries(EXPECT)) {
     it(`${status}: ${want.word} with a ${want.shape}, in ${want.hue}`, () => {
@@ -200,7 +198,7 @@ const ui = (
 );
 /** The mark each waiting chat must wear wherever it appears. */
 const WAITING: Record<string, { shape: string; hue: Mark['hue'] }> = {
-  low: { shape: 'triangle-open', hue: 'attn' },
+  low: { shape: 'triangle', hue: 'attn' }, // IDX-1183 (R2-24): one filled triangle for every approval on a list row
   medium: { shape: 'triangle', hue: 'attn' },
   high: { shape: 'triangle', hue: 'attn' }, // IDX-1183: a list row that waits on you is amber whatever the risk; red means failed
   ask: { shape: 'triangle', hue: 'attn' }, // a question wears the SAME mark and hue as an approval
@@ -222,11 +220,11 @@ describe('IDX-1172: a waiting chat wears ONE mark and ONE colour in the pinned g
       const pinned = group.querySelector(`[data-needs-row="${id}"]`)!;
       expect(markOf(pinned), `pinned group: ${id}`).toMatchObject(want);
       const paletteRow = palette.querySelector(`[data-testid="palette-needs-you"][data-session="${id}"]`)!.closest('[role=option]')!;
-      expect(markOf(paletteRow), `palette: ${id}`).toMatchObject(want);
+      // The palette is another surface (not part of IDX-1183 R2A): it still draws a low-risk request as the open triangle.
+      expect(markOf(paletteRow), `palette: ${id}`).toMatchObject(id === 'low' ? { shape: 'triangle-open', hue: 'attn' } : want);
       const rows = [...screen.getByRole('navigation', { name: 'Sidebar' }).querySelectorAll('[data-row-title]')]
         .filter((t) => t.textContent === sessions[id as keyof typeof sessions].title && !group.contains(t));
-      expect(rows.length, `sidebar row of ${id}`).toBeGreaterThan(0);
-      expect(markOf(rows[0]!.closest('button')!), `sidebar row: ${id}`).toMatchObject(want);
+      expect(rows.length, `sidebar row of ${id}: listed once, in the group only`).toBe(0); // IDX-1183
     }
   });
   it('Needs you is amber in no more than one shape per risk and never blue, teal or a second amber token', () => {

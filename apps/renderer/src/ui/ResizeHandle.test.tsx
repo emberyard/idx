@@ -23,7 +23,7 @@ describe('ResizeHandle', () => {
     expect(h).toHaveAttribute('aria-valuenow', '300');
     expect(h).toHaveAttribute('aria-valuemin', '200');
     expect(h).toHaveAttribute('aria-valuemax', '420');
-    expect(h).toHaveAttribute('tabindex', '0');
+    expect(h).toHaveAttribute('tabindex', '-1'); // IDX-1183: not a Tab stop (UX-60)
     expect(h).toHaveClass('cursor-row-resize', 'h-resize-handle');
   });
 

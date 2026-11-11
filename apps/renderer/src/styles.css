@@ -186,6 +186,8 @@
 @utility focus-ring-inset {
   &:focus-visible { outline: var(--idx-size-focus-ring) solid var(--idx-focus); outline-offset: calc(var(--idx-size-focus-offset) * -1); }
 }
+/* ticket 1183 (UX-59): F6 lands on the transcript; its ring sits inside the edge (an outside ring is cut by the scroller's overflow). */
+[data-transcript-scroller]:focus-visible, aside[aria-label='Panel']:focus-visible { outline-offset: calc(var(--idx-size-focus-offset) * -1); }
 /* ticket 1183 (R2-52): a text field matches :focus-visible whenever it has focus, so a page that focuses its search on open drew the ring with no key pressed.
    Keyboard only: `data-focus-kbd` (ui/focus.ts) is on <html> after Tab and off after a pointer press. */
 html:not([data-focus-kbd]) :is(input, textarea, [contenteditable='true']):focus-visible { outline: none; }

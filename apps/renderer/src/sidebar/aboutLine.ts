@@ -17,7 +17,9 @@ export function cleanAsk(raw: string): string {
     .replace(/`([^`]*)`/g, '$1')
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/^[#>\-*+\d.\s|]+/gm, ' ')
-    .replace(/[*_~]/g, '')
+    // ticket 1183 (R2-44): emphasis marks go in pairs only; a lone or intra-word underscore (is_sorted) is part of the name.
+    .replace(/(\*\*|~~|\*)(?=\S)(.+?)(?<=\S)\1/g, '$2')
+    .replace(/(?<!\w)(__|_)(?=\S)(.+?)(?<=\S)\1(?!\w)/g, '$2')
     .replace(/\s+/g, ' ')
     .trim();
 }

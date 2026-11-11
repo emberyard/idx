@@ -154,11 +154,16 @@ describe('IDX-603: a press that wobbles on a sidebar row is a click, not a lost 
     expect(callsDuring(() => wobble(chat(), 90))).toEqual([]);
   });
 
-  it('a project row opens when the press wobbled 5 px; a real drag does not open it', () => {
-    const plain = callsDuring(() => fireEvent.click(project()));
-    expect(plain).toContain('project.open');
-    expect(callsDuring(() => wobble(project(), 5))).toEqual(plain);
-    expect(callsDuring(() => wobble(project(), 90))).not.toContain('project.open');
+  it('a project row toggles its chats when the press wobbled 5 px; a real drag does not (IDX-1183: a click shows or hides, it does not open)', () => {
+    renderWithIdx(<Sidebar />, { state: state() });
+    const open = () => document.querySelector('[data-project-row="p2"]')?.hasAttribute('data-expanded') === true;
+    const was = open();
+    fireEvent.click(project());
+    expect(open()).toBe(!was);
+    wobble(project(), 5);
+    expect(open()).toBe(was);
+    wobble(project(), 90);
+    expect(open()).toBe(was);
   });
 
   it('a wobble released over a neighbouring row does not rewrite the order', () => {

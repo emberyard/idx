@@ -1,4 +1,4 @@
-import { act, fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { MenuCommand } from '../host/preload';
 import { getPreloadMock as pm } from '../test/preloadMock';
@@ -103,27 +103,28 @@ describe('⌘⌥↑ / ⌘⌥↓ walk the chats the way "This project" lists them
     ...extra,
   });
   const active = (store: { getState(): { activeSessionByProject: Record<string, string | null> } }) => store.getState().activeSessionByProject['p1'];
-  it('steps pinned first, then recent; a chat that needs you is not jumped to; wraps at the ends', () => {
+  it('steps pinned first, then recent; a chat that needs you (it is in the Needs you group, not in the rows) is skipped; wraps at the ends', () => {
     const { store } = renderWithIdx(<Probe />, { state: st() });
+    // IDX-1183: the rows are s4 (pinned), s1, s2. s3 waits on you: ⌘⇧U goes there.
     fireEvent.keyDown(window, { key: 'ArrowDown', metaKey: true, altKey: true });
-    expect(active(store)).toBe('s3');
+    expect(active(store)).toBe('s4'); // s2 was last: wrapped to the top (pinned)
     fireEvent.keyDown(window, { key: 'ArrowDown', metaKey: true, altKey: true });
-    expect(active(store)).toBe('s4'); // wrapped to the top (pinned)
+    expect(active(store)).toBe('s1');
     fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true });
-    expect(active(store)).toBe('s3');
+    expect(active(store)).toBe('s4');
     fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true });
-    expect(active(store)).toBe('s2');
+    expect(active(store)).toBe('s2'); // wrapped to the bottom
   });
   it('follows the order you set by hand', () => {
     const base = st();
     const { store } = renderWithIdx(<Probe />, { state: { ...base, nav: { ...DEFAULT_NAV, order: { ...DEFAULT_NAV.order, chats: { p1: ['s3', 's2'] } } } } });
-    // list: s4 (pinned), then your order s3, s2, then the rest by activity: s1
+    // rows: s4 (pinned), then your order (s3 waits, so it is not a row) s2, then the rest by activity: s1
     fireEvent.keyDown(window, { key: 'ArrowDown', metaKey: true, altKey: true });
     expect(active(store)).toBe('s1');
     fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true });
     expect(active(store)).toBe('s2');
     fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true });
-    expect(active(store)).toBe('s3');
+    expect(active(store)).toBe('s4');
   });
   it('the Go > Previous / Next Chat menu items do the same', () => {
     let fire: (c: MenuCommand) => void = () => {};
@@ -237,5 +238,53 @@ describe('ticket 638: ⌘1…⌘9 follow the strip as shown', () => {
     const { store } = renderWithIdx(<Probe />, { state: { windowProjectIds: ['p1', 'p2', 'p3'], activeProjectId: 'p2', projects, nav: DEFAULT_NAV } });
     await act(async () => { fireEvent.keyDown(window, { key: '1', metaKey: true }); });
     expect(store.getState().activeProjectId).toBe('p3');
+  });
+});
+
+describe('IDX-1183: F6 walks the areas, keys move focus into a view, pin has a key', () => {
+  const page = (
+    <>
+      <Probe />
+      <nav aria-label="Sidebar" data-sidebar-edge><button>New chat</button><button>Inbox</button></nav>
+      <main><div data-transcript-scroller tabIndex={-1}><button>Copy answer</button></div><textarea aria-label="Message" /></main>
+      <aside aria-label="Panel"><button role="tab" aria-selected="true">Files</button></aside>
+    </>
+  );
+  it('F6 goes sidebar > chat > message box > panel and wraps; Shift+F6 goes back', async () => {
+    const { user } = renderWithIdx(page, { state: state('idle') });
+    const at = () => document.activeElement!;
+    await user.keyboard('{F6}');
+    expect(at().closest('nav')).not.toBeNull();
+    await user.keyboard('{F6}');
+    expect(at()).toHaveAttribute('data-transcript-scroller');
+    await user.keyboard('{F6}');
+    expect(at()).toBe(screen.getByRole('textbox', { name: 'Message' }));
+    await user.keyboard('{F6}');
+    expect(at().closest('aside')).not.toBeNull();
+    await user.keyboard('{F6}');
+    expect(at().closest('nav')).not.toBeNull(); // wrapped
+    await user.keyboard('{Shift>}{F6}{/Shift}');
+    expect(at().closest('aside')).not.toBeNull(); // and back
+  });
+  it('an area that is not on screen (panel closed) is skipped', async () => {
+    const { user } = renderWithIdx(<><Probe /><nav aria-label="Sidebar" data-sidebar-edge><button>New chat</button></nav><main><div data-transcript-scroller tabIndex={-1} /><textarea aria-label="Message" /></main></>, { state: state('idle') });
+    await user.keyboard('{F6}{F6}{F6}{F6}');
+    expect(document.activeElement!.closest('nav')).not.toBeNull(); // 3 areas: the 4th press wraps to the sidebar
+  });
+  it('UX-61: ⌘⇧I (Inbox) moves focus into the view, off the sidebar row that was focused', async () => {
+    const { user } = renderWithIdx(<><Probe /><nav aria-label="Sidebar" data-sidebar-edge><button>Row</button></nav><main><section data-testid="inbox-col-needs"><button>Allow</button></section></main></>, { state: state('idle') });
+    screen.getByRole('button', { name: 'Row' }).focus();
+    await user.keyboard('{Meta>}{Shift>}i{/Shift}{/Meta}');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Allow' })).toHaveFocus());
+  });
+  it('UX-62: ⌥⌘P pins the chat in front, and again unpins it', async () => {
+    const { user, client } = renderWithIdx(<Probe />, { state: state('idle') });
+    await user.keyboard('{Meta>}{Alt>}p{/Alt}{/Meta}');
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'session.setPinned' && (c.params as { pinned: boolean }).pinned === true)).toBe(true));
+  });
+  it('UX-62: ⌃⌘A opens the Archive', async () => {
+    const { user, store } = renderWithIdx(<Probe />, { state: state('idle') });
+    await user.keyboard('{Control>}{Meta>}a{/Meta}{/Control}');
+    expect(store.getState().view).toBe('archive'); // the Archive page (Projects ▸ Archived)
   });
 });

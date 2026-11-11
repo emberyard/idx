@@ -28,7 +28,7 @@ import { quietModelName } from '../composer/models';
 import { START_FAILURE } from '@idx/protocol/config-start-failure';
 import { useFailedStarts } from '../startfailure/failedStarts';
 import { distinctPreview, modeBadge, previewLine, rowDetail } from './rowDetail';
-import { Age, ChatMark, ModeBadge, STATE_WORD, StateWord } from './marks';
+import { Age, ChatMark, ModeBadge, STATE_WORD } from './marks';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { buildChatActions, type ChatAction, chatFacts } from '../chat/chatActions';
@@ -159,14 +159,12 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const rowBtn = useRef<HTMLDivElement | null>(null);
   const markKind: GlyphKind = stopped || interrupted ? 'idle' : glyph.kind;
   // ticket 1176: a waiting chat is also in the pinned Needs you group (the one list, store/attention.ts), which says it: here the row keeps its mark and age, not the word, so the title is cut once.
-  const pinnedAbove = attn.state === 'needs_you';
   const stateWord = STATE_WORD[markKind]?.word ?? '';
-  const droppable = stateWord !== '' && stateWord !== 'Needs you' && stateWord !== 'Limit';
+  const droppable = false; // ticket 1183: the state word is not drawn on a row (the glyph says it); nothing to drop
   // ticket 1183: the PR number and a quiet mode badge yield after the word: a title is never covered by chips (branch and PR are in the hover text and the chat header).
   const pr = usePr(session.id, { ask: false }).pr;
   const hasChips = (pr !== null && pr !== undefined && pr.state === 'OPEN') || (mode !== null && !mode.danger && showMode);
   const yieldLevel = useYieldLevel(rowBtn, droppable, hasChips, mode !== null && mode.danger && showMode, `${stateWord}|${titleKey(session, about)}|${pr?.number ?? 0}|${mode?.label ?? ''}`);
-  const dropWord = yieldLevel >= 1;
   if (renaming) {
     return (
       <div className="flex min-h-row-slim items-center px-1">
@@ -220,21 +218,27 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
           <ChatMark kind={stopped || interrupted ? 'idle' : glyph.kind} label={glyph.label} quiet={quietMark} {...(limitTip || quietMark ? { title: [quietMark ? MOTION_RULES.quietTitle : STATUS_HINTS[glyph.kind], limitTip].filter(Boolean).join(' \u00b7 ') } : {})} />
         }
         meta={
-          <span data-row-trail className="flex shrink-0 items-center justify-end gap-1.5 transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
-            {poppedViewId ? <PictureInPicture2 aria-label="Open in its own window" className="size-icon-status shrink-0" /> : null}
-            {/* ticket 82: the chat is continuing in a terminal (ticket 77 handoff); the composer says so too. */}
-            {session.handoff ? <SquareTerminal aria-label="Continuing in terminal" data-handoff className="size-icon-status shrink-0" /> : null}
-            {/* ticket 755: one mark per blocked row, its dot (no rail, no cause word: the Needs you list says what it needs). The tag is only your come-back flag. */}
-            {slim || !turn || !turn.flagged ? null : <span data-row-turn className="hidden min-w-0 @3xs:flex shrink-[4] justify-end"><TurnTag info={turn} variant="row" now={now} /></span>}
-            {slim ? null : <ObserverMark sessionId={session.id} now={now} />}
-            {slim || yieldLevel >= 2 ? null : <span data-row-chip className="inline-flex"><PrMeta sessionId={session.id} /></span>}
-            {mode && showMode && (mode.danger || yieldLevel < 2) ? <span data-row-chip={mode.danger ? undefined : ''} className="inline-flex"><ModeBadge info={mode} compact={mode.danger && yieldLevel >= 3} /></span> : null}
-            {/* ticket 609: one place for the CLI mark on every row: in the trail, right before the time. */}
-            <CliMark session={session} />
-            {session.pinned ? <Pin aria-label="Pinned" role="img" className="size-icon-status"><title>Pinned</title></Pin> : null}
-            {slim || (droppable && dropWord) || pinnedAbove ? null : <StateWord kind={markKind} />}
-            <span className="shrink-0"><Age at={attn.state === 'needs_you' && attn.since !== null ? attn.since : activityAt(session)} now={now} {...(attn.state === 'needs_you' && attn.since !== null ? { what: 'Waiting since' } : {})} /></span>
-          </span>
+          <>
+            {/* ticket 1183 (RM-25, RM-26, 1.10): at rest a row is its mark and its title, with at most ONE chip: a mode that differs from the project's (Bypass among them) wins, else the open pull request, else a CLI that is not the default.
+                The state word is gone (the glyph says it; its words are the hover text) and the age shows only on hover (a waiting chat is in the Needs you group, which keeps its age). */}
+            <span data-row-trail className="flex shrink-0 items-center justify-end gap-1.5 transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
+              {poppedViewId ? <PictureInPicture2 aria-label="Open in its own window" className="size-icon-status shrink-0" /> : null}
+              {/* ticket 82: the chat is continuing in a terminal (ticket 77 handoff); the composer says so too. */}
+              {session.handoff ? <SquareTerminal aria-label="Continuing in terminal" data-handoff className="size-icon-status shrink-0" /> : null}
+              {slim || !turn || !turn.flagged ? null : <span data-row-turn className="hidden min-w-0 @3xs:flex shrink-[4] justify-end"><TurnTag info={turn} variant="row" now={now} /></span>}
+              {slim ? null : <ObserverMark sessionId={session.id} now={now} />}
+              {mode && showMode ? <span data-row-chip={mode.danger ? undefined : ''} className="inline-flex"><ModeBadge info={mode} compact={mode.danger && yieldLevel >= 3} /></span> : null}
+              {!slim && yieldLevel < 2 && !(mode && showMode) ? <span data-row-chip className="inline-flex"><PrMeta sessionId={session.id} /></span> : null}
+              {/* ticket 609: one place for the CLI mark on every row: in the trail. Only when no other chip is there. */}
+              {!(mode && showMode) && !(pr !== null && pr !== undefined && pr.state === 'OPEN') ? <CliMark session={session} /> : null}
+              {session.pinned ? <Pin aria-label="Pinned" role="img" className="size-icon-status"><title>Pinned</title></Pin> : null}
+            </span>
+            {slim ? null : (
+              <span data-row-age className="absolute right-2 top-1/2 shrink-0 -translate-y-1/2 opacity-0 transition-quick group-hover:opacity-100 group-focus-within:opacity-100 group-hover:right-14 group-focus-within:right-14 group-data-[menu-open]:opacity-0">
+                <Age at={attn.state === 'needs_you' && attn.since !== null ? attn.since : activityAt(session)} now={now} {...(attn.state === 'needs_you' && attn.since !== null ? { what: 'Waiting since' } : {})} />
+              </span>
+            )}
+          </>
         }
         controlProps={{
           // ticket 1181 (1b-20): the status sentences are the row's description for screen readers; the sighted tooltip is the title's own (it shows only when the title is cut).
