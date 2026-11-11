@@ -1,5 +1,5 @@
 import { RulesDialog, useChatRules } from './RulesDisclosure';
-import { AGENT_CHOICE_LABEL, CHAT_IDENTITY, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, CLI_MARK, DETAIL_LEVEL, GEMINI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TOP_BAR, TURN, WORKING_RULES } from '#config';
+import { AGENT_CHOICE_LABEL, CHAT_IDENTITY, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, CLI_MARK, DETAIL_LEVEL, GEMINI, keysFor, LAYOUT, MCP, NEEDS_YOU, REWIND, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TOP_BAR, TURN, WORKING_RULES } from '#config';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
 import { Archive, ArrowDownToLine, ChevronRight, ExternalLink, GitBranch, GitPullRequest, ListChecks, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MessageSquare, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Smartphone, ShieldAlert, SquareTerminal, Trash2, X } from 'lucide-react';
@@ -232,6 +232,19 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const putConflictPrompt = usePutConflictPrompt(sessionId || 'none');
   const messagesHere = useIdx((st) => (sessionId ? st.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
   const checklist = useMemo(() => chatChecklist(messagesHere), [messagesHere]);
+  // R3-03: a chat forked by edit-and-resend keeps the open title. The source is a muted link, not a rename.
+  const fromId = useIdx((s) => {
+    if (!sessionId) return null;
+    const list = s.messages[sessionId] ?? EMPTY_MESSAGES;
+    for (let i = list.length - 1; i >= 0; i--) {
+      for (const p of list[i]!.parts) {
+        if (p.type === 'notice' && p.kind === 'rewind' && p.title.startsWith('Rewound') && p.linkSessionId) return p.linkSessionId;
+      }
+    }
+    return null;
+  });
+  const fromTitle = useIdx((s) => (fromId ? s.sessions[fromId]?.title ?? null : null));
+  const fromProject = useIdx((s) => (fromId ? s.sessions[fromId]?.projectId ?? null : null));
   // A draft column (a new chat nobody has sent into yet) still needs its close control.
   if (multi && enabled && !sessionId && !embedded) {
     return (
@@ -309,6 +322,8 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
           description: 'Terminal with Remote Control', onSelect: () => handoff.confirm(() => void actions.openTerminal(sessionId, { remoteControl: true })) }),
         // ticket 375: only while nothing has been said in it and it is not running.
         ...(session.kind === 'claude' && started ? [{ kind: 'item', id: 'start-over', label: START_OVER.copy.action, icon: RotateCcw, disabled: !nothingSaid || live, description: START_OVER.copy.menuHint, onSelect: () => void actions.startChatOver(sessionId).catch(() => undefined) } satisfies MenuEntry] : []),
+        // R3-07: the message box no longer has a terminal icon. This opens a terminal tab in the right panel and leaves the chat in place.
+        { kind: 'item', id: 'open-terminal', label: 'Open in terminal', icon: SquareTerminal, onSelect: () => { void actions.openTerminal(); } },
         ...(rules && rules.channel !== 'none' ? [{ kind: 'item', id: 'working-rules', label: WORKING_RULES.disclosure.title, icon: ScrollText,
           description: rules.enabled ? WORKING_RULES.disclosure.on : WORKING_RULES.disclosure.off, onSelect: () => { if (rules.enabled) setRulesOpen(true); else actions.openSettings('rules'); } } satisfies MenuEntry] : []),
         // ticket 639: New chats here moved to the project menu (Project settings ▸) and What closing means… to the Help menu.
@@ -353,6 +368,9 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
             </button>
           </Tooltip>
         )}
+        {fromId && fromTitle && fromProject ? (
+          <Button size="sm" variant="quiet" data-from-chat className={cn('shrink truncate font-normal text-muted-foreground', noDrag)} onClick={() => void actions.openChat(fromProject, fromId)}>{REWIND.copy.fromLine(fromTitle)}</Button>
+        ) : null}
         {/* ticket 1176 (H3, H1): the CLI is its mark and name in muted ink, no box; narrow, the mark alone (it never vanishes). Then the mode chip (Auto and Bypass only), the status pill and the elapsed time: one left cluster. */}
         {session && headerAgent ? <CliMark session={session} agent={headerAgent} always words={rowW === null || rowW >= CLI_MARK.headerHideBelow} size="md" surface="panel" className={cn('shrink-0 border-transparent bg-transparent px-0 text-muted-foreground', noDrag)} /> : null}
         <HeaderTurn sessionId={sessionId} hidden={rowW !== null && rowW < TURN.headerHideBelow} column={multi && !focused} className={noDrag} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} />

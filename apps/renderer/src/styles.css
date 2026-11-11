@@ -404,6 +404,8 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   border-style: solid;
   overflow: hidden;
 }
+/* DIRECTION 1.2: in dark an in-flow card is a fill step. The border stays in light. */
+[data-theme="dark"] .transcript-card { border-width: 0; }
 /* ticket 1177 (motion rules, Disclosure): a step or fold body opens by grid-template-rows 0fr -> 1fr (base, standard), closes in exit, in; a tall body opens at once and fades in. */
 [data-disclosure] { display: grid; grid-template-rows: 0fr; contain: layout paint style; }
 [data-disclosure][data-state='open'] { grid-template-rows: 1fr; transition: grid-template-rows var(--idx-motion-base) var(--ease-standard); }

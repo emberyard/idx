@@ -1,7 +1,9 @@
-import { createContext, type ReactNode, useContext, useEffect, useMemo, useSyncExternalStore } from 'react';
+import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useSyncExternalStore } from 'react';
 import { useStore } from 'zustand';
 import type { HostClient } from '../host/rpc';
+import { useToastSession } from '../ui/toastSession';
 import { type Actions, createActions } from './actions';
+import { selectActiveSessionId } from './selectors';
 import type { IdxState, IdxStore } from './store';
 
 interface Ctx { store: IdxStore; client: HostClient; actions: Actions }
@@ -9,6 +11,11 @@ const IdxContext = createContext<Ctx | null>(null);
 
 export function IdxProvider({ store, client, children }: { store: IdxStore; client: HostClient; children: ReactNode }) {
   const actions = useMemo(() => createActions(client, store), [client, store]);
+  const activeId = useStore(store, selectActiveSessionId);
+  useLayoutEffect(() => {
+    useToastSession.setState({ present: true, id: activeId });
+    return () => useToastSession.setState({ present: false, id: null });
+  }, [activeId]);
   useEffect(() => () => actions.dispose(), [actions]);
   const value = useMemo(() => ({ store, client, actions }), [store, client, actions]);
   return <IdxContext.Provider value={value}>{children}</IdxContext.Provider>;

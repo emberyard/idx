@@ -1,4 +1,5 @@
 import { useOverlayStore } from './overlay';
+import { useToastSession } from './toastSession';
 import { tuned } from '../theme/prefs';
 import { RENDERER } from '#config';
 import { size } from '@idx/tokens';
@@ -28,6 +29,8 @@ export interface ToastInput {
   placement?: 'top' | 'bottom';
   /** ticket 1164: marks an Undo toast (its action takes the thing back); only the contract variant changes, never the timing. */
   undo?: boolean;
+  /** R3-12: a toast about one chat is hidden while another chat is open. */
+  sessionId?: string;
 }
 interface ToastItem extends ToastInput { id: string; /** Playing its exit (ticket 61) before it is removed. */ leaving?: boolean }
 
@@ -134,7 +137,9 @@ function useClearOfComposer(ref: React.RefObject<HTMLElement | null>, count: num
 }
 
 export function ToastViewport() {
-  const items = useToasts((s) => s.items);
+  // Outside IdxProvider (the crash notice) there is no open chat, so every toast shows. Inside, a toast stays with its chat.
+  const scope = useToastSession();
+  const items = useToasts((s) => s.items).filter((t) => !scope.present || t.sessionId === undefined || t.sessionId === scope.id);
   const dismiss = useToasts((s) => s.dismiss);
   const hold = useToasts((s) => s.hold);
   const aboveComposer = useAboveComposer(items.some((t) => t.placement === 'bottom'));

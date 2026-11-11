@@ -4308,8 +4308,8 @@ export const STOP_CONFIRM = {
 } as const;
 
 export const LIVE_STATUS = {
-  /** From this long without any signal from the agent the line says how long it has been quiet ("no output for 1m 05s"). R2-07: 60 s, so a fresh turn never shows it beside an equal elapsed time. */
-  signalAfterMs: 60_000,
+  /** IDX-1183 R3-35: past 30 s with no output the line adds the word "quiet" once. It does not repeat the clock. */
+  signalAfterMs: 30_000,
   /** From this long without output the line says so plainly and offers Stop beside it. */
   quietHintMs: 90_000,
   /**
@@ -4338,7 +4338,8 @@ export const LIVE_STATUS = {
     /** IDX-755: the same count and words as the Background work list and the header chip. */
     alsoRunning: (n: number): string => `${BACKGROUND_WORK.count(n)} in ${BACKGROUND_WORK.title}`,
     queued: (n: number): string => (n === 1 ? '1 message queued' : `${n} messages queued`),
-    lastOutput: (ago: string): string => `no output for ${ago}`,
+    /** The clock on the line is already the elapsed time. This word does not repeat it. */
+    lastOutput: (_ago: string): string => 'quiet',
     quiet: (ago: string): string => `No output for ${ago}, still working`,
     stop: 'Stop',
     stopTitle: 'Stop this turn',
@@ -9177,6 +9178,8 @@ export const REWIND = {
     noticeDetail: (time: string, files: number | null) => (files === null ? time : `${time} · ${files === 1 ? '1 file' : `${files} files`} restored`),
     noticeCodeOnly: (prompt: string) => `Restored files to before “${prompt}”`,
     noticeFrom: (title: string) => `Earlier chat kept: ${title}`,
+    /** IDX-1183 R3-03: the new chat links the source. The source title is not changed. */
+    fromLine: (title: string) => `From: ${title}`,
     noticeContinued: 'Continued from here in a new chat',
     openOther: 'Open',
   },

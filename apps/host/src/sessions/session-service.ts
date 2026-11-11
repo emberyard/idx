@@ -2707,7 +2707,8 @@ export class SessionService {
     let fork: Session;
     try {
       const at = await this.rewindResumeAt(session, message);
-      fork = await this.forkFrom(session, { title: `${session.title}${REWIND.titleSuffix}`, before: message.id, ...(at ? { at } : { fresh: true }) });
+      // IDX-1183 R3-03: the new chat keeps its own title (the source title, unchanged). The source chat is not renamed.
+      fork = await this.forkFrom(session, { title: session.title, before: message.id, ...(at ? { at } : { fresh: true }) });
     } catch (err) {
       if (filesRestored > 0) this.rewindNotice(id, { title: REWIND.copy.noticeCodeOnly(quote), detail: REWIND.copy.noticeDetail(when, filesRestored) });
       throw err;

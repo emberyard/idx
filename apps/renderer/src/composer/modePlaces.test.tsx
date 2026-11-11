@@ -118,15 +118,11 @@ describe('every mode in every place (ticket 1171)', () => {
       if (inMore) await user.click(screen.getByRole('menuitem', { name: MODE_MENU.more }));
       const item = screen.getAllByRole('menuitemcheckbox').find((i) => i.textContent?.startsWith(info(id).label))!;
       expect(item).toBeDefined();
-      expectTone(item, id, 'mode menu row');
+      // IDX-1183 R3-34: the mode menu is one line. Bars and the red Bypass label left this menu; the icon and the word stay.
+      expect(item.querySelector('[data-mode-bars]')).toBeNull();
+      expect(painted(item)).not.toMatch(/danger/);
       expectIcon(item, id, 'mode menu row');
-      expectBars(item, id, 'mode menu row');
       expect(item).toHaveAttribute('aria-checked', 'true');
-      // Every other row in the same menu follows the same rule for its own mode.
-      for (const other of screen.getAllByRole('menuitemcheckbox')) {
-        const oid = MODES.find((m) => other.textContent?.startsWith(info(m).label))!;
-        expectTone(other, oid, 'mode menu row');
-      }
     });
 
     it(`${id}: sidebar chat row, sidebar project row and the header ModeChip`, () => {
