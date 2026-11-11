@@ -1,7 +1,7 @@
 import { LAYOUT } from '#config';
 import { size } from '@idx/tokens';
 import { describe, expect, it } from 'vitest';
-import { composerBounds, DEFAULT_SIZES, defaultPanelWidth, overlayPanelWidth, panelBounds, panelPlacement, sidebarBounds, sidebarWidthFor, sizesFromSaved } from './layout';
+import { composerBounds, DEFAULT_SIZES, defaultPanelWidth, panelBounds, panelPlacement, sidebarBounds, sidebarWidthFor, sizesFromSaved } from './layout';
 
 const px = (v: string) => Number.parseInt(v, 10);
 
@@ -42,28 +42,14 @@ describe('responsive panel', () => {
     expect(defaultPanelWidth(900, 0)).toBe(LAYOUT.rightPanel.min); // 315 → the minimum
     expect(defaultPanelWidth(940, 256)).toBe(940 - 256 - LAYOUT.mainMin); // capped so the chat keeps mainMin
   });
-  it('docks while the chat keeps a readable column beside the default panel, floats over the chat below that (ticket 926, IDX-1178)', () => {
-    expect(panelPlacement(1108, 0)).toBe('dock'); // 1108 - 388 = the 720 floor
-    expect(panelPlacement(1099, 0)).toBe('overlay');
-    expect(panelPlacement(1920, 256)).toBe('dock');
-    expect(panelPlacement(1440, 256)).toBe('overlay'); // IDX-1178: 680 of chat beside a 504 panel left no margin
-    expect(panelPlacement(1280, 256)).toBe('overlay');
-    expect(panelPlacement(1024, 256)).toBe('overlay'); // was docked: the chat got about 410 px
-
-    expect(panelPlacement(626, 0)).toBe('overlay'); // a 720 window at 115% zoom
-  });
-  it('a floating panel keeps its width, never under its minimum nor wider than the window', () => {
-    expect(overlayPanelWidth(540, 626)).toBe(540);
-    expect(overlayPanelWidth(900, 626)).toBe(626);
-    expect(overlayPanelWidth(200, 626)).toBe(LAYOUT.rightPanel.min);
-    expect(overlayPanelWidth(540, 300)).toBe(300);
-  });
-  it('ticket 1183: under fullWidthBelow a floating panel covers the whole chat column (no half-covered text, table or box beside it)', () => {
-    const w = LAYOUT.rightPanel.fullWidthBelow - 1;
-    expect(overlayPanelWidth(358, w - 204, w)).toBe(w - 204);
-    expect(panelPlacement(w, 204)).toBe('overlay');
-    // at and above the line it is the part-width sheet again
-    expect(overlayPanelWidth(540, 1000, LAYOUT.rightPanel.fullWidthBelow)).toBe(540);
+  it('IDX-1183 R2-63/64: the panel pushes the chat from splitMinWindow wide and replaces it under that, never overlays', () => {
+    expect(LAYOUT.rightPanel.splitMinWindow).toBe(1200);
+    expect(panelPlacement(1920)).toBe('dock');
+    expect(panelPlacement(1440)).toBe('dock'); // was a floating sheet over the transcript and the message box
+    expect(panelPlacement(1200)).toBe('dock');
+    expect(panelPlacement(1199)).toBe('replace');
+    expect(panelPlacement(1024)).toBe('replace');
+    expect(panelPlacement(626)).toBe('replace');
   });
 });
 

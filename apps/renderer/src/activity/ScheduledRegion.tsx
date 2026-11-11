@@ -91,7 +91,7 @@ export function ScheduledRegion({ nonce }: { nonce: number }) {
         <p className="type-ui text-muted-foreground" data-testid="activity-scheduled-none">{C.none}</p>
       ) : (
         <Card>
-          <ul className="divide-y divide-border">
+          <ul>
             {items.map((i) => <Row key={`${i.sessionId}:${i.job.key}`} item={i} session={sessions[i.sessionId]} project={projects[i.projectId]} now={now} onCancel={cancel} />)}
           </ul>
         </Card>

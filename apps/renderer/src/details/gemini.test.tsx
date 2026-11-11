@@ -39,7 +39,7 @@ const state = () => ({
   messagesLoad: { s1: { status: 'ready' as const, error: null } },
 });
 const chip = (kind: string, id: string) => document.querySelector(`[data-detail-chip="${kind}:${id}"]`) as HTMLElement | null;
-beforeEach(() => { usePrefs.getState().update({ detailLevel: 'everything' }); });
+beforeEach(() => { usePrefs.getState().update({ detailLevel: 'everything', openPins: { file: 'details' } }); });
 
 describe('ticket 269: a Gemini chat uses the same chips and Details as a Claude chat, with only what ACP sends', () => {
   it('the sub-agent is a chip with its name and the plain result; Details shows it with no steps (none are sent) and says so', async () => {

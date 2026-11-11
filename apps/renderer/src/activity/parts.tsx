@@ -96,7 +96,7 @@ export function DataTable<T>({ label, testid, columns, rows, rowKey, sort, onSor
       </div>
       {/* The list scrolls inside its own box, so the header and the totals stay in view while a month of rows moves. */}
       <div className="flex min-h-0 flex-col" style={{ maxHeight: `${maxHeightRem}rem` }}>
-        <VirtualList items={rows} rowPx={rowPx} label={label} virtualizeOver={P.virtualizeOver} getKey={rowKey} className="min-h-0 flex-1 divide-y divide-border"
+        <VirtualList items={rows} rowPx={rowPx} label={label} virtualizeOver={P.virtualizeOver} getKey={rowKey} className="min-h-0 flex-1"
           renderRow={(r) => (
             <div role="row" style={template} {...(rowProps?.(r) ?? {})} className="group grid h-full items-center gap-x-3 px-3 type-ui state-fill">
               {columns.map((c) => <div key={c.id} role="cell" className={cn('min-w-0', c.right && 'text-right tabular-nums')}>{c.cell(r)}</div>)}
