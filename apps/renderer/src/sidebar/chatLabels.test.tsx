@@ -104,6 +104,13 @@ describe('header chips', () => {
     expect(await navigator.clipboard.readText()).toBe('feat/IDX-123-sidebar');
   });
 
+  it('IDX-1183: each fact once: a branch label that repeats the header badge is no second chip', () => {
+    renderWithIdx(<LabelChips sessionId="a" branch="feat/IDX-123-sidebar" />, { state: { sessions: { a: makeSession({ id: 'a', labels: LABELS }) } } });
+    const group = screen.getByRole('group', { name: CHAT_LABELS.copy.chipsLabel });
+    expect(within(group).queryByText('feat/IDX-123-sidebar')).toBeNull();
+    expect(within(group).getByText('apps/host')).toBeInTheDocument();
+  });
+
   it('ticket 819: a PR number read from chat text with no lookup result shows no PR chip, and no ticket chip', () => {
     renderWithIdx(<LabelChips sessionId="a" />, { state: { sessions: { a: makeSession({ id: 'a', labels: { ticket: 'ABC-1', pr: 123 } }) } } });
     expect(screen.queryByTestId('label-chips')).toBeNull();

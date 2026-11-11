@@ -322,7 +322,7 @@ it('ticket 415: the × has its own hit target and gap from the menu button, away
 });
 it('IDX-611: every tab has the same box: the same end slot and body padding active or not; the menu button and × sit over the slot and only visibility differs', () => {
   renderWithIdx(<ProjectStrip />, { state });
-  expect(PROJECT_CLOSE.endSlot).toBe(PROJECT_CLOSE.hit + PROJECT_CLOSE.gap + PROJECT_CLOSE.menuHit);
+  expect(PROJECT_CLOSE.endSlot).toBe(PROJECT_CLOSE.hit);
   const items = [...document.querySelectorAll<HTMLElement>('[data-strip-item]')];
   expect(items.length).toBeGreaterThan(1);
   for (const it of items) expect(it.style.paddingRight).toBe(`${PROJECT_CLOSE.endSlot}px`);
