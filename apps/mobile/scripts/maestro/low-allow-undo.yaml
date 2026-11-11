@@ -1,0 +1,18 @@
+appId: dev.emberyard.idx.phone
+# IDX-1185: low Allow, then Undo. Shots build, scene chat with a low request (server id chat-medium is medium; use a scene that shows Allow).
+# Drive only by testID.
+---
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible:
+      id: allow
+    timeout: 15000
+- tapOn:
+    id: allow
+- extendedWaitUntil:
+    visible:
+      id: allow-undo-btn
+    timeout: 8000
+- tapOn:
+    id: allow-undo-btn

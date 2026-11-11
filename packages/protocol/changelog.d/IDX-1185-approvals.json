@@ -1,0 +1,6 @@
+{
+  "headline": "The iPhone app keeps an Allow after you leave the chat, and shows the risk word.",
+  "behind": [
+    "Allow uses the shared pending-allow store, so leaving the chat no longer cancels it. The risk word is on the card, Deny stays on the left, and a high-risk hold is an ink button that VoiceOver cannot skip."
+  ]
+}

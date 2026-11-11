@@ -27,9 +27,9 @@ export function NextWaiting({ sessionId }: { sessionId: string }) {
   const title = row.session.title || GLOSSARY.newChat;
   const open = () => useApp.setState({ route: { name: 'chat', id: row.session.id } });
   return (
-    <View style={[st.row, { backgroundColor: c.raised, borderColor: c['attn-border'] }]} testID="next-waiting">
+    <View style={[st.row, { backgroundColor: c.raised, borderColor: c.separator }]} testID="next-waiting">
       <View style={s.grow}>
-        <T style={[TYPE.footnote, SEMIBOLD, { color: c['attn-text'] }]}>{N.title}</T>
+        <T style={[TYPE.footnote, SEMIBOLD, { color: c['muted-foreground'] }]}>{N.title}</T>
         <T style={[TYPE.subhead, { color: c['foreground-strong'] }]} numberOfLines={2}>{title}</T>
         {others > 0 ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="next-waiting-more">{N.more(others)}</T> : null}
       </View>

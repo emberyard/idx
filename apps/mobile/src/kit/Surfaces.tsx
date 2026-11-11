@@ -114,13 +114,13 @@ export function Skeleton({ testID, rows = 4, variant = 'rows' }: { testID: strin
 
 export const TOAST_VARIANTS = ['info', 'undo', 'error'] as const;
 /** A line over the content: words, and an Undo while something waits to be sent (`undo`). */
-export function Toast({ note, onAction, actionLabel, variant = 'undo', testID }: { note: string | null; onAction?: () => void; actionLabel?: string; variant?: (typeof TOAST_VARIANTS)[number]; testID: string }) {
+export function Toast({ note, onAction, actionLabel, variant = 'undo', testID, actionTestID }: { note: string | null; onAction?: () => void; actionLabel?: string; variant?: (typeof TOAST_VARIANTS)[number]; testID: string; /** Defaults to `${testID}-undo`. */ actionTestID?: string }) {
   const { c } = useTheme();
   if (!note) return null;
   return (
     <View style={[st.toast, { backgroundColor: c.card, borderColor: c.separator }]} accessibilityRole="alert" testID={testID}>
       <T style={[TYPE.subhead, st.grow, { color: variant === 'error' ? c['danger-text'] : c.foreground }]}>{note}</T>
-      {onAction && actionLabel ? <Button variant="ghost" label={actionLabel} onPress={onAction} testID={`${testID}-undo`} /> : null}
+      {onAction && actionLabel ? <Button variant="ghost" label={actionLabel} onPress={onAction} testID={actionTestID ?? `${testID}-undo`} /> : null}
     </View>
   );
 }

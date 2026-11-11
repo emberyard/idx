@@ -26,7 +26,7 @@ export const SHEET_FORM = {
  * A bottom sheet: two detents, a drag on the grabber (down closes, up grows), and a scroll inside the cap. It rises from the bottom
  * (a fade with Reduce Motion on); the scrim fades and stays put. `tall` opens at the tall detent (a serious request needs the room).
  */
-export function Sheet({ visible, onClose, children, testID, tall: _tall, variant: _variant = 'confirm' }: { visible: boolean; onClose: () => void; children: ReactNode; testID: string; /** Kept so callers still compile. The sheet hugs its content. */ tall?: boolean; variant?: SheetVariant }) {
+export function Sheet({ visible, onClose, children, testID, tall: _tall, hug: _hug, variant: _variant = 'confirm' }: { visible: boolean; onClose: () => void; children: ReactNode; testID: string; /** Kept so callers still compile. The sheet hugs its content. */ tall?: boolean; hug?: boolean; variant?: SheetVariant }) {
   const { c } = useTheme();
   const reduce = useReduceMotion();
   const insets = useSafeAreaInsets();
