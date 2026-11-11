@@ -56,7 +56,7 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
   // ticket 737 (Simpler layout): the Show usage of each turn switch is gone; usage stays on hover.
   const simplerUsage = useSimpler();
   const footerOn = usePrefs((p) => p.showTurnUsage) && !simplerUsage;
-  const cost = item.turnEnd && metered && !footerOn && item.usage && item.usage.costUsd > 0 ? `≈ ${formatUsd(item.usage.costUsd)}` : null;
+  const cost = item.turnEnd && metered && !footerOn && item.usage && item.usage.costUsd !== null && item.usage.costUsd > 0 ? `≈ ${formatUsd(item.usage.costUsd)}` : null;
   const exp = item.expected;
   // ticket 246: the closed row says what is inside: "Worked · 5 steps · 1 failed · 2 retried · 2 files".
   // ticket 755: the duration lives on the header. A row names the run and the steps.

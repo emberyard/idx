@@ -165,7 +165,8 @@ export function defaultKimiProbe(
 /** IDX-1167: the same for one Codex account: `codex app-server`, `initialize` + `model/list` in an empty folder, killed; no thread, no sign-in call, no prompt. */
 export function defaultCodexProbe(
   env: Readonly<Record<string, string | undefined>>,
-  ctx: { codexPath: () => Promise<string>; dataRoot: string; clientVersion?: string | undefined },
+  /** `modes` = what the Codex gate allows now (plus `blocked:<kind>` markers), so the Mode menu dims the rest with the reason. */
+  ctx: { codexPath: () => Promise<string>; dataRoot: string; clientVersion?: string | undefined; modes?: (() => string[]) | undefined },
 ): NonNullable<AccountServiceDeps['codexProbe']> {
   return async (launch: LaunchEnv) => {
     await loginEnvReady();
@@ -175,7 +176,7 @@ export function defaultCodexProbe(
       codexPath: ctx.codexPath, cwd, baseEnv: { ...env }, profileEnv: launch.env, envUnset: launch.unset,
       timeoutMs: MODELS.probeTimeoutMs, ...(ctx.clientVersion ? { clientVersion: ctx.clientVersion } : {}),
     }));
-    return { models: r.models.map(toModelInfo), modes: [] };
+    return { models: r.models.map(toModelInfo), modes: ctx.modes?.() ?? [] };
   };
 }
 

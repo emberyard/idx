@@ -22,8 +22,8 @@ Tested against: the generated schema of **rust-v0.167.1** (npm `@openai/codex` d
 
 ### Residual risk (named, not hidden)
 
-- **Allow rules in the owner's own Codex config.** `~/.codex/rules/*.rules` prefix rules (also written by Codex's own "always allow" choice in a terminal) can allow a command to run outside the sandbox with no request (`exec_policy.rs`). The app-server has no flag to ignore them (`codex app-server` takes `--listen` only, rust-v0.167.1 `cli/src/main.rs`). IDX never writes such a rule. A patch is always checked after the fact (`unapproved_write`), a command is not (a command cannot be proven to write).
-- **MCP tools the owner configured in Codex.** A tool that needs approval comes as `mcpServer/elicitation/request`, which IDX declines. A tool Codex runs without asking runs. Not covered by the sandbox.
+- **Allow rules in the owner's own Codex config.** `~/.codex/rules/*.rules` prefix rules (also written by Codex's own "always allow" choice in a terminal) can allow a command to run outside the sandbox with no request (`exec_policy.rs`). The app-server has no flag to ignore them (`codex app-server` takes `--listen` only, rust-v0.167.1 `cli/src/main.rs`). IDX never writes such a rule. **Since the safety follow-up IDX detects them (read only) and refuses every mode that writes** (see "Safety gate" below). A patch is still checked after the fact (`unapproved_write`).
+- **MCP tools the owner configured in Codex.** A tool that needs approval comes as `mcpServer/elicitation/request`, which IDX declines. A tool Codex runs without asking runs. **IDX now detects a configured, enabled MCP server in `config.toml` (read only) and refuses every mode that writes**; it cannot tell which tool of a server Codex asks about, so any enabled server counts.
 - **Not proven against a real Codex.** The source reading (below) and the fake agree; the owner has to run one signed-in session to see it live (section "Needs a signed-in Codex").
 
 ## Verified facts (read 11 Nov 2026)
@@ -69,9 +69,9 @@ Also unverified: the exact output of `codex --version` (the pattern takes any `x
 | IDX | Codex |
 |---|---|
 | Ask first | `read-only` + `on-request`; every request is a card. |
-| Accept edits | same; IDX answers a patch itself when every file is inside the project and not sensitive; everything else is a card. |
+| Accept edits | same; IDX answers a patch itself when every file is inside the project and not sensitive; everything else is a card. **Dimmed until the live check is recorded.** |
 | Plan only | `read-only` + `never` (Codex cannot write and asks for nothing). |
-| Bypass | `read-only` + `on-request`; every request goes through `bypassAllows`; held kinds are cards. Codex's own bypass (`--yolo`, `danger-full-access`, `approvalPolicy never` with a writable sandbox) is never used. |
+| Bypass | **Dimmed until the live check is recorded.** `read-only` + `on-request`; every request goes through `bypassAllows`; held kinds are cards. Codex's own bypass (`--yolo`, `danger-full-access`, `approvalPolicy never` with a writable sandbox) is never used. |
 | Auto, Don't ask | Not offered (dimmed: "Codex has no reviewed auto mode in IDX yet.", "Codex has no deny-by-default mode."). A chat that holds one runs as Ask first and says so. |
 | Mode change mid-chat | The next `turn/start` carries the new policy; no restart. |
 | Send while a turn runs | `turn/steer` (falls back to the next turn when Codex refuses). |
@@ -80,8 +80,28 @@ Also unverified: the exact output of `codex --version` (the pattern takes any `x
 | Models, efforts | `model/list` (hidden models skipped); an effort is offered only when the model lists it (and IDX has a name for it). |
 | Limits | `account/rateLimits/read` after start and every turn, `account/rateLimits/updated` pushes, merged into the account meter as `unifiedWindows`. |
 | Tokens, context | Per-turn difference of the thread's running totals (only when the starting total is known); context = last prompt size over `modelContextWindow` (when reported). |
-| Cost | Not reported by Codex. The schema-required `costUsd` is written as 0 (the Kimi convention) and the CLI feature table says "not reported"; IDX keeps no price table for it. |
+| Cost | Not reported by Codex. `costUsd` and `totalCostUsd` are `null` (unknown, never 0 = free) through protocol, host (the ledger already stores NULL and `cost_source = 'none'`) and the Activity page ("Not reported"; a total with such turns is labelled with the count it leaves out). IDX keeps no price table for Codex. |
 | Past chats | Codex rollouts are listed per folder and can be adopted (`outside.open`), then resumed with `thread/resume`. |
+
+## Safety gate (IDX-1167 follow-up: nothing unproven reaches the owner)
+
+The adapter has never run against a real Codex. Three guards keep it that way until the owner has seen it work.
+
+| Guard | Behaviour | Where | Test |
+|---|---|---|---|
+| **Off by default** | Settings > Labs > **Codex as an agent** (`agents.codex`, ships Off; help line "Codex as an agent. Not yet verified on this Mac."). Off: the Codex account is not listed (no CLI chip choice, no Accounts & CLIs card, no phone start), `session.create` / `session.resume` / a launch / adopting a past chat are refused ("Codex is off..."), `codex.check`, the account check, the plan-limit reader and the Connections row do not run or list Codex. Past Codex chats stay readable (Past chats list and preview are unchanged and read-only). Turning it Off does not stop a chat already running; the next launch is refused. The old `codexEnabled` key is retired (no control, never read). | `LABS` row and `CODEX_CLI.labId`; `ProfileService.listPublic`; `SessionService.requireCodex` (create, adopt, launch); `start-host.ts` | `apps/host/test/codex-safety.test.ts` "Codex is off by default" (5 entry points) |
+| **Write modes need a live check** | Offered: Plan only and Ask first. Accept edits and Bypass are dimmed ("Not verified against your Codex version yet") and the driver refuses them, until `codexVerified` records the installed build. Auto and Don't ask stay dimmed as before. The host reports the allowed modes (`supportedModes`), so the Mode menu follows the gate. | `CodexDriver` `gate`, `modeRefusal`, `offeredModes`; `codexPermissionModes`, `unavailableModes('codex')` | `codex-driver.test.ts` "safety gate", `codex-safety.test.ts` |
+| **Allow rules and MCP tools** | Read only, on every start, mode change and message: `<codex home>/rules/*.rules` with an allow rule (a `prefix_rule` whose decision is not `prompt` or `forbidden`; allow is the default), and `config.toml` naming an enabled `[mcp_servers.<name>]`. Either one refuses Ask first, Accept edits and Bypass with the reason; Plan only still runs. Only names and counts are kept; no value is stored or logged; `auth.json` is never opened; a project's own `.codex/config.toml` is not read (named gap). An unreadable file counts as a risk. | `CodexSafetyService.scan` | `codex-safety.test.ts` "allow rules and MCP tools" |
+| **Unknown cost** | See the Cost row above. | `UsagePart` (`costUsd`, `totalCostUsd` nullable), `UsageLedger`, `chatTotals`, Activity | `codex-safety.test.ts` "unknown cost", `chat/codexCost.test.ts` |
+
+### Verify Codex on this Mac (the owner's step)
+
+This is the only thing that writes `codexVerified`. It is host method `codex.verify {sessionId}` (read the gate first with `codex.safety`); the Codex card in lane C1 gets a button for it. It runs no Codex and sends no prompt; it reads IDX's own database.
+
+1. Switch on Settings > Labs > Codex as an agent. Make sure `codex --version` is at least 0.167.1 and `codex login status` says signed in (sign in yourself in a terminal).
+2. In a scratch folder start a Codex chat in **Ask first**. Ask it to create a file. Allow the card IDX shows (a write must come to IDX as an approval; if the file appears with no card the chat stops with `unapproved_write`: stop here, report it, change nothing).
+3. Call `codex.verify` with that chat's id. It records `{version, at, sessionId, approvals}` only when: the installed version is known and at or above the minimum, the chat is a Codex chat in Ask first, at least one Edit or Write request in it was allowed, and no allow rule or MCP server was found. Otherwise it records nothing and returns the reasons.
+4. The record belongs to that exact build. After a Codex update the modes are dimmed again until the step is repeated.
 
 ## Needs a signed-in Codex (owner, about 15 minutes)
 

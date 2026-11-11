@@ -627,8 +627,9 @@ export const UsagePart = z.object({
   inputTokens: z.number().int().nonnegative(),
   outputTokens: z.number().int().nonnegative(),
   durationMs: z.number().int().nonnegative(),
-  costUsd: z.number().nonnegative(),
-  totalCostUsd: z.number().nonnegative(),
+  /** IDX-1167: null = the CLI did not report a cost (Codex never does). Unknown is never 0: 0 would read as free. */
+  costUsd: z.number().nonnegative().nullable(),
+  totalCostUsd: z.number().nonnegative().nullable(),
   totalTokens: z.number().int().nonnegative(),
   /**
    * IDX-505: a many-step turn makes several model calls and `inputTokens` adds every call's prompt together, so it can be many times the
@@ -1618,6 +1619,23 @@ export const KimiCheck = CursorCheck;
  */
 export const CodexCheck = CursorCheck.extend({ tooOld: z.boolean().optional() });
 export type CodexCheck = z.infer<typeof CodexCheck>;
+
+/**
+ * IDX-1167 (safety follow-up): what the Codex gate says now. `verified` = a live check is recorded for the installed build. `blocked` = reasons the
+ * owner's own Codex setup could act with no IDX approval (allow rules, MCP tools); every mode that writes is refused while any exists.
+ * `modes` is the list the Mode menu is built from (plus `blocked:<kind>` markers). Read only; nothing here starts Codex.
+ */
+export const CodexSafety = z.object({
+  enabled: z.boolean(),
+  verified: z.boolean(),
+  verifiedVersion: z.string().optional(),
+  installedVersion: z.string().optional(),
+  blocked: z.array(z.object({ kind: z.enum(['rules', 'mcp']), reason: z.string(), detail: z.string().optional() })),
+  modes: z.array(z.string()),
+  /** Why the live check was not recorded (`codex.verify` only). */
+  problems: z.array(z.string()).optional(),
+});
+export type CodexSafety = z.infer<typeof CodexSafety>;
 export type KimiCheck = CursorCheck;
 
 /**
