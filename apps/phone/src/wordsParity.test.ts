@@ -53,7 +53,8 @@ describe('rendered words come from PHONE_WORDS', () => {
     render(createElement(ConnContext.Provider, { value: conn }, createElement(Home)));
     const t = text();
     expect(t).toContain(PHONE_WORDS.groups.needs);
-    for (const w of [PHONE_WORDS.risk.safe, PHONE_WORDS.risk.caution, PHONE_WORDS.risk.serious, PHONE_WORDS.state.failed, PHONE_WORDS.buttons.deny, PHONE_WORDS.buttons.later, PHONE_WORDS.buttons.review, PHONE_WORDS.buttons.allow]) expect(t, w).toContain(w);
+    for (const w of [PHONE_WORDS.risk.safe, PHONE_WORDS.risk.caution, PHONE_WORDS.risk.serious, PHONE_WORDS.state.failed, PHONE_WORDS.buttons.deny, PHONE_WORDS.buttons.review, PHONE_WORDS.buttons.allow]) expect(t, w).toContain(w);
+    expect(t).not.toContain(PHONE_WORDS.buttons.later);
     for (const dropped of PHONE_WORDS.drop) expect(t, `dropped word "${dropped}" is rendered`).not.toContain(dropped);
   });
 
