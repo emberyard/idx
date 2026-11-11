@@ -219,7 +219,7 @@ describe('the Inbox page (IDX-1163)', () => {
     expect(within(row).queryByTestId('inbox-deny')).toBeNull();
     expect(within(row).queryByTestId('approval-deny')).toBeNull();
     expect(within(row).getByTestId('inbox-open')).toBeInTheDocument();
-    expect(options[0]).toHaveAttribute('title', '3000  1');
+    expect(options[0]).toHaveAttribute('aria-keyshortcuts', '1'); // ticket 1164 (K2): the key is the Kbd in the kit Button and its shortcut attribute, not a `title`
     await arm();
     await user.click(options[1]!);
     expect(answered).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'a', permissionId: 'pq', decision: 'allow', answers: { 'Which port?': '8080' } }));
@@ -444,7 +444,7 @@ describe('polish: card and Inbox (IDX-1179)', () => {
     const el = (id: string) => within(rows.find((r) => r.getAttribute('data-session') === id)!).getByTestId('row-elapsed');
     expect(el('a')).toHaveTextContent(/^4m \d{2}s$/);
     expect(el('b')).toHaveTextContent(/^16m$/);
-    expect(within(rows[0]!).getByTestId('row-stop').closest('span')!.className).toMatch(/\babsolute\b/);
+    expect(within(rows[0]!).getByTestId('row-stop').closest('[data-row-trailing]')!.className).toMatch(/\babsolute\b/); // the kit Row's trailing slot overlays the meta
   });
 
   it('Done: Review is a quiet action (hover or an unread row), a failed row has the X in the glyph column and Failed on line two', async () => {
@@ -457,7 +457,7 @@ describe('polish: card and Inbox (IDX-1179)', () => {
     const failed = row('d2');
     expect(failed.querySelector('[role=img][aria-label=Failed]')).not.toBeNull();
     expect(within(failed).getByTestId('row-failed')).toHaveTextContent('Failed');
-    expect(within(failed).getByTestId('row-title').closest('div')!.contains(within(failed).getByTestId('row-failed'))).toBe(false);
+    expect(within(failed).getByTestId('row-title').contains(within(failed).getByTestId('row-failed'))).toBe(false); // line two is under the row's one button
   });
 
   it('a row that just moved is "not ready", not disabled: its buttons keep their look and a bar fills under it; both end with the window', async () => {

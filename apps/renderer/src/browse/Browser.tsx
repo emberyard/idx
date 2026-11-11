@@ -13,7 +13,7 @@ import { glyphFor } from '../sidebar/status';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
 import { browseProjects, type BrowserSort, type ChatRow, chatTitle, projectInfos, type ProjectInfo, projectLabel, sessionLabel, sidebarChats } from '../store/selectors';
-import { Button, IconButton, Segmented, StatusGlyph, Tooltip, Truncate, VirtualList, type VirtualListHandle, WaitingMark } from '../ui';
+import { Button, Card, Chip, IconButton, Segmented, StatusGlyph, Tooltip, Truncate, VirtualList, type VirtualListHandle, WaitingMark } from '../ui';
 import { ChatMark } from '../sidebar/marks';
 import { InlineEdit } from '../ui/InlineEdit';
 import { PlaceIcon, SandboxBadge } from '../shell/PlaceIcon';
@@ -104,10 +104,10 @@ function ProjectBrowserRow({ i, now, active, where, onOpen, onHover, domId }: {
         <span className="text-muted-foreground">{i.chats === 1 ? '1 chat' : `${i.chats} chats`} · {formatAge(now - i.lastAt)}</span>
       </span>
       <div className="flex shrink-0 items-center gap-1">
-        <Button size="xs" variant="outline" aria-hidden={current || undefined} tabIndex={current ? -1 : undefined} className={cn(current && 'invisible')}
+        <Button size="xs" variant="secondary" aria-hidden={current || undefined} tabIndex={current ? -1 : undefined} className={cn(current && 'invisible')}
           onClick={() => onOpen('default')}>{where === 'elsewhere' ? 'Focus' : 'Open'}</Button>
         <Tooltip label={i.project.pinned ? ACTION_COPY.unpin : ACTION_COPY.pinProject}>
-          <IconButton label={`${i.project.pinned ? ACTION_COPY.unpin : ACTION_COPY.pin}: ${name}`} size="xs" variant="ghost-muted"
+          <IconButton label={`${i.project.pinned ? ACTION_COPY.unpin : ACTION_COPY.pin}: ${name}`} size="xs" variant="quiet"
             onClick={() => void actions.pinProject(i.project.id, !i.project.pinned)}>{i.project.pinned ? <PinOff /> : <Pin />}</IconButton>
         </Tooltip>
         <ProjectRowMenu project={i.project} />
@@ -222,15 +222,15 @@ function ChatBrowserRow({ c, now, active, onOpen, onHover, quick, siblings, domI
       <CliMark session={c.session} always surface="panel" />
       <span className="w-13 shrink-0 text-right text-xs tabular-nums text-muted-foreground">{formatAge(now - c.lastAt)}</span>
       <div className="flex shrink-0 items-center gap-0.5">
-        <Button size="xs" variant="outline" onClick={() => onOpen('default')} disabled={c.archived}>Open</Button>
+        <Button size="xs" variant="secondary" onClick={() => onOpen('default')} disabled={c.archived}>Open</Button>
         <Tooltip label={c.pinned ? ACTION_COPY.unpin : ACTION_COPY.pin}>
-          <IconButton label={`${c.pinned ? ACTION_COPY.unpin : ACTION_COPY.pin}: ${c.title}`} size="xs" variant="ghost-muted" disabled={c.archived} onClick={pin}>{c.pinned ? <PinOff /> : <Pin />}</IconButton>
+          <IconButton label={`${c.pinned ? ACTION_COPY.unpin : ACTION_COPY.pin}: ${c.title}`} size="xs" variant="quiet" disabled={c.archived} onClick={pin}>{c.pinned ? <PinOff /> : <Pin />}</IconButton>
         </Tooltip>
         <Tooltip label="Rename">
-          <IconButton label={`Rename: ${c.title}`} size="xs" variant="ghost-muted" disabled={c.archived} onClick={() => setRenaming(true)}><Pencil /></IconButton>
+          <IconButton label={`Rename: ${c.title}`} size="xs" variant="quiet" disabled={c.archived} onClick={() => setRenaming(true)}><Pencil /></IconButton>
         </Tooltip>
         <Tooltip label={c.archived ? 'Restore' : 'Archive'}>
-          <IconButton label={`${c.archived ? 'Restore' : 'Archive'}: ${c.title}`} size="xs" variant="ghost-muted" onClick={archive}>{c.archived ? <ArchiveRestore /> : <Archive />}</IconButton>
+          <IconButton label={`${c.archived ? 'Restore' : 'Archive'}: ${c.title}`} size="xs" variant="quiet" onClick={archive}>{c.archived ? <ArchiveRestore /> : <Archive />}</IconButton>
         </Tooltip>
         {c.archived ? null : c.session ? <ChatRowMenu session={c.session} rename={() => setRenaming(true)} /> : <ProjectRowMenu project={c.project} />}
       </div>
@@ -331,15 +331,8 @@ export function ChatBrowserList({ projectId, onDone, autoFocus = false }: { proj
         onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.preventDefault(); e.stopPropagation(); setQuery(''); return; } keys.onKeyDown(e); }} autoFocus={autoFocus} count={list.length} listId={listId} activeDomId={rowId(keys.active)}
         extra={(<>
           <Segmented label="Show" value={status} onValueChange={setStatus} options={STATUS_FILTERS.map((o) => ({ value: o.id, label: o.label }))} />
-          <button type="button" aria-pressed={archived} onClick={() => setArchived(!archived)}
-            className={cn('flex h-control-xs items-center gap-1 rounded-md px-2 text-xs transition-quick', archived ? 'bg-hover text-foreground' : 'text-muted-foreground hover:text-foreground')}>
-            <Archive aria-hidden className="size-icon-sm" />{GLOSSARY.archive}
-          </button>
-          {archived ? (
-            <button type="button" onClick={() => actions.openArchive()} className="flex h-control-xs items-center rounded-md px-2 text-xs text-muted-foreground transition-quick hover:text-foreground">
-              Open the Archive page
-            </button>
-          ) : null}
+          <Chip variant="filter" size="sm" label={GLOSSARY.archive} icon={<Archive aria-hidden />} selected={archived} onClick={() => setArchived(!archived)} />
+          {archived ? <Button size="sm" variant="quiet" onClick={() => actions.openArchive()}>Open the Archive page</Button> : null}
         </>)} />
       {list.length === 0 ? (
         <p role="status" className="px-4 py-6 text-sm text-muted-foreground">
@@ -377,7 +370,7 @@ export function ChatsPage() {
       className="mx-auto flex h-full w-full max-w-browser min-h-0 flex-col gap-2 px-gutter pt-3 pb-3">
       <header className="flex items-center gap-2">
         <Tooltip label={ACTION_COPY.backToChats} keys={keysFor('close.focused')}>
-          <IconButton label={ACTION_COPY.backToChats} size="sm" variant="ghost-muted" onClick={back}><ArrowLeft /></IconButton>
+          <IconButton label={ACTION_COPY.backToChats} size="sm" variant="quiet" onClick={back}><ArrowLeft /></IconButton>
         </Tooltip>
         <h1 className="flex min-w-0 items-center gap-2 card-title text-foreground">
           {project ? <PlaceIcon project={project} className="size-icon shrink-0 text-muted-foreground" /> : null}
@@ -386,9 +379,9 @@ export function ChatsPage() {
           <SandboxBadge project={project} />
         </h1>
       </header>
-      <div className="flex min-h-0 flex-1 flex-col rounded-lg border border-border bg-card">
+      <Card padded={false} className="flex min-h-0 flex-1 flex-col">
         <ChatBrowserList key={projectId ?? 'quick'} projectId={projectId} onDone={() => undefined} autoFocus />
-      </div>
+      </Card>
       <footer className="flex flex-wrap items-center gap-3 px-1 text-xs text-muted-foreground">
         <span>↑↓ Move</span><span>↵ Open</span><span>{formatShortcut(keysFor('palette.bringHere'))} Bring here</span><span>{formatShortcut(keysFor('palette.openNewWindow'))} {ACTION_COPY.openNewWindow}</span>
         <span>{formatShortcut(keysFor('close.focused'))} Back</span>

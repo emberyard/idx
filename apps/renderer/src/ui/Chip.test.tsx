@@ -32,12 +32,12 @@ it('a removable chip carries an x button named Remove <name>', async () => {
   await user.click(screen.getByRole('button', { name: 'Remove src/app' }));
   expect(onRemove).toHaveBeenCalled();
 });
-it('status and risk chips are read-only words in their tone, sm is 24 and md is 28', () => {
+it('status and risk chips are read-only words in their tone, sm is 20 and md is 28', () => {
   const { container, rerender } = render(<Chip variant="risk" tone="danger" label="High risk" size="sm" />);
   const el = container.querySelector('[data-kit="chip"]')!;
   expect(el.tagName).toBe('SPAN');
   expect(el.className).toMatch(/bg-danger-surface/);
-  expect(el.className).toMatch(/\bh-control-xs\b/);
+  expect(el.className).toMatch(/\bh-chip\b/);
   expect(screen.queryByRole('button')).toBeNull();
   rerender(<Chip variant="status" tone="attn" label="Needs you" />);
   expect(container.querySelector('[data-kit="chip"]')!.className).toMatch(/\bh-control-sm\b/);

@@ -1,7 +1,7 @@
 import { useWaitingChats } from '../store/useWaiting';
 import { hintSwitch } from '../keys/hints';
 import { GLOSSARY, RENDERER, STATUS_HINTS } from '#config';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type DragEvent, type KeyboardEvent, type MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
 import { useNow } from '../lib/useNow';
@@ -10,7 +10,7 @@ import { loadAllSessions } from '../store/hydrate';
 import { type ChatRow, chatTitle, isProjectBusy, isSandbox, sidebarChats } from '../store/selectors';
 import { FolderInput } from 'lucide-react';
 import { useLimitTip } from '../accounts/limit';
-import { Fold, Truncate } from '../ui';
+import { Fold, Row } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { chatSecondary } from '../browse/chatLabel';
 import { preload } from '../host/preload';
@@ -37,7 +37,7 @@ import { usePrefs } from '../theme/prefs';
 import { glyphFor } from './status';
 import { glyphOfRisk, worstRisk } from '../chat/risk';
 import { Age, ChatMark, SectionLabel, StateWord } from './marks';
-import { ICON_SLOT, LABEL_PAD, ROW_PAD, SECTION_HEAD, TRAIL } from './geometry';
+import { LABEL_PAD, SECTION_HEAD } from './geometry';
 import { distinctPreview } from './rowDetail';
 
 /**
@@ -79,26 +79,30 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
     );
   }
   return (
-    <li className={cn('group relative flex items-start rounded-md transition-quick', DROP_LINE, active ? 'bg-sidebar-row-active' : 'state-fill')} data-menu-open={menuOpen || undefined} data-quick-chat={row.project.id} {...target}>
-      <button type="button" aria-current={active || undefined} onClick={() => { if (!active) hintSwitch('chat'); onOpen(); }} onDoubleClick={() => setRenaming(true)}
-        {...pressToDrag}
-        onDragStart={(e) => { e.dataTransfer.setData(PROJECT_MIME, row.project.id); e.dataTransfer.effectAllowed = 'move'; dragSlop.begin(e); if (reorder) reorderDrag.start(reorder.list, row.project.id); preload().drag.start(row.project.id); }}
-        onDrag={(e) => dragSlop.note(e)}
-        onDragEnd={(e) => { disarmDrag(e); reorderDrag.end(); preload().drag.end(); dragEndAsClick(e); }}
-        onContextMenu={(e) => { e.preventDefault(); setMenuOpen(true); }}
-        onKeyDown={(e) => { if (isContextMenuKey(e)) { e.preventDefault(); setMenuOpen(true); } }}
-        className={cn('flex min-h-control-sm min-w-0 flex-1 items-center gap-2 rounded-md py-1 pr-1 text-left', ROW_PAD)}>
-        <span className={ICON_SLOT}><ChatMark kind={g.kind} label={g.label} {...(limitTip ? { title: `${STATUS_HINTS[g.kind]} · ${limitTip}` } : {})} /></span>
-        {/* ticket 230: the title may shrink (a long one used to push the time past the sidebar's edge: "2h" read "2l"); the time keeps its width. */}
-        <Truncate text={title} full={row.session?.titleFull} className="min-w-0 shrink text-sm text-sidebar-foreground" />
-        {secondary ? <span data-chat-secondary className="min-w-0 flex-1 truncate text-xs text-sidebar-subtle-foreground">{secondary}</span> : null}
-      </button>
-      {/* ticket 1176: the meta sits beside the button on the one right edge; the hover actions overlay it. A waiting chat is in the pinned Needs you group, which says it. */}
-      <span data-row-trail onClick={() => { if (!active) hintSwitch('chat'); onOpen(); }} className={cn(TRAIL, 'transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0')}>
-        {busy === 'needs_you' ? null : <StateWord kind={g.kind} />}
-        <Age at={row.activity ?? row.lastAt} now={now} />
-      </span>
-      <RowActions label="Chat actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots} className="top-0.5"
+    <li data-menu-open={menuOpen || undefined} data-quick-chat={row.project.id} className={cn('group relative flex items-start rounded-md', DROP_LINE)} {...target}>
+      <Row variant="list" size="sm" selected={active} className="w-full" trailingOnHover={false}
+        onClick={() => { if (!active) hintSwitch('chat'); onOpen(); }}
+        title={title} titleFull={row.session?.titleFull}
+        leading={<ChatMark kind={g.kind} label={g.label} {...(limitTip ? { title: `${STATUS_HINTS[g.kind]} \u00b7 ${limitTip}` } : {})} />}
+        // ticket 1176: the meta sits on the Row's right edge; the hover actions overlay it. A waiting chat is in the pinned Needs you group, which says it.
+        meta={
+          <span data-row-trail className="flex items-center justify-end gap-1.5 transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
+            {secondary ? <span data-chat-secondary className="min-w-0 max-w-32 truncate">{secondary}</span> : null}
+            {busy === 'needs_you' ? null : <StateWord kind={g.kind} />}
+            <Age at={row.activity ?? row.lastAt} now={now} />
+          </span>
+        }
+        controlProps={{
+          onDoubleClick: () => setRenaming(true),
+          ...pressToDrag,
+          onDragStart: (e: DragEvent<HTMLElement>) => { e.dataTransfer.setData(PROJECT_MIME, row.project.id); e.dataTransfer.effectAllowed = 'move'; dragSlop.begin(e); if (reorder) reorderDrag.start(reorder.list, row.project.id); preload().drag.start(row.project.id); },
+          onDrag: (e: DragEvent<HTMLElement>) => dragSlop.note(e),
+          onDragEnd: (e: DragEvent<HTMLElement>) => { disarmDrag(e); reorderDrag.end(); preload().drag.end(); dragEndAsClick(e); },
+          onContextMenu: (e: MouseEvent<HTMLElement>) => { e.preventDefault(); setMenuOpen(true); },
+          onKeyDown: (e: KeyboardEvent<HTMLElement>) => { if (isContextMenuKey(e)) { e.preventDefault(); setMenuOpen(true); } },
+        }}
+        trailing={
+        <RowActions inRow label="Chat actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots}
         entries={() => {
           const order = reorder ? moveEntries(reorder.visible, row.project.id, (to) => move(row.project.id, to)) : [];
           // ticket 529: a chat with no project gets the chat menu (the one chat-actions builder), never the project menu (Archive project, Discard sandbox).
@@ -110,6 +114,8 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
           }
           return placeMenu(row.project, actions, { rename: () => setRenaming(true), ...(order.length > 0 ? { move: order } : {}), openIn, places: placeTargets(store.getState(), row.project.id) });
         }} />
+        }
+      />
       {handoff.dialog}
     </li>
   );

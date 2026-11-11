@@ -65,13 +65,13 @@ function DrawerBody({ rootRef: root, projectId, terminalId, cwd, name, height, w
         <span className="min-w-0 truncate text-xs font-medium text-foreground">{name}</span>
         <span className="ml-auto text-xs text-muted-foreground">{formatShortcut(keysFor('drawer.toggle'))} to hide · {formatShortcut(keysFor('composer.focus'))} to the chat</span>
         <Tooltip label={TERMINAL.recovery.copy.hint}>
-          <IconButton label={TERMINAL.recovery.copy.label} size="xs" variant="ghost-muted" onClick={() => registry.redraw(terminalId)}><RefreshCw /></IconButton>
+          <IconButton label={TERMINAL.recovery.copy.label} size="xs" variant="quiet" onClick={() => registry.redraw(terminalId)}><RefreshCw /></IconButton>
         </Tooltip>
         <Tooltip label="Move to the right panel">
-          <IconButton label="Move terminal to the right panel" size="xs" variant="ghost-muted" onClick={() => actions.moveDrawerToPanel()}><Maximize2 /></IconButton>
+          <IconButton label="Move terminal to the right panel" size="xs" variant="quiet" onClick={() => actions.moveDrawerToPanel()}><Maximize2 /></IconButton>
         </Tooltip>
         <Tooltip label="Hide" keys={keysFor('drawer.toggle')}>
-          <IconButton label="Hide terminal drawer" size="xs" variant="ghost-muted" onClick={() => actions.toggleDrawer()}><X /></IconButton>
+          <IconButton label="Hide terminal drawer" size="xs" variant="quiet" onClick={() => actions.toggleDrawer()}><X /></IconButton>
         </Tooltip>
       </div>
       <div className="relative min-h-0 flex-1 bg-well px-2 pb-1">

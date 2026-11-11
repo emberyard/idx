@@ -4,7 +4,7 @@ import { useReadingWidth } from '../lib/readingWidth';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { useIdx } from '../store/context';
 import { isQuickChat, projectLabel } from '../store/selectors';
-import { Truncate } from '../ui';
+import { Chip } from '../ui';
 
 /**
  * ticket 1162: where a new chat in a project goes, as a chip directly above the message box (Home has the "In:" row there instead).
@@ -18,10 +18,8 @@ export function WhereRow() {
   return (
     <div data-testid="where-row" className={cn('mx-auto flex w-full items-center gap-1.5 px-gutter pb-2', width)}>
       <span className="text-xs text-muted-foreground">{PROJECTS_PAGE.inLabel}</span>
-      <span data-testid="where-project" className="flex h-control-xs max-w-64 items-center gap-1.5 rounded-full border border-border bg-hover px-2 text-xs font-medium text-foreground">
-        {quick ? null : <PlaceIcon project={project} className="size-icon-sm shrink-0" />}
-        <Truncate text={quick ? PROJECTS_PAGE.noProject : projectLabel(project)} />
-      </span>
+      <Chip variant="status" tone="neutral" size="sm" testId="where-project" className="max-w-64 truncate" label={quick ? PROJECTS_PAGE.noProject : projectLabel(project)}
+        icon={quick ? undefined : <PlaceIcon project={project} className="size-icon-sm shrink-0" />} />
     </div>
   );
 }

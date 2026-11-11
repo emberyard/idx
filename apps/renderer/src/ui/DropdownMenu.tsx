@@ -98,7 +98,7 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
   }), [anchorRef]);
   const menu = useRef<HTMLDivElement>(null);
   const { mounted, closing } = usePresence(open);
-  const pos = useFloating(anchor, menu, mounted, { side, align });
+  const pos = useFloating(anchor, menu, mounted, { side, align, avoid: true });
   // ticket 204: one level of drill-down inside the same popup (no flyout to place), so it anchors and scrolls like the menu itself.
   // ticket 639: a submenu can hold submenus (Project settings ▸ Colour ▸); Back and ← return one level, not to the top.
   const [subs, setSubs] = useState<Array<{ label: string; entries: MenuEntry[] }>>([]);

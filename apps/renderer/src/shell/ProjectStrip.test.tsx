@@ -333,8 +333,9 @@ it('IDX-611: every tab has the same box: the same end slot and body padding acti
   const closeFront = screen.getByRole('button', { name: 'Close idx' });
   const closeBack = screen.getByRole('button', { name: 'Close sandbox-7' });
   for (const c of [closeFront, closeBack]) {
-    expect(c.className).toContain('absolute');
-    expect(c.className).toContain('right-0');
+    // ticket 1164 (K2): the × is the kit IconButton inside a Tooltip anchor; the anchor is the absolutely placed box.
+    expect(c.parentElement!.className).toContain('absolute');
+    expect(c.parentElement!.className).toContain('right-0');
     expect(c.style.marginLeft).toBe('');
     expect(c.style.width).toBe(`${PROJECT_CLOSE.hit}px`);
     expect(c.style.height).toBe(`${PROJECT_CLOSE.hit}px`);

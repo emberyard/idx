@@ -57,12 +57,11 @@ function Options({ permission, active, onOpen }: { permission: Permission; activ
       <ul className="flex flex-col gap-1">
         {options.map((o, i) => (
           <li key={o.label}>
-            <button type="button" data-testid="inbox-option" title={`${o.label}  ${i + 1}`} onClick={guardKeyboard(armed, () => send(o.label))}
-              className="flex w-full min-w-0 items-baseline gap-2 rounded-control border border-input bg-card px-3 py-1.5 text-left text-sm text-foreground transition-quick hover:bg-hover focus-ring">
+            <Button variant="secondary" size="md" data-testid="inbox-option" aria-keyshortcuts={String(i + 1)} onClick={guardKeyboard(armed, () => send(o.label))} className="w-full min-w-0 justify-start">
               <Kbd keys={String(i + 1)} className="shrink-0" />
               <span className="shrink-0 font-medium">{o.label}</span>
-              {o.description ? <span className="min-w-0 truncate text-xs text-muted-foreground">{o.description}</span> : null}
-            </button>
+              {o.description ? <span className="min-w-0 truncate text-xs font-normal text-muted-foreground">{o.description}</span> : null}
+            </Button>
           </li>
         ))}
       </ul>
@@ -125,7 +124,7 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, disar
       <li ref={root} data-testid="inbox-row" data-session={sessionId} data-kind={kind} data-risk={tier ?? undefined} data-active={active || undefined} data-disarmed={disarmed || undefined} aria-busy={disarmed || undefined} tabIndex={-1} onClickCapture={capture} onPointerDownCapture={(e) => { if (disarmed && (e.target as Element).closest('button')) { e.stopPropagation(); e.preventDefault(); } }}
         className={cn('group/row relative flex flex-col gap-1 rounded-lg outline-none', active && 'row-current', arrived && 'rail-in', disarmed && '[&_button]:cursor-progress')}>
         <ApprovalCard permission={request} variant="row" active={active && !disarmed} showProject={showProject} primary={primary} />
-        {more > 0 ? <button type="button" data-testid="row-more" onClick={open} className="self-start px-4 type-meta text-muted-foreground hover:text-foreground">{C.moreInChat(more)}</button> : null}
+        {more > 0 ? <Button variant="quiet" size="sm" data-testid="row-more" onClick={open} className="ml-3 self-start">{C.moreInChat(more)}</Button> : null}
         <Tooltip label={C.menu} className="absolute top-4 right-4">
           <IconButton size="xs" label={C.menu} data-row-menu aria-haspopup="menu" aria-expanded={menu} className="opacity-0 transition-quick group-hover/row:opacity-100 focus-visible:opacity-100"
             onClick={(e) => { anchor.current = e.currentTarget; setMenu(true); }}><Ellipsis aria-hidden /></IconButton>
@@ -138,14 +137,13 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, disar
   return (
     <li ref={root} data-testid="inbox-row" data-session={sessionId} data-kind={kind} data-risk={tier ?? undefined} data-active={active || undefined} data-disarmed={disarmed || undefined} tabIndex={-1}
       onClickCapture={capture}
-      className={cn('group/row relative rounded-lg outline-none transition-quick', active && 'row-current', arrived && 'rail-in', disarmed && '[&_button]:cursor-progress')}>
+      className={cn('group/row relative flex flex-col rounded-lg outline-none transition-quick', active && 'row-current', arrived && 'rail-in', disarmed && '[&_button]:cursor-progress')}>
       <Card className="flex flex-col gap-1">
       {arming}
       <div className="flex min-h-6 min-w-0 items-center gap-2 type-meta text-muted-foreground">
         {showProject ? <span data-testid="row-project" className="max-w-1/3 shrink-0 truncate">{placeOf(project) || C.noProject}</span> : null}
         <CliMark session={session} surface="panel" />
-        <button type="button" data-testid="row-title" onClick={open} title={sessionLabel(session)}
-          className="card-title min-w-0 flex-1 truncate text-left focus-ring">{sessionLabel(session)}</button>
+        <Button variant="quiet" size="md" data-testid="row-title" onClick={open} className="-ml-3 min-w-0 flex-1 justify-start"><span className="card-title min-w-0 truncate">{sessionLabel(session)}</span></Button>
         <time data-testid="row-age" className="shrink-0 text-sm tabular-nums transition-quick group-hover/row:opacity-0 group-has-[[data-row-menu]:focus-visible]/row:opacity-0" dateTime={new Date(entry.since).toISOString()} title={new Date(entry.since).toLocaleString()}>{formatAge(Math.max(0, now - entry.since))}</time>
         <Tooltip label={C.menu} className="absolute top-4 right-4">
           <IconButton size="xs" label={C.menu} data-row-menu aria-haspopup="menu" aria-expanded={menu} className="opacity-0 transition-quick group-hover/row:opacity-100 focus-visible:opacity-100"
@@ -174,9 +172,9 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, disar
           </div>
         </>
       )}
-      {more > 0 ? <button type="button" data-testid="row-more" onClick={open} className="self-start type-meta text-muted-foreground hover:text-foreground">{C.moreInChat(more)}</button> : null}
-      {menuNode}
+      {more > 0 ? <Button variant="quiet" size="sm" data-testid="row-more" onClick={open} className="self-start">{C.moreInChat(more)}</Button> : null}
       </Card>
+      {menuNode}
     </li>
   );
 });

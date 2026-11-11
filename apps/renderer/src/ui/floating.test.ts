@@ -78,3 +78,17 @@ it('a menu from a control at the right edge of the window shifts left to stay fu
   expect(r.left).toBeLessThan(trigger.left + trigger.width);
   expect(r.top).toBe(60 + 28 + 6);
 });
+
+{
+  it('ticket 1183: a menu from a chip inside the message box uses the box edge, not the chip edge, as the anchor', async () => {
+    const { avoidBox } = await import('./floating');
+    const box = document.createElement('div'); box.className = 'composer-surface';
+    const chip = document.createElement('button'); box.append(chip); document.body.append(box);
+    box.getBoundingClientRect = () => ({ left: 100, top: 700, width: 800, height: 120, right: 900, bottom: 820, x: 100, y: 700, toJSON: () => ({}) });
+    const r = avoidBox(chip, { left: 140, top: 780, width: 60, height: 28 });
+    expect(r).toEqual({ left: 140, width: 60, top: 700, height: 120 });
+    const free = document.createElement('button'); document.body.append(free);
+    expect(avoidBox(free, { left: 1, top: 2, width: 3, height: 4 })).toEqual({ left: 1, top: 2, width: 3, height: 4 });
+    box.remove(); free.remove();
+  });
+}

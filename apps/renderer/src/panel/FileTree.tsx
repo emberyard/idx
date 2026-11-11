@@ -6,7 +6,7 @@ import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
 import { useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
-import { FoldChevron, FoldScopeContext, Skeleton, Truncate, useFold } from '../ui';
+import { Button, FoldChevron, FoldScopeContext, Skeleton, Truncate, useFold } from '../ui';
 
 /** A folder still loading after FILES_PANEL.slowLoadAfterMs says what it is doing (a huge folder can take seconds); never a silent skeleton. */
 export function SlowLoadNote({ className }: { className?: string }) {
@@ -27,7 +27,7 @@ function Rows({ list, depth, render }: { list: FileList; depth: number; render: 
     <>
       {list.slice(0, shown).map(render)}
       {left > 0 ? (
-        <li role="none"><button type="button" tabIndex={-1} data-show-more style={pad} className="h-control-xs w-full rounded-sm text-left text-xs text-muted-foreground state-fill focus-ring-inset"
+        <li role="none"><Button variant="quiet" size="sm" tabIndex={-1} data-show-more style={pad} className="w-full justify-start"
           onClick={(e) => {
             const btn = e.currentTarget;
             const tree = btn.closest('[role="tree"]');
@@ -38,7 +38,7 @@ function Rows({ list, depth, render }: { list: FileList; depth: number; render: 
               const rows = tree ? [...tree.querySelectorAll<HTMLElement>('[role="treeitem"]')] : [];
               (rows[before] ?? rows.at(-1))?.focus();
             });
-          }}>{FILES_PANEL.copy.showMore(Math.min(left, FILES_PANEL.rowChunk))}</button></li>
+          }}>{FILES_PANEL.copy.showMore(Math.min(left, FILES_PANEL.rowChunk))}</Button></li>
       ) : null}
       {list.truncated && left <= 0 ? <li role="none"><p role="note" style={pad} className="py-1 pr-2 text-xs text-muted-foreground">{FILES_PANEL.copy.capped(list.length, list.truncated)}</p></li> : null}
     </>

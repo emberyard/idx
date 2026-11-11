@@ -154,8 +154,8 @@ describe('heights are the contract px', () => {
       });
     }
   }
-  it('the sizes of Button are 32, 28 and 24 (polish R2)', () => {
-    expect(KIT_IMPL.Button!.sizes).toEqual({ md: 32, sm: 28, xs: 24 });
+  it('the sizes of Button are 32, 28 and xs = 28 (IDX-1183)', () => {
+    expect(KIT_IMPL.Button!.sizes).toEqual({ md: 32, sm: 28, xs: 28 });
   });
 });
 
