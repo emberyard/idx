@@ -45,10 +45,10 @@ function OutgoingBubble({ outKey, out, retry }: { outKey: string; out: Outgoing;
           <div role="status" className="flex flex-wrap items-center justify-end gap-1 px-1 text-xs text-error-foreground">
             <span data-outgoing-error className="min-w-0" title={out.error}>{SEND_LATENCY.copy.failed}{out.error ? ` · ${out.error}` : ''}</span>
             {retry ? <Tooltip label={SEND_LATENCY.copy.retryHint}>
-              <Button data-outgoing-retry size="xs" variant="outline" onClick={() => void actions.retryOutgoing(outKey, out.id)}>{SEND_LATENCY.copy.retry}</Button>
+              <Button data-outgoing-retry size="sm" variant="secondary" onClick={() => void actions.retryOutgoing(outKey, out.id)}>{SEND_LATENCY.copy.retry}</Button>
             </Tooltip> : null}
             <Tooltip label={SEND_LATENCY.copy.editHint}>
-              <Button data-outgoing-edit size="xs" variant="ghost" onClick={() => actions.editOutgoing(outKey, out.id)}>{SEND_LATENCY.copy.edit}</Button>
+              <Button data-outgoing-edit size="sm" variant="ghost" onClick={() => actions.editOutgoing(outKey, out.id)}>{SEND_LATENCY.copy.edit}</Button>
             </Tooltip>
           </div>
         ) : slow ? (

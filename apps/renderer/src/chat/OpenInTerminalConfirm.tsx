@@ -1,6 +1,7 @@
 import { PRODUCT_NAME, TERMINAL_PARITY_UI } from '#config';
-import { type ReactNode, useCallback, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useId, useRef, useState } from 'react';
 import { Button } from '../ui/Button';
+import { Check } from '../ui/Check';
 import { Dialog } from '../ui/Dialog';
 
 export const HANDOFF_TITLE = 'Open in terminal?';
@@ -22,6 +23,7 @@ function skipHandoffConfirm(): void {
 export function useOpenInTerminalConfirm(): { confirm: (run: () => void) => void; dialog: ReactNode } {
   const [pending, setPending] = useState<(() => void) | null>(null);
   const [dontShow, setDontShow] = useState(false);
+  const dontShowId = useId();
   const openBtn = useRef<HTMLButtonElement>(null);
   const confirm = useCallback((run: () => void) => {
     if (handoffConfirmSkipped()) { run(); return; }
@@ -38,11 +40,11 @@ export function useOpenInTerminalConfirm(): { confirm: (run: () => void) => void
   const dialog = (
     <Dialog open={pending !== null} onOpenChange={(o) => { if (!o) close(); }} title={HANDOFF_TITLE} description={HANDOFF_BODY} initialFocusRef={openBtn}>
       <div className="flex items-center gap-2 p-4">
-        <label className="mr-auto flex items-center gap-2 text-sm text-muted-foreground">
-          <input type="checkbox" checked={dontShow} onChange={(e) => setDontShow(e.target.checked)} className="accent-primary" />
-          Don't show again
-        </label>
-        <Button variant="outline" onClick={close}>Cancel</Button>
+        <div className="mr-auto flex items-center gap-1 text-sm text-muted-foreground">
+          <Check id={dontShowId} checked={dontShow} onChange={(e) => setDontShow(e.target.checked)} />
+          <label htmlFor={dontShowId}>Don't show again</label>
+        </div>
+        <Button variant="secondary" onClick={close}>Cancel</Button>
         <Button ref={openBtn} onClick={proceed}>Open in terminal</Button>
       </div>
     </Dialog>

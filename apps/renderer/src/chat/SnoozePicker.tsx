@@ -35,7 +35,7 @@ export function SnoozePicker() {
         </label>
         {error ? <p role="alert" data-snooze-error className="text-sm text-error-foreground">{error}</p> : null}
         <div className="flex justify-end gap-2">
-          <Button type="button" variant="outline" onClick={done}>{C.cancel}</Button>
+          <Button type="button" variant="secondary" onClick={done}>{C.cancel}</Button>
           <Button ref={confirm} type="submit" data-snooze-confirm>{PUT_AWAY.copy.pickConfirm}</Button>
         </div>
       </form>
