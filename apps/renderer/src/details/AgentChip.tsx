@@ -9,7 +9,7 @@ import { formatDuration } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { matchShortcut } from '../keys/shortcuts';
 import { useActions, useIdx } from '../store/context';
-import { Button, Card, Row, StatusGlyph, StopConfirm, useStopConfirm } from '../ui';
+import { Button, Card, Row, StatusGlyph, StopConfirm, Tooltip, useStopConfirm } from '../ui';
 import { type AgentItem, agentDurationMs, agentFailedCount, agentIdentity, agentResultLine, agentState, agentStepCount, agentStepsLabel, agentTickMs, agentTokens } from './agentFacts';
 import { agentRef } from './useChatItems';
 import { InlineMarkdown, stripInlineMarkdown } from '../chat/inlineMarkdown';
@@ -48,6 +48,8 @@ function SubagentCardImpl({ item, sessionId }: { item: AgentItem; sessionId: str
   const showResult = result !== null && (level !== 'summary' || failed || denial !== null || running);
   const failedSteps = agentFailedCount(item);
   const stats = [task?.background === true && running ? DETAILS.copy.workerBackground : null, steps > 0 ? agentStepsLabel(steps) : null, ms !== null ? formatDuration(ms) : null, failedSteps > 0 && !failed ? DETAILS.copy.workerFailed(failedSteps) : null].filter((x): x is string => x !== null);
+  // The token count is hover text (it is not repeated on the row). The row's accessible name stays the visible words.
+  const hint = `${active ? 'Close' : DETAILS.copy.open} ${type} in Details${tokens ? `\n${tokens}` : ''}`;
   const onClick = (e: MouseEvent) => toggle(ref, e.detail === 0 ? 'keyboard' : 'mouse');
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -58,12 +60,13 @@ function SubagentCardImpl({ item, sessionId }: { item: AgentItem; sessionId: str
   return (
     <Card padded={false} data-subagent data-status={task?.status ?? (item.live ? 'running' : 'completed')} className={cn('min-w-0', active && 'border-ring')}>
       <div className="flex min-w-0 items-start gap-2">
+      <Tooltip label={hint} className="min-w-0 flex-1">
       <Row variant="selectable" size="lg" title={type} {...(description ? { description } : {})} leading={<Bot aria-hidden />} selected={active} onClick={onClick}
-        className="min-w-0 flex-1"
-        rootProps={{ title: `${active ? 'Close' : DETAILS.copy.open} ${type} in Details${tokens ? `\n${tokens}` : ''}` }}
+        className="min-w-0 w-full"
         controlProps={{ 'data-detail-chip': `${ref.kind}:${ref.id}`, 'data-chat': sessionId, ...(active ? { 'data-active': 'true' } : {}), 'aria-pressed': active, onKeyDown }}
         meta={<span className="flex items-center gap-1.5"><StatusGlyph kind={state.glyph} label={state.label} /><span>{state.label}</span>{stats.map((s, i) => <span key={i} className="flex items-center gap-1.5"><span aria-hidden>·</span>{s}</span>)}<span aria-hidden className="flex items-center gap-0.5 pl-1">{DETAILS.copy.open}<ChevronRight className="size-icon-sm" /></span></span>}
         note={showResult ? <span data-testid={denial ? 'subagent-blocked' : failed ? 'subagent-error' : running ? 'subagent-live' : 'subagent-result'} title={stripInlineMarkdown(result)} className={cn('truncate text-xs', failed ? 'text-error-foreground' : 'text-muted-foreground')}><InlineMarkdown text={result} /></span> : null} />
+      </Tooltip>
       {running && task && canStop ? (
         <div className="ml-2 shrink-0 self-center pr-1">
           <Button ref={stop.trigger} size="sm" variant="quiet" aria-label={`Stop ${type}`} aria-expanded={stop.asking} onClick={stop.ask}><Square />Stop</Button>

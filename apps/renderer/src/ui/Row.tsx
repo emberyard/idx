@@ -43,6 +43,8 @@ export interface RowProps {
   className?: string | undefined;
   /** Extra attributes for the row's control (a `data-testid`, an `aria-label`, a drag handler). */
   controlProps?: Omit<ButtonHTMLAttributes<HTMLButtonElement> & AnchorHTMLAttributes<HTMLAnchorElement>, 'className'> & Record<`data-${string}`, string | undefined>;
+  /** Set by `Tooltip` when this row is the trigger, so the open tooltip describes the control. */
+  'aria-describedby'?: string | undefined;
   testId?: string;
   /** Extra attributes for the row's outer element (a `data-*` id, drag-and-drop handlers, a `title`): the element that holds the control and its trailing actions. */
   rootProps?: Omit<HTMLAttributes<HTMLDivElement>, 'className'> & Record<`data-${string}`, string | boolean | undefined>;
@@ -52,7 +54,7 @@ export interface RowProps {
   /** A second block inside the control, under the title (a result line that stays part of the click). */
   note?: ReactNode;
 }
-export function Row({ variant = 'list', size = 'sm', title, titleFull, titleData, description, leading, meta, trailing, trailingOnHover = true, selected = false, disabled = false, loading = false, href, onClick, className, controlProps, testId, rootProps, rootRef, children, note }: RowProps) {
+export function Row({ variant = 'list', size = 'sm', title, titleFull, titleData, description, leading, meta, trailing, trailingOnHover = true, selected = false, disabled = false, loading = false, href, onClick, className, controlProps, testId, rootProps, rootRef, children, note, 'aria-describedby': ariaDescribedBy }: RowProps) {
   const interactive = onClick !== undefined || href !== undefined;
   const inner = (
     <>
@@ -77,6 +79,7 @@ export function Row({ variant = 'list', size = 'sm', title, titleFull, titleData
     'aria-busy': loading || undefined,
     className: cn(frame, state),
     ...controlProps,
+    ...(ariaDescribedBy ? { 'aria-describedby': ariaDescribedBy } : {}),
   };
   const control = href !== undefined
     ? <a href={href} aria-disabled={disabled || undefined} {...common}>{inner}</a>

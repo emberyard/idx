@@ -58,11 +58,12 @@ describe('TurnEndCard', () => {
     await user.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Open diff' }));
     expect(store.getState().diffTarget).toEqual({ sessionId: 's1', messageId: 'a1', path: 'docs/README.md' });
   });
-  it('ticket 632: the Open file button is an icon (no text) that keeps its name and tooltip, and is revealed on hover or focus', () => {
-    renderWithIdx(<TurnEndCard sessionId="s1" messageId="a1" files={files} diffAvailable />, { state: { ...state, activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) } } });
+  it('ticket 632: the Open file button is an icon (no text) that keeps its name and tooltip, and is revealed on hover or focus', async () => {
+    const { user } = renderWithIdx(<TurnEndCard sessionId="s1" messageId="a1" files={files} diffAvailable />, { state: { ...state, activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) } } });
     const row = document.querySelector('[data-changed-file="greet.js"]') as HTMLElement;
     const btn = within(row).getByRole('button', { name: FILE_OPEN.copy.chipTitle('greet.js') });
-    expect(btn).toHaveAttribute('title', FILE_OPEN.copy.chipTitle('greet.js'));
+    await user.hover(btn);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(FILE_OPEN.copy.chipTitle('greet.js'));
     expect(btn.textContent).toBe('');
     expect(btn.className).toContain('opacity-0');
     expect(btn.className).toContain('focus-visible:opacity-100');
