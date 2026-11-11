@@ -1,0 +1,5 @@
+{
+  "behind": [
+    "A relay can forward sealed phone frames. It keeps only who is paired and when the Mac was last reached, and it does not store what the frames say."
+  ]
+}

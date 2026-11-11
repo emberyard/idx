@@ -1,0 +1,18 @@
+{
+  "name": "@idx/relay",
+  "version": "0.0.0",
+  "private": true,
+  "description": "IDX Use anywhere relay: a Cloudflare Worker and one Durable Object per Mac. Forwards opaque frames. Does not read them.",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.7.0",
+    "@cloudflare/workers-types": "5.20261110.1",
+    "typescript": "7.0.2",
+    "vitest": "5.0.3",
+    "wrangler": "4.160.0"
+  }
+}
