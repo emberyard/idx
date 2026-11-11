@@ -27,7 +27,7 @@ const COL = {
   chats: 'hidden w-16 shrink-0 text-right tabular-nums @lg:block',
   activity: 'hidden w-24 shrink-0 text-right tabular-nums @xl:block',
   state: 'hidden w-28 shrink-0 @4xl:block',
-  path: 'hidden min-w-0 flex-[2] @6xl:block',
+  path: 'hidden min-w-40 flex-[2] @6xl:block',
   /** The row's own actions: a slot in the row (never drawn over a column), wide enough for Open, Pin and the menu. */
   actions: 'flex w-28 shrink-0 items-center justify-end gap-1',
   window: 'hidden w-36 shrink-0 @5xl:block',
@@ -56,8 +56,8 @@ function MiddlePath({ path, className }: { path: string; className?: string }) {
   const head = i > 0 ? shortPath(path.slice(0, i)) + '/' : '';
   const tail = i >= 0 ? path.slice(i + 1) : path;
   return (
-    <span title={path} className={cn('flex min-w-0 text-xs text-muted-foreground', className)}>
-      <span className="min-w-0 truncate">{head}</span><span className="max-w-[70%] shrink-0 truncate">{tail}</span>
+    <span title={path} className={cn('flex w-full min-w-0 text-xs text-muted-foreground', className)}>
+      <span className="min-w-0 truncate">{head}</span><span className="max-w-full shrink-0 truncate">{tail}</span>
     </span>
   );
 }
@@ -109,7 +109,7 @@ function Row({ r, now, where, active, card, onHover, showWindow, onAllChats }: {
       <span className={cn(COL.chats, 'text-xs text-muted-foreground')}>{i.chats}</span>
       <span className={cn(COL.activity, 'text-xs text-muted-foreground')}>{formatAge(now - i.lastAt)}</span>
       <StateCell card={card} now={now} name={name} />
-      <MiddlePath path={i.project.path} className={cn(COL.path, 'min-w-0')} />
+      <span className={COL.path}><MiddlePath path={i.project.path} /></span>
       {showWindow ? <span className={cn(COL.window, 'text-xs text-muted-foreground')}>{where === 'elsewhere' ? PROJECTS_PAGE.window.elsewhere : where === 'here' ? PROJECTS_PAGE.window.here : PROJECTS_PAGE.window.closed}</span> : null}
       {/* The row's actions have a slot of their own (no column is ever drawn over): the menu is always there, Open and Pin join it on hover, focus or the selected row. */}
       <div className={COL.actions} data-row-actions>

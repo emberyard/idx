@@ -42,7 +42,7 @@ describe('IDX-1183 round 2: Settings', () => {
   });
 
   it('R2-49: a `command` in a help line is drawn as code, never as backticks', async () => {
-    page('connections');
+    page('connections', { 'jira.status': () => ({ configured: false }), 'mcp.status': () => ({ servers: [], sessionId: null }) });
     await screen.findByRole('heading', { level: 1, name: 'Connections' });
     await waitFor(() => expect(document.body.textContent ?? '').not.toContain('`'));
   });

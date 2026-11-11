@@ -1,5 +1,5 @@
 import { LAST_USED, SETTING_HOMES, SETTINGS_NAV, type AgentChoice } from '#config';
-import { EllipsisVertical } from 'lucide-react';
+import { Ellipsis } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { resetCliMemory } from '../composer/cliMemory';
 import { agentOf } from '../store/modes';
@@ -95,7 +95,7 @@ export function CliCard({ id, title, brand, cli, forget, rows, more, moreKeys = 
                 <IconButton {...p} label={`${title} CLI: more`} size="xs" variant="quiet" {...(forget ? { 'data-setting-action': 'action:forgetCliMemory' } : {})}
                   /* the home key of this action stands for the menu item on every card; the first card carries it so the search finds one place */
                   {...(forget && id === 'claude' ? { 'data-setting-key': 'action:forgetCliMemory' } : {})}>
-                  <EllipsisVertical aria-hidden />
+                  <Ellipsis aria-hidden />
                 </IconButton>
               )} />
           ) : null}

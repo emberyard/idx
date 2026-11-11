@@ -1,7 +1,7 @@
 import { CLI_READINESS, ACCOUNT_DIAGNOSE, ACCOUNT_KINDS, ACCOUNT_KIND_INFO, ACCOUNT_WIZARD, GOOGLE_ROUTES, googleRoute, ACCOUNTS, AGENT_CHOICE_LABEL, AGY_CHAT, ANTIGRAVITY, CAPABILITY_COPY, DEFAULT_PROFILE_ID, LIST_CAPS, PRODUCT_NAME, type AccountKindId } from '#config';
 import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
 import { BrandIcon } from '../ui/BrandIcon';
-import { Check, Circle, EllipsisVertical, Plus, TriangleAlert, CircleAlert } from 'lucide-react';
+import { Check, Circle, Ellipsis, Plus, TriangleAlert, CircleAlert } from 'lucide-react';
 import { createContext, type FormEvent, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { AccountConfig, AccountDiagnosis, AccountStatus, Profile } from '../host/rpc';
 import { cn } from '../lib/cn';
@@ -503,7 +503,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
             <Button size="sm" variant="secondary" aria-label={`Sign in ${account.label}`} onClick={() => startSignIn(client, account)}>{ACCOUNTS.copy.signIn}</Button>
           ) : null}
           <DropdownMenu label={`${account.label} menu`} align="end" entries={entries}
-            trigger={(p) => <IconButton {...p} label={`${account.label}: more`} size="xs" variant="quiet"><EllipsisVertical aria-hidden /></IconButton>} />
+            trigger={(p) => <IconButton {...p} label={`${account.label}: more`} size="xs" variant="quiet"><Ellipsis aria-hidden /></IconButton>} />
         </div>
       </div>
       <AccountInfoPanel account={account} status={status} open={showInfo} onClose={() => setShowInfo(false)} />
@@ -691,7 +691,7 @@ export function AccountsIntro() {
       {notSetUp.length > 0 ? <p data-testid="cli-not-set-up" className="text-xs text-muted-foreground">{CLI_READINESS.notSetUp(notSetUp.map((c) => AGENT_CHOICE_LABEL[c]).join(', '))}</p> : null}
       {/* ticket 1183 r2: the test-key note names an env variable (developer text), so it sits behind Details; a real problem keeps its line. */}
       {secrets && secrets.state !== 'keychain' && secrets.state !== 'locked' && secrets.state !== 'secret-service'
-        ? (secrets.state === 'insecure' || secrets.state === 'keyfile' ? <Fold id="accounts-secrets-note" label="Details"><div className="pt-1"><SecretsNote status={secrets} /></div></Fold> : <SecretsNote status={secrets} />)
+        ? (secrets.state === 'insecure' || secrets.state === 'keyfile' ? <Fold id="accounts-secrets-note" label="Saved keys"><div className="pt-1"><SecretsNote status={secrets} /></div></Fold> : <SecretsNote status={secrets} />)
         : null}
       <p className="text-sm text-muted-foreground">Chats use your own Claude and Gemini setup unless you pick another account in the composer. {ACCOUNTS.signIn.honestNote}</p>
     </div>

@@ -227,7 +227,7 @@ export function CostRegion({ filters, set, query, nonce, now, enabled }: { filte
           ) : null}
           {t!.turns === 0 ? <p className="type-ui text-muted-foreground" data-testid="activity-none">{A.copy.emptyFiltered}</p> : (
             <>
-              <div className="grid min-w-0 gap-6 @4xl:grid-cols-2">
+              <div className="grid min-w-0 gap-6">
                 <ByCli res={cliRes} />
                 {bars.length >= 2 ? <Daily bars={bars} /> : null}
               </div>

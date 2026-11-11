@@ -1,4 +1,4 @@
-import { CircleAlert, Copy, EllipsisVertical, Smartphone, TriangleAlert } from 'lucide-react';
+import { CircleAlert, Copy, Ellipsis, Smartphone, TriangleAlert } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { PHONE_REMOTE, UNITS } from '#config';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
@@ -227,7 +227,7 @@ export function PhoneSettings() {
               {d.connected > 0 ? <Smartphone aria-label={C.connected} className="size-icon text-ok" /> : null}
               <DropdownMenu label={`${d.name} menu`} align="end"
                 entries={[{ kind: 'item', id: 'revoke', label: C.revoke, destructive: true, onSelect: () => setRemoving({ id: d.id, name: d.name }) }]}
-                trigger={(p) => <IconButton {...p} label={`${d.name}: more`} size="xs" variant="quiet" data-testid="phone-device-menu"><EllipsisVertical aria-hidden /></IconButton>} />
+                trigger={(p) => <IconButton {...p} label={`${d.name}: more`} size="xs" variant="quiet" data-testid="phone-device-menu"><Ellipsis aria-hidden /></IconButton>} />
             </SettingRow>
           </div>
         ))}

@@ -1,4 +1,4 @@
-import { ChevronDown, EllipsisVertical, Info, RotateCcw, X } from 'lucide-react';
+import { ChevronDown, Ellipsis, Info, RotateCcw, X } from 'lucide-react';
 import { createContext, type ReactNode, useContext, useEffect, useId, useRef, useState } from 'react';
 import { SETTING_HOMES, SETTINGS_NAV, SIMPLER, type SettingsEntryId } from '#config';
 import { cn } from '../../lib/cn';
@@ -107,7 +107,7 @@ export function SettingRow({ k, label, help, more, changed = false, defaultLabel
 function MoreIcon({ open, controls, onToggle }: { open: boolean; controls?: string; onToggle(): void }) {
   return (
     <IconButton label={open ? C.less : C.more} size="xs" variant="quiet" aria-expanded={open} {...(controls ? { 'aria-controls': controls } : {})} onClick={onToggle}
-      className={cn('ml-1 align-middle transition-quick [&_svg]:size-icon-sm', !open && 'opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 focus-visible:opacity-100')}>
+      className={cn('-my-1.5 ml-1 align-middle transition-quick [&_svg]:size-icon-sm', !open && 'opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 focus-visible:opacity-100')}>
       <Info aria-hidden />
     </IconButton>
   );
@@ -335,7 +335,7 @@ export function Section({ name, title, menu, menuKey, more, bare = false, childr
         <h2 className="group-label text-muted-foreground">{title ?? name}</h2>
         {menu && menu.length > 0 ? (
           <DropdownMenu label={`${title ?? name} menu`} align="end" entries={menu}
-            trigger={(p) => <IconButton {...p} {...(menuKey ? { 'data-setting-key': menuKey } : {})} label={`${title ?? name}: more`} size="xs" variant="quiet"><EllipsisVertical aria-hidden /></IconButton>} />
+            trigger={(p) => <IconButton {...p} {...(menuKey ? { 'data-setting-key': menuKey } : {})} label={`${title ?? name}: more`} size="xs" variant="quiet"><Ellipsis aria-hidden /></IconButton>} />
         ) : null}
       </div>
       {more ? <p className="type-meta text-muted-foreground">{typeof more === 'string' ? <InlineCode text={more} /> : more}</p> : null}
