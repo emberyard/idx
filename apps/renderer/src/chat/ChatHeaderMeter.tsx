@@ -13,6 +13,7 @@ import { formatTokens, formatUsd } from '../lib/format';
 import { headerMeterWindows } from '../usage/barModel';
 import { setUsagePanelOpen } from '../usage/usagePanel';
 import { stripAccounts } from '../usage/stripModel';
+import { Button } from '../ui';
 
 /**
  * Ticket 798: weekly, 5-hour (when reported) and this chat's context, one still line beside the title.
@@ -63,13 +64,12 @@ export function ChatHeaderMeter({ sessionId, profileId, className }: { sessionId
     ...(context !== undefined ? [CHAT_HEADER_METER.segment(CHAT_HEADER_METER.context, context)] : []),
   ];
   return (
-    <button type="button" data-testid="chat-header-meter" aria-haspopup="dialog" aria-label={`${CHAT_HEADER_METER.aria}. ${[...bits, ...detail, gap].filter((x): x is string => !!x).join('. ')}. ${CHAT_HEADER_METER.open}`}
-      title={[...bits, ...detail, cacheLine, gap, CHAT_HEADER_METER.open].filter((x): x is string => !!x).join('\n')} onClick={() => setUsagePanelOpen(true)}
-      className={cn('inline-flex h-control-xs min-w-0 max-w-full flex-nowrap items-center gap-x-2 overflow-hidden rounded-md px-1 text-xs tabular-nums text-muted-foreground hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', className)}>
+    <Button variant="quiet" size="sm" data-testid="chat-header-meter" aria-haspopup="dialog" aria-label={`${CHAT_HEADER_METER.aria}. ${[...bits, ...detail, gap].filter((x): x is string => !!x).join('. ')}. ${CHAT_HEADER_METER.open}`}
+      title={[...bits, ...detail, cacheLine, gap, CHAT_HEADER_METER.open].filter((x): x is string => !!x).join('\n')} onClick={() => setUsagePanelOpen(true)} className={cn('inline-flex min-w-0 max-w-full items-center gap-x-2 tabular-nums text-muted-foreground', className)}>
       {showWindows ? windows.map((w) => <Seg key={w.id} name={w.short} percent={w.percent ?? 100} />) : null}
       {context !== undefined ? <Seg name={CHAT_HEADER_METER.context} percent={context} /> : null}
       {cost !== undefined ? <span data-testid="chat-header-cost">{cost}</span> : null}
-    </button>
+    </Button>
   );
 }
 

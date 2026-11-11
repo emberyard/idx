@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { WORKTREE_TASK, branchBadgeText } from '@idx/protocol/config-worktree';
 import { useClient, useIdxStore } from '../store/context';
 import { cn } from '../lib/cn';
+import { Button } from '../ui';
 
 export interface Badge {
   sessionId: string;
@@ -112,11 +113,11 @@ export function ResolveConflicts({ sessionId, cli }: { sessionId: string; cli: s
   if (!prompt) return null;
   const label = WORKTREE_TASK.copy.resolveWith(cli);
   return (
-    <button type="button" data-resolve-conflicts={sessionId} className="inline-flex h-control-xs shrink-0 items-center rounded-full border border-border px-2 text-xs text-foreground hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    <Button variant="quiet" size="sm" data-resolve-conflicts={sessionId} 
       onClick={() => {
         store.setState((s) => ({ composerPut: { key: sessionId, text: prompt, nonce: (s.composerPut?.nonce ?? 0) + 1 }, composerFocus: s.composerFocus + 1 }));
-      }}>
+      }} className="inline-flex shrink-0 items-center text-foreground">
       {label}
-    </button>
+    </Button>
   );
 }
