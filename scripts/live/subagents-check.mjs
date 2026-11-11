@@ -57,7 +57,7 @@ try {
   const section = async (name, fn) => { try { await fn(); } catch (e) { check(`${name}: section ran to the end`, false, String(e.stack ?? e).slice(0, 500)); } };
   const panel = () => M.eval(`JSON.parse(JSON.stringify(__idxTest.getState().rightPanel))`);
   const tree = (id) => M.eval(`(() => { const t = document.querySelector('[data-sub-tree="${id}"]'); if (!t) return null; return { count: t.querySelector('[data-sub-count]')?.textContent ?? null, open: t.querySelector('button[aria-expanded]')?.getAttribute('aria-expanded'), at: t.getAttribute('data-updated-at'),
-    rows: [...t.querySelectorAll('[data-sub-row]')].map((r) => ({ key: r.getAttribute('data-sub-row'), state: r.getAttribute('data-sub-state-id'), name: r.querySelector('[data-sub-name]')?.textContent ?? null, role: r.querySelector('[data-sub-role]')?.textContent ?? null, stateText: r.querySelector('[data-sub-state]')?.textContent ?? null, last: r.querySelector('[data-sub-last]')?.textContent ?? null, mark: r.querySelector('[data-brand-icon]')?.getAttribute('data-brand-icon') ?? null })) }; })()`);
+    rows: [...t.querySelectorAll('[data-sub-row]')].map((r) => ({ key: r.getAttribute('data-sub-row'), state: r.getAttribute('data-sub-state-id'), name: r.querySelector('[data-sub-name]')?.textContent ?? null, role: r.querySelector('[data-row-description]')?.textContent ?? null, stateText: r.querySelector('[data-sub-state]')?.textContent ?? null, last: r.querySelector('[data-sub-last]')?.textContent ?? null, mark: r.querySelector('[data-brand-icon]')?.getAttribute('data-brand-icon') ?? null })) }; })()`);
   const openChat = async (id) => {
     if (!(await M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`))) { await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`); await sleep(500); }
     await until('chat row', () => M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`), 10000);
@@ -126,7 +126,7 @@ try {
   });
 
   await section('D', async () => {
-    await M.eval(`document.querySelector('[data-board-chat="${a.id}"] [data-sub-row^="agent:"]')?.click()`);
+    await M.eval(`document.querySelector('[data-board-chat="${a.id}"] [data-sub-row^="agent:"] button')?.click()`);
     const ok = await until('agent view', () => M.eval(`!!document.querySelector('[data-testid=agent-view]') && !document.querySelector('[data-testid=subagent-board]')`), 10000).catch(() => false);
     check('D: a board row opens its chat and the sub-agent in Details (the board steps aside)', ok === true, await panel());
     check('D: the Details header has no Sub-agents toggle', (await M.eval(`!document.querySelector('[data-testid=subagent-board-toggle]')`)) === true);

@@ -206,6 +206,12 @@ html[data-focus-kbd] [data-settings-search]:focus-within { border-color: var(--i
 /* ticket 1181 (1b-4): a theme change cross-fades the whole window (document.startViewTransition in theme.ts); nothing else animates during it. */
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--idx-motion-base); animation-timing-function: var(--ease-standard); }
 @media (prefers-reduced-motion: reduce) { ::view-transition-group(root), ::view-transition-old(root), ::view-transition-new(root) { animation: none; } }
+/* ticket 651: unlayered, so the base-layer "loops run once" rule cannot freeze a loader into a still arc. A quiet loader stays still. */
+@media (prefers-reduced-motion: reduce) {
+  [data-loader-mark]:not([data-loader-mark="quiet"]) {
+    animation: idx-breathe var(--idx-motion-loader-breathe) var(--ease-standard) infinite !important;
+  }
+}
 /* ticket 1175 (polish R7): loading = a 12 px Loader in place of the leading icon (or centred, with the label kept invisible so the width does not change). */
 button[data-loading] { position: relative; pointer-events: none; }
 button[data-loading] > [data-button-label] { display: contents; }
@@ -531,10 +537,12 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   /* ticket 1161: a table or code block starts at the prose's left edge and grows to the right only as far as its content needs: never narrower than the
      measure, never wider than the wide-block cap or the room left in the chat column (the column excludes a docked right panel), and anything wider scrolls
      inside its own box. Room = column width minus the prose's left offset minus a margin; pure CSS, no measuring. */
+  /* ticket 801: a wide table or code block scrolls inside this box. width max-content (and a cap wider than the prose) made the prose's
+     scroll width the table's, so the answer pushed the column at 1440. The box is the prose's width; the table scrolls inside it. */
   & > [data-wide-block] {
-    width: max-content;
-    min-width: 100%;
-    max-width: max(100%, min(var(--idx-size-chat-wide-block), calc(100cqw - (100cqw - min(100cqw, var(--chat-measure) + 2 * var(--idx-size-gutter))) / 2 - 3 * var(--idx-size-gutter))));
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
   }
   /* ticket 926: sentences stop at a readable line; code, tables and cards keep the whole reading column. */
   & > p, & > ul, & > ol, & > blockquote, & > h1, & > h2, & > h3, & > h4, & > h5, & > h6 { max-width: max(var(--idx-size-prose-measure), var(--chat-measure)); }
@@ -681,8 +689,12 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
+  /* flex-end parked a content-sized scroller at the bottom. Docking then moved that box from there to the header (a layout shift). The box stays under the header; the composer margin is what centres an empty chat. */
+  justify-content: flex-start;
 }
+[data-placement='center']:not([data-new-chat-page]) [data-transcript-scroller] { flex: 1 1 auto; }
+/* Wide answers scroll inside their own box. The transcript itself scrolls only up and down, so a code block's sideways scroll is not a second scroller on the same axis. */
+[data-transcript-scroller] { overflow-x: clip; }
 [data-placement='center']:not([data-new-chat-page]) [data-testid='composer-slot'] { margin-bottom: 28vh; }
 /* Tool work is a dim row. The answer stays the loud thing (chat-claude-dark-thread). */
 [data-theme='dark'] .dialog-backdrop { backdrop-filter: none; background-color: var(--idx-backdrop); }
