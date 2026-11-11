@@ -72,7 +72,7 @@ it('a repeat of a showing toast replaces it instead of stacking', () => {
   act(() => { toast({ title: "Couldn't archive" }); toast({ title: "Couldn't archive" }); toast({ title: "Couldn't archive" }); });
   expect(useToasts.getState().items).toHaveLength(1);
 });
-it('the top stack ends above the composer slot', () => {
+it('the default stack floats just above the composer slot, never over the transcript (IDX-1183)', () => {
   act(() => { useToasts.setState({ items: [] }); });
   const slot = document.createElement('div');
   slot.dataset.testid = 'composer-slot';
@@ -81,7 +81,9 @@ it('the top stack ends above the composer slot', () => {
   render(<ToastViewport />);
   act(() => { toast({ title: 'One' }); });
   const region = document.querySelector<HTMLElement>('[data-toast-region="top"]')!;
-  expect(region.style.maxHeight).toBe('392px'); // jsdom stack top is 0: slot top 400 - 8
+  expect(region.hasAttribute('data-above-composer')).toBe(true);
+  expect(region.style.top).toBe('auto');
+  expect(region.style.bottom).toContain('px');
   slot.remove();
 });
 
