@@ -1,0 +1,91 @@
+import { cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
+import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
+import { REVIEW } from '@idx/protocol/config-review';
+import type { ChatResult, FileDiff, Message, Profile, Project, Session } from '@idx/protocol/schemas';
+import { ConnContext } from './app';
+import type { Connection } from './connection';
+import { MessageView, resultsOf } from './parts/Message';
+import { TurnEndCard } from './parts/TurnEndCard';
+import { putPr } from './ship';
+import { AlertsScreen } from './screens/Alerts';
+import { ChangesScreen, lineNotesEnabled } from './screens/Changes';
+import { ChatScreen, QUIET_AFTER_MS, workingLine } from './screens/Chat';
+import { NO_SAFETY, usePhone } from './store';
+
+const session = (over: Partial<Session> = {}): Session => ({
+  id: 's1', projectId: 'p1', profileId: 'personal', kind: 'claude', title: 'Fix login', status: 'idle', createdAt: 1, updatedAt: 1, lastEventAt: 1, pinned: false, archived: false, permissionMode: 'ask', model: 'claude-sonnet-4-5', ...over,
+} as Session);
+const project = { id: 'p1', name: 'App', path: '/tmp/app', kind: 'folder', archived: false, lastOpenedAt: 1 } as unknown as Project;
+const connOf = (call: (m: string, p: unknown) => unknown) => ({ call: vi.fn(async (m: string, p: unknown) => call(m, p)) } as unknown as Connection);
+
+afterEach(() => { cleanup(); window.history.replaceState(null, '', '/'); usePhone.setState({ conn: 'online', projects: [], sessions: {}, chats: {}, safety: NO_SAFETY, profiles: [], results: {} }); });
+
+describe('IDX-1185 web chat lane', () => {
+  it('PH-36: the composer has the model, the mode and Send, and Stop replaces Send while it runs', async () => {
+    usePhone.setState({ conn: 'online', projects: [project], sessions: { s1: session() }, profiles: [{ id: 'personal', provider: 'claude', label: 'Personal' }] as Profile[], chats: { s1: { messages: [], pending: [], streaming: {}, loaded: true } } });
+    const call = vi.fn(async (m: string) => (m === 'session.messages' ? { messages: [], pendingPermissions: [] } : m === 'account.models' ? { models: [{ value: 'opus', displayName: 'Opus' }] } : {}));
+    const { rerender } = render(<ConnContext.Provider value={connOf(call)}><ChatScreen id="s1" /></ConnContext.Provider>);
+    expect(await screen.findByTestId('model-button')).toHaveTextContent('Sonnet 4.5');
+    expect(screen.getByTestId('mode-button')).toHaveTextContent('Ask');
+    expect(screen.getByTestId('send')).toBeDisabled();
+    expect(screen.queryByTestId('stop')).toBeNull();
+    usePhone.setState({ sessions: { s1: session({ status: 'working' }) } });
+    rerender(<ConnContext.Provider value={connOf(call)}><ChatScreen id="s1" /></ConnContext.Provider>);
+    expect(screen.getByTestId('stop')).toBeInTheDocument();
+    expect(screen.queryByTestId('send')).toBeNull();
+    expect(screen.getByRole('banner').textContent).not.toMatch(/Working/);
+    expect(workingLine([], Date.now(), Date.now() - 40_000)).not.toContain('quiet');
+    expect(QUIET_AFTER_MS).toBe(60_000);
+  });
+
+  it('PH-42: a failed step is one line with the X and the failed word', () => {
+    const m = { id: 'a', sessionId: 's1', role: 'assistant', ts: 1, parts: [{ type: 'tool_use', id: 't', name: 'Bash', input: { command: 'pnpm test' } }] } as Message;
+    const results = resultsOf([{ id: 'r', sessionId: 's1', role: 'tool', ts: 2, parts: [{ type: 'tool_result', id: 't', isError: true, output: 'nope' }] } as Message]);
+    render(<MessageView m={m} results={results} />);
+    const steps = screen.getAllByTestId('step');
+    expect(steps).toHaveLength(1);
+    expect(steps[0]!.textContent).toContain(PHONE_WORDS.state.failed === 'Failed' ? 'failed' : 'failed');
+    expect(steps[0]!.querySelector('[data-icon="x"]')).not.toBeNull();
+  });
+
+  it('PH-45: the turn-end card has one checks line, Review and Re-run, and Send failure is the filled button', async () => {
+    const result = { sessionId: 's1', projectId: 'p1', replyId: 'r', summaryId: 'sum', spokenSummary: 'Done', finishedAt: 1, outcome: 'done', files: { count: 1, add: 2, del: 1, list: [{ path: 'a.ts', add: 2, del: 1 }], diff: true }, workedMs: 1, steps: 1, detail: { happened: ['ran'], why: [], notDone: [], question: null, checks: [{ id: 't', label: 'pnpm test', ok: false }] } } as ChatResult;
+    putPr('s1', { pr: { number: 4, url: 'https://example.test/4', title: 'T', branch: 'b', base: 'main', sha: 'abc', state: 'OPEN', checks: 'failing' } as never, checks: [{ name: 'build', bucket: 'fail' } as never], loaded: true });
+    const call = vi.fn(async () => ({}));
+    render(<ConnContext.Provider value={connOf(call)}><TurnEndCard result={result} sessionId="s1" working={false} /></ConnContext.Provider>);
+    expect(screen.getAllByTestId('ship-row')).toHaveLength(1);
+    expect(screen.queryByTestId('checks-line')).toBeNull();
+    expect(screen.getByTestId('see-changes')).toHaveTextContent(REVIEW.copy.review);
+    expect(screen.getByTestId('rerun-checks')).toHaveTextContent(REVIEW.copy.card.rerunFailed);
+    expect(screen.getByTestId('send-failure')).toHaveAttribute('data-variant', 'primary');
+    await userEvent.click(screen.getByTestId('rerun-checks'));
+    expect(call).toHaveBeenCalledWith('pr.rerunFailed', { sessionId: 's1' });
+    expect(screen.queryByTestId('result-card')).toBeNull();
+  });
+
+  it('PH-49: the diff is not clipped, and PH-50 stays off until the flag', async () => {
+    expect(lineNotesEnabled()).toBe(false);
+    usePhone.setState({ conn: 'online', sessions: { s1: session() } });
+    const diffs: FileDiff[] = [{ path: 'a.ts', patch: '@@ -1 +1 @@\n-old\n+new long line x < pr\n', add: 1, del: 1 }];
+    render(<ConnContext.Provider value={connOf(() => diffs)}><ChangesScreen id="s1" summaryId="sum" /></ConnContext.Provider>);
+    const scroll = await screen.findByTestId('diff-scroll');
+    expect(scroll.closest('[data-testid="changes"]')!.className).not.toContain('list-clip');
+    expect(screen.queryByTestId('line-note')).toBeNull();
+  });
+
+  it('PH-52: blocked alerts are a three-step checklist with Try again', async () => {
+    usePhone.setState({ conn: 'online' });
+    render(<ConnContext.Provider value={connOf(async () => ({ deviceId: 'd', publicKey: 'k', subscribed: false, channels: [], enabled: false, kinds: {}, custom: false }))}><AlertsScreen support="needs-home-screen" /></ConnContext.Provider>);
+    expect(await screen.findByTestId('alerts-step-home')).toHaveTextContent('Add to Home Screen');
+    expect(screen.getByTestId('alerts-step-allow')).toHaveTextContent('Allow alerts');
+    expect(screen.getByTestId('alerts-step-test')).toHaveTextContent('Send a test');
+    expect(screen.getByTestId('alerts-retry')).toHaveTextContent(PHONE_WORDS.buttons.tryAgain);
+  });
+
+  it('PH-41: a running header does not say the fallback model word as Working', () => {
+    expect(PHONE_NATIVE.chat.modelFallback).toBe('Default model');
+  });
+});

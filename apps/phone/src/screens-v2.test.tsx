@@ -136,13 +136,13 @@ describe('Result detail', () => {
   it('the chat asks for the detail only while the switch is On', async () => {
     seed({ chats: { a: { messages: [], pending: [], streaming: {}, loaded: true } } });
     const { spy, unmount } = withConn((m) => (m === 'session.result' ? result() : m === 'session.messages' ? { messages: [], pendingPermissions: [] } : {}), <ChatScreen id="a" />);
-    await screen.findByTestId('result-card');
+    await screen.findByTestId('turn-end-card');
     expect(spy.mock.calls.find(([m]) => m === 'session.result')![1]).toEqual({ id: 'a' });
     unmount();
     useV2.setState({ on: true });
     seed({ chats: { a: { messages: [], pending: [], streaming: {}, loaded: true } } });
     const next = withConn((m) => (m === 'session.result' ? result() : m === 'session.messages' ? { messages: [], pendingPermissions: [] } : {}), <ChatScreen id="a" />);
-    await screen.findByTestId('result-detail');
+    await screen.findByTestId('turn-end-card');
     expect(next.spy.mock.calls.find(([m]) => m === 'session.result')![1]).toEqual({ id: 'a', detail: true });
   });
 });
@@ -165,12 +165,12 @@ describe('Usage', () => {
     seed({ profiles: [profile('a'), profile('g', { provider: 'gemini', kind: 'gemini-google' })] });
     const ok = withConn((m) => (m === 'account.usage' ? [{ accountId: 'a', windows: [win('five_hour', 42, Date.now() + 3_600_000)], updatedAt: Date.now() }] : []), <UsageScreen />);
     await screen.findAllByTestId('usage-meter');
-    expect(screen.getByTestId('usage-unknown').textContent).toBe(V.usage.unknown);
-    expect(document.body.textContent).toContain('42%');
+    expect(screen.queryByTestId('usage-unknown')).toBeNull();
+    expect(document.body.textContent).toContain('42% used');
     ok.unmount();
     useV2.setState({ usage: null, usageAt: null });
     withConn((m) => { if (m === 'account.usage') throw new Error('x'); return {}; }, <UsageScreen />);
-    await waitFor(() => expect(screen.getAllByTestId('usage-unknown').length).toBe(2));
+    await waitFor(() => expect(screen.queryByTestId('usage-meter')).toBeNull());
     expect(document.body.textContent).not.toContain('0%');
   });
 

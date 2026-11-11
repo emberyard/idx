@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react';
-import { projectRows, type ProjectRow } from '@idx/phone-core';
+import { needsYouCount, projectRows, type ProjectRow } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { go, hrefOf } from '../app';
@@ -18,7 +18,7 @@ function Facts({ row, fresh }: { row: ProjectRow; fresh: number }) {
   const F = W.projectFacts;
   return (
     <RowMeta wrap>
-      {row.needs > 0 ? <span className="word word-needs">{F.needs(row.needs)}</span> : null}
+      {row.needs > 0 ? <span className="word">{needsYouCount(row.needs)}</span> : null}
       {row.running > 0 ? <span>{F.running(row.running)}</span> : null}
       {fresh > 0 ? <span className="word word-new" data-testid="project-unread">{A.unreadCount(fresh)}</span> : null}
       <span>{F.chats(row.chats)}</span>

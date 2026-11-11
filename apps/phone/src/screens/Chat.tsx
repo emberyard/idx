@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { GLOSSARY, PHONE_REMOTE, UNITS, bypassConfirmedFor, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
+import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { repairReplays } from '@idx/protocol/replay-repair';
 import type { Message } from '@idx/protocol/schemas';
@@ -13,10 +14,8 @@ import { PermissionCard } from '../parts/PermissionCard';
 import { PrChip } from '../parts/PrChip';
 import { TurnEndCard } from '../parts/TurnEndCard';
 import { usePr } from '../ship';
-import { ResultCard, resultRepeats } from '../parts/ResultCard';
-import { ResultDetail } from '../parts/ResultDetail';
-import { useV2 } from '../v2';
-import { BypassSheet, Header, ModeMark, modeClass, ago, elapsed, statusWord, useCliName, when } from '../parts/ui';
+import { loadModels, useV2 } from '../v2';
+import { BypassSheet, Header, ago, elapsed, shortModel, statusWord, useCliName, when } from '../parts/ui';
 import { Icon } from '../parts/icons';
 import { Skeleton } from './Home';
 import { stepTitle } from '../steps';
@@ -37,8 +36,8 @@ interface SpeechRec {
   onerror: (() => void) | null;
 }
 
-/** Quiet is said only after this long without output (POLISH T10): before that "last output" would only repeat the elapsed time. */
-export const QUIET_AFTER_MS = 30 * UNITS.secondMs;
+/** Quiet is said only after a minute without output (IDX-1185 PH-41). Before that the line is the step and the elapsed time. */
+export const QUIET_AFTER_MS = 60 * UNITS.secondMs;
 /** A live clock ticks every second only while it is under ten minutes (POLISH R8); after that the minute is all that changes. */
 const TICK_FAST_UNTIL_MS = 10 * 60 * UNITS.secondMs;
 
@@ -93,7 +92,7 @@ function LiveLine({ line, steps, results }: { line: string; steps: ReadonlyArray
         {steps.map((st, i) => {
           const r = results.get(st.id);
           const running = r === undefined && i === steps.length - 1;
-          return <li key={st.id} className={r?.isError ? 'step-failed' : running ? 'step-running' : undefined}>{st.title}{r?.isError ? ` · ${A.toolFailed}` : ''}</li>;
+          return <li key={st.id} className={r?.isError ? 'step-failed' : running ? 'step-running' : undefined}>{r?.isError ? <Icon name="x" /> : null}{st.title}{r?.isError ? ` · ${A.toolFailed}` : ''}</li>;
         })}
       </ol>
     </details>
@@ -119,6 +118,10 @@ export function ChatScreen({ id }: { id: string }) {
   const [more, setMore] = useState(true);
   const safety = usePhone((s) => s.safety);
   const [picking, setPicking] = useState(() => new URLSearchParams(window.location.search).get('preview') === 'mode');
+  const [pickingModel, setPickingModel] = useState(false);
+  const accountId = session?.profileId;
+  const models = useV2((s) => (accountId ? s.models[accountId] : undefined));
+  useEffect(() => { if (pickingModel && accountId) void loadModels(conn, accountId); }, [pickingModel, accountId, conn]);
   useEffect(() => {
     if (!picking) return undefined;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setPicking(false); };
@@ -142,6 +145,16 @@ export function ChatScreen({ id }: { id: string }) {
   const chooseMode = (mode: string) => {
     if (mode === 'bypass' && session && !bypassConfirmedFor(safety, session.projectId)) { setPicking(false); setConfirming(true); return; }
     void setMode(mode);
+  };
+  const chooseModel = async (model: string) => {
+    setPickingModel(false);
+    setError(null);
+    try {
+      const next = await conn.call('session.setModel', { id, model });
+      upsertSession(next);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
   };
   const list = useRef<HTMLDivElement>(null);
   const fillRef = useRef<HTMLDivElement>(null);
@@ -175,9 +188,6 @@ export function ChatScreen({ id }: { id: string }) {
   }, [conn, id, online, unread]);
 
   const messages = repairReplays(chat?.messages ?? []).messages; // IDX-953: replayed rows shown once, as in the window
-  const lastReply = [...messages].reverse().find((m) => m.role === 'assistant');
-  const replyText = lastReply?.parts.map((p) => (p.type === 'text' ? p.text : '')).join('\n') ?? '';
-  const repeats = resultRepeats(result?.spokenSummary, replyText);
   const results = useMemo(() => resultsOf(messages), [messages]);
   const streaming = Object.values(chat?.streaming ?? {}).filter((t) => t.trim());
   const pending = chat?.pending ?? [];
@@ -285,7 +295,6 @@ export function ChatScreen({ id }: { id: string }) {
     return () => clearInterval(t);
   }, [tickMs]);
   const agent = useCliName(session);
-  const word = session ? statusWord(session.status) : null;
   const sessions = usePhone((s) => s.sessions);
   const waiting = usePhone((s) => s.waiting);
   const rail = Object.values(sessions).sort((a, b) => b.lastEventAt - a.lastEventAt).slice(0, 12);
@@ -293,8 +302,8 @@ export function ChatScreen({ id }: { id: string }) {
   return (
     <main className={`screen screen-chat${messages.length <= 4 && streaming.length === 0 ? ' chat-short' : ''}${desk ? ' is-desk' : ''}`}>
       <div className="desk-col">
-      <Header back={!desk} title={desk ? W.title : (session?.title || GLOSSARY.newChat)} subtitle={desk ? undefined : [project?.name, agent, word].filter(Boolean).join(' · ')}
-        action={ship && !desk ? <PrChip ship={ship} short={false} /> : undefined} />
+      <Header back={!desk} title={desk ? W.title : (session?.title || GLOSSARY.newChat)} subtitle={desk ? undefined : [project?.name, agent].filter(Boolean).join(' · ')}
+        action={ship && !desk ? <span className="bar-hit"><PrChip ship={ship} short={false} /></span> : undefined} />
       {desk ? (
         <ul className="desk-chats" data-testid="chat-rail">
           {rail.map((s) => {
@@ -309,9 +318,26 @@ export function ChatScreen({ id }: { id: string }) {
       {picking ? (
         <Sheet variant="action" group onClose={() => setPicking(false)} aria-labelledby="mode-pick-title" data-testid="mode-picker">
           <span className="pick-label" id="mode-pick-title">{A.mode}</span>
-          {PHONE_REMOTE.modes.map((m) => (
-            <RowButton key={m} variant="selectable" className={modeClass(m)} data-testid={`mode-${m}`} aria-pressed={session?.permissionMode === m} onClick={() => chooseMode(m)}>
-              <ModeMark mode={m} /><small>{permissionModeInfo(m).description}</small>
+          {PHONE_REMOTE.modes.map((m) => {
+            const info = permissionModeInfo(m);
+            const on = session?.permissionMode === m;
+            return (
+              <RowButton key={m} variant="selectable" data-testid={`mode-${m}`} aria-pressed={on} onClick={() => chooseMode(m)}>
+                <span className={info.dangerous ? 'word-danger' : undefined}>{info.label}</span>
+                {on ? <Icon name="check" /> : null}
+                <small>{info.description}</small>
+              </RowButton>
+            );
+          })}
+        </Sheet>
+      ) : null}
+      {pickingModel ? (
+        <Sheet variant="action" group onClose={() => setPickingModel(false)} aria-label={PHONE_REMOTE.v2.newChat.model} data-testid="model-picker">
+          <span className="pick-label">{PHONE_REMOTE.v2.newChat.model}</span>
+          {(models?.models ?? []).map((m) => (
+            <RowButton key={m.value} variant="selectable" data-testid={`model-${m.value}`} aria-pressed={session?.model === m.value} onClick={() => void chooseModel(m.value)}>
+              <span>{m.displayName}</span>
+              {session?.model === m.value ? <Icon name="check" /> : null}
             </RowButton>
           ))}
         </Sheet>
@@ -321,7 +347,7 @@ export function ChatScreen({ id }: { id: string }) {
       {desk ? (
         <>
           <h2 className="desk-letter-title" dir="auto">{session?.title || GLOSSARY.newChat}</h2>
-          {project?.name || agent || word ? <p className="desk-kicker">{[project?.name, agent, word].filter(Boolean).join(' · ')}</p> : null}
+          {project?.name || agent ? <p className="desk-kicker">{[project?.name, agent].filter(Boolean).join(' · ')}</p> : null}
         </>
       ) : null}
       <div className="thread" ref={list} data-testid="thread"
@@ -332,7 +358,6 @@ export function ChatScreen({ id }: { id: string }) {
         {messages.map((m) => <MessageView key={m.id} m={m} results={results} />)}
         {streaming.map((t, i) => <div key={i} className="msg msg-agent msg-streaming"><RichText text={t} /></div>)}
         {working ? <LiveLine line={workingLine(messages, now, Math.max(session?.lastEventAt ?? 0, messages[messages.length - 1]?.ts ?? 0))} steps={turnSteps(messages)} results={results} /> : null}
-        {result && !working && pending.length === 0 ? (v2On ? <ResultDetail result={result} loading={!result.detail} repeats={repeats} hideFiles /> : <ResultCard result={result} repeats={repeats} hideFiles />) : null}
         {result && !working && pending.length === 0 ? <TurnEndCard result={result} sessionId={id} working={false} /> : null}
         </div>
       </div>
@@ -344,15 +369,21 @@ export function ChatScreen({ id }: { id: string }) {
         {!online ? <p className="composer-note" role="status" data-testid="composer-offline">{queued.length > 0 ? W.composer.queued(queued.length) : W.composer.offline}</p> : queued.length > 0 ? <p className="composer-note" role="status" data-testid="composer-queued">{W.composer.queued(queued.length)}</p> : null}
         <div className="composer-row">
           {session ? (
-            <Chip inline variant="value" className={modeClass(session.permissionMode ?? 'ask')} data-testid="mode-button" aria-expanded={picking} aria-label={`${A.changeMode}: ${permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}`} onClick={() => setPicking((v) => !v)}>
-              <ModeMark mode={session.permissionMode ?? 'ask'} />
-            </Chip>
+            <>
+              <Chip inline variant="value" data-testid="model-button" aria-expanded={pickingModel} aria-label={PHONE_REMOTE.v2.newChat.model} onClick={() => setPickingModel(true)}>
+                {shortModel(session.model) ?? PHONE_NATIVE.chat.modelFallback}
+              </Chip>
+              <Chip inline variant="value" data-testid="mode-button" aria-expanded={picking} aria-label={`${A.changeMode}: ${permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}`} onClick={() => setPicking((v) => !v)}>
+                <span className={permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).dangerous ? 'word-danger' : undefined}>{permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}</span>
+              </Chip>
+            </>
           ) : null}
           {canDictate ? <IconButton round="quiet" className={`dictate-btn${hearing ? ' is-hot' : ''}`} data-testid="dictate" aria-pressed={hearing} aria-label={hearing ? W.composer.dictateStop : W.composer.dictate} onClick={dictate}><Icon name="mic" /></IconButton> : null}
           <Textarea bare aria-label={A.messagePlaceholder} placeholder={A.messagePlaceholder} rows={1} value={text} data-testid="composer"
             onChange={(e) => setText(e.target.value)} enterKeyHint="send" />
-          {working ? <IconButton round="quiet" data-testid="stop" aria-label={PHONE_WORDS.buttons.stop} onClick={stop}><Icon name="stop" /></IconButton> : null}
-          {text.trim() || sending ? <IconButton type="submit" round="primary" data-testid="send" aria-label={PHONE_WORDS.buttons.send} disabled={sending}><Icon name="up" /></IconButton> : null}
+          {working
+            ? <IconButton round="primary" data-testid="stop" aria-label={PHONE_WORDS.buttons.stop} onClick={stop}><Icon name="stop" /></IconButton>
+            : <IconButton type="submit" round="primary" data-testid="send" aria-label={PHONE_WORDS.buttons.send} disabled={sending || !text.trim()}><Icon name="up" /></IconButton>}
         </div>
       </form>
       </div>

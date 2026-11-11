@@ -5,7 +5,9 @@ import { useConn } from '../app';
 import { alertSupport, readEnv, subscribePush, unsubscribePush, type AlertSupport } from '../alerts';
 import { usePhone } from '../store';
 import { Header, Section } from '../parts/ui';
+import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import { Button, Notice, Switch } from '../kit';
+import { Icon } from '../parts/icons';
 
 const A = PHONE_REMOTE.app;
 const C = PHONE_REMOTE.push.copy;
@@ -65,11 +67,30 @@ export function AlertsScreen({ support: given }: { support?: AlertSupport }) {
       <Header back title={C.title} />
       <div className="form">
         <p className="muted">{C.help}</p>
-        {support !== 'ok' ? (support === 'denied' ? <p className="error-text" role="status" data-testid="alerts-support">{SUPPORT_LINE[support]}</p> : <Notice role="status" data-testid="alerts-support">{SUPPORT_LINE[support]}</Notice>) : null}
-        {problem ? <p className="error-text" role="alert">{problem}</p> : null}
-        {state && support === 'ok' && !state.subscribed ? (
-          <Button variant="primary" wide data-testid="alerts-on" disabled={busy || !online} onClick={() => void turnOn()}>{busy ? A.alertsTurningOn : A.alertsOn}</Button>
+        {support !== 'ok' || !state?.subscribed ? (
+          <ol className="list" data-testid="alerts-checklist">
+            <li data-testid="alerts-step-home">
+              {support !== 'needs-home-screen' ? <Icon name="check" /> : null}
+              <span>Add to Home Screen</span>
+              {support === 'needs-home-screen' ? <Notice data-testid="alerts-support">{SUPPORT_LINE[support]}</Notice> : null}
+            </li>
+            <li data-testid="alerts-step-allow">
+              {state?.subscribed && support === 'ok' ? <Icon name="check" /> : null}
+              <span>Allow alerts</span>
+              {support === 'ok' && state && !state.subscribed ? <Button variant="primary" wide data-testid="alerts-on" disabled={busy || !online} onClick={() => void turnOn()}>{busy ? A.alertsTurningOn : A.alertsOn}</Button> : null}
+              {support === 'denied' ? <p className="error-text" role="status" data-testid="alerts-support">{SUPPORT_LINE.denied}</p> : null}
+              {support === 'needs-https' || support === 'unsupported' ? <Notice data-testid="alerts-support">{SUPPORT_LINE[support]}</Notice> : null}
+            </li>
+            <li data-testid="alerts-step-test">
+              {note ? <Icon name="check" /> : null}
+              <span>Send a test</span>
+              <Button wide data-testid="alerts-test" disabled={busy || !online || !state?.subscribed} onClick={() => void test()}>{A.alertsTest}</Button>
+            </li>
+          </ol>
         ) : null}
+        {support !== 'ok' ? <Button data-testid="alerts-retry" disabled={busy || !online} onClick={() => load()}>{PHONE_WORDS.buttons.tryAgain}</Button> : null}
+        {problem ? <p className="error-text" role="alert">{problem}</p> : null}
+
         {state?.subscribed && support === 'ok' ? <p className="muted" role="status" data-testid="alerts-live">{A.alertsLive}</p> : null}
       </div>
       {state?.subscribed ? (

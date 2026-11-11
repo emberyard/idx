@@ -1,3 +1,5 @@
+import { needsYouCount } from '@idx/phone-core';
+import { WIDGETS } from '@idx/tokens';
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
@@ -7,17 +9,27 @@ import { chatsOf, splitSnoozed, unreadIds, usePhone } from '../store';
 import { CliMark, Header, ModeBadge, SnoozedList, when } from '../parts/ui';
 import { Icon } from '../parts/icons';
 import { Skeleton, useListsKnown } from './Home';
-import { EmptyState, IconButton, Loader, RowDetail, RowDot, RowFlag, RowLead, RowLink, RowMain, RowMeta, RowTitle } from '../kit';
+import { EmptyState, IconButton, RowDetail, RowFlag, RowLead, RowLink, RowMain, RowMeta, RowTitle } from '../kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 
 const A = PHONE_REMOTE.app;
 
-/** IDX-922 / IDX-1180: a chat's state as the Inbox shows it: amber dot waits on you, red dot stopped, the loader runs; a new reply is an ink dot at the row's right edge (PH6). */
-function stateOf(c: Session, unread: boolean): { dot: string; word: string | null; tone: string; flag: boolean } {
-  if (c.status === 'needs_you') return { dot: 'dot-needs', word: PHONE_WORDS.state.needs_you, tone: 'word-needs', flag: false };
-  if (c.status === 'error') return { dot: 'dot-danger', word: PHONE_WORDS.state.failed, tone: 'word-danger', flag: false };
-  if (c.status === 'working') return { dot: 'loader', word: PHONE_WORDS.groups.working, tone: '', flag: false };
-  return { dot: 'dot-none', word: unread ? PHONE_WORDS.state.new_reply : null, tone: 'word-new', flag: unread };
+/** IDX-1185 PH-53 / PH-64: one 12 px glyph. The waiting row is the only row that also says the word. */
+function stateOf(c: Session, unread: boolean): { glyph: 'waiting' | 'failed' | 'working' | null; word: string | null; flag: boolean } {
+  if (c.status === 'needs_you') return { glyph: 'waiting', word: PHONE_WORDS.state.needs_you, flag: false };
+  if (c.status === 'error') return { glyph: 'failed', word: null, flag: false };
+  if (c.status === 'working') return { glyph: 'working', word: null, flag: false };
+  return { glyph: null, word: null, flag: unread };
+}
+
+function StatusGlyph({ kind }: { kind: 'waiting' | 'failed' | 'working' }) {
+  const spec = WIDGETS.statusGlyph[kind];
+  const name = spec.lucide === 'triangle' ? 'triangle' : spec.lucide === 'x' ? 'x' : 'circle';
+  return (
+    <span data-testid="status-glyph" data-glyph={spec.shape} data-tone={spec.tone} style={{ width: spec.sizePt, height: spec.sizePt, display: 'inline-flex' }}>
+      <Icon name={name} />
+    </span>
+  );
 }
 
 /** A project's chats, newest activity first, two lines each (title, then state · CLI · time · first message), with New chat on top. */
@@ -31,9 +43,11 @@ export function ProjectScreen({ id }: { id: string }) {
   const known = useListsKnown();
   const { listed: chats, snoozed } = splitSnoozed(chatsOf({ sessions }, id), { snoozes, attention });
   const unread = unreadIds({ attention, sessions });
+  const needs = chats.filter((c) => c.status === 'needs_you').length;
+  const subtitle = project && !project.quick ? [needs > 0 ? needsYouCount(needs) : null, PHONE_WEB.copy.projectFacts.chats(chats.length)].filter(Boolean).join(' · ') : undefined;
   return (
     <main className="screen screen-edge">
-      <Header back title={project ? (project.quick ? GLOSSARY.chats : project.name) : GLOSSARY.projects} subtitle={project && !project.quick ? project.path : undefined}
+      <Header back title={project ? (project.quick ? GLOSSARY.chats : project.name) : GLOSSARY.projects} subtitle={subtitle}
         action={<IconButton aria-label={GLOSSARY.newChat} data-testid="new-chat" onClick={() => go({ name: 'new-chat', projectId: id })}><Icon name="compose" /></IconButton>} />
       <section className="section">
         {loadedAt === null && online ? <Skeleton lists /> : chats.length === 0 && snoozed.length === 0 ? (known ? <EmptyState>{A.noChats}</EmptyState> : <EmptyState>{PHONE_WEB.copy.mac.unknown}</EmptyState>) : chats.length === 0 ? null : (
@@ -43,11 +57,11 @@ export function ProjectScreen({ id }: { id: string }) {
               return (
                 <li key={c.id}>
                   <RowLink size="lg" href={hrefOf({ name: 'chat', id: c.id })}>
-                    {st.dot === 'loader' ? <RowLead aria-hidden><Loader /></RowLead> : <RowDot dot={st.dot} />}
+                    {st.glyph ? <RowLead aria-hidden><StatusGlyph kind={st.glyph} /></RowLead> : null}
                     <RowMain>
                       <RowTitle dir="auto">{c.title || GLOSSARY.newChat}</RowTitle>
                       <RowMeta>
-                        {st.word ? <span className={`word ${st.tone}`} data-testid={st.tone === 'word-new' ? 'chat-unread' : undefined}>{st.word}</span> : null}
+                        {st.word ? <span className="word" data-testid="chat-needs">{st.word}</span> : null}
                         <CliMark session={c} />
                         <span>{when(c.lastEventAt)}</span>
                         <ModeBadge mode={c.permissionMode} projectId={c.projectId} />

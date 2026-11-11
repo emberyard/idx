@@ -63,7 +63,7 @@ export function ModeMark({ mode, word = true }: { mode: string; word?: boolean }
   const info = permissionModeInfo(mode as PermissionModeId);
   return (
     <span className={`mode-mark${modeClass(mode)}`} data-testid="mode-mark" data-mode={info.id}>
-      <Icon name={info.icon} />{word ? <span className="mode-word">{info.label}</span> : null}<ModeBars mode={mode} />
+      {word ? <span className={`mode-word${info.dangerous ? ' word-danger' : ''}`}>{info.label}</span> : null}
     </span>
   );
 }
