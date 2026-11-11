@@ -15,7 +15,7 @@ import { useNow } from '../lib/useNow';
 import { useActions, useIdx } from '../store/context';
 import { useDetails } from '../details/useDetails';
 import { EMPTY_MESSAGES } from '../store/store';
-import { Button, IconButton, Portal, StatusGlyph, useFloating } from '../ui';
+import { Button, IconButton, Popover as KitPopover, StatusGlyph } from '../ui';
 import { resetLabel, taskElapsed, taskState } from './AgentActivity';
 import { InlineMarkdown, stripInlineMarkdown } from './inlineMarkdown';
 import { chatTasks, latestContext, latestLimit, type TaskPart } from './timeline';
@@ -30,8 +30,6 @@ let closeOpenPopover: (() => void) | null = null;
 
 /** A small anchored panel (outside click and Escape close it; opening another popover closes it too). */
 export function Popover({ anchor, open, onClose, label, children, side = 'bottom', align = 'end' }: { anchor: React.RefObject<HTMLElement | null>; open: boolean; onClose: () => void; label: string; children: ReactNode; side?: 'bottom' | 'top'; align?: 'start' | 'end' }) {
-  const panel = useRef<HTMLDivElement>(null);
-  const pos = useFloating(anchor, panel, open, { side, align });
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   useEffect(() => {
@@ -41,26 +39,8 @@ export function Popover({ anchor, open, onClose, label, children, side = 'bottom
     closeOpenPopover = mine;
     return () => { if (closeOpenPopover === mine) closeOpenPopover = null; };
   }, [open]);
-  useEffect(() => {
-    if (!open) return;
-    const down = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (!panel.current?.contains(t) && !anchor.current?.contains(t)) onClose();
-    };
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); anchor.current?.focus(); } };
-    document.addEventListener('mousedown', down);
-    document.addEventListener('keydown', key, true);
-    return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', key, true); };
-  }, [open, onClose, anchor]);
-  if (!open) return null;
-  return (
-    <Portal>
-      <div ref={panel} role="dialog" aria-label={label} style={pos ? { left: pos.left, top: pos.top, maxHeight: pos.maxHeight, maxWidth: pos.maxWidth } : { visibility: 'hidden' }}
-        className="app-no-drag fixed z-50 w-tray animate-popup-in overflow-y-auto overscroll-contain rounded-lg border border-border bg-popover p-1 text-sm text-foreground shadow-menu outline-none">
-        {children}
-      </div>
-    </Portal>
-  );
+  // ticket 1164: the panel itself is the kit's Popover (focus stays where it was; a press outside and Esc close it).
+  return <KitPopover open={open} onOpenChange={(o) => { if (!o) onClose(); }} anchorRef={anchor} label={label} side={side} align={align} focus="stay" className="w-tray p-1 text-sm">{children}</KitPopover>;
 }
 
 const taskIcon = (t: TaskPart): LucideIcon =>
@@ -109,17 +89,17 @@ function TaskRow({ task, sessionId, messages, now, nested = false, onOpened }: {
       <div className="flex shrink-0 items-center gap-0.5">
         {/* ticket 258 (absorbs 200): a sub-agent's row opens the same Details view the chat's chip opens. */}
         {task.taskType === 'local_agent' && task.toolUseId ? (
-          <IconButton label={`Open ${task.description || taskKind(task)} in Details`} size="xs" variant="ghost-muted" onClick={() => { details.open({ kind: 'agent', id: task.toolUseId! }); onOpened?.(); }}><PanelRight /></IconButton>
+          <IconButton label={`Open ${task.description || taskKind(task)} in Details`} size="xs" variant="quiet" onClick={() => { details.open({ kind: 'agent', id: task.toolUseId! }); onOpened?.(); }}><PanelRight /></IconButton>
         ) : null}
         {file ? (
-          <IconButton label={`Open output in ${editor.label}`} size="xs" variant="ghost-muted" onClick={() => editor.open(file)}><FileText /></IconButton>
+          <IconButton label={`Open output in ${editor.label}`} size="xs" variant="quiet" onClick={() => editor.open(file)}><FileText /></IconButton>
         ) : null}
         {/* ticket 200: a task the turn is waiting on can go to the background (the terminal's Ctrl+B); the SDK moves it, the turn goes on. */}
         {task.status === 'running' && !task.background && task.toolUseId ? (
-          <IconButton label={`Move ${task.description || taskKind(task)} to the background`} size="xs" variant="ghost-muted" onClick={() => void actions.moveToBackground(sessionId, task.toolUseId)}><ChevronsRight /></IconButton>
+          <IconButton label={`Move ${task.description || taskKind(task)} to the background`} size="xs" variant="quiet" onClick={() => void actions.moveToBackground(sessionId, task.toolUseId)}><ChevronsRight /></IconButton>
         ) : null}
         {task.status === 'running' ? (
-          <IconButton label={`Stop ${task.description || taskKind(task)}`} size="xs" variant="ghost-muted" onClick={() => void actions.stopTask(sessionId, task.taskId)}><Square /></IconButton>
+          <IconButton label={`Stop ${task.description || taskKind(task)}`} size="xs" variant="quiet" onClick={() => void actions.stopTask(sessionId, task.taskId)}><Square /></IconButton>
         ) : null}
       </div>
     </li>
@@ -168,11 +148,11 @@ export function RunningTray({ sessionId, open: openProp, onOpenChange, anchor: a
   return (
     <>
       {chipShown ? (
-        <button ref={chipRef} type="button" data-testid="running-badge" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}
-          aria-label={hint} title={hint} className={cn(chip, 'tabular-nums text-foreground')}>
+        <Button ref={chipRef} variant="quiet" size="sm" data-testid="running-badge" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}
+          aria-label={hint} title={hint} className="tabular-nums text-foreground">
           <Layers aria-hidden />
           <span>{TASKS_CHIP.running(running.length)}</span>
-        </button>
+        </Button>
       ) : null}
       <Popover anchor={anchor} open={open && (chipShown || anchorProp !== undefined)} onClose={() => setOpen(false)} label={TASKS_CHIP.listLabel}>
         <div className="max-h-tray-list-max overflow-y-auto">
@@ -199,7 +179,7 @@ function FinishedTray({ tasks, sessionId, messages, now, onOpened }: { tasks: re
     <ul>
       {folded ? (
         <li data-bg-finished-agents={agents.length} className="px-2 py-1">
-          <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="text-left text-xs text-muted-foreground hover:text-foreground">{LONG_CHAT.finishedAgents(agents.length)}</button>
+          <Button variant="quiet" size="sm" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="text-left text-muted-foreground">{LONG_CHAT.finishedAgents(agents.length)}</Button>
           {open ? <ul className="mt-1 flex flex-col motion-safe:transition-opacity motion-safe:duration-(--idx-motion-fast) motion-reduce:transition-none">{agents.map((t) => <TaskRow key={t.taskId} task={t} sessionId={sessionId} messages={messages} now={now} onOpened={onOpened} />)}</ul> : null}
         </li>
       ) : null}
@@ -240,11 +220,11 @@ export function ChecklistChip({ sessionId }: { sessionId: string }) {
   const now = list.current ? (list.current.activeText ?? list.current.text) : undefined;
   return (
     <>
-      <button ref={anchor} type="button" data-testid="checklist-chip" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}
-        aria-label={`${CHECKLIST.title} ${count}${now ? `. Now: ${now}` : ''}`} title={now ? CHECKLIST.working(now) : `${CHECKLIST.title} ${count}`} className={cn(chip, 'tabular-nums', now && 'text-foreground')}>
+      <Button variant="quiet" size="sm" ref={anchor} data-testid="checklist-chip" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}
+        aria-label={`${CHECKLIST.title} ${count}${now ? `. Now: ${now}` : ''}`} title={now ? CHECKLIST.working(now) : `${CHECKLIST.title} ${count}`} className={cn('tabular-nums', now && 'text-foreground')}>
         <ListChecks aria-hidden />
         <span>{`${CHECKLIST.title} ${count}`}</span>
-      </button>
+      </Button>
       <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} label="Checklist of this chat">
         {/* ticket 272: the same list at full size, live, in Details. */}
         <div className="flex justify-end px-2 pt-1"><OpenChip chat={sessionId} item={{ kind: 'todos', id: DETAILS.todosLatestId }} onToggle={() => setOpen(false)} /></div>
@@ -289,11 +269,11 @@ export function ContextMeter({ sessionId, open: openProp, onOpenChange, anchor: 
   return (
     <>
       {chip && chipShown ? (
-        <button ref={chipRef} type="button" data-testid="context-meter" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}
+        <Button variant="quiet" size="sm" ref={chipRef} data-testid="context-meter" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}
           aria-label={`Context ${pct}% used`} className={cn('tabular-nums', tone)}>
           <Gauge aria-hidden />
           <span>{`${pct}% context`}</span>
-        </button>
+        </Button>
       ) : null}
       <Popover anchor={anchor} open={open && (chipShown || anchorProp !== undefined)} onClose={() => { setOpen(false); setMapOpen(false); }} label={CLI_FEATURES.contextPanel}>
         <div className="flex flex-col gap-2 p-2">
@@ -308,7 +288,7 @@ export function ContextMeter({ sessionId, open: openProp, onOpenChange, anchor: 
           </Button>
           {mapOpen && cli ? <ContextMapView sessionId={sessionId} cli={cli} cliName={CLI_FEATURES.names[cli]} /> : null}
           <p className="text-xs text-muted-foreground">Compacting summarises the conversation so far to free space. Claude Code also does it on its own when the context fills up.</p>
-          <Button size="sm" variant="outline" disabled={working} title={working ? 'Available when Claude finishes this turn' : undefined} onClick={compact} className="self-start">
+          <Button size="sm" variant="secondary" disabled={working} title={working ? 'Available when Claude finishes this turn' : undefined} onClick={compact} className="self-start">
             <Minimize2 />Compact now
           </Button>
         </div>

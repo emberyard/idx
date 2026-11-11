@@ -5,7 +5,7 @@ import type { ChatLabels, PrInfo } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useActions, useIdx } from '../store/context';
 import { usePrefs } from '../theme/prefs';
-import { toast } from '../ui';
+import { Button, toast } from '../ui';
 
 /** The labels as a stable string, so a header re-renders only when a fact changed (the session object is replaced on every event). */
 const keyOf = (l: ChatLabels | undefined): string => (l ? JSON.stringify(l) : '');
@@ -45,10 +45,9 @@ export function LabelChips({ sessionId, className, hideTicket, pr, branch }: { s
     <span data-testid="label-chips" role="group" aria-label={c.chipsLabel} title={[did, c.derived].filter(Boolean).join(' · ')}
       className={cn('flex min-w-0 shrink items-center gap-1 overflow-hidden', className)}>
       {chips.map((x) => (
-        <button key={x.id} type="button" data-label={x.id.split(':')[0]} title={x.tip} aria-label={`${x.text}. ${x.tip}`} onClick={x.act}
-          className="inline-flex h-control-xs min-w-0 max-w-40 shrink items-center rounded-md bg-hover px-1.5 text-xs text-muted-foreground transition-quick hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <Button variant="quiet" size="sm" key={x.id} data-label={x.id.split(':')[0]} title={x.tip} aria-label={`${x.text}. ${x.tip}`} onClick={x.act} className="inline-flex min-w-0 max-w-40 shrink items-center text-muted-foreground">
           <span className="truncate">{x.text}</span>
-        </button>
+        </Button>
       ))}
     </span>
   );

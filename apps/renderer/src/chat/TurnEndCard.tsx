@@ -50,10 +50,10 @@ function ChangedRow({ file: f, rel, sessionId, messageId, diffAvailable, reverte
     <li ref={menu.ref} data-changed-file={rel} data-reverted={reverted || undefined} className="group/row relative flex items-center" onContextMenu={menu.onContextMenu}>
       <div className="min-w-0 flex-1">
         {diffAvailable ? (
-          <button type="button" aria-label={`Open diff of ${rel}`} onClick={() => actions.openDiff({ sessionId, messageId, path: rel })}
-            className={`${row} rounded-md px-2 transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}>
+          <Button variant="quiet" size="sm" aria-label={`Open diff of ${rel}`} onClick={() => actions.openDiff({ sessionId, messageId, path: rel })}
+            className="w-full justify-start gap-2 font-normal type-code text-foreground">
             {body}
-          </button>
+          </Button>
         ) : <div className={`${row} px-2`}>{body}</div>}
       </div>
       <OpenChip item={{ kind: 'file', id: f.path }} label={FILE_OPEN.copy.chipTitle(rel)} className="absolute top-1/2 right-1 w-control-xs -translate-y-1/2 bg-card px-0 opacity-0 transition-quick group-hover/row:opacity-100 focus-visible:opacity-100"><PanelRight aria-hidden /></OpenChip>
@@ -180,10 +180,10 @@ export function TurnEndCard({ sessionId, messageId, files, diffAvailable, source
           {shownOutside.map(row)}
           {files.length > cap ? (
             <li role="presentation">
-              <button {...all.buttonProps} data-files-more className={cn(FOLD_HEADER, 'h-control-xs px-2 text-xs text-muted-foreground hover:text-foreground')}>
+              <Button variant="quiet" size="sm" {...all.buttonProps} data-files-more className="w-full justify-start gap-1.5 font-normal">
                 <FoldChevron open={all.open} />
                 <span>{all.open ? CHANGED_FILES.less : CHANGED_FILES.more(files.length - cap)}</span>
-              </button>
+              </Button>
             </li>
           ) : null}
         </ul>
