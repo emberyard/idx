@@ -105,7 +105,7 @@ describe('Bypass on the phone screens', () => {
     await waitFor(() => expect(usePhone.getState().sessions.s1?.permissionMode).toBe('bypass'));
     const button = await screen.findByTestId('mode-button');
     expect(button).toHaveTextContent('Bypass');
-    expect(button).toHaveClass('mode-danger');
+    expect(button.querySelector('.word-danger')).not.toBeNull();
   });
 
   it('Chat: an already-confirmed project switches without asking', async () => {

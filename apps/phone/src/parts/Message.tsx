@@ -5,7 +5,8 @@ import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { Message as Msg, Part } from '@idx/protocol/schemas';
 import { stepTitle } from '../steps';
 import { RichText } from './rich';
-import { Button, Notice } from '../kit';
+import { Button, IconButton, Notice } from '../kit';
+import { Icon } from './icons';
 
 const A = PHONE_REMOTE.app;
 const C = PHONE_CHAT_V2.copy;
@@ -35,7 +36,7 @@ export function FailedOutput({ output }: { output: string }) {
       <pre><code>{all ? output.replace(/\s+$/, '') : t.lines.join('\n')}</code></pre>
       <div className="output-bar">
         {t.hidden > 0 ? <Button small variant="quiet" data-testid="output-all" onClick={() => setAll((v) => !v)}>{all ? O.showLess : O.showAll(total)}</Button> : <span />}
-        <Button small variant="quiet" onClick={() => { copyText(output); setCopied(true); }}>{copied ? O.copied : O.copy}</Button>
+        <IconButton variant="quiet" aria-label={copied ? O.copied : O.copy} data-testid="output-copy" onClick={() => { copyText(output); setCopied(true); }}><Icon name="copy" /></IconButton>
       </div>
     </div>
   );
@@ -50,7 +51,8 @@ function partView(p: Part, results: Map<string, StepResult>, key: number): React
       return (
         <div key={key} className="step-wrap">
           <p className={`step${r?.isError ? ' step-failed' : ''}`} data-testid="step">
-            <span className="step-dot" aria-hidden /><span className="step-text">{stepTitle(p.name, p.input)}{r?.isError ? ` · ${A.toolFailed}` : ''}</span>
+            {r?.isError ? <Icon name="x" /> : <span className="step-dot" aria-hidden />}
+            <span className="step-text">{stepTitle(p.name, p.input)}{r?.isError ? ` · ${A.toolFailed}` : ''}</span>
           </p>
           {r?.isError ? <FailedOutput output={r.output} /> : null}
         </div>
@@ -81,7 +83,13 @@ function agentBody(parts: readonly Part[], results: Map<string, StepResult>): Re
     const failed = tools.some((t) => t.part.type === 'tool_use' && results.get(t.part.id)?.isError);
     const n = tools.length;
     const first = tools[0]!.part;
-    const label = n === 1 && first.type === 'tool_use' ? stepTitle(first.name, first.input) : PHONE_WEB.copy.work(n);
+    // One failed step is one line (the X and the word), not a summary that repeats the same title.
+    if (n === 1 && failed) {
+      out.push(partView(first, results, tools[0]!.key));
+      tools = [];
+      return;
+    }
+    const label = PHONE_WEB.copy.work(n);
     out.push(
       <details key={`work-${tools[0]!.key}`} className="work" open={failed} data-testid="work-fold">
         <summary>{label}</summary>
