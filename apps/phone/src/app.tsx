@@ -4,6 +4,7 @@ import { PHONE_REMOTE } from '@idx/protocol/config';
 import type { Connection } from './connection';
 import { listenForAlertTaps, registerServiceWorker, setBadge } from './alerts';
 import { badgeCount, catchUpSince, onProject, onProjectRemoved, onSessionEvent, restoreLists, setChat, setHome, usePhone } from './store';
+import { putPr } from './ship';
 import { ScreenBoundary } from './parts/ScreenBoundary';
 import { TabBar } from './parts/TabBar';
 import { ProjectsScreen } from './screens/Projects';
@@ -179,6 +180,8 @@ export function App({ conn }: { conn: Connection }) {
       conn.on('snooze.changed', (p) => usePhone.setState({ snoozes: p.items })),
       conn.on('project.changed', (p) => onProject(p.project)),
       conn.on('project.removed', (p) => onProjectRemoved(p.id)),
+      // IDX-1166: the Mac pushes a chat's pull request and checks when they change; the phone never polls.
+      conn.on('pr', (p) => putPr(p.sessionId, { pr: p.pr, checks: p.checks, loaded: true, unavailable: p.unavailable })),
     ];
     // IDX-624 S2: waking up (visible again, back from the bfcache, network back) checks the socket and replaces a frozen one.
     const wake = () => { if (document.visibilityState === 'visible') void conn.resume(); };

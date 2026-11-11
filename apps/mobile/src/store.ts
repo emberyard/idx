@@ -11,6 +11,7 @@ export type Route =
   | { name: 'chat'; id: string }
   | { name: 'project'; id: string }
   | { name: 'new-chat'; projectId?: string }
+  | { name: 'changes'; id: string; summaryId: string }
   | { name: 'results' }
   | { name: 'result'; id: string }
   | { name: 'usage' }
