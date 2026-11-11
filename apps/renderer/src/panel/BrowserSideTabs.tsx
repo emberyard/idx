@@ -3,7 +3,7 @@ import { Plus, X } from 'lucide-react';
 import type { MouseEvent } from 'react';
 import type { BrowserTab } from '../host/preload';
 import { cn } from '../lib/cn';
-import { IconButton, Tooltip } from '../ui';
+import { Button, IconButton, Tooltip } from '../ui';
 import { rovingTab } from '../ui/tablist';
 import { TabIcon } from './BrowserTabPicker';
 import { tabDetail, tabLabel } from './browserTabs';
@@ -48,7 +48,7 @@ export function BrowserSideTabs({ tabs, onSelect, onClose, onMenu, onNew }: {
                   {detail && detail.replace(/\/$/, '') !== label ? <span className="truncate text-xs text-muted-foreground">{detail}</span> : null}
                 </span>
               </button>
-              <IconButton label={bar.closeTab(label)} tabIndex={-1} size="xs" variant="ghost-muted" data-side-tab-close={t.id}
+              <IconButton label={bar.closeTab(label)} tabIndex={-1} size="xs" variant="quiet" data-side-tab-close={t.id}
                 className={cn('shrink-0', !t.active && 'invisible group-hover:visible group-focus-within:visible')} onClick={() => onClose(t)}><X /></IconButton>
             </div>
           );
@@ -56,9 +56,7 @@ export function BrowserSideTabs({ tabs, onSelect, onClose, onMenu, onNew }: {
       </div>
       <div className="border-t border-border p-1.5">
         <Tooltip label={bar.newTab} keys={keysFor('session.new')}>
-          <button type="button" onClick={onNew} className="flex h-control-xs w-full items-center gap-1.5 rounded-md px-1.5 text-xs text-muted-foreground state-fill hover:text-foreground">
-            <Plus aria-hidden className="size-icon-sm" />{bar.newTab}
-          </button>
+          <Button variant="quiet" size="sm" onClick={onNew} className="w-full justify-start"><Plus aria-hidden />{bar.newTab}</Button>
         </Tooltip>
       </div>
     </div>

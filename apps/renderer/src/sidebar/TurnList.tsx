@@ -1,4 +1,5 @@
 import { cn } from '../lib/cn';
+import { Button } from '../ui';
 import { ICON_SLOT, LABEL_PAD } from './geometry';
 import { RENDERER, TURN } from '#config';
 import { useMemo } from 'react';
@@ -34,7 +35,7 @@ export function TurnList() {
   return (
     <section aria-label={heading} data-sidebar-section="turn-list" data-turn-list={filter} className="flex flex-col gap-px">
       <h2 className={cn('flex h-control-sm items-center gap-2 pl-1 group-label')}><span aria-hidden className={ICON_SLOT} /><SectionLabel label={heading} count={groups.reduce((n, [, g]) => n + g.length, 0)} />
-        <button type="button" onClick={() => set('all')} className="ml-auto rounded-md px-1.5 text-xs text-sidebar-muted-foreground transition-quick state-fill hover:text-sidebar-foreground focus-ring-inset">{TURN.filter.clear}</button>
+        <Button variant="quiet" size="sm" onClick={() => set('all')} className="ml-auto">{TURN.filter.clear}</Button>
       </h2>
       {groups.length === 0 ? <p className={cn(LABEL_PAD, 'py-1 pr-2 text-xs text-sidebar-muted-foreground')}>{TURN.filter.empty[filter]}</p> : null}
       {groups.map(([projectId, rows]) => (

@@ -97,11 +97,11 @@ const spec = (s: Omit<KitSpec, 'roles' | 'ink' | 'sizes' | 'role'> & Partial<Pic
 
 export const KIT: Readonly<Record<KitName, KitSpec>> = {
   Button: spec({
-    variants: ['primary', 'secondary', 'ghost', 'quiet', 'danger'], sizes: { desktop: { md: 32, sm: 28, xs: 24 }, phone: { regular: 44, big: 50 } },
+    variants: ['primary', 'secondary', 'ghost', 'quiet', 'danger'], sizes: { desktop: { md: 32, sm: 28, xs: 28 }, phone: { regular: 44, big: 50 } },
     states: [...hoverStates, 'loading'], roles: BUTTON_ROLES, ink: BUTTON_INK, tokens: BUTTON_TOKENS, radius: 'control', motion: 'fast', role: 'button', minTarget: T(24), surfaces: ALL,
   }),
   IconButton: spec({
-    variants: ['ghost', 'quiet', 'subtle', 'danger'], sizes: { desktop: { md: 32, sm: 28, xs: 24 }, phone: { regular: 44 } },
+    variants: ['ghost', 'quiet', 'subtle', 'danger'], sizes: { desktop: { md: 32, sm: 28, xs: 28 }, phone: { regular: 44 } },
     states: [...hoverStates, 'loading'],
     roles: { ghost: BUTTON_ROLES.ghost, quiet: BUTTON_ROLES.quiet, subtle: { rest: 'overlay-hover', hover: 'overlay-pressed', pressed: 'overlay-pressed', selected: 'overlay-selected' }, danger: BUTTON_ROLES.danger },
     ink: { ghost: BUTTON_INK.ghost, quiet: BUTTON_INK.quiet, subtle: { rest: 'foreground', selected: 'foreground-strong' }, danger: BUTTON_INK.danger },
@@ -133,12 +133,12 @@ export const KIT: Readonly<Record<KitName, KitSpec>> = {
     tokens: ['input', 'field-border', 'primary', 'primary-hover', 'primary-pressed', 'primary-foreground', 'muted-foreground', ...overlay, 'focus'], radius: 'full', motion: 'fast', role: 'switch', minTarget: T(24), surfaces: ALL,
   }),
   Check: spec({
-    variants: ['checkbox'], sizes: { desktop: { xs: 24 }, phone: { regular: 44 } }, states: ['rest', 'hover', 'focus', 'disabled', 'on', 'off'],
+    variants: ['checkbox'], sizes: { desktop: { xs: 28 }, phone: { regular: 44 } }, states: ['rest', 'hover', 'focus', 'disabled', 'on', 'off'],
     roles: { checkbox: { off: 'background', on: 'primary' } }, ink: { checkbox: { off: 'foreground', on: 'primary-foreground' } },
     tokens: ['field-border', 'primary', 'primary-foreground', 'foreground', 'focus'], radius: 'xs', motion: 'fast', role: 'checkbox', minTarget: T(24), surfaces: DPW,
   }),
-  Segmented: spec({ variants: ['text'], sizes: { desktop: { sm: 28, xs: 24 }, phone: { regular: 36 } }, states: hoverStates, roles: segRoles('text'), ink: segInk('text'), tokens: SEG_TOKENS, radius: 'control', motion: 'fast', role: 'radiogroup', minTarget: T(24), surfaces: ALL }),
-  Tabs: spec({ variants: ['segmented', 'underline'], sizes: { desktop: { xs: 24, sm: 28 }, phone: { regular: 49 } }, states: [...hoverStates], roles: segRoles('segmented', 'underline'), ink: segInk('segmented', 'underline'), tokens: SEG_TOKENS, radius: 'control', motion: 'fast', role: 'tablist', minTarget: T(28), surfaces: ALL }),
+  Segmented: spec({ variants: ['text'], sizes: { desktop: { sm: 28, xs: 28 }, phone: { regular: 36 } }, states: hoverStates, roles: segRoles('text'), ink: segInk('text'), tokens: SEG_TOKENS, radius: 'control', motion: 'fast', role: 'radiogroup', minTarget: T(24), surfaces: ALL }),
+  Tabs: spec({ variants: ['segmented', 'underline'], sizes: { desktop: { xs: 28, sm: 28 }, phone: { regular: 49 } }, states: [...hoverStates], roles: segRoles('segmented', 'underline'), ink: segInk('segmented', 'underline'), tokens: SEG_TOKENS, radius: 'control', motion: 'fast', role: 'tablist', minTarget: T(28), surfaces: ALL }),
   Row: spec({
     variants: ['list', 'setting', 'selectable', 'nav'], sizes: { desktop: { sm: 28, md: 32, lg: 40 }, phone: { md: 56, lg: 64 } }, states: [...hoverStates, 'loading'],
     roles: ROW_ROLES, ink: ROW_INK, tokens: [...overlay, 'foreground', 'foreground-strong', 'muted-foreground', 'focus'], radius: 'md', motion: 'fast', role: null, minTarget: T(28), surfaces: ALL,
@@ -153,11 +153,11 @@ export const KIT: Readonly<Record<KitName, KitSpec>> = {
     roles: NOTICE_ROLES, ink: NOTICE_INK, tokens: ['card', 'border', 'foreground', 'muted-foreground', 'danger-surface', 'danger-text', 'attn', 'attn-text'], radius: 'lg', motion: 'base', role: 'status', minTarget: T(24), surfaces: ALL,
   }),
   Badge: spec({
-    variants: ['neutral', 'ok', 'attn', 'danger'], sizes: { desktop: { md: 18 }, phone: { md: 22 } }, states: ['rest'], roles: BADGE_ROLES, ink: BADGE_INK,
-    tokens: ['overlay-hover', 'muted-foreground', 'ok-surface', 'ok-text', 'attn-surface', 'attn-text', 'danger-surface', 'danger-text'], radius: 'xs', motion: null, minTarget: T(18), surfaces: ALL,
+    variants: ['neutral', 'ok', 'attn', 'danger'], sizes: { desktop: { md: 20 }, phone: { md: 22 } }, states: ['rest'], roles: BADGE_ROLES, ink: BADGE_INK,
+    tokens: ['overlay-hover', 'muted-foreground', 'ok-surface', 'ok-text', 'attn-surface', 'attn-text', 'danger-surface', 'danger-text'], radius: 'xs', motion: null, minTarget: T(20), surfaces: ALL,
   }),
   Chip: spec({
-    variants: CHIP_VARIANTS, sizes: { desktop: { sm: 24, md: 28 }, phone: { md: 32 } }, states: hoverStates, roles: CHIP_ROLES, ink: CHIP_INK,
+    variants: CHIP_VARIANTS, sizes: { desktop: { sm: 20, md: 28 }, phone: { md: 32 } }, states: hoverStates, roles: CHIP_ROLES, ink: CHIP_INK,
     tokens: [...overlay, 'field-border', 'muted-foreground', 'foreground', 'foreground-strong', 'focus'], radius: 'full', motion: 'fast', role: null, minTarget: T(24), surfaces: ALL,
   }),
   Meter: spec({
