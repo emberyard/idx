@@ -51,12 +51,13 @@ export function ChatHeaderMeter({ sessionId, profileId, className }: { sessionId
     cost !== undefined ? `${CHAT_TOTALS.cost(`≈ ${cost}`)} (${totals.estimated && !totals.reported ? CHAT_TOTALS.estimate(totals.pricedAs ?? '', PRICE_TABLE.checked) : totals.reported && !totals.estimated ? CHAT_TOTALS.reported : `${CHAT_TOTALS.reported}; the rest ${CHAT_TOTALS.estimate(totals.pricedAs ?? '', PRICE_TABLE.checked)}`})` : totals.unpriced > 0 ? CHAT_TOTALS.noPrice(totals.unpricedModel ?? cliName) : undefined,
     totals.unpriced > 0 && cost !== undefined ? CHAT_TOTALS.partial(totals.unpriced) : undefined,
   ].filter((x): x is string => x !== undefined);
-  // A waiting sentence ("Context after the next reply") is not a meter. Show the line only when a number exists.
-  // ticket 1183: at rest the button carries only numbers (context, cost, plan windows). "Not priced" and a waiting "Context" are hover text, never a chip.
-  if (windows.length === 0 && context === undefined && cost === undefined) return null;
-  // ticket 1176 (H1): the cache note that was its own header chip now lives in this button's hover text.
+  // ticket 1176 (H1): the cache note that was its own header chip now lives in this button's hover text, including the countdown.
   const cache = cacheKind === 'claude' && !cacheWorking ? cacheWarm(messagesNow, now) : null;
-  const cacheLine = cache ? `${CACHE_WARM.copy.title}: ${cache.state === 'warm' ? CACHE_WARM.copy.warmTip(CACHE_WARM.ttlNames[cache.ttl]) : CACHE_WARM.copy.coldTip(CACHE_WARM.ttlNames[cache.ttl])}` : undefined;
+  const cacheCountdown = cache ? (cache.state === 'warm' ? CACHE_WARM.copy.warm(cache.minutes) : CACHE_WARM.copy.cold) : undefined;
+  const cacheLine = cache ? `${CACHE_WARM.copy.title}: ${cacheCountdown}. ${cache.state === 'warm' ? CACHE_WARM.copy.warmTip(CACHE_WARM.ttlNames[cache.ttl]) : CACHE_WARM.copy.coldTip(CACHE_WARM.ttlNames[cache.ttl])}` : undefined;
+  // A waiting sentence ("Context after the next reply") is not a meter. Show the line only when a number exists, or the cache countdown does.
+  // ticket 1183: at rest the button carries only numbers (context, cost, plan windows). "Not priced" and a waiting "Context" are hover text, never a chip.
+  if (windows.length === 0 && context === undefined && cost === undefined && !cache) return null;
   // At rest the button shows the context and the cost; the plan windows (weekly, 5-hour) show only when nothing else does, and always in the hover text.
   const showWindows = context === undefined && cost === undefined;
   const bits = [
@@ -64,7 +65,7 @@ export function ChatHeaderMeter({ sessionId, profileId, className }: { sessionId
     ...(context !== undefined ? [CHAT_HEADER_METER.segment(CHAT_HEADER_METER.context, context)] : []),
   ];
   return (
-    <Button variant="quiet" size="sm" data-testid="chat-header-meter" aria-haspopup="dialog" aria-label={`${CHAT_HEADER_METER.aria}. ${[...bits, ...detail, gap].filter((x): x is string => !!x).join('. ')}. ${CHAT_HEADER_METER.open}`}
+    <Button variant="quiet" size="sm" data-testid="chat-header-meter" data-ttl={cache?.ttl} aria-haspopup="dialog" aria-label={`${CHAT_HEADER_METER.aria}. ${[...bits, ...detail, cacheCountdown, gap].filter((x): x is string => !!x).join('. ')}. ${CHAT_HEADER_METER.open}`}
       title={[...bits, ...detail, cacheLine, gap, CHAT_HEADER_METER.open].filter((x): x is string => !!x).join('\n')} onClick={() => setUsagePanelOpen(true)} className={cn('inline-flex min-w-0 max-w-full items-center gap-x-2 tabular-nums text-muted-foreground', className)}>
       {showWindows ? windows.map((w) => <Seg key={w.id} name={w.short} percent={w.percent ?? 100} />) : null}
       {context !== undefined ? <Seg name={CHAT_HEADER_METER.context} percent={context} /> : null}
