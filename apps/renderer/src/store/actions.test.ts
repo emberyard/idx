@@ -493,6 +493,21 @@ describe('archiveProject', () => {
     expect(store.getState().activeProjectId).toBeNull();
   });
 });
+describe('closeProject on a locked window', () => {
+  it('ticket 165: closing the only project of a locked window closes that window and leaves the chats', () => {
+    const { store, actions } = setup('idle');
+    store.setState({ dedicatedProjectId: 'p1', windowProjectIds: ['p1'], activeProjectId: 'p1' });
+    actions.closeProject('p1');
+    expect(pm().closeThisWindow).toHaveBeenCalledTimes(1);
+    expect(store.getState().windowProjectIds).toEqual([]);
+    expect(store.getState().sessions.s1?.archived).toBe(false);
+  });
+  it('an unlocked window stays open when its last project closes', () => {
+    const { store, actions } = setup('idle');
+    actions.closeProject('p1');
+    expect(pm().closeThisWindow).not.toHaveBeenCalled();
+  });
+});
 describe('ticket 166: a new chat is a draft until the first send', () => {
   it('⌘T opens a blank draft in front of the chat: no host call, focus on the composer', async () => {
     const { host, store, actions } = setup('idle');

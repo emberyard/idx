@@ -387,11 +387,17 @@ try {
     for (let i = 0; i < 2 && (await windowIds(run.main)).has(dwId); i++) {
       await DW.eval(`window.__idxTest.actions.setPaletteOpen(true); 1`).catch(() => null);
       await sleep(300);
-      await DW.eval(`document.querySelector('input[aria-label="Search projects, chats and commands"]')?.focus()`).catch(() => null);
-      await DW.send('Input.insertText', { text: 'Close project' }).catch(() => null);
+      await DW.eval(`(() => {
+        const input = document.querySelector('input[aria-label="Search projects, chats and commands"]');
+        if (!input) return 'no-input';
+        const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+        set.call(input, 'Close project');
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        return 'typed';
+      })()`).catch(() => null);
       await sleep(400);
-      await DW.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }).catch(() => null);
-      await DW.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }).catch(() => null);
+      // Enter runs the first match ("Close the chat…"). Click the project command itself.
+      await DW.eval(`(() => { const o = [...document.querySelectorAll('[role="option"]')].find((n) => (n.innerText || '').trim().startsWith('Close project')); if (!o) return 'missing'; o.click(); return 'clicked'; })()`).catch(() => null);
       await sleep(700);
     }
     check('Close project on a LOCKED project window closes it with that window', !(await windowIds(run.main)).has(dwId));
