@@ -1,8 +1,5 @@
 {
   "ship/PrChip.tsx": {
     "title-on-control": 1
-  },
-  "ship/Radio.tsx": {
-    "raw-check": 1
   }
 }

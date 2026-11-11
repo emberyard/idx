@@ -7409,9 +7409,8 @@ export const SHORTCUTS = [
   { id: 'view.popOut', keys: ['mod+alt+n'], label: CHAT_ACTIONS.popOut.label, scope: 'app', menu: 'view', menuLabel: menuBarLabel(CHAT_ACTIONS.popOut.label), command: 'pop-out' },
   { id: 'view.dockBack', keys: ['mod+alt+b'], label: CHAT_ACTIONS.dockBack.label, scope: 'app', menu: 'view', menuLabel: menuBarLabel(CHAT_ACTIONS.dockBack.label), command: 'dock-back' },
   { id: 'turn.stop', keys: ['mod+.'], label: 'Stop the running turn', scope: 'app', menu: 'chat', menuLabel: 'Stop Turn', command: 'stop-turn' },
-  // IDX-1183: Esc only closes things (menu, popover, dialog, panel). It never sends a queued message. ⌘. and the Stop button stop at once.
-  // With Settings > "Stop with a single Esc" on (off by default), Esc stops when no layer is open and nothing is queued.
-  { id: 'turn.stopAsk', keys: ['esc'], label: 'Close the open layer (stops the running turn only if "Stop with a single Esc" is on)', scope: 'app' },
+  // IDX-1183: the first Esc closes an open layer and does nothing else. With none open, queued messages go together. With nothing queued, Esc stops only when "Stop with a single Esc" is on.
+  { id: 'turn.stopAsk', keys: ['esc'], label: 'Close the open layer. With none open, send queued messages together. With nothing queued, stop the turn only if "Stop with a single Esc" is on', scope: 'app' },
   // IDX-231: steps the chat width (Auto, Narrow, Medium, Wide, Full) for the project in front. ⌃⌘W is free in the app and in macOS; ⌘W closes, so the extra ⌃ keeps the two apart.
   { id: 'chat.width', keys: ['ctrl+mod+w'], label: 'Chat width: next size', scope: 'app', menu: 'chat', menuLabel: 'Chat Width: Next Size', command: 'next-chat-width' },
   // IDX-247: folds. ⌥⌘E, ⌥⌘⇧E and ⌥⌘L are free in the app and in macOS (checked with shortcutCollisions). The design proposed ⌥⌘C for Collapse all,
@@ -9023,7 +9022,7 @@ export const INTERRUPT = {
   /** The Settings ▸ General row. */
   setting: {
     label: 'Stop with a single Esc',
-    description: 'Off: Esc only closes menus, popovers and dialogs. On: with nothing open and nothing queued, Esc also stops a running turn at once, like the claude CLI. The Stop button and ⌘. always stop at once.',
+    description: 'Off: Esc closes an open layer, and with none open sends queued messages together. It does not stop a turn. On: with nothing open and nothing queued, Esc also stops a running turn at once. The Stop button and ⌘. always stop at once. Ctrl+Enter on an empty box also sends the queue.',
   },
   copy: {
     title: 'Stop this turn?',

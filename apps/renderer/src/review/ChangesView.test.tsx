@@ -200,6 +200,10 @@ describe('changes-scope', () => {
     await ready();
     await user.click(screen.getByRole('radio', { name: C.scope.commit }));
     await has('theirs.ts');
+    expect(within(screen.getByTestId('file-list')).queryByText('theirs.ts')).toBeNull();
+    expect(screen.getByTestId('outside-chat-toggle')).toHaveTextContent('Also changed outside this chat (1)');
+    await user.click(screen.getByTestId('outside-chat-toggle'));
+    expect(within(screen.getByTestId('file-list')).getByText('theirs.ts')).toBeInTheDocument();
     expect(screen.getAllByTestId('not-from-chat')).toHaveLength(1);
     await user.click(screen.getByRole('radio', { name: C.scope.chat }));
     expect(await screen.findByTestId('read-only-note')).toHaveTextContent(C.chatReadOnly);
