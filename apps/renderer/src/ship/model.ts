@@ -8,6 +8,8 @@ import type { RiskTier } from '../approval/riskWord';
  */
 
 const C = REVIEW.copy;
+/** A branch in a status sentence gives up its middle only when it is really long; the line itself truncates when it overflows (ticket 1183). */
+const STATUS_BRANCH_CHARS = SHIP_UI.statusBranchChars;
 
 /** A branch name that is too long gives up its middle, never its end ("feat/ABC-12-…-helper"). Used by the branch chip and by the status words, so a sentence never loses its tail. */
 export function middle(text: string, max: number = SHIP_UI.branchChipChars): string {
@@ -85,7 +87,7 @@ export function deriveShip(i: ShipInput): ShipState | null {
   const mine = last !== null && i.committedHere !== null && last.sha.startsWith(i.committedHere.sha.slice(0, 7));
   if (mine && last) {
     if (last.pushed && g.upstream) return { kind: 'pushed', text: C.card.pushed(g.upstream), glyph: null, action: 'open-pr-sheet', sha: last.sha, branch: g.branch };
-    if (!last.pushed) return { kind: 'committed', text: C.card.committed(last.sha.slice(0, 7), middle(g.branch)), glyph: null, action: 'push-pr', sha: last.sha, branch: g.branch };
+    if (!last.pushed) return { kind: 'committed', text: C.card.committed(last.sha.slice(0, 7), middle(g.branch, STATUS_BRANCH_CHARS)), glyph: null, action: 'push-pr', sha: last.sha, branch: g.branch };
   }
   if (g.dirty === 0 && last) {
     if (last.pushed) {
@@ -94,12 +96,12 @@ export function deriveShip(i: ShipInput): ShipState | null {
       return null;
     }
     if (g.ahead > 0 || (i.committedHere !== null && last.sha.startsWith(i.committedHere.sha.slice(0, 7)))) {
-      return { kind: 'committed', text: C.card.committed(last.sha.slice(0, 7), middle(g.branch)), glyph: null, action: 'push-pr', sha: last.sha, branch: g.branch };
+      return { kind: 'committed', text: C.card.committed(last.sha.slice(0, 7), middle(g.branch, STATUS_BRANCH_CHARS)), glyph: null, action: 'push-pr', sha: last.sha, branch: g.branch };
     }
     return null;
   }
   if (g.dirty === 0) return null;
-  return { kind: 'changed', text: C.card.uncommitted(middle(g.branch)), glyph: null, action: 'commit', branch: g.branch };
+  return { kind: 'changed', text: C.card.uncommitted(middle(g.branch, STATUS_BRANCH_CHARS)), glyph: null, action: 'commit', branch: g.branch };
 }
 
 /** The words of the PR chip on the header, sidebar, Inbox and phone. */

@@ -188,7 +188,7 @@ export const APPROVAL_FLOW = {
     confirmTitle: PHONE_V2.copy.confirmTitle,
     notNow: PHONE_V2.copy.confirmCancel,
     undo: PHONE_V2.copy.undo,
-    sendNow: 'Send now',
+    sendNow: 'Run now',
     allowing: (s: number): string => `Allowing in ${s} s`,
     /** Undo was pressed after the answer had already gone: nothing can be taken back, so it says so. */
     tooLate: 'Too late to undo. It was already sent, so the command may have started.',

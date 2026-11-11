@@ -1,0 +1,10 @@
+{
+  "headline": "Approval cards, the Inbox and the commit and pull request sheets are calmer.",
+  "improved": [
+    "Approval cards are about half the height: no coloured edge, no \"Needs you\" word and no tinted box. The only red on a High risk card is its risk chip, and Deny with a note and Always allow appear when you point at the card.",
+    "The Inbox is one column: waiting requests first, then working chats, then what finished today. Only one card has a filled Allow, and the project name is shown only when requests come from more than one project.",
+    "A working chat that has been silent for five minutes says \"No output 5m\" in plain ink, not amber.",
+    "The commit and pull request confirms are the sheet's own footer instead of a card inside a card. A file with a possible secret is marked on its row.",
+    "The turn-end card hides a zero count (no red \"−0\"), lines up its counts with its buttons, and calls the first action \"Discard changes\" so it is not confused with Undo commit."
+  ]
+}
