@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { PHONE_REMOTE, PROTOCOL_VERSION } from '../src/config.js';
-import { COMPAT_CONTRACT, compareVersions, type Deprecation } from '../src/config-compat.js';
+import { COMPAT_CONTRACT, compareVersions, isReleasedVersion, type Deprecation } from '../src/config-compat.js';
 import { methods } from '../src/schemas/methods.js';
 import { events } from '../src/schemas/events.js';
 import { sample, samples, snapshotDiff, snapshotOf, snapshotProblems, validate, validateLenient, type JsonSchema, type ProtocolSnapshot } from '../src/compat-snapshot.js';
@@ -39,7 +39,8 @@ describe('IDX-746 P2 recorded snapshots', () => {
 
 describe('IDX-746 P2 the CI check: this build against the newest release', () => {
   it('removes or renames nothing a phone uses, and asks for nothing new', () => {
-    const problems = snapshotDiff(newest(), current());
+    const released = recorded().filter((s) => isReleasedVersion(s.version));
+    const problems = snapshotDiff(released.at(-1)!, current());
     expect(problems.map((p) => `${p.key}: ${p.message}`), COMPAT_CONTRACT.copy.fix).toEqual([]);
   });
   it('also holds against every release in the window (a removal made earlier would show here too)', () => {
