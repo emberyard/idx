@@ -37,6 +37,7 @@
   },
   "dependencies": {
     "@idx/adapter-claude": "workspace:*",
+    "@idx/adapter-codex": "workspace:*",
     "@idx/adapter-cursor": "workspace:*",
     "@idx/adapter-dsh": "workspace:*",
     "@idx/adapter-gemini": "workspace:*",

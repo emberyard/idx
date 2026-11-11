@@ -5,12 +5,13 @@ import { probeGeminiCatalog } from '@idx/adapter-gemini';
 import { probeGrokCatalog } from '@idx/adapter-grok';
 import { probeCursorCatalog } from '@idx/adapter-cursor';
 import { probeKimiCatalog } from '@idx/adapter-kimi';
+import { probeCodexCatalog } from '@idx/adapter-codex';
 import { probeOpenCodeCatalog } from '@idx/adapter-opencode';
 import { toModelInfo } from './sessions/model-cache.js';
 import type { AccountProbe, AccountServiceDeps } from './accounts/account-service.js';
 import type { LaunchEnv } from './accounts/account-env.js';
 import { procContext } from '@idx/protocol/proc';
-import { ENV_FAKE_CHECKPOINTS, ENV_FAKE_DRIVER, FAKE_DRIVER_HOLD_PROMPT, FAKE_DRIVER_PERMISSION_PROMPT, GEMINI_CLI, GROK_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, USAGE_SAMPLES } from '@idx/protocol/config';
+import { ENV_FAKE_CHECKPOINTS, ENV_FAKE_DRIVER, FAKE_DRIVER_HOLD_PROMPT, FAKE_DRIVER_PERMISSION_PROMPT, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CODEX_CLI, KIMI_CLI, OPENCODE_CLI, USAGE_SAMPLES } from '@idx/protocol/config';
 import { MODELS } from '@idx/protocol/config';
 import type { HeldCategory } from '@idx/protocol/config-bypass';
 import type { DriverRegistry, ModelOption } from '@idx/protocol/driver';
@@ -158,6 +159,23 @@ export function defaultKimiProbe(
       timeoutMs: MODELS.probeTimeoutMs, ...(ctx.clientVersion ? { clientVersion: ctx.clientVersion } : {}),
     }));
     return { models: r.models.map(toModelInfo), modes: r.modes };
+  };
+}
+
+/** IDX-1167: the same for one Codex account: `codex app-server`, `initialize` + `model/list` in an empty folder, killed; no thread, no sign-in call, no prompt. */
+export function defaultCodexProbe(
+  env: Readonly<Record<string, string | undefined>>,
+  ctx: { codexPath: () => Promise<string>; dataRoot: string; clientVersion?: string | undefined },
+): NonNullable<AccountServiceDeps['codexProbe']> {
+  return async (launch: LaunchEnv) => {
+    await loginEnvReady();
+    const cwd = join(ctx.dataRoot, CODEX_CLI.probeDirName);
+    await mkdir(cwd, { recursive: true });
+    const r = await asProbe(() => probeCodexCatalog({
+      codexPath: ctx.codexPath, cwd, baseEnv: { ...env }, profileEnv: launch.env, envUnset: launch.unset,
+      timeoutMs: MODELS.probeTimeoutMs, ...(ctx.clientVersion ? { clientVersion: ctx.clientVersion } : {}),
+    }));
+    return { models: r.models.map(toModelInfo), modes: [] };
   };
 }
 

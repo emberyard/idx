@@ -59,7 +59,7 @@ const plainOf = (c: StoredConfig): { endpointMode?: string; baseUrl?: string } =
   ...(typeof c.baseUrl === 'string' ? { baseUrl: c.baseUrl } : {}),
 });
 const kindOf = (r: ProfileRow): AccountKindId =>
-  (ACCOUNT_KINDS as readonly string[]).includes(r.kind) ? (r.kind as AccountKindId) : r.provider === 'gemini' ? 'gemini-default' : r.provider === 'cursor' ? 'cursor-default' : r.provider === 'dsh' ? 'dsh-default' : r.provider === 'grok' ? 'grok-default' : r.provider === 'kimi' ? 'kimi-default' : r.provider === 'opencode' ? 'opencode-default' : 'claude-default';
+  (ACCOUNT_KINDS as readonly string[]).includes(r.kind) ? (r.kind as AccountKindId) : r.provider === 'gemini' ? 'gemini-default' : r.provider === 'cursor' ? 'cursor-default' : r.provider === 'dsh' ? 'dsh-default' : r.provider === 'grok' ? 'grok-default' : r.provider === 'kimi' ? 'kimi-default' : r.provider === 'codex' ? 'codex-default' : r.provider === 'opencode' ? 'opencode-default' : 'claude-default';
 
 export interface ProfileServiceOptions {
   /** IDX-274: the user's home and environment, to know the folders the built-in accounts use (tests pass their own). */
@@ -84,6 +84,7 @@ export class ProfileService {
     this.ensureGrokDefault();
     this.ensureCursorDefault();
     this.ensureKimiDefault();
+    this.ensureCodexDefault();
     this.ensureOpenCodeDefault();
     this.ensureDshDefault();
     this.recordFolders();
@@ -117,6 +118,12 @@ export class ProfileService {
   private ensureKimiDefault(): void {
     this.deps.db.prepare('INSERT OR IGNORE INTO profiles (id, label, provider, env, kind, config) VALUES (?, ?, ?, ?, ?, ?)')
       .run(ACCOUNTS.defaultIds.kimi, 'Kimi', 'kimi', '{}', 'kimi-default', '{}');
+  }
+
+  /** IDX-1167: the built-in Codex account, same shape as Kimi (the owner's own `codex` sign-in). Idempotent. */
+  private ensureCodexDefault(): void {
+    this.deps.db.prepare('INSERT OR IGNORE INTO profiles (id, label, provider, env, kind, config) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(ACCOUNTS.defaultIds.codex, 'Codex', 'codex', '{}', 'codex-default', '{}');
   }
 
   /** Older callers passed the Settings switch. The account stays listed either way. */
@@ -577,6 +584,7 @@ export class ProfileService {
     const V = ACCOUNTS.validate.copy;
     // IDX-459: a Cursor account has no folder IDX manages; its sign-in is the CLI's own.
     if (provider === 'cursor') return { path: typed, ok: false, checks: [{ id: 'exists', state: 'block', text: 'Cursor accounts do not use a folder.' }] };
+    if (provider === 'codex') return { path: typed, ok: false, checks: [{ id: 'exists', state: 'block', text: 'Codex accounts do not use a folder.' }] };
     if (provider === 'kimi') return { path: typed, ok: false, checks: [{ id: 'exists', state: 'block', text: 'Kimi accounts do not use a folder.' }] };
     if (provider === 'opencode') return { path: typed, ok: false, checks: [{ id: 'exists', state: 'block', text: 'OpenCode accounts do not use a folder.' }] };
     const home = this.opts.home ?? homedir();

@@ -41,7 +41,7 @@ export const BRAND_ICON_TOKENS = ['icon-status', 'icon-sm', 'icon', 'icon-lg'] a
 export type BrandIconToken = (typeof BRAND_ICON_TOKENS)[number];
 
 export const BRAND_ICON_IDS = [
-  'claude', 'anthropic', 'gemini', 'google', 'grok', 'xai', 'cursor', 'antigravity', 'kimi', 'opencode', 'openai', 'dsh',
+  'claude', 'anthropic', 'gemini', 'google', 'grok', 'xai', 'cursor', 'antigravity', 'kimi', 'opencode', 'openai', 'codex', 'dsh',
   'api-key', 'subscription', 'mcp', 'terminal', 'browser',
 ] as const;
 export type BrandIconId = (typeof BRAND_ICON_IDS)[number];
@@ -88,6 +88,8 @@ export const BRAND_COLOUR: Partial<Record<BrandIconId, BrandColour>> = {
   cursor: { kind: 'ink' },
   // IDX-969: Kimi's mark is a plain one-colour drawing (LobeHub mono); it takes the foreground ink like Grok and Cursor. No vendor colour is invented.
   kimi: { kind: 'ink' },
+  // IDX-1167: Codex takes the foreground ink like the OpenAI mark it wears.
+  codex: { kind: 'ink' },
   // IDX-970 / IDX-1183: OpenCode's mark is our own neutral monogram (no vendor drawing bundled, no vendor colour invented); it takes the foreground ink like Grok and Cursor.
   opencode: { kind: 'ink' },
 };
@@ -110,6 +112,8 @@ export const BRAND_ICONS: Record<BrandIconId, BrandIconDef> = {
   // IDX-1183: OpenCode's own mark is not bundled (no licence checked), so it shows the neutral monogram (a plain letter O, drawn here). The old frame read as a plain square.
   opencode: { id: 'opencode', label: 'OpenCode', viewBox: box, mono: true, source: 'idx', paths: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 3.2a5.8 5.8 0 1 1 0 11.6 5.8 5.8 0 0 1 0-11.6z'] },
   openai: { id: 'openai', label: 'OpenAI', viewBox: box, mono: true, source: 'lobehub', paths: ['M9.205 8.658v-2.26c0-.19.072-.333.238-.428l4.543-2.616c.619-.357 1.356-.523 2.117-.523 2.854 0 4.662 2.212 4.662 4.566 0 .167 0 .357-.024.547l-4.71-2.759a.797.797 0 00-.856 0l-5.97 3.473zm10.609 8.8V12.06c0-.333-.143-.57-.429-.737l-5.97-3.473 1.95-1.118a.433.433 0 01.476 0l4.543 2.617c1.309.76 2.189 2.378 2.189 3.948 0 1.808-1.07 3.473-2.76 4.163zM7.802 12.703l-1.95-1.142c-.167-.095-.239-.238-.239-.428V5.899c0-2.545 1.95-4.472 4.591-4.472 1 0 1.927.333 2.712.928L8.23 5.067c-.285.166-.428.404-.428.737v6.898zM12 15.128l-2.795-1.57v-3.33L12 8.658l2.795 1.57v3.33L12 15.128zm1.796 7.23c-1 0-1.927-.332-2.712-.927l4.686-2.712c.285-.166.428-.404.428-.737v-6.898l1.974 1.142c.167.095.238.238.238.428v5.233c0 2.545-1.974 4.472-4.614 4.472zm-5.637-5.303l-4.544-2.617c-1.308-.761-2.188-2.378-2.188-3.948A4.482 4.482 0 014.21 6.327v5.423c0 .333.143.571.428.738l5.947 3.449-1.95 1.118a.432.432 0 01-.476 0zm-.262 3.9c-2.688 0-4.662-2.021-4.662-4.519 0-.19.024-.38.047-.57l4.686 2.71c.286.167.571.167.856 0l5.97-3.448v2.26c0 .19-.07.333-.237.428l-4.543 2.616c-.619.357-1.356.523-2.117.523zm5.899 2.83a5.947 5.947 0 005.827-4.756C22.287 18.339 24 15.84 24 13.296c0-1.665-.713-3.282-1.998-4.448.119-.5.19-.999.19-1.498 0-3.401-2.759-5.947-5.946-5.947-.642 0-1.26.095-1.88.31A5.962 5.962 0 0010.205 0a5.947 5.947 0 00-5.827 4.757C1.713 5.447 0 7.945 0 10.49c0 1.666.713 3.283 1.998 4.448-.119.5-.19 1-.19 1.499 0 3.401 2.759 5.946 5.946 5.946.642 0 1.26-.095 1.88-.309a5.96 5.96 0 004.162 1.713z'] },
+  // IDX-1167: Codex wears the OpenAI mark (the bundled LobeHub drawing); no separate Codex drawing and no vendor colour is invented.
+  codex: { id: 'codex', label: 'Codex', viewBox: box, mono: true, source: 'lobehub', paths: ['M9.205 8.658v-2.26c0-.19.072-.333.238-.428l4.543-2.616c.619-.357 1.356-.523 2.117-.523 2.854 0 4.662 2.212 4.662 4.566 0 .167 0 .357-.024.547l-4.71-2.759a.797.797 0 00-.856 0l-5.97 3.473zm10.609 8.8V12.06c0-.333-.143-.57-.429-.737l-5.97-3.473 1.95-1.118a.433.433 0 01.476 0l4.543 2.617c1.309.76 2.189 2.378 2.189 3.948 0 1.808-1.07 3.473-2.76 4.163zM7.802 12.703l-1.95-1.142c-.167-.095-.239-.238-.239-.428V5.899c0-2.545 1.95-4.472 4.591-4.472 1 0 1.927.333 2.712.928L8.23 5.067c-.285.166-.428.404-.428.737v6.898zM12 15.128l-2.795-1.57v-3.33L12 8.658l2.795 1.57v3.33L12 15.128zm1.796 7.23c-1 0-1.927-.332-2.712-.927l4.686-2.712c.285-.166.428-.404.428-.737v-6.898l1.974 1.142c.167.095.238.238.238.428v5.233c0 2.545-1.974 4.472-4.614 4.472zm-5.637-5.303l-4.544-2.617c-1.308-.761-2.188-2.378-2.188-3.948A4.482 4.482 0 014.21 6.327v5.423c0 .333.143.571.428.738l5.947 3.449-1.95 1.118a.432.432 0 01-.476 0zm-.262 3.9c-2.688 0-4.662-2.021-4.662-4.519 0-.19.024-.38.047-.57l4.686 2.71c.286.167.571.167.856 0l5.97-3.448v2.26c0 .19-.07.333-.237.428l-4.543 2.616c-.619.357-1.356.523-2.117.523zm5.899 2.83a5.947 5.947 0 005.827-4.756C22.287 18.339 24 15.84 24 13.296c0-1.665-.713-3.282-1.998-4.448.119-.5.19-.999.19-1.498 0-3.401-2.759-5.947-5.946-5.947-.642 0-1.26.095-1.88.31A5.962 5.962 0 0010.205 0a5.947 5.947 0 00-5.827 4.757C1.713 5.447 0 7.945 0 10.49c0 1.666.713 3.283 1.998 4.448-.119.5-.19 1-.19 1.499 0 3.401 2.759 5.946 5.946 5.946.642 0 1.26-.095 1.88-.309a5.96 5.96 0 004.162 1.713z'] },
   'api-key': { id: 'api-key', label: 'API key', viewBox: box, mono: true, source: 'idx', paths: ['M14.5 9.5a3 3 0 1 0-2.83 3l-.67.67V15h-2v2h-2v2h3.5v-2.5l2.17-2.17A3 3 0 0 0 14.5 9.5zm0-1.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z'] },
   subscription: { id: 'subscription', label: 'Subscription', viewBox: box, mono: true, source: 'idx', paths: ['M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7zm2 .5h12V9H6V7.5z'] },
   mcp: { id: 'mcp', label: 'MCP server', viewBox: box, mono: true, source: 'idx', paths: ['M8 9a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zm8 11a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM9.2 8.1l6.2 7.1-1.3 1.1-6.2-7.1z'] },
@@ -117,7 +121,7 @@ export const BRAND_ICONS: Record<BrandIconId, BrandIconDef> = {
   browser: { id: 'browser', label: 'Browser', viewBox: box, mono: true, source: 'idx', paths: ['M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm0 3.2V7h16v1.2H4zM6.2 6.2a.8.8 0 1 0 0 1.6.8.8 0 0 0 0-1.6zm2.4 0a.8.8 0 1 0 0 1.6.8.8 0 0 0 0-1.6z'] },
 };
 
-const AGENTS = new Set<string>(['claude', 'gemini', 'antigravity', 'grok', 'cursor', 'kimi', 'opencode', 'dsh']);
+const AGENTS = new Set<string>(['claude', 'codex', 'gemini', 'antigravity', 'grok', 'cursor', 'kimi', 'opencode', 'dsh']);
 
 /** The company mark for a CLI id. Null when the id is not one of the five CLIs. */
 export function brandIconForAgent(agent: string | null | undefined): BrandIconId | null {
@@ -134,6 +138,7 @@ export function brandIconForAccountKind(kind: string | undefined): BrandIconId |
   if (kind.startsWith('grok')) return 'grok';
   if (kind.startsWith('cursor')) return 'cursor';
   if (kind.startsWith('kimi')) return 'kimi';
+  if (kind.startsWith('codex')) return 'codex';
   if (kind.startsWith('opencode')) return 'opencode';
   if (kind.startsWith('dsh')) return 'dsh';
   return null;

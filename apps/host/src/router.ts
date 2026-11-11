@@ -2,7 +2,7 @@ import type { IntelService } from './intel/intel-service.js';
 import { emptyActivity } from './usage/usage-activity.js';
 import type { RulesService } from './rules/rules-service.js';
 import type { LayeredDefaultsService } from './rules/layered-defaults-service.js';
-import { ACCOUNTS, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, DSH_CLI, finishedLab, HOST_BIND_ADDRESS, PHONE_REMOTE, PROTOCOL_VERSION, SEARCH, UNITS } from '@idx/protocol/config';
+import { ACCOUNTS, CODEX_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, DSH_CLI, finishedLab, HOST_BIND_ADDRESS, PHONE_REMOTE, PROTOCOL_VERSION, SEARCH, UNITS } from '@idx/protocol/config';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
@@ -13,6 +13,7 @@ import type { GeminiCliService } from './gemini/gemini-cli-service.js';
 import type { GrokCliService } from './grok/grok-cli-service.js';
 import type { CursorCliService } from './cursor/cursor-cli-service.js';
 import type { KimiCliService } from './kimi/kimi-cli-service.js';
+import type { CodexCliService } from './codex/codex-cli-service.js';
 import type { OpenCodeCliService } from './opencode/opencode-cli-service.js';
 import { openCodeConfigPath, readCustomProviders, saveCustomProvider } from '@idx/adapter-opencode';
 import type { DshCliService } from './dsh/dsh-cli-service.js';
@@ -88,6 +89,8 @@ export interface HostServices {
   cursorCli?: CursorCliService | undefined;
   /** IDX-969 (optional so older test wiring keeps compiling; startHost always passes it). */
   kimiCli?: KimiCliService | undefined;
+  /** IDX-1167 (optional like the others). */
+  codexCli?: CodexCliService | undefined;
   /** IDX-970 (optional so older test wiring keeps compiling; startHost always passes it). */
   opencodeCli?: OpenCodeCliService | undefined;
   /** IDX-971 (optional like the others). */
@@ -686,6 +689,7 @@ export function registerCoreHandlers(
     if (has('grokPath')) s.grokCli.invalidate();
     if (has('cursorPath')) s.cursorCli?.invalidate();
     if (has('kimiPath')) s.kimiCli?.invalidate();
+    if (has('codexPath')) s.codexCli?.invalidate();
     if (has('kimiEnabled')) s.profiles.syncKimi(true);
     if (has('opencodePath')) s.opencodeCli?.invalidate();
     if (has('opencodeEnabled')) s.profiles.syncOpenCode(true);
@@ -716,6 +720,13 @@ export function registerCoreHandlers(
     // IDX-458: the built-in Grok account; only the presence of a saved login or XAI_API_KEY is looked at, never its content.
     const profileEnv = await s.profiles.resolveEnv(ACCOUNTS.defaultIds.grok).catch(() => ({}));
     return s.grokCli.check({ ignoreSetting: p.ignoreSetting, profileEnv });
+  });
+  server.handle('codex.check', async (p) => {
+    // IDX-1167: the built-in Codex account unless asked. `--version` and `codex login status` only: never a login.
+    const id = p.profileId ?? ACCOUNTS.defaultIds.codex;
+    const profileEnv = id ? await s.profiles.resolveEnv(id).catch(() => ({})) : {};
+    if (!s.codexCli) return { found: false, tried: [], error: CODEX_CLI.notFoundMessage };
+    return s.codexCli.check({ ignoreSetting: p.ignoreSetting, profileEnv });
   });
   server.handle('kimi.check', async (p) => {
     // IDX-969: the built-in Kimi account unless asked. `--version` and a presence check only: never a login.

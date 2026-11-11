@@ -44,6 +44,8 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   geminiPath: set('profiles', 'Gemini', 'Gemini CLI path', 'Where the gemini command is. Automatic finds it.'),
   grokPath: set('profiles', 'Grok', 'Grok path', 'Where the grok command is. Automatic finds it.'),
   cursorPath: set('profiles', 'Cursor', 'Cursor path', 'Where cursor-agent is. Automatic finds it.'),
+  codexPath: set('profiles', 'Codex', 'Codex path', 'Where the codex command is. Automatic finds it.'),
+  codexEnabled: set('profiles', 'Codex', 'Offer Codex in the CLI picker', 'On when a signed-in Codex is found.'),
   kimiPath: set('profiles', 'More CLIs', 'Kimi path', 'Where the kimi command is. Automatic finds it.'),
   opencodePath: set('profiles', 'More CLIs', 'OpenCode path', 'Where the opencode command is. Automatic finds it.'),
   dshPath: adv('profiles', 'More CLIs', 'DeepSeek Harness path', 'Where the dsh command is. Automatic finds it.'),
