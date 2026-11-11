@@ -428,6 +428,8 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
         if (method === 'session.answerPermission') {
           const a = g.params as { permissionId?: unknown; decision?: unknown };
           if (typeof a.permissionId === 'string' && typeof a.decision === 'string') deps.onAnswer?.(a.permissionId, a.decision);
+          // IDX-1183: the transcript's decision line says it came from the phone (set here, from the socket, never taken from what the phone sends).
+          g.params = { ...(g.params as object), via: 'phone' };
         }
         {
           const a = g.params as { id?: unknown; sessionId?: unknown } | null;

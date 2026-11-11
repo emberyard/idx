@@ -459,7 +459,14 @@ export function registerCoreHandlers(
   server.handle('pr.create', (p) => prSvc().create(p));
   server.handle('pr.checks', (p) => prSvc().checks(p.sessionId));
   server.handle('pr.failureReport', (p) => prSvc().failureReport(p.sessionId));
-  server.handle('pr.sendFailure', (p) => prSvc().sendFailure(p.sessionId, p.confirmThird === true));
+  // IDX-1183 UX-48: the review comments waiting to be sent go in the same message as the failing checks (one send, not two).
+  server.handle('pr.sendFailure', async (p) => {
+    const ids = p.withComments ?? [];
+    const extra = ids.length > 0 ? s.sessions.review.draftsText(p.sessionId, ids) : undefined;
+    const sent = await prSvc().sendFailure(p.sessionId, p.confirmThird === true, extra);
+    if (ids.length > 0) s.sessions.review.markDraftsSent(p.sessionId, ids, sent.messageId);
+    return sent;
+  });
   server.handle('pr.rerunFailed', async (p) => { await prSvc().rerunFailed(p.sessionId); return {}; });
   server.handle('pr.shipHold', (p) => { prSvc().shipHold(p.sessionId, p.on); return {}; });
   // IDX-236: Background agents (Labs). Off answers an empty list and runs nothing.
@@ -589,7 +596,7 @@ export function registerCoreHandlers(
     return ok;
   });
   server.handle('session.jobTail', (p) => s.sessions.jobTail(p.id, p.taskId));
-  server.handle('session.answerPermission', (p) => s.sessions.answerPermission(p.id, p.permissionId, p.decision, { message: p.message, answers: p.answers, mode: p.mode, elicitation: p.elicitation }));
+  server.handle('session.answerPermission', (p) => s.sessions.answerPermission(p.id, p.permissionId, p.decision, { message: p.message, answers: p.answers, mode: p.mode, elicitation: p.elicitation, via: p.via ?? 'mac' }));
   server.handle('session.setModel', (p) => s.sessions.setModel(p.id, p.model));
   server.handle('session.setMode', (p) => s.sessions.setMode(p.id, p.mode));
   server.handle('session.rename', (p) => s.sessions.rename(p.id, p.title));

@@ -575,6 +575,15 @@ describe('failure report, send, re-run and the hold', () => {
     expect(e.store.get(e.sid)!.fixSentAt).not.toBeNull();
   });
 
+  it('IDX-1183 UX-48: review comments given with the send ride in the same one message, after the failure report', async () => {
+    e = await makeShipEnv();
+    await failing();
+    await e.pr.sendFailure(e.sid, false, 'Review comments:\n- src/a.ts:3 rename this');
+    expect(e.sent).toHaveLength(1);
+    const report = (await e.pr.failureReport(e.sid)).text;
+    expect(e.sent[0]!.text).toBe(`${report}\n\nReview comments:\n- src/a.ts:3 rename this`);
+  });
+
   it('the 3rd send for the same PR needs the owner\'s confirmation; a refused 3rd sends nothing and changes nothing', async () => {
     e = await makeShipEnv();
     await failing();

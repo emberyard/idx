@@ -178,7 +178,8 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
         </div>
       ) : state === 'sent' ? (
         <p data-testid="approval-sent" role="status" className="mt-3 text-right text-sm text-muted-foreground">{sentWord(flow.decision, resuming)}</p>
-      ) : (
+      ) : reason ? null : (
+        // While the note box is open it carries the one Deny (Enter) and Close (Esc): a second Deny above it would send without the note.
         <div data-answer-row className="mt-3 flex w-full min-w-0 items-center gap-2">
         <div data-permission-actions data-testid="approval-actions" className="flex min-w-0 shrink-0 items-center justify-end gap-2">
           {state === 'confirm' ? (

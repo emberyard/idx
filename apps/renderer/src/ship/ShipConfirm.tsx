@@ -40,12 +40,18 @@ export interface ShipConfirmProps {
   notNowLabel?: string;
   /** The confirm sits inside a sheet that is already a card: it is the sheet's own footer, with no card of its own (ticket 1183 R2-34). */
   nested?: boolean;
+  /**
+   * The sheet this sits in already shows everything the second press would (the repository, the exact commands) and its button names the action, so a Medium
+   * action is one press here. A High action keeps Review and the hold. Never set for a confirm that is not inside such a sheet.
+   */
+  sheetConfirms?: boolean;
   /** Turns an error into the words shown under the row. */
   describeError?: (e: unknown) => string;
 }
 
 export function ShipConfirm(p: ShipConfirmProps) {
-  const { tier, decision } = confirmFor(p.action, p.ctx);
+  const { tier: asked, decision } = confirmFor(p.action, p.ctx);
+  const tier = p.sheetConfirms && asked === 'medium' ? 'low' : asked;
   const flow = useTierFlow(tier, async () => { await p.onConfirm(); p.onDone?.(); }, p.describeError);
   const armed = useArmed(p.id);
   const ref = useRef<HTMLElement>(null);

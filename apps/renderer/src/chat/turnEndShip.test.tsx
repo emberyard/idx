@@ -392,3 +392,24 @@ describe('IDX-1183 UXC: Accept stages and a partial commit says which files it t
     expect(screen.getAllByTestId('card-file-committed')).toHaveLength(3);
   });
 });
+
+describe('IDX-1183 UXC: one send for everything waiting, and a fix that is still running says so', () => {
+  const failing = { 'git.status': () => gitPushed, 'pr.checks': () => ({ pr: prOpen('failing'), checks: nine(['build']) }) };
+  const draft = { id: 'c1', path: 'src/a.ts', side: 'new' as const, line: 3, endLine: 3, lineText: ['x'], text: 'rename this', state: 'draft' as const, at: 1 };
+  it('UX-48: a review comment waiting and the failing checks go in ONE send, and the button says so', async () => {
+    const send = vi.fn(() => ({ messageId: 'u9' }));
+    const { user, client } = mount({ ...failing, 'pr.sendFailure': send, 'review.get': () => review({ comments: [draft] }) });
+    const btn = await screen.findByTestId('ship-action-send-failure');
+    await waitFor(() => expect(btn).toHaveTextContent('Send to agent (failure + 1 comment)'));
+    await user.click(btn);
+    expect(calls(client, 'pr.sendFailure')).toEqual([{ sessionId: 's1', withComments: ['c1'] }]);
+    expect(calls(client, 'review.sendComments')).toHaveLength(0);
+  });
+  it('R2-43: while the fix from the last send is still running the button says "Fix running…" (a send is still allowed by the same rules)', async () => {
+    const send = vi.fn(() => ({ messageId: 'u9' }));
+    const { user } = mount({ ...failing, 'pr.sendFailure': send, 'review.get': () => review() });
+    await user.click(await screen.findByTestId('ship-action-send-failure'));
+    await waitFor(() => expect(screen.getByTestId('ship-action-send-failure')).toHaveTextContent('Fix running…'));
+    expect(screen.getByTestId('ship-action-send-failure')).not.toBeDisabled();
+  });
+});

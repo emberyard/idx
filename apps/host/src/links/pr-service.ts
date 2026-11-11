@@ -401,7 +401,7 @@ export class PrService {
   }
 
   /** Sends the report to the agent as one queued message (the owner pressed). From the 3rd send for one PR the owner confirms first. */
-  async sendFailure(sessionId: string, confirmThird: boolean): Promise<{ messageId: string }> {
+  async sendFailure(sessionId: string, confirmThird: boolean, alsoText?: string): Promise<{ messageId: string }> {
     const report = await this.failureReport(sessionId);
     if (report.failing === 0) throw conflict(SHIP_HOST.copy.noFailing);
     const row = this.d.store.get(sessionId);
@@ -412,7 +412,7 @@ export class PrService {
     // The guard goes on BEFORE the message: a fast push from the fix turn must already be held.
     this.d.store.set(sessionId, { shipHold: true, fixSends: sendNumber, fixSentAt: this.d.now() });
     try {
-      return await this.d.host.send(sessionId, { text: report.text, delivery: 'queue' });
+      return await this.d.host.send(sessionId, { text: alsoText ? `${report.text}\n\n${alsoText}` : report.text, delivery: 'queue' });
     } catch (e) {
       this.d.store.set(sessionId, { shipHold: row?.shipHold === true, fixSends: row?.fixSends ?? 0, fixSentAt: row?.fixSentAt ?? null });
       throw e;

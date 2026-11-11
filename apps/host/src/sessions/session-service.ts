@@ -1,3 +1,4 @@
+import { APPROVAL_CARD } from '@idx/protocol/config-approval-card';
 import { channelFor } from '@idx/protocol/working-rules';
 import { START_FAILURE } from '@idx/protocol/config-start-failure';
 import { ChatLabeler } from './chat-labeler.js';
@@ -391,6 +392,8 @@ export interface AnswerExtra {
   mode?: PermissionMode | undefined;
   /** IDX-234: the reply to an MCP elicitation. */
   elicitation?: ElicitationAnswer | undefined;
+  /** IDX-1183: a person answered (from this Mac or the phone): the transcript gets a quiet line saying who decided what and when. Absent for an answer the app made itself (Bypass, away). */
+  via?: 'mac' | 'phone' | undefined;
 }
 
 /** IDX-653: real activity in a chat: a message you sent or a reply, with text. Tool steps, results, system rows and usage lines are not. */
@@ -1745,7 +1748,25 @@ export class SessionService {
     // The driver normally echoes `permissionResolved`; resolve here too in case it does not.
     const resolved = this.onPermissionResolved(id, permissionId, decision);
     if (!resolved) throw notFound('permission', permissionId);
+    if (extra.via) this.noteDecision(id, permission, decision, extra.via);
     return resolved;
+  }
+
+  /**
+   * IDX-1183: every answer a person gave is written into the transcript as a quiet line: who decided, what, when, and from where. It is a stored message, so it survives a reload.
+   * Best effort: a failure to write the line never fails the answer.
+   */
+  private noteDecision(id: string, permission: Permission, decision: PermissionDecision, via: 'mac' | 'phone'): void {
+    try {
+      const ts = this.deps.now();
+      const what = (permission.tool === 'Bash' && typeof (permission.input as { command?: unknown } | null)?.command === 'string' ? (permission.input as { command: string }).command : permission.title ?? permission.tool).split('\n')[0]!.slice(0, APPROVAL_CARD.decisionWhatChars);
+      const verb = decision === 'deny' ? 'Denied' : decision === 'always' ? 'Always allowed' : 'Allowed';
+      const message: Message = {
+        id: `decision:${permission.id}`, sessionId: id, role: 'system', ts,
+        parts: [{ type: 'notice', kind: 'info', title: `${verb} by you from ${via === 'phone' ? 'your phone' : 'your Mac'}: ${what}`, detail: new Date(ts).toISOString(), tone: 'info' }],
+      };
+      this.emit(id, { type: 'message', message: this.store.upsertMessage(message) });
+    } catch (e) { this.deps.log(`session ${id}: decision line failed: ${(e as Error).message}`); }
   }
 
   /**
