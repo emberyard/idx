@@ -77,6 +77,7 @@ describe('whose turn it is: sidebar (IDX-502)', () => {
     for (const gone of [TURN.flag.label, TURN.flag.clear, TURN.flag.handled]) {
       expect(screen.queryByRole('menuitem', { name: gone }), gone).toBeNull();
     }
+    fireEvent.click(screen.getByRole('menuitem', { name: 'More' }));
     expect(screen.getByRole('menuitem', { name: 'Put away' })).toBeInTheDocument();
   });
 });

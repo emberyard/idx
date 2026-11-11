@@ -6,7 +6,7 @@ import { REVIEW } from '@idx/protocol/config-review';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import type { Session } from '@idx/protocol/schemas';
-import { Button, Chevron, Loader, Meter, Row, T } from './kit';
+import { Button, Chevron, Loader, Meter, Press, Row, T } from './kit';
 import { useApp, type Place } from './store';
 import { CHROME_SCALE, HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from './theme';
 
@@ -48,25 +48,21 @@ export function placeTitle(place: Place, sessions: Readonly<Record<string, Sessi
 }
 
 /**
- * Compact nav bar: the previous screen on the left, the title centered, an action on the right.
- * so a long chat name gets the whole width. The subtitle (project · state) sits under it at footnote size.
+ * Compact nav bar: a chevron with no word (a long back label was truncating the title), the title on two lines, an action on the right.
+ * The subtitle (project · state) sits under it at footnote size.
  */
 export function Bar({ title, subtitle, onBack, backLabel, action }: { title: string; subtitle?: string | undefined; onBack?: (() => void) | undefined; backLabel?: string; action?: ReactNode }) {
   const { c } = useTheme();
-  const history = useApp((x) => x.history);
-  const sessions = useApp((x) => x.sessions);
-  const projects = useApp((x) => x.projects);
-  const prev = history?.[history.length - 1];
-  const from = backLabel ?? (prev ? placeTitle(prev, sessions, projects) : A.back);
   return (
     <View>
       <View style={[s.bar, { borderBottomColor: c.separator }]}>
         {onBack ? (
-          <Button variant="ghost" label={from} accessibilityLabel={`${A.back}, ${from}`} onPress={onBack} testID="bar-back" style={s.back} labelStyle={s.backWord}
-            icon={<Chevron color={c.foreground} size={SPACE.lg + SPACE.xs} />} />
+          <Press onPress={onBack} testID="bar-back" label={backLabel ?? A.back} style={s.back}>
+            <Chevron color={c.foreground} dir="left" size={SPACE.lg + SPACE.xs} />
+          </Press>
         ) : <View style={s.barSide} />}
         <View style={s.barTitle}>
-          <T style={[TYPE.headline, { color: c['foreground-strong'] }]} numberOfLines={1} accessibilityRole="header" maxFontSizeMultiplier={CHROME_SCALE}>{title}</T>
+          <T style={[TYPE.headline, { color: c['foreground-strong'] }]} numberOfLines={2} accessibilityRole="header" maxFontSizeMultiplier={CHROME_SCALE}>{title}</T>
           {subtitle ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{subtitle}</T> : null}
         </View>
         <View style={s.barSide}>{action}</View>
@@ -192,10 +188,10 @@ export const s = StyleSheet.create({
   bold: SEMIBOLD,
   pressed: { opacity: 0.6 },
   bar: { flexDirection: 'row', alignItems: 'center', minHeight: HIT + SPACE.xs, paddingHorizontal: SPACE.sm, paddingVertical: SPACE.xs, borderBottomWidth: HAIRLINE },
-  /** The Back button: a ghost Button, left-aligned, with the chevron and the previous screen's name. */
-  back: { width: 96, flexShrink: 1, justifyContent: 'flex-start', paddingHorizontal: 0, gap: SPACE.xs / 2, backgroundColor: 'transparent' },
+  /** The Back chevron: 44 pt, no word, so the title keeps the width. */
+  back: { minWidth: 44, minHeight: 44, justifyContent: 'center', alignItems: 'flex-start', paddingHorizontal: SPACE.xs },
   backWord: { fontWeight: '400', flexShrink: 1 },
-  barSide: { width: 96, alignItems: 'flex-end', justifyContent: 'center' },
+  barSide: { minWidth: 44, alignItems: 'flex-end', justifyContent: 'center' },
   barTitle: { flex: 1, alignItems: 'center', justifyContent: 'center', minWidth: 0 },
   largeHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACE.lg, paddingTop: SPACE.sm, paddingBottom: SPACE.xs, gap: SPACE.sm, minHeight: HIT + SPACE.md },
   largeCompact: { minHeight: HIT, paddingTop: 0, borderBottomWidth: HAIRLINE },

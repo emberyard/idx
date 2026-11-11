@@ -1,4 +1,4 @@
-import { CHAT_LIST, NEEDS_YOU, SIDEBAR_NAV } from '#config';
+import { CHAT_LIST, LISTS, NEEDS_YOU, SIDEBAR_NAV } from '#config';
 import { ChevronRight, Pin } from 'lucide-react';
 import { type DragEvent, type KeyboardEvent, type MouseEvent, useMemo, useRef, useState } from 'react';
 import type { Project } from '../host/rpc';
@@ -11,6 +11,7 @@ import { isContextMenuKey } from '../lib/dom';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { projectLabel, projectChats, projectSummary, selectActiveSessionId } from '../store/selectors';
 import { IconButton, Row, StatusGlyph, Tooltip, Truncate } from '../ui';
+import { VirtualList } from '../ui/VirtualList';
 import { modeForProject } from '../store/modes';
 import { usePrefs } from '../theme/prefs';
 import { Age, ModeBadge } from './marks';
@@ -143,7 +144,7 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
           title={projectLabel(project)}
           leading={<span className="flex transition-quick group-hover/proj:opacity-0 group-focus-within/proj:opacity-0"><PlaceIcon project={project} className="size-icon" /></span>}
           meta={
-            <span className="grid">
+            <span className="hidden group-hover:grid group-focus-within:grid group-data-[menu-open]:grid">
               {/* ticket 1183 (R2-06, 1.9, 1.15): one mark for a project's state (a glyph, never a count: the Inbox row counts); its age shows only on hover. */}
               <span data-row-trail className="col-start-1 row-start-1 flex shrink-0 items-center justify-end gap-1.5 text-xs transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
                 <ProjectMarks project={project} />
@@ -185,7 +186,14 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
       </div>
       {expanded ? (
         <div ref={listRef} className={PROJECT_CHATS_NESTED}>
-          {shown.map(({ x, group }) => (
+          {shown.length > LISTS.virtualizeOver ? (
+            <VirtualList items={shown} rowPx={NEEDS_YOU.rowPx.one} label={projectLabel(project)} virtualizeOver={LISTS.virtualizeOver} className="max-h-80"
+              getKey={(item) => item.x.id}
+              renderRow={({ x, group }) => (
+                <SessionRow session={x} now={now} nested active={active && activeSession === x.id} reorder={group}
+                  onSelect={() => void actions.openChat(project.id, x.id)} />
+              )} />
+          ) : shown.map(({ x, group }) => (
             <SessionRow key={x.id} session={x} now={now} nested active={active && activeSession === x.id} reorder={group}
               onSelect={() => void actions.openChat(project.id, x.id)} />
           ))}
@@ -202,10 +210,9 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
 }
 
 /** ticket 76: opens the chat browser for this project (or for quick chats when `projectId` is null). */
-export function ShowAllChats({ projectId, total, nested = false }: { projectId: string | null; total: number; nested?: boolean }) {
-  const actions = useActions();
+export function ShowAllChats({ projectId, total, nested = false, onExpand }: { projectId: string | null; total: number; nested?: boolean; onExpand: () => void }) {
   return (
     <Row variant="list" size="sm" className={nested ? ROW_NESTED : undefined} title={CHAT_LIST.copy.viewAll(total)} leading={<span aria-hidden />}
-      onClick={() => actions.openBrowser({ kind: 'chats', projectId })} controlProps={{ 'data-show-all-chats': projectId ?? 'quick' }} />
+      onClick={onExpand} controlProps={{ 'data-show-all-chats': projectId ?? 'quick' }} />
   );
 }

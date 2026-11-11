@@ -68,7 +68,7 @@ export function ArchivedTabView({ data }: { data: ReturnType<typeof useArchive> 
       <section aria-label="Archive" data-archive-page
         className="flex h-full w-full min-h-0 flex-col gap-3 p-3">
         {empty ? null : <><div className="flex flex-wrap items-center gap-2">
-          <SearchField size="sm" label="Search the archive" placeholder="Search the archive" value={query} onValueChange={setQuery} autoFocus className="min-w-0 flex-1" />
+          <SearchField size="sm" label="Search the archive" placeholder="Search the archive" value={query} onValueChange={setQuery} className="min-w-0 flex-1" />
           {shown.length > 0 ? (
             <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <Check checked={allShownPicked} aria-label="Select all shown"
@@ -159,6 +159,7 @@ function DeleteProjectDialog({ project, onCancel, onConfirm }: { project: Projec
   const name = project ? projectLabel(project) : '';
   const sandbox = isSandbox(project ?? undefined);
   const D = DANGER_DIALOGS.archiveDelete;
+  // The path and what stays (the folder, the chats) are the danger copy. A shorter line hid both.
   const description = !project ? '' : sandbox ? D.deleteLost(project.path) : D.removeLost(project.path);
   return (
     <Dialog open={project !== null} onOpenChange={(o) => { if (!o) onCancel(); }} severity="danger" title={sandbox ? D.deleteTitle(name) : D.removeTitle(name)}

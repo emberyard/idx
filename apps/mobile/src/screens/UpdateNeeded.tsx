@@ -12,14 +12,15 @@ export type UpdateKind = 'macPairing' | 'macOld' | 'appOld';
 export function updateCopy(kind: UpdateKind, hostVersion: string | null, minVersion: string): { title: string; body: string } {
   const C = PHONE_COMPAT.copy;
   if (kind === 'macPairing') return { title: C.macPairing.title, body: C.macPairing.body(minVersion) };
-  if (kind === 'macOld') return { title: C.macOld.title, body: C.macOld.body(hostVersion) };
-  return { title: C.appOld.title, body: C.appOld.body(hostVersion) };
+  // IDX-1185 PH-32: the Mac is the side that is old. Name IDX, and say which version this iPhone needs.
+  if (kind === 'macOld') return { title: 'Update IDX on your Mac', body: `This iPhone needs IDX ${minVersion} or later on the Mac` };
+  return { title: C.appOld.title, body: C.appOld.body(hostVersion).replaceAll('IDX Remote', 'IDX') };
 }
 
 /** Opens the Mac's own web phone app in Safari: it is served by the Mac, so it always matches the Mac. */
 export const openInSafari = (origin: string): Promise<unknown> => Linking.openURL(`${origin}/`);
 
-export function UpdateNeededScreen({ kind, hostVersion, minVersion, origin, onTryAgain }: { kind: UpdateKind; hostVersion: string | null; minVersion: string; origin: string; onTryAgain: () => void }) {
+export function UpdateNeededScreen({ kind, hostVersion, minVersion, origin, onTryAgain, onReadOnly }: { kind: UpdateKind; hostVersion: string | null; minVersion: string; origin: string; onTryAgain: () => void; onReadOnly?: () => void }) {
   const { c } = useTheme();
   const C = PHONE_COMPAT.copy;
   const { title, body } = updateCopy(kind, hostVersion, minVersion);
@@ -41,6 +42,7 @@ export function UpdateNeededScreen({ kind, hostVersion, minVersion, origin, onTr
               ? <Button size="big" variant="primary" label={C.openTestFlight} onPress={() => void Linking.openURL(PHONE_COMPAT.testflightUrl)} testID="update-testflight" />
               : <Button size="big" variant="primary" label={C.tryAgain} onPress={onTryAgain} testID="update-retry" />}
             <Button variant="ghost" label={C.useInSafari} onPress={() => void openInSafari(origin)} testID="update-safari" />
+            {kind === 'macOld' && onReadOnly ? <Button variant="ghost" label="Browse read-only" onPress={onReadOnly} testID="update-readonly" /> : null}
           </View>
         </View>
       </ScrollView>

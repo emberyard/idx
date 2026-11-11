@@ -49,6 +49,7 @@ describe('ticket 298 reordering', () => {
     expect(rows('chats:p1:recent')).toEqual(['a', 'b', 'c']);
     const row = document.querySelector('[data-chat-row="c"]') as HTMLElement;
     fireEvent.click(within(row).getByRole('button', { name: 'Chat actions' }));
+    await user.click(screen.getByRole('menuitem', { name: 'More' }));
     await user.click(screen.getByRole('menuitem', { name: /^Move to top/ }));
     expect(rows('chats:p1:recent')).toEqual(['c', 'a', 'b']);
     expect(store.getState().nav.order.chats.p1).toEqual(['c']);
@@ -57,9 +58,10 @@ describe('ticket 298 reordering', () => {
 
   // ticket 632: was "disabled" (ticket 473); the first row simply has no Move to top / Move up.
   it('the first row cannot move up or to the top: those menu items are left out', async () => {
-    renderWithIdx(<Sidebar />, { state: state() });
+    const { user } = renderWithIdx(<Sidebar />, { state: state() });
     const row = document.querySelector('[data-chat-row="a"]') as HTMLElement;
     fireEvent.click(within(row).getByRole('button', { name: 'Chat actions' }));
+    await user.click(screen.getByRole('menuitem', { name: 'More' }));
     expect(screen.queryByRole('menuitem', { name: /^Move to top/ })).toBeNull();
     expect(screen.queryByRole('menuitem', { name: /^Move up/ })).toBeNull();
     expect(screen.getByRole('menuitem', { name: /^Move down/ })).not.toHaveAttribute('aria-disabled', 'true');

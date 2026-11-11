@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { inboxV2Of, phoneShip, riskKind, searchLocal, swipeApprovable } from '@idx/phone-core';
+import { APPROVAL_TEST_IDS, inboxV2Of, lowRiskBatch, phoneShip, riskKind, searchLocal, swipeApprovable } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
@@ -10,7 +10,7 @@ import { usePhone } from '../store';
 import { MessageView, resultsOf } from '../parts/Message';
 import { filesLine } from '../parts/ResultCard';
 import { MacCard, clock } from '../parts/MacCard';
-import { ToolActions } from '../parts/Approve';
+import { pressPendingAllowAll, riskFor, ToolActions } from '../parts/Approve';
 import { NeedsCard, byUrgency } from '../parts/NeedsCard';
 import { Icon } from '../parts/icons';
 import { PrChip } from '../parts/PrChip';
@@ -150,6 +150,19 @@ export function Home() {
   // IDX-1180: every waiting request, most urgent first (serious, medium, question, low), each with its own buttons.
   const waiting = usePhone((s) => s.waiting);
   const needs = useMemo(() => byUrgency(inbox.needsYou, waiting), [inbox.needsYou, waiting]);
+  const lowBatch = useMemo(() => needs.flatMap((row) => {
+    const p = waiting[row.session.id];
+    if (!p || riskFor(p) !== 'low' || !swipeApprovable(p)) return [];
+    return [{ requestId: p.id, sessionId: row.session.id, risk: 'low' as const, title: p.title ?? p.displayName ?? p.tool }];
+  }), [needs, waiting]);
+  const allowAll = lowBatch.length > 0 && online ? (
+    <Button variant="quiet" data-testid={APPROVAL_TEST_IDS.allowAll} onClick={() => {
+      pressPendingAllowAll(lowRiskBatch(lowBatch).map((item) => {
+        const title = lowBatch.find((row) => row.requestId === item.requestId)?.title;
+        return title ? { ...item, title } : item;
+      }));
+    }}>{`Allow all low risk (${lowBatch.length})`}</Button>
+  ) : null;
   const nothingYet = loadedAt === null;
   const listsFailed = usePhone((s) => s.loadFailed);
   const projectName = (p: { name: string; quick?: boolean | undefined } | undefined): string | null => (p && !p.quick ? p.name : null);
@@ -167,29 +180,28 @@ export function Home() {
       <header className="large-bar">
         <div className="large-titles">
           <h1>{W.title}</h1>
-          {inbox.needsYou.length > 1 || inbox.running.length > 1 ? <p className="glance" data-testid="inbox-glance">{W.glance(inbox.needsYou.length, inbox.running.length)}</p> : null}
+          {state !== 'unpaired' && inbox.running.length > 0 ? <p className="glance" data-testid="inbox-glance">{W.glance(0, inbox.running.length)}</p> : null}
         </div>
-        <a className="icon-btn icon-btn-tint" href={hrefOf({ name: 'settings' })} aria-label={W.settingsButton} data-testid="open-settings"><Icon name="gear" /></a>
-        {v2On && !listsFailed && !(known && inbox.needsYou.length === 0 && inbox.running.length === 0 && Object.keys(sessions).length === 0) ? <a className="icon-btn icon-btn-tint" href={hrefOf({ name: 'new-chat', projectId: '' })} aria-label={W.newChat} data-testid="v2-new-chat"><Icon name="plus" /></a> : null}
+        {state === 'unpaired' ? null : <a className="icon-btn icon-btn-tint" href={hrefOf({ name: 'settings' })} aria-label={W.settingsButton} data-testid="open-settings"><Icon name="gear" /></a>}
+        {state !== 'unpaired' && v2On && !listsFailed && !(known && inbox.needsYou.length === 0 && inbox.running.length === 0 && Object.keys(sessions).length === 0) ? <a className="icon-btn icon-btn-tint" href={hrefOf({ name: 'new-chat', projectId: '' })} aria-label={W.newChat} data-testid="v2-new-chat"><Icon name="plus" /></a> : null}
       </header>
-      {state === 'online' ? null : <MacCard />}
-      {nothingYet || (!query && (desk ? Object.keys(sessions).length < 2 : inbox.needsYou.length > 0 || Object.keys(sessions).length < 2)) ? null : (
+      {state === 'online' ? null : <div style={state === 'unpaired' ? { marginTop: '34vh' } : undefined}><MacCard /></div>}
+      {state === 'unpaired' || nothingYet || (!query && (desk ? Object.keys(sessions).length < 2 : inbox.needsYou.length > 0 || Object.keys(sessions).length < 2)) ? null : (
         <SearchField icon={<Icon name="search" />} value={query} onChange={setQuery} clearLabel={W.search.clear} placeholder={W.search.placeholder} aria-label={W.search.placeholder} data-testid="inbox-search" enterKeyHint="search" />
       )}
-      {!nothingYet && query.trim() ? <SearchResults query={query} now={now} /> : nothingYet ? (state === 'connecting' || state === 'online' ? <Skeleton lists /> : <EmptyState variant="page" data-testid="lists-unknown">{W.mac.unknown}</EmptyState>) : (
+      {state === 'unpaired' ? null : !nothingYet && query.trim() ? <SearchResults query={query} now={now} /> : nothingYet ? (state === 'connecting' || state === 'online' ? <Skeleton lists /> : <EmptyState variant="page" data-testid="lists-unknown">{W.mac.unknown}</EmptyState>) : (
         <>
           {inbox.needsYou.length > 0 ? (
             needs.length === 1 ? (
-              <div className="cards cards-solo" data-testid="needs-you" aria-label={PHONE_WORDS.groups.needs}>{needs.map((r, i) => <NeedsCard key={r.session.id} row={r} now={now} quiet={wide} current={wide && i === 0} />)}</div>
+              <div className="cards cards-solo" data-testid="needs-you" aria-label={PHONE_WORDS.groups.needs}>{allowAll}{needs.map((r, i) => <NeedsCard key={r.session.id} row={r} now={now} quiet={wide} current={wide && i === 0} />)}</div>
             ) : (
-            <Section title={PHONE_WORDS.groups.needs} count={needs.length} tone="needs">
+            <Section title={PHONE_WORDS.groups.needs} action={allowAll} tone="quiet">
               <div className="cards" data-testid="needs-you">{needs.map((r, i) => <NeedsCard key={r.session.id} row={r} now={now} quiet={wide} current={wide && i === 0} />)}</div>
             </Section>
             )
           ) : inbox.running.length > 0 ? null : known || fromCache || state === 'offline' ? (
-            <EmptyAction>
+            <EmptyAction style={{ alignItems: 'center', textAlign: 'center', justifyContent: 'center', minHeight: '40vh', width: '100%' }}>
               <EmptyState lead data-testid="nothing-needs-you">{known ? A.nothingNeedsYou : W.nothingNeededAt(clock(fromCache ? loadedAt! : lastOnlineAt ?? loadedAt!))}</EmptyState>
-              {known && v2On ? <ButtonLink variant="primary" href={hrefOf({ name: 'new-chat', projectId: '' })} data-testid="empty-new-chat">{W.newChat}</ButtonLink> : null}
             </EmptyAction>
           ) : null}
 

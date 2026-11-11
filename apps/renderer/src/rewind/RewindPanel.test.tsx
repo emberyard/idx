@@ -210,9 +210,10 @@ describe('IDX-227 entry points', () => {
   it('every prompt in the transcript has Rewind to here, which opens the panel at that prompt', async () => {
     const { user, client } = renderWithIdx(<><Transcript sessionId="s1" /><Harness /></>, { state: state() });
     handlers(client)['session.rewindPlan'] = () => ok();
-    const buttons = screen.getAllByTestId('rewind-here');
-    expect(buttons).toHaveLength(2);
-    await user.click(buttons[1]!);
+    const menus = screen.getAllByRole('button', { name: 'Message actions' });
+    expect(menus).toHaveLength(2);
+    await user.click(menus[1]!);
+    await user.click(screen.getByRole('menuitem', { name: 'Restore to here' }));
     expect(useRewind.getState()).toMatchObject({ sessionId: 's1', messageId: 'u2' });
   });
 });

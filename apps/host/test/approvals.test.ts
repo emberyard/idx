@@ -60,7 +60,8 @@ describe('IDX-1002 a shell command that arrives late', () => {
 });
 
 describe('smart approvals (ticket 179)', () => {
-  it('window focused on the chat: SAFE shows a card with a countdown and is allowed after the timeout (default 30 s)', async () => {
+  it('a chosen timeout (30 s): SAFE shows a card with a countdown and is allowed after it', async () => {
+    settings = { approvalTimeoutSec: 30 };
     const a = make();
     a.setFocus('w1', true, 's1');
     expect(a.plan('s1', req('p1', 'Bash', safe))).toEqual({ autoAllowAt: now + 30_000 });
@@ -72,6 +73,7 @@ describe('smart approvals (ticket 179)', () => {
   });
 
   it('the user answering first cancels the timer and is logged as theirs', async () => {
+    settings = { approvalTimeoutSec: 30 };
     const a = make();
     a.setFocus('w1', true, 's1');
     a.plan('s1', req('p1', 'Bash', safe));
@@ -81,16 +83,14 @@ describe('smart approvals (ticket 179)', () => {
     expect(a.entries()[0]?.outcome).toBe('you-denied');
   });
 
-  it('nobody looking (window not focused, or on another chat): SAFE is answered at once, no card wait', async () => {
+  it('IDX-1183: nobody looking (window not focused, or on another chat) is not a reason to answer: SAFE waits like any request', async () => {
     const a = make();
-    a.plan('s1', req('p1', 'Bash', safe));
-    await vi.advanceTimersByTimeAsync(0);
-    expect(allowed).toEqual(['p1']);
+    expect(a.plan('s1', req('p1', 'Bash', safe))).toEqual({});
     a.setFocus('w1', true, 'other-chat');
-    a.plan('s1', req('p2', 'Edit', { file_path: '/Users/me/proj/a.ts' }));
-    await vi.advanceTimersByTimeAsync(0);
-    expect(allowed).toEqual(['p1', 'p2']);
-    expect(a.entries()[0]?.outcome).toBe('allowed-away');
+    expect(a.plan('s1', req('p2', 'Edit', { file_path: '/Users/me/proj/a.ts' }))).toEqual({});
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(allowed).toEqual([]);
+    expect(a.entries().map((e) => e.outcome)).toEqual(['asked', 'asked']);
   });
 
   it('SERIOUS is never answered, has no countdown, and does not block another chat', async () => {
@@ -99,20 +99,22 @@ describe('smart approvals (ticket 179)', () => {
     expect(a.plan('s1', req('p1', 'Bash', serious))).toEqual({});
     a.setFocus('w1', false, null);
     expect(a.plan('s2', req('p2', 'Bash', serious))).toEqual({});
-    expect(a.plan('s3', req('p3', 'Bash', safe))).toEqual({}); // away: answered at once while the others wait
+    settings = { approvalTimeoutSec: 10 };
+    expect(a.plan('s3', req('p3', 'Bash', safe))).toEqual({ autoAllowAt: now + 10_000 }); // the chosen timeout answers it while the others wait
     await vi.advanceTimersByTimeAsync(600_000);
     expect(allowed).toEqual(['p3']);
     expect(a.entries().filter((e) => e.level === 'serious').map((e) => e.outcome)).toEqual(['held', 'held']);
   });
 
   it('CAUTION waits by default; with the rule on it is allowed on timeout only when no window is focused', async () => {
+    settings = { approvalTimeoutSec: 30 };
     const a = make();
     a.setFocus('w1', true, 's1');
     expect(a.plan('s1', req('p1', 'Bash', caution))).toEqual({});
     await vi.advanceTimersByTimeAsync(120_000);
     expect(allowed).toEqual([]);
 
-    settings = { approvalCautionWhenAway: true };
+    settings = { approvalTimeoutSec: 30, approvalCautionWhenAway: true };
     a.plan('s1', req('p2', 'Bash', caution)); // focused: keeps waiting, never shows a countdown
     await vi.advanceTimersByTimeAsync(40_000);
     expect(allowed).toEqual([]);

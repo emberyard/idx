@@ -5,6 +5,6 @@
     "Copy and Retry show when you point at an answer; Save as lesson and Fork moved into a More menu on the answer.",
     "Each step is one line with its +/- counts; a step's lines and its own time appear when you open or point at it, and a new file shows a short preview with Open in panel.",
     "While a reply runs, a line under it names the current step, how long it has run and when the agent last wrote.",
-    "Chats use three text sizes: title 16, body 16, small 13."
+    "A long answer uses the reading size, with a heading at 15."
   ]
 }

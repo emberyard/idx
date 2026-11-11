@@ -17,7 +17,7 @@ describe('IDX-1165: defaults that must not change', () => {
   });
   it('host defaults: approvals, Bypass held list, quiet files, Mac apps, shell mode', () => {
     const d = (k: string) => CONTROL_SETTINGS[k]!.default;
-    expect(d('approvalTimeoutSec')).toBeNull(); // unset = 30 s
+    expect(d('approvalTimeoutSec')).toBeNull(); // unset = Never (IDX-1183)
     expect(d('approvalAwayMinutes')).toBe(0); // 0 = wait for me
     expect(d('approvalCautionWhenAway')).toBe(false);
     expect(d('approvalBypassHeld')).toEqual([]); // every kind: Tell me

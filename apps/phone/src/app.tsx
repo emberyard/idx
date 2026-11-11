@@ -3,8 +3,9 @@ import { firstPending } from '@idx/phone-core';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import type { Connection } from './connection';
 import { listenForAlertTaps, registerServiceWorker, setBadge } from './alerts';
-import { badgeCount, catchUpSince, onProject, onProjectRemoved, onSessionEvent, restoreLists, setChat, setHome, usePhone } from './store';
+import { badgeCount, catchUpSince, keepLists, onProject, onProjectRemoved, onSessionEvent, restoreLists, setChat, setHome, usePhone } from './store';
 import { putPr } from './ship';
+import { PendingAllowHost } from './parts/Approve';
 import { ScreenBoundary } from './parts/ScreenBoundary';
 import { TabBar } from './parts/TabBar';
 import { ProjectsScreen } from './screens/Projects';
@@ -122,6 +123,8 @@ export async function loadWaiting(conn: Connection, ids: readonly string[]): Pro
     for (const id of Object.keys(waiting)) if (!ids.includes(id)) delete waiting[id];
     return { waiting };
   });
+  const s = usePhone.getState();
+  keepLists({ projects: s.projects, sessions: Object.values(s.sessions), attention: s.attention, profiles: s.profiles });
 }
 
 /** IDX-674 P0: one chat's latest finished answer (the result card). */
@@ -239,6 +242,7 @@ export function App({ conn }: { conn: Connection }) {
   const tab = route.name === 'home' || route.name === 'projects' ? route.name : null;
   return (
     <ConnContext.Provider value={conn}>
+      <PendingAllowHost />
       <Banner route={route} />
       {/* IDX-922: one odd answer from the Mac breaks one screen, with a way out, never the whole app. Keyed so a new route starts clean. */}
       <ScreenBoundary key={hrefOf(route)}>{screen}</ScreenBoundary>

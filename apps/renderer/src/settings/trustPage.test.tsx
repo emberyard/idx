@@ -44,12 +44,12 @@ describe('IDX-1165 Trust: layout only', () => {
     expect(document.querySelectorAll('[data-held-category]')).toHaveLength(11);
   });
 
-  it('a fresh install shows the defaults: Last used, every Bypass kind Tell me, wait for me, 30 s, cautious off', async () => {
+  it('a fresh install shows the defaults: Last used, every Bypass kind Tell me, wait for me, Never (IDX-1183), cautious off', async () => {
     mount();
     await settle();
     expect(within(row('rememberModeChoice')).getByRole('tab', { name: 'Last used' })).toHaveAttribute('aria-selected', 'true');
     for (const el of document.querySelectorAll('[data-held-category]')) expect(el.getAttribute('data-held-choice')).toBe('notify');
-    expect(within(row('approvalTimeoutSec')).getByRole('button', { name: new RegExp(`${label('approvalTimeoutSec')}: Within 30 s`) })).toBeInTheDocument();
+    expect(within(row('approvalTimeoutSec')).getByRole('button', { name: new RegExp(`${label('approvalTimeoutSec')}: Never`) })).toBeInTheDocument();
     expect(within(row('approvalAwayMinutes')).getByRole('button', { name: new RegExp(AWAY_ANSWER.copy.waitLabel) })).toBeInTheDocument();
     expect(within(row('approvalCautionWhenAway')).getByRole('switch')).not.toBeChecked();
     expect(document.querySelector('[data-changed-dot]')).toBeNull();

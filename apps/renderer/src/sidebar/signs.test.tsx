@@ -36,7 +36,7 @@ describe('IDX-1183 (R2A2): every state has one sign (a list row)', () => {
     for (const kind of [needs('approve'), needs('approve', 'approval-safe'), needs('approve', 'approval-serious'), needs('answer'), needs('stuck'), needs('failing')]) expect(glyphOf(kind), kind).toBe(SIGN['needs you']);
   });
   it('limit, failed, working, done: one sign each; idle has none', () => {
-    expect(glyphOf(rowDot({ ...base, limitTip: 'Weekly limit reached' }).kind)).toBe(SIGN.limit);
+    expect(glyphOf(rowDot({ ...base, limitTip: 'Weekly limit reached' }).kind)).toBe(SIGN.idle); // R3-25: limit is not a per-row mark
     expect(glyphOf(rowDot({ ...base, status: 'error' }).kind)).toBe(SIGN.failed);
     expect(glyphOf(rowDot({ ...base, startFailed: true }).kind)).toBe(SIGN.failed);
     expect(glyphOf(rowDot({ ...base, status: 'working', attn: { state: 'running', reason: null } }).kind)).toBe(SIGN.working);

@@ -7,7 +7,7 @@ import { go, useApp } from '../store';
 import { loadPr, markFixSent, usePr, usePrs } from '../ship';
 import { HAIRLINE, MEDIUM, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { s } from '../ui';
-import { Button, Press, T, TextButton } from '../kit';
+import { Button, Press, T } from '../kit';
 import { Sheet } from './Sheet';
 
 const C = REVIEW.copy;
@@ -21,7 +21,7 @@ export function PrChip({ ship, short = true }: { ship: PhoneShip; short?: boolea
   const label = `PR #${ship.number}: ${ship.hover}`;
   return (
     <Press role={(ship.url ? 'link' : 'text') as 'link'} label={label} testID="pr-chip" disabled={!ship.url} hitSlop={SPACE.sm}
-      onPress={() => { if (ship.url) void Linking.openURL(ship.url); }} style={[st.chip, { backgroundColor: c.muted }]}>
+      onPress={() => { if (ship.url) void Linking.openURL(ship.url); }} style={[st.chip, { backgroundColor: c.muted, minHeight: 44 }]}>
       <T style={[TYPE.footnote, TYPE.num, SEMIBOLD, { color: c['foreground-strong'] }]}>#{ship.number}</T>
       {ship.glyph ? <T style={[TYPE.footnote, SEMIBOLD, { color: tone }]} testID="check-glyph" accessibilityElementsHidden importantForAccessibility="no">{GLYPH[ship.glyph]}</T> : null}
       {short ? <T style={[TYPE.footnote, { color: ship.glyph === 'fail' ? c['danger-text'] : c['muted-foreground'] }]} numberOfLines={1}>{ship.short}</T> : null}
@@ -103,6 +103,7 @@ export function ShipCard({ id, conn, working }: { id: string; conn: Connection; 
       <View style={st.actions}>
         {card && result?.summaryId && result.files.diff
           ? <Button size="big" variant="secondary" label={C.review} testID="see-changes" style={st.action} onPress={() => go({ name: 'changes', id, summaryId: result.summaryId! })} /> : null}
+        {ship?.kind === 'failing' ? <Button size="big" variant="secondary" label={C.card.rerunFailed} testID="rerun-failed" style={st.action} disabled={!online} onPress={() => void conn.call('pr.rerunFailed', { sessionId: id }).catch(() => undefined)} /> : null}
         {ship?.url && (ship.kind === 'pending' || ship.kind === 'passing' || ship.kind === 'none')
           ? <Button size="big" variant="secondary" label={C.card.openPr} testID="open-pr" style={st.action} onPress={() => void Linking.openURL(ship.url!)} /> : null}
         {ship?.canSendFailure ? <SendFailure id={id} conn={conn} disabled={!online} /> : null}
@@ -155,7 +156,9 @@ function SendFailure({ id, conn, disabled }: { id: string; conn: Connection; dis
         {step === 'loading' ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{SHIP_UI.loading}</T> : null}
         {report ? (
           <View>
-            <TextButton expanded={!folded} label={C.whatAgentGets} onPress={() => setFolded((f) => !f)} testID="failure-report-toggle" />
+            <Press state={{ expanded: !folded }} label={C.whatAgentGets} onPress={() => setFolded((f) => !f)} testID="failure-report-toggle" style={{ minHeight: 44, justifyContent: 'center' }}>
+              <T style={[TYPE.subhead, { color: c.foreground, textDecorationLine: 'underline' }]}>{C.whatAgentGets}</T>
+            </Press>
             {folded ? null : <View style={[st.report, { backgroundColor: c.well, borderColor: c['well-border'] }]}><T style={[TYPE.code, { color: c['well-foreground'] }]} testID="failure-report" selectable>{report}</T></View>}
           </View>
         ) : null}

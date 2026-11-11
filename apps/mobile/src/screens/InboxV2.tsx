@@ -14,6 +14,8 @@ import { unpairMac } from '../cache';
 import { tapHaptic } from '../haptic';
 import { allowFromInbox, denyFromInbox, laterFromInbox, loadHome, loadWaiting } from '../net';
 import { UndoToast, useArmedAction } from '../safeAllow';
+import { copyText } from './ChatParts';
+import { narrowInbox } from '../links';
 import { go, useApp } from '../store';
 import { HAIRLINE, HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { Group, LargeHeader, Screen, SectionTitle, ago, clock, s, statusWord, useCompactHeader } from '../ui';
@@ -158,19 +160,24 @@ export function InboxV2({ conn }: { conn?: Connection }) {
   const state = useApp((x) => x.conn);
   const origin = useApp((x) => x.hosts?.[0]?.origin ?? null);
   const online = state === 'online';
-  const inbox = useMemo(() => inboxV2Of({ sessions, attention, projects, snoozes }, Date.now()), [sessions, attention, projects, snoozes]);
+  const query = useApp((x) => x.inboxQuery);
+  const chrome = useApp((x) => x.nativeChrome);
+  const inbox = useMemo(() => {
+    const base = inboxV2Of({ sessions, attention, projects, snoozes }, Date.now());
+    return { ...base, needsYou: narrowInbox(base.needsYou, query), running: narrowInbox(base.running, query), done: narrowInbox(base.done, query), putAway: narrowInbox(base.putAway, query) };
+  }, [sessions, attention, projects, snoozes, query]);
   const [more, setMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [confirm, setConfirm] = useState<{ id: string; command: string; title: string } | null>(null);
+  const [confirm, setConfirm] = useState<{ id: string; permissionId: string; command: string; title: string } | null>(null);
   const armed = useArmedAction(PHONE_V2.undoMs);
   const ids = inbox.needsYou.map((r) => r.session.id).join(',');
   useEffect(() => { if (conn && online && ids) void loadWaiting(conn, ids.split(',')); }, [conn, ids, online]);
 
   const projectName = (p: { name: string; quick?: boolean | undefined } | undefined) => (p && !p.quick ? p.name : GLOSSARY.noProject);
-  const allow = async (id: string) => {
+  const allow = async (id: string, permissionId: string) => {
     if (!conn) return;
     useApp.setState({ inboxNote: null });
-    const ok = await allowFromInbox(conn, id);
+    const ok = await allowFromInbox(conn, id, permissionId);
     if (!ok) { useApp.setState({ inboxNote: V.approveFailed }); go({ name: 'chat', id }); }
   };
   const deny = async (id: string, permissionId: string) => {
@@ -217,8 +224,8 @@ export function InboxV2({ conn }: { conn?: Connection }) {
                 const p = waiting[r.session.id];
                 const press = () => {
                   if (!p || !swipeApprovable(p)) return;
-                  if (riskKind(p) === 'low') armed.arm(V.undoAllow, () => void allow(r.session.id));
-                  else setConfirm({ id: r.session.id, command: (requestDetail(p.input) ?? p.description ?? p.title ?? p.tool), title: p.title ?? r.session.title ?? '' });
+                  if (riskKind(p) === 'low') armed.arm(V.undoAllow, () => void allow(r.session.id, p.id));
+                  else setConfirm({ id: r.session.id, permissionId: p.id, command: (requestDetail(p.input) ?? p.description ?? p.title ?? p.tool), title: p.title ?? r.session.title ?? '' });
                 };
                 return (
                   <Swipe key={r.session.id} onLater={() => armed.arm(V.undoLater, () => void later(r.session.id))}>
@@ -235,7 +242,8 @@ export function InboxV2({ conn }: { conn?: Connection }) {
             <Group testID="inbox-running">
               {inbox.running.map((r, i) => (
                 <Row key={r.session.id} testID={`chat-${r.session.id}`} first={i === 0} kind={r.session.kind} eyebrow={projectName(r.project)} age={ago(r.session.lastEventAt)}
-                  title={r.session.title || GLOSSARY.newChat} detail={statusWord('working') ?? undefined} detailTone="running" onPress={() => go({ name: 'chat', id: r.session.id })} />
+                  title={r.session.title || GLOSSARY.newChat} detail={statusWord('working') ?? undefined} detailTone="running" onPress={() => go({ name: 'chat', id: r.session.id })}
+                  menu={[{ id: 'open', title: 'Open', onPress: () => go({ name: 'chat', id: r.session.id }) }, { id: 'later', title: V.later, onPress: () => void later(r.session.id) }, { id: 'copy', title: 'Copy command', onPress: () => void copyText(r.session.title || '') }]} />
               ))}
             </Group>
           </View>
@@ -271,13 +279,20 @@ export function InboxV2({ conn }: { conn?: Connection }) {
   }
 
   return (
-    <Screen testID="screen-inbox" edges={['top', 'left', 'right']}>
-      <LargeHeader quiet compact={compact.compact} title={N.inbox} action={(
+    <Screen testID="screen-inbox" edges={chrome ? ['left', 'right'] : ['top', 'left', 'right']}>
+      {chrome ? (
         <View style={st.head}>
           <IconButton name="gear" label={I.settings} onPress={() => go({ name: 'settings' })} testID="open-settings" />
           <IconButton name="plus" label={I.compose} onPress={() => go({ name: 'new-chat' })} testID="open-new-chat" />
         </View>
-      )} />
+      ) : (
+        <LargeHeader quiet compact={compact.compact} title={N.inbox} action={(
+          <View style={st.head}>
+            <IconButton name="gear" label={I.settings} onPress={() => go({ name: 'settings' })} testID="open-settings" />
+            <IconButton name="plus" label={I.compose} onPress={() => go({ name: 'new-chat' })} testID="open-new-chat" />
+          </View>
+        )} />
+      )}
       <UndoToast note={armed.note} onUndo={armed.cancel} testID="inbox-undo" />
       <ScrollView style={s.grow} contentContainerStyle={st.list} testID="inbox-list" onScroll={compact.onScroll} scrollEventThrottle={compact.scrollEventThrottle}
         refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['muted-foreground']} /> : undefined}>
@@ -289,7 +304,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
         {confirm?.title ? <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{confirm.title}</T> : null}
         <CommandWell text={confirm?.command ?? ''} full testID="inbox-confirm-command" />
         <Button size="big" variant="primary" label={V.confirmCancel} onPress={() => setConfirm(null)} testID="inbox-confirm-cancel" />
-        <Button size="big" variant="quiet" label={PHONE_WORDS.buttons.allow} onPress={() => { const id = confirm?.id; setConfirm(null); if (id) { tapHaptic(); void allow(id); } }} testID="inbox-confirm-send" />
+        <Button size="big" variant="quiet" label={PHONE_WORDS.buttons.allow} onPress={() => { const c = confirm; setConfirm(null); if (c) { tapHaptic(); void allow(c.id, c.permissionId); } }} testID="inbox-confirm-send" />
       </Sheet>
     </Screen>
   );

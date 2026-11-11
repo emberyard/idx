@@ -52,19 +52,40 @@ export interface AppState extends CoreState {
   cards: Record<string, ProjectCard>;
   /** ticket 746: what the handshake learned about the Mac (null until it ran). */
   compat: Negotiated | null;
+  /** IDX-1185: the system navigation bar is showing (large title and search). Screens then hide their own large title. */
+  nativeChrome: boolean;
+  /** Inbox search text from the system search bar. */
+  inboxQuery: string;
 }
 
-export const useApp = create<AppState>(() => ({ ...emptyCore(), hosts: null, conn: 'connecting', route: { name: 'inbox' }, history: [], offlineSince: null, homeLoaded: false, homeAt: null, labs: null, usage: null, v2: false, tab: 'inbox', waiting: {}, inboxNote: null, cards: {}, compat: null }));
+export const useApp = create<AppState>(() => ({ ...emptyCore(), hosts: null, conn: 'connecting', route: { name: 'inbox' }, history: [], offlineSince: null, homeLoaded: false, homeAt: null, labs: null, usage: null, v2: false, tab: 'inbox', waiting: {}, inboxNote: null, cards: {}, compat: null, nativeChrome: false, inboxQuery: '' }));
+
+/**
+ * The native stack (nav.tsx) registers these while it is mounted. Tests render screens without it, so `go` and `back` stay on this store.
+ * A driver that returns true has performed the navigation itself.
+ */
+let goDriver: ((route: Route) => boolean) | null = null;
+let backDriver: (() => boolean) | null = null;
+export function setNavDrivers(next: { go: ((route: Route) => boolean) | null; back: (() => boolean) | null }): void {
+  goDriver = next.go;
+  backDriver = next.back;
+}
 
 /** Open a screen on top of the current one (Back returns here, on the same tab). */
-export const go = (route: Route): void => useApp.setState((s) => ({ history: [...(s.history ?? []), { route: s.route, tab: s.tab }], route }));
+export const go = (route: Route): void => {
+  if (goDriver?.(route)) return;
+  useApp.setState((s) => ({ history: [...(s.history ?? []), { route: s.route, tab: s.tab }], route }));
+};
 /** Return to the screen this one was opened from. With nothing under it, the Inbox tab. */
-export const back = (): void => useApp.setState((s) => {
-  const history = s.history ?? [];
-  const prev = history[history.length - 1];
-  if (!prev) return { route: { name: 'inbox' }, tab: 'inbox', history: [] };
-  return { route: prev.route, tab: prev.tab, history: history.slice(0, -1) };
-});
+export const back = (): void => {
+  if (backDriver?.()) return;
+  useApp.setState((s) => {
+    const history = s.history ?? [];
+    const prev = history[history.length - 1];
+    if (!prev) return { route: { name: 'inbox' }, tab: 'inbox', history: [] };
+    return { route: prev.route, tab: prev.tab, history: history.slice(0, -1) };
+  });
+};
 /** Switch tab (and leave any detail screen). */
 export const goTab = (tab: Tab): void => useApp.setState({ tab, route: { name: 'inbox' }, history: [] });
 

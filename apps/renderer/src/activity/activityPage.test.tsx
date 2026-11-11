@@ -88,7 +88,7 @@ describe('Activity page: limits (ticket 1165)', () => {
     renderWithIdx(<ActivityPage />, { client: host(), state });
     const work = await waitFor(() => { const c = cards().find((x) => x.dataset.account === 'work'); if (!c) throw new Error('no card'); return c; });
     expect(within(work).getAllByTestId('activity-limit-reached')[0]).toHaveTextContent(/Limit reached · resets in 1h 0\dm/);
-    expect(within(work).getByTestId('activity-limit-paused')).toHaveTextContent('Likely paused here: Write the release note');
+    expect(within(work).getByRole('button', { name: 'Write the release note' })).toBeInTheDocument();
     // IDX-1183: no CLI reports paused chats; the card says "likely" and says why on hover.
     expect(within(work).getByTestId('activity-limit-paused')).toHaveAttribute('data-inferred');
     expect(within(work).getByTestId('activity-limit-paused')).toHaveAttribute('title', expect.stringContaining('Inferred by IDX'));

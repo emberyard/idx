@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Permission, PermissionAnswerExtra } from '../host/rpc';
 import { useStoppedChat } from '../chat/stoppedAsk';
 import { useActions, useIdxStore } from '../store/context';
-import { cancelUndo, clearFailed, type PendingDecision, type Sender, sendAnswer, sendPendingNow, startUndo, usePending } from './pending';
+import { cancelAllUndo, cancelUndo, clearFailed, holdCountdown, type PendingDecision, type Sender, sendAnswer, sendPendingNow, startUndo, usePending } from './pending';
 import { riskTier, type RiskTier } from './riskWord';
 
 /**
@@ -64,6 +64,26 @@ export function useAnswerFlow(permission: Permission): AnswerFlow {
   stoppedRef.current = stopped;
 
   const go = useCallback((s: 'idle' | 'confirm' | 'review') => { stage.current = Date.now(); localRef.current = s; setLocal(s); }, []);
+
+  // ticket 1183 (R3-04): a countdown belongs to this request while a card shows it and the app is in front. The last card for it leaving
+  // (another chat, another page) or the window losing focus cancels it: nothing is sent.
+  useEffect(() => holdCountdown(id), [id]);
+  useEffect(() => {
+    const stop = (): void => { if (document.visibilityState === 'hidden') cancelAllUndo(); };
+    const blur = (): void => { cancelAllUndo(); };
+    window.addEventListener('blur', blur);
+    document.addEventListener('visibilitychange', stop);
+    return () => { window.removeEventListener('blur', blur); document.removeEventListener('visibilitychange', stop); };
+  }, []);
+  // ticket 1183: the request changed under the card (the real command arrived): what was pressed was not this, so the press is forgotten.
+  const inputKey = JSON.stringify(permission.input ?? null);
+  const seenInput = useRef(inputKey);
+  useEffect(() => {
+    if (seenInput.current === inputKey) return;
+    seenInput.current = inputKey;
+    cancelUndo(id);
+    if (localRef.current !== 'idle') go('idle');
+  }, [inputKey, id, go]);
 
   const press = (decision: PendingDecision, extra?: PermissionAnswerExtra, how: PressHow = 'pointer'): void => {
     const cur = entryRef.current;

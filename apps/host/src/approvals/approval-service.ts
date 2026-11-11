@@ -5,6 +5,7 @@ import { type Judgement, judgeTool, summarizeTool } from '@idx/protocol/approval
 import { bypassVerdict, type BypassNotice, type BypassVerdict } from '@idx/protocol/bypass-policy';
 import { BYPASS_HELD, heldKeyLabel } from '@idx/protocol/config-bypass';
 import { REVIEW } from '@idx/protocol/config-review';
+import { APPROVAL_CARD } from '@idx/protocol/config-approval-card';
 import { AWAY_ANSWER, awayAnswers, awayPlanMode, classifyWaiting, isAway, type AwayKind, type AwayPresence } from '@idx/protocol/config-away';
 import type { HostSettings, PermissionRisk } from '@idx/protocol/schemas';
 import { SHIP_HOLD_RULE, shipHoldReason } from '../git/ship-hold.js';
@@ -42,8 +43,8 @@ export interface ApprovalDeps {
   session(sessionId: string): { cwd: string; mode: string; projectId?: string | undefined } | undefined;
   /** Real path of an absolute path (symlinks followed). */
   resolvePath?: ((p: string) => string) | undefined;
-  /** Allow once; rejects when the request was already answered. */
-  allow(sessionId: string, permissionId: string): Promise<unknown>;
+  /** Allow once; rejects when the request was already answered. IDX-1183: `rule` = the words of the setting that answered, for the chat's decision line. */
+  allow(sessionId: string, permissionId: string, rule?: string): Promise<unknown>;
   timers?: { set(fn: () => void, ms: number): unknown; clear(t: unknown): void } | undefined;
   /** IDX-742: Labs ▸ Answer for me when away, for the chat's project. Absent = the feature is off. */
   awayAllowed?: ((projectId: string | undefined) => boolean) | undefined;
@@ -120,7 +121,6 @@ export class ApprovalService {
 
   setFocus(windowId: string, focused: boolean, sessionId: string | null): void { this.#focus.set(windowId, { focused, sessionId }); }
   #appFocused(): boolean { return [...this.#focus.values()].some((f) => f.focused); }
-  #chatFocused(sessionId: string): boolean { return [...this.#focus.values()].some((f) => f.focused && f.sessionId === sessionId); }
 
   entries(): ApprovalEntry[] { return [...this.#entries.values()].sort((a, b) => b.ts - a.ts).slice(0, APPROVALS.logMax); }
 
@@ -300,13 +300,12 @@ export class ApprovalService {
     this.#record(entry);
     const s = this.d.settings.get();
     const timeoutSec = s.approvalTimeoutSec ?? APPROVALS.timeout.defaultSec;
-    if (j.level === 'safe' && !this.#chatFocused(sessionId)) {
-      this.#timer(permission.id, 0, () => this.#fire(sessionId, permission.id, 'allowed-away'));
-      return {};
-    }
+    // IDX-1183 (R3-04): nothing is answered for the person unless they chose it. "If I don't answer" is the only rule here and it does what it
+    // says: Never = never, N s = after N s, whether or not anyone is looking. (Was: a safe request in a chat nobody had in focus, the Inbox
+    // included, was allowed at once, whatever this setting said.)
     if (timeoutSec === APPROVALS.timeout.never || j.level === 'serious') return {};
     if (j.level === 'safe') {
-      this.#timer(permission.id, timeoutSec * APPROVALS.secondMs, () => this.#fire(sessionId, permission.id, 'allowed-timeout'));
+      this.#timer(permission.id, timeoutSec * APPROVALS.secondMs, () => this.#fire(sessionId, permission.id, timeoutSec));
       return { autoAllowAt: this.d.now() + timeoutSec * APPROVALS.secondMs };
     }
     if (s.approvalCautionWhenAway ?? APPROVALS.cautionWhenAway) this.#timer(permission.id, timeoutSec * APPROVALS.secondMs, () => this.#cautionDue(sessionId, permission.id, timeoutSec));
@@ -370,16 +369,16 @@ export class ApprovalService {
   #cautionDue(sessionId: string, id: string, timeoutSec: number): void {
     const s = this.d.settings.get();
     if (!(s.approvalCautionWhenAway ?? APPROVALS.cautionWhenAway)) return;
-    if (!this.#appFocused()) { this.#fire(sessionId, id, 'allowed-timeout'); return; }
+    if (!this.#appFocused()) { this.#fire(sessionId, id, timeoutSec); return; }
     this.#timer(id, APPROVALS.cautionRecheckMs, () => this.#cautionDue(sessionId, id, timeoutSec));
   }
 
-  #fire(sessionId: string, id: string, outcome: 'allowed-away' | 'allowed-timeout'): void {
+  #fire(sessionId: string, id: string, timeoutSec: number): void {
     this.#timers.delete(id);
     const e = this.#entries.get(id);
     if (!e || (e.outcome !== 'asked')) return;
-    this.#record({ ...e, outcome });
-    this.d.allow(sessionId, id).catch(() => { /* answered meanwhile */ });
+    this.#record({ ...e, outcome: 'allowed-timeout' });
+    this.d.allow(sessionId, id, APPROVAL_CARD.copy.rule.timeout(timeoutSec)).catch(() => { /* answered meanwhile */ });
   }
 
   #record(e: ApprovalEntry): void {
