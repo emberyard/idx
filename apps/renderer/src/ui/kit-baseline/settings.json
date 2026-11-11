@@ -14,7 +14,7 @@
     "hand-card": 1
   },
   "settings/AutonomousOffer.tsx": {
-    "hand-card": 1
+    "deprecated-variant": 1
   },
   "settings/BackupsCard.tsx": {
     "deprecated-variant": 3
@@ -50,7 +50,7 @@
     "deprecated-variant": 3
   },
   "settings/Diagnostics.tsx": {
-    "deprecated-variant": 2,
+    "deprecated-variant": 3,
     "raw-button": 1
   },
   "settings/GeminiSignIn.tsx": {
@@ -60,7 +60,8 @@
     "deprecated-variant": 2
   },
   "settings/JiraCard.tsx": {
-    "deprecated-variant": 3
+    "deprecated-variant": 3,
+    "hand-card": 1
   },
   "settings/LabsSettings.tsx": {
     "raw-button": 1
@@ -109,9 +110,6 @@
   },
   "settings/RecordedActivity.tsx": {
     "deprecated-variant": 3
-  },
-  "settings/RunningNow.tsx": {
-    "deprecated-variant": 1
   },
   "settings/SettingsNav.tsx": {
     "raw-button": 3

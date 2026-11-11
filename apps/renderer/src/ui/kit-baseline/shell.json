@@ -2,6 +2,7 @@
   "shell/ProjectStrip.tsx": {
     "deprecated-variant": 1,
     "hand-tablist": 1,
+    "kit-override": 1,
     "raw-button": 2,
     "title-on-control": 2
   },
