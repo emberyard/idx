@@ -110,7 +110,7 @@ function SearchResults({ query, now }: { query: string; now: number }) {
 /** IDX-1166: a Done row's pull request, in the chip's words ("#894 ✕ Checks failing"), only when the Mac has already said there is one. Plain text: the row itself is the link. */
 function PrWord({ id }: { id: string }) {
   const { pr, checks } = usePr(null, id, false);
-  return pr ? <PrChip ship={phoneShip(pr, checks)} plain /> : null;
+  return pr ? <span className="row-pr"><PrChip ship={phoneShip(pr, checks)} plain /></span> : null;
 }
 
 /** The one-line summary of a finished answer: its own first sentence, else Finished / Stopped with an error. */
@@ -263,11 +263,11 @@ export function Home() {
                           <span className="row-main">
                             <span dir="auto" className="row-title">{session.title || GLOSSARY.newChat}</span>
                             <span dir="auto" className={`row-summary${failed ? ' word-danger' : ''}`}>{doneLine(session, r, failed)}</span>
+                            <PrWord id={session.id} />
                             <span className="row-meta row-meta-wrap">
                               {unread ? <span className="word word-new" data-testid="chat-unread">{W.newReply}</span> : null}
                               {projectName(project) ? <span className="shrink">{projectName(project)}</span> : null}
                               {files ? <span>{files}</span> : null}
-                              <PrWord id={session.id} />
                               <span>{when(session.lastEventAt, now)}</span>
                             </span>
                           </span>

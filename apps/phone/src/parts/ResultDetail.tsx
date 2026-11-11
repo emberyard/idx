@@ -55,6 +55,7 @@ export function ResultDetail({ result, loading, repeats = false, hideFiles = fal
         </div>
       ) : null}
       {worked ? <p className="notice">{worked}</p> : null}
+      {hideFiles && next.kind === 'review' ? null : (
       <div className="result-next" data-testid="result-next">
         <p className={`notice${next.kind === 'failed' ? ' word-danger' : ''}`}>{next.kind === 'reply' ? R.nextReply(next.question) : next.kind === 'review' ? R.nextReview : next.kind === 'failed' ? PHONE_WEB.copy.result.nextFailed : R.nextDone}</p>
         {!hideFiles && next.kind === 'review' && result.summaryId
@@ -62,6 +63,7 @@ export function ResultDetail({ result, loading, repeats = false, hideFiles = fal
           : null}
         {next.kind === 'reply' || next.kind === 'failed' ? <button type="button" className="btn btn-primary btn-wide" data-testid="result-reply" onClick={() => document.querySelector<HTMLTextAreaElement>('textarea')?.focus()}>{next.kind === 'failed' ? PHONE_WEB.copy.result.actionFailed : R.actionReply}</button> : null}
       </div>
+      )}
     </section>
   );
 }

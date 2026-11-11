@@ -142,6 +142,7 @@ export function ChatScreen({ id }: { id: string }) {
     void setMode(mode);
   };
   const list = useRef<HTMLDivElement>(null);
+  const fillRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
 
   useEffect(() => {
@@ -182,7 +183,17 @@ export function ChatScreen({ id }: { id: string }) {
   useLayoutEffect(() => {
     const el = list.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [messages.length, streaming.join('').length, pending.length, result?.finishedAt]);
+  }, [messages.length, streaming.join('').length, pending.length, result?.finishedAt, ship?.text, ship?.kind]);
+
+  // A card or the result's detail that arrives after the first scroll grows the thread: while the reader is at the end, stay at the end.
+  useEffect(() => {
+    const el = list.current;
+    const fill = fillRef.current;
+    if (!el || !fill || typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(() => { if (stick.current) el.scrollTop = el.scrollHeight; });
+    ro.observe(fill);
+    return () => ro.disconnect();
+  }, [chat?.loaded]);
 
   const loadEarlier = async () => {
     const oldest = messages[0];
@@ -316,7 +327,7 @@ export function ChatScreen({ id }: { id: string }) {
       <div className="thread" ref={list} data-testid="thread"
         onScroll={(e) => { const el = e.currentTarget; const near = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX; stick.current = near; setAtEnd((prev) => (prev === near ? prev : near)); }}>
         {chat?.loaded && more && messages.length >= A.pageSize ? <button type="button" className="btn btn-quiet load-earlier" onClick={() => void loadEarlier()}>{A.loadEarlier}</button> : null}
-        <div className="thread-fill">
+        <div className="thread-fill" ref={fillRef}>
         {!chat?.loaded && messages.length === 0 ? (online ? <Skeleton rows={2} /> : queued.length > 0 ? null : <p className="empty" data-testid="chat-unknown">{W.mac.chatUnknown}</p>) : null}
         {messages.map((m) => <MessageView key={m.id} m={m} results={results} />)}
         {streaming.map((t, i) => <div key={i} className="msg msg-agent msg-streaming"><RichText text={t} /></div>)}

@@ -108,7 +108,7 @@ function SendFailure({ sessionId, disabled }: { sessionId: string; disabled: boo
         <div className="sheet-back" role="presentation" onClick={close}>
           <div className={`sheet${step === 'third' ? ' sheet-medium' : ''}`} role="dialog" aria-modal="true" aria-label={SHIP_UI.sendFixHead} data-testid="send-failure-sheet" onClick={(e) => e.stopPropagation()}>
             <h2>{step === 'third' && third !== null ? C.thirdSend(third) : SHIP_UI.sendFixHead}</h2>
-            {step === 'third' ? <p className="risk-line" data-testid="risk-word">{ask.word}</p> : null}
+            {step === 'third' ? <p className="risk-line risk-line-medium" data-testid="risk-word">{ask.word}</p> : null}
             <p>{SHIP_UI.sendFixWhat}</p>
             {step === 'loading' ? <p className="notice" role="status">{SHIP_UI.loading}</p> : null}
             {report ? (
@@ -118,7 +118,7 @@ function SendFailure({ sessionId, disabled }: { sessionId: string; disabled: boo
               </details>
             ) : null}
             {error ? <p className="error-text" role="alert">{error}</p> : null}
-            <div className="sheet-actions">
+            <div className="sheet-actions sheet-actions-ship">
               <button type="button" className="btn" data-testid="send-failure-cancel" onClick={close}>{C.notNow}</button>
               <button type="button" className="btn btn-primary" data-testid="send-failure-go" disabled={step === 'loading' || step === 'sending' || report === null}
                 onClick={() => void send(step === 'third')}>{C.card.sendFailure}</button>

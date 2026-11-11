@@ -3,7 +3,7 @@ import { LogBox, View } from 'react-native';
 LogBox.ignoreAllLogs();
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import type { Attention, ChatResult, Message, Permission, Profile, Project, Session } from '@idx/protocol/schemas';
+import type { Attention, ChatResult, Message, Permission, PrCheck, PrInfo, Profile, Project, Session } from '@idx/protocol/schemas';
 import type { Connection } from '@idx/phone-core';
 import { featureSince } from '@idx/protocol/config-compat';
 import { Approval } from './chat/Approval';
@@ -21,6 +21,8 @@ import { SettingsScreen } from './screens/Settings';
 import { UpdateNeededScreen } from './screens/UpdateNeeded';
 import { UsageScreen } from './screens/Usage';
 import { ShellFrame } from './tabs';
+import { ChangesScreen } from './screens/Changes';
+import { putPr, usePrs } from './ship';
 import { useApp, type AppState } from './store';
 import { useTheme } from './theme';
 
@@ -211,12 +213,28 @@ const result: ChatResult = {
   },
 };
 
+// IDX-1166 lane F: pull request scenes (the Mac's `pr.checks` answer per chat).
+type PrScene = { pr: PrInfo; checks: PrCheck[] };
+const ck = (name: string, bucket: PrCheck['bucket']): PrCheck => ({ name, workflow: 'CI', state: bucket.toUpperCase(), bucket, link: '', startedAt: null, completedAt: null });
+const PR_URL = 'https://github.com/o/r/pull/894';
+const PR_FAILING: PrScene = { pr: { number: 894, state: 'OPEN', checks: 'failing', draft: false, url: PR_URL }, checks: [ck('lint', 'pass'), ck('build', 'fail'), ck('typecheck', 'fail'), ck('test', 'pass')] };
+const PR_RUNNING: PrScene = { pr: { number: 894, state: 'OPEN', checks: 'pending', draft: false, url: PR_URL }, checks: [ck('lint', 'pass'), ck('build', 'pass'), ck('typecheck', 'pass'), ck('test (1/3)', 'pending'), ck('test (2/3)', 'pending'), ck('test (3/3)', 'pending')] };
+const PR_PASSING: PrScene = { pr: { number: 894, state: 'OPEN', checks: 'passing', draft: false, url: PR_URL }, checks: [ck('lint', 'pass'), ck('build', 'pass'), ck('test', 'pass')] };
+let prFor: Record<string, PrScene> = {};
+const DIFF = [
+  { path: 'src/components/hero/Hero.tsx', kind: 'text', add: 6, del: 2, patch: '@@ -10,6 +10,10 @@\n import { crop } from \'./crop\';\n \n-const FRAME = [0, 0];\n+const FRAME = faceFrame(hero);\n+if (!FRAME) return null;\n+\n+export const HERO_RATIO = 16 / 9;\n' },
+  { path: 'src/components/hero/crop.test.ts', kind: 'text', add: 4, del: 1, patch: '@@ -1,3 +1,6 @@\n-it(\'crops\', () => {});\n+it(\'keeps a face in frame\', () => {\n+  expect(crop(face)).toContain(face);\n+});\n' },
+];
 let pendingFor: Record<string, Permission[]> = {};
 let waitingSeed: Record<string, Permission> = {};
 const conn = {
   call: async (method: string, params: { id?: string } = {}) => {
     if (method === 'session.messages') return { messages: chatMessages(params.id ?? 'd1'), pendingPermissions: pendingFor[params.id ?? ''] ?? (waitingSeed[params.id ?? ''] ? [waitingSeed[params.id ?? '']!] : []) };
     if (method === 'session.result') return result;
+    if (method === 'pr.checks') { const r = prFor[(params as { sessionId?: string }).sessionId ?? '']; return r ?? null; }
+    if (method === 'pr.status') return null;
+    if (method === 'pr.failureReport') return { text: 'The pull request checks failed. PR #894.', failing: 2 };
+    if (method === 'session.diff') return DIFF;
     if (method === 'session.results') return [result];
     if (method === 'account.models') return { models: [{ value: 'opus', displayName: 'Opus 5.5' }, { value: 'sonnet', displayName: 'Sonnet 5.5' }], source: 'cli' };
     if (method === 'project.cards') return { cards: [{ projectId: 'p', branch: 'feat/hero-crop', dirty: 3, unpushed: 2 }] };
@@ -236,7 +254,7 @@ const conn = {
 } as unknown as Connection;
 
 type Net = 'online' | 'connecting' | 'offline' | 'unpaired';
-type SceneDef = { data: () => Data; net?: Net; loaded?: boolean; tab?: AppState['tab']; screen: (k: string) => React.ReactNode; pending?: Record<string, Permission[]> };
+type SceneDef = { pr?: Record<string, PrScene>; data: () => Data; net?: Net; loaded?: boolean; tab?: AppState['tab']; screen: (k: string) => React.ReactNode; pending?: Record<string, Permission[]> };
 const tabbed = (node: React.ReactNode) => <Shell>{node}</Shell>;
 const chat = (id: string) => () => <ChatScreen key={id} id={id} conn={conn} />;
 export const SCENES: Record<string, SceneDef> = {
@@ -248,6 +266,12 @@ export const SCENES: Record<string, SceneDef> = {
   'inbox-cached': { data: base, net: 'offline', screen: () => tabbed(<InboxV2 conn={conn} />) },
   'inbox-unpaired': { data: base, net: 'unpaired', screen: () => tabbed(<InboxV2 conn={conn} />) },
   chat: { data: base, screen: chat('d1') },
+  'ship-changed': { data: base, screen: chat('d1') },
+  'ship-failing': { data: base, pr: { d1: PR_FAILING }, screen: chat('d1') },
+  'ship-running': { data: base, pr: { d1: PR_RUNNING }, screen: chat('d1') },
+  'ship-passing': { data: base, pr: { d1: PR_PASSING }, screen: chat('d1') },
+  'ship-changes': { data: base, screen: () => <ChangesScreen conn={conn} id="d1" summaryId="sum" /> },
+  'inbox-pr': { data: base, pr: { d1: PR_FAILING }, screen: () => tabbed(<InboxV2 conn={conn} />) },
   'chat-medium': { data: base, pending: { n2: [P_MED] }, screen: chat('n2') },
   'chat-serious': { data: base, pending: { n3: [P_SER] }, screen: chat('n3') },
   'chat-serious-sheet': { data: base, pending: { n3: [P_SER] }, screen: () => <>{chat('n3')()}<View style={{ height: 0, overflow: 'hidden' }}><Approval p={P_SER} sessionId="n3" conn={conn} openSheet="serious" /></View></> },
@@ -279,6 +303,9 @@ function seed(id: string): void {
   const d = sc.data();
   const net = sc.net ?? 'online';
   pendingFor = sc.pending ?? {};
+  prFor = sc.pr ?? {};
+  usePrs.setState({ byChat: {}, fixSentAt: {} });
+  for (const [cid, v] of Object.entries(prFor)) putPr(cid, { pr: v.pr, checks: v.checks, loaded: true });
   waitingSeed = d.waiting;
   const loaded = sc.loaded ?? true;
   useApp.setState({
