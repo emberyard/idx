@@ -33,18 +33,11 @@ export const RULES: Array<[string, RegExp]> = [
 /** file -> rule -> allowed count today. Absent = 0. */
 const BASELINE: Record<string, Record<string, number>> = {
   "apps/phone/src/styles.css": { "gradient used as a fill (mask fades and the checker are allowed)": 8, "inset shadow (no inner shadows)": 6, "backdrop blur": 6 },
-  "apps/renderer/src/accounts/AddAccountWizard.tsx": { "tinted emphasis background": 1 },
-  "apps/renderer/src/accounts/LimitReached.tsx": { "coloured rail (accent-rail, a thick left border)": 1 },
-  "apps/renderer/src/approval/CardFrame.tsx": { "tinted emphasis background": 1 },
-  "apps/renderer/src/chat/AgentActivity.tsx": { "coloured rail (accent-rail, a thick left border)": 1, "looping pulse": 1 },
-  "apps/renderer/src/chat/CommandSteps.tsx": { "tinted emphasis background": 1 },
-  "apps/renderer/src/chat/StopErrorCard.tsx": { "inset shadow (no inner shadows)": 1 },
   "apps/renderer/src/chat/TurnTag.tsx": { "tinted emphasis background": 1 },
   "apps/renderer/src/chat/risk.ts": { "bold or semibold decoration": 1 },
   "apps/renderer/src/panel/BrowserSideTabs.tsx": { "inset shadow (no inner shadows)": 1 },
   "apps/renderer/src/panel/BrowserView.tsx": { "looping pulse": 1 },
   "apps/renderer/src/panel/DiffLines.tsx": { "coloured rail (accent-rail, a thick left border)": 3 },
-  "apps/renderer/src/recall/PastChatViewer.tsx": { "coloured rail (accent-rail, a thick left border)": 1 },
   "apps/renderer/src/settings/Permissions.tsx": { "Tailwind default shadow (use shadow-menu or shadow-dialog)": 1 },
   "apps/renderer/src/settings/PhoneSettings.tsx": { "uppercase or tracked label": 1 },
   "apps/renderer/src/styles.css": { "gradient used as a fill (mask fades and the checker are allowed)": 2, "inset shadow (no inner shadows)": 5, "backdrop blur": 4, "looping pulse": 2 },
