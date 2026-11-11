@@ -86,7 +86,8 @@ describe('kit guard: desktop', () => {
     expect(scan.scanDesktop('const p = useFloating(a, b, c, d);')).toEqual({ 'own-floating': 1 });
   });
   it('scans the renderer and finds the files that are listed', () => {
-    expect(Object.keys(actual).length).toBeGreaterThan(100);
+    // ticket 1164 (K2): a sanity floor, not a target: the files still holding a violation fell below 100 as the lanes converted them.
+    expect(Object.keys(actual).length).toBeGreaterThan(40);
     expect(baselineFiles.length).toBeGreaterThan(20);
   });
   it('every exempt entry has a reason and matches something that exists', () => {

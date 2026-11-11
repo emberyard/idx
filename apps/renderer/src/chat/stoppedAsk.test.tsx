@@ -86,7 +86,8 @@ describe('ticket 371: the Needs you rail does not call a dead request live', () 
     });
     const a = renderWithIdx(<NeedsYouRail />, { state: st(false) });
     // IDX-1163: the row is one line; the stopped words are its hover text and accessible name.
-    const row = () => screen.getAllByRole('button').find((b) => !b.getAttribute('aria-label')?.startsWith('Dismiss'))!;
+    // ticket 1164 (K2): the hover text sits on the kit Row's outer element ([data-needs-row]), not on the button.
+    const row = () => screen.getAllByRole('button').find((b) => !b.getAttribute('aria-label')?.startsWith('Dismiss'))!.closest('[data-needs-row]')!;
     expect(row()).toHaveAttribute('title', expect.stringContaining('Stopped · question waiting'));
     a.unmount();
     renderWithIdx(<NeedsYouRail />, { state: st(true) });

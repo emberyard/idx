@@ -16,7 +16,7 @@ export function HistoryButtons({ className }: { className?: string | undefined }
     const label = dir === -1 ? CHAT_HISTORY.copy.back : CHAT_HISTORY.copy.forward;
     return (
       <Tooltip label={ok ? label : dir === -1 ? CHAT_HISTORY.copy.nothingBack : CHAT_HISTORY.copy.nothingForward} keys={keysFor(dir === -1 ? 'history.back' : 'history.forward')} side="bottom">
-        <IconButton label={label} size="xs" variant="ghost-muted" data-history={dir === -1 ? 'back' : 'forward'} aria-disabled={!ok}
+        <IconButton label={label} size="xs" variant="quiet" data-history={dir === -1 ? 'back' : 'forward'} aria-disabled={!ok}
           className={cn(!ok && 'opacity-(--idx-effect-disabled-opacity) hover:bg-transparent hover:text-muted-foreground active:bg-transparent')}
           onMouseDown={(e) => e.preventDefault()} onClick={() => { if (ok) step(dir); }}>
           {dir === -1 ? <ChevronLeft /> : <ChevronRight />}

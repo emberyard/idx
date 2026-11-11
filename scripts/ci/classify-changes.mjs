@@ -66,10 +66,17 @@ export const LIGHT_PACKAGES = [
  * `deps` maps a package name to the @idx/* names it depends on.
  * Testing only the edited package misses the app that imports it (Nx/Turborepo affected, one hop).
  */
+export const SHARED_WITH_PHONES = ['@idx/protocol', '@idx/phone-core'];
+export const PHONE_APPS = ['@idx/phone', '@idx/mobile', '@idx/phone-core'];
+
 export function withDependents(changed, deps) {
   const out = new Set(changed);
-  for (const [pkg, needs] of Object.entries(deps ?? {})) {
-    if ((needs ?? []).some((n) => out.has(n))) out.add(pkg);
+  // IDX-1188: repeat until nothing is added, so a dependent of a dependent (protocol -> phone-core -> mobile) is found whatever the order.
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const [pkg, needs] of Object.entries(deps ?? {})) {
+      if (!out.has(pkg) && (needs ?? []).some((n) => out.has(n))) { out.add(pkg); grew = true; }
+    }
   }
   return [...out].sort();
 }
@@ -189,9 +196,13 @@ export function classify({ branch = '', title = '', sameRepo = false, nameStatus
   // IDX-1113: a pull request into dev runs typecheck, build and the tests of the packages it touches.
   // A release-bump branch keeps the strict bump rules even if someone opens it against dev.
   if (!b && baseName === 'dev') {
-    const packages = changedPackages(files);
-    if (packages === null) return asFull('pull request into dev touches a file outside a workspace package');
-    const affected = withDependents(packages, deps);
+    const changed = changedPackages(files);
+    if (changed === null) return asFull('pull request into dev touches a file outside a workspace package');
+    const affected = withDependents(changed, deps);
+    // IDX-1188: the phone apps read the wording and rules of protocol and phone-core, and their suites take seconds, so when one of
+    // those changes the phone apps are tested, not only typechecked (#909 reworded protocol, merged green, broke the phone tests).
+    const phoneRead = changed.some((p) => SHARED_WITH_PHONES.includes(p));
+    const packages = phoneRead ? affected.filter((p) => changed.includes(p) || PHONE_APPS.includes(p)) : changed;
     const dependents = affected.filter((p) => !packages.includes(p));
     // IDX-1188: a test in another package that reads what this PR changed must run too. No map = doubt = full lane.
     if (guardMap === null) return asFull('guard map not available');

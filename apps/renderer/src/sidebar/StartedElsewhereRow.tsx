@@ -1,8 +1,8 @@
 import { OUTSIDE_CHATS } from '#config';
 import { SquareTerminal } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { cn } from '../lib/cn';
-import { ICON_SLOT, ROW_PAD, ROW_PAD_NESTED } from './geometry';
+import { Row } from '../ui';
+import { ROW_NESTED } from './geometry';
 import { useActions, useClient, useIdx } from '../store/context';
 import { useLab } from '../store/labs';
 
@@ -33,10 +33,7 @@ export function StartedElsewhereRow({ projectId, nested }: { projectId: string; 
   }, [client, projectId, allowed, rev, focusTick]);
   if (!allowed || count === 0) return null;
   return (
-    <button type="button" data-started-elsewhere={projectId} title={OUTSIDE_CHATS.copy.rowHint} onClick={() => actions.openImport(projectId)}
-      className={cn('flex items-center gap-2 self-start rounded-md pr-2 text-xs text-sidebar-muted-foreground transition-quick state-fill hover:text-sidebar-foreground focus-ring-inset', nested ? ROW_PAD_NESTED : ROW_PAD)}>
-      <span className={ICON_SLOT}><SquareTerminal aria-hidden className="size-icon-status" /></span>
-      {OUTSIDE_CHATS.copy.row(count)}
-    </button>
+    <Row variant="list" size="sm" className={nested ? ROW_NESTED : undefined} title={OUTSIDE_CHATS.copy.row(count)} leading={<SquareTerminal aria-hidden />} onClick={() => actions.openImport(projectId)}
+      controlProps={{ 'data-started-elsewhere': projectId, 'aria-description': OUTSIDE_CHATS.copy.rowHint }} />
   );
 }

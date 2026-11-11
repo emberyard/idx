@@ -13,7 +13,7 @@ import { useNeedsYouCount } from '../store/attention';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
 import { focusedProjectId, isListedProject, projectLabel, sidebarChats, thisProjectId } from '../store/selectors';
-import { IconButton, Tooltip, Truncate } from '../ui';
+import { IconButton, Row, Tooltip } from '../ui';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { placeNoun } from '../shell/placeMenu';
 import { ChatsList } from './ChatsList';
@@ -38,18 +38,18 @@ import { usePrefs } from '../theme/prefs';
 import { UpdateFooter } from '../shell/UpdateFooter';
 
 function NavItem({ icon, label, keys, current, onClick, count, testId }: { icon: ReactNode; label: string; keys?: string | undefined; current: boolean; onClick: () => void; count?: number | undefined; testId?: string }) {
+  // ticket 1164 (K2): the nav row is the kit `Row` (nav, 32). The count and the key hint share the right edge; the hint takes the count's place on hover (no shift).
+  const hasMeta = count !== undefined || !!keys;
   return (
-    <button type="button" data-testid={testId} aria-current={current || undefined} onClick={() => { onClick(); if (keys) hintShortcut(keys, label); }}
-      className={cn('group flex h-control w-full items-center gap-2 rounded-md pr-2 text-left text-sm font-medium text-sidebar-foreground transition-quick', ROW_PAD,
-        current ? 'bg-sidebar-row-active shadow-none' : 'state-fill')}>
-      <span className={ICON_SLOT}>{icon}</span>
-      <span className="flex-1">{label}</span>
-      {/* ticket 1176 (SB7): the count and the key hint share the age column, right aligned; the key hint takes the count's place on hover (no shift). */}
-      <span className="grid text-right text-xs tabular-nums">
-        {count !== undefined ? <span className="col-start-1 row-start-1 transition-quick group-hover:opacity-0 group-focus-visible:opacity-0"><span data-nav-count={count} className="font-normal text-attn-text">{count}</span></span> : null}
-        {keys ? <span className="col-start-1 row-start-1 opacity-0 transition-quick group-hover:opacity-100 group-focus-visible:opacity-100"><span className="text-sidebar-muted-foreground">{formatShortcut(keys)}</span></span> : null}
-      </span>
-    </button>
+    <Row variant="nav" size="md" title={label} leading={icon} selected={current}
+      onClick={() => { onClick(); if (keys) hintShortcut(keys, label); }}
+      {...(testId ? { controlProps: { 'data-testid': testId } } : {})}
+      {...(hasMeta ? { meta: (
+        <span className="grid text-right text-xs tabular-nums">
+          {count !== undefined ? <span className="col-start-1 row-start-1 transition-quick group-hover/row:opacity-0 group-focus-within/row:opacity-0"><span data-nav-count={count} className="font-normal text-attn-text">{count}</span></span> : null}
+          {keys ? <span className="col-start-1 row-start-1 opacity-0 transition-quick group-hover/row:opacity-100 group-focus-within/row:opacity-100"><span className="text-muted-foreground">{formatShortcut(keys)}</span></span> : null}
+        </span>
+      ) } : {})} />
   );
 }
 
@@ -73,7 +73,6 @@ function InboxNav({ current }: { current: boolean }) {
  */
 import { UsageStrip } from '../usage/UsageStrip';
 import { UsageBar } from '../usage/UsageBar';
-import { ICON_SLOT, ROW_PAD } from './geometry';
 export function Sidebar() {
   useProjectCardsSync(); // ticket 706: the hover text of a project line
   const focused = useIdx(focusedProjectId);
@@ -135,7 +134,8 @@ export function Sidebar() {
         <FrecencyEngine />
         {/* ticket 82: rows scrolled under New chat / Projects fade out instead of showing half a row under a hard edge. */}
         <div ref={scroller} onScroll={scrollFade.onScroll} data-fade={scrollFade.fade === 'none' ? undefined : scrollFade.fade}
-          className="edge-fade-y min-h-0 flex-1 overflow-y-auto px-2 py-2">
+          // ticket 1164 (K2): under 16rem (the narrow window's sidebar) a chat nested under a project moves 16 px right instead of 24, so a title keeps its room.
+          className="edge-fade-y min-h-0 flex-1 overflow-y-auto px-2 py-2 @max-3xs:[--spacing-tree-indent:--spacing(4)]">
           {/* ticket 1163: Needs you is pinned here, above This project: every chat that waits, from the one list the header count and the palette also read. */}
           <NeedsYouRail />
           {turnFiltered ? <TurnList /> : null}
@@ -162,10 +162,10 @@ export function Sidebar() {
           {/* ticket 1165: Activity (limits, cost, scheduled work, time) is a place you visit: its door sits left of the gear. ticket 1183: the pair is pushed right with ml-auto (a flex-1 spacer split the row with the usage line and cut it short). */}
           <span className="ml-auto flex shrink-0 items-center gap-1">
           <Tooltip label="Activity" keys={keysFor('activity.go')}>
-            <IconButton label="Activity" size="sm" variant="ghost-muted" data-testid="activity-button" onClick={() => actions.openActivity()}><Gauge /></IconButton>
+            <IconButton label="Activity" size="sm" variant="quiet" data-testid="activity-button" onClick={() => actions.openActivity()}><Gauge /></IconButton>
           </Tooltip>
           <Tooltip label="Settings" keys={keysFor('settings.open')}>
-            <IconButton label="Settings" size="sm" variant="ghost-muted" data-testid="settings-button" onClick={() => actions.openSettings()}>
+            <IconButton label="Settings" size="sm" variant="quiet" data-testid="settings-button" onClick={() => actions.openSettings()}>
               <Settings />
             </IconButton>
           </Tooltip>
@@ -209,12 +209,8 @@ function ProjectSwitcher({ projectId }: { projectId: string }) {
   const name = projectLabel(project);
   return (
     <div className="flex flex-col px-2 pt-2" data-project-switcher={projectId}>
-      <button type="button" aria-haspopup="dialog" aria-label={`Project: ${name}. Switch project`} onClick={() => actions.openBrowser({ kind: 'projects' })}
-        className={cn('flex h-control w-full items-center gap-2 rounded-md pr-2 text-left text-sm font-medium text-sidebar-foreground transition-quick state-fill', ROW_PAD)}>
-        <span className={ICON_SLOT}><PlaceIcon project={project} className="size-icon text-sidebar-muted-foreground" /></span>
-        <Truncate text={name} className="min-w-0 flex-1" />
-        <ChevronDown aria-hidden className="size-icon-sm shrink-0 text-sidebar-muted-foreground" />
-      </button>
+      <Row variant="nav" size="md" title={name} leading={<PlaceIcon project={project} className="size-icon" />} meta={<ChevronDown aria-hidden className="size-icon-sm" />}
+        onClick={() => actions.openBrowser({ kind: 'projects' })} controlProps={{ 'aria-haspopup': 'dialog', 'aria-label': `Project: ${name}. Switch project` }} />
       <NavItem icon={<SquarePen aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={SIDEBAR_NAV.copy.newChatIn(placeNoun(project))} current={false}
         onClick={() => void actions.newChatInProject(projectId)} />
       <InboxNav current={false} />

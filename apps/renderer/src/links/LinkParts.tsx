@@ -5,7 +5,7 @@ import { useMemo } from 'react';
 import { matchShortcut } from '../keys/shortcuts';
 import { copyText } from '../lib/clipboard';
 import { usePrefs } from '../theme/prefs';
-import { type MenuEntry, Tooltip } from '../ui';
+import { IconButton, type MenuEntry, Tooltip } from '../ui';
 import { otherWay, redactUrl, resolveRoute, siteOf } from './classify';
 import { canOpenInPanel, forgetSite, openLink, rememberSite } from './openLink';
 
@@ -70,22 +70,21 @@ export function LinkHoverButtons({ url, openInPanel }: { url: string; openInPane
   const hasPanel = openInPanel !== undefined || canOpenInPanel();
   const label = other === 'browser' ? OPEN_LINKS.copy.otherWayBrowser : OPEN_LINKS.copy.otherWayPanel;
   const Icon = other === 'browser' ? ExternalLink : PanelRight;
-  const btn = 'rounded-sm bg-background p-0.5 text-muted-foreground state-fill hover:text-foreground';
   return (
     <span className="absolute left-full top-1/2 flex -translate-y-1/2 items-center opacity-0 transition-quick focus-within:opacity-100 group-hover/link:opacity-100">
       {other === 'panel' && !hasPanel ? null : (
         <Tooltip label={label} keys={keysFor('link.otherWay')}>
-          <button type="button" aria-label={`${label}: ${redactUrl(url)}`} data-other-way={other}
-            onClick={(e) => { e.preventDefault(); e.stopPropagation(); openLink(url, { how: other, openInPanel }); }} className={`ml-0.5 ${btn}`}>
-            <Icon aria-hidden className="size-icon-sm" />
-          </button>
+          <IconButton label={`${label}: ${redactUrl(url)}`} size="xs" variant="quiet" data-other-way={other} className="ml-0.5"
+            onClick={(e) => { e.preventDefault(); e.stopPropagation(); openLink(url, { how: other, openInPanel }); }}>
+            <Icon aria-hidden />
+          </IconButton>
         </Tooltip>
       )}
       <Tooltip label={CHAT_LINKS.copyLink}>
-        <button type="button" aria-label={`${CHAT_LINKS.copyLink}: ${url}`} data-copy-link
-          onClick={(e) => { e.preventDefault(); e.stopPropagation(); void copyText(url, 'Link'); }} className={`ml-0.5 ${btn}`}>
-          <Copy aria-hidden className="size-icon-sm" />
-        </button>
+        <IconButton label={`${CHAT_LINKS.copyLink}: ${url}`} size="xs" variant="quiet" data-copy-link className="ml-0.5"
+          onClick={(e) => { e.preventDefault(); e.stopPropagation(); void copyText(url, 'Link'); }}>
+          <Copy aria-hidden />
+        </IconButton>
       </Tooltip>
     </span>
   );

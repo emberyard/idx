@@ -4,6 +4,7 @@ import { StatusGlyph } from '../ui'
 import { useChatAttention as useAttentionState } from '../store/attention'
 import type { ViewportState } from '../terminal/terminal-registry.js'
 import { useTerminalRegistry } from '../terminal/TerminalRegistryContext.js'
+import { Button } from '../ui';
 
 export type ChatAttention = 'waiting' | 'done' | null
 
@@ -42,11 +43,11 @@ export function WaitingChip({ terminalId, kind }: { terminalId: string; kind: Ex
   const C = ATTENTION.copy
   const text = kind === 'waiting' ? C.chip : C.chipDone
   return (
-    <button type="button" data-testid="terminal-waiting-chip" data-kind={kind} title={C.chipJump}
-      className="absolute right-5 top-2 z-10 inline-flex h-control-xs items-center gap-1.5 rounded-md border border-border bg-popover px-2 text-xs text-foreground shadow-menu transition-quick hover:bg-hover"
-      onClick={() => { registry.scrollToBottom(terminalId); registry.focus(terminalId) }}>
+    <Button variant="quiet" size="sm" data-testid="terminal-waiting-chip" data-kind={kind} title={C.chipJump}
+      
+      onClick={() => { registry.scrollToBottom(terminalId); registry.focus(terminalId) }} className="absolute right-5 top-2 z-10 inline-flex items-center gap-1.5 text-foreground">
       <StatusGlyph kind={kind === 'waiting' ? 'approval' : 'done'} label={kind === 'waiting' ? 'Needs you' : 'Finished'} />
       {text}
-    </button>
+    </Button>
   )
 }

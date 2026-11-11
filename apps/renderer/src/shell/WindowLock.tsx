@@ -15,7 +15,7 @@ export function LockToggle() {
   const label = 'Unlock window (it can hold other projects again)';
   return (
     <Tooltip label={label}>
-      <IconButton label={label} size="sm" variant="ghost-muted" aria-pressed={locked} className="app-no-drag" onClick={() => void actions.setWindowLocked(!locked)}>
+      <IconButton label={label} size="sm" variant="quiet" aria-pressed={locked} className="app-no-drag" onClick={() => void actions.setWindowLocked(!locked)}>
         <Lock />
       </IconButton>
     </Tooltip>
@@ -31,7 +31,7 @@ export function UnlockPrompt() {
     <Dialog open={projectId !== null} onOpenChange={(o) => { if (!o) actions.askUnlock(null); }} title="Unlock this window to add it?"
       description={`This window is locked to its project. Unlock it to bring ${name} in; you can lock it again any time.`}>
       <div className="flex justify-end gap-2 p-4 pt-2">
-        <Button variant="outline" onClick={() => actions.askUnlock(null)}>Cancel</Button>
+        <Button variant="secondary" onClick={() => actions.askUnlock(null)}>Cancel</Button>
         <Button onClick={() => { if (projectId) void actions.unlockAndMove(projectId); }}>Unlock and move</Button>
       </div>
     </Dialog>

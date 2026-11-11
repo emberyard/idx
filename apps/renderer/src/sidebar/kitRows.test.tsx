@@ -1,0 +1,50 @@
+import { screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { makeAttention, makeProject, makeSession } from '../test/fixtures';
+import { createFakeHost } from '../test/fakeHost';
+import { renderWithIdx } from '../test/render';
+import { LAYOUT } from '#config';
+import { DEFAULT_SIZES, sidebarWidthFor } from '../shell/layout';
+import { BranchBadge } from '../chat/branchBadge';
+import { Sidebar } from './Sidebar';
+
+/** ticket 1164 (K2): the sidebar's rows are the kit `Row`, and the narrow window keeps more of a chat title. */
+const now = Date.now();
+const state = {
+  recentLoad: { status: 'ready' as const, error: null },
+  projects: { p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo', path: '/code/idx', lastOpenedAt: 30 }), p2: makeProject({ id: 'p2', name: 'website', kind: 'repo', path: '/code/website', lastOpenedAt: 20 }) },
+  sessions: {
+    a: makeSession({ id: 'a', projectId: 'p1', title: 'Fix login', lastEventAt: now - 1000, createdAt: now - 1000 }),
+    c: makeSession({ id: 'c', projectId: 'p2', title: 'Hero copy', lastEventAt: now - 5000, status: 'needs_you' }),
+  },
+  attention: [makeAttention({ sessionId: 'c', projectId: 'p2', kind: 'permission', since: now })],
+  activeProjectId: 'p1', windowProjectIds: ['p1', 'p2'] as string[],
+};
+
+describe('sidebar rows are the kit Row', () => {
+  it('nav, chat, project and Needs you rows all carry data-kit="row" with their data hooks', () => {
+    renderWithIdx(<Sidebar />, { state });
+    const kit = (sel: string) => document.querySelector(sel);
+    expect(kit('[data-chat-row="a"]')).toHaveAttribute('data-kit', 'row');
+    expect(kit('[data-needs-row="c"]')).toHaveAttribute('data-kit', 'row');
+    expect(kit('[data-project-row="p2"] [data-kit="row"]')).not.toBeNull();
+    expect(screen.getByRole('button', { name: /^Inbox/ }).closest('[data-kit="row"]')).toHaveAttribute('data-variant', 'nav');
+    expect(screen.getByRole('button', { name: /^Fix login/ }).closest('[data-kit="row"]')).toHaveAttribute('data-size', 'sm');
+  });
+});
+
+describe('a narrow window keeps more of a chat title', () => {
+  it('an undragged sidebar under 1100 is the narrow width (224), a dragged one is kept', () => {
+    expect(sidebarWidthFor(DEFAULT_SIZES.sidebar, 1024)).toBe(LAYOUT.sidebar.narrow);
+    expect(LAYOUT.sidebar.narrow).toBeGreaterThan(LAYOUT.sidebar.min);
+    expect(sidebarWidthFor(LAYOUT.sidebar.min, 1024)).toBe(LAYOUT.sidebar.min);
+  });
+  it('the branch chip ends in an ellipsis (its text is a truncating box inside the chip)', async () => {
+    const client = createFakeHost({ 'branch.badges': () => ({ badges: [{ sessionId: 's1', branch: 'feat/IDX-1164-kit-sidebar-inbox-panel', worktree: false, dirty: false, ahead: null, behind: null, copy: false }] }) });
+    renderWithIdx(<BranchBadge sessionId="s1" />, { client });
+    const chip = await screen.findByText(/feat\/IDX-1164/);
+    // The text sits in its own truncating box: a flex box that holds bare text clips it without an ellipsis.
+    expect(chip.className).toMatch(/(^|\s)truncate(\s|$)/);
+    expect(chip.parentElement).toHaveAttribute('title', expect.stringContaining('feat/IDX-1164'));
+  });
+});

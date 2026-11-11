@@ -6,7 +6,7 @@ import { preload } from '../host/preload';
 import type { Permission } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useActions } from '../store/context';
-import { Button, Input } from '../ui';
+import { Button, Check, Input, Select, Tooltip } from '../ui';
 import { buildContent, type Field, fieldError, type FieldValue, type FormValues, initialValues, parseSchema, urlParts } from './elicitationForm';
 import { CardShell, StoppedNote } from './PermissionCard';
 
@@ -76,8 +76,8 @@ function FormCard({ permission, active, enter }: { permission: Permission; activ
         {total > fields.length ? <p className="text-xs text-muted-foreground">{copy.tooMany(fields.length, total)}</p> : null}
         <Footer>
           <Button type="submit" size="sm" disabled={tried && !valid}>{copy.submit}</Button>
-          <Button type="button" size="sm" variant="ghost" title={copy.declineHint} onClick={() => reply('decline')}>{copy.decline}</Button>
-          <Button type="button" size="sm" variant="ghost-muted" title={copy.cancelHint} onClick={() => reply('cancel')}>{copy.cancel}</Button>
+          <Tooltip label={copy.declineHint}><Button type="button" size="sm" variant="ghost" onClick={() => reply('decline')}>{copy.decline}</Button></Tooltip>
+          <Tooltip label={copy.cancelHint}><Button type="button" size="sm" variant="quiet" onClick={() => reply('cancel')}>{copy.cancel}</Button></Tooltip>
         </Footer>
       </form>
     </CardShell>
@@ -91,10 +91,10 @@ function FieldRow({ field: f, value, error, onChange, onBlur }: { field: Field; 
   let control: React.ReactNode;
   if (f.kind === 'boolean') {
     control = (
-      <label className="flex items-center gap-2 text-sm text-foreground">
-        <input {...common} type="checkbox" checked={value === true} onChange={(e) => onChange(e.target.checked)} className="accent-current" />
-        <span>{f.label}{f.required ? <span className="text-muted-foreground"> · {copy.required}</span> : null}</span>
-      </label>
+      <div className="flex items-center gap-1 text-sm text-foreground">
+        <Check {...common} checked={value === true} onChange={(e) => onChange(e.target.checked)} />
+        <label htmlFor={id}>{f.label}{f.required ? <span className="text-muted-foreground"> · {copy.required}</span> : null}</label>
+      </div>
     );
   } else if (f.kind === 'select') {
     const opts = f.options ?? [];
@@ -108,22 +108,21 @@ function FieldRow({ field: f, value, error, onChange, onBlur }: { field: Field; 
         ))}
       </div>
     ) : (
-      <select {...common} value={typeof value === 'string' ? value : ''} onChange={(e) => onChange(e.target.value === '' ? undefined : e.target.value)}
-        className="h-input w-full rounded-lg border border-field-border bg-background px-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-        <option value="">{copy.choose}</option>
-        {opts.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-      </select>
+      <div onBlur={onBlur}>
+        <Select id={id} aria-describedby={described} invalid={error !== undefined} label={f.label} emptyText={copy.choose} value={typeof value === 'string' ? value : ''}
+          onValueChange={(v) => onChange(v === '' ? undefined : v)} options={[{ id: '', label: copy.choose }, ...opts.map((o) => ({ id: o.value, label: o.label }))]} />
+      </div>
     );
   } else if (f.kind === 'multi') {
     const chosen = Array.isArray(value) ? value : [];
     control = (
       <div role="group" aria-labelledby={`${id}-l`} className="flex flex-col gap-1">
         {(f.options ?? []).map((o) => (
-          <label key={o.value} className={cn('flex cursor-pointer items-center gap-2 rounded-md border px-2.5 py-1.5 text-sm hover:bg-hover', chosen.includes(o.value) ? 'border-input bg-hover' : 'border-transparent')}>
-            <input type="checkbox" checked={chosen.includes(o.value)} onBlur={onBlur}
-              onChange={() => onChange(chosen.includes(o.value) ? chosen.filter((c) => c !== o.value) : [...chosen, o.value])} className="accent-current" />
-            <span className="text-foreground">{o.label}</span>
-          </label>
+          <div key={o.value} className="flex items-center gap-1 text-sm">
+            <Check id={`${id}-${o.value}`} checked={chosen.includes(o.value)} onBlur={onBlur}
+              onChange={() => onChange(chosen.includes(o.value) ? chosen.filter((c) => c !== o.value) : [...chosen, o.value])} />
+            <label htmlFor={`${id}-${o.value}`} className="text-foreground">{o.label}</label>
+          </div>
         ))}
       </div>
     );
@@ -180,8 +179,8 @@ function UrlCard({ permission, active, enter }: { permission: Permission; active
       <p className="mt-2 text-xs text-muted-foreground">{copy.urlConsent}</p>
       <Footer>
         <Button ref={open} size="sm" disabled={!u.ok} onClick={go}>{copy.openPage}</Button>
-        <Button size="sm" variant="ghost" title={copy.declineHint} onClick={() => reply('decline')}>{copy.decline}</Button>
-        <Button size="sm" variant="ghost-muted" title={copy.cancelHint} onClick={() => reply('cancel')}>{copy.cancel}</Button>
+        <Tooltip label={copy.declineHint}><Button size="sm" variant="ghost" onClick={() => reply('decline')}>{copy.decline}</Button></Tooltip>
+        <Tooltip label={copy.cancelHint}><Button size="sm" variant="quiet" onClick={() => reply('cancel')}>{copy.cancel}</Button></Tooltip>
       </Footer>
     </CardShell>
   );

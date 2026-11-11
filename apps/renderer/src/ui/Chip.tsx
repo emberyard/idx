@@ -43,8 +43,10 @@ export interface ChipProps {
   expanded?: boolean;
   className?: string;
   testId?: string;
+  /** The accessible name when it must differ from the visible text ("All browser tabs" for "All tabs 5"). */
+  ariaLabel?: string | undefined;
 }
-export function Chip({ variant = 'filter', size = 'md', label, icon, selected = false, disabled = false, onClick, onRemove, removeLabel, tone = 'quiet', haspopup = 'listbox', expanded, className, testId }: ChipProps) {
+export function Chip({ variant = 'filter', size = 'md', label, icon, selected = false, disabled = false, onClick, onRemove, removeLabel, tone = 'quiet', haspopup = 'listbox', expanded, className, testId, ariaLabel }: ChipProps) {
   const data = { 'data-kit': 'chip', 'data-variant': variant, 'data-size': size, 'data-testid': testId } as const;
   if (variant === 'status' || variant === 'risk') {
     return <span {...data} data-tone={tone} className={cn(base, heights[size], tones[tone], className)}>{icon}{label}</span>;
@@ -61,7 +63,7 @@ export function Chip({ variant = 'filter', size = 'md', label, icon, selected = 
   }
   return (
     <button
-      type="button" {...data} disabled={disabled} onClick={onClick}
+      type="button" {...data} disabled={disabled} onClick={onClick} aria-label={ariaLabel}
       aria-pressed={variant === 'filter' ? selected : undefined}
       aria-haspopup={variant === 'value' ? haspopup : undefined}
       aria-expanded={variant === 'value' ? (expanded ?? false) : undefined}
