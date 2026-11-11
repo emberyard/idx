@@ -1,4 +1,4 @@
-import { ACTION_COPY, keysFor, PRODUCT_NAME, PROJECTS_PAGE } from '#config';
+import { ACTION_COPY, keysFor, LAYOUT, PRODUCT_NAME, PROJECTS_PAGE } from '#config';
 import { ArrowLeft, FlaskConical, FolderPlus } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { ChatBrowserList } from '../browse/Browser';
@@ -64,7 +64,7 @@ export function ProjectsPage() {
   useProjectCardsSync();
   const drillProject = typeof drill === 'string' ? projects[drill] : undefined;
   return (
-    <section aria-label={PROJECTS_PAGE.title} data-projects-page data-testid="projects-page" className="@container flex h-full min-h-0 w-full flex-col gap-3 px-page-gutter pb-3 pt-3">
+    <section aria-label={PROJECTS_PAGE.title} data-projects-page data-testid="projects-page" style={{ maxWidth: LAYOUT.projectsColumnWidth }} className="@container mx-auto flex h-full min-h-0 w-full flex-col gap-3 px-page-gutter pb-3 pt-3">
       <header className="flex flex-wrap items-center gap-2">
         <h1 className="page-title mr-auto">{PROJECTS_PAGE.title}</h1>
         <Tooltip label={ACTION_COPY.newSandboxHint(PRODUCT_NAME)} keys={keysFor('sandbox.new')}>

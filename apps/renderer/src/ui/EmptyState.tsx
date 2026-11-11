@@ -15,8 +15,10 @@ export interface EmptyStateProps {
    * a 20 px icon in a 40 px disc, a card title, a muted description of at most 320 px and an optional action. Nothing floats in a corner.
    */
   variant?: 'inline' | 'page';
+  /** ticket 1183: centre the inline look (a section's empty state in Settings), like the page variant. */
+  centered?: boolean;
 }
-export function EmptyState({ icon: Icon, title, description, action, tone = 'neutral', compact = false, variant = 'inline' }: EmptyStateProps) {
+export function EmptyState({ icon: Icon, title, description, action, tone = 'neutral', compact = false, variant = 'inline', centered = false }: EmptyStateProps) {
   const error = tone === 'error';
   if (variant === 'page') {
     return (
@@ -36,7 +38,7 @@ export function EmptyState({ icon: Icon, title, description, action, tone = 'neu
   }
   // ticket 962: one quiet mark, one line, one action. The stacked rotated cards were a generic empty illustration.
   return (
-    <div role={error ? 'alert' : 'status'} className={cn('flex flex-col items-start text-left', compact ? 'gap-1.5 py-2' : 'gap-2 py-4')}>
+    <div role={error ? 'alert' : 'status'} className={cn('flex flex-col', centered ? 'items-center text-center' : 'items-start text-left', compact ? 'gap-1.5 py-2' : 'gap-2 py-4')}>
       <Icon aria-hidden className={cn('size-icon', error ? 'text-error-foreground' : 'text-muted-foreground')} />
       <p className={cn('max-w-md text-sm font-medium [overflow-wrap:anywhere]', error ? 'text-error-foreground' : 'text-foreground')}>{title}</p>
       {description ? <p className="max-w-md text-sm text-muted-foreground [overflow-wrap:anywhere]">{description}</p> : null}

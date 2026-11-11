@@ -66,7 +66,7 @@ export function RunningNow() {
             <span className="flex items-center gap-2">
               <span className="shrink-0 text-right type-meta tabular-nums text-muted-foreground">{formatBytes(p.rssBytes)}</span>
               {p.sessionId ? (
-                <Button size="sm" variant="outline" disabled={stopping === p.sessionId} onClick={() => void stop(p)}
+                <Button size="xs" variant="ghost" disabled={stopping === p.sessionId} onClick={() => void stop(p)}
                   aria-label={`Stop ${p.title ?? AGENT[p.kind]}`}>Stop</Button>
               ) : null}
             </span>

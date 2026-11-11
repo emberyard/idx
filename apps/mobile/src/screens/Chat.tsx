@@ -12,6 +12,7 @@ import { UndoToast, useArmedAction } from '../safeAllow';
 import { back, go, useApp } from '../store';
 import { HAIRLINE, HIT, MAX_SCALE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { RpcNote } from '../chat/RpcNote';
+import { BarPrChip, ShipCard, useChatPr } from '../chat/ShipCard';
 import { Bar, Btn, Chevron, Screen, T, s, statusWord, useKeyboardUp } from '../ui';
 import { ChatV2 } from './ChatV2';
 import { CodeBlock, Prose, splitFences } from './ChatParts';
@@ -59,6 +60,7 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
   }, [messages]);
   const streaming = Object.values(chat?.streaming ?? {}).filter((t) => t.trim());
   const working = online && session?.status === 'working'; // IDX-942: not shown as live while the Mac is unreachable
+  useChatPr(conn, id, !!working);
   const sendEnabled = !sending && !!text.trim();
   const offline = !online;
 
@@ -100,7 +102,7 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
   return (
     <Screen testID="screen-chat" edges={['top', 'left', 'right']}>
       <Bar title={session?.title || GLOSSARY.newChat} subtitle={[project?.name, session ? statusWord(session.status) : null].filter(Boolean).join(' · ')}
-        onBack={back} />
+        onBack={back} action={<BarPrChip id={id} />} />
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView ref={scroller} style={s.fill} contentContainerStyle={st.thread} keyboardDismissMode="interactive"
           scrollEventThrottle={32}
@@ -123,6 +125,7 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
             </View>
           ) : null}
           {(chat?.pending ?? []).map((p) => <PermissionCard key={p.id} p={p} sessionId={id} conn={conn} />)}
+          <ShipCard id={id} conn={conn} working={!!working} />
         </ScrollView>
         {showJump ? (
           <Pressable accessibilityRole="button" accessibilityLabel={PHONE_CHAT_V2.copy.jumpLatest} testID="jump-latest"
