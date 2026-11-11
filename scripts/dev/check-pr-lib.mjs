@@ -5,6 +5,7 @@ export const PACKAGE_DIRS = [
   'apps/desktop', 'apps/host', 'apps/mobile', 'apps/phone', 'apps/renderer',
   'packages/acp', 'packages/adapter-claude', 'packages/adapter-cursor', 'packages/adapter-gemini', 'packages/adapter-grok', 'packages/adapter-opencode',
   'packages/mcp', 'packages/phone-core', 'packages/protocol', 'packages/tokens',
+  'services/relay',
 ];
 
 /** Packages that import each other (a change in the key can break the values). Keep in step with the workspace dependencies. */
