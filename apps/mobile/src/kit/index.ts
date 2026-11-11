@@ -8,6 +8,9 @@ import { CARD_SIZES, CARD_VARIANTS, EMPTY_VARIANTS, LOADER_SIZES, LOADER_VARIANT
 import { TABS_SIZES, TABS_VARIANTS } from './Tabs';
 
 export { T, Chevron, Icon, type IconName } from './base';
+export { SF_SYMBOL } from './symbols';
+export { ContextMenu, type MenuItem } from './ContextMenu';
+export { SHEET_FORM } from './Sheet';
 export { Button, IconButton, buttonColors, type ButtonVariant, type ButtonSize } from './Button';
 export { Badge, Chip, badgeColors, type BadgeTone } from './Chip';
 export { Field, Input, SearchField, Segmented, Switch as SwitchRow, Textarea } from './Fields';

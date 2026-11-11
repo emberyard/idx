@@ -1,10 +1,6 @@
-import { afterEach, describe, expect, it, jest } from '@jest/globals';
+import { afterEach, describe, expect, it } from '@jest/globals';
 import { cleanup, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import type { Connection } from '@idx/phone-core';
-import type { Message, Session } from '@idx/protocol/schemas';
-import { InboxScreen } from '../src/screens/Inbox';
-import { ChatScreen } from '../src/screens/Chat';
 import { TabBar } from '../src/tabs';
 import { useApp } from '../src/store';
 
@@ -39,17 +35,10 @@ describe('dead native screens', () => {
     expect(screen.getByTestId('tab-projects')).toBeTruthy();
   });
 
-  it('with the labs off, Inbox v1 and Chat v1 still render', async () => {
-    const s = { id: 's', projectId: 'p', kind: 'claude', title: 'Chat', status: 'idle', archived: false, lastEventAt: 1 } as unknown as Session;
-    const msg = { id: '1', sessionId: 's', role: 'user', parts: [{ type: 'text', text: 'hello' }], ts: 1 } as Message;
-    useApp.setState({ conn: 'online', hosts: [], v2: false, labs: null, sessions: { s }, projects: [], attention: [], snoozes: [], homeLoaded: true,
-      chats: { s: { messages: [msg], pending: [], streaming: {}, loaded: true } } });
-    await render(<SafeAreaProvider initialMetrics={frame}><InboxScreen /></SafeAreaProvider>);
-    expect(screen.getByTestId('chat-s')).toBeTruthy();
-    await cleanup();
-    const conn = { call: jest.fn(async (m: string) => (m === 'session.messages' ? { messages: [msg], pendingPermissions: [] } : {})) } as unknown as Connection;
-    await render(<SafeAreaProvider initialMetrics={frame}><ChatScreen id="s" conn={conn} /></SafeAreaProvider>);
-    expect(screen.getByTestId('send')).toBeTruthy();
-    expect(screen.queryByTestId('chip-model')).toBeNull();
+  it('the app no longer routes Inbox v1 or Chat v1', () => {
+    const app = fs.readFileSync(path.join(SRC, 'App.tsx'), 'utf8');
+    expect(app).not.toMatch(/InboxScreen/);
+    expect(app).not.toMatch(/screens\/Chat['"]/);
+    expect(app).not.toMatch(/if\s*\(\s*!v2\s*\)/);
   });
 });

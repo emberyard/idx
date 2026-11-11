@@ -1,0 +1,13 @@
+appId: dev.emberyard.idx.phone
+---
+- launchApp
+- tapOn:
+    id: "open-new-chat"
+- assertVisible:
+    id: "bar-back"
+- swipe:
+    direction: RIGHT
+    from:
+      id: "bar-back"
+- assertVisible:
+    id: "screen-inbox"

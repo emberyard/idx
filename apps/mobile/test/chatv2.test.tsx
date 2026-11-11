@@ -81,6 +81,7 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     expect(screen.getAllByTestId('code-block').length).toBeGreaterThan(0);
     expect(screen.getByText('echo hi')).toBeTruthy();
     await act(async () => { fireEvent(screen.getByTestId('msg-agent'), 'longPress'); });
+    await fireEvent.press(screen.getByTestId('menu-share'));
     expect(share).toHaveBeenCalledWith({ message: answer });
     await fireEvent.press(screen.getByTestId('tool-b'));
     expect(screen.getByTestId('output-hidden')).toHaveTextContent(PHONE_CHAT_V2.copy.earlierLines(8));
