@@ -16,7 +16,7 @@ import { plural } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { useIdx } from '../store/context';
 import { EMPTY_MESSAGES } from '../store/store';
-import { Button, StatusGlyph } from '../ui';
+import { Button, Meter, StatusGlyph } from '../ui';
 import { agentTickMs } from './agentFacts';
 import { OpenChip } from './OpenChip';
 import { LinesViewer, saveCopy } from './LinesViewer';
@@ -133,7 +133,7 @@ export function TodosView({ chat }: { chat: string }) {
   return (
     <div data-testid="todos-view" className="flex min-w-0 flex-col gap-3 p-3">
       <Header title={CHECKLIST.title} facts={[DETAILS.copy.todos.progress(list.done, list.items.length)]}>
-        <div aria-hidden className="h-1 overflow-hidden rounded-full bg-hover"><div className="h-full rounded-full bg-foreground/70" style={{ width: `${pct}%` }} /></div>
+        <Meter tone="neutral" value={pct} label={DETAILS.copy.todos.progress(list.done, list.items.length)} />
       </Header>
       <ul data-testid="todos-list">
         {list.items.map((i) => <ChecklistItemRow key={i.id} text={i.text} activeText={i.activeText} status={i.status} blocked={i.blockedBy.some((b) => list.items.find((x) => x.id === b && x.status !== 'completed') !== undefined)} />)}

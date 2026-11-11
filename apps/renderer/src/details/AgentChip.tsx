@@ -9,7 +9,7 @@ import { formatDuration } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { matchShortcut } from '../keys/shortcuts';
 import { useActions, useIdx } from '../store/context';
-import { Button, Card, StatusGlyph, StopConfirm, useStopConfirm } from '../ui';
+import { Button, Card, Row, StatusGlyph, StopConfirm, useStopConfirm } from '../ui';
 import { type AgentItem, agentDurationMs, agentFailedCount, agentIdentity, agentResultLine, agentState, agentStepCount, agentStepsLabel, agentTickMs, agentTokens } from './agentFacts';
 import { agentRef } from './useChatItems';
 import { InlineMarkdown, stripInlineMarkdown } from '../chat/inlineMarkdown';
@@ -58,22 +58,12 @@ function SubagentCardImpl({ item, sessionId }: { item: AgentItem; sessionId: str
   return (
     <Card padded={false} data-subagent data-status={task?.status ?? (item.live ? 'running' : 'completed')} className={cn('min-w-0', active && 'border-ring')}>
       <div className="flex min-w-0 items-start gap-2">
-      <button type="button" data-detail-chip={`${ref.kind}:${ref.id}`} data-chat={sessionId} data-active={active || undefined} aria-pressed={active} onClick={onClick} onKeyDown={onKeyDown}
-        title={`${active ? 'Close' : DETAILS.copy.open} ${type} in Details${tokens ? `\n${tokens}` : ''}`}
-        className="group/chip flex min-h-control-sm min-w-0 flex-1 flex-col justify-center rounded-lg px-2 py-1 text-left text-foreground transition-quick hover:text-foreground focus-ring">
-        <span className="flex min-w-0 items-center gap-2">
-          <Bot aria-hidden className="size-icon shrink-0 text-muted-foreground" />
-          <span className="shrink-0 font-medium">{type}</span>
-          {description ? <span className="min-w-0 truncate text-muted-foreground">{description}</span> : null}
-          <span className="ml-auto flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
-            <StatusGlyph kind={state.glyph} label={state.label} />
-            <span>{state.label}</span>
-            {stats.map((s, i) => <span key={i} className="flex items-center gap-1.5"><span aria-hidden>·</span>{s}</span>)}
-            <span aria-hidden className="flex items-center gap-0.5 pl-1 text-muted-foreground">{DETAILS.copy.open}<ChevronRight className="size-icon-sm" /></span>
-          </span>
-        </span>
-        {showResult ? <span data-testid={denial ? 'subagent-blocked' : failed ? 'subagent-error' : running ? 'subagent-live' : 'subagent-result'} title={stripInlineMarkdown(result)} className={cn('truncate pl-8 text-xs', failed ? 'text-error-foreground' : 'text-muted-foreground')}><InlineMarkdown text={result} /></span> : null}
-      </button>
+      <Row variant="selectable" size="lg" title={type} {...(description ? { description } : {})} leading={<Bot aria-hidden />} selected={active} onClick={onClick}
+        className="min-w-0 flex-1"
+        rootProps={{ title: `${active ? 'Close' : DETAILS.copy.open} ${type} in Details${tokens ? `\n${tokens}` : ''}` }}
+        controlProps={{ 'data-detail-chip': `${ref.kind}:${ref.id}`, 'data-chat': sessionId, ...(active ? { 'data-active': 'true' } : {}), 'aria-pressed': active, onKeyDown }}
+        meta={<span className="flex items-center gap-1.5"><StatusGlyph kind={state.glyph} label={state.label} /><span>{state.label}</span>{stats.map((s, i) => <span key={i} className="flex items-center gap-1.5"><span aria-hidden>·</span>{s}</span>)}<span aria-hidden className="flex items-center gap-0.5 pl-1">{DETAILS.copy.open}<ChevronRight className="size-icon-sm" /></span></span>}
+        note={showResult ? <span data-testid={denial ? 'subagent-blocked' : failed ? 'subagent-error' : running ? 'subagent-live' : 'subagent-result'} title={stripInlineMarkdown(result)} className={cn('truncate text-xs', failed ? 'text-error-foreground' : 'text-muted-foreground')}><InlineMarkdown text={result} /></span> : null} />
       {running && task && canStop ? (
         <div className="ml-2 shrink-0 self-center pr-1">
           <Button ref={stop.trigger} size="sm" variant="quiet" aria-label={`Stop ${type}`} aria-expanded={stop.asking} onClick={stop.ask}><Square />Stop</Button>

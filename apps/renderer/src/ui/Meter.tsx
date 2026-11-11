@@ -18,8 +18,8 @@ export function meterState(percent: number | null): MeterState {
   if (percent >= 100) return 'reached';
   return percent >= ACCOUNTS.usage.warnAtPercent ? 'near' : 'ok';
 }
-const fill: Record<MeterState, string> = { ok: 'bg-foreground', near: 'bg-attn', reached: 'bg-danger', unknown: 'bg-transparent' };
-const stroke: Record<MeterState, string> = { ok: 'text-foreground', near: 'text-attn', reached: 'text-danger', unknown: 'text-transparent' };
+const fill: Record<MeterState | 'neutral', string> = { ok: 'bg-foreground', near: 'bg-attn', reached: 'bg-danger', unknown: 'bg-transparent', neutral: 'bg-foreground' };
+const stroke: Record<MeterState | 'neutral', string> = { ok: 'text-foreground', near: 'text-attn', reached: 'text-danger', unknown: 'text-transparent', neutral: 'text-foreground' };
 const clamp = (n: number): number => Math.min(100, Math.max(0, n));
 
 export interface MeterProps {
@@ -33,11 +33,13 @@ export interface MeterProps {
   className?: string;
   /** ticket 1164 (K3): a `data-testid` on the meter element (pages and live checks address their meters by it). */
   testId?: string;
+  /** `auto` paints ink, amber or red from the value. `neutral` stays ink at every value (a checklist, not a limit). */
+  tone?: 'auto' | 'neutral';
 }
-/** ticket 1164 (K6): contract props (`KIT.Meter.props`), typed against `MeterProps`. */
-export const METER_PROPS = ['testId'] as const satisfies readonly (keyof MeterProps)[];
-export function Meter({ variant = 'bar', value, label, valueText, className, testId }: MeterProps) {
-  const state = meterState(value);
+/** ticket 1164 (K6, K7): contract props (`KIT.Meter.props`), typed against `MeterProps`. */
+export const METER_PROPS = ['testId', 'tone'] as const satisfies readonly (keyof MeterProps)[];
+export function Meter({ variant = 'bar', value, label, valueText, className, testId, tone = 'auto' }: MeterProps) {
+  const state = tone === 'neutral' && value !== null && !Number.isNaN(value) ? 'neutral' : meterState(value);
   const v = value === null ? null : clamp(value);
   const aria = { role: 'meter', 'aria-label': label, 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': v ?? undefined, 'aria-valuetext': valueText ?? (v === null ? undefined : `${Math.round(v)}%`) } as const;
   if (variant === 'ring') {

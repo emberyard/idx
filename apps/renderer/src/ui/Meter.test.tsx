@@ -29,6 +29,14 @@ it('turns amber at the shared near threshold, red at 100, and never invents a va
   expect(m).toHaveAttribute('data-state', 'unknown');
   expect(m).toHaveAttribute('aria-valuetext', 'Not reported');
 });
+it('a neutral tone stays ink even at 100', () => {
+  const { container } = render(<Meter tone="neutral" value={100} label="Checklist" />);
+  const m = screen.getByRole('meter', { name: 'Checklist' });
+  expect(m).toHaveAttribute('data-state', 'neutral');
+  expect(m).toHaveAttribute('aria-valuenow', '100');
+  expect(container.querySelector('[data-kit="meter"] > div')!.className).toMatch(/\bbg-foreground\b/);
+  expect(container.querySelector('[data-kit="meter"] > div')!.className).not.toMatch(/bg-danger|bg-attn/);
+});
 it('the fill never animates (no transition on the fill)', () => {
   const { container } = render(<Meter value={50} label="L" />);
   expect(container.querySelector('[data-kit="meter"] > div')!.className).not.toMatch(/transition|animate/);

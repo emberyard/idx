@@ -1,5 +1,5 @@
 import { CHAT_MEMORY, CLI_FEATURES, CLI_LOADED, CONTEXT_CHANGES, CONTEXT_INTEL, DETAILS, HEALTH, keysFor, shortcutInfo } from '#config';
-import { ArrowLeft, ArrowRight, Bot, BookOpen, FileText, ChevronLeft, ChevronRight, Copy, History, Layers, PanelRight, Pin, PinOff, Radio, Square, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Bot, BookOpen, FileText, ChevronLeft, ChevronRight, Copy, History, Layers, PanelRight, Pin, PinOff, Radio, Square } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useMemo, useState } from 'react';
 import { ChatLinksProvider } from '../chat/ChatLinks';
 import { DetailLevelContext, useChatDetailLevel } from '../chat/detailLevel';
@@ -17,9 +17,8 @@ import { useActions, useClient, useIdx } from '../store/context';
 import { useLab } from '../store/labs';
 import type { ContextChangesView } from '../host/rpc';
 import { useChatSessionId } from '../store/chatScope';
-import { Button, EmptyState, IconButton, StatusGlyph, Tooltip } from '../ui';
+import { Button, EmptyState, IconButton, StatusGlyph, Tabs, Tooltip } from '../ui';
 import { useOverlayStore } from '../ui/overlay';
-import { rovingTab } from '../ui/tablist';
 import { FoldScopeContext } from '../ui/Fold';
 import { type AgentItem, agentDurationMs, agentIdentity, agentResultText, agentState, agentStepCount, agentStepsLabel, agentTickMs, agentTokens } from './agentFacts';
 import { type ItemRef, itemKey, sameItem } from './itemRef';
@@ -64,37 +63,28 @@ function tabInfo(items: ReturnType<typeof useChatTimeline>, ref: ItemRef, root: 
   return { label: `${toolTitle(r.call.name, r.call.input)} \u00b7 ${toolSummary(r.call.name, r.call.input, (p) => projectRelative(root, p))}`.slice(0, DETAILS.tabLabelMaxChars), Icon: toolIcon(r.call.name) };
 }
 
-function Tabs({ chat, items, root }: { chat: string; items: ReturnType<typeof useChatTimeline>; root: string }) {
+function ItemTabs({ chat, items, root }: { chat: string; items: ReturnType<typeof useChatTimeline>; root: string }) {
   const { details, closeItem } = useDetails(chat);
   const tabs = detailsMemory.tabs(chat);
   if (tabs.length === 0) return null;
+  const activeKey = details.active && tabs.some((t) => sameItem(t, details.active)) ? itemKey(details.active) : itemKey(tabs[0]!);
   return (
-    <div role="tablist" aria-label="Open items" className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-border px-2 py-1"
-      onKeyDown={(e) => {
-        const next = rovingTab(e.nativeEvent);
-        if (!next) return;
-        const key = next.getAttribute('data-details-tab');
-        const ref = tabs.find((t) => itemKey(t) === key);
-        if (ref) detailsMemory.activate(chat, ref);
-        next.focus();
-      }}>
-      {tabs.map((ref) => {
-        const selected = sameItem(details.active, ref);
-        const pinned = details.pinned.some((p) => sameItem(p, ref));
-        const { label, Icon } = tabInfo(items, ref, root);
-        return (
-          <div key={itemKey(ref)} data-details-tab={itemKey(ref)} data-pinned={pinned || undefined} className={cn('group/tab flex min-w-0 max-w-details-tab shrink-0 items-center rounded-md', selected ? 'text-foreground' : 'text-muted-foreground hover:text-foreground')}>
-            <button type="button" role="tab" id={`details-tab-${itemKey(ref)}`} aria-selected={selected} title={pinned ? label : `${label}\n${DETAILS.copy.previewHint}`} tabIndex={selected ? 0 : -1}
-              onClick={() => detailsMemory.activate(chat, ref)} onDoubleClick={() => detailsMemory.pin(chat, ref)}
-              className="idx-tab flex h-control-xs min-w-0 items-center gap-1.5 rounded-md pl-2 pr-1 text-xs focus-ring">
-              <Icon aria-hidden className="size-icon-sm shrink-0" />
-              <span className="min-w-0 truncate">{label}</span>
-              {pinned ? null : <span data-testid="preview-marker" className="shrink-0 rounded-md border border-border px-1 text-xs text-muted-foreground">{DETAILS.copy.previewMarker}</span>}
-            </button>
-            <IconButton label={`${DETAILS.copy.closeItem}: ${label}`} tabIndex={-1} size="xs" variant="quiet" onClick={() => closeItem(ref)}><X /></IconButton>
-          </div>
-        );
-      })}
+    <div className="shrink-0 border-b border-border px-2 py-1">
+      <Tabs label="Open items" variant="underline" idBase="details" value={activeKey} onValueChange={(key) => { const ref = tabs.find((t) => itemKey(t) === key); if (ref) detailsMemory.activate(chat, ref); }}
+        onClose={(key) => { const ref = tabs.find((t) => itemKey(t) === key); if (ref) closeItem(ref); }}
+        closeLabel={(t) => `${DETAILS.copy.closeItem}: ${t.label}`}
+        items={tabs.map((ref) => {
+          const pinned = details.pinned.some((p) => sameItem(p, ref));
+          const { label, Icon } = tabInfo(items, ref, root);
+          const key = itemKey(ref);
+          return {
+            value: key, label, icon: Icon, className: 'max-w-details-tab',
+            title: pinned ? label : `${label}\n${DETAILS.copy.previewHint}`,
+            onDoubleClick: () => detailsMemory.pin(chat, ref),
+            attrs: { 'data-details-tab': key, ...(pinned ? { 'data-pinned': 'true' } : {}) },
+            adornment: pinned ? null : <span data-testid="preview-marker" className="shrink-0 rounded-md border border-border px-1 text-xs text-muted-foreground">{DETAILS.copy.previewMarker}</span>,
+          };
+        })} />
     </div>
   );
 }
@@ -310,7 +300,7 @@ export function DetailsView({ projectId }: { projectId: string }) {
           {details.paused ? <Button size="sm" variant="quiet" onClick={() => detailsMemory.resumeFollow(chat)}>{DETAILS.copy.resumeFollow}</Button> : null}
         </div>
       ) : null}
-      <Tabs chat={chat} items={timeline} root={project?.path ?? ''} />
+      <ItemTabs chat={chat} items={timeline} root={project?.path ?? ''} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <SinceLastTurn sessionId={chat} projectId={projectId} />
         <FoldScopeContext.Provider value={chat}>
