@@ -1,0 +1,6 @@
+{
+  "headline": "The release notes match what this build actually includes.",
+  "behind": [
+    "The 0.1.82 notes no longer describe the unused remote-link cryptography, which is not in this release."
+  ]
+}
