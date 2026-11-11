@@ -874,6 +874,10 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     onSessionCall: (sessionId) => { time.notePhone(sessionId); },
     desktopEnabled: () => labs.allows('desktop.browser'),
     ...(options.phoneTailscale ? { tailscale: options.phoneTailscale } : {}),
+    // IDX-1185: Use anywhere. The Mac's keys are sealed by the profile secret store (Keychain-held data key).
+    secrets,
+    remoteFacts: (sessionId, permissionId) => sessions.remoteFacts(sessionId, permissionId),
+    chatTitle: (sessionId) => { try { return sessions.get(sessionId).title || DEFAULT_SESSION_TITLE; } catch { return null; } },
     push: {
       initialAttention: attention.list(),
       // Only the project and the chat name: never message text, tool output or paths.
@@ -941,6 +945,13 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   server.handle('phone.configure', (p) => phone.configure(p));
   server.handle('phone.startPairing', (p) => phone.startPairing(p.via));
   server.handle('phone.revoke', (p) => phone.revoke(p.deviceId));
+  // IDX-1185: Use anywhere, Mac side only (none of these is in PHONE_REMOTE.methods, so no phone can call them).
+  server.handle('link.status', () => phone.linkStatus());
+  server.handle('link.pair.show', (p) => phone.linkPairShow(p.kind));
+  server.handle('link.pair.confirm', async (p) => ({ deviceId: (await phone.linkPairConfirm(p.sheetId))?.id ?? null }));
+  server.handle('link.pair.cancel', async () => { await phone.linkPairCancel(); return phone.linkStatus(); });
+  server.handle('link.signOutEverywhere', async () => ({ removed: await phone.linkSignOutEverywhere() }));
+  server.handle('link.unlockAnswers', (p) => { phone.linkUnlockAnswers(p.deviceId); return phone.linkStatus(); });
   server.handle('phone.folders', () => phone.folders());
   // IDX-747 P6: the phone's Usage glance. Read-only, from what each CLI last reported; labels, never ids; empty and `enabled: false` while the Lab is Off.
   server.handle('phone.usage', () => {

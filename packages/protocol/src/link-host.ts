@@ -1,5 +1,3 @@
-import { z } from 'zod';
-
 /**
  * IDX-1185 L3: host side of "Use anywhere". Words, limits and the relay envelope.
  * Cryptography stays in `@idx/link`. This module has none.
@@ -7,6 +5,34 @@ import { z } from 'zod';
 export const LINK_HOST = {
   /** Stored host setting. Absent is off. L8 may also register this key; reading it here does not change the default. */
   settingKey: 'useAnywhere',
+  /** Stored host setting: the relay's base address (`wss://…`). Absent = no dial. */
+  relayUrlKey: 'relayUrl',
+  /** Pairing across QRs (§5.11): QRs shown and failed handshakes in this window, then a lockout. */
+  pairWindowMs: 10 * 60 * 1000,
+  qrPerWindow: 10,
+  pairFailuresPerWindow: 6,
+  pairLockMs: 15 * 60 * 1000,
+  pairIdBytes: 8,
+  /** A staged sheet waits this long for Pair. */
+  sheetTtlMs: 2 * 60 * 1000,
+  /** A signed control frame waits this long for the relay's ok. */
+  controlTimeoutMs: 10_000,
+  /** Reconnect backoff after the relay socket closes. */
+  redialMinMs: 1_000,
+  redialMaxMs: 30_000,
+  /** Relay device ids (`services/relay` DEVICE_ID_RE is 1..64). */
+  maxRelayIdChars: 64,
+  /** JSON-RPC error code when the relay path cannot carry out a call. */
+  notWiredCode: -32004,
+  /** The one method the link answers itself: issue a Face ID challenge (host-issued, §D13/D14). */
+  stepUpMethod: 'link.stepUp',
+  /** Unanswered step-up challenges held per device. */
+  maxOpenChallenges: 8,
+  /** Requests held per phone socket while the host's loopback socket opens (shared pipeline). */
+  pipelineQueue: 64,
+  msPerSec: 1_000,
+  /** How long the link waits for the desktop to unlock saved keys (the Keychain prompt). */
+  keysUnlockMs: 60_000,
   /** One JSON-RPC message inside a Noise frame. Noise's own cap is 65,519 bytes of plaintext (D2). */
   maxRpcBytes: 65_519,
   guestTtlMs: 12 * 60 * 60 * 1000,
@@ -62,33 +88,14 @@ export const LINK_HOST = {
     passkey: 'passkey',
     /** The relay path is not wired to the host's handlers yet: nothing is applied, and the phone is told so. */
     notWired: 'Use anywhere cannot do this yet. Use the Mac.',
+    keysLocked: 'The Mac keys for Use anywhere are locked. Unlock saved keys, then turn Use anywhere on again.',
+    notConnected: 'Not connected to the relay yet.',
+    relayRefused: 'The relay refused this Mac.',
+    pairLocked: 'Too many pairing tries. Wait 15 minutes.',
+    stepUpUnknown: 'That request is no longer waiting.',
+    stepUpNotNeeded: 'This one does not need Face ID. Allow it as usual.',
+    /** The text a Bypass step-up signs and the phone shows. */
+    bypassLine: (title: string): string => `Switch '${title}' to Bypass`,
     kind: { native: 'iPhone app', browser: 'browser', guest: 'guest (view only, 12 h)' } as const,
   },
 } as const;
-
-const b64url = z.string().regex(/^[A-Za-z0-9_-]+$/);
-
-/** What the relay sends the Mac. Bodies are opaque Noise frames. */
-export const RelayToMac = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('challenge'), nonce: b64url }),
-  z.object({
-    type: z.literal('frame'),
-    from: z.string().min(1).max(128),
-    kind: z.enum(['pair', 'device']),
-    body: b64url.max(LINK_HOST.frameB64Max),
-    ip: z.string().max(64).optional(),
-  }),
-  z.object({ type: z.literal('bye'), from: z.string().min(1).max(128) }),
-]);
-export type RelayToMac = z.infer<typeof RelayToMac>;
-
-/** What the Mac sends the relay. `auth` answers the challenge. Frames stay opaque. */
-export const MacToRelay = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('auth'), macId: z.string(), signature: b64url }),
-  z.object({ type: z.literal('frame'), to: z.string().min(1).max(128), body: b64url }),
-  z.object({ type: z.literal('drop'), to: z.string().min(1).max(128), code: z.number().int() }),
-  z.object({ type: z.literal('route'), deviceId: z.string(), tokenHash: z.string() }),
-  z.object({ type: z.literal('revoke'), deviceId: z.string() }),
-  z.object({ type: z.literal('drop-all') }),
-]);
-export type MacToRelay = z.infer<typeof MacToRelay>;

@@ -9,7 +9,9 @@ import {
   type StepUpDecision,
 } from '@idx/link';
 import { LINK_HOST } from '@idx/protocol';
-import { b64urlDecode } from '../phone/b64url.js';
+import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
+import { b64urlDecode, b64urlEncode } from '../phone/b64url.js';
+import type { PhoneStore } from '../phone/phone-store.js';
 
 /** Compact signatures are 64 bytes. Secure Enclave DER varies by a few bytes. Lengths come from `@idx/link`. */
 function decodeSignature(s: string): Uint8Array {
@@ -49,6 +51,11 @@ export function createStepUpBook(opts: { macId: string; now: () => number; onLoc
 
   return {
     issue(input) {
+      // Unanswered challenges die with their 60 s expiry; a device holds a few at most.
+      const nowSec = opts.now() / LINK_HOST.msPerSec;
+      for (const [k, c] of pending) if (c.expiresAtSec <= nowSec) pending.delete(k);
+      const mine = [...pending.keys()].filter((k) => k.startsWith(`${input.deviceId}\n`));
+      if (mine.length >= LINK_HOST.maxOpenChallenges) pending.delete(mine[0]!);
       const issued = issueStepUp({ ...input, macId: opts.macId, now: opts.now() });
       pending.set(key(input.deviceId, input.permissionId, input.decision), issued);
       return issued;
@@ -93,4 +100,81 @@ export function createStepUpBook(opts: { macId: string; now: () => number; onLoc
       }
     },
   };
+}
+
+/** What the host knows about a request waiting now. Read from the session service, never from the phone. */
+export interface StepUpFacts {
+  risk: (sessionId: string, permissionId: string) => 'low' | 'medium' | 'high' | 'held' | null;
+  actionText: (sessionId: string, permissionId: string, decision: StepUpDecision) => string | null;
+}
+
+/** A relay caller, as the transport (never the params) describes it. */
+interface StepUpCaller { deviceId: string; channel?: string | undefined; kind?: string | undefined; answersLocked?: boolean | undefined }
+
+const refusal = (message: string): RpcError => new RpcError(RpcErrorCode.Forbidden, message);
+
+/**
+ * IDX-1185 (spec §5.6, D13, D14): host-issued Face ID challenges for a relay device. `challenge` answers the link-only
+ * method `link.stepUp {sessionId, permissionId?, decision}`; `guard` is what `guardCall` uses to check the answer.
+ * Lockout (5 bad signatures in 10 min, §5.11) is written to the phone store, so a host restart does not clear it;
+ * only "Turn remote answers back on" on the Mac does (`PhoneStore.unlockAnswers`).
+ */
+export function createStepUpService(opts: { macId: () => string | null; now: () => number; store: PhoneStore; facts: StepUpFacts }) {
+  let book: StepUpBook | null = null;
+  let bookMac: string | null = null;
+  const current = (): StepUpBook | null => {
+    const id = opts.macId();
+    if (!id) return null;
+    if (!book || bookMac !== id) { book = createStepUpBook({ macId: id, now: opts.now }); bookMac = id; }
+    return book;
+  };
+  const device = (id: string) => opts.store.devices().find((d) => d.id === id);
+
+  const guard = {
+    now: opts.now,
+    risk: opts.facts.risk,
+    actionText: opts.facts.actionText,
+    verify(input: { deviceId: string; permissionId: string; decision: StepUpDecision; signatureB64: string; actionText: string }): 'ok' | 'bad' | 'locked' {
+      const d = device(input.deviceId);
+      if (!d || d.answersLocked === true) return 'locked';
+      if (!d.approvalPub || d.kind !== 'native') return 'bad';
+      const b = current();
+      if (!b) return 'bad';
+      let publicKey: Uint8Array;
+      try { publicKey = b64urlDecode(d.approvalPub); } catch { return 'bad'; }
+      const verdict = b.verify({ ...input, publicKey });
+      if (verdict === 'ok') return 'ok';
+      const noted = opts.store.noteStepUpFailure(d.id, opts.now(), LINK_HOST.stepUpWindowMs, LINK_HOST.stepUpFailures);
+      return noted.locked || verdict === 'locked' ? 'locked' : 'bad';
+    },
+  };
+
+  async function challenge(caller: StepUpCaller, params: unknown): Promise<{ message: string; actionText: string; decision: StepUpDecision; expiresAt: number }> {
+    if (caller.channel !== 'relay' || caller.kind !== 'native') throw refusal(LINK_HOST.copy.browserStepUp);
+    const d = device(caller.deviceId);
+    if (!d || d.answersLocked === true) throw refusal(LINK_HOST.copy.stepUpLocked);
+    if (!d.approvalPub) throw refusal(LINK_HOST.copy.stepUpRequired);
+    const p = (typeof params === 'object' && params !== null ? params : {}) as { sessionId?: unknown; permissionId?: unknown; decision?: unknown };
+    const decision = p.decision;
+    if (decision !== 'allow' && decision !== 'always' && decision !== 'bypass') throw refusal(LINK_HOST.copy.stepUpUnknown);
+    const sessionId = typeof p.sessionId === 'string' ? p.sessionId : '';
+    const permissionId = decision === 'bypass' ? sessionId : typeof p.permissionId === 'string' ? p.permissionId : '';
+    if (!sessionId || !permissionId) throw refusal(LINK_HOST.copy.stepUpUnknown);
+    if (decision === 'allow') {
+      const risk = opts.facts.risk(sessionId, permissionId);
+      if (risk === null) throw refusal(LINK_HOST.copy.stepUpUnknown);
+      if (risk !== 'high' && risk !== 'held') throw refusal(LINK_HOST.copy.stepUpNotNeeded);
+    }
+    const actionText = opts.facts.actionText(sessionId, permissionId, decision);
+    if (actionText === null) throw refusal(LINK_HOST.copy.stepUpUnknown);
+    const b = current();
+    if (!b) throw refusal(LINK_HOST.copy.notConnected);
+    let issued: StepUpChallenge;
+    try { issued = b.issue({ deviceId: d.id, permissionId, decision, actionText }); } catch { throw refusal(LINK_HOST.copy.stepUpUnknown); }
+    // The phone parses `message` (readStepUpMessage), checks every field and SHA-256(actionText) against it, shows
+    // actionText, and the Secure Enclave signs `message` after Face ID.
+    return { message: b64urlEncode(issued.message), actionText, decision, expiresAt: issued.expiresAtSec * LINK_HOST.msPerSec };
+  }
+
+  return { guard, local: { challenge } };
 }

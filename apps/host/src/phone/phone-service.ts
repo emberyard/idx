@@ -14,7 +14,13 @@ import { type GuardAccount, type GuardContext, guardCall } from './guard.js';
 import { PairingCodes } from './pairing.js';
 import { PhonePush, type PhonePushDeps, alertState } from './phone-push.js';
 import { PhoneStore } from './phone-store.js';
-import { HostLink, storedRelayUrl, useAnywhereEnabled } from './link.js';
+import { HostLink, storedRelayUrl, useAnywhereEnabled, type LinkStatus } from './link.js';
+import { sealedIdentity, type SealedSecrets } from './link-keys.js';
+import { PairingLocked } from './link-pairing.js';
+import type { DeviceKind, StoredDevice } from './phone-store.js';
+import { servePhone } from './pipeline.js';
+import { createStepUpService, type StepUpFacts } from '../approvals/step-up.js';
+import { LINK_HOST } from '@idx/protocol';
 import { probeTailscale } from './tailscale.js';
 
 export interface PhoneServiceDeps {
@@ -46,6 +52,14 @@ export interface PhoneServiceDeps {
   desktopEnabled?: (() => boolean) | undefined;
   /** IDX-624 S2: alerts (names, badge, the attention at start, and in tests a fake push service). */
   push: Omit<PhonePushDeps, 'store' | 'now' | 'log'>;
+  /** IDX-1185: the secret store that seals the Mac's relay keys. Without it, Use anywhere never starts. */
+  secrets?: SealedSecrets | undefined;
+  /** IDX-1185: the host's own record of a waiting request (step-up facts). */
+  remoteFacts?: ((sessionId: string, permissionId: string) => { actionText: string; risk: 'low' | 'medium' | 'high' | 'held' } | null) | undefined;
+  /** IDX-1185: a chat's title, for the Bypass line a step-up signs. Null = no such chat. */
+  chatTitle?: ((sessionId: string) => string | null) | undefined;
+  /** Tests: the relay socket (no network). */
+  dialRelay?: ConstructorParameters<typeof HostLink>[0]['dial'];
 }
 
 let routeCache: { at: number; name: string | null } | null = null;
@@ -131,13 +145,91 @@ export class PhoneService {
     this.ensureLink();
   }
 
-  /** Dials the relay only when Use anywhere is stored on and a relay URL is stored. Otherwise no socket. */
+  /**
+   * Dials the relay only when Use anywhere is stored on, a relay URL is stored, and the secret store can seal the Mac's
+   * keys. Otherwise no keys are made, no socket is opened, and nothing new is reachable. Never throws.
+   */
   private ensureLink(): void {
     this.hostLink?.close();
     this.hostLink = null;
-    if (!useAnywhereEnabled(this.deps.db) || !storedRelayUrl(this.deps.db)) return;
-    this.hostLink = new HostLink({ db: this.deps.db, now: this.deps.now, log: (m) => this.deps.log(m) });
-    this.hostLink.start();
+    if (!useAnywhereEnabled(this.deps.db) || !storedRelayUrl(this.deps.db) || !this.deps.secrets) return;
+    const facts: StepUpFacts = {
+      risk: (sessionId, permissionId) => this.deps.remoteFacts?.(sessionId, permissionId)?.risk ?? null,
+      actionText: (sessionId, permissionId, decision) => {
+        if (decision === 'bypass') { const t = this.deps.chatTitle?.(sessionId); return t === null || t === undefined ? null : LINK_HOST.copy.bypassLine(t); }
+        return this.deps.remoteFacts?.(sessionId, permissionId)?.actionText ?? null;
+      },
+    };
+    let link: HostLink | null = null;
+    const stepUp = createStepUpService({ macId: () => link?.macId ?? null, now: this.deps.now, store: this.store, facts });
+    link = new HostLink({
+      db: this.deps.db,
+      now: this.deps.now,
+      identity: sealedIdentity(this.deps.db, this.deps.secrets),
+      log: (m) => this.deps.log(m),
+      onChange: () => this.changed(),
+      ...(this.deps.dialRelay ? { dial: this.deps.dialRelay } : {}),
+      stepUp: stepUp.local,
+      serve: (conn, ctx) => servePhone(conn, {
+        upstreamUrl: this.deps.upstreamUrl,
+        guard: (method, params, caller) => guardCall(method, params, {
+          folders: async () => this.folders().map((f) => f.path), account: this.deps.account, bypass: this.deps.bypass, caller, stepUp: stepUp.guard,
+        }),
+        store: this.store,
+        log: this.deps.log,
+        onAnswer: this.deps.onAnswer,
+        onStop: (sessionId) => this.push.noteOwnStop(sessionId),
+        onSessionCall: this.deps.onSessionCall,
+      }, ctx),
+    });
+    this.hostLink = link;
+    void link.start();
+  }
+
+  /** IDX-1185: Settings ▸ Phone ▸ Use anywhere. `off` when the setting is off or the link has not started. */
+  linkStatus(): LinkStatus | { state: 'off'; macId: null; desk: { state: 'idle' } } {
+    return this.hostLink?.status() ?? { state: 'off', macId: null, desk: { state: 'idle' } };
+  }
+
+  private requireLink(): HostLink {
+    if (!this.hostLink) throw new RpcError(RpcErrorCode.Forbidden, LINK_HOST.copy.notConnected);
+    return this.hostLink;
+  }
+
+  /** Show a pairing QR for a device of `kind` (chosen here, on the Mac). */
+  async linkPairShow(kind: DeviceKind): Promise<{ url: string; qr: boolean[][]; expiresAt: number }> {
+    try {
+      const { url, expiresAt } = await this.requireLink().showQr(kind);
+      return { url, qr: encode(url, { ecc: 'M', border: 0 }).data, expiresAt };
+    } catch (err) {
+      if (err instanceof RpcError) throw err;
+      throw new RpcError(RpcErrorCode.Forbidden, err instanceof PairingLocked ? LINK_HOST.copy.pairLocked : LINK_HOST.copy.notConnected);
+    }
+  }
+
+  /** The owner pressed Pair on the sheet with this id. Only that sheet pairs. */
+  async linkPairConfirm(sheetId: string): Promise<StoredDevice | null> {
+    const d = await this.requireLink().confirmPair(sheetId);
+    this.changed();
+    return d;
+  }
+
+  async linkPairCancel(): Promise<void> {
+    await this.hostLink?.cancelPairing();
+  }
+
+  /** Every device removed, the relay told to drop every route, and the Mac's keys replaced. */
+  async linkSignOutEverywhere(): Promise<string[]> {
+    const gone = this.hostLink ? await this.hostLink.signOutEverywhere() : this.store.removeAll().map((d) => d.id);
+    for (const id of gone) this.gateway?.disconnect(id);
+    this.changed();
+    return gone;
+  }
+
+  /** "Turn remote answers back on" for a phone locked by 5 bad Face ID signatures. */
+  linkUnlockAnswers(deviceId: string): void {
+    this.store.unlockAnswers(deviceId);
+    this.changed();
   }
 
   async close(): Promise<void> {
@@ -270,10 +362,13 @@ export class PhoneService {
 
   /** Removing a phone ends its sockets and deletes its row, and with it the push subscription: no alert reaches it again. */
   async revoke(deviceId: string): Promise<PhoneRemoteStatus> {
+    const relayDevice = this.store.devices().some((d) => d.id === deviceId && d.staticPub !== undefined);
     if (this.store.remove(deviceId)) {
       this.gateway?.disconnect(deviceId);
       this.deps.log(`phone removed (${deviceId})`);
     }
+    // IDX-1185: a relay device also loses its relay route (the relay cuts its sockets) and any live Noise session.
+    if (relayDevice) await this.hostLink?.revoke(deviceId);
     const s = await this.status();
     this.deps.broadcast('phone.changed', s);
     return s;

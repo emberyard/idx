@@ -3689,6 +3689,23 @@ export class SessionService {
     this.emit(sessionId, { type: 'message', message: this.store.upsertMessage(message) });
   }
 
+  /**
+   * IDX-1185: what a remote Face ID step-up is about, from this host's own record of a request waiting NOW (never from
+   * the phone). `actionText` is the exact text the phone shows and signs: the whole Bash command, or the tool and its
+   * input. Unknown risk counts as high, so it needs Face ID. Null when nothing with that id is waiting in that chat.
+   */
+  remoteFacts(sessionId: string, permissionId: string): { actionText: string; risk: 'low' | 'medium' | 'high' | 'held' } | null {
+    let pending: Permission[];
+    try { pending = this.store.pendingPermissions(sessionId); } catch { return null; }
+    const p = pending.find((x) => x.id === permissionId);
+    if (!p) return null;
+    const command = (p.input as { command?: unknown } | null)?.command;
+    const actionText = p.tool === 'Bash' && typeof command === 'string' ? command : `${p.tool} ${JSON.stringify(p.input ?? null)}`;
+    if (this.heldOf(p)) return { actionText, risk: 'held' };
+    const level = this.riskOf(p)?.level;
+    return { actionText, risk: level === 'safe' ? 'low' : level === 'caution' ? 'medium' : 'high' };
+  }
+
   /** IDX-585: the judge's verdict for a request, never a failure for the card. */
   private riskOf(p: Permission): PermissionRisk | undefined {
     try { return this.deps.approvals?.riskOf?.(p.sessionId, p); } catch (err) { this.deps.log(`approvals risk failed for ${p.sessionId}`, err); return undefined; }
