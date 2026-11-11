@@ -2,13 +2,19 @@ packages:
   - apps/*
   - packages/*
   - packages/salvage/*
+  - services/*
 allowBuilds:
   '@parcel/watcher': false
   better-sqlite3: true
   electron-winstaller: false
   esbuild: true
   node-pty: true
+  workerd: true
   unrs-resolver: false
+minimumReleaseAgeExclude:
+  - '@cloudflare/vitest-plugin@1.7.0'
+  - miniflare@5.20261110.0-beta
+  - wrangler@4.160.0
 peerDependencyRules:
   allowedVersions:
     electron-vite>vite: '8'
