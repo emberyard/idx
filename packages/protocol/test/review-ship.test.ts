@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { APPROVAL_FLOW, SERIOUS_APPROVAL } from '../src/config-approval-card.js';
 import { BYPASS_HELD } from '../src/config-bypass.js';
-import { COMPAT_CONTRACT, PHONE_COMPAT, compareVersions } from '../src/config-compat.js';
+import { COMPAT_CONTRACT, PHONE_COMPAT, compareVersions, isReleasedVersion, legacyFeatures } from '../src/config-compat.js';
 import { REVIEW, shipDecision, type ShipActionId } from '../src/config-review.js';
 import { PERMISSION_MODE_IDS, PHONE_REMOTE, SNAPSHOTS, TRUST_LEVELS } from '../src/config.js';
 import { secretNameOf, secretScan } from '../src/secret-scan.js';
@@ -508,7 +508,15 @@ describe('IDX-1166 phone', () => {
     const f = PHONE_COMPAT.features.find((x) => x.id === 'review.ship');
     expect(f?.methods).toEqual(['pr.status', 'pr.checks', 'review.get', 'pr.failureReport', 'pr.sendFailure']);
     const dir = join(fileURLToPath(new URL('..', import.meta.url)), COMPAT_CONTRACT.dir);
-    for (const file of readdirSync(dir).filter((n) => /^\d+\.\d+\.\d+\.json$/.test(n))) {
+    const files = readdirSync(dir).filter((n) => /^\d+\.\d+\.\d+\.json$/.test(n));
+    // 0.1.82's tag has the feature (the frozen table still says so) but that build was never published, so its fixture is not a released phone.
+    expect(files).toContain('0.1.82.json');
+    expect(files.filter((n) => isReleasedVersion(n.replace(/\.json$/, '')))).not.toContain('0.1.82.json');
+    // A 0.1.81 Mac does not have the feature. The first code that does is 0.1.82, which users never received; 0.1.83 is the release that ships it.
+    expect(f?.since).toBe('0.1.82');
+    expect(legacyFeatures('0.1.81')).not.toContain('review.ship');
+    expect(legacyFeatures('0.1.82')).toContain('review.ship');
+    for (const file of files.filter((n) => isReleasedVersion(n.replace(/\.json$/, '')))) {
       const v = JSON.parse(readFileSync(join(dir, file), 'utf8')) as ProtocolSnapshot;
       expect(compareVersions(v.version, f!.since), v.version).toBeLessThan(0);
       for (const m of f!.methods) expect(v.phoneMethods, `${v.version} ${m}`).not.toContain(m);

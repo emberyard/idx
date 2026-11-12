@@ -105,7 +105,7 @@ try {
     });
     process.stdout.write(`${JSON.stringify(snap, null, 1)}\n`);
   } else if (args[0] === '--check') {
-    const versions = versionsOf().sort(cmp);
+    const versions = versionsOf().filter((v) => current.cfg.isReleasedVersion(v)).sort(cmp);
     const newest = versions.at(-1);
     if (!newest) throw new Error('no recorded snapshots: run --backfill');
     const old = JSON.parse(readFileSync(fixturePath(newest), 'utf8'));

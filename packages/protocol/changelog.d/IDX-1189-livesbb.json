@@ -1,9 +1,0 @@
-{
-  "headline": "Live checks for labels, Send now, new-by-focus and activity order follow the new sidebar.",
-  "behind": [
-    "Activity order still slides rows, and the check reads the translate animation the list uses now.",
-    "A project tab closes with Command-W. One project left hides the strip, and the next Command-W closes that project.",
-    "Chat labels stay on the row hover and in Command-K. The header stays one row.",
-    "Send now opens a waiting chat from Needs you, and Stop is the button named Stop."
-  ]
-}

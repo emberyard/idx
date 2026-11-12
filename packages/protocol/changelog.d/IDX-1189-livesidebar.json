@@ -1,9 +1,0 @@
-{
-  "headline": "Live checks for the sidebar follow the new rows, the icon rail, and Stop.",
-  "behind": [
-    "Stop is the chat menu row under More, and a stopped chat is named by its hover sentence.",
-    "CLI marks stay monochrome unless Colour is on, and a started chat with one account names its CLI in the header.",
-    "A chat that needs you is listed in Needs you only. Under 1100 px the sidebar check looks at the icon rail.",
-    "A short chat title keeps the full first message in the row hover."
-  ]
-}
