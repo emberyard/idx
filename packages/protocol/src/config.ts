@@ -2962,6 +2962,9 @@ export const MODEL_MENU = {
     pinnedMax: 24,
     /** The last row, naming the effort the chat is on. */
     effort: (level: string) => `Effort: ${level}`,
+    /** IDX-1191 change 18: the menu header, and the effort row's own word (the value sits beside it). */
+    sessionCaption: 'Model · this session',
+    effortRow: 'Effort',
   },
   setting: {
     label: 'Latest models first',

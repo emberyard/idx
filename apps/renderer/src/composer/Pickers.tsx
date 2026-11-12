@@ -101,7 +101,7 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
   const effort = effortControl(cli, effortModel, loaded);
 
   const entries: MenuEntry[] = [
-    { kind: 'label', id: 'provider', label: menu.providerLabel, ...(brandIconForAgent(provider) ? { glyph: <BrandIcon id={brandIconForAgent(provider)!} size="icon-sm" /> } : {}) },
+    { kind: 'label', id: 'session', label: MODEL_MENU.copy.sessionCaption },
     {
       kind: 'item', id: `auto:${menu.auto.value}`, label: menu.auto.label, checked: isAutoChoice(current, menu),
       ...(menu.auto.description ? { description: menu.auto.description } : {}),
@@ -128,8 +128,10 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
   if (effort.kind === 'menu') {
     const shown = effort.levels.some((l) => l.id === options.effort) ? options.effort : undefined;
     const C = MODEL_MENU.copy;
+    const effortValue = shown ? effortLabel(shown) : CHAT_OPTIONS.effortDefault;
     entries.push({
-      kind: 'item', id: 'effort', pin: 'end', label: C.effort(effortLabel(shown)),
+      kind: 'item', id: 'effort', pin: 'end', label: C.effortRow,
+      trailing: <span className="shrink-0 text-muted-foreground">{effortValue}</span>,
       submenu: [
         { kind: 'item', id: 'default', label: CHAT_OPTIONS.effortDefault, description: CHAT_OPTIONS.effortDefaultHelp, checked: shown === undefined, onSelect: () => void actions.setChatOptions({ effort: null }) },
         ...effort.levels.map((l): MenuEntry => ({ kind: 'item', id: l.id, label: l.label, description: l.help, checked: shown === l.id, onSelect: () => void actions.setChatOptions({ effort: l.id }) })),
@@ -138,11 +140,16 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
     });
   }
   const C = MODEL_MENU.copy;
-  // ticket 1183 (UX-04): the sort tabs only appear once there is a list to sort (fewer than MODEL_MENU.sortMinModels models: nothing to order).
-  const search = { label: C.searchLabel, placeholder: C.searchPlaceholder, empty: C.searchEmpty, rank: 'model' as const, ...(models.length < MODEL_MENU.sortMinModels ? {} : { sort: { value: sort, set: (modelListSort: typeof sort) => usePrefs.getState().update({ modelListSort }), labels: { recent: C.sortRecent, most: C.sortMost, az: C.sortAz, group: C.sortLabel } } }) };
+  // Change 18: no search until there are more than 8 models. Sort tabs stay on the longer lists (UX-04).
+  const search = models.length > 8
+    ? {
+        label: C.searchLabel, placeholder: C.searchPlaceholder, empty: C.searchEmpty, rank: 'model' as const,
+        ...(models.length < MODEL_MENU.sortMinModels ? {} : { sort: { value: sort, set: (modelListSort: typeof sort) => usePrefs.getState().update({ modelListSort }), labels: { recent: C.sortRecent, most: C.sortMost, az: C.sortAz, group: C.sortLabel } } }),
+      }
+    : null;
   return (
     <>
-    <DropdownMenu label="Model" side="top" entries={entries} search={search}
+    <DropdownMenu label="Model" side="top" entries={entries} {...(search ? { search } : {})} shape="model"
       // ticket 97: the host drops a typed id Gemini rejected; opening the menu picks that up.
       onOpenChange={(o) => { if (o && customAccount) void actions.refreshProfile(customAccount.id); }}
       trigger={(p) => {
