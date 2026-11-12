@@ -22,7 +22,7 @@ const COL = {
   status: 'flex size-icon shrink-0 items-center justify-center',
   name: 'flex min-w-0 flex-[2] items-center gap-1.5',
   about: 'hidden min-w-0 flex-[3] @4xl:block',
-  needs: 'flex w-22 shrink-0 items-center justify-end gap-1 tabular-nums',
+  needs: 'hidden w-22 shrink-0 items-center justify-end gap-1 tabular-nums @sm:flex',
   working: 'hidden w-22 shrink-0 items-center justify-end gap-1 tabular-nums @lg:flex',
   chats: 'hidden w-16 shrink-0 text-right tabular-nums @lg:block',
   activity: 'hidden w-24 shrink-0 text-right tabular-nums @xl:block',

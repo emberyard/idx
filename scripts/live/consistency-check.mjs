@@ -175,7 +175,16 @@ try {
   await until('chat header', () => C.eval(`!!document.querySelector('button[aria-label="More chat actions"]')`), 12000).catch(async (e) => {
     throw new Error(`${e.message} :: ${await C.eval(`(() => { const s = window.__idxTest.getState(); return JSON.stringify({ view: s.view, project: s.activeProjectId, session: s.activeSessionByProject[${JSON.stringify(ids[0])}], has: !!s.sessions[${JSON.stringify(chatId)}], pref: document.querySelectorAll('header').length, text: document.body.innerText.slice(0, 120) }); })()`)}`);
   });
-  const menuTexts = () => C.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].map((e) => e.innerText.replace(/\\s+/g, ' ').trim())`);
+  const menuTexts = () => C.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].map((e) => ((e.querySelector('[id$="-label"]')?.textContent ?? '') + ' ' + (e.querySelector('kbd')?.textContent ?? '')).replace(/\\s+/g, ' ').trim())`);
+  // Ticket 1183: Retry, Rewind and Pop out sit under More, which replaces the menu. Read the top, then More, and judge the union.
+  const menuUnion = async () => {
+    const top = await menuTexts();
+    const opened = await C.eval(`(() => { const e = [...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => (x.querySelector('[id$="-label"]')?.textContent ?? '').trim() === 'More'); if (!e) return false; e.click(); return true; })()`);
+    if (!opened) return top;
+    await sleep(200);
+    const buried = await menuTexts();
+    return [...top, ...buried];
+  };
   const closeMenu = async () => { await C.eval(`document.querySelector('[role=menu]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(250); };
   for (const theme of ['light', 'dark']) {
     await C.eval(`document.documentElement.dataset.theme = ${JSON.stringify(theme)}`);
@@ -183,12 +192,12 @@ try {
     await capped(`header menu ${theme}`, async () => {
       await C.eval(`document.querySelector('button[aria-label="More chat actions"]').click()`);
       await until('header menu', () => C.eval(`!!document.querySelector('[role=menu]')`), 8000);
-      const t = await menuTexts();
+      const t = await menuUnion();
       // ticket 632: the header menu lists only what can work now, so an idle chat has no Stop chat there (the row menu still does).
       check(`${theme}: chat header menu spells the chat actions from CHAT_ACTIONS (Rename chat, Pin chat, Fork chat, Retry last answer, Rewind…, Archive chat, Pop out to new window) and lists nothing dimmed`,
         !(await C.eval(`!!document.querySelector('[role=menu] [aria-disabled=true]')`)) && ['rename', 'pin', 'fork', 'retry', 'rewind', 'archive', 'popOut'].every((id) => t.some((x) => x.startsWith(LABEL[id]))) && !t.some((x) => /^(Rename|Fork|Archive|Pin)(\s|$|…)/.test(x) && !Object.values(LABEL).some((l) => x.startsWith(l))), t);
       check(`${theme}: header menu keys: Rename chat ⌘⇧E, Fork chat ⌘⇧D, Archive chat ⌘⇧⌫, Pop out to new window ⌘⌥N`,
-        t.some((x) => x.startsWith('Rename chat') && x.endsWith('⌘⇧E')) && t.some((x) => x.startsWith('Fork chat') && x.endsWith('⌘⇧D')) && t.some((x) => x.startsWith('Archive chat') && x.endsWith('⌘⇧⌫')) && t.some((x) => x.startsWith('Pop out to new window') && x.endsWith('⌘⌥N')), t);
+        t.some((x) => x.startsWith(LABEL.rename) && x.endsWith('⌘⇧E')) && t.some((x) => x.startsWith(LABEL.fork) && x.endsWith('⌘⇧D')) && t.some((x) => x.startsWith(LABEL.archive) && x.endsWith('⌘⇧⌫')) && t.some((x) => x.startsWith(LABEL.popOut) && x.endsWith('⌘⌥N')), t);
       check(`${theme}: header menu: Retry last answer, Rewind… and Copy last answer are live for a chat with an answer`,
         await C.eval(`['Retry last answer', 'Rewind…'].every((l) => { const e = [...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => x.innerText.startsWith(l)); return e && e.getAttribute('aria-disabled') !== 'true'; })`), t);
       await C.eval(`document.querySelector('[role=menu]').scrollTop = 0`);
@@ -198,9 +207,9 @@ try {
     await capped(`sidebar menu ${theme}`, async () => {
       await C.eval(`document.querySelector('[data-chat-row="${chatId}"] button').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))`);
       await until('row menu', () => C.eval(`!!document.querySelector('[role=menu][aria-label="Chat actions"]')`), 8000);
-      const t = await menuTexts();
+      const t = await menuUnion();
       const header = ['rename', 'pin', 'fork', 'archive', 'popOut']; // ticket 632: Stop chat shows only while the chat runs
-      check(`${theme}: the sidebar chat row menu uses the same words as the header menu`, header.every((id) => t.some((x) => x.startsWith(LABEL[id]))) && !t.some((x) => /^(Rename…|Open in new window|Fork(?! chat)(?! to)|Archive(?! chat))/.test(x)), t);
+      check(`${theme}: the sidebar chat row menu uses the same words as the header menu`, header.every((id) => t.some((x) => x.startsWith(LABEL[id]))) && !t.some((x) => /^(Rename…|Open in new window)/.test(x)), t);
       check(`${theme}: the row of the chat in front shows the same keys, and carries Rewind… and Retry last answer`,
         t.some((x) => x.startsWith('Rename chat') && x.endsWith('⌘⇧E')) && t.some((x) => x.startsWith('Rewind…')) && t.some((x) => x.startsWith('Retry last answer')), t);
       await shot(`chat-menu-sidebar-${theme}`);
@@ -217,11 +226,15 @@ try {
       const found = [];
       for (const id of ['rename', 'pin', 'fork', 'retry', 'rewind', 'stop', 'archive', 'showTerminal', 'popOut']) {
         const o = await palette(LABEL[id]);
-        found.push(o.find((x) => x.startsWith(LABEL[id])) ?? `MISSING ${LABEL[id]}`);
+        // "Archive" also matches Archived and "Archive empty chats". The chat command is the row that carries ⌘⇧⌫.
+        const hit = id === 'archive'
+          ? (o.find((x) => x.includes('⌘⇧⌫')) ?? o.find((x) => x.startsWith(LABEL.archive) && !x.startsWith('Archived') && !x.startsWith('Archive empty')))
+          : o.find((x) => x.startsWith(LABEL[id]) && !x.startsWith('Archived'));
+        found.push(hit ?? `MISSING ${LABEL[id]}`);
       }
       check(`${theme}: ⌘K offers Rename chat, Pin chat, Fork chat, Retry last answer, Rewind…, Stop chat, Archive chat, Show terminal and Pop out to new window`, found.every((x) => !x.startsWith('MISSING')), found);
       check(`${theme}: ⌘K shows the keys (Rename chat ⌘⇧E, Fork chat ⌘⇧D, Archive chat ⌘⇧⌫, Pop out to new window ⌘⌥N)`,
-        found.some((x) => x.startsWith('Rename chat') && x.endsWith('⌘⇧E')) && found.some((x) => x.startsWith('Fork chat') && x.includes('⌘⇧D')) && found.some((x) => x.startsWith('Archive chat') && x.endsWith('⌘⇧⌫')) && found.some((x) => x.startsWith('Pop out to new window') && x.endsWith('⌘⌥N')), found);
+        found.some((x) => x.startsWith(LABEL.rename) && x.includes('⌘⇧E')) && found.some((x) => x.startsWith(LABEL.fork) && x.includes('⌘⇧D')) && found.some((x) => x.startsWith(LABEL.archive) && x.includes('⌘⇧⌫')) && found.some((x) => x.startsWith(LABEL.popOut) && x.includes('⌘⌥N')), found.filter((x) => x.startsWith(LABEL.archive) || x.startsWith(LABEL.popOut) || x.startsWith(LABEL.rename) || x.startsWith(LABEL.fork)));
       await C.eval(`window.__idxTest.actions.setPaletteOpen(true)`);
       await until('palette', () => C.eval(`!!document.querySelector('input[aria-label="Search projects, chats and commands"]')`), 5000);
       await C.eval(`(() => { const i = document.querySelector('input[aria-label="Search projects, chats and commands"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'chat'); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);

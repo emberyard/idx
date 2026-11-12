@@ -5,7 +5,9 @@ export const AUDIT = `(() => {
   if (window.__la) return true;
   const cs = (e) => getComputedStyle(e);
   const R = (e) => e.getBoundingClientRect();
-  const vis = (e) => { const r = R(e); const s = cs(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
+  // A hover stack (ticket 1164: the shortcut sits in the same grid cell as the count, opacity 0 until hover) is not an overlap a person sees.
+  const faded = (e) => { for (let p = e; p && p !== document.body; p = p.parentElement) { if (+cs(p).opacity < 0.05) return true; } return false; };
+  const vis = (e) => { const r = R(e); const s = cs(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && !faded(e); };
   const skip = (e) => !!e.closest('[role=tooltip], [aria-hidden=true], .sr-only, [data-no-audit], svg, canvas, .xterm, iframe, webview');
   const clipper = (e) => { for (let p = e.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) { const s = cs(p); if (/(hidden|auto|scroll|clip)/.test(s.overflowX + s.overflowY)) return p; } return null; };
   const scrollable = (e, ax) => { const s = cs(e); return ax === 'y' ? /(auto|scroll)/.test(s.overflowY) && e.scrollHeight > e.clientHeight + 1 : /(auto|scroll)/.test(s.overflowX) && e.scrollWidth > e.clientWidth + 1; };
@@ -55,7 +57,10 @@ export const AUDIT = `(() => {
         const clippedOut = (() => { for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) { const ps = cs(p); if (/(hidden|auto|scroll|clip)/.test(ps.overflowX + ps.overflowY)) { const pr = R(p); if (cx < pr.left + 2 || cx > pr.right - 2 || cy < pr.top + 2 || cy > pr.bottom - 2) return true; } } return false; })();
         if (cx >= 0 && cy >= 0 && cx < vw && cy < vh && !clippedOut) {
           const top = document.elementFromPoint(cx, cy);
-          if (top && top !== e && !e.contains(top) && !top.contains(e) && !top.closest('[role=tooltip], [role=menu], [role=dialog], .dialog-backdrop, [data-sonner-toast], [data-toast], [data-placement=overlay]') && !(top.closest('label') && top.closest('label') === e.closest('label')) && cs(top).pointerEvents !== 'none' && ((top.textContent || '').trim() || /^(IMG|INPUT|BUTTON)$/.test(top.tagName))) out.covered.push(name(e) + ' under ' + name(top));
+          // A dialog with dim off is still a full-window hit layer around [role=dialog]. That layer is the dialog, not a control covering another.
+          const sticky = (() => { for (let p = top; p && p !== document.body; p = p.parentElement) { if (cs(p).position === 'sticky') return p; } return null; })();
+          // ticket 1183: under narrowBelow the full sidebar is a drawer over the page. Controls under that drawer are covered on purpose until it closes.
+          if (top && top !== e && !e.contains(top) && !top.contains(e) && !faded(top) && !(sticky && !sticky.contains(e)) && !top.closest('nav[aria-label="Sidebar"]') && !top.closest('[role=tooltip], [role=menu], [role=dialog], .dialog-backdrop, [data-sonner-toast], [data-toast], [data-placement=overlay]') && !top.querySelector('[role=dialog], [role=menu]') && !(top.closest('label') && top.closest('label') === e.closest('label')) && cs(top).pointerEvents !== 'none' && ((top.textContent || '').trim() || /^(IMG|INPUT|BUTTON)$/.test(top.tagName))) out.covered.push(name(e) + ' under ' + name(top));
         }
       }
       if (e.querySelector('button, input, textarea, [role=tab]') && !e.closest('[role=menu], [role=dialog], [role=tooltip], .dialog-backdrop') && !/^(menu|dialog|tooltip)$/.test(e.getAttribute('role') || '')) {

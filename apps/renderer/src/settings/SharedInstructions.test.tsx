@@ -77,6 +77,13 @@ describe('Settings > Shared instructions (IDX-736)', () => {
     expect(screen.queryByRole('button', { name: /Cursor/ })).toBeNull();
   });
 
+  it('disclosure summaries are at least a small control (IDX-1189)', async () => {
+    renderWithIdx(<SharedInstructions />, { client: host(), state });
+    await screen.findByText('Sources');
+    await waitFor(() => expect(document.querySelectorAll('summary').length).toBeGreaterThanOrEqual(2));
+    for (const node of document.querySelectorAll('summary')) expect(node.className).toContain('min-h-control-sm');
+  });
+
   it('is one line per CLI (IDX-1183 r3)', async () => {
     renderWithIdx(<SharedInstructions />, { client: host([row(), row({ cli: 'grok', name: 'Grok Build', status: 'in-sync', canApply: false })]), state });
     await screen.findAllByText(S.status['in-sync']);
