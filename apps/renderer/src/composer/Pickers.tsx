@@ -394,7 +394,7 @@ export function CliPicker({ compact = false, terminalStart = false, hideWhenFixe
         entries.push({
           kind: 'item', id: p.id, label: list.length === 1 ? name : p.label, glyph: <BrandIcon id={provider} size="icon" />, checked: p.id === current?.id,
           ...(provider === 'dsh' ? { tag: DSH_CLI.previewLabel } : (notSetUp as readonly string[]).includes(provider) && p.id !== current?.id ? { tag: CLI_READINESS.notSetUpTag } : {}),
-          ...(blocked ? { disabled: true, tag: CLI_CHIP.chatViewOnlyTag, description: 'Chat view only', oneLine: true, tooltip: CLI_CHIP.chatViewOnly(name) } : { ...(note ? { description: note, oneLine: true } : {}), ...(tip ? { tooltip: tip } : {}) }),
+          ...(blocked ? { disabled: true, tag: CLI_CHIP.chatViewOnlyTag, description: CLI_CHIP.chatViewOnly(name), oneLine: true, tooltip: CLI_CHIP.chatViewOnly(name) } : { ...(note ? { description: note, oneLine: true } : {}), ...(tip ? { tooltip: tip } : {}) }),
           onSelect: () => choose(p),
         });
       }

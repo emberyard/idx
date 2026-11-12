@@ -162,6 +162,7 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   autoResumeClaude: set('general', 'After a restart', 'Claude terminals after a restart', 'Resume each chat when shown, or offer Resume.'),
   showShortcutHints: set('shortcuts', 'Hints', 'Show shortcut hints', 'A short reminder of a key after you use the mouse.'),
   shortcutHintMode: set('shortcuts', 'Hints', 'Hint style', 'How often a hint repeats.'),
+  bypassNoticeDismissed: state('Set when the first Bypass notice is closed or Don\'t show again is pressed.'),
   trustByProject: place('project-menu', 'Project ⋯ Trust…'),
   rememberModeChoice: set('permissions', 'New chats start in', 'New chats start in', 'Last used, or one fixed permission mode.'),
   permissionsIntroSeen: state('Set once when the permissions intro was shown.'),

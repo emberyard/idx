@@ -184,13 +184,13 @@ try {
 
   // ---------- 4. one real blocker = one amber place ----------
   const ask = before[2];
-  await T(C, `const st = s.getState(); s.setState({ sessions: { ...st.sessions, ${JSON.stringify(ask)}: { ...st.sessions[${JSON.stringify(ask)}], status: 'needs_you' } }, attention: [{ sessionId: ${JSON.stringify(ask)}, projectId: ${JSON.stringify(ids[0])}, kind: 'permission', since: Date.now() - 300000, summary: 'Run the tests?' }] }); return 1`);
-  await until('needs-you mark', () => C.eval(`(() => { const g = document.querySelector('nav[aria-label=Sidebar] [data-chat-row="${ask}"] [data-glyph]')?.getAttribute('data-glyph'); return g && !['idle', 'done', 'unread', 'working'].includes(g) ? g : null; })()`), 8000);
+  await T(C, `const st = s.getState(); const ask = ${JSON.stringify(ask)}; s.setState({ sessions: { ...st.sessions, [ask]: { ...st.sessions[ask], status: 'needs_you' } }, attention: [...st.attention.filter((a) => a.sessionId !== ask), { id: 'live-ask', sessionId: ask, projectId: ${JSON.stringify(ids[0])}, kind: 'permission', since: Date.now() - 300000, summary: 'Run the tests?' }], permissions: { ...st.permissions, [ask]: [{ id: 'live-ask', sessionId: ask, tool: 'Bash', ts: Date.now() - 300000, status: 'pending' }] } }); return 1`);
+  await until('needs-you mark', () => C.eval(`(() => { const g = document.querySelector('nav[aria-label=Sidebar] [data-chat-row="${ask}"] [data-glyph], nav[aria-label=Sidebar] [data-needs-row="${ask}"] [data-glyph]')?.getAttribute('data-glyph'); return g && !['idle', 'done', 'unread', 'working'].includes(g) ? g : null; })()`), 8000);
   const b = await C.eval(AMBER);
-  // IDX-955: #736 (one mark per blocked row): the row shows its dot only, no cause-word tag and no rail; the Needs you list says what it needs.
-  const dot = await C.eval(`document.querySelector('nav[aria-label=Sidebar] [data-chat-row="${ask}"] [data-glyph]')?.getAttribute('data-glyph') ?? null`);
-  check('4 one approval is loud on its own row only (its dot, no second inbox, no tag or rail); no Watch line', b.needsYou === 0 && b.turnTags === 0 && b.rails === 0 && b.watch === 0 && !!dot && !['idle', 'done', 'unread', 'working'].includes(dot), { ...b, dot });
-  await T(C, `const st = s.getState(); s.setState({ attention: [], sessions: { ...st.sessions, ${JSON.stringify(ask)}: { ...st.sessions[${JSON.stringify(ask)}], status: 'done' } } }); return 1`);
+  // The one loud place is the Needs you row. The chat row does not wear a second glyph, tag, or rail.
+  const marks = await C.eval(`(() => ({ row: document.querySelector('nav[aria-label=Sidebar] [data-chat-row="${ask}"] [data-glyph]')?.getAttribute('data-glyph') ?? null, needs: document.querySelector('nav[aria-label=Sidebar] [data-needs-row="${ask}"] [data-glyph]')?.getAttribute('data-glyph') ?? null }))()`);
+  check('4 one approval is the Needs you row only (no second glyph on the chat row, no tag or rail, no Watch line)', b.needsYou === 1 && b.turnTags === 0 && b.rails === 0 && b.watch === 0 && !marks.row && !!marks.needs && !['idle', 'done', 'unread', 'working'].includes(marks.needs), { ...b, marks });
+  await T(C, `const st = s.getState(); const ask = ${JSON.stringify(ask)}; s.setState({ attention: st.attention.filter((a) => a.sessionId !== ask), permissions: { ...st.permissions, [ask]: [] }, sessions: { ...st.sessions, [ask]: { ...st.sessions[ask], status: 'done' } } }); return 1`);
   await sleep(800);
 
   // ---------- 5. bulk park ----------

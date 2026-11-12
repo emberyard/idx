@@ -545,7 +545,8 @@ try {
     const sbw = LAYOUT.sidebar;
     // IDX-617: the CLI mark and the second line are off by default (Settings ▸ Sidebar); the geometry below is checked with them ON (the crowded case).
     const defaultMarks = await M.eval(`document.querySelectorAll('nav[aria-label=Sidebar] [data-chat-row] [data-cli-mark]').length`);
-    check('sidebar rows: by default no CLI mark on a chat row (IDX-617: it is in the row hover text)', defaultMarks === 0, defaultMarks);
+    // IDX-1190: company-coloured CLI marks live in the row trail (hidden until hover). The hover text still names the CLI.
+    check('sidebar rows: each other-CLI chat row carries a CLI mark in its trail (IDX-1190), hidden until hover', defaultMarks >= 3, defaultMarks);
     await M.eval(`window.__idxTest.prefs.getState().update({ sidebarItems: { cliMark: true, rowMeta: true } })`);
     for (const [w, h] of [[2560, 1440], [1440, 900]]) {
       await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`); await sleep(900);

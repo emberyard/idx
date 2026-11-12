@@ -5,7 +5,7 @@ export const AUDIT = `(() => {
   if (window.__la) return true;
   const cs = (e) => getComputedStyle(e);
   const R = (e) => e.getBoundingClientRect();
-  const vis = (e) => { const r = R(e); const s = cs(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
+  const vis = (e) => { const r = R(e); const s = cs(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && s.opacity !== '0'; };
   const skip = (e) => !!e.closest('[role=tooltip], [aria-hidden=true], .sr-only, [data-no-audit], svg, canvas, .xterm, iframe, webview');
   const clipper = (e) => { for (let p = e.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) { const s = cs(p); if (/(hidden|auto|scroll|clip)/.test(s.overflowX + s.overflowY)) return p; } return null; };
   const scrollable = (e, ax) => { const s = cs(e); return ax === 'y' ? /(auto|scroll)/.test(s.overflowY) && e.scrollHeight > e.clientHeight + 1 : /(auto|scroll)/.test(s.overflowX) && e.scrollWidth > e.clientWidth + 1; };
