@@ -504,7 +504,7 @@ describe('IDX-1166 phone', () => {
     for (const e of ['session.event', 'attention.changed', 'project.changed', 'project.removed', 'snooze.changed']) expect(PHONE_REMOTE.events as readonly string[]).toContain(e);
   });
 
-  it('an older Mac is told apart: the feature exists, needs the next release, and no released phone fixture offered it', () => {
+  it('an older Mac is told apart: released fixtures before the first published release that carries the feature lack it, and that release and every later one offer it', () => {
     const f = PHONE_COMPAT.features.find((x) => x.id === 'review.ship');
     expect(f?.methods).toEqual(['pr.status', 'pr.checks', 'review.get', 'pr.failureReport', 'pr.sendFailure']);
     const dir = join(fileURLToPath(new URL('..', import.meta.url)), COMPAT_CONTRACT.dir);
@@ -512,14 +512,22 @@ describe('IDX-1166 phone', () => {
     // 0.1.82's tag has the feature (the frozen table still says so) but that build was never published, so its fixture is not a released phone.
     expect(files).toContain('0.1.82.json');
     expect(files.filter((n) => isReleasedVersion(n.replace(/\.json$/, '')))).not.toContain('0.1.82.json');
-    // A 0.1.81 Mac does not have the feature. The first code that does is 0.1.82, which users never received; 0.1.83 is the release that ships it.
+    // A 0.1.81 Mac does not have the feature. The first code that does is 0.1.82, which users never received.
     expect(f?.since).toBe('0.1.82');
     expect(legacyFeatures('0.1.81')).not.toContain('review.ship');
     expect(legacyFeatures('0.1.82')).toContain('review.ship');
-    for (const file of files.filter((n) => isReleasedVersion(n.replace(/\.json$/, '')))) {
-      const v = JSON.parse(readFileSync(join(dir, file), 'utf8')) as ProtocolSnapshot;
-      expect(compareVersions(v.version, f!.since), v.version).toBeLessThan(0);
-      for (const m of f!.methods) expect(v.phoneMethods, `${v.version} ${m}`).not.toContain(m);
+    const released = files
+      .map((file) => JSON.parse(readFileSync(join(dir, file), 'utf8')) as ProtocolSnapshot)
+      .filter((v) => isReleasedVersion(v.version));
+    // Smallest released version at or after `since`: the first published release that carries the feature (0.1.83 while 0.1.82 stays unpublished).
+    const firstPublished = released.map((v) => v.version).filter((v) => compareVersions(v, f!.since) >= 0).sort(compareVersions)[0];
+    expect(firstPublished, 'a released fixture at or after since').toBeDefined();
+    const phone81 = released.find((v) => v.version === '0.1.81');
+    expect(phone81, '0.1.81 fixture').toBeDefined();
+    for (const m of f!.methods) expect(phone81!.phoneMethods, `0.1.81 ${m}`).not.toContain(m);
+    for (const v of released) {
+      const offers = compareVersions(v.version, firstPublished!) >= 0;
+      for (const m of f!.methods) expect(v.phoneMethods.includes(m), `${v.version} ${offers ? 'offers' : 'lacks'} ${m}`).toBe(offers);
     }
   });
 
