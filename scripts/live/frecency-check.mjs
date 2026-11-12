@@ -39,12 +39,10 @@ try {
   await skipIntro(C);
   await openAllProjects(C);
   const open = async (name) => { await T(C, `s.actions.openChat(${JSON.stringify(ids[name])}); return 1`); await sleep(GAP); };
-  const inRow = async () => {
+  const inRowGone = async () => {
     await T(C, `s.setState({ activeProjectId: null, view: 'chat' }); s.actions.newChat(); return 1`);
-    await until('In row', () => C.eval(`!!document.querySelector('[data-in-row]')`), 10000);
-    await C.eval(`window.dispatchEvent(new Event('focus'))`);
-    await until('in options', () => C.eval(`document.querySelectorAll('[data-in-option]').length > 1 ? true : null`), 4000);
-    return C.eval(`[...document.querySelectorAll('[data-in-option]')].map((b) => b.dataset.inOption).filter((x) => x !== 'none')`);
+    await until('new chat', () => C.eval(`!!document.querySelector('[data-new-chat-page]')`), 10000);
+    return C.eval(`!document.querySelector('[data-in-row]')`);
   };
   const goTo = async () => {
     await T(C, `s.actions.setPaletteOpen(true, 'projects'); return 1`);
@@ -62,8 +60,7 @@ try {
   for (const n of ['gamma', 'alpha', 'gamma', 'beta']) await open(n);
   const s = await scores();
   check('1 finished: opens are recorded after labs.set off, gamma (twice) above alpha and beta', s[0]?.key === ids.gamma && s.length >= 3, s);
-  const onIn = await inRow();
-  check('1 the In: row puts the habit first (gamma), then the rest by recency (beta, alpha)', JSON.stringify(onIn.slice(0, 3)) === JSON.stringify([ids.gamma, ids.beta, ids.alpha]), onIn);
+  check('1 the new chat page has no In row (projects stay in the sidebar)', await inRowGone());
   const onGo = await goTo();
   check('1 Go to project puts gamma first', onGo[0] === 'gamma', onGo);
 
@@ -71,8 +68,7 @@ try {
   await host.call('labs.set', { id: 'nav.frecency', state: 'off' });
   await until('scores kept', async () => (await scores()).length >= 3, 8000);
   check('2 labs.set off again keeps the scores', (await scores()).length >= 3);
-  const backIn = await inRow();
-  check('2 the habit order stays (not most-recently-opened)', JSON.stringify(backIn.slice(0, 3)) === JSON.stringify([ids.gamma, ids.beta, ids.alpha]), backIn);
+  check('2 the new chat page still has no In row', await inRowGone());
 
   // ---------- 3. privacy and Forget ----------
   await host.call('frecency.record', { kind: 'url', key: 'https://example.com/a/b?token=secret#frag' });

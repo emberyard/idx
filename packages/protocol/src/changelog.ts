@@ -221,6 +221,9 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'The display check matches the one-line hint, the reading width, and approval cards.',
       'The sidebar, the chat, the model menu, the approval card and Settings match the reference.',
     ],
+    new: [
+      'The message box and the new-chat line match the reference.',
+    ],
     behind: [
       'The display check follows the one-line shortcut hint, the 760 px chat measure, one-line sidebar rows, and approval cards as they are drawn now.',
       'The sidebar is the lighter slab at 280 px, rows are 32 px at weight 400, section labels are captions, and the thread title is 32 px with no bottom border.',
@@ -228,6 +231,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'The model menu is a 280 px panel with radius 16, a session caption and a check instead of a selected bar. Search stays off until there are more than eight models.',
       'The approval card is radius 16 with a 2 px amber rail, a 14/600 title and ink Allow. Deny, holds and the undo window are unchanged.',
       'Settings opens as a centred dialog, 1030 wide with a 213 px nav. Appearance adds a 120 by 72 preview of each theme.',
+      'The message box is a taller rounded slab. The model, CLI and permission words sit under it. Send is an arrow. A new chat is one line, then the box.',
     ],
   },
   {

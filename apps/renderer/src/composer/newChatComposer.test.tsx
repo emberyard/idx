@@ -40,7 +40,8 @@ describe('IDX-1162: new chat and message box', () => {
     renderWithIdx(<Composer />, { client: createFakeHost({}), state: { ...base, activeSessionByProject: { p1: null } } as never });
     const send = screen.getByTestId('composer-send');
     expect(send).toBeDisabled();
-    expect(send).toHaveClass('disabled:bg-overlay-hover', 'disabled:text-subtle-foreground');
+    expect(send).toHaveAttribute('data-send');
+    expect(send.className).not.toMatch(/bg-primary/);
     expect(send.className).not.toMatch(/disabled:bg-primary!/);
   });
 });
