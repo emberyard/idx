@@ -14,7 +14,7 @@ const SIZE: Record<BrandIconToken, string> = {
 
 /**
  * Ticket 813: the company or generic mark from the shared registry. Ticket 837: a CLI mark is drawn in its vendor's own colours
- * (never recoloured: vendor rules forbid it) only when Settings ▸ Appearance ▸ CLI marks ▸ Colour is on (ticket 1172: off by default) and the
+ * (never recoloured: vendor rules forbid it) when Settings ▸ Appearance ▸ CLI marks is Colour (ticket 1190: the default; Monochrome turns it off) and the
  * colour reaches 3:1 on the surface; otherwise, and with `tone="mono"` (a surface that keeps its own colour), it uses currentColor;
  * then, like the generic marks, it uses currentColor. A black-or-white vendor mark (Grok, Cursor) takes the foreground token.
  * The accessible name is the CLI when this icon is the label.
@@ -31,8 +31,8 @@ export function BrandIcon({ id, size = 'icon', label, tone = 'auto', className, 
   const icon = BRAND_ICONS[id];
   const named = label !== undefined;
   const uid = useId();
-  // ticket 1172: monochrome by default (the vendor orange sat beside every status mark); colour is an opt-in, and only where it reaches 3:1.
-  const colourOn = usePrefs((s) => s.cliMarkColour === true);
+  // ticket 1190: colour is the default (null). false is Monochrome. A colour that misses 3:1 still draws in ink.
+  const colourOn = usePrefs((s) => s.cliMarkColour !== false);
   const theme = useTheme((t) => t.resolved);
   const colour = tone === 'auto' && colourOn && brandColourReaches(id, theme === 'dark' ? 'dark' : 'light') ? BRAND_COLOUR[id] : undefined;
   return (

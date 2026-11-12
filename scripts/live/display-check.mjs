@@ -349,7 +349,7 @@ try {
   const settleOverlay = async () => {
     if (await M.eval(`!!document.querySelector('nav[aria-label=Sidebar]') && !document.querySelector('[data-testid=sidebar-column]')`)) { await click('^Toggle sidebar$'); await sleep(400); }
   };
-  const reset = async () => { await key('Escape'); if (!(await click('^Back to chats')) && (await M.eval(`!!document.querySelector('[data-settings-layout]')`))) { await click('^Toggle sidebar$'); await sleep(400); await click('^Back to chats'); } await sleep(300); await key('Escape'); await M.eval(`document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`); await click('^Turn off all hints$'); await sleep(200); };
+  const reset = async () => { await key('Escape'); if (!(await click('^Back to chats')) && (await M.eval(`!!document.querySelector('[data-settings-layout]')`))) { await click('^Toggle sidebar$'); await sleep(400); await click('^Back to chats'); } await sleep(300); await key('Escape'); await M.eval(`document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`); await M.eval(`document.querySelectorAll('[role=status] button[aria-label=Dismiss]').forEach((b) => b.click())`); await sleep(200); };
   // In a narrow window the Settings list is a drawer: open it, pick the section, and (IDX app fix) it closes itself again.
   const settingsPage = (label) => async () => { await key(',', 'metaKey: true,'); await sleep(600); await clickNav(`^${label}`); await sleep(300); };
   // Simpler nav is ten sections. Shortcuts is its own section. Archive opens from a row on Data. Connections is a tab under Accounts, Diagnostics under About.
@@ -365,9 +365,17 @@ try {
     ['projects', async () => { await clickNav('^Projects'); }],
     ['new-chat', async () => { await click('^New chat$'); await sleep(600); }],
     ['claude-chat', async () => { await openChat('chat-claude'); await M.eval(`(() => { const l = document.querySelector('[role=log]'); const s = [...document.querySelectorAll('*')].find((e) => l && e.contains(l) && e.scrollHeight > e.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(e).overflowY)); if (s) s.scrollTop = s.scrollHeight * 0.45; })()`); await sleep(400); }],
-    ['claude-approval', async () => { await openChat(live.id); await sleep(500); }, { card: true }],
+    ['claude-approval', async () => {
+      await until('claude permission pending', async () => ((await host.call('session.messages', { id: live.id })).pendingPermissions ?? []).length >= 1, 25000).catch(() => null);
+      await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(main.id)}, ${JSON.stringify(live.id)})`);
+      await until('claude approval card', cardUp, 12000).catch(() => null);
+    }, { card: true }],
     ['gemini-chat', async () => { await openChat('chat-gemini'); }],
-    ['gemini-approval', async () => { await openChat(liveG.id); await sleep(500); }, { card: true }],
+    ['gemini-approval', async () => {
+      await until('gemini permission pending', async () => ((await host.call('session.messages', { id: liveG.id })).pendingPermissions ?? []).length >= 1, 25000).catch(() => null);
+      await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(main.id)}, ${JSON.stringify(liveG.id)})`);
+      await until('gemini approval card', cardUp, 12000).catch(() => null);
+    }, { card: true }],
     ['terminal-view', async () => { await openChat('chat-claude'); await click('^Terminal$', '[role=tab], button'); await sleep(900); }],
     ['chat+terminal', async () => { await openChat('chat-claude'); if (!(await M.eval(`!!document.querySelector('[role=tablist][aria-label=Panel]')`))) await click('Toggle right panel'); await sleep(400); await click('^Terminal$'); await sleep(900); }],
     ['chat+files', panelTab('^Files$')],
@@ -460,37 +468,37 @@ try {
   await setTheme('dark');
 
   step('narrow drawer');
-  // The Settings list in a narrow window is a drawer over the page: choosing a section (or Back to chats) must close it, or it
-  // covers the controls of the page it just opened ('covered: button[Rename ...] under nav[Settings]'). Fast: 720x480 only.
+  // Under LAYOUT.settingsTopNavBelow (1100) the Settings list is a picker at the top of the column, not a sidebar drawer
+  // (ticket 1165). Choosing a page must not leave nav[Settings] or nav[Sidebar] covering the page. Fast: 720x480 only.
   if (OTHER_SECTIONS && SHARD_I !== 2 && (!ONLY_SCREENS || ONLY_SCREENS.includes('settings-drawer'))) {
     await M.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: 1, mobile: false });
     await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:720,height:480})`); await sleep(900);
     await reset(); await key(',', 'metaKey: true,'); await sleep(600);
     const navUp = (label) => M.eval(`(document.querySelector('nav[aria-label=${label}]')?.getBoundingClientRect().width ?? 0) > 0`);
-    if (!(await navUp('Settings'))) await click('^Toggle sidebar$');
-    await until('settings drawer', () => navUp('Settings'), 4000);
-    check('narrow Settings: the section list opens as a drawer', await navUp('Settings'));
-    for (const label of ['Accounts', 'Appearance', 'Data']) {
-      if (!(await navUp('Settings'))) { await click('^Toggle sidebar$'); await sleep(400); }
-      await click(`^${label}`, 'nav[aria-label=Settings] button'); await sleep(500);
+    const topNav = () => M.eval(`!!document.querySelector('[data-testid=settings-top-nav]')`);
+    await until('settings top nav', topNav, 4000);
+    check('narrow Settings: the section list is the top picker and nothing covers the page', (await topNav()) && !(await navUp('Settings')) && !(await navUp('Sidebar')));
+    const pick = async (label) => {
+      const opened = await click('^Settings page:', 'button');
+      await sleep(300);
+      const chosen = await click(`^${label}$`, '[role=menuitem], [role=menuitemcheckbox]');
+      await sleep(500);
+      return opened && chosen;
+    };
+    // IDX-1165 labels: profiles is "Accounts & CLIs", shortcuts is "Keyboard".
+    for (const label of ['Accounts & CLIs', 'Appearance', 'Data', 'Keyboard']) {
+      const chosen = await pick(label);
       const bad = await layoutAudit().catch((e) => [`audit failed: ${e}`]);
-      check(`narrow Settings: choosing ${label} closes the drawer and covers nothing`, !(await navUp('Settings')) && bad.length === 0, { drawerStillOpen: await navUp('Settings'), bad: bad.slice(0, 2) });
+      const shows = await M.eval(`(() => { const b = [...document.querySelectorAll('button')].find((x) => /^Settings page:/i.test(x.getAttribute('aria-label') || '')); return b ? b.getAttribute('aria-label') : ''; })()`);
+      check(`narrow Settings: choosing ${label} leaves no covering drawer`, chosen && !(await navUp('Settings')) && !(await navUp('Sidebar')) && bad.length === 0 && String(shows).includes(label), { chosen, shows, drawerStillOpen: await navUp('Settings'), bad: bad.slice(0, 2) });
     }
-    // Shortcuts is its own section. Archive is a button on Data, not a tab.
-    if (!(await navUp('Settings'))) { await click('^Toggle sidebar$'); await sleep(400); }
-    await click('^Shortcuts$', 'nav[aria-label=Settings] button'); await sleep(400);
+    // Data names where the archive lives and does not offer Open the Archive (IDX-1165). Archived is a Projects tab, and it must not sit under a drawer.
+    await M.eval(`window.__idxTest.actions.openArchive()`); await sleep(500);
     {
       const bad = await layoutAudit().catch((e) => [`audit failed: ${e}`]);
-      check('narrow Settings: Shortcuts closes the drawer and covers nothing', !(await navUp('Settings')) && bad.length === 0, { drawerStillOpen: await navUp('Settings'), bad: bad.slice(0, 2) });
+      const onArchive = await M.eval(`(() => { const tab = [...document.querySelectorAll('[role=tab]')].find((t) => /^Archived\\b/i.test((t.textContent || '').trim())); return tab?.getAttribute('aria-selected') === 'true'; })()`);
+      check('narrow Settings: the Archive page leaves no drawer covering it', onArchive && !(await navUp('Settings')) && !(await navUp('Sidebar')) && bad.length === 0, { onArchive, bad: bad.slice(0, 2) });
     }
-    if (!(await navUp('Settings'))) { await click('^Toggle sidebar$'); await sleep(400); }
-    await click('^Data$', 'nav[aria-label=Settings] button'); await sleep(400);
-    await click('^Open the Archive$'); await sleep(400);
-    {
-      const bad = await layoutAudit().catch((e) => [`audit failed: ${e}`]);
-      check('narrow Settings: Data then Open the Archive leaves the drawer closed and covers nothing', !(await navUp('Settings')) && bad.length === 0, { drawerStillOpen: await navUp('Settings'), bad: bad.slice(0, 2) });
-    }
-    // Archive is its own page (ticket 792). Its Back to chats is the page button, not a row in the Settings drawer.
     await click('^Back to chats$');
     check('narrow Settings: Back to chats leaves no drawer open over the chat', await hold('drawers stay closed', async () => !(await navUp('Sidebar')) && !(await navUp('Settings')), 800));
     await reset();
@@ -545,7 +553,8 @@ try {
     const sbw = LAYOUT.sidebar;
     // IDX-617: the CLI mark and the second line are off by default (Settings ▸ Sidebar); the geometry below is checked with them ON (the crowded case).
     const defaultMarks = await M.eval(`document.querySelectorAll('nav[aria-label=Sidebar] [data-chat-row] [data-cli-mark]').length`);
-    check('sidebar rows: by default no CLI mark on a chat row (IDX-617: it is in the row hover text)', defaultMarks === 0, defaultMarks);
+    // IDX-1190: company-coloured CLI marks live in the row trail (hidden until hover). The hover text still names the CLI.
+    check('sidebar rows: each other-CLI chat row carries a CLI mark in its trail (IDX-1190), hidden until hover', defaultMarks >= 3, defaultMarks);
     await M.eval(`window.__idxTest.prefs.getState().update({ sidebarItems: { cliMark: true, rowMeta: true } })`);
     for (const [w, h] of [[2560, 1440], [1440, 900]]) {
       await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`); await sleep(900);
@@ -1014,7 +1023,7 @@ try {
         for (const [name, go] of SWEEP_SCREENS) {
           step(`sweep: ${name} ${w}x${h}@${dpr}`);
           await reset(); await go().catch(() => undefined);
-          if (await click('^Turn off all hints$')) await sleep(250); // a shortcut tip is a toast over the composer: not the layout under test
+          await M.eval(`document.querySelectorAll('[data-toast-region="bottom"] button[aria-label=Dismiss]').forEach((b) => b.click())`); await sleep(250); // a shortcut tip is a line toast: not the layout under test
           await M.eval(`document.querySelectorAll('[role=status] button[aria-label=Dismiss]').forEach((b) => b.click())`); await sleep(350); // and so is the "hints are off" toast it leaves
           const a = await audit(); audits++;
           if (a.bad.length) {

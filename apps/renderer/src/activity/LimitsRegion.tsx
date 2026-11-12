@@ -1,18 +1,19 @@
 import { ACCOUNTS, USAGE_ABSENT, USAGE_ACTIVITY, USAGE_PAGE } from '#config';
 import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
 import { creditOutlook } from '@idx/protocol/observability';
-import { CircleAlert, Ellipsis, Info, RefreshCw, TriangleAlert } from 'lucide-react';
+import { ChevronRight, CircleAlert, Ellipsis, Info, RefreshCw, TriangleAlert } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { startAccountMetaFeed, useAccountMeta } from '../accounts/meta';
 import type { UsageDailyRow } from '@idx/protocol/observability';
-import { formatUsd } from '../lib/format';
+import { cn } from '../lib/cn';
+import { formatUsd, plural } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { useNow } from '../lib/useNow';
 import { useActions, useClient, useIdx } from '../store/context';
 import { usePrefs } from '../theme/prefs';
 import { Button, Card as KitCard, DropdownMenu, IconButton, Input, Skeleton, TextLink, type MenuEntry } from '../ui';
 import { BrandIcon } from '../ui/BrandIcon';
-import { checkedText, minutesAgo, newestCheck } from '../usage/barModel';
+import { checkedHuman, minutesAgo, newestCheck, tightestWindow } from '../usage/barModel';
 import { stripAccounts, type StripAccount, type StripWindow } from '../usage/stripModel';
 import { spendOf } from '../usage/usagePageModel';
 import { useRecheck } from '../usage/UsageBar';
@@ -39,11 +40,10 @@ function WindowBlock({ w, now }: { w: StripWindow; now: number }) {
   return (
     <li data-usage-window={w.id} data-state={state} className="flex flex-col gap-1.5">
       <span className="flex items-baseline justify-between gap-3">
-        <span className="type-ui" title={w.tooltip}>{w.label}</span>
+        <span className="type-ui" title={w.applies ? `${w.tooltip}. ${w.applies}` : w.tooltip}>{w.label}</span>
         {w.percent === undefined && !w.reached ? <NotReported /> : <span className="type-ui font-medium tabular-nums" data-testid="activity-limit-percent">{w.percent === undefined ? '' : `${w.percent}%`}</span>}
       </span>
       <WindowMeter w={w} />
-      {w.applies ? <span className="type-meta text-muted-foreground">{w.applies}</span> : null}
       {state === 'reached' ? (
         <span className="type-meta text-danger-text" data-testid="activity-limit-reached">
           <CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />
@@ -122,6 +122,25 @@ function RefreshNote({ text, at, now, busy, onRetry, testId }: { text?: string; 
   );
 }
 
+function WindowList({ windows, now }: { windows: readonly StripWindow[]; now: number }) {
+  const [more, setMore] = useState(false);
+  const ordered = [...windows].sort((x, y) => (y.percent ?? (y.reached ? 100 : -1)) - (x.percent ?? (x.reached ? 100 : -1)));
+  const shown = more ? ordered : ordered.slice(0, 1);
+  return (
+    <ul className="flex flex-col gap-3">
+      {shown.map((w) => <WindowBlock key={w.id} w={w} now={now} />)}
+      {ordered.length > 1 ? (
+        <li>
+          <TextLink aria-expanded={more} className="inline-flex items-center gap-1 no-underline" onClick={() => setMore((v) => !v)}>
+            <ChevronRight aria-hidden className={cn('size-icon-sm shrink-0 transition-quick', more && 'rotate-90')} />
+            {more ? 'Show less' : plural(ordered.length - 1, 'more window')}
+          </TextLink>
+        </li>
+      ) : null}
+    </ul>
+  );
+}
+
 function Card({ c, now, onRecheck, busy, daily }: { c: LimitCard; now: number; onRecheck: () => void; busy: boolean; daily: readonly UsageDailyRow[] }) {
   const a = c.account;
   const sessions = useIdx((s) => s.sessions);
@@ -144,18 +163,23 @@ function Card({ c, now, onRecheck, busy, daily }: { c: LimitCard; now: number; o
   const shownPaused = pausedOpen ? paused : paused.slice(0, P.pausedNames);
   const actions = useActions();
   return (
-    <KitCard variant="plain" data-testid="activity-limit-card" data-account={a.id} data-state={c.state} data-kind={c.kind} className="group relative flex min-w-0 flex-col gap-3 overflow-hidden">
+    <KitCard variant="plain" data-testid="activity-limit-card" data-account={a.id} data-state={c.state} data-kind={c.kind} className="group relative flex h-full min-h-36 min-w-0 flex-col gap-3 overflow-hidden">
       <header className="flex min-w-0 items-center gap-2">
         {icon ? <BrandIcon id={icon} size="icon" /> : null}
         <h3 className="min-w-0 truncate card-title" title={a.label}>{a.label}</h3>
-        <span className="shrink-0 type-meta text-muted-foreground" data-testid="activity-limit-cli">{a.cli}</span>
+        {a.label.trim().toLowerCase() === a.cli.trim().toLowerCase() ? null : <span className="shrink-0 type-meta text-muted-foreground" data-testid="activity-limit-cli">{a.cli}</span>}
         <span className="flex-1" />
         {entries.length > 0 ? <span className="opacity-0 transition-quick focus-within:opacity-100 group-hover:opacity-100">
           <DropdownMenu label={`${a.label} actions`} entries={entries} align="end" trigger={(p) => <IconButton {...p} label={`${a.label} actions`} size="sm" variant="quiet"><Ellipsis /></IconButton>} />
         </span> : null}
       </header>
-      {c.kind === 'plan' ? <ul className="flex flex-col gap-3">{a.windows.map((w) => <WindowBlock key={w.id} w={w} now={now} />)}</ul> : null}
-      {c.kind === 'failed' ? <RefreshNote testId="activity-limit-failed" text={L.failed(c.failure ?? '')} at={a.check?.at} now={now} busy={busy} onRetry={onRecheck} /> : null}
+      {c.kind === 'plan' ? <WindowList windows={a.windows} now={now} /> : null}
+      {c.kind === 'failed' ? (
+        <p data-testid="activity-limit-failed" className="mt-auto flex items-baseline gap-2 type-meta text-muted-foreground">
+          <span className="min-w-0 truncate">{c.failure ?? L.neverRead}</span>
+          <TextLink className="shrink-0 align-baseline" disabled={busy} onClick={onRecheck}>{L.retry}</TextLink>
+        </p>
+      ) : null}
       {c.kind === 'metered' ? <Metered a={a} daily={daily} now={now} /> : null}
       {editing ? <BalanceEditor id={a.id} onDone={() => setEditing(false)} /> : null}
       {reached ? (
@@ -198,7 +222,7 @@ export function LimitsRegion({ nonce }: { nonce: number }) {
   const checked = newestCheck(accounts);
   const canCheck = accounts.some((a) => a.planWindows);
   return (
-    <Region id="activity-limits" card={cards.length === 0} title={L.title} note={cards.length > 0 || checked !== undefined ? checkedText(checked, now) : undefined}
+    <Region id="activity-limits" card={cards.length === 0} title={L.title} note={cards.length > 0 || checked !== undefined ? checkedHuman(checked, now) : undefined}
       actions={canCheck ? <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => void run()}><RefreshCw aria-hidden className="size-icon-sm" />{busy === 'all' ? L.rechecking : L.recheckAll}</Button> : undefined}>
       {!loaded && cards.length === 0 ? (
         <div className="grid gap-3" style={{ gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, ${P.limitCardMinRem}rem), 1fr))` }} aria-busy>
@@ -207,7 +231,7 @@ export function LimitsRegion({ nonce }: { nonce: number }) {
       ) : cards.length === 0 ? (
         <p className="type-ui text-muted-foreground" data-testid="activity-limits-none">{L.none}</p>
       ) : (
-        <div className="grid gap-3" style={{ gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, ${P.limitCardMinRem}rem), 1fr))` }} data-testid="activity-limit-grid">
+        <div className="grid items-stretch gap-3" style={{ gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, ${P.limitCardMinRem}rem), 1fr))`, gridAutoRows: '1fr' }} data-testid="activity-limit-grid">
           {cards.map((c) => <Card key={c.account.id} c={c} now={now} busy={busy === c.account.id || busy === 'all'} onRecheck={() => void run(c.account.id)} daily={daily.data ?? []} />)}
         </div>
       )}

@@ -175,7 +175,7 @@ try {
   check('1c tip: a shortcut tip shows while a Browser page is open', tip.shown === true, tip);
   check('1c tip: it covers no composer control (Send, Attach, pickers, the text field)', tip.shown && tip.covers.length === 0, tip);
   check('1c tip: it stays left of the native page (never under it)', tip.shown && tip.nativeLeft !== null && tip.tipRight <= tip.nativeLeft, tip);
-  check('1c tip: every action button fits inside the card ("Turn off all hints" not clipped)', tip.shown && tip.clipped.length === 0, tip);
+  check('1c tip: every action button fits inside the card (Dismiss and Hint options not clipped)', tip.shown && tip.clipped.length === 0, tip);
   await M.eval(`[...document.querySelectorAll('[data-toast-region="bottom"] button[aria-label=Dismiss]')].forEach((b) => b.click())`);
   if (await M.eval(`!document.querySelector('[data-project-row]')`)) await M.eval(`document.querySelector('button[aria-label="Toggle sidebar"]')?.click()`);
   await sleep(300);

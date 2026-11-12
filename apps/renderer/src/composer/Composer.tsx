@@ -71,7 +71,7 @@ import { decodeBox, encodeBox, loadShellSettings, saveShellSettings, useShellSet
 import { applyVimKey, freshVim } from './vim';
 import { useVimSettings } from './vimSettings';
 import { useSimpler } from '../store/labs';
-import { BypassLine } from './BypassConfirm';
+import { BypassNotice } from './BypassConfirm';
 
 // ticket 221 / ticket 665: the button, ⌘. and Esc all ask "Stop this turn?" first (Esc with messages queued sends them instead).
 const SEND_KEY = formatShortcut(keysFor('composer.send'));
@@ -123,6 +123,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   // The chat header carries the Running tray and context meter; a hidden header (main window only) moves them here.
   const simplerHeader = useSimpler();
   const headerShown = usePrefs((p) => p.sessionHeader) || simplerHeader;
+  const bypassNoticeOff = usePrefs((s) => s.bypassNoticeDismissed);
   const windowKind = useIdx((s) => s.windowKind);
   const statusHere = !headerShown && windowKind !== 'view';
   const status = useIdx((s) => (sessionId ? s.sessions[sessionId]?.status : undefined));
@@ -840,7 +841,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       ) : null}
       <UsageWarning profileId={accountId} sessionId={sessionId} />
       <SpendBanner profileId={accountId} sessionId={sessionId} />
-      {mode === 'bypass' ? <BypassLine /> : null}
+      {mode === 'bypass' && !bypassNoticeOff ? <BypassNotice onDismiss={() => usePrefs.getState().update({ bypassNoticeDismissed: true })} /> : null}
       {choice !== null && pending ? <SendChoice question={questions !== null} canAnswer={canAnswer} mode={choice} onPick={pick} /> : null}
       <span aria-live="polite" className="sr-only">{modeNote}</span>
       {sessionId ? null : <SwitchNote />}
@@ -856,7 +857,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       <form
         aria-label="Composer"
         title={midTurn && !shell ? words.hint : undefined}
-        data-mode={shell ? 'shell' : mode === 'bypass' ? 'bypass' : undefined}
+        data-mode={shell ? 'shell' : undefined}
         {...{ [FOLDER_DROP.ownerAttr]: 'composer' }}
         onSubmit={onSubmit}
         // Enter/leave stop here so the chat column's zone steps aside while the pointer is over the slab.

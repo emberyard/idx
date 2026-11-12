@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
-import { WhereRow } from '../newchat/WhereRow';
+import { NewChatHeading } from '../newchat/NewChatHeading';
 import { usePrefs } from '../theme/prefs';
 import { Composer } from './Composer';
 
@@ -13,9 +13,10 @@ const gem = makeProfile({ id: 'gem', label: 'Gemini', provider: 'gemini', kind: 
 const base = { activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1', kind: 'repo', name: 'Checkout app', path: '/work/checkout-app' }) }, profiles: [personal, gem] };
 
 describe('IDX-1162: new chat and message box', () => {
-  it('a new chat in a project says which project directly above the box', () => {
-    renderWithIdx(<WhereRow />, { client: createFakeHost({}), state: base as never });
-    expect(screen.getByTestId('where-project')).toHaveTextContent(/checkout/i);
+  it('a new chat in a project names it in the heading; the tab already says it, so there is no second project line', () => {
+    renderWithIdx(<NewChatHeading project={base.projects.p1} />, { client: createFakeHost({}), state: base as never });
+    expect(screen.getByTestId('new-chat-heading')).toHaveTextContent(/Checkout app/);
+    expect(screen.queryByTestId('where-project')).toBeNull();
   });
   it('a started chat whose CLI cannot change has no CLI chip; a new chat keeps it', () => {
     const started = renderWithIdx(<Composer />, { client: createFakeHost({}), state: { ...base, activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', profileId: 'gem' }) } } as never });

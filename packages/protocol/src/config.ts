@@ -5915,11 +5915,21 @@ export const CLI_PATH = {
   },
 } as const;
 
+/** "claude_and_gpt_models" → "Claude and GPT models". Small words stay small; GPT stays uppercase. */
+function modelGroupName(slug: string): string {
+  const small = new Set(['and', 'of', 'the']);
+  return slug.replace(/_/g, ' ').split(' ').filter(Boolean).map((w, i) => {
+    if (w.toLowerCase() === 'gpt') return 'GPT';
+    if (i > 0 && small.has(w.toLowerCase())) return w.toLowerCase();
+    return w.charAt(0).toUpperCase() + w.slice(1);
+  }).join(' ');
+}
+
 /** Plain label for one window id. `resetsAt` (epoch ms) marks a dated credit bucket. The raw id stays for the tooltip. */
 export function usageLimitLabel(id: string, resetsAt?: number): { role: UsageLimitRole; label: string; short: string; tooltip: string; applies?: string } {
   const raw = id.replace(/_/g, ' ');
   const known = ACCOUNTS.usage.windows.find((w) => w.id === id);
-  if (id === 'five_hour' || id.endsWith('_5h') || id.endsWith('-5h')) {
+  if (id === 'five_hour' || id.endsWith('-5h')) {
     return { role: 'session', label: USAGE_LIMIT_LABELS.session, short: '5-hour', tooltip: raw };
   }
   if (id === 'overage' || id === 'extra_usage' || id === 'usage_credits') {
@@ -5929,8 +5939,9 @@ export function usageLimitLabel(id: string, resetsAt?: number): { role: UsageLim
     return { role: 'api', label: USAGE_LIMIT_LABELS.apiCredits, short: USAGE_LIMIT_LABELS.apiCredits, tooltip: `${raw}. ${USAGE_LIMIT_LABELS.apiRenewal}`, applies: USAGE_LIMIT_LABELS.apiApplies };
   }
   if (id.endsWith('_5h')) {
-    const name = id.slice(0, -3).replace(/_/g, ' ');
-    return { role: 'session', label: name, short: name, tooltip: raw };
+    // Antigravity reports one 5-hour bucket per model group (`gemini_models_5h`, `claude_and_gpt_models_5h`). The group is the only way two rows stay distinct.
+    const name = modelGroupName(id.slice(0, -'_5h'.length));
+    return { role: 'session', label: `${name} · 5-hour`, short: name, tooltip: raw };
   }
   if (id.endsWith('_weekly') && id !== 'seven_day') {
     const name = id.slice(0, -'_weekly'.length).replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
@@ -6989,7 +7000,7 @@ export const CLI_READINESS = {
   checkAgain: 'Check again',
   /** IDX-638 (panels audit F16): the New chat page folds every CLI that is not ready, except the one the composer is on, into one line. */
   notSetUp: (names: string): string => `Not set up: ${names}`,
-  setUp: 'Set up…',
+  setUp: 'Set up a CLI…',
   /** R2-10: the tag on a CLI row in the picker that is not ready (the row stays where it is; no separate "Not set up: …" line). */
   notSetUpTag: 'Not set up',
   /** IDX-1183 (UX-03): the picker's own group for them: a row there opens setup, it never picks a CLI that cannot run. */
@@ -10742,7 +10753,7 @@ export const USAGE_BAR = {
     recheckAll: 'Re-check all',
     recheckOne: (name: string) => `Re-check ${name}`,
     rechecking: 'Checking…',
-    panelTitle: 'Usage · all accounts',
+    panelTitle: 'Usage',
     /** ticket 1165: the last row of the footer popover. */
     openActivity: 'Open Activity',
     notChecked: 'Not checked yet',

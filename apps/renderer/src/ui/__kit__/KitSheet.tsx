@@ -1,7 +1,7 @@
 import { ACCOUNTS } from '#config';
 import { Bell, Folder, GitBranch, Plus, Settings, Trash2 } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { Badge, Button, Card, Check, Chip, DropdownMenu, EmptyState, Field, FoldChevron, FoldHeader, FoldToggle, IconButton, Input, Kbd, KIT_PROPS, Listbox, Loader, Meter, Notice, Popover, Radio, RadioGroup, Row, SearchField, Segmented, Select, SegmentedMeter, Skeleton, SkeletonList, SortTh, StatusGlyph, Switch, Table, Tabs, Td, Textarea, TextLink, Th, Tooltip, Tr, useFold } from '..';
+import { Badge, Button, Card, Check, Chip, DateRange, DropdownMenu, EmptyState, Field, FoldChevron, FoldHeader, FoldToggle, IconButton, Input, Kbd, KIT_PROPS, Listbox, Loader, Meter, Notice, Popover, Radio, RadioGroup, Row, SearchField, Segmented, Select, SegmentedMeter, Skeleton, SkeletonList, SortTh, StatusGlyph, Switch, Table, Tabs, Td, Textarea, TextLink, Th, Tooltip, Tr, useFold } from '..';
 import { Dialog } from '../Dialog';
 import { DialogFooter } from '../DialogFooter';
 import { ToastViewport, toast } from '../Toast';
@@ -92,6 +92,10 @@ function Fields() {
         <Cell label="disabled"><Input aria-label="Name" disabled defaultValue="api-server" className="w-48" /></Cell>
         <Cell label="invalid"><Input aria-label="Name" aria-invalid defaultValue="api server" className="w-48" /></Cell>
         <Cell label="sm"><Input aria-label="Name" size="sm" defaultValue="api-server" className="w-48" /></Cell>
+      </Line>
+      <Line name="DateRange">
+        <Cell label="rest"><DateRange label="Range" from="2026-10-31" to="2026-11-07" triggerLabel="31 Oct – 7 Nov" onChange={noop} /></Cell>
+        <Cell label="open"><DateRange label="Range" from="2026-10-31" to="2026-11-07" triggerLabel="31 Oct – 7 Nov" onChange={noop} open /></Cell>
       </Line>
       <Line name="SearchField">
         <Cell label="empty"><div className="w-48"><SearchField label="Search" value="" onValueChange={noop} placeholder="Search chats" /></div></Cell>

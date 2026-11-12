@@ -24,10 +24,9 @@ describe('permission mode picker (IDX-12)', () => {
     await user.click(screen.getByRole('button', { name: 'Mode: Ask first' }));
     const items = screen.getAllByRole('menuitemcheckbox');
     const primary = PERMISSION_MODES.filter((m) => (MODE_MENU.primary as readonly string[]).includes(m.id));
-    expect(items.map((i) => i.textContent)).toEqual(primary.map((m) => `${m.label}${m.description}`));
     expect(items.map((i) => within(i).getByText(primary[items.indexOf(i)]!.label).textContent)).toEqual(['Ask first', 'Accept edits', 'Plan only', 'Bypass']);
     const bypass = items[3]!;
-    expect(within(bypass).getByText(/publishing/)).toHaveClass('sr-only');
+    expect(within(bypass).getByText(/publishing/)).not.toHaveClass('sr-only');
     // IDX-1183 R3-34: the row is one line. Bypass is not a red label; the shield stays.
     expect(bypass).not.toHaveClass('text-danger-text');
     expect(bypass.className).not.toMatch(/warning|attn/);

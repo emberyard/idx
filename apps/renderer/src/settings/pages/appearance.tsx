@@ -18,7 +18,7 @@ const WIDTHS: readonly Choice<(typeof CHAT_WIDTH_IDS)[number]>[] = CHAT_WIDTH_ID
 const DETAILS: readonly Choice<(typeof DETAIL_LEVEL_IDS)[number]>[] = DETAIL_LEVEL_IDS.map((id) => ({ value: id, label: DETAIL_LEVEL.labels[id] }));
 const ORDERS: readonly Choice<'recent' | 'created'>[] = CHAT_LIST.settingsSorts.map((id) => ({ value: id, label: CHAT_LIST.copy.orderChoices[id] }));
 
-const MARK_COLOUR = { read: (raw: unknown) => (raw === true ? 'colour' : 'mono') as 'mono' | 'colour', write: (v: 'mono' | 'colour') => (v === 'colour' ? true : null), default: 'mono' as const };
+const MARK_COLOUR = { read: (raw: unknown) => (raw === false ? 'mono' : 'colour') as 'mono' | 'colour', write: (v: 'mono' | 'colour') => (v === 'mono' ? false : null), default: 'colour' as const };
 const PER_PROJECT = { read: (raw: unknown) => (typeof raw === 'number' ? raw : null), write: (v: number | null) => v, default: null };
 const ORDER = { read: (raw: unknown) => (raw === 'created' ? 'created' : CHAT_LIST.defaultSort) as 'recent' | 'created', write: (v: 'recent' | 'created') => (v === CHAT_LIST.defaultSort ? null : v), default: CHAT_LIST.defaultSort as 'recent' | 'created' };
 
@@ -39,7 +39,7 @@ function CliMarkColour() {
   const m = useHomeValue<'mono' | 'colour'>('cliMarkColour', MARK_COLOUR);
   const C = CLI_MARK.copy;
   return (
-    <SettingRow k="cliMarkColour" changed={m.changed} defaultLabel={C.mono} onReset={() => m.reset()}>
+    <SettingRow k="cliMarkColour" changed={m.changed} defaultLabel={C.colour} onReset={() => m.reset()}>
       <span data-cli-mark-preview className="flex items-center gap-1">
         {(Object.keys(CLI_MARK.marks) as AgentChoice[]).map((a) => <CliMark key={a} agent={a} always surface="panel" />)}
       </span>

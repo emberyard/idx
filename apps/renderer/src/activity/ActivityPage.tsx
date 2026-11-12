@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { COMPACT_TIME } from '#config';
 import { useAsync } from '../lib/useAsync';
 import { useActions, useClient, useIdx } from '../store/context';
-import { Dialog, DropdownMenu, IconButton, Input, Segmented, toast, type MenuEntry } from '../ui';
+import { DateRange, Dialog, DropdownMenu, IconButton, Segmented, toast, type MenuEntry } from '../ui';
 import { buildQuery, customDays, dayString, describeFilters, effectiveRange, loadFilters, parseDay, periodOf, saveFilters, timeRangeOf, type ActivityFilters } from '../usage/activityModel';
 import { useRecheck } from '../usage/UsageBar';
 import { CostRegion } from './CostRegion';
@@ -41,6 +41,7 @@ export function ActivityPage() {
   const [nonce, setNonce] = useState(0);
   const [anchor, setAnchor] = useState(() => Date.now());
   const [reads, setReads] = useState(false);
+  const [rangeOpen, setRangeOpen] = useState(false);
   const timeRef = useRef<HTMLElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const { busy, run } = useRecheck();
@@ -99,14 +100,11 @@ export function ActivityPage() {
        <div style={{ maxWidth: LAYOUT.activityColumnWidth }} className="mx-auto flex min-h-12 px-gutter flex-wrap items-center gap-x-3 gap-y-2">
         <h1 className="page-title">{H.title}</h1>
         <span className="flex-1" />
-        <Segmented label={A.copy.rangeLabel} value={filters.range} onValueChange={(range) => { set({ range, offset: 0 }); setAnchor(Date.now()); }} options={A.ranges.map((r) => ({ value: r.id, label: r.label }))} />
+        <Segmented label={A.copy.rangeLabel} value={filters.range} onValueChange={(range) => { set({ range, offset: 0 }); setAnchor(Date.now()); if (range === 'custom') setRangeOpen(true); }} options={A.ranges.map((r) => ({ value: r.id, label: r.label }))} />
         {custom ? (
-          <span className="flex flex-wrap items-center gap-2" data-activity-custom>
-            <Input size="sm" type="date" aria-label={A.copy.from} value={filters.from} max={dayString(anchor)} onChange={(e) => set({ from: e.target.value })} />
-            <Input size="sm" type="date" aria-label={A.copy.to} value={filters.to} max={dayString(anchor)} onChange={(e) => set({ to: e.target.value })} />
-          </span>
-        ) : null}
-        <span className="min-w-20 text-center type-ui tabular-nums text-muted-foreground" data-testid="activity-period">{periodLabel(filters, anchor)}</span>
+          <DateRange label={A.copy.rangeLabel} from={filters.from} to={filters.to} maxDay={dayString(anchor)} open={rangeOpen} onOpenChange={setRangeOpen}
+            triggerLabel={periodLabel(filters, anchor)} testId="activity-period" onChange={(from, to) => { set({ from, to }); setAnchor(Date.now()); }} />
+        ) : <span className="min-w-20 text-center type-ui tabular-nums text-muted-foreground" data-testid="activity-period">{periodLabel(filters, anchor)}</span>}
         <DropdownMenu label={H.title} entries={entries} align="end" trigger={(p) => <IconButton {...p} label={H.more} size="sm" variant="quiet" data-testid="activity-menu"><Ellipsis /></IconButton>} />
        </div>
       </div>
