@@ -212,10 +212,12 @@ describe('Mac and phone', () => {
     const dev = await open(upgrade('dev', id, ip, token));
     if (!dev.ws) throw new Error('no phone');
     await once(dev.ws);
+    // Listen before the burst. A refusal can be delivered during send, and a listener attached afterwards waits until the test times out.
+    const refusedMsg = once(dev.ws);
     for (let i = 0; i < MAX_FRAMES_PER_SEC + 1; i++) {
       dev.ws.send(JSON.stringify({ type: 'frame', to: 'mac', body: `f${i}` }));
     }
-    const msg = await once(dev.ws);
+    const msg = await refusedMsg;
     const refused = msg.data !== undefined && (JSON.parse(msg.data) as { status?: number }).status === 429;
     expect(refused).toBe(true);
   });
