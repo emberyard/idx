@@ -37,8 +37,8 @@ describe('dark ladder: everything that can touch steps at least 1.08:1 and .035 
       });
     }
   }
-  it('is a ladder: well < sidebar < window < card < popover < message', () => {
-    const ls = ['well', 'sidebar', 'window', 'card', 'popover', 'message'].map((k) => L(paint('dark', SURFACES[k]!)));
+  it('is a ladder: sidebar < well < window < card < popover < message', () => {
+    const ls = ['sidebar', 'well', 'window', 'card', 'popover', 'message'].map((k) => L(paint('dark', SURFACES[k]!)));
     expect(ls).toEqual([...ls].sort((a, b) => a - b));
   });
   it('message bubble stands off the window by at least 1.15', () => {
@@ -144,7 +144,8 @@ describe('hairlines (IDX-1170: dark 12%)', () => {
  */
 describe('the surface ladder is pinned (IDX-1183)', () => {
   const LADDER: Record<'dark' | 'light', Array<[keyof typeof SURFACES, keyof typeof SURFACES, number]>> = {
-    dark: [['sidebar', 'window', 1.12], ['window', 'card', 1.16], ['card', 'popover', 1.12], ['window', 'message', 1.15], ['window', 'well', 1.12]],
+    // IDX-1191: the well rose from 0.11 to 0.16 so a code block is not a black hole. Window vs well is now about 1.08, the ladder floor, not the old 1.12 hole.
+    dark: [['sidebar', 'window', 1.12], ['window', 'card', 1.16], ['card', 'popover', 1.12], ['window', 'message', 1.15], ['window', 'well', 1.08]],
     light: [['sidebar', 'window', 1.08], ['window', 'card', 1.08], ['window', 'message', 1.15]],
   };
   for (const theme of ['dark', 'light'] as const) {
