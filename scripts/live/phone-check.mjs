@@ -488,8 +488,8 @@ try {
   await shot('p7-settings');
 
   const C = await rendererFor(PORTS, first.id);
-  await C.eval(`window.__idxTest?.setState({ view: 'settings', settingsSection: 'phone' })`);
-  await until('settings phone', () => C.eval(`!!document.querySelector('[data-testid=phone-settings]')`), 10000).catch(() => null);
+  await C.eval(`window.__idxTest?.actions.openSettings('phone')`);
+  await until('settings phone', () => C.eval(`!!document.querySelector('[data-settings-dialog] [data-testid=phone-settings]')`), 10000).catch(() => null);
   const deskShot = await C.send('Page.captureScreenshot', { format: 'png' });
   writeFileSync(join(OUT, 'desktop-settings-phone.png'), Buffer.from(deskShot.data, 'base64'));
   check('Settings > Phone lists the paired phone', await C.eval(`/iPhone/.test(document.querySelector('[data-testid=phone-settings]')?.innerText ?? '')`));

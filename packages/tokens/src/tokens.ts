@@ -86,7 +86,8 @@ const onWellLight = {
   'well-foreground': n(0.27, 0.0075), 'well-muted': n(0.5, 0.012),
   'well-border': n(0.3, 0.02, 0.1), 'well-raised': n(0.3, 0.02, 0.05),
   'diff-add': oklch(0.56, 0.13, 152), 'diff-add-surface': tint('diff-add', 16),
-  'diff-del': oklch(0.56, 0.17, 22), 'diff-del-surface': tint('diff-del', 14),
+  /* Ticket 1191: the light well dropped to 0.94, so this ink steps down until a removed-count (text) still clears 4.5:1 on the well. */
+  'diff-del': oklch(0.52, 0.17, 22), 'diff-del-surface': tint('diff-del', 14),
   'syntax-keyword': oklch(0.48, 0.085, 200),
   'syntax-string': oklch(0.5, 0.12, 150),
   'syntax-comment': n(0.53, 0.012),
@@ -180,8 +181,8 @@ export const MEANING_ROLES = Object.keys(meaning.dark) as readonly MeaningRole[]
 
 type Table = Omit<Record<ColorRole, string>, AliasedRole | MeaningRole>;
 const light: Table = {
-  /* Ivory paper. Deep enough (L .972) that a white card still steps ≥1.08:1 off it. Light ladder: sidebar .946 < window .972 < card = popover 1.0;
-     a light popover is told from a card by its border and the `menu` shadow, never by its fill. */
+  /* Ivory paper. Deep enough (L .972) that a white card still steps ≥1.08:1 off it. IDX-1191: the sidebar is the lighter slab, the same step dark uses
+     (window + .035, clamped to white): window .972 < sidebar = card = popover 1.0. A light popover is told from a card by its border and the `menu` shadow. */
   background: n(0.972, 0.007), foreground: n(0.27, 0.0075), 'foreground-strong': n(0.2, 0.0075),
   card: n(1, 0), popover: n(1, 0),
   /* Graphite ink, like the icon tile; hover lifts a step. */
@@ -195,7 +196,7 @@ const light: Table = {
   /* IDX-588: the edge of a text field is the only cue that it is one (WCAG 1.4.11): 3:1 on the window, cards and the sidebar. */
   'field-border': n(0.62, 0.012),
   selection: oklch(0.62, 0.07, FOCUS_HUE, 0.24),
-  sidebar: n(0.943, 0.01), 'sidebar-foreground': n(0.27, 0.0075), 'sidebar-muted-foreground': n(0.44, 0.012), 'sidebar-subtle-foreground': n(0.45, 0.012),
+  sidebar: n(1, 0), 'sidebar-foreground': n(0.27, 0.0075), 'sidebar-muted-foreground': n(0.44, 0.012), 'sidebar-subtle-foreground': n(0.45, 0.012),
   'sidebar-border': n(0.87, 0.012),
   /* IDX-424 layer cues without hue: the hairline that ties a project's chats to it, the one folder colour. (The raised tab and the selected
      row are `overlay-selected` now: IDX-1170.) */
@@ -205,16 +206,18 @@ const light: Table = {
   'status-idle': n(0.56, 0.01),
   /* Ink, not hue: a new reply is ink, running is grey (shape carries it). */
   'attn-running': n(0.66, 0.01),
-  /* Near-white well, a hair lighter than the ivory page (claude.ai: #fcfcfb); its hairline carries the edge. */
-  well: n(0.99, 0.004),
+  /* IDX-1191: a light code block is a slab under the ivory page (window .972), not the old near-white .99.
+     .94 lands on the amber permission card (1.03:1, under the 1.08 floor). .96 is the darker step that still clears it. */
+  well: n(0.96, 0.004),
   ...onWellLight,
   backdrop: n(0.3, 0.02, 0.16),
   ...projectAccents(0.55, 0.13),
   ...cliAccents(0.55, 0.13),
 };
 const dark: Table = {
-  /* Dark is the primary theme (warm charcoal, hue 85). Elevation, lightest at the top of a stack (IDX-1170, spec §3.2):
-     well .11 < sidebar .13 < window .205 < card .27 < popover .31 < message .33 (IDX-1183: the live sidebar, window and card measured 1.06 and 1.09 against the window; there is no grain on top any more, so painted = token).
+  /* Dark is the primary theme (warm charcoal, hue 85). IDX-1191: the sidebar is the lighter slab, as Claude's #1d1d1d sits above #181818,
+     and the code well is 0.16, a step under the window, not the old 0.11 hole.
+     well .16 < window .205 < sidebar .24 < card .27 < popover .31 < message .33 (no grain; painted = token).
      Anything that can touch steps >= 1.08:1 and >= .035 L (tested in ladder.test.ts). Not pure black. */
   background: n(0.205), foreground: n(0.93, 0.008), 'foreground-strong': n(0.975, 0.006),
   card: n(0.27), popover: n(0.31),
@@ -228,13 +231,14 @@ const dark: Table = {
   border: n(0.95, 0.01, 0.12), input: n(0.95, 0.01, 0.16),
   'field-border': n(0.95, 0.01, 0.46),
   selection: oklch(0.62, 0.07, FOCUS_HUE, 0.38),
-  sidebar: n(0.13), 'sidebar-foreground': n(0.92, 0.008), 'sidebar-muted-foreground': n(0.78, 0.011), 'sidebar-subtle-foreground': n(0.72, 0.011),
+  sidebar: n(0.24), 'sidebar-foreground': n(0.92, 0.008), 'sidebar-muted-foreground': n(0.78, 0.011), 'sidebar-subtle-foreground': n(0.72, 0.011),
   'sidebar-border': n(0.95, 0.01, 0.12),
   'sidebar-guide': n(0.95, 0.01, 0.12), 'project-icon': n(0.72, 0.02),
   'scrollbar-thumb': n(1, 0, 0.12), 'scrollbar-thumb-hover': n(1, 0, 0.2),
-  'status-idle': n(0.6, 0.01),
+  /* Idle dot must clear 3:1 on the lighter sidebar and its selected row (0.60 measured 2.98 on the selected row). */
+  'status-idle': n(0.68, 0.01),
   'attn-running': n(0.6, 0.01),
-  well: n(0.11),
+  well: n(0.16),
   ...onWellDark,
   /* Dims (not just blurs) what is behind a dialog, so the palette lifts off a mid-dark window. */
   backdrop: n(0.13, 0.005, 0.55),
@@ -410,7 +414,7 @@ export const size = {
   /** Separator / outline width, focus ring width and its offset. */
   hairline: '1px', 'focus-ring': '2px', 'focus-offset': '2px',
   topbar: '44px', 'traffic-inset': '80px',
-  sidebar: '256px', 'sidebar-min': '200px', 'session-card': '78px', 'row-slim': '36px',
+  sidebar: '280px', 'sidebar-min': '200px', 'session-card': '78px', 'row-slim': '32px',
   /* IDX-1183: ONE set of control heights, 28 (sm) and 32 (md). `control-xs` keeps its name so every `h-control-xs` still resolves, but it IS 28 now (the review measured 22, 24, 26 and 30 beside 28 and 32 on every screen). A chip is 20 (`chip`), a key cap 16 or 20 (`kbd-sm`, `kbd`). */
   control: '32px', 'control-sm': '28px', 'control-xs': '28px', input: '32px', 'input-sm': '28px', chip: '20px',
   /** One indent step of a tree (sidebar chats under a project, files under a folder). */
@@ -435,11 +439,11 @@ export const size = {
    */
   'prose-measure': '80ch',
   /**
-   * IDX-1161: the one reading measure. Prose, tables and code share one left and right edge, 720 px of content (about 92 characters of 16 px
-   * text), at every window size where it fits; a column narrower than that fills it. Never narrower than 600 where the window allows.
+   * IDX-1191: the one reading measure. Prose, tables and code share one left and right edge, 680 px of content (Claude's chat column
+   * measured about 655 pt; 720 was wide of that). A column narrower than that fills it. Never narrower than 600 where the window allows.
    * Styles alias it as `--chat-measure`, the variable the message box is sized from.
    */
-  'chat-measure': '720px',
+  'chat-measure': '680px',
   /** Ticket 1161: the widest a table or code block grows past the prose measure (same left edge, to the right), as far as its content needs. */
   'chat-wide-block': '1100px',
   chat: '736px', 'chat-share': '62cqw', 'chat-max': '960px', 'chat-wide': '1152px', 'chat-auto-max': '1152px', gutter: '20px', 'prose-gap': '12px',
@@ -478,6 +482,15 @@ export const size = {
   palette: '560px', dialog: '480px', /** IDX-792: the Guide reads as a page, not a 480 px card. */ 'dialog-wide': '720px', /** IDX-82: a menu with descriptions wraps them past this width. */ 'menu-max': '360px', toast: '320px', 'tooltip-max': '280px',
   /** IDX-792: Settings stays a readable column on a 4K window. IDX-1165: one column at every window size; IDX-1183 r2: 760, kept after a 760 vs 880 comparison (LAYOUT.settingsColumnWidth). */
   'settings-column': '760px',
+  /** Change 24: Claude's settings dialog and its nav. */
+  'settings-dialog': '1030px',
+  'settings-dialog-h': '805px',
+  'settings-nav': '213px',
+  /** Change 18: the model menu width. */
+  'model-menu': '280px',
+  /** Change 25: an Appearance theme picture. */
+  swatch: '120px',
+  'swatch-h': '72px',
   /** IDX-62: the Running tray (background tasks and subagents of a chat). */
   tray: '380px', 'tray-list-max': '360px',
   scrollbar: '6px', 'composer-min': '24px', 'composer-max': '320px', attachment: '44px',
@@ -625,7 +638,8 @@ export const ansi: Record<ThemeName, Record<AnsiName, string>> = {
     brightCyan: oklch(0.87, 0.09, 205), brightWhite: n(0.97, 0.005),
   },
   light: {
-    black: n(0.27, 0.0075), red: oklch(0.52, 0.18, 22), green: oklch(0.5, 0.13, 150), yellow: oklch(0.54, 0.11, 105),
+    /* IDX-1191: yellow steps from .54 to .53 so it still clears 4.5:1 on the .96 well. */
+    black: n(0.27, 0.0075), red: oklch(0.52, 0.18, 22), green: oklch(0.5, 0.13, 150), yellow: oklch(0.53, 0.11, 105),
     blue: oklch(0.5, 0.14, 252), magenta: oklch(0.52, 0.16, 325), cyan: oklch(0.52, 0.09, 210), white: n(0.48, 0.008),
     brightBlack: n(0.62, 0.01), brightRed: oklch(0.46, 0.17, 22), brightGreen: oklch(0.44, 0.12, 150),
     brightYellow: oklch(0.48, 0.1, 105), brightBlue: oklch(0.44, 0.14, 252), brightMagenta: oklch(0.46, 0.15, 325),

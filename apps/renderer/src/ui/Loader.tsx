@@ -18,7 +18,7 @@ import { cn } from '../lib/cn';
 /** ticket 1164: one variant (the ring); `still` / `quiet` are modes of it. The inline size is `size.icon-status` (12), the default `size.icon` is the wrapper's. */
 export const LOADER_VARIANTS = ['spinner'] as const;
 export const LOADER_SIZE_TOKENS = { sm: 'icon-status', md: 'icon' } as const;
-export function Loader({ still = false, quiet = false, className }: { still?: boolean; quiet?: boolean; className?: string | undefined }) {
+export function Loader({ still = false, quiet = false, className, strokeWidth = 2.5 }: { still?: boolean; quiet?: boolean; className?: string | undefined; /** Sidebar working rows use the 1.5 px interface stroke. */ strokeWidth?: number | undefined }) {
   const ref = useRef<SVGSVGElement>(null);
   useLayoutEffect(() => {
     for (const a of ref.current?.getAnimations?.() ?? []) {
@@ -28,8 +28,8 @@ export function Loader({ still = false, quiet = false, className }: { still?: bo
   return (
     <svg ref={ref} aria-hidden data-kit="loader" data-variant="spinner" viewBox="0 0 16 16" fill="none" data-loader-mark={quiet ? 'quiet' : still ? 'still' : 'moving'}
       className={cn('size-icon-status shrink-0 text-foreground/70', quiet ? 'opacity-(--idx-effect-disabled-opacity)' : still ? '' : 'animate-loader', className)}>
-      <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="2.5" strokeOpacity="0.3" />
-      <path d="M8 2a6 6 0 0 1 6 6" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+      <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth={strokeWidth ?? 2.5} strokeOpacity="0.3" />
+      <path d="M8 2a6 6 0 0 1 6 6" stroke="currentColor" strokeWidth={strokeWidth ?? 2.5} strokeLinecap="round" />
     </svg>
   );
 }
