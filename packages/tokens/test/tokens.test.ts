@@ -78,9 +78,9 @@ describe('themes', () => {
       for (const role of COLOR_ROLES) expect(colors[t][role], `${t}.${role}`).toBeTruthy();
     }
   });
-  it('dark is warm charcoal, stepped: well < sidebar < background < card < popover < message', () => {
+  it('dark is warm charcoal, stepped: well < background < sidebar < card < popover < message', () => {
     const L = (role: keyof typeof colors.dark) => Number(/^oklch\(([\d.]+)/.exec(colors.dark[role])![1]);
-    const ladder = (['well', 'sidebar', 'background', 'card', 'popover', 'message'] as const).map(L);
+    const ladder = (['well', 'background', 'sidebar', 'card', 'popover', 'message'] as const).map(L);
     expect(ladder).toEqual([...ladder].sort((a, b) => a - b));
     expect(colors.dark.background).toMatch(/ 85\)$/);
   });
@@ -153,7 +153,7 @@ describe('scales', () => {
     expect(size.control).toBe('32px');
     expect(radius.md).toBe('8px');
     expect(size.topbar).toBe('44px');
-    expect(size.sidebar).toBe('256px');
+    expect(size.sidebar).toBe('280px');
     expect(size['page-gutter']).toBe('clamp(20px, 2.2cqw, 48px)');
     expect(size['page-wide']).toBe('100%');
     expect(size['page-side']).toBe('480px');

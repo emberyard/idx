@@ -180,8 +180,8 @@ export const MEANING_ROLES = Object.keys(meaning.dark) as readonly MeaningRole[]
 
 type Table = Omit<Record<ColorRole, string>, AliasedRole | MeaningRole>;
 const light: Table = {
-  /* Ivory paper. Deep enough (L .972) that a white card still steps ≥1.08:1 off it. Light ladder: sidebar .946 < window .972 < card = popover 1.0;
-     a light popover is told from a card by its border and the `menu` shadow, never by its fill. */
+  /* Ivory paper. Deep enough (L .972) that a white card still steps ≥1.08:1 off it. IDX-1191: the sidebar is the lighter slab, the same step dark uses
+     (window + .035, clamped to white): window .972 < sidebar = card = popover 1.0. A light popover is told from a card by its border and the `menu` shadow. */
   background: n(0.972, 0.007), foreground: n(0.27, 0.0075), 'foreground-strong': n(0.2, 0.0075),
   card: n(1, 0), popover: n(1, 0),
   /* Graphite ink, like the icon tile; hover lifts a step. */
@@ -195,7 +195,7 @@ const light: Table = {
   /* IDX-588: the edge of a text field is the only cue that it is one (WCAG 1.4.11): 3:1 on the window, cards and the sidebar. */
   'field-border': n(0.62, 0.012),
   selection: oklch(0.62, 0.07, FOCUS_HUE, 0.24),
-  sidebar: n(0.943, 0.01), 'sidebar-foreground': n(0.27, 0.0075), 'sidebar-muted-foreground': n(0.44, 0.012), 'sidebar-subtle-foreground': n(0.45, 0.012),
+  sidebar: n(1, 0), 'sidebar-foreground': n(0.27, 0.0075), 'sidebar-muted-foreground': n(0.44, 0.012), 'sidebar-subtle-foreground': n(0.45, 0.012),
   'sidebar-border': n(0.87, 0.012),
   /* IDX-424 layer cues without hue: the hairline that ties a project's chats to it, the one folder colour. (The raised tab and the selected
      row are `overlay-selected` now: IDX-1170.) */
@@ -213,8 +213,8 @@ const light: Table = {
   ...cliAccents(0.55, 0.13),
 };
 const dark: Table = {
-  /* Dark is the primary theme (warm charcoal, hue 85). Elevation, lightest at the top of a stack (IDX-1170, spec §3.2):
-     well .11 < sidebar .13 < window .205 < card .27 < popover .31 < message .33 (IDX-1183: the live sidebar, window and card measured 1.06 and 1.09 against the window; there is no grain on top any more, so painted = token).
+  /* Dark is the primary theme (warm charcoal, hue 85). IDX-1191: the sidebar is the lighter slab, as Claude's #1d1d1d sits above #181818.
+     well .11 < window .205 < sidebar .24 < card .27 < popover .31 < message .33 (no grain; painted = token).
      Anything that can touch steps >= 1.08:1 and >= .035 L (tested in ladder.test.ts). Not pure black. */
   background: n(0.205), foreground: n(0.93, 0.008), 'foreground-strong': n(0.975, 0.006),
   card: n(0.27), popover: n(0.31),
@@ -228,11 +228,12 @@ const dark: Table = {
   border: n(0.95, 0.01, 0.12), input: n(0.95, 0.01, 0.16),
   'field-border': n(0.95, 0.01, 0.46),
   selection: oklch(0.62, 0.07, FOCUS_HUE, 0.38),
-  sidebar: n(0.13), 'sidebar-foreground': n(0.92, 0.008), 'sidebar-muted-foreground': n(0.78, 0.011), 'sidebar-subtle-foreground': n(0.72, 0.011),
+  sidebar: n(0.24), 'sidebar-foreground': n(0.92, 0.008), 'sidebar-muted-foreground': n(0.78, 0.011), 'sidebar-subtle-foreground': n(0.72, 0.011),
   'sidebar-border': n(0.95, 0.01, 0.12),
   'sidebar-guide': n(0.95, 0.01, 0.12), 'project-icon': n(0.72, 0.02),
   'scrollbar-thumb': n(1, 0, 0.12), 'scrollbar-thumb-hover': n(1, 0, 0.2),
-  'status-idle': n(0.6, 0.01),
+  /* Idle dot must clear 3:1 on the lighter sidebar and its selected row (0.60 measured 2.98 on the selected row). */
+  'status-idle': n(0.68, 0.01),
   'attn-running': n(0.6, 0.01),
   well: n(0.11),
   ...onWellDark,
@@ -410,7 +411,7 @@ export const size = {
   /** Separator / outline width, focus ring width and its offset. */
   hairline: '1px', 'focus-ring': '2px', 'focus-offset': '2px',
   topbar: '44px', 'traffic-inset': '80px',
-  sidebar: '256px', 'sidebar-min': '200px', 'session-card': '78px', 'row-slim': '36px',
+  sidebar: '280px', 'sidebar-min': '200px', 'session-card': '78px', 'row-slim': '32px',
   /* IDX-1183: ONE set of control heights, 28 (sm) and 32 (md). `control-xs` keeps its name so every `h-control-xs` still resolves, but it IS 28 now (the review measured 22, 24, 26 and 30 beside 28 and 32 on every screen). A chip is 20 (`chip`), a key cap 16 or 20 (`kbd-sm`, `kbd`). */
   control: '32px', 'control-sm': '28px', 'control-xs': '28px', input: '32px', 'input-sm': '28px', chip: '20px',
   /** One indent step of a tree (sidebar chats under a project, files under a folder). */

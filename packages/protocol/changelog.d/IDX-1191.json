@@ -1,0 +1,6 @@
+{
+  "headline": "The sidebar and the chat title match the reference frame.",
+  "behind": [
+    "The sidebar is the lighter slab at 280 px, rows are 32 px at weight 400, section labels are captions, and the thread title is 32 px with no bottom border."
+  ]
+}

@@ -29,7 +29,7 @@ describe('sidebar rows are the kit Row', () => {
     expect(kit('[data-needs-row="c"]')).toHaveAttribute('data-kit', 'row');
     expect(kit('[data-project-row="p2"] [data-kit="row"]')).not.toBeNull();
     expect(screen.getByRole('button', { name: /^Inbox/ }).closest('[data-kit="row"]')).toHaveAttribute('data-variant', 'nav');
-    expect(screen.getByRole('button', { name: /^Fix login/ }).closest('[data-kit="row"]')).toHaveAttribute('data-size', 'sm');
+    expect(screen.getByRole('button', { name: /^Fix login/ }).closest('[data-kit="row"]')).toHaveAttribute('data-size', 'md');
   });
 });
 

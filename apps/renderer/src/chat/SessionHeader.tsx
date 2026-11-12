@@ -257,7 +257,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   // A draft column (a new chat nobody has sent into yet) still needs its close control.
   if (multi && enabled && !sessionId && !embedded) {
     return (
-      <header aria-label="Chat" data-draft-column className="flex h-row-slim shrink-0 items-center gap-2 border-b border-border px-3">
+      <header aria-label="Chat" data-draft-column className="flex h-control shrink-0 items-center gap-2 px-3">
         <span className="min-w-0 flex-1 truncate text-sm font-medium text-muted-foreground">New chat</span>
         {scope ? <CloseColumn column={scope.column} /> : null}
       </header>
@@ -358,7 +358,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const row = (
     // Embedded in a window's <header> (or drawn into the top bar) it is a group: a nested <header> would be a second banner landmark.
     <Row ref={rowRef as never} aria-label="Chat" role={embedded || inBar ? 'group' : undefined} data-embedded={embedded || undefined} data-in-bar={inBar || undefined}
-      className={inBar ? 'group/hdr flex h-full min-w-0 flex-1 flex-nowrap items-center gap-2' : embedded ? 'group/hdr flex min-w-0 flex-1 flex-wrap items-center gap-2' : 'group/hdr relative z-10 flex min-h-row-slim min-w-0 max-w-full shrink-0 flex-wrap items-start gap-x-2 gap-y-0.5 border-b border-border bg-background px-3 py-0.5'}>
+      className={inBar ? 'group/hdr flex h-full min-w-0 flex-1 flex-nowrap items-center gap-2' : embedded ? 'group/hdr flex min-w-0 flex-1 flex-wrap items-center gap-2' : 'group/hdr relative z-10 flex h-control min-w-0 max-w-full shrink-0 flex-nowrap items-center gap-2 bg-background px-3'}>
       {/* ticket 697: Back / Forward through the chats and projects opened here (⌘[ / ⌘]); a pop-out window has no trail. */}
       {embedded || inViewWindow || (multi && !focused) || !sidebarOpen ? null : inBar ? (navEl ? createPortal(<HistoryButtons className={noDrag} />, navEl) : null) : <HistoryButtons className={noDrag} />}
       {/* ticket 817: one line: a long title gives way (ellipsis, full text on hover) instead of pushing the CLI mark onto a second header line. */}
