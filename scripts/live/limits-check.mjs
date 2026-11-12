@@ -236,8 +236,7 @@ try {
     await M.eval(`document.querySelector('[data-testid=thin-usage-bar] button')?.click()`);
     const panel = await until('usage panel', () => q('[data-testid=usage-bar-panel]'), 8000).catch(() => null);
     const weeklyAt = panel ? panel.search(/Weekly|This week/i) : -1;
-    const fiveAt = panel ? panel.search(/5-hour/) : -1;
-    check('798: the panel lists the weekly window before the 5-hour window, with both percents and no credit', panel !== null && /Usage/.test(panel ?? '') && weeklyAt >= 0 && fiveAt > weeklyAt && /42%/.test(panel ?? '') && /18%/.test(panel ?? '') && !/credit/i.test(panel ?? ''), panel);
+    check('798: the panel leads with the tighter weekly window, hides the 5-hour line until the row expands, and never shows a credit', panel !== null && /Usage/.test(panel ?? '') && weeklyAt >= 0 && /42%/.test(panel ?? '') && !/credit/i.test(panel ?? '') && !/5-hour/.test(panel ?? '') && await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-bar-panel]'); const row = [...(p?.querySelectorAll('button') ?? [])].find((b) => b.getAttribute('aria-expanded') === 'false'); row?.click(); const text = p?.innerText ?? ''; return /5-hour/.test(text) && /18%/.test(text) && !/credit/i.test(text); })()`), panel);
   });
 
 } catch (e) {

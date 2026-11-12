@@ -70,8 +70,8 @@ function Body({ s, days, from, to, timelineOn }: { s: TimeSummary; days: number;
             <Tile id="focus" label={C.tiles.focus} ms={t.focus} hint={C.tileHint.focus(productName(), limitMin)} />
             <Tile id="agent" label={C.tiles.agent} ms={t.agent} hint={t.agent > 0 && t.agentWall !== t.agent ? C.tileHint.agentWall(dur(t.agentWall)) : C.tileHint.agent} />
             <Tile id="wait" label={C.tiles.wait} ms={t.wait} hint={C.waits(t.waits, t.medianWaitMs === null ? null : dur(t.medianWaitMs))} />
-            <Tile id="notMeasured" label={C.tiles.notMeasured} ms={t.notMeasured} hint={gapLine || C.tileHint.notMeasured} />
           </dl>
+          {t.notMeasured >= UNITS.minuteMs ? <p className="text-xs text-muted-foreground" data-time-tile="notMeasured" data-ms={Math.round(t.notMeasured)} title={gapLine || C.tileHint.notMeasured}>{C.tiles.notMeasured} {dur(t.notMeasured)}{gapLine ? ` · ${gapLine}` : ''}</p> : null}
           {t.agentOutput > 0 || t.restartClosed > 0 ? (
             <p className="text-xs text-muted-foreground">{[t.agentOutput > 0 ? C.outputBasis(dur(t.agentOutput)) : null, t.restartClosed > 0 ? C.restartClosed(t.restartClosed) : null].filter(Boolean).join(' · ')}</p>
           ) : null}

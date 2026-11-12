@@ -118,17 +118,15 @@ describe('IDX-747: the usage bar', () => {
     const { user } = renderWithIdx(<UsageBar />, { state: { profiles } });
     await user.click(screen.getByRole('button', { name: /Show usage for every account/ }));
     const panel = await screen.findByTestId('usage-bar-panel');
-    expect(within(panel).getByTestId('usage-bar-best')).toHaveTextContent('Best now: Company (82% free in 5-hour)');
+    expect(within(panel).getByTestId('usage-bar-best')).toHaveTextContent('Best now: Company');
     const personal = within(panel).getByText('Personal').closest('section') as HTMLElement;
-    expect(within(personal).getByTestId('usage-bar-failure')).toHaveTextContent(USAGE_BAR.copy.unavailable('Personal'));
-    expect(within(personal).getByRole('button', { name: USAGE_BAR.copy.openAccounts })).toBeTruthy();
     expect(within(personal).getByRole('meter', { name: '5-hour window usage' })).toHaveAttribute('aria-valuenow', '93');
     expect(within(personal).queryByRole('meter', { name: 'This week usage' })).toBeNull();
     expect(personal).not.toHaveTextContent('0% used');
-    expect(personal).not.toHaveTextContent('Checked 1 min ago');
-    expect(within(panel).getByTestId('usage-bar-not-reported')).toHaveTextContent(USAGE_ABSENT.notReported);
-    expect(within(panel).getByTestId('usage-bar-command')).toHaveTextContent(USAGE_ABSENT.open);
-    expect(panel.querySelector('[data-bar-detail=gemini]')).not.toHaveTextContent(USAGE_BAR.copy.checkFailed);
+    expect(personal).not.toHaveTextContent('Window length not known');
+    expect(within(panel).getByTestId('usage-bar-quiet')).toHaveTextContent('1 without limits');
+    expect(panel).not.toHaveTextContent(USAGE_ABSENT.noFiveHour);
+    expect(panel).not.toHaveTextContent('990 min');
   });
   it('a Grok weekly percent is the line, Gemini stays off the bar, and a weekly-only Claude says the 5-hour window is absent', async () => {
     const grok = makeProfile({ id: 'grok', label: 'Grok work', provider: 'grok', kind: 'grok-default' });
@@ -150,9 +148,9 @@ describe('IDX-747: the usage bar', () => {
     expect(within(bar).queryByTestId('usage-bar-absent')).toBeNull(); // Gemini was never read here: off the bar
     await user.click(screen.getByRole('button', { name: /Show usage for every account/ }));
     const panel = await screen.findByTestId('usage-bar-panel');
-    const grokSection = within(panel).getByText('Grok work').closest('section') as HTMLElement;
-    expect(grokSection).toHaveTextContent('Cursor Models');
-    expect(within(panel).getAllByTestId('usage-no-five-hour').length).toBeGreaterThan(0);
+    expect(panel).not.toHaveTextContent(USAGE_ABSENT.noFiveHour);
+    await user.click(within(panel).getByText('Grok work').closest('button')!);
+    expect(panel).toHaveTextContent('Cursor Models');
   });
   it('Re-check per account and for all call the host and show the new figures', async () => {
     seed(); setLab('on');
@@ -166,10 +164,8 @@ describe('IDX-747: the usage bar', () => {
     const { user } = renderWithIdx(<UsageBar />, { state: { profiles }, client: h });
     await user.click(screen.getByRole('button', { name: /Show usage for every account/ }));
     const panel = await screen.findByTestId('usage-bar-panel');
-    await user.click(within(panel).getByRole('button', { name: 'Re-check Company' }));
-    expect(calls).toEqual([{ accountId: 'work' }]);
-    await act(async () => { await user.click(within(panel).getByRole('button', { name: 'Re-check all' })); });
-    expect(calls).toEqual([{ accountId: 'work' }, {}]);
+    await act(async () => { await user.click(within(panel).getByRole('button', { name: 'Refresh' })); });
+    expect(calls).toEqual([{}]);
     const work = (await screen.findAllByText('Company'))[0]!.closest('[data-bar-account]') as HTMLElement;
     expect(work).toHaveTextContent('33%');
     expect(panel).not.toHaveTextContent('Refreshes when a chat sends');
@@ -209,6 +205,6 @@ describe('IDX-747: the usage bar', () => {
     expect(gemini).not.toHaveTextContent('Run:');
     expect(gemini).not.toHaveTextContent(USAGE_BAR.copy.checkFailed);
     await user.click(screen.getByRole('button', { name: /Show usage for every account/ }));
-    expect(within(await screen.findByTestId('usage-bar-panel')).getByTestId('usage-bar-command')).toHaveTextContent(USAGE_ABSENT.open);
+    expect(within(await screen.findByTestId('usage-bar-panel')).getByTestId('usage-bar-quiet')).toHaveTextContent('without limits');
   });
 });
