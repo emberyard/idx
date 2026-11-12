@@ -1,8 +1,0 @@
-{
-  "headline": "Activity uses one range calendar, and the usage popover shows one line per account.",
-  "behind": [
-    "Custom on Activity opens one two-month range calendar. The chosen days show as a single label.",
-    "The usage popover lists each account's tightest limit, hides accounts with nothing to show, and says when it was checked in hours.",
-    "Antigravity's 5-hour windows are named by model group, so two limits are not both called 5-hour window."
-  ]
-}

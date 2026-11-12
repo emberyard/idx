@@ -1,6 +1,6 @@
 {
   "name": "@idx/adapter-opencode",
-  "version": "0.1.83",
+  "version": "0.1.84",
   "private": true,
   "description": "IDX OpenCode driver (chat view over `opencode acp`, on the shared ACP harness base)",
   "type": "module",
