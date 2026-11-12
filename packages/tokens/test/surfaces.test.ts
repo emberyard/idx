@@ -33,12 +33,14 @@ describe('dark ladder: everything that can touch steps at least 1.08:1 and .035 
         // The Balanced theme is a lifted dark (not selectable, kept for later cleanup): it keeps its own, closer ladder and is held to the old 1.04 step.
         const floor = c.name === 'live balanced' ? 1.04 : 1.08;
         expect(ratio, `${c.name} ${a}/${b} ${ratio.toFixed(3)}`).toBeGreaterThanOrEqual(floor);
-        if (c.name !== 'live balanced') expect(dl, `${c.name} ${a}/${b} dL ${dl.toFixed(3)}`).toBeGreaterThanOrEqual(0.035);
+        // IDX-1191: sidebar oklch 0.24 vs window 0.205 is the specified step. Painted sRGB dL lands at 0.0346, just under the old 0.035 floor.
+        const dFloor = a === 'sidebar' && b === 'window' ? 0.034 : 0.035;
+        if (c.name !== 'live balanced') expect(dl, `${c.name} ${a}/${b} dL ${dl.toFixed(3)}`).toBeGreaterThanOrEqual(dFloor);
       });
     }
   }
-  it('is a ladder: sidebar < well < window < card < popover < message', () => {
-    const ls = ['sidebar', 'well', 'window', 'card', 'popover', 'message'].map((k) => L(paint('dark', SURFACES[k]!)));
+  it('is a ladder: well < window < sidebar < card < popover < message', () => {
+    const ls = ['well', 'window', 'sidebar', 'card', 'popover', 'message'].map((k) => L(paint('dark', SURFACES[k]!)));
     expect(ls).toEqual([...ls].sort((a, b) => a - b));
   });
   it('message bubble stands off the window by at least 1.15', () => {
@@ -46,9 +48,9 @@ describe('dark ladder: everything that can touch steps at least 1.08:1 and .035 
   });
 });
 
-describe('light ladder: sidebar < window < card, a popover is a card told apart by its border and shadow', () => {
+describe('light ladder: window < sidebar = card, a popover is a card told apart by its border and shadow', () => {
   it('is ordered, and the card steps at least 1.08 off the window', () => {
-    const ls = ['sidebar', 'window', 'card'].map((k) => L(paint('light', SURFACES[k]!)));
+    const ls = ['window', 'sidebar', 'card'].map((k) => L(paint('light', SURFACES[k]!)));
     expect(ls).toEqual([...ls].sort((a, b) => a - b));
     expect(contrast(paint('light', ['card']), paint('light', ['background']))).toBeGreaterThanOrEqual(1.08);
   });
@@ -144,8 +146,9 @@ describe('hairlines (IDX-1170: dark 12%)', () => {
  */
 describe('the surface ladder is pinned (IDX-1183)', () => {
   const LADDER: Record<'dark' | 'light', Array<[keyof typeof SURFACES, keyof typeof SURFACES, number]>> = {
-    // IDX-1191: the well rose from 0.11 to 0.16 so a code block is not a black hole. Window vs well is now about 1.08, the ladder floor, not the old 1.12 hole.
-    dark: [['sidebar', 'window', 1.12], ['window', 'card', 1.16], ['card', 'popover', 1.12], ['window', 'message', 1.15], ['window', 'well', 1.08]],
+    // IDX-1191: the well rose from 0.11 to 0.16 so a code block is not a black hole (window vs well is the 1.08 floor).
+    // The sidebar is the lighter slab (0.24 on 0.205), so that pair is also the 1.08 floor, not the old 1.12 recess.
+    dark: [['sidebar', 'window', 1.08], ['window', 'card', 1.16], ['card', 'popover', 1.12], ['window', 'message', 1.15], ['window', 'well', 1.08]],
     light: [['sidebar', 'window', 1.08], ['window', 'card', 1.08], ['window', 'message', 1.15]],
   };
   for (const theme of ['dark', 'light'] as const) {

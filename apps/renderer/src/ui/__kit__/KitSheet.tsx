@@ -240,7 +240,7 @@ function Indicators() {
       <Line name="Loader"><Cell label="moving"><Loader /></Cell><Cell label="still"><Loader still /></Cell><Cell label="quiet"><Loader quiet /></Cell></Line>
       <Line name="Skeleton"><Cell label="block"><Skeleton className="h-4 w-48" /></Cell><Cell label="rows"><div className="w-48"><SkeletonList rows={2} rowClassName="h-6" /></div></Cell></Line>
       <Line name="Kbd"><Cell label="md"><Kbd keys="cmd+k" /></Cell><Cell label="sm"><Kbd keys="cmd+k" size="sm" /></Cell></Line>
-      <Line name="StatusGlyph">{(['approval', 'approval-serious', 'working', 'running', 'done', 'error', 'idle', 'unread'] as const).map((k) => <Cell key={k} label={k}><StatusGlyph kind={k} label={k} /></Cell>)}</Line>
+      <Line name="StatusGlyph">{(['approval', 'approval-serious', 'working', 'running', 'done', 'error', 'idle', 'unread'] as const).map((k) => <Cell key={k} label={k}><StatusGlyph kind={k} label={k} /></Cell>)}<Cell label="working, 16 px sidebar ink"><StatusGlyph kind="working" label="Working" box="icon" /></Cell></Line>
     </Block>
   );
 }
@@ -270,6 +270,7 @@ function Parts() {
       </Line>
       <Line name="Row parts">
         <Cell label="titleFull, titleData, rootProps"><div className="w-64"><Row title="Release notes for Nov…" titleFull="Release notes for November" titleData={{ 'data-chat-title': 'c1' }} rootProps={{ 'data-chat-row': 'c1' }} leading={<Folder />} meta="2m" onClick={noop} /></div></Cell>
+        <Cell label="sidebar row, 32, weight 400"><div className="w-64"><Row title="Checkout flow" size="md" selected leading={<Folder />} onClick={noop} /></div></Cell>
         <Cell label="children, on its own line"><div className="w-64"><Row title="Run the cart tests" leading={<GitBranch />} meta="12m" onClick={noop}><div className="pl-6 type-meta text-muted-foreground">2 sub-agents running</div></Row></div></Cell>
       </Line>
       <Line name="Chip names">

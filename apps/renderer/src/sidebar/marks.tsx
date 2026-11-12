@@ -18,7 +18,7 @@ import type { ModeBadgeInfo } from './rowDetail';
 export function Age({ at, now, what = 'Last activity' }: { at: number; now: number; what?: string | undefined }) {
   const when = new Date(at);
   return (
-    <time data-age dateTime={when.toISOString()} title={`${what}: ${when.toLocaleString()}`} className="tabular-nums">
+    <time data-age dateTime={when.toISOString()} title={`${what}: ${when.toLocaleString()}`} className="type-caption text-muted-foreground tabular-nums">
       {formatAge(now - at)}
     </time>
   );
@@ -43,8 +43,8 @@ export function ModeBadge({ info }: { info: ModeBadgeInfo; /** Kept so older cal
 export function SectionLabel({ label, count }: { label: string; count?: ReactNode }) {
   return (
     <>
-      <span className="group-label shrink-0 whitespace-nowrap text-sidebar-muted-foreground">{label}</span>
-      {count !== undefined && count !== null ? <span data-section-count className="min-w-0 truncate whitespace-nowrap text-xs tabular-nums text-sidebar-muted-foreground">{' '}{count}</span> : null}
+      <span className="type-caption shrink-0 whitespace-nowrap text-muted-foreground">{label}</span>
+      {count !== undefined && count !== null ? <span data-section-count className="min-w-0 truncate whitespace-nowrap type-caption tabular-nums text-muted-foreground">{' '}{count}</span> : null}
     </>
   );
 }
@@ -62,7 +62,11 @@ export const listGlyph = (kind: GlyphKind): GlyphKind => (kind === 'unread' ? 'd
 const NEEDS_YOU_KINDS: ReadonlySet<GlyphKind> = new Set<GlyphKind>(['approval', 'approval-safe', 'approval-serious', 'input', 'plan', 'answer']);
 
 export function ChatMark({ kind, label, title, quiet, className }: { kind: GlyphKind; label: string; title?: string | undefined; quiet?: boolean | undefined; className?: string | undefined }) {
-  if (kind === 'idle') return <span aria-hidden data-mark-slot className={cn('inline-block size-icon-status shrink-0', className)} />;
+  if (kind === 'idle') return <span aria-hidden data-mark-slot className={cn('inline-block size-icon shrink-0', className)} />;
+  // Idle and working rows wear one 16 px stroke in the sidebar ink. Amber and red stay on Needs-you and failed.
+  if (kind === 'working' || kind === 'running') {
+    return <StatusGlyph kind={kind} label={label} box="icon" {...(title ? { title } : {})} {...(quiet ? { quiet } : {})} />;
+  }
   // ticket 1183: colour keeps one meaning (COLOUR-TYPE-SPEC 3.1). A row that waits on you is always the amber triangle (a high-risk request is told by its card, not by a red
   // octagon that reads as Failed), and a finished chat with a new reply wears the green Done check (the old white dot meant nothing).
   const shown = listGlyph(kind);
