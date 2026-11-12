@@ -3,7 +3,7 @@
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
-/* ticket 1161: the conversation width. Prose, tables, code and the message box all read this (the value, 720 CSS pixels, is size.chat-measure in packages/tokens). */
+/* ticket 1191: the conversation width. Prose, tables, code and the message box all read this (the value, 680 CSS pixels, is size.chat-measure in packages/tokens). */
 :root { --chat-measure: var(--idx-size-chat-measure); }
 
 @theme {
@@ -359,6 +359,12 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
   line-height: var(--idx-leading-ui);
   font-weight: 400;
 }
+/* Ticket 1191: an open tool row's verb. 14/600, same size as a row title, heavier so the verb reads before the path. */
+@utility type-verb {
+  font-size: var(--idx-text-ui);
+  line-height: var(--idx-leading-ui);
+  font-weight: 600;
+}
 @utility type-button {
   font-size: var(--idx-text-ui);
   line-height: var(--idx-leading-ui);
@@ -481,6 +487,10 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   & .line { display: inline-block; min-width: 100%; vertical-align: top; }
   & .line.diff-add { background: var(--idx-diff-add-surface); }
   & .line.diff-del { background: var(--idx-diff-del-surface); }
+  /* Ticket 1191: one-character gutter on top of the wash. 13 px mono, add/del ink. */
+  & .diff-gutter { display: inline-block; width: 1ch; margin-right: 0.5ch; text-align: center; font-family: var(--idx-font-mono); font-size: var(--idx-text-code); line-height: var(--idx-leading-code); }
+  & .line.diff-add .diff-gutter { color: var(--idx-diff-add); }
+  & .line.diff-del .diff-gutter { color: var(--idx-diff-del); }
   & .line.diff-hunk { color: var(--idx-well-muted); }
   & .line[data-target] { background: color-mix(in srgb, var(--idx-focus) 20%, transparent); }
   &[data-line-numbers] code { counter-reset: line; }

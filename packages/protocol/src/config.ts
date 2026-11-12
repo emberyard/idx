@@ -2647,8 +2647,8 @@ export function permissionModeInfo(id: PermissionModeId): PermissionModeInfo {
 // ---- Layout sizes (IDX-13). Pixel values; components read these, never literals. ----
 
 export const LAYOUT = {
-  /** Left sidebar width. Default matches the `sidebar` size token (spec §9: 256px). */
-  sidebar: { min: 200, max: 420, default: 256, /** ticket 1176: an undragged sidebar is this wide under `compactBelow` window px, and the minimum under `narrowBelow`. */ compact: 240, compactBelow: 1280, narrowBelow: 1100, /** ticket 1164 (K2): the undragged width under `narrowBelow`: 200 cut chat titles to about 10 characters at 1024; a dragged width is still free down to `min`. */ narrow: 224, /** ticket 1183 (R2A2): under `narrowBelow` the sidebar is this icon rail (px), and the full sidebar opens over the page. */ railWidth: 56 },
+  /** Left sidebar width. Default matches the `sidebar` size token (IDX-1191: 280px, Claude's measured column). */
+  sidebar: { min: 200, max: 420, default: 280, /** ticket 1176: an undragged sidebar is this wide under `compactBelow` window px, and the minimum under `narrowBelow`. */ compact: 240, compactBelow: 1280, narrowBelow: 1100, /** ticket 1164 (K2): the undragged width under `narrowBelow`: 200 cut chat titles to about 10 characters at 1024; a dragged width is still free down to `min`. */ narrow: 224, /** ticket 1183 (R2A2): under `narrowBelow` the sidebar is this icon rail (px), and the full sidebar opens over the page. */ railWidth: 56 },
   /** Right panel width; max is a fraction of the window width. Default matches the `panel` size token. */
   rightPanel: {
     min: 320, maxFraction: 0.6, default: 540, defaultFraction: 0.35,
@@ -2665,7 +2665,7 @@ export const LAYOUT = {
    * past ~100 characters reads worse, so the extra width goes to the sidebar (chat titles stop truncating) and to the
    * right panel (Files / Diff / Terminal beside the chat). Only an undragged size follows these; a dragged one wins.
    */
-  wide: { minWidth: 2200, sidebarDefault: 300, /** IDX-217: 0.3 (was 0.4) so a 4K window (2560 CSS px at 1.5x) still has room for two chat columns beside the docked panel */ panelDefaultFraction: 0.3, /** a brand-new window at least this wide (real px) opens with the right panel docked */ autoPanelMinWidth: 2400 },
+  wide: { minWidth: 2200, sidebarDefault: 280, /** IDX-1191: a fresh 2560 window stays on Claude's 280, not a wider slab. IDX-217: 0.3 so a 4K window (2560 CSS px at 1.5x) still has room for two chat columns beside the docked panel */ panelDefaultFraction: 0.3, /** a brand-new window at least this wide (real px) opens with the right panel docked */ autoPanelMinWidth: 2400 },
   /*
    * IDX-18: below `sidebar.default + mainMin + rightPanel.min` the three columns cannot all sit side by side; the
    * sidebar docks only at or above `breakpoints.wide` (tokens), and a right panel that would push the chat column

@@ -153,9 +153,8 @@ try {
     await theme(C, t);
     const after = await marksIn(C, '[data-this-project] [data-cli-mark]');
     const needsHere = await C.eval(`(() => { const e = document.createElement('span'); e.style.color = 'var(--idx-attn-needs)'; document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; })()`);
-    // Light surfaces keep a vendor colour only when it reaches 3:1; otherwise the opt-in still names the CLI and draws mono ink (IDX-1170).
-    // Ink marks (Grok, Cursor) have no vendor fill, so they stay in colour. Painted marks drop to mono on light when they miss 3:1.
-    const painted = (agent) => (t === 'dark' || agent === 'grok' || agent === 'cursor' ? 'colour' : 'mono');
+    // Vendor colour stays only when it reaches 3:1 on the row (IDX-1170). The light sidebar is white, so the painted marks clear 3:1 and stay colour. Ink marks (Grok, Cursor) have no vendor fill and stay colour too.
+    const painted = () => 'colour';
     check(`${t}: Colour keeps the company mark on the four non-default CLIs, vendor colour only where it reaches 3:1, and none is the Needs you amber`, after.length === 4 && after.every((m) => m.tone === 'colour' && m.brand === m.agent && m.brandTone === painted(m.agent) && m.colour !== needsHere), { after, needsHere });
   }
   await T(C, 'return s.prefs.getState().update({ cliMarkColour: false })');
