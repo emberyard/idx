@@ -57,7 +57,7 @@ export function SearchField({ value, onValueChange, label, placeholder, clearLab
         aria-expanded={listbox ? listbox.expanded : undefined} aria-controls={listbox?.controls} aria-autocomplete={listbox ? 'list' : undefined}
         aria-activedescendant={listbox?.expanded && listbox.activeId ? listbox.activeId : undefined}
         onChange={(e: ChangeEvent<HTMLInputElement>) => onValueChange(e.target.value)} onKeyDown={onKeyDown}
-        className="min-w-0 flex-1 bg-transparent type-ui outline-none placeholder:text-subtle-foreground [&::-webkit-search-cancel-button]:hidden"
+        className="h-full min-w-0 flex-1 self-stretch bg-transparent type-ui outline-none placeholder:text-subtle-foreground [&::-webkit-search-cancel-button]:hidden"
         {...inputProps}
       />
       {loading ? <Loader className="size-icon-status" /> : null}

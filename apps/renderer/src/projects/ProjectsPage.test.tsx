@@ -51,6 +51,11 @@ describe('Projects page (ticket 1165)', () => {
     expect(screen.getByRole('table', { name: 'Projects' })).toBeInTheDocument();
   });
 
+  it('the project name keeps a 64px floor so a phone row cannot crush it', () => {
+    renderWithIdx(<ProjectsPage />, { state });
+    expect(rowsOf()[0]!.querySelector('[data-projects-open]')!.className).toMatch(/\bmin-w-16\b/);
+  });
+
   it('Needs you and Working columns: counts per project, blank at 0', () => {
     renderWithIdx(<ProjectsPage />, { state });
     const [p1, p2, p3] = rowsOf();

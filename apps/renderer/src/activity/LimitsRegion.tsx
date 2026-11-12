@@ -177,7 +177,7 @@ function Card({ c, now, onRecheck, busy, daily }: { c: LimitCard; now: number; o
       {c.kind === 'failed' ? (
         <p data-testid="activity-limit-failed" className="mt-auto flex items-baseline gap-2 type-meta text-muted-foreground">
           <span className="min-w-0 truncate">{c.failure ?? L.neverRead}</span>
-          <TextLink className="shrink-0 align-baseline leading-none" disabled={busy} onClick={onRecheck}>{L.retry}</TextLink>
+          <TextLink className="shrink-0 align-baseline" disabled={busy} onClick={onRecheck}>{L.retry}</TextLink>
         </p>
       ) : null}
       {c.kind === 'metered' ? <Metered a={a} daily={daily} now={now} /> : null}

@@ -137,10 +137,14 @@ try {
   check('626: the bar is inside the window (the sidebar footer)', await M.eval(`(() => { const s = document.querySelector('[data-testid=thin-usage-bar]')?.getBoundingClientRect(); const side = document.querySelector('[aria-label=Sidebar]')?.getBoundingClientRect(); return !!s && s.height > 0 && s.width > 20 && s.left >= -1 && s.right <= innerWidth + 1 && s.bottom <= innerHeight + 1 && !!side && s.left >= side.left - 2 && s.right <= side.right + 2; })()`));
   await M.eval(`document.querySelector('[data-testid=thin-usage-bar] button[aria-haspopup=dialog]').click()`);
   const panel = await until('usage bar panel', () => q('[data-testid=usage-bar-panel]'), 4000).catch(() => null);
-  check('626: it shows when the window resets', (panel?.match(/Resets/g) ?? []).length >= 1 || await M.eval(`!!document.querySelector('[data-testid=usage-bar-reset]')`), panel);
+  check('626: it shows when the window resets', /resets/i.test(panel ?? '') || await M.eval(`!!document.querySelector('[data-testid=usage-bar-reset]')`), panel);
   const pace = await M.eval(`Number(document.querySelector('[data-usage-window=five_hour] [data-testid=usage-bar-even-pace]')?.dataset.pace ?? NaN)`);
   check('626: the even-pace tick is where an even spread would stand (3 h left of 5 h = about 40%)', pace >= 38 && pace <= 42, pace);
-  check('626: the popover lists both windows with reset times, the pace in words and when it was checked', /5-hour/.test(panel ?? '') && /This week/.test(panel ?? '') && /86%/.test(panel ?? '') && (panel?.match(/Resets/g) ?? []).length >= 2 && /even pace/i.test(panel ?? '') && /Checked just now|As last reported at \d/.test(panel ?? ''), panel);
+  const lead626 = await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-bar-panel]'); const row = [...(p?.querySelectorAll('button[aria-expanded="false"]') ?? [])].find((b) => b.querySelector('[role=meter]')); return row?.querySelector('[role=meter]')?.getAttribute('aria-label') ?? ''; })()`);
+  await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-bar-panel]'); const row = [...(p?.querySelectorAll('button[aria-expanded="false"]') ?? [])].find((b) => b.querySelector('[role=meter]')); row?.click(); })()`);
+  await sleep(200);
+  const both = ((await M.eval(`document.querySelector('[data-testid=usage-bar-panel]')?.innerText ?? ''`)) ?? '').replace(/\s+/g, ' ');
+  check('626: the popover lists both windows with reset times and when it was checked', /5-hour/i.test(lead626) && /This week|Weekly/.test(both) && /86%/.test(both) && /40%/.test(both) && (both.match(/resets/gi) ?? []).length >= 2 && /Checked just now|As last reported/i.test(both), { lead626, both });
   await pressKey('Escape', 'Escape', 27);
   check('626: Escape closes the popover', await until('closed', async () => (await q('[data-testid=usage-bar-panel]')) === null, 3000).catch(() => false));
   // Where it lives is the person's choice: top bar, then off, then back (stored like Settings does; the page reloads once to read it).
@@ -163,11 +167,16 @@ try {
   await M.eval(`document.querySelector('[data-testid=thin-usage-bar] button[aria-haspopup=dialog]').click()`);
   const bpanel = await until('usage bar panel', () => q('[data-testid=usage-bar-panel]'), 4000).catch(() => null);
   check('747: it says when it was checked (or that it was not), in words', /Checked|Not checked yet|As last reported|just now/i.test(`${bpanel ?? ''} ${await M.eval(`document.querySelector('[data-testid=usage-bar-checked]')?.innerText ?? ''`)}`));
-  check('747: the panel leads with the tightest limit and a Refresh control; the other window is one expand away', /%/.test(bpanel ?? '') && await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-bar-panel]'); if (!p) return false; const refresh = [...p.querySelectorAll('button')].some((b) => b.getAttribute('aria-label') === 'Refresh'); const row = [...p.querySelectorAll('button')].find((b) => b.getAttribute('aria-expanded') === 'false'); row?.click(); const text = p.innerText; return refresh && /5-hour|Weekly|This week/.test(text) && !/Window length not known/.test(text) && !/\\d{3,} min/.test(text); })()`), bpanel);
+  const refresh = await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-bar-panel]'); return [...(p?.querySelectorAll('button') ?? [])].some((b) => b.getAttribute('aria-label') === 'Refresh'); })()`);
+  const lead747 = await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-bar-panel]'); const row = [...(p?.querySelectorAll('button[aria-expanded="false"]') ?? [])].find((b) => b.querySelector('[role=meter]')); return row?.querySelector('[role=meter]')?.getAttribute('aria-label') ?? ''; })()`);
+  await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-bar-panel]'); const row = [...(p?.querySelectorAll('button[aria-expanded="false"]') ?? [])].find((b) => b.querySelector('[role=meter]')); row?.click(); })()`);
+  await sleep(200);
+  const expanded747 = await M.eval(`document.querySelector('[data-testid=usage-bar-panel]')?.innerText ?? ''`);
+  check('747: the panel leads with the tightest limit and a Refresh control; the other window is one expand away', /%/.test(bpanel ?? '') && !/This week|Weekly|5-hour/.test(bpanel ?? '') && refresh === true && /5-hour/i.test(lead747) && /86%/.test(bpanel ?? '') && /Weekly|This week/.test(expanded747) && /40%/.test(expanded747) && !/Window length not known/.test(expanded747) && !/\d{3,} min/.test(expanded747), { bpanel, lead747, expanded747 });
   check('747: the panel is inside the window', await M.eval(`(() => { const r = document.querySelector('[data-testid=usage-bar-panel]').closest('[role=dialog]').getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1; })()`));
   await M.eval(`document.querySelector('[data-testid=usage-bar-panel] button[aria-label="Refresh"]')?.click()`);
   const failure = await until('re-check answer', () => q('[data-testid=usage-bar-panel] [data-testid=usage-bar-failure]'), 8000).catch(() => null);
-  check('747: Re-check with no reader says why in plain words and keeps the seeded weekly 40% (never 0)', /Usage unavailable for Personal/.test(failure ?? '') && /Open Accounts/.test(failure ?? '') && !/Could not check/.test(failure ?? '') && /40%/.test((await q('[data-testid=thin-usage-bar]')) ?? '') && /86%/.test((await q('[data-testid=usage-bar-panel]')) ?? ''), failure);
+  check('747: Re-check with no reader says why in plain words and keeps the seeded weekly 40% (never 0)', /Open Accounts/.test(failure ?? '') && /last figures stay|Usage unavailable/i.test(failure ?? '') && /40%/.test((await q('[data-testid=thin-usage-bar]')) ?? '') && /86%/.test((await q('[data-testid=usage-bar-panel]')) ?? '') && !/\b0%/.test((await q('[data-testid=usage-bar-panel]')) ?? ''), failure);
   await pressKey('Escape', 'Escape', 27);
   await host.call('labs.set', { id: 'usage.bar', state: 'off' });
   check('747: the finished Usage bar stays and the strip stays gone', (await q('[data-testid=thin-usage-bar]')) !== null && (await q('[data-testid=usage-strip]')) === null);

@@ -121,6 +121,7 @@ describe('IDX-747: the usage bar', () => {
     expect(within(panel).getByTestId('usage-bar-best')).toHaveTextContent('Best now: Company');
     const personal = within(panel).getByText('Personal').closest('section') as HTMLElement;
     expect(within(personal).getByRole('meter', { name: '5-hour window usage' })).toHaveAttribute('aria-valuenow', '93');
+    expect(within(personal).getByTestId('usage-bar-even-pace')).toHaveAttribute('data-pace');
     expect(within(personal).queryByRole('meter', { name: 'This week usage' })).toBeNull();
     expect(personal).not.toHaveTextContent('0% used');
     expect(personal).not.toHaveTextContent('Window length not known');

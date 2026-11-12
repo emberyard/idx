@@ -14,7 +14,7 @@ import { bestNowName, checkedHuman, headlineWindow, newestCheck, tightestWindow 
 import { PaceMeter } from './PaceMeter';
 import { setUsagePanelOpen, useUsagePanel } from './usagePanel';
 import { CREDIT_ROLES, stripAccounts, type StripAccount, type StripWindow } from './stripModel';
-import { IconButton, Meter, Row, TextLink, Tooltip } from '../ui';
+import { IconButton, Row, TextLink, Tooltip } from '../ui';
 import { CliMark } from '../ui/CliMark';
 import type { Profile } from '../host/rpc';
 
@@ -232,13 +232,13 @@ function AccountRow({ a, profile, now, onOpenAccounts, onOpenUsage }: { a: Strip
   if (!lead) return null;
   const pct = lead.reached ? 'limit' : lead.percent !== undefined ? `${lead.percent}%` : '';
   return (
-    <section data-bar-detail={a.id} className="col-span-full grid grid-cols-subgrid">
+    <section data-bar-detail={a.id} data-usage-window={lead.id} className="col-span-full grid grid-cols-subgrid">
       <button type="button" aria-expanded={others.length > 0 ? open : undefined} onClick={() => { if (others.length > 0) setOpen((v) => !v); }} onKeyDown={(e) => { if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && others.length > 0) { e.preventDefault(); setOpen(e.key === 'ArrowRight'); } }}
         className="col-span-full grid h-7 grid-cols-subgrid items-center text-left focus-ring">
         {others.length > 0 ? <ChevronRight aria-hidden className={cn('size-icon-sm justify-self-center text-muted-foreground transition-quick', open && 'rotate-90')} /> : <span aria-hidden />}
         {agent ? <CliMark agent={agent} always surface="panel" bare /> : <span aria-hidden />}
         <span className="truncate text-foreground">{a.label}</span>
-        <Meter value={lead.percent ?? (lead.reached ? 100 : null)} label={`${lead.label} usage`} valueText={pct} className="w-full" testId="usage-bar-meter" />
+        <Bar w={lead} className="w-full" />
         <span className="text-right tabular-nums text-foreground">{pct}</span>
         <span className="text-right text-muted-foreground">{reset}</span>
       </button>
@@ -255,7 +255,7 @@ function OtherWindow({ w, now }: { w: StripWindow; now: number }) {
       <span aria-hidden />
       <span aria-hidden />
       <span className="truncate text-muted-foreground">{w.label}</span>
-      <Meter value={w.percent ?? (w.reached ? 100 : null)} label={`${w.label} usage`} valueText={pct} className="w-full" />
+      <Bar w={w} className="w-full" />
       <span className="text-right tabular-nums">{pct}</span>
       <span className="text-right text-muted-foreground">{reset}</span>
     </li>
