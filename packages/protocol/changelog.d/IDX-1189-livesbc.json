@@ -1,9 +1,0 @@
-{
-  "headline": "Live checks for roll-up, put away, the simpler layout, and loaders follow the new sidebar.",
-  "behind": [
-    "A reply in another project still rolls up to the tab, the folded row, and the Other projects header, and clears when that chat is read.",
-    "Put away stays under More. A chat that wakes is appended, so rows under the pointer keep their place.",
-    "Settings in the simpler check is the ten entries, search, and Back to Inbox. Archive stays on Projects.",
-    "A working chat's moving mark is the live line. The sidebar row keeps one still leading glyph."
-  ]
-}

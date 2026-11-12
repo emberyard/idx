@@ -43,6 +43,7 @@ describe('Latest pill vs history paging', () => {
         geo.scroll = 3000;
         prepend(store as never);
         await nextFrame();
+        ro.resizeAll(900);
         expect(el.scrollTop).toBe(3000);
         expect(pill()).toBeNull();
         // the re-pin still works after the prepend
@@ -54,24 +55,31 @@ describe('Latest pill vs history paging', () => {
     });
   }
 
-  it('a burst of messages while following reads layout once per frame, not once per message', async () => {
-    const { store } = renderWithIdx(<ChatView />, { state: state('working') });
-    await nextFrame();
-    const el = scroller();
-    let reads = 0;
-    const geo = { scroll: 2000, client: 500 };
-    Object.defineProperty(el, 'scrollHeight', { configurable: true, get: () => { reads++; return geo.scroll; } });
-    Object.defineProperty(el, 'clientHeight', { configurable: true, get: () => geo.client });
-    scrollTo(el, 1500);
-    reads = 0;
-    for (let i = 0; i < 20; i++) {
-      geo.scroll += 50;
-      act(() => { store.setState((s) => ({ messages: { s1: [...(s.messages.s1 ?? []), msg(`b${i}`, 100 + i)] } })); });
-    }
-    expect(reads).toBe(0); // no synchronous layout reads on commit
-    await nextFrame();
-    expect(el.scrollTop).toBe(3000);
-    expect(reads).toBeLessThanOrEqual(2);
+  it('a burst of messages while following reads layout once when content is measured, not once per message or per frame', async () => {
+    const ro = installResizeObserver();
+    try {
+      const { store } = renderWithIdx(<ChatView />, { state: state('working') });
+      const el = scroller();
+      let reads = 0;
+      const geo = { scroll: 2000, client: 500 };
+      Object.defineProperty(el, 'scrollHeight', { configurable: true, get: () => { reads++; return geo.scroll; } });
+      Object.defineProperty(el, 'clientHeight', { configurable: true, get: () => geo.client });
+      scrollTo(el, 1500);
+      reads = 0;
+      for (let i = 0; i < 20; i++) {
+        geo.scroll += 50;
+        act(() => { store.setState((s) => ({ messages: { s1: [...(s.messages.s1 ?? []), msg(`b${i}`, 100 + i)] } })); });
+      }
+      expect(reads).toBe(0); // no synchronous layout reads on commit
+      const probe = document.querySelector<HTMLElement>('[data-pin-probe]');
+      const arm = probe?.dataset.arm;
+      await nextFrame();
+      await nextFrame();
+      expect(probe?.dataset.arm).toBe(arm); // the pin does not keep flipping on later frames
+      ro.resizeAll(1, (node) => node instanceof HTMLElement && node.dataset.pinProbe !== undefined);
+      expect(el.scrollTop).toBe(3000);
+      expect(reads).toBeLessThanOrEqual(2);
+    } finally { ro.restore(); }
   });
 
   it('idle: an older page prepended while scrolled up keeps the reading position and shows no pill', async () => {
