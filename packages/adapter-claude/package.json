@@ -1,6 +1,6 @@
 {
   "name": "@idx/adapter-claude",
-  "version": "0.1.84",
+  "version": "0.1.85",
   "private": true,
   "description": "IDX Claude Code driver (Agent SDK over the installed claude CLI)",
   "type": "module",
