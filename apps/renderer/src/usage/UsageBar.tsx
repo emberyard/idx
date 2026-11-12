@@ -14,7 +14,7 @@ import { bestNowName, checkedHuman, headlineWindow, newestCheck, tightestWindow 
 import { PaceMeter } from './PaceMeter';
 import { setUsagePanelOpen, useUsagePanel } from './usagePanel';
 import { CREDIT_ROLES, stripAccounts, type StripAccount, type StripWindow } from './stripModel';
-import { Button, IconButton, Meter, Row, TextLink, Tooltip } from '../ui';
+import { IconButton, Meter, Row, TextLink, Tooltip } from '../ui';
 import { CliMark } from '../ui/CliMark';
 import type { Profile } from '../host/rpc';
 
@@ -167,29 +167,36 @@ function UsagePanel({ accounts, profiles, now, bestName, checked, busy, onRefres
   const quiet = accounts.filter(isQuiet);
   const [quietOpen, setQuietOpen] = useState(false);
   return (
-    <div data-testid="usage-bar-panel" className="flex w-full flex-col gap-1 p-1 text-foreground">
-      <p className="flex h-7 items-center justify-between gap-2">
+    <div data-testid="usage-bar-panel" className="grid w-full items-center gap-x-2 gap-y-0.5 p-1 text-xs text-foreground" style={{ gridTemplateColumns: USAGE_ROW_COLUMNS }}>
+      <p className="col-span-full flex h-7 items-center justify-between gap-2">
         <span className="type-ui font-medium">{C.panelTitle}</span>
         <IconButton label="Refresh" tooltip size="xs" variant="quiet" disabled={busy} onClick={onRefresh}>
           {busy ? <Loader className="size-icon-sm" /> : <RefreshCw aria-hidden className="size-icon-sm" />}
         </IconButton>
       </p>
-      {bestName ? <p data-testid="usage-bar-best" className="truncate text-xs text-muted-foreground">Best now: {bestName}</p> : null}
+      {bestName ? <p data-testid="usage-bar-best" className="col-span-full truncate text-muted-foreground">Best now: {bestName}</p> : null}
       {shown.map((a) => <AccountRow key={a.id} a={a} profile={profiles.find((p) => p.id === a.id)} now={now} onOpenAccounts={onOpenAccounts} onOpenUsage={onOpenUsage} />)}
       {quiet.length > 0 ? (
-        <div>
-          <Button type="button" variant="quiet" size="sm" aria-expanded={quietOpen} data-testid="usage-bar-quiet" onClick={() => setQuietOpen((v) => !v)}
-            className="w-full justify-start whitespace-nowrap">
-            <ChevronRight aria-hidden className={cn('size-icon-sm shrink-0 transition-quick', quietOpen && 'rotate-90')} />
-            {quiet.length} without limits
-          </Button>
-          {quietOpen ? <p className="truncate pl-6 text-xs text-muted-foreground">{quiet.map((a) => a.label).join(', ')}</p> : null}
-        </div>
+        <>
+          <button type="button" aria-expanded={quietOpen} data-testid="usage-bar-quiet" onClick={() => setQuietOpen((v) => !v)}
+            className="col-span-full grid h-7 grid-cols-subgrid items-center text-left text-muted-foreground focus-ring">
+            <ChevronRight aria-hidden className={cn('size-icon-sm justify-self-center transition-quick', quietOpen && 'rotate-90')} />
+            <span className="col-span-5 truncate">{quiet.length} without limits</span>
+          </button>
+          {quietOpen ? <p className="col-span-full truncate pl-6 text-muted-foreground">{quiet.map((a) => a.label).join(', ')}</p> : null}
+        </>
       ) : null}
-      <p data-testid="usage-bar-checked-row" className="truncate px-1 text-xs text-muted-foreground">{checked}</p>
-      <Row variant="nav" size="sm" title={C.openActivity} meta={<ArrowUpRight aria-hidden className="size-icon-sm" />} onClick={onOpenUsage} className="mt-1 border-t border-border" controlProps={{ 'data-testid': 'usage-bar-open-activity' }} />
+      <p data-testid="usage-bar-checked-row" className="col-span-full truncate text-muted-foreground">{checked}</p>
+      <Row variant="nav" size="sm" title={C.openActivity} meta={<ArrowUpRight aria-hidden className="size-icon-sm" />} onClick={onOpenUsage} className="col-span-full mt-1 border-t border-border" controlProps={{ 'data-testid': 'usage-bar-open-activity' }} />
     </div>
   );
+}
+
+/** Chevron, mark, name, bar, percent, reset. Every row keeps all six so a row with no chevron still lines up. */
+const USAGE_ROW_COLUMNS = '1rem 1rem minmax(0,1fr) 3rem 2.75rem max-content';
+
+function statusWords(message: string): string {
+  return /not signed in/i.test(message) ? 'Not signed in' : message;
 }
 
 function AccountRow({ a, profile, now, onOpenAccounts, onOpenUsage }: { a: StripAccount; profile: Profile | undefined; now: number; onOpenAccounts: () => void; onOpenUsage: () => void }) {
@@ -200,39 +207,42 @@ function AccountRow({ a, profile, now, onOpenAccounts, onOpenUsage }: { a: Strip
   const agent = brandIconForAccountKind(profile?.kind ?? profile?.provider) as AgentChoice | null;
   const reset = lead?.resetsAt !== undefined ? `resets ${clockText(lead.resetsAt, now).replace(/^Today /, '')}` : '';
   if (!lead && failed) {
+    const words = statusWords(failed.message || C.unavailable(a.label));
     return (
-      <p data-bar-detail={a.id} data-testid="usage-bar-failure" className="flex h-7 items-center gap-2 whitespace-nowrap px-1 text-xs">
-        <span className="min-w-0 truncate text-foreground">{failed.message || C.unavailable(a.label)}</span>
-        <TextLink className="shrink-0" onClick={onOpenAccounts}>{C.openAccounts}</TextLink>
-      </p>
+      <div data-bar-detail={a.id} data-testid="usage-bar-failure" title={failed.message} className="col-span-full grid h-7 grid-cols-subgrid items-center">
+        <span aria-hidden />
+        {agent ? <CliMark agent={agent} always surface="panel" bare /> : <span aria-hidden />}
+        <span className="truncate text-foreground">{a.label}</span>
+        <span className="col-span-2 truncate text-muted-foreground">{words}</span>
+        <TextLink className="justify-self-end" onClick={onOpenAccounts}>{C.openAccounts}</TextLink>
+      </div>
     );
   }
   if (!lead && absentCommand(a) !== undefined) {
     return (
-      <p data-bar-detail={a.id} className="flex h-7 items-center gap-2 whitespace-nowrap px-1 text-xs text-muted-foreground" data-testid="usage-bar-not-reported">
-        <span className="min-w-0 truncate">{a.label}</span>
-        <TextLink data-testid="usage-bar-command" className="shrink-0" onClick={onOpenUsage}>{USAGE_ABSENT.open}</TextLink>
-      </p>
+      <div data-bar-detail={a.id} className="col-span-full grid h-7 grid-cols-subgrid items-center text-muted-foreground" data-testid="usage-bar-not-reported">
+        <span aria-hidden />
+        {agent ? <CliMark agent={agent} always surface="panel" bare /> : <span aria-hidden />}
+        <span className="truncate">{a.label}</span>
+        <span className="col-span-2" />
+        <TextLink data-testid="usage-bar-command" className="justify-self-end" onClick={onOpenUsage}>{USAGE_ABSENT.open}</TextLink>
+      </div>
     );
   }
   if (!lead) return null;
   const pct = lead.reached ? 'limit' : lead.percent !== undefined ? `${lead.percent}%` : '';
   return (
-    <section data-bar-detail={a.id}>
-      <Button type="button" variant="quiet" size="sm" aria-expanded={others.length > 0 ? open : undefined} onClick={() => { if (others.length > 0) setOpen((v) => !v); }} onKeyDown={(e) => { if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && others.length > 0) { e.preventDefault(); setOpen(e.key === 'ArrowRight'); } }}
-        className="w-full justify-start whitespace-nowrap">
-        {others.length > 0 ? <ChevronRight aria-hidden className={cn('size-icon-sm shrink-0 text-muted-foreground transition-quick', open && 'rotate-90')} /> : <span className="size-icon-sm shrink-0" />}
-        {agent ? <CliMark agent={agent} always surface="panel" bare /> : null}
-        <span className="min-w-16 flex-1 truncate text-left text-xs text-foreground">{a.label}</span>
-        <Meter value={lead.percent ?? (lead.reached ? 100 : null)} label={`${lead.label} usage`} valueText={pct} className="w-12 shrink-0" testId="usage-bar-meter" />
-        <span className="shrink-0 text-xs tabular-nums text-foreground">{pct}</span>
-        <span className="shrink-0 text-right text-xs text-muted-foreground">{reset}</span>
-      </Button>
-      {open ? (
-        <ul className="flex flex-col pb-1">
-          {others.map((w) => <OtherWindow key={w.id} w={w} now={now} />)}
-        </ul>
-      ) : null}
+    <section data-bar-detail={a.id} className="col-span-full grid grid-cols-subgrid">
+      <button type="button" aria-expanded={others.length > 0 ? open : undefined} onClick={() => { if (others.length > 0) setOpen((v) => !v); }} onKeyDown={(e) => { if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && others.length > 0) { e.preventDefault(); setOpen(e.key === 'ArrowRight'); } }}
+        className="col-span-full grid h-7 grid-cols-subgrid items-center text-left focus-ring">
+        {others.length > 0 ? <ChevronRight aria-hidden className={cn('size-icon-sm justify-self-center text-muted-foreground transition-quick', open && 'rotate-90')} /> : <span aria-hidden />}
+        {agent ? <CliMark agent={agent} always surface="panel" bare /> : <span aria-hidden />}
+        <span className="truncate text-foreground">{a.label}</span>
+        <Meter value={lead.percent ?? (lead.reached ? 100 : null)} label={`${lead.label} usage`} valueText={pct} className="w-full" testId="usage-bar-meter" />
+        <span className="text-right tabular-nums text-foreground">{pct}</span>
+        <span className="text-right text-muted-foreground">{reset}</span>
+      </button>
+      {open ? others.map((w) => <OtherWindow key={w.id} w={w} now={now} />) : null}
     </section>
   );
 }
@@ -241,11 +251,13 @@ function OtherWindow({ w, now }: { w: StripWindow; now: number }) {
   const pct = w.reached ? 'limit' : w.percent !== undefined ? `${w.percent}%` : S.notReported;
   const reset = w.resetsAt !== undefined ? `resets ${clockText(w.resetsAt, now).replace(/^Today /, '')}` : '';
   return (
-    <li data-usage-window={w.id} title={w.applies ? `${w.label}. ${w.applies}` : w.label} className="flex h-7 items-center gap-2 whitespace-nowrap pl-7 pr-1 text-xs">
-      <span className="min-w-0 flex-1 truncate text-muted-foreground">{w.label}</span>
-      <Meter value={w.percent ?? (w.reached ? 100 : null)} label={`${w.label} usage`} valueText={pct} className="w-12 shrink-0" />
-      <span className="shrink-0 tabular-nums">{pct}</span>
-      <span className="shrink-0 text-right text-muted-foreground">{reset}</span>
+    <li data-usage-window={w.id} title={w.applies ? `${w.label}. ${w.applies}` : w.label} className="col-span-full grid h-7 grid-cols-subgrid items-center">
+      <span aria-hidden />
+      <span aria-hidden />
+      <span className="truncate text-muted-foreground">{w.label}</span>
+      <Meter value={w.percent ?? (w.reached ? 100 : null)} label={`${w.label} usage`} valueText={pct} className="w-full" />
+      <span className="text-right tabular-nums">{pct}</span>
+      <span className="text-right text-muted-foreground">{reset}</span>
     </li>
   );
 }

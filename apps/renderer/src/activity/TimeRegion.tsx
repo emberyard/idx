@@ -59,10 +59,11 @@ function Body({ s, days, from, to, timelineOn }: { s: TimeSummary; days: number;
   const measured = t.focus + t.agent + t.wait;
   const nothing = measured < UNITS.secondMs;
   const gapLine = (Object.entries(t.gaps) as Array<[TimeGapKey, number]>).filter(([, ms]) => ms >= UNITS.minuteMs).map(([k, ms]) => `${C.gapCause[k]} ${dur(ms)}`).join(' · ');
-  const since = s.since === null ? C.neverRecorded : C.recordingSince(new Date(s.since).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }));
+  const since = s.since === null ? null : C.recordingSince(new Date(s.since).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }));
+  const sinceLine = [since, s.enabled ? null : C.off].filter(Boolean).join(' ');
   return (
     <>
-      <p className="text-xs text-muted-foreground" data-time-since>{[since, s.enabled ? null : C.off].filter(Boolean).join(' ')}</p>
+      {sinceLine ? <p className="text-xs text-muted-foreground" data-time-since>{sinceLine}</p> : null}
       {nothing ? null : (
         <>
           {/* ticket 1183 r2: four numbers in one row: the label above the figure, no dots, no hint lines (the hover has them). */}
@@ -77,7 +78,7 @@ function Body({ s, days, from, to, timelineOn }: { s: TimeSummary; days: number;
           ) : null}
         </>
       )}
-      {nothing ? <p className="text-sm text-muted-foreground" data-testid="activity-time-empty">{!s.enabled ? T.recordingOff : s.since === null ? T.nothingYet : 'Nothing measured in this range yet.'}</p> : days > TIME_LEDGER.view.laneDaysMax ? <PerDay days={s.days} /> : <Lanes days={s.days} week={days > 1} since={s.since} />}
+      {nothing ? <p className="text-sm text-muted-foreground" data-testid="activity-time-empty">{!s.enabled ? T.recordingOff : s.since === null ? C.neverRecorded : 'Nothing measured in this range yet.'}</p> : days > TIME_LEDGER.view.laneDaysMax ? <PerDay days={s.days} /> : <Lanes days={s.days} week={days > 1} since={s.since} />}
       {/* One "Details" holds the breakdowns, the worklog, how the app is used and the history. */}
       <Fold id="activity-time-details" label="Details">
         <div className="flex flex-col pt-1">

@@ -1,5 +1,5 @@
 import { COMPACT_TIME, DAY_MS, USAGE_ACTIVITY } from '#config';
-import { type KeyboardEvent, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { Button } from './Button';
 import { Input } from './Input';
@@ -30,6 +30,13 @@ export function parseTypedDay(text: string, around: Date): Date | null {
   const year = m[3] ? Number(m[3]) : around.getFullYear();
   const d = new Date(year, month, Number(m[1]));
   return d.getMonth() === month ? d : null;
+}
+
+/** "5 Nov 2026", the same day-month-year order as the rest of the app. */
+export function formatTypedDay(iso: string): string {
+  const d = parseIso(iso);
+  if (!d) return iso;
+  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
 }
 
 const startOfMonth = (d: Date): Date => new Date(d.getFullYear(), d.getMonth(), 1);
@@ -67,20 +74,34 @@ export function DateRange({ label, from, to, maxDay, open: openProp, onOpenChang
   const setOpen = (v: boolean): void => { onOpenChange?.(v); if (openProp === undefined) setUncontrolled(v); };
   const max = maxDay ? parseIso(maxDay) : null;
   const initial = parseIso(from) ?? new Date();
-  const [cursor, setCursor] = useState(() => startOfMonth(initial));
+  const [cursor, setCursor] = useState(() => {
+    const end = parseIso(to);
+    return end ? addMonths(startOfMonth(end), -1) : startOfMonth(initial);
+  });
   const [anchorDay, setAnchorDay] = useState<string | null>(null);
   const [focusDay, setFocusDay] = useState(from || toDay(new Date()));
-  const [typedFrom, setTypedFrom] = useState(from);
-  const [typedTo, setTypedTo] = useState(to);
+  const [typedFrom, setTypedFrom] = useState(() => formatTypedDay(from));
+  const [typedTo, setTypedTo] = useState(() => formatTypedDay(to));
+  const wasOpen = useRef(false);
   const months = useMemo(() => [cursor, addMonths(cursor, 1)], [cursor]);
+  useEffect(() => {
+    if (open && !wasOpen.current) {
+      const end = parseIso(to);
+      if (end) setCursor(addMonths(startOfMonth(end), -1));
+      setTypedFrom(formatTypedDay(from));
+      setTypedTo(formatTypedDay(to));
+      setFocusDay(from || toDay(new Date()));
+    }
+    wasOpen.current = open;
+  }, [open, from, to]);
 
   const commit = (a: string, b: string): void => {
     const left = a <= b ? a : b;
     const right = a <= b ? b : a;
     if (maxDay && right > maxDay) return;
     onChange(left, right);
-    setTypedFrom(left);
-    setTypedTo(right);
+    setTypedFrom(formatTypedDay(left));
+    setTypedTo(formatTypedDay(right));
     setAnchorDay(null);
     setOpen(false);
   };
@@ -125,24 +146,27 @@ export function DateRange({ label, from, to, maxDay, open: openProp, onOpenChang
         className="h-control-sm whitespace-nowrap rounded-md px-2 type-ui tabular-nums text-muted-foreground state-fill hover:text-foreground focus-ring">
         {triggerLabel}
       </button>
-      <Popover open={open} onOpenChange={setOpen} anchorRef={anchor} label={label} className="p-3">
+      <Popover open={open} onOpenChange={setOpen} anchorRef={anchor} label={label} className="p-4">
         <div className="flex flex-col gap-3">
-          <div className="flex items-center gap-2">
-            {USAGE_ACTIVITY.ranges.filter((r) => r.days > 0).map((r) => (
-              <Button key={r.id} size="sm" variant="ghost" onClick={() => preset(r.days)}>{r.label}</Button>
-            ))}
+          <div className="flex h-7 items-center gap-2">
+            <p className="type-ui font-medium text-foreground">{label}</p>
             <span className="flex-1" />
             <Button size="sm" variant="quiet" aria-label="Previous months" onClick={() => setCursor(addMonths(cursor, -1))}>‹</Button>
             <Button size="sm" variant="quiet" aria-label="Next months" onClick={() => setCursor(addMonths(cursor, 1))}>›</Button>
+          </div>
+          <div className="flex items-center gap-1">
+            {USAGE_ACTIVITY.ranges.filter((r) => r.days > 0).map((r) => (
+              <Button key={r.id} size="sm" variant="ghost" onClick={() => preset(r.days)}>{r.label}</Button>
+            ))}
           </div>
           <div className="grid grid-cols-2 gap-4" onKeyDown={onGridKey}>
             {months.map((month) => (
               <div key={toDay(month)} role="grid" aria-label={`${MONTHS[month.getMonth()]} ${month.getFullYear()}`}>
                 <p className="mb-1 type-ui text-foreground">{MONTHS[month.getMonth()]} {month.getFullYear()}</p>
-                <div className="grid grid-cols-7 gap-0.5" role="row">
+                <div className="grid grid-cols-7" role="row">
                   {WEEKDAYS.map((w) => <span key={w} className="text-center type-caption text-subtle-foreground" aria-hidden>{w.slice(0, 1)}</span>)}
                 </div>
-                <div className="grid grid-cols-7 gap-0.5">
+                <div className="grid grid-cols-7">
                   {daysOf(month).map((d, i) => {
                     if (!d) return <span key={`e${i}`} />;
                     const iso = toDay(d);
@@ -151,12 +175,22 @@ export function DateRange({ label, from, to, maxDay, open: openProp, onOpenChang
                     const end = anchorDay ? anchorDay : to;
                     const lo = start < end ? start : end;
                     const hi = start < end ? end : start;
-                    const inRange = iso >= lo && iso <= hi;
+                    const inRange = !disabled && iso >= lo && iso <= hi;
                     const on = iso === focusDay;
+                    const today = iso === toDay(new Date());
+                    const single = lo === hi;
                     return (
-                      <button key={iso} type="button" role="gridcell" tabIndex={on ? 0 : -1} disabled={disabled} aria-selected={inRange} aria-label={iso}
+                      <button key={iso} type="button" role="gridcell" tabIndex={on ? 0 : -1} disabled={disabled} aria-selected={inRange} aria-current={today ? 'date' : undefined} aria-label={iso}
                         onClick={() => pick(iso)}
-                        className={cn('h-7 rounded-sm text-xs tabular-nums focus-ring', inRange ? 'bg-overlay-selected text-foreground-strong' : 'text-foreground hover:bg-overlay-hover', disabled && 'opacity-(--idx-effect-disabled-opacity)', on && 'outline-none')}>
+                        className={cn(
+                          'h-7 text-xs tabular-nums focus-ring',
+                          inRange ? 'bg-overlay-selected text-foreground-strong' : 'text-foreground hover:bg-overlay-hover',
+                          inRange && (single || iso === lo) && 'rounded-l-full',
+                          inRange && (single || iso === hi) && 'rounded-r-full',
+                          !inRange && 'rounded-full',
+                          today && 'ring-1 ring-inset ring-foreground',
+                          disabled && 'text-subtle-foreground hover:bg-transparent',
+                        )}>
                         {d.getDate()}
                       </button>
                     );

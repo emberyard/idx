@@ -1,11 +1,12 @@
 import { ACCOUNTS, USAGE_ABSENT, USAGE_ACTIVITY, USAGE_PAGE } from '#config';
 import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
 import { creditOutlook } from '@idx/protocol/observability';
-import { CircleAlert, Ellipsis, Info, RefreshCw, TriangleAlert } from 'lucide-react';
+import { ChevronRight, CircleAlert, Ellipsis, Info, RefreshCw, TriangleAlert } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { startAccountMetaFeed, useAccountMeta } from '../accounts/meta';
 import type { UsageDailyRow } from '@idx/protocol/observability';
-import { formatUsd } from '../lib/format';
+import { cn } from '../lib/cn';
+import { formatUsd, plural } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { useNow } from '../lib/useNow';
 import { useActions, useClient, useIdx } from '../store/context';
@@ -128,7 +129,14 @@ function WindowList({ windows, now }: { windows: readonly StripWindow[]; now: nu
   return (
     <ul className="flex flex-col gap-3">
       {shown.map((w) => <WindowBlock key={w.id} w={w} now={now} />)}
-      {ordered.length > 1 ? <li><Button size="sm" variant="ghost" aria-expanded={more} onClick={() => setMore((v) => !v)}>{more ? 'Show less' : `${ordered.length - 1} more`}</Button></li> : null}
+      {ordered.length > 1 ? (
+        <li>
+          <TextLink aria-expanded={more} className="inline-flex items-center gap-1 no-underline" onClick={() => setMore((v) => !v)}>
+            <ChevronRight aria-hidden className={cn('size-icon-sm shrink-0 transition-quick', more && 'rotate-90')} />
+            {more ? 'Show less' : plural(ordered.length - 1, 'more window')}
+          </TextLink>
+        </li>
+      ) : null}
     </ul>
   );
 }
@@ -167,9 +175,9 @@ function Card({ c, now, onRecheck, busy, daily }: { c: LimitCard; now: number; o
       </header>
       {c.kind === 'plan' ? <WindowList windows={a.windows} now={now} /> : null}
       {c.kind === 'failed' ? (
-        <p data-testid="activity-limit-failed" className="flex h-7 items-center gap-2 whitespace-nowrap type-meta text-muted-foreground">
+        <p data-testid="activity-limit-failed" className="mt-auto flex items-baseline gap-2 type-meta text-muted-foreground">
           <span className="min-w-0 truncate">{c.failure ?? L.neverRead}</span>
-          <Button size="sm" variant="ghost" disabled={busy} onClick={onRecheck}>{L.retry}</Button>
+          <TextLink className="shrink-0 align-baseline leading-none" disabled={busy} onClick={onRecheck}>{L.retry}</TextLink>
         </p>
       ) : null}
       {c.kind === 'metered' ? <Metered a={a} daily={daily} now={now} /> : null}
@@ -223,7 +231,7 @@ export function LimitsRegion({ nonce }: { nonce: number }) {
       ) : cards.length === 0 ? (
         <p className="type-ui text-muted-foreground" data-testid="activity-limits-none">{L.none}</p>
       ) : (
-        <div className="grid gap-3" style={{ gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, ${P.limitCardMinRem}rem), 1fr))` }} data-testid="activity-limit-grid">
+        <div className="grid items-stretch gap-3" style={{ gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, ${P.limitCardMinRem}rem), 1fr))`, gridAutoRows: '1fr' }} data-testid="activity-limit-grid">
           {cards.map((c) => <Card key={c.account.id} c={c} now={now} busy={busy === c.account.id || busy === 'all'} onRecheck={() => void run(c.account.id)} daily={daily.data ?? []} />)}
         </div>
       )}
