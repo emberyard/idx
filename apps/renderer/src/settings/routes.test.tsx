@@ -87,6 +87,15 @@ describe('IDX-1165: opening each id through the store', () => {
       expect(store.getState()).toMatchObject({ view: from, settingsReturn: null });
     }
   });
+  it('focusing the composer under the Settings dialog leaves Settings open', () => {
+    const { store, actions } = setup('home');
+    actions.openSettings('rules');
+    actions.focusComposer();
+    expect(store.getState()).toMatchObject({ view: 'settings', settingsSection: 'rules' });
+    actions.closeSettings();
+    actions.focusComposer();
+    expect(store.getState().view).toBe('chat');
+  });
   it('openArchive carries its query; openActivity(\'time\') asks for the Time region; a stored old section resolves through the table', () => {
     const { store, actions } = setup();
     actions.openArchive({ query: 'sandbox' });

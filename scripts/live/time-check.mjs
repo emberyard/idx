@@ -127,8 +127,8 @@ try {
   // ---------- 5. the view ----------
   // The sidebar clock is gone. Diagnostics is its own Settings section (not a tab under About). The time card there opens the view.
   await M.eval(`window.__idxTest.actions.openSettings('about')`);
-  await until('about settings', () => M.eval(`document.querySelector('h1')?.textContent === 'About'`), 8000);
-  check('5 About has no Diagnostics tab', await M.eval(`document.querySelector('h1')?.textContent === 'About' && ![...document.querySelectorAll('[role=tab]')].some((t) => t.innerText.trim() === 'Diagnostics')`));
+  await until('about settings', () => M.eval(`document.querySelector('[data-settings-dialog] h1')?.textContent === 'About'`), 8000);
+  check('5 About has no Diagnostics tab', await M.eval(`document.querySelector('[data-settings-dialog] h1')?.textContent === 'About' && ![...document.querySelectorAll('[data-settings-dialog] [role=tab]')].some((t) => t.innerText.trim() === 'Diagnostics')`));
   await M.eval(`window.__idxTest.actions.openSettings('time')`);
   await until('view', () => M.eval(`!!document.querySelector('[data-testid="activity-time"] [data-time-tile=focus]')`), 15000);
   const tiles = await M.eval(`Object.fromEntries([...document.querySelectorAll('[data-time-tile]')].map((t) => [t.dataset.timeTile, Number(t.dataset.ms)]))`);
