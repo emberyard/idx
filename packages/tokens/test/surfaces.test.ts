@@ -146,7 +146,9 @@ describe('hairlines (IDX-1170: dark 12%)', () => {
  */
 describe('the surface ladder is pinned (IDX-1183)', () => {
   const LADDER: Record<'dark' | 'light', Array<[keyof typeof SURFACES, keyof typeof SURFACES, number]>> = {
-    dark: [['sidebar', 'window', 1.08], ['window', 'card', 1.16], ['card', 'popover', 1.12], ['window', 'message', 1.15], ['window', 'well', 1.12]],
+    // IDX-1191: the well rose from 0.11 to 0.16 so a code block is not a black hole (window vs well is the 1.08 floor).
+    // The sidebar is the lighter slab (0.24 on 0.205), so that pair is also the 1.08 floor, not the old 1.12 recess.
+    dark: [['sidebar', 'window', 1.08], ['window', 'card', 1.16], ['card', 'popover', 1.12], ['window', 'message', 1.15], ['window', 'well', 1.08]],
     light: [['sidebar', 'window', 1.08], ['window', 'card', 1.08], ['window', 'message', 1.15]],
   };
   for (const theme of ['dark', 'light'] as const) {

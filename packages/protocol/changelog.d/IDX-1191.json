@@ -1,6 +1,7 @@
 {
-  "headline": "The sidebar and the chat title match the reference frame.",
+  "headline": "The sidebar, the chat title, and the transcript match the reference frame.",
   "behind": [
-    "The sidebar is the lighter slab at 280 px, rows are 32 px at weight 400, section labels are captions, and the thread title is 32 px with no bottom border."
+    "The sidebar is the lighter slab at 280 px, rows are 32 px at weight 400, section labels are captions, and the thread title is 32 px with no bottom border.",
+    "The chat column is 680 px. A user message is a hairline, not a filled pill. Code blocks sit on a lighter well, a closed work row is one muted line, an open step leads with the verb, and a diff keeps its wash plus a one-character gutter."
   ]
 }

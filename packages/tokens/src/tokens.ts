@@ -86,7 +86,8 @@ const onWellLight = {
   'well-foreground': n(0.27, 0.0075), 'well-muted': n(0.5, 0.012),
   'well-border': n(0.3, 0.02, 0.1), 'well-raised': n(0.3, 0.02, 0.05),
   'diff-add': oklch(0.56, 0.13, 152), 'diff-add-surface': tint('diff-add', 16),
-  'diff-del': oklch(0.56, 0.17, 22), 'diff-del-surface': tint('diff-del', 14),
+  /* Ticket 1191: the light well dropped to 0.94, so this ink steps down until a removed-count (text) still clears 4.5:1 on the well. */
+  'diff-del': oklch(0.52, 0.17, 22), 'diff-del-surface': tint('diff-del', 14),
   'syntax-keyword': oklch(0.48, 0.085, 200),
   'syntax-string': oklch(0.5, 0.12, 150),
   'syntax-comment': n(0.53, 0.012),
@@ -205,16 +206,18 @@ const light: Table = {
   'status-idle': n(0.56, 0.01),
   /* Ink, not hue: a new reply is ink, running is grey (shape carries it). */
   'attn-running': n(0.66, 0.01),
-  /* Near-white well, a hair lighter than the ivory page (claude.ai: #fcfcfb); its hairline carries the edge. */
-  well: n(0.99, 0.004),
+  /* IDX-1191: a light code block is a slab under the ivory page (window .972), not the old near-white .99.
+     .94 lands on the amber permission card (1.03:1, under the 1.08 floor). .96 is the darker step that still clears it. */
+  well: n(0.96, 0.004),
   ...onWellLight,
   backdrop: n(0.3, 0.02, 0.16),
   ...projectAccents(0.55, 0.13),
   ...cliAccents(0.55, 0.13),
 };
 const dark: Table = {
-  /* Dark is the primary theme (warm charcoal, hue 85). IDX-1191: the sidebar is the lighter slab, as Claude's #1d1d1d sits above #181818.
-     well .11 < window .205 < sidebar .24 < card .27 < popover .31 < message .33 (no grain; painted = token).
+  /* Dark is the primary theme (warm charcoal, hue 85). IDX-1191: the sidebar is the lighter slab, as Claude's #1d1d1d sits above #181818,
+     and the code well is 0.16, a step under the window, not the old 0.11 hole.
+     well .16 < window .205 < sidebar .24 < card .27 < popover .31 < message .33 (no grain; painted = token).
      Anything that can touch steps >= 1.08:1 and >= .035 L (tested in ladder.test.ts). Not pure black. */
   background: n(0.205), foreground: n(0.93, 0.008), 'foreground-strong': n(0.975, 0.006),
   card: n(0.27), popover: n(0.31),
@@ -235,7 +238,7 @@ const dark: Table = {
   /* Idle dot must clear 3:1 on the lighter sidebar and its selected row (0.60 measured 2.98 on the selected row). */
   'status-idle': n(0.68, 0.01),
   'attn-running': n(0.6, 0.01),
-  well: n(0.11),
+  well: n(0.16),
   ...onWellDark,
   /* Dims (not just blurs) what is behind a dialog, so the palette lifts off a mid-dark window. */
   backdrop: n(0.13, 0.005, 0.55),
@@ -436,11 +439,11 @@ export const size = {
    */
   'prose-measure': '80ch',
   /**
-   * IDX-1161: the one reading measure. Prose, tables and code share one left and right edge, 720 px of content (about 92 characters of 16 px
-   * text), at every window size where it fits; a column narrower than that fills it. Never narrower than 600 where the window allows.
+   * IDX-1191: the one reading measure. Prose, tables and code share one left and right edge, 680 px of content (Claude's chat column
+   * measured about 655 pt; 720 was wide of that). A column narrower than that fills it. Never narrower than 600 where the window allows.
    * Styles alias it as `--chat-measure`, the variable the message box is sized from.
    */
-  'chat-measure': '720px',
+  'chat-measure': '680px',
   /** Ticket 1161: the widest a table or code block grows past the prose measure (same left edge, to the right), as far as its content needs. */
   'chat-wide-block': '1100px',
   chat: '736px', 'chat-share': '62cqw', 'chat-max': '960px', 'chat-wide': '1152px', 'chat-auto-max': '1152px', gutter: '20px', 'prose-gap': '12px',
@@ -626,7 +629,8 @@ export const ansi: Record<ThemeName, Record<AnsiName, string>> = {
     brightCyan: oklch(0.87, 0.09, 205), brightWhite: n(0.97, 0.005),
   },
   light: {
-    black: n(0.27, 0.0075), red: oklch(0.52, 0.18, 22), green: oklch(0.5, 0.13, 150), yellow: oklch(0.54, 0.11, 105),
+    /* IDX-1191: yellow steps from .54 to .53 so it still clears 4.5:1 on the .96 well. */
+    black: n(0.27, 0.0075), red: oklch(0.52, 0.18, 22), green: oklch(0.5, 0.13, 150), yellow: oklch(0.53, 0.11, 105),
     blue: oklch(0.5, 0.14, 252), magenta: oklch(0.52, 0.16, 325), cyan: oklch(0.52, 0.09, 210), white: n(0.48, 0.008),
     brightBlack: n(0.62, 0.01), brightRed: oklch(0.46, 0.17, 22), brightGreen: oklch(0.44, 0.12, 150),
     brightYellow: oklch(0.48, 0.1, 105), brightBlue: oklch(0.44, 0.14, 252), brightMagenta: oklch(0.46, 0.15, 325),

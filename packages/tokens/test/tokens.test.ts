@@ -87,12 +87,14 @@ describe('themes', () => {
   it('light is ivory (warm hue 85), not neutral zinc', () => {
     expect(colors.light.background).toMatch(/^oklch\(0\.9\d+ 0\.00\d+ 85\)$/);
   });
-  it('code wells follow the theme like claude.ai: near-white in light, charcoal in dark (IDX-58)', () => {
+  it('code wells follow the theme: a light slab under the page, charcoal in dark (IDX-58, IDX-1191)', () => {
     expect(contrast(parseColor(colors.dark.well), parseColor('#000000'))).toBeLessThan(1.6);
-    expect(contrast(parseColor(colors.light.well), parseColor('#ffffff'))).toBeLessThan(1.05);
-    // light: the well is never darker than the page it sits on (no dark slab in a light window)
-    expect(contrast(parseColor(colors.light.well), parseColor('#000000')))
-      .toBeGreaterThanOrEqual(contrast(parseColor(colors.light.background), parseColor('#000000')));
+    // Light well is a step under the ivory page, and still a light surface (not a grey or dark slab).
+    const wellOnBlack = contrast(parseColor(colors.light.well), parseColor('#000000'));
+    const pageOnBlack = contrast(parseColor(colors.light.background), parseColor('#000000'));
+    expect(wellOnBlack).toBeLessThan(pageOnBlack);
+    expect(contrast(parseColor(colors.light.well), parseColor('#ffffff'))).toBeLessThan(1.2);
+    expect(wellOnBlack).toBeGreaterThan(15);
   });
   it('has no gold anywhere (hues 80–100 only for near-neutrals)', () => {
     for (const t of ['light', 'dark'] as const) {

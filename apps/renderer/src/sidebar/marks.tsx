@@ -18,7 +18,7 @@ import type { ModeBadgeInfo } from './rowDetail';
 export function Age({ at, now, what = 'Last activity' }: { at: number; now: number; what?: string | undefined }) {
   const when = new Date(at);
   return (
-    <time data-age dateTime={when.toISOString()} title={`${what}: ${when.toLocaleString()}`} className="type-caption text-muted-foreground opacity-40 tabular-nums">
+    <time data-age dateTime={when.toISOString()} title={`${what}: ${when.toLocaleString()}`} className="type-caption text-muted-foreground tabular-nums">
       {formatAge(now - at)}
     </time>
   );

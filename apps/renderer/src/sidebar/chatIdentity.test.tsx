@@ -113,7 +113,7 @@ describe('chat identity row (ticket 599)', () => {
     const stamp = age.querySelector('[data-age]')!;
     expect(stamp).not.toBeNull();
     expect(stamp.className).toContain('type-caption');
-    expect(stamp.className).toContain('opacity-40');
+    expect(stamp.className).toContain('text-muted-foreground');
   });
   it('ticket 614: a mouse press marks the row (no focus ring for the mouse), a key press clears it; the rail is a thin hairline; a finished tag is quiet', () => {
     renderWithIdx(<Sidebar />, { state: state() });

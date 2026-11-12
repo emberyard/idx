@@ -13,6 +13,32 @@ import { useCodeLinks } from './codeLinks';
 let highlighter: Promise<(code: string, lang: string) => Promise<string>> | null = null;
 /** ticket 59: a diff fence paints its added / removed lines like the Diff panel (row tint + coloured text). */
 const DIFF_LANGS = new Set(['diff', 'patch']);
+/**
+ * Ticket 1191: a diff fence keeps the line wash and gains a one-character gutter. The sign is lifted out of the first text
+ * node so the row does not show it twice.
+ */
+export function withDiffGutter(html: string): string {
+  const parts = html.split(/(?=<span class="line )/);
+  return parts.map((part) => {
+    const kind = part.startsWith('<span class="line diff-add">') ? 'add' : part.startsWith('<span class="line diff-del">') ? 'del' : null;
+    if (!kind) return part;
+    const open = kind === 'add' ? '<span class="line diff-add">' : '<span class="line diff-del">';
+    const mark = kind === 'add' ? '+' : '−';
+    return `${open}<span class="diff-gutter" data-diff-gutter>${mark}</span>${stripFirstSign(part.slice(open.length))}`;
+  }).join('');
+}
+
+function stripFirstSign(inner: string): string {
+  let inTag = false;
+  for (let i = 0; i < inner.length; i++) {
+    const c = inner[i]!;
+    if (c === '<') inTag = true;
+    else if (c === '>') inTag = false;
+    else if (!inTag && (c === '+' || c === '-' || c === '\u2212')) return inner.slice(0, i) + inner.slice(i + 1);
+  }
+  return inner;
+}
+
 export function diffLineClass(line: string): 'diff-add' | 'diff-del' | 'diff-hunk' | null {
   if (line.startsWith('+++') || line.startsWith('---')) return null;
   if (line.startsWith('+')) return 'diff-add';
@@ -50,7 +76,7 @@ export function CodeBlock({ code, lang, lineNumbers = false, targetLine, targetN
   useEffect(() => {
     let live = true;
     loadHighlighter().then((highlight) => highlight(shown, lang ?? 'text')).then(
-      (h) => live && setHighlighted({ of: shown, html: h }),
+      (h) => live && setHighlighted({ of: shown, html: DIFF_LANGS.has(lang ?? '') ? withDiffGutter(h) : h }),
       () => live && setHighlighted(null),
     );
     return () => { live = false; };
