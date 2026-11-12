@@ -349,7 +349,7 @@ try {
   const settleOverlay = async () => {
     if (await M.eval(`!!document.querySelector('nav[aria-label=Sidebar]') && !document.querySelector('[data-testid=sidebar-column]')`)) { await click('^Toggle sidebar$'); await sleep(400); }
   };
-  const reset = async () => { await key('Escape'); if (!(await click('^Back to chats')) && (await M.eval(`!!document.querySelector('[data-settings-layout]')`))) { await click('^Toggle sidebar$'); await sleep(400); await click('^Back to chats'); } await sleep(300); await key('Escape'); await M.eval(`document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`); await click('^Turn off all hints$'); await sleep(200); };
+  const reset = async () => { await key('Escape'); if (!(await click('^Back to chats')) && (await M.eval(`!!document.querySelector('[data-settings-layout]')`))) { await click('^Toggle sidebar$'); await sleep(400); await click('^Back to chats'); } await sleep(300); await key('Escape'); await M.eval(`document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`); await M.eval(`document.querySelectorAll('[role=status] button[aria-label=Dismiss]').forEach((b) => b.click())`); await sleep(200); };
   // In a narrow window the Settings list is a drawer: open it, pick the section, and (IDX app fix) it closes itself again.
   const settingsPage = (label) => async () => { await key(',', 'metaKey: true,'); await sleep(600); await clickNav(`^${label}`); await sleep(300); };
   // Simpler nav is ten sections. Shortcuts is its own section. Archive opens from a row on Data. Connections is a tab under Accounts, Diagnostics under About.
@@ -553,7 +553,8 @@ try {
     const sbw = LAYOUT.sidebar;
     // IDX-617: the CLI mark and the second line are off by default (Settings ▸ Sidebar); the geometry below is checked with them ON (the crowded case).
     const defaultMarks = await M.eval(`document.querySelectorAll('nav[aria-label=Sidebar] [data-chat-row] [data-cli-mark]').length`);
-    check('sidebar rows: by default no CLI mark on a chat row (IDX-617: it is in the row hover text)', defaultMarks === 0, defaultMarks);
+    // IDX-1190: company-coloured CLI marks live in the row trail (hidden until hover). The hover text still names the CLI.
+    check('sidebar rows: each other-CLI chat row carries a CLI mark in its trail (IDX-1190), hidden until hover', defaultMarks >= 3, defaultMarks);
     await M.eval(`window.__idxTest.prefs.getState().update({ sidebarItems: { cliMark: true, rowMeta: true } })`);
     for (const [w, h] of [[2560, 1440], [1440, 900]]) {
       await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`); await sleep(900);
@@ -1022,7 +1023,7 @@ try {
         for (const [name, go] of SWEEP_SCREENS) {
           step(`sweep: ${name} ${w}x${h}@${dpr}`);
           await reset(); await go().catch(() => undefined);
-          if (await click('^Turn off all hints$')) await sleep(250); // a shortcut tip is a toast over the composer: not the layout under test
+          await M.eval(`document.querySelectorAll('[data-toast-region="bottom"] button[aria-label=Dismiss]').forEach((b) => b.click())`); await sleep(250); // a shortcut tip is a line toast: not the layout under test
           await M.eval(`document.querySelectorAll('[role=status] button[aria-label=Dismiss]').forEach((b) => b.click())`); await sleep(350); // and so is the "hints are off" toast it leaves
           const a = await audit(); audits++;
           if (a.bad.length) {

@@ -3,7 +3,7 @@ import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { useHostSettings } from '../settings/row';
 import { modeIcon } from '../composer/modeIcons';
 import { cn } from '../lib/cn';
-import { ModeGlyph, modeClass } from '../ui/ModeGlyph';
+import { modeClass } from '../ui/ModeGlyph';
 
 /** ticket 1171: the header shows the mode only from this step up (Auto 3, Bypass 4); the quiet modes (steps 0-2) are in the message box only. */
 export const MODE_CHIP_MIN_STEP = 3;
@@ -11,7 +11,7 @@ export const MODE_CHIP_MIN_STEP = 3;
 /**
  * ticket 1171: the chat header's mode chip. The chat header (`chat/SessionHeader.tsx`) is mounted by wave 2 lane C (hand-off H2), not here:
  * this file only exports the piece. It draws nothing for a quiet mode, so the mount is `<ModeChip mode={session.permissionMode} />`.
- * Bypass is red with the shield-alert icon, the four bars and the word "Bypass"; Auto is ink with the half shield, three bars and "Auto".
+ * Bypass is red text and the shield icon on a quiet fill. The bars are not repeated beside the word.
  */
 export function ModeChip({ mode, className }: { mode: PermissionModeId | string | null | undefined; className?: string | undefined }) {
   const held = useHostSettings().data?.approvalBypassHeld ?? BYPASS_HELD.defaultHeld;
@@ -24,7 +24,7 @@ export function ModeChip({ mode, className }: { mode: PermissionModeId | string 
   return (
     <span data-testid="mode-chip" data-mode={info.id} title={hint} role="img" aria-label={hint}
       className={cn('inline-flex h-badge shrink-0 items-center gap-1 rounded-sm px-1.5 text-xs font-medium', info.dangerous ? modeClass(info.id, 'chip') : 'bg-overlay-hover text-muted-foreground', className)}>
-      <Icon aria-hidden className="size-icon-status" />{GLOSSARY.chip.mode(info.label, info.id)}<ModeGlyph mode={info.id} />
+      <Icon aria-hidden className="size-icon-status" />{GLOSSARY.chip.mode(info.label, info.id)}
     </span>
   );
 }
