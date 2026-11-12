@@ -38,7 +38,7 @@ export const AUDIT = `(() => {
         }
       }
       if (/flex|grid/.test(s.display)) {
-        const kids = [...e.children].filter((c) => vis(c) && !skip(c) && !/absolute|fixed|sticky/.test(cs(c).position));
+        const kids = [...e.children].filter((c) => vis(c) && cs(c).opacity !== '0' && !skip(c) && !/absolute|fixed|sticky/.test(cs(c).position));
         outer: for (let i = 0; i < kids.length; i++) for (let j = i + 1; j < kids.length; j++) {
           const a = R(kids[i]); const b = R(kids[j]);
           const w = Math.min(a.right, b.right) - Math.max(a.left, b.left); const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);

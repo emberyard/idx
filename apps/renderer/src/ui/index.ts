@@ -41,6 +41,7 @@ export * from './Field';
 export * from './Textarea';
 export * from './Select';
 export * from './SearchField';
+export * from './DateRange';
 export * from './Popover';
 export * from './kitImpl';
 export * from './TextLink';

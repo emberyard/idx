@@ -1,6 +1,6 @@
 import { ACTION_COPY, PROJECTS_PAGE, RENDERER } from '#config';
 import { PROJECT_CARDS } from '@idx/protocol/config-project-cards';
-import { FlaskConical, FolderPlus, MessageSquare, Pin, Search } from 'lucide-react';
+import { FlaskConical, FolderPlus, MessageSquare, Pin } from 'lucide-react';
 import { type KeyboardEvent, useMemo, useRef } from 'react';
 import { ProjectManageMenu } from '../browse/RowMenus';
 import { shortPath, statusText, useListKeys } from '../browse/Browser';
@@ -13,16 +13,16 @@ import { useActions, useIdx } from '../store/context';
 import { needsYouByProject, useNeedsYouList } from '../store/attention';
 import type { OpenMode } from '../store/actions';
 import { type BrowserSort, projectInfos, projectLabel, sidebarChats } from '../store/selectors';
-import { Button, EmptyState, IconButton, Segmented, SkeletonList, StatusGlyph, TextLink, Tooltip, Truncate, type VirtualListHandle, VirtualList } from '../ui';
+import { Button, EmptyState, IconButton, SearchField, Segmented, SkeletonList, StatusGlyph, TextLink, Tooltip, Truncate, type VirtualListHandle, VirtualList } from '../ui';
 import { aboutLine, hoverText, metaLine, sinceLine, unsavedWhy } from './cards';
 import { type ProjectRow, projectRows, sortProjectRows, workingByProject } from './table';
 
 /** One set of column classes shared by the header and every row so they line up. The widths and the container widths each column appears at are the spec's. */
 const COL = {
   status: 'flex size-icon shrink-0 items-center justify-center',
-  name: 'flex min-w-0 flex-[2] items-center gap-1.5',
+  name: 'flex min-w-16 flex-[2] items-center gap-1.5',
   about: 'hidden min-w-0 flex-[3] @4xl:block',
-  needs: 'hidden w-22 shrink-0 items-center justify-end gap-1 tabular-nums @sm:flex',
+  needs: 'flex w-22 min-w-0 shrink items-center justify-end gap-1 overflow-hidden tabular-nums',
   working: 'hidden w-22 shrink-0 items-center justify-end gap-1 tabular-nums @lg:flex',
   chats: 'hidden w-16 shrink-0 text-right tabular-nums @lg:block',
   activity: 'hidden w-24 shrink-0 text-right tabular-nums @xl:block',
@@ -162,11 +162,9 @@ function TableHeader({ showWindow, showState }: { showWindow: boolean; showState
 function TableHead({ query, setQuery, sort, setSort, onKeyDown }: { query: string; setQuery(q: string): void; sort: BrowserSort; setSort(s: BrowserSort): void; onKeyDown(e: KeyboardEvent<HTMLInputElement>): void }) {
   return (
     <div className="flex flex-wrap items-center gap-2 px-3 py-2">
-      <label className="relative flex min-w-48 flex-1 basis-48 items-center">
-        <Search aria-hidden className="pointer-events-none absolute left-2 size-icon-sm text-muted-foreground" />
-        <input type="search" aria-label={`Search ${PROJECTS_PAGE.searchLabel}`} placeholder={`Search ${PROJECTS_PAGE.searchLabel}`} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKeyDown} data-browser-search
-          className="h-control-sm w-full rounded-md border border-field-border bg-background pl-7 pr-2 text-sm text-foreground transition-quick placeholder:text-muted-foreground focus-visible:border-[var(--idx-focus)] focus-visible:shadow-[0_0_0_1px_var(--idx-focus)] focus-visible:outline-none" />
-      </label>
+      <div className="min-w-48 flex-1 basis-48">
+        <SearchField label={`Search ${PROJECTS_PAGE.searchLabel}`} placeholder={`Search ${PROJECTS_PAGE.searchLabel}`} value={query} onValueChange={setQuery} onKeyDown={onKeyDown} size="sm" inputProps={{ 'data-browser-search': '' }} />
+      </div>
       <Segmented label={`Sort ${PROJECTS_PAGE.searchLabel}`} value={sort} onValueChange={setSort} options={PROJECTS_PAGE.sorts.map((o) => ({ value: o.id, label: o.label }))} />
     </div>
   );

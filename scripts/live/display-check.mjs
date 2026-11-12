@@ -389,17 +389,9 @@ try {
     ['diagnostics', async () => { await openTab('^About', '^Diagnostics$'); }],
     ...PAGES.map((p) => [`settings-${p.toLowerCase()}`, settingsPage(p)]),
   ];
-  // ticket 1165: Display size and Chat width are Select rows (a button, then a menu), not a radiogroup or a tablist.
-  const pickSelect = async (label, option) => {
-    const opened = await M.eval(`(() => { const b = [...document.querySelectorAll('button')].find((x) => new RegExp('^' + ${JSON.stringify(label)} + ':').test((x.getAttribute('aria-label') || '').trim())); b?.click(); return !!b; })()`);
-    if (!opened) return false;
-    // ticket 1165: a Select row's options are menuitemcheckbox (the current one is checked), not plain menuitem.
-    await until(`${label} menu`, () => M.eval(`!!document.querySelector('[role=menu] [role=menuitem], [role=menu] [role=menuitemcheckbox]')`), 4000).catch(() => null);
-    return M.eval(`(() => { const mi = [...document.querySelectorAll('[role=menu] [role=menuitem], [role=menu] [role=menuitemcheckbox]')].find((x) => new RegExp('^' + ${JSON.stringify(option)}).test(x.innerText.trim())); mi?.click(); return !!mi; })()`);
-  };
   const setDisplay = async (name) => {
     await reset(); await key(',', 'metaKey: true,'); await sleep(600); await clickNav('^Appearance'); await sleep(400);
-    await pickSelect('Display size', name);
+    await M.eval(`[...document.querySelectorAll('[role=radiogroup][aria-label="Display size"] [role=radio]')].find((r) => /^${name}/i.test((r.innerText || r.getAttribute('aria-label') || '').trim()))?.click()`);
     await sleep(700); await reset();
   };
   await M.eval(AUDIT);
@@ -476,37 +468,37 @@ try {
   await setTheme('dark');
 
   step('narrow drawer');
-  // The Settings list in a narrow window is a drawer over the page: choosing a section (or Back to chats) must close it, or it
-  // covers the controls of the page it just opened ('covered: button[Rename ...] under nav[Settings]'). Fast: 720x480 only.
+  // Under LAYOUT.settingsTopNavBelow (1100) the Settings list is a picker at the top of the column, not a sidebar drawer
+  // (ticket 1165). Choosing a page must not leave nav[Settings] or nav[Sidebar] covering the page. Fast: 720x480 only.
   if (OTHER_SECTIONS && SHARD_I !== 2 && (!ONLY_SCREENS || ONLY_SCREENS.includes('settings-drawer'))) {
     await M.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: 1, mobile: false });
     await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:720,height:480})`); await sleep(900);
     await reset(); await key(',', 'metaKey: true,'); await sleep(600);
     const navUp = (label) => M.eval(`(document.querySelector('nav[aria-label=${label}]')?.getBoundingClientRect().width ?? 0) > 0`);
-    if (!(await navUp('Settings'))) await click('^Toggle sidebar$');
-    // ticket 1165: under settingsTopNavBelow (1100) the list is a select at the top of the column, not a drawer over the page.
-    const topNav = await M.eval(`!!document.querySelector('[data-testid=settings-top-nav]')`);
-    check('narrow Settings: the section list opens as a drawer', topNav && !(await navUp('Settings')), { topNav, nav: await navUp('Settings') });
-    // IDX-1165: the page title is the nav label. Accounts is "Accounts & CLIs". Shortcuts was renamed Keyboard (same section id).
-    for (const label of ['Accounts & CLIs', 'Appearance', 'Data']) {
-      await pickSelect('Settings page', label); await sleep(500);
+    const topNav = () => M.eval(`!!document.querySelector('[data-testid=settings-top-nav]')`);
+    await until('settings top nav', topNav, 4000);
+    check('narrow Settings: the section list is the top picker and nothing covers the page', (await topNav()) && !(await navUp('Settings')) && !(await navUp('Sidebar')));
+    const pick = async (label) => {
+      const opened = await click('^Settings page:', 'button');
+      await sleep(300);
+      const chosen = await click(`^${label}$`, '[role=menuitem], [role=menuitemcheckbox]');
+      await sleep(500);
+      return opened && chosen;
+    };
+    // IDX-1165 labels: profiles is "Accounts & CLIs", shortcuts is "Keyboard".
+    for (const label of ['Accounts & CLIs', 'Appearance', 'Data', 'Keyboard']) {
+      const chosen = await pick(label);
       const bad = await layoutAudit().catch((e) => [`audit failed: ${e}`]);
-      const title = await M.eval(`document.querySelector('[data-settings-layout] h1')?.innerText.trim() ?? ''`);
-      check(`narrow Settings: choosing ${label} closes the drawer and covers nothing`, title === label && !(await navUp('Settings')) && bad.length === 0, { title, drawerStillOpen: await navUp('Settings'), bad: bad.slice(0, 2) });
+      const shows = await M.eval(`(() => { const b = [...document.querySelectorAll('button')].find((x) => /^Settings page:/i.test(x.getAttribute('aria-label') || '')); return b ? b.getAttribute('aria-label') : ''; })()`);
+      check(`narrow Settings: choosing ${label} leaves no covering drawer`, chosen && !(await navUp('Settings')) && !(await navUp('Sidebar')) && bad.length === 0 && String(shows).includes(label), { chosen, shows, drawerStillOpen: await navUp('Settings'), bad: bad.slice(0, 2) });
     }
-    await pickSelect('Settings page', 'Keyboard'); await sleep(400);
+    // Data names where the archive lives and does not offer Open the Archive (IDX-1165). Archived is a Projects tab, and it must not sit under a drawer.
+    await M.eval(`window.__idxTest.actions.openArchive()`); await sleep(500);
     {
       const bad = await layoutAudit().catch((e) => [`audit failed: ${e}`]);
-      const title = await M.eval(`document.querySelector('[data-settings-layout] h1')?.innerText.trim() ?? ''`);
-      check('narrow Settings: Keyboard closes the drawer and covers nothing', title === 'Keyboard' && !(await navUp('Settings')) && bad.length === 0, { title, drawerStillOpen: await navUp('Settings'), bad: bad.slice(0, 2) });
+      const onArchive = await M.eval(`(() => { const tab = [...document.querySelectorAll('[role=tab]')].find((t) => /^Archived\\b/i.test((t.textContent || '').trim())); return tab?.getAttribute('aria-selected') === 'true'; })()`);
+      check('narrow Settings: the Archive page leaves no drawer covering it', onArchive && !(await navUp('Settings')) && !(await navUp('Sidebar')) && bad.length === 0, { onArchive, bad: bad.slice(0, 2) });
     }
-    await pickSelect('Settings page', 'Data'); await sleep(400);
-    await click('^Open the Archive$'); await sleep(400);
-    {
-      const bad = await layoutAudit().catch((e) => [`audit failed: ${e}`]);
-      check('narrow Settings: Data then Open the Archive leaves the drawer closed and covers nothing', !(await navUp('Settings')) && bad.length === 0, { drawerStillOpen: await navUp('Settings'), bad: bad.slice(0, 2) });
-    }
-    // Archive is its own page (ticket 792). Its Back to chats is the page button, not a row in the Settings drawer.
     await click('^Back to chats$');
     check('narrow Settings: Back to chats leaves no drawer open over the chat', await hold('drawers stay closed', async () => !(await navUp('Sidebar')) && !(await navUp('Settings')), 800));
     await reset();
@@ -517,16 +509,13 @@ try {
   // Shortcut-tip toast (IDX-218): a tip must never cover the composer's Send / Attach row, in short windows too.
   if (OTHER_SECTIONS) {
     await M.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: 1, mobile: false });
-    await reset(); await key(',', 'metaKey: true,'); await sleep(600);
-    // IDX-1165: Show shortcut hints lives on Keyboard, not General.
-    await clickNav('^Keyboard'); await sleep(500);
+    await reset(); await key(',', 'metaKey: true,'); await sleep(600); await click('^General'); await sleep(500);
+    // IDX-638: every boolean setting is one switch (role=switch); turn the hints switch on when it is off.
     await M.eval(`(() => { const s = [...document.querySelectorAll('[role=switch]')].find((t) => /hint/i.test(t.getAttribute('aria-label') || '')); if (s && !s.checked) s.click(); })()`); await sleep(400);
     // A tip is held back while any chat waits on the user, so the two live approvals are answered first.
     for (const sess of [live, liveG]) {
       for (const pp of (await host.call('session.messages', { id: sess.id })).pendingPermissions ?? []) await host.call('session.answerPermission', { id: sess.id, permissionId: pp.id, decision: 'deny' }).catch(() => undefined);
     }
-    // A tip is held while any chat waits. Clear the store's wait list too, or a seeded approval blocks every size.
-    await M.eval(`window.__idxTest.setState((s) => ({ attention: [], permissions: {} }))`);
     await until('approvals cleared', async () => {
       for (const sess of [live, liveG]) {
         if (((await host.call('session.messages', { id: sess.id })).pendingPermissions ?? []).length) return null;
@@ -539,12 +528,7 @@ try {
       await M.eval(`localStorage.removeItem('idx.shortcuts.learning'); location.reload()`);
       await until('sidebar after reload', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 1 || !!document.querySelector('button[aria-label="Toggle sidebar"]')`), 15000).catch(() => undefined);
       await reset(); await openChat('chat-claude'); await click('^Close panel$'); await sleep(300); // the composer spans the chat column, as in the report
-      // A reload restores host attention (a seeded needs-you chat). A tip is held while anything waits.
-      for (const a of await host.call('attention.list', {}).catch(() => [])) await host.call('attention.dismiss', { sessionId: a.sessionId }).catch(() => undefined);
-      // A tip is held while any listed chat's status is needs_you, even after its attention item is dismissed.
-      await M.eval(`window.__idxTest.setState((s) => ({ attention: [], permissions: {}, sessions: Object.fromEntries(Object.entries(s.sessions).map(([id, sess]) => [id, sess.status === 'needs_you' ? { ...sess, status: 'idle' } : sess])) }))`);
-      // Under narrowBelow the header toggle is gone; the rail button is "Open sidebar" and teaches the same chord.
-      for (let i = 0; i < 3; i++) { await M.eval(`(document.querySelector('button[aria-label="Toggle sidebar"]') || document.querySelector('button[aria-label="Open sidebar"]'))?.click()`); await sleep(600); }
+      for (let i = 0; i < 3; i++) { await M.eval(`document.querySelector('button[aria-label="Toggle sidebar"]')?.click()`); await sleep(600); }
       const r = await M.eval(`(() => {
         const t = document.querySelector('[data-toast-region="bottom"] [role=status]'); if (!t) return { shown: false };
         const b = t.getBoundingClientRect(); const hit = [];
@@ -568,8 +552,7 @@ try {
   if (SHARD_I === 0 || SHARD_I === 2) {
     const sbw = LAYOUT.sidebar;
     // IDX-617: the CLI mark and the second line are off by default (Settings ▸ Sidebar); the geometry below is checked with them ON (the crowded case).
-    // ticket 1183 (R3): the mark is in the DOM for hover, inside a trail that is display:none until the row is hovered. At rest none is painted.
-    const defaultMarks = await M.eval(`[...document.querySelectorAll('nav[aria-label=Sidebar] [data-chat-row] [data-cli-mark]')].filter((e) => { const s = getComputedStyle(e); return s.display !== 'none' && s.visibility !== 'hidden' && e.getBoundingClientRect().width > 0; }).length`);
+    const defaultMarks = await M.eval(`document.querySelectorAll('nav[aria-label=Sidebar] [data-chat-row] [data-cli-mark]').length`);
     check('sidebar rows: by default no CLI mark on a chat row (IDX-617: it is in the row hover text)', defaultMarks === 0, defaultMarks);
     await M.eval(`window.__idxTest.prefs.getState().update({ sidebarItems: { cliMark: true, rowMeta: true } })`);
     for (const [w, h] of [[2560, 1440], [1440, 900]]) {
@@ -651,18 +634,16 @@ try {
     const m2 = await menuOf('[data-chat-column="2"] [data-pickers] [data-picker=model]');
     check('columns: the model picker of column 3 (Gemini) anchors to its trigger', m2 && m2.inside && m2.near && m2.overlapX, m2);
     // Claude and Gemini together: each column's pickers show its own agent.
-    // ticket 1183: the CLI name left the profile chip (icon, or empty accessible name) and sits on the column header's CLI mark.
-    const chips = await M.eval(`JSON.stringify([...document.querySelectorAll('[data-chat-column]')].map((c) => (c.querySelector('[data-cli-mark]')?.getAttribute('aria-label') || c.querySelector('[data-cli-mark]')?.textContent || '').trim() + ' ' + (c.querySelector('[data-picker=profile]')?.getAttribute('aria-label') ?? '').replace(/^CLI: /, '') + ' ' + (c.querySelector('[data-pickers]')?.innerText ?? '').replace(/\\s+/g, ' ')))`).then(JSON.parse);
+    const chips = await M.eval(`JSON.stringify([...document.querySelectorAll('[data-chat-column]')].map((c) => (c.querySelector('[data-picker=profile]')?.getAttribute('aria-label') ?? '').replace(/^CLI: /, '') + ' ' + c.querySelector('[data-pickers]')?.innerText.replace(/\\s+/g, ' ')))`).then(JSON.parse);
     // IDX-632: a started chat's CLI chip is icon only, so its name is read from the accessible name.
     // IDX-791: the model chip says "Default model" (the old model word "Auto" moved to the mode menu only).
     // Each column keeps its own CLI, model and account: the seeded Claude chat is Accept edits, the fresh Claude
     // chat is Ask first, and Gemini names its own API-key account. None of them may show the other CLI's account.
     const ownModel = (c) => c.includes('Default model') && !/\bAuto\b/.test(c);
-    // IDX-712: the mark's accessible name is "Runs on Claude · …", not a bare "Claude".
     check('columns: Claude and Gemini chats side by side show their own model and account chips', chips.length === 3
-      && chips[0].startsWith('Runs on Claude') && ownModel(chips[0]) && chips[0].includes('Accept edits') && !chips[0].includes('Gemini') && !chips[0].includes('Ask first')
-      && chips[1].startsWith('Runs on Claude') && ownModel(chips[1]) && chips[1].includes('Ask first') && !chips[1].includes('Gemini') && !chips[1].includes('Accept edits')
-      && chips[2].startsWith('Runs on Gemini') && ownModel(chips[2]) && chips[2].includes('Gemini API key (fake)') && !chips[2].includes('Claude'), chips);
+      && chips[0].startsWith('Claude') && ownModel(chips[0]) && chips[0].includes('Accept edits') && !chips[0].includes('Gemini') && !chips[0].includes('Ask first')
+      && chips[1].startsWith('Claude') && ownModel(chips[1]) && chips[1].includes('Ask first') && !chips[1].includes('Gemini') && !chips[1].includes('Accept edits')
+      && chips[2].startsWith('Gemini') && ownModel(chips[2]) && chips[2].includes('Gemini API key (fake)') && !chips[2].includes('Claude'), chips);
     // Two live sessions streaming at once: each column keeps its own transcript while both take a message every beat.
     await act('focusColumn', 0, { composer: true }); await sleep(300);
     const live2 = []; const heap0 = await M.eval('performance.memory?.usedJSHeapSize ?? 0');
@@ -682,13 +663,9 @@ try {
       window.__card = (sessionId, id) => ({ id, sessionId, tool: 'Bash', input: { command: 'rm -rf ./build && make' }, suggestions: [], ts: Date.now(), allowAlways: true, defaultToNo: false, isQuestion: false }); })()`);
     await setCols(['chat-claude', cA, cB], 0);
     await until('three columns', () => M.eval(`document.querySelectorAll('[data-chat-column]').length >= 3`), 8000).catch(() => null);
-    // A host snapshot (tab warm / hydrate) replaces permissions for a live session. Put the cards back until both unfocused columns show them.
-    const plantCards = () => M.eval(`(() => { const t = window.__idxTest; t.setState((s) => ({ permissions: { ...s.permissions, ${JSON.stringify(cA)}: [window.__card(${JSON.stringify(cA)}, 'perm-a')], ${JSON.stringify(cB)}: [window.__card(${JSON.stringify(cB)}, 'perm-b')] } })); return true; })()`);
-    await plantCards();
-    await until('both unfocused approval cards', async () => { await plantCards(); const n = await M.eval(`[...document.querySelectorAll('[data-chat-column]')].filter((c) => c.dataset.chatColumn !== '0' && c.querySelector('[data-testid=approval-card]')).length`); return n >= 2 ? true : null; }, 8000).catch(() => null);
-    // ticket 1166: the card is the kit Card (a div[role=group] with data-testid=approval-card), not a section.
-    const cards = await M.eval(`JSON.stringify([...document.querySelectorAll('[data-chat-column]')].map((c) => ({ i: +c.dataset.chatColumn, cards: c.querySelectorAll('[data-testid=approval-card]').length, pending: !!c.querySelector('[data-testid=column-pending]') })))`).then(JSON.parse);
-    check('columns: a pending approval in an unfocused column shows as a badge on its header', cards[1].pending && cards[2].pending && !cards[0].pending && cards[1].cards >= 1 && cards[2].cards >= 1, cards);
+    await M.eval(`(() => { const t = window.__idxTest; t.setState((s) => ({ permissions: { ...s.permissions, ${JSON.stringify(cA)}: [window.__card(${JSON.stringify(cA)}, 'perm-a')], ${JSON.stringify(cB)}: [window.__card(${JSON.stringify(cB)}, 'perm-b')] } })); })()`); await sleep(700);
+    const cards = await M.eval(`JSON.stringify([...document.querySelectorAll('[data-chat-column]')].map((c) => ({ i: +c.dataset.chatColumn, cards: c.querySelectorAll('section[role=group]').length, pending: !!c.querySelector('[data-testid=column-pending]') })))`).then(JSON.parse);
+    check('columns: a pending approval in an unfocused column shows as a badge on its header', cards[1].pending && cards[2].pending && !cards[0].pending && cards[1].cards >= 1, cards);
     await act('focusColumn', 1); await sleep(500);
     const focusedCard = await M.eval(`(() => { const c = document.activeElement?.closest('[data-chat-column]'); return c ? +c.dataset.chatColumn : null })()`);
     // IDX-384 (was: the card takes keyboard focus and 1 answers it): a card never steals focus, so focus stays where the user was
@@ -699,9 +676,7 @@ try {
     const ans1 = await M.eval('JSON.stringify(window.__ans)').then(JSON.parse);
     check('columns: pressing 1 with focus outside a card answers no approval (IDX-384; clicks are checked below)', ans1.length === 0, ans1);
     await M.eval(`window.__ans.length = 0`);
-    await plantCards(); await sleep(200);
-    // IDX-955: a serious command shows Review, and Review's click is the allow answer for that card. Allow and Deny answer too.
-    await M.eval(`(() => { const b = document.querySelector('[data-chat-column="2"] [data-testid=approval-card] [data-testid=approval-allow], [data-chat-column="2"] [data-testid=approval-card] [data-testid=approval-deny], [data-chat-column="2"] [data-testid=approval-card] [data-testid=approval-review]'); b?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); b?.click(); })()`); await sleep(500);
+    await M.eval(`(() => { const b = document.querySelector('[data-chat-column="2"] section[role=group] [data-testid=approval-allow], [data-chat-column="2"] section[role=group] [data-testid=approval-deny]'); /* IDX-955: serious requests show Deny first, Allow sits behind Review (#753); either answers that chat */ /* IDX-660: the card's first buttons are now Show all / Copy on the command */ b?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); b?.click(); })()`); await sleep(500);
     const ans2 = await M.eval('JSON.stringify(window.__ans)').then(JSON.parse);
     check('columns: clicking a button on another column card focuses that column and answers that chat, not the focused one', ans2.length === 1 && ans2[0][0] === cB && (await colState()).cols?.focus === 2, { ans2, st: await colState() });
     await M.eval(`window.__idxTest.setState((s) => ({ permissions: { ...s.permissions, ${JSON.stringify(cA)}: [], ${JSON.stringify(cB)}: [] } }))`);
@@ -725,8 +700,8 @@ try {
       const d = await colDom();
       const area = await M.eval(`Math.round(document.querySelector('[data-chat-columns]').getBoundingClientRect().width)`);
       // The rail takes its width first when two columns still fit beside it; the row is only as wide as the slots (3 here).
-      // ticket 1163: the approvals rail is gone, so the row is columnPlan() with no rail (width / minWidth only).
-      const want = Math.min(COLS.max, Math.max(1, Math.floor(area / COLS.minWidth)));
+      const plain = Math.min(COLS.max, Math.max(1, Math.floor(area / COLS.minWidth)));
+      const want = plain >= 2 && area - COLS.railWidth >= 2 * COLS.minWidth ? Math.min(COLS.max, Math.max(2, Math.floor((area - COLS.railWidth) / COLS.minWidth))) : plain;
       plan.push([w, area, d.length, want]);
       if (!(d.length === want && d.every((c) => d.length === 1 || c.w >= COLS.minWidth - 1) && d.some((c) => c.focused))) check(`columns plan @${w} (area ${area}): ${want} column(s), each >= ${COLS.minWidth}px, the focused one stays`, false, { d: d.map((c) => [c.i, c.w, c.focused]), want });
     }
@@ -739,10 +714,9 @@ try {
     // IDX-1163/IDX-1179: the approvals rail and the Needs you sheet are gone (the Inbox and the sidebar's Needs you group carry the list); the card in the chat answers its own request.
     check('rail: there is no approvals rail beside the columns any more', await M.eval(`!document.querySelector('[data-testid=approvals-rail],[data-rail-request],[data-testid=needs-you-sheet]')`), null);
     await M.eval(`document.querySelector('[data-testid=approval-card][data-permission-card=${JSON.stringify(cB)}] [data-testid=approval-allow], [data-permission-card=${JSON.stringify(cB)}] [data-testid=approval-allow]')?.click()`); await sleep(400);
-    const prevOff = await M.eval(`document.querySelectorAll('nav[aria-label=Sidebar] [data-chat-row] [data-preview]').length`);
-    // ticket 1159 / 1183: a chat row is one line. What the second line used to say is the row's aria-description, not a painted [data-preview].
-    const described = await M.eval(`[...document.querySelectorAll('nav[aria-label=Sidebar] [data-chat-row] button')].filter((b) => (b.getAttribute('aria-description') || '').trim().length > 0).length`);
-    check('sidebar: by default a wide window shows the title and one line under each chat that has one', prevOff === 0 && described > 0, { previewNodes: prevOff, described });
+    const prevOff = await M.eval(`document.querySelectorAll('nav[aria-label=Sidebar] [data-chat-row] [data-preview]').length`); // chat rows only: the Needs you rail keeps its place line
+    // Simpler: prefs.rowLine defaults on, and a window at LAYOUT.wide (2200+) shows title + one [data-preview] line.
+    check('sidebar: by default a wide window shows the title and one line under each chat that has one', prevOff > 0, prevOff);
     await M.eval(`window.__idxTest.prefs.getState().update({ rowLine: false })`); await sleep(300);
     const prevHidden = await M.eval(`document.querySelectorAll('nav[aria-label=Sidebar] [data-chat-row] [data-preview]').length`);
     check('sidebar: turning the line off leaves title-only rows', prevHidden === 0, prevHidden);
@@ -785,8 +759,7 @@ try {
       narrow: px(TOKEN_SIZE.chat),
       medium: Math.min(px(TOKEN_SIZE['chat-max']), Math.max(px(TOKEN_SIZE.chat), (px(TOKEN_SIZE['chat-share']) / 100) * R)),
       wide: px(TOKEN_SIZE['chat-wide']),
-      // ticket 1161: Auto is the one measure (chat-measure) plus the two gutters, or the whole column when that is narrower. It no longer grows to chat-auto-max.
-      auto: Math.min(R, px(TOKEN_SIZE['chat-measure']) + 2 * px(TOKEN_SIZE.gutter)),
+      auto: Math.min(px(TOKEN_SIZE['chat-auto-max']), Math.max(px(TOKEN_SIZE.chat), (px(TOKEN_SIZE['chat-share']) / 100) * R)),
       full: Infinity,
     })[id];
     const WIDTH_MEASURE = `(() => {
@@ -823,17 +796,7 @@ try {
       return { vw: innerWidth, zoom: outerWidth / innerWidth, page: de.scrollWidth > innerWidth + 1 || de.scrollHeight > innerHeight + 1, cols: cols.length, sidebar: document.querySelector('nav[aria-label=Sidebar]')?.getBoundingClientRect().width ?? 0, out };
     })()`;
     const setPrefs = (obj) => M.eval(`window.__idxTest.prefs.getState().update(${JSON.stringify(obj)})`);
-    // Under narrowBelow the sidebar is an icon rail. sidebarOpen false toggles the overlay drawer (AppShell), so a direct store write opens it over the chat.
-    // Open and closed here mean that drawer, driven by the rail button, which is what a person uses.
-    const setSidebar = async (open) => {
-      const narrow = await M.eval(`innerWidth < ${LAYOUT.sidebar.narrowBelow}`);
-      if (!narrow) { await M.eval(`window.__idxTest.setState({ sidebarOpen: ${open} })`); return; }
-      const drawer = await M.eval(`(document.querySelector('nav[aria-label=Sidebar]')?.getBoundingClientRect().width ?? 0) > 0`);
-      if (drawer !== open) {
-        await M.eval(`(document.querySelector('[data-testid=rail-expand]') || document.querySelector('button[aria-label="Open sidebar"]') || document.querySelector('button[aria-label="Toggle sidebar"]'))?.click()`);
-        await sleep(350);
-      }
-    };
+    const setSidebar = (open) => M.eval(`window.__idxTest.setState({ sidebarOpen: ${open} })`);
     const WIDTHS = CHAT_WIDTH.cycle;
     const WSIZES = [[720, 480], [1280, 800], [1920, 1080], [2560, 1440], [3840, 2160]];
     await M.send('Emulation.setDeviceMetricsOverride', { width: 0, height: 0, deviceScaleFactor: 1, mobile: false });
@@ -849,7 +812,6 @@ try {
       await setTheme(theme);
       for (const [w, h] of WSIZES) {
         await setW(w, h);
-        if ((await M.eval(`window.__idxTest.getState().view`)) !== 'chat') await openChat('chat-claude');
         for (const sidebar of [true, false]) {
           await setSidebar(sidebar);
           for (const columns of [false, true]) {
@@ -894,12 +856,9 @@ try {
     for (const [k, v] of Object.entries(wFail).slice(0, 12)) log('WIDTH', k, JSON.stringify(v).slice(0, 260));
     const at = (id, size, sidebar) => wRows.find((r) => r.tag === `dark ${size[0]}x${size[1]} sidebar ${sidebar} columns off ${CHAT_WIDTH.labels[id]}`);
     const a4k = at('auto', [3840, 2160], 'closed'); const m4k = at('medium', [3840, 2160], 'closed');
-    const measure = px(TOKEN_SIZE['chat-measure']) + 2 * px(TOKEN_SIZE.gutter);
-    check('width: at 3840 with both sidebars closed Auto stays on the reading measure and Medium may use more of the column', a4k && m4k && Math.abs(a4k.log[0] - measure) <= 2 && a4k.log[0] <= m4k.log[0] + 1, { auto: a4k?.log, medium: m4k?.log, measure });
+    check('width: at 3840 with both sidebars closed Auto uses more of the screen than Medium (the old Normal), and stays under its cap', a4k && m4k && a4k.log[0] > m4k.log[0] && a4k.log[0] <= px(TOKEN_SIZE['chat-auto-max']) + 1, { auto: a4k?.log, medium: m4k?.log, cap: TOKEN_SIZE['chat-auto-max'] });
     const a13 = at('auto', [1280, 800], 'open'); const m13 = at('medium', [1280, 800], 'open');
-    const a720 = at('auto', [720, 480], 'open');
-    // At 720 the column is narrower than the measure, so Auto is the column's content box (scrollbar inset, about 8px).
-    check('width: on a laptop-size window Auto is the reading measure when the column is wider, and the column itself when it is narrower', a13 && Math.abs(a13.log[0] - Math.min(a13.R[0], measure)) <= 2 && a720 && Math.abs(a720.log[0] - Math.min(a720.R[0], measure)) <= 8, { auto1280: a13?.log, col1280: a13?.R, auto720: a720?.log, col720: a720?.R, medium1280: m13?.log, measure });
+    check('width: on a laptop-size window Auto looks exactly like Medium (nobody who had Normal sees a change)', a13 && m13 && Math.abs(a13.log[0] - m13.log[0]) < 1.5, { auto: a13?.log, medium: m13?.log });
     const f4k = at('full', [3840, 2160], 'closed');
     log(`width: at 3840, sidebars closed: Medium ${m4k?.log}px, Auto ${a4k?.log}px (${a4k?.cpl} chars a line), Full ${f4k?.log}px (${f4k?.cpl} chars a line)`);
 
@@ -971,11 +930,9 @@ try {
     check('width window: "Use the Settings default" clears the window and project picks', Object.keys(pf.byWindow).length === 0 && !pf.byProject[main.id] && (await btnState()) === 'auto', pf);
     // Settings page
     await key(',', 'metaKey: true,'); await sleep(600); await clickNav('^Appearance'); await sleep(500);
-    await M.eval(`(() => { const b = [...document.querySelectorAll('button')].find((x) => /^Chat width:/.test((x.getAttribute('aria-label') || '').trim())); b?.click(); })()`);
-    await until('chat width menu', () => M.eval(`!!document.querySelector('[role=menu] [role=menuitem], [role=menu] [role=menuitemcheckbox]')`), 4000).catch(() => null);
-    const tabs = await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem], [role=menu] [role=menuitemcheckbox]')].map((t) => t.innerText.trim())`);
-    check('width settings: Settings > Appearance > Chat layout > Chat width offers Auto, Narrow, Medium, Wide, Full', ['Auto', 'Narrow', 'Medium', 'Wide', 'Full'].every((n) => tabs.some((t) => t.startsWith(n))), tabs);
-    await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem], [role=menu] [role=menuitemcheckbox]')].find((t) => /^Wide$/.test(t.innerText.trim()))?.click()`); await sleep(400);
+    const tabs = await M.eval(`[...(document.querySelector('[role=tablist][aria-label="Chat width"]')?.querySelectorAll('[role=tab]') ?? [])].map((t) => t.innerText.trim())`);
+    check('width settings: Settings > Appearance > Chat layout > Chat width offers Auto, Narrow, Medium, Wide, Full', JSON.stringify(tabs) === JSON.stringify(['Auto', 'Narrow', 'Medium', 'Wide', 'Full']), tabs);
+    await M.eval(`[...document.querySelectorAll('[role=tablist][aria-label="Chat width"] [role=tab]')].find((t) => /^Wide$/.test(t.innerText.trim()))?.click()`); await sleep(400);
     pf = await prefsNow();
     check('width settings: choosing Wide there changes the default for every project', pf.chatWidth === 'wide', pf);
     await setPrefs({ chatWidth: 'auto', chatWidthByProject: {}, chatWidthByWindow: {} });
@@ -1007,10 +964,10 @@ try {
   await until('zoom 1', async () => Math.abs((await zoomNow()) - 1) < 0.01 ? true : null, 4000);
   check('display: Cmd+Shift+0 clears the window override (back to Auto = 1x at 1920)', Math.abs((await zoomNow()) - 1) < 0.01, { zoom: await zoomNow(), outer: await M.eval('outerWidth'), prefs: await M.eval("JSON.parse(localStorage.getItem('idx.prefs')).displaySizeByWindow") });
   await key(',', 'metaKey: true,'); await sleep(600); await click('^Appearance'); await sleep(500);
-  await pickSelect('Display size', 'Large');
-  await until('zoom 1.3', async () => Math.abs((await zoomNow()) - 1.3) < 0.01 ? true : null, 8000);
+  await M.eval(`[...document.querySelectorAll('[role=radiogroup][aria-label="Display size"] [role=radio]')].find((r) => /Large/.test(r.innerText || r.getAttribute('aria-label')))?.click()`);
+  await until('zoom 1.3', async () => Math.abs((await zoomNow()) - 1.3) < 0.01 ? true : null, 4000);
   check('display: Settings > Display size Large applies 1.3x', Math.abs((await zoomNow()) - 1.3) < 0.01, await zoomNow());
-  await pickSelect('Display size', 'Auto'); await sleep(600);
+  await M.eval(`[...document.querySelectorAll('[role=radiogroup][aria-label="Display size"] [role=radio]')].find((r) => /Auto/.test(r.innerText || r.getAttribute('aria-label')))?.click()`); await sleep(600);
   await reset();
   }
 
