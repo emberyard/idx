@@ -184,13 +184,23 @@ try {
 
   // ---------- 4. one real blocker = one amber place ----------
   const ask = before[2];
-  await T(C, `const st = s.getState(); const ask = ${JSON.stringify(ask)}; s.setState({ sessions: { ...st.sessions, [ask]: { ...st.sessions[ask], status: 'needs_you' } }, attention: [...st.attention.filter((a) => a.sessionId !== ask), { id: 'live-ask', sessionId: ask, projectId: ${JSON.stringify(ids[0])}, kind: 'permission', since: Date.now() - 300000, summary: 'Run the tests?' }], permissions: { ...st.permissions, [ask]: [{ id: 'live-ask', sessionId: ask, tool: 'Bash', ts: Date.now() - 300000, status: 'pending' }] } }); return 1`);
-  await until('needs-you mark', () => C.eval(`(() => { const g = document.querySelector('nav[aria-label=Sidebar] [data-chat-row="${ask}"] [data-glyph], nav[aria-label=Sidebar] [data-needs-row="${ask}"] [data-glyph]')?.getAttribute('data-glyph'); return g && !['idle', 'done', 'unread', 'working'].includes(g) ? g : null; })()`), 8000);
+  await T(C, `const st = s.getState(); s.setState({ sessions: { ...st.sessions, ${JSON.stringify(ask)}: { ...st.sessions[${JSON.stringify(ask)}], status: 'needs_you' } }, attention: [{ sessionId: ${JSON.stringify(ask)}, projectId: ${JSON.stringify(ids[0])}, kind: 'permission', since: Date.now() - 300000, summary: 'Run the tests?' }] }); return 1`);
+  // The glyph follows the store. After a heavy suite the row can sit off the painted list for a moment; scroll it in and wait on the glyph, not a fixed sleep.
+  await until('needs-you mark', () => C.eval(`(() => {
+    const row = document.querySelector('nav[aria-label=Sidebar] [data-needs-row="${ask}"]');
+    row?.scrollIntoView({ block: 'nearest' });
+    const g = row?.querySelector('[data-glyph]')?.getAttribute('data-glyph');
+    return g && !['idle', 'done', 'unread', 'working'].includes(g) ? g : null;
+  })()`), 20000).catch(async (e) => {
+    const dbg = await C.eval(`(() => { const nav = document.querySelector('nav[aria-label=Sidebar]'); const st = window.__idxTest.getState(); const s = st.sessions[${JSON.stringify(ask)}]; return JSON.stringify({ status: s?.status, attn: (st.attention ?? []).filter((a) => a.sessionId === ${JSON.stringify(ask)}).length, rows: !!nav?.querySelector('[data-chat-row="${ask}"]'), needs: !!nav?.querySelector('[data-needs-row="${ask}"]'), glyphs: [...(nav?.querySelectorAll('[data-glyph]') ?? [])].slice(0, 8).map((g) => g.getAttribute('data-glyph')) }); })()`);
+    throw new Error(`${e.message} ${dbg}`);
+  });
   const b = await C.eval(AMBER);
-  // The one loud place is the Needs you row. The chat row does not wear a second glyph, tag, or rail.
-  const marks = await C.eval(`(() => ({ row: document.querySelector('nav[aria-label=Sidebar] [data-chat-row="${ask}"] [data-glyph]')?.getAttribute('data-glyph') ?? null, needs: document.querySelector('nav[aria-label=Sidebar] [data-needs-row="${ask}"] [data-glyph]')?.getAttribute('data-glyph') ?? null }))()`);
-  check('4 one approval is the Needs you row only (no second glyph on the chat row, no tag or rail, no Watch line)', b.needsYou === 1 && b.turnTags === 0 && b.rails === 0 && b.watch === 0 && !marks.row && !!marks.needs && !['idle', 'done', 'unread', 'working'].includes(marks.needs), { ...b, marks });
-  await T(C, `const st = s.getState(); const ask = ${JSON.stringify(ask)}; s.setState({ attention: st.attention.filter((a) => a.sessionId !== ask), permissions: { ...st.permissions, [ask]: [] }, sessions: { ...st.sessions, [ask]: { ...st.sessions[ask], status: 'done' } } }); return 1`);
+  // IDX-1183: a blocked chat is listed once, in the Needs you group, with one mark. It is not also a chat row (no second inbox), and it grows no tag, rail or Watch line.
+  const dot = await C.eval(`document.querySelector('nav[aria-label=Sidebar] [data-needs-row="${ask}"] [data-glyph]')?.getAttribute('data-glyph') ?? null`);
+  const listedOnce = await C.eval(`document.querySelectorAll('nav[aria-label=Sidebar] [data-needs-row="${ask}"]').length === 1 && document.querySelector('nav[aria-label=Sidebar] [data-chat-row="${ask}"]') === null`);
+  check('4 one approval is loud in the Needs you group only (its dot, not also a chat row, no tag or rail); no Watch line', listedOnce && b.turnTags === 0 && b.rails === 0 && b.watch === 0 && !!dot && !['idle', 'done', 'unread', 'working'].includes(dot), { ...b, dot, listedOnce });
+  await T(C, `const st = s.getState(); s.setState({ attention: [], sessions: { ...st.sessions, ${JSON.stringify(ask)}: { ...st.sessions[${JSON.stringify(ask)}], status: 'done' } } }); return 1`);
   await sleep(800);
 
   // ---------- 5. bulk park ----------
