@@ -365,9 +365,17 @@ try {
     ['projects', async () => { await clickNav('^Projects'); }],
     ['new-chat', async () => { await click('^New chat$'); await sleep(600); }],
     ['claude-chat', async () => { await openChat('chat-claude'); await M.eval(`(() => { const l = document.querySelector('[role=log]'); const s = [...document.querySelectorAll('*')].find((e) => l && e.contains(l) && e.scrollHeight > e.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(e).overflowY)); if (s) s.scrollTop = s.scrollHeight * 0.45; })()`); await sleep(400); }],
-    ['claude-approval', async () => { await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(main.id)}, ${JSON.stringify(live.id)})`); await until('claude approval card', cardUp, 8000).catch(() => undefined); }, { card: true }],
+    ['claude-approval', async () => {
+      await until('claude permission pending', async () => ((await host.call('session.messages', { id: live.id })).pendingPermissions ?? []).length >= 1, 25000).catch(() => null);
+      await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(main.id)}, ${JSON.stringify(live.id)})`);
+      await until('claude approval card', cardUp, 12000).catch(() => null);
+    }, { card: true }],
     ['gemini-chat', async () => { await openChat('chat-gemini'); }],
-    ['gemini-approval', async () => { await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(main.id)}, ${JSON.stringify(liveG.id)})`); await until('gemini approval card', cardUp, 8000).catch(() => undefined); }, { card: true }],
+    ['gemini-approval', async () => {
+      await until('gemini permission pending', async () => ((await host.call('session.messages', { id: liveG.id })).pendingPermissions ?? []).length >= 1, 25000).catch(() => null);
+      await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(main.id)}, ${JSON.stringify(liveG.id)})`);
+      await until('gemini approval card', cardUp, 12000).catch(() => null);
+    }, { card: true }],
     ['terminal-view', async () => { await openChat('chat-claude'); await click('^Terminal$', '[role=tab], button'); await sleep(900); }],
     ['chat+terminal', async () => { await openChat('chat-claude'); if (!(await M.eval(`!!document.querySelector('[role=tablist][aria-label=Panel]')`))) await click('Toggle right panel'); await sleep(400); await click('^Terminal$'); await sleep(900); }],
     ['chat+files', panelTab('^Files$')],

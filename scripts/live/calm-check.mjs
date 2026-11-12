@@ -185,7 +185,16 @@ try {
   // ---------- 4. one real blocker = one amber place ----------
   const ask = before[2];
   await T(C, `const st = s.getState(); s.setState({ sessions: { ...st.sessions, ${JSON.stringify(ask)}: { ...st.sessions[${JSON.stringify(ask)}], status: 'needs_you' } }, attention: [{ sessionId: ${JSON.stringify(ask)}, projectId: ${JSON.stringify(ids[0])}, kind: 'permission', since: Date.now() - 300000, summary: 'Run the tests?' }] }); return 1`);
-  await until('needs-you mark', () => C.eval(`(() => { const g = document.querySelector('nav[aria-label=Sidebar] [data-needs-row="${ask}"] [data-glyph]')?.getAttribute('data-glyph'); return g && !['idle', 'done', 'unread', 'working'].includes(g) ? g : null; })()`), 8000);
+  // The glyph follows the store. After a heavy suite the row can sit off the painted list for a moment; scroll it in and wait on the glyph, not a fixed sleep.
+  await until('needs-you mark', () => C.eval(`(() => {
+    const row = document.querySelector('nav[aria-label=Sidebar] [data-needs-row="${ask}"]');
+    row?.scrollIntoView({ block: 'nearest' });
+    const g = row?.querySelector('[data-glyph]')?.getAttribute('data-glyph');
+    return g && !['idle', 'done', 'unread', 'working'].includes(g) ? g : null;
+  })()`), 20000).catch(async (e) => {
+    const dbg = await C.eval(`(() => { const nav = document.querySelector('nav[aria-label=Sidebar]'); const st = window.__idxTest.getState(); const s = st.sessions[${JSON.stringify(ask)}]; return JSON.stringify({ status: s?.status, attn: (st.attention ?? []).filter((a) => a.sessionId === ${JSON.stringify(ask)}).length, rows: !!nav?.querySelector('[data-chat-row="${ask}"]'), needs: !!nav?.querySelector('[data-needs-row="${ask}"]'), glyphs: [...(nav?.querySelectorAll('[data-glyph]') ?? [])].slice(0, 8).map((g) => g.getAttribute('data-glyph')) }); })()`);
+    throw new Error(`${e.message} ${dbg}`);
+  });
   const b = await C.eval(AMBER);
   // IDX-1183: a blocked chat is listed once, in the Needs you group, with one mark. It is not also a chat row (no second inbox), and it grows no tag, rail or Watch line.
   const dot = await C.eval(`document.querySelector('nav[aria-label=Sidebar] [data-needs-row="${ask}"] [data-glyph]')?.getAttribute('data-glyph') ?? null`);

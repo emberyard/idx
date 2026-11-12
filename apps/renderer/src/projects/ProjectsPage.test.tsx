@@ -47,6 +47,7 @@ describe('Projects page (ticket 1165)', () => {
     expect(screen.queryByRole('tab', { name: /Chats with no project|Found folders/ })).toBeNull();
     expect(screen.queryByText('Recent chats')).toBeNull(); // the aside repeated the sidebar and the Inbox
     expect(rowsOf().map((r) => r.getAttribute('data-projects-row'))).toEqual(['p1', 'p2', 'p3']);
+    expect(document.querySelector('[data-testid=projects-col-needs]')?.className).toContain('overflow-hidden');
     expect(screen.getByTestId('projects-no-project-row')).toHaveTextContent('No project · 6 chats');
     expect(screen.getByRole('table', { name: 'Projects' })).toBeInTheDocument();
   });

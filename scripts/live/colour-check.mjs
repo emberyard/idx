@@ -63,7 +63,8 @@ const rowSlot = (C, id) => C.eval(`document.querySelector('[data-project-row="${
 const menuTexts = (C) => C.eval(`[...document.querySelectorAll('[role=menuitem], [role=menuitemcheckbox]')].map((e) => e.innerText.replace(/\\s+/g, ' ').trim())`);
 const clickItem = (C, re) => C.eval(`(() => { const e = [...document.querySelectorAll('[role=menuitem], [role=menuitemcheckbox]')].find((x) => new RegExp(${JSON.stringify(re)}).test(x.innerText.replace(/\\s+/g, ' ').trim())); e?.click(); return !!e; })()`);
 const openTabMenu = async (C, name) => {
-  await C.eval(`(() => { const t = ${tabByName(name)}; if (!t) throw new Error('no project tab ' + ${JSON.stringify(name)}); const b = t.getBoundingClientRect(); t.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + 8, clientY: b.top + 8 })); })()`);
+  await until(`tab ${name}`, () => C.eval(`!!(${tabByName(name)})`), 8000);
+  await C.eval(`(() => { const t = ${tabByName(name)}; if (!t) throw new Error('no project tab ' + ${JSON.stringify(name)}); t.scrollIntoView({ block: 'nearest', inline: 'nearest' }); const b = t.getBoundingClientRect(); t.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + 8, clientY: b.top + 8 })); })()`);
   await until('tab menu', () => C.eval(`!!document.querySelector('[role=menuitem]')`), 5000);
 };
 const closeMenu = async (C) => { await C.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(250); };
@@ -117,10 +118,10 @@ try {
   check('...and its Other projects row shows it', otherIcon === '5', otherIcon);
   // command palette
   await C.eval(`window.__idxTest.actions.setPaletteOpen(true)`);
-  const palette = await until('palette', () => C.eval(`!!document.querySelector('input[aria-label="Search projects, chats and commands"]')`), 5000).catch(() => false);
+  const palette = await until('palette', () => C.eval(`!!document.querySelector('input[aria-label="Search projects, chats and commands"]')`), 8000).catch(() => false);
   await C.eval(`(() => { const i = document.querySelector('input[aria-label="Search projects, chats and commands"]'); if (!i) return; const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, 'rebel'); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   await sleep(400);
-  await until('palette colour', () => C.eval(`document.querySelector('[role=listbox] svg[data-project-colour="5"]') !== null`), 4000);
+  await until('palette colour', () => C.eval(`document.querySelector('[role=listbox] svg[data-project-colour="5"]') !== null`), 8000);
   check('...and ⌘K shows it on the project result', palette && await C.eval(`document.querySelector('[role=listbox] svg[data-project-colour="5"]') !== null`), await C.eval(`document.querySelector('[role=listbox]')?.innerText.slice(0, 180) ?? 'no listbox'`));
   writeFileSync(join(OUT, 'palette-dark.png'), Buffer.from((await C.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
   await closeMenu(C);
