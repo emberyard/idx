@@ -565,6 +565,11 @@ try {
   if (SHARD_I === 0 || SHARD_I === 2) {
     const sbw = LAYOUT.sidebar;
     // IDX-617: the CLI mark and the second line are off by default (Settings ▸ Sidebar); the geometry below is checked with them ON (the crowded case).
+    // The shortcut-tip step can leave the sidebar closed. Open it before counting rows. The mark count stays the same.
+    if (await M.eval(`document.querySelectorAll('nav[aria-label=Sidebar] [data-chat-row]').length`) < 1) {
+      await M.eval(`document.querySelector('button[aria-label="Open sidebar"], button[aria-label="Toggle sidebar"]')?.click()`);
+      await sleep(500);
+    }
     const defaultMarks = await M.eval(`document.querySelectorAll('nav[aria-label=Sidebar] [data-chat-row] [data-cli-mark]').length`);
     // IDX-1190: company-coloured CLI marks live in the row trail (hidden until hover). The hover text still names the CLI.
     check('sidebar rows: each other-CLI chat row carries a CLI mark in its trail (IDX-1190), hidden until hover', defaultMarks >= 3, defaultMarks);
@@ -739,6 +744,10 @@ try {
     // IDX-1163/IDX-1179: the approvals rail and the Needs you sheet are gone (the Inbox and the sidebar's Needs you group carry the list); the card in the chat answers its own request.
     check('rail: there is no approvals rail beside the columns any more', await M.eval(`!document.querySelector('[data-testid=approvals-rail],[data-rail-request],[data-testid=needs-you-sheet]')`), null);
     await M.eval(`document.querySelector('[data-testid=approval-card][data-permission-card=${JSON.stringify(cB)}] [data-testid=approval-allow], [data-permission-card=${JSON.stringify(cB)}] [data-testid=approval-allow]')?.click()`); await sleep(400);
+    if (await M.eval(`document.querySelectorAll('nav[aria-label=Sidebar] [data-chat-row]').length`) < 1) {
+      await M.eval(`document.querySelector('button[aria-label="Open sidebar"], button[aria-label="Toggle sidebar"]')?.click()`);
+      await sleep(500);
+    }
     const prevOff = await M.eval(`document.querySelectorAll('nav[aria-label=Sidebar] [data-chat-row] [data-preview]').length`);
     // IDX-1159 (e93e77450): a chat row is one line. What the chat is doing moved into the row's accessible description (hover text). A second painted line is gone.
     const described = await M.eval(`[...document.querySelectorAll('nav[aria-label=Sidebar] [data-chat-row]')].filter((e) => ((e.getAttribute('aria-description') || e.querySelector('[aria-description]')?.getAttribute('aria-description') || '').length > 8)).length`);

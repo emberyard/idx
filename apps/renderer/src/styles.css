@@ -339,6 +339,13 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
   font-weight: var(--idx-title-card-weight);
   color: var(--idx-foreground-strong);
 }
+/* Change 20: the approval title is 14/600. Other card titles stay 14/500. */
+@utility approval-title {
+  font-size: var(--idx-title-card-size);
+  line-height: var(--idx-title-card-leading);
+  font-weight: 600;
+  color: var(--idx-foreground-strong);
+}
 /* Conversation text: answers, the user bubble and the message box read at one size, so you write at the size you read. */
 @utility type-read {
   font-size: var(--idx-text-read);
@@ -730,3 +737,17 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 [data-theme="dark"] [data-sidebar-edge] { border-right-width: 0; }
 /* ticket 1183 (direction 1.2): in dark an in-flow card is a fill step with no border; in light its hairline is the edge. */
 [data-theme="dark"] [data-kit="card"] { border-color: transparent; }
+/* Change 18: a checked model row is a tick, not a highlight bar. */
+[data-menu-shape="model"] [role="menuitemcheckbox"][aria-checked="true"] { background-color: transparent; }
+/* Change 20: one attn rail, the focus-ring width, on the approval card. Radius xl. */
+[data-attn-edge] {
+  border-inline-start-width: var(--idx-size-focus-ring);
+  border-inline-start-style: solid;
+  border-inline-start-color: var(--idx-attn);
+  border-radius: var(--idx-radius-xl);
+}
+/* Change 24: the settings dialog box. */
+[data-settings-dialog] {
+  background: var(--idx-popover);
+  border-radius: var(--idx-radius-xl);
+}

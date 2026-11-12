@@ -74,12 +74,17 @@ export interface DropdownMenuProps {
    * Arrows and Enter still move and choose. Rows with `pin: 'end'` stay under the list.
    */
   search?: { label: string; placeholder: string; empty: string; /** Rank by model id (exact, prefix, word, subsequence). */ rank?: 'model'; sort?: { value: 'recent' | 'most' | 'az'; set: (v: 'recent' | 'most' | 'az') => void; labels: { recent: string; most: string; az: string; group: string } } };
+  /**
+   * Change 18: the model menu is the model-menu size, radius xl, and a checked row is a tick only
+   * (no selected fill). Other menus stay on the shared menu metrics.
+   */
+  shape?: 'model';
 }
 
 /** ticket 143: the menu open right now (its close), app-wide. */
 const openMenu: { current: (() => void) | null } = { current: null };
 
-export function DropdownMenu({ label, entries, trigger, anchorRef, open: openProp, onOpenChange, side = 'bottom', align = 'start', openOn = 'checked', descriptions = 'inline', search }: DropdownMenuProps) {
+export function DropdownMenu({ label, entries, trigger, anchorRef, open: openProp, onOpenChange, side = 'bottom', align = 'start', openOn = 'checked', descriptions = 'inline', search, shape }: DropdownMenuProps) {
   const [openState, setOpenState] = useState(false);
   const open = openProp ?? openState;
   const setOpen = useCallback((o: boolean) => {
@@ -264,7 +269,7 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
           <div
             ref={menu}
             role="menu"
-            data-kit="dropdown-menu" data-variant={rows.some((e) => e.kind === 'label') ? 'sections' : 'menu'}
+            data-kit="dropdown-menu" data-variant={rows.some((e) => e.kind === 'label') ? 'sections' : 'menu'} data-menu-shape={shape}
             data-closing={closing || undefined}
             aria-hidden={closing || undefined}
             aria-label={label}
@@ -274,7 +279,7 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
             aria-activedescendant={items[active] ? optionDomId(menuId, items[active].id) : undefined}
             onKeyDown={onKeyDown}
             style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, maxHeight: pos?.maxHeight, maxWidth: pos ? `min(var(--idx-size-menu-max), ${pos.maxWidth}px)` : undefined, visibility: pos ? 'visible' : 'hidden' }}
-            className={cn('app-no-drag fixed z-50 min-w-menu-min animate-popup-in overscroll-contain rounded-lg border border-border bg-popover p-1 text-sm shadow-menu outline-none data-[closing]:pointer-events-none data-[closing]:animate-popup-out', filtering ? 'flex flex-col overflow-hidden min-w-80' : 'overflow-y-auto')}
+            className={cn('app-no-drag fixed z-50 min-w-menu-min animate-popup-in overscroll-contain border border-border bg-popover p-1 text-sm shadow-menu outline-none data-[closing]:pointer-events-none data-[closing]:animate-popup-out', shape === 'model' ? 'w-model-menu min-w-model-menu max-w-model-menu rounded-xl' : 'rounded-lg', filtering ? 'flex flex-col overflow-hidden' : 'overflow-y-auto', filtering && shape !== 'model' && 'min-w-80')}
           >
             {filtering && search ? (
               <input
@@ -388,6 +393,7 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
                       className="flex min-h-menu-item cursor-default items-center gap-2 rounded-sm px-2 py-1 data-[active]:bg-overlay-selected"
                     >
                       <span id={`${domId}-label`} className="min-w-0 flex-1 truncate">{e.label}</span>
+                      {e.trailing ?? null}
                       {e.submenu ? <ChevronRight aria-hidden /> : null}
                     </div>
                   );

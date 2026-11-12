@@ -161,8 +161,8 @@ try {
   const theme = async (t) => { await M.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: t }] }); await M.eval(`document.documentElement.dataset.theme = ${JSON.stringify(t)}`); await sleep(300); };
   await M.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   await until('projects loaded', () => M.eval(`!!window.__idxTest && !!window.__idxTest.getState().projects[${JSON.stringify(project.id)}]`), 30000);
-  await M.eval(`(() => { const s = window.__idxTest; s.setState({ windowProjectIds: [${JSON.stringify(project.id)}], view: 'settings', settingsSection: 'rules' }); })()`);
-  await until('rules page', () => M.eval(`!!document.querySelector('[data-rule-id=parallel-thinking]')`), 15000);
+  await M.eval(`(() => { const s = window.__idxTest; s.setState({ windowProjectIds: [${JSON.stringify(project.id)}] }); s.actions.openSettings('rules'); })()`);
+  await until('rules page', () => M.eval(`!!document.querySelector('[data-settings-dialog] [data-rule-id=parallel-thinking]')`), 15000);
   const page = await M.eval(`document.body.innerText`);
   check('Settings > Working rules lists the rules; Parallel thinking, Verify before done, No unverified claims (IDX-693), Expected vs actual, Answer every question on; the two suggestions off', ['Parallel thinking', 'Human wall-clock first', 'Capture real behaviour before building', 'Verify before done', 'No unverified claims', 'Expected vs actual', 'Answer every question asked'].every((t) => page.includes(t)) && (await M.eval(`(() => { const on = (id) => document.querySelector('[data-rule-id=' + id + '] input[type=checkbox]')?.checked; return [on('parallel-thinking'), on('wall-clock-first'), on('capture-real-behaviour'), on('verify-before-done'), on('no-unverified-claims'), on('expected-vs-actual'), on('answer-every-question')].join(); })()`)) === 'true,false,false,true,true,true,true');
   for (const t of ['light', 'dark']) { await theme(t); await shot(`settings-working-rules-${t}`); }

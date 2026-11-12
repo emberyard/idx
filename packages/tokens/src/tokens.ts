@@ -482,6 +482,15 @@ export const size = {
   palette: '560px', dialog: '480px', /** IDX-792: the Guide reads as a page, not a 480 px card. */ 'dialog-wide': '720px', /** IDX-82: a menu with descriptions wraps them past this width. */ 'menu-max': '360px', toast: '320px', 'tooltip-max': '280px',
   /** IDX-792: Settings stays a readable column on a 4K window. IDX-1165: one column at every window size; IDX-1183 r2: 760, kept after a 760 vs 880 comparison (LAYOUT.settingsColumnWidth). */
   'settings-column': '760px',
+  /** Change 24: Claude's settings dialog and its nav. */
+  'settings-dialog': '1030px',
+  'settings-dialog-h': '805px',
+  'settings-nav': '213px',
+  /** Change 18: the model menu width. */
+  'model-menu': '280px',
+  /** Change 25: an Appearance theme picture. */
+  swatch: '120px',
+  'swatch-h': '72px',
   /** IDX-62: the Running tray (background tasks and subagents of a chat). */
   tray: '380px', 'tray-list-max': '360px',
   scrollbar: '6px', 'composer-min': '24px', 'composer-max': '320px', attachment: '44px',
