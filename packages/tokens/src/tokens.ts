@@ -206,8 +206,9 @@ const light: Table = {
   'status-idle': n(0.56, 0.01),
   /* Ink, not hue: a new reply is ink, running is grey (shape carries it). */
   'attn-running': n(0.66, 0.01),
-  /* IDX-1191: the same step as dark. Dark well rose 0.05 L toward the window (0.11 → 0.16, still under the canvas). Light drops 0.05 L from the old near-white so the block is a slab, not the page. */
-  well: n(0.94, 0.004),
+  /* IDX-1191: a light code block is a slab under the ivory page (window .972), not the old near-white .99.
+     .94 lands on the amber permission card (1.03:1, under the 1.08 floor). .96 is the darker step that still clears it. */
+  well: n(0.96, 0.004),
   ...onWellLight,
   backdrop: n(0.3, 0.02, 0.16),
   ...projectAccents(0.55, 0.13),
@@ -626,7 +627,8 @@ export const ansi: Record<ThemeName, Record<AnsiName, string>> = {
     brightCyan: oklch(0.87, 0.09, 205), brightWhite: n(0.97, 0.005),
   },
   light: {
-    black: n(0.27, 0.0075), red: oklch(0.52, 0.18, 22), green: oklch(0.5, 0.13, 150), yellow: oklch(0.54, 0.11, 105),
+    /* IDX-1191: yellow steps from .54 to .53 so it still clears 4.5:1 on the .96 well. */
+    black: n(0.27, 0.0075), red: oklch(0.52, 0.18, 22), green: oklch(0.5, 0.13, 150), yellow: oklch(0.53, 0.11, 105),
     blue: oklch(0.5, 0.14, 252), magenta: oklch(0.52, 0.16, 325), cyan: oklch(0.52, 0.09, 210), white: n(0.48, 0.008),
     brightBlack: n(0.62, 0.01), brightRed: oklch(0.46, 0.17, 22), brightGreen: oklch(0.44, 0.12, 150),
     brightYellow: oklch(0.48, 0.1, 105), brightBlue: oklch(0.44, 0.14, 252), brightMagenta: oklch(0.46, 0.15, 325),
