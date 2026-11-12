@@ -1,5 +1,5 @@
 import { ACCOUNTS } from '#config';
-import { Bell, Folder, GitBranch, Plus, Settings, Trash2 } from 'lucide-react';
+import { ArrowUp, Bell, Folder, GitBranch, Plus, Settings, Trash2 } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Badge, Button, Card, Check, Chip, DateRange, DropdownMenu, EmptyState, Field, FoldChevron, FoldHeader, FoldToggle, IconButton, Input, Kbd, KIT_PROPS, Listbox, Loader, Meter, Notice, Popover, Radio, RadioGroup, Row, SearchField, Segmented, Select, SegmentedMeter, Skeleton, SkeletonList, SortTh, StatusGlyph, Switch, Table, Tabs, Td, Textarea, TextLink, Th, Tooltip, Tr, useFold } from '..';
 import { Dialog } from '../Dialog';
@@ -77,6 +77,13 @@ function IconButtons() {
           {(['md', 'sm', 'xs'] as const).map((s) => <Cell key={s} label={s}><IconButton label="Delete" variant={v} size={s}><Trash2 aria-hidden /></IconButton></Cell>)}
         </Line>
       ))}
+      <Line name="composer send">
+        <Cell label="28, arrow, no disc">
+          <div className="composer-surface flex items-center rounded-xl px-2">
+            <IconButton label="Send" variant="ghost" size="sm" data-send><ArrowUp aria-hidden /></IconButton>
+          </div>
+        </Cell>
+      </Line>
     </Block>
   );
 }

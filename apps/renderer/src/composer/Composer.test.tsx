@@ -122,27 +122,27 @@ describe('Composer', () => {
     renderWithIdx(<Composer />, { state: state('idle') });
     const send = screen.getByTestId('composer-send');
     expect(send).toBeDisabled();
-    expect(send.className).toContain('disabled:bg-overlay-hover');
-    expect(send.className).toContain('disabled:text-subtle-foreground');
-    expect(send.className).toContain('disabled:opacity-100');
+    expect(send).toHaveAttribute('data-send');
+    expect(send).not.toHaveClass('bg-primary');
+    expect(send.className).not.toContain('disabled:opacity-100');
     expect(send.className).not.toContain('!');
   });
   it('IDX-1177 C2: Send and Stop are the same round 28 slot, the last in the toolbar; the ids follow the mode', async () => {
     const idle = renderWithIdx(<Composer />, { state: state('idle') });
-    const slot = () => screen.getByRole('group', { name: 'Message options' }).querySelector('[data-actions]')!.querySelectorAll('button').item(0) as HTMLElement;
+    const slot = () => document.querySelector('.composer-surface [data-actions]')!.querySelectorAll('button').item(0) as HTMLElement;
     expect(slot()).toBe(screen.getByTestId('composer-send'));
-    expect(slot()).toHaveClass('size-control-sm', 'rounded-full');
+    expect(slot()).toHaveClass('size-control-sm', 'rounded-md');
     expect(slot()).not.toHaveAttribute('data-stop');
     idle.unmount();
     renderWithIdx(<Composer />, { state: state('working') });
     expect(slot()).toHaveAttribute('data-stop');
-    expect(slot()).toHaveClass('size-control-sm', 'rounded-full');
+    expect(slot()).toHaveClass('size-control-sm', 'rounded-md');
     expect(slot()).toHaveAccessibleName('Stop');
     expect(screen.queryByTestId('composer-send')).toBeNull(); // nothing typed: only the Stop slot
   });
   it('IDX-1177 1b-23: Attach and the ring stay left with the chips; mid-turn typing only adds Send (and Send now) left of Stop', async () => {
     const { user } = renderWithIdx(<Composer />, { state: state('working') });
-    const bar = screen.getByRole('group', { name: 'Message options' });
+    const bar = document.querySelector('.composer-surface') as HTMLElement;
     const actions = bar.querySelector('[data-actions]') as HTMLElement;
     const lead = bar.querySelector('[data-lead]') as HTMLElement;
     const attach = screen.getByRole('button', { name: /attach/i });
@@ -231,7 +231,7 @@ describe('Composer', () => {
   });
   it('the composer slab shows a focus ring while the message box has focus', () => {
     renderWithIdx(<Composer />, { state: state('idle') });
-    expect(screen.getByRole('form', { name: 'Composer' }).className).toContain('composer-surface');
+    expect(screen.getByRole('form', { name: 'Composer' }).querySelector('.composer-surface')).not.toBeNull();
     // The slab's hairline firms to the input border while anything inside has focus (IDX-11: no 2-px halo; IDX-54: neutral, no accent).
     const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../styles.css'), 'utf8');
     expect(css).toMatch(/@utility composer-surface \{[^}]*&:focus-within \{ outline-color: var\(--idx-input\); \}/);

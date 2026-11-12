@@ -24,7 +24,6 @@ import { Composer } from '../composer/Composer';
 import { cn } from '../lib/cn';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { HomeHero } from '../home/HomeHero';
-import { InRow } from '../newchat/InRow';
 
 import { NewChatHeading } from '../newchat/NewChatHeading';
 import { ChatSuggestions } from '../newchat/ChatSuggestions';
@@ -226,7 +225,7 @@ export function ChatView() {
         // ticket 1177 (1b-25): when the first message goes, the heading and the In row fade out (exit 120, ease in) where they stood, out of the flow, while the box slides down.
         <div ref={introBox} data-new-chat-intro data-leaving={intro.leaving || undefined} style={intro.leaving ? { top: intro.top } : undefined}
           className={cn(intro.leaving && 'pointer-events-none absolute inset-x-0 animate-[idx-fade-out_var(--idx-motion-exit)_var(--ease-in)_forwards]')}>
-          {home ? <><NewChatHeading project={undefined} /><InRow /></> : <NewChatHeading project={project} />}
+          <NewChatHeading project={home ? undefined : project} />
         </div>
       ) : null}
       <div ref={composerSlot} data-testid="composer-slot">

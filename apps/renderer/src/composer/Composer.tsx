@@ -242,7 +242,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const askStop = useStopNow();
   const focusBox = useCallback(() => { box.current?.focus({ preventScroll: true }); }, []);
   const toolbar = useRef<HTMLDivElement>(null);
-  const hintFits = useHintFits(toolbar);
+  const hintRow = useRef<HTMLDivElement>(null);
+  const hintFits = useHintFits(hintRow);
   const compact = useNarrowerThan(toolbar, LAYOUT.composerCompactMaxWidth);
   const readingWidth = useReadingWidth();
   // Only a NEW nudge (or this composer mounting after one) takes the caret: a column becoming the focused one because a menu
@@ -876,9 +877,12 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           }
           void att.addFiles(Array.from(e.dataTransfer.files), 'drop');
         }}
+        className="flex flex-col gap-3"
+      >
+      <div
         data-queue-lid={queuedCount > 0 ? '' : undefined}
         className={cn(
-          'composer-surface relative flex flex-col rounded-lg transition-quick',
+          'composer-surface relative flex flex-col rounded-xl transition-quick',
           dragging && 'ring-2 ring-ring/40',
         )}
       >
@@ -972,14 +976,10 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           onKeyDown={onKeyDown}
           placeholder={search ? COMPOSER.historySearchPlaceholder : shell ? SHELL_MODE.copy.placeholder : handedOff ? CHAT_SYNC.composerPlaceholder : pending ? SENDING.waitingPlaceholder : startingChat ? COMPOSER.startingPlaceholder : limitReached ? LIMIT_REACHED.copy.hint(chatLimit.reach?.resetsAt !== undefined ? whenText(chatLimit.reach.resetsAt, chatLimit.now) : null) : composerPlaceholder(emptySandbox)}
           style={sizing.style}
-          className={cn('field-sizing-content min-h-composer-min w-full resize-none bg-transparent px-4 text-foreground outline-none placeholder:text-muted-foreground disabled:opacity-(--idx-effect-disabled-opacity)', shell ? 'pt-1.5 type-code-inline' : 'pt-3 text-read')}
+          className={cn('field-sizing-content min-h-composer-min w-full resize-none bg-transparent px-4 font-normal text-foreground outline-none placeholder:font-normal placeholder:text-subtle-foreground disabled:opacity-(--idx-effect-disabled-opacity)', shell ? 'pt-1.5 type-code-inline' : 'pt-3 text-read')}
         />
         {/* Order: CLI, Model, Effort, Mode, Chat settings (tickets 472, 504). Room runs out in this order: the Settings word, CLI label, model label, the queue hint, mode label (see toolbarFit.ts). */}
-        <div ref={toolbar} role="group" aria-label="Message options" data-compact={compact || undefined} className="relative mt-2 flex flex-nowrap items-center gap-1 px-3 pb-3">
-          <div role="group" aria-label="Chat settings" data-pickers className="flex min-w-(--pickers-min) items-center gap-1">
-            {/* ticket 1117: a new chat picks its CLI first. The chip stays on a started chat (locked). Effort and chat options stay in the palette. */}
-            <CliPicker compact={compact} hideWhenFixed /><ModelPicker compact={compact} /><ModePicker />
-          </div>
+        <div ref={hintRow} className="relative flex flex-nowrap items-center gap-1 px-3 pb-2">
           {/* ticket 1177 (1b-23): Attach and the ring join the chips on the left; typing mid-turn only changes the right cluster, so neither ever moves. */}
           <div data-lead className="flex shrink-0 items-center gap-1">
             {/* ticket 62: with the chat header hidden, the running tray lives here. Context is the ring beside Attach. */}
@@ -1018,15 +1018,15 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             {/* Typing mid-turn: Send fades in to the LEFT of the Stop slot. */}
             {!shell && working && hasContent ? (
               <Tooltip label={`${words.sendLabel} (${SEND_KEY}) · ${words.sendExplain}`}>
-                <IconButton type="submit" label={words.sendLabel} shape="round" size="sm" variant="primary" data-testid="composer-send" className={FAMILY_IN} disabled={blocked || startingChat}>
+                <IconButton type="submit" label={words.sendLabel} shape="square" size="sm" variant="ghost" data-testid="composer-send" data-send className={FAMILY_IN} disabled={blocked || startingChat}>
                   <ArrowUp />
                 </IconButton>
               </Tooltip>
             ) : null}
             {working ? (
               <Tooltip label={STOP_TOOLTIP}>
-                <IconButton label="Stop" shape="round" size="sm" variant="secondary" className="relative" data-stop onClick={() => { if (sessionId) askStop(sessionId); }}>
-                  <SlotIcon on={false}><ArrowUp /></SlotIcon><SlotIcon on><Square className="size-2.5! fill-current" /></SlotIcon>
+                <IconButton label="Stop" shape="square" size="sm" variant="ghost" className="relative" data-stop onClick={() => { if (sessionId) askStop(sessionId); }}>
+                  <SlotIcon on={false}><ArrowUp /></SlotIcon><SlotIcon on><Square className="fill-current" /></SlotIcon>
                 </IconButton>
               </Tooltip>
             ) : shell ? (
@@ -1037,11 +1037,17 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
               ) : <span aria-hidden className="size-control-sm shrink-0" />
             ) : (
               <Tooltip label={midTurn ? `${words.sendLabel} (${SEND_KEY}) · ${words.sendExplain}` : `Send (${SEND_KEY})`}>
-                <IconButton type="submit" label={midTurn ? words.sendLabel : 'Send'} shape="round" size="sm" variant="primary" data-testid="composer-send" className="relative" disabled={blocked || startingChat || !hasContent}>
-                  <SlotIcon on><ArrowUp /></SlotIcon><SlotIcon on={false}><Square className="size-2.5! fill-current" /></SlotIcon>
+                <IconButton type="submit" label={midTurn ? words.sendLabel : 'Send'} shape="square" size="sm" variant="ghost" data-testid="composer-send" data-send className="relative" disabled={blocked || startingChat || !hasContent}>
+                  <SlotIcon on><ArrowUp /></SlotIcon><SlotIcon on={false}><Square className="fill-current" /></SlotIcon>
                 </IconButton>
               </Tooltip>
             )}
+          </div>
+        </div>
+      </div>
+        <div ref={toolbar} role="group" aria-label="Message options" data-compact={compact || undefined} className="relative flex flex-nowrap items-center px-1">
+          <div role="group" aria-label="Chat settings" data-pickers className="flex min-w-(--pickers-min) items-center">
+            <CliPicker compact={compact} hideWhenFixed /><ModelPicker compact={compact} /><ModePicker />
           </div>
         </div>
         <div className="hidden" data-composer-palette><EffortPicker compact={compact} /><ChatSettingsChip compact={compact} /></div>
