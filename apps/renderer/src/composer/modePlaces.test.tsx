@@ -80,9 +80,11 @@ describe('every mode in every place (ticket 1171)', () => {
       // The chip.
       const chip = await screen.findByRole('button', { name: `Mode: ${info(id).label}` });
       expectTone(chip, id, 'composer chip');
-      expectIcon(chip, id, 'composer chip');
-      expect(chip).toHaveTextContent(GLOSSARY.chip.mode(info(id).label, id));
-      if (modeTone(id) === 'danger') expect(chip).toHaveClass('bg-danger-surface');
+      expect(chip.querySelector('svg.lucide-chevron-down'), 'composer chip / the disclosure is a chevron, not a mode icon').not.toBeNull();
+      expect(chip.querySelector(`svg[class*="lucide-${info(id).icon}"]`), 'composer chip / the word stands alone').toBeNull();
+      expect(chip).toHaveTextContent(info(id).label);
+      if (modeTone(id) === 'danger') expect(chip).toHaveClass('text-danger-text');
+      expect(chip).not.toHaveClass('bg-danger-surface');
       expect(chip.querySelector('[data-mode-bars]'), 'composer chip does not repeat the bars beside the word').toBeNull();
       const line = document.querySelector('[data-bypass-notice]');
       if (id === 'bypass') {

@@ -1,4 +1,4 @@
-import { CLI_READINESS, GLOSSARY, ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, AGENT_CHOICE_LABEL, DSH_CLI, ANTIGRAVITY, CLI_CHIP, TERMINAL_START_CLIS, DEFAULT_PERMISSION_MODE, MODELS, MODE_MENU, MODE_JUDGE, PERMISSION_MODES, MODEL_MENU, MODE_RISK, modeTone, CHAT_OPTIONS, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, codexPermissionModes, opencodePermissionModes, grokPermissionModes, agyPermissionModes, AGY_MODES, permissionModeInfo, permissionModeDescription, unavailableModes } from '#config';
+import { CLI_READINESS, ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, AGENT_CHOICE_LABEL, DSH_CLI, ANTIGRAVITY, CLI_CHIP, TERMINAL_START_CLIS, DEFAULT_PERMISSION_MODE, MODELS, MODE_MENU, MODE_JUDGE, PERMISSION_MODES, MODEL_MENU, MODE_RISK, CHAT_OPTIONS, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, codexPermissionModes, opencodePermissionModes, grokPermissionModes, agyPermissionModes, AGY_MODES, permissionModeInfo, permissionModeDescription, unavailableModes } from '#config';
 import { BYPASS_ASKS_CHOOSE, BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { brandIconForAgent } from '@idx/protocol/brand-icons';
 import { BrandIcon } from '../ui/BrandIcon';
@@ -34,7 +34,7 @@ import { modeIcon } from './modeIcons';
 import { modeClass } from '../ui/ModeGlyph';
 
 
-const chip = 'h-control-sm gap-1 px-2 text-muted-foreground';
+const chip = 'h-control-sm gap-1.5 border-0 bg-transparent px-0 font-normal text-foreground shadow-none';
 /**
  * The chips shrink in a fixed order when the toolbar runs out of room: profile first, then model, then
  * (after the queue hint has gone, see toolbarFit.ts) mode last. Steep shrink ratios make that sequential;
@@ -158,7 +158,7 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
           : null;
         const shownEffort = effort.kind === 'menu' && effort.levels.some((l) => l.id === options.effort) ? options.effort : undefined;
         // ticket 1162: the chip names the real model and, when one is set, its effort.
-        const chipText = shownEffort ? `${label} · ${effortLabel(shownEffort)}` : label;
+        const chipText = effort.kind === 'menu' ? `${label} ${effortLabel(shownEffort)}` : label;
         const title = [name, shownEffort ? C.effort(effortLabel(shownEffort)) : null, mark, said].filter(Boolean).join('. ');
         return (
           <Button {...p} aria-label={name} title={title} variant="ghost" data-picker="model" className={chipFor('model')}>
@@ -268,7 +268,6 @@ export function ModePicker() {
     if (!hasChat && !allowed.includes(mode)) store.setState((s) => ({ draft: { ...s.draft, mode: DEFAULT_PERMISSION_MODE } }));
   }, [hasChat, allowed, mode, store]);
   const info = { ...permissionModeInfo(mode), description: describe(mode) };
-  const ModeIcon = modeIcon(info.icon);
   const memo = source === 'project' || source === 'last' ? ` (${MODE_MEMORY.from[source]})` : '';
   const chooseHold = mode === 'bypass' && held.length === 0 ? ` ${BYPASS_ASKS_CHOOSE} is in this menu.` : '';
   const title = `Permission mode: ${info.label}. ${info.description}${chooseHold}${fromSettings === mode ? ` (${FROM_CLAUDE_SETTINGS})` : memo}${info.dangerous && memo ? ` ${MODE_MEMORY.bypassInherited}` : ''}`;
@@ -289,8 +288,9 @@ export function ModePicker() {
   const extra = PERMISSION_MODES.filter((m) => (MODE_MENU.extra as readonly string[]).includes(m.id) && offered(m.id)).map(modeRow);
   return (
     <>
-      <DropdownMenu label="Permission mode" side="top"
+      <DropdownMenu label="Permissions · this session" side="top"
         entries={[
+          { kind: 'label', id: 'perm-title', label: 'Permissions · this session' },
           ...PERMISSION_MODES.filter((m) => (MODE_MENU.primary as readonly string[]).includes(m.id) && offered(m.id)).map(modeRow),
           ...(extra.length > 0 ? [{ kind: 'item', id: 'more-modes', label: MODE_MENU.more, submenu: extra, onSelect: () => undefined } as MenuEntry] : []),
           // ticket 562 / ticket 711: a mode this CLI cannot do stays in the list, dimmed, with the reason (never faked, never hidden).
@@ -301,8 +301,8 @@ export function ModePicker() {
           ...(antigravity && hasChat ? [{ kind: 'separator', id: 'applies-sep' } as MenuEntry, { kind: 'label', id: 'applies-next', label: AGY_MODES.appliesNext } as MenuEntry] : []),
         ]}
         trigger={(p) => (
-          <Button {...p} aria-label={`Mode: ${info.label}`} title={title} variant="ghost" data-picker="mode" className={cn(chipFor('mode'), modeClass(mode, 'chip'))}>
-            <ModeIcon /><ChipLabel>{GLOSSARY.chip.mode(info.label, mode)}</ChipLabel><ChevronDown />
+          <Button {...p} aria-label={`Mode: ${info.label}`} title={title} variant="ghost" data-picker="mode" className={cn(chipFor('mode'), modeClass(mode, 'text'))}>
+            <ChipLabel>{info.label}</ChipLabel><ChevronDown />
           </Button>
         )} />
       <BypassConfirm open={confirming} scope="thisProject" onCancel={() => setConfirming(false)}
