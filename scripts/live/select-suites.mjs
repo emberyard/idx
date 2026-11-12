@@ -14,7 +14,7 @@
 //   --except a,b                  drop these suites from the selection (the post-publish run = full set minus what the gate already ran)
 // Output: one suite name per line (package.json order). Empty output = no live suite needed.
 import { execFileSync, spawn } from 'node:child_process';
-import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync, existsSync, statSync, readlinkSync } from 'node:fs';
 import { dirname, join, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadavg } from 'node:os';
@@ -22,6 +22,7 @@ import { SMOKE, RELEASE_POST_PUBLISH, META, MEASUREMENT, RUN_AS, releaseSmokeFir
 import { slotCount, runBounded } from './slots.mjs';
 import { liveBase, acquireRunner, releaseRunner, pidAlive } from './runner-lock.mjs';
 import { maxLoad, waitForLoad, LOAD_ABORT } from './load-guard.mjs';
+import { firstFailingLine, judgeLiveRetries, LIVE_RETRY, retryEnabled, retryRecord, retryRecordPath, retrySummaryLines } from './live-retry.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -356,11 +357,12 @@ async function main(argv) {
   const prefix = lowPriorityArgv();
   const runOne = (s) => new Promise((resolve) => {
     const t0 = Date.now();
+    let captured = '';
     const p = spawn('bash', [join(ROOT, 'scripts/live/live-lock.sh'), s, ...prefix, 'pnpm', '--dir', ROOT, `live:${RUN_AS[s] ?? s}`], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
     // IDX-546: suites run side by side, so every line says which suite wrote it.
-    const tag = (stream, to) => { let buf = ''; stream.on('data', (b) => { buf += b; const lines = buf.split('\n'); buf = lines.pop(); for (const l of lines) to.write(`[${s}] ${l}\n`); }); stream.on('end', () => { if (buf) to.write(`[${s}] ${buf}\n`); }); };
+    const tag = (stream, to) => { let buf = ''; stream.on('data', (b) => { buf += b; captured += b; const lines = buf.split('\n'); buf = lines.pop(); for (const l of lines) to.write(`[${s}] ${l}\n`); }); stream.on('end', () => { if (buf) to.write(`[${s}] ${buf}\n`); }); };
     tag(p.stdout, process.stdout); tag(p.stderr, process.stderr);
-    p.on('close', (rc) => resolve({ s, rc: rc ?? 1, sec: Math.round((Date.now() - t0) / 1000) }));
+    p.on('close', (rc) => resolve({ s, rc: rc ?? 1, sec: Math.round((Date.now() - t0) / 1000), line: firstFailingLine(captured) }));
   });
   const conf = existsSync(join(ROOT, 'scripts/live/live-slots.conf')) ? readFileSync(join(ROOT, 'scripts/live/live-slots.conf'), 'utf8') : '';
   const slots = opt.serial ? 1 : slotCount(process.env, conf);
@@ -387,14 +389,50 @@ async function main(argv) {
       return runOne(s);
     });
     for (const r of ran) if (r) results.push(r);
+    const enabled = retryEnabled(process.env) && !loadAbort;
+    const failed = results.filter((r) => r.rc !== 0).map((r) => ({ suite: r.s, line: r.line || `exit ${r.rc}` }));
+    const plan = enabled && failed.length > 0 && failed.length <= LIVE_RETRY.cap ? failed : [];
+    if (!retryEnabled(process.env) && failed.length) console.error('[live:affected] IDX_LIVE_RETRY=0; failed suites are not rerun');
+    else if (enabled && failed.length > LIVE_RETRY.cap) console.error(`[live:affected] ${failed.length} suites failed; the cap is ${LIVE_RETRY.cap}, so none are rerun`);
+    const alone = {};
+    for (const f of plan) {
+      console.error(`[live:affected] retrying live:${f.suite} alone (${LIVE_RETRY.alonePasses} passes, one slot, nothing else running)`);
+      const attempts = [];
+      for (let i = 0; i < LIVE_RETRY.alonePasses; i++) {
+        const again = await runOne(f.suite);
+        attempts.push({ ok: again.rc === 0 });
+        if (again.rc !== 0) break;
+      }
+      alone[f.suite] = attempts;
+    }
+    const verdict = judgeLiveRetries({ failed, enabled, alone });
+    for (const r of results) if (verdict.retried.some((x) => x.suite === r.s)) r.rc = 0;
+    if (loadAbort) console.error(`\n[live:affected] ${loadAbort.message}`);
+    if (unstarted.length) console.error(`[live:affected] not started: ${unstarted.join(', ')}`);
+    console.error('\n[live:affected] summary (read each suite\'s N/N passed line above, not only the exit code)');
+    for (const r of results) console.error(`  ${r.rc === 0 ? 'ok  ' : 'FAIL'} live:${r.s}  ${r.sec}s`);
+    for (const line of retrySummaryLines(verdict.retried)) console.error(line);
+    const recordPath = retryRecordPath(runLogPath(process.env));
+    if (recordPath) {
+      writeFileSync(recordPath, `${JSON.stringify(retryRecord(verdict.retried), null, 2)}\n`);
+      console.error(`[live:affected] retry record ${recordPath}`);
+    }
+    return loadAbort || results.some((r) => r.rc !== 0) ? 1 : 0;
   } finally {
     releaseRunner(liveBase(), process.pid);
   }
-  if (loadAbort) console.error(`\n[live:affected] ${loadAbort.message}`);
-  if (unstarted.length) console.error(`[live:affected] not started: ${unstarted.join(', ')}`);
-  console.error('\n[live:affected] summary (read each suite\'s N/N passed line above, not only the exit code)');
-  for (const r of results) console.error(`  ${r.rc === 0 ? 'ok  ' : 'FAIL'} live:${r.s}  ${r.sec}s`);
-  return loadAbort || results.some((r) => r.rc !== 0) ? 1 : 0;
+}
+
+function runLogPath(env) {
+  const named = String(env.IDX_LIVE_RUN_LOG ?? '').trim();
+  if (named) return named;
+  for (const fd of ['/dev/fd/1', '/dev/fd/2']) {
+    try {
+      const p = readlinkSync(fd);
+      if (p.startsWith('/') && !p.startsWith('/dev/') && statSync(p).isFile()) return p;
+    } catch { /* a pipe or a terminal has no file to sit beside */ }
+  }
+  return '';
 }
 
 function lowPriorityArgv() {

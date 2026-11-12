@@ -70,6 +70,14 @@ if [ "$DRY" -eq 0 ]; then
   { pnpm --dir "$ROOT" install --frozen-lockfile && pnpm --dir "$ROOT" build; } >"$LOG" 2>&1 || { tail -n 20 "$LOG"; post "$GATE_CTX" failure "install/build failed on the release commit" || true; exit 1; }
 fi
 
+retry_phrase() { # logfile -> "N ok, M retried: a, b" when the runner rescued any suite, else empty
+  local log="$1" n names ok
+  n="$(grep -E '^retried: [0-9]+$' "$log" 2>/dev/null | tail -n 1 | awk '{print $2}')"
+  [ -n "$n" ] && [ "$n" != 0 ] || return 0
+  names="$(grep -oE 'RETRIED live:[A-Za-z0-9]+' "$log" | sed 's/RETRIED live://' | awk '!seen[$0]++ { printf "%s%s", (n++ ? ", " : ""), $0 }')"
+  ok="$(grep -cE '^  ok +live:' "$log" 2>/dev/null || true)"
+  printf '%s ok, %s retried: %s\n' "$ok" "$n" "$names"
+}
 GATE_LIST="$(select_js --release-gate --base "${PREV:-origin/main}" --no-worktree --list 2>/dev/null | tr '\n' ',' | sed 's/,$//')"
 [ -n "$GATE_CMD" ] || GATE_CMD="node scripts/live/select-suites.mjs --release-gate --base ${PREV:-origin/main} --no-worktree --run"
 say "previous release: ${PREV:-none}; gate = $(echo "$GATE_LIST" | tr ',' '\n' | grep -c .) suite(s); live slots: ${IDX_LIVE_SLOTS}"
@@ -84,13 +92,16 @@ run_cmd() { # logfile command...   (output also on screen)
 if [ "$TIER" != "full" ]; then
   T0=$(date +%s)
   post "$GATE_CTX" pending "gate running: ${PREV:-?}..HEAD + smoke" || exit 1
-  if [ "$DRY" -eq 1 ]; then say "dry run: gate would run: $GATE_CMD"; rc=0; else run_cmd "$LOG" "$GATE_CMD"; rc=$?; fi
+  if [ "$DRY" -eq 1 ]; then say "dry run: gate would run: $GATE_CMD"; rc=0; else IDX_LIVE_RUN_LOG="$LOG" run_cmd "$LOG" "$GATE_CMD"; rc=$?; fi
   EL=$(( $(date +%s) - T0 ))
   if [ $rc -ne 0 ]; then
     post "$GATE_CTX" failure "gate failed after $((EL / 60)) min: $(failed_suites "$LOG"), log $LOG" || true
     say "GATE FAILED (exit $rc); log kept at $LOG. The release stays an invisible draft; fix forward and cut the next version."; exit 1
   fi
-  post "$GATE_CTX" success "gate $((EL / 60)) min, $(echo "$GATE_LIST" | tr ',' '\n' | grep -c .) suites since ${PREV:-start}; full set continues after" || exit 1
+  PHRASE="$(retry_phrase "$LOG")"
+  if [ -n "$PHRASE" ]; then post "$GATE_CTX" success "$PHRASE" || exit 1
+  else post "$GATE_CTX" success "gate $((EL / 60)) min, $(echo "$GATE_LIST" | tr ',' '\n' | grep -c .) suites since ${PREV:-start}; full set continues after" || exit 1
+  fi
   promote
 fi
 [ "$TIER" = "gate" ] && exit 0
@@ -102,9 +113,15 @@ if [ "$TIER" = "both" ]; then FULL_CMD="node scripts/live/select-suites.mjs --fu
 post "$FULL_CTX" pending "running the rest of the full set" || true
 if [ "$DRY" -eq 1 ]; then say "dry run: full tier would run: $FULL_CMD"; exit 0; fi
 FLOG="$(mktemp "${TMPDIR:-/tmp}/idx-regression-full.XXXXXX")"
-run_cmd "$FLOG" "$FULL_CMD"; rc=$?
+IDX_LIVE_RUN_LOG="$FLOG" run_cmd "$FLOG" "$FULL_CMD"; rc=$?
 EL=$(( $(date +%s) - T1 ))
-if [ $rc -eq 0 ]; then post "$FULL_CTX" success "rest of the full set green after $((EL / 60)) min" || true; say "full set green"; exit 0; fi
+if [ $rc -eq 0 ]; then
+  PHRASE="$(retry_phrase "$FLOG")"
+  if [ -n "$PHRASE" ]; then post "$FULL_CTX" success "$PHRASE" || true
+  else post "$FULL_CTX" success "rest of the full set green after $((EL / 60)) min" || true
+  fi
+  say "full set green"; exit 0
+fi
 FS="$(failed_suites "$FLOG")"
 post "$FULL_CTX" failure "full set failed: ${FS:-see log} (log $FLOG)" || true
 PUBLISHED=0; [ "$(gh api "repos/$FEED_REPO/releases/latest" --jq .tag_name 2>/dev/null)" = "v$VERSION" ] && PUBLISHED=1
