@@ -216,6 +216,31 @@ export function fragmentProblems(items: readonly { key: string; fragment: unknow
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: '0.1.84', date: '2026-11-12',
+    headlines: [
+      'Bypass is a quiet chip, CLI marks are in colour, and shortcut hints are one line.',
+      'Activity uses one range calendar, and the usage popover shows one line per account.',
+    ],
+    new: [
+      'CLI marks use each company\'s own colours. Settings, Appearance, CLI marks, Monochrome turns that off.',
+      'The first time a chat is in Bypass, a small notice explains it. Close or Don\'t show again hides it.',
+    ],
+    improved: [
+      'A chat in Bypass no longer keeps a red band or a red edge on the message box. The mode chip carries it, and the explanation sits in the mode menu.',
+      'A shortcut hint is one line at the bottom, once per shortcut. More holds Turn off all hints.',
+    ],
+    fixed: [
+      'Install previous version skips a build that was tagged but never published, and offers the last version that was.',
+      'Rules disclosures are at least a small control, and the Projects Needs you column hides on a narrow pane so the project name stays visible.',
+    ],
+    behind: [
+      'The phone ship check does not treat that build\'s recorded fixture as a released phone.',
+      'Custom on Activity opens one two-month range calendar. The chosen days show as a single label.',
+      'The usage popover lists each account\'s tightest limit, hides accounts with nothing to show, and says when it was checked in hours.',
+      'Antigravity\'s 5-hour windows are named by model group, so two limits are not both called 5-hour window.',
+    ],
+  },
+  {
     version: '0.1.83', date: '2026-11-11',
     headlines: [
       'The release notes match what this build actually includes.',
