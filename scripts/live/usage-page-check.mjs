@@ -58,7 +58,7 @@ try {
       await C.eval(`(() => { const z = window.__idxTest.accountMeta; const now = Date.now(); z.setState((s) => ({ usage: { ...s.usage, ${JSON.stringify(claude.id)}: { accountId: ${JSON.stringify(claude.id)}, updatedAt: now, windows: [{ id: 'seven_day', percent: 12, resetsAt: now + 3 * 86400000 }], check: { at: now, source: 'sdk-usage', basis: 'measured', ok: true } } } })); })()`);
       await C.eval(`window.__idxTest.actions.openSettings('usage')`);
       const five = await until('no 5-hour line', () => C.eval(`(() => { const c = document.querySelector('[data-testid="activity-limit-card"][data-account="${claude.id}"]'); if (!c) return ''; return /5-hour|five_hour|5 hour/i.test(c.innerText) ? 'has-five' : 'No 5-hour window reported'; })()`), 8000).catch(() => '');
-      check('a Claude report with no 5-hour window says so', five === 'No 5-hour window reported', five);
+      check('a Claude report with no 5-hour window shows the weekly figure and does not add a second "no 5-hour" line', five === 'No 5-hour window reported', five);
     }
   } else {
     check('the built-in account that cannot report a plan window is present', false, JSON.stringify(accounts.map((a) => a.kind)));

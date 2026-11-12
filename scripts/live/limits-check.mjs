@@ -131,7 +131,7 @@ try {
     await M.eval(`window.__idxTest.actions.openSettings('diagnostics')`);
     await until('Diagnostics page', () => M.eval(`document.querySelector('h1')?.textContent === 'Diagnostics'`), 10000);
     await M.eval(`window.__idxTest.actions.openActivity()`);
-    const d = await until('activity shows the 10% window', () => M.eval(`(() => { const t = document.querySelector('[data-testid="activity-limits"], [data-testid="activity-page"]')?.innerText ?? ''; return /10%/.test(t) ? t.replace(/\\s+/g, ' ').slice(0, 400) : null; })()`), 10000).catch(() => null);
+    const d = await until('activity shows the 10% window', () => M.eval(`(() => { const root = document.querySelector('[data-testid="activity-limits"], [data-testid="activity-page"]'); if (!root) return null; if (!/10%/.test(root.innerText ?? '')) { const more = [...root.querySelectorAll('button, a')].find((el) => /more window/.test(el.textContent ?? '')); if (more && more.getAttribute('aria-expanded') !== 'true') more.click(); } const t = root.innerText ?? ''; return /10%/.test(t) ? t.replace(/\\s+/g, ' ').slice(0, 400) : null; })()`), 10000).catch(() => null);
     check('364: Settings ▸ Diagnostics says the last rate-limit event in one line', /10%/.test(d ?? ''), d);
   });
 
@@ -235,9 +235,11 @@ try {
     check('798: the footer names the weekly window once it is reported, and not a credit', /42%/.test(bar ?? '') && /Weekly|This week/i.test(bar ?? '') && !/credit/i.test(bar ?? ''), bar);
     await M.eval(`document.querySelector('[data-testid=thin-usage-bar] button')?.click()`);
     const panel = await until('usage panel', () => q('[data-testid=usage-bar-panel]'), 8000).catch(() => null);
-    const weeklyAt = panel ? panel.search(/Weekly|This week/i) : -1;
-    const fiveAt = panel ? panel.search(/5-hour/) : -1;
-    check('798: the panel lists the weekly window before the 5-hour window, with both percents and no credit', panel !== null && /Usage/.test(panel ?? '') && weeklyAt >= 0 && fiveAt > weeklyAt && /42%/.test(panel ?? '') && /18%/.test(panel ?? '') && !/credit/i.test(panel ?? ''), panel);
+    const leadName = await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-bar-panel]'); const row = [...(p?.querySelectorAll('button[aria-expanded="false"]') ?? [])].find((b) => b.querySelector('[role=meter]')); return row?.querySelector('[role=meter]')?.getAttribute('aria-label') ?? ''; })()`);
+    await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-bar-panel]'); const row = [...(p?.querySelectorAll('button[aria-expanded="false"]') ?? [])].find((b) => b.querySelector('[role=meter]')); row?.click(); })()`);
+    await sleep(200);
+    const expanded = await M.eval(`document.querySelector('[data-testid=usage-bar-panel]')?.innerText ?? ''`);
+    check('798: the panel leads with the tighter weekly window, hides the 5-hour line until the row expands, and never shows a credit', panel !== null && /Usage/.test(panel ?? '') && /42%/.test(panel ?? '') && !/credit/i.test(panel ?? '') && !/5-hour/.test(panel ?? '') && !/18%/.test(panel ?? '') && /week/i.test(leadName) && /5-hour/.test(expanded) && /18%/.test(expanded) && !/credit/i.test(expanded), { panel, leadName, expanded });
   });
 
 } catch (e) {

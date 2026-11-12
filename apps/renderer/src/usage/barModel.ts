@@ -18,6 +18,18 @@ export function headerMeterWindows(a: StripAccount | undefined): StripWindow[] {
   return [pick('weekly'), pick('session')].filter((w): w is StripWindow => w !== undefined && !CREDIT_ROLES.has(w.role));
 }
 
+/** The tightest plan window: the one with the least room left (highest percent, a reached window first). Credits never lead. */
+export function tightestWindow(a: StripAccount): StripWindow | undefined {
+  const plan = a.windows.filter((w) => !CREDIT_ROLES.has(w.role));
+  const known = plan.filter((w) => w.reached || w.percent !== undefined);
+  if (known.length === 0) return undefined;
+  return known.reduce((m, w) => {
+    if (w.reached && !m.reached) return w;
+    if (m.reached && !w.reached) return m;
+    return (w.percent ?? 0) > (m.percent ?? 0) ? w : m;
+  });
+}
+
 /** The line on the bar: the weekly limit, else the 5-hour window, else the one plan-like window. Never a credit. */
 export function headlineWindow(a: StripAccount): StripWindow | undefined {
   const weekly = a.windows.find((w) => w.role === 'weekly');
@@ -52,12 +64,24 @@ export function headroomOf(a: StripAccount): { free: number; window: StripWindow
  * "Best now": the account with the most room, and (when another account is at its limit) when that one frees. Needs two accounts with a
  * reading, otherwise there is nothing to choose between. An account with no reading is left out, not counted as full or empty.
  */
-export function bestNow(accounts: readonly StripAccount[], now: number): string | undefined {
+function bestRow(accounts: readonly StripAccount[]): { a: StripAccount; h: NonNullable<ReturnType<typeof headroomOf>> } | undefined {
   const rows = accounts.map((a) => ({ a, h: headroomOf(a) })).filter((r): r is { a: StripAccount; h: NonNullable<ReturnType<typeof headroomOf>> } => r.h !== undefined);
   if (rows.length < 2) return undefined;
   const best = rows.reduce((m, r) => (r.h.free > m.h.free ? r : m));
-  if (best.h.free <= 0) return undefined; // everyone is out: "best" would mislead
+  if (best.h.free <= 0) return undefined;
+  return best;
+}
+
+/** The account with the most room, named alone ("Antigravity"). */
+export function bestNowName(accounts: readonly StripAccount[]): string | undefined {
+  return bestRow(accounts)?.a.label;
+}
+
+export function bestNow(accounts: readonly StripAccount[], now: number): string | undefined {
+  const best = bestRow(accounts);
+  if (!best) return undefined;
   let text = USAGE_BAR.copy.bestNow(best.a.label, best.h.free, best.h.window.short);
+  const rows = accounts.map((a) => ({ a, h: headroomOf(a) })).filter((r): r is { a: StripAccount; h: NonNullable<ReturnType<typeof headroomOf>> } => r.h !== undefined);
   const blocked = rows.filter((r) => r.h.free <= 0 && r.h.window.resetsAt !== undefined).sort((x, y) => x.h.window.resetsAt! - y.h.window.resetsAt!)[0];
   if (blocked) text += `. ${USAGE_BAR.copy.frees(blocked.a.label, whenText(blocked.h.window.resetsAt!, now))}`;
   return text;
@@ -74,3 +98,17 @@ export function newestCheck(accounts: readonly StripAccount[]): number | undefin
 
 export const minutesAgo = (at: number, now: number): number => Math.max(0, Math.floor((now - at) / UNITS.minuteMs));
 export const checkedText = (at: number | undefined, now: number): string => (at === undefined ? USAGE_BAR.copy.notChecked : USAGE_SAMPLES.copy.checkedAgo(minutesAgo(at, now)));
+
+/** "Checked 3 h ago", never "Checked 990 min ago". Hours from 60 minutes, days from 48 hours. */
+export function checkedHuman(at: number | undefined, now: number): string {
+  if (at === undefined) return USAGE_BAR.copy.notChecked;
+  const mins = minutesAgo(at, now);
+  const hour = UNITS.minutesPerHour;
+  const day = UNITS.hoursPerDay;
+  if (mins < 1) return 'Checked just now';
+  if (mins < hour) return mins === 1 ? 'Checked 1 min ago' : `Checked ${mins} min ago`;
+  const hours = Math.floor(mins / hour);
+  if (hours < day * 2) return hours === 1 ? 'Checked 1 h ago' : `Checked ${hours} h ago`;
+  const days = Math.floor(hours / day);
+  return days === 1 ? 'Checked 1 day ago' : `Checked ${days} days ago`;
+}
