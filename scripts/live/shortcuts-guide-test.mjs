@@ -143,9 +143,9 @@ try {
   check('the 3rd click shows one bottom tip with ⌘B', t1.length === 1 && t1[0].includes('⌘B') && t1[0].startsWith('Tip:'), t1);
   check('the tip is one line: close and an overflow, no stacked buttons', await c.eval(`(() => { const t = document.querySelector('[data-toast-region="bottom"] [role=status]'); if (!t) return false; const labels = [...t.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') || b.textContent.trim()); return labels.includes('Dismiss') && labels.includes('Hint options') && !labels.includes("Don't remind me about this"); })()`));
   await click(c, `[...document.querySelectorAll('[data-toast-region="bottom"] button')].find((b) => b.getAttribute('aria-label') === 'Hint options')`);
-  await sleep(200);
+  await until('hint overflow', () => c.eval(`[...document.querySelectorAll('[role="menuitem"]')].some((b) => (b.textContent || '').includes("Don't remind me about this"))`), 4000);
   await click(c, `[...document.querySelectorAll('[role="menuitem"]')].find((b) => (b.textContent || '').includes("Don't remind me about this"))`);
-  await sleep(300);
+  await until('sidebar mute stored', async () => (await state()).muted?.['sidebar.toggle'] === true ? true : null, 4000);
   check("Don't remind me is stored for that shortcut", (await state()).muted?.['sidebar.toggle'] === true, JSON.stringify((await state()).muted));
   await c.shot(join(OUT, 'hint-tip.png'));
   const noFocus = await c.eval(`!document.querySelector('[data-toast-region="bottom"]')?.contains(document.activeElement)`);
@@ -318,9 +318,9 @@ try {
   check('a learned shortcut clicked again is hinted again as a reminder (Toggle right panel, ⌘J)', t4.length === 1 && t4[0].startsWith('Still clicking?') && t4[0].includes('⌘J'), t4);
   await c.shot(join(OUT, 'hint-switch-again-1440.png'));
   await click(c, `[...document.querySelectorAll('[data-toast-region="bottom"] button')].find((b) => b.getAttribute('aria-label') === 'Hint options')`);
-  await sleep(200);
+  await until('reminder overflow', () => c.eval(`[...document.querySelectorAll('[role="menuitem"]')].some((b) => (b.textContent || '').includes("Don't remind me about this"))`), 4000);
   check("the reminder offers Don't remind me about this in the overflow", await click(c, `[...document.querySelectorAll('[role="menuitem"]')].find((b) => (b.textContent || '').includes("Don't remind me about this"))`));
-  await sleep(300);
+  await until('panel mute stored', async () => (await state()).muted?.['panel.toggle'] === true ? true : null, 4000);
   await press('Toggle right panel', 6);
   st = await state();
   check('still clicking after learned: counted, but no second tip inside the cooldown', (st.since?.['panel.toggle'] ?? 0) >= 5 && (await tips()).length === 1, JSON.stringify(st.since) + ' ' + JSON.stringify(await tips()));
