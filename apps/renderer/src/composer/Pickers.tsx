@@ -405,13 +405,13 @@ export function CliPicker({ compact = false, terminalStart = false, hideWhenFixe
       const allMissing = later.every((g) => g.missing);
       entries.push({ kind: 'label', id: 'not-ready', label: allMissing ? CLI_READINESS.notInstalledGroup : CLI_READINESS.notSetUpGroup });
       for (const g of later) {
-        entries.push({ kind: 'item', id: `not-ready:${g.provider}`, label: g.name, glyph: <BrandIcon id={g.provider} size="icon" />, description: g.missing ? 'Install it first' : 'Finish setup', oneLine: true, tooltip: g.missing ? CLI_READINESS.notInstalledRowHint(g.name) : CLI_READINESS.notSetUpRowHint(g.name), onSelect: openSetUp });
+        entries.push({ kind: 'item', id: `not-ready:${g.provider}`, label: g.name, glyph: <BrandIcon id={g.provider} size="icon" />, tooltip: g.missing ? CLI_READINESS.notInstalledRowHint(g.name) : CLI_READINESS.notSetUpRowHint(g.name), onSelect: openSetUp });
       }
     }
-    // ticket 1162: the "Not set up" line left the New chat page; it is here and in Settings ▸ Accounts.
-    if (notSetUp.length > 0 && !terminalStart) {
-      entries.push({ kind: 'separator', id: 'not-set-up-sep' });
-      entries.push({ kind: 'item', id: 'not-set-up-open', label: CLI_READINESS.setUp, onSelect: openSetUp });
+    // One group action. The group title already says these are not installed, so the rows do not repeat it.
+    if ((later.length > 0 || notSetUp.length > 0) && !terminalStart) {
+      if (later.length === 0) entries.push({ kind: 'separator', id: 'not-set-up-sep' });
+      entries.push({ kind: 'item', id: 'not-set-up-open', label: CLI_READINESS.setUp, rest: true, tooltip: CLI_READINESS.setUp, onSelect: openSetUp });
     }
     // ticket 288: pin the chosen account as this project's default for new chats (never a pay-per-token one).
     if (projectId && current && !terminalStart) {
@@ -419,7 +419,7 @@ export function CliPicker({ compact = false, terminalStart = false, hideWhenFixe
       const isDefault = defaultHere === current.id;
       entries.push(isMetered(current)
         ? { kind: 'item', id: 'project-default', label: CAPABILITY_COPY.projectDefault.meteredNo, disabled: true, onSelect: () => undefined }
-        : { kind: 'item', id: 'project-default', label: isDefault ? CAPABILITY_COPY.projectDefault.isDefault(current.label) : CAPABILITY_COPY.projectDefault.make(current.label), description: CAPABILITY_COPY.projectDefault.hint, checked: isDefault,
+        : { kind: 'item', id: 'project-default', label: isDefault ? CAPABILITY_COPY.projectDefault.isDefault(current.label) : CAPABILITY_COPY.projectDefault.make(current.label), tooltip: CAPABILITY_COPY.projectDefault.hint, checked: isDefault,
             onSelect: () => setProjectDefaultAccount(projectId, isDefault ? null : current.id) });
     }
   }

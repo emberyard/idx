@@ -17,7 +17,7 @@ import { Portal } from './Portal';
 import { usePresence } from './presence';
 
 export type MenuEntry =
-  | { kind: 'item'; id: string; label: string; description?: string; /** One truncated line; the full text stays on `tooltip`. */ oneLine?: boolean; /** A control under the description (a link). Clicks do not choose the row. */ extra?: ReactNode; /** Ticket 812: the description is the muted "no description" line. */ quietDescription?: boolean; icon?: LucideIcon; /** Ticket 813: a company mark, drawn in the icon slot. */ glyph?: ReactNode; keys?: string; disabled?: boolean; destructive?: boolean; /** Red row, like a destructive one (Bypass: a mode that never asks). ticket 1171: never amber, amber is Needs you. */ caution?: boolean; /** ticket 1171: a small glyph at the end of the row, before the tick (the mode bars). */ trailing?: ReactNode; checked?: boolean; /** Leave the menu open (e.g. to switch to a sub-list). */ keepOpen?: boolean; /** ticket 153: small tag after the label (e.g. Early). */ tag?: string; /** ticket 153: a trailing × that runs this and leaves the menu open. */ onRemove?: () => void; removeLabel?: string; /** ticket 632: the row's explanation as hover text and accessible description only (one-line rows). */ tooltip?: string; /** ticket 204: opens these entries in place of the menu's own (a Back row first; ← goes back), e.g. the Open in targets. */ submenu?: MenuEntry[]; /** Ticket 812: stays at the bottom of a searchable menu and is not filtered. */ pin?: 'end'; /** The raw model id, shown small and used by id search. */ code?: string; /** A quiet count, not part of the name. */ quiet?: string; /** Extra search text (provider, capability). */ searchExtra?: string; pinned?: boolean; onPin?: () => void; onSelect: () => void }
+  | { kind: 'item'; id: string; label: string; description?: string; /** One truncated line; the full text stays on `tooltip`. */ oneLine?: boolean; /** No selected fill until the pointer or the keyboard is on it. */ rest?: boolean; /** A control under the description (a link). Clicks do not choose the row. */ extra?: ReactNode; /** Ticket 812: the description is the muted "no description" line. */ quietDescription?: boolean; icon?: LucideIcon; /** Ticket 813: a company mark, drawn in the icon slot. */ glyph?: ReactNode; keys?: string; disabled?: boolean; destructive?: boolean; /** Red row, like a destructive one (Bypass: a mode that never asks). ticket 1171: never amber, amber is Needs you. */ caution?: boolean; /** ticket 1171: a small glyph at the end of the row, before the tick (the mode bars). */ trailing?: ReactNode; checked?: boolean; /** Leave the menu open (e.g. to switch to a sub-list). */ keepOpen?: boolean; /** ticket 153: small tag after the label (e.g. Early). */ tag?: string; /** ticket 153: a trailing × that runs this and leaves the menu open. */ onRemove?: () => void; removeLabel?: string; /** ticket 632: the row's explanation as hover text and accessible description only (one-line rows). */ tooltip?: string; /** ticket 204: opens these entries in place of the menu's own (a Back row first; ← goes back), e.g. the Open in targets. */ submenu?: MenuEntry[]; /** Ticket 812: stays at the bottom of a searchable menu and is not filtered. */ pin?: 'end'; /** The raw model id, shown small and used by id search. */ code?: string; /** A quiet count, not part of the name. */ quiet?: string; /** Extra search text (provider, capability). */ searchExtra?: string; pinned?: boolean; onPin?: () => void; onSelect: () => void }
   | { kind: 'separator'; id: string }
   | { kind: 'label'; id: string; label: string; /** ticket 98: a quiet pulsing glyph (e.g. a list still loading). */ busy?: boolean; /** Ticket 813: a company mark beside the heading. */ glyph?: ReactNode };
 
@@ -111,7 +111,7 @@ export function DropdownMenu({ label, entries, trigger, anchorRef, open: openPro
   const menuId = useId();
   const searchRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
-  useEffect(() => { if (!open) setQuery(''); }, [open]);
+  useEffect(() => { if (!open) { setQuery(''); setKeyNav(false); } }, [open]);
   // Ticket 812: the search box filters the body. A pinned row (the effort line) stays, unfiltered, under the list.
   const filtering = search !== undefined && !sub;
   const pinned = filtering ? shown.filter((e): e is Extract<MenuEntry, { kind: 'item' }> => e.kind === 'item' && e.pin === 'end') : [];
@@ -152,6 +152,7 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
   const liveItem = (e: MenuEntry): e is Extract<MenuEntry, { kind: 'item' }> => e.kind === 'item' && !e.disabled;
   const items = [...body.filter(liveItem), ...pinned.filter(liveItem)];
   const [active, setActive] = useState(0);
+  const [keyNav, setKeyNav] = useState(false);
   // ticket 556: the menu's own box: a native page is frozen only where the menu really covers it.
   useOverlayRegistration(open, menu);
   const itemKey = items.map((i) => i.id).join('\n');
@@ -220,7 +221,7 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
     if (e.target === searchRef.current) e.stopPropagation();
     if (closing) { e.preventDefault(); return; } // leaving: a second Enter must not run the item again
     const last = items.length - 1;
-    if (e.key === 'ArrowDown') { e.preventDefault(); setActive((i) => (i + 1) % Math.max(items.length, 1)); }
+    if (e.key === 'ArrowDown') { e.preventDefault(); setKeyNav(true); setActive((i) => (i + 1) % Math.max(items.length, 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((i) => (i - 1 + items.length) % Math.max(items.length, 1)); }
     else if (e.key === 'Home') { e.preventDefault(); setActive(0); }
     else if (e.key === 'End') { e.preventDefault(); setActive(last); }
@@ -326,8 +327,8 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
                   role={e.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
                   aria-checked={e.checked}
                   aria-disabled={e.disabled || undefined}
-                  data-active={idx === active || undefined}
-                  onMouseEnter={() => idx >= 0 && setActive(idx)}
+                  data-active={(idx === active && (!e.rest || keyNav)) || undefined}
+                  onMouseEnter={() => { if (idx >= 0) { setKeyNav(true); setActive(idx); } }}
                   onClick={() => { if (!e.disabled) choose(e); }}
                   className={cn(
                     'flex min-h-menu-item cursor-default items-center gap-2 rounded-sm px-2 py-1 transition-quick',

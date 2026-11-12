@@ -676,6 +676,12 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 [data-placement='dock'] [data-transcript-scroller] > :first-child { margin-top: 0; }
 /* order:-1 only on the New chat page. On an existing empty chat it pulled the composer over the header. */
 [data-new-chat-page][data-placement='center'] [data-testid='composer-slot'] { order: -1; }
+/* IDX-1190 round 2: heading and box are one group, a little above the true middle, at every window height.
+   The transcript column must not grow on this page (it used to pin the heading to the top and park the box two thirds down). */
+[data-new-chat-page][data-placement='center'] { justify-content: center; padding-bottom: 10vh; }
+[data-new-chat-page][data-placement='center'] > .relative { flex: 0 0 auto; }
+[data-new-chat-page][data-placement='center'] [data-transcript-scroller] { flex: 0 0 auto; padding-top: 0; }
+[data-new-chat-page][data-placement='center'] [data-new-chat-intro] { margin-bottom: 24px; }
 /* ticket 1162: the "In:" row sits directly above the box; the gap from the top belongs to it. */
 /* ticket 1183: the heading and the In row now sit inside `[data-new-chat-intro]` (ticket 1177), so it is the intro block that goes first, in DOM order with the box
    and the one-time offer under it: heading, In row, box, offer. (The old rule matched the children, which are no longer flex items, and left the box above its heading.) */
