@@ -181,7 +181,7 @@ export const KIT: Readonly<Record<KitName, KitSpec>> = {
     tokens: ['foreground', 'attn', 'attn-text', 'danger', 'danger-text', 'overlay-hover', 'muted-foreground'], radius: 'full', motion: null, role: 'meter', minTarget: T(4), surfaces: ALL,
   }),
   Table: spec({
-    variants: ['plain', 'sortable'], sizes: { desktop: { sm: 28, md: 36 } }, states: ['rest', 'hover', 'selected', 'sorted'],
+    variants: ['plain', 'sortable'], sizes: { desktop: { sm: 28, md: 32 } }, states: ['rest', 'hover', 'selected', 'sorted'],
     roles: { plain: { rest: 'background', hover: 'overlay-hover', selected: 'overlay-selected' }, sortable: { rest: 'background', hover: 'overlay-hover', selected: 'overlay-selected' } },
     ink: { plain: { rest: 'foreground' }, sortable: { rest: 'foreground', sorted: 'foreground-strong' } }, tokens: ['border', 'background', 'muted-foreground', 'foreground', 'foreground-strong', ...overlay, 'focus'], radius: 'md', motion: null, role: null, minTarget: T(28), surfaces: D,
   }),

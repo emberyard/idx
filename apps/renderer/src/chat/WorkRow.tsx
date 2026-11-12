@@ -70,13 +70,13 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
     <div className="relative py-0.5" data-fold={item.id} data-work-row>
       <div className="group/work flex min-w-0 items-center gap-2">
       <Button variant="quiet" size="sm" {...fold.buttonProps} disabled={empty}
-        title={item.usage && !item.live ? usageLine(item.usage, { metered, modelLabel }) : undefined} className="justify-start gap-1.5 font-normal min-w-0 text-muted-foreground">
-        {empty ? <span aria-hidden className="size-icon shrink-0" /> : <FoldChevron open={fold.open} />}
+        title={item.usage && !item.live ? usageLine(item.usage, { metered, modelLabel }) : undefined} className="type-meta justify-start gap-1.5 font-normal min-w-0 text-muted-foreground">
+        {empty ? <span aria-hidden className="size-icon-status shrink-0" /> : <FoldChevron open={fold.open} size="sm" />}
         {/* ticket 942: the label never pulses. The live line under the thread is its one moving mark; a pulsing label beside it was a second. */}
         <span data-work-label data-live={item.live || undefined} className="min-w-0 truncate">
           {head}
           {steps > 0 ? ` \u00b7 ${plural(steps, 'step')}` : null}
-          {failed > 0 ? <span data-failed-count className="text-danger-text">{` \u00b7 ${WORK_ROW.failed(failed)}`}</span> : null}
+          {failed > 0 ? <span data-failed-count>{` \u00b7 ${WORK_ROW.failed(failed)}`}</span> : null}
           {fixed > 0 ? <span data-failed-count="fixed">{` \u00b7 ${WORK_ROW.retried(fixed)}`}</span> : null}
           {files > 0 ? ` \u00b7 ${plural(files, 'file')}` : null}
           {cost ? <span data-turn-cost>{` \u00b7 ${cost}`}</span> : null}

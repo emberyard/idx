@@ -211,6 +211,16 @@ function Containers() {
         <Cell label="plain, 28"><div className="w-96"><Table label="Costs"><thead><tr><Th sticky>Chat</Th><Th numeric>Tokens</Th><Th numeric>Cost</Th></tr></thead><tbody><Tr><Td sticky>Release notes</Td><Td numeric>{'12,400'}</Td><Td numeric>{'$1.20'}</Td></Tr><Tr aria-selected><Td sticky>Cart tests</Td><Td numeric>{'8,100'}</Td><Td numeric>{'$0.80'}</Td></Tr><Tr><Td sticky>Fix header</Td><Td numeric>{'2,000'}</Td><Td numeric>{'$0.10'}</Td></Tr></tbody></Table></div></Cell>
         <Cell label="sortable, 36"><div className="w-96"><Table label="Costs" variant="sortable" size="md"><thead><tr><SortTh sort="ascending" onSort={noop}>Chat</SortTh><SortTh sort="descending" numeric onSort={noop}>Cost</SortTh><SortTh sort="none" numeric onSort={noop}>Tokens</SortTh></tr></thead><tbody><Tr><Td>Release notes</Td><Td numeric>{'$1.20'}</Td><Td numeric>{'12,400'}</Td></Tr><Tr><Td>Cart tests</Td><Td numeric>{'$0.80'}</Td><Td numeric>{'8,100'}</Td></Tr></tbody></Table></div></Cell>
       </Line>
+      <Line name="User bubble">
+        <Cell label="quiet, right"><div className="flex w-72 justify-end"><div data-bubble className="max-w-full rounded-xl border border-border px-3 py-2 text-read">Review the checkout flow</div></div></Cell>
+      </Line>
+      <Line name="Work row">
+        <Cell label="closed"><div className="flex items-center gap-1.5 type-meta text-muted-foreground"><FoldChevron open={false} size="sm" />Worked · 2 steps</div></Cell>
+        <Cell label="open verb"><div className="flex items-center gap-1.5"><FoldChevron open className="text-foreground" /><span className="type-verb">Read</span><span className="type-ui">cart.ts</span></div></Cell>
+      </Line>
+      <Line name="Diff gutter">
+        <Cell label="wash and sign"><div className="overflow-hidden rounded-lg bg-well type-code text-well-foreground"><div className="bg-diff-add-surface"><span data-diff-gutter className="inline-block w-[1ch] text-center text-diff-add">+</span> return total</div><div className="bg-diff-del-surface"><span data-diff-gutter className="inline-block w-[1ch] text-center text-diff-del">−</span> return sum</div></div></Cell>
+      </Line>
       <Line name="EmptyState">
         <Cell label="compact"><div className="w-64"><EmptyState icon={Folder} title="No chats here yet" description="Start one from the box below." compact /></div></Cell>
         <Cell label="page"><div className="flex h-48 w-80 rounded-md border border-border"><EmptyState icon={Folder} title="Nothing to review" description="Changes appear here as the agent works." variant="page" /></div></Cell>
@@ -230,7 +240,7 @@ function Indicators() {
       <Line name="Loader"><Cell label="moving"><Loader /></Cell><Cell label="still"><Loader still /></Cell><Cell label="quiet"><Loader quiet /></Cell></Line>
       <Line name="Skeleton"><Cell label="block"><Skeleton className="h-4 w-48" /></Cell><Cell label="rows"><div className="w-48"><SkeletonList rows={2} rowClassName="h-6" /></div></Cell></Line>
       <Line name="Kbd"><Cell label="md"><Kbd keys="cmd+k" /></Cell><Cell label="sm"><Kbd keys="cmd+k" size="sm" /></Cell></Line>
-      <Line name="StatusGlyph">{(['approval', 'approval-serious', 'working', 'running', 'done', 'error', 'idle', 'unread'] as const).map((k) => <Cell key={k} label={k}><StatusGlyph kind={k} label={k} /></Cell>)}</Line>
+      <Line name="StatusGlyph">{(['approval', 'approval-serious', 'working', 'running', 'done', 'error', 'idle', 'unread'] as const).map((k) => <Cell key={k} label={k}><StatusGlyph kind={k} label={k} /></Cell>)}<Cell label="working, 16 px sidebar ink"><StatusGlyph kind="working" label="Working" box="icon" /></Cell></Line>
     </Block>
   );
 }
@@ -260,6 +270,7 @@ function Parts() {
       </Line>
       <Line name="Row parts">
         <Cell label="titleFull, titleData, rootProps"><div className="w-64"><Row title="Release notes for Nov…" titleFull="Release notes for November" titleData={{ 'data-chat-title': 'c1' }} rootProps={{ 'data-chat-row': 'c1' }} leading={<Folder />} meta="2m" onClick={noop} /></div></Cell>
+        <Cell label="sidebar row, 32, weight 400"><div className="w-64"><Row title="Checkout flow" size="md" selected leading={<Folder />} onClick={noop} /></div></Cell>
         <Cell label="children, on its own line"><div className="w-64"><Row title="Run the cart tests" leading={<GitBranch />} meta="12m" onClick={noop}><div className="pl-6 type-meta text-muted-foreground">2 sub-agents running</div></Row></div></Cell>
       </Line>
       <Line name="Chip names">
@@ -312,7 +323,7 @@ export function KitOverlays({ dialog = false }: { dialog?: boolean }) {
       <div className="flex flex-wrap items-start gap-10">
         <Block title="Popover"><Button ref={popAnchor} variant="secondary">Filters</Button><div className="h-56 w-72" /><Popover open onOpenChange={noop} anchorRef={popAnchor} label="Filters" focus="stay" className="w-72 p-3"><Field label="Project">{(c) => <Input {...c} defaultValue="idx" />}</Field><div className="mt-3 flex justify-end gap-2"><Button size="sm" variant="secondary">Reset</Button><Button size="sm">Apply</Button></div></Popover></Block>
         <Block title="Select, open"><div className="w-56"><Select label="Branch" value={v} onValueChange={setV} options={[{ id: 'main', label: 'main' }, { id: 'dev', label: 'dev' }, { id: 'docs', label: 'docs', description: 'docs branch' }, { id: 'lock', label: 'locked', disabled: true }]} emptyText="None" id="kit-select" defaultOpen /></div><div className="h-56 w-72" /></Block>
-        <Block title="Menu, open"><DropdownMenu label="Chat" trigger={(p) => <Button variant="secondary" data-kit-menu-trigger {...p}>Chat menu</Button>} entries={[{ kind: 'label', id: 'l', label: 'Chat' }, { kind: 'item', id: 'a', label: 'Rename', onSelect: noop, keys: 'f2' }, { kind: 'item', id: 'b', label: 'Pin', onSelect: noop }, { kind: 'separator', id: 's' }, { kind: 'item', id: 'c', label: 'Delete', onSelect: noop, destructive: true }]} /><div className="h-56 w-72" /></Block>
+        <Block title="Menu, open" note="Model menu (shape=model): model-menu wide, radius xl, popover, check on the right, no selected fill."><DropdownMenu label="Chat" trigger={(p) => <Button variant="secondary" data-kit-menu-trigger {...p}>Chat menu</Button>} entries={[{ kind: 'label', id: 'l', label: 'Chat' }, { kind: 'item', id: 'a', label: 'Rename', onSelect: noop, keys: 'f2' }, { kind: 'item', id: 'b', label: 'Pin', onSelect: noop }, { kind: 'separator', id: 's' }, { kind: 'item', id: 'c', label: 'Delete', onSelect: noop, destructive: true }]} /><div className="h-56 w-72" /><DropdownMenu label="Model" shape="model" open entries={[{ kind: 'label', id: 'cap', label: 'Model · this session' }, { kind: 'item', id: 'm', label: 'Opus', checked: true, onSelect: noop }]} trigger={(p) => <Button variant="ghost" {...p}>Model</Button>} /></Block>
         <Block title="Listbox"><div className="w-64 rounded-lg border border-border bg-popover shadow-menu"><Listbox id="kit-lb" label="Files" activeId="b" onActiveChange={noop} onSelect={noop} emptyText="None" options={[{ id: 'a', label: 'greet.js', description: 'src' }, { id: 'b', label: 'README.md', description: 'docs' }, { id: 'c', label: 'locked.txt', disabled: true }]} /></div></Block>
         <Block title="Tooltip, on keyboard focus"><div className="pt-8" /><Tooltip label="Settings" keys="cmd+,"><IconButton ref={tipRef} label="Settings" variant="subtle"><Settings aria-hidden /></IconButton></Tooltip><div className="h-24 w-48" /></Block>
       </div>

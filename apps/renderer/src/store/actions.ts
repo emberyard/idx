@@ -1711,7 +1711,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         },
       });
     },
-    focusComposer: () => set((s) => ({ view: 'chat', composerFocus: s.composerFocus + 1 })),
+    // Settings is a dialog over the page. Focusing the composer under it must not close the dialog.
+    focusComposer: () => set((s) => ({ view: s.view === 'settings' ? 'settings' : 'chat', composerFocus: s.composerFocus + 1 })),
     openInColumn(sessionId) {
       const s = get();
       const pid = s.activeProjectId;

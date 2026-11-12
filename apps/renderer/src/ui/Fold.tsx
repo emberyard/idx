@@ -85,8 +85,8 @@ export function useFold(id: string | null, defaultOpen: boolean, opts: { disable
 }
 
 /** The chevron: right-pointing, rotates down when open. Decoration only (the button carries aria-expanded). */
-export function FoldChevron({ open, className }: { open: boolean; className?: string | undefined }) {
-  return <ChevronRight aria-hidden data-fold-chevron className={cn('size-icon shrink-0 text-muted-foreground transition-quick', open && 'rotate-90', className)} />;
+export function FoldChevron({ open, className, size = 'md' }: { open: boolean; className?: string | undefined; /** `sm` is the 12 px collapsed-work chevron (ticket 1191). `md` is the 16 px row icon. */ size?: 'sm' | 'md' }) {
+  return <ChevronRight aria-hidden data-fold-chevron data-chevron-size={size} className={cn(size === 'sm' ? 'size-icon-status' : 'size-icon', 'shrink-0 text-muted-foreground transition-quick', open && 'rotate-90', className)} />;
 }
 
 /** Classes of a header button: the whole row, at least control-sm tall, left aligned. */
