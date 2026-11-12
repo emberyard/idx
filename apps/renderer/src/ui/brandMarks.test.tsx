@@ -15,7 +15,7 @@ describe('IDX-1183: OpenCode and DeepSeek Harness marks', () => {
       expect(BRAND_COLOUR[id]?.kind ?? 'none').not.toBe('flat');
       const { container } = render(<BrandIcon id={id} size="icon" />);
       const svg = container.querySelector(`svg[data-brand-icon="${id}"]`)!;
-      expect(svg.getAttribute('data-brand-tone')).toBe('mono');
+      expect(svg.getAttribute('data-brand-tone')).toBe(BRAND_COLOUR[id] ? 'colour' : 'mono');
       expect(svg.getAttribute('fill')).toBe('currentColor');
     });
   }

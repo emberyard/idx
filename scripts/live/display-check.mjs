@@ -349,7 +349,7 @@ try {
   const settleOverlay = async () => {
     if (await M.eval(`!!document.querySelector('nav[aria-label=Sidebar]') && !document.querySelector('[data-testid=sidebar-column]')`)) { await click('^Toggle sidebar$'); await sleep(400); }
   };
-  const reset = async () => { await key('Escape'); if (!(await click('^Back to chats')) && (await M.eval(`!!document.querySelector('[data-settings-layout]')`))) { await click('^Toggle sidebar$'); await sleep(400); await click('^Back to chats'); } await sleep(300); await key('Escape'); await M.eval(`document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`); await click('^Turn off all hints$'); await sleep(200); };
+  const reset = async () => { await key('Escape'); if (!(await click('^Back to chats')) && (await M.eval(`!!document.querySelector('[data-settings-layout]')`))) { await click('^Toggle sidebar$'); await sleep(400); await click('^Back to chats'); } await sleep(300); await key('Escape'); await M.eval(`document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`); await M.eval(`document.querySelectorAll('[role=status] button[aria-label=Dismiss]').forEach((b) => b.click())`); await sleep(200); };
   // In a narrow window the Settings list is a drawer: open it, pick the section, and (IDX app fix) it closes itself again.
   const settingsPage = (label) => async () => { await key(',', 'metaKey: true,'); await sleep(600); await clickNav(`^${label}`); await sleep(300); };
   // Simpler nav is ten sections. Shortcuts is its own section. Archive opens from a row on Data. Connections is a tab under Accounts, Diagnostics under About.
@@ -1014,7 +1014,7 @@ try {
         for (const [name, go] of SWEEP_SCREENS) {
           step(`sweep: ${name} ${w}x${h}@${dpr}`);
           await reset(); await go().catch(() => undefined);
-          if (await click('^Turn off all hints$')) await sleep(250); // a shortcut tip is a toast over the composer: not the layout under test
+          await M.eval(`document.querySelectorAll('[data-toast-region="bottom"] button[aria-label=Dismiss]').forEach((b) => b.click())`); await sleep(250); // a shortcut tip is a line toast: not the layout under test
           await M.eval(`document.querySelectorAll('[role=status] button[aria-label=Dismiss]').forEach((b) => b.click())`); await sleep(350); // and so is the "hints are off" toast it leaves
           const a = await audit(); audits++;
           if (a.bad.length) {

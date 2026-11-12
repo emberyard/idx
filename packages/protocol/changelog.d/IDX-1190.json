@@ -1,0 +1,11 @@
+{
+  "headline": "Bypass is a quiet chip, CLI marks are in colour, and shortcut hints are one line.",
+  "added": [
+    "CLI marks use each company's own colours. Settings, Appearance, CLI marks, Monochrome turns that off.",
+    "The first time a chat is in Bypass, a small notice explains it. Close or Don't show again hides it."
+  ],
+  "changed": [
+    "A chat in Bypass no longer keeps a red band or a red edge on the message box. The mode chip carries it, and the explanation sits in the mode menu.",
+    "A shortcut hint is one line at the bottom, once per shortcut. More holds Turn off all hints."
+  ]
+}

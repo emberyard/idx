@@ -9,11 +9,11 @@
 //   3. a "Feels wrong" note is saved, and is still there after a full relaunch;
 //   4. a menu (the project actions menu) and the sidebar buttons show their key from the table;
 //   5. (IDX-183) adaptive hints: 2 clicks and 2 key presses of a button's shortcut = learned, 4 more clicks stay quiet (IDX-498: the 5th brings the hint back);
-//      3 clicks of another one = exactly one bottom tip with its key, more clicks = no spam; "Don't remind me about this" is
-//      stored and still there after a relaunch; the guide's "Learn these next" lists the clicked action and a learned
+//      3 clicks of another one = exactly one bottom line tip with its key, more clicks = no spam (IDX-1190: once per shortcut, one per session);
+//      the overflow holds "Don't remind me about this" and it is still there after a relaunch; the guide's "Learn these next" lists the clicked action and a learned
 //      one shows its tick.
 //   5e. (IDX-498, IDX-638) switching tabs by mouse is counted but never tipped: holding ⌘ shows each tab's number instead. A learned key
-//      (⌘J) clicked again gives "Still clicking?" (Relentless, again after the store clock says the cooldown elapsed); "Don't remind me about this" mutes it,
+//      (⌘J) is hinted once; it is not hinted again in the same session (IDX-1190). "Don't remind me about this" mutes it,
 //      Settings lists it with "Remind me again". Screenshots at 1440.
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -141,6 +141,12 @@ try {
   await press('Toggle sidebar', 1);
   const t1 = await tips();
   check('the 3rd click shows one bottom tip with ⌘B', t1.length === 1 && t1[0].includes('⌘B') && t1[0].startsWith('Tip:'), t1);
+  check('the tip is one line: close and an overflow, no stacked buttons', await c.eval(`(() => { const t = document.querySelector('[data-toast-region="bottom"] [role=status]'); if (!t) return false; const labels = [...t.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') || b.textContent.trim()); return labels.includes('Dismiss') && labels.includes('Hint options') && !labels.includes("Don't remind me about this"); })()`));
+  await click(c, `[...document.querySelectorAll('[data-toast-region="bottom"] button')].find((b) => b.getAttribute('aria-label') === 'Hint options')`);
+  await sleep(200);
+  await click(c, `[...document.querySelectorAll('[role="menuitem"]')].find((b) => (b.textContent || '').includes("Don't remind me about this"))`);
+  await sleep(300);
+  check("Don't remind me is stored for that shortcut", (await state()).muted?.['sidebar.toggle'] === true, JSON.stringify((await state()).muted));
   await c.shot(join(OUT, 'hint-tip.png'));
   const noFocus = await c.eval(`!document.querySelector('[data-toast-region="bottom"]')?.contains(document.activeElement)`);
   check('the tip does not take focus', noFocus);
@@ -168,12 +174,9 @@ try {
   st = await state();
   check('counts and learned survive a relaunch', st.clicks?.['sidebar.toggle'] === 8 && st.learned?.['panel.toggle'] === true && st.shown?.['sidebar.toggle'] === 1, JSON.stringify(st));
   await c.eval(`window.__tips = []; new MutationObserver(() => { for (const t of document.querySelectorAll('[data-toast-region="bottom"] [role="status"]')) { const x = t.textContent; if (!window.__tips.includes(x)) window.__tips.push(x); } }).observe(document.body, { childList: true, subtree: true, characterData: true }); true`);
-  await press('Toggle sidebar', 1); // the 2nd hint (at 8) was held back by the 10 min cooldown; it is still due, so the next click shows it
+  await press('Toggle sidebar', 1); // IDX-1190: already hinted once, so a relaunch does not show it again
   const t2 = await tips();
-  check('after the relaunch the held-back 2nd hint shows on the next click', t2.length === 1 && t2[0].includes('⌘B'), t2);
-  check('the tip offers Don\'t remind me about this and Turn off all hints', await c.eval(`(() => { const t = document.querySelector('[data-toast-region="bottom"]')?.textContent ?? ''; return t.includes("Don't remind me about this") && t.includes('Turn off all hints'); })()`));
-  await click(c, `[...document.querySelectorAll('[data-toast-region="bottom"] button')].find((b) => b.textContent === "Don't remind me about this")`);
-  await sleep(300);
+  check('after the relaunch the same shortcut is not hinted again', t2.length === 0, t2);
   st = await state();
   check("Don't remind me is stored for that shortcut", st.muted?.['sidebar.toggle'] === true, JSON.stringify(st.muted));
   c.close(); await run.close(); run = undefined;
@@ -314,6 +317,10 @@ try {
   const t4 = await tips();
   check('a learned shortcut clicked again is hinted again as a reminder (Toggle right panel, ⌘J)', t4.length === 1 && t4[0].startsWith('Still clicking?') && t4[0].includes('⌘J'), t4);
   await c.shot(join(OUT, 'hint-switch-again-1440.png'));
+  await click(c, `[...document.querySelectorAll('[data-toast-region="bottom"] button')].find((b) => b.getAttribute('aria-label') === 'Hint options')`);
+  await sleep(200);
+  check("the reminder offers Don't remind me about this in the overflow", await click(c, `[...document.querySelectorAll('[role="menuitem"]')].find((b) => (b.textContent || '').includes("Don't remind me about this"))`));
+  await sleep(300);
   await press('Toggle right panel', 6);
   st = await state();
   check('still clicking after learned: counted, but no second tip inside the cooldown', (st.since?.['panel.toggle'] ?? 0) >= 5 && (await tips()).length === 1, JSON.stringify(st.since) + ' ' + JSON.stringify(await tips()));
@@ -323,10 +330,7 @@ try {
   await c.eval(`window.__tips = []; true`);
   await press('Toggle right panel', 3);
   const t5 = await tips();
-  check('IDX-602 Relentless: after the cooldown the same shortcut is hinted again in the same session (3 clicks later)', t5.length === 1 && t5[0].startsWith('Still clicking?') && t5[0].includes('⌘J'), t5);
-  check("the reminder offers Don't remind me about this", await c.eval(`[...document.querySelectorAll('[data-toast-region="bottom"] button')].some((b) => b.textContent === "Don't remind me about this")`));
-  await click(c, `[...document.querySelectorAll('[data-toast-region="bottom"] button')].find((b) => b.textContent === "Don't remind me about this")`);
-  await sleep(300);
+  check('IDX-1190: after the cooldown the same shortcut is not hinted again in the same session', t5.length === 0, t5);
   st = await state();
   check("Don't remind me about this mutes panel.toggle for good", st.muted?.['panel.toggle'] === true, JSON.stringify(st.muted));
   // Settings lists the muted ones and can undo

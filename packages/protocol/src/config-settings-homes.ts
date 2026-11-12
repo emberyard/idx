@@ -212,7 +212,7 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   recapMinutes: set('general', 'Chats', 'Show the recap after', 'Idle minutes before the recap shows.'),
   newChatSuggest: set('general', 'Chats', 'Suggest matching chats in New chat', 'Recent chats like what you type.'),
   autoParkStamps: state('Bookkeeping for the Auto-park lab.'),
-  cliMarkColour: set('appearance', 'CLI marks', 'Company colours', 'Off by default, so a logo is never mistaken for a status.'),
+  cliMarkColour: set('appearance', 'CLI marks', 'Company colours', 'On by default. Monochrome follows the text colour.'),
   showRowModel: set('appearance', 'Chat list', 'Show model on chat rows', 'The short model name next to the CLI mark.'),
   autoParkConfirmed: state('Set once by the first-use confirm of the Auto-park lab.'),
   turnMarks: state('Per chat marks ("Come back to this", "Handled"), set from the chat.'),

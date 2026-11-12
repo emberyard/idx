@@ -13,7 +13,7 @@ export function NewChatHeading({ project, as: Tag = 'h2' }: { project: Project |
   const width = useReadingWidth();
   const name = project && !isQuickChat(project) ? projectLabel(project) : null;
   return (
-    <Tag data-testid="new-chat-heading" data-new-chat-heading className={cn('hero-title mx-auto w-full text-balance px-gutter pb-4 text-center [overflow-wrap:anywhere]', width)}>
+    <Tag data-testid="new-chat-heading" data-new-chat-heading className={cn('hero-title mx-auto w-full text-balance px-gutter pb-3 text-center [overflow-wrap:anywhere]', width)}>
       {PROJECTS_PAGE.newChatHeading(name)}
     </Tag>
   );

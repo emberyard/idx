@@ -1,5 +1,5 @@
 import { CLI_READINESS, GLOSSARY, ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, AGENT_CHOICE_LABEL, DSH_CLI, ANTIGRAVITY, CLI_CHIP, TERMINAL_START_CLIS, DEFAULT_PERMISSION_MODE, MODELS, MODE_MENU, MODE_JUDGE, PERMISSION_MODES, MODEL_MENU, MODE_RISK, modeTone, CHAT_OPTIONS, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, codexPermissionModes, opencodePermissionModes, grokPermissionModes, agyPermissionModes, AGY_MODES, permissionModeInfo, permissionModeDescription, unavailableModes } from '#config';
-import { BYPASS_HELD } from '@idx/protocol/config-bypass';
+import { BYPASS_ASKS_CHOOSE, BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { brandIconForAgent } from '@idx/protocol/brand-icons';
 import { BrandIcon } from '../ui/BrandIcon';
 import { ChevronDown, Lock, Plus, UserRound } from 'lucide-react';
@@ -21,7 +21,7 @@ import { bypassConfirmed, confirmBypass, resolveMode } from '../store/modes';
 import { useClaudeDefaults } from '../store/claudeDefaults';
 import { usePrefs } from '../theme/prefs';
 import { useChatSessionId } from '../store/chatScope';
-import { Button, DropdownMenu, type MenuEntry } from '../ui';
+import { Button, DropdownMenu, TextLink, type MenuEntry } from '../ui';
 import { BypassConfirm } from './BypassConfirm';
 import { BilledModelConfirm } from './BilledModelConfirm';
 import { confirmBilledModel, needsBilledConfirm } from './billedModel';
@@ -31,7 +31,7 @@ import { effortControl, effortLabel, useChatOptionsState } from './ChatOptionsPi
 import { buildModelMenu, chipModel, isAutoChoice, modelChipLabel, splitLatest, useChatAgent, useChatModels, type ModelMenu, type ModelRow } from './models';
 import { modelSections, quietCount, tallyModelUse, type ModelStat } from './modelUse';
 import { modeIcon } from './modeIcons';
-import { ModeGlyph, modeClass } from '../ui/ModeGlyph';
+import { modeClass } from '../ui/ModeGlyph';
 
 
 const chip = 'h-control-sm gap-1 px-2 text-muted-foreground';
@@ -270,7 +270,8 @@ export function ModePicker() {
   const info = { ...permissionModeInfo(mode), description: describe(mode) };
   const ModeIcon = modeIcon(info.icon);
   const memo = source === 'project' || source === 'last' ? ` (${MODE_MEMORY.from[source]})` : '';
-  const title = `Permission mode: ${info.label}. ${info.description}${fromSettings === mode ? ` (${FROM_CLAUDE_SETTINGS})` : memo}${info.dangerous && memo ? ` ${MODE_MEMORY.bypassInherited}` : ''}`;
+  const chooseHold = mode === 'bypass' && held.length === 0 ? ` ${BYPASS_ASKS_CHOOSE} is in this menu.` : '';
+  const title = `Permission mode: ${info.label}. ${info.description}${chooseHold}${fromSettings === mode ? ` (${FROM_CLAUDE_SETTINGS})` : memo}${info.dangerous && memo ? ` ${MODE_MEMORY.bypassInherited}` : ''}`;
   // Bypass has no keyboard shortcut and asks once per project before it applies.
   const choose = (next: PermissionMode) => {
     if (next === 'bypass' && next !== mode && !bypassConfirmed(projectId)) { setConfirming(true); return; }
@@ -279,6 +280,8 @@ export function ModePicker() {
   const modeRow = (m: (typeof PERMISSION_MODES)[number]): MenuEntry => ({
     kind: 'item', id: m.id, label: m.label, icon: modeIcon(m.icon),
     tooltip: m.id === fromSettings ? `${describe(m.id)} · ${FROM_CLAUDE_SETTINGS}` : describe(m.id),
+    ...(m.id === 'bypass' ? { description: describe(m.id) } : {}),
+    ...(m.id === 'bypass' && held.length === 0 ? { extra: <TextLink data-testid="bypass-choose-hold" onClick={(e) => { e.stopPropagation(); actions.openSettings('permissions', { reveal: { key: 'approvalBypassHeld' } }); }}>{BYPASS_ASKS_CHOOSE}</TextLink> } : {}),
     ...(MODE_RISK.caution.includes(m.id) ? { tag: antigravity ? `${MODE_RISK.cautionTag} · ${AGY_MODES.autoTag}` : MODE_RISK.cautionTag } : {}),
     checked: m.id === mode, onSelect: () => choose(m.id),
   });
@@ -299,7 +302,7 @@ export function ModePicker() {
         ]}
         trigger={(p) => (
           <Button {...p} aria-label={`Mode: ${info.label}`} title={title} variant="ghost" data-picker="mode" className={cn(chipFor('mode'), modeClass(mode, 'chip'))}>
-            <ModeIcon /><ChipLabel>{GLOSSARY.chip.mode(info.label, mode)}</ChipLabel>{info.step >= 3 ? <ModeGlyph mode={mode} /> : null}<ChevronDown />
+            <ModeIcon /><ChipLabel>{GLOSSARY.chip.mode(info.label, mode)}</ChipLabel><ChevronDown />
           </Button>
         )} />
       <BypassConfirm open={confirming} scope="thisProject" onCancel={() => setConfirming(false)}
@@ -365,7 +368,7 @@ export function CliPicker({ compact = false, terminalStart = false, hideWhenFixe
     // ticket 288: a started chat can move to another account of the same CLI, after a warning. Always by hand.
     entries.push({ kind: 'label', id: 'switch-head', label: CAPABILITY_COPY.switch.heading });
     for (const p of switchTargets(profiles, current)) {
-      entries.push({ kind: 'item', id: p.id, label: p.label, description: detail(p), onSelect: () => flow.ask(p) });
+      entries.push({ kind: 'item', id: p.id, label: p.label, ...(detail(p) ? { description: detail(p), oneLine: true, tooltip: detail(p) } : {}), onSelect: () => flow.ask(p) });
     }
   } else {
     const later: Array<{ provider: AgentChoice; name: string; list: Profile[]; missing: boolean }> = [];
@@ -376,21 +379,22 @@ export function CliPicker({ compact = false, terminalStart = false, hideWhenFixe
       const name = AGENT_CHOICE_LABEL[provider];
       const blocked = terminalStart && !TERMINAL_START_CLIS[provider];
       // One account: the row is the CLI itself. Several: the CLI is a heading and each account a row under it.
-      if (list.length > 1) entries.push({ kind: 'label', id: `head-${provider}`, label: name, glyph: <BrandIcon id={provider} size="icon-sm" /> });
+      if (list.length > 1) entries.push({ kind: 'label', id: `head-${provider}`, label: name, glyph: <BrandIcon id={provider} size="icon" /> });
       // ticket 1183 (UX-03): a CLI that is not ready is not a choice: it goes to its own group below, where a row opens setup.
       if ((notSetUp as readonly string[]).includes(provider) && !list.some((p) => p.id === current?.id)) { later.push({ provider, name, list, missing: missing.includes(provider) }); continue; }
       for (const p of list) {
-        const rest = [
+        const note = [
           p.label !== name && list.length === 1 ? p.label : null,
           provider === 'dsh' ? null : detail(p),
           defaultHere === p.id ? 'Default here' : null,
-          provider === 'antigravity' ? ANTIGRAVITY.copy.explain : null,
-          provider === 'dsh' ? DSH_CLI.previewWarning : null,
+          provider === 'antigravity' ? 'Opens in a terminal' : null,
+          provider === 'dsh' ? 'May change between versions' : null,
         ].filter(Boolean).join(' · ');
+        const tip = [note, provider === 'antigravity' ? ANTIGRAVITY.copy.explain : null, provider === 'dsh' ? DSH_CLI.previewWarning : null].filter(Boolean).join(' — ');
         entries.push({
-          kind: 'item', id: p.id, label: list.length === 1 ? name : p.label, glyph: <BrandIcon id={provider} size="icon-sm" />, checked: p.id === current?.id,
+          kind: 'item', id: p.id, label: list.length === 1 ? name : p.label, glyph: <BrandIcon id={provider} size="icon" />, checked: p.id === current?.id,
           ...(provider === 'dsh' ? { tag: DSH_CLI.previewLabel } : (notSetUp as readonly string[]).includes(provider) && p.id !== current?.id ? { tag: CLI_READINESS.notSetUpTag } : {}),
-          ...(blocked ? { disabled: true, tag: CLI_CHIP.chatViewOnlyTag, description: CLI_CHIP.chatViewOnly(name) } : { description: rest }),
+          ...(blocked ? { disabled: true, tag: CLI_CHIP.chatViewOnlyTag, description: 'Chat view only', oneLine: true, tooltip: CLI_CHIP.chatViewOnly(name) } : { ...(note ? { description: note, oneLine: true } : {}), ...(tip ? { tooltip: tip } : {}) }),
           onSelect: () => choose(p),
         });
       }
@@ -401,7 +405,7 @@ export function CliPicker({ compact = false, terminalStart = false, hideWhenFixe
       const allMissing = later.every((g) => g.missing);
       entries.push({ kind: 'label', id: 'not-ready', label: allMissing ? CLI_READINESS.notInstalledGroup : CLI_READINESS.notSetUpGroup });
       for (const g of later) {
-        entries.push({ kind: 'item', id: `not-ready:${g.provider}`, label: g.name, glyph: <BrandIcon id={g.provider} size="icon-sm" />, description: g.missing ? CLI_READINESS.notInstalledRowHint(g.name) : CLI_READINESS.notSetUpRowHint(g.name), onSelect: openSetUp });
+        entries.push({ kind: 'item', id: `not-ready:${g.provider}`, label: g.name, glyph: <BrandIcon id={g.provider} size="icon" />, description: g.missing ? 'Install it first' : 'Finish setup', oneLine: true, tooltip: g.missing ? CLI_READINESS.notInstalledRowHint(g.name) : CLI_READINESS.notSetUpRowHint(g.name), onSelect: openSetUp });
       }
     }
     // ticket 1162: the "Not set up" line left the New chat page; it is here and in Settings ▸ Accounts.
@@ -438,7 +442,7 @@ export function CliPicker({ compact = false, terminalStart = false, hideWhenFixe
             // ticket 1157: a fixed CLI is read at full strength (the disabled fade failed contrast) with a lock, not grey text.
             className={cn(chipFor('profile'), locked && !canSwitch && 'disabled:opacity-100', metered && 'text-foreground [&_svg]:text-foreground')}>
             {/* ticket 813: the account chip carries that account's company mark (ticket 793 kept a terminal glyph here, which hid the mark). A compact slab drops the name; a started chat keeps it. */}
-            {current ? <BrandIcon id={cli} size="icon-sm" tone={metered ? 'mono' : 'auto'} className={cn(metered && 'text-foreground')} /> : <UserRound />}
+            {current ? <BrandIcon id={cli} size="icon" tone={metered ? 'mono' : 'auto'} className={cn(metered && 'text-foreground')} /> : <UserRound />}
             {compact ? null : <ChipLabel>{label}</ChipLabel>}{locked && !canSwitch ? <Lock data-testid="cli-locked-icon" aria-hidden /> : <ChevronDown />}
           </Button>
         )} />
