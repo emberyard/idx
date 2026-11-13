@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { cn } from '../lib/cn';
-import { StatusGlyph, type GlyphKind } from '../ui';
+import { StatusGlyph, Tooltip, type GlyphKind } from '../ui';
 import { formatAge } from '../lib/format';
 import { modeIcon } from '../composer/modeIcons';
 import { permissionModeInfo } from '#config';
@@ -17,10 +17,13 @@ import type { ModeBadgeInfo } from './rowDetail';
  */
 export function Age({ at, now, what = 'Last activity' }: { at: number; now: number; what?: string | undefined }) {
   const when = new Date(at);
+  const full = `${what}: ${when.toLocaleString()}`;
   return (
-    <time data-age dateTime={when.toISOString()} title={`${what}: ${when.toLocaleString()}`} className="type-caption text-muted-foreground tabular-nums">
-      {formatAge(now - at)}
-    </time>
+    <Tooltip label={full}>
+      <time data-age dateTime={when.toISOString()} aria-label={full} className="type-caption text-muted-foreground opacity-40 tabular-nums">
+        {formatAge(now - at)}
+      </time>
+    </Tooltip>
   );
 }
 

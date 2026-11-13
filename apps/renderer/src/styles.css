@@ -86,6 +86,7 @@
   /* While a ResizeHandle is dragged: its cursor everywhere, no text selection, no transitions lagging the edge. */
   :root[data-resizing="col"], :root[data-resizing="col"] * { cursor: col-resize !important; user-select: none; transition: none !important; }
   :root[data-resizing="row"], :root[data-resizing="row"] * { cursor: row-resize !important; user-select: none; transition: none !important; }
+  html { scrollbar-width: thin; scrollbar-color: var(--idx-scrollbar-thumb) transparent; }
   ::-webkit-scrollbar { width: var(--idx-size-scrollbar); height: var(--idx-size-scrollbar); }
   ::-webkit-scrollbar-thumb { background: var(--idx-scrollbar-thumb); border-radius: var(--idx-size-scrollbar); }
   ::-webkit-scrollbar-thumb:hover { background: var(--idx-scrollbar-thumb-hover); }

@@ -31,7 +31,7 @@ export function SnoozePicker() {
       <form className="flex flex-col gap-3 p-4" data-snooze-picker onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <label className="flex flex-col gap-1 text-sm">
           <span className="text-muted-foreground">{C.pickLabel}</span>
-          <Input type="datetime-local" name="wake" data-snooze-time value={current} onChange={(e) => { setValue(e.target.value); setError(null); }} />
+          <Input type="text" inputMode="numeric" name="wake" autoComplete="off" spellCheck={false} placeholder="2026-11-13T09:30" data-snooze-time value={current} onChange={(e) => { setValue(e.target.value); setError(null); }} />
         </label>
         {error ? <p role="alert" data-snooze-error className="text-sm text-error-foreground">{error}</p> : null}
         <div className="flex justify-end gap-2">
