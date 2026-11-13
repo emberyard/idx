@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
-import { CHANGELOG, nextPatchVersion, presentChangelog } from '../src/changelog.js';
+import { CHANGELOG, changelogProblems, entryFromFragments, nextPatchVersion, presentChangelog } from '../src/changelog.js';
 import { CHANGELOG_LIMITS } from '../src/config.js';
 
 const ROOT = new URL('../../../', import.meta.url).pathname;
@@ -107,6 +107,20 @@ describe('release.mjs pure parts (IDX-544)', () => {
     expect(frozen.behind).toEqual(['Array form stays.', 'Mark form stays.']);
     expect(frozen.new).toBeUndefined();
     expect(frozen.improved).toEqual(['Also seen.']);
+  });
+
+  it('a behind-only fragment freezes an empty headline list and stays a valid release', () => {
+    const fragments = [{ key: 'IDX-1', fragment: { behind: ['Only the runner changed.'] } }];
+    const out = lib.rewriteChangelogNext(bare, '0.1.70', '2026-11-13', fragments);
+    expect(out).toContain('headlines: [],');
+    expect(out).toContain("'Only the runner changed.'");
+    const frozen = firstWrittenEntry(out);
+    const runtime = entryFromFragments(fragments, '0.1.70', '2026-11-13');
+    expect(changelogProblems([runtime])).toEqual([]);
+    expect(frozen.headlines).toEqual([]);
+    expect(frozen.headlines).toEqual(runtime.headlines);
+    expect(frozen.behind).toEqual(runtime.behind);
+    expect(frozen.new).toEqual(runtime.new);
   });
 
   it('IDX-752: fragments without behind keep the previous entry bytes', () => {

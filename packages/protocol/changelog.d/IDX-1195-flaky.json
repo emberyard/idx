@@ -1,0 +1,6 @@
+{
+  "behind": [
+    "A release that only records internal work is valid with no headline.",
+    "Live checks wait for the page, the chat row and the shortcut instead of a fixed pause."
+  ]
+}

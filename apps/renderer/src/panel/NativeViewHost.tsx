@@ -141,11 +141,14 @@ export function NativeViewHost({ place, snapshot, layoutKey = '' }: { place: (bo
     // Covered: the view stays hidden (the previous run's cleanup already hid it).
     if (hidden) return;
     let shown = false;
-    const sync = () => {
+    let frame = 0;
+    const sync = (fromLayoutFrame = false) => {
+      if (frame) { cancelAnimationFrame(frame); frame = 0; }
       const r = el.getBoundingClientRect();
+      const sized = r.width >= 1 && r.height >= 1;
       const visible = el.isConnected && document.visibilityState !== 'hidden'
         && (typeof el.checkVisibility !== 'function' || el.checkVisibility())
-        && r.width >= 1 && r.height >= 1;
+        && sized;
       if (visible) {
         placeRef.current(rectToBounds(r));
         shown = true;
@@ -154,17 +157,23 @@ export function NativeViewHost({ place, snapshot, layoutKey = '' }: { place: (bo
         placeRef.current(null);
         shown = false;
         useOverlayStore.getState().setNativeLeft(null);
+      } else if (el.isConnected && !sized && !fromLayoutFrame) {
+        // A hidden window often never delivers ResizeObserver entries, and this effect can run before layout.
+        // One frame later the box has its size, or it is actually empty (a collapsed panel) and stays hidden.
+        frame = requestAnimationFrame(() => sync(true));
       }
     };
     sync();
-    const ro = new ResizeObserver(sync);
+    const ro = new ResizeObserver(() => sync());
     ro.observe(el);
-    window.addEventListener('resize', sync);
-    document.addEventListener('visibilitychange', sync);
+    const onChange = () => sync();
+    window.addEventListener('resize', onChange);
+    document.addEventListener('visibilitychange', onChange);
     return () => {
+      if (frame) cancelAnimationFrame(frame);
       ro.disconnect();
-      window.removeEventListener('resize', sync);
-      document.removeEventListener('visibilitychange', sync);
+      window.removeEventListener('resize', onChange);
+      document.removeEventListener('visibilitychange', onChange);
       placeRef.current(null);
       useOverlayStore.getState().setNativeLeft(null);
     };

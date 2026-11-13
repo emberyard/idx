@@ -15,7 +15,7 @@ import { mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, log, rendererFor, results, sleep, until, openAllProjects, livePorts, stallWatch } from './lib.mjs';
+import { hostRpc, launch, log, rendererFor, results, until, openAllProjects, livePorts, stallWatch } from './lib.mjs';
 
 const DIR = mkdtempSync(join(tmpdir(), 'idx-search-scratch-'));
 const OUT = process.argv[2] ?? join(DIR, 'shots');
@@ -99,10 +99,17 @@ try {
     await type(q);
   };
   const messageRows = () => C.eval(`[...document.querySelectorAll('[role=group][aria-label=Messages] [role=option]')].map((e) => ({ id: e.id, text: e.innerText.replace(/\\s+/g, ' ').trim(), marks: [...e.querySelectorAll('mark')].map((m) => m.textContent) }))`);
+  const chatRowsNow = () => C.eval(`[...document.querySelectorAll('[role=group][aria-label=Chats] [role=option]')].map((e) => e.innerText.replace(/\\s+/g, ' ').trim())`);
   await openPalette('certificate');
-  const rows = await until('message rows', async () => { const r = await messageRows(); return r.length >= 3 ? r : null; }, 8000).catch(() => messageRows());
   // IDX-955: IDX-935 (#754) leaves out a message whose chat is already listed under Chats (the chat row opens it): the three matches are one Chats row plus two Messages rows.
-  const chatRows = await C.eval(`[...document.querySelectorAll('[role=group][aria-label=Chats] [role=option]')].map((e) => e.innerText.replace(/\\s+/g, ' ').trim())`);
+  const got = await until('message rows', async () => {
+    const r = await messageRows();
+    const chats = await chatRowsNow();
+    const ready = r.length === 2 && r.every((row) => row.marks.some((m) => /certificate/i.test(m))) && chats.some((t) => /Release planning/.test(t) && /signing certificate/.test(t));
+    return ready ? { r, chats } : null;
+  }, 8000).catch(async () => ({ r: await messageRows(), chats: await chatRowsNow() }));
+  const rows = got.r;
+  const chatRows = got.chats;
   check('⌘K: three results for "certificate": the chat that holds the third is one Chats row, the other two are Messages rows with the match highlighted', rows.length === 2 && rows.every((r) => r.marks.some((m) => /certificate/i.test(m))) && chatRows.some((t) => /Release planning/.test(t) && /signing certificate/.test(t)), { rows, chatRows });
   const grokRow = rows.find((r) => /Cert rotation/.test(r.text));
   // IDX-955: IDX-935 (#754): one hint per row (chat · project), a short age ("4h"), and the CLI is the chat's own mark (an icon), not the CLI name in words.
@@ -113,8 +120,10 @@ try {
   check('⌘K: a fast search names the project on the row and does not say it is searching', rows.some((r) => /alpha/.test(r.text)) && !(await C.eval(`!!document.querySelector('[data-testid=palette-searching]')`)), rows.map((r) => r.text));
   await C.shot(join(OUT, 'palette-results-1440.png'));
   await type('certificate cli:grok');
-  await sleep(700);
-  const filtered = await messageRows();
+  const filtered = await until('grok message only', async () => {
+    const r = await messageRows();
+    return r.length === 1 && r[0].id === 'palette-list-opt-message:m-grok' ? r : null;
+  }, 8000).catch(() => messageRows());
   check('⌘K: "certificate cli:grok" keeps only the Grok message', filtered.length === 1 && filtered[0].id === 'palette-list-opt-message:m-grok', filtered);  // IDX-955: the row no longer names the CLI in words, so the check is the row id
   await C.shot(join(OUT, 'palette-filter-1440.png'));
 
@@ -133,9 +142,15 @@ try {
   check('open: the highlight fades after a moment', gone === true);
 
   // Narrow windows: the result rows (tag, hint, highlighted snippet) stay inside the palette and the window, nothing spills sideways.
-  for (const [w, h] of [[720, 500], [900, 520]]) {
+  const resizeTo = async (w, h) => {
+    const before = await C.eval('innerWidth');
     await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`);
-    await sleep(700);
+    if (Math.abs(before - w) <= 80) return;
+    // Content width tracks the requested width. A frame can be a few px off; do not require an exact match.
+    await until(`window near ${w}`, async () => (Math.abs(await C.eval('innerWidth') - w) <= 80 ? true : null), 8000);
+  };
+  for (const [w, h] of [[720, 500], [900, 520]]) {
+    await resizeTo(w, h);
     await openPalette('certificate');
     await until('message rows narrow', async () => (await messageRows()).length >= 2, 8000);
     const m = await C.eval(`(() => { const d = document.querySelector('[role=dialog]'); const dr = d.getBoundingClientRect();
@@ -149,8 +164,7 @@ try {
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:900})`);
 
   // 4K picture of the results
-  await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:3840,height:2160})`);
-  await sleep(900);
+  await resizeTo(3840, 2160);
   await openPalette('certificate');
   // IDX-935: a message whose chat is already under Chats has no third Messages row. Two rows is the whole list.
   await until('message rows 4k', async () => (await messageRows()).length >= 2, 8000);

@@ -24,4 +24,16 @@ describe('BLANK_PAGE_SCRIPT (ticket 524)', () => {
     expect(run({ contentType: 'text/html', body: null })).toBe(true);
     expect(run({ contentType: 'image/png', body: null })).toBe(false);
   });
+  it('text that appears once layout runs is not an empty page', () => {
+    let laid = false;
+    const doc = {
+      contentType: 'text/html',
+      body: {
+        get offsetHeight() { laid = true; return 12; },
+        get innerText() { return laid ? 'Fixture page' : ''; },
+        querySelector: () => null,
+      },
+    };
+    expect(run(doc)).toBe(false);
+  });
 });

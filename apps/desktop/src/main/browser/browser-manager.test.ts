@@ -589,6 +589,20 @@ describe('ticket 524: failed, refused and empty loads', () => {
     expect(shown(bm).error).toEqual({ kind: 'blank', url: 'http://localhost:3000/', code: null, detail: '' });
   });
 
+  it('a page that has something to show drops a blank error and puts the view back', () => {
+    const { bm, views, hosts } = setup();
+    bm.openTab('p1', 'localhost:3000');
+    bm.setPanel('w1', 'p1', RECT);
+    views[0]!.cb.onBlank('http://localhost:3000/');
+    expect(hosts['w1']!.children.size).toBe(0);
+    views[0]!.cb.onNotBlank?.('http://localhost:3000/');
+    expect(shown(bm).error).toBeNull();
+    expect(hosts['w1']!.children.size).toBe(1);
+    views[0]!.cb.onLoadFailed(-6, 'ERR_FILE_NOT_FOUND', 'file:///tmp/gone.html');
+    views[0]!.cb.onNotBlank?.('file:///tmp/gone.html');
+    expect(shown(bm).error?.kind).toBe('notFound');
+  });
+
   it('an empty-page report never overwrites a failure already shown (an error page also finishes loading)', () => {
     const { bm, views } = setup();
     bm.openTab('p1', '/tmp/gone.html');

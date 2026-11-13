@@ -48,16 +48,22 @@ const clickChat = async (id, what) => {
   if (await M.eval(`!!document.querySelector(${JSON.stringify(needs)})`)) {
     await M.eval(`document.querySelector(${JSON.stringify(needs)}).click()`);
   } else {
-    if (!(await M.eval(`!!document.querySelector(${JSON.stringify(row)})`))) {
+    await until(what, async () => {
+      if (await M.eval(`!!document.querySelector(${JSON.stringify(row)})`)) return true;
       await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand], [data-show-all-chats], [data-sidebar-section=quick-chats] button[aria-expanded="false"]')].forEach((b) => b.click())`);
-      await sleep(300);
-    }
-    await until(what, () => M.eval(`!!document.querySelector(${JSON.stringify(row)})`), 10000);
+      return null;
+    }, 10000);
     await M.eval(`document.querySelector(${JSON.stringify(row)}).click()`);
   }
-  await sleep(900);
+  await until(`${what} open`, () => M.eval(`!!document.querySelector('[data-permission-card], [data-testid=composer-slot]')`), 8000);
 };
 const openChat = async (id) => { await clickChat(id, 'chat row'); };
+/** Leave the open chat before a kill or relaunch. A chat still on screen is resumed eagerly, which ends the question. */
+const leaveChat = () => until('left the chat', async () => {
+  if (await M.eval(`!!document.querySelector('[data-projects-page], [data-home-page]')`)) return true;
+  await M.eval(`[...document.querySelectorAll('button')].find((b) => /^Projects/.test((b.getAttribute('aria-label') || b.innerText || '').trim()))?.click()`);
+  return null;
+}, 8000);
 const openQuick = async (projectId) => {
   const sid = await M.eval(`(() => { const st = window.__idxTest.getState(); return Object.values(st.sessions).find((s) => s.projectId === ${JSON.stringify(projectId)})?.id ?? null; })()`);
   await clickChat(sid, 'quick chat row');
@@ -87,8 +93,7 @@ try {
   await shot('stopped-1-live-question');
 
   // Leave the chat first: a chat on screen at launch is resumed eagerly (and that ends its question); one that is not stays as it was.
-  await M.eval(`[...document.querySelectorAll('button')].find((b) => /^Projects/.test((b.getAttribute('aria-label') || b.innerText || '').trim()))?.click()`);
-  await sleep(800);
+  await leaveChat();
   // ---- the app dies with the question still pending (an update that force-quits, a crash): nothing cleans up, the CLI process is gone ----
   const hostPid = await run.main.eval('__idxWindows.hostPid()');
   host.close();
@@ -111,7 +116,13 @@ try {
   check('371: the card says it is stopped by "Resume and send answer", with no second Session stopped line', (await btn('Resume and send answer'))?.disabled === true && (note === null || !/Session stopped/.test(note)), note);
   const resumeBtn = await btn('Resume and send answer');
   check('371: the Submit button is now "Resume and send answer" (disabled until you choose)', !!resumeBtn && resumeBtn.disabled, resumeBtn);
-  await M.eval(`document.querySelector('[data-permission-card] [data-option="Disable it"] input')?.click()`);
+  // The stopped card is also shown before the question options exist. Click until the choice is actually selected.
+  await until('choice selected', async () => M.eval(`(() => {
+    const i = document.querySelector('[data-permission-card] [data-option="Disable it"] input');
+    if (!i) return null;
+    if (!i.checked) i.click();
+    return i.checked ? true : null;
+  })()`), 8000);
   await until('resume enabled', async () => ((await btn('Resume and send answer'))?.disabled === false ? true : null), 4000);
   check('371: choosing enables it', (await btn('Resume and send answer'))?.disabled === false, await btn('Resume and send answer'));
   const rail = await q('[data-sidebar-section=needs-you]');
@@ -129,8 +140,7 @@ try {
   await run.main.eval(`(() => { process.mainModule.require('electron').session.defaultSession.flushStorageData(); return true; })()`);
 
   // ---- relaunch again: the unsent choice survives ----
-  await M.eval(`[...document.querySelectorAll('button')].find((b) => /^Projects/.test((b.getAttribute('aria-label') || b.innerText || '').trim()))?.click()`);
-  await sleep(800);
+  await leaveChat();
   host.close(); await run.close(); run = null;
   await boot();
   await until('chat rows', () => M.eval(`!!document.querySelector('[data-chat-row], [data-quick-chat]')`), 15000).catch(() => null);

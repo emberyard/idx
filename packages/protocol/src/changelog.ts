@@ -3098,8 +3098,13 @@ export function changelogProblems(list: readonly ChangelogEntry[] = CHANGELOG, m
     seen.add(e.version);
     if (i > 0 && compareVersions(list[i - 1]!.version, e.version) <= 0) bad.push(`${tag}: must come after ${list[i - 1]!.version} (newest first)`);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(e.date)) bad.push(`${tag}: date must be YYYY-MM-DD`);
-    if (e.headlines.length < 1 || e.headlines.length > maxHeadlines) bad.push(`${tag}: needs one or two headlines`);
-    if ((e.new?.length ?? 0) + (e.improved?.length ?? 0) + (e.fixed?.length ?? 0) + (e.behind?.length ?? 0) === 0) bad.push(`${tag}: lists nothing under New, Improved or Fixed`);
+    // A release a person can see needs one or two headlines. An internal-only release (behind lines, and nothing
+    // under New, Improved, Fixed or removed) has no headline: there is nothing to know before updating.
+    const see = (e.new?.length ?? 0) + (e.improved?.length ?? 0) + (e.fixed?.length ?? 0) + (e.removed?.length ?? 0);
+    const behind = e.behind?.length ?? 0;
+    const internalOnly = behind > 0 && see === 0;
+    if (e.headlines.length > maxHeadlines || (e.headlines.length < 1 && !internalOnly)) bad.push(`${tag}: needs one or two headlines`);
+    if ((e.new?.length ?? 0) + (e.improved?.length ?? 0) + (e.fixed?.length ?? 0) + behind === 0) bad.push(`${tag}: lists nothing under New, Improved or Fixed`);
     for (const line of [...e.headlines, ...(e.new ?? []), ...(e.improved ?? []), ...(e.fixed ?? []), ...(e.removed ?? []), ...(e.behind ?? [])]) {
       if (line.trim() === '' || line !== line.trim()) bad.push(`${tag}: a line is empty or has stray spaces`);
       if (TICKET_IN_PROSE.test(line)) bad.push(`${tag}: ticket number in "${line.slice(0, 40)}" (plain words only)`);
