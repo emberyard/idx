@@ -141,7 +141,12 @@ export function storedRelayUrl(db: Db): string | undefined {
 export function controlMessage(input: { op: ControlOp; deviceId: string; tokenHash: string; macId: string; ts: number; nonce: string }): Uint8Array {
   return new TextEncoder().encode(['idx-relay-control-v1', input.op, input.deviceId, input.tokenHash, input.macId, String(input.ts), input.nonce].join('\n'));
 }
-export type ControlOp = 'add' | 'remove' | 'drop' | 'sleep';
+export type ControlOp = 'add' | 'remove' | 'drop' | 'sleep' | 'sweep';
+
+/** The QR secret (`s`) must not reach a log line or an error report. The Settings page still receives the full URL from `showQr`. */
+export function redactPairingSecret(text: string): string {
+  return text.replace(/([?&]s=)[^&\s"']*/g, '$1');
+}
 
 const ED25519_PKCS8 = Buffer.from('302e020100300506032b657004220420', 'hex');
 function ed25519Sign(seed: Uint8Array, message: Uint8Array): Uint8Array {
@@ -289,7 +294,7 @@ export class HostLink {
         // Paired relay phones but no keys: a new key would silently orphan them (a new macId they never pinned). Say so.
         if (this.store.devices().some((d) => d.staticPub !== undefined)) {
           this.lastError = LINK_HOST.copy.keysMissing;
-          this.deps.log?.('relay: paired phones exist but the Mac keys are missing; Use anywhere stays off');
+          this.say('relay: paired phones exist but the Mac keys are missing; Use anywhere stays off');
           this.deps.onChange?.();
           return;
         }
@@ -298,7 +303,7 @@ export class HostLink {
       }
     } catch {
       this.lastError = LINK_HOST.copy.keysLocked;
-      this.deps.log?.('relay: the Mac keys could not be opened; Use anywhere stays off');
+      this.say('relay: the Mac keys could not be opened; Use anywhere stays off');
       this.deps.onChange?.();
       return;
     }
@@ -318,7 +323,7 @@ export class HostLink {
     try {
       sock = dial(`${base}/v1/mac/${this.identity.macId}`);
     } catch {
-      this.deps.log?.('relay: could not dial');
+      this.say('relay: could not dial');
       this.scheduleRedial();
       return;
     }
@@ -384,7 +389,9 @@ export class HostLink {
 
   status(): LinkStatus {
     const state = this.stopped ? (this.lastError ? 'error' : 'off') : this.authed ? 'connected' : 'connecting';
-    return { state, macId: this.macId, ...(this.lastError ? { error: this.lastError } : {}), desk: this.desk.state() };
+    const desk = this.desk.state();
+    const safe = desk.state === 'qr' ? { state: 'qr' as const, qr: { ...desk.qr, url: redactPairingSecret(desk.qr.url) } } : desk;
+    return { state, macId: this.macId, ...(this.lastError ? { error: redactPairingSecret(this.lastError) } : {}), desk: safe };
   }
 
   // ── Pairing (the Mac's sheet; Settings calls these through `link.pair.*`) ───────────────────────────────────────
@@ -418,6 +425,27 @@ export class HostLink {
     this.dropPairing();
     await this.drainClosedQrs();
     this.deps.onChange?.();
+  }
+
+  /** A log line or error text never carries the QR secret. */
+  private say(msg: string): void {
+    this.deps.log?.(redactPairingSecret(msg));
+  }
+
+  /**
+   * On every successful Mac auth (including the first start after a crash): delete pairing-ticket rows the desk no
+   * longer has. A QR still on screen is registered again.
+   */
+  private async afterAuth(): Promise<void> {
+    const open = this.desk.current();
+    const swept = await this.control('sweep', '', '');
+    if (swept) {
+      const still = this.desk.current();
+      if (open && still && still.pairId === open.pairId) await this.control('add', still.pairId, still.ticketHash);
+    }
+    for (const id of [...this.unsyncedRemovals]) {
+      void this.control('remove', id, '').then((ok) => { if (ok) this.unsyncedRemovals.delete(id); });
+    }
   }
 
   private async drainClosedQrs(): Promise<void> {
@@ -529,7 +557,7 @@ export class HostLink {
     if (this.relayOut.length === 0 && this.sendBucket.take()) { this.sock.send(text); return; }
     if (this.relayOut.length >= LINK_HOST.relayOutMax) {
       // Cannot happen within the session and control caps; if it does, start the socket again rather than grow.
-      this.deps.log?.('relay: outbound queue full; reconnecting');
+      this.say('relay: outbound queue full; reconnecting');
       const sock = this.sock;
       sock.close();
       return;
@@ -590,7 +618,7 @@ export class HostLink {
     const i = this.controls.indexOf(entry);
     if (i >= 0) this.controls.splice(i, 1);
     if (this.inFlight === entry) this.inFlight = null;
-    if (!ok) this.deps.log?.(`relay: control ${entry.op} was not confirmed`);
+    if (!ok) this.say(`relay: control ${entry.op} was not confirmed`);
     entry.resolve(ok);
     this.pumpControl();
   }
@@ -640,15 +668,12 @@ export class HostLink {
         this.retryMs = 0;
         this.lastError = undefined;
         this.deps.onChange?.();
-        for (const id of [...this.unsyncedRemovals]) {
-          void this.control('remove', id, '').then((ok) => { if (ok) this.unsyncedRemovals.delete(id); });
-        }
-        this.pumpControl();
+        void this.afterAuth();
         return;
       }
       if (msg.type === 'error') {
         this.lastError = LINK_HOST.copy.relayRefused;
-        this.deps.log?.(`relay: refused the Mac (${typeof msg.status === 'number' ? msg.status : '?'})`);
+        this.say(`relay: refused the Mac (${typeof msg.status === 'number' ? msg.status : '?'})`);
       }
       return;
     }
@@ -656,7 +681,7 @@ export class HostLink {
       // Second review: an `ok` must name the control in flight. A late `ok` for a control that already timed out would
       // otherwise confirm the NEXT one (an add the relay may refuse, or a removal it never made).
       const cur = this.inFlight;
-      if (cur && msg.op === cur.op && (cur.op === 'drop' || cur.op === 'sleep' || msg.deviceId === cur.deviceId)) this.settleControl(true);
+      if (cur && msg.op === cur.op && (cur.op === 'drop' || cur.op === 'sleep' || cur.op === 'sweep' || msg.deviceId === cur.deviceId)) this.settleControl(true);
       return;
     }
     if (msg.type === 'error') {
@@ -822,7 +847,7 @@ export class HostLink {
     if (!staged) {
       this.dropPairing();
       void this.drainClosedQrs();
-      this.deps.log?.('relay pairing: a second device used the same QR; the QR was cancelled');
+      this.say('relay pairing: a second device used the same QR; the QR was cancelled');
       this.deps.onChange?.();
       return;
     }
@@ -852,7 +877,7 @@ export class HostLink {
       else {
         const err = tooLargeError(text);
         if (!err) return this.shed(session, 1);
-        this.deps.log?.('relay: a reply was too large to carry; the phone was told');
+        this.say('relay: a reply was too large to carry; the phone was told');
         msgs = [{ text: err, bytes: utf8Bytes(err), droppable: false }];
       }
     }
@@ -861,7 +886,7 @@ export class HostLink {
       if (droppable) return this.shed(session, 1);
       this.shed(session, 0);
       if (session.outBytes + size > LINK_HOST.sessionQueueBytes) {
-        this.deps.log?.('relay: a phone could not keep up with its replies; its session was closed');
+        this.say('relay: a phone could not keep up with its replies; its session was closed');
         this.drop(session);
         return;
       }

@@ -15,6 +15,7 @@ import {
   MAX_FRAMES_PER_SEC,
   MAX_IP_RECORDS,
   MAX_MAC_SOCKETS,
+  PAIR_TICKET_MS,
 } from '../src/limits.js';
 import { pruneIps } from '../src/room.js';
 import type { MacRoom } from '../src/room.js';
@@ -111,6 +112,7 @@ describe('relay limits are the named constants', () => {
     expect(MAX_FRAME_BYTES).toBe(1_048_576);
     expect(IP_RETENTION_MS).toBe(7 * 24 * 60 * 60 * 1000);
     expect(CONTROL_SKEW_MS).toBe(60_000);
+    expect(PAIR_TICKET_MS).toBe(5 * 60 * 1000);
     expect(MAX_IP_RECORDS).toBe(1_000);
   });
 
@@ -214,6 +216,10 @@ describe('Mac and phone', () => {
     await once(dev.ws);
     // Listen before the burst. A refusal can be delivered during send, and a listener attached afterwards waits until the test times out.
     const refusedMsg = once(dev.ws);
+    // Freeze the room clock so all frames land in one window. A slow runner used to roll the 1s window and the test waited out its timeout.
+    const stub = env.MAC_ROOM.get(env.MAC_ROOM.idFromName(id));
+    const frozen = Date.now();
+    await runInDurableObject(stub, async (instance: MacRoom) => { instance.setClockForTests(() => frozen); });
     for (let i = 0; i < MAX_FRAMES_PER_SEC + 1; i++) {
       dev.ws.send(JSON.stringify({ type: 'frame', to: 'mac', body: `f${i}` }));
     }
@@ -309,6 +315,56 @@ describe('Mac and phone', () => {
     const status = JSON.parse((await once(again.ws)).data ?? '') as { type: string; online: boolean };
     expect(status.type).toBe('status');
     expect(status.online).toBe(true);
+  });
+
+  it('returns control-replay when a control nonce is repeated', async () => {
+    const id = macId(14);
+    const mac = await authedMac(id, '203.0.113.14');
+    const tokenHash = await sha256Hex(utf8('relay-token-replay-nonce'));
+    const ts = Date.now();
+    const nonce = b64e(crypto.getRandomValues(new Uint8Array(16)));
+    const sig = await sign(mac.priv, controlMessage({ op: 'add', deviceId: 'phone-replay', tokenHash, macId: id, ts, nonce }));
+    const frame = { type: 'control', op: 'add', deviceId: 'phone-replay', tokenHash, ts, nonce, sig };
+    mac.ws.send(JSON.stringify(frame));
+    const ok = JSON.parse((await once(mac.ws)).data ?? '') as { type: string };
+    expect(ok.type).toBe('ok');
+    mac.ws.send(JSON.stringify(frame));
+    const err = JSON.parse((await once(mac.ws)).data ?? '') as { status: number; reason: string };
+    expect(err).toMatchObject({ status: 401, reason: 'control-replay' });
+  });
+
+  it('a pairing ticket expires and a start sweep removes it', async () => {
+    const id = macId(15);
+    const ip = '203.0.113.15';
+    const mac = await authedMac(id, ip);
+    const token = 'relay-token-pair-ticket-0005';
+    const deviceId = 'pair-aabbccddeeff0011';
+    await allowDevice(mac.ws, mac.priv, id, deviceId, token);
+    const stub = env.MAC_ROOM.get(env.MAC_ROOM.idFromName(id));
+    await runInDurableObject(stub, async (instance: MacRoom) => {
+      instance.setClockForTests(() => Date.now() + PAIR_TICKET_MS + 1);
+    });
+    const expired = await open(upgrade('dev', id, '203.0.113.14', token));
+    expect(expired.status).toBe(401);
+
+    const token2 = 'relay-token-pair-ticket-0006';
+    await runInDurableObject(stub, async (instance: MacRoom) => {
+      instance.setClockForTests(() => Date.now());
+    });
+    await allowDevice(mac.ws, mac.priv, id, 'pair-1122334455667788', token2);
+    const ts = Date.now();
+    const nonce = b64e(crypto.getRandomValues(new Uint8Array(16)));
+    const sig = await sign(mac.priv, controlMessage({ op: 'sweep', deviceId: '', tokenHash: '', macId: id, ts, nonce }));
+    mac.ws.send(JSON.stringify({ type: 'control', op: 'sweep', deviceId: '', tokenHash: '', ts, nonce, sig }));
+    const ok = JSON.parse((await once(mac.ws)).data ?? '') as { type: string; op: string };
+    expect(ok).toMatchObject({ type: 'ok', op: 'sweep' });
+    const gone = await open(upgrade('dev', id, '203.0.113.15', token2));
+    expect(gone.status).toBe(401);
+    const kept = 'relay-token-paired-phone-0007';
+    await allowDevice(mac.ws, mac.priv, id, 'phone-kept', kept);
+    const still = await open(upgrade('dev', id, '203.0.113.16', kept));
+    expect(still.status).toBe(101);
+    still.ws?.close();
   });
 
   it('rejects an oversized frame', async () => {

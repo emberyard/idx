@@ -172,7 +172,12 @@ export class PairingDesk {
     const sheet = this.pending();
     if (sheet) { const { sessionId: _s, words, ...rest } = sheet; return { state: 'sheet', sheet: { ...rest, words: [...words] } }; }
     const qr = this.current();
-    if (qr) return { state: 'qr', qr: { url: qr.url, kind: qr.kind, expiresAt: qr.expiresAt } };
+    if (qr) return { state: 'qr', qr: { url: qr.url.replace(/([?&]s=)[^&]*/g, '$1'), kind: qr.kind, expiresAt: qr.expiresAt } };
     return { state: 'idle' };
+  }
+
+  /** A crash report that stringifies the desk must not include the QR secret. */
+  toJSON(): { state: DeskState['state'] } {
+    return { state: this.locked ? 'locked' : this.sheet ? 'sheet' : this.open ? 'qr' : 'idle' };
   }
 }

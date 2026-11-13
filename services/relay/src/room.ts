@@ -16,6 +16,8 @@ import {
   MAX_FRAMES_PER_SEC,
   MAX_IP_RECORDS,
   MAX_MAC_SOCKETS,
+  PAIR_ID_PREFIX,
+  PAIR_TICKET_MS,
   TOKEN_HASH_RE,
 } from './limits.js';
 import type { RelayEnv } from './env.js';
@@ -53,6 +55,14 @@ export class MacRoom extends DurableObject<RelayEnv> {
   /** In-memory copy of what was written to console. Lost on hibernation. Never persisted. */
   readonly lines: string[] = [];
 
+  /** Unit tests freeze this so a frame burst stays inside one window. Production uses the wall clock. */
+  private nowFn: () => number = () => Date.now();
+
+  /** Tests only. The room reads this instead of `Date.now`. */
+  setClockForTests(fn: () => number): void { this.nowFn = fn; }
+
+  private now(): number { return this.nowFn(); }
+
   private note(line: LogLine): void {
     const clean: LogLine = { event: line.event };
     if (line.status !== undefined) clean.status = line.status;
@@ -89,7 +99,7 @@ export class MacRoom extends DurableObject<RelayEnv> {
   }
 
   private async gateConnect(ip: string): Promise<boolean> {
-    const now = Date.now();
+    const now = this.now();
     const rows = pruneIps((await this.ctx.storage.get<IpRow[]>('ips')) ?? [], now);
     const recent = rows.filter((r) => r.ip === ip && now - r.at < CONNECT_WINDOW_MS).length;
     if (recent >= MAX_CONNECTS_PER_IP_PER_MIN) {
@@ -205,7 +215,7 @@ export class MacRoom extends DurableObject<RelayEnv> {
       if (!still) {
         const meta = await this.meta();
         if (meta) {
-          meta.offlineSince = Date.now();
+          meta.offlineSince = this.now();
           await this.ctx.storage.put('meta', meta);
         }
       }
@@ -214,7 +224,7 @@ export class MacRoom extends DurableObject<RelayEnv> {
   }
 
   private allowFrame(ws: WebSocket, att: Att): boolean {
-    const now = Date.now();
+    const now = this.now();
     if (att.windowStart === 0 || now - att.windowStart >= FRAME_WINDOW_MS) {
       att.windowStart = now;
       att.frames = 0;
@@ -251,7 +261,7 @@ export class MacRoom extends DurableObject<RelayEnv> {
       this.fail(ws, 401, 'pinned-key');
       return;
     }
-    const now = Date.now();
+    const now = this.now();
     const next: Meta = { pub: msg.pub, lastSeen: now, offlineSince: null };
     await this.ctx.storage.put('meta', next);
     att.authed = true;
@@ -266,7 +276,7 @@ export class MacRoom extends DurableObject<RelayEnv> {
 
   private async control(ws: WebSocket, msg: Record<string, unknown>): Promise<void> {
     const op = msg.op;
-    if (op !== 'add' && op !== 'remove' && op !== 'drop' && op !== 'sleep') {
+    if (op !== 'add' && op !== 'remove' && op !== 'drop' && op !== 'sleep' && op !== 'sweep') {
       this.sendErr(ws, 400, 'control-op');
       return;
     }
@@ -279,7 +289,7 @@ export class MacRoom extends DurableObject<RelayEnv> {
       this.sendErr(ws, 401, 'control-shape');
       return;
     }
-    if (Math.abs(Date.now() - ts) > CONTROL_SKEW_MS) {
+    if (Math.abs(this.now() - ts) > CONTROL_SKEW_MS) {
       this.sendErr(ws, 401, 'control-skew');
       return;
     }
@@ -303,6 +313,7 @@ export class MacRoom extends DurableObject<RelayEnv> {
     if (op === 'add') await this.addDevice(ws, deviceId, tokenHash);
     else if (op === 'remove') await this.removeDevice(ws, deviceId);
     else if (op === 'drop') await this.dropAll(ws);
+    else if (op === 'sweep') await this.sweepPairs(ws);
     else await this.sleep(ws);
   }
 
@@ -311,17 +322,42 @@ export class MacRoom extends DurableObject<RelayEnv> {
       this.sendErr(ws, 400, 'device-shape');
       return;
     }
-    const existing = await this.ctx.storage.get<string>(`dev:${deviceId}`);
-    if (existing === undefined) {
-      const listed = await this.ctx.storage.list<string>({ prefix: 'dev:' });
-      if ([...listed.keys()].length >= MAX_DEVICES) {
+    const existing = await this.ctx.storage.get(`dev:${deviceId}`);
+    const replacing = this.rowHash(existing, this.now()) !== null;
+    if (!replacing) {
+      const listed = await this.ctx.storage.list({ prefix: 'dev:' });
+      let n = 0;
+      for (const [key, value] of listed) {
+        if (this.rowHash(value, this.now()) === null) {
+          if (value !== undefined && typeof value === 'object') await this.ctx.storage.delete(key);
+          continue;
+        }
+        n += 1;
+      }
+      if (n >= MAX_DEVICES) {
         this.sendErr(ws, 429, 'devices');
         return;
       }
     }
-    await this.ctx.storage.put(`dev:${deviceId}`, tokenHash);
+    // A pairing ticket dies with the QR. A paired phone has no expiry.
+    const row = deviceId.startsWith(PAIR_ID_PREFIX)
+      ? { h: tokenHash, exp: this.now() + PAIR_TICKET_MS }
+      : tokenHash;
+    await this.ctx.storage.put(`dev:${deviceId}`, row);
     this.note({ event: 'control', op: 'add', role: 'mac' });
     ws.send(JSON.stringify({ type: 'ok', op: 'add', deviceId }));
+  }
+
+  /** Drop every pairing-ticket row. The Mac sends this when it starts, so a crash cannot leave a ticket behind. */
+  private async sweepPairs(ws: WebSocket): Promise<void> {
+    const listed = await this.ctx.storage.list({ prefix: `dev:${PAIR_ID_PREFIX}` });
+    for (const key of listed.keys()) await this.ctx.storage.delete(key);
+    for (const sock of this.ctx.getWebSockets('dev')) {
+      const id = attOf(sock)?.deviceId ?? '';
+      if (id.startsWith(PAIR_ID_PREFIX)) this.fail(sock, 4401, 'removed');
+    }
+    this.note({ event: 'control', op: 'sweep', role: 'mac' });
+    ws.send(JSON.stringify({ type: 'ok', op: 'sweep' }));
   }
 
   private async removeDevice(ws: WebSocket, deviceId: string): Promise<void> {
@@ -348,7 +384,7 @@ export class MacRoom extends DurableObject<RelayEnv> {
   private async sleep(ws: WebSocket): Promise<void> {
     const meta = await this.meta();
     if (meta) {
-      meta.offlineSince = Date.now();
+      meta.offlineSince = this.now();
       await this.ctx.storage.put('meta', meta);
     }
     this.note({ event: 'control', op: 'sleep', role: 'mac' });
@@ -383,7 +419,8 @@ export class MacRoom extends DurableObject<RelayEnv> {
       return;
     }
     const known = await this.ctx.storage.get(`dev:${to}`);
-    if (known === undefined) {
+    if (this.rowHash(known, this.now()) === null) {
+      if (known !== undefined) await this.ctx.storage.delete(`dev:${to}`);
       this.note({ event: 'drop', reason: 'unknown-device', role: 'mac' });
       return;
     }
@@ -398,7 +435,7 @@ export class MacRoom extends DurableObject<RelayEnv> {
     else this.note({ event: 'forward', role: 'mac', sockets: sent });
     const meta = await this.meta();
     if (meta) {
-      meta.lastSeen = Date.now();
+      meta.lastSeen = this.now();
       await this.ctx.storage.put('meta', meta);
     }
   }
@@ -410,17 +447,33 @@ export class MacRoom extends DurableObject<RelayEnv> {
     return { type: 'status', online, lastSeen: meta?.lastSeen ?? null, offlineSince: meta?.offlineSince ?? null };
   }
 
+  /** A stored device row: a paired hash, or a pairing ticket `{ h, exp }`. Null when missing or expired. */
+  private rowHash(value: unknown, now: number): string | null {
+    if (typeof value === 'string') return value;
+    if (!value || typeof value !== 'object') return null;
+    const row = value as { h?: unknown; exp?: unknown };
+    if (typeof row.h !== 'string') return null;
+    if (typeof row.exp === 'number' && now >= row.exp) return null;
+    return row.h;
+  }
+
   private async findDevice(hash: string): Promise<string | null> {
-    const listed = await this.ctx.storage.list<string>({ prefix: 'dev:' });
+    const now = this.now();
+    const listed = await this.ctx.storage.list({ prefix: 'dev:' });
     let found: string | null = null;
     for (const [key, value] of listed) {
-      if (typeof value === 'string' && ctEqual(value, hash) && found === null) found = key.slice('dev:'.length);
+      const live = this.rowHash(value, now);
+      if (live === null) {
+        if (value !== undefined && typeof value === 'object') await this.ctx.storage.delete(key);
+        continue;
+      }
+      if (ctEqual(live, hash) && found === null) found = key.slice('dev:'.length);
     }
     return found;
   }
 
   private async takeNonce(nonce: string): Promise<boolean> {
-    const now = Date.now();
+    const now = this.now();
     const rows = ((await this.ctx.storage.get<NonceRow[]>('nonces')) ?? []).filter((r) => now - r.at < CONTROL_SKEW_MS);
     if (rows.some((r) => ctEqual(r.nonce, nonce))) {
       await this.ctx.storage.put('nonces', rows);
