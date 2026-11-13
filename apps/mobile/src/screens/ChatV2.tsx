@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, useWindowDimensions, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { FlatList, useWindowDimensions, Keyboard, Pressable, RefreshControl, ScrollView, Share, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { File, Paths } from 'expo-file-system';
 import { commentRef, createOutbox, isReachabilityError, repairReplays, modelLabel, stepTitle, sticksToEnd, threadItems, toolCardsOf, pxFromEnd, type Connection, type OutboxStorage, type ThreadItem, type ToolCardData } from '@idx/phone-core';
@@ -64,11 +64,33 @@ export function workingLine(messages: readonly { role: string; ts: number }[], c
   return [step ?? PHONE_REMOTE.app.working, age].filter(Boolean).join(' · ');
 }
 
+/** Gap between the last thread row and the dock. The dock is a sibling, so this is the whole inset. */
+export const DOCK_GAP_PT = 12;
+
+/**
+ * The list inset is the fixed gap above the dock. A dock height change (note, keyboard, a taller field)
+ * scrolls to the end only while the reader is already there.
+ */
+export function dockInsetPlan(dockHeight: number, prevDock: number, stuck: boolean): { paddingBottom: number; scrollToEnd: boolean } {
+  return { paddingBottom: DOCK_GAP_PT, scrollToEnd: stuck && dockHeight > 0 && dockHeight !== prevDock };
+}
+
+/** Apply a measured dock height. Returns the height to remember. Scrolls when the plan says so. */
+export function applyDockChange(
+  list: { scrollToEnd: (opts: { animated: boolean }) => void } | null,
+  stuck: boolean,
+  dockHeight: number,
+  prevDock: number,
+): number {
+  if (dockInsetPlan(dockHeight, prevDock, stuck).scrollToEnd) list?.scrollToEnd({ animated: false });
+  return dockHeight;
+}
+
 /**
  * IDX-746 P6, IDX-807: tool cards, a pinned approval (capped, scrolls inside, stays above the keyboard), model and mode chips,
  * Stop in place of Send while it works. The thread stays where the reader is, folds finished tool steps, and virtualises long chats.
  */
-export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
+export function ChatV2({ id, conn, shot }: { id: string; conn: Connection; shot?: { draft?: string; focus?: boolean } }) {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
@@ -79,7 +101,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const safety = useApp((x) => x.safety);
   const online = useApp((x) => x.conn === 'online');
   const unread = useApp((x) => x.attention.some((a) => a.sessionId === id && a.kind === 'done'));
-  const [text, setText] = useState('');
+  const [text, setText] = useState(shot?.draft ?? '');
   const [error, setError] = useState<string | null>(null);
   const [sheetError, setSheetError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
@@ -92,9 +114,11 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const stick = useRef(true);
   const dragged = useRef(false);
   const [dock, setDock] = useState(0);
+  const [kb, setKb] = useState(0);
   const dockRef = useRef(0);
   const flushing = useRef(false);
   const list = useRef<FlatList<ThreadItem>>(null);
+  const draft = useRef<ComponentRef<typeof TextInput>>(null);
 
   useEffect(() => {
     if (!online) return;
@@ -131,15 +155,28 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const label = modelLabel(session?.model, names, CN.modelFallback);
 
   const followIfStuck = useCallback(() => {
-    if (!dragged.current || stick.current) list.current?.scrollToOffset({ offset: 1_000_000, animated: false });
+    if (!dragged.current || stick.current) list.current?.scrollToEnd({ animated: false });
     else setShowJump(true);
   }, []);
-  // The dock covers the list. Shrink the list to the measured dock and keep the latest line in view.
+  // The dock is a sibling under the list. Keyboard height is padding on that column, so the dock stays above the keys.
+  const insetH = dock + kb;
   useEffect(() => {
-    if (dragged.current && !stick.current) return undefined;
-    const frame = requestAnimationFrame(() => list.current?.scrollToOffset({ offset: 1_000_000, animated: false }));
+    const show = Keyboard.addListener('keyboardWillShow', (e) => setKb(Math.ceil(e.endCoordinates.height)));
+    const hide = Keyboard.addListener('keyboardWillHide', () => setKb(0));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
+  useEffect(() => {
+    const stuck = !dragged.current || stick.current;
+    const frame = requestAnimationFrame(() => {
+      dockRef.current = applyDockChange(list.current, stuck, insetH, dockRef.current);
+    });
     return () => cancelAnimationFrame(frame);
-  }, [dock, keyboardUp, items.length]);
+  }, [insetH, items.length]);
+  useEffect(() => {
+    if (!shot?.focus) return undefined;
+    const frame = requestAnimationFrame(() => draft.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [shot?.focus]);
 
   const submit = async (t: string) => {
     setSending(true);
@@ -199,13 +236,14 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
     <Screen testID="screen-chat" edges={['top', 'left', 'right']}>
       <Bar title={session?.title || GLOSSARY.newChat} subtitle={[project?.name, session?.kind ? (AGENT_CHOICE_LABEL as Partial<Record<string, string>>)[session.kind] : null, session && session.status !== 'working' ? statusWord(session.status) : null].filter(Boolean).join(' · ')}
         onBack={back} action={<BarPrChip id={id} />} />
-      <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <View style={[s.fill, { paddingBottom: kb }]}>
         <View style={s.fill}>
-        <View style={[s.fill, { overflow: 'hidden' }]}>
-          <FlatList ref={list} style={[s.fill, { marginBottom: dock }]} data={items.filter((item) => item.kind !== 'working')} keyExtractor={(item) => item.key} renderItem={({ item }) => <ThreadRow item={item} />}
+          <FlatList ref={list} style={s.fill} data={items.filter((item) => item.kind !== 'working')} keyExtractor={(item) => item.key} renderItem={({ item }) => <ThreadRow item={item} />}
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void loadChat(conn, id).finally(() => setRefreshing(false)); }} tintColor={c['muted-foreground']} />}
             ListFooterComponent={<>{working ? <LiveLine messages={messages} cards={cardList} /> : null}{queued.map((q, i) => <View key={`${i}:${q}`} style={st.userWrap} testID="queued-bubble"><T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>Queued</T><View style={[st.user, hairBubble(c)]}><Prose text={q} color={c['foreground-strong']} /></View></View>)}<ShipCard id={id} conn={conn} working={!!working} /></>}
-            contentContainerStyle={st.thread} keyboardDismissMode="interactive" testID="chat-thread"
+            contentContainerStyle={[st.thread, { paddingBottom: dockInsetPlan(dock, dock, true).paddingBottom }]}
+            scrollIndicatorInsets={{ bottom: DOCK_GAP_PT }}
+            keyboardDismissMode="interactive" testID="chat-thread"
             initialNumToRender={PHONE_CHAT_V2.virtualInitial} maxToRenderPerBatch={PHONE_CHAT_V2.virtualInitial} windowSize={5}
             onScrollBeginDrag={() => { dragged.current = true; }}
             onScroll={(e) => {
@@ -216,7 +254,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
               if (contentH <= 0) return;
               const gap = pxFromEnd(contentH, viewH, y);
               // Until the reader drags, a dock or footer resize is not them leaving the end.
-              const near = !dragged.current || sticksToEnd(gap) || gap <= dockRef.current + SPACE.lg;
+              const near = !dragged.current || sticksToEnd(gap) || gap <= DOCK_GAP_PT + SPACE.sm;
               stick.current = near;
               if (near) setShowJump(false);
               else setShowJump(true);
@@ -225,20 +263,20 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
             onContentSizeChange={followIfStuck} />
           {showJump ? (
             <Press label={C.jumpLatest} onPress={() => { stick.current = true; setShowJump(false); list.current?.scrollToEnd({ animated: true }); }}
-              testID="jump-latest" hitSlop={0} style={[st.jump, { bottom: dock + SPACE.md, backgroundColor: c.card, borderColor: c.separator }]}>
+              testID="jump-latest" hitSlop={0} style={[st.jump, { bottom: SPACE.md, backgroundColor: c.card, borderColor: c.separator }]}>
               <Chevron color={c.foreground} dir="down" size={SPACE.md} />
               <T style={[TYPE.footnote, { color: c.foreground }]}>{C.jumpLatest}</T>
             </Press>
           ) : null}
         </View>
         <View
+          testID="chat-dock"
           onLayout={(e) => {
             const h = Math.ceil(e.nativeEvent.layout.height);
-            if (h === dockRef.current) return;
-            dockRef.current = h;
+            if (h === dock) return;
             setDock(h);
           }}
-          style={[st.dock, { backgroundColor: c.background }]}
+          style={{ backgroundColor: c.background }}
         >
         {first ? (
           <View style={st.pinnedInner} testID="pinned-approval">
@@ -258,7 +296,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
               onDismiss={dismissBypassNotice} dismissLabel="Close" />
           ) : null}
           <View style={[st.box, { backgroundColor: c.message, borderColor: c.separator }]}>
-            <Textarea style={[st.input, { backgroundColor: 'transparent', borderWidth: 0, borderRadius: 0 }]} value={text} onChangeText={setText}
+            <Textarea ref={draft} style={[st.input, { backgroundColor: 'transparent', borderWidth: 0, borderRadius: 0 }]} value={text} onChangeText={setText}
               placeholder={A.messagePlaceholder} accessibilityLabel={A.messagePlaceholder} testID="composer" />
             <View style={st.meta}>
               <Press label={`${C.model}: ${label.full}`} onPress={() => setSettings(true)} testID="chip-model"
@@ -288,8 +326,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
           </View>
         </View>
         </View>
-        </View>
-      </KeyboardAvoidingView>
+      </View>
       <SettingsSheet visible={settings} onClose={() => { setSettings(false); setSheetError(null); }} session={session} safety={safety}
         modelName={label.full} models={Object.entries(names).map(([modelId, modelLabelText]) => ({ id: modelId, label: modelLabelText }))}
         onModel={(model) => { void conn.call('session.setModel', { id, model }).then((next) => upsertSession(next)).catch(() => setSheetError(C.settingsFailed)); }}
@@ -407,7 +444,7 @@ function hairBubble(c: { border: string }): { backgroundColor: string; borderCol
   return { backgroundColor: 'transparent', borderColor: c.border };
 }
 const st = StyleSheet.create({
-  thread: { paddingHorizontal: SPACE.lg, paddingVertical: SPACE.lg, gap: SPACE.lg },
+  thread: { paddingHorizontal: SPACE.lg, paddingTop: SPACE.lg, gap: SPACE.lg },
   user: { alignSelf: 'flex-end', maxWidth: '85%', paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm, borderRadius: RADIUS.bubble, gap: SPACE.sm, borderWidth: HAIRLINE },
   agent: { gap: SPACE.sm },
   userWrap: { alignItems: 'flex-end', gap: SPACE.xs },
@@ -425,7 +462,6 @@ const st = StyleSheet.create({
   chip: { minHeight: 28, maxWidth: '46%', flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, paddingHorizontal: SPACE.sm, borderRadius: RADIUS.control, flexShrink: 1 },
   input: { minHeight: ROUND, maxHeight: TYPE.body.lineHeight! * 6, paddingHorizontal: SPACE.sm, paddingTop: SPACE.sm, paddingBottom: SPACE.xs },
   round: { width: ROUND, height: ROUND, borderRadius: ROUND / 2, alignItems: 'center', justifyContent: 'center' },
-  dock: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   jump: { position: 'absolute', alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, minHeight: HIT - SPACE.sm, paddingHorizontal: SPACE.md, borderRadius: RADIUS.pill, borderWidth: HAIRLINE },
   fold: { minHeight: 28, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.xs },
   foldBody: { gap: SPACE.sm, marginTop: SPACE.sm },

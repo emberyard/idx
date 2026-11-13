@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Animated, PanResponder, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { APPROVAL_TEST_IDS, denyNoteMessage, inboxV2Of, lowRiskBatch, phoneShip, requestDetail, riskKind, swipeApprovable, swipeDecision, type Connection, type NeedsYouRow } from '@idx/phone-core';
@@ -142,8 +142,9 @@ function NeedsCard({ r, p, online, onAllow, onDeny, onDenyNote, onReview }: { r:
  * answer on them, then Running and Done as calm rows. It never says "nothing needs you" about lists it does not have: loading
  * shows placeholders, offline without saved lists says so, offline with saved lists says when they are from.
  */
-export function InboxV2({ conn }: { conn?: Connection }) {
+export function InboxV2({ conn, pinEnd = false }: { conn?: Connection; /** Fixture only: open already scrolled to the end. */ pinEnd?: boolean }) {
   const { c } = useTheme();
+  const listRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const compact = useCompactHeader();
   const sessions = useApp((x) => x.sessions);
   const attention = useApp((x) => x.attention);
@@ -309,7 +310,8 @@ export function InboxV2({ conn }: { conn?: Connection }) {
       )}
       <PendingAllowToast />
       <UndoToast note={armed.note} onUndo={armed.cancel} testID="inbox-undo" />
-      <ScrollView style={s.grow} contentContainerStyle={[st.list, { paddingBottom: PHONE_V2.tabBarPt + insets.bottom }]} contentInsetAdjustmentBehavior="never" testID="inbox-list" onScroll={compact.onScroll} scrollEventThrottle={compact.scrollEventThrottle}
+      <ScrollView ref={listRef} style={s.grow} contentContainerStyle={[st.list, { paddingBottom: PHONE_V2.tabBarPt + insets.bottom }]} contentInsetAdjustmentBehavior="never" testID="inbox-list" onScroll={compact.onScroll} scrollEventThrottle={compact.scrollEventThrottle}
+        onContentSizeChange={() => { if (pinEnd) listRef.current?.scrollToEnd({ animated: false }); }}
         refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['muted-foreground']} /> : undefined}>
         {online ? null : <MacCard onRetry={() => void refresh()} onPairAgain={pairAgain} onOpen={() => go({ name: 'settings' })} />}
         {body}

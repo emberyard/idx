@@ -248,7 +248,8 @@ const conn = {
 type Net = 'online' | 'connecting' | 'offline' | 'unpaired';
 type SceneDef = { pr?: Record<string, PrScene>; data: () => Data; net?: Net; loaded?: boolean; tab?: AppState['tab']; /** The labs are off (labs unknown): Inbox v1 and Chat v1. */ v1?: boolean; screen: (k: string) => React.ReactNode; pending?: Record<string, Permission[]> };
 const tabbed = (node: React.ReactNode) => <Shell>{node}</Shell>;
-const chat = (id: string) => () => <ChatScreen key={id} id={id} conn={conn} />;
+const chat = (id: string, shot?: { draft?: string; focus?: boolean }) => () => <ChatScreen key={id} id={id} conn={conn} {...(shot ? { shot } : {})} />;
+const DRAFT = 'Crop the hero so the face stays in frame.\nKeep the 16:9 frame on the small phone.\nShow me the table when it is done.';
 export const SCENES: Record<string, SceneDef> = {
   inbox: { data: base, screen: () => tabbed(<InboxV2 conn={conn} />) },
   'inbox-many': { data: many, screen: () => tabbed(<InboxV2 conn={conn} />) },
@@ -258,6 +259,9 @@ export const SCENES: Record<string, SceneDef> = {
   'inbox-cached': { data: base, net: 'offline', screen: () => tabbed(<InboxV2 conn={conn} />) },
   'inbox-unpaired': { data: base, net: 'unpaired', screen: () => tabbed(<InboxV2 conn={conn} />) },
   chat: { data: base, screen: chat('d1') },
+  'chat-keyboard': { data: base, screen: chat('d1', { focus: true }) },
+  'chat-draft': { data: base, screen: chat('d1', { draft: DRAFT, focus: true }) },
+  'inbox-end': { data: base, screen: () => tabbed(<InboxV2 conn={conn} pinEnd />) },
   // Fixture only: the same Hero image crop chat with Bypass on, so the quiet chip and the one-time notice can be pictured.
   'chat-bypass': {
     data: () => {

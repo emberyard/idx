@@ -54,6 +54,7 @@ export function Sheet({ visible, onClose, children, testID, tall: _tall, hug: _h
     },
   })).current;
 
+  // Safe area sits on the sheet, outside the scroller, so a short phone cannot clip the last line against the screen edge.
   const pad = Math.max(insets.bottom, SPACE.lg);
   const translateY = Animated.add(drag, enter.interpolate({ inputRange: [0, 1], outputRange: [reduce ? 0 : cap, 0] }));
   return (
@@ -63,7 +64,7 @@ export function Sheet({ visible, onClose, children, testID, tall: _tall, hug: _h
           <Pressable accessibilityRole="button" accessibilityLabel={PHONE_CHAT_V2.copy.close} style={[st.scrim, { backgroundColor: c.scrim }]} onPress={onClose} testID={`${testID}-scrim`} />
         </Animated.View>
         <Animated.View
-          style={[st.sheet, { backgroundColor: c.background, borderColor: c.separator, maxHeight: cap, opacity: reduce ? enter : 1, transform: [{ translateY }] }]}
+          style={[st.sheet, { backgroundColor: c.background, borderColor: c.separator, maxHeight: cap, paddingBottom: pad, opacity: reduce ? enter : 1, transform: [{ translateY }] }]}
           testID={testID}
           accessibilityViewIsModal
           accessibilityHint={SHEET_FORM.sheetAllowedDetents}
@@ -71,7 +72,7 @@ export function Sheet({ visible, onClose, children, testID, tall: _tall, hug: _h
           <View style={st.grabHit} testID={`${testID}-grab`} {...pan.panHandlers}>
             <View style={[st.grab, { backgroundColor: c['subtle-foreground'] }]} />
           </View>
-          <ScrollView style={st.scroll} contentContainerStyle={{ paddingBottom: pad, gap: SPACE.md }} keyboardShouldPersistTaps="handled" testID={`${testID}-scroll`}>
+          <ScrollView style={st.scroll} contentContainerStyle={{ paddingBottom: SPACE.md, gap: SPACE.md }} keyboardShouldPersistTaps="handled" testID={`${testID}-scroll`}>
             {children}
           </ScrollView>
         </Animated.View>
@@ -86,5 +87,5 @@ const st = StyleSheet.create({
   sheet: { borderTopLeftRadius: RADIUS.bubble, borderTopRightRadius: RADIUS.bubble, borderWidth: HAIRLINE, paddingHorizontal: SPACE.lg },
   grabHit: { alignItems: 'center', paddingVertical: SPACE.md },
   grab: { width: SPACE.xl + SPACE.md, height: SPACE.xs + HAIRLINE, borderRadius: SPACE.xs / 2, opacity: 0.5 },
-  scroll: { flexGrow: 0 },
+  scroll: { flexGrow: 0, flexShrink: 1 },
 });
