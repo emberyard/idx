@@ -4,7 +4,7 @@ import { bypassConfirmedFor, DANGER_DIALOGS, PERMISSION_MODES, PHONE_CHAT_V2, PH
 import type { Session } from '@idx/protocol/schemas';
 import type { BypassFacts } from '@idx/protocol/config';
 import { s } from '../ui';
-import { Chip, Button, T } from '../kit';
+import { Chip, Button, T, TextButton } from '../kit';
 import { SPACE, TYPE, useTheme } from '../theme';
 import { Sheet } from './Sheet';
 
@@ -26,6 +26,7 @@ export function SettingsSheet({ visible, onClose, session, safety, onMode, onMod
 }) {
   const { c } = useTheme();
   const [confirming, setConfirming] = useState(false);
+  const [about, setAbout] = useState(false);
   const current = session?.permissionMode ?? PHONE_REMOTE.defaultMode;
   const choose = (mode: PermissionModeId) => {
     if (mode === 'bypass' && session && !bypassConfirmedFor(safety, session.projectId)) { setConfirming(true); return; }
@@ -65,7 +66,8 @@ export function SettingsSheet({ visible, onClose, session, safety, onMode, onMod
               <Chip key={m.id} mode={m.id} label={m.label} on={m.id === current} onPress={() => choose(m.id)} testID={`mode-${m.id}`} />
             ))}
           </View>
-          <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{current === 'bypass' ? permissionModeDescription('bypass', 'claude', safety.bypassHeld) : C.bypassNote}</T>
+          <TextButton inline expanded={about} label={C.modeHeading} onPress={() => setAbout((v) => !v)} testID="mode-about" />
+          {about ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{current === 'bypass' ? permissionModeDescription('bypass', 'claude', safety.bypassHeld) : C.bypassNote}</T> : null}
           {error ? <T style={[TYPE.footnote, { color: c['danger-text'] }]} accessibilityRole="alert" testID="settings-error">{error}</T> : null}
         </>
       )}

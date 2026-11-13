@@ -5,7 +5,7 @@ import { File, Paths } from 'expo-file-system';
 import { commentRef, createOutbox, isReachabilityError, repairReplays, modelLabel, stepTitle, sticksToEnd, threadItems, toolCardsOf, pxFromEnd, type Connection, type OutboxStorage, type ThreadItem, type ToolCardData } from '@idx/phone-core';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
-import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_CHAT_V2, PHONE_REMOTE, PERMISSION_MODES, UNITS, type PermissionModeId } from '@idx/protocol/config';
+import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_CHAT_V2, PHONE_REMOTE, PERMISSION_MODES, UNITS, bypassAsksSentence, type PermissionModeId } from '@idx/protocol/config';
 import { Approval } from '../chat/Approval';
 import { NextWaiting } from '../chat/NextWaiting';
 import { RpcNote } from '../chat/RpcNote';
@@ -14,11 +14,12 @@ import { SettingsSheet } from '../chat/SettingsSheet';
 import { ToolCard } from '../chat/ToolCard';
 import { loadChat, loadSafety } from '../net';
 import { back, go, upsertSession, useApp } from '../store';
-import { CHROME_SCALE, HAIRLINE, HIT, MAX_SCALE, MEDIUM, RADIUS, SPACE, TYPE, useTheme } from '../theme';
+import { CHROME_SCALE, HAIRLINE, HIT, MAX_SCALE, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { Bar, Screen, s, statusWord, useKeyboardUp } from '../ui';
-import { Chevron, ContextMenu, Icon, Press, T, Textarea, TextButton } from '../kit';
+import { Chevron, ContextMenu, Icon, Notice, Press, T, Textarea, TextButton } from '../kit';
 import { Prose, copyText } from './ChatParts';
-import { ModeBars, modeInk } from '../ModeMark';
+import { modeInk } from '../ModeMark';
+import { dismissBypassNotice, useBypassNoticeDismissed } from '../bypassNotice';
 
 const A = PHONE_REMOTE.app;
 const C = PHONE_CHAT_V2.copy;
@@ -182,6 +183,8 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   // A mode this app does not know (a newer Mac) still gets a word on the chip, never an empty capsule.
   const modeLabel = mode?.label ?? CN.modeFallback;
   const sendEnabled = !!text.trim() && !sending;
+  const bypassOff = useBypassNoticeDismissed();
+  const ink = modeInk(c, mode?.id);
 
   return (
     <Screen testID="screen-chat" edges={['top', 'left', 'right']}>
@@ -192,7 +195,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
         <View style={[s.fill, { overflow: 'hidden' }]}>
           <FlatList ref={list} style={s.fill} data={items.filter((item) => item.kind !== 'working')} keyExtractor={(item) => item.key} renderItem={({ item }) => <ThreadRow item={item} />}
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void loadChat(conn, id).finally(() => setRefreshing(false)); }} tintColor={c['muted-foreground']} />}
-            ListFooterComponent={<>{working ? <LiveLine messages={messages} cards={cardList} /> : null}{queued.map((q, i) => <View key={`${i}:${q}`} style={st.userWrap} testID="queued-bubble"><T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>Queued</T><View style={[st.user, { backgroundColor: c.message }]}><Prose text={q} color={c['foreground-strong']} /></View></View>)}<ShipCard id={id} conn={conn} working={!!working} /></>}
+            ListFooterComponent={<>{working ? <LiveLine messages={messages} cards={cardList} /> : null}{queued.map((q, i) => <View key={`${i}:${q}`} style={st.userWrap} testID="queued-bubble"><T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>Queued</T><View style={[st.user, hairBubble(c)]}><Prose text={q} color={c['foreground-strong']} /></View></View>)}<ShipCard id={id} conn={conn} working={!!working} /></>}
             contentContainerStyle={[st.thread, { paddingBottom: SPACE.lg }]} keyboardDismissMode="interactive" testID="chat-thread"
             initialNumToRender={PHONE_CHAT_V2.virtualInitial} maxToRenderPerBatch={PHONE_CHAT_V2.virtualInitial} windowSize={5}
             onScroll={(e) => {
@@ -228,32 +231,36 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
           {/* The bar's line already says the Mac is not reachable; here only what that means for the message box. */}
           {offline ? <T style={[TYPE.footnote, st.status, { color: c['muted-foreground'] }]} testID="offline-reason">{queued.length > 0 ? CN.queued(queued.length) : CN.offline}</T> : null}
           {error ? <View style={st.status}><RpcNote raw={error} /></View> : null}
-          <View style={[st.box, { backgroundColor: c.card, borderColor: c.separator }]}>
+          {mode?.id === 'bypass' && !bypassOff ? (
+            <Notice variant="info" testID="bypass-notice" text={bypassAsksSentence(safety.bypassHeld ?? [])}
+              action={{ label: "Don't show again", onPress: dismissBypassNotice, testID: 'bypass-notice-off' }}
+              onDismiss={dismissBypassNotice} dismissLabel="Close" />
+          ) : null}
+          <View style={[st.box, { backgroundColor: c.message, borderColor: c.separator }]}>
             <Textarea style={[st.input, { backgroundColor: 'transparent', borderWidth: 0, borderRadius: 0 }]} value={text} onChangeText={setText}
               placeholder={A.messagePlaceholder} accessibilityLabel={A.messagePlaceholder} testID="composer" />
             <View style={st.meta}>
-              <Press label={`${C.model}: ${label.full}`} hint={label.full} onPress={() => setSettings(true)} testID="chip-model"
-                style={[st.chip, { backgroundColor: c.muted }]}>
-                <T style={[TYPE.footnote, MEDIUM, s.shrink, { color: c.foreground }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{label.chip}</T>
+              <Press label={`${C.model}: ${label.full}`} onPress={() => setSettings(true)} testID="chip-model"
+                style={st.chip}>
+                <T style={[TYPE.footnote, s.shrink, { color: c.foreground }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{label.chip}</T>
                 <Chevron color={c['muted-foreground']} dir="down" size={SPACE.sm + SPACE.xs} />
               </Press>
               <Press label={`${C.modeHeading}: ${modeLabel}`} onPress={() => setSettings(true)} testID="chip-mode"
-                style={[st.chip, { backgroundColor: modeInk(c, mode?.id).bg ?? c.muted }]}>
-                <T style={[TYPE.footnote, MEDIUM, s.shrink, { color: modeInk(c, mode?.id).fg }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{modeLabel}</T>
-                {mode ? <ModeBars mode={mode.id} color={modeInk(c, mode.id).fg} /> : null}
-                <Chevron color={c['muted-foreground']} dir="down" size={SPACE.sm + SPACE.xs} />
+                style={[st.chip, ink.danger ? { backgroundColor: ink.bg } : null]}>
+                <T style={[TYPE.footnote, s.shrink, { color: ink.fg }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{modeLabel}</T>
+                <Chevron color={ink.danger ? ink.fg : c['muted-foreground']} dir="down" size={SPACE.sm + SPACE.xs} />
               </Press>
               <View style={s.grow} />
               {working ? (
-                <Press label={A.stop} onPress={stop} testID="stop" style={[st.round, { backgroundColor: c['danger-surface'] }]}>
-                  <Icon name="stop" color={c['danger-text']} size={SPACE.xl} />
+                <Press label={A.stop} onPress={stop} testID="stop" style={st.round}>
+                  <Icon name="stop" color={c.foreground} size={SPACE.lg} />
                 </Press>
               ) : null}
               {!working || text.trim() !== '' ? (
                 <Press label={offline ? CN.offline : A.send} disabled={!sendEnabled}
                   onPress={() => void send()} testID="send"
-                  style={[st.round, { backgroundColor: sendEnabled ? c.accent : c.muted }]}>
-                  <Icon name="arrow-up" color={sendEnabled ? c['on-accent'] : c['subtle-foreground']} size={SPACE.xl} />
+                  style={[st.round, { opacity: sendEnabled ? 1 : 0.35 }]}>
+                  <Icon name="arrow-up" color={c.foreground} size={SPACE.lg} />
                 </Press>
               ) : null}
             </View>
@@ -277,7 +284,7 @@ function ThreadRow({ item }: { item: ThreadItem }) {
       <View style={st.userWrap}>
         {item.agentNote ? <AgentNote label={item.agentNote.label} note={item.agentNote.note} /> : null}
         {item.text ? (
-          <View style={[st.user, { backgroundColor: c.message }]} testID="msg-user">
+          <View style={[st.user, hairBubble(c)]} testID="msg-user">
             {item.comments ? <ReviewBubble comments={item.comments} text={item.text} /> : <Prose text={item.text} color={c['foreground-strong']} />}
           </View>
         ) : null}
@@ -363,7 +370,7 @@ function FoldLine({ cards, label }: { cards: readonly ToolCardData[]; label: str
   return (
     <View testID="tool-fold">
       <Press state={{ expanded: open }} label={label} onPress={() => setOpen((o) => !o)} testID="tool-fold-toggle" hitSlop={0}
-        style={[st.fold, { backgroundColor: c.card, borderColor: c.separator }]}>
+        style={st.fold}>
         <T style={[TYPE.footnote, s.shrink, { color: c['muted-foreground'] }]}>{label}</T>
         <Chevron color={c['muted-foreground']} dir={open ? 'up' : 'down'} size={SPACE.md} />
       </Press>
@@ -373,9 +380,13 @@ function FoldLine({ cards, label }: { cards: readonly ToolCardData[]; label: str
 }
 
 const ROUND = HIT - SPACE.xs * 2;
+/** The user line is a hairline bubble: the canvas shows through, one border, radius xl. */
+function hairBubble(c: { border: string }): { backgroundColor: string; borderColor: string } {
+  return { backgroundColor: 'transparent', borderColor: c.border };
+}
 const st = StyleSheet.create({
   thread: { paddingHorizontal: SPACE.lg, paddingVertical: SPACE.lg, gap: SPACE.lg },
-  user: { alignSelf: 'flex-end', maxWidth: '85%', paddingHorizontal: SPACE.md + SPACE.xs, paddingVertical: SPACE.sm + SPACE.xs / 2, borderRadius: RADIUS.bubble, gap: SPACE.sm },
+  user: { alignSelf: 'flex-end', maxWidth: '85%', paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm, borderRadius: RADIUS.bubble, gap: SPACE.sm, borderWidth: HAIRLINE },
   agent: { gap: SPACE.sm },
   userWrap: { alignItems: 'flex-end', gap: SPACE.xs },
   noteWrap: { maxWidth: '85%', gap: SPACE.xs, alignItems: 'flex-end' },
@@ -387,12 +398,12 @@ const st = StyleSheet.create({
   pinnedInner: { paddingHorizontal: SPACE.md, paddingBottom: SPACE.sm },
   composer: { paddingHorizontal: SPACE.md, paddingTop: SPACE.xs, gap: SPACE.xs },
   status: { paddingHorizontal: SPACE.sm },
-  box: { borderWidth: HAIRLINE, borderRadius: RADIUS.bubble, paddingTop: SPACE.xs, paddingBottom: SPACE.sm, paddingHorizontal: SPACE.sm, gap: SPACE.xs },
-  meta: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
-  chip: { minHeight: ROUND - SPACE.xs, maxWidth: '40%', flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, paddingHorizontal: SPACE.md, borderRadius: RADIUS.pill, flexShrink: 1 },
+  box: { borderWidth: HAIRLINE, borderRadius: RADIUS.card, paddingTop: SPACE.xs, paddingBottom: SPACE.sm, paddingHorizontal: SPACE.sm, gap: SPACE.xs },
+  meta: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md },
+  chip: { minHeight: 28, maxWidth: '46%', flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, paddingHorizontal: SPACE.sm, borderRadius: RADIUS.control, flexShrink: 1 },
   input: { minHeight: ROUND, maxHeight: TYPE.body.lineHeight! * 6, paddingHorizontal: SPACE.sm, paddingTop: SPACE.sm, paddingBottom: SPACE.xs },
   round: { width: ROUND, height: ROUND, borderRadius: ROUND / 2, alignItems: 'center', justifyContent: 'center' },
   jump: { position: 'absolute', alignSelf: 'center', bottom: SPACE.md, flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, minHeight: HIT - SPACE.sm, paddingHorizontal: SPACE.md, borderRadius: RADIUS.pill, borderWidth: HAIRLINE },
-  fold: { minHeight: HIT - SPACE.sm, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.md, borderRadius: RADIUS.control, borderWidth: HAIRLINE },
+  fold: { minHeight: 28, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.xs },
   foldBody: { gap: SPACE.sm, marginTop: SPACE.sm },
 });

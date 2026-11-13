@@ -165,8 +165,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap, hold
   const isPlan = p.tool === 'ExitPlanMode';
   const formOnMac = !!p.elicitation && qs.length === 0;
   const off = busy || !online;
-  const edge = c.separator;
-  const box = [st.card, { backgroundColor: c.raised, borderColor: edge }, sheet ? st.flat : null];
+  const box = [st.card, { backgroundColor: c.raised, borderColor: c.separator, borderWidth: HAIRLINE }, sheet ? st.flat : null];
   const muted = [TYPE.subhead, { color: c['muted-foreground'] }];
   const head = <RiskPill risk={risk} question={!!p.isQuestion} plan={isPlan} />;
   const heading = <T style={[TYPE.headline, { color: c['foreground-strong'] }]} accessibilityRole="header" numberOfLines={qs.length === 1 ? undefined : 3}>{qs.length === 1 ? qs[0]!.question : title}</T>;
@@ -323,7 +322,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap, hold
 }
 
 const st = StyleSheet.create({
-  card: { padding: SPACE.lg, gap: SPACE.md, borderRadius: RADIUS.card, borderWidth: HAIRLINE * 2 },
+  card: { padding: SPACE.lg, gap: SPACE.md, borderRadius: RADIUS.card },
   flat: { borderWidth: 0, padding: 0 },
   headRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   dot: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs },

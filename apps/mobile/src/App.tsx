@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { loadBypassNotice } from './bypassNotice';
 import { loadThemeChoice } from './theme';
 import { PhoneNav } from './nav';
 import { AppState, Linking } from 'react-native';
@@ -23,7 +24,7 @@ import { applyLink, clearAutoSkip, openSingleWait } from './links';
 export function App() {
   const hosts = useApp((x) => x.hosts);
   const { name } = useTheme();
-  useEffect(() => { void loadHosts().then((h) => useApp.setState({ hosts: h })); void loadThemeChoice(); }, []);
+  useEffect(() => { void loadHosts().then((h) => useApp.setState({ hosts: h })); void loadThemeChoice(); void loadBypassNotice(); }, []);
   const host = hosts?.[0] ?? null;
   return (
     <SafeAreaProvider>

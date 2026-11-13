@@ -5,7 +5,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { CliMark, Row } from '../src/kit';
 
 // IDX-1164 (wave 3, lane K5), ticket IDX-1185: three of the phone web polish items (IDX-1180) the native app did not have: Working shows the loader glyph
-// (no grey dot), an unread reply is a dot at the row's right edge (not beside the detail line), and the CLI mark is one ink for every company.
+// (no grey dot), an unread reply is a dot at the row's right edge (not beside the detail line). IDX-1193: the CLI mark keeps its brand colour.
 const frame = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
 const wrap = (el: React.ReactElement) => <SafeAreaProvider initialMetrics={frame}>{el}</SafeAreaProvider>;
 const noop = () => undefined;
@@ -32,10 +32,11 @@ describe('phone polish mirrored on the iPhone app', () => {
     const dot = screen.getByTestId('r3-unread', { hidden: true });
     expect(dot.props.accessibilityElementsHidden).toBe(true);
   });
-  it('the CLI mark takes one ink (tinted), not the company colour', async () => {
+  it('the CLI mark keeps the company colour (no mono tint)', async () => {
     await render(wrap(<CliMark kind="claude" />));
     const img = nodes('Image')[0]!;
     const style = StyleSheet.flatten(img.props.style as never) as { tintColor?: string };
-    expect(style.tintColor).toBeTruthy();
+    expect(style.tintColor).toBeFalsy();
+    expect(img.props.accessibilityLabel).toBeTruthy();
   });
 });

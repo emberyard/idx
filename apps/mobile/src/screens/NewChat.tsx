@@ -68,7 +68,7 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
       <Bar title={GLOSSARY.newChat} onBack={back} />
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView style={{ flex: 1, marginBottom: SPACE.sm + BIG + HAIRLINE + (keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm)) }} contentContainerStyle={st.page} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
-          <Textarea style={st.field} value={text} onChangeText={setText}
+          <Textarea style={[st.field, { backgroundColor: c.message, borderColor: c.separator, color: c.foreground }]} value={text} onChangeText={setText}
             placeholder={A.firstMessagePlaceholder} accessibilityLabel={A.firstMessagePlaceholder} testID="first-message" />
           {choices.length === 0 ? <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{A.noProjects}</T>
             : choices.length > N.projectChipMax ? (

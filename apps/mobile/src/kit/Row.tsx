@@ -25,7 +25,7 @@ export function CliMark({ kind: raw }: { kind: string }) {
   const kind = raw === 'shell' ? 'terminal' : raw;
   const name = (AGENT_CHOICE_LABEL as Readonly<Record<string, string>>)[kind] ?? (CLI_MARK.names as Readonly<Record<string, string>>)[kind] ?? kind;
   if (!isBrandIcon(kind)) return <T style={[TYPE.caption, { color: c['muted-foreground'] }]} numberOfLines={1}>{name.slice(0, 2)}</T>;
-  return <BrandMark id={kind} size={14} mono={c['muted-foreground']} />;
+  return <BrandMark id={kind} size={14} />;
 }
 
 /** Bold the matched words inside a snippet. The rest stays plain. */

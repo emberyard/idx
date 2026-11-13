@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { HAIRLINE, HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { Icon, T, type IconName } from './base';
-import { Button } from './Button';
+import { Button, IconButton } from './Button';
 
 /**
  * IDX-1164 (wave 3, lane K5): the native surfaces on the shared contract: Card, Notice, Meter, EmptyState, Loader, Skeleton and Toast. Each one has the
@@ -23,8 +23,8 @@ export const NOTICE_VARIANTS = ['info', 'warning', 'error', 'action'] as const;
 export const NOTICE_SIZES = { md: HIT } as const;
 export type NoticeVariant = (typeof NOTICE_VARIANTS)[number];
 
-/** A line the reader should not miss, in words: a failure (red), a warning (amber edge), news, or an action. Read out when it appears. */
-export function Notice({ text, variant = 'info', action, testID, title }: { text: string; variant?: NoticeVariant; action?: { label: string; onPress: () => void; testID: string }; testID?: string; title?: string }) {
+/** A line the reader should not miss, in words: a failure (red), a warning (amber edge), news, or an action. Read out when it appears. `onDismiss` is the close, the same control the desktop notice uses. */
+export function Notice({ text, variant = 'info', action, testID, title, onDismiss, dismissLabel = 'Close' }: { text: string; variant?: NoticeVariant; action?: { label: string; onPress: () => void; testID: string }; testID?: string; title?: string; onDismiss?: () => void; dismissLabel?: string }) {
   const { c } = useTheme();
   const look = variant === 'error' ? { backgroundColor: c['danger-surface'], borderColor: c['danger-text'] } : variant === 'warning' ? { backgroundColor: c.card, borderColor: c['attn-border'] } : { backgroundColor: c.card, borderColor: c.separator };
   const ink = variant === 'error' ? c['danger-text'] : c.foreground;
@@ -35,6 +35,7 @@ export function Notice({ text, variant = 'info', action, testID, title }: { text
         <T style={[TYPE.subhead, { color: ink }]}>{text}</T>
       </View>
       {action ? <Button variant="ghost" label={action.label} onPress={action.onPress} testID={action.testID} /> : null}
+      {onDismiss ? <IconButton name="close" label={dismissLabel} onPress={onDismiss} testID={testID ? `${testID}-dismiss` : 'notice-dismiss'} variant="quiet" /> : null}
     </View>
   );
 }
