@@ -64,7 +64,7 @@ function valueOf(key: string, c: SettingValues): string | null {
     return own && own !== 'auto' ? `${DISPLAY.labels[own]} (${DISPLAY.copy.thisWindow.toLowerCase()})` : DISPLAY.labels[c.prefs.displaySize];
   }
   if (key === 'newChatCli') return c.prefs.newChatCli === 'last' ? 'Last used' : String(c.prefs.newChatCli);
-  if (key === 'cliMarkColour') return c.prefs.cliMarkColour === true ? 'Colour' : 'Monochrome';
+  if (key === 'cliMarkColour') return c.prefs.cliMarkColour === false ? 'Monochrome' : 'Colour';
   const slot = slotOf(key);
   let raw: unknown;
   if (slot.store === 'theme') raw = c.theme;

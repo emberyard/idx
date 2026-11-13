@@ -156,7 +156,8 @@ try {
     await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((e) => (e.innerText || '').trim().startsWith('Set up'))?.click()`);
     check('New chat page: Set up… shows one notice each', await until('cards', async () => (await notices()) === 'cursor:signed-out,grok:signed-out', 8000).then(() => true, () => false), await notices());
     if (await has('[data-testid=cursor-setup-notice]')) await M.shot(join(OUT, 'home-grok-cursor-signed-out.png'));
-    await M.eval(`window.__idxTest.setState({ view: 'settings' })`); await sleep(400); // leave the page: the fold comes back on the next visit
+    // Settings is a dialog over New chat, so it does not unmount the page. Leave for real; the next visit folds the cards again.
+    await M.eval(`window.__idxTest.setState({ view: 'projects' })`); await sleep(400);
     renameSync(join(GROK_HOME, 'auth.json.off'), join(GROK_HOME, 'auth.json'));
     await host.call('settings.set', { cursorPath: '' });
     renameSync(join(BIN, 'cursor-agent'), join(BIN, 'cursor-agent.off'));

@@ -2,6 +2,7 @@ import { NEEDS_YOU, STATUS_HINTS } from '#config';
 import { Badge } from './Badge';
 import { Check, Gauge, X } from 'lucide-react';
 import { Loader } from './Loader';
+import { cn } from '../lib/cn';
 export type GlyphKind = 'working' | 'approval' | 'approval-safe' | 'approval-serious' | 'input' | 'plan' | 'done' | 'error' | 'idle' | 'running' | 'unread' | 'answer' | 'limit';
 
 /**
@@ -67,7 +68,7 @@ function ApprovalShape({ kind }: { kind: 'approval' | 'approval-safe' | 'approva
 }
 
 /** ticket 230: a glyph alone says nothing, so the hover title says what it means (STATUS_HINTS) unless the caller gives its own. */
-export function StatusGlyph({ kind, label, hollow = false, title, quiet = false, mark = 'full' }: { kind: GlyphKind; label: string; hollow?: boolean; title?: string; /** ticket 942: a working mark whose work is not visibly going on stands still (Loader `quiet`). */ quiet?: boolean; /** A list row beside a rail that already names the wait: a dot, not a second alarm shape. The glyph kind stays for assistive tech. */ mark?: 'full' | 'dot' }) {
+export function StatusGlyph({ kind, label, hollow = false, title, quiet = false, mark = 'full', box = 'status' }: { kind: GlyphKind; label: string; hollow?: boolean; title?: string; /** ticket 942: a working mark whose work is not visibly going on stands still (Loader `quiet`). */ quiet?: boolean; /** A list row beside a rail that already names the wait: a dot, not a second alarm shape. The glyph kind stays for assistive tech. */ mark?: 'full' | 'dot'; /** `icon` is the 16 px sidebar stroke in `sidebar-foreground` (working and idle). `status` stays 12 px. */ box?: 'status' | 'icon' }) {
   const dot = mark === 'dot' && !hollow;
   const inner = hollow
     ? <span data-glyph-shape="hollow" className="size-2 rounded-full border border-status-idle" />
@@ -77,11 +78,11 @@ export function StatusGlyph({ kind, label, hollow = false, title, quiet = false,
       : kind === 'error' ? <X aria-hidden strokeWidth={1.5} className="size-icon-status text-danger" />
         : kind === 'approval' || kind === 'approval-safe' || kind === 'approval-serious' ? <ApprovalShape kind={kind} />
           : kind === 'input' || kind === 'plan' || kind === 'answer' ? <ApprovalShape kind="approval" />
-          : kind === 'working' || kind === 'running' ? <span data-glyph-shape="loader" className="inline-flex"><Loader still={kind === 'running'} quiet={quiet} className="size-icon-status text-foreground/70" /></span>
+          : kind === 'working' || kind === 'running' ? <span data-glyph-shape="loader" className="inline-flex"><Loader still={kind === 'running'} quiet={quiet} strokeWidth={box === 'icon' ? 1.5 : undefined} className={box === 'icon' ? 'size-icon text-sidebar-foreground' : 'size-icon-status text-foreground/70'} /></span>
           : <span data-glyph-shape={GLYPH_SHAPE[kind]} className={shape[kind]} />;
   return (
     <span role="img" aria-label={label} data-kit="status-glyph" data-variant={STATUS_GLYPH_TONE[kind]} title={title ?? STATUS_HINTS[kind]} data-glyph={hollow ? 'stopped' : kind} {...(hollow ? { 'data-stopped': true } : {})} {...(dot ? { 'data-mark': 'dot' } : {})} {...(quiet && (kind === 'working' || kind === 'running') ? { 'data-quiet': true } : {})}
-      className="inline-flex size-icon-status shrink-0 items-center justify-center">
+      className={cn('inline-flex shrink-0 items-center justify-center', box === 'icon' ? 'size-icon text-sidebar-foreground' : 'size-icon-status')}>
       {inner}
     </span>
   );

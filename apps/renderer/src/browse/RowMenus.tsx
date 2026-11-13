@@ -10,7 +10,7 @@ import { sessionRowEntries } from '../sidebar/SessionRow';
 import { preload } from '../host/preload';
 import { useActions, useClient, useIdxStore } from '../store/context';
 import { isSandbox, projectLabel, sessionLabel } from '../store/selectors';
-import { Button, Dialog, DialogFooter, DropdownMenu, IconButton, type MenuEntry, toast } from '../ui';
+import { Button, Dialog, DialogFooter, DropdownMenu, IconButton, Input, type MenuEntry, toast } from '../ui';
 
 /**
  * ticket 565: the ⋯ menu of a row in a list (the Projects page, the project browser): "Open in new window", Pin and the rest of the place menu
@@ -131,8 +131,7 @@ function RenameDialog({ project, onClose }: { project: Project; onClose: () => v
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title={PROJECTS_PAGE.renameTitle} initialFocusRef={input}>
       <form className="flex flex-col gap-3 px-4 pb-1" onSubmit={(e) => { e.preventDefault(); save(); }}>
-        <input ref={input} aria-label={PROJECTS_PAGE.renameLabel} value={value} onChange={(e) => setValue(e.target.value)}
-          className="h-control rounded-md border border-field-border bg-background px-2 text-sm text-foreground focus-ring" />
+        <Input ref={input} aria-label={PROJECTS_PAGE.renameLabel} value={value} onChange={(e) => setValue(e.target.value)} />
         <DialogFooter>
           <Button type="button" variant="secondary" onClick={onClose}>{DANGER_DIALOGS.cancel}</Button>
           <Button type="submit" disabled={value.trim() === ''}>{PROJECTS_PAGE.renameSave}</Button>

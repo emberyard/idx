@@ -80,7 +80,7 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
   }
   return (
     <li data-menu-open={menuOpen || undefined} data-quick-chat={row.project.id} className={cn('group relative flex items-start rounded-md', DROP_LINE)} {...target}>
-      <Row variant="list" size="sm" selected={active} className="w-full" trailingOnHover={false}
+      <Row variant="list" size="md" selected={active} className="w-full" trailingOnHover={false}
         onClick={() => { if (!active) hintSwitch('chat'); onOpen(); }}
         title={title} titleFull={row.session?.titleFull}
         leading={<ChatMark kind={g.kind} label={g.label} {...(limitTip ? { title: `${STATUS_HINTS[g.kind]} \u00b7 ${limitTip}` } : {})} />}

@@ -55,7 +55,7 @@ const darkV2: Record<ColorRole, string> = applyAliases({
 /**
  * Balanced (lab-v2 `.app`: bg #2e2e2c, sidebar #262624, raised #363533, popover #3d3c39, message #42413d, text #eeede8 / #c3c0b8 / #a09d95):
  * the dark roles lifted about .05 in lightness, same warm hue, same status and accent hues.
- * Ladder: well < sidebar < background < card < popover < message, as in dark.
+ * Ladder: well < sidebar < background < card < popover < message. Dark (IDX-1191) puts the well above the sidebar; Balanced keeps the well under it.
  */
 const balancedV2: Record<ColorRole, string> = applyAliases({
   ...darkV2,

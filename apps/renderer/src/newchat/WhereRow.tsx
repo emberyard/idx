@@ -16,8 +16,8 @@ export function WhereRow() {
   if (!project) return null;
   const quick = isQuickChat(project);
   return (
-    <div data-testid="where-row" className={cn('mx-auto flex w-full items-center gap-1.5 px-gutter pb-2', width)}>
-      <span data-testid="where-project" className="flex max-w-64 items-center gap-1.5 text-xs text-muted-foreground">
+    <div data-testid="where-row" className={cn('mx-auto flex w-full items-center px-gutter pb-2', width)}>
+      <span data-testid="where-project" className="flex min-w-0 items-center gap-1.5 px-4 text-sm text-muted-foreground">
         {quick ? null : <PlaceIcon project={project} className="size-icon-sm shrink-0" />}
         <Truncate text={quick ? PROJECTS_PAGE.noProject : projectLabel(project)} />
       </span>
