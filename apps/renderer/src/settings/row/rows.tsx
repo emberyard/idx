@@ -348,8 +348,8 @@ export function Section({ name, title, menu, menuKey, more, bare = false, childr
  * One per page, after the last section: "Advanced · n settings", closed by default and opened by a search result. It holds titled sections with the same
  * card and row anatomy, so its children are `Section`s.
  */
-export function AdvancedFold({ count, children }: { count: number; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
+export function AdvancedFold({ count, children, startOpen = false }: { count: number; children: ReactNode; /** Stories open the fold so the relay field is in the picture. The page starts closed. */ startOpen?: boolean }) {
+  const [open, setOpen] = useState(startOpen);
   const page = useContext(PageContext);
   const wanted = useFoldWanted(page ?? '');
   useEffect(() => { if (wanted) setOpen(true); }, [wanted]);

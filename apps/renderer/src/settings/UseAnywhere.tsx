@@ -6,10 +6,10 @@ import { formatAge } from '../lib/format';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
 import { useLab } from '../store/labs';
-import { Button, Dialog, DialogFooter, Fold, Input, Switch, Table, Td, Th, Tr, toast } from '../ui';
+import { Button, Dialog, DialogFooter, Input, Switch, toast } from '../ui';
 import type { LinkStatusView } from '../host/rpc';
 import { PairingQr } from './PhoneSettings';
-import { Section, SettingRow } from './row';
+import { AdvancedFold, Section, Sections, SettingRow } from './row';
 
 /** Same words as `LINK_HOST.copy.kind`. */
 const KIND = { native: 'iPhone app', browser: 'browser', guest: 'guest (view only, 12 h)' } as const;
@@ -25,32 +25,27 @@ export const USE_ANYWHERE = {
   refused: 'Relay address refused',
   waiting: 'Waiting for a phone',
   paired: (n: number) => (n === 1 ? '1 device paired' : `${n} devices paired`),
-  details: 'Details',
   reachable: 'The relay is reachable.',
   looking: 'Looking for the relay.',
   down: 'The relay is not reachable.',
   add: 'Add a device',
+  addLabel: 'New device',
+  addHelp: 'Show a code this phone can scan.',
   expires: (minutes: number) => (minutes === 1 ? 'Expires in 1 minute.' : `Expires in ${minutes} minutes.`),
   expired: 'This code has expired.',
   phrase: 'Check phrase',
   pair: 'Pair',
   cancel: 'Cancel',
   locked: 'Pairing is paused. Wait, then add a device again.',
-  devices: 'Devices',
   none: 'No device yet.',
-  name: 'Name',
-  kind: 'Kind',
-  added: 'Added',
-  seen: 'Last seen',
   never: 'Not yet',
   remove: 'Remove',
   removeTitle: (name: string) => `Remove ${name}`,
   removeBody: 'This device loses access at once. Pair it again to bring it back.',
   keep: 'Keep',
-  powers: 'What a remote device may do',
   may: 'Read chats, reply, and allow a low or medium risk request.',
-  mayNot: 'A high-risk Allow, Always allow, and Bypass need Face ID on the iPhone, or this Mac. A browser on the relay cannot do those.',
   signOut: 'Sign out everywhere',
+  signOutLabel: 'All devices',
   signOutBody: 'Every device is removed. Each one must pair again.',
   kindMissing: 'Paired phone',
 } as const;
@@ -91,7 +86,7 @@ export interface UseAnywhereViewProps {
   onCancelCode?: () => void;
   onRemove?: (id: string) => void;
   onSignOut?: () => void;
-  /** Stories open the detail fold. The page starts closed: the summary is the first line. */
+  /** Stories open the Advanced fold so the relay field is in the picture. The page starts closed. */
   detailsOpen?: boolean;
 }
 
@@ -102,6 +97,11 @@ export function redactPairingSecret(text: string): string {
 
 function safe(text: string): string {
   return redactPairingSecret(text);
+}
+
+function deviceLine(d: UseAnywhereDevice): string {
+  const kind = d.kind ? KIND[d.kind] : USE_ANYWHERE.kindMissing;
+  return `${kind} · added ${d.added} · seen ${d.seen}`;
 }
 
 export function useAnywhereSummary(p: { labOn: boolean; enabled: boolean; relayUrl: string; relayError?: string | null; relayLine?: string; offer?: UseAnywhereOffer | null; devices: number }): string {
@@ -137,65 +137,60 @@ export function UseAnywhereView({ labOn, enabled, busy = false, relayLine, relay
   const shownError = relayError ? safe(relayError) : null;
   const shownLine = relayLine ? safe(relayLine) : undefined;
   const summary = useAnywhereSummary({ labOn, enabled, relayUrl, relayError: shownError, ...(shownLine ? { relayLine: shownLine } : {}), offer: offer ?? null, devices: devices.length });
+  const code = offer ? (
+    <div className="flex flex-col gap-3" data-testid="use-anywhere-code">
+      {offer.locked ? <p role="alert">{USE_ANYWHERE.locked}</p> : null}
+      {offer.minutesLeft > 0 ? (
+        <>
+          <PairingQr matrix={offer.matrix} label={qrLabel} />
+          <p className="type-ui text-muted-foreground">{USE_ANYWHERE.expires(offer.minutesLeft)}</p>
+          {offer.words ? (
+            <p className="type-ui text-foreground" data-testid="use-anywhere-words" aria-label={`${USE_ANYWHERE.phrase}: ${offer.words.join(' ')}`}>
+              {USE_ANYWHERE.phrase}: {offer.words.join(' ')}
+            </p>
+          ) : null}
+          {offer.words ? <Button size="sm" variant="primary" className="self-start" disabled={busy} onClick={() => onPair?.()}>{USE_ANYWHERE.pair}</Button> : null}
+        </>
+      ) : <p role="alert" data-testid="use-anywhere-expired">{USE_ANYWHERE.expired}</p>}
+      <Button size="sm" variant="secondary" className="self-start" disabled={busy} onClick={() => onCancelCode?.()}>{USE_ANYWHERE.cancel}</Button>
+    </div>
+  ) : null;
   return (
-    <div className="flex flex-col gap-6" data-testid="use-anywhere" data-on={on ? 'yes' : 'no'}>
+    <div className="flex flex-col gap-8" data-testid="use-anywhere" data-on={on ? 'yes' : 'no'}>
+      <Sections>
       <Section name={USE_ANYWHERE.title} title={USE_ANYWHERE.title}>
-        <SettingRow k="useAnywhere" help="">
+        <SettingRow k="useAnywhere" help={USE_ANYWHERE.may}>
           <Switch aria-label={USE_ANYWHERE.switch} checked={on} disabled={busy || !labOn} onChange={(e) => onToggle?.(e.target.checked)} />
         </SettingRow>
-        <p role="status" data-testid="use-anywhere-status" className="border-b border-border/70 px-4 py-2 type-ui text-foreground">{summary}</p>
-        {labOn ? (
-          <Fold label={USE_ANYWHERE.details} defaultOpen={detailsOpen} data-testid="use-anywhere-details" headerClassName="px-4" panelClassName="flex flex-col">
-            <div className="flex flex-col">
-              <RelayField value={relayUrl} error={shownError} busy={busy} onCommit={onRelay} />
-              {on ? (
-                <div className="flex flex-col">
-                  <div className="flex justify-end border-b border-border/70 px-4 py-2">
-                    <Button size="sm" variant={offer ? 'secondary' : 'primary'} disabled={busy || Boolean(offer)} data-testid="use-anywhere-add" onClick={() => onAdd?.()}>{USE_ANYWHERE.add}</Button>
-                  </div>
-                  {offer ? (
-                    <div className="flex flex-col gap-3 px-4 py-3" data-testid="use-anywhere-code">
-                      {offer.locked ? <p role="alert">{USE_ANYWHERE.locked}</p> : null}
-                      {offer.minutesLeft > 0 ? (
-                        <>
-                          <PairingQr matrix={offer.matrix} label={qrLabel} />
-                          <p className="type-ui text-muted-foreground">{USE_ANYWHERE.expires(offer.minutesLeft)}</p>
-                          {offer.words ? (
-                            <p className="type-ui text-foreground" data-testid="use-anywhere-words" aria-label={`${USE_ANYWHERE.phrase}: ${offer.words.join(' ')}`}>
-                              {USE_ANYWHERE.phrase}: {offer.words.join(' ')}
-                            </p>
-                          ) : null}
-                          {offer.words ? <Button size="sm" variant="primary" className="self-start" disabled={busy} onClick={() => onPair?.()}>{USE_ANYWHERE.pair}</Button> : null}
-                        </>
-                      ) : <p role="alert" data-testid="use-anywhere-expired">{USE_ANYWHERE.expired}</p>}
-                      <Button size="sm" variant="secondary" className="self-start" disabled={busy} onClick={() => onCancelCode?.()}>{USE_ANYWHERE.cancel}</Button>
-                    </div>
-                  ) : null}
-                  {devices.length === 0 ? <p className="px-4 py-2 type-ui text-muted-foreground" data-testid="use-anywhere-empty">{USE_ANYWHERE.none}</p> : (
-                    <Table label={USE_ANYWHERE.devices}>
-                      <thead><tr><Th>{USE_ANYWHERE.name}</Th><Th>{USE_ANYWHERE.kind}</Th><Th>{USE_ANYWHERE.added}</Th><Th>{USE_ANYWHERE.seen}</Th><Th>{USE_ANYWHERE.remove}</Th></tr></thead>
-                      <tbody>
-                        {devices.map((d) => (
-                          <Tr key={d.id} data-device={d.id}>
-                            <Td>{d.name}</Td>
-                            <Td>{d.kind ? KIND[d.kind] : USE_ANYWHERE.kindMissing}</Td>
-                            <Td>{d.added}</Td>
-                            <Td>{d.seen}</Td>
-                            <Td><Button size="sm" variant="secondary" aria-label={`${USE_ANYWHERE.remove} ${d.name}`} onClick={() => setRemoving(d)}>{USE_ANYWHERE.remove}</Button></Td>
-                          </Tr>
-                        ))}
-                      </tbody>
-                    </Table>
-                  )}
-                  {devices.length > 0 ? <div className="flex justify-end px-4 py-2"><Button size="sm" variant="secondary" data-testid="use-anywhere-sign-out" disabled={busy} onClick={() => setSignOut(true)}>{USE_ANYWHERE.signOut}</Button></div> : null}
-                  <p className="px-4 pt-2 type-meta text-muted-foreground">{USE_ANYWHERE.may}</p>
-                  <p className="px-4 pb-3 type-meta text-muted-foreground">{USE_ANYWHERE.mayNot}</p>
-                </div>
-              ) : null}
-            </div>
-          </Fold>
+        <SettingRow label={summary} attrs={{ 'data-testid': 'use-anywhere-status' }} />
+        {on ? (
+          <>
+            {devices.length === 0 ? <SettingRow label={USE_ANYWHERE.none} attrs={{ 'data-testid': 'use-anywhere-empty' }} /> : devices.map((d) => (
+              <SettingRow key={d.id} label={d.name} help={deviceLine(d)} attrs={{ 'data-device': d.id }}>
+                <Button size="sm" variant="quiet" aria-label={`${USE_ANYWHERE.remove} ${d.name}`} onClick={() => setRemoving(d)}>{USE_ANYWHERE.remove}</Button>
+              </SettingRow>
+            ))}
+            <SettingRow label={USE_ANYWHERE.addLabel} help={USE_ANYWHERE.addHelp} below={code}>
+              <Button size="sm" variant="secondary" disabled={busy || Boolean(offer)} data-testid="use-anywhere-add" onClick={() => onAdd?.()}>{USE_ANYWHERE.add}</Button>
+            </SettingRow>
+            {devices.length > 0 ? (
+              <SettingRow label={USE_ANYWHERE.signOutLabel} help={USE_ANYWHERE.signOutBody}>
+                <Button size="sm" variant="quiet" data-testid="use-anywhere-sign-out" disabled={busy} onClick={() => setSignOut(true)}>{USE_ANYWHERE.signOut}</Button>
+              </SettingRow>
+            ) : null}
+          </>
         ) : null}
       </Section>
+      {labOn ? (
+        <div data-testid="use-anywhere-details">
+          <AdvancedFold count={1} startOpen={detailsOpen}>
+            <Section name="Relay" title="Relay">
+              <RelayField value={relayUrl} error={shownError} busy={busy} onCommit={onRelay} />
+            </Section>
+          </AdvancedFold>
+        </div>
+      ) : null}
+      </Sections>
       <Dialog open={removing !== null} onOpenChange={(o) => { if (!o) setRemoving(null); }} title={USE_ANYWHERE.removeTitle(removing?.name ?? '')} description={USE_ANYWHERE.removeBody} severity="danger">
         <DialogFooter>
           <Button variant="primary" data-dialog-cancel onClick={() => setRemoving(null)}>{USE_ANYWHERE.keep}</Button>
@@ -374,14 +369,17 @@ export function UseAnywhere() {
 /** Kit sheet: the states a person can land on, in both themes. */
 export function UseAnywhereStates() {
   const matrix = [[true, false], [false, true]];
-  const device = { id: 'd1', name: "Rahul's iPhone", kind: 'native' as const, added: '2 hours ago', seen: '4 minutes ago' };
+  const devices = [
+    { id: 'd1', name: 'iPhone', kind: 'native' as const, added: '2 hours ago', seen: '4 minutes ago' },
+    { id: 'd2', name: 'Work iPad', kind: 'native' as const, added: '1 day ago', seen: '1 hour ago' },
+  ];
   return (
     <div className="flex flex-col gap-6" data-testid="use-anywhere-states">
       <UseAnywhereView labOn enabled={false} />
       <UseAnywhereView labOn enabled relayUrl="" detailsOpen />
       <UseAnywhereView labOn enabled relayUrl="wss://relay.example" relayLine={USE_ANYWHERE.down} devices={[]} detailsOpen />
       <UseAnywhereView labOn enabled relayUrl="wss://relay.example" relayLine={USE_ANYWHERE.looking} offer={{ matrix, minutesLeft: 4, words: null, locked: false }} detailsOpen />
-      <UseAnywhereView labOn enabled relayUrl="wss://relay.example" relayLine={USE_ANYWHERE.reachable} devices={[device]} detailsOpen />
+      <UseAnywhereView labOn enabled relayUrl="wss://relay.example" relayLine={USE_ANYWHERE.reachable} devices={devices} />
       <UseAnywhereView labOn enabled relayUrl="http://relay.example" relayError="The relay address must be an https or wss address." detailsOpen />
     </div>
   );

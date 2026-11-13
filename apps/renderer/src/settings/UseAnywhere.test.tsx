@@ -53,7 +53,7 @@ describe('Use anywhere', () => {
     const { user } = renderWithIdx(<UseAnywhere />, { client });
     expect(screen.getByRole('switch', { name: USE_ANYWHERE.switch })).not.toBeChecked();
     expect(screen.getByTestId('use-anywhere-status')).toHaveTextContent(USE_ANYWHERE.off);
-    await user.click(screen.getByRole('button', { name: USE_ANYWHERE.details }));
+    await user.click(screen.getByRole('button', { name: /Advanced/ }));
     await waitFor(() => expect(screen.getByTestId('use-anywhere-relay')).toHaveValue('wss://relay.example'));
     expect(client.calls.filter((c) => c.method === 'link.status' || c.method === 'phone.status')).toEqual([]);
   });
@@ -70,7 +70,7 @@ describe('Use anywhere', () => {
       },
     });
     const { user } = renderWithIdx(<UseAnywhere />, { client });
-    await user.click(screen.getByRole('button', { name: USE_ANYWHERE.details }));
+    await user.click(screen.getByRole('button', { name: /Advanced/ }));
     const field = await screen.findByTestId('use-anywhere-relay');
     await user.type(field, 'https://relay.example/v1?token=secret');
     await user.tab();
@@ -84,7 +84,7 @@ describe('Use anywhere', () => {
 
   it('says the relay is not reachable, shows an expired code, and removes the last device', async () => {
     mount('on');
-    let devices = phone([{ id: 'd1', name: "Rahul's iPhone", kind: 'native' }]);
+    let devices = phone([{ id: 'd1', name: 'iPhone', kind: 'native' }]);
     const sheet = { id: 'abcdabcdabcdabcd', name: 'Phone', words: ['apple', 'river', 'stone', 'cloud'], deviceStaticPub: 'k', kind: 'native' as const, line: 'Pair', expiresAt: Date.now() + 60_000 };
     let desk: LinkStatusView['desk'] = { state: 'idle' };
     const client = createFakeHost({
@@ -99,7 +99,7 @@ describe('Use anywhere', () => {
     });
     const { user } = renderWithIdx(<UseAnywhere />, { client });
     await waitFor(() => expect(screen.getByTestId('use-anywhere-status')).toHaveTextContent('The relay refused this Mac.'));
-    await user.click(screen.getByRole('button', { name: USE_ANYWHERE.details }));
+    await user.click(screen.getByRole('button', { name: /Advanced/ }));
     await user.click(screen.getByTestId('use-anywhere-add'));
     expect(await screen.findByTestId('use-anywhere-expired')).toHaveTextContent(USE_ANYWHERE.expired);
     await user.click(screen.getByRole('button', { name: USE_ANYWHERE.cancel }));
@@ -107,7 +107,7 @@ describe('Use anywhere', () => {
     client.handlers['link.pair.show'] = () => ({ url: 'idx://pair', qr: [[true], [true]], expiresAt: Date.now() + 240_000 });
     await user.click(screen.getByTestId('use-anywhere-add'));
     expect(await screen.findByTestId('use-anywhere-words')).toHaveAccessibleName('Check phrase: apple river stone cloud');
-    await user.click(screen.getByRole('button', { name: `Remove Rahul's iPhone` }));
+    await user.click(screen.getByRole('button', { name: 'Remove iPhone' }));
     await user.click(screen.getByTestId('use-anywhere-remove-confirm'));
     expect(await screen.findByTestId('use-anywhere-empty')).toHaveTextContent(USE_ANYWHERE.none);
     expect(client.calls.filter((c) => c.method === 'phone.revoke').map((c) => c.params)).toEqual([{ deviceId: 'd1' }]);
@@ -143,7 +143,7 @@ describe('Use anywhere', () => {
       expect(within(root).getByText(USE_ANYWHERE.noAddress)).toBeInTheDocument();
       expect(within(root).getByText(USE_ANYWHERE.down)).toBeInTheDocument();
       expect(within(root).getByText(USE_ANYWHERE.waiting)).toBeInTheDocument();
-      expect(within(root).getByText(USE_ANYWHERE.paired(1))).toBeInTheDocument();
+      expect(within(root).getByText(USE_ANYWHERE.paired(2))).toBeInTheDocument();
       expect(within(root).getByText(USE_ANYWHERE.refused)).toBeInTheDocument();
       expect(within(root).queryByRole('note')).toBeNull();
       unmount();
@@ -167,7 +167,7 @@ describe('Use anywhere', () => {
       'link.pair.show': () => { throw new Error(`show failed ${url}`); },
     });
     const { user, container } = renderWithIdx(<UseAnywhere />, { client });
-    await user.click(screen.getByRole('button', { name: USE_ANYWHERE.details }));
+    await user.click(screen.getByRole('button', { name: /Advanced/ }));
     await user.click(await screen.findByTestId('use-anywhere-add'));
     await waitFor(() => expect(useToasts.getState().items.some((t) => t.title === USE_ANYWHERE.add)).toBe(true));
     const titles = [...container.querySelectorAll('[title]')].map((el) => el.getAttribute('title'));
