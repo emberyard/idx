@@ -9,6 +9,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MARKER_ENV, TAG_ENV, runGuard } from './reaper.mjs';
+import { electronBinaryFromDesktop, liveElectronFlags, liveLaunchBinary, livePortClaimsDir, liveShell, scratchBanRoots } from './linux-exec.mjs';
 
 export const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const DESKTOP = join(ROOT, 'apps/desktop');
@@ -230,7 +231,7 @@ export class Cdp {
  * The ports stay the same for the whole run (a relaunch keeps its page origin); claims are released when the run exits.
  * Range 20000-29999 (below the OS ephemeral range). Needs no lock, so suites can run side by side.
  */
-const PORT_CLAIMS = process.env.IDX_LIVE_PORT_CLAIMS_DIR ?? '/private/tmp/idx-live-ports'; // the env override is for tests only
+const PORT_CLAIMS = livePortClaimsDir(process.platform, process.env.IDX_LIVE_PORT_CLAIMS_DIR); // the env override is for tests only
 const claimed = new Set();
 const bindable = (port, host) => new Promise((r) => { const s = createNetServer(); s.once('error', () => r(false)); s.listen(port, host, () => s.close(() => r(true))); });
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
@@ -319,7 +320,7 @@ export function assertScratchDir(dir) {
     cur = parent;
   }
   const home = homedir();
-  const banned = ['IDX', 'IDX-dev'].map((name) => canonical(join(home, 'Library', 'Application Support', name)));
+  const banned = scratchBanRoots(home, process.platform, process.env).map((p) => canonical(p));
   for (const real of paths) {
     for (const b of banned) {
       if (real === b || real.startsWith(b + '/')) throw new Error(`refusing a real IDX directory: ${real}`);
@@ -330,11 +331,13 @@ export function assertScratchDir(dir) {
 export async function launch(dir, ports, extraEnv = {}) {
   assertScratchDir(dir);
   if (!existsSync(join(DIST, 'index.html')) || !existsSync(join(DESKTOP, 'out/main/index.js'))) throw new Error('build first: pnpm build');
-  const exec = execFileSync(process.execPath, ['scripts/dev-app.ts'], { cwd: DESKTOP, encoding: 'utf8' }).trim().split('\n').at(-1);
+  const exec = process.platform === 'darwin'
+    ? liveLaunchBinary({ platform: 'darwin', devAppStdout: execFileSync(process.execPath, ['scripts/dev-app.ts'], { cwd: DESKTOP, encoding: 'utf8' }) })
+    : liveLaunchBinary({ platform: process.platform, electronPath: electronBinaryFromDesktop(DESKTOP) });
   const server = await serveRenderer(ports.renderer ?? 0, extraEnv.IDX_LIVE_FIRST_RUN === '1', extraEnv.IDX_LIVE_WHATS_NEW === '1', extraEnv.IDX_LIVE_PROJECT_TABS === '1'); // a fixed port keeps the page origin (so localStorage) across a relaunch
   for (const d of ['data', 'home']) mkdirSync(join(dir, d), { recursive: true });
   const env = {
-    HOME: join(dir, 'home'), USER: process.env.USER ?? 'idx', SHELL: '/bin/zsh', TMPDIR: process.env.TMPDIR ?? '/tmp',
+    HOME: join(dir, 'home'), USER: process.env.USER ?? 'idx', SHELL: liveShell(process.platform), TMPDIR: process.env.TMPDIR ?? '/tmp',
     PATH: '/usr/bin:/bin:/usr/sbin:/sbin', // a Dock launch: the host's login-shell import supplies the rest
     IDX_BUILD_FLAVOR: 'dev', IDX_DEV_MARKER: '0', IDX_DATA_DIR: join(dir, 'data'), IDX_HIDE_WINDOWS: '1', IDX_TEST_WINDOWS_HOOK: '1',
     IDX_AUTONOMOUS_DEFAULT: '0', // IDX-742: scratch runs start on the old defaults; the approvals check opts in
@@ -355,7 +358,7 @@ export async function launch(dir, ports, extraEnv = {}) {
   env[MARKER_ENV] = guard.runId;
   if (process.env[TAG_ENV]) env[TAG_ENV] = process.env[TAG_ENV]; // IDX-491: the lock's tag follows the app (the env above is built, not inherited)
   const t0 = Date.now();
-  const app = guard.track(spawn(exec, ['.', '--use-mock-keychain', `--remote-debugging-port=${ports.cdp}`, `--inspect=${ports.inspector}`], { cwd: DESKTOP, env, stdio: ['ignore', 'pipe', 'pipe'] }), { detached: false });
+  const app = guard.track(spawn(exec, [...liveElectronFlags(process.platform), '.', '--use-mock-keychain', `--remote-debugging-port=${ports.cdp}`, `--inspect=${ports.inspector}`], { cwd: DESKTOP, env, stdio: ['ignore', 'pipe', 'pipe'] }), { detached: false });
   if (process.env.IDX_COVERAGE_DIR) stopCoverage = trackRendererCoverage(ports, process.env.IDX_COVERAGE_DIR);
   let out = '';
   app.stdout.on('data', (b) => { out += b; });

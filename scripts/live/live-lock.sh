@@ -21,7 +21,10 @@ elif [ -n "$_env_slots" ]; then SLOTS="$_env_slots"
 else SLOTS="${SLOTS:-$SLOTS_DEFAULT}"; fi
 if [ -n "$_env_ex" ]; then EXCLUSIVE_MAP="$_env_ex"; else EXCLUSIVE_MAP="${EXCLUSIVE_MAP:-$EXCLUSIVE_MAP_DEFAULT}"; fi
 case "$SLOTS" in ''|*[!0-9]*|0) echo "[live-lock] SLOTS must be a positive number, got '$SLOTS'" >&2; exit 2;; esac
-BASE="${IDX_LIVE_STATE_DIR:-/private/tmp/idx-live-slots}"   # the env override is for tests only
+# darwin keeps /private/tmp (macOS deletes old files under /tmp). Linux has no /private.
+if [ -n "${IDX_LIVE_STATE_DIR:-}" ]; then BASE="$IDX_LIVE_STATE_DIR"
+elif [ "$(uname -s)" = "Darwin" ]; then BASE="/private/tmp/idx-live-slots"
+else BASE="/tmp/idx-live-slots"; fi
 QUEUE="$BASE/queue"
 mkdir -p "$QUEUE"
 
@@ -30,7 +33,8 @@ mkdir -p "$QUEUE"
 owner_alive() { [ -n "$1" ] && kill -0 "$1" 2>/dev/null && ps -o command= -p "$1" 2>/dev/null | grep -F -q "live-lock.sh"; }
 # Frees a slot/resource dir whose owner died. $1 = dir
 # A dir with no owner file yet is a claim being written: leave it for 5 s.
-reap() { local o; o="$(cut -d' ' -f1 "$1/owner" 2>/dev/null)"; if [ -z "$o" ] && [ $(( $(date +%s) - $(stat -f %m "$1" 2>/dev/null || echo 0) )) -lt 5 ]; then return; fi; owner_alive "$o" || rm -rf "$1"; }
+dir_mtime() { if [ "$(uname -s)" = "Darwin" ]; then stat -f %m "$1" 2>/dev/null || echo 0; else stat -c %Y "$1" 2>/dev/null || echo 0; fi; }
+reap() { local o; o="$(cut -d' ' -f1 "$1/owner" 2>/dev/null)"; if [ -z "$o" ] && [ $(( $(date +%s) - $(dir_mtime "$1") )) -lt 5 ]; then return; fi; owner_alive "$o" || rm -rf "$1"; }
 res_busy() { [ -d "$BASE/res-$1" ] && { reap "$BASE/res-$1"; [ -d "$BASE/res-$1" ]; }; }
 
 if [ "$1" = "--status" ]; then

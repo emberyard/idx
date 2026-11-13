@@ -1,0 +1,102 @@
+# IDX-1195: manual trial of the live harness on a GitHub-hosted Linux runner.
+# workflow_dispatch only. It is not a pull-request check and it changes nothing that already runs.
+name: Live Linux trial
+
+on:
+  workflow_dispatch:
+    inputs:
+      suites:
+        description: 'Live suite names (space or comma separated). Default is the portable ten.'
+        required: false
+        default: 'guide whatsnew search archive history rules costbar recap status links'
+        type: string
+      shards:
+        description: 'How many parallel jobs to split the suites across.'
+        required: false
+        default: '5'
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: plan
+        env:
+          SUITES: ${{ inputs.suites }}
+          SHARDS: ${{ inputs.shards }}
+        run: node scripts/live/linux-trial.mjs --plan --suites "$SUITES" --shards "$SHARDS"
+
+  suites:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJson(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Libraries Electron needs on Ubuntu
+        run: |
+          set -eu
+          sudo apt-get update
+          sudo apt-get install -y xvfb libgtk-3-0t64 libnotify4 libnss3 libxss1 libgbm1 libxshmfence1 fonts-liberation fonts-noto-core
+          sudo apt-get install -y libasound2t64 || sudo apt-get install -y libasound2
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Build the unpackaged app
+        run: pnpm --filter @idx/desktop... --filter @idx/renderer... build
+      - name: Rebuild native modules when Electron's ABI differs from Node
+        run: |
+          set -eu
+          node_abi="$(node -p 'process.versions.modules')"
+          electron_bin="$(node --input-type=module -e "import { createRequire } from 'node:module'; import { join } from 'node:path'; const r = createRequire(join(process.cwd(), 'apps/desktop/package.json')); process.stdout.write(r('electron'));")"
+          electron_abi="$(ELECTRON_RUN_AS_NODE=1 "$electron_bin" -e "process.stdout.write(process.versions.modules)")"
+          echo "node ABI $node_abi electron ABI $electron_abi"
+          if [ "$node_abi" != "$electron_abi" ]; then
+            pnpm --dir apps/desktop exec electron-builder install-app-deps
+          fi
+      - name: Run suites under Xvfb
+        env:
+          SUITES: ${{ matrix.suites }}
+          LIVE_LINUX_SHARD: ${{ matrix.shard }}
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/live-out"
+          # shellcheck disable=SC2086
+          xvfb-run -a node scripts/live/linux-trial.mjs --out "$RUNNER_TEMP/live-out" $SUITES
+      - name: Upload logs and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-linux-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/live-out
+          if-no-files-found: warn
+          retention-days: 7
+
+  report:
+    needs: suites
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: live-linux-shard-*
+          path: live-linux-results
+          merge-multiple: true
+      - name: Pass or fail and seconds per suite
+        run: node scripts/live/linux-trial.mjs --report live-linux-results
