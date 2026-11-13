@@ -15,7 +15,9 @@ export type Route =
   | { name: 'results' }
   | { name: 'result'; id: string }
   | { name: 'usage' }
-  | { name: 'settings' };
+  | { name: 'settings' }
+  | { name: 'step-up'; sessionId: string; permissionId: string; decision: 'allow' | 'always' | 'bypass' }
+  | { name: 'guest'; url: string };
 
 /** Where Back returns: the screen and the tab that were showing. */
 export interface Place { route: Route; tab: Tab }

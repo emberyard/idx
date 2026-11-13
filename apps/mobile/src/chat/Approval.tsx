@@ -19,6 +19,7 @@ import type { Permission, PermissionDecision } from '@idx/protocol/schemas';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import { allowSentHaptic, denyHaptic, holdCancelHaptic, holdStartHaptic } from '../haptic';
 import { bindAllowSender, pendingAllows, PendingAllowToast } from '../safeAllow';
+import { go } from '../store';
 import { copyText } from '../screens/ChatParts';
 import { useApp } from '../store';
 import { BIG, HAIRLINE, HIT, MOTION, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
@@ -133,6 +134,7 @@ export function HoldButton({ label, onDone, disabled, testID, progress }: { labe
 export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap, holdPreview }: { p: Permission; sessionId: string; conn: Connection; more?: number; sheet?: boolean; /** Starts with a sheet open (the layout inventory). */ openSheet?: 'medium' | 'serious'; /** Pinned: the most the request part may take before it scrolls; the answers stay below it. */ cap?: number; /** Still hold frame for pictures. Sends nothing. */ holdPreview?: number }) {
   const { c } = useTheme();
   const online = useApp((x) => x.conn === 'online');
+  const relay = useApp((x) => x.hosts?.[0]?.relay);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<'medium' | 'serious' | null>(openSheet ?? null);
@@ -240,7 +242,12 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap, hold
   } else {
     const detail = p.description ?? requestDetail(p.input);
     const command = detail ?? title;
-    const sendAllow = () => { allowSentHaptic(); setConfirm(null); void answer('allow'); };
+    const sendAllow = () => {
+      allowSentHaptic();
+      setConfirm(null);
+      if (relay && serious) { go({ name: 'step-up', sessionId, permissionId: p.id, decision: 'allow' }); return; }
+      void answer('allow');
+    };
     const reason = p.risk?.reason;
     const press = () => {
       if (serious) { setConfirm('serious'); return; }
@@ -251,7 +258,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap, hold
       if (!p.allowAlways || serious) return;
       Alert.alert(A.always, undefined, [
         { text: C.confirmCancel, style: 'cancel' },
-        { text: A.always, onPress: () => { allowSentHaptic(); void answer('always'); } },
+        { text: A.always, onPress: () => { allowSentHaptic(); if (relay) go({ name: 'step-up', sessionId, permissionId: p.id, decision: 'always' }); else void answer('always'); } },
       ]);
     };
     const [left, right] = approvalButtons(serious ? 'high' : risk);

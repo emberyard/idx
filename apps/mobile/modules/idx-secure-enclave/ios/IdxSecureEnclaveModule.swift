@@ -23,19 +23,24 @@ public class IdxSecureEnclaveModule: Module {
   public func definition() -> ModuleDefinition {
     Name("IdxSecureEnclave")
 
+    Function("backend") { () -> String in
+      #if targetEnvironment(simulator)
+      return "simulator-keychain"
+      #else
+      return "secure-enclave"
+      #endif
+    }
+
     AsyncFunction("publicKey") { () -> String in
-      let key = try self.loadOrCreate()
-      return b64url(key.publicKey.x963Representation)
+      try self.publicPoint()
     }
 
     AsyncFunction("sign") { (message: String) -> String in
       guard let raw = b64urlDecode(message) else {
         throw EnclaveUnavailableException()
       }
-      let key = try self.loadOrCreate()
       do {
-        let sig = try key.signature(for: raw)
-        return b64url(sig.derRepresentation)
+        return try self.signPoint(raw)
       } catch {
         if isCancelled(error) { throw FaceIdCancelledException() }
         throw error
@@ -50,6 +55,58 @@ public class IdxSecureEnclaveModule: Module {
       ]
       SecItemDelete(query as CFDictionary)
     }
+  }
+
+  /// Device: Secure Enclave only. A missing enclave is an error, never a software key.
+  /// Simulator: the enclave is absent, so the same item is a Keychain P-256 key. That branch is not compiled for a device.
+  #if targetEnvironment(simulator)
+  private func publicPoint() throws -> String {
+    b64url(try simulatorKey().publicKey.x963Representation)
+  }
+
+  private func signPoint(_ raw: Data) throws -> String {
+    b64url(try simulatorKey().signature(for: raw).derRepresentation)
+  }
+
+  private func simulatorKey() throws -> P256.Signing.PrivateKey {
+    if let existing = try? loadSimulator() { return existing }
+    let key = P256.Signing.PrivateKey()
+    let add: [String: Any] = [
+      kSecClass as String: kSecClassKey,
+      kSecAttrApplicationTag as String: tag,
+      kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+      kSecAttrSynchronizable as String: false,
+      kSecValueData as String: key.rawRepresentation,
+    ]
+    let status = SecItemAdd(add as CFDictionary, nil)
+    if status != errSecSuccess && status != errSecDuplicateItem {
+      throw EnclaveUnavailableException()
+    }
+    return key
+  }
+
+  private func loadSimulator() throws -> P256.Signing.PrivateKey? {
+    let query: [String: Any] = [
+      kSecClass as String: kSecClassKey,
+      kSecAttrApplicationTag as String: tag,
+      kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+      kSecAttrSynchronizable as String: false,
+      kSecReturnData as String: true,
+      kSecMatchLimit as String: kSecMatchLimitOne,
+    ]
+    var item: CFTypeRef?
+    let status = SecItemCopyMatching(query as CFDictionary, &item)
+    if status == errSecItemNotFound { return nil }
+    guard status == errSecSuccess, let data = item as? Data else { throw EnclaveUnavailableException() }
+    return try P256.Signing.PrivateKey(rawRepresentation: data)
+  }
+  #else
+  private func publicPoint() throws -> String {
+    b64url(try loadOrCreate().publicKey.x963Representation)
+  }
+
+  private func signPoint(_ raw: Data) throws -> String {
+    b64url(try loadOrCreate().signature(for: raw).derRepresentation)
   }
 
   private func loadOrCreate() throws -> SecureEnclave.P256.Signing.PrivateKey {
@@ -95,6 +152,7 @@ public class IdxSecureEnclaveModule: Module {
     guard status == errSecSuccess, let data = item as? Data else { throw EnclaveUnavailableException() }
     return try SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: data)
   }
+  #endif
 }
 
 private func isCancelled(_ error: Error) -> Bool {

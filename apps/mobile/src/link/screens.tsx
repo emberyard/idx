@@ -1,7 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { Button, T } from '../kit';
+import type { Connection } from '@idx/phone-core';
+import type { StepUpDecision } from '@idx/link';
+import { Button, Input, T } from '../kit';
+import { back, useApp } from '../store';
 import { SPACE, TYPE, useTheme } from '../theme';
+import { fetchStepUp, macKnowsLink, sendGuestApproval, UPDATE_MAC, type StepUpIssued } from './ask';
 import { approvalEnclave } from './enclave';
 import { approveGuest } from './guest';
 import { confirmStepUp, type ShownChallenge } from './stepup';
@@ -62,6 +66,101 @@ export function GuestApprove({ url, send, onDone }: {
       <T style={[TYPE.title, { color: c['foreground-strong'] }]} accessibilityRole="header">Approve a guest</T>
       <T style={[TYPE.body, { color: c['muted-foreground'] }]}>This browser can look for 12 hours. It cannot allow anything.</T>
       <Button label={busy ? 'Waiting' : 'Confirm with Face ID'} variant="primary" disabled={busy} onPress={() => void go()} testID="guest-confirm" />
+    </View>
+  );
+}
+
+/** The Mac does not know Use anywhere. Words only: no spinner. */
+export function UpdateMacLine() {
+  const { c } = useTheme();
+  return (
+    <View testID="link-update" style={{ gap: SPACE.md, padding: SPACE.lg }}>
+      <T style={[TYPE.title, { color: c['foreground-strong'] }]} accessibilityRole="header">{UPDATE_MAC}</T>
+    </View>
+  );
+}
+
+/**
+ * Real route. Asks the Mac for `link.stepUp`, then Face ID. An older Mac gets the update line and nothing is sent.
+ */
+export function StepUpRoute({ conn, sessionId, permissionId, decision }: {
+  conn: Connection;
+  sessionId: string;
+  permissionId: string;
+  decision: StepUpDecision;
+}) {
+  const compat = useApp((s) => s.compat);
+  const host = useApp((s) => s.hosts?.[0] ?? null);
+  const [issued, setIssued] = useState<StepUpIssued | 'update' | null>(null);
+  useEffect(() => {
+    if (!macKnowsLink(compat)) {
+      if (compat) setIssued('update');
+      return;
+    }
+    let live = true;
+    void fetchStepUp(conn, { sessionId, permissionId, decision }).then(
+      (row) => { if (live) setIssued(row); },
+      () => { if (live) setIssued('update'); },
+    );
+    return () => { live = false; };
+  }, [compat, conn, sessionId, permissionId, decision]);
+  if (!macKnowsLink(compat) && compat) return <UpdateMacLine />;
+  if (issued === 'update') return <UpdateMacLine />;
+  if (!issued || !host?.relay) return <View testID="step-up-wait" />;
+  const shown: ShownChallenge = {
+    messageB64: issued.message,
+    actionText: issued.actionText,
+    decision: issued.decision,
+    macId: host.relay.macId,
+    deviceId: host.deviceId,
+    permissionId,
+  };
+  return (
+    <StepUpConfirm
+      shown={shown}
+      nowSec={Math.floor(Date.now() / 1000)}
+      send={(body) => {
+        if (body.decision === 'bypass') {
+          void conn.call('session.setMode', { id: sessionId, mode: 'bypass', bypassStepUp: body.stepUp });
+          return;
+        }
+        void conn.call('session.answerPermission', { id: sessionId, permissionId: body.permissionId, decision: body.decision, stepUp: body.stepUp });
+      }}
+      onDone={() => back()}
+    />
+  );
+}
+
+/**
+ * Real route. Scanned guest URL, then Face ID, then `link.approveGuest`. An older Mac gets the update line.
+ */
+export function GuestRoute({ conn, url }: { conn: Connection; url: string }) {
+  const compat = useApp((s) => s.compat);
+  const [note, setNote] = useState('');
+  const [scanned, setScanned] = useState(url);
+  const [draft, setDraft] = useState('');
+  if (compat && !macKnowsLink(compat)) return <UpdateMacLine />;
+  if (!scanned) {
+    return (
+      <View testID="guest-scan" style={{ gap: SPACE.md, padding: SPACE.lg }}>
+        <T style={[TYPE.title]} accessibilityRole="header">Approve a guest</T>
+        <Input value={draft} onChangeText={(text) => { setDraft(text); if (text.startsWith('idx://guest?')) setScanned(text.trim()); }} placeholder="idx://guest?…" accessibilityLabel="Guest code" testID="guest-url" />
+      </View>
+    );
+  }
+  return (
+    <View>
+      <GuestApprove
+        url={scanned}
+        send={(body) => {
+          void sendGuestApproval(conn, body).then((result) => {
+            if (result === 'update') setNote(UPDATE_MAC);
+            else back();
+          }, () => setNote(UPDATE_MAC));
+        }}
+        onDone={(result) => { if (result === 'cancelled' || result === 'refused') setNote(result === 'cancelled' ? 'Face ID was cancelled. Nothing was sent.' : ''); }}
+      />
+      {note === UPDATE_MAC ? <UpdateMacLine /> : note ? <T testID="guest-note">{note}</T> : null}
     </View>
   );
 }

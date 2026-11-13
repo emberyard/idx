@@ -1473,6 +1473,8 @@ export const PHONE_REMOTE = {
     'project.cards', 'session.search', 'search.status',
     // IDX-1166: read-only PR and review state, and the one write the phone gets: sending the failing checks to the agent (a message; the same 3rd-send confirm and ship hold). Commit, push, revert and accept stay on the Mac.
     'pr.status', 'pr.checks', 'review.get', 'pr.failureReport', 'pr.sendFailure',
+    // IDX-1185: answered by the host link, not the desk router. An older Mac does not list `link.relay`.
+    'link.stepUp', 'link.approveGuest',
   ] as const,
   /** Methods about the calling phone itself: the gateway overwrites `deviceId` with the paired device's own id (a phone never names another). */
   deviceScoped: ['phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test', 'phone.alerts.fcm.get', 'phone.alerts.fcm.subscribe', 'phone.alerts.fcm.unsubscribe'] as const,

@@ -13,7 +13,7 @@ export interface PairedHost {
    * Use anywhere only. Absent for a Wi-Fi or Tailscale pairing.
    * `token` is then the relay token (base64url), which opens a socket and nothing else.
    */
-  relay?: { macId: string; relayHost: string };
+  relay?: { macId: string; relayHost: string; macStaticPub: string };
 }
 
 const KEY = PHONE_REMOTE.native.secureKeys.hosts;
@@ -27,7 +27,7 @@ const valid = (h: unknown): h is PairedHost => {
   if (x.relay === undefined) return /^[0-9a-f]{64}$/.test(x.token);
   if (typeof x.relay !== 'object' || x.relay === null) return false;
   const relay = x.relay as Record<string, unknown>;
-  return /^[A-Za-z0-9_-]{43}$/.test(x.token) && typeof relay.macId === 'string' && /^[a-z2-7]{32}$/.test(relay.macId) && typeof relay.relayHost === 'string' && relay.relayHost.length > 0;
+  return /^[A-Za-z0-9_-]{43}$/.test(x.token) && typeof relay.macId === 'string' && /^[a-z2-7]{32}$/.test(relay.macId) && typeof relay.relayHost === 'string' && relay.relayHost.length > 0 && typeof relay.macStaticPub === 'string' && relay.macStaticPub.length === 43;
 };
 
 /** The paired Macs (one today; a remote host later is a second entry). A damaged entry reads as none (pair again). */

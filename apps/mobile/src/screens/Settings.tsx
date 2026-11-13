@@ -104,6 +104,9 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
           {anywhere ? (
             <Row variant="setting" title="App lock" detail={`${clampLockMinutes(lockMin)} min`} onPress={() => setLockMin((n) => (n >= 30 ? 1 : n >= 15 ? 30 : n >= 5 ? 15 : 5))} testID="app-lock-minutes" accessibilityLabel="App lock" />
           ) : null}
+          {anywhere && host?.relay ? (
+            <Row variant="setting" title="Approve a guest" onPress={() => go({ name: 'guest', url: '' })} testID="approve-guest" accessibilityLabel="Approve a guest" />
+          ) : null}
         </Group>
         <SectionTitle plain title={PHONE_USAGE.copy.title} />
         <Group>

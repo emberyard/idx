@@ -15,6 +15,7 @@ import { ProjectsScreen } from './screens/Projects';
 import { ResultDetailScreen } from './screens/ResultDetail';
 import { ResultsScreen } from './screens/Results';
 import { SettingsScreen } from './screens/Settings';
+import { GuestRoute, StepUpRoute } from './link/screens';
 import { UsageScreen } from './screens/Usage';
 import { ShellFrame } from './tabs';
 import { useTheme } from './theme';
@@ -30,6 +31,8 @@ export type PhoneParams = {
   result: { id: string };
   usage: undefined;
   settings: undefined;
+  'step-up': { sessionId: string; permissionId: string; decision: 'allow' | 'always' | 'bypass' };
+  guest: { url: string };
 };
 
 export const navigationRef = createNavigationContainerRef<PhoneParams>();
@@ -51,6 +54,11 @@ function routeOf(name: string, params: Partial<PhoneParams[keyof PhoneParams]> |
   if (name === 'result' && p?.id) return { name: 'result', id: p.id };
   if (name === 'usage') return { name: 'usage' };
   if (name === 'settings') return { name: 'settings' };
+  if (name === 'step-up' && p && 'sessionId' in (params as object) && 'permissionId' in (params as object)) {
+    const step = params as PhoneParams['step-up'];
+    return { name: 'step-up', sessionId: step.sessionId, permissionId: step.permissionId, decision: step.decision };
+  }
+  if (name === 'guest') return { name: 'guest', url: (params as { url?: string } | undefined)?.url ?? '' };
   return { name: 'inbox' };
 }
 
@@ -64,6 +72,8 @@ function paramsOf(route: Route): { name: keyof PhoneParams; params?: PhoneParams
     case 'result': return { name: 'result', params: { id: route.id } };
     case 'usage': return { name: 'usage' };
     case 'settings': return { name: 'settings' };
+    case 'step-up': return { name: 'step-up', params: { sessionId: route.sessionId, permissionId: route.permissionId, decision: route.decision } };
+    case 'guest': return { name: 'guest', params: { url: route.url } };
     default: return { name: 'root' };
   }
 }
@@ -120,6 +130,13 @@ function UsageNav() {
 function SettingsNav() {
   const origin = useApp((s) => s.hosts?.[0]?.origin ?? '');
   return <SettingsScreen conn={useConn()} origin={origin} />;
+}
+function StepUpNav({ route }: { route: { params: PhoneParams['step-up'] } }) {
+  const { sessionId, permissionId, decision } = route.params;
+  return <StepUpRoute conn={useConn()} sessionId={sessionId} permissionId={permissionId} decision={decision} />;
+}
+function GuestNav({ route }: { route: { params: PhoneParams['guest'] } }) {
+  return <GuestRoute conn={useConn()} url={route.params.url} />;
 }
 
 /**
@@ -185,6 +202,8 @@ export function PhoneNav({ conn }: { conn: Connection }) {
           <Stack.Screen name="result" component={ResultNav} />
           <Stack.Screen name="usage" component={UsageNav} />
           <Stack.Screen name="settings" component={SettingsNav} />
+          <Stack.Screen name="step-up" component={StepUpNav} />
+          <Stack.Screen name="guest" component={GuestNav} />
         </Stack.Navigator>
       </NavigationContainer>
     </Conn.Provider>

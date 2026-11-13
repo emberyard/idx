@@ -6,6 +6,10 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Connection } from '@idx/phone-core';
 import { loadHosts, type PairedHost } from './hosts';
+import { hostForSession, loadDeviceStatic } from './link/identity';
+import { deviceSocketUrl } from './link/relay';
+import { openRelaySocket } from './link/live-socket';
+import { macStaticFromHost, resumeRelay } from './link/resume';
 import { restoreLists, saveLists } from './cache';
 import { connect, loadHome, loadLabs } from './net';
 import { AppLockScreen } from './link/screens';
@@ -31,11 +35,32 @@ export function App() {
   useEffect(() => { void loadUseAnywhere().then(setAnywhere); }, []);
   const raw = hosts?.[0] ?? null;
   // A relay pairing stays in the Keychain but is not used while Use anywhere is off.
-  const host = raw?.relay && !anywhere ? null : raw;
+  const host = hostForSession(raw, anywhere);
+  const [repair, setRepair] = useState(false);
+  useEffect(() => {
+    if (!raw?.relay || !anywhere) { setRepair(false); return; }
+    const gate: { stopped: boolean; close: (() => void) | null } = { stopped: false, close: null };
+    void (async () => {
+      const key = await loadDeviceStatic();
+      const macPub = macStaticFromHost(raw.relay?.macStaticPub ?? '');
+      if (!key || !macPub) { if (!gate.stopped) setRepair(true); return; }
+      const relay = raw.relay;
+      if (!relay) return;
+      const sock = openRelaySocket(deviceSocketUrl(relay.relayHost, relay.macId), raw.token);
+      const result = await resumeRelay({ staticKey: key, macStaticPub: macPub, now: Date.now(), sock });
+      if (typeof result !== 'string') {
+        if (gate.stopped) result.close();
+        else gate.close = () => result.close();
+        return;
+      }
+      if (!gate.stopped && result === 'repair') setRepair(true);
+    })();
+    return () => { gate.stopped = true; gate.close?.(); };
+  }, [raw, anywhere]);
   return (
     <SafeAreaProvider>
       <StatusBar style={name === 'dark' ? 'light' : 'dark'} />
-      {hosts === null ? null : host ? <Paired key={host.origin} host={host} /> : <PairScreen />}
+      {hosts === null ? null : host && !repair ? <Paired key={host.origin} host={host} /> : <PairScreen />}
     </SafeAreaProvider>
   );
 }

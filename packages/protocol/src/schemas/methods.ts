@@ -713,6 +713,8 @@ export const methods = {
       /** IDX-1185: set by the phone gateway from the paired device, never trusted from the client. */
       phoneName: z.string().min(1).max(60).optional(),
       phonePath: z.enum(['tailscale', 'lan']).optional(),
+      /** IDX-1185: Face ID signature over the Mac's `link.stepUp` message. The host checks it; the phone never sends the command text. */
+      stepUp: z.string().min(1).max(200).optional(),
     }),
     result: Permission,
   },
@@ -727,7 +729,17 @@ export const methods = {
     result: z.object({ outputStyle: z.string().optional(), availableOutputStyles: z.array(z.string()), fastModeState: z.enum(['off', 'cooldown', 'on']).optional(), fastModeDisabledReason: z.string().optional() }),
   },
   'session.setModel': { params: z.object({ id: Id, model: z.string().min(1) }), result: Session },
-  'session.setMode': { params: z.object({ id: Id, mode: PermissionMode }), result: Session },
+  'session.setMode': { params: z.object({ id: Id, mode: PermissionMode, bypassStepUp: z.string().min(1).max(200).optional() }), result: Session },
+  /** IDX-1185: the link answers this itself (host branch `link.stepUp`). The phone shows `actionText` and signs `message`. */
+  'link.stepUp': {
+    params: z.object({ sessionId: Id, permissionId: Id, decision: z.enum(['allow', 'always', 'bypass']) }),
+    result: z.object({ message: z.string().min(1), actionText: z.string().min(1), decision: z.enum(['allow', 'always', 'bypass']), expiresAt: Timestamp }),
+  },
+  /** IDX-1185: Face ID confirmation of a borrowed browser's QR. */
+  'link.approveGuest': {
+    params: z.object({ guestPub: z.string().length(43), name: z.string().min(1).max(40), signature: z.string().min(1).max(200) }),
+    result: Ok,
+  },
   'session.rename': { params: z.object({ id: Id, title: z.string().min(1) }), result: Session },
   /** IDX-1132: summarise one chat now. Does not throw when the engine is off or fails. */
   'session.smartSummarise': {

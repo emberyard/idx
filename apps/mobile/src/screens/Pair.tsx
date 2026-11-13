@@ -10,6 +10,8 @@ import { useAnywhereCached } from '../link/flag';
 import { bearerFor, openRelaySocket, relayUrlFor } from '../link/live-socket';
 import { pairFromQr } from '../link/pair';
 import { approvalEnclave } from '../link/enclave';
+import { b64urlEncode } from '../link/b64';
+import { saveDeviceStatic } from '../link/identity';
 import { WordsScreen } from '../link/screens';
 import { decodePairingQr } from '@idx/link';
 import { pair } from '../net';
@@ -104,8 +106,9 @@ export function PairScreen() {
             token: result.relayToken,
             label: result.relayHost,
             pairedAt: Date.now(),
-            relay: { macId: result.macId, relayHost: result.relayHost },
+            relay: { macId: result.macId, relayHost: result.relayHost, macStaticPub: b64urlEncode(result.macStaticPub) },
           });
+          await saveDeviceStatic(result.staticKey);
           result.staticKey.secretKey.fill(0);
           useApp.setState({ hosts, conn: 'connecting' });
         } catch (e) {

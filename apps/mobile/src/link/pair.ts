@@ -8,6 +8,7 @@ import { freshDeviceKey, openInitiator, type OpenSession } from './session';
 export interface PairedRelay {
   macId: string;
   relayHost: string;
+  macStaticPub: Uint8Array;
   deviceId: string;
   relayToken: string;
   staticKey: KeyPair;
@@ -94,6 +95,7 @@ export async function pairFromQr(opts: {
       finish({
         macId: qr.macId,
         relayHost: qr.relayHost,
+        macStaticPub: qr.macStaticPub.slice(),
         deviceId: msg.deviceId,
         relayToken: msg.relayToken,
         staticKey,
