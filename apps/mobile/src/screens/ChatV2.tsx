@@ -75,6 +75,17 @@ export function dockInsetPlan(dockHeight: number, prevDock: number, stuck: boole
   return { paddingBottom: DOCK_GAP_PT, scrollToEnd: stuck && dockHeight > 0 && dockHeight !== prevDock };
 }
 
+/** Offset that puts the end of the thread on the bottom of the list. */
+export function endOffset(content: number, layout: number): number {
+  return Math.max(0, content - layout);
+}
+
+/** True when the list has not reached its end (1 pt of slack for rounding). */
+export function shortOfEnd(content: number, layout: number, offset: number): boolean {
+  if (content <= 0 || layout <= 0) return false;
+  return offset + layout < content - 1;
+}
+
 /** Apply a measured dock height. Returns the height to remember. Scrolls when the plan says so. */
 export function applyDockChange(
   list: { scrollToEnd: (opts: { animated: boolean }) => void } | null,
@@ -154,10 +165,43 @@ export function ChatV2({ id, conn, shot }: { id: string; conn: Connection; shot?
   const offline = !online;
   const label = modelLabel(session?.model, names, CN.modelFallback);
 
-  const followIfStuck = useCallback(() => {
-    if (!dragged.current || stick.current) list.current?.scrollToEnd({ animated: false });
-    else setShowJump(true);
+  const geom = useRef({ content: 0, layout: 0, offset: 0 });
+  const listBox = useRef<ComponentRef<typeof View>>(null);
+  const cardBox = useRef<ComponentRef<typeof View>>(null);
+  const proofTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pinTries = useRef(0);
+  const readerStuck = () => !dragged.current || stick.current;
+  /** Scroll from the measured content and viewport, not only when the dock height changes. `scrollToEnd` can stop on a stale footer length. */
+  const pinToEnd = useCallback(() => {
+    const { content, layout, offset } = geom.current;
+    if (!readerStuck() || !shortOfEnd(content, layout, offset)) { pinTries.current = 0; return; }
+    if (pinTries.current > 8) return;
+    pinTries.current += 1;
+    list.current?.scrollToOffset({ offset: endOffset(content, layout), animated: false });
   }, []);
+  const logProof = useCallback(() => {
+    if (process.env.EXPO_PUBLIC_PHONE_SHOTS !== '1') return;
+    const { content, layout, offset } = geom.current;
+    const listNode = listBox.current;
+    const cardNode = cardBox.current;
+    if (!listNode) return;
+    listNode.measureInWindow((_x, ly, _w, lh) => {
+      const write = (cardBottom: number | null) => {
+        const listBottom = ly + lh;
+        console.log(`IDX-1193 list content=${content} layout=${layout} offset=${offset} sum=${offset + layout} dock=${dockRef.current} cardBottom=${cardBottom ?? 'none'} listBottom=${listBottom} gap=${cardBottom === null ? 'none' : listBottom - cardBottom}`);
+      };
+      if (!cardNode) { write(null); return; }
+      cardNode.measureInWindow((_cx, cy, _cw, ch) => write(cy + ch));
+    });
+  }, []);
+  const settle = useCallback(() => {
+    pinToEnd();
+    requestAnimationFrame(() => {
+      pinToEnd();
+      if (proofTimer.current) clearTimeout(proofTimer.current);
+      proofTimer.current = setTimeout(() => { pinToEnd(); logProof(); }, 350);
+    });
+  }, [logProof, pinToEnd]);
   // The dock is a sibling under the list. Keyboard height is padding on that column, so the dock stays above the keys.
   const insetH = dock + kb;
   useEffect(() => {
@@ -166,12 +210,13 @@ export function ChatV2({ id, conn, shot }: { id: string; conn: Connection; shot?
     return () => { show.remove(); hide.remove(); };
   }, []);
   useEffect(() => {
-    const stuck = !dragged.current || stick.current;
     const frame = requestAnimationFrame(() => {
-      dockRef.current = applyDockChange(list.current, stuck, insetH, dockRef.current);
+      dockRef.current = insetH;
+      settle();
     });
     return () => cancelAnimationFrame(frame);
-  }, [insetH, items.length]);
+  }, [insetH, items.length, settle]);
+  useEffect(() => () => { if (proofTimer.current) clearTimeout(proofTimer.current); }, []);
   useEffect(() => {
     if (!shot?.focus) return undefined;
     const frame = requestAnimationFrame(() => draft.current?.focus());
@@ -237,20 +282,22 @@ export function ChatV2({ id, conn, shot }: { id: string; conn: Connection; shot?
       <Bar title={session?.title || GLOSSARY.newChat} subtitle={[project?.name, session?.kind ? (AGENT_CHOICE_LABEL as Partial<Record<string, string>>)[session.kind] : null, session && session.status !== 'working' ? statusWord(session.status) : null].filter(Boolean).join(' · ')}
         onBack={back} action={<BarPrChip id={id} />} />
       <View style={[s.fill, { paddingBottom: kb }]}>
-        <View style={s.fill}>
+        <View ref={listBox} style={s.fill} collapsable={false}>
           <FlatList ref={list} style={s.fill} data={items.filter((item) => item.kind !== 'working')} keyExtractor={(item) => item.key} renderItem={({ item }) => <ThreadRow item={item} />}
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void loadChat(conn, id).finally(() => setRefreshing(false)); }} tintColor={c['muted-foreground']} />}
-            ListFooterComponent={<>{working ? <LiveLine messages={messages} cards={cardList} /> : null}{queued.map((q, i) => <View key={`${i}:${q}`} style={st.userWrap} testID="queued-bubble"><T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>Queued</T><View style={[st.user, hairBubble(c)]}><Prose text={q} color={c['foreground-strong']} /></View></View>)}<ShipCard id={id} conn={conn} working={!!working} /></>}
+            ListFooterComponent={<>{working ? <LiveLine messages={messages} cards={cardList} /> : null}{queued.map((q, i) => <View key={`${i}:${q}`} style={st.userWrap} testID="queued-bubble"><T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>Queued</T><View style={[st.user, hairBubble(c)]}><Prose text={q} color={c['foreground-strong']} /></View></View>)}<View ref={cardBox} collapsable={false} onLayout={settle}><ShipCard id={id} conn={conn} working={!!working} /></View></>}
             contentContainerStyle={[st.thread, { paddingBottom: dockInsetPlan(dock, dock, true).paddingBottom }]}
             scrollIndicatorInsets={{ bottom: DOCK_GAP_PT }}
             keyboardDismissMode="interactive" testID="chat-thread"
             initialNumToRender={PHONE_CHAT_V2.virtualInitial} maxToRenderPerBatch={PHONE_CHAT_V2.virtualInitial} windowSize={5}
+            onLayout={(e) => { const h = e.nativeEvent.layout.height; if (h !== geom.current.layout) pinTries.current = 0; geom.current.layout = h; settle(); }}
             onScrollBeginDrag={() => { dragged.current = true; }}
             onScroll={(e) => {
               const ne = e.nativeEvent;
               const contentH = ne.contentSize?.height ?? 0;
               const viewH = ne.layoutMeasurement?.height ?? 0;
               const y = ne.contentOffset?.y ?? 0;
+              geom.current = { content: contentH, layout: viewH, offset: y };
               if (contentH <= 0) return;
               const gap = pxFromEnd(contentH, viewH, y);
               // Until the reader drags, a dock or footer resize is not them leaving the end.
@@ -258,9 +305,10 @@ export function ChatV2({ id, conn, shot }: { id: string; conn: Connection; shot?
               stick.current = near;
               if (near) setShowJump(false);
               else setShowJump(true);
+              if (near && shortOfEnd(contentH, viewH, y)) pinToEnd();
             }}
             scrollEventThrottle={32}
-            onContentSizeChange={followIfStuck} />
+            onContentSizeChange={(_w, h) => { if (h !== geom.current.content) pinTries.current = 0; geom.current.content = h; settle(); }} />
           {showJump ? (
             <Press label={C.jumpLatest} onPress={() => { stick.current = true; setShowJump(false); list.current?.scrollToEnd({ animated: true }); }}
               testID="jump-latest" hitSlop={0} style={[st.jump, { bottom: SPACE.md, backgroundColor: c.card, borderColor: c.separator }]}>

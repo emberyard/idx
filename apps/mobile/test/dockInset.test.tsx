@@ -1,5 +1,5 @@
 import { describe, expect, it, jest } from '@jest/globals';
-import { applyDockChange, dockInsetPlan, DOCK_GAP_PT } from '../src/screens/ChatV2';
+import { applyDockChange, dockInsetPlan, DOCK_GAP_PT, endOffset, shortOfEnd } from '../src/screens/ChatV2';
 
 describe('chat dock inset', () => {
   it('a dock height change insets the list by the gap and scrolls to the end', () => {
@@ -16,5 +16,14 @@ describe('chat dock inset', () => {
     expect(list.scrollToEnd).toHaveBeenCalledTimes(2);
     applyDockChange(list, false, 200, 140);
     expect(list.scrollToEnd).toHaveBeenCalledTimes(2);
+  });
+
+  it('pins from content size, not only a dock height change', () => {
+    expect(endOffset(1800, 700)).toBe(1100);
+    expect(endOffset(400, 700)).toBe(0);
+    expect(shortOfEnd(1800, 700, 1080)).toBe(true);
+    expect(shortOfEnd(1800, 700, 1100)).toBe(false);
+    expect(shortOfEnd(1800, 700, 1099)).toBe(false);
+    expect(shortOfEnd(0, 700, 0)).toBe(false);
   });
 });
