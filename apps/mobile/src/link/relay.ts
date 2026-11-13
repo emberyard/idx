@@ -5,6 +5,7 @@ export interface RelaySocket {
   send(text: string): void;
   close(code?: number): void;
   readonly buffered: string[];
+  onMessage?: ((text: string) => void) | undefined;
 }
 
 export interface RelayEvents {

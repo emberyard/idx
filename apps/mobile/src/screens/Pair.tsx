@@ -7,6 +7,10 @@ import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_COMPAT, featureSince } from '@idx/protocol/config-compat';
 import { addHost, type PairedHost } from '../hosts';
 import { useAnywhereCached } from '../link/flag';
+import { bearerFor, openRelaySocket, relayUrlFor } from '../link/live-socket';
+import { pairFromQr } from '../link/pair';
+import { approvalEnclave } from '../link/enclave';
+import { WordsScreen } from '../link/screens';
 import { decodePairingQr } from '@idx/link';
 import { pair } from '../net';
 import { useApp } from '../store';
@@ -37,6 +41,7 @@ export function PairScreen() {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Problem | null>(null);
+  const [words, setWords] = useState<readonly [string, string, string, string] | null>(null);
   const handled = useRef(false);
   const codeField = useRef<ComponentRef<typeof TextInput>>(null);
   const addressField = useRef<ComponentRef<typeof TextInput>>(null);
@@ -68,8 +73,47 @@ export function PairScreen() {
   const onScan = (data: string) => {
     if (handled.current || busy) return;
     if (useAnywhereCached() && data.startsWith('idx://pair?')) {
-      try { decodePairingQr(data); } catch { setError(problem('notCode', N.notAPairingCode)); return; }
-      setError(problem('failed', 'Show the words on your Mac, then confirm Pair.'));
+      let qr;
+      try { qr = decodePairingQr(data); } catch { setError(problem('notCode', N.notAPairingCode)); return; }
+      handled.current = true;
+      setScanning(false);
+      setBusy(true);
+      const secret = qr.secret.slice();
+      const url = relayUrlFor(qr);
+      const bearer = bearerFor(data);
+      secret.fill(0);
+      void pairFromQr({
+        url: data,
+        name: P.defaultName,
+        now: Date.now(),
+        sock: openRelaySocket(url, bearer),
+        enclave: approvalEnclave(),
+      }).then(async (result) => {
+        if (result === 'cancelled') { setBusy(false); handled.current = false; return; }
+        if (typeof result === 'string') {
+          setError(problem(result === 'expired' ? 'expired' : 'failed', result === 'expired' ? P.expired : P.failed));
+          setBusy(false);
+          handled.current = false;
+          return;
+        }
+        setWords(result.words);
+        try {
+          const hosts = await addHost({
+            origin: `wss://${result.relayHost}`,
+            deviceId: result.deviceId,
+            token: result.relayToken,
+            label: result.relayHost,
+            pairedAt: Date.now(),
+            relay: { macId: result.macId, relayHost: result.relayHost },
+          });
+          result.staticKey.secretKey.fill(0);
+          useApp.setState({ hosts, conn: 'connecting' });
+        } catch (e) {
+          setError(problem('keychain', `${N.keychainFailed} (${e instanceof Error ? e.message : String(e)})`));
+          setBusy(false);
+          handled.current = false;
+        }
+      });
       return;
     }
     const t = parsePairingUrl(data);
@@ -100,6 +144,7 @@ export function PairScreen() {
     <Screen testID="screen-pair">
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={[st.page, typing ? st.pageTyping : null]} keyboardShouldPersistTaps="handled">
+          {words ? <WordsScreen words={words} waiting={busy} /> : null}
           <View style={[st.hero, typing ? st.heroTyping : null]}>
             <T style={[TYPE.title, s.center, { color: c['foreground-strong'] }]} accessibilityRole="header">{N.pairTitle}</T>
             <T style={[TYPE.body, s.center, { color: c['muted-foreground'] }]}>{N.pairWhy}</T>
