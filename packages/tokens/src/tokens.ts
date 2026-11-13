@@ -83,7 +83,9 @@ const onWellDark = {
 } as const;
 /** Light: the same hues, deepened to ink weight so each clears 4.5:1 on the near-white well. */
 const onWellLight = {
-  'well-foreground': n(0.27, 0.0075), 'well-muted': n(0.5, 0.012),
+  'well-foreground': n(0.27, 0.0075),
+  /* IDX-1194: line numbers on a diff tint (the well plus 16% danger) were 4.05:1 at .50. .47 clears 4.5 and stays quieter than the code ink. */
+  'well-muted': n(0.47, 0.012),
   'well-border': n(0.3, 0.02, 0.1), 'well-raised': n(0.3, 0.02, 0.05),
   'diff-add': oklch(0.56, 0.13, 152), 'diff-add-surface': tint('diff-add', 16),
   /* Ticket 1191: the light well dropped to 0.94, so this ink steps down until a removed-count (text) still clears 4.5:1 on the well. */

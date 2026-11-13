@@ -76,7 +76,7 @@ exports[`toCss > is stable 1`] = `
   --idx-overlay-selected: oklch(0.3 0.02 85 / 0.13);
   --idx-well: oklch(0.948 0.004 85);
   --idx-well-foreground: oklch(0.27 0.0075 85);
-  --idx-well-muted: oklch(0.5 0.012 85);
+  --idx-well-muted: oklch(0.47 0.012 85);
   --idx-well-border: oklch(0.3 0.02 85 / 0.1);
   --idx-well-raised: oklch(0.3 0.02 85 / 0.05);
   --idx-diff-add: oklch(0.56 0.13 152);
@@ -757,7 +757,7 @@ exports[`toCss > is stable 1`] = `
   --idx-overlay-selected: oklch(0.3 0.02 85 / 0.13);
   --idx-well: oklch(0.948 0.004 85);
   --idx-well-foreground: oklch(0.27 0.0075 85);
-  --idx-well-muted: oklch(0.5 0.012 85);
+  --idx-well-muted: oklch(0.47 0.012 85);
   --idx-well-border: oklch(0.3 0.02 85 / 0.1);
   --idx-well-raised: oklch(0.3 0.02 85 / 0.05);
   --idx-diff-add: oklch(0.56 0.13 152);
@@ -1142,8 +1142,8 @@ exports[`toCss > is stable 1`] = `
   --idx-background: oklch(0.3 0.004 85);
   --idx-foreground: oklch(0.945 0.007 85);
   --idx-foreground-strong: oklch(0.98 0.005 85);
-  --idx-card: oklch(0.33 0.004 85);
-  --idx-popover: oklch(0.356 0.005 85);
+  --idx-card: oklch(0.347 0.004 85);
+  --idx-popover: oklch(0.367 0.005 85);
   --idx-primary: oklch(0.92 0.01 85);
   --idx-primary-foreground: oklch(0.2 0.0075 85);
   --idx-primary-hover: oklch(0.85 0.01 85);
@@ -1153,7 +1153,7 @@ exports[`toCss > is stable 1`] = `
   --idx-muted-foreground: oklch(0.84 0.011 85);
   --idx-subtle-foreground: oklch(0.86 0.011 85);
   --idx-hover: oklch(0.95 0.01 85 / 0.06);
-  --idx-message: oklch(0.375 0.007 85);
+  --idx-message: oklch(0.386 0.007 85);
   --idx-border: oklch(0.95 0.01 85 / 0.12);
   --idx-input: oklch(0.95 0.01 85 / 0.16);
   --idx-field-border: oklch(0.95 0.01 85 / 0.46);

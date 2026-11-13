@@ -1,0 +1,7 @@
+{
+  "fixed": [
+    "The Balanced theme's card, popover and message each step at least 1.08:1 above the surface under them, so a card no longer disappears into the sidebar.",
+    "Links on the iPhone use the focus text colour, so a link on the page or in a code block clears 4.5:1.",
+    "Line numbers in a light code block stay readable on an added or removed line."
+  ]
+}

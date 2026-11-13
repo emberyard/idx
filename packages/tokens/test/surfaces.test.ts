@@ -22,7 +22,7 @@ const L = (c: { r: number; g: number; b: number }) => srgbToOklch(c).l;
 
 describe('dark ladder: everything that can touch steps at least 1.08:1 and .035 of lightness', () => {
   const TOUCH: Array<[keyof typeof SURFACES, keyof typeof SURFACES]> = [
-    ['sidebar', 'window'], ['window', 'card'], ['card', 'popover'], ['window', 'popover'], ['window', 'well'], ['card', 'well'], ['window', 'message'],
+    ['sidebar', 'window'], ['sidebar', 'card'], ['window', 'card'], ['card', 'popover'], ['popover', 'message'], ['window', 'popover'], ['window', 'well'], ['card', 'well'], ['window', 'message'],
   ];
   for (const c of CASES.filter((x) => x.theme === 'dark')) {
     for (const [a, b] of TOUCH) {
@@ -30,10 +30,9 @@ describe('dark ladder: everything that can touch steps at least 1.08:1 and .035 
         const pa = paint('dark', SURFACES[a]!, c.palette), pb = paint('dark', SURFACES[b]!, c.palette);
         const ratio = contrast(pa, pb);
         const dl = Math.abs(L(pa) - L(pb));
-        // The Balanced theme is a lifted dark (not selectable, kept for later cleanup): it keeps its own, closer ladder and is held to the old 1.04 step.
-        const floor = c.name === 'live balanced' ? 1.04 : 1.08;
-        expect(ratio, `${c.name} ${a}/${b} ${ratio.toFixed(3)}`).toBeGreaterThanOrEqual(floor);
-        // Sidebar vs window is the Claude step (about .075 L). Other touching pairs stay at .035 L.
+        // IDX-1194: Balanced is a closer ladder, but every touching step is still 1.08:1 (the card had collapsed onto the sidebar at 1.015).
+        // Its sidebar/window lightness gap stays the IDX-1191 step, under the .035 the other dark themes use, so dL is not applied there.
+        expect(ratio, `${c.name} ${a}/${b} ${ratio.toFixed(3)}`).toBeGreaterThanOrEqual(1.08);
         const dFloor = a === 'sidebar' && b === 'window' ? 0.07 : 0.035;
         if (c.name !== 'live balanced') expect(dl, `${c.name} ${a}/${b} dL ${dl.toFixed(3)}`).toBeGreaterThanOrEqual(dFloor);
       });

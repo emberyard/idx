@@ -55,11 +55,13 @@ const darkV2: Record<ColorRole, string> = applyAliases({
 /**
  * Balanced (lab-v2 `.app`: bg #2e2e2c, sidebar #262624, raised #363533, popover #3d3c39, message #42413d, text #eeede8 / #c3c0b8 / #a09d95):
  * the dark roles lifted about .05 in lightness, same warm hue, same status and accent hues.
- * Ladder: well < background < sidebar < card < popover < message. The sidebar is the lighter slab in every theme (IDX-1191 tone).
+ * Ladder: well .235 < background .30 < sidebar .325 < card .347 < popover .367 < message .386.
+ * The sidebar is the lighter slab over the window (IDX-1191 tone: that pair stays). IDX-1194 lifts the card, popover and message
+ * just enough that each step above the sidebar is at least 1.08:1 (the card had landed on the sidebar, 1.015:1).
  */
 const balancedV2: Record<ColorRole, string> = applyAliases({
   ...darkV2,
-  background: n(0.3, 0.004), card: n(0.33, 0.004), popover: n(0.356, 0.005), message: n(0.375, 0.007),
+  background: n(0.3, 0.004), card: n(0.347, 0.004), popover: n(0.367, 0.005), message: n(0.386, 0.007),
   foreground: n(0.945, 0.007), 'foreground-strong': n(0.98, 0.005),
   'muted-foreground': n(0.84, 0.011), 'subtle-foreground': n(0.86, 0.011),
   sidebar: n(0.325, 0.004), 'sidebar-foreground': n(0.94, 0.007),
