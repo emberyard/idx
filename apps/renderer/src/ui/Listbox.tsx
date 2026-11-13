@@ -1,5 +1,5 @@
 import { MENUS } from '#config';
-import { type ReactNode, useEffect } from 'react';
+import { type KeyboardEvent, type ReactNode, useEffect } from 'react';
 import { cn } from '../lib/cn';
 import { Badge } from './Badge';
 import { Kbd } from './Kbd';
@@ -38,6 +38,9 @@ export interface ListboxProps {
   onSelect: (id: string) => void;
   emptyText: string;
   className?: string;
+  /** Set when this list itself is focused (a time list). Omit it and focus stays on the owner, as `Select` does. */
+  tabIndex?: number;
+  onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
 }
 
 /**
@@ -49,22 +52,25 @@ export interface ListboxProps {
 /** ticket 1164: one variant, the picker (a search box over it is the owner's own input; the list is the same). */
 export const LISTBOX_VARIANTS = ['picker'] as const;
 export const LISTBOX_SIZE_TOKENS = { md: 'menu-item' } as const;
-export function Listbox({ id, label, options, activeId, onActiveChange, onSelect, emptyText, className }: ListboxProps) {
+export function Listbox({ id, label, options, activeId, onActiveChange, onSelect, emptyText, className, tabIndex, onKeyDown }: ListboxProps) {
   // Keep the active option visible when the list scrolls inside its container (arrows, paging).
   useEffect(() => {
     if (activeId === null) return;
     document.getElementById(optionDomId(id, activeId))?.scrollIntoView?.({ block: 'nearest' });
   }, [id, activeId]);
+  const owned = tabIndex !== undefined;
+  const rootClass = cn('flex flex-col p-1', owned && 'focus-ring', className);
+  const activeDesc = owned && activeId !== null ? optionDomId(id, activeId) : undefined;
   if (options.length === 0) {
     return (
-      <div id={id} role="listbox" aria-label={label} data-kit="listbox" data-variant="picker" className={cn('flex flex-col p-1', className)}>
+      <div id={id} role="listbox" aria-label={label} tabIndex={tabIndex} onKeyDown={onKeyDown} aria-activedescendant={activeDesc} data-kit="listbox" data-variant="picker" className={rootClass}>
         <p role="status" className="px-3 py-4 text-center text-sm text-muted-foreground">{emptyText}</p>
       </div>
     );
   }
   const groups = [...new Set(options.map((o) => o.group ?? ''))];
   return (
-    <div id={id} role="listbox" aria-label={label} data-kit="listbox" data-variant="picker" className={cn('flex flex-col p-1', className)}>
+    <div id={id} role="listbox" aria-label={label} tabIndex={tabIndex} onKeyDown={onKeyDown} aria-activedescendant={activeDesc} data-kit="listbox" data-variant="picker" className={rootClass}>
       {groups.map((g) => (
         <div key={g || 'default'} role="group" aria-label={g || label}>
           {g ? <div className="px-2 pb-1 pt-2 text-xs font-medium text-muted-foreground">{g}</div> : null}

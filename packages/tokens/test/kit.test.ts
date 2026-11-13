@@ -16,7 +16,7 @@ const EXEMPT = new Set(['disabled', 'unknown']);
 
 describe('kit contract (IDX-1164 K0)', () => {
   it('names every component once and every surface has some', () => {
-    expect(KIT_NAMES.length).toBe(42);
+    expect(KIT_NAMES.length).toBe(43);
     for (const s of ['desktop', 'phone-web', 'native'] as const) expect(kitFor(s).length).toBeGreaterThan(10);
   });
 

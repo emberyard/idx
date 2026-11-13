@@ -1,7 +1,7 @@
 import { ACCOUNTS } from '#config';
 import { ArrowUp, Bell, Folder, GitBranch, Plus, Settings, Trash2 } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { Badge, Button, Card, Check, Chip, DateRange, DropdownMenu, EmptyState, Field, FoldChevron, FoldHeader, FoldToggle, IconButton, Input, Kbd, KIT_PROPS, Listbox, Loader, Meter, Notice, Popover, Radio, RadioGroup, Row, SearchField, Segmented, Select, SegmentedMeter, Skeleton, SkeletonList, SortTh, StatusGlyph, Switch, Table, Tabs, Td, Textarea, TextLink, Th, Tooltip, Tr, useFold } from '..';
+import { Badge, Button, Card, Check, Chip, DateRange, DateTime, DropdownMenu, EmptyState, Field, FoldChevron, FoldHeader, FoldToggle, IconButton, Input, Kbd, KIT_PROPS, Listbox, Loader, Meter, Notice, Popover, Radio, RadioGroup, Row, SearchField, Segmented, Select, SegmentedMeter, Skeleton, SkeletonList, SortTh, StatusGlyph, Switch, Table, Tabs, Td, Textarea, TextLink, Th, Tooltip, Tr, useFold } from '..';
 import { Dialog } from '../Dialog';
 import { DialogFooter } from '../DialogFooter';
 import { ToastViewport, toast } from '../Toast';
@@ -103,6 +103,12 @@ function Fields() {
       <Line name="DateRange">
         <Cell label="rest"><DateRange label="Range" from="2026-10-31" to="2026-11-07" triggerLabel="31 Oct – 7 Nov" onChange={noop} /></Cell>
         <Cell label="open"><DateRange label="Range" from="2026-10-31" to="2026-11-07" triggerLabel="31 Oct – 7 Nov" onChange={noop} open /></Cell>
+      </Line>
+      <Line name="DateTime">
+        <Cell label="rest"><div className="w-56"><DateTime label="When" value="2026-11-13T14:41" onValueChange={noop} locale="en-GB" /></div></Cell>
+        <Cell label="open"><div className="w-56"><DateTime label="When" value="2026-11-13T14:41" onValueChange={noop} locale="en-GB" open /></div></Cell>
+        <Cell label="date"><div className="w-56"><DateTime label="When" mode="date" value="2026-11-13" onValueChange={noop} locale="en-GB" /></div></Cell>
+        <Cell label="disabled"><div className="w-56"><DateTime label="When" value="2026-11-13T14:41" onValueChange={noop} locale="en-GB" disabled /></div></Cell>
       </Line>
       <Line name="SearchField">
         <Cell label="empty"><div className="w-48"><SearchField label="Search" value="" onValueChange={noop} placeholder="Search chats" /></div></Cell>

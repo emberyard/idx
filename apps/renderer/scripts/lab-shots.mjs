@@ -72,7 +72,7 @@ for (const story of stories) {
       }, null, { timeout: 20_000 });
       await page.waitForTimeout(500);
     }
-    if (id.includes('model-menu') || id.includes('usage-popover')) await page.waitForTimeout(800);
+    if (id.includes('model-menu') || id.includes('usage-popover') || id.includes('datetime')) await page.waitForTimeout(800);
     const file = join(out, `${id}--${theme}.png`);
     await page.screenshot({ path: file });
     n += 1;
