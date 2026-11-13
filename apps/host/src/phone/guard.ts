@@ -30,6 +30,7 @@ export const GUARD_COPY = {
   stepUpFailed: LINK_HOST.copy.stepUpFailed,
   stepUpLocked: LINK_HOST.copy.stepUpLocked,
   passkeyStale: LINK_HOST.copy.passkeyStale,
+  browserPasskeyUnrecorded: LINK_HOST.copy.browserPasskeyUnrecorded,
   guestExpired: LINK_HOST.copy.guestExpired,
 } as const;
 
@@ -143,8 +144,8 @@ function relayAnswer(p: Record<string, unknown>, ctx: GuardContext): GuardResult
     return step.ok ? { ok: true, stepUp: true } : step;
   }
   if (caller.kind === 'browser') {
-    const at = caller.passkeyAt;
-    if (caller.assurance !== 'passkey' || at === undefined || !ctx.stepUp || ctx.stepUp.now() - at > LINK_HOST.passkeyFreshMs) return refuse(GUARD_COPY.passkeyStale);
+    if (caller.assurance !== 'passkey' || caller.passkeyAt === undefined) return refuse(GUARD_COPY.browserPasskeyUnrecorded);
+    if (!ctx.stepUp || ctx.stepUp.now() - caller.passkeyAt > LINK_HOST.passkeyFreshMs) return refuse(GUARD_COPY.passkeyStale);
   }
   if (caller.kind !== 'native' && caller.kind !== 'browser') return refuse(GUARD_COPY.guestWrite);
   return { ok: true, stepUp: false };

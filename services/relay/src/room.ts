@@ -5,6 +5,7 @@ import { formatLog, type LogLine } from './log.js';
 import {
   CONNECT_WINDOW_MS,
   CONTROL_SKEW_MS,
+  DEVICE_AUTH_MS,
   DEVICE_ID_RE,
   FRAME_WINDOW_MS,
   IP_RETENTION_MS,
@@ -39,6 +40,8 @@ interface Att {
   nonceB64: string;
   windowStart: number;
   frames: number;
+  /** When an unauthenticated device socket opened. 0 once it authenticates, and for a Mac socket. */
+  openedAt: number;
 }
 
 function attOf(ws: WebSocket): Att | null {
@@ -55,13 +58,15 @@ export class MacRoom extends DurableObject<RelayEnv> {
   /** In-memory copy of what was written to console. Lost on hibernation. Never persisted. */
   readonly lines: string[] = [];
 
-  /** Unit tests freeze this so a frame burst stays inside one window. Production uses the wall clock. */
-  private nowFn: () => number = () => Date.now();
+  /**
+   * Close timers for device sockets that have not sent an auth frame.
+   * Hibernation drops these. `openedAt` and the Durable Object alarm do not.
+   */
+  /** Visible to the test subclass, which drops these to simulate hibernation. Not a public RPC. */
+  protected readonly authTimers = new Map<WebSocket, ReturnType<typeof setTimeout>>();
 
-  /** Tests only. The room reads this instead of `Date.now`. */
-  setClockForTests(fn: () => number): void { this.nowFn = fn; }
-
-  private now(): number { return this.nowFn(); }
+  /** Wall clock. A test subclass overrides this. There is no setter on this class. */
+  protected now(): number { return Date.now(); }
 
   private note(line: LogLine): void {
     const clean: LogLine = { event: line.event };
@@ -126,25 +131,29 @@ export class MacRoom extends DurableObject<RelayEnv> {
     this.ctx.acceptWebSocket(server, ['mac']);
     const nonce = crypto.getRandomValues(new Uint8Array(32));
     const nonceB64 = b64e(nonce);
-    putAtt(server, { role: 'mac', authed: false, deviceId: '', nonceB64, windowStart: 0, frames: 0 });
+    putAtt(server, { role: 'mac', authed: false, deviceId: '', nonceB64, windowStart: 0, frames: 0, openedAt: 0 });
     server.send(JSON.stringify({ type: 'challenge', nonce: nonceB64, macId }));
     this.note({ event: 'challenge', role: 'mac', sockets: this.ctx.getWebSockets().length });
     return new Response(null, { status: 101, webSocket: client });
   }
 
   private async openDevice(request: Request, macId: string): Promise<Response> {
+    const url = new URL(request.url);
+    // A token in the URL is logged by proxies. Refuse it. Never read it as a credential.
+    if (url.searchParams.has('token') || url.searchParams.has('access_token')) {
+      this.note({ event: 'refuse', status: 401, reason: 'query-token', role: 'dev' });
+      return new Response('unauthorized', { status: 401 });
+    }
     const header = request.headers.get('Authorization') ?? '';
-    const token = header.startsWith('Bearer ') ? header.slice('Bearer '.length) : '';
-    if (token.length < 16 || token.length > 256) {
-      this.note({ event: 'refuse', status: 401, reason: 'no-token', role: 'dev' });
-      return new Response('unauthorized', { status: 401 });
-    }
-    const hash = await sha256Hex(utf8(token));
-    const deviceId = await this.findDevice(hash);
-    if (!deviceId) {
-      this.note({ event: 'refuse', status: 401, reason: 'unknown-token', role: 'dev' });
-      return new Response('unauthorized', { status: 401 });
-    }
+    const bearer = header.startsWith('Bearer ') ? header.slice('Bearer '.length) : '';
+    // A browser cannot set Authorization on a WebSocket. It connects, then sends
+    // one auth frame. Until that frame the socket is unauthenticated. It still
+    // counts toward the device cap. Flood limits apply to every message.
+    if (bearer.length === 0) return this.openPendingDevice();
+    return await this.acceptDevice(macId, bearer) ?? new Response('unauthorized', { status: 401 });
+  }
+
+  private async openPendingDevice(): Promise<Response> {
     if (this.ctx.getWebSockets('dev').length >= MAX_DEVICE_SOCKETS) {
       this.note({ event: 'refuse', status: 429, reason: 'device-sockets', role: 'dev' });
       return new Response('too many devices', { status: 429 });
@@ -153,10 +162,140 @@ export class MacRoom extends DurableObject<RelayEnv> {
     const client = pair[0];
     const server = pair[1];
     this.ctx.acceptWebSocket(server, ['dev']);
-    putAtt(server, { role: 'dev', authed: true, deviceId, nonceB64: '', windowStart: 0, frames: 0 });
+    const openedAt = this.now();
+    putAtt(server, { role: 'dev', authed: false, deviceId: '', nonceB64: '', windowStart: 0, frames: 0, openedAt });
+    const timer = setTimeout(() => {
+      this.authTimers.delete(server);
+      const att = attOf(server);
+      if (att && !att.authed) this.fail(server, 401, 'auth-timeout');
+    }, DEVICE_AUTH_MS);
+    this.authTimers.set(server, timer);
+    await this.armAuthDeadline(openedAt + DEVICE_AUTH_MS);
+    this.note({ event: 'challenge', role: 'dev', sockets: this.ctx.getWebSockets().length });
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  /** Soonest unauthenticated-device deadline. Replaces a later alarm. Keeps an earlier one. */
+  private async armAuthDeadline(deadline: number): Promise<void> {
+    const existing = await this.ctx.storage.getAlarm();
+    if (existing === null || deadline < existing) await this.ctx.storage.setAlarm(deadline);
+  }
+
+  /**
+   * Hibernation drops `setTimeout`. This runs from storage, reads `openedAt`
+   * on each socket, and closes any device that missed `DEVICE_AUTH_MS`.
+   */
+  async alarm(): Promise<void> {
+    const now = this.now();
+    let next: number | null = null;
+    for (const sock of this.ctx.getWebSockets('dev')) {
+      const att = attOf(sock);
+      const openedAt = att?.openedAt ?? 0;
+      if (!att || att.authed || openedAt <= 0) continue;
+      const deadline = openedAt + DEVICE_AUTH_MS;
+      if (now >= deadline) {
+        this.clearAuthTimer(sock);
+        this.fail(sock, 401, 'auth-timeout');
+      } else if (next === null || deadline < next) next = deadline;
+    }
+    if (next !== null) await this.ctx.storage.setAlarm(next);
+  }
+
+  private async rescheduleAuthAlarm(): Promise<void> {
+    let next: number | null = null;
+    for (const sock of this.ctx.getWebSockets('dev')) {
+      const att = attOf(sock);
+      const openedAt = att?.openedAt ?? 0;
+      if (!att || att.authed || openedAt <= 0) continue;
+      const deadline = openedAt + DEVICE_AUTH_MS;
+      if (next === null || deadline < next) next = deadline;
+    }
+    if (next === null) {
+      if (await this.ctx.storage.getAlarm() !== null) await this.ctx.storage.deleteAlarm();
+      return;
+    }
+    await this.ctx.storage.setAlarm(next);
+  }
+
+  private clearAuthTimer(ws: WebSocket): void {
+    const pending = this.authTimers.get(ws);
+    if (pending !== undefined) clearTimeout(pending);
+    this.authTimers.delete(ws);
+  }
+
+  private async acceptDevice(macId: string, token: string, ws?: WebSocket): Promise<Response | null> {
+    if (token.length < 16 || token.length > 256) {
+      if (ws) this.fail(ws, 401, 'no-token');
+      else this.note({ event: 'refuse', status: 401, reason: 'no-token', role: 'dev' });
+      return new Response('unauthorized', { status: 401 });
+    }
+    const hash = await sha256Hex(utf8(token));
+    const deviceId = await this.findDevice(hash);
+    if (!deviceId) {
+      if (ws) this.fail(ws, 401, 'unknown-token');
+      else this.note({ event: 'refuse', status: 401, reason: 'unknown-token', role: 'dev' });
+      return new Response('unauthorized', { status: 401 });
+    }
+    // A socket that is already open has been counted. A new bearer connection has not.
+    if (!ws && this.ctx.getWebSockets('dev').length >= MAX_DEVICE_SOCKETS) {
+      this.note({ event: 'refuse', status: 429, reason: 'device-sockets', role: 'dev' });
+      return new Response('too many devices', { status: 429 });
+    }
+    if (ws) {
+      this.clearAuthTimer(ws);
+      const prev = attOf(ws);
+      putAtt(ws, { role: 'dev', authed: true, deviceId, nonceB64: '', windowStart: prev?.windowStart ?? 0, frames: prev?.frames ?? 0, openedAt: 0 });
+      ws.send(JSON.stringify({ type: 'authed', deviceId, macId }));
+      this.note({ event: 'authed', role: 'dev', sockets: this.ctx.getWebSockets().length });
+      await this.rescheduleAuthAlarm();
+      return null;
+    }
+    const pair = new WebSocketPair();
+    const client = pair[0];
+    const server = pair[1];
+    this.ctx.acceptWebSocket(server, ['dev']);
+    putAtt(server, { role: 'dev', authed: true, deviceId, nonceB64: '', windowStart: 0, frames: 0, openedAt: 0 });
     server.send(JSON.stringify({ type: 'authed', deviceId, macId }));
     this.note({ event: 'authed', role: 'dev', sockets: this.ctx.getWebSockets().length });
     return new Response(null, { status: 101, webSocket: client });
+  }
+
+  private async deviceAuth(ws: WebSocket, msg: Record<string, unknown>): Promise<void> {
+    if (msg.type !== 'auth' || typeof msg.token !== 'string' || typeof msg.nonce !== 'string') {
+      this.fail(ws, 401, 'auth-shape');
+      return;
+    }
+    if (!/^[A-Za-z0-9_-]{16,64}$/.test(msg.nonce)) {
+      this.fail(ws, 401, 'auth-shape');
+      return;
+    }
+    const openedAt = attOf(ws)?.openedAt ?? 0;
+    // `setTimeout` is gone after hibernation. The attachment still has `openedAt`.
+    if (openedAt <= 0 || this.now() - openedAt >= DEVICE_AUTH_MS) {
+      this.fail(ws, 401, 'auth-timeout');
+      return;
+    }
+    const id = await this.macIdOf();
+    if (!id) {
+      this.fail(ws, 401, 'auth-bytes');
+      return;
+    }
+    // A wrong token must not burn a nonce. The nonce is spent only after the token matches.
+    if (msg.token.length < 16 || msg.token.length > 256) {
+      this.fail(ws, 401, 'no-token');
+      return;
+    }
+    const hash = await sha256Hex(utf8(msg.token));
+    const deviceId = await this.findDevice(hash);
+    if (!deviceId) {
+      this.fail(ws, 401, 'unknown-token');
+      return;
+    }
+    if (!await this.takeNonce(msg.nonce)) {
+      this.fail(ws, 401, 'auth-replay');
+      return;
+    }
+    await this.acceptDevice(id, msg.token, ws);
   }
 
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
@@ -189,6 +328,16 @@ export class MacRoom extends DurableObject<RelayEnv> {
       await this.macAuth(ws, att, msg);
       return;
     }
+    if (att.role === 'dev' && !att.authed) {
+      await this.deviceAuth(ws, msg);
+      return;
+    }
+    if (att.role === 'dev' && att.deviceId.startsWith(PAIR_ID_PREFIX)) {
+      if (!await this.pairingTicketOpen(att.deviceId)) {
+        this.fail(ws, 4401, 'pair-expired');
+        return;
+      }
+    }
     if (msg.type === 'status') {
       ws.send(JSON.stringify(await this.status()));
       return;
@@ -209,7 +358,9 @@ export class MacRoom extends DurableObject<RelayEnv> {
   }
 
   async webSocketClose(ws: WebSocket): Promise<void> {
+    this.clearAuthTimer(ws);
     const att = attOf(ws);
+    if (att?.role === 'dev' && !att.authed) await this.rescheduleAuthAlarm();
     if (att?.role === 'mac' && att.authed) {
       const still = this.ctx.getWebSockets('mac').some((s) => s !== ws && attOf(s)?.authed);
       if (!still) {
@@ -266,6 +417,7 @@ export class MacRoom extends DurableObject<RelayEnv> {
     await this.ctx.storage.put('meta', next);
     att.authed = true;
     att.nonceB64 = '';
+    att.openedAt = 0;
     putAtt(ws, att);
     for (const other of this.ctx.getWebSockets('mac')) {
       if (other !== ws) this.fail(other, 409, 'replaced');
@@ -400,6 +552,10 @@ export class MacRoom extends DurableObject<RelayEnv> {
       return;
     }
     if (att.role === 'dev') {
+      if (!att.authed) {
+        this.note({ event: 'drop', reason: 'unauthed', role: 'dev' });
+        return;
+      }
       if (to !== 'mac') {
         this.note({ event: 'drop', reason: 'wrong-mac', role: 'dev' });
         return;
@@ -457,6 +613,14 @@ export class MacRoom extends DurableObject<RelayEnv> {
     return row.h;
   }
 
+  /** False once a pairing ticket's row is missing or past `exp`. Deletes the expired row. */
+  private async pairingTicketOpen(deviceId: string): Promise<boolean> {
+    const row = await this.ctx.storage.get(`dev:${deviceId}`);
+    if (this.rowHash(row, this.now()) !== null) return true;
+    if (row !== undefined) await this.ctx.storage.delete(`dev:${deviceId}`);
+    return false;
+  }
+
   private async findDevice(hash: string): Promise<string | null> {
     const now = this.now();
     const listed = await this.ctx.storage.list({ prefix: 'dev:' });
@@ -511,4 +675,3 @@ export class MacRoom extends DurableObject<RelayEnv> {
 export function pruneIps(rows: readonly IpRow[], now: number): IpRow[] {
   return rows.filter((r) => now - r.at < IP_RETENTION_MS).slice(-MAX_IP_RECORDS);
 }
-

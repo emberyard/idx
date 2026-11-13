@@ -1,0 +1,7 @@
+{
+  "fixed": [
+    "A browser Allow says the Mac has not recorded a passkey for that browser, instead of asking you to confirm again.",
+    "A pairing connection closes when its code expires, even if the Mac has not started a sweep.",
+    "A browser that has not signed in to the relay is closed after a few seconds, including after the relay sleeps. A wrong sign-in does not use up the code the real browser still needs."
+  ]
+}

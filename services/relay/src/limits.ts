@@ -39,6 +39,13 @@ export const CONTROL_SKEW_MS = 60_000;
 /** A pairing ticket (`pair-…`) is only valid this long. A crash cannot leave it forever. Matches the QR lifetime (5 minutes). */
 export const PAIR_TICKET_MS = 5 * 60 * 1000;
 
+/**
+ * A device socket with no `Authorization` header stays unauthenticated until a
+ * first-message `{type:'auth'}` frame. It counts toward `MAX_DEVICE_SOCKETS`.
+ * It closes when `now - openedAt` reaches this. Flood limits apply from the first byte.
+ */
+export const DEVICE_AUTH_MS = 5_000;
+
 /** Device ids the Mac uses only while a QR is on screen. */
 export const PAIR_ID_PREFIX = 'pair-';
 
