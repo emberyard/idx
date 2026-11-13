@@ -8,7 +8,7 @@ on:
       suites:
         description: 'Live suite names (space or comma separated). Default is the portable ten.'
         required: false
-        default: 'guide whatsnew search archive history rules costbar recap status links'
+        default: 'guide whatsnew search archive history rules costbar recap status draft'
         type: string
       shards:
         description: 'How many parallel jobs to split the suites across.'

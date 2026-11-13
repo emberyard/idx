@@ -2,7 +2,7 @@
 
 A manual GitHub Actions workflow, `.github/workflows/live-linux-trial.yml`, runs a chosen list of live suites on `ubuntu-latest`. It is `workflow_dispatch` only. It does not run on push or on a pull request, and it is not a required check.
 
-The default list is the ten suites judged most portable: `guide`, `whatsnew`, `search`, `archive`, `history`, `rules`, `costbar`, `recap`, `status`, `links`. They drive a hidden scratch app over CDP with the fake driver. They do not call Dock, Finder, `open -a`, `pmset`, the screen-capture folder, code signing, or a real PTY.
+The default list is the ten suites judged most portable: `guide`, `whatsnew`, `search`, `archive`, `history`, `rules`, `costbar`, `recap`, `status`, `draft`. They drive a hidden scratch app over CDP with the fake driver. They do not call Dock, Finder, `open -a`, `pmset`, the screen-capture folder, code signing, or a real PTY.
 
 ## macOS assumptions in the harness
 
@@ -36,7 +36,7 @@ Left out on purpose. Each needs a real macOS facility the Ubuntu runner does not
 | `labsrollback` | Boots an older signed Mac release of the app. |
 | `terminals`, `scatter`, `termrecovery`, `termstart`, `termattn`, `termcopy`, `termfind`, `geminiterm` | A real PTY (`node-pty`) plus terminal drawing. |
 | `layout`, `display`, `colour`, `consistency`, `motion`, `climark`, `loaders` | Pixel and font metrics measured on macOS. |
-| `menus`, `shortcuts`, `paneltabs` | Shortcuts sent as the Meta key. The app maps `mod` to Ctrl on Linux. |
+| `menus`, `shortcuts`, `paneltabs`, `links` | Shortcuts sent as the Meta key. The app maps `mod` to Ctrl on Linux. |
 | `phone` | Phone gateway and a companion surface that is not part of this trial. |
 | `home` | Git repos plus a three-size layout audit. |
 | `fileopen` | Opens a path in the default Mac app. |
