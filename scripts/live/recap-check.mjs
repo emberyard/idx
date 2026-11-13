@@ -140,7 +140,7 @@ try {
   const why = await T(C, `const st = s.getState(); const p = s.prefs.getState(); return Object.fromEntries(Object.values(st.sessions).map((x) => [x.title, { status: x.status, act: x.lastActivityAt, ev: x.lastEventAt, pinned: x.pinned, flag: p.turnMarks[x.id] ?? null, snoozed: !!st.snoozes[x.id], front: Object.values(st.activeSessionByProject).includes(x.id) }]))`);
   check('4 the Labs row previews what it would park (2 old + 1 merged = 3) before it is on', line === '3', { line, why, merged: await host.call('session.mergedPrs', {}) });
   check('4 nothing is parked while Off', (await parked(C)).length === 0, await parked(C));
-  await C.eval(`[...document.querySelectorAll('[data-lab="chats.auto-park"] [role=tab]')].find((t) => t.innerText.trim() === 'On')?.click()`);
+  await C.eval(`document.querySelector('[data-lab="chats.auto-park"] input[role="switch"]')?.click()`);
   const dlg = await until('confirm', () => C.eval(`document.querySelector('[data-auto-park-confirm]')?.dataset.autoParkConfirm ?? null`), 8000).catch(() => null);
   check('4 the first On asks first, with the same count', dlg === '3', dlg);
   check('4 nothing is parked before the confirm', (await parked(C)).length === 0);

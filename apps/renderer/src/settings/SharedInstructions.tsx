@@ -87,7 +87,7 @@ function SharedTable({ projectId }: { projectId: string | null }) {
         })}
       </ul>
       <details className="px-1 pt-2 text-sm text-muted-foreground">
-        <summary>Sources</summary>
+        <summary className="inline-flex h-control-xs items-center">Sources</summary>
         {scopes.map((sc) => {
           const v = sc.view;
           return (
@@ -124,7 +124,7 @@ function Cell({ sc, cli }: { sc: Scope; cli: string }) {
             trigger={(p) => <IconButton {...p} label={`${row.name} (${COLUMN[sc.scope]}): more`} size="xs" variant="quiet"><Ellipsis aria-hidden /></IconButton>} />
         ) : null}
       </div>
-      <details className="type-meta text-muted-foreground"><summary className="cursor-pointer">Details</summary><p className="pt-1"><RowText row={row} /></p></details>
+      <details className="type-meta text-muted-foreground"><summary className="inline-flex h-control-xs cursor-pointer items-center">Details</summary><p className="pt-1"><RowText row={row} /></p></details>
     </div>
   );
 }

@@ -112,7 +112,7 @@ export const MEANINGS: readonly Meaning[] = [
   {
     id: 'cli-mark', name: 'CLI marks',
     tokens: [], shapes: ['mark'], words: ['CLI name'],
-    mayAppear: 'monochrome by default; vendor colour only when switched on', mustNeverAppear: 'inside an `attn` or `danger` surface; in light unless it reaches 3:1',
+    mayAppear: 'vendor colour by default; monochrome when switched off', mustNeverAppear: 'inside an `attn` or `danger` surface; in light unless it reaches 3:1',
   },
   {
     id: 'content', name: 'Content palette (code well only)',

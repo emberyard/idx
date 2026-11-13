@@ -1,9 +1,0 @@
-{
-  "headline": "Settings, Activity and Projects are calmer: less text on the page, one column, nothing drawn over a path.",
-  "behind": [
-    "Settings keeps its 760 column. Search matches are listed in the main pane. \"More\" is an info mark that shows on hover, and paths and variable names sit behind Details.",
-    "Accounts has one Add account, one Sign in per account and no repeated strip of accounts.",
-    "Activity is one 960 column: Limits, Time, Cost, Scheduled. Empty cards are not drawn, and Time shows four numbers with the breakdowns behind Details.",
-    "Projects shows the path with its last folder kept, row actions have a place of their own, and empty tabs are one centred message."
-  ]
-}

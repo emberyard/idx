@@ -8,6 +8,7 @@ import { sample, samples, snapshotOf, validate, type JsonSchema, type ProtocolSn
 import { RpcError, RpcErrorCode, encodeError, encodeNotification, encodeResult, decodeFrame, type WebSocketLike } from '@idx/protocol/rpc';
 import { events, methods } from '@idx/protocol/schemas';
 import { Connection, type AppIdentity } from '../src/index.ts';
+import { shapeWireForPhone } from '../../../apps/host/src/phone/old-phone-wire.ts';
 
 /**
  * IDX-746 P2 (plan §6): contract tests across versions, pure Node (no simulator, no network).
@@ -162,12 +163,13 @@ function decoderProblems(snap: ProtocolSnapshot, cur: ProtocolSnapshot): string[
   for (const m of snap.phoneMethods) {
     const now = cur.methods[m];
     if (!now || allowed.has(m)) continue;
-    for (const v of samples(now.result)) for (const p of validate(snap.methods[m]!.result, v)) bad.push(`${m}: ${p}`);
+    // IDX-1189: the host shapes Codex (0.1.82) off the wire before an older phone decodes it.
+    for (const v of samples(now.result)) for (const p of validate(snap.methods[m]!.result, shapeWireForPhone(v, snap.version))) bad.push(`${m}: ${p}`);
   }
   for (const e of snap.phoneEvents) {
     const now = cur.events[e];
     if (!now || allowed.has(`event:${e}`)) continue;
-    for (const v of samples(now)) for (const p of validate(snap.events[e]!, v)) bad.push(`event:${e}: ${p}`);
+    for (const v of samples(now)) for (const p of validate(snap.events[e]!, shapeWireForPhone(v, snap.version))) bad.push(`event:${e}: ${p}`);
   }
   // A value named in a KNOWN_STRICT_PHONE_ENUM_LIMITS row for this phone is a documented limit, not a failure; any other new value still fails.
   const accepted = KNOWN_STRICT_PHONE_ENUM_LIMITS.filter((k) => k.phone === snap.version);
@@ -222,6 +224,13 @@ describe('IDX-746 P2 the contract tests can fail', () => {
     delete (item.properties as Record<string, unknown>).title;
     item.required = (item.required as string[]).filter((r) => r !== 'title');
     expect(decoderProblems({ ...newest(), version: 'self-test' }, cur).join('\n')).toContain('title');
+  });
+  it('IDX-1189: a 0.1.81 phone is sent Codex already shaped, and a 0.1.82 phone is still sent Codex', () => {
+    const list = samples(current().methods['session.list']!.result);
+    expect(JSON.stringify(list)).toContain('"codex"');
+    expect(JSON.stringify(shapeWireForPhone(list, '0.1.81'))).not.toContain('"codex"');
+    expect(JSON.stringify(shapeWireForPhone(list, '0.1.82'))).toContain('"codex"');
+    expect(decoderProblems(newest(), current())).toEqual([]);
   });
   it('A notices a Mac whose answer the current phone cannot decode (the top-level shape is wrong)', async () => {
     const snap = JSON.parse(JSON.stringify(newest())) as ProtocolSnapshot;

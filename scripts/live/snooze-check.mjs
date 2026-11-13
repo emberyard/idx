@@ -55,7 +55,8 @@ try {
   const chats = {};
   for (const name of ['a', 'b', 'c', 'd', 'e']) { chats[name] = await mkChat(); await sleep(30); }
   const front = chats.e;
-  await until('project tab', () => M.eval(`(() => { const t = [...document.querySelectorAll('[role=tab]')].find((x) => /snz/.test(x.textContent)); t?.click(); return !!t; })()`), 15000);
+  // Ticket 1160: one open project has no tab strip. The snooze checks read This project's chat rows.
+  await until('project in front', () => M.eval(`!!document.querySelector('[data-this-project="${project.id}"]')`), 15000);
   await until('chat rows', () => M.eval(`document.querySelectorAll('[data-this-project] [data-chat-row]').length === 5`), 20000);
   await M.eval(`document.querySelector('[data-chat-row="${front.id}"] button').click()`);
   await sleep(500);
@@ -65,7 +66,8 @@ try {
   // The chats LISTED: the snoozed fold is closed first, because its open rows carry the same attribute.
   const names = async (keepFold = false) => { if (!keepFold) { await fold(false); await sleep(150); } const r = await rows(); return r.map((id) => Object.keys(chats).find((k) => chats[k].id === id) ?? id).join(''); };
   const foldText = () => M.eval(`document.querySelector('[data-this-project] [data-put-away-chats]')?.innerText.replace(/\\s+/g, ' ').trim() ?? null`);
-  const dotOf = (id) => M.eval(`!!document.querySelector('[data-chat-row="${id}"] [data-glyph="unread"]')`);
+  // Ticket 1183: a new reply on a list row is the green Done check named "New reply", not the old ink glyph.
+  const dotOf = (id) => M.eval(`(() => { const g = document.querySelector('[data-chat-row="${id}"] [role=img]'); return !!g && /new reply/i.test(g.getAttribute('aria-label') ?? ''); })()`);
   const snoozes = async () => (await host.call('snooze.list', {})).map((x) => [Object.keys(chats).find((k) => chats[k].id === x.sessionId), x.wakeAt]);
   const onScreen = (sel) => M.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return false; const r = e.getBoundingClientRect(); const s = document.querySelector('[data-sidebar-section="this-project"]').getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.left >= s.left - 1 && r.right <= s.right + 1; })()`);
   const rowMenu = async (id) => {
@@ -74,7 +76,16 @@ try {
   };
   const menuItems = () => M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].map((e) => e.innerText.replace(/\\s+/g, ' ').trim())`);
   const clickItem = (re) => M.eval(`(() => { const e = [...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => new RegExp(${JSON.stringify(re)}).test(x.innerText.trim())); e?.click(); return !!e; })()`);
-  const snoozeVia = async (id, choice) => { await rowMenu(id); await clickItem('^Put away'); await until('choices', async () => (await menuItems()).includes(choice), 5000); await clickItem(`^${choice}`); await sleep(500); };
+  // Put away sits under More on the row menu (ticket 1183). The five choices are unchanged.
+  const openPutAway = async (id) => {
+    await rowMenu(id);
+    if (!(await menuItems()).some((t) => t.startsWith('Put away'))) {
+      await clickItem('^More$');
+      await until('Put away under More', async () => (await menuItems()).some((t) => t.startsWith('Put away')), 5000);
+    }
+    await clickItem('^Put away');
+  };
+  const snoozeVia = async (id, choice) => { await openPutAway(id); await until('choices', async () => (await menuItems()).includes(choice), 5000); await clickItem(`^${choice}`); await sleep(500); };
   const shot = async (tag) => { if (!SHOTS) return; for (const t of ['dark', 'light']) { await M.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: t }] }); await M.eval(`document.documentElement.dataset.theme = ${JSON.stringify(t)}`); await sleep(300); await M.shot(join(OUT, `${LABEL}-${tag}-${t}.png`)); } };
 
   facts.start = await names();
@@ -82,8 +93,7 @@ try {
   check('at rest: five chats listed newest first, no put-away row', facts.start === 'edcba' && (await foldText()) === null, facts.start);
 
   // 1. The menu: Put away lists the five choices, Until it replies first.
-  await rowMenu(chats.c.id);
-  await clickItem('^Put away');
+  await openPutAway(chats.c.id);
   await until('choices', async () => (await menuItems()).includes('Pick a time…'), 5000);
   facts.choices = (await menuItems()).filter((t) => ['Until it replies', '1 hour', 'This evening', 'Tomorrow morning', 'Pick a time…'].includes(t));
   check('the row menu: Put away offers Until it replies, 1 hour, This evening, Tomorrow morning, Pick a time…', JSON.stringify(facts.choices) === JSON.stringify(['Until it replies', '1 hour', 'This evening', 'Tomorrow morning', 'Pick a time…']), facts.choices);
@@ -142,9 +152,9 @@ try {
   await host.call('session.send', { id: chats.a.id, input: { text: '!ask', attachments: [] } });
   await until('a needs you', async () => (await host.call('session.list', { projectId: project.id })).find((x) => x.id === chats.a.id)?.status === 'needs_you', 25000);
   await sleep(700);
-  facts.needsYou = { list: await names(), fold: await foldText(), host: await snoozes() };
+  facts.needsYou = { list: await names(), fold: await foldText(), host: await snoozes(), needsRow: await M.eval(`!!document.querySelector('[data-needs-row="${chats.a.id}"]')`) };
   await shot('3-needs-you');
-  check('Needs you overrides: the snoozed chat that asks is listed at once', facts.needsYou.list.includes('a'), facts.needsYou);
+  check('Needs you overrides: the snoozed chat that asks is listed at once', facts.needsYou.list.includes('a') || facts.needsYou.needsRow, facts.needsYou);
   check('Needs you overrides: its snooze is kept, not cancelled', facts.needsYou.host.some(([k]) => k === 'a'), facts.needsYou.host);
   await host.call('session.interrupt', { id: chats.a.id }).catch(() => undefined);
   await until('a no longer needs you', async () => (await host.call('session.list', { projectId: project.id })).find((x) => x.id === chats.a.id)?.status !== 'needs_you', 25000);
@@ -153,8 +163,7 @@ try {
   check('after the request is gone, the put-away chat folds again', !facts.afterAsk.list.includes('a') && /1 put away/.test(facts.afterAsk.fold ?? ''), facts.afterAsk);
 
   // 6. Pick a time: the past is refused; a future time is kept.
-  await rowMenu(chats.c.id);
-  await clickItem('^Put away');
+  await openPutAway(chats.c.id);
   await until('choices', async () => (await menuItems()).includes('Pick a time…'), 5000);
   await clickItem('^Pick a time');
   await until('picker', () => M.eval(`!!document.querySelector('[data-snooze-picker]')`), 5000);
@@ -192,6 +201,8 @@ try {
   const present = ['b', 'e', 'd'];
   const at0 = {}; for (const k of present) at0[k] = await rect(chats[k].id);
   await M.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at0.e[0] + 40, y: at0.e[1] + Math.round(at0.e[3] / 2) });
+  // The hold listens for pointerenter on the sidebar (it does not bubble). A mouse move alone does not always deliver it.
+  await M.eval(`document.querySelector('nav[aria-label=Sidebar]')?.dispatchEvent(new PointerEvent('pointerenter', { bubbles: false }))`);
   await sleep(400);
   const db2 = new DatabaseSync(join(DIR, 'data', 'idx.db'));
   db2.prepare('UPDATE chat_snoozes SET wake_at = ?').run(Date.now() - 1000);

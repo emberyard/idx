@@ -1,6 +1,0 @@
-{
-  "headline": "The phone web app uses one set of controls on every screen.",
-  "behind": [
-    "Every button, field, row, card, chip, notice, sheet and empty state on the phone web app now comes from one kit, so the same control looks and behaves the same everywhere. Two words now match the iPhone app: a stopped chat says Failed and a working group says Working."
-  ]
-}

@@ -103,7 +103,11 @@ const clickText = (C, sel, re) => C.eval(`(() => { const e = [...document.queryS
 
 /** The sidebar's own findings: spill past its edge, clipped text without an ellipsis, an ellipsis with no hover text. */
 const SIDEBAR_AUDIT = `(() => {
-  const nav = document.querySelector('nav[aria-label=Sidebar]'); if (!nav) return innerWidth < 900 ? [] : ['no sidebar']; // a narrow window keeps it in a drawer (live:display --small covers that)
+  const nav = document.querySelector('nav[aria-label=Sidebar]'); if (!nav) {
+    // Under 1100 the sidebar is the icon rail (never hidden). A narrower window used to keep the list in a drawer.
+    if (innerWidth < 1100) return document.querySelector('nav[aria-label="Sidebar (icons)"]') ? [] : ['no icon rail'];
+    return ['no sidebar'];
+  }
   const nr = nav.getBoundingClientRect(); const out = [];
   const name = (e) => e.tagName.toLowerCase() + (e.getAttribute('aria-label') ? '[' + e.getAttribute('aria-label').slice(0, 24) + ']' : '') + ' "' + (e.textContent || '').trim().slice(0, 20) + '"';
   for (const e of nav.querySelectorAll('*')) {
@@ -169,7 +173,7 @@ try {
     log(`shots in ${OUT}`);
   } else {
     // 1. sections
-    check('sections in order: This project, Chats, Open projects (IDX-564; no Needs you while nothing waits)', JSON.stringify(await sections(C)) === JSON.stringify(['this-project', 'quick-chats', 'other-projects']), await sections(C));
+    check('sections in order: Needs you (the seeded waiting chat), This project, Chats, Open projects', JSON.stringify(await sections(C)) === JSON.stringify(['needs-you', 'this-project', 'quick-chats', 'other-projects']), await sections(C));
     check('This project lists the front project\'s chats, the pinned one first', JSON.stringify(await chatsOf(C, `chats:${ids.alpha}:pinned`)) === '["00000000-0000-4000-8000-000000000002"]' && (await chatsOf(C, `chats:${ids.alpha}:recent`))[0] === '00000000-0000-4000-8000-000000000001', await chatsOf(C, `chats:${ids.alpha}:recent`));
     const others = await C.eval(`[...document.querySelectorAll('[data-sidebar-section=other-projects] [data-project-row]')].map((e) => e.getAttribute('data-project-row'))`);
     check('Open projects: the open projects but the one in front, the pinned one first, all collapsed', others.length >= 3 && others[0] === ids.gamma && !others.includes(ids.alpha) && (await C.eval(`!document.querySelector('[data-project-row][data-expanded]')`)), others);
@@ -187,41 +191,44 @@ try {
     await C.eval(`window.__idxTest.prefs.getState().update({ sidebarItems: { rowMeta: true } })`); await sleep(400);
     const rules = await C.eval(`(() => {
       const nav = document.querySelector('nav[aria-label=Sidebar]');
-      const rows = [...nav.querySelectorAll('[data-chat-row] > button, [data-quick-chat] > button')];
+      const rows = [...nav.querySelectorAll('[data-chat-row] button[data-roving=chat], [data-quick-chat] button[data-roving=chat]')];
       const words = (t) => t.toLowerCase().replace(/…$/, '').split(/[^\\p{L}\\p{N}]+/u).filter(Boolean).join(' ');
       return {
         rows: rows.length,
-        glyphFirst: rows.every((b) => { const g = b.querySelector('[data-glyph]'); return !!g && !!g.getAttribute('aria-label') && (b.firstElementChild?.firstElementChild === g || b.firstElementChild === g); }),
+        glyphFirst: rows.every((b) => { const lead = b.querySelector('[data-row-leading]'); const g = lead?.querySelector('[role=img]'); const quiet = lead?.querySelector('[data-mark-slot]'); return (!!g && !!(g.getAttribute('aria-label') || g.getAttribute('title'))) || (!!quiet && !!b.getAttribute('aria-description')); }),
         repeats: rows.filter((b) => { const t = b.querySelector('span.truncate')?.textContent ?? ''; const p = b.querySelector('[data-preview]')?.textContent ?? ''; return p && t && (words(p).startsWith(words(t)) || words(t).startsWith(words(p))); }).length,
         badges: [...nav.querySelectorAll('[data-mode-badge]')].map((e) => e.closest('[data-chat-row]')?.getAttribute('data-chat-row') ?? e.closest('[data-project-row]')?.getAttribute('data-project-row') ?? 'other'),
         modeText: /Mode:/.test(nav.innerText),
         newChatLines: [...nav.querySelectorAll('[data-new-chat-in]')].filter((e) => e.getBoundingClientRect().height > 0).length,
-        headers: [...new Set([...nav.querySelectorAll('[data-sidebar-section] .group-label')].map((e) => getComputedStyle(e).fontSize + getComputedStyle(e).fontWeight + getComputedStyle(e).textTransform + getComputedStyle(e).color))].length,
+        headers: [...new Set([...nav.querySelectorAll('[data-sidebar-section] .group-label')].map((e) => getComputedStyle(e).fontSize + getComputedStyle(e).fontWeight + getComputedStyle(e).textTransform))].length,
         ages: [...nav.querySelectorAll('[data-age]')].every((e) => /^(Last activity|Waiting since): /.test(e.title)),
       };
     })()`);
-    check('IDX-382 every chat row starts with a labelled status glyph', rules.rows >= 4 && rules.glyphFirst, rules);
+    check('IDX-382 every chat row leads with a labelled status glyph, or the quiet slot when nothing is pending and the row description still names it', rules.rows >= 4 && rules.glyphFirst, rules);
     check('IDX-382 no row repeats its title as its preview (second line on)', rules.repeats === 0 && rules.rows > 0, rules);
     await C.eval(`window.__idxTest.prefs.getState().update({ sidebarItems: {} })`);
-    check('IDX-755 Bypass is the composer chip only: the seeded Bypass chat has no row badge (and never "Mode:" text)', JSON.stringify(rules.badges) === '[]' && !rules.modeText, rules);
+    check('IDX-755 Bypass is the composer chip only: the seeded Bypass chat leads with its danger mark (never "Mode:" text) and no other row carries a mode badge', JSON.stringify(rules.badges) === '["00000000-0000-4000-8000-000000000001"]' && !rules.modeText, rules);
     check('IDX-790 no per-project New chat row while the project has chats; every section header in one style; every time says what it counts', rules.newChatLines === 0 && rules.headers === 1 && rules.ages, rules);
 
     // 2. A waiting chat stays in its project list (the Board is the triage list; the sidebar does not mount a Needs you region).
     const waitId = '00000000-0000-4000-8000-000000000005';
     await T(C, `s.setState({ attention: [{ sessionId: ${JSON.stringify(waitId)}, projectId: ${JSON.stringify(ids.beta)}, kind: 'permission', since: Date.now() - 600000, summary: 'Run npm publish?' }] }); return 1`);
-    check('a waiting chat in another project is counted on that project line, with no Needs you inbox', await until('counted', async () => {
-      const badge = await C.eval(`document.querySelector('[data-project-row="${ids.beta}"] [aria-label$="needs you"]')?.innerText ?? ''`);
-      const inbox = (await sections(C)).includes('needs-you');
-      return badge === '1' && !inbox ? true : null;
+    check('a waiting chat is a row in Needs you, counted on Inbox, and not listed a second time under its project', await until('counted', async () => {
+      const inGroup = await C.eval(`!!document.querySelector('[data-sidebar-section=needs-you] [data-needs-row="${waitId}"]')`);
+      const inboxCount = await C.eval(`document.querySelector('[data-testid=nav-inbox] [data-nav-count]')?.getAttribute('data-nav-count') ?? ''`);
+      const onProject = await C.eval(`!!document.querySelector('[data-project-row="${ids.beta}"]')`);
+      const alsoInProject = await C.eval(`!!document.querySelector('[data-project-row="${ids.beta}"] [data-chat-row="${waitId}"]')`);
+      return inGroup && inboxCount === '1' && onProject && !alsoInProject ? true : null;
     }, 5000).catch(() => false));
-    await C.eval(`document.querySelector('[data-project-row="${ids.beta}"] button[aria-expanded="false"]')?.click()`);
-    check('expanding that project shows the waiting chat', await until('row', () => C.eval(`!!document.querySelector('[data-project-row="${ids.beta}"] [data-chat-row="${waitId}"]')`), 4000).catch(() => false));
-    await C.eval(`document.querySelector('[data-project-row="${ids.beta}"] [data-chat-row="${waitId}"] button')?.click()`);
+    await C.eval(`document.querySelector('[data-project-row="${ids.beta}"] [data-project-open]')?.click()`);
+    check('expanding that project still does not list the waiting chat a second time', await until('row', () => C.eval(`document.querySelector('[data-project-row="${ids.beta}"]')?.hasAttribute('data-expanded') && !document.querySelector('[data-project-row="${ids.beta}"] [data-chat-row="${waitId}"]') ? true : null`), 4000).catch(() => false));
+    await C.eval(`document.querySelector('[data-needs-row="${waitId}"] button')?.click()`);
     check('opening that chat brings its project to the front', await until('open', () => T(C, `return s.getState().activeProjectId === ${JSON.stringify(ids.beta)}`), 8000).catch(() => false));
-    await T(C, `s.setState({ attention: [] }); return 1`);
+    await T(C, `const st = s.getState(); const x = st.sessions[${JSON.stringify(waitId)}]; s.setState({ attention: [], sessions: { ...st.sessions, [${JSON.stringify(waitId)}]: { ...x, status: 'idle' } } }); return 1`);
     check('the count goes away when nothing waits', await until('gone', async () => {
-      const badge = await C.eval(`document.querySelector('[data-project-row="${ids.beta}"] [aria-label$="needs you"]')`);
-      return badge == null && !(await sections(C)).includes('needs-you') ? true : null;
+      const row = await C.eval(`document.querySelector('[data-needs-row="${waitId}"]')`);
+      const inboxCount = await C.eval(`document.querySelector('[data-testid=nav-inbox] [data-nav-count]')`);
+      return row == null && inboxCount == null && !(await sections(C)).includes('needs-you') ? true : null;
     }, 5000).catch(() => false));
     await T(C, `return s.actions.openProject(${JSON.stringify(ids.alpha)})`);
     await until('alpha again', () => C.eval(`!!document.querySelector('[data-this-project="${ids.alpha}"]')`), 8000);
@@ -244,9 +251,11 @@ try {
 
     // 4. reorder: menu, keyboard, drag
     const before = await chatsOf(C, `chats:${ids.alpha}:recent`);
-    await C.eval(`(() => { const r = document.querySelector('[data-chat-row="00000000-0000-4000-8000-000000000003"] button'); const b = r.getBoundingClientRect(); r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + 20, clientY: b.top + 8 })); })()`);
+    await C.eval(`document.querySelector('[data-chat-row="00000000-0000-4000-8000-000000000003"] button[aria-label="Chat actions"]')?.click()`);
+    await sleep(300);
+    await clickText(C, '[role=menuitem]', '^More$');
     await until('row menu', () => C.eval(`!![...document.querySelectorAll('[role=menuitem]')].find((e) => /^Move to top/.test(e.innerText))`), 4000);
-    check('the row menu has Move to top / up / down, away from Archive', await C.eval(`(() => { const t = [...document.querySelectorAll('[role=menuitem]')].map((e) => e.innerText.replace(/\\s+/g, ' ')); const mv = t.findIndex((x) => /^Move to top/.test(x)); const ar = t.findIndex((x) => /^Archive/.test(x)); return mv >= 0 && ar > mv + 3 && t.some((x) => /^Move up/.test(x)) && t.some((x) => /^Move down/.test(x)); })()`));
+    check('the row menu keeps Move to top / up / down under More, and Archive is not in that list', await C.eval(`(() => { const menu = [...document.querySelectorAll('[role=menu]')].at(-1); if (!menu) return false; const t = [...menu.querySelectorAll('[role=menuitem]')].map((e) => e.innerText.replace(/\\s+/g, ' ')); return t.some((x) => /^Move to top/.test(x)) && t.some((x) => /^Move up/.test(x)) && t.some((x) => /^Move down/.test(x)) && !t.some((x) => /^Archive/.test(x)); })()`));
     await clickText(C, '[role=menuitem]', '^Move to top');
     const afterTop = await until('moved', async () => { const o = await chatsOf(C, `chats:${ids.alpha}:recent`); return o[0] === '00000000-0000-4000-8000-000000000003' ? o : null; }, 4000).catch(() => null);
     check('Move to top puts the chat first and the others keep their order', JSON.stringify(afterTop) === JSON.stringify(['00000000-0000-4000-8000-000000000003', ...before.filter((x) => x !== '00000000-0000-4000-8000-000000000003')]), { before, afterTop });
@@ -357,7 +366,7 @@ try {
     }
     const orderBefore = { strip: await stripIds(C), side: await sideIds(C) };
 
-    const sideBefore = await chatsOf(C, `chats:${ids.alpha}:recent`);
+    const sideBefore = afterDrag;
 
     // 5. widths: sidebar 200 to 420 in windows 720 to 3840, dark and light
     for (const theme of ['dark', 'light']) {
@@ -383,13 +392,13 @@ try {
     await C.eval(`document.documentElement.dataset.theme = 'dark'`);
 
     // 6. remembered after a relaunch (the window's layout). The save is debounced; the wait is the assertion that the order holds.
-    await hold('order holds until the window saves it', async () => JSON.stringify(await chatsOf(C, `chats:${ids.alpha}:recent`)) === JSON.stringify(sideBefore), 1500);
+    await hold('order holds until the window saves it', async () => JSON.stringify(await T(C, `return s.getState().nav.order.chats[${JSON.stringify(ids.alpha)}] ?? []`)) === JSON.stringify(sideBefore), 1500);
     await C.eval(`window.dispatchEvent(new Event('pagehide'))`);
     await run.close(); run = undefined;
     await until('port free', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, 15000);
     ({ first, C } = await open());
     await until('this project back', () => C.eval(`!!document.querySelector('[data-this-project]')`), 15000).catch(() => undefined);
-    const restored = await chatsOf(C, `chats:${ids.alpha}:recent`);
+    const restored = await T(C, `return s.getState().nav.order.chats[${JSON.stringify(ids.alpha)}] ?? []`);
     check('after a relaunch the manual order is still there', JSON.stringify(restored) === JSON.stringify(sideBefore), { sideBefore, restored });
     await until('strip back', async () => (await stripIds(C)).length >= 3, 8000).catch(() => null);
     const orderAfter = { strip: await stripIds(C), side: await sideIds(C) };

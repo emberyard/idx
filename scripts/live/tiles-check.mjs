@@ -56,7 +56,15 @@ const open = async (ids) => {
   return { first, C };
 };
 const size = (C, w, h) => C.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
-const toggle = (C) => C.eval(`document.querySelector('[data-tiles-toggle]')?.click() ?? null`);
+const toggle = async (C) => {
+  if (await C.eval(`!!document.querySelector('[data-tiles-toggle]')`)) {
+    await C.eval(`document.querySelector('[data-tiles-toggle]').click()`);
+    return;
+  }
+  await C.eval(`document.querySelector('[data-testid=topbar-more]')?.click()`);
+  await until('tiles menu item', () => C.eval(`!![...document.querySelectorAll('[role=menuitem]')].find((m) => /Show projects as tiles|Show the projects/.test((m.getAttribute('aria-label') || m.textContent || '')))`), 4000);
+  await C.eval(`[...document.querySelectorAll('[role=menuitem]')].find((m) => /Show projects as tiles|Show the projects/.test((m.getAttribute('aria-label') || m.textContent || '')))?.click()`);
+};
 const board = (C) => C.eval(`(() => {
   const b = document.querySelector('[data-tiles-board]'); if (!b) return null;
   const br = b.getBoundingClientRect();
@@ -89,8 +97,10 @@ try {
   let { first, C } = await open(ids);
   const host = await hostRpc(DIR);
   await host.call('labs.set', { id: LAB, state: 'off' });
-  await until('tiles button after labs off', () => C.eval(`!!document.querySelector('[data-tiles-toggle]')`), 4000);
-  check('finished: the tiles button stays after labs.set off', (await C.eval(`!!document.querySelector('[data-tiles-toggle]')`)) === true);
+  await C.eval(`document.querySelector('[data-testid=topbar-more]')?.click()`);
+  await until('tiles button after labs off', () => C.eval(`!![...document.querySelectorAll('[role=menuitem]')].find((m) => /Show projects as tiles/.test(m.textContent || '')) || !!document.querySelector('[data-tiles-toggle]')`), 4000);
+  check('finished: the tiles button stays after labs.set off', (await C.eval(`!![...document.querySelectorAll('[role=menuitem]')].find((m) => /Show projects as tiles/.test(m.textContent || '')) || !!document.querySelector('[data-tiles-toggle]')`)) === true);
+  await C.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
 
   await toggle(C);
   await waitBoard(C);
@@ -103,7 +113,8 @@ try {
   const focusedId = b.tiles.find((t) => t.focused).id;
   await C.eval(`window.__idxTest.setState((s) => ({ sessions: { ...s.sessions, 'tile-s': { id: 'tile-s', projectId: ${JSON.stringify(second)}, profileId: 'p', kind: 'claude', title: 'Notes', status: 'working', createdAt: 1, updatedAt: 2, lastEventAt: 2, pinned: false, archived: false, preview: 'alpha line\\nbeta line\\ngamma line' } }, activeSessionByProject: { ...s.activeSessionByProject, ${JSON.stringify(second)}: 'tile-s' } }))`);
   await sleep(200);
-  await C.eval(`document.querySelector('[data-tile="${second}"] [data-density-option=glance]').click()`);
+  const pickDensity = (id, label) => C.eval(`(() => { const b = [...document.querySelectorAll('[data-tile="${id}"] [role=radio]')].find((x) => (x.textContent || '').trim() === ${JSON.stringify(label)}); if (!b) return false; b.click(); return true; })()`);
+  await pickDensity(second, 'Glance');
   await sleep(300);
   const glanced = await C.eval(`(() => { const t = document.querySelector('[data-tile="${second}"]'); return { density: t?.dataset.density, stream: t?.dataset.stream, dot: t?.querySelector('[data-status-dot]')?.getAttribute('data-status-dot'), line: t?.querySelector('[data-glance-line]')?.textContent, box: !!t?.querySelector('textarea, [contenteditable=true]') }; })()`);
   check('Glance is that tile only: a status dot, one line, and no stream', glanced.density === 'glance' && glanced.stream === 'off' && glanced.dot === 'working' && /alpha line/.test(glanced.line ?? '') && glanced.box === false, glanced);
@@ -112,14 +123,14 @@ try {
   const fromChat = await C.eval(`document.querySelector('[data-tile="${second}"] [data-glance-line]')?.textContent`);
   check('Glance uses the loaded chat when the preview is empty', /scored the clip/.test(fromChat ?? ''), fromChat);
   await C.eval(`window.__idxTest.setState((s) => { const { ['tile-s']: _drop, ...rest } = s.messages; return { sessions: { ...s.sessions, 'tile-s': { ...s.sessions['tile-s'], preview: 'alpha line\\nbeta line\\ngamma line' } }, messages: rest }; })`);
-  await C.eval(`document.querySelector('[data-tile="${second}"] [data-density-option=compact]').click()`);
+  await pickDensity(second, 'Compact');
   await sleep(200);
   const compact = await C.eval(`(() => { const t = document.querySelector('[data-tile="${second}"]'); const box = t?.querySelector('[data-compact-lines]'); return { stream: t?.dataset.stream, ro: box?.getAttribute('aria-readonly'), text: box?.textContent, live: !!t?.querySelector('textarea, [contenteditable=true]') }; })()`);
   check('Compact shows the last lines, read only, with no composer', compact.stream === 'readonly' && compact.ro === 'true' && /gamma line/.test(compact.text ?? '') && compact.live === false, compact);
-  await C.eval(`document.querySelector('[data-tile="${second}"] [data-density-option=full]').click()`);
+  await pickDensity(second, 'Full');
   await sleep(300);
   // Choosing Full focuses that tile, so the pause shows only after focus moves back.
-  await C.eval(`document.querySelector('[data-tile="${focusedId}"] [data-density-option=full]').click()`);
+  await pickDensity(focusedId, 'Full');
   await until('unfocused tile paused', () => C.eval(`document.querySelector('[data-tile="${second}"]')?.dataset.stream === 'paused' && !document.querySelector('[data-tile="${second}"] textarea')`), 4000);
   check('Full on a tile that is not focused stays paused', await C.eval(`document.querySelector('[data-tile="${second}"]')?.dataset.stream === 'paused' && !document.querySelector('[data-tile="${second}"] textarea')`));
   check('Full on the focused tile hosts the live chat (a message box)', await C.eval(`document.querySelector('[data-tile="${focusedId}"]')?.dataset.stream === 'live' && !!document.querySelector('[data-tile="${focusedId}"] textarea, [data-tile="${focusedId}"] [contenteditable=true]')`));

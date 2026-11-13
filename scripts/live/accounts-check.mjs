@@ -82,12 +82,17 @@ try {
   const rowOf = `[...document.querySelectorAll('[data-account]')].find((r) => r.querySelector('[data-testid=account-name]')?.innerText === 'Claude account 2')`;
   const inRow = (expr) => M.eval(`(() => { const row = ${rowOf}; return row ? (${expr}) : null; })()`);
   const rowText = () => inRow(`row.innerText.replace(/\\s+/g, ' ')`);
-  const clickInRow = (re) => inRow(`(() => { const b = [...row.querySelectorAll('button')].find((b) => new RegExp(${JSON.stringify(re)}).test((b.getAttribute('aria-label') || b.innerText || '').trim())); if (b) b.click(); return !!b; })()`);
+  const clickInRow = (re) => inRow(`(() => { const b = [...row.querySelectorAll('button, a')].find((b) => new RegExp(${JSON.stringify(re)}).test((b.getAttribute('aria-label') || b.innerText || '').trim())); if (b) b.click(); return !!b; })()`);
+  const clickMenu = async (re) => {
+    await clickInRow('Claude account 2: more');
+    await until('menu', () => M.eval(`!!document.querySelector('[role=menuitem]')`), 4000);
+    return M.eval(`(() => { const e = [...document.querySelectorAll('[role=menuitem]')].find((x) => new RegExp(${JSON.stringify(re)}).test(x.innerText.trim())); if (e) e.click(); return !!e; })()`);
+  };
 
   // ---- Check
   await until('first check done', async () => /Not signed in/.test((await rowText()) ?? ''), 15000);
   check('Check: Not signed in, with when it was checked and how long', /Not signed in · checked .+ in \d/.test(await rowText()), await rowText());
-  await clickInRow('^Check Claude account 2');
+  await clickMenu('^Check$');
   const sawChecking = await until('checking visible', async () => (await inRow(`!!row.querySelector('[data-testid=account-checking]')`)) || /checked/.test((await rowText()) ?? '') && false, 1500, 40).catch(() => false);
   log('checking state seen while running:', !!sawChecking); // a 0.1 s fake can finish first; the renderer test pins it
   check('Check answers again (never silent)', await until('answered', async () => /Not signed in · checked/.test((await rowText()) ?? ''), 8000).catch(() => false));
@@ -112,7 +117,7 @@ try {
   check('the row now says Signed in with plan and email', await until('row signed in', async () => /Signed in/.test((await rowText()) ?? '') && /sec…@example\.com/.test((await rowText()) ?? ''), 8000).catch(() => false), await rowText());
 
   // ---- Sign out then a failing login
-  await clickInRow('^Signed in: Claude account 2');
+  await clickInRow('Claude account 2: more');
   await until('menu', () => M.eval(`!!document.querySelector('[role=menuitem]')`), 4000);
   await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((e) => /Sign out/.test(e.innerText))?.click()`);
   check('Sign out: signed out by the CLI\'s own logout, panel says so', await until('signed out', async () => /Signed out\./.test((await inRow(`row.querySelector('[data-testid=signin-phase]')?.innerText ?? ''`)) ?? ''), 15000).catch(() => false));
@@ -130,7 +135,7 @@ try {
 
   // ---- slow status -> Timed out + Retry
   scenario({ login: 'succeed', statusHangMs: 12000 });
-  await clickInRow('^Check Claude account 2');
+  await clickMenu('^Check$');
   const slow = await until('timed out shown', async () => /Timed out/.test((await rowText()) ?? '') && /did not answer in 8 s/.test((await rowText()) ?? ''), 20000).catch(() => false);
   check('a slow status shows "Timed out … did not answer in 8 s" with Retry', !!slow && (await inRow(`!![...row.querySelectorAll('button')].find((b) => /Retry check/.test(b.getAttribute('aria-label') ?? ''))`)) === true, await rowText());
   scenario({ login: 'succeed' });
@@ -138,7 +143,7 @@ try {
   check('Retry (patient) then answers', await until('retry answered', async () => /Signed in/.test((await rowText()) ?? '') && !/Timed out/.test((await rowText()) ?? ''), 20000).catch(() => false));
 
   // ---- Diagnose (IDX-787: the summary is the page; the raw report is behind Details)
-  await clickInRow('^Diagnose Claude account 2');
+  await clickMenu('^Diagnose');
   const summary = await until('diagnose summary', () => M.eval(`document.querySelector('[data-testid=diagnose-summary]')?.innerText ?? null`), 20000).catch(() => null);
   check('Diagnose summary names the folder and says it only reads', !!summary && summary.includes(a.folder) && /Folder/.test(summary) && /It only reads/.test(await M.eval(`document.body.innerText`)), summary);
   await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Details$/.test(b.innerText.trim()))?.click()`);
@@ -155,14 +160,17 @@ try {
   const copy = existsSync(join(a.folder, 'settings.json')) ? readFileSync(join(a.folder, 'settings.json'), 'utf8') : '';
   check('settings with an env key are NOT linked: an own copy without the risky keys', !isLink('settings.json') && copy.includes('"model"') && !copy.includes('sk-ant'), copy);
   check('no sign-in file was shared into the account', !existsSync(join(a.folder, '.credentials.json')) || !isLink('.credentials.json'));
-  await clickInRow('^Shares with your setup');
-  // IDX-308: the rows arrive after account.sharing answers (the heading is there at once): wait for the rows, not just the heading.
-  const inhText = () => inRow(`row.querySelector('[data-testid=share-setup]')?.innerText.replace(/\\s+/g, ' ') ?? null`);
+  // Share setup left the account card for Settings ▸ Accounts ▸ Advanced (ticket 1165). The proof is the same table and the same two modes.
+  await M.eval(`document.querySelector('[data-advanced-toggle]')?.click()`);
+  await until('share setup', () => M.eval(`!!document.querySelector('[data-share-account]')`), 8000);
+  await M.eval(`(() => { const card = [...document.querySelectorAll('[data-share-account]')].find((c) => c.innerText.includes('Claude account 2')); const b = card?.querySelector('[data-testid=share-setup] button'); if (b) b.click(); return !!b; })()`);
+  const inhText = () => M.eval(`(() => { const card = [...document.querySelectorAll('[data-share-account]')].find((c) => c.innerText.includes('Claude account 2')); return card?.querySelector('[data-testid=share-setup]')?.innerText.replace(/\\s+/g, ' ') ?? null; })()`);
   const inh = await until('inherits table', async () => { const t = await inhText(); return t && /risky keys left out/.test(t) ? t : null; }, 8000).catch(() => inhText());
   check('"What this account inherits" lists Linked items and the stripped settings copy', !!inh && /What this account inherits/.test(inh) && /Linked/.test(inh) && /risky keys left out/.test(inh), inh);
-  await M.eval(`[...document.querySelectorAll('[data-account] [role=radio]')].find((b) => /Start clean/.test(b.innerText))?.click()`);
+  const shareRadio = (re) => M.eval(`(() => { const card = [...document.querySelectorAll('[data-share-account]')].find((c) => c.innerText.includes('Claude account 2')); const b = [...(card?.querySelectorAll('[role=radio]') ?? [])].find((x) => new RegExp(${JSON.stringify(re)}).test(x.innerText)); if (b) b.click(); return !!b; })()`);
+  await shareRadio('Start clean');
   check('Start clean removes the links it made, and the user\'s own files stay', await until('links removed', async () => !isLink('CLAUDE.md') && !isLink('skills'), 6000).catch(() => false) && existsSync(join(USER_CLAUDE, 'CLAUDE.md')) && existsSync(join(USER_CLAUDE, 'skills', 'mine')));
-  await M.eval(`[...document.querySelectorAll('[data-account] [role=radio]')].find((b) => /Share my setup/.test(b.innerText))?.click()`);
+  await shareRadio('Share my setup');
   check('Share my setup links them again (reversible)', await until('links back', async () => isLink('CLAUDE.md') && isLink('skills'), 6000).catch(() => false));
 
   // ---- IDX-278: the capability fold reads the one table (a subscription login: every feature on, flat plan, plan meters not a tokens line)
@@ -173,12 +181,12 @@ try {
 
   // ---- removing an account closes its sign-in
   scenario({ login: 'succeed', delayMs: 30000 });
-  await clickInRow('^Signed in: Claude account 2');
+  await clickInRow('Claude account 2: more');
   await until('menu', () => M.eval(`!!document.querySelector('[role=menuitem]')`), 4000);
   await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((e) => /Switch account/.test(e.innerText))?.click()`);
   await until('second sign-in running', async () => /Waiting for you/.test((await inRow(`row.querySelector('[data-testid=signin-phase]')?.innerText ?? ''`)) ?? ''), 10000);
-  await clickInRow('^Edit Claude account 2');
-  await until('Remove button', () => clickInRow('^Remove…'), 5000);
+  await clickMenu('^Remove');
+  await until('Remove button', () => M.eval(`!!document.querySelector('[role=dialog]')`), 5000);
   await until('confirm dialog', () => M.eval(`!!document.querySelector('[role=dialog]')`), 5000);
   await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Remove from /.test(b.innerText))?.click()`);
   await until('row gone', async () => !(await M.eval(`!!(${rowOf})`)), 12000).catch(() => null);
@@ -234,7 +242,9 @@ try {
   const gl = await byLabel('Acme Licenced');
   const gk = await host.call('account.create', { kind: 'gemini-api-key', label: 'Gem Key', config: { apiKey: 'AIza-NOT-REAL-FIXTURE' } });
   await sleep(800);
-  const badgeOf = (label) => M.eval(`(() => { const r = [...document.querySelectorAll('[data-account]')].find((r) => r.querySelector('[data-testid=account-name]')?.innerText === ${JSON.stringify(label)}); return r ? (r.querySelector('[data-testid=route-badge]')?.innerText ?? '') : null; })()`);
+  // A CLI that is not on this machine is folded under "Not installed", and its accounts are not in the page until that fold is open.
+  await M.eval(`[...document.querySelectorAll('button')].find((b) => /^Not installed/.test(b.innerText.trim()))?.click()`);
+  const badgeOf = (label) => M.eval(`(() => { const names = [...document.querySelectorAll('[data-testid=account-name]')]; const r = [...document.querySelectorAll('[data-account]')].find((row) => (row.querySelector('[data-testid=account-name]')?.textContent ?? '').includes(${JSON.stringify(label)})); if (r) { r.scrollIntoView({ block: 'center' }); return r.querySelector('[data-testid=route-badge]')?.innerText ?? ''; } return 'MISSING:' + names.map((e) => e.textContent).join('|'); })()`);
   check('route: an unconfirmed Gemini Google sign-in shows "Route not confirmed"', await until('badge', async () => (await badgeOf('Acme Gemini')) === 'Route not confirmed', 8000).catch(() => false), String(await badgeOf('Acme Gemini')));
   check('route: with the licence note there is no such badge, and the API key route is Gemini CLI', (await badgeOf('Acme Licenced')) === '' && gk.kind === 'gemini-api-key');
   // ---- IDX-286: Gemini sharing is a copy rebuilt at start (the documented system-defaults layer is refused by Gemini CLI for user-owned folders)

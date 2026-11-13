@@ -30,6 +30,7 @@ import { Popover } from './Popover';
 import { Radio, RadioGroup } from './Radio';
 import { ResizeHandle } from './ResizeHandle';
 import { Row } from './Row';
+import { DateRange } from './DateRange';
 import { SearchField } from './SearchField';
 import { Segmented } from './Segmented';
 import { Select } from './Select';
@@ -109,6 +110,7 @@ const SCENES: Record<KitName, (variant: string, sz?: string) => ReactElement | n
   VirtualList: () => <VirtualList label="List" items={['a']} rowPx={28} getKey={(i) => i} renderRow={(i) => <span>{i}</span>} />,
   ResizeHandle: (v) => <ResizeHandle orientation={v as 'vertical'} label="Resize" value={5} min={0} max={9} defaultValue={5} direction={1} onChange={noop} />,
   StopConfirm: (v) => <StopConfirm question="Stop?" onConfirm={noop} onCancel={noop} destructive={v === 'destructive'} />,
+  DateRange: () => <DateRange label="Range" from="2026-10-31" to="2026-11-07" triggerLabel="31 Oct – 7 Nov" onChange={noop} />,
 };
 
 afterEach(() => { cleanup(); act(() => { useToasts.setState({ items: [] }); }); });

@@ -46,7 +46,8 @@ try {
   await openProject(M, project.id);
   const chats = {};
   for (const name of ['a', 'b', 'c']) { chats[name] = await host.call('session.create', { projectId: project.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask' }); await sleep(30); }
-  await until('project tab', () => M.eval(`(() => { const t = [...document.querySelectorAll('[role=tab]')].find((x) => /simple/.test(x.textContent)); t?.click(); return !!t; })()`), 15000);
+  // Ticket 1160: one open project has no tab strip. The sidebar checks below read This project.
+  await until('project in front', () => M.eval(`!!document.querySelector('[data-this-project="${project.id}"]')`), 15000);
   await until('chat rows', () => M.eval(`document.querySelectorAll('[data-this-project] [data-chat-row]').length === 3`), 20000);
   const shot = async (tag) => {
     if (!SHOTS) return;
@@ -73,10 +74,15 @@ try {
   const menuItems = () => M.eval(`[...document.querySelectorAll('[role=menu]')].at(-1) ? [...[...document.querySelectorAll('[role=menu]')].at(-1).querySelectorAll(':scope [role=menuitem]')].map((e) => e.innerText.replace(/\\s+/g, ' ').trim()) : []`);
   const clickItem = (re) => M.eval(`(() => { const e = [...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => new RegExp(${JSON.stringify(re)}).test(x.innerText.trim())); e?.click(); return !!e; })()`);
   await rowMenu(chats.b.id);
+  facts.menuTop = await menuItems();
+  check(`2 at most ${SIMPLER.maxMenuRows} rows at the top of the chat menu`, facts.menuTop.length > 0 && facts.menuTop.length <= SIMPLER.maxMenuRows, facts.menuTop);
+  if (!facts.menuTop.some((t) => t.startsWith(PUT_AWAY.copy.menu))) {
+    await clickItem('^More$');
+    await until('Put away under More', async () => (await menuItems()).some((t) => t.startsWith(PUT_AWAY.copy.menu)), 5000);
+  }
   facts.menu = await menuItems();
   check('2 the row menu has Put away and none of Snooze, Done with this, Come back to this, Mark as handled, Snooze Watch alerts, Expect',
     facts.menu.some((t) => t.startsWith(PUT_AWAY.copy.menu)) && !facts.menu.some((t) => /^(Snooze|Done with this|Come back to this|Mark as handled|Expect this)/.test(t)), facts.menu);
-  check(`2 at most ${SIMPLER.maxMenuRows} rows at the top of the chat menu`, facts.menu.length > 0 && facts.menu.length <= SIMPLER.maxMenuRows, facts.menu.length);
   await shot('2-menu');
   await clickItem(`^${PUT_AWAY.copy.menu}`);
   await until('put away choices', async () => (await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].map((e) => e.innerText.trim())`)).includes(PUT_AWAY.copy.untilReply), 5000);
@@ -105,8 +111,10 @@ try {
   // 5. Settings sections (Labs is its own section, ticket 763), General + Chats within the row budget before Advanced.
   await M.eval(`window.__idxTest.actions.openSettings('general')`);
   await until('settings', () => M.eval(`!!document.querySelector('nav[aria-label=Settings]')`), 10000);
-  facts.nav = await M.eval(`[...document.querySelectorAll('nav[aria-label=Settings] button')].map((b) => b.innerText.trim()).filter((t) => t !== 'Back to chats')`);
-  check('5 Settings lists every section, Labs between Data and About', JSON.stringify(facts.nav) === JSON.stringify(SIMPLER.sections.map((g) => g.label)), facts.nav);
+  facts.nav = await M.eval(`[...document.querySelectorAll('nav[aria-label=Settings] button')].map((b) => b.innerText.trim()).filter((t) => t && !/^Back to /.test(t) && t !== 'Advanced')`);
+  const { SETTINGS_NAV } = await import('../../packages/protocol/src/config.ts');
+  facts.settingsChrome = await M.eval(`(() => { const b = document.querySelector('[data-testid=settings-back]'); const name = (b?.getAttribute('aria-label') || '').trim(); return { search: !!document.querySelector('[role=combobox][aria-label="Search settings"], [data-settings-search]'), back: name }; })()`);
+  check('5 Settings lists the ten entries, with search and Back to Inbox', JSON.stringify(facts.nav) === JSON.stringify(SETTINGS_NAV.entries.map((g) => g.label)) && facts.settingsChrome.search && facts.settingsChrome.back === 'Back to Inbox', { nav: facts.nav, ...facts.settingsChrome });
   const visible = () => M.eval(`[...document.querySelectorAll('[data-settings-row]')].filter((r) => !r.closest('[data-advanced-rows]')).length`);
   facts.rowsGeneral = await visible();
   await shot('5-settings-general');
@@ -120,12 +128,10 @@ try {
     await sleep(400);
     return M.eval(`[...document.querySelectorAll('[data-settings-layout] [role=tablist][aria-label] [role=tab]')].map((t) => t.innerText.trim())`);
   };
-  facts.appearanceTabs = await tabLabels('appearance');
-  facts.appearanceShortcut = await M.eval(`!![...document.querySelectorAll('[data-settings-layout] button, [data-settings-layout] [role=tab]')].find((b) => (b.innerText || '').trim() === 'Shortcuts')`);
   facts.dataTabs = await tabLabels('data');
-  check('5 Shortcuts sits under Appearance, not as its own sidebar section', !facts.nav.includes('Shortcuts') && facts.appearanceShortcut === true, { nav: facts.nav, link: facts.appearanceShortcut, tabs: facts.appearanceTabs });
-  facts.archiveRow = await M.eval(`!![...document.querySelectorAll('[data-settings-layout] button')].find((b) => /^Open the Archive$/.test(b.innerText.trim()))`);
-  check('5 Archive is a row on Data, not a tab and not a top-level nav button', facts.archiveRow && !facts.dataTabs.includes('Archive') && !facts.nav.includes('Archive'), { tabs: facts.dataTabs, row: facts.archiveRow });
+  check('5 Keyboard is one of the ten Settings entries', facts.nav.includes('Keyboard') && !facts.nav.includes('Shortcuts'), facts.nav);
+  facts.archiveCopy = await M.eval(`(document.querySelector('[data-settings-layout]')?.innerText ?? '').replace(/\\s+/g, ' ')`);
+  check('5 Archive is not a Settings tab or a top-level entry; Data points at Projects > Archived', !facts.dataTabs.includes('Archive') && !facts.nav.includes('Archive') && /Projects > Archived/.test(facts.archiveCopy), { tabs: facts.dataTabs, copy: facts.archiveCopy.slice(0, 400) });
 
   // 6. No way back. labs.set off does not restore the old controls.
   await M.eval(`window.__idxTest.actions.openSettings('general')`);

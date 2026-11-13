@@ -1,7 +1,0 @@
-{
-  "headline": "Allow all safe: one click allows every waiting request rated Low risk, after you see the list.",
-  "new": [
-    "Allow all safe (N) lists only requests rated Low risk, with a tick for each and the count on the button that confirms; Medium, High, unrated, held, question and plan requests are never included.",
-    "After you confirm, a 5 second Undo line holds the answers; Undo sends nothing, and a request that changed in the meantime is left waiting."
-  ]
-}

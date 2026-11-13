@@ -73,7 +73,7 @@ try {
     await M.eval(`document.querySelector('[data-chat-row="${id}"] button').click()`);
     await sleep(900);
   };
-  const box = `document.querySelector('textarea[aria-label=Message]')`;
+  const box = `[...document.querySelectorAll('textarea[aria-label=Message]')].find((el) => el.getClientRects().length > 0)`;
   const focus = () => M.eval(`${box}.focus()`);
   const val = () => M.eval(`${box}?.value ?? null`);
   const mode = () => M.eval(`document.querySelector('form[aria-label=Composer]')?.getAttribute('data-mode') ?? null`);
@@ -86,7 +86,7 @@ try {
     if ((await mode()) !== 'shell') { await typeIn('!'); }
     await typeIn(cmd);
     await enter();
-    await until(`row of ${cmd}`, async () => (await rowOf(cmd)) !== undefined, 10000);
+    await until(`row of ${cmd}`, async () => (await rowOf(cmd)) !== undefined, 10000).catch(async (e) => { throw new Error(`${e.message} ${JSON.stringify({ mode: await mode(), value: await val(), cmds: (await rows()).map((r) => r.cmd) })}`); });
     if (wait) await until(`${cmd} ended`, async () => (await rowOf(cmd)).status !== 'running', 20000);
     return rowOf(cmd);
   };
@@ -207,8 +207,8 @@ try {
 
   // the Settings switch
   await press(M, ',', { mods: 4, code: 'Comma', vk: 188 });
-  await M.eval(`window.__idxTest.setState({ view: 'settings', settingsSection: 'chats' })`); // Simpler IDX: this row is in Chats
-  const toggle = await until('settings row', async () => { await M.eval(`document.querySelectorAll('[data-advanced-toggle][aria-expanded=false]').forEach((b) => b.click())`); return M.eval(`!!document.querySelector('input[aria-label="Run commands with ! in the message box"]')`); }, 8000).catch(() => false); // Simpler IDX: the row sits under Advanced
+  await M.eval(`window.__idxTest.actions.openSettings('permissions')`);
+  const toggle = await until('settings row', () => M.eval(`!!document.querySelector('input[aria-label="Run commands with ! in the message box"]')`), 8000).catch(() => false);
   if (toggle) await M.eval(`document.querySelector('input[aria-label="Run commands with ! in the message box"]').click()`);
   await sleep(600);
   const off = await host.call('settings.get', {});
@@ -223,6 +223,7 @@ try {
   check('5 with the switch off a ! is just a character', (await mode()) === null && (await val()) === '!', { mode: await mode(), value: await val() });
   await M.eval(`(() => { const t = ${box}; const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set; set.call(t, ''); t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   await press(M, ',', { mods: 4, code: 'Comma', vk: 188 });
+  await M.eval(`window.__idxTest.actions.openSettings('permissions')`);
   await until('settings row again', () => M.eval(`!!document.querySelector('input[aria-label="Run commands with ! in the message box"]')`), 8000);
   await M.eval(`document.querySelector('input[aria-label="Run commands with ! in the message box"]').click()`);
   await until('shell mode saved on', async () => (await host.call('settings.get', {})).shellMode === true, 4000);
@@ -234,42 +235,6 @@ try {
   await focus();
   await typeIn('!');
   check('5 ...a ! enters shell mode again', (await mode()) === 'shell', { mode: await mode(), value: await val(), page: await M.eval(`document.body.innerText.slice(0, 160)`) });
-  await pressNamed(M, 'Escape'); await sleep(150);
-
-  // ---------- 5b. the toolbar of the shell box at every width (IDX-368): the hint never sits on the account chip or the buttons ----------
-  const toolbarBoxes = () => M.eval(`(() => {
-    const tb = document.querySelector('form[aria-label=Composer] [role=group][aria-label="Message options"]');
-    if (!tb) return null;
-    const r = (el, name) => { const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0 ? { name, l: b.left, r: b.right, t: b.top, b: b.bottom } : null; };
-    const parts = [
-      ...[...tb.querySelectorAll('[data-pickers] > *')].map((el, i) => r(el, 'picker' + i + ':' + (el.getAttribute('data-picker') ?? ''))),
-      ...[...tb.querySelectorAll('[data-actions] > *')].map((el, i) => r(el, 'action' + i + ':' + (el.getAttribute('aria-label') ?? el.tagName))),
-      ...[...tb.querySelectorAll('[data-shell-hint]')].map((el) => r(el, 'hint')),
-    ].filter(Boolean);
-    const box = tb.getBoundingClientRect();
-    return { toolbar: { l: box.left, r: box.right }, parts, hint: !!tb.querySelector('[data-shell-hint]') };
-  })()`);
-  await host.call('account.update', { id: 'personal', label: 'Rahul Soni personal Max account' }).catch(() => undefined);
-  for (const w of ['full', 'auto']) {
-  await M.eval(`window.__idxTest.prefs.getState().update({ chatWidth: ${JSON.stringify(w)} })`); await sleep(300);
-  await typeIn('!');
-  for (const width of [480, 600, 760, 855, 1000, 1440, 2560]) {
-    await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${width},height:900})`);
-    await sleep(700);
-    const tb = await toolbarBoxes();
-    const hits = [];
-    for (let i = 0; i < (tb?.parts.length ?? 0); i++) for (let j = i + 1; j < tb.parts.length; j++) {
-      const a = tb.parts[i]; const b = tb.parts[j];
-      if (a.l < b.r - 1 && b.l < a.r - 1 && a.t < b.b - 1 && b.t < a.b - 1) hits.push(`${a.name} x ${b.name}`);
-    }
-    const outside = (tb?.parts ?? []).filter((p) => p.r > tb.toolbar.r + 1 || p.l < tb.toolbar.l - 1).map((p) => p.name);
-    check(`5b ${w} width, shell toolbar at ${width} px window (toolbar ${Math.round((tb?.toolbar.r ?? 0) - (tb?.toolbar.l ?? 0))} px): nothing overlaps, nothing past the box (hint ${tb?.hint ? 'shown' : 'hidden'}; chip ${tb?.parts.some((p) => p.name.startsWith('action') && p.r - p.l > 60) ? 'yes' : 'no'})`, !!tb && hits.length === 0 && outside.length === 0, { hits, outside, parts: tb?.parts });
-    if (width === 855 || width === 600) await M.shot(join(OUT, `shell-toolbar-${w}-${width}.png`));
-  }
-  await pressNamed(M, 'Escape'); await sleep(150);
-  }
-  await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:960})`);
-  await sleep(500);
   await pressNamed(M, 'Escape'); await sleep(150);
 
   // ---------- 6. relaunch ----------
@@ -304,6 +269,39 @@ try {
   await until('history recalled', async () => (await mode()) === 'shell' && (await val()) !== '' ? true : null, 4000);
   check('6 Up brings back the last command in shell mode (the history includes !commands)', (await mode()) === 'shell' && (await val()) !== '', { mode: await mode(), value: await val() });
   await M.shot(join(OUT, 'shell-final.png'));
+
+  // ---------- 5b. the toolbar of the shell box at every width (IDX-368): the hint never sits on the account chip or the buttons ----------
+  const toolbarBoxes = () => M.eval(`(() => {
+    const tb = document.querySelector('form[aria-label=Composer] [role=group][aria-label="Message options"]');
+    if (!tb) return null;
+    const r = (el, name) => { const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0 ? { name, l: b.left, r: b.right, t: b.top, b: b.bottom } : null; };
+    const parts = [
+      ...[...tb.querySelectorAll('[data-pickers] > *')].map((el, i) => r(el, 'picker' + i + ':' + (el.getAttribute('data-picker') ?? ''))),
+      ...[...tb.querySelectorAll('[data-actions] > *')].map((el, i) => r(el, 'action' + i + ':' + (el.getAttribute('aria-label') ?? el.tagName))),
+      ...[...tb.querySelectorAll('[data-shell-hint]')].map((el) => r(el, 'hint')),
+    ].filter(Boolean);
+    const box = tb.getBoundingClientRect();
+    return { toolbar: { l: box.left, r: box.right }, parts, hint: !!tb.querySelector('[data-shell-hint]') };
+  })()`);
+  await host.call('account.update', { id: 'personal', label: 'Rahul Soni personal Max account' }).catch(() => undefined);
+  for (const w of ['full', 'auto']) {
+  await M.eval(`window.__idxTest.prefs.getState().update({ chatWidth: ${JSON.stringify(w)} })`); await sleep(300);
+  await typeIn('!');
+  for (const width of [480, 600, 760, 855, 1000, 1440, 2560]) {
+    await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${width},height:900})`);
+    await sleep(700);
+    const tb = await toolbarBoxes();
+    const hits = [];
+    for (let i = 0; i < (tb?.parts.length ?? 0); i++) for (let j = i + 1; j < tb.parts.length; j++) {
+      const a = tb.parts[i]; const b = tb.parts[j];
+      if (a.l < b.r - 1 && b.l < a.r - 1 && a.t < b.b - 1 && b.t < a.b - 1) hits.push(`${a.name} x ${b.name}`);
+    }
+    const outside = (tb?.parts ?? []).filter((p) => p.r > tb.toolbar.r + 1 || p.l < tb.toolbar.l - 1).map((p) => p.name);
+    check(`5b ${w} width, shell toolbar at ${width} px window (toolbar ${Math.round((tb?.toolbar.r ?? 0) - (tb?.toolbar.l ?? 0))} px): nothing overlaps, nothing past the box (hint ${tb?.hint ? 'shown' : 'hidden'}; chip ${tb?.parts.some((p) => p.name.startsWith('action') && p.r - p.l > 60) ? 'yes' : 'no'})`, !!tb && hits.length === 0 && outside.length === 0, { hits, outside, parts: tb?.parts });
+    if (width === 855 || width === 600) await M.shot(join(OUT, `shell-toolbar-${w}-${width}.png`));
+  }
+  await pressNamed(M, 'Escape'); await sleep(150);
+  }
 
   const leaked = await run.screenGuard();
   check('nothing reached the real screen', leaked.dialogs.length + leaked.visible.length === 0, leaked);

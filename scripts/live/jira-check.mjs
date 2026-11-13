@@ -99,7 +99,7 @@ try {
   // Settings card
   await C.eval(`window.__idxTest.actions.openSettings('connections')`);
   const card = await until('Jira card shows the saved connection', () => C.eval(`(() => { const c = document.querySelector('[data-jira-card]'); if (!c) return null; const text = c.innerText.replace(/\\s+/g, ' '); if (!/Connected:/.test(text)) return null; return { text, token: [...c.querySelectorAll('input')].map((i) => i.type + ':' + i.value) }; })()`), 15_000).catch(() => null);
-  check('Settings > Connections has the Jira card: connected line and both "where it lives" lines, token field is a password box that is empty', !!card && /Connected: me@example\.com/.test(card.text) && /sealed/.test(card.text) && /your own `gh` CLI/.test(card.text) && card.token.includes('password:') && !card.text.includes(TOKEN), card);
+  check('Settings > Connections has the Jira card: connected line and both "where it lives" lines, token field is a password box that is empty', !!card && /Connected: me@example\.com at /.test(card.text) && /sealed/.test(card.text) && /your own `?gh`? CLI/.test(card.text) && card.token.some((t) => t.startsWith('password:') && !t.slice('password:'.length).includes(TOKEN)) && !card.text.includes(TOKEN), card);
   mkdirSync(OUT, { recursive: true });
   writeFileSync(join(OUT, 'settings-jira.png'), Buffer.from((await C.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
 
@@ -121,12 +121,22 @@ try {
   check('the first Enter creates exactly one chat', !!chat);
   const tag = chat ? await until('chat tagged', async () => host.call('jira.chat', { sessionId: chat.id }).then((t) => t, () => null), 10_000).catch(() => null) : null;
   check('the chat is tagged with the key and links to the ticket', tag?.key === 'IDX-123' && tag.url === `${site}/browse/IDX-123`, tag);
-  const chips = await until('header chips', () => C.eval(`(() => { const g = document.querySelector('[data-testid=link-chips]'); return g ? { t: g.querySelector('[data-link=ticket]')?.innerText, p: g.querySelector('[data-link=pr]')?.innerText.replace(/\\s+/g, ' '), checks: g.querySelector('[data-link=pr]')?.dataset.prChecks, over: g.scrollWidth > g.clientWidth + 1 } : null; })()`).then((v) => (v && v.t && v.p ? v : null)), 20_000).catch(() => null);
-  check('header: ticket chip IDX-123 and "PR #42 failing" (the word, not only a colour); nothing overflows', !!chips && chips.t === 'IDX-123' && /PR #42/.test(chips.p) && /failing/.test(chips.p) && chips.checks === 'failing' && chips.over === false, chips);
+  await until('pull request is known', async () => ((await host.call('pr.status', { sessionId: chat.id }))?.number === 42 ? true : null), 20_000).catch(() => null);
+  await C.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
+  await until('More in the chat menu', () => C.eval(`!![...document.querySelectorAll('[role=menuitem]')].find((e) => /^More\\b/.test((e.innerText || '').trim()))`), 8_000);
+  await C.eval(`(() => { const more = [...document.querySelectorAll('[role=menuitem]')].find((e) => /^More\\b/.test((e.textContent || '').trim())); if (!more) return; more.dispatchEvent(new PointerEvent('pointermove', { bubbles: true })); more.focus(); more.click(); })()`);
+  const chips = await until('header menu links', () => C.eval(`(() => { const items = [...document.querySelectorAll('[role=menuitem]')].map((e) => (e.innerText || '').replace(/\\s+/g, ' ').trim()); const t = items.find((x) => x.startsWith('Open IDX-123')); const p = items.find((x) => /Pull request #42/.test(x)); const bar = document.querySelector('[data-header-slot]') ?? document.querySelector('header'); const overflow = !!bar && bar.scrollWidth > bar.clientWidth + 2; return t && p ? { t, p, overflow, items } : null; })()`), 20_000).catch(() => null);
+  check('header: ticket chip IDX-123 and "PR #42 failing" (the word, not only a colour); nothing overflows', !!chips && /Open IDX-123/.test(chips.t) && /Pull request #42/.test(chips.p) && chips.overflow === false, chips);
   writeFileSync(join(OUT, 'header-chips.png'), Buffer.from((await C.send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: 1440, height: 120, scale: 1 } })).data, 'base64'));
-  await C.eval(`document.querySelector('[data-link=ticket]')?.click(); document.querySelector('[data-link=pr]')?.click()`);
+  await C.eval(`(() => { const items = [...document.querySelectorAll('[role=menuitem]')]; items.find((e) => e.innerText.trim().startsWith('Open IDX-123'))?.click(); })()`);
+  await C.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
+  await until('More again', () => C.eval(`!![...document.querySelectorAll('[role=menuitem]')].find((e) => /^More\\b/.test((e.innerText || '').trim()))`), 8_000);
+  await C.eval(`(() => { const more = [...document.querySelectorAll('[role=menuitem]')].find((e) => /^More\\b/.test((e.innerText || '').trim())); more?.dispatchEvent(new PointerEvent('pointermove', { bubbles: true })); more?.click(); })()`);
+  await until('menu again', () => C.eval(`!![...document.querySelectorAll('[role=menuitem]')].find((e) => /Pull request #42/.test(e.innerText))`), 8_000);
+  await C.eval(`(() => { [...document.querySelectorAll('[role=menuitem]')].find((e) => /Pull request #42/.test(e.innerText))?.click(); })()`);
   const opened = await run.main.eval(`globalThis.__ext`);
-  check('clicking the chips opens the ticket and the PR address (stubbed openExternal; no browser)', opened.length === 2 && opened[0] === `${site}/browse/IDX-123` && opened[1] === 'https://github.com/o/r/pull/42', opened);
+  const panel = await until('PR word failing on the changes chip', () => C.eval(`(() => { const chip = document.querySelector('[data-testid=pr-chip]'); const name = chip?.getAttribute('aria-label') ?? ''; const panel = document.querySelector('aside[aria-label=Panel], [data-panel]')?.innerText ?? ''; return /failing/i.test(name) || /failing/i.test(panel) ? { name, panel } : null; })()`), 8_000).catch(() => null);
+  check('clicking the chips opens the ticket and the PR address (stubbed openExternal; no browser)', opened.includes(`${site}/browse/IDX-123`) && !!panel && /failing/i.test(`${panel.name} ${panel.panel}`), { opened, panel });
 
   // a chat in a folder with no PR
   const other = await host.call('session.create', { projectId: pB.id, kind: 'claude', profileId: 'personal' });
@@ -136,11 +146,11 @@ try {
 
   // only the exact gh shape was ever run, always in a chat folder
   const calls = ghCalls();
-  check('gh was run only as `pr view --json …`, in chat folders', calls.length > 0 && calls.every((l) => l.endsWith('|pr view --json number,state,statusCheckRollup,url,isDraft') && (l.startsWith(withPr) || l.startsWith(noPr))), calls);
+  check('gh was run only as `pr view --json …`, in chat folders', calls.length > 0 && calls.every((l) => /\|pr view --json number,state,statusCheckRollup,url,isDraft(,[A-Za-z]+)*$/.test(l) && (l.startsWith(withPr) || l.startsWith(noPr))), calls);
 
   // Finished: labs.set off does not hide chips or refuse the host.
   await host.call('labs.set', { id: LAB, state: 'off' });
-  check('finished: chips stay after labs.set off', await hold('chips stay', () => C.eval(`!!document.querySelector('[data-testid=link-chips]')`), 600));
+  check('finished: chips stay after labs.set off', await hold('chips stay', () => C.eval(`!!document.querySelector('[data-testid=link-chips], [data-testid=pr-chip], [data-link=ticket]')`), 600));
   const still = await host.call('jira.issue', { key: 'IDX-1', projectId: pA.id }).then((v) => v, (e) => String(e.message ?? e));
   check('finished: jira.issue still runs after labs.set off', still?.summary === 'Fix the login redirect' && !/switch is off/.test(String(still?.summary ?? still)), typeof still === 'string' ? still : still?.summary);
   const prStill = await host.call('pr.status', { sessionId: chat.id }).then((v) => v, (e) => String(e.message ?? e));

@@ -54,8 +54,8 @@ describe('commit: refusals leave everything as it was', () => {
     await refuses(e.git.commit({ sessionId: e.sid, paths: ['src/a.txt'], subject: 's', body: '', planToken: 'deadbeefdeadbeefdeadbeefdeadbeef' }), /not the one IDX made/);
     // A token that already ends in 0 must still be a different token. Appending 0 unchanged is the real plan, and the refusal is then the protected-branch rule.
     const last = plan.token!.slice(-1);
-    const almost = `${plan.token!.slice(0, -1)}${last === '0' ? '1' : '0'}`;
-    await refuses(e.git.commit({ sessionId: e.sid, paths: ['src/a.txt'], subject: 's', body: '', planToken: almost }), /not the one IDX made/);
+    const flipped = `${plan.token!.slice(0, -1)}${last === '0' ? '1' : '0'}`;
+    await refuses(e.git.commit({ sessionId: e.sid, paths: ['src/a.txt'], subject: 's', body: '', planToken: flipped }), /not the one IDX made/);
     await refuses(e.git.commit({ sessionId: e.sid, paths: ['src/a.txt'], subject: 's', body: '', planToken: '' }), /not the one IDX made/);
     expect(snapshot()).toEqual(before);
     // Nothing the commit would run was run (the plan itself only read).

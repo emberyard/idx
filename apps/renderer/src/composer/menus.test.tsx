@@ -87,7 +87,8 @@ describe('composer menus', () => {
     // ticket 76: the provider label, Auto first and explained. ticket 710: then Latest (each family's newest), the older Fam A one level down.
     const menu = screen.getByRole('menu', { name: 'Model' });
     expect(menu).toHaveTextContent(/Claude/);
-    expect(screen.getByRole('searchbox', { name: MODEL_MENU.copy.searchLabel })).toBeInTheDocument();
+    // Four models: search stays off until there are more than eight. The label is still the accessible name on the long list.
+    expect(screen.queryByRole('searchbox', { name: MODEL_MENU.copy.searchLabel })).toBeNull();
     expect(screen.getByRole('menuitemcheckbox', { name: 'Default model', description: /Claude Code picks \(now Fam A 5\.5\)/ })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getAllByRole('menuitemcheckbox').map((e) => e.textContent)).toEqual([
       'Default modelClaude Code picks (now Fam A 5.5)', 'Fam A 5.5fam-a', 'Fam B 4.6fam-b-4-6', 'Fam A 5.1fam-a-5-1',

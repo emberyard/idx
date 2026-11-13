@@ -27,6 +27,10 @@ it('shows a named clear button only with text, and clearing puts focus back in t
   expect(screen.getByRole('searchbox')).toHaveFocus();
   expect(screen.queryByRole('button', { name: 'Clear' })).toBeNull();
 });
+it('the search box fills the field so the hit target is the control, not the text line', () => {
+  render(<SearchField label="Find" value="" onValueChange={() => {}} size="sm" />);
+  expect(screen.getByRole('searchbox', { name: 'Find' }).className).toMatch(/\bh-full\b/);
+});
 it('draws the ring on its frame, and a loader while it searches', () => {
   const { container } = render(<SearchField label="Find" value="" onValueChange={() => {}} loading />);
   expect(container.querySelector('[data-kit="search-field"]')!.className).toMatch(/\bfocus-ring-within\b/);

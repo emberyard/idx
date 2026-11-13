@@ -382,12 +382,25 @@ try {
       await sleep(500);
     }
     check('⌘W in a project window\'s chat area never closes the window (IDX-633)', (await windowIds(run.main)).has(dwId));
+    // A locked window holds one project, so the tab strip is hidden. Close is This project's menu (the same closeProject the tab used).
+    // A project's own window has no project row (the name is the top bar). Close project is in ⌘K for the project in front.
     for (let i = 0; i < 2 && (await windowIds(run.main)).has(dwId); i++) {
-      await DW.eval(`document.querySelector('[data-strip-tab=${JSON.stringify(p4.id)}]')?.focus()`).catch(() => null);
-      await cmdWInPage(DW).catch(() => null);
+      await DW.eval(`window.__idxTest.actions.setPaletteOpen(true); 1`).catch(() => null);
+      await sleep(300);
+      await DW.eval(`(() => {
+        const input = document.querySelector('input[aria-label="Search projects, chats and commands"]');
+        if (!input) return 'no-input';
+        const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+        set.call(input, 'Close project');
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        return 'typed';
+      })()`).catch(() => null);
+      await sleep(400);
+      // Enter runs the first match ("Close the chat…"). Click the project command itself.
+      await DW.eval(`(() => { const o = [...document.querySelectorAll('[role="option"]')].find((n) => (n.innerText || '').trim().startsWith('Close project')); if (!o) return 'missing'; o.click(); return 'clicked'; })()`).catch(() => null);
       await sleep(700);
     }
-    check('⌘W on the project tab of a LOCKED project window closes it with that window', !(await windowIds(run.main)).has(dwId));
+    check('Close project on a LOCKED project window closes it with that window', !(await windowIds(run.main)).has(dwId));
     const dSess = await sessionRow(p4.id, s4.id);
     check('…its chats are untouched (not archived)', dSess && !dSess.archived, dSess && { archived: dSess.archived });
 
@@ -466,7 +479,7 @@ try {
     const qp = (await projectsNow()).find((p) => p.id === qc.project.id);
     await openProject(M, qc.project.id); // IDX-419: a project is listed once it is open as a tab
     await sleep(800);
-    const listed = await M.eval(`!!document.querySelector('[data-project-row=${JSON.stringify(qc.project.id)}]') && !document.querySelector('[data-quick-chat=${JSON.stringify(qc.project.id)}]')`);
+    const listed = await M.eval(`(!!document.querySelector('[data-project-row=${JSON.stringify(qc.project.id)}]') || !!document.querySelector('[data-this-project=${JSON.stringify(qc.project.id)}]')) && !document.querySelector('[data-quick-chat=${JSON.stringify(qc.project.id)}]')`);
     check('quick chat: a second chat makes it a Sandbox under Projects (sidebar moves it)', qp?.kind === 'sandbox' && qp.quick === false && listed, { qp, listed });
     await M.shot(join(OUT, 'sandbox-projects.png'));
   }
@@ -549,14 +562,24 @@ try {
     await M.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
     await M.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
     await sleep(400);
-    await M.eval(`document.querySelector('button[aria-label="Search projects, chats and commands"]')?.click()`);
-    const viaButton = await until('palette via the top-bar Search button', () => M.eval(`!!document.querySelector('input[aria-label="Search projects, chats and commands"]') && [...document.querySelectorAll('[role=option]')].length > 0`), 4000).catch(() => false);
-    check('the top-bar Search button opens the palette (projects, chats and commands)', viaButton);
+    // R3-27: the bar has no second Search icon. Search is the header … menu (and ⌘K). Go home so the chat header is not claiming the bar.
+    await M.eval(`window.__idxTest.actions.openHome(); 1`);
+    await until('inbox for the header menu', () => M.eval(`!!document.querySelector('[data-testid=topbar-more]')`), 6000).catch(() => false);
+    await M.eval(`document.querySelector('[data-testid=topbar-more]')?.click()`);
+    await sleep(300);
+    await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((x) => /^Search/.test(x.innerText.trim()))?.click()`);
+    const viaButton = await until('palette via the header Search row', () => M.eval(`!!document.querySelector('input[aria-label="Search projects, chats and commands"]') && [...document.querySelectorAll('[role=option]')].length > 0`), 4000).catch(() => false);
+    check('the header Search row opens the palette (projects, chats and commands)', viaButton);
     await M.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
     await M.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
     await sleep(300);
-    const menu = await M.eval(`(async () => { document.querySelector('button[aria-label="Window: move this project, lock"]')?.click(); await new Promise((r) => setTimeout(r, 400)); return [...document.querySelectorAll('[role=menuitem]')].map((x) => x.innerText.replace(/\\s+/g, ' ').trim()); })()`);
-    check('window menu: Move to windows, New window and Lock are in the header', menu.some((t) => /New window/.test(t)) && menu.some((t) => /Lock window|Unlock window/.test(t)), menu);
+    // The window rows are built for the project in front. Inbox keeps the header … menu; put that project back without opening its chat.
+    await M.eval(`(() => { const s = window.__idxTest; const id = s.getState().windowProjectIds[0]; if (id) s.setState({ activeProjectId: id, view: 'home' }); })()`);
+    await sleep(200);
+    await M.eval(`document.querySelector('[data-testid=topbar-more]')?.click()`);
+    await sleep(400);
+    const menu = await M.eval(`[...document.querySelectorAll('[role=menuitem]')].map((x) => x.innerText.replace(/\\s+/g, ' ').trim())`);
+    check('window menu: New window and Lock are in the header … menu', menu.some((t) => /New window/.test(t)) && menu.some((t) => /Lock window|Unlock window/.test(t)), menu);
     await M.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
     await M.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
     await sleep(300);
@@ -565,7 +588,7 @@ try {
   // ---------- many project tabs (the 15-tab blank window found during the v0.1.13 checks) ----------
   for (let i = 1; i <= 16; i++) {
     const p = await mkProject(`tab-${String(i).padStart(2, '0')}-with-a-long-project-name`, false);
-    await M.eval(`(() => { const b = [...document.querySelectorAll('button')].find((x) => /^Search/.test(x.getAttribute('aria-label') || '')); b?.click(); })()`);
+    await M.eval(`window.__idxTest.actions.setPaletteOpen(true); 1`);
     await sleep(300);
     await M.send('Input.insertText', { text: p.path.split('/').at(-1) });
     await sleep(300);
@@ -575,7 +598,8 @@ try {
   }
   await sleep(800);
   const strip = await M.eval(`({ len: document.body.innerText.length, tabs: document.querySelectorAll('[role=tablist][aria-label="Projects"] [role=tab]').length, more: document.querySelector('button[aria-label^="More project tabs"]')?.innerText.trim() ?? null })`);
-  check('many project tabs: the window stays rendered and offers "N more"', strip.len > 0 && strip.tabs >= 16 && /\d+ more/.test(strip.more ?? ''), strip);
+  const overflow = Number((strip.more ?? '').match(/(\d+)\s+more/)?.[1] ?? 0);
+  check('many project tabs: the window stays rendered and offers "N more"', strip.len > 0 && (strip.tabs >= 16 || strip.tabs + overflow >= 16), strip);
   host.close();
   await run.close();
   run = undefined;

@@ -102,7 +102,7 @@ try {
   };
 
   step('control');
-  await until('good page settled', async () => (await panel()) === null && (await tag()) === 'localhost' && (await attached()).length === 1 ? true : null, 8000);
+  await until('good page settled', async () => (await panel()) === null && (await tag()) === 'localhost' && (await attached()).length === 1 ? true : null, WAIT);
   check('0 control: a good page shows no explanation, is tagged localhost, and its native view is attached', (await panel()) === null && (await tag()) === 'localhost' && (await attached()).length === 1, { err: await errOf(), tag: await tag() });
 
   step('typed path');

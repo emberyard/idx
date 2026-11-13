@@ -19,7 +19,7 @@
 import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, clickButton, clickClaudeTerminalStart, clickProjectNewChat, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, clickButton, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-termattn-'));
 mkdirSync(OUT, { recursive: true });
@@ -44,7 +44,8 @@ const surfaces = (chatId, projectId) => M.eval(`(() => {
   const g = (el) => [...(el ? el.querySelectorAll('[data-glyph]') : [])].map((x) => x.getAttribute('data-glyph'));
   const rail = document.querySelector('[data-sidebar-section=needs-you]');
   return {
-    row: g(document.querySelector('[data-chat-row="${chatId}"]')),
+    row: g(document.querySelector('[data-needs-row="${chatId}"]') || document.querySelector('[data-chat-row="${chatId}"]')),
+    inbox: document.querySelector('[data-testid=needs-you-count]')?.getAttribute('data-count') ?? null,
     // The sidebar no longer repeats a Needs you inbox (the Board is that list). The chat's own row is the list that stays on screen.
     rail: rail ? [...rail.querySelectorAll('[data-glyph]')].length : (document.querySelector('[data-chat-row="${chatId}"] [data-glyph="approval"], [data-chat-row="${chatId}"] [data-glyph="error"], [data-chat-row="${chatId}"] [data-glyph="input"], [data-chat-row="${chatId}"] [data-glyph="answer"]') ? 1 : 0),
     tab: g(document.querySelector('[data-strip-tab="${projectId}"]')),
@@ -57,7 +58,6 @@ const open = async (id) => {
   await M.eval(`document.querySelector('[data-chat-row="${id}"] button').click()`);
   await sleep(900);
 };
-const newChatIn = (id) => clickProjectNewChat(M, id);
 const claudeChats = async () => (await host.call('session.list', { includeArchived: true })).filter((s) => s.kind === 'claude');
 
 try {
@@ -76,17 +76,16 @@ try {
   await run.main.eval(`__idxWindows.adopt(${JSON.stringify(win)}, ${JSON.stringify(alpha.id)})`);
   await until('alpha in sidebar', async () => (await clickButton(M, '^Expand alpha$')) || M.eval(`!!document.querySelector('[data-new-chat-in="${alpha.id}"]')`), 10000);
   await sleep(500);
-  await until('new chat', () => newChatIn(alpha.id), 8000);
-  await until('draft', () => M.eval(`!!document.querySelector('textarea[aria-label=Message]')`), 8000);
-  log('screen:', await M.eval(`document.body.innerText.slice(0, 700).replace(/\\s+/g, ' ')`));
-  check('start A in the Claude terminal', await until('terminal offer', () => clickClaudeTerminalStart(M), 8000).catch(() => false));
-  log('after click:', await M.eval(`document.body.innerText.slice(0, 500).replace(/\\s+/g, ' ')`), JSON.stringify(await claudeChats()).slice(0,300));
-  await until('terminal A', () => M.eval(`!!document.querySelector('[data-testid=chat-terminal]')`), 15000);
-  await sleep(500);
-  await newChatIn(alpha.id);
-  // IDX-423: the project now remembers Terminal, so New chat opens the Start card; Start creates the session.
-  await until('Start card', () => M.eval(`(() => { const b = document.querySelector('[data-testid=terminal-draft-start]'); if (b) b.click(); return !!b; })()`), 8000);
-  await until('terminal B', async () => (await claudeChats()).length === 2 && (await M.eval(`!!document.querySelector('[data-testid=chat-terminal]')`)), 15000);
+  // File ▸ New Chat in Terminal opens the Start card. Start is the press that creates the Claude terminal chat.
+  const newTerminalChat = async (name) => {
+    const opened = await run.main.eval(`(() => { const { Menu } = process.mainModule.require('electron'); const walk = (items) => { for (const i of items) { if (i.label === 'New Chat in Terminal') return i; if (i.submenu) { const r = walk(i.submenu.items); if (r) return r; } } }; const it = walk(Menu.getApplicationMenu().items); if (!it) return false; it.click(); return it.accelerator; })()`);
+    check(`File ▸ New Chat in Terminal (⌥⌘T) opens the Start card for ${name}`, opened === 'Alt+Cmd+T' || opened === 'Cmd+Alt+T');
+    const started = await until(`${name} start card`, () => M.eval(`(() => { const b = document.querySelector('[data-testid=terminal-draft-start]'); if (!b) return null; b.click(); return true; })()`), 8000).catch(() => false);
+    check(`Start creates the Claude terminal for ${name}`, !!started);
+    await until(`terminal ${name}`, () => M.eval(`!!document.querySelector('[data-testid=chat-terminal]')`), 15000);
+  };
+  await newTerminalChat('A');
+  await newTerminalChat('B');
   const chats = await claudeChats();
   const [A, B] = chats.sort((x, y) => x.createdAt - y.createdAt);
   const tidOf = async (s) => (await until('terminal id', async () => (await hostSession(s.id))?.handoff?.terminalId, 15000));
@@ -109,11 +108,11 @@ try {
   check('1 working: the row shows Working', s.row.includes('running'), s);
   fire(tA, { hook_event_name: 'Stop' });
   await until('A done', async () => (await status(A)) === 'done', 8000);
-  await until('unread row', async () => (await S(A)).row.includes('unread') ? true : null, 4000).catch(() => {});
+  await until('unread row', async () => (await S(A)).row.includes('done') ? true : null, 4000).catch(() => {});
   s = await S(A);
   const a1 = await attention();
   check('1 finished: host status done + a done attention item', a1.some((a) => a.sessionId === A.id && a.kind === 'done'), a1);
-  check('1 finished: the row shows Finished (unread)', s.row.includes('unread'), s);
+  check('1 finished: the row shows Finished (the new-reply mark)', s.row.includes('done'), s);
   // IDX-636: a finished reply is quiet everywhere but its own row: no notification (opt-in only), no badge, no count in the title.
   // IDX-652: the project tab carries only the new-reply dot ('unread'); never a Finished / needs-you glyph for a finished chat.
   check('1 finished: the project tab carries only the new-reply dot (no Finished glyph)', s.tab.length === 1 && s.tab[0] === 'unread', s);
@@ -123,9 +122,9 @@ try {
   check('1 finished: no dock badge, no bounce', (dk.badge.at(-1) ?? '') === '' && dk.bounce.length === d0.bounce.length, dk);
   check('1 finished: window title carries no count', !/^\(\d+\)/.test(s.title), s.title);
   await open(A.id);
-  await until('unread cleared', async () => (await S(A)).row.includes('unread') ? null : true, 4000).catch(() => {});
+  await until('unread cleared', async () => (await S(A)).row.includes('done') ? null : true, 4000).catch(() => {});
   s = await S(A);
-  check('1 opening the chat clears the unread (row no longer Finished)', !s.row.includes('unread'), s);
+  check('1 opening the chat clears the unread (row no longer Finished)', !s.row.includes('done'), s);
   check('1 the badge stays empty', ((await dock()).badge.at(-1) ?? '') === '', (await dock()).badge);
   await open(B.id);
 
@@ -144,7 +143,8 @@ try {
   check('2 prompt: row shows the diamond', s.row.includes('approval'), s);
   check('2 prompt: Needs you rail lists it', s.rail === 1, s);
   check('2 prompt: the rail does not call a terminal chat Stopped', !(await M.eval(`(document.querySelector('[data-sidebar-section=needs-you]') ?? document.querySelector('[data-chat-row="${A.id}"]'))?.innerText ?? ''`)).includes('Stopped'));
-  check('2 prompt: project tab shows the quiet Needs you count', s.tab.includes('needs-you-count'), s);
+  // The sidebar is open, so the Needs you group is the list (the header count is only while the sidebar is hidden). The window title carries the count. The project tab does not (IDX-1183).
+  check('2 prompt: the window title counts the one chat waiting, and the project tab does not repeat it', s.rail === 1 && !s.tab.includes('needs-you-count') && /^\(1\)/.test(s.title), s);
   nn = await notes();
   check('2 prompt: one notification (not swallowed by the earlier Finished one)', nn.length - n1 === 1, nn.slice(n1));
   check('2 prompt: one Dock bounce', (await dock()).bounce.length - d0.bounce.length === 1, (await dock()).bounce);
@@ -194,7 +194,7 @@ try {
   s = await S(B);
   check('5 looking at B: no notification', (await notes()).length === n5, (await notes()).slice(n5));
   check('5 looking at B: no bounce', (await dock()).bounce.length === b5);
-  check('5 looking at B: no unread left behind', !s.row.includes('unread'), s);
+  check('5 looking at B: no unread left behind', !s.row.includes('done') && !s.row.includes('unread'), s);
   await run.main.eval(`__idxWindows.focusAs(null)`); // the window loses focus
   fire(tB, { hook_event_name: 'UserPromptSubmit' });
   await until('B working 5b', async () => (await status(B)) === 'working', 8000);

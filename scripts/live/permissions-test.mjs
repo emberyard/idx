@@ -39,8 +39,15 @@ try {
   host0.close();
   // First-run setup is finished (always on). labs.set cannot hide it; skip the card, then the permissions walk is the dialog.
   await until('first-run or permissions', () => C.eval(`!!document.querySelector('[data-first-run], [data-perm-intro]')`), 20000).catch(() => false);
-  await C.eval(`[...document.querySelectorAll('[data-first-run] button')].find((b) => /^Skip for now$/.test(b.innerText.trim()))?.click()`);
+  await C.eval(`[...document.querySelectorAll('[data-first-run] button')].find((b) => /^Skip for now$/.test((b.getAttribute('aria-label') || b.innerText || '').trim()))?.click()`);
   await sleep(400);
+  // The offer waits until a first chat exists (it must not cover an empty composer). A scratch chat is enough; nothing is sent.
+  const hostChat = await hostRpc(DIR);
+  const chatPath = join(DIR, 'projects', 'perm');
+  mkdirSync(chatPath, { recursive: true });
+  const permProject = await hostChat.call('project.create', { path: chatPath });
+  await hostChat.call('session.create', { projectId: permProject.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask' });
+  hostChat.close();
   const click = (sel, re) => C.eval(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(sel)})].find((e) => new RegExp(${JSON.stringify(re)}).test((e.getAttribute('aria-label') || e.innerText || '').trim())); if (e) e.click(); return !!e; })()`);
   const has = (sel) => C.eval(`!!document.querySelector(${JSON.stringify(sel)})`);
   const txt = (sel) => C.eval(`(document.querySelector(${JSON.stringify(sel)})?.innerText ?? '').replace(/\\s+/g, ' ').trim()`);
@@ -76,7 +83,8 @@ try {
   // 3. Settings > Trust & permissions > Mac permissions
   await C.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ',', metaKey: true, bubbles: true }))`);
   await sleep(600);
-  await click('nav button', '^Trust');
+  await click('nav button', '^Advanced');
+  await click('nav button', '^Diagnostics');
   await until('center', () => has('[data-perm-center]'), 8000);
   const groups = await C.eval(`[...document.querySelectorAll('[data-perm-group]')].map((e) => e.getAttribute('data-perm-group'))`);
   check('three groups in order: Recommended, Optional, IDX never asks for', JSON.stringify(groups) === JSON.stringify(['recommended', 'optional', 'never']), groups);
@@ -90,7 +98,8 @@ try {
   await until('pane', () => calls().length === before + 2, 5000);
   check('Open System Settings on a row records the fixed pane URL only', calls().at(-1).call === 'openPane' && /Privacy_AllFiles/.test(calls().at(-1).url));
 
-  // 4. Automation guard
+  // 4. Automation guard (Trust ▸ Agents on this Mac; the Mac permissions groups stay on Diagnostics)
+  await click('nav button', '^Trust');
   const guard = `document.querySelector('[data-automation-guard] input')`;
   await until('guard ready', () => C.eval(`!!${guard} && !${guard}.disabled`), 6000);
   check('Automation guard is OFF for a new install', !(await C.eval(`${guard}.checked`)));

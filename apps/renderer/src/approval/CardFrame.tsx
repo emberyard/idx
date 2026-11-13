@@ -43,23 +43,23 @@ export interface CardFrameProps extends Omit<HTMLAttributes<HTMLElement>, 'class
 }
 
 /**
- * The card (the kit's `Card`). ticket 1183: no rail, no tinted fill and no border change for any tier (red lives in the risk chip only, the High risk chip); in dark the card is a fill step
- * with no border, in light a hairline (the kit's Card draws both). `data-accent` stays as a data attribute for tests and scripts.
+ * The card (the kit's `Card`). Change 20: radius xl, card fill, one attn rail the width of the focus ring (the same rail on every tier; red stays in the High risk chip).
+ * In dark the card's other edges stay transparent. `data-accent` stays as a data attribute for tests and scripts.
  */
 export const CardFrame = forwardRef<HTMLElement, CardFrameProps>(function CardFrame({ tier, variant = 'full', enter = false, className, children, ...rest }, ref) {
   return (
-    <Card ref={ref as never} role="group" tabIndex={-1} data-variant={variant} data-risk={tier} data-accent={tier === 'high' ? 'danger' : 'needs'} {...rest}
+    <Card ref={ref as never} role="group" tabIndex={-1} data-variant={variant} data-risk={tier} data-accent={tier === 'high' ? 'danger' : 'needs'} data-attn-edge="" {...rest}
       className={cn('group/perm relative outline-none focus-ring', enter && 'animate-message-in', className)}>
       {children}
     </Card>
   );
 });
 
-/** Head of a card: the title (14/500) on the left, the risk chip on the right. The state word ("Needs you") is gone: the Inbox column and the transcript say it. */
+/** Head of a card: the title (14/600) on the left, the risk chip on the right. The state word ("Needs you") is gone: the Inbox column and the transcript say it. */
 export function FrameHead({ tier, title, hint }: { tier: RiskTier; title: ReactNode; hint?: string | undefined }) {
   return (
     <header className="flex min-h-5 items-start justify-between gap-3">
-      <h3 data-headline className="min-w-0 card-title">{title}</h3>
+      <h3 data-headline className="card-title approval-title min-w-0">{title}</h3>
       <RiskChipView tier={tier} hint={hint} />
     </header>
   );

@@ -1,0 +1,9 @@
+The file cacophony-ik.json is an extract of two handshake vectors
+(Noise_IK_25519_ChaChaPoly_SHA256 and Noise_IKpsk2_25519_ChaChaPoly_SHA256)
+from cacophony's vectors/cacophony.txt.
+
+Source: https://github.com/centromere/cacophony/blob/master/vectors/cacophony.txt
+Fetched 2026-11-11.
+
+cacophony is released under the Unlicense (public domain).
+See https://github.com/centromere/cacophony/blob/master/LICENSE

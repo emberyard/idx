@@ -1,13 +1,13 @@
 import { APPROVALS, NEEDS_YOU, RENDERER, STOPPED_ASK } from '#config';
 import { APPROVAL_CARD, APPROVAL_FLOW, SERIOUS_APPROVAL } from '@idx/protocol/config-approval-card';
 import { heldShellSteps } from '@idx/protocol/bypass-policy';
-import { alwaysLabel, alwaysScope, commandHeadline, describeCommand } from '@idx/protocol/command-steps';
+import { alwaysLabel, alwaysScope, commandHeadline, describeCommand, type CommandStep } from '@idx/protocol/command-steps';
 import { useEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { formatAge } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import type { Permission } from '../host/rpc';
-import { CommandSteps } from '../chat/CommandSteps';
+import { CommandSteps, RiskMark } from '../chat/CommandSteps';
 import { focusCardIfIdle, focusIsIdle, guardKeyboard, refocusCard, useArmed } from '../chat/cardFocus';
 import { HoldAllow } from '../chat/HoldAllow';
 import { useStoppedChat } from '../chat/stoppedAsk';
@@ -58,11 +58,12 @@ export function RiskChip({ permission }: { permission: Permission }) {
 }
 
 /** One short step is a line of mono with a copy icon: no tag chip (the risk chip already says what kind of request this is). */
-function PlainCommand({ text }: { text: string }) {
+function PlainCommand({ text, step }: { text: string; step?: CommandStep }) {
   const [copied, setCopied] = useState(false);
   const copy = async (): Promise<void> => { if (await copyText(text, 'Command')) { setCopied(true); setTimeout(() => setCopied(false), APPROVAL_CARD.copiedMs); } };
   return (
     <div data-command data-steps="1" className="mt-2 flex items-start gap-2">
+      {step ? <RiskMark step={step} /> : null}
       <span className="min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere type-code text-foreground">{text}</span>
       <Tooltip label={copied ? APPROVAL_CARD.copy.copied : APPROVAL_CARD.copy.copyTitle} className="ml-auto">
         <IconButton size="xs" variant="quiet" label={APPROVAL_CARD.copy.copyTitle} data-copy-command className="shrink-0" onClick={() => void copy()}>
@@ -167,7 +168,7 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
   const reasonLine = permission.held
     ? <HeldLine held={permission.held} {...(variant === 'row' ? { className: 'mt-1' } : {})} />
     : reasonText ? <p data-risk-reason={permission.risk?.level} title={riskHint(permission)} className="mt-1 text-sm text-muted-foreground">{reasonText}</p> : null;
-  const askLine = <RowCommand permission={permission} command={command} showAll={showAll} onShowAll={() => setShowAll((v) => !v)} className="mt-0 min-w-0 flex-1" expandable={!!reasonText || !!permission.held} />;
+  const askLine = <RowCommand permission={permission} command={command} showAll={showAll} onShowAll={() => setShowAll((v) => !v)} className="mt-0 min-w-0 w-full" expandable={!!reasonText || !!permission.held} />;
 
   const answerRow = state === 'undo' ? (
         <div data-testid="approval-undo-line" role="status" className={cn('flex min-w-0 items-center justify-end gap-2', compact ? 'shrink-0' : 'mt-3 w-full')}>
@@ -223,10 +224,13 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
       {compact ? (
         <div data-testid="inbox-two-line" className="flex flex-col gap-1">
           {rowLine}
-          <div className="flex min-w-0 items-center gap-2">
+          {/* Command (and Show all) on its own line. The chip and answer buttons sit under it so a long command cannot paint over the risk. */}
+          <div className="flex min-w-0 flex-col gap-1">
             {askLine}
-            <RiskChip permission={permission} />
-            {answerRow}
+            <div className="flex min-w-0 items-center gap-2">
+              <RiskChip permission={permission} />
+              {answerRow}
+            </div>
           </div>
           {showAll ? reasonLine : null}
           {reason ? (
@@ -240,7 +244,7 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
           {variant === 'full' && note ? <p data-note className="mt-1 text-sm text-muted-foreground">{note}</p> : null}
           {reasonLine}
           {state === 'confirm' ? <p data-testid="approval-confirm" role="status" className="mt-3 text-sm font-medium text-foreground">{APPROVAL_FLOW.copy.confirmTitle}</p> : null}
-          {steps && command && plainStep ? <PlainCommand text={steps.steps[0]!.text} />
+          {steps && command && plainStep ? <PlainCommand text={steps.steps[0]!.text} step={steps.steps[0]!} />
             : steps && command ? <CommandSteps command={command} d={steps} held={heldSteps} expanded={unfold} /> : <PermissionBody permission={permission} />}
           {permission.held ? null : bypass && variant === 'full' ? <p data-bypass-note className="mt-2 text-xs text-muted-foreground">{APPROVAL_CARD.copy.bypassNote(agent)}</p> : null}
           {state === 'review' ? <p data-serious-title className="mt-3 text-sm font-medium text-foreground">{SERIOUS_APPROVAL.copy.title}</p> : null}
