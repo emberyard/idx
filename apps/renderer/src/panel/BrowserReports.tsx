@@ -18,7 +18,7 @@ export function useReports(projectId: string): BrowserReport[] {
     let live = true;
     let pushed = false; // a live event is newer than the first fetch
     setReports([]);
-    void preload().browser.reports(projectId).then((r) => { if (live && !pushed) setReports(r); });
+    void preload().browser.reports(projectId).then((r) => { if (live && !pushed) setReports(r); }).catch(() => {});
     const off = preload().browser.onReports(projectId, (r) => { pushed = true; setReports(r); });
     return () => { live = false; off(); };
   }, [projectId]);

@@ -36,64 +36,77 @@ export function useAnnotate(projectId: string, tab: BrowserTab | null, enabled: 
   const tabId = tab?.id ?? null;
   const url = tab?.url ?? '';
   const pageKey = annotationPageKey(url);
+  const pageKeyRef = useRef(pageKey);
+  pageKeyRef.current = pageKey;
   const pickRef = useRef<AnnotatePick | null>(null);
   pickRef.current = pick;
 
   const reload = useCallback(async () => {
-    if (!enabled || !pageKey) { setComments([]); return; }
-    try { setComments(await client.call('annotate.list', { projectId, pageKey })); } catch { /* the list stays as it was */ }
+    const mine = pageKey;
+    if (!enabled || !mine) { setComments([]); return; }
+    try {
+      const rows = await client.call('annotate.list', { projectId, pageKey: mine });
+      if (pageKeyRef.current === mine) setComments(rows);
+    } catch { /* the list stays as it was */ }
   }, [client, enabled, pageKey, projectId]);
   useEffect(() => { void reload(); }, [reload]);
 
   const cancelPick = useCallback(() => {
     setPick(null); setNote('');
-    if (tabId) void api.annotate(tabId, 'resume');
+    if (tabId) void api.annotate(tabId, 'resume').catch(() => {});
   }, [api, tabId]);
 
   // The mode follows the tab and the switch: it is off on another tab and when Labs turns Annotate off, and the page's overlay is removed.
   useEffect(() => {
     if (!on || !tabId || !enabled) return;
     let live = true;
-    void api.annotate(tabId, 'start');
+    void api.annotate(tabId, 'start').catch(() => {});
     const timer = setInterval(() => {
       void api.annotate(tabId, 'take').then((r) => {
         if (!live) return;
-        if (!r.alive) { setPick(null); void api.annotate(tabId, 'start'); return; } // a new document replaced the page's script
+        if (!r.alive) { setPick(null); void api.annotate(tabId, 'start').catch(() => {}); return; } // a new document replaced the page's script
         if (r.esc) { if (pickRef.current) cancelPick(); else setOn(false); return; }
         if (r.pick) setPick(r.pick);
-      });
+      }).catch(() => {});
     }, ANNOTATE.limits.pollMs);
-    return () => { live = false; clearInterval(timer); void api.annotate(tabId, 'stop'); setPick(null); setNote(''); };
+    return () => { live = false; clearInterval(timer); void api.annotate(tabId, 'stop').catch(() => {}); setPick(null); setNote(''); };
   }, [api, on, tabId, enabled, cancelPick]);
   useEffect(() => { if (!enabled || !pageKey) setOn(false); }, [enabled, pageKey]);
 
-  const sendText = (a: { kind: AnnotationKind; note: string; url: string; title: string; target: PickTarget }, shot: string | null) => {
+  const sendText = (a: { kind: AnnotationKind; note: string; url: string; title: string; target: PickTarget }, shot: string | null, quiet = false) => {
     actions.mentionInComposer(formatAnnotation({ ...a, hasScreenshot: !!shot }));
     if (shot) actions.attachToComposer([shot]);
-    else toast({ title: ANNOTATE.copy.shotFailed, tone: 'warning' });
+    else if (!quiet) toast({ title: ANNOTATE.copy.shotFailed, tone: 'warning' });
   };
 
   const submit = async () => {
     if (!pick || !tab || busy) return;
+    const mineKey = pageKey;
+    const mineTab = tab.id;
+    const sent = { kind, note: note.trim(), url: tab.url, title: tab.title, target: pick.target };
+    const view = { ...pick.view, vw: pick.target.viewport.w };
     setBusy(true);
     try {
       if (kind === 'comment') {
-        await client.call('annotate.add', { projectId, url: tab.url, title: tab.title, kind, note: note.trim(), target: pick.target });
+        await client.call('annotate.add', { projectId, url: sent.url, title: sent.title, kind, note: sent.note, target: sent.target });
+        if (pageKeyRef.current !== mineKey) return;
         toast({ title: ANNOTATE.copy.saved, tone: 'success' });
         await reload();
+        if (pageKeyRef.current !== mineKey) return;
         setListOpen(true);
       } else {
-        const shot = await api.annotateShot(tab.id, { ...pick.view, vw: pick.target.viewport.w }).catch(() => null);
-        sendText({ kind, note: note.trim(), url: tab.url, title: tab.title, target: pick.target }, shot);
+        const shot = await api.annotateShot(mineTab, view).catch(() => null);
+        if (pageKeyRef.current !== mineKey) return;
+        sendText(sent, shot);
       }
-      cancelPick();
+      if (pageKeyRef.current === mineKey) cancelPick();
     } catch {
-      toast({ title: kind === 'comment' ? ANNOTATE.copy.saveFailed : ANNOTATE.copy.sentFailed, tone: 'warning' });
+      if (pageKeyRef.current === mineKey) toast({ title: kind === 'comment' ? ANNOTATE.copy.saveFailed : ANNOTATE.copy.sentFailed, tone: 'warning' });
     } finally { setBusy(false); }
   };
 
-  /** Send a saved comment to the chat again (text only: the page may have changed since). */
-  const resend = (c: Annotation) => sendText({ kind: c.kind, note: c.note, url: c.url, title: c.title, target: c.target }, null);
+  /** Send a saved comment to the chat again (text only: the page may have changed since, so there is no new screenshot to fail). */
+  const resend = (c: Annotation) => sendText({ kind: c.kind, note: c.note, url: c.url, title: c.title, target: c.target }, null, true);
   const setResolved = async (c: Annotation, resolved: boolean) => {
     try { await client.call('annotate.resolve', { id: c.id, resolved }); await reload(); } catch { toast({ title: ANNOTATE.copy.saveFailed, tone: 'warning' }); }
   };

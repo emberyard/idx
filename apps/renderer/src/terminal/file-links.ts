@@ -38,11 +38,15 @@ export interface FileLinkDeps {
 
 /** xterm link provider for file paths. Wrapped rows are joined into the logical line the program printed. */
 export function fileLinkProvider(term: Terminal, d: FileLinkDeps): ILinkProvider {
+  // A newer provideLinks invalidates the one still in flight: xterm only wants the latest callback.
+  let seq = 0
   return {
     provideLinks(y, callback) {
+      const mine = ++seq
+      const done = (links: ILink[] | undefined): void => { if (mine === seq) callback(links) }
       const ctx = d.ctx()
       const buf = term.buffer.active
-      if (!ctx) { callback(undefined); return }
+      if (!ctx) { done(undefined); return }
       let top = y - 1
       while (top > 0 && buf.getLine(top)?.isWrapped) top--
       let bottom = y - 1
@@ -50,7 +54,7 @@ export function fileLinkProvider(term: Terminal, d: FileLinkDeps): ILinkProvider
       let text = ''
       for (let r = top; r <= bottom; r++) text += buf.getLine(r)?.translateToString(r === bottom) ?? ''
       const hits = findFilePaths(text)
-      if (hits.length === 0) { callback(undefined); return }
+      if (hits.length === 0) { done(undefined); return }
       const cols = term.cols
       const at = (i: number): { x: number; y: number } => ({ x: (i % cols) + 1, y: top + Math.floor(i / cols) + 1 })
       const range = (h: PathHit): IBufferRange => ({ start: at(h.start), end: at(h.end - 1) })
@@ -73,8 +77,8 @@ export function fileLinkProvider(term: Terminal, d: FileLinkDeps): ILinkProvider
             leave: () => d.hover?.(null),
           })
         }
-        callback(links.length > 0 ? links : undefined)
-      })
+        done(links.length > 0 ? links : undefined)
+      }).catch(() => { done(undefined) })
     },
   }
 }

@@ -117,6 +117,20 @@ describe('FilesView', () => {
     unmount();
     expect(client.calls).toContainEqual({ method: 'files.watch', params: { root: '/work/idx', on: false, owner: expect.any(String) } });
   });
+  it('IDX-1196: unmount before the watch starts does not turn it off until that start finishes', async () => {
+    let release: (v: { fallback: null }) => void = () => {};
+    const client = createFakeHost({
+      'files.tree': () => [],
+      'files.watch': (p) => (p.on ? new Promise((res) => { release = res; }) : { fallback: null }),
+    });
+    const { unmount } = renderWithIdx(<FilesView projectId="p1" />, { client, state });
+    const ons = () => client.calls.filter((c) => c.method === 'files.watch').map((c) => (c.params as { on: boolean }).on);
+    await waitFor(() => expect(ons()).toEqual([true]));
+    unmount();
+    expect(ons()).toEqual([true]);
+    release({ fallback: null });
+    await waitFor(() => expect(ons()).toEqual([true, false]));
+  });
   it('special files (kind other) are listed but not openable', async () => {
     const client = createFakeHost({ 'files.tree': () => [{ name: 'dev.sock', path: 'dev.sock', kind: 'other' as const }] });
     const { user } = renderWithIdx(<FilesView projectId="p1" />, { client, state });

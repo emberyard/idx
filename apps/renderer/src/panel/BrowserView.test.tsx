@@ -256,6 +256,24 @@ describe('BrowserView', () => {
       menu.remove();
     });
 
+    it('IDX-1196: a rejected snapshot still hides the page and does not reject', async () => {
+      const reasons: unknown[] = [];
+      const onRej = (reason: unknown) => { reasons.push(reason); };
+      process.on('unhandledRejection', onRej);
+      vi.mocked(pm().browser.snapshot).mockRejectedValue(new Error('capture'));
+      try {
+        renderWithIdx(<BrowserView projectId="p1" />);
+        act(() => push(state([tab()])));
+        act(() => { fireEvent.pointerDown(document.body); });
+        const menu = floatAt({ x: 900, y: 150, width: 240, height: 300 });
+        await vi.waitFor(() => expect(host().dataset.native).toBe('hidden'));
+        expect(pm().browser.hide).toHaveBeenCalledWith('p1');
+        await new Promise((r) => setTimeout(r, 0));
+        expect(reasons).toEqual([]);
+        menu.remove();
+      } finally { process.off('unhandledRejection', onRej); }
+    });
+
     it('a registered overlay with its own box counts only where that box is (a menu kept inside the app root)', async () => {
       vi.mocked(pm().browser.snapshot).mockResolvedValue(SHOT);
       renderWithIdx(<BrowserView projectId="p1" />);
@@ -604,6 +622,16 @@ describe('ticket 76: many browser tabs', () => {
       b.unmount();
       const c = renderWithIdx(<BrowserView projectId="p2" />, { state: { ...opened, activeProjectId: 'p2' } as never });
       expect(c.store.getState().panelMaximized).toBe(false); // nothing remembered for p2
+    });
+
+    it('IDX-1196: closing a tab that failed to load reopens the address it tried, not the blank bar', async () => {
+      let ui: (e: { projectId: string; tabId: string; action: 'close' }) => void = () => {};
+      vi.mocked(pm().browser.onUi).mockImplementation((cb) => { ui = cb as typeof ui; return () => {}; });
+      const { store } = renderWithIdx(<BrowserView projectId="p1" />, { state: { rightPanel: { open: true, tab: 'browser' }, activeProjectId: 'p1' } });
+      act(() => push(state([tab({ url: '', error: { kind: 'dns', url: 'http://missing.test/page', code: null, detail: '' } })])));
+      act(() => ui({ projectId: 'p1', tabId: 't1', action: 'close' }));
+      await vi.waitFor(() => expect(store.getState().closedTabs.at(-1)).toMatchObject({ kind: 'browser', projectId: 'p1', url: 'http://missing.test/page' }));
+      expect(pm().browser.closeTab).toHaveBeenCalledWith('p1', 't1');
     });
 
     it('a middle click closes a tab and puts it on the reopen stack', () => {

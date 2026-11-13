@@ -177,6 +177,8 @@ interface Entry {
   wasVisible: boolean
   /** ticket 733: a Redraw nudge in flight (PTY one column narrower, waiting to give the width back); sees every stream event. */
   nudge?: ((ev: TerminalStreamEvent) => void) | undefined
+  /** The cap timer for `nudge`. Cleared on dispose and when a real resize ends the nudge. */
+  nudgeTimer?: ReturnType<typeof setTimeout> | undefined
 }
 
 /**
@@ -617,6 +619,7 @@ export class TerminalRegistry {
 
   async #openRemote(e: Entry, p: TerminalOpenParamsInput & { terminalId: string }): Promise<void> {
     await this.#deps.fontsReady()
+    if (this.#entries.get(e.id) !== e) return // disposed while fonts loaded: do not open a terminal that is gone
     this.fitAndSync(e.id) // sizes xterm from the container; PTY sync deferred until open
     const off = this.#deps.transport.onEvent(e.id, (ev) => {
       e.nudge?.(ev)
@@ -626,6 +629,7 @@ export class TerminalRegistry {
     })
     e.cleanup.push(off)
     const res = await this.#deps.transport.open({ ...p, cols: e.term.cols, rows: e.term.rows, ...(e.term.options.scrollback !== undefined ? { scrollbackLines: e.term.options.scrollback } : {}) })
+    if (this.#entries.get(e.id) !== e) return // disposed while open was in flight: do not write or resize a forgotten terminal
     if (res.replay) { e.term.write(res.replay); e.tail = res.replay.slice(-START_OVER.tailChars) }
     e.replayEnd = res.replayEnd
     e.restored = res.restored
@@ -648,6 +652,7 @@ export class TerminalRegistry {
     const narrow = nudge && cols > 2
     const c = narrow ? cols - 1 : cols
     // A size sent here ends a nudge in flight (that size is what the program needs now); a nudge starts its own wait.
+    if (e.nudgeTimer !== undefined) { clearTimeout(e.nudgeTimer); e.nudgeTimer = undefined }
     e.nudge = narrow ? this.#widthBack(e, cols, rows) : undefined
     e.hostSize = { cols: c, rows }
     this.#deps.transport.resize(e.id, c, rows)
@@ -656,9 +661,11 @@ export class TerminalRegistry {
   /** ticket 733: the nudge's wait: the real width goes back after the `resized` echo of the narrow size plus output, an exit, or the cap. */
   #widthBack(e: Entry, cols: number, rows: number): (ev: TerminalStreamEvent) => void {
     let confirmed = false
+    let timer: ReturnType<typeof setTimeout>
     const restore = (): void => {
       if (e.nudge !== watch) return // ended by a real resize or a dispose
       clearTimeout(timer)
+      e.nudgeTimer = undefined
       e.nudge = undefined
       if (this.#entries.get(e.id) === e) this.#syncPtySize(e) // hostSize is the narrow one: sends the real width
     }
@@ -666,7 +673,8 @@ export class TerminalRegistry {
       if (ev.type === 'resized') confirmed = ev.cols === cols - 1 && ev.rows === rows
       else if (ev.type === 'data' ? confirmed : true) restore()
     }
-    const timer = setTimeout(restore, TERMINAL.recovery.nudgeMaxMs)
+    timer = setTimeout(restore, TERMINAL.recovery.nudgeMaxMs)
+    e.nudgeTimer = timer
     return watch
   }
 
@@ -699,11 +707,14 @@ export class TerminalRegistry {
   }
 
   #forget(e: Entry): void {
+    if (e.nudgeTimer !== undefined) clearTimeout(e.nudgeTimer)
+    e.nudgeTimer = undefined
     e.nudge = undefined // its timer then finds nothing to restore
     for (const c of e.cleanup.splice(0)) c()
     e.term.dispose()
     e.root.remove()
     this.#entries.delete(e.id)
+    this.#ctx.delete(e.id)
     if (this.#front === e.id) this.#front = null
   }
 }

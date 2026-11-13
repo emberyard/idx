@@ -143,7 +143,7 @@ export function FileTree({ root, projectId, version, nodes, selected, onSelect, 
   const onKeyDown = (e: KeyboardEvent<HTMLUListElement>) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     const el = tree.current;
-    const cur = (e.target as HTMLElement).closest<HTMLElement>('[role=treeitem]');
+    const cur = (e.target as HTMLElement).closest<HTMLElement>('[role=treeitem], [data-show-more]');
     if (!el || !cur) return;
     const rows = rowsAndMore(el);
     const i = rows.indexOf(cur);

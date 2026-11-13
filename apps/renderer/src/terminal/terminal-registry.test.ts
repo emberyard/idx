@@ -167,6 +167,47 @@ describe('TerminalRegistry', () => {
     transport.emit('t1', { type: 'exit', exitCode: 2 })
     expect(terms[0]?.written.at(-1)).toContain('exited with code 2')
   })
+
+  it('IDX-1196: dispose drops the file-link context', async () => {
+    let ctx: (() => { id: string; projectId: string; cwd: string } | undefined) | undefined
+    const local = new TerminalRegistry({
+      transport,
+      createTerminal: (c) => { ctx = c; const term = new FakeTerm(); const fit = new FakeFit(term); terms.push(term); fits.push(fit); return { term, fit } },
+      loadRenderer: () => ({ release: () => {} }),
+      fontsReady: async () => {},
+    })
+    await local.attach(box(), params)
+    expect(ctx?.()).toMatchObject({ id: 't1', projectId: 'p', cwd: '/proj' })
+    local.dispose('t1')
+    expect(ctx?.()).toBeUndefined()
+  })
+
+  it('IDX-1196: an open that finishes after dispose does not write replay or resize', async () => {
+    let release: () => void = () => {}
+    const gate = new Promise<void>((res) => { release = res })
+    transport.open = (p) => {
+      transport.opens.push(p)
+      return gate.then(() => ({ terminalId: p.terminalId ?? 't1', replay: 'LATE', replayEnd: 4, cols: 9, rows: 3, reattached: false }))
+    }
+    const pending = reg.attach(box(), params)
+    await vi.waitFor(() => expect(transport.opens).toHaveLength(1))
+    reg.dispose('t1')
+    release()
+    await pending
+    expect(terms[0]!.written).not.toContain('LATE')
+    expect(transport.resizes).toEqual([])
+  })
+
+  it('IDX-1196: dispose clears the redraw nudge timer', async () => {
+    await reg.attach(box(), params)
+    vi.useFakeTimers()
+    try {
+      expect(reg.redraw('t1')).toBe(true)
+      expect(vi.getTimerCount()).toBeGreaterThan(0)
+      reg.dispose('t1')
+      expect(vi.getTimerCount()).toBe(0)
+    } finally { vi.useRealTimers() }
+  })
 })
 
 /**

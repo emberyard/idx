@@ -245,7 +245,7 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
   closeActive.current = async () => {
     if (!active || popped) return 'none';
     api.closeTab(projectId, active.id);
-    actions.noteClosed({ kind: 'browser', projectId, url: active.url });
+    actions.noteClosed({ kind: 'browser', projectId, url: active.error?.url ?? active.url });
     return state.tabs.length <= 1 ? 'last' : 'closed';
   };
   useEffect(() => (onlyTab ? undefined : registerPanelCloser('browser', () => closeActive.current())), [onlyTab]);

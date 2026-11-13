@@ -110,6 +110,22 @@ describe('Browser panel Reports list (ticket 658)', () => {
     expect(pm().browser.newTab).toHaveBeenCalledWith('p1');
   });
 
+  it('IDX-1196: a failed reports fetch stays empty and a live push still fills the list', async () => {
+    const reasons: unknown[] = [];
+    const onRej = (reason: unknown) => { reasons.push(reason); };
+    process.on('unhandledRejection', onRej);
+    vi.mocked(pm().browser.reports).mockRejectedValue(new Error('no reports'));
+    try {
+      renderWithIdx(<BrowserView projectId="p1" />);
+      act(() => push(state([{ ...site, active: true }])));
+      expect(await screen.findByRole('radio', { name: 'Reports' })).toBeInTheDocument();
+      await new Promise((r) => setTimeout(r, 0));
+      expect(reasons).toEqual([]);
+      act(() => pushReports(REPORTS));
+      expect(await screen.findByRole('radio', { name: 'Reports 3' })).toBeInTheDocument();
+    } finally { process.off('unhandledRejection', onRej); }
+  });
+
   it('no reports at all: the Reports switch is off and says why', async () => {
     vi.mocked(pm().browser.reports).mockResolvedValue([]);
     renderWithIdx(<BrowserView projectId="p1" />);
