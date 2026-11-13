@@ -38,11 +38,13 @@ await new Promise((resolve) => server.listen(port, '127.0.0.1', resolve));
 mkdirSync(out, { recursive: true });
 
 const index = await fetch(`http://127.0.0.1:${port}/index.json`).then((r) => r.json());
-const stories = Object.values(index.entries).filter((e) => e.type === 'story');
+const only = process.env.LAB_SHOTS_ONLY ?? '';
+const stories = Object.values(index.entries).filter((e) => e.type === 'story' && (only === '' || String(e.id).includes(only)));
 const browser = await chromium.launch({ executablePath: chrome, headless: true });
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 
 let n = 0;
+try {
 for (const story of stories) {
   for (const theme of ['dark', 'light']) {
     const id = story.id;
@@ -66,19 +68,63 @@ for (const story of stories) {
       if (target) await target.focus();
     }
     if (id.startsWith('screens')) {
-      await page.waitForFunction(() => {
-        const scene = document.querySelector('[data-lab-scene]');
-        return scene !== null && !document.body.innerText.includes('Starting');
-      }, null, { timeout: 20_000 });
+      try {
+        await page.waitForFunction(() => {
+          const scene = document.querySelector('[data-lab-scene]');
+          // Boot says "Starting IDX". An update line also says "Starting download", and that page is ready.
+          const booting = document.body.innerText.includes('Starting IDX');
+          return scene !== null && !booting;
+        }, null, { timeout: 30_000 });
+      } catch (err) {
+        const text = await page.locator('body').innerText().catch(() => '');
+        console.error(`lab:shots: ${id} ${theme} stayed on Starting or never mounted\n${text.slice(0, 1200)}`);
+        throw err;
+      }
       await page.waitForTimeout(500);
     }
     if (id.includes('model-menu') || id.includes('usage-popover')) await page.waitForTimeout(800);
+    // Settings is a fixed dialog. A 1440×900 viewport shot hides the rest of the page.
+    // Grow only the dialog and its pane scrollers so the whole page is in the picture.
+    // Row truncation (overflow hidden) is left alone, so a clipped value still shows as clipped.
+    const fullSettings = id.startsWith('screens-settings--') || id === 'screens--settings' || id === 'screens--appearance';
+    if (fullSettings) {
+      await page.waitForTimeout(800);
+      if (id.endsWith('-filled') || id.endsWith('-long')) {
+        await page.waitForFunction(
+          () => document.querySelectorAll('[data-advanced-toggle][aria-expanded="false"]').length === 0,
+          null,
+          { timeout: 8_000 },
+        ).catch(() => {});
+      }
+      const height = await page.evaluate(() => {
+        const dialog = document.querySelector('[data-settings-dialog]');
+        if (!(dialog instanceof HTMLElement)) return 900;
+        dialog.style.height = 'auto';
+        dialog.style.maxHeight = 'none';
+        dialog.style.overflow = 'visible';
+        for (const node of dialog.querySelectorAll('.overflow-y-auto')) {
+          if (!(node instanceof HTMLElement)) continue;
+          node.style.overflow = 'visible';
+          node.style.height = 'auto';
+          node.style.maxHeight = 'none';
+        }
+        const scrim = dialog.parentElement;
+        if (scrim instanceof HTMLElement) scrim.style.alignItems = 'flex-start';
+        const box = dialog.getBoundingClientRect();
+        return Math.ceil(box.height + 64);
+      });
+      if (height > 900) await page.setViewportSize({ width: 1440, height: Math.min(height, 12_000) });
+    }
     const file = join(out, `${id}--${theme}.png`);
     await page.screenshot({ path: file });
+    if (fullSettings) await page.setViewportSize({ width: 1440, height: 900 });
     n += 1;
+    if (n % 20 === 0) console.log(`lab:shots: ${n} so far (${id} ${theme})`);
   }
 }
 
-await browser.close();
-server.close();
 console.log(`lab:shots: ${n} pictures in ${out} (${stories.length} stories)`);
+} finally {
+  await browser.close().catch(() => {});
+  server.close();
+}

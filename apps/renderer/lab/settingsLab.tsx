@@ -1,0 +1,555 @@
+import { CAPTURE_FIXTURE, CLI_BRIDGE, HEALTH, LABS, LESSONS, PHONE_REMOTE, RENDERER, type LabFeature } from '#config';
+import type { LabRow } from '@idx/protocol/schemas';
+import { resolveRules } from '@idx/protocol/working-rules';
+import { useEffect, useState, type ReactNode } from 'react';
+import { App } from '../src/app/App';
+import { installCapturePreload } from '../harness/preloadStub';
+import type { HostClient, HostSettings } from '../src/host/rpc';
+import { preload, setPreloadForTests, type MainDiagnostics, type UpdateStatus } from '../src/host/preload';
+import type { DataPlan } from '@idx/desktop/bridge';
+import { EMPTY_LEARN } from '../src/keys/hintEngine';
+import { useLearn } from '../src/keys/learnStore';
+import { useSettingsSearch } from '../src/settings/searchStore';
+import { foldMemory } from '../src/store/foldMemory';
+import type { IdxStore, SettingsSection } from '../src/store/store';
+import { createIdxStore } from '../src/store/store';
+import { createFakeHost } from '../src/test/fakeHost';
+import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../src/test/fixtures';
+import { DEFAULT_PREFS, usePrefs } from '../src/theme/prefs';
+
+/** One Settings page, in one of the states a picture has to show. */
+export type SettingsLabPage = SettingsSection;
+export type SettingsLabMode = 'empty' | 'filled' | 'error' | 'long' | 'search' | 'search-none';
+
+const LONG_NAME = 'Northwind platform team shared account name that should stay on one line';
+const LONG_HOST = 'northwind-platform-internal-tools.billing.example.com';
+const LONG_EMAIL = 'ada.lovelace.platform-team.notifications@northwind-internal.example.com';
+const LONG_PATH = '/Users/ada/Library/Application Support/IDX/northwind-platform-team/shared/accounts/claude/bin/claude';
+const LONG_RULE = 'Bash(pnpm --dir /Users/ada/Library/Application\\ Support/IDX/northwind-platform-team test:affected)';
+const NONE = 'zzzz-not-a-setting';
+
+/** A query that hits this page's own words. Keyboard uses its filter instead, because Settings search replaces the page. */
+const SEARCH_QUERY: Record<SettingsSection, string> = {
+  general: 'keep awake',
+  notifications: 'email',
+  appearance: 'theme',
+  shortcuts: 'new',
+  profiles: 'claude',
+  connections: 'jira',
+  phone: 'phone',
+  rules: 'rules',
+  permissions: 'bypass',
+  data: 'backup',
+  labs: 'labs',
+  diagnostics: 'health',
+  about: 'version',
+};
+
+const rich = (mode: SettingsLabMode): boolean => mode === 'filled' || mode === 'long';
+
+const fromFeature = (f: LabFeature, state?: LabRow['state']): LabRow => ({
+  id: f.id, name: f.name, what: f.what, writes: f.writes, since: f.since, ships: f.ships,
+  limited: f.limited.kind === 'projects' ? { kind: 'projects' } : { kind: 'cap', unit: f.limited.unit, default: f.limited.default, min: f.limited.min, max: f.limited.max },
+  state: state ?? f.ships, projects: [], cap: null, ...(f.retired ? { retired: true } : {}),
+});
+
+function labsFor(page: SettingsLabPage, mode: SettingsLabMode): { features: LabRow[] } {
+  if (!rich(mode)) return { features: [] };
+  if (page === 'labs') {
+    return {
+      features: LABS.features.map((f, i) => fromFeature(
+        f,
+        f.id === CLI_BRIDGE.labId || (!f.retired && f.id !== CLI_BRIDGE.labId && i < 2) ? 'on' : f.ships,
+      )),
+    };
+  }
+  const on = new Set<string>();
+  if (page === 'connections') on.add(CLI_BRIDGE.labId);
+  if (page === 'diagnostics') on.add(HEALTH.labId);
+  if (page === 'rules') on.add(LESSONS.labId);
+  if (on.size === 0) return { features: [] };
+  return { features: LABS.features.filter((f) => on.has(f.id)).map((f) => fromFeature(f, 'on')) };
+}
+
+function hostSettings(page: SettingsLabPage, mode: SettingsLabMode): HostSettings {
+  if (!rich(mode)) return { sandboxCleanupDays: 0 };
+  const long = mode === 'long';
+  return {
+    sandboxCleanupDays: 14,
+    tidyEmptyChats: true,
+    keepAwake: 'always',
+    notifySound: true,
+    notifyFinished: true,
+    bypassNoticeEmail: long ? LONG_EMAIL : 'ada@example.com',
+    emailDomain: long ? LONG_HOST : 'example.com',
+    emailSenders: {
+      alerts: long ? LONG_EMAIL : 'IDX Alerts <alerts@example.com>',
+      activity: 'IDX Activity <activity@example.com>',
+    },
+    spendAlerts: { dayUsd: 20, monthUsd: 150, chatUsd: 8, atMonthLimit: 'stop' },
+    claudePath: long ? LONG_PATH : '/opt/homebrew/bin/claude',
+    geminiPath: long ? LONG_PATH.replace(/claude$/, 'gemini') : '/opt/homebrew/bin/gemini',
+    grokPath: '/opt/homebrew/bin/grok',
+    cursorPath: '/opt/homebrew/bin/cursor-agent',
+    workingRulesEnabled: true,
+    workingRules: long && page === 'rules' ? { 'parallel-thinking': { text: LONG_RULE } } : { 'parallel-thinking': { on: true } },
+    usageTracking: true,
+  };
+}
+
+const processesEmpty = {
+  processes: [],
+  terminals: { count: 0, rssBytes: 0 },
+  totalRssBytes: 0,
+  idleStopMinutes: 30,
+  maxLive: 4,
+  budget: { automatic: true, pressure: 'normal' as const, totalBytes: 16_000_000_000, availableBytes: 8_000_000_000, perChatBytes: 2_000_000_000, maxBytes: 8_000_000_000 },
+};
+
+const cliMissing = { found: false, tried: [] as string[], signedIn: null as boolean | null };
+const geminiMissing = { found: false, tried: [] as string[], auth: 'none' as const, agyFound: false };
+const grokMissing = { found: false, tried: [] as string[], auth: 'none' as const };
+const cursorMissing = { found: false, tried: [] as string[] };
+const dshMissing = { found: false, tried: [] as string[], keyFound: false, enabled: false };
+
+function foundCli(bin: string, long: boolean) {
+  return {
+    found: true,
+    path: long ? `${LONG_PATH.replace(/claude$/, bin)}` : `/opt/homebrew/bin/${bin}`,
+    tried: [] as string[],
+    source: 'common' as const,
+    version: long ? '1.2.3-northwind-platform-team-internal-build' : '1.2.3',
+    signedIn: true,
+    auth: 'login' as const,
+    agyFound: false,
+    keyFound: true,
+  };
+}
+
+const phoneOff = {
+  enabled: false,
+  lan: false,
+  port: PHONE_REMOTE.defaultPort,
+  listening: 'off' as const,
+  lanUrls: [] as string[],
+  tailscale: { installed: false, running: false, serveCommand: PHONE_REMOTE.tailscale.serveCommand(PHONE_REMOTE.defaultPort) },
+  devices: [] as { id: string; name: string; pairedAt: number; connected: number }[],
+};
+
+function instructions(page: SettingsLabPage, mode: SettingsLabMode, scope: 'user' | 'project') {
+  const show = page === 'rules' && rich(mode);
+  const path = mode === 'long' ? `${LONG_PATH}/CLAUDE.md` : '/Users/ada/.claude/CLAUDE.md';
+  return {
+    scope,
+    projectId: scope === 'project' ? 'p1' : null,
+    source: show ? { path, rel: 'CLAUDE.md', tokens: 420 } : null,
+    problem: null,
+    secrets: [] as string[],
+    rows: show ? [{
+      cli: 'gemini' as const,
+      name: mode === 'long' ? LONG_NAME : 'Gemini',
+      how: 'rule-file' as const,
+      confidence: 'docs' as const,
+      note: 'Loads a rules file',
+      status: 'in-sync' as const,
+      file: path,
+      canApply: false,
+      undoId: null,
+    }] : [],
+  };
+}
+
+function mainDiagnostics(mode: SettingsLabMode): MainDiagnostics {
+  const long = mode === 'long';
+  const filled = rich(mode);
+  return {
+    app: { name: 'IDX', version: long ? '0.1.78-northwind-platform-team-internal' : '0.1.78', flavor: 'dev', packaged: false },
+    runtime: { electron: '44.7.0', chrome: '150.0', node: '24.1.0', v8: '15.0' },
+    os: { platform: 'darwin', release: '25.5.0', arch: 'arm64' },
+    dataDir: long ? LONG_PATH : '~/Library/Application Support/IDX',
+    main: { pid: 10, uptimeMs: 60_000, rssBytes: 200 * 1024 * 1024 },
+    host: {
+      pid: 11,
+      restarts: filled ? 1 : 0,
+      lastDown: filled ? { ts: Date.now() - 3_600_000, reason: 'exit code=null signal=SIGSEGV' } : null,
+    },
+    startupMs: filled ? 730 : 120,
+    disk: { totalBytes: 50 * 1024 * 1024, parts: [{ label: 'Database', bytes: filled ? 40 * 1024 * 1024 : 0 }, { label: 'Logs', bytes: filled ? 10 * 1024 * 1024 : 0 }] },
+    crashDumps: 0,
+    logs: [{ name: 'main.jsonl', bytes: filled ? 2048 : 0 }],
+    errorsThisWeek: filled ? 2 : 0,
+    errors: filled ? [{
+      id: 'e1', ts: Date.now() - 3_600_000, count: 2, version: '0.1.78', component: 'host', kind: 'exit',
+      message: long ? `Background service stopped while reading ${LONG_PATH}` : 'Background service stopped (exit code=null signal=SIGSEGV); restarting',
+      context: { pid: 11 },
+    }] : [],
+  };
+}
+
+function dataPlan(mode: SettingsLabMode): DataPlan {
+  const path = mode === 'long' ? LONG_PATH : '/Users/ada/Library/Application Support/IDX';
+  return {
+    productName: 'IDX',
+    paths: [
+      { path, label: 'Data folder', exists: mode !== 'empty' },
+      { path: '/Users/ada/Library/Preferences/dev.emberyard.idx.plist', label: 'Preferences', exists: mode !== 'empty' },
+    ],
+    keychain: { service: 'IDX Safe Storage', account: 'IDX Key' },
+  };
+}
+
+function updateStatus(mode: SettingsLabMode): UpdateStatus {
+  if (mode === 'error') return { state: 'error', message: 'Could not reach the update server', failedAt: Date.now() };
+  if (mode === 'long') return { state: 'available', version: '0.1.90-northwind-platform-team-internal-preview' };
+  if (mode === 'filled') return { state: 'available', version: '0.1.90' };
+  return { state: 'idle' };
+}
+
+let preloadReady = false;
+
+/** The capture preload answers the wrong shape for the Data plan and Diagnostics. Patch those, and About's update line. */
+function installLabPreload(page: SettingsLabPage, mode: SettingsLabMode): void {
+  if (!preloadReady) {
+    installCapturePreload();
+    preloadReady = true;
+  }
+  const base = preload();
+  const failData = page === 'data' && mode === 'error';
+  const failDiag = page === 'diagnostics' && mode === 'error';
+  setPreloadForTests(new Proxy(base, {
+    get(target, prop, receiver) {
+      if (prop === 'dataPlan') {
+        return () => (failData ? Promise.reject(new Error('Could not read where IDX keeps its data.')) : Promise.resolve(dataPlan(mode)));
+      }
+      if (prop === 'obs') {
+        const obs = Reflect.get(target, prop, receiver) as object;
+        return new Proxy(obs, {
+          get(inner, key, innerReceiver) {
+            if (key === 'diagnostics') {
+              return () => (failDiag ? Promise.reject(new Error('Diagnostics did not answer.')) : Promise.resolve(mainDiagnostics(mode)));
+            }
+            return Reflect.get(inner, key, innerReceiver);
+          },
+        });
+      }
+      if (prop === 'update' && page === 'about') {
+        const update = Reflect.get(target, prop, receiver) as object;
+        return new Proxy(update, {
+          get(inner, key, innerReceiver) {
+            if (key === 'getStatus') return () => Promise.resolve(updateStatus(mode));
+            return Reflect.get(inner, key, innerReceiver);
+          },
+        });
+      }
+      return Reflect.get(target, prop, receiver);
+    },
+  }));
+}
+
+/**
+ * Boot calls `usePrefs.update`, and that merge keeps whatever is already in localStorage for every key it did not
+ * just change. Write the picture's prefs there first, or a filled Appearance page paints the defaults.
+ */
+function applyPrefs(page: SettingsLabPage, mode: SettingsLabMode): void {
+  const long = mode === 'long';
+  const show = rich(mode);
+  const next = {
+    ...DEFAULT_PREFS,
+    firstRunSeen: true,
+    putAwayMigrated: 1,
+    ...(page === 'appearance' && show ? { displaySize: 'comfortable' as const, cliMarkColour: false, chatWidth: 'wide' as const, detailLevel: 'everything' as const } : {}),
+    ...(page === 'general' && show ? { newChatCli: 'claude' as const, chatWidth: 'wide' as const, detailLevel: 'everything' as const } : {}),
+    ...(page === 'general' && long ? { linkSites: { [LONG_HOST]: 'browser' as const } } : {}),
+  };
+  usePrefs.setState(next);
+  try { localStorage.setItem(RENDERER.storage.prefs, JSON.stringify(next)); } catch { /* the in-memory copy still paints */ }
+}
+
+function seedLocal(page: SettingsLabPage, mode: SettingsLabMode): void {
+  try {
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith('idx.folds.')) localStorage.removeItem(key);
+    }
+  } catch { /* the pictures still reset the in-memory folds */ }
+  foldMemory.clear('settings');
+  applyPrefs(page, mode);
+  const muted = page === 'shortcuts' && rich(mode) ? { palette: true as const, 'shortcuts.guide': true as const, 'chat.new': true as const } : {};
+  useLearn.setState({ state: { ...EMPTY_LEARN, muted } });
+  const query = page === 'shortcuts' ? '' : mode === 'search' ? SEARCH_QUERY[page] : mode === 'search-none' ? NONE : '';
+  useSettingsSearch.setState({ query, active: null, chosen: null, picked: false });
+}
+
+function build(page: SettingsLabPage, mode: SettingsLabMode): { host: HostClient; store: IdxStore } {
+  installLabPreload(page, mode);
+  seedLocal(page, mode);
+  const now = Date.now();
+  const long = mode === 'long';
+  const project = makeProject({ id: 'p1', name: long && page === 'connections' ? LONG_NAME : 'Repo', path: long ? LONG_PATH : '/tmp/idx-lab/repo', kind: 'repo', createdAt: now - CAPTURE_FIXTURE.dayMs, lastOpenedAt: now - CAPTURE_FIXTURE.minuteMs });
+  const personal = makeProfile({
+    id: 'personal',
+    label: long && page === 'profiles' ? LONG_NAME : 'Personal',
+    provider: 'claude',
+    kind: 'claude-subscription',
+  });
+  const work = makeProfile({ id: 'work', label: 'Work', provider: 'gemini', kind: 'gemini-google' });
+  const profiles = page === 'profiles' && (mode === 'empty' || mode === 'error') ? [] : page === 'profiles' && rich(mode) ? [personal, work] : [personal];
+  const session = makeSession({
+    id: 's1', projectId: 'p1', profileId: 'personal', title: 'Composer', kind: 'claude',
+    permissionMode: 'accept-edits', status: 'idle',
+    createdAt: now - CAPTURE_FIXTURE.hourMs, updatedAt: now - CAPTURE_FIXTURE.minuteMs, lastEventAt: now - CAPTURE_FIXTURE.minuteMs,
+  });
+  const user = makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('Make the message box flat and keep the time on the row.')], ts: now - CAPTURE_FIXTURE.twoMinMs });
+  const assistant = makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('The time stays on the row.')], ts: now - CAPTURE_FIXTURE.minuteMs });
+  let settings = hostSettings(page, mode);
+  const fail = (here: boolean, message: string) => {
+    if (mode === 'error' && here) throw new Error(message);
+  };
+  const rulesState = () => {
+    fail(page === 'rules', 'Could not read the working rules.');
+    const rules = resolveRules({ enabled: settings.workingRulesEnabled, user: settings.workingRules });
+    return { enabled: settings.workingRulesEnabled !== false, rules, pack: rules.filter((r) => r.on).map((r) => r.text).join('\n') };
+  };
+  const phone = () => {
+    fail(page === 'phone' || page === 'notifications', 'Could not read the phones.');
+    if (!rich(mode) || (page !== 'phone' && page !== 'notifications')) return phoneOff;
+    return {
+      enabled: true,
+      lan: true,
+      port: PHONE_REMOTE.defaultPort,
+      listening: 'lan' as const,
+      lanUrls: [long ? `http://${LONG_HOST}:${PHONE_REMOTE.defaultPort}` : `http://192.168.1.20:${PHONE_REMOTE.defaultPort}`],
+      tailscale: {
+        installed: true, running: true, serving: true, dnsName: long ? LONG_HOST : 'mac.tail1234.ts.net', selfLogin: 'ada@example.com',
+        serveCommand: PHONE_REMOTE.tailscale.serveCommand(PHONE_REMOTE.defaultPort),
+      },
+      devices: [{ id: 'd1', name: long ? LONG_NAME : 'iPhone', pairedAt: now - CAPTURE_FIXTURE.dayMs, lastSeenAt: now - CAPTURE_FIXTURE.minuteMs, lastVia: 'lan' as const, connected: 1 }],
+    };
+  };
+  const db = () => {
+    fail(page === 'data', 'Could not read the backups.');
+    const backup = {
+      name: long ? 'idx-northwind-platform-team-shared-daily-v24.db' : 'idx-20261028T000000000Z-daily-v24.db',
+      bytes: 1_500_000, createdAt: now - 3_600_000, reason: 'daily' as const, schema: 24, usable: true,
+    };
+    return {
+      dir: long ? LONG_PATH : '/Users/ada/Library/Application Support/IDX/backups',
+      keep: 7, keepDefault: 7, keepMin: 1, keepMax: 60, shortenDays: 90, shortenDefault: 90, shortenMin: 30, shortenMax: 365,
+      backups: rich(mode) && page === 'data' ? [backup] : [],
+      asides: 0, dbBytes: rich(mode) ? 3_000_000 : 200_000, maintenance: null,
+    };
+  };
+  const host = createFakeHost({
+    'project.list': () => [project],
+    'profile.list': () => profiles,
+    'account.models': () => ({ models: [{ value: 'claude-opus', displayName: 'Claude Opus', isDefault: true }], source: 'cli' as const }),
+    'account.status': (p) => {
+      fail(page === 'profiles', 'Could not check this account.');
+      const row = profiles.find((x) => x.id === p.id);
+      return { id: p.id, state: row ? 'signed-in' as const : 'unknown' as const, detail: row?.provider === 'gemini' ? 'Google · ada@example.com' : 'Claude Max · ada@example.com', checkedAt: now };
+    },
+    'account.lastStatus': () => {
+      fail(page === 'profiles', 'Could not check the accounts.');
+      return profiles.map((row) => ({ id: row.id, state: 'signed-in' as const, detail: row.label, checkedAt: now }));
+    },
+    'window.list': () => [{
+      id: 'w1', kind: 'project', bounds: { x: 0, y: 0, width: CAPTURE_FIXTURE.width, height: CAPTURE_FIXTURE.height },
+      projectIds: ['p1'], activeProjectId: 'p1',
+      layout: { sidebarOpen: true, activeSessionByProject: { p1: 's1' }, rightPanel: 'closed', windowRole: 'detached' },
+    } as never],
+    'session.list': () => [session],
+    'session.messages': () => ({ messages: [user, assistant], pendingPermissions: [] }),
+    'attention.list': () => [],
+    'settings.get': () => {
+      if (mode === 'error') throw new Error('Settings could not be read.');
+      return settings;
+    },
+    'settings.set': (p) => {
+      settings = { ...settings, ...p };
+      return settings;
+    },
+    'labs.get': () => {
+      if (mode === 'error' && page === 'labs') throw new Error('Labs could not be read.');
+      return labsFor(page, mode);
+    },
+    'rules.get': () => rulesState(),
+    'phone.status': () => phone(),
+    'trust.rules': () => {
+      fail(page === 'permissions', 'Could not read the rules.');
+      if (!rich(mode) || page !== 'permissions') return { rules: [] };
+      return { rules: [{ projectId: 'p1', projectName: 'Repo', rule: long ? LONG_RULE : 'Bash(pnpm test)' }] };
+    },
+    'db.status': () => db(),
+    'worktree.copies': () => ({
+      copies: rich(mode) && page === 'data' ? [{
+        sessionId: 's1', title: long ? LONG_NAME : 'Composer', branch: 'feat/settings', idle: true, bytes: 48_000_000,
+        paths: ['node_modules', 'dist'],
+      }] : [],
+    }),
+    'processes.list': () => {
+      fail(page === 'diagnostics', 'The background service did not answer.');
+      if (!rich(mode) || page !== 'diagnostics') return processesEmpty;
+      return {
+        ...processesEmpty,
+        processes: [{
+          pid: 4242, kind: 'claude' as const, sessionId: 's1', title: long ? LONG_NAME : 'Composer', projectName: 'Repo',
+          rssBytes: 180_000_000, processCount: 3, startedAt: now - 120_000, idleMs: 12_000,
+        }],
+        totalRssBytes: 180_000_000,
+      };
+    },
+    'supervisor.list': () => ({ enabled: true, watching: rich(mode) && page === 'diagnostics' ? 1 : 0, checkedAt: now, chats: [] }),
+    'diagnostics.info': () => {
+      fail(page === 'diagnostics', 'The background service did not answer.');
+      return {
+        hostVersion: '0.1.78', protocol: 1, nodeVersion: '24.1.0', pid: 11, uptimeMs: 60_000,
+        memory: { rssBytes: 80_000_000, heapUsedBytes: 40_000_000 },
+        sessions: { total: 1, live: rich(mode) ? 1 : 0, working: 0 },
+        terminals: 0, sdk: { 'claude-agent-sdk': '1.2.3' }, dbBytes: 3_000_000,
+      };
+    },
+    'metrics.week': () => ({ days: [], timings: {} }),
+    'health.summary': (p) => ({
+      window: p.window, now,
+      groups: rich(mode) && page === 'diagnostics' ? [{
+        level: 'error' as const,
+        message: long ? `Background service stopped while reading ${LONG_PATH}` : 'Background service stopped',
+        count: 2, firstTs: now - 3_600_000, lastTs: now - 60_000, explanation: 'It restarted on its own.',
+      }] : [],
+    }),
+    'claude.check': () => {
+      fail(page === 'profiles' || page === 'diagnostics', 'Could not check Claude Code.');
+      return rich(mode) && (page === 'profiles' || page === 'diagnostics') ? { ...foundCli('claude', long), signedIn: true } : cliMissing;
+    },
+    'gemini.check': () => (rich(mode) && page === 'profiles' ? { ...foundCli('gemini', long), auth: 'google-login' as const, agyFound: true } : geminiMissing),
+    'grok.check': () => (rich(mode) && page === 'profiles' ? { ...foundCli('grok', long), auth: 'login' as const } : grokMissing),
+    'cursor.check': () => (rich(mode) && page === 'profiles' ? foundCli('cursor-agent', long) : cursorMissing),
+    'kimi.check': () => (rich(mode) && page === 'profiles' ? foundCli('kimi', long) : cursorMissing),
+    'opencode.check': () => (rich(mode) && page === 'profiles' ? foundCli('opencode', long) : cursorMissing),
+    'dsh.check': () => (rich(mode) && page === 'profiles' ? { ...foundCli('dsh', long), keyFound: true, enabled: true } : dshMissing),
+    'opencode.providers': () => ({ path: long ? `${LONG_PATH}/opencode.json` : '', providers: [] }),
+    'mcp.status': () => {
+      fail(page === 'connections', 'Could not read the MCP servers.');
+      if (!rich(mode) || page !== 'connections') return { sessionId: 's1', servers: [] };
+      return {
+        sessionId: 's1',
+        servers: [
+          { name: long ? LONG_NAME : 'idx', status: 'connected', toolCount: 4, scope: 'user' },
+          { name: 'jira', status: 'failed', toolCount: 0, error: 'Could not reach the server' },
+        ],
+      };
+    },
+    'mcp.state': () => ({
+      on: rich(mode) && (page === 'connections' || page === 'labs'),
+      readTools: true, writeSettings: false, readChats: false, projectMemory: true, groups: [],
+      command: 'claude mcp add idx -- idx-mcp', tools: [], later: [], allowed: [], changes: [],
+    }),
+    'connections.overview': () => {
+      fail(page === 'connections', 'Could not read connections.');
+      if (!rich(mode) || page !== 'connections') {
+        return {
+          accounts: [], projects: [], clis: [], next: 'Nothing is connected yet.',
+          phone: { paired: 0, names: [], reachable: false, address: 'Not paired', line: 'No phone is paired.' },
+        };
+      }
+      return {
+        accounts: [{ id: 'personal', label: long ? LONG_NAME : 'Personal', cli: 'Claude', signIn: 'Signed in', plan: 'Claude Max', lastCheck: 'Just now' }],
+        projects: [{ id: 'p1', name: long ? LONG_NAME : 'Repo', servers: [{ name: long ? LONG_NAME : 'idx', state: 'Connected' }] }],
+        phone: { paired: 1, names: [long ? LONG_NAME : 'iPhone'], reachable: true, address: long ? LONG_HOST : 'mac.tail1234.ts.net', line: 'Reachable on this network.' },
+        clis: [{ id: 'claude', label: 'Claude Code', version: '2.1.295', hint: 'Signed in' }],
+        next: 'Jira is connected.',
+      };
+    },
+    'jira.status': () => (rich(mode) && page === 'connections'
+      ? { enabled: true, configured: true, site: long ? `https://${LONG_HOST}` : 'https://northwind.atlassian.net', email: long ? LONG_EMAIL : 'ada@example.com', tokenHint: '••••1234' }
+      : { enabled: false, configured: false, site: null, email: null, tokenHint: null }),
+    'instructions.status': (p) => {
+      fail(page === 'rules', 'Could not read shared instructions.');
+      return instructions(page, mode, p.scope);
+    },
+    'lesson.search': () => {
+      fail(page === 'rules', 'Could not read lessons.');
+      return [];
+    },
+    'defaults.get': () => ({ on: false, items: [] }),
+    'found.config': () => ({ roots: long && page === 'rules' ? [LONG_PATH] : [], excludes: [], depth: 3, isDefault: !long }),
+    'shellEnv.status': () => (page === 'diagnostics' ? {
+      source: 'login-shell' as const, shell: '/bin/zsh',
+      path: long ? `${LONG_PATH}:/opt/homebrew/bin:/usr/bin:/bin` : '/opt/homebrew/bin:/usr/bin:/bin',
+      resolvedAt: now, durationMs: 42, timedOut: false, imported: ['PATH'],
+    } : null),
+    'approvals.bypassLog': () => ({ entries: [] }),
+    'usage.status': () => ({ enabled: true, rows: rich(mode) && page === 'data' ? 12 : 0, since: null }),
+    'time.status': () => ({ enabled: true, rows: rich(mode) && page === 'data' ? 5 : 0, since: null, idleLimitMs: 180_000, open: 0 }),
+  });
+  const store = createIdxStore('w1', {
+    connection: 'open',
+    projects: { p1: project },
+    profiles,
+    windowProjectIds: ['p1'],
+    activeProjectId: 'p1',
+    sessions: { s1: session },
+    activeSessionByProject: { p1: 's1' },
+    messages: { s1: [user, assistant] },
+    messagesLoad: { s1: { status: 'ready', error: null } },
+    sidebarOpen: true,
+    view: 'settings',
+    settingsSection: page,
+    settingsReturn: 'chat',
+    draft: { model: 'claude-opus', mode: 'ask', profileId: profiles[0]?.id ?? null },
+  });
+  return { host, store };
+}
+
+/**
+ * The real Settings dialog, on the capture harness, for one page and one state.
+ * Search with results and with none uses the Settings search box, except Keyboard, whose own filter is the search.
+ */
+export function LabSettings({ page, mode }: { page: SettingsLabPage; mode: SettingsLabMode }): ReactNode {
+  const [boot] = useState(() => build(page, mode));
+  useEffect(() => {
+    let done = false;
+    const put = () => {
+      if (done || boot.store.getState().boot.status !== 'ready') return;
+      done = true;
+      applyPrefs(page, mode);
+      boot.store.setState({ view: 'settings', settingsSection: page, settingsReturn: 'chat', activeProjectId: 'p1' });
+    };
+    put();
+    return boot.store.subscribe(put);
+  }, [boot, page, mode]);
+  useEffect(() => {
+    if (page !== 'shortcuts' || (mode !== 'search' && mode !== 'search-none')) return undefined;
+    const q = mode === 'search' ? 'new' : 'zzzznotasetting';
+    const id = window.setInterval(() => {
+      const input = document.querySelector<HTMLInputElement>('[data-testid="shortcut-filter"]');
+      if (!input) return;
+      const proto = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value');
+      proto?.set?.call(input, q);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      window.clearInterval(id);
+    }, 200);
+    return () => window.clearInterval(id);
+  }, [page, mode]);
+  useEffect(() => {
+    if (!rich(mode)) return undefined;
+    // The dialog is not in the document until boot finishes. Stopping on the first empty query leaves every fold closed.
+    let left = 40;
+    let calm = 0;
+    const id = window.setInterval(() => {
+      left -= 1;
+      const dialog = document.querySelector('[data-settings-dialog]');
+      const buttons = dialog ? [...dialog.querySelectorAll<HTMLButtonElement>('[data-advanced-toggle][aria-expanded="false"]')] : [];
+      for (const button of buttons) button.click();
+      // Three quiet ticks after the dialog is up: a fold that mounts a moment later still gets opened.
+      if (dialog && buttons.length === 0) calm += 1;
+      else calm = 0;
+      if (left <= 0 || calm >= 3) window.clearInterval(id);
+    }, 200);
+    return () => window.clearInterval(id);
+  }, [mode]);
+  return (
+    <div className="h-full min-h-0 bg-background text-foreground" data-lab-scene={`settings-${page}-${mode}`}>
+      <App client={boot.host} store={boot.store} />
+    </div>
+  );
+}
