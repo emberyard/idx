@@ -412,11 +412,11 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   const headClass = cn(FOLD_HEADER, 'w-auto shrink gap-2 rounded-md px-1 py-1', SOFT, 'hover:text-foreground');
   const head = (
     <>
-      <FoldChevron open={open} />
-      <span className={cn('shrink-0 font-medium', status === 'error' && !unrun && !blocked && 'text-error-foreground')}>{toolTitle(call.name, call.input)}</span>
-      {/* ticket 1177 T13: the verb is the muted medium word, the target reads in the foreground in the sans face (mono only for a shell command), the folder is muted. */}
-      <span data-tool-summary className={cn('min-w-0 truncate text-foreground', !unrun && call.name === 'Bash' && !bash?.described && 'type-code-inline text-muted-foreground')}>
-        {shownFile && !unrun ? <>{shownFile.name}{shownFile.dir ? <span className="text-muted-foreground">{` ${shownFile.dir}`}</span> : null}</> : unrun ? retriedText : bash ? bash.title : isPastChatTool(call.name) ? pastChatLine(call.name, call.input, call.output) : toolSummary(call.name, call.input, rel)}
+      <FoldChevron open={open} className="text-foreground" />
+      <span className="type-verb shrink-0 text-foreground">{toolTitle(call.name, call.input)}</span>
+      {/* Ticket 1191: verb 14/600, path 14/400, one ink. A shell command stays mono, same ink. */}
+      <span data-tool-summary className={cn('type-ui min-w-0 truncate text-foreground', !unrun && call.name === 'Bash' && !bash?.described && 'type-code-inline')}>
+        {shownFile && !unrun ? <>{shownFile.name}{shownFile.dir ? <span>{` ${shownFile.dir}`}</span> : null}</> : unrun ? retriedText : bash ? bash.title : isPastChatTool(call.name) ? pastChatLine(call.name, call.input, call.output) : toolSummary(call.name, call.input, rel)}
       </span>
       <StepFact call={call} />
       {status === 'error' && !unrun && !blocked && bashExit(call.output, call.isError) === null ? <span data-failed className="shrink-0 text-xs text-error-foreground">failed</span> : null}

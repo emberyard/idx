@@ -79,7 +79,10 @@ const closeMenu = (C) => C.eval(`document.dispatchEvent(new KeyboardEvent('keydo
 
 /** The sidebar's own findings: spill past its edge, clipped text without an ellipsis, an ellipsis with no hover text. */
 const SIDEBAR_AUDIT = `(() => {
-  const nav = document.querySelector('nav[aria-label=Sidebar]'); if (!nav) return innerWidth < 900 ? [] : ['no sidebar'];
+  const nav = document.querySelector('nav[aria-label=Sidebar]'); if (!nav) {
+    if (innerWidth < 1100) return document.querySelector('nav[aria-label="Sidebar (icons)"]') ? [] : ['no icon rail'];
+    return ['no sidebar'];
+  }
   const nr = nav.getBoundingClientRect(); const out = [];
   const name = (e) => e.tagName.toLowerCase() + (e.getAttribute('aria-label') ? '[' + e.getAttribute('aria-label').slice(0, 24) + ']' : '') + ' "' + (e.textContent || '').trim().slice(0, 20) + '"';
   for (const e of nav.querySelectorAll('*')) {
@@ -132,30 +135,36 @@ try {
   const t = await tags(C);
   // IDX-955: #736 one mark per blocked row: its dot. The row carries no Needs you tag, rail or cause word (the Needs you list says Approve).
   const want = { [CHATS.claudeDone]: null, [CHATS.claudeWorking]: null, [CHATS.claudeAsk]: null, [CHATS.geminiDone]: null, [CHATS.cursorWorking]: null };
-  check('no row carries a Needs you tag: the blocked row shows only its approval dot', Object.entries(want).every(([k, v]) => t[k] === v) && (await C.eval(`document.querySelector('[data-chat-row="${CHATS.claudeAsk}"] [data-glyph]')?.getAttribute('data-glyph') ?? ''`)).startsWith('approval'), t);
+  const askGlyph = await C.eval(`document.querySelector('[data-needs-row="${CHATS.claudeAsk}"] [data-glyph]')?.getAttribute('data-glyph') ?? ''`);
+  check('no project row carries a Needs you tag: the blocked chat shows only its approval dot in Needs you', Object.entries(want).every(([k, v]) => (t[k] ?? null) === v) && askGlyph.startsWith('approval'), { t, askGlyph });
   const rails = await C.eval(`Object.fromEntries([...document.querySelectorAll('[data-sidebar-section=this-project] [data-chat-row]')].map((r) => [r.dataset.chatRow, r.querySelector('[data-turn-rail]')?.dataset.turnRail ?? null]))`);
   check('no row has a rail (the blocked row has its dot only)', Object.values(rails).every((v) => v === null), rails);
   check('a Grok terminal that went quiet is "Not sure" (never a guess); the row stays calm about it', t[CHATS.grokQuiet] === null && !/Needs you|Working|Your turn|AI working/.test(await rowText(C, CHATS.grokQuiet)), t);
   check('Antigravity (terminal only) that stopped writing is not claimed as Needs you', t[CHATS.agy] === null, t);
   check('a chat nothing was said in has no tag', t[CHATS.fresh] === null, t);
-  const hover = await C.eval(`document.querySelector('[data-chat-row="${CHATS.claudeAsk}"] [data-glyph]')?.title`);
-  check('the dot\'s hover text names the approval', /Needs you|approv/i.test(hover ?? ''), hover);
+  const hover = await C.eval(`document.querySelector('[data-needs-row="${CHATS.claudeAsk}"] button')?.getAttribute('aria-label') ?? ''`);
+  check('the dot\'s hover text names the approval', /Needs you|approv|Run pnpm test/i.test(hover), hover);
   const causeWord = await C.eval(`document.querySelector('[data-chat-row="${CHATS.claudeAsk}"] [data-turn-cause-word]')?.textContent ?? ''`);
   const listWord = await C.eval(`document.querySelector('[data-needs-row="${CHATS.claudeAsk}"]')?.innerText ?? ''`);
-  check('the row has no cause word and no second Needs you inbox (the dot names it)', causeWord === '' && listWord === '' && /Needs you|approv/i.test(hover ?? ''), { causeWord, listWord, hover });
+  check('the project row has no cause word; Needs you is the one list and it names the request', causeWord === '' && /command|Run pnpm test|approv/i.test(listWord) && /Run pnpm test/i.test(hover), { causeWord, listWord, hover });
   check('nothing amber on a finished row (no Waiting mark, no Needs you tag)', !/Needs you|Your turn|Waiting/.test(await rowText(C, CHATS.geminiDone)) && !/Needs you|Your turn|Waiting/.test(await rowText(C, CHATS.claudeDone)));
 
   // 2. (the chat header tag is covered by sidebar/TurnFilter.test.tsx)
 
   // 3. Needs you lists the blocked chat. There is no Your turn / Working filter to count.
   const railRows = await C.eval(`[...document.querySelectorAll('[data-needs-row]')].map((r) => r.dataset.needsRow)`);
-  check('Needs you is not a second inbox; the blocked chat stays in the list with its dot', railRows.length === 0 && (await C.eval(`!!document.querySelector('[data-chat-row="${CHATS.claudeAsk}"]')`)) && (await C.eval(`document.querySelector('[data-chat-row="${CHATS.claudeAsk}"] [data-glyph]')?.getAttribute('data-glyph') ?? ''`)).startsWith('approval'), railRows);
+  const alsoInProject = await C.eval(`!!document.querySelector('[data-chat-row="${CHATS.claudeAsk}"]')`);
+  check('Needs you lists the blocked chat once, with its approval dot, and the project list does not repeat it', railRows.length === 1 && railRows[0] === CHATS.claudeAsk && !alsoInProject && askGlyph.startsWith('approval'), { railRows, alsoInProject, askGlyph });
 
   // 4. Put away, not Come back / Mark as handled.
   await contextMenu(C, CHATS.fresh);
   await until('menu', async () => (await menuItems(C)).length > 3, 4000);
   const items = await menuItems(C);
-  check('the row menu offers Put away, and not Come back or Mark as handled', items.includes('Put away') && !items.includes('Come back to this') && !items.includes('Mark as handled') && !items.includes('Snooze') && !items.includes('Done with this'), items);
+  check('the row menu keeps the old lifecycle verbs off the top', !items.includes('Come back to this') && !items.includes('Mark as handled') && !items.includes('Snooze') && !items.includes('Done with this'), items);
+  await clickItem(C, '^More$');
+  await until('more menu', async () => (await menuItems(C)).includes('Put away'), 4000);
+  const more = await menuItems(C);
+  check('the row menu offers Put away under More, and not Come back or Mark as handled', more.includes('Put away') && !more.includes('Come back to this') && !more.includes('Mark as handled') && !more.includes('Snooze') && !more.includes('Done with this'), more);
   await clickItem(C, '^Put away');
   await until('put away choices', async () => (await menuItems(C)).includes('Until it replies'), 4000);
   await clickItem(C, '^Until it replies');

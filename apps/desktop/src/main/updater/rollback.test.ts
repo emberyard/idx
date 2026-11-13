@@ -29,6 +29,11 @@ describe('rollback feed (IDX-708)', () => {
     expect(pickPrevious([{ version: '0.1.42' }], '0.1.56')).toBeNull();
     expect(pickPrevious([{ version: ROLLBACK.minTarget }], '0.1.56')?.version).toBe(ROLLBACK.minTarget);
   });
+  it('IDX-1189: a version that was tagged but never published is not offered; the previous published release is', () => {
+    const list = ['0.1.82', '0.1.81', '0.1.80'].map((version) => ({ version }));
+    expect(pickPrevious(list, '0.1.83')?.version).toBe('0.1.81');
+    expect(pickPrevious([{ version: '0.1.82' }], '0.1.83')).toBeNull();
+  });
   it('finds the previous release with its zip and DMG on the tag download folder', async () => {
     const r = await findPreviousRelease(FEED, '0.1.56', fetchFrom(['v0.1.56', 'v0.1.55']));
     expect(r).toEqual({

@@ -67,8 +67,11 @@ function showHint(id: ShortcutId, keys: string, again: boolean): void {
     title: (again ? C.tipAgain : C.tip)(shortcutInfo(id).label, formatShortcut(keys)),
     placement: 'bottom',
     durationMs: pacing().dismissMs,
-    action: { label: C.dontShowAgain, onClick: () => muteShortcut(id) },
-    secondaryAction: { label: C.turnOffAll, onClick: turnOffAllHints },
+    line: true,
+    menu: [
+      { label: C.dontShowAgain, onClick: () => muteShortcut(id) },
+      { label: C.turnOffAll, onClick: turnOffAllHints },
+    ],
   });
   // Esc dismisses it without taking focus; the key still does its normal job elsewhere.
   const onKey = (e: KeyboardEvent): void => { if (e.key === 'Escape') { useToasts.getState().dismiss(toastId); closeHint(); } };
@@ -93,7 +96,9 @@ export function hintFor(id: ShortcutId, keys: string, now: number = Date.now()):
   if (!fresh('click', id, now)) return false;
   const l = useLearn.getState();
   const again = soft(l.state, id);
-  const { state, hint } = recordClick(l.state, id, { enabled: usePrefs.getState().showShortcutHints, busy: busy(now), now, mode: usePrefs.getState().shortcutHintMode, sessionShown });
+  // ticket 1190: at most once per shortcut ever, and at most one hint in a session. The click still counts.
+  const blocked = sessionShown.size > 0 || (l.state.shown[id] ?? 0) >= 1;
+  const { state, hint } = recordClick(l.state, id, { enabled: usePrefs.getState().showShortcutHints && !blocked, busy: busy(now), now, mode: usePrefs.getState().shortcutHintMode, sessionShown });
   l.set(state);
   if (hint) { sessionShown.add(id); showHint(id, keys, again); }
   return hint;

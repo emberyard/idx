@@ -439,6 +439,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
       onClose: (cb) => ws.on('close', cb),
     };
     // IDX-1185: the same pipeline the relay uses. Wi-Fi and Tailscale callers carry no channel, so the guard is unchanged for them.
+    // Outbound frames an old phone cannot decode are rewritten inside that pipeline (origin/dev's old-phone wire).
     servePhone(conn, {
       upstreamUrl: deps.upstreamUrl,
       guard: deps.guard,

@@ -117,10 +117,10 @@ try {
   const hostB = await hostRpc(DIR);
   await C.eval(`window.__idxTest.actions.openSettings('instructions')`);
   await until('page shown', () => C.eval(`!!document.querySelector('[data-shared-instructions]')`), 30000);
-  check('the Shared instructions page is shown and names the source', await C.eval(`document.querySelector('[data-shared-instructions]').innerText.includes('CLAUDE.md')`), null);
-  // The intro names CLAUDE.md before the status call returns, so wait for the rows themselves.
+  check('the Shared instructions page is shown and names the source', await C.eval(`document.querySelector('[data-settings-section="Shared instructions"]')?.innerText.includes('CLAUDE.md') === true`));
+  // A CLI with nothing to offer in either column is omitted. What is listed still carries its status.
   const badges = await until('status rows', () => C.eval(`(() => { const b = [...document.querySelectorAll('[data-shared-instructions] [data-status]')].map((e) => e.dataset.status); return b.length > 0 ? b : null; })()`), 15000);
-  check('status badges are shown (in sync / not available)', badges.includes('in-sync') && badges.includes('not-available'), badges);
+  check('status badges are shown (in sync / not available)', badges.includes('in-sync') && badges.every((s) => ['in-sync', 'out-of-date', 'not-set-up', 'not-available'].includes(s)), badges);
   for (const w of [900, 1440]) {
     await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:900})`);
     await C.send('Emulation.setDeviceMetricsOverride', { width: w, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -132,7 +132,8 @@ try {
   // Undo through the page's own button (user card, Gemini): the file IDX created in the scratch ~/.gemini goes away again.
   const userGemini = join(HOME, '.gemini', 'GEMINI.md');
   check('before Undo the user file exists', existsSync(userGemini), null);
-  const clicked = await C.eval(`(() => { const card = document.querySelector('[data-scope=user]')?.parentElement; const b = card && [...card.querySelectorAll('[data-cli=gemini] button')].find((x) => /^Undo/.test(x.getAttribute('aria-label') ?? '')); if (!b) return false; b.click(); return true; })()`);
+  const opened = await C.eval(`(() => { const cell = document.querySelector('[data-shared-instructions] [data-cli=gemini][data-scope-cell=user]'); const more = cell && [...cell.querySelectorAll('button')].find((x) => /more$/.test(x.getAttribute('aria-label') ?? '')); if (!more) return false; more.click(); return true; })()`);
+  const clicked = opened ? await until('undo item', () => C.eval(`(() => { const item = [...document.querySelectorAll('[role=menuitem]')].find((x) => /^Undo/.test((x.innerText || '').trim())); if (!item) return null; item.click(); return true; })()`), 4000).catch(() => false) : false;
   await until('undone', () => !existsSync(userGemini), 15000).catch(() => undefined);
   check('Undo on the page removes the file IDX made and nothing else', clicked === true && !existsSync(userGemini), { clicked });
   hostB.close();

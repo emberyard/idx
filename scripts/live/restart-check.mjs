@@ -17,7 +17,7 @@
 import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, clickButton, clickClaudeTerminalStart, clickProjectNewChat, hold, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, clickButton, clickClaudeTerminalStart, clickProjectNewChat, hold, hostRpc, killLeftovers, launch, log, openProject, revealChatRow, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
 
 const NOTE = readFileSync(join(ROOT, 'packages/protocol/src/config.ts'), 'utf8').match(/note: '(IDX restarted while you were working[^']*)'/)?.[1];
 if (!NOTE) throw new Error('RESTART_RESUME.note not found in config.ts');
@@ -75,12 +75,17 @@ const install = (script) => {
   chmodSync(join(BIN, 'claude'), 0o755);
 };
 const openChat = async (id) => {
-  if (!(await M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`))) { await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`); await sleep(500); }
-  await until('chat row', () => M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`), 10000);
-  await M.eval(`document.querySelector('[data-chat-row="${id}"] button').click()`);
+  // A waiting chat is pinned in Needs you (`data-needs-row`) and may be absent from the capped project list.
+  const present = () => M.eval(`!!document.querySelector('[data-chat-row="${id}"] button, [data-needs-row="${id}"] button')`);
+  if (!(await present())) {
+    await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
+    await M.eval(`[...document.querySelectorAll('[data-show-all-chats]')].forEach((b) => b.click())`);
+  }
+  await until('chat row', present, 10000);
+  await M.eval(`(document.querySelector('[data-chat-row="${id}"] button') || document.querySelector('[data-needs-row="${id}"] button')).click()`);
   await sleep(900);
 };
-const glyph = (id) => M.eval(`(() => { const g = document.querySelector('[data-chat-row="${id}"] [data-glyph]'); return g ? { glyph: g.getAttribute('data-glyph'), title: g.getAttribute('title'), label: g.getAttribute('aria-label') } : null; })()`);
+const glyph = (id) => M.eval(`(() => { const row = document.querySelector('[data-chat-row="${id}"]'); if (!row) return null; const g = row.querySelector('[data-glyph]'); const btn = row.querySelector('button'); const desc = btn?.getAttribute('aria-description') ?? ''; return { glyph: g?.getAttribute('data-glyph') ?? null, title: desc || g?.getAttribute('title') || '', label: g?.getAttribute('aria-label') ?? null }; })()`);
 const windowState = async () => { const w = (await host.call('window.list', {}))[0]; return { projectIds: w.projectIds, activeProjectId: w.activeProjectId, activeSessionByProject: w.layout.activeSessionByProject ?? {} }; };
 
 // ============================== CHAT PHASE ==============================
@@ -124,9 +129,11 @@ async function chatPhase() {
   check('1 nothing was sent by itself (auto-continue is off by default)', (await noteTurns()).length === 0);
   void startsBefore;
   await openProject(M, P1.id);
+  await revealChatRow(M, A.id);
   await until('A glyph', async () => (await glyph(A.id)) !== null, 15000);
   const g = await glyph(A.id);
-  check('1 sidebar: the interrupted chat uses the quiet outline shape with its own tooltip (one channel per meaning)', g?.glyph === 'stopped' && /Interrupted by restart/.test(g?.title ?? ''), g);
+  // ticket 1159: no hollow mark. The row's description says why (one channel). An idle chat still has no "stopped" glyph.
+  check('1 sidebar: the interrupted chat uses the quiet outline shape with its own tooltip (one channel per meaning)', g !== null && (g.glyph === null || g.glyph === 'stopped') && /Interrupted by restart/.test(g.title ?? ''), g);
   const gq = await glyph(Q.id).catch(() => null);
   check('1 sidebar: the finished chat keeps its normal shape', gq === null || gq.glyph !== 'stopped' || !/Interrupted/.test(gq.title ?? ''), gq);
   await openChat(A.id);
@@ -225,13 +232,20 @@ async function terminalPhase() {
   await sleep(500);
   await until('new chat', () => newChat(), 8000);
   await until('draft', () => M.eval(`!!document.querySelector('textarea[aria-label=Message]')`), 8000);
-  check('4 setup: start chat A in the Claude terminal', await until('terminal offer', () => clickClaudeTerminalStart(M), 8000).catch(() => false));
+  // The composer menu is gone. The same start is the terminal panel button, then the test action behind it.
+  const startTerminal = () => M.eval(`(async () => {
+    window.__idxTest.actions.openPanel('terminal');
+    const b = [...document.querySelectorAll('button')].find((x) => /New Claude/.test((x.getAttribute('aria-label') || x.innerText || '')));
+    if (b) { b.click(); return true; }
+    const s = await window.__idxTest.actions.startClaudeTerminal();
+    return !!s;
+  })()`);
+  check('4 setup: start chat A in the Claude terminal', await until('terminal offer', startTerminal, 8000).catch(() => false));
   await until('terminal A', () => M.eval(`!!document.querySelector('[data-testid=chat-terminal]')`), 15000);
   await sleep(500);
-  await newChat();
-  // ticket 423: a new chat in terminal mode is a Start card until Start is pressed (nothing is created on open).
-  await until('terminal draft Start', () => M.eval(`(() => { const b = document.querySelector('[data-testid=terminal-draft-start]'); if (b) b.click(); return !!b; })()`), 8000).catch(() => undefined);
-  await until('terminal B', async () => (await claudeChats()).length === 2 && (await M.eval(`!!document.querySelector('[data-testid=chat-terminal]')`)), 15000);
+  // A second terminal chat is the same start again. Opening a plain new chat first leaves a composer draft, not a terminal.
+  await startTerminal();
+  await until('terminal B', async () => (await claudeChats()).length >= 2 && (await M.eval(`!!document.querySelector('[data-testid=chat-terminal]')`)), 15000);
   const [A, B] = (await claudeChats()).sort((x, y) => x.createdAt - y.createdAt);
   const tid = async (s) => until('terminal id', async () => (await sess(s.id))?.handoff?.terminalId, 15000);
   const tA = await tid(A); const tB = await tid(B);

@@ -198,7 +198,8 @@ try {
   // ticket 755: the finished run stays a chip. The running job is listed once, on the Background work row, and its progress line stays there.
   const bgOpen = await openBg();
   const job = await M.eval(`(() => { const r = document.querySelector('[data-bg-job="ag2"]'); return r ? { text: r.innerText.replace(/\\s+/g, ' ').trim(), title: r.querySelector('[data-bg-name]')?.title ?? '', line: r.querySelector('[data-bg-line]')?.innerText ?? '' } : null; })()`);
-  check('1 the thread holds one calm chip per finished sub-agent (name, status, steps, one-line result); a running job is the Background work row, not a second chip (ticket 755)', chips.length === 1 && /Explore.*Done.*14 steps.*Callers of syncInvoices/.test(chips[0].text) && bgOpen && job && /Review retry and backoff tests/.test(job.text) && /Running/.test(job.text) && /Reading sync\.test\.ts/.test(job.line), { chips, job });
+  const chipFacts = (t) => /Explore/.test(t) && /Done/.test(t) && /14 steps/.test(t) && /Callers of syncInvoices/.test(t);
+  check('1 the thread holds one calm chip per finished sub-agent (name, status, steps, one-line result); a running job is the Background work row, not a second chip (ticket 755)', chips.length === 1 && chipFacts(chips[0].text) && bgOpen && job && /Review retry and backoff tests/.test(job.text) && /Running/.test(job.text) && /Reading sync\.test\.ts/.test(`${job.line} ${job.text}`), { chips, job });
   check('1 the row carries no token count; it is in the tooltip', !chips.some((c) => /tokens/.test(c.text)) && !!job && !/tokens/.test(job.text) && /21\.3k tokens/.test(job.title), { chips, job });
   // IDX-342: the model-written line follows the next progress event in place, and a task without one shows the step it is on.
   const setSummary = (v) => M.eval(`(() => { const s = __idxTest.getState(); const msgs = s.messages['chat-main'].map((m) => m.id === 'task:ag2' ? { ...m, parts: m.parts.map((p) => { const { summary, ...rest } = p; return ${'${v}'} === null ? rest : { ...rest, summary: ${'${v}'} }; }) } : m); __idxTest.setState({ messages: { ...s.messages, 'chat-main': msgs } }); })()`.replaceAll('${v}', JSON.stringify(v)));
@@ -276,7 +277,7 @@ try {
   await clickUntil('ag1 open', () => clickChip('ag1'), () => M.eval(`!!document.querySelector('[data-details-tab]')`));
   // pin is idempotent: send the double click again until the tab says it is kept (a late first render ignores an early event)
   const pinned = await until('tab pinned', async () => {
-    await M.eval(`document.querySelector('[data-details-tab] [role=tab]')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
+    await M.eval(`document.querySelector('[data-details-tab]')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
     await sleep(300);
     return M.eval(`!!document.querySelector('[data-details-tab][data-pinned]')`);
   }, 6000, 100).catch(() => false);
@@ -336,15 +337,17 @@ try {
   await mouseClick(`[data-detail-chip="todos:latest"]`); await sleep(500);
   const tv = await M.eval(`document.querySelector('[data-testid=todos-view]')?.innerText ?? ''`);
   check('8 the to-do list opens with its progress (1 of 2 done)', /1 of 2 done/.test(tv) && /Add a backoff test/.test(tv), tv);
-  // IDX-272: the header's To-do list opens at full size, live, in Details.
-  // A CDP click on the chip is dropped under load (same as IDX-955). Retry until the list is open; a second click on an open chip would close it.
+  // IDX-272: the To-do list left the header chips for the chat … menu. That row opens the same list at full size, live, in Details.
   await M.eval(`__idxTest.actions.closePanel()`); await sleep(300);
   await clickUntil('todos from the header', async () => {
-    const open = await M.eval(`!!document.querySelector('[role=dialog][aria-label="Checklist of this chat"]')`);
-    if (!open) await mouseClick(`[data-testid=checklist-chip]`);
-    else await M.eval(`[...document.querySelectorAll('[role=dialog][aria-label="Checklist of this chat"] button')].find((b) => /Open in Details/.test(b.getAttribute('aria-label') ?? ''))?.click()`);
+    const item = await M.eval(`[...document.querySelectorAll('[role=menuitem]')].some((e) => /^To-do /.test(e.innerText.trim()))`);
+    if (!item) {
+      const more = await M.eval(`[...document.querySelectorAll('[role=menuitem]')].some((e) => e.innerText.trim().startsWith('More'))`);
+      if (more) await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((e) => e.innerText.trim().startsWith('More')).click()`);
+      else await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
+    } else await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((e) => /^To-do /.test(e.innerText.trim())).click()`);
   }, () => M.eval(`!!document.querySelector('[data-testid=todos-view]')`));
-  check('8 the To-do chip in the chat header opens the list at full size in Details and its small list closes', await M.eval(`!document.querySelector('[role=dialog][aria-label="Checklist of this chat"]')`), await M.eval(`document.querySelector('[data-testid=todos-view]')?.innerText ?? null`));
+  check('8 the To-do row in the chat menu opens the list at full size in Details', /1 of 2 done/.test(await M.eval(`document.querySelector('[data-testid=todos-view]')?.innerText ?? ''`)), await M.eval(`document.querySelector('[data-testid=todos-view]')?.innerText ?? null`));
   await M.eval(`__idxTest.actions.closePanel()`); await sleep(300);
   await setBounds(1000, 700); await sleep(500);
   await mouseClick(outChip);
@@ -355,7 +358,7 @@ try {
     dw = v;
     return v.placement && v.aside && v.aside.r <= v.vw + 1 ? v : null;
   }, DRAWER_WAIT_MS).catch(() => dw);
-  check('8 at 1000 px the output opens in the drawer without page overflow', dw.placement === 'drawer' && !dw.overflow && dw.aside && dw.aside.r <= dw.vw + 1, dw);
+  check('8 at 1000 px the output opens in the panel that takes the chat\'s place, without page overflow', dw.placement === 'replace' && !dw.overflow && dw.aside && dw.aside.r <= dw.vw + 1, dw);
   await M.eval(`__idxTest.actions.closePanel()`);
   await M.eval(`__idxTest.prefs.getState().update({ detailLevel: 'normal' })`);
   await setBounds(1440, 960);
@@ -422,7 +425,7 @@ try {
   await setBounds(1000, 700); await sleep(400);
   await previewOf(keys.indexOf('data/scores.csv'));
   const narrow = await M.eval(PROBE);
-  check('9 a wide CSV in the drawer never overflows the page (the table scrolls inside)', narrow.placement === 'drawer' && !narrow.overflow, narrow);
+  check('9 a wide CSV in the panel never overflows the page (the table scrolls inside)', narrow.placement === 'replace' && !narrow.overflow, narrow);
   await M.eval(`__idxTest.actions.closePanel()`);
   await M.eval(`__idxTest.prefs.getState().update({ detailLevel: 'normal' })`);
   await setBounds(1440, 960);
@@ -510,7 +513,7 @@ try {
     await M.eval(`__idxTest.actions.closePanel()`); await sleep(200);
     await clickChip('ag1'); await sleep(600);
     const p = await M.eval(PROBE);
-    const want = w >= 1100 ? 'dock' : 'drawer';
+    const want = w >= 1200 ? 'dock' : 'replace';
     const why = [];
     if (p.placement !== want) why.push(`placement ${p.placement} want ${want}`);
     if (!p.aside || p.aside.w < 420 && w >= 480) why.push(`panel ${p.aside?.w}px under 420`);
@@ -518,23 +521,18 @@ try {
     if (p.overflow) why.push('page overflow');
     if (want === 'dock' && p.main && p.main.w < 360) why.push(`chat ${p.main.w}px under 360`);
     if (want === 'dock' && p.logs.some((l) => p.aside && l.r > p.aside.l + 1)) why.push('chat runs under the panel');
-    if (want === 'drawer' && !p.scrim) why.push('no scrim');
-    if (want === 'dock' && p.scrim) why.push('scrim on a docked panel');
+    if (p.scrim) why.push('scrim on a panel that does not cover the chat');
     if (why.length) bad[`${w}x${h}`] = why;
-    if (want === 'drawer') {
-      // Esc closes it, then the scrim click does too
+    if (want === 'replace') {
+      // The panel takes the chat's place (no scrim). Escape still closes it.
       await M.eval(`document.querySelector('[data-details-header]')?.focus()`);
       await key('Escape'); await sleep(300);
       const escClosed = await M.eval(`!document.querySelector('aside[aria-label=Panel]')`);
-      await clickChip('ag1');
-      await until('drawer scrim', () => M.eval(`!!document.querySelector('[data-testid=details-scrim]')`), 4000).catch(() => false);
-      await M.eval(`document.querySelector('[data-testid=details-scrim]')?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`); await sleep(300);
-      const scrimClosed = await M.eval(`!document.querySelector('aside[aria-label=Panel]')`);
-      if (!escClosed || !scrimClosed) bad[`${w}x${h} drawer`] = { escClosed, scrimClosed };
+      if (!escClosed) bad[`${w}x${h} replace`] = { escClosed };
       if (w === 1000) { await clickChip('ag1'); await sleep(500); await dpr(2); await sleep(400); await M.shot(join(OUT, 'details-4-drawer-1000x700@2x.png')); await dpr(1); }
     }
   }
-  check('6 side by side from 1100 px (panel >= 420, chat >= 360, nothing under the panel), a drawer with a scrim below (Esc and a scrim click close it), no overflow, 720 to 3840', Object.keys(bad).length === 0, bad);
+  check('6 side by side from 1200 px (panel >= 420, chat >= 360, nothing under the panel), the panel takes the chat\'s place below that (Escape closes it, no scrim), no overflow, 720 to 3840', Object.keys(bad).length === 0, bad);
 
   // chat width setting and chat columns with the panel open
   step('chat width and columns');

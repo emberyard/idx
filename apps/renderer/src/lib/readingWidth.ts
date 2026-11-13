@@ -10,7 +10,7 @@ import { toast } from '../ui/Toast';
  * Reading-column max width per chat width (ticket 231, see `CHAT_WIDTH` in config). The chat column is the `@container`; the
  * transcript, the composer, the limit banner and the new-chat hero share this class so their edges line up, and the blocks
  * inside (tool steps, tables, code) fill that column.
- * - `auto`    the one measure (`chat-measure`, 720 px of content) plus the gutters, at every window size where it fits (ticket 1161)
+ * - `auto`    the one measure (`chat-measure`, 680 px of content) plus the gutters, at every window size where it fits (ticket 1191)
  * - `narrow`  `chat` (736 px)
  * - `medium`  what Normal was: 62% of the column, 736 to 960 px
  * - `wide`    `chat-wide` (1152 px)

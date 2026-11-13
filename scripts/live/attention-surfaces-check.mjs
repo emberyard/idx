@@ -108,7 +108,9 @@ try {
   const n2 = await notes();
   check('2 approval: Dock badge 1', d2.badge.at(-1) === '1', d2.badge.slice(-5));
   check('2 approval: title shows (1)', /^\(1\) /.test(s2.title), s2.title);
-  check('2 approval: exactly one tab marked, the approval\'s project, a quiet count', s2.marked.length === 1 && s2.marked[0] === pAsk && s2.tabGlyphs.join() === 'needs-you-count', s2);
+  // Ticket 1183: the amber mark left the project tab. The Needs you group and the Inbox row carry it.
+  const attn = await C.eval(`(() => ({ row: document.querySelector('[data-needs-row]')?.getAttribute('data-needs-row') ?? null, inbox: document.querySelector('[data-testid=nav-inbox] [data-nav-count]')?.getAttribute('data-nav-count') ?? null, tabs: [...document.querySelectorAll('[data-strip-tab] [data-glyph="needs-you-count"]')].length }))()`);
+  check('2 approval: the Needs you row and the Inbox count carry it, and no project tab does', attn.row === ask.id && attn.inbox === '1' && attn.tabs === 0 && s2.marked.length === 0, { attn, s2 });
   check('2 approval: exactly one notification, for the approval', n2.length === 1 && /permission/i.test(n2[0]?.body ?? ''), n2);
   check('2 approval: one Dock bounce', d2.bounce.length === 1, d2.bounce);
 

@@ -103,7 +103,7 @@ try {
   // IDX-658: the report in front puts the panel in Reports mode: the reports are a list beside the page, named by their titles.
   await M.eval(`document.querySelector('[data-testid=browser-reports] button[aria-label="Show reports list"]')?.click()`); // narrow panel: the list starts as a rail
   await until('list open', () => M.eval(`!!document.querySelector('[role=list][aria-label=Reports]')`), WAIT);
-  const listed = await M.eval(`(() => ({ rows: [...document.querySelectorAll('[role=list][aria-label=Reports] [role=listitem] button[title] span.truncate')].map((r) => r.innerText), stripFiles: [...document.querySelectorAll('[data-browser-tab] [data-tab-kind=file]')].length }))()`);
+  const listed = await M.eval(`(() => ({ rows: [...document.querySelectorAll('[role=list][aria-label=Reports] [role=listitem] [data-row-title]')].map((r) => r.innerText), stripFiles: [...document.querySelectorAll('[data-browser-tab] [data-tab-kind=file]')].length }))()`);
   check('2 the reports are listed beside the page by their titles, not in the tab row', listed.rows.length === 10 && TITLES.slice(3).every((t) => listed.rows.includes(t)) && listed.stripFiles === 0, listed);
   await M.shot(join(OUT, '2-reports.png'));
   const siteTab = (await tabs()).find((t) => t.url.startsWith(SITE));
@@ -114,7 +114,7 @@ try {
   await M.shot(join(OUT, '2-strip.png'));
 
   step('picker');
-  const picker = () => M.eval(`(() => { const p = document.querySelector('[data-testid=browser-tab-picker]:not([data-closing])'); return p ? { groups: [...p.querySelectorAll('[role=group]')].map((g) => g.getAttribute('aria-label')), rows: [...p.querySelectorAll('[role=option]')].map((o) => o.innerText.split('\\n')[0]) } : null; })()`);
+  const picker = () => M.eval(`(() => { const p = document.querySelector('[data-testid=browser-tab-picker]'); if (!p || p.closest('[data-closing], [hidden], [aria-hidden=true]')) return null; return { groups: [...p.querySelectorAll('[role=group]')].map((g) => g.getAttribute('aria-label')), rows: [...p.querySelectorAll('[role=option]')].map((o) => o.innerText.split('\\n')[0]) }; })()`);
   await M.eval(`document.querySelector('[aria-label=Address]').focus()`);
   await key('a', 'KeyA', 65, META | SHIFT);
   await until('picker open (panel key)', async () => !!(await picker()), 5000).catch(() => {});
@@ -125,6 +125,8 @@ try {
   const p2 = await picker();
   check('3 typing filters the list', p2?.rows.length === 1 && p2.rows[0] === 'GPU cost ledger', p2);
   await M.shot(join(OUT, '3-all-tabs-search.png'));
+  // Enter is handled by the search field (the combobox), so the key has to land there.
+  await M.eval(`document.querySelector('[data-testid=browser-tab-picker] input')?.focus()`);
   await key('Enter', 'Enter', 13, 0);
   await until('gpu active', async () => (await activeTab())?.title === 'GPU cost ledger', 5000).catch(() => {});
   check('3 Enter goes to that tab and closes the list', (await activeTab())?.title === 'GPU cost ledger' && !(await picker()), await activeTab());

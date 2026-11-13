@@ -10,6 +10,11 @@ export interface Picked { labels: string[]; other: boolean; otherText: string }
 const storage = (): Storage | null => { try { return typeof localStorage === 'undefined' ? null : localStorage; } catch { return null; } };
 const key = (id: string): string => STOPPED_ASK.draftKeyPrefix + id;
 
+/** A question's text, so a restored card can find the choice when the permission id is new. */
+export function questionDraftId(sessionId: string, questions: readonly string[]): string {
+  return `q:${sessionId}:${questions.join('\u0001')}`;
+}
+
 export function loadAnswerDraft(id: string, questions: number, now = Date.now()): Picked[] | null {
   try {
     const raw = storage()?.getItem(key(id));
@@ -30,6 +35,19 @@ export function saveAnswerDraft(id: string, picks: readonly Picked[], now = Date
 
 export function clearAnswerDraft(id: string): void {
   try { storage()?.removeItem(key(id)); } catch { /* nothing to clear */ }
+}
+
+/** Drops every question-text draft for a chat (the id key is cleared on its own). */
+export function clearQuestionDrafts(sessionId: string): void {
+  try {
+    const s = storage();
+    if (!s) return;
+    const marker = key(questionDraftId(sessionId, []));
+    for (let i = s.length - 1; i >= 0; i--) {
+      const k = s.key(i);
+      if (k?.startsWith(marker)) s.removeItem(k);
+    }
+  } catch { /* storage unavailable */ }
 }
 
 /** Drops drafts older than the limit (called once per run). */

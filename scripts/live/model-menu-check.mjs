@@ -33,14 +33,15 @@ const key = async (k, code, vk) => {
   await sleep(200);
 };
 const menu = () => M.eval(`(() => {
-  const m = document.querySelector('[role=menu][aria-label="Model"], [role=menu][aria-label="Permission mode"]');
+  const m = document.querySelector('[role=menu][aria-label="Model"], [role=menu][aria-label="Permissions · this session"]');
   if (!m) return null;
   const r = m.getBoundingClientRect();
   const rows = [...m.querySelectorAll('[role=menuitem], [role=menuitemcheckbox]')].map((e) => ({ id: e.id, text: e.innerText.replace(/\\s+/g, ' ').trim(), checked: e.getAttribute('aria-checked'), disabled: e.getAttribute('aria-disabled') === 'true', tag: e.querySelector('[data-badge], .badge')?.textContent ?? null }));
   const labels = [...m.querySelectorAll('div')].map((e) => e.childNodes.length === 1 ? e.textContent.trim() : '').filter((t) => t && t.length < 40);
   const search = m.querySelector('[data-model-search]');
-  const sr = search?.getBoundingClientRect();
-  return { box: { l: r.left, t: r.top, r: r.right, b: r.bottom }, vw: innerWidth, vh: innerHeight, rows, labels, search: search ? { ph: search.placeholder, top: sr.top, boxTop: r.top } : null, active: m.getAttribute('aria-activedescendant') || document.activeElement?.getAttribute('aria-activedescendant'), focusInMenu: m.contains(document.activeElement) };
+  const firstRow = m.querySelector('[role=menuitem], [role=menuitemcheckbox]');
+  const searchFirst = !!(search && firstRow && (search.compareDocumentPosition(firstRow) & Node.DOCUMENT_POSITION_FOLLOWING));
+  return { box: { l: r.left, t: r.top, r: r.right, b: r.bottom }, vw: innerWidth, vh: innerHeight, rows, labels, search: search ? { ph: search.placeholder, first: searchFirst } : null, active: m.getAttribute('aria-activedescendant') || document.activeElement?.getAttribute('aria-activedescendant'), focusInMenu: m.contains(document.activeElement) };
 })()`);
 const chip = (which) => M.eval(`(() => { const b = document.querySelector('[data-picker=${which}]'); if (!b) return null; const r = b.getBoundingClientRect(); return { label: b.getAttribute('aria-label'), l: r.left, r: r.right, focused: document.activeElement === b }; })()`);
 const openMenu = async (which) => { await M.eval(`document.querySelector('[data-picker=${which}]')?.click()`); return until(`${which} menu`, menu, 5000); };
@@ -100,7 +101,7 @@ try {
     const c = await chip('model');
     const m = await openMenu('model');
     const live = m.rows.filter((r) => !r.disabled);
-    check(`${size.name}: search box is stuck to the top of the model menu`, m.search?.ph === 'Search models...' && m.search.top <= m.box.t + 8, m.search);
+    check(`${size.name}: search field is the first item in the model menu`, /^Search models/.test(m.search?.ph ?? '') && m.search?.first === true, m.search);
     check(`${size.name}: one list, newest first, no More models row, older rows still there`, m.labels.includes('Latest') && !live.some((r) => /^More models/.test(r.text)) && live.some((r) => /^fake-pro-5(?![\d.-])/.test(r.text)) && live.some((r) => /^fake-pro-3(?![\d.-])/.test(r.text)), live.map((r) => r.text.slice(0, 40)));
     // The row stays the model's own id. A missing CLI description is left blank (nothing invented, including the old "no description from Claude" line).
     check(`${size.name}: a model with no CLI description stays the id, with nothing invented`, live.some((r) => /^fake-pro-5$/.test(r.text.trim())) && !live.some((r) => /no description from/.test(r.text)), live.find((r) => /^fake-pro-5/.test(r.text)));
@@ -121,7 +122,7 @@ try {
     check(`${size.name}: older-model chat: the chip names its model`, oc?.label === 'Model: fake-pro-3', oc);
     const om = await openMenu('model');
     const row = om.rows.find((r) => /^fake-pro-3/.test(r.text) && r.checked === 'true');
-    check(`${size.name}: older-model chat: its row is in the list, checked, tagged Older`, !!row && /Older/.test(row.text) && om.search?.ph === 'Search models...', om.rows.map((r) => [r.text.slice(0, 30), r.checked]));
+    check(`${size.name}: older-model chat: its row is in the list, checked, tagged Older`, !!row && /Older/.test(row.text) && /^Search models/.test(om.search?.ph ?? ''), om.rows.map((r) => [r.text.slice(0, 30), r.checked]));
     await snap(`model-menu-older-${size.name}.png`);
     await close();
 
@@ -129,16 +130,17 @@ try {
     const mm = await openMenu('mode');
     const modeLive = mm.rows.filter((r) => r.checked !== null && !r.disabled).map((r) => r.text);
     check(`${size.name}: Mode menu: Ask first, Accept edits, Plan only and Bypass, then More modes`, ['Ask first', 'Accept edits', 'Plan only', 'Bypass'].every((l) => modeLive.some((t) => t.startsWith(l))) && mm.rows.some((r) => r.text.startsWith('More modes')) && !modeLive.some((t) => t.startsWith('Auto') || t.startsWith("Don't ask")), modeLive.map((t) => t.slice(0, 40)));
-    const modeRows = await M.eval(`(() => [...document.querySelectorAll('[role=menu] [role^=menuitem]')].map((e) => ({ text: e.innerText.replace(/\\s+/g, ' ').trim(), checked: e.getAttribute('aria-checked'), cls: e.className, icon: !!e.querySelector('svg') })))()`);
+    const modeRows = await M.eval(`(() => [...document.querySelectorAll('[role=menu] [role^=menuitem]')].map((e) => ({ text: (e.textContent || '').replace(/\\s+/g, ' ').trim(), checked: e.getAttribute('aria-checked'), cls: e.className, icon: !!e.querySelector('svg') })))()`);
     const modes = modeRows.filter((r) => r.checked !== null);
     const bypass = modeRows.find((r) => r.text.startsWith('Bypass'));
     const marked = modes.filter((r) => r.checked === 'true');
-    check(`${size.name}: each mode has an icon and a sentence; the current one is marked; Bypass is amber`, modes.every((r) => r.icon && r.text.length > 20) && marked.length === 1 && /text-warning-foreground/.test(bypass?.cls ?? '') && !/text-error-foreground/.test(bypass?.cls ?? '') && /Runs everything except publishing/.test(bypass?.text ?? '') && (bypass?.text.match(/publishing/g) ?? []).length === 1, { marked: marked.map((r) => r.text.slice(0, 24)), bypass: bypass?.cls });
-    check(`${size.name}: Approve for me is a row, not a checked mode`, modeRows.some((r) => r.text.startsWith('Approve for me') && r.checked === null), modeRows.map((r) => r.text.slice(0, 24)));
+    const bypassIcon = await M.eval(`(() => { const e = [...document.querySelectorAll('[role=menu] [role^=menuitem]')].find((x) => x.innerText.startsWith('Bypass')); const svg = e?.querySelector('svg'); return svg ? svg.getAttribute('class') : ''; })()`);
+    check(`${size.name}: each mode has an icon and a sentence; the current one is marked; Bypass keeps its shield and is not an error colour`, modes.every((r) => r.icon && r.text.length > 20) && marked.length === 1 && /shield/.test(bypassIcon) && !/text-error-foreground|text-danger/.test(bypass?.cls ?? '') && /without asking/.test(bypass?.text ?? '') && (bypass?.text.match(/publishing/g) ?? []).length === 1, { marked: marked.map((r) => r.text.slice(0, 24)), bypass: bypass?.cls, icon: bypassIcon });
+    check(`${size.name}: Approve for me is not a permission mode`, modeRows.every((r) => !r.text.startsWith('Approve for me') || r.checked === null) && !modeRows.some((r) => r.text.startsWith('Approve for me') && r.checked !== null), modeRows.map((r) => r.text.slice(0, 24)));
     await M.eval(`(() => { const more = [...document.querySelectorAll('[role=menuitem]')].find((e) => e.innerText.startsWith('More modes')); more?.click(); })()`);
     await sleep(300);
     const modeSub = await menu();
-    check(`${size.name}: More modes holds Auto, tagged Caution, and Don't ask`, !!modeSub && modeSub.rows.some((r) => /^Auto/.test(r.text) && /Caution/.test(r.text)) && modeSub.rows.some((r) => r.text.startsWith("Don't ask")), modeSub?.rows?.map((r) => r.text.slice(0, 40)));
+    check(`${size.name}: More modes holds Auto, tagged as approving on its own, and Don't ask`, !!modeSub && modeSub.rows.some((r) => /^Auto/.test(r.text) && /Approves on its own/.test(r.text)) && modeSub.rows.some((r) => r.text.startsWith("Don't ask")), modeSub?.rows?.map((r) => r.text.slice(0, 40)));
     check(`${size.name}: Mode menu is inside the window`, inside(mm, await chip('mode')), mm.box);
     await snap(`mode-menu-${size.name}.png`);
     await close();
@@ -158,10 +160,11 @@ try {
   // Settings off: one flat list
   await M.eval(`(() => { const p = JSON.parse(localStorage.getItem('idx.prefs') ?? '{}'); p.latestModelsFirst = false; localStorage.setItem('idx.prefs', JSON.stringify(p)); window.dispatchEvent(new StorageEvent('storage', { key: 'idx.prefs', newValue: JSON.stringify(p) })); return true; })()`);
   await M.send('Page.reload', {});
-  await until('window ready again', () => M.eval(`!!window.__idxTest && !!document.querySelector('[data-picker=model]')`), LAUNCH_MS);
-  await sleep(800);
+  await until('window ready again', () => M.eval(`!!window.__idxTest && !!document.querySelector('[data-home-page], [data-projects-page], [data-placement]')`), LAUNCH_MS);
+  await openProject(M, proj.id);
+  await openChat('chat-auto');
   const flat = await openMenu('model');
-  check('Latest models first Off: one flat list, search still there, no More row, older rows in place', !flat.labels.includes('Latest') && flat.search?.ph === 'Search models...' && !flat.rows.some((r) => /^More models/.test(r.text)) && flat.rows.some((r) => /^fake-pro-3(?![\d.-])/.test(r.text)), { labels: flat.labels, n: flat.rows.length });
+  check('Latest models first Off: one flat list, search still there, no More row, older rows in place', !flat.labels.includes('Latest') && /^Search models/.test(flat.search?.ph ?? '') && !flat.rows.some((r) => /^More models/.test(r.text)) && flat.rows.some((r) => /^fake-pro-3(?![\d.-])/.test(r.text)), { labels: flat.labels, n: flat.rows.length });
   await close();
 } catch (err) {
   check('run completed', false, String(err?.stack ?? err));

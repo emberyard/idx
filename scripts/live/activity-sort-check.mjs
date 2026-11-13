@@ -46,8 +46,8 @@ try {
   const mk = async () => host.call('session.create', { projectId: project.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask' });
   const A = await mk(); await sleep(30); const B = await mk(); await sleep(30); const C = await mk();
   const name = { [A.id]: 'A', [B.id]: 'B', [C.id]: 'C' };
-  const tab = await until('project tab', () => M.eval(`(() => { const t = [...document.querySelectorAll('[role=tab]')].find((x) => /sorting/.test(x.textContent)); t?.click(); return !!t; })()`), 15000);
-  void tab;
+  // Ticket 1160: one open project has no tab strip. openProject puts it in front; "This project" is the list these checks read.
+  await until('project in front', () => M.eval(`!!document.querySelector('[data-this-project="${project.id}"]')`), 15000);
   const order = async () => (await M.eval(`[...document.querySelectorAll('[data-sidebar-section="this-project"] [data-chat-row]')].map((r) => r.getAttribute('data-chat-row'))`)).map((id) => name[id] ?? '?').join('');
   /** IDX-688: the time each row shows (its <time datetime>), top-down. One activity time drives both the label and the order, so these never rise. */
   const shownTimes = () => M.eval(`[...document.querySelectorAll('[data-sidebar-section="this-project"] [data-chat-row]')].map((r) => Date.parse(r.querySelector('[data-age]')?.getAttribute('datetime') ?? ''))`);
@@ -88,13 +88,14 @@ try {
   check('clicking chats does not change any row time (still newest to oldest, same values)', JSON.stringify(facts.timesAfterClicks) === JSON.stringify(facts.timesStart), { before: facts.timesStart, after: facts.timesAfterClicks });
 
   // 2. pointer in the sidebar freezes the order; leaving applies it, with a slide
-  const inside = await box('[data-sidebar-section="this-project"] h2');
+  // One open project has no section heading (the heading shows when several sections do). The project row is inside the section.
+  const inside = await box('[data-sidebar-section="this-project"] [data-this-project-row]');
   await move(inside);
   await sleep(200);
   await reply(A, 'one more');
   facts.held = await watch(2500);
   check('a reply landing while the pointer is in the sidebar moves nothing', facts.held.length === 1 && facts.held[0] === 'CBA', facts.held);
-  await M.eval(`(() => { window.__slid = []; const ob = new MutationObserver(() => {}); const t0 = performance.now(); const tick = () => { for (const r of document.querySelectorAll('[data-sidebar-section="this-project"] [data-chat-row]')) if (r.getAnimations().some((a) => /translateY/.test(JSON.stringify(a.effect?.getKeyframes?.() ?? [])))) window.__slid.push(r.getAttribute('data-chat-row')); if (performance.now() - t0 < ${RESORT_MS * 3}) requestAnimationFrame(tick); }; requestAnimationFrame(tick); void ob; })()`);
+  await M.eval(`(() => { window.__slid = []; const ob = new MutationObserver(() => {}); const t0 = performance.now(); const tick = () => { for (const r of document.querySelectorAll('[data-sidebar-section="this-project"] [data-chat-row]')) if (r.getAnimations().some((a) => /translate/.test(JSON.stringify(a.effect?.getKeyframes?.() ?? [])))) window.__slid.push(r.getAttribute('data-chat-row')); if (performance.now() - t0 < ${RESORT_MS * 3}) requestAnimationFrame(tick); }; requestAnimationFrame(tick); void ob; })()`);
   await move(outside);
   const t0 = Date.now();
   await until('re-sorted after leaving', async () => (await order()) === 'ACB', RESORT_MS + 4000).catch(() => undefined);

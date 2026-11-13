@@ -64,19 +64,23 @@ try {
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:2400,height:1300})`);
   await oldLayout(DIR);
   await openProject(C, project.id);
-  await until('sidebar', () => C.eval(`document.querySelectorAll('[data-project-row]').length >= 1`));
+  // One open project has no other-project row. Its chats sit under This project, already expanded.
+  await until('sidebar', () => C.eval(`!!document.querySelector('[data-this-project="${project.id}"] [data-chat-row], [data-project-row]')`));
   await C.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
+  await C.eval(`[...document.querySelectorAll('[data-show-all-chats]')].forEach((b) => b.click())`);
   await until('chat row A', () => C.eval(`!!document.querySelector('[data-chat-row="${a.id}"] button')`), 10_000);
   await C.eval(`window.__idxTest?.prefs?.getState().update({ sidebarItems: { cliMark: true, rowMeta: true } })`);
-  const row = (id) => C.eval(`(() => { const r = document.querySelector('[data-chat-row="${id}"]'); if (!r) return null; const b = r.querySelector('button'); return { text: r.innerText.replace(/\\s+/g, ' ').trim(), preview: r.querySelector('[data-preview]')?.innerText ?? '', overflowX: b ? b.scrollWidth > b.clientWidth + 1 : null, h: Math.round(r.getBoundingClientRect().height) }; })()`);
-  const ra = await until('row A did line', async () => { const r = await row(a.id); return r && /1 file/.test(r.preview) ? r : null; }, 15_000).catch(() => null);
-  check('sidebar row A (wide): line 1 carries the ticket, the second line the did line', !!ra && /IDX-123 · /.test(ra.text) && /1 file · \+\d+ −\d+/.test(ra.preview) && ra.overflowX === false, ra);
+  const row = (id) => C.eval(`(() => { const r = document.querySelector('[data-chat-row="${id}"]'); if (!r) return null; const b = r.querySelector('button'); return { text: r.innerText.replace(/\\s+/g, ' ').trim(), hover: b?.getAttribute('aria-description') ?? '', preview: r.querySelector('[data-preview]')?.innerText ?? '', overflowX: b ? b.scrollWidth > b.clientWidth + 1 : null, h: Math.round(r.getBoundingClientRect().height) }; })()`);
+  const ra = await until('row A did line', async () => { const r = await row(a.id); return r && /1 file/.test(r.hover) ? r : null; }, 15_000).catch(() => null);
+  check('sidebar row A (wide): the second line is off; the hover text carries the ticket and the did line', !!ra && ra.preview === '' && /IDX-123/.test(ra.hover) && /1 file · \+\d+ −\d+/.test(ra.hover) && ra.overflowX === false, ra);
   const rb = await row(b.id);
-  check('sidebar row B: name unchanged on line 1, ticket on the second line', !!rb && /My own name/.test(rb.text) && !/IDX-123 · My own name/.test(rb.text) && /IDX-123/.test(rb.preview), rb);
+  check('sidebar row B: the chosen name stays on the row, the ticket is in the hover text', !!rb && /My own name/.test(rb.text) && !/IDX-123 · My own name/.test(rb.text) && /IDX-123/.test(rb.hover), rb);
 
   await C.eval(`document.querySelector('[data-chat-row="${a.id}"] button').click()`);
-  const chips = await until('header chips', () => C.eval(`(() => { const g = document.querySelector('[data-testid=label-chips]'); return g ? { text: g.innerText.replace(/\\s+/g, ' ').trim(), tip: g.title, over: g.scrollWidth > g.clientWidth + 1 } : null; })()`), 15_000).catch(() => null);
-  check('header shows ticket, branch and area chips; the did line is the tooltip', !!chips && /IDX-123/.test(chips.text) && /feat\/IDX-123-sidebar/.test(chips.text) && /apps\/host/.test(chips.text) && /1 file/.test(chips.tip), chips);
+  // Ticket, branch and area left the header chips. The row hover text still names them, and the header stays one row.
+  const chips = await until('header is one row', () => C.eval(`(() => { const h = document.querySelector('header[aria-label=Chat], [data-testid=topbar-chat]'); const row = document.querySelector('[data-chat-row="${a.id}"] button')?.getAttribute('aria-description') ?? ''; const header = h ? h.innerText.replace(/\\s+/g, ' ').trim() : ''; const height = h ? Math.round(h.getBoundingClientRect().height) : 0; return header && height > 0 && height <= 48 ? { header, hover: row, height } : null; })()`), 15_000).catch(() => null);
+  // The branch badge is hidden when the checkout's branch is its base (this repo's only branch). The host check above still reads the branch. The row hover keeps the ticket, the area and the did line.
+  check('the chat header is one row and the hover text still names the ticket, the area and the did line', !!chips && chips.height <= 48 && /IDX-123/.test(chips.hover) && /apps\/host/.test(chips.hover) && /1 file · \+\d+ −\d+/.test(chips.hover), chips);
 
   // narrow window: the chips give way, the title keeps its room, nothing overflows
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:700,height:800})`);

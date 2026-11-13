@@ -1,8 +1,7 @@
 import { SETTINGS_SEARCH } from '#config';
-import { Search, X } from 'lucide-react';
 import { type KeyboardEvent, useRef } from 'react';
 import { cn } from '../lib/cn';
-import { IconButton, moveActive, optionDomId } from '../ui';
+import { moveActive, optionDomId, SearchField } from '../ui';
 import { iconNameOf } from './settingsIndex';
 import { navIcon } from './navIcons';
 import { useSettingsSearch } from './searchStore';
@@ -44,18 +43,10 @@ export function SettingsSearch({ autoFocus = false }: { autoFocus?: boolean }) {
   };
   const typing = query.trim().length > 0;
   return (
-    <div data-settings-search className="flex h-control items-center gap-2 rounded-md border border-field-border bg-background/40 px-2 transition-quick hover:border-foreground/40">
-      <Search aria-hidden className="size-icon-sm shrink-0 text-sidebar-muted-foreground" />
-      <input ref={input} type="search" autoFocus={autoFocus} aria-label={C.boxLabel} placeholder={C.boxPlaceholder} value={query}
-        role="combobox" aria-expanded={typing} aria-controls={LIST_ID} aria-autocomplete="list"
-        aria-activedescendant={typing && activeId ? optionDomId(LIST_ID, activeId) : undefined}
-        onChange={(e) => setQuery(e.target.value)} onKeyDown={onKeyDown}
-        className="h-full min-w-0 flex-1 bg-transparent type-ui outline-none placeholder:text-sidebar-muted-foreground [&::-webkit-search-cancel-button]:hidden" />
-      {query ? (
-        <IconButton label={C.clear} size="xs" variant="quiet" onClick={() => { clear(); input.current?.focus(); }}>
-          <X aria-hidden />
-        </IconButton>
-      ) : null}
+    <div data-settings-search>
+      <SearchField inputRef={input} autoFocus={autoFocus} label={C.boxLabel} placeholder={C.boxPlaceholder} value={query} clearLabel={C.clear}
+        onValueChange={setQuery} onKeyDown={onKeyDown} size="sm"
+        listbox={{ expanded: typing, controls: LIST_ID, activeId: typing && activeId ? optionDomId(LIST_ID, activeId) : null }} />
     </div>
   );
 }

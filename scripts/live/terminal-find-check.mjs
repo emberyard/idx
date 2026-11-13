@@ -270,12 +270,16 @@ try {
   await until('terminal text back', async () => (await colsOf('menu-cat')) === c0 ? true : null, 5000);
   const c2 = await colsOf('menu-cat');
   check('Terminal Text Normal Size (⌃⌘0) puts it back', c2 === c0, { c0, c2 });
-  await menuItem('Zoom In');
-  await until('display zoom shrinks columns', async () => (await colsOf('menu-cat')) < c0 ? true : null, 5000);
+  // Display size is a page zoom (IDX-211): the terminal's cell grid is in CSS pixels, so the fit stays while the drawn text grows with the window. Terminal Text Bigger is the control that changes the column count.
+  const pageZoom = () => W.eval(`Number(getComputedStyle(document.documentElement).getPropertyValue('--idx-zoom')) || 1`);
+  const z0 = await pageZoom();
+  const zoomAccel = await menuItem('Zoom In');
+  await until('display zoom grows', async () => (await pageZoom()) > z0 ? true : null, 5000);
   const c3 = await colsOf('menu-cat');
-  check('Display size bigger (⌘+) scales the terminal text with the window', c3 < c0, { c0, c3 });
+  const z1 = await pageZoom();
+  check('Display size bigger (⌘+) scales the terminal text with the window: the page zoom grows and the column fit stays', /^Cmd\+(?:\+|Plus)$/.test(zoomAccel) && z1 > z0 && c3 === c0, { zoomAccel, z0, z1, c0, c3 });
   await menuItem('Actual Size');
-  await until('display size back', async () => (await colsOf('menu-cat')) === c0 ? true : null, 5000);
+  await until('display size back', async () => (await pageZoom()) === z0 && (await colsOf('menu-cat')) === c0 ? true : null, 5000);
   host.close();
 } catch (e) {
   log('ERROR', e.stack ?? e);

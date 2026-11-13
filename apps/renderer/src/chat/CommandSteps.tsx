@@ -16,7 +16,7 @@ const OP_SHOWN: Readonly<Record<string, string>> = { '&&': '&&', '||': '||', '|'
  * ticket 1183: no tag chips (reads, writes, AWS · reads…). The only mark a step can carry is one red risk mark when it deletes or can spend
  * money; its words are in the tooltip and the accessible name. Everything else is the command, plain.
  */
-function RiskMark({ step }: { step: CommandStep }) {
+export function RiskMark({ step }: { step: CommandStep }) {
   const t = STEP_TAGS[step.tag];
   if (!t.danger) return null;
   return (

@@ -96,11 +96,13 @@ try {
   const calm = async (s) => until('chat calm', async () => ['idle', 'done'].includes(await status(s)), 30000);
 
   const openChat = async (id) => {
-    if (!(await M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`))) { await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`); await sleep(500); }
-    // IDX-955: the project list shows 12 chats and a "See N more" row; this run makes more than that, so open the rest first.
-    if (!(await M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`))) { await M.eval(`[...document.querySelectorAll('button')].find((b) => /^See \\d+ more$/.test(b.innerText.trim()))?.click()`); await sleep(500); }
-    await until('chat row', () => M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`), 10000);
-    await M.eval(`document.querySelector('[data-chat-row="${id}"] button').click()`);
+    // A waiting chat is only the Needs you row (data-needs-row), not a project chat row.
+    const present = () => M.eval(`!!document.querySelector('[data-chat-row="${id}"] button, [data-needs-row="${id}"] button')`);
+    if (!(await present())) {
+      await M.eval(`[...document.querySelectorAll('[data-show-all-chats]')].forEach((b) => b.click())`);
+    }
+    await until('chat row', present, 10000);
+    await M.eval(`document.querySelector('[data-chat-row="${id}"] button, [data-needs-row="${id}"] button').click()`);
     await sleep(900);
   };
   const press = async (key, modifiers = 0) => { await M.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code: key === 'Enter' ? 'Enter' : key, windowsVirtualKeyCode: key === 'Enter' ? 13 : 27, modifiers }); await M.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key === 'Enter' ? 'Enter' : key, windowsVirtualKeyCode: key === 'Enter' ? 13 : 27, modifiers }); };
@@ -316,8 +318,9 @@ try {
   await openChat(live.id);
   await send(live, '!long step');
   // The mid-turn hint row was removed so the composer stays one line. Stop is the sign the turn is running. The next checks prove Enter and ⌃↵.
-  await until('working in the window', () => M.eval(`[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Stop')`), 10000);
-  check('window: while a turn runs Stop stays in the composer and the old hint row is not repeated', await M.eval(`[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Stop') && !document.querySelector('[data-send-hint]')`));
+  const stopShown = () => M.eval(`[...document.querySelectorAll('button')].some((b) => (b.getAttribute('aria-label') ?? b.textContent ?? '').trim() === 'Stop')`);
+  await until('working in the window', stopShown, 10000);
+  check('window: while a turn runs Stop stays in the composer and the old hint row is not repeated', (await stopShown()) && !(await M.eval(`!!document.querySelector('[data-send-hint]')`)));
   await typeInto('from the window');
   check('window: a Send now button appears with the typed text', await M.eval(`!!document.querySelector('button[aria-label="Send now"]') && !!document.querySelector('button[aria-label=Send]')`));
   await press('Enter', CTRL);
@@ -348,8 +351,8 @@ try {
     const gem = await chat('gemini', 'ask');
     await openChat(gem.id);
     await send(gem, '!hold another job');
-    await until('gemini turn in the window', () => M.eval(`[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Stop')`), 10000);
-    check('window: Gemini shows Stop and no Send now while a turn runs', await M.eval(`[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Stop') && !document.querySelector('button[aria-label="Send now"]')`));
+    await until('gemini turn in the window', stopShown, 10000);
+    check('window: Gemini shows Stop and no Send now while a turn runs', (await stopShown()) && !(await M.eval(`!!document.querySelector('button[aria-label="Send now"]')`)));
     await host.call('session.interrupt', { id: gem.id });
   }
 

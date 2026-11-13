@@ -143,7 +143,8 @@ try {
 
   // 2. closing
   const closeBtn = (id) => `[data-strip-close="${id}"]`;
-  const cb = await C.eval(`(() => { const b = document.querySelector('${closeBtn(ids.website)}'); const t = b?.parentElement?.querySelector('[role=tab]'); const rb = b?.getBoundingClientRect(); const rt = b?.parentElement?.getBoundingClientRect(); const ic = t?.querySelector('svg')?.getBoundingClientRect(); return b ? { w: rb.width, h: rb.height, end: rt.right - rb.right, fromIcon: rb.left - ic.right } : null; })()`);
+  // Close is in the reserved end slot and hidden at rest. Hover the tab, then measure data-strip-close.
+  const cb = await C.eval(`(() => { const item = document.querySelector('[data-strip-item="${ids.website}"]'); const b = item?.querySelector('[data-strip-close="${ids.website}"]'); const t = item?.querySelector('[role=tab]'); if (!item || !b) return null; item.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); const rb = b.getBoundingClientRect(); const rt = item.getBoundingClientRect(); const ic = t?.querySelector('svg')?.getBoundingClientRect(); return { w: rb.width, h: rb.height, end: rt.right - rb.right, fromIcon: ic ? rb.left - ic.right : null }; })()`);
   // IDX-611: every tab reserves the same end slot; the x sits at the item's far right end (hit target kept at 24 px, far from the icon).
   check('2 the close button has a 24 px hit target at the tab\'s far right end, far from the icon', !!cb && cb.w >= 24 && cb.h >= 24 && cb.end >= -1 && cb.end <= 6 && cb.fromIcon >= 24, cb);
   const posBefore = (await winIds(C)).indexOf(ids.website);
@@ -210,15 +211,22 @@ try {
   await clickBtn(C, closeBtn(ids['billing-service']), '.');
   await C.eval(`document.querySelector('${closeBtn(ids['billing-service'])}')?.click()`);
   await until('billing closed', async () => !(await stripIds(C)).includes(ids['billing-service']), 5000);
-  await T(C, `const st = s.getState(); const x = st.sessions[${JSON.stringify(workingChat)}]; s.setState({ sessions: { ...st.sessions, [x.id]: { ...x, status: 'working' } } }); return 1`);
+  const markWorking = `const st = s.getState(); const x = st.sessions[${JSON.stringify(workingChat)}]; if (x) s.setState({ sessions: { ...st.sessions, [x.id]: { ...x, status: 'working' } } }); return x ? x.status : 'missing'`;
+  await T(C, markWorking);
   const waitTitle = await T(C, `return s.getState().sessions[${JSON.stringify(waitingChat)}]?.title ?? ''`);
-  await C.eval(`document.querySelector('nav[aria-label=Sidebar] [data-testid=nav-inbox]')?.click()`);
-  check('3 a chat that needs you in a closed project is in the Inbox, and the sidebar has no Needs you inbox', await until('inbox', () => C.eval(`(() => {
-    const inbox = [...document.querySelectorAll('[data-sidebar-section]')].some((e) => e.getAttribute('data-sidebar-section') === 'needs-you');
-    const listed = [...document.querySelectorAll('[data-testid=inbox-row]')].some((e) => (e.innerText || '').includes(${JSON.stringify(String(waitTitle).slice(0, 24))}));
-    return !inbox && listed ? true : null;
+  await T(C, `s.actions.setNav({ otherOpen: true }); return 1`);
+  await C.eval(`document.querySelector('[data-testid=nav-inbox]')?.click()`);
+  // Needs you is the one list for a waiting chat, including one whose project is closed (ticket 1183). The Inbox still lists it.
+  check('3 a chat that needs you in a closed project is in Needs you and in the Inbox', await until('inbox', () => C.eval(`(() => {
+    const title = ${JSON.stringify(String(waitTitle).slice(0, 24))};
+    const rail = !!document.querySelector(${JSON.stringify(`[data-needs-row="${waitingChat}"]`)}) || [...document.querySelectorAll('[data-needs-row]')].some((e) => (e.innerText || '').includes(title));
+    const listed = [...document.querySelectorAll('[data-testid=inbox-row]')].some((e) => (e.innerText || '').includes(title));
+    return rail && listed ? true : null;
   })()`), 5000).catch(() => false));
-  check('3 a chat working in a closed project is listed under Running in closed projects', await until('running', () => C.eval(`!!document.querySelector('[data-closed-running-row="${ids['billing-service']}"]')`), 5000).catch(() => false));
+  check('3 a chat working in a closed project is listed under Running in closed projects', await until('running', async () => {
+    await T(C, markWorking);
+    return (await C.eval(`!!document.querySelector('[data-closed-running-row="${ids['billing-service']}"]')`)) || null;
+  }, 5000).catch(() => false));
   if (SHOTS) {
     mkdirSync(OUT, { recursive: true });
     const shoot = async (name, w, h, dpr) => {
@@ -253,7 +261,8 @@ try {
   // 4. live reorder: sidebar projects (vertical)
   const rowSel = (id) => `[data-project-row="${id}"] [data-project-open]`;
   const sideBefore = await sideIds(C);
-  const rowItems = '[data-sidebar-section=other-projects] ul[aria-label="Other projects"] > li';
+  // The lift and the insertion line sit on the reorder root (the row), which is inside the project li.
+  const rowItems = '[data-sidebar-section=other-projects] [data-reorder-list="projects:active"]';
   const rect = await C.eval(`(() => { const r = document.querySelector(${JSON.stringify(rowSel(sideBefore[0]))}).getBoundingClientRect(); const l = document.querySelector(${JSON.stringify(rowSel(sideBefore.at(-1)))}).getBoundingClientRect(); return { dy: l.top - r.top + 4 }; })()`);
   const mid = await dragOpen(C, rowSel(sideBefore[0]), rowItems, 'y', [[0, rect.dy / 3], [0, (rect.dy * 2) / 3], [0, rect.dy]]);
   check('4 mid-drag (sidebar projects, ticket 421) NO row slides: no neighbour transform or transition, the dragged row is lifted, exactly one insertion line shows at the landing place, nothing moved at pick-up', mid.n >= 3 && mid.moved === 0 && mid.transitioned === 0 && mid.dragged === 1 && mid.lines === 1 && mid.lift !== '' && mid.lineBelowLast !== null && mid.lineBelowLast < 6 && mid.pickShift < 0.5, mid);
@@ -291,7 +300,7 @@ try {
   const sb2 = await sideIds(C);
   const rr = await C.eval(`(() => { const a = document.querySelector(${JSON.stringify(rowSel(sb2[0]))}).getBoundingClientRect(); const b = document.querySelector(${JSON.stringify(rowSel(sb2.at(-1)))}).getBoundingClientRect(); return b.top - a.top + 4; })()`);
   const m2 = await dragOpen(C, rowSel(sb2[0]), rowItems, 'y', [[0, rr / 2], [0, rr]]);
-  await watchFlicker(C, rowItems, `(li) => li.querySelector('[data-project-row]')?.dataset.projectRow ?? ''`, sb2);
+  await watchFlicker(C, rowItems, `(el) => el.dataset.reorderId ?? ''`, sb2);
   await dragDrop(C, m2.last[0], m2.last[1]);
   const landed = await until('landed', async () => { const o = await sideIds(C); return o.at(-1) === sb2[0] ? o : null; }, 5000).catch(() => null);
   check('4 dropping the first project below the last lands it last (where the gap was); the tab strip follows', !!landed && JSON.stringify((await stripIds(C)).filter((id) => id !== ids.idx)) === JSON.stringify(landed), { sb2, landed, strip: await stripIds(C) });
@@ -379,8 +388,13 @@ try {
 
   // 5. empty state and the Go to project… palette
   await T(C, `const st = s.getState(); s.setState({ sessions: Object.fromEntries(Object.entries(st.sessions).map(([k, x]) => [k, { ...x, status: 'idle' }])) }); return 1`);
-  for (const id of (await stripIds(C)).filter((x) => x !== ids.idx)) await C.eval(`document.querySelector('[data-strip-close="${id}"]')?.click()`);
-  check('5 only the front project stays open', await until('only front open', async () => (await stripIds(C)).length === 1, 8000).catch(() => false), await stripIds(C));
+  for (const id of (await stripIds(C)).filter((x) => x !== ids.idx)) {
+    await C.eval(`document.querySelector('[data-strip-close="${id}"]')?.click()`);
+    await C.eval(`([...document.querySelectorAll('[data-testid=close-project-confirm] button')].find((b) => /^Close project/.test((b.innerText || '').trim())) || {}).click?.()`);
+    await until(`closed ${id}`, async () => !(await stripIds(C)).includes(id), 4000).catch(() => false);
+  }
+  // ticket 1160: the strip is there only with two or more open projects, so one project left is the window's project list, not a single tab.
+  check('5 only the front project stays open', await until('only front open', async () => { const w = await winIds(C); return w.length === 1 && w[0] === ids.idx; }, 8000).catch(() => false), await winIds(C));
   // IDX-955: #739 dropped the empty note and the Projects count; with a project in front and nothing else open the list says nothing
   check('5 with nothing else open the sidebar adds no empty note', await C.eval(`!document.querySelector('[data-open-projects-empty]') && !/No other project is open/.test(document.body.innerText)`));
   await C.eval(`window.__idxTest.actions.setPaletteOpen(true, 'projects')`); // ⌘P

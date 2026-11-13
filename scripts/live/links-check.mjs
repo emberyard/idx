@@ -175,7 +175,7 @@ try {
   check('1c tip: a shortcut tip shows while a Browser page is open', tip.shown === true, tip);
   check('1c tip: it covers no composer control (Send, Attach, pickers, the text field)', tip.shown && tip.covers.length === 0, tip);
   check('1c tip: it stays left of the native page (never under it)', tip.shown && tip.nativeLeft !== null && tip.tipRight <= tip.nativeLeft, tip);
-  check('1c tip: every action button fits inside the card ("Turn off all hints" not clipped)', tip.shown && tip.clipped.length === 0, tip);
+  check('1c tip: every action button fits inside the card (Dismiss and Hint options not clipped)', tip.shown && tip.clipped.length === 0, tip);
   await M.eval(`[...document.querySelectorAll('[data-toast-region="bottom"] button[aria-label=Dismiss]')].forEach((b) => b.click())`);
   if (await M.eval(`!document.querySelector('[data-project-row]')`)) await M.eval(`document.querySelector('button[aria-label="Toggle sidebar"]')?.click()`);
   await sleep(300);
@@ -229,19 +229,26 @@ try {
   check('6 after "Always open 127.0.0.1 in my browser" a plain click goes to the browser', (await ext()).length === n6 + 1 && (await ext()).at(-1) === PLAIN, await ext());
 
   // 7. Settings: Open links in, and the remembered site listed and removable
-  await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ',', metaKey: true, bubbles: true }))`);
-  await until('settings', () => M.eval(`/Open links in/.test(document.body.innerText)`), 8000);
-  const st = await body();
-  check('7 Settings > General shows "Open links in" with its three choices', ['Built-in browser', 'Default browser', 'Ask each time'].every((s) => st.includes(s)));
-  check('7 the remembered site is listed with a Remove button', st.includes('127.0.0.1: your browser') && (await M.eval(`!!document.querySelector('button[aria-label="Remove 127.0.0.1"]')`)));
+  await M.eval(`window.__idxTest.actions.openSettings('general')`);
+  await until('settings', () => M.eval(`!!document.querySelector('[data-setting-key=linkMode]')`), 8000);
+  await M.eval(`document.querySelector('[data-setting-key=linkMode] button[aria-label^="Open links in"]')?.click()`);
+  await until('link choices', () => M.eval(`!!document.querySelector('[role=menu]')`), 4000);
+  const st = await M.eval(`(document.querySelector('[data-setting-key=linkMode]')?.innerText ?? '') + '\\n' + (document.querySelector('[role=menu]')?.innerText ?? '')`);
+  check('7 Settings > General shows "Open links in" with its three choices', ['Built-in browser', 'Default browser', 'Ask each time'].every((s) => st.includes(s)), st);
+  await M.eval(`document.querySelector('[role=menu]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+  const sites = await until('remembered site', () => M.eval(`(() => { document.querySelector('[data-setting-key=linkSites], [data-testid=link-sites]')?.scrollIntoView({ block: 'center' }); const t = document.querySelector('[data-testid=link-sites]')?.innerText ?? ''; return t.includes('127.0.0.1: your browser') ? t : null; })()`), 4000).catch(() => null);
+  const siteBtn = sites !== null && await M.eval(`!!document.querySelector('button[aria-label="Remove 127.0.0.1"]')`);
+  check('7 the remembered site is listed with a Remove button', sites !== null && siteBtn, { sites, prefs: await M.eval(`JSON.stringify(window.__idxTest.prefs.getState().linkSites)`) });
   await M.shot(join(OUT, 'links-settings.png'));
-  await M.eval(`document.querySelector('button[aria-label="Remove 127.0.0.1"]').click()`);
-  await until('site removed', async () => !(await body()).includes('127.0.0.1: your browser') ? true : null, 4000);
-  check('7 Remove forgets it (nothing silently permanent)', !(await body()).includes('127.0.0.1: your browser'));
+  await M.eval(`document.querySelector('button[aria-label="Remove 127.0.0.1"]')?.click()`);
+  await until('site removed', async () => !(await M.eval(`document.querySelector('[data-testid=link-sites]')?.innerText ?? ''`)).includes('127.0.0.1: your browser') ? true : null, 4000);
+  check('7 Remove forgets it (nothing silently permanent)', !(await M.eval(`(document.querySelector('[data-testid=link-sites]')?.innerText ?? '') + JSON.stringify(window.__idxTest.prefs.getState().linkSites)`)).includes('127.0.0.1'));
 
   // 8. Ask each time: the chooser, Remember
-  const tab = (name) => M.eval(`[...document.querySelectorAll('[role=tab]')].find((b) => b.innerText.trim() === ${JSON.stringify(name)})?.click()`);
-  await tab('Ask each time');
+  await M.eval(`document.querySelector('[data-setting-key=linkMode] button[aria-label^="Open links in"]')?.click()`);
+  await until('link choices again', () => M.eval(`!![...document.querySelectorAll('[role^=menuitem]')].find((e) => e.innerText.trim() === 'Ask each time')`), 4000);
+  await M.eval(`[...document.querySelectorAll('[role^=menuitem]')].find((e) => e.innerText.trim() === 'Ask each time')?.click()`);
+  await until('ask chosen', () => M.eval(`/Ask each time/.test(document.querySelector('[data-setting-key=linkMode] button[aria-label^="Open links in"]')?.getAttribute('aria-label') ?? '')`), 4000);
   await sleep(300);
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'w', metaKey: true, bubbles: true }))`).catch(() => null); // leave Settings
   await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /links chat/i.test(b.innerText))?.click()`);

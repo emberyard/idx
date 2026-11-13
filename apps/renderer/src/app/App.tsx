@@ -1,4 +1,3 @@
-import { LAYOUT } from '#config';
 import { VimSettingsLoad } from '../composer/vimSettings';
 import { UsageTimelineRecorder } from '../usage/UsageTimelineRecorder';
 import { AutoParkEngine } from '../sidebar/AutoParkEngine';
@@ -24,7 +23,6 @@ function RouteFallback() {
 
 const ActivityPage = lazy(() => import('../activity/ActivityPage').then((m) => ({ default: m.ActivityPage })));
 import { useIdleArchiveNotice } from '../archive/useIdleArchiveNotice';
-import { useWindowSize } from '../lib/useWindowSize';
 const ChatsPage = lazy(() => import('../browse/Browser').then((m) => ({ default: m.ChatsPage })));
 const TilesView = lazy(() => import('../shell/TilesView').then((m) => ({ default: m.TilesView })));
 import { ProjectsPage } from '../projects/ProjectsPage';
@@ -36,8 +34,7 @@ import { FilesView } from '../panel/FilesView';
 import { RightPanel } from '../panel/RightPanel';
 import { TerminalDrawer } from '../panel/TerminalDrawer';
 import { TerminalPanel } from '../panel/TerminalPanel';
-import { SettingsNav } from '../settings/SettingsNav';
-const SettingsView = lazy(() => import('../settings/SettingsView').then((m) => ({ default: m.SettingsView })));
+const SettingsShell = lazy(() => import('../settings/SettingsView').then((m) => ({ default: m.SettingsShell })));
 import { AppShell } from '../shell/AppShell';
 import { ProjectStrip } from '../shell/ProjectStrip';
 import { TopBar } from '../shell/TopBar';
@@ -199,8 +196,8 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   const showTabs = tabsPref && enoughForTabs;
   useBrowserPrefsSync(); // ticket 527
   // ticket 1165: under LAYOUT.settingsTopNavBelow the Settings list is a Select at the top of the page, so the sidebar slot stays empty.
-  const { width: windowWidth } = useWindowSize();
-  const settingsTopNav = windowWidth < LAYOUT.settingsTopNavBelow;
+  const settingsReturn = useIdx((s) => s.settingsReturn);
+  const shown = view === 'settings' ? (settingsReturn && settingsReturn !== 'settings' ? settingsReturn : 'chat') : view;
 
   if (boot.status === 'idle' || boot.status === 'loading') {
     return (
@@ -221,11 +218,9 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <UsageTimelineRecorder />
       <AppShell
         topBar={<TopBar strip={showTabs ? <ProjectStrip /> : null} />}
-        sidebar={view === 'settings' ? (settingsTopNav ? null : <SettingsNav />) : <Sidebar />}
-        main={view === 'settings' ? <Suspense fallback={<RouteFallback />}><SettingsView /></Suspense> : view === 'projects' || view === 'archive' ? <ProjectsPage /> : view === 'home' || view === 'cockpit' ? <InboxPage /> : view === 'chats' ? <Suspense fallback={<RouteFallback />}><ChatsPage /></Suspense> : view === 'activity' ? <Suspense fallback={<RouteFallback />}><ActivityPage /></Suspense> : view === 'tiles' ? <Suspense fallback={<RouteFallback />}><TilesView /></Suspense> : <><ChatColumns /><TerminalDrawer /></>}
-        // ticket 82: Settings is a full page; the project's right panel (terminal, files…) stays shut there instead of
-        // squeezing it. It comes back as it was on Back to chats.
-        panel={projectId && view !== 'settings' ? (
+        sidebar={<Sidebar />}
+        main={shown === 'projects' || shown === 'archive' ? <ProjectsPage /> : shown === 'home' || shown === 'cockpit' ? <InboxPage /> : shown === 'chats' ? <Suspense fallback={<RouteFallback />}><ChatsPage /></Suspense> : shown === 'activity' ? <Suspense fallback={<RouteFallback />}><ActivityPage /></Suspense> : shown === 'tiles' ? <Suspense fallback={<RouteFallback />}><TilesView /></Suspense> : <><ChatColumns /><TerminalDrawer /></>}
+        panel={projectId ? (
           <ErrorBoundary label="This panel">
             <RightPanel views={{
               files: <FilesView projectId={projectId} />,
@@ -237,6 +232,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
           </ErrorBoundary>
         ) : null}
       />
+      {view === 'settings' ? <Suspense fallback={<RouteFallback />}><SettingsShell /></Suspense> : null}
       {reconnecting ? (
         <div role="status" aria-live="polite" className="fixed bottom-3 left-1/2 z-50 -translate-x-1/2 rounded-full border border-border bg-muted px-3 py-1 text-xs text-foreground">
           Reconnecting to the host…

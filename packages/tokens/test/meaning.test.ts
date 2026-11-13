@@ -195,10 +195,10 @@ describe('IDX-1170 debt: pairs the interface paints that fail today are listed, 
 });
 
 describe('IDX-1170 stated rules match what the tokens file exports', () => {
-  const ladder = /well (\.\d+) < sidebar (\.\d+) < window (\.\d+) < card (\.\d+) < popover (\.\d+) < message (\.\d+)/.exec(tokensSrc);
+  const ladder = /well (\.\d+) < window (\.\d+) < sidebar (\.\d+) < card (\.\d+) < popover (\.\d+) < message (\.\d+)/.exec(tokensSrc);
   it('the dark ladder in the comment is the ladder in `colors.dark`', () => {
     expect(ladder, 'the ladder sentence moved or changed shape').not.toBeNull();
-    const roles = ['well', 'sidebar', 'background', 'card', 'popover', 'message'] as const;
+    const roles = ['well', 'background', 'sidebar', 'card', 'popover', 'message'] as const;
     roles.forEach((r, i) => expect(srgbOk(colors.dark[r]).l, r).toBeCloseTo(Number(ladder![i + 1]), 3));
   });
   it('the status hues in the header are the hues of the tokens', () => {

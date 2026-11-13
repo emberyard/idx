@@ -1,18 +1,22 @@
-import { ACCOUNTS, USAGE_ABSENT, USAGE_BAR, USAGE_STRIP, usageAbsentCommand } from '#config';
-import { ArrowUpRight, RefreshCw } from 'lucide-react';
+import { ACCOUNTS, USAGE_ABSENT, USAGE_BAR, USAGE_STRIP, usageAbsentCommand, type AgentChoice } from '#config';
+import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
+import { ArrowUpRight, ChevronRight, RefreshCw } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
-import { asOfText, resetText, usageIsStale, useAccountMeta, whenText } from '../accounts/meta';
+import { asOfText, resetText, usageIsStale, useAccountMeta } from '../accounts/meta';
+import { clockText } from '../activity/limitsModel';
 import { Popover } from '../chat/ChatStatus';
 import { cn } from '../lib/cn';
 import { Loader } from '../ui/Loader';
 import { useNow } from '../lib/useNow';
 import { useActions, useClient, useIdx } from '../store/context';
 import { useLab } from '../store/labs';
-import { bestNow, checkedAt, checkedText, headlineWindow, newestCheck } from './barModel';
+import { bestNowName, checkedHuman, headlineWindow, newestCheck, tightestWindow } from './barModel';
 import { PaceMeter } from './PaceMeter';
 import { setUsagePanelOpen, useUsagePanel } from './usagePanel';
-import { stripAccounts, type StripAccount, type StripWindow } from './stripModel';
-import { Button, IconButton, Row, TextLink, Tooltip } from '../ui';
+import { CREDIT_ROLES, stripAccounts, type StripAccount, type StripWindow } from './stripModel';
+import { IconButton, Row, TextLink, Tooltip } from '../ui';
+import { CliMark } from '../ui/CliMark';
+import type { Profile } from '../host/rpc';
 
 const C = USAGE_BAR.copy;
 const S = USAGE_STRIP.copy;
@@ -26,9 +30,6 @@ function Bar({ w, className }: { w: StripWindow; className?: string }) {
       paceLabel={w.evenPace === undefined ? undefined : S.paceTick(w.evenPace)} testId="usage-bar-meter" paceTestId="usage-bar-even-pace" {...(className ? { className } : {})} />
   );
 }
-
-const paceText = (w: StripWindow): string =>
-  w.pace === 'ahead' ? S.ahead(Math.abs(w.paceGap ?? 0)) : w.pace === 'under' ? S.behind(Math.abs(w.paceGap ?? 0)) : w.pace === 'on' ? S.onPace : S.noPace;
 
 /** A CLI with no plan window. Its stored check is "we cannot read one", which is expected, not a failure. */
 const absentCommand = (a: StripAccount): string | undefined => (a.planWindows ? undefined : usageAbsentCommand(a.cli));
@@ -124,8 +125,8 @@ export function UsageBar({ place = 'main' }: { place?: 'main' | 'sidebar' } = {}
   // Nothing read yet is not a status. The bar appears when a number or a failed check exists.
   if (shown.length === 0) return null;
   const more = place === 'sidebar' ? 0 : accounts.filter(onBar).length - shown.length;
-  const best = bestNow(accounts, now);
-  const checked = checkedText(newestCheck(accounts), now);
+  const bestName = bestNowName(accounts);
+  const checked = checkedHuman(newestCheck(accounts), now);
   if (shown.length === 0) return null;
   const anyPercent = shown.some((a) => headlineWindow(a)?.percent !== undefined);
   const checksFailed = shown.length > 0 && shown.every((a) => a.check?.ok === false && headlineWindow(a)?.percent === undefined);
@@ -149,69 +150,114 @@ export function UsageBar({ place = 'main' }: { place?: 'main' | 'sidebar' } = {}
       {/* ticket 1183: the sidebar footer has no room for an underlined link beside the name (it clipped the name to one letter); "Accounts" is in the panel's failure row. */}
       {checksFailed && place !== 'sidebar' ? <TextLink className="shrink-0" onClick={openAccounts}>{C.openAccounts}</TextLink> : place === 'sidebar' ? null : <span data-testid="usage-bar-checked" className="shrink-0">{checked}</span>}
       <Popover anchor={anchor} open={open} onClose={() => setUsagePanelOpen(false)} label={C.panelTitle} side="top" align="start">
-        <div data-testid="usage-bar-panel" className="flex flex-col gap-2 p-2 text-foreground">
-          <p className="flex items-center justify-between gap-2 text-sm font-medium">
-            <span>{C.panelTitle}</span>
-            <Button variant="quiet" size="sm" aria-label={C.recheckAll} disabled={busy !== null} onClick={() => void run()}>
-              {busy === 'all' ? <Loader className="size-icon-sm" /> : <RefreshCw aria-hidden className="size-icon-sm" />}{busy === 'all' ? C.rechecking : C.recheckAll}
-            </Button>
-          </p>
-          {best ? <p data-testid="usage-bar-best" className="text-xs text-muted-foreground">{best}</p> : null}
-          {accounts.map((a) => <Account key={a.id} a={a} now={now} busy={busy === a.id} disabled={busy !== null} onOpenAccounts={openAccounts} onOpenUsage={openUsage} {...(accounts.length >= 2 ? { onRecheck: () => void run(a.id) } : {})} />)}
-          <Row variant="nav" size="sm" title={C.openActivity} meta={<ArrowUpRight aria-hidden className="size-icon-sm" />} onClick={openUsage} className="mt-1 border-t border-border" controlProps={{ 'data-testid': 'usage-bar-open-activity' }} />
-        </div>
+        <UsagePanel accounts={accounts} profiles={profiles} now={now} bestName={bestName} checked={checked} busy={busy !== null} onRefresh={() => void run()} onOpenAccounts={openAccounts} onOpenUsage={openUsage} />
       </Popover>
     </div>
   );
 }
 
-function Account({ a, now, busy, disabled, onRecheck, onOpenAccounts, onOpenUsage }: { a: StripAccount; now: number; busy: boolean; disabled: boolean; onRecheck?: () => void; onOpenAccounts: () => void; onOpenUsage: () => void }) {
-  const absent = absentCommand(a);
-  const failed = absent === undefined && a.check?.ok === false ? a.check.failure : undefined;
-  const at = checkedAt(a);
-  const readable = a.planWindows && (a.reported || a.check !== undefined);
+const hasFigure = (a: StripAccount): boolean => tightestWindow(a) !== undefined;
+const isQuiet = (a: StripAccount): boolean => !hasFigure(a) && !(a.check?.ok === false && a.check.failure);
+
+function UsagePanel({ accounts, profiles, now, bestName, checked, busy, onRefresh, onOpenAccounts, onOpenUsage }: {
+  accounts: StripAccount[]; profiles: readonly Profile[]; now: number; bestName: string | undefined; checked: string; busy: boolean;
+  onRefresh: () => void; onOpenAccounts: () => void; onOpenUsage: () => void;
+}) {
+  const shown = accounts.filter((a) => !isQuiet(a));
+  const quiet = accounts.filter(isQuiet);
+  const [quietOpen, setQuietOpen] = useState(false);
   return (
-    <section data-bar-detail={a.id} className="flex flex-col gap-1.5 border-t border-border pt-2 first-of-type:border-t-0">
-      <p className="flex items-center justify-between gap-2 text-xs">
-        <span className="truncate font-medium">{a.label}</span>
-        <span className="flex shrink-0 items-center gap-1.5 text-muted-foreground">
-          {a.cli}
-          {readable && onRecheck ? (
-            <IconButton label={C.recheckOne(a.label)} tooltip size="xs" variant="quiet" disabled={disabled} onClick={onRecheck}>
-              {busy ? <Loader className="size-icon-sm" /> : <RefreshCw aria-hidden className="size-icon-sm" />}
-            </IconButton>
-          ) : null}
-        </span>
+    <div data-testid="usage-bar-panel" className="grid w-full items-center gap-x-2 gap-y-0.5 p-1 text-xs text-foreground" style={{ gridTemplateColumns: USAGE_ROW_COLUMNS }}>
+      <p className="col-span-full flex h-7 items-center justify-between gap-2">
+        <span className="type-ui font-medium">{C.panelTitle}</span>
+        <IconButton label="Refresh" tooltip size="xs" variant="quiet" disabled={busy} onClick={onRefresh}>
+          {busy ? <Loader className="size-icon-sm" /> : <RefreshCw aria-hidden className="size-icon-sm" />}
+        </IconButton>
       </p>
-      {failed ? <p data-testid="usage-bar-failure" className="text-xs text-muted-foreground">{C.unavailable(a.label)} <TextLink onClick={onOpenAccounts}>{C.openAccounts}</TextLink></p> : null}
-      {absent !== undefined ? (
-        <p className="text-xs text-muted-foreground" data-testid="usage-bar-not-reported">
-          {USAGE_ABSENT.notReported}
-          <TextLink data-testid="usage-bar-command" className="mt-0.5 block" onClick={onOpenUsage}>{USAGE_ABSENT.open}</TextLink>
-        </p>
-      ) : !a.reported ? (!failed ? <p className="text-xs text-muted-foreground" data-testid="usage-bar-not-reported">{a.planWindows ? S.notReported : S.notReportedBy(a.cli)}</p> : null) : (
-        <ul className="flex flex-col gap-2">
-          {noFiveHour(a) ? <li data-testid="usage-no-five-hour" className="text-xs text-muted-foreground">{USAGE_ABSENT.noFiveHour}</li> : null}
-          {a.windows.map((w) => (
-            <li key={w.id} data-usage-window={w.id} className="flex flex-col gap-1">
-              <span className="flex items-baseline justify-between gap-2 text-xs"><span className="truncate text-foreground" title={w.tooltip}>{w.label}</span>
-                <span className="shrink-0 tabular-nums text-muted-foreground">{w.reached ? 'Limit reached' : w.percent !== undefined ? S.used(w.percent) : S.notReported}</span></span>
-              <Bar w={w} />
-              {w.applies ? <span className="text-xs text-muted-foreground">{w.applies}</span> : null}
-              <span className="text-xs text-muted-foreground">
-                {w.resetsAt !== undefined ? `${S.resets} ${whenText(w.resetsAt, now)}` : `${S.resets}: ${S.notReported.toLowerCase()}`}{` · ${paceText(w)}`}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-      {a.planWindows && !failed ? (
-        <p data-testid="usage-bar-checked-row" className="text-xs text-muted-foreground">
-          {checkedText(at, now)}
-          {a.check ? ` · ${a.check.basis === 'estimated' ? C.estimated : C.measured}` : ''}
-          {a.asOf !== undefined && a.asOf !== at ? ` · ${C.reported(asOfText(a.asOf, now))}` : ''}
-        </p>
+      {bestName ? <p data-testid="usage-bar-best" className="col-span-full truncate text-muted-foreground">Best now: {bestName}</p> : null}
+      {shown.map((a) => <AccountRow key={a.id} a={a} profile={profiles.find((p) => p.id === a.id)} now={now} onOpenAccounts={onOpenAccounts} onOpenUsage={onOpenUsage} />)}
+      {quiet.length > 0 ? (
+        <>
+          <button type="button" aria-expanded={quietOpen} data-testid="usage-bar-quiet" onClick={() => setQuietOpen((v) => !v)}
+            className="col-span-full grid h-7 grid-cols-subgrid items-center text-left text-muted-foreground focus-ring">
+            <ChevronRight aria-hidden className={cn('size-icon-sm justify-self-center transition-quick', quietOpen && 'rotate-90')} />
+            <span className="col-span-5 truncate">{quiet.length} without limits</span>
+          </button>
+          {quietOpen ? <p className="col-span-full truncate pl-6 text-muted-foreground">{quiet.map((a) => a.label).join(', ')}</p> : null}
+        </>
       ) : null}
+      <p data-testid="usage-bar-checked-row" className="col-span-full truncate text-muted-foreground">{checked}</p>
+      <Row variant="nav" size="sm" title={C.openActivity} meta={<ArrowUpRight aria-hidden className="size-icon-sm" />} onClick={onOpenUsage} className="col-span-full mt-1 border-t border-border" controlProps={{ 'data-testid': 'usage-bar-open-activity' }} />
+    </div>
+  );
+}
+
+/** Chevron, mark, name, bar, percent, reset. Every row keeps all six so a row with no chevron still lines up. */
+const USAGE_ROW_COLUMNS = '1rem 1rem minmax(0,1fr) 3rem 2.75rem max-content';
+
+function statusWords(message: string): string {
+  return /not signed in/i.test(message) ? 'Not signed in' : message;
+}
+
+function AccountRow({ a, profile, now, onOpenAccounts, onOpenUsage }: { a: StripAccount; profile: Profile | undefined; now: number; onOpenAccounts: () => void; onOpenUsage: () => void }) {
+  const [open, setOpen] = useState(false);
+  const failed = a.check?.ok === false ? a.check.failure : undefined;
+  const lead = tightestWindow(a);
+  const others = lead ? a.windows.filter((w) => w.id !== lead.id) : [];
+  const agent = brandIconForAccountKind(profile?.kind ?? profile?.provider) as AgentChoice | null;
+  const reset = lead?.resetsAt !== undefined ? `resets ${clockText(lead.resetsAt, now).replace(/^Today /, '')}` : '';
+  if (!lead && failed) {
+    const words = statusWords(failed.message || C.unavailable(a.label));
+    return (
+      <div data-bar-detail={a.id} data-testid="usage-bar-failure" title={failed.message} className="col-span-full grid h-7 grid-cols-subgrid items-center">
+        <span aria-hidden />
+        {agent ? <CliMark agent={agent} always surface="panel" bare /> : <span aria-hidden />}
+        <span className="truncate text-foreground">{a.label}</span>
+        <span className="col-span-2 truncate text-muted-foreground">{words}</span>
+        <TextLink className="justify-self-end" onClick={onOpenAccounts}>{C.openAccounts}</TextLink>
+      </div>
+    );
+  }
+  if (!lead && absentCommand(a) !== undefined) {
+    return (
+      <div data-bar-detail={a.id} className="col-span-full grid h-7 grid-cols-subgrid items-center text-muted-foreground" data-testid="usage-bar-not-reported">
+        <span aria-hidden />
+        {agent ? <CliMark agent={agent} always surface="panel" bare /> : <span aria-hidden />}
+        <span className="truncate">{a.label}</span>
+        <span className="col-span-2" />
+        <TextLink data-testid="usage-bar-command" className="justify-self-end" onClick={onOpenUsage}>{USAGE_ABSENT.open}</TextLink>
+      </div>
+    );
+  }
+  if (!lead) return null;
+  const pct = lead.reached ? 'limit' : lead.percent !== undefined ? `${lead.percent}%` : '';
+  return (
+    <section data-bar-detail={a.id} data-usage-window={lead.id} className="col-span-full grid grid-cols-subgrid">
+      <button type="button" aria-expanded={others.length > 0 ? open : undefined} onClick={() => { if (others.length > 0) setOpen((v) => !v); }} onKeyDown={(e) => { if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && others.length > 0) { e.preventDefault(); setOpen(e.key === 'ArrowRight'); } }}
+        className="col-span-full grid h-7 grid-cols-subgrid items-center text-left focus-ring">
+        {others.length > 0 ? <ChevronRight aria-hidden className={cn('size-icon-sm justify-self-center text-muted-foreground transition-quick', open && 'rotate-90')} /> : <span aria-hidden />}
+        {agent ? <CliMark agent={agent} always surface="panel" bare /> : <span aria-hidden />}
+        <span className="truncate text-foreground">{a.label}</span>
+        <Bar w={lead} className="w-full" />
+        <span className="text-right tabular-nums text-foreground">{pct}</span>
+        <span className="text-right text-muted-foreground">{reset}</span>
+      </button>
+      {open ? others.map((w) => <OtherWindow key={w.id} w={w} now={now} />) : null}
     </section>
+  );
+}
+
+function OtherWindow({ w, now }: { w: StripWindow; now: number }) {
+  const pct = w.reached ? 'limit' : w.percent !== undefined ? `${w.percent}%` : S.notReported;
+  const reset = w.resetsAt !== undefined ? `resets ${clockText(w.resetsAt, now).replace(/^Today /, '')}` : '';
+  return (
+    <li data-usage-window={w.id} title={w.applies ? `${w.label}. ${w.applies}` : w.label} className="col-span-full grid h-7 grid-cols-subgrid items-center">
+      <span aria-hidden />
+      <span aria-hidden />
+      <span className="truncate text-muted-foreground">{w.label}</span>
+      <Bar w={w} className="w-full" />
+      <span className="text-right tabular-nums">{pct}</span>
+      <span className="text-right text-muted-foreground">{reset}</span>
+    </li>
   );
 }
