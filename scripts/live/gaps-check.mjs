@@ -93,7 +93,9 @@ try {
   await send(a, '!usage:reached');
   await calm(a);
   // ticket 314: the reached-limit strip, the quiet hint in the message box, the next steps (all the user's own press), the sidebar tooltip.
-  const strip = await until('limit strip', () => q('[data-testid=limit-banner]'), 6000).catch(() => null);
+  // IDX-1183 (R2-15): the visible title is still "Weekly limit reached · resets <time>". For a Claude chat the
+  // "This chat waits until …" sentence moved into a screen-reader-only line (innerText skips it; textContent keeps it).
+  const strip = await until('limit strip', () => M.eval(`(() => { const t = document.querySelector('[data-testid=limit-title]'); const n = document.querySelector('[data-testid=limit-next]'); if (!t) return null; return (t.innerText + ' ' + (n?.textContent ?? '')).replace(/\\s+/g, ' '); })()`), 6000).catch(() => null);
   check('314: the strip says which limit and when it resets, and that this chat waits', /limit reached · resets /.test(strip ?? '') && /This chat waits until /.test(strip ?? ''), strip);
   check('314: calm: no error colour on the strip', await M.eval(`!/error/.test(document.querySelector('[data-testid=limit-banner]')?.className ?? 'error')`));
   check('314: the message box still takes text and shows the quiet hint', await M.eval(`(() => { const b = document.querySelector('form[aria-label=Composer] textarea'); return !!b && !b.disabled && /^Waits until /.test(b.placeholder) && !/You can still send/.test(b.placeholder); })()`));
@@ -140,11 +142,13 @@ try {
   check('626: it shows when the window resets', /resets/i.test(panel ?? '') || await M.eval(`!!document.querySelector('[data-testid=usage-bar-reset]')`), panel);
   const pace = await M.eval(`Number(document.querySelector('[data-usage-window=five_hour] [data-testid=usage-bar-even-pace]')?.dataset.pace ?? NaN)`);
   check('626: the even-pace tick is where an even spread would stand (3 h left of 5 h = about 40%)', pace >= 38 && pace <= 42, pace);
-  const lead626 = await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-bar-panel]'); const row = [...(p?.querySelectorAll('button[aria-expanded="false"]') ?? [])].find((b) => b.querySelector('[role=meter]')); return row?.querySelector('[role=meter]')?.getAttribute('aria-label') ?? ''; })()`);
+  // IDX-1183: the header meter (IDX-798) is gone. The same windows live in this popover. The meter's accessible name
+  // is the long window name ("Current session usage"); the stable id is data-usage-window.
+  const lead626 = await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-bar-panel]'); const row = [...(p?.querySelectorAll('button[aria-expanded="false"]') ?? [])].find((b) => b.querySelector('[role=meter]')); return row?.closest('[data-usage-window]')?.getAttribute('data-usage-window') ?? ''; })()`);
   await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-bar-panel]'); const row = [...(p?.querySelectorAll('button[aria-expanded="false"]') ?? [])].find((b) => b.querySelector('[role=meter]')); row?.click(); })()`);
   await sleep(200);
   const both = ((await M.eval(`document.querySelector('[data-testid=usage-bar-panel]')?.innerText ?? ''`)) ?? '').replace(/\s+/g, ' ');
-  check('626: the popover lists both windows with reset times and when it was checked', /5-hour/i.test(lead626) && /This week|Weekly/.test(both) && /86%/.test(both) && /40%/.test(both) && (both.match(/resets/gi) ?? []).length >= 2 && /Checked just now|As last reported/i.test(both), { lead626, both });
+  check('626: the popover lists both windows with reset times and when it was checked', lead626 === 'five_hour' && /This week|Weekly/.test(both) && /86%/.test(both) && /40%/.test(both) && (both.match(/resets/gi) ?? []).length >= 2 && /Checked just now|As last reported/i.test(both), { lead626, both });
   await pressKey('Escape', 'Escape', 27);
   check('626: Escape closes the popover', await until('closed', async () => (await q('[data-testid=usage-bar-panel]')) === null, 3000).catch(() => false));
   // Where it lives is the person's choice: top bar, then off, then back (stored like Settings does; the page reloads once to read it).
@@ -168,11 +172,11 @@ try {
   const bpanel = await until('usage bar panel', () => q('[data-testid=usage-bar-panel]'), 4000).catch(() => null);
   check('747: it says when it was checked (or that it was not), in words', /Checked|Not checked yet|As last reported|just now/i.test(`${bpanel ?? ''} ${await M.eval(`document.querySelector('[data-testid=usage-bar-checked]')?.innerText ?? ''`)}`));
   const refresh = await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-bar-panel]'); return [...(p?.querySelectorAll('button') ?? [])].some((b) => b.getAttribute('aria-label') === 'Refresh'); })()`);
-  const lead747 = await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-bar-panel]'); const row = [...(p?.querySelectorAll('button[aria-expanded="false"]') ?? [])].find((b) => b.querySelector('[role=meter]')); return row?.querySelector('[role=meter]')?.getAttribute('aria-label') ?? ''; })()`);
+  const lead747 = await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-bar-panel]'); const row = [...(p?.querySelectorAll('button[aria-expanded="false"]') ?? [])].find((b) => b.querySelector('[role=meter]')); return row?.closest('[data-usage-window]')?.getAttribute('data-usage-window') ?? ''; })()`);
   await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-bar-panel]'); const row = [...(p?.querySelectorAll('button[aria-expanded="false"]') ?? [])].find((b) => b.querySelector('[role=meter]')); row?.click(); })()`);
   await sleep(200);
   const expanded747 = await M.eval(`document.querySelector('[data-testid=usage-bar-panel]')?.innerText ?? ''`);
-  check('747: the panel leads with the tightest limit and a Refresh control; the other window is one expand away', /%/.test(bpanel ?? '') && !/This week|Weekly|5-hour/.test(bpanel ?? '') && refresh === true && /5-hour/i.test(lead747) && /86%/.test(bpanel ?? '') && /Weekly|This week/.test(expanded747) && /40%/.test(expanded747) && !/Window length not known/.test(expanded747) && !/\d{3,} min/.test(expanded747), { bpanel, lead747, expanded747 });
+  check('747: the panel leads with the tightest limit and a Refresh control; the other window is one expand away', /%/.test(bpanel ?? '') && !/This week|Weekly|5-hour/.test(bpanel ?? '') && refresh === true && lead747 === 'five_hour' && /86%/.test(bpanel ?? '') && /Weekly|This week/.test(expanded747) && /40%/.test(expanded747) && !/Window length not known/.test(expanded747) && !/\d{3,} min/.test(expanded747), { bpanel, lead747, expanded747 });
   check('747: the panel is inside the window', await M.eval(`(() => { const r = document.querySelector('[data-testid=usage-bar-panel]').closest('[role=dialog]').getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1; })()`));
   await M.eval(`document.querySelector('[data-testid=usage-bar-panel] button[aria-label="Refresh"]')?.click()`);
   const failure = await until('re-check answer', () => q('[data-testid=usage-bar-panel] [data-testid=usage-bar-failure]'), 8000).catch(() => null);

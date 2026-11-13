@@ -114,6 +114,7 @@
     "live:stopped": "node --no-warnings scripts/live/stopped-check.mjs",
     "live:startover": "node --no-warnings scripts/live/start-over-check.mjs",
     "live:gaps": "node --no-warnings scripts/live/gaps-check.mjs",
+    "live:stale": "node scripts/live/stale-check.mjs",
     "live:subagents": "node --no-warnings scripts/live/subagents-check.mjs",
     "live:orchestration": "node --no-warnings scripts/live/orchestration-check.mjs",
     "live:bgjobs": "node --no-warnings scripts/live/bgjobs-check.mjs",

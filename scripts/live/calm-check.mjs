@@ -90,7 +90,7 @@ const AMBER = `(() => {
     turnTags: [...nav.querySelectorAll('[data-turn-tag=you] [data-turn-cause-word]')].filter(visible).length,
     rails: [...nav.querySelectorAll('[data-turn-rail]')].length,
     needsYou: [...nav.querySelectorAll('[data-sidebar-section=needs-you] button')].filter((b) => !b.getAttribute('aria-label')?.startsWith('Dismiss')).length,
-    yourTurn: Number(nav.querySelector('[data-turn-choice=you]')?.innerText.replace(/\\D+/g, '') || 0),
+    yourTurn: Number(nav.querySelector('[data-testid=turn-choice-you]')?.innerText.replace(/\\D+/g, '') || 0),
     warmText, warnColour,
   };
 })()`;
