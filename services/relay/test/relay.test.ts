@@ -242,6 +242,16 @@ describe('Mac and phone', () => {
     other.ws?.close();
   });
 
+  it('an unsigned Mac connection cannot hold the only socket', async () => {
+    const id = macId(12);
+    const squat = await open(upgrade('mac', id, '203.0.113.120'));
+    expect(squat.status).toBe(101);
+    const mac = await authedMac(id, '203.0.113.121');
+    expect(mac.pub.length).toBeGreaterThan(0);
+    squat.ws?.close();
+    mac.ws.close();
+  });
+
   it('refuses a second Mac socket and an eleventh device', async () => {
     const id = macId(7);
     const ip = '203.0.113.7';
