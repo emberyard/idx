@@ -66,6 +66,8 @@ describe('runner lock', () => {
     expect(lock.pidAlive(4242, { kill, commandOf: () => 'node scripts/live/select-suites.mjs --run' })).toBe(true);
     expect(lock.pidAlive(4242, { kill, commandOf: () => 'pnpm live:affected --queue' })).toBe(true);
     expect(lock.pidAlive(4242, { kill, commandOf: () => 'node scripts/live/land.mjs' })).toBe(true);
+    expect(lock.pidAlive(4242, { kill, commandOf: () => 'node scripts/live/batch-affected.mjs' })).toBe(true);
+    expect(lock.pidAlive(4242, { kill, commandOf: () => 'pnpm live:batch 1 2' })).toBe(true);
     const dead = () => { const err = new Error('gone'); (err as NodeJS.ErrnoException).code = 'ESRCH'; throw err; };
     expect(lock.pidAlive(4242, { kill: dead, commandOf: () => 'node scripts/live/select-suites.mjs' })).toBe(false);
   });

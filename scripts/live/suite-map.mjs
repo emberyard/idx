@@ -48,6 +48,13 @@ export const MEASUREMENT = ['termmem', 'termperf'];
 /** Run only in the full set (release agent): audits and dogfood captures, no row selects them. */
 export const RELEASE_ONLY = [...MEASUREMENT, 'chatdogfood', 'chatstream', 'chatworking'];
 
+/** Suite names the map lists (a row, smoke, or release-only). META scripts are not suites. */
+export function registeredSuiteNames() {
+  const names = new Set([...RELEASE_ONLY, ...SMOKE, ...RELEASE_SMOKE, ...RELEASE_POST_PUBLISH]);
+  for (const row of ROWS) if (Array.isArray(row.suites)) for (const s of row.suites) names.add(s);
+  return names;
+}
+
 const VISUAL = ['layout', 'menus', 'colour', 'consistency', 'loaders', 'motion', 'climark'];
 /** display is 23 min of the 61: only for what changes sizes, readability or contrast. */
 const VISUAL_D = [...VISUAL, 'display'];
@@ -65,6 +72,7 @@ export const ROWS = [
       'scripts/release-gate-status.sh', 'scripts/check-harness-versions.mjs', 'scripts/post-install-check.sh', 'scripts/unregister-built-apps.sh',
       'scripts/live/select-suites.mjs', 'scripts/live/suite-map.mjs', 'scripts/live/coverage-map.json', 'scripts/live/coverage-files.mjs', 'scripts/live/smoke-suites.json',
       'scripts/live/record-coverage.mjs', 'scripts/live/load-guard.mjs', 'scripts/live/nightly.sh', 'scripts/live/nightly-report.mjs',
+      'scripts/live/suite-runner.mjs', 'scripts/live/batch-affected.mjs', 'scripts/live/batch-affected.test.mjs', 'scripts/live/suite-runner.test.mjs',
       '.gitignore', '.nvmrc', '.editorconfig'] },
   { id: 'changelog', suites: ['whatsnew'], globs: ['packages/protocol/src/changelog.ts', 'packages/protocol/changelog.d/**'], note: 'changelog text and per-PR fragments feed What\'s new' },
   { id: 'guide', suites: ['guide'], note: 'IDX-205 Help > Guide and the handover page', globs: ['packages/protocol/src/config-guide.ts', 'apps/renderer/src/guide/**', 'scripts/live/guide-check.mjs'] },

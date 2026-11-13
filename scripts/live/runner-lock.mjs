@@ -81,7 +81,7 @@ export function releaseRunner(base, pid) {
   if (owner && owner.pid === pid) rmSync(dir, { recursive: true, force: true });
 }
 
-const RUNNER_CMD = /select-suites|live:affected|land\.mjs/;
+const RUNNER_CMD = /select-suites|live:affected|batch-affected|live:batch|land\.mjs/;
 
 export function commandOwnsRunner(command) {
   return RUNNER_CMD.test(String(command ?? ''));
