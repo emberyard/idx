@@ -57,9 +57,9 @@ export function Chip({ variant = 'filter', size = 'md', label, icon, selected = 
     return (
       <span {...data} className={cn(base, heights[size], 'border border-field-border pr-1.5 text-muted-foreground', disabled && 'opacity-(--idx-effect-disabled-opacity)', className)}>
         {icon}{label}
-        {/* A 20 high round button inside the chip, ringed inside so the focus ring never clips against the chip's edge. */}
+        {/* 24 px hit target (size-6). Ringed inside so the focus ring never clips against the chip's edge. */}
         <button type="button" aria-label={removeLabel ?? `Remove ${label}`} disabled={disabled} onClick={onRemove} data-chip-remove
-          className="-mr-1 grid size-5 shrink-0 place-items-center rounded-full text-muted-foreground transition-quick focus-ring-inset hover:bg-overlay-hover hover:text-foreground active:bg-overlay-pressed disabled:pointer-events-none"><X aria-hidden /></button>
+          className="-mr-1 grid size-6 shrink-0 place-items-center rounded-full text-muted-foreground transition-quick focus-ring-inset hover:bg-overlay-hover hover:text-foreground active:bg-overlay-pressed disabled:pointer-events-none"><X aria-hidden /></button>
       </span>
     );
   }

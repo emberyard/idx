@@ -218,10 +218,10 @@ function SettingRow({ row, account, open, onToggle, onClose }: { row: Row; accou
   return (
     <li data-testid={`chat-setting-${row.id}`} data-dimmed={row.dimmed !== undefined ? '' : undefined} data-tone={row.tone} className={cn(row.dimmed !== undefined && 'opacity-(--idx-effect-disabled-opacity)')}>
       {row.toggle ? (
-        <button type="button" aria-pressed={row.toggle.on} aria-label={`${row.label}: ${row.value}`} className={cn(look, 'transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring')}
+        <button type="button" aria-pressed={row.toggle.on} aria-label={`${row.label}: ${row.value}`} className={cn(look, 'transition-quick hover:bg-hover focus-ring')}
           onClick={() => row.toggle?.onSelect()}>{body}</button>
       ) : row.options || row.chip ? (
-        <button type="button" aria-expanded={row.options ? open : undefined} aria-label={`${row.label}: ${row.value}`} className={cn(look, 'transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring')}
+        <button type="button" aria-expanded={row.options ? open : undefined} aria-label={`${row.label}: ${row.value}`} className={cn(look, 'transition-quick hover:bg-hover focus-ring')}
           onClick={() => { if (row.options) onToggle(); else if (row.chip) { onClose(); openChip(row.chip); } }}>{body}</button>
       ) : (
         <div role="group" aria-label={`${row.label}: ${row.value}${row.dimmed ? `. ${row.dimmed}` : ''}`} className={look}>{body}</div>
@@ -231,7 +231,7 @@ function SettingRow({ row, account, open, onToggle, onClose }: { row: Row; accou
           {row.options.map((o) => (
             <li key={o.id}>
               <button type="button" role="radio" aria-checked={o.checked} onClick={() => { o.onSelect(); }}
-                className="flex w-full items-start gap-2 rounded-md px-2 py-1 text-left transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                className="flex w-full items-start gap-2 rounded-md px-2 py-1 text-left transition-quick hover:bg-hover focus-ring">
                 <Check aria-hidden className={cn('mt-0.5 size-icon-sm shrink-0 text-foreground', !o.checked && 'invisible')} />
                 <span className="flex min-w-0 flex-col"><span className={cn('flex items-center gap-1.5 text-sm text-foreground', o.mode && modeClass(o.mode, 'text'))}>{o.label}{o.mode ? <ModeGlyph mode={o.mode} /> : null}</span>{o.description ? <span className="text-xs text-muted-foreground wrap-anywhere">{o.description}</span> : null}</span>
               </button>

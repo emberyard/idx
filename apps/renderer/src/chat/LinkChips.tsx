@@ -41,7 +41,7 @@ export function useChatLinks(sessionId: string | null): { ticket: ChatTicket | n
   return { ticket, pr: allowed ? pr : null, checks };
 }
 
-const chip = 'inline-flex h-control-xs min-w-0 max-w-40 shrink items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground transition-quick focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+const chip = 'inline-flex h-control-xs min-w-0 max-w-40 shrink items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground transition-quick focus-ring';
 
 export function LinkChips({ ticket, pr, checks = [], sessionId, short = true, className }: { ticket: ChatTicket | null; pr: PrInfo | null; checks?: readonly PrCheck[]; sessionId?: string | undefined; /** The check words beside the PR number; the header drops them first when it narrows (ticket 1183). */ short?: boolean; className?: string | undefined }) {
   const actions = useActions();

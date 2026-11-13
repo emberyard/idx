@@ -38,3 +38,10 @@ it('is a tablist with arrow-key selection', async () => {
   await user.keyboard('{Home}');
   expect(screen.getByRole('tab', { name: 'Unified' })).toHaveAttribute('aria-selected', 'true');
 });
+it('a danger tab that is not picked wears a shield, so the risk is not colour alone', () => {
+  render(<Tabs label="Trust" value="ask" onValueChange={() => {}} items={[{ value: 'ask', label: 'Ask' }, { value: 'full', label: 'Bypass', danger: true }]} />);
+  const bypass = screen.getByRole('tab', { name: 'Bypass' });
+  expect(bypass.querySelector('[data-tab-danger]')).not.toBeNull();
+  expect(bypass.querySelector('[data-tab-check]')).toBeNull();
+  expect(bypass.className).toContain('text-danger-text');
+});

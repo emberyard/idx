@@ -257,7 +257,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
           </Button>
         </div>
       ) : null}
-      <div ref={logRef} role="log" aria-label="Transcript" aria-live="polite" className={cn('mx-auto flex min-h-full w-full flex-col justify-start gap-transcript px-gutter pb-6 pt-6 [overflow-anchor:none] [&>:empty]:hidden', width)}>
+      <div ref={logRef} role="log" aria-label="Transcript" aria-relevant="additions" aria-atomic="false" className={cn('mx-auto flex min-h-full w-full flex-col justify-start gap-transcript px-gutter pb-6 pt-6 [overflow-anchor:none] [&>:empty]:hidden', width)}>
         <h2 className="sr-only">Transcript</h2>
         <LiveItemsContext.Provider value={items}>
           <FollowContext.Provider value={follow}>

@@ -68,7 +68,7 @@ export function ImageChip({ path, name, showName = false, mark, failed, source, 
         {mark ? <span data-image-mark className="shrink-0 text-subtle-foreground">· {mark}</span> : null}
         <span className="min-w-0 truncate text-error-foreground">{error}</span>
         <button type="button" disabled={busy} onClick={() => void retry()}
-          className="inline-flex h-control-xs shrink-0 items-center gap-1 rounded-md px-2 text-muted-foreground outline-none hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:text-muted-foreground disabled:opacity-100">
+          className="inline-flex h-control-xs shrink-0 items-center gap-1 rounded-md px-2 text-muted-foreground hover:bg-hover hover:text-foreground focus-ring disabled:text-muted-foreground disabled:opacity-100">
           <RotateCw aria-hidden className="size-icon-sm" />Retry
         </button>
         {onRemove ? <IconButton label={`Remove ${name}`} size="xs" variant="quiet" onClick={onRemove}><X /></IconButton> : null}
@@ -82,8 +82,8 @@ export function ImageChip({ path, name, showName = false, mark, failed, source, 
     <div data-image-chip-frame={onRemove ? 'removable' : undefined} className={cn('flex min-w-0 items-center gap-1', onRemove && !mark && 'rounded-lg border border-border bg-card')}>
       <button type="button" aria-label={mark ? `Preview ${name}, ${mark}` : `Preview ${name}`} title={mark ? `${label} · ${mark}` : label} onClick={() => setOpen(true)}
         className={mark
-          ? 'flex min-w-0 items-center gap-1 rounded-md px-1 text-left text-xs text-muted-foreground outline-none transition-quick hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring'
-          : cn('flex min-w-0 items-center gap-2 rounded-lg p-1 pr-2.5 text-left text-xs outline-none transition-quick hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring', !onRemove && 'border border-border bg-card')}>
+          ? 'flex min-w-0 items-center gap-1 rounded-md px-1 text-left text-xs text-muted-foreground transition-quick hover:text-foreground focus-ring'
+          : cn('flex min-w-0 items-center gap-2 rounded-lg p-1 pr-2.5 text-left text-xs transition-quick hover:bg-hover focus-ring', !onRemove && 'border border-border bg-card')}>
         {mark ? null : <img src={nonce > 0 ? `${fileUrl(shown)}?r=${nonce}` : fileUrl(shown)} alt={showName ? '' : name} data-image-chip=""
           onLoad={(e) => setDims({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
           onError={() => setError(IMAGE_LOAD_FAILED)}

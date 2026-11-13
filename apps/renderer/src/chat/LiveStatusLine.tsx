@@ -1,4 +1,4 @@
-import { LIVE_STATUS, RENDERER, sendingCopyFor } from '#config';
+import { LIVE_STATUS, RENDERER, UNITS, sendingCopyFor } from '#config';
 import { LifeBuoy, Square } from 'lucide-react';
 import { memo, useMemo, useRef, useState } from 'react';
 import { formatDuration } from '../lib/format';
@@ -49,6 +49,13 @@ function messageSig(messages: readonly { id: string; role: string; queued?: bool
   return sig;
 }
 
+/** The stalled clock is spoken in whole minutes, so a screen reader is not told again every second. */
+function announcedAgo(ms: number): string {
+  if (ms < UNITS.minuteMs) return 'under a minute';
+  const m = Math.floor(ms / UNITS.minuteMs);
+  return m === 1 ? '1 min' : `${m} min`;
+}
+
 const Line = memo(function Line({ sessionId, input }: { sessionId: string; input: LiveStatusInput }) {
   const now = useNow(RENDERER.clockTickMs);
   const level = useDetailLevelInForce();
@@ -66,7 +73,8 @@ const Line = memo(function Line({ sessionId, input }: { sessionId: string; input
   const text = liveStatusText(s, level, now, true);
   const age = quiet === 'age' && s.quietMs !== null ? LIVE_STATUS.copy.lastOutput(formatDuration(s.quietMs)) : null;
   const fullText = age ? `${text} · ${age}` : text;
-  const spoken = liveStatusText(s, level, now, false);
+  // The clock and the token count tick; the spoken line leaves both out so it changes with the step, not every second.
+  const spoken = liveStatusText({ ...s, usage: undefined }, level, now, false);
   if (quiet === 'quiet' && s.quietMs !== null) {
     // ticket 839: the calm stalled state. How long, what the CLI last said about it (or the plain why), and the three ways on.
     const ago = formatDuration(s.quietMs);
@@ -80,7 +88,7 @@ const Line = memo(function Line({ sessionId, input }: { sessionId: string; input
           <StatusGlyph kind="idle" label={LIVE_STATUS.copy.stalled(ago)} title={LIVE_STATUS.copy.stalled(ago)} />
           <span aria-hidden data-live-stalled className="shrink-0 tabular-nums text-foreground">{LIVE_STATUS.copy.stalled(ago)}</span>
           {step ? <span aria-hidden data-live-text className="min-w-0 truncate tabular-nums" title={step}>{`· ${step}`}</span> : null}
-          <span role="status" aria-live="polite" className="sr-only">{`${spoken}. ${LIVE_STATUS.copy.stalled(ago)}. ${why}`}</span>
+          <span role="status" aria-live="polite" aria-atomic="true" className="sr-only">{`${spoken}. ${LIVE_STATUS.copy.stalled(announcedAgo(s.quietMs ?? 0))}. ${why}`}</span>
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 pl-6">
           <span data-live-why className="min-w-0 flex-1 basis-64" title={why}>{why}</span>
@@ -101,7 +109,7 @@ const Line = memo(function Line({ sessionId, input }: { sessionId: string; input
       {/* ticket 1177 T9/T10: one string, parts joined with " · " in liveStatus.ts; the quiet part appears only after 30 s without output. */}
       <span aria-hidden data-live-text className="min-w-0 truncate tabular-nums" title={fullText}>{text}{age ? <span data-live-age>{` · ${age}`}</span> : null}</span>
       {s.note ? <span data-live-note className="min-w-0 truncate" title={s.note}>{`· ${s.note}`}</span> : null}
-      <span role="status" aria-live="polite" className="sr-only">{s.note ? `${spoken}. ${s.note}` : spoken}</span>
+      <span role="status" aria-live="polite" aria-atomic="true" className="sr-only">{s.note ? `${spoken}. ${s.note}` : spoken}</span>
     </div>
   );
 });

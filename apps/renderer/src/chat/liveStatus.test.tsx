@@ -194,6 +194,10 @@ describe('ticket 347 LiveStatusLine in the thread', () => {
     act(() => { vi.advanceTimersByTime(LIVE_STATUS.quietHintMs); });
     const line = () => screen.getByTestId('live-status');
     expect(line()).toHaveAttribute('data-stalled');
+    const heard = screen.getByRole('status').textContent;
+    act(() => { vi.advanceTimersByTime(2000); });
+    expect(screen.getByRole('status').textContent).toBe(heard);
+    expect(heard).not.toMatch(/\d+s/);
     expect(line().querySelector('[data-live-why]')?.textContent).toBe(LIVE_STATUS.copy.stalledWhy('Gemini'));
     for (const name of [LIVE_STATUS.copy.keepWaiting, LIVE_STATUS.copy.stop, LIVE_STATUS.copy.log]) expect(screen.getByRole('button', { name })).toBeInTheDocument();
     // The CLI's own words replace the generic why (they reach the window as a note activity).

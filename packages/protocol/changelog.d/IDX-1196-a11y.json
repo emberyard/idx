@@ -1,0 +1,8 @@
+{
+  "headline": "A meter, a menu and the live status line say their state in words, not only in colour or a ticking clock.",
+  "behind": [
+    "A select's name includes the current value, a chip's remove control is a 24 px target, and arrow keys skip a disabled segment.",
+    "A dialog popover traps Tab, a toast card is the only live region, and a danger tab wears a shield before it is picked.",
+    "A stalled live line is spoken in whole minutes, and the transcript log announces additions only."
+  ]
+}

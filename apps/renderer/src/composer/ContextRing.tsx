@@ -46,7 +46,7 @@ export function ContextRing({ sessionId }: { sessionId: string }) {
         title={tip}
         onClick={() => setOpen(!open)}
         className={cn(
-          'inline-flex size-control-sm shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          'inline-flex size-control-sm shrink-0 items-center justify-center rounded-full focus-ring',
           full ? 'text-danger' : near ? 'text-attn' : 'text-foreground',
         )}
       >

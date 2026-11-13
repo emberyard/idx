@@ -51,6 +51,21 @@ export function Popover({ open, onOpenChange, anchorRef, label, side = 'bottom',
     };
     // Esc is read in the capture phase so the top layer closes first and nothing beneath it (a dialog's own handler) sees the key.
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Tab' && focus === 'in' && role === 'dialog') {
+        const root = panel.current;
+        if (!root) return;
+        const list = tabbables(root);
+        if (list.length === 0) { e.preventDefault(); return; }
+        const first = list[0]!;
+        const last = list[list.length - 1]!;
+        const active = document.activeElement;
+        const inside = active instanceof Node && root.contains(active);
+        if (!inside || (e.shiftKey && active === first) || (!e.shiftKey && active === last)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first).focus();
+        }
+        return;
+      }
       if (e.key !== 'Escape') return;
       e.preventDefault();
       e.stopPropagation();

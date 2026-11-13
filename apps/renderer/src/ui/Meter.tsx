@@ -21,6 +21,14 @@ export function meterState(percent: number | null): MeterState {
 const fill: Record<MeterState | 'neutral', string> = { ok: 'bg-foreground', near: 'bg-attn', reached: 'bg-danger', unknown: 'bg-transparent', neutral: 'bg-foreground' };
 const stroke: Record<MeterState | 'neutral', string> = { ok: 'text-foreground', near: 'text-attn', reached: 'text-danger', unknown: 'text-transparent', neutral: 'text-foreground' };
 const clamp = (n: number): number => Math.min(100, Math.max(0, n));
+/** The risk is a word as well as a hue, so a meter at the limit is not told by colour alone. */
+const STATE_WORD: Partial<Record<MeterState, string>> = { near: 'Near', reached: 'Limit' };
+function spokenValue(base: string, state: MeterState | 'neutral'): string | undefined {
+  if (state === 'near' && !/near/i.test(base)) return base ? `${base}, near the limit` : 'Near the limit';
+  if (state === 'reached' && !/limit/i.test(base)) return base ? `${base}, limit reached` : 'Limit reached';
+  if (state === 'unknown' && base === '') return 'Not reported';
+  return base === '' ? undefined : base;
+}
 
 export interface MeterProps {
   variant?: Exclude<MeterVariant, 'segmented'>;
@@ -41,18 +49,25 @@ export const METER_PROPS = ['testId', 'tone'] as const satisfies readonly (keyof
 export function Meter({ variant = 'bar', value, label, valueText, className, testId, tone = 'auto' }: MeterProps) {
   const state = tone === 'neutral' && value !== null && !Number.isNaN(value) ? 'neutral' : meterState(value);
   const v = value === null ? null : clamp(value);
-  const aria = { role: 'meter', 'aria-label': label, 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': v ?? undefined, 'aria-valuetext': valueText ?? (v === null ? undefined : `${Math.round(v)}%`) } as const;
+  const baseText = valueText ?? (v === null ? '' : `${Math.round(v)}%`);
+  const aria = { role: 'meter' as const, 'aria-label': label, 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': v ?? undefined, 'aria-valuetext': spokenValue(baseText, state) };
+  const word = state === 'near' || state === 'reached' ? STATE_WORD[state] : undefined;
+  const mark = word ? <span aria-hidden data-meter-state className={cn('shrink-0 type-caption', state === 'reached' ? 'text-danger-text' : 'text-attn-text')}>{word}</span> : null;
   if (variant === 'ring') {
-    return (
+    const ring = (
       <svg {...aria} viewBox="0 0 16 16" fill="none" data-kit="meter" data-variant="ring" data-state={state} data-testid={testId} className={cn('size-icon shrink-0 -rotate-90', className)}>
         <circle cx="8" cy="8" r="6" pathLength={100} stroke="currentColor" strokeWidth="2" className="text-overlay-hover" />
         {v === null ? null : <circle cx="8" cy="8" r="6" pathLength={100} stroke="currentColor" strokeWidth="2" strokeLinecap="butt" strokeDasharray={`${v} 100`} className={stroke[state]} />}
       </svg>
     );
+    return mark ? <span className="inline-flex items-center gap-1">{ring}{mark}</span> : ring;
   }
   return (
-    <div {...aria} data-kit="meter" data-variant="bar" data-state={state} data-testid={testId} className={cn('h-1 w-full overflow-hidden rounded-full bg-overlay-hover', className)}>
-      <div className={cn('h-full rounded-full', fill[state])} style={{ width: `${v ?? 0}%` }} />
+    <div {...aria} data-kit="meter" data-variant="bar" data-state={state} data-testid={testId} className={cn('flex w-full min-w-0 items-center gap-1.5', className)}>
+      <div data-meter-track className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-overlay-hover">
+        <div data-meter-fill className={cn('h-full rounded-full', fill[state])} style={{ width: `${v ?? 0}%` }} />
+      </div>
+      {mark}
     </div>
   );
 }

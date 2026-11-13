@@ -84,6 +84,23 @@ export interface DropdownMenuProps {
 /** ticket 143: the menu open right now (its close), app-wide. */
 const openMenu: { current: (() => void) | null } = { current: null };
 
+/** ArrowLeft returns to the menu; ArrowRight moves to the next extra button on the same row. */
+function onRowExtraKey(e: KeyboardEvent<HTMLButtonElement>, menuEl: HTMLElement | null): void {
+  if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); return; }
+  if (e.key === 'ArrowLeft') {
+    e.preventDefault();
+    e.stopPropagation();
+    const prev = e.currentTarget.previousElementSibling;
+    if (prev instanceof HTMLButtonElement) prev.focus();
+    else menuEl?.focus();
+    return;
+  }
+  if (e.key === 'ArrowRight') {
+    const next = e.currentTarget.nextElementSibling;
+    if (next instanceof HTMLButtonElement) { e.preventDefault(); e.stopPropagation(); next.focus(); }
+  }
+}
+
 export function DropdownMenu({ label, entries, trigger, anchorRef, open: openProp, onOpenChange, side = 'bottom', align = 'start', openOn = 'checked', descriptions = 'inline', search, shape }: DropdownMenuProps) {
   const [openState, setOpenState] = useState(false);
   const open = openProp ?? openState;
@@ -226,6 +243,22 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
     if (e.target === searchRef.current) e.stopPropagation();
     if (closing) { e.preventDefault(); return; } // leaving: a second Enter must not run the item again
     const last = items.length - 1;
+    const sortEl = e.target instanceof HTMLElement ? e.target.closest<HTMLElement>('[data-sort-option]') : null;
+    if (sortEl && search?.sort) {
+      const order = ['recent', 'most', 'az'] as const;
+      const cur = sortEl.getAttribute('data-sort-option') as (typeof order)[number];
+      const at = order.indexOf(cur);
+      const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+      if (step !== 0 && at >= 0) {
+        e.preventDefault();
+        const next = order[(at + step + order.length) % order.length]!;
+        search.sort.set(next);
+        queueMicrotask(() => menu.current?.querySelector<HTMLElement>(`[data-sort-option="${next}"]`)?.focus());
+        return;
+      }
+      if ((e.key === 'Enter' || e.key === ' ') && at >= 0) { e.preventDefault(); search.sort.set(cur); return; }
+      if (e.key === 'Tab' && e.shiftKey) { e.preventDefault(); searchRef.current?.focus(); return; }
+    }
     if (e.key === 'ArrowDown') { e.preventDefault(); setKeyNav(true); setActive((i) => (i + 1) % Math.max(items.length, 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((i) => (i - 1 + items.length) % Math.max(items.length, 1)); }
     else if (e.key === 'Home') { e.preventDefault(); setActive(0); }
@@ -234,9 +267,20 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
     else if (e.key === 'PageUp') { e.preventDefault(); setActive((i) => Math.max(0, i - MENUS.pageStep)); }
     else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); const it = items[active]; if (it) choose(it); }
     else if (e.key === 'ArrowRight' && items[active]?.submenu) { e.preventDefault(); choose(items[active]!); }
+    else if (e.key === 'ArrowRight') {
+      const it = items[active];
+      const row = it ? document.getElementById(optionDomId(menuId, it.id)) : null;
+      const extra = row?.querySelector('button');
+      if (extra) { e.preventDefault(); extra.focus(); }
+    }
     else if (e.key === 'ArrowLeft' && sub) { e.preventDefault(); back(); }
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); }
     else if (e.key === 'Tab') {
+      // From the search box, Tab reaches the sort radios before it leaves the menu.
+      if (!e.shiftKey && e.target === searchRef.current && search?.sort) {
+        const first = menu.current?.querySelector<HTMLElement>('[data-sort-option]');
+        if (first) { e.preventDefault(); first.focus(); return; }
+      }
       // Tab leaves the menu and continues from the control that opened it, not from the portal at the end of the page.
       e.preventDefault();
       const trigger = anchor.current ?? priorFocus.current;
@@ -292,14 +336,14 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
                 value={query}
                 onChange={(ev) => setQuery(ev.target.value)}
                 onKeyDown={onKeyDown}
-                className="sticky top-0 z-10 mb-1 shrink-0 rounded-sm border border-border bg-background px-2 py-1 text-sm text-foreground outline-none placeholder:text-muted-foreground"
+                className="sticky top-0 z-10 mb-1 h-control-sm shrink-0 rounded-sm border border-border bg-background px-2 text-sm text-foreground placeholder:text-muted-foreground focus-ring"
               />
             ) : null}
             {filtering && search?.sort ? (
               <div role="group" aria-label={search.sort.labels.group} className="mb-1 flex gap-1">
                 {(['recent', 'most', 'az'] as const).map((id) => (
-                  <button key={id} type="button" aria-pressed={search.sort!.value === id}
-                    className="rounded-sm px-1.5 py-0.5 text-xs text-muted-foreground aria-pressed:bg-overlay-selected aria-pressed:text-foreground"
+                  <button key={id} type="button" data-sort-option={id} aria-pressed={search.sort!.value === id}
+                    className="h-control-xs rounded-sm px-2 text-xs text-muted-foreground focus-ring aria-pressed:bg-overlay-selected aria-pressed:text-foreground"
                     onClick={() => search.sort!.set(id)}>
                     {id === 'recent' ? search.sort!.labels.recent : id === 'most' ? search.sort!.labels.most : search.sort!.labels.az}
                   </button>
@@ -362,12 +406,14 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
                   {e.keys ? <Kbd keys={e.keys} /> : null}
                   {e.onPin ? (
                     <button type="button" aria-label={e.pinned ? MODEL_MENU.copy.unpin : MODEL_MENU.copy.pin} aria-pressed={e.pinned === true} data-testid={`pin:${e.id}`}
-                      className="grid size-control-xs shrink-0 place-items-center rounded-sm state-fill"
+                      className="grid size-control-xs shrink-0 place-items-center rounded-sm state-fill focus-ring"
+                      onKeyDown={(ev) => onRowExtraKey(ev, menu.current)}
                       onClick={(ev) => { ev.stopPropagation(); e.onPin?.(); }}><Star aria-hidden className={e.pinned ? 'fill-current' : ''} /></button>
                   ) : null}
                   {e.onRemove ? (
-                    <button type="button" aria-label={e.removeLabel ?? 'Remove'} title={e.removeLabel ?? 'Remove'} data-testid={`remove:${e.id}`}
+                    <button type="button" aria-label={e.removeLabel ?? 'Remove'} data-testid={`remove:${e.id}`}
                       className="grid size-control-xs shrink-0 place-items-center rounded-sm state-fill focus-ring"
+                      onKeyDown={(ev) => onRowExtraKey(ev, menu.current)}
                       onClick={(ev) => { ev.stopPropagation(); e.onRemove?.(); }}><X aria-hidden /></button>
                   ) : null}
                 </div>

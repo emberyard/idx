@@ -25,6 +25,20 @@ it('moves focus inside when it opens and gives it back to the trigger on Esc', a
   await user.keyboard('{Escape}');
   expect(screen.getByRole('button', { name: 'Open' })).toHaveFocus();
 });
+it('Tab cycles inside the dialog and Shift+Tab wraps the other way', async () => {
+  const user = userEvent.setup();
+  render(<><Host /><button type="button">Outside</button></>);
+  await user.click(screen.getByRole('button', { name: 'Open' }));
+  const name = screen.getByLabelText('Name');
+  expect(name).toHaveFocus();
+  await user.tab();
+  expect(screen.getByRole('button', { name: 'Apply' })).toHaveFocus();
+  await user.tab();
+  expect(name).toHaveFocus();
+  expect(screen.getByRole('dialog', { name: 'Filters' })).toBeInTheDocument();
+  await user.tab({ shift: true });
+  expect(screen.getByRole('button', { name: 'Apply' })).toHaveFocus();
+});
 it('closes on a press outside', async () => {
   const user = userEvent.setup();
   render(<><Host /><p>elsewhere</p></>);

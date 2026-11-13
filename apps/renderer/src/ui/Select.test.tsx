@@ -12,7 +12,7 @@ function Host({ onChange }: { onChange?: (v: string) => void }) {
 it('is a combobox button that opens a listbox with ArrowDown and chooses with Enter', async () => {
   const user = userEvent.setup();
   render(<Host />);
-  const trigger = screen.getByRole('combobox', { name: 'Branch' });
+  const trigger = screen.getByRole('combobox', { name: 'Branch main' });
   expect(trigger).toHaveAttribute('aria-haspopup', 'listbox');
   expect(trigger).toHaveAttribute('aria-expanded', 'false');
   await user.tab();
@@ -22,6 +22,7 @@ it('is a combobox button that opens a listbox with ArrowDown and chooses with En
   expect(screen.getByRole('listbox', { name: 'Branch' })).toBeInTheDocument();
   await user.keyboard('{ArrowDown}{Enter}');
   expect(trigger).toHaveTextContent('dev');
+  expect(trigger).toHaveAccessibleName('Branch dev');
   expect(trigger).toHaveAttribute('aria-expanded', 'false');
   expect(trigger).toHaveFocus();
 });

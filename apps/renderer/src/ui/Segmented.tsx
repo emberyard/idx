@@ -27,16 +27,24 @@ export const SEGMENTED_SIZE_TOKENS = { sm: 'control-sm', xs: 'control-xs' } as c
 export function Segmented<V extends string>({ label, options, value, onValueChange, size = 'sm', className }: SegmentedProps<V>) {
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
   const onKeyDown = (e: KeyboardEvent) => {
+    const home = e.key === 'Home';
+    const end = e.key === 'End';
     const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
-    if (!d) return;
+    if (!d && !home && !end) return;
     e.preventDefault();
-    const i = options.findIndex((o) => o.value === value);
-    const next = options[(i + d + options.length) % options.length];
-    if (!next || next.disabled) return;
+    const enabled = options.filter((o) => !o.disabled);
+    if (enabled.length === 0) return;
+    const next = home ? enabled[0] : end ? enabled[enabled.length - 1] : (() => {
+      const i = enabled.findIndex((o) => o.value === value);
+      const start = i < 0 ? (d > 0 ? -1 : 0) : i;
+      return enabled[(start + d + enabled.length) % enabled.length];
+    })();
+    if (!next || next.value === value) return;
     onValueChange(next.value);
     refs.current[next.value]?.focus();
   };
-  const tabStop = options.some((o) => o.value === value) ? value : options[0]?.value;
+  const enabled = options.filter((o) => !o.disabled);
+  const tabStop = enabled.some((o) => o.value === value) ? value : enabled[0]?.value;
   return (
     <div role="radiogroup" aria-label={label} onKeyDown={onKeyDown} data-kit="segmented" data-variant="text" data-size={size}
       className={cn('inline-flex min-w-0 max-w-full flex-nowrap items-center gap-0.5 overflow-x-auto rounded-md border border-border bg-input/40 p-0.5', className)}>
@@ -44,7 +52,7 @@ export function Segmented<V extends string>({ label, options, value, onValueChan
         const on = o.value === value;
         return (
           <button key={o.value} ref={(el) => { refs.current[o.value] = el; }} type="button" role="radio" aria-checked={on}
-            tabIndex={o.value === tabStop ? 0 : -1} title={o.hint} aria-disabled={o.disabled || undefined} onClick={() => { if (!o.disabled) onValueChange(o.value); }}
+            tabIndex={o.disabled ? -1 : o.value === tabStop ? 0 : -1} title={o.hint} aria-disabled={o.disabled || undefined} onClick={() => { if (!o.disabled) onValueChange(o.value); }}
             className={cn('rounded-sm px-2 font-medium whitespace-nowrap transition-quick focus-ring-inset',
               className?.includes('w-full') && 'min-w-0 flex-1',
               size === 'xs' ? 'h-control-xs text-xs' : 'h-control-sm text-sm',

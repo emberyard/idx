@@ -29,7 +29,10 @@ it('a removable chip carries an x button named Remove <name>', async () => {
   const user = userEvent.setup();
   const onRemove = vi.fn();
   render(<Chip variant="removable" label="src/app" onRemove={onRemove} />);
-  await user.click(screen.getByRole('button', { name: 'Remove src/app' }));
+  const remove = screen.getByRole('button', { name: 'Remove src/app' });
+  expect(remove.className).toMatch(/\bsize-6\b/);
+  expect(remove.className).toMatch(/\bfocus-ring-inset\b/);
+  await user.click(remove);
   expect(onRemove).toHaveBeenCalled();
 });
 it('status and risk chips are read-only words in their tone, sm is 20 and md is 28', () => {

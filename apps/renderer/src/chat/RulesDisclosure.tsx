@@ -55,7 +55,7 @@ export function RulesDisclosure({ sessionId, className, compact = false }: { ses
     <span data-rules-disclosure="on" className={className} {...(compact ? { title: D.on } : {})}>
       {compact ? null : D.on}
       <button type="button" aria-label={compact ? `${D.on}, ${D.view}: ${D.title}` : `${D.view}: ${D.title}`} onClick={() => setOpen(true)}
-        className={compact ? 'inline-flex h-control-xs min-w-control-xs items-center justify-center rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring' : 'ml-1 inline-flex h-control-xs items-center rounded-sm px-1 underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'}>{compact ? <ScrollText aria-hidden /> : D.view}</button>
+        className={compact ? 'inline-flex h-control-xs min-w-control-xs items-center justify-center rounded-sm hover:text-foreground focus-ring' : 'ml-1 inline-flex h-control-xs items-center rounded-sm px-1 underline underline-offset-2 hover:text-foreground focus-ring'}>{compact ? <ScrollText aria-hidden /> : D.view}</button>
       <RulesDialog rules={rules} open={open} onOpenChange={setOpen} />
     </span>
   );

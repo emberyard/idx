@@ -1,4 +1,4 @@
-import { Check, X, type LucideIcon } from 'lucide-react';
+import { Check, ShieldAlert, X, type LucideIcon } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useRef } from 'react';
 import { cn } from '../lib/cn';
 import { uiPlatform } from '../lib/format';
@@ -115,7 +115,7 @@ export function Tabs<V extends string>({ label, items, value, onValueChange, var
                     : 'text-muted-foreground hover:bg-overlay-hover hover:text-foreground active:bg-overlay-pressed',
               )}
             >
-              {Icon ? <Icon aria-hidden /> : null}
+              {Icon ? <Icon aria-hidden /> : t.danger && !selected ? <ShieldAlert aria-hidden data-tab-danger /> : null}
               {iconsOnly ? null : <span className="min-w-0 truncate">{t.label}</span>}
               {t.danger && selected ? <Check aria-hidden data-tab-check /> : null}
               {t.badge ? <span data-tab-badge className="rounded-sm bg-hover px-1 text-xs tabular-nums text-muted-foreground">{t.badge}</span> : null}

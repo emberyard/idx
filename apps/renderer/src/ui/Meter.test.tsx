@@ -9,7 +9,8 @@ it('is a meter with value, bounds and spoken text', () => {
   expect(m).toHaveAttribute('aria-valuenow', '91');
   expect(m).toHaveAttribute('aria-valuemin', '0');
   expect(m).toHaveAttribute('aria-valuemax', '100');
-  expect(m).toHaveAttribute('aria-valuetext', '91% used, resets 14:00');
+  expect(m).toHaveAttribute('aria-valuetext', '91% used, resets 14:00, near the limit');
+  expect(m.querySelector('[data-meter-state]')).toHaveTextContent('Near');
 });
 it('turns amber at the shared near threshold, red at 100, and never invents a value', () => {
   expect(ACCOUNTS.usage.warnAtPercent).toBe(80);
@@ -18,11 +19,14 @@ it('turns amber at the shared near threshold, red at 100, and never invents a va
   expect(meterState(100)).toBe('reached');
   expect(meterState(null)).toBe('unknown');
   const { container, rerender } = render(<Meter value={85} label="L" />);
-  expect(container.querySelector('[data-kit="meter"] > div')!.className).toMatch(/\bbg-attn\b/);
+  expect(container.querySelector('[data-meter-fill]')!.className).toMatch(/\bbg-attn\b/);
+  expect(screen.getByRole('meter', { name: 'L' })).toHaveAttribute('aria-valuetext', '85%, near the limit');
   rerender(<Meter value={100} label="L" />);
-  expect(container.querySelector('[data-kit="meter"] > div')!.className).toMatch(/\bbg-danger\b/);
+  expect(container.querySelector('[data-meter-fill]')!.className).toMatch(/\bbg-danger\b/);
+  expect(screen.getByText('Limit')).toBeInTheDocument();
   rerender(<Meter value={20} label="L" />);
-  expect(container.querySelector('[data-kit="meter"] > div')!.className).toMatch(/\bbg-foreground\b/);
+  expect(container.querySelector('[data-meter-fill]')!.className).toMatch(/\bbg-foreground\b/);
+  expect(container.querySelector('[data-meter-state]')).toBeNull();
   rerender(<Meter value={null} label="L" valueText="Not reported" />);
   const m = screen.getByRole('meter');
   expect(m).not.toHaveAttribute('aria-valuenow');
@@ -34,16 +38,17 @@ it('a neutral tone stays ink even at 100', () => {
   const m = screen.getByRole('meter', { name: 'Checklist' });
   expect(m).toHaveAttribute('data-state', 'neutral');
   expect(m).toHaveAttribute('aria-valuenow', '100');
-  expect(container.querySelector('[data-kit="meter"] > div')!.className).toMatch(/\bbg-foreground\b/);
-  expect(container.querySelector('[data-kit="meter"] > div')!.className).not.toMatch(/bg-danger|bg-attn/);
+  expect(container.querySelector('[data-meter-fill]')!.className).toMatch(/\bbg-foreground\b/);
+  expect(container.querySelector('[data-meter-fill]')!.className).not.toMatch(/bg-danger|bg-attn/);
+  expect(container.querySelector('[data-meter-state]')).toBeNull();
 });
 it('the fill never animates (no transition on the fill)', () => {
   const { container } = render(<Meter value={50} label="L" />);
-  expect(container.querySelector('[data-kit="meter"] > div')!.className).not.toMatch(/transition|animate/);
+  expect(container.querySelector('[data-meter-fill]')!.className).not.toMatch(/transition|animate/);
 });
 it('the bar is 4 high and the ring is a 16 ring with the value as its arc', () => {
   const { container, rerender } = render(<Meter value={50} label="L" />);
-  expect(container.firstElementChild!.className).toMatch(/\bh-1\b/);
+  expect(container.querySelector('[data-meter-track]')!.className).toMatch(/\bh-1\b/);
   rerender(<Meter variant="ring" value={50} label="L" />);
   const ring = screen.getByRole('meter');
   expect(ring.getAttribute('class')).toMatch(/\bsize-icon\b/);

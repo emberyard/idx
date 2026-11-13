@@ -94,6 +94,9 @@ it('an error toast lasts longer than a normal one, is announced as an alert, and
   render(<ToastViewport />);
   act(() => { toast({ title: "Couldn't archive", tone: 'error' }); toast({ title: 'Saved' }); });
   expect(screen.getByRole('alert')).toHaveTextContent("Couldn't archive");
+  expect(screen.getByRole('alert')).toHaveAttribute('aria-atomic', 'true');
+  expect(screen.getByRole('status')).toHaveTextContent('Saved');
+  expect(document.querySelector('[data-toast-region="top"]')).not.toHaveAttribute('aria-live');
   act(() => { vi.advanceTimersByTime(6000); });
   expect(useToasts.getState().items.map((i) => i.title)).toEqual(["Couldn't archive"]);
   await userEvent.hover(screen.getByRole('alert'));
