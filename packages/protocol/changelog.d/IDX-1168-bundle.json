@@ -1,0 +1,8 @@
+{
+  "headline": "The first window loads a smaller script.",
+  "behind": [
+    "Settings, the browser panel, the changes view, and the terminal load when you open them. A restored chat still preloads markdown so the transcript does not jump.",
+    "A code fence loads the one language it needs. The highlighter uses the JavaScript engine, so the first fence does not download the oniguruma wasm.",
+    "A lazy pane stays blank for 150 ms, then shows the kit skeleton. The entry script fails its size check if it grows past the new size by more than 5%."
+  ]
+}

@@ -6,6 +6,7 @@ export * from './Radio';
 export * from './Switch';
 export * from './Badge';
 export * from './Skeleton';
+export * from './LazyFallback';
 export * from './Loader';
 export * from './EmptyState';
 export * from './AsyncBoundary';

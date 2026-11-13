@@ -7,7 +7,7 @@ import { Button, Tooltip } from '../ui';
 import { useShortcuts } from '../keys/shortcuts';
 import { useActions, useIdx } from '../store/context';
 import type { TerminalTab } from '../store/store';
-import { TerminalView } from '../terminal';
+import { LazySlot, LazyTerminalView } from '../app/lazySurfaces';
 import { StartFailure } from '../startfailure/StartFailure';
 import { markWorking } from '../startfailure/failedStarts';
 import { usePrefs } from '../theme/prefs';
@@ -70,11 +70,11 @@ export function ChatTerminal({ projectId, tab }: { projectId: string; tab: Termi
       ) : null}
       {sessionId ? <RestartedBanner sessionId={sessionId} agy={agy} hookless={hookless} /> : null}
       {attention ? <WaitingChip terminalId={tab.id} kind={attention} /> : null}
-      <TerminalView key={tab.id} terminalId={tab.id} open={open} visible autoResume={autoResume}
+      <LazySlot label="Loading terminal"><LazyTerminalView key={tab.id} terminalId={tab.id} open={open} visible autoResume={autoResume}
         onReady={() => { if (sessionId && session) markWorking({ sessionId, profileId: session.profileId, surface: 'terminal', mode: session.permissionMode ?? null }); }}
         restart={sessionId ? async () => { await actions.returnToChat(sessionId); actions.closeTerminal(projectId, tab.id); await actions.openChatTerminal(sessionId); } : undefined}
         renderFailure={(f) => <StartFailure sessionId={sessionId ?? null} message={f.message} surface="terminal" onRetry={f.retry} retrying={f.retrying} />}
-        {...(sessionId ? { recovery: { startOver: () => actions.startChatOver(sessionId) } } : {})} />
+        {...(sessionId ? { recovery: { startOver: () => actions.startChatOver(sessionId) } } : {})} /></LazySlot>
     </div>
   );
 }

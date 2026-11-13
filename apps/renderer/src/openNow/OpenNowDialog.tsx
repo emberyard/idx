@@ -5,7 +5,7 @@ import type { BrowserTab } from '../host/preload';
 import { preload } from '../host/preload';
 import { formatAge } from '../lib/format';
 import { useDevServers, hostPort } from '../panel/devServer';
-import { terminalLabels } from '../panel/TerminalPanel';
+import { terminalLabels } from '../panel/terminalLabels';
 import { useChatAttention } from '../store/attention';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { usePutAwayOps } from '../store/putAway';

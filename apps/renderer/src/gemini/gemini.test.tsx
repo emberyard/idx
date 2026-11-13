@@ -11,7 +11,7 @@ import { createIdxStore } from '../store/store';
 import { createActions } from '../store/actions';
 import { usageLine, type Usage } from '../chat/usage';
 import { resumeCommand } from '../lib/resumeCommand';
-import { terminalLabels } from '../panel/TerminalPanel';
+import { terminalLabels } from '../panel/terminalLabels';
 import { geminiStatusLine } from '../settings/GeminiCliPath';
 import { GeminiPreflight } from './GeminiPreflight';
 

@@ -6,7 +6,7 @@ import { useShallow } from 'zustand/react/shallow';
 import type { IdxState } from '../store/store';
 import { PoppedOutStub } from '../views/PoppedOutStub';
 import { type ComponentProps, useEffect, useRef, useState } from 'react';
-import { CLOSE_MANY, GEMINI_CLI, keysFor, LIST_CAPS, RENDERER, TERMINAL } from '#config';
+import { CLOSE_MANY, keysFor, LIST_CAPS, RENDERER, TERMINAL } from '#config';
 import { splitTabs, TabOverflowMenu } from '../ui/TabOverflow';
 import { cn } from '../lib/cn';
 import { basename } from '../lib/fileUrl';
@@ -15,38 +15,18 @@ import { type PanelCloseResult, registerPanelCloser } from '../store/closeFocuse
 import { Dialog } from '../ui/Dialog';
 import { BrandIcon } from '../ui/BrandIcon';
 import { EMPTY_TERMINALS, type TerminalTab } from '../store/store';
-import { TerminalView, useTerminalRegistry } from '../terminal';
+import { useTerminalRegistry } from '../terminal';
+import { TerminalView } from '../terminal/TerminalView';
 import { Button, DialogFooter, DropdownMenu, EmptyState, IconButton, menuModel, Tooltip, type MenuEntry } from '../ui';
 import { rovingTab } from '../ui/tablist';
 import { askCloseTerminals } from '../openNow/closeMany';
 import { usePrefs } from '../theme/prefs';
+import { terminalLabels } from './terminalLabels';
 
 /** ticket 541: the newest "Show" request this window has applied (a panel mounted later does not jump to an old one). */
 let appliedSelect = 0;
 
 type OpenSpec = ComponentProps<typeof TerminalView>['open'];
-
-/** A handoff / sign-in tab is named after the CLI it runs (Gemini parity: Gemini chats hand off to `gemini`). */
-function cliLabel(launch: TerminalTab['launch'], kindOf: (sessionId: string) => string | undefined): string | null {
-  if (launch?.type === 'claude-handoff') return kindOf(launch.sessionId) === 'gemini' ? 'Gemini' : 'Claude';
-  if (launch?.type === 'command') return basename(launch.file) === GEMINI_CLI.binaryName ? 'Gemini' : 'Claude';
-  if (launch?.type === 'account-login') return launch.logout ? 'Sign out' : 'Sign in';
-  return null;
-}
-
-/**
- * The project's name for a shell ("proj-greet"; a quick chat's title, never its folder id like "chat-kqn55y", ticket 59),
- * "Claude" / "Gemini" for a chat handoff; repeats get " 2", " 3"…
- */
-export function terminalLabels(tabs: readonly TerminalTab[], projectName: string, kindOf: (sessionId: string) => string | undefined = () => undefined): string[] {
-  const seen = new Map<string, number>();
-  return tabs.map((t) => {
-    const name = cliLabel(t.launch, kindOf) ?? (projectName.trim() || 'Shell');
-    const n = (seen.get(name) ?? 0) + 1;
-    seen.set(name, n);
-    return n === 1 ? name : `${name} ${n}`;
-  });
-}
 
 /**
  * Thin tabs wrapper over subsystem E's `TerminalView` (E owns xterm, fitting and PTY size).

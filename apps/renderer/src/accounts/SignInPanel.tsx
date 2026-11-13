@@ -3,7 +3,8 @@ import { useEffect, useRef } from 'react';
 import { preload } from '../host/preload';
 import type { Profile } from '../host/rpc';
 import { useClient } from '../store/context';
-import { TerminalView, useOptionalTerminalRegistry } from '../terminal';
+import { useOptionalTerminalRegistry } from '../terminal';
+import { TerminalView } from '../terminal/TerminalView';
 import { Button, TextLink, toast } from '../ui';
 import { checkNow, dismissSignIn, showTerminal, startSignIn, type SignInState } from './signin';
 

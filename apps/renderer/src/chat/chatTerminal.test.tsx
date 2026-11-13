@@ -10,6 +10,9 @@ import { createActions } from '../store/actions';
 import { DEFAULT_PREFS, rememberSurface, setProjectSurface, surfaceForProject, usePrefs } from '../theme/prefs';
 import { chatTerminalTab } from './ChatTerminal';
 
+vi.mock('../terminal/TerminalView', () => ({
+  TerminalView: ({ terminalId, autoResume }: { terminalId: string; autoResume?: boolean }) => <div data-testid="terminal-view" data-id={terminalId} data-auto={String(autoResume)} />,
+}));
 vi.mock('../terminal', async (orig) => ({
   ...(await orig<typeof import('../terminal')>()),
   TerminalView: ({ terminalId, autoResume }: { terminalId: string; autoResume?: boolean }) => <div data-testid="terminal-view" data-id={terminalId} data-auto={String(autoResume)} />,
@@ -103,7 +106,8 @@ describe('ticket 115: Claude chats as a terminal', () => {
       state: { ...base, sessions: { s1: s }, activeSessionByProject: { p1: 's1' }, messagesLoad: { s1: { status: 'ready', error: null } },
         terminals: { p1: [{ id: 'tc', launch: { type: 'claude-handoff', sessionId: 's1', remoteControl: false }, inChat: true, restored: true }, { id: 'tp' }] } },
     });
-    const views = await screen.findAllByTestId('terminal-view');
+    await waitFor(() => expect(screen.getAllByTestId('terminal-view')).toHaveLength(2));
+    const views = screen.getAllByTestId('terminal-view');
     expect(screen.getByTestId('chat-terminal')).toHaveAttribute('data-terminal-id', 'tc');
     expect(views.map((v) => v.getAttribute('data-id')).sort()).toEqual(['tc', 'tp']);
     expect(views.find((v) => v.getAttribute('data-id') === 'tc')).toHaveAttribute('data-auto', 'true');

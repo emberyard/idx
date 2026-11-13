@@ -7,7 +7,8 @@ import { useWindowSize } from '../lib/useWindowSize';
 import { clamp, drawerBounds } from '../shell/layout';
 import { useActions, useIdx } from '../store/context';
 import { projectLabel } from '../store/selectors';
-import { TerminalView, useTerminalRegistry } from '../terminal';
+import { useTerminalRegistry } from '../terminal';
+import { TerminalView } from '../terminal/TerminalView';
 import { IconButton, ResizeHandle, Tooltip, useEnterMotion } from '../ui';
 import { cn } from '../lib/cn';
 

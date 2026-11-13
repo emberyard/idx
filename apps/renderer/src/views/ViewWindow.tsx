@@ -10,15 +10,12 @@ import { SessionHeader } from '../chat/SessionHeader';
 import { ErrorBoundary } from '../app/ErrorBoundary';
 import { useGlobalShortcuts } from '../app/useGlobalShortcuts';
 import { CommandPalette } from '../palette/CommandPalette';
-import { SettingsView } from '../settings/SettingsView';
-import { BrowserView } from '../panel/BrowserView';
-import { DiffView } from '../panel/DiffView';
+import { LazyBrowserView, LazyDiffView, LazySettingsView, LazySlot, LazyTerminalView } from '../app/lazySurfaces';
 import { FileView } from '../details/FileView';
 import { joinPath } from '../lib/fileUrl';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadMessages, loadSessions } from '../store/hydrate';
 import { myViews, viewWindowTitle } from '../store/selectors';
-import { TerminalView } from '../terminal';
 import { PendingAllowWatch } from '../approval/PendingAllowWatch';
 import { Button, EmptyState, StatusGlyph, Tooltip, ToastViewport } from '../ui';
 import { glyphFor } from '../sidebar/status';
@@ -56,15 +53,17 @@ function ViewBody({ view }: { view: View }) {
       if (!view.ref.terminalId || !cwd) return null;
       return (
         <div className="relative min-h-0 flex-1 bg-well p-3">
-          <TerminalView terminalId={view.ref.terminalId} visible
-            open={{ projectId: view.projectId, cwd, ...RENDERER.terminalInitial, ...(view.ref.launch ? { launch: view.ref.launch, restore: true } : {}) }} />
+          <LazySlot label="Loading terminal">
+            <LazyTerminalView terminalId={view.ref.terminalId} visible
+              open={{ projectId: view.projectId, cwd, ...RENDERER.terminalInitial, ...(view.ref.launch ? { launch: view.ref.launch, restore: true } : {}) }} />
+          </LazySlot>
         </div>
       );
     case 'diff':
-      return <div className="flex min-h-0 flex-1 flex-col"><DiffView projectId={view.projectId} /></div>;
+      return <div className="flex min-h-0 flex-1 flex-col"><LazySlot label="Loading changes"><LazyDiffView projectId={view.projectId} /></LazySlot></div>;
     case 'browser':
       return view.ref.tabId
-        ? <div className="flex min-h-0 flex-1 flex-col"><BrowserView projectId={view.projectId} tabId={view.ref.tabId} /></div>
+        ? <div className="flex min-h-0 flex-1 flex-col"><LazySlot label="Loading browser"><LazyBrowserView projectId={view.projectId} tabId={view.ref.tabId} /></LazySlot></div>
         : null;
     case 'file':
       return view.ref.path && cwd
@@ -123,7 +122,7 @@ export function ViewWindow() {
       </header>
       <main className="flex min-h-0 flex-1 flex-col">
         {showSettings ? (
-          <SettingsView />
+          <LazySlot label="Loading settings"><LazySettingsView /></LazySlot>
         ) : view ? (
           <ErrorBoundary label="This view"><ViewBody view={view} /></ErrorBoundary>
         ) : (

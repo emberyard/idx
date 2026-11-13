@@ -17,9 +17,8 @@ import { StopChatDialogs } from '../chat/stopChat';
 import { SnoozePicker } from '../chat/SnoozePicker';
 import { ForkToCli } from '../chat/ForkToCli';
 import { CloseProjectDialog } from '../shell/closeProjectConfirm';
-function RouteFallback() {
-  return <div role="status" aria-label="Loading" className="h-full bg-background" />;
-}
+import { LazyBrowserView, LazyDiffView, LazySettingsShell, LazySlot, LazyTerminalDrawer, LazyTerminalPanel } from './lazySurfaces';
+import { LazyFallback } from '../ui/LazyFallback';
 
 const ActivityPage = lazy(() => import('../activity/ActivityPage').then((m) => ({ default: m.ActivityPage })));
 import { useIdleArchiveNotice } from '../archive/useIdleArchiveNotice';
@@ -27,14 +26,9 @@ const ChatsPage = lazy(() => import('../browse/Browser').then((m) => ({ default:
 const TilesView = lazy(() => import('../shell/TilesView').then((m) => ({ default: m.TilesView })));
 import { ProjectsPage } from '../projects/ProjectsPage';
 import { InboxPage } from '../inbox/InboxPage';
-import { BrowserView } from '../panel/BrowserView';
-import { DiffView } from '../panel/DiffView';
 import { DetailsView } from '../details/DetailsView';
 import { FilesView } from '../panel/FilesView';
 import { RightPanel } from '../panel/RightPanel';
-import { TerminalDrawer } from '../panel/TerminalDrawer';
-import { TerminalPanel } from '../panel/TerminalPanel';
-const SettingsShell = lazy(() => import('../settings/SettingsView').then((m) => ({ default: m.SettingsShell })));
 import { AppShell } from '../shell/AppShell';
 import { ProjectStrip } from '../shell/ProjectStrip';
 import { TopBar } from '../shell/TopBar';
@@ -198,6 +192,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   // ticket 1165: under LAYOUT.settingsTopNavBelow the Settings list is a Select at the top of the page, so the sidebar slot stays empty.
   const settingsReturn = useIdx((s) => s.settingsReturn);
   const shown = view === 'settings' ? (settingsReturn && settingsReturn !== 'settings' ? settingsReturn : 'chat') : view;
+  const drawerOpen = useIdx((s) => s.drawer.open);
 
   if (boot.status === 'idle' || boot.status === 'loading') {
     return (
@@ -219,20 +214,20 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <AppShell
         topBar={<TopBar strip={showTabs ? <ProjectStrip /> : null} />}
         sidebar={<Sidebar />}
-        main={shown === 'projects' || shown === 'archive' ? <ProjectsPage /> : shown === 'home' || shown === 'cockpit' ? <InboxPage /> : shown === 'chats' ? <Suspense fallback={<RouteFallback />}><ChatsPage /></Suspense> : shown === 'activity' ? <Suspense fallback={<RouteFallback />}><ActivityPage /></Suspense> : shown === 'tiles' ? <Suspense fallback={<RouteFallback />}><TilesView /></Suspense> : <><ChatColumns /><TerminalDrawer /></>}
+        main={shown === 'projects' || shown === 'archive' ? <ProjectsPage /> : shown === 'home' || shown === 'cockpit' ? <InboxPage /> : shown === 'chats' ? <Suspense fallback={<LazyFallback />}><ChatsPage /></Suspense> : shown === 'activity' ? <Suspense fallback={<LazyFallback />}><ActivityPage /></Suspense> : shown === 'tiles' ? <Suspense fallback={<LazyFallback />}><TilesView /></Suspense> : <><ChatColumns />{drawerOpen ? <LazySlot label="Loading terminal"><LazyTerminalDrawer /></LazySlot> : null}</>}
         panel={projectId ? (
           <ErrorBoundary label="This panel">
             <RightPanel views={{
               files: <FilesView projectId={projectId} />,
-              browser: <BrowserView projectId={projectId} />,
-              diff: <DiffView projectId={projectId} />,
-              terminal: <TerminalPanel projectId={projectId} />,
+              browser: <LazySlot label="Loading browser"><LazyBrowserView projectId={projectId} /></LazySlot>,
+              diff: <LazySlot label="Loading changes"><LazyDiffView projectId={projectId} /></LazySlot>,
+              terminal: <LazySlot label="Loading terminal"><LazyTerminalPanel projectId={projectId} /></LazySlot>,
               details: <DetailsView projectId={projectId} />,
             }} />
           </ErrorBoundary>
         ) : null}
       />
-      {view === 'settings' ? <Suspense fallback={<RouteFallback />}><SettingsShell /></Suspense> : null}
+      {view === 'settings' ? <LazySlot label="Loading settings"><LazySettingsShell /></LazySlot> : null}
       {reconnecting ? (
         <div role="status" aria-live="polite" className="fixed bottom-3 left-1/2 z-50 -translate-x-1/2 rounded-full border border-border bg-muted px-3 py-1 text-xs text-foreground">
           Reconnecting to the host…
