@@ -1,16 +1,6 @@
 {
-  "chat/AgentActivity.tsx": {
-    "title-on-control": 1
-  },
   "chat/ChatHeaderMeter.tsx": {
-    "hand-meter": 1,
-    "title-on-control": 1
-  },
-  "chat/ChatLinks.tsx": {
-    "title-on-control": 1
-  },
-  "chat/ChatStatus.tsx": {
-    "title-on-control": 3
+    "hand-meter": 1
   },
   "chat/ChatStatusPill.tsx": {
     "hand-chip": 1
@@ -30,11 +20,7 @@
   },
   "chat/ImageChip.tsx": {
     "hand-card": 2,
-    "raw-button": 2,
-    "title-on-control": 1
-  },
-  "chat/LabelChips.tsx": {
-    "title-on-control": 1
+    "raw-button": 2
   },
   "chat/ModeChip.tsx": {
     "hand-chip": 1
@@ -46,45 +32,32 @@
   "chat/PromptRail.tsx": {
     "raw-button": 1
   },
-  "chat/RecapCard.tsx": {
-    "title-on-control": 1
-  },
   "chat/RulesDisclosure.tsx": {
     "raw-button": 1
   },
   "chat/SentFiles.tsx": {
     "hand-card": 1,
-    "raw-button": 2,
-    "title-on-control": 2
+    "raw-button": 2
   },
   "chat/SentText.tsx": {
-    "hand-card": 2,
+    "hand-card": 1,
     "raw-button": 1
   },
   "chat/SessionHeader.tsx": {
     "kit-override": 1,
-    "raw-button": 1,
-    "title-on-control": 1
-  },
-  "chat/StopErrorCard.tsx": {
-    "title-on-control": 1
-  },
-  "chat/TerminalAttention.tsx": {
-    "title-on-control": 1
+    "raw-button": 1
   },
   "chat/ToolStep.tsx": {
     "raw-button": 1
   },
   "chat/TranscriptRow.tsx": {
-    "raw-button": 1,
-    "title-on-control": 1
+    "raw-button": 1
   },
   "chat/TurnTag.tsx": {
     "hand-chip": 1
   },
   "chat/WorkRow.tsx": {
-    "hand-chip": 1,
-    "title-on-control": 1
+    "hand-chip": 1
   },
   "chat/branchBadge.tsx": {
     "hand-chip": 1

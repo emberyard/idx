@@ -354,6 +354,11 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
     } else if (v === 'chat' && chatTerm) void actions.returnToChat(sessionId);
   };
   const cliName = CHAT_TERMINAL.name[session.kind] ?? CHAT_TERMINAL.name.claude!;
+  const usageTitle = usage
+    ? hasCost(usage)
+      ? `This chat so far: ≈ ${formatUsd(usage.totalCostUsd ?? 0)} (the CLI's API-equivalent estimate, not a bill). ${formatTokens(usage.totalTokens)} tokens processed across all turns: each turn re-sends the conversation, so this grows much faster than the context. Each turn shows its share on hover: on Worked…, or under a text-only answer.`
+      : `This chat so far: ${formatTokens(usage.totalTokens)} tokens processed across all turns (this CLI reports no cost estimate). Each turn re-sends the conversation, so this grows much faster than the context.`
+    : '';
 
   const row = (
     // Embedded in a window's <header> (or drawn into the top bar) it is a group: a nested <header> would be a second banner landmark.
@@ -387,9 +392,11 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       {/* ticket 1183 (R2A2, RM-29): after the title the header says at most two things (the CLI in muted ink and one status pill). The model, mode, branch, pull request, ticket, labels and meters are not chips here: the facts that need an action are rows of the one ⋯ menu below (chat actions only), the rest live in the message box and the panel. */}
       {multi && !focused && pendingHere > 0 ? (
         // Icon and count only: a column header is crowded, and the title must keep its room.
-        <span data-testid="column-pending" role="img" aria-label={`${NEEDS_YOU.label} (${pendingHere})`} className={cn(chip, 'shrink-0 gap-0.5 px-1 tabular-nums text-foreground')} title="This chat is waiting on you">
-          <ShieldAlert aria-hidden />{pendingHere}
-        </span>
+        <Tooltip label="This chat is waiting on you" className="shrink-0">
+          <span data-testid="column-pending" role="img" aria-label={`${NEEDS_YOU.label} (${pendingHere})`} aria-description="This chat is waiting on you" className={cn(chip, 'shrink-0 gap-0.5 px-1 tabular-nums text-foreground')}>
+            <ShieldAlert aria-hidden />{pendingHere}
+          </span>
+        </Tooltip>
       ) : null}
       {/* ticket 147: the running cost only for a metered account (API key, Bedrock, Vertex, gateway). On a subscription the
           chat is included in the plan: no dollar figure, and the context meter beside this says what is in context.
@@ -398,12 +405,11 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       {/* ticket 662: the chat's total on the app's clock; the hover text has turns, steps, tokens and cost where reported. */}
       {/* Needs you is the status. A second "Worked 1m" beside it is another voice in the same header. */}
       {usage && metered && !inBar ? (
-        <span data-testid="session-usage" className={cn(chip, 'tabular-nums')}
-          title={hasCost(usage)
-            ? `This chat so far: ≈ ${formatUsd(usage.totalCostUsd ?? 0)} (the CLI's API-equivalent estimate, not a bill). ${formatTokens(usage.totalTokens)} tokens processed across all turns: each turn re-sends the conversation, so this grows much faster than the context. Each turn shows its share on hover: on Worked…, or under a text-only answer.`
-            : `This chat so far: ${formatTokens(usage.totalTokens)} tokens processed across all turns (this CLI reports no cost estimate). Each turn re-sends the conversation, so this grows much faster than the context.`}>
-          {hasCost(usage) && usage.totalCostUsd !== null ? formatUsd(usage.totalCostUsd) : `${formatTokens(usage.totalTokens)} processed`}
-        </span>
+        <Tooltip label={usageTitle}>
+          <span data-testid="session-usage" className={cn(chip, 'tabular-nums')} aria-description={usageTitle}>
+            {hasCost(usage) && usage.totalCostUsd !== null ? formatUsd(usage.totalCostUsd) : `${formatTokens(usage.totalTokens)} processed`}
+          </span>
+        </Tooltip>
       ) : null}
       {/* Needs you (an approval, a question, an error) owns the header. A finished reply is still your turn to type, and Chat | CLI stays: it is the switch for every CLI that can hand off. */}
       {/* ticket 1183 (R2-05): fixed slots. While the chat waits on you the switch keeps its place (invisible, out of the Tab order) instead of leaving, so the right cluster never jumps between chats. */}

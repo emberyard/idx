@@ -79,7 +79,7 @@ try {
   const mode = () => M.eval(`document.querySelector('form[aria-label=Composer]')?.getAttribute('data-mode') ?? null`);
   const typeIn = async (s) => { await focus(); await typeText(M, s); await sleep(120); };
   const enter = async () => { await pressNamed(M, 'Enter'); await sleep(250); };
-  const rows = () => M.eval(`[...document.querySelectorAll('[data-shell-run]')].map((r) => ({ status: r.dataset.status, cmd: r.querySelector('[data-shell-command]')?.getAttribute('title') ?? '', state: r.querySelector('[data-shell-state]')?.innerText ?? '', text: r.innerText, cut: r.querySelector('[data-shell-cut]')?.innerText ?? '', facts: r.querySelector('[data-shell-facts]')?.innerText ?? '', open: r.querySelector('button[aria-expanded]')?.getAttribute('aria-expanded') ?? null, stop: !!r.querySelector('[data-testid=shell-stop]'), chip: !!r.querySelector('[data-detail-chip]') }))`);
+  const rows = () => M.eval(`[...document.querySelectorAll('[data-shell-run]')].map((r) => { const c = r.querySelector('[data-shell-command]'); const cmd = (c?.getAttribute('title') || c?.getAttribute('aria-description') || c?.textContent || '').trim(); return { status: r.dataset.status, cmd, state: r.querySelector('[data-shell-state]')?.innerText ?? '', text: r.innerText, cut: r.querySelector('[data-shell-cut]')?.innerText ?? '', facts: r.querySelector('[data-shell-facts]')?.innerText ?? '', open: r.querySelector('button[aria-expanded]')?.getAttribute('aria-expanded') ?? null, stop: !!r.querySelector('[data-testid=shell-stop]'), chip: !!r.querySelector('[data-detail-chip]') }; })`);
   const rowOf = async (cmd) => (await rows()).find((r) => r.cmd === cmd);
   /** Types a command in shell mode and runs it; waits until the row has ended (unless `wait` is false). */
   const ran = async (cmd, { wait = true } = {}) => {
@@ -126,7 +126,7 @@ try {
   check('3 a nonzero exit: Exit 3, failed, open, the error text shown', bad.status === 'failed' && /Exit 3/.test(bad.state) && bad.open === 'true' && /No such file/.test(bad.text), bad);
   const long = await ran('seq 1 30000');
   check('3 a long output: kept at the start and the end with a notice for the middle, and an Open full output chip', /characters from the middle/.test(long.cut) && long.chip, { cut: long.cut, chip: long.chip });
-  await M.eval(`document.querySelector('[data-shell-run][data-status=done] [data-detail-chip]') && [...document.querySelectorAll('[data-shell-run]')].find((r) => r.querySelector('[data-shell-command]')?.title === 'seq 1 30000').querySelector('[data-detail-chip]').click()`);
+  await M.eval(`document.querySelector('[data-shell-run][data-status=done] [data-detail-chip]') && [...document.querySelectorAll('[data-shell-run]')].find((r) => { const c = r.querySelector('[data-shell-command]'); return (c?.getAttribute('title') || c?.getAttribute('aria-description') || c?.textContent || '').trim() === 'seq 1 30000'; }).querySelector('[data-detail-chip]').click()`);
   const details = await until('details output', () => M.eval(`document.querySelector('[data-testid=output-view]')?.innerText ?? null`), 10000);
   check('3 the full output opens in Details with the command, the first lines and the last line', /seq 1 30000/.test(details) && /\b30000\b/.test(details) && /\b1\b/.test(details), details.slice(0, 200));
   await M.shot(join(OUT, 'shell-details.png'));
@@ -137,7 +137,7 @@ try {
   const running = await until('running row', async () => { const r = await rowOf('sleep 30.7'); return r?.status === 'running' && r.stop ? r : null; }, 8000);
   check('3 a running command shows a Running state and a Stop button', running.stop && /Running/.test(running.state), running);
   check('3 the process is really running', alive('sleep 30.7'));
-  await M.eval(`[...document.querySelectorAll('[data-shell-run]')].find((r) => r.querySelector('[data-shell-command]')?.title === 'sleep 30.7').querySelector('[data-testid=shell-stop]').click()`);
+  await M.eval(`[...document.querySelectorAll('[data-shell-run]')].find((r) => { const c = r.querySelector('[data-shell-command]'); return (c?.getAttribute('title') || c?.getAttribute('aria-description') || c?.textContent || '').trim() === 'sleep 30.7'; }).querySelector('[data-testid=shell-stop]').click()`);
   const stopped = await until('stopped', async () => { const r = await rowOf('sleep 30.7'); return r?.status === 'stopped' ? r : null; }, 8000);
   await untilGone('sleep 30.7 process', () => alive('sleep 30.7'), 8000);
   check('3 Stop ends it within seconds: the row says Stopped and no process is left', Date.now() - t0 < 15000 && /Stopped/.test(stopped.state) && !alive('sleep 30.7'), { ms: Date.now() - t0, alive: alive('sleep 30.7') });

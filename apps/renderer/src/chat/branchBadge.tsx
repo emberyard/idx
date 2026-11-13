@@ -3,7 +3,7 @@ import { BRANCH_BADGE } from '#config';
 import { WORKTREE_TASK, branchBadgeText } from '@idx/protocol/config-worktree';
 import { useClient, useIdxStore } from '../store/context';
 import { cn } from '../lib/cn';
-import { Button } from '../ui';
+import { Button, Tooltip } from '../ui';
 
 export interface Badge {
   sessionId: string;
@@ -90,11 +90,13 @@ export function BranchBadge({ sessionId, className }: { sessionId: string; class
   const text = branchBadgeText(badge);
   const short = branchBadgeText({ ...badge, branch: shortBranch(badge.branch) });
   return (
-    <span data-branch-badge={sessionId} data-branch={badge.branch} data-dirty={badge.dirty ? '1' : '0'} data-copy={badge.copy ? '1' : '0'}
-      title={text} className={cn('inline-flex h-badge max-w-40 shrink-0 items-center rounded-sm bg-overlay-hover px-1.5 text-xs text-muted-foreground', className)}>
-      {/* ticket 1164 (K2): the ellipsis needs a block that truncates; the flex box around it only centres. */}
-      <span className="min-w-0 truncate">{short}</span>
-    </span>
+    <Tooltip label={text} className="max-w-40 shrink-0">
+      <span data-branch-badge={sessionId} data-branch={badge.branch} data-dirty={badge.dirty ? '1' : '0'} data-copy={badge.copy ? '1' : '0'}
+        aria-description={short !== text ? text : undefined} className={cn('inline-flex h-badge max-w-40 shrink-0 items-center rounded-sm bg-overlay-hover px-1.5 text-xs text-muted-foreground', className)}>
+        {/* ticket 1164 (K2): the ellipsis needs a block that truncates; the flex box around it only centres. */}
+        <span className="min-w-0 truncate">{short}</span>
+      </span>
+    </Tooltip>
   );
 }
 

@@ -51,13 +51,13 @@ describe('IDX-152 files Claude sent (SendUserFile)', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(store.getState().rightPanel).toEqual({ open: true, tab: 'files' });
     expect(store.getState().fileTarget).toMatchObject({ projectId: 'p1', path: 'card-top.png' });
-    await user.click(within(card).getByTitle(`${ROOT}/design/fitness-screens-v0.html`));
+    await user.click(within(card).getByRole('button', { name: FILE_OPEN.copy.chipTitle('fitness-screens-v0.html') }));
     expect(pm().browser.newTab).toHaveBeenCalledWith('p1', 'file:///Users/r/fit/design/fitness-screens-v0.html');
   });
 
   it('⌘-click opens the editor instead (the other way); right-click offers the file menu', async () => {
     const { user } = renderRow([send('t4', { files: ['out/report.csv'], status: 'normal', display: 'attach' })]);
-    const chip = screen.getByTitle(`${ROOT}/out/report.csv`);
+    const chip = screen.getByRole('button', { name: FILE_OPEN.copy.chipTitle('report.csv') });
     await user.keyboard('{Meta>}');
     await user.click(chip);
     await user.keyboard('{/Meta}');
@@ -69,14 +69,14 @@ describe('IDX-152 files Claude sent (SendUserFile)', () => {
   it("display 'attach' is a file card; a project file opens in the Files viewer (no chat in front: the Files panel)", async () => {
     const { user, store } = renderRow([send('t2', { files: ['out/report.csv', 'shot.png'], status: 'normal', display: 'attach' })]);
     expect(screen.queryByRole('button', { name: /^Preview/ })).toBeNull();
-    await user.click(screen.getByTitle(`${ROOT}/out/report.csv`));
+    await user.click(screen.getByRole('button', { name: FILE_OPEN.copy.chipTitle('report.csv') }));
     expect(store.getState().fileTarget).toMatchObject({ projectId: 'p1', path: 'out/report.csv' });
   });
 
   it('an image the app cannot read (outside every project) falls back to a card that opens in the panel', async () => {
     const { user } = renderRow([send('t3', { files: ['/private/tmp/s/mock.png'], status: 'normal' })]);
     fireEvent.error(screen.getByRole('img'));
-    await user.click(await screen.findByTitle('/private/tmp/s/mock.png'));
+    await user.click(await screen.findByRole('button', { name: FILE_OPEN.copy.chipTitle('mock.png') }));
     expect(pm().browser.newTab).toHaveBeenCalledWith('p1', 'file:///private/tmp/s/mock.png');
   });
 
@@ -108,9 +108,14 @@ describe('IDX-152 files Claude sent (SendUserFile)', () => {
 
   it('ticket 380: a file that is gone is a calm card that says so and still opens the calm missing view', async () => {
     const { user, store } = renderRow([send('t7', { files: ['out/gone.csv', 'gone.png'], status: 'normal' })]);
-    const csv = await screen.findByTitle(`${FILE_OPEN.copy.missingTitle}: ${ROOT}/out/gone.csv`);
+    const csvHint = `${FILE_OPEN.copy.missingTitle}: ${ROOT}/out/gone.csv`;
+    const csv = await screen.findByRole('button', { name: FILE_OPEN.copy.chipTitle('gone.csv') });
+    expect(csv).toHaveAttribute('aria-description', csvHint);
+    expect(csv).not.toHaveAttribute('title');
     expect(within(csv).getByText('No longer there')).toBeInTheDocument();
-    await screen.findByTitle(`${FILE_OPEN.copy.missingTitle}: ${ROOT}/gone.png`);
+    const png = screen.getByRole('button', { name: FILE_OPEN.copy.chipTitle('gone.png') });
+    expect(png).toHaveAttribute('aria-description', `${FILE_OPEN.copy.missingTitle}: ${ROOT}/gone.png`);
+    expect(png).not.toHaveAttribute('title');
     expect(screen.queryByRole('img')).toBeNull();
     await user.click(csv);
     expect(store.getState().fileTarget).toMatchObject({ path: 'out/gone.csv' });

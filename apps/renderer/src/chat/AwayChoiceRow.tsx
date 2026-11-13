@@ -1,7 +1,7 @@
 import { AWAY_ANSWER } from '@idx/protocol/config-away';
 import type { NoticePart } from '@idx/protocol/schemas';
 import { useIdxStore } from '../store/context';
-import { Button } from '../ui';
+import { Button, Tooltip } from '../ui';
 
 const C = AWAY_ANSWER.copy;
 
@@ -16,7 +16,11 @@ export function AwayChoiceRow({ part, sessionId }: { part: NoticePart & { awayCh
   };
   return (
     <div data-away-choice className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-      <span className="min-w-0" title={part.detail}>{part.title}</span>
+      {part.detail ? (
+        <Tooltip label={part.detail} className="min-w-0">
+          <span aria-description={part.detail}>{part.title}</span>
+        </Tooltip>
+      ) : <span className="min-w-0">{part.title}</span>}
       <Button size="sm" variant="quiet" data-away-change onClick={change}>{C.change}</Button>
     </div>
   );

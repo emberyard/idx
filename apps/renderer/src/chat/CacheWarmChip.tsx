@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { cn } from '../lib/cn';
 import { useNow } from '../lib/useNow';
 import { useIdx } from '../store/context';
+import { Tooltip } from '../ui';
 import { chip } from './ChatStatus';
 import { cacheWarm } from './cacheWarm';
 
@@ -23,9 +24,11 @@ export function CacheWarmChip({ sessionId }: { sessionId: string }) {
   const warm = state.state === 'warm';
   const tip = `${C.title}: ${warm ? C.warmTip(CACHE_WARM.ttlNames[state.ttl]) : C.coldTip(CACHE_WARM.ttlNames[state.ttl])}`;
   return (
-    <span data-testid="cache-warm" data-state={state.state} data-ttl={state.ttl} role="status" title={tip} aria-label={tip}
-      className={cn(chip, 'cursor-default tabular-nums hover:bg-transparent', warm ? 'hover:text-muted-foreground' : 'text-subtle-foreground hover:text-subtle-foreground')}>
-      <span>{warm ? C.warm(state.minutes) : C.cold}</span>
-    </span>
+    <Tooltip label={tip}>
+      <span data-testid="cache-warm" data-state={state.state} data-ttl={state.ttl} role="status" aria-label={tip}
+        className={cn(chip, 'cursor-default tabular-nums hover:bg-transparent', warm ? 'hover:text-muted-foreground' : 'text-subtle-foreground hover:text-subtle-foreground')}>
+        <span>{warm ? C.warm(state.minutes) : C.cold}</span>
+      </span>
+    </Tooltip>
   );
 }

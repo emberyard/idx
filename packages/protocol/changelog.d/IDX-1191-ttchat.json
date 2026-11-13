@@ -1,0 +1,5 @@
+{
+  "fixed": [
+    "Hover tips in a chat, the message box, and approval cards use the app's own tooltip. A line that is cut off still names its full text when the words do not fit."
+  ]
+}

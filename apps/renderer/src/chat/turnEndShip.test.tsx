@@ -242,7 +242,8 @@ describe('Undo this turn (Medium)', () => {
   it('is disabled with the existing words while the chat works', () => {
     mount({}, {}, state('ask', 'working'));
     expect(screen.getByTestId('turn-end-undo')).toBeDisabled();
-    expect(screen.getByTestId('turn-end-undo')).toHaveAttribute('title', SNAPSHOTS.copy.working);
+    expect(screen.getByTestId('turn-end-undo')).toHaveAttribute('aria-description', SNAPSHOTS.copy.working);
+    expect(screen.getByTestId('turn-end-undo')).not.toHaveAttribute('title');
   });
   it('shows the plan, needs two presses, puts back only the ready files, and the card says Undone with "Undo the undo"', async () => {
     const restore = vi.fn(() => ({ messageId: 'm1', files: 1, written: [], deleted: [], skipped: [], refused: [], undoId: 'a'.repeat(40) }));

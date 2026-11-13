@@ -3,6 +3,7 @@ import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { useHostSettings } from '../settings/row';
 import { modeIcon } from '../composer/modeIcons';
 import { cn } from '../lib/cn';
+import { Tooltip } from '../ui';
 import { modeClass } from '../ui/ModeGlyph';
 
 /** ticket 1171: the header shows the mode only from this step up (Auto 3, Bypass 4); the quiet modes (steps 0-2) are in the message box only. */
@@ -22,9 +23,11 @@ export function ModeChip({ mode, className }: { mode: PermissionModeId | string 
   const description = info.id === 'bypass' ? permissionModeDescription('bypass', 'claude', held) : info.description;
   const hint = `Permission mode: ${info.label}. ${description}`;
   return (
-    <span data-testid="mode-chip" data-mode={info.id} title={hint} role="img" aria-label={hint}
-      className={cn('inline-flex h-badge shrink-0 items-center gap-1 rounded-sm px-1.5 text-xs font-medium', info.dangerous ? modeClass(info.id, 'chip') : 'bg-overlay-hover text-muted-foreground', className)}>
-      <Icon aria-hidden className="size-icon-status" />{GLOSSARY.chip.mode(info.label, info.id)}
-    </span>
+    <Tooltip label={hint} className="shrink-0">
+      <span data-testid="mode-chip" data-mode={info.id} role="img" aria-label={hint}
+        className={cn('inline-flex h-badge shrink-0 items-center gap-1 rounded-sm px-1.5 text-xs font-medium', info.dangerous ? modeClass(info.id, 'chip') : 'bg-overlay-hover text-muted-foreground', className)}>
+        <Icon aria-hidden className="size-icon-status" />{GLOSSARY.chip.mode(info.label, info.id)}
+      </span>
+    </Tooltip>
   );
 }

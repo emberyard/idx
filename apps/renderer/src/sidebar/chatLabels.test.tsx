@@ -85,7 +85,7 @@ describe('header chips', () => {
     expect(within(group).getByText('feat/IDX-123-sidebar')).toBeInTheDocument();
     expect(within(group).getByText('apps/host')).toBeInTheDocument();
     expect(within(group).queryByText('PR #9')).toBeNull();
-    expect(group.getAttribute('title')).toContain('7 files · +210 −40 · PR #9');
+    expect(group.getAttribute('aria-description')).toContain('7 files · +210 −40 · PR #9');
     unmount();
     renderWithIdx(<LabelChips sessionId="a" />, { state: { sessions: { a: makeSession({ id: 'a', labels: { cli: 'claude' } }) } } });
     expect(screen.queryByTestId('label-chips')).toBeNull();
@@ -98,8 +98,8 @@ describe('header chips', () => {
     expect(within(group).queryByText('Users')).toBeNull();
     const buttons = within(group).getAllByRole('button');
     expect(buttons.map((b) => b.getAttribute('data-label'))).toEqual(['branch', 'area', 'pr']);
-    for (const b of buttons) expect(b.getAttribute('title')).toMatch(/Click to/);
-    expect(buttons[2]!.getAttribute('title')).toBe(CHAT_LABELS.copy.prOpenTip(9));
+    for (const b of buttons) expect(b.getAttribute('aria-label')).toMatch(/Click to/);
+    expect(buttons[2]!.getAttribute('aria-label')).toBe(`PR #9. ${CHAT_LABELS.copy.prOpenTip(9)}`);
     await user.click(buttons[0]!);
     expect(await navigator.clipboard.readText()).toBe('feat/IDX-123-sidebar');
   });

@@ -5,7 +5,7 @@ import type { ChatLabels, PrInfo } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useActions, useIdx } from '../store/context';
 import { usePrefs } from '../theme/prefs';
-import { Button, toast } from '../ui';
+import { Button, Tooltip, toast } from '../ui';
 
 /** The labels as a stable string, so a header re-renders only when a fact changed (the session object is replaced on every event). */
 const keyOf = (l: ChatLabels | undefined): string => (l ? JSON.stringify(l) : '');
@@ -41,14 +41,19 @@ export function LabelChips({ sessionId, className, hideTicket, pr, branch }: { s
   if (pr) chips.push({ id: 'pr', text: c.pr(pr.number), tip: pr.url ? c.prOpenTip(pr.number) : c.prCopyTip(pr.number), act: () => (pr.url ? open(pr.url) : copy(c.pr(pr.number), c.pr(pr.number))) });
   if (chips.length === 0) return null;
   const did = chatDidLine(labels);
+  const groupTip = [did, c.derived].filter(Boolean).join(' · ');
   return (
-    <span data-testid="label-chips" role="group" aria-label={c.chipsLabel} title={[did, c.derived].filter(Boolean).join(' · ')}
-      className={cn('flex min-w-0 shrink items-center gap-1 overflow-hidden', className)}>
-      {chips.map((x) => (
-        <Button variant="quiet" size="sm" key={x.id} data-label={x.id.split(':')[0]} title={x.tip} aria-label={`${x.text}. ${x.tip}`} onClick={x.act} className="inline-flex min-w-0 max-w-40 shrink items-center text-muted-foreground">
-          <span className="truncate">{x.text}</span>
-        </Button>
-      ))}
-    </span>
+    <Tooltip label={groupTip} className="min-w-0 shrink">
+      <span data-testid="label-chips" role="group" aria-label={c.chipsLabel} aria-description={groupTip}
+        className={cn('flex min-w-0 max-w-full shrink items-center gap-1 overflow-hidden', className)}>
+        {chips.map((x) => (
+          <Tooltip key={x.id} label={x.tip} className="min-w-0 max-w-40 shrink">
+            <Button variant="quiet" size="sm" data-label={x.id.split(':')[0]} aria-label={`${x.text}. ${x.tip}`} onClick={x.act} className="inline-flex min-w-0 max-w-full shrink items-center text-muted-foreground">
+              <span className="truncate">{x.text}</span>
+            </Button>
+          </Tooltip>
+        ))}
+      </span>
+    </Tooltip>
   );
 }

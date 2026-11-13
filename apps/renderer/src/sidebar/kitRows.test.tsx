@@ -45,6 +45,6 @@ describe('a narrow window keeps more of a chat title', () => {
     const chip = await screen.findByText(/feat\/IDX-1164/);
     // The text sits in its own truncating box: a flex box that holds bare text clips it without an ellipsis.
     expect(chip.className).toMatch(/(^|\s)truncate(\s|$)/);
-    expect(chip.parentElement).toHaveAttribute('title', expect.stringContaining('feat/IDX-1164'));
+    expect(chip.parentElement).toHaveAttribute('aria-description', expect.stringContaining('feat/IDX-1164'));
   });
 });

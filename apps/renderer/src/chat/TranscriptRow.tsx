@@ -4,7 +4,7 @@ import { ArrowDown, ArrowUp, CircleAlert, Ellipsis, GripVertical } from 'lucide-
 import { memo, useContext, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useActions, useIdx } from '../store/context';
-import { Button, DropdownMenu, FOLD_HEADER, FoldChevron, IconButton, Tooltip, useFold, type MenuEntry } from '../ui';
+import { Button, DropdownMenu, FOLD_HEADER, FoldChevron, IconButton, Tooltip, Truncate, useFold, type MenuEntry } from '../ui';
 import { withoutExpectation } from '@idx/protocol/measured';
 import { isCorrection } from '@idx/protocol/config-correct-course';
 import { useRewind } from '../rewind/rewindStore';
@@ -113,6 +113,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
   // Shown after SENDING.queuedNow.afterMs of waiting; before that it holds its place (invisible) so nothing moves when it appears.
   const nowOffered = waitingStep !== null;
   const nowDue = nowOffered && queuedAt !== undefined && now - queuedAt >= SENDING.queuedNow.afterMs;
+  const queuedTitle = waitingStep !== null ? `${words.whyQueued} ${SENDING.state.waitingStepHint}` : waitingCard ? '' : words.whyQueued;
   const sendNow = () => {
     setBusy(true);
     void actions.promoteQueued(sessionId, item.id).finally(() => setBusy(false));
@@ -145,6 +146,10 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
     move(e.key === 'ArrowUp' ? 'earlier' : 'later');
   };
   const side = (e: React.DragEvent): 'above' | 'below' => { const r = e.currentTarget.getBoundingClientRect(); return e.clientY < r.top + r.height / 2 ? 'above' : 'below'; };
+  const queuedLabel = reorder ? `${SENDING.queue.position(at + 1, total)} · ${state}` : state;
+  const queuedState = (
+    <span data-queued-state className="min-w-0 truncate px-1 tabular-nums" {...(queuedTitle ? { 'aria-description': queuedTitle } : {})}>{queuedLabel}</span>
+  );
   return (
     <div data-queued data-queued-id={item.id} data-queued-session={sessionId} data-queue-pos={at >= 0 ? at : undefined} data-drop={drop ?? undefined} className={cn('group/q relative flex flex-col items-end gap-1', DROP_LINE, enter && 'animate-message-in')}
       {...(reorder ? {
@@ -187,10 +192,10 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
           </span>
         ) : null}
         {/* ticket 839: every waiting line explains itself on hover, for every CLI: why it waits and what the keys do about it. */}
-        <span data-queued-state className="min-w-0 truncate px-1 tabular-nums" title={waitingStep !== null ? `${words.whyQueued} ${SENDING.state.waitingStepHint}` : waitingCard ? undefined : words.whyQueued}>{reorder ? `${SENDING.queue.position(at + 1, total)} · ${state}` : state}</span>
+        {queuedTitle ? <Tooltip label={queuedTitle} className="min-w-0 max-w-full">{queuedState}</Tooltip> : queuedState}
         {nowOffered ? (
-          <Button size="sm" variant="quiet" data-queued-now={nowDue ? 'shown' : 'held'} aria-hidden={nowDue ? undefined : true} tabIndex={nowDue ? undefined : -1}
-            className={cn(!nowDue && 'invisible')} disabled={busy || !nowDue} title={SENDING.queuedNow.title} onClick={sendNow}>{SENDING.queuedNow.label}</Button>
+          <Tooltip label={SENDING.queuedNow.title}><Button size="sm" variant="quiet" data-queued-now={nowDue ? 'shown' : 'held'} aria-hidden={nowDue ? undefined : true} tabIndex={nowDue ? undefined : -1}
+            className={cn(!nowDue && 'invisible')} disabled={busy || !nowDue} aria-description={SENDING.queuedNow.title} onClick={sendNow}>{SENDING.queuedNow.label}</Button></Tooltip>
         ) : null}
         {words.withdrawable || item.heldBy === 'host' ? (
           <span className="inline-flex items-center gap-1 opacity-0 transition-opacity group-focus-within/q:opacity-100 group-hover/q:opacity-100">
@@ -225,7 +230,7 @@ function StatusAnswer({ wait, now, sessionId }: { wait: QueueWait; now: number; 
         {rows.map(([k, v]) => (
           <div key={k} className="contents">
             <dt>{k}</dt>
-            <dd data-status-row={k} className="min-w-0 truncate text-foreground" title={v}>{v}</dd>
+            <Truncate data-status-row={k} className="text-foreground" text={v} />
           </div>
         ))}
       </dl>
@@ -330,6 +335,8 @@ function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId
   const working = useIdx((s) => s.sessions[sessionId]?.status === 'working');
   const [editing, setEditing] = useState(false);
   const editable = !working && item.held !== true && item.images.length === 0 && !item.reviewComments && !isFixRequest(item.text) && item.text.trim() !== '' && item.text.length < EDIT_PROMPT.maxChars;
+  const seenTitle = answered ? MID_RUN.answeredTitle(sendingCopyFor(kind).name) : sendingCopyFor(kind).state.seen;
+  const seenLabel = answered ? MID_RUN.answeredChip : MID_RUN.deliveredChip;
   // ticket 326: the 70% cap is on the column (a percentage of the full row, which is definite). It used to sit on the bubble inside
   // a shrink-to-fit column, so it resolved against the column the bubble itself sized and a short message got 70% of its own
   // width ("wtf man ?" on three lines). The Rewind button is absolutely placed beside the bubble: it takes no room from it.
@@ -353,7 +360,7 @@ function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId
           </span>
         ) : null}
         {isCorrection(item.text) ? <CorrectionChip sessionId={sessionId} messageId={item.id} text={item.text} queued={false} seen />
-          : seen ? <span data-seen data-delivered={answered ? 'answered' : 'delivered'} title={answered ? MID_RUN.answeredTitle(sendingCopyFor(kind).name) : sendingCopyFor(kind).state.seen} className="text-xs text-muted-foreground">{answered ? MID_RUN.answeredChip : MID_RUN.deliveredChip}</span> : null}
+          : seen ? <Tooltip label={seenTitle}><span data-seen data-delivered={answered ? 'answered' : 'delivered'} aria-description={seenTitle} className="text-xs text-muted-foreground">{seenLabel}</span></Tooltip> : null}
       </div>
     </div>
   );

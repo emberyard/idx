@@ -58,7 +58,7 @@ try {
       live: live ? t(live) : null,
       work: t(document.querySelector('[data-work-label]')),
       steps: [...document.querySelectorAll('[data-tool-step]')].map((s) => ({ tool: s.getAttribute('data-tool-step'), status: s.getAttribute('data-status'), header: t(s.firstElementChild), summary: t(s.querySelector('[data-tool-summary]')), reason: t(s.querySelector('[data-failure-reason]')), open: s.querySelector('[aria-expanded]')?.getAttribute('aria-expanded'), detail: t(s.querySelector('[role=region], [data-steps] > div > div:nth-child(2)')).slice(0, 400), dupCmd: (t(s).match(/ffprobe -v error/g) ?? []).length })),
-      chips: [...document.querySelectorAll('[data-testid=running-badge], [data-testid=checklist-chip], [data-testid=context-meter]')].map((c) => ({ id: c.getAttribute('data-testid'), text: t(c), title: c.getAttribute('title') })),
+      chips: [...document.querySelectorAll('[data-testid=running-badge], [data-testid=checklist-chip], [data-testid=context-meter]')].map((c) => ({ id: c.getAttribute('data-testid'), text: t(c), title: c.getAttribute('aria-description') || c.getAttribute('title') || c.getAttribute('aria-label') })),
       bgStrip: !!document.querySelector('[data-testid=background-work]'),
       bgHeader: t(document.querySelector('[data-testid=background-work] [data-bg-header]')),
       bgRows: [...document.querySelectorAll('[data-testid=background-work] [data-bg-job]')].map(t),

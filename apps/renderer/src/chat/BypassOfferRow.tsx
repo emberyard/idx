@@ -2,7 +2,7 @@ import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import type { NoticePart } from '@idx/protocol/schemas';
 import { useState } from 'react';
 import { useClient } from '../store/context';
-import { Button, toast } from '../ui';
+import { Button, toast, Tooltip } from '../ui';
 
 const C = BYPASS_HELD.copy;
 
@@ -25,7 +25,9 @@ export function BypassOfferRow({ part, sessionId, messageId }: { part: NoticePar
     <div data-bypass-offer={offer.key} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-1 text-xs text-muted-foreground">
       {offer.answer === undefined ? (
         <>
-          <span className="min-w-0" title={C.offerHint}>{C.offer(offer.label, offer.project)}</span>
+          <Tooltip label={C.offerHint} className="min-w-0">
+            <span aria-description={C.offerHint}>{C.offer(offer.label, offer.project)}</span>
+          </Tooltip>
           <Button size="sm" variant="quiet" disabled={busy} onClick={() => answer(true)}>{C.offerYes}</Button>
           <Button size="sm" variant="quiet" disabled={busy} onClick={() => answer(false)}>{C.offerNo}</Button>
         </>

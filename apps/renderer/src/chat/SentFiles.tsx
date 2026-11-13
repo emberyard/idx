@@ -6,6 +6,7 @@ import { basename, fileUrl } from '../lib/fileUrl';
 import { formatBytes } from '../lib/format';
 import { fileKindOf, FILE_KIND_LABEL } from '../details/fileKinds';
 import { useFileMenu } from '../files/useFileMenu';
+import { Tooltip } from '../ui';
 import { type FileInfo, useChatLinks } from './ChatLinks';
 import { isHtmlPath, isImagePath, resolveMentioned, sentFiles } from './links';
 import { sentCalls, type ToolCall, type WorkEntry } from './timeline';
@@ -51,7 +52,7 @@ function Thumb({ abs, info, onBroken }: { abs: string; info: FileInfo | null; on
   const cropped = size !== null && full > maxH;
   return (
     <>
-      <button ref={menu.ref} type="button" data-sent-image={abs} data-cropped={cropped || undefined} aria-label={FILE_OPEN.copy.chipTitle(basename(abs))} title={abs}
+      <Tooltip label={abs} className="max-w-full"><button ref={menu.ref} type="button" data-sent-image={abs} data-cropped={cropped || undefined} aria-label={FILE_OPEN.copy.chipTitle(basename(abs))} aria-description={abs}
         style={{ width: Math.max(w, SENT_FILES.thumbMinWidth) }}
         onClick={(e) => links?.openFile(abs, { other: e.metaKey, by: e.detail === 0 ? 'keyboard' : 'mouse' })} onContextMenu={menu.onContextMenu}
         className={cn(cardBase, 'flex max-w-full flex-col border-border')}>
@@ -63,7 +64,7 @@ function Thumb({ abs, info, onBroken }: { abs: string; info: FileInfo | null; on
           <span className="flex min-w-0 items-center gap-1.5 text-sm text-foreground"><ImageIcon aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /><span className="min-w-0 truncate">{basename(abs)}</span></span>
           <span className="truncate text-xs text-muted-foreground tabular-nums">{facts(abs, info, size ? `${size.w}×${size.h}` : null)}{cropped ? ` · ${SENT_FILES.copy.cropped}` : ''}</span>
         </span>
-      </button>
+      </button></Tooltip>
       {menu.menu}
     </>
   );
@@ -74,9 +75,10 @@ function FileCard({ abs, info }: { abs: string; info: FileInfo | null }) {
   const missing = info !== null && !info.exists;
   const Icon = isHtmlPath(abs) ? Globe : FileText;
   const menu = useFileMenu<HTMLButtonElement>(() => links?.fileMenu(abs) ?? [], abs);
+  const hint = missing ? `${FILE_OPEN.copy.missingTitle}: ${abs}` : abs;
   return (
     <>
-      <button ref={menu.ref} type="button" data-sent-file={abs} data-missing={missing || undefined} aria-label={FILE_OPEN.copy.chipTitle(basename(abs))} title={missing ? `${FILE_OPEN.copy.missingTitle}: ${abs}` : abs}
+      <Tooltip label={hint} className="max-w-full"><button ref={menu.ref} type="button" data-sent-file={abs} data-missing={missing || undefined} aria-label={FILE_OPEN.copy.chipTitle(basename(abs))} aria-description={hint}
         style={{ width: SENT_FILES.fileCardWidth }}
         onClick={(e) => links?.openFile(abs, { other: e.metaKey, by: e.detail === 0 ? 'keyboard' : 'mouse' })} onContextMenu={menu.onContextMenu}
         className={cn(cardBase, 'flex max-w-full items-center gap-2.5 border-border px-2.5 py-2', missing && 'text-muted-foreground')}>
@@ -86,7 +88,7 @@ function FileCard({ abs, info }: { abs: string; info: FileInfo | null }) {
           <span className="truncate text-xs text-muted-foreground tabular-nums">{facts(abs, info, null)}</span>
         </span>
         {missing ? null : <span aria-hidden className="shrink-0 text-xs text-muted-foreground">{SENT_FILES.copy.open}</span>}
-      </button>
+      </button></Tooltip>
       {menu.menu}
     </>
   );

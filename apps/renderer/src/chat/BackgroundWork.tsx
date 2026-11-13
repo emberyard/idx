@@ -8,7 +8,7 @@ import { useEditor } from '../lib/editor';
 import { useNow } from '../lib/useNow';
 import { useActions, useIdx } from '../store/context';
 import { EMPTY_MESSAGES } from '../store/store';
-import { Button, IconButton, Meter, StopConfirm, Tooltip, useStopConfirm } from '../ui';
+import { Button, IconButton, Meter, StopConfirm, Truncate, useStopConfirm } from '../ui';
 import { usePrefs } from '../theme/prefs';
 import { isLaunchAck } from '../details/agentFacts';
 import { useDetails } from '../details/useDetails';
@@ -96,7 +96,7 @@ function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: st
       <Icon aria-hidden className="mt-0.5 size-icon shrink-0 text-muted-foreground" />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex min-w-0 items-center gap-2">
-          <span data-bg-name className="min-w-0 truncate text-foreground" title={hover}>{title}</span>
+          <Truncate text={title} full={hover !== title ? hover : undefined} data-bg-name className="text-foreground" />
           <span data-bg-state className="shrink-0 text-muted-foreground">{stateWord}</span>
           {stuck ? <span data-bg-stuck-label className="shrink-0 font-medium tabular-nums text-muted-foreground"><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{STUCK_JOBS.copy.label(formatDuration(elapsed))}</span> : null}
           {stoppable ? <Button ref={stop.trigger} size="sm" variant="quiet" className="ml-auto" data-bg-stop data-bg-stuck-stop={stuck ? '' : undefined} aria-label={`${BACKGROUND_WORK.stop} ${title}`} aria-expanded={stop.asking} onClick={stop.ask}>{BACKGROUND_WORK.stopAsk}</Button> : null}
@@ -107,13 +107,13 @@ function Job({ task, sessionId, messages, now }: { task: TaskPart; sessionId: st
           </span>
         </span>
         {/* ticket 756: one muted line, the latest. The full command stays on the name. */}
-        {lastLine ? <span data-bg-line data-bg-tail={tail.length > 0 ? '' : undefined} className="min-w-0 truncate text-muted-foreground" title={lastLine}>{lastLine}</span> : null}
+        {lastLine ? <Truncate text={lastLine} data-bg-line data-bg-tail={tail.length > 0 ? '' : undefined} className="text-muted-foreground" /> : null}
         {/* ticket 687: calm amber, one plain reason, never auto-stopped. */}
         {stuck ? <span data-bg-stuck={stuck.kind} className="min-w-0 text-muted-foreground">{stuck.reason}</span> : null}
         {silent && silentMs !== null ? (
           <span data-bg-silent className="flex min-w-0 flex-wrap items-center gap-x-2 text-muted-foreground">
             <span className="tabular-nums">{BACKGROUND_WORK.silent(formatDuration(silentMs))}</span>
-            <Tooltip label={BACKGROUND_WORK.keepWaitingTitle}><Button size="sm" variant="quiet" data-bg-keep-waiting onClick={() => setKeptAt(changedAt)}>{BACKGROUND_WORK.keepWaiting}</Button></Tooltip>
+            <Button size="sm" variant="quiet" data-bg-keep-waiting onClick={() => setKeptAt(changedAt)}>{BACKGROUND_WORK.keepWaiting}</Button>
           </span>
         ) : null}
         {percent !== null ? (
@@ -149,6 +149,7 @@ function FailedJob({ task, sessionId, messages, now }: { task: TaskPart; session
   const editor = useEditor();
   const dismiss = useDismissedJobs((s) => s.dismiss);
   const title = jobTitle(task, messages);
+  const nameHover = BACKGROUND_WORK.commandHover(task.description);
   const file = outputFileOf(task, messages);
   const { lines: tail } = useJobTail(sessionId, task);
   const fallback = [task.error, task.summary].filter((l): l is string => !!l && l.trim() !== '');
@@ -159,10 +160,10 @@ function FailedJob({ task, sessionId, messages, now }: { task: TaskPart; session
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex min-w-0 items-center gap-2">
           <span data-bg-state className="shrink-0 font-medium text-danger-text">{BACKGROUND_WORK.failed}</span>
-          <span data-bg-name className="min-w-0 truncate text-foreground" title={BACKGROUND_WORK.commandHover(task.description)}>{title}</span>
+          <Truncate text={title} full={nameHover !== title ? nameHover : undefined} data-bg-name className="text-foreground" />
           {task.endedAt !== undefined ? <span data-bg-meta className="shrink-0 tabular-nums text-muted-foreground">{BACKGROUND_WORK.failedAgo(formatAge(Math.max(0, now - task.endedAt)))}</span> : null}
         </span>
-        {lastLine ? <span data-bg-line data-bg-tail={tail.length > 0 ? '' : undefined} className="min-w-0 truncate font-mono text-muted-foreground" title={lastLine}>{lastLine}</span> : null}
+        {lastLine ? <Truncate text={lastLine} data-bg-line data-bg-tail={tail.length > 0 ? '' : undefined} className="font-mono text-muted-foreground" /> : null}
       </div>
       <div className="flex shrink-0 items-center gap-0.5">
         {file ? <Button size="sm" variant="quiet" onClick={() => editor.open(file)}>{BACKGROUND_WORK.viewLog}</Button> : null}

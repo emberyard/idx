@@ -44,7 +44,8 @@ describe('IDX-693 actuals on the Worked line', () => {
     const note = document.querySelector('[data-expected]')!;
     expect(note.getAttribute('data-expected')).toBe('over');
     expect(note.textContent).toBe('expected about 1 minute (over)'); // IDX-739: a chip, not a trailing phrase
-    expect(note.getAttribute('title')).toContain('IDX measured 3m 12s, more than 25% over');
+    expect(note.getAttribute('aria-description')).toContain('IDX measured 3m 12s, more than 25% over');
+    expect(note).not.toHaveAttribute('title');
     expect(workLabel().textContent).toContain('Worked');
     expect(workLabel().textContent).not.toContain('3m 12s');
   });

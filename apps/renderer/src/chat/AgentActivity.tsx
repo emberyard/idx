@@ -5,7 +5,7 @@ import { cn } from '../lib/cn';
 import { formatDuration, formatTokens, plural } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { useActions, useIdx, useIdxOr } from '../store/context';
-import { Button, Fold, FOLD_HEADER, FoldChevron, type GlyphKind, StatusGlyph, useFold } from '../ui';
+import { Button, Fold, FOLD_HEADER, FoldChevron, type GlyphKind, StatusGlyph, Tooltip, Truncate, useFold } from '../ui';
 import type { NoticePart, TaskPart, TimelineItem } from './timeline';
 import { Entry } from './WorkRow';
 import { useFoldDefault } from './detailLevel';
@@ -109,14 +109,17 @@ function HookGroup({ parts, id }: { parts: NoticePart[]; id: string }) {
 function RewindNotice({ part }: { part: NoticePart }) {
   const actions = useActions();
   const other = useIdx((s) => (part.linkSessionId ? s.sessions[part.linkSessionId] : undefined));
+  const from = other ? REWIND.copy.fromLine(other.title) : '';
+  const tip = part.linkLabel;
+  const fromButton = other ? (
+    <Button size="sm" variant="quiet" data-rewind-from aria-description={tip && tip !== from ? tip : undefined} onClick={() => void actions.openChat(other.projectId, other.id)}>{from}</Button>
+  ) : null;
   return (
     <div data-notice="rewind" role="separator" aria-label={part.title} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
       <Rewind aria-hidden className="size-icon-sm shrink-0" />
-      <span className="min-w-0 truncate font-normal text-foreground" title={part.title}>{part.title}</span>
+      <Truncate text={part.title} className="font-normal text-foreground" />
       {part.detail ? <span className="shrink-0">· {part.detail}</span> : null}
-      {other ? (
-        <Button size="sm" variant="quiet" data-rewind-from title={part.linkLabel} onClick={() => void actions.openChat(other.projectId, other.id)}>{REWIND.copy.fromLine(other.title)}</Button>
-      ) : null}
+      {fromButton && tip ? <Tooltip label={tip}>{fromButton}</Tooltip> : fromButton}
     </div>
   );
 }
@@ -205,7 +208,7 @@ function NoticeRowImpl({ part, group, id, repeat = 1, sessionId }: { part: Notic
         {/* ticket 926: the title never shrinks to a letter next to the summary ("I · All six …" was "Background task finished" squeezed). */}
         <span className={cn('truncate', part.kind === 'task_done' && !taskName ? 'shrink-0' : 'min-w-0')}>{taskName ? BACKGROUND_REPLY.title(taskName, part.tone === 'error') : noteOnly ? `Note: ${titleOf(part)}` : titleOf(part)}</span>
         {suffix ? <span className="shrink-0">· {suffix}</span> : null}
-        {part.kind === 'task_done' && detail && !open ? <span data-reply-summary title={reply ? undefined : detail} className="min-w-0 truncate opacity-80">· {reply ? replySummary(detail) : detail}</span> : null}
+        {part.kind === 'task_done' && detail && !open ? <Truncate data-reply-summary text={`· ${reply ? replySummary(detail) : detail}`} full={reply ? undefined : detail} className="opacity-80" /> : null}
       </Button>
       {open && problem ? <p data-hook-source className="mb-1 ml-6 text-xs text-muted-foreground">{QUIET_WORK.hookSource}</p> : null}
       {open && detail && reply ? (

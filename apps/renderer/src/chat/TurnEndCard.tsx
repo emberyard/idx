@@ -16,7 +16,7 @@ import { markUndone, openSheet, useHasShipBar } from '../ship/shipStore';
 import { UndoTurn } from '../ship/UndoTurn';
 import { useActions, useClient, useIdx } from '../store/context';
 import { useLab } from '../store/labs';
-import { Button, Card, FOLD_HEADER, FoldChevron, toast, useFold } from '../ui';
+import { Button, Card, FOLD_HEADER, FoldChevron, toast, Tooltip, Truncate, useFold } from '../ui';
 import { fileParts, isInsideProject, projectRelative } from './paths';
 import type { ChangedFile } from './timeline';
 
@@ -37,11 +37,15 @@ function ChangedRow({ file: f, rel, sessionId, messageId, diffAvailable, reverte
   const row = 'flex h-control-xs w-full items-center gap-2 type-code';
   const { name, dir } = fileParts(rel, CHANGED_FILES.elide);
   const letter = f.status ? C.status[f.status] : null;
+  const word = letter?.word ?? '';
+  const status = (
+    <span data-testid="card-file-status" className={cn('w-3 shrink-0 text-center text-xs', f.status ? STATUS_TONE[f.status] : '')} {...(word && word !== (letter?.letter ?? '') ? { 'aria-description': word } : {})}>{letter?.letter ?? ''}</span>
+  );
   const body = (
     <>
-      <span data-testid="card-file-status" title={letter?.word} className={cn('w-3 shrink-0 text-center text-xs', f.status ? STATUS_TONE[f.status] : '')}>{letter?.letter ?? ''}</span>
-      <span className={cn('max-w-[70%] shrink-0 truncate text-left', reverted ? 'text-muted-foreground' : 'text-foreground')} title={f.path}>{name}</span>
-      <span data-changed-dir className="min-w-0 flex-1 truncate text-left font-sans type-meta text-subtle-foreground" title={f.path}>{dir}</span>
+      {word ? <Tooltip label={word} className="shrink-0">{status}</Tooltip> : status}
+      <Truncate text={name} full={name === f.path ? undefined : f.path} className={cn('max-w-[70%] shrink-0 text-left', reverted ? 'text-muted-foreground' : 'text-foreground')} />
+      <Truncate text={dir} full={dir === f.path ? undefined : f.path} data-changed-dir className="flex-1 text-left font-sans type-meta text-subtle-foreground" />
       {reverted ? <span data-testid="card-file-reverted" className="shrink-0 font-sans type-caption text-muted-foreground">{C.card.revertedWord}</span> : null}
       {commit ? <span data-testid="card-file-committed" className="inline-flex shrink-0 items-center gap-1 font-sans type-caption text-muted-foreground"><Check aria-hidden className="size-icon-sm" />{commit}</span> : null}
       <Counts add={f.add} del={f.del} />
@@ -162,6 +166,10 @@ export function TurnEndCard({ sessionId, messageId, files, diffAvailable, source
 
   // No files and nothing unknown: no card, the turn footer is unchanged.
   if (files.length === 0 && !unknown) return null;
+  const undoButton = (
+    <Button size="sm" variant="quiet" data-testid="turn-end-undo" data-slot="undo" disabled={working} aria-expanded={undoOpen} {...(undoTitle ? { 'aria-description': undoTitle } : {})}
+      onClick={() => setUndoOpen((v) => !v)}>{C.card.discard}</Button>
+  );
   return (
     <Card role="region" padded={false} aria-label="Changed files" tabIndex={0} onKeyDown={key} data-testid="turn-end-card" data-state={dataState} data-head={head} data-latest={latest || undefined}
       data-session={sessionId} className={cn('focus-ring', enter && 'animate-message-in')}>
@@ -172,10 +180,7 @@ export function TurnEndCard({ sessionId, messageId, files, diffAvailable, source
           {!unknown && !undone && acceptedFiles > 0 ? <span data-testid="turn-end-accepted" className="type-caption text-muted-foreground">{C.card.accepted(acceptedFiles)}</span> : null}
           {!unknown && !undone ? <Counts add={add} del={del} /> : null}
           {/* R2 lift 10: one Undo. Once the turn is committed the ship row's "Undo commit" is the one; before that this "Undo" discards the turn's changes. */}
-          {!unknown && !undone && snaps && !(shipState?.kind === 'committed' && shipState.sha) ? (
-            <Button size="sm" variant="quiet" data-testid="turn-end-undo" data-slot="undo" disabled={working} aria-expanded={undoOpen} {...(undoTitle ? { title: undoTitle } : {})}
-              onClick={() => setUndoOpen((v) => !v)}>{C.card.discard}</Button>
-          ) : null}
+          {!unknown && !undone && snaps && !(shipState?.kind === 'committed' && shipState.sha) ? (undoTitle ? <Tooltip label={undoTitle}>{undoButton}</Tooltip> : undoButton) : null}
           {unknown ? (
             <Button size="sm" variant="secondary" data-testid="turn-end-review" data-slot="review" onClick={review}>{C.card.showUncommitted}</Button>
           ) : undone ? (
@@ -209,7 +214,7 @@ export function TurnEndCard({ sessionId, messageId, files, diffAvailable, source
       {shipState ? (
         <div data-testid="turn-end-ship" data-ship={shipState.kind} className="flex h-control min-w-0 items-center gap-2 border-t border-border px-3 type-meta text-muted-foreground">
           {shipState.glyph ? <CheckGlyph kind={shipState.glyph} /> : null}
-          <span data-testid="turn-end-ship-text" className={cn('min-w-0 flex-1 truncate type-meta', shipState.kind === 'pr-failing' && 'text-error-foreground')} title={shipState.text}>{shipState.text}</span>
+          <Truncate data-testid="turn-end-ship-text" className={cn('flex-1 type-meta', shipState.kind === 'pr-failing' && 'text-error-foreground')} text={shipState.text} />
           <span className="ml-auto flex shrink-0 items-center gap-2">
             {shipState.kind === 'committed' && shipState.sha ? <UndoCommit sessionId={sessionId} sha={shipState.sha} /> : null}
             {failing ? <RerunLink sessionId={sessionId} /> : null}

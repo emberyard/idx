@@ -60,7 +60,7 @@ try {
   const attn = async (s) => (await host.call('attention.list', {})).find((a) => a.sessionId === s.id) ?? null;
   const row = async (taskId) => {
     const read = () => M.eval(`(() => { const r = document.querySelector('[data-testid=background-work] [data-bg-job="${taskId}"]'); if (!r) return null; return {
-    name: r.querySelector('[data-bg-name]')?.textContent ?? null, hover: r.querySelector('[data-bg-name]')?.getAttribute('title') ?? null,
+    name: r.querySelector('[data-bg-name]')?.textContent ?? null, hover: r.querySelector('[data-bg-name]')?.getAttribute('title') || r.querySelector('[data-bg-name]')?.getAttribute('aria-description') || null,
     tail: [...r.querySelectorAll('[data-bg-tail]')].map((e) => e.textContent), meta: r.querySelector('[data-bg-meta]')?.textContent ?? '',
     bar: r.querySelector('[role=meter]')?.getAttribute('aria-valuenow') ?? null, detached: r.hasAttribute('data-bg-detached'),
     stop: !![...r.querySelectorAll('button')].find((b) => /^Stop /.test(b.getAttribute('aria-label') ?? '')),

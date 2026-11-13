@@ -37,10 +37,12 @@ describe('usage on the Worked row and the session total (audit Next)', () => {
     expect(usageLine(usage() as Extract<Part, { type: 'usage' }>, { metered: true })).toBe('7k in · 300 out · 43s · ≈ $0.05');
     expect(usageLine(usage() as Extract<Part, { type: 'usage' }>)).toBe('7k in · 300 out · 43s');
     const { unmount } = renderWithIdx(<WorkRow item={work as Extract<typeof items[number], { kind: 'work' }>} now={0} metered />);
-    expect(screen.getByRole('button', { name: /Worked/ })).toHaveAttribute('title', '7k in · 300 out · 43s · ≈ $0.05');
+    expect(screen.getByRole('button', { name: /Worked/ })).toHaveAttribute('aria-description', '7k in · 300 out · 43s · ≈ $0.05');
+    expect(screen.getByRole('button', { name: /Worked/ })).not.toHaveAttribute('title');
     unmount();
     renderWithIdx(<WorkRow item={work as Extract<typeof items[number], { kind: 'work' }>} now={0} />);
-    expect(screen.getByRole('button', { name: /Worked/ })).toHaveAttribute('title', '7k in · 300 out · 43s');
+    expect(screen.getByRole('button', { name: /Worked/ })).toHaveAttribute('aria-description', '7k in · 300 out · 43s');
+    expect(screen.getByRole('button', { name: /Worked/ })).not.toHaveAttribute('title');
   });
   it('metered account: the header shows the running cost; the summed tokens are labelled "processed", not context', () => {
     const messages = [...turn(1, usage()), ...turn(2, usage({ costUsd: 0.03, totalCostUsd: 0.08, totalTokens: 15_700 }))];
@@ -52,8 +54,9 @@ describe('usage on the Worked row and the session total (audit Next)', () => {
     } });
     const total = screen.getByTestId('session-usage');
     expect(total).toHaveTextContent('$0.08');
-    expect(total.getAttribute('title')).toMatch(/estimate/i);
-    expect(total.getAttribute('title')).toMatch(/15\.7k tokens processed across all turns/);
+    expect(total).not.toHaveAttribute('title');
+    expect(total.getAttribute('aria-description')).toMatch(/estimate/i);
+    expect(total.getAttribute('aria-description')).toMatch(/15\.7k tokens processed across all turns/);
   });
   it('ticket 147: a subscription (Max/Pro/Team) chat shows no dollar figure and no cumulative total', () => {
     const messages = [...turn(1, usage({ costUsd: 0.18, totalCostUsd: 0.85, totalTokens: 587_374 }))];

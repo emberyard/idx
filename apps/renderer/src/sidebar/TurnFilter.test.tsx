@@ -107,7 +107,7 @@ describe('whose turn it is: chat header (IDX-502)', () => {
     const { container } = render(<TurnTag info={info} variant="header" column now={now} />);
     const tag = container.querySelector('[data-turn-tag]')!;
     expect(within(tag as HTMLElement).getByText(TURN.label.unknown)).toBeInTheDocument();
-    expect(tag.getAttribute('title')).toContain(TURN.fromOutput);
+    expect(tag.getAttribute('aria-description')).toContain(TURN.fromOutput);
   });
 
 });

@@ -8,7 +8,7 @@ import { lastSignal } from '../store/liveSignal';
 import { waitCauseOf } from '../store/needsYou';
 import { useStopNow } from '../composer/useRequestStop';
 import { EMPTY_MESSAGES, EMPTY_PERMISSIONS } from '../store/store';
-import { Button, StatusGlyph, Tooltip } from '../ui';
+import { Button, StatusGlyph, Tooltip, Truncate } from '../ui';
 import { useDetailLevelInForce } from './detailLevel';
 import { isToolApproval, liveStatus, liveStatusText, quietLevel, type LiveStatus, type LiveStatusInput } from './liveStatus';
 import type { TimelineItem } from './timeline';
@@ -79,16 +79,22 @@ const Line = memo(function Line({ sessionId, input }: { sessionId: string; input
         <div className="flex min-h-control-sm min-w-0 items-center gap-2">
           <StatusGlyph kind="idle" label={LIVE_STATUS.copy.stalled(ago)} title={LIVE_STATUS.copy.stalled(ago)} />
           <span aria-hidden data-live-stalled className="shrink-0 tabular-nums text-foreground">{LIVE_STATUS.copy.stalled(ago)}</span>
-          {step ? <span aria-hidden data-live-text className="min-w-0 truncate tabular-nums" title={step}>{`· ${step}`}</span> : null}
+          {step ? (
+            <span aria-hidden className="min-w-0 overflow-hidden">
+              <Truncate data-live-text className="block tabular-nums" text={`· ${step}`} full={step} />
+            </span>
+          ) : null}
           <span role="status" aria-live="polite" className="sr-only">{`${spoken}. ${LIVE_STATUS.copy.stalled(ago)}. ${why}`}</span>
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 pl-6">
-          <span data-live-why className="min-w-0 flex-1 basis-64" title={why}>{why}</span>
+          <Tooltip label={why} className="min-w-0 flex-1 basis-64">
+            <span data-live-why aria-description={why} className="min-w-0">{why}</span>
+          </Tooltip>
           {kept ? null : (
             <span data-live-actions className="flex shrink-0 items-center gap-1">
-              <Tooltip label={LIVE_STATUS.copy.keepWaitingTitle}><Button size="sm" variant="secondary" onClick={() => { keptWaiting.set(sessionId, signalAt); rerender((n) => n + 1); }}>{LIVE_STATUS.copy.keepWaiting}</Button></Tooltip>
-              {s.stoppable ? <Tooltip label={LIVE_STATUS.copy.stopTitle}><Button size="sm" variant="secondary" onClick={() => askStop(sessionId)}><Square />{LIVE_STATUS.copy.stop}</Button></Tooltip> : null}
-              <Tooltip label={LIVE_STATUS.copy.logTitle}><Button size="sm" variant="secondary" onClick={() => actions.openSettings('diagnostics')}><LifeBuoy />{LIVE_STATUS.copy.log}</Button></Tooltip>
+              <Button size="sm" variant="secondary" onClick={() => { keptWaiting.set(sessionId, signalAt); rerender((n) => n + 1); }}>{LIVE_STATUS.copy.keepWaiting}</Button>
+              {s.stoppable ? <Button size="sm" variant="secondary" onClick={() => askStop(sessionId)}><Square />{LIVE_STATUS.copy.stop}</Button> : null}
+              <Button size="sm" variant="secondary" onClick={() => actions.openSettings('diagnostics')}><LifeBuoy />{LIVE_STATUS.copy.log}</Button>
             </span>
           )}
         </div>
@@ -99,8 +105,10 @@ const Line = memo(function Line({ sessionId, input }: { sessionId: string; input
     <div data-testid="live-status" data-kind={s.kind} data-quiet={quiet} className="-mt-4 flex min-h-control-sm min-w-0 items-center gap-2 type-ui text-muted-foreground">
       <StatusGlyph kind={s.kind === 'waiting-you' ? 'approval' : s.kind === 'reconnecting' ? 'idle' : 'working'} label={s.label} title={s.label} />
       {/* ticket 1177 T9/T10: one string, parts joined with " · " in liveStatus.ts; the quiet part appears only after 30 s without output. */}
-      <span aria-hidden data-live-text className="min-w-0 truncate tabular-nums" title={fullText}>{text}{age ? <span data-live-age>{` · ${age}`}</span> : null}</span>
-      {s.note ? <span data-live-note className="min-w-0 truncate" title={s.note}>{`· ${s.note}`}</span> : null}
+      <span aria-hidden className="min-w-0 overflow-hidden">
+        <Truncate data-live-text className="block tabular-nums" text={fullText}>{text}{age ? <span data-live-age>{` · ${age}`}</span> : null}</Truncate>
+      </span>
+      {s.note ? <Truncate data-live-note text={`· ${s.note}`} full={s.note} /> : null}
       <span role="status" aria-live="polite" className="sr-only">{s.note ? `${spoken}. ${s.note}` : spoken}</span>
     </div>
   );

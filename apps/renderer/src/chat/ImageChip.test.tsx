@@ -25,7 +25,7 @@ describe('ImageChip', () => {
     Object.defineProperty(img, 'naturalWidth', { value: 3840 });
     Object.defineProperty(img, 'naturalHeight', { value: 2160 });
     fireEvent.load(img);
-    expect(screen.getByRole('button', { name: `Preview ${name}` })).toHaveAttribute('title', `${name} · 3840 × 2160`);
+    expect(screen.getByRole('button', { name: `Preview ${name}` })).toHaveAttribute('aria-description', `${name} · 3840 × 2160`);
     await user.click(screen.getByRole('button', { name: `Preview ${name}` }));
     expect(within(screen.getByRole('dialog')).getByText('3840 × 2160 px')).toBeInTheDocument();
   });

@@ -7,7 +7,7 @@ import { cn } from '../lib/cn';
 import { useEditor } from '../lib/editor';
 import { diffCounts, lineDiff, trimContext, type DiffLine } from '../panel/diff';
 import { UnifiedLines } from '../panel/DiffLines';
-import { Button, FOLD_HEADER, FoldChevron, IconButton, StatusGlyph, Tooltip, useFold } from '../ui';
+import { Button, FOLD_HEADER, FoldChevron, IconButton, StatusGlyph, Tooltip, Truncate, useFold } from '../ui';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { Disclosure } from './Disclosure';
 import { Linkified } from '../links/Linkified';
@@ -442,7 +442,7 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
         {/* The rest of the row toggles too, so the whole line stays one target. */}
         <span aria-hidden className="min-h-control-sm min-w-0 flex-1 self-stretch" onClick={fold.toggle} />
       </div>
-      {reason ? <p data-failure-reason className="mb-1 ml-6 truncate text-xs text-error-foreground" title={reason}>{reason}</p> : null}
+      {reason ? <Truncate text={reason} data-failure-reason className="mb-1 ml-6 block text-xs text-error-foreground" /> : null}
       <ToolImages call={call} />
       {/* ticket 1177 T5 + 1b-21: the output starts at the label's x (28 px in) and the body opens by height (a short one) or fades in (a tall one). */}
       <Disclosure open={open}><div {...fold.panelProps} className="mb-2 ml-6 mt-0.5 min-w-0 pl-1"><ToolDetail call={call} status={status} /></div></Disclosure>

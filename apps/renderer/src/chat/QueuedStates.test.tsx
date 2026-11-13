@@ -40,10 +40,12 @@ describe('ticket 199: a queued message says where it is', () => {
   });
   it('ticket 839 every waiting line explains itself on hover in that CLI\'s words (why it waits, what ⌘↵ does)', () => {
     renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, queued({ heldBy: 'host' })], {}, 'gemini') });
-    expect(document.querySelector('[data-queued-state]')).toHaveAttribute('title', sendingCopyFor('gemini').whyQueued);
+    expect(document.querySelector('[data-queued-state]')).toHaveAttribute('aria-description', sendingCopyFor('gemini').whyQueued);
+    expect(document.querySelector('[data-queued-state]')).not.toHaveAttribute('title');
     cleanup();
     renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, queued({ queuedAs: 'next', heldBy: 'cli', queuePosition: 0 })], {}, 'grok') });
-    expect(document.querySelector('[data-queued-state]')).toHaveAttribute('title', sendingCopyFor('grok').whyQueued);
+    expect(document.querySelector('[data-queued-state]')).toHaveAttribute('aria-description', sendingCopyFor('grok').whyQueued);
+    expect(document.querySelector('[data-queued-state]')).not.toHaveAttribute('title');
   });
   it('ticket 839 Cancel always answers: "Cancelled · not sent", or why it is too late, never a click that does nothing', async () => {
     useToasts.setState({ items: [] });
@@ -80,7 +82,8 @@ describe('ticket 199: a queued message says where it is', () => {
     const chips = document.querySelectorAll('[data-seen]');
     expect(chips).toHaveLength(1);
     expect(chips[0]!.textContent).toBe('Delivered');
-    expect(chips[0]!.getAttribute('title')).toBe(sendingCopyFor('claude').state.seen);
+    expect(chips[0]).toHaveAttribute('aria-description', sendingCopyFor('claude').state.seen);
+    expect(chips[0]).not.toHaveAttribute('title');
   });
   it('ticket 839 the chip moves on to "Answered" once the agent has replied after the message', () => {
     const reply = makeMessage({ id: 'a9', sessionId: 's1', role: 'assistant', parts: [textPart('done, tests pass')], ts: 10 });
@@ -88,7 +91,8 @@ describe('ticket 199: a queued message says where it is', () => {
     const chip = document.querySelector('[data-seen]')!;
     expect(chip.textContent).toBe(MID_RUN.answeredChip);
     expect(chip.getAttribute('data-delivered')).toBe('answered');
-    expect(chip.getAttribute('title')).toBe(MID_RUN.answeredTitle('Claude'));
+    expect(chip).toHaveAttribute('aria-description', MID_RUN.answeredTitle('Claude'));
+    expect(chip).not.toHaveAttribute('title');
   });
   it('a stored message marked delivered shows the chip after a reload, with no live signal', () => {
     renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, { ...queued(), queued: undefined, delivered: true, ts: 9 }]) });

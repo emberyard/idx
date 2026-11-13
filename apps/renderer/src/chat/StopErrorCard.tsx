@@ -47,6 +47,7 @@ export function StopErrorCard({ sessionId, message, extra }: { sessionId: string
   // ticket 1183 (UX-55): when the CLI no longer has the conversation Retry fails the same way, so the card's one primary action is a fresh start with notes.
   const gone = STOP_ERROR.conversationGonePattern.test(message);
   const retry = () => { if (lastPromptId) void sa.retryPrompt(sessionId, lastPromptId); else void actions.retrySession(); };
+  const retryHint = lastPromptId ? STOP_ERROR.retryHint : STOP_ERROR.restartHint;
   return (
     <div role="alert" data-testid="session-stopped" data-stop-card={sessionId} className="transcript-card bg-card p-4 text-sm text-foreground">
       <div className="flex items-start gap-2">
@@ -67,9 +68,9 @@ export function StopErrorCard({ sessionId, message, extra }: { sessionId: string
             {gone ? (
               <Tooltip label={STOP_ERROR.startFreshHint}><Button size="sm" variant="primary" onClick={() => void startFreshWithNotes(client, actions, store, sessionId)}>{STOP_ERROR.startFresh}</Button></Tooltip>
             ) : (
-              <Button size="sm" variant="primary" title={lastPromptId ? STOP_ERROR.retryHint : STOP_ERROR.restartHint} onClick={retry}>
+              <Tooltip label={retryHint}><Button size="sm" variant="primary" aria-description={retryHint} onClick={retry}>
                 <RotateCw aria-hidden />{lastPromptId ? STOP_ERROR.retry : STOP_ERROR.restart}
-              </Button>
+              </Button></Tooltip>
             )}
             {message.trim() !== '' ? <Button size="sm" variant="ghost" onClick={() => void copyText(message, STOP_ERROR.copyWhat)}><Copy aria-hidden />{STOP_ERROR.copy}</Button> : null}
             <Tooltip label={STOP_ERROR.logHint}><Button size="sm" variant="ghost" onClick={() => actions.openSettings('diagnostics')}><FileText aria-hidden />{STOP_ERROR.log}</Button></Tooltip>

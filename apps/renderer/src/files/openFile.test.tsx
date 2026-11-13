@@ -210,7 +210,8 @@ describe('ticket 365: the surfaces use it', () => {
   it('a chat path with :line:col links to the file at that line (Details), ⌘-click goes to the editor, right-click shows the menu', async () => {
     const client = createFakeHost({ 'files.tree': () => [{ name: 'a.ts', path: 'src/a.ts', kind: 'file' }] });
     const { user } = renderWithIdx(<ChatLinksProvider projectId="p1" root={ROOT}><p><FileLink path="src/a.ts:12:5">src/a.ts:12:5</FileLink></p></ChatLinksProvider>, { state: state(), client });
-    const link = await screen.findByTitle(`${ROOT}/src/a.ts`);
+    const link = await screen.findByRole('link', { name: 'src/a.ts:12:5' });
+    expect(link).toHaveAttribute('aria-description', `${ROOT}/src/a.ts`);
     await user.click(link);
     expect(detailsMemory.get('s1').active).toEqual({ kind: 'file', id: `${ROOT}/src/a.ts` });
     expect(useFileLine.getState().at).toMatchObject({ line: 12 });

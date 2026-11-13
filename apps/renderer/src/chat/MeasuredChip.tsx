@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { MODELS, RENDERER, TIME_LEDGER } from '#config';
 import type { ChatMeasured, Message, TimeSessionTotals } from '../host/rpc';
 import { cn } from '../lib/cn';
+import { Tooltip } from '../ui';
 import { useNow } from '../lib/useNow';
 import { useClient, useIdx } from '../store/context';
 import { waitCauseOf } from '../store/needsYou';
@@ -48,11 +49,14 @@ export function MeasuredChip({ sessionId, className }: { sessionId: string; clas
   if ((!m || m.turns === 0) && !running) return null;
   const cli = kind !== undefined && Object.hasOwn(MODELS.providerLabel, kind) ? MODELS.providerLabel[kind as keyof typeof MODELS.providerLabel] : undefined;
   const title = m && m.turns > 0 ? [measuredTitle(m, cli, { metered }), timeLine(time)].filter(Boolean).join('\n') : undefined;
-  return (
-    <span data-testid="chat-measured" className={cn('tabular-nums', className)} title={title} onPointerEnter={readTime} onFocus={readTime}>
+  // A live clock has its own phrase tooltip on the duration. That sits on top, as the native title did, so the stats tip does not also open.
+  const liveClock = running && !waiting;
+  const chip = (
+    <span data-testid="chat-measured" className={cn('tabular-nums', className)} {...(title ? { 'aria-description': title } : {})} onPointerEnter={readTime} onFocus={readTime}>
       {running ? <OpenClock finishedMs={m?.ms ?? 0} startedAt={startedAt} live={!waiting} /> : chatClockLabel(m?.ms ?? 0, false)}
     </span>
   );
+  return title && !liveClock ? <Tooltip label={title}>{chip}</Tooltip> : chip;
 }
 
 /** Ticks only while the turn is open, so an idle chat does not re-render on the clock. */
@@ -62,7 +66,7 @@ function OpenClock({ finishedMs, startedAt, live }: { finishedMs: number; starte
   const full = chatClockLabel(ms, live);
   // The open fold already says Working. The header keeps the duration, and the full phrase for a pointer and a screen reader.
   if (!live) return full;
-  return <span aria-label={full} title={full}>{measuredDuration(ms)}</span>;
+  return <Tooltip label={full}><span aria-label={full}>{measuredDuration(ms)}</span></Tooltip>;
 }
 
 /** ticket 732: "Time ledger: you 42m · agent 1h 10m · waited on you 18m" (null until read; nothing recorded says so). */
