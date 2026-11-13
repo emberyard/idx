@@ -13,11 +13,11 @@ export function FinishedAgentsRow({ group, sessionId }: { group: FinishedAgentsI
   return (
     <div data-finished-agents={n} className="min-w-0">
       <Button variant="quiet" size="sm" aria-expanded={open} aria-label={open ? LONG_CHAT.hideFinished : LONG_CHAT.showFinished} onClick={() => setOpen((v) => !v)} className="flex w-full min-w-0 items-center gap-2 text-left text-muted-foreground">
-        <ChevronRight aria-hidden className={cn('size-icon-sm shrink-0 motion-safe:transition-transform motion-safe:duration-(--idx-motion-fast) motion-reduce:transition-none', open && 'rotate-90')} />
+        <ChevronRight aria-hidden className={cn('size-icon-sm shrink-0 motion-safe:transition-transform motion-safe:duration-(--idx-motion-quick) motion-reduce:transition-none', open && 'rotate-90')} />
         <span>{LONG_CHAT.finishedAgents(n)}</span>
       </Button>
       {open ? (
-        <div className="mt-1 flex flex-col gap-1 pl-4 motion-safe:transition-opacity motion-safe:duration-(--idx-motion-fast) motion-reduce:transition-none">
+        <div className="mt-1 flex flex-col gap-1 pl-4 motion-safe:transition-opacity motion-safe:duration-(--idx-motion-quick) motion-reduce:transition-none">
           {group.items.map((item) => <SubagentCard key={item.id} item={item} sessionId={sessionId} />)}
         </div>
       ) : null}

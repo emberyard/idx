@@ -181,7 +181,7 @@ function FinishedAgentJobs({ tasks }: { tasks: readonly TaskPart[] }) {
         {LONG_CHAT.finishedAgents(tasks.length)}
       </Button>
       {open ? (
-        <ul className="mt-1 flex flex-col gap-0.5 pl-4 motion-safe:transition-opacity motion-safe:duration-(--idx-motion-fast) motion-reduce:transition-none">
+        <ul className="mt-1 flex flex-col gap-0.5 pl-4 motion-safe:transition-opacity motion-safe:duration-(--idx-motion-quick) motion-reduce:transition-none">
           {tasks.map((t) => <li key={t.taskId} data-bg-job={t.taskId} className="truncate text-muted-foreground">{t.description || t.subagentType || BACKGROUND_WORK.untitled}</li>)}
         </ul>
       ) : null}

@@ -89,7 +89,7 @@ export function ProjectsPage() {
           { value: 'past', label: PROJECTS_PAGE.tabs.past, testId: 'projects-tab-past' },
           { value: 'archived', label: PROJECTS_PAGE.tabs.archived, ...(archivedCount ? { badge: archivedCount } : {}), testId: 'projects-tab-archived' },
         ]} />
-      <div id={`projects-panel-${shown}`} role="tabpanel" aria-labelledby={`projects-tab-${shown}`} className="flex min-h-0 min-w-0 flex-1 flex-col">{panel}</div>
+      <div key={shown} id={`projects-panel-${shown}`} role="tabpanel" aria-labelledby={`projects-tab-${shown}`} className="tab-in flex min-h-0 min-w-0 flex-1 flex-col">{panel}</div>
       <AddProjectDialog open={adding} onClose={() => setAdding(false)} />
     </section>
   );

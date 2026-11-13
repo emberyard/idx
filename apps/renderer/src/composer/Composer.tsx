@@ -79,10 +79,10 @@ const SEND_KEY = formatShortcut(keysFor('composer.send'));
  * ticket 1177 (C2): the Send / Stop slot is one round 28 box; its two icons crossfade in place (opacity and transform only, `fast`, the
  * incoming one grows from .9; reduced motion cuts, no scale). The family buttons that appear mid-turn just fade in, no travel.
  */
-const FAMILY_IN = 'animate-[idx-fade-in_var(--idx-motion-fast)_var(--ease-out)_backwards]';
+const FAMILY_IN = 'animate-[idx-fade-in_var(--idx-motion-quick)_var(--ease-enter)_backwards] motion-reduce:animate-none';
 function SlotIcon({ on, children }: { on: boolean; children: ReactNode }) {
   return (
-    <span aria-hidden className={cn('absolute inset-0 grid place-items-center transition-[opacity,transform] duration-(--idx-motion-fast) ease-(--ease-standard) motion-reduce:scale-100', on ? 'scale-100 opacity-100' : 'scale-90 opacity-0')}>
+    <span aria-hidden className={cn('absolute inset-0 grid place-items-center transition-[opacity,transform] duration-(--idx-motion-quick) ease-(--ease-standard) motion-reduce:scale-100 motion-reduce:transition-none', on ? 'scale-100 opacity-100' : 'scale-90 opacity-0')}>
       {children}
     </span>
   );

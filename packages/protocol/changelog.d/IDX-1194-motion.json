@@ -1,0 +1,8 @@
+{
+  "headline": "Motion on the desktop uses one duration and easing scale, and it stays quiet when reduced motion is on.",
+  "behind": [
+    "Menus, popovers, dialogs, toasts, folds, tab switches, list rows, the streaming caret and button presses enter and leave on the motion tokens.",
+    "A guard fails when a transition has a literal duration or no reduced-motion gate.",
+    "The screen lab has a Motion page so each one can be recorded."
+  ]
+}

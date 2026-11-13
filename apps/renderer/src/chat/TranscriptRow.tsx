@@ -169,7 +169,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
       <div className="flex flex-wrap items-center justify-start gap-1 text-xs text-muted-foreground">
         <CorrectionChip sessionId={sessionId} messageId={item.id} text={item.text} queued seen={false} />
         {reorder ? (
-          <span data-queue-reorder className="flex items-center opacity-0 transition-opacity group-focus-within/q:opacity-100 group-hover/q:opacity-100">
+          <span data-queue-reorder className="flex items-center opacity-0 transition-quick group-focus-within/q:opacity-100 group-hover/q:opacity-100">
             <Tooltip label={SENDING.queue.handle}>
               <button type="button" data-queue-handle draggable aria-label={SENDING.queue.handleLabel(at + 1, total)} disabled={busy}
                 onKeyDown={onHandleKey}
@@ -193,7 +193,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
             className={cn(!nowDue && 'invisible')} disabled={busy || !nowDue} title={SENDING.queuedNow.title} onClick={sendNow}>{SENDING.queuedNow.label}</Button>
         ) : null}
         {words.withdrawable || item.heldBy === 'host' ? (
-          <span className="inline-flex items-center gap-1 opacity-0 transition-opacity group-focus-within/q:opacity-100 group-hover/q:opacity-100">
+          <span className="inline-flex items-center gap-1 opacity-0 transition-quick group-focus-within/q:opacity-100 group-hover/q:opacity-100">
             <Button size="sm" variant="quiet" disabled={busy} onClick={() => withdraw(true)}>{SENDING.withdraw.edit}</Button>
             <Button size="sm" variant="quiet" disabled={busy} onClick={() => withdraw(false)}>{SENDING.withdraw.cancel}</Button>
           </span>

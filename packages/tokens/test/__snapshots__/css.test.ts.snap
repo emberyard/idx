@@ -635,6 +635,8 @@ exports[`toCss > is stable 1`] = `
   --idx-size-meter-reset: 120px;
   --idx-size-picker-label-min: 48px;
   --idx-size-resize-handle: 6px;
+  --idx-motion-instant: 0ms;
+  --idx-motion-quick: 120ms;
   --idx-motion-fast: 120ms;
   --idx-motion-base: 180ms;
   --idx-motion-slow: 240ms;
@@ -1572,6 +1574,8 @@ exports[`toCss > is stable 1`] = `
   --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-enter: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --breakpoint-wide: 900px;
 }

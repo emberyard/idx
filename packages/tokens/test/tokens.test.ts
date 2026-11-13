@@ -179,6 +179,20 @@ describe('motion (IDX-61: calm and quick, never bouncy)', () => {
     expect(ms(motion.exit)).toBeLessThanOrEqual(ms(motion.fast));
     for (const k of ['fast', 'base', 'slow', 'exit', 'panel', 'stream-fade'] as const) expect(ms(motion[k]), k).toBeLessThanOrEqual(300);
   });
+  it('instant is a cut, quick sits in 100–150 and matches fast, base stays 180 and slow stays 240', () => {
+    expect(motion.instant).toBe('0ms');
+    expect(ms(motion.quick)).toBeGreaterThanOrEqual(100);
+    expect(ms(motion.quick)).toBeLessThanOrEqual(150);
+    expect(motion.quick).toBe(motion.fast);
+    expect(motion.base).toBe('180ms');
+    expect(motion.slow).toBe('240ms');
+    expect(ms(motion.attention)).toBe(1200);
+  });
+  it('enter is the arrive curve and exit is the leave curve', () => {
+    expect(ease.enter).toBe(ease.out);
+    expect(ease.exit).toBe(ease.in);
+    expect(ease.enter).not.toBe(ease.exit);
+  });
   it('no curve overshoots (every y control point in 0..1)', () => {
     for (const [name, curve] of Object.entries(ease)) {
       const pts = /cubic-bezier\(([^)]+)\)/.exec(curve)![1]!.split(',').map(Number);

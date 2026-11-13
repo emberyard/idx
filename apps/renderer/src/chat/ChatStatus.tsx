@@ -180,7 +180,7 @@ function FinishedTray({ tasks, sessionId, messages, now, onOpened }: { tasks: re
       {folded ? (
         <li data-bg-finished-agents={agents.length} className="px-2 py-1">
           <Button variant="quiet" size="sm" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="text-left text-muted-foreground">{LONG_CHAT.finishedAgents(agents.length)}</Button>
-          {open ? <ul className="mt-1 flex flex-col motion-safe:transition-opacity motion-safe:duration-(--idx-motion-fast) motion-reduce:transition-none">{agents.map((t) => <TaskRow key={t.taskId} task={t} sessionId={sessionId} messages={messages} now={now} onOpened={onOpened} />)}</ul> : null}
+          {open ? <ul className="mt-1 flex flex-col motion-safe:transition-opacity motion-safe:duration-(--idx-motion-quick) motion-reduce:transition-none">{agents.map((t) => <TaskRow key={t.taskId} task={t} sessionId={sessionId} messages={messages} now={now} onOpened={onOpened} />)}</ul> : null}
         </li>
       ) : null}
       {rows.map((t) => <TaskRow key={t.taskId} task={t} sessionId={sessionId} messages={messages} now={now} onOpened={onOpened} />)}
