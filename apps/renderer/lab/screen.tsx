@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { App } from '../src/app/App';
 import { useAccountMeta } from '../src/accounts/meta';
 import { installCapturePreload } from '../harness/preloadStub';
+import { useInAppGuide } from '../src/guide/guideStore';
 import type { HostClient, Permission } from '../src/host/rpc';
 import type { IdxStore } from '../src/store/store';
 import { createIdxStore } from '../src/store/store';
@@ -11,6 +12,7 @@ import { useSnoozePicker } from '../src/store/useSnooze';
 import { createFakeHost } from '../src/test/fakeHost';
 import { makeMessage, makePermission, makeProfile, makeProject, makeSession, textPart } from '../src/test/fixtures';
 import { usePrefs } from '../src/theme/prefs';
+import { buildPage, isPageScene, placeFor, prepLabStorage, type PageScene } from './seed';
 
 export type LabScene =
   | 'new-chat'
@@ -35,7 +37,8 @@ export type LabScene =
   | 'age'
   | 'snooze'
   | 'question'
-  | 'mcp';
+  | 'mcp'
+  | PageScene;
 
 const RISK = {
   'approval-safe': { level: 'safe' as const, reason: 'Reads a file' },
@@ -80,6 +83,11 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     installCapturePreload();
     preloadReady = true;
   }
+  prepLabStorage(scene);
+  // An empty project list is a fresh install, and the welcome card would cover that page.
+  usePrefs.getState().update({ firstRunSeen: true });
+  useInAppGuide.setState({ open: scene === 'guide' });
+  if (isPageScene(scene)) return buildPage(scene);
   const now = Date.now();
   const project = makeProject({ id: 'p1', name: 'Repo', path: '/private/tmp/idx-lab/repo', kind: 'repo', createdAt: now - CAPTURE_FIXTURE.dayMs, lastOpenedAt: now - CAPTURE_FIXTURE.minuteMs });
   const agy = scene === 'chat-options';
@@ -180,26 +188,59 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   return { host, store };
 }
 
+/** How long a scene waits after boot before a picture is taken. Search types its own query first. */
+const READY_MS: Partial<Record<LabScene, number>> = {
+  inbox: 700, archived: 700, 'projects-tiles': 800, 'projects-many': 600, 'whats-new': 700,
+  'activity-today': 800, 'activity-week': 800, 'activity-month': 800, 'activity-custom': 800, 'activity-empty': 800, 'activity-heavy': 900,
+  labs: 900, remove: 900, 'chat-options': 900, age: 900, snooze: 700, 'hold-long': 900, 'hold-short': 900,
+};
+
 /** The capture harness seed, one scene at a time, on the real App. */
 export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
   const [boot] = useState(() => build(scene));
+  const [ready, setReady] = useState(false);
   useEffect(() => {
     // Hydration opens a main window on the Inbox and rewrites the draft. A detached window stays on the chat; the scene is put back once boot is ready.
     let done = false;
     const put = () => {
+      // One write. Hydration has already set the window; writing again from the subscriber loops.
       if (done || boot.store.getState().boot.status !== 'ready') return;
       done = true;
-      boot.store.setState({
-        view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' ? 'projects' : scene === 'quiet' ? 'home' : 'chat',
-        settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : 'general',
-        activeProjectId: 'p1',
-        rightPanel: scene === 'turn-empty' ? { open: true, tab: 'diff' as const } : boot.store.getState().rightPanel,
-        ...(scene === 'bypass' ? { draft: { ...boot.store.getState().draft, model: null, mode: 'bypass' as const, profileId: 'personal' } } : {}),
-      });
+      if (isPageScene(scene)) {
+        boot.store.setState(placeFor(scene));
+        useInAppGuide.setState({ open: scene === 'guide' });
+      } else {
+        boot.store.setState({
+          view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' ? 'projects' : scene === 'quiet' ? 'home' : 'chat',
+          settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : 'general',
+          activeProjectId: 'p1',
+          rightPanel: scene === 'turn-empty' ? { open: true, tab: 'diff' as const } : boot.store.getState().rightPanel,
+          ...(scene === 'bypass' ? { draft: { ...boot.store.getState().draft, model: null, mode: 'bypass' as const, profileId: 'personal' } } : {}),
+        });
+      }
+      if (scene === 'search') return;
+      window.setTimeout(() => {
+        // The heavy list sits below the week header. The region is a test id, not an element id.
+        if (scene === 'activity-heavy') document.querySelector<HTMLElement>('[data-testid="activity-cost"]')?.scrollIntoView({ block: 'start' });
+        setReady(true);
+      }, READY_MS[scene] ?? 500);
     };
     put();
     return boot.store.subscribe(put);
   }, [boot, scene]);
+  useEffect(() => {
+    if (scene !== 'search') return undefined;
+    let gone = false;
+    const id = window.setInterval(() => {
+      const el = document.querySelector<HTMLInputElement>('input[aria-label="Search projects, chats and commands"]');
+      if (!el || gone) return;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(el, 'certificate');
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      window.clearInterval(id);
+      window.setTimeout(() => { if (!gone) setReady(true); }, 500);
+    }, 100);
+    return () => { gone = true; window.clearInterval(id); };
+  }, [scene]);
   useEffect(() => {
     if (scene !== 'model' && scene !== 'usage') return undefined;
     const sel = scene === 'model' ? '[data-picker="model"]' : '[data-testid="plan-usage"]';
@@ -250,7 +291,7 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
     return () => window.clearInterval(id);
   }, [scene]);
   return (
-    <div className="h-full min-h-0 bg-background text-foreground" data-lab-scene={scene}>
+    <div className="h-full min-h-0 bg-background text-foreground" data-lab-scene={scene} data-lab-ready={ready ? '1' : undefined}>
       {scene === 'age' ? <style>{'[data-lab-scene="age"] [data-chat-row] span.hidden{display:grid !important}[data-lab-scene="age"] [data-row-age]{opacity:1 !important;margin-right:3.5rem}'}</style> : null}
       <App client={boot.host} store={boot.store} />
     </div>

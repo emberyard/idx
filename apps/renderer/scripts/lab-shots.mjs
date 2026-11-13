@@ -66,11 +66,19 @@ for (const story of stories) {
       if (target) await target.focus();
     }
     if (id.startsWith('screens')) {
-      await page.waitForFunction(() => {
-        const scene = document.querySelector('[data-lab-scene]');
-        return scene !== null && !document.body.innerText.includes('Starting');
-      }, null, { timeout: 20_000 });
-      await page.waitForTimeout(500);
+      try {
+        await page.waitForFunction(() => {
+          const scene = document.querySelector('[data-lab-scene]');
+          return scene?.getAttribute('data-lab-ready') === '1' && !document.body.innerText.includes('Starting');
+        }, null, { timeout: 25_000 });
+      } catch (err) {
+        const text = await page.locator('body').innerText().catch(() => '');
+        const scene = await page.locator('[data-lab-scene]').getAttribute('data-lab-scene').catch(() => '');
+        const readyAttr = await page.locator('[data-lab-scene]').getAttribute('data-lab-ready').catch(() => '');
+        console.error(`lab:shots: ${id} ${theme} not ready (scene=${scene} ready=${readyAttr})\n${text.slice(0, 800)}`);
+        throw err;
+      }
+      await page.waitForTimeout(200);
     }
     if (id.includes('model-menu') || id.includes('usage-popover')) await page.waitForTimeout(800);
     const file = join(out, `${id}--${theme}.png`);
