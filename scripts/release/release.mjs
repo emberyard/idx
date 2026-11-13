@@ -32,6 +32,7 @@ import { runInNewContext } from 'node:vm';
 import { readFragments } from '../changelog-fragments.mjs';
 import { formatTimelines, localCheckCommands, regressionStartDecision, resolveParallel, watchArguments } from './parallel-policy.mjs';
 import { phoneBuildDecision } from './phone-policy.mjs';
+import { pretagFetchCommands } from './pretag-reuse.mjs';
 import { register } from 'node:module';
 import { entryFromFragments, foldNextEntry } from '../../packages/protocol/src/changelog.ts';
 
@@ -381,7 +382,15 @@ export async function main(argv) {
     step('7c', 'pre-tag live check on main (IDX-1136)');
     timer.start('pretag');
     if (o.pretag) {
-      say(`node scripts/release/pretag-check.mjs --head ${o.dry ? 'origin/main' : sha}   (affected live suites since the last published release; red = merged but NOT tagged)`);
+      const head = o.dry ? 'origin/main' : sha;
+      // The squash merge lives on origin. A checkout that has not fetched it makes `git tag --merged <sha>` fail and the pre-tag step dies.
+      for (const args of pretagFetchCommands(head)) say(`git ${args.join(' ')}`);
+      if (!o.dry) {
+        git('fetch', 'origin', '--tags');
+        try { git('cat-file', '-e', `${sha}^{commit}`); }
+        catch { throw new Error(`pre-tag: merge commit ${sha} is not in this checkout after git fetch origin --tags`); }
+      }
+      say(`node scripts/release/pretag-check.mjs --head ${head}   (affected live suites since the last published release; red = merged but NOT tagged)`);
       if (!o.dry) {
         const pt = spawnSync('node', ['scripts/release/pretag-check.mjs', '--head', sha], { cwd: root, stdio: 'inherit' });
         if (pt.status !== 0) throw new Error(`pre-tag live check is red on ${sha}; merged but NOT tagged. Fix forward, or (only if you accept the risk): node scripts/release/release.mjs ... --skip-pretag`);
