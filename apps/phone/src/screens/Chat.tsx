@@ -230,8 +230,8 @@ export function ChatScreen({ id }: { id: string }) {
       return 'sent';
     } catch (e) {
       const raw = e instanceof Error ? e.message : String(e);
-      if (alreadyQueued) return 'queued';
       if (isReachabilityError(raw)) {
+        if (alreadyQueued) return 'queued';
         const next = queueSend(queued, t);
         if (next === queued) setError(W.composer.queueFull);
         else remember(next);
@@ -261,7 +261,12 @@ export function ChatScreen({ id }: { id: string }) {
     const next = queued[0]!;
     flushing.current = true;
     void submit(next, true).then((how) => {
-      if (how === 'sent') remember(queued.slice(1));
+      if (how !== 'sent') return;
+      // The queue may have grown while this send was in flight. Drop this text from the latest list, not the snapshot this effect closed over.
+      const latest = readOutbox()[id] ?? [];
+      const at = latest.indexOf(next);
+      if (at < 0) return;
+      remember([...latest.slice(0, at), ...latest.slice(at + 1)]);
     }).finally(() => { flushing.current = false; });
   }, [online, queued.length, id]);
   const dictate = () => {

@@ -1,3 +1,4 @@
+import { lstatSync } from 'node:fs';
 import { PHONE_REMOTE, bypassConfirmedFor, type BypassFacts } from '@idx/protocol/config';
 
 export type GuardResult = { ok: true; params: unknown } | { ok: false; message: string };
@@ -118,6 +119,11 @@ export async function guardCall(method: string, raw: unknown, ctx: GuardContext)
     case 'project.create': {
       const allowed = await ctx.folders();
       if (typeof p.path !== 'string' || !allowed.includes(p.path)) return refuse(GUARD_COPY.folder);
+      try {
+        if (lstatSync(p.path).isSymbolicLink()) return refuse(GUARD_COPY.folder);
+      } catch {
+        // The offered path may not exist yet. A missing path is not a symlink.
+      }
       return { ok: true, params: p };
     }
     // IDX-746 P5: cards are read from the Mac's cache; a phone cannot make the Mac re-read every folder (`refresh`).

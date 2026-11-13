@@ -1452,6 +1452,8 @@ export const PHONE_REMOTE = {
   http: { ok: 200, found: 302, badRequest: 400, unauthorized: 401, forbidden: 403, notFound: 404, methodNotAllowed: 405, conflict: 409, gone: 410, tooMany: 429, error: 500, unavailable: 503 },
   /** WebSocket close code when the host side of a phone socket went away. */
   wsCloseHostGone: 1011,
+  /** WebSocket close code when frames queued past the burst while the host socket was still connecting (RFC 6455 policy violation). */
+  wsCloseOverflow: 1008,
   /** Host methods a phone may call. Everything else is refused before it reaches the host. */
   methods: [
     'host.ping', 'host.version', 'host.hello', 'profile.list', 'project.list', 'session.list', 'session.messages', 'attention.list',

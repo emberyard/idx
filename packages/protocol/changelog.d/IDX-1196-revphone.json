@@ -1,0 +1,9 @@
+{
+  "headline": "A phone keeps a message you typed while an earlier one is still sending, and a chat row removed on the Mac stays gone.",
+  "behind": [
+    "Retrying a connection that is still opening no longer applies the old socket's events or opens an extra one.",
+    "A link with a stray % opens Home instead of crashing the phone.",
+    "A folder shortcut is not offered as a project. A pairing code that is not the real one counts as a wrong code.",
+    "Browser chat sends the message in the shape the Mac expects, and drops a thread paint that lost the race."
+  ]
+}

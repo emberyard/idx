@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import type { PhoneFolder } from '@idx/protocol/schemas';
@@ -33,8 +33,8 @@ export function listPhoneFolders(projectPaths: readonly string[], home: string):
       const path = join(parent, name);
       if (taken.has(path)) continue;
       try {
-        const st = statSync(path);
-        if (!st.isDirectory()) continue;
+        const st = lstatSync(path);
+        if (st.isSymbolicLink() || !st.isDirectory()) continue;
         out.push({ path, name, parent: basename(parent), git: existsSync(join(path, '.git')), modifiedAt: Math.round(st.mtimeMs) });
       } catch {
         // unreadable: not offered

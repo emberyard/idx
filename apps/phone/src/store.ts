@@ -99,6 +99,116 @@ export function setChat(id: string, messages: Message[], pending: Permission[]):
   usePhone.setState((s) => ({ chats: { ...s.chats, [id]: { messages, pending: pending.filter((p) => !p.resolvedAs), streaming: {}, loaded: true } } }));
 }
 
+/**
+ * A list read can finish after events that landed while it was in flight. `begin*` snapshots object identity and bumps
+ * a generation; `apply*` drops a stale generation, keeps ids that appeared or objects that changed since the snapshot,
+ * and still replaces everything else so an archived or removed row disappears.
+ */
+interface ChatSnap { messages: Message[]; pending: Permission[] }
+interface HomeSnap { sessions: PhoneState['sessions']; attention: Attention[]; projects: Project[] }
+
+const chatLoads = new Map<string, { gen: number; snap: ChatSnap }>();
+let homeLoadGen = 0;
+let homeSnap: HomeSnap = { sessions: {}, attention: [], projects: [] };
+
+export function beginChatLoad(id: string): number {
+  const gen = (chatLoads.get(id)?.gen ?? 0) + 1;
+  const c = usePhone.getState().chats[id] ?? EMPTY_CHAT;
+  chatLoads.set(id, { gen, snap: { messages: c.messages, pending: c.pending } });
+  return gen;
+}
+
+export function applyChatPage(id: string, messages: Message[], pending: Permission[], gen: number): boolean {
+  const load = chatLoads.get(id);
+  if (!load || load.gen !== gen) return false;
+  const snap = load.snap;
+  usePhone.setState((s) => ({ chats: { ...s.chats, [id]: mergeChatPage(chatOf(s, id), snap, messages, pending) } }));
+  return true;
+}
+
+function mergeChatPage(live: ChatState, snap: ChatSnap, messages: Message[], pending: Permission[]): ChatState {
+  const snapById = new Map(snap.messages.map((m) => [m.id, m]));
+  const liveById = new Map(live.messages.map((m) => [m.id, m]));
+  const inPage = new Set(messages.map((m) => m.id));
+  const merged: Message[] = [];
+  for (const m of messages) {
+    const cur = liveById.get(m.id);
+    const before = snapById.get(m.id);
+    // Removed while this page was in flight (message_removed). The stale page must not put it back.
+    if (before !== undefined && cur === undefined) continue;
+    merged.push(cur !== undefined && cur !== before ? cur : m);
+  }
+  for (const m of live.messages) {
+    if (inPage.has(m.id)) continue;
+    const before = snapById.get(m.id);
+    if (before === undefined || m !== before) merged.push(m);
+  }
+  const streaming: Record<string, string> = {};
+  for (const [key, text] of Object.entries(live.streaming)) {
+    if (!inPage.has(key)) streaming[key] = text;
+  }
+  return {
+    messages: merged,
+    pending: live.pending !== snap.pending ? live.pending : pending.filter((p) => !p.resolvedAs),
+    streaming,
+    loaded: true,
+  };
+}
+
+export function beginHomeLoad(): number {
+  homeLoadGen += 1;
+  const s = usePhone.getState();
+  homeSnap = { sessions: s.sessions, attention: s.attention, projects: s.projects };
+  return homeLoadGen;
+}
+
+export function applyHomePage(data: Lists, gen: number, now = Date.now()): boolean {
+  if (gen !== homeLoadGen) return false;
+  const snap = homeSnap;
+  const live = usePhone.getState();
+  const attention = live.attention !== snap.attention ? live.attention : data.attention;
+  setHome({
+    projects: mergeProjects(live.projects, snap.projects, data.projects),
+    sessions: mergeSessions(live.sessions, snap.sessions, data.sessions),
+    attention,
+    profiles: data.profiles,
+  }, now);
+  return true;
+}
+
+function mergeProjects(live: readonly Project[], snap: readonly Project[], server: readonly Project[]): Project[] {
+  const snapById = new Map(snap.map((p) => [p.id, p]));
+  const liveById = new Map(live.map((p) => [p.id, p]));
+  const inPage = new Set(server.map((p) => p.id));
+  const merged: Project[] = [];
+  for (const p of server) {
+    const cur = liveById.get(p.id);
+    const before = snapById.get(p.id);
+    if (before !== undefined && cur === undefined) continue;
+    merged.push(cur !== undefined && cur !== before ? cur : p);
+  }
+  const extra: Project[] = [];
+  for (const p of live) {
+    if (inPage.has(p.id)) continue;
+    const before = snapById.get(p.id);
+    if (before === undefined || p !== before) extra.push(p);
+  }
+  return [...extra, ...merged];
+}
+
+function mergeSessions(live: Record<string, Session>, snap: Record<string, Session>, server: readonly Session[]): Session[] {
+  const inPage = new Set(server.map((x) => x.id));
+  const merged = server.map((x) => {
+    const cur = live[x.id];
+    return cur !== undefined && cur !== snap[x.id] ? cur : x;
+  });
+  for (const [id, cur] of Object.entries(live)) {
+    if (inPage.has(id)) continue;
+    if (!(id in snap) || cur !== snap[id]) merged.push(cur);
+  }
+  return merged;
+}
+
 /** Older messages (a page loaded above the oldest one shown). */
 export function prependChat(id: string, older: Message[]): void {
   usePhone.setState((s) => {

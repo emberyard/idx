@@ -38,9 +38,14 @@ export class PairingCodes {
     if (this.limited(address)) return 'limited';
     const code = normalizeCode(raw);
     const current = this.current;
-    const matches = current !== null && code.length === current.code.length
-      && timingSafeEqual(Buffer.from(code), Buffer.from(current.code));
-    if (!matches) {
+    if (current === null) {
+      this.fail(address);
+      return 'wrong';
+    }
+    const left = Buffer.from(code);
+    const right = Buffer.from(current.code);
+    // UTF-8 byte length can differ when the JS lengths match (`é` is one character and two bytes). timingSafeEqual throws then.
+    if (left.length !== right.length || !timingSafeEqual(left, right)) {
       this.fail(address);
       return 'wrong';
     }

@@ -446,7 +446,13 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     const toPhone = (frame: string): void => { if (ws.readyState === WebSocket.OPEN) ws.send(frame); };
     const toHost = (frame: string): void => {
       if (upstream.readyState === WebSocket.OPEN) upstream.send(frame);
-      else if (upstream.readyState === WebSocket.CONNECTING) waiting.push(frame);
+      else if (upstream.readyState === WebSocket.CONNECTING) {
+        if (waiting.length >= PHONE_REMOTE.limits.burst) {
+          if (ws.readyState === WebSocket.OPEN) ws.close(PHONE_REMOTE.wsCloseOverflow);
+          return;
+        }
+        waiting.push(frame);
+      }
     };
     upstream.on('open', () => { for (const f of waiting.splice(0)) upstream.send(f); });
     upstream.on('error', (err) => deps.log('phone upstream error', err));
@@ -484,6 +490,11 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
       if (!bucket.take()) return toPhone(encodeError(id, new RpcError(RpcErrorCode.Forbidden, 'Too many requests. Slow down.')));
       touch(device, via);
       void deps.guard(method, params, { deviceId: device.id, origin }).then((g) => {
+        const paired = stillPaired(device.id);
+        if (!paired || ws.readyState !== WebSocket.OPEN) {
+          if (!paired && ws.readyState === WebSocket.OPEN) ws.close(PHONE_REMOTE.wsCloseRevoked, 'removed');
+          return;
+        }
         if (!g.ok) return toPhone(encodeError(id, new RpcError(RpcErrorCode.Forbidden, g.message)));
         if (method === 'session.answerPermission') {
           const a = g.params as { permissionId?: unknown; decision?: unknown };
