@@ -1,6 +1,7 @@
 {
   "headline": "The iPhone app compiles again for TestFlight.",
   "behind": [
-    "react-native-screens is 4.30.1, the version Expo SDK 58 ships with React Native 0.88. The previous 4.16.0 still compiled against RCTCxxBridge, which React Native 0.88 removed."
+    "react-native-screens is 4.30.1, the version Expo SDK 58 ships with React Native 0.88. The previous 4.16.0 still compiled against RCTCxxBridge, which React Native 0.88 removed.",
+    "The iPhone app's install step rewrites @react-native-menu/menu so it imports <React/RCTBridge.h>. The quoted import does not compile against the React Native 0.88 prebuilt framework."
   ]
 }
