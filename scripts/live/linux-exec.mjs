@@ -35,6 +35,19 @@ export function liveSlotsDir(platform, envValue) {
   return platform === 'darwin' ? '/private/tmp/idx-live-slots' : '/tmp/idx-live-slots';
 }
 
+/**
+ * Display variables the scratch Electron process needs. Empty on macOS, so the launch env
+ * object does not gain keys there. Linux copies DISPLAY (and XAUTHORITY when set) from the
+ * parent — `xvfb-run` puts them there, and `launch` otherwise builds a fresh env.
+ */
+export function liveDisplayEnv(platform, parent = {}) {
+  if (platform === 'darwin') return {};
+  const out = {};
+  if (parent.DISPLAY) out.DISPLAY = parent.DISPLAY;
+  if (parent.XAUTHORITY) out.XAUTHORITY = parent.XAUTHORITY;
+  return out;
+}
+
 /** Login shell the scratch HOME is given. macOS stays `/bin/zsh` (a Dock-like launch). */
 export function liveShell(platform) {
   return platform === 'darwin' ? '/bin/zsh' : '/bin/bash';

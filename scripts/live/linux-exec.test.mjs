@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { join } from 'node:path';
 import {
-  electronBinaryFromDesktop, formatSuiteTable, liveElectronFlags, liveLaunchBinary, livePortClaimsDir, liveShell, liveSlotsDir,
+  electronBinaryFromDesktop, formatSuiteTable, liveDisplayEnv, liveElectronFlags, liveLaunchBinary, livePortClaimsDir, liveShell, liveSlotsDir,
   needsElectronRebuild, parseSuiteNames, scratchBanRoots, shardSuites,
 } from './linux-exec.mjs';
 
@@ -21,6 +21,9 @@ test('linux launch binary is the electron path, with sandbox flags and bash', ()
   assert.throws(() => liveLaunchBinary({ platform: 'linux', electronPath: '' }), /electron binary/);
   assert.deepEqual(liveElectronFlags('linux'), ['--no-sandbox', '--disable-dev-shm-usage']);
   assert.equal(liveShell('linux'), '/bin/bash');
+  assert.deepEqual(liveDisplayEnv('darwin', { DISPLAY: ':99', XAUTHORITY: '/x' }), {});
+  assert.deepEqual(liveDisplayEnv('linux', { DISPLAY: ':99', XAUTHORITY: '/x' }), { DISPLAY: ':99', XAUTHORITY: '/x' });
+  assert.deepEqual(liveDisplayEnv('linux', {}), {});
   assert.equal(livePortClaimsDir('linux', undefined), '/tmp/idx-live-ports');
   assert.equal(liveSlotsDir('linux', ''), '/tmp/idx-live-slots');
 });

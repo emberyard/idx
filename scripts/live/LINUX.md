@@ -10,6 +10,7 @@ These are what a suite start (`scripts/live/lib.mjs`, `live-lock.sh`) assumed be
 
 - **App binary.** `launch` ran `apps/desktop/scripts/dev-app.ts`, which copies `Electron.app`, edits plists with `PlistBuddy`, ad-hoc `codesign`s, and registers the copy with `lsregister`. That script does nothing on other platforms, so it printed no path. Linux now uses `require('electron')` from `@idx/desktop`. The spawn still passes `--use-mock-keychain` (Electron's macOS keychain stand-in; ignored elsewhere).
 - **Sandbox.** GitHub's Ubuntu image cannot start Chromium's sandbox. Linux adds `--no-sandbox` and `--disable-dev-shm-usage` in front of the app argument. macOS gets neither flag.
+- **Display.** `launch` builds a fresh environment and does not inherit the parent. On Linux that dropped `DISPLAY`, so Electron exited with "Missing X server". Linux copies `DISPLAY` and `XAUTHORITY` from the parent (`xvfb-run` sets them). macOS adds neither.
 - **Paths.** Port claims defaulted to `/private/tmp/idx-live-ports` and the lock to `/private/tmp/idx-live-slots`. Linux uses `/tmp/...`. `IDX_LIVE_PORT_CLAIMS_DIR` and `IDX_LIVE_STATE_DIR` still override both.
 - **`stat`.** `live-lock.sh` read mtime with BSD `stat -f %m`. Linux uses `stat -c %Y`.
 - **Shell.** The scratch `HOME` was given `SHELL=/bin/zsh`. Ubuntu runners often have no zsh. Linux sets `/bin/bash`. `PATH` stays `/usr/bin:/bin:/usr/sbin:/sbin` on both.

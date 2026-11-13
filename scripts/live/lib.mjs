@@ -9,7 +9,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MARKER_ENV, TAG_ENV, runGuard } from './reaper.mjs';
-import { electronBinaryFromDesktop, liveElectronFlags, liveLaunchBinary, livePortClaimsDir, liveShell, scratchBanRoots } from './linux-exec.mjs';
+import { electronBinaryFromDesktop, liveDisplayEnv, liveElectronFlags, liveLaunchBinary, livePortClaimsDir, liveShell, scratchBanRoots } from './linux-exec.mjs';
 
 export const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const DESKTOP = join(ROOT, 'apps/desktop');
@@ -339,6 +339,7 @@ export async function launch(dir, ports, extraEnv = {}) {
   const env = {
     HOME: join(dir, 'home'), USER: process.env.USER ?? 'idx', SHELL: liveShell(process.platform), TMPDIR: process.env.TMPDIR ?? '/tmp',
     PATH: '/usr/bin:/bin:/usr/sbin:/sbin', // a Dock launch: the host's login-shell import supplies the rest
+    ...liveDisplayEnv(process.platform, process.env),
     IDX_BUILD_FLAVOR: 'dev', IDX_DEV_MARKER: '0', IDX_DATA_DIR: join(dir, 'data'), IDX_HIDE_WINDOWS: '1', IDX_TEST_WINDOWS_HOOK: '1',
     IDX_AUTONOMOUS_DEFAULT: '0', // IDX-742: scratch runs start on the old defaults; the approvals check opts in
     IDX_FAKE_DRIVER: '1', IDX_INSECURE_SECRETS: '1', IDX_RENDERER_URL: `http://127.0.0.1:${server.address().port}/`,
