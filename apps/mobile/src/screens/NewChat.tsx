@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { accountFor, type Connection } from '@idx/phone-core';
 import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_REMOTE, permissionModeInfo, phoneStartMode, type PhoneKind } from '@idx/protocol/config';
 import { back, go, upsertSession, useApp } from '../store';
-import { BIG, HAIRLINE, MAX_SCALE, RADIUS, SPACE, TYPE, useTheme } from '../theme';
+import { HAIRLINE, MAX_SCALE, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { RpcNote } from '../chat/RpcNote';
 import { Bar, Screen, s, useKeyboardUp } from '../ui';
 import { Button, Chip, T, Textarea } from '../kit';
@@ -15,7 +15,7 @@ const V = PHONE_REMOTE.v2.newChat;
 /** IDX-674 P1: the native app starts chats only in the modes that ask before acting. Bypass from the native app waits for Face ID (P2). */
 export const NATIVE_START_MODES = PHONE_REMOTE.modes.filter((m) => m !== 'bypass');
 
-/** New chat: project, agent, mode, first message. Nothing is made until Start. */
+/** New chat: project, agent, mode, first message. Nothing is made until Start. The start button sits in the column, above the home indicator. */
 export function NewChatScreen({ conn, projectId: initialProject }: { conn: Connection; projectId?: string | undefined }) {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
@@ -67,7 +67,7 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
     <Screen testID="screen-new-chat" edges={['top', 'left', 'right']}>
       <Bar title={GLOSSARY.newChat} onBack={back} />
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView style={{ flex: 1, marginBottom: SPACE.sm + BIG + HAIRLINE + (keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm)) }} contentContainerStyle={st.page} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
+        <ScrollView style={s.fill} contentContainerStyle={st.page} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
           <Textarea style={[st.field, { backgroundColor: c.message, borderColor: c.separator, color: c.foreground }]} value={text} onChangeText={setText}
             placeholder={A.firstMessagePlaceholder} accessibilityLabel={A.firstMessagePlaceholder} testID="first-message" />
           {choices.length === 0 ? <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{A.noProjects}</T>
@@ -126,7 +126,7 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
           </View>
           {error ? <RpcNote raw={error} testID="new-chat-error" /> : null}
         </ScrollView>
-        <View style={[st.bottom, { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopColor: c.separator, backgroundColor: c.background, paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }]}>
+        <View style={[st.bottom, { borderTopColor: c.separator, backgroundColor: c.background, paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }]}>
           <Button size="big" variant="primary" label={busy ? A.starting : A.start} onPress={() => void start()} disabled={busy || !pid || !agent || !text.trim()} testID="start-chat" />
         </View>
       </KeyboardAvoidingView>

@@ -36,7 +36,7 @@ export function Notice({ text, variant = 'info', action, testID, title, onDismis
       </View>
       {action || onDismiss ? (
         <View style={st.noticeActions}>
-          {action ? <Button variant="ghost" label={action.label} onPress={action.onPress} testID={action.testID} /> : null}
+          {action ? <Button variant="quiet" label={action.label} onPress={action.onPress} testID={action.testID} style={st.noticeAction} labelStyle={[TYPE.footnote, { fontWeight: '400' }]} /> : null}
           {onDismiss ? <IconButton name="close" label={dismissLabel} onPress={onDismiss} testID={testID ? `${testID}-dismiss` : 'notice-dismiss'} variant="quiet" /> : null}
         </View>
       ) : null}
@@ -136,8 +136,9 @@ const st = StyleSheet.create({
   center: { textAlign: 'center' },
   card: { borderRadius: RADIUS.card, borderWidth: HAIRLINE * 2 },
   padded: { padding: CARD_SIZES.md, gap: SPACE.md },
-  notice: { alignItems: 'stretch', gap: SPACE.sm, minHeight: NOTICE_SIZES.md, paddingVertical: SPACE.sm, paddingHorizontal: SPACE.lg, borderRadius: RADIUS.card, borderWidth: HAIRLINE },
+  notice: { alignItems: 'stretch', gap: SPACE.xs, minHeight: NOTICE_SIZES.md, paddingVertical: SPACE.xs, paddingHorizontal: SPACE.md, borderRadius: RADIUS.card, borderWidth: HAIRLINE },
   noticeActions: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: SPACE.xs },
+  noticeAction: { minHeight: 28, paddingHorizontal: SPACE.sm, paddingVertical: 0 },
   track: { height: METER_SIZES.bar, borderRadius: RADIUS.pill, overflow: 'hidden' },
   fill: { height: METER_SIZES.bar },
   tiny: { width: SPACE.md, height: SPACE.md, alignItems: 'center', justifyContent: 'center' },

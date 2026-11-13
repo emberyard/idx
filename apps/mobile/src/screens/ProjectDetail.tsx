@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshControl, ScrollView } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { chatsOf, projectRows, type Connection } from '@idx/phone-core';
 import { GLOSSARY } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
@@ -19,6 +20,7 @@ const P = PHONE_V2.copy.projects;
  */
 export function ProjectDetail({ id, conn }: { id: string; conn?: Connection | undefined }) {
   const { c } = useTheme();
+  const insets = useSafeAreaInsets();
   const projects = useApp((x) => x.projects);
   const sessions = useApp((x) => x.sessions);
   const attention = useApp((x) => x.attention);
@@ -47,7 +49,7 @@ export function ProjectDetail({ id, conn }: { id: string; conn?: Connection | un
   return (
     <Screen testID="screen-project" edges={['top', 'left', 'right']}>
       <Bar title={project.name} subtitle={row ? statusLine(row, null) : undefined} onBack={back} />
-      <ScrollView testID="project-detail" contentContainerStyle={{ paddingTop: SPACE.md, paddingBottom: SPACE.xxl }}
+      <ScrollView testID="project-detail" contentContainerStyle={{ paddingTop: SPACE.md, paddingBottom: PHONE_V2.tabBarPt + insets.bottom }}
         refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['muted-foreground']} /> : undefined}>
         <Button size="big" variant="primary" label={P.newChat} onPress={() => go({ name: 'new-chat', projectId: id })} testID="project-new-chat" style={{ marginHorizontal: SPACE.lg }} />
         <SectionTitle title={P.chats} count={chats.length} />

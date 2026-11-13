@@ -90,6 +90,9 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const [names, setNames] = useState<Record<string, string>>({});
   const [showJump, setShowJump] = useState(false);
   const stick = useRef(true);
+  const dragged = useRef(false);
+  const [dock, setDock] = useState(0);
+  const dockRef = useRef(0);
   const flushing = useRef(false);
   const list = useRef<FlatList<ThreadItem>>(null);
 
@@ -128,9 +131,15 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const label = modelLabel(session?.model, names, CN.modelFallback);
 
   const followIfStuck = useCallback(() => {
-    if (stick.current) list.current?.scrollToEnd({ animated: false });
+    if (!dragged.current || stick.current) list.current?.scrollToOffset({ offset: 1_000_000, animated: false });
     else setShowJump(true);
   }, []);
+  // The dock covers the list. Shrink the list to the measured dock and keep the latest line in view.
+  useEffect(() => {
+    if (dragged.current && !stick.current) return undefined;
+    const frame = requestAnimationFrame(() => list.current?.scrollToOffset({ offset: 1_000_000, animated: false }));
+    return () => cancelAnimationFrame(frame);
+  }, [dock, keyboardUp, items.length]);
 
   const submit = async (t: string) => {
     setSending(true);
@@ -193,18 +202,21 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={s.fill}>
         <View style={[s.fill, { overflow: 'hidden' }]}>
-          <FlatList ref={list} style={s.fill} data={items.filter((item) => item.kind !== 'working')} keyExtractor={(item) => item.key} renderItem={({ item }) => <ThreadRow item={item} />}
+          <FlatList ref={list} style={[s.fill, { marginBottom: dock }]} data={items.filter((item) => item.kind !== 'working')} keyExtractor={(item) => item.key} renderItem={({ item }) => <ThreadRow item={item} />}
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void loadChat(conn, id).finally(() => setRefreshing(false)); }} tintColor={c['muted-foreground']} />}
             ListFooterComponent={<>{working ? <LiveLine messages={messages} cards={cardList} /> : null}{queued.map((q, i) => <View key={`${i}:${q}`} style={st.userWrap} testID="queued-bubble"><T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>Queued</T><View style={[st.user, hairBubble(c)]}><Prose text={q} color={c['foreground-strong']} /></View></View>)}<ShipCard id={id} conn={conn} working={!!working} /></>}
-            contentContainerStyle={[st.thread, { paddingBottom: SPACE.lg }]} keyboardDismissMode="interactive" testID="chat-thread"
+            contentContainerStyle={st.thread} keyboardDismissMode="interactive" testID="chat-thread"
             initialNumToRender={PHONE_CHAT_V2.virtualInitial} maxToRenderPerBatch={PHONE_CHAT_V2.virtualInitial} windowSize={5}
+            onScrollBeginDrag={() => { dragged.current = true; }}
             onScroll={(e) => {
               const ne = e.nativeEvent;
               const contentH = ne.contentSize?.height ?? 0;
               const viewH = ne.layoutMeasurement?.height ?? 0;
               const y = ne.contentOffset?.y ?? 0;
               if (contentH <= 0) return;
-              const near = sticksToEnd(pxFromEnd(contentH, viewH, y));
+              const gap = pxFromEnd(contentH, viewH, y);
+              // Until the reader drags, a dock or footer resize is not them leaving the end.
+              const near = !dragged.current || sticksToEnd(gap) || gap <= dockRef.current + SPACE.lg;
               stick.current = near;
               if (near) setShowJump(false);
               else setShowJump(true);
@@ -213,12 +225,21 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
             onContentSizeChange={followIfStuck} />
           {showJump ? (
             <Press label={C.jumpLatest} onPress={() => { stick.current = true; setShowJump(false); list.current?.scrollToEnd({ animated: true }); }}
-              testID="jump-latest" hitSlop={0} style={[st.jump, { backgroundColor: c.card, borderColor: c.separator }]}>
+              testID="jump-latest" hitSlop={0} style={[st.jump, { bottom: dock + SPACE.md, backgroundColor: c.card, borderColor: c.separator }]}>
               <Chevron color={c.foreground} dir="down" size={SPACE.md} />
               <T style={[TYPE.footnote, { color: c.foreground }]}>{C.jumpLatest}</T>
             </Press>
           ) : null}
         </View>
+        <View
+          onLayout={(e) => {
+            const h = Math.ceil(e.nativeEvent.layout.height);
+            if (h === dockRef.current) return;
+            dockRef.current = h;
+            setDock(h);
+          }}
+          style={[st.dock, { backgroundColor: c.background }]}
+        >
         {first ? (
           <View style={st.pinnedInner} testID="pinned-approval">
             <Approval key={first.id} p={first} sessionId={id} conn={conn} more={pending.length - 1} cap={keyboardUp ? PHONE_CHAT_V2.pinnedMaxPt / 2 : Math.max(PHONE_CHAT_V2.pinnedMaxPt, Math.round(height * PINNED_SHARE))} />
@@ -265,6 +286,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
               ) : null}
             </View>
           </View>
+        </View>
         </View>
         </View>
       </KeyboardAvoidingView>
@@ -403,7 +425,8 @@ const st = StyleSheet.create({
   chip: { minHeight: 28, maxWidth: '46%', flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, paddingHorizontal: SPACE.sm, borderRadius: RADIUS.control, flexShrink: 1 },
   input: { minHeight: ROUND, maxHeight: TYPE.body.lineHeight! * 6, paddingHorizontal: SPACE.sm, paddingTop: SPACE.sm, paddingBottom: SPACE.xs },
   round: { width: ROUND, height: ROUND, borderRadius: ROUND / 2, alignItems: 'center', justifyContent: 'center' },
-  jump: { position: 'absolute', alignSelf: 'center', bottom: SPACE.md, flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, minHeight: HIT - SPACE.sm, paddingHorizontal: SPACE.md, borderRadius: RADIUS.pill, borderWidth: HAIRLINE },
+  dock: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  jump: { position: 'absolute', alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, minHeight: HIT - SPACE.sm, paddingHorizontal: SPACE.md, borderRadius: RADIUS.pill, borderWidth: HAIRLINE },
   fold: { minHeight: 28, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.xs },
   foldBody: { gap: SPACE.sm, marginTop: SPACE.sm },
 });

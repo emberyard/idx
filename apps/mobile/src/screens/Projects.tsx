@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { needsYouCount, projectRows, matches, type Connection, type ProjectRow } from '@idx/phone-core';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { loadCards } from '../net';
@@ -37,6 +38,7 @@ export function ProjectsScreen({ conn }: { conn?: Connection | undefined }) {
   useEffect(() => { if (conn) void loadCards(conn); }, [conn]);
   const { pinned, rest } = useMemo(() => projectRows({ projects, sessions, attention }), [projects, sessions, attention]);
   const keep = (r: ProjectRow) => !q.trim() || matches(r.project.name, q);
+  const insets = useSafeAreaInsets();
   const pin = pinned.filter(keep);
   const all = rest.filter(keep);
   const group = (rows: ProjectRow[]) => (
@@ -53,7 +55,7 @@ export function ProjectsScreen({ conn }: { conn?: Connection | undefined }) {
       <View style={st.filter}>
         <SearchField value={q} onChange={setQ} placeholder={P.filterPlaceholder} testID="projects-filter" />
       </View>
-      <ScrollView style={{ flex: 1 }} testID="projects-list" contentContainerStyle={st.list} keyboardShouldPersistTaps="handled" onScroll={compact.onScroll} scrollEventThrottle={compact.scrollEventThrottle}
+      <ScrollView style={{ flex: 1 }} testID="projects-list" contentContainerStyle={[st.list, { paddingBottom: PHONE_V2.tabBarPt + insets.bottom }]} keyboardShouldPersistTaps="handled" onScroll={compact.onScroll} scrollEventThrottle={compact.scrollEventThrottle}
         refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['muted-foreground']} testID="projects-refresh" /> : undefined}>
         {pin.length + all.length === 0 ? <EmptyState icon="folder" title={q.trim() ? P.noMatch : P.empty} testID="projects-empty" /> : (
           <>
