@@ -67,7 +67,47 @@ writeFileSync(fx.k4, solidPng(3840, 2160));
 writeFileSync(fx.retina, solidPng(2880, 1800));
 writeFileSync(fx.at2x, solidPng(100, 50));
 writeFileSync(join(TEMP, 'seed.png'), solidPng(120, 80));
-execFileSync('sips', ['-s', 'format', 'tiff', join(TEMP, 'seed.png'), '--out', fx.tiff], { stdio: 'ignore' });
+if (process.platform === 'darwin') {
+  execFileSync('sips', ['-s', 'format', 'tiff', join(TEMP, 'seed.png'), '--out', fx.tiff], { stdio: 'ignore' });
+} else {
+  // sips is macOS-only. A baseline uncompressed RGB TIFF is what the copy step decodes. Darwin still uses sips.
+  writeFileSync(fx.tiff, solidTiff(120, 80));
+}
+
+function solidTiff(width, height) {
+  const tags = 9;
+  const ifd = 8;
+  const ifdBytes = 2 + tags * 12 + 4;
+  const bps = ifd + ifdBytes;
+  const pixels = bps + 6;
+  const buf = Buffer.alloc(pixels + width * height * 3, 0x7f);
+  buf.writeUInt16LE(0x4949, 0);
+  buf.writeUInt16LE(42, 2);
+  buf.writeUInt32LE(ifd, 4);
+  buf.writeUInt16LE(tags, ifd);
+  let p = ifd + 2;
+  const tag = (code, type, count, value) => {
+    buf.writeUInt16LE(code, p);
+    buf.writeUInt16LE(type, p + 2);
+    buf.writeUInt32LE(count, p + 4);
+    buf.writeUInt32LE(value, p + 8);
+    p += 12;
+  };
+  tag(256, 3, 1, width);
+  tag(257, 3, 1, height);
+  tag(258, 3, 3, bps);
+  tag(259, 3, 1, 1);
+  tag(262, 3, 1, 2);
+  tag(273, 4, 1, pixels);
+  tag(277, 3, 1, 3);
+  tag(278, 3, 1, height);
+  tag(279, 4, 1, width * height * 3);
+  buf.writeUInt32LE(0, p);
+  buf.writeUInt16LE(8, bps);
+  buf.writeUInt16LE(8, bps + 2);
+  buf.writeUInt16LE(8, bps + 4);
+  return buf;
+}
 writeFileSync(fx.locked, solidPng(64, 64));
 chmodSync(fx.locked, 0o000);
 const legacyAlive = join(DIR, 'old claude images', '1.png');

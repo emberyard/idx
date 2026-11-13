@@ -113,8 +113,10 @@ try {
   check('⌘K: a fast search names the project on the row and does not say it is searching', rows.some((r) => /alpha/.test(r.text)) && !(await C.eval(`!!document.querySelector('[data-testid=palette-searching]')`)), rows.map((r) => r.text));
   await C.shot(join(OUT, 'palette-results-1440.png'));
   await type('certificate cli:grok');
-  await sleep(700);
-  const filtered = await messageRows();
+  const filtered = await until('grok filter', async () => {
+    const r = await messageRows();
+    return r.length === 1 && r[0].id === 'palette-list-opt-message:m-grok' ? r : null;
+  }, 8000).catch(() => messageRows());
   check('⌘K: "certificate cli:grok" keeps only the Grok message', filtered.length === 1 && filtered[0].id === 'palette-list-opt-message:m-grok', filtered);  // IDX-955: the row no longer names the CLI in words, so the check is the row id
   await C.shot(join(OUT, 'palette-filter-1440.png'));
 

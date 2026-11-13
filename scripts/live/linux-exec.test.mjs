@@ -3,8 +3,27 @@ import { test } from 'node:test';
 import { join } from 'node:path';
 import {
   electronBinaryFromDesktop, formatSuiteTable, liveDisplayEnv, liveElectronFlags, liveLaunchBinary, livePortClaimsDir, liveShell, liveSlotsDir,
-  needsElectronRebuild, parseSuiteNames, scratchBanRoots, shardSuites,
+  needsElectronRebuild, parseSuiteNames, platformKeyExpr, platformKeyModifiers, revealFolderMenuLabel, scratchBanRoots, shardSuites,
 } from './linux-exec.mjs';
+
+test('darwin key chords stay Meta and the Finder words stay the old string', () => {
+  const expr = "document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true }))";
+  assert.equal(platformKeyExpr(expr, 'darwin'), expr);
+  assert.equal(platformKeyModifiers(4, 'darwin'), 4);
+  assert.equal(platformKeyModifiers(4 | 1 | 8, 'darwin'), 13);
+  assert.equal(platformKeyModifiers(undefined, 'darwin'), undefined);
+  assert.equal(revealFolderMenuLabel('darwin'), 'Reveal in Finder');
+});
+
+test('linux mod is Ctrl and the folder menu uses the app label', () => {
+  assert.equal(platformKeyExpr('metaKey: true', 'linux'), 'ctrlKey: true');
+  assert.equal(platformKeyExpr('metaKey:true', 'linux'), 'ctrlKey: true');
+  assert.equal(platformKeyModifiers(4, 'linux'), 2);
+  assert.equal(platformKeyModifiers(4 | 1 | 8, 'linux'), 2 | 1 | 8);
+  assert.equal(platformKeyModifiers(2, 'linux'), 2);
+  assert.equal(revealFolderMenuLabel('linux'), 'Show in folder');
+  assert.equal(revealFolderMenuLabel('win32'), 'Show in File Explorer');
+});
 
 test('darwin launch binary is the last line dev-app.ts printed', () => {
   assert.equal(liveLaunchBinary({ platform: 'darwin', devAppStdout: 'making\n/Apps/IDX Dev.app/Contents/MacOS/IDX Dev\n' }), '/Apps/IDX Dev.app/Contents/MacOS/IDX Dev');

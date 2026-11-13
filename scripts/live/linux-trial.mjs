@@ -16,7 +16,10 @@ const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 export function suiteCommand(script, outDir) {
   const parts = script.trim().split(/\s+/);
   if (parts[0] !== 'node') throw new Error(`live script must start with node: ${script}`);
-  return { cmd: process.execPath, args: [...parts.slice(1), outDir] };
+  const args = parts.slice(1);
+  // select-suites.mjs (`live:affected`) rejects an output directory. It writes no screenshots.
+  if (!args.includes('scripts/live/select-suites.mjs')) args.push(outDir);
+  return { cmd: process.execPath, args };
 }
 
 function lookup(name) {

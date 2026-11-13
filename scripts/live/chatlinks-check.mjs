@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { hostRpc, launch, log, rendererFor, results, step, until, openAllProjects, livePorts, settleTarget } from './lib.mjs';
+import { revealFolderMenuLabel } from './linux-exec.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-chatlinks-'));
 mkdirSync(OUT, { recursive: true });
@@ -166,7 +167,8 @@ try {
   check('⌘-click on the ~ path: the default app (recorded), with ~ expanded', calls.length === before + 2 && calls.at(-1) === TILDE, calls.slice(-2));
   await click(sel(GROK, '[data-code-link]'), { button: 'right' });
   const menu = await M.eval(`[...document.querySelectorAll('[role=menu] [role^=menuitem]')].map((i) => i.innerText.replace(/\\s+/g, ' ').trim())`);
-  check('right-click on a code-block path: Open in IDX, Open in the editor, Reveal in Finder, Copy path', ['Open in', 'Reveal in Finder', 'Copy path'].every((n) => menu.some((m) => m.startsWith(n))), menu);
+  const reveal = revealFolderMenuLabel(process.platform);
+  check(`right-click on a code-block path: Open in IDX, Open in the editor, ${reveal}, Copy path`, ['Open in', reveal, 'Copy path'].every((n) => menu.some((m) => m.startsWith(n))), menu);
   await closeMenu();
   await M.shot(join(OUT, 'final.png'));
 

@@ -94,3 +94,25 @@ export function formatSuiteTable(rows) {
 export function needsElectronRebuild(nodeModules, electronModules) {
   return String(nodeModules) !== String(electronModules);
 }
+
+/**
+ * CDP and DOM key chords. `mod` is Meta on macOS and Ctrl on Linux (see `matchShortcut`).
+ * On darwin the expression and the modifier bits are returned unchanged.
+ * Bit 4 is Meta and bit 2 is Ctrl, the same values CDP's Input.dispatchKeyEvent uses.
+ */
+export function platformKeyExpr(expr, platform = 'darwin') {
+  if (platform === 'darwin' || typeof expr !== 'string') return expr;
+  return expr.replace(/metaKey:\s*true/g, 'ctrlKey: true');
+}
+
+export function platformKeyModifiers(modifiers, platform = 'darwin') {
+  if (platform === 'darwin' || typeof modifiers !== 'number' || (modifiers & 4) === 0) return modifiers;
+  return (modifiers & ~4) | 2;
+}
+
+/** Same words as `revealInFolderLabel` in the protocol package. Darwin stays "Reveal in Finder". */
+export function revealFolderMenuLabel(platform = 'darwin') {
+  if (platform === 'win32') return 'Show in File Explorer';
+  if (platform === 'linux') return 'Show in folder';
+  return 'Reveal in Finder';
+}

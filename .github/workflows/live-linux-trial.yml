@@ -36,14 +36,10 @@ jobs:
           SHARDS: ${{ inputs.shards || '5' }}
         run: node scripts/live/linux-trial.mjs --plan --suites "$SUITES" --shards "$SHARDS"
 
-  suites:
+  build:
     needs: plan
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJson(needs.plan.outputs.matrix) }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -51,12 +47,6 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
-      - name: Libraries Electron needs on Ubuntu
-        run: |
-          set -eu
-          sudo apt-get update
-          sudo apt-get install -y xvfb libgtk-3-0t64 libnotify4 libnss3 libxss1 libgbm1 libxshmfence1 fonts-liberation fonts-noto-core
-          sudo apt-get install -y libasound2t64 || sudo apt-get install -y libasound2
       - name: Install
         run: pnpm install --frozen-lockfile
       - name: Build the unpackaged app
@@ -83,6 +73,59 @@ jobs:
           if [ "$node_abi" != "$electron_abi" ]; then
             pnpm --dir apps/desktop exec electron-builder install-app-deps
           fi
+      - name: Pack build output and node_modules
+        run: |
+          set -eu
+          find apps packages -type d \( -name dist -o -name out \) -not -path '*/node_modules/*' -print0 | tar --null -T - -cf "$RUNNER_TEMP/unpackaged-app.tar"
+          tar -tf "$RUNNER_TEMP/unpackaged-app.tar" | head
+          # Relative symlinks stay inside this tree. Hardlinks into the pnpm store are stored
+          # as file contents, so a shard does not need the store or a second install.
+          tar -cf "$RUNNER_TEMP/node-modules.tar" node_modules
+          ls -lh "$RUNNER_TEMP/unpackaged-app.tar" "$RUNNER_TEMP/node-modules.tar"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unpackaged-app
+          path: ${{ runner.temp }}/unpackaged-app.tar
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-trial-node-modules
+          path: ${{ runner.temp }}/node-modules.tar
+          retention-days: 1
+          if-no-files-found: error
+
+  suites:
+    needs: [plan, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJson(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Libraries Electron needs on Ubuntu
+        run: |
+          set -eu
+          sudo apt-get update
+          sudo apt-get install -y xvfb libgtk-3-0t64 libnotify4 libnss3 libxss1 libgbm1 libxshmfence1 fonts-liberation fonts-noto-core
+          sudo apt-get install -y libasound2t64 || sudo apt-get install -y libasound2
+      - name: Download the unpackaged app and node_modules
+        uses: actions/download-artifact@v4
+        with:
+          pattern: unpackaged-app|linux-trial-node-modules
+          path: ${{ runner.temp }}/packed
+      - name: Extract the built app and node_modules
+        run: |
+          set -eu
+          tar -xf "$RUNNER_TEMP/packed/linux-trial-node-modules/node-modules.tar" -C "$GITHUB_WORKSPACE"
+          tar -xf "$RUNNER_TEMP/packed/unpackaged-app/unpackaged-app.tar" -C "$GITHUB_WORKSPACE"
+          test -d node_modules
+          test -d apps/renderer/dist
       - name: Run suites under Xvfb
         env:
           SUITES: ${{ matrix.suites }}

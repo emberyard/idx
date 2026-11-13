@@ -1,5 +1,5 @@
 {
   "improved": [
-    "A manual Linux trial can run ten live suites on GitHub-hosted Ubuntu. Existing checks are unchanged."
+    "The Linux trial builds the unpackaged app once per run and shares it with the suite jobs. On Linux, live key checks send Ctrl where the app maps the mod key. macOS checks are unchanged."
   ]
 }

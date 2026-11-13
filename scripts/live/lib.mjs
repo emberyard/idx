@@ -9,7 +9,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MARKER_ENV, TAG_ENV, runGuard } from './reaper.mjs';
-import { electronBinaryFromDesktop, liveDisplayEnv, liveElectronFlags, liveLaunchBinary, livePortClaimsDir, liveShell, scratchBanRoots } from './linux-exec.mjs';
+import { electronBinaryFromDesktop, liveDisplayEnv, liveElectronFlags, liveLaunchBinary, livePortClaimsDir, liveShell, platformKeyExpr, platformKeyModifiers, scratchBanRoots } from './linux-exec.mjs';
 
 export const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const DESKTOP = join(ROOT, 'apps/desktop');
@@ -205,14 +205,18 @@ export class Cdp {
   }
   send(method, params = {}) {
     const id = ++this.n;
-    this.ws.send(JSON.stringify({ id, method, params }));
+    const outgoing = method === 'Input.dispatchKeyEvent' || method === 'Input.dispatchMouseEvent'
+      ? { ...params, modifiers: platformKeyModifiers(params.modifiers, process.platform) }
+      : params;
+    this.ws.send(JSON.stringify({ id, method, params: outgoing }));
     return new Promise((r, j) => {
       const t = setTimeout(() => j(new Error(`timeout ${method} (60 s, step "${progress.step}")`)), 60000); // a 4K page with hundreds of rows can take a while under load
       this.wait.set(id, (d) => { clearTimeout(t); d.error ? j(new Error(`${method}: ${d.error.message}`)) : r(d.result); });
     });
   }
   async eval(expr) {
-    const r = await this.send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true });
+    const expression = platformKeyExpr(expr, process.platform);
+    const r = await this.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
     if (r.exceptionDetails) throw new Error(`eval: ${r.exceptionDetails.exception?.description ?? r.exceptionDetails.text}`);
     return r.result.value;
   }

@@ -12,6 +12,11 @@ test('a live script command appends the screenshot directory', () => {
   assert.throws(() => suiteCommand('pnpm live:guide', '/out'), /must start with node/);
 });
 
+test('live:affected is not given an output directory', () => {
+  const cmd = suiteCommand('node scripts/live/select-suites.mjs --run', '/out/affected');
+  assert.deepEqual(cmd.args, ['scripts/live/select-suites.mjs', '--run']);
+});
+
 test('report reads every shard results file', () => {
   const dir = mkdtempSync(join(tmpdir(), 'idx-linux-trial-'));
   try {
