@@ -61,11 +61,23 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Build the unpackaged app
         run: pnpm --filter @idx/desktop... --filter @idx/renderer... build
+      - name: Download the Electron binary
+        run: |
+          set -eu
+          # pnpm does not run electron's postinstall (it is not in allowBuilds). require('electron')
+          # prints "Downloading Electron binary..." on stdout, which a command substitution would
+          # capture as part of the path. Run install.js here, then read path.txt only.
+          electron_dir="$(node --input-type=module -e "import { createRequire } from 'node:module'; import { dirname, join } from 'node:path'; const r = createRequire(join(process.cwd(), 'apps/desktop/package.json')); process.stdout.write(dirname(r.resolve('electron/package.json')));")"
+          node "$electron_dir/install.js"
+          rel="$(tr -d '[:space:]' < "$electron_dir/path.txt")"
+          electron_bin="$electron_dir/dist/$rel"
+          test -x "$electron_bin"
+          echo "electron_bin=$electron_bin" >> "$GITHUB_ENV"
       - name: Rebuild native modules when Electron's ABI differs from Node
         run: |
           set -eu
           node_abi="$(node -p 'process.versions.modules')"
-          electron_bin="$(node --input-type=module -e "import { createRequire } from 'node:module'; import { join } from 'node:path'; const r = createRequire(join(process.cwd(), 'apps/desktop/package.json')); process.stdout.write(r('electron'));")"
+          test -x "$electron_bin"
           electron_abi="$(ELECTRON_RUN_AS_NODE=1 "$electron_bin" -e "process.stdout.write(process.versions.modules)")"
           echo "node ABI $node_abi electron ABI $electron_abi"
           if [ "$node_abi" != "$electron_abi" ]; then
