@@ -1,10 +1,16 @@
 /**
- * Notification service extension in the shape `@bacons/apple-targets` expects (`type: notification-service`).
- * The package is not installed in this lane: prebuild is not run here. The tested decrypt is `src/apns/actions.ts`.
- * This extension sets the generic text when it cannot open `enc`, which is the same fallback.
- * @type {{ type: 'notification-service'; name: string }}
+ * Notification service extension. `@bacons/apple-targets` (current README, EvanBacon/expo-apple-targets)
+ * treats each folder under `targets/` with this file as one Xcode target. `type: notification-service`
+ * is the Notification Service Extension row in that README's supported-types table.
+ * Entitlements here are written to the generated entitlements on `expo prebuild`, not into this folder.
+ * The Keychain group is the same string the app target declares, so the extension can read the push key.
+ * @type {import('@bacons/apple-targets/app.plugin').Config}
  */
 module.exports = {
   type: 'notification-service',
   name: 'IdxNotificationService',
+  frameworks: ['UserNotifications'],
+  entitlements: {
+    'keychain-access-groups': ['$(AppIdentifierPrefix)dev.emberyard.idx.phone.push'],
+  },
 };

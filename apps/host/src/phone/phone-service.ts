@@ -13,6 +13,7 @@ import { type Gateway, startGateway } from './gateway.js';
 import { type GuardAccount, type GuardContext, guardCall } from './guard.js';
 import { PairingCodes } from './pairing.js';
 import { APNS_TOPIC, http2ApnsTransport } from './apns.js';
+import { removeApnsPushRef, saveApnsAuth, saveApnsPushRef } from './apns-refs.js';
 import { PhonePush, type PhonePushDeps, alertState } from './phone-push.js';
 import { PhoneStore } from './phone-store.js';
 import { HostLink, storedRelayUrl, useAnywhereEnabled, type LinkStatus } from './link.js';
@@ -242,6 +243,7 @@ export class PhoneService {
 
   /** Every device removed, the relay told to drop every route, and the Mac's keys replaced. */
   async linkSignOutEverywhere(): Promise<string[]> {
+    for (const d of this.store.devices()) this.dropApns(d.id);
     const gone = this.hostLink ? await this.hostLink.signOutEverywhere() : this.store.removeAll().map((d) => d.id);
     for (const id of gone) this.gateway?.disconnect(id);
     this.changed();
@@ -382,8 +384,32 @@ export class PhoneService {
     return { code, url, expiresAt, qr: encode(`${url}#${code}`, { ecc: 'M', border: 0 }).data };
   }
 
+  /**
+   * The phone sent its APNs device token and push key on the encrypted session (after pairing, or when the token changes).
+   * Both are sealed. The subscription row keeps the token only so a later send can address the device.
+   */
+  async registerApns(deviceId: string, token: string, key: string): Promise<{ ok: true }> {
+    if (!this.deps.secrets) throw new RpcError(RpcErrorCode.Conflict, 'Use anywhere is off');
+    await saveApnsPushRef(this.deps.db, this.deps.secrets, deviceId, token, key, (line) => this.deps.log(line));
+    this.push.attachApns(deviceId, token);
+    return { ok: true };
+  }
+
+  /** The Apple push key (`.p8`, key id, team id). No Settings screen yet. Off unless Use anywhere is on. */
+  async setApnsAuth(input: { p8: string; keyId: string; teamId: string }): Promise<{ ok: true }> {
+    if (!this.deps.secrets) throw new RpcError(RpcErrorCode.Conflict, 'Use anywhere is off');
+    await saveApnsAuth(this.deps.db, this.deps.secrets, input, (line) => this.deps.log(line));
+    return { ok: true };
+  }
+
+  private dropApns(deviceId: string): void {
+    if (!this.deps.secrets) return;
+    removeApnsPushRef(this.deps.db, this.deps.secrets, deviceId, (line) => this.deps.log(line));
+  }
+
   /** Removing a phone ends its sockets and deletes its row, and with it the push subscription: no alert reaches it again. */
   async revoke(deviceId: string): Promise<PhoneRemoteStatus> {
+    this.dropApns(deviceId);
     const relayDevice = this.store.devices().some((d) => d.id === deviceId && d.staticPub !== undefined);
     if (this.store.remove(deviceId)) {
       this.gateway?.disconnect(deviceId);

@@ -649,6 +649,23 @@ export const methods = {
   'phone.alerts.fcm.get': { params: z.object({ deviceId: Id }), result: PhoneFcmAlerts },
   'phone.alerts.fcm.subscribe': { params: z.object({ deviceId: Id, subscription: PhoneFcmSubscription }), result: PhoneFcmAlerts },
   'phone.alerts.fcm.unsubscribe': { params: z.object({ deviceId: Id }), result: PhoneFcmAlerts },
+  /** IDX-1185: the phone's APNs device token and per-device push key, on the encrypted session. The Mac seals both. */
+  'phone.apns.register': {
+    params: z.object({ deviceId: Id, token: z.string().regex(/^[0-9a-fA-F]{64,200}$/), key: z.string().min(1).max(80) }),
+    result: z.object({ ok: z.literal(true) }),
+  },
+  /**
+   * IDX-1185: the Apple push key (`.p8`, key id, team id). Mac only, and only while Use anywhere is on.
+   * No Settings screen yet: a later design has to decide where this is entered.
+   */
+  'phone.apns.setAuth': {
+    params: z.object({
+      p8: z.string().min(1).max(8000),
+      keyId: z.string().regex(/^[A-Za-z0-9]{10}$/),
+      teamId: z.string().regex(/^[A-Za-z0-9]{10}$/),
+    }),
+    result: z.object({ ok: z.literal(true) }),
+  },
   /** IDX-662: what IDX measured for the whole chat (every turn in the database, not just the loaded page). */
   'session.measured': { params: ById, result: ChatMeasured },
   /** IDX-705 O1: the recap card's quotes and counts for one chat (stored rows only, no model). */

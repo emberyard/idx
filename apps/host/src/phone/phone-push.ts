@@ -132,6 +132,15 @@ export class PhonePush {
     return { deviceId, subscribed: on, channels: on ? [P.fcmChannel] : [] };
   }
 
+  /** The encrypted session registered this iPhone's APNs token. The push key itself stays in the secret store. */
+  attachApns(deviceId: string, token: string): void {
+    this.device(deviceId);
+    const c = this.channels.get('apns');
+    if (!c) throw new RpcError(RpcErrorCode.Conflict, 'Use anywhere is off');
+    const target = c.accept({ token, deviceId }, {});
+    this.deps.store.updateAlerts(deviceId, (a) => ({ ...a, subscriptions: { ...(a.subscriptions ?? {}), [c.id]: target }, problem: undefined }));
+  }
+
   fcmSubscribe(deviceId: string, raw: unknown): PhoneFcmAlerts {
     this.device(deviceId);
     const c = this.channels.get(P.fcmChannel);
