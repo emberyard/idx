@@ -121,6 +121,12 @@ describe('state fills: hover, pressed and selected read on every surface, in eve
       expect(s!).toBeLessThan(0.2);
     }
   });
+  it('IDX-1191: the dark selected wash is 10%; light stays 13%; hover and pressed are unchanged', () => {
+    expect(resolveToken('dark', 'overlay-selected').a).toBeCloseTo(0.1);
+    expect(resolveToken('light', 'overlay-selected').a).toBeCloseTo(0.13);
+    expect(resolveToken('dark', 'overlay-hover').a).toBeCloseTo(0.06);
+    expect(resolveToken('dark', 'overlay-pressed').a).toBeCloseTo(0.09);
+  });
 });
 
 describe('hairlines (IDX-1170: dark 12%)', () => {

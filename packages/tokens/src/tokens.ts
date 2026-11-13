@@ -162,8 +162,8 @@ const meaning = {
     attn: oklch(0.8, 0.14, 68), 'attn-text': oklch(0.86, 0.1, 72), 'attn-surface': tint('attn', 10), 'attn-border': tint('attn', 35),
     ok: oklch(0.75, 0.1, 152), 'ok-text': oklch(0.82, 0.11, 152), 'ok-surface': tint('ok', 12),
     focus: oklch(0.72, 0.07, FOCUS_HUE), 'focus-text': oklch(0.78, 0.07, FOCUS_HUE),
-    /* Warm white over any surface: hover 6%, pressed 9%, selected 12% (IDX-1183; spec 3.2 says 11%, the darker sidebar needs 12 to stay >= 1.25 off itself): hover >= 1.10, selected >= 1.14 off hover against the surface, on sidebar, window, card and popover. */
-    'overlay-hover': oklch(0.95, 0.01, NH, 0.06), 'overlay-pressed': oklch(0.95, 0.01, NH, 0.09), 'overlay-selected': oklch(0.95, 0.01, NH, 0.12),
+    /* Warm white over any surface: hover 6%, pressed 9%. The dark selected wash is 10% (0.10): on the sidebar at L 0.24 the contrast is about 1.32 vs the sidebar and about 1.30 vs the window, still above the 1.25 surface floor and above pressed 0.09. */
+    'overlay-hover': oklch(0.95, 0.01, NH, 0.06), 'overlay-pressed': oklch(0.95, 0.01, NH, 0.09), 'overlay-selected': oklch(0.95, 0.01, NH, 0.10),
   },
   light: {
     danger: oklch(0.55, 0.2, 24), 'danger-text': oklch(0.49, 0.19, 24), 'danger-surface': tint('danger', 9),

@@ -1,0 +1,11 @@
+{
+  "headline": "The chat frame drops the single-project crumb, keeps the header mark in ink, and shows usage as a ring.",
+  "behind": [
+    "A single open project no longer paints a name and chevron in the top bar. Project tabs stay when two or more are open.",
+    "The header CLI mark stays ink while the colour preference is still on. Sidebar marks keep that preference.",
+    "Header icon buttons sit on a 32 px pitch. The empty tray between them is not a flex item.",
+    "Nested sidebar rows use the same left pad as the other rows. The tree-indent token is unchanged.",
+    "The dark selected wash is 10% warm white. Light stays 13%. The Balanced look stays 12%.",
+    "The sidebar footer shows the account name, the plan word when the CLI reported one, a 16 px ring and the percent. The warn threshold stays 80. The main bar and the popover keep the pace bar."
+  ]
+}

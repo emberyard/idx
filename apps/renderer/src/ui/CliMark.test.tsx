@@ -10,6 +10,7 @@ import { usePrefs } from '../theme/prefs';
 import { useTheme } from '../theme/theme';
 import { agentOfSession, CliMark, cliMarkLabel, defaultAgent } from './CliMark';
 import { SessionHeader } from '../chat/SessionHeader';
+import { useHeaderSlot } from '../shell/headerSlot';
 import { CommandPalette } from '../palette/CommandPalette';
 import { SettingsView } from '../settings/SettingsView';
 import { afterEach as afterEachLayout, beforeEach as beforeEachLayout } from 'vitest';
@@ -169,6 +170,19 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
     expect(mark().querySelector('svg')).toHaveAttribute('fill', 'currentColor');
   });
 
+  it('IDX-1191: the header mark is mono while colour stays the default; a sidebar mark stays coloured', () => {
+    expect(usePrefs.getState().cliMarkColour).toBeNull();
+    const s = makeSession({ profileId: 'grk', kind: 'grok' });
+    renderWithIdx(<><span data-header><CliMark session={s} surface="panel" coloured={false} /></span><span data-side><CliMark session={s} surface="sidebar" /></span></>, { state: { profiles } });
+    const header = document.querySelector('[data-header] [data-cli-mark]')!;
+    const side = document.querySelector('[data-side] [data-cli-mark]')!;
+    expect(usePrefs.getState().cliMarkColour).toBeNull();
+    expect(header).toHaveAttribute('data-cli-tone', 'mono');
+    expect(header.querySelector('[data-brand-icon]')).toHaveAttribute('data-brand-tone', 'mono');
+    expect(header.querySelector('svg')).toHaveAttribute('fill', 'currentColor');
+    expect(side).toHaveAttribute('data-cli-tone', 'colour');
+  });
+
   it('Gemini and Antigravity draw their own multi-colour art with ids unique per copy (colour on)', () => {
     act(() => usePrefs.setState({ cliMarkColour: true }));
     act(() => useTheme.setState({ resolved: 'dark' }));
@@ -203,6 +217,31 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
       const narrow = within(header).getByRole('img', { name: 'Runs on Claude · Big Model · Personal' });
       expect(narrow).not.toHaveTextContent('Claude');
     } finally { ro.restore(); }
+  });
+
+  it('IDX-1191: the in-bar header packs its icons at gap-1, hides an empty tray, and keeps 28 px buttons with 16 px glyphs', () => {
+    expect(usePrefs.getState().cliMarkColour).toBeNull();
+    const s1 = makeSession({ id: 's1', projectId: 'p1', title: 'Header chat', providerSessionId: 'prov-1', model: 'opus-x' });
+    try {
+      renderWithIdx(
+        <><div ref={useHeaderSlot.getState().setEl} data-testid="topbar-chat" /><SessionHeader /></>,
+        { state: { profiles, models, activeProjectId: 'p1', activeSessionByProject: { p1: 's1' }, projects: { p1: makeProject({ id: 'p1', name: 'site', kind: 'repo' }) }, sessions: { s1 } } },
+      );
+      const row = document.querySelector('[data-in-bar="true"]') as HTMLElement;
+      expect(row.className.split(/\s+/)).toContain('gap-1');
+      expect(row.className.split(/\s+/)).not.toContain('gap-2');
+      const tray = [...row.querySelectorAll('span')].find((el) => el.className.includes('[&:not(:has(*))]:hidden'));
+      expect(tray).toBeTruthy();
+      expect(tray!.className).toContain('gap-0.5');
+      expect(within(row).getByRole('img', { name: 'Runs on Claude · Big Model · Personal' })).toHaveAttribute('data-cli-tone', 'mono');
+      for (const btn of [within(row).getByTestId('chat-cli-toggle'), within(row).getByRole('button', { name: 'More chat actions' })]) {
+        expect(btn).toHaveAttribute('data-size', 'sm');
+        expect(btn.className).toContain('size-control-sm');
+        expect(btn.className).toContain('[&_svg]:size-icon');
+        expect(btn.className).not.toContain('size-icon-sm');
+        expect(btn.querySelector('svg')!.getAttribute('class') ?? '').not.toContain('size-icon-sm');
+      }
+    } finally { useHeaderSlot.setState({ el: null, claimed: false }); }
   });
 
   it('⌘K: only a chat on a non-default CLI carries a mark (IDX-1178 P3: no 13 identical marks)', () => {

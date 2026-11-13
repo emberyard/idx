@@ -2,16 +2,15 @@ import { keysFor, LAYOUT, NEEDS_YOU, SIDEBAR_NAV, shortcutInfo, TOP_BAR } from '
 import { cn } from '../lib/cn';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { TILES } from '@idx/protocol/config-tiles';
-import { ChevronRight, Coffee, Ellipsis, LayoutGrid, MessageSquarePlus, PanelLeft, PanelRight, Plus, Search } from 'lucide-react';
+import { Coffee, Ellipsis, LayoutGrid, MessageSquarePlus, PanelLeft, PanelRight, Plus, Search } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useNeedsYouList } from '../store/attention';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { focusedProjectId, isQuickChat, projectLabel } from '../store/selectors';
-import { Button, DropdownMenu, IconButton, type MenuEntry, StatusGlyph, Tooltip, Truncate } from '../ui';
+import { Button, DropdownMenu, IconButton, type MenuEntry, StatusGlyph, Tooltip } from '../ui';
 import { useShell } from './AppShell';
 import { useHeaderSlot } from './headerSlot';
 import { useKeepAwake } from './KeepAwakeNote';
-import { PlaceIcon } from './PlaceIcon';
 import { UsageStrip } from '../usage/UsageStrip';
 import { UpdatePill } from './UpdatePill';
 import { LockToggle } from './WindowLock';
@@ -47,7 +46,7 @@ export function SidebarBand({ exiting = false }: { exiting?: boolean }) {
 }
 
 /**
- * ticket 1160: the one header row (44 px). Left to right: sidebar toggle, the project (tabs when two or more are open, else its name),
+ * ticket 1160: the one header row (44 px). Left to right: sidebar toggle, project tabs when two or more are open (a single project has no crumb),
  * the page or chat title (the chat's own header draws into `topbar-chat`, see headerSlot.ts), the usage strip when placed here,
  * the more menu and the panel toggle. Search, "open a project", the tiles view, the window menu and the keep-awake note live in the
  * more menu; ⌘K and the other shortcuts are unchanged.
@@ -106,18 +105,9 @@ export function TopBar({ strip }: { strip: ReactNode }) {
       {/* ticket 456: the sidebar row is the one New chat control; this one shows only while the sidebar is hidden. In a project's own window it says which project. */}
       {sidebarShown ? null : <span ref={useHeaderSlot.getState().setNavEl} data-testid="topbar-nav" className="flex shrink-0 items-center" />}
       {/* Ticket 1183 (R3-27): with the sidebar hidden the bar is toggle, title, CLI, one status, … and the panel. New chat is in the … menu (⌘N still works). Project tabs stay so a window with several projects can switch. */}
-      {strip && sidebarHere ? <div className="min-w-0 max-w-1/2 shrink">{strip}</div> : !sidebarHere ? null : crumb ? (
-        <Tooltip label={crumb.path} className="min-w-0 max-w-1/3 shrink">
-          <Button variant="quiet" size="sm" data-testid="topbar-project" aria-label={TOP_BAR.copy.projectCrumb(projectLabel(crumb))}
-            onClick={() => actions.setPaletteOpen(true, 'projects')} className="app-no-drag min-w-0 max-w-full">
-            <PlaceIcon project={crumb} className="size-icon-sm shrink-0" />
-            <Truncate text={projectLabel(crumb)} />
-          </Button>
-        </Tooltip>
-      ) : null}
-      {/* ticket 1176 (H8): one separator, in the tab mode too. */}
-      {/* ticket 1183 (R2-04, RM-31): tabs OR a breadcrumb, never both fighting. After tabs the chat title follows an 8 px gap and a hairline (no floating chevron); the chevron is only the one-project breadcrumb. */}
-      {sidebarHere && claimed && crumb ? (strip ? <span aria-hidden data-testid="topbar-divider" className="mx-2 h-4 w-px shrink-0 bg-border" /> : <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />) : null}
+      {strip && sidebarHere ? <div className="min-w-0 max-w-1/2 shrink">{strip}</div> : null}
+      {/* ticket 1176 (H8): after the tab strip, the chat title follows an 8 px gap and a hairline. A single project has no crumb and no chevron. */}
+      {sidebarHere && claimed && crumb && strip ? <span aria-hidden data-testid="topbar-divider" className="mx-2 h-4 w-px shrink-0 bg-border" /> : null}
       {/* Pages without a chat name themselves here; a chat draws its own header into the slot. */}
       {!claimed && TOP_BAR.viewTitle[view] ? <span data-testid="topbar-title" className="min-w-0 shrink truncate pl-1 card-title">{TOP_BAR.viewTitle[view]}</span> : null}
       <div ref={useHeaderSlot.getState().setEl} data-testid="topbar-chat" className="flex min-w-40 flex-1 items-center" />

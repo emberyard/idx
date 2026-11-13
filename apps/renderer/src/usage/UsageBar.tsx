@@ -2,7 +2,7 @@ import { ACCOUNTS, USAGE_ABSENT, USAGE_BAR, USAGE_STRIP, usageAbsentCommand, typ
 import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
 import { ArrowUpRight, ChevronRight, RefreshCw } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
-import { asOfText, resetText, usageIsStale, useAccountMeta } from '../accounts/meta';
+import { asOfText, planOf, resetText, usageIsStale, useAccountMeta } from '../accounts/meta';
 import { clockText } from '../activity/limitsModel';
 import { Popover } from '../chat/ChatStatus';
 import { cn } from '../lib/cn';
@@ -14,7 +14,7 @@ import { bestNowName, checkedHuman, headlineWindow, newestCheck, tightestWindow 
 import { PaceMeter } from './PaceMeter';
 import { setUsagePanelOpen, useUsagePanel } from './usagePanel';
 import { CREDIT_ROLES, stripAccounts, type StripAccount, type StripWindow } from './stripModel';
-import { IconButton, Row, TextLink, Tooltip } from '../ui';
+import { IconButton, Meter, Row, TextLink, Tooltip } from '../ui';
 import { CliMark } from '../ui/CliMark';
 import type { Profile } from '../host/rpc';
 
@@ -37,8 +37,8 @@ const absentCommand = (a: StripAccount): string | undefined => (a.planWindows ? 
 /** Claude answered, and the answer had no 5-hour window. */
 const noFiveHour = (a: StripAccount): boolean => a.planWindows && a.reported && a.windows.some((w) => w.id === 'seven_day' || w.id === 'five_hour') && !a.windows.some((w) => w.role === 'session');
 
-/** One account on the bar: name, its weekly limit (or the 5-hour window), percent and when it resets. A real failed check shows the failure in words. A CLI that cannot report a plan window stays calm. */
-function Item({ a, now, compact = false }: { a: StripAccount; now: number; compact?: boolean }) {
+/** One account on the bar: name, its weekly limit (or the 5-hour window), percent and when it resets. The sidebar row is the name, the plan word when the CLI reported one, an icon-size ring and the percent. A real failed check shows the failure in words. A CLI that cannot report a plan window stays calm. */
+function Item({ a, now, compact = false, plan }: { a: StripAccount; now: number; compact?: boolean; plan?: string }) {
   const w = headlineWindow(a);
   const failed = a.check?.ok === false ? a.check.failure : undefined;
   const absent = absentCommand(a);
@@ -65,13 +65,23 @@ function Item({ a, now, compact = false }: { a: StripAccount; now: number; compa
     );
   }
   const reset = resetText(w.resetsAt, now);
+  const figure = w.reached ? 'limit' : w.percent !== undefined ? `${w.percent}%` : S.notReported;
   return (
     <span data-bar-account={a.id} className="flex min-w-0 shrink-0 items-center gap-1.5">
       <span className="max-w-24 truncate text-foreground" title={a.label}>{a.label}</span>
-      <span className="text-muted-foreground">{w.short}</span>
-      <Bar w={w} className="w-9 flex-none" />
-      <span className="tabular-nums">{w.reached ? 'limit' : w.percent !== undefined ? `${w.percent}%` : S.notReported}</span>
-      {/* ticket 1176 (W3): the sidebar footer keeps the name, the bar and the percent; the reset time, the 5-hour note and the stale note are in the panel (and the hover). */}
+      {compact ? (
+        <>
+          {plan ? <span data-testid="usage-plan" className="shrink-0 text-muted-foreground">{plan}</span> : null}
+          <Meter variant="ring" value={w.percent === undefined ? null : clampPct(w.percent)} label={`${w.label} usage`} valueText={w.percent === undefined ? S.notReported : S.used(w.percent)} />
+        </>
+      ) : (
+        <>
+          <span className="text-muted-foreground">{w.short}</span>
+          <Bar w={w} className="w-9 flex-none" />
+        </>
+      )}
+      <span className="shrink-0 tabular-nums">{figure}</span>
+      {/* ticket 1176 (W3): the sidebar footer keeps the name, the plan word, the ring and the percent on one line; the reset time, the 5-hour note and the stale note are in the panel (and the hover). */}
       {reset && !compact ? <span className="text-muted-foreground" data-testid="usage-bar-reset">{reset}</span> : null}
       {noFiveHour(a) && !compact ? <span data-testid="usage-no-five-hour" className="text-muted-foreground">{USAGE_ABSENT.noFiveHour}</span> : null}
       {usageIsStale(a.asOf, now) && a.asOf !== undefined && !compact ? <span data-testid="usage-as-of" className="text-muted-foreground">{ACCOUNTS.copy.usageStaleAsOf(asOfText(a.asOf, now))}</span> : null}
@@ -142,7 +152,10 @@ export function UsageBar({ place = 'main' }: { place?: 'main' | 'sidebar' } = {}
       <button ref={anchor} type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={`${C.open}. ${summary}`} onClick={() => setUsagePanelOpen(!open)}
         className="flex h-control-xs min-w-0 w-full flex-1 items-center gap-2 overflow-hidden whitespace-nowrap rounded-md px-1 text-left state-fill hover:text-foreground focus-ring">
         {anyPercent && place !== 'sidebar' ? <span className="shrink-0">{C.used}</span> : null}
-        {shown.map((a) => <Item key={a.id} a={a} now={now} compact={place === 'sidebar'} />)}
+        {shown.map((a) => {
+          const plan = planOf(details[a.id]);
+          return <Item key={a.id} a={a} now={now} compact={place === 'sidebar'} {...(plan ? { plan } : {})} />;
+        })}
         {more > 0 ? <span className="shrink-0">{C.more(more)}</span> : null}
       </button>
       </Tooltip>

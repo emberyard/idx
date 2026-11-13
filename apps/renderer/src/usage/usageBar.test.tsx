@@ -194,6 +194,43 @@ describe('IDX-747: the usage bar', () => {
     expect(screen.queryByTestId('thin-usage-bar')).toBeNull();
     expect(document.body.textContent).not.toMatch(/unavailable/i);
   });
+  it('IDX-1191: the sidebar footer is the name, the muted plan, a 16px near ring and the percent — not the pace bar', () => {
+    useAccountMeta.setState({
+      usage: { personal: usage('personal', 42, 88) },
+      details: { personal: { plan: 'Pro' } as never },
+    });
+    setLab('on');
+    renderWithIdx(<UsageBar place="sidebar" />, { state: { profiles } });
+    const bar = screen.getByTestId('thin-usage-bar');
+    expect(bar).toHaveTextContent('Personal');
+    expect(bar).toHaveTextContent('88%');
+    const plan = within(bar).getByTestId('usage-plan');
+    expect(plan.textContent).toBe('Pro');
+    expect(plan).toHaveClass('text-muted-foreground');
+    const meter = within(bar).getByRole('meter');
+    expect(meter).toHaveAttribute('data-variant', 'ring');
+    expect(meter).toHaveClass('size-icon');
+    expect(meter).toHaveAttribute('data-state', 'near');
+    expect(meter).not.toHaveClass('h-1');
+    expect(bar.querySelector('.h-1')).toBeNull();
+    expect(within(bar).queryByTestId('usage-bar-even-pace')).toBeNull();
+    expect(within(bar).queryByText('Weekly')).toBeNull();
+    expect(within(bar).queryByText('5-hour')).toBeNull();
+  });
+  it('IDX-1191: with no plan string the sidebar shows the name and no plan word', () => {
+    useAccountMeta.setState({
+      usage: { personal: usage('personal', 42, 88) },
+      details: { personal: {} as never },
+    });
+    setLab('on');
+    renderWithIdx(<UsageBar place="sidebar" />, { state: { profiles } });
+    const bar = screen.getByTestId('thin-usage-bar');
+    expect(bar).toHaveTextContent('Personal');
+    expect(within(bar).queryByTestId('usage-plan')).toBeNull();
+    expect(bar).not.toHaveTextContent('Pro');
+    expect(bar).not.toHaveTextContent('Free');
+    expect(within(bar).queryByText('Weekly')).toBeNull();
+  });
   it('ticket 925 + 941: a CLI with no plan limit that the app has read is on the bar as "No plan limit from this CLI"; one never read or not installed is not', async () => {
     useAccountMeta.setState({
       usage: { gemini: { accountId: 'gemini', updatedAt: NOW, windows: [], check: { at: NOW, source: 'sdk-usage', basis: 'measured', ok: true } } },

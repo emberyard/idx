@@ -191,9 +191,9 @@ exports[`toCss > is stable 1`] = `
   --idx-sidebar-subtle-foreground: oklch(0.72 0.011 85);
   --idx-sidebar-border: oklch(0.95 0.01 85 / 0.12);
   --idx-sidebar-row-hover: oklch(0.95 0.01 85 / 0.06);
-  --idx-sidebar-row-active: oklch(0.95 0.01 85 / 0.12);
+  --idx-sidebar-row-active: oklch(0.95 0.01 85 / 0.1);
   --idx-sidebar-guide: oklch(0.95 0.01 85 / 0.12);
-  --idx-tab-active: oklch(0.95 0.01 85 / 0.12);
+  --idx-tab-active: oklch(0.95 0.01 85 / 0.1);
   --idx-project-icon: oklch(0.72 0.02 85);
   --idx-scrollbar-thumb: oklch(1 0 85 / 0.12);
   --idx-scrollbar-thumb-hover: oklch(1 0 85 / 0.2);
@@ -223,7 +223,7 @@ exports[`toCss > is stable 1`] = `
   --idx-focus-text: oklch(0.78 0.07 240);
   --idx-overlay-hover: oklch(0.95 0.01 85 / 0.06);
   --idx-overlay-pressed: oklch(0.95 0.01 85 / 0.09);
-  --idx-overlay-selected: oklch(0.95 0.01 85 / 0.12);
+  --idx-overlay-selected: oklch(0.95 0.01 85 / 0.1);
   --idx-well: oklch(0.16 0.005 85);
   --idx-well-foreground: oklch(0.92 0.008 85);
   --idx-well-muted: oklch(0.72 0.011 85);
@@ -342,9 +342,9 @@ exports[`toCss > is stable 1`] = `
     --idx-sidebar-subtle-foreground: oklch(0.72 0.011 85);
     --idx-sidebar-border: oklch(0.95 0.01 85 / 0.12);
     --idx-sidebar-row-hover: oklch(0.95 0.01 85 / 0.06);
-    --idx-sidebar-row-active: oklch(0.95 0.01 85 / 0.12);
+    --idx-sidebar-row-active: oklch(0.95 0.01 85 / 0.1);
     --idx-sidebar-guide: oklch(0.95 0.01 85 / 0.12);
-    --idx-tab-active: oklch(0.95 0.01 85 / 0.12);
+    --idx-tab-active: oklch(0.95 0.01 85 / 0.1);
     --idx-project-icon: oklch(0.72 0.02 85);
     --idx-scrollbar-thumb: oklch(1 0 85 / 0.12);
     --idx-scrollbar-thumb-hover: oklch(1 0 85 / 0.2);
@@ -374,7 +374,7 @@ exports[`toCss > is stable 1`] = `
     --idx-focus-text: oklch(0.78 0.07 240);
     --idx-overlay-hover: oklch(0.95 0.01 85 / 0.06);
     --idx-overlay-pressed: oklch(0.95 0.01 85 / 0.09);
-    --idx-overlay-selected: oklch(0.95 0.01 85 / 0.12);
+    --idx-overlay-selected: oklch(0.95 0.01 85 / 0.1);
     --idx-well: oklch(0.16 0.005 85);
     --idx-well-foreground: oklch(0.92 0.008 85);
     --idx-well-muted: oklch(0.72 0.011 85);
@@ -873,9 +873,9 @@ exports[`toCss > is stable 1`] = `
   --idx-sidebar-subtle-foreground: oklch(0.72 0.011 85);
   --idx-sidebar-border: oklch(0.95 0.01 85 / 0.12);
   --idx-sidebar-row-hover: oklch(0.95 0.01 85 / 0.06);
-  --idx-sidebar-row-active: oklch(0.95 0.01 85 / 0.12);
+  --idx-sidebar-row-active: oklch(0.95 0.01 85 / 0.1);
   --idx-sidebar-guide: oklch(0.95 0.01 85 / 0.12);
-  --idx-tab-active: oklch(0.95 0.01 85 / 0.12);
+  --idx-tab-active: oklch(0.95 0.01 85 / 0.1);
   --idx-project-icon: oklch(0.72 0.02 85);
   --idx-scrollbar-thumb: oklch(1 0 85 / 0.12);
   --idx-scrollbar-thumb-hover: oklch(1 0 85 / 0.2);
@@ -905,7 +905,7 @@ exports[`toCss > is stable 1`] = `
   --idx-focus-text: oklch(0.78 0.07 240);
   --idx-overlay-hover: oklch(0.95 0.01 85 / 0.06);
   --idx-overlay-pressed: oklch(0.95 0.01 85 / 0.09);
-  --idx-overlay-selected: oklch(0.95 0.01 85 / 0.12);
+  --idx-overlay-selected: oklch(0.95 0.01 85 / 0.1);
   --idx-well: oklch(0.16 0.005 85);
   --idx-well-foreground: oklch(0.92 0.008 85);
   --idx-well-muted: oklch(0.72 0.011 85);
@@ -1024,9 +1024,9 @@ exports[`toCss > is stable 1`] = `
     --idx-sidebar-subtle-foreground: oklch(0.72 0.011 85);
     --idx-sidebar-border: oklch(0.95 0.01 85 / 0.12);
     --idx-sidebar-row-hover: oklch(0.95 0.01 85 / 0.06);
-    --idx-sidebar-row-active: oklch(0.95 0.01 85 / 0.12);
+    --idx-sidebar-row-active: oklch(0.95 0.01 85 / 0.1);
     --idx-sidebar-guide: oklch(0.95 0.01 85 / 0.12);
-    --idx-tab-active: oklch(0.95 0.01 85 / 0.12);
+    --idx-tab-active: oklch(0.95 0.01 85 / 0.1);
     --idx-project-icon: oklch(0.72 0.02 85);
     --idx-scrollbar-thumb: oklch(1 0 85 / 0.12);
     --idx-scrollbar-thumb-hover: oklch(1 0 85 / 0.2);
@@ -1056,7 +1056,7 @@ exports[`toCss > is stable 1`] = `
     --idx-focus-text: oklch(0.78 0.07 240);
     --idx-overlay-hover: oklch(0.95 0.01 85 / 0.06);
     --idx-overlay-pressed: oklch(0.95 0.01 85 / 0.09);
-    --idx-overlay-selected: oklch(0.95 0.01 85 / 0.12);
+    --idx-overlay-selected: oklch(0.95 0.01 85 / 0.1);
     --idx-well: oklch(0.16 0.005 85);
     --idx-well-foreground: oklch(0.92 0.008 85);
     --idx-well-muted: oklch(0.72 0.011 85);

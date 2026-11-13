@@ -18,10 +18,12 @@ const ui = (
   <AppShell topBar={<TopBar strip={null} />} sidebar={<nav>side</nav>} panel={null} main={<SessionHeader />} />
 );
 
-it('IDX-1160: with one project the bar shows its name as the breadcrumb, not a tab strip or a "+"', () => {
+it('IDX-1191: one project has no crumb; the session title stays in the bar, with no tab strip or "+"', () => {
   mockMatchMedia(() => true);
   renderWithIdx(ui, { state: base });
-  expect(screen.getByTestId('topbar-project')).toHaveTextContent('site');
+  const bar = screen.getByRole('banner');
+  expect(screen.queryByTestId('topbar-project')).toBeNull();
+  expect(within(bar).getByRole('button', { name: 'Rename chat: Add farewell' })).toBeInTheDocument();
   expect(screen.queryByRole('tablist')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Open a project' })).toBeNull();
 });

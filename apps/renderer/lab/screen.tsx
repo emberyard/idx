@@ -126,6 +126,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   if (scene === 'usage') {
     useAccountMeta.setState({
       loaded: true,
+      details: { personal: { plan: 'Pro' } },
       usage: {
         personal: {
           accountId: 'personal', current: 'five_hour', updatedAt: now - CAPTURE_FIXTURE.minuteMs,

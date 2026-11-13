@@ -190,7 +190,7 @@ describe('⌘W and closing tabs (IDX-25)', () => {
     render(<App client={host(win(['p1'], 'p1'))} store={store} />);
     await screen.findByTestId('inbox-page');
     act(() => { store.setState((s) => ({ view: 'chat', activeSessionByProject: { ...s.activeSessionByProject, p1: 's1' } })); });
-    await screen.findByTestId('topbar-project');
+    await screen.findByRole('button', { name: 'Rename chat: Refactor store' });
     act(() => { fireEvent.keyDown(window, { key: 'w', metaKey: true }); });
     expect(screen.queryByRole('heading', { name: NEW_CHAT_TITLE })).toBeNull();
     act(() => { fireEvent.keyDown(window, { key: 'w', metaKey: true }); });
