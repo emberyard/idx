@@ -7,6 +7,7 @@ import type { Attention, ChatResult, Message, Permission, PrCheck, PrInfo, Profi
 import type { Connection } from '@idx/phone-core';
 import { featureSince } from '@idx/protocol/config-compat';
 import { Approval } from './chat/Approval';
+import { SettingsSheet } from './chat/SettingsSheet';
 import { NewChatScreen } from './screens/NewChat';
 import { ResultDetailScreen } from './screens/ResultDetail';
 import { ResultsScreen } from './screens/Results';
@@ -51,19 +52,6 @@ const LONG = [
   '  return { x: box.x, y: Math.max(0, box.faceTop - 12), w: box.w, h: box.h };',
   '}',
   '```',
-  '',
-  '| Viewport | Width | Crop |',
-  '| --- | --- | --- |',
-  '| iPhone SE | 375 | face box, biased up |',
-  '| iPhone 17 Pro Max | 440 | same anchor, wider gutters |',
-  '| iPad | not this app | unchanged |',
-  '',
-  '## What changed',
-  '- keep the face inside the frame',
-  '- do not centre on the artboard',
-  '- leave a 12pt margin on the small phone',
-  '',
-  'Open [the preview](https://example.test/preview) to check it. Run `pnpm test` once more before you ship.',
 ].join('\n');
 
 const SERIOUS_CMD = 'git reset --hard origin/main && rm -rf ./build ./dist ./node_modules/.cache && git clean -fdx -e .env.local';
@@ -270,6 +258,33 @@ export const SCENES: Record<string, SceneDef> = {
   'inbox-cached': { data: base, net: 'offline', screen: () => tabbed(<InboxV2 conn={conn} />) },
   'inbox-unpaired': { data: base, net: 'unpaired', screen: () => tabbed(<InboxV2 conn={conn} />) },
   chat: { data: base, screen: chat('d1') },
+  // Fixture only: the same Hero image crop chat with Bypass on, so the quiet chip and the one-time notice can be pictured.
+  'chat-bypass': {
+    data: () => {
+      const d = base();
+      return { ...d, sessions: d.sessions.map((x) => (x.id === 'd1' ? { ...x, permissionMode: 'bypass' as const } : x)) };
+    },
+    screen: chat('d1'),
+  },
+  // Fixture only: the chat settings sheet open on the mode chips.
+  'settings-sheet': {
+    data: base,
+    screen: () => (
+      <>
+        {chat('d1')()}
+        <SettingsSheet
+          visible
+          onClose={() => undefined}
+          session={ses('d1', 'p', 'claude', 'Hero image crop', 'idle', 9 * min)}
+          safety={{ trustByProject: {}, bypassConfirmed: { p: true }, alwaysBypass: false, defaultMode: null }}
+          onMode={() => undefined}
+          error={null}
+          modelName="Opus 5.5"
+          models={[{ id: 'opus', label: 'Opus 5.5' }, { id: 'sonnet', label: 'Sonnet 5.5' }]}
+        />
+      </>
+    ),
+  },
   'ship-changed': { data: base, screen: chat('sh1') },
   'ship-failing': { data: base, pr: { sh1: PR_FAILING }, screen: chat('sh1') },
   'ship-running': { data: base, pr: { sh1: PR_RUNNING }, screen: chat('sh1') },

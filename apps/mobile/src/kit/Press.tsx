@@ -25,7 +25,7 @@ export function TextButton({ label, onPress, testID, accessibilityLabel, expande
   return (
     <Press onPress={onPress} testID={testID} label={accessibilityLabel ?? label} state={expanded === undefined ? {} : { expanded }} disabled={disabled} hitSlop={inline ? SPACE.xs : 0}
       style={{ minHeight: inline ? 36 : 44, justifyContent: 'center', alignSelf: align, opacity: disabled ? 0.38 : 1 }}>
-      <T style={[inline ? TYPE.footnote : TYPE.subhead, SEMIBOLD, { color: c.link }]}>{label}</T>
+      <T style={[inline ? TYPE.footnote : TYPE.subhead, SEMIBOLD, { color: c.foreground }]}>{label}</T>
     </Press>
   );
 }
