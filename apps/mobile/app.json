@@ -19,7 +19,8 @@
           "NSAllowsLocalNetworking": true
         },
         "NSLocalNetworkUsageDescription": "Used only when you pair through home Wi-Fi, to reach your Mac on this network.",
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSFaceIDUsageDescription": "Face ID confirms pairing, app unlock, and high-risk answers. A cancelled prompt sends nothing."
       }
     },
     "android": {

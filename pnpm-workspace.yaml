@@ -3,6 +3,7 @@ packages:
   - packages/*
   - packages/salvage/*
   - services/*
+  - apps/mobile/modules/*
 allowBuilds:
   '@parcel/watcher': false
   better-sqlite3: true

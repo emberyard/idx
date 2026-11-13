@@ -6,6 +6,8 @@ import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_COMPAT, featureSince } from '@idx/protocol/config-compat';
 import { addHost, type PairedHost } from '../hosts';
+import { useAnywhereCached } from '../link/flag';
+import { decodePairingQr } from '@idx/link';
 import { pair } from '../net';
 import { useApp } from '../store';
 import { HAIRLINE, HIT, MAX_SCALE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
@@ -65,6 +67,11 @@ export function PairScreen() {
 
   const onScan = (data: string) => {
     if (handled.current || busy) return;
+    if (useAnywhereCached() && data.startsWith('idx://pair?')) {
+      try { decodePairingQr(data); } catch { setError(problem('notCode', N.notAPairingCode)); return; }
+      setError(problem('failed', 'Show the words on your Mac, then confirm Pair.'));
+      return;
+    }
     const t = parsePairingUrl(data);
     if (!t) { setError(problem('notCode', N.notAPairingCode)); return; }
     handled.current = true;

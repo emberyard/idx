@@ -10,6 +10,8 @@ import { back, go, useApp } from '../store';
 import { HAIRLINE, HIT, setThemeChoice, SPACE, TYPE, useTheme, useThemeChoice, type ThemeChoice } from '../theme';
 import { Bar, Group, Screen, SectionTitle } from '../ui';
 import { Row, SwitchRow, T } from '../kit';
+import { loadUseAnywhere, setUseAnywhere, useAnywhereCached } from '../link/flag';
+import { clampLockMinutes, LOCK_DEFAULT_MIN } from '../link/lock';
 
 const S = PHONE_REMOTE.v2.settings;
 const C = PHONE_REMOTE.copy;
@@ -27,9 +29,12 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
   const compat = useApp((x) => x.compat);
   const theme = useThemeChoice();
   const look = useTheme().name;
+  const [anywhere, setAnywhere] = useState(useAnywhereCached());
+  const [lockMin, setLockMin] = useState(LOCK_DEFAULT_MIN);
   const [alerts, setAlerts] = useState<PhoneAlerts | null>(null);
   const [alertError, setAlertError] = useState(false);
   const alertGen = useRef(0);
+  useEffect(() => { void loadUseAnywhere().then(setAnywhere); }, []);
   useEffect(() => {
     if (state !== 'online') return;
     let live = true;
@@ -93,6 +98,13 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
           </Group>
         </View>
         {alertNote ? <T style={[TYPE.footnote, foot, { color: alertError ? c['danger-text'] : c['muted-foreground'] }]} accessibilityRole={alertError ? 'alert' : undefined}>{alertNote}</T> : null}
+        <SectionTitle plain title="Use anywhere" />
+        <Group testID="settings-use-anywhere">
+          <SwitchRow first label="Use anywhere" value={anywhere} onChange={(v) => { setAnywhere(v); void setUseAnywhere(v); }} testID="use-anywhere" />
+          {anywhere ? (
+            <Row variant="setting" title="App lock" detail={`${clampLockMinutes(lockMin)} min`} onPress={() => setLockMin((n) => (n >= 30 ? 1 : n >= 15 ? 30 : n >= 5 ? 15 : 5))} testID="app-lock-minutes" accessibilityLabel="App lock" />
+          ) : null}
+        </Group>
         <SectionTitle plain title={PHONE_USAGE.copy.title} />
         <Group>
           <Row variant="setting" first title={PHONE_USAGE.copy.title} onPress={() => go({ name: 'usage' })} testID="settings-usage" accessibilityLabel={PHONE_USAGE.copy.title} />

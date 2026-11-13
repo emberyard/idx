@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { loadThemeChoice } from './theme';
 import { PhoneNav } from './nav';
 import { AppState, Linking } from 'react-native';
@@ -8,6 +8,9 @@ import type { Connection } from '@idx/phone-core';
 import { loadHosts, type PairedHost } from './hosts';
 import { restoreLists, saveLists } from './cache';
 import { connect, loadHome, loadLabs } from './net';
+import { AppLockScreen } from './link/screens';
+import { loadUseAnywhere, useAnywhereCached } from './link/flag';
+import { lockDue, LOCK_DEFAULT_MIN } from './link/lock';
 import { onProject, onProjectRemoved, onSessionEvent, useApp } from './store';
 import { useTheme } from './theme';
 import { PairScreen } from './screens/Pair';
@@ -24,7 +27,11 @@ export function App() {
   const hosts = useApp((x) => x.hosts);
   const { name } = useTheme();
   useEffect(() => { void loadHosts().then((h) => useApp.setState({ hosts: h })); void loadThemeChoice(); }, []);
-  const host = hosts?.[0] ?? null;
+  const [anywhere, setAnywhere] = useState(useAnywhereCached());
+  useEffect(() => { void loadUseAnywhere().then(setAnywhere); }, []);
+  const raw = hosts?.[0] ?? null;
+  // A relay pairing stays in the Keychain but is not used while Use anywhere is off.
+  const host = raw?.relay && !anywhere ? null : raw;
   return (
     <SafeAreaProvider>
       <StatusBar style={name === 'dark' ? 'light' : 'dark'} />
@@ -35,6 +42,20 @@ export function App() {
 
 function Paired({ host }: { host: PairedHost }) {
   const conn = useMemo(() => connect(host), [host]);
+  const [locked, setLocked] = useState(false);
+  const backgroundAt = useRef<number | null>(null);
+  useEffect(() => {
+    if (!host.relay) return;
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'background') backgroundAt.current = Date.now();
+      if (st === 'active') {
+        setLocked(lockDue(backgroundAt.current, Date.now(), LOCK_DEFAULT_MIN));
+        backgroundAt.current = null;
+      }
+    });
+    return () => sub.remove();
+  }, [host.relay]);
+  if (host.relay && locked) return <AppLockScreen onUnlock={() => setLocked(false)} />;
   useLive(conn);
   useSavedLists(host.origin);
   useOpenWaiting();

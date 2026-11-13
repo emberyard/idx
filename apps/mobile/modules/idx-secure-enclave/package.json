@@ -1,0 +1,12 @@
+{
+  "name": "idx-secure-enclave",
+  "version": "0.0.1",
+  "private": true,
+  "description": "IDX Secure Enclave approval key (IDX-1185 L4). P-256, biometryCurrentSet, not exportable, not synced.",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "peerDependencies": {
+    "expo": "*",
+    "expo-modules-core": "*"
+  }
+}
