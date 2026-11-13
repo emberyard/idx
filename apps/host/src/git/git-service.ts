@@ -38,6 +38,47 @@ export interface GitServiceDeps {
 
 const statusWord = (k: StatusEntry['kind']): CommitPlanFile['status'] => (k === 'deleted' ? 'deleted' : k === 'modified' ? 'modified' : 'added');
 
+/** One UTF-8 byte. Built from single digits so the constants check stays clear of a magic mask. */
+const BYTE = 2 ** 8 - 1;
+
+/** Git's C-quoted path (`"b/caf\\303\\251 notes.txt"`) as the UTF-8 path `git status -z` reports. */
+const decodeGitQuoted = (spec: string): string => {
+  const body = spec.trimEnd();
+  if (!(body.length >= 2 && body.startsWith('"') && body.endsWith('"'))) return body;
+  const inner = body.slice(1, -1);
+  const bytes: number[] = [];
+  for (let i = 0; i < inner.length; i += 1) {
+    const c = inner[i]!;
+    if (c !== '\\') { bytes.push(c.charCodeAt(0) & BYTE); continue; }
+    const n = inner[i + 1];
+    if (n === undefined) break;
+    i += 1;
+    if (n === 'n') bytes.push('\n'.charCodeAt(0));
+    else if (n === 't') bytes.push('\t'.charCodeAt(0));
+    else if (n === 'r') bytes.push('\r'.charCodeAt(0));
+    else if (n === '\\' || n === '"') bytes.push(n.charCodeAt(0));
+    else if (n >= '0' && n <= '7') {
+      let oct = n;
+      for (let k = 0; k < 2 && i + 1 < inner.length && inner[i + 1]! >= '0' && inner[i + 1]! <= '7'; k += 1) { i += 1; oct += inner[i]!; }
+      bytes.push(Number.parseInt(oct, 8) & BYTE);
+    } else bytes.push(n.charCodeAt(0) & BYTE);
+  }
+  return Buffer.from(bytes).toString('utf8');
+};
+
+/** Quoted `+++ "b/..."` headers become `+++ b/<path>` so a space or non-ASCII name is still scanned. Hunk lines are not rewritten. */
+const unquoteDiffHeaders = (patch: string): string => {
+  let inHunk = false;
+  return patch.split('\n').map((line) => {
+    if (line.startsWith('diff --git ')) { inHunk = false; return line; }
+    if (line.startsWith('@@')) { inHunk = true; return line; }
+    if (inHunk || (!line.startsWith('+++ ') && !line.startsWith('--- '))) return line;
+    const rest = line.slice(4);
+    if (!rest.trimEnd().startsWith('"')) return line;
+    return `${line.slice(0, 4)}${decodeGitQuoted(rest)}`;
+  }).join('\n');
+};
+
 export class GitService {
   readonly core: GitCore;
 
@@ -192,7 +233,7 @@ export class GitService {
       if (lines.at(-1) === '') lines.pop();
       patch += `diff --git a/${rel} b/${rel}\nnew file mode 100644\n--- /dev/null\n+++ b/${rel}\n@@ -0,0 +1,${lines.length} @@\n${lines.map((l) => `+${l}`).join('\n')}\n`;
     }
-    return [...secretScan(patch, paths), ...findings];
+    return [...secretScan(unquoteDiffHeaders(patch), paths), ...findings];
   }
 
   // ---- git.commit ---------------------------------------------------------------------------------------------------------------

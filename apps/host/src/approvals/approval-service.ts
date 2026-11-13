@@ -206,8 +206,14 @@ export class ApprovalService {
     if (!e || (e.outcome !== 'asked' && e.outcome !== 'held')) return;
     const info = this.d.session(sessionId);
     if (!info) return;
-    const j = this.judge(tool, input, info.cwd);
-    this.#record({ ...e, tool, summary: summarizeTool(tool, input), level: j.level, ruleId: j.ruleId, reason: j.reason, outcome: j.level === 'serious' ? 'held' : 'asked' });
+    const shipHeld = this.#shipHold(sessionId, tool, input);
+    const j = shipHeld !== null ? { level: 'serious' as const, ruleId: SHIP_HOLD_RULE, reason: shipHeld } : this.judge(tool, input, info.cwd);
+    const next: ApprovalEntry = {
+      ...e, tool, summary: summarizeTool(tool, input), level: j.level, ruleId: j.ruleId, reason: j.reason, outcome: j.level === 'serious' ? 'held' : 'asked',
+    };
+    if (shipHeld !== null) next.shipHold = true; else delete next.shipHold;
+    this.#record(next);
+    if (j.level !== 'safe') this.#dropTimer(id); // the countdown belonged to the previous command
   }
 
   /** IDX-916: the kinds a request did in Bypass without a card (for its chat line), or undefined. */
@@ -303,12 +309,13 @@ export class ApprovalService {
     // IDX-1183 (R3-04): nothing is answered for the person unless they chose it. "If I don't answer" is the only rule here and it does what it
     // says: Never = never, N s = after N s, whether or not anyone is looking. (Was: a safe request in a chat nobody had in focus, the Inbox
     // included, was allowed at once, whatever this setting said.)
-    if (timeoutSec === APPROVALS.timeout.never || j.level === 'serious') return {};
+    if (timeoutSec === APPROVALS.timeout.never || j.level === 'serious') { this.#dropTimer(permission.id); return {}; }
     if (j.level === 'safe') {
       this.#timer(permission.id, timeoutSec * APPROVALS.secondMs, () => this.#fire(sessionId, permission.id, timeoutSec));
       return { autoAllowAt: this.d.now() + timeoutSec * APPROVALS.secondMs };
     }
     if (s.approvalCautionWhenAway ?? APPROVALS.cautionWhenAway) this.#timer(permission.id, timeoutSec * APPROVALS.secondMs, () => this.#cautionDue(sessionId, permission.id, timeoutSec));
+    else this.#dropTimer(permission.id); // a safe countdown must not allow this cautious command
     return {};
   }
 
@@ -360,9 +367,13 @@ export class ApprovalService {
     return { projectId, key, label: heldKeyLabel(key) };
   }
 
+  #dropTimer(id: string): void {
+    const t = this.#timers.get(id);
+    if (t !== undefined) { this.#t.clear(t); this.#timers.delete(id); }
+  }
+
   #timer(id: string, ms: number, fn: () => void): void {
-    const old = this.#timers.get(id);
-    if (old !== undefined) this.#t.clear(old);
+    this.#dropTimer(id);
     this.#timers.set(id, this.#t.set(fn, ms));
   }
 

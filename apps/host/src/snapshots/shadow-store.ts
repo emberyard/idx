@@ -183,7 +183,14 @@ export class ShadowStore {
 
   /** The project's snapshots, oldest first (empty when it has none). */
   entries(projectId: string): SnapEntry[] {
-    return readJsonl<SnapEntry>(join(this.gitDir(projectId), 'idx', 'snapshots.jsonl')).filter((e) => typeof e.id === 'string' && typeof e.tree === 'string');
+    const file = join(this.gitDir(projectId), 'idx', 'snapshots.jsonl');
+    const rows = readJsonl<SnapEntry>(file);
+    const out: SnapEntry[] = [];
+    for (const e of rows) {
+      if (!e || typeof e !== 'object' || typeof e.id !== 'string' || typeof e.tree !== 'string') throw new Error(`corrupt snapshot record ${file}`);
+      out.push(e);
+    }
+    return out;
   }
 
   entry(projectId: string, id: string): SnapEntry | undefined {
@@ -208,9 +215,12 @@ export class ShadowStore {
   turn(projectId: string, sessionId: string, messageId: string): { turn?: TurnRecord; end?: TurnEndRecord; restore?: RestoreRecord } {
     const out: { turn?: TurnRecord; end?: TurnEndRecord; restore?: RestoreRecord } = {};
     for (const l of readJsonl<TurnLine>(join(this.gitDir(projectId), 'idx', 'turns.jsonl'))) {
-      if (l.sessionId !== sessionId || l.messageId !== messageId) continue;
-      if (l.kind === 'turn') out.turn = l;
-      else if (l.kind === 'end') out.end = l;
+      if (!l || l.sessionId !== sessionId || l.messageId !== messageId) continue;
+      if (l.kind === 'turn') {
+        // A later retry with no start must not hide an earlier start that can still restore this turn.
+        const valid = (t: TurnRecord): boolean => t.startValid === true && typeof t.start === 'string' && t.start.length > 0;
+        if (!out.turn || valid(l) || !valid(out.turn)) out.turn = l;
+      } else if (l.kind === 'end') out.end = l;
       else if (l.kind === 'restore') out.restore = l;
     }
     return out;
@@ -461,12 +471,21 @@ export class ShadowStore {
 
 function readJsonl<T>(file: string): T[] {
   let text: string;
-  try { text = readFileSync(file, 'utf8'); } catch { return []; }
-  const out: T[] = [];
-  for (const line of text.split('\n')) {
-    if (!line) continue;
-    try { out.push(JSON.parse(line) as T); } catch { /* a torn last line after a crash */ }
+  try { text = readFileSync(file, 'utf8'); } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    throw new Error(`corrupt snapshot record ${file}`);
   }
+  const lines = text.split('\n');
+  const out: T[] = [];
+  const bad: number[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    if (!line) continue;
+    try { out.push(JSON.parse(line) as T); } catch { bad.push(i); }
+  }
+  // A crash tears only the last appended line. Any earlier bad line, or a file with no intact line, is corrupt.
+  const tornTailOnly = bad.length === 1 && bad[0] === lines.length - 1 && out.length > 0;
+  if (bad.length > 0 && !tornTailOnly) throw new Error(`corrupt snapshot record ${file}`);
   return out;
 }
 

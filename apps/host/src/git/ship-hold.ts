@@ -35,24 +35,35 @@ export function commandOf(input: unknown): string | null {
   return null;
 }
 
-/** Which held write the command contains (`git push`, `gh pr create`, ...), or null. */
+/** A held write inside one already-split word list, or null. */
+function heldIn(words: readonly string[]): string | null {
+  for (let i = 0; i < words.length; i += 1) {
+    const name = base(words[i]!);
+    if (name === 'git') {
+      const sub = nextCommand(words, i, GIT_VALUE_OPTS);
+      if (sub !== null && REVIEW.shipHold.git.includes(sub.word)) return `git ${sub.word}`;
+    } else if (name === 'gh') {
+      const group = nextCommand(words, i, GH_VALUE_OPTS);
+      if (group !== null && group.word === 'pr') {
+        const verb = nextCommand(words, group.index, GH_VALUE_OPTS);
+        if (verb !== null && REVIEW.shipHold.gh.includes(`pr ${verb.word}`)) return `gh pr ${verb.word}`;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Which held write the command contains (`git push`, `gh pr create`, ...), or null.
+ * Quoted text is also split (`bash -c "git push"`), but a path that already arrived as one word
+ * (`git -C '/tmp/my project' push`) is read whole first so the space cannot hide the sub-command.
+ */
 export function shipHeldWrite(command: string): string | null {
   const { segments } = splitCommand(command);
   for (const seg of segments) {
-    const words = seg.words.flatMap((w) => w.split(WORD_SPLIT)).filter((w) => w !== '');
-    for (let i = 0; i < words.length; i += 1) {
-      const name = base(words[i]!);
-      if (name === 'git') {
-        const sub = nextCommand(words, i, GIT_VALUE_OPTS);
-        if (sub !== null && REVIEW.shipHold.git.includes(sub.word)) return `git ${sub.word}`;
-      } else if (name === 'gh') {
-        const group = nextCommand(words, i, GH_VALUE_OPTS);
-        if (group !== null && group.word === 'pr') {
-          const verb = nextCommand(words, group.index, GH_VALUE_OPTS);
-          if (verb !== null && REVIEW.shipHold.gh.includes(`pr ${verb.word}`)) return `gh pr ${verb.word}`;
-        }
-      }
-    }
+    const split = seg.words.flatMap((w) => w.split(WORD_SPLIT)).filter((w) => w !== '');
+    const hit = heldIn(seg.words) ?? heldIn(split);
+    if (hit !== null) return hit;
   }
   return null;
 }

@@ -1,0 +1,11 @@
+{
+  "headline": "Host tests cover torn files, duplicate events, and permission failures on the risky paths.",
+  "behind": [
+    "A finished background job stays finished if the same id is recorded again.",
+    "Closing the terminal before a restart note is typed puts Continue back.",
+    "A safe approval countdown cannot allow a later, riskier command.",
+    "A duplicate Bypass notice is sent once, and a torn mail payload is ignored.",
+    "A git diff that quotes a path with a space or a non-ASCII name still finds a secret in that file.",
+    "A torn database marker, a short backup, a corrupt snapshot log, and an unreadable host lock are not treated as a clean start."
+  ]
+}

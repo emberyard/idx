@@ -73,8 +73,9 @@ export class BypassNotifier {
     this.#t = d.timers ?? { set: (fn, ms) => setTimeout(fn, ms), clear: (t) => clearTimeout(t as ReturnType<typeof setTimeout>) };
   }
 
-  /** A request ran in Bypass with something risky in it. */
+  /** A request ran in Bypass with something risky in it. The same id twice is one notice (a duplicate callback must not email twice). */
   add(r: BypassRan): void {
+    if (this.#log.some((e) => e.id === r.id)) return;
     const names = this.d.describe(r.sessionId);
     this.#log.unshift({
       id: r.id, ts: r.ts, sessionId: r.sessionId, project: names?.project ?? '', chat: names?.chat ?? '', tool: r.tool, command: cut(r.command),

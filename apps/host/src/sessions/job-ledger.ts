@@ -33,11 +33,13 @@ const toJob = (r: Row): LedgerJob => ({
 export class JobLedger {
   constructor(private readonly db: Db) {}
 
+  /** Insert, or refresh the process columns while the row is still running. A finished row keeps the process that actually ran. */
   record(j: Omit<LedgerJob, 'status' | 'endedAt' | 'endReason' | 'lastOutput'>): void {
     this.db.prepare(
       `INSERT INTO background_jobs (id, session_id, message_id, pid, command, cwd, log_path, started_at, proc_started_at, pgid, status)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'running')
-       ON CONFLICT(id) DO UPDATE SET pid = excluded.pid, command = excluded.command, cwd = excluded.cwd, log_path = excluded.log_path, proc_started_at = excluded.proc_started_at, pgid = excluded.pgid`,
+       ON CONFLICT(id) DO UPDATE SET pid = excluded.pid, command = excluded.command, cwd = excluded.cwd, log_path = excluded.log_path, proc_started_at = excluded.proc_started_at, pgid = excluded.pgid
+       WHERE background_jobs.status = 'running'`,
     ).run(j.id, j.sessionId, j.messageId, j.pid, j.command, j.cwd, j.logPath, j.startedAt, j.procStartedAt, j.pgid);
   }
 

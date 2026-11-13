@@ -32,6 +32,11 @@ export const readPs = (): Promise<PsRow[]> => new Promise((resolve) => {
 
 const PTY_HELPER = 'spawn-helper';
 
+/** Signal 0. EPERM (and anything other than ESRCH) still counts as alive; only a missing leader is dead. */
+function leaderAlive(pid: number): boolean {
+  try { process.kill(pid, 0); return true; } catch (err) { return (err as NodeJS.ErrnoException).code !== 'ESRCH'; }
+}
+
 /** Does this row still run what IDX started for `c`? (executable path or name; a terminal's spawn-helper too). */
 export function runsRecorded(row: PsRow, c: Pick<TrackedChild, 'file' | 'kind'>): boolean {
   if (c.file && row.command.includes(c.file)) return true;
@@ -123,11 +128,14 @@ export function trackedPtySpawn(inner: SpawnFn, graceMs: number = CHAT_PROCESSES
     if (!Number.isInteger(pid) || pid <= 0) return pty;
     children.add({ pid, kind: 'pty', file: req.file, startedAt: Date.now(), ...(req.env.IDX_TERMINAL_ID ? { terminalId: req.env.IDX_TERMINAL_ID } : {}) });
     let exited = false;
-    pty.onExit(() => {
+    const markExited = (): void => {
       exited = true;
       // The shell is gone; a job it left in its session group goes too only if it still runs as the recorded shell.
       children.remove(pid);
-    });
+    };
+    pty.onExit(() => { markExited(); });
+    // Exit can win before this listener exists (a pty does not replay it). A dead leader must not stay registered.
+    if (!leaderAlive(pid)) markExited();
     const out: PtyLike = {
       get pid() { return pty.pid; },
       write: (d) => pty.write(d),
@@ -135,7 +143,7 @@ export function trackedPtySpawn(inner: SpawnFn, graceMs: number = CHAT_PROCESSES
       onData: (cb) => pty.onData(cb),
       onExit: (cb) => pty.onExit(cb),
       kill: (s) => {
-        pty.kill(s);
+        try { pty.kill(s); } catch { /* already dead: still arm the grace kill below */ }
         const t = setTimeout(() => {
           if (exited) return;
           try { process.kill(-pid, 'SIGKILL'); } catch { try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } }

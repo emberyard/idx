@@ -198,7 +198,15 @@ export class RestartService {
 
   terminalEnded(sessionId: string, terminalId: string): void {
     this.claudeUp.delete(terminalId);
-    this.armed.get(sessionId)?.cancel();
+    const armed = this.armed.get(sessionId);
+    if (!armed) return;
+    const mark = armed.mark;
+    armed.cancel();
+    // Nothing was typed (the ready-cap would have put the mark back; cancel drops that timer).
+    this.p.store.setRestartInterrupt(sessionId, mark);
+    const back = this.p.store.getSession(sessionId);
+    if (back) this.p.emitSession(back);
+    this.p.log(`session ${sessionId}: the terminal ended before the restart note was typed; Continue is available again`);
   }
 
   private async type(terminalId: string, why: 'continue' | 'auto'): Promise<void> {

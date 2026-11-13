@@ -38,6 +38,37 @@ export function parseBackupName(name: string): { createdAt: number; reason: Back
   return { createdAt: parseStamp(m[1]!), reason, schema: Number(m[3]) };
 }
 
+/**
+ * A copy whose header and length describe a whole database file. A header-only or short file is not usable:
+ * restoring it would replace the live database. This does not open SQLite. A short file can stall that open,
+ * and listing backups must stay a file-system read.
+ */
+function sqliteCopyUsable(file: string): boolean {
+  if (!hasSqliteHeader(file)) return false;
+  // Page size is a power of two from 512 to 65536. A stored 1 means the largest page. The field starts after the magic.
+  const pageMin = 2 ** 9;
+  const pageMax = 2 ** (2 ** 4);
+  const at = DB_SAFETY.sqliteHeader.length;
+  let size = 0;
+  let page = 0;
+  let fd: number | undefined;
+  try {
+    size = statSync(file).size;
+    fd = openSync(file, 'r');
+    const buf = Buffer.alloc(2);
+    if (readSync(fd, buf, 0, buf.length, at) !== buf.length) return false;
+    const raw = buf.readUInt16BE(0);
+    page = raw === 1 ? pageMax : raw;
+  } catch {
+    return false;
+  } finally {
+    if (fd !== undefined) try { closeSync(fd); } catch { /* ignore */ }
+  }
+  // A torn copy is shorter than one page, or not a whole number of pages.
+  if (page < pageMin || page > pageMax || (page & (page - 1)) !== 0) return false;
+  return size >= page && size % page === 0;
+}
+
 /** True when the first bytes are the SQLite header (a cheap "is this even a database" test). */
 export function hasSqliteHeader(file: string): boolean {
   let fd: number | undefined;
@@ -64,7 +95,7 @@ export function listBackups(dataDir: string): BackupInfo[] {
     if (!p) continue;
     let bytes = 0;
     try { bytes = statSync(join(dir, name)).size; } catch { continue; }
-    out.push({ name, bytes, createdAt: p.createdAt, reason: p.reason, schema: p.schema, usable: bytes > 0 && hasSqliteHeader(join(dir, name)) });
+    out.push({ name, bytes, createdAt: p.createdAt, reason: p.reason, schema: p.schema, usable: bytes > 0 && sqliteCopyUsable(join(dir, name)) });
   }
   return out.sort((a, b) => b.createdAt - a.createdAt || (a.name < b.name ? 1 : -1));
 }
@@ -212,7 +243,7 @@ export function restoreBackup(dataDir: string, name: string, now: number, maxSch
   if (maxSchema !== undefined && parsed.schema > maxSchema) throw new Error('That backup is from a newer version of this app.');
   const src = join(backupsDir(dataDir), name);
   if (!existsSync(src)) throw new Error('That backup is no longer in the backups folder.');
-  if (!hasSqliteHeader(src)) throw new Error('That backup is not a readable database.');
+  if (!sqliteCopyUsable(src)) throw new Error('That backup is not a readable database.');
   backupBeforeRestore(dataDir, now);
   const db = dbFile(dataDir);
   const staged = `${db}.restoring`;
@@ -272,11 +303,15 @@ function clampDays(v: number): number {
   return Math.min(a.max, Math.max(a.min, Math.round(v)));
 }
 
-/** Choices that must be readable before idx.db opens. Missing keys use the defaults. */
+/** Choices that must be readable before idx.db opens. Missing keys use the defaults. A torn file does not. */
 export function readBackupPrefs(dataDir: string): { keep: number; shortenDays: number } {
-  const j = readJson<BackupPrefs>(control(dataDir, DB_SAFETY.files.backupSettings)) ?? {};
-  const keep = typeof j.keep === 'number' && Number.isInteger(j.keep) ? clampKeep(j.keep) : DB_SAFETY.keep.default;
-  const shortenDays = typeof j.shortenDays === 'number' && Number.isInteger(j.shortenDays) ? clampDays(j.shortenDays) : DB_SAFETY.retention.ageDays.default;
+  const file = control(dataDir, DB_SAFETY.files.backupSettings);
+  const j = readJson<BackupPrefs>(file);
+  // Crash mid-write leaves a torn file. Treating it as "missing" would prune down to the default and delete backups.
+  if (j === null && existsSync(file)) return { keep: DB_SAFETY.keep.max, shortenDays: DB_SAFETY.retention.ageDays.max };
+  const prefs = j ?? {};
+  const keep = typeof prefs.keep === 'number' && Number.isInteger(prefs.keep) ? clampKeep(prefs.keep) : DB_SAFETY.keep.default;
+  const shortenDays = typeof prefs.shortenDays === 'number' && Number.isInteger(prefs.shortenDays) ? clampDays(prefs.shortenDays) : DB_SAFETY.retention.ageDays.default;
   return { keep, shortenDays };
 }
 

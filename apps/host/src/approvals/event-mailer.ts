@@ -54,13 +54,16 @@ export class EventMailer {
     this.#t = d.timers ?? { set: (fn, ms) => setTimeout(fn, ms), clear: (t) => clearTimeout(t as ReturnType<typeof setTimeout>) };
   }
 
-  /** Every host broadcast passes here. */
+  /** Every host broadcast passes here. A torn payload (no chat id, no event object) is ignored: it must not email or throw. */
   observe(event: string, payload: unknown): void {
     try {
-      if (event !== 'session.event') return;
-      const p = payload as { sessionId: string; event: { type: string; status?: string; message?: { id: string; parts: ReadonlyArray<{ type: string; kind?: string; limitStatus?: string; resetsAt?: number }> } } };
-      if (p.event.type === 'status' && p.event.status) this.#onStatus(p.sessionId, p.event.status);
-      else if (p.event.type === 'message' && p.event.message) this.#onMessage(p.sessionId, p.event.message);
+      if (event !== 'session.event' || typeof payload !== 'object' || payload === null) return;
+      const p = payload as { sessionId?: unknown; event?: unknown };
+      const ev = p.event;
+      if (typeof p.sessionId !== 'string' || p.sessionId === '' || typeof ev !== 'object' || ev === null) return;
+      const e = ev as { type?: unknown; status?: unknown; message?: { id: string; parts: ReadonlyArray<{ type: string; kind?: string; limitStatus?: string; resetsAt?: number }> } };
+      if (e.type === 'status' && typeof e.status === 'string') this.#onStatus(p.sessionId, e.status);
+      else if (e.type === 'message' && typeof e.message === 'object' && e.message !== null) this.#onMessage(p.sessionId, e.message);
     } catch (err) { this.d.log(`event email failed: ${String(err)}`); }
   }
 
@@ -114,7 +117,8 @@ export class EventMailer {
   }
 
   #onMessage(sessionId: string, m: { id: string; parts: ReadonlyArray<{ type: string; kind?: string; limitStatus?: string; resetsAt?: number }> }): void {
-    const hit = m.parts.find((p) => p.type === 'notice' && p.kind === 'limit' && p.limitStatus === 'rejected');
+    if (!Array.isArray(m.parts)) return;
+    const hit = m.parts.find((p) => typeof p === 'object' && p !== null && p.type === 'notice' && p.kind === 'limit' && p.limitStatus === 'rejected');
     if (!hit || !this.#on('emailUsageLimit') || this.d.focused()) return;
     const now = this.d.now();
     const account = this.d.accountOf(sessionId) ?? 'Your account';

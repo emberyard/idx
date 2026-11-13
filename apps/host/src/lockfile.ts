@@ -5,10 +5,10 @@ import { HostLock } from '@idx/protocol/schemas';
 export class HostAlreadyRunningError extends Error {
   /** The lock on disk, or null when this process has reserved the data dir but not written host.json yet. */
   readonly lock: HostLock | null;
-  constructor(lock: HostLock | null) {
-    super(lock
+  constructor(lock: HostLock | null, detail?: string) {
+    super(detail ?? (lock
       ? `${PRODUCT_NAME} host already running (pid ${lock.pid}, port ${lock.port})`
-      : `${PRODUCT_NAME} host already starting in this process`);
+      : `${PRODUCT_NAME} host already starting in this process`));
     this.name = 'HostAlreadyRunningError';
     this.lock = lock;
   }
@@ -21,11 +21,20 @@ export class HostAlreadyRunningError extends Error {
 const held = new Map<string, string | null>();
 
 export function readLock(file: string): HostLock | null {
+  let text: string;
   try {
-    const parsed = HostLock.safeParse(JSON.parse(readFileSync(file, 'utf8')));
+    text = readFileSync(file, 'utf8');
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    // Unreadable is not "no lock": replacing it could take over a live host whose lock we failed to read.
+    if (code === 'EACCES' || code === 'EPERM') throw new HostAlreadyRunningError(null, `${PRODUCT_NAME} host lock file cannot be read (${code})`);
+    return null;
+  }
+  try {
+    const parsed = HostLock.safeParse(JSON.parse(text));
     return parsed.success ? parsed.data : null;
   } catch {
-    return null;
+    return null; // torn or corrupt JSON
   }
 }
 
@@ -67,5 +76,8 @@ export function writeLock(file: string, lock: HostLock, alive: (pid: number) => 
 export function releaseLock(file: string): void {
   const token = held.get(file);
   held.delete(file);
-  if (token && readLock(file)?.token === token) rmSync(file, { force: true });
+  if (!token) return;
+  try {
+    if (readLock(file)?.token === token) rmSync(file, { force: true });
+  } catch { /* unreadable: do not delete a lock we cannot identify */ }
 }
