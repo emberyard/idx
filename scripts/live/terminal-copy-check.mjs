@@ -166,7 +166,7 @@ try {
   check('flood: the page keeps painting while it copies (longest frame gap under 250 ms)', gap < 250, { gap });
   await W.shot(join(OUT, 'flood.png'));
 
-  // 5. Copy session as Markdown, from the CLI's own transcript (fake claude in the chat column as a terminal)
+  // 5. Copy chat as Markdown, from the CLI's own transcript (fake claude in the chat column as a terminal)
   await W.eval(`window.__idxTest.setState({ rightPanel: { open: false, tab: 'files' } })`);
   await act(W, `a.newTerminalChat().then(() => a.startClaudeTerminal())`); // IDX-423: the first call opens the Start card; the second is Start
   const chatTerm = await until('chat terminal', () => W.eval(`document.querySelector('[data-testid=chat-terminal]')?.getAttribute('data-terminal-id') ?? null`), 30000);
@@ -189,21 +189,21 @@ try {
     await until(`clipboard (${labels.join(' > ')})`, async () => (await clip()).length >= 1, 10000).catch(() => null);
     return ok ? await lastClip() : null;
   };
-  // ticket 632: Copy session as Markdown sits under the chat menu's Copy ▸ group.
-  let md = await sessionMd('More', 'Copy', 'Copy session as Markdown', 'Whole session');
-  check('Terminal view: Copy session as Markdown ▸ Whole session = the conversation from the CLI transcript', /^# .+\n\n## You\n\nfirst question\n\n## Claude\n\nreply to: first question\n$/.test(md ?? ''), md);
+  // ticket 632: Copy chat as Markdown sits under the chat menu's Copy ▸ group.
+  let md = await sessionMd('More', 'Copy', 'Copy chat as Markdown', 'Whole chat');
+  check('Terminal view: Copy chat as Markdown ▸ Whole chat = the conversation from the CLI transcript', /^# .+\n\n## You\n\nfirst question\n\n## Claude\n\nreply to: first question\n$/.test(md ?? ''), md);
   await say('second question', 'reply to: second question');
-  md = await sessionMd('More', 'Copy', 'Copy session as Markdown', 'Last answer');
+  md = await sessionMd('More', 'Copy', 'Copy chat as Markdown', 'Last answer');
   check('Last answer == the answer that has just landed (the CLI transcript is read at that moment)', md === 'reply to: second question', md);
-  md = await sessionMd('More', 'Copy', 'Copy session as Markdown', 'Last turn');
+  md = await sessionMd('More', 'Copy', 'Copy chat as Markdown', 'Last turn');
   check('Last turn = the second prompt and its answer only', /## You\n\nsecond question\n\n## Claude\n\nreply to: second question\n$/.test(md ?? '') && !md.includes('first question'), md);
-  md = await sessionMd('More', 'Copy', 'Copy session as Markdown', 'Last 3 turns');
+  md = await sessionMd('More', 'Copy', 'Copy chat as Markdown', 'Last 3 turns');
   check('Last 3 turns holds both turns', (md ?? '').includes('first question') && (md ?? '').includes('second question'), md);
   await W.eval(`window.__clip.length = 0`);
   await key(W, 'o', 'KeyO', 79, META | ALT);
   await until('clipboard (⌥⌘O)', async () => (await clip()).length >= 1, 10000).catch(() => null);
   check('⌥⌘O copies the whole session as Markdown', /first question[\s\S]*second question/.test((await lastClip()) ?? ''), await lastClip());
-  check('the session toast says what was copied', (await toasts()).some((t) => /Copied session as Markdown/.test(t)));
+  check('the toast says what was copied', (await toasts()).some((t) => /Copied chat as Markdown/.test(t)));
   await W.eval(`document.querySelector('button[aria-label="More chat actions"]').click()`);
   await until('chat menu again', () => W.eval(`!!document.querySelector('[role=menu]')`), 5000);
   await W.eval(`[...document.querySelectorAll('[role=menuitem]')].find((m) => m.textContent.trim() === 'More')?.click()`);

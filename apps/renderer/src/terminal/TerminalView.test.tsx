@@ -79,7 +79,7 @@ describe('TerminalView start-over note (ticket 375)', () => {
     await screen.findByTestId('terminal-view')
     expect(screen.queryByTestId('terminal-start-over')).toBeNull()
     await act(async () => { fire() })
-    expect(screen.getByTestId('terminal-start-over').textContent).toMatch(/saved session is empty/)
+    expect(screen.getByTestId('terminal-start-over').textContent).toMatch(/saved chat is empty/)
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Start this chat over' })) })
     expect(startOver).toHaveBeenCalledTimes(1)
     expect(rerun).toHaveBeenCalledWith('t1', true)

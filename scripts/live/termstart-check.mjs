@@ -84,9 +84,9 @@ try {
   const rows = await until('cli menu rows', () => M.eval(`(() => { const rows = [...document.querySelectorAll('[role=menu] [role^=menuitem]')].map((e) => { const desc = e.getAttribute('aria-describedby'); const extra = desc ? (document.getElementById(desc)?.textContent || '') : (e.getAttribute('title') || ''); return { t: ((e.textContent || '') + ' ' + extra).replace(/\\s+/g, ' ').trim(), dis: e.getAttribute('aria-disabled') }; }); return rows.some((r) => r.t.startsWith('Gemini')) ? rows : null; })()`), 8000);
   const row = (n) => rows.find((r) => r.t.startsWith(n));
   const gem = row('Gemini');
-  const chatViewOnly = gem?.dis === 'true' && /Chat view only/.test(gem.t) && /names its own session/.test(gem.t);
+  const chatViewOnly = gem?.dis === 'true' && /Chat view only/.test(gem.t) && /names its own chat/.test(gem.t);
   const notInstalled = /Not installed/.test(gem?.t ?? '') && gem?.dis !== 'false';
-  check('CLI menu lists Grok and Cursor as pickable, Gemini as "Chat view only" with its reason', row('Grok')?.dis == null && row('Cursor')?.dis == null && (chatViewOnly || notInstalled) && /names its own session/.test(card), { gem, grok: row('Grok'), cursor: row('Cursor') });
+  check('CLI menu lists Grok and Cursor as pickable, Gemini as "Chat view only" with its reason', row('Grok')?.dis == null && row('Cursor')?.dis == null && (chatViewOnly || notInstalled) && /names its own chat/.test(card), { gem, grok: row('Grok'), cursor: row('Cursor') });
   check('the Start card says once that the CLI asks to trust the folder and IDX does not answer', /asks to trust the folder/.test(card) && /does not answer/.test(card), card);
   await shot('start-card-menu.png');
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Stopped-chat answer check (ticket 371): live, hidden, scratch. Run after `pnpm build`:  pnpm live:stopped [outDir]
 // Fake `claude` (fake-claude-gaps.mjs `!ask` / `!approve`) asks a real question / permission over the CLI control protocol. We SIGKILL its
-// process (the request dies with it), then drive the real UI: the card says "Session stopped" BEFORE any click, keeps the choice (also
+// process (the request dies with it), then drive the real UI: the card says "Chat stopped" BEFORE any click, keeps the choice (also
 // across a relaunch), "Resume and send answer" restarts the chat and delivers the answer as the next message with the question quoted, an
 // approval does the same with Resume and allow / deny, the Needs you rail says "Stopped · question waiting", the Quick chats count agrees
 // with it, and nothing resumes by itself.
@@ -108,7 +108,7 @@ try {
   await openQuick(quick.id);
   await until('card says stopped before any click', async () => ((await btn('Resume and send answer'))?.disabled ? 'resume' : null), 15000).catch(async (e) => { throw new Error(`${e.message}; liveIds ${JSON.stringify(await host.call('session.liveIds', {}))}; status ${await status(ask.id)}; card ${await q('[data-permission-card]')}; starts ${JSON.stringify(clog().filter((e) => e.event === 'start').map((e) => e.mode))}; lastErr ${JSON.stringify((await host.call('session.list', { projectId: quick.id }))[0])?.slice(0, 600)}; main ${JSON.stringify((await run.main.eval('1')))}`); });
   const note = await q('[data-stopped-note]');
-  check('371: the card says it is stopped by "Resume and send answer", with no second Session stopped line', (await btn('Resume and send answer'))?.disabled === true && (note === null || !/Session stopped/.test(note)), note);
+  check('371: the card says it is stopped by "Resume and send answer", with no second Chat stopped line', (await btn('Resume and send answer'))?.disabled === true && (note === null || (note.match(/Chat stopped/g) ?? []).length < 2), note);
   const resumeBtn = await btn('Resume and send answer');
   check('371: the Submit button is now "Resume and send answer" (disabled until you choose)', !!resumeBtn && resumeBtn.disabled, resumeBtn);
   await M.eval(`document.querySelector('[data-permission-card] [data-option="Disable it"] input')?.click()`);

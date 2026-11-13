@@ -2111,9 +2111,9 @@ export const STOPPED_ASK = {
   /** Longest quoted text of the request inside the message. */
   quoteMaxChars: 400,
   copy: {
-    title: 'Session stopped',
+    title: 'Chat stopped',
     note: 'Your answer is kept. Resume restarts the chat and sends it as your next message, with this request quoted.',
-    noteShort: 'Session stopped. Your answer is kept.',
+    noteShort: 'Your answer is kept.',
     sendAnswer: 'Resume and send answer',
     sendAnswers: 'Resume and send answers',
     allow: 'Resume and allow',
@@ -2365,7 +2365,7 @@ export const CHAT_ACTIONS = {
   openColumn: { label: 'Open in new column', on: ['sidebar'] },
   copyAnswer: { label: 'Copy last answer', shortcut: 'answer.copy', on: ['header', 'palette', 'menubar'] },
   copyTranscript: { label: 'Copy transcript', shortcut: 'session.copyTranscript', on: ['header', 'palette', 'menubar'] },
-  copyMarkdown: { label: 'Copy session as Markdown', shortcut: 'session.copyMarkdown', on: ['header', 'palette', 'menubar'] },
+  copyMarkdown: { label: 'Copy chat as Markdown', shortcut: 'session.copyMarkdown', on: ['header', 'palette', 'menubar'] },
   runShell: { label: 'Run last shell command', shortcut: 'shell.runLast', on: ['header', 'palette', 'menubar'] },
   /** ticket 514: Watch alerts for one chat: snooze them, or say what to expect of the chat (time or cost) so Over can be judged. */
   snooze: { label: 'Snooze Watch alerts', on: ['header', 'sidebar'] },
@@ -2431,7 +2431,7 @@ export const CHAT_MENU = {
 export type ChatMenuCommand = Extract<(typeof CHAT_ACTIONS)[ChatActionId], { command: string }>['command'];
 /** The row of an action, typed. */
 export const chatAction = (id: ChatActionId): ChatActionRow => CHAT_ACTIONS[id];
-/** A label as the native menu spells it: Title Case, small words kept lower ("Copy Session as Markdown"). */
+/** A label as the native menu spells it: Title Case, small words kept lower ("Copy Chat as Markdown"). */
 export const menuBarLabel = (label: string): string =>
   label.split(' ').map((w, i) => (i > 0 && ['as', 'to', 'of', 'in', 'a', 'the', 'and', 'or'].includes(w) ? w : w.charAt(0).toUpperCase() + w.slice(1))).join(' ');
 
@@ -2963,7 +2963,7 @@ export const MODEL_MENU = {
     /** The last row, naming the effort the chat is on. */
     effort: (level: string) => `Effort: ${level}`,
     /** IDX-1191 change 18: the menu header, and the effort row's own word (the value sits beside it). */
-    sessionCaption: 'Model · this session',
+    sessionCaption: 'Model · this chat',
     effortRow: 'Effort',
   },
   setting: {
@@ -4969,13 +4969,13 @@ export const SESSION_COPY = {
   toolsPrefKey: 'idx.sessionCopy.tools',
   copy: {
     menuLabel: CHAT_ACTIONS.copyMarkdown.label,
-    paletteLabel: 'Copy session as Markdown',
-    whole: 'Whole session',
+    paletteLabel: 'Copy chat as Markdown',
+    whole: 'Whole chat',
     lastAnswer: 'Last answer',
     lastTurns: (n: number): string => (n === 1 ? 'Last turn' : `Last ${n} turns`),
     tools: 'Include tool work',
     toolsHint: 'Commands run, files edited and their results (long outputs are cut)',
-    toolsOff: 'Conversation only',
+    toolsOff: 'Chat only',
     agyNone: "Antigravity keeps its history encrypted: IDX can't read it. Use Copy terminal output.",
     nothing: 'Nothing to copy yet',
     cut: (n: number): string => `… (${n.toLocaleString('en-US')} more characters)`,
@@ -8326,7 +8326,7 @@ export const CHAT_STOP = {
       'waiting for you': 'It is waiting for your answer. Stopping drops that question; the chat is kept.',
       'background task running': 'It has a background task running. Stopping ends the task; the chat is kept.',
       'phone access on': 'Phone access is on for it. Stopping turns that off; the chat is kept.',
-      'in a terminal': 'It is open in a terminal. Stopping ends that session; the chat is kept.',
+      'in a terminal': 'It is open in a terminal. Stopping ends the terminal; the chat is kept.',
       starting: 'It is just starting. Stopping ends the start; the chat is kept.',
     } as Readonly<Record<string, string>>)[reason] ?? 'It is busy. Stopping ends what it is doing; the chat is kept.',
     confirmStop: 'Stop chat',
@@ -9764,9 +9764,9 @@ export const TERMINAL_START_CLIS: Record<AgentChoice, boolean> = { claude: true,
  */
 export const GEMINI_TERMINAL_START = {
   tag: 'Chat view only',
-  reason: 'Gemini names its own session, so a chat started in its terminal could not be reopened. Chat with Gemini here, then use Chat | Terminal after the first reply.',
+  reason: 'Gemini names its own chat, so a chat started in its terminal could not be reopened. Chat with Gemini here, then use Chat | Terminal after the first reply.',
   /** The one line on the Start card. */
-  card: 'Gemini is chat view only: it names its own session. Open it in a terminal after its first reply.',
+  card: 'Gemini is chat view only: it names its own chat. Open it in a terminal after its first reply.',
 } as const;
 
 /**
@@ -10551,7 +10551,7 @@ export const ACCOUNTS = {
       looksOther: (kind: 'Claude Code' | 'Gemini') => `It does not look like a ${kind} folder yet. You can still use it; nothing in it is changed.`,
       free: 'No other account uses it.',
       notDefault: 'It is not your default setup.',
-      inUse: 'A session may be using this folder right now. Close it first, or use the folder anyway.',
+      inUse: 'Something else may be using this folder right now. Close it first, or use the folder anyway.',
       adopted: 'Used as it is: never moved, never deleted, nothing added except what the CLI writes itself.',
       pick: 'Choose folder…',
       pickTitle: 'Choose a Claude Code or Gemini folder you already use',
@@ -10582,7 +10582,7 @@ export const ACCOUNTS = {
       missing: 'The folder is not on disk. Signing in again recreates it.',
       note: "The password-like part is kept in the Mac's secure storage, tied to this folder.",
       madeBy: { 'idx-made': 'Made by IDX', adopted: 'Your own folder, used as it is' } as Record<'idx-made' | 'adopted', string>,
-      inUse: 'A session may be using this folder right now.',
+      inUse: 'Something else may be using this folder right now.',
       sameIdentity: (other: string) => `This is the same sign-in as ${other}. Both count the same usage.`,
       sameAsDefault: (other: string) => `${other} is already signed in as this account. Adding it again keeps a second copy of the sign-in.`,
       removeTitle: (name: string) => `Remove ${name} from IDX?`,
@@ -10600,7 +10600,7 @@ export const ACCOUNTS = {
       deleteConfirm: 'Delete files',
       deleted: 'Folder deleted',
       dismiss: 'Forget this entry',
-      refusedInUse: 'A session may be using this folder. Close it first.',
+      refusedInUse: 'Something else may be using this folder. Close it first.',
       refusedAdopted: 'This was your own folder. Tick the box to say you made it yourself.',
       refusedName: 'The name does not match.',
       refusedUnsafe: 'This folder cannot be deleted from here.',
@@ -11089,7 +11089,7 @@ export const USAGE_ACTIVITY = {
     title: 'Activity',
     lead: 'Where the time and tokens went, from the chats you ran in the app. Work done in a terminal or another app is not counted here.',
     scope: 'App chats only',
-    scopeWithImports: 'App chats and imported sessions',
+    scopeWithImports: 'App chats and imported chats',
     scopeTip: 'Counts only turns recorded by IDX chats. Use of the same CLIs outside IDX is not in these numbers.',
     viewsLabel: 'View',
     rangeLabel: 'Period',
@@ -12333,7 +12333,7 @@ export const START_OVER = {
     action: 'Start this chat over',
     menuHint: 'A new conversation for this chat; the CLI has none to continue',
     menuNotEmpty: 'Only for a chat the CLI cannot open',
-    inUse: 'The Claude CLI cannot open this chat: its saved session is empty. Starting it over keeps the title and settings but not earlier history, which the CLI does not have.',
+    inUse: 'The Claude CLI cannot open this chat: its saved chat is empty. Starting it over keeps the title and settings but not earlier history, which the CLI does not have.',
     noConversation: 'The Claude CLI has no saved conversation for this chat. Starting it over keeps the title and settings but not earlier history, which the CLI does not have.',
     working: 'Starting over…',
     toast: 'Started this chat over. Earlier history is not carried; the CLI had none.',
