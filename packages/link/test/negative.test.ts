@@ -160,4 +160,15 @@ describe('qr', () => {
     expect(() => decodePairingQr(oversizedHost)).toThrow(LinkError);
     expect(x25519Public(mac.secretKey)).toEqual(mac.publicKey);
   });
+
+  it('a replaced QR secret stays dead (a new code cancels the old one)', () => {
+    const mac = generateX25519(() => Uint8Array.from({ length: 32 }, (_, i) => i + 1));
+    const first = createPairingQr({ relayHost: 'relay.example', macStaticPub: mac.publicKey, now: NOW, secret: Uint8Array.from({ length: 32 }, () => 7) }).url;
+    const second = createPairingQr({ relayHost: 'relay.example', macStaticPub: mac.publicKey, now: NOW, secret: Uint8Array.from({ length: 32 }, () => 8) }).url;
+    const slot = createQrSlot();
+    slot.accept(first, NOW);
+    slot.accept(second, NOW);
+    expect(() => slot.accept(first, NOW)).toThrowError(/reused/);
+    expect(() => slot.accept(second, NOW)).toThrowError(/reused/);
+  });
 });
