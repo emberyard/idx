@@ -140,7 +140,8 @@ try {
   const tip = await M.eval(`(() => { const b = document.querySelector('[data-history=back]'); b?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true })); b?.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); b?.focus(); return true; })()`);
   await sleep(900);
   const tipText = await M.eval(`[...document.querySelectorAll('[role=tooltip]')].map((t) => t.innerText).join(' | ')`);
-  check('the tooltip names the key (⌘[)', /⌘\[/.test(tipText), tipText || String(tip));
+  const backKey = process.platform === 'darwin' ? '⌘[' : 'Ctrl+[';
+  check(`the tooltip names the key (${backKey})`, tipText.includes(backKey), tipText || String(tip));
   await revealLists();
   const order1 = { alpha: await own([a1.id, a2.id]), beta: await own([b1.id]) };
   check('the sidebar rows kept their order through every step (each project\'s chats)', JSON.stringify(order0) === JSON.stringify(order1), { before: order0, after: order1 });
