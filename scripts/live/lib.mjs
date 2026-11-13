@@ -133,12 +133,15 @@ export async function untilGone(what, fn, ms = 8000, every = 100) {
  * The gap between looks is `every`, never a fixed sleep of the whole window.
  */
 export async function whileLive(what, fn, { minMs = 400, maxMs = 8000, every = 200 } = {}) {
-  const start = Date.now();
-  const end = start + maxMs;
+  const end = Date.now() + maxMs;
+  // The failing look's own time does not count. A slow first miss used to return true
+  // because the clock had already passed minMs, so a stream that never started looked live.
+  let sawTrueAt = null;
   while (Date.now() < end) {
     let ok = false;
     try { ok = !!(await fn()); } catch { ok = false; }
-    if (!ok) return Date.now() - start >= minMs;
+    if (!ok) return sawTrueAt != null && Date.now() - sawTrueAt >= minMs;
+    if (sawTrueAt == null) sawTrueAt = Date.now();
     const left = end - Date.now();
     if (left <= 0) break;
     await sleep(Math.min(every, left));
@@ -169,6 +172,18 @@ export function guardVerdict(guarded) {
   return { answered: true, fail: dialogs.length > 0 || visible.length > 0, quitAsked };
 }
 
+/**
+ * Turn a screen-guard read into the object `guardVerdict` scores.
+ * A failed or shapeless read is null (the guard did not answer). An empty dialog list is a real clean screen.
+ */
+export function screenGuardReport(raw, allow = []) {
+  if (!raw || typeof raw !== 'object') return null;
+  if (!Array.isArray(raw.dialogs) || !Array.isArray(raw.visible)) return null;
+  const allowList = Array.isArray(allow) ? allow : [];
+  const dialogs = raw.dialogs.filter((d) => !allowList.some((a) => String(d?.message ?? '').includes(a)));
+  return { dialogs, visible: raw.visible, allDialogs: raw.dialogs };
+}
+
 export async function hold(what, fn, ms = 1500, every = 100) {
   const end = Date.now() + ms;
   let last = true;
@@ -189,24 +204,57 @@ export async function hold(what, fn, ms = 1500, every = 100) {
 
 const json = async (url) => (await fetch(url, { signal: AbortSignal.timeout(10000) })).json();
 
+/** Parse one JSON-RPC frame. A bad frame is dropped; throwing inside the socket listener killed the run. */
+export function readRpcMessage(data) {
+  try { return JSON.parse(data); } catch { return null; }
+}
+
+/** Reject every in-flight call and drop it. `settle` is the waiter stored by `send` / `hostRpc`. */
+export function settleWaits(wait, message) {
+  for (const [id, settle] of wait) {
+    wait.delete(id);
+    try { settle({ error: { message } }); } catch { /* already settled */ }
+  }
+}
+
+/** Resolve when `ws` opens. A socket that accepts and never completes used to wait forever. `fatal` so `until` stops. */
+export function waitForOpen(ws, timeoutMs, label) {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => {
+      try { ws.close(); } catch { /* not open */ }
+      reject(Object.assign(new Error(`${label} timed out after ${timeoutMs} ms`), { fatal: true }));
+    }, timeoutMs);
+    ws.addEventListener('open', () => { clearTimeout(t); resolve(); });
+    ws.addEventListener('error', (err) => { clearTimeout(t); reject(err); });
+  });
+}
+
 export class Cdp {
   constructor(ws) {
-    this.ws = ws; this.n = 0; this.wait = new Map();
+    this.ws = ws; this.n = 0; this.wait = new Map(); this.timeoutMs = 60_000;
     ws.addEventListener('message', (m) => {
-      const d = JSON.parse(m.data);
-      if (d.id && this.wait.has(d.id)) { this.wait.get(d.id)(d); this.wait.delete(d.id); touch('cdp answered'); }
+      const d = readRpcMessage(m.data);
+      if (!d || !d.id || !this.wait.has(d.id)) return;
+      const settle = this.wait.get(d.id);
+      this.wait.delete(d.id);
+      settle(d);
+      touch('cdp answered');
     });
   }
-  static async open(url) {
-    const ws = new WebSocket(url);
-    await new Promise((r, j) => { ws.addEventListener('open', r); ws.addEventListener('error', j); });
+  static async open(url, { timeoutMs = 60_000, WebSocketImpl = WebSocket } = {}) {
+    const ws = new WebSocketImpl(url);
+    await waitForOpen(ws, timeoutMs, 'cdp open');
     return new Cdp(ws);
   }
   send(method, params = {}) {
     const id = ++this.n;
     this.ws.send(JSON.stringify({ id, method, params }));
     return new Promise((r, j) => {
-      const t = setTimeout(() => j(new Error(`timeout ${method} (60 s, step "${progress.step}")`)), 60000); // a 4K page with hundreds of rows can take a while under load
+      const t = setTimeout(() => {
+        if (!this.wait.has(id)) return;
+        this.wait.delete(id);
+        j(new Error(`timeout ${method} (60 s, step "${progress.step}")`)); // a 4K page with hundreds of rows can take a while under load
+      }, this.timeoutMs);
       this.wait.set(id, (d) => { clearTimeout(t); d.error ? j(new Error(`${method}: ${d.error.message}`)) : r(d.result); });
     });
   }
@@ -220,7 +268,16 @@ export class Cdp {
     writeFileSync(path, Buffer.from(r.data, 'base64'));
     return path;
   }
-  close() { try { this.ws.close(); } catch { /* gone */ } }
+  close() {
+    settleWaits(this.wait, 'cdp closed');
+    try { this.ws.close(); } catch { /* gone */ }
+  }
+}
+
+/** Signal a child. False when it has already exited or kill throws (ESRCH between the check and the signal). */
+export function signalChild(child, signal) {
+  if (!child || child.exitCode !== null || child.signalCode !== null) return false;
+  try { child.kill(signal); return true; } catch { return false; }
 }
 
 /**
@@ -374,9 +431,8 @@ export async function launch(dir, ports, extraEnv = {}) {
    * that is visible and not transparent. Every harness reads it at teardown (close()), which fails the run (exit code 1).
    */
   const screenGuard = async (allow = []) => {
-    const r = await main.eval(`(() => { const { BrowserWindow } = process.mainModule.require('electron'); return { dialogs: globalThis.__idxNativeDialogs ?? [], visible: BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && w.isVisible() && w.getOpacity() > 0).map((w) => w.getTitle()) }; })()`).catch(() => ({ dialogs: [], visible: [] }));
-    const dialogs = r.dialogs.filter((d) => !allow.some((a) => String(d.message ?? '').includes(a)));
-    return { dialogs, visible: r.visible, allDialogs: r.dialogs };
+    const r = await main.eval(`(() => { const { BrowserWindow } = process.mainModule.require('electron'); return { dialogs: globalThis.__idxNativeDialogs ?? [], visible: BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && w.isVisible() && w.getOpacity() > 0).map((w) => w.getTitle()) }; })()`).catch(() => null);
+    return screenGuardReport(r, allow);
   };
   const close = async ({ budgetMs = 20000 } = {}) => {
     // Teardown never needs the quit-while-working confirm: stop every working chat (and, IDX-419, every chat waiting on an answer, which the quit guard also lists) first, then check nothing leaked.
@@ -409,14 +465,19 @@ export async function launch(dir, ports, extraEnv = {}) {
     if (left() > 0) { try { await within(main.send('Runtime.evaluate', { expression: '__idxWindows.quit()' }), Math.min(3000, left())); } catch { /* quitting */ } }
     main.close();
     const gone = () => app.exitCode !== null || app.signalCode !== null;
-    if (!gone() && left() > 0) await until('app exit', () => (gone() ? true : null), left(), 100).catch(() => {});
-    if (!gone()) app.kill('SIGTERM');
-    if (!gone() && left() > 0) await until('app exit after term', () => (gone() ? true : null), Math.min(2000, left()), 100).catch(() => {});
-    if (!gone()) app.kill('SIGKILL');
-    disarm();
+    try {
+      if (!gone() && left() > 0) await until('app exit', () => (gone() ? true : null), left(), 100).catch(() => {});
+      if (!gone()) signalChild(app, 'SIGTERM');
+      if (!gone() && left() > 0) await until('app exit after term', () => (gone() ? true : null), Math.min(2000, left()), 100).catch(() => {});
+      if (!gone()) signalChild(app, 'SIGKILL');
+    } finally {
+      // kill() throws ESRCH when the app exits in the gap after gone() was false. That used to skip
+      // disarm and leave the alarm process, which then SIGKILLed the harness.
+      disarm();
+      try { server.close(); } catch { /* gone */ }
+    }
     // IDX-567: no group reap here. The host outlives its app on purpose (the next launch adopts it: relaunch and restart checks depend on that), so killing the
     // group now broke every close-then-boot harness (stale host.json). Whatever the app left in its group is reaped at harness exit (reapAll + final check).
-    server.close();
   };
   /** ticket 199: after the app is SIGKILLed on purpose (a crash test), free the page server and the inspector socket without close()'s graceful quit. */
   const dropAfterCrash = () => { if (stopCoverage) void Promise.resolve(stopCoverage).then((stop) => stop()).catch(() => {}); main.close(); server.close(); }; // IDX-567: the group is reaped at harness exit; a surviving host is what the relaunch adopts
@@ -486,17 +547,29 @@ export async function hostRpc(dir) {
     } catch { return null; }
   });
   const ws = new WebSocket(`ws://127.0.0.1:${lock.port}/?token=${encodeURIComponent(lock.token)}`);
-  await new Promise((r, j) => { ws.addEventListener('open', r); ws.addEventListener('error', j); });
+  await waitForOpen(ws, 60_000, 'host socket');
   let n = 0;
   const wait = new Map();
-  ws.addEventListener('message', (m) => { const d = JSON.parse(m.data); if (d.id && wait.has(d.id)) { wait.get(d.id)(d); wait.delete(d.id); } });
+  ws.addEventListener('message', (m) => {
+    const d = readRpcMessage(m.data);
+    if (!d || !d.id || !wait.has(d.id)) return;
+    const settle = wait.get(d.id);
+    wait.delete(d.id);
+    settle(d);
+  });
   const call = (method, params = {}) => new Promise((r, j) => {
     const id = ++n;
     const t = setTimeout(() => { wait.delete(id); j(new Error(`host call ${method} timed out after 90 s (step "${progress.step}")`)); }, 90000);
     wait.set(id, (d) => { clearTimeout(t); touch(`host ${method}`); d.error ? j(new Error(`${method}: ${d.error.message}`)) : r(d.result); });
     ws.send(JSON.stringify({ jsonrpc: '2.0', id, method, params }));
   });
-  return { call, close: () => ws.close() };
+  return {
+    call,
+    close: () => {
+      settleWaits(wait, 'host closed');
+      try { ws.close(); } catch { /* gone */ }
+    },
+  };
 }
 
 /** What a window shows: pop-out (view) window? Home? the "open in its own window" stub? a composer? */
@@ -545,11 +618,35 @@ export const clickClaudeTerminalStart = (c) => c.eval(`(() => {
  * can fail on it. Never touches processes outside this checkout and scratch dir.
  */
 // IDX-536: IDX_LIVE_SHARDED=1 (display shards run side by side): only this run's own scratch dir matches, never a sibling shard's terminal helpers.
+/**
+ * True when `command` names `dir` itself. `/tmp/idx-run` must not match `/tmp/idx-run-2`, and
+ * `/tmp/…` matches `/private/tmp/…` (macOS resolves `/tmp` to `/private/tmp`).
+ */
+export function commandNamesDir(command, dir) {
+  const text = String(command ?? '');
+  const raw = String(dir ?? '');
+  if (raw === '') return false;
+  const forms = [raw];
+  if (raw.startsWith('/private/tmp/')) forms.push(`/tmp/${raw.slice('/private/tmp/'.length)}`);
+  else if (raw.startsWith('/tmp/')) forms.push(`/private/tmp/${raw.slice('/tmp/'.length)}`);
+  for (const form of forms) {
+    let from = 0;
+    while (from <= text.length) {
+      const i = text.indexOf(form, from);
+      if (i < 0) break;
+      const next = text[i + form.length];
+      if (next === undefined || /[\s/'"`=]/.test(next)) return true;
+      from = i + form.length;
+    }
+  }
+  return false;
+}
+
 export function listLeftovers(dir) {
   return execFileSync('ps', ['-axo', 'pid=,pgid=,command='], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
     .split('\n').map((l) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(l)).filter(Boolean)
     .map((m) => ({ pid: Number(m[1]), pgid: Number(m[2]), command: m[3] }))
-    .filter((r) => r.pid !== process.pid && (r.command.includes(dir) || (r.command.includes('spawn-helper') && r.command.includes(ROOT) && !process.env.IDX_LIVE_SHARDED)));
+    .filter((r) => r.pid !== process.pid && (commandNamesDir(r.command, dir) || (r.command.includes('spawn-helper') && r.command.includes(ROOT) && !process.env.IDX_LIVE_SHARDED)));
 }
 
 export function killLeftovers(dir) {

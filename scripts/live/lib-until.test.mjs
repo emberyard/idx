@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { mkdirSync, rmSync, symlinkSync } from 'node:fs';
-import { assertScratchDir, guardVerdict, hold, results, see, settled, until, untilGone, watchUntilEnds, whileLive } from './lib.mjs';
+import { assertScratchDir, guardVerdict, hold, results, see, settled, sleep, until, untilGone, watchUntilEnds, whileLive } from './lib.mjs';
 
 test('a check rejects a string result and a missing result', () => {
   const { check, list } = results();
@@ -77,6 +77,11 @@ test('whileLive fails if the condition dies before the minimum and stops when it
   const ended = await whileLive('brief', () => { n += 1; return n < 4; }, { minMs: 30, maxMs: 2000, every: 20 });
   assert.equal(ended, true);
   assert.ok(Date.now() - t0 < 1500);
+});
+
+test('whileLive does not treat a slow first miss as a stream that lived', async () => {
+  const lived = await whileLive('slow miss', async () => { await sleep(80); return false; }, { minMs: 40, maxMs: 2000, every: 20 });
+  assert.equal(lived, false);
 });
 
 test('watchUntilEnds throws when the thing never starts and returns when it lives then ends', async () => {

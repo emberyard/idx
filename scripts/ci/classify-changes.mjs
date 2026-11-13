@@ -130,17 +130,25 @@ export function parseNameStatus(text) {
 export function parseDiff(text) {
   const out = new Map();
   let cur = null;
+  // Two file headers (`--- a/…`, `+++ b/…`) come before the hunk. A changed line whose text
+  // itself starts with `++` or `--` is also `+++…` / `---…`. Skipping every such line let a
+  // release-bump diff hide an extra edit and take the fast lane.
+  let headers = 0;
   for (const line of text.split('\n')) {
     if (line.startsWith('diff --git ')) {
       const m = /^diff --git a\/(.+) b\/(.+)$/.exec(line);
       if (!m || m[1] !== m[2]) return null;
       cur = [];
       out.set(m[2], cur);
+      headers = 2;
     } else if (cur === null) {
       if (line !== '') return null;
-    } else if (line.startsWith('+++') || line.startsWith('---')) {
-      continue;
+    } else if (line.startsWith('@@')) {
+      headers = 0;
+    } else if (headers > 0 && (line.startsWith('--- ') || line.startsWith('+++ '))) {
+      headers -= 1;
     } else if (line.startsWith('+') || line.startsWith('-')) {
+      headers = 0;
       cur.push(line);
     } else if (line.startsWith('\\')) {
       return null; // "\ No newline at end of file": the bump never changes line endings, so treat as doubt

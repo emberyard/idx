@@ -38,6 +38,12 @@ export function loadSuites(root = ROOT) {
   return out;
 }
 
+/** True when `text` names `base` as its own path. `shell-check.mjs` does not name `check.mjs`. */
+export function mentionsFile(text, base) {
+  const esc = String(base).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?:^|[^\\w.-])${esc}(?:$|[^\\w.-])`).test(String(text ?? ''));
+}
+
 /** Suites that reach a scripts/live file by text reference (entry, fake CLI, fixture, helper), following helper imports. */
 function suitesReferencing(file, root, suites) {
   const dir = join(root, 'scripts/live');
@@ -59,7 +65,7 @@ function suitesReferencing(file, root, suites) {
     if (entries.has(cur)) { for (const s of suites) if (s.entry === cur) hit.add(s.name); }
     for (const [other, text] of texts) {
       if (seen.has(other)) continue;
-      if (text.includes(basename(cur))) { seen.add(other); queue.push(other); }
+      if (mentionsFile(text, basename(cur))) { seen.add(other); queue.push(other); }
     }
   }
   return hit;
