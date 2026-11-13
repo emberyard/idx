@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { createPairingQr, generateX25519 } from '@idx/link';
-import { Button, Field, Input, Notice, Segmented } from '../kit';
+import { Button, Chip, Field, Input, Notice } from '../kit';
 import { Header } from '../parts/ui';
 import { COPY } from './constants';
 import { createDeviceKey, noisePublicB64, toStored } from './keys';
@@ -53,22 +53,22 @@ export function LinkScreen({ connect, now = () => Date.now() }: { connect?: (url
   return (
     <main className="screen" data-testid="link-screen">
       <Header back title={COPY.pair} />
+      <div className="form link-form">
       <Field label="QR code">
         <Input data-testid="link-qr" aria-label="QR code" value={qr} onChange={(e) => setQr(e.target.value)} />
       </Field>
       <Field label="Name">
         <Input data-testid="link-name" aria-label="Name" value={name} onChange={(e) => setName(e.target.value)} />
       </Field>
-      <Segmented
-        label="Kind"
-        value={kind}
-        options={[{ id: 'guest', label: COPY.guest }, { id: 'browser', label: COPY.owner }]}
-        testId={(id) => `link-kind-${id}`}
-        onChange={(v) => { if (v === 'guest' || v === 'browser') setKind(v); }}
-      />
+      <fieldset className="pick">
+        <legend>{COPY.kind}</legend>
+        <Chip variant="filter" aria-pressed={kind === 'guest'} data-testid="link-kind-guest" onClick={() => setKind('guest')}>{COPY.guestKind}</Chip>
+        <Chip variant="filter" aria-pressed={kind === 'browser'} data-testid="link-kind-browser" onClick={() => setKind('browser')}>{COPY.ownerKind}</Chip>
+      </fieldset>
       {line ? <Notice data-testid="link-line">{line}</Notice> : null}
-      <Button variant="primary" data-testid="link-pair" disabled={busy || qr.trim() === ''} onClick={() => void pair()}>{COPY.pairAction}</Button>
+      <Button variant="primary" wide data-testid="link-pair" disabled={busy || qr.trim() === ''} onClick={() => void pair()}>{COPY.pairAction}</Button>
       {kind === 'guest' ? <Notice data-testid="relay-look-only">{COPY.guestWrite}</Notice> : <p data-testid="link-key-hint">{COPY.keyHint}</p>}
+      </div>
     </main>
   );
 }

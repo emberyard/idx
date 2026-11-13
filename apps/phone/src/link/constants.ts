@@ -14,7 +14,7 @@ export const GUEST_METHODS = [
 export const LAB_ID = 'phone.use-anywhere';
 
 export const COPY = {
-  browserStepUp: 'A browser on the relay cannot allow this. Use the iPhone app, or this Mac.',
+  browserStepUp: 'This browser cannot allow this.',
   guestWrite: 'A guest link can only look. It cannot change anything.',
   guestExpired: 'This guest link has expired.',
   passkeyStale: 'Confirm this browser again, then allow.',
@@ -26,6 +26,9 @@ export const COPY = {
   pairAction: 'Pair',
   pairFailed: 'Could not pair',
   guest: 'Guest link',
+  kind: 'Kind',
+  guestKind: 'Guest',
   owner: 'This browser',
+  ownerKind: 'Browser',
   keyHint: 'The device key stays in this browser.',
 } as const;

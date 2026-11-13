@@ -22,6 +22,11 @@ const serious = {
   displayName: 'Bash', description: 'dropdb prod', input: { command: 'dropdb prod' },
   risk: { level: 'serious', reason: 'This drops every table on the production database.' },
 };
+const lowAllow = {
+  id: 'perm-low', sessionId: 'ship', tool: 'Bash', ts: NOW - 60_000, title: 'Read the log',
+  displayName: 'Bash', description: 'tail log', input: { command: 'tail log' }, allowAlways: true,
+  risk: { level: 'safe', reason: 'Reads a file.' },
+};
 
 let sceneName = 'needs';
 
@@ -80,7 +85,7 @@ function sceneOf(name: string) {
 export function previewCall(method: string, params: unknown): unknown {
   const p = (params ?? {}) as { limit?: number; id?: string };
   if (method === 'session.messages') {
-    if (p.id === 'run' || (p.limit ?? 0) <= 1) return { messages: [], pendingPermissions: p.id === 'ship' ? [serious] : [] };
+    if (p.id === 'run' || (p.limit ?? 0) <= 1) return { messages: [], pendingPermissions: p.id === 'ship' ? [sceneName === 'passkey' ? lowAllow : serious] : [] };
     const tools = sceneName === 'tools';
     return {
       messages: [
@@ -127,12 +132,7 @@ export function bootPreview(): boolean {
   if (name === 'queued') window.localStorage.setItem('idx.phone.outbox', JSON.stringify({ ship: ['Ship the inbox once the Mac is back.'] }));
   if (name === 'passkey') {
     usePhone.setState(sceneOf('needs') as unknown as Partial<ReturnType<typeof usePhone.getState>>);
-    const low = {
-      id: 'perm-low', sessionId: 'ship', tool: 'Bash', ts: NOW - 60_000, title: 'Read the log',
-      displayName: 'Bash', description: 'tail log', input: { command: 'tail log' }, allowAlways: true,
-      risk: { level: 'safe', reason: 'Reads a file.' },
-    };
-    usePhone.setState({ waiting: { ship: low }, attention: [{ sessionId: 'ship', projectId: 'p1', kind: 'permission', since: NOW - 4 * 60_000 }] } as unknown as Partial<ReturnType<typeof usePhone.getState>>);
+    usePhone.setState({ waiting: { ship: lowAllow }, attention: [{ sessionId: 'ship', projectId: 'p1', kind: 'permission', since: NOW - 4 * 60_000 }] } as unknown as Partial<ReturnType<typeof usePhone.getState>>);
   } else {
     usePhone.setState(sceneOf(name) as unknown as Partial<ReturnType<typeof usePhone.getState>>);
   }
