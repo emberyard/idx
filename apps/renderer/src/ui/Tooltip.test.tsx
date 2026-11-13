@@ -19,3 +19,17 @@ it('shows on focus immediately, on hover after a delay, and describes the trigge
   expect(btn).toHaveAttribute('aria-describedby', screen.getByRole('tooltip').id);
   vi.useRealTimers();
 });
+
+it('a blank label stays closed, and a later label keeps the same field', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  const { rerender } = render(<Tooltip label=""><input aria-label="Address" /></Tooltip>);
+  const field = screen.getByRole('textbox', { name: 'Address' });
+  await user.hover(field);
+  act(() => { vi.advanceTimersByTime(600); });
+  act(() => field.focus());
+  expect(screen.queryByRole('tooltip')).toBeNull();
+  rerender(<Tooltip label="https://example.com"><input aria-label="Address" /></Tooltip>);
+  expect(screen.getByRole('textbox', { name: 'Address' })).toBe(field);
+  vi.useRealTimers();
+});

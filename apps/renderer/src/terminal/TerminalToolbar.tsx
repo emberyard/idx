@@ -41,9 +41,11 @@ export function TerminalToolbar({ terminalId, ready }: { terminalId: string; rea
       </Tooltip>
       <DropdownMenu label="Copy" align="end" entries={entries} open={open} onOpenChange={setOpen}
         trigger={(p) => (
-          <Button {...p} size="xs" variant="ghost-muted" disabled={!ready} title={C.buttonHint} aria-label={C.menuLabel} data-testid="terminal-copy">
-            <Copy aria-hidden />{C.button}<ChevronDown aria-hidden />
-          </Button>
+          <Tooltip label={C.buttonHint}>
+            <Button {...p} size="xs" variant="ghost-muted" disabled={!ready} aria-label={C.menuLabel} data-testid="terminal-copy">
+              <Copy aria-hidden />{C.button}<ChevronDown aria-hidden />
+            </Button>
+          </Tooltip>
         )} />
       </div>
     </div>

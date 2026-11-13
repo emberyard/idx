@@ -122,6 +122,8 @@ describe('FilesView', () => {
     const { user } = renderWithIdx(<FilesView projectId="p1" />, { client, state });
     const item = await screen.findByRole('treeitem', { name: 'dev.sock' });
     expect(item).toHaveAttribute('aria-disabled', 'true');
+    expect(item).toHaveAttribute('aria-description', 'Special file (socket, pipe or device): no preview');
+    expect(item).not.toHaveAttribute('title');
     await user.click(item);
     expect(client.calls.some((c) => c.method === 'files.read')).toBe(false);
     expect(screen.getByText(FILES_PANEL.copy.noFileTitle)).toBeInTheDocument();

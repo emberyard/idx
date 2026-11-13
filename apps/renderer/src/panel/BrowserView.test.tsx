@@ -368,6 +368,8 @@ describe('BrowserView', () => {
     act(() => push(state([tab({ url: 'file:///Users/me/My%20Reports/q3.html', title: 'Q3' })])));
     const input = screen.getByRole('textbox', { name: 'Address' });
     expect(input).toHaveValue('/Users/me/My Reports/q3.html');
+    expect(input).toHaveAttribute('aria-description', 'file:///Users/me/My%20Reports/q3.html');
+    expect(input).not.toHaveAttribute('title');
     expect(document.querySelector('[data-address-tag]')).toHaveTextContent('Local file');
     await userEvent.click(input);
     expect(input).toHaveValue('file:///Users/me/My%20Reports/q3.html');
@@ -416,7 +418,7 @@ describe('BrowserView', () => {
     vi.mocked(pm().views.popOut).mockResolvedValue({ ok: true, windowId: 'v1', existing: false });
     const { store } = renderWithIdx(<BrowserView projectId="p1" />);
     act(() => push(state([tab({ favicon: 'data:image/png;base64,AAAA' })])));
-    expect(screen.getByRole('tab', { name: 'Dev' }).previousSibling).toHaveAttribute('src', 'data:image/png;base64,AAAA');
+    expect(screen.getByRole('tab', { name: 'Dev' }).parentElement?.previousElementSibling).toHaveAttribute('src', 'data:image/png;base64,AAAA');
     await userEvent.click(screen.getByRole('button', { name: 'More browser actions' }));
     await userEvent.click(screen.getByRole('menuitem', { name: /Attach full page screenshot only/ }));
     expect(pm().browser.captureFull).toHaveBeenCalledWith('t1');
@@ -504,7 +506,8 @@ describe('ticket 76: many browser tabs', () => {
       expect(tabs.map((t) => t.querySelector('[role=tab]')!.textContent)).toEqual(['Swap test', 'plan.pdf', 'localhost:5173']);
       expect(tabs[0]!.querySelector('[data-tab-kind=file]')).not.toBeNull();
       expect(tabs[2]!.querySelector('[data-tab-kind=site]')).not.toBeNull();
-      expect(tabs[1]!.title).toBe('/Users/me/proj/notes/plan.pdf');
+      expect(tabs[1]!.querySelector('[role=tab]')).toHaveAttribute('aria-description', '/Users/me/proj/notes/plan.pdf');
+      expect(tabs[1]).not.toHaveAttribute('title');
     });
 
     it('the address shows the folder relative to the project and the file name, never the word chip; focus shows the full address', async () => {

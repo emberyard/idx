@@ -93,8 +93,8 @@ try {
   await click(PAGE);
   await until('panel opens the page', async () => (await address())?.startsWith(FIX) || (await address())?.startsWith(FIX.replace('http://', '')), 10000).catch(() => null);
   const panelAddr = await address();
-  const panelTitle = await M.eval(`document.querySelector('[aria-label=Address]')?.title ?? ''`);
-  check('1 the built-in setting opens the Browser panel with that page', panelAddr?.includes('/page') || panelTitle.startsWith(FIX), { panelAddr, panelTitle });
+  const panelDesc = await M.eval(`document.querySelector('[aria-label=Address]')?.getAttribute('aria-description') ?? ''`);
+  check('1 the built-in setting opens the Browser panel with that page', panelAddr?.includes('/page') || panelDesc.startsWith(FIX), { panelAddr, panelDesc });
   check('1 the fixture page was really fetched by the panel', await until('fixture hit', () => hits.some((h) => h.startsWith('/page')), 8000).catch(() => false));
   await M.shot(join(OUT, 'links-panel.png'));
 

@@ -1,0 +1,6 @@
+{
+  "behind": [
+    "Panel, browser and terminal controls use the kit tooltip instead of the browser title.",
+    "The address field keeps the full address as its description, so a file page still shows the path until it is focused."
+  ]
+}

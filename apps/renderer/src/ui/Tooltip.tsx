@@ -57,7 +57,10 @@ export function Tooltip({ label, keys, side = 'top', className, children }: { la
     if (wasOpen.current && !open) lastClosedAt = Date.now();
     wasOpen.current = open;
   }, [open]);
+  // A blank label is the old `title=""`: no layer. The wrapper stays mounted so a controlled field is not recreated when the label arrives.
+  const enabled = label.trim().length > 0;
   const show = (delayed: boolean) => {
+    if (!enabled) return;
     window.clearTimeout(timer.current);
     if (delayed && !warm()) timer.current = window.setTimeout(() => setOpen(true), tuned('tooltipDelayMs'));
     else setOpen(true);
@@ -68,8 +71,8 @@ export function Tooltip({ label, keys, side = 'top', className, children }: { la
   };
   return (
     <span ref={anchor} className={cn('inline-flex', className)} onPointerEnter={() => show(true)} onPointerLeave={hide} onPointerDown={hide} onFocus={() => { if (!pointerLast) show(false); }} onBlur={hide} onClick={keys ? () => { hintShortcut(keys, label); } : undefined}>
-      {cloneElement(children, { 'aria-describedby': open ? id : undefined })}
-      {mounted ? (
+      {cloneElement(children, { 'aria-describedby': open && enabled ? id : undefined })}
+      {enabled && mounted ? (
         <Portal>
           <div
             ref={floating}

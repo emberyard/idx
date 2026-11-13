@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { ANNOTATE } from '#config';
 import type { Annotation } from '../host/rpc';
 import { cn } from '../lib/cn';
-import { Button, IconButton, Input, Segmented, Tooltip } from '../ui';
+import { Button, IconButton, Input, Segmented, Tooltip, Truncate } from '../ui';
 import type { useAnnotate } from './useAnnotate';
 
 type Ann = ReturnType<typeof useAnnotate>;
@@ -33,7 +33,13 @@ export function BrowserAnnotateBar({ a }: { a: Ann }) {
         </>
       ) : (
         <>
-          <span data-testid="annotate-target" className="max-w-full shrink-0 truncate type-code text-muted-foreground" title={a.pick.target.selector}>{C.picked(whatOf(a))}</span>
+          {a.pick.target.selector ? (
+            <Tooltip label={a.pick.target.selector} className="max-w-full min-w-0 shrink">
+              <span data-testid="annotate-target" aria-description={a.pick.target.selector} className="max-w-full shrink-0 truncate type-code text-muted-foreground">{C.picked(whatOf(a))}</span>
+            </Tooltip>
+          ) : (
+            <span data-testid="annotate-target" className="max-w-full shrink-0 truncate type-code text-muted-foreground">{C.picked(whatOf(a))}</span>
+          )}
           <Segmented label={C.action} size="xs" value={a.kind} onValueChange={a.setKind}
             options={ANNOTATE.kinds.map((k) => ({ value: k, label: C.kindLabels[k], hint: C.kindHelp[k] }))} />
           <Input autoFocus aria-label={C.kindLabels[a.kind]} className="w-auto min-w-40 flex-1 basis-48" maxLength={ANNOTATE.limits.noteChars} value={a.note}
@@ -73,7 +79,7 @@ export function BrowserAnnotateList({ a, onClose }: { a: Ann; onClose: () => voi
           <li key={c.id} data-annotation={c.id} data-status={c.status} className={cn('flex items-start gap-2 border-b border-border px-2 py-1', c.status === 'resolved' && 'text-muted-foreground')}>
             <div className="min-w-0 flex-1">
               <div className={cn('whitespace-pre-wrap break-words', c.status === 'resolved' && 'line-through')}>{c.note || `(${kindWord(c)})`}</div>
-              <div className="truncate type-code text-muted-foreground" title={where(c)}>{kindWord(c)} · {where(c)}</div>
+              <Truncate text={`${kindWord(c)} · ${where(c)}`} className="block max-w-full type-code text-muted-foreground" />
             </div>
             <Tooltip label={C.sendAgain}><IconButton label={C.sendAgain} size="xs" variant="quiet" onClick={() => a.resend(c)}><Send /></IconButton></Tooltip>
             {c.status === 'open'

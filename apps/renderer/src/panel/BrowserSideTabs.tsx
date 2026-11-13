@@ -35,19 +35,24 @@ export function BrowserSideTabs({ tabs, onSelect, onClose, onMenu, onNew }: {
         {tabs.map((t) => {
           const label = tabLabel(t, bar.newTab);
           const detail = tabDetail(t, null);
+          const urlTip = t.error?.url ?? t.url;
+          const tabButton = (
+            <button type="button" role="tab" id={`side-tab-${t.id}`} aria-selected={t.active} tabIndex={t.active ? 0 : -1} data-tab-id={t.id}
+              aria-description={urlTip || undefined} onClick={() => onSelect(t.id)}
+              className={cn('flex min-w-0 items-center gap-1.5 rounded-md py-1 pl-1.5 text-left focus-ring-inset', urlTip ? 'w-full' : 'flex-1')}>
+              <TabIcon tab={t} />
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate">{label}</span>
+                {detail && detail.replace(/\/$/, '') !== label ? <span className="truncate text-xs text-muted-foreground">{detail}</span> : null}
+              </span>
+            </button>
+          );
           return (
-            <div key={t.id} data-side-tab={t.id} data-active={t.active ? '' : undefined} title={t.error?.url ?? t.url}
+            <div key={t.id} data-side-tab={t.id} data-active={t.active ? '' : undefined}
               onContextMenu={(e) => { e.preventDefault(); onMenu(e, t.id); }}
               onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); onClose(t); } }}
               className={cn('group flex min-h-control-sm items-center gap-1 rounded-md pr-0.5 text-xs', t.active ? 'bg-tab-active text-foreground shadow-[inset_2px_0_0_0_var(--idx-foreground)]' : 'text-muted-foreground state-fill hover:text-foreground')}>
-              <button type="button" role="tab" id={`side-tab-${t.id}`} aria-selected={t.active} tabIndex={t.active ? 0 : -1} data-tab-id={t.id} onClick={() => onSelect(t.id)}
-                className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md py-1 pl-1.5 text-left focus-ring-inset">
-                <TabIcon tab={t} />
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate">{label}</span>
-                  {detail && detail.replace(/\/$/, '') !== label ? <span className="truncate text-xs text-muted-foreground">{detail}</span> : null}
-                </span>
-              </button>
+              {urlTip ? <Tooltip label={urlTip} className="min-w-0 flex-1">{tabButton}</Tooltip> : tabButton}
               <IconButton label={bar.closeTab(label)} tabIndex={-1} size="xs" variant="quiet" data-side-tab-close={t.id}
                 className={cn('shrink-0', !t.active && 'invisible group-hover:visible group-focus-within:visible')} onClick={() => onClose(t)}><X /></IconButton>
             </div>

@@ -79,8 +79,8 @@ try {
   await until('chat open', () => M.eval(`document.querySelectorAll('[data-web-link]').length >= 1`), WAIT);
   await M.eval(`window.__idxTest.prefs.getState().update({ linkMode: 'panel' })`);
   await M.eval(`document.querySelector('[data-web-link]').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))`);
-  // The field's title is always the full address (the visible value of a file:// page is its decoded path until focused, IDX-527).
-  const address = () => M.eval(`document.querySelector('[aria-label=Address]')?.title ?? null`);
+  // The field's description is always the full address (the visible value of a file:// page is its decoded path until focused, IDX-527).
+  const address = () => M.eval(`document.querySelector('[aria-label=Address]')?.getAttribute('aria-description') ?? null`);
   const shownAddress = () => M.eval(`document.querySelector('[aria-label=Address]')?.value ?? null`);
   await until('panel opens the page', async () => (await address())?.startsWith(FIX), WAIT);
 

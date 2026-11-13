@@ -346,6 +346,14 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
     <BrowserTabPicker tabs={state.tabs} open={pickerOpen} onOpenChange={setPickerOpen} showButton={showButton} projectPath={projectPath}
       onSelect={(id) => api.selectTab(projectId, id)} onClose={(id) => { const t = state.tabs.find((x) => x.id === id); if (t) closeOne(t); }} onCloseMany={(which, pivot) => closeMany(which, pivot)} />
   );
+  const addressField = (
+    <Input ref={addressRef} aria-label={bar.address} aria-description={address || undefined}
+      className={cn('w-auto min-w-0 flex-1', fileShown && 'pl-8 text-transparent')}
+      value={addressFocused ? address : readable(address)}
+      onChange={(e) => setAddress(e.target.value)} placeholder={bar.addressPlaceholder}
+      onFocus={() => setAddressFocused(true)} onBlur={() => setAddressFocused(false)}
+      onContextMenu={(e) => { if (page) { e.preventDefault(); setAddressMenu(true); } }} />
+  );
   return (
     <div data-testid="browser-view" className="flex min-h-0 flex-1 flex-col">
       {onlyTab ? null : (
@@ -370,9 +378,15 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
             if (id) api.selectTab(projectId, id);
             tab.focus();
           }}>
-          {tabStrip.visible.map((t) => (
+          {tabStrip.visible.map((t) => {
+            const urlTip = readable(t.error?.url ?? t.url);
+            const tabButton = (
+              <button type="button" role="tab" id={`browser-tab-${t.id}`} data-tab-id={t.id} aria-selected={t.active} tabIndex={t.active ? 0 : -1}
+                aria-description={urlTip || undefined} onClick={() => api.selectTab(projectId, t.id)}
+                className={cn('idx-tab min-w-0 truncate text-left', urlTip ? 'w-full' : 'max-w-browser-tab-max flex-1')}>{browserTabLabel(t)}</button>
+            );
+            return (
             <div key={t.id} draggable data-browser-tab={t.id} data-drop={dropAt?.id === t.id ? dropAt.side : undefined}
-              title={readable(t.error?.url ?? t.url) || undefined}
               onContextMenu={(e) => { e.preventDefault(); tabMenuAnchor.current = e.currentTarget; setTabMenu(t.id); }}
               // ticket 657: a middle click closes the tab, as in every browser (⌘⇧T brings it back).
               onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); closeOne(t); } }}
@@ -397,13 +411,13 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
               }}
               className={cn('group flex h-control-xs min-w-browser-tab-min items-center gap-1 rounded-md pl-2 text-xs', TAB_DROP, t.active ? 'text-foreground' : 'text-muted-foreground')}>
               <TabIcon tab={t} />
-              <button type="button" role="tab" id={`browser-tab-${t.id}`} data-tab-id={t.id} aria-selected={t.active} tabIndex={t.active ? 0 : -1} onClick={() => api.selectTab(projectId, t.id)}
-                className="idx-tab min-w-0 max-w-browser-tab-max flex-1 truncate text-left">{browserTabLabel(t)}</button>
+              {urlTip ? <Tooltip label={urlTip} className="min-w-0 max-w-browser-tab-max flex-1">{tabButton}</Tooltip> : tabButton}
               {/* ticket 631: × only on the tab in front and on hover / keyboard focus; elsewhere it is not there to be hit (it keeps its room). */}
               <Tooltip label={bar.closeTab(t.title || t.url || bar.newTab.toLowerCase())} {...(t.active ? { keys: keysFor('close.focused') } : {})}><IconButton label={bar.closeTab(t.title || t.url || bar.newTab.toLowerCase())} tabIndex={-1} size="xs" variant="quiet" data-tab-close={t.id}
                 className={cn('shrink-0', !t.active && 'invisible group-hover:visible group-focus-within:visible')} onClick={() => closeOne(t)}><X /></IconButton></Tooltip>
             </div>
-          ))}
+            );
+          })}
         </div>
           {rep.mode === 'sites' ? allTabs(!sideTabs && tabStrip.overflow.length > 0) : null}
           {tabMenu ? <DropdownMenu label={bar.tabs} entries={tabMenuEntries} anchorRef={tabMenuAnchor} open onOpenChange={(o) => { if (!o) setTabMenu(null); }} /> : null}
@@ -432,21 +446,23 @@ export function BrowserView({ projectId, tabId: onlyTab }: { projectId: string; 
         )}
         {/* ticket 657: a local file has no word chip; its page icon sits in the field (the words stay for screen readers). */}
         {tag && tag !== 'file' ? (
-          <span data-address-tag={tag} title={BROWSER_LOAD.labelHelp[tag]}
-            className={cn('max-w-address-tag shrink truncate rounded-sm px-1.5 py-0.5 text-xs', tag === 'insecure' ? 'bg-overlay-hover text-foreground' : 'bg-hover text-muted-foreground')}>
-            {tag === 'insecure' ? <TriangleAlert aria-hidden className="mr-0.5 inline size-icon-sm align-text-bottom" /> : null}{BROWSER_LOAD.labels[tag]}
-          </span>
+          <Tooltip label={BROWSER_LOAD.labelHelp[tag]} className="max-w-address-tag min-w-0 shrink">
+            <span data-address-tag={tag}
+              className={cn('block max-w-full truncate rounded-sm px-1.5 py-0.5 text-xs', tag === 'insecure' ? 'bg-overlay-hover text-foreground' : 'bg-hover text-muted-foreground')}>
+              {tag === 'insecure' ? <TriangleAlert aria-hidden className="mr-0.5 inline size-icon-sm align-text-bottom" /> : null}{BROWSER_LOAD.labels[tag]}
+            </span>
+          </Tooltip>
         ) : null}
-        {/* ticket 760: the slot shrinks (min-w-0, width auto so it can). Clip it: the input's intrinsic width
+        {/* ticket 760: the slot shrinks (min-w-0). Clip it: the input's intrinsic width
             otherwise paints over the next button once the bar is at the panel minimum (Annotate, ships On). */}
         <div className="relative flex min-w-0 flex-1 basis-16 overflow-hidden">
-          <Input ref={addressRef} aria-label={bar.address} className={cn('w-auto min-w-0 flex-1', fileShown && 'pl-8 text-transparent')} value={addressFocused ? address : readable(address)} title={address} onChange={(e) => setAddress(e.target.value)} placeholder={bar.addressPlaceholder}
-            onFocus={() => setAddressFocused(true)} onBlur={() => setAddressFocused(false)}
-            onContextMenu={(e) => { if (page) { e.preventDefault(); setAddressMenu(true); } }} />
+          <Tooltip label={address} className="flex min-w-0 flex-1 overflow-hidden">{addressField}</Tooltip>
           {fileShown ? (
             // ticket 657: the file's name always shows; the folder (relative to the project) gives way first. Click = edit the full address.
             <div aria-hidden data-address-display className="pointer-events-none absolute inset-0 flex min-w-0 items-center gap-1.5 pl-2 pr-2 text-sm">
-              <span data-address-tag="file" title={TABS.fileHelp} className="flex shrink-0"><FileText className="size-icon-sm text-muted-foreground" /><span className="sr-only">{BROWSER_LOAD.labels.file}</span></span>
+              <Tooltip label={TABS.fileHelp}>
+                <span data-address-tag="file" aria-description={TABS.fileHelp} className="flex shrink-0"><FileText className="size-icon-sm text-muted-foreground" /><span className="sr-only">{BROWSER_LOAD.labels.file}</span></span>
+              </Tooltip>
               <span className="flex min-w-0">
                 <span className="min-w-0 truncate text-muted-foreground [direction:rtl]"><bdi>{folderOf(shownUrl, projectPath) ?? ''}</bdi></span>
                 <span className="shrink-0 font-medium text-foreground">{fileNameOf(shownUrl)}</span>

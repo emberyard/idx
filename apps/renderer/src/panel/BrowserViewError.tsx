@@ -1,7 +1,7 @@
 import { AlertTriangle, ExternalLink, FolderOpen, RotateCw } from 'lucide-react';
 import { BROWSER_LOAD } from '#config';
 import type { BrowserTab } from '../host/preload';
-import { Button, EmptyState } from '../ui';
+import { Button, EmptyState, Tooltip } from '../ui';
 import { isWebUrl, pathOfFileUrl, subjectOf } from './addressInfo';
 
 /**
@@ -29,7 +29,7 @@ export function BrowserViewError({ error, onRetry, onOpenExternal, onCopy, onRev
             </div>
           )} />
         <p data-testid="browser-error-url" className="max-w-full text-xs text-muted-foreground [overflow-wrap:anywhere]">{error.url}</p>
-        {error.detail ? <p className="text-xs text-muted-foreground" title={copy.technical}>{error.detail}</p> : null}
+        {error.detail ? <Tooltip label={copy.technical} className="max-w-full"><p className="text-xs text-muted-foreground">{error.detail}</p></Tooltip> : null}
       </div>
     </div>
   );

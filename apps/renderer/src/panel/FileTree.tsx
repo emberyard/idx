@@ -6,7 +6,7 @@ import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
 import { useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
-import { Button, FoldChevron, FoldScopeContext, Skeleton, Truncate, useFold } from '../ui';
+import { Button, FoldChevron, FoldScopeContext, Skeleton, Tooltip, Truncate, useFold } from '../ui';
 
 /** A folder still loading after FILES_PANEL.slowLoadAfterMs says what it is doing (a huge folder can take seconds); never a silent skeleton. */
 export function SlowLoadNote({ className }: { className?: string }) {
@@ -84,35 +84,39 @@ function Node({ root, version, node, depth, selected, tabStop, onSelect, onMenu 
   // Sockets, FIFOs, devices: listed so the tree is honest, but they cannot be read or previewed.
   const special = node.kind === 'other';
   const dim = node.name.startsWith('.') || special;
+  const specialHelp = 'Special file (socket, pipe or device): no preview';
+  const row = (
+    <button
+      type="button"
+      role="treeitem"
+      data-path={node.path}
+      data-depth={depth}
+      // One tab stop for the whole tree (roving): arrow keys move between rows.
+      tabIndex={node.path === tabStop ? 0 : -1}
+      aria-expanded={isDir ? open : undefined}
+      aria-controls={isDir ? fold.buttonProps['aria-controls'] : undefined}
+      aria-selected={node.path === selected}
+      aria-disabled={special || undefined}
+      aria-description={special ? specialHelp : undefined}
+      onClick={(e) => { if (special) return; if (isDir) fold.toggle(e); else onSelect(node.path, e.metaKey); }}
+      onContextMenu={(e) => { if (special || !onMenu) return; e.preventDefault(); onMenu(node.path, e.currentTarget); }}
+      onKeyDown={(e) => { if (!special && onMenu && isContextMenuKey(e)) { e.preventDefault(); onMenu(node.path, e.currentTarget); } }}
+      style={{ paddingInlineStart: `calc(var(--idx-size-spacing) * ${2 + depth * 3})` }}
+      className={cn(
+        'flex h-control-xs w-full items-center gap-1 rounded-sm pr-2 text-left text-xs transition-quick focus-ring-inset',
+        special ? 'cursor-default' : 'hover:bg-overlay-hover',
+        node.path === selected && 'bg-overlay-selected text-foreground-strong',
+        dim && 'text-muted-foreground',
+      )}
+    >
+      {isDir ? <FoldChevron open={open} /> : <span aria-hidden className="size-icon shrink-0" />}
+      {isDir ? <Folder aria-hidden className="size-icon-sm text-muted-foreground" /> : special ? <FileX aria-hidden className="size-icon-sm text-muted-foreground" /> : <File aria-hidden className="size-icon-sm text-muted-foreground" />}
+      <Truncate text={node.name} />
+    </button>
+  );
   return (
     <li role="none">
-      <button
-        type="button"
-        role="treeitem"
-        data-path={node.path}
-        data-depth={depth}
-        // One tab stop for the whole tree (roving): arrow keys move between rows.
-        tabIndex={node.path === tabStop ? 0 : -1}
-        aria-expanded={isDir ? open : undefined}
-        aria-controls={isDir ? fold.buttonProps['aria-controls'] : undefined}
-        aria-selected={node.path === selected}
-        aria-disabled={special || undefined}
-        title={special ? 'Special file (socket, pipe or device): no preview' : undefined}
-        onClick={(e) => { if (special) return; if (isDir) fold.toggle(e); else onSelect(node.path, e.metaKey); }}
-        onContextMenu={(e) => { if (special || !onMenu) return; e.preventDefault(); onMenu(node.path, e.currentTarget); }}
-        onKeyDown={(e) => { if (!special && onMenu && isContextMenuKey(e)) { e.preventDefault(); onMenu(node.path, e.currentTarget); } }}
-        style={{ paddingInlineStart: `calc(var(--idx-size-spacing) * ${2 + depth * 3})` }}
-        className={cn(
-          'flex h-control-xs w-full items-center gap-1 rounded-sm pr-2 text-left text-xs transition-quick focus-ring-inset',
-          special ? 'cursor-default' : 'hover:bg-overlay-hover',
-          node.path === selected && 'bg-overlay-selected text-foreground-strong',
-          dim && 'text-muted-foreground',
-        )}
-      >
-        {isDir ? <FoldChevron open={open} /> : <span aria-hidden className="size-icon shrink-0" />}
-        {isDir ? <Folder aria-hidden className="size-icon-sm text-muted-foreground" /> : special ? <FileX aria-hidden className="size-icon-sm text-muted-foreground" /> : <File aria-hidden className="size-icon-sm text-muted-foreground" />}
-        <Truncate text={node.name} />
-      </button>
+      {special ? <Tooltip label={specialHelp} className="flex w-full">{row}</Tooltip> : row}
       {open ? <Children root={root} version={version} node={node} depth={depth} selected={selected} tabStop={tabStop} onSelect={onSelect} onMenu={onMenu} panelId={fold.panelProps.id} /> : null}
     </li>
   );
