@@ -55,15 +55,15 @@ const darkV2: Record<ColorRole, string> = applyAliases({
 /**
  * Balanced (lab-v2 `.app`: bg #2e2e2c, sidebar #262624, raised #363533, popover #3d3c39, message #42413d, text #eeede8 / #c3c0b8 / #a09d95):
  * the dark roles lifted about .05 in lightness, same warm hue, same status and accent hues.
- * Ladder: well < sidebar < background < card < popover < message. Dark (IDX-1191) puts the well above the sidebar; Balanced keeps the well under it.
+ * Ladder: well < background < sidebar < card < popover < message. The sidebar is the lighter slab in every theme (IDX-1191 tone).
  */
 const balancedV2: Record<ColorRole, string> = applyAliases({
   ...darkV2,
   background: n(0.3, 0.004), card: n(0.33, 0.004), popover: n(0.356, 0.005), message: n(0.375, 0.007),
   foreground: n(0.945, 0.007), 'foreground-strong': n(0.98, 0.005),
   'muted-foreground': n(0.84, 0.011), 'subtle-foreground': n(0.86, 0.011),
-  sidebar: n(0.26, 0.004), 'sidebar-foreground': n(0.94, 0.007),
-  'sidebar-muted-foreground': n(0.8, 0.011), 'sidebar-subtle-foreground': n(0.75, 0.011),
+  sidebar: n(0.325, 0.004), 'sidebar-foreground': n(0.94, 0.007),
+  'sidebar-muted-foreground': n(0.84, 0.011), 'sidebar-subtle-foreground': n(0.82, 0.011),
   'project-icon': n(0.76, 0.02),
   well: n(0.235, 0.004),
   'status-idle': n(0.7, 0.01), 'attn-running': n(0.66, 0.01),

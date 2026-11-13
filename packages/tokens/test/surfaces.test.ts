@@ -33,8 +33,8 @@ describe('dark ladder: everything that can touch steps at least 1.08:1 and .035 
         // The Balanced theme is a lifted dark (not selectable, kept for later cleanup): it keeps its own, closer ladder and is held to the old 1.04 step.
         const floor = c.name === 'live balanced' ? 1.04 : 1.08;
         expect(ratio, `${c.name} ${a}/${b} ${ratio.toFixed(3)}`).toBeGreaterThanOrEqual(floor);
-        // IDX-1191: sidebar oklch 0.24 vs window 0.205 is the specified step. Painted sRGB dL lands at 0.0346, just under the old 0.035 floor.
-        const dFloor = a === 'sidebar' && b === 'window' ? 0.034 : 0.035;
+        // Sidebar vs window is the Claude step (about .075 L). Other touching pairs stay at .035 L.
+        const dFloor = a === 'sidebar' && b === 'window' ? 0.07 : 0.035;
         if (c.name !== 'live balanced') expect(dl, `${c.name} ${a}/${b} dL ${dl.toFixed(3)}`).toBeGreaterThanOrEqual(dFloor);
       });
     }
@@ -146,10 +146,9 @@ describe('hairlines (IDX-1170: dark 12%)', () => {
  */
 describe('the surface ladder is pinned (IDX-1183)', () => {
   const LADDER: Record<'dark' | 'light', Array<[keyof typeof SURFACES, keyof typeof SURFACES, number]>> = {
-    // IDX-1191: the well rose from 0.11 to 0.16 so a code block is not a black hole (window vs well is the 1.08 floor).
-    // The sidebar is the lighter slab (0.24 on 0.205), so that pair is also the 1.08 floor, not the old 1.12 recess.
-    dark: [['sidebar', 'window', 1.08], ['window', 'card', 1.16], ['card', 'popover', 1.12], ['window', 'message', 1.15], ['window', 'well', 1.08]],
-    light: [['sidebar', 'window', 1.08], ['window', 'card', 1.08], ['window', 'message', 1.15]],
+    // IDX-1191 tone: sidebar vs window is Claude's step (~1.21), not the 1.08 floor. Card and popover rose with the sidebar so the ladder still steps.
+    dark: [['sidebar', 'window', 1.2], ['window', 'card', 1.16], ['card', 'popover', 1.12], ['window', 'message', 1.15], ['window', 'well', 1.08]],
+    light: [['sidebar', 'window', 1.12], ['window', 'card', 1.12], ['window', 'message', 1.15]],
   };
   for (const theme of ['dark', 'light'] as const) {
     const p = lookPalette(theme);

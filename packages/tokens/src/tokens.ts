@@ -71,7 +71,7 @@ const onWellDark = {
   'well-foreground': n(0.92, 0.008), 'well-muted': n(0.72, 0.011),
   'well-border': n(1, 0, 0.08), 'well-raised': n(1, 0, 0.09),
   'diff-add': oklch(0.74, 0.14, 152), 'diff-add-surface': tint('diff-add', 15),
-  'diff-del': oklch(0.7, 0.16, 18), 'diff-del-surface': tint('diff-del', 15),
+  'diff-del': oklch(0.74, 0.15, 18), 'diff-del-surface': tint('diff-del', 15),
   /* Keyword is sea-teal (h 195), not violet: sits between string green (150) and function blue (240). */
   'syntax-keyword': oklch(0.8, 0.085, 195),
   'syntax-string': oklch(0.83, 0.11, 150),
@@ -157,7 +157,7 @@ export function applyAliases<T extends Record<string, string>>(table: T): T {
 /** The meaning tokens (see the header of COLOR_ROLES). Dark / light values: spec COLOUR-TYPE-SPEC §3.1 and §3.4. */
 const meaning = {
   dark: {
-    danger: oklch(0.7, 0.16, 22), 'danger-text': oklch(0.8, 0.11, 20), 'danger-surface': tint('danger', 16),
+    danger: oklch(0.7, 0.16, 22), 'danger-text': oklch(0.84, 0.1, 20), 'danger-surface': tint('danger', 16),
     'danger-solid': oklch(0.56, 0.19, 24), 'on-danger': oklch(0.985, 0.004, 85),
     attn: oklch(0.8, 0.14, 68), 'attn-text': oklch(0.86, 0.1, 72), 'attn-surface': tint('attn', 10), 'attn-border': tint('attn', 35),
     ok: oklch(0.75, 0.1, 152), 'ok-text': oklch(0.82, 0.11, 152), 'ok-surface': tint('ok', 12),
@@ -181,9 +181,9 @@ export const MEANING_ROLES = Object.keys(meaning.dark) as readonly MeaningRole[]
 
 type Table = Omit<Record<ColorRole, string>, AliasedRole | MeaningRole>;
 const light: Table = {
-  /* Ivory paper. Deep enough (L .972) that a white card still steps ≥1.08:1 off it. IDX-1191: the sidebar is the lighter slab, the same step dark uses
-     (window + .035, clamped to white): window .972 < sidebar = card = popover 1.0. A light popover is told from a card by its border and the `menu` shadow. */
-  background: n(0.972, 0.007), foreground: n(0.27, 0.0075), 'foreground-strong': n(0.2, 0.0075),
+  /* Ivory paper. IDX-1191 tone: the white sidebar is a clear slab above the page (about 1.14:1, the same kind of step as dark).
+     Window .955 < sidebar = card = popover 1.0. A light popover is told from a card by its border and the `menu` shadow. */
+  background: n(0.955, 0.007), foreground: n(0.27, 0.0075), 'foreground-strong': n(0.2, 0.0075),
   card: n(1, 0), popover: n(1, 0),
   /* Graphite ink, like the icon tile; hover lifts a step. */
   primary: n(0.27, 0.0075), 'primary-foreground': n(0.985, 0.004),
@@ -191,7 +191,7 @@ const light: Table = {
   /* IDX-1175: pressed goes one step past hover in the same direction (about 20% toward the window; 10% would land on hover). */
   'primary-pressed': n(0.42, 0.008),
   secondary: n(0.3, 0.02, 0.045), muted: n(0.3, 0.02, 0.06), 'muted-foreground': n(0.49, 0.012), 'subtle-foreground': n(0.5, 0.012),
-  message: n(0.92, 0.011),
+  message: n(0.90, 0.011),
   border: n(0.87, 0.012), input: n(0.82, 0.013),
   /* IDX-588: the edge of a text field is the only cue that it is one (WCAG 1.4.11): 3:1 on the window, cards and the sidebar. */
   'field-border': n(0.62, 0.012),
@@ -206,32 +206,31 @@ const light: Table = {
   'status-idle': n(0.56, 0.01),
   /* Ink, not hue: a new reply is ink, running is grey (shape carries it). */
   'attn-running': n(0.66, 0.01),
-  /* IDX-1191: a light code block is a slab under the ivory page (window .972), not the old near-white .99.
-     .94 lands on the amber permission card (1.03:1, under the 1.08 floor). .96 is the darker step that still clears it. */
-  well: n(0.96, 0.004),
+  /* A light code block stays a step under the page (window .955). .948 still clears 4.5:1 for syntax ink once yellow is .52. */
+  well: n(0.948, 0.004),
   ...onWellLight,
   backdrop: n(0.3, 0.02, 0.16),
   ...projectAccents(0.55, 0.13),
   ...cliAccents(0.55, 0.13),
 };
 const dark: Table = {
-  /* Dark is the primary theme (warm charcoal, hue 85). IDX-1191: the sidebar is the lighter slab, as Claude's #1d1d1d sits above #181818,
-     and the code well is 0.16, a step under the window, not the old 0.11 hole.
-     well .16 < window .205 < sidebar .24 < card .27 < popover .31 < message .33 (no grain; painted = token).
+  /* Dark is the primary theme (warm charcoal, hue 85). IDX-1191 tone: the sidebar is the lighter slab by about the same step
+     Claude's #1d1d1d has over #181818 (~1.21:1). The card, popover and message stay above that slab.
+     well .16 < window .205 < sidebar .28 < card .32 < popover .36 < message .40 (no grain; painted = token).
      Anything that can touch steps >= 1.08:1 and >= .035 L (tested in ladder.test.ts). Not pure black. */
   background: n(0.205), foreground: n(0.93, 0.008), 'foreground-strong': n(0.975, 0.006),
-  card: n(0.27), popover: n(0.31),
+  card: n(0.32), popover: n(0.36),
   /* Warm off-white, like the icon's chat bubble; charcoal text; hover dims a step. */
   primary: n(0.92, 0.01), 'primary-foreground': n(0.2, 0.0075),
   'primary-hover': n(0.85, 0.01),
   'primary-pressed': n(0.78, 0.01),
-  secondary: n(0.95, 0.01, 0.05), muted: n(0.95, 0.01, 0.07), 'muted-foreground': n(0.82, 0.011), 'subtle-foreground': n(0.79, 0.011),
-  message: n(0.33, 0.0065),
+  secondary: n(0.95, 0.01, 0.05), muted: n(0.95, 0.01, 0.07), 'muted-foreground': n(0.82, 0.011), 'subtle-foreground': n(0.84, 0.011),
+  message: n(0.40, 0.0065),
   /* Hairlines are 12% warm white: 1.38:1 on the window, 1.41 on a card (8% vanished on cards). */
   border: n(0.95, 0.01, 0.12), input: n(0.95, 0.01, 0.16),
   'field-border': n(0.95, 0.01, 0.46),
   selection: oklch(0.62, 0.07, FOCUS_HUE, 0.38),
-  sidebar: n(0.24), 'sidebar-foreground': n(0.92, 0.008), 'sidebar-muted-foreground': n(0.78, 0.011), 'sidebar-subtle-foreground': n(0.72, 0.011),
+  sidebar: n(0.28), 'sidebar-foreground': n(0.92, 0.008), 'sidebar-muted-foreground': n(0.82, 0.011), 'sidebar-subtle-foreground': n(0.78, 0.011),
   'sidebar-border': n(0.95, 0.01, 0.12),
   'sidebar-guide': n(0.95, 0.01, 0.12), 'project-icon': n(0.72, 0.02),
   'scrollbar-thumb': n(1, 0, 0.12), 'scrollbar-thumb-hover': n(1, 0, 0.2),
@@ -638,8 +637,8 @@ export const ansi: Record<ThemeName, Record<AnsiName, string>> = {
     brightCyan: oklch(0.87, 0.09, 205), brightWhite: n(0.97, 0.005),
   },
   light: {
-    /* IDX-1191: yellow steps from .54 to .53 so it still clears 4.5:1 on the .96 well. */
-    black: n(0.27, 0.0075), red: oklch(0.52, 0.18, 22), green: oklch(0.5, 0.13, 150), yellow: oklch(0.53, 0.11, 105),
+    /* Yellow is .52 so it still clears 4.5:1 on the .948 well. */
+    black: n(0.27, 0.0075), red: oklch(0.52, 0.18, 22), green: oklch(0.5, 0.13, 150), yellow: oklch(0.52, 0.11, 105),
     blue: oklch(0.5, 0.14, 252), magenta: oklch(0.52, 0.16, 325), cyan: oklch(0.52, 0.09, 210), white: n(0.48, 0.008),
     brightBlack: n(0.62, 0.01), brightRed: oklch(0.46, 0.17, 22), brightGreen: oklch(0.44, 0.12, 150),
     brightYellow: oklch(0.48, 0.1, 105), brightBlue: oklch(0.44, 0.14, 252), brightMagenta: oklch(0.46, 0.15, 325),

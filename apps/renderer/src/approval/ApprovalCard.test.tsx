@@ -429,6 +429,7 @@ describe('the row form', () => {
     show(HIGH, 'row');
     mouse(tid('approval-review'));
     expect(tid('approval-card')).toHaveAttribute('data-variant', 'row');
+    expect(tid('approval-card')).not.toHaveClass('mx-auto');
     expect(slots()).toEqual(['approval-deny', 'approval-hold']);
     expect(document.querySelector('[data-command]')).toHaveTextContent('rm -rf ./build');
   });
@@ -474,6 +475,7 @@ describe('polish (IDX-1179)', () => {
     expect(card.className).toMatch(/bg-card/);
     expect(card.className).not.toMatch(/bg-popover|shadow-/);
     expect(card).toHaveAttribute('data-attn-edge'); // IDX-1191: one attn rail, not an amber fill
+    expect(card).toHaveClass('mx-auto', 'max-w-lg'); // centred in the reading column
     for (const id of ['approval-always', 'approval-deny-note']) expect(tid(id).className).toMatch(/text-muted-foreground/);
   });
 });

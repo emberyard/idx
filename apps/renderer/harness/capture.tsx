@@ -74,7 +74,7 @@ const host = createFakeHost({
   'window.list': () => [{
     id: 'w1', kind: 'project', bounds: { x: 0, y: 0, width: CAPTURE_FIXTURE.width, height: CAPTURE_FIXTURE.height },
     projectIds: ['p1'], activeProjectId: 'p1',
-    layout: { sidebarOpen: true, activeSessionByProject: scene === 'empty' ? {} : { p1: 's1' }, rightPanel: 'closed' },
+    layout: { sidebarOpen: true, activeSessionByProject: scene === 'empty' ? {} : { p1: 's1' }, rightPanel: 'closed', ...(q.get('place') === 'chat' ? { dedicatedProjectId: 'p1' } : {}) },
   } as never],
   'session.list': () => scene === 'empty' ? [] : [session],
   'session.messages': () => ({ messages, pendingPermissions: scene === 'approval' ? [makePermission({ id: 'perm1', sessionId: 's1', tool: 'Bash', input: { command: 'pnpm test' }, ts: now - CAPTURE_FIXTURE.fortyFiveSecMs })] : [] }),

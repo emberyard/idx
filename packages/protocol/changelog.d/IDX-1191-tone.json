@@ -1,0 +1,7 @@
+{
+  "headline": "The sidebar and the window are easier to tell apart, and a waiting approval sits in the middle of the chat.",
+  "improved": [
+    "The sidebar slab and the main window use a clearer step of tone in dark, light, and Balanced. Text stays readable.",
+    "A waiting approval card is centred in the chat column. Deny, Allow, holds, and undo are the same."
+  ]
+}
