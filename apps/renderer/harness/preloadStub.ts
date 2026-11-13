@@ -1,4 +1,5 @@
 import { PRODUCT_NAME, appIdentity } from '#config';
+import type { BuildFlavor } from '@idx/protocol/config';
 import { setPreloadForTests, type IdxPreload } from '../src/host/preload';
 
 /** Enough of the Electron bridge for the real App to boot in a browser. Unknown calls resolve to null. */
