@@ -1,0 +1,455 @@
+import { CAPTURE_FIXTURE, RENDERER, USAGE_ACTIVITY } from '#config';
+import { TILES } from '@idx/protocol/config-tiles';
+import type { ActivityResult, ActivityRow, ActivityTotals } from '@idx/protocol/observability';
+import { summarizeSpans } from '@idx/protocol/time-ledger';
+import type { AccountUsage, Attention, HostClient, Message, Permission, Profile, Project, ProjectCard, Session } from '../src/host/rpc';
+import type { IdxState, IdxStore } from '../src/store/store';
+import { createIdxStore } from '../src/store/store';
+import { createFakeHost } from '../src/test/fakeHost';
+import { makeMessage, makePermission, makeProfile, makeProject, makeSession, textPart } from '../src/test/fixtures';
+
+/**
+ * Seeded pages for the screen lab. The host answers are what hydration keeps;
+ * `placeFor` is put back once boot is ready, because a main window would open on the Inbox.
+ */
+export const PAGE_SCENES = [
+  'inbox',
+  'projects-rows',
+  'projects-tiles',
+  'projects-empty',
+  'projects-many',
+  'activity-today',
+  'activity-week',
+  'activity-month',
+  'activity-custom',
+  'activity-empty',
+  'activity-heavy',
+  'home-new',
+  'draft-project',
+  'archived',
+  'search',
+  'palette',
+  'guide',
+  'whats-new',
+] as const;
+export type PageScene = (typeof PAGE_SCENES)[number];
+
+export const isPageScene = (scene: string): scene is PageScene => (PAGE_SCENES as readonly string[]).includes(scene);
+
+const HOUR = CAPTURE_FIXTURE.hourMs;
+const DAY = CAPTURE_FIXTURE.dayMs;
+
+const day = (ts: number): string => {
+  const d = new Date(ts);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+/** Per-story storage. The shot browser keeps localStorage between stories. */
+export function prepLabStorage(scene: string): void {
+  try {
+    localStorage.setItem(RENDERER.storage.whatsNewSeen, scene === 'whats-new' ? '0.1.0' : preloadVersion());
+    if (scene.startsWith('activity-')) localStorage.setItem(USAGE_ACTIVITY.storageKey, JSON.stringify(activityFilters(scene)));
+    else localStorage.removeItem(USAGE_ACTIVITY.storageKey);
+    for (const key of Object.keys(localStorage)) if (key.startsWith('idx.tiles.')) localStorage.removeItem(key);
+    if (scene === 'projects-tiles') {
+      localStorage.setItem(TILES.densityKey, JSON.stringify({ pa: 'glance', pb: 'compact', pc: 'glance', pd: 'compact' }));
+    }
+  } catch { /* a private window still paints; the range then stays on the default */ }
+}
+
+/** The capture preload's production version. What's new compares against this. */
+function preloadVersion(): string {
+  return '0.1.78';
+}
+
+function activityFilters(scene: string): Record<string, unknown> {
+  const now = Date.now();
+  const range = scene === 'activity-today' ? 'today' : scene === 'activity-month' ? 'month' : scene === 'activity-custom' ? 'custom' : 'week';
+  return {
+    group: 'chat', range, offset: 0,
+    from: day(now - 10 * DAY), to: day(now - 3 * DAY),
+    cli: [], account: '', ticket: '', project: '', model: '', status: '', billing: '',
+    errorsOnly: false, bypassOnly: false, longTurns: false, minCost: '',
+  };
+}
+
+const profile = makeProfile({ id: 'personal', label: 'Personal', provider: 'claude', kind: 'claude-subscription' });
+const workProfile = makeProfile({ id: 'work', label: 'Work', provider: 'claude', kind: 'claude-subscription' });
+
+function project(id: string, name: string, over: Partial<Project> = {}): Project {
+  return makeProject({ id, name, path: `/tmp/idx-lab/${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, kind: 'repo', createdAt: Date.now() - 20 * DAY, lastOpenedAt: Date.now() - HOUR, ...over });
+}
+
+function session(id: string, projectId: string, title: string, over: Partial<Session> = {}): Session {
+  const now = Date.now();
+  return makeSession({
+    id, projectId, profileId: 'personal', title, kind: 'claude', status: 'idle', permissionMode: 'accept-edits',
+    createdAt: now - 2 * HOUR, updatedAt: now - CAPTURE_FIXTURE.minuteMs, lastEventAt: now - CAPTURE_FIXTURE.minuteMs, ...over,
+  });
+}
+
+function card(projectId: string, description: string, over: Partial<ProjectCard> = {}): ProjectCard {
+  const now = Date.now();
+  return {
+    projectId, description, descriptionSource: 'README.md', stack: ['TypeScript', 'React'], monorepo: false, git: true,
+    remote: 'emberyard/idx', branch: 'main', dirty: 0, unpushed: 0, chats: 2, lastActivityAt: now - 2 * HOUR, lastActivitySource: 'chat',
+    state: 'active', unsaved: false, unsavedReasons: [], suggestArchive: false, folderMissing: false, sampled: false, computedAt: now - 1000, ...over,
+  };
+}
+
+const TOTALS = (over: Partial<ActivityTotals> = {}): ActivityTotals => ({
+  turns: 8, chats: 2, inTotal: 4000, cacheRead: null, cacheWrite: null, out: 1800, reasoning: null,
+  costCliUsd: 1.2, unpricedTurns: 0, durationMs: 400_000, errorChats: 0, ...over,
+});
+
+function activityRow(key: string, label: string, over: Partial<ActivityRow> = {}): ActivityRow {
+  return { ...TOTALS(), key, label, lastTs: Date.now() - HOUR, projectId: 'p1', projectName: 'Repo', cli: 'claude', status: 'idle', ...over };
+}
+
+/** Sum of a reported column. Null when every row left it out (unknown is not zero). */
+function sumField(rows: readonly ActivityRow[], pick: (r: ActivityRow) => number | null): number | null {
+  let seen = false;
+  let sum = 0;
+  for (const r of rows) {
+    const v = pick(r);
+    if (v === null) continue;
+    seen = true;
+    sum += v;
+  }
+  return seen ? sum : null;
+}
+
+/** Cents, so a share of these totals is a real percent and not 2.2 / 0.4. */
+function money(n: number | null): number | null {
+  return n === null ? null : Math.round(n * 100) / 100;
+}
+
+function activityResult(rows: ActivityRow[], empty = false): ActivityResult {
+  const now = Date.now();
+  const shown = empty ? [] : rows;
+  const cost = money(sumField(shown, (r) => r.costCliUsd));
+  const turns = shown.reduce((n, r) => n + r.turns, 0);
+  const chats = shown.reduce((n, r) => n + r.chats, 0);
+  const out = sumField(shown, (r) => r.out);
+  return {
+    rows: shown,
+    rowCount: shown.length,
+    totals: TOTALS({
+      turns, chats,
+      inTotal: sumField(shown, (r) => r.inTotal),
+      out, costCliUsd: cost,
+      durationMs: sumField(shown, (r) => r.durationMs),
+      unpricedTurns: 0,
+    }),
+    previous: cost === null ? null : TOTALS({ costCliUsd: money(cost * 0.6) }),
+    days: shown.length === 0 ? [] : [{ day: day(now), cli: 'claude', out: out ?? 0, turns, costCliUsd: cost }],
+    options: { cli: ['claude'], project: [{ id: 'p1', name: 'Repo' }], model: ['claude-opus'] },
+    coverage: { rows: empty ? 0 : turns, since: day(now - 7 * DAY), imported: 0 },
+  };
+}
+
+const CHAT_ROWS: ActivityRow[] = [
+  activityRow('s-cost-1', 'Flatten the message box', { costCliUsd: 1.4, turns: 4, chats: 1, out: 1800, durationMs: 200_000, status: 'done' }),
+  activityRow('s-cost-2', 'Rewrite the inbox layout', { costCliUsd: 0.8, turns: 3, chats: 1, out: 900, durationMs: 120_000, cli: 'claude', status: 'idle' }),
+  activityRow('s-cost-3', 'Check the release notes', { costCliUsd: null, out: null, durationMs: null, inTotal: null, turns: 1, chats: 1, status: 'idle' }),
+];
+
+const HEAVY_ROWS: ActivityRow[] = Array.from({ length: 18 }, (_, i) => activityRow(
+  `s-heavy-${i}`,
+  ['Checkout', 'Login', 'Search', 'Billing', 'Docs', 'Release'][i % 6] + ` notes ${i + 1}`,
+  { chats: 1, turns: 4, costCliUsd: i % 5 === 0 ? null : Math.round((0.3 + i * 0.15) * 100) / 100, out: i % 5 === 0 ? null : 900 + i * 40, inTotal: i % 5 === 0 ? null : 400, durationMs: i % 5 === 0 ? null : 60_000, status: i % 7 === 0 ? 'error' : 'done' },
+));
+
+function usageOf(id: string, week: number, extra: Partial<AccountUsage['windows'][number]> = {}): AccountUsage {
+  const now = Date.now();
+  return {
+    accountId: id, current: 'seven_day', updatedAt: now - 2 * CAPTURE_FIXTURE.minuteMs,
+    windows: [
+      { id: 'five_hour', percent: 30, resetsAt: now + 2 * HOUR },
+      { id: 'seven_day', percent: week, resetsAt: now + 2 * DAY, ...extra },
+    ],
+  };
+}
+
+interface World {
+  projects: Project[];
+  archivedProjects: Project[];
+  sessions: Session[];
+  archivedSessions: Session[];
+  messages: Record<string, Message[]>;
+  permissions: Record<string, Permission[]>;
+  attention: Attention[];
+  cards: ProjectCard[];
+  profiles: Profile[];
+  /** Projects open in this window. */
+  openIds: string[];
+  activeProjectId: string | null;
+  /** Active chat per open project. Absent = none. */
+  activeSession: Record<string, string>;
+}
+
+const answer = (sessionId: string): Message[] => {
+  const now = Date.now();
+  return [
+    makeMessage({ id: `${sessionId}-u`, sessionId, role: 'user', parts: [textPart('Make the message box flat and keep the time on the row.')], ts: now - CAPTURE_FIXTURE.twoMinMs }),
+    makeMessage({ id: `${sessionId}-a`, sessionId, role: 'assistant', parts: [textPart('The time stays on the row. The box is an opaque field.')], ts: now - CAPTURE_FIXTURE.minuteMs }),
+  ];
+};
+
+function listed(live: Project[], sessions: Session[], over: Partial<World> = {}): World {
+  return {
+    projects: live, archivedProjects: [], sessions, archivedSessions: [],
+    messages: {}, permissions: {}, attention: [], cards: [],
+    profiles: [profile], openIds: live.map((p) => p.id), activeProjectId: live[0]?.id ?? null,
+    activeSession: Object.fromEntries(live.map((p) => {
+      const hit = sessions.find((s) => s.projectId === p.id && !s.archived);
+      return hit ? [p.id, hit.id] : [];
+    }).filter((e) => e.length === 2)) as Record<string, string>,
+    ...over,
+  };
+}
+
+function worldFor(scene: PageScene): World {
+  const now = Date.now();
+  const repo = project('p1', 'Repo');
+  const site = project('p2', 'Website', { lastOpenedAt: now - 2 * HOUR });
+  const api = project('p3', 'API', { lastOpenedAt: now - DAY });
+
+  if (scene === 'projects-empty') return listed([], []);
+
+  if (scene === 'projects-tiles') {
+    const tiles = [
+      project('pa', 'Repo'), project('pb', 'Website', { lastOpenedAt: now - 2 * HOUR }),
+      project('pc', 'API', { lastOpenedAt: now - 5 * HOUR }), project('pd', 'Docs', { lastOpenedAt: now - DAY }),
+    ];
+    const sessions = tiles.map((p, i) => session(`st${i}`, p.id, ['Flatten the message box', 'Homepage hero', 'Rate limits', 'API reference'][i]!));
+    const messages = Object.fromEntries(sessions.map((s) => [s.id, answer(s.id)]));
+    return listed(tiles, sessions, { messages, openIds: tiles.map((p) => p.id) });
+  }
+
+  if (scene === 'projects-many') {
+    const names = ['Repo', 'Website', 'API', 'Docs', 'Billing', 'Mobile', 'Search', 'Auth', 'Mail', 'Infra', 'Design', 'Support', 'Release', 'Labs', 'Notes', 'Charts', 'Admin', 'Onboarding'];
+    const projects = names.map((name, i) => project(`m${i}`, name, { pinned: i < 2, lastOpenedAt: now - i * HOUR }));
+    const sessions = projects.flatMap((p, i) => [
+      session(`ms${i}`, p.id, `${p.name} notes`, i === 1 ? { status: 'working' } : i === 4 ? { status: 'needs_you' } : {}),
+    ]);
+    const attention: Attention[] = [{ sessionId: 'ms4', projectId: 'm4', kind: 'permission', since: now - CAPTURE_FIXTURE.fortyFiveSecMs }];
+    const cards = projects.map((p, i) => card(p.id, `${p.name} for the lab.`, i === 6 ? { state: 'quiet', unsaved: true, unsavedReasons: ['dirty'], dirty: 3 } : i === 9 ? { state: 'dormant', suggestArchive: true } : {}));
+    return listed(projects, sessions, { attention, cards, openIds: ['m0', 'm1'] });
+  }
+
+  if (scene === 'projects-rows') {
+    const projects = [repo, site, api, project('p4', 'Docs', { pinned: true, lastOpenedAt: now - 3 * HOUR })];
+    const sessions = [
+      session('sr1', 'p1', 'Flatten the message box', { status: 'needs_you' }),
+      session('sr2', 'p2', 'Homepage hero', { status: 'working' }),
+      session('sr3', 'p3', 'Rate limits'),
+      session('sr4', 'p4', 'Write the guide'),
+    ];
+    return listed(projects, sessions, {
+      attention: [{ sessionId: 'sr1', projectId: 'p1', kind: 'permission', since: now - CAPTURE_FIXTURE.fortyFiveSecMs }],
+      permissions: { sr1: [makePermission({ id: 'perm-row', sessionId: 'sr1', tool: 'Bash', input: { command: 'pnpm test' }, ts: now - CAPTURE_FIXTURE.fortyFiveSecMs, risk: { level: 'safe', reason: 'Reads a file' } })] },
+      cards: [
+        card('p1', 'A cockpit for coding CLIs.'),
+        card('p2', 'The marketing site.', { stack: ['Astro'] }),
+        card('p3', 'Public HTTP API.', { state: 'quiet' }),
+        card('p4', 'Internal docs.', { state: 'dormant', unsaved: true, unsavedReasons: ['unpushed'], unpushed: 2, dirty: 0 }),
+      ],
+      openIds: ['p1', 'p2'],
+    });
+  }
+
+  if (scene === 'archived') {
+    const old = project('p-old', 'Old site', { archived: true, archivedAt: now - 2 * DAY, archivedReason: 'you' });
+    const box = project('p-box', 'Experiment', { kind: 'sandbox', quick: false, path: '/tmp/idx-lab/experiment', archived: true, archivedAt: now - HOUR, archivedReason: 'idle' });
+    const live = session('s-live', 'p1', 'Still here');
+    const gone = session('s-arch', 'p1', 'Fix the login bug', { archived: true, archivedAt: now - 3 * HOUR, archivedReason: 'you' });
+    return listed([repo], [live], { archivedProjects: [box, old], archivedSessions: [gone], openIds: ['p1'], activeSession: { p1: 's-live' } });
+  }
+
+  if (scene === 'inbox') {
+    const need = session('s-need', 'p1', 'Delete the build folder', { status: 'needs_you', lastEventAt: now - CAPTURE_FIXTURE.fortyFiveSecMs });
+    const ask = session('s-ask', 'p2', 'Which environment?', { status: 'needs_you', lastEventAt: now - CAPTURE_FIXTURE.twoMinMs });
+    const working = session('s-work', 'p1', 'Rewrite the inbox layout', { status: 'working', lastEventAt: now - CAPTURE_FIXTURE.minuteMs });
+    const done = session('s-done', 'p2', 'Flatten the message box', { status: 'idle', lastEventAt: now - 10 * CAPTURE_FIXTURE.minuteMs });
+    const done2 = session('s-done2', 'p1', 'Keep the time on the row', { status: 'idle', lastEventAt: now - 30 * CAPTURE_FIXTURE.minuteMs });
+    const permNeed = makePermission({ id: 'perm-need', sessionId: 's-need', tool: 'Bash', input: { command: 'rm -rf ./build' }, ts: now - CAPTURE_FIXTURE.fortyFiveSecMs, risk: { level: 'serious', reason: 'Deletes the build folder' } });
+    const permAsk = makePermission({
+      id: 'perm-ask', sessionId: 's-ask', tool: 'AskUserQuestion', isQuestion: true, ts: now - CAPTURE_FIXTURE.twoMinMs,
+      input: { questions: [{ question: 'Which environment should I use?', header: 'Env', multiSelect: false, options: [{ label: 'Staging', description: 'Safe to try' }, { label: 'Production', description: 'Live traffic' }] }] },
+    });
+    return listed([repo, site], [need, ask, working, done, done2], {
+      permissions: { 's-need': [permNeed], 's-ask': [permAsk] },
+      attention: [
+        { sessionId: 's-need', projectId: 'p1', kind: 'permission', since: permNeed.ts },
+        { sessionId: 's-ask', projectId: 'p2', kind: 'question', since: permAsk.ts },
+      ],
+      messages: { 's-work': answer('s-work') },
+      openIds: ['p1', 'p2'],
+      activeProjectId: 'p1',
+      activeSession: { p1: 's-work', p2: 's-ask' },
+    });
+  }
+
+  if (scene === 'home-new') {
+    return listed([repo, site, api], [], { openIds: ['p1', 'p2', 'p3'], activeProjectId: null, activeSession: {} });
+  }
+
+  if (scene === 'draft-project') {
+    return listed([repo], [], { openIds: ['p1'], activeProjectId: 'p1', activeSession: {} });
+  }
+
+  if (scene.startsWith('activity-')) {
+    const sessions = [
+      session('s-cost-1', 'p1', 'Flatten the message box', { status: 'idle' }),
+      session('s-cost-2', 'p1', 'Rewrite the inbox layout', { status: 'working' }),
+    ];
+    return listed([repo], sessions, { profiles: [profile, workProfile], messages: { 's-cost-1': answer('s-cost-1') }, openIds: ['p1'], activeSession: { p1: 's-cost-1' } });
+  }
+
+  // search, palette, guide, what's new: a quiet chat behind the layer
+  const quiet = session('s1', 'p1', 'Composer');
+  return listed([repo, site], [quiet, session('s2', 'p2', 'Launch post', { kind: 'grok', profileId: 'personal' })], {
+    messages: { s1: answer('s1') },
+    openIds: ['p1', 'p2'],
+    activeProjectId: 'p1',
+    activeSession: { p1: 's1' },
+  });
+}
+
+function windowRecord(world: World) {
+  return {
+    id: 'w1', kind: 'project' as const,
+    bounds: { x: 0, y: 0, width: CAPTURE_FIXTURE.width, height: CAPTURE_FIXTURE.height },
+    projectIds: world.openIds,
+    activeProjectId: world.activeProjectId,
+    layout: {
+      sidebarOpen: true,
+      activeSessionByProject: world.activeSession,
+      rightPanel: 'closed',
+      windowRole: 'detached' as const,
+    },
+  };
+}
+
+function handlers(scene: PageScene, world: World): Parameters<typeof createFakeHost>[0] {
+  const now = Date.now();
+  const liveProjects = world.projects.filter((p) => !p.archived);
+  const emptyActivity = scene === 'activity-empty';
+  const heavy = scene === 'activity-heavy';
+  const showActivity = scene.startsWith('activity-') && !emptyActivity;
+  const chatRows = heavy ? HEAVY_ROWS : CHAT_ROWS;
+  // One CLI row for every chat row, so the headline dollars match the breakdown and each share is at most 100%.
+  const cliRows = [activityRow('claude', 'claude', {
+    costCliUsd: money(sumField(chatRows, (r) => r.costCliUsd)),
+    chats: chatRows.reduce((n, r) => n + r.chats, 0),
+    turns: chatRows.reduce((n, r) => n + r.turns, 0),
+    out: sumField(chatRows, (r) => r.out),
+    inTotal: sumField(chatRows, (r) => r.inTotal),
+    durationMs: sumField(chatRows, (r) => r.durationMs),
+  })];
+  return {
+    'project.list': (p) => (p.includeArchived ? [...liveProjects, ...world.archivedProjects] : liveProjects),
+    'session.list': (p) => {
+      const all = p.includeArchived ? [...world.sessions, ...world.archivedSessions] : world.sessions.filter((s) => !s.archived);
+      return p.projectId ? all.filter((s) => s.projectId === p.projectId) : all;
+    },
+    'session.messages': (p) => ({ messages: world.messages[p.sessionId] ?? [], pendingPermissions: world.permissions[p.sessionId] ?? [] }),
+    'session.results': () => scene === 'inbox' ? [
+      { sessionId: 's-done', projectId: 'p2', replyId: 's-done-a', summaryId: null, spokenSummary: 'The box is an opaque field.', finishedAt: now - 8 * CAPTURE_FIXTURE.minuteMs, outcome: 'done' as const, files: { count: 2, add: 14, del: 3, list: [], diff: false }, workedMs: 90_000, steps: 4 },
+      { sessionId: 's-done2', projectId: 'p1', replyId: 's-done2-a', summaryId: null, spokenSummary: 'The time stays on the row.', finishedAt: now - 25 * CAPTURE_FIXTURE.minuteMs, outcome: 'done' as const, files: { count: 1, add: 6, del: 1, list: [], diff: false }, workedMs: 40_000, steps: 2 },
+    ] : [],
+    'profile.list': () => world.profiles,
+    'attention.list': () => world.attention,
+    'project.cards': () => ({ cards: world.cards, refreshing: 0 }),
+    'window.list': () => [windowRecord(world) as never],
+    'account.models': () => ({ models: [{ value: 'claude-opus', displayName: 'Claude Opus', isDefault: true }], source: 'cli' as const }),
+    'account.usage': () => {
+      if (scene === 'inbox') return [usageOf('personal', 91)];
+      if (showActivity) return [usageOf('personal', 42), usageOf('work', 91)];
+      return [];
+    },
+    'settings.get': () => ({ sandboxCleanupDays: 14 }) as never,
+    'usage.status': () => ({ enabled: true, rows: emptyActivity ? 0 : 12, since: null }),
+    'usage.activity': (q) => activityResult(q.groupBy === 'chat' ? chatRows : cliRows, emptyActivity),
+    'usage.daily': () => [],
+    'time.summary': (p) => summarizeSpans(
+      emptyActivity ? [] : [{ id: 't1', kind: 'focus', start: p.from + HOUR, end: p.from + 2 * HOUR, projectId: 'p1', sessionId: 's-cost-1', cli: 'claude', ticketKey: 'IDX-1192', windowId: null, basis: 'exact', cause: null, endCause: null, closedByRestart: false }],
+      { from: p.from, to: p.to, now: Math.min(p.to, now), since: emptyActivity ? null : p.from, enabled: true },
+    ),
+    'schedule.list': () => ({
+      items: emptyActivity ? [] : [
+        { sessionId: 's-cost-2', projectId: 'p1', job: { key: 'j1', kind: 'cron' as const, jobId: 'job1', prompt: 'Check the build and report', recurring: true, cron: '*/30 * * * *', createdAt: now - HOUR, nextAt: now + 20 * CAPTURE_FIXTURE.minuteMs } },
+        { sessionId: 's-cost-1', projectId: 'p1', job: { key: 'j2', kind: 'wakeup' as const, jobId: null, prompt: 'Look at the release notes again', recurring: false, cron: null, createdAt: now - HOUR, nextAt: now + 3 * HOUR } },
+        ...(heavy ? Array.from({ length: 6 }, (_, i) => ({
+          sessionId: 's-cost-1', projectId: 'p1',
+          job: { key: `jh${i}`, kind: 'cron' as const, jobId: `job${i}`, prompt: `Nightly check ${i + 1}: summarise what landed`, recurring: true, cron: '0 9 * * 1-5', createdAt: now - DAY, nextAt: now + (i + 1) * HOUR },
+        })) : []),
+      ],
+    }),
+    'session.search': () => scene === 'search' ? [{
+      sessionId: 's2', projectId: 'p2', messageId: 'm-search', role: 'assistant' as const, ts: now - 3 * HOUR,
+      snippet: 'Rotate the signing certificate before the release.', matchStart: 18, matchLength: 11, matches: [[18, 11]] as [number, number][], cli: 'grok',
+    }] : [],
+    'recall.search': () => scene === 'search' ? [{
+      id: 'recall-1', cli: 'claude' as const, nativeId: 'c-9', title: 'Certificate rotation', folder: '/tmp/idx-lab/website',
+      startedAt: now - 5 * DAY, updatedAt: now - DAY, agent: false, seq: 4, role: 'user' as const,
+      snippet: 'The signing certificate expires next week.', matches: [[12, 11]] as [number, number][], hits: 2, ts: now - DAY, repeats: [],
+    }] : [],
+  };
+}
+
+/** View and selection put back after hydration. */
+export function placeFor(scene: PageScene): Partial<IdxState> {
+  const activity = scene.startsWith('activity-');
+  const projects = scene.startsWith('projects-') || scene === 'archived';
+  const view: IdxState['view'] = scene === 'inbox' ? 'home'
+    : scene === 'projects-tiles' ? 'tiles'
+      : activity ? 'activity'
+        : projects ? 'projects'
+          : 'chat';
+  const activeProjectId = scene === 'home-new' || scene === 'projects-empty' ? null
+    : scene === 'projects-tiles' ? 'pa'
+      : scene === 'projects-many' ? 'm0'
+        : 'p1';
+  return {
+    view,
+    settingsSection: 'general',
+    projectsTab: scene === 'archived' ? 'archived' : 'projects',
+    projectsLegacyTab: null,
+    activeProjectId,
+    paletteOpen: scene === 'search' || scene === 'palette',
+    paletteScope: 'all',
+    sidebarOpen: true,
+    ...(scene === 'home-new' ? { homeIn: null, activeSessionByProject: {} } : {}),
+    ...(scene === 'draft-project' ? { activeSessionByProject: { p1: null } } : {}),
+  };
+}
+
+export function buildPage(scene: PageScene): { host: HostClient; store: IdxStore } {
+  prepLabStorage(scene);
+  const world = worldFor(scene);
+  const host = createFakeHost(handlers(scene, world));
+  const place = placeFor(scene);
+  const store = createIdxStore('w1', {
+    connection: 'open',
+    projects: Object.fromEntries(world.projects.map((p) => [p.id, p])),
+    profiles: world.profiles,
+    windowProjectIds: world.openIds,
+    activeProjectId: place.activeProjectId ?? null,
+    sessions: Object.fromEntries(world.sessions.map((s) => [s.id, s])),
+    activeSessionByProject: place.activeSessionByProject ?? world.activeSession,
+    messages: world.messages,
+    permissions: world.permissions,
+    attention: world.attention as never,
+    projectCards: Object.fromEntries(world.cards.map((c) => [c.projectId, c])),
+    sidebarOpen: true,
+    view: place.view ?? 'chat',
+    projectsTab: place.projectsTab ?? 'projects',
+    paletteOpen: place.paletteOpen ?? false,
+    paletteScope: 'all',
+    ...(place.homeIn === null ? { homeIn: null } : {}),
+    draft: { model: 'claude-opus', mode: 'ask', profileId: 'personal' },
+  });
+  return { host, store };
+}

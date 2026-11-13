@@ -13,6 +13,8 @@ function branch(path: string): unknown {
     appVersion: '0.1.78',
     productName: PRODUCT_NAME,
     devMarker: false,
+    // Shortcuts spell ⌘ only when this is darwin. A missing key is a truthy proxy, which paints Ctrl+.
+    platform: 'darwin',
   };
   const key = path.replace(/^\./, '');
   if (!key.includes('.') && key in known) return known[key];
