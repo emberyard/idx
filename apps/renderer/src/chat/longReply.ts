@@ -12,19 +12,39 @@ export interface LongReplySplit {
 /** ticket 940: `full` (Settings ▸ Show long answers in full, the default) folds only a very large answer; `compact` is the old opening-block fold. */
 export type LongReplyMode = 'full' | 'compact';
 
-const FENCE = /^\s*(```|~~~)/;
+const FENCE_LINE = /^\s*(`{3,}|~{3,})(.*)$/;
 const HEADING = /^\s{0,3}#{1,6}\s/;
 const TABLE_ROW = /^\s*\|.*\|\s*$/;
 const nonBlank = (lines: readonly string[]): number => lines.reduce((n, l) => (l.trim() === '' ? n : n + 1), 0);
 
+/** CommonMark fence: same mark, at least as long as the opener, and nothing else on the closing line. */
+function readFence(open: string | null, line: string): { open: string | null; fence: boolean } {
+  const m = FENCE_LINE.exec(line);
+  if (!m) return { open, fence: false };
+  const marker = m[1]!;
+  const rest = m[2] ?? '';
+  if (open === null) return { open: marker, fence: true };
+  if (marker[0] === open[0] && marker.length >= open.length && rest.trim() === '') return { open: null, fence: true };
+  return { open, fence: true };
+}
+
+/** Heading text as plain words. Paired marks and emphasis go; a bare underscore in a name stays. */
+function headingWords(line: string): string {
+  return line.replace(HEADING, '').replace(/\s#+\s*$/, '')
+    .replace(/\*\*([^*]+)\*\*/g, '$1').replace(/__([^_]+)__/g, '$1').replace(/~~([^~]+)~~/g, '$1').replace(/`([^`]+)`/g, '$1')
+    .replace(/(^|\s)\*([^*\s][^*]*?)\*(?=\s|$)/g, '$1$2').replace(/(^|\s)_([^_\s][^_]*?)_(?=\s|$)/g, '$1$2')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*~]/g, '').trim();
+}
+
 /** The heading lines of some markdown (outside code), as plain words: `## **Part 2**: costs` reads "Part 2: costs". */
 export function headingsOf(markdown: string): string[] {
   const out: string[] = [];
-  let fenced = false;
+  let open: string | null = null;
   for (const line of markdown.split('\n')) {
-    if (FENCE.test(line)) { fenced = !fenced; continue; }
-    if (fenced || !HEADING.test(line)) continue;
-    const words = line.replace(HEADING, '').replace(/\s#+\s*$/, '').replace(/[*_`~]/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').trim();
+    const f = readFence(open, line);
+    open = f.open;
+    if (f.fence || open !== null || !HEADING.test(line)) continue;
+    const words = headingWords(line);
     if (words) out.push(words);
   }
   return out;
@@ -45,13 +65,16 @@ function result(lines: readonly string[], cut: number): LongReplySplit | null {
  * keeps that heading and what follows it). Fenced code is never cut.
  */
 function splitCompact(lines: readonly string[]): number {
-  let fenced = false;
+  let open: string | null = null;
   let content = 0; // non-blank, non-heading lines seen in the head so far
   let inTable = false;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!;
-    if (FENCE.test(line)) { fenced = !fenced; if (!fenced) content += 1; continue; }
-    if (fenced) { content += 1; continue; }
+    const prev = open;
+    const f = readFence(open, line);
+    open = f.open;
+    // The opener is not a content line. A closer, and every line still inside the fence, is.
+    if (f.fence || prev !== null) { if (!(prev === null && open !== null)) content += 1; continue; }
     if (inTable && !TABLE_ROW.test(line)) return i;
     if (HEADING.test(line)) {
       if (content > 0) return i;
@@ -68,12 +91,14 @@ function splitCompact(lines: readonly string[]): number {
  * boundary after them: a heading, or a blank line outside code and tables. Code and tables are never cut in two.
  */
 function splitHuge(lines: readonly string[]): number {
-  let fenced = false;
+  let open: string | null = null;
   let seen = 0;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!;
-    if (FENCE.test(line)) { fenced = !fenced; seen += 1; continue; }
-    if (fenced) { seen += 1; continue; }
+    const prev = open;
+    const f = readFence(open, line);
+    open = f.open;
+    if (f.fence || prev !== null) { seen += 1; continue; }
     const enough = seen >= LONG_REPLY.hugeHeadLines;
     if (enough && HEADING.test(line)) return i;
     if (enough && line.trim() === '' && !TABLE_ROW.test(lines[i + 1] ?? '')) return i;

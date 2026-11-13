@@ -122,6 +122,10 @@ describe('ToolStep: one readable step per tool (ticket 64, parity gap 8)', () =>
     expect(screen.getByRole('img', { name: 'Running' })).toBeInTheDocument();
     expect(container.querySelector('[data-elapsed]')).toHaveTextContent('3.2s');
   });
+  it('a running step shows how long it has run when the row has no clock of its own', () => {
+    const { container } = step({ input: { command: 'npm test' }, output: null, startedAt: Date.now() - 5000 }, { live: true, now: 0 });
+    expect(container.querySelector('[data-elapsed]')?.textContent).toMatch(/5\.0s|4\.\ds|5\.\ds/);
+  });
   it('very long output is capped even after Show more', async () => {
     const user = userEvent.setup();
     step({ input: { command: 'yes' }, output: `${'y'.repeat(100_050)}\nlast` });

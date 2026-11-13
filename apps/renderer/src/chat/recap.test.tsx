@@ -8,7 +8,7 @@ import { makeMessage, makeProfile, makeSession, textPart } from '../test/fixture
 import { renderWithIdx } from '../test/render';
 import { useLabsStore } from '../store/labs';
 import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
-import { changedDetail, costHint, handoffMessage, plainLine, recapLines, recapView, replyExcerpt, shouldShowRecap } from './recap';
+import { changedDetail, costHint, handoffMessage, plainLine, recapLines, recapView, replyExcerpt, shouldShowRecap, tokenWords } from './recap';
 import { latestSummary, RecapCard, recapState } from './RecapCard';
 import type { TurnInfo } from '../store/turn';
 
@@ -28,6 +28,11 @@ const MIN = 60_000;
 afterEach(() => { usePrefs.setState({ ...DEFAULT_PREFS }); useLabsStore.setState({ snapshot: null, load: 'loading' }); });
 
 describe('recap words (pure)', () => {
+  it('a token count that rounds to 1000 thousand is a million', () => {
+    expect(tokenWords(999_500)).toBe('1M');
+    expect(tokenWords(182_000)).toBe('182k');
+    expect(tokenWords(1_240_000)).toBe('1.2M');
+  });
   it('quotes the first and last real asks (replies like ok left out), the reply first lines without code, counts', () => {
     const v = recapView(facts());
     expect(v.started).toBe('Build the IDX-702 labels');

@@ -55,5 +55,8 @@ describe('ticket 944: a markdown result reads as markdown', () => {
   it('a preview cut inside a code fence gets the fence closed', () => {
     expect(closeOpenFence('Intro\n```ts\nconst a = 1;')).toBe('Intro\n```ts\nconst a = 1;\n```');
     expect(closeOpenFence('a\n```\nb\n```')).toBe('a\n```\nb\n```');
+    expect(closeOpenFence('~~~\n# hi')).toBe('~~~\n# hi\n~~~');
+    expect(closeOpenFence('````\ncode')).toBe('````\ncode\n````');
+    expect(closeOpenFence('```\n```js\nconst a = 1;')).toBe('```\n```js\nconst a = 1;\n```');
   });
 });

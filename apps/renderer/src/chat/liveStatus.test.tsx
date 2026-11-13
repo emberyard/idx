@@ -5,6 +5,7 @@ import type { Activity, Message, SessionStatus } from '../host/rpc';
 import { applySessionEvent } from '../store/reduce';
 import { lastSignal, noteSignals } from '../store/liveSignal';
 import { makeMessage, makeSession, textPart } from '../test/fixtures';
+import { IdxProvider } from '../store/context';
 import { renderWithIdx } from '../test/render';
 import { LiveStatusLine } from './LiveStatusLine';
 import { liveStatus, liveStatusText, quietLevel, type LiveStatusInput } from './liveStatus';
@@ -70,6 +71,11 @@ describe('ticket 347 liveStatus: what the chat is doing now', () => {
     const job = (id: string): Message => makeMessage({ id: `task:${id}`, sessionId: 's1', role: 'system', parts: [task({ taskId: id, description: id })], ts: T });
     const s = liveStatus(input([prompt, job('j1'), job('j2'), use('b1', 'Bash', { command: 'sleep 9', description: 'Waiting' }, T + 1000)]))!;
     expect(liveStatusText(s, 'normal', T + 11_000)).toBe('Waiting · 10s · 2 running in Background work');
+  });
+  it('a queued follow-up does not hide that the reply is still being written', () => {
+    const reply = makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('Here is')], ts: T + 1 });
+    const queued = makeMessage({ id: 'q1', sessionId: 's1', role: 'user', queued: true, parts: [textPart('also')], ts: T + 2 });
+    expect(liveStatus(input([prompt, reply, queued]))?.kind).toBe('writing');
   });
   it('the newest running tool is the step; a finished one is not', () => {
     const msgs = [prompt, use('b1', 'Bash', { command: 'a' }, T + 1000), result('b1', T + 2000), use('r1', 'Read', { file_path: '/x/y.ts' }, T + 3000)];
@@ -205,6 +211,33 @@ describe('ticket 347 LiveStatusLine in the thread', () => {
     expect(line().textContent).toMatch(/No activity for/);
     // Diagnostics opens the logs page.
     act(() => { vi.advanceTimersByTime(1000); });
+  });
+  it('the spoken stalled time does not change every second', () => {
+    const msgs = [prompt, use('b1', 'Bash', { command: 'npm test' }, T + 1000)];
+    noteSignals([{ sessionId: 's1', type: 'status', status: 'working' }], T + 9000);
+    renderWithIdx(<LiveStatusLine sessionId="s1" items={buildTimeline(msgs, true)} />, { state: state('working', msgs) });
+    act(() => { vi.advanceTimersByTime(LIVE_STATUS.quietHintMs); });
+    const spoken = screen.getByRole('status').textContent;
+    act(() => { vi.advanceTimersByTime(3000); });
+    expect(screen.getByRole('status').textContent).toBe(spoken);
+  });
+  it('a finished tool drops off the line even when the work row is the same length', () => {
+    const msgs = [prompt, use('b1', 'Bash', { command: 'npm test' }, T + 1000)];
+    const view = renderWithIdx(<LiveStatusLine sessionId="s1" items={buildTimeline(msgs, true)} />, { state: state('working', msgs) });
+    expect(screen.getByTestId('live-status').textContent).toContain('npm test');
+    const done = [...msgs, result('b1', T + 2000)];
+    view.rerender(<IdxProvider store={view.store} client={view.client}><LiveStatusLine sessionId="s1" items={buildTimeline(done, true)} /></IdxProvider>);
+    expect(screen.queryByTestId('live-status')?.textContent ?? '').not.toContain('npm test');
+  });
+  it('a background job that finishes is no longer counted while the reply is still working', () => {
+    const job = makeMessage({ id: 'task:t1', sessionId: 's1', role: 'system', parts: [task({ taskId: 'j1' })], ts: T });
+    const step = use('b1', 'Bash', { command: 'sleep 9', description: 'Waiting' }, T + 1000);
+    const msgs = [prompt, job, step];
+    const view = renderWithIdx(<LiveStatusLine sessionId="s1" items={buildTimeline(msgs, true)} />, { state: state('working', msgs) });
+    expect(screen.getByTestId('live-status').textContent).toMatch(/Background work/);
+    const doneJob = makeMessage({ id: 'task:t1', sessionId: 's1', role: 'system', parts: [task({ taskId: 'j1', status: 'completed' })], ts: T });
+    act(() => { view.store.setState((s) => ({ messages: { ...s.messages, s1: [prompt, doneJob, step] } })); });
+    expect(screen.getByTestId('live-status').textContent ?? '').not.toMatch(/Background work/);
   });
   it('ticket 839 a note does not restart the quiet clock, and the next output clears it', () => {
     noteSignals([{ sessionId: 's9', type: 'status', status: 'working' }], T);

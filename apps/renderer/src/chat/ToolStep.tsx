@@ -382,8 +382,8 @@ function StepClock({ call, status, now }: { call: ToolCall; status: StepStatus; 
   const own = status === 'running' && now <= 0;
   const clock = useNow(own && call.startedAt !== undefined ? RENDERER.clockTickMs : 0);
   const elapsed = stepElapsed(call, status, own ? clock : now);
-  if (elapsed === null) return null;
-  return <span data-elapsed className="shrink-0 text-xs text-subtle-foreground tabular-nums">{formatElapsed(elapsed)}</span>;
+  if (elapsed === null || elapsed < RENDERER.toolElapsedHideBelowMs) return null;
+  return <span data-elapsed className="shrink-0 text-xs text-subtle-foreground tabular-nums invisible group-hover/step:visible group-focus-within/step:visible">{formatElapsed(elapsed)}</span>;
 }
 
 export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; now: number }) {
@@ -401,7 +401,6 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   const fold = useFold(call.id, failedStep || followToolDefault(useFollow(), call.id, levelOpen));
   const open = fold.open;
   const rel = useRel();
-  const elapsed = stepElapsed(call, status, now);
   const detailsItem = useMemo(() => refOfCall(call), [call.name, call.input, call.output, call.isError]); // eslint-disable-line react-hooks/exhaustive-deps
   const bash = call.name === 'Bash' ? bashTitle(call.input) : null;
   // ticket 392: what was retried and why, in the header (the tool's own words, one line); the full text stays in the detail.
@@ -424,8 +423,8 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
       {status === 'running' ? (
         <span data-running className="flex shrink-0 items-center"><StatusGlyph kind="working" label="Running" /></span>
       ) : null}
-      {/* ticket 1161: a step's own duration is not part of the line; it shows on hover or focus (the turn's total stays on the Worked line). */}
-      {elapsed !== null && elapsed >= RENDERER.toolElapsedHideBelowMs ? <span data-elapsed className="shrink-0 text-xs text-subtle-foreground tabular-nums invisible group-hover/step:visible group-focus-within/step:visible">{formatElapsed(elapsed)}</span> : null}
+      {/* ticket 1161: a step's own duration is not part of the line; it shows on hover or focus (the turn's total stays on the Worked line). A live row passes now 0, so the clock lives here. */}
+      <StepClock call={call} status={status} now={now} />
     </>
   );
   return (

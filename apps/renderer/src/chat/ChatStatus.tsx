@@ -55,8 +55,11 @@ export function outputFileOf(task: TaskPart, messages: readonly Message[]): stri
   for (let i = messages.length - 1; i >= 0; i--) {
     for (const p of messages[i]!.parts) {
       if (p.type !== 'tool_result' || p.id !== task.toolUseId) continue;
-      const m = /Output is being written to: (\S+?)\.?(\s|$)/.exec(p.output);
-      return m?.[1] ?? null;
+      const m = /Output is being written to: (.+)$/m.exec(p.output);
+      if (!m?.[1]) return null;
+      const cut = m[1].search(/\.\s/);
+      const path = (cut === -1 ? m[1] : m[1].slice(0, cut)).trim().replace(/\.$/, '');
+      return path || null;
     }
   }
   return null;
@@ -109,12 +112,26 @@ function TaskRow({ task, sessionId, messages, now, nested = false, onOpened }: {
 /** ticket 200: each task right after the task that launched it (parentTaskId), the child indented; order otherwise unchanged. */
 export function nestUnder(tasks: readonly TaskPart[]): Array<{ task: TaskPart; nested: boolean }> {
   const ids = new Set(tasks.map((t) => t.taskId));
+  const children = new Map<string, TaskPart[]>();
+  for (const t of tasks) {
+    if (t.parentTaskId === undefined || !ids.has(t.parentTaskId)) continue;
+    const list = children.get(t.parentTaskId) ?? [];
+    list.push(t);
+    children.set(t.parentTaskId, list);
+  }
   const out: Array<{ task: TaskPart; nested: boolean }> = [];
+  const seen = new Set<string>();
+  const walk = (t: TaskPart, nested: boolean): void => {
+    if (seen.has(t.taskId)) return;
+    seen.add(t.taskId);
+    out.push({ task: t, nested });
+    for (const c of children.get(t.taskId) ?? []) walk(c, true);
+  };
   for (const t of tasks) {
     if (t.parentTaskId !== undefined && ids.has(t.parentTaskId)) continue;
-    out.push({ task: t, nested: false });
-    for (const c of tasks.filter((x) => x.parentTaskId === t.taskId)) out.push({ task: c, nested: true });
+    walk(t, false);
   }
+  for (const t of tasks) if (!seen.has(t.taskId)) walk(t, false);
   return out;
 }
 

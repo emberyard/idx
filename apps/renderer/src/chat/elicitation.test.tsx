@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ELICITATION } from '#config';
 import { makePermission } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
-import { buildContent, fieldError, initialValues, parseSchema, urlParts } from './elicitationForm';
+import { buildContent, fieldError, initialValues, numberFieldValue, parseSchema, urlParts } from './elicitationForm';
 import { makeSession } from '../test/fixtures';
 import { PermissionCard } from './PermissionCard';
 
@@ -54,6 +54,16 @@ describe('ticket 234: schema to fields (MCP elicitation subset)', () => {
     expect(urlParts('javascript:alert(1)').ok).toBe(false);
     expect(urlParts('file:///etc/passwd').ok).toBe(false);
     expect(urlParts('https://xn--pple-43d.com/').unusual).toBe(true);
+    expect(urlParts('https://example.com/café').unusual).toBe(false);
+    expect(urlParts('https://exámple.com/a').unusual).toBe(true);
+  });
+  it('a numeric multi-select default is pre-checked, and a half-typed number is kept as typed', () => {
+    const { fields } = parseSchema({ requestedSchema: { properties: { picks: { type: 'array', title: 'Picks', default: [1], items: { enum: [1, 2] } } } } });
+    expect(fields[0]?.initial).toEqual(['1']);
+    expect(numberFieldValue('-', Number.NaN)).toBe('-');
+    expect(numberFieldValue('1.', 1)).toBe('1.');
+    expect(numberFieldValue('2', 2)).toBe(2);
+    expect(numberFieldValue('', Number.NaN)).toBeUndefined();
   });
 });
 
@@ -88,6 +98,7 @@ describe('ticket 234: the elicitation card', () => {
     await user.click(screen.getByRole('button', { name: 'Submit' }));
     expect(answers(client.calls)).toEqual([]);
     expect(await screen.findAllByRole('alert')).not.toHaveLength(0);
+    expect(document.activeElement).toHaveAttribute('aria-invalid', 'true');
     await user.type(screen.getByLabelText(/Repository/), 'emberyard/idx');
     await user.click(screen.getByRole('checkbox', { name: 'bug' }));
     await user.click(screen.getByRole('radio', { name: 'Green' }));

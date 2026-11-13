@@ -20,6 +20,8 @@ const cache = new Map<string, Badge | null>();
 const listeners = new Set<() => void>();
 let timer: ReturnType<typeof setInterval> | null = null;
 let inflight = false;
+let subscribers = 0;
+let clientNow: ReturnType<typeof useClient> | null = null;
 
 function publish(): void {
   for (const l of listeners) l();
@@ -31,30 +33,39 @@ function sameBadge(a: Badge | null, b: Badge | null): boolean {
   return a.branch === b.branch && a.worktree === b.worktree && a.dirty === b.dirty && a.ahead === b.ahead && a.behind === b.behind && a.copy === b.copy;
 }
 
-/** One poll for every badge on screen. A chat with nothing to show is cached as null. */
+/** One poll for every badge on screen. The interval reads the client that is mounted now, and stops when the last badge leaves. */
+function tick(): void {
+  const client = clientNow;
+  if (!client || inflight || wanted.size === 0) return;
+  inflight = true;
+  const ids = [...wanted];
+  void client.call('branch.badges', { ids }).then((r) => {
+    const seen = new Set(r.badges.map((b) => b.sessionId));
+    let changed = false;
+    for (const id of ids) {
+      const next = seen.has(id) ? r.badges.find((b) => b.sessionId === id)! : null;
+      const prev = cache.get(id) ?? null;
+      if (sameBadge(prev, next)) continue;
+      cache.set(id, next);
+      changed = true;
+    }
+    if (changed) publish();
+  }).catch(() => undefined).finally(() => { inflight = false; });
+}
+
 function usePoller(client: ReturnType<typeof useClient>): void {
   useEffect(() => {
-    const tick = () => {
-      if (inflight || wanted.size === 0) return;
-      inflight = true;
-      const ids = [...wanted];
-      void client.call('branch.badges', { ids }).then((r) => {
-        const seen = new Set(r.badges.map((b) => b.sessionId));
-        let changed = false;
-        for (const id of ids) {
-          const next = seen.has(id) ? r.badges.find((b) => b.sessionId === id)! : null;
-          const prev = cache.get(id) ?? null;
-          if (sameBadge(prev, next)) continue;
-          cache.set(id, next);
-          changed = true;
-        }
-        if (changed) publish();
-      }).catch(() => undefined).finally(() => { inflight = false; });
-    };
+    clientNow = client;
+    subscribers += 1;
     tick();
     timer ??= setInterval(tick, WORKTREE_TASK.cacheMs);
     return () => {
-      if (wanted.size === 0 && timer) { clearInterval(timer); timer = null; }
+      subscribers -= 1;
+      if (subscribers <= 0) {
+        subscribers = 0;
+        if (timer) { clearInterval(timer); timer = null; }
+        clientNow = null;
+      }
     };
   }, [client]);
 }
@@ -106,9 +117,12 @@ export function useConflictPrompt(sessionId: string): string {
   useEffect(() => {
     if (!badge?.copy) { setPrompt(''); return; }
     let live = true;
+    let gen = 0;
     // A merge can land while the badge stays dirty, so one fetch at mount would keep an empty prompt.
+    // A slower read must not wipe a newer one that already showed the conflicts.
     const tick = () => {
-      void client.call('worktree.conflicts', { id: sessionId }).then((r) => { if (live) setPrompt(r.files.length > 0 ? r.prompt : ''); }).catch(() => { if (live) setPrompt(''); });
+      const mine = ++gen;
+      void client.call('worktree.conflicts', { id: sessionId }).then((r) => { if (live && mine === gen) setPrompt(r.files.length > 0 ? r.prompt : ''); }).catch(() => { if (live && mine === gen) setPrompt(''); });
     };
     tick();
     const timer = setInterval(tick, WORKTREE_TASK.cacheMs);

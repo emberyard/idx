@@ -29,6 +29,8 @@ describe('IDX-541 the text that is sent', () => {
   it('strips $ prompts and drops output lines; keeps backslash continuations', () => {
     expect(commandText('$ npm test\nPASS  a.test.ts\n$ git status')).toBe('npm test\ngit status');
     expect(commandText('$ docker run \\\n  -p 80:80 \\\n  nginx\nContainer started')).toBe('docker run \\\n  -p 80:80 \\\n  nginx');
+    expect(commandText('$ cat <<EOF\nhello\nEOF')).toBe('cat <<EOF\nhello\nEOF');
+    expect(commandText("$ cat <<'END'\n$ not a prompt\nEND")).toBe("cat <<'END'\n$ not a prompt\nEND");
   });
   it('a block with no prompt is sent whole, minus blank lines at both ends', () => {
     expect(commandText('\n\nset -e\necho a\n\necho b\n\n')).toBe('set -e\necho a\n\necho b');

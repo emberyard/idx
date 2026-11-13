@@ -2,12 +2,13 @@ import { ELICITATION } from '#config';
 import { focusCardIfIdle, focusIsIdle } from './cardFocus';
 import { ExternalLink, FormInput, TriangleAlert } from 'lucide-react';
 import { type FormEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { preload } from '../host/preload';
 import type { Permission } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useActions } from '../store/context';
 import { Button, Check, Input, Select, Tooltip } from '../ui';
-import { buildContent, type Field, fieldError, type FieldValue, type FormValues, initialValues, parseSchema, urlParts } from './elicitationForm';
+import { buildContent, type Field, fieldError, type FieldValue, type FormValues, initialValues, numberFieldValue, parseSchema, urlParts } from './elicitationForm';
 import { CardShell, StoppedNote } from './PermissionCard';
 
 /*
@@ -59,9 +60,9 @@ function FormCard({ permission, active, enter }: { permission: Permission; activ
   const set = (name: string, v: FieldValue) => setValues((s) => ({ ...s, [name]: v }));
   const submit = (e?: FormEvent) => {
     e?.preventDefault();
-    setTried(true);
-    if (valid) reply('accept', buildContent(fields, values));
-    else root.current?.querySelector<HTMLElement>('[aria-invalid=true]')?.focus();
+    if (valid) { reply('accept', buildContent(fields, values)); return; }
+    flushSync(() => setTried(true));
+    root.current?.querySelector<HTMLElement>('[aria-invalid=true]')?.focus();
   };
   return (
     <CardShell label="Request for input" tone="warning" enter={enter} sessionId={permission.sessionId} icon={<FormInput aria-hidden className="size-icon" />} title={copy.title(req.serverName)}>
@@ -128,7 +129,7 @@ function FieldRow({ field: f, value, error, onChange, onBlur }: { field: Field; 
     );
   } else if (f.kind === 'number') {
     control = <Input {...common} type="number" inputMode="decimal" step={f.integer ? 1 : 'any'} {...(f.min !== undefined ? { min: f.min } : {})} {...(f.max !== undefined ? { max: f.max } : {})}
-      value={value === undefined ? '' : String(value)} onChange={(e) => onChange(e.target.value === '' ? undefined : e.target.valueAsNumber)} />;
+      value={value === undefined ? '' : String(value)} onChange={(e) => onChange(numberFieldValue(e.target.value, e.target.valueAsNumber))} />;
   } else {
     const type = f.secret ? 'password' : f.format === 'email' ? 'email' : f.format === 'date' ? 'date' : f.format === 'date-time' ? 'datetime-local' : 'text';
     control = <Input {...common} type={type} autoComplete="off" maxLength={f.maxLength ?? ELICITATION.textMaxChars}

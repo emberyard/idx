@@ -16,6 +16,28 @@ describe('splitStreamBlocks', () => {
     expect(closed).toEqual({ done: ['```ts\nconst a = 1;\n\nconst b = 2;\n```'], tail: 'After', tailInFence: false });
     expect(splitStreamBlocks('~~~\n```\nx\n\n~~~\n\nz').done).toEqual(['~~~\n```\nx\n\n~~~']);
   });
+  it('a shorter fence, or a fence line with an info string, does not close a longer fence', () => {
+    const text = '````\n```\ninside\n\nstill\n````\n\nAfter';
+    expect(splitStreamBlocks(text)).toEqual({
+      done: ['````\n```\ninside\n\nstill\n````'],
+      tail: 'After',
+      tailInFence: false,
+    });
+    const info = '```\n```js\nconst a = 1;\n\nstill\n```\n\nAfter';
+    expect(splitStreamBlocks(info)).toEqual({
+      done: ['```\n```js\nconst a = 1;\n\nstill\n```'],
+      tail: 'After',
+      tailInFence: false,
+    });
+  });
+  it('the last backtick of a closing fence drops the open-fence flag before the next newline', () => {
+    const growth = { text: '', done: [] as string[], tail: '', tailInFence: false };
+    const open = splitStreamBlocks('```\ncode\n``', growth);
+    expect(open.tailInFence).toBe(true);
+    const closed = splitStreamBlocks('```\ncode\n```', growth);
+    expect(closed.tailInFence).toBe(false);
+    expect(closed.tail).toBe('```\ncode\n```');
+  });
   it('completed blocks are stable as the reply grows (same strings, so memoised renders are reused)', () => {
     const growth = { text: '', done: [] as string[], tail: '', tailInFence: false };
     const a = splitStreamBlocks('P1.\n\nP2.\n\nP3 grow', growth);

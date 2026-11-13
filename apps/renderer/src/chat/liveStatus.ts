@@ -163,7 +163,8 @@ function liveStatusBase(i: LiveStatusInput): LiveStatus | null {
     }
     if (i.sending > 0 || lastIsPrompt(i.items)) return { ...base, kind: 'sent', label: LIVE_STATUS.copy.sent, since: lastPromptAt(i.messages) };
     const work = i.items.findLast((x) => x.kind === 'work' && x.live);
-    const last = i.items.at(-1);
+    // A queued follow-up is appended after the live reply, so it is not the row that says whether the reply is still being written.
+    const last = i.items.findLast((x) => !(x.kind === 'user' && x.queued));
     if (last?.kind === 'text' && last.streaming) return { ...base, kind: 'writing', label: LIVE_STATUS.copy.writing, since: i.lastSignalAt ?? null };
     if (work?.kind === 'work' && work.entries.at(-1)?.kind === 'thinking') return { ...base, kind: 'thinking', label: LIVE_STATUS.copy.thinking, since: i.lastSignalAt ?? work.startedAt };
     return { ...base, kind: 'working', label: LIVE_STATUS.copy.working, since: work?.kind === 'work' ? work.startedAt : null };

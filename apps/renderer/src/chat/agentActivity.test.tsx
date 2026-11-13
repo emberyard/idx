@@ -80,6 +80,8 @@ describe('ticket 62 timeline', () => {
     const bash = task({ toolUseId: 'toolu_B', taskType: 'local_bash' });
     const res = makeMessage({ id: 'tool:toolu_B', role: 'tool', parts: [{ type: 'tool_result', id: 'toolu_B', output: 'Command running in background with ID: b. Output is being written to: /tmp/x/tasks/b.output. You will be notified', isError: false }] });
     expect(outputFileOf(bash, [res])).toBe('/tmp/x/tasks/b.output');
+    const spaced = makeMessage({ id: 'tool:toolu_B', role: 'tool', parts: [{ type: 'tool_result', id: 'toolu_B', output: 'Output is being written to: /Users/x/Library/Application Support/idx/tasks/b.output. You will be notified', isError: false }] });
+    expect(outputFileOf(bash, [spaced])).toBe('/Users/x/Library/Application Support/idx/tasks/b.output');
   });
 });
 

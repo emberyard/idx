@@ -283,8 +283,16 @@ export function resultFormat(name: string, output: string): 'markdown' | 'text' 
 }
 /** ticket 944: a preview cut inside a fenced block gets its fence closed, so the rest of the step is not read as code. */
 export function closeOpenFence(markdown: string): string {
-  const fences = markdown.split('\n').filter((l) => /^\s*(```|~~~)/.test(l)).length;
-  return fences % 2 === 1 ? markdown + '\n```' : markdown;
+  let open: string | null = null;
+  for (const line of markdown.split('\n')) {
+    const m = /^\s*(`{3,}|~{3,})(.*)$/.exec(line);
+    if (!m) continue;
+    const marker = m[1]!;
+    const rest = m[2] ?? '';
+    if (open === null) open = marker;
+    else if (marker[0] === open[0] && marker.length >= open.length && rest.trim() === '') open = null;
+  }
+  return open === null ? markdown : `${markdown}\n${open}`;
 }
 
 export interface KeyValue { key: string; value: string; long: boolean }

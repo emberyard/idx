@@ -40,6 +40,17 @@ export function isShellBlock(lang: string | undefined, code: string): boolean {
  * The text that is sent: with `$ ` / `% ` prompts at the start of lines, only those lines (prompt removed; their `\`
  * continuation lines kept) and no output lines; otherwise the whole block. Blank lines at both ends are dropped; the middle is untouched.
  */
+/** One heredoc opener. The marker is matched on its own line; `<<-` ignores leading tabs on that line. */
+function heredocOps(command: string): { marker: string; strip: boolean }[] {
+  const out: { marker: string; strip: boolean }[] = [];
+  const re = /<<-?\s*(?:'([^'\n]*)'|"([^"\n]*)"|\\?([A-Za-z_][A-Za-z0-9_]*))/g;
+  for (const m of command.matchAll(re)) {
+    const marker = m[1] ?? m[2] ?? m[3] ?? '';
+    if (marker !== '') out.push({ marker, strip: m[0].startsWith('<<-') });
+  }
+  return out;
+}
+
 export function commandText(code: string): string {
   const all = lines(code);
   const first = all.find((x) => x.trim() !== '');
@@ -47,8 +58,22 @@ export function commandText(code: string): string {
   if (first !== undefined && PROMPT.test(first)) {
     out = [];
     let continued = false;
+    const pending: { marker: string; strip: boolean }[] = [];
     for (const l of all) {
-      if (PROMPT.test(l)) { out.push(l.replace(PROMPT, '')); continued = /\\\s*$/.test(l); } else if (continued) { out.push(l); continued = /\\\s*$/.test(l); }
+      const top = pending[0];
+      if (top) {
+        out.push(l);
+        const body = top.strip ? l.replace(/^\t+/, '') : l;
+        if (body === top.marker) pending.shift();
+        continued = false;
+        continue;
+      }
+      if (PROMPT.test(l)) {
+        const command = l.replace(PROMPT, '');
+        out.push(command);
+        continued = /\\\s*$/.test(l);
+        pending.push(...heredocOps(command));
+      } else if (continued) { out.push(l); continued = /\\\s*$/.test(l); }
     }
   } else out = all;
   while (out.length > 0 && out[out.length - 1]!.trim() === '') out.pop();

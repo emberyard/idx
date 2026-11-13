@@ -101,7 +101,8 @@ export function shouldShowRecap(o: { on: boolean; minutes: number | null; idleAt
 
 /** 182k / 1.2M, rounded, for the cost line. */
 export function tokenWords(n: number): string {
-  if (n >= UNITS.million) return `${(n / UNITS.million).toFixed(1).replace(/\.0$/, '')}M`;
+  // 999_500 rounds to 1000k. That is a million, so it uses the million form.
+  if (n >= UNITS.million || (n >= UNITS.thousand && Math.round(n / UNITS.thousand) >= UNITS.thousand)) return `${(n / UNITS.million).toFixed(1).replace(/\.0$/, '')}M`;
   if (n >= UNITS.thousand) return `${Math.round(n / UNITS.thousand)}k`;
   return String(n);
 }

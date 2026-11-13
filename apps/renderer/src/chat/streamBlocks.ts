@@ -12,18 +12,22 @@ export interface StreamBlocks {
   tailInFence: boolean;
 }
 
-const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+const FENCE_LINE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 
 export interface StreamGrowth { text: string; done: string[]; tail: string; tailInFence: boolean }
 
 export function splitStreamBlocks(text: string, growth?: StreamGrowth | null): StreamBlocks {
   // A token that does not end a line only lengthens the tail. Completed blocks stay the same strings.
   // `growth` is per reply, so two chats streaming at once do not share a tail.
-  if (growth && text.startsWith(growth.text) && !text.slice(growth.text.length).includes('\n')) {
-    const tail = growth.tail + text.slice(growth.text.length);
-    growth.text = text;
-    growth.tail = tail;
-    return { done: growth.done, tail, tailInFence: growth.tailInFence };
+  if (growth && text.startsWith(growth.text)) {
+    const extra = text.slice(growth.text.length);
+    // A fence closes on its own line. One more backtick can finish that line without a newline, so the tail is parsed again.
+    if (!extra.includes('\n') && !(growth.tailInFence && /[`~]/.test(extra))) {
+      const tail = growth.tail + extra;
+      growth.text = text;
+      growth.tail = tail;
+      return { done: growth.done, tail, tailInFence: growth.tailInFence };
+    }
   }
   const fresh = splitFresh(text);
   if (growth) { growth.text = text; growth.done = fresh.done; growth.tail = fresh.tail; growth.tailInFence = fresh.tailInFence; }
@@ -37,10 +41,13 @@ function splitFresh(text: string): StreamBlocks {
   let fence: string | null = null;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!;
-    const f = FENCE.exec(line)?.[1];
-    if (f) {
-      if (fence === null) fence = f[0]!;
-      else if (f[0] === fence) fence = null;
+    const m = FENCE_LINE.exec(line);
+    if (m) {
+      const marker = m[1]!;
+      const rest = m[2] ?? '';
+      // CommonMark: a fence closes only on the same mark, at least as long, with nothing else on the line.
+      if (fence === null) fence = marker;
+      else if (marker[0] === fence[0] && marker.length >= fence.length && rest.trim() === '') fence = null;
       continue;
     }
     // A blank line ends a block only when what follows is not still part of it. The last line can still

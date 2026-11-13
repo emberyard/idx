@@ -1,7 +1,7 @@
 import { APPROVAL_CARD, STEP_TAGS } from '@idx/protocol/config-approval-card';
 import type { CommandDescription, CommandStep } from '@idx/protocol/command-steps';
 import { Check, Copy, TriangleAlert } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { copyText } from '../lib/clipboard';
 import { Button, IconButton, Tooltip } from '../ui';
@@ -42,6 +42,8 @@ export function CommandSteps({ command, d, held, expanded = false }: { command: 
   const [openOwn, setOpen] = useState(false);
   const open = openOwn || expanded;
   const [copied, setCopied] = useState(false);
+  const copiedTimer = useRef<number | null>(null);
+  useEffect(() => () => { if (copiedTimer.current !== null) window.clearTimeout(copiedTimer.current); }, []);
   const reasons = new Map<string, string[]>();
   for (const h of held ?? []) {
     const list = reasons.get(h.text) ?? [];
@@ -64,7 +66,12 @@ export function CommandSteps({ command, d, held, expanded = false }: { command: 
   const foldable = foldReads || many || long;
   const shown = !open && foldReads ? ordered.filter((s) => s.heldReason || !readOnly(s.step))
     : !open && many && heldRows.length === 0 ? ordered.slice(0, APPROVAL_CARD.collapsedSteps) : ordered;
-  const copy = async () => { if (await copyText(command, 'Command')) { setCopied(true); setTimeout(() => setCopied(false), APPROVAL_CARD.copiedMs); } };
+  const copy = async () => {
+    if (!(await copyText(command, 'Command'))) return;
+    setCopied(true);
+    if (copiedTimer.current !== null) window.clearTimeout(copiedTimer.current);
+    copiedTimer.current = window.setTimeout(() => { copiedTimer.current = null; setCopied(false); }, APPROVAL_CARD.copiedMs);
+  };
   // One short step is a line, not a black well with its own footer.
   if (!foldable && d.steps.length === 1 && !heldRows.length) {
     const row = ordered[0]!;

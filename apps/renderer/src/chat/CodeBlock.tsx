@@ -71,6 +71,17 @@ export function CodeBlock({ code, lang, lineNumbers = false, targetLine, targetN
   const html = highlighted?.of === shown ? highlighted.html : null;
   const run = useRunShell(code, lang, runnable);
   const [copied, setCopied] = useState(false);
+  const copiedTimer = useRef<number | null>(null);
+  useEffect(() => () => { if (copiedTimer.current !== null) window.clearTimeout(copiedTimer.current); }, []);
+  const copyCode = (): void => {
+    const write = navigator.clipboard?.writeText(code);
+    if (!write) return;
+    void write.then(() => {
+      setCopied(true);
+      if (copiedTimer.current !== null) window.clearTimeout(copiedTimer.current);
+      copiedTimer.current = window.setTimeout(() => { copiedTimer.current = null; setCopied(false); }, ANSWER_MARKUP.copy.copiedMs);
+    }, () => setCopied(false));
+  };
   /** ticket 801: one line stays one line. Wrap lines in the header turns wrapping on. */
   const [wrap, setWrap] = useState(false);
   useEffect(() => {
@@ -105,7 +116,7 @@ export function CodeBlock({ code, lang, lineNumbers = false, targetLine, targetN
           <WrapText />
         </IconButton>
         <IconButton label={copied ? ANSWER_MARKUP.copy.copied : ANSWER_MARKUP.copy.copyCode} size="xs" variant="quiet" className="text-well-muted hover:bg-well-border hover:text-well-foreground"
-          onClick={() => { void navigator.clipboard?.writeText(code); setCopied(true); }}>
+          onClick={copyCode}>
           {copied ? <Check /> : <Copy />}
         </IconButton>
       </div>

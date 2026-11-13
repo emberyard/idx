@@ -136,7 +136,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
     setBusy(true);
     void actions.reorderQueued(sessionId, next).then((order) => {
       // The moved message may have a new id: put keyboard focus back on its handle at the place it landed.
-      if (order) requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-queued][data-queue-pos="${landed}"] [data-queue-handle]`)?.focus()));
+      if (order) requestAnimationFrame(() => requestAnimationFrame(() => queuedHandle(sessionId, landed)?.focus()));
     }).finally(() => setBusy(false));
   };
   const onHandleKey = (e: React.KeyboardEvent) => {
@@ -433,14 +433,19 @@ function TextRow({ item, sessionId, latest, ended = false }: { item: TextItem; s
   );
 }
 
+/** The drag handle of the queued row that landed at `pos` in this chat, not a queued row of another chat at the same place. */
+export function queuedHandle(sessionId: string, pos: number): HTMLElement | null {
+  return document.querySelector<HTMLElement>(`[data-queued-session="${CSS.escape(sessionId)}"][data-queue-pos="${pos}"] [data-queue-handle]`);
+}
+
 /** Value equality for the item kinds whose content is plain; work/files rows rely on the timeline's per-turn reuse. */
 export function sameRow(a: TimelineItem, b: TimelineItem): boolean {
   if (a === b) return true;
   if (a.kind === 'text' && b.kind === 'text') {
     return a.id === b.id && a.text === b.text && a.streaming === b.streaming && a.interim === b.interim
-      && a.answer?.markdown === b.answer?.markdown && a.answer?.promptId === b.answer?.promptId && a.answer?.usage === b.answer?.usage && a.answer?.sameModel === b.answer?.sameModel && a.sent === b.sent && a.lead === b.lead;
+      && a.answer?.markdown === b.answer?.markdown && a.answer?.promptId === b.answer?.promptId && a.answer?.usage === b.answer?.usage && a.answer?.sameModel === b.answer?.sameModel && a.answer?.timeShown === b.answer?.timeShown && a.sent === b.sent && a.lead === b.lead;
   }
-  if (a.kind === 'user' && b.kind === 'user') return a.id === b.id && a.queued === b.queued && a.text === b.text && a.delivered === b.delivered && a.via === b.via && a.images.join('\n') === b.images.join('\n') && (a.imageNames ?? []).join('\n') === (b.imageNames ?? []).join('\n') && a.reviewComments === b.reviewComments && a.agentNote === b.agentNote;
+  if (a.kind === 'user' && b.kind === 'user') return a.id === b.id && a.queued === b.queued && a.queuedAs === b.queuedAs && a.heldBy === b.heldBy && a.queuePosition === b.queuePosition && a.note === b.note && a.noteTone === b.noteTone && a.held === b.held && a.text === b.text && a.delivered === b.delivered && a.via === b.via && a.images.join('\n') === b.images.join('\n') && (a.imageNames ?? []).join('\n') === (b.imageNames ?? []).join('\n') && a.reviewComments === b.reviewComments && a.agentNote === b.agentNote;
   if (a.kind === 'notice' && b.kind === 'notice') return a.id === b.id && a.part === b.part && a.group === b.group && a.repeat === b.repeat;
   if (a.kind === 'shell' && b.kind === 'shell') return a.id === b.id && a.part === b.part && a.call === b.call;
   if (a.kind === 'repaired' && b.kind === 'repaired') return a.id === b.id && a.hidden === b.hidden && a.raw === b.raw;

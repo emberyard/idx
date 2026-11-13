@@ -1,0 +1,18 @@
+{
+  "headline": "Chat keeps the latest copy, status, and shell output when replies race.",
+  "fixed": [
+    "Copy on a code block says Copied only after the write succeeds, and a second copy keeps its own time.",
+    "Running a shell block again keeps the newer note until its own time is up.",
+    "A slow background-job tail cannot replace a newer one, and live shell output stays where you scrolled.",
+    "A fenced block closes only on a real fence, a heading inside one is not an outline entry, and a cut preview closes the fence it opened.",
+    "A shell transcript keeps the body of a heredoc when you run it.",
+    "A reply that is still writing stays Writing when a queued message sits under it.",
+    "The branch badge stops polling when the last one leaves, and a stalled chat is announced once a minute.",
+    "A finished step or task updates the live line, and a running tool shows how long it has been going.",
+    "A task output path with spaces is kept, and a nested task stays under its parent.",
+    "A committed file is marked only when that exact path was committed.",
+    "A number question keeps an unfinished value, and the first failed submit moves to the field that needs a fix.",
+    "A token count that rounds up to a thousand thousand is shown in millions.",
+    "A markdown view that failed to load can be tried again, and reordering the queue focuses the handle in that chat."
+  ]
+}

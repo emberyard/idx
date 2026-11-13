@@ -33,6 +33,7 @@ function useJobTail(sessionId: string, task: TaskPart): { lines: string[]; chang
   // ticket 758: the host's sample from the same read (null until the poll has seen this job's pid).
   const [cpu, setCpu] = useState<{ pct: number; quietMs: number } | null>(null);
   const seen = useRef<string[] | null>(null);
+  const pullGen = useRef(0);
   const running = task.status === 'running';
   const failed = task.status === 'failed';
   const shell = task.taskType !== 'local_agent';
@@ -40,8 +41,9 @@ function useJobTail(sessionId: string, task: TaskPart): { lines: string[]; chang
     if (!(running || failed) || !shell) return undefined;
     let alive = true;
     const pull = (): void => {
+      const mine = ++pullGen.current;
       void actions.jobTail(sessionId, task.taskId).then((r) => {
-        if (!alive) return;
+        if (!alive || mine !== pullGen.current) return;
         const l = r.lines;
         setCpu(r.cpu);
         const same = seen.current !== null && seen.current.length === l.length && seen.current.every((x, i) => x === l[i]);

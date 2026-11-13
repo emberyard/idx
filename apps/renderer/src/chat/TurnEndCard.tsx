@@ -21,6 +21,11 @@ import { fileParts, isInsideProject, projectRelative } from './paths';
 import type { ChangedFile } from './timeline';
 
 const C = REVIEW.copy;
+
+/** A commit took this file when the recorded path is this file, not merely a name that also appears at the end of another path. */
+export function fileWasCommitted(taken: readonly string[] | null, rel: string, abs: string): boolean {
+  return taken !== null && taken.some((p) => p === rel || p === abs);
+}
 const STATUS_TONE = { added: 'text-success-foreground', modified: 'text-muted-foreground', deleted: 'text-diff-del', renamed: 'text-muted-foreground' } as const;
 
 /** A file as the card shows it. The host may add the status letter and a reverted mark; the card claims neither when it was not given them. */
@@ -129,7 +134,7 @@ export function TurnEndCard({ sessionId, messageId, files, diffAvailable, source
   const acceptedFiles = files.filter((f) => marked(projectRelative(root, f.path), f.path)).length;
   // After a partial commit: which files that commit took (with its hash), and the ones it left out.
   const taken = latest ? ship.ui.committedPaths : null;
-  const inCommit = (rel: string, abs: string): boolean => taken !== null && taken.some((p) => p === rel || abs.endsWith(`/${p}`));
+  const inCommit = (rel: string, abs: string): boolean => fileWasCommitted(taken, rel, abs);
   const commitSha = ship.ui.committed?.sha.slice(0, 7) ?? null;
   const left = taken !== null && (shipState?.kind === 'committed' || shipState?.kind === 'changed' || shipState?.kind === 'pushed') ? files.filter((f) => !inCommit(projectRelative(root, f.path), f.path) && !revertedAt(f, projectRelative(root, f.path))) : [];
   const row = (f: CardFile) => { const rel = projectRelative(root, f.path); return <ChangedRow key={f.path} file={f} rel={rel} sessionId={sessionId} messageId={messageId} diffAvailable={diffAvailable} reverted={revertedAt(f, rel)} commit={inCommit(rel, f.path) ? commitSha : null} />; };

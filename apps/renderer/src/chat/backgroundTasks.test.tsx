@@ -31,6 +31,7 @@ describe('ticket 200: background tasks', () => {
     expect(list.map((r) => [r.task.taskId, r.nested])).toEqual([['x', false], ['p', false], ['c', true]]);
     // an unknown parent is no parent
     expect(nestUnder([task({ taskId: 'c', parentTaskId: 'gone' })]).map((r) => r.nested)).toEqual([false]);
+    expect(nestUnder([task({ taskId: 'c', parentTaskId: 'b' }), task({ taskId: 'b', parentTaskId: 'a' }), task({ taskId: 'a' })]).map((r) => r.task.taskId)).toEqual(['a', 'b', 'c']);
   });
 });
 
