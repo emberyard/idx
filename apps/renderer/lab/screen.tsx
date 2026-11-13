@@ -1,28 +1,20 @@
-import { CAPTURE_FIXTURE } from '#config';
+import { CAPTURE_FIXTURE, FILE_OPEN } from '#config';
 import { useEffect, useState, type ReactNode } from 'react';
 import { App } from '../src/app/App';
 import { useAccountMeta } from '../src/accounts/meta';
 import { installCapturePreload } from '../harness/preloadStub';
-import type { HostClient, Permission } from '../src/host/rpc';
+import type { HostClient, PanelTab, Permission } from '../src/host/rpc';
 import type { IdxStore } from '../src/store/store';
 import { createIdxStore } from '../src/store/store';
 import { createFakeHost } from '../src/test/fakeHost';
 import { makeMessage, makePermission, makeProfile, makeProject, makeSession, textPart } from '../src/test/fixtures';
+import { conflict, result } from '../src/test/reviewHost';
 import { usePrefs } from '../src/theme/prefs';
+import { startOpener } from './open';
+import { isDiffScene, scenePanel, sceneTip, sceneWaits, type LabScene } from './scenes';
+import { browserFor, diffFiles, gitStatus, labTerminals } from './seed';
 
-export type LabScene =
-  | 'new-chat'
-  | 'answer'
-  | 'work'
-  | 'approval-safe'
-  | 'approval-caution'
-  | 'approval-serious'
-  | 'settings'
-  | 'appearance'
-  | 'sidebar'
-  | 'model'
-  | 'usage'
-  | 'bypass';
+export type { LabScene } from './scenes';
 
 const RISK = {
   'approval-safe': { level: 'safe' as const, reason: 'Reads a file' },
@@ -30,13 +22,11 @@ const RISK = {
   'approval-serious': { level: 'serious' as const, reason: 'Deletes the build folder' },
 };
 
-let preloadReady = false;
+const PANEL_SIZES = { sidebar: 220, panel: 620, composer: 160 };
 
 function build(scene: LabScene): { host: HostClient; store: IdxStore } {
-  if (!preloadReady) {
-    installCapturePreload();
-    preloadReady = true;
-  }
+  installCapturePreload('prod', browserFor(scene) ?? undefined);
+  try { localStorage.removeItem('idx.changes.folded.s1'); } catch { /* private window: folds are not remembered */ }
   const now = Date.now();
   const project = makeProject({ id: 'p1', name: 'Repo', path: '/tmp/idx-lab/repo', kind: 'repo', createdAt: now - CAPTURE_FIXTURE.dayMs, lastOpenedAt: now - CAPTURE_FIXTURE.minuteMs });
   const profile = makeProfile({ id: 'personal', label: 'Personal', provider: 'claude', kind: 'claude-subscription' });
@@ -46,12 +36,14 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     permissionMode: scene === 'bypass' ? 'bypass' : 'accept-edits',
     status: 'idle', createdAt: now - CAPTURE_FIXTURE.hourMs, updatedAt: now - CAPTURE_FIXTURE.minuteMs, lastEventAt: now - CAPTURE_FIXTURE.minuteMs,
   });
+  const files = diffFiles(scene);
   const user = makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('Make the message box flat and keep the time on the row.')], ts: now - CAPTURE_FIXTURE.twoMinMs });
   const assistant = makeMessage({
     id: 'a1', sessionId: 's1', role: 'assistant',
     parts: [
       { type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'pnpm test' } },
       { type: 'tool_result', id: 't1', output: 'Tests passed', isError: false },
+      ...(files ? [{ type: 'files_changed', diff: true, files: files.map((f) => ({ path: f.path, add: f.add, del: f.del })) }] : []),
       textPart('The time stays on the row. The box is an opaque field.'),
     ] as never,
     ts: now - CAPTURE_FIXTURE.minuteMs,
@@ -66,7 +58,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
       risk: RISK[approval],
     })
     : null;
-  usePrefs.setState({ detailLevel: scene === 'work' ? 'everything' : 'summary', bypassNoticeDismissed: scene !== 'bypass' });
+  usePrefs.setState({ detailLevel: scene === 'work' ? 'everything' : 'summary', bypassNoticeDismissed: scene !== 'bypass', fileOpen: FILE_OPEN.default });
   if (scene === 'usage') {
     useAccountMeta.setState({
       loaded: true,
@@ -81,6 +73,12 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
       },
     });
   }
+  const panel = scenePanel(scene);
+  const terminals = labTerminals(scene);
+  // A string `rightPanel` is what the chat shots use: hydration copies it and `.open` stays unset, so the panel stays closed.
+  const layout = panel
+    ? { sidebarOpen: true, activeSessionByProject: { p1: 's1' }, windowRole: 'detached' as const, rightPanel: { open: true, tab: panel }, sizes: PANEL_SIZES }
+    : { sidebarOpen: true, activeSessionByProject: { p1: 's1' }, rightPanel: 'closed', windowRole: 'detached' as const };
   const host = createFakeHost({
     'project.list': () => [project],
     'profile.list': () => [profile],
@@ -88,13 +86,29 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     'window.list': () => [{
       id: 'w1', kind: 'project', bounds: { x: 0, y: 0, width: CAPTURE_FIXTURE.width, height: CAPTURE_FIXTURE.height },
       projectIds: ['p1'], activeProjectId: 'p1',
-      layout: { sidebarOpen: true, activeSessionByProject: { p1: 's1' }, rightPanel: 'closed', windowRole: 'detached' },
+      layout,
     } as never],
     'session.list': () => [session],
     'session.messages': () => ({ messages, pendingPermissions: permission ? [permission] : [] }),
-
     'attention.list': () => (permission ? [{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: permission.ts }] as never : []),
+    ...(isDiffScene(scene) && files ? {
+      'session.changes': () => result(files),
+      'git.status': () => gitStatus,
+    } : {}),
+    ...(scene === 'changes-conflict' ? { 'session.revert': () => Promise.reject(conflict()) } : {}),
+    'files.tree': () => [
+      { name: 'README.md', path: 'README.md', kind: 'file' as const },
+      { name: 'src', path: 'src', kind: 'dir' as const, children: [{ name: 'theme.ts', path: 'src/theme.ts', kind: 'file' as const }] },
+    ],
+    'files.read': () => ({ kind: 'text' as const, text: '# Notes\n\nThe time stays on the row.\n' }),
+    'terminal.foreground': () => ({ command: scene === 'terminal-confirm' ? 'pnpm test' : null }),
   });
+  const extra = host.handlers as Record<string, (p: unknown) => unknown>;
+  extra['terminal.open'] = (p) => {
+    const q = p as { terminalId?: string; cols?: number; rows?: number };
+    const replay = 'repo $ \r\n';
+    return { terminalId: q.terminalId ?? 'term-1', replay, replayEnd: replay.length, cols: q.cols ?? 80, rows: q.rows ?? 24, reattached: false };
+  };
   const store = createIdxStore('w1', {
     connection: 'open',
     projects: { p1: project },
@@ -110,6 +124,9 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     sidebarOpen: true,
     view: scene === 'settings' || scene === 'appearance' ? 'settings' : 'chat',
     settingsSection: scene === 'appearance' ? 'appearance' : 'general',
+    ...(panel ? { rightPanel: { open: true, tab: panel satisfies PanelTab }, sizes: PANEL_SIZES } : {}),
+    ...(terminals ? { terminals: { p1: terminals } } : {}),
+    ...(scene === 'palette' ? { paletteOpen: true } : {}),
     draft: scene === 'bypass'
       ? { model: null, mode: 'bypass', profileId: 'personal' }
       : { model: 'claude-opus', mode: 'ask', profileId: 'personal' },
@@ -120,8 +137,11 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
 /** The capture harness seed, one scene at a time, on the real App. */
 export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
   const [boot] = useState(() => build(scene));
+  const [ready, setReady] = useState(false);
   useEffect(() => {
     // Hydration opens a main window on the Inbox and rewrites the draft. A detached window stays on the chat; the scene is put back once boot is ready.
+    const panel = scenePanel(scene);
+    const terminals = labTerminals(scene);
     let done = false;
     const put = () => {
       if (done || boot.store.getState().boot.status !== 'ready') return;
@@ -131,24 +151,24 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
         settingsSection: scene === 'appearance' ? 'appearance' : 'general',
         activeProjectId: 'p1',
         ...(scene === 'bypass' ? { draft: { ...boot.store.getState().draft, model: null, mode: 'bypass' as const, profileId: 'personal' } } : {}),
+        ...(panel ? { rightPanel: { open: true, tab: panel }, sizes: PANEL_SIZES, sidebarOpen: true } : {}),
+        ...(terminals ? { terminals: { p1: terminals } } : {}),
+        ...(scene === 'palette' ? { paletteOpen: true } : {}),
       });
     };
     put();
     return boot.store.subscribe(put);
   }, [boot, scene]);
-  useEffect(() => {
-    if (scene !== 'model' && scene !== 'usage') return undefined;
-    const sel = scene === 'model' ? '[data-picker="model"]' : '[data-testid="plan-usage"]';
-    const id = window.setInterval(() => {
-      const el = document.querySelector<HTMLElement>(sel);
-      if (!el) return;
-      el.click();
-      window.clearInterval(id);
-    }, 200);
-    return () => window.clearInterval(id);
-  }, [scene]);
+  useEffect(() => (sceneWaits(scene) ? startOpener(scene, () => setReady(true)) : undefined), [scene]);
+  const tip = sceneTip(scene);
   return (
-    <div className="h-full min-h-0 bg-background text-foreground" data-lab-scene={scene}>
+    <div
+      className="h-full min-h-0 bg-background text-foreground"
+      data-lab-scene={scene}
+      {...(sceneWaits(scene) ? { 'data-lab-wait': '' } : {})}
+      {...(ready ? { 'data-lab-ready': '1' } : {})}
+      {...(tip ? { 'data-lab-tip': tip } : {})}
+    >
       <App client={boot.host} store={boot.store} />
     </div>
   );

@@ -1,6 +1,6 @@
 import { PRODUCT_NAME, appIdentity } from '#config';
 import type { BuildFlavor } from '@idx/protocol/config';
-import { setPreloadForTests, type IdxPreload } from '../src/host/preload';
+import { setPreloadForTests, type BrowserState, type IdxPreload } from '../src/host/preload';
 
 /** Enough of the Electron bridge for the real App to boot in a browser. Unknown calls resolve to null. */
 function branch(path: string): unknown {
@@ -34,13 +34,45 @@ function branch(path: string): unknown {
   });
 }
 
-export function installCapturePreload(flavor: BuildFlavor = 'prod'): void {
+/** Tabs for a lab scene. `onState` delivers them at once. Every other call is a no-op. No-arg installs stay on the empty proxy. */
+function labBrowser(state: BrowserState): IdxPreload['browser'] {
+  const off = () => {};
+  return {
+    show: off, setBounds: off, hide: off, navigate: off, back: off, forward: off, reload: off, newTab: off,
+    openTab: () => Promise.resolve(null),
+    selectTab: off, closeTab: off, moveTab: off,
+    onState: (_projectId, cb) => { cb(state); return off; },
+    capture: () => Promise.resolve(null),
+    placeTab: off,
+    command: () => Promise.resolve(),
+    console: () => Promise.resolve([]),
+    selection: () => Promise.resolve(''),
+    annotate: () => Promise.resolve({ ok: false } as never),
+    annotateShot: () => Promise.resolve(null),
+    captureFull: () => Promise.resolve(null),
+    captureTab: () => Promise.resolve(null),
+    snapshot: () => Promise.resolve(null),
+    navigateTab: off, setPrefs: off, backTab: off, forwardTab: off, reloadTab: off,
+    devServers: () => Promise.resolve([]),
+    stopDevServer: () => Promise.resolve({ ok: true, stopped: 0, forced: 0 }),
+    clearRecent: off,
+    onDevServers: () => off,
+    reports: () => Promise.resolve([]),
+    onReports: () => off,
+    removeReport: off,
+    onUi: () => off,
+  };
+}
+
+export function installCapturePreload(flavor: BuildFlavor = 'prod', browserState?: BrowserState): void {
   const id = appIdentity(flavor);
   const base = branch('') as IdxPreload;
+  const browser = browserState ? labBrowser(browserState) : null;
   setPreloadForTests(new Proxy(base, {
     get(target, prop, receiver) {
       if (prop === 'productName') return id.productName;
       if (prop === 'appVersion') return flavor === 'nightly' ? '0.1.79-nightly.20261107' : '0.1.78';
+      if (prop === 'browser' && browser) return browser;
       return Reflect.get(target, prop, receiver);
     },
   }));

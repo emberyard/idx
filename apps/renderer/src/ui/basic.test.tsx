@@ -26,6 +26,10 @@ describe('primitives', () => {
     render(<Kbd keys="mod+k" />);
     expect(screen.getByText('⌘K').tagName).toBe('KBD');
   });
+  it('Kbd default ink is foreground so a shortcut stays readable on the chip and on a selected row', () => {
+    render(<Kbd keys="mod+k" />);
+    expect(screen.getByText('⌘K').className.split(/\s+/)).toContain('text-foreground');
+  });
   it('Kbd has an on-primary tone with the primary-foreground ink', () => {
     render(<Kbd keys="1" tone="on-primary" />);
     expect(screen.getByText('1').className).toContain('text-primary-foreground');

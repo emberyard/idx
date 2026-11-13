@@ -67,9 +67,17 @@ for (const story of stories) {
     }
     if (id.startsWith('screens')) {
       await page.waitForFunction(() => {
+        if (document.body.innerText.includes('Starting')) return false;
         const scene = document.querySelector('[data-lab-scene]');
-        return scene !== null && !document.body.innerText.includes('Starting');
-      }, null, { timeout: 20_000 });
+        if (!scene) return document.querySelector('#storybook-root') !== null;
+        if (scene.hasAttribute('data-lab-wait')) return scene.getAttribute('data-lab-ready') === '1';
+        return true;
+      }, null, { timeout: 25_000 });
+      const tip = await page.$eval('[data-lab-scene]', (el) => el.getAttribute('data-lab-tip')).catch(() => null);
+      if (tip) {
+        const el = await page.$(tip);
+        if (el) { await el.hover(); await page.waitForTimeout(800); }
+      }
       await page.waitForTimeout(500);
     }
     if (id.includes('model-menu') || id.includes('usage-popover')) await page.waitForTimeout(800);
