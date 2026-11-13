@@ -5,6 +5,7 @@ import { formatLog, type LogLine } from './log.js';
 import {
   CONNECT_WINDOW_MS,
   CONTROL_SKEW_MS,
+  DEVICE_AUTH_MS,
   DEVICE_ID_RE,
   FRAME_WINDOW_MS,
   IP_RETENTION_MS,
@@ -37,6 +38,8 @@ interface Att {
   nonceB64: string;
   windowStart: number;
   frames: number;
+  /** When an unauthenticated device socket opened. 0 after it authenticates. */
+  openedAt: number;
 }
 
 function attOf(ws: WebSocket): Att | null {
@@ -52,6 +55,8 @@ function putAtt(ws: WebSocket, att: Att): void {
 export class MacRoom extends DurableObject<RelayEnv> {
   /** In-memory copy of what was written to console. Lost on hibernation. Never persisted. */
   readonly lines: string[] = [];
+  /** Close timers for device sockets that have not sent an auth frame. Not persisted. */
+  private readonly authTimers = new Map<WebSocket, ReturnType<typeof setTimeout>>();
 
   private note(line: LogLine): void {
     const clean: LogLine = { event: line.event };
@@ -88,6 +93,11 @@ export class MacRoom extends DurableObject<RelayEnv> {
     return this.openMac(macId);
   }
 
+  /** Authenticated device sockets only. A socket waiting for its auth frame does not count. */
+  private authedDeviceCount(): number {
+    return this.ctx.getWebSockets('dev').filter((s) => attOf(s)?.authed).length;
+  }
+
   private async gateConnect(ip: string): Promise<boolean> {
     const now = Date.now();
     const rows = pruneIps((await this.ctx.storage.get<IpRow[]>('ips')) ?? [], now);
@@ -116,37 +126,104 @@ export class MacRoom extends DurableObject<RelayEnv> {
     this.ctx.acceptWebSocket(server, ['mac']);
     const nonce = crypto.getRandomValues(new Uint8Array(32));
     const nonceB64 = b64e(nonce);
-    putAtt(server, { role: 'mac', authed: false, deviceId: '', nonceB64, windowStart: 0, frames: 0 });
+    putAtt(server, { role: 'mac', authed: false, deviceId: '', nonceB64, windowStart: 0, frames: 0, openedAt: 0 });
     server.send(JSON.stringify({ type: 'challenge', nonce: nonceB64, macId }));
     this.note({ event: 'challenge', role: 'mac', sockets: this.ctx.getWebSockets().length });
     return new Response(null, { status: 101, webSocket: client });
   }
 
   private async openDevice(request: Request, macId: string): Promise<Response> {
-    const header = request.headers.get('Authorization') ?? '';
-    const token = header.startsWith('Bearer ') ? header.slice('Bearer '.length) : '';
-    if (token.length < 16 || token.length > 256) {
-      this.note({ event: 'refuse', status: 401, reason: 'no-token', role: 'dev' });
+    const url = new URL(request.url);
+    // A token in the URL is logged by proxies. Refuse it. Never read it as a credential.
+    if (url.searchParams.has('token') || url.searchParams.has('access_token')) {
+      this.note({ event: 'refuse', status: 401, reason: 'query-token', role: 'dev' });
       return new Response('unauthorized', { status: 401 });
+    }
+    const header = request.headers.get('Authorization') ?? '';
+    const bearer = header.startsWith('Bearer ') ? header.slice('Bearer '.length) : '';
+    // A browser cannot set Authorization on a WebSocket. It connects, then sends
+    // one auth frame. Until that frame the socket is unauthenticated and does not
+    // count toward the device cap. Flood limits still apply to every message.
+    if (bearer.length === 0) return this.openPendingDevice();
+    const accepted = await this.acceptDevice(macId, bearer);
+    return accepted ?? new Response('unauthorized', { status: 401 });
+  }
+
+  private openPendingDevice(): Response {
+    const pair = new WebSocketPair();
+    const client = pair[0];
+    const server = pair[1];
+    this.ctx.acceptWebSocket(server, ['dev']);
+    putAtt(server, { role: 'dev', authed: false, deviceId: '', nonceB64: '', windowStart: 0, frames: 0, openedAt: Date.now() });
+    const timer = setTimeout(() => {
+      this.authTimers.delete(server);
+      const att = attOf(server);
+      if (att && !att.authed) this.fail(server, 401, 'auth-timeout');
+    }, DEVICE_AUTH_MS);
+    this.authTimers.set(server, timer);
+    this.note({ event: 'challenge', role: 'dev', sockets: this.authedDeviceCount() });
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  private async acceptDevice(macId: string, token: string, ws?: WebSocket): Promise<Response | null> {
+    if (token.length < 16 || token.length > 256) {
+      if (ws) this.fail(ws, 401, 'no-token');
+      else this.note({ event: 'refuse', status: 401, reason: 'no-token', role: 'dev' });
+      return null;
     }
     const hash = await sha256Hex(utf8(token));
     const deviceId = await this.findDevice(hash);
     if (!deviceId) {
-      this.note({ event: 'refuse', status: 401, reason: 'unknown-token', role: 'dev' });
-      return new Response('unauthorized', { status: 401 });
+      if (ws) this.fail(ws, 401, 'unknown-token');
+      else this.note({ event: 'refuse', status: 401, reason: 'unknown-token', role: 'dev' });
+      return ws ? null : new Response('unauthorized', { status: 401 });
     }
-    if (this.ctx.getWebSockets('dev').length >= MAX_DEVICE_SOCKETS) {
-      this.note({ event: 'refuse', status: 429, reason: 'device-sockets', role: 'dev' });
-      return new Response('too many devices', { status: 429 });
+    if (this.authedDeviceCount() >= MAX_DEVICE_SOCKETS) {
+      if (ws) this.fail(ws, 429, 'device-sockets');
+      else this.note({ event: 'refuse', status: 429, reason: 'device-sockets', role: 'dev' });
+      return ws ? null : new Response('too many devices', { status: 429 });
+    }
+    if (ws) {
+      const pending = this.authTimers.get(ws);
+      if (pending) clearTimeout(pending);
+      this.authTimers.delete(ws);
+      const prev = attOf(ws);
+      putAtt(ws, { role: 'dev', authed: true, deviceId, nonceB64: '', windowStart: prev?.windowStart ?? 0, frames: prev?.frames ?? 0, openedAt: 0 });
+      ws.send(JSON.stringify({ type: 'authed', deviceId, macId }));
+      this.note({ event: 'authed', role: 'dev', sockets: this.ctx.getWebSockets().length });
+      return null;
     }
     const pair = new WebSocketPair();
     const client = pair[0];
     const server = pair[1];
     this.ctx.acceptWebSocket(server, ['dev']);
-    putAtt(server, { role: 'dev', authed: true, deviceId, nonceB64: '', windowStart: 0, frames: 0 });
+    putAtt(server, { role: 'dev', authed: true, deviceId, nonceB64: '', windowStart: 0, frames: 0, openedAt: 0 });
     server.send(JSON.stringify({ type: 'authed', deviceId, macId }));
     this.note({ event: 'authed', role: 'dev', sockets: this.ctx.getWebSockets().length });
     return new Response(null, { status: 101, webSocket: client });
+  }
+
+  private async deviceAuth(ws: WebSocket, msg: Record<string, unknown>): Promise<void> {
+    if (msg.type !== 'auth' || typeof msg.token !== 'string' || typeof msg.nonce !== 'string') {
+      this.fail(ws, 401, 'auth-shape');
+      return;
+    }
+    if (!/^[A-Za-z0-9_-]{16,64}$/.test(msg.nonce)) {
+      this.fail(ws, 401, 'auth-shape');
+      return;
+    }
+    // The nonce is single use. Replaying the same auth frame closes the socket.
+    // The token itself is not written to the log.
+    if (!await this.takeNonce(msg.nonce)) {
+      this.fail(ws, 401, 'auth-replay');
+      return;
+    }
+    const id = await this.macIdOf();
+    if (!id) {
+      this.fail(ws, 401, 'auth-bytes');
+      return;
+    }
+    await this.acceptDevice(id, msg.token, ws);
   }
 
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
@@ -179,6 +256,10 @@ export class MacRoom extends DurableObject<RelayEnv> {
       await this.macAuth(ws, att, msg);
       return;
     }
+    if (att.role === 'dev' && !att.authed) {
+      await this.deviceAuth(ws, msg);
+      return;
+    }
     if (msg.type === 'status') {
       ws.send(JSON.stringify(await this.status()));
       return;
@@ -199,6 +280,9 @@ export class MacRoom extends DurableObject<RelayEnv> {
   }
 
   async webSocketClose(ws: WebSocket): Promise<void> {
+    const pending = this.authTimers.get(ws);
+    if (pending) clearTimeout(pending);
+    this.authTimers.delete(ws);
     const att = attOf(ws);
     if (att?.role === 'mac' && att.authed) {
       const still = this.ctx.getWebSockets('mac').some((s) => s !== ws && attOf(s)?.authed);
@@ -256,6 +340,7 @@ export class MacRoom extends DurableObject<RelayEnv> {
     await this.ctx.storage.put('meta', next);
     att.authed = true;
     att.nonceB64 = '';
+    att.openedAt = 0;
     putAtt(ws, att);
     for (const other of this.ctx.getWebSockets('mac')) {
       if (other !== ws) this.fail(other, 409, 'replaced');
@@ -364,6 +449,10 @@ export class MacRoom extends DurableObject<RelayEnv> {
       return;
     }
     if (att.role === 'dev') {
+      if (!att.authed) {
+        this.note({ event: 'drop', reason: 'unauthed', role: 'dev' });
+        return;
+      }
       if (to !== 'mac') {
         this.note({ event: 'drop', reason: 'wrong-mac', role: 'dev' });
         return;

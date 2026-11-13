@@ -36,6 +36,13 @@ export const MAX_IP_RECORDS = 1_000;
 /** How far a signed control timestamp may sit from the relay clock. */
 export const CONTROL_SKEW_MS = 60_000;
 
+/**
+ * A device socket with no `Authorization` header stays unauthenticated until a
+ * first-message `{type:'auth'}` frame. It does not count toward the device cap.
+ * After this it is closed. Flood limits apply from the first byte.
+ */
+export const DEVICE_AUTH_MS = 5_000;
+
 /** macId shape from §5.2: base32(SHA-256(mac static pub)) first 32 characters. */
 export const MAC_ID_RE = /^[a-z2-7]{32}$/;
 

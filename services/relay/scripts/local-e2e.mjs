@@ -233,9 +233,11 @@ async function main() {
     const health = await fetch(`http://127.0.0.1:${PORT}/health`);
     if (health.status !== 200) throw new Error(`health ${health.status}`);
 
-    const refused = await connectWs(`/v1/dev/${MAC}`);
-    if (!refused.refused) throw new Error(`unsigned device socket was accepted (${refused.status})`);
-    refused.close();
+    const pending = await browserSocket(`ws://127.0.0.1:${PORT}/v1/dev/${MAC}`);
+    pending.send(JSON.stringify({ type: 'frame', to: 'mac', body: 'before-auth' }));
+    const early = JSON.parse(await pending.next());
+    if (early.reason !== 'auth-shape') throw new Error(`unauthed frame ${JSON.stringify(early)}`);
+    pending.close();
 
     const kp = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']);
     const raw = new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey));
@@ -262,6 +264,17 @@ async function main() {
     if (phone.refused) throw new Error(`phone refused ${phone.status}`);
     const hello = JSON.parse(await phone.next());
     if (hello.type !== 'authed') throw new Error(`phone ${hello.type}`);
+
+    const browser = await browserSocket(`ws://127.0.0.1:${PORT}/v1/dev/${MAC}`);
+    const browserNonce = b64e(randomBytes(16));
+    browser.send(JSON.stringify({ type: 'auth', token: TOKEN, nonce: browserNonce }));
+    const browserHello = JSON.parse(await browser.next());
+    if (browserHello.type !== 'authed') throw new Error(`browser auth ${JSON.stringify(browserHello)}`);
+    const replay = await browserSocket(`ws://127.0.0.1:${PORT}/v1/dev/${MAC}`);
+    replay.send(JSON.stringify({ type: 'auth', token: TOKEN, nonce: browserNonce }));
+    const replayed = JSON.parse(await replay.next());
+    if (replayed.reason !== 'auth-replay' && replayed.closed !== true) throw new Error(`replay ${JSON.stringify(replayed)}`);
+    replay.close();
     phone.send(JSON.stringify({ type: 'frame', to: 'mac', body: 'b3BhcXVlLWZyYW1l' }));
     const frame = JSON.parse(await mac.next());
     if (frame.body !== 'b3BhcXVlLWZyYW1l' || frame.to !== undefined && frame.from !== 'phone') {
@@ -270,6 +283,7 @@ async function main() {
     console.log('local e2e: mac and phone exchanged one frame through wrangler dev');
     mac.close();
     phone.close();
+    browser.close();
   } finally {
     kill();
     await new Promise((resolve) => {

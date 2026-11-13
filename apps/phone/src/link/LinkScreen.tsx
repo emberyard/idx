@@ -3,6 +3,7 @@ import { createPairingQr, generateX25519 } from '@idx/link';
 import { Button, Chip, Field, Input, Notice } from '../kit';
 import { Header } from '../parts/ui';
 import { COPY } from './constants';
+import { b64url } from './codec';
 import { createDeviceKey, noisePublicB64, toStored } from './keys';
 import { saveRecord } from './idb';
 import { guestExpiry } from './powers';
@@ -85,8 +86,16 @@ function relayBaseOf(url: string): string {
   return `wss://${r.searchParams.get('r') ?? ''}`;
 }
 
-export function browserConnect(url: string, _token: string): RelaySocket {
+/**
+ * A page cannot set `Authorization` on a WebSocket, and the token must not sit in the URL.
+ * After connect the first frame is `{type:'auth', token, nonce}`. The nonce is single use.
+ */
+export function browserConnect(url: string, token: string): RelaySocket {
   const ws = new WebSocket(url);
+  const nonce = b64url(crypto.getRandomValues(new Uint8Array(16)));
+  ws.addEventListener('open', () => {
+    ws.send(JSON.stringify({ type: 'auth', token, nonce }));
+  });
   return {
     send: (data) => ws.send(data),
     close: () => ws.close(),

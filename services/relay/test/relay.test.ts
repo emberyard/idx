@@ -6,6 +6,7 @@ import { controlMessage, macAuthMessage } from '../src/control-format.js';
 import {
   CONNECT_WINDOW_MS,
   CONTROL_SKEW_MS,
+  DEVICE_AUTH_MS,
   FRAME_WINDOW_MS,
   IP_RETENTION_MS,
   MAX_CONNECTS_PER_IP_PER_MIN,
@@ -154,6 +155,53 @@ describe('Mac and phone', () => {
     const { status, text } = await open(upgrade('dev', id, '203.0.113.2', 'not-a-real-relay-token'));
     expect(status).toBe(401);
     expect(text).toBe('unauthorized');
+  });
+
+  it('refuses a token in the query string', async () => {
+    const id = macId(21);
+    const headers = new Headers({ Upgrade: 'websocket', 'CF-Connecting-IP': '203.0.113.21' });
+    const { status, text } = await open(new Request(`https://relay.example/v1/dev/${id}?token=relay-token-in-the-url`, { headers }));
+    expect(status).toBe(401);
+    expect(text).toBe('unauthorized');
+  });
+
+  it('closes a device socket that never sends an auth frame', async () => {
+    const id = macId(22);
+    const { status, ws } = await open(upgrade('dev', id, '203.0.113.22'));
+    expect(status).toBe(101);
+    if (!ws) throw new Error('no socket');
+    const err = JSON.parse((await once(ws)).data ?? '') as { reason: string };
+    expect(err.reason).toBe('auth-timeout');
+  }, DEVICE_AUTH_MS + 2_000);
+
+  it('closes a bad token, a replayed nonce, and joins a good first-message auth', async () => {
+    const id = macId(23);
+    const ip = '203.0.113.23';
+    const mac = await authedMac(id, ip);
+    const token = 'relay-token-browser-0001';
+    await allowDevice(mac.ws, mac.priv, id, 'browser-1', token);
+    const nonce = b64e(crypto.getRandomValues(new Uint8Array(16)));
+
+    const bad = await open(upgrade('dev', id, ip));
+    if (!bad.ws) throw new Error('no bad socket');
+    bad.ws.send(JSON.stringify({ type: 'auth', token: 'not-a-real-relay-token', nonce }));
+    expect(JSON.parse((await once(bad.ws)).data ?? '')).toMatchObject({ reason: 'unknown-token' });
+
+    const first = await open(upgrade('dev', id, ip));
+    if (!first.ws) throw new Error('no first socket');
+    const fresh = b64e(crypto.getRandomValues(new Uint8Array(16)));
+    first.ws.send(JSON.stringify({ type: 'auth', token, nonce: fresh }));
+    expect(JSON.parse((await once(first.ws)).data ?? '').type).toBe('authed');
+
+    const replay = await open(upgrade('dev', id, ip));
+    if (!replay.ws) throw new Error('no replay socket');
+    replay.ws.send(JSON.stringify({ type: 'auth', token, nonce: fresh }));
+    expect(JSON.parse((await once(replay.ws)).data ?? '')).toMatchObject({ reason: 'auth-replay' });
+
+    first.ws.send(JSON.stringify({ type: 'frame', to: 'mac', body: 'browser-frame' }));
+    const got = JSON.parse((await once(mac.ws)).data ?? '') as { body: string; from: string };
+    expect(got.body).toBe('browser-frame');
+    expect(got.from).toBe('browser-1');
   });
 
   it('forwards opaque frames and the ends notice a changed body', async () => {

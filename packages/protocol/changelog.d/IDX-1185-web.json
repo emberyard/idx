@@ -1,6 +1,7 @@
 {
   "headline": "A browser can use your Mac through the relay when Use anywhere is on.",
   "new": [
-    "A guest link lasts 12 hours and can only look. A browser on the relay cannot allow a high-risk action, Always allow, or Bypass. A low or medium Allow asks for this browser's passkey."
+    "A guest link lasts 12 hours and can only look. A browser on the relay cannot allow a high-risk action, Always allow, or Bypass. It can still deny. A low or medium Allow asks for this browser's passkey.",
+    "A browser proves its relay token in the first WebSocket message. The token is not placed in the URL."
   ]
 }

@@ -1,13 +1,14 @@
 import { createPairingQr, derivePsk, generateX25519 } from '@idx/link';
 import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Permission } from '@idx/protocol/schemas';
 import { ConnContext } from '../app';
 import type { Connection } from '../connection';
 import { PermissionCard } from '../parts/PermissionCard';
 import { NO_SAFETY, usePhone } from '../store';
 import { GUEST_TTL_MS } from './constants';
-import { publicPairError } from './LinkScreen';
+import { browserConnect, publicPairError } from './LinkScreen';
 import { createDeviceKey, toStored } from './keys';
 import { saveRecord, loadRecord, clearRecord } from './idb';
 import { guestExpiry, guestFresh, noteRisk, resetPowers, reviewOutgoing, setPowers } from './powers';
@@ -134,8 +135,22 @@ describe('reduced powers', () => {
     expect(screen.queryByTestId('allow')).toBeNull();
     expect(screen.queryByTestId('always')).toBeNull();
     expect(screen.queryByTestId('allow-confirm-send')).toBeNull();
-    expect(screen.getByTestId('relay-no-high')).toBeTruthy();
+    expect(screen.getByTestId('relay-no-high').textContent).toBe('Allow this on your Mac or with Face ID on your iPhone');
+    expect(screen.getByTestId('risk-pill').textContent).toMatch(/High/);
     expect(screen.getByTestId('deny')).toBeTruthy();
+  });
+
+  it('Deny on a high-risk relay card sends deny, and Allow is absent', async () => {
+    setPowers({ channel: 'relay', kind: 'browser', passkeyAt: NOW });
+    usePhone.setState({ conn: 'online', safety: NO_SAFETY });
+    const sent: unknown[] = [];
+    const conn = { call: async (_method: string, params: unknown) => { sent.push(params); return {}; } } as unknown as Connection;
+    const p = { id: 'r1', sessionId: 's1', tool: 'Bash', title: 'Delete the production database', description: 'dropdb prod', ts: 1, input: { command: 'dropdb prod' }, risk: { level: 'serious', reason: 'because' }, allowAlways: true } as unknown as Permission;
+    render(<ConnContext.Provider value={conn}><PermissionCard sessionId="s1" p={p} /></ConnContext.Provider>);
+    expect(screen.queryByTestId('allow')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Allow' })).toBeNull();
+    await userEvent.click(screen.getByTestId('deny'));
+    expect(sent).toEqual([expect.objectContaining({ permissionId: 'r1', decision: 'deny' })]);
   });
 });
 
@@ -154,11 +169,11 @@ describe('relay session against a fake host', () => {
     noteRisk('p', 'high');
     session.passkeyAt = now;
     const n = session.sent.length;
-    await expect(session.call('session.answerPermission', { id: 's', permissionId: 'p', decision: 'allow' })).rejects.toThrow(/cannot allow/);
+    await expect(session.call('session.answerPermission', { id: 's', permissionId: 'p', decision: 'allow' })).rejects.toThrow(/Allow this on your Mac/);
     expect(session.sent.length).toBe(n);
     noteRisk('p', 'low');
-    await expect(session.call('session.answerPermission', { id: 's', permissionId: 'p', decision: 'always' })).rejects.toThrow(/cannot allow/);
-    await expect(session.call('session.setMode', { id: 's', mode: 'bypass' })).rejects.toThrow(/cannot allow/);
+    await expect(session.call('session.answerPermission', { id: 's', permissionId: 'p', decision: 'always' })).rejects.toThrow(/Allow this on your Mac/);
+    await expect(session.call('session.setMode', { id: 's', mode: 'bypass' })).rejects.toThrow(/Allow this on your Mac/);
     expect(session.sent.length).toBe(n);
     for (const packet of session.sent) {
       const body = (JSON.parse(packet) as { body: string }).body;
@@ -193,6 +208,39 @@ describe('relay session against a fake host', () => {
     await session.pair({ qrUrl: url, kind: 'browser', name: 'Browser', noise: phone, now: NOW });
     session.receive(JSON.stringify({ type: 'frame', body: `t.${'A'.repeat(40)}` }));
     expect(session.closed).toBe(true);
+  });
+});
+
+describe('browser socket auth', () => {
+  it('sends the token as the first frame and never in the URL', () => {
+    const opened: Array<{ url: string; sent: string[]; fire: (type: string) => void }> = [];
+    vi.stubGlobal('WebSocket', class {
+      url: string;
+      sent: string[] = [];
+      private listeners = new Map<string, Array<() => void>>();
+      constructor(url: string) {
+        this.url = url;
+        const row = { url, sent: this.sent, fire: (type: string) => { for (const fn of this.listeners.get(type) ?? []) fn(); } };
+        opened.push(row);
+      }
+      send(data: string) { this.sent.push(data); }
+      close() { /* unused */ }
+      addEventListener(type: string, fn: () => void) {
+        const list = this.listeners.get(type) ?? [];
+        list.push(fn);
+        this.listeners.set(type, list);
+      }
+    });
+    const sock = browserConnect('wss://relay.example/v1/dev/abc', 'relay-token-value');
+    expect(opened[0]?.url).toBe('wss://relay.example/v1/dev/abc');
+    opened[0]?.fire('open');
+    const frame = JSON.parse(opened[0]?.sent[0] ?? '{}') as { type: string; token: string; nonce: string };
+    expect(frame.type).toBe('auth');
+    expect(frame.token).toBe('relay-token-value');
+    expect(frame.nonce.length).toBeGreaterThanOrEqual(16);
+    expect(opened[0]?.url.includes('token')).toBe(false);
+    sock.close();
+    vi.unstubAllGlobals();
   });
 });
 

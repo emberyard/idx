@@ -14,7 +14,7 @@ export const GUEST_METHODS = [
 export const LAB_ID = 'phone.use-anywhere';
 
 export const COPY = {
-  browserStepUp: 'This browser cannot allow this.',
+  browserStepUp: 'Allow this on your Mac or with Face ID on your iPhone',
   guestWrite: 'A guest link can only look. It cannot change anything.',
   guestExpired: 'This guest link has expired.',
   passkeyStale: 'Confirm this browser again, then allow.',
