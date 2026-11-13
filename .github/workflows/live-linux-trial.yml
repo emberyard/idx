@@ -11,7 +11,7 @@ on:
       suites:
         description: 'Live suite names (space or comma separated). Default is the portable ten.'
         required: false
-        default: 'guide whatsnew search archive history rules costbar recap status draft'
+        default: 'titles whatsnew search archive history rules costbar recap status draft'
         type: string
       shards:
         description: 'How many parallel jobs to split the suites across.'
@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@v7
       - id: plan
         env:
-          SUITES: ${{ inputs.suites || 'guide whatsnew search archive history rules costbar recap status draft' }}
+          SUITES: ${{ inputs.suites || 'titles whatsnew search archive history rules costbar recap status draft' }}
           SHARDS: ${{ inputs.shards || '5' }}
         run: node scripts/live/linux-trial.mjs --plan --suites "$SUITES" --shards "$SHARDS"
 

@@ -3,7 +3,7 @@
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 
-export const DEFAULT_LINUX_SUITES = ['guide', 'whatsnew', 'search', 'archive', 'history', 'rules', 'costbar', 'recap', 'status', 'draft'];
+export const DEFAULT_LINUX_SUITES = ['titles', 'whatsnew', 'search', 'archive', 'history', 'rules', 'costbar', 'recap', 'status', 'draft'];
 
 /** Last line of `scripts/dev-app.ts` on macOS; the stock Electron binary everywhere else. */
 export function liveLaunchBinary({ platform, devAppStdout, electronPath }) {

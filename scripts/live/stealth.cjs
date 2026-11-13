@@ -37,7 +37,14 @@ if (process.type === 'browser') setImmediate(() => {
   const openedPaths = (globalThis.__idxOpenedPaths = []);
   shell.openPath = async (p) => { openedPaths.push(String(p)); return ''; };
   app.on('browser-window-created', (_e, win) => {
-    try { win.setOpacity(0); win.setIgnoreMouseEvents(true); } catch { /* window already gone */ }
+    try {
+      win.setOpacity(0);
+      win.setIgnoreMouseEvents(true);
+      // Linux: a window created with show:false never gets an X11 surface. Page.captureScreenshot
+      // then waits until its timeout, and some rows never paint. showInactive while opacity stays 0,
+      // so the screen guard (visible AND opacity > 0) still sees nothing. macOS is unchanged.
+      if (process.platform !== 'darwin') win.showInactive();
+    } catch { /* window already gone */ }
   });
   app.whenReady().then(() => { try { app.dock?.hide(); } catch { /* not macOS */ } });
 });
