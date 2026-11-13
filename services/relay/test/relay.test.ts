@@ -99,6 +99,15 @@ async function allowDevice(mac: WebSocket, priv: CryptoKey, id: string, deviceId
   expect(ok.type).toBe('ok');
 }
 
+describe('health', () => {
+  it('answers GET /health without opening a room', async () => {
+    const worker = (exports as unknown as { default: { fetch(request: Request): Promise<Response> } }).default;
+    const res = await worker.fetch(new Request('https://relay.example/health'));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, service: 'idx-relay' });
+  });
+});
+
 describe('relay limits are the named constants', () => {
   it('pins every §5.3 / §5.11 number', () => {
     expect(MAX_MAC_SOCKETS).toBe(1);
