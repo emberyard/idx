@@ -50,11 +50,14 @@ const useFlow = create<Flow>(() => EMPTY);
 let timer: ReturnType<typeof setTimeout> | undefined;
 let deps: { client: HostClient; store: IdxStore } | undefined;
 let watchStop: (() => void) | undefined;
+/** The confirmation's "left the Inbox" listener. One at a time: opening again replaces it. */
+let confirmStop: (() => void) | undefined;
 let toastId: string | undefined;
 let inlineUndo = false;
 
 const clearTimer = (): void => { if (timer !== undefined) { clearTimeout(timer); timer = undefined; } };
 const clearWatch = (): void => { watchStop?.(); watchStop = undefined; };
+const stopConfirmWatch = (): void => { confirmStop?.(); confirmStop = undefined; };
 const dismissToast = (): void => {
   if (toastId === undefined) return;
   useToasts.getState().dismiss(toastId);
@@ -85,7 +88,7 @@ function setInlineUndo(on: boolean): void {
 }
 
 /** For tests: forget everything, including a pending countdown. */
-export function resetAllowAllSafe(): void { clearTimer(); clearWatch(); dismissToast(); inlineUndo = false; deps = undefined; useFlow.setState(EMPTY, true); }
+export function resetAllowAllSafe(): void { clearTimer(); clearWatch(); stopConfirmWatch(); dismissToast(); inlineUndo = false; deps = undefined; useFlow.setState(EMPTY, true); }
 
 /** The reason this request could not be allowed by Allow all safe, in words (null = no failure). For the Needs you row of that request. */
 export function useAllowFailure(permissionId: string): string | null {
@@ -128,6 +131,7 @@ async function send(): Promise<void> {
 function closeFlow(): void {
   clearTimer();
   clearWatch();
+  stopConfirmWatch();
   dismissToast();
   useFlow.setState({ phase: 'idle', items: [], ticked: {}, outcome: null });
 }
@@ -212,10 +216,14 @@ export function useAllowAllSafe(): { count: number; open(): void; close(): void;
     if (items.length === 0) return;
     deps = { client, store };
     clearTimer();
+    stopConfirmWatch();
     useFlow.setState({ phase: 'confirm', items, ticked: Object.fromEntries(items.map((i) => [i.id, true])), outcome: null });
     actions?.openHome();
     // ticket 1183 (R2-29): the confirmation never outlives the page it was opened on; any other view closes it.
-    const stop = store.subscribe((st) => { if (useFlow.getState().phase !== 'confirm') stop(); else if (st.view !== 'home') { stop(); closeFlow(); } });
+    confirmStop = store.subscribe((st) => {
+      if (useFlow.getState().phase !== 'confirm') { stopConfirmWatch(); return; }
+      if (st.view !== 'home') { stopConfirmWatch(); closeFlow(); }
+    });
   }, [store, client, actions]);
   return { count, open, close: closeFlow, phase };
 }
@@ -321,7 +329,7 @@ export function AllowAllSafeButton({ className }: { className?: string }) {
                   checked={flow.ticked[i.id] === true}
                   onChange={() => useFlow.setState((s) => ({ ticked: { ...s.ticked, [i.id]: !s.ticked[i.id] } }))}
                 />
-                <span className="min-w-0 flex-1 truncate">
+                <span className="min-w-0 flex-1 truncate" title={[i.project, i.chat, i.what].filter((part) => part !== '').join(' · ')}>
                   <span className="text-muted-foreground">{i.project ? `${i.project} · ` : ''}</span>
                   <span className="text-foreground">{i.chat}</span>
                   <span className="text-muted-foreground"> · </span>

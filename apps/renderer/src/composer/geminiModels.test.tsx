@@ -82,6 +82,30 @@ describe('Gemini model menu (IDX-92 names, IDX-97 custom ids)', () => {
     expect(screen.getByRole('menuitemcheckbox', { name: /my-new-model-x/ })).toBeInTheDocument();
   });
 
+  it('a host that rejects the save leaves the dialog open and says why', async () => {
+    const client = createFakeHost({
+      'account.models': () => ({ models: GEM_LIST, source: 'acp' }),
+      'session.models': () => GEM_LIST,
+      'account.update': () => { throw new Error('disk full'); },
+    });
+    const { user } = renderWithIdx(<Composer />, { client, state: {
+      activeProjectId: 'p1',
+      projects: { p1: makeProject({ id: 'p1', path: '/work/idx' }) },
+      activeSessionByProject: { p1: 's1' },
+      sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', profileId: keyAccount.id, model: MODELS.autoAlias }) },
+      profiles: [makeProfile({ id: 'personal', label: 'Personal' }), keyAccount],
+      draft: { model: null, mode: 'ask' as const, profileId: keyAccount.id },
+    } });
+    await user.click(await screen.findByRole('button', { name: 'Model: Default model' }));
+    await user.click(screen.getByRole('menuitem', { name: MODELS.custom.menuItem }));
+    const dialog = await screen.findByRole('dialog', { name: MODELS.custom.dialogTitle });
+    await user.type(within(dialog).getByTestId('custom-model-input'), 'my-new-model-x');
+    await user.click(within(dialog).getByTestId('custom-model-save'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/disk full|wasn't saved|wasn’t saved/);
+    expect(screen.getByRole('dialog', { name: MODELS.custom.dialogTitle })).toBeInTheDocument();
+    expect(within(dialog).getByTestId('custom-model-input')).toHaveValue('my-new-model-x');
+  });
+
   it('IDX-153: the built-in early model carries the Early tag and is picked like a listed one', async () => {
     const { user, client } = setup(keyAccount);
     await user.click(await screen.findByRole('button', { name: 'Model: Default model' }));

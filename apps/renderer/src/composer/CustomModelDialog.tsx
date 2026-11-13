@@ -2,6 +2,7 @@ import { ACCOUNTS, MODELS, checkModelId } from '#config';
 import { X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { Profile } from '../host/rpc';
+import { errorMessage } from '../lib/useAsync';
 import { accountKind } from '../accounts/parts';
 import { Button, Dialog, IconButton, Input } from '../ui';
 
@@ -42,17 +43,23 @@ export function CustomModelDialog({ open, account, saved, listed, onClose, onSav
   const errorId = useId();
   useEffect(() => { if (open) { setValue(''); setError(null); } }, [open]);
 
-  const submit = async () => {
-    const r = checkModelId(value);
-    if (!r.ok) { setError(r.error); return; }
+  const run = async (list: string[], use: string | undefined, close: boolean) => {
     setBusy(true);
     try {
-      // A listed id is just picked; a new one is saved on the account first.
-      await onSave(listed.includes(r.id) ? [...saved] : nextCustomList(saved, { add: r.id }), r.id);
-      onClose();
+      await onSave(list, use);
+      if (close) onClose();
+    } catch (e) {
+      setError(errorMessage(e));
     } finally {
       setBusy(false);
     }
+  };
+
+  const submit = async () => {
+    const r = checkModelId(value);
+    if (!r.ok) { setError(r.error); return; }
+    // A listed id is just picked; a new one is saved on the account first.
+    await run(listed.includes(r.id) ? [...saved] : nextCustomList(saved, { add: r.id }), r.id, true);
   };
 
   return (
@@ -73,8 +80,8 @@ export function CustomModelDialog({ open, account, saved, listed, onClose, onSav
             <ul className="flex flex-col gap-0.5" data-testid="custom-model-saved">
               {saved.map((id) => (
                 <li key={id} className="flex items-center gap-1 text-sm">
-                  <span className="min-w-0 flex-1 truncate type-code">{id}</span>
-                  <IconButton label={`${C.remove} ${id}`} size="xs" variant="quiet" onClick={() => void onSave(nextCustomList(saved, { remove: id }))}><X /></IconButton>
+                  <span className="min-w-0 flex-1 truncate type-code" title={id}>{id}</span>
+                  <IconButton label={`${C.remove} ${id}`} size="xs" variant="quiet" onClick={() => void run(nextCustomList(saved, { remove: id }), undefined, false)}><X /></IconButton>
                 </li>
               ))}
             </ul>

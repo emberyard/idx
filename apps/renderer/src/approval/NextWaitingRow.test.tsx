@@ -22,6 +22,7 @@ describe('Next waiting row (after the last request is answered)', () => {
     expect(screen.queryByTestId('next-waiting')).toBeNull();
     act(() => store.setState({ permissions: {} }));
     expect(screen.getByTestId('next-waiting')).toHaveTextContent('Next: Waiting 0 needs you');
+    expect(screen.getByTestId('next-waiting').querySelector('.truncate')).toHaveAttribute('title', 'Next: Waiting 0 needs you');
     expect(screen.getByTestId('next-waiting-more')).toHaveTextContent('+2 more');
     expect(screen.getByTestId('next-waiting-open')).toBeInTheDocument();
   });

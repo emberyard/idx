@@ -2900,6 +2900,7 @@ export const MODELS = {
       chars: 'Use letters, digits and . _ - : / @ only',
       long: 'That id is too long',
       listed: 'That model is already in the list',
+      save: "The model id wasn't saved",
     },
   },
 } as const;

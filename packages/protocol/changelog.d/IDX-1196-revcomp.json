@@ -1,0 +1,13 @@
+{
+  "headline": "The composer and approval cards keep the chat you are on, and a failed model save stays on screen.",
+  "behind": [
+    "A slower model list for the chat you left no longer replaces the list for the chat you switched to.",
+    "Pasting a path that is still resolving no longer overwrites text you typed, or the draft of another chat.",
+    "A custom model id that the account did not save leaves the dialog open and says why.",
+    "Copying one short approval command says Copied, and a second copy restarts that window.",
+    "A long chat title, next-waiting line, allow-all row, saved model id, or stashed draft keeps the full text on hover.",
+    "A pasted block's line count includes a blank line at the end.",
+    "The approval card names every agent the same way the rest of the app does.",
+    "Opening Allow all safe again does not leave an extra listener watching the page."
+  ]
+}

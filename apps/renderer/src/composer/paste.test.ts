@@ -36,6 +36,9 @@ describe('composeMessage', () => {
   });
   it('summary and splice', () => {
     expect(pasteSummary('\n  first line\nsecond\n')).toEqual({ lines: 3, preview: 'first line' });
+    // A blank line after the last line of text is a line. One trailing newline is not (lineCount already drops that).
+    expect(pasteSummary('a\n\n')).toEqual({ lines: 2, preview: 'a' });
+    expect(pasteSummary('hello\nworld\n\n')).toEqual({ lines: 3, preview: 'hello' });
     expect(pasteSummary('x'.repeat(COMPOSER.pastePreviewChars + 5)).preview.endsWith('…')).toBe(true);
     expect(spliceText('hello world', 6, 11, 'there')).toEqual({ text: 'hello there', caret: 11 });
   });

@@ -2,7 +2,7 @@ import { act, fireEvent, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { APPROVALS } from '#config';
-import { APPROVAL_FLOW, SERIOUS_APPROVAL } from '@idx/protocol/config-approval-card';
+import { APPROVAL_CARD, APPROVAL_FLOW, SERIOUS_APPROVAL } from '@idx/protocol/config-approval-card';
 import { makePermission, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { ApprovalCard } from './ApprovalCard';
@@ -71,6 +71,34 @@ describe('fixed slots: Deny, then Allow / Review / Hold rightmost, in every stat
     expect(slots()).toEqual(['approval-deny', 'approval-allow']);
     expect(tid('approval-allow').className).toMatch(/bg-primary/);
     expect(tid('approval-deny').className).not.toMatch(/bg-primary/);
+  });
+});
+
+describe('copying one short command', () => {
+  it('a second copy restarts the Copied window, and the button’s name says Copied', async () => {
+    const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+    try {
+    show(LOW);
+    const button = () => screen.getByRole('button', { name: /Copy the exact command|^Copied$/ });
+    await act(async () => { fireEvent.click(button()); });
+    expect(button()).toHaveAccessibleName(APPROVAL_CARD.copy.copied);
+    act(() => { vi.advanceTimersByTime(APPROVAL_CARD.copiedMs - 200); });
+    await act(async () => { fireEvent.click(button()); await Promise.resolve(); });
+    act(() => { vi.advanceTimersByTime(400); });
+    expect(button()).toHaveAccessibleName(APPROVAL_CARD.copy.copied);
+    act(() => { vi.advanceTimersByTime(APPROVAL_CARD.copiedMs); });
+    expect(button()).toHaveAccessibleName(APPROVAL_CARD.copy.copyTitle);
+    } finally { write.mockRestore(); }
+  });
+});
+
+describe('row head', () => {
+  it('the chat title that the row clips stays available on hover', () => {
+    const title = 'A very long chat title that the inbox row clips';
+    renderWithIdx(<ApprovalCard permission={LOW} variant="row" active />, {
+      state: { sessions: { s1: makeSession({ id: 's1', title }) } },
+    });
+    expect(screen.getByTestId('approval-row-head').querySelector('.truncate')).toHaveAttribute('title', title);
   });
 });
 

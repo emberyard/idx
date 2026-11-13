@@ -939,8 +939,14 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             e.preventDefault();
             const el = e.currentTarget;
             const sel = { start: el.selectionStart, end: el.selectionEnd };
+            const snapshot = el.value;
+            const pastedKey = draftKey.current;
+            // A slow answer must not write into a chat you have since left, or over text you typed while it was resolving.
             const inline = () => {
-              const r = spliceText(el.value, sel.start, sel.end, pasted);
+              if (draftKey.current !== pastedKey) return;
+              const live = box.current?.value ?? snapshot;
+              if (live !== snapshot) return;
+              const r = spliceText(snapshot, sel.start, sel.end, pasted);
               setText(r.text);
               setTrigger(detectTrigger(r.text, r.caret)); // a pasted `/rev` opens the menu like typing it
               requestAnimationFrame(() => box.current?.setSelectionRange(r.caret, r.caret));
@@ -948,6 +954,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             if (kind.kind === 'text') { att.addText(pasted); return; }
             // Absolute paths / file URLs: attach the ones that exist; if none do, it was just text.
             void preload().prepareAttachments(kind.paths).then((results) => {
+              if (draftKey.current !== pastedKey) return;
               if (results.some((r) => r.ok)) void att.addPaths(kind.paths);
               else inline();
             }, inline);

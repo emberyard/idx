@@ -60,13 +60,21 @@ export function RiskChip({ permission }: { permission: Permission }) {
 /** One short step is a line of mono with a copy icon: no tag chip (the risk chip already says what kind of request this is). */
 function PlainCommand({ text, step }: { text: string; step?: CommandStep }) {
   const [copied, setCopied] = useState(false);
-  const copy = async (): Promise<void> => { if (await copyText(text, 'Command')) { setCopied(true); setTimeout(() => setCopied(false), APPROVAL_CARD.copiedMs); } };
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => { if (timer.current !== undefined) clearTimeout(timer.current); }, []);
+  const copy = async (): Promise<void> => {
+    if (!(await copyText(text, 'Command'))) return;
+    if (timer.current !== undefined) clearTimeout(timer.current);
+    setCopied(true);
+    timer.current = setTimeout(() => { timer.current = undefined; setCopied(false); }, APPROVAL_CARD.copiedMs);
+  };
+  const name = copied ? APPROVAL_CARD.copy.copied : APPROVAL_CARD.copy.copyTitle;
   return (
     <div data-command data-steps="1" className="mt-2 flex items-start gap-2">
       {step ? <RiskMark step={step} /> : null}
       <span className="min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere type-code text-foreground">{text}</span>
-      <Tooltip label={copied ? APPROVAL_CARD.copy.copied : APPROVAL_CARD.copy.copyTitle} className="ml-auto">
-        <IconButton size="xs" variant="quiet" label={APPROVAL_CARD.copy.copyTitle} data-copy-command className="shrink-0" onClick={() => void copy()}>
+      <Tooltip label={name} className="ml-auto">
+        <IconButton size="xs" variant="quiet" label={name} data-copy-command className="shrink-0" onClick={() => void copy()}>
           {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
         </IconButton>
       </Tooltip>
@@ -274,7 +282,7 @@ function RowHead({ permission, now, showProject, showChip = true }: { permission
     <div data-testid="approval-row-head" className="flex min-h-6 min-w-0 items-center gap-2">
       {showProject && project ? <span className="shrink-0 text-sm text-muted-foreground">{project}</span> : null}
       {session ? <CliMark session={session} /> : null}
-      <span className="min-w-0 flex-1 truncate card-title">{session ? sessionLabel(session) : NEEDS_YOU.label}</span>
+      <span className="min-w-0 flex-1 truncate card-title" title={session ? sessionLabel(session) : NEEDS_YOU.label}>{session ? sessionLabel(session) : NEEDS_YOU.label}</span>
       {showChip ? <RiskChip permission={permission} /> : null}
       <time data-testid="approval-row-age" className="shrink-0 text-sm tabular-nums text-muted-foreground transition-quick group-hover/row:opacity-0 group-has-[[data-row-menu]:focus-visible]/row:opacity-0">{formatAge(waited)}</time>
     </div>

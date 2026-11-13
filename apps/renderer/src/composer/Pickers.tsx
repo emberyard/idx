@@ -180,7 +180,7 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
         onClose={() => setCustomOpen(false)}
         onSave={async (list, use) => {
           const same = list.length === custom.length && list.every((id, i) => id === custom[i]);
-          if (!same && !(await actions.saveCustomModels(customAccount.id, list))) return;
+          if (!same && !(await actions.saveCustomModels(customAccount.id, list))) throw new Error(MODELS.custom.errors.save);
           if (use !== undefined) pick(use);
         }} />
     ) : null}

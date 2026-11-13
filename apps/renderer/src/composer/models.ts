@@ -436,7 +436,11 @@ export function useChatModels(): {
   const { accountId, gemini: isGemini, grok, cursor, agent } = useChatAgent();
   const gemini = isGemini || grok || cursor; // not Claude: the list comes from that CLI only, never Claude's cache
   const [freshness, setFreshness] = useState<ModelsFreshness>(NO_FRESHNESS);
+  // Same account, another chat: a slow `session.models` for the chat you left must not overwrite the one you are on.
+  const requestGen = useRef(0);
   const load = useAsync(async () => {
+    const mine = ++requestGen.current;
+    const stale = (): boolean => requestGen.current !== mine;
     // ticket 98: switching agent or account never shows the previous one's list, even for a moment.
     const prev = store.getState().modelsAccount;
     if (prev !== accountId) store.setState(prev === null ? { modelsAccount: accountId } : { models: [], agentModes: null, modelsAccount: accountId });
@@ -446,6 +450,7 @@ export function useChatModels(): {
       // The host answers from its per-account cache at once (refreshing a stale one in the background) and waits for
       // its no-turn probe only when nothing is known yet.
       const res = await client.call('account.models', { id: accountId }).catch(() => null);
+      if (stale()) return list;
       list = res?.models ?? [];
       modes = res?.modes ?? null;
       if (store.getState().modelsAccount === accountId) setFreshness(res ? { at: res.at, stale: res.stale === true, refreshing: res.refreshing === true, detail: res.detail } : NO_FRESHNESS);
@@ -453,8 +458,8 @@ export function useChatModels(): {
     if (list.length === 0) {
       list = await client.call('session.models', sessionId ? { sessionId } : gemini && draftProfileId ? { profileId: draftProfileId } : {});
     }
-    // A late answer for an account the composer has since left is dropped.
-    if (store.getState().modelsAccount !== accountId) return list;
+    // A late answer for an account, or a chat, the composer has since left is dropped.
+    if (stale() || store.getState().modelsAccount !== accountId) return list;
     if (list.length > 0 || gemini) store.setState({ models: list, agentModes: modes });
     if (grok) rememberGrokModels(list); // ticket 499: Settings and the project menu offer the models Grok last listed
     return list;

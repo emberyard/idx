@@ -1,4 +1,4 @@
-import { APPROVAL_RISK, approvalRiskLine, APPROVALS, PERMISSION_ANSWER, shortcutInfo, STOPPED_ASK } from '#config';
+import { AGENT_CHOICE_LABEL, APPROVAL_RISK, approvalRiskLine, APPROVALS, PERMISSION_ANSWER, shortcutInfo, STOPPED_ASK } from '#config';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
@@ -154,6 +154,5 @@ export function PermissionBody({ permission }: { permission: Permission }) {
 }
 
 
-const AGENT_NAME: Readonly<Record<string, string>> = { claude: 'Claude', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor' };
-/** The name of the CLI behind a chat, for card copy (a Gemini chat never says Claude). */
-export const agentName = (cli: string): string => AGENT_NAME[cli] ?? 'Claude';
+/** The name of the CLI behind a chat, for card copy (a Gemini chat never says Claude). An id this app does not know stays "Claude", which is what the older cards said. */
+export const agentName = (cli: string): string => (AGENT_CHOICE_LABEL as Partial<Record<string, string>>)[cli] ?? 'Claude';
