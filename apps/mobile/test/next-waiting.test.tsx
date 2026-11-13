@@ -5,8 +5,9 @@ import type { Connection } from '@idx/phone-core';
 import { PHONE_CHAT_LAB_ID } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import type { Attention, Permission, Session } from '@idx/protocol/schemas';
+import { NextWaiting } from '../src/chat/NextWaiting';
 import { ChatScreen } from '../src/screens/Chat';
-import { useApp } from '../src/store';
+import { setNavDrivers, useApp, type Route } from '../src/store';
 
 /** IDX-916: answer the last request of a chat and the next chat that waits is offered, never opened by itself. */
 const frame = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
@@ -25,7 +26,7 @@ const view = () => render(<SafeAreaProvider initialMetrics={frame}><ChatScreen i
 
 describe('next waiting after an answer', () => {
   jest.setTimeout(30_000);
-  afterEach(() => { cleanup(); useApp.setState({ conn: 'online' }); });
+  afterEach(async () => { await cleanup(); setNavDrivers({ go: null, back: null }); useApp.setState({ conn: 'online' }); });
 
   it('opens a chat with nothing waiting: no row (it only appears after you answered)', async () => {
     setup([], [attn('b', 2), attn('c', 3)]);
@@ -36,7 +37,7 @@ describe('next waiting after an answer', () => {
     setup([perm('p1')], [attn('a', 1), attn('b', 2), attn('c', 3)]);
     await view();
     expect(screen.queryByTestId('next-waiting')).toBeNull();
-    served = []; act(() => { useApp.setState((x) => ({ chats: { ...x.chats, a: { ...x.chats.a!, pending: [] } }, attention: [attn('b', 2), attn('c', 3)] })); });
+    served = []; await act(async () => { useApp.setState((x) => ({ chats: { ...x.chats, a: { ...x.chats.a!, pending: [] } }, attention: [attn('b', 2), attn('c', 3)] })); });
     expect(await screen.findByTestId('next-waiting')).toBeTruthy();
     expect(screen.getByText('Fix the invoice rounding')).toBeTruthy();
     expect(screen.getByText(PHONE_NATIVE.next.more(1))).toBeTruthy();
@@ -45,10 +46,30 @@ describe('next waiting after an answer', () => {
     expect(useApp.getState().route).toEqual({ name: 'chat', id: 'b' });
     expect(useApp.getState().history).toHaveLength(1);
   });
+  it('Open asks the navigator to replace this chat and does not push history', async () => {
+    const replaced: Route[] = [];
+    setNavDrivers({
+      go: null,
+      back: null,
+      replace: (route) => { replaced.push(route); return true; },
+    });
+    useApp.setState({
+      conn: 'online', hosts: [], projects: [], snoozes: [],
+      sessions: { a: session('a', 'Install deps'), b: session('b', 'Fix the invoice rounding') },
+      attention: [attn('b', 2)],
+      route: { name: 'chat', id: 'a' },
+      history: [{ route: { name: 'inbox' }, tab: 'inbox' }],
+    });
+    await render(<SafeAreaProvider initialMetrics={frame}><NextWaiting sessionId="a" /></SafeAreaProvider>);
+    await fireEvent.press(screen.getByTestId('next-waiting-open'));
+    expect(replaced).toEqual([{ name: 'chat', id: 'b' }]);
+    expect(useApp.getState().route).toEqual({ name: 'chat', id: 'a' });
+    expect(useApp.getState().history).toHaveLength(1);
+  });
   it('nothing else waiting: no row', async () => {
     setup([perm('p1')], [attn('a', 1)]);
     await view();
-    served = []; act(() => { useApp.setState((x) => ({ chats: { ...x.chats, a: { ...x.chats.a!, pending: [] } }, attention: [] })); });
+    served = []; await act(async () => { useApp.setState((x) => ({ chats: { ...x.chats, a: { ...x.chats.a!, pending: [] } }, attention: [] })); });
     expect(screen.queryByTestId('next-waiting')).toBeNull();
   });
 });

@@ -142,7 +142,9 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap, hold
   const [other, setOther] = useState<Record<string, string>>({});
   useEffect(() => {
     bindAllowSender((item) => {
-      void conn.call('session.answerPermission', { id: item.sessionId, permissionId: item.requestId, decision: 'allow' });
+      void conn.call('session.answerPermission', { id: item.sessionId, permissionId: item.requestId, decision: 'allow' }).catch((e: unknown) => {
+        setError(e instanceof Error ? e.message : String(e));
+      });
     });
   }, [conn]);
   const answer = async (decision: PermissionDecision, extra: { answers?: Record<string, string | string[]>; message?: string } = {}) => {

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, useWindowDimensions, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { File, Paths } from 'expo-file-system';
-import { commentRef, createOutbox, isReachabilityError, repairReplays, modelLabel, stepTitle, sticksToEnd, threadItems, toolCardsOf, pxFromEnd, type Connection, type OutboxStorage, type ThreadItem, type ToolCardData } from '@idx/phone-core';
+import { commentRef, createOutbox, isReachabilityError, repairReplays, modelLabel, retryDelay, stepTitle, sticksToEnd, threadItems, toolCardsOf, pxFromEnd, type Connection, type OutboxStorage, type ThreadItem, type ToolCardData } from '@idx/phone-core';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_CHAT_V2, PHONE_REMOTE, PERMISSION_MODES, UNITS, type PermissionModeId } from '@idx/protocol/config';
@@ -27,19 +27,74 @@ const CN = PHONE_NATIVE.chat;
 const PINNED_SHARE = 0.42;
 
 const OUTBOX_KEY = 'idx-phone-outbox';
+const OUTBOX_FILE = 'idx-outbox.json';
 let outboxRaw = '';
+let diskValue: string | null = null;
+let diskGen = 0;
+let diskPumping = false;
+let diskExitGen = 0;
+let diskTail: Promise<void> = Promise.resolve();
+
+function outboxFile(): File {
+  return new File(Paths.cache, OUTBOX_FILE);
+}
+
+function readOutboxDisk(): string {
+  try {
+    const f = outboxFile();
+    if (!f.exists) return '';
+    const sync = (f as File & { textSync?: () => string }).textSync;
+    if (typeof sync !== 'function') return '';
+    const text = sync.call(f);
+    return typeof text === 'string' ? text : '';
+  } catch {
+    return '';
+  }
+}
+
+function startDiskPump(): void {
+  if (diskPumping) return;
+  diskPumping = true;
+  const run = async (): Promise<void> => {
+    try {
+      for (;;) {
+        const gen = diskGen;
+        const value = diskValue;
+        try {
+          const f = outboxFile();
+          if (value === null) { if (f.exists) f.delete(); }
+          else await f.write(value);
+        } catch { /* no disk in tests */ }
+        if (gen === diskGen) { diskExitGen = gen; return; }
+      }
+    } finally {
+      diskPumping = false;
+      if (diskGen !== diskExitGen) startDiskPump();
+    }
+  };
+  diskTail = diskTail.then(run, run);
+}
+
+function persistDisk(value: string | null): void {
+  diskValue = value;
+  diskGen += 1;
+  startDiskPump();
+}
+
+try { outboxRaw = readOutboxDisk(); } catch { outboxRaw = ''; }
+
 const outboxStorage: OutboxStorage = {
   getItem: () => (outboxRaw ? outboxRaw : null),
   setItem: (_key, value) => {
     outboxRaw = value;
-    try { void new File(Paths.cache, 'idx-outbox.json').write(value); } catch { /* no disk in tests */ }
+    persistDisk(value);
   },
   removeItem: () => {
     outboxRaw = '';
-    try { const f = new File(Paths.cache, 'idx-outbox.json'); if (f.exists) f.delete(); } catch { /* already gone */ }
+    persistDisk(null);
   },
 };
-/** IDX-1185 PH-59: queued sends survive leaving the chat. The file copy is best-effort; memory is the source the next mount reads. */
+/** IDX-1185 PH-59: queued sends survive leaving the chat. The file is read at launch and writes cannot finish out of order. */
 export const phoneOutbox = createOutbox(outboxStorage, OUTBOX_KEY);
 
 /** How long a running turn has gone, the same shape as the phone web line: 42s, 4m 07s, 16m, 1h 05m. */
@@ -78,6 +133,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const safety = useApp((x) => x.safety);
   const online = useApp((x) => x.conn === 'online');
   const unread = useApp((x) => x.attention.some((a) => a.sessionId === id && a.kind === 'done'));
+  const [boundId, setBoundId] = useState(id);
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [sheetError, setSheetError] = useState<string | null>(null);
@@ -85,12 +141,46 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const [settings, setSettings] = useState(false);
   const [queued, setQueued] = useState<readonly string[]>(() => phoneOutbox.replay(id));
   const [refreshing, setRefreshing] = useState(false);
-  const remember = (t: string) => { phoneOutbox.enqueue(id, t); setQueued(phoneOutbox.replay(id)); };
+  const [kick, setKick] = useState(0);
   const [names, setNames] = useState<Record<string, string>>({});
   const [showJump, setShowJump] = useState(false);
   const stick = useRef(true);
-  const flushing = useRef(false);
   const list = useRef<FlatList<ThreadItem>>(null);
+  const answeredHere = useRef(false);
+  const idRef = useRef(id);
+  const inflight = useRef<string | null>(null);
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  idRef.current = id;
+  // The open chat changed. State from the previous chat is cleared for the next render, and this render
+  // already shows the new chat: a queued line or a draft must not stay on screen for one paint (or longer,
+  // if that state update is dropped).
+  const switched = boundId !== id;
+  if (switched) {
+    setBoundId(id);
+    setText('');
+    setError(null);
+    setSheetError(null);
+    setSending(false);
+    setQueued(phoneOutbox.replay(id));
+    answeredHere.current = false;
+  }
+  const shownText = switched ? '' : text;
+  const shownError = switched ? null : error;
+  const shownQueued = switched ? phoneOutbox.replay(id) : queued;
+  useEffect(() => {
+    if (boundId === id) return;
+    setBoundId(id);
+    setText('');
+    setError(null);
+    setSheetError(null);
+    setSending(false);
+    setQueued(phoneOutbox.replay(id));
+    answeredHere.current = false;
+  }, [boundId, id]);
+  const rememberFor = (sessionId: string, t: string) => {
+    phoneOutbox.enqueue(sessionId, t);
+    if (idRef.current === sessionId) setQueued(phoneOutbox.replay(sessionId));
+  };
 
   useEffect(() => {
     if (!online) return;
@@ -120,7 +210,6 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const pending = chat?.pending ?? [];
   const first = pending[0];
   // A request was waiting in this chat while it was open: once it is answered, "next waiting" may show.
-  const answeredHere = useRef(false);
   if (first) answeredHere.current = true;
   useChatPr(conn, id, !!working);
   const offline = !online;
@@ -131,41 +220,79 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
     else setShowJump(true);
   }, []);
 
-  const submit = async (t: string) => {
-    setSending(true);
-    setError(null);
-    try {
-      await conn.call('session.send', { id, input: { text: t } });
-      return true;
-    } catch (e) {
-      const raw = e instanceof Error ? e.message : String(e);
-      if (isReachabilityError(raw)) remember(t);
-      else setError(raw);
-      return false;
-    } finally {
-      setSending(false);
-    }
-  };
   const send = async () => {
-    const t = text.trim();
+    const t = shownText.trim();
     if (!t || sending) return;
+    const sessionId = id;
     if (!online) {
-      remember(t);
+      rememberFor(sessionId, t);
       setText('');
       return;
     }
-    if (await submit(t)) setText('');
+    setSending(true);
+    setError(null);
+    try {
+      await conn.call('session.send', { id: sessionId, input: { text: t } });
+      if (idRef.current === sessionId) setText('');
+    } catch (e) {
+      const raw = e instanceof Error ? e.message : String(e);
+      if (isReachabilityError(raw)) {
+        rememberFor(sessionId, t);
+        if (idRef.current === sessionId) setText('');
+      } else if (idRef.current === sessionId) setError(raw);
+    } finally {
+      if (idRef.current === sessionId) setSending(false);
+    }
   };
   useEffect(() => {
-    if (!online || queued.length === 0 || flushing.current) return;
-    const next = phoneOutbox.shift(id);
-    setQueued(phoneOutbox.replay(id));
+    const sessionId = id;
+    const mine = phoneOutbox.replay(sessionId);
+    if (!online || mine.length === 0) return;
+    const next = mine[0];
     if (!next) return;
-    flushing.current = true;
-    void submit(next).finally(() => { flushing.current = false; });
-    // submit is recreated each render; the queue length is the trigger.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [online, queued.length]);
+    const token = `${sessionId}\0${next}\0${mine.length}`;
+    if (inflight.current === token) return;
+    inflight.current = token;
+    let live = true;
+    setSending(true);
+    setError(null);
+    void (async () => {
+      let outcome: 'ok' | 'reach' | 'fail' = 'fail';
+      let message = '';
+      try {
+        await conn.call('session.send', { id: sessionId, input: { text: next } });
+        outcome = 'ok';
+      } catch (e) {
+        message = e instanceof Error ? e.message : String(e);
+        outcome = isReachabilityError(message) ? 'reach' : 'fail';
+      }
+      if (phoneOutbox.replay(sessionId)[0] !== next) {
+        if (inflight.current === token) inflight.current = null;
+        if (live && idRef.current === sessionId) setSending(false);
+        return;
+      }
+      if (outcome === 'reach') {
+        if (inflight.current === token) inflight.current = null;
+        if (!live || idRef.current !== sessionId) return;
+        setSending(false);
+        retryTimer.current = setTimeout(() => setKick((k) => k + 1), retryDelay(0));
+        return;
+      }
+      phoneOutbox.shift(sessionId);
+      if (inflight.current === token) inflight.current = null;
+      if (!live || idRef.current !== sessionId) return;
+      setQueued(phoneOutbox.replay(sessionId));
+      setSending(false);
+      if (outcome === 'fail') setError(message);
+    })();
+    return () => {
+      live = false;
+      if (retryTimer.current) {
+        clearTimeout(retryTimer.current);
+        retryTimer.current = null;
+      }
+    };
+  }, [online, queued, id, kick, conn]);
   const stop = () => { void conn.call('session.interrupt', { id }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); };
   const setMode = async (mode: PermissionModeId, confirmBypass: boolean) => {
     setSheetError(null);
@@ -181,7 +308,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const mode = PERMISSION_MODES.find((m) => m.id === (session?.permissionMode ?? PHONE_REMOTE.defaultMode)) ?? PERMISSION_MODES.find((m) => m.id === PHONE_REMOTE.defaultMode);
   // A mode this app does not know (a newer Mac) still gets a word on the chip, never an empty capsule.
   const modeLabel = mode?.label ?? CN.modeFallback;
-  const sendEnabled = !!text.trim() && !sending;
+  const sendEnabled = !!shownText.trim() && !(switched ? false : sending);
 
   return (
     <Screen testID="screen-chat" edges={['top', 'left', 'right']}>
@@ -192,7 +319,8 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
         <View style={[s.fill, { overflow: 'hidden' }]}>
           <FlatList ref={list} style={s.fill} data={items.filter((item) => item.kind !== 'working')} keyExtractor={(item) => item.key} renderItem={({ item }) => <ThreadRow item={item} />}
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void loadChat(conn, id).finally(() => setRefreshing(false)); }} tintColor={c['muted-foreground']} />}
-            ListFooterComponent={<>{working ? <LiveLine messages={messages} cards={cardList} /> : null}{queued.map((q, i) => <View key={`${i}:${q}`} style={st.userWrap} testID="queued-bubble"><T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>Queued</T><View style={[st.user, { backgroundColor: c.message }]}><Prose text={q} color={c['foreground-strong']} /></View></View>)}<ShipCard id={id} conn={conn} working={!!working} /></>}
+            extraData={`${id}\0${shownQueued.join('\n')}\0${shownText}`}
+            ListFooterComponent={<>{working ? <LiveLine messages={messages} cards={cardList} /> : null}{shownQueued.map((q, i) => <View key={`${id}:${i}:${q}`} style={st.userWrap} testID="queued-bubble"><T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>Queued</T><View style={[st.user, { backgroundColor: c.message }]}><Prose text={q} color={c['foreground-strong']} /></View></View>)}<ShipCard id={id} conn={conn} working={!!working} /></>}
             contentContainerStyle={[st.thread, { paddingBottom: SPACE.lg }]} keyboardDismissMode="interactive" testID="chat-thread"
             initialNumToRender={PHONE_CHAT_V2.virtualInitial} maxToRenderPerBatch={PHONE_CHAT_V2.virtualInitial} windowSize={5}
             onScroll={(e) => {
@@ -226,10 +354,10 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
         )}
         <View style={[st.composer, { backgroundColor: c.background, paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }]}>
           {/* The bar's line already says the Mac is not reachable; here only what that means for the message box. */}
-          {offline ? <T style={[TYPE.footnote, st.status, { color: c['muted-foreground'] }]} testID="offline-reason">{queued.length > 0 ? CN.queued(queued.length) : CN.offline}</T> : null}
-          {error ? <View style={st.status}><RpcNote raw={error} /></View> : null}
+          {offline ? <T style={[TYPE.footnote, st.status, { color: c['muted-foreground'] }]} testID="offline-reason">{shownQueued.length > 0 ? CN.queued(shownQueued.length) : CN.offline}</T> : null}
+          {shownError ? <View style={st.status}><RpcNote raw={shownError} /></View> : null}
           <View style={[st.box, { backgroundColor: c.card, borderColor: c.separator }]}>
-            <Textarea style={[st.input, { backgroundColor: 'transparent', borderWidth: 0, borderRadius: 0 }]} value={text} onChangeText={setText}
+            <Textarea style={[st.input, { backgroundColor: 'transparent', borderWidth: 0, borderRadius: 0 }]} value={shownText} onChangeText={setText}
               placeholder={A.messagePlaceholder} accessibilityLabel={A.messagePlaceholder} testID="composer" />
             <View style={st.meta}>
               <Press label={`${C.model}: ${label.full}`} hint={label.full} onPress={() => setSettings(true)} testID="chip-model"
@@ -249,7 +377,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
                   <Icon name="stop" color={c['danger-text']} size={SPACE.xl} />
                 </Press>
               ) : null}
-              {!working || text.trim() !== '' ? (
+              {!working || shownText.trim() !== '' ? (
                 <Press label={offline ? CN.offline : A.send} disabled={!sendEnabled}
                   onPress={() => void send()} testID="send"
                   style={[st.round, { backgroundColor: sendEnabled ? c.accent : c.muted }]}>

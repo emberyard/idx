@@ -6,7 +6,13 @@ const MAX = PHONE_REMOTE.results.diffLinesMax;
 
 /** A patch cut to the lines a phone shows; `more` = how many were left for the Mac. Hunk headers stay (they say where a change is). */
 export function phoneLines(patch: string, max = MAX): { lines: string[]; more: number } {
-  const all = patch.replace(/\n$/, '').split('\n').filter((l) => !l.startsWith('diff --git') && !l.startsWith('index ') && !l.startsWith('--- ') && !l.startsWith('+++ '));
+  const raw = patch.replace(/\n$/, '').split('\n');
+  const hunkAt = raw.findIndex((l) => l.startsWith('@@'));
+  // Git preamble (`--- a/file`) is dropped. A deleted line whose text is `-- keep me` is encoded `--- keep me` and only appears after a hunk.
+  const all = raw.filter((l, i) => {
+    if (hunkAt >= 0 && i >= hunkAt) return true;
+    return !l.startsWith('diff --git') && !l.startsWith('index ') && !l.startsWith('--- ') && !l.startsWith('+++ ');
+  });
   return { lines: all.slice(0, max), more: Math.max(0, all.length - max) };
 }
 
@@ -27,6 +33,7 @@ export function numberLines(lines: readonly string[]): DiffRow[] {
       newNo = m ? Number(m[2]) : null;
       return { kind: 'hunk', text, no: null };
     }
+    if (text.startsWith('\\ No newline')) return { kind: 'ctx', text, no: null };
     if (text.startsWith('+')) { const no = newNo; if (newNo !== null) newNo++; return { kind: 'add', text, no }; }
     if (text.startsWith('-')) { const no = oldNo; if (oldNo !== null) oldNo++; return { kind: 'del', text, no }; }
     const no = newNo;

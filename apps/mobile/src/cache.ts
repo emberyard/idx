@@ -2,6 +2,7 @@ import { File, Paths } from 'expo-file-system';
 import type { CoreState } from '@idx/phone-core';
 import type { Session } from '@idx/protocol/schemas';
 import { forgetHost } from './hosts';
+import { cancelPhoneLoads } from './net';
 import { resetData, setHome, useApp } from './store';
 
 /**
@@ -13,7 +14,13 @@ const VERSION = 1;
 type Saved = { v: number; origin: string; at: number; v2: boolean; labs: CoreLabs } & Pick<CoreState, 'projects' | 'attention' | 'profiles' | 'snoozes'> & { sessions: Session[] };
 type CoreLabs = Array<{ id: string; state: string; projects: string[] }> | null;
 
-const fileFor = (origin: string): File => new File(Paths.cache, `idx-lists-${origin.replace(/[^a-z0-9]+/gi, '-')}.json`);
+/** Cache names are case-insensitive on iOS, and `-` would otherwise collide with `.`. Every other character is hex. */
+export function listCacheName(origin: string): string {
+  const body = [...origin].map((ch) => (/[a-z0-9]/.test(ch) ? ch : `_${ch.charCodeAt(0).toString(16)}`)).join('');
+  return `idx-lists-${body}.json`;
+}
+
+const fileFor = (origin: string): File => new File(Paths.cache, listCacheName(origin));
 
 /** Writes the lists held now, if they came from the Mac. A failure only means no saved copy. */
 export async function saveLists(origin: string): Promise<void> {
@@ -50,6 +57,7 @@ export function forgetLists(origin: string): void {
 
 /** Forget this Mac on the phone: its token, its saved lists and everything on screen, then back to pairing. */
 export async function unpairMac(origin: string): Promise<void> {
+  cancelPhoneLoads();
   const hosts = await forgetHost(origin);
   forgetLists(origin);
   resetData();

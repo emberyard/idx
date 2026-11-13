@@ -11,6 +11,25 @@ import { setChat, setHome, useApp } from './store';
 
 const auth = (h: PairedHost): Record<string, string> => ({ Authorization: `Bearer ${h.token}` });
 
+/**
+ * Forget-this-Mac bumps the wave. A load captures the wave when it starts and drops its result if the wave moved,
+ * so one Mac's lists cannot land after another Mac's screen (or after the lists were cleared).
+ * Each load also has its own sequence, so two overlapping reads of the same section keep the later one.
+ * `loadLabs` does not share a sequence with `loadHome`: both run from the same connect.
+ */
+let phoneLoadWave = 0;
+let homeSeq = 0;
+let labsSeq = 0;
+let usageSeq = 0;
+let safetySeq = 0;
+let waitingSeq = 0;
+let cardsSeq = 0;
+const chatSeq = new Map<string, number>();
+
+export function cancelPhoneLoads(): void {
+  phoneLoadWave += 1;
+}
+
 /** React Native's WebSocket takes headers as its third argument; the token rides there, never in the URL. */
 type RNWebSocket = new (url: string, protocols: string[] | undefined, options: { headers: Record<string, string> }) => WebSocketLike;
 
@@ -62,9 +81,13 @@ export async function pair(t: PairTarget, name: string): Promise<{ ok: true; hos
  * section failed does the load fail (the screen then says it cannot reach the Mac).
  */
 export async function loadHome(c: Connection): Promise<void> {
+  const wave = phoneLoadWave;
+  const seq = ++homeSeq;
+  const fresh = (): boolean => wave === phoneLoadWave && seq === homeSeq;
   const r = await Promise.allSettled([
     c.call('project.list', {}), c.call('session.list', {}), c.call('attention.list', {}), c.call('profile.list', {}), c.call('snooze.list', {}),
   ]);
+  if (!fresh()) return;
   const [projects, sessions, attention, profiles, snoozes] = r;
   if (r.slice(0, 4).every((x) => x.status === 'rejected')) throw (projects as PromiseRejectedResult).reason;
   const cur = useApp.getState();
@@ -78,6 +101,7 @@ export async function loadHome(c: Connection): Promise<void> {
   });
   // ticket 746 P6: which Labs switches are on (a Mac without this read-only call, or a failure, reads every switch Off).
   const labs = await c.call('labs.get', {}).then((l) => (l ? l.features.map((f) => ({ id: f.id, state: f.state, projects: f.projects })) : null), () => null);
+  if (!fresh()) return;
   useApp.setState({ labs });
   void loadUsage(c);
   await loadSafety(c);
@@ -85,18 +109,28 @@ export async function loadHome(c: Connection): Promise<void> {
 
 /** The Mac's trust and Bypass facts (read-only); a failure keeps the careful values already held. */
 export async function loadSafety(c: Connection): Promise<void> {
+  const wave = phoneLoadWave;
+  const seq = ++safetySeq;
   const s = await c.call('safety.get', {}).catch(() => null);
+  if (wave !== phoneLoadWave || seq !== safetySeq) return;
   if (s) useApp.setState({ safety: { trustByProject: s.trustByProject, bypassConfirmed: s.bypassConfirmed, alwaysBypass: s.alwaysBypass, defaultMode: s.defaultMode } });
 }
 
 /** IDX-747 P6: asks the Mac for the Usage glance. An older Mac refuses the method: that reads as "no usage screen", never an error. */
 export async function loadUsage(c: Connection): Promise<void> {
+  const wave = phoneLoadWave;
+  const seq = ++usageSeq;
   const usage = await c.call('phone.usage', {}).catch(() => null);
+  if (wave !== phoneLoadWave || seq !== usageSeq) return;
   useApp.setState({ usage });
 }
 
 export async function loadChat(c: Connection, id: string): Promise<void> {
+  const wave = phoneLoadWave;
+  const seq = (chatSeq.get(id) ?? 0) + 1;
+  chatSeq.set(id, seq);
   const { messages, pendingPermissions } = await c.call('session.messages', { id, limit: PHONE_REMOTE.app.pageSize });
+  if (wave !== phoneLoadWave || chatSeq.get(id) !== seq) return;
   setChat(id, messages, pendingPermissions);
 }
 
@@ -105,7 +139,10 @@ export async function loadChat(c: Connection, id: string): Promise<void> {
  * An older Mac that still lists Off, or that refuses `labs.get`, keeps the old Inbox.
  */
 export async function loadLabs(c: Connection): Promise<void> {
+  const wave = phoneLoadWave;
+  const seq = ++labsSeq;
   const snap = await c.call('labs.get', {}).catch(() => null);
+  if (wave !== phoneLoadWave || seq !== labsSeq) return;
   useApp.setState({ v2: phoneLabFromSnapshot(snap?.features, PHONE_V2.labId, { limited: 'on' }) });
 }
 
@@ -122,10 +159,13 @@ export async function laterFromInbox(c: Connection, sessionId: string): Promise<
 
 /** The oldest waiting request of each given chat (for the risk chip). A chat that fails to answer is left without one ("Checking…"). */
 export async function loadWaiting(c: Connection, ids: readonly string[]): Promise<void> {
+  const wave = phoneLoadWave;
+  const seq = ++waitingSeq;
   const got = await Promise.all(ids.map(async (id) => {
     const r = await c.call('session.messages', { id, limit: 1 }).catch(() => null);
     return [id, r ? firstPending(r.pendingPermissions) : undefined] as const;
   }));
+  if (wave !== phoneLoadWave || seq !== waitingSeq) return;
   useApp.setState((s) => {
     const waiting = { ...s.waiting };
     for (const [id, p] of got) { if (p) waiting[id] = p; else delete waiting[id]; }
@@ -168,7 +208,10 @@ export async function denyFromInbox(c: Connection, sessionId: string, permission
 
 /** The Mac's cards for the projects (branch, unsaved counts). A Mac without `project.cards`, or a failure, leaves what is held. */
 export async function loadCards(c: Connection): Promise<void> {
+  const wave = phoneLoadWave;
+  const seq = ++cardsSeq;
   const r = await c.call('project.cards', {}).catch(() => null);
+  if (wave !== phoneLoadWave || seq !== cardsSeq) return;
   if (r) useApp.setState({ cards: Object.fromEntries(r.cards.map((x) => [x.projectId, x])) });
 }
 

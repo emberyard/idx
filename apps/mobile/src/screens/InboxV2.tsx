@@ -328,7 +328,10 @@ export function InboxV2({ conn }: { conn?: Connection }) {
           setDenyNote(null);
           if (row && conn) {
             denyHaptic();
-            void conn.call('session.answerPermission', { id: row.id, permissionId: row.permissionId, decision: 'deny', message: denyNoteMessage(denyText) });
+            void conn.call('session.answerPermission', { id: row.id, permissionId: row.permissionId, decision: 'deny', message: denyNoteMessage(denyText) }).catch(() => {
+              useApp.setState({ inboxNote: V.approveFailed });
+              go({ name: 'chat', id: row.id });
+            });
           }
         }} testID="deny-note-send" />
       </Sheet>

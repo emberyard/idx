@@ -36,6 +36,36 @@ export function tableCells(line: string): string[] | null {
 }
 const isSep = (line: string): boolean => /^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(line.trim());
 
+/**
+ * A bare http(s) URL, or null. Parentheses that open and close inside the URL stay (a Wikipedia title).
+ * A `)` that does not close one of those, and a trailing `.,;:`, stay outside the link. `javascript:` is not a URL.
+ */
+function takeHttpUrl(rest: string): string | null {
+  const scheme = /^https?:\/\//.exec(rest);
+  if (!scheme) return null;
+  const base = scheme[0].length;
+  let i = base;
+  let depth = 0;
+  let end = base;
+  while (i < rest.length) {
+    const ch = rest[i]!;
+    if (ch === '(') { depth += 1; i += 1; continue; }
+    if (ch === ')') {
+      if (depth === 0) break;
+      depth -= 1;
+      i += 1;
+      if (depth === 0) end = i;
+      continue;
+    }
+    if (ch === ' ' || ch === '\n' || ch === '\t' || ch === '\r' || ch === '<' || ch === '>' || ch === ']') break;
+    i += 1;
+    if (depth === 0) end = i;
+  }
+  if (end <= base) return null;
+  const href = rest.slice(0, end).replace(/[.,;:]+$/, '');
+  return href.length > base ? href : null;
+}
+
 /** IDX-922: the inline pass alone (bold, italic, code, links, bare URLs, paths), so the web app renders the same runs as the iPhone. */
 export function parseInline(src: string): Inline[] {
   return inlines(src);
@@ -68,9 +98,8 @@ function inlines(src: string): Inline[] {
     const link = /^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/.exec(rest);
     if (link) { out.push({ t: 'link', s: link[1] ?? '', href: link[2] ?? '' }); i += link[0].length; continue; }
     const boundary = i === 0 || /[\s(]/.test(src[i - 1] ?? '');
-    const url = /^https?:\/\/[^\s<>)\]]+/.exec(rest);
-    if (boundary && url) {
-      const href = url[0].replace(/[.,;:]+$/, '');
+    const href = boundary ? takeHttpUrl(rest) : null;
+    if (href) {
       out.push({ t: 'url', href });
       i += href.length;
       continue;

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { loadThemeChoice } from './theme';
 import { PhoneNav } from './nav';
-import { AppState, Linking } from 'react-native';
+import { AppState } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Connection } from '@idx/phone-core';
@@ -14,7 +14,7 @@ import { PairScreen } from './screens/Pair';
 import { UpdateNeededScreen } from './screens/UpdateNeeded';
 import { featureSince } from '@idx/protocol/config-compat';
 import { putPr } from './ship';
-import { applyLink, clearAutoSkip, openSingleWait } from './links';
+import { applyLink, clearAutoSkip, openSingleWait, subscribeLinks } from './links';
 
 /**
  * IDX-674 P1: the native iPhone app. Not paired: the pairing screen. Paired: one socket to the Mac (bearer token from the
@@ -56,9 +56,7 @@ function useOpenWaiting(): void {
   const homeLoaded = useApp((s) => s.homeLoaded);
   useEffect(() => {
     const open = (url: string | null | undefined) => { if (url) applyLink(url); };
-    void Linking.getInitialURL().then(open);
-    const sub = Linking.addEventListener('url', (e) => open(e.url));
-    return () => sub.remove();
+    return subscribeLinks(open);
   }, []);
   useEffect(() => { if (homeLoaded) openSingleWait(); }, [attention, homeLoaded]);
   useEffect(() => {

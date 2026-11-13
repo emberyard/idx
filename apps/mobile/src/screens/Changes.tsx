@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { filesFrom, numberLines, phoneLines, type Connection } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
@@ -23,12 +23,18 @@ export function ChangesScreen({ conn, id, summaryId }: { conn: Connection; id: s
   const [files, setFiles] = useState<FileDiff[] | null>(null);
   const [problem, setProblem] = useState<'gone' | 'failed' | null>(null);
   const [open, setOpen] = useState<Record<string, boolean>>({});
+  const loadGen = useRef(0);
   const load = useCallback(() => {
+    const mine = ++loadGen.current;
     setProblem(null);
     void conn.call('session.diff', { sessionId: id, messageId: summaryId }).then((got) => {
+      if (mine !== loadGen.current) return;
       const ok = filesFrom(got);
       if (ok) setFiles(ok); else setProblem('failed');
-    }, (e: unknown) => setProblem(/not ?found|gone|missing/i.test(e instanceof Error ? e.message : String(e)) ? 'gone' : 'failed'));
+    }, (e: unknown) => {
+      if (mine !== loadGen.current) return;
+      setProblem(/not ?found|gone|missing/i.test(e instanceof Error ? e.message : String(e)) ? 'gone' : 'failed');
+    });
   }, [conn, id, summaryId]);
   useEffect(() => { if (online) load(); }, [online, load]);
   const total = files?.reduce((n, f) => ({ add: n.add + f.add, del: n.del + f.del }), { add: 0, del: 0 });

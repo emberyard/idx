@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { nextWaiting } from '@idx/phone-core';
 import { GLOSSARY } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
-import { useApp } from '../store';
+import { replaceTop, useApp } from '../store';
 import { HAIRLINE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { s } from '../ui';
 import { Button, T } from '../kit';
@@ -25,7 +25,7 @@ export function NextWaiting({ sessionId }: { sessionId: string }) {
   if (!next) return null;
   const { row, others } = next;
   const title = row.session.title || GLOSSARY.newChat;
-  const open = () => useApp.setState({ route: { name: 'chat', id: row.session.id } });
+  const open = () => replaceTop({ name: 'chat', id: row.session.id });
   return (
     <View style={[st.row, { backgroundColor: c.raised, borderColor: c.separator }]} testID="next-waiting">
       <View style={s.grow}>

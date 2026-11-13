@@ -1,3 +1,4 @@
+import { Linking } from 'react-native';
 import { pairTargetFromTyped, parsePairingUrl, type PairTarget } from '@idx/phone-core';
 import { compareVersions } from '@idx/protocol/config-compat';
 import type { Attention } from '@idx/protocol/schemas';
@@ -33,6 +34,13 @@ export function chatIdFromLink(raw: string): string | null {
 export function routeFromUrl(raw: string): Route | null {
   const id = chatIdFromLink(raw);
   return id ? { name: 'chat', id } : null;
+}
+
+/** The launch URL and later `idx://` links. A rejected initial URL is swallowed (it is not an unhandled rejection). */
+export function subscribeLinks(open: (url: string | null | undefined) => void): () => void {
+  void Linking.getInitialURL().then(open, () => undefined);
+  const sub = Linking.addEventListener('url', (e) => open(e.url));
+  return () => sub.remove();
 }
 
 /** Open the chat a link names. Pairing links stay on the pairing screen. */

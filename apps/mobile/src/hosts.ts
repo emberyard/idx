@@ -1,5 +1,6 @@
 import * as SecureStore from 'expo-secure-store';
 import { PHONE_REMOTE } from '@idx/protocol/config';
+import { secureStoreOptions } from './secure';
 
 /** A Mac this phone is paired with. The token is the device token the Mac made at pairing (it keeps only its SHA-256). */
 export interface PairedHost {
@@ -12,8 +13,7 @@ export interface PairedHost {
 }
 
 const KEY = PHONE_REMOTE.native.secureKeys.hosts;
-/** Keychain, this device only, readable only while unlocked: never in iCloud Keychain, never in a backup to another phone. */
-export const KEYCHAIN_OPTIONS: SecureStore.SecureStoreOptions = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
+/** iOS: this device only, while unlocked. Android omits that flag (it is not an Android API). Read at call time. */
 
 const valid = (h: unknown): h is PairedHost => {
   if (typeof h !== 'object' || h === null) return false;
@@ -26,7 +26,7 @@ const valid = (h: unknown): h is PairedHost => {
 export async function loadHosts(): Promise<PairedHost[]> {
   let raw: string | null = null;
   try {
-    raw = await SecureStore.getItemAsync(KEY, KEYCHAIN_OPTIONS);
+    raw = await SecureStore.getItemAsync(KEY, secureStoreOptions());
   } catch {
     return [];
   }
@@ -40,8 +40,8 @@ export async function loadHosts(): Promise<PairedHost[]> {
 }
 
 async function save(hosts: readonly PairedHost[]): Promise<void> {
-  if (hosts.length === 0) await SecureStore.deleteItemAsync(KEY, KEYCHAIN_OPTIONS);
-  else await SecureStore.setItemAsync(KEY, JSON.stringify(hosts), KEYCHAIN_OPTIONS);
+  if (hosts.length === 0) await SecureStore.deleteItemAsync(KEY, secureStoreOptions());
+  else await SecureStore.setItemAsync(KEY, JSON.stringify(hosts), secureStoreOptions());
 }
 
 /** Adds a Mac (or replaces the one with the same origin) and puts it first. */

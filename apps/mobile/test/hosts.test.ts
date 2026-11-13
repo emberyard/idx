@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { Platform } from 'react-native';
 
 const mockStore = new Map<string, string>();
 const mockCalls: Array<{ fn: string; options: unknown }> = [];
@@ -34,6 +35,19 @@ describe('device token in the Keychain', () => {
     await forgetHost('https://b.ts.net');
     expect(mockStore.size).toBe(0);
     expect(await loadHosts()).toEqual([]);
+  });
+
+  it('omits the iOS keychain flag on Android', async () => {
+    const prev = Platform.OS;
+    Object.defineProperty(Platform, 'OS', { configurable: true, get: () => 'android' });
+    try {
+      mockCalls.length = 0;
+      await loadHosts();
+      expect(mockCalls.length).toBeGreaterThan(0);
+      expect(mockCalls.every((c) => (c.options as { keychainAccessible?: string }).keychainAccessible === undefined)).toBe(true);
+    } finally {
+      Object.defineProperty(Platform, 'OS', { configurable: true, get: () => prev });
+    }
   });
 
   it('a damaged entry reads as not paired', async () => {

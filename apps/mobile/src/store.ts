@@ -66,10 +66,18 @@ export const useApp = create<AppState>(() => ({ ...emptyCore(), hosts: null, con
  */
 let goDriver: ((route: Route) => boolean) | null = null;
 let backDriver: (() => boolean) | null = null;
-export function setNavDrivers(next: { go: ((route: Route) => boolean) | null; back: (() => boolean) | null }): void {
+let replaceDriver: ((route: Route) => boolean) | null = null;
+export function setNavDrivers(next: { go: ((route: Route) => boolean) | null; back: (() => boolean) | null; replace?: ((route: Route) => boolean) | null }): void {
   goDriver = next.go;
   backDriver = next.back;
+  replaceDriver = next.replace ?? null;
 }
+
+/** Replace the current screen. With no navigator, only the route changes, so Back still returns to the screen under this one. */
+export const replaceTop = (route: Route): void => {
+  if (replaceDriver?.(route)) return;
+  useApp.setState({ route });
+};
 
 /** Open a screen on top of the current one (Back returns here, on the same tab). */
 export const go = (route: Route): void => {

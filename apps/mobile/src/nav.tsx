@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react';
-import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
+import { NavigationContainer, StackActions, createNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator, type NativeStackNavigationOptions } from '@react-navigation/native-stack';
 import type { Connection } from '@idx/phone-core';
 import { PHONE_REMOTE } from '@idx/protocol/config';
@@ -96,7 +96,7 @@ function RootScreen() {
   );
 }
 function ChatScreenNav({ route }: { route: { params: PhoneParams['chat'] } }) {
-  return <ChatV2 id={route.params.id} conn={useConn()} />;
+  return <ChatV2 key={route.params.id} id={route.params.id} conn={useConn()} />;
 }
 function ProjectScreenNav({ route }: { route: { params: PhoneParams['project'] } }) {
   const conn = useConn();
@@ -151,6 +151,13 @@ export function PhoneNav({ conn }: { conn: Connection }) {
       back: () => {
         if (!navigationRef.isReady() || !navigationRef.canGoBack()) return false;
         navigationRef.goBack();
+        return true;
+      },
+      replace: (route) => {
+        if (!navigationRef.isReady() || route.name !== 'chat') return false;
+        const current = navigationRef.getCurrentRoute();
+        if (!current || current.name !== 'chat') return false;
+        navigationRef.dispatch(StackActions.replace('chat', { id: route.id }));
         return true;
       },
     });
