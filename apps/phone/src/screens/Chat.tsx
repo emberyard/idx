@@ -323,10 +323,12 @@ export function ChatScreen({ id }: { id: string }) {
             const info = permissionModeInfo(m);
             const on = session?.permissionMode === m;
             return (
-              <RowButton key={m} variant="selectable" data-testid={`mode-${m}`} aria-pressed={on} onClick={() => chooseMode(m)}>
-                <span className={info.dangerous ? 'word-danger' : undefined}>{info.label}</span>
-                {on ? <Icon name="check" /> : null}
-                <small>{permissionModeDescription(m, 'claude', safety.bypassHeld)}</small>
+              <RowButton key={m} variant="selectable" className={`choice-mode${info.dangerous ? ' mode-danger' : ''}`} data-testid={`mode-${m}`} aria-pressed={on} onClick={() => chooseMode(m)}>
+                <span className="choice-copy">
+                  <span className={info.dangerous ? 'word-danger' : undefined}>{info.label}</span>
+                  <small>{permissionModeDescription(m, 'claude', safety.bypassHeld)}</small>
+                </span>
+                {on ? <Icon name="check" className="choice-tick" /> : null}
               </RowButton>
             );
           })}
@@ -336,9 +338,9 @@ export function ChatScreen({ id }: { id: string }) {
         <Sheet variant="action" group onClose={() => setPickingModel(false)} aria-label={PHONE_REMOTE.v2.newChat.model} data-testid="model-picker">
           <span className="pick-label">{PHONE_REMOTE.v2.newChat.model}</span>
           {(models?.models ?? []).map((m) => (
-            <RowButton key={m.value} variant="selectable" data-testid={`model-${m.value}`} aria-pressed={session?.model === m.value} onClick={() => void chooseModel(m.value)}>
-              <span>{m.displayName}</span>
-              {session?.model === m.value ? <Icon name="check" /> : null}
+            <RowButton key={m.value} variant="selectable" className="choice-mode" data-testid={`model-${m.value}`} aria-pressed={session?.model === m.value} onClick={() => void chooseModel(m.value)}>
+              <span className="choice-copy"><span>{m.displayName}</span></span>
+              {session?.model === m.value ? <Icon name="check" className="choice-tick" /> : null}
             </RowButton>
           ))}
         </Sheet>
@@ -370,22 +372,26 @@ export function ChatScreen({ id }: { id: string }) {
         {error ? <p className="error-text" role="alert">{error}</p> : null}
         {!online ? <p className="composer-note" role="status" data-testid="composer-offline">{queued.length > 0 ? W.composer.queued(queued.length) : W.composer.offline}</p> : queued.length > 0 ? <p className="composer-note" role="status" data-testid="composer-queued">{W.composer.queued(queued.length)}</p> : null}
         <div className="composer-row">
-          {session ? (
-            <>
-              <Chip inline variant="value" data-testid="model-button" aria-expanded={pickingModel} aria-label={PHONE_REMOTE.v2.newChat.model} onClick={() => setPickingModel(true)}>
-                {shortModel(session.model) ?? PHONE_NATIVE.chat.modelFallback}
-              </Chip>
-              <Chip inline variant="value" data-testid="mode-button" aria-expanded={picking} aria-label={`${A.changeMode}: ${permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}`} onClick={() => setPicking((v) => !v)}>
-                <span className={permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).dangerous ? 'word-danger' : undefined}>{permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}</span>
-              </Chip>
-            </>
-          ) : null}
-          {canDictate ? <IconButton round="quiet" className={`dictate-btn${hearing ? ' is-hot' : ''}`} data-testid="dictate" aria-pressed={hearing} aria-label={hearing ? W.composer.dictateStop : W.composer.dictate} onClick={dictate}><Icon name="mic" /></IconButton> : null}
           <Textarea bare aria-label={A.messagePlaceholder} placeholder={A.messagePlaceholder} rows={1} value={text} data-testid="composer"
             onChange={(e) => setText(e.target.value)} enterKeyHint="send" />
-          {working
-            ? <IconButton round="primary" data-testid="stop" aria-label={PHONE_WORDS.buttons.stop} onClick={stop}><Icon name="stop" /></IconButton>
-            : <IconButton type="submit" round="primary" data-testid="send" aria-label={PHONE_WORDS.buttons.send} disabled={sending || !text.trim()}><Icon name="up" /></IconButton>}
+          <div className="composer-tools">
+            {session ? (
+              <>
+                <Chip inline variant="value" data-testid="model-button" aria-expanded={pickingModel} aria-label={PHONE_REMOTE.v2.newChat.model} onClick={() => setPickingModel(true)}>
+                  {shortModel(session.model) ?? PHONE_NATIVE.chat.modelFallback}
+                </Chip>
+                <Chip inline variant="value" data-testid="mode-button" aria-expanded={picking} aria-label={`${A.changeMode}: ${permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}`} onClick={() => setPicking((v) => !v)}>
+                  <span className={permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).dangerous ? 'word-danger' : undefined}>{permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}</span>
+                </Chip>
+              </>
+            ) : null}
+            <span className="composer-actions">
+              {canDictate ? <IconButton round="quiet" className={`dictate-btn${hearing ? ' is-hot' : ''}`} data-testid="dictate" aria-pressed={hearing} aria-label={hearing ? W.composer.dictateStop : W.composer.dictate} onClick={dictate}><Icon name="mic" /></IconButton> : null}
+              {working
+                ? <IconButton round="primary" data-testid="stop" aria-label={PHONE_WORDS.buttons.stop} onClick={stop}><Icon name="stop" /></IconButton>
+                : <IconButton type="submit" round="primary" data-testid="send" aria-label={PHONE_WORDS.buttons.send} disabled={sending || !text.trim()}><Icon name="up" /></IconButton>}
+            </span>
+          </div>
         </div>
       </form>
       </div>
