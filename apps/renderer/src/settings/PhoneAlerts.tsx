@@ -75,7 +75,7 @@ export function PhoneAlertRows() {
   const loaded = useAsync(() => client.call('phone.status', {}), []);
   const [status, setStatus] = useState<PhoneRemoteStatus | null>(null);
   useEffect(() => client.on('phone.changed', (next) => setStatus(next)), [client]);
-  useEffect(() => { if (loaded.data) setStatus(loaded.data); }, [loaded.data]);
+  useEffect(() => { if (loaded.data) setStatus((prev) => prev ?? loaded.data); }, [loaded.data]);
   const devices = (status ?? loaded.data)?.devices.filter((d) => d.alerts) ?? [];
   if (devices.length === 0) return <p data-testid="phone-alerts-none" className="px-4 py-3 type-meta text-muted-foreground">{AL.none}</p>;
   const patch = (id: string, a: Alerts) => setStatus((prev) => (prev ? { ...prev, devices: prev.devices.map((x) => (x.id === id ? { ...x, alerts: { subscribed: a.subscribed, channels: a.channels, enabled: a.enabled, kinds: a.kinds, custom: a.custom, ...(a.problem !== undefined ? { problem: a.problem } : {}), ...(a.lastSentAt !== undefined ? { lastSentAt: a.lastSentAt } : {}) } } : x)) } : prev));

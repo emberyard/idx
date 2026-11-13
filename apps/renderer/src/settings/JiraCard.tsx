@@ -21,6 +21,7 @@ export function JiraCard() {
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
   const cancel = useRef<HTMLButtonElement>(null);
+  const dirty = useRef({ site: false, email: false });
   const c = JIRA_LINKS.copy;
 
   useEffect(() => {
@@ -28,8 +29,8 @@ export function JiraCard() {
     client.call('jira.status', {}).then((r) => {
       if (!alive) return;
       setStatus(r);
-      setSite(r.site ?? '');
-      setEmail(r.email ?? '');
+      if (!dirty.current.site) setSite(r.site ?? '');
+      if (!dirty.current.email) setEmail(r.email ?? '');
     }, () => undefined);
     return () => { alive = false; };
   }, [client]);
@@ -45,10 +46,10 @@ export function JiraCard() {
     <div data-jira-card className="flex flex-col gap-2">
       <Section name="Jira" title={c.cardTitle} more={c.cardIntro}>
         <SettingRow label={c.site}>
-          <Input aria-label={c.site} placeholder={c.sitePlaceholder} value={site} autoComplete="off" spellCheck={false} onChange={(e) => setSite(e.target.value)} className="w-72 max-w-full" />
+          <Input aria-label={c.site} placeholder={c.sitePlaceholder} value={site} autoComplete="off" spellCheck={false} onChange={(e) => { dirty.current.site = true; setSite(e.target.value); }} className="w-72 max-w-full" />
         </SettingRow>
         <SettingRow label={c.email}>
-          <Input aria-label={c.email} type="email" placeholder={c.emailPlaceholder} value={email} autoComplete="off" spellCheck={false} onChange={(e) => setEmail(e.target.value)} className="w-72 max-w-full" />
+          <Input aria-label={c.email} type="email" placeholder={c.emailPlaceholder} value={email} autoComplete="off" spellCheck={false} onChange={(e) => { dirty.current.email = true; setEmail(e.target.value); }} className="w-72 max-w-full" />
         </SettingRow>
         <SettingRow label={c.token} legacyHelp={configured && status?.tokenHint ? `${status.tokenHint}. ${c.tokenHelp}` : c.tokenHelp}>
           <Input aria-label={c.token} type="password" placeholder={configured ? status?.tokenHint ?? c.tokenPlaceholder : c.tokenPlaceholder} value={token} autoComplete="off" spellCheck={false}

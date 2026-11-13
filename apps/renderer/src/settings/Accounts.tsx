@@ -89,6 +89,30 @@ const FIELDS: Record<AccountKindId, Field[]> = {
 
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
+/** A switch that follows the click at once. A slower save must not paint over a newer click, and the prop must not either while a save is still out. */
+function useOptimisticFlag(saved: boolean, apply: (want: boolean) => Promise<unknown>, onChanged: () => void, failTitle: string): [boolean, (want: boolean) => void] {
+  const [on, setOn] = useState(saved);
+  const ticket = useRef(0);
+  const pending = useRef(0);
+  const savedRef = useRef(saved);
+  savedRef.current = saved;
+  useEffect(() => { if (pending.current === 0) setOn(saved); }, [saved]);
+  const set = (want: boolean) => {
+    const mine = ++ticket.current;
+    pending.current += 1;
+    setOn(want);
+    void apply(want).then(
+      () => { if (mine === ticket.current) onChanged(); },
+      (e: unknown) => {
+        if (mine !== ticket.current) return;
+        setOn(savedRef.current);
+        toast({ title: failTitle, description: errText(e), tone: 'error' });
+      },
+    ).finally(() => { pending.current = Math.max(0, pending.current - 1); });
+  };
+  return [on, set];
+}
+
 /** Gemini accounts that sign in with Google (not a key or Vertex): agy can use the same login (ticket 70). */
 const AGY_KINDS: readonly AccountKindId[] = ['gemini-default', 'gemini-google', 'antigravity-default', 'antigravity-google'];
 
@@ -99,14 +123,7 @@ const AGY_KINDS: readonly AccountKindId[] = ['gemini-default', 'gemini-google', 
 export function AgyBusinessToggle({ account, onChanged }: { account: Profile; onChanged(): void }) {
   const client = useClient();
   const saved = AGY_CHAT.accountEnv in account.env;
-  // Optimistic: the box follows the click at once (a second click before the profile refresh lands must not resend the old value).
-  const [on, setOn] = useState(saved);
-  useEffect(() => setOn(saved), [saved]);
-  const set = (want: boolean) => {
-    setOn(want);
-    client.call('profile.setEnv', { profileId: account.id, name: AGY_CHAT.accountEnv, value: want ? AGY_CHAT.businessValue : null }).then(onChanged,
-      (e: unknown) => { setOn(saved); toast({ title: "The account type wasn't saved", description: errText(e), tone: 'error' }); });
-  };
+  const [on, set] = useOptimisticFlag(saved, (want) => client.call('profile.setEnv', { profileId: account.id, name: AGY_CHAT.accountEnv, value: want ? AGY_CHAT.businessValue : null }), onChanged, "The account type wasn't saved");
   return (
     <div data-testid="agy-business-toggle" className="flex items-start gap-3 text-xs">
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -126,13 +143,7 @@ export function AgyBusinessToggle({ account, onChanged }: { account: Profile; on
 export function AgyPersonalChatToggle({ account, onChanged }: { account: Profile; onChanged(): void }) {
   const client = useClient();
   const saved = AGY_CHAT.personalChatEnv in account.env;
-  const [on, setOn] = useState(saved);
-  useEffect(() => setOn(saved), [saved]);
-  const set = (want: boolean) => {
-    setOn(want);
-    client.call('profile.setEnv', { profileId: account.id, name: AGY_CHAT.personalChatEnv, value: want ? AGY_CHAT.personalChatValue : null }).then(onChanged,
-      (e: unknown) => { setOn(saved); toast({ title: "The chat view setting wasn't saved", description: errText(e), tone: 'error' }); });
-  };
+  const [on, set] = useOptimisticFlag(saved, (want) => client.call('profile.setEnv', { profileId: account.id, name: AGY_CHAT.personalChatEnv, value: want ? AGY_CHAT.personalChatValue : null }), onChanged, "The chat view setting wasn't saved");
   return (
     <div data-testid="agy-personal-chat-toggle" className="flex items-start gap-3 text-xs">
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -314,7 +325,10 @@ function AddAccountDialog({ open, onOpenChange, initialKind, onAdded, existing }
   // Fail closed (ticket 34 rule): with no usable secret store a key cannot be saved.
   const needsStore = FIELDS[kind].some((f) => f.secret && (values[f.key] ?? '').trim() !== '');
   const blocked = needsStore && !canSaveIn(secrets);
-  const reset = () => { setTypedLabel(null); setValues({}); setSource('new'); setFolderOk(false); };
+  const session = useRef(0);
+  const reset = () => { setTypedLabel(null); setValues({}); setSource('new'); setFolderOk(false); setShare(true); };
+  /** Cancel, Escape and a finished add all leave through here, so a later open cannot keep the previous kind's secret or be closed by the previous add. */
+  const close = () => { session.current += 1; setBusy(false); reset(); onOpenChange(false); };
   const canExist = ACCOUNTS.share.kinds.includes(kind);
   const folderKey = info.provider === 'claude' ? 'configDir' : 'geminiHome';
   const useExisting = canExist && source === 'existing';
@@ -323,25 +337,28 @@ function AddAccountDialog({ open, onOpenChange, initialKind, onAdded, existing }
   const clash = existing.find((a) => a.label.trim().toLowerCase() === label.trim().toLowerCase());
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (clash) return;
+    if (busy || clash) return;
     const name = label.trim() || info.label;
+    const mine = session.current;
+    const config = Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim() !== ''));
+    const sharing = ACCOUNTS.share.kinds.includes(kind) && !useExisting ? { sharing: share ? 'share' as const : 'clean' as const } : {};
     setBusy(true);
     try {
-      const config = Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim() !== ''));
-      const p = await client.call('account.create', { kind, label: name, config, ...(ACCOUNTS.share.kinds.includes(kind) && !useExisting ? { sharing: share ? 'share' as const : 'clean' as const } : {}) });
-      onOpenChange(false);
-      reset();
+      const p = await client.call('account.create', { kind, label: name, config, ...sharing });
+      // The account exists either way. A dialog opened since this click must keep what the person is typing now.
       onAdded(p);
+      if (mine !== session.current) return;
       toast({ title: `${name} added`, ...(info.signIn ? { description: 'Use Sign in to log in with its own CLI login.' } : {}) });
+      close();
     } catch (err) {
-      toast({ title: "The account wasn't added", description: errText(err), tone: 'error' });
+      if (mine === session.current) toast({ title: "The account wasn't added", description: errText(err), tone: 'error' });
     } finally {
-      setBusy(false);
+      if (mine === session.current) setBusy(false);
     }
   };
   return (
     <>
-      <Dialog open={open} onOpenChange={(o) => { onOpenChange(o); if (!o) reset(); }} title="Add an account" initialFocusRef={first}>
+      <Dialog open={open} onOpenChange={(o) => { if (o) onOpenChange(true); else close(); }} title="Add an account" initialFocusRef={first}>
         <form aria-label="Add an account" onSubmit={(e) => void submit(e)} className="flex flex-col gap-3 p-4">
           <p className="text-xs text-foreground">{ACCOUNT_WIZARD.copy.chooseHeading}</p>
           <WizardChoices kind={kind} onPick={(c) => { setKind(c.kinds[0]!); setValues({}); setSource('new'); setFolderOk(false); }} />
@@ -376,7 +393,7 @@ function AddAccountDialog({ open, onOpenChange, initialKind, onAdded, existing }
           {kind === 'antigravity-google' ? <AntigravityTypeField values={values} onChange={(k, v) => setValues((cur) => ({ ...cur, [k]: v }))} /> : null}
           {FIELDS[kind].some((f) => f.secret) ? <SecretsNote status={secrets} /> : null}
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="secondary" onClick={() => onOpenChange(false)}>Cancel</Button>
+            <Button type="button" variant="secondary" disabled={busy} onClick={close}>Cancel</Button>
             <Button type="submit" disabled={busy || blocked || clash !== undefined || label.trim() === '' || (useExisting && !folderOk)}>Add</Button>
           </div>
         </form>
@@ -396,6 +413,8 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
   const [editing, setEditing] = useState(false);
   const [values, setValues] = useState<Record<string, string>>({});
   const [name, setName] = useState(account.label);
+  const editGen = useRef(0);
+  const closeEdit = () => { editGen.current += 1; setEditing(false); setValues({}); };
   const [removing, setRemoving] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [showInfo, setShowInfo] = useState(false);
@@ -417,16 +436,18 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
     }
   };
   const save = async () => {
+    const mine = editGen.current;
     try {
       const config: Record<string, string | null> = {};
       for (const [k, v] of Object.entries(values)) config[k] = v.trim() === '' ? null : v.trim();
       await client.call('account.update', { id: account.id, ...(name.trim() && name.trim() !== account.label ? { label: name.trim() } : {}), config });
+      onChanged();
+      if (mine !== editGen.current) return;
       setValues({});
       setEditing(false);
-      onChanged();
       onCheck();
     } catch (e) {
-      toast({ title: "Changes weren't saved", description: errText(e), tone: 'error' });
+      if (mine === editGen.current) toast({ title: "Changes weren't saved", description: errText(e), tone: 'error' });
     }
   };
   const remove = async () => {
@@ -508,7 +529,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
       </div>
       <AccountInfoPanel account={account} status={status} open={showInfo} onClose={() => setShowInfo(false)} />
       {signIn ? <SignInPanel account={account} state={signIn} onDiagnose={onDiagnose} /> : null}
-      <Dialog open={editing} onOpenChange={(o) => { setEditing(o); if (!o) setValues({}); }} title={`Edit ${account.label}`}>
+      <Dialog open={editing} onOpenChange={(o) => { if (o) setEditing(true); else closeEdit(); }} title={`Edit ${account.label}`}>
         <div className="flex flex-col gap-3 p-4">
           <label className="flex flex-col gap-1 text-xs text-muted-foreground">
             <span className="text-foreground">Name</span>
@@ -524,7 +545,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
             </div>
           </Fold>
           <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => setEditing(false)}>Cancel</Button>
+            <Button variant="secondary" onClick={closeEdit}>Cancel</Button>
             <Button onClick={() => void save()}>Save</Button>
           </div>
         </div>
@@ -628,14 +649,26 @@ export function AccountsController({ children }: { children: ReactNode }) {
   const [checking, setChecking] = useState<Record<string, boolean>>({});
   const [diagnose, setDiagnose] = useState<{ id: string; label: string } | null>(null);
   const [add, setAdd] = useState<{ open: boolean; kind: AccountKindId }>({ open: false, kind: 'claude-subscription' });
+  const checkTicket = useRef<Record<string, number>>({});
   // Ticket 274: Check always answers. A host error becomes a line on the row, never silence.
+  // A slower earlier check must not paint over a later one, or clear "Checking…" while that later one is still out.
   const check = useCallback((id: string, patient = false) => {
+    const mine = (checkTicket.current[id] ?? 0) + 1;
+    checkTicket.current[id] = mine;
     setChecking((c) => ({ ...c, [id]: true }));
     client.call('account.status', { id, ...(patient ? { patient: true } : {}) }).then(
       // Ticket 308: the host records the check time on the account; the folder facts line reads it from the account list.
-      (st) => { rememberStatus(st); setStatuses((cur) => ({ ...cur, [id]: st })); void actions.refreshProfiles(); },
-      (e: unknown) => setStatuses((cur) => ({ ...cur, [id]: { id, state: 'unknown', problem: 'error', detail: errText(e), checkedAt: Date.now() } })),
-    ).finally(() => setChecking((c) => ({ ...c, [id]: false })));
+      (st) => {
+        if (checkTicket.current[id] !== mine) return;
+        rememberStatus(st);
+        setStatuses((cur) => (cur[id] && cur[id].checkedAt > st.checkedAt ? cur : { ...cur, [id]: st }));
+        void actions.refreshProfiles();
+      },
+      (e: unknown) => {
+        if (checkTicket.current[id] !== mine) return;
+        setStatuses((cur) => ({ ...cur, [id]: { id, state: 'unknown', problem: 'error', detail: errText(e), checkedAt: Date.now() } }));
+      },
+    ).finally(() => { if (checkTicket.current[id] === mine) setChecking((c) => ({ ...c, [id]: false })); });
   }, [client, actions]);
   const ids = accounts.map((a) => a.id).join(',');
   useEffect(() => { void actions.refreshProfiles(); }, [actions]);
@@ -658,7 +691,7 @@ export function AccountsController({ children }: { children: ReactNode }) {
     });
   }, [signIns]);
   // A removed account takes its sign-in terminal with it.
-  useEffect(() => { if (ids) dropSignInsExcept(client, new Set(ids.split(','))); }, [client, ids]);
+  useEffect(() => { dropSignInsExcept(client, new Set(ids.split(',').filter(Boolean))); }, [client, ids]);
   const details = useAccountMeta((s) => s.details);
   const refresh = useCallback(() => { void actions.refreshProfiles(); }, [actions]);
   const value: AccountsCtx = {
@@ -732,20 +765,23 @@ function DiagnoseDialog({ target, onClose }: { target: { id: string; label: stri
   const [report, setReport] = useState<{ d?: AccountDiagnosis; error?: string; busy: boolean; note?: string }>({ busy: false });
   const [asking, setAsking] = useState<string | null>(null);
   const close = useRef<HTMLButtonElement>(null);
+  const diagGen = useRef(0);
   const run = useCallback((id: string) => {
+    const mine = ++diagGen.current;
     setReport({ busy: true });
     setAsking(null);
     client.call('account.diagnose', { id }).then(
-      (d: AccountDiagnosis) => setReport({ busy: false, d }),
-      (e: unknown) => setReport({ busy: false, error: errText(e) }),
+      (d: AccountDiagnosis) => { if (mine === diagGen.current) setReport({ busy: false, d }); },
+      (e: unknown) => { if (mine === diagGen.current) setReport({ busy: false, error: errText(e) }); },
     );
   }, [client]);
   const repair = useCallback((id: string, repairId: string) => {
+    const mine = ++diagGen.current;
     setAsking(null);
     setReport((r) => ({ ...r, busy: true }));
     client.call('account.repair', { id, repair: repairId }).then(
-      (d: AccountDiagnosis) => setReport({ busy: false, d, note: C.repairDone }),
-      (e: unknown) => setReport((r) => ({ ...r, busy: false, error: errText(e) })),
+      (d: AccountDiagnosis) => { if (mine === diagGen.current) setReport({ busy: false, d, note: C.repairDone }); },
+      (e: unknown) => { if (mine === diagGen.current) setReport((r) => ({ ...r, busy: false, error: errText(e) })); },
     );
   }, [client, C.repairDone]);
   useEffect(() => { if (target) run(target.id); else setReport({ busy: false }); }, [target, run]);
@@ -782,7 +818,7 @@ function DiagnoseDialog({ target, onClose }: { target: { id: string; label: stri
                       <div data-testid="repair-ask" className="mt-2 flex flex-col gap-2 rounded-md bg-muted p-2">
                         <p>{C.repairAsk(f.repair.willDo)}</p>
                         <div className="flex gap-2">
-                          <Button size="sm" onClick={() => repair(d.id, f.repair!.id)}>{C.repairConfirm}</Button>
+                          <Button size="sm" onClick={() => { if (target && d.id === target.id) repair(target.id, f.repair!.id); }}>{C.repairConfirm}</Button>
                           <Button size="sm" variant="secondary" onClick={() => setAsking(null)}>{C.repairCancel}</Button>
                         </div>
                       </div>

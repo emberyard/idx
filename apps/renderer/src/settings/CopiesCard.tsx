@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { DATA_PAGE } from '#config';
 import { WORKTREE_TASK, byteText } from '@idx/protocol/config-worktree';
 import { useAsync } from '../lib/useAsync';
@@ -18,15 +18,19 @@ export function ChatCopies() {
   const [ask, setAsk] = useState<{ sessionId: string; paths: string[]; bytes: number } | null>(null);
   const [freed, setFreed] = useState<Record<string, number>>({});
   const [error, setError] = useState('');
+  const [going, setGoing] = useState(false);
+  const goingRef = useRef(false);
   const copies = list.data?.copies ?? [];
   const go = () => {
-    if (!ask) return;
+    if (!ask || goingRef.current) return;
     const target = ask;
+    goingRef.current = true;
+    setGoing(true);
     void client.call('worktree.reclaim', { id: target.sessionId, paths: target.paths }).then((r) => {
       setFreed((m) => ({ ...m, [target.sessionId]: r.freed }));
       setAsk(null);
       list.retry();
-    }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+    }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))).finally(() => { goingRef.current = false; setGoing(false); });
   };
   return (
     <>
@@ -54,7 +58,7 @@ export function ChatCopies() {
             <ul data-reclaim-paths className="type-code">{ask.paths.map((p) => <li key={p}>{p}</li>)}</ul>
             <div className="flex justify-end gap-2">
               <Button variant="ghost" onClick={() => setAsk(null)}>{C.cancel}</Button>
-              <Button data-reclaim-go onClick={go}>{C.reclaimConfirm}</Button>
+              <Button data-reclaim-go disabled={going} onClick={go}>{C.reclaimConfirm}</Button>
             </div>
           </div>
         </Dialog>

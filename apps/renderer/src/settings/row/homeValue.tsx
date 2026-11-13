@@ -34,32 +34,78 @@ const COMPANIONS: Readonly<Record<string, Readonly<Record<string, unknown>>>> = 
   showProjectTabs: { projectTabsChosen: true },
 };
 
-interface HostState { status: 'loading' | 'ready' | 'error'; data: HostSettings | null; patch(p: Partial<HostSettings>): Promise<boolean>; reset(keys: Array<keyof HostSettings>): Promise<boolean> }
+interface HostState {
+  status: 'loading' | 'ready' | 'error';
+  data: HostSettings | null;
+  /** The record the next save builds on, including patches that have not been painted yet. */
+  peek(): HostSettings | null;
+  patch(p: Partial<HostSettings>): Promise<boolean>;
+  reset(keys: Array<keyof HostSettings>): Promise<boolean>;
+}
 const HostCtx = createContext<HostState | null>(null);
 
 function useHostLoad(enabled: boolean): HostState {
   const client = useClient();
   const [data, setData] = useState<HostSettings | null>(null);
   const [status, setStatus] = useState<HostState['status']>('loading');
+  const dataRef = useRef<HostSettings | null>(null);
+  /** Writes bump this. A response applies only when it is still the latest, so a slow `settings.get` or an older `settings.set` cannot put the previous record back. */
+  const epoch = useRef(0);
+  const chain = useRef(Promise.resolve());
+  const alive = useRef(true);
   useEffect(() => {
     if (!enabled) return;
+    alive.current = true;
+    epoch.current = 0;
     let live = true;
-    client.call('settings.get', {}).then((h) => { if (live) { setData(h ?? {} as HostSettings); setStatus('ready'); } }, () => { if (live) setStatus('error'); });
-    return () => { live = false; };
+    client.call('settings.get', {}).then((h) => {
+      if (!live) return;
+      if (epoch.current !== 0) { setStatus((s) => (s === 'loading' ? 'ready' : s)); return; }
+      const next = (h ?? {}) as HostSettings;
+      dataRef.current = next;
+      setData(next);
+      setStatus('ready');
+    }, () => { if (live) setStatus('error'); });
+    return () => { live = false; alive.current = false; };
   }, [client, enabled]);
-  const patch = useCallback(async (p: Partial<HostSettings>) => {
-    try { setData(await client.call('settings.set', p)); return true; } catch (e) {
-      toast({ title: "Setting wasn't saved", description: e instanceof Error ? e.message : String(e), tone: 'error' });
+  const apply = useCallback((mine: number, next: HostSettings) => {
+    if (!alive.current || mine !== epoch.current) return;
+    dataRef.current = next;
+    setData(next);
+    setStatus('ready');
+  }, []);
+  const settle = useCallback((mine: number, run: Promise<HostSettings>, failTitle: string): Promise<boolean> => run.then(
+    (saved) => { apply(mine, saved); return true; },
+    async (e: unknown) => {
+      if (alive.current && mine === epoch.current) {
+        toast({ title: failTitle, description: e instanceof Error ? e.message : String(e), tone: 'error' });
+        try {
+          const fresh = await client.call('settings.get', {});
+          apply(mine, (fresh ?? {}) as HostSettings);
+        } catch { /* the toast already says the write failed */ }
+      }
       return false;
-    }
-  }, [client]);
-  const reset = useCallback(async (keys: Array<keyof HostSettings>) => {
-    try { setData(await client.call('settings.reset', { keys })); return true; } catch (e) {
-      toast({ title: "Setting wasn't reset", description: e instanceof Error ? e.message : String(e), tone: 'error' });
-      return false;
-    }
-  }, [client]);
-  return useMemo(() => ({ status, data, patch, reset }), [status, data, patch, reset]);
+    },
+  ), [apply, client]);
+  const patch = useCallback((p: Partial<HostSettings>) => {
+    // Merge before the request leaves, so the next nested write in this same turn reads the value just chosen.
+    dataRef.current = { ...(dataRef.current ?? {}), ...p } as HostSettings;
+    const mine = ++epoch.current;
+    const run = chain.current.then(() => client.call('settings.set', p));
+    chain.current = run.then(() => undefined, () => undefined);
+    return settle(mine, run, "Setting wasn't saved");
+  }, [client, settle]);
+  const reset = useCallback((keys: Array<keyof HostSettings>) => {
+    const next = { ...(dataRef.current ?? {}) } as Record<string, unknown>;
+    for (const k of keys) delete next[k];
+    dataRef.current = next as HostSettings;
+    const mine = ++epoch.current;
+    const run = chain.current.then(() => client.call('settings.reset', { keys }));
+    chain.current = run.then(() => undefined, () => undefined);
+    return settle(mine, run, "Setting wasn't reset");
+  }, [client, settle]);
+  const peek = useCallback(() => dataRef.current, []);
+  return useMemo(() => ({ status, data, peek, patch, reset }), [status, data, peek, patch, reset]);
 }
 
 /** One `settings.get` for everything under it (a Settings page mounts one). Rows outside one load their own. */
@@ -120,8 +166,8 @@ export function useHomeValue<T = unknown>(key: string, enc?: Encoding<T>): HomeV
   const changed = !same(value, dflt);
   const ready = slot.store !== 'host' || host.status === 'ready';
 
-  const writeRaw = useCallback((raw: unknown, quiet = false): void => {
-    if (slot.store === 'theme') { setTheme(raw as ThemePreference); return; }
+  const writeRaw = useCallback((raw: unknown, quiet = false): Promise<boolean> => {
+    if (slot.store === 'theme') { setTheme(raw as ThemePreference); return Promise.resolve(true); }
     if (slot.store === 'prefs') {
       const patch: Record<string, unknown> = {};
       if (slot.child === null) { patch[slot.parent] = raw; for (const [k, v] of Object.entries(COMPANIONS[slot.parent] ?? {})) patch[k] = quiet ? DEFAULT_PREFS[k as keyof Prefs] : v; }
@@ -132,12 +178,13 @@ export function useHomeValue<T = unknown>(key: string, enc?: Encoding<T>): HomeV
         patch[slot.parent] = cur;
       }
       usePrefs.getState().update(patch as Partial<Prefs>);
-      return;
+      return Promise.resolve(true);
     }
     const nested = slot.child !== null;
-    const base = (nested ? { ...(((host.data as Record<string, Record<string, unknown> | undefined> | null)?.[slot.parent]) ?? {}) } : null);
+    const snap = host.peek();
+    const base = (nested ? { ...(((snap as Record<string, Record<string, unknown> | undefined> | null)?.[slot.parent]) ?? {}) } : null);
     if (base && slot.child !== null) { if (raw === undefined || raw === '') delete base[slot.child]; else base[slot.child] = raw; }
-    void host.patch({ [slot.parent]: nested ? base : raw } as Partial<HostSettings>);
+    return host.patch({ [slot.parent]: nested ? base : raw } as Partial<HostSettings>);
   }, [slot, setTheme, host]);
 
   const hostRef = useRef(host);
@@ -146,11 +193,13 @@ export function useHomeValue<T = unknown>(key: string, enc?: Encoding<T>): HomeV
   const reset = useCallback((o?: { quiet?: boolean }): void => {
     const before = stored;
     const comp = COMPANIONS[slot.parent];
-    if (slot.store === 'host' && slot.child === null) void hostRef.current.reset([slot.parent as keyof HostSettings]);
-    else writeRaw(enc ? enc.write(enc.default) : slot.defaultRaw, true);
+    const job = slot.store === 'host' && slot.child === null
+      ? hostRef.current.reset([slot.parent as keyof HostSettings])
+      : writeRaw(enc ? enc.write(enc.default) : slot.defaultRaw, true);
     void comp;
-    if (o?.quiet) return;
-    toast({ title: SETTINGS_NAV.copy.resetDone(label), durationMs: SETTINGS_NAV.undoMs, action: { label: SETTINGS_NAV.copy.undo, onClick: () => writeRaw(before) } });
+    // The "Reset …" toast is the success, not the click. A rejected reset already toasts the failure.
+    if (slot.store === 'host') void job.then((ok) => { if (ok && !o?.quiet) toast({ title: SETTINGS_NAV.copy.resetDone(label), durationMs: SETTINGS_NAV.undoMs, action: { label: SETTINGS_NAV.copy.undo, onClick: () => { void writeRaw(before); } } }); });
+    else if (!o?.quiet) toast({ title: SETTINGS_NAV.copy.resetDone(label), durationMs: SETTINGS_NAV.undoMs, action: { label: SETTINGS_NAV.copy.undo, onClick: () => { void writeRaw(before); } } });
   }, [stored, slot, writeRaw, enc, label]);
   return { value, default: dflt, changed, ready, set, reset };
 }

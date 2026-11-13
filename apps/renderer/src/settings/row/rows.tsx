@@ -173,8 +173,8 @@ export function SegmentedRow<V extends string>({ k, label, help, more, enc, mode
   const w = wordsOf(k, label, help);
   return (
     <SettingRow k={k} label={w.label} help={w.help} more={more} changed={m.changed} defaultLabel={defaultText(m.default, options)} onReset={() => m.reset()}>
-      <Segmented label={w.label} value={m.value} options={options.map((o) => ({ value: o.value, label: o.label, ...(o.hint ? { hint: o.hint } : {}) }))}
-        onValueChange={(v) => (onChange ? onChange(v) : m.set(v))} {...(disabled || !m.ready ? { className: 'pointer-events-none opacity-(--idx-effect-disabled-opacity)' } : {})} />
+      <Segmented label={w.label} value={m.value} options={options.map((o) => ({ value: o.value, label: o.label, ...(o.hint ? { hint: o.hint } : {}), ...((disabled || !m.ready) ? { disabled: true } : {}) }))}
+        onValueChange={(v) => { if (disabled || !m.ready) return; (onChange ? onChange(v) : m.set(v)); }} {...(disabled || !m.ready ? { className: 'pointer-events-none opacity-(--idx-effect-disabled-opacity)' } : {})} />
     </SettingRow>
   );
 }

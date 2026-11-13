@@ -91,22 +91,43 @@ export const removalMore = (): string =>
 export function RemoveAllData({ plan }: { plan: DataPlan }) {
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState('');
+  const [busy, setBusy] = useState(false);
   const cancel = useRef<HTMLButtonElement>(null);
+  const openRef = useRef(false);
+  const busyRef = useRef(false);
   const client = useClient();
   const armed = typed === plan.productName;
-  const close = (o: boolean) => { setOpen(o); if (!o) setTyped(''); };
+  const close = (o: boolean) => { openRef.current = o; setOpen(o); if (!o) setTyped(''); };
   const confirm = async () => {
-    if (!armed) return;
-    // Same check as the quit prompt: with chats running, refuse here instead of letting that prompt be cancelled.
-    const running = await client.call('session.list', {}).then((l) => l.filter((s) => s.status === 'working' && !s.archived).length, () => 0);
-    if (running > 0) { toast({ title: C.failed(plan.productName), description: C.running(running), tone: 'warning' }); return; }
-    const r = await preload().removeAllData().catch((e: unknown) => ({ ok: false as const, message: e instanceof Error ? e.message : String(e) }));
-    if (!r.ok) toast({ title: C.failed(plan.productName), description: r.message, tone: 'error' });
-    close(false);
+    if (!armed || busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      // Same check as the quit prompt: with chats running, refuse here instead of letting that prompt be cancelled.
+      let running = 0;
+      try {
+        const l = await client.call('session.list', {});
+        running = l.filter((s) => s.status === 'working' && !s.archived).length;
+      } catch (e) {
+        if (!openRef.current) return;
+        toast({ title: C.failed(plan.productName), description: e instanceof Error ? e.message : String(e), tone: 'error' });
+        return;
+      }
+      // Cancel while the list was in flight must not go on to delete.
+      if (!openRef.current) return;
+      if (running > 0) { toast({ title: C.failed(plan.productName), description: C.running(running), tone: 'warning' }); return; }
+      const r = await preload().removeAllData().catch((e: unknown) => ({ ok: false as const, message: e instanceof Error ? e.message : String(e) }));
+      if (!openRef.current) return;
+      if (!r.ok) toast({ title: C.failed(plan.productName), description: r.message, tone: 'error' });
+      close(false);
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
   };
   return (
     <>
-      <Button size="sm" variant="secondary" className="text-danger-text" onClick={() => setOpen(true)}>{C.button(plan.productName)}</Button>
+      <Button size="sm" variant="secondary" className="text-danger-text" onClick={() => close(true)}>{C.button(plan.productName)}</Button>
       <Dialog open={open} onOpenChange={close} severity="danger" title={C.title(plan.productName)} description={C.body(plan.productName)} initialFocusRef={cancel}>
         <div className="flex flex-col gap-3 p-4">
           <ul aria-label="Will be deleted" className="flex max-h-licence-text-max flex-col gap-1 overflow-y-auto rounded-lg border border-border bg-well p-3">
@@ -121,7 +142,7 @@ export function RemoveAllData({ plan }: { plan: DataPlan }) {
           </label>
           <div className="flex justify-end gap-2">
             <Button ref={cancel} variant="primary" onClick={() => close(false)}>Cancel</Button>
-            <Button variant="secondary" disabled={!armed} onClick={() => void confirm()}>{C.confirm}</Button>
+            <Button variant="secondary" disabled={!armed || busy} onClick={() => void confirm()}>{C.confirm}</Button>
           </div>
         </div>
       </Dialog>

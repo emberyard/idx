@@ -18,7 +18,7 @@ import { useSettingsSearch } from './searchStore';
 import { useSettingsReset } from './SettingsReset';
 
 /** Is the keyboard in a place that owns Esc itself (a text field, a menu, a dialog)? */
-const isTyping = (t: EventTarget | null): boolean => t instanceof HTMLElement && (t.isContentEditable || /^(input|textarea|select)$/i.test(t.tagName));
+const isTyping = (t: EventTarget | null): boolean => t instanceof HTMLElement && !t.closest('[data-settings-search]') && (t.isContentEditable || /^(input|textarea|select)$/i.test(t.tagName));
 
 /**
  * The 1024 fallback: under `LAYOUT.settingsTopNavBelow` there is no sidebar slot for the list, so it becomes a row at the top of the column: a Select with

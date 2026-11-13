@@ -1,5 +1,5 @@
 import { CircleAlert, Copy, Ellipsis, Smartphone, TriangleAlert } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { PHONE_REMOTE, UNITS } from '#config';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import type { PhoneAlertKind, PhoneAlerts, PhoneDevice, PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
@@ -105,6 +105,7 @@ export function PhoneSettings() {
   const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const pairSeq = useRef(0);
   const s = status ?? loaded.data;
 
   useEffect(() => client.on('phone.changed', (next) => {
@@ -114,7 +115,8 @@ export function PhoneSettings() {
       return next;
     });
   }), [client]);
-  useEffect(() => { if (loaded.data) setStatus(loaded.data); }, [loaded.data]);
+  // A phone.changed (or configure) that arrived first is newer than this load. Filling only while nothing else has spoken keeps the late status from wiping it.
+  useEffect(() => { if (loaded.data) setStatus((prev) => prev ?? loaded.data); }, [loaded.data]);
   useEffect(() => {
     if (!pairing) return undefined;
     const t = setInterval(() => setNow(Date.now()), UNITS.secondMs);
@@ -133,7 +135,16 @@ export function PhoneSettings() {
     setBusy(false);
   };
   const pair = async (via: 'tailscale' | 'lan') => {
-    try { setPairing(await client.call('phone.startPairing', { via })); setNow(Date.now()); } catch (e) { toast({ title: C.pairTitle, description: errorMessage(e), tone: 'warning' }); }
+    const mine = ++pairSeq.current;
+    try {
+      const next = await client.call('phone.startPairing', { via });
+      if (mine !== pairSeq.current) return;
+      setPairing(next);
+      setNow(Date.now());
+    } catch (e) {
+      if (mine !== pairSeq.current) return;
+      toast({ title: C.pairTitle, description: errorMessage(e), tone: 'warning' });
+    }
   };
   const revoke = async () => {
     if (!removing) return;

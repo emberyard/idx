@@ -68,15 +68,24 @@ function ConfirmRollback({ info, onClose, onFallback }: { info: Ready; onClose: 
   const restore = info.restore.kind === 'required' ? info.restore.backup : null;
   const [losses, setLosses] = useState<RollbackLosses | null | 'failed'>(restore ? null : { chatsStarted: 0, chatsWithNewMessages: 0, titles: [] });
   const [error, setError] = useState<string | null>(null);
+  const [installing, setInstalling] = useState(false);
   useEffect(() => {
     if (!restore) return;
     client.call('rollback.losses', { since: restore.createdAt }).then(setLosses, () => setLosses('failed'));
   }, [client, restore]);
   const go = async (): Promise<void> => {
     if (!info.viaUpdater) { onFallback(''); return; }
-    const r = await preload().rollback.install(v);
-    if (r.ok || r.cancelled) { onClose(); return; }
-    if (r.fallback) onFallback(r.message); else setError(r.message);
+    if (installing) return;
+    setInstalling(true);
+    try {
+      const r = await preload().rollback.install(v);
+      if (r.ok || r.cancelled) { onClose(); return; }
+      if (r.fallback) onFallback(r.message); else setError(r.message);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setInstalling(false);
+    }
   };
   const when = restore ? compactTime(restore.createdAt, Date.now()) : '';
   return (
@@ -100,7 +109,7 @@ function ConfirmRollback({ info, onClose, onFallback }: { info: Ready; onClose: 
         {error ? <p role="alert" className="text-xs text-error-foreground">{error}</p> : null}
         <div className="flex justify-end gap-2">
           <Button ref={cancel} variant="secondary" data-dialog-cancel onClick={onClose}>{C.cancel}</Button>
-          <Button variant="danger" data-testid="rollback-confirm-button" disabled={losses === null} onClick={() => void go()}>{C.confirm(v)}</Button>
+          <Button variant="danger" data-testid="rollback-confirm-button" disabled={losses === null || installing} onClick={() => void go()}>{C.confirm(v)}</Button>
         </div>
       </div>
     </Dialog>

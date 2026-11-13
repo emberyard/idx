@@ -1,6 +1,6 @@
 import { CLI_PATH, SETTING_HOMES } from '#config';
 import { TriangleAlert } from 'lucide-react';
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useRef, useState } from 'react';
 import type { HostClient } from '../host/rpc';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
@@ -39,10 +39,11 @@ export const CliRefreshContext = createContext<number>(0);
 
 type Patch = ReturnType<typeof useHostSettings>['patch'];
 
-/** Saves one path the way the old rows did: trimmed, only when it changed, one `settings.set { <key>: path }`. */
-export async function savePath(patch: Patch, spec: CliSpec, saved: string, path: string): Promise<void> {
+/** Saves one path the way the old rows did: trimmed, only when it changed, one `settings.set { <key>: path }`. False when that write failed (the host already toasted why). */
+export async function savePath(patch: Patch, spec: CliSpec, saved: string, path: string): Promise<boolean> {
   const next = path.trim();
-  if (next !== saved) await patch({ [spec.pathKey]: next });
+  if (next === saved) return true;
+  return patch({ [spec.pathKey]: next });
 }
 
 export interface CliPathHandle<C extends CheckLike = CheckLike> {
@@ -72,11 +73,16 @@ export function useCliPath<C extends CheckLike>(spec: CliSpec<C>): CliPathHandle
   const [draft, setDraft] = useState<string | null>(null);
   const [detecting, setDetecting] = useState(false);
   const [editing, setEditing] = useState(false);
+  const saveSeq = useRef(0);
   const saved = typeof m.value === 'string' ? m.value : '';
   const value = draft ?? saved;
   const save = async (path: string) => {
+    const mine = ++saveSeq.current;
+    const next = path.trim();
     await savePath(host.patch, spec as CliSpec, saved, path);
-    setDraft(null);
+    if (mine !== saveSeq.current) return;
+    // A path typed while this save was in flight stays in the field.
+    setDraft((d) => (d !== null && d.trim() === next ? null : d));
     setNonce((n) => n + 1);
   };
   const detect = async () => {
@@ -154,7 +160,9 @@ export async function detectAllClis(client: HostClient, host: Pick<ReturnType<ty
     if (r === null) { out.failed.push(s.id); continue; }
     if (!r.found || !r.path) { out.missing.push(s.id); continue; }
     const saved = typeof current?.[s.pathKey] === 'string' ? (current[s.pathKey] as string) : '';
-    await savePath(host.patch, s as CliSpec, saved, r.path);
+    // A failed write returns false (it does not throw). Continuing would save the next path on top of a failed one and then report every CLI as found.
+    const ok = await savePath(host.patch, s as CliSpec, saved, r.path);
+    if (!ok) throw new Error("A path wasn't saved");
     current = { ...current, [s.pathKey]: r.path };
     out.found.push(s.id);
   }

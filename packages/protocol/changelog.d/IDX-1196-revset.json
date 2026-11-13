@@ -1,0 +1,7 @@
+{
+  "headline": "Settings saves keep the latest choice when an older write comes back late.",
+  "behind": [
+    "A slow settings write no longer paints over a newer one, and a failed reset or Detect all says so instead of looking saved.",
+    "Phone status, search index, supervisor limits, backups, accounts, and log health ignore a response that belongs to an earlier request."
+  ]
+}

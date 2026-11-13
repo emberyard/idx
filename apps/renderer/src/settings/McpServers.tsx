@@ -1,6 +1,6 @@
 import { MCP } from '#config';
 import { CircleAlert, Ellipsis, Plug, Power, RefreshCw } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { McpServer } from '../host/rpc';
 import { errorMessage } from '../lib/useAsync';
 import { plural } from '../lib/format';
@@ -34,20 +34,27 @@ export function McpServers({ sessionId, initial, reload = 0, variant = 'list' }:
   const [error, setError] = useState<string | null>(null);
   /** The chat asked about, or (when none is open) the most recent running Claude chat the host picked. */
   const [target, setTarget] = useState<string | null>(null);
+  const gen = useRef(0);
+  const busyTicket = useRef(0);
   useEffect(() => {
+    const mine = ++gen.current;
     if (initial) return;
     let live = true;
     client.call('mcp.status', sessionId ? { sessionId } : {}).then(
-      (r) => { if (live) { setServers(r.servers); setTarget(r.sessionId); setError(null); } },
-      (e) => { if (live) setError(errorMessage(e)); },
+      (r) => { if (live && mine === gen.current) { setServers(r.servers); setTarget(r.sessionId); setError(null); } },
+      (e) => { if (live && mine === gen.current) setError(errorMessage(e)); },
     );
     return () => { live = false; };
   }, [client, sessionId, initial, reload]);
   const act = async (s: McpServer, kind: 'reconnect' | 'on' | 'off') => {
     if (!target) return;
+    const mine = gen.current;
+    const session = target;
+    const ticket = ++busyTicket.current;
     setBusy(s.name);
     try {
-      const r = kind === 'reconnect' ? await client.call('mcp.reconnect', { sessionId: target, name: s.name }) : await client.call('mcp.toggle', { sessionId: target, name: s.name, enabled: kind === 'on' });
+      const r = kind === 'reconnect' ? await client.call('mcp.reconnect', { sessionId: session, name: s.name }) : await client.call('mcp.toggle', { sessionId: session, name: s.name, enabled: kind === 'on' });
+      if (mine !== gen.current) return;
       setServers(r.servers);
       const now = r.servers.find((x) => x.name === s.name);
       if (kind === 'reconnect') {
@@ -57,7 +64,7 @@ export function McpServers({ sessionId, initial, reload = 0, variant = 'list' }:
     } catch (e) {
       toast({ title: kind === 'reconnect' ? MCP.copy.reconnectFailed(s.name) : MCP.copy.toggleFailed(s.name), description: errorMessage(e), tone: 'error' });
     } finally {
-      setBusy(null);
+      if (ticket === busyTicket.current) setBusy(null);
     }
   };
   // A raw program error (e.g. "Cannot read properties of undefined") is not for the person; the host log keeps it.

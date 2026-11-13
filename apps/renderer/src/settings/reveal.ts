@@ -28,7 +28,8 @@ export const useSettingReveal = create<{ target: RevealTarget | null; show(e: Sh
 /** The element a target names on the page in `root`: a row by its key, a section by its name, a Labs row, a titled block, else the row with that label. */
 export function findTarget(root: ParentNode, t: RevealTarget): HTMLElement | null {
   const one = (sel: string) => root.querySelector<HTMLElement>(sel);
-  if (t.key) { const el = one(`[data-setting-key="${CSS.escape(t.key)}"]`); if (el) return el; }
+  // A named key or lab that is not mounted yet must not fall through to the section, or the ring lands on the wrong control and stops waiting.
+  if (t.key) return one(`[data-setting-key="${CSS.escape(t.key)}"]`);
   if (t.lab) return one(`[data-lab="${CSS.escape(t.lab)}"]`);
   // A row not yet converted has no key: found by its label. A named block (a heading) or a section is the last resort.
   const rowLabel = t.row ?? t.title;
@@ -69,12 +70,24 @@ export function useRevealOnPage(root: RefObject<HTMLElement | null>, scroller: R
       el.scrollIntoView?.({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
       ring(el, el.tagName === 'SECTION' ? 'block' : 'row');
       // The control inside takes the keyboard, so Space or the arrows change the setting right away.
-      el.querySelector<HTMLElement>('[role=switch], [role=tab][aria-selected=true], [role=radio][aria-checked=true], input:checked, button, input')?.focus({ preventScroll: true });
+      focusRevealed(el);
       useSettingReveal.getState().done();
     };
     frame = requestAnimationFrame(look);
     return () => cancelAnimationFrame(frame);
   }, [target, root, scroller]);
+}
+
+/** The control the person can change, not the reset button or the help mark that sit earlier in the row. */
+function focusRevealed(el: HTMLElement): void {
+  const selectors = ['[role=switch]', '[role=tab][aria-selected=true]', '[role=radio][aria-checked=true]', 'input:checked', 'input', 'button'];
+  for (const sel of selectors) {
+    for (const n of el.querySelectorAll<HTMLElement>(sel)) {
+      if (n.closest('[data-testid="setting-reset"], [data-setting-help]')) continue;
+      n.focus({ preventScroll: true });
+      return;
+    }
+  }
 }
 
 // One ring at a time, outliving the effect that set it (the target clears as soon as it is found).

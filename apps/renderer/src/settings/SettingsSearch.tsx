@@ -26,6 +26,7 @@ export function SettingsSearch({ autoFocus = false }: { autoFocus?: boolean }) {
   const C = SETTINGS_SEARCH.copy;
   const input = useRef<HTMLInputElement>(null);
   const query = useSettingsSearch((s) => s.query);
+  const picked = useSettingsSearch((s) => s.picked);
   const { setQuery, setActive, choose: pick, clear } = useSettingsSearch.getState();
   const { results, activeId } = useResults();
   const openSetting = useOpenSetting();
@@ -41,12 +42,12 @@ export function SettingsSearch({ autoFocus = false }: { autoFocus?: boolean }) {
     else if (e.key === 'Enter' && activeId) { e.preventDefault(); choose(activeId); }
     else if (e.key === 'Escape' && query) { e.preventDefault(); e.stopPropagation(); clear(); }
   };
-  const typing = query.trim().length > 0;
+  const open = !picked && results.length > 0;
   return (
     <div data-settings-search>
       <SearchField inputRef={input} autoFocus={autoFocus} label={C.boxLabel} placeholder={C.boxPlaceholder} value={query} clearLabel={C.clear}
         onValueChange={setQuery} onKeyDown={onKeyDown} size="sm"
-        listbox={{ expanded: typing, controls: LIST_ID, activeId: typing && activeId ? optionDomId(LIST_ID, activeId) : null }} />
+        listbox={{ expanded: open, controls: LIST_ID, activeId: open && activeId ? optionDomId(LIST_ID, activeId) : null }} />
     </div>
   );
 }

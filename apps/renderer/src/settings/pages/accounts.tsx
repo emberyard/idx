@@ -1,5 +1,5 @@
 import { AGENT_CHOICE_LABEL } from '#config';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useClient } from '../../store/context';
 import { Button, Fold, toast } from '../../ui';
 import { AccountList, AccountsController, AccountsIntro, AddAccountButton, RetiredAccountFolders, ShareSetupList, useAccountsRefresh } from '../Accounts';
@@ -26,7 +26,10 @@ function HeadActions({ onDetected }: { onDetected(): void }) {
   const client = useClient();
   const host = useHostSettings();
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const run = async () => {
+    if (busyRef.current || !host.ready) return;
+    busyRef.current = true;
     setBusy(true);
     try {
       const r = await detectAllClis(client, host, ALL);
@@ -36,13 +39,16 @@ function HeadActions({ onDetected }: { onDetected(): void }) {
         ...(r.missing.length > 0 || r.failed.length > 0 ? { description: `Not found: ${[...r.missing, ...r.failed].map(nameOf).join(', ')}.` } : {}),
         ...(r.found.length === 0 ? { tone: 'warning' as const } : {}),
       });
+    } catch (e) {
+      toast({ title: "Detect all didn't finish", description: e instanceof Error ? e.message : String(e), tone: 'error' });
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
   return (
     <PageActions>
-      <Button size="sm" variant="secondary" loading={busy} disabled={!host.ready} data-setting-action="action:detectAll" data-setting-key="action:detectAll" onClick={() => void run()}>Detect all</Button>
+      <Button size="sm" variant="secondary" loading={busy} disabled={busy || !host.ready} data-setting-action="action:detectAll" data-setting-key="action:detectAll" onClick={() => void run()}>Detect all</Button>
       <AddAccountButton />
     </PageActions>
   );
