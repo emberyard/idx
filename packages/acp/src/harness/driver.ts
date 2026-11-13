@@ -57,6 +57,14 @@ interface Turn {
 }
 interface PendingPermission { options: AcpRequestPermission['options']; key: string | null; card: DriverPermission; resolve(o: AcpPermissionOutcome): void }
 
+/** The file an edit will write, from a diff or the first location. Empty when the CLI has not said yet. */
+function editTarget(t: AcpToolCall | undefined): string | undefined {
+  if (!t) return undefined
+  const diff = t.content?.find((c) => c.type === 'diff')
+  const file = diff && diff.type === 'diff' ? diff.path : t.locations?.[0]?.path
+  return typeof file === 'string' && file !== '' ? file : undefined
+}
+
 /**
  * IDX-968: one ACP harness driver for every CLI that speaks the Agent Client Protocol over stdio, configured by `AcpHarnessConfig`.
  * One long-lived process per chat: streamed text and thinking, tool steps, approve/deny cards, stop (`session/cancel`), resume,
@@ -469,16 +477,12 @@ export class AcpHarnessDriver implements SessionDriver {
       const before = presentTool(prev).input.command
       const next = presentTool(merged)
       if (typeof next.input.command === 'string' && next.input.command !== before) this.#commandArrived(turn, merged, next)
+      this.#noteEdit(prev, merged)
       return merged
     }
     turn.tools.set(t.toolCallId, t)
     turn.toolCount += 1
-    // The CLI writes the file itself: the host snapshots the old content on this event, which must come before the write.
-    if (isEditKind(t.kind)) {
-      const diff = t.content?.find((c) => c.type === 'diff')
-      const file = diff && diff.type === 'diff' ? diff.path : t.locations?.[0]?.path
-      if (file !== undefined && file !== '') this.events.emit('fileWillChange', { path: resolvedChangePath(this.#cwd, file), toolUseId: t.toolCallId })
-    }
+    this.#noteEdit(undefined, t)
     const { name, input } = presentTool(t)
     const now = this.#d.now ?? Date.now
     const open = turn.open ?? { id: `${this.kind}-msg:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'assistant' as const, parts: [], ts: now() }
@@ -487,6 +491,14 @@ export class AcpHarnessDriver implements SessionDriver {
     turn.toolMsgs.set(t.toolCallId, message)
     this.events.emit('message', message)
     return t
+  }
+
+  /** The CLI writes the file itself. Snapshot when the path is first known, including when it arrives on a later update. */
+  #noteEdit(prev: AcpToolCall | undefined, t: AcpToolCall): void {
+    if (!isEditKind(t.kind ?? prev?.kind)) return
+    const file = editTarget(t)
+    if (file === undefined || file === editTarget(prev)) return
+    this.events.emit('fileWillChange', { path: resolvedChangePath(this.#cwd, file), toolUseId: t.toolCallId })
   }
 
   /** IDX-1002: `tool_call_update` carried the real command. The step and any open card show it; "Always" remembers that command only. */

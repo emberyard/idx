@@ -65,19 +65,23 @@ export async function probeClaudeAccount(i: ModelProbeInput): Promise<{ models: 
   });
   // Drain the message stream so the SDK never blocks on back-pressure; it ends when the query closes.
   const drain = (async () => { try { for await (const _ of q) { /* no turn runs */ } } catch { /* closed */ } })();
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  // One deadline for the model list and the account. A late rejection after the wait must not escape.
+  const timeout = deadline(i.timeoutMs, `model probe timed out after ${i.timeoutMs} ms`);
+  const modelsP = q.supportedModels();
+  void modelsP.catch(() => undefined);
   try {
-    const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`model probe timed out after ${i.timeoutMs} ms`)), i.timeoutMs); });
-    const models = await Promise.race([q.supportedModels(), timeout]);
-    const account = typeof q.accountInfo === 'function'
-      ? await Promise.race([q.accountInfo().then((a) => ({ ...a }) as Record<string, unknown>, () => undefined), timeout.catch(() => undefined)])
+    const models = await Promise.race([modelsP, timeout.promise]);
+    const accountP = typeof q.accountInfo === 'function'
+      ? q.accountInfo().then((a) => ({ ...a }) as Record<string, unknown>, () => undefined)
       : undefined;
+    if (accountP) void accountP.catch(() => undefined);
+    const account = accountP ? await Promise.race([accountP, timeout.promise.catch(() => undefined)]) : undefined;
     return { models: models.map(toModelOption), ...(account ? { account } : {}) };
   } finally {
-    if (timer) clearTimeout(timer);
+    timeout.cancel();
     input.close();
     q.close();
-    await Promise.race([drain, new Promise((r) => setTimeout(r, 1_000))]);
+    await settleWithin(drain, 1_000);
   }
 }
 
@@ -96,18 +100,40 @@ export async function probeClaudeUsage(i: ModelProbeInput): Promise<unknown> {
     },
   });
   const drain = (async () => { try { for await (const _ of q) { /* no turn runs */ } } catch { /* closed */ } })();
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = deadline(i.timeoutMs, `usage read timed out after ${i.timeoutMs} ms`);
   try {
-    const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`usage read timed out after ${i.timeoutMs} ms`)), i.timeoutMs); });
     const call = q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET;
     if (typeof call !== 'function') return undefined;
-    return await Promise.race([call.call(q, { skipBehaviors: true }), timeout]);
+    const usageP = call.call(q, { skipBehaviors: true });
+    void usageP.catch(() => undefined);
+    return await Promise.race([usageP, timeout.promise]);
   } finally {
-    if (timer) clearTimeout(timer);
+    timeout.cancel();
     input.close();
     q.close();
-    await Promise.race([drain, new Promise((r) => setTimeout(r, 1_000))]);
+    await settleWithin(drain, 1_000);
   }
+}
+
+/** One shared timer. `cancel` settles it so a finished probe does not leave the timer or a rejected promise behind. */
+function deadline(ms: number, label: string): { promise: Promise<never>; cancel(): void } {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let settle: (err?: Error) => void = () => undefined;
+  const promise = new Promise<never>((resolve, reject) => {
+    settle = (err) => { if (err) reject(err); else resolve(undefined as never); };
+    timer = setTimeout(() => settle(new Error(label)), ms);
+  });
+  void promise.catch(() => undefined);
+  return { promise, cancel: () => { if (timer) clearTimeout(timer); settle(); } };
+}
+
+/** Wait for `p`, but never longer than `ms`, and do not leave the timer running when `p` wins. */
+async function settleWithin(p: Promise<unknown>, ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, ms);
+    void p.finally(() => { if (timer) clearTimeout(timer); resolve(); });
+  });
 }
 
 /** The probe runs no turn and asks for no transcript: the persistence override (set for real chats) is left off. */

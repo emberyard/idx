@@ -171,6 +171,13 @@ describe('CursorAcpDriver against the fake cursor-agent', () => {
     await rd.d.send({ text: '!edit src/a.ts' })
     await until('relative edit', () => rd.d.status === 'done')
     expect(rd.ev.willChange).toContain(`${rel.dir}/src/a.ts`)
+
+    const late = setup()
+    const ld = late.make()
+    await start(ld.d, 'accept-edits')
+    await ld.d.send({ text: '!lateedit /tmp/late.ts' })
+    await until('late edit', () => ld.d.status === 'done')
+    expect(ld.ev.willChange).toContain('/tmp/late.ts')
     const changed = rd.ev.messages.flatMap((m) => m.parts).find((p) => p.type === 'files_changed') as { files: Array<{ path: string }> }
     expect(changed.files.map((f) => f.path)).toContain(`${rel.dir}/src/a.ts`)
     await ed.d.send({ text: '!permission ls' })

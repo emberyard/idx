@@ -58,6 +58,14 @@ interface PendingPlan { resolve(accepted: boolean | 'cancelled'): void }
 /** IDX-949: a `cursor/ask_question` waiting for the person. `options` maps each question's labels back to the ids Cursor wants in the answer. */
 interface PendingQuestion { questions: Array<{ id: string; prompt: string; options: Array<{ id: string; label: string }> }>; resolve(outcome: unknown): void }
 
+/** The file an edit will write, from a diff or the first location. Empty when the CLI has not said yet. */
+function editTarget(t: AcpToolCall | undefined): string | undefined {
+  if (!t) return undefined
+  const diff = t.content?.find((c) => c.type === 'diff')
+  const file = diff && diff.type === 'diff' ? diff.path : t.locations?.[0]?.path
+  return typeof file === 'string' && file !== '' ? file : undefined
+}
+
 /**
  * IDX-459: Cursor CLI over the Agent Client Protocol (`cursor-agent acp`). One long-lived process per chat, like the Gemini
  * ACP driver: streamed text, tool steps, approve/deny cards, stop (`session/cancel`), resume (`--resume <chat id>`).
@@ -554,22 +562,26 @@ export class CursorAcpDriver implements SessionDriver {
     if (prev) {
       const merged: AcpToolCall = { ...prev, ...Object.fromEntries(Object.entries(t).filter(([, v]) => v !== undefined)) }
       turn.tools.set(t.toolCallId, merged)
+      this.#noteEdit(prev, merged)
       return merged
     }
     turn.tools.set(t.toolCallId, t)
     turn.toolCount += 1
-    // Cursor writes the file itself: the host snapshots the old content on this event, which must come before the write.
-    if (isEditKind(t.kind)) {
-      const path = t.content?.find((c) => c.type === 'diff')
-      const file = path && path.type === 'diff' ? path.path : t.locations?.[0]?.path
-      if (file !== undefined && file !== '') this.events.emit('fileWillChange', { path: resolvedChangePath(this.#cwd, file), toolUseId: t.toolCallId })
-    }
+    this.#noteEdit(undefined, t)
     const { name, input } = presentTool(t)
     const now = this.#d.now ?? Date.now
     const open = turn.open ?? { id: `cursor-msg:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'assistant' as const, parts: [], ts: now() }
     turn.open = undefined
     this.events.emit('message', { ...open, parts: [...open.parts, { type: 'tool_use', id: t.toolCallId, name, input }], partial: false })
     return t
+  }
+
+  /** Cursor writes the file itself. Snapshot when the path is first known, including when it arrives on a later update. */
+  #noteEdit(prev: AcpToolCall | undefined, t: AcpToolCall): void {
+    if (!isEditKind(t.kind ?? prev?.kind)) return
+    const file = editTarget(t)
+    if (file === undefined || file === editTarget(prev)) return
+    this.events.emit('fileWillChange', { path: resolvedChangePath(this.#cwd, file), toolUseId: t.toolCallId })
   }
 
   #toolUpdate(turn: Turn, u: AcpToolCall): void {

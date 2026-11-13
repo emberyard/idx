@@ -274,6 +274,15 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
         if (ok) upd(p.sessionId, { sessionUpdate: 'tool_call_update', toolCallId: callId, status: 'completed', content: [{ type: 'content', content: { type: 'text', text: 'ok' } }] });
         else upd(p.sessionId, { sessionUpdate: 'tool_call_update', toolCallId: callId, status: 'failed', content: [{ type: 'content', content: { type: 'text', text: 'rejected' } }] });
         chunk(p.sessionId, ok ? 'Ran it.' : 'Not run.');
+      } else if (text.startsWith('!lateedit')) {
+        // The path shows up on tool_call_update, not the first tool_call. IDX must still snapshot before the write.
+        const path = text.slice('!lateedit'.length).trim();
+        const callId = `call_${Date.now()}`;
+        upd(p.sessionId, { sessionUpdate: 'tool_call', toolCallId: callId, title: `Edit \`${path}\``, kind: 'edit', status: 'pending' });
+        const diff = { type: 'diff', path, oldText: 'old line\n', newText: 'new line\n' };
+        upd(p.sessionId, { sessionUpdate: 'tool_call_update', toolCallId: callId, status: 'in_progress', content: [diff] });
+        upd(p.sessionId, { sessionUpdate: 'tool_call_update', toolCallId: callId, status: 'completed', content: [diff] });
+        chunk(p.sessionId, 'Edited.');
       } else if (text.startsWith('!edit')) {
         const path = text.slice('!edit'.length).trim();
         const callId = `call_${Date.now()}`;

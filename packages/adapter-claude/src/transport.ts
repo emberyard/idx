@@ -1,7 +1,7 @@
 import { getSessionInfo, getSessionMessages, getSubagentMessages, listSessions, listSubagents, query as sdkQuery } from '@anthropic-ai/claude-agent-sdk';
 import type { Options, Query, SDKMessage, SDKUserMessage, SpawnedProcess, SpawnOptions } from '@anthropic-ai/claude-agent-sdk';
 import { spawnGroup } from '@idx/protocol/proc';
-import { PassThrough } from 'node:stream';
+import { PassThrough, type Readable } from 'node:stream';
 
 /**
  * IDX-551: what the CLI printed on stdout, seen beside the SDK (which drops lines it cannot read). `frames` = JSON lines;
@@ -9,6 +9,35 @@ import { PassThrough } from 'node:stream';
  */
 export interface StdoutTap { frames: number; junk: string[] }
 export const newStdoutTap = (): StdoutTap => ({ frames: 0, junk: [] });
+
+/** A real init frame can be larger than 100KB. Past this, the rest of that line is dropped so its tail is not read as the next frame. */
+export const STDOUT_LINE_MAX = 8_000_000;
+
+/**
+ * Count JSON lines on a CLI's stdout. A frame split across chunks stays one frame. A line past {@link STDOUT_LINE_MAX}
+ * is skipped whole (including the chunk that finally brings its newline).
+ */
+export function attachStdoutTap(stdout: Readable, tap: StdoutTap): void {
+  let buf = '';
+  let skip = false;
+  const line = (raw: string): void => {
+    if (skip) { skip = false; return; }
+    const t = raw.trim();
+    if (t === '') return;
+    if (t.startsWith('{')) { try { JSON.parse(t); tap.frames++; return; } catch { /* not JSON */ } }
+    tap.junk.push(t.slice(0, 300));
+    if (tap.junk.length > 12) tap.junk.shift();
+  };
+  stdout.setEncoding('utf8');
+  stdout.on('data', (d: string) => {
+    buf += d;
+    let i = buf.indexOf('\n');
+    while (i >= 0) { line(buf.slice(0, i)); buf = buf.slice(i + 1); i = buf.indexOf('\n'); }
+    if (buf.length > STDOUT_LINE_MAX) { buf = ''; skip = true; }
+  });
+  stdout.on('end', () => { if (!skip) line(buf); buf = ''; skip = false; });
+  stdout.on('error', () => undefined);
+}
 
 export type QueryHandle = AsyncIterable<SDKMessage> &
   Pick<Query, 'interrupt' | 'setPermissionMode' | 'setModel' | 'supportedModels' | 'supportedCommands' | 'mcpServerStatus' | 'reconnectMcpServer' | 'toggleMcpServer' | 'applyFlagSettings' | 'backgroundTasks' | 'rewindFiles' | 'initializationResult' | 'close' | 'stopTask' | 'getContextUsage' | 'supportedAgents'> & Partial<Pick<Query, 'accountInfo'>> &
@@ -46,26 +75,14 @@ export function groupSpawner(onStderr: ((data: string) => void) | undefined, tap
     const child = spawnGroup(o.command, o.args, { ...(o.cwd ? { cwd: o.cwd } : {}), env, stdio: ['pipe', 'pipe', 'pipe'] });
     child.stderr?.setEncoding('utf8');
     child.stderr?.on('data', (d: string) => { try { onStderr?.(d); } catch { /* a listener never breaks the pipe */ } });
+    // A broken pipe must not take down the host. The exit path reports the process.
+    child.stdout?.on('error', () => undefined);
+    child.stderr?.on('error', () => undefined);
     if (tap && child.stdout) {
       // The SDK reads a pass-through copy; this side only counts frames and keeps the lines that are not JSON.
       const original = child.stdout;
       const copy = new PassThrough();
-      let buf = '';
-      const line = (raw: string): void => {
-        const t = raw.trim();
-        if (t === '') return;
-        if (t.startsWith('{')) { try { JSON.parse(t); tap.frames++; return; } catch { /* not JSON */ } }
-        tap.junk.push(t.slice(0, 300));
-        if (tap.junk.length > 12) tap.junk.shift();
-      };
-      original.setEncoding('utf8');
-      original.on('data', (d: string) => {
-        buf += d;
-        let i = buf.indexOf('\n');
-        while (i >= 0) { line(buf.slice(0, i)); buf = buf.slice(i + 1); i = buf.indexOf('\n'); }
-        if (buf.length > 100_000) buf = '';
-      });
-      original.on('end', () => { line(buf); buf = ''; });
+      attachStdoutTap(original, tap);
       original.pipe(copy);
       Object.defineProperty(child, 'stdout', { value: copy, configurable: true });
     }

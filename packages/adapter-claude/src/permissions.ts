@@ -34,6 +34,8 @@ interface Pending {
   resolve: (result: PermissionResult) => void;
   /** IDX-234: set for an MCP elicitation; its answer is an ElicitationResult, not a PermissionResult. */
   resolveElicitation?: ((result: ElicitationResult) => void) | undefined;
+  /** Removes the abort listener once the card is answered or cancelled. */
+  disarm?: (() => void) | undefined;
 }
 
 export class PermissionBroker {
@@ -65,11 +67,16 @@ export class PermissionBroker {
         defaultToNo: options.defaultToNo === true, isQuestion,
       };
       this.#pending.set(permission.id, { permission, input, suggestions, resolve });
-      options.signal.addEventListener('abort', () => this.#cancel(permission.id, 'Request cancelled'), { once: true });
-      this.#hooks.onRequest(permission);
+      // An already-aborted signal never fires its listener, so the card would sit forever.
+      if (options.signal.aborted) { this.#cancel(permission.id, 'Request cancelled'); return; }
+      try { this.#hooks.onRequest(permission); }
+      catch (err) { this.#pending.delete(permission.id); throw err; }
+      const entry = this.#pending.get(permission.id);
+      if (entry) entry.disarm = this.#listenAbort(options.signal, permission.id);
     });
     this.#inflight.set(options.requestId, promise);
-    void promise.finally(() => this.#inflight.delete(options.requestId));
+    // finally() is a second promise. A rejection (the host threw while showing the card) must not escape from it.
+    void promise.finally(() => this.#inflight.delete(options.requestId)).catch(() => undefined);
     return promise;
   };
 
@@ -92,14 +99,18 @@ export class PermissionBroker {
         },
       };
       this.#pending.set(id, { permission, input: {}, suggestions: [], resolve: () => undefined, resolveElicitation: resolve });
-      options.signal.addEventListener('abort', () => this.#cancel(id, 'Request cancelled'), { once: true });
-      this.#hooks.onRequest(permission);
+      if (options.signal.aborted) { this.#cancel(id, 'Request cancelled'); return; }
+      try { this.#hooks.onRequest(permission); }
+      catch (err) { this.#pending.delete(id); throw err; }
+      const entry = this.#pending.get(id);
+      if (entry) entry.disarm = this.#listenAbort(options.signal, id);
     });
   };
 
   answer(id: string, answer: PermissionAnswer): void {
     const entry = this.#pending.get(id);
     if (!entry) throw new UnknownPermissionError(`No pending permission ${id}`);
+    entry.disarm?.();
     this.#pending.delete(id);
     if (entry.resolveElicitation) {
       if (answer.decision !== 'elicitation') { entry.resolveElicitation({ action: 'cancel' }); this.#hooks.onResolved(id, 'cancelled'); return; }
@@ -116,9 +127,17 @@ export class PermissionBroker {
     for (const id of [...this.#pending.keys()]) this.#cancel(id, reason);
   }
 
+  /** `abort` does not fire for a signal that is already aborted, so that case is handled by the caller. */
+  #listenAbort(signal: AbortSignal, id: string): () => void {
+    const cancel = (): void => this.#cancel(id, 'Request cancelled');
+    signal.addEventListener('abort', cancel, { once: true });
+    return () => signal.removeEventListener('abort', cancel);
+  }
+
   #cancel(id: string, reason: string): void {
     const entry = this.#pending.get(id);
     if (!entry) return;
+    entry.disarm?.();
     this.#pending.delete(id);
     if (entry.resolveElicitation) entry.resolveElicitation({ action: 'cancel' });
     else entry.resolve({ behavior: 'deny', message: reason, interrupt: true });

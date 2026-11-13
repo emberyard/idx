@@ -1,5 +1,6 @@
+import { PassThrough } from 'node:stream';
 import { describe, expect, it } from 'vitest';
-import { groupSpawner, newStdoutTap } from '../src/transport.js';
+import { attachStdoutTap, groupSpawner, newStdoutTap, STDOUT_LINE_MAX } from '../src/transport.js';
 
 /** IDX-551: the tap sees the CLI's stdout beside the SDK, and the SDK still gets every byte. */
 describe('groupSpawner stdout tap', () => {
@@ -14,5 +15,34 @@ describe('groupSpawner stdout tap', () => {
     expect(seen).toBe('hello banner\n{"type":"system"}\nnot json {\n{"a":1}\n');
     expect(tap.frames).toBe(2);
     expect(tap.junk).toEqual(['hello banner', 'not json {']);
+  });
+
+  it('counts one JSON frame when it is larger than 100KB and split across chunks', () => {
+    const tap = newStdoutTap();
+    const stdout = new PassThrough();
+    attachStdoutTap(stdout, tap);
+    const body = JSON.stringify({ type: 'system', pad: 'y'.repeat(150_000) });
+    const mid = Math.floor(body.length / 2);
+    stdout.write(body.slice(0, mid));
+    stdout.write(`${body.slice(mid)}\n`);
+    expect(tap.frames).toBe(1);
+    expect(tap.junk).toEqual([]);
+  });
+
+  it('skips a line that is too long and still counts the next frame', () => {
+    const tap = newStdoutTap();
+    const stdout = new PassThrough();
+    attachStdoutTap(stdout, tap);
+    stdout.write('x'.repeat(STDOUT_LINE_MAX + 1));
+    stdout.write('{"a":1}\n{"b":2}\n');
+    expect(tap.frames).toBe(1);
+    expect(tap.junk).toEqual([]);
+  });
+
+  it('a stdout error does not throw', () => {
+    const tap = newStdoutTap();
+    const stdout = new PassThrough();
+    attachStdoutTap(stdout, tap);
+    expect(() => stdout.emit('error', new Error('EIO'))).not.toThrow();
   });
 });

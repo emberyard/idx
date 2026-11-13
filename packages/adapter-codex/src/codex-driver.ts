@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { basename, dirname } from 'node:path'
-import { picturesLeftOut } from '@idx/protocol'
+import { picturesLeftOut, resolvedChangePath } from '@idx/protocol'
 import { CODEX_CLI, INTERRUPT } from '@idx/protocol/config'
 import type {
   DriverEvents, DriverMessage, DriverPermission, EffortId, FileChange, IdxPermissionMode, ModelOption, Part, PermissionAnswer, ResumeOptions, SendInput,
@@ -567,7 +567,10 @@ export class CodexDriver implements SessionDriver {
     if (item.type === 'fileChange') {
       // The write comes after the approval, so the host can snapshot the old content now. Only files inside the project are read.
       for (const c of readChanges(item.raw.changes, 'fileChange.changes')) {
-        if (insideProject(this.#cwd, c.path)) this.events.emit('fileWillChange', { path: absolute(this.#cwd, c.path), toolUseId: item.id })
+        const targets = [c.path, ...(c.kind.move_path ? [c.kind.move_path] : [])]
+        for (const target of targets) {
+          if (insideProject(this.#cwd, target)) this.events.emit('fileWillChange', { path: resolvedChangePath(this.#cwd, target), toolUseId: item.id })
+        }
       }
     }
     const now = this.#d.now ?? Date.now
@@ -608,7 +611,6 @@ export class CodexDriver implements SessionDriver {
       const files = changes.map((c) => c.path).join(', ')
       const text = `Codex changed files without asking IDX (${clip(files, 300)}). IDX stopped the chat. Check the Changes view, and look for an allow rule in your Codex config (~/.codex).`
       this.events.emit('message', { id: `codex-unapproved:${item.id}`, sessionId: this.sessionId, role: 'system', ts: (this.#d.now ?? Date.now)(), parts: [{ type: 'notice', kind: 'info', tone: 'error', title: 'Codex changed files without an approval', detail: text }] })
-      this.events.emit('failure', { message: text, code: 'unapproved_write' })
       this.#abort(turn, text, 'unapproved_write')
     }
   }
@@ -785,8 +787,6 @@ export class CodexDriver implements SessionDriver {
     this.events.emit('status', { status: s, ...(att ? { attention: att } : {}), ...(detail ? { detail } : {}) })
   }
 }
-
-const absolute = (cwd: string, p: string): string => (p.startsWith('/') ? p : `${cwd.replace(/\/$/, '')}/${p}`)
 
 function aggregate(list: FileChange[]): FileChange[] {
   const by = new Map<string, FileChange>()

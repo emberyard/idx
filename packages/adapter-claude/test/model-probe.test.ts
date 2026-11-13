@@ -37,4 +37,24 @@ describe('probeClaudeModels (model list before the first session)', () => {
     await expect(probeClaudeModels({ claudeExecutable: '/bin/claude', cwd: '/tmp', baseEnv: {}, timeoutMs: 20, query })).rejects.toThrow(/timed out/);
     expect(closed).toBe(true);
   });
+
+  it('a model list that fails after the timeout is not an unhandled rejection', async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (err: unknown): void => { unhandled.push(err); };
+    process.on('unhandledRejection', onUnhandled);
+    let rejectModels: (err: Error) => void = () => undefined;
+    const query: QueryFn = () => ({
+      [Symbol.asyncIterator]: async function* () { /* nothing */ },
+      supportedModels: () => new Promise<ModelInfo[]>((_, reject) => { rejectModels = reject; }),
+      close: () => undefined,
+    }) as unknown as ReturnType<QueryFn>;
+    try {
+      await expect(probeClaudeModels({ claudeExecutable: '/bin/claude', cwd: '/tmp', baseEnv: {}, timeoutMs: 20, query })).rejects.toThrow(/timed out/);
+      rejectModels(new Error('late model failure'));
+      await new Promise((r) => setTimeout(r, 30));
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+  });
 });

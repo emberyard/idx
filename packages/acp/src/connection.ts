@@ -1,5 +1,5 @@
 import { spawnGroup } from '@idx/protocol/proc'
-import { createInterface } from 'node:readline'
+import { createInterface, type Interface } from 'node:readline'
 import type { Readable, Writable } from 'node:stream'
 
 /** The bits of a child process the connection needs; a test passes a fake wired to a recorded exchange. */
@@ -66,16 +66,22 @@ export class AcpConnection {
   #exited!: () => void
   /** IDX-157: resolves once the agent process has exited (or failed to start). */
   readonly exited: Promise<void> = new Promise((r) => { this.#exited = r })
+  readonly #rl: Interface
 
   constructor(proc: AcpProcess, handlers: AcpHandlers, label = 'ACP agent') {
     this.#proc = proc
     this.#h = handlers
     this.#label = label
-    createInterface({ input: proc.stdout }).on('line', (line) => this.#onLine(line))
+    this.#rl = createInterface({ input: proc.stdout })
+    this.#rl.on('line', (line) => this.#onLine(line))
+    // readline re-emits stdout errors, and stderr has no listener of its own. Either one crashes the host if nobody handles it.
+    this.#rl.on('error', () => undefined)
+    proc.stdout.on('error', () => undefined)
     proc.stderr?.on('data', (d: Buffer | string) => { this.#stderr = (this.#stderr + String(d)).slice(-STDERR_KEEP) })
+    proc.stderr?.on('error', () => undefined)
     proc.stdin.on('error', () => undefined) // EPIPE after the agent exits; the exit handler reports it
-    proc.on('error', (err) => { this.#close(err.message, null, null); this.#exited() })
-    proc.on('exit', (code, signal) => { this.#close(undefined, code, signal); this.#exited() })
+    proc.on('error', (err) => { try { this.#close(err.message, null, null) } finally { this.#exited() } })
+    proc.on('exit', (code, signal) => { try { this.#close(undefined, code, signal) } finally { this.#exited() } })
   }
 
   get closed(): boolean { return this.#closed }
@@ -94,7 +100,11 @@ export class AcpConnection {
         reject(new AcpClosedError(`${this.#label} did not answer ${method} within ${timeoutMs} ms`, true))
       }, timeoutMs)
       this.#pending.set(id, { resolve: (v) => resolve(v as T), reject, timer })
-      this.#write({ jsonrpc: '2.0', id, method, params })
+      if (!this.#write({ jsonrpc: '2.0', id, method, params })) {
+        this.#pending.delete(id)
+        if (timer) clearTimeout(timer)
+        reject(new AcpClosedError(`${this.#label} could not send ${method}`))
+      }
     })
   }
 
@@ -106,8 +116,9 @@ export class AcpConnection {
     try { this.#proc.kill(signal) } catch { /* already gone */ }
   }
 
-  #write(msg: Json): void {
-    try { this.#proc.stdin.write(`${JSON.stringify(msg)}\n`) } catch { /* reported via exit */ }
+  /** False when the write threw (the pipe is already dead). A full buffer returns false from write() and is not a failure. */
+  #write(msg: Json): boolean {
+    try { this.#proc.stdin.write(`${JSON.stringify(msg)}\n`); return true } catch { return false }
   }
 
   #noteJunk(line: string): void {
@@ -160,9 +171,10 @@ export class AcpConnection {
   #close(error: string | undefined, code: number | null, signal: NodeJS.Signals | null): void {
     if (this.#closed) return
     this.#closed = true
+    try { this.#rl.close() } catch { /* already closed */ }
     const why = error ?? `${this.#label} exited (${signal ?? `code ${code ?? 'none'}`})`
     for (const p of this.#pending.values()) { if (p.timer) clearTimeout(p.timer); p.reject(new AcpClosedError(why)) }
     this.#pending.clear()
-    this.#h.exit({ code, signal: error ?? signal, stderr: this.#stderr })
+    try { this.#h.exit({ code, signal: error ?? signal, stderr: this.#stderr }) } catch { /* a listener must not skip the exit or escape the process event */ }
   }
 }

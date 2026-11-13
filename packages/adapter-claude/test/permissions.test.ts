@@ -41,6 +41,24 @@ describe('PermissionBroker core', () => {
     await expect(pending).resolves.toMatchObject({ behavior: 'deny' });
     expect(resolved).toEqual([{ id: 'req_1', resolvedAs: 'cancelled' }]);
   });
+  it('an already-aborted signal denies immediately', async () => {
+    const { broker, resolved } = harness();
+    const ac = new AbortController();
+    ac.abort();
+    const pending = broker.canUseTool('Bash', {}, opts({ signal: ac.signal }));
+    const result = await Promise.race([
+      pending,
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('hung')), 200)),
+    ]);
+    expect(result).toMatchObject({ behavior: 'deny', interrupt: true });
+    expect(broker.pendingCount).toBe(0);
+    expect(resolved).toEqual([{ id: 'req_1', resolvedAs: 'cancelled' }]);
+  });
+  it('a host error while showing the card does not leave it pending', async () => {
+    const broker = new PermissionBroker('idx-s1', { onRequest: () => { throw new Error('host blew up'); }, onResolved: () => undefined });
+    await expect(broker.canUseTool('Bash', {}, opts())).rejects.toThrow('host blew up');
+    expect(broker.pendingCount).toBe(0);
+  });
   it('dedupes redelivered requestIds', () => {
     const { broker, requests } = harness();
     const a = broker.canUseTool('Bash', {}, opts());

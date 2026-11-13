@@ -355,6 +355,23 @@ describe('AcpHarnessDriver', () => {
     expect(files.files.map((f) => f.path)).toEqual(['/proj/src/a.ts'])
   })
 
+  it('an edit path that arrives on tool_call_update is snapshotted once', async () => {
+    const a = agent()
+    a.on('session/prompt', () => {
+      a.reply({ sessionUpdate: 'tool_call', toolCallId: 'e1', title: 'Edit', kind: 'edit', status: 'pending' })
+      a.reply({ sessionUpdate: 'tool_call_update', toolCallId: 'e1', status: 'in_progress', content: [{ type: 'diff', path: 'src/a.ts', oldText: 'a\n', newText: 'b\n' }] })
+      a.reply({ sessionUpdate: 'tool_call_update', toolCallId: 'e1', status: 'completed', content: [{ type: 'diff', path: 'src/a.ts', oldText: 'a\n', newText: 'b\n' }] })
+      return { stopReason: 'end_turn' }
+    })
+    const { d } = make(a)
+    const will: string[] = []
+    d.events.on('fileWillChange', (f) => will.push(f.path))
+    await d.start({ cwd: '/proj', mode: 'ask', profileEnv: {} })
+    await d.send({ text: 'go' })
+    await until('done', () => d.status === 'done')
+    expect(will).toEqual(['/proj/src/a.ts'])
+  })
+
   it('Stop ends the turn when the CLI ignores session/cancel', async () => {
     const a = agent()
     a.on('session/prompt', () => undefined)
