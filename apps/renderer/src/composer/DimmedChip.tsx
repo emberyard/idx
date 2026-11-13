@@ -31,7 +31,7 @@ export function DimmedChip({ label, reason, children, toolbar = false, className
   const toolbarLook = 'h-control-sm shrink-1000000! gap-1 px-2 text-muted-foreground min-w-(--picker-min)';
   return (
     <>
-      <Tooltip label={reason} {...(toolbar ? {} : { className: 'min-w-0' })}>
+      <Tooltip label={reason} className="min-w-0">
         <Described {...rest} descId={descId} toolbar={toolbar} type="button" aria-label={label} aria-disabled="true" data-dimmed="" data-reason={reason}
           onClick={(e: MouseEvent) => e.preventDefault()} className={cn(toolbar && toolbarLook, dim, className)}>
           {children}

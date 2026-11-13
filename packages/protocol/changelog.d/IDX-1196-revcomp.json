@@ -8,6 +8,8 @@
     "A long chat title, next-waiting line, allow-all row, saved model id, or stashed draft keeps the full text on hover.",
     "A pasted block's line count includes a blank line at the end.",
     "The approval card names every agent the same way the rest of the app does.",
-    "Opening Allow all safe again does not leave an extra listener watching the page."
+    "Opening Allow all safe again does not leave an extra listener watching the page.",
+    "Copy on a pasted-text chip does not throw when the clipboard is missing, and Copied stays on the chip that was copied.",
+    "A context row and a pasted preview keep the full line on hover. A dimmed toolbar chip can shrink in a narrow row."
   ]
 }
