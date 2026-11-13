@@ -58,7 +58,7 @@ function sceneOf(name: string) {
     return {
       ...base,
       sessions: {
-        ship: session('ship', 'Ship the phone inbox', 'idle', { preview: 'The suite finished.' }),
+        ship: session('ship', 'Ship the phone inbox', 'idle', { preview: 'The suite finished.', ...(name === 'mode' ? { permissionMode: 'bypass' } : {}) }),
         ...(name === 'queued' ? {} : { older: session('older', 'Empty states', 'idle', { preview: 'Nothing is waiting in this one.', lastEventAt: NOW - 86_400_000 }) }),
       },
       attention: [],

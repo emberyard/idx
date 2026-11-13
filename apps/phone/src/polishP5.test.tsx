@@ -121,12 +121,12 @@ describe('model names, clocks and marks', () => {
     expect(elapsed(65 * 60_000)).toBe('1h 05m');
     expect(elapsed((2 * 24 + 3) * 3_600_000)).toBe('2d 3h');
   });
-  it('a CLI mark is one colour: the ink around it, never the vendor colours', () => {
+  it('a CLI mark uses the vendor colours when they clear 3:1, and still names the company', () => {
     const { container } = render(<BrandIcon id="gemini" />);
     const svg = container.querySelector('svg')!;
-    expect(svg.getAttribute('data-brand-tone')).toBe('mono');
-    expect(svg.getAttribute('fill')).toBe('currentColor');
-    expect(svg.querySelector('[fill], linearGradient, radialGradient')).toBeNull();
+    expect(svg.getAttribute('data-brand-icon')).toBe('gemini');
+    expect(svg.getAttribute('data-brand-tone')).toBe('colour');
+    expect(svg.querySelector('linearGradient, [fill="#3186FF"]')).not.toBeNull();
   });
 });
 

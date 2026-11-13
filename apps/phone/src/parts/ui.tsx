@@ -1,14 +1,16 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { DANGER_DIALOGS, GLOSSARY, PHONE_REMOTE, MODE_BARS, modeTone, permissionModeDescription, permissionModeInfo, phoneStartMode, type PermissionModeId } from '@idx/protocol/config';
 import type { Session } from '@idx/protocol/schemas';
 import type { Snooze } from '@idx/protocol/schemas';
 import { ACCOUNT_KIND_INFO, CHAT_IDENTITY, CLI_MARK, MODELS, SNOOZE, type AgentChoice } from '@idx/protocol/config';
-import { BRAND_ICONS, type BrandIconId } from '@idx/protocol/brand-icons';
+import { BRAND_COLOUR, BRAND_DOMINANT, BRAND_ICONS, brandColourMarkup, type BrandIconId } from '@idx/protocol/brand-icons';
+import { contrast, paint, parseColor, type ThemeName } from '@idx/tokens';
 import { useConn } from '../app';
 import { usePhone } from '../store';
 import { Icon } from './icons';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
-import { Badge, Button, IconButton, Loader, RowItem, RowMainLink, RowSub, RowTitle, Sheet, SheetActions, type BadgeStatus } from '../kit';
+import { BYPASS_HELD, bypassAsksSentence } from '@idx/protocol/config-bypass';
+import { Badge, Button, IconButton, Loader, Notice, RowItem, RowMainLink, RowSub, RowTitle, Sheet, SheetActions, type BadgeStatus } from '../kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 
 export { Loader };
@@ -181,18 +183,53 @@ export function agentOf(session: Pick<Session, 'kind' | 'profileId'>, profiles: 
   return session.kind === 'gemini' && kind !== undefined && ACCOUNT_KIND_INFO[kind as keyof typeof ACCOUNT_KIND_INFO]?.agent === 'antigravity' ? 'antigravity' : session.kind;
 }
 
+/** Ticket 1190: colour is the desktop default. A vendor fill that misses 3:1 on the window stays ink. */
+function brandReaches(id: BrandIconId, theme: ThemeName): boolean {
+  const hex = BRAND_DOMINANT[id];
+  if (!hex) return true;
+  return contrast(parseColor(hex), paint(theme, ['background'])) >= 3;
+}
+
+function phoneTheme(): ThemeName {
+  if (typeof document === 'undefined') return 'dark';
+  return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+}
+
 /**
- * Ticket 813 / ticket 837 / IDX-1180: the company mark from the shared registry (same ids as the desktop). One colour: the surrounding ink
- * (`currentColor`), the desktop's default (CLI marks ▸ Colour is off). Vendor colour would be a fifth hue beside the four status hues
- * (COLOUR-TYPE 3.1), so the phone never paints it.
+ * Ticket 813 / IDX-1193: the company mark from the shared registry, in the vendor's colours (the desktop default).
+ * A black-or-white mark uses the foreground. Colour is never the only name: the accessible name stays beside it.
  */
 export function BrandIcon({ id, label }: { id: BrandIconId; label?: string }) {
   const icon = BRAND_ICONS[id];
+  const uid = useId();
+  const colour = brandReaches(id, phoneTheme()) ? BRAND_COLOUR[id] : undefined;
   return (
-    <svg data-brand-icon={id} data-brand-tone="mono" viewBox={icon.viewBox} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}
-      className="brand-icon" fill="currentColor">
-      {icon.paths.map((d) => <path key={d.slice(0, 16)} d={d} />)}
+    <svg data-brand-icon={id} data-brand-tone={colour ? 'colour' : 'mono'} viewBox={icon.viewBox} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}
+      className={`brand-icon${colour?.kind === 'ink' ? ' brand-ink' : ''}`} fill={colour?.kind === 'flat' ? colour.fill : 'currentColor'}>
+      {colour?.kind === 'art'
+        ? <g dangerouslySetInnerHTML={{ __html: brandColourMarkup(colour.markup, uid) }} />
+        : icon.paths.map((d) => <path key={d.slice(0, 16)} d={d} />)}
     </svg>
+  );
+}
+
+const BYPASS_NOTICE_KEY = 'idx.phone.bypassNoticeDismissed';
+
+/** The one-time Bypass sentence. Closing it stores the dismissal on this phone only. */
+export function bypassNoticeDismissed(): boolean {
+  try { return window.localStorage.getItem(BYPASS_NOTICE_KEY) === '1'; } catch { return false; }
+}
+
+export function dismissBypassNotice(): void {
+  try { window.localStorage.setItem(BYPASS_NOTICE_KEY, '1'); } catch { /* private mode: gone for this visit via state */ }
+}
+
+export function BypassOnce({ held, onDismiss }: { held: Parameters<typeof bypassAsksSentence>[0] | undefined; onDismiss(): void }) {
+  return (
+    <div className="bypass-once" data-bypass-notice data-testid="bypass-notice">
+      <Notice data-testid="bypass-asks">{bypassAsksSentence(held ?? BYPASS_HELD.defaultHeld)}</Notice>
+      <IconButton variant="quiet" aria-label="Close" data-testid="bypass-notice-close" onClick={onDismiss}><Icon name="x" /></IconButton>
+    </div>
   );
 }
 

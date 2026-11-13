@@ -15,7 +15,7 @@ import { PrChip } from '../parts/PrChip';
 import { TurnEndCard } from '../parts/TurnEndCard';
 import { usePr } from '../ship';
 import { loadModels, useV2 } from '../v2';
-import { BypassSheet, Header, ago, elapsed, shortModel, statusWord, useCliName, when } from '../parts/ui';
+import { BypassOnce, BypassSheet, Header, ago, bypassNoticeDismissed, dismissBypassNotice, elapsed, shortModel, statusWord, useCliName, when } from '../parts/ui';
 import { Icon } from '../parts/icons';
 import { Skeleton } from './Home';
 import { stepTitle } from '../steps';
@@ -129,6 +129,7 @@ export function ChatScreen({ id }: { id: string }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [picking]);
   const [confirming, setConfirming] = useState(false);
+  const [noticeOff, setNoticeOff] = useState(bypassNoticeDismissed);
 
   // IDX-679: switch this chat's mode (the same call the desktop makes). Bypass first asks, once per project, as on the desktop.
   const setMode = async (mode: string, confirmBypass = false) => {
@@ -364,6 +365,7 @@ export function ChatScreen({ id }: { id: string }) {
       {/* IDX-1180: a waiting request sits above the message box, in the thumb's reach, not in the middle of the thread. */}
       {pending.length > 0 ? <div className="dock-card" data-testid="approval-dock">{pending.map((p) => <PermissionCard key={p.id} p={p} sessionId={id} />)}</div> : null}
       {atEnd ? null : <BareButton className="jump" data-testid="jump-latest" onClick={() => { stick.current = true; setAtEnd(true); list.current?.scrollTo({ top: list.current.scrollHeight }); }}>{W.jumpLatest}</BareButton>}
+      {session?.permissionMode === 'bypass' && !noticeOff ? <BypassOnce held={safety.bypassHeld} onDismiss={() => { dismissBypassNotice(); setNoticeOff(true); }} /> : null}
       <form className="composer" onSubmit={(e) => { e.preventDefault(); void send(); }}>
         {error ? <p className="error-text" role="alert">{error}</p> : null}
         {!online ? <p className="composer-note" role="status" data-testid="composer-offline">{queued.length > 0 ? W.composer.queued(queued.length) : W.composer.offline}</p> : queued.length > 0 ? <p className="composer-note" role="status" data-testid="composer-queued">{W.composer.queued(queued.length)}</p> : null}

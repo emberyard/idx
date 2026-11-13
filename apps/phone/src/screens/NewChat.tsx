@@ -4,7 +4,7 @@ import { BrandIcon } from '../parts/ui';
 import type { Profile } from '@idx/protocol/schemas';
 import { go, loadSafety, useConn } from '../app';
 import { upsertSession, usePhone } from '../store';
-import { BypassSheet, Header, ModeMark } from '../parts/ui';
+import { BypassOnce, BypassSheet, Header, ModeMark, bypassNoticeDismissed, dismissBypassNotice } from '../parts/ui';
 import { useV2 } from '../v2';
 import { NewChatSheet } from './NewChatSheet';
 import { useListsKnown } from './Home';
@@ -44,6 +44,7 @@ function NewChatV1({ projectId }: { projectId: string }) {
   const safety = usePhone((s) => s.safety);
   const [mode, setMode] = useState<PhoneMode>(PHONE_REMOTE.defaultMode);
   const [confirming, setConfirming] = useState(() => new URLSearchParams(window.location.search).get('preview') === 'bypass');
+  const [noticeOff, setNoticeOff] = useState(bypassNoticeDismissed);
   const [confirmed, setConfirmed] = useState(false);
   const touched = useRef(false);
   // The same project defaults as the desktop (Trust level, Always use Bypass, the Settings default) until the person picks.
@@ -97,6 +98,7 @@ function NewChatV1({ projectId }: { projectId: string }) {
             </Chip>
           ))}
           <Notice as="small" className="pick-note">{permissionModeDescription(mode, 'claude', safety.bypassHeld)}</Notice>
+          {mode === 'bypass' && !noticeOff ? <BypassOnce held={safety.bypassHeld} onDismiss={() => { dismissBypassNotice(); setNoticeOff(true); }} /> : null}
         </fieldset>
         {error ? <p className="error-text" role="alert">{error}</p> : null}
       </form>
