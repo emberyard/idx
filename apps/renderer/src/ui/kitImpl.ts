@@ -20,6 +20,7 @@ import { POPOVER_VARIANTS } from './Popover';
 import { RADIO_GROUP_VARIANTS, RADIO_SIZE_TOKENS, RADIO_VARIANTS } from './Radio';
 import { RESIZE_HANDLE_VARIANTS } from './ResizeHandle';
 import { ROW_PROPS, ROW_SIZE_TOKENS, ROW_VARIANTS } from './Row';
+import { DATE_RANGE_VARIANTS } from './DateRange';
 import { SEARCH_FIELD_SIZE_TOKENS, SEARCH_FIELD_VARIANTS } from './SearchField';
 import { SEGMENTED_SIZE_TOKENS, SEGMENTED_VARIANTS } from './Segmented';
 import { SELECT_PROPS, SELECT_SIZE_TOKENS, SELECT_VARIANTS } from './Select';
@@ -87,6 +88,7 @@ export const KIT_IMPL: KitImpl = {
   VirtualList: entry(VIRTUAL_LIST_VARIANTS),
   ResizeHandle: entry(RESIZE_HANDLE_VARIANTS),
   StopConfirm: entry(STOP_CONFIRM_VARIANTS),
+  DateRange: entry(DATE_RANGE_VARIANTS),
 };
 
 /**

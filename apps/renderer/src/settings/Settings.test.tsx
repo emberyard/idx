@@ -157,9 +157,10 @@ describe('Settings', () => {
   });
   it('appearance radio sets the theme', async () => {
     const { user } = renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'appearance' } });
-    await user.click(screen.getByRole('radio', { name: 'Light' }));
+    const theme = screen.getByRole('radiogroup', { name: 'Theme' });
+    await user.click(within(theme).getByRole('radio', { name: 'Light' }));
     expect(document.documentElement.dataset.theme).toBe('light');
-    expect(screen.getByRole('radio', { name: 'Light' })).toBeChecked();
+    expect(within(theme).getByRole('radio', { name: 'Light' })).toBeChecked();
   });
   it('accounts (ticket 68): built-ins and added accounts by CLI, metered badge, status from safe checks, Sign in only where a CLI login exists', async () => {
     const client = createFakeHost({

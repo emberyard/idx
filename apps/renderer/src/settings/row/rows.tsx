@@ -82,7 +82,7 @@ export function SettingRow({ k, label, help, more, changed = false, defaultLabel
   return (
     <div data-settings-row {...(k ? { 'data-setting-key': k } : {})} {...attrs} data-setting-label={w.label} data-row-layout={stack ? 'stack' : 'split'} data-changed={changed || undefined}
       onClick={onActivate && !disabled ? (e) => { if (!(e.target as HTMLElement).closest('button, a, input, label, [role=menuitem]')) onActivate(); } : undefined}
-      className={cn('group/row group/sw grid items-center gap-x-3 border-b border-border/70 px-4 py-3 last:border-b-0', hasHelp ? 'min-h-12' : 'min-h-10',
+      className={cn('group/row group/sw grid items-center gap-x-3 border-b border-border/70 px-4 py-2 last:border-b-0', hasHelp ? 'min-h-12' : 'min-h-9',
         stack ? 'grid-cols-[minmax(0,1fr)_calc(var(--spacing)*6)]' : 'grid-cols-[minmax(0,1fr)_calc(var(--spacing)*6)_auto]', onActivate && !disabled && 'cursor-pointer')}>
       <div className="min-w-0 type-ui text-foreground">
         <span>{w.label}</span>

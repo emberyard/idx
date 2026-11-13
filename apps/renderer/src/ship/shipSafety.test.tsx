@@ -94,7 +94,7 @@ describe('ship safety table (spec section 7)', () => {
     const actions = screen.getByTestId('approval-actions');
     const kids = [...actions.querySelectorAll('button')].map((b) => b.getAttribute('data-testid'));
     expect(kids).toEqual(['approval-not-now', 'approval-allow']); // Not now is left of Allow, never the other way round
-    expect(document.querySelector('[data-accent-rail]')).toBeNull(); // IDX-1183: no rail on any card
+    expect(document.querySelector('[data-attn-edge]')).not.toBeNull(); // IDX-1191: the shared card carries the attn rail
   });
 
   it('no component of the ship flow writes a risk level of its own', async () => {

@@ -33,7 +33,7 @@ const key = async (k, code, vk) => {
   await sleep(200);
 };
 const menu = () => M.eval(`(() => {
-  const m = document.querySelector('[role=menu][aria-label="Model"], [role=menu][aria-label="Permission mode"]');
+  const m = document.querySelector('[role=menu][aria-label="Model"], [role=menu][aria-label="Permissions · this session"]');
   if (!m) return null;
   const r = m.getBoundingClientRect();
   const rows = [...m.querySelectorAll('[role=menuitem], [role=menuitemcheckbox]')].map((e) => ({ id: e.id, text: e.innerText.replace(/\\s+/g, ' ').trim(), checked: e.getAttribute('aria-checked'), disabled: e.getAttribute('aria-disabled') === 'true', tag: e.querySelector('[data-badge], .badge')?.textContent ?? null }));

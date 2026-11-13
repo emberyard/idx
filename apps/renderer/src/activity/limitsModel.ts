@@ -3,7 +3,7 @@ import { capabilitiesOf } from '../accounts/capabilities';
 import { chatReach } from '../accounts/limit';
 import type { AccountUsage, Message, Profile, Session } from '../host/rpc';
 import { CREDIT_ROLES, cliNameOf, type StripAccount, type StripWindow } from '../usage/stripModel';
-import { headlineWindow } from '../usage/barModel';
+import { headlineWindow, tightestWindow } from '../usage/barModel';
 
 /*
  * ticket 1165 (wave 4, lane L3): what the Limits region of the Activity page shows, worked out from the same `stripAccounts()` the sidebar meter reads.
@@ -42,7 +42,7 @@ export function limitCards(accounts: readonly StripAccount[], profiles: readonly
   const unread: StripAccount[] = [];
   const classify = (a: StripAccount, profile: Profile | undefined): void => {
     const caps = profile ? capabilitiesOf(profile) : undefined;
-    const base = { account: a, profile, state: accountState(a), headline: headlineWindow(a)?.percent };
+    const base = { account: a, profile, state: accountState(a), headline: (tightestWindow(a) ?? headlineWindow(a))?.percent };
     if (a.planWindows || caps?.usageStyle === 'plan-windows') {
       if (a.reported) cards.push({ ...base, kind: 'plan', failure: undefined });
       else if (a.check?.ok === false) cards.push({ ...base, kind: 'failed', failure: a.check.failure?.message ?? 'the check failed' });

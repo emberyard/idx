@@ -131,7 +131,7 @@ describe('ticket 472 / ticket 476: the Start card only offers CLIs that can star
     const row = within(menu).getByRole('menuitemcheckbox', { name: /^Gemini/ });
     expect(row).toHaveAttribute('aria-disabled', 'true');
     expect(row).toHaveTextContent(CLI_CHIP.chatViewOnlyTag);
-    expect(row).toHaveTextContent(GEMINI_TERMINAL_START.reason);
+    expect(row).toHaveAttribute('title', expect.stringContaining('Gemini'));
     for (const name of ['Antigravity', 'Grok', 'Cursor']) expect(within(menu).getByRole('menuitemcheckbox', { name: new RegExp(`^${name}`) })).not.toHaveAttribute('aria-disabled');
     await user.click(within(menu).getByRole('menuitemcheckbox', { name: /^Grok/ }));
     expect(store.getState().draft.profileId).toBe('grok');
@@ -222,7 +222,7 @@ describe('IDX-1183 UX-03: CLIs the host cannot find are not choices', () => {
     await user.click(screen.getByRole('button', { name: /^CLI: / }));
     expect(await screen.findByText(CLI_READINESS.notInstalledGroup)).toBeInTheDocument();
     const row = screen.getByRole('menuitem', { name: new RegExp(`^${AGENT_CHOICE_LABEL.gemini}`) });
-    expect(row).toHaveTextContent(CLI_READINESS.notInstalledRowHint(AGENT_CHOICE_LABEL.gemini));
+    expect(row).toHaveAttribute('title', CLI_READINESS.notInstalledRowHint(AGENT_CHOICE_LABEL.gemini));
     expect(screen.getByRole('menuitemcheckbox', { name: new RegExp(`^${AGENT_CHOICE_LABEL.grok}`) })).toBeInTheDocument(); // an installed one stays a choice
     await user.click(row);
     expect(store.getState().draft.profileId).toBe('personal');

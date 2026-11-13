@@ -3,12 +3,13 @@ import { useToastSession } from './toastSession';
 import { tuned } from '../theme/prefs';
 import { RENDERER } from '#config';
 import { size } from '@idx/tokens';
-import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from 'lucide-react';
+import { CircleAlert, CircleCheck, Info, MoreHorizontal, TriangleAlert, X } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { cn } from '../lib/cn';
 import { uid } from '../lib/uid';
 import { Button, IconButton } from './Button';
+import { DropdownMenu } from './DropdownMenu';
 import { exitMs } from './presence';
 import { StatusGlyph } from './StatusGlyph';
 
@@ -27,6 +28,10 @@ export interface ToastInput {
   durationMs?: number;
   /** ticket 183: 'bottom' = a calm tip near the bottom edge (shortcut hints); default is the top-right stack. */
   placement?: 'top' | 'bottom';
+  /** ticket 1190: one quiet line (no icon, no stacked buttons). */
+  line?: boolean;
+  /** A small overflow menu, used by shortcut hints for "Turn off all hints". */
+  menu?: readonly { label: string; onClick: () => void }[];
   /** ticket 1164: marks an Undo toast (its action takes the thing back); only the contract variant changes, never the timing. */
   undo?: boolean;
   /** R3-12: a toast about one chat is hidden while another chat is open. */
@@ -180,12 +185,12 @@ function ToastCard({ t, onDismiss, onHold }: { t: ToastItem; onDismiss: (id: str
     <div role={tone === 'error' ? 'alert' : 'status'} data-kit="toast" data-variant={tone === 'error' ? 'error' : t.undo ? 'undo' : 'info'} data-closing={t.leaving || undefined}
       onMouseEnter={() => onHold(t.id, true)} onMouseLeave={() => onHold(t.id, false)} onFocus={() => onHold(t.id, true)} onBlur={() => onHold(t.id, false)}
       onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onDismiss(t.id); } }}
-      className="pointer-events-auto flex animate-toast-in gap-2.5 rounded-lg border border-border bg-popover p-3 shadow-menu data-[closing]:pointer-events-none data-[closing]:animate-toast-out">
-      {tone === 'attn'
+      className={cn('pointer-events-auto flex animate-toast-in rounded-lg border border-border bg-popover shadow-menu data-[closing]:pointer-events-none data-[closing]:animate-toast-out', t.line ? 'items-center gap-2 px-3 py-1.5' : 'gap-2.5 p-3')}>
+      {t.line ? null : tone === 'attn'
         ? <span aria-hidden data-toast-mark="attn" className="mt-0.5 inline-flex size-icon shrink-0 items-center justify-center"><StatusGlyph kind="approval" label="Needs you" /></span>
         : <Icon aria-hidden data-toast-mark={tone} className={cn('mt-0.5 size-icon shrink-0', TINT[tone])} />}
-      <div className="min-w-0 flex-1">
-        <p className="text-sm"><span className="sr-only">{LEAD[tone]}</span>{t.title}</p>
+      <div className={cn('min-w-0 flex-1', t.line && 'truncate')}>
+        <p className={cn('text-sm', t.line && 'truncate')}><span className="sr-only">{LEAD[tone]}</span>{t.title}</p>
         {t.description ? <p className="text-xs text-muted-foreground">{t.description}</p> : null}
         {t.action || t.secondaryAction ? (
           // ticket 631: the actions wrap in a narrow card instead of running past its edge (a clipped "Turn off all hints").
@@ -199,6 +204,11 @@ function ToastCard({ t, onDismiss, onHold }: { t: ToastItem; onDismiss: (id: str
           </div>
         ) : null}
       </div>
+      {t.menu && t.menu.length > 0 ? (
+        <DropdownMenu label="Hint options" side="top" align="end"
+          entries={t.menu.map((item) => ({ kind: 'item' as const, id: item.label, label: item.label, onSelect: () => { item.onClick(); onDismiss(t.id); } }))}
+          trigger={(p) => <IconButton {...p} label="Hint options" size="xs" variant="ghost-muted"><MoreHorizontal /></IconButton>} />
+      ) : null}
       <IconButton label="Dismiss" size="xs" variant="ghost-muted" onClick={() => onDismiss(t.id)}><X /></IconButton>
     </div>
   );

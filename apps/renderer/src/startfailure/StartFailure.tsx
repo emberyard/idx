@@ -1,6 +1,6 @@
 import { ChevronDown } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AGENT_CHOICE_LABEL, CLI_READINESS, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, GROK_CLI, TERMINAL_START } from '#config';
+import { AGENT_CHOICE_LABEL, CLI_CHIP, CLI_READINESS, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, GROK_CLI, TERMINAL_START } from '#config';
 import { classifyStartFailure, START_FAILURE, type StartFailureKind } from '@idx/protocol/config-start-failure';
 import { copyText } from '../lib/clipboard';
 import { ModelPicker } from '../composer/Pickers';
@@ -111,7 +111,7 @@ export function StartFailure({ sessionId, message, kind: kindIn, surface, onRetr
     const needsTerminal = surface === 'terminal';
     const blocked = needsTerminal && !canStartInTerminal(p);
     entries.push({
-      kind: 'item', id: p.id, label: p.label === name ? name : `${name} · ${p.label}`, ...(blocked ? { disabled: true, description: 'Chat view only' } : {}),
+      kind: 'item', id: p.id, label: p.label === name ? name : `${name} · ${p.label}`, ...(blocked ? { disabled: true, tag: CLI_CHIP.chatViewOnlyTag, description: CLI_CHIP.chatViewOnly(name), oneLine: true, tooltip: CLI_CHIP.chatViewOnly(name) } : {}),
       onSelect: () => { void (async () => { await actions.newSession(needsTerminal ? { as: 'terminal' } : {}); actions.setDraftProfile(p.id); })(); },
     });
   }

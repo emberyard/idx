@@ -50,7 +50,7 @@ describe('IDX-670 new look: palette rules', () => {
       expect(windowBackgroundV2[t]).toBe(toHex(Object.values(parseColor(colorsV2[t].background)).slice(0, 3)));
     });
   }
-  it('Balanced sits between Light and Dark and keeps the dark ladder (well < sidebar < background < card < popover < message)', () => {
+  it('Balanced sits between Light and Dark and keeps its ladder (well < sidebar < background < card < popover < message)', () => {
     const L = (role: (typeof COLOR_ROLES)[number]) => Number(/^oklch\(([\d.]+)/.exec(colorsV2.balanced[role])![1]);
     const ladder = (['well', 'sidebar', 'background', 'card', 'popover', 'message'] as const).map(L);
     expect(ladder).toEqual([...ladder].sort((a, b) => a - b));
