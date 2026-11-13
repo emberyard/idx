@@ -16,7 +16,7 @@ describe('toCss', () => {
     expect(css).toContain('--color-*: initial;');
     expect(css).toContain('--color-background: var(--idx-background);');
     expect(css).toContain('--spacing-control: var(--idx-size-control);');
-    expect(css).toContain('--radius-control: var(--idx-radius-control);');
+    expect(css).toContain('--radius-md: var(--idx-radius-md);');
     expect(css).toContain('--text-sm--line-height: var(--idx-leading-sm);');
     expect(css).toContain('--breakpoint-wide: 900px;');
   });
