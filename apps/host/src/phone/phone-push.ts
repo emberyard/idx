@@ -3,6 +3,7 @@ import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import type { Attention, AttentionKind, PhoneAlertKind, PhoneAlertKinds, PhoneAlertState, PhoneAlerts, PhoneFcmAlerts, PhonePushChannel, SessionEvent, SessionStatus } from '@idx/protocol/schemas';
 import type { Log } from '../context.js';
 import type { PhoneStore, StoredAlerts, StoredDevice } from './phone-store.js';
+import { ApnsChannel, type ApnsDeps, type ApnsSecret } from './apns.js';
 import { FcmChannel } from './fcm.js';
 import { type ChannelAlert, type PushChannel, WebPushChannel } from './push-channels.js';
 import { type PushTransport, accepted, generateVapidKeys, vapidKeysValid } from './web-push.js';
@@ -33,6 +34,13 @@ export interface PhonePushDeps {
   atMac?: (() => boolean) | undefined;
   /** IDX-747 P6: a chat hitting a usage limit alerts only while this says so (Labs ▸ Phone usage). Absent = never. */
   limitAlerts?: (() => boolean) | undefined;
+  /**
+   * IDX-1185 L5: APNs. Absent = the channel is not registered, so nothing is sent to Apple.
+   * `useAnywhere` inside the channel keeps sends off until that switch is on.
+   */
+  apns?: ApnsDeps | undefined;
+  /** Command text for the encrypted APNs blob only. Never copied into the Web Push body. */
+  approvalPreview?: ((sessionId: string) => { project: string; chat: string; preview: string; permissionId: string; risk: string } | null) | undefined;
 }
 
 /** The alert kind an attention item means (a permission and a question both wait for an answer). */
@@ -96,10 +104,12 @@ export class PhonePush {
     this.webpush = new WebPushChannel({
       keys: () => (keys ??= deps.store.vapid(generateVapidKeys, vapidKeysValid)), now: deps.now, transport: deps.transport, testOrigin: deps.testOrigin,
     });
-    this.channels = new Map<string, PushChannel>([
+    const channels = new Map<string, PushChannel>([
       ['webpush', this.webpush as PushChannel],
       ['fcm', new FcmChannel()],
     ]);
+    if (deps.apns) channels.set('apns', new ApnsChannel(deps.apns));
+    this.channels = channels;
   }
 
   /** The VAPID public key a browser subscribes with (made and stored on first use). */
@@ -316,7 +326,11 @@ export class PhonePush {
       const run = (async () => {
         let status = 0;
         try {
-          const res = await c.send(target, payload, { urgency: P.urgency[kind] ?? 'normal' });
+          const preview = payload.sessionId ? this.deps.approvalPreview?.(payload.sessionId) : undefined;
+          const apns: ApnsSecret | undefined = c.id === 'apns' && preview ? {
+            project: preview.project, chat: preview.chat, commandPreview: preview.preview, permissionId: preview.permissionId, risk: preview.risk, ts: this.deps.now(), sessionId: payload.sessionId,
+          } : undefined;
+          const res = await c.send(target, payload, { urgency: P.urgency[kind] ?? 'normal', ...(apns ? { apns } : {}) });
           status = res.status;
           const ok = accepted(status);
           if (res.deferred) {

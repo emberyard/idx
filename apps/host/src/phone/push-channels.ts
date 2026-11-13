@@ -1,6 +1,7 @@
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { PhonePushSubscription } from '@idx/protocol/schemas';
+import type { ApnsSecret } from './apns.js';
 import { PushSender, type PushResponse, type PushTransport, type VapidKeys, endpointAllowed, fetchTransport, topicFor } from './web-push.js';
 
 const P = PHONE_REMOTE.push;
@@ -32,7 +33,7 @@ export interface PushChannel<T = unknown> {
   key(target: T): string;
   /** For logs: where it goes, without the secret part. */
   label(target: T): string;
-  send(target: T, alert: ChannelAlert, opts: { urgency: string }): Promise<PushResponse>;
+  send(target: T, alert: ChannelAlert, opts: { urgency: string; apns?: ApnsSecret | undefined }): Promise<PushResponse>;
 }
 
 /** A Web Push target: the subscription (endpoint + keys) and the VAPID subject (the page's https origin). */

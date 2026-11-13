@@ -1533,6 +1533,31 @@ export const PHONE_REMOTE = {
     goneStatuses: [404, 410] as readonly number[],
     /** Characters of a push service's error body kept for Settings (Apple puts the reason there). */
     errorBodyChars: 200,
+    /**
+     * IDX-1185 L5: direct APNs. Sizes are the XChaCha20-Poly1305 layout and Apple's 4096-byte cap.
+     * The quarter-round indexes are the ChaCha constant schedule, kept here so service code does not carry them.
+     */
+    apns: {
+      nonceBytes: 24,
+      halfNonce: 16,
+      tagBytes: 16,
+      keyBytes: 32,
+      stateWords: 16,
+      keyWords: 8,
+      nonceWords: 4,
+      sigma0: 12,
+      doubleRounds: 10,
+      rot: [16, 12, 8, 7] as const,
+      sigma: [0x61707865, 0x3320646e, 0x79622d32, 0x6b206574] as const,
+      column: [[0, 4, 8, 12], [1, 5, 9, 13], [2, 6, 10, 14], [3, 7, 11, 15]] as const,
+      diagonal: [[0, 5, 10, 15], [1, 6, 11, 12], [2, 7, 8, 13], [3, 4, 9, 14]] as const,
+      expireSec: 10 * 60,
+      jwtRefreshMs: 40 * 60 * 1000,
+      maxBytes: 4096,
+      previewChars: 200,
+      unlockMs: 5_000,
+      joseBytes: 32,
+    },
     /** Where tapping an alert opens: the chat, by id. */
     chatUrl: (sessionId: string): string => `/#/c/${encodeURIComponent(sessionId)}`,
     copy: {

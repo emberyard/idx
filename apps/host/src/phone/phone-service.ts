@@ -12,6 +12,7 @@ import { listPhoneFolders } from './folders.js';
 import { type Gateway, startGateway } from './gateway.js';
 import { type GuardAccount, type GuardContext, guardCall } from './guard.js';
 import { PairingCodes } from './pairing.js';
+import { APNS_TOPIC } from './apns.js';
 import { PhonePush, type PhonePushDeps, alertState } from './phone-push.js';
 import { PhoneStore } from './phone-store.js';
 import { HostLink, storedRelayUrl, useAnywhereEnabled, type LinkStatus } from './link.js';
@@ -136,7 +137,28 @@ export class PhoneService {
   constructor(private readonly deps: PhoneServiceDeps) {
     this.store = new PhoneStore(deps.db);
     this.pairing = new PairingCodes(deps.now);
-    this.push = new PhonePush({ ...deps.push, store: this.store, now: deps.now, log: deps.log });
+    const setting = (key: string): string | null => {
+      const row = deps.db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as { value: string } | undefined;
+      if (!row) return null;
+      try { const v = JSON.parse(row.value) as unknown; return typeof v === 'string' && v.length > 0 ? v : null; } catch { return null; }
+    };
+    this.push = new PhonePush({
+      ...deps.push,
+      store: this.store,
+      now: deps.now,
+      log: deps.log,
+      ...(deps.secrets ? {
+        apns: {
+          secrets: deps.secrets,
+          authRef: () => setting('apns:authRef'),
+          pushRef: (deviceId) => setting(`apns:pushRef:${deviceId}`),
+          useAnywhere: () => useAnywhereEnabled(deps.db),
+          now: deps.now,
+          topic: APNS_TOPIC,
+          ...(deps.push.apns?.transport ? { transport: deps.push.apns.transport } : {}),
+        },
+      } : {}),
+    });
   }
 
   /** Start listening if the user left it on. Never throws (a busy port is shown in Settings). */
