@@ -28,8 +28,8 @@ const warm = (): boolean => Date.now() - lastClosedAt < RENDERER.tooltipWarmMs;
 export function resetTooltipWarmth(): void { lastClosedAt = -Infinity; }
 
 /**
- * ticket 1175 (polish X9): a tooltip is a floating layer like a menu: `popover` fill, a hairline, the menu shadow, radius sm (6), 13/18 text, the default
- * Kbd tone. It used to be the inverted foreground colour, the brightest object on screen in dark. It fades out (120, ease in) instead of vanishing.
+ * ticket 1175 (polish X9): a tooltip is a floating layer like a menu: `popover` fill, a hairline, the menu shadow.
+ * Radius md, caption 12/500, padding 4×8. It fades out (120, ease in) instead of vanishing.
  *
  * `className` styles the anchor wrapper, e.g. `min-w-0` so a truncating trigger can shrink inside a flex row. */
 export const TOOLTIP_VARIANTS = ['label', 'label-key'] as const;
@@ -78,7 +78,7 @@ export function Tooltip({ label, keys, side = 'top', className, children }: { la
             data-kit="tooltip" data-variant={keys ? 'label-key' : 'label'}
             style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, maxHeight: pos?.maxHeight, maxWidth: pos ? `min(var(--idx-size-tooltip-max), ${pos.maxWidth}px)` : undefined, visibility: pos ? 'visible' : 'hidden' }}
             data-closing={closing || undefined}
-            className="pointer-events-none fixed z-50 flex overflow-hidden animate-tooltip-in items-center gap-2 rounded-sm border border-border bg-popover px-2 py-1 text-meta text-foreground shadow-menu data-[closing]:animate-tooltip-out"
+            className="pointer-events-none fixed z-50 flex overflow-hidden animate-tooltip-in items-center gap-2 rounded-md border border-border bg-popover px-2 py-1 type-caption text-foreground shadow-menu data-[closing]:animate-tooltip-out"
           >
             {label}
             {keys ? <Kbd keys={keys} /> : null}

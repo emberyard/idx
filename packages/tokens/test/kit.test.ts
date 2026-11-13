@@ -90,6 +90,13 @@ describe('kit contract (IDX-1164 K0)', () => {
     expect(KIT.IconButton.sizes.desktop).toEqual(KIT.Button.sizes.desktop);
   });
 
+  it('IDX-1191: a toast rests on the card, a tooltip corner is md', () => {
+    expect(KIT.Toast.roles).toEqual({ info: { rest: 'card' }, undo: { rest: 'card' }, error: { rest: 'card' } });
+    expect(KIT.Toast.tokens).toEqual(expect.arrayContaining(['card', 'foreground', 'danger-text']));
+    expect(KIT.Toast.tokens).not.toContain('popover');
+    expect(KIT.Tooltip.radius).toBe('md');
+  });
+
   describe('widgets obey the meaning map', () => {
     const meaning = (id: string) => MEANINGS.find((m) => m.id === id);
     it('risk chip: High is danger, Medium is attn, the rest are quiet ink; every tone has a fill and an ink role', () => {

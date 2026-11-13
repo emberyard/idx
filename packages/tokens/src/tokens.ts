@@ -479,15 +479,15 @@ export const size = {
    * `page-side` the side column (Recent chats); it shows from pane width `RENDERER.projects.recentChatsMinWidth`.
    */
   'page-gutter': 'clamp(20px, 2.2cqw, 48px)', 'page-wide': '100%', 'page-side': '480px',
-  palette: '560px', dialog: '480px', /** IDX-792: the Guide reads as a page, not a 480 px card. */ 'dialog-wide': '720px', /** IDX-82: a menu with descriptions wraps them past this width. */ 'menu-max': '360px', toast: '320px', 'tooltip-max': '280px',
+  palette: '560px', dialog: '480px', /** IDX-792: the Guide reads as a page, not a 480 px card. */ 'dialog-wide': '720px', /** IDX-82: a menu with descriptions wraps them past this width. */ 'menu-max': '360px', /** A toast's max width (spec section 10). */ toast: '480px', 'tooltip-max': '280px',
   /** IDX-792: Settings stays a readable column on a 4K window. IDX-1165: one column at every window size; IDX-1183 r2: 760, kept after a 760 vs 880 comparison (LAYOUT.settingsColumnWidth). */
   'settings-column': '760px',
   /** Change 24: Claude's settings dialog and its nav. */
   'settings-dialog': '1030px',
   'settings-dialog-h': '805px',
   'settings-nav': '213px',
-  /** Change 18: the model menu width. */
-  'model-menu': '280px',
+  /** The model menu slab is 201 pt. 200 is that width on the 4 px grid, and it matches `menu-min`. */
+  'model-menu': '200px',
   /** Change 25: an Appearance theme picture. */
   swatch: '120px',
   'swatch-h': '72px',

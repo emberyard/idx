@@ -122,8 +122,8 @@ export function SettingsShell() {
     <div data-settings-scrim className="dialog-backdrop app-no-drag fixed inset-0 z-40 flex items-center justify-center px-6 py-8">
       <div data-settings-dialog className="flex h-settings-dialog-h max-h-full min-h-0 w-settings-dialog max-w-full overflow-hidden border border-border text-foreground shadow-dialog">
         {topNav ? null : (
-          <div className="w-settings-nav shrink-0 overflow-y-auto border-e border-border">
-            <SettingsNav plain />
+          <div data-settings-nav-slot className="w-settings-nav shrink-0 overflow-y-auto">
+            <SettingsNav />
           </div>
         )}
         <SettingsView inDialog />

@@ -4,6 +4,24 @@ import { expect, it, vi } from 'vitest';
 import { useOverlayStore } from './overlay';
 import { toast, ToastViewport, useToasts } from './Toast';
 
+it('IDX-1191: a toast is the card fill at the toast width, and only an error carries an icon', () => {
+  useToasts.setState({ items: [] });
+  render(<ToastViewport />);
+  act(() => {
+    toast({ title: 'Saved', tone: 'neutral' });
+    toast({ title: 'Could not save', tone: 'error' });
+  });
+  const cards = [...document.querySelectorAll('[data-kit="toast"]')];
+  const neutral = cards.find((c) => c.textContent?.includes('Saved')) as HTMLElement;
+  const error = cards.find((c) => c.textContent?.includes('Could not save')) as HTMLElement;
+  expect(neutral.className).toMatch(/\bbg-card\b/);
+  expect(neutral.className).not.toMatch(/\bbg-popover\b/);
+  expect(neutral.querySelector('[data-toast-mark]')).toBeNull();
+  expect(error.querySelector('[data-toast-mark]')).toHaveAttribute('data-toast-mark', 'error');
+  expect(document.querySelector('[data-toast-region="top"]')!.className).toMatch(/\bw-toast\b/);
+  useToasts.setState({ items: [] });
+});
+
 it('shows, runs action and auto-dismisses', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   const onClick = vi.fn();

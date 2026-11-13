@@ -75,8 +75,8 @@ export interface DropdownMenuProps {
    */
   search?: { label: string; placeholder: string; empty: string; /** Rank by model id (exact, prefix, word, subsequence). */ rank?: 'model'; sort?: { value: 'recent' | 'most' | 'az'; set: (v: 'recent' | 'most' | 'az') => void; labels: { recent: string; most: string; az: string; group: string } } };
   /**
-   * Change 18: the model menu is the model-menu size, radius xl, and a checked row is a tick only
-   * (no selected fill). Other menus stay on the shared menu metrics.
+   * The model menu is `size.model-menu`. Radius stays xl: the reference corner was not measured.
+   * A checked row is a tick only (no selected fill). Other menus stay on the shared menu metrics.
    */
   shape?: 'model';
 }

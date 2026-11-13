@@ -1,0 +1,5 @@
+{
+  "behind": [
+    "Settings is one surface: the list is words, hints appear when you point at a row, and sections are hairlines. The theme control is System, Light and Dark. The model menu is 200 px wide. A tooltip uses the caption size and an 8 px corner. A notice is 480 px on the card fill, and only an error notice shows an icon."
+  ]
+}

@@ -7,7 +7,7 @@ import {
   Input, Kbd, Listbox, Loader, Meter, Notice, Popover, Radio, RadioGroup, Row, SearchField, Segmented, Select, Skeleton,
   StatusGlyph, Switch, Table, Tabs, Td, Textarea, TextLink, Th, Tooltip, Tr, useFold,
 } from '../src/ui';
-import { ToastViewport, toast } from '../src/ui/Toast';
+import { ToastViewport, toast, useToasts } from '../src/ui/Toast';
 
 /**
  * One story per kit part. Hover and focus are real pointer and keyboard states: the node is marked
@@ -137,6 +137,12 @@ function Nav({ mode }: { mode: Mode }) {
   );
 }
 function ToastDemo() {
+  useState(() => {
+    const have = useToasts.getState().items;
+    if (!have.some((t) => t.title === 'Saved')) toast({ title: 'Saved', tone: 'neutral', durationMs: 120_000 });
+    if (!have.some((t) => t.title === 'Could not save')) toast({ title: 'Could not save', tone: 'error', durationMs: 120_000 });
+    return true;
+  });
   return (
     <Hold mode="default">
       <Button variant="secondary" onClick={() => toast({ title: 'Saved' })}><Bell aria-hidden />Show notice</Button>
@@ -185,3 +191,9 @@ export const LayerDisabled: Story = part(() => <Layers mode="disabled" />);
 
 export const NavDefault: Story = part(() => <Nav mode="default" />);
 export const ToastDefault: Story = part(() => <ToastDemo />);
+/** The picture script focuses the button, so the tooltip is open in the shot. */
+export const TooltipOpen: Story = part(() => (
+  <div data-force="focus-visible" className="bg-background p-16 pt-8">
+    <Tooltip label="Settings" side="bottom"><IconButton label="Settings"><Settings aria-hidden /></IconButton></Tooltip>
+  </div>
+));

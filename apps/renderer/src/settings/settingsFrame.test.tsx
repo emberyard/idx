@@ -134,6 +134,8 @@ describe('IDX-1165: the row components', () => {
     expect(usePrefs.getState().chatListPerProject).toBe(20);
     const row = document.querySelector('[data-setting-key="chatListPerProject"]') as HTMLElement;
     expect(row.querySelector('[data-setting-help]')).toHaveTextContent('Enter a whole number from 3 to 100.');
+    expect(row.querySelector('[data-setting-help]')).not.toHaveAttribute('data-help-rest');
+    expect(row.className).toMatch(/\bmin-h-12\b/);
     await user.clear(box);
     await user.type(box, '15{Enter}');
     expect(usePrefs.getState().chatListPerProject).toBe(15);

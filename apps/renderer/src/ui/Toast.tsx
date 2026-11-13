@@ -3,7 +3,7 @@ import { useToastSession } from './toastSession';
 import { tuned } from '../theme/prefs';
 import { RENDERER } from '#config';
 import { size } from '@idx/tokens';
-import { CircleAlert, CircleCheck, Info, MoreHorizontal, TriangleAlert, X } from 'lucide-react';
+import { CircleAlert, MoreHorizontal, X } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { cn } from '../lib/cn';
@@ -11,7 +11,6 @@ import { uid } from '../lib/uid';
 import { Button, IconButton } from './Button';
 import { DropdownMenu } from './DropdownMenu';
 import { exitMs } from './presence';
-import { StatusGlyph } from './StatusGlyph';
 
 export interface ToastInput {
   title: string;
@@ -80,8 +79,6 @@ export const toast = (t: ToastInput): string => useToasts.getState().push(t);
 
 /** ticket 1164: the contract's variants. A toast with an Undo action is `undo` (the phones draw it with the same 5 s window); every non-error tone is `info`. */
 export const TOAST_VARIANTS = ['info', 'undo', 'error'] as const;
-const ICON = { neutral: Info, success: CircleCheck, warning: TriangleAlert, attn: TriangleAlert, error: CircleAlert } as const;
-const TINT = { neutral: 'text-muted-foreground', success: 'text-ok-text', warning: 'text-muted-foreground', attn: 'text-attn-text', error: 'text-danger-text' } as const;
 /** The lead word a screen reader hears before the title, so the tone is never colour alone. */
 const LEAD = { neutral: '', success: 'Done. ', warning: 'Warning. ', attn: 'Needs you. ', error: 'Error. ' } as const;
 
@@ -180,15 +177,13 @@ export function ToastViewport() {
 
 function ToastCard({ t, onDismiss, onHold }: { t: ToastItem; onDismiss: (id: string) => void; onHold: (id: string, on: boolean) => void }) {
   const tone = t.tone ?? 'neutral';
-  const Icon = ICON[tone];
   return (
     <div role={tone === 'error' ? 'alert' : 'status'} data-kit="toast" data-variant={tone === 'error' ? 'error' : t.undo ? 'undo' : 'info'} data-closing={t.leaving || undefined}
       onMouseEnter={() => onHold(t.id, true)} onMouseLeave={() => onHold(t.id, false)} onFocus={() => onHold(t.id, true)} onBlur={() => onHold(t.id, false)}
       onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onDismiss(t.id); } }}
-      className={cn('pointer-events-auto flex animate-toast-in rounded-lg border border-border bg-popover shadow-menu data-[closing]:pointer-events-none data-[closing]:animate-toast-out', t.line ? 'items-center gap-2 px-3 py-1.5' : 'gap-2.5 p-3')}>
-      {t.line ? null : tone === 'attn'
-        ? <span aria-hidden data-toast-mark="attn" className="mt-0.5 inline-flex size-icon shrink-0 items-center justify-center"><StatusGlyph kind="approval" label="Needs you" /></span>
-        : <Icon aria-hidden data-toast-mark={tone} className={cn('mt-0.5 size-icon shrink-0', TINT[tone])} />}
+      className={cn('pointer-events-auto flex animate-toast-in rounded-lg border border-border bg-card shadow-menu data-[closing]:pointer-events-none data-[closing]:animate-toast-out', t.line ? 'items-center gap-2 px-3 py-1.5' : 'gap-2.5 p-3')}>
+      {/* An icon only on a danger (error) toast. The lead word still names every other tone. */}
+      {!t.line && tone === 'error' ? <CircleAlert aria-hidden data-toast-mark="error" className="mt-0.5 size-icon shrink-0 text-danger-text" /> : null}
       <div className={cn('min-w-0 flex-1', t.line && 'truncate')}>
         <p className={cn('text-sm', t.line && 'truncate')}><span className="sr-only">{LEAD[tone]}</span>{t.title}</p>
         {t.description ? <p className="text-xs text-muted-foreground">{t.description}</p> : null}

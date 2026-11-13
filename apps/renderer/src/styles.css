@@ -711,6 +711,14 @@ button[data-picker] .lucide-chevron-down {
 .bg-sidebar-row-active { box-shadow: none; border-radius: var(--idx-radius-md); }
 nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 [data-settings-layout] { padding-top: 1.5rem; }
+/* A settings hint stays in the tree and paints only while its row is hovered or focused. An error line has no data-help-rest, so it stays. */
+[data-settings-row]:not(:hover):not(:focus-within) [data-help-rest] {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
 /* ticket 1161 / ticket 1173: everything small in the transcript (steps, cards, notices, times) reads as meta, so the transcript keeps its quiet steps. The one other
    override this block used to hold (the bubble forced to 16) is gone: the user bubble and the answer are both `read` (text-read, prose-idx). */
 [role='log'] :is(.text-sm, .text-2xs, .text-3xs) { font-size: var(--idx-text-meta); line-height: var(--idx-leading-meta); }
