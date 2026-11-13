@@ -71,7 +71,7 @@ const T = (C, expr) => C.eval(`(() => { const s = window.__idxTest; ${expr} })()
 const tags = (C) => C.eval(`Object.fromEntries([...document.querySelectorAll('[data-sidebar-section=this-project] [data-chat-row]')].map((r) => [r.dataset.chatRow, r.querySelector('[data-turn-tag]')?.dataset.turnTag ?? null]))`);
 const rowText = (C, sid) => C.eval(`document.querySelector('[data-chat-row="${sid}"]')?.innerText ?? ''`);
 const clickRow = (C, sid) => C.eval(`document.querySelector('[data-chat-row="${sid}"] > button')?.click()`);
-const choice = (C, c) => C.eval(`document.querySelector('[data-turn-choice="${c}"]')?.click()`);
+const choice = (C, c) => C.eval(`document.querySelector('[data-testid="turn-choice-${c}"]')?.click()`);
 const contextMenu = (C, sid) => C.eval(`(() => { const b = document.querySelector('[data-chat-row="${sid}"] > button'); b?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); return !!b; })()`);
 const menuItems = (C) => C.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].map((e) => e.innerText.trim().split('\\n')[0])`);
 const clickItem = (C, re) => C.eval(`(() => { const e = [...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => new RegExp(${JSON.stringify(re)}).test(x.innerText.trim())); e?.click(); return !!e; })()`);
