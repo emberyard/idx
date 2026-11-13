@@ -97,15 +97,27 @@ export function assertQrFresh(qr: PairingQr, now: number): void {
 
 /**
  * One outstanding QR. A second accept of the same secret fails. A different secret replaces it
- * (the spec: a new QR cancels the old one).
+ * and the replaced secret stays dead (the spec: a new QR cancels the old one).
  */
+/** How many cancelled QR secrets one slot remembers. Past this, accept fails closed. */
+const MAX_DEAD_QR = 32;
+
 export function createQrSlot(): { accept(url: string, now: number): PairingQr } {
   let current: Uint8Array | null = null;
+  const dead: Uint8Array[] = [];
   return {
     accept(url: string, now: number): PairingQr {
       const qr = decodePairingQr(url);
       assertQrFresh(qr, now);
       if (current && equalBytes(current, qr.secret)) fail('reused');
+      // A newer QR cancels the one it replaces. That secret must not become acceptable again.
+      let reused = false;
+      for (const prev of dead) if (equalBytes(prev, qr.secret)) reused = true;
+      if (reused) fail('reused');
+      if (current) {
+        if (dead.length >= MAX_DEAD_QR) fail('busy');
+        dead.push(current.slice());
+      }
       current = qr.secret.slice();
       return qr;
     },

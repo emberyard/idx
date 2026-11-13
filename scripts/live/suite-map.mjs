@@ -37,7 +37,7 @@ export function releaseSmokeFirst(suites, known) {
 export const RELEASE_POST_PUBLISH = ['display', 'colour', 'calm', 'consistency'];
 
 /** live:* scripts that are not suites (they run the selection, or run another suite faster: display4 is display in 4 shards). */
-export const META = ['affected', 'display4'];
+export const META = ['affected', 'display4', 'batch'];
 
 /** IDX-536: suites that --run starts through a faster runner with the same checks: display = display4 (4 shards inside one lock, about 6.5 min instead of 24). */
 export const RUN_AS = { display: 'display4' };
