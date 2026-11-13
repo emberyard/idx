@@ -4,7 +4,7 @@ import { Button, Chip, Field, Input, Notice } from '../kit';
 import { Header } from '../parts/ui';
 import { COPY } from './constants';
 import { b64url } from './codec';
-import { createDeviceKey, noisePublicB64, toStored } from './keys';
+import { createDeviceKey, toStored } from './keys';
 import { saveRecord } from './idb';
 import { guestExpiry } from './powers';
 import { RelaySession, type RelaySocket } from './session';
@@ -25,13 +25,14 @@ export function LinkScreen({ connect, now = () => Date.now() }: { connect?: (url
     setLine(null);
     try {
       const key = await createDeviceKey();
+      const noise = { publicKey: key.publicRaw, staticDh: key.staticDh };
       const session = new RelaySession({
         connect: connect ?? browserConnect,
         now,
-        noise: key.noise,
+        noise,
       });
       const at = now();
-      const done = await session.pair({ qrUrl: qr.trim(), kind, name, noise: key.noise, now: at });
+      const done = await session.pair({ qrUrl: qr.trim(), kind, name, noise, now: at });
       const expiresAt = kind === 'guest' ? guestExpiry(at) : undefined;
       await saveRecord({
         stored: toStored(key),
@@ -40,7 +41,6 @@ export function LinkScreen({ connect, now = () => Date.now() }: { connect?: (url
         macId: session.macId,
         relayUrl: relayBaseOf(qr.trim()),
         deviceId: done.deviceId,
-        relayToken: done.relayToken,
         ...(expiresAt !== undefined ? { expiresAt } : {}),
       });
       setLine(kind === 'guest' ? COPY.guestWrite : COPY.keyHint);

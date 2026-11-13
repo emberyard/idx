@@ -1,5 +1,5 @@
 import { PHONE_REMOTE, type PhoneMode } from '@idx/protocol/config';
-import { GUEST_METHODS, GUEST_TTL_MS, PASSKEY_FRESH_MS, COPY } from './constants.ts';
+import { GUEST_TTL_MS, PASSKEY_FRESH_MS, COPY } from './constants.ts';
 
 export type LinkKind = 'browser' | 'guest';
 export type RiskName = 'low' | 'medium' | 'high' | 'held';
@@ -47,6 +47,10 @@ export function riskOf(permissionId: string): RiskName | null {
   return risks.get(permissionId) ?? null;
 }
 
+/**
+ * The page's own 12-hour mark, for the look-only notice only.
+ * Guest expiry is enforced on the host (pull request 963), on the Mac clock, not by this value.
+ */
 export function guestExpiry(pairedAt: number): number {
   return pairedAt + GUEST_TTL_MS;
 }
@@ -66,6 +70,10 @@ export function modesOffered(): readonly PhoneMode[] {
   return PHONE_REMOTE.modes.filter((m) => m !== 'bypass');
 }
 
+/**
+ * Whether the page shows a composer or an Allow.
+ * A guest's reduced powers and expiry are enforced on the host (pull request 963), not here.
+ */
 export function offersWrites(p: ClientPowers = current, now = Date.now()): boolean {
   if (p.channel !== 'relay') return true;
   if (p.kind === 'guest') return false;
@@ -90,13 +98,14 @@ export interface Outgoing {
 
 /**
  * Returns the params to encrypt, or a refusal. A refusal means nothing is written to the socket.
- * A browser Allow for low or medium risk still needs a passkey in the last 15 minutes.
- * Unknown risk is treated as high and refused (the host does the same).
+ * High-risk Allow, Always allow, and Bypass are not sent from a relay browser.
+ * A low or medium Allow is not sent without a fresh passkey. The sheet that would set one
+ * stays behind `phone.browser-passkey`, which is off: pull request 963 never records a passkey.
+ * Guest expiry and reduced powers are enforced on the host (pull request 963), not by this client.
+ * The screen shows the host's refusal text. Unknown risk is treated as high and refused.
  */
 export function reviewOutgoing(p: ClientPowers, method: string, params: Record<string, unknown>, now: number): { ok: true; params: Record<string, unknown> } | { ok: false; message: string } {
   if (p.channel !== 'relay') return { ok: true, params };
-  if (p.expiresAt !== undefined && !guestFresh(p.expiresAt, now)) return { ok: false, message: COPY.guestExpired };
-  if (p.kind === 'guest' && !(GUEST_METHODS as readonly string[]).includes(method)) return { ok: false, message: COPY.guestWrite };
   if (method === 'session.setMode' || method === 'session.create') {
     if (params.permissionMode === 'bypass' || params.mode === 'bypass') return { ok: false, message: COPY.browserStepUp };
   }

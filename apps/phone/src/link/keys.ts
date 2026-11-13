@@ -1,19 +1,20 @@
-import { generateX25519, type KeyPair } from '@idx/link';
+import { webCryptoStaticDh, type StaticDh } from '@idx/link';
 import { b64url } from './codec.ts';
 
 const ALG: AlgorithmIdentifier = { name: 'X25519' };
 
 /**
- * The key that stays in IndexedDB. Created with `extractable: false`, so `exportKey` on the private key rejects.
- * `@idx/link` still needs the 32-byte secret to run Noise, and WebCrypto will not return it. That secret is
- * `memory.noise`, held for this page only and never written to IndexedDB. A reload pairs again.
+ * The key that stays in IndexedDB. `extractable: false`, so `exportKey` on the private key rejects.
+ * Noise DH calls `crypto.subtle.deriveBits` on this key. The 32-byte scalar is never a JavaScript value.
+ * The relay token is not stored. A reload pairs again.
  */
 export interface DeviceKey {
   /** Non-extractable X25519 private key. */
   privateKey: CryptoKey;
+  /** Noise static public key. This is the same key WebCrypto holds. */
   publicRaw: Uint8Array;
-  /** In-memory Noise identity. Not persisted. */
-  noise: KeyPair;
+  /** DH for `privateKey`. Does not expose the scalar. */
+  staticDh: StaticDh;
 }
 
 export async function createDeviceKey(subtle: SubtleCrypto = crypto.subtle): Promise<DeviceKey> {
@@ -21,11 +22,10 @@ export async function createDeviceKey(subtle: SubtleCrypto = crypto.subtle): Pro
   if (pair.privateKey.extractable !== false) throw new Error('device key must be extractable: false');
   const publicRaw = new Uint8Array(await subtle.exportKey('raw', pair.publicKey));
   if (publicRaw.length !== 32) throw new Error('public key');
-  const noise = generateX25519();
-  return { privateKey: pair.privateKey, publicRaw, noise };
+  return { privateKey: pair.privateKey, publicRaw, staticDh: webCryptoStaticDh(pair.privateKey, subtle) };
 }
 
-/** What IndexedDB is allowed to hold. No Noise secret. */
+/** What IndexedDB is allowed to hold. No Noise secret and no relay token. */
 export interface StoredKey {
   privateKey: CryptoKey;
   publicRaw: Uint8Array;
@@ -36,5 +36,5 @@ export function toStored(key: DeviceKey): StoredKey {
 }
 
 export function noisePublicB64(key: DeviceKey): string {
-  return b64url(key.noise.publicKey);
+  return b64url(key.publicRaw);
 }

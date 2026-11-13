@@ -38,8 +38,9 @@ export const CONTROL_SKEW_MS = 60_000;
 
 /**
  * A device socket with no `Authorization` header stays unauthenticated until a
- * first-message `{type:'auth'}` frame. It does not count toward the device cap.
- * After this it is closed. Flood limits apply from the first byte.
+ * first-message `{type:'auth'}` frame. It counts toward the device-socket cap.
+ * The deadline is `openedAt + DEVICE_AUTH_MS`. A Durable Object alarm enforces it
+ * after hibernation, when the in-memory timer is gone. Flood limits apply from the first byte.
  */
 export const DEVICE_AUTH_MS = 5_000;
 

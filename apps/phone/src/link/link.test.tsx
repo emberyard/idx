@@ -7,9 +7,10 @@ import { ConnContext } from '../app';
 import type { Connection } from '../connection';
 import { PermissionCard } from '../parts/PermissionCard';
 import { NO_SAFETY, usePhone } from '../store';
-import { GUEST_TTL_MS } from './constants';
-import { browserConnect, publicPairError } from './LinkScreen';
-import { createDeviceKey, toStored } from './keys';
+import { b64url } from './codec';
+import { COPY, GUEST_TTL_MS } from './constants';
+import { browserConnect, LinkScreen, publicPairError } from './LinkScreen';
+import { createDeviceKey, noisePublicB64, toStored } from './keys';
 import { saveRecord, loadRecord, clearRecord } from './idb';
 import { guestExpiry, guestFresh, noteRisk, resetPowers, reviewOutgoing, setPowers } from './powers';
 import { assertPasskey, registerPasskey } from './passkey';
@@ -78,7 +79,29 @@ describe('device key', () => {
     await saveRecord({ stored, kind: 'guest', name: 'Browser', macId: 'a'.repeat(32), relayUrl: 'wss://relay.example', expiresAt: guestExpiry(NOW) });
     const loaded = await loadRecord();
     expect(loaded?.stored.privateKey.extractable).toBe(false);
-    expect(JSON.stringify(loaded)).not.toContain(Buffer.from(key.noise.secretKey).toString('base64'));
+    expect(loaded?.stored).not.toHaveProperty('noise');
+    expect(loaded?.stored).not.toHaveProperty('staticDh');
+    expect(loaded?.stored).not.toHaveProperty('secretKey');
+    expect(Object.keys(loaded?.stored ?? {}).sort()).toEqual(['privateKey', 'publicRaw']);
+    await clearRecord();
+  });
+
+  it('does not persist the relay token in IndexedDB', async () => {
+    installIdb();
+    await clearRecord();
+    const key = await createDeviceKey();
+    const token = 'relay-token-should-not-stick';
+    await saveRecord({
+      stored: toStored(key),
+      kind: 'browser',
+      name: 'Browser',
+      macId: 'a'.repeat(32),
+      relayUrl: 'wss://relay.example',
+      relayToken: token,
+    } as Parameters<typeof saveRecord>[0]);
+    const loaded = await loadRecord();
+    expect(loaded).not.toHaveProperty('relayToken');
+    expect(JSON.stringify(loaded)).not.toContain(token);
     await clearRecord();
   });
 });
@@ -91,14 +114,12 @@ describe('guest expiry', () => {
     expect(guestFresh(guestExpiry(NOW), NOW + GUEST_TTL_MS)).toBe(false);
   });
 
-  it('refuses every call at expiry and does not write a frame', async () => {
+  it('does not refuse on the client clock; guest expiry is enforced on the host (pull request 963)', async () => {
     const noise = generateX25519();
     const session = new RelaySession({ connect: () => { throw new Error('no'); }, now: () => NOW + GUEST_TTL_MS, noise });
     session.kind = 'guest';
     session.expiresAt = guestExpiry(NOW);
-    const before = session.sent.length;
-    await expect(session.call('session.list', {})).rejects.toThrow(/expired/);
-    expect(session.sent.length).toBe(before);
+    await expect(session.call('session.list', {})).rejects.toThrow(/offline/);
   });
 });
 
@@ -118,10 +139,11 @@ describe('reduced powers', () => {
     expect(reviewOutgoing(browser, 'session.answerPermission', { id: 's', permissionId: 'low', decision: 'allow' }, NOW + 15 * 60 * 1000 + 1).ok).toBe(false);
     const ok = reviewOutgoing(browser, 'session.answerPermission', { id: 's', permissionId: 'low', decision: 'allow' }, NOW);
     expect(ok.ok).toBe(true);
+    // Guest expiry and reduced powers are enforced on the host (pull request 963), not by this client.
     const guest = { channel: 'relay' as const, kind: 'guest' as const, expiresAt: NOW + 1000 };
-    expect(reviewOutgoing(guest, 'session.send', { id: 's' }, NOW).ok).toBe(false);
-    expect(reviewOutgoing(guest, 'session.answerPermission', { decision: 'deny' }, NOW).ok).toBe(false);
-    expect(reviewOutgoing(guest, 'session.list', {}, NOW).ok).toBe(true);
+    expect(reviewOutgoing(guest, 'session.send', { id: 's' }, NOW).ok).toBe(true);
+    expect(reviewOutgoing(guest, 'session.answerPermission', { decision: 'deny' }, NOW).ok).toBe(true);
+    expect(reviewOutgoing({ ...guest, expiresAt: NOW - 1 }, 'session.list', {}, NOW).ok).toBe(true);
   });
 
   it('hides the high-risk buttons on a relay browser', () => {
@@ -140,6 +162,21 @@ describe('reduced powers', () => {
     expect(screen.getByTestId('deny')).toBeTruthy();
   });
 
+  it('does not ask for a passkey the host cannot verify, and shows one muted line instead', async () => {
+    setPowers({ channel: 'relay', kind: 'browser' });
+    usePhone.setState({ conn: 'online', safety: NO_SAFETY });
+    const sent: unknown[] = [];
+    const conn = { call: async (_method: string, params: unknown) => { sent.push(params); return {}; } } as unknown as Connection;
+    const p = { id: 'low1', sessionId: 's1', tool: 'Bash', title: 'List the folder', description: 'ls', ts: 1, input: { command: 'ls' }, risk: { level: 'safe', reason: 'reads names' } } as unknown as Permission;
+    render(<ConnContext.Provider value={conn}><PermissionCard sessionId="s1" p={p} /></ConnContext.Provider>);
+    expect(screen.queryByTestId('passkey-step')).toBeNull();
+    expect(screen.getByTestId('relay-passkey-off').textContent).toBe('Allow this on your Mac or with Face ID on your iPhone');
+    await userEvent.click(screen.getByTestId('allow'));
+    expect(screen.queryByTestId('passkey-step')).toBeNull();
+    expect(screen.queryByTestId('passkey-confirm')).toBeNull();
+    expect(sent).toEqual([]);
+  });
+
   it('Deny on a high-risk relay card sends deny, and Allow is absent', async () => {
     setPowers({ channel: 'relay', kind: 'browser', passkeyAt: NOW });
     usePhone.setState({ conn: 'online', safety: NO_SAFETY });
@@ -155,6 +192,24 @@ describe('reduced powers', () => {
 });
 
 describe('relay session against a fake host', () => {
+  it('pairs IKpsk2 with a non-extractable WebCrypto key against a byte Mac', async () => {
+    const mac = generateX25519();
+    const key = await createDeviceKey();
+    await expect(crypto.subtle.exportKey('pkcs8', key.privateKey)).rejects.toBeTruthy();
+    expect(key.publicRaw.length).toBe(32);
+    const now = NOW;
+    const { url, qr } = createPairingQr({ relayHost: '127.0.0.1:9', macStaticPub: mac.publicKey, now });
+    const fake = fakeHostSocket({ macStatic: mac, psk: derivePsk(qr.secret.slice()), pattern: 'IKpsk2', now, onPair: () => ({ deviceId: 'dev-web', relayToken: 't'.repeat(43) }) });
+    const noise = { publicKey: key.publicRaw, staticDh: key.staticDh };
+    const session = new RelaySession({ connect: () => fake.socket, now: () => now, noise });
+    const paired = await session.pair({ qrUrl: url, kind: 'browser', name: 'Browser', noise, now });
+    expect(paired.deviceId).toBe('dev-web');
+    expect(paired.relayToken).toBe('t'.repeat(43));
+    expect(noisePublicB64(key)).toBe(b64url(key.publicRaw));
+    expect(noise).not.toHaveProperty('secretKey');
+    expect(Object.keys(toStored(key)).sort()).toEqual(['privateKey', 'publicRaw']);
+  });
+
   it('pairs with IKpsk2, then refuses a high-risk answer on the wire', async () => {
     const mac = generateX25519();
     const phone = generateX25519();
@@ -199,6 +254,28 @@ describe('relay session against a fake host', () => {
     expect(session.relayToken).toBe('');
   });
 
+  it('guest expiry and reduced powers are enforced on the host (pull request 963), not by this client, and the client shows the host refusal reason', async () => {
+    const mac = generateX25519();
+    const phone = generateX25519();
+    const hostReason = 'The Mac ended this guest link.';
+    const { url, qr } = createPairingQr({ relayHost: '127.0.0.1:9', macStaticPub: mac.publicKey, now: NOW });
+    const fake = fakeHostSocket({
+      macStatic: mac,
+      psk: derivePsk(qr.secret.slice()),
+      pattern: 'IKpsk2',
+      now: NOW,
+      onPair: () => ({ deviceId: 'dev-1', relayToken: 't'.repeat(43) }),
+      answer: () => new Error(hostReason),
+    });
+    const session = new RelaySession({ connect: () => fake.socket, now: () => NOW, noise: phone });
+    await session.pair({ qrUrl: url, kind: 'guest', name: 'Guest', noise: phone, now: NOW });
+    await expect(session.call('session.send', { id: 's', input: { text: 'hello' } })).rejects.toThrow(hostReason);
+    session.expiresAt = NOW - 1;
+    await expect(session.call('session.list', {})).rejects.toThrow(hostReason);
+    expect(hostReason).not.toBe(COPY.guestExpired);
+    expect(hostReason).not.toBe(COPY.guestWrite);
+  });
+
   it('a tampered transport frame closes the session', async () => {
     const mac = generateX25519();
     const phone = generateX25519();
@@ -208,6 +285,14 @@ describe('relay session against a fake host', () => {
     await session.pair({ qrUrl: url, kind: 'browser', name: 'Browser', noise: phone, now: NOW });
     session.receive(JSON.stringify({ type: 'frame', body: `t.${'A'.repeat(40)}` }));
     expect(session.closed).toBe(true);
+  });
+});
+
+describe('pairing screen', () => {
+  it('tells a browser to pair again after a reload', async () => {
+    render(<LinkScreen now={() => NOW} connect={() => { throw new Error('no'); }} />);
+    await userEvent.click(screen.getByTestId('link-kind-browser'));
+    expect(screen.getByTestId('link-key-hint').textContent).toMatch(/Pair again after a reload/);
   });
 });
 

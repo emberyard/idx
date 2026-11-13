@@ -12,6 +12,7 @@ import { requestDetail } from '../steps';
 import { Button, CardHead, Input, LinkButton, Notice, RiskChip, Sheet, SheetActions, SheetSub, Toast } from '../kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import { COPY } from '../link/constants';
+import { usePasskeyLab } from '../link/gate';
 import { assertPasskey, registerPasskey } from '../link/passkey';
 import { notePasskey, noteRisk, offersWrites, passkeyFresh, powers, subscribePowers } from '../link/powers';
 
@@ -227,7 +228,8 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview }: { p: P
   const [error, setError] = useState<string | null>(null);
   const [sheet, setSheet] = useState<{ kind: 'medium' | 'high'; decision: PermissionDecision } | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const [passkeyOpen, setPasskeyOpen] = useState(() => new URLSearchParams(window.location.search).get('preview') === 'passkey');
+  const [passkeyOpen, setPasskeyOpen] = useState(false);
+  const passkeyLab = usePasskeyLab((s) => s.on);
   const holdNote = useRef<ReturnType<typeof setTimeout> | null>(null);
   const version = useAllowVersion();
   void version;
@@ -260,6 +262,8 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview }: { p: P
   const request = (decision: PermissionDecision) => {
     setError(null);
     if (relay && (high || decision === 'always')) return;
+    // The passkey sheet stays behind the lab, which is off until the host can record one.
+    if (relay && decision === 'allow' && !passkeyLab) return;
     if (relay && decision === 'allow' && !passkeyFresh(link, Date.now())) { setPasskeyOpen(true); return; }
     if (high) { if (variant === 'inbox') onReview?.(); else setSheet({ kind: 'high', decision: 'allow' }); return; }
     // Medium stays two presses (MEDIUM_APPROVAL.oneTap is false). Low arms the shared store.
@@ -301,6 +305,7 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview }: { p: P
       {error ? <p className="error-text" role="alert">{error}</p> : null}
       {lookOnly ? <Notice data-testid="relay-look-only">{COPY.guestWrite}</Notice> : null}
       {!lookOnly && relay && high ? <Notice data-testid="relay-no-high">{COPY.browserStepUp}</Notice> : null}
+      {!lookOnly && relay && !high && !passkeyLab ? <Notice data-testid="relay-passkey-off">{COPY.browserStepUp}</Notice> : null}
       {armed ? (hosted ? null : <PendingAllowToasts only={p.id} />) : lookOnly ? null : (
         <div className={`actions${variant === 'inbox' ? ' actions-row' : ''}`}>
           <Button data-testid={APPROVAL_TEST_IDS.deny} disabled={busy || !online}

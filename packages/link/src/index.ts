@@ -15,7 +15,8 @@ export {
   type KeyPair,
   type RandomBytes,
 } from './keys.ts';
-export { LINK_PROLOGUE, startHandshake, type Handshake, type HandshakeOptions, type PatternName } from './noise.ts';
+export { LINK_PROLOGUE, startHandshake, type Handshake, type HandshakeOptions, type PatternName, type StaticDh } from './noise.ts';
+export { webCryptoStaticDh } from './webcrypto.ts';
 export {
   MAX_TRANSPORT_PLAINTEXT,
   REKEY_EVERY_MESSAGES,

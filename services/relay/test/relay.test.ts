@@ -368,6 +368,81 @@ describe('Mac and phone', () => {
     expect(status.online).toBe(true);
   });
 
+  it('caps unauthenticated device sockets at the same 10 as authenticated ones', async () => {
+    const id = macId(24);
+    const ip = '203.0.113.24';
+    const sockets: WebSocket[] = [];
+    for (let i = 0; i < MAX_DEVICE_SOCKETS; i++) {
+      const opened = await open(upgrade('dev', id, ip));
+      expect(opened.status).toBe(101);
+      if (opened.ws) sockets.push(opened.ws);
+    }
+    const extra = await open(upgrade('dev', id, ip));
+    expect(extra.status).toBe(429);
+    expect(extra.text).toBe('too many devices');
+    for (const s of sockets) s.close();
+  });
+
+  it('closes a late auth from openedAt even when the timer did not fire', async () => {
+    const id = macId(25);
+    const ip = '203.0.113.25';
+    const mac = await authedMac(id, ip);
+    const token = 'relay-token-late-auth-0001';
+    await allowDevice(mac.ws, mac.priv, id, 'late-1', token);
+    const pending = await open(upgrade('dev', id, ip));
+    expect(pending.status).toBe(101);
+    if (!pending.ws) throw new Error('no socket');
+    const stub = env.MAC_ROOM.get(env.MAC_ROOM.idFromName(id));
+    await runInDurableObject(stub, async (_instance: MacRoom, state) => {
+      const ws = state.getWebSockets('dev').find((s) => {
+        const att = s.deserializeAttachment() as { authed?: boolean; openedAt?: number; role?: string } | null;
+        return att?.role === 'dev' && att.authed === false && (att.openedAt ?? 0) > 0;
+      });
+      if (!ws) throw new Error('no pending');
+      const att = ws.deserializeAttachment() as Record<string, unknown>;
+      ws.serializeAttachment({ ...att, openedAt: Date.now() - DEVICE_AUTH_MS });
+    });
+    pending.ws.send(JSON.stringify({ type: 'auth', token, nonce: b64e(crypto.getRandomValues(new Uint8Array(16))) }));
+    expect(JSON.parse((await once(pending.ws)).data ?? '')).toMatchObject({ reason: 'auth-timeout' });
+  });
+
+  it('alarm closes a pending socket whose openedAt is past the deadline', async () => {
+    const id = macId(26);
+    const pending = await open(upgrade('dev', id, '203.0.113.26'));
+    expect(pending.status).toBe(101);
+    if (!pending.ws) throw new Error('no socket');
+    const stub = env.MAC_ROOM.get(env.MAC_ROOM.idFromName(id));
+    // Listen before alarm(). fail() sends and closes inside the Durable Object call.
+    const closed = once(pending.ws);
+    await runInDurableObject(stub, async (instance: MacRoom, state) => {
+      const alarmAt = await state.storage.getAlarm();
+      if (alarmAt === null || alarmAt > Date.now() + DEVICE_AUTH_MS + 1_000) throw new Error(`alarm ${alarmAt}`);
+      const ws = state.getWebSockets('dev')[0];
+      if (!ws) throw new Error('no pending');
+      const att = ws.deserializeAttachment() as Record<string, unknown>;
+      ws.serializeAttachment({ ...att, openedAt: Date.now() - DEVICE_AUTH_MS });
+      await instance.alarm();
+    });
+    expect(JSON.parse((await closed).data ?? '')).toMatchObject({ reason: 'auth-timeout' });
+  });
+
+  it('a bad token does not spend the nonce', async () => {
+    const id = macId(27);
+    const ip = '203.0.113.27';
+    const mac = await authedMac(id, ip);
+    const token = 'relay-token-nonce-order-01';
+    await allowDevice(mac.ws, mac.priv, id, 'nonce-1', token);
+    const nonce = b64e(crypto.getRandomValues(new Uint8Array(16)));
+    const bad = await open(upgrade('dev', id, ip));
+    if (!bad.ws) throw new Error('no bad socket');
+    bad.ws.send(JSON.stringify({ type: 'auth', token: 'not-a-real-relay-token', nonce }));
+    expect(JSON.parse((await once(bad.ws)).data ?? '')).toMatchObject({ reason: 'unknown-token' });
+    const good = await open(upgrade('dev', id, ip));
+    if (!good.ws) throw new Error('no good socket');
+    good.ws.send(JSON.stringify({ type: 'auth', token, nonce }));
+    expect(JSON.parse((await once(good.ws)).data ?? '').type).toBe('authed');
+  });
+
   it('rejects an oversized frame', async () => {
     const id = macId(10);
     const mac = await authedMac(id, '203.0.113.10');

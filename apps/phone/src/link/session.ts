@@ -4,13 +4,14 @@ import {
   pairingTicket,
   startHandshake,
   type KeyPair,
+  type StaticDh,
   type Transport,
 } from '@idx/link';
 import type { EventName, EventPayload, MethodName, MethodParams, MethodResult } from '@idx/protocol/schemas';
 import { b64url, b64urlAny } from './codec.ts';
-import { COPY, MAX_DEVICE_NAME } from './constants.ts';
+import { MAX_DEVICE_NAME } from './constants.ts';
 import { FrameReader } from './frames.ts';
-import { guestExpiry, guestFresh, reviewOutgoing, setPowers, type ClientPowers, type LinkKind } from './powers.ts';
+import { guestExpiry, reviewOutgoing, setPowers, type ClientPowers, type LinkKind } from './powers.ts';
 
 export interface RelaySocket {
   send(data: string): void;
@@ -18,12 +19,31 @@ export interface RelaySocket {
   addEventListener(type: 'open' | 'message' | 'close' | 'error', fn: (ev: { data?: string }) => void): void;
 }
 
+/** Browser identity: the static public key plus DH that never reveals the scalar. */
+export interface StaticIdentity {
+  publicKey: Uint8Array;
+  staticDh: StaticDh;
+}
+
+/** A byte key (tests and the Mac) or a non-extractable WebCrypto key (this browser). */
+export type NoiseIdentity = KeyPair | StaticIdentity;
+
 export interface PairInput {
   qrUrl: string;
   kind: LinkKind;
   name: string;
-  noise: KeyPair;
+  noise: NoiseIdentity;
   now: number;
+}
+
+function staticDhOf(id: NoiseIdentity): StaticDh | null {
+  return 'staticDh' in id ? id.staticDh : null;
+}
+
+/** When DH is injected, the handshake stores zeros instead of a scalar. */
+function handshakeKey(id: NoiseIdentity): KeyPair {
+  if (!staticDhOf(id)) return id as KeyPair;
+  return { publicKey: id.publicKey, secretKey: new Uint8Array(32) };
 }
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void };
@@ -49,18 +69,23 @@ export class RelaySession {
   expiresAt: number | undefined;
   passkeyAt: number | undefined;
   closed = false;
-  noise: KeyPair;
+  noise: NoiseIdentity;
+  /** Set when this browser's static key is a non-extractable CryptoKey. */
+  private staticDh: StaticDh | null;
   /** Frames this session wrote. Tests assert high-risk answers never appear here. */
   readonly sent: string[] = [];
+  /** Handshake reads are async when `staticDh` is set. Frames stay in order. */
+  private inbound: Promise<void> = Promise.resolve();
 
   constructor(
     private readonly opts: {
       connect: (url: string, token: string) => RelaySocket;
       now: () => number;
-      noise: KeyPair;
+      noise: NoiseIdentity;
     },
   ) {
     this.noise = opts.noise;
+    this.staticDh = staticDhOf(opts.noise);
   }
 
   powers(): ClientPowers {
@@ -95,7 +120,7 @@ export class RelaySession {
     if (input.now >= qr.expiresAtSec * 1000) throw new Error('expired');
     const name = input.name.trim();
     if (name.length === 0 || name.length > MAX_DEVICE_NAME) throw new Error('name');
-    this.noise = input.noise;
+    this.useIdentity(input.noise);
     this.kind = input.kind;
     this.macId = qr.macId;
     const ticket = b64url(pairingTicket(qr.secret));
@@ -107,13 +132,14 @@ export class RelaySession {
     this.hs = startHandshake({
       pattern: 'IKpsk2',
       role: 'initiator',
-      staticKey: this.noise,
+      staticKey: handshakeKey(this.noise),
       remoteStatic: qr.macStaticPub,
       psk,
       now: input.now,
+      ...(this.staticDh ? { staticDh: this.staticDh } : {}),
     });
     const pairedWait = this.waitPaired();
-    this.writeBody(`h.${b64url(this.hs.writeMessage())}`);
+    this.writeBody(`h.${b64url(await this.hs.writeMessageAsync())}`);
     const paired = await pairedWait;
     this.deviceId = paired.deviceId;
     this.relayToken = paired.relayToken;
@@ -124,7 +150,7 @@ export class RelaySession {
 
   /** Second socket, after the Mac has registered the relay token. Noise_IK, no psk. */
   async resume(args: { relayBase: string; macId: string; token: string; macStaticPub: Uint8Array; kind: LinkKind; expiresAt?: number; passkeyAt?: number }, connect = this.opts.connect): Promise<void> {
-    if (args.kind === 'guest' && args.expiresAt !== undefined && !guestFresh(args.expiresAt, this.opts.now())) throw new Error(COPY.guestExpired);
+    // Guest expiry is enforced on the host (pull request 963), on the Mac clock. This client does not refuse first.
     this.kind = args.kind;
     this.macId = args.macId;
     this.relayToken = args.token;
@@ -136,11 +162,12 @@ export class RelaySession {
     this.hs = startHandshake({
       pattern: 'IK',
       role: 'initiator',
-      staticKey: this.noise,
+      staticKey: handshakeKey(this.noise),
       remoteStatic: args.macStaticPub,
       now: this.opts.now(),
+      ...(this.staticDh ? { staticDh: this.staticDh } : {}),
     });
-    this.writeBody(`h.${b64url(this.hs.writeMessage())}`);
+    this.writeBody(`h.${b64url(await this.hs.writeMessageAsync())}`);
     await this.waitTransport();
   }
 
@@ -218,13 +245,24 @@ export class RelaySession {
       sock.addEventListener('close', () => { if (!this.authed) reject(new Error('closed')); });
       sock.addEventListener('message', (ev) => {
         if (typeof ev.data !== 'string') return;
-        try { this.receive(ev.data, resolve); } catch (e) { this.fail(e instanceof Error ? e : new Error(String(e))); }
+        this.enqueue(ev.data, resolve);
       });
     });
   }
 
+  private useIdentity(id: NoiseIdentity): void {
+    this.noise = id;
+    this.staticDh = staticDhOf(id);
+  }
+
+  private enqueue(data: string, opened?: (v: void) => void): void {
+    this.inbound = this.inbound
+      .then(() => this.receive(data, opened))
+      .catch((e) => { this.fail(e instanceof Error ? e : new Error(String(e))); });
+  }
+
   /** Relay text, including a frame the peer did not encrypt. A bad frame closes the session. */
-  receive(data: string, opened?: (v: void) => void): void {
+  async receive(data: string, opened?: (v: void) => void): Promise<void> {
     let msg: { type?: string; body?: string; deviceId?: string; relayToken?: string; macId?: string };
     try { msg = JSON.parse(data) as typeof msg; } catch { this.fail(new Error('json')); return; }
     if (msg.type === 'authed') { this.authed = true; this.deviceId = msg.deviceId ?? this.deviceId; opened?.(); return; }
@@ -236,7 +274,7 @@ export class RelaySession {
     if (kind === 'h.') {
       if (!this.hs) { this.fail(new Error('handshake')); return; }
       try {
-        const payload = this.hs.readMessage(bytes);
+        const payload = await this.hs.readMessageAsync(bytes);
         if (payload.length !== 0) throw new Error('payload');
         this.transport = this.hs.transport;
         if (this.pairingPlain) {
@@ -268,6 +306,7 @@ export class RelaySession {
       if (msg.id !== undefined && this.pending.has(msg.id)) {
         const p = this.pending.get(msg.id)!;
         this.pending.delete(msg.id);
+        // Show the host's sentence. Do not replace it with a reason this client assumed.
         if (msg.error) p.reject(new Error(msg.error.message ?? 'error'));
         else p.resolve(msg.result);
         return;
@@ -347,7 +386,10 @@ export function fakeHostSocket(opts: {
       }
       const req = JSON.parse(plain) as { id?: number; method?: string; params?: unknown };
       const result = opts.answer?.(req.method ?? '', req.params);
-      const out = JSON.stringify({ jsonrpc: '2.0', id: req.id, result });
+      // A thrown host refusal is the Mac's sentence. The client must show it unchanged.
+      const out = result instanceof Error
+        ? JSON.stringify({ jsonrpc: '2.0', id: req.id, error: { message: result.message } })
+        : JSON.stringify({ jsonrpc: '2.0', id: req.id, result });
       const frame = transport.encrypt(new TextEncoder().encode(out), opts.now);
       const packet = JSON.stringify({ type: 'frame', from: 'mac', body: `t.${b64url(frame)}` });
       macSent.push(packet);

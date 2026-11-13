@@ -11,8 +11,7 @@ export interface LinkRecord {
   macId: string;
   relayUrl: string;
   deviceId?: string;
-  relayToken?: string;
-  /** Absolute guest expiry, ms. Browsers omit it. */
+  /** Absolute guest expiry, ms. The host's clock is the one that counts. Browsers omit it. */
   expiresAt?: number;
   passkeyId?: string;
   passkeyAt?: number;
@@ -30,10 +29,13 @@ function openDb(): Promise<IDBDatabase> {
 }
 
 export async function saveRecord(record: LinkRecord): Promise<void> {
+  // The relay bearer is memory-only. A reload pairs again. IndexedDB must not keep a copy a page script can read.
+  const clean = { ...record } as LinkRecord & { relayToken?: string };
+  delete clean.relayToken;
   const db = await openDb();
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(STORE, 'readwrite');
-    tx.objectStore(STORE).put(record, KEY);
+    tx.objectStore(STORE).put(clean, KEY);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error ?? new Error('idb'));
   });

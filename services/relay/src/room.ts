@@ -142,27 +142,78 @@ export class MacRoom extends DurableObject<RelayEnv> {
     const header = request.headers.get('Authorization') ?? '';
     const bearer = header.startsWith('Bearer ') ? header.slice('Bearer '.length) : '';
     // A browser cannot set Authorization on a WebSocket. It connects, then sends
-    // one auth frame. Until that frame the socket is unauthenticated and does not
-    // count toward the device cap. Flood limits still apply to every message.
-    if (bearer.length === 0) return this.openPendingDevice();
+    // one auth frame. The socket counts toward the device cap while it waits.
+    // Flood limits still apply to every message.
+    if (bearer.length === 0) return await this.openPendingDevice();
     const accepted = await this.acceptDevice(macId, bearer);
     return accepted ?? new Response('unauthorized', { status: 401 });
   }
 
-  private openPendingDevice(): Response {
+  private async openPendingDevice(): Promise<Response> {
+    if (this.deviceSocketCount() >= MAX_DEVICE_SOCKETS) {
+      this.note({ event: 'refuse', status: 429, reason: 'device-sockets', role: 'dev' });
+      return new Response('too many devices', { status: 429 });
+    }
     const pair = new WebSocketPair();
     const client = pair[0];
     const server = pair[1];
     this.ctx.acceptWebSocket(server, ['dev']);
-    putAtt(server, { role: 'dev', authed: false, deviceId: '', nonceB64: '', windowStart: 0, frames: 0, openedAt: Date.now() });
+    const openedAt = Date.now();
+    putAtt(server, { role: 'dev', authed: false, deviceId: '', nonceB64: '', windowStart: 0, frames: 0, openedAt });
     const timer = setTimeout(() => {
       this.authTimers.delete(server);
       const att = attOf(server);
       if (att && !att.authed) this.fail(server, 401, 'auth-timeout');
+      void this.rescheduleAuthAlarm();
     }, DEVICE_AUTH_MS);
     this.authTimers.set(server, timer);
+    // Hibernation drops the timer. The alarm is the deadline that survives it.
+    await this.armAuthAlarm(openedAt + DEVICE_AUTH_MS);
     this.note({ event: 'challenge', role: 'dev', sockets: this.authedDeviceCount() });
     return new Response(null, { status: 101, webSocket: client });
+  }
+
+  /** Authenticated and still-pending device sockets. Pending ones count. */
+  private deviceSocketCount(): number {
+    return this.ctx.getWebSockets('dev').length;
+  }
+
+  private async armAuthAlarm(due: number): Promise<void> {
+    const existing = await this.ctx.storage.getAlarm();
+    if (existing === null || due < existing) await this.ctx.storage.setAlarm(due);
+  }
+
+  /** Next pending deadline, or clear the alarm when none remain. */
+  private async rescheduleAuthAlarm(): Promise<void> {
+    const now = Date.now();
+    let next: number | null = null;
+    for (const ws of this.ctx.getWebSockets('dev')) {
+      const att = attOf(ws);
+      if (!att || att.authed || att.openedAt === 0) continue;
+      if (now - att.openedAt >= DEVICE_AUTH_MS) continue;
+      const due = att.openedAt + DEVICE_AUTH_MS;
+      if (next === null || due < next) next = due;
+    }
+    if (next === null) {
+      if (await this.ctx.storage.getAlarm() !== null) await this.ctx.storage.deleteAlarm();
+      return;
+    }
+    await this.ctx.storage.setAlarm(next);
+  }
+
+  /** Wakes after hibernation and closes device sockets whose auth deadline has passed. */
+  async alarm(): Promise<void> {
+    const now = Date.now();
+    for (const ws of this.ctx.getWebSockets('dev')) {
+      const att = attOf(ws);
+      if (!att || att.authed || att.openedAt === 0) continue;
+      if (now - att.openedAt < DEVICE_AUTH_MS) continue;
+      const pending = this.authTimers.get(ws);
+      if (pending) clearTimeout(pending);
+      this.authTimers.delete(ws);
+      this.fail(ws, 401, 'auth-timeout');
+    }
+    await this.rescheduleAuthAlarm();
   }
 
   private async acceptDevice(macId: string, token: string, ws?: WebSocket): Promise<Response | null> {
@@ -178,6 +229,10 @@ export class MacRoom extends DurableObject<RelayEnv> {
       else this.note({ event: 'refuse', status: 401, reason: 'unknown-token', role: 'dev' });
       return ws ? null : new Response('unauthorized', { status: 401 });
     }
+    if (!ws && this.deviceSocketCount() >= MAX_DEVICE_SOCKETS) {
+      this.note({ event: 'refuse', status: 429, reason: 'device-sockets', role: 'dev' });
+      return new Response('too many devices', { status: 429 });
+    }
     if (this.authedDeviceCount() >= MAX_DEVICE_SOCKETS) {
       if (ws) this.fail(ws, 429, 'device-sockets');
       else this.note({ event: 'refuse', status: 429, reason: 'device-sockets', role: 'dev' });
@@ -187,6 +242,7 @@ export class MacRoom extends DurableObject<RelayEnv> {
       const pending = this.authTimers.get(ws);
       if (pending) clearTimeout(pending);
       this.authTimers.delete(ws);
+      void this.rescheduleAuthAlarm();
       const prev = attOf(ws);
       putAtt(ws, { role: 'dev', authed: true, deviceId, nonceB64: '', windowStart: prev?.windowStart ?? 0, frames: prev?.frames ?? 0, openedAt: 0 });
       ws.send(JSON.stringify({ type: 'authed', deviceId, macId }));
@@ -212,15 +268,25 @@ export class MacRoom extends DurableObject<RelayEnv> {
       this.fail(ws, 401, 'auth-shape');
       return;
     }
-    // The nonce is single use. Replaying the same auth frame closes the socket.
-    // The token itself is not written to the log.
-    if (!await this.takeNonce(msg.nonce)) {
-      this.fail(ws, 401, 'auth-replay');
+    // Deadline is openedAt, not the in-memory timer. A hibernated isolate still refuses a late frame.
+    const openedAt = attOf(ws)?.openedAt ?? 0;
+    if (openedAt === 0 || Date.now() - openedAt >= DEVICE_AUTH_MS) {
+      this.fail(ws, 401, 'auth-timeout');
       return;
     }
     const id = await this.macIdOf();
     if (!id) {
       this.fail(ws, 401, 'auth-bytes');
+      return;
+    }
+    // Check the token before spending the nonce. A wrong token must not burn the shared nonce store.
+    const hash = await sha256Hex(utf8(msg.token));
+    if (!await this.findDevice(hash)) {
+      this.fail(ws, 401, 'unknown-token');
+      return;
+    }
+    if (!await this.takeNonce(msg.nonce)) {
+      this.fail(ws, 401, 'auth-replay');
       return;
     }
     await this.acceptDevice(id, msg.token, ws);
@@ -283,6 +349,7 @@ export class MacRoom extends DurableObject<RelayEnv> {
     const pending = this.authTimers.get(ws);
     if (pending) clearTimeout(pending);
     this.authTimers.delete(ws);
+    void this.rescheduleAuthAlarm();
     const att = attOf(ws);
     if (att?.role === 'mac' && att.authed) {
       const still = this.ctx.getWebSockets('mac').some((s) => s !== ws && attOf(s)?.authed);

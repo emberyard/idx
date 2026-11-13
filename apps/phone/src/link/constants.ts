@@ -13,6 +13,12 @@ export const GUEST_METHODS = [
 
 export const LAB_ID = 'phone.use-anywhere';
 
+/**
+ * Off until the host records a verified passkey.
+ * Pull request 963 leaves `assurance` at `none`, so the host never accepts this step.
+ */
+export const PASSKEY_LAB_ID = 'phone.browser-passkey';
+
 export const COPY = {
   browserStepUp: 'Allow this on your Mac or with Face ID on your iPhone',
   guestWrite: 'A guest link can only look. It cannot change anything.',
@@ -30,5 +36,5 @@ export const COPY = {
   guestKind: 'Guest',
   owner: 'This browser',
   ownerKind: 'Browser',
-  keyHint: 'The device key stays in this browser.',
+  keyHint: 'The device key stays in this browser. Pair again after a reload.',
 } as const;

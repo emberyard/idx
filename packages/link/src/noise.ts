@@ -126,11 +126,26 @@ class SymmetricState {
   }
 }
 
+/**
+ * Diffie-Hellman for the local static key.
+ * A byte key uses noble. A WebCrypto key calls `deriveBits` and never exposes the scalar.
+ * Both must return the same 32 bytes.
+ */
+export interface StaticDh {
+  sharedSecret(remotePublic: Uint8Array): Promise<Uint8Array>;
+}
+
 /** Public options. Ephemeral keys, randomness and the prologue are not caller-controlled. */
 export interface HandshakeOptions {
   pattern: PatternName;
   role: 'initiator' | 'responder';
   staticKey: KeyPair;
+  /**
+   * When set, DH tokens that use the local static secret call this instead of `staticKey.secretKey`.
+   * The byte secret is not retained. Sync `writeMessage` / `readMessage` fail with `async_dh`;
+   * use `writeMessageAsync` / `readMessageAsync`. Ephemeral DH stays on bytes.
+   */
+  staticDh?: StaticDh;
   /** Initiator only: the responder (Mac) static public key, pinned from the QR. */
   remoteStatic?: Uint8Array;
   /** IKpsk2 only: exactly 32 bytes (Noise §9). */
@@ -163,6 +178,7 @@ export class Handshake {
   private readonly rng: RandomBytes;
   private readonly openedAt: number;
   private readonly allowFirstPayload: boolean;
+  private readonly staticDh: StaticDh | null;
   private done = false;
   transport: Transport | null = null;
 
@@ -173,8 +189,12 @@ export class Handshake {
     this.rng = opts.randomBytes ?? randomBytes;
     this.openedAt = opts.now;
     this.allowFirstPayload = opts.allowFirstMessagePayload === true;
-    this.s = { publicKey: copyBytes(opts.staticKey.publicKey), secretKey: copyBytes(opts.staticKey.secretKey) };
-    if (this.s.publicKey.length !== DHLEN || this.s.secretKey.length !== DHLEN) fail('malformed');
+    this.staticDh = opts.staticDh ?? null;
+    if (opts.staticKey.publicKey.length !== DHLEN) fail('malformed');
+    // A WebCrypto static key has no scalar in JS. Do not copy one in, even if the caller passed bytes.
+    const secretKey = this.staticDh ? new Uint8Array(DHLEN) : copyBytes(opts.staticKey.secretKey);
+    this.s = { publicKey: copyBytes(opts.staticKey.publicKey), secretKey };
+    if (this.s.secretKey.length !== DHLEN) fail('malformed');
     if (opts.ephemeralKey) {
       this.e = { publicKey: copyBytes(opts.ephemeralKey.publicKey), secretKey: copyBytes(opts.ephemeralKey.secretKey) };
       if (this.e.publicKey.length !== DHLEN || this.e.secretKey.length !== DHLEN) fail('malformed');
@@ -227,6 +247,7 @@ export class Handshake {
   }
 
   writeMessage(payload: Uint8Array = new Uint8Array(0)): Uint8Array {
+    if (this.staticDh) fail('async_dh');
     if (this.done) fail('closed');
     const parts: Uint8Array[] = [];
     try {
@@ -248,6 +269,7 @@ export class Handshake {
   }
 
   readMessage(message: Uint8Array): Uint8Array {
+    if (this.staticDh) fail('async_dh');
     if (this.done) fail('closed');
     let offset = 0;
     const take = (n: number): Uint8Array => {
@@ -271,6 +293,71 @@ export class Handshake {
       this.destroy();
       throw e;
     }
+  }
+
+  /** Same as `writeMessage`. Required when `staticDh` is set, because that DH is async. */
+  async writeMessageAsync(payload: Uint8Array = new Uint8Array(0)): Promise<Uint8Array> {
+    if (!this.staticDh) return this.writeMessage(payload);
+    if (this.done) fail('closed');
+    const parts: Uint8Array[] = [];
+    try {
+      const pattern = this.patterns.shift();
+      if (!pattern) fail('closed');
+      const messageIndex = PATTERNS[this.pattern].length - this.patterns.length - 1;
+      if ((messageIndex % 2 === 0) !== this.initiator) fail('role');
+      if (messageIndex === 0 && payload.length > 0 && !this.allowFirstPayload) fail('payload_not_allowed');
+      for (const token of pattern) parts.push(await this.writeTokenAsync(token));
+      parts.push(this.sym.encryptAndHash(payload));
+      const message = concat(parts);
+      if (message.length > MAX_HANDSHAKE_MESSAGE) fail('oversized');
+      this.finishIfDone();
+      return message;
+    } catch (e) {
+      this.destroy();
+      throw e;
+    }
+  }
+
+  /** Same as `readMessage`. Required when `staticDh` is set. */
+  async readMessageAsync(message: Uint8Array): Promise<Uint8Array> {
+    if (!this.staticDh) return this.readMessage(message);
+    if (this.done) fail('closed');
+    let offset = 0;
+    const take = (n: number): Uint8Array => {
+      if (offset + n > message.length) fail('decrypt_failed');
+      const slice = message.slice(offset, offset + n);
+      offset += n;
+      return slice;
+    };
+    try {
+      if (message.length > MAX_HANDSHAKE_MESSAGE) fail('oversized');
+      const pattern = this.patterns.shift();
+      if (!pattern) fail('closed');
+      const messageIndex = PATTERNS[this.pattern].length - this.patterns.length - 1;
+      if ((messageIndex % 2 === 0) !== !this.initiator) fail('role');
+      for (const token of pattern) await this.readTokenAsync(token, take);
+      const payload = this.sym.decryptAndHash(message.slice(offset));
+      if (messageIndex === 0 && payload.length > 0 && !this.allowFirstPayload) fail('payload_not_allowed');
+      this.finishIfDone();
+      return payload;
+    } catch (e) {
+      this.destroy();
+      throw e;
+    }
+  }
+
+  private async writeTokenAsync(token: string): Promise<Uint8Array> {
+    if (token === 'e' || token === 's' || token === 'psk') return this.writeToken(token);
+    this.sym.mixKey(await this.dhShared(token));
+    return new Uint8Array(0);
+  }
+
+  private async readTokenAsync(token: string, take: (n: number) => Uint8Array): Promise<void> {
+    if (token === 'e' || token === 's' || token === 'psk') {
+      this.readToken(token, take);
+      return;
+    }
+    this.sym.mixKey(await this.dhShared(token));
   }
 
   private writeToken(token: string): Uint8Array {
@@ -341,6 +428,33 @@ export class Handshake {
     fail('malformed');
   }
 
+  /** Local-static DH goes through `staticDh` when set. Ephemeral DH stays on bytes. */
+  private async dhShared(token: string): Promise<Uint8Array> {
+    const localSecret = (which: 'e' | 's'): Uint8Array => {
+      const k = which === 'e' ? this.e : this.s;
+      if (!k) fail('handshake_failed');
+      return k.secretKey;
+    };
+    const remote = (which: 'e' | 's'): Uint8Array => {
+      const k = which === 'e' ? this.re : this.rs;
+      if (!k) fail('handshake_failed');
+      return k;
+    };
+    const mix = (which: 'e' | 's', remotePub: Uint8Array): Uint8Array | Promise<Uint8Array> => {
+      if (which === 's' && this.staticDh) return this.staticDh.sharedSecret(remotePub);
+      return dh(localSecret(which), remotePub);
+    };
+    let shared: Uint8Array | Promise<Uint8Array>;
+    if (token === 'ee') shared = mix('e', remote('e'));
+    else if (token === 'ss') shared = mix('s', remote('s'));
+    else if (token === 'es') shared = this.initiator ? mix('e', remote('s')) : mix('s', remote('e'));
+    else if (token === 'se') shared = this.initiator ? mix('s', remote('e')) : mix('e', remote('s'));
+    else fail('malformed');
+    const out = await shared;
+    if (out.length !== DHLEN) fail('dh_failed');
+    return out;
+  }
+
   private finishIfDone(): void {
     if (this.patterns.length > 0) return;
     const [c1, c2] = this.sym.split();
@@ -367,7 +481,7 @@ export class Handshake {
   }
 }
 
-const PUBLIC_KEYS = new Set(['pattern', 'role', 'staticKey', 'remoteStatic', 'psk', 'now']);
+const PUBLIC_KEYS = new Set(['pattern', 'role', 'staticKey', 'remoteStatic', 'psk', 'now', 'staticDh']);
 
 /** Production entry. Rejects test-only options so an ephemeral key or RNG cannot be injected. */
 export function startHandshake(opts: HandshakeOptions): Handshake {
