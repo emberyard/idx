@@ -46,7 +46,9 @@ test('scratch bans stay the two Library folders on darwin and add XDG on linux',
 test('suite names shard across jobs and the table prints pass or fail', () => {
   assert.deepEqual(parseSuiteNames('guide, whatsnew\nsearch'), ['guide', 'whatsnew', 'search']);
   assert.equal(parseSuiteNames('').length, 10);
+  assert.deepEqual(parseSuiteNames('context-changes context-review'), ['context-changes', 'context-review']);
   assert.throws(() => parseSuiteNames('Guide'), /suite name/);
+  assert.throws(() => parseSuiteNames('context-'), /suite name/);
   assert.deepEqual(shardSuites(['a', 'b', 'c', 'd'], 2), [
     { shard: '1', suites: 'a c' },
     { shard: '2', suites: 'b d' },

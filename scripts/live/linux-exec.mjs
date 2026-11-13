@@ -69,7 +69,7 @@ export function parseSuiteNames(raw, fallback = DEFAULT_LINUX_SUITES) {
   const names = String(raw ?? '').split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);
   const list = names.length > 0 ? names : fallback;
   for (const name of list) {
-    if (!/^[a-z][a-z0-9]*$/.test(name)) throw new Error(`suite name must be a live: script suffix, got ${JSON.stringify(name)}`);
+    if (!/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(name)) throw new Error(`suite name must be a live: script suffix, got ${JSON.stringify(name)}`);
   }
   return list;
 }
