@@ -127,12 +127,12 @@ try {
   // ---------- 5. the view ----------
   // The sidebar clock is gone. Diagnostics is its own Settings section (not a tab under About). The time card there opens the view.
   await M.eval(`window.__idxTest.actions.openSettings('about')`);
-  await until('about settings', () => M.eval(`document.querySelector('h1')?.textContent === 'About'`), 8000);
-  check('5 About has no Diagnostics tab', await M.eval(`document.querySelector('h1')?.textContent === 'About' && ![...document.querySelectorAll('[role=tab]')].some((t) => t.innerText.trim() === 'Diagnostics')`));
+  await until('about settings', () => M.eval(`document.querySelector('[data-settings-dialog] h1')?.textContent === 'About'`), 8000);
+  check('5 About has no Diagnostics tab', await M.eval(`document.querySelector('[data-settings-dialog] h1')?.textContent === 'About' && ![...document.querySelectorAll('[data-settings-dialog] [role=tab]')].some((t) => t.innerText.trim() === 'Diagnostics')`));
   await M.eval(`window.__idxTest.actions.openSettings('time')`);
   await until('view', () => M.eval(`!!document.querySelector('[data-testid="activity-time"] [data-time-tile=focus]')`), 15000);
   const tiles = await M.eval(`Object.fromEntries([...document.querySelectorAll('[data-time-tile]')].map((t) => [t.dataset.timeTile, Number(t.dataset.ms)]))`);
-  check('5 the view opens from Settings ▸ Diagnostics and shows your time, agent time and the wait', tiles.focus > 0 && tiles.agent > 0 && tiles.wait > 0 && tiles.notMeasured > 0, tiles);
+  check('5 the view opens from Settings ▸ Diagnostics and shows your time, agent time and the wait; not-measured stays in the legend', tiles.focus > 0 && tiles.agent > 0 && tiles.wait > 0 && tiles.notMeasured > 0 && await M.eval(`document.querySelector('[data-time-tile=notMeasured]')?.tagName === 'P'`), tiles);
   const gaps = await M.eval(`[...new Set([...document.querySelectorAll('[data-time-gap]')].map((g) => g.dataset.timeGap))]`);
   check('5 not-measured bands carry their cause (before / idle / locked / asleep)', ['idle', 'locked', 'asleep'].every((c) => gaps.includes(c)), gaps);
   const auditAt = async (w, h) => {

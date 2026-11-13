@@ -156,7 +156,8 @@ describe('Searchable model menu (ticket 812)', () => {
     const client = host(list);
     const { user } = renderWithIdx(<Composer />, { client, state: state('fam-a') });
     await user.click(await screen.findByRole('button', { name: 'Model: Fam A 5.5' }));
-    const effort = screen.getByRole('menuitem', { name: MODEL_MENU.copy.effort('Default') });
+    const effort = screen.getByRole('menuitem', { name: MODEL_MENU.copy.effortRow });
+    expect(effort).toHaveTextContent('Default');
     expect(effort).toHaveAttribute('data-pin', 'end');
     await user.click(effort);
     await user.click(screen.getByRole('menuitemcheckbox', { name: 'High' }));
@@ -190,7 +191,7 @@ describe('IDX-1183 UX-04: sort tabs only when there is a list to sort', () => {
     ];
     const one = renderWithIdx(<Composer />, { client: host(short), state: state('default') });
     await one.user.click(await screen.findByRole('button', { name: /^Model: / }));
-    await one.user.type(within(screen.getByRole('menu', { name: 'Model' })).getByRole('searchbox'), 'fam');
+    expect(within(screen.getByRole('menu', { name: 'Model' })).queryByRole('searchbox')).toBeNull();
     expect(screen.queryByRole('group', { name: MODEL_MENU.copy.sortLabel })).toBeNull();
     one.unmount();
     const many = renderWithIdx(<Composer />, { client: host(), state: state('default') });

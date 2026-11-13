@@ -473,7 +473,7 @@ describe('polish (IDX-1179)', () => {
     const card = tid('approval-card');
     expect(card.className).toMatch(/bg-card/);
     expect(card.className).not.toMatch(/bg-popover|shadow-/);
-    expect(card.querySelector('[data-accent-rail]')).toBeNull(); // IDX-1183: no rail on any card
+    expect(card).toHaveAttribute('data-attn-edge'); // IDX-1191: one attn rail, not an amber fill
     for (const id of ['approval-always', 'approval-deny-note']) expect(tid(id).className).toMatch(/text-muted-foreground/);
   });
 });
@@ -482,7 +482,7 @@ describe('round 2 (ticket 1183): quieter cards, same behaviour', () => {
   it('R2-32: a High risk card has one red mark (the chip): no rail, no state word, no "deletes" tag, no helper line; Review is a plain button', () => {
     show(HIGH);
     const card = tid('approval-card');
-    expect(card.querySelector('[data-accent-rail]')).toBeNull();
+    expect(card).toHaveAttribute('data-attn-edge'); // IDX-1191: the rail is attn on every tier; red stays on the chip
     expect(maybe('approval-state')).toBeNull();
     expect(card.querySelector('[data-step-tag]')).toBeNull();
     expect(maybe('approval-high-note')).toBeNull();

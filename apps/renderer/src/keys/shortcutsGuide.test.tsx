@@ -32,16 +32,20 @@ describe('shortcut hints (IDX-183)', () => {
     expect(tips()).toEqual(['Tip: Close the focused tab, panel or window with ⌘W']);
     expect(useToasts.getState().items[0]?.placement).toBe('bottom');
   });
-  it('IDX-602: Relentless keeps tipping a learned key every 3 clicks, in one session, with a longer toast, until Don\'t remind me', () => {
+  it('IDX-1190: a shortcut is hinted at most once, even in Relentless, and the toast is one line', () => {
     usePrefs.setState({ shortcutHintMode: 'relentless' });
     recordKeyUse('close.focused', t0);
     recordKeyUse('close.focused', t0 + 1_000);
     const R = SHORTCUT_LEARNING.hints.modes.relentless;
     let shown = 0;
     for (let i = 1; i <= 9; i++) if (hintShortcut('mod+w', 'Close', t0 + i * R.cooldownMs)) shown++;
-    expect(shown).toBe(3);
-    expect(useToasts.getState().items.at(-1)?.durationMs).toBe(R.dismissMs);
-    act(() => useToasts.getState().items.at(-1)?.action?.onClick());
+    expect(shown).toBe(1);
+    const item = useToasts.getState().items.at(-1);
+    expect(item?.durationMs).toBe(R.dismissMs);
+    expect(item?.line).toBe(true);
+    expect(item?.action).toBeUndefined();
+    expect(item?.menu?.map((m) => m.label)).toEqual(["Don't remind me about this", 'Turn off all hints']);
+    act(() => item?.menu?.[0]?.onClick());
     for (let i = 10; i <= 30; i++) expect(hintShortcut('mod+w', 'Close', t0 + i * R.cooldownMs)).toBe(false);
   });
   it('two keyboard uses mark it learned: no tip at all afterwards', () => {
@@ -53,13 +57,14 @@ describe('shortcut hints (IDX-183)', () => {
   it('Don\'t show again mutes that shortcut and persists in storage; Turn off all hints flips the master toggle', () => {
     for (let i = 0; i < 3; i++) hintShortcut('mod+w', 'Close', t0 + i * 1_000);
     const item = useToasts.getState().items[0];
-    act(() => item?.action?.onClick());
+    act(() => item?.menu?.[0]?.onClick());
     expect(JSON.parse(localStorage.getItem(SHORTCUT_LEARNING.hints.stateKey) ?? '{}').muted).toEqual({ 'close.focused': true });
     useToasts.setState({ items: [] });
     for (let i = 0; i < 60; i++) hintShortcut('mod+w', 'Close', t0 + 1_000_000 * (i + 1));
     expect(tips()).toEqual([]);
+    resetHintSession();
     for (let i = 0; i < 3; i++) hintShortcut('mod+n', 'New', t0 + 9e9 + i * 1_000);
-    act(() => useToasts.getState().items.find((x) => x.secondaryAction)?.secondaryAction?.onClick());
+    act(() => useToasts.getState().items[0]?.menu?.[1]?.onClick());
     expect(usePrefs.getState().showShortcutHints).toBe(false);
   });
   it('the Settings toggle turns it off; bare keys are never hinted', () => {
@@ -88,7 +93,7 @@ describe('shortcut hints (IDX-183)', () => {
     expect(tips()).toEqual(['Tip: Switch to project 1–9 with ⌘2']);
     useToasts.setState({ items: [] });
     for (let i = 0; i < 3; i++) hintSwitch('chat', undefined, t0 + 2e6 + i * 1_000);
-    expect(tips()).toEqual(['Tip: Switch project or chat with ⌘P']);
+    expect(tips()).toEqual([]);
     useToasts.setState({ items: [] });
     for (let i = 0; i < 3; i++) hintSwitch('project', 12, t0 + 4e6 + i * 1_000);
     expect(useLearn.getState().state.clicks['project.quickSwitch']).toBe(6);
@@ -101,13 +106,13 @@ describe('shortcut hints (IDX-183)', () => {
     expect(tips()).toEqual([]);
     hintShortcut('mod+w', 'Close', t0 + 5 * day);
     expect(tips()).toEqual(['Still clicking? Close the focused tab, panel or window with ⌘W']);
-    expect(useToasts.getState().items[0]?.action?.label).toBe("Don't remind me about this");
+    expect(useToasts.getState().items[0]?.menu?.[0]?.label).toBe("Don't remind me about this");
     useToasts.setState({ items: [] });
     for (let i = 6; i <= 40; i++) hintShortcut('mod+w', 'Close', t0 + i * day);
-    expect(tips()).toEqual([]); // same session: no second hint however far it goes
+    expect(tips()).toEqual([]);
     resetHintSession();
     hintShortcut('mod+w', 'Close', t0 + 41 * day);
-    expect(tips()).toHaveLength(1); // a new session: the clicks made meanwhile counted, so it is due again
+    expect(tips()).toEqual([]);
     useToasts.setState({ items: [] });
     act(() => muteShortcut('close.focused'));
     resetHintSession();

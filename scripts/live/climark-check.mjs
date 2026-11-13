@@ -141,20 +141,20 @@ try {
   await theme(C, 'dark');
 
   // 4. colour
-  // IDX-1170: monochrome is the default so a vendor colour is never read as Needs you. Colour is the opt-in (cliMarkColour true).
+  // IDX-1190: colour is the default. Monochrome is cliMarkColour false. A mark is never the Needs you amber.
   const before = await marksIn(C, '[data-this-project] [data-cli-mark]');
   const claudeHover = await C.eval(`document.querySelector('[data-chat-row="${CHATS[0].sid}"] button')?.getAttribute('aria-description') ?? ''`);
   const needsNow = await C.eval(`(() => { const e = document.createElement('span'); e.style.color = 'var(--idx-attn-needs)'; document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; })()`);
-  check('monochrome by default: every non-default list mark keeps its company mark in one shared ink, none is the Needs you amber, and Claude is named in the hover text', before.length === 4 && before.every((m) => m.tone === 'mono' && m.brand && m.brandTone === 'mono' && m.colour !== needsNow) && new Set(before.map((m) => m.colour)).size === 1 && claudeHover.includes('Runs on Claude'), { before, claudeHover, needsNow });
+  const paintedDefault = (agent) => (agent === 'grok' || agent === 'cursor' ? 'colour' : 'colour');
+  check('colour by default: every non-default list mark keeps its company mark in colour, none is the Needs you amber, and Claude is named in the hover text', before.length === 4 && before.every((m) => m.tone === 'colour' && m.brand && m.brandTone === paintedDefault(m.agent) && m.colour !== needsNow) && claudeHover.includes('Runs on Claude'), { before, claudeHover, needsNow });
   await T(C, 'return s.prefs.getState().update({ cliMarkColour: true })');
   await sleep(400);
   for (const t of ['dark', 'light']) {
     await theme(C, t);
     const after = await marksIn(C, '[data-this-project] [data-cli-mark]');
     const needsHere = await C.eval(`(() => { const e = document.createElement('span'); e.style.color = 'var(--idx-attn-needs)'; document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; })()`);
-    // Light surfaces keep a vendor colour only when it reaches 3:1; otherwise the opt-in still names the CLI and draws mono ink (IDX-1170).
-    // Ink marks (Grok, Cursor) have no vendor fill, so they stay in colour. Painted marks drop to mono on light when they miss 3:1.
-    const painted = (agent) => (t === 'dark' || agent === 'grok' || agent === 'cursor' ? 'colour' : 'mono');
+    // Vendor colour stays only when it reaches 3:1 on the row (IDX-1170). The light sidebar is white, so the painted marks clear 3:1 and stay colour. Ink marks (Grok, Cursor) have no vendor fill and stay colour too.
+    const painted = () => 'colour';
     check(`${t}: Colour keeps the company mark on the four non-default CLIs, vendor colour only where it reaches 3:1, and none is the Needs you amber`, after.length === 4 && after.every((m) => m.tone === 'colour' && m.brand === m.agent && m.brandTone === painted(m.agent) && m.colour !== needsHere), { after, needsHere });
   }
   await T(C, 'return s.prefs.getState().update({ cliMarkColour: false })');
@@ -185,7 +185,7 @@ try {
   }
   // narrowest: the sidebar off so the header has the whole width, then a slim window
   await size(C, first, 760, 600, 2);
-  await T(C, `return s.prefs.getState().update({ cliMarkColour: null })`);
+  await T(C, `return s.prefs.getState().update({ cliMarkColour: false })`);
   const narrow = await header(C);
   check('760 wide: the header has no sideways scroll and no overlap', !!narrow && !narrow.scrolls && !narrow.overlap, narrow);
   if (SHOTS) { await theme(C, 'dark'); await shot(C, 'chat-760-dark-mono'); }

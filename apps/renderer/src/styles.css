@@ -3,7 +3,7 @@
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
-/* ticket 1161: the conversation width. Prose, tables, code and the message box all read this (the value, 720 CSS pixels, is size.chat-measure in packages/tokens). */
+/* ticket 1191: the conversation width. Prose, tables, code and the message box all read this (the value, 680 CSS pixels, is size.chat-measure in packages/tokens). */
 :root { --chat-measure: var(--idx-size-chat-measure); }
 
 @theme {
@@ -255,7 +255,7 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
   background-color: var(--idx-overlay-selected);
 }
 @utility composer-surface {
-  background-color: var(--idx-card);
+  background-color: var(--idx-message);
   backdrop-filter: none;
   box-shadow: none;
   outline: var(--idx-size-hairline) solid var(--idx-border);
@@ -264,7 +264,7 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
   &:focus-within { outline-color: var(--idx-input); }
   /* ticket 357: shell mode (a `!` command runs on this Mac): a firmer ring, so the mode is never missed. */
   &[data-mode='shell'], &[data-mode='shell']:focus-within { outline: calc(var(--idx-size-hairline) * 2) solid var(--idx-ring); }
-  /* Bypass is the word on the line above the box, not a second red edge. */
+  /* ticket 1190: Bypass is the mode chip only. Focus stays the neutral input edge, never a red ring. */
 }
 @utility surface-grain {
   position: relative;
@@ -325,11 +325,11 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
   font-weight: var(--idx-title-section-weight);
   color: var(--idx-foreground-strong);
 }
-/* R2-16: the one hero line of the New chat screen (28/34, 600). Not a role of the type scale (packages/tokens is another lane's); it is used once. */
+/* New chat greeting: 28/500. Not a role of the type scale; used once. */
 @utility hero-title {
   font-size: calc(var(--idx-title-page-size) * 28 / 22);
   line-height: calc(var(--idx-title-page-leading) * 34 / 28);
-  font-weight: var(--idx-title-page-weight);
+  font-weight: 500;
   letter-spacing: -0.01em;
   color: var(--idx-foreground-strong);
 }
@@ -337,6 +337,13 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
   font-size: var(--idx-title-card-size);
   line-height: var(--idx-title-card-leading);
   font-weight: var(--idx-title-card-weight);
+  color: var(--idx-foreground-strong);
+}
+/* Change 20: the approval title is 14/600. Other card titles stay 14/500. */
+@utility approval-title {
+  font-size: var(--idx-title-card-size);
+  line-height: var(--idx-title-card-leading);
+  font-weight: 600;
   color: var(--idx-foreground-strong);
 }
 /* Conversation text: answers, the user bubble and the message box read at one size, so you write at the size you read. */
@@ -351,6 +358,12 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
   font-size: var(--idx-text-ui);
   line-height: var(--idx-leading-ui);
   font-weight: 400;
+}
+/* Ticket 1191: an open tool row's verb. 14/600, same size as a row title, heavier so the verb reads before the path. */
+@utility type-verb {
+  font-size: var(--idx-text-ui);
+  line-height: var(--idx-leading-ui);
+  font-weight: 600;
 }
 @utility type-button {
   font-size: var(--idx-text-ui);
@@ -474,6 +487,10 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   & .line { display: inline-block; min-width: 100%; vertical-align: top; }
   & .line.diff-add { background: var(--idx-diff-add-surface); }
   & .line.diff-del { background: var(--idx-diff-del-surface); }
+  /* Ticket 1191: one-character gutter on top of the wash. 13 px mono, add/del ink. */
+  & .diff-gutter { display: inline-block; width: 1ch; margin-right: 0.5ch; text-align: center; font-family: var(--idx-font-mono); font-size: var(--idx-text-code); line-height: var(--idx-leading-code); }
+  & .line.diff-add .diff-gutter { color: var(--idx-diff-add); }
+  & .line.diff-del .diff-gutter { color: var(--idx-diff-del); }
   & .line.diff-hunk { color: var(--idx-well-muted); }
   & .line[data-target] { background: color-mix(in srgb, var(--idx-focus) 20%, transparent); }
   &[data-line-numbers] code { counter-reset: line; }
@@ -612,8 +629,8 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
 
 /* ticket 962: the message box is an opaque card. An approval is a normal card with a side rail. */
 .composer-surface {
-  border-radius: var(--idx-radius-lg);
-  background-color: var(--idx-card);
+  border-radius: var(--idx-radius-xl);
+  background-color: var(--idx-message);
   /* One hairline lives on the utility. A second border stacked a muddy double edge. */
   backdrop-filter: none;
   box-shadow: none;
@@ -623,19 +640,52 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   border-top-right-radius: 0;
   border-top-color: transparent;
 }
-/* Resting chips stay quiet. The disclosure mark appears when the chip is the pointer or keyboard target. */
-.composer-surface [data-picker] .lucide-chevron-down {
-  opacity: 0.35;
-  transition: opacity var(--idx-motion-fast) var(--ease-standard);
+/* Selectors under the field are words, not chips. The chevron stays at 60% (10 px), including at rest. */
+[data-pickers] {
+  gap: calc(var(--idx-size-spacing) * 3);
 }
-.composer-surface [data-picker]:hover .lucide-chevron-down,
-.composer-surface [data-picker]:focus-visible .lucide-chevron-down,
-.composer-surface [data-picker][aria-expanded='true'] .lucide-chevron-down {
-  opacity: 1;
+button[data-picker] {
+  min-width: max(var(--picker-min, var(--idx-size-control-sm)), var(--idx-size-control-sm));
+  height: var(--idx-size-control-sm);
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: var(--idx-text-meta);
+  line-height: var(--idx-leading-meta);
+  font-weight: 400;
+  color: var(--idx-foreground);
+}
+button[data-picker].text-danger-text {
+  color: var(--idx-danger-text);
+}
+button[data-picker] .lucide-chevron-down {
+  width: calc(var(--idx-size-icon) * 10 / 16);
+  height: calc(var(--idx-size-icon) * 10 / 16);
+  opacity: 0.6;
+  color: currentColor;
+}
+/* Send is a 16 px arrow at 70% ink, no disc. Disabled is 35%. Stop stays the same 16 px square in ink. */
+.composer-surface [data-send] {
+  color: color-mix(in oklch, var(--idx-foreground) 70%, transparent);
+  background: transparent;
+  box-shadow: none;
+}
+.composer-surface [data-send] svg {
+  width: var(--idx-size-icon);
+  height: var(--idx-size-icon);
+}
+.composer-surface [data-send]:disabled {
+  opacity: 0.35;
 }
 /* Stop sits beside Send for the whole turn. Ink, not a red disc: the confirm is where the warning lives. */
 .composer-surface [data-stop] {
   color: var(--idx-foreground);
+  background: transparent;
+  box-shadow: none;
+}
+.composer-surface [data-stop] svg {
+  width: var(--idx-size-icon);
+  height: var(--idx-size-icon);
 }
 /* ticket 1179 (polish A3/A4): an approval card is an in-flow card (card fill + hairline, no shadow, set on the card itself). Its rail is an inset shadow of
    the card's own shape in the current text colour (set on the rail element), so it follows the corner instead of ending flat against the curve. */
@@ -676,6 +726,12 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 [data-placement='dock'] [data-transcript-scroller] > :first-child { margin-top: 0; }
 /* order:-1 only on the New chat page. On an existing empty chat it pulled the composer over the header. */
 [data-new-chat-page][data-placement='center'] [data-testid='composer-slot'] { order: -1; }
+/* ticket 1190 round 2: heading and box are one group, a little above the true middle, at every window height.
+   The transcript column must not grow on this page (it used to pin the heading to the top and park the box two thirds down). */
+[data-new-chat-page][data-placement='center'] { justify-content: center; padding-bottom: 10vh; }
+[data-new-chat-page][data-placement='center'] > .relative { flex: 0 0 auto; }
+[data-new-chat-page][data-placement='center'] [data-transcript-scroller] { flex: 0 0 auto; padding-top: 0; }
+[data-new-chat-page][data-placement='center'] [data-new-chat-intro] { margin-bottom: calc(var(--idx-size-spacing) * 4); }
 /* ticket 1162: the "In:" row sits directly above the box; the gap from the top belongs to it. */
 /* ticket 1183: the heading and the In row now sit inside `[data-new-chat-intro]` (ticket 1177), so it is the intro block that goes first, in DOM order with the box
    and the one-time offer under it: heading, In row, box, offer. (The old rule matched the children, which are no longer flex items, and left the box above its heading.) */
@@ -714,3 +770,17 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 [data-theme="dark"] [data-sidebar-edge] { border-right-width: 0; }
 /* ticket 1183 (direction 1.2): in dark an in-flow card is a fill step with no border; in light its hairline is the edge. */
 [data-theme="dark"] [data-kit="card"] { border-color: transparent; }
+/* Change 18: a checked model row is a tick, not a highlight bar. */
+[data-menu-shape="model"] [role="menuitemcheckbox"][aria-checked="true"] { background-color: transparent; }
+/* Change 20: one attn rail, the focus-ring width, on the approval card. Radius xl. */
+[data-attn-edge] {
+  border-inline-start-width: var(--idx-size-focus-ring);
+  border-inline-start-style: solid;
+  border-inline-start-color: var(--idx-attn);
+  border-radius: var(--idx-radius-xl);
+}
+/* Change 24: the settings dialog box. */
+[data-settings-dialog] {
+  background: var(--idx-popover);
+  border-radius: var(--idx-radius-xl);
+}

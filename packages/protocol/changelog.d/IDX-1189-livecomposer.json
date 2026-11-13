@@ -1,6 +1,0 @@
-{
-  "headline": "Live checks for drafts, menus and CLI chips follow the new interface.",
-  "behind": [
-    "The draft, menu, model menu, Grok, Cursor, OpenCode, terminal start, new chat and open mode checks read the header CLI, the one-click Stop and the current menus."
-  ]
-}

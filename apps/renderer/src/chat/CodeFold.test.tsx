@@ -17,6 +17,21 @@ const lines = (n: number) => Array.from({ length: n }, (_, i) => `line ${i + 1}`
 const fenced = (n: number) => `Here:\n\n\`\`\`ts\n${lines(n)}\n\`\`\`\n`;
 const shownLines = () => document.querySelectorAll('[data-testid=code-block] .line').length;
 
+describe('diff gutter (IDX-1191)', () => {
+  it('lifts the sign into a gutter and does not repeat it', async () => {
+    const { withDiffGutter } = await import('./CodeBlock');
+    const html = '<pre><code><span class="line diff-add"><span style="color:red">+added</span></span><span class="line diff-del"><span>-gone</span></span><span class="line">ctx</span></code></pre>';
+    const out = withDiffGutter(html);
+    expect(out).toContain('data-diff-gutter>+');
+    expect(out).toContain('data-diff-gutter>−');
+    expect(out).toContain('>added</span>');
+    expect(out).toContain('>gone</span>');
+    expect(out).not.toContain('+added');
+    expect(out).not.toContain('-gone');
+    expect(out).toContain('<span class="line">ctx</span>');
+  });
+});
+
 beforeEach(() => { localStorage.clear(); foldMemory.clear('chat-1'); });
 
 describe('IDX-253: long code blocks fold to a preview', () => {

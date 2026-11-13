@@ -22,8 +22,8 @@ describe('Auto reading column by window width (ticket 1161)', () => {
     const at = [1024, 1440, 1920, 2560, 3840, 5120].map((w) => autoReadingWidth(w).cssPx);
     expect(at).toEqual([...at].sort((a, b) => a - b));
   });
-  it('the measure is 720 CSS pixels (styles.css aliases it as --chat-measure)', () => {
-    expect(measure).toBe(720);
+  it('the measure is 680 CSS pixels (styles.css aliases it as --chat-measure)', () => {
+    expect(measure).toBe(680);
   });
 });
 

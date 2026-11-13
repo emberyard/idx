@@ -1,15 +1,14 @@
 import { DANGER_DIALOGS, permissionModeInfo } from '#config';
-import { BYPASS_ASKS_CHOOSE, BYPASS_HELD, bypassAsksSentence } from '@idx/protocol/config-bypass';
+import { BYPASS_HELD, bypassAsksSentence } from '@idx/protocol/config-bypass';
 import { useRef } from 'react';
 import { useHostSettings } from '../settings/row';
-import { useActionsOr } from '../store/context';
-import { Button, Dialog } from '../ui';
+import { Button, Dialog, Notice, TextLink } from '../ui';
 import { modeClass } from '../ui/ModeGlyph';
 import { modeIcon } from './modeIcons';
 
 export type BypassScope = keyof typeof DANGER_DIALOGS.bypass.scope;
 
-/** One quiet chip: the mode icon and the word. The sentence under it is unchanged. No signal bars. */
+/** The confirmation names Bypass with its icon and the word, in the one mode red. The bars are not repeated beside the word. */
 function BypassMark() {
   const info = permissionModeInfo('bypass');
   const Icon = modeIcon(info.icon);
@@ -17,23 +16,20 @@ function BypassMark() {
 }
 
 /**
- * The notice above the message box while a chat is in Bypass: the icon, the word, then the whole sentence
- * (it wraps, it is never cut off). The box under it keeps the composer edge.
+ * ticket 1190: the Bypass sentence, once. A small notice above the box the first time a chat is in Bypass, with a close
+ * and "Don't show again". Both store the dismissal (the default is to show it once). Never a permanent red band.
  */
-export function BypassLine() {
+export function BypassNotice({ onDismiss }: { onDismiss: () => void }) {
   const host = useHostSettings();
-  const actions = useActionsOr();
   const held = host.data?.approvalBypassHeld ?? BYPASS_HELD.defaultHeld;
   const sentence = bypassAsksSentence(held);
   return (
-    <p role="status" data-bypass-line className={`mb-2 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 px-1 py-1 text-sm text-pretty ${modeClass('bypass', 'text')}`}>
-      <span className="inline-flex items-center gap-1.5 whitespace-nowrap"><BypassMark /></span><span aria-hidden>·</span>
-      <span className="min-w-0 flex-1 basis-60" data-testid="bypass-asks">{sentence}</span>
-      {held.length === 0 ? (
-        <Button variant="ghost" size="sm" data-testid="bypass-choose-hold"
-          onClick={() => actions?.openSettings('permissions', { reveal: { key: 'approvalBypassHeld' } })}><span className="underline">{BYPASS_ASKS_CHOOSE}</span></Button>
-      ) : null}
-    </p>
+    <div className="mb-2" data-bypass-notice>
+      <Notice variant="info" onDismiss={onDismiss} dismissLabel="Close" className="items-center"
+        action={<TextLink data-testid="bypass-notice-off" onClick={onDismiss}>Don't show again</TextLink>}>
+        <span data-testid="bypass-asks">{sentence}</span>
+      </Notice>
+    </div>
   );
 }
 

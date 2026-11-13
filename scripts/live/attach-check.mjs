@@ -200,7 +200,7 @@ try {
   const inChat = await bubble();
   check('3 the transcript shows all six thumbnails', inChat.length === 6 && inChat.every((i) => i.ok), inChat);
   await M.send('Page.reload');
-  await until('composer again', () => M.eval(`!!document.querySelector('[role=log]')`), 30000);
+  await until('app again', () => M.eval(`!!document.querySelector('nav[aria-label=Sidebar]')`), 30000);
   await openChat('attach flow');
   await until('thumbnails after reload', async () => { const r = await bubble(); return r.length === 6 && r.every((i) => i.ok); }, 20000);
   check('3 after a reload (originals still deleted) every thumbnail still loads', (await bubble()).every((i) => i.ok));

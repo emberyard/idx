@@ -70,11 +70,11 @@ describe('project cycling and composer focus', () => {
     act(() => fire('prev-project'));
     expect(store.getState().activeProjectId).toBe('a');
   });
-  it('⌘L asks the composer to take focus (and leaves Settings for the chat)', () => {
+  it('⌘L asks the composer to take focus and leaves the Settings dialog open over the page', () => {
     const { store } = renderWithIdx(<Probe />, { state: { view: 'settings' } });
     fireEvent.keyDown(window, { key: 'l', metaKey: true });
     expect(store.getState().composerFocus).toBe(1);
-    expect(store.getState().view).toBe('chat');
+    expect(store.getState().view).toBe('settings');
   });
 });
 

@@ -147,6 +147,16 @@ export const ADDITIVE_OUTPUT_UNIONS: readonly { key: string; note: string }[] = 
   { key: 'session.messages.result.messages[].parts[]', note: 'IDX-1166 adds review_comments and agent_note message parts. An older phone skips the part and still shows the message text.' },
 ];
 
+/**
+ * Tagged builds that never reached users. A phone fixture may still be recorded from the tag (the frozen feature table
+ * must match what that tag's code offered), but it is not a released phone, and Install previous version must not offer it.
+ * 0.1.82 was tagged and built; its regression failed and it was never published. The last version users have is 0.1.81.
+ */
+export const UNPUBLISHED_VERSIONS = ['0.1.82'] as const;
+
+/** True when `version` was published. An unpublished tag is not a released phone and not a rollback target. */
+export const isReleasedVersion = (version: string): boolean => !(UNPUBLISHED_VERSIONS as readonly string[]).includes(version);
+
 /** IDX-746 P2: the recorded-snapshot contract (plan §6): how many past releases are replayed, where the files live, how big a sample run is. */
 export const COMPAT_CONTRACT = {
   /** How many past releases each side keeps working with ("the previous 10 releases of the other side"). */
