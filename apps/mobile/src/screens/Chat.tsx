@@ -42,6 +42,7 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [queued, setQueued] = useState<readonly string[]>([]);
+  const [flushGen, setFlushGen] = useState(0);
   const [showJump, setShowJump] = useState(false);
   const stick = useRef(true);
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -96,8 +97,14 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
       const raw = e instanceof Error ? e.message : String(e);
       if (isReachabilityError(raw)) setQueued((q) => [next, ...q]);
       else setError(raw);
-    }).finally(() => { flushing.current = false; setSending(false); });
-  }, [conn, id, online, queued.length]);
+    }).finally(() => {
+      flushing.current = false;
+      setSending(false);
+      // The length left after this send can equal a length already flushed. Ask for the next text.
+      setFlushGen((n) => n + 1);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- flushGen kicks the next queued text
+  }, [conn, id, online, queued.length, flushGen]);
   const stop = () => { void conn.call('session.interrupt', { id }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); };
 
   return (

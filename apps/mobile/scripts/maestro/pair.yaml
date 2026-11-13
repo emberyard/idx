@@ -1,0 +1,27 @@
+# IDX-1193: pairing, by testID. An install with no Mac in the Keychain, or the shots scene `pair`
+# (node apps/mobile/scripts/maestro/scene-server.mjs pair). Not run in CI.
+appId: dev.emberyard.idx.phone
+---
+- launchApp
+- assertVisible:
+    id: "screen-pair"
+- tapOn:
+    id: "pair-type"
+- assertVisible:
+    id: "pair-address"
+- assertVisible:
+    id: "pair-code"
+- assertVisible:
+    id: "pair-submit"
+- tapOn:
+    id: "pair-scan"
+- assertVisible:
+    id: "pair-camera"
+- assertVisible:
+    id: "pair-reticle"
+- assertVisible:
+    id: "pair-torch"
+- tapOn:
+    id: "pair-scan-cancel"
+- assertVisible:
+    id: "screen-pair"

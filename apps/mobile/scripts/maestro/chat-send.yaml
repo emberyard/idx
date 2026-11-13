@@ -1,0 +1,23 @@
+# IDX-1193: open a chat from the Inbox and send. Paired phone (PhoneNav). The shots build does not follow go().
+# Not run in CI.
+appId: dev.emberyard.idx.phone
+---
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible:
+      id: "screen-inbox"
+    timeout: 15000
+- tapOn:
+    id: "chat-.*"
+- extendedWaitUntil:
+    visible:
+      id: "screen-chat"
+    timeout: 15000
+- tapOn:
+    id: "composer"
+- inputText: "Ship the crop helper"
+- tapOn:
+    id: "send"
+- assertVisible:
+    id: "composer"

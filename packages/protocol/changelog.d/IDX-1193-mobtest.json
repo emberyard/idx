@@ -1,0 +1,8 @@
+{
+  "headline": "A message waiting to send stays first when the Mac drops out, and forgetting a Mac clears the inbox filter.",
+  "behind": [
+    "Queued texts on both chat screens flush one after another instead of stopping after the first.",
+    "A queued send that never reached the Mac stays the oldest, ahead of anything typed after it.",
+    "Forgetting a Mac clears the inbox search and the last-seen time, so the next Mac does not inherit them."
+  ]
+}

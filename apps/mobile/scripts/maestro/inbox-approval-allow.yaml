@@ -1,0 +1,38 @@
+# IDX-1193: Inbox, open the approval, Allow it. Paired phone (PhoneNav), same as v2-shell.yaml.
+# The shots build paints one scene and does not follow go(), so this flow is the real shell.
+# A low request then shows allow-run-now. A medium request shows allow-confirm-send. Tap whichever appeared.
+# Not run in CI.
+appId: dev.emberyard.idx.phone
+---
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible:
+      id: "screen-inbox"
+    timeout: 15000
+- tapOn:
+    id: "needs-open-.*"
+- extendedWaitUntil:
+    visible:
+      id: "screen-chat"
+    timeout: 15000
+- assertVisible:
+    id: "permission"
+- tapOn:
+    id: "allow"
+- runFlow:
+    when:
+      visible:
+        id: "allow-run-now"
+    commands:
+      - tapOn:
+          id: "allow-run-now"
+- runFlow:
+    when:
+      visible:
+        id: "allow-confirm"
+    commands:
+      - tapOn:
+          id: "allow-confirm-send"
+- assertVisible:
+    id: "screen-chat"

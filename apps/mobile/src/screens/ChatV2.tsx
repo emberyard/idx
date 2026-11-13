@@ -84,8 +84,17 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const [sending, setSending] = useState(false);
   const [settings, setSettings] = useState(false);
   const [queued, setQueued] = useState<readonly string[]>(() => phoneOutbox.replay(id));
+  const [flushGen, setFlushGen] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const remember = (t: string) => { phoneOutbox.enqueue(id, t); setQueued(phoneOutbox.replay(id)); };
+  // A queued send that did not reach the Mac stays the oldest. enqueue would put it behind texts still waiting.
+  const putBack = (t: string) => {
+    const rest = [...phoneOutbox.replay(id)];
+    while (phoneOutbox.shift(id)) { /* drain the texts still waiting */ }
+    phoneOutbox.enqueue(id, t);
+    for (const item of rest) phoneOutbox.enqueue(id, item);
+    setQueued(phoneOutbox.replay(id));
+  };
   const [names, setNames] = useState<Record<string, string>>({});
   const [showJump, setShowJump] = useState(false);
   const stick = useRef(true);
@@ -131,7 +140,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
     else setShowJump(true);
   }, []);
 
-  const submit = async (t: string) => {
+  const submit = async (t: string, fromQueue = false) => {
     setSending(true);
     setError(null);
     try {
@@ -139,7 +148,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
       return true;
     } catch (e) {
       const raw = e instanceof Error ? e.message : String(e);
-      if (isReachabilityError(raw)) remember(t);
+      if (isReachabilityError(raw)) { if (fromQueue) putBack(t); else remember(t); }
       else setError(raw);
       return false;
     } finally {
@@ -157,15 +166,19 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
     if (await submit(t)) setText('');
   };
   useEffect(() => {
-    if (!online || queued.length === 0 || flushing.current) return;
+    if (!online || flushing.current) return;
     const next = phoneOutbox.shift(id);
-    setQueued(phoneOutbox.replay(id));
     if (!next) return;
     flushing.current = true;
-    void submit(next).finally(() => { flushing.current = false; });
-    // submit is recreated each render; the queue length is the trigger.
+    setQueued(phoneOutbox.replay(id));
+    void submit(next, true).finally(() => {
+      flushing.current = false;
+      // Length can match a length already seen (two queued, one still waiting). Kick another pass.
+      setFlushGen((n) => n + 1);
+    });
+    // submit is recreated each render; flushGen is the kick after each send settles.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [online, queued.length]);
+  }, [online, queued.length, flushGen, id]);
   const stop = () => { void conn.call('session.interrupt', { id }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); };
   const setMode = async (mode: PermissionModeId, confirmBypass: boolean) => {
     setSheetError(null);

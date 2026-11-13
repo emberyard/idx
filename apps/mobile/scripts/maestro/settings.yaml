@@ -1,0 +1,41 @@
+# IDX-1193: Settings from the Inbox. Paired phone (PhoneNav), same as v2-shell.yaml.
+# The shots scene `settings` is only that screen and does not follow go(), so this flow is the real shell.
+# Not run in CI.
+appId: dev.emberyard.idx.phone
+---
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible:
+      id: "screen-inbox"
+    timeout: 15000
+- tapOn:
+    id: "open-settings"
+- assertVisible:
+    id: "screen-settings"
+- assertVisible:
+    id: "settings-mac"
+- assertVisible:
+    id: "mac-name"
+- assertVisible:
+    id: "mac-status"
+- assertVisible:
+    id: "settings-appearance"
+- tapOn:
+    id: "theme-dark"
+- assertVisible:
+    id: "appearance-note"
+- tapOn:
+    id: "settings-usage"
+- assertVisible:
+    id: "screen-usage"
+- tapOn:
+    id: "bar-back"
+- assertVisible:
+    id: "screen-settings"
+- tapOn:
+    id: "theme-system"
+- tapOn:
+    id: "bar-back"
+- assertVisible:
+    id: "screen-inbox"
