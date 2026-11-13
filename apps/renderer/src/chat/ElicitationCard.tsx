@@ -6,7 +6,7 @@ import { preload } from '../host/preload';
 import type { Permission } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useActions } from '../store/context';
-import { Button, Check, Input, Radio, Select, Tooltip } from '../ui';
+import { Button, Check, DateTime, Input, Radio, Select, Tooltip } from '../ui';
 import { buildContent, type Field, fieldError, type FieldValue, type FormValues, initialValues, parseSchema, urlParts } from './elicitationForm';
 import { CardShell, StoppedNote } from './PermissionCard';
 
@@ -129,10 +129,20 @@ function FieldRow({ field: f, value, error, onChange, onBlur }: { field: Field; 
   } else if (f.kind === 'number') {
     control = <Input {...common} type="text" inputMode="decimal" autoComplete="off"
       value={value === undefined ? '' : String(value)} onChange={(e) => onChange(e.target.value === '' ? undefined : e.target.value)} />;
+  } else if (f.format === 'date' || f.format === 'date-time') {
+    // A date schema stores YYYY-MM-DD. A date-time schema stores YYYY-MM-DDTHH:mm. Bounds stay off: min and max on a field are numbers.
+    control = (
+      <DateTime
+        {...common}
+        label={f.label}
+        mode={f.format === 'date' ? 'date' : 'datetime'}
+        value={typeof value === 'string' ? value : ''}
+        onValueChange={(v) => onChange(v === '' ? undefined : v)}
+      />
+    );
   } else {
     const type = f.secret ? 'password' : f.format === 'email' ? 'email' : 'text';
-    control = <Input {...common} type={type} autoComplete="off" inputMode={f.format === 'date' || f.format === 'date-time' ? 'numeric' : undefined} maxLength={f.maxLength ?? ELICITATION.textMaxChars}
-      placeholder={f.format === 'date' ? '2026-10-15' : f.format === 'date-time' ? '2026-10-15T09:30' : undefined}
+    control = <Input {...common} type={type} autoComplete="off" maxLength={f.maxLength ?? ELICITATION.textMaxChars}
       value={typeof value === 'string' ? value : ''} onChange={(e) => onChange(e.target.value)} />;
   }
   return (

@@ -163,10 +163,18 @@ try {
   check('after the request is gone, the put-away chat folds again', !facts.afterAsk.list.includes('a') && /1 put away/.test(facts.afterAsk.fold ?? ''), facts.afterAsk);
 
   // 6. Pick a time: the past is refused; a future time is kept.
+  // The field is the kit date-time picker (a combobox). The stored stamp is still YYYY-MM-DDTHH:mm, typed through the input event.
   await openPutAway(chats.c.id);
   await until('choices', async () => (await menuItems()).includes('Pick a time…'), 5000);
   await clickItem('^Pick a time');
   await until('picker', () => M.eval(`!!document.querySelector('[data-snooze-picker]')`), 5000);
+  const field = await M.eval(`(() => { const i = document.querySelector('[data-snooze-time]'); return i ? { role: i.getAttribute('role'), name: i.getAttribute('aria-label') } : null; })()`);
+  check('Pick a time is the date and time field', field?.role === 'combobox' && field?.name === 'Wake at', field);
+  await M.eval(`document.querySelector('[data-snooze-picker] button[aria-label="Choose a date and time"]').click()`);
+  await until('quick choices', () => M.eval(`[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'In 1 hour')`), 5000);
+  const quick = await M.eval(`[...document.querySelectorAll('button')].map((b) => b.textContent.trim()).filter((t) => ['In 1 hour', 'This evening', 'Tomorrow morning', 'Next week'].includes(t))`);
+  check('Pick a time offers In 1 hour, This evening, Tomorrow morning and Next week', JSON.stringify(quick) === JSON.stringify(['In 1 hour', 'This evening', 'Tomorrow morning', 'Next week']), quick);
+  await M.eval(`document.querySelector('[data-snooze-picker] button[aria-label="Choose a date and time"]').click()`);
   const setTime = (v) => M.eval(`(() => { const i = document.querySelector('[data-snooze-time]'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, ${JSON.stringify(v)}); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   await setTime('2020-01-01T09:00');
   await M.eval(`document.querySelector('[data-snooze-confirm]').click()`);

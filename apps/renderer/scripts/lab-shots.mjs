@@ -57,13 +57,23 @@ for (const story of stories) {
     }
     const force = await page.$('[data-force]');
     const mode = force ? await force.getAttribute('data-force') : null;
-    if (mode === 'hover') {
-      const target = await page.$('[data-force] button, [data-force] input, [data-force] textarea, [data-force] label');
-      if (target) await target.hover();
-    }
-    if (mode === 'focus-visible') {
-      const target = await page.$('[data-force] button, [data-force] input, [data-force] textarea');
-      if (target) await target.focus();
+    if (mode === 'hover' || mode === 'focus-visible') {
+      // A portaled dialog marks the page, and the lab iframe also has zero-size buttons. Use the first control that is actually on screen.
+      const target = await page.evaluateHandle(() => {
+        const list = document.querySelectorAll('[data-force] button, [data-force] input, [data-force] textarea, [data-force] label');
+        for (const el of list) {
+          const box = el.getBoundingClientRect();
+          const style = getComputedStyle(el);
+          if (box.width > 0 && box.height > 0 && style.visibility !== 'hidden' && style.display !== 'none') return el;
+        }
+        return null;
+      });
+      const el = target.asElement();
+      if (el) {
+        if (mode === 'hover') await el.hover();
+        else await el.focus();
+      }
+      await target.dispose();
     }
     if (id.startsWith('screens')) {
       await page.waitForFunction(() => {

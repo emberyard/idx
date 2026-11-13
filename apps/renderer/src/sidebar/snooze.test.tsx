@@ -9,6 +9,7 @@ import { hydrate } from '../store/hydrate';
 import { chatSections } from '../store/selectors';
 import { createIdxStore } from '../store/store';
 import { useToasts } from '../ui/Toast';
+import { useSnoozePicker } from '../store/useSnooze';
 import { resetKept } from './listKeep';
 import { Sidebar } from './Sidebar';
 import { CommandPalette } from '../palette/CommandPalette';
@@ -123,9 +124,10 @@ describe('snooze in the sidebar', () => {
     await user.click(await screen.findByRole('menuitem', { name: /Pick a time/ }));
     const input = document.querySelector<HTMLInputElement>('[data-snooze-time]')!;
     expect(input).not.toBeNull();
+    expect(input).toHaveAttribute('role', 'combobox');
     fireEvent.change(input, { target: { value: '2020-01-01T09:00' } });
     await user.click(document.querySelector<HTMLButtonElement>('[data-snooze-confirm]')!);
-    expect(await screen.findByRole('alert')).toHaveTextContent(SNOOZE.copy.pickPast);
+    expect(document.querySelector('[data-snooze-error]')).toHaveTextContent(SNOOZE.copy.pickPast);
     expect(client.calls.filter((c) => c.method === 'snooze.set')).toHaveLength(1);
     const future = new Date(Date.now() + 2 * 86_400_000);
     const pad = (n: number) => String(n).padStart(2, '0');
@@ -136,6 +138,23 @@ describe('snooze in the sidebar', () => {
     expect(new Date(sent.wakeAt).getHours()).toBe(9);
     expect(new Date(sent.wakeAt).getMinutes()).toBe(30);
     expect(document.querySelector('[data-snooze-picker]')).toBeNull();
+  });
+
+  it('the picker offers In 1 hour, This evening, Tomorrow morning and Next week, and In 1 hour is about an hour ahead', async () => {
+    const { user, client } = renderWithIdx(<SnoozePickerForTest />, { state: base(three()) });
+    act(() => useSnoozePicker.getState().open('b'));
+    const t0 = Date.now();
+    await user.click(screen.getByRole('button', { name: 'Choose a date and time' }));
+    for (const label of ['In 1 hour', 'This evening', 'Tomorrow morning', 'Next week']) {
+      expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
+    }
+    await user.click(screen.getByRole('button', { name: 'In 1 hour' }));
+    await user.click(document.querySelector<HTMLButtonElement>('[data-snooze-confirm]')!);
+    const sent = client.calls.find((c) => c.method === 'snooze.set')!.params as { sessionId: string; wakeAt: number };
+    expect(sent.sessionId).toBe('b');
+    // The field stores a minute, so the instant is the start of that minute.
+    expect(sent.wakeAt).toBeGreaterThanOrEqual(t0 + 3_600_000 - 60_000);
+    expect(sent.wakeAt).toBeLessThanOrEqual(Date.now() + 3_600_000);
   });
 
   it('put-away chats fold into one "N put away" row; it lists them with their time and Bring back', async () => {
