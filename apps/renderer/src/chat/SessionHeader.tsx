@@ -242,6 +242,8 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   // The one-row header no longer wears a Worked chip. The same total (this app's clock, steps, last turn) is a row of the … menu.
   const [measuredRow, setMeasuredRow] = useState<{ label: string; title: string } | null>(null);
   const awake = useKeepAwake();
+  // Length and the last id: a new message, not a growing text token.
+  const measuredKey = sessionId ? `${sessionId}:${messagesHere.length}:${messagesHere.at(-1)?.id ?? ''}` : '';
   useEffect(() => {
     if (!sessionId) { setMeasuredRow(null); return; }
     let live = true;
@@ -251,7 +253,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       setMeasuredRow({ label: chatClockLabel(m.ms, false), title: measuredTitle(m, undefined, { metered }) });
     }, () => { if (live) setMeasuredRow(null); });
     return () => { live = false; };
-  }, [client, sessionId, messagesHere, metered]);
+  }, [client, sessionId, measuredKey, metered]);
   // R3-03: the same string the selected sidebar row shows. Called before the draft return so the hook order stays fixed.
   const shownTitle = useDisplayedChatTitle(session ?? { title: '', pinned: false }, messagesHere);
   // A draft column (a new chat nobody has sent into yet) still needs its close control.

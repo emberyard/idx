@@ -70,7 +70,9 @@ export function visibleOutgoing(list: readonly Outgoing[] | undefined, messages:
       const m = messages[i]!;
       if (m.ts < o.at - SEND_LATENCY.echoSkewMs) break;
       if (m.role !== 'user' || used.has(m.id)) continue;
-      if (userText(m) === text || (text !== '' && userText(m).startsWith(text))) { used.add(m.id); return false; }
+      const row = userText(m);
+      // Same text, or the same text plus only whitespace (an attachment echo or a trailing newline). A longer row is a different message.
+      if (row === text || (text !== '' && row.startsWith(text) && row.slice(text.length).trim() === '')) { used.add(m.id); return false; }
     }
     return true;
   });

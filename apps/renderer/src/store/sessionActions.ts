@@ -104,7 +104,7 @@ export function createSessionActions(client: HostClient, store: IdxStore, action
         toast({ title: "Couldn't stop", description: e instanceof Error ? e.message : String(e), tone: 'error' });
         return null;
       });
-      const back = (r?.returned ?? []).map((m) => m.text).filter((t) => t.trim().length > 0);
+      const back = (r?.returned ?? []).map((m) => [m.text, ...m.images.map((p) => `@${p}`)].filter((x) => x !== '').join('\n')).filter((t) => t.trim().length > 0);
       if (back.length > 0) store.setState((s) => ({ composerPut: { key: sessionId, text: back.join('\n'), nonce: (s.composerPut?.nonce ?? 0) + 1 } }));
     },
     async sendQueuedNow(sessionId) {

@@ -1,0 +1,10 @@
+{
+  "headline": "A streaming reply is kept when history arrives, and the rest of the thread does not redraw on each token.",
+  "behind": [
+    "An older page no longer replaces text that has already streamed further, and a hover prefetch does not wipe the live transcript or a newer session row.",
+    "A failed resend, a stopped turn's pictures, and a draft that storage could not save are put back. A reconnect reads safety prefs again without a second import.",
+    "The host connection reports closed, reconnects once, and keeps a saved account sign-in tab. A file path in a send cannot become a second mention.",
+    "The chat header does not ask for the turn clock again on every token.",
+    "A failed archive puts the front tab back and keeps a name that changed while it was in flight."
+  ]
+}

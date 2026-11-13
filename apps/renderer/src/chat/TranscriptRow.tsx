@@ -3,7 +3,7 @@ import { SHIP_UI } from '@idx/protocol/config-review';
 import { ArrowDown, ArrowUp, CircleAlert, Ellipsis, GripVertical } from 'lucide-react';
 import { memo, useContext, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
-import { useActions, useIdx } from '../store/context';
+import { useActions, useIdx, useIdxStore } from '../store/context';
 import { Button, DropdownMenu, FOLD_HEADER, FoldChevron, IconButton, Tooltip, useFold, type MenuEntry } from '../ui';
 import { withoutExpectation } from '@idx/protocol/measured';
 import { isCorrection } from '@idx/protocol/config-correct-course';
@@ -82,6 +82,19 @@ function PromptNote({ note, tone, held }: { note?: string | undefined; tone?: 'i
   return <p data-prompt-note className={`flex items-start gap-1 text-xs ${color}`}>{tone === 'error' ? <CircleAlert aria-hidden className="mt-px size-icon-sm shrink-0" /> : null}{note}</p>;
 }
 
+/** Task parts only (id, status, and what queueWait reads). A text token does not change it. */
+function taskPartsSig(messages: readonly Message[] | undefined): string {
+  if (!messages) return '';
+  let sig = '';
+  for (const m of messages) {
+    for (const p of m.parts) {
+      if (p.type !== 'task') continue;
+      sig += `${m.id}\0${p.taskId}\0${p.status}\0${p.taskType}\0${p.background ? 1 : 0}\0${p.toolUseId ?? ''};`;
+    }
+  }
+  return sig;
+}
+
 function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: string; enter: boolean }) {
   const actions = useActions();
   const [busy, setBusy] = useState(false);
@@ -94,8 +107,13 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
   // ticket 689: a message sent with Send into a steering agent (Claude) is read only when the running step ends. Say which step, for how long,
   // and (after a while) offer Send now on the message itself, which moves that step to the background instead of stopping it.
   const items = useContext(LiveItemsContext);
-  const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
-  const queuedAt = useMemo(() => messages.find((m) => m.id === item.id)?.ts, [messages, item.id]);
+  const store = useIdxStore();
+  const queuedAt = useIdx((s) => s.messages[sessionId]?.find((m) => m.id === item.id)?.ts);
+  const taskSig = useIdx((s) => taskPartsSig(s.messages[sessionId]));
+  const messages = useMemo(() => {
+    void taskSig;
+    return store.getState().messages[sessionId] ?? EMPTY_MESSAGES;
+  }, [taskSig, sessionId, store]);
   const steering = words.mode === 'steer' && item.heldBy !== 'host' && !waitingCard;
   // ticket 839: a message the app holds says how long the turn it waits on has run, so a long wait is never a mystery.
   const heldHere = item.heldBy === 'host' && !waitingCard;
@@ -445,6 +463,7 @@ export function sameRow(a: TimelineItem, b: TimelineItem): boolean {
   if (a.kind === 'shell' && b.kind === 'shell') return a.id === b.id && a.part === b.part && a.call === b.call;
   if (a.kind === 'repaired' && b.kind === 'repaired') return a.id === b.id && a.hidden === b.hidden && a.raw === b.raw;
   if (a.kind === 'synced' && b.kind === 'synced') return a.id === b.id && a.count === b.count && a.note === b.note && a.fork === b.fork && a.branchable === b.branchable && a.self === b.self;
+  if (a.kind === b.kind && (a.kind === 'work' || a.kind === 'agent' || a.kind === 'files' || a.kind === 'summary')) return JSON.stringify(a) === JSON.stringify(b);
   return false;
 }
 

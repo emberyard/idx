@@ -46,4 +46,13 @@ describe('session actions facade (one implementation each, in actions.ts)', () =
     expect(await sa.retryPrompt('s1', 'u1')).toBe(false);
     expect(await sa.retryPrompt('s1', 'missing')).toBe(false);
   });
+  it('stop puts queued text and images back into the composer', async () => {
+    const { host, store, sa } = setup();
+    host.handlers['session.takeQueued'] = () => ({ count: 1, returned: [{ text: 'hold', images: ['/tmp/a.png'] }] });
+    await sa.stopTurn('s1');
+    expect(host.calls.at(-1)).toEqual({ method: 'session.takeQueued', params: { sessionId: 's1', then: 'stop' } });
+    expect(store.getState().composerPut).toMatchObject({ key: 's1' });
+    expect(store.getState().composerPut?.text).toContain('hold');
+    expect(store.getState().composerPut?.text).toContain('@/tmp/a.png');
+  });
 });

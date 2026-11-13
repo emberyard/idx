@@ -107,7 +107,7 @@ const Line = memo(function Line({ sessionId, input }: { sessionId: string; input
 });
 
 /** The open step, not the sentence being typed. A new text object with the same id does not redraw the line. */
-function itemsSig(items: readonly TimelineItem[]): string {
+export function itemsSig(items: readonly TimelineItem[]): string {
   const last = items[items.length - 1];
   let live = '';
   let agents = 0;

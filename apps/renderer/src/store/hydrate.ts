@@ -108,12 +108,43 @@ export async function loadUntilMessage(client: HostClient, store: IdxStore, sess
   return has();
 }
 
-/** Page ∪ what live events already put in the store (ids win from the page), in time order. */
-function mergePage(page: readonly Message[], live: readonly Message[]): Message[] {
+function partText(m: Message, kind: 'text' | 'thinking'): string {
+  let out = '';
+  for (const part of m.parts) {
+    if (kind === 'text' && part.type === 'text') out += part.text;
+    else if (kind === 'thinking' && part.type === 'thinking') out += part.text;
+  }
+  return out;
+}
+
+/**
+ * Page ∪ live rows, in time order. Live keeps a shared id only when its text is a strict extension of the page text,
+ * or its thinking is and its text is at least as long. Otherwise the page row stays (host metadata on a settled message).
+ */
+export function mergePage(page: readonly Message[], live: readonly Message[]): Message[] {
   if (live.length === 0) return [...page];
-  const ids = new Set(page.map((m) => m.id));
-  const extra = live.filter((m) => !ids.has(m.id));
-  return extra.length === 0 ? [...page] : [...page, ...extra].sort((a, b) => a.ts - b.ts);
+  const liveById = new Map(live.map((m) => [m.id, m]));
+  const pageIds = new Set(page.map((m) => m.id));
+  const merged = page.map((row) => {
+    const fresh = liveById.get(row.id);
+    if (!fresh) return row;
+    const pageText = partText(row, 'text');
+    const liveText = partText(fresh, 'text');
+    const textExtends = liveText.startsWith(pageText) && liveText.length > pageText.length;
+    const pageThink = partText(row, 'thinking');
+    const liveThink = partText(fresh, 'thinking');
+    const thinkExtends = liveThink.startsWith(pageThink) && liveThink.length > pageThink.length && liveText.length >= pageText.length;
+    return textExtends || thinkExtends ? fresh : row;
+  });
+  const extra = live.filter((m) => !pageIds.has(m.id));
+  return extra.length === 0 ? merged : [...merged, ...extra].sort((a, b) => a.ts - b.ts);
+}
+
+/** Prepend older rows. If that page's newest ts is past the current head, stable-sort by ts only (never by id). */
+function concatByTs(older: readonly Message[], current: readonly Message[]): Message[] {
+  const merged = [...older, ...current];
+  if (older.length > 0 && current.length > 0 && older[older.length - 1]!.ts > current[0]!.ts) merged.sort((a, b) => a.ts - b.ts);
+  return merged;
 }
 
 /**
@@ -129,16 +160,18 @@ export async function loadOlderMessages(client: HostClient, store: IdxStore, ses
   setHistory({ hasMore: true, loadingOlder: true });
   try {
     const { messages: page } = await client.call('session.messages', { sessionId, beforeTs: oldest.ts, beforeId: oldest.id, limit: HISTORY.pageSize });
+    let added = 0;
     store.setState((s) => {
       const current = s.messages[sessionId] ?? [];
       const have = new Set(current.map((m) => m.id));
       const older = page.filter((m) => !have.has(m.id));
+      added = older.length;
       return {
-        messages: { ...s.messages, [sessionId]: [...older, ...current] },
-        history: { ...s.history, [sessionId]: { hasMore: page.length >= HISTORY.pageSize, loadingOlder: false } },
+        messages: { ...s.messages, [sessionId]: concatByTs(older, current) },
+        history: { ...s.history, [sessionId]: { hasMore: page.length >= HISTORY.pageSize && older.length > 0, loadingOlder: false } },
       };
     });
-    return page.length;
+    return added;
   } catch {
     setHistory({ hasMore: true, loadingOlder: false });
     return 0;
@@ -163,7 +196,7 @@ export async function fullHistory(client: HostClient, store: IdxStore, sessionId
     cursor = page[0];
   }
   const have = new Set(loaded.map((m) => m.id));
-  return [...older.filter((m) => !have.has(m.id)), ...loaded];
+  return concatByTs(older.filter((m) => !have.has(m.id)), loaded);
 }
 
 /**
@@ -203,6 +236,10 @@ export function noteAutoStops(batch: readonly SessionEvent[]): void {
 export async function takeReturned(client: HostClient, store: IdxStore, sessionId?: string): Promise<void> {
   try {
     const groups = await client.call('session.takeReturned', sessionId ? { sessionId } : {});
+    const activeProjectId = store.getState().activeProjectId;
+    const activeSessionId = activeProjectId ? store.getState().activeSessionByProject[activeProjectId] : null;
+    let last: { sessionId: string; text: string } | null = null;
+    let active: { sessionId: string; text: string } | null = null;
     for (const g of groups) {
       if (g.messages.length === 0) continue;
       const text = g.messages.map((m) => [m.text, ...m.images.map((p) => `@${p}`)].filter((x) => x !== '').join('\n')).join('\n\n');
@@ -210,11 +247,16 @@ export async function takeReturned(client: HostClient, store: IdxStore, sessionI
       const saved = draftMemory.get(g.sessionId);
       const parked = store.getState().composerDrafts[g.sessionId];
       const before = parked ?? saved?.text ?? '';
-      if (!before.includes(text)) draftMemory.set(g.sessionId, { text: before.trim() ? `${text}\n${before}` : text, attachments: saved?.attachments ?? [] }, true);
-      store.setState((s) => ({ composerPut: { key: g.sessionId, text, nonce: (s.composerPut?.nonce ?? 0) + 1 } }));
+      // "check" inside "please check the logs" is still a new message. Skip only an exact copy, or one already prepended.
+      if (!(before === text || before.startsWith(`${text}\n`))) draftMemory.set(g.sessionId, { text: before.trim() ? `${text}\n${before}` : text, attachments: saved?.attachments ?? [] }, true);
+      const put = { sessionId: g.sessionId, text };
+      last = put;
+      if (g.sessionId === activeSessionId) active = put;
       const reason = g.messages[0]!.reason;
       toast({ title: g.messages.length === 1 ? "A message didn't reach the agent" : `${g.messages.length} messages didn't reach the agent`, description: reason, tone: 'warning' });
     }
+    const chosen = active ?? last;
+    if (chosen) store.setState((s) => ({ composerPut: { key: chosen.sessionId, text: chosen.text, nonce: (s.composerPut?.nonce ?? 0) + 1 } }));
   } catch {
     // The host is unreachable right now; the messages stay there for the next ask.
   }
@@ -255,13 +297,32 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     // ticket 108: deleted for good (Settings ▸ Archive ▸ Delete…): it leaves every list; its chats go with it.
     client.on('project.removed', ({ id }) => set((s) => {
       const { [id]: _gone, ...projects } = s.projects;
+      const gone = Object.values(s.sessions).filter((x) => x.projectId === id).map((x) => x.id);
       // ticket 245: the folds the user left in those chats go with them.
-      for (const x of Object.values(s.sessions)) if (x.projectId === id) { foldMemory.forget(x.id); detailsMemory.forget(x.id); }
+      for (const sid of gone) { foldMemory.forget(sid); detailsMemory.forget(sid); }
+      const drop = <T,>(rec: Readonly<Record<string, T>>): Record<string, T> => {
+        const next: Record<string, T> = { ...rec };
+        for (const sid of gone) delete next[sid];
+        return next;
+      };
+      const { [id]: _col, ...columns } = s.columns;
+      const { [id]: _active, ...activeSessionByProject } = s.activeSessionByProject;
       return {
         projects,
         sessions: Object.fromEntries(Object.entries(s.sessions).filter(([, x]) => x.projectId !== id)),
         windowProjectIds: s.windowProjectIds.filter((p) => p !== id),
         ...(s.activeProjectId === id ? { activeProjectId: null } : {}),
+        messages: drop(s.messages),
+        messagesLoad: drop(s.messagesLoad),
+        history: drop(s.history),
+        permissions: drop(s.permissions),
+        live: drop(s.live),
+        activity: drop(s.activity),
+        liveUsage: drop(s.liveUsage),
+        sending: drop(s.sending),
+        outgoing: drop(s.outgoing),
+        columns,
+        activeSessionByProject,
       };
     })),
     client.on('view.changed', ({ view, removed }) => set((s) => {

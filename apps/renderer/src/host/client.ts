@@ -91,6 +91,9 @@ function launchFromWire(v: unknown): TerminalLaunch | undefined {
   if (v.type === 'command' && typeof v.file === 'string' && Array.isArray(v.args) && v.args.every((a) => typeof a === 'string')) {
     return { type: 'command', file: v.file, args: v.args as string[] };
   }
+  if (v.type === 'account-login' && typeof v.accountId === 'string' && v.accountId !== '') {
+    return { type: 'account-login', accountId: v.accountId, ...(v.logout === true ? { logout: true } : {}) };
+  }
   return undefined;
 }
 /** ticket 69: saved terminal tabs, validated (a hand-edited or older record never breaks the window). */
@@ -181,7 +184,9 @@ const T: Partial<Record<keyof RpcMap, Translator>> = {
       const files = p.attachments.filter((a) => a.kind === 'file').map((a) => a.path);
       // Non-image files are referenced by path in the prompt (the CLI reads them with its own tools).
       // One path per line so a name with spaces stays one file (the chat already reads mentions that way).
-      const text = files.length ? `${p.text}\n\n${files.map((f) => `@${f}`).join('\n')}` : p.text;
+      // Strip CR/LF and encode `@` so a path cannot split into a second mention.
+      const mention = (f: string) => `@${f.replace(/[\r\n]/g, '').replace(/@/g, '%40')}`;
+      const text = files.length ? `${p.text}\n\n${files.map(mention).join('\n')}` : p.text;
       return { id: p.sessionId, input: { text, ...(images.length ? { images } : {}), ...(p.delivery ? { delivery: p.delivery } : {}) } };
     },
     result: ok,
@@ -285,6 +290,8 @@ export function createHostClient(opts: { port: number; token: string | null }, d
   let disposed = false;
   let attempt = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** Bumped before the current socket is closed so its onClose cannot arm another connect. */
+  let generation = 0;
 
   const setStatus = (s: 'connecting' | 'open' | 'closed') => statusHandlers.forEach((h) => h(s));
   const subscribe = (event: string) => {
@@ -295,16 +302,31 @@ export function createHostClient(opts: { port: number; token: string | null }, d
     }));
   };
   const connect = () => {
+    const mine = generation;
+    rawSubs.forEach((u) => u());
+    rawSubs.clear();
     raw = deps.rpc(deps.socket(url));
     for (const event of handlers.keys()) subscribe(event);
-    raw.ready.then(() => { attempt = 0; setStatus('open'); }, () => undefined);
+    raw.ready.then(() => {
+      if (disposed || mine !== generation) return;
+      attempt = 0;
+      setStatus('open');
+    }, () => undefined);
     raw.onClose(() => {
+      // A replaced socket must not drop the new socket's listeners or arm another timer.
+      if (mine !== generation) return;
       rawSubs.forEach((u) => u());
       rawSubs.clear();
-      if (disposed) return;
       setStatus('closed');
+      if (disposed) return;
+      clearTimeout(timer);
       const delay = Math.min(RENDERER.reconnect.maxMs, RENDERER.reconnect.baseMs * 2 ** attempt++);
-      timer = setTimeout(() => { setStatus('connecting'); connect(); }, delay);
+      timer = setTimeout(() => {
+        if (disposed || mine !== generation) return;
+        setStatus('connecting');
+        if (disposed || mine !== generation) return;
+        connect();
+      }, delay);
     });
   };
   connect();
@@ -338,11 +360,16 @@ export function createHostClient(opts: { port: number; token: string | null }, d
     setEndpoint(port, token) {
       url = hostUrl(port, token);
       attempt = 0;
+      generation += 1;
+      clearTimeout(timer);
       raw.close();
+      if (!disposed) connect();
     },
     close() {
       disposed = true;
+      generation += 1;
       clearTimeout(timer);
+      setStatus('closed');
       raw.close();
     },
   };

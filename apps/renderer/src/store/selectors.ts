@@ -27,11 +27,11 @@ export const projectSessions = (sessions: Record<string, Session>, projectId: st
 
 // ticket 410: "waiting on you" is counted in `./needsYou` only (the selector); nothing here decides it.
 type Busy = 'needs_you' | 'working' | 'done' | null;
-let busySnap: { sessions: IdxState['sessions']; attention: IdxState['attention']; permissions: IdxState['permissions'] | undefined; map: Map<string, Busy> } | null = null;
+let busySnap: { sessions: IdxState['sessions']; attention: IdxState['attention']; permissions: IdxState['permissions'] | undefined; pendingArchive: IdxState['pendingArchive']; map: Map<string, Busy> } | null = null;
 export function isProjectBusy(s: IdxState, projectId: string): Busy {
-  // One answer per project while sessions, attention and permissions are the same objects. A streamed token does not rescan.
-  if (!busySnap || busySnap.sessions !== s.sessions || busySnap.attention !== s.attention || busySnap.permissions !== s.permissions) {
-    busySnap = { sessions: s.sessions, attention: s.attention, permissions: s.permissions, map: new Map() };
+  // One answer per project while sessions, attention, permissions and the archive-undo map are the same objects. A streamed token does not rescan.
+  if (!busySnap || busySnap.sessions !== s.sessions || busySnap.attention !== s.attention || busySnap.permissions !== s.permissions || busySnap.pendingArchive !== s.pendingArchive) {
+    busySnap = { sessions: s.sessions, attention: s.attention, permissions: s.permissions, pendingArchive: s.pendingArchive, map: new Map() };
   }
   if (busySnap.map.has(projectId)) return busySnap.map.get(projectId) ?? null;
   const value: Busy = waitingCount(s, [projectId]) > 0 ? 'needs_you'

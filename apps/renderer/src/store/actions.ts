@@ -445,14 +445,27 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   };
 
   /** ticket 104: resolves true once this window has booted (false after RENDERER.newChatInBootWaitMs or a boot error). */
+  type BootWait = { timer: ReturnType<typeof setTimeout> | null; off: () => void; resolve: (ok: boolean) => void; settled: boolean };
+  const bootWaits = new Set<BootWait>();
   const booted = (): Promise<boolean> => new Promise((resolve) => {
-    if (get().boot.status === 'ready') { resolve(true); return; }
-    const done = (ok: boolean) => { clearTimeout(timer); off(); resolve(ok); };
-    const off = store.subscribe((s) => {
-      if (s.boot.status === 'ready') done(true);
-      else if (s.boot.status === 'error') done(false);
+    const status = get().boot.status;
+    if (status === 'ready') { resolve(true); return; }
+    if (status === 'error') { resolve(false); return; }
+    const wait: BootWait = { timer: null, off: () => {}, resolve, settled: false };
+    const finish = (ok: boolean) => {
+      if (wait.settled) return;
+      wait.settled = true;
+      if (wait.timer) clearTimeout(wait.timer);
+      wait.off();
+      bootWaits.delete(wait);
+      resolve(ok);
+    };
+    wait.off = store.subscribe((s) => {
+      if (s.boot.status === 'ready') finish(true);
+      else if (s.boot.status === 'error') finish(false);
     });
-    const timer = setTimeout(() => done(false), RENDERER.newChatInBootWaitMs);
+    wait.timer = setTimeout(() => finish(false), RENDERER.newChatInBootWaitMs);
+    bootWaits.add(wait);
   });
 
   /** ticket 298: Pinned's order is the host's (pinRank), so every window agrees; the new order shows at once and is restored if the host refuses. */
@@ -465,7 +478,20 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     set((s) => ({ projects: { ...s.projects, ...Object.fromEntries(order.map((id, i) => [id, { ...s.projects[id]!, pinRank: i + 1 }])) } }));
     const out = await client.call('project.reorderPinned', { ids: order }).catch(fail("Couldn't reorder pinned projects"));
     if (out) set((s) => ({ projects: { ...s.projects, ...Object.fromEntries(out.map((p) => [p.id, p])) } }));
-    else set({ projects: before });
+    else set((s) => {
+      const projects = { ...s.projects };
+      for (const id of order) {
+        const cur = projects[id];
+        if (!cur) continue;
+        const prevRank = before[id]?.pinRank;
+        if (prevRank === undefined) {
+          if (cur.pinRank === undefined) continue;
+          const { pinRank: _drop, ...rest } = cur;
+          projects[id] = rest;
+        } else if (cur.pinRank !== prevRank) projects[id] = { ...cur, pinRank: prevRank };
+      }
+      return { projects };
+    });
   };
 
   const openProject = async (projectId: string) => {
@@ -817,9 +843,16 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const r = await resendOutgoing(w.key, ahead[0]!, true);
       if (!r.sent) {
         if (r.kept !== true) {
-          // The copy was taken back to the message box. Keep it here too would duplicate it, so leave that path; the new text returns with it.
+          // Signed out / CLI missing took the earlier copy off the screen. Put that text back; the new bubble would only duplicate it.
+          const lost = ahead[0]!;
+          const at = w.key;
           const w2 = place(out.id);
-          set((s) => ({ outgoing: removeOutgoing(s.outgoing, w2.key, out.id) }));
+          set((s) => ({
+            outgoing: removeOutgoing(s.outgoing, w2.key, out.id),
+            composerPut: { key: at, text: lost.text, nonce: (s.composerPut?.nonce ?? 0) + 1 },
+            composerFocus: s.composerFocus + 1,
+            ...(lost.attachments.length > 0 ? { composerAttach: { paths: lost.attachments.map((a) => a.path), nonce: (s.composerAttach?.nonce ?? 0) + 1 } } : {}),
+          }));
           return r;
         }
         return holdNew(lastFailure instanceof Error ? lastFailure.message : ahead[0]!.error);
@@ -932,17 +965,41 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
   });
   let lastWindow = JSON.stringify(windowState(get()));
+  let inflight = lastWindow;
+  const markWindow = (key: string, ok: boolean) => {
+    if (ok && JSON.stringify(windowState(get())) === key) { lastWindow = key; inflight = key; return; }
+    if (inflight === key) inflight = lastWindow;
+  };
   const unsubLayout = store.subscribe((s) => {
     if (s.boot.status !== 'ready') return; // hydrate sets these from the host; don't echo partial state
     if (s.windowKind === 'view') return; // ticket 7: a view window owns no strip or layout (main keeps only its bounds)
     if (s.resizing) return; // a drag writes once, on release
     const state = windowState(s);
     const key = JSON.stringify(state);
-    if (key === lastWindow) return;
-    lastWindow = key;
-    if (isAdopting()) return; // ticket 569: main pushed this state; writing it back would return a stale copy
+    if (key === lastWindow || key === inflight) return;
+    if (isAdopting()) { lastWindow = key; inflight = key; return; } // ticket 569: main pushed this state; writing it back would return a stale copy
+    inflight = key;
     const rev = nextWindowRev(); // ticket 731: numbered, so main can tell which pushes already include this change
-    void preload().persistWindow({ ...state, rev, seenSeq: seenWindowSeq() }).catch(() => { windowRevFailed(rev); });
+    void preload().persistWindow({ ...state, rev, seenSeq: seenWindowSeq() }).then(
+      () => { markWindow(key, true); },
+      () => {
+        windowRevFailed(rev);
+        markWindow(key, false);
+        // One retry. A second failure stops, so a dead bridge cannot spin.
+        queueMicrotask(() => {
+          if (lastWindow === key || inflight === key) return;
+          if (JSON.stringify(windowState(get())) !== key || isAdopting()) return;
+          const live = windowState(get());
+          if (JSON.stringify(live) !== key) return;
+          inflight = key;
+          const rev2 = nextWindowRev();
+          void preload().persistWindow({ ...live, rev: rev2, seenSeq: seenWindowSeq() }).then(
+            () => { markWindow(key, true); },
+            () => { windowRevFailed(rev2); markWindow(key, false); },
+          );
+        });
+      },
+    );
   });
 
   // ticket 217: a project's chat columns follow the chat in front and which chats still exist: a sidebar click, New chat, an
@@ -1348,7 +1405,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         const r = await preload().openPlace(projectId, { ...(sessionId ? { sessionId } : {}), ...(mode && mode !== 'default' ? { mode } : {}) });
         if (!r.here) return;
       }
-      void openProject(projectId);
+      await openProject(projectId);
       const st = get();
       const target = sessionId ?? (st.activeSessionByProject[projectId] ? undefined
         : Object.values(st.sessions).filter((x) => x.projectId === projectId && !x.archived && !st.pendingArchive[x.id] && x.kind !== 'shell')
@@ -1455,7 +1512,15 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         if (p) set((s) => ({ projects: { ...s.projects, [p.id]: p } }));
         bumpArchive();
       } catch (e) {
-        set((s) => ({ projects: { ...s.projects, [projectId]: before }, ...(wasActive ? { activeProjectId: projectId } : {}) }));
+        // The hop to `neighbour` (or Home, when there is none) is ours. Undo it. A move to some other
+        // project while the host call was in flight stays where the user put it. A newer name stays too.
+        set((s) => {
+          const automatic = s.activeProjectId === null || s.activeProjectId === projectId || s.activeProjectId === neighbour;
+          return {
+            projects: { ...s.projects, [projectId]: { ...(s.projects[projectId] ?? before), archived: false } },
+            ...(wasActive && automatic ? { activeProjectId: projectId } : {}),
+          };
+        });
         putBack();
         fail("Couldn't archive the project")(e);
         return;
@@ -1667,7 +1732,13 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         if (opts?.resend !== undefined) {
           // ticket 1183 (UX-31): edit and resend: the edited text goes to the new chat at once (the earlier chat is kept as it was).
           const text = opts.resend;
-          await client.call('session.send', { sessionId: r.session.id, text, attachments: [] }).catch(fail(EDIT_PROMPT.failed));
+          try {
+            await client.call('session.send', { sessionId: r.session.id, text, attachments: [] });
+          } catch (e) {
+            fail(EDIT_PROMPT.failed)(e);
+            set((s) => ({ composerPut: { key: r.session.id, text, nonce: (s.composerPut?.nonce ?? 0) + 1 }, composerFocus: s.composerFocus + 1 }));
+            return null;
+          }
           // Ticket 1183 R3-03: rewind copies the source title onto the fork (titleFromFirstPrompt only names a default title),
           // so the header kept the source name. The open chat takes the resent prompt; the source chat is not renamed.
           const next = text.replace(/\s+/g, ' ').trim();
@@ -2235,15 +2306,23 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
     async addFolders(paths) {
       const added: Project[] = [];
-      const refused: string[] = [];
+      const refused: { name: string; message: string }[] = [];
       for (const path of paths) {
         // The host refuses anything that is not a folder ("Not a folder: …"); an existing project is just reopened.
-        const p = await client.call('project.create', { path }).catch(() => null);
-        if (p) added.push(p); else refused.push(path.split('/').filter(Boolean).pop() ?? path);
+        const name = path.split('/').filter(Boolean).pop() ?? path;
+        try {
+          const created = await client.call('project.create', { path });
+          if (created) added.push(created);
+          else refused.push({ name, message: 'Not a folder' });
+        } catch (e) {
+          refused.push({ name, message: e instanceof Error ? e.message : String(e) });
+        }
       }
       if (refused.length > 0) {
-        toast({ title: refused.length === 1 ? `Couldn't add ${refused[0]}` : `Couldn't add ${plural(refused.length, 'item')}`,
-          description: 'Only folders can be added as projects. Drop a file on the chat to attach it.', tone: 'warning' });
+        const folders = refused.every((r) => r.message.startsWith('Not a folder'));
+        toast({ title: refused.length === 1 ? `Couldn't add ${refused[0]!.name}` : `Couldn't add ${plural(refused.length, 'item')}`,
+          description: folders ? 'Only folders can be added as projects. Drop a file on the chat to attach it.' : refused.map((r) => r.message).join('\n'),
+          tone: 'warning' });
       }
       if (added.length === 0) return;
       set((s) => ({ projects: { ...s.projects, ...Object.fromEntries(added.map((p) => [p.id, p])) } }));
@@ -2298,15 +2377,24 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
     async dismissAttention(sessionId) {
       const before = get().attention;
+      const item = before.find((a) => a.sessionId === sessionId);
       set({ attention: before.filter((a) => a.sessionId !== sessionId) });
       try {
         await client.call('attention.dismiss', { sessionId });
       } catch (e) {
-        set({ attention: before });
+        if (item) set((s) => (s.attention.some((a) => a.sessionId === sessionId) ? {} : { attention: [...s.attention, item] }));
         fail("Couldn't dismiss")(e);
       }
     },
     dispose() {
+      for (const w of bootWaits) {
+        if (w.settled) continue;
+        w.settled = true;
+        if (w.timer) clearTimeout(w.timer);
+        w.off();
+        w.resolve(false);
+      }
+      bootWaits.clear();
       for (const [id, t] of pendingArchives) {
         clearTimeout(t);
         void commitArchive(id);

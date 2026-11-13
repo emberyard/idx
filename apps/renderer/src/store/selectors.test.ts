@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeAttention, makeProject, makeSession, T0 } from '../test/fixtures';
-import { activityAt, activityOf, byActivity, projectSummary, groupSessions, stripOrder, windowTitle, windowPlaces, sidebarChats, chatTitle, isListedProject, isQuickChat, placeOf, projectLabel, UNTITLED_SANDBOX } from './selectors';
+import type { IdxState } from './store';
+import { activityAt, activityOf, byActivity, projectSummary, groupSessions, stripOrder, windowTitle, windowPlaces, sidebarChats, chatTitle, isListedProject, isQuickChat, isProjectBusy, placeOf, projectLabel, UNTITLED_SANDBOX } from './selectors';
 
 const DAY = 86_400_000;
 it('groups sessions into Working / Idle / Settled (Needs you: needsYou.test.ts)', () => {
@@ -133,5 +134,17 @@ describe('IDX-688 one activity time', () => {
     expect(activityOf(p, chats)).toBe(T0 + 100);
     const sum = projectSummary({ sessions: { x: chats[0]! }, pendingArchive: {}, attention: [] }, p);
     expect(sum.activity).toBe(T0 + 100);
+  });
+});
+
+describe('isProjectBusy', () => {
+  it('a needs_you chat is calm once it is in the archive undo window, even when the other facts are the same objects', () => {
+    const sessions = { s1: makeSession({ id: 's1', projectId: 'p1', status: 'needs_you' }) };
+    const attention: IdxState['attention'] = [];
+    const permissions: IdxState['permissions'] = {};
+    const first = { sessions, attention, permissions, pendingArchive: {} } as unknown as IdxState;
+    expect(isProjectBusy(first, 'p1')).toBe('needs_you');
+    const second = { sessions, attention, permissions, pendingArchive: { s1: true } } as unknown as IdxState;
+    expect(isProjectBusy(second, 'p1')).toBeNull();
   });
 });

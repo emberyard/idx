@@ -30,19 +30,29 @@ function unreachable(): void {
   if (!toldUnreachable) { toldUnreachable = true; toast({ title: SAFETY_PREFS.copy.unreachable, tone: 'warning' }); }
 }
 
-/** The first answer: import an older build's localStorage values once, then adopt the host's. */
-async function load(client: Pick<HostClient, 'call'>): Promise<void> {
-  try {
-    let snap = await client.call('safety.get', {});
-    if (!snap.imported) {
-      snap = await client.call('safety.import', readLegacySafety());
-      clearLegacySafety();
-    } else clearLegacySafety();
-    toldUnreachable = false;
-    apply(snap);
-  } catch {
-    unreachable();
-  }
+let flight: Promise<void> | null = null;
+let sawClosed = false;
+
+/** The first answer: import an older build's localStorage values once, then adopt the host's. One shared flight, so two callers are one import. */
+function load(client: Pick<HostClient, 'call'>): Promise<void> {
+  if (flight) return flight;
+  const run = (async () => {
+    try {
+      let snap = await client.call('safety.get', {});
+      if (!snap.imported) {
+        snap = await client.call('safety.import', readLegacySafety());
+        clearLegacySafety();
+      } else clearLegacySafety();
+      toldUnreachable = false;
+      apply(snap);
+    } catch {
+      unreachable();
+    } finally {
+      flight = null;
+    }
+  })();
+  flight = run;
+  return run;
 }
 
 /**
@@ -50,6 +60,7 @@ async function load(client: Pick<HostClient, 'call'>): Promise<void> {
  * can wait for it before it picks a new chat's mode. Follows `safety.changed` from every window and re-reads after a reconnect.
  */
 export function startSafetyFeed(client: Pick<HostClient, 'call' | 'on' | 'onStatus'>): { ready: Promise<void>; off: () => void } {
+  sawClosed = false;
   const ready = load(client);
   setSafetySink((patch) => {
     client.call('safety.set', patch).then(apply).catch(() => {
@@ -59,7 +70,10 @@ export function startSafetyFeed(client: Pick<HostClient, 'call' | 'on' | 'onStat
   });
   const offs = [
     client.on('safety.changed', apply),
-    client.onStatus((s) => { if (s === 'open' && useSafetyState.getState().state !== 'ready') void load(client); }),
+    client.onStatus((s) => {
+      if (s === 'closed') sawClosed = true;
+      else if (s === 'open' && sawClosed) { sawClosed = false; void load(client); }
+    }),
   ];
   return { ready, off: () => { offs.forEach((o) => o()); setSafetySink(null); } };
 }
