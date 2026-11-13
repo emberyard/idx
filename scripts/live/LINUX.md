@@ -1,6 +1,6 @@
 # Live suites on Linux (IDX-1195 trial)
 
-A manual GitHub Actions workflow, `.github/workflows/live-linux-trial.yml`, runs a chosen list of live suites on `ubuntu-latest`. It is `workflow_dispatch` only. It does not run on push or on a pull request, and it is not a required check.
+A manual GitHub Actions workflow, `.github/workflows/live-linux-trial.yml`, runs a chosen list of live suites on `ubuntu-latest`. It is not a pull-request check and it is not a required check. The branch temporarily also starts it on every push to `feat/IDX-1195-live-linux-trial`. Remove that `push` trigger before merge. After that, the workflow is `workflow_dispatch` only.
 
 The default list is the ten suites judged most portable: `titles`, `whatsnew`, `search`, `archive`, `history`, `rules`, `costbar`, `recap`, `status`, `draft`. They drive a hidden scratch app over CDP with the fake driver. They do not call Dock, Finder, `open -a`, `pmset`, the screen-capture folder, code signing, or a real PTY.
 
