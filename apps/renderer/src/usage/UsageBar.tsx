@@ -66,8 +66,8 @@ function Item({ a, now, compact = false }: { a: StripAccount; now: number; compa
   }
   const reset = resetText(w.resetsAt, now);
   return (
-    <span data-bar-account={a.id} className="flex min-w-0 shrink-0 items-center gap-1.5">
-      <span className="max-w-24 truncate text-foreground" title={a.label}>{a.label}</span>
+    <span data-bar-account={a.id} className="flex min-w-0 items-center gap-1.5">
+      <span className="min-w-0 max-w-24 truncate text-foreground" title={a.label}>{a.label}</span>
       <span className="text-muted-foreground">{w.short}</span>
       <Bar w={w} className="w-9 flex-none" />
       <span className="tabular-nums">{w.reached ? 'limit' : w.percent !== undefined ? `${w.percent}%` : S.notReported}</span>
@@ -137,10 +137,10 @@ export function UsageBar({ place = 'main' }: { place?: 'main' | 'sidebar' } = {}
     return `${a.label} ${w?.short ?? ''} ${w?.percent !== undefined ? `${w.percent}%` : S.notReported}`;
   }).join(', ');
   return (
-    <div data-testid="thin-usage-bar" role="group" aria-label={C.barAria} className={cn('app-no-drag flex items-center gap-2 text-xs text-muted-foreground', place === 'sidebar' ? 'min-w-0 flex-1' : 'h-control-sm shrink-0 border-t border-border bg-sidebar px-3')}>
+    <div data-testid="thin-usage-bar" role="group" aria-label={C.barAria} className={cn('app-no-drag flex items-center gap-2 text-xs text-muted-foreground', place === 'sidebar' ? 'min-w-0 flex-1' : 'min-h-control-sm shrink-0 border-t border-border bg-sidebar px-3')}>
       <Tooltip label={C.open} className="flex min-w-0 flex-1">
       <button ref={anchor} type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={`${C.open}. ${summary}`} onClick={() => setUsagePanelOpen(!open)}
-        className="flex h-control-xs min-w-0 w-full flex-1 items-center gap-2 overflow-hidden whitespace-nowrap rounded-md px-1 text-left state-fill hover:text-foreground focus-ring">
+        className="flex min-h-control-xs min-w-0 w-full flex-1 items-center gap-2 overflow-hidden whitespace-nowrap rounded-md px-1 text-left state-fill hover:text-foreground focus-ring">
         {anyPercent && place !== 'sidebar' ? <span className="shrink-0">{C.used}</span> : null}
         {shown.map((a) => <Item key={a.id} a={a} now={now} compact={place === 'sidebar'} />)}
         {more > 0 ? <span className="shrink-0">{C.more(more)}</span> : null}
@@ -167,7 +167,7 @@ function UsagePanel({ accounts, profiles, now, bestName, checked, busy, onRefres
   const quiet = accounts.filter(isQuiet);
   const [quietOpen, setQuietOpen] = useState(false);
   return (
-    <div data-testid="usage-bar-panel" className="grid w-full items-center gap-x-2 gap-y-0.5 p-1 text-xs text-foreground" style={{ gridTemplateColumns: USAGE_ROW_COLUMNS }}>
+    <div data-testid="usage-bar-panel" className="grid w-full min-w-0 items-center gap-x-2 gap-y-0.5 overflow-x-auto p-1 text-xs text-foreground" style={{ gridTemplateColumns: USAGE_ROW_COLUMNS }}>
       <p className="col-span-full flex h-7 items-center justify-between gap-2">
         <span className="type-ui font-medium">{C.panelTitle}</span>
         <IconButton label="Refresh" tooltip size="xs" variant="quiet" disabled={busy} onClick={onRefresh}>

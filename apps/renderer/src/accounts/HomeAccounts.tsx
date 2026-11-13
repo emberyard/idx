@@ -43,9 +43,9 @@ export function HomeAccounts() {
       {list.shown.map((a) => {
         const st = statuses[a.id];
         return (
-          <li key={a.id} data-account={a.id} className="flex max-w-full items-center gap-1.5 text-xs text-muted-foreground">
-            <AccountIcon account={a} className="size-icon-sm" />
-            <span className="shrink-0 text-foreground">{a.label}{isMetered(a) ? ` · ${ACCOUNTS.copy.meteredBadge}` : ''}</span>
+          <li key={a.id} data-account={a.id} className="flex min-w-0 max-w-full items-center gap-1.5 text-xs text-muted-foreground">
+            <AccountIcon account={a} className="size-icon-sm shrink-0" />
+            <span className="min-w-0 truncate text-foreground">{a.label}{isMetered(a) ? ` · ${ACCOUNTS.copy.meteredBadge}` : ''}</span>
             <StatusLine status={st} pending={!st} compact />
             {st?.state === 'not-signed-in' || st?.state === 'expired' ? (
               <TextLink className="shrink-0" onClick={() => void actions.signInAccount(a.id)}>Sign in</TextLink>

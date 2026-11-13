@@ -4,6 +4,7 @@ import { type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect
 import { useStopChat } from '../chat/stopChat';
 import { focusIsIdle } from '../chat/cardFocus';
 import { cn } from '../lib/cn';
+import { PAGE_COLUMN_CENTER_CLASS } from '../lib/windowFit';
 import { isEditableTarget } from '../lib/dom';
 import { useElementWidth } from '../lib/useElementWidth';
 import { useNow } from '../lib/useNow';
@@ -407,8 +408,8 @@ function Body({ width }: { width: number | null }) {
       {/* ticket 1183: one 960 px column, Needs you then Working then Done today. Each head carries its count, so the counts line is for screen readers only. */}
       <h1 className="sr-only">{C.title}</h1>
       <p data-testid="inbox-counts" aria-live="polite" className="sr-only">{counts}</p>
-      <div data-testid="inbox-columns" data-columns={1} className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-page-gutter pt-3">
-        <div className="flex w-full max-w-chat-max flex-col gap-6 pb-6">{needs}{failed}{work}{finished}</div>
+      <div data-testid="inbox-columns" data-columns={1} className="flex min-h-0 min-w-0 flex-1 flex-col gap-6 overflow-y-auto px-page-gutter pt-3">
+        <div data-testid="inbox-column" className={cn(PAGE_COLUMN_CENTER_CLASS, 'flex flex-col gap-6 pb-6')}>{needs}{failed}{work}{finished}</div>
       </div>
     </>
   );
@@ -429,7 +430,7 @@ export function InboxPage() {
   useProjectCardsSync();
   return (
     <SidebarHold.Provider value={hold}>
-      <section ref={root} aria-label={C.title} data-testid="inbox-page" data-home-page data-width={width ?? undefined} className="@container flex h-full min-h-0 w-full flex-col">
+      <section ref={root} aria-label={C.title} data-testid="inbox-page" data-home-page data-width={width ?? undefined} className="@container flex h-full min-h-0 min-w-0 w-full flex-col">
         <InboxLimitsLine />
         <Body width={width} />
       </section>

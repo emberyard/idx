@@ -171,7 +171,7 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
   const askLine = <RowCommand permission={permission} command={command} showAll={showAll} onShowAll={() => setShowAll((v) => !v)} className="mt-0 min-w-0 w-full" expandable={!!reasonText || !!permission.held} />;
 
   const answerRow = state === 'undo' ? (
-        <div data-testid="approval-undo-line" role="status" className={cn('flex min-w-0 items-center justify-end gap-2', compact ? 'shrink-0' : 'mt-3 w-full')}>
+        <div data-testid="approval-undo-line" role="status" className={cn('flex min-w-0 flex-wrap items-center justify-end gap-2', compact ? '' : 'mt-3 w-full')}>
           <span className="min-w-0 flex-1 text-sm text-muted-foreground">{APPROVAL_FLOW.copy.allowing(flow.secondsLeft(Date.now()))}</span>
           <Button size="sm" variant="secondary" data-testid="approval-deny" className={SLOT} onClick={click('deny')}>{denyLabel}</Button>
           <Button size="sm" variant="secondary" data-testid="approval-undo" className={SLOT} onClick={flow.undo}>{APPROVAL_FLOW.copy.undo}</Button>
@@ -227,7 +227,7 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
           {/* Command (and Show all) on its own line. The chip and answer buttons sit under it so a long command cannot paint over the risk. */}
           <div className="flex min-w-0 flex-col gap-1">
             {askLine}
-            <div className="flex min-w-0 items-center gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               <RiskChip permission={permission} />
               {answerRow}
             </div>
@@ -272,7 +272,7 @@ function RowHead({ permission, now, showProject, showChip = true }: { permission
   const waited = Math.max(0, (now || Date.now()) - permission.ts);
   return (
     <div data-testid="approval-row-head" className="flex min-h-6 min-w-0 items-center gap-2">
-      {showProject && project ? <span className="shrink-0 text-sm text-muted-foreground">{project}</span> : null}
+      {showProject && project ? <span className="min-w-0 max-w-1/3 truncate text-sm text-muted-foreground">{project}</span> : null}
       {session ? <CliMark session={session} /> : null}
       <span className="min-w-0 flex-1 truncate card-title">{session ? sessionLabel(session) : NEEDS_YOU.label}</span>
       {showChip ? <RiskChip permission={permission} /> : null}

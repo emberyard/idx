@@ -67,7 +67,7 @@ function Body({ s, days, from, to, timelineOn }: { s: TimeSummary; days: number;
       {nothing ? null : (
         <>
           {/* ticket 1183 r2: four numbers in one row: the label above the figure, no dots, no hint lines (the hover has them). */}
-          <dl className="grid gap-x-6 gap-y-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(9rem, 1fr))' }}>
+          <dl className="grid gap-x-6 gap-y-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 9rem), 1fr))' }}>
             <Tile id="focus" label={C.tiles.focus} ms={t.focus} hint={C.tileHint.focus(productName(), limitMin)} />
             <Tile id="agent" label={C.tiles.agent} ms={t.agent} hint={t.agent > 0 && t.agentWall !== t.agent ? C.tileHint.agentWall(dur(t.agentWall)) : C.tileHint.agent} />
             <Tile id="wait" label={C.tiles.wait} ms={t.wait} hint={C.waits(t.waits, t.medianWaitMs === null ? null : dur(t.medianWaitMs))} />
@@ -160,7 +160,7 @@ function TimeTable({ id, label, rows, name }: { id: string; label: string; rows:
   const H = C.columns;
   const cell = (k: keyof Ms4) => (r: TimeGroupRow) => <span className="text-muted-foreground tabular-nums">{ms(r[k])}</span>;
   const cols: Column<TimeGroupRow>[] = [
-    { id: 'name', label: H.name, width: 'minmax(7.5rem,1fr)', sort: (r) => name(r).toLowerCase(), cell: (r) => <span className="block truncate" title={name(r)}>{name(r)}</span> },
+    { id: 'name', label: H.name, width: 'minmax(0,1fr)', sort: (r) => name(r).toLowerCase(), cell: (r) => <span className="block truncate" title={name(r)}>{name(r)}</span> },
     { id: 'focus', label: H.focus, width: '5.5rem', right: true, sort: (r) => r.focus, cell: cell('focus') },
     { id: 'agent', label: H.agent, width: '5.5rem', right: true, sort: (r) => r.agent, cell: cell('agent') },
     { id: 'wait', label: H.wait, width: '5.5rem', right: true, sort: (r) => r.wait, cell: cell('wait') },

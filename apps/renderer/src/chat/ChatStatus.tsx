@@ -23,7 +23,7 @@ import { runningWork } from './jobs';
 import { useFootInView } from './footInView';
 import { chatChecklist, type ItemStatus } from './checklist';
 
-export const chip = 'inline-flex h-control-xs min-w-0 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground transition-quick hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-icon-sm [&_svg]:shrink-0';
+export const chip = 'inline-flex min-h-control-xs min-w-0 shrink items-center gap-1 overflow-hidden rounded-md px-1.5 text-xs text-muted-foreground transition-quick hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-icon-sm [&_svg]:shrink-0';
 
 /** ticket 926 (audit c033): one popover at a time. The open one's close; opening another closes it (a key or a click inside one chip no longer stacks panels). */
 let closeOpenPopover: (() => void) | null = null;

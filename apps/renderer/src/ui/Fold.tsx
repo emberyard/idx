@@ -140,7 +140,7 @@ export const FOLD_TOGGLE_VARIANTS = ['default'] as const;
 export function FoldToggle({ open, onToggle, controls, className, children, ...rest }: { open: boolean; onToggle: () => void; controls?: string | undefined; className?: string | undefined; children: ReactNode } & Record<`data-${string}`, string | boolean | undefined>) {
   return (
     <button type="button" aria-expanded={open} aria-controls={controls} onClick={onToggle} data-kit="fold-toggle" data-variant="default" {...rest}
-      className={cn('inline-flex h-control-sm w-fit items-center gap-1.5 rounded-md px-1 type-meta font-medium text-muted-foreground transition-quick hover:text-foreground focus-ring', className)}>
+      className={cn('inline-flex min-h-control-sm w-fit items-center gap-1.5 rounded-md px-1 type-meta font-medium text-muted-foreground transition-quick hover:text-foreground focus-ring', className)}>
       <FoldChevron open={open} />
       {children}
     </button>

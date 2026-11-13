@@ -46,11 +46,11 @@ export function ListHeader({ label, query, setQuery, sort, setSort, onKeyDown, e
 }) {
   return (
     <div className="flex flex-wrap items-center gap-2 px-3 py-2">
-      <label className="relative flex min-w-48 flex-1 basis-48 items-center">
+      <label className="relative flex min-w-0 flex-1 basis-48 items-center">
         <Search aria-hidden className="pointer-events-none absolute left-2 size-icon-sm text-muted-foreground" />
         <input type="search" aria-controls={count > 0 ? listId : undefined} aria-activedescendant={count > 0 ? activeDomId : undefined} aria-autocomplete="list" aria-label={`Search ${label}`} placeholder={`Search ${label}`} value={query} autoFocus={autoFocus}
           onChange={(e) => setQuery(e.target.value)} onKeyDown={onKeyDown} data-browser-search
-          className="h-control-sm w-full rounded-md border border-field-border bg-background pl-7 pr-2 text-sm text-foreground transition-quick placeholder:text-muted-foreground focus-ring" />
+          className="min-h-control-sm w-full rounded-md border border-field-border bg-background pl-7 pr-2 text-sm text-foreground transition-quick placeholder:text-muted-foreground focus-ring" />
       </label>
       <span className="text-xs tabular-nums text-muted-foreground" aria-live="polite">{count}</span>
       <Segmented label={`Sort ${label}`} value={sort} onValueChange={setSort} options={SORTS.map((o) => ({ value: o.id, label: o.label }))} />
@@ -85,7 +85,7 @@ function ProjectBrowserRow({ i, now, active, where, onOpen, onHover, domId }: {
   const current = useIdx((s) => s.activeProjectId === i.project.id && where === 'here');
   return (
     <div id={domId} role="option" aria-selected={active} data-browser-project={i.project.id} data-active={active || undefined} onMouseEnter={onHover}
-      className="group flex h-full items-center gap-3 rounded-md px-3 transition-quick data-[active]:bg-overlay-selected">
+      className="group flex h-full min-w-0 items-center gap-3 overflow-x-auto rounded-md px-3 transition-quick data-[active]:bg-overlay-selected">
       <span className="flex size-icon shrink-0 items-center justify-center">
         {i.status === 'waiting' ? <WaitingMark count={i.waiting} label={statusText(i)} /> : glyph ? <StatusGlyph kind={glyph.kind} label={glyph.label} /> : <PlaceIcon project={i.project} className="size-icon text-muted-foreground" />}
       </span>
@@ -209,7 +209,7 @@ function ChatBrowserRow({ c, now, active, onOpen, onHover, quick, siblings, domI
   };
   return (
     <div id={domId} role="option" aria-selected={active} data-browser-chat={c.id} data-active={active || undefined} onMouseEnter={onHover}
-      className="group flex h-full items-center gap-3 rounded-md px-3 transition-quick data-[active]:bg-overlay-selected">
+      className="group flex h-full min-w-0 items-center gap-3 overflow-x-auto rounded-md px-3 transition-quick data-[active]:bg-overlay-selected">
       <span className="flex size-icon shrink-0 items-center justify-center"><ChatMark kind={g.kind} label={g.label} /></span>
       <button type="button" tabIndex={-1} onClick={(e) => onOpen(e.metaKey ? 'newWindow' : e.altKey ? 'bringHere' : 'default')} className="flex min-w-0 flex-1 flex-col gap-0.5 text-left outline-none">
         <span className="flex min-w-0 items-center gap-1.5">

@@ -73,7 +73,7 @@ export function ProjectsPage() {
     </>
   );
   return (
-    <section aria-label={PROJECTS_PAGE.title} data-projects-page data-testid="projects-page" style={{ maxWidth: LAYOUT.projectsColumnWidth }} className="@container mx-auto flex h-full min-h-0 w-full flex-col gap-3 px-page-gutter pb-3 pt-3">
+    <section aria-label={PROJECTS_PAGE.title} data-projects-page data-testid="projects-page" style={{ maxWidth: LAYOUT.projectsColumnWidth }} className="@container mx-auto flex h-full min-h-0 min-w-0 w-full flex-col gap-3 px-page-gutter pb-3 pt-3">
       <header className="flex flex-wrap items-center gap-2">
         <h1 className="page-title mr-auto">{PROJECTS_PAGE.title}</h1>
         <Tooltip label={ACTION_COPY.newSandboxHint(PRODUCT_NAME)} keys={keysFor('sandbox.new')}>

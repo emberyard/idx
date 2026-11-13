@@ -117,7 +117,7 @@ export function Dialog({ open, onOpenChange, title, hideTitle = false, descripti
           className={cn('relative flex max-h-full w-full flex-col', size === 'wide' ? 'max-w-dialog-wide' : 'max-w-dialog', ' overflow-y-auto overscroll-contain animate-popup-in in-data-[closing]:animate-popup-out border border-border bg-popover text-foreground shadow-dialog outline-none', SHAPE[level.shape], className)}
         >
           {/* ticket 1183 r3: a danger dialog is told by its title and the button, not a rail or a shield. */}
-          <h2 id={titleId} className={hideTitle ? 'sr-only' : cn('section-title shrink-0 px-4 pt-4', closeLabel && 'pr-12')}>
+          <h2 id={titleId} className={hideTitle ? 'sr-only' : cn('section-title min-w-0 shrink-0 break-words px-4 pt-4', closeLabel && 'pr-12')}>
             {title}
           </h2>
           {closeLabel ? (
@@ -126,7 +126,7 @@ export function Dialog({ open, onOpenChange, title, hideTitle = false, descripti
               <X aria-hidden className="size-icon" />
             </button>
           ) : null}
-          {description ? <p id={descId} className="shrink-0 whitespace-pre-line px-4 pt-1 text-sm text-muted-foreground">{description}</p> : null}
+          {description ? <p id={descId} className="min-w-0 shrink-0 whitespace-pre-line break-words px-4 pt-1 text-sm text-muted-foreground">{description}</p> : null}
           {children}
         </div>
       </div>

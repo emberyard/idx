@@ -60,10 +60,10 @@ function DrawerBody({ rootRef: root, projectId, terminalId, cwd, name, height, w
       <ResizeHandle orientation="horizontal" label="Resize terminal drawer" direction={-1} value={h} min={b.min} max={b.max}
         defaultValue={LAYOUT.drawer.default} onChange={actions.setDrawerHeight} onDragChange={actions.setResizing}
         className="absolute inset-x-0 top-0 z-10 -translate-y-1/2" />
-      <div className="flex h-control-sm shrink-0 items-center gap-1 px-2">
-        <SquareTerminal aria-hidden className="size-icon-sm text-muted-foreground" />
+      <div className="flex min-h-control-sm shrink-0 items-center gap-1 px-2">
+        <SquareTerminal aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
         <span className="min-w-0 truncate text-xs font-medium text-foreground">{name}</span>
-        <span className="ml-auto text-xs text-muted-foreground">{formatShortcut(keysFor('drawer.toggle'))} to hide · {formatShortcut(keysFor('composer.focus'))} to the chat</span>
+        <span className="ml-auto min-w-0 truncate text-xs text-muted-foreground">{formatShortcut(keysFor('drawer.toggle'))} to hide · {formatShortcut(keysFor('composer.focus'))} to the chat</span>
         <Tooltip label={TERMINAL.recovery.copy.hint}>
           <IconButton label={TERMINAL.recovery.copy.label} size="xs" variant="quiet" onClick={() => registry.redraw(terminalId)}><RefreshCw /></IconButton>
         </Tooltip>

@@ -42,7 +42,7 @@ export type SortDirection = 'ascending' | 'descending' | 'none';
 export function SortTh({ sort, onSort, numeric, sticky, children, className, ...rest }: Omit<ComponentProps<'th'>, 'onClick'> & CellProps & { sort: SortDirection; onSort: () => void }) {
   return (
     <th scope="col" aria-sort={sort} className={cn('px-1', numeric && 'text-right', sticky && 'sticky left-0 bg-inherit', className)} {...rest}>
-      <button type="button" onClick={onSort} data-sort={sort} className={cn('group-label inline-flex h-control-xs items-center gap-1 rounded-sm px-2 text-muted-foreground transition-quick focus-ring-inset hover:bg-overlay-hover hover:text-foreground active:bg-overlay-pressed', numeric && 'flex-row-reverse', sort !== 'none' && 'text-foreground-strong')}>
+      <button type="button" onClick={onSort} data-sort={sort} className={cn('group-label inline-flex min-h-control-xs items-center gap-1 rounded-sm px-2 text-muted-foreground transition-quick focus-ring-inset hover:bg-overlay-hover hover:text-foreground active:bg-overlay-pressed', numeric && 'flex-row-reverse', sort !== 'none' && 'text-foreground-strong')}>
         {children}
         {sort === 'ascending' ? <ChevronUp aria-hidden className="size-icon-sm" /> : sort === 'descending' ? <ChevronDown aria-hidden className="size-icon-sm" /> : <span aria-hidden className="size-icon-sm" />}
       </button>

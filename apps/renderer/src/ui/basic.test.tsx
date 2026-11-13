@@ -10,7 +10,7 @@ describe('primitives', () => {
     render(<Button onClick={onClick}>Start</Button>);
     const b = screen.getByRole('button', { name: 'Start' });
     expect(b.className).toContain('bg-primary');
-    expect(b.className).toContain('h-control');
+    expect(b.className).toMatch(/\bmin-h-control\b/);
     await userEvent.click(b);
     expect(onClick).toHaveBeenCalledOnce();
   });
@@ -20,7 +20,7 @@ describe('primitives', () => {
   });
   it('Input is a textbox', () => {
     render(<Input aria-label="Address" />);
-    expect(screen.getByRole('textbox', { name: 'Address' }).className).toContain('h-input');
+    expect(screen.getByRole('textbox', { name: 'Address' }).className).toMatch(/\bmin-h-input\b/);
   });
   it('Kbd formats shortcuts', () => {
     render(<Kbd keys="mod+k" />);

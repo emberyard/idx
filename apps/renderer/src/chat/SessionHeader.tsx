@@ -68,7 +68,7 @@ import { useDetailLevelEntries } from './DetailLevelMenu';
 import { chatTasks, latestContext } from './timeline';
 import { useSimpler } from '../store/labs';
 
-const chip = 'inline-flex h-control-xs min-w-0 shrink items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground [&_svg]:size-icon-sm [&_svg]:shrink-0';
+const chip = 'inline-flex min-h-control-xs min-w-0 shrink items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground [&_svg]:size-icon-sm [&_svg]:shrink-0';
 
 function TitleEditor({ initial, onDone, className }: { initial: string; onDone: (title: string | null) => void; className?: string | undefined }) {
   const [value, setValue] = useState(initial);
@@ -257,7 +257,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   // A draft column (a new chat nobody has sent into yet) still needs its close control.
   if (multi && enabled && !sessionId && !embedded) {
     return (
-      <header aria-label="Chat" data-draft-column className="flex h-control shrink-0 items-center gap-2 px-3">
+      <header aria-label="Chat" data-draft-column className="flex min-h-control shrink-0 items-center gap-2 px-3">
         <span className="min-w-0 flex-1 truncate text-sm font-medium text-muted-foreground">New chat</span>
         {scope ? <CloseColumn column={scope.column} /> : null}
       </header>
@@ -358,7 +358,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const row = (
     // Embedded in a window's <header> (or drawn into the top bar) it is a group: a nested <header> would be a second banner landmark.
     <Row ref={rowRef as never} aria-label="Chat" role={embedded || inBar ? 'group' : undefined} data-embedded={embedded || undefined} data-in-bar={inBar || undefined}
-      className={inBar ? 'group/hdr flex h-full min-w-0 flex-1 flex-nowrap items-center gap-2' : embedded ? 'group/hdr flex min-w-0 flex-1 flex-wrap items-center gap-2' : 'group/hdr relative z-10 flex h-control min-w-0 max-w-full shrink-0 flex-nowrap items-center gap-2 bg-background px-3'}>
+      className={inBar ? 'group/hdr flex h-full min-w-0 flex-1 flex-nowrap items-center gap-2' : embedded ? 'group/hdr flex min-w-0 flex-1 flex-wrap items-center gap-2' : 'group/hdr relative z-10 flex min-h-control min-w-0 max-w-full shrink-0 flex-nowrap items-center gap-2 bg-background px-3'}>
       {/* ticket 697: Back / Forward through the chats and projects opened here (⌘[ / ⌘]); a pop-out window has no trail. */}
       {embedded || inViewWindow || (multi && !focused) || !sidebarOpen ? null : inBar ? (navEl ? createPortal(<HistoryButtons className={noDrag} />, navEl) : null) : <HistoryButtons className={noDrag} />}
       {/* ticket 817: one line: a long title gives way (ellipsis, full text on hover) instead of pushing the CLI mark onto a second header line. */}
@@ -374,7 +374,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
           <Tooltip label="Rename" keys={keysFor('session.rename')} side="bottom" className="min-w-0">
             {/* A long title ellipsizes (full text on hover) so the menu chevron and chips stay on screen. */}
             <button type="button" aria-label={`Rename chat: ${shownTitle}`} onClick={() => setEditing(true)}
-              className={cn('inline-flex h-control-sm min-w-12 max-w-full items-center rounded-md px-1 text-foreground transition-quick', inBar ? 'card-title' : 'font-medium', 'hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', noDrag)}>
+              className={cn('inline-flex min-h-control-sm min-w-12 max-w-full items-center rounded-md px-1 text-foreground transition-quick', inBar ? 'card-title' : 'font-medium', 'hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', noDrag)}>
               {/* ticket 632 (H8): the header has room now, so it shows the whole title (first line), ellipsised only by width. */}
               <Truncate text={shownTitle} full={session.titleFull ?? shownTitle} />
             </button>

@@ -38,8 +38,8 @@ describe('Where did my time go (ticket 732)', () => {
     expect(await screen.findByRole('heading', { name: USAGE_ACTIVITY.page.copy.time.title })).toBeInTheDocument();
     await view.user.click(screen.getByRole('radio', { name: 'Today' }));
     const tile = async (id: string) => waitFor(() => { const el = document.querySelector(`[data-time-tile=${id}]`); if (!el) throw new Error('no tile'); return el as HTMLElement; });
-    // IDX-1183 r2 (R2-55): the tiles wrap from 9rem, so a label is never cut
-    expect((await tile('focus')).parentElement!.style.gridTemplateColumns).toContain('minmax(9rem');
+    // IDX-1183 r2 (R2-55): the tiles wrap from 9rem, and a pane narrower than that uses the full width.
+    expect((await tile('focus')).parentElement!.style.gridTemplateColumns).toContain('minmax(min(100%, 9rem)');
     expect((await tile('focus')).textContent).toContain('42m');
     expect((await tile('agent')).textContent).toContain('1h 30m');
     expect((await tile('agent')).getAttribute('title')).toContain('1h 10m with at least one agent working');

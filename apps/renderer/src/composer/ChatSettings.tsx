@@ -259,7 +259,7 @@ export function ChatSettingsChip({ compact = true, toolbar = true }: { compact?:
       <Button ref={anchor} type="button" variant="ghost" aria-label={name} title={title} aria-haspopup="dialog" aria-expanded={open} data-testid="chat-settings-chip"
         {...(toolbar ? { 'data-picker': 'settings' } : {})}
         onClick={() => (open ? close() : setOpen(true))}
-        className={toolbar ? 'h-control-sm shrink-1000000000! gap-1 px-2 text-muted-foreground min-w-(--picker-min)' : 'h-control-xs gap-1 px-1.5 text-xs text-muted-foreground'}>
+        className={toolbar ? 'min-h-control-sm shrink-1000000000! gap-1 px-2 text-muted-foreground min-w-(--picker-min)' : 'min-h-control-xs gap-1 px-1.5 text-xs text-muted-foreground'}>
         <SlidersHorizontal className={view.rows.some((r) => r.tone === 'danger') ? 'text-danger-text' : view.rows.some((r) => r.tone === 'attn') ? 'text-attn-text' : undefined} />{compact ? null : <span data-picker-label className="truncate">{CHAT_SETTINGS.chip}</span>}
       </Button>
       <Popover anchor={anchor} open={open} onClose={close} label={CHAT_SETTINGS.title}>

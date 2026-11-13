@@ -36,8 +36,8 @@ export function FileName({ fm }: { fm: FileModel }) {
   if (fm.file.oldPath) return <span data-path className="min-w-0 truncate type-code-inline" title={C.renamedFrom(fm.file.oldPath, fm.path)}>{C.renamedFrom(fm.file.oldPath, fm.path)}</span>;
   return (
     <span data-path className="flex min-w-0 items-baseline gap-2" title={fm.path}>
-      <span className="shrink-0 type-code-inline text-foreground">{name}</span>
-      {dir ? <span className="min-w-0 truncate type-meta text-subtle-foreground">{dir.replace(/\/$/, '')}</span> : null}
+      <span className="min-w-0 truncate type-code-inline text-foreground">{name}</span>
+      {dir ? <span className="min-w-0 shrink-[2] truncate type-meta text-subtle-foreground">{dir.replace(/\/$/, '')}</span> : null}
     </span>
   );
 }

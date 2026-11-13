@@ -16,7 +16,7 @@ export const Input = forwardRef<HTMLInputElement, Omit<ComponentProps<'input'>, 
       data-kit="input" data-variant="text" data-size={size}
       className={cn(
         'w-full rounded-md border border-field-border bg-transparent px-3 text-sm text-foreground shadow-none transition-quick',
-        size === 'sm' ? 'h-input-sm' : 'h-input',
+        size === 'sm' ? 'min-h-input-sm' : 'min-h-input',
         'placeholder:text-subtle-foreground hover:border-foreground/40 focus-ring aria-invalid:border-danger-text',
         'disabled:pointer-events-none disabled:opacity-(--idx-effect-disabled-opacity)',
         className,

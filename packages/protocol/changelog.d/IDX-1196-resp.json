@@ -1,0 +1,8 @@
+{
+  "headline": "Pages hold their columns from the minimum window to a wide display.",
+  "behind": [
+    "Settings stays left-anchored and no longer spills past the pane.",
+    "The inbox column centres, like Activity and Projects.",
+    "Text controls grow with 200% text zoom instead of clipping."
+  ]
+}

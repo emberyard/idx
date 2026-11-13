@@ -11,7 +11,7 @@ import { Loader } from './Loader';
  */
 export const SEARCH_FIELD_VARIANTS = ['search'] as const;
 export const SEARCH_FIELD_SIZE_TOKENS = { md: 'input', sm: 'input-sm' } as const;
-const heights = { md: 'h-input', sm: 'h-input-sm' } as const;
+const heights = { md: 'min-h-input', sm: 'min-h-input-sm' } as const;
 export interface SearchFieldProps {
   value: string;
   onValueChange: (v: string) => void;

@@ -76,8 +76,9 @@ export function DataTable<T>({ label, testid, columns, rows, rowKey, sort, onSor
 }) {
   const template: CSSProperties = { gridTemplateColumns: columns.map((c) => c.width).join(' ') };
   return (
-    <div role="table" aria-label={label} data-testid={testid} className="flex min-w-0 flex-col">
-      <div role="row" style={template} className="grid items-center gap-x-3 border-b border-border px-3 py-1.5 type-meta font-medium text-muted-foreground">
+    <div role="table" aria-label={label} data-testid={testid} className="min-w-0 overflow-x-auto">
+      <div className="flex min-w-min flex-col">
+      <div role="row" style={template} className="grid min-w-full items-center gap-x-3 border-b border-border px-3 py-1.5 type-meta font-medium text-muted-foreground">
         {columns.map((c) => {
           const on = sort?.id === c.id;
           return (
@@ -98,12 +99,13 @@ export function DataTable<T>({ label, testid, columns, rows, rowKey, sort, onSor
       <div className="flex min-h-0 flex-col" style={{ maxHeight: `${maxHeightRem}rem` }}>
         <VirtualList items={rows} rowPx={rowPx} label={label} virtualizeOver={P.virtualizeOver} getKey={rowKey} className="min-h-0 flex-1"
           renderRow={(r) => (
-            <div role="row" style={template} {...(rowProps?.(r) ?? {})} className="group grid h-full items-center gap-x-3 px-3 type-ui state-fill">
-              {columns.map((c) => <div key={c.id} role="cell" className={cn('min-w-0', c.right && 'text-right tabular-nums')}>{c.cell(r)}</div>)}
+            <div role="row" style={template} {...(rowProps?.(r) ?? {})} className="group grid h-full min-w-full items-center gap-x-3 px-3 type-ui state-fill">
+              {columns.map((c) => <div key={c.id} role="cell" className={cn('min-w-0 overflow-hidden', c.right && 'text-right tabular-nums')}>{c.cell(r)}</div>)}
             </div>
           )} />
       </div>
-      {footer ? <div role="row" style={template} className="grid items-center gap-x-3 border-t border-border bg-muted/30 px-3 py-2 type-ui font-medium">{footer}</div> : null}
+      {footer ? <div role="row" style={template} className="grid min-w-full items-center gap-x-3 border-t border-border bg-muted/30 px-3 py-2 type-ui font-medium">{footer}</div> : null}
+      </div>
     </div>
   );
 }

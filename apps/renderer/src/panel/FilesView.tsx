@@ -213,7 +213,7 @@ export function FilesView({ projectId }: { projectId: string }) {
         <div className="flex shrink-0 items-center gap-1 px-3 py-2">
           <div className="relative min-w-0 flex-1">
             <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-icon -translate-y-1/2 text-muted-foreground" />
-            <Input type="search" aria-label="Filter files" placeholder="Filter files" value={query} className="h-control-sm pl-8 text-xs"
+            <Input type="search" aria-label="Filter files" placeholder="Filter files" value={query} className="min-h-control-sm pl-8 text-xs"
               onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.preventDefault(); e.stopPropagation(); setQuery(''); } }} />
           </div>
           {!filtering && folders.any ? (
@@ -244,7 +244,7 @@ export function FilesView({ projectId }: { projectId: string }) {
                   <button type="button" aria-label={path} aria-current={path === selected || undefined} tabIndex={path === (matches.includes(filterStop ?? '') ? filterStop : matches[0]) ? 0 : -1} onFocus={() => setFilterStop(path)} onClick={(e) => pick(path, e.metaKey)}
                     onContextMenu={(e) => { e.preventDefault(); openMenu(path, e.currentTarget); }}
                     onKeyDown={(e) => { if (isContextMenuKey(e)) { e.preventDefault(); openMenu(path, e.currentTarget); } }}
-                    className={cn('flex h-control-xs w-full items-center gap-1.5 rounded-sm px-1.5 text-left text-xs transition-quick hover:bg-overlay-hover focus-ring-inset', path === selected && 'bg-overlay-selected text-foreground-strong')}>
+                    className={cn('flex min-h-control-xs w-full items-center gap-1.5 rounded-sm px-1.5 text-left text-xs transition-quick hover:bg-overlay-hover focus-ring-inset', path === selected && 'bg-overlay-selected text-foreground-strong')}>
                     <File aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
                     <TruncatePath path={path} className="flex-1" />
                   </button>
@@ -269,7 +269,7 @@ export function FilesView({ projectId }: { projectId: string }) {
           {selected && abs ? (
             <>
               {previewOnly ? (
-                <div className="flex h-control items-center gap-1 border-b border-border px-2">
+                <div className="flex min-h-control items-center gap-1 border-b border-border px-2">
                   <IconButton label="Back to files" size="xs" variant="quiet" onClick={() => setShowPreview(false)}><ChevronLeft /></IconButton>
                   <TruncatePath path={selected} className="flex-1 type-code text-muted-foreground" />
                 </div>

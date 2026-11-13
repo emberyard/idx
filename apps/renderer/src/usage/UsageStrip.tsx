@@ -48,7 +48,7 @@ function Line({ a, now, bar, icon }: { a: StripAccount; now: number; bar: boolea
       {bar ? <Bar w={w} /> : null}
       <span className="shrink-0 tabular-nums">{w.reached ? 'limit' : w.percent !== undefined ? `${w.percent}%` : C.notReported}</span>
       {reset ? <span className="min-w-0 shrink truncate text-sidebar-subtle-foreground" data-testid="strip-reset">{reset}</span> : null}
-      {usageIsStale(a.asOf, now) && a.asOf !== undefined ? <span data-testid="usage-as-of" className="shrink-0 text-sidebar-subtle-foreground">{ACCOUNTS.copy.usageStaleAsOf(asOfText(a.asOf, now))}</span> : null}
+      {usageIsStale(a.asOf, now) && a.asOf !== undefined ? <span data-testid="usage-as-of" className="min-w-0 truncate text-sidebar-subtle-foreground">{ACCOUNTS.copy.usageStaleAsOf(asOfText(a.asOf, now))}</span> : null}
     </span>
   );
 }
@@ -85,7 +85,7 @@ export function UsageStrip({ place }: { place: 'sidebar' | 'topbar' }) {
       <button ref={anchor} type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={C.stripAria(C.title, summary)}
         onClick={() => setOpen(!open)}
         className={cn('flex min-w-0 rounded-md text-xs text-sidebar-muted-foreground transition-quick state-fill hover:text-sidebar-foreground focus-ring',
-          topbar ? 'h-control-sm items-center gap-2 px-2' : 'w-full flex-col gap-1 px-2.5 py-1.5 text-left')}>
+          topbar ? 'min-h-control-sm items-center gap-2 px-2' : 'w-full flex-col gap-1 px-2.5 py-1.5 text-left')}>
         {shown.length === 0 ? (
           <span className="flex items-center gap-1.5"><Gauge aria-hidden className="size-icon-sm shrink-0" />{C.nothingYet}</span>
         ) : topbar ? (

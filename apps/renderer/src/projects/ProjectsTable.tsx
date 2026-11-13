@@ -162,7 +162,7 @@ function TableHeader({ showWindow, showState }: { showWindow: boolean; showState
 function TableHead({ query, setQuery, sort, setSort, onKeyDown }: { query: string; setQuery(q: string): void; sort: BrowserSort; setSort(s: BrowserSort): void; onKeyDown(e: KeyboardEvent<HTMLInputElement>): void }) {
   return (
     <div className="flex flex-wrap items-center gap-2 px-3 py-2">
-      <div className="min-w-48 flex-1 basis-48">
+      <div data-testid="projects-table-search" className="min-w-0 flex-1">
         <SearchField label={`Search ${PROJECTS_PAGE.searchLabel}`} placeholder={`Search ${PROJECTS_PAGE.searchLabel}`} value={query} onValueChange={setQuery} onKeyDown={onKeyDown} size="sm" inputProps={{ 'data-browser-search': '' }} />
       </div>
       <Segmented label={`Sort ${PROJECTS_PAGE.searchLabel}`} value={sort} onValueChange={setSort} options={PROJECTS_PAGE.sorts.map((o) => ({ value: o.id, label: o.label }))} />
@@ -211,7 +211,7 @@ export function ProjectsTable({ onAllChats, onAdd }: { onAllChats(projectId: str
   const showState = list.some((r) => { const c = cards[r.info.project.id]; return c !== undefined && c.computedAt !== null && (c.state !== 'active' || c.unsaved || c.suggestArchive); });
   const firstLoad = load.status !== 'ready' && load.status !== 'error' && Object.keys(sessions).length === 0;
   return (
-    <div className="@container flex min-h-0 flex-1 flex-col" data-project-browser data-projects-table>
+    <div className="@container flex min-h-0 min-w-0 flex-1 flex-col" data-project-browser data-projects-table>
       {/* ticket 1183 r2: with no project there is nothing to search or sort. */}
       {infos.length === 0 && !firstLoad ? null : <TableHead query={query} setQuery={(q) => actions.setNav({ homeFilter: q })} sort={sort} setSort={(v) => actions.setNav({ homeSort: v })}
         onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.stopPropagation(); actions.setNav({ homeFilter: '' }); return; } keys.onKeyDown(e); }} />}
@@ -225,7 +225,7 @@ export function ProjectsTable({ onAllChats, onAdd }: { onAllChats(projectId: str
             </div>} />
         ) : <p role="status" className="px-4 py-6 text-sm text-muted-foreground">{ACTION_COPY.noMatch('projects', query)}</p>
       ) : (
-        <div role="table" aria-label={PROJECTS_PAGE.title} className="flex min-h-0 flex-1 flex-col">
+        <div role="table" aria-label={PROJECTS_PAGE.title} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-auto">
           <TableHeader showWindow={elsewhere.size > 0} showState={showState} />
           <VirtualList handle={handle} items={items} rowPx={RENDERER.projects.tableRowPx} role="list" label={PROJECTS_PAGE.title} className="min-h-0 flex-1 px-1 pb-1"
             getKey={(it) => (it.kind === 'none' ? 'no-project' : it.r.info.project.id)}

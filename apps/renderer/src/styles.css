@@ -561,7 +561,7 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
     max-width: 100%;
   }
   /* ticket 926: sentences stop at a readable line; code, tables and cards keep the whole reading column. */
-  & > p, & > ul, & > ol, & > blockquote, & > h1, & > h2, & > h3, & > h4, & > h5, & > h6 { max-width: max(var(--idx-size-prose-measure), var(--chat-measure)); }
+  & > p, & > ul, & > ol, & > blockquote, & > h1, & > h2, & > h3, & > h4, & > h5, & > h6 { max-width: min(100%, max(var(--idx-size-prose-measure), var(--chat-measure))); }
   /* ticket 1173: answers read at `read` (15/24) at every width, the size of the message box. Headings step down h1 20 > h2 17 > h3 15 (semibold) > h4 15 (medium),
      all below the 22 page title, so a heading is a heading and not body text with a heavier weight. Sizes come from the `md-*` type roles in packages/tokens. */
   & h1 { font-size: var(--idx-text-md-h1); line-height: var(--idx-leading-md-h1); font-weight: 600; }

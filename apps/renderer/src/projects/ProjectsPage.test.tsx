@@ -214,7 +214,13 @@ describe('old routes land on the right place (ticket 1165)', () => {
 
   it('IDX-1183: one centred column, the row menu is on every row at rest and Open and Pin join it on hover', () => {
     renderWithIdx(<ProjectsPage />, { state });
-    expect((screen.getByTestId('projects-page') as HTMLElement).style.maxWidth).toBe(`${LAYOUT.projectsColumnWidth}px`);
+    const page = screen.getByTestId('projects-page') as HTMLElement;
+    expect(page.style.maxWidth).toBe(`${LAYOUT.projectsColumnWidth}px`);
+    expect(page.className).toContain('min-w-0');
+    expect(page.className).toContain('mx-auto');
+    const search = screen.getByTestId('projects-table-search');
+    expect(search.className).toContain('min-w-0');
+    expect(search.className).not.toContain('min-w-48');
     for (const row of rowsOf()) {
       const menu = within(row).getByRole('button', { name: /^Project actions/ });
       expect(menu.closest('[class*="opacity-0"]'), 'the menu is never inside the hover-only group').toBeNull();

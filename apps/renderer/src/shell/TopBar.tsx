@@ -1,5 +1,6 @@
 import { keysFor, LAYOUT, NEEDS_YOU, SIDEBAR_NAV, shortcutInfo, TOP_BAR } from '#config';
 import { cn } from '../lib/cn';
+import { TOPBAR_CHAT_SLOT_CLASS } from '../lib/windowFit';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { TILES } from '@idx/protocol/config-tiles';
 import { ChevronRight, Coffee, Ellipsis, LayoutGrid, MessageSquarePlus, PanelLeft, PanelRight, Plus, Search } from 'lucide-react';
@@ -99,7 +100,7 @@ export function TopBar({ strip }: { strip: ReactNode }) {
   ];
   return (
     <header ref={bar} role="banner" data-compact={compact || undefined} data-scrolled={scrolled || undefined}
-      className={cn('app-drag flex h-topbar shrink-0 items-center gap-1 border-b border-transparent bg-background pr-3 transition-quick data-scrolled:border-border', sidebarShown ? 'pl-4' : rail ? 'pl-5' : 'pl-0')}>
+      className={cn('app-drag flex h-topbar min-w-0 shrink-0 items-center gap-1 overflow-x-clip border-b border-transparent bg-background pr-3 transition-quick data-scrolled:border-border', sidebarShown ? 'pl-4' : rail ? 'pl-5' : 'pl-0')}>
       {/* Traffic lights live over the sidebar; reserve their inset only when the sidebar is hidden. With it docked, the toggle and Back / Forward sit in the sidebar's top band (SidebarBand). */}
       {sidebarHere ? null : <div aria-hidden className="w-traffic-inset shrink-0" />}
       {sidebarHere ? null : <SidebarToggle />}
@@ -120,7 +121,7 @@ export function TopBar({ strip }: { strip: ReactNode }) {
       {sidebarHere && claimed && crumb ? (strip ? <span aria-hidden data-testid="topbar-divider" className="mx-2 h-4 w-px shrink-0 bg-border" /> : <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />) : null}
       {/* Pages without a chat name themselves here; a chat draws its own header into the slot. */}
       {!claimed && TOP_BAR.viewTitle[view] ? <span data-testid="topbar-title" className="min-w-0 shrink truncate pl-1 card-title">{TOP_BAR.viewTitle[view]}</span> : null}
-      <div ref={useHeaderSlot.getState().setEl} data-testid="topbar-chat" className="flex min-w-40 flex-1 items-center" />
+      <div ref={useHeaderSlot.getState().setEl} data-testid="topbar-chat" className={TOPBAR_CHAT_SLOT_CLASS} />
       {/* ticket 626: the usage strip when the person put it in the top bar (Settings ▸ General ▸ Usage strip). */}
       <UsageStrip place="topbar" />
       <LockToggle />

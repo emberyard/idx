@@ -79,7 +79,7 @@ function ByCli({ res }: { res: ActivityResult }) {
   const [sort, setSort] = useState<TableSort | null>({ id: 'cost', dir: 'desc' });
   const total = res.totals.costCliUsd;
   const cols: Column<ActivityRow>[] = [
-    { id: 'name', label: A.copy.colName.cli, width: 'minmax(7.5rem,1fr)', sort: (r) => cliLabel(r.key).toLowerCase(), cell: (r) => <span className="flex min-w-0 items-center gap-2"><CliMark cli={r.key} /><span className="truncate">{cliLabel(r.key)}</span></span> },
+    { id: 'name', label: A.copy.colName.cli, width: 'minmax(0,1fr)', sort: (r) => cliLabel(r.key).toLowerCase(), cell: (r) => <span className="flex min-w-0 items-center gap-2"><CliMark cli={r.key} /><span className="truncate">{cliLabel(r.key)}</span></span> },
     { id: 'chats', label: C.chats, width: '4rem', right: true, sort: (r) => r.chats, cell: (r) => <span className="tabular-nums">{r.chats}</span> },
     { id: 'share', label: C.share, width: '4.5rem', right: true, sort: (r) => sharePercent(r.costCliUsd, total), cell: (r) => { const s = sharePercent(r.costCliUsd, total); return <Cell text={s === null ? null : `${s}%`} />; } },
     { id: 'cost', label: C.cost, width: '5.5rem', right: true, sort: (r) => r.costCliUsd, cell: (r) => <Cell text={costText(r.costCliUsd)} /> },
@@ -125,7 +125,7 @@ function Breakdown({ res, group, filters, now, onRow, onOpen }: { res: ActivityR
   const [all, setAll] = useState(false);
   void filters;
   const cols: Column<ActivityRow>[] = [
-    { id: 'name', label: A.copy.colName[group], width: 'minmax(7.5rem,1fr)', sort: (r) => rowName(group, r).toLowerCase(), cell: (r) => nameCell(group, r, onOpen, onRow) },
+    { id: 'name', label: A.copy.colName[group], width: 'minmax(0,1fr)', sort: (r) => rowName(group, r).toLowerCase(), cell: (r) => nameCell(group, r, onOpen, onRow) },
     { id: 'turns', label: C.turnsCol, width: '5rem', right: true, sort: (r) => r.turns, cell: (r) => <span className="tabular-nums">{r.turns.toLocaleString('en-US')}</span> },
     { id: 'out', label: C.out, width: '7rem', right: true, sort: (r) => r.out, cell: (r) => <Cell text={r.out === null ? null : formatTokens(r.out)} /> },
     { id: 'time', label: C.time, width: '7rem', right: true, sort: (r) => r.durationMs, cell: (r) => <Cell text={r.durationMs === null ? null : formatDuration(r.durationMs)} /> },

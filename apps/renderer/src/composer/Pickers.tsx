@@ -34,7 +34,7 @@ import { modeIcon } from './modeIcons';
 import { modeClass } from '../ui/ModeGlyph';
 
 
-const chip = 'h-control-sm gap-1.5 border-0 bg-transparent px-0 font-normal text-foreground shadow-none';
+const chip = 'min-h-control-sm gap-1.5 border-0 bg-transparent px-0 font-normal text-foreground shadow-none';
 /**
  * The chips shrink in a fixed order when the toolbar runs out of room: profile first, then model, then
  * (after the queue hint has gone, see toolbarFit.ts) mode last. Steep shrink ratios make that sequential;

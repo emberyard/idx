@@ -59,7 +59,7 @@ export const CardFrame = forwardRef<HTMLElement, CardFrameProps>(function CardFr
 export function FrameHead({ tier, title, hint }: { tier: RiskTier; title: ReactNode; hint?: string | undefined }) {
   return (
     <header className="flex min-h-5 items-start justify-between gap-3">
-      <h3 data-headline className="card-title approval-title min-w-0">{title}</h3>
+      <h3 data-headline className="card-title approval-title min-w-0 break-words">{title}</h3>
       <RiskChipView tier={tier} hint={hint} />
     </header>
   );

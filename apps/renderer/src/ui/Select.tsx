@@ -13,7 +13,7 @@ import { Popover } from './Popover';
  */
 export const SELECT_VARIANTS = ['default'] as const;
 export const SELECT_SIZE_TOKENS = { md: 'input', sm: 'input-sm' } as const;
-const heights = { md: 'h-input', sm: 'h-input-sm' } as const;
+const heights = { md: 'min-h-input', sm: 'min-h-input-sm' } as const;
 export interface SelectProps {
   value: string | null;
   onValueChange: (id: string) => void;

@@ -15,8 +15,8 @@ export function BrowserFindBar({ tab, focusNonce, onFind, onClose }: {
   useEffect(() => { ref.current?.focus(); ref.current?.select(); }, [focusNonce]);
   const f = tab.find;
   return (
-    <div role="search" aria-label="Find in page" className="flex items-center gap-1 border-b border-border px-2 pb-2">
-      <Input ref={ref} aria-label="Find in page" value={text} placeholder="Find in page"
+    <div role="search" aria-label="Find in page" className="flex min-w-0 items-center gap-1 border-b border-border px-2 pb-2">
+      <Input ref={ref} aria-label="Find in page" value={text} placeholder="Find in page" className="min-w-0 w-auto flex-1"
         onChange={(e) => { setText(e.target.value); onFind(e.target.value, true, false); }}
         onKeyDown={(e) => {
           if (e.key === 'Enter') { e.preventDefault(); if (text) onFind(text, !e.shiftKey, true); }

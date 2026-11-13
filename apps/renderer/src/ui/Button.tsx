@@ -42,9 +42,10 @@ const variants: Record<ButtonVariantName, string> = {
   danger: 'bg-danger-solid text-on-danger hover:bg-danger-solid/85 active:bg-danger-solid/70 disabled:bg-overlay-hover disabled:text-subtle-foreground disabled:opacity-100',
 };
 const sizes: Record<ButtonSize, string> = {
-  md: 'h-control rounded-md px-3 text-sm',
-  sm: 'h-control-sm rounded-md px-2 text-sm',
-  xs: 'h-control-xs rounded-md px-2 text-xs [&_svg]:size-icon-sm',
+  // min-height, not a fixed height: at 100% the line still fits the token; at 200% text zoom the control grows instead of clipping.
+  md: 'min-h-control rounded-md px-3 text-sm',
+  sm: 'min-h-control-sm rounded-md px-2 text-sm',
+  xs: 'min-h-control-xs rounded-md px-2 text-xs [&_svg]:size-icon-sm',
 };
 const iconSizes: Record<ButtonSize, string> = { md: 'size-control', sm: 'size-control-sm', xs: 'size-control-xs' };
 /** The token behind each size's height (`size.control` 32, `-sm` 28, `-xs` 24); the contract manifest reads the px from here. */

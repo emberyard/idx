@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { useWindowSize } from '../lib/useWindowSize';
 import { useActions, useIdx } from '../store/context';
-import { Button, DropdownMenu, IconButton, useOverlayStore, Card as KitCard } from '../ui';
+import { SETTINGS_ANCHOR_CLASS } from '../lib/windowFit';
+import { Button, DropdownMenu, IconButton, Truncate, useOverlayStore, Card as KitCard } from '../ui';
 import { cn } from '../lib/cn';
 import { PAGES } from './pages';
 import { HostSettingsProvider, PageContext } from './row';
@@ -32,7 +33,12 @@ function TopNav({ section }: { section: string }) {
       <div className="flex items-center gap-2">
         <DropdownMenu label={SETTINGS_NAV.copy.topNavLabel} align="start"
           entries={PAGE_LIST.map((p) => ({ kind: 'item' as const, id: p.id, label: p.label, checked: p.id === section, onSelect: () => actions.openSettings(p.id) }))}
-          trigger={(p) => <Button {...p} variant="secondary" size="sm" aria-label={`${SETTINGS_NAV.copy.topNavLabel}: ${pageLabel(section as never)}`} className="min-w-40 justify-between">{pageLabel(section as never)}<span aria-hidden>▾</span></Button>} />
+          trigger={(p) => (
+            <Button {...p} variant="secondary" size="sm" aria-label={`${SETTINGS_NAV.copy.topNavLabel}: ${pageLabel(section as never)}`} className="min-w-0 max-w-full flex-1 shrink justify-between overflow-hidden">
+              <Truncate text={pageLabel(section as never)} />
+              <span aria-hidden className="shrink-0">▾</span>
+            </Button>
+          )} />
         <IconButton label={SETTINGS_NAV.copy.searchOpen} size="sm" variant="quiet" aria-pressed={searching} onClick={() => { setSearching(!searching); useSettingsSearch.getState().clear(); }}><Search aria-hidden /></IconButton>
       </div>
       {searching ? <KitCard size="sm" className="p-2"><SettingsSearch /></KitCard> : null}
@@ -84,14 +90,14 @@ export function SettingsView({ inDialog = false }: { inDialog?: boolean } = {}) 
     return () => window.removeEventListener('keydown', onKey);
   }, [actions]);
   return (
-    <div ref={outer} className={cn('@container min-h-0 flex-1 overflow-y-auto overscroll-contain', inDialog ? 'h-full px-0' : 'h-0 px-gutter')}>
+    <div ref={outer} className={cn('@container min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain', inDialog ? 'h-full px-0' : 'h-0 px-gutter')}>
       <div ref={page} data-settings-layout={stack ? 'stack' : 'split'} data-testid="settings-column" style={inDialog ? undefined : { maxWidth: LAYOUT.settingsColumnWidth }}
-        className={cn('flex w-full flex-col gap-8 pb-12', inDialog ? 'px-6 pt-6' : 'ml-12 mr-auto pt-8')}>
+        className={cn('flex min-w-0 flex-col gap-8 pb-12', inDialog ? 'w-full px-6 pt-6' : cn(SETTINGS_ANCHOR_CLASS, 'pt-8'))}>
         {topNav ? <TopNav section={section} /> : null}
         {listing ? <SettingsSearchResults /> : (
           <>
             <div className="flex items-center justify-between gap-2">
-              <h1 className="page-title">{title}</h1>
+              <h1 className="min-w-0 break-words page-title">{title}</h1>
               <div className="flex items-center gap-2">
                 <div ref={setHeadSlot} data-testid="settings-head-actions" className="flex items-center gap-2" />
                 <PageMenu section={section} title={title} />
@@ -120,7 +126,7 @@ export function SettingsShell() {
   const topNav = width < LAYOUT.settingsTopNavBelow;
   return (
     <div data-settings-scrim className="dialog-backdrop app-no-drag fixed inset-0 z-40 flex items-center justify-center px-6 py-8">
-      <div data-settings-dialog className="flex h-settings-dialog-h max-h-full min-h-0 w-settings-dialog max-w-full overflow-hidden border border-border text-foreground shadow-dialog">
+      <div data-settings-dialog className="flex h-settings-dialog-h max-h-[calc(100dvh-4rem)] min-h-0 w-settings-dialog max-w-full overflow-hidden border border-border text-foreground shadow-dialog">
         {topNav ? null : (
           <div className="w-settings-nav shrink-0 overflow-y-auto border-e border-border">
             <SettingsNav plain />
