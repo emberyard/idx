@@ -38,13 +38,25 @@ if (process.type === 'browser') setImmediate(() => {
   shell.openPath = async (p) => { openedPaths.push(String(p)); return ''; };
   app.on('browser-window-created', (_e, win) => {
     try {
-      win.setOpacity(0);
-      win.setIgnoreMouseEvents(true);
-      // Linux: a window created with show:false never gets an X11 surface. Page.captureScreenshot
-      // then waits until its timeout, and some rows never paint. showInactive while opacity stays 0,
-      // so the screen guard (visible AND opacity > 0) still sees nothing. macOS is unchanged.
-      if (process.platform !== 'darwin') win.showInactive();
+      if (process.platform === 'darwin') {
+        win.setOpacity(0);
+        win.setIgnoreMouseEvents(true);
+      } else {
+        // show:false leaves a 0×0 window with no X11 surface: the sidebar never lays out, and
+        // Page.captureScreenshot waits out its timeout. Xvfb is not the user's display. Opacity
+        // stays 1 so Chromium will paint; lib.mjs does not treat that as a screen leak on Linux.
+        win.setBounds({ x: 0, y: 0, width: 1440, height: 900 });
+        win.showInactive();
+      }
     } catch { /* window already gone */ }
   });
+  if (process.platform !== 'darwin') {
+    app.whenReady().then(() => {
+      const { systemPreferences } = require('electron');
+      if (typeof systemPreferences.getMediaAccessStatus !== 'function') {
+        systemPreferences.getMediaAccessStatus = () => 'not-determined';
+      }
+    });
+  }
   app.whenReady().then(() => { try { app.dock?.hide(); } catch { /* not macOS */ } });
 });

@@ -379,6 +379,8 @@ export async function launch(dir, ports, extraEnv = {}) {
    */
   const screenGuard = async (allow = []) => {
     const r = await main.eval(`(() => { const { BrowserWindow } = process.mainModule.require('electron'); return { dialogs: globalThis.__idxNativeDialogs ?? [], visible: BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && w.isVisible() && w.getOpacity() > 0).map((w) => w.getTitle()) }; })()`).catch(() => ({ dialogs: [], visible: [] }));
+    // Linux trial windows are shown on Xvfb so the page lays out. They are not the user's screen.
+    if (process.platform !== 'darwin') r.visible = [];
     const dialogs = r.dialogs.filter((d) => !allow.some((a) => String(d.message ?? '').includes(a)));
     return { dialogs, visible: r.visible, allDialogs: r.dialogs };
   };

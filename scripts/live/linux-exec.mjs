@@ -22,7 +22,7 @@ export function electronBinaryFromDesktop(desktopDir, requireImpl = createRequir
 /** Chromium flags the GitHub Ubuntu image needs. Empty on macOS, so the spawn argument list does not grow. */
 export function liveElectronFlags(platform) {
   if (platform === 'darwin') return [];
-  return ['--no-sandbox', '--disable-dev-shm-usage'];
+  return ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--ozone-platform=x11'];
 }
 
 export function livePortClaimsDir(platform, envValue) {

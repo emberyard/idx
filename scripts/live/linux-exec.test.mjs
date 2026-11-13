@@ -19,7 +19,7 @@ test('darwin launch binary is the last line dev-app.ts printed', () => {
 test('linux launch binary is the electron path, with sandbox flags and bash', () => {
   assert.equal(liveLaunchBinary({ platform: 'linux', electronPath: '/opt/electron' }), '/opt/electron');
   assert.throws(() => liveLaunchBinary({ platform: 'linux', electronPath: '' }), /electron binary/);
-  assert.deepEqual(liveElectronFlags('linux'), ['--no-sandbox', '--disable-dev-shm-usage']);
+  assert.deepEqual(liveElectronFlags('linux'), ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--ozone-platform=x11']);
   assert.equal(liveShell('linux'), '/bin/bash');
   assert.deepEqual(liveDisplayEnv('darwin', { DISPLAY: ':99', XAUTHORITY: '/x' }), {});
   assert.deepEqual(liveDisplayEnv('linux', { DISPLAY: ':99', XAUTHORITY: '/x' }), { DISPLAY: ':99', XAUTHORITY: '/x' });
