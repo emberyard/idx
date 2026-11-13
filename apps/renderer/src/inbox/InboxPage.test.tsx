@@ -430,11 +430,14 @@ describe('polish: card and Inbox (IDX-1179)', () => {
   });
 
   it('first run with no project says what a project is and offers to add one', async () => {
-    renderWithIdx(<InboxPage />, { state: { connection: 'open', view: 'home' } });
+    const { user } = renderWithIdx(<InboxPage />, { state: { connection: 'open', view: 'home' } });
     const next = await screen.findByTestId('home-next');
     expect(next).toHaveTextContent(HOME_PAGE.copy.calm.noProjectTitle);
     expect(next).toHaveTextContent(HOME_PAGE.copy.calm.noProjectMeaning);
     expect(screen.getByTestId('home-open-folder')).toHaveTextContent(HOME_PAGE.copy.calm.addProject);
+    expect(screen.queryByTestId('home-explain')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'What shows up here' }));
+    expect(screen.getByTestId('home-explain')).toHaveTextContent(HOME_PAGE.copy.calm.explain[0]!.word);
   });
 
   it('with nothing waiting but other rows, Needs you is one quiet line above them (IDX-1183: one column, no calm block)', () => {

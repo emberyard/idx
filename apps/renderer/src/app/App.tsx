@@ -74,7 +74,7 @@ import { RecoveryScreen } from '../startfailure/RecoveryScreen';
 import type { RecoveryReport } from '@idx/protocol/config-db-safety';
 import { useTruncationTitles } from '../lib/useTruncationTitles';
 import { useGlobalShortcuts } from './useGlobalShortcuts';
-import { useReconnectNotice } from './useReconnectNotice';
+import { RECONNECT_NOTICE, useReconnectNotice } from './useReconnectNotice';
 import { productName } from '../lib/productName';
 import { LinkBridge, LinkChooser } from '../links/LinkChooser';
 import { setHoveredTerminalLink, openTerminalLink, TerminalLinkMenu, TerminalFileLinkHost, terminalFileLinks } from '../links/TerminalLinks';
@@ -234,8 +234,8 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       />
       {view === 'settings' ? <Suspense fallback={<RouteFallback />}><SettingsShell /></Suspense> : null}
       {reconnecting ? (
-        <div role="status" aria-live="polite" className="fixed bottom-3 left-1/2 z-50 -translate-x-1/2 rounded-full border border-border bg-muted px-3 py-1 text-xs text-foreground">
-          Reconnecting to the host…
+        <div role="status" data-reconnect aria-live="polite" className="fixed bottom-3 left-1/2 z-50 -translate-x-1/2 rounded-full border border-border bg-popover px-3 py-1 text-xs text-foreground shadow-menu">
+          {RECONNECT_NOTICE}
         </div>
       ) : null}
       <CommandPalette />

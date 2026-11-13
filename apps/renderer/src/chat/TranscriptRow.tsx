@@ -4,7 +4,7 @@ import { ArrowDown, ArrowUp, CircleAlert, Ellipsis, GripVertical } from 'lucide-
 import { memo, useContext, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useActions, useIdx } from '../store/context';
-import { Button, DropdownMenu, FOLD_HEADER, FoldChevron, IconButton, Tooltip, useFold, type MenuEntry } from '../ui';
+import { Button, DropdownMenu, FOLD_HEADER, Fold, FoldChevron, IconButton, Tooltip, useFold, type MenuEntry } from '../ui';
 import { withoutExpectation } from '@idx/protocol/measured';
 import { isCorrection } from '@idx/protocol/config-correct-course';
 import { useRewind } from '../rewind/rewindStore';
@@ -285,7 +285,11 @@ function RepairedDivider({ item, sessionId }: { item: Extract<TimelineItem, { ki
         <Button size="sm" variant="quiet" onClick={() => toggle(sessionId)}>{item.raw ? c.hideRepeats : c.showRaw}</Button>
         <span aria-hidden className="h-hairline flex-1 bg-border" />
       </div>
-      {item.raw ? null : <p data-repaired-note className="text-center text-xs text-muted-foreground">{c.detail}</p>}
+      {item.raw ? null : (
+        <Fold label="Details" className="mx-auto">
+          <p data-repaired-note className="text-center text-xs text-muted-foreground">{c.detail}</p>
+        </Fold>
+      )}
     </div>
   );
 }

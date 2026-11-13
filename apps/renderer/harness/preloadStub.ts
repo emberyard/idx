@@ -1,6 +1,15 @@
 import { PRODUCT_NAME, appIdentity } from '#config';
 import type { BuildFlavor } from '@idx/protocol/config';
-import { setPreloadForTests, type IdxPreload } from '../src/host/preload';
+import { setPreloadForTests, type IdxPreload, type UpdateStatus } from '../src/host/preload';
+
+/** Per-scene answers the capture bridge reads on every call (a later scene can replace them without reinstalling the proxy). */
+export interface CapturePreloadOpts {
+  update?: UpdateStatus;
+  permissions?: { id: string; status: string }[];
+}
+
+let overrides: CapturePreloadOpts = {};
+let installed = false;
 
 /** Enough of the Electron bridge for the real App to boot in a browser. Unknown calls resolve to null. */
 function branch(path: string): unknown {
@@ -26,7 +35,8 @@ function branch(path: string): unknown {
     apply(_t, _this, _args) {
       const leaf = path.split('.').pop() ?? '';
       if (leaf.startsWith('on')) return () => {};
-      if (leaf === 'getStatus') return Promise.resolve({ state: 'idle' });
+      if (leaf === 'getStatus') return Promise.resolve(overrides.update ?? { state: 'idle' });
+      if (leaf === 'list' && path.includes('permissions')) return Promise.resolve(overrides.permissions ?? []);
       if (leaf === 'info' && path.includes('rollback')) return Promise.resolve({ state: 'unavailable', message: 'Not in this preview' });
       if (/list|reports|console|devServers/i.test(leaf)) return Promise.resolve([]);
       return Promise.resolve({ state: 'idle', ok: true });
@@ -34,7 +44,10 @@ function branch(path: string): unknown {
   });
 }
 
-export function installCapturePreload(flavor: BuildFlavor = 'prod'): void {
+export function installCapturePreload(flavor: BuildFlavor = 'prod', opts: CapturePreloadOpts = {}): void {
+  overrides = opts;
+  if (installed) return;
+  installed = true;
   const id = appIdentity(flavor);
   const base = branch('') as IdxPreload;
   setPreloadForTests(new Proxy(base, {

@@ -7,7 +7,7 @@ import { useActions, useClient, useIdx } from '../store/context';
 import { copyText } from '../lib/clipboard';
 import { usePrefs } from '../theme/prefs';
 import { Check, Copy } from 'lucide-react';
-import { Button, Dialog, Fold, IconButton, Segmented } from '../ui';
+import { Button, Dialog, DialogFooter, Fold, IconButton, Segmented } from '../ui';
 import { type FirstRunChecks, type FirstRunCli, cliStates, isFreshInstall, readyClis } from './firstRun';
 
 const C = FIRST_RUN.copy;
@@ -112,12 +112,12 @@ export function FirstRunSetup() {
               options={[NEW_CHAT_CLI.default, ...ready].map((id) => ({ value: id, label: id === NEW_CHAT_CLI.default ? C.lastUsed : AGENT_CHOICE_LABEL[id as keyof typeof AGENT_CHOICE_LABEL] }))} />
           </section>
         ) : null}
-        {/* ticket 925: one way to close (Skip for now) and one next step a first run needs (a first project); ticket 1183: the only filled button. */}
-        <div className="-mx-4 -mb-4 flex justify-end gap-2 px-4 py-3">
-          <Button ref={skip} variant="quiet" onClick={close}>{C.skip}</Button>
-          <Button data-first-run-open-folder onClick={() => { close(); void actions.addFolder(); }}>{C.openFolder}</Button>
-        </div>
       </div>
+      {/* ticket 925: one way to close (Skip for now) and one next step a first run needs (a first project); ticket 1183: the only filled button. */}
+      <DialogFooter>
+        <Button ref={skip} variant="quiet" onClick={close}>{C.skip}</Button>
+        <Button data-first-run-open-folder onClick={() => { close(); void actions.addFolder(); }}>{C.openFolder}</Button>
+      </DialogFooter>
     </Dialog>
   );
 }

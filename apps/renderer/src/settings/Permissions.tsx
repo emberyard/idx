@@ -1,13 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { TriangleAlert } from 'lucide-react';
 import { useFirstRunPending } from '../setup/FirstRunSetup';
 import { create } from 'zustand';
-import { PERMISSIONS, type PermissionDef, type PermissionGroup, type PermissionStatus } from '#config';
+import { LAYOUT, PERMISSIONS, type PermissionDef, type PermissionGroup, type PermissionStatus } from '#config';
 import { preload, type PermissionState } from '../host/preload';
 import { errorMessage } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
 import { usePrefs } from '../theme/prefs';
-import { Badge, type BadgeTone, Button, Dialog, Notice, toast, Card as KitCard } from '../ui';
+import { Badge, type BadgeTone, Button, Dialog, Fold, Notice, toast, Card as KitCard } from '../ui';
 import { SwitchRow, useHomeValue, type HomeValue } from './row';
 import { canGrant, defsIn, fixFor, reconcile, sameKeys, setupSteps, statusOf, type States } from './permissionsModel';
 
@@ -237,6 +237,13 @@ export function PermissionsIntro() {
 
 // ---- Drift ----
 
+/** Pixels from the viewport bottom. With a composer, the card sits one gap above it so it does not cover the message box. */
+export function driftBannerBottom(slotTop: number | null, viewportHeight: number): number {
+  const { gap, fallback } = LAYOUT.driftClearance;
+  if (slotTop === null || !Number.isFinite(slotTop) || viewportHeight <= 0) return fallback;
+  return Math.max(gap, Math.round(viewportHeight - slotTop + gap));
+}
+
 /** A calm banner when something that was on is now off. One click fixes it (asks again, or opens the right page). */
 export function DriftBanner() {
   const states = usePermissions((s) => s.states);
@@ -245,13 +252,28 @@ export function DriftBanner() {
   const grant = usePermissions((s) => s.grant);
   const openPane = usePermissions((s) => s.openPane);
   const drift = useMemo(() => reconcile(states, seen, hidden).drift, [states, seen, hidden]);
+  const [bottom, setBottom] = useState<number>(LAYOUT.driftClearance.fallback);
+  useLayoutEffect(() => {
+    if (drift.length === 0) return;
+    const measure = (): void => {
+      const slot = document.querySelector('[data-testid="composer-slot"]');
+      const top = slot ? slot.getBoundingClientRect().top : null;
+      setBottom(driftBannerBottom(top, window.innerHeight));
+    };
+    measure();
+    const slot = document.querySelector('[data-testid="composer-slot"]');
+    const ro = slot && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    if (slot && ro) ro.observe(slot);
+    window.addEventListener('resize', measure);
+    return () => { ro?.disconnect(); window.removeEventListener('resize', measure); };
+  }, [drift.length]);
   const D = PERMISSIONS.driftBanner;
   if (drift.length === 0) return null;
   const dismiss = (): void => usePrefs.getState().update({ permissionsDriftHidden: { ...hidden, ...Object.fromEntries(drift.map((d) => [d.id, true as const])) } });
+  const next = drift.length === 1 ? `Turn ${drift[0]!.name} back on.` : 'Turn each one back on.';
   return (
-    <div role="status" data-perm-drift className="fixed right-3 bottom-14 z-50 flex max-w-sm flex-col gap-2 rounded-lg border border-border bg-overlay-hover p-3 text-xs text-foreground shadow-lg">
-      <p className="text-sm font-medium"><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{D.title(drift.length)}</p>
-      <p>{D.body}</p>
+    <KitCard variant="raised" size="sm" role="status" data-perm-drift style={{ bottom }} className="fixed right-3 z-50 flex max-w-sm flex-col gap-2 type-ui shadow-menu">
+      <p><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{D.title(drift.length)}. {next}</p>
       <ul className="flex flex-col gap-1">
         {drift.map((d) => (
           <li key={d.id} className="flex items-center gap-2" data-drift-id={d.id}>
@@ -262,6 +284,7 @@ export function DriftBanner() {
         ))}
       </ul>
       <div className="flex justify-end"><Button size="sm" variant="ghost" data-drift-dismiss onClick={dismiss}>{D.dismiss}</Button></div>
-    </div>
+      <Fold label="Details"><p>{D.body}</p></Fold>
+    </KitCard>
   );
 }

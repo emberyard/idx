@@ -6,7 +6,7 @@ import { getPreloadMock } from '../test/preloadMock';
 import { renderWithIdx } from '../test/render';
 import { makeSession } from '../test/fixtures';
 import { usePrefs } from '../theme/prefs';
-import { AutomationGuardRow, DriftBanner, PermissionsCenter, PermissionsIntro, PermissionsWatcher, usePermissions } from './Permissions';
+import { AutomationGuardRow, DriftBanner, PermissionsCenter, PermissionsIntro, PermissionsWatcher, driftBannerBottom, usePermissions } from './Permissions';
 
 type Status = 'granted' | 'denied' | 'not-asked' | 'unknown';
 /** A fake macOS: statuses in a map, `grant` flips one, nothing real is touched. */
@@ -180,12 +180,43 @@ describe('Drift banner (IDX-209)', () => {
     mac.status.accessibility = 'denied';
     await act(async () => { window.dispatchEvent(new Event('focus')); });
     const banner = await screen.findByRole('status');
-    expect(within(banner).getByText('2 permissions were turned off')).toBeInTheDocument();
+    expect(banner.className).toMatch(/shadow-menu/);
+    expect(banner.className).not.toMatch(/shadow-lg/);
+    expect(banner.className).not.toMatch(/bottom-14/);
+    expect(banner).toHaveStyle({ bottom: `${driftBannerBottom(null, window.innerHeight)}px` });
+    expect(within(banner).getByText(/2 permissions were turned off/)).toBeInTheDocument();
+    expect(within(banner).getByText(/Turn each one back on/)).toBeInTheDocument();
     await user.click(within(banner).getByRole('button', { name: 'Fix: Full Disk Access' }));
     expect(mac.calls).toEqual(['pane:fullDisk']);
     await user.click(within(banner).getByRole('button', { name: 'Dismiss' }));
     expect(document.querySelector('[data-perm-drift]')).toBeNull();
     await act(async () => { window.dispatchEvent(new Event('focus')); });
     expect(document.querySelector('[data-perm-drift]')).toBeNull();
+  });
+
+  it('sits one gap above the composer so the message box stays clear', async () => {
+    expect(driftBannerBottom(null, 0)).toBe(56);
+    expect(driftBannerBottom(640, 900)).toBe(272);
+    const mac = fakeMac({ fullDisk: 'granted', accessibility: 'granted' });
+    const slot = document.createElement('div');
+    slot.setAttribute('data-testid', 'composer-slot');
+    const rect = { top: 640, bottom: 820, left: 200, right: 900, width: 700, height: 180, x: 200, y: 640, toJSON: () => ({}) };
+    slot.getBoundingClientRect = () => rect;
+    document.body.appendChild(slot);
+    const prev = window.innerHeight;
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 900 });
+    try {
+      renderWithIdx(<><PermissionsWatcher /><DriftBanner /></>);
+      await waitFor(() => expect(usePrefs.getState().permissionsSeenGranted).toEqual({ fullDisk: true, accessibility: true }));
+      mac.status.fullDisk = 'denied';
+      mac.status.accessibility = 'denied';
+      await act(async () => { window.dispatchEvent(new Event('focus')); });
+      const banner = await screen.findByRole('status');
+      expect(banner).toHaveStyle({ bottom: '272px' });
+      expect(window.innerHeight - 272).toBeLessThanOrEqual(rect.top - 12);
+    } finally {
+      slot.remove();
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: prev });
+    }
   });
 });

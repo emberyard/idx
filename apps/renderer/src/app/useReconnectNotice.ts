@@ -2,8 +2,11 @@ import { RENDERER } from '#config';
 import { useEffect, useRef, useState } from 'react';
 import type { ConnectionStatus } from '../host/rpc';
 
+/** One calm line: what is happening, and that the place is kept while it tries again. */
+export const RECONNECT_NOTICE = 'Reconnecting to the host. Your place is kept, and it tries again on its own.';
+
 /**
- * Whether to show "Reconnecting to the host…". A socket that drops (the Mac woke, the host restarted) and comes
+ * Whether to show the reconnect notice. A socket that drops (the Mac woke, the host restarted) and comes
  * back within `quietMs` reconnects silently; only an outage that lasts shows the notice. Down = from the first
  * 'closed' until the next 'open' ('connecting' retries in between still count as down).
  */

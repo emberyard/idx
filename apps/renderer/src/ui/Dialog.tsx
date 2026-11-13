@@ -1,7 +1,8 @@
 import { DIALOG_SEVERITY, type DialogSeverity } from '#config';
 import { X } from 'lucide-react';
-import { type ReactNode, type RefObject, useEffect, useId, useMemo, useRef, useSyncExternalStore } from 'react';
+import { Children, isValidElement, type ReactNode, type RefObject, useEffect, useId, useMemo, useRef, useSyncExternalStore } from 'react';
 import { cn } from '../lib/cn';
+import { DialogFooter } from './DialogFooter';
 import { useFocusTrap } from './focus';
 import { useOverlayRegistration } from './overlay';
 import { Portal } from './Portal';
@@ -48,6 +49,19 @@ function pingFront() {
 function subscribeFront(fn: () => void) {
   frontSubs.add(fn);
   return () => { frontSubs.delete(fn); };
+}
+
+/** A direct `DialogFooter` stays under the scrolling body, so the actions remain on screen when the body is taller than the window. */
+function DialogBody({ children }: { children: ReactNode }): ReactNode {
+  const nodes = Children.toArray(children);
+  const footer = nodes.filter((n) => isValidElement(n) && n.type === DialogFooter);
+  const body = nodes.filter((n) => !(isValidElement(n) && n.type === DialogFooter));
+  return (
+    <>
+      <div data-dialog-body className="min-h-0 overflow-y-auto overscroll-contain">{body}</div>
+      {footer}
+    </>
+  );
 }
 
 /** ticket 1164: the contract's variants and widths (`size.dialog` 480, `size.dialog-wide` 720). */
@@ -98,7 +112,7 @@ export function Dialog({ open, onOpenChange, title, hideTitle = false, descripti
         data-behind={!front || undefined}
         inert={!front || undefined}
         // ticket 82: the dialog never runs past the window. The backdrop pads it below the top bar (window buttons) and off
-        // the bottom edge; the dialog caps to what is left (max-h-full) and scrolls inside.
+        // the bottom edge; the body scrolls and a DialogFooter stays on screen (min-h-0 lets the cap beat the content height).
         className={cn('app-no-drag fixed inset-0 z-50 flex justify-center px-4 pb-4 data-[closing]:pointer-events-none', dim ? 'dialog-backdrop animate-tooltip-in data-[closing]:animate-toast-out' : 'data-[behind]:invisible',
           placement === 'top' ? 'items-start pt-palette-top' : 'items-center pt-topbar')}
         onMouseDown={(e) => {
@@ -114,7 +128,7 @@ export function Dialog({ open, onOpenChange, title, hideTitle = false, descripti
           tabIndex={-1}
           data-severity={severity}
           data-kit="dialog" data-variant={danger ? 'danger' : variant} data-size={size}
-          className={cn('relative flex max-h-full w-full flex-col', size === 'wide' ? 'max-w-dialog-wide' : 'max-w-dialog', ' overflow-y-auto overscroll-contain animate-popup-in in-data-[closing]:animate-popup-out border border-border bg-popover text-foreground shadow-dialog outline-none', SHAPE[level.shape], className)}
+          className={cn('relative flex max-h-full min-h-0 w-full flex-col overflow-hidden', size === 'wide' ? 'max-w-dialog-wide' : 'max-w-dialog', 'animate-popup-in in-data-[closing]:animate-popup-out border border-border bg-popover text-foreground shadow-dialog outline-none', SHAPE[level.shape], className)}
         >
           {/* ticket 1183 r3: a danger dialog is told by its title and the button, not a rail or a shield. */}
           <h2 id={titleId} className={hideTitle ? 'sr-only' : cn('section-title shrink-0 px-4 pt-4', closeLabel && 'pr-12')}>
@@ -127,7 +141,7 @@ export function Dialog({ open, onOpenChange, title, hideTitle = false, descripti
             </button>
           ) : null}
           {description ? <p id={descId} className="shrink-0 whitespace-pre-line px-4 pt-1 text-sm text-muted-foreground">{description}</p> : null}
-          {children}
+          <DialogBody>{children}</DialogBody>
         </div>
       </div>
     </Portal>

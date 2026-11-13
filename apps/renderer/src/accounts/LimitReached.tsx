@@ -73,7 +73,7 @@ export function LimitReached({ sessionId }: { sessionId: string }) {
       <Notice variant="action" onDismiss={() => setDismissed(key)} dismissLabel={C.dismiss}>
         <span className="flex min-w-0 flex-col gap-2">
           <span data-testid="limit-title" className="font-medium text-foreground-strong">{C.title(reach.name, resets)}</span>
-          {card && session.kind !== 'claude' ? <span data-testid="limit-next" className="type-meta">{L.next(cli, resets)}</span> : <span data-testid="limit-next" className="sr-only">{C.next(resets)}</span>}
+          <span data-testid="limit-next" className="type-meta">{card && session.kind !== 'claude' ? L.next(cli, resets) : C.next(resets)}</span>
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
             {reach.resetsAt !== undefined ? (
               waiting ? (

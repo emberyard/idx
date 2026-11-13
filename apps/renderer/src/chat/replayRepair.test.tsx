@@ -1,5 +1,5 @@
 import { TRANSCRIPT_REPAIR } from '#config';
-import { act, screen } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { Message } from '../host/rpc';
 import { makeMessage, makeSession, textPart } from '../test/fixtures';
@@ -67,6 +67,10 @@ describe('repair view of a chat a CLI replay wrote twice (live Gemini chat, 4 No
     expect(screen.queryByText(/Updated from terminal/)).toBeNull();
     expect(screen.queryByText(MARKER)).toBeNull();
     const divider = screen.getByRole('separator', { name: /Replayed rows hidden/ });
+    const repaired = divider.closest('[data-repaired]') as HTMLElement;
+    expect(within(repaired).queryByText(TRANSCRIPT_REPAIR.copy.detail)).toBeNull();
+    await user.click(within(repaired).getByRole('button', { name: 'Details' }));
+    expect(within(repaired).getByText(TRANSCRIPT_REPAIR.copy.detail)).toBeInTheDocument();
     expect(screen.getByText(TRANSCRIPT_REPAIR.copy.unanswered(4))).toBeInTheDocument();
     expect(divider).toBeInTheDocument();
     const mounted = () => document.querySelectorAll('[data-row-id]').length;

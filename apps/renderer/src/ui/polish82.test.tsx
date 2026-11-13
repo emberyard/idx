@@ -5,6 +5,8 @@ import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
 import { detailWithout, meterTone, UsageMeter } from '../accounts/parts';
 import { Dialog } from './Dialog';
+import { DialogFooter } from './DialogFooter';
+import { Button } from './Button';
 import { DropdownMenu } from './DropdownMenu';
 import { InlineCode } from './InlineCode';
 import { NoMatches } from './ListControls';
@@ -81,9 +83,20 @@ describe('ticket 82 polish', () => {
     render(<Dialog open onOpenChange={() => {}} title="Tall"><div style={{ height: 2000 }} /></Dialog>);
     const d = screen.getByRole('dialog', { name: 'Tall' });
     expect(d.className).toContain('max-h-full');
-    expect(d.className).toContain('overflow-y-auto');
+    expect(d.className).toContain('min-h-0');
+    expect(d.className).toContain('overflow-hidden');
+    expect(d.querySelector('[data-dialog-body]')?.className).toContain('overflow-y-auto');
     expect(d.parentElement?.className).toContain('pt-topbar');
     expect(d.parentElement?.className).toContain('app-no-drag');
+  });
+
+  it('a dialog footer stays outside the scrolling body', () => {
+    render(<Dialog open onOpenChange={() => {}} title="Tall"><div style={{ height: 2000 }} /><DialogFooter><Button>Open a folder</Button></DialogFooter></Dialog>);
+    const d = screen.getByRole('dialog', { name: 'Tall' });
+    const body = d.querySelector('[data-dialog-body]');
+    const footer = d.querySelector('[data-dialog-footer]');
+    expect(body?.contains(footer)).toBe(false);
+    expect(body?.nextElementSibling).toBe(footer);
   });
 
   it('a menu wraps long descriptions instead of truncating them', async () => {

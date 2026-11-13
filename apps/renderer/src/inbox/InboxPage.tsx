@@ -14,7 +14,7 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
 import { isListedProject, sessionLabel } from '../store/selectors';
 import { Check, CircleCheck, X } from 'lucide-react';
-import { Button, Card, EmptyState, Kbd, Row } from '../ui';
+import { Button, Card, EmptyState, Fold as KitFold, Kbd, Row } from '../ui';
 import { formatAge } from '../lib/format';
 import { AllowAllSafeButton, useAllowAllSafe } from '../approval/AllowAllSafeButton';
 import { useAnswered } from './answered';
@@ -287,13 +287,15 @@ function CalmEmpty() {
             : kind === 'closed'
               ? <Button data-testid="home-projects" onClick={() => actions.openProjects()}>{C.openProjects}</Button>
               : <Button data-testid="home-start-chat" onClick={() => void actions.newChatInProject(front!)}>{C.calm.startChat}<Kbd keys={keysFor('chat.new')} tone="on-primary" /></Button>}
-          <ul data-testid="home-explain" className="mt-4 flex w-full flex-col gap-3 border-t border-border pt-6 text-left">
-            {C.calm.explain.map((x) => (
-              <li key={x.id} className="flex items-baseline gap-3 type-meta text-muted-foreground">
-                <span className="w-24 shrink-0 font-medium text-foreground">{x.word}</span><span className="min-w-0">{x.line}</span>
-              </li>
-            ))}
-          </ul>
+          <KitFold label="What shows up here" className="mt-4 w-full text-left">
+            <ul data-testid="home-explain" className="flex w-full flex-col gap-3 text-left">
+              {C.calm.explain.map((x) => (
+                <li key={x.id} className="flex items-baseline gap-3 type-meta text-muted-foreground">
+                  <span className="w-24 shrink-0 font-medium text-foreground">{x.word}</span><span className="min-w-0">{x.line}</span>
+                </li>
+              ))}
+            </ul>
+          </KitFold>
         </>} />
     </div>
   );

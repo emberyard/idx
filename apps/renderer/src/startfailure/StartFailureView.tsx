@@ -3,7 +3,7 @@ import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { START_FAILURE, type StartFailureKind } from '@idx/protocol/config-start-failure';
 import { cn } from '../lib/cn';
 import { copyText } from '../lib/clipboard';
-import { Button, Card } from '../ui';
+import { Button } from '../ui';
 
 /** One exit that is a plain button. */
 export interface FailureExit { label: string; onClick: () => void; busy?: boolean }
@@ -61,7 +61,7 @@ export function StartFailureView({ kind = 'unknown', copy, moreExits, idPrefix =
         <span data-testid={`${idPrefix}-title`}>{cliName ? `${cliName}: ${info.title}` : info.title}</span>
       </p>
       <p data-testid={`${idPrefix}-reason`} className="text-xs text-muted-foreground">{info.reason}</p>
-      {fixBody ? <Card size="sm" data-testid={`${idPrefix}-fix-body`} className="flex w-full flex-col items-start gap-2 type-meta text-muted-foreground">{fixBody}</Card> : null}
+      {fixBody ? <div data-testid={`${idPrefix}-fix-body`} className="flex w-full flex-col items-start gap-2 type-meta text-muted-foreground">{fixBody}</div> : null}
       <div data-testid={`${idPrefix}-exits`} className="flex flex-wrap items-center justify-start gap-2">
         <Button ref={retryRef} size="sm" variant="primary" data-exit="retry" disabled={retry.busy} onClick={retry.onClick}>{retry.busy ? C.retrying : retry.label}</Button>
         {fix ? <Button size="sm" variant="secondary" data-exit="fix" disabled={fix.busy} onClick={fix.onClick}>{fix.label}</Button> : null}
@@ -74,9 +74,9 @@ export function StartFailureView({ kind = 'unknown', copy, moreExits, idPrefix =
       <details open={spoken && message.includes('\n')} className="max-w-full text-xs text-muted-foreground">
         <summary className="cursor-pointer select-none">{C.details}</summary>
         <p data-testid={`${idPrefix}-message`} className="mt-1 max-w-prose select-text whitespace-pre-wrap text-left [overflow-wrap:anywhere]">{message}</p>
+        {hideKeys ? null : <p className="mt-1 text-xs text-muted-foreground">{back ? C.keys : C.keys.replace(' Esc goes back.', '')}</p>}
       </details>
       {extra}
-      {hideKeys ? null : <p className="text-xs text-muted-foreground">{back ? C.keys : C.keys.replace(' Esc goes back.', '')}</p>}
     </div>
   );
 }

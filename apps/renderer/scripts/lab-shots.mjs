@@ -66,11 +66,20 @@ for (const story of stories) {
       if (target) await target.focus();
     }
     if (id.startsWith('screens')) {
-      await page.waitForFunction(() => {
-        const scene = document.querySelector('[data-lab-scene]');
-        return scene !== null && !document.body.innerText.includes('Starting');
-      }, null, { timeout: 20_000 });
-      await page.waitForTimeout(500);
+      // Unhappy paths set data-lab-ready once their marker is on screen (the reconnect pill waits out the quiet window).
+      // Boot is the skeleton or a status named "Starting …", not the word inside update copy ("Starting download…").
+      try {
+        await page.waitForFunction(() => {
+          const scene = document.querySelector('[data-lab-scene]');
+          const booting = document.querySelector('[data-boot-skeleton], [aria-label^="Starting "]');
+          return scene !== null && scene.getAttribute('data-lab-ready') === '1' && booting === null;
+        }, null, { timeout: 20_000 });
+      } catch (err) {
+        const text = await page.locator('body').innerText().catch(() => '');
+        console.error(`lab:shots: ${id} ${theme} was not ready\n${text.slice(0, 800)}`);
+        throw err;
+      }
+      await page.waitForTimeout(400);
     }
     if (id.includes('model-menu') || id.includes('usage-popover')) await page.waitForTimeout(800);
     const file = join(out, `${id}--${theme}.png`);

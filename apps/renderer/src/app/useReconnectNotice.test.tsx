@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RENDERER } from '#config';
 import type { ConnectionStatus } from '../host/rpc';
-import { useReconnectNotice } from './useReconnectNotice';
+import { RECONNECT_NOTICE, useReconnectNotice } from './useReconnectNotice';
 
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
@@ -34,6 +34,10 @@ describe('useReconnectNotice (IDX-49: quiet reconnect)', () => {
     expect(h.result.current).toBe(true);
     h.rerender({ c: 'open' });
     expect(h.result.current).toBe(false);
+  });
+
+  it('the notice is one calm line that says the place is kept', () => {
+    expect(RECONNECT_NOTICE).toBe('Reconnecting to the host. Your place is kept, and it tries again on its own.');
   });
 
   it('the quiet window is a few seconds', () => {
