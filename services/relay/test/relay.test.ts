@@ -318,8 +318,8 @@ describe('Mac and phone', () => {
   });
 
   it('returns control-replay when a control nonce is repeated', async () => {
-    const id = macId(12);
-    const mac = await authedMac(id, '203.0.113.12');
+    const id = macId(14);
+    const mac = await authedMac(id, '203.0.113.14');
     const tokenHash = await sha256Hex(utf8('relay-token-replay-nonce'));
     const ts = Date.now();
     const nonce = b64e(crypto.getRandomValues(new Uint8Array(16)));
@@ -334,8 +334,8 @@ describe('Mac and phone', () => {
   });
 
   it('a pairing ticket expires and a start sweep removes it', async () => {
-    const id = macId(13);
-    const ip = '203.0.113.13';
+    const id = macId(15);
+    const ip = '203.0.113.15';
     const mac = await authedMac(id, ip);
     const token = 'relay-token-pair-ticket-0005';
     const deviceId = 'pair-aabbccddeeff0011';
