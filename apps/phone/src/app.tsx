@@ -18,6 +18,7 @@ import { NewChat } from './screens/NewChat';
 import { NewProject } from './screens/NewProject';
 import { SettingsScreen } from './screens/Settings';
 import { UsageScreen } from './screens/Usage';
+import { UpdatePreview } from './screens/UpdatePreview';
 import { captureShare } from './share';
 import { applyTheme, loadV2, useV2 } from './v2';
 import { ButtonLink, Notice } from './kit';
@@ -227,19 +228,23 @@ export function App({ conn }: { conn: Connection }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [route.name]);
 
-  const screen = route.name === 'projects' ? <ProjectsScreen />
+  // Capture only: the native "update needed" screen has no production route on the web (the Mac serves this app).
+  const previewName = new URLSearchParams(window.location.search).get('preview');
+  const updatePreview = previewName === 'update';
+  const screen = updatePreview ? <UpdatePreview />
+    : route.name === 'projects' ? <ProjectsScreen />
     : route.name === 'project' ? <ProjectScreen id={route.id} />
       : route.name === 'chat' ? <ChatScreen key={route.id} id={route.id} />
         : route.name === 'changes' ? <ChangesScreen key={`${route.id}:${route.summaryId}`} id={route.id} summaryId={route.summaryId} />
           : route.name === 'new-chat' ? <NewChat projectId={route.projectId} />
             : route.name === 'new-project' ? <NewProject />
-              : route.name === 'alerts' ? <AlertsScreen />
+              : route.name === 'alerts' ? (previewName === 'alerts' || previewName === 'alerts-on' ? <AlertsScreen support="ok" /> : <AlertsScreen />)
                 : route.name === 'usage' && (v2On || !v2Checked) ? <UsageScreen />
                   : route.name === 'settings' && (v2On || !v2Checked) ? <SettingsScreen />
                     : <Home />;
   // Until the Mac says which screens it has, Usage and Settings stay (they read what they can, and Settings works offline).
   const more = v2On || !v2Checked;
-  const tab = route.name === 'home' || route.name === 'projects' ? route.name : null;
+  const tab = updatePreview ? null : route.name === 'home' || route.name === 'projects' ? route.name : null;
   return (
     <ConnContext.Provider value={conn}>
       <PendingAllowHost />

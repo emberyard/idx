@@ -17,12 +17,12 @@ export function pairPage(nonce: string): string {
 <title>${esc(PRODUCT_NAME)} · ${esc(c.title)}</title>
 <style nonce="${nonce}">
 body{margin:0;font:17px/1.45 -apple-system,system-ui,sans-serif;background:Canvas;color:CanvasText}
-main{max-width:420px;margin:0 auto;padding:max(24px,env(safe-area-inset-top)) 20px 32px}
+main{max-width:420px;margin:0 auto;padding:max(24px,env(safe-area-inset-top)) 20px max(32px,env(safe-area-inset-bottom))}
 h1{font-size:24px;margin:8px 0}p{margin:0 0 20px;opacity:.8}
 label{display:block;font-weight:600;margin:16px 0 6px}
-input{box-sizing:border-box;width:100%;font:inherit;padding:12px;border-radius:10px;border:1px solid GrayText;background:Field;color:FieldText}
+input{box-sizing:border-box;width:100%;min-height:44px;font:inherit;padding:12px;border-radius:10px;border:1px solid GrayText;background:Field;color:FieldText}
 #code{font:600 24px ui-monospace,Menlo,monospace;letter-spacing:.2em;text-transform:uppercase}
-button{margin-top:24px;width:100%;font:inherit;font-weight:600;padding:14px;border-radius:12px;border:0;background:CanvasText;color:Canvas}
+button{margin-top:24px;width:100%;min-height:44px;font:inherit;font-weight:600;padding:14px;border-radius:12px;border:0;background:CanvasText;color:Canvas}
 #msg{margin-top:16px;min-height:1.5em}
 </style></head><body><main>
 <h1>${esc(c.title)}</h1><p>${esc(c.intro)}</p>

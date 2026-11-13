@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
@@ -5,6 +6,36 @@ import { build, defaultClientConditions, type Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { PRODUCT_NAME } from '../../packages/protocol/src/config.ts';
 import { appearanceTestConfig } from '../../scripts/ci/appearance-checks.mjs';
+
+/** Dev capture only: the real unpaired page is host HTML, not a route in this SPA. */
+function pairPreview(): Plugin {
+  const script = `import { pairPage } from ${JSON.stringify(fileURLToPath(new URL('../host/src/phone/pair-page.ts', import.meta.url)))}; process.stdout.write(pairPage('preview'));`;
+  let html = '';
+  const load = (): string => {
+    if (html) return html;
+    const ran = spawnSync(process.execPath, ['--conditions=@idx/source', '--experimental-strip-types', '--input-type=module', '-e', script], { encoding: 'utf8' });
+    if (ran.status !== 0) throw new Error(ran.stderr || 'pair page did not render');
+    html = ran.stdout;
+    return html;
+  };
+  return {
+    name: 'idx-phone-pair-preview',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const path = (req.url ?? '').split('?')[0];
+        if (path !== '/pair') return next();
+        try {
+          res.statusCode = 200;
+          res.setHeader('content-type', 'text/html; charset=utf-8');
+          res.end(load());
+        } catch (err) {
+          next(err);
+        }
+      });
+    },
+  };
+}
 
 /**
  * IDX-624: the Home Screen bits made at build time (nothing generated is committed): the web app manifest (name from
@@ -52,7 +83,7 @@ function serviceWorker(): Plugin {
 
 export default defineConfig({
   base: '/',
-  plugins: [react(), homeScreen(), serviceWorker()],
+  plugins: [pairPreview(), react(), homeScreen(), serviceWorker()],
   // Workspace packages resolve to their TS sources via the `@idx/source` condition.
   resolve: { conditions: ['@idx/source', ...defaultClientConditions] },
   // iOS 16.4+ Safari (Home Screen web apps get Web Push from 16.4).
