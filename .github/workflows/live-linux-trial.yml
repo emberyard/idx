@@ -114,16 +114,21 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y xvfb libgtk-3-0t64 libnotify4 libnss3 libxss1 libgbm1 libxshmfence1 fonts-liberation fonts-noto-core
           sudo apt-get install -y libasound2t64 || sudo apt-get install -y libasound2
-      - name: Download the unpackaged app and node_modules
+      - name: Download the unpackaged app
         uses: actions/download-artifact@v4
         with:
-          pattern: unpackaged-app|linux-trial-node-modules
-          path: ${{ runner.temp }}/packed
+          name: unpackaged-app
+          path: ${{ runner.temp }}/packed-app
+      - name: Download node_modules
+        uses: actions/download-artifact@v4
+        with:
+          name: linux-trial-node-modules
+          path: ${{ runner.temp }}/packed-nm
       - name: Extract the built app and node_modules
         run: |
           set -eu
-          tar -xf "$RUNNER_TEMP/packed/linux-trial-node-modules/node-modules.tar" -C "$GITHUB_WORKSPACE"
-          tar -xf "$RUNNER_TEMP/packed/unpackaged-app/unpackaged-app.tar" -C "$GITHUB_WORKSPACE"
+          tar -xf "$RUNNER_TEMP/packed-nm/node-modules.tar" -C "$GITHUB_WORKSPACE"
+          tar -xf "$RUNNER_TEMP/packed-app/unpackaged-app.tar" -C "$GITHUB_WORKSPACE"
           test -d node_modules
           test -d apps/renderer/dist
       - name: Run suites under Xvfb
