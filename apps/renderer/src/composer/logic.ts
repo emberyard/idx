@@ -1,4 +1,6 @@
+import { keysFor, shortcutInfo } from '#config';
 import type { Message } from '../host/rpc';
+import { matchShortcut } from '../keys/shortcuts';
 
 export type KeyIntent = 'send' | 'queue' | 'now' | 'redirect' | 'history-prev' | 'history-next' | 'none';
 export interface KeyCtx {
@@ -7,16 +9,22 @@ export interface KeyCtx {
   firstRow?: boolean; lastRow?: boolean;
 }
 
-export function keyIntent(e: { key: string; shiftKey: boolean; metaKey: boolean; isComposing: boolean; ctrlKey?: boolean }, c: KeyCtx): KeyIntent {
+export function keyIntent(e: { key: string; shiftKey: boolean; metaKey: boolean; isComposing: boolean; ctrlKey?: boolean; altKey?: boolean; code?: string }, c: KeyCtx): KeyIntent {
   if (e.isComposing || c.menuOpen) return 'none';
+  const ev = { key: e.key, shiftKey: e.shiftKey, metaKey: e.metaKey, altKey: e.altKey ?? false, ctrlKey: e.ctrlKey ?? false, ...(e.code !== undefined ? { code: e.code } : {}) };
+  const hist = shortcutInfo('composer.history').keys;
   if (e.key === 'Enter' && !e.shiftKey) {
-    if (e.metaKey) return c.working ? 'redirect' : 'send';
+    // Extra modifiers keep the old meaning (meta wins, then ctrl). The plain chords are the table's.
+    if (matchShortcut(ev, keysFor('composer.redirect')) || (e.metaKey && (e.ctrlKey === true || e.altKey === true))) return c.working ? 'redirect' : 'send';
     // ticket 199: ⌃↵ is the claude CLI's own "send now" key; on an idle chat it is just Send.
-    if (e.ctrlKey) return c.working ? 'now' : 'send';
-    return c.working ? 'queue' : 'send';
+    if (matchShortcut(ev, keysFor('composer.sendNow')) || (e.ctrlKey === true && e.altKey === true)) return c.working ? 'now' : 'send';
+    if (matchShortcut(ev, keysFor('composer.send')) || e.altKey === true) return c.working ? 'queue' : 'send';
   }
-  if (e.key === 'ArrowUp' && (c.firstRow ?? c.caretAtStart) && (c.empty || c.browsingHistory)) return 'history-prev';
-  if (e.key === 'ArrowDown' && c.browsingHistory && (c.lastRow ?? c.caretAtEnd)) return 'history-next';
+  if (matchShortcut(ev, keysFor('composer.newline'))) return 'none';
+  const up = matchShortcut(ev, hist[0] ?? '') || (e.key === 'ArrowUp' && (e.shiftKey || e.metaKey || e.altKey === true || e.ctrlKey === true));
+  const down = matchShortcut(ev, hist[1] ?? '') || (e.key === 'ArrowDown' && (e.shiftKey || e.metaKey || e.altKey === true || e.ctrlKey === true));
+  if (up && (c.firstRow ?? c.caretAtStart) && (c.empty || c.browsingHistory)) return 'history-prev';
+  if (down && c.browsingHistory && (c.lastRow ?? c.caretAtEnd)) return 'history-next';
   return 'none';
 }
 

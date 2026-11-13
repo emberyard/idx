@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { nextRecent, recentOrder, touchMru } from '../lib/recentCycle';
 import { openReport } from '../obs/obs';
-import { useShortcuts } from '../keys/shortcuts';
+import { hitShortcut, useShortcuts } from '../keys/shortcuts';
 import { useAskStop, useRequestStop } from '../composer/useRequestStop';
 import { useActions, useIdxStore } from '../store/context';
 import { ABOUT, CHAT_ACTIONS, CHAT_STOP, DATA_REMOVAL, DOCK_MENU, GUIDE, PANEL_MENU, PROJECT_MENU, LAYOUT, RENDERER, OBSERVABILITY, WHATS_NEW } from '#config';
@@ -190,6 +190,7 @@ export function useGlobalShortcuts() {
     palette: () => actions.setPaletteOpen(true),
     'shortcuts.guide': () => openShortcutsGuide(focusGroupNow(store.getState())),
     'attention.next': () => { actions.jumpToNextAttention(); focusWaitingCardSoon(); },
+    'attention.prev': () => { actions.jumpToPrevAttention(); focusWaitingCardSoon(); },
     // A popped-out window is a pinned lens. Replacing its chat here is undone by the view staying in front, so the new chat goes to the project window.
     'chat.new': () => {
       const s = store.getState();
@@ -270,6 +271,15 @@ export function useGlobalShortcuts() {
       const id = shownStripOrder(store.getState())[i ?? 0];
       if (id) void actions.openProject(id);
     },
+    // Slot N is the Nth chat the sidebar shows (Needs you, then this project's rows). Command-1 through 9 stay projects.
+    'session.switch': (i) => {
+      if (i === undefined) return;
+      const st = store.getState();
+      const stop = walkOrder(st, st.activeProjectId, Date.now())[i];
+      if (!stop) return;
+      if (stop.projectId === st.activeProjectId) actions.selectSession(stop.projectId, stop.sessionId);
+      else void actions.openChat(stop.projectId, stop.sessionId);
+    },
   });
   useEffect(() => {
     // ticket 633: every focus or click on an element sets the area; focus falling to <body> (a closed tab) does not.
@@ -282,7 +292,7 @@ export function useGlobalShortcuts() {
   // handles its own Esc), not while a dialog/menu is open, not when a surface already consumed it.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || e.metaKey || e.shiftKey || e.altKey || e.ctrlKey) return;
+      if (e.defaultPrevented || !hitShortcut(e, 'turn.stopAsk')) return;
       // ticket 1165: in Settings, Esc goes back (SettingsView); it never stops a turn there.
       if (isEditable(e.target) || useOverlayStore.getState().count > 0 || store.getState().view === 'settings') return;
       const id = selectActiveSessionId(store.getState());
@@ -294,9 +304,9 @@ export function useGlobalShortcuts() {
   // ticket 1183 (UX-59): F6 / Shift+F6 walk the areas (sidebar, chat, message box, panel). A bare function key is not a chord, so it has its own listener.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'F6' || e.metaKey || e.altKey || e.ctrlKey || useOverlayStore.getState().count > 0) return;
-      e.preventDefault();
-      stepRegion(e.shiftKey ? -1 : 1);
+      if (useOverlayStore.getState().count > 0) return;
+      if (hitShortcut(e, 'region.next')) { e.preventDefault(); stepRegion(1); }
+      else if (hitShortcut(e, 'region.prev')) { e.preventDefault(); stepRegion(-1); }
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);

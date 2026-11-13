@@ -1,14 +1,18 @@
-import { RENDERER } from '#config';
+import { RENDERER, shortcutInfo } from '#config';
 import type { FileNode, SlashCommand } from '../host/rpc';
 import { fuzzyScore } from '../lib/fuzzy';
 
 export interface Trigger { kind: '@' | '/'; query: string; start: number; end: number }
 
+const escapeKey = (key: string): string => key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 export function detectTrigger(text: string, caret: number): Trigger | null {
   const before = text.slice(0, caret);
-  const slash = /^\/([\w:.-]*)$/.exec(before);
+  const slashKey = escapeKey(shortcutInfo('composer.command').keys[0] ?? '');
+  const mentionKey = escapeKey(shortcutInfo('composer.mention').keys[0] ?? '');
+  const slash = new RegExp(`^${slashKey}([\\w:.-]*)$`).exec(before);
   if (slash) return { kind: '/', query: slash[1] ?? '', start: 0, end: caret };
-  const at = /(?:^|\s)@([^\s@]*)$/.exec(before);
+  const at = new RegExp(`(?:^|\\s)${mentionKey}([^\\s${mentionKey}]*)$`).exec(before);
   if (at) {
     const q = at[1] ?? '';
     return { kind: '@', query: q, start: caret - q.length - 1, end: caret };

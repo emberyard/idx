@@ -110,9 +110,17 @@ describe('buildAppMenuTemplate', () => {
   it('every app shortcut with a menu has a native item with that accelerator (single source: SHORTCUTS)', () => {
     const accels = setup().items.map((i) => i.accelerator).filter(Boolean);
     for (const s of SHORTCUTS) {
-      if (s.scope !== 'app' || !('menu' in s) || s.id === 'project.switch') continue;
+      if (s.scope !== 'app' || !('menu' in s) || s.keys[0]?.includes('…')) continue;
       expect(accels, s.id).toContain(shortcutAccelerator(s.keys[0]));
     }
+  });
+  it('IDX-1194: Previous Needs You is ⌥⌘U and Chat 3 is ⌥⌘3, from the shortcut table', () => {
+    const { sent, items, run } = setup();
+    run('Cmd+Alt+U');
+    run('Cmd+Alt+3');
+    expect(sent).toEqual(['prev-needs-you', 'select-session-3']);
+    expect(items.find((i) => i.accelerator === 'Cmd+Alt+1')?.label).toBe('Chat 1');
+    expect(items.find((i) => i.accelerator === 'Cmd+3')?.label).toBe('Project 3');
   });
   it('no two menu items share an accelerator; Paste and Match Style stays off ⌘⇧V', () => {
     const { items } = setup();

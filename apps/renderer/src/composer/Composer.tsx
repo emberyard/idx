@@ -26,7 +26,7 @@ import { Button, IconButton, jumpActive, type ListboxOption, moveActive, optionD
 import { isQuickChat, otherChatWorking } from '../store/selectors';
 import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatScope';
 import { preload } from '../host/preload';
-import { useShortcuts } from '../keys/shortcuts';
+import { hitShortcut, useShortcuts } from '../keys/shortcuts';
 import { toast } from '../ui';
 import { loadAttachments, saveAttachments, useAttachments } from './attachments';
 import { draftMemory, type SavedDraft } from '../store/restoreMemory';
@@ -629,7 +629,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     // Ticket 352: Ctrl+R opens the history search; while it is open the box holds the query and these keys belong to it.
-    if (e.key === 'r' && e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !e.nativeEvent.isComposing) {
+    if (hitShortcut(e.nativeEvent, 'composer.historySearch') && !e.nativeEvent.isComposing) {
       e.preventDefault();
       if (!search) { setSearch({ draft: encodeBox(shell, text), active: 0 }); setText(''); setTrigger(null); setHist(HISTORY_IDLE); }
       else setSearch({ ...search, active: searchHits.length === 0 ? 0 : (search.active + 1) % searchHits.length });
@@ -642,18 +642,21 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       if (e.key === 'Escape') { e.preventDefault(); setSearch(null); putBox(search.draft); return; }
     }
     if (menuOpen && trigger) {
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setActiveOpt(moveActive(menuOptions, activeOpt, e.key === 'ArrowDown' ? 1 : -1)); return; }
+      const menuKeys = shortcutInfo('composer.menu').keys;
+      const menuName = e.key === 'ArrowDown' ? 'down' : e.key === 'ArrowUp' ? 'up' : e.key === 'Enter' ? 'enter' : e.key === 'Tab' ? 'tab' : e.key === 'Escape' ? 'esc' : '';
+      const menuHit = menuName !== '' && menuKeys.includes(menuName);
+      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && menuHit) { e.preventDefault(); setActiveOpt(moveActive(menuOptions, activeOpt, e.key === 'ArrowDown' ? 1 : -1)); return; }
       if (e.key === 'PageDown' || e.key === 'PageUp') { e.preventDefault(); setActiveOpt(jumpActive(menuOptions, activeOpt, e.key === 'PageDown' ? 'pageDown' : 'pageUp')); return; }
-      if ((e.key === 'Enter' || e.key === 'Tab') && activeOpt) { e.preventDefault(); const opt = menuOptions.find((o) => o.id === activeOpt); if (opt) complete(trigger.kind === '@' ? `@${opt.id}` : `/${opt.id}`); return; }
+      if ((e.key === 'Enter' || e.key === 'Tab') && activeOpt && menuHit) { e.preventDefault(); const opt = menuOptions.find((o) => o.id === activeOpt); if (opt) complete(trigger.kind === '@' ? `@${opt.id}` : `/${opt.id}`); return; }
       // Nothing to pick ("No matching …"): the menu closes and Enter does what it does without one (send).
-      if (e.key === 'Enter' && !activeOpt) setTrigger(null);
-      if (e.key === 'Escape') { e.preventDefault(); setTrigger(null); return; }
+      if (e.key === 'Enter' && !activeOpt && menuHit) setTrigger(null);
+      if (e.key === 'Escape' && menuHit) { e.preventDefault(); setTrigger(null); return; }
     }
     // Ticket 358: the CLI's Ctrl+S (stash / bring back), Ctrl+G (edit in the editor) and Option+P (switch model).
-    if (!search && !e.nativeEvent.isComposing && !e.metaKey && !e.shiftKey) {
-      if (e.ctrlKey && !e.altKey && e.key === 's') { e.preventDefault(); stashKey(); return; }
-      if (e.ctrlKey && !e.altKey && e.key === 'g') { e.preventDefault(); void editDraft(); return; }
-      if (e.altKey && !e.ctrlKey && e.code === 'KeyP') { e.preventDefault(); e.currentTarget.closest('form')?.querySelector<HTMLElement>('[data-picker=model]')?.click(); return; }
+    if (!search && !e.nativeEvent.isComposing) {
+      if (hitShortcut(e.nativeEvent, 'composer.stash')) { e.preventDefault(); stashKey(); return; }
+      if (hitShortcut(e.nativeEvent, 'composer.editor')) { e.preventDefault(); void editDraft(); return; }
+      if (hitShortcut(e.nativeEvent, 'composer.model')) { e.preventDefault(); e.currentTarget.closest('form')?.querySelector<HTMLElement>('[data-picker=model]')?.click(); return; }
     }
     // Ticket 357 shell mode keys, as in the CLI: Esc leaves (the command stays in the box); Backspace or Ctrl+U on an empty box leaves;
     // Ctrl+C on an empty box stops the command that is running, else leaves. Everything else is the box as usual.
@@ -667,13 +670,13 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       }
     }
     // ticket 401: Tab in the empty box puts the first suggested next message in it (never sends); a click on a chip does the same.
-    if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && !e.nativeEvent.isComposing && steps.length > 0 && !search && !menuOpen) {
+    if (hitShortcut(e.nativeEvent, 'composer.acceptNextStep') && !e.nativeEvent.isComposing && steps.length > 0 && !search && !menuOpen) {
       e.preventDefault();
       takeStep(steps[0] ?? '');
       return;
     }
     // Ticket 351: Shift+Tab cycles the permission mode, like the CLI. With no other mode to go to (Gemini) it keeps its normal job (focus back).
-    if (e.key === 'Tab' && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && !e.nativeEvent.isComposing) {
+    if (hitShortcut(e.nativeEvent, 'composer.cycleMode') && !e.nativeEvent.isComposing) {
       const allowed = draftCodex ? codexPermissionModes(agentModes ?? undefined) : draftKimi || kimiChat ? kimiPermissionModes() : draftOpenCode || opencodeChat ? opencodePermissionModes() : draftGrok || grokChat ? grokPermissionModes() : draftCursor || cursorChat ? cursorPermissionModes(agentModes ?? undefined) : draftGemini || geminiChat ? geminiPermissionModes(agentModes ?? undefined) : PERMISSION_MODES.map((m) => m.id);
       const next = nextMode(mode, allowed);
       if (next) {
@@ -684,7 +687,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       }
     }
     // Ticket 351: Ctrl+C clears the typed text (↑ brings it back); on an empty box while a turn runs it asks to stop, like the CLI's interrupt.
-    if (e.key === 'c' && e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !e.nativeEvent.isComposing && e.currentTarget.selectionStart === e.currentTarget.selectionEnd) {
+    if (hitShortcut(e.nativeEvent, 'composer.clearCtrlC') && !e.nativeEvent.isComposing && e.currentTarget.selectionStart === e.currentTarget.selectionEnd) {
       if (text.trim().length > 0) {
         e.preventDefault();
         setCleared((c) => [...c, encodeBox(shell, text)]);
@@ -730,7 +733,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     }
     // ticket 227: Esc Esc on an idle chat with an empty message box opens Rewind (the claude CLI's key). While a turn runs Esc keeps
     // meaning "Stop this turn?" (above), so the two never compete; an open dialog or menu keeps its own Esc.
-    if (e.key === 'Escape' && !e.nativeEvent.isComposing && sessionId && !working && text.length === 0 && att.items.length === 0) {
+    if (hitShortcut(e.nativeEvent, 'rewind.open') && !e.nativeEvent.isComposing && sessionId && !working && text.length === 0 && att.items.length === 0) {
       const now = Date.now();
       if (layerJustClosed()) { lastEsc.current = 0; return; }
       const twice = now - lastEsc.current <= REWIND.doubleEscMs;
@@ -742,7 +745,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       }
     }
     // Ticket 351: Esc Esc with text in the box clears it and keeps it in history (↑ brings it back), like the CLI. Esc while a turn runs still asks to stop (above).
-    if (e.key === 'Escape' && !e.nativeEvent.isComposing && !working && text.length > 0 && useOverlayStore.getState().count === 0) {
+    if (hitShortcut(e.nativeEvent, 'composer.clearDraft') && !e.nativeEvent.isComposing && !working && text.length > 0 && useOverlayStore.getState().count === 0) {
       const now = Date.now();
       const twice = now - lastEsc.current <= REWIND.doubleEscMs;
       lastEsc.current = twice ? 0 : now;
@@ -962,7 +965,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             // ticket 1183 (UX-28): only when the person TYPES it; pasted text that starts with `!` stays text, "!" and all.
             const typed = (e.nativeEvent as InputEvent).inputType === 'insertText';
             // R3-08: a new chat (no session yet) keeps a leading "!" as text. Shell mode is for a chat that already exists.
-            if (!shell && !search && shellOn && sessionId && text === '' && v.startsWith('!') && typed && hist.index === null) { enterShell(v.slice(1)); return; }
+            const bang = shortcutInfo('composer.shellMode').keys[0] ?? '';
+            if (!shell && !search && shellOn && sessionId && text === '' && bang !== '' && v.startsWith(bang) && typed && hist.index === null) { enterShell(v.slice(bang.length)); return; }
             if (shellNote) setShellNote(false);
             if (clearedNote) setClearedNote(false);
             if (search) setSearch({ ...search, active: 0 });

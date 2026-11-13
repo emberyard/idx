@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeAttention, makePermission, makeProject, makeSession } from '../test/fixtures';
 import { isProjectBusy, projectInfos, projectSummary, windowTitle } from './selectors';
-import { nextWaiting, waitingByProject, waitingChats, waitingCount } from './needsYou';
+import { nextWaiting, prevWaiting, waitingByProject, waitingChats, waitingCount } from './needsYou';
 
 // IDX-410: these tests pin the ONE definition of "waiting for you"; every surface reads it.
 const base = {
@@ -74,6 +74,10 @@ describe('what waits on you', () => {
     expect(nextWaiting({ ...base, attention }, 'c')?.sessionId).toBe('a');
     expect(nextWaiting({ ...base, attention }, 'a')?.sessionId).toBe('c');
     expect(nextWaiting({ ...base, attention: [] }, null)).toBeNull();
+    expect(prevWaiting({ ...base, attention }, null)?.sessionId).toBe('a');
+    expect(prevWaiting({ ...base, attention }, 'c')?.sessionId).toBe('a');
+    expect(prevWaiting({ ...base, attention }, 'a')?.sessionId).toBe('c');
+    expect(prevWaiting({ ...base, attention: [] }, null)).toBeNull();
   });
 });
 

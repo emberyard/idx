@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { keysFor, projectSlotKeys, SHORTCUT_GUIDE, SHORTCUT_GUIDE_GROUPS, type ShortcutGuideGroup, SHORTCUTS, shortcutAccelerator, shortcutCollisions, shortcutInfo, shortcutsInGuideGroup } from '../src/config.js';
+import { keysFor, projectSlotKeys, sessionSlotKeys, slotMenuLabel, SHORTCUT_GUIDE, SHORTCUT_GUIDE_GROUPS, type ShortcutGuideGroup, SHORTCUTS, shortcutAccelerator, shortcutCollisions, shortcutInfo, shortcutsInGuideGroup } from '../src/config.js';
 
 describe('SHORTCUTS (IDX-20 single source of truth)', () => {
   it('ids are unique and every row has keys, a label and a scope', () => {
@@ -35,11 +35,17 @@ describe('SHORTCUTS (IDX-20 single source of truth)', () => {
     expect(shortcutInfo('palette').keys).toEqual(['mod+k']);
     expect(shortcutInfo('composer.pasteScreenshot').keys).toEqual(['mod+shift+v']);
     expect(shortcutInfo('attention.next').keys).toEqual(['mod+shift+u']);
+    expect(shortcutInfo('attention.prev').keys).toEqual(['mod+alt+u']);
+    expect(shortcutInfo('session.switch').keys).toEqual(['mod+alt+1…9']);
   });
-  it('keysFor / projectSlotKeys read the table', () => {
+  it('keysFor / projectSlotKeys / sessionSlotKeys read the table', () => {
     expect(keysFor('palette')).toBe('mod+k');
     expect(projectSlotKeys(3)).toBe('mod+3');
     expect(shortcutAccelerator(projectSlotKeys(9))).toBe('Cmd+9');
+    expect(sessionSlotKeys(3)).toBe('mod+alt+3');
+    expect(shortcutAccelerator(sessionSlotKeys(1))).toBe('Cmd+Alt+1');
+    expect(slotMenuLabel('project.switch', 3)).toBe('Project 3');
+    expect(slotMenuLabel('session.switch', 9)).toBe('Chat 9');
   });
   it('converts combos to Electron accelerators', () => {
     expect(shortcutAccelerator('mod+k')).toBe('Cmd+K');

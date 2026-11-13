@@ -29,7 +29,7 @@ import { closePanelTab, type CloseStep, type FocusPane, nextClose, notePane } fr
 import { focusAreaItem, noteNothing } from './focusAreaUi';
 import { newTarget } from './newByFocus';
 import { applyManualOrder, moveWithin, pruneManual, type MoveTo } from '../sidebar/manualOrder';
-import { nextWaiting } from './needsYou';
+import { nextWaiting, prevWaiting } from './needsYou';
 import { byPinRank, closesOnArchive, focusedProjectId, homeTargetProject, isListedProject, isQuickChat, isSandbox, poppedSession, projectChats, projectLabel, sessionLabel, selectActiveSessionId, selectChatHasChanges, stripOrder, windowPlaces } from './selectors';
 import type { ResizablePart } from '../shell/layout';
 import { currentPlace, moveTo, placeIsOpenable, recordPlace, stepTarget } from './chatHistory';
@@ -340,6 +340,8 @@ export interface Actions {
   /** ticket 541: brings a project terminal to the front (the drawer, or the right panel's Terminal tab with that tab selected) without sending anything. */
   showTerminal(projectId: string, terminalId: string): void;
   jumpToNextAttention(): void;
+  /** The other way around the same oldest-first list. */
+  jumpToPrevAttention(): void;
   /** Clears a session's Needs-you item (it stays in the sidebar); restored if the host refuses. */
   dismissAttention(sessionId: string): Promise<void>;
   /** ticket 46: restart the session in front (Try again after fixing Claude Code); a missing CLI shows the notice again. */
@@ -488,6 +490,16 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
    */
   const placeHere = async (projectId: string, sessionId?: string): Promise<boolean> =>
     get().windowProjectIds.includes(projectId) || (await preload().openPlace(projectId, sessionId ? { sessionId } : {})).here;
+
+  /** ticket 76: a waiting chat may live in another window. Same open rule for next and previous. */
+  const openWaiting = (pick: { projectId: string; sessionId: string } | null): void => {
+    if (!pick) return;
+    void (async () => {
+      if (!(await placeHere(pick.projectId, pick.sessionId))) return;
+      if (get().activeProjectId !== pick.projectId) void openProject(pick.projectId);
+      selectSession(pick.projectId, pick.sessionId);
+    })();
+  };
 
   /**
    * ticket 99: a folder just added (picked or dropped) opens like any project (ticket 76: from a project window, in its own
@@ -2287,14 +2299,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       set((s) => ({ terminals: { ...s.terminals, [projectId]: (s.terminals[projectId] ?? []).filter((t) => t.id !== terminalId) } }));
     },
     jumpToNextAttention() {
-      const next = nextWaiting(get(), selectActiveSessionId(get()));
-      if (!next) return;
-      // ticket 76: the chat waiting on you may live in another window: same open rule as everywhere else.
-      void (async () => {
-        if (!(await placeHere(next.projectId, next.sessionId))) return;
-        if (get().activeProjectId !== next.projectId) void openProject(next.projectId);
-        selectSession(next.projectId, next.sessionId);
-      })();
+      openWaiting(nextWaiting(get(), selectActiveSessionId(get())));
+    },
+    jumpToPrevAttention() {
+      openWaiting(prevWaiting(get(), selectActiveSessionId(get())));
     },
     async dismissAttention(sessionId) {
       const before = get().attention;

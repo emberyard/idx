@@ -8,8 +8,10 @@ export type { ShortcutId };
 
 /** Native menu commands (the desktop menu owns the accelerator) mapped onto the same handlers, from the shared table. */
 export function shortcutForMenuCommand(c: MenuCommand): { id: ShortcutId; index?: number } | null {
-  const slot = /^select-project-([1-9])$/.exec(c);
-  if (slot) return { id: 'project.switch', index: Number(slot[1]) - 1 };
+  const project = /^select-project-([1-9])$/.exec(c);
+  if (project) return { id: 'project.switch', index: Number(project[1]) - 1 };
+  const session = /^select-session-([1-9])$/.exec(c);
+  if (session) return { id: 'session.switch', index: Number(session[1]) - 1 };
   const hit = SHORTCUTS.find((s) => 'command' in s && s.command === c);
   return hit ? { id: hit.id } : null;
 }
@@ -33,18 +35,22 @@ const CODE_FOR: Record<string, string> = { '[': 'BracketLeft', ']': 'BracketRigh
 /** Table key names whose DOM `key` differs. */
 const DOM_KEY: Record<string, string> = { up: 'arrowup', down: 'arrowdown', left: 'arrowleft', right: 'arrowright', esc: 'escape' };
 
-/** The app-scope shortcut a key event means (⌘1–9 included), or null. Used where no handlers are mounted yet. */
+/** The app-scope shortcut a key event means (⌘1–9 and ⌥⌘1–9 included), or null. Used where no handlers are mounted yet. */
 export function shortcutForKey(e: KeyLike, platform = 'darwin'): { id: ShortcutId; index?: number } | null {
+  const session = matchSessionDigit(e, platform);
+  if (session !== null) return { id: 'session.switch', index: session };
   const digit = matchProjectDigit(e, platform);
   if (digit !== null) return { id: 'project.switch', index: digit };
-  const hit = SHORTCUTS.find((s) => s.scope === 'app' && s.id !== 'project.switch' && s.keys.some((k) => isChord(k) && matchShortcut(e, k, platform)));
+  const hit = SHORTCUTS.find((s) => s.scope === 'app' && s.id !== 'project.switch' && s.id !== 'session.switch' && s.keys.some((k) => isChord(k) && matchShortcut(e, k, platform)));
   return hit ? { id: hit.id } : null;
 }
 
 function keyMatches(e: KeyLike, key: string, mods: Set<string>): boolean {
   return e.key.toLowerCase() === (DOM_KEY[key] ?? key.toLowerCase()) || (CODE_FOR[key] !== undefined && e.code === CODE_FOR[key])
     // ⌥ turns a letter into another character on macOS (⌥⌘N reports "˜"): match the physical key instead.
-    || (mods.has('alt') && /^[a-z]$/.test(key) && e.code === `Key${key.toUpperCase()}`);
+    || (mods.has('alt') && /^[a-z]$/.test(key) && e.code === `Key${key.toUpperCase()}`)
+    // ⌥1 is not the character "1" (it is "¡" on a US layout). Digit1 is the physical key.
+    || (mods.has('alt') && /^[1-9]$/.test(key) && e.code === `Digit${key}`);
 }
 
 /**
@@ -68,6 +74,22 @@ export function matchProjectDigit(e: KeyLike, platform = 'darwin'): number | nul
   const other = platform === 'darwin' ? e.ctrlKey : e.metaKey;
   if (!primary || e.shiftKey || e.altKey || other) return null;
   return /^[1-9]$/.test(e.key) ? Number(e.key) - 1 : null;
+}
+
+/** ⌥⌘1–9 (Ctrl+Alt+1–9 where mod is Ctrl). Option remaps the character, so DigitN counts too. */
+export function matchSessionDigit(e: KeyLike, platform = 'darwin'): number | null {
+  const primary = platform === 'darwin' ? e.metaKey : e.ctrlKey;
+  const other = platform === 'darwin' ? e.ctrlKey : e.metaKey;
+  if (!primary || !e.altKey || e.shiftKey || other) return null;
+  if (/^[1-9]$/.test(e.key)) return Number(e.key) - 1;
+  const code = /^Digit([1-9])$/.exec(e.code ?? '');
+  return code ? Number(code[1]) - 1 : null;
+}
+
+/** True when `e` is one of the combos stored for `id`. */
+export function hitShortcut(e: KeyLike, id: ShortcutId, platform = 'darwin'): boolean {
+  const s = SHORTCUTS.find((x) => x.id === id);
+  return s?.keys.some((k) => matchShortcut(e, k, platform)) ?? false;
 }
 
 type Handlers = Partial<Record<ShortcutId, (index?: number) => void>>;
@@ -99,6 +121,13 @@ export function useShortcuts(handlers: Handlers, enabled = true): void {
     const platform = (() => { try { return preload().platform ?? 'darwin'; } catch { return 'darwin'; } })();
     const onKey = (e: KeyboardEvent) => {
       const h = ref.current;
+      const sessionDigit = matchSessionDigit(e, platform);
+      if (sessionDigit !== null && h['session.switch']) {
+        e.preventDefault();
+        recordKeyUse('session.switch');
+        h['session.switch'](sessionDigit);
+        return;
+      }
       const digit = matchProjectDigit(e, platform);
       if (digit !== null && h['project.switch']) {
         e.preventDefault();
@@ -108,7 +137,7 @@ export function useShortcuts(handlers: Handlers, enabled = true): void {
       }
       for (const s of SHORTCUTS) {
         const fn = h[s.id];
-        if (!fn || s.scope !== 'app' || s.id === 'project.switch') continue;
+        if (!fn || s.scope !== 'app' || s.id === 'project.switch' || s.id === 'session.switch') continue;
         const hit = s.keys.find((k) => isChord(k) && matchShortcut(e, k, platform));
         if (hit && !promptJumpBlocked(s, hit)) {
           e.preventDefault();

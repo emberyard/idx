@@ -4080,7 +4080,9 @@ export const NEEDS_YOU = {
   openChat: 'Open chat',
   dockAll: 'All that need you…',
   nextChat: 'Next chat that needs you',
+  prevChat: 'Previous chat that needs you',
   jumpToNext: 'Jump to the next chat that needs you',
+  jumpToPrev: 'Jump to the previous chat that needs you',
   /**
    * IDX-426: a rail row is the question on line 1 (never shortened for a status word); on wide windows (LAYOUT.wide, like a chat row's
    * second line, ticket 217) line 2 holds "Stopped · project". Narrower, line 2 is left out and the same words stay in the hover text
@@ -7739,6 +7741,8 @@ export const SHORTCUTS = [
   { id: 'activity.go', keys: ['mod+shift+y'], label: 'Activity', scope: 'app', menu: 'go', menuLabel: 'Activity', command: 'go-activity' },
   { id: 'inbox.go', keys: ['mod+shift+i'], label: 'Inbox', scope: 'app', menu: 'go', menuLabel: 'Inbox', command: 'go-inbox' },
   { id: 'attention.next', keys: ['mod+shift+u'], label: NEEDS_YOU.nextChat, scope: 'app', menu: 'go', menuLabel: 'Next Needs You', command: 'next-needs-you' },
+  // IDX-1194: the other direction. ⌥⌘U is free in the app. Inside a focused Browser page Chrome keeps ⌥⌘U (view source); that surface does not forward this chord.
+  { id: 'attention.prev', keys: ['mod+alt+u'], label: NEEDS_YOU.prevChat, scope: 'app', menu: 'go', menuLabel: 'Previous Needs You', command: 'prev-needs-you' },
   { id: 'project.prev', keys: ['mod+shift+['], label: 'Previous project tab', scope: 'app', menu: 'go', menuLabel: 'Previous Project', command: 'prev-project' },
   // IDX-182: the quick switcher (VS Code / Cursor / Linear habit): fuzzy projects and chats, open ones marked. ⌘P was free.
   { id: 'project.quickSwitch', keys: ['mod+p'], label: 'Switch project or chat', scope: 'app', menu: 'go', menuLabel: 'Switch Project…', command: 'quick-switch' },
@@ -7773,7 +7777,9 @@ export const SHORTCUTS = [
   { id: 'sidebar.moveDown', keys: ['mod+alt+shift+down'], label: 'Move the project or chat down in the sidebar', scope: 'app', menu: 'go', menuLabel: 'Move Down in Sidebar', command: 'sidebar-move-down' },
   { id: 'tab.moveLeft', keys: ['mod+alt+shift+left'], label: 'Move the column or tab one place left', scope: 'app', menu: 'go', menuLabel: 'Move Tab Left', command: 'move-tab-left' },
   { id: 'tab.moveRight', keys: ['mod+alt+shift+right'], label: 'Move the column or tab one place right', scope: 'app', menu: 'go', menuLabel: 'Move Tab Right', command: 'move-tab-right' },
-  { id: 'project.switch', keys: ['mod+1…9'], label: 'Switch to project 1–9', scope: 'app', menu: 'go' },
+  { id: 'project.switch', keys: ['mod+1…9'], label: 'Switch to project 1–9', scope: 'app', menu: 'go', menuLabel: 'Project' },
+  // IDX-1194: ⌘1–9 stay projects (what this app already promised). Chats are ⌥⌘1–9, so Linux (where mod is Ctrl) does not collide with project.switch.
+  { id: 'session.switch', keys: ['mod+alt+1…9'], label: 'Switch to chat 1–9', scope: 'app', menu: 'go', menuLabel: 'Chat' },
   // IDX-66: ⌘0 went to Home; Actual size moved to ⌘⇧0 (still View ▸ Actual Size).
   // IDX-211: these three drive Settings > Appearance > Display size for the focused window (not Electron's own zoom).
   // IDX-320: the terminal's own text size, on top of Display size (⌘+ / ⌘−, which scale the whole window). ⌃⌘= / ⌃⌘− / ⌃⌘0 are free in the app and in macOS.
@@ -7894,8 +7900,8 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'chat.back': G('chat'), 'terminal.copyOutput': G('terminal'), 'terminal.fontBigger': G('terminal'), 'terminal.fontSmaller': G('terminal'), 'terminal.fontReset': G('terminal'), 'terminal.clear': G('terminal'), 'session.copyMarkdown': G('chat'), 'drawer.toggle': G('terminal'), 'view.popOut': G('windows'), 'view.dockBack': G('windows'), 'turn.stop': G('chat', true), 'turn.stopAsk': G('chat'),
   'composer.focus': G('chat'), 'chat.width': G('chat'), 'folds.expandAll': G('chat'), 'folds.collapseAll': G('chat'), 'detail.cycle': G('chat'), 'session.rename': G('chat'), 'session.fork': G('chat'), 'session.archive': G('chat'),
   'answer.copy': G('chat'), 'shell.runLast': G('chat'), 'session.copyTranscript': G('chat'), 'transcript.find': G('chat', true), 'transcript.jumpLatest': G('chat'), 'transcript.prevPrompt': G('chat'), 'transcript.nextPrompt': G('chat'),
-  'attention.next': G('project'), 'project.prev': G('project'), 'project.next': G('project'), 'project.quickSwitch': G('project'), 'project.recent': G('project'), 'project.recentBack': G('project'), 'session.prev': G('project'),
-  'history.back': G('project'), 'history.forward': G('project'), 'session.next': G('project'), 'session.pin': G('project'), 'archive.go': G('project'), 'sidebar.wider': G('windows'), 'sidebar.narrower': G('windows'), 'panel.wider': G('windows'), 'panel.narrower': G('windows'), 'region.next': G('everywhere'), 'region.prev': G('everywhere'), 'column.new': G('chat'), 'column.prev': G('project'), 'column.next': G('project'), 'sidebar.moveUp': G('project'), 'sidebar.moveDown': G('project'), 'tab.moveLeft': G('project'), 'tab.moveRight': G('project'), 'project.switch': G('project', true), 'view.zoomReset': G('windows'), 'view.zoomIn': G('windows', true),
+  'attention.next': G('project'), 'attention.prev': G('project'), 'project.prev': G('project'), 'project.next': G('project'), 'project.quickSwitch': G('project'), 'project.recent': G('project'), 'project.recentBack': G('project'), 'session.prev': G('project'),
+  'history.back': G('project'), 'history.forward': G('project'), 'session.next': G('project'), 'session.pin': G('project'), 'archive.go': G('project'), 'sidebar.wider': G('windows'), 'sidebar.narrower': G('windows'), 'panel.wider': G('windows'), 'panel.narrower': G('windows'), 'region.next': G('everywhere'), 'region.prev': G('everywhere'), 'column.new': G('chat'), 'column.prev': G('project'), 'column.next': G('project'), 'sidebar.moveUp': G('project'), 'sidebar.moveDown': G('project'), 'tab.moveLeft': G('project'), 'tab.moveRight': G('project'), 'project.switch': G('project', true), 'session.switch': G('project'), 'view.zoomReset': G('windows'), 'view.zoomIn': G('windows', true),
   'view.zoomOut': G('windows', true), 'view.fullscreen': G('windows', true),
   'composer.send': G('chat'), 'composer.sendNow': G('chat'), 'composer.redirect': G('chat'), 'composer.newline': G('chat'), 'composer.history': G('chat'), 'composer.cycleMode': G('chat'), 'composer.acceptNextStep': G('chat'), 'composer.clearDraft': G('chat'), 'composer.clearCtrlC': G('chat'), 'composer.historySearch': G('chat'),
   'composer.mention': G('chat'), 'composer.shellMode': G('chat'), 'composer.stash': G('chat'), 'composer.editor': G('chat'), 'composer.model': G('chat'), 'composer.command': G('chat'), 'composer.menu': G('chat'), 'rewind.open': G('chat'),
@@ -8045,6 +8051,17 @@ export function keysFor(id: ShortcutId): string {
 /** `project.switch` is one row for ⌘1…⌘9 ("mod+1…9"); this is the combo for slot `n` (1-9). */
 export function projectSlotKeys(n: number): string {
   return keysFor('project.switch').replace('1…9', String(n));
+}
+
+/** `session.switch` is one row for ⌥⌘1…⌥⌘9 ("mod+alt+1…9"); this is the combo for slot `n` (1-9). */
+export function sessionSlotKeys(n: number): string {
+  return keysFor('session.switch').replace('1…9', String(n));
+}
+
+/** Menu label for a numbered slot, from that row's `menuLabel` (Project 3, Chat 3). */
+export function slotMenuLabel(id: 'project.switch' | 'session.switch', n: number): string {
+  const s = shortcutInfo(id);
+  return `${s.menuLabel ?? s.label} ${n}`;
 }
 
 /**

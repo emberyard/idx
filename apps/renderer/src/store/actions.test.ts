@@ -237,6 +237,15 @@ describe('actions', () => {
     actions.jumpToNextAttention();
     await vi.waitFor(() => expect(store.getState().activeSessionByProject.p1).toBe('s9'));
   });
+  it('jumps to the previous attention item (newest when this chat is not waiting)', async () => {
+    const { store, actions } = setup('idle');
+    store.setState((s) => ({
+      sessions: { ...s.sessions, s8: makeSession({ id: 's8', projectId: 'p1' }), s9: makeSession({ id: 's9', projectId: 'p1' }) },
+      attention: [makeAttention({ sessionId: 's8', projectId: 'p1', since: 1 }), makeAttention({ sessionId: 's9', projectId: 'p1', since: 2 })],
+    }));
+    actions.jumpToPrevAttention();
+    await vi.waitFor(() => expect(store.getState().activeSessionByProject.p1).toBe('s9'));
+  });
   it('ticket 110: pinning a quick chat makes it a pinned sandbox project at once; another window holding it keeps it', async () => {
     const { host, store, actions } = setup(null);
     store.setState((s) => ({ projects: { ...s.projects, c9: makeProject({ id: 'c9', kind: 'sandbox', quick: true }) }, openByWindow: { [s.windowId]: s.windowProjectIds, other: ['c9'] } }));

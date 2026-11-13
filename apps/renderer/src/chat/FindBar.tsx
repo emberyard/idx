@@ -1,4 +1,5 @@
 import { keysFor } from '#config';
+import { hitShortcut } from '../keys/shortcuts';
 import { formatShortcut } from '../lib/format';
 import { ChevronDown, ChevronUp, X } from 'lucide-react';
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -36,8 +37,9 @@ export function FindBar({ scope, version, onClose }: { scope: RefObject<HTMLElem
       <Input ref={box} type="search" aria-label="Find in transcript" placeholder="Find" value={query} size="sm" className="w-find-input"
         onChange={(e) => { setQuery(e.target.value); setAt(0); setGo((g) => g + 1); }}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') { e.preventDefault(); step(e.shiftKey ? -1 : 1); }
-          else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); }
+          if (hitShortcut(e.nativeEvent, 'find.prev')) { e.preventDefault(); step(-1); }
+          else if (hitShortcut(e.nativeEvent, 'find.next')) { e.preventDefault(); step(1); }
+          else if (hitShortcut(e.nativeEvent, 'find.close')) { e.preventDefault(); e.stopPropagation(); onClose(); }
         }} />
       <span role="status" className="min-w-find-count px-1 text-center text-xs tabular-nums text-muted-foreground">
         {query.trim() ? (n === 0 ? 'No matches' : `${index + 1} of ${n}`) : ''}

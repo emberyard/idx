@@ -1,6 +1,6 @@
 import type { MenuItemConstructorOptions } from 'electron';
 import { DATA_REMOVAL, HELP_MENU, UPDATE_NOTICE } from '@idx/protocol/config-desktop';
-import { ABOUT, CHAT_ACTIONS, CHAT_STOP, PANEL_MENU, PROJECT_MENU, WHATS_NEW, OBSERVABILITY, WINDOW_PLACE, menuBarLabel, projectSlotKeys, type ShortcutId, shortcutAccelerator, shortcutInfo } from '@idx/protocol/config';
+import { ABOUT, CHAT_ACTIONS, CHAT_STOP, PANEL_MENU, PROJECT_MENU, WHATS_NEW, OBSERVABILITY, WINDOW_PLACE, menuBarLabel, projectSlotKeys, sessionSlotKeys, slotMenuLabel, type ShortcutId, shortcutAccelerator, shortcutInfo } from '@idx/protocol/config';
 import { GUIDE } from '@idx/protocol/config-guide';
 import { TILES } from '@idx/protocol/config-tiles';
 import type { MenuCommand, ProjectSlot, UpdateStatus } from '../../shared/bridge';
@@ -193,6 +193,7 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
         sc('projects.go'),
         sc('activity.go'),
         sc('attention.next'),
+        sc('attention.prev'),
         sep,
         sc('project.prev'),
         sc('project.next'),
@@ -208,7 +209,9 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
         sc('tab.moveLeft'),
         sc('tab.moveRight'),
         sep,
-        ...SLOTS.map((n): MenuItemConstructorOptions => ({ label: `Project ${n}`, accelerator: shortcutAccelerator(projectSlotKeys(n), platform), click: () => d.send(`select-project-${n}`) })),
+        ...SLOTS.map((n): MenuItemConstructorOptions => ({ label: slotMenuLabel('project.switch', n), accelerator: shortcutAccelerator(projectSlotKeys(n), platform), click: () => d.send(`select-project-${n}`) })),
+        sep,
+        ...SLOTS.map((n): MenuItemConstructorOptions => ({ label: slotMenuLabel('session.switch', n), accelerator: shortcutAccelerator(sessionSlotKeys(n), platform), click: () => d.send(`select-session-${n}`) })),
       ],
     },
     {

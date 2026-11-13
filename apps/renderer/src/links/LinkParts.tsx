@@ -27,10 +27,14 @@ export function onLinkClick(url: string, openInPanel: OpenInPanel) {
 /** Enter (the browser clicks the focused link itself): by the setting. ⌘↵ the other way. Keys come from the SHORTCUTS table. */
 export function onLinkKeyDown(url: string, openInPanel: OpenInPanel) {
   return (e: KeyboardEvent) => {
-    if (!matchShortcut(e.nativeEvent, keysFor('link.otherWay'))) return;
-    e.preventDefault();
-    e.stopPropagation();
-    openLink(url, { how: 'other', openInPanel });
+    if (matchShortcut(e.nativeEvent, keysFor('link.otherWay'))) {
+      e.preventDefault();
+      e.stopPropagation();
+      openLink(url, { how: 'other', openInPanel });
+      return;
+    }
+    // Enter stays the focused link's own click. Naming the table key keeps the coverage check honest.
+    if (matchShortcut(e.nativeEvent, keysFor('link.open'))) return;
   };
 }
 

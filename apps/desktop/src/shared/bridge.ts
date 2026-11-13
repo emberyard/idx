@@ -140,7 +140,7 @@ export interface BrowserUiRequest { projectId: string; tabId: string; action: 'f
 export type ProjectSlot = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 /** Native menu → renderer commands: one per `SHORTCUTS` row with a `command` (config.ts), plus the project slots. */
 export type TileMenuCommand = (typeof TILES.commands)[keyof typeof TILES.commands];
-export type MenuCommand = ShortcutMenuCommand | ChatMenuCommand | 'select-all' | `select-project-${ProjectSlot}` | (typeof ABOUT)['menuCommand'] | (typeof WHATS_NEW)['menuCommand'] | (typeof DATA_REMOVAL)['menuCommand'] | (typeof OBSERVABILITY)['menuCommand'] | (typeof DOCK_MENU)['yantraCommand'] | (typeof CHAT_STOP)['closing']['menuCommand'] | (typeof GUIDE)['menuCommand'] | ProjectMenuCommand | PanelMenuCommand | TileMenuCommand;
+export type MenuCommand = ShortcutMenuCommand | ChatMenuCommand | 'select-all' | `select-project-${ProjectSlot}` | `select-session-${ProjectSlot}` | (typeof ABOUT)['menuCommand'] | (typeof WHATS_NEW)['menuCommand'] | (typeof DATA_REMOVAL)['menuCommand'] | (typeof OBSERVABILITY)['menuCommand'] | (typeof DOCK_MENU)['yantraCommand'] | (typeof CHAT_STOP)['closing']['menuCommand'] | (typeof GUIDE)['menuCommand'] | ProjectMenuCommand | PanelMenuCommand | TileMenuCommand;
 
 /** IDX-67: what main knows for Settings ▸ Diagnostics (the host's own half comes over RPC `diagnostics.info`). */
 export interface MainDiagnostics {

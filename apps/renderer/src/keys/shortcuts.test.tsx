@@ -2,7 +2,7 @@ import { fireEvent, render } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import type { MenuCommand } from '../host/preload';
 import { getPreloadMock as pm } from '../test/preloadMock';
-import { matchProjectDigit, matchShortcut, SHORTCUTS, shortcutForMenuCommand, useShortcuts } from './shortcuts';
+import { hitShortcut, matchProjectDigit, matchSessionDigit, matchShortcut, SHORTCUTS, shortcutForMenuCommand, useShortcuts } from './shortcuts';
 
 const ev = (key: string, mods: Partial<Record<'metaKey' | 'shiftKey' | 'altKey' | 'ctrlKey', boolean>> = {}) =>
   ({ key, metaKey: false, shiftKey: false, altKey: false, ctrlKey: false, ...mods });
@@ -21,6 +21,15 @@ it('maps ⌘1–9 to indices', () => {
   expect(matchProjectDigit(ev('9', { metaKey: true }))).toBe(8);
   expect(matchProjectDigit(ev('0', { metaKey: true }))).toBeNull();
   expect(matchProjectDigit(ev('1'))).toBeNull();
+});
+it('maps ⌥⌘1–9 to chat indices, including when Option remaps the character', () => {
+  expect(matchSessionDigit(ev('1', { metaKey: true, altKey: true }))).toBe(0);
+  expect(matchSessionDigit({ ...ev('¡', { metaKey: true, altKey: true }), code: 'Digit1' })).toBe(0);
+  expect(matchSessionDigit(ev('1', { ctrlKey: true, altKey: true }), 'linux')).toBe(0);
+  expect(matchSessionDigit(ev('1', { metaKey: true }))).toBeNull();
+  expect(matchSessionDigit(ev('1', { metaKey: true, altKey: true, shiftKey: true }))).toBeNull();
+  expect(hitShortcut({ ...ev('¡', { metaKey: true, altKey: true }), code: 'Digit1' }, 'session.switch')).toBe(false);
+  expect(matchShortcut({ ...ev('u', { metaKey: true, altKey: true }), code: 'KeyU' }, 'mod+alt+u')).toBe(true);
 });
 it('declares the spec keyboard map', () => {
   const byId = Object.fromEntries(SHORTCUTS.map((s) => [s.id, s.keys[0]]));
@@ -69,6 +78,15 @@ it('routes native menu commands to the same handlers', () => {
   expect(palette).toHaveBeenCalledOnce();
   expect(sw).toHaveBeenCalledWith(2);
   expect(shortcutForMenuCommand('open-project')).toEqual({ id: 'project.open' });
+  expect(shortcutForMenuCommand('select-session-3')).toEqual({ id: 'session.switch', index: 2 });
+  expect(shortcutForMenuCommand('prev-needs-you')).toEqual({ id: 'attention.prev' });
+});
+it('⌥⌘3 fires Switch to chat, and the digit survives Option remapping', () => {
+  const sw = vi.fn();
+  function H() { useShortcuts({ 'session.switch': sw }); return null; }
+  render(<H />);
+  fireEvent.keyDown(window, { key: '¡', code: 'Digit3', metaKey: true, altKey: true });
+  expect(sw).toHaveBeenCalledWith(2);
 });
 
 it('the View menu ⌘J item reaches the panel handler', () => {

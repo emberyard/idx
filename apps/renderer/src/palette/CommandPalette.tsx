@@ -31,7 +31,7 @@ import { glyphOfRisk, worstRisk } from '../chat/risk';
 import { listGlyph } from '../sidebar/marks';
 import { glyphFor } from '../sidebar/status';
 import { preload } from '../host/preload';
-import { runShortcut } from '../keys/shortcuts';
+import { hitShortcut, runShortcut } from '../keys/shortcuts';
 import { openShortcutsGuide } from '../keys/guideStore';
 import { openInAppGuide } from '../guide/guideStore';
 import { hintShortcut } from '../keys/hints';
@@ -213,6 +213,7 @@ export function CommandPalette() {
       cmd('project.openRecent', PROJECT_CLOSE.copy.openProject, () => actions.setPaletteOpen(true, 'projects')),
       sc('project.open', `${ACTION_COPY.addFolderAsProject}\u2026`, () => void actions.addFolder()),
       sc('attention.next', NEEDS_YOU.jumpToNext, () => actions.jumpToNextAttention()),
+      sc('attention.prev', shortcutInfo('attention.prev').label, () => actions.jumpToPrevAttention()),
       sc('sidebar.toggle', 'Toggle sidebar', () => actions.toggleSidebar()),
       sc('panel.toggle', 'Toggle right panel', () => actions.togglePanel()),
       sc('panel.maximize', 'Maximize or restore the right panel', () => actions.toggleMaximizePanel()),
@@ -491,9 +492,14 @@ export function CommandPalette() {
     else it?.run();
   };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setActive(moveActive(results, activeId, e.key === 'ArrowDown' ? 1 : -1)); }
-    else if (e.key === 'Enter' && activeId) { e.preventDefault(); run(activeId, e.metaKey ? 'newWindow' : e.altKey ? 'bringHere' : e.shiftKey ? 'column' : 'default'); }
-    else if (e.key === 'Enter') { e.preventDefault(); setNudge((n) => n + 1); }
+    const ev = e.nativeEvent;
+    if (hitShortcut(ev, 'palette.move')) { e.preventDefault(); setActive(moveActive(results, activeId, e.key === 'ArrowDown' ? 1 : -1)); }
+    else if (hitShortcut(ev, 'palette.openNewWindow') && activeId) { e.preventDefault(); run(activeId, 'newWindow'); }
+    else if (hitShortcut(ev, 'palette.bringHere') && activeId) { e.preventDefault(); run(activeId, 'bringHere'); }
+    else if (hitShortcut(ev, 'palette.openInColumn') && activeId) { e.preventDefault(); run(activeId, 'column'); }
+    else if (hitShortcut(ev, 'palette.open') && activeId) { e.preventDefault(); run(activeId, 'default'); }
+    else if (hitShortcut(ev, 'palette.open')) { e.preventDefault(); setNudge((n) => n + 1); }
+    else if (hitShortcut(ev, 'palette.close')) { e.preventDefault(); e.stopPropagation(); close(); }
   };
 
   return (
