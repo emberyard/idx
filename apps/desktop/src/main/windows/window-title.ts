@@ -8,14 +8,16 @@ import { PRODUCT_NAME, WINDOW_TITLE } from '@idx/protocol/config';
  */
 export function finalTitles(rows: ReadonlyArray<{ id: string; title: string }>, productName: string = PRODUCT_NAME, max: number = WINDOW_TITLE.maxChars): Map<string, string> {
   const out = new Map<string, string>();
-  const used = new Map<string, number>();
+  const taken = new Set<string>();
   for (const r of rows) {
     let t = r.title.replace(/\s+/g, ' ').trim();
     if (t === '' || /^untitled\b/i.test(t)) t = productName;
     if (t.length > max) t = `${t.slice(0, max - 1).trimEnd()}…`;
-    const n = (used.get(t) ?? 0) + 1;
-    used.set(t, n);
-    out.set(r.id, n === 1 ? t : `${t} ${n}`);
+    let candidate = t;
+    let n = 2;
+    while (taken.has(candidate)) { candidate = `${t} ${n}`; n += 1; }
+    taken.add(candidate);
+    out.set(r.id, candidate);
   }
   return out;
 }

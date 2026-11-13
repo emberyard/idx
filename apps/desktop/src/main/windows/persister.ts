@@ -9,6 +9,8 @@ export class WindowPersister {
   private armed = false;
   private readonly pending = new Map<string, () => SavedWindow | undefined>();
   private timer: ReturnType<typeof setTimeout> | null = null;
+  /** Saves run one at a time. A slow save must not finish after a newer one and put the old layout back. */
+  private chain: Promise<void> = Promise.resolve();
 
   constructor(
     private readonly save: (w: SavedWindow) => Promise<void>,
@@ -45,10 +47,21 @@ export class WindowPersister {
   async saveNow(w: SavedWindow): Promise<void> {
     if (!this.armed) return;
     this.pending.delete(w.id);
-    await this.safeSave(w);
+    await this.enqueue(() => this.safeSave(w));
   }
 
   async flush(): Promise<void> {
+    return this.enqueue(() => this.flushPending());
+  }
+
+  /** Queue `job` behind every save already running, and keep the chain alive if one throws. */
+  private enqueue(job: () => Promise<void>): Promise<void> {
+    const run = this.chain.then(job, job);
+    this.chain = run.then(() => undefined, () => undefined);
+    return run;
+  }
+
+  private async flushPending(): Promise<void> {
     if (this.timer) { clearTimeout(this.timer); this.timer = null; }
     const jobs = [...this.pending.values()];
     this.pending.clear();

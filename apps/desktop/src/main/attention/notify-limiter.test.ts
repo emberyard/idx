@@ -21,4 +21,11 @@ describe('IDX-116 notification de-spam', () => {
     for (let i = 0; i < 10_000; i++) if (l.take('spammy', i * 360) === 'show') shown++;
     expect(shown).toBeLessThanOrEqual(60);
   });
+
+  it('forgets chats whose cooldown has passed, so the map does not grow for the life of the app', () => {
+    const l = new NotifyLimiter({ cooldownMs: 1000, burstMax: 100, windowMs: 60_000 });
+    for (let i = 0; i < 50; i++) expect(l.take(`s${i}`, i)).toBe('show');
+    expect(l.take('later', 10_000)).toBe('show');
+    expect((l as unknown as { lastBySession: Map<string, number> }).lastBySession.size).toBe(1);
+  });
 });

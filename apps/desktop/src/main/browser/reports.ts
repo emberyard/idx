@@ -92,15 +92,19 @@ export class ReportsStore {
   /** One pass: re-stat every listed file; a changed one has its title re-read. Emits per project that changed. */
   poll(): void {
     for (const [projectId, list] of this.lists) {
-      let changed = false;
-      for (const r of list) {
-        const mtime = this.d.stat(r.path) ?? 0;
-        if (mtime === r.mtime) continue;
-        r.mtime = mtime;
-        if (mtime !== 0) r.title = this.readTitle(r.path) || r.title;
-        changed = true;
+      try {
+        let changed = false;
+        for (const r of list) {
+          const mtime = this.d.stat(r.path) ?? 0;
+          if (mtime === r.mtime) continue;
+          r.mtime = mtime;
+          if (mtime !== 0) r.title = this.readTitle(r.path) || r.title;
+          changed = true;
+        }
+        if (changed) this.changed(projectId);
+      } catch {
+        // One listener throwing must not skip the other projects or kill the interval.
       }
-      if (changed) this.changed(projectId);
     }
   }
 

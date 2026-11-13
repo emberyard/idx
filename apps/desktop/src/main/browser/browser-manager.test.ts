@@ -589,6 +589,29 @@ describe('ticket 524: failed, refused and empty loads', () => {
     expect(shown(bm).error).toEqual({ kind: 'blank', url: 'http://localhost:3000/', code: null, detail: '' });
   });
 
+  it('opening a file tab that failed reads it again', () => {
+    const { bm, views } = setup();
+    bm.setPanel('w1', 'p1', RECT);
+    const id = bm.openTab('p1', 'file:///tmp/gone.html');
+    views[0]!.cb.onLoadFailed(-6, 'ERR_FILE_NOT_FOUND', 'file:///tmp/gone.html');
+    let reloads = 0;
+    views[0]!.reload = () => { reloads += 1; };
+    expect(bm.openTab('p1', '/tmp/gone.html')).toBe(id);
+    expect(reloads).toBe(1);
+  });
+
+  it('a navigation clears that tab\'s console and find', () => {
+    const { bm, views } = setup();
+    const id = bm.openTab('p1', 'http://localhost:3000');
+    bm.setPanel('w1', 'p1', RECT);
+    views[0]!.cb.onConsole({ level: 'error', message: 'boom', source: 'a.js', line: 1, at: 1 });
+    bm.command(id, { type: 'find', text: 'hello', forward: true, next: false });
+    views[0]!.cb.onFound({ active: 1, matches: 1 });
+    views[0]!.cb.onNavigated('http://localhost:3000/next');
+    expect(bm.consoleOf(id)).toEqual([]);
+    expect(bm.list('p1')[0]).toEqual(expect.objectContaining({ errors: 0, warnings: 0, find: null }));
+  });
+
   it('an empty-page report never overwrites a failure already shown (an error page also finishes loading)', () => {
     const { bm, views } = setup();
     bm.openTab('p1', '/tmp/gone.html');

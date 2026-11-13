@@ -62,9 +62,9 @@ export class RecoveryController {
         case 'restoreBackup': {
           const pick = action === 'restoreBackup' ? name : this.latestUsable(report)?.name;
           if (!pick) return { ok: false, message: 'There is no backup to restore.' };
-          this.tried.add(pick);
           const cap = report?.appSchema;
           const r = restoreBackup(this.d.dataDir, pick, now, cap && cap > 0 ? cap : undefined);
+          this.tried.add(pick); // only a restore that landed: a throw (disk full) must leave this backup available
           this.d.log('info', `recovery: restored ${pick}; previous file kept at ${r.aside ?? '(none)'}`);
           this.finish();
           return { ok: true, keptAt: r.aside };

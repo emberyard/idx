@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { heldChannel } from './held-channel';
+import { heldChannel, latestChannel } from './held-channel';
 
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
@@ -45,6 +45,22 @@ it('the backlog reaches every subscriber registered in the same task, not just t
   vi.useRealTimers();
 });
 
+it('a throwing subscriber does not drop the backlog or the next live message', () => {
+  vi.useFakeTimers();
+  let deliver: (m: string) => void = () => {};
+  const ch = heldChannel<string>((d) => { deliver = d; }, 8);
+  deliver('a');
+  deliver('b');
+  const bad = vi.fn(() => { throw new Error('nope'); });
+  const good = vi.fn();
+  ch.subscribe(bad);
+  ch.subscribe(good);
+  vi.runAllTimers();
+  deliver('c');
+  expect(good.mock.calls.map(([m]) => m)).toEqual(['a', 'b', 'c']);
+  vi.useRealTimers();
+});
+
 describe('latestChannel (Polish A)', () => {
   it('replays the latest value to a late subscriber, and never a stale one after a live delivery', async () => {
     const { latestChannel } = await import('./held-channel');
@@ -60,5 +76,20 @@ describe('latestChannel (Polish A)', () => {
     ch.subscribe((v) => late.push(v));
     vi.runAllTimers();
     expect(late).toEqual(['B']);
+  });
+
+  it('a throwing subscriber does not hide the latest value from the others or from a later subscriber', () => {
+    let deliver: (v: string) => void = () => {};
+    const ch = latestChannel<string>((d) => { deliver = d; });
+    const bad = vi.fn(() => { throw new Error('nope'); });
+    const good = vi.fn();
+    ch.subscribe(bad);
+    ch.subscribe(good);
+    deliver('live');
+    expect(good).toHaveBeenCalledWith('live');
+    const late: string[] = [];
+    ch.subscribe((v) => late.push(v));
+    vi.runAllTimers();
+    expect(late).toEqual(['live']);
   });
 });

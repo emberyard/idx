@@ -7,8 +7,13 @@
 export function heldChannel<T>(listen: (deliver: (msg: T) => void) => void, max: number): { subscribe(cb: (msg: T) => void): () => void } {
   const held: T[] = [];
   const subs = new Set<(msg: T) => void>();
+  const tell = (msg: T): void => {
+    for (const s of subs) {
+      try { s(msg); } catch { /* one handler must not drop the message for the others */ }
+    }
+  };
   listen((msg) => {
-    if (subs.size > 0 && held.length === 0) { for (const s of subs) s(msg); return; }
+    if (subs.size > 0 && held.length === 0) { tell(msg); return; }
     held.push(msg);
     if (held.length > max) held.shift();
   });
@@ -16,7 +21,7 @@ export function heldChannel<T>(listen: (deliver: (msg: T) => void) => void, max:
     subscribe(cb) {
       subs.add(cb);
       if (held.length > 0) {
-        setTimeout(() => { for (const msg of held.splice(0)) for (const s of subs) s(msg); }, 0);
+        setTimeout(() => { for (const msg of held.splice(0)) tell(msg); }, 0);
       }
       return () => { subs.delete(cb); };
     },
@@ -33,8 +38,13 @@ export function latestChannel<T>(listen: (deliver: (msg: T) => void) => void): {
   let latest: { v: T; n: number } | null = null;
   const subs = new Map<(msg: T) => void, number>(); // subscriber → number of the last value it got (0 = none)
   listen((msg) => {
-    latest = { v: msg, n: (latest?.n ?? 0) + 1 };
-    for (const [s] of subs) { subs.set(s, latest.n); s(msg); }
+    const n = (latest?.n ?? 0) + 1;
+    latest = { v: msg, n };
+    for (const [s, seen] of subs) {
+      if (seen >= n) continue;
+      try { s(msg); } catch { continue; }
+      subs.set(s, n);
+    }
   });
   return {
     subscribe(cb) {

@@ -134,6 +134,22 @@ describe('HostConnection', () => {
     expect(n).toBe(2);
   });
 
+  it('a dropped socket is not host-down while it is reconnecting (ticket 385)', async () => {
+    const clients = [fakeClient({}), fakeClient({})];
+    let n = 0;
+    const host = new HostConnection(() => clients[n++]!, 1000);
+    expect(host.hostDown).toBe(true);
+    host.connect(EP);
+    expect(host.hostDown).toBe(false);
+    clients[0]!.drop();
+    expect(host.hostDown).toBe(false);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(n).toBe(2);
+    expect(host.hostDown).toBe(false);
+    host.close();
+    expect(host.hostDown).toBe(true);
+  });
+
   it('does not reconnect after close()', async () => {
     let n = 0;
     const host = new HostConnection(() => { n += 1; return fakeClient({}); }, 1000);

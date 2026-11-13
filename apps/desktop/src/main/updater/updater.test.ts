@@ -129,6 +129,30 @@ describe('UpdaterController', () => {
     expect(statuses.at(-1)).toEqual({ phase: 'error', message: "Couldn't reach the update server. Check your internet connection.", failedAt: 1000 });
   });
 
+  it('a new check cancels a network retry that has not fired', async () => {
+    const { c, u } = setup();
+    c.start();
+    await vi.advanceTimersByTimeAsync(5000);
+    u.emit('error', new Error('net::ERR_FAILED'));
+    await vi.advanceTimersByTimeAsync(0);
+    c.check({ manual: true, quiet: true });
+    const after = u.checkForUpdates.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(u.checkForUpdates.mock.calls.length).toBe(after);
+  });
+
+  it('pause cancels a network retry that has not fired', async () => {
+    const { c, u } = setup();
+    c.start();
+    await vi.advanceTimersByTimeAsync(5000);
+    u.emit('error', new Error('net::ERR_FAILED'));
+    await vi.advanceTimersByTimeAsync(0);
+    const after = u.checkForUpdates.mock.calls.length;
+    c.pause();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(u.checkForUpdates.mock.calls.length).toBe(after);
+  });
+
   it('IDX-395: a failed check is retried in the background after 5 min, then 15, then every 60, and stops on success', async () => {
     const { c, u, deps } = setup();
     c.start();
@@ -364,6 +388,9 @@ describe('newest release replaces a downloaded one (IDX-226)', () => {
     expect(isNewerVersion('0.2.0', '0.1.99')).toBe(true);
     expect(isNewerVersion('0.1.23', '0.1.23')).toBe(false);
     expect(isNewerVersion('0.1.24-beta.1', '0.1.24')).toBe(false);
+    expect(isNewerVersion('0.1.24', '0.1.24-beta.1')).toBe(true);
+    expect(isNewerVersion('0.1.86-nightly.20261114', '0.1.86-nightly.20261113')).toBe(true);
+    expect(isNewerVersion('0.1.86-nightly.20261113', '0.1.86-nightly.20261114')).toBe(false);
     expect(isNewerVersion('garbage', '0.1.0')).toBe(false);
   });
 
@@ -500,6 +527,39 @@ describe('newest release replaces a downloaded one (IDX-226)', () => {
     u.emit('update-downloaded', { version: '0.1.23' });
     await vi.advanceTimersByTimeAsync(0);
     expect(deps.notify).toHaveBeenCalledOnce();
+  });
+
+  it('a late ready notice is dropped when the version was skipped while the host was answering', async () => {
+    let release!: (busy: boolean) => void;
+    const { c, u, deps } = withSkip(undefined, () => new Promise<boolean>((resolve) => { release = resolve; }));
+    u.emit('update-downloaded', { version: '0.2.0' });
+    c.skip();
+    release(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(deps.notify).not.toHaveBeenCalled();
+  });
+
+  it('does not install if updates were paused while the restart dialog was up', async () => {
+    const s = setup();
+    const c = new UpdaterController({ ...s.deps, confirmRestart: async () => { c.pause(); return true; } });
+    c.check();
+    s.u.emit('update-downloaded', { version: '0.2.0' });
+    await c.install();
+    expect(s.u.quitAndInstall).not.toHaveBeenCalled();
+    expect(c.getStatus().phase).toBe('ready');
+  });
+
+  it('does not install if updates were paused during the install delay', async () => {
+    const s = setup();
+    const c = new UpdaterController({ ...s.deps, confirmRestart: async () => true });
+    c.check();
+    s.u.emit('update-downloaded', { version: '0.2.0' });
+    const p = c.install();
+    await vi.advanceTimersByTimeAsync(0);
+    c.pause();
+    await vi.advanceTimersByTimeAsync(3000);
+    await p;
+    expect(s.u.quitAndInstall).not.toHaveBeenCalled();
   });
 
   it('Restart to update on a working chat asks first (naming them) and a decline keeps the update ready', async () => {

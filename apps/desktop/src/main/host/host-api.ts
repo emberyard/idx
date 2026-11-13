@@ -336,8 +336,12 @@ export class HostConnection implements HostApi {
     const r = await this.call('runstate.snapshot', {});
     return isObj(r) && typeof r['marked'] === 'number' ? r['marked'] : 0;
   }
-  /** True when there is no host connection: nothing is then running that a quit could cut off. */
-  get hostDown(): boolean { return this.client === null; }
+  /**
+   * True only when nothing is connected and nothing is about to be. A dropped socket keeps its endpoint and arms
+   * `reconnectTimer` (the host process may still be running chats). Ticket 385: that is "could not check", not "nothing running".
+   * `close()` clears the endpoint and the timer, so a real shutdown still reports down.
+   */
+  get hostDown(): boolean { return this.client === null && this.endpoint === null && this.reconnectTimer === null; }
   async pendingPermission(sessionId: string): Promise<PendingPermission | null> {
     const r = await this.call('session.messages', { id: sessionId, limit: 1 });
     const first = isObj(r) && Array.isArray(r['pendingPermissions']) ? (r['pendingPermissions'] as unknown[])[0] : undefined;

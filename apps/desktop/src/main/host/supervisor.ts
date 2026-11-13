@@ -138,15 +138,49 @@ export class HostSupervisor {
     this.clearGrace();
     this.lockPoll?.abort();
     if (this.restartTimer) { clearTimeout(this.restartTimer); this.restartTimer = null; }
-    if (this.adoptedPid !== null) { this.deps.killPid(this.adoptedPid, 'SIGTERM'); this.adoptedPid = null; }
+    if (this.adoptedPid !== null) {
+      const pid = this.adoptedPid;
+      this.adoptedPid = null;
+      try { this.deps.killPid(pid, 'SIGTERM'); } catch { /* already gone */ }
+      await this.waitForPid(pid);
+    }
     const child = this.child;
     if (!child) return;
     await new Promise<void>((resolve) => {
-      const timer = setTimeout(() => { child.kill('SIGKILL'); resolve(); }, this.opts.stopGraceMs);
-      child.once('exit', () => { clearTimeout(timer); resolve(); });
-      child.kill('SIGTERM');
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let settled = false;
+      const finish = (): void => {
+        if (settled) return;
+        settled = true;
+        if (timer !== undefined) clearTimeout(timer);
+        resolve();
+      };
+      timer = setTimeout(() => {
+        try { child.kill('SIGKILL'); } catch { /* already gone */ }
+        finish();
+      }, this.opts.stopGraceMs);
+      child.once('exit', finish);
+      try { child.kill('SIGTERM'); } catch { finish(); } // ESRCH: the handle is open but the pid is already gone
     });
     this.child = null;
+  }
+
+  /** SIGKILL an adopted host that is still alive after `stopGraceMs` (a spawned child gets the same grace). */
+  private async waitForPid(pid: number): Promise<void> {
+    const deadline = this.opts.stopGraceMs;
+    const step = Math.max(1, Math.floor(deadline / 100));
+    let waited = 0;
+    while (this.alive(pid) && waited < deadline) {
+      await new Promise<void>((resolve) => { setTimeout(resolve, step); });
+      waited += step;
+    }
+    if (this.alive(pid)) {
+      try { this.deps.killPid(pid, 'SIGKILL'); } catch { /* already gone */ }
+    }
+  }
+
+  private alive(pid: number): boolean {
+    try { return this.deps.isPidAlive(pid); } catch { return false; }
   }
 
   /**
@@ -250,6 +284,8 @@ export class HostSupervisor {
   private onExit(child: ChildLike, reason: string, code: number | null = null): void {
     if (this.child !== child) return; // already handled ('error' and 'exit' can both fire)
     this.child = null;
+    this.pingEpoch += 1; // a ping already in flight is about the host that just died
+    this.misses = 0;
     this.stopPing();
     if (this.stopping) return;
     try { this.deps.onDown?.(reason, child.pid); } catch { /* observability never breaks the restart */ }

@@ -66,4 +66,22 @@ describe('waitForHostLock', () => {
     expect(got).toBeNull();
     expect(reads).toBe(2);
   });
+  it('returns when aborted during the wait, without waiting for sleep to finish', async () => {
+    const ac = new AbortController();
+    let reads = 0;
+    const pending = waitForHostLock({
+      read: async () => { reads += 1; return null; },
+      pid: 99, timeoutMs: 60_000, intervalMs: 100, signal: ac.signal,
+      sleep: () => new Promise<void>(() => {}),
+      now: () => 0,
+    });
+    const raced = Promise.race([
+      pending.then(() => 'done' as const),
+      new Promise<'stuck'>((resolve) => { setTimeout(() => resolve('stuck'), 50); }),
+    ]);
+    await Promise.resolve();
+    ac.abort();
+    await expect(raced).resolves.toBe('done');
+    expect(reads).toBe(1);
+  });
 });

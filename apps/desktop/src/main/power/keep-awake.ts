@@ -112,9 +112,15 @@ export class KeepAwakeController {
   private release(): void {
     if (this.id === null) return;
     const id = this.id;
+    try {
+      this.d.blocker.stop(id);
+    } catch (err) {
+      // The assertion is still held. Leave the id so the next release (host gone, quit) tries that same blocker again.
+      this.d.log('warn', `keep-awake: could not stop the power blocker: ${String(err)}`);
+      return;
+    }
     this.id = null;
     this.stops += 1;
-    try { this.d.blocker.stop(id); } catch (err) { this.d.log('warn', `keep-awake: could not stop the power blocker: ${String(err)}`); }
   }
 
   private emit(): void {

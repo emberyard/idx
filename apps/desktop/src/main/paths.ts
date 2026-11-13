@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { type BuildFlavor, ENV_DATA_DIR, ENV_PHONE_DIR, appIdentity } from '@idx/protocol/config';
 import { ENV_HOST_NODE, ENV_RENDERER_URL } from '@idx/protocol/config-desktop';
@@ -46,10 +47,14 @@ export function resolveDataDir(o: { appData: string; flavor: BuildFlavor; env: R
  * IDX-1113: the nightly app must not open the stable data folder, or a folder inside it, or a folder that contains it.
  * A newer schema in the nightly database must not lock the stable app out of conversations.
  */
+const sameOrNested = (a: string, b: string): boolean => a === b || a.startsWith(b + sep) || b.startsWith(a + sep);
+
 export function nightlySharesStableData(dataDir: string, stableDir: string): boolean {
   const data = resolve(dataDir);
   const stable = resolve(stableDir);
-  return data === stable || data.startsWith(stable + sep) || stable.startsWith(data + sep);
+  if (sameOrNested(data, stable)) return true;
+  // A symlink (or a case-only alias of the same folder) is the same database. A path that does not exist cannot be one.
+  try { return sameOrNested(realpathSync(data), realpathSync(stable)); } catch { return false; }
 }
 
 /** CFBundleIdentifier of the running .app (execPath = `<App>.app/Contents/MacOS/<exe>`), or undefined if unreadable. */

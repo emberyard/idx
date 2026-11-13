@@ -1,0 +1,12 @@
+{
+  "headline": "The desktop app keeps layouts, quits, updates and notifications from stepping on each other.",
+  "behind": [
+    "A slow window save can no longer be overwritten by an older snapshot.",
+    "Quitting while the host socket is reconnecting still asks if chats are running.",
+    "Stopping a dev server refreshes the list even if a scan is already running.",
+    "An adopted host is given time to close its database on quit.",
+    "A failed previous-version install puts the updater back.",
+    "Skipped-update and window-place files are replaced in one step so a crash cannot wipe them.",
+    "A notification that fails to show is tried again, and a burst summary is about the chats that were held back."
+  ]
+}

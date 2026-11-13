@@ -115,4 +115,54 @@ describe('AttentionNotifier', () => {
     await Promise.all([n.refresh(), n.refresh(), n.refresh()]);
     expect(deps.list).toHaveBeenCalledTimes(2);
   });
+
+  it('a notify that throws is retried later and does not drop the other new chats', async () => {
+    const items = [a('s1'), a('s2'), a('s3')];
+    const { n, deps } = setup([[], items, items]);
+    let calls = 0;
+    (deps.notify as ReturnType<typeof vi.fn>).mockImplementation(() => { calls += 1; if (calls === 1) throw new Error('nope'); });
+    await n.refresh();
+    await expect(n.refresh()).resolves.toBeUndefined();
+    expect(deps.notify).toHaveBeenCalledTimes(3);
+    (deps.notify as ReturnType<typeof vi.fn>).mockReset();
+    await n.refresh();
+    expect(deps.notify).toHaveBeenCalledTimes(1);
+  });
+
+  it('the summary is about the held chats, even when an older chat is the one on screen', async () => {
+    const lists: AttentionItem[][] = [
+      [a('A')],
+      [a('A'), a('B'), a('C'), a('D'), a('E')],
+    ];
+    let timer: (() => void) | null = null;
+    const focusSession = vi.fn();
+    const notify = vi.fn();
+    const n = new AttentionNotifier({
+      list: async () => lists.shift() ?? [],
+      setBadge: () => {},
+      setDock: () => {},
+      notify,
+      viewing: () => ({ projectId: 'p1', sessionId: 'A' }),
+      prefs: async () => ({ enabled: true, sound: false }),
+      bounce: () => {},
+      projectName: () => 'One',
+      focusSession,
+      sessionTitles: async () => ({}),
+      pendingPermission: async () => null,
+      allowOnce: async () => true,
+      log: () => {},
+      now: () => 0,
+      setTimer: (fn) => { timer = fn; return 1; },
+    });
+    await n.refresh();
+    notify.mockClear();
+    await n.refresh();
+    expect(timer).toEqual(expect.any(Function));
+    notify.mockClear();
+    timer!();
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ body: expect.stringMatching(/more chat/) }), expect.any(Function), [], { silent: true });
+    const open = notify.mock.calls[0]![1] as () => void;
+    open();
+    expect(focusSession).toHaveBeenCalledWith('p1', 'E');
+  });
 });

@@ -46,4 +46,16 @@ describe('PresenceReporter (IDX-732)', () => {
     expect(m.r.sample()).toMatchObject({ locked: true, appFocused: false });
     m.r.stop();
   });
+
+  it('stop drops the power listeners and the tick (quit does not keep sampling)', () => {
+    const m = make();
+    const n = m.sent.length;
+    m.r.stop();
+    m.power.emit('lock-screen');
+    m.tick();
+    expect(m.sent.length).toBe(n);
+    m.r.start();
+    m.power.emit('lock-screen');
+    expect(m.sent.length).toBe(n + 1);
+  });
 });

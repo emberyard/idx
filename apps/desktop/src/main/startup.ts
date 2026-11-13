@@ -118,14 +118,19 @@ export function createShutdown(d: ShutdownDeps): { run(): Promise<void>; readonl
   return {
     run() {
       running ??= (async () => {
-        d.saveHint();
-        d.windows.setQuitting();
-        await d.persister.flush();
-        // IDX-422: the run-state snapshot is written BEFORE the host stops its chats; a slow or failing host never blocks the quit.
-        await withTimeout(Promise.resolve().then(() => d.host.snapshotRunState?.()).catch((err: unknown) => { d.log?.(`run-state snapshot failed: ${String(err)}`); }), QUIT_GUARD.snapshotTimeoutMs);
-        await d.supervisor.stop();
-        d.host.close();
-        done = true;
+        try {
+          d.saveHint();
+          d.windows.setQuitting();
+          await d.persister.flush();
+          // IDX-422: the run-state snapshot is written BEFORE the host stops its chats; a slow or failing host never blocks the quit.
+          await withTimeout(Promise.resolve().then(() => d.host.snapshotRunState?.()).catch((err: unknown) => { d.log?.(`run-state snapshot failed: ${String(err)}`); }), QUIT_GUARD.snapshotTimeoutMs);
+          await d.supervisor.stop();
+        } catch (err) {
+          d.log?.(`shutdown failed: ${String(err)}`);
+        } finally {
+          try { d.host.close(); } catch (err) { d.log?.(`host close failed: ${String(err)}`); }
+          done = true;
+        }
       })();
       return running;
     },

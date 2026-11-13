@@ -82,11 +82,12 @@ export function updaterLogLevel(level: Level, msg: string): Level | null {
   return msg.includes(DIFF_FALLBACK_MESSAGE) ? 'info' : level;
 }
 
-/** Numeric dotted compare (pre-release suffixes sort below the plain version); false when either side is unparsable. */
+/** Numeric dotted compare. A release sorts above its own pre-release. Two pre-releases compare by semver identifier. False when either side is unparsable. */
 export function isNewerVersion(a: string, b: string): boolean {
-  const parse = (v: string): { n: number[]; pre: boolean } | null => {
-    const m = /^v?(\d+(?:\.\d+)*)(-[0-9A-Za-z.-]+)?(?:\+.*)?$/.exec(v.trim());
-    return m?.[1] ? { n: m[1].split('.').map(Number), pre: m[2] !== undefined } : null;
+  const parse = (v: string): { n: number[]; pre: string[] | null } | null => {
+    const m = /^v?(\d+(?:\.\d+)*)(?:-([0-9A-Za-z.-]+))?(?:\+.*)?$/.exec(v.trim());
+    if (!m?.[1]) return null;
+    return { n: m[1].split('.').map(Number), pre: m[2] === undefined ? null : m[2].split('.') };
   };
   const x = parse(a); const y = parse(b);
   if (!x || !y) return false;
@@ -94,7 +95,22 @@ export function isNewerVersion(a: string, b: string): boolean {
     const d = (x.n[i] ?? 0) - (y.n[i] ?? 0);
     if (d !== 0) return d > 0;
   }
-  return !x.pre && y.pre;
+  if (x.pre === null && y.pre === null) return false;
+  if (x.pre === null) return true;
+  if (y.pre === null) return false;
+  const len = Math.max(x.pre.length, y.pre.length);
+  for (let i = 0; i < len; i++) {
+    const xs = x.pre[i]; const ys = y.pre[i];
+    if (xs === undefined) return false;
+    if (ys === undefined) return true;
+    const xn = /^[0-9]+$/.test(xs); const yn = /^[0-9]+$/.test(ys);
+    if (xn && yn) {
+      const d = Number(xs) - Number(ys);
+      if (d !== 0) return d > 0;
+    } else if (xn !== yn) return !xn; // a numeric identifier sorts below a non-numeric one
+    else if (xs !== ys) return xs > ys;
+  }
+  return false;
 }
 
 /** A reason a person can read: network trouble in plain words, otherwise the first line of the error (capped). */
@@ -126,6 +142,10 @@ export class UpdaterController {
   private checkedAt: number | undefined;
   /** IDX-395: the single pending background re-check after a failed check, and how far along the backoff it is. */
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Network-error backoff. Separate from `retryTimer` because it is armed only after `resetNetwork` settles. */
+  private netTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Bumped whenever a check, a pause, or a success should drop a network retry that has not fired yet. */
+  private netGen = 0;
   private retryStep = 0;
   /** Headline changes by version, read from the release notes the feed carries (latest-mac.yml). */
   private readonly notes = new Map<string, string[]>();
@@ -209,13 +229,15 @@ export class UpdaterController {
       let ok = false;
       try { ok = await this.d.confirmRestart(); } catch (err) { this.d.log('warn', `restart confirmation failed: ${String(err)}`); } finally { this.confirming = false; }
       if (!ok) { this.d.log('info', 'update restart declined (chats running)'); return; }
-      if (this.status.phase !== 'ready') return; // something else moved on while the dialog was up
+      if (this.paused || this.status.phase !== 'ready') return; // rollback (or a newer build) took the updater while the dialog was up
     }
     const version = this.status.version;
     this.set({ phase: 'installing', version });
     try {
       await new Promise<void>((resolve) => { setTimeout(resolve, this.d.installDelayMs); }); // let the UI show "Installing…"
+      if (this.paused) { this.set(this.readyStatus(version)); return; }
       await this.d.prepareForQuit();
+      if (this.paused) { this.set(this.readyStatus(version)); return; }
       // silent=true: our own UI, avoids a squirrel.mac race; forceRunAfter=true: relaunch.
       this.d.updater.quitAndInstall(true, true);
     } catch (err) {
@@ -304,10 +326,12 @@ export class UpdaterController {
   private announceReady(version: string, manual: boolean): void {
     const tell = (): void => this.d.notify?.({ kind: 'ready', version, manual });
     if (manual || !this.d.chatsWorking) { tell(); return; }
+    const current = (): boolean => this.readyVersion === version && !this.isSkipped(version);
     this.d.chatsWorking().then((busy) => {
+      if (!current()) return; // skipped, or a newer build replaced it, while the host was answering
       if (busy) this.d.log('info', `update ${version} ready; not announced while chats are working`);
       else tell();
-    }, () => tell()); // no answer from the host: announce
+    }, () => { if (current()) tell(); }); // no answer from the host: announce, unless this version is no longer the one waiting
   }
 
   private async run(): Promise<void> {
@@ -336,7 +360,16 @@ export class UpdaterController {
     const delay = this.d.retryBackoffMs[this.retries];
     if (isNetworkError(message) && delay !== undefined) {
       this.retries += 1;
-      void this.d.resetNetwork().finally(() => { setTimeout(() => { void this.run(); }, delay); });
+      this.clearNetTimer(); // one pending network retry; a second error must not leave the previous timer armed
+      const gen = this.netGen;
+      void this.d.resetNetwork().finally(() => {
+        if (gen !== this.netGen || this.paused) return;
+        this.netTimer = setTimeout(() => {
+          this.netTimer = undefined;
+          if (gen !== this.netGen || this.paused) return;
+          void this.run();
+        }, delay);
+      });
       return;
     }
     this.retries = 0;
@@ -356,6 +389,12 @@ export class UpdaterController {
 
   private clearRetryTimer(): void {
     if (this.retryTimer !== undefined) { clearTimeout(this.retryTimer); this.retryTimer = undefined; }
+    this.clearNetTimer();
+  }
+
+  private clearNetTimer(): void {
+    this.netGen += 1;
+    if (this.netTimer !== undefined) { clearTimeout(this.netTimer); this.netTimer = undefined; }
   }
 
   /** IDX-395: one timer, re-armed after each failed check with the next (longer, capped) delay; `check()` and success disarm it. */

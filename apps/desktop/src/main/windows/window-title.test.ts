@@ -9,6 +9,7 @@ describe('window titles (IDX-159)', () => {
   });
   it('numbers duplicates in window order, so the Dock never lists two identical rows', () => {
     expect([...finalTitles([{ id: 'a', title: 'IDX' }, { id: 'b', title: 'IDX' }, { id: 'c', title: 'IDX' }], 'IDX').values()]).toEqual(['IDX', 'IDX 2', 'IDX 3']);
+    expect([...finalTitles([{ id: 'a', title: 'IDX' }, { id: 'b', title: 'IDX' }, { id: 'c', title: 'IDX 2' }], 'IDX').values()]).toEqual(['IDX', 'IDX 2', 'IDX 2 2']);
   });
   it('never shows a blank or "Untitled" title', () => {
     expect([...finalTitles([{ id: 'a', title: '  ' }, { id: 'b', title: 'Untitled sandbox' }], 'IDX').values()]).toEqual(['IDX', 'IDX 2']);

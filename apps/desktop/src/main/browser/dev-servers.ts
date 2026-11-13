@@ -195,6 +195,10 @@ export class DevServerScanner {
   private last = new Map<string, DevServer[]>();
   private timer: ReturnType<typeof setInterval> | null = null;
   private running = false;
+  /** A tick that arrived while one was running, run once that one finishes (a stop must not be dropped). */
+  private again = false;
+  /** stop() during a scan: do not start the follow-up tick. */
+  private closed = false;
   /** IDX-735: the chat that started a server (by pid), remembered after the chat's process is gone, so the server can be flagged. */
   private origin = new Map<number, string>();
   private liveChats = new Set<string>();
@@ -211,16 +215,22 @@ export class DevServerScanner {
   }
 
   start(): void {
+    this.closed = false;
     if (this.timer) return;
     void this.tick();
     this.timer = setInterval(() => void this.tick(), this.intervalMs);
     this.timer.unref?.();
   }
 
-  stop(): void { if (this.timer) clearInterval(this.timer); this.timer = null; }
+  stop(): void {
+    this.closed = true;
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+  }
 
   async tick(): Promise<void> {
-    if (this.running) return;
+    if (this.closed) return;
+    if (this.running) { this.again = true; return; }
     this.running = true;
     try {
       const known = new Map<string, DevServer>();
@@ -249,6 +259,10 @@ export class DevServerScanner {
       // A failed scan keeps the last list; the next tick tries again.
     } finally {
       this.running = false;
+      if (this.again && !this.closed) {
+        this.again = false;
+        await this.tick();
+      }
     }
   }
 }

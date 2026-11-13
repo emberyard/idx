@@ -91,4 +91,67 @@ describe('WindowPersister', () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(save).toHaveBeenCalledTimes(1);
   });
+
+  it('a slow save cannot finish after a newer one and put the old layout back', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const saved: string[][] = [];
+    let started = 0;
+    const save = async (win: SavedWindow): Promise<void> => {
+      started += 1;
+      if (started === 1) await gate;
+      saved.push([...win.projectIds]);
+    };
+    const p = new WindowPersister(save, 400, () => {});
+    p.arm();
+    p.scheduleNow('w1', () => w('w1', ['a']));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(started).toBe(1);
+    p.scheduleNow('w1', () => w('w1', ['a', 'b']));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(started).toBe(1);
+    release();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(saved.at(-1)).toEqual(['a', 'b']);
+  });
+
+  it('flush waits for a save that is already running', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let started = 0;
+    const save = async (): Promise<void> => { started += 1; if (started === 1) await gate; };
+    const p = new WindowPersister(save, 400, () => {});
+    p.arm();
+    p.scheduleNow('w1', () => w('w1'));
+    await vi.advanceTimersByTimeAsync(0);
+    let done = false;
+    const flushed = p.flush().then(() => { done = true; });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(done).toBe(false);
+    release();
+    await flushed;
+    expect(done).toBe(true);
+  });
+
+  it('closing a window while an older save is in flight still lands the closed row last', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const saved: string[][] = [];
+    let started = 0;
+    const save = async (win: SavedWindow): Promise<void> => {
+      started += 1;
+      if (started === 1) await gate;
+      saved.push([...win.projectIds]);
+    };
+    const p = new WindowPersister(save, 400, () => {});
+    p.arm();
+    p.scheduleNow('w1', () => w('w1', ['a']));
+    await vi.advanceTimersByTimeAsync(0);
+    const closed = p.saveNow(w('w1', []));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(started).toBe(1);
+    release();
+    await closed;
+    expect(saved.at(-1)).toEqual([]);
+  });
 });

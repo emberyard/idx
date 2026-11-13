@@ -1,5 +1,6 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { z } from 'zod';
+import { nodeAtomicIo, writeAtomic, type AtomicIo } from '../atomic-write';
 import type { WindowHint } from './window-manager';
 
 const Hint = z.object({
@@ -24,9 +25,9 @@ export function readWindowHint(file: string): WindowHint | null {
   }
 }
 
-export function writeWindowHint(file: string, hint: WindowHint): void {
+export function writeWindowHint(file: string, hint: WindowHint, io: AtomicIo = nodeAtomicIo): void {
   try {
-    writeFileSync(file, JSON.stringify(hint));
+    writeAtomic(file, JSON.stringify(hint), io);
   } catch {
     // Best effort: without a hint the next launch opens a fresh early window and restore moves it into place.
   }

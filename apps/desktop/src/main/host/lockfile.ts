@@ -68,8 +68,27 @@ export async function waitForHostLock(o: {
   const deadline = o.now() + o.timeoutMs;
   while (o.now() < deadline && !o.signal?.aborted) {
     const lock = await o.read();
+    if (o.signal?.aborted) return null;
     if (lock && (o.pid === undefined || lock.pid === o.pid)) return lock;
-    await o.sleep(o.intervalMs);
+    if (await sleepOrAbort(o.sleep, o.intervalMs, o.signal)) return null;
   }
   return null;
+}
+
+/** True when `signal` aborts before `sleep` finishes. The sleep itself is not cancelled; the caller stops waiting. */
+function sleepOrAbort(sleep: (ms: number) => Promise<void>, ms: number, signal?: AbortSignal): Promise<boolean> {
+  if (!signal) return sleep(ms).then(() => false);
+  if (signal.aborted) return Promise.resolve(true);
+  return new Promise<boolean>((resolve) => {
+    let settled = false;
+    const finish = (aborted: boolean): void => {
+      if (settled) return;
+      settled = true;
+      signal.removeEventListener('abort', onAbort);
+      resolve(aborted);
+    };
+    const onAbort = (): void => { finish(true); };
+    signal.addEventListener('abort', onAbort, { once: true });
+    void sleep(ms).then(() => { finish(false); }, () => { finish(false); });
+  });
 }

@@ -208,5 +208,20 @@ describe('createShutdown', () => {
     vi.useRealTimers();
     expect(order).toEqual(['hint', 'quitting', 'flush', 'stop', 'close']);
   });
+
+  it('a failing host stop still closes the connection and finishes the quit', async () => {
+    const order: string[] = [];
+    const s = createShutdown({
+      saveHint: () => { order.push('hint'); },
+      windows: { setQuitting: () => { order.push('quitting'); } },
+      persister: { flush: async () => { order.push('flush'); } },
+      supervisor: { stop: async () => { order.push('stop'); throw new Error('ESRCH'); } },
+      host: { close: () => { order.push('close'); } },
+      log: () => { order.push('log'); },
+    });
+    await expect(s.run()).resolves.toBeUndefined();
+    expect(s.done).toBe(true);
+    expect(order).toEqual(['hint', 'quitting', 'flush', 'stop', 'log', 'close']);
+  });
 });
 

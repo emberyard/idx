@@ -107,6 +107,83 @@ describe('HostSupervisor', () => {
     await expect(started).resolves.toEqual({ port: 4101, token: 't' });
   });
 
+  it('stop() SIGKILLs an adopted host that ignores SIGTERM, and not one that exits', async () => {
+    const alive = new Set([42]);
+    const signals: string[] = [];
+    const hung = setup({
+      readLock: async () => ({ pid: 42, port: 4200, token: 'tk' }),
+      isPidAlive: (pid) => alive.has(pid),
+      ping: async () => true,
+      killPid: (_pid, sig) => { signals.push(sig); if (sig === 'SIGKILL') alive.delete(42); },
+    });
+    await hung.sup.start();
+    let settled = false;
+    const stopping = hung.sup.stop().then(() => { settled = true; });
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(settled).toBe(false);
+    expect(signals).toEqual(['SIGTERM']);
+    await vi.advanceTimersByTimeAsync(50);
+    await stopping;
+    expect(signals).toEqual(['SIGTERM', 'SIGKILL']);
+
+    const quick: string[] = [];
+    const gone = new Set([42]);
+    const fast = setup({
+      readLock: async () => ({ pid: 42, port: 4200, token: 'tk' }),
+      isPidAlive: (pid) => gone.has(pid),
+      ping: async () => true,
+      killPid: (_pid, sig) => { quick.push(sig); if (sig === 'SIGTERM') gone.delete(42); },
+    });
+    await fast.sup.start();
+    await fast.sup.stop();
+    expect(quick).toEqual(['SIGTERM']);
+  });
+
+  it('a ping still in flight when the host exits does not kill the replacement', async () => {
+    let releasePing: (ok: boolean) => void = () => {};
+    let pings = 0;
+    const releaseLock: { fn: () => void } = { fn: () => {} };
+    const { sup, children } = setup({
+      ping: () => {
+        pings += 1;
+        if (pings < 3) return Promise.resolve(false);
+        return new Promise<boolean>((resolve) => { releasePing = resolve; });
+      },
+      waitForLock: async (pid) => {
+        const lock = { pid: pid ?? 0, port: 4000 + (pid ?? 0), token: 't' };
+        if (pid === 100) return lock;
+        return new Promise<typeof lock>((resolve) => { releaseLock.fn = () => resolve(lock); });
+      },
+    });
+    await sup.start();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(pings).toBe(2);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(pings).toBe(3);
+    children[0]!.crash(1);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(children).toHaveLength(2);
+    releasePing(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(children[1]!.signals).toEqual([]);
+    releaseLock.fn();
+    await vi.advanceTimersByTimeAsync(0);
+  });
+
+  it('stop() still resolves when SIGTERM throws because the pid is already gone', async () => {
+    const { sup, children } = setup({
+      spawn: () => {
+        const c = fakeChild(100);
+        c.kill = (signal = 'SIGTERM') => { c.signals.push(signal); if (signal === 'SIGTERM') throw new Error('ESRCH'); return true; };
+        children.push(c);
+        return c;
+      },
+    });
+    await sup.start();
+    await expect(sup.stop()).resolves.toBeUndefined();
+    await expect(sup.stop()).resolves.toBeUndefined();
+  });
+
   it('stop() terminates and never restarts', async () => {
     const { sup, children } = setup();
     await sup.start();

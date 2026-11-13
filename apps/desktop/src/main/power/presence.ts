@@ -7,6 +7,7 @@ export interface PresencePower {
   getSystemIdleTime(): number;
   getSystemIdleState(idleThreshold: number): 'active' | 'idle' | 'locked' | 'unknown';
   on(event: 'lock-screen' | 'unlock-screen' | 'suspend' | 'resume' | 'user-did-become-active' | 'user-did-resign-active', cb: () => void): unknown;
+  removeListener(event: 'lock-screen' | 'unlock-screen' | 'suspend' | 'resume' | 'user-did-become-active' | 'user-did-resign-active', cb: () => void): void;
 }
 
 export interface PresenceSample { idleMs: number; locked: boolean; asleep: boolean; appFocused: boolean }
@@ -36,11 +37,17 @@ export class PresenceReporter {
   private asleep = false;
   private timer: unknown = null;
   private override: Partial<PresenceSample> | null = null;
+  private readonly offs: Array<() => void> = [];
 
   constructor(private readonly d: PresenceDeps) {}
 
   start(): void {
-    const on = (e: Parameters<PresencePower['on']>[0], fn: () => void): void => { this.d.power.on(e, () => { fn(); this.report(); }); };
+    this.stop();
+    const on = (e: Parameters<PresencePower['on']>[0], fn: () => void): void => {
+      const cb = (): void => { fn(); this.report(); };
+      this.d.power.on(e, cb);
+      this.offs.push(() => { this.d.power.removeListener(e, cb); });
+    };
     on('lock-screen', () => { this.locked = true; });
     on('unlock-screen', () => { this.locked = false; });
     on('user-did-resign-active', () => { this.locked = true; });
@@ -54,6 +61,8 @@ export class PresenceReporter {
   stop(): void {
     if (this.timer !== null) (this.d.clearInterval ?? ((t) => { clearInterval(t as ReturnType<typeof setInterval>); }))(this.timer);
     this.timer = null;
+    for (const off of this.offs) off();
+    this.offs.length = 0;
   }
 
   sample(): PresenceSample {

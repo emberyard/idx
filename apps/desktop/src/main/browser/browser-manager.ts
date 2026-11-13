@@ -179,7 +179,11 @@ export class BrowserManager {
     const same = input !== undefined && input.trim() !== '' && !hasBlockedScheme(input) ? this.tabWithUrl(projectId, normalizeAddress(input, this.searchTemplate, this.d.homeDir)) : null;
     if (same) {
       this.activate(same.id);
-      if (/^file:/i.test(same.url) && same.view && !same.error) same.view.reload();
+      if (/^file:/i.test(same.url)) {
+        // An error page is still that file: the next open reads it again (the file may exist now).
+        if (same.view) same.view.reload();
+        else this.navigate(same.id, same.url);
+      }
       return same.id;
     }
     const id = this.d.newId();
@@ -594,6 +598,9 @@ export class BrowserManager {
     }
     // A new page has its own find results and console.
     t.find = null;
+    t.console = [];
+    t.errors = 0;
+    t.warnings = 0;
     this.emit(t.projectId);
     this.persist();
   }
