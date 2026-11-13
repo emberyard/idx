@@ -105,6 +105,7 @@ export const LINK_HOST = {
     stepUpFailed: 'That confirmation did not match this request.',
     stepUpLocked: 'Too many failed confirmations. Turn remote answers back on for this phone on the Mac.',
     passkeyStale: 'Confirm this browser again, then allow.',
+    browserPasskeyUnrecorded: 'This browser cannot allow a command. The Mac has not recorded a passkey for it.',
     pairingExpired: 'That pairing code has expired. Show a new QR code.',
     pairingReused: 'That pairing code was already used.',
     pairingMismatch: 'The phone that answered is not the one in the QR handshake.',

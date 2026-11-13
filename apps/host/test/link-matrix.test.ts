@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { LINK_HOST } from '@idx/protocol';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { methods } from '@idx/protocol/schemas';
 import { guardCall, type GuardContext } from '../src/phone/guard.js';
@@ -62,6 +63,7 @@ const TABLE: Record<string, string> = {
 const VARIANTS: Array<[string, string, Record<string, unknown>, string]> = [
   ['deny', 'session.answerPermission', { id: 's', permissionId: 'low', decision: 'deny' }, 'YYn'],
   ['allow low (browser has no fresh passkey)', 'session.answerPermission', { id: 's', permissionId: 'low', decision: 'allow' }, 'Ynn'],
+  ['allow medium (browser has no recorded passkey)', 'session.answerPermission', { id: 's', permissionId: 'medium', decision: 'allow' }, 'Ynn'],
   ['allow high, no Face ID', 'session.answerPermission', { id: 's', permissionId: 'high', decision: 'allow' }, 'nnn'],
   ['allow held, no Face ID', 'session.answerPermission', { id: 's', permissionId: 'held', decision: 'allow' }, 'nnn'],
   ['allow, request not waiting', 'session.answerPermission', { id: 's', permissionId: 'gone', decision: 'allow' }, 'nnn'],
@@ -79,7 +81,7 @@ const MAC_ONLY = ['git.commit', 'git.push', 'session.revert', 'pr.create', 'pr.m
 
 const KINDS = ['native', 'browser', 'guest'] as const;
 const params: Record<string, unknown> = { 'session.create': { kind: 'claude', projectId: 'p' }, 'session.answerPermission': { id: 's', permissionId: 'low', decision: 'allow' }, 'session.setMode': { id: 's', mode: 'plan' }, 'project.create': { path: '/x' } };
-const risks: Record<string, 'low' | 'high' | 'held'> = { low: 'low', high: 'high', held: 'held' };
+const risks: Record<string, 'low' | 'medium' | 'high' | 'held'> = { low: 'low', medium: 'medium', high: 'high', held: 'held' };
 const stepUp: NonNullable<GuardContext['stepUp']> = { now: () => 0, risk: (_s, p) => risks[p] ?? null, actionText: (_s, p) => (risks[p] ? 'cmd' : null), verify: () => 'bad' };
 
 async function cells(method: string, p: unknown): Promise<string> {
@@ -121,5 +123,22 @@ describe('relay permissions matrix (§5.6) as implemented', () => {
   it('an expired guest is refused everything, on the host clock', async () => {
     const g = await guardCall('session.list', {}, { folders: async () => [], stepUp: { ...stepUp, now: () => 10 }, caller: { deviceId: 'g', origin: undefined, channel: 'relay', kind: 'guest', expiresAt: 10 } });
     expect(g.ok).toBe(false);
+  });
+
+  it('a browser Allow of low or medium risk says the Mac has not recorded a passkey', async () => {
+    const caller = { deviceId: 'd', origin: undefined, channel: 'relay' as const, kind: 'browser' as const, assurance: 'none' as const };
+    for (const permissionId of ['low', 'medium']) {
+      const g = await guardCall('session.answerPermission', { id: 's', permissionId, decision: 'allow' }, { folders: async () => ['/x'], stepUp, caller });
+      expect(g, permissionId).toEqual({ ok: false, message: LINK_HOST.copy.browserPasskeyUnrecorded });
+    }
+  });
+
+  it('a stale browser passkey still asks to confirm again, and a fresh one allows a low Allow', async () => {
+    const clock = { ...stepUp, now: () => LINK_HOST.passkeyFreshMs + 1 };
+    const caller = { deviceId: 'd', origin: undefined, channel: 'relay' as const, kind: 'browser' as const, assurance: 'passkey' as const, passkeyAt: 0 };
+    const stale = await guardCall('session.answerPermission', { id: 's', permissionId: 'low', decision: 'allow' }, { folders: async () => ['/x'], stepUp: clock, caller });
+    expect(stale).toEqual({ ok: false, message: LINK_HOST.copy.passkeyStale });
+    const fresh = await guardCall('session.answerPermission', { id: 's', permissionId: 'low', decision: 'allow' }, { folders: async () => ['/x'], stepUp: clock, caller: { ...caller, passkeyAt: clock.now() } });
+    expect(fresh.ok).toBe(true);
   });
 });

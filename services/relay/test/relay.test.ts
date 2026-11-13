@@ -6,6 +6,7 @@ import { controlMessage, macAuthMessage } from '../src/control-format.js';
 import {
   CONNECT_WINDOW_MS,
   CONTROL_SKEW_MS,
+  DEVICE_AUTH_MS,
   FRAME_WINDOW_MS,
   IP_RETENTION_MS,
   MAX_CONNECTS_PER_IP_PER_MIN,
@@ -17,8 +18,14 @@ import {
   MAX_MAC_SOCKETS,
   PAIR_TICKET_MS,
 } from '../src/limits.js';
-import { pruneIps } from '../src/room.js';
-import type { MacRoom } from '../src/room.js';
+import { MacRoom, pruneIps } from '../src/room.js';
+
+/** The test worker binds a subclass that can freeze `now`. The deployed class cannot. */
+type RoomClock = MacRoom & {
+  setClockForTests(fn: () => number): void;
+  dropAuthTimersForTests(): void;
+  alarm(): Promise<void>;
+};
 
 const alphabet = 'abcdefghijklmnopqrstuvwxyz234567';
 
@@ -100,6 +107,15 @@ async function allowDevice(mac: WebSocket, priv: CryptoKey, id: string, deviceId
   expect(ok.type).toBe('ok');
 }
 
+describe('health', () => {
+  it('answers GET /health without opening a room', async () => {
+    const worker = (exports as unknown as { default: { fetch(request: Request): Promise<Response> } }).default;
+    const res = await worker.fetch(new Request('https://relay.example/health'));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, service: 'idx-relay' });
+  });
+});
+
 describe('relay limits are the named constants', () => {
   it('pins every §5.3 / §5.11 number', () => {
     expect(MAX_MAC_SOCKETS).toBe(1);
@@ -113,7 +129,12 @@ describe('relay limits are the named constants', () => {
     expect(IP_RETENTION_MS).toBe(7 * 24 * 60 * 60 * 1000);
     expect(CONTROL_SKEW_MS).toBe(60_000);
     expect(PAIR_TICKET_MS).toBe(5 * 60 * 1000);
+    expect(DEVICE_AUTH_MS).toBe(5_000);
     expect(MAX_IP_RECORDS).toBe(1_000);
+  });
+
+  it('the deployed room class has no test clock', () => {
+    expect('setClockForTests' in MacRoom.prototype).toBe(false);
   });
 
   it('drops IP rows older than seven days', () => {
@@ -148,6 +169,130 @@ describe('Mac and phone', () => {
     expect(status).toBe(401);
     expect(text).toBe('unauthorized');
   });
+
+  it('refuses a token in the query string', async () => {
+    const id = macId(21);
+    const headers = new Headers({ Upgrade: 'websocket', 'CF-Connecting-IP': '203.0.113.21' });
+    const { status, text } = await open(new Request(`https://relay.example/v1/dev/${id}?token=relay-token-in-the-url`, { headers }));
+    expect(status).toBe(401);
+    expect(text).toBe('unauthorized');
+  });
+
+  it('closes a device socket that never sends an auth frame', async () => {
+    const id = macId(22);
+    const { status, ws } = await open(upgrade('dev', id, '203.0.113.22'));
+    expect(status).toBe(101);
+    if (!ws) throw new Error('no socket');
+    const err = JSON.parse((await once(ws)).data ?? '') as { reason: string };
+    expect(err.reason).toBe('auth-timeout');
+  }, DEVICE_AUTH_MS + 2_000);
+
+  it('closes a bad token, a replayed nonce, and joins a good first-message auth', async () => {
+    const id = macId(23);
+    const ip = '203.0.113.23';
+    const mac = await authedMac(id, ip);
+    const token = 'relay-token-browser-0001';
+    await allowDevice(mac.ws, mac.priv, id, 'browser-1', token);
+    const nonce = b64e(crypto.getRandomValues(new Uint8Array(16)));
+
+    const bad = await open(upgrade('dev', id, ip));
+    if (!bad.ws) throw new Error('no bad socket');
+    bad.ws.send(JSON.stringify({ type: 'auth', token: 'not-a-real-relay-token', nonce }));
+    expect(JSON.parse((await once(bad.ws)).data ?? '')).toMatchObject({ reason: 'unknown-token' });
+
+    const first = await open(upgrade('dev', id, ip));
+    if (!first.ws) throw new Error('no first socket');
+    const fresh = b64e(crypto.getRandomValues(new Uint8Array(16)));
+    first.ws.send(JSON.stringify({ type: 'auth', token, nonce: fresh }));
+    expect(JSON.parse((await once(first.ws)).data ?? '').type).toBe('authed');
+
+    const replay = await open(upgrade('dev', id, ip));
+    if (!replay.ws) throw new Error('no replay socket');
+    replay.ws.send(JSON.stringify({ type: 'auth', token, nonce: fresh }));
+    expect(JSON.parse((await once(replay.ws)).data ?? '')).toMatchObject({ reason: 'auth-replay' });
+
+    first.ws.send(JSON.stringify({ type: 'frame', to: 'mac', body: 'browser-frame' }));
+    const got = JSON.parse((await once(mac.ws)).data ?? '') as { body: string; from: string };
+    expect(got.body).toBe('browser-frame');
+    expect(got.from).toBe('browser-1');
+  });
+
+  it('checks the relay token before spending the auth nonce', async () => {
+    const id = macId(25);
+    const ip = '203.0.113.25';
+    const mac = await authedMac(id, ip);
+    const token = 'relay-token-browser-nonce';
+    await allowDevice(mac.ws, mac.priv, id, 'browser-nonce', token);
+    const nonce = b64e(crypto.getRandomValues(new Uint8Array(16)));
+    const bad = await open(upgrade('dev', id, ip));
+    if (!bad.ws) throw new Error('no bad socket');
+    bad.ws.send(JSON.stringify({ type: 'auth', token: 'not-a-real-relay-token', nonce }));
+    expect(JSON.parse((await once(bad.ws)).data ?? '')).toMatchObject({ reason: 'unknown-token' });
+    const good = await open(upgrade('dev', id, '203.0.113.251'));
+    if (!good.ws) throw new Error('no good socket');
+    good.ws.send(JSON.stringify({ type: 'auth', token, nonce }));
+    expect(JSON.parse((await once(good.ws)).data ?? '').type).toBe('authed');
+  });
+
+  it('counts unauthenticated device sockets toward the socket cap', async () => {
+    const id = macId(24);
+    const sockets: WebSocket[] = [];
+    for (let i = 0; i < MAX_DEVICE_SOCKETS; i++) {
+      const dev = await open(upgrade('dev', id, `203.0.113.${110 + i}`));
+      expect(dev.status).toBe(101);
+      if (dev.ws) sockets.push(dev.ws);
+    }
+    const extra = await open(upgrade('dev', id, '203.0.113.200'));
+    expect(extra.status).toBe(429);
+    for (const s of sockets) s.close();
+  });
+
+  it('refuses a device auth after the deadline measured from openedAt', async () => {
+    const id = macId(26);
+    const ip = '203.0.113.26';
+    const mac = await authedMac(id, ip);
+    const token = 'relay-token-browser-deadline';
+    await allowDevice(mac.ws, mac.priv, id, 'browser-deadline', token);
+    const dev = await open(upgrade('dev', id, ip));
+    expect(dev.status).toBe(101);
+    if (!dev.ws) throw new Error('no socket');
+    const stub = env.MAC_ROOM.get(env.MAC_ROOM.idFromName(id));
+    const nonce = b64e(crypto.getRandomValues(new Uint8Array(16)));
+    await runInDurableObject(stub, async (instance: RoomClock) => {
+      instance.setClockForTests(() => Date.now() + DEVICE_AUTH_MS);
+    });
+    dev.ws.send(JSON.stringify({ type: 'auth', token, nonce }));
+    expect(JSON.parse((await once(dev.ws)).data ?? '')).toMatchObject({ reason: 'auth-timeout' });
+    await runInDurableObject(stub, async (instance: RoomClock) => {
+      instance.setClockForTests(() => Date.now());
+    });
+    const again = await open(upgrade('dev', id, '203.0.113.226'));
+    expect(again.status).toBe(101);
+    if (!again.ws) throw new Error('no second socket');
+    again.ws.send(JSON.stringify({ type: 'auth', token, nonce }));
+    expect(JSON.parse((await once(again.ws)).data ?? '').type).toBe('authed');
+  });
+
+  it('an alarm closes an unauthenticated socket after hibernation drops the timer', async () => {
+    const id = macId(27);
+    const dev = await open(upgrade('dev', id, '203.0.113.27'));
+    expect(dev.status).toBe(101);
+    if (!dev.ws) throw new Error('no socket');
+    const stub = env.MAC_ROOM.get(env.MAC_ROOM.idFromName(id));
+    const alarmBefore = await runInDurableObject(stub, async (instance: RoomClock, state) => {
+      instance.dropAuthTimersForTests();
+      return state.storage.getAlarm();
+    });
+    expect(typeof alarmBefore).toBe('number');
+    await evictDurableObject(stub);
+    const closed = once(dev.ws);
+    await runInDurableObject(stub, async (instance: RoomClock, state) => {
+      expect(await state.storage.getAlarm()).toBe(alarmBefore);
+      instance.setClockForTests(() => Date.now() + DEVICE_AUTH_MS + 5_000);
+      await instance.alarm();
+    });
+    expect(JSON.parse((await closed).data ?? '')).toMatchObject({ reason: 'auth-timeout' });
+  }, 15_000);
 
   it('forwards opaque frames and the ends notice a changed body', async () => {
     const id = macId(3);
@@ -219,7 +364,7 @@ describe('Mac and phone', () => {
     // Freeze the room clock so all frames land in one window. A slow runner used to roll the 1s window and the test waited out its timeout.
     const stub = env.MAC_ROOM.get(env.MAC_ROOM.idFromName(id));
     const frozen = Date.now();
-    await runInDurableObject(stub, async (instance: MacRoom) => { instance.setClockForTests(() => frozen); });
+    await runInDurableObject(stub, async (instance: RoomClock) => { instance.setClockForTests(() => frozen); });
     for (let i = 0; i < MAX_FRAMES_PER_SEC + 1; i++) {
       dev.ws.send(JSON.stringify({ type: 'frame', to: 'mac', body: `f${i}` }));
     }
@@ -341,14 +486,14 @@ describe('Mac and phone', () => {
     const deviceId = 'pair-aabbccddeeff0011';
     await allowDevice(mac.ws, mac.priv, id, deviceId, token);
     const stub = env.MAC_ROOM.get(env.MAC_ROOM.idFromName(id));
-    await runInDurableObject(stub, async (instance: MacRoom) => {
+    await runInDurableObject(stub, async (instance: RoomClock) => {
       instance.setClockForTests(() => Date.now() + PAIR_TICKET_MS + 1);
     });
     const expired = await open(upgrade('dev', id, '203.0.113.14', token));
     expect(expired.status).toBe(401);
 
     const token2 = 'relay-token-pair-ticket-0006';
-    await runInDurableObject(stub, async (instance: MacRoom) => {
+    await runInDurableObject(stub, async (instance: RoomClock) => {
       instance.setClockForTests(() => Date.now());
     });
     await allowDevice(mac.ws, mac.priv, id, 'pair-1122334455667788', token2);
@@ -366,6 +511,34 @@ describe('Mac and phone', () => {
     expect(still.status).toBe(101);
     still.ws?.close();
   });
+
+  it('closes a live pairing socket when its ticket expires, without a sweep', async () => {
+    const id = macId(28);
+    const ip = '203.0.113.28';
+    const mac = await authedMac(id, ip);
+    const token = 'relay-token-pair-live-0008';
+    const deviceId = 'pair-aabbccddeeff0022';
+    await allowDevice(mac.ws, mac.priv, id, deviceId, token);
+    const dev = await open(upgrade('dev', id, ip, token));
+    expect(dev.status).toBe(101);
+    if (!dev.ws) throw new Error('no pairing socket');
+    expect(JSON.parse((await once(dev.ws)).data ?? '').type).toBe('authed');
+    const stub = env.MAC_ROOM.get(env.MAC_ROOM.idFromName(id));
+    await runInDurableObject(stub, async (instance: RoomClock) => {
+      instance.setClockForTests(() => Date.now() + PAIR_TICKET_MS + 1);
+    });
+    const closed = once(dev.ws);
+    dev.ws.send(JSON.stringify({ type: 'frame', to: 'mac', body: 'after-expiry' }));
+    expect(JSON.parse((await closed).data ?? '')).toMatchObject({ reason: 'pair-expired' });
+    const kept = 'relay-token-paired-phone-0009';
+    await runInDurableObject(stub, async (instance: RoomClock) => {
+      instance.setClockForTests(() => Date.now());
+    });
+    await allowDevice(mac.ws, mac.priv, id, 'phone-still', kept);
+    const phone = await open(upgrade('dev', id, '203.0.113.128', kept));
+    expect(phone.status).toBe(101);
+    phone.ws?.close();
+  }, 4_000);
 
   it('rejects an oversized frame', async () => {
     const id = macId(10);

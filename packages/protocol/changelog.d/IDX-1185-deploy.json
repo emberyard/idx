@@ -1,0 +1,5 @@
+{
+  "new": [
+    "The Use anywhere relay has one checked deploy command. It runs the relay tests and a dry run first, and it uploads only from a clean tagged commit unless you pass --staging and --yes."
+  ]
+}

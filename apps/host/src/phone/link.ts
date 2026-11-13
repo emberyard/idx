@@ -808,6 +808,7 @@ export class HostLink {
       origin: undefined,
       channel: 'relay',
       kind: d.kind ?? 'native',
+      // No passkey is stored on the device row, so assurance stays `none` and `passkeyAt` is omitted on purpose.
       assurance: 'none',
       answersLocked: d.answersLocked === true,
       ...(d.expiresAt !== undefined ? { expiresAt: d.expiresAt } : {}),
