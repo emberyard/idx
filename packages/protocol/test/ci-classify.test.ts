@@ -323,13 +323,11 @@ describe('ci.yml wiring (IDX-844)', () => {
   });
 
   it('the fast job runs the guard tests, and they exist', () => {
-    const files = [
-      'changelog', 'changelog-fragments', 'release-script', 'release-scripts', 'release-speed', 'config', 'compat', 'compat-fixtures', 'compat-snapshot', 'ci-classify',
-    ].map((n) => `test/${n}.test.ts`);
-    for (const f of files) {
-      expect(workflow).toContain(f);
-      expect(readFileSync(join(ROOT, 'packages/protocol', f), 'utf8').length).toBeGreaterThan(0);
-    }
+    const fast = workflow.slice(workflow.indexOf('\n  release-bump-fast:'), workflow.indexOf('\n  light:'));
+    expect(fast).toContain('pnpm --filter @idx/protocol test');
+    expect(fast).not.toContain('test/changelog.test.ts');
+    // The phone ship test lives in the protocol suite. The fast lane used to name ten files and skip this one.
+    expect(readFileSync(join(ROOT, 'packages/protocol/test/review-ship.test.ts'), 'utf8').length).toBeGreaterThan(0);
     for (const f of ['src/notices/notices.test.ts', 'src/main/packaging.test.ts']) {
       expect(workflow).toContain(f);
       expect(readFileSync(join(ROOT, 'apps/desktop', f), 'utf8').length).toBeGreaterThan(0);
