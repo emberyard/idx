@@ -11,12 +11,12 @@ on:
       suites:
         description: 'Live suite names (space or comma separated). Default is the portable ten.'
         required: false
-        default: 'titles whatsnew search archive history rules costbar recap status draft'
+        default: 'affected hugefiles switch rewind snapshots undoturn worktrees draft transcript transcriptscroll attach status modelmenu lifecycle stopchat agy rules grok cursor kimi opencode dsh startfail startfault hoststart trust approvals approvalcard accounts archive search outside acctkinds acctui projectcards synccheck onebrain compare jira sentfiles sidebar turn calm recap tiles attnsurfaces observer usagepage usagereaders connections costbar time openprojects tabwarm rightpanel chatlinks limits limitcard stopped startover gaps subagents orchestration bgjobs bgsurvive devservers titles labels memory context-changes context-review context-intel fork sendnow latency browsererrors annotate browseroverlay reports browsertabs bgagents closemany folds history newbyfocus runshell switchcarry newchat dbrecovery openmode whatsnew details chatkeys shell chatdogfood activitysort rollup lessons snooze frecency simpler chatworking chatstream restart'
         type: string
       shards:
         description: 'How many parallel jobs to split the suites across.'
         required: false
-        default: '5'
+        default: '10'
         type: string
 
 permissions:
@@ -32,14 +32,14 @@ jobs:
       - uses: actions/checkout@v7
       - id: plan
         env:
-          SUITES: ${{ inputs.suites || 'titles whatsnew search archive history rules costbar recap status draft' }}
-          SHARDS: ${{ inputs.shards || '5' }}
+          SUITES: ${{ inputs.suites || 'affected hugefiles switch rewind snapshots undoturn worktrees draft transcript transcriptscroll attach status modelmenu lifecycle stopchat agy rules grok cursor kimi opencode dsh startfail startfault hoststart trust approvals approvalcard accounts archive search outside acctkinds acctui projectcards synccheck onebrain compare jira sentfiles sidebar turn calm recap tiles attnsurfaces observer usagepage usagereaders connections costbar time openprojects tabwarm rightpanel chatlinks limits limitcard stopped startover gaps subagents orchestration bgjobs bgsurvive devservers titles labels memory context-changes context-review context-intel fork sendnow latency browsererrors annotate browseroverlay reports browsertabs bgagents closemany folds history newbyfocus runshell switchcarry newchat dbrecovery openmode whatsnew details chatkeys shell chatdogfood activitysort rollup lessons snooze frecency simpler chatworking chatstream restart' }}
+          SHARDS: ${{ inputs.shards || '10' }}
         run: node scripts/live/linux-trial.mjs --plan --suites "$SUITES" --shards "$SHARDS"
 
   suites:
     needs: plan
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
