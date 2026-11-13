@@ -6,7 +6,7 @@ import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_COMPAT, featureSince } from '@idx/protocol/config-compat';
 import { addHost, type PairedHost } from '../hosts';
-import { useAnywhereCached } from '../link/flag';
+import { loadUseAnywhere, setUseAnywhere, subscribeUseAnywhere, useAnywhereCached } from '../link/flag';
 import { bearerFor, openRelaySocket, relayUrlFor } from '../link/live-socket';
 import { pairFromQr } from '../link/pair';
 import { approvalEnclave } from '../link/enclave';
@@ -18,7 +18,7 @@ import { pair } from '../net';
 import { useApp } from '../store';
 import { HAIRLINE, HIT, MAX_SCALE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { Group, Screen, s } from '../ui';
-import { Button, Input, Loader, Press, T } from '../kit';
+import { Button, Input, Loader, Press, SwitchRow, T } from '../kit';
 import { openInSafari } from './UpdateNeeded';
 
 const N = PHONE_REMOTE.native.copy;
@@ -33,7 +33,7 @@ const problem = (k: keyof typeof N.pairErrorTitle, text: string, update?: PairTa
  * The first screen is a title, why, and Scan. Typing is a form. A problem is words on a tint, with the fix beside them.
  */
 export function PairScreen() {
-  const { c } = useTheme();
+  const { c, name } = useTheme();
   const [permission, requestPermission] = useCameraPermissions();
   const [scanning, setScanning] = useState(false);
   const [denied, setDenied] = useState(false);
@@ -44,10 +44,15 @@ export function PairScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Problem | null>(null);
   const [words, setWords] = useState<readonly [string, string, string, string] | null>(null);
+  const [anywhere, setAnywhere] = useState(useAnywhereCached());
   const handled = useRef(false);
   const codeField = useRef<ComponentRef<typeof TextInput>>(null);
   const addressField = useRef<ComponentRef<typeof TextInput>>(null);
   useEffect(() => { if (typing) addressField.current?.focus(); }, [typing]);
+  useEffect(() => {
+    void loadUseAnywhere().then(setAnywhere);
+    return subscribeUseAnywhere(() => setAnywhere(useAnywhereCached()));
+  }, []);
 
   const run = async (t: PairTarget) => {
     setBusy(true);
@@ -111,6 +116,14 @@ export function PairScreen() {
           await saveDeviceStatic(result.staticKey);
           result.staticKey.secretKey.fill(0);
           useApp.setState({ hosts, conn: 'connecting' });
+          const { publishApnsTokenAfterPair } = await import('../apns/device-token');
+          const { expoDeviceTokenSource } = await import('../apns/expo-source');
+          await publishApnsTokenAfterPair({
+            paired: true,
+            useAnywhere: true,
+            previousToken: null,
+            source: expoDeviceTokenSource(),
+          });
         } catch (e) {
           setError(problem('keychain', `${N.keychainFailed} (${e instanceof Error ? e.message : String(e)})`));
           setBusy(false);
@@ -151,8 +164,12 @@ export function PairScreen() {
           <View style={[st.hero, typing ? st.heroTyping : null]}>
             <T style={[TYPE.title, s.center, { color: c['foreground-strong'] }]} accessibilityRole="header">{N.pairTitle}</T>
             <T style={[TYPE.body, s.center, { color: c['muted-foreground'] }]}>{N.pairWhy}</T>
-
           </View>
+          {!scanning && !typing && !denied && !words ? (
+            <Group testID="pair-use-anywhere">
+              <SwitchRow first label="Use anywhere" value={anywhere} onChange={(v) => { setAnywhere(v); void setUseAnywhere(v); }} testID="pair-use-anywhere-switch" />
+            </Group>
+          ) : null}
 
           {denied ? (
             <View style={[st.problem, { backgroundColor: c.card }]} accessibilityRole="alert" testID="pair-camera-denied">
@@ -228,7 +245,7 @@ export function PairScreen() {
           ) : null}
 
           {typing || scanning || denied ? <View style={st.flex} /> : (
-            <View style={[st.finder, { borderColor: c.separator, backgroundColor: c.card }]}>
+            <View style={[st.finder, { borderColor: c.separator, backgroundColor: c.card, borderWidth: name === 'dark' ? 0 : HAIRLINE }]}>
               <View style={st.reticle} pointerEvents="none">
                 <View style={[st.corner, st.cornerTL, { borderColor: c['foreground-strong'] }]} />
                 <View style={[st.corner, st.cornerTR, { borderColor: c['foreground-strong'] }]} />

@@ -11,6 +11,12 @@ export function useAnywhereCached(): boolean {
   return cache === true;
 }
 
+/** Sets the in-memory switch before the Keychain write finishes. The shots fixture uses this so the pair screen is already on. */
+export function primeUseAnywhere(on: boolean): void {
+  cache = on;
+  for (const fn of listeners) fn();
+}
+
 export function subscribeUseAnywhere(fn: () => void): () => void {
   listeners.add(fn);
   return () => { listeners.delete(fn); };
