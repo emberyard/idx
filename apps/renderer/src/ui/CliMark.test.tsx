@@ -59,7 +59,7 @@ describe('CLI identity mark (IDX-474)', () => {
     const name = `Runs on ${CLI_MARK.products[agent]} \u00b7 ${profiles.find((p) => p.id === profileId)!.label}`;
     const mark = screen.getByRole('img', { name });
     expect(mark.querySelector('[data-brand-icon]')).toHaveAttribute('data-brand-icon', agent);
-    expect(mark).toHaveAttribute('title', name);
+    expect(mark).toHaveAttribute('aria-label', name);
     expect(mark).toHaveAttribute('data-cli-mark', agent);
   });
 
@@ -133,7 +133,7 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
   it('the tooltip and accessible name say the CLI product, the model and the account', () => {
     renderWithIdx(<CliMark always session={makeSession({ profileId: 'personal', kind: 'claude', model: 'opus-x' })} />, { state: { profiles, models } });
     const mark = screen.getByRole('img', { name: 'Runs on Claude · Big Model · Personal' });
-    expect(mark).toHaveAttribute('title', 'Runs on Claude · Big Model · Personal');
+    expect(mark).toHaveAttribute('aria-label', 'Runs on Claude · Big Model · Personal');
   });
 
   it('a model id the list cannot name and a removed account are left out, never guessed', () => {

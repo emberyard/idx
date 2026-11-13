@@ -1,7 +1,23 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installResizeObserver } from '../test/resizeObserver';
+import { resetTooltipWarmth } from './Tooltip';
 import { splitPath, Truncate, TruncatePath } from './Truncate';
+
+async function hoverTip(el: HTMLElement): Promise<HTMLElement | null> {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  await user.hover(el);
+  act(() => { vi.advanceTimersByTime(600); });
+  return screen.queryByRole('tooltip');
+}
+
+async function leaveTip(el: HTMLElement): Promise<void> {
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  await user.unhover(el);
+  act(() => { vi.advanceTimersByTime(600); });
+}
 
 // jsdom has no layout: fake the two widths the overflow check reads.
 const fakeWidths = (el: Element, scroll: number, client: number) => {
@@ -11,23 +27,35 @@ const fakeWidths = (el: Element, scroll: number, client: number) => {
 
 describe('Truncate', () => {
   let ro: ReturnType<typeof installResizeObserver>;
-  afterEach(() => ro.restore());
+  afterEach(() => { ro.restore(); resetTooltipWarmth(); vi.useRealTimers(); });
 
-  it('sets the full text as title only while the text is actually cut off', () => {
+  it('shows the full text in a tooltip only while the text is actually cut off', async () => {
     ro = installResizeObserver();
     render(<Truncate text="a-rather-long-project-name" />);
     const el = screen.getByText('a-rather-long-project-name');
     expect(el).toHaveClass('truncate');
-    expect(el).not.toHaveAttribute('title'); // fits (jsdom widths are 0)
+    expect(el).not.toHaveAttribute('title');
+    expect(await hoverTip(el)).toBeNull(); // fits (jsdom widths are 0)
     fakeWidths(el, 240, 120);
     ro.resizeAll(120);
-    expect(el).toHaveAttribute('title', 'a-rather-long-project-name');
+    expect(el).not.toHaveAttribute('title');
+    expect(await hoverTip(el)).toHaveTextContent('a-rather-long-project-name');
+    await leaveTip(el);
     fakeWidths(el, 120, 120);
     ro.resizeAll(120);
     expect(el).not.toHaveAttribute('title');
+    expect(screen.queryByRole('tooltip')).toBeNull();
   });
 
-  it('a path keeps its file name: folders ellipsize first, full path on hover when cut', () => {
+  it('a longer full string is the tooltip even before the line is cut', async () => {
+    ro = installResizeObserver();
+    render(<Truncate text="Release…" full="Release notes for November" />);
+    const el = screen.getByText('Release…');
+    expect(el).not.toHaveAttribute('title');
+    expect(await hoverTip(el)).toHaveTextContent('Release notes for November');
+  });
+
+  it('a path keeps its file name: folders ellipsize first, full path on hover when cut', async () => {
     ro = installResizeObserver();
     const { container } = render(<TruncatePath path="src/some/deep/folder/long-file-name.ts" />);
     const [dir, base] = container.querySelectorAll('[data-path] > span');
@@ -35,10 +63,12 @@ describe('Truncate', () => {
     expect(dir).toHaveClass('truncate', 'shrink');
     expect(base).toHaveTextContent('long-file-name.ts');
     expect(base).toHaveClass('shrink-0');
-    expect(container.querySelector('[data-path]')).not.toHaveAttribute('title');
+    const path = container.querySelector('[data-path]') as HTMLElement;
+    expect(path).not.toHaveAttribute('title');
     fakeWidths(dir!, 160, 40);
     ro.resizeAll(40);
-    expect(container.querySelector('[data-path]')).toHaveAttribute('title', 'src/some/deep/folder/long-file-name.ts');
+    expect(path).not.toHaveAttribute('title');
+    expect(await hoverTip(path)).toHaveTextContent('src/some/deep/folder/long-file-name.ts');
   });
 
   it('measures only when its text changes or its box resizes, never on an unrelated parent re-render', () => {

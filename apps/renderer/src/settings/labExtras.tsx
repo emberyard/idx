@@ -6,7 +6,7 @@ import { autoParkCandidates, useAutoParkInput, useMergedChats } from '../sidebar
 import { useClient, useIdx } from '../store/context';
 import { placeOf, sessionLabel } from '../store/selectors';
 import { usePrefs } from '../theme/prefs';
-import { Button, Dialog, FoldToggle, Input, Textarea, toast } from '../ui';
+import { Button, Dialog, FoldToggle, Input, Textarea, toast, Truncate } from '../ui';
 
 /*
  * ticket 705: what a Labs row adds beyond its switch, by feature id. `Detail` sits under the row; `confirmFirst` says whether moving the
@@ -52,7 +52,9 @@ function AutoParkConfirm({ row, next, onDone }: { row: LabRow; next: LabState; o
             {shown.map((p) => {
               const x = sessions[p.id];
               const label = x ? sessionLabel(x) : p.id;
-              return <li key={p.id} className="truncate" title={label}>{label} <span className="opacity-70">· {placeOf(projects[x?.projectId ?? ''])} · {p.reason === 'merged' ? C.reasonMerged : C.reasonIdle}</span></li>;
+              const place = placeOf(projects[x?.projectId ?? '']);
+              const reason = p.reason === 'merged' ? C.reasonMerged : C.reasonIdle;
+              return <li key={p.id}><Truncate text={`${label} · ${place} · ${reason}`}>{label} <span className="opacity-70">· {place} · {reason}</span></Truncate></li>;
             })}
             {picks.length > shown.length ? <li className="opacity-70">{C.more(picks.length - shown.length)}</li> : null}
           </ul>

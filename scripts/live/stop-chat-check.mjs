@@ -80,7 +80,7 @@ try {
   const key = (k, mods = '') => M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(k)}, ${mods} bubbles: true }))`);
   await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`); await sleep(500);
   await openChat(alpha.id, A.id);
-  const dot = (id) => M.eval(`(() => { const d = document.querySelector('[data-chat-row="${id}"] [role=img]'); return d ? { stopped: d.hasAttribute('data-stopped'), title: d.getAttribute('title'), label: d.getAttribute('aria-label') } : null; })()`);
+  const dot = (id) => M.eval(`(() => { const d = document.querySelector('[data-chat-row="${id}"] [role=img]'); return d ? { stopped: d.hasAttribute('data-stopped'), title: d.getAttribute('aria-description') || d.getAttribute('aria-label'), label: d.getAttribute('aria-label') } : null; })()`);
   const liveInStore = () => T(`return JSON.stringify(Object.keys(s.live).sort())`).then(JSON.parse);
   const rowMenu = async (id) => {
     await key('Escape');
@@ -95,7 +95,8 @@ try {
       const items = [...document.querySelectorAll('[role=menuitem]')].map((x) => (x.innerText || '').trim().slice(0, 60));
       const i = [...document.querySelectorAll('[role=menuitem]')].find((x) => /^Stop$/.test((x.innerText || '').trim().split('\\n')[0]));
       if (!i) return { disabled: true, text: '', buttons, items };
-      const text = (i.innerText + ' ' + (i.getAttribute('title') || '') + ' ' + (i.getAttribute('aria-description') || '')).replace(/\\s+/g, ' ').trim();
+      const described = (i.getAttribute('aria-describedby') || '').split(/\\s+/).filter(Boolean).map((id) => document.getElementById(id)?.textContent || '').join(' ');
+      const text = (i.innerText + ' ' + described + ' ' + (i.getAttribute('aria-description') || '')).replace(/\\s+/g, ' ').trim();
       return { disabled: i.getAttribute('aria-disabled') === 'true' || i.hasAttribute('data-disabled'), text, buttons, items };
     })()`);
   };

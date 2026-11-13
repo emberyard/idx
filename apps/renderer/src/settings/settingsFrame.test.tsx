@@ -101,7 +101,7 @@ describe('IDX-1165: the row components', () => {
     usePrefs.getState().update({ chatWidth: 'wide' });
     const { user } = renderWithIdx(<><SettingsView /><ToastViewport /></>, { state: { view: 'settings', settingsSection: 'appearance' } });
     const row = document.querySelector('[data-setting-key="chatWidth"]') as HTMLElement;
-    expect(row.querySelector('[data-changed-dot]')).toHaveAttribute('title', 'Changed. Default: Auto');
+    expect(row.querySelector('[data-changed-dot]')).toHaveAttribute('aria-label', 'Changed. Default: Auto');
     await user.click(within(row).getByTestId('setting-reset'));
     expect(usePrefs.getState().chatWidth).toBe('auto');
     expect(row.querySelector('[data-changed-dot]')).toBeNull();

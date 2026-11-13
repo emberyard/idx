@@ -178,7 +178,7 @@ try {
     const others = await C.eval(`[...document.querySelectorAll('[data-sidebar-section=other-projects] [data-project-row]')].map((e) => e.getAttribute('data-project-row'))`);
     check('Open projects: the open projects but the one in front, the pinned one first, all collapsed', others.length >= 3 && others[0] === ids.gamma && !others.includes(ids.alpha) && (await C.eval(`!document.querySelector('[data-project-row][data-expanded]')`)), others);
     // IDX-382: a closed line is the project's icon (identity) + name + time; a status glyph (labelled, with hover text) only while something happens.
-    const line = await C.eval(`(() => { const e = document.querySelector('[data-project-row="${ids.beta}"]'); const g = e.querySelector('[data-glyph]'); return { icon: !!e.querySelector('[data-project-open] svg[data-kind]'), glyph: g ? { label: g.getAttribute('aria-label'), title: g.title } : null, age: e.querySelector('[data-age]')?.title }; })()`);
+    const line = await C.eval(`(() => { const e = document.querySelector('[data-project-row="${ids.beta}"]'); const g = e.querySelector('[data-glyph]'); return { icon: !!e.querySelector('[data-project-open] svg[data-kind]'), glyph: g ? { label: g.getAttribute('aria-label'), title: g.getAttribute('aria-description') || g.getAttribute('aria-label') } : null, age: e.querySelector('[data-age]')?.title }; })()`);
     check('a closed line has its project icon and a "Last activity" time; a glyph only with a label and hover text', line.icon && /^Last activity/.test(line.age ?? '') && (!line.glyph || (!!line.glyph.label && !!line.glyph.title)), line);
     // IDX-612: no drag grip on any project row (the whole row drags); the icon is visible and has no hover-swap class.
     const grip = await C.eval(`(() => { const rows = [...document.querySelectorAll('[data-project-row]')]; return { rows: rows.length, grips: document.querySelectorAll('nav[aria-label=Sidebar] [data-grip]').length, swap: rows.filter((r) => /group-hover:(in)?visible/.test(r.querySelector('[data-project-open]')?.innerHTML ?? '')).length }; })()`);
@@ -195,7 +195,7 @@ try {
       const words = (t) => t.toLowerCase().replace(/…$/, '').split(/[^\\p{L}\\p{N}]+/u).filter(Boolean).join(' ');
       return {
         rows: rows.length,
-        glyphFirst: rows.every((b) => { const lead = b.querySelector('[data-row-leading]'); const g = lead?.querySelector('[role=img]'); const quiet = lead?.querySelector('[data-mark-slot]'); return (!!g && !!(g.getAttribute('aria-label') || g.getAttribute('title'))) || (!!quiet && !!b.getAttribute('aria-description')); }),
+        glyphFirst: rows.every((b) => { const lead = b.querySelector('[data-row-leading]'); const g = lead?.querySelector('[role=img]'); const quiet = lead?.querySelector('[data-mark-slot]'); return (!!g && !!g.getAttribute('aria-label')) || (!!quiet && !!b.getAttribute('aria-description')); }),
         repeats: rows.filter((b) => { const t = b.querySelector('span.truncate')?.textContent ?? ''; const p = b.querySelector('[data-preview]')?.textContent ?? ''; return p && t && (words(p).startsWith(words(t)) || words(t).startsWith(words(p))); }).length,
         badges: [...nav.querySelectorAll('[data-mode-badge]')].map((e) => e.closest('[data-chat-row]')?.getAttribute('data-chat-row') ?? e.closest('[data-project-row]')?.getAttribute('data-project-row') ?? 'other'),
         modeText: /Mode:/.test(nav.innerText),

@@ -2,6 +2,7 @@ import { ChevronRight } from 'lucide-react';
 import { createContext, type MouseEvent, type ReactNode, useCallback, useContext, useId, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { foldMemory, useFoldMemory } from '../store/foldMemory';
+import { useAnchoredTooltip } from './Tooltip';
 
 /**
  * ticket 245: the one fold pattern (design: Confluence "Folds and detail level"). A right chevron on the LEFT of the label that
@@ -117,13 +118,16 @@ export interface FoldProps {
 /** A header row with a chevron and a panel under it. */
 export function Fold({ id, memory, defaultOpen = false, label, disabled = false, actions, children, className, headerClassName, panelClassName, title, ...rest }: FoldProps) {
   const fold = useFold(id ?? null, defaultOpen, { disabled, ...(memory ? { memory } : {}) });
+  const anchor = useRef<HTMLButtonElement>(null);
+  const tip = useAnchoredTooltip(title, anchor);
   return (
     <div data-fold={id} data-kit="fold" data-variant="default" data-open={fold.open || undefined} className={cn('min-w-0', className)} {...rest}>
       <div data-fold-head className="flex min-w-0 items-center gap-1">
-        <button {...fold.buttonProps} disabled={disabled} title={title}
+        <button ref={anchor} {...fold.buttonProps} {...tip.handlers} disabled={disabled} {...(title ? { 'aria-description': title } : {})} {...(tip.describedBy ? { 'aria-describedby': tip.describedBy } : {})}
           className={cn(FOLD_HEADER, 'text-muted-foreground hover:text-foreground', headerClassName)}>
           {disabled ? <span aria-hidden className="size-icon shrink-0" /> : <FoldChevron open={fold.open} />}
           {label}
+          {tip.node}
         </button>
         {actions}
       </div>

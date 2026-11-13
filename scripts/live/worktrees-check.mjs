@@ -97,7 +97,7 @@ try {
   await until('chat menu', () => C.eval(`!!document.querySelector('[role=menu]')`), 4000);
   await C.eval(`[...document.querySelectorAll('[role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`);
   const header = await until('header branch', async () => {
-    const hit = await C.eval(`(() => { const i = [...document.querySelectorAll('[role=menuitem]')].find((x) => (x.innerText || '').includes('Copy branch name')); return i ? (i.innerText + ' ' + (i.getAttribute('aria-description') ?? '') + ' ' + (i.getAttribute('title') ?? '')) : null; })()`);
+    const hit = await C.eval(`(() => { const i = [...document.querySelectorAll('[role=menuitem]')].find((x) => (x.innerText || '').includes('Copy branch name')); if (!i) return null; const described = (i.getAttribute('aria-describedby') || '').split(/\\s+/).filter(Boolean).map((id) => document.getElementById(id)?.textContent || '').join(' '); return (i.innerText + ' ' + (i.getAttribute('aria-description') ?? '') + ' ' + described + ' ' + (i.getAttribute('title') ?? '')); })()`);
     if (hit && hit.includes(badge.branch)) return hit;
     await C.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
     await C.eval(`[...document.querySelectorAll('[role=menuitem]')].find((x) => (x.innerText || '').trim().startsWith('More'))?.click()`);

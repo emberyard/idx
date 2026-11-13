@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ReactElement } from 'react';
 import { useRef } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Badge, type BadgeTone } from './Badge';
 import { Button, IconButton } from './Button';
 import { Card } from './Card';
@@ -218,7 +218,7 @@ describe('the contract props (IDX-1164 K6): every prop the contract names is exp
     const want = Object.fromEntries(KIT_NAMES.filter((n) => KIT[n].props?.length).map((n) => [n, KIT[n].props]));
     expect(KIT_PROPS).toEqual(want);
   });
-  it('Row: rootProps and rootRef reach the outer element, children sit on their own line under the control, titleFull is the hover text of a cut title, titleData reaches the title', () => {
+  it('Row: rootProps and rootRef reach the outer element, children sit on their own line under the control, titleFull is the hover text of a cut title, titleData reaches the title', async () => {
     const ref = { current: null as HTMLDivElement | null };
     render(<Row title="Release…" titleFull="Release notes for November" titleData={{ 'data-chat-title': 'x' }} rootRef={ref} rootProps={{ 'data-chat-row': 'c1', draggable: true }} onClick={noop}><span data-below>sub</span></Row>);
     const root = document.querySelector<HTMLElement>('[data-kit="row"]')!;
@@ -229,7 +229,16 @@ describe('the contract props (IDX-1164 K6): every prop the contract names is exp
     expect(root.querySelector('button [data-row-below]')).toBeNull();
     const title = root.querySelector<HTMLElement>('[data-row-title]')!;
     expect(title).toHaveAttribute('data-chat-title', 'x');
-    expect(title).toHaveAttribute('title', 'Release notes for November');
+    expect(title).not.toHaveAttribute('title');
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      await user.hover(title);
+      act(() => { vi.advanceTimersByTime(600); });
+      expect(screen.getByRole('tooltip')).toHaveTextContent('Release notes for November');
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it('Chip: ariaLabel names the chip, removeLabel names its x button', () => {
     render(<><Chip variant="value" label="All tabs 5" ariaLabel="All browser tabs" /><Chip variant="removable" label="src/app" removeLabel="Remove folder src/app" onRemove={noop} /></>);

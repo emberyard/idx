@@ -7,7 +7,7 @@ import type { ApprovalEntry } from '../host/rpc';
 import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
 import { selectActiveSessionId } from '../store/selectors';
-import { Button, Card as KitCard } from '../ui';
+import { Button, Card as KitCard, Truncate } from '../ui';
 import { type Choice, type Encoding, Section, SelectRow, SettingRow, SwitchRow, useHostSettings } from './row';
 
 const C = APPROVALS.copy;
@@ -52,7 +52,7 @@ export function ApprovalsLog() {
       {entries.slice(0, APPROVALS.logShown).map((e) => (
         <li key={e.id} data-setting-item={e.id} className="flex flex-col gap-1 border-b border-border/70 py-2 last:border-b-0">
           <div className="flex items-center gap-2">
-            <code className="min-w-0 flex-1 truncate text-xs" title={e.summary}>{e.summary}</code>
+            <Truncate text={e.summary} className="flex-1 type-code" />
             <span className="shrink-0 text-xs text-muted-foreground">{e.level} · {OUTCOME[e.outcome]}{e.always ? ` (${PHONE_REMOTE.copy.logAlways})` : ''}{e.via === 'phone' ? ` · ${PHONE_REMOTE.copy.logFromPhone}` : ''}</span>
           </div>
           <div className="flex items-center gap-2">
@@ -85,7 +85,7 @@ export function BypassLog() {
             <span className="min-w-0 flex-1 truncate text-sm font-medium">{e.kinds.map((k) => BYPASS_HELD.categories[k as HeldCategory]?.label ?? k).join(', ')}</span>
             <span className="shrink-0 text-xs text-muted-foreground">{new Date(e.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}{e.chat ? ` · ${e.project} · ${e.chat}` : ''}</span>
           </div>
-          <code className="min-w-0 truncate text-xs" title={e.command}>{e.command}</code>
+          <Truncate text={e.command} className="type-code" />
           <span className="text-xs text-muted-foreground">{e.reasons[0]}{e.told.length > 0 ? ` · ${BYPASS_HELD.copy.logSent(e.told.join(', '))}` : ''}</span>
         </li>
       ))}

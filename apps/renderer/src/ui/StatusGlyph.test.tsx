@@ -27,7 +27,7 @@ it('the three approval levels have three different shapes (low = open triangle, 
   expect(serious!.split(':')[1]!.split(' ')).toHaveLength(8);
 });
 it('there is no square and no diamond any more: the question and the plan are told by their label and hover text, not by a second shape', () => {
-  for (const k of ['input', 'plan'] as const) { expect(shapeOf(k)).not.toMatch(/rounded|rotate-45/); expect(render(<StatusGlyph kind={k} label={k} />).container.querySelector('[data-glyph]')?.getAttribute('title')).toBeTruthy(); }
+  for (const k of ['input', 'plan'] as const) { expect(shapeOf(k)).not.toMatch(/rounded|rotate-45/); expect(render(<StatusGlyph kind={k} label={k} />).container.querySelector('[data-glyph]')?.getAttribute('aria-description')).toBeTruthy(); }
 });
 it('serious uses the danger colour, the others do not', () => {
   const cls = (k: GlyphKind) => render(<StatusGlyph kind={k} label={k} />).container.querySelector('svg')?.getAttribute('class') ?? '';
@@ -39,5 +39,5 @@ it('every kind keeps its data-glyph and a title', () => {
   const { container } = render(<StatusGlyph kind="approval-serious" label="Needs you" />);
   const el = container.querySelector('[data-glyph]');
   expect(el?.getAttribute('data-glyph')).toBe('approval-serious');
-  expect(el?.getAttribute('title')).toMatch(/high-risk/);
+  expect(el?.getAttribute('aria-description')).toMatch(/high-risk/);
 });

@@ -5,7 +5,7 @@ import { useRef, useState } from 'react';
 import { preload } from '../host/preload';
 import { useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
-import { AsyncBoundary, Button, Dialog, IconButton, Input, SkeletonList, toast } from '../ui';
+import { AsyncBoundary, Button, Dialog, IconButton, Input, SkeletonList, toast, Truncate } from '../ui';
 import { useYantraFound, openYantraPicker } from '../yantra-import/YantraPicker';
 import { type Choice, type Encoding, Section, SelectRow, SettingRow, SwitchRow, useHostSettings } from './row';
 import { ChatCopies } from './CopiesCard';
@@ -63,7 +63,7 @@ function Locations({ plan }: { plan: DataPlan }) {
       {plan.paths.map((p) => (
         <SettingRow key={p.path} label={p.label}>
           <div className="flex min-w-0 items-center gap-2">
-            <code className="truncate type-code text-muted-foreground" title={p.path}>{p.path}</code>
+            <Truncate text={p.path} className="type-code text-muted-foreground" />
             {p.exists
               ? <IconButton label={`Show ${p.label} in Finder`} size="sm" onClick={() => void preload().revealInFinder(p.path)}><FolderOpen /></IconButton>
               : <span className="shrink-0 type-meta text-muted-foreground">Not created</span>}

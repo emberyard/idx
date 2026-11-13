@@ -6,7 +6,7 @@ import type { RollbackLosses } from '@idx/protocol/schemas';
 import { compactTime } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
-import { Button, Dialog } from '../ui';
+import { Button, Dialog, Truncate } from '../ui';
 import { SettingRow } from './row';
 
 type Ready = Extract<RollbackInfo, { state: 'ready' }>;
@@ -90,7 +90,7 @@ function ConfirmRollback({ info, onClose, onFallback }: { info: Ready; onClose: 
                 {losses.chatsStarted + losses.chatsWithNewMessages === 0 ? <li>{C.lostNothing}</li> : null}
                 {losses.chatsStarted > 0 ? <li>{C.lostChats(losses.chatsStarted)}</li> : null}
                 {losses.chatsWithNewMessages > 0 ? <li>{C.lostMessages(losses.chatsWithNewMessages)}</li> : null}
-                {losses.titles.map((t) => <li key={t} className="truncate pl-3" title={t}>{t}</li>)}
+                {losses.titles.map((t) => <li key={t} className="pl-3"><Truncate text={t} /></li>)}
                 <li>{C.lostSettings}</li>
               </ul>
             )}

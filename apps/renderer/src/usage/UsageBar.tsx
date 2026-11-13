@@ -14,7 +14,7 @@ import { bestNowName, checkedHuman, headlineWindow, newestCheck, tightestWindow 
 import { PaceMeter } from './PaceMeter';
 import { setUsagePanelOpen, useUsagePanel } from './usagePanel';
 import { CREDIT_ROLES, stripAccounts, type StripAccount, type StripWindow } from './stripModel';
-import { IconButton, Row, TextLink, Tooltip } from '../ui';
+import { IconButton, Row, TextLink, Tooltip, Truncate } from '../ui';
 import { CliMark } from '../ui/CliMark';
 import type { Profile } from '../host/rpc';
 
@@ -37,37 +37,32 @@ const absentCommand = (a: StripAccount): string | undefined => (a.planWindows ? 
 /** Claude answered, and the answer had no 5-hour window. */
 const noFiveHour = (a: StripAccount): boolean => a.planWindows && a.reported && a.windows.some((w) => w.id === 'seven_day' || w.id === 'five_hour') && !a.windows.some((w) => w.role === 'session');
 
+/** A bar chip with no figure. The hover text names the account and the reason; the line itself may be cut off. */
+function QuietItem({ a, testId, note, compact }: { a: StripAccount; testId: string; note: string; compact: boolean }) {
+  return (
+    <Tooltip label={`${a.label}: ${note}`} {...(compact ? { className: 'min-w-0 max-w-full' } : {})}>
+      <span data-bar-account={a.id} data-testid={testId} className={cn('flex items-center gap-1 text-muted-foreground', compact ? 'min-w-0 truncate' : 'shrink-0')}>
+        {compact ? <span className="min-w-0 truncate"><span className="text-foreground">{a.label}</span> {note}</span> : <><span className="max-w-24 truncate text-foreground">{a.label}</span><span>{note}</span></>}
+      </span>
+    </Tooltip>
+  );
+}
+
 /** One account on the bar: name, its weekly limit (or the 5-hour window), percent and when it resets. A real failed check shows the failure in words. A CLI that cannot report a plan window stays calm. */
 function Item({ a, now, compact = false }: { a: StripAccount; now: number; compact?: boolean }) {
   const w = headlineWindow(a);
   const failed = a.check?.ok === false ? a.check.failure : undefined;
   const absent = absentCommand(a);
   if (!w) {
-    if (absent !== undefined) {
-      return (
-        <span data-bar-account={a.id} data-testid="usage-bar-absent" title={`${a.label}: ${USAGE_ABSENT.notReported}`} className={cn('flex items-center gap-1 text-muted-foreground', compact ? 'min-w-0 truncate' : 'shrink-0')}>
-          {compact ? <span className="min-w-0 truncate"><span className="text-foreground">{a.label}</span> {USAGE_ABSENT.notReported}</span> : <><span className="max-w-24 truncate text-foreground">{a.label}</span><span>{USAGE_ABSENT.notReported}</span></>}
-        </span>
-      );
-    }
-    if (!failed && a.planWindows) {
-      return (
-        <span data-bar-account={a.id} data-testid="usage-bar-waiting" title={`${a.label}: ${C.notChecked}`} className={cn('flex items-center gap-1 text-muted-foreground', compact ? 'min-w-0 truncate' : 'shrink-0')}>
-          {compact ? <span className="min-w-0 truncate"><span className="text-foreground">{a.label}</span> {C.notChecked}</span> : <><span className="max-w-24 truncate text-foreground">{a.label}</span><span>{C.notChecked}</span></>}
-        </span>
-      );
-    }
+    if (absent !== undefined) return <QuietItem a={a} testId="usage-bar-absent" note={USAGE_ABSENT.notReported} compact={compact} />;
+    if (!failed && a.planWindows) return <QuietItem a={a} testId="usage-bar-waiting" note={C.notChecked} compact={compact} />;
     if (!failed) return null;
-    return (
-      <span data-bar-account={a.id} data-testid="usage-bar-unavailable" title={`${a.label}: ${C.unavailableShort}`} className={cn('flex items-center gap-1 text-muted-foreground', compact ? 'min-w-0 truncate' : 'shrink-0')}>
-          {compact ? <span className="min-w-0 truncate"><span className="text-foreground">{a.label}</span> {C.unavailableShort}</span> : <><span className="max-w-24 truncate text-foreground">{a.label}</span><span>{C.unavailableShort}</span></>}
-        </span>
-    );
+    return <QuietItem a={a} testId="usage-bar-unavailable" note={C.unavailableShort} compact={compact} />;
   }
   const reset = resetText(w.resetsAt, now);
   return (
     <span data-bar-account={a.id} className="flex min-w-0 shrink-0 items-center gap-1.5">
-      <span className="max-w-24 truncate text-foreground" title={a.label}>{a.label}</span>
+      <Truncate text={a.label} className="max-w-24 text-foreground" />
       <span className="text-muted-foreground">{w.short}</span>
       <Bar w={w} className="w-9 flex-none" />
       <span className="tabular-nums">{w.reached ? 'limit' : w.percent !== undefined ? `${w.percent}%` : S.notReported}</span>
@@ -209,11 +204,11 @@ function AccountRow({ a, profile, now, onOpenAccounts, onOpenUsage }: { a: Strip
   if (!lead && failed) {
     const words = statusWords(failed.message || C.unavailable(a.label));
     return (
-      <div data-bar-detail={a.id} data-testid="usage-bar-failure" title={failed.message} className="col-span-full grid h-7 grid-cols-subgrid items-center">
+      <div data-bar-detail={a.id} data-testid="usage-bar-failure" className="col-span-full grid h-7 grid-cols-subgrid items-center">
         <span aria-hidden />
         {agent ? <CliMark agent={agent} always surface="panel" bare /> : <span aria-hidden />}
-        <span className="truncate text-foreground">{a.label}</span>
-        <span className="col-span-2 truncate text-muted-foreground">{words}</span>
+        <Truncate text={a.label} className="text-foreground" />
+        <Truncate text={words} full={failed.message && failed.message !== words ? failed.message : undefined} className="col-span-2 text-muted-foreground" />
         <TextLink className="justify-self-end" onClick={onOpenAccounts}>{C.openAccounts}</TextLink>
       </div>
     );
@@ -251,10 +246,10 @@ function OtherWindow({ w, now }: { w: StripWindow; now: number }) {
   const pct = w.reached ? 'limit' : w.percent !== undefined ? `${w.percent}%` : S.notReported;
   const reset = w.resetsAt !== undefined ? `resets ${clockText(w.resetsAt, now).replace(/^Today /, '')}` : '';
   return (
-    <li data-usage-window={w.id} title={w.applies ? `${w.label}. ${w.applies}` : w.label} className="col-span-full grid h-7 grid-cols-subgrid items-center">
+    <li data-usage-window={w.id} className="col-span-full grid h-7 grid-cols-subgrid items-center">
       <span aria-hidden />
       <span aria-hidden />
-      <span className="truncate text-muted-foreground">{w.label}</span>
+      <Truncate text={w.label} full={w.applies ? `${w.label}. ${w.applies}` : undefined} className="text-muted-foreground" />
       <Bar w={w} className="w-full" />
       <span className="text-right tabular-nums">{pct}</span>
       <span className="text-right text-muted-foreground">{reset}</span>

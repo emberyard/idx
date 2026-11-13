@@ -194,7 +194,9 @@ export function PhoneSettings() {
                         <div className="flex min-w-0 flex-col gap-2">
                           <p className="type-stat font-mono tracking-widest" data-testid="phone-pair-code">{pairing.code.slice(0, 4)} {pairing.code.slice(4)}</p>
                           {pairing.url.startsWith('http://') ? <p className="text-xs text-muted-foreground" data-testid="phone-pair-plain"><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{C.pairPlainHttp}</p> : null}
-                          <p className="text-2xs break-all text-muted-foreground" title={pairing.url}>{pairing.url.replace(/^https?:\/\//, '')}</p>
+                          {pairing.url.replace(/^https?:\/\//, '') === pairing.url
+                            ? <p className="text-2xs break-all text-muted-foreground">{pairing.url}</p>
+                            : <Tooltip label={pairing.url}><p className="text-2xs break-all text-muted-foreground" aria-description={pairing.url}>{pairing.url.replace(/^https?:\/\//, '')}</p></Tooltip>}
                           <p className="text-xs text-muted-foreground">{C.pairExpires(minutesLeft)}</p>
                         </div>
                       </div>

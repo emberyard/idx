@@ -1,7 +1,7 @@
 import { SETTINGS_SEARCH } from '#config';
 import { type KeyboardEvent, useRef } from 'react';
 import { cn } from '../lib/cn';
-import { moveActive, optionDomId, SearchField } from '../ui';
+import { moveActive, optionDomId, SearchField, Truncate } from '../ui';
 import { iconNameOf } from './settingsIndex';
 import { navIcon } from './navIcons';
 import { useSettingsSearch } from './searchStore';
@@ -79,10 +79,10 @@ export function SettingsSearchResults() {
             className={cn('flex min-h-10 cursor-default items-center gap-3 rounded-md px-3 py-1.5 type-ui', r.entry.id === activeId && 'bg-overlay-hover')}>
             <Icon aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
             <span className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate" title={r.entry.title}>{r.entry.title}</span>
-              {r.where ? <span className="truncate type-meta text-muted-foreground" title={r.where}>{r.where}</span> : null}
+              <Truncate text={r.entry.title} />
+              {r.where ? <Truncate text={r.where} className="type-meta text-muted-foreground" /> : null}
             </span>
-            {r.value ? <span data-setting-value className="max-w-1/3 shrink-0 truncate type-meta text-muted-foreground" title={r.value}>{r.value}</span> : null}
+            {r.value ? <Truncate data-setting-value text={r.value} className="max-w-1/3 shrink-0 type-meta text-muted-foreground" /> : null}
           </div>
         );
       })}

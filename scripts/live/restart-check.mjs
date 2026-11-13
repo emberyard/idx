@@ -85,7 +85,7 @@ const openChat = async (id) => {
   await M.eval(`(document.querySelector('[data-chat-row="${id}"] button') || document.querySelector('[data-needs-row="${id}"] button')).click()`);
   await sleep(900);
 };
-const glyph = (id) => M.eval(`(() => { const row = document.querySelector('[data-chat-row="${id}"]'); if (!row) return null; const g = row.querySelector('[data-glyph]'); const btn = row.querySelector('button'); const desc = btn?.getAttribute('aria-description') ?? ''; return { glyph: g?.getAttribute('data-glyph') ?? null, title: desc || g?.getAttribute('title') || '', label: g?.getAttribute('aria-label') ?? null }; })()`);
+const glyph = (id) => M.eval(`(() => { const row = document.querySelector('[data-chat-row="${id}"]'); if (!row) return null; const g = row.querySelector('[data-glyph]'); const btn = row.querySelector('button'); const desc = btn?.getAttribute('aria-description') ?? ''; return { glyph: g?.getAttribute('data-glyph') ?? null, title: desc || g?.getAttribute('aria-description') || g?.getAttribute('aria-label') || '', label: g?.getAttribute('aria-label') ?? null }; })()`);
 const windowState = async () => { const w = (await host.call('window.list', {}))[0]; return { projectIds: w.projectIds, activeProjectId: w.activeProjectId, activeSessionByProject: w.layout.activeSessionByProject ?? {} }; };
 
 // ============================== CHAT PHASE ==============================

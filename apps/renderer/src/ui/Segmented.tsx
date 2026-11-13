@@ -1,5 +1,6 @@
 import { type KeyboardEvent, useRef } from 'react';
 import { cn } from '../lib/cn';
+import { Tooltip } from './Tooltip';
 
 /** `disabled`: cannot be picked right now; `hint` then says why (tooltip). */
 export interface SegmentedOption<V extends string> { value: V; label: string; hint?: string; disabled?: boolean;
@@ -42,9 +43,9 @@ export function Segmented<V extends string>({ label, options, value, onValueChan
       className={cn('inline-flex min-w-0 max-w-full flex-nowrap items-center gap-0.5 overflow-x-auto rounded-md border border-border bg-input/40 p-0.5', className)}>
       {options.map((o) => {
         const on = o.value === value;
-        return (
-          <button key={o.value} ref={(el) => { refs.current[o.value] = el; }} type="button" role="radio" aria-checked={on}
-            tabIndex={o.value === tabStop ? 0 : -1} title={o.hint} aria-disabled={o.disabled || undefined} onClick={() => { if (!o.disabled) onValueChange(o.value); }}
+        const button = (
+          <button key={o.hint ? undefined : o.value} ref={(el) => { refs.current[o.value] = el; }} type="button" role="radio" aria-checked={on}
+            tabIndex={o.value === tabStop ? 0 : -1} aria-description={o.hint} aria-disabled={o.disabled || undefined} onClick={() => { if (!o.disabled) onValueChange(o.value); }}
             className={cn('rounded-sm px-2 font-medium whitespace-nowrap transition-quick focus-ring-inset',
               className?.includes('w-full') && 'min-w-0 flex-1',
               size === 'xs' ? 'h-control-xs text-xs' : 'h-control-sm text-sm',
@@ -52,6 +53,7 @@ export function Segmented<V extends string>({ label, options, value, onValueChan
             {o.label}
           </button>
         );
+        return o.hint ? <Tooltip key={o.value} label={o.hint} {...(className?.includes('w-full') ? { className: 'min-w-0 flex-1' } : {})}>{button}</Tooltip> : button;
       })}
     </div>
   );

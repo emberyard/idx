@@ -1,5 +1,7 @@
 import { CLI_MARK, DEFAULT_PROFILE_ID, MODELS, type AgentChoice } from '#config';
+import { useRef } from 'react';
 import { BrandIcon } from './BrandIcon';
+import { useAnchoredTooltip } from './Tooltip';
 import type { Profile, Session } from '../host/rpc';
 import { isUnresolvedModelId, modelLabel } from '../composer/models';
 import { useIdx } from '../store/context';
@@ -73,13 +75,17 @@ export function CliMark({ session, agent: given, className, always = false, size
   const defaultId = usePrefs((s) => s.defaultProfileId);
   const colourOn = usePrefs((s) => s.cliMarkColour !== false);
   const agent = given ?? (session ? agentOfSession(session, profiles) : null);
-  if (!agent || (!always && agent === defaultAgent(profiles, defaultId))) return null;
-  const label = session ? cliMarkLabel(agent, session, profiles, models) : CLI_MARK.copy.label(CLI_MARK.products[agent]);
+  const shown = agent !== null && (always || agent !== defaultAgent(profiles, defaultId));
+  const label = shown && agent ? (session ? cliMarkLabel(agent, session, profiles, models) : CLI_MARK.copy.label(CLI_MARK.products[agent])) : undefined;
   const coloured = colourOn && (surface === 'sidebar' || surface === 'panel');
+  const anchor = useRef<HTMLSpanElement>(null);
+  const tip = useAnchoredTooltip(label, anchor);
+  if (!shown || !agent || !label) return null;
   return (
-    <span data-cli-mark={agent} data-cli-tone={coloured ? 'colour' : 'mono'} role="img" aria-label={label} title={label}
+    <span ref={anchor} data-cli-mark={agent} data-cli-tone={coloured ? 'colour' : 'mono'} role="img" aria-label={label} {...tip.handlers} {...(tip.describedBy ? { 'aria-describedby': tip.describedBy } : {})}
       className={cn('inline-flex size-4 shrink-0 select-none items-center justify-center font-medium tracking-normal', words && 'w-auto gap-1', bare ? 'text-muted-foreground' : cn(SIZE[size], !coloured && MONO[surface]), className)}>
       {(() => { const icon = <BrandIcon id={agent} size="icon" tone={coloured ? 'auto' : 'mono'} />; return words ? <>{icon}{CLI_MARK.products[agent]}</> : icon; })()}
+      {tip.node}
     </span>
   );
 }

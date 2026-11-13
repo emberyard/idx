@@ -1,0 +1,6 @@
+{
+  "headline": "Hover text in Settings, usage and the shared kit uses the kit tooltip.",
+  "behind": [
+    "A cut-off name still shows its full text when you point at it. The bubble is the same one used everywhere else, not the browser's own."
+  ]
+}

@@ -6,7 +6,7 @@ import { LAB_EXTRAS } from './labExtras';
 import { useActions, useIdx } from '../store/context';
 import type { SettingsSection } from '../store/store';
 import { setLab, useLabsStore } from '../store/labs';
-import { Check, EmptyState, Switch, TextLink } from '../ui';
+import { Check, EmptyState, Switch, TextLink, Truncate } from '../ui';
 import { Section, Sections, SettingRow } from './row';
 
 /**
@@ -114,7 +114,7 @@ function LimitedChoice({ row }: { row: LabRow }) {
         {projects.map((p) => (
           <li key={p.id} className="flex min-w-0 items-center gap-1 text-sm">
             <Check checked={chosen.has(p.id)} aria-label={p.name} onChange={(e) => toggle(p.id, e.target.checked)} />
-            <span className="min-w-0 truncate" title={p.name}>{p.name}</span>
+            <Truncate text={p.name} />
           </li>
         ))}
       </ul>

@@ -53,7 +53,7 @@ const AUDIT = `(() => {
   for (const li of root.querySelectorAll('[data-sync-finding]')) {
     const r = li.getBoundingClientRect();
     if (r.right > rr.right + 1 || r.left < rr.left - 1) out.push({ id: li.dataset.syncFinding, why: 'line outside the card' });
-    for (const t of li.querySelectorAll('span')) if (t.scrollWidth > t.clientWidth + 1 && !t.getAttribute('title')) out.push({ id: li.dataset.syncFinding, why: 'ellipsis without hover text' });
+    for (const t of li.querySelectorAll('span')) if (t.scrollWidth > t.clientWidth + 1 && !t.getAttribute('title') && t.getAttribute('data-kit') !== 'truncate') out.push({ id: li.dataset.syncFinding, why: 'ellipsis without hover text' });
     const b = li.querySelector('button'); const text = li.querySelector('div');
     if (b && text && text.getBoundingClientRect().right > b.getBoundingClientRect().left + 1) out.push({ id: li.dataset.syncFinding, why: 'text runs under the button' });
   }

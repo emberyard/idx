@@ -81,7 +81,7 @@ try {
   const card = await M.eval(`document.querySelector('[data-testid=terminal-draft]').innerText`);
   check('the card is titled "New chat in terminal" and says in one line that Gemini is chat view only', /New chat in terminal/.test(card) && /Gemini is chat view only/.test(card), card);
   await M.eval(`document.querySelector('[data-picker=profile]').click()`);
-  const rows = await until('cli menu rows', () => M.eval(`(() => { const rows = [...document.querySelectorAll('[role=menu] [role^=menuitem]')].map((e) => { const desc = e.getAttribute('aria-describedby'); const extra = desc ? (document.getElementById(desc)?.textContent || '') : (e.getAttribute('title') || ''); return { t: ((e.textContent || '') + ' ' + extra).replace(/\\s+/g, ' ').trim(), dis: e.getAttribute('aria-disabled') }; }); return rows.some((r) => r.t.startsWith('Gemini')) ? rows : null; })()`), 8000);
+  const rows = await until('cli menu rows', () => M.eval(`(() => { const rows = [...document.querySelectorAll('[role=menu] [role^=menuitem]')].map((e) => { const fromDesc = (e.getAttribute('aria-describedby') || '').split(/\\s+/).filter(Boolean).map((id) => document.getElementById(id)?.textContent || '').join(' ').trim(); const extra = fromDesc || e.getAttribute('aria-description') || e.getAttribute('aria-label') || e.getAttribute('title') || ''; return { t: ((e.textContent || '') + ' ' + extra).replace(/\\s+/g, ' ').trim(), dis: e.getAttribute('aria-disabled') }; }); return rows.some((r) => r.t.startsWith('Gemini')) ? rows : null; })()`), 8000);
   const row = (n) => rows.find((r) => r.t.startsWith(n));
   const gem = row('Gemini');
   const chatViewOnly = gem?.dis === 'true' && /Chat view only/.test(gem.t) && /names its own session/.test(gem.t);

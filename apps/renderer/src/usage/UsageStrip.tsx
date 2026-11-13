@@ -1,7 +1,7 @@
 import { ACCOUNTS, USAGE_BAR, USAGE_STRIP } from '#config';
 import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
 import { BrandIcon } from '../ui/BrandIcon';
-import { Tooltip } from '../ui';
+import { Tooltip, Truncate } from '../ui';
 import { Gauge } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { asOfText, resetText, usageIsStale, useAccountMeta, whenText } from '../accounts/meta';
@@ -43,7 +43,7 @@ function Line({ a, now, bar, icon }: { a: StripAccount; now: number; bar: boolea
   return (
     <span data-strip-account={a.id} className="flex min-w-0 items-center gap-1.5">
       {icon ? <BrandIcon id={icon} size="icon-sm" /> : null}
-      <span className="min-w-0 max-w-[40%] shrink truncate text-sidebar-foreground/90" title={a.label}>{a.label}</span>
+      <Truncate text={a.label} className="max-w-[40%] shrink text-sidebar-foreground/90" />
       <span className="shrink-0 text-sidebar-subtle-foreground">{w.short}</span>
       {bar ? <Bar w={w} /> : null}
       <span className="shrink-0 tabular-nums">{w.reached ? 'limit' : w.percent !== undefined ? `${w.percent}%` : C.notReported}</span>

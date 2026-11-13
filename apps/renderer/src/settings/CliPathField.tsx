@@ -4,7 +4,7 @@ import { createContext, useContext, useState } from 'react';
 import type { HostClient } from '../host/rpc';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
-import { Fold, Input, toast } from '../ui';
+import { Fold, Input, toast, Truncate } from '../ui';
 import { SettingRow, useHomeValue, useHostSettings } from './row';
 
 /** The part of every CLI check the path line needs. */
@@ -123,14 +123,14 @@ export function CliPathLine<C extends CheckLike>({ cli }: { cli: CliPathHandle<C
       below={shown ? (
         <Details id={`cli-path-${spec.id}`}>
           <p role="status" data-testid={spec.statusTestId} data-found={found === undefined ? undefined : String(found)}
-            title={status} className="w-full break-all text-left type-meta text-muted-foreground">{status}</p>
+            className="w-full break-all text-left type-meta text-muted-foreground">{status}</p>
         </Details>
       ) : (
         // A CLI that is not found says so in one quiet line; the full status (with the path and where it came from) is behind Details.
-        <p role="status" data-testid={spec.statusTestId} data-found={found === undefined ? undefined : String(found)} title={status}
-          className="w-full truncate text-left type-meta text-muted-foreground">
+        <Truncate role="status" data-testid={spec.statusTestId} data-found={found === undefined ? undefined : String(found)} text={status}
+          className="w-full text-left type-meta text-muted-foreground">
           {warnLine && status !== CLI_PATH.missingHere ? <TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" /> : null}{status}
-        </p>
+        </Truncate>
       )}>
       {quiet ? null : (
         <Input size="sm" aria-label={label} placeholder="Automatic" spellCheck={false} maxLength={spec.maxLength} className="w-100"

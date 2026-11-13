@@ -8,7 +8,7 @@ import { useAsync } from '../lib/useAsync';
 import { cn } from '../lib/cn';
 import { useReadingWidth } from '../lib/readingWidth';
 import { useClient, useIdx } from '../store/context';
-import { Button, IconButton, toast, Card as KitCard } from '../ui';
+import { Button, IconButton, toast, Truncate, Card as KitCard } from '../ui';
 import { Section, SettingRow } from './row';
 import { DotSwitchRow } from './trustRows';
 
@@ -186,7 +186,7 @@ export function FilesChanged() {
           <SettingRow key={e.id} label={labelOf(e)} attrs={{ 'data-file-change': e.id, 'data-setting-item': e.id }}
             legacyHelp={(
               <div className="flex min-w-0 flex-col gap-0.5">
-                <code className="truncate type-code" title={e.file}>{e.file}</code>
+                <Truncate text={e.file} className="type-code" />
                 <span>{e.source === 'earlier' ? (e.kind === 'old-backup' ? C.oldBackup : C.earlier) : `${when(e.at)} · ${isImport(e) ? C.importLine : e.choice === 'always' ? C.always : C.once}`}</span>
               </div>
             )}>

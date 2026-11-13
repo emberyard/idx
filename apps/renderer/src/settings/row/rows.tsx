@@ -2,7 +2,7 @@ import { ChevronDown, Ellipsis, Info, RotateCcw, X } from 'lucide-react';
 import { createContext, type ReactNode, useContext, useEffect, useId, useRef, useState } from 'react';
 import { SETTING_HOMES, SETTINGS_NAV, SIMPLER, type SettingsEntryId } from '#config';
 import { cn } from '../../lib/cn';
-import { Button, Dialog, DialogFooter, DropdownMenu, FoldToggle, IconButton, InlineCode, Input, Kbd, Segmented, Switch, TextLink, Tooltip, type MenuEntry, Card as KitCard } from '../../ui';
+import { Button, Dialog, DialogFooter, DropdownMenu, FoldToggle, IconButton, InlineCode, Input, Kbd, Segmented, Switch, TextLink, Tooltip, useAnchoredTooltip, type MenuEntry, Card as KitCard } from '../../ui';
 import { StackContext } from './context';
 import { useFoldWanted } from '../reveal';
 import { type Encoding, type HomeValue, useHomeValue } from './homeValue';
@@ -37,7 +37,14 @@ export function ResetSlot({ changed, label, onReset }: { changed: boolean; label
 
 /** A 6 px ink dot after the label: this value is not the default. Ink, never a hue. */
 function ChangedDot({ def }: { def: string }) {
-  return <span data-changed-dot role="img" aria-label={C.changed(def)} title={C.changed(def)} className="ml-1.5 inline-block size-1.5 shrink-0 translate-y-[-1px] rounded-full bg-foreground/70 align-middle opacity-0 transition-quick group-hover/row:opacity-100 group-focus-within/row:opacity-100" />;
+  const anchor = useRef<HTMLSpanElement>(null);
+  const label = C.changed(def);
+  const tip = useAnchoredTooltip(label, anchor);
+  return (
+    <span ref={anchor} data-changed-dot role="img" aria-label={label} className="ml-1.5 inline-block size-1.5 shrink-0 translate-y-[-1px] rounded-full bg-foreground/70 align-middle opacity-0 transition-quick group-hover/row:opacity-100 group-focus-within/row:opacity-100" {...tip.handlers} {...(tip.describedBy ? { 'aria-describedby': tip.describedBy } : {})}>
+      {tip.node}
+    </span>
+  );
 }
 
 export interface SettingRowProps {

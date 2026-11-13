@@ -248,7 +248,7 @@ describe('changes-scope', () => {
     state.messages.s1 = [];
     view(client, state);
     await waitFor(() => expect(screen.getByRole('radio', { name: C.scope.commit })).toHaveAttribute('aria-disabled', 'true'));
-    expect(screen.getByRole('radio', { name: C.scope.commit })).toHaveAttribute('title', C.scopeDisabled.notGit);
+    expect(screen.getByRole('radio', { name: C.scope.commit })).toHaveAttribute('aria-description', C.scopeDisabled.notGit);
   });
   it('the turn picker names the turn and asks for it', async () => {
     const state = reviewState();
@@ -396,7 +396,7 @@ describe('layout', () => {
     await ready();
     ro.resizeAll(900);
     await waitFor(() => expect(screen.getByRole('radio', { name: C.split })).toHaveAttribute('aria-disabled', 'true'));
-    expect(screen.getByRole('radio', { name: C.split })).toHaveAttribute('title', C.tooNarrow);
+    expect(screen.getByRole('radio', { name: C.split })).toHaveAttribute('aria-description', C.tooNarrow);
     expect(screen.getByTestId('changes-view')).toHaveAttribute('data-mode', 'unified');
     ro.resizeAll(1200);
     await waitFor(() => expect(screen.getByTestId('changes-view')).toHaveAttribute('data-layout', 'column'));

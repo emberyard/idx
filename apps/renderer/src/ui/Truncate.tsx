@@ -1,5 +1,6 @@
 import { memo, type ReactNode, type RefObject, useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
+import { useAnchoredTooltip } from './Tooltip';
 
 const overflows = (el: HTMLElement): boolean => el.scrollWidth > el.clientWidth + 1;
 
@@ -49,15 +50,16 @@ export function useOverflowing(refs: readonly RefObject<HTMLElement | null>[], d
   return over;
 }
 
-type TruncateProps = { text: string; /** ticket 180: more text than is shown (a chat's uncut title); always the hover title when it differs from `text`. */ full?: string | undefined; /** Two lines wrap; the full title is the tooltip only while the second line still cuts it. */ lines?: 1 | 2; children?: ReactNode; className?: string } & { [k: `data-${string}`]: string | boolean | undefined };
+type TruncateProps = { text: string; /** ticket 180: more text than is shown (a chat's uncut title); always the hover text when it differs from `text`. */ full?: string | undefined; /** Two lines wrap; the full title is the tooltip only while the second line still cuts it. */ lines?: 1 | 2; children?: ReactNode; className?: string; id?: string; role?: string } & { [k: `data-${string}`]: string | boolean | undefined };
 
 /**
- * One line that ends in "…" when it does not fit, with the full text as its hover title only while it is
- * actually cut off (a title on text you can already read is noise). Memoised: a parent re-render with the
- * same text does not re-render (or re-measure) it.
+ * One line that ends in "…" when it does not fit, with the full text in a kit tooltip only while it is
+ * actually cut off (a tooltip on text you can already read is noise). A `full` string that differs from
+ * `text` is the tooltip whenever the pointer is over it. Memoised: a parent re-render with the same text
+ * does not re-render (or re-measure) it.
  */
 export const TRUNCATE_VARIANTS = ['one-line', 'multi-line'] as const;
-export const Truncate = memo(function Truncate({ text, full, lines = 1, children, className, ...data }: TruncateProps) {
+export const Truncate = memo(function Truncate({ text, full, lines = 1, children, className, id, role, ...data }: TruncateProps) {
   const ref = useRef<HTMLSpanElement>(null);
   const over1 = useOverflowing(lines === 1 ? [ref] : [], [text, className, lines]);
   const [over2, setOver2] = useState(false);
@@ -65,14 +67,20 @@ export const Truncate = memo(function Truncate({ text, full, lines = 1, children
     if (lines === 1) return;
     const el = ref.current;
     if (!el) return;
-    // Line clamp reports the unwrapped width as scrollWidth, so a title is owed whenever either axis is cut.
+    // Line clamp reports the unwrapped width as scrollWidth, so a tooltip is owed whenever either axis is cut.
     const check = () => setOver2(el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1);
     check();
     return watchResize(el, check);
   }, [text, className, lines]);
   const over = lines > 1 ? over2 : over1;
-  const title = full && full !== text ? full : over ? text : undefined;
-  return <span ref={ref} data-kit="truncate" data-variant={lines > 1 ? 'multi-line' : 'one-line'} {...data} title={title} className={cn('min-w-0', lines > 1 ? 'line-clamp-2 text-ellipsis whitespace-normal break-words' : 'truncate', className)}>{children ?? text}</span>;
+  const tipText = full && full !== text ? full : over ? text : undefined;
+  const tip = useAnchoredTooltip(tipText, ref);
+  return (
+    <span ref={ref} id={id} role={role} data-kit="truncate" data-variant={lines > 1 ? 'multi-line' : 'one-line'} {...data} {...tip.handlers} {...(tip.describedBy ? { 'aria-describedby': tip.describedBy } : {})} className={cn('min-w-0', lines > 1 ? 'line-clamp-2 text-ellipsis whitespace-normal break-words' : 'truncate', className)}>
+      {children ?? text}
+      {tip.node}
+    </span>
+  );
 });
 
 /** Splits a path into its folder part (with the trailing slash) and its last segment. */
@@ -86,14 +94,17 @@ export function splitPath(path: string): { dir: string; base: string } {
  * and ellipsizes first; the name only ellipsizes once the folders are gone. Full path on hover while cut off.
  */
 export const TruncatePath = memo(function TruncatePath({ path, className }: { path: string; className?: string }) {
+  const anchor = useRef<HTMLSpanElement>(null);
   const dirRef = useRef<HTMLSpanElement>(null);
   const baseRef = useRef<HTMLSpanElement>(null);
   const over = useOverflowing([dirRef, baseRef], [path, className]);
   const { dir, base } = splitPath(path);
+  const tip = useAnchoredTooltip(over ? path : undefined, anchor);
   return (
-    <span title={over ? path : undefined} data-path className={cn('flex min-w-0', className)}>
+    <span ref={anchor} data-path className={cn('flex min-w-0', className)} {...tip.handlers} {...(tip.describedBy ? { 'aria-describedby': tip.describedBy } : {})}>
       {dir ? <span ref={dirRef} className="min-w-0 shrink truncate">{dir}</span> : null}
       <span ref={baseRef} className="min-w-0 max-w-full shrink-0 truncate">{base}</span>
+      {tip.node}
     </span>
   );
 });

@@ -5,7 +5,7 @@ import { preload } from '../host/preload';
 import { formatAge } from '../lib/format';
 import { useActions, useClient } from '../store/context';
 import { useLab } from '../store/labs';
-import { Button } from '../ui';
+import { Button, Tooltip, Truncate } from '../ui';
 import { Card } from './parts';
 
 const C = SYNC_CHECK.copy;
@@ -67,13 +67,13 @@ function Result({ r, onOpen }: { r: SyncCheckResult; onOpen: (f: SyncFinding) =>
         if (list.length === 0) return null;
         return (
           <section key={rule} className="flex min-w-0 flex-col gap-1" data-sync-rule={rule} aria-label={C.rules[rule].title}>
-            <h4 className="card-title" title={C.rules[rule].hint}>{C.rules[rule].title} <span className="font-normal text-muted-foreground">({list.length})</span></h4>
+            <Tooltip label={C.rules[rule].hint} className="min-w-0"><h4 className="card-title" aria-description={C.rules[rule].hint}>{C.rules[rule].title} <span className="font-normal text-muted-foreground">({list.length})</span></h4></Tooltip>
             <ul className="flex min-w-0 flex-col divide-y divide-border">
               {list.map((f) => (
                 <li key={f.id} className="flex min-w-0 items-center justify-between gap-3 py-1.5" data-sync-finding={f.id}>
                   <div className="flex min-w-0 flex-col">
-                    <span className="min-w-0 truncate text-sm" title={f.title}>{f.title}</span>
-                    <span className="min-w-0 truncate text-xs text-muted-foreground" title={`${f.projectName} · ${f.detail}`}>{f.projectName} · {f.detail}</span>
+                    <Truncate text={f.title} className="text-sm" />
+                    <Truncate text={`${f.projectName} · ${f.detail}`} className="text-xs text-muted-foreground" />
                   </div>
                   {f.open ? <Button size="sm" variant="ghost" className="shrink-0" data-sync-open={f.open.kind} onClick={() => onOpen(f)}>{f.open.label}</Button> : null}
                 </li>
