@@ -106,22 +106,31 @@ const ROW_AUDIT = `(() => {
       if (cells[i].scrollHeight > cells[i].clientHeight + 1 && cells[i].dataset.projectAbout !== undefined) out.push({ id, why: 'about cell clipped vertically' });
     }
     const about = row.querySelector('[data-project-about]');
-    if (about) for (const t of about.children) if (t.scrollWidth > t.clientWidth + 1 && !(t.getAttribute('title') || about.getAttribute('title'))) out.push({ id, why: 'ellipsis without hover text' });
+    if (about) for (const t of about.children) if (t.scrollWidth > t.clientWidth + 1 && !(t.getAttribute('title') || about.getAttribute('title') || t.getAttribute('aria-label') || about.getAttribute('aria-label'))) out.push({ id, why: 'ellipsis without hover text' });
   }
   const d = document.documentElement; if (d.scrollWidth > d.clientWidth + 1) out.push({ why: 'page scrolls sideways' });
   return out;
 })()`;
-const ROWS = `(() => Object.fromEntries([...document.querySelectorAll('[data-projects-row]')].map((row) => [row.querySelector('[data-projects-open]')?.innerText.trim().split('\\n')[0], {
-  id: row.dataset.projectsRow,
-  about: row.querySelector('[data-project-about]')?.innerText.replace(/\\s+/g, ' ').trim() ?? null,
-  aboutHover: row.querySelector('[data-project-about]')?.getAttribute('title') ?? null,
-  aboutShown: !!row.querySelector('[data-project-about]') && row.querySelector('[data-project-about]').getBoundingClientRect().width > 0,
-  state: row.querySelector('[data-project-state]')?.getAttribute('data-project-state') ?? null,
-  stateText: row.querySelector('[data-project-state]')?.innerText.replace(/\\s+/g, ' ').trim() ?? '',
-  unsaved: !!row.querySelector('[data-project-unsaved]'),
-  suggest: !!row.querySelector('[data-project-suggest-archive]'),
-  cut: [...(row.querySelector('[data-project-about]')?.children ?? [])].some((t) => t.scrollWidth > t.clientWidth + 1),
-}])))()`;
+const ROWS = `(async () => {
+  const tip = async (el) => { if (!el) return ''; el.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, relatedTarget: document.body })); await new Promise((r) => setTimeout(r, 700)); const text = document.querySelector('[role=tooltip]')?.textContent ?? ''; el.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, relatedTarget: document.body })); await new Promise((r) => setTimeout(r, 40)); return text; };
+  const out = {};
+  for (const row of document.querySelectorAll('[data-projects-row]')) {
+    const about = row.querySelector('[data-project-about]');
+    const name = row.querySelector('[data-projects-open]')?.innerText.trim().split('\\n')[0];
+    out[name] = {
+      id: row.dataset.projectsRow,
+      about: about?.innerText.replace(/\\s+/g, ' ').trim() ?? null,
+      aboutHover: await tip(about),
+      aboutShown: !!about && about.getBoundingClientRect().width > 0,
+      state: row.querySelector('[data-project-state]')?.getAttribute('data-project-state') ?? null,
+      stateText: row.querySelector('[data-project-state]')?.innerText.replace(/\\s+/g, ' ').trim() ?? '',
+      unsaved: !!row.querySelector('[data-project-unsaved]'),
+      suggest: !!row.querySelector('[data-project-suggest-archive]'),
+      cut: [...(about?.children ?? [])].some((t) => t.scrollWidth > t.clientWidth + 1),
+    };
+  }
+  return out;
+})()`;
 
 const snapBefore = [];
 try {

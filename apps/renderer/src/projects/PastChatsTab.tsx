@@ -19,7 +19,7 @@ type Item = { kind: 'hit'; hit: RecallHit } | { kind: 'more' };
 /** A CLI mark: the shared one where it has one; Codex (no driver here) gets the same box with its own two letters. */
 function PastCliMark({ cli }: { cli: RecallCliId }) {
   if (cli === 'codex') {
-    return <span data-cli-mark="codex" role="img" aria-label={RECALL_CLI_NAMES.codex} title={RECALL_CLI_NAMES.codex} className="inline-flex h-badge shrink-0 select-none items-center rounded-sm border border-border px-1 text-xs font-medium text-muted-foreground">{P.codexMark}</span>;
+    return <Tooltip label={RECALL_CLI_NAMES.codex}><span data-cli-mark="codex" role="img" aria-label={RECALL_CLI_NAMES.codex} className="inline-flex h-badge shrink-0 select-none items-center rounded-sm border border-border px-1 text-xs font-medium text-muted-foreground">{P.codexMark}</span></Tooltip>;
   }
   return <CliMark agent={cli} always size="sm" surface="panel" />;
 }

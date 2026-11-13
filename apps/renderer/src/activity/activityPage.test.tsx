@@ -85,13 +85,15 @@ describe('Activity page: limits (ticket 1165)', () => {
     expect(screen.queryByTestId('activity-no-limit')).toBeNull();
   });
   it('a reached card says Limit reached with the time left, names the chats it paused, and the 91% card says Near limit', async () => {
-    renderWithIdx(<ActivityPage />, { client: host(), state });
+    const { user } = renderWithIdx(<ActivityPage />, { client: host(), state });
     const work = await waitFor(() => { const c = cards().find((x) => x.dataset.account === 'work'); if (!c) throw new Error('no card'); return c; });
     expect(within(work).getAllByTestId('activity-limit-reached')[0]).toHaveTextContent(/Limit reached · resets in 1h 0\dm/);
     expect(within(work).getByRole('button', { name: 'Write the release note' })).toBeInTheDocument();
     // IDX-1183: no CLI reports paused chats; the card says "likely" and says why on hover.
     expect(within(work).getByTestId('activity-limit-paused')).toHaveAttribute('data-inferred');
-    expect(within(work).getByTestId('activity-limit-paused')).toHaveAttribute('title', expect.stringContaining('Inferred by IDX'));
+    await user.hover(within(work).getByTestId('activity-limit-paused'));
+    // Day bars keep their own role="tooltip" in the DOM (hidden until CSS hover). Name the kit one.
+    expect(await screen.findByRole('tooltip', { name: /Inferred by IDX/ })).toBeInTheDocument();
     const max = cards().find((x) => x.dataset.account === 'max')!;
     expect(max).toHaveTextContent('Near limit');
     expect(within(max).getAllByTestId('activity-limit-percent')[0]).toHaveTextContent('91%');
@@ -296,11 +298,12 @@ describe('IDX-1183: Activity when no cost is reported', () => {
     expect(within(daily).queryByText('—')).toBeNull();
   });
   it('a table cell with no cost is a quiet dash that still says "Not reported" to a screen reader and on hover', async () => {
-    renderWithIdx(<ActivityPage />, { client: noCost(), state });
+    const { user } = renderWithIdx(<ActivityPage />, { client: noCost(), state });
     const table = await screen.findByTestId('activity-by-cli-table');
     const cell = within(table).getAllByText('Not reported')[0]!;
-    expect(cell.closest('[title="Not reported"]')).not.toBeNull();
     expect(cell.className).toContain('sr-only');
+    await user.hover(cell);
+    expect(await screen.findByRole('tooltip', { name: 'Not reported' })).toBeInTheDocument();
   });
   it('a failed limit read is not prefixed twice ("Could not read: Could not check")', async () => {
     expect(USAGE_ACTIVITY.page.copy.limits.failed('Could not check. The last figures stay as they were.')).toBe('Could not check. The last figures stay as they were.');

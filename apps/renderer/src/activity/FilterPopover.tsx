@@ -3,7 +3,7 @@ import type { ActivityResult } from '@idx/protocol/observability';
 import { useRef, useState } from 'react';
 import { Popover } from '../chat/ChatStatus';
 import type { Profile } from '../host/rpc';
-import { Button, Check, Chip, Field, Input, Select } from '../ui';
+import { Button, Check, Chip, Field, Input, Select, Tooltip } from '../ui';
 import { cliLabel, hasFilters, type ActivityFilters } from '../usage/activityModel';
 import { ListFilter } from 'lucide-react';
 
@@ -64,7 +64,7 @@ export function FilterButton({ filters, set, options, profiles, onClear }: { fil
           </div>
           <div className="flex flex-col gap-1.5 type-ui">
             {([['errorsOnly', C.errorsOnly, C.errorsOnlyTip], ['bypassOnly', C.bypassOnly, C.bypassOnlyTip], ['longTurns', C.longTurns, C.longTurnsTip(USAGE_ACTIVITY.longTurnMinutes)]] as const).map(([k, label, tip]) => (
-              <label key={k} className="flex items-center gap-2" title={tip}><Check checked={filters[k]} onChange={(e) => set({ [k]: e.target.checked })} aria-label={label} />{label}</label>
+              <Tooltip key={k} label={tip}><label className="flex items-center gap-2"><Check checked={filters[k]} onChange={(e) => set({ [k]: e.target.checked })} aria-label={label} />{label}</label></Tooltip>
             ))}
           </div>
           {on ? <div><Button size="sm" variant="ghost" onClick={onClear}>{C.clear}</Button></div> : null}

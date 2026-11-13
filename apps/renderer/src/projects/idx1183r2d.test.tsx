@@ -1,4 +1,5 @@
 import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProject, makeSession } from '../test/fixtures';
@@ -17,8 +18,11 @@ describe('IDX-1183 round 2: Projects', () => {
     expect(actions.className).not.toContain('absolute');
     expect(actions.className).toContain('w-28');
     expect(row.className).not.toContain('pr-12');
-    const path = row.querySelector('[title="/Users/r/projects/checkout-app-with-a-long-folder-name"]') as HTMLElement;
+    // The folder name is the tail's own text. An ancestor span also contains it, and hovering that ancestor does not open the tooltip.
+    const path = [...row.querySelectorAll('span')].find((s) => [...s.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && (n.textContent ?? '').includes('checkout-app-with-a-long-folder-name'))) as HTMLElement;
     expect(path.textContent).toContain('checkout-app-with-a-long-folder-name');
+    await userEvent.hover(path);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('/Users/r/projects/checkout-app-with-a-long-folder-name');
   });
 
   it('R2-61: with no project there is no search box and no sort, and the empty message stands alone', async () => {

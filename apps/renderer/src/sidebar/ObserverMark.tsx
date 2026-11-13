@@ -2,6 +2,7 @@ import { OBSERVER } from '#config';
 import { TriangleAlert } from 'lucide-react';
 import { formatAge } from '../lib/format';
 import { useTopFinding } from '../store/observerStore';
+import { Tooltip } from '../ui';
 
 /** ticket 514: the quiet mark on a chat row: the cause word and how long ("Stuck 12m"), plain ink text with a triangle-alert, no fill (ticket 1172: a stuck job needs no action from you, so it is not amber). The sentence is the tooltip. */
 export function ObserverMark({ sessionId, now }: { sessionId: string; now: number }) {
@@ -11,8 +12,10 @@ export function ObserverMark({ sessionId, now }: { sessionId: string; now: numbe
   const age = formatAge(Math.max(0, Math.max(now, f.since) - f.from));
   const word = OBSERVER.rules[f.rule].word;
   return (
-    <span data-observer-mark={f.rule} title={f.text} role="img" aria-label={OBSERVER.copy.markAria(word, age)} className="inline-flex min-w-0 shrink-0 items-center whitespace-nowrap text-xs font-medium text-muted-foreground">
-      <TriangleAlert aria-hidden className="mr-0.5 size-icon-status" />{word} <span className="ml-0.5 tabular-nums">{age}</span>
-    </span>
+    <Tooltip label={f.text}>
+      <span data-observer-mark={f.rule} role="img" aria-label={OBSERVER.copy.markAria(word, age)} className="inline-flex min-w-0 shrink-0 items-center whitespace-nowrap text-xs font-medium text-muted-foreground">
+        <TriangleAlert aria-hidden className="mr-0.5 size-icon-status" />{word} <span className="ml-0.5 tabular-nums">{age}</span>
+      </span>
+    </Tooltip>
   );
 }

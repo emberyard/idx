@@ -1,4 +1,5 @@
 import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { PROJECT_CARDS } from '@idx/protocol/config-project-cards';
 import { describe, expect, it } from 'vitest';
 import type { ProjectCard } from '../host/rpc';
@@ -74,7 +75,8 @@ describe('Projects page cards (IDX-706)', () => {
     expect(within(row('p2')).getByRole('button', { name: 'Suggest archive: old-site' })).toBeInTheDocument();
     expect(within(row('p3')).queryByRole('button', { name: /Suggest archive/ })).toBeNull();
     expect(row('p3').querySelector('[data-project-unsaved]')).toHaveTextContent('Unsaved work');
-    expect(row('p3').querySelector('[data-project-unsaved]')).toHaveAttribute('title', '4 changed files not committed');
+    await userEvent.hover(row('p3').querySelector('[data-project-unsaved]')!);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('4 changed files not committed');
     expect(row('p3')).not.toHaveTextContent(PROJECT_CARDS.copy.noDescription); // IDX-1183 r2: no filler line
     expect(row('p4')).toHaveTextContent(PROJECT_CARDS.copy.reading);
     expect(row('p4').querySelector('[data-project-state]')).toBeNull(); // no state claim before the folder was read

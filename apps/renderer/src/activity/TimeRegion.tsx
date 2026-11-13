@@ -7,7 +7,7 @@ import { productName } from '../lib/productName';
 import { useAsync } from '../lib/useAsync';
 import { useIdx, useClient } from '../store/context';
 import { useLab } from '../store/labs';
-import { AsyncBoundary, Fold, SkeletonList } from '../ui';
+import { AsyncBoundary, Fold, SkeletonList, Tooltip, Truncate } from '../ui';
 import { HowIUse } from './HowIUse';
 import { HistoryCards } from './DiagnosticsHistory';
 import { Card, DataTable, Region, sortBy, type Column, type TableSort } from './parts';
@@ -72,7 +72,7 @@ function Body({ s, days, from, to, timelineOn }: { s: TimeSummary; days: number;
             <Tile id="agent" label={C.tiles.agent} ms={t.agent} hint={t.agent > 0 && t.agentWall !== t.agent ? C.tileHint.agentWall(dur(t.agentWall)) : C.tileHint.agent} />
             <Tile id="wait" label={C.tiles.wait} ms={t.wait} hint={C.waits(t.waits, t.medianWaitMs === null ? null : dur(t.medianWaitMs))} />
           </dl>
-          {t.notMeasured >= UNITS.minuteMs ? <p className="text-xs text-muted-foreground" data-time-tile="notMeasured" data-ms={Math.round(t.notMeasured)} title={gapLine || C.tileHint.notMeasured}>{C.tiles.notMeasured} {dur(t.notMeasured)}{gapLine ? ` · ${gapLine}` : ''}</p> : null}
+          {t.notMeasured >= UNITS.minuteMs ? <Tooltip label={gapLine || C.tileHint.notMeasured}><p className="text-xs text-muted-foreground" data-time-tile="notMeasured" data-ms={Math.round(t.notMeasured)}>{C.tiles.notMeasured} {dur(t.notMeasured)}{gapLine ? ` · ${gapLine}` : ''}</p></Tooltip> : null}
           {t.agentOutput > 0 || t.restartClosed > 0 ? (
             <p className="text-xs text-muted-foreground">{[t.agentOutput > 0 ? C.outputBasis(dur(t.agentOutput)) : null, t.restartClosed > 0 ? C.restartClosed(t.restartClosed) : null].filter(Boolean).join(' · ')}</p>
           ) : null}
@@ -94,9 +94,13 @@ function Body({ s, days, from, to, timelineOn }: { s: TimeSummary; days: number;
 
 function Tile({ id, label, ms, hint }: { id: string; label: string; ms: number; hint: string }) {
   return (
-    <div className="flex min-w-0 flex-col gap-0.5" data-time-tile={id} data-ms={Math.round(ms)} title={hint}>
-      <dt className="type-meta text-muted-foreground">{label}</dt>
-      <dd className="type-stat tabular-nums">{dur(ms)}</dd>
+    <div className="flex min-w-0 flex-col gap-0.5" data-time-tile={id} data-ms={Math.round(ms)}>
+      <Tooltip label={hint} className="min-w-0">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <dt className="type-meta text-muted-foreground">{label}</dt>
+          <dd className="type-stat tabular-nums">{dur(ms)}</dd>
+        </div>
+      </Tooltip>
     </div>
   );
 }
@@ -137,15 +141,23 @@ function DayLanes({ d, label }: { d: TimeDay; label: boolean }) {
   const day = new Date(d.start).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric' });
   return (
     <div className="flex items-center gap-2" data-time-day={d.day}>
-      {label ? <span className="w-16 shrink-0 whitespace-nowrap type-meta text-muted-foreground tabular-nums" title={d.day}>{day}</span> : null}
-      <div role="img" aria-label={summary} title={summary} className="relative min-w-0 flex-1 overflow-hidden rounded-md border border-border bg-well px-0 py-1">
-        {d.lanes.gaps.map((g) => <span key={`g${g.s}`} data-time-gap={g.cause} title={`${C.gapCause[g.cause]} · ${dur(g.e - g.s)}`} className="absolute inset-y-0 bg-foreground/10" style={pos(g.s, g.e)} />)}
+      {label ? <Tooltip label={d.day}><span className="w-16 shrink-0 whitespace-nowrap type-meta text-muted-foreground tabular-nums">{day}</span></Tooltip> : null}
+      <Tooltip label={summary} className="min-w-0 flex-1">
+      <div role="img" aria-label={summary} className="relative w-full min-w-0 overflow-hidden rounded-md border border-border bg-well px-0 py-1">
+        {d.lanes.gaps.map((g) => (
+          <span key={`g${g.s}`} data-time-gap={g.cause} className="absolute inset-y-0" style={pos(g.s, g.e)}>
+            <Tooltip label={`${C.gapCause[g.cause]} · ${dur(g.e - g.s)}`} className="size-full">
+              <span className="block size-full bg-foreground/10" />
+            </Tooltip>
+          </span>
+        ))}
         {LANES.map((k) => (
           <div key={k} className="relative h-1.5 [&+&]:mt-1" data-time-lane={k} data-count={d.lanes[k].length}>
             {d.lanes[k].map(([s, e]) => <span key={s} className={`absolute inset-y-0 rounded-full ${LANE_CLASS[k]}`} style={pos(s, e)} />)}
           </div>
         ))}
       </div>
+      </Tooltip>
     </div>
   );
 }
@@ -160,7 +172,7 @@ function TimeTable({ id, label, rows, name }: { id: string; label: string; rows:
   const H = C.columns;
   const cell = (k: keyof Ms4) => (r: TimeGroupRow) => <span className="text-muted-foreground tabular-nums">{ms(r[k])}</span>;
   const cols: Column<TimeGroupRow>[] = [
-    { id: 'name', label: H.name, width: 'minmax(7.5rem,1fr)', sort: (r) => name(r).toLowerCase(), cell: (r) => <span className="block truncate" title={name(r)}>{name(r)}</span> },
+    { id: 'name', label: H.name, width: 'minmax(7.5rem,1fr)', sort: (r) => name(r).toLowerCase(), cell: (r) => <Truncate text={name(r)} className="block" /> },
     { id: 'focus', label: H.focus, width: '5.5rem', right: true, sort: (r) => r.focus, cell: cell('focus') },
     { id: 'agent', label: H.agent, width: '5.5rem', right: true, sort: (r) => r.agent, cell: cell('agent') },
     { id: 'wait', label: H.wait, width: '5.5rem', right: true, sort: (r) => r.wait, cell: cell('wait') },
@@ -210,10 +222,14 @@ function PerDay({ days }: { days: TimeDay[] }) {
         {days.map((d) => {
           const tip = T.perDay(new Date(d.start).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }), `${C.lanes.you} ${dur(d.focus)}, ${C.lanes.agents} ${dur(d.agent)}, ${C.lanes.waits} ${dur(d.wait)}`);
           return (
-            <li key={d.day} title={tip} aria-label={tip} data-time-day={d.day} className="flex h-full min-w-0 flex-1 flex-col-reverse overflow-hidden rounded-t-sm">
-              <span className={LANE_CLASS.you} style={{ height: share(d.focus / peak) }} />
-              <span className={LANE_CLASS.agents} style={{ height: share(d.agent / peak) }} />
-              <span className={LANE_CLASS.waits} style={{ height: share(d.wait / peak) }} />
+            <li key={d.day} aria-label={tip} data-time-day={d.day} className="relative h-full min-w-0 flex-1">
+              <Tooltip label={tip} className="absolute inset-0 h-full w-full">
+                <span className="flex h-full w-full flex-col-reverse overflow-hidden rounded-t-sm">
+                  <span className={LANE_CLASS.you} style={{ height: share(d.focus / peak) }} />
+                  <span className={LANE_CLASS.agents} style={{ height: share(d.agent / peak) }} />
+                  <span className={LANE_CLASS.waits} style={{ height: share(d.wait / peak) }} />
+                </span>
+              </Tooltip>
             </li>
           );
         })}

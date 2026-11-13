@@ -4,7 +4,7 @@ import type { CoverageRow, HurdleKind, UsageTimeline } from '@idx/protocol/usage
 import { formatDuration } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
-import { AsyncBoundary, Button, SkeletonList } from '../ui';
+import { AsyncBoundary, Button, SkeletonList, Tooltip, Truncate } from '../ui';
 import { Card } from './parts';
 
 import { productName } from '../lib/productName';
@@ -63,10 +63,11 @@ function Heatmap({ heat }: { heat: number[][] }) {
               <div key={d} className="flex items-center gap-0.5" data-heat-row={d}>
                 <span className="w-8 shrink-0 text-xs text-muted-foreground">{C.weekdays[d]}</span>
                 {row.map((ms, h) => (
-                  <span key={h} data-heat-cell={`${d}-${h}`} data-ms={Math.round(ms)} title={C.heatmapCell(C.weekdays[d] ?? '', h, Math.round(ms / UNITS.minuteMs))}
-                    className="h-3 min-w-0 flex-1 rounded-sm bg-muted">
-                    {ms > 0 ? <span className="block size-full rounded-sm bg-primary" style={{ opacity: Math.max(USAGE_TIMELINE.heatmap.minOpacity, ms / peak) }} /> : null}
-                  </span>
+                  <Tooltip key={h} label={C.heatmapCell(C.weekdays[d] ?? '', h, Math.round(ms / UNITS.minuteMs))} className="h-3 min-w-0 flex-1">
+                    <span data-heat-cell={`${d}-${h}`} data-ms={Math.round(ms)} className="block size-full rounded-sm bg-muted">
+                      {ms > 0 ? <span className="block size-full rounded-sm bg-primary" style={{ opacity: Math.max(USAGE_TIMELINE.heatmap.minOpacity, ms / peak) }} /> : null}
+                    </span>
+                  </Tooltip>
                 ))}
               </div>
             ))}
@@ -102,7 +103,7 @@ function List({ title, id, rows }: { title: string; id: string; rows: { key: str
         <ul className="flex flex-col gap-1">
           {rows.map((r) => (
             <li key={r.key} className="flex items-baseline justify-between gap-2 text-sm">
-              <span className="min-w-0 truncate" title={r.name}>{r.name}</span>
+              <Truncate text={r.name} />
               <span className="shrink-0 type-meta tabular-nums text-muted-foreground">{r.value}</span>
             </li>
           ))}
@@ -126,7 +127,7 @@ function HurdlesAndWins({ t }: { t: UsageTimeline }) {
               <div key={h.kind} data-hurdle={h.kind} className="flex flex-col gap-0.5">
                 <span className="flex items-baseline justify-between gap-2 text-sm"><span>{C.hurdleKind[h.kind as HurdleKind]}</span><span className="text-xs tabular-nums text-muted-foreground">{C.hurdleCount(h.count)}</span></span>
                 <ul className="flex flex-col text-xs text-muted-foreground">
-                  {h.examples.map((e) => <li key={`${e.ts}-${e.sessionId}`} className="truncate" title={name(e.sessionId)}>{whenText(e.ts)} · {name(e.sessionId)} · {C.took(dur(e.ms))}</li>)}
+                  {h.examples.map((e) => <li key={`${e.ts}-${e.sessionId}`} className="min-w-0"><Tooltip label={name(e.sessionId)} className="max-w-full"><span className="block truncate">{whenText(e.ts)} · {name(e.sessionId)} · {C.took(dur(e.ms))}</span></Tooltip></li>)}
                 </ul>
               </div>
             ))}
@@ -141,7 +142,7 @@ function HurdlesAndWins({ t }: { t: UsageTimeline }) {
               <>
                 <p className="text-sm" data-win-count={t.wins.count}>{C.winLine(t.wins.count)}</p>
                 <ul className="flex flex-col text-xs text-muted-foreground">
-                  {t.wins.examples.map((e) => <li key={`${e.ts}-${e.sessionId}`} className="truncate" title={name(e.sessionId)}>{whenText(e.ts)} · {name(e.sessionId)} · {C.took(dur(e.ms))}</li>)}
+                  {t.wins.examples.map((e) => <li key={`${e.ts}-${e.sessionId}`} className="min-w-0"><Tooltip label={name(e.sessionId)} className="max-w-full"><span className="block truncate">{whenText(e.ts)} · {name(e.sessionId)} · {C.took(dur(e.ms))}</span></Tooltip></li>)}
                 </ul>
               </>
             )}
@@ -174,7 +175,7 @@ function Coverage({ rows }: { rows: CoverageRow[] }) {
               <ul className="flex flex-col gap-0.5">
                 {list.map((r) => (
                   <li key={r.id} data-coverage-row={r.id} data-state={r.state} className="flex items-baseline justify-between gap-2 text-sm">
-                    <span className="min-w-0 truncate" title={r.label}>{r.label}</span>
+                    <Truncate text={r.label} />
                     <span className="shrink-0 text-xs text-muted-foreground">
                       {C.state[r.state]}{r.state === 'never' ? '' : ` · ${C.uses(r.uses)}${r.lastTs !== null ? ` · ${C.lastUsed(whenText(r.lastTs))}` : ''}`}
                     </span>

@@ -57,7 +57,8 @@ describe('IDX-1183: a sidebar row title is never covered by chips', () => {
     expect(r.querySelector('[data-state-word]')).toBeNull();
     expect(screen.queryByTestId('row-pr')).toBeNull();
     expect(r).toHaveAttribute('data-chips-yielded');
-    expect(r).toHaveAttribute('title', expect.stringContaining('PR #894'));
+    expect(r.querySelector('button')).toHaveAttribute('aria-description', expect.stringContaining('PR #894'));
+    expect(r).not.toHaveAttribute('title');
   });
   it('a title that fits keeps everything however narrow the row', () => {
     widths.titleBox = 60; widths.titleText = 50;
@@ -71,7 +72,8 @@ describe('IDX-1183: the Bypass badge is the last to give', () => {
   it('with room it keeps its word; squeezed below the bare minimum it keeps the red shield and drops the word, so the title is never empty', () => {
     widths.titleBox = LAYOUT.sidebarRowMinTitleBypass + 30; widths.titleText = 400;
     let r = mount('A very long title that would not fit even without any chip at all', 'bypass');
-    expect(r.querySelector('[data-mode-badge]')).toHaveAttribute('title', 'Bypass');
+    expect(r.querySelector('[data-mode-badge]')).toHaveAttribute('aria-label', expect.stringContaining('Bypass'));
+    expect(r.querySelector('[data-mode-badge]')).not.toHaveAttribute('title');
     expect(r.querySelector('[data-mode-badge]')).not.toHaveTextContent('Bypass');
     document.body.innerHTML = '';
     widths.titleBox = LAYOUT.sidebarRowMinTitleBypass - 30;

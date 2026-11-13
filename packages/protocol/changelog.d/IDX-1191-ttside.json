@@ -1,0 +1,6 @@
+{
+  "headline": "Hover text uses the app tooltip instead of the browser's own.",
+  "improved": [
+    "Truncated names on the sidebar, inbox, projects, activity and the other main pages still show the full text on hover."
+  ]
+}

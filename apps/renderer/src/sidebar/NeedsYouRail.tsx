@@ -8,7 +8,7 @@ import { type NeedsYouEntry, useNeedsYouList } from '../store/attention';
 import { useActions, useIdx } from '../store/context';
 import { placeOf, sessionLabel } from '../store/selectors';
 import type { WaitCause } from '../store/needsYou';
-import { type GlyphKind, Row, useEnterMotion } from '../ui';
+import { type GlyphKind, Row, Tooltip, useEnterMotion } from '../ui';
 import { CliMark } from '../ui/CliMark';
 import { Age, ChatMark, SectionLabel } from './marks';
 import { ICON_SLOT, ROW_PAD } from './geometry';
@@ -69,8 +69,9 @@ function RailList({ items }: { items: NeedsYouEntry[] }) {
           const what = a.waiting.attention?.summary ?? NEEDS_YOU.cause[a.waiting.cause];
           const hover = [what, stopped, placeOf(projects[a.projectId])].filter(Boolean).join(' · ');
           return (
-            <Row key={a.sessionId} variant="list" size="sm" onClick={() => open(a)} className="group"
-              rootProps={{ 'data-needs-row': a.sessionId, 'data-needs-reason': a.reason, title: hover }}
+            <Tooltip key={a.sessionId} label={hover} className="w-full min-w-0">
+            <Row variant="list" size="sm" onClick={() => open(a)} className="group"
+              rootProps={{ 'data-needs-row': a.sessionId, 'data-needs-reason': a.reason }}
               title={title} titleData={{ 'data-stopped': stopped ? '' : undefined }}
               leading={<ChatMark kind={kind} label={g.label} />}
               controlProps={{ 'data-roving': 'chat', 'aria-label': `${title}. ${hover}` }}
@@ -78,6 +79,7 @@ function RailList({ items }: { items: NeedsYouEntry[] }) {
               // The age stays: a row that waits on you is the one row that always shows its age.
               meta={<span data-row-trail className="flex shrink-0 items-center justify-end gap-1.5"><CliMark session={sessions[a.sessionId]} /><Age at={a.since} now={now} what="Waiting since" /></span>}
             />
+            </Tooltip>
           );
         })}
       </div>

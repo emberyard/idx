@@ -52,11 +52,16 @@ try {
   const send = (s, text) => host.call('session.send', { id: s.id, input: { text } });
   const hostStatus = async (s) => (await host.call('session.list', { projectId: project.id })).find((x) => x.id === s.id)?.status;
   // The Watch list region is gone. Stuck shows on the row mark and in Needs you.
-  const state = () => M.eval(`(() => ({
-    list: [...document.querySelectorAll('[data-needs-row]')].map((b) => ({ id: b.dataset.needsRow, rule: b.dataset.needsReason, text: b.innerText.replace(/\\s+/g, ' '), label: b.getAttribute('aria-label') })),
-    watch: !!document.querySelector('[data-watch-list]'),
-    marks: [...document.querySelectorAll('[data-observer-mark]')].map((m) => ({ rule: m.dataset.observerMark, text: m.innerText.replace(/\\s+/g, ' '), bg: getComputedStyle(m).backgroundColor, title: m.getAttribute('title') })),
-  }))()`);
+  const state = () => M.eval(`(async () => {
+    const tip = async (el) => { el.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, relatedTarget: document.body })); await new Promise((r) => setTimeout(r, 700)); const text = document.querySelector('[role=tooltip]')?.textContent ?? ''; el.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, relatedTarget: document.body })); await new Promise((r) => setTimeout(r, 40)); return text; };
+    const marks = [];
+    for (const m of document.querySelectorAll('[data-observer-mark]')) marks.push({ rule: m.dataset.observerMark, text: m.innerText.replace(/\\s+/g, ' '), bg: getComputedStyle(m).backgroundColor, title: await tip(m) });
+    return {
+      list: [...document.querySelectorAll('[data-needs-row]')].map((b) => ({ id: b.dataset.needsRow, rule: b.dataset.needsReason, text: b.innerText.replace(/\\s+/g, ' '), label: b.getAttribute('aria-label') })),
+      watch: !!document.querySelector('[data-watch-list]'),
+      marks,
+    };
+  })()`);
   const reloadWith = async (patch) => {
     await M.eval(`(() => { const p = JSON.parse(localStorage.getItem('idx.prefs') || '{}'); localStorage.setItem('idx.prefs', JSON.stringify({ ...p, ...${JSON.stringify(patch)} })); location.reload(); })()`);
     M = await rendererFor(PORTS, first.id);

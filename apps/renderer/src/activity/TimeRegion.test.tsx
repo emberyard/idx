@@ -42,12 +42,19 @@ describe('Where did my time go (ticket 732)', () => {
     expect((await tile('focus')).parentElement!.style.gridTemplateColumns).toContain('minmax(9rem');
     expect((await tile('focus')).textContent).toContain('42m');
     expect((await tile('agent')).textContent).toContain('1h 30m');
-    expect((await tile('agent')).getAttribute('title')).toContain('1h 10m with at least one agent working');
+    // The tile div is the grid child; the kit tooltip wraps the label inside it.
+    const hoverTile = async (id: string) => { const el = await tile(id); return (el.querySelector('dd') ?? el) as HTMLElement; };
+    await view.user.hover(await hoverTile('agent'));
+    expect(await screen.findByRole('tooltip', { name: /1h 10m with at least one agent working/ })).toBeInTheDocument();
+    await view.user.unhover(await hoverTile('agent'));
     expect((await tile('wait')).textContent).toContain('18m');
-    expect((await tile('wait')).getAttribute('title')).toContain('1 wait · median 18m');
+    await view.user.hover(await hoverTile('wait'));
+    expect(await screen.findByRole('tooltip', { name: /1 wait · median 18m/ })).toBeInTheDocument();
+    await view.user.unhover(await hoverTile('wait'));
     const unmeasured = await tile('notMeasured');
-    expect(unmeasured.getAttribute('title')).toContain('Mac asleep 8h 0m');
-    expect(unmeasured.getAttribute('title')).toContain('No input 20m');
+    await view.user.hover(unmeasured);
+    const unmeasuredTip = await screen.findByRole('tooltip', { name: /Mac asleep 8h 0m/ });
+    expect(unmeasuredTip).toHaveTextContent('No input 20m');
     // hatched bands carry their reason
     expect([...document.querySelectorAll('[data-time-gap]')].map((g) => g.getAttribute('data-time-gap'))).toEqual(['asleep', 'idle']);
     expect(screen.getByText(/20m 0s of agent time is judged from terminal output/)).toBeInTheDocument();

@@ -1,5 +1,6 @@
 import { MODELS } from '#config';
 import { act, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, beforeEach, afterEach } from 'vitest';
 import { rememberModel } from '../composer/modelPrefs';
 import { makeProfile, makeSession } from '../test/fixtures';
@@ -93,7 +94,8 @@ describe('SessionRow (IDX-15)', () => {
     const b = row({ permissionMode: 'bypass' });
     const badge = b.querySelector('[data-mode-badge]');
     expect(badge).toHaveAttribute('data-mode-badge', 'danger');
-    expect(badge).toHaveAttribute('title', 'Bypass');
+    expect(badge).toHaveAttribute('aria-label', expect.stringContaining('Bypass'));
+    expect(badge).not.toHaveAttribute('title');
     expect(badge).toHaveClass('text-danger-text');
     expect(badge?.className ?? '').not.toMatch(/bg-danger/);
   });
@@ -129,12 +131,14 @@ describe('SessionRow (IDX-15)', () => {
     expect(mark.getAttribute('class')).not.toMatch(/animate-/);
     expect(document.querySelector('[data-glyph=running]')).toHaveAttribute('data-quiet');
   });
-  it('IDX-382: the status glyph is at the left with its label, the time says what it counts', () => {
+  it('IDX-382: the status glyph is at the left with its label, the time says what it counts', async () => {
     const b = row({ status: 'working' });
     const glyph = screen.getByRole('img', { name: 'Working' });
     // ticket 1164 (K2): the kit Row's leading slot holds the mark, first in the row's one button.
     expect(b.querySelector('button')!.firstElementChild?.firstElementChild).toBe(glyph);
-    expect(b.querySelector('[data-age]')).toHaveAttribute('title', expect.stringMatching(/^Last activity: /));
+    const age = b.querySelector('[data-age]')!;
+    await userEvent.hover(age);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(/^Last activity: /);
   });
   it('ticket 1159 (bug): a chat waiting for a go-ahead is never idle: it wears the Needs you mark and word even with no attention item or request held', () => {
     const b = row({ status: 'needs_you' });
@@ -165,7 +169,8 @@ describe('SessionRow (IDX-15)', () => {
     const b = row({ model: 'fam-b', permissionMode: 'plan', kind: 'gemini' });
     expect(b.querySelector('[data-preview]')).toBeNull();
     expect(b.querySelector('button')).toHaveAttribute('aria-description', expect.stringContaining('Fam B 4.6'));
-    expect(b.querySelector('[data-mode-badge]')).toHaveAttribute('title', 'Plan only');
+    expect(b.querySelector('[data-mode-badge]')).toHaveAttribute('aria-label', expect.stringContaining('Plan only'));
+    expect(b.querySelector('[data-mode-badge]')).not.toHaveAttribute('title');
     expect(b.querySelectorAll('[data-row-chip]')).toHaveLength(1); // IDX-1183 (1.10): one chip at rest; the CLI mark gives way to it
   });
   it("reads the project's remembered model from prefs", () => {

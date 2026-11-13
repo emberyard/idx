@@ -1,5 +1,5 @@
 import { cn } from '../lib/cn';
-import { Button } from '../ui';
+import { Button, Truncate } from '../ui';
 import { ICON_SLOT, LABEL_PAD } from './geometry';
 import { RENDERER, TURN } from '#config';
 import { useMemo } from 'react';
@@ -40,7 +40,7 @@ export function TurnList() {
       {groups.length === 0 ? <p className={cn(LABEL_PAD, 'py-1 pr-2 text-xs text-sidebar-muted-foreground')}>{TURN.filter.empty[filter]}</p> : null}
       {groups.map(([projectId, rows]) => (
         <div key={projectId} className="flex flex-col gap-px" data-turn-group={projectId}>
-          <div className={cn(LABEL_PAD, 'truncate pr-2 pt-1 text-xs text-sidebar-muted-foreground')} title={placeOf(projects[projectId])}>{placeOf(projects[projectId])}</div>
+          <Truncate text={placeOf(projects[projectId])} className={cn(LABEL_PAD, 'block pr-2 pt-1 text-xs text-sidebar-muted-foreground')} />
           {rows.map((e) => (
             <SessionRow key={e.session.id} session={e.session} now={now} active={active === e.session.id} onSelect={() => void actions.openChat(projectId, e.session.id)} />
           ))}

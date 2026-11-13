@@ -42,12 +42,14 @@ function quietMeta(card: ProjectCard | undefined): string {
 function AboutCell({ card, now }: { card: ProjectCard | undefined; now: number }) {
   const meta = quietMeta(card);
   const text = !card || card.computedAt === null || card.folderMissing ? aboutLine(card) : card.description ?? '';
-  return (
-    <span className={cn(COL.about, 'flex-col justify-center')} data-project-about title={hoverText(card, now) || undefined}>
+  const tip = hoverText(card, now);
+  const cell = (
+    <span className={cn(COL.about, 'flex-col justify-center')} data-project-about>
       {text ? <Truncate text={text} className={cn('block text-sm', card?.description ? 'text-foreground' : 'text-muted-foreground')} /> : null}
       {meta ? <Truncate text={meta} className="block text-xs text-muted-foreground" /> : null}
     </span>
   );
+  return tip ? <Tooltip label={tip} className="min-w-0">{cell}</Tooltip> : cell;
 }
 
 /** A path that keeps its last folder: the front is cut with "…", never the end (the folder is what tells two projects apart). */
@@ -56,9 +58,11 @@ export function MiddlePath({ path, className }: { path: string; className?: stri
   const head = i > 0 ? shortPath(path.slice(0, i)) + '/' : '';
   const tail = i >= 0 ? path.slice(i + 1) : path;
   return (
-    <span title={path} className={cn('flex w-full min-w-0 text-xs text-muted-foreground', className)}>
-      <span className="min-w-0 truncate">{head}</span><span className="max-w-full shrink-0 truncate">{tail}</span>
-    </span>
+    <Tooltip label={path} className={cn('w-full min-w-0', className)}>
+      <span className="flex w-full min-w-0 text-xs text-muted-foreground">
+        <span className="min-w-0 truncate">{head}</span><span className="max-w-full shrink-0 truncate">{tail}</span>
+      </span>
+    </Tooltip>
   );
 }
 
@@ -69,8 +73,8 @@ function StateCell({ card, now, name }: { card: ProjectCard | undefined; now: nu
   const why = unsavedWhy(card).join('; ');
   return (
     <span className={cn(COL.state, 'min-w-0')} data-project-state={card.state}>
-      {card.state === 'active' ? null : <span title={sinceLine(card, now)} className="block truncate text-xs text-muted-foreground">{PROJECT_CARDS.copy.states[card.state]}</span>}
-      {card.unsaved ? <span data-project-unsaved title={why} className="block truncate text-xs font-medium text-foreground">{PROJECT_CARDS.copy.unsaved}</span> : null}
+      {card.state === 'active' ? null : <Tooltip label={sinceLine(card, now)} className="min-w-0 max-w-full"><span className="block truncate text-xs text-muted-foreground">{PROJECT_CARDS.copy.states[card.state]}</span></Tooltip>}
+      {card.unsaved ? <Tooltip label={why} className="min-w-0 max-w-full"><span data-project-unsaved className="block truncate text-xs font-medium text-foreground">{PROJECT_CARDS.copy.unsaved}</span></Tooltip> : null}
       {card.suggestArchive ? (
         <Tooltip label={PROJECT_CARDS.copy.suggestArchiveHint}>
           <TextLink data-project-suggest-archive={card.projectId} aria-label={`${PROJECT_CARDS.copy.suggestArchive}: ${name}`}

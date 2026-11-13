@@ -101,12 +101,14 @@ describe('ticket 371: the Needs you rail does not call a dead request live', () 
       live: live ? { s1: true as const } : {}, liveKnown: true,
     });
     const a = renderWithIdx(<NeedsYouRail />, { state: st(false) });
-    // IDX-1163: the row is one line; the stopped words are its hover text and accessible name.
-    // ticket 1164 (K2): the hover text sits on the kit Row's outer element ([data-needs-row]), not on the button.
-    const row = () => screen.getAllByRole('button').find((b) => !b.getAttribute('aria-label')?.startsWith('Dismiss'))!.closest('[data-needs-row]')!;
-    expect(row()).toHaveAttribute('title', expect.stringContaining('Stopped · question waiting'));
+    // IDX-1163: the row is one line; the stopped words are its accessible name (and the kit tooltip).
+    const btn = () => screen.getAllByRole('button').find((b) => !b.getAttribute('aria-label')?.startsWith('Dismiss'))!;
+    // The stopped words are the row's accessible name. The kit tooltip carries the same sentence; the row has no native title.
+    expect(btn().closest('[data-needs-row]')).not.toHaveAttribute('title');
+    expect(btn()).toHaveAccessibleName(expect.stringContaining('Stopped · question waiting'));
     a.unmount();
     renderWithIdx(<NeedsYouRail />, { state: st(true) });
-    expect(row().getAttribute('title')).not.toContain('Stopped');
+    expect(btn().closest('[data-needs-row]')).not.toHaveAttribute('title');
+    expect(btn().getAttribute('aria-label')).not.toContain('Stopped');
   });
 });

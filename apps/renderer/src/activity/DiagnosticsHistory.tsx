@@ -4,7 +4,7 @@ import type { TimeInsights, TimeStat } from '@idx/protocol/time-ledger';
 import { formatDuration } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
-import { AsyncBoundary, Badge, SkeletonList, Table, Td as KitTd, Th as KitTh, Tr } from '../ui';
+import { AsyncBoundary, Badge, SkeletonList, Table, Td as KitTd, Th as KitTh, Tr, Truncate } from '../ui';
 import { ShowAllButton, useCappedList } from '../ui/ListControls';
 import { Card, Section } from './parts';
 
@@ -49,8 +49,8 @@ function Blurb({ children }: { children: ReactNode }) {
   return <p className="px-4 pt-3 text-xs text-muted-foreground">{children}</p>;
 }
 const Th = ({ children, right = false }: { children: ReactNode; right?: boolean }) => <KitTh numeric={right} className="whitespace-nowrap">{children}</KitTh>;
-const Td = ({ children, right = false, title }: { children: ReactNode; right?: boolean; title?: string | undefined }) => (
-  <KitTd numeric={right} className={right ? 'whitespace-nowrap type-meta text-muted-foreground' : 'max-w-0 truncate'} title={title}>{children}</KitTd>
+const Td = ({ children, right = false }: { children: ReactNode; right?: boolean }) => (
+  <KitTd numeric={right} className={right ? 'whitespace-nowrap type-meta text-muted-foreground' : 'max-w-0'}>{children}</KitTd>
 );
 
 function useNames() {
@@ -75,7 +75,7 @@ function Turns({ d }: { d: TimeInsights }) {
                   <Td>{when(t.start)}</Td>
                   <Td right>{dur((t.end ?? d.now) - t.start)}</Td>
                   <Td>{end}{t.stuck ? <> <Badge tone="neutral">{C.stuck}</Badge></> : null}</Td>
-                  <Td title={name(t.sessionId)}>{name(t.sessionId)}</Td>
+                  <Td><Truncate text={name(t.sessionId)} /></Td>
                   <Td>{t.cli ?? ''}</Td>
                 </Tr>
               );
@@ -103,7 +103,7 @@ function Jobs({ d }: { d: TimeInsights }) {
                 <Td>{when(j.start)}</Td>
                 <Td right>{dur((j.end ?? d.now) - j.start)}</Td>
                 <Td>{j.end === null ? C.jobRunning : (C.jobOutcome as Record<string, string>)[j.outcome ?? ''] ?? j.outcome ?? ''}{j.stuck ? <> <Badge tone="neutral">{C.jobSelfMatch}</Badge></> : null}</Td>
-                <Td title={name(j.sessionId)}>{name(j.sessionId)}</Td>
+                <Td><Truncate text={name(j.sessionId)} /></Td>
                 <Td>{C.jobKind[j.kind]}</Td>
               </Tr>
             ))}

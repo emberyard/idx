@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { cn } from '../lib/cn';
-import { StatusGlyph, type GlyphKind } from '../ui';
+import { StatusGlyph, Tooltip, type GlyphKind } from '../ui';
 import { formatAge } from '../lib/format';
 import { modeIcon } from '../composer/modeIcons';
 import { permissionModeInfo } from '#config';
@@ -18,9 +18,11 @@ import type { ModeBadgeInfo } from './rowDetail';
 export function Age({ at, now, what = 'Last activity' }: { at: number; now: number; what?: string | undefined }) {
   const when = new Date(at);
   return (
-    <time data-age dateTime={when.toISOString()} title={`${what}: ${when.toLocaleString()}`} className="type-caption text-muted-foreground tabular-nums">
-      {formatAge(now - at)}
-    </time>
+    <Tooltip label={`${what}: ${when.toLocaleString()}`}>
+      <time data-age dateTime={when.toISOString()} className="type-caption text-muted-foreground tabular-nums">
+        {formatAge(now - at)}
+      </time>
+    </Tooltip>
   );
 }
 
@@ -33,9 +35,11 @@ export function ModeBadge({ info }: { info: ModeBadgeInfo; /** Kept so older cal
   const Icon = modeIcon(permissionModeInfo(info.mode).icon);
   // Ticket 1183 (R3-24): one status-size glyph. Bypass is a red shield; the word is the tooltip. No tinted pill, no signal bars.
   return (
-    <span data-mode-badge={info.danger ? 'danger' : 'mode'} data-mode={info.mode} role="img" aria-label={info.hint} title={info.label} className={cn('inline-flex shrink-0', info.danger ? 'text-danger-text' : 'text-sidebar-muted-foreground')}>
-      <Icon aria-hidden className="size-icon-status" />
-    </span>
+    <Tooltip label={info.label}>
+      <span data-mode-badge={info.danger ? 'danger' : 'mode'} data-mode={info.mode} role="img" aria-label={info.hint} className={cn('inline-flex shrink-0', info.danger ? 'text-danger-text' : 'text-sidebar-muted-foreground')}>
+        <Icon aria-hidden className="size-icon-status" />
+      </span>
+    </Tooltip>
   );
 }
 

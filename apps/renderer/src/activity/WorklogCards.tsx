@@ -6,7 +6,7 @@ import { formatDuration } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
 import { ClipboardList, Ellipsis } from 'lucide-react';
-import { Button, Card as KitCard, DropdownMenu, EmptyState, IconButton, Input, toast } from '../ui';
+import { Button, Card as KitCard, DropdownMenu, EmptyState, IconButton, Input, toast, Tooltip, Truncate } from '../ui';
 import { Card } from './parts';
 
 const C = TIME_LEDGER.copy;
@@ -40,7 +40,9 @@ export function WorklogCards({ ticketDays }: { ticketDays: readonly TimeTicketDa
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1" data-worklog-tracker data-setting-key="trackerBaseUrl">
         <p className="type-meta text-muted-foreground">{C.worklogBlurb}</p>
         <span className="flex-1" />
-        <span className="min-w-0 truncate type-meta text-muted-foreground" title={base}>{C.trackerLabel}: <span className="text-foreground">{base || C.trackerNotSet}</span></span>
+        {base
+          ? <Tooltip label={base}><span className="min-w-0 truncate type-meta text-muted-foreground">{C.trackerLabel}: <span className="text-foreground">{base}</span></span></Tooltip>
+          : <span className="min-w-0 truncate type-meta text-muted-foreground">{C.trackerLabel}: <span className="text-foreground">{C.trackerNotSet}</span></span>}
         <DropdownMenu label={C.worklogTitle} align="end" entries={[{ kind: 'item', id: 'address', label: `${USAGE_ACTIVITY.page.copy.time.ticketAddress}…`, onSelect: () => setAsking({ open: null }) }]}
           trigger={(p) => <IconButton {...p} label={`${C.worklogTitle}: ${USAGE_ACTIVITY.page.copy.time.ticketAddress}`} size="sm" variant="quiet"><Ellipsis /></IconButton>} />
       </div>
@@ -61,7 +63,7 @@ export function WorklogCards({ ticketDays }: { ticketDays: readonly TimeTicketDa
                   <dd className="text-right font-mono tabular-nums" data-worklog-agent>{c.agentMs >= TIME_LEDGER.worklog.minMs ? dur(c.agentMs) : '—'}</dd>
                 </dl>
                 <p className="text-xs text-muted-foreground">{C.worklogSuggest}: <span className="font-mono text-foreground">{c.spent}</span></p>
-                <p className="line-clamp-2 text-xs" title={c.comment} data-worklog-comment>{c.comment}</p>
+                <Truncate lines={2} text={c.comment} data-worklog-comment className="text-xs" />
                 <div className="flex flex-wrap gap-2 pt-0.5">
                   <Button size="sm" variant="secondary" onClick={() => copy(c.copyText)}>{C.copy}</Button>
                   <Button size="sm" variant="secondary" onClick={() => { if (ticketUrl(base, c.ticketKey)) open(c.ticketKey, base); else setAsking({ open: c.ticketKey }); }}>{C.openTicket}</Button>

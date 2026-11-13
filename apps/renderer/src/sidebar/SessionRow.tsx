@@ -16,11 +16,11 @@ import { useRemoveCopy } from '../chat/WorktreeDialogs';
 import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { useHostSettings } from '../settings/row';
-import { type FocusEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type FocusEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactElement, type RefObject, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { MoveTo } from './manualOrder';
 import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
-import { Chip, type GlyphKind, type MenuEntry, Row, toast } from '../ui';
+import { Chip, type GlyphKind, type MenuEntry, Row, toast, Tooltip } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { agentOfSession, CliMark, cliMarkLabel } from '../ui/CliMark';
 import { useItemShown } from './layout';
@@ -201,10 +201,11 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   return (
     // ticket 1164 (K2): the row is the kit `Row` (list, 28): its outer element carries the reorder target, the yield measure and the data hooks; the meta sits on the Row's right edge and the hover actions overlay it.
     <>
+      <YieldTip label={yieldLevel >= 2 && chipText ? chipText : ''}>
       <Row
         variant="list" size="md" selected={active} onClick={onSelect} trailingOnHover={false}
         rootRef={rowBtn}
-        rootProps={{ 'data-menu-open': menuOpen || undefined, 'data-chat-row': session.id, 'data-chips-yielded': yieldLevel >= 2 || undefined, 'data-yield': yieldLevel || undefined, title: yieldLevel >= 2 && chipText ? chipText : undefined, ...target } as never}
+        rootProps={{ 'data-menu-open': menuOpen || undefined, 'data-chat-row': session.id, 'data-chips-yielded': yieldLevel >= 2 || undefined, 'data-yield': yieldLevel || undefined, ...target } as never}
         trailing={
           <RowActions inRow label="Chat actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots}
                   entries={() => sessionRowEntries({ store, actions, makeOps, session, inFront: active, rename: () => setRenaming(true), openColumn, order: reorder ? moveEntries(reorder.visible, session.id, (to) => move(session.id, to)) : [],
@@ -228,7 +229,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
               {!slim && yieldLevel < 2 && !(mode && showMode) ? <span data-row-chip className="inline-flex"><PrMeta sessionId={session.id} /></span> : null}
               {/* ticket 609: one place for the CLI mark on every row: in the trail. Only when no other chip is there. */}
               {!(mode && showMode) && !(pr !== null && pr !== undefined && pr.state === 'OPEN') ? <CliMark session={session} /> : null}
-              {session.pinned ? <Pin aria-label="Pinned" role="img" className="size-icon-status"><title>Pinned</title></Pin> : null}
+              {session.pinned ? <Tooltip label="Pinned"><Pin aria-label="Pinned" role="img" className="size-icon-status" /></Tooltip> : null}
             </span>
             {slim ? null : (
               <span data-row-age className="col-start-1 row-start-1 shrink-0 justify-self-end opacity-0 transition-quick group-hover:mr-14 group-hover:opacity-100 group-focus-within:mr-14 group-focus-within:opacity-100 group-data-[menu-open]:opacity-0">
@@ -264,9 +265,16 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
       {/* ticket 704: the chat's sub-agents and background jobs, a closed fold under the row (absent when the CLI reported none). */}
       {slim ? null : <div className="w-full"><SubagentTree session={session} nested={nested} /></div>}
       </Row>
+      </YieldTip>
       {handoff.dialog}
     </>
   );
+}
+
+/** The yielded chips' words, as a kit tooltip, only while those chips are hidden. */
+function YieldTip({ label, children }: { label: string; children: ReactElement<Record<string, unknown>> }) {
+  if (!label) return children;
+  return <Tooltip label={label} className="w-full min-w-0">{children}</Tooltip>;
 }
 
 /** The gap between a part that yields and the time (the trail's own gap), in layout units the title gets back when the part goes. */

@@ -51,7 +51,7 @@ export function ProjectMarks({ project }: { project: Project }) {
   return (
     <>
       <SandboxBadge project={project} />
-      {project.pinned ? <Pin aria-label="Pinned" role="img" className="size-icon-status shrink-0 text-sidebar-muted-foreground"><title>Pinned: stays in the order you set</title></Pin> : null}
+      {project.pinned ? <Tooltip label="Pinned: stays in the order you set"><Pin aria-label="Pinned" role="img" className="size-icon-status shrink-0 text-sidebar-muted-foreground" /></Tooltip> : null}
       {mode ? <ModeBadge info={mode} /> : null}
     </>
   );

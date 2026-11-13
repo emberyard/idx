@@ -43,8 +43,9 @@ it('lists attention across projects, urgent first, and jumps on click', async ()
   expect(rows).toHaveLength(1);
   // IDX-1163: a row is the chat's title and its age; what it asks and where are the hover text.
   expect(rows[0]).toHaveTextContent('Deploy preview');
-  // ticket 1164 (K2): the hover text sits on the kit Row's outer element, not on the button (no `title` on a control).
-  expect(rows[0]!.closest('[data-needs-row]')).toHaveAttribute('title', 'Run pnpm deploy? \u00b7 site');
+  // The hover sentence is the row's accessible name (and the kit tooltip); the control itself has no native title.
+  expect(rows[0]).toHaveAccessibleName(expect.stringContaining('Run pnpm deploy? \u00b7 site'));
+  expect(rows[0]!.closest('[data-needs-row]')).not.toHaveAttribute('title');
   expect(rows[0]!.closest('[data-needs-row]')).toHaveTextContent('5m'); // the age sits beside the row button (ticket 1176)
   expect(screen.getByRole('img', { name: 'Permission request' })).toBeInTheDocument();
   await user.click(rows[0]!);
@@ -131,7 +132,8 @@ it('IDX-1163: 400 waiting chats are 400 rows (never capped, no "Show all"), the 
   expect(rail).toHaveAttribute('data-count', '400');
   expect(rail.querySelectorAll('[data-needs-row]')).toHaveLength(400);
   expect(screen.queryByRole('button', { name: /Show all/ })).toBeNull();
-  expect(rail.querySelector('[data-needs-row]')!.parentElement).toHaveStyle({ maxHeight: `${LIST_CAPS.railExpandedRows * NEEDS_YOU.rowPx.one}px` });
+  // The kit tooltip span sits between the row and the scrolling group.
+  expect(rail.querySelector('[data-needs-row]')!.parentElement!.parentElement).toHaveStyle({ maxHeight: `${LIST_CAPS.railExpandedRows * NEEDS_YOU.rowPx.one}px` });
   await user.click(screen.getByText('Chat 399'));
   expect(store.getState().activeSessionByProject.p2).toBe('s399');
 });
@@ -150,7 +152,8 @@ const stoppedState = (title: string) => {
 it('IDX-1163: a stopped chat says so in the hover text and the accessible name; the row stays one line', () => {
   renderWithIdx(<NeedsYouRail />, { state: stoppedState('Run npm publish?') });
   const row = screen.getAllByRole('button').find((b) => !b.getAttribute('aria-label')?.startsWith('Dismiss'))!;
-  expect(row.closest('[data-needs-row]')).toHaveAttribute('title', 'Run npm publish? \u00b7 Stopped \u00b7 question waiting \u00b7 site');
+  expect(row).toHaveAccessibleName(expect.stringContaining('Run npm publish? \u00b7 Stopped \u00b7 question waiting \u00b7 site'));
+  expect(row.closest('[data-needs-row]')).not.toHaveAttribute('title');
   expect(row).toHaveAccessibleName(expect.stringContaining('Stopped'));
   expect(row.querySelector('[data-stopped]')).toHaveTextContent('x');
   expect(row.querySelector('[data-preview]')).toBeNull();

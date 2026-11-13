@@ -2,7 +2,7 @@ import { ACCOUNTS, USAGE_ABSENT, USAGE_ACTIVITY, USAGE_PAGE } from '#config';
 import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
 import { creditOutlook } from '@idx/protocol/observability';
 import { ChevronRight, CircleAlert, Ellipsis, Info, RefreshCw, TriangleAlert } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { startAccountMetaFeed, useAccountMeta } from '../accounts/meta';
 import type { UsageDailyRow } from '@idx/protocol/observability';
 import { cn } from '../lib/cn';
@@ -11,7 +11,7 @@ import { useAsync } from '../lib/useAsync';
 import { useNow } from '../lib/useNow';
 import { useActions, useClient, useIdx } from '../store/context';
 import { usePrefs } from '../theme/prefs';
-import { Button, Card as KitCard, DropdownMenu, IconButton, Input, Skeleton, TextLink, type MenuEntry } from '../ui';
+import { Button, Card as KitCard, DropdownMenu, IconButton, Input, Skeleton, TextLink, Tooltip, Truncate, type MenuEntry } from '../ui';
 import { BrandIcon } from '../ui/BrandIcon';
 import { checkedHuman, minutesAgo, newestCheck, tightestWindow } from '../usage/barModel';
 import { stripAccounts, type StripAccount, type StripWindow } from '../usage/stripModel';
@@ -24,6 +24,12 @@ import { NotReported, Region } from './parts';
 
 const L = USAGE_ACTIVITY.page.copy.limits;
 const P = USAGE_ACTIVITY.page;
+
+/** The paused-chat list. The reason is hover text only when the pause was inferred. */
+function PausedNote({ why, children }: { why: string | undefined; children: ReactNode }) {
+  const body = <div className="type-meta text-muted-foreground" data-testid="activity-limit-paused" data-inferred>{children}</div>;
+  return why ? <Tooltip label={why}>{body}</Tooltip> : body;
+}
 
 /** A window's meter: the kit `Meter` with the tick where an even pace would stand. Ink below the warn line, `attn` from it, `danger` once reached. */
 function WindowMeter({ w }: { w: StripWindow }) {
@@ -40,7 +46,7 @@ function WindowBlock({ w, now }: { w: StripWindow; now: number }) {
   return (
     <li data-usage-window={w.id} data-state={state} className="flex flex-col gap-1.5">
       <span className="flex items-baseline justify-between gap-3">
-        <span className="type-ui" title={w.applies ? `${w.tooltip}. ${w.applies}` : w.tooltip}>{w.label}</span>
+        <Tooltip label={w.applies ? `${w.tooltip}. ${w.applies}` : w.tooltip}><span className="type-ui">{w.label}</span></Tooltip>
         {w.percent === undefined && !w.reached ? <NotReported /> : <span className="type-ui font-medium tabular-nums" data-testid="activity-limit-percent">{w.percent === undefined ? '' : `${w.percent}%`}</span>}
       </span>
       <WindowMeter w={w} />
@@ -166,7 +172,7 @@ function Card({ c, now, onRecheck, busy, daily }: { c: LimitCard; now: number; o
     <KitCard variant="plain" data-testid="activity-limit-card" data-account={a.id} data-state={c.state} data-kind={c.kind} className="group relative flex h-full min-h-36 min-w-0 flex-col gap-3 overflow-hidden">
       <header className="flex min-w-0 items-center gap-2">
         {icon ? <BrandIcon id={icon} size="icon" /> : null}
-        <h3 className="min-w-0 truncate card-title" title={a.label}>{a.label}</h3>
+        <h3 className="min-w-0 card-title"><Truncate text={a.label} /></h3>
         {a.label.trim().toLowerCase() === a.cli.trim().toLowerCase() ? null : <span className="shrink-0 type-meta text-muted-foreground" data-testid="activity-limit-cli">{a.cli}</span>}
         <span className="flex-1" />
         {entries.length > 0 ? <span className="opacity-0 transition-quick focus-within:opacity-100 group-hover:opacity-100">
@@ -183,7 +189,7 @@ function Card({ c, now, onRecheck, busy, daily }: { c: LimitCard; now: number; o
       {c.kind === 'metered' ? <Metered a={a} daily={daily} now={now} /> : null}
       {editing ? <BalanceEditor id={a.id} onDone={() => setEditing(false)} /> : null}
       {reached ? (
-        <div className="type-meta text-muted-foreground" data-testid="activity-limit-paused" data-inferred title={paused.length === 0 ? undefined : L.pausedWhy}>
+        <PausedNote why={paused.length === 0 ? undefined : L.pausedWhy}>
           {paused.length === 0 ? L.pausedNone : (
             <ul className="flex flex-col gap-0.5">
               {shownPaused.map((s) => (
@@ -194,7 +200,7 @@ function Card({ c, now, onRecheck, busy, daily }: { c: LimitCard; now: number; o
               ) : null}
             </ul>
           )}
-        </div>
+        </PausedNote>
       ) : null}
       {c.kind === 'plan' && a.check?.ok === false ? <RefreshNote testId="activity-limit-stale" at={a.check.at} now={now} busy={busy} onRetry={onRecheck} /> : null}
     </KitCard>

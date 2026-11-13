@@ -1,5 +1,6 @@
 import { OBSERVER } from '#config';
 import { act, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_NAV } from '../store/nav';
 import { createFakeHost } from '../test/fakeHost';
@@ -45,11 +46,13 @@ beforeEach(() => {
 });
 
 describe('Watch list and row mark (ticket 514)', () => {
-  it('marks a silent working chat on its row and leaves quiet chats alone; there is no Watch list', () => {
+  it('marks a silent working chat on its row and leaves quiet chats alone; there is no Watch list', async () => {
     renderWithIdx(<Sidebar />, { state: state() });
     expect(screen.queryByRole('region', { name: OBSERVER.copy.aria })).toBeNull();
     const row = screen.getAllByRole('button', { name: /Silent build/ }).map((b) => b.closest('[data-chat-row]')!).find((r) => r.querySelector('[data-observer-mark]'))!;
-    expect(row.querySelector('[data-observer-mark="stuck"]')).toHaveAttribute('title', expect.stringContaining('not why'));
+    const mark = row.querySelector('[data-observer-mark="stuck"]')!;
+    await userEvent.hover(mark);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('not why');
     expect(screen.getAllByRole('button', { name: /Fresh work/ })[0]!.closest('[data-chat-row]')!.querySelector('[data-observer-mark]')).toBeNull();
   });
 

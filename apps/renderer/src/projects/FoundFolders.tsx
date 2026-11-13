@@ -57,18 +57,23 @@ function Row({ COL, f, now, open, toggle, onAdd, onIgnore, onIgnoreParent }: { C
         </span>
         <Truncate text={flags || shortPath(f.path)} data-found-flags={flags ? '' : undefined} className={cn('block text-xs', flags ? 'text-foreground' : 'text-muted-foreground')} />
       </span>
-      <span className={COL.about} data-found-about title={[aboutLine(f.card), meta, unsaved, f.path].filter(Boolean).join('\n')}>
-        <Truncate text={f.card.computedAt === null ? PROJECT_CARDS.copy.reading : f.card.description ?? ''} className={cn('block text-sm', f.card.description ? 'text-foreground' : 'text-muted-foreground')} />
-        {meta ? <Truncate text={meta} className="block text-xs text-muted-foreground" /> : null}
-      </span>
+      <Tooltip label={[aboutLine(f.card), meta, unsaved, f.path].filter(Boolean).join('\n')} className="min-w-0">
+        <span className={COL.about} data-found-about>
+          <Truncate text={f.card.computedAt === null ? PROJECT_CARDS.copy.reading : f.card.description ?? ''} className={cn('block text-sm', f.card.description ? 'text-foreground' : 'text-muted-foreground')} />
+          {meta ? <Truncate text={meta} className="block text-xs text-muted-foreground" /> : null}
+        </span>
+      </Tooltip>
       <span className={COL.clis} data-found-clis={f.clis.map((c) => c.cli).join(',')}>
-        {f.clis.length === 0 ? <span className="text-xs text-muted-foreground">-</span> : f.clis.slice(0, 5).map((c) => (
-          <span key={c.cli} title={`${FOUND_CLI_NAMES[c.cli as FoundCli]}${c.lastAt ? `: ${formatAge(now - c.lastAt)} ago` : ''}`}><CliMark agent={c.cli} always size="sm" surface="panel" /></span>
-        ))}
+        {f.clis.length === 0 ? <span className="text-xs text-muted-foreground">-</span> : f.clis.slice(0, 5).map((c) => {
+          const tip = `${FOUND_CLI_NAMES[c.cli as FoundCli]}${c.lastAt ? `: ${formatAge(now - c.lastAt)} ago` : ''}`;
+          return <Tooltip key={c.cli} label={tip}><span aria-label={tip}><CliMark agent={c.cli} always size="sm" surface="panel" /></span></Tooltip>;
+        })}
       </span>
-      <span className={cn(COL.activity, 'text-xs text-muted-foreground')} title={f.lastActivityAt === null ? undefined : new Date(f.lastActivityAt).toLocaleString()}>
-        {f.lastActivityAt === null ? PROJECT_CARDS.copy.never : `${PROJECT_CARDS.copy.states[f.state]} · ${formatAge(now - f.lastActivityAt)}`}
-      </span>
+      {f.lastActivityAt === null ? <span className={cn(COL.activity, 'text-xs text-muted-foreground')}>{PROJECT_CARDS.copy.never}</span> : (
+        <Tooltip label={new Date(f.lastActivityAt).toLocaleString()}>
+          <span className={cn(COL.activity, 'text-xs text-muted-foreground')}>{`${PROJECT_CARDS.copy.states[f.state]} · ${formatAge(now - f.lastActivityAt)}`}</span>
+        </Tooltip>
+      )}
       <div className={COL.actions}>
         <Button size="xs" variant="secondary" data-found-add={f.path} aria-label={`${C.addAsProject}: ${name}`} onClick={onAdd}><FolderPlus aria-hidden />{C.add}</Button>
         <Button size="xs" variant="ghost" data-found-ignore={f.path} aria-label={`${C.ignore}: ${name}`} onClick={onIgnore}>{C.ignore}</Button>

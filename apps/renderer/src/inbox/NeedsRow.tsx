@@ -173,7 +173,9 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, liste
         {showProject ? <span data-testid="row-project" className="max-w-1/3 shrink-0 truncate">{placeOf(project) || C.noProject}</span> : null}
         <CliMark session={session} surface="panel" />
         <Button variant="quiet" size="md" data-testid="row-title" onClick={open} className="-ml-3 min-w-0 flex-1 justify-start"><span className="card-title min-w-0 truncate">{sessionLabel(session)}</span></Button>
-        <time data-testid="row-age" className="shrink-0 text-sm tabular-nums transition-quick group-hover/row:opacity-0 group-has-[[data-row-menu]:focus-visible]/row:opacity-0" dateTime={new Date(entry.since).toISOString()} title={new Date(entry.since).toLocaleString()}>{formatAge(Math.max(0, now - entry.since))}</time>
+        <Tooltip label={new Date(entry.since).toLocaleString()}>
+          <time data-testid="row-age" className="shrink-0 text-sm tabular-nums transition-quick group-hover/row:opacity-0 group-has-[[data-row-menu]:focus-visible]/row:opacity-0" dateTime={new Date(entry.since).toISOString()}>{formatAge(Math.max(0, now - entry.since))}</time>
+        </Tooltip>
         <Tooltip label={C.menu} className="absolute top-4 right-4">
           <IconButton size="xs" label={C.menu} data-row-menu aria-haspopup="menu" aria-expanded={menu} className="opacity-0 transition-quick group-hover/row:opacity-100 focus-visible:opacity-100"
             onClick={(e) => { anchor.current = e.currentTarget; setMenu(true); }}><Ellipsis aria-hidden /></IconButton>

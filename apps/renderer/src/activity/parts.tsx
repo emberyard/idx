@@ -34,7 +34,7 @@ export function Region({ id, title, note, actions, children, className, card = t
 /** A figure the host did not supply is the plain words, quiet, never a zero. */
 export function NotReported({ className, dash = false }: { className?: string; /** ticket 1183: a table cell shows a quiet dash (the words stay for screen readers and on hover); the headline says it once. */ dash?: boolean }) {
   return dash
-    ? <span className={cn('type-meta text-muted-foreground', className)} title={USAGE_ACTIVITY.copy.notReported}>—<span className="sr-only">{USAGE_ACTIVITY.copy.notReported}</span></span>
+    ? <Tooltip label={USAGE_ACTIVITY.copy.notReported}><span className={cn('type-meta text-muted-foreground', className)}>—<span className="sr-only">{USAGE_ACTIVITY.copy.notReported}</span></span></Tooltip>
     : <span className={cn('type-meta text-muted-foreground', className)}>{USAGE_ACTIVITY.copy.notReported}</span>;
 }
 

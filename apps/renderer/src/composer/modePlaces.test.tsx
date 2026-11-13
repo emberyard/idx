@@ -3,6 +3,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, afterEach } from 'vitest';
 import { ModeChip } from '../chat/ModeChip';
 import { modeForProject } from '../store/modes';
@@ -125,7 +126,7 @@ describe('every mode in every place (ticket 1171)', () => {
       expect(item).toHaveAttribute('aria-checked', 'true');
     });
 
-    it(`${id}: sidebar chat row, sidebar project row and the header ModeChip`, () => {
+    it(`${id}: sidebar chat row, sidebar project row and the header ModeChip`, async () => {
       // Chat row: badged when it differs from what its project starts in, never for Ask first, and always for Bypass.
       usePrefs.setState({ ...DEFAULT_PREFS });
       const named = id !== 'ask' && (id !== modeForProject(null) || modeTone(id) === 'danger');
@@ -139,7 +140,9 @@ describe('every mode in every place (ticket 1171)', () => {
         expectIcon(badge!, id, 'sidebar chat row');
         // Ticket 1183: the row shows one glyph. The word is the tooltip and the accessible name, not a pill and not the signal bars.
         expect(badge).not.toHaveTextContent(GLOSSARY.chip.mode(info(id).label, id));
-        expect(badge).toHaveAttribute('title', GLOSSARY.chip.mode(info(id).label, id));
+        await userEvent.hover(badge!);
+        expect(await screen.findByRole('tooltip', { name: GLOSSARY.chip.mode(info(id).label, id) })).toBeInTheDocument();
+        await userEvent.unhover(badge!);
         expect(badge).toHaveAttribute('aria-label', `Permission mode: ${info(id).label}. ${info(id).description}`);
         expect(badge!.querySelector('[data-mode-bars]')).toBeNull();
       }
@@ -153,7 +156,9 @@ describe('every mode in every place (ticket 1171)', () => {
       else {
         expectTone(pbadge!, id, 'sidebar project row');
         expectIcon(pbadge!, id, 'sidebar project row');
-        expect(pbadge).toHaveAttribute('title', GLOSSARY.chip.mode(info(id).label, id));
+        await userEvent.hover(pbadge!);
+        expect(await screen.findByRole('tooltip', { name: GLOSSARY.chip.mode(info(id).label, id) })).toBeInTheDocument();
+        await userEvent.unhover(pbadge!);
         expect(pbadge).toHaveAttribute('aria-label', `Permission mode: ${info(id).label}. ${info(id).description}`);
         expect(pbadge!.querySelector('[data-mode-bars]')).toBeNull();
       }

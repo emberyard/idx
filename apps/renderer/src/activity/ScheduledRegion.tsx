@@ -7,7 +7,7 @@ import { cn } from '../lib/cn';
 import { useAsync } from '../lib/useAsync';
 import { useNow } from '../lib/useNow';
 import { useActions, useClient, useIdx } from '../store/context';
-import { Button, toast, Tooltip } from '../ui';
+import { Button, toast, Tooltip, Truncate } from '../ui';
 import { BrandIcon } from '../ui/BrandIcon';
 import { leftText } from './limitsModel';
 import { Card, Region } from './parts';
@@ -48,7 +48,7 @@ function Row({ item, session, project, now, onCancel }: { item: ScheduledItem; s
         </span>
       </button>
       <span className="flex min-w-0 max-w-[45%] shrink-0 flex-col items-end">
-        <span className="block truncate text-right type-code text-muted-foreground" title={j.prompt}>{j.prompt.slice(0, P.promptChars)}</span>
+        <Truncate text={j.prompt.slice(0, P.promptChars)} full={j.prompt.length > P.promptChars ? j.prompt : undefined} className="block text-right type-code text-muted-foreground" />
         <span className="block text-right type-meta text-muted-foreground tabular-nums">{kindWord(j)} · {j.nextAt === null ? C.nextUnknown : `in ${leftText(j.nextAt - now)}`}</span>
       </span>
       {asking ? (

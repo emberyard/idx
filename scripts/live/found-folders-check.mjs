@@ -99,14 +99,22 @@ const open = async () => {
   return { first, C };
 };
 
-const ROWS = `(() => Object.fromEntries([...document.querySelectorAll('[data-found-row]')].map((row) => [row.dataset.foundRow, {
-  text: row.innerText.replace(/\\s+/g, ' ').trim(),
-  about: row.querySelector('[data-found-about]')?.innerText.replace(/\\s+/g, ' ').trim() ?? '',
-  aboutHover: row.querySelector('[data-found-about]')?.getAttribute('title') ?? '',
-  clis: row.querySelector('[data-found-clis]')?.getAttribute('data-found-clis') ?? '',
-  flags: row.querySelector('[data-found-flags]')?.innerText ?? '',
-  cut: [...row.querySelectorAll('[data-found-about] > *')].some((t) => t.scrollWidth > t.clientWidth + 1),
-}])))()`;
+const ROWS = `(async () => {
+  const tip = async (el) => { if (!el) return ''; el.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, relatedTarget: document.body })); await new Promise((r) => setTimeout(r, 700)); const text = document.querySelector('[role=tooltip]')?.textContent ?? ''; el.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, relatedTarget: document.body })); await new Promise((r) => setTimeout(r, 40)); return text; };
+  const out = {};
+  for (const row of document.querySelectorAll('[data-found-row]')) {
+    const about = row.querySelector('[data-found-about]');
+    out[row.dataset.foundRow] = {
+      text: row.innerText.replace(/\\s+/g, ' ').trim(),
+      about: about?.innerText.replace(/\\s+/g, ' ').trim() ?? '',
+      aboutHover: await tip(about),
+      clis: row.querySelector('[data-found-clis]')?.getAttribute('data-found-clis') ?? '',
+      flags: row.querySelector('[data-found-flags]')?.innerText ?? '',
+      cut: [...row.querySelectorAll('[data-found-about] > *')].some((t) => t.scrollWidth > t.clientWidth + 1),
+    };
+  }
+  return out;
+})()`;
 const ROW_AUDIT = `(() => {
   const out = [];
   for (const row of document.querySelectorAll('[data-found-row]')) {
@@ -119,7 +127,7 @@ const ROW_AUDIT = `(() => {
       if (i > 0 && r.left < cells[i - 1].getBoundingClientRect().right - 1) out.push({ id, why: 'cells overlap', cell: i });
     }
     const about = row.querySelector('[data-found-about]');
-    if (about) for (const t of about.children) if (t.scrollWidth > t.clientWidth + 1 && !(t.getAttribute('title') || about.getAttribute('title'))) out.push({ id, why: 'ellipsis without hover text' });
+    if (about) for (const t of about.children) if (t.scrollWidth > t.clientWidth + 1 && !(t.getAttribute('title') || about.getAttribute('title') || t.getAttribute('aria-label') || about.getAttribute('aria-label'))) out.push({ id, why: 'ellipsis without hover text' });
     for (const b of row.querySelectorAll('button')) { const r = b.getBoundingClientRect(); if (r.width > 0 && (r.right > rr.right + 1 || r.left < rr.left - 1)) out.push({ id, why: 'button outside row' }); }
   }
   const d = document.documentElement; if (d.scrollWidth > d.clientWidth + 1) out.push({ why: 'page scrolls sideways' });
