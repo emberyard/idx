@@ -13,7 +13,7 @@ import { chromium } from 'playwright-core';
 
 const here = fileURLToPath(new URL('..', import.meta.url));
 const root = join(here, 'storybook-static');
-const out = process.env.LAB_SHOTS_DIR ?? '/Users/rahulsoni/Library/Caches/rahul-reset/idx/research/ui-overhaul-library/changes/grok-sprint-2026-11-13/IDX-1192-lab';
+const out = process.env.LAB_SHOTS_DIR ?? join(root, 'shots');
 const port = Number(process.env.LAB_SHOTS_PORT ?? 6017);
 const chrome = process.env.LAB_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 
