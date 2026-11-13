@@ -50,6 +50,19 @@ describe('IDX-1165 L1: General, Notifications, Keyboard, Appearance', () => {
     });
   }
 
+  it('IDX-1192: the page title shares the card inset, a help row is 48 tall, and sections stack to 48', async () => {
+    await page('general', false);
+    expect(screen.getByRole('heading', { level: 1 }).className).toContain('ps-[calc(var(--idx-size-hairline)+var(--spacing)*4)]');
+    const help = row('newChatCli');
+    expect(help.className).toContain('min-h-12');
+    expect(help.className).toContain('py-0');
+    expect(help.className).not.toMatch(/\bpy-2\b/);
+    const section = document.querySelector('[data-settings-section="New chats"]') as HTMLElement;
+    expect(section.className).toContain('gap-2');
+    expect(section.firstElementChild?.className).toContain('h-6');
+    expect(section.parentElement?.className).toContain('gap-4');
+  });
+
   it('General at rest shows at most 15 rows (14 with no saved site) and the Advanced fold says how many it holds', async () => {
     await page('general', false);
     const rows = document.querySelectorAll('[data-settings-row]');

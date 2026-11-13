@@ -1,6 +1,6 @@
 import { ACCOUNTS } from '#config';
 import { Bell, Plus, Settings } from 'lucide-react';
-import { useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import {
   Badge, Button, Card, Check, Chip, DateRange, Dialog, DropdownMenu, EmptyState, Field, FoldHeader, IconButton, InlineCode,
@@ -28,7 +28,7 @@ function Buttons({ mode }: { mode: Mode }) {
   return (
     <Hold mode={mode}>
       <Button disabled={off} autoFocus={mode === 'focus'}><Plus aria-hidden />Label</Button>
-      <IconButton label="Settings" disabled={off}><Settings aria-hidden /></IconButton>
+      {mode === 'default' ? null : <IconButton label="Settings" disabled={off}><Settings aria-hidden /></IconButton>}
     </Hold>
   );
 }
@@ -38,10 +38,10 @@ function Fields({ mode }: { mode: Mode }) {
   const [q, setQ] = useState('tokens');
   return (
     <Hold mode={mode}>
-      <Input aria-label="Name" defaultValue="api-server" disabled={off} aria-invalid={bad || undefined} autoFocus={mode === 'focus'} className="w-56" />
+      <Input aria-label="Name" defaultValue="api-server" disabled={off} autoFocus={mode === 'focus'} className="w-56" />
       <SearchField label="Search" value={q} onValueChange={setQ} disabled={off} className="w-56" />
-      <Textarea aria-label="Note" defaultValue="A short note." disabled={off} aria-invalid={bad || undefined} className="w-56" />
-      <Select label="Branch" value="main" onValueChange={() => {}} options={opts} emptyText="None" disabled={off} invalid={bad} />
+      <Textarea aria-label="Note" defaultValue="A short note." disabled={off} className="w-56" />
+      <Select label="Branch" value="main" onValueChange={() => {}} options={opts} emptyText="None" disabled={off} className="w-56" />
       <Field label="Name" {...(bad ? { error: 'Use a single word.' } : {})}>
         {(c) => <Input {...c} defaultValue={bad ? 'api server' : 'api-server'} disabled={off} className="w-56" />}
       </Field>
@@ -137,8 +137,13 @@ function Nav({ mode }: { mode: Mode }) {
   );
 }
 function ToastDemo() {
+  useEffect(() => {
+    toast({ title: 'Saved', description: 'The draft is on this Mac.', durationMs: 120_000 });
+  }, []);
   return (
     <Hold mode="default">
+      {/* The product stack sits under the top bar, or above a composer. This canvas has neither, so the picture pins the card 16px from the corner. */}
+      <style>{'[data-toast-region="top"]{top:16px !important;right:16px !important;margin-top:0 !important}'}</style>
       <Button variant="secondary" onClick={() => toast({ title: 'Saved' })}><Bell aria-hidden />Show notice</Button>
       <ToastViewport />
     </Hold>

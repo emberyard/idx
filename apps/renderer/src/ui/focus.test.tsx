@@ -45,6 +45,9 @@ describe('every primitive uses the shared focus ring (ticket 1175 R12)', () => {
     const label = container.querySelector('[data-check]')!;
     hasRing(label);
     expect(label.className).toContain('focus-ring-within');
+    const box = label.querySelector('span');
+    expect(box?.className).toContain('peer-checked:peer-enabled:group-hover/check:bg-primary-hover');
+    expect(box?.className).toContain('peer-checked:peer-enabled:group-hover/check:border-primary-hover');
   });
   it('Switch: the track draws the ring through peer-focus-visible', () => {
     const { container } = render(<Switch aria-label="s" />);
@@ -69,6 +72,13 @@ describe('every primitive uses the shared focus ring (ticket 1175 R12)', () => {
   it('Dialog close button', () => {
     render(<Dialog open onOpenChange={() => {}} title="T" closeLabel="Close dialog"><Button>In</Button></Dialog>);
     hasRing(screen.getByRole('button', { name: 'Close dialog' }));
+  });
+});
+
+describe('placeholder ink is the token, not the user-agent fade (IDX-1192)', () => {
+  it('input and textarea placeholders are fully opaque', () => {
+    const css = readFileSync(join(__dirname, '..', 'styles.css'), 'utf8');
+    expect(css).toMatch(/input::placeholder,\s*textarea::placeholder\s*\{\s*opacity:\s*1;/);
   });
 });
 

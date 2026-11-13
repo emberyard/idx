@@ -1,8 +1,8 @@
 /**
- * ticket 1176 (SB4, SB5), ticket 1164 (K2): the sidebar's two columns, the kit `Row`'s own grid. Every row, header and nav item starts its content 8 px
- * inside the list's own 8 px padding, puts its icon or status mark in one 16 px slot (centre at x 24) and its label 8 px after the slot (x 40).
- * A chat nested under a project moves one `tree-indent` (24 px) right (label at x 64). Trailing meta (ages, counts) ends 8 px inside the row, the same on every row; hover actions
- * overlay it and never reserve room.
+ * ticket 1176 (SB4, SB5), ticket 1164 (K2): the sidebar's two columns, the kit `Row`'s own grid. Nav rows sit in the nav block's 8 px padding.
+ * The scroll list is padded 16 px (ticket 1192), so a selected chat's fill starts and ends on that inset. Content starts 8 px inside the fill
+ * (icon centre one 16 px slot further in). A chat nested under a project moves one `tree-indent` (24 px) inside the fill; the fill itself does not move.
+ * Trailing meta (ages, counts) ends 8 px inside the row, the same on every row; hover actions overlay it and never reserve room.
  */
 export const ROW_PAD = 'pl-2';
 export const ROW_PAD_NESTED = 'pl-[calc(var(--spacing-tree-indent)+--spacing(2))]';
@@ -15,5 +15,7 @@ export const LABEL_PAD = 'pl-[calc(--spacing(2)+var(--spacing-icon)+--spacing(2)
 export const LABEL_PAD_NESTED = 'pl-[calc(var(--spacing-tree-indent)+--spacing(2)+var(--spacing-icon)+--spacing(2))]';
 /** A section header row (Fold button): chevron in the icon column, label in the label column. */
 export const SECTION_HEAD = 'h-control-sm min-h-0 gap-2 overflow-hidden pl-2 text-sidebar-muted-foreground hover:text-sidebar-foreground';
-/** ticket 1164 (K2): a chat nested under a project moves one `tree-indent` right: the kit `Row` is wrapped, so the indent is the wrapper's own left padding. */
-export const ROW_NESTED = 'pl-(--spacing-tree-indent)';
+/** ticket 1164 (K2), ticket 1192: nest the control's content. The button already has `px-2`; this replaces its inline start so the selected fill stays on the list inset. */
+export const ROW_NESTED = '[&_button]:ps-[calc(var(--spacing-tree-indent)+--spacing(2))] [&_a]:ps-[calc(var(--spacing-tree-indent)+--spacing(2))]';
+/** The same indent for content that is not the row control (smart tags under the row). */
+export const ROW_NESTED_PAD = 'ps-(--spacing-tree-indent)';

@@ -10,6 +10,7 @@ import { noteSignals } from '../src/store/liveSignal';
 import { useSnoozePicker } from '../src/store/useSnooze';
 import { createFakeHost } from '../src/test/fakeHost';
 import { makeMessage, makePermission, makeProfile, makeProject, makeSession, textPart } from '../src/test/fixtures';
+import { setUsagePanelOpen } from '../src/usage/usagePanel';
 import { usePrefs } from '../src/theme/prefs';
 
 export type LabScene =
@@ -88,6 +89,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     : makeProfile({ id: 'personal', label: 'Personal', provider: 'claude', kind: 'claude-subscription' });
   const fresh = scene === 'new-chat';
   const running = scene === 'turn-empty' || scene === 'quiet';
+  const sidebar = scene === 'sidebar';
   const session = makeSession({
     id: 's1', projectId: 'p1', profileId: 'personal', title: 'Composer',
     kind: agy ? 'gemini' : 'claude',
@@ -96,7 +98,21 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     createdAt: now - CAPTURE_FIXTURE.hourMs,
     updatedAt: scene === 'quiet' ? now - CAPTURE_FIXTURE.hourMs : now - CAPTURE_FIXTURE.minuteMs,
     lastEventAt: scene === 'quiet' ? now - CAPTURE_FIXTURE.hourMs : now - CAPTURE_FIXTURE.minuteMs,
+    ...(sidebar ? { lastActivityAt: now } : {}),
   });
+  // IDX-1192: the sidebar story is a dense project list, one row for each state. The chat story stays one project.
+  const project2 = makeProject({ id: 'p2', name: 'Library', path: '/private/tmp/idx-lab/library', kind: 'repo', createdAt: now - CAPTURE_FIXTURE.dayMs, lastOpenedAt: now - CAPTURE_FIXTURE.hourMs });
+  const ago = (ms: number) => now - ms;
+  const sidebarSessions = sidebar ? [
+    makeSession({ id: 's2', projectId: 'p1', title: 'Building', status: 'working', createdAt: ago(60_000), updatedAt: ago(60_000), lastEventAt: ago(60_000), lastActivityAt: ago(60_000) }),
+    makeSession({ id: 's3', projectId: 'p1', title: 'Deploy failed', status: 'error', createdAt: ago(120_000), updatedAt: ago(120_000), lastEventAt: ago(120_000), lastActivityAt: ago(120_000) }),
+    makeSession({ id: 's4', projectId: 'p1', title: 'Notes', status: 'done', createdAt: ago(180_000), updatedAt: ago(180_000), lastEventAt: ago(180_000), lastActivityAt: ago(180_000) }),
+    makeSession({ id: 's5', projectId: 'p1', title: 'Waiting', status: 'needs_you', createdAt: ago(240_000), updatedAt: ago(240_000), lastEventAt: ago(240_000), lastActivityAt: ago(240_000) }),
+    makeSession({ id: 's6', projectId: 'p2', title: 'Index', status: 'idle', createdAt: ago(300_000), updatedAt: ago(300_000), lastEventAt: ago(300_000), lastActivityAt: ago(300_000) }),
+  ] : [];
+  const sessions = [session, ...sidebarSessions];
+  const projects = sidebar ? { p1: project, p2: project2 } : { p1: project };
+  const sidebarAttention = [{ sessionId: 's4', projectId: 'p1', kind: 'done' as const, since: ago(180_000) }];
   const user = makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('Make the message box flat and keep the time on the row.')], ts: now - CAPTURE_FIXTURE.twoMinMs });
   const assistant = makeMessage({
     id: 'a1', sessionId: 's1', role: 'assistant',
@@ -138,15 +154,15 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     });
   }
   const host = createFakeHost({
-    'project.list': () => [project],
+    'project.list': () => (sidebar ? [project, project2] : [project]),
     'profile.list': () => [profile],
     'account.models': () => ({ models: [{ value: 'claude-opus', displayName: 'Claude Opus', isDefault: true }], source: 'cli' as const }),
     'window.list': () => [{
       id: 'w1', kind: 'project', bounds: { x: 0, y: 0, width: CAPTURE_FIXTURE.width, height: CAPTURE_FIXTURE.height },
-      projectIds: ['p1'], activeProjectId: 'p1',
-      layout: { sidebarOpen: true, activeSessionByProject: { p1: 's1' }, rightPanel: 'closed', windowRole: 'detached' },
+      projectIds: sidebar ? ['p1', 'p2'] : ['p1'], activeProjectId: 'p1',
+      layout: { sidebarOpen: true, activeSessionByProject: sidebar ? { p1: 's1', p2: 's6' } : { p1: 's1' }, rightPanel: 'closed', windowRole: 'detached' },
     } as never],
-    'session.list': () => [session],
+    'session.list': () => sessions,
     'session.messages': () => ({ messages, pendingPermissions: permission ? [permission] : [] }),
     'session.changes': () => ({ source: 'git' as const, files: [], base: { label: '', at: null, sha: null }, chatFiles: [], truncated: false }),
     'labs.get': () => ({
@@ -155,20 +171,20 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
         limited: { kind: 'projects' as const }, state: 'off' as const, projects: [], cap: null,
       }],
     }),
-    'attention.list': () => (permission ? [{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: permission.ts }] as never : []),
+    'attention.list': () => (sidebar ? sidebarAttention as never : permission ? [{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: permission.ts }] as never : []),
   });
   const store = createIdxStore('w1', {
     connection: 'open',
-    projects: { p1: project },
+    projects,
     profiles: [profile],
-    windowProjectIds: ['p1'],
+    windowProjectIds: sidebar ? ['p1', 'p2'] : ['p1'],
     activeProjectId: 'p1',
-    sessions: { s1: session },
-    activeSessionByProject: { p1: 's1' },
+    sessions: Object.fromEntries(sessions.map((s) => [s.id, s])),
+    activeSessionByProject: sidebar ? { p1: 's1', p2: 's6' } : { p1: 's1' },
     messages: { s1: messages },
     messagesLoad: { s1: { status: 'ready', error: null } },
     permissions: permission ? { s1: [permission] } : {},
-    attention: permission ? [{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: permission.ts }] as never : [],
+    attention: sidebar ? sidebarAttention as never : permission ? [{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: permission.ts }] as never : [],
     sidebarOpen: true,
     view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' ? 'projects' : scene === 'quiet' ? 'home' : 'chat',
     settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : 'general',
@@ -202,11 +218,13 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
   }, [boot, scene]);
   useEffect(() => {
     if (scene !== 'model' && scene !== 'usage') return undefined;
-    const sel = scene === 'model' ? '[data-picker="model"]' : '[data-testid="plan-usage"]';
+    const sel = scene === 'model' ? '[data-picker="model"]' : '[data-testid="thin-usage-bar"] button';
     const id = window.setInterval(() => {
       const el = document.querySelector<HTMLElement>(sel);
       if (!el) return;
-      el.click();
+      // The footer bar's click toggles. Opening the store once the button is mounted shows the popover; a click would close it.
+      if (scene === 'usage') setUsagePanelOpen(true);
+      else el.click();
       window.clearInterval(id);
     }, 200);
     return () => window.clearInterval(id);

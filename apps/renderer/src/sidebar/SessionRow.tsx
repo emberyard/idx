@@ -49,7 +49,7 @@ import { useChatAttention } from '../store/attention';
 import { glyphOfRisk, worstRisk } from '../chat/risk';
 import { aboutLine, aboutPlacement, labelsMeta } from './aboutLine';
 import { useSimpler } from '../store/labs';
-import { ROW_NESTED } from './geometry';
+import { ROW_NESTED, ROW_NESTED_PAD } from './geometry';
 import { displayedChatTitle } from './displayedTitle';
 
 /** ticket 599 / 617: the rail colour comes from ATTENTION_VISUAL (ui/attentionVisual.ts): amber for a blocker, red for an error, nothing else. */
@@ -202,7 +202,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
     // ticket 1164 (K2): the row is the kit `Row` (list, 28): its outer element carries the reorder target, the yield measure and the data hooks; the meta sits on the Row's right edge and the hover actions overlay it.
     <>
       <Row
-        variant="list" size="md" selected={active} onClick={onSelect} trailingOnHover={false}
+        variant="list" size="sm" selected={active} onClick={onSelect} trailingOnHover={false}
         rootRef={rowBtn}
         rootProps={{ 'data-menu-open': menuOpen || undefined, 'data-chat-row': session.id, 'data-chips-yielded': yieldLevel >= 2 || undefined, 'data-yield': yieldLevel || undefined, title: yieldLevel >= 2 && chipText ? chipText : undefined, ...target } as never}
         trailing={
@@ -253,7 +253,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
         }}
       >
       {session.smart && session.smart.tags.length > 0 ? (
-        <span data-smart-tags className={cn('flex w-full min-w-0 flex-wrap items-center gap-1 pb-1 pl-8', nested && ROW_NESTED)}>
+        <span data-smart-tags className={cn('flex w-full min-w-0 flex-wrap items-center gap-1 pb-1 pl-8', nested && ROW_NESTED_PAD)}>
           {session.smart.tags.map((tag) => (
             <Chip key={tag} variant="filter" size="sm" label={tag} selected={activeTag === tag} onClick={() => setSmartTag(tag)} testId={`smart-tag-${tag}`} />
           ))}

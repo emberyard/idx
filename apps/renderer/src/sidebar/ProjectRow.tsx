@@ -67,7 +67,7 @@ export function ProjectName({ project, icon = true }: { project: Project; /** ti
 }
 
 /** ticket 382 the chats under a project (each chat row indents itself so its glyph sits under the project's icon). */
-export const PROJECT_CHATS = 'flex flex-col gap-px pb-1';
+export const PROJECT_CHATS = 'flex flex-col';
 /**
  * ticket 424: chats nested under a project hang from a hairline guide that drops from the project's chevron column (no hue): the eye sees
  * "these chats belong to that project" at a glance, the same way a file tree does.

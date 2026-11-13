@@ -67,7 +67,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
   const name = projectLabel(project);
   const newChatTitle = SIDEBAR_NAV.copy.newChatIn(noun);
   return (
-    <section aria-label={SIDEBAR_NAV.copy.thisProject} data-sidebar-section="this-project" data-this-project={projectId} className="flex flex-col gap-px">
+    <section aria-label={SIDEBAR_NAV.copy.thisProject} data-sidebar-section="this-project" data-this-project={projectId} className="flex flex-col">
       {header ? (
         <>
           {/* ticket 382: the section header, the same style as every other section; the project is the row under it. */}
@@ -94,7 +94,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
           ) : (
             <div className="group relative" data-menu-open={menuOpen || undefined} data-this-project-row>
               {/* The chevron slot stays empty: this project is always open, and its icon lines up with the projects below. */}
-              <div className={cn('flex min-h-control-sm items-center gap-2 rounded-md pr-2 transition-quick group-hover:pr-20 group-focus-within:pr-20 group-data-[menu-open]:pr-20', ROW_PAD)}>
+              <div className={cn('flex min-h-control items-center gap-2 rounded-md pr-2 transition-quick group-hover:pr-20 group-focus-within:pr-20 group-data-[menu-open]:pr-20', ROW_PAD)}>
                 <span className={ICON_SLOT}><PlaceIcon project={project} className="size-icon" /></span>
                 <span className="flex min-w-0 flex-1 items-center gap-2"><ProjectName project={project} icon={false} /></span>
               </div>

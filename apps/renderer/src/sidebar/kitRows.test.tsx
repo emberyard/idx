@@ -29,7 +29,12 @@ describe('sidebar rows are the kit Row', () => {
     expect(kit('[data-needs-row="c"]')).toHaveAttribute('data-kit', 'row');
     expect(kit('[data-project-row="p2"] [data-kit="row"]')).not.toBeNull();
     expect(screen.getByRole('button', { name: /^Inbox/ }).closest('[data-kit="row"]')).toHaveAttribute('data-variant', 'nav');
-    expect(screen.getByRole('button', { name: /^Fix login/ }).closest('[data-kit="row"]')).toHaveAttribute('data-size', 'md');
+    const chat = screen.getByRole('button', { name: /^Fix login/ }).closest('[data-kit="row"]');
+    // IDX-1192: a sidebar chat row is 28 (sm). Nesting indents the control, not the selected fill.
+    expect(chat).toHaveAttribute('data-size', 'sm');
+    expect(chat?.className ?? '').not.toContain('pl-(--spacing-tree-indent)');
+    expect(chat?.className ?? '').toContain('ps-[calc(var(--spacing-tree-indent)+--spacing(2))]');
+    expect(document.querySelector('[data-sidebar-edge] .overflow-y-auto')?.className).toContain('px-4');
   });
 });
 
