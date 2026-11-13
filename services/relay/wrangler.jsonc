@@ -2,10 +2,49 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "idx-relay",
   "main": "src/index.ts",
-  "compatibility_date": "2026-11-11",
+  // Docs (updated 2026-11-12) say to set this to today's date.
+  "compatibility_date": "2026-11-13",
   "workers_dev": true,
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "issues": { "enabled": true }
+  },
+  // cpu_ms is omitted on purpose. The configuration reference says `limits`
+  // apply only on the Standard (paid) usage model. Workers Free stays at the
+  // platform default of 10 ms CPU per Worker invocation. Durable Object CPU
+  // stays at the platform default (30 seconds). Application caps live in
+  // src/limits.ts.
   "durable_objects": {
     "bindings": [{ "name": "MAC_ROOM", "class_name": "MacRoom" }]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["MacRoom"] }]
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["MacRoom"] }],
+  "env": {
+    "staging": {
+      "name": "idx-relay-staging",
+      "workers_dev": true,
+      "observability": {
+        "enabled": true,
+        "head_sampling_rate": 1,
+        "issues": { "enabled": true }
+      },
+      "durable_objects": {
+        "bindings": [{ "name": "MAC_ROOM", "class_name": "MacRoom" }]
+      },
+      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["MacRoom"] }]
+    },
+    "production": {
+      "name": "idx-relay",
+      "workers_dev": true,
+      "observability": {
+        "enabled": true,
+        "head_sampling_rate": 1,
+        "issues": { "enabled": true }
+      },
+      "durable_objects": {
+        "bindings": [{ "name": "MAC_ROOM", "class_name": "MacRoom" }]
+      },
+      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["MacRoom"] }]
+    }
+  }
 }

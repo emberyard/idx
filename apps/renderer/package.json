@@ -8,7 +8,10 @@
     "dev": "pnpm --filter @idx/tokens build && vite",
     "build": "pnpm --filter @idx/tokens build && vite build",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "lab": "storybook dev -p 6016 --no-open",
+    "lab:build": "storybook build --output-dir storybook-static",
+    "lab:shots": "node scripts/lab-shots.mjs"
   },
   "dependencies": {
     "@idx/protocol": "workspace:*",
@@ -34,6 +37,8 @@
   },
   "devDependencies": {
     "@idx/desktop": "workspace:*",
+    "@storybook/addon-mcp": "10.6.7",
+    "@storybook/react-vite": "10.6.7",
     "@tailwindcss/vite": "^4.3.3",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^7.0.1",
@@ -44,6 +49,8 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
     "jsdom": "^30.1.2",
+    "playwright-core": "1.65.0",
+    "storybook": "10.6.7",
     "tailwindcss": "^4.3.3",
     "typescript": "7.0.2",
     "vite": "^8.3.4",
