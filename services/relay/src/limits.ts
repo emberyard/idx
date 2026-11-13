@@ -36,6 +36,12 @@ export const MAX_IP_RECORDS = 1_000;
 /** How far a signed control timestamp may sit from the relay clock. */
 export const CONTROL_SKEW_MS = 60_000;
 
+/** A pairing ticket (`pair-…`) is only valid this long. A crash cannot leave it forever. Matches the QR lifetime (5 minutes). */
+export const PAIR_TICKET_MS = 5 * 60 * 1000;
+
+/** Device ids the Mac uses only while a QR is on screen. */
+export const PAIR_ID_PREFIX = 'pair-';
+
 /** macId shape from §5.2: base32(SHA-256(mac static pub)) first 32 characters. */
 export const MAC_ID_RE = /^[a-z2-7]{32}$/;
 

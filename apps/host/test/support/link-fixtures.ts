@@ -94,6 +94,7 @@ export class FakeRelay {
           if (m.op === 'add') self.devices.set(String(m.deviceId), String(m.tokenHash));
           if (m.op === 'remove') self.devices.delete(String(m.deviceId));
           if (m.op === 'drop') self.devices.clear();
+          if (m.op === 'sweep') { for (const k of [...self.devices.keys()]) if (k.startsWith('pair-')) self.devices.delete(k); }
           self.toMac(JSON.stringify({ type: 'ok', op: m.op, deviceId: m.deviceId }));
         }
         if (m.type === 'frame') self.toPhone.get(String(m.to))?.(String(m.body));

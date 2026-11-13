@@ -9,7 +9,7 @@ import { createStepUpService } from '../src/approvals/step-up.js';
 import { migrate, migrations, openDatabase } from '../src/db/database.js';
 import { b64urlDecode, b64urlEncode } from '../src/phone/b64url.js';
 import { guardCall } from '../src/phone/guard.js';
-import { HostLink, MAX_LINK_SESSIONS, controlMessage, dialRelay, memoryIdentity, relayUrlAllowed, tokenHash, type HostLinkDeps } from '../src/phone/link.js';
+import { HostLink, MAX_LINK_SESSIONS, controlMessage, dialRelay, memoryIdentity, redactPairingSecret, relayUrlAllowed, tokenHash, type HostLinkDeps } from '../src/phone/link.js';
 import { sealedIdentity, type SealedSecrets } from '../src/phone/link-keys.js';
 import { PairingDesk, PairingLocked, type PairSheet } from '../src/phone/link-pairing.js';
 import { servePhone } from '../src/phone/pipeline.js';
@@ -473,5 +473,36 @@ describe('storage', () => {
     r.link.store.touchLink(stored!.id, Date.now());
     expect(z.array(OldRow).safeParse(r.link.store.devices()).success).toBe(true);
     expect(r.link.store.find('00'.repeat(32))).toBeNull();
+  });
+});
+
+describe('pairing tickets do not survive a crash, and the QR secret stays out of logs', () => {
+  it('the next start removes a pairing ticket the crash left on the relay', async () => {
+    const relay = new FakeRelay();
+    const r = await track(rig({ dial: relay.dial }));
+    await r.link.showQr('native');
+    const pairId = relay.lastAdd('pair-');
+    expect(pairId).toBeTruthy();
+    r.link.close();
+    expect(relay.devices.has(pairId!)).toBe(true);
+    const link = new HostLink({
+      db: openDatabase(':memory:'), now: () => Date.now(), useAnywhere: () => true, relayUrl: () => 'wss://relay.example',
+      identity: memoryIdentity(), dial: relay.dial, backoff: { minMs: 10, maxMs: 20 },
+    });
+    await link.start();
+    await until(() => !relay.devices.has(pairId!), 2_000, 'pairing ticket removed');
+    link.close();
+  });
+
+  it('the QR secret is absent from status, the desk and captured logs', async () => {
+    const lines: string[] = [];
+    const r = await track(rig({ log: (m) => lines.push(m) }));
+    const { url } = await r.link.showQr('native');
+    const secret = url.match(/[?&]s=([^&]+)/)?.[1] ?? '';
+    expect(secret.length).toBeGreaterThan(10);
+    lines.push(redactPairingSecret(`pair failed ${url}`));
+    const dumped = [...lines, JSON.stringify(r.link.status()), JSON.stringify(r.link.desk), JSON.stringify(r.link), String(r.link)].join('\n');
+    expect(dumped).not.toContain(secret);
+    expect(url).toContain(secret);
   });
 });
