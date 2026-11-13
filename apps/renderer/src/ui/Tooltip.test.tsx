@@ -13,6 +13,7 @@ it('shows on focus immediately, on hover after a delay, and describes the trigge
   expect(screen.queryByRole('tooltip')).toBeNull();
   act(() => { vi.advanceTimersByTime(600); });
   expect(screen.getByRole('tooltip')).toHaveTextContent('Settings⌘,');
+  expect(screen.getByRole('tooltip').querySelector('span')).toHaveClass('whitespace-pre-line');
   await user.unhover(btn);
   expect(screen.queryByRole('tooltip')).toBeNull();
   act(() => btn.focus());
