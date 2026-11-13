@@ -7,6 +7,8 @@ import { Header, Section } from '../parts/ui';
 import { Icon } from '../parts/icons';
 import { setTheme, useV2, type ThemeChoice } from '../v2';
 import { RowItem, RowLink, RowMain, RowMeta, RowSummaryText, RowTitle, RowValue, Segmented } from '../kit';
+import { COPY } from '../link/constants';
+import { useLinkGate } from '../link/gate';
 
 const S = PHONE_REMOTE.v2.settings;
 const THEMES: readonly ThemeChoice[] = ['system', 'light', 'dark'];
@@ -21,6 +23,7 @@ export function SettingsScreen() {
   const host = useV2((s) => s.host);
   const theme = useV2((s) => s.theme);
   const more = useV2((s) => s.on || !s.checked);
+  const anywhere = useLinkGate((s) => s.on);
   const [alerts, setAlerts] = useState<boolean | null>(null);
   useEffect(() => {
     if (state !== 'online') return;
@@ -52,6 +55,7 @@ export function SettingsScreen() {
         <ul className="list">
           <li><RowLink href={hrefOf({ name: 'alerts' })} data-testid="settings-alerts"><RowMain><RowTitle>{S.alerts}</RowTitle></RowMain><RowValue>{alerts === null ? S.unknownValue : alerts ? S.alertsOn : S.alertsOff}</RowValue><Icon name="chevron" className="chev" /></RowLink></li>
           {more ? <li><RowLink href={hrefOf({ name: 'usage' })} data-testid="settings-usage"><RowMain><RowTitle>{PHONE_WEB.copy.tabs.usage}</RowTitle></RowMain><Icon name="chevron" className="chev" /></RowLink></li> : null}
+          {anywhere ? <li><RowLink href={hrefOf({ name: 'link' })} data-testid="settings-anywhere"><RowMain><RowTitle>{COPY.pair}</RowTitle></RowMain><Icon name="chevron" className="chev" /></RowLink></li> : null}
           <RowItem variant="setting">
             <RowTitle>{S.appearance}</RowTitle>
             <Segmented value={theme} label={S.appearance} options={THEMES.map((t) => ({ id: t, label: PHONE_WEB.copy.themes[t] }))} testId={(t) => `theme-${t}`} onChange={setTheme} />

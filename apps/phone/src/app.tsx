@@ -21,6 +21,8 @@ import { UsageScreen } from './screens/Usage';
 import { captureShare } from './share';
 import { applyTheme, loadV2, useV2 } from './v2';
 import { ButtonLink, Notice } from './kit';
+import { LinkScreen } from './link/LinkScreen';
+import { useLinkGate } from './link/gate';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 
 export const ConnContext = createContext<Connection | null>(null);
@@ -40,7 +42,8 @@ export type Route =
   | { name: 'new-project' }
   | { name: 'alerts' }
   | { name: 'usage' }
-  | { name: 'settings' };
+  | { name: 'settings' }
+  | { name: 'link' };
 
 export function parseRoute(hash: string): Route {
   const [, a, b, c, d] = hash.replace(/^#/, '').split('/');
@@ -53,6 +56,7 @@ export function parseRoute(hash: string): Route {
   if (a === 'settings') return { name: 'settings' };
   if (a === 'new-project') return { name: 'new-project' };
   if (a === 'alerts') return { name: 'alerts' };
+  if (a === 'link') return { name: 'link' };
   return { name: 'home' };
 }
 
@@ -67,6 +71,7 @@ export function hrefOf(r: Route): string {
     case 'settings': return '#/settings';
     case 'new-project': return '#/new-project';
     case 'alerts': return '#/alerts';
+    case 'link': return '#/link';
     default: return '#/';
   }
 }
@@ -227,6 +232,7 @@ export function App({ conn }: { conn: Connection }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [route.name]);
 
+  const anywhere = useLinkGate((s) => s.on);
   const screen = route.name === 'projects' ? <ProjectsScreen />
     : route.name === 'project' ? <ProjectScreen id={route.id} />
       : route.name === 'chat' ? <ChatScreen key={route.id} id={route.id} />
@@ -234,6 +240,7 @@ export function App({ conn }: { conn: Connection }) {
           : route.name === 'new-chat' ? <NewChat projectId={route.projectId} />
             : route.name === 'new-project' ? <NewProject />
               : route.name === 'alerts' ? <AlertsScreen />
+                : route.name === 'link' && anywhere ? <LinkScreen />
                 : route.name === 'usage' && (v2On || !v2Checked) ? <UsageScreen />
                   : route.name === 'settings' && (v2On || !v2Checked) ? <SettingsScreen />
                     : <Home />;

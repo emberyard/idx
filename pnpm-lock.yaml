@@ -373,6 +373,9 @@ importers:
 
   apps/phone:
     dependencies:
+      '@idx/link':
+        specifier: workspace:*
+        version: link:../../packages/link
       '@idx/phone-core':
         specifier: workspace:*
         version: link:../../packages/phone-core
@@ -393,7 +396,7 @@ importers:
         version: 19.3.0(react@19.3.0)
       zustand:
         specifier: ^5.0.15
-        version: 5.0.15(@types/react@19.3.0)(react@19.3.0)
+        version: 5.0.15(@types/react@19.3.0)(react@19.3.0)(use-sync-external-store@1.7.0(react@19.3.0))
     devDependencies:
       '@testing-library/dom':
         specifier: ^10.4.2
@@ -484,7 +487,7 @@ importers:
         version: 3.7.0
       zustand:
         specifier: ^5.0.15
-        version: 5.0.15(@types/react@19.3.0)(react@19.3.0)
+        version: 5.0.15(@types/react@19.3.0)(react@19.3.0)(use-sync-external-store@1.7.0(react@19.3.0))
     devDependencies:
       '@idx/desktop':
         specifier: workspace:*
@@ -15648,11 +15651,6 @@ snapshots:
   zod@4.6.5: {}
 
   zod@4.6.6: {}
-
-  zustand@5.0.15(@types/react@19.3.0)(react@19.3.0):
-    optionalDependencies:
-      '@types/react': 19.3.0
-      react: 19.3.0
 
   zustand@5.0.15(@types/react@19.3.0)(react@19.3.0)(use-sync-external-store@1.7.0(react@19.3.0)):
     optionalDependencies:

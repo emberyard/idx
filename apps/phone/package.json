@@ -10,6 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@idx/link": "workspace:*",
     "@idx/phone-core": "workspace:*",
     "@idx/protocol": "workspace:*",
     "@idx/tokens": "workspace:*",

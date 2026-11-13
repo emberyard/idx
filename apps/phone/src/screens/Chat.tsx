@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { GLOSSARY, PHONE_REMOTE, UNITS, bypassConfirmedFor, permissionModeDescription, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
+import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { repairReplays } from '@idx/protocol/replay-repair';
@@ -19,8 +20,9 @@ import { BypassSheet, Header, ago, elapsed, shortModel, statusWord, useCliName, 
 import { Icon } from '../parts/icons';
 import { Skeleton } from './Home';
 import { stepTitle } from '../steps';
-import { BareButton, Button, Chip, EmptyState, IconButton, Loader, RowButton, RowMeta, Sheet, Textarea } from '../kit';
-import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
+import { BareButton, Button, Chip, EmptyState, IconButton, Loader, Notice, RowButton, RowMeta, Sheet, Textarea } from '../kit';
+import { COPY } from '../link/constants';
+import { modesOffered, offersWrites } from '../link/powers';
 
 const A = PHONE_REMOTE.app;
 const W = PHONE_WEB.copy;
@@ -318,7 +320,7 @@ export function ChatScreen({ id }: { id: string }) {
       {picking ? (
         <Sheet variant="action" group onClose={() => setPicking(false)} aria-labelledby="mode-pick-title" data-testid="mode-picker">
           <span className="pick-label" id="mode-pick-title">{A.mode}</span>
-          {PHONE_REMOTE.modes.map((m) => {
+          {modesOffered().map((m) => {
             const info = permissionModeInfo(m);
             const on = session?.permissionMode === m;
             return (
@@ -364,7 +366,7 @@ export function ChatScreen({ id }: { id: string }) {
       {/* IDX-1180: a waiting request sits above the message box, in the thumb's reach, not in the middle of the thread. */}
       {pending.length > 0 ? <div className="dock-card" data-testid="approval-dock">{pending.map((p) => <PermissionCard key={p.id} p={p} sessionId={id} />)}</div> : null}
       {atEnd ? null : <BareButton className="jump" data-testid="jump-latest" onClick={() => { stick.current = true; setAtEnd(true); list.current?.scrollTo({ top: list.current.scrollHeight }); }}>{W.jumpLatest}</BareButton>}
-      <form className="composer" onSubmit={(e) => { e.preventDefault(); void send(); }}>
+      {!offersWrites() ? <Notice data-testid="relay-look-only">{COPY.guestWrite}</Notice> : <form className="composer" onSubmit={(e) => { e.preventDefault(); void send(); }}>
         {error ? <p className="error-text" role="alert">{error}</p> : null}
         {!online ? <p className="composer-note" role="status" data-testid="composer-offline">{queued.length > 0 ? W.composer.queued(queued.length) : W.composer.offline}</p> : queued.length > 0 ? <p className="composer-note" role="status" data-testid="composer-queued">{W.composer.queued(queued.length)}</p> : null}
         <div className="composer-row">
@@ -385,7 +387,7 @@ export function ChatScreen({ id }: { id: string }) {
             ? <IconButton round="primary" data-testid="stop" aria-label={PHONE_WORDS.buttons.stop} onClick={stop}><Icon name="stop" /></IconButton>
             : <IconButton type="submit" round="primary" data-testid="send" aria-label={PHONE_WORDS.buttons.send} disabled={sending || !text.trim()}><Icon name="up" /></IconButton>}
         </div>
-      </form>
+      </form>}
       </div>
     </main>
   );

@@ -11,6 +11,9 @@ import { usePhone } from '../store';
 import { requestDetail } from '../steps';
 import { Button, CardHead, Input, LinkButton, Notice, RiskChip, Sheet, SheetActions, SheetSub, Toast } from '../kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
+import { COPY } from '../link/constants';
+import { assertPasskey, registerPasskey } from '../link/passkey';
+import { notePasskey, noteRisk, offersWrites, passkeyFresh, powers, subscribePowers } from '../link/powers';
 
 const A = PHONE_REMOTE.app;
 const C = PHONE_CHAT_V2.copy;
@@ -224,6 +227,7 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview }: { p: P
   const [error, setError] = useState<string | null>(null);
   const [sheet, setSheet] = useState<{ kind: 'medium' | 'high'; decision: PermissionDecision } | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [passkeyOpen, setPasskeyOpen] = useState(() => new URLSearchParams(window.location.search).get('preview') === 'passkey');
   const holdNote = useRef<ReturnType<typeof setTimeout> | null>(null);
   const version = useAllowVersion();
   void version;
@@ -232,8 +236,12 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview }: { p: P
   useEffect(() => {
     setAllowSender((item) => { void conn.call('session.answerPermission', { id: item.sessionId, permissionId: item.requestId, decision: 'allow' }); });
   }, [conn]);
+  const link = useSyncExternalStore(subscribePowers, powers, powers);
   const risk = riskFor(p);
   const high = risk === 'high';
+  noteRisk(p.id, p.held ? 'held' : risk);
+  const relay = link.channel === 'relay';
+  const lookOnly = !offersWrites(link);
   const title = p.title ?? p.displayName ?? p.tool;
   const command = p.description ?? requestDetail(p.input) ?? title;
 
@@ -251,6 +259,8 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview }: { p: P
   };
   const request = (decision: PermissionDecision) => {
     setError(null);
+    if (relay && (high || decision === 'always')) return;
+    if (relay && decision === 'allow' && !passkeyFresh(link, Date.now())) { setPasskeyOpen(true); return; }
     if (high) { if (variant === 'inbox') onReview?.(); else setSheet({ kind: 'high', decision: 'allow' }); return; }
     // Medium stays two presses (MEDIUM_APPROVAL.oneTap is false). Low arms the shared store.
     if (allowPath(p) === 'undo' && decision === 'allow') {
@@ -260,6 +270,23 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview }: { p: P
     setSheet({ kind: 'medium', decision });
   };
   const send = (d: PermissionDecision) => { setSheet(null); void answer(d); };
+  const confirmPasskey = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const id = link.passkeyId ?? await registerPasskey(COPY.owner);
+      const ok = link.passkeyId ? await assertPasskey(link.passkeyId) : true;
+      if (!ok) { setError(COPY.passkeyStale); return; }
+      notePasskey(id, Date.now());
+      setPasskeyOpen(false);
+      if (allowPath(p) === 'undo') { pressPendingAllow(p.id, sessionId, title); return; }
+      setSheet({ kind: 'medium', decision: 'allow' });
+    } catch {
+      setError(COPY.passkeyStale);
+    } finally {
+      setBusy(false);
+    }
+  };
   const openNote = () => { if (holdNote.current) clearTimeout(holdNote.current); holdNote.current = null; if (online) setNote(''); };
   const sendNote = () => {
     const message = denyNoteMessage(note ?? '');
@@ -272,7 +299,9 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview }: { p: P
   return (
     <>
       {error ? <p className="error-text" role="alert">{error}</p> : null}
-      {armed ? (hosted ? null : <PendingAllowToasts only={p.id} />) : (
+      {lookOnly ? <Notice data-testid="relay-look-only">{COPY.guestWrite}</Notice> : null}
+      {!lookOnly && relay && high ? <Notice data-testid="relay-no-high">{COPY.browserStepUp}</Notice> : null}
+      {armed ? (hosted ? null : <PendingAllowToasts only={p.id} />) : lookOnly ? null : (
         <div className={`actions${variant === 'inbox' ? ' actions-row' : ''}`}>
           <Button data-testid={APPROVAL_TEST_IDS.deny} disabled={busy || !online}
             onClick={() => { pendingAllows.undo(p.id); bumpAllows(); void answer('deny'); }}
@@ -280,12 +309,21 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview }: { p: P
             onPointerDown={() => { if (holdNote.current) clearTimeout(holdNote.current); holdNote.current = setTimeout(openNote, 450); }}
             onPointerUp={() => { if (holdNote.current) clearTimeout(holdNote.current); holdNote.current = null; }}
             onPointerLeave={() => { if (holdNote.current) clearTimeout(holdNote.current); holdNote.current = null; }}>{PHONE_WORDS.buttons.deny}</Button>
-          {high
+          {relay && high ? null : high
             ? <Button variant="primary" data-testid={APPROVAL_TEST_IDS.review} disabled={busy || (!online && variant === 'chat')} onClick={() => request('allow')}>{PHONE_WORDS.buttons.review}</Button>
             : <Button variant="primary" data-testid={APPROVAL_TEST_IDS.allow} disabled={busy || !online} onClick={() => request('allow')}>{PHONE_WORDS.buttons.allow}</Button>}
-          {variant === 'chat' && p.allowAlways && !high ? <Button variant="quiet" wide data-testid="always" disabled={busy || !online} onClick={() => request('always')}>{A.always}</Button> : null}
+          {variant === 'chat' && p.allowAlways && !high && !relay ? <Button variant="quiet" wide data-testid="always" disabled={busy || !online} onClick={() => request('always')}>{A.always}</Button> : null}
         </div>
       )}
+      {passkeyOpen ? (
+        <Sheet variant="confirm" onClose={() => setPasskeyOpen(false)} aria-labelledby={`passkey-${p.id}`} data-testid="passkey-step">
+          <h2 id={`passkey-${p.id}`}>{link.passkeyId ? COPY.confirmBrowser : COPY.fullDevice}</h2>
+          <SheetActions layout="stack">
+            <Button size="big" variant="primary" data-testid="passkey-confirm" disabled={busy || !online} onClick={() => void confirmPasskey()}>{link.passkeyId ? COPY.confirm : COPY.addPasskey}</Button>
+            <Button size="big" variant="quiet" onClick={() => setPasskeyOpen(false)}>{C.confirmCancel}</Button>
+          </SheetActions>
+        </Sheet>
+      ) : null}
       {note !== null ? (
         <Sheet variant="tall" onClose={() => setNote(null)} aria-labelledby={`deny-note-${p.id}`} data-testid="deny-note-sheet">
           <h2 id={`deny-note-${p.id}`}>{APPROVAL_FLOW.copy.denyNote}</h2>

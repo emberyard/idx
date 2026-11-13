@@ -12,6 +12,7 @@ import { Icon } from '../parts/icons';
 import { takeShareDraft } from '../share';
 import { accountFor, agentsOf } from './NewChat';
 import { Button, ButtonLink, Chip, EmptyBlock, EmptyState, Field, Input, Notice, Select, Textarea } from '../kit';
+import { modesOffered } from '../link/powers';
 
 const A = PHONE_REMOTE.app;
 const N = PHONE_REMOTE.v2.newChat;
@@ -125,7 +126,7 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
         </Field>
         <fieldset className="pick pick-row-chips">
           <legend>{N.mode}</legend>
-          {PHONE_REMOTE.modes.map((m) => (
+          {modesOffered().map((m) => (
             <Chip key={m} variant="filter" big aria-pressed={mode === m} onClick={() => pick(m)} data-testid={`mode-${m}`}>
               <span className={permissionModeInfo(m).dangerous ? 'word-danger' : undefined}>{permissionModeInfo(m).label}</span>
               {mode === m ? <Icon name="check" /> : null}

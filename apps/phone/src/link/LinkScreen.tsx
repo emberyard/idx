@@ -1,0 +1,106 @@
+import { useState } from 'react';
+import { createPairingQr, generateX25519 } from '@idx/link';
+import { Button, Field, Input, Notice, Segmented } from '../kit';
+import { Header } from '../parts/ui';
+import { COPY } from './constants';
+import { createDeviceKey, noisePublicB64, toStored } from './keys';
+import { saveRecord } from './idb';
+import { guestExpiry } from './powers';
+import { RelaySession, type RelaySocket } from './session';
+
+/**
+ * Pair from the Mac's QR (`idx://pair?v=2…`). The kind must be the one the Mac chose when it showed the code.
+ * The screen stays off until Labs reports Use anywhere.
+ */
+export function LinkScreen({ connect, now = () => Date.now() }: { connect?: (url: string, token: string) => RelaySocket; now?: () => number }) {
+  const [qr, setQr] = useState('');
+  const [name, setName] = useState('Browser');
+  const [kind, setKind] = useState<'browser' | 'guest'>('guest');
+  const [line, setLine] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const pair = async () => {
+    setBusy(true);
+    setLine(null);
+    try {
+      const key = await createDeviceKey();
+      const session = new RelaySession({
+        connect: connect ?? browserConnect,
+        now,
+        noise: key.noise,
+      });
+      const at = now();
+      const done = await session.pair({ qrUrl: qr.trim(), kind, name, noise: key.noise, now: at });
+      const expiresAt = kind === 'guest' ? guestExpiry(at) : undefined;
+      await saveRecord({
+        stored: toStored(key),
+        kind,
+        name: name.trim(),
+        macId: session.macId,
+        relayUrl: relayBaseOf(qr.trim()),
+        deviceId: done.deviceId,
+        relayToken: done.relayToken,
+        ...(expiresAt !== undefined ? { expiresAt } : {}),
+      });
+      setLine(kind === 'guest' ? COPY.guestWrite : COPY.keyHint);
+    } catch (e) {
+      setLine(publicPairError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <main className="screen" data-testid="link-screen">
+      <Header back title={COPY.pair} />
+      <Field label="QR code">
+        <Input data-testid="link-qr" aria-label="QR code" value={qr} onChange={(e) => setQr(e.target.value)} />
+      </Field>
+      <Field label="Name">
+        <Input data-testid="link-name" aria-label="Name" value={name} onChange={(e) => setName(e.target.value)} />
+      </Field>
+      <Segmented
+        label="Kind"
+        value={kind}
+        options={[{ id: 'guest', label: COPY.guest }, { id: 'browser', label: COPY.owner }]}
+        testId={(id) => `link-kind-${id}`}
+        onChange={(v) => { if (v === 'guest' || v === 'browser') setKind(v); }}
+      />
+      {line ? <Notice data-testid="link-line">{line}</Notice> : null}
+      <Button variant="primary" data-testid="link-pair" disabled={busy || qr.trim() === ''} onClick={() => void pair()}>{COPY.pairAction}</Button>
+      {kind === 'guest' ? <Notice data-testid="relay-look-only">{COPY.guestWrite}</Notice> : <p data-testid="link-key-hint">{COPY.keyHint}</p>}
+    </main>
+  );
+}
+
+/** The QR holds the pairing secret. A failure on screen never repeats that URL. */
+export function publicPairError(e: unknown): string {
+  const msg = e instanceof Error ? e.message : '';
+  if (msg.length === 0 || /idx:\/\/|pair\?|secret|psk|token/i.test(msg)) return COPY.pairFailed;
+  return msg;
+}
+
+function relayBaseOf(url: string): string {
+  const r = new URL(url.replace('idx://pair?', 'https://pair?'));
+  return `wss://${r.searchParams.get('r') ?? ''}`;
+}
+
+export function browserConnect(url: string, _token: string): RelaySocket {
+  const ws = new WebSocket(url);
+  return {
+    send: (data) => ws.send(data),
+    close: () => ws.close(),
+    addEventListener: (type, fn) => {
+      if (type === 'open') ws.addEventListener('open', () => fn({}));
+      if (type === 'message') ws.addEventListener('message', (e) => fn({ data: typeof e.data === 'string' ? e.data : '' }));
+      if (type === 'close') ws.addEventListener('close', () => fn({}));
+      if (type === 'error') ws.addEventListener('error', () => fn({}));
+    },
+  };
+}
+
+/** Used by tests that need a QR the Mac would show. Not a network call. */
+export function sampleQr(now: number): string {
+  const mac = generateX25519();
+  return createPairingQr({ relayHost: 'relay.example', macStaticPub: mac.publicKey, now }).url;
+}

@@ -3,6 +3,7 @@ import { ACCOUNTS, PHONE_REMOTE, UNITS, usagePercent } from '@idx/protocol/confi
 import { phoneLabFromSnapshot } from '@idx/protocol/config-phone-v2';
 import type { AccountUsage, ChatResult, ModelInfo, Profile } from '@idx/protocol/schemas';
 import type { Connection } from './connection';
+import { setUseAnywhere, useAnywhereFrom } from './link/gate';
 
 /**
  * IDX-746 P7: state and pure helpers behind Labs ▸ Phone: new screens. Everything here is read-only against the Mac: the switch itself
@@ -51,6 +52,7 @@ export async function loadV2(conn: Connection): Promise<void> {
   // An older Mac, or any odd answer, reads Off: this load never throws into Home. A snapshot that omits the finished row is On.
   const features = Array.isArray(labs?.features) ? labs.features : null;
   useV2.setState({ on: phoneLabFromSnapshot(features, V.labId, { limited: 'off' }), checked: true });
+  setUseAnywhere(useAnywhereFrom(features));
   const host = await conn.call('host.version', {}).catch(() => null);
   if (host && typeof host.version === 'string' && typeof host.protocol === 'number') useV2.setState({ host });
 }

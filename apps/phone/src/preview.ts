@@ -1,4 +1,7 @@
 import type { Connection } from './connection';
+import { LAB_ID } from './link/constants';
+import { setUseAnywhere } from './link/gate';
+import { setPowers } from './link/powers';
 import { NO_SAFETY, usePhone } from './store';
 import { applyTheme, useV2, type ThemeChoice } from './v2';
 
@@ -90,7 +93,10 @@ export function previewCall(method: string, params: unknown): unknown {
   }
   if (method === 'session.result' || method === 'session.results') return method === 'session.results' ? [] : null;
   if (method === 'safety.get') return null;
-  if (method === 'labs.get') return { features: [] };
+  if (method === 'labs.get') {
+    const anywhere = sceneName === 'link' || sceneName === 'passkey' || sceneName === 'reduced';
+    return { features: anywhere ? [{ id: LAB_ID, state: 'on' }] : [] };
+  }
   if (method === 'host.info' || method === 'phone.hello') return { version: '0.1.78', protocol: 12 };
   return {};
 }
@@ -119,8 +125,20 @@ export function bootPreview(): boolean {
   applyTheme(choice);
   useV2.setState({ on: true, checked: true, theme: choice, host: { version: '0.1.78', protocol: 12 }, usage: null, usageAt: null, models: {} });
   if (name === 'queued') window.localStorage.setItem('idx.phone.outbox', JSON.stringify({ ship: ['Ship the inbox once the Mac is back.'] }));
-  usePhone.setState(sceneOf(name) as unknown as Partial<ReturnType<typeof usePhone.getState>>);
-  const hash = name === 'settings' ? '#/settings' : name === 'projects' || name === 'folder' ? '#/projects' : name === 'chat' || name === 'tools' || name === 'queued' || name === 'mode' ? '#/c/ship' : name === 'bypass' ? '#/new-chat' : name === 'alerts' ? '#/alerts' : '#/';
+  if (name === 'passkey') {
+    usePhone.setState(sceneOf('needs') as unknown as Partial<ReturnType<typeof usePhone.getState>>);
+    const low = {
+      id: 'perm-low', sessionId: 'ship', tool: 'Bash', ts: NOW - 60_000, title: 'Read the log',
+      displayName: 'Bash', description: 'tail log', input: { command: 'tail log' }, allowAlways: true,
+      risk: { level: 'safe', reason: 'Reads a file.' },
+    };
+    usePhone.setState({ waiting: { ship: low }, attention: [{ sessionId: 'ship', projectId: 'p1', kind: 'permission', since: NOW - 4 * 60_000 }] } as unknown as Partial<ReturnType<typeof usePhone.getState>>);
+  } else {
+    usePhone.setState(sceneOf(name) as unknown as Partial<ReturnType<typeof usePhone.getState>>);
+  }
+  if (name === 'link' || name === 'passkey' || name === 'reduced') setUseAnywhere(true);
+  if (name === 'passkey' || name === 'reduced') setPowers({ channel: 'relay', kind: 'browser' });
+  const hash = name === 'settings' || name === 'link' ? (name === 'link' ? '#/link' : '#/settings') : name === 'projects' || name === 'folder' ? '#/projects' : name === 'chat' || name === 'tools' || name === 'queued' || name === 'mode' ? '#/c/ship' : name === 'bypass' ? '#/new-chat' : name === 'alerts' ? '#/alerts' : '#/';
   if (window.location.hash !== hash) window.location.hash = hash;
   return true;
 }
