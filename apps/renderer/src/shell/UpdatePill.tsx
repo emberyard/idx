@@ -3,7 +3,7 @@ import { RotateCw, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { preload, type UpdateStatus } from '../host/preload';
 import { cn } from '../lib/cn';
-import { Button, IconButton } from '../ui';
+import { Button, IconButton, Tooltip } from '../ui';
 
 const KEY = RENDERER.storage.updateDismissed;
 const readDismissed = (): string | null => {
@@ -47,9 +47,9 @@ export function UpdatePill({ compact = false }: { compact?: boolean }) {
     try { localStorage.setItem(KEY, version); } catch { /* still hidden in this window */ }
     setDismissed(version);
   };
-  return (
+  const notes = [compact ? UPDATE_PILL.label(version) : '', ...(status.notes ?? [])].filter(Boolean).join('\n');
+  const pill = (
     <div role="status" aria-label={UPDATE_PILL.label(version)}
-      title={[compact ? UPDATE_PILL.label(version) : '', ...(status.notes ?? [])].filter(Boolean).join('\n') || undefined}
       className={cn('app-no-drag inline-flex h-control-sm shrink-0 animate-popup-in items-center gap-1 rounded-full border border-border bg-popover pr-1 text-sm text-muted-foreground', compact ? 'pl-1' : 'pl-3')}>
       {compact ? null : <span className="truncate">{UPDATE_PILL.label(version)}</span>}
       <Button size="sm" variant="secondary" disabled={busy} onClick={() => void restart()}>
@@ -60,4 +60,5 @@ export function UpdatePill({ compact = false }: { compact?: boolean }) {
       </IconButton>
     </div>
   );
+  return notes ? <Tooltip label={notes}>{pill}</Tooltip> : pill;
 }

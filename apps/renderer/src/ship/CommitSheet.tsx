@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { cn } from '../lib/cn';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
-import { Button, Check, Input, Radio, Skeleton } from '../ui';
+import { Button, Check, Input, Radio, Skeleton, Tooltip, Truncate } from '../ui';
 import { ShipConfirm } from './ShipConfirm';
 import { isPlanRefusal } from './planRefusal';
 import { closeSheet, refreshShip, replan, setCommitted, useShipUi } from './shipStore';
@@ -119,8 +119,8 @@ function SheetBody({ sessionId, plan }: { sessionId: string; plan: CommitPlan })
     <SheetShell>
       <div className="flex min-w-0 items-baseline justify-between gap-2">
         <h3 className="card-title">{SHIP_UI.commitSheet}</h3>
-        <span data-testid="commit-branch-line" data-protected={protectedBranch || undefined} className={cn('inline-flex min-w-0 items-center gap-1 type-meta', protectedBranch ? 'font-medium text-foreground' : 'text-muted-foreground')} title={branchLine}>
-          {protectedBranch ? <ShieldAlert aria-hidden className="size-icon-sm shrink-0" /> : null}<span className="truncate">{branchLine}</span>
+        <span data-testid="commit-branch-line" data-protected={protectedBranch || undefined} className={cn('inline-flex min-w-0 items-center gap-1 type-meta', protectedBranch ? 'font-medium text-foreground' : 'text-muted-foreground')}>
+          {protectedBranch ? <ShieldAlert aria-hidden className="size-icon-sm shrink-0" /> : null}<Truncate text={branchLine} className="min-w-0" />
         </span>
       </div>
 
@@ -154,8 +154,8 @@ function SheetBody({ sessionId, plan }: { sessionId: string; plan: CommitPlan })
             {plan.files.map((f) => (
               <li key={f.path} data-testid="commit-file" data-path={f.path} data-ticked={ticked.has(f.path)} className="flex h-row-slim min-w-0 items-center gap-2 type-code">
                 <Check checked={ticked.has(f.path)} onChange={() => toggle(f.path)} aria-label={f.path} data-testid="commit-tick" />
-                <span aria-hidden title={REVIEW.copy.status[f.status].word} className="w-3 shrink-0 text-center text-muted-foreground">{letter(f)}</span>
-                <span className="min-w-0 flex-1 truncate text-foreground" title={f.path}>{f.path}</span>
+                <Tooltip label={REVIEW.copy.status[f.status].word}><span aria-hidden className="w-3 shrink-0 text-center text-muted-foreground">{letter(f)}</span></Tooltip>
+                <Truncate text={f.path} className="min-w-0 flex-1 text-foreground" />
                 <Tags f={f} secret={findings.some((x) => x.path === f.path)} />
                 <DiffCounts add={f.add} del={f.del} />
               </li>

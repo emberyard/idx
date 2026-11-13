@@ -76,8 +76,8 @@ export function FileView({ path, root, timeline = NO_EDITS }: { path: string; ro
   );
   const head = (
     <div className="flex min-w-0 flex-col gap-1">
-      <h2 data-testid="item-title" className="min-w-0 truncate card-title" title={abs}>{name}</h2>
-      <p className="truncate text-xs text-muted-foreground" title={abs}>{projectRelative(root, abs)}</p>
+      <Tooltip label={abs} className="min-w-0"><h2 data-testid="item-title" className="min-w-0 truncate card-title">{name}</h2></Tooltip>
+      <Tooltip label={abs} className="min-w-0"><p className="truncate text-xs text-muted-foreground">{projectRelative(root, abs)}</p></Tooltip>
       <p className="text-xs text-muted-foreground tabular-nums">{facts.join(' · ')}</p>
       {actions}
       {tabs.length > 1 ? <div className="pt-1"><Tabs label="File view" value={shownMode} onValueChange={setMode} items={tabs} /></div> : null}

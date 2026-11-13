@@ -1,21 +1,29 @@
 import { REVIEW } from '@idx/protocol/config-review';
 import { Check, ChevronDown, ChevronRight, Code, TriangleAlert, Undo2 } from 'lucide-react';
+import { type ReactElement } from 'react';
 import { cn } from '../lib/cn';
-import { Button, IconButton, Tooltip } from '../ui';
+import { Button, IconButton, Tooltip, Truncate } from '../ui';
 import { useBody } from './ctx';
 import { VIEW } from './config';
 import { type FileModel, type HunkModel, revertKeyOf } from './flatten';
 
 const C = REVIEW.copy;
 
+/** A disabled control still needs its reason on hover. The wrapper receives the pointer; the button does not. */
+function MaybeTip({ label, children }: { label: string | undefined; children: ReactElement<Record<string, unknown>> }) {
+  return label ? <Tooltip label={label}>{children}</Tooltip> : children;
+}
+
 /** A, M, D or R with its word on hover. Add and delete take the diff tones (content palette); the rest is quiet. */
 export function StatusLetter({ status }: { status: FileModel['status'] }) {
   const s = C.status[status];
   return (
-    <span title={s.word} aria-label={s.word} data-status={status}
+    <Tooltip label={s.word}>
+    <span aria-label={s.word} data-status={status}
       className={cn('type-caption inline-grid size-icon shrink-0 place-items-center', status === 'added' ? 'text-success-foreground' : status === 'deleted' ? 'text-diff-del' : 'text-muted-foreground')}>
       {s.letter}
     </span>
+    </Tooltip>
   );
 }
 
@@ -33,12 +41,12 @@ export function Counts({ add, del }: { add: number; del: number }) {
 export function FileName({ fm }: { fm: FileModel }) {
   const name = fm.path.slice(fm.path.lastIndexOf('/') + 1);
   const dir = fm.path.slice(0, fm.path.lastIndexOf('/') + 1);
-  if (fm.file.oldPath) return <span data-path className="min-w-0 truncate type-code-inline" title={C.renamedFrom(fm.file.oldPath, fm.path)}>{C.renamedFrom(fm.file.oldPath, fm.path)}</span>;
+  if (fm.file.oldPath) return <Truncate text={C.renamedFrom(fm.file.oldPath, fm.path)} data-path="" className="min-w-0 type-code-inline" />;
   return (
-    <span data-path className="flex min-w-0 items-baseline gap-2" title={fm.path}>
+    <Tooltip label={fm.path} className="min-w-0"><span data-path className="flex min-w-0 items-baseline gap-2">
       <span className="shrink-0 type-code-inline text-foreground">{name}</span>
       {dir ? <span className="min-w-0 truncate type-meta text-subtle-foreground">{dir.replace(/\/$/, '')}</span> : null}
-    </span>
+    </span></Tooltip>
   );
 }
 
@@ -106,7 +114,7 @@ function RefusedNote() {
   return (
     <span role="alert" data-testid="revert-refused" className="flex min-w-0 items-center gap-2 type-meta text-foreground">
       <TriangleAlert aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
-      <span className="min-w-0 truncate" title={C.revertRefused}>{C.revertRefused}</span>
+      <Truncate text={C.revertRefused} className="min-w-0" />
       {b.scope === 'turn' ? <Button size="sm" variant="secondary" data-testid="show-in-commit" className="shrink-0" onClick={b.act.showInCommit}>{C.showInSinceLastCommit}</Button> : null}
     </span>
   );
@@ -144,14 +152,18 @@ export function HunkHeader({ fm, hunk, accepted, reverted, cursor }: { fm: FileM
             ) : accepted || wholeFileOnly ? (
               <span className={cn(slot, 'inline-flex h-control-xs')} aria-hidden />
             ) : (
-              <Button size="sm" variant="quiet" disabled={needWs} data-cursor={cursor || undefined} className={cn(slot, reveal)} data-testid="hunk-revert" aria-label={`${C.revert} ${label} in ${fm.path}`} title={disabledHint}
+              <MaybeTip label={disabledHint}>
+              <Button size="sm" variant="quiet" disabled={needWs} data-cursor={cursor || undefined} className={cn(slot, reveal)} data-testid="hunk-revert" aria-label={`${C.revert} ${label} in ${fm.path}`}
                 onClick={() => b.act.revertHunk(fm, hunk)}><Undo2 />{lbl(C.revert)}</Button>
+              </MaybeTip>
             )}
             {reverted ? <span className={cn(slot, 'inline-flex h-control-xs')} aria-hidden /> : (
+              <MaybeTip label={disabledHint}>
               <Button size="sm" variant="quiet" aria-pressed={accepted} disabled={needWs} data-cursor={cursor || undefined} className={cn(slot, !accepted && reveal)} data-testid="hunk-accept"
-                aria-label={`${accepted ? C.unaccept : C.accept} ${label} in ${fm.path}`} title={disabledHint} onClick={() => b.act.acceptHunk(fm, hunk)}>
+                aria-label={`${accepted ? C.unaccept : C.accept} ${label} in ${fm.path}`} onClick={() => b.act.acceptHunk(fm, hunk)}>
                 <Check />{lbl(accepted ? C.accepted : C.accept)}
               </Button>
+              </MaybeTip>
             )}
           </>
         )}

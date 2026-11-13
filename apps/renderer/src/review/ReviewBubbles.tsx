@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { SentText } from '../chat/SentText';
 import { cn } from '../lib/cn';
 import { useOpenChanges } from './openChanges';
-import { Button } from '../ui';
+import { Button, Truncate } from '../ui';
 
 const C = REVIEW.copy;
 const base = (p: string): string => p.slice(p.lastIndexOf('/') + 1);
@@ -22,7 +22,7 @@ export function ReviewCommentsBubble({ sessionId, items, text }: { sessionId: st
             <button type="button" data-testid="review-comment-link" onClick={() => open({ sessionId, scope: 'chat', path: c.path, line: c.line })}
               className="flex w-full min-w-0 items-baseline gap-2 rounded-sm text-left type-ui hover:bg-overlay-hover focus-ring">
               <span className="shrink-0 type-code-inline text-muted-foreground">{`${base(c.path)}:${c.line}`}</span>
-              <span className="min-w-0 truncate text-foreground" title={c.text}>{c.text}</span>
+              <Truncate text={c.text} className="min-w-0 text-foreground" />
             </button>
           </li>
         ))}

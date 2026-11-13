@@ -95,7 +95,7 @@ function ProjectBrowserRow({ i, now, active, where, onOpen, onHover, domId }: {
           <SandboxBadge project={i.project} />
           {i.project.pinned ? <Pin aria-label="Pinned" className="size-icon-status shrink-0 text-muted-foreground" /> : null}
         </span>
-        <span title={i.project.path} className="min-w-0 truncate text-xs text-muted-foreground">{shortPath(i.project.path)}</span>
+        <Truncate text={shortPath(i.project.path)} full={i.project.path} className="text-xs text-muted-foreground" />
       </button>
       <span className="hidden shrink-0 flex-col items-end gap-0.5 text-xs tabular-nums @md:flex">
         <span className={cn(i.status === 'waiting' ? 'text-attn-text' : 'text-muted-foreground')}>

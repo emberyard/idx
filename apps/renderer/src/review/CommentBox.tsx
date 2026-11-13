@@ -5,7 +5,7 @@ import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import type { ReviewComment } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { formatAge } from '../lib/format';
-import { Button, DropdownMenu, IconButton } from '../ui';
+import { Button, DropdownMenu, IconButton, Tooltip, Truncate } from '../ui';
 import { useBody } from './ctx';
 import type { DraftTarget } from './flatten';
 import { VIEW } from './config';
@@ -18,12 +18,12 @@ export function Pin({ comment }: { comment: ReviewComment }) {
   const n = b.pinNumber(comment);
   const sent = comment.state !== 'draft';
   return (
-    <button type="button" data-testid="comment-pin" data-state={comment.state} aria-label={`Comment ${n}${sent ? `, ${comment.state}` : ', draft'}`} title={comment.text}
+    <Tooltip label={comment.text}><button type="button" data-testid="comment-pin" data-state={comment.state} aria-label={`Comment ${n}${sent ? `, ${comment.state}` : ', draft'}`}
       aria-expanded={b.expandedPins.has(comment.id)} onClick={(e) => { e.stopPropagation(); b.act.togglePin(comment.id); }}
       className={cn('type-caption inline-grid size-icon shrink-0 place-items-center rounded-full tabular-nums focus-ring',
         sent ? (comment.state === 'outdated' ? 'bg-overlay-selected text-muted-foreground' : 'bg-primary text-primary-foreground') : 'border border-input text-muted-foreground')}>
       {n}
-    </button>
+    </button></Tooltip>
   );
 }
 
@@ -81,7 +81,7 @@ export function ThreadRow({ comment }: { comment: ReviewComment }) {
   return (
     <div data-testid="comment-thread" data-state={state} className="flex h-full items-center gap-2 border-y border-border bg-card pl-3 pr-2" style={{ width: b.viewportW }}>
       <span className="type-caption inline-grid size-icon shrink-0 place-items-center tabular-nums text-muted-foreground">{b.pinNumber(comment)}</span>
-      <span className={cn('type-ui min-w-0 flex-1 truncate', state === 'outdated' || state === 'resolved' ? 'text-muted-foreground' : 'text-foreground')} title={comment.text}>{comment.text}</span>
+      <Truncate text={comment.text} className={cn('type-ui min-w-0 flex-1', state === 'outdated' || state === 'resolved' ? 'text-muted-foreground' : 'text-foreground')} />
       {word ? <span className="type-caption shrink-0 text-subtle-foreground">{word}</span> : null}
       <DropdownMenu label={`Comment ${b.pinNumber(comment)}`} entries={entries} align="end"
         trigger={(p) => <IconButton {...p} label={`Comment ${b.pinNumber(comment)} menu`} size="xs" variant="quiet"><Ellipsis /></IconButton>} />

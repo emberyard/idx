@@ -54,7 +54,8 @@ describe('New chat suggestions', () => {
     act(() => { useNewChatText.setState({ key: P, text: 'IDX-702', attachments: 1 }); });
     const [chip] = await screen.findAllByRole('button');
     expect(chip).toBeDisabled();
-    expect(chip).toHaveAttribute('title', SUGGEST.copy.attachmentsBlock);
+    expect(chip).not.toHaveAttribute('title');
+    expect(chip).toHaveAccessibleName(expect.stringContaining(SUGGEST.copy.attachmentsBlock));
   });
 
   it('choosing a chip opens that chat and sends the text there; nothing is sent before', async () => {

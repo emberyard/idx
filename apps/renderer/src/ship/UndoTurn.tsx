@@ -6,7 +6,7 @@ import { projectRelative } from '../chat/paths';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { changedReason } from '../rewind/SnapshotRestore';
 import { useClient, useIdx } from '../store/context';
-import { Button, Check, Skeleton, toast } from '../ui';
+import { Button, Check, Skeleton, toast, Truncate } from '../ui';
 import { ShipConfirm } from './ShipConfirm';
 import { markUndone, refreshShip } from './shipStore';
 
@@ -52,7 +52,7 @@ export function UndoTurn({ sessionId, messageId, onClose }: { sessionId: string;
             <li key={f.path} data-testid="undo-file" data-status={f.status} className="flex min-w-0 flex-col">
               <div className="flex h-row-slim min-w-0 items-center gap-2">
                 {f.status === 'ready' ? <Check checked={!off} onChange={() => toggle(f.path)} aria-label={`${C.keep}: ${f.path}`} data-testid="undo-pick" /> : <span aria-hidden className="size-control-xs shrink-0" />}
-                <span className={cn('min-w-0 flex-1 truncate', f.status === 'changed' && 'text-muted-foreground')} title={f.path}>{projectRelative(root, f.path)}</span>
+                <Truncate text={projectRelative(root, f.path)} full={f.path} className={cn('min-w-0 flex-1', f.status === 'changed' && 'text-muted-foreground')} />
                 <span className="shrink-0 font-sans text-muted-foreground">{off ? C.leave : C.effects[f.effect]}</span>
               </div>
               {reason ? <p data-testid="undo-reason" className="pl-8 font-sans text-muted-foreground">{reason}</p> : null}

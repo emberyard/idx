@@ -65,7 +65,7 @@ function SubagentCardImpl({ item, sessionId }: { item: AgentItem; sessionId: str
         className="min-w-0 w-full"
         controlProps={{ 'data-detail-chip': `${ref.kind}:${ref.id}`, 'data-chat': sessionId, ...(active ? { 'data-active': 'true' } : {}), 'aria-pressed': active, onKeyDown }}
         meta={<span className="flex items-center gap-1.5"><StatusGlyph kind={state.glyph} label={state.label} /><span>{state.label}</span>{stats.map((s, i) => <span key={i} className="flex items-center gap-1.5"><span aria-hidden>·</span>{s}</span>)}<span aria-hidden className="flex items-center gap-0.5 pl-1">{DETAILS.copy.open}<ChevronRight className="size-icon-sm" /></span></span>}
-        note={showResult ? <span data-testid={denial ? 'subagent-blocked' : failed ? 'subagent-error' : running ? 'subagent-live' : 'subagent-result'} title={stripInlineMarkdown(result)} className={cn('truncate text-xs', failed ? 'text-error-foreground' : 'text-muted-foreground')}><InlineMarkdown text={result} /></span> : null} />
+        note={showResult ? <Tooltip label={stripInlineMarkdown(result)} className="max-w-full min-w-0"><span data-testid={denial ? 'subagent-blocked' : failed ? 'subagent-error' : running ? 'subagent-live' : 'subagent-result'} className={cn('block truncate text-xs', failed ? 'text-error-foreground' : 'text-muted-foreground')}><InlineMarkdown text={result} /></span></Tooltip> : null} />
       </Tooltip>
       {running && task && canStop ? (
         <div className="ml-2 shrink-0 self-center pr-1">

@@ -2,7 +2,7 @@ import { UNITS } from '#config';
 import { SHIP_UI, REVIEW } from '@idx/protocol/config-review';
 import type { PrCheck } from '@idx/protocol/schemas';
 import { preload } from '../host/preload';
-import { Button } from '../ui';
+import { Button, Truncate } from '../ui';
 import { CheckGlyph } from './CheckGlyph';
 
 const rank = { fail: 0, cancel: 1, pending: 2, pass: 3, skipping: 4 } as const;
@@ -27,8 +27,8 @@ export function ChecksList({ checks, unavailable }: { checks: readonly PrCheck[]
           <li key={`${c.name}:${i}`} data-testid="check-row" data-bucket={c.bucket} className="flex h-row-slim min-w-0 items-center gap-2 text-sm">
             {glyph ? <CheckGlyph kind={glyph} /> : <span aria-hidden className="size-icon-status shrink-0" />}
             <span className="w-16 shrink-0 text-muted-foreground">{SHIP_UI.checkWord[c.bucket]}</span>
-            <span className="min-w-0 flex-1 truncate text-foreground" title={c.name}>{c.name}</span>
-            {c.workflow ? <span className="hidden min-w-0 max-w-40 truncate text-muted-foreground @md:inline" title={c.workflow}>{c.workflow}</span> : null}
+            <Truncate text={c.name} className="min-w-0 flex-1 text-foreground" />
+            {c.workflow ? <Truncate text={c.workflow} className="hidden min-w-0 max-w-40 text-muted-foreground @md:inline" /> : null}
             <span className="w-14 shrink-0 text-right tabular-nums text-muted-foreground">{d === null ? '' : SHIP_UI.duration(d)}</span>
             {c.link ? <Button size="sm" variant="quiet" onClick={() => void preload().openExternal(c.link)}>{REVIEW.copy.checksList.open}</Button> : <span className="w-10 shrink-0" />}
           </li>

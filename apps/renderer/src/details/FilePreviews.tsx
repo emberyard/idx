@@ -6,7 +6,7 @@ import { LazyMarkdown as Markdown } from '../chat/LazyMarkdown';
 import { copyText } from '../lib/clipboard';
 import { cn } from '../lib/cn';
 import { basename, fileUrl } from '../lib/fileUrl';
-import { Button, IconButton, Input, Tooltip } from '../ui';
+import { Button, IconButton, Input, Tooltip, Truncate } from '../ui';
 import { csvKey, parseCsv, sortRows } from './csv';
 import { type Json, childPath, entriesOf, isContainer, matchPaths, summary } from './jsonTree';
 import { LinesViewer } from './LinesViewer';
@@ -96,7 +96,7 @@ export function CsvPreview({ text, name }: { text: string; name: string }) {
             {shown.map((r, i) => (
               <tr key={i} className="state-fill">
                 <td className="border-b border-well-border/60 px-2 py-0.5 text-right text-muted-foreground tabular-nums">{i + 1}</td>
-                {Array.from({ length: cols }, (_, c) => <td key={c} title={r[c]} className="max-w-details-cell truncate border-b border-well-border/60 px-2 py-0.5">{r[c] ?? ''}</td>)}
+                {Array.from({ length: cols }, (_, c) => <td key={c} className="max-w-details-cell border-b border-well-border/60 px-2 py-0.5"><Truncate text={r[c] ?? ''} /></td>)}
               </tr>
             ))}
           </tbody>

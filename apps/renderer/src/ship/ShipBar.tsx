@@ -1,4 +1,5 @@
 import { SHIP_UI } from '@idx/protocol/config-review';
+import { Tooltip } from '../ui';
 import { GitBranch } from 'lucide-react';
 import { useEffect } from 'react';
 import { shortBranch } from '../chat/branchBadge';
@@ -12,9 +13,11 @@ export { middle };
 
 export function BranchChip({ branch, className }: { branch: string; className?: string }) {
   return (
-    <span data-testid="branch-chip" title={branch} className={`inline-flex h-badge min-w-0 max-w-56 shrink items-center gap-1 rounded-sm bg-overlay-hover px-1.5 type-caption text-muted-foreground ${className ?? ''}`}>
+    <Tooltip label={branch} className="min-w-0 max-w-56">
+    <span data-testid="branch-chip" className={`inline-flex h-badge min-w-0 max-w-56 shrink items-center gap-1 rounded-sm bg-overlay-hover px-1.5 type-caption text-muted-foreground ${className ?? ''}`}>
       <GitBranch aria-hidden className="size-icon-status shrink-0" /><span className="truncate">{middle(shortBranch(branch))}</span>
     </span>
+    </Tooltip>
   );
 }
 

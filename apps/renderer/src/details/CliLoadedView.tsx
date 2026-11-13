@@ -8,7 +8,7 @@ import { useIsAntigravityChat } from '../antigravity/AntigravityChat';
 import { useEditor } from '../lib/editor';
 import { errorMessage } from '../lib/useAsync';
 import { useActions, useClient, useIdx } from '../store/context';
-import { IconButton, Tooltip } from '../ui';
+import { IconButton, Tooltip, Truncate } from '../ui';
 
 type Group = CliLoaded['groups'][number];
 type Item = Group['items'][number];
@@ -22,8 +22,8 @@ function Row({ g, item, cli, openFile, toTerminal }: { g: Group; item: Item; cli
   return (
     <li data-loaded-item={item.name} className="flex items-start gap-2 py-1">
       <div className="flex min-w-0 flex-1 flex-col">
-        <span className="min-w-0 truncate text-sm text-foreground" title={item.path ?? item.name}>{item.name}</span>
-        {item.detail && item.detail !== item.name ? <span className="min-w-0 truncate text-xs text-muted-foreground" title={item.detail}>{item.detail}</span> : null}
+        <Truncate text={item.name} full={item.path && item.path !== item.name ? item.path : undefined} className="text-sm text-foreground" />
+        {item.detail && item.detail !== item.name ? <Truncate text={item.detail} className="text-xs text-muted-foreground" /> : null}
         {scope || item.source || item.disabled ? (
           <span className="min-w-0 truncate text-xs text-muted-foreground">{[scope, item.source, item.disabled ? CLI_LOADED.disabledHook : undefined].filter(Boolean).join(' · ')}</span>
         ) : null}

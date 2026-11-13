@@ -9,7 +9,7 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { setLab, useLab } from '../store/labs';
 import { projectLabel } from '../store/selectors';
 import { CliMark } from '../ui/CliMark';
-import { AsyncBoundary, Button, Dialog, EmptyState, SkeletonList } from '../ui';
+import { AsyncBoundary, Button, Dialog, EmptyState, SkeletonList, Truncate } from '../ui';
 
 const C = OUTSIDE_CHATS.copy;
 
@@ -82,7 +82,7 @@ function OutsideChatList({ projectId, onDone }: { projectId: string; onDone(): v
                   <div className="flex items-center gap-3 px-4 py-2">
                     <CliMark agent={c.cli} always surface="panel" />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium" title={c.title}>{c.title}</p>
+                      <p className="min-w-0 text-sm font-medium"><Truncate text={c.title} /></p>
                       <p className="truncate text-xs text-muted-foreground">
                         {[relativeAge(now - c.lastModified), countWords(c), CLI_MARK.names[c.cli]].join(' · ')}
                       </p>

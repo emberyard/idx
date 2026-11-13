@@ -5,7 +5,7 @@ import { preload } from '../host/preload';
 import { useActions, useClient, useIdx } from '../store/context';
 import { isAntigravity } from '../store/profiles';
 import { TerminalView } from '../terminal';
-import { Button, TextLink } from '../ui';
+import { Button, TextLink, Tooltip } from '../ui';
 import { StartFailure } from '../startfailure/StartFailure';
 import { markWorking, setDraftStartFailure, useDraftStartFailure } from '../startfailure/failedStarts';
 import { CliPicker, ModePicker } from '../composer/Pickers';
@@ -112,7 +112,7 @@ export function AntigravityStart() {
   if (failure !== null) return <div data-testid="antigravity-start" className="flex w-full flex-col items-center pb-4"><StartFailure sessionId={null} message={failure} surface="terminal" canSwitch={false} onRetry={start} retrying={busy} /></div>;
   return (
     <div data-testid="antigravity-start" data-starting={busy || undefined} className="mx-auto flex w-full max-w-chat flex-col items-start gap-2 px-gutter pb-4 text-left">
-      <p className="flex items-center gap-2 text-sm font-medium text-foreground" title={ANTIGRAVITY.copy.boundary}><Orbit aria-hidden className="size-icon" />{ANTIGRAVITY.copy.agentLabel}</p>
+      <Tooltip label={ANTIGRAVITY.copy.boundary}><p className="flex items-center gap-2 text-sm font-medium text-foreground"><Orbit aria-hidden className="size-icon" />{ANTIGRAVITY.copy.agentLabel}</p></Tooltip>
       <p className="text-xs text-muted-foreground">{ANTIGRAVITY.copy.explain}</p>
       {kept ? (
         <div data-testid="antigravity-kept-draft" className="flex w-full max-w-md flex-col gap-0.5 rounded-lg border border-border bg-muted px-3 py-2 text-left text-xs">

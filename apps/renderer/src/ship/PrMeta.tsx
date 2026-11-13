@@ -1,3 +1,4 @@
+import { Tooltip } from '../ui';
 import { chipWord } from './model';
 import { CheckGlyph } from './CheckGlyph';
 import { usePr } from './usePr';
@@ -12,9 +13,11 @@ export function PrMeta({ sessionId }: { sessionId: string }) {
   const w = chipWord(pr, checks);
   const label = `PR #${pr.number}: ${w.hover}`;
   return (
-    <span data-testid="row-pr" data-glyph={w.glyph ?? 'none'} title={label} aria-label={label} role="img" className="inline-flex shrink-0 items-center gap-1 type-caption tabular-nums">
+    <Tooltip label={label}>
+    <span data-testid="row-pr" data-glyph={w.glyph ?? 'none'} aria-label={label} role="img" className="inline-flex shrink-0 items-center gap-1 type-caption tabular-nums">
       {/* The glyph alone when there is one (the number and the word are on hover): a long chat title keeps its room. */}
       {w.glyph ? <CheckGlyph kind={w.glyph} /> : <>#{pr.number}</>}
     </span>
+    </Tooltip>
   );
 }

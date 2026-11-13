@@ -5,7 +5,7 @@ import { formatDuration } from '../lib/format';
 import { useActions, useClient, useIdx } from '../store/context';
 import { useLab } from '../store/labs';
 import { isAntigravity } from '../store/profiles';
-import { Badge, Button, Card, Dialog, Input, Row, Segmented, Select, Textarea, toast } from '../ui';
+import { Badge, Button, Card, Dialog, Input, Row, Segmented, Select, Textarea, toast, Tooltip, Truncate } from '../ui';
 
 const C = TRY_N_WAYS.copy;
 
@@ -44,7 +44,7 @@ export function LaneColumn({ run, lane, onKeep, onDiscard, onTests, onOpen, busy
             <dd data-lane-tests={t.state}>{t.state === 'passed' ? C.testsPassed : t.state === 'failed' ? C.testsFailed : t.state === 'running' ? C.testsRunning : C.testsNone}</dd>
             <dt className="text-muted-foreground">Risks</dt>
             <dd data-lane-risks>{lane.risks.length === 0 ? (lane.diff === null ? C.notReported : TRY_N_WAYS.risk_copy.none) : lane.risks.join('; ')}</dd>
-            {lane.branch ? (<><dt className="text-muted-foreground">Branch</dt><dd className="truncate font-mono" title={lane.worktree ?? lane.branch}>{lane.branch}{lane.port ? ` · ${C.portLine(lane.port)}` : ''}</dd></>) : null}
+            {lane.branch ? (<><dt className="text-muted-foreground">Branch</dt><dd className="min-w-0 font-mono"><Tooltip label={lane.worktree ?? lane.branch} className="max-w-full min-w-0"><span className="block truncate">{lane.branch}{lane.port ? ` · ${C.portLine(lane.port)}` : ''}</span></Tooltip></dd></>) : null}
           </>
         ) : null}
       </dl>
@@ -81,7 +81,7 @@ function CompareView({ client, id, onBack }: { client: HostClient; id: string; o
     <div data-compare-view className="flex flex-col gap-3">
       <div className="flex items-center gap-2 text-xs text-muted-foreground">
         <Button size="sm" variant="ghost" onClick={onBack}>{C.back}</Button>
-        <span className="truncate" title={run.task}>{run.task}</span>
+        <Truncate text={run.task} className="min-w-0" />
         {run.baseSha ? <span className="ml-auto font-mono">{C.base(run.baseSha.slice(0, 7))}</span> : null}
         <Button size="sm" variant="ghost" onClick={() => { void refresh(); }}>{C.refresh}</Button>
       </div>

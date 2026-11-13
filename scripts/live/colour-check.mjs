@@ -101,7 +101,7 @@ try {
   await sleep(500);
   const idRebel = ids[0];
   check('choosing Blue changes the tab icon at once', (await tabSlot(C, 'rebel-lekhak')) === '5', await tabSlot(C, 'rebel-lekhak'));
-  const chosenTitle = await C.eval(`document.querySelector('[role=tablist][aria-label=Projects] svg[data-project-colour="5"]')?.closest('span[title]')?.getAttribute('title') ?? ''`);
+  const chosenTitle = await C.eval(`(async () => { const svg = document.querySelector('[role=tablist][aria-label=Projects] svg[data-project-colour="5"]'); if (!svg) return ''; svg.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, relatedTarget: document.body })); await new Promise((r) => setTimeout(r, 700)); const text = document.querySelector('[role=tooltip]')?.textContent ?? ''; svg.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, relatedTarget: document.body })); await new Promise((r) => setTimeout(r, 40)); return text; })()`);
   check('...with a hover text that says it is the chosen project colour, not a status', /^Project colour: Blue\./.test(chosenTitle) && /not a status/.test(chosenTitle), chosenTitle);
   const others = (await tabIcons(C)).filter((i) => i.slot === null);
   check('...and the other projects keep the one calm colour', others.length === 4 && new Set(others.map((i) => i.rgb.join(','))).size === 1, others);

@@ -5,7 +5,7 @@ import type { RecallRead } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { isListedSession, selectActiveSessionId, sessionLabel } from '../store/selectors';
-import { Button, Dialog, DropdownMenu, toast, Tooltip, type MenuEntry } from '../ui';
+import { Button, Dialog, DropdownMenu, toast, Tooltip, Truncate, type MenuEntry } from '../ui';
 import { Marked } from '../ui/Listbox';
 import { closePastChat, folderName, OUTSIDE_OPENABLE, quoteExcerpt, sourceLine, usePastChat, wordMarks } from './pastChat';
 
@@ -86,7 +86,7 @@ export function PastChatViewer() {
         {data ? (
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 pt-1 text-sm text-muted-foreground">
             <span className="text-xs font-medium text-foreground">{source.split(' · ')[0]}</span>
-            {data.folder ? <span title={data.folder} className="min-w-0 truncate">{folderName(data.folder)}</span> : null}
+            {data.folder ? <Truncate text={folderName(data.folder)} full={data.folder} className="min-w-0" /> : null}
             <span aria-hidden>·</span>
             <span>{sourceLine(data.cli, '', data.updatedAt).split(' · ').slice(1).join(' · ')}</span>
             {data.agent ? <span className="text-xs text-muted-foreground">{C.agentTag}</span> : null}

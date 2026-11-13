@@ -361,7 +361,9 @@ describe('hunk-revert and file-revert', () => {
     await waitFor(() => expect((calls(client, 'session.changes').at(-1)!.params as { ignoreWhitespace?: boolean }).ignoreWhitespace).toBe(true));
     expect(screen.getByTestId('hunk-revert')).toBeDisabled();
     expect(screen.getByTestId('hunk-accept')).toBeDisabled();
-    expect(screen.getByTestId('hunk-revert')).toHaveAttribute('title', C.needWhitespace);
+    expect(screen.getByTestId('hunk-revert')).not.toHaveAttribute('title');
+    await user.hover(screen.getByTestId('hunk-revert').parentElement!);
+    expect(await screen.findByRole('tooltip', { name: C.needWhitespace })).toBeInTheDocument();
     await user.click(screen.getByTestId('hunk-revert'));
     expect(calls(client, 'session.revert')).toHaveLength(0);
   });

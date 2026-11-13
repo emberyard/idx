@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { cn } from '../lib/cn';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
-import { Button, Check, Input, Select, Skeleton } from '../ui';
+import { Button, Check, Input, Select, Skeleton, Tooltip } from '../ui';
 import { SheetShell } from './CommitSheet';
 import { isProtectedBranch, shipCommands, titleHasKey } from './model';
 import { ShipConfirm } from './ShipConfirm';
@@ -99,7 +99,7 @@ function Body({ sessionId, plan }: { sessionId: string; plan: PrPlan }) {
       </div>
       <dl className="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-x-3 gap-y-4 text-sm">
         <dt className="text-muted-foreground">{SHIP_UI.remote}</dt>
-        <dd data-testid="ship-remote" className="min-w-0 truncate border border-transparent px-3 type-code" title={remoteName ? plan.url : undefined}>{remoteName ? `origin (${remoteName})` : 'origin'}</dd>
+        <dd data-testid="ship-remote" className="min-w-0 border border-transparent px-3 type-code">{remoteName ? (plan.url ? <Tooltip label={plan.url} className="max-w-full min-w-0"><span className="block truncate">{`origin (${remoteName})`}</span></Tooltip> : <span className="block truncate">{`origin (${remoteName})`}</span>) : 'origin'}</dd>
         <dt className="text-muted-foreground">{SHIP_UI.head}</dt>
         <dd className="flex min-w-0 items-center gap-2">
           {plan.pushed ? <span data-testid="ship-head" className="min-w-0 truncate border border-transparent px-3 type-code">{head}</span> : (

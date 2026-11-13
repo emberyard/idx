@@ -18,12 +18,15 @@ describe('PR chip and sidebar mark (spec 5.7)', () => {
     expect(chipWord(prOpen('failing'), nine(['a', 'b']))).toEqual({ hover: '2 checks failing', short: 'Checks failing', glyph: 'fail' });
   });
 
-  it('a chip in the header: "#894" + glyph + word; the hover title carries the full words', () => {
-    renderWithIdx(<PrChip sessionId="s1" pr={prOpen('failing')} checks={nine(['a', 'b'])} onPress={() => undefined} />);
+  it('a chip in the header: "#894" + glyph + word; the hover title carries the full words', async () => {
+    const { user } = renderWithIdx(<PrChip sessionId="s1" pr={prOpen('failing')} checks={nine(['a', 'b'])} onPress={() => undefined} />);
     const chip = screen.getByTestId('pr-chip');
     expect(chip).toHaveTextContent('#894');
     expect(chip).toHaveTextContent('Checks failing');
-    expect(chip).toHaveAttribute('title', 'PR #894: 2 checks failing');
+    expect(chip).not.toHaveAttribute('title');
+    expect(chip).toHaveAttribute('aria-label', 'PR #894: 2 checks failing');
+    await user.hover(chip);
+    expect(await screen.findByRole('tooltip', { name: 'PR #894: 2 checks failing' })).toBeInTheDocument();
     expect(chip).toHaveAttribute('data-glyph', 'fail');
   });
 

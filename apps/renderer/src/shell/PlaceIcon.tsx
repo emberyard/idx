@@ -1,7 +1,7 @@
 import { FlaskConical, Folder, MessageSquare } from 'lucide-react';
 import type { Project } from '../host/rpc';
 import { isQuickChat, isSandbox, SANDBOX_LABEL } from '../store/selectors';
-import { Badge } from '../ui';
+import { Badge, Tooltip } from '../ui';
 import { PROJECT_ACCENT } from '#config';
 import { useProjectAccent } from '../lib/projectAccent';
 
@@ -17,7 +17,7 @@ export function PlaceIcon({ project, className }: { project: Pick<Project, 'kind
     style={accent ? { color: accent.color } : undefined} />;
   // A chosen colour says what it is on hover, so it is never read as a status (statuses are shapes). A `contents` span keeps the
   // icon's own layout and the row's text untouched (an svg <title> would add words to every tab's text).
-  return accent?.chosen && accent.name ? <span className="contents" title={PROJECT_ACCENT.copy.iconTitle(accent.name)}>{icon}</span> : icon;
+  return accent?.chosen && accent.name ? <Tooltip label={PROJECT_ACCENT.copy.iconTitle(accent.name)}><span className="contents">{icon}</span></Tooltip> : icon;
 }
 
 /** ticket 108: the "Sandbox" label a sandbox project carries in lists (a quick chat lives in its own section instead). */

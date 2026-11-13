@@ -6,7 +6,7 @@ import type { OrchRow } from '../host/rpc';
 import { formatDuration } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { useActions, useClient, useIdx } from '../store/context';
-import { Button, EmptyState, Row, StatusGlyph, toast } from '../ui';
+import { Button, EmptyState, Row, StatusGlyph, toast, Truncate } from '../ui';
 import { CliMark } from '../ui/CliMark';
 import { DelegateDialog } from './DelegateDialog';
 import { useOrchBoard, useOrchestrationOn } from './useBoard';
@@ -39,7 +39,7 @@ function ChildRow({ row, now, onStop }: { row: OrchRow; now: number; onStop: (id
       <span className="flex min-w-0 items-center gap-2 pl-8 pr-2 type-meta text-muted-foreground">
         {row.model ? <span className="shrink-0">{row.model}</span> : null}
         {row.state === 'queued' && row.ahead !== undefined ? <span data-orch-queued>{C.queuedWhy(row.ahead)}</span> : null}
-        {row.lastLine && row.state !== 'queued' ? <span data-orch-last title={row.lastLine} className="min-w-0 flex-1 truncate">{row.lastLine}</span> : <span className="flex-1" />}
+        {row.lastLine && row.state !== 'queued' ? <Truncate text={row.lastLine} data-orch-last="" className="min-w-0 flex-1" /> : <span className="flex-1" />}
         {row.tokens !== undefined ? <span className="shrink-0 tabular-nums">{row.tokens.toLocaleString()} tokens</span> : null}
       </span>
       {row.note ? <span data-orch-note className="block pl-8 pr-2 type-meta text-muted-foreground">{row.note}</span> : null}

@@ -1,4 +1,5 @@
-import { render, renderHook } from '@testing-library/react';
+import { render, renderHook, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { PROJECT_ACCENT } from '#config';
 import { PlaceIcon } from '../shell/PlaceIcon';
@@ -54,14 +55,19 @@ describe('optional project colour, the person\'s choice only (ticket 379, ticket
     const p = sanitizePrefs({ accentByProject: { a: 2, b: 0, c: 99, d: 'x', e: 7 } });
     expect(p.accentByProject).toEqual({ a: 2, e: 7 });
   });
-  it('the hook follows the choice and a coloured icon says Project colour, never a status', () => {
+  it('the hook follows the choice and a coloured icon says Project colour, never a status', async () => {
     setProjectAccent('p9', 5);
     const { result } = renderHook(() => useProjectAccent('p9'));
     expect(result.current).toMatchObject({ slot: 5, name: 'Blue', chosen: true });
     const { container } = render(<PlaceIcon project={{ id: 'p9', kind: 'folder' } as never} />);
-    expect(container.querySelector('[title]')?.getAttribute('title')).toMatch(/^Project colour: Blue\. .*not a status/);
-    expect(container.querySelector('svg')?.getAttribute('style')).toContain('--idx-project-5');
-    expect(container.querySelector('svg')?.getAttribute('data-project-colour')).toBe('5');
+    expect(container.querySelector('[title]')).toBeNull();
+    const svg = container.querySelector('svg');
+    expect(svg).toBeTruthy();
+    await userEvent.hover(svg!);
+    const tip = await screen.findByRole('tooltip', { name: /^Project colour: Blue/ });
+    expect(tip).toHaveTextContent(/not a status/);
+    expect(svg?.getAttribute('style')).toContain('--idx-project-5');
+    expect(svg?.getAttribute('data-project-colour')).toBe('5');
   });
   it('the place menu offers Default and every colour; Default is checked until a colour is picked', () => {
     const p = { id: 'p9', name: 'x', path: '/x', kind: 'folder' } as never;

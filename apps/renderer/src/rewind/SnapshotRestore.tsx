@@ -4,7 +4,7 @@ import { errorMessage, useAsync } from '../lib/useAsync';
 import { cn } from '../lib/cn';
 import { useLab } from '../store/labs';
 import { useClient, useIdx } from '../store/context';
-import { Button, Check, Skeleton } from '../ui';
+import { Button, Check, Skeleton, Truncate } from '../ui';
 import { parsePatch } from '../panel/diff';
 import { UnifiedLines } from '../panel/DiffLines';
 import type { SnapshotPlan, SnapshotRestoreResult } from '../host/rpc';
@@ -121,11 +121,11 @@ function FileRow({ sessionId, messageId, file, left, onToggle, disabled }: { ses
   const reason = changedReason(file);
   return (
     <li data-testid="snapshot-file" data-status={file.status} className="flex min-w-0 flex-col gap-0.5">
-      <div className="flex min-w-0 items-center gap-2" title={file.path}>
+      <div className="flex min-w-0 items-center gap-2">
         {file.status === 'ready'
           ? <Check checked={!left} disabled={disabled} onChange={onToggle} aria-label={`${C.keep}: ${file.path}`} data-testid="snapshot-pick" />
           : <span aria-hidden className="size-control-xs shrink-0" />}
-        <span className={cn('min-w-0 flex-1 truncate', file.status === 'changed' && 'text-well-muted')}>{file.path}</span>
+        <Truncate text={file.path} className={cn('min-w-0 flex-1', file.status === 'changed' && 'text-well-muted')} />
         <span className="shrink-0 font-sans text-muted-foreground">{left ? C.leave : C.effects[file.effect]}</span>
         <Button size="sm" variant="ghost" aria-expanded={open} data-testid="snapshot-show-diff" onClick={() => setOpen((o) => !o)}>{open ? C.hideDiff : C.showDiff}</Button>
       </div>
