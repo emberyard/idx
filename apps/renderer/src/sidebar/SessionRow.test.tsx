@@ -26,6 +26,16 @@ const row = (o: Parameters<typeof makeSession>[0]) => {
   return screen.getByRole('button', { name: /Row/ }).closest('[data-chat-row]') as HTMLElement;
 };
 
+describe('row hover', () => {
+  it('keeps the full first message in the hover when the row shows the short title (IDX-608)', () => {
+    const session = makeSession({ title: 'Please refactor the authentication…', titleFull: 'Please refactor the authentication middleware so that it handles expired tokens', titleSource: 'auto-local', lastEventAt: Date.now(), lastActivityAt: Date.now() });
+    renderWithIdx(<SessionRow session={session} active={false} now={Date.now()} onSelect={() => {}} />, {
+      state: { models, profiles: [makeProfile({ id: 'personal' })], sessions: { [session.id]: session } },
+    });
+    expect(screen.getByRole('button', { name: /Please refactor/ })).toHaveAttribute('aria-description', expect.stringContaining('Please refactor the authentication middleware so that it handles expired tokens'));
+  });
+});
+
 describe('rowDetail (IDX-15): only what is not the default', () => {
   it('all defaults → nothing to say', () => {
     expect(rowDetail(makeSession(), ctx)).toEqual([]);
@@ -102,7 +112,7 @@ describe('SessionRow (IDX-15)', () => {
     renderWithIdx(<SessionRow session={session} active={false} now={Date.now()} onSelect={() => {}} />, {
       state: { models, profiles: [makeProfile({ id: 'personal' })], sessions: { [session.id]: session } },
     });
-    expect(document.querySelector('[data-loader-mark]')).toHaveClass('text-foreground/70');
+    expect(document.querySelector('[data-loader-mark]')).toHaveClass('text-sidebar-foreground', 'size-icon');
   });
   it('IDX-942: a working row whose CLI is running keeps its breathing mark; one whose CLI is not running stands still (no mark moving for hours)', () => {
     const session = makeSession({ title: 'Busy', status: 'working', lastEventAt: Date.now(), lastActivityAt: Date.now() });

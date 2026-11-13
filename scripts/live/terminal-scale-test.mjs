@@ -234,14 +234,25 @@ try {
       check(`${label}: ${w.project.name}: all ${want.length} tabs back (${e.claude.length} Claude chats in the chat column)`,
         JSON.stringify(tabs.map((t) => t.id).sort()) === JSON.stringify(want) && tabs.filter((t) => t.inChat).length === e.claude.length, { tabs, want, front });
     }
+    // A window whose front is the Inbox has no chat terminal, so it starts no claude. Only a visible chat terminal may start, and a hidden one must not.
+    const fronts = [];
+    for (const w of wins) {
+      const cw = conns[w.id];
+      if (!cw) continue;
+      fronts.push({ project: w.project.name, ...(await cw.eval(`(() => { const s = window.__idxTest.getState(); const id = document.querySelector('[data-testid=chat-terminal]')?.getAttribute('data-terminal-id') ?? null; return { view: s.view, activeProjectId: s.activeProjectId, chatTerminal: id }; })()`)) });
+    }
+    const visible = fronts.map((f) => f.chatTerminal).filter(Boolean);
     const front = await until('front chats resumed', () => {
       const s = startsSince(tLaunch);
-      return s.length >= wins.length ? s : null;
+      return s.length >= visible.length ? s : null;
     }, 30000).catch(() => startsSince(tLaunch));
-    numbers[`${label}_frontClaudeResumedMs`] = front.length ? Math.max(...front.slice(0, wins.length).map((e) => e.t)) - tLaunch : null;
-    await hold('only the front chats start', () => startsSince(tLaunch).length === wins.length, 1500);
+    numbers[`${label}_frontClaudeResumedMs`] = front.length ? Math.max(...front.slice(0, Math.max(visible.length, 1)).map((e) => e.t)) - tLaunch : null;
+    await hold('only the front chats start', () => startsSince(tLaunch).length === visible.length, 1500);
     const startedAtLaunch = startsSince(tLaunch);
-    check(`${label}: lazy start: only the ${wins.length} chats in front start claude (not ${CLAUDES * wins.length})`, startedAtLaunch.length === wins.length, startedAtLaunch.map((e) => e.terminalId));
+    const startedIds = startedAtLaunch.map((e) => e.terminalId).sort();
+    check(`${label}: lazy start: only the chats in front start claude (not ${CLAUDES * wins.length})`,
+      visible.length > 0 && startedIds.length === visible.length && startedIds.every((id) => visible.includes(id)),
+      { startedIds, visible, fronts });
     await memory(run, `${label}_lazy`);
     // Every Claude chat resumes its own conversation, in its project folder, when shown.
     let resumed = 0; const bad = []; const switchMs = [];

@@ -38,20 +38,20 @@ export function cliMarkLabel(agent: AgentChoice, session: MarkSession, profiles:
 /** Where a mark sits: its monochrome ink follows the surface. On an amber / red Needs you card the card's own colour wins over the vendor colours. */
 export type CliMarkSurface = 'sidebar' | 'panel' | 'warning' | 'error';
 const MONO: Record<CliMarkSurface, string> = {
-  sidebar: 'border-sidebar-border text-sidebar-subtle-foreground',
-  panel: 'border-border text-muted-foreground',
-  warning: 'border-attn-border text-attn-text',
-  error: 'border-danger text-danger-text',
+  sidebar: 'text-sidebar-subtle-foreground',
+  panel: 'text-muted-foreground',
+  warning: 'text-attn-text',
+  error: 'text-danger-text',
 };
-/** `sm` = lists (18 px box, the row's small text); `md` = the chat header (20 px box). */
-const SIZE = { sm: 'h-badge px-1 text-xs', md: 'h-kbd px-1.5 text-xs' } as const;
+/** One 16 px mark. `md` is the header, which also says the name. */
+const SIZE = { sm: 'text-xs', md: 'text-xs' } as const;
 export type CliMarkSize = keyof typeof SIZE;
 
 /**
  * ticket 474 / ticket 712 / ticket 813: the ONE mark naming the CLI a chat runs on, used everywhere a chat is named (sidebar rows, Needs you, approvals
  * rail, Projects page, chat header and column headers, ⌘K, the chat browser). The company mark from the shared registry (the words still
  * carry the name; colour is never the only cue). Same place in every list, never shrinks (the title gives way). Ticket 837: drawn in the vendor's own colours by default;
- * Settings ▸ Appearance ▸ CLI marks ▸ Monochrome makes it follow the text colour. In a list it is left out for the default CLI unless `always`;
+ * Colour is the default (ticket 1190). Settings ▸ Appearance ▸ CLI marks ▸ Monochrome makes it follow the text colour. In a list it is left out for the default CLI unless `always`;
  * the chat header always shows it. Tooltip and accessible name: "Runs on Claude · <model> · <account>".
  */
 export function CliMark({ session, agent: given, className, always = false, size = 'sm', surface = 'sidebar', words = false, bare = false }: {
@@ -71,15 +71,15 @@ export function CliMark({ session, agent: given, className, always = false, size
   const profiles = useIdx((s) => s.profiles);
   const models = useIdx((s) => s.models);
   const defaultId = usePrefs((s) => s.defaultProfileId);
-  const colourOn = usePrefs((s) => s.cliMarkColour === true);
+  const colourOn = usePrefs((s) => s.cliMarkColour !== false);
   const agent = given ?? (session ? agentOfSession(session, profiles) : null);
   if (!agent || (!always && agent === defaultAgent(profiles, defaultId))) return null;
   const label = session ? cliMarkLabel(agent, session, profiles, models) : CLI_MARK.copy.label(CLI_MARK.products[agent]);
   const coloured = colourOn && (surface === 'sidebar' || surface === 'panel');
   return (
     <span data-cli-mark={agent} data-cli-tone={coloured ? 'colour' : 'mono'} role="img" aria-label={label} title={label}
-      className={cn('inline-flex shrink-0 select-none items-center gap-1 font-medium tracking-normal', bare ? 'text-muted-foreground' : cn('rounded-sm border', SIZE[size], MONO[surface]), className)}>
-      {(() => { const icon = <BrandIcon id={agent} size={size === 'md' ? 'icon' : 'icon-sm'} tone={coloured ? 'auto' : 'mono'} />; return words ? <>{icon}{CLI_MARK.products[agent]}</> : icon; })()}
+      className={cn('inline-flex size-4 shrink-0 select-none items-center justify-center font-medium tracking-normal', words && 'w-auto gap-1', bare ? 'text-muted-foreground' : cn(SIZE[size], !coloured && MONO[surface]), className)}>
+      {(() => { const icon = <BrandIcon id={agent} size="icon" tone={coloured ? 'auto' : 'mono'} />; return words ? <>{icon}{CLI_MARK.products[agent]}</> : icon; })()}
     </span>
   );
 }

@@ -91,11 +91,23 @@ try {
   await until('A lists the test switch', async () => (await stateIn(A)) !== null, 15000);
   await until('B lists the test switch', async () => (await stateIn(B)) !== null, 15000);
   check('1 Settings ▸ Labs lists the test switch at its ship state (Off) in both windows', (await stateIn(A)) === 'off' && (await stateIn(B)) === 'off', [await stateIn(A), await stateIn(B)]);
-  const row = await A.eval(`(() => { const li = document.querySelector('[data-lab="test.fixture"]'); return li ? li.innerText : null; })()`);
-  check('1 the row says what it writes and since which version', /Nothing\./.test(row ?? '') && /Since 0\.1\.56/.test(row ?? ''), row);
-  check('1 the row says what Limited means before it is chosen', /Limited means only the projects you pick\./.test(row ?? ''), row);
+  const section = await A.eval(`document.querySelector('[data-settings-section="Labs"]')?.innerText ?? ''`);
+  check('1 the row says what Limited means before it is chosen', /Limited means only the projects you pick\./.test(section), section);
+  await A.eval(`(() => { const row = document.querySelector('[data-lab="test.fixture"]'); const b = row && [...row.querySelectorAll('button')].find((x) => /more/i.test(x.getAttribute('aria-label') ?? '')); if (b) b.click(); })()`);
+  const row = await until('lab more', () => A.eval(`(() => { const t = document.querySelector('[data-lab="test.fixture"]')?.innerText ?? ''; return /Nothing\\./.test(t) ? t : null; })()`), 4000).catch(() => null);
+  const since = (await host.call('labs.get', {})).features.find((f) => f.id === 'test.fixture')?.since;
+  check('1 More says what it writes, and the host still records since which version', /Nothing\./.test(row ?? '') && since === '0.1.56', { row, since });
   await A.shot(join(OUT, 'labs-A.png'));
-  const pick = (W, label) => W.eval(`(() => { const t = [...document.querySelectorAll('[data-lab="test.fixture"] [role="tab"]')].find((x) => x.textContent.trim() === ${JSON.stringify(label)}); if (!t) return false; t.click(); return true; })()`);
+  const pick = (W, label) => W.eval(`(() => {
+    const li = document.querySelector('[data-lab="test.fixture"]');
+    if (!li) return false;
+    if (${JSON.stringify(label)} === 'Limited') { const t = [...li.querySelectorAll('button, a')].find((x) => /Limited to/.test(x.textContent || '')); if (!t) return false; t.click(); return true; }
+    const sw = li.querySelector('input[role="switch"]');
+    if (!sw) return false;
+    const wantOn = ${JSON.stringify(label)} === 'On';
+    if (sw.checked !== wantOn) sw.click();
+    return true;
+  })()`);
   const t0 = Date.now();
   check('2 the On tab exists in A', await pick(A, 'On'));
   await until('B follows to On', async () => ((await stateIn(B)) === 'on' ? true : null), 5000, 100);
@@ -131,7 +143,7 @@ try {
     const text = await A.eval(`document.querySelector(${JSON.stringify(`[data-lab="${id}"]`)})?.innerText ?? ''`);
     check(`3b ${name} is listed and ships Off`, st === 'off' && text.includes(name), { st, text: text.slice(0, 80) });
   }
-  const tab = (id, label) => A.eval(`(() => { const t = [...document.querySelectorAll(${JSON.stringify(`[data-lab="${id}"] [role="tab"]`)})].find((x) => x.textContent.trim() === ${JSON.stringify(label)}); if (!t) return false; t.click(); return true; })()`);
+  const tab = (id, label) => A.eval(`(() => { const li = document.querySelector(${JSON.stringify(`[data-lab="${id}"]`)}); const sw = li?.querySelector('input[role="switch"]'); if (!sw) return false; const wantOn = ${JSON.stringify(label)} === 'On'; if (sw.checked !== wantOn) sw.click(); return true; })()`);
   for (const id of ['chats.gemini-terminal']) {
     check(`3b ${id} On has no confirm`, await tab(id, 'On') && !(await A.eval(`!!document.querySelector('[role="dialog"]')`)));
     await until(`${id} on`, async () => ((await hostState(id)) === 'on' ? true : null), 5000, 100);

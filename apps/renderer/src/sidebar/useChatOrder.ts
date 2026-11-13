@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { useIdx } from '../store/context';
 import type { ChatListSort } from '#config';
 import type { Session } from '../host/rpc';
@@ -20,6 +20,10 @@ export const orderedActive = (active: readonly Session[], sort: ChatListSort): s
 export function useChatOrder(projectId: string, sections: ChatSections, sort: ChatListSort = 'manual'): { pinnedIds: string[]; recentIds: string[]; pinned: RowReorder; recent: RowReorder } {
   // ticket 563: Recent ignores the hand-set order (the chat last sent to or answered in leads); Manual applies it. Switching shows at once.
   const set = useIdx((s) => s.nav.order.chats[projectId]);
+  // Chats that already exist when the list first renders (including ones folded into Put away) are not "just started".
+  const sessionKey = useIdx((s) => Object.keys(s.sessions).join('\n'));
+  const known = useRef<Set<string> | null>(null);
+  if (known.current === null && sessionKey) known.current = new Set(sessionKey.split('\n'));
   const manual = sort === 'manual' ? set : undefined;
   // ticket 617: parking or bringing back a chat is a deliberate move too: it shows at once, in the chat's own place (never appended at the end).
   const key = `${sort}:${manual ? manual.join('\n') : ''}|${sections.parked.map((x) => x.id).join('\n')}`; // ticket 698: a snooze is not in the key: a chat that wakes joins like any returning row (appended while the pointer or focus is in the sidebar, in place after it leaves)
@@ -29,11 +33,11 @@ export function useChatOrder(projectId: string, sections: ChatSections, sort: Ch
   const profiles = useIdx((s) => s.profiles);
   const permissions = useIdx((s) => s.permissions);
   const marks = usePrefs((p) => p.turnMarks);
-  const pinnedIds = useStableOrder(useMemo(() => applyManualOrder(sections.pinned.map((x) => x.id), manual), [sections.pinned, key]), key, { newOnTop: true }); // eslint-disable-line react-hooks/exhaustive-deps -- `key` is `manual` by value
+  const pinnedIds = useStableOrder(useMemo(() => applyManualOrder(sections.pinned.map((x) => x.id), manual), [sections.pinned, key]), key, { newOnTop: true, ...(known.current ? { known: known.current } : {}) }); // eslint-disable-line react-hooks/exhaustive-deps -- `key` is `manual` by value
   const recentIds = useStableOrder(useMemo(() => {
     const ids = applyManualOrder(orderedActive(sections.active, sort), manual);
     return sort === 'turn' ? sortByTurn(ids, turnRanks(ids, { sessions, attention, profiles, permissions }, marks)) : ids;
-  }, [sections.active, key, sort, sessions, attention, profiles, permissions, marks]), key, { newOnTop: true }); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [sections.active, key, sort, sessions, attention, profiles, permissions, marks]), key, { newOnTop: true, ...(known.current ? { known: known.current } : {}) }); // eslint-disable-line react-hooks/exhaustive-deps
   return {
     pinnedIds, recentIds,
     pinned: { list: reorderKeys.chats(projectId, 'pinned'), visible: pinnedIds },

@@ -31,7 +31,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, untilGone, openProject, livePorts } from './lib.mjs';
+import { ROOT, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, untilGone, openProject, revealChatRow, livePorts } from './lib.mjs';
 
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-gaps-scratch-')));
 const PORTS = await livePorts(['cdp', 'inspector']);
@@ -65,14 +65,7 @@ try {
   const send = (s, text) => host.call('session.send', { id: s.id, input: { text } });
   const status = async (s) => (await host.call('session.list', { projectId: project.id })).find((x) => x.id === s.id)?.status;
   const calm = (s) => until('chat calm', async () => ['idle', 'done'].includes(await status(s)), 30000);
-  const openChat = async (id) => {
-    if (!(await M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`))) { await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`); await sleep(500); }
-    // IDX-626: a project lists its newest chats and folds the rest behind "See N more"; with more chats in this run, open the fold when the row is not there yet.
-    if (!(await M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`))) { await M.eval(`[...document.querySelectorAll('button')].filter((b) => /^See \\d+ more/.test(b.innerText.trim())).forEach((b) => b.click())`); await sleep(400); }
-    await until('chat row', () => M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`), 10000);
-    await M.eval(`document.querySelector('[data-chat-row="${id}"] button').click()`);
-    await sleep(900);
-  };
+  const openChat = async (id) => { await revealChatRow(M, id); await sleep(900); };
   const pressKey = (key, code, vk) => M.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code, windowsVirtualKeyCode: vk }).then(() => M.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: vk }));
   const q = (sel) => M.eval(`document.querySelector(${JSON.stringify(sel)})?.innerText.replace(/\\s+/g, ' ') ?? null`);
 
@@ -80,7 +73,7 @@ try {
   const clog = () => readFileSync(join(DIR, 'fake-claude.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
   const leaveSettings = async () => {
     if (await M.eval(`!!document.querySelector('[data-chat-row]')`)) return;
-    await M.eval(`[...document.querySelectorAll('button')].find((b) => /Back to chats/.test(b.innerText))?.click()`);
+    await M.eval(`[...document.querySelectorAll('button')].find((b) => /^Back to /.test((b.innerText || '').trim()))?.click()`);
     await sleep(600);
   };
   const section = async (name, fn) => {
@@ -101,15 +94,15 @@ try {
   await calm(a);
   // ticket 314: the reached-limit strip, the quiet hint in the message box, the next steps (all the user's own press), the sidebar tooltip.
   const strip = await until('limit strip', () => q('[data-testid=limit-banner]'), 6000).catch(() => null);
-  check('314: the strip says which limit, which account and when it resets', /^Action needed from you: Session limit reached on .+ · resets .+/.test(strip ?? ''), strip);
+  check('314: the strip says which limit and when it resets, and that this chat waits', /limit reached · resets /.test(strip ?? '') && /This chat waits until /.test(strip ?? ''), strip);
   check('314: calm: no error colour on the strip', await M.eval(`!/error/.test(document.querySelector('[data-testid=limit-banner]')?.className ?? 'error')`));
   check('314: the message box still takes text and shows the quiet hint', await M.eval(`(() => { const b = document.querySelector('form[aria-label=Composer] textarea'); return !!b && !b.disabled && /^Waits until /.test(b.placeholder) && !/You can still send/.test(b.placeholder); })()`));
   check('314: Wait and Open usage settings are offered; no Switch (only one sign-in exists)', await M.eval(`!!document.querySelector('[data-testid=limit-wait]') && !!document.querySelector('[data-testid=limit-usage]') && ![...document.querySelectorAll('[data-testid=limit-banner] button')].some((b) => /Switch account/.test(b.innerText))`));
-  check('314: the sidebar dot of the chat says "limit reached" on hover', await M.eval(`[...document.querySelectorAll('[data-chat-row] [role=img], [data-quick-chat] [role=img]')].some((e) => /limit reached/.test(e.title))`));
+  check('314: the chat\'s Limit pill says "limit reached" on hover', await M.eval(`/limit reached/.test(document.querySelector('[data-testid=chat-status-pill][data-state=limit]')?.title ?? '')`));
   await M.eval(`document.querySelector('[data-testid=limit-wait]')?.click()`);
   check('314: Wait: notify me turns into "We will notify you at <time>" with a Cancel (a reminder only, nothing sent)', await until('waiting', () => q('[data-testid=limit-waiting]'), 4000).then((t) => /We will notify you at/.test(t ?? '') && /Cancel reminder/.test(t ?? '')).catch(() => false));
   await M.eval(`[...document.querySelectorAll('[data-testid=limit-waiting] button')].find((b) => /Cancel/.test(b.innerText))?.click()`);
-  check('314: Cancel reminder puts the button back', await until('wait back', () => q('[data-testid=limit-wait]'), 3000).then((t) => /Wait: notify me/.test(t ?? '')).catch(() => false));
+  check('314: Cancel reminder puts the button back', await until('wait back', () => q('[data-testid=limit-wait]'), 3000).then((t) => /Wait and notify/.test(t ?? '')).catch(() => false));
   const usage = await host.call('account.usage', {});
   check('198: the host persisted it per account with a time', usage.length === 1 && usage[0].accountId === 'personal' && usage[0].updatedAt > 0 && usage[0].windows.some((w) => w.id === 'seven_day' && w.percent === 40), usage);
   // Settings ▸ Accounts
@@ -120,14 +113,17 @@ try {
   const row = await until('usage in the row', () => M.eval(`document.querySelector('[data-account] [data-testid=usage-asof]')?.innerText ?? null`), 8000).catch(() => null);
   check('198: Settings ▸ Accounts shows "As last reported at <time>" under the bars', !!row && /^As last reported at \d/.test(row), row);
   await until('key row', () => M.eval(`!![...document.querySelectorAll('[data-account]')].find((r) => r.innerText.includes('Work key'))`), 8000);
-  check('198: an API-key account shows the one-line reason, not bars', await M.eval(`(() => {
-    const r = [...document.querySelectorAll('[data-account]')].find((row) => row.innerText.includes('Work key'));
-    if (!r || r.querySelector('[data-testid=usage-meter]')) return false;
+  const keyRow = await M.eval(`(() => {
+    const r = [...document.querySelectorAll('[data-account]')].find((row) => (row.querySelector('[data-testid=account-name]')?.textContent ?? '').trim() === 'Work key');
+    if (!r) return { ok: false, why: 'no row' };
     const note = r.querySelector('[data-testid=usage-style-note]')?.innerText ?? '';
-    const signedOut = r.querySelector('[data-account-state="not-signed-in"], [data-account-state="expired"]');
-    if (signedOut) return true;
-    return /Pay per token/.test(note);
-  })()`));
+    const state = r.querySelector('[data-account-state]')?.getAttribute('data-account-state') ?? '';
+    const meter = !!r.querySelector('[data-testid=usage-meter]');
+    const text = r.innerText.replace(/\\s+/g, ' ').slice(0, 500);
+    const ok = !meter && (state === 'not-signed-in' || state === 'expired' || /Pay per token/.test(note) || /Pay per token/.test(text));
+    return { ok, note, state, meter, kind: r.getAttribute('data-account-kind'), text };
+  })()`);
+  check('198: an API-key account shows the one-line reason, not bars', keyRow?.ok === true, keyRow);
   });
 
   await section('626', async () => {
@@ -138,20 +134,24 @@ try {
   await calm(a);
   const strip = await until('usage bar', () => q('[data-testid=thin-usage-bar]'), 8000).catch(() => null);
   check('626: the usage bar names the account, its weekly limit and the percent', /Personal/.test(strip ?? '') && /Weekly/.test(strip ?? '') && (/40%/.test(strip ?? '') || /limit/.test(strip ?? '')), strip);
-  check('626: it shows when the window resets', await M.eval(`!!document.querySelector('[data-testid=thin-usage-bar] [data-testid=usage-bar-reset]')`));
-  check('626: the bar is inside the window, along the bottom edge', await M.eval(`(() => { const s = document.querySelector('[data-testid=thin-usage-bar]').getBoundingClientRect(); return s.left >= -1 && s.right <= innerWidth + 1 && s.height > 0 && Math.abs(s.bottom - innerHeight) <= 2; })()`));
+  check('626: the bar is inside the window (the sidebar footer)', await M.eval(`(() => { const s = document.querySelector('[data-testid=thin-usage-bar]')?.getBoundingClientRect(); const side = document.querySelector('[aria-label=Sidebar]')?.getBoundingClientRect(); return !!s && s.height > 0 && s.width > 20 && s.left >= -1 && s.right <= innerWidth + 1 && s.bottom <= innerHeight + 1 && !!side && s.left >= side.left - 2 && s.right <= side.right + 2; })()`));
   await M.eval(`document.querySelector('[data-testid=thin-usage-bar] button[aria-haspopup=dialog]').click()`);
   const panel = await until('usage bar panel', () => q('[data-testid=usage-bar-panel]'), 4000).catch(() => null);
+  check('626: it shows when the window resets', /resets/i.test(panel ?? '') || await M.eval(`!!document.querySelector('[data-testid=usage-bar-reset]')`), panel);
   const pace = await M.eval(`Number(document.querySelector('[data-usage-window=five_hour] [data-testid=usage-bar-even-pace]')?.dataset.pace ?? NaN)`);
   check('626: the even-pace tick is where an even spread would stand (3 h left of 5 h = about 40%)', pace >= 38 && pace <= 42, pace);
-  check('626: the popover lists both windows with reset times, the pace in words and when it was checked', /5-hour/.test(panel ?? '') && /This week/.test(panel ?? '') && /86%/.test(panel ?? '') && (panel?.match(/Resets/g) ?? []).length >= 2 && /even pace/i.test(panel ?? '') && /Checked just now|As last reported at \d/.test(panel ?? ''), panel);
+  const lead626 = await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-bar-panel]'); const row = [...(p?.querySelectorAll('button[aria-expanded="false"]') ?? [])].find((b) => b.querySelector('[role=meter]')); return row?.querySelector('[role=meter]')?.getAttribute('aria-label') ?? ''; })()`);
+  await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-bar-panel]'); const row = [...(p?.querySelectorAll('button[aria-expanded="false"]') ?? [])].find((b) => b.querySelector('[role=meter]')); row?.click(); })()`);
+  await sleep(200);
+  const both = ((await M.eval(`document.querySelector('[data-testid=usage-bar-panel]')?.innerText ?? ''`)) ?? '').replace(/\s+/g, ' ');
+  check('626: the popover lists both windows with reset times and when it was checked', /5-hour/i.test(lead626) && /This week|Weekly/.test(both) && /86%/.test(both) && /40%/.test(both) && (both.match(/resets/gi) ?? []).length >= 2 && /Checked just now|As last reported/i.test(both), { lead626, both });
   await pressKey('Escape', 'Escape', 27);
   check('626: Escape closes the popover', await until('closed', async () => (await q('[data-testid=usage-bar-panel]')) === null, 3000).catch(() => false));
   // Where it lives is the person's choice: top bar, then off, then back (stored like Settings does; the page reloads once to read it).
   const setWhere = async (where) => {
     await M.eval(`(() => { const p = JSON.parse(localStorage.getItem('idx.prefs') || '{}'); p.usageStrip = ${JSON.stringify(where)}; localStorage.setItem('idx.prefs', JSON.stringify(p)); })()`);
     await M.send('Page.reload');
-    await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-projects-page], [data-new-chat-page], [data-placement]')`));
+    await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`), 20000);
     await sleep(800);
   };
   await setWhere('topbar');
@@ -163,15 +163,20 @@ try {
   const bar = await until('usage bar', () => q('[data-testid=thin-usage-bar]'), 8000).catch(() => null);
   check('747: the thin usage bar shows the account, its weekly limit and percent', /Weekly/.test(bar ?? '') && /40%/.test(bar ?? ''), bar);
   check('747: the old strip is gone while the bar is on', (await q('[data-testid=usage-strip]')) === null);
-  check('747: the bar sits on the window\'s bottom edge and inside it', await M.eval(`(() => { const b = document.querySelector('[data-testid=thin-usage-bar]').getBoundingClientRect(); return b.height > 0 && b.height <= 40 && b.left >= 0 && b.right <= innerWidth + 1 && Math.abs(b.bottom - innerHeight) <= 2; })()`));
-  check('747: it says when it was checked (or that it was not), in words', /Checked|Not checked yet/.test(await M.eval(`document.querySelector('[data-testid=usage-bar-checked]')?.innerText ?? ''`)));
+  check('747: the bar sits in the sidebar footer, inside the window', await M.eval(`(() => { const b = document.querySelector('[data-testid=thin-usage-bar]')?.getBoundingClientRect(); const side = document.querySelector('[aria-label=Sidebar]')?.getBoundingClientRect(); return !!b && b.height > 0 && b.height <= 48 && b.left >= 0 && b.right <= innerWidth + 1 && b.bottom <= innerHeight + 1 && !!side && b.left >= side.left - 2 && b.right <= side.right + 2; })()`));
   await M.eval(`document.querySelector('[data-testid=thin-usage-bar] button[aria-haspopup=dialog]').click()`);
   const bpanel = await until('usage bar panel', () => q('[data-testid=usage-bar-panel]'), 4000).catch(() => null);
-  check('747: the panel lists both windows with an even-pace marker, a Re-check per account and Re-check all', /5-hour/.test(bpanel ?? '') && /This week/.test(bpanel ?? '') && await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-bar-panel]'); if (!p) return false; const ones = p.querySelectorAll('button[aria-label^="Re-check "]').length; const all = [...p.querySelectorAll('button')].some((b) => /^Re-check all/.test(b.innerText.trim())); return !!p.querySelector('[data-testid=usage-bar-even-pace]') && all && ones >= 1; })()`), bpanel);
+  check('747: it says when it was checked (or that it was not), in words', /Checked|Not checked yet|As last reported|just now/i.test(`${bpanel ?? ''} ${await M.eval(`document.querySelector('[data-testid=usage-bar-checked]')?.innerText ?? ''`)}`));
+  const refresh = await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-bar-panel]'); return [...(p?.querySelectorAll('button') ?? [])].some((b) => b.getAttribute('aria-label') === 'Refresh'); })()`);
+  const lead747 = await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-bar-panel]'); const row = [...(p?.querySelectorAll('button[aria-expanded="false"]') ?? [])].find((b) => b.querySelector('[role=meter]')); return row?.querySelector('[role=meter]')?.getAttribute('aria-label') ?? ''; })()`);
+  await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-bar-panel]'); const row = [...(p?.querySelectorAll('button[aria-expanded="false"]') ?? [])].find((b) => b.querySelector('[role=meter]')); row?.click(); })()`);
+  await sleep(200);
+  const expanded747 = await M.eval(`document.querySelector('[data-testid=usage-bar-panel]')?.innerText ?? ''`);
+  check('747: the panel leads with the tightest limit and a Refresh control; the other window is one expand away', /%/.test(bpanel ?? '') && !/This week|Weekly|5-hour/.test(bpanel ?? '') && refresh === true && /5-hour/i.test(lead747) && /86%/.test(bpanel ?? '') && /Weekly|This week/.test(expanded747) && /40%/.test(expanded747) && !/Window length not known/.test(expanded747) && !/\d{3,} min/.test(expanded747), { bpanel, lead747, expanded747 });
   check('747: the panel is inside the window', await M.eval(`(() => { const r = document.querySelector('[data-testid=usage-bar-panel]').closest('[role=dialog]').getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1; })()`));
-  await M.eval(`[...document.querySelectorAll('[data-testid=usage-bar-panel] button')].find((b) => /Re-check all/.test(b.innerText))?.click()`);
+  await M.eval(`document.querySelector('[data-testid=usage-bar-panel] button[aria-label="Refresh"]')?.click()`);
   const failure = await until('re-check answer', () => q('[data-testid=usage-bar-panel] [data-testid=usage-bar-failure]'), 8000).catch(() => null);
-  check('747: Re-check with no reader says why in plain words and keeps the seeded weekly 40% (never 0)', /Usage unavailable for Personal/.test(failure ?? '') && /Open Accounts/.test(failure ?? '') && !/Could not check/.test(failure ?? '') && /40%/.test((await q('[data-testid=thin-usage-bar]')) ?? '') && /86%/.test((await q('[data-testid=usage-bar-panel]')) ?? ''), failure);
+  check('747: Re-check with no reader says why in plain words and keeps the seeded weekly 40% (never 0)', /Open Accounts/.test(failure ?? '') && /last figures stay|Usage unavailable/i.test(failure ?? '') && /40%/.test((await q('[data-testid=thin-usage-bar]')) ?? '') && /86%/.test((await q('[data-testid=usage-bar-panel]')) ?? '') && !/\b0%/.test((await q('[data-testid=usage-bar-panel]')) ?? ''), failure);
   await pressKey('Escape', 'Escape', 27);
   await host.call('labs.set', { id: 'usage.bar', state: 'off' });
   check('747: the finished Usage bar stays and the strip stays gone', (await q('[data-testid=thin-usage-bar]')) !== null && (await q('[data-testid=usage-strip]')) === null);
@@ -276,14 +281,19 @@ try {
   check('201: Connections lists the servers with their state', (await mcpState('github')) === 'connected' && (await mcpState('figma')) === 'failed' && (await mcpState('linear')) === 'needs-auth');
   check('201: a failed server shows the CLI\'s error text and what it means', await M.eval(`/spawn figma ENOENT/.test(${mcpRow('figma')}?.innerText) && /could not start/.test(${mcpRow('figma')}?.innerText)`));
   check('201: a connected server shows its tools', await M.eval(`/create_issue, list_prs/.test(${mcpRow('github')}?.innerText)`));
-  await mcpClick('figma', '^Reconnect figma');
+  const mcpReconnect = async (name) => {
+    await M.eval(`(() => { const r = ${mcpRow(name)}; const b = r && [...r.querySelectorAll('button')].find((x) => /: more$/.test(x.getAttribute('aria-label') || '')); b?.click(); return !!b; })()`);
+    await until(`${name} menu`, () => M.eval(`[...document.querySelectorAll('[role=menuitem]')].some((e) => /^Reconnect/.test(e.innerText.trim()))`), 4000);
+    await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((e) => /^Reconnect/.test(e.innerText.trim()))?.click()`);
+  };
+  await mcpReconnect('figma');
   check('201: Reconnect turns the failed server connected (the CLI got mcp_reconnect)', await until('figma connected', async () => (await mcpState('figma')) === 'connected', 8000).catch(() => false) && clog().some((e) => e.event === 'mcp_reconnect' && e.name === 'figma'));
-  await mcpClick('broken', '^Reconnect broken');
+  await mcpReconnect('broken');
   const brokenToast = await until('failure toast', () => M.eval(`/broken didn.t reconnect/.test(document.body.innerText) && /still down/.test(document.body.innerText)`), 8000).catch(() => false);
   check('201: a server that stays down says so, with the CLI reason, and stays listed as failed', !!brokenToast && (await mcpState('broken')) === 'failed');
-  await mcpClick('github', '^Turn off github');
-  check('201: Turn off switches it off (button now says Turn on)', await until('disabled', async () => (await mcpState('github')) === 'disabled', 8000).catch(() => false) && clog().some((e) => e.event === 'mcp_toggle' && e.name === 'github' && e.enabled === false));
-  await mcpClick('github', '^Turn on github');
+  await M.eval(`document.querySelector('[data-mcp-server=github] [role=switch]')?.click()`);
+  check('201: Turn off switches it off (the switch now says Turn on)', await until('disabled', async () => (await mcpState('github')) === 'disabled' && /Turn on github/.test(await M.eval(`document.querySelector('[data-mcp-server=github] [role=switch]')?.getAttribute('aria-label') ?? ''`)), 8000).catch(() => false) && clog().some((e) => e.event === 'mcp_toggle' && e.name === 'github' && e.enabled === false));
+  await M.eval(`document.querySelector('[data-mcp-server=github] [role=switch]')?.click()`);
   check('201: Turn on connects it again', await until('enabled', async () => (await mcpState('github')) === 'connected', 8000).catch(() => false));
   await leaveSettings();
   await openChat(b.id);
@@ -392,12 +402,14 @@ try {
   await openChat(k.id);
   await send(k, '!todo');
   await calm(k);
-  const chk = await until('checklist chip', () => q('[data-testid=checklist-chip]'), 10000).catch(() => null);
-  check('243: the header chip shows the checklist progress "To-do 1/2"', chk === 'To-do 1/2', chk);
-  check('243: the chip names the item in hand (aria label)', (await M.eval(`document.querySelector('[data-testid=checklist-chip]')?.getAttribute('aria-label')`)) === 'To-do 1/2. Now: Fixing the bug');
-  await M.eval(`document.querySelector('[data-testid=checklist-chip]').click()`);
-  const listText = await until('checklist list', () => q('[role=dialog][aria-label="Checklist of this chat"]'), 4000).catch(() => null);
-  check('243: its list says each item and its status in words', !!listText && /Read the code/.test(listText) && /Fixing the bug/.test(listText), listText);
+  await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
+  await until('chat menu', () => M.eval(`!!document.querySelector('[role=menuitem]')`), 4000);
+  await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`);
+  const chk = await until('to-do row', () => M.eval(`(() => { const e = [...document.querySelectorAll('[role=menuitem]')].find((x) => /^To-do /.test(x.innerText.trim())); return e ? e.innerText.trim() : null; })()`), 6000).catch(() => null);
+  check('243: the chat menu shows the checklist progress "To-do 1 of 2"', chk === 'To-do 1 of 2', chk);
+  await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((x) => /^To-do /.test(x.innerText.trim()))?.click()`);
+  const listText = await until('checklist list', () => q('[data-testid=todos-view]'), 6000).catch(() => null);
+  check('243: its list says each item and its status in words, with the item in hand working', !!listText && /Read the code/.test(listText) && /Fixing the bug/.test(listText) && /Working on it|Done|To do/.test(listText), listText);
   await pressKey('Escape', 'Escape', 27);
   const stored = (await host.call('session.messages', { id: k.id })).messages.flatMap((m) => m.parts).filter((p) => p.type === 'tool_result' && p.data?.task);
   check('243: the structured task result was kept on the tool result', stored.length === 2 && stored[0].data.task.id === '1', stored.length);

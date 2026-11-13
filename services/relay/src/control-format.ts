@@ -11,7 +11,7 @@
  *
  * Control frame (only the Mac sends these): Ed25519 over the UTF-8 lines
  *   idx-relay-control-v1
- *   <op>            add | remove | drop | sleep
+ *   <op>            add | remove | drop | sleep | sweep
  *   <deviceId>      empty when the op has none
  *   <tokenHash>     empty when the op has none; lower-case hex SHA-256 of the
  *                   bearer secret's UTF-8 bytes
@@ -22,7 +22,7 @@
 
 import { utf8 } from './bytes.js';
 
-export const CONTROL_OPS = ['add', 'remove', 'drop', 'sleep'] as const;
+export const CONTROL_OPS = ['add', 'remove', 'drop', 'sleep', 'sweep'] as const;
 export type ControlOp = (typeof CONTROL_OPS)[number];
 
 export function macAuthMessage(nonce: Uint8Array, macId: string): Uint8Array {

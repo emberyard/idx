@@ -1,5 +1,5 @@
-import { CLI_READINESS, GLOSSARY, ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, AGENT_CHOICE_LABEL, DSH_CLI, ANTIGRAVITY, CLI_CHIP, TERMINAL_START_CLIS, DEFAULT_PERMISSION_MODE, MODELS, MODE_MENU, MODE_JUDGE, PERMISSION_MODES, MODEL_MENU, MODE_RISK, modeTone, CHAT_OPTIONS, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, codexPermissionModes, opencodePermissionModes, grokPermissionModes, agyPermissionModes, AGY_MODES, permissionModeInfo, permissionModeDescription, unavailableModes } from '#config';
-import { BYPASS_HELD } from '@idx/protocol/config-bypass';
+import { CLI_READINESS, ACCOUNTS, CAPABILITY_COPY, MODE_MEMORY, AGENT_CHOICE_LABEL, DSH_CLI, ANTIGRAVITY, CLI_CHIP, TERMINAL_START_CLIS, DEFAULT_PERMISSION_MODE, MODELS, MODE_MENU, MODE_JUDGE, PERMISSION_MODES, MODEL_MENU, MODE_RISK, CHAT_OPTIONS, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, codexPermissionModes, opencodePermissionModes, grokPermissionModes, agyPermissionModes, AGY_MODES, permissionModeInfo, permissionModeDescription, unavailableModes } from '#config';
+import { BYPASS_ASKS_CHOOSE, BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { brandIconForAgent } from '@idx/protocol/brand-icons';
 import { BrandIcon } from '../ui/BrandIcon';
 import { ChevronDown, Lock, Plus, UserRound } from 'lucide-react';
@@ -21,7 +21,7 @@ import { bypassConfirmed, confirmBypass, resolveMode } from '../store/modes';
 import { useClaudeDefaults } from '../store/claudeDefaults';
 import { usePrefs } from '../theme/prefs';
 import { useChatSessionId } from '../store/chatScope';
-import { Button, DropdownMenu, type MenuEntry } from '../ui';
+import { Button, DropdownMenu, TextLink, type MenuEntry } from '../ui';
 import { BypassConfirm } from './BypassConfirm';
 import { BilledModelConfirm } from './BilledModelConfirm';
 import { confirmBilledModel, needsBilledConfirm } from './billedModel';
@@ -31,10 +31,10 @@ import { effortControl, effortLabel, useChatOptionsState } from './ChatOptionsPi
 import { buildModelMenu, chipModel, isAutoChoice, modelChipLabel, splitLatest, useChatAgent, useChatModels, type ModelMenu, type ModelRow } from './models';
 import { modelSections, quietCount, tallyModelUse, type ModelStat } from './modelUse';
 import { modeIcon } from './modeIcons';
-import { ModeGlyph, modeClass } from '../ui/ModeGlyph';
+import { modeClass } from '../ui/ModeGlyph';
 
 
-const chip = 'h-control-sm gap-1 px-2 text-muted-foreground';
+const chip = 'h-control-sm gap-1.5 border-0 bg-transparent px-0 font-normal text-foreground shadow-none';
 /**
  * The chips shrink in a fixed order when the toolbar runs out of room: profile first, then model, then
  * (after the queue hint has gone, see toolbarFit.ts) mode last. Steep shrink ratios make that sequential;
@@ -101,7 +101,7 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
   const effort = effortControl(cli, effortModel, loaded);
 
   const entries: MenuEntry[] = [
-    { kind: 'label', id: 'provider', label: menu.providerLabel, ...(brandIconForAgent(provider) ? { glyph: <BrandIcon id={brandIconForAgent(provider)!} size="icon-sm" /> } : {}) },
+    { kind: 'label', id: 'session', label: MODEL_MENU.copy.sessionCaption },
     {
       kind: 'item', id: `auto:${menu.auto.value}`, label: menu.auto.label, checked: isAutoChoice(current, menu),
       ...(menu.auto.description ? { description: menu.auto.description } : {}),
@@ -128,8 +128,10 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
   if (effort.kind === 'menu') {
     const shown = effort.levels.some((l) => l.id === options.effort) ? options.effort : undefined;
     const C = MODEL_MENU.copy;
+    const effortValue = shown ? effortLabel(shown) : CHAT_OPTIONS.effortDefault;
     entries.push({
-      kind: 'item', id: 'effort', pin: 'end', label: C.effort(effortLabel(shown)),
+      kind: 'item', id: 'effort', pin: 'end', label: C.effortRow,
+      trailing: <span className="shrink-0 text-muted-foreground">{effortValue}</span>,
       submenu: [
         { kind: 'item', id: 'default', label: CHAT_OPTIONS.effortDefault, description: CHAT_OPTIONS.effortDefaultHelp, checked: shown === undefined, onSelect: () => void actions.setChatOptions({ effort: null }) },
         ...effort.levels.map((l): MenuEntry => ({ kind: 'item', id: l.id, label: l.label, description: l.help, checked: shown === l.id, onSelect: () => void actions.setChatOptions({ effort: l.id }) })),
@@ -138,11 +140,16 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
     });
   }
   const C = MODEL_MENU.copy;
-  // ticket 1183 (UX-04): the sort tabs only appear once there is a list to sort (fewer than MODEL_MENU.sortMinModels models: nothing to order).
-  const search = { label: C.searchLabel, placeholder: C.searchPlaceholder, empty: C.searchEmpty, rank: 'model' as const, ...(models.length < MODEL_MENU.sortMinModels ? {} : { sort: { value: sort, set: (modelListSort: typeof sort) => usePrefs.getState().update({ modelListSort }), labels: { recent: C.sortRecent, most: C.sortMost, az: C.sortAz, group: C.sortLabel } } }) };
+  // Change 18: no search until there are more than 8 models. Sort tabs stay on the longer lists (UX-04).
+  const search = models.length > 8
+    ? {
+        label: C.searchLabel, placeholder: C.searchPlaceholder, empty: C.searchEmpty, rank: 'model' as const,
+        ...(models.length < MODEL_MENU.sortMinModels ? {} : { sort: { value: sort, set: (modelListSort: typeof sort) => usePrefs.getState().update({ modelListSort }), labels: { recent: C.sortRecent, most: C.sortMost, az: C.sortAz, group: C.sortLabel } } }),
+      }
+    : null;
   return (
     <>
-    <DropdownMenu label="Model" side="top" entries={entries} search={search}
+    <DropdownMenu label="Model" side="top" entries={entries} {...(search ? { search } : {})} shape="model"
       // ticket 97: the host drops a typed id Gemini rejected; opening the menu picks that up.
       onOpenChange={(o) => { if (o && customAccount) void actions.refreshProfile(customAccount.id); }}
       trigger={(p) => {
@@ -158,7 +165,7 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
           : null;
         const shownEffort = effort.kind === 'menu' && effort.levels.some((l) => l.id === options.effort) ? options.effort : undefined;
         // ticket 1162: the chip names the real model and, when one is set, its effort.
-        const chipText = shownEffort ? `${label} · ${effortLabel(shownEffort)}` : label;
+        const chipText = effort.kind === 'menu' ? `${label} ${effortLabel(shownEffort)}` : label;
         const title = [name, shownEffort ? C.effort(effortLabel(shownEffort)) : null, mark, said].filter(Boolean).join('. ');
         return (
           <Button {...p} aria-label={name} title={title} variant="ghost" data-picker="model" className={chipFor('model')}>
@@ -268,9 +275,9 @@ export function ModePicker() {
     if (!hasChat && !allowed.includes(mode)) store.setState((s) => ({ draft: { ...s.draft, mode: DEFAULT_PERMISSION_MODE } }));
   }, [hasChat, allowed, mode, store]);
   const info = { ...permissionModeInfo(mode), description: describe(mode) };
-  const ModeIcon = modeIcon(info.icon);
   const memo = source === 'project' || source === 'last' ? ` (${MODE_MEMORY.from[source]})` : '';
-  const title = `Permission mode: ${info.label}. ${info.description}${fromSettings === mode ? ` (${FROM_CLAUDE_SETTINGS})` : memo}${info.dangerous && memo ? ` ${MODE_MEMORY.bypassInherited}` : ''}`;
+  const chooseHold = mode === 'bypass' && held.length === 0 ? ` ${BYPASS_ASKS_CHOOSE} is in this menu.` : '';
+  const title = `Permission mode: ${info.label}. ${info.description}${chooseHold}${fromSettings === mode ? ` (${FROM_CLAUDE_SETTINGS})` : memo}${info.dangerous && memo ? ` ${MODE_MEMORY.bypassInherited}` : ''}`;
   // Bypass has no keyboard shortcut and asks once per project before it applies.
   const choose = (next: PermissionMode) => {
     if (next === 'bypass' && next !== mode && !bypassConfirmed(projectId)) { setConfirming(true); return; }
@@ -279,6 +286,8 @@ export function ModePicker() {
   const modeRow = (m: (typeof PERMISSION_MODES)[number]): MenuEntry => ({
     kind: 'item', id: m.id, label: m.label, icon: modeIcon(m.icon),
     tooltip: m.id === fromSettings ? `${describe(m.id)} · ${FROM_CLAUDE_SETTINGS}` : describe(m.id),
+    ...(m.id === 'bypass' ? { description: describe(m.id) } : {}),
+    ...(m.id === 'bypass' && held.length === 0 ? { extra: <TextLink data-testid="bypass-choose-hold" onClick={(e) => { e.stopPropagation(); actions.openSettings('permissions', { reveal: { key: 'approvalBypassHeld' } }); }}>{BYPASS_ASKS_CHOOSE}</TextLink> } : {}),
     ...(MODE_RISK.caution.includes(m.id) ? { tag: antigravity ? `${MODE_RISK.cautionTag} · ${AGY_MODES.autoTag}` : MODE_RISK.cautionTag } : {}),
     checked: m.id === mode, onSelect: () => choose(m.id),
   });
@@ -286,8 +295,9 @@ export function ModePicker() {
   const extra = PERMISSION_MODES.filter((m) => (MODE_MENU.extra as readonly string[]).includes(m.id) && offered(m.id)).map(modeRow);
   return (
     <>
-      <DropdownMenu label="Permission mode" side="top"
+      <DropdownMenu label="Permissions · this session" side="top"
         entries={[
+          { kind: 'label', id: 'perm-title', label: 'Permissions · this session' },
           ...PERMISSION_MODES.filter((m) => (MODE_MENU.primary as readonly string[]).includes(m.id) && offered(m.id)).map(modeRow),
           ...(extra.length > 0 ? [{ kind: 'item', id: 'more-modes', label: MODE_MENU.more, submenu: extra, onSelect: () => undefined } as MenuEntry] : []),
           // ticket 562 / ticket 711: a mode this CLI cannot do stays in the list, dimmed, with the reason (never faked, never hidden).
@@ -298,8 +308,8 @@ export function ModePicker() {
           ...(antigravity && hasChat ? [{ kind: 'separator', id: 'applies-sep' } as MenuEntry, { kind: 'label', id: 'applies-next', label: AGY_MODES.appliesNext } as MenuEntry] : []),
         ]}
         trigger={(p) => (
-          <Button {...p} aria-label={`Mode: ${info.label}`} title={title} variant="ghost" data-picker="mode" className={cn(chipFor('mode'), modeClass(mode, 'chip'))}>
-            <ModeIcon /><ChipLabel>{GLOSSARY.chip.mode(info.label, mode)}</ChipLabel>{info.step >= 3 ? <ModeGlyph mode={mode} /> : null}<ChevronDown />
+          <Button {...p} aria-label={`Mode: ${info.label}`} title={title} variant="ghost" data-picker="mode" className={cn(chipFor('mode'), modeClass(mode, 'text'))}>
+            <ChipLabel>{info.label}</ChipLabel><ChevronDown />
           </Button>
         )} />
       <BypassConfirm open={confirming} scope="thisProject" onCancel={() => setConfirming(false)}
@@ -365,7 +375,7 @@ export function CliPicker({ compact = false, terminalStart = false, hideWhenFixe
     // ticket 288: a started chat can move to another account of the same CLI, after a warning. Always by hand.
     entries.push({ kind: 'label', id: 'switch-head', label: CAPABILITY_COPY.switch.heading });
     for (const p of switchTargets(profiles, current)) {
-      entries.push({ kind: 'item', id: p.id, label: p.label, description: detail(p), onSelect: () => flow.ask(p) });
+      entries.push({ kind: 'item', id: p.id, label: p.label, ...(detail(p) ? { description: detail(p), oneLine: true, tooltip: detail(p) } : {}), onSelect: () => flow.ask(p) });
     }
   } else {
     const later: Array<{ provider: AgentChoice; name: string; list: Profile[]; missing: boolean }> = [];
@@ -376,21 +386,22 @@ export function CliPicker({ compact = false, terminalStart = false, hideWhenFixe
       const name = AGENT_CHOICE_LABEL[provider];
       const blocked = terminalStart && !TERMINAL_START_CLIS[provider];
       // One account: the row is the CLI itself. Several: the CLI is a heading and each account a row under it.
-      if (list.length > 1) entries.push({ kind: 'label', id: `head-${provider}`, label: name, glyph: <BrandIcon id={provider} size="icon-sm" /> });
+      if (list.length > 1) entries.push({ kind: 'label', id: `head-${provider}`, label: name, glyph: <BrandIcon id={provider} size="icon" /> });
       // ticket 1183 (UX-03): a CLI that is not ready is not a choice: it goes to its own group below, where a row opens setup.
       if ((notSetUp as readonly string[]).includes(provider) && !list.some((p) => p.id === current?.id)) { later.push({ provider, name, list, missing: missing.includes(provider) }); continue; }
       for (const p of list) {
-        const rest = [
+        const note = [
           p.label !== name && list.length === 1 ? p.label : null,
           provider === 'dsh' ? null : detail(p),
           defaultHere === p.id ? 'Default here' : null,
-          provider === 'antigravity' ? ANTIGRAVITY.copy.explain : null,
-          provider === 'dsh' ? DSH_CLI.previewWarning : null,
+          provider === 'antigravity' ? 'Opens in a terminal' : null,
+          provider === 'dsh' ? 'May change between versions' : null,
         ].filter(Boolean).join(' · ');
+        const tip = [note, provider === 'antigravity' ? ANTIGRAVITY.copy.explain : null, provider === 'dsh' ? DSH_CLI.previewWarning : null].filter(Boolean).join(' — ');
         entries.push({
-          kind: 'item', id: p.id, label: list.length === 1 ? name : p.label, glyph: <BrandIcon id={provider} size="icon-sm" />, checked: p.id === current?.id,
+          kind: 'item', id: p.id, label: list.length === 1 ? name : p.label, glyph: <BrandIcon id={provider} size="icon" />, checked: p.id === current?.id,
           ...(provider === 'dsh' ? { tag: DSH_CLI.previewLabel } : (notSetUp as readonly string[]).includes(provider) && p.id !== current?.id ? { tag: CLI_READINESS.notSetUpTag } : {}),
-          ...(blocked ? { disabled: true, tag: CLI_CHIP.chatViewOnlyTag, description: CLI_CHIP.chatViewOnly(name) } : { description: rest }),
+          ...(blocked ? { disabled: true, tag: CLI_CHIP.chatViewOnlyTag, description: CLI_CHIP.chatViewOnly(name), oneLine: true, tooltip: CLI_CHIP.chatViewOnly(name) } : { ...(note ? { description: note, oneLine: true } : {}), ...(tip ? { tooltip: tip } : {}) }),
           onSelect: () => choose(p),
         });
       }
@@ -401,13 +412,13 @@ export function CliPicker({ compact = false, terminalStart = false, hideWhenFixe
       const allMissing = later.every((g) => g.missing);
       entries.push({ kind: 'label', id: 'not-ready', label: allMissing ? CLI_READINESS.notInstalledGroup : CLI_READINESS.notSetUpGroup });
       for (const g of later) {
-        entries.push({ kind: 'item', id: `not-ready:${g.provider}`, label: g.name, glyph: <BrandIcon id={g.provider} size="icon-sm" />, description: g.missing ? CLI_READINESS.notInstalledRowHint(g.name) : CLI_READINESS.notSetUpRowHint(g.name), onSelect: openSetUp });
+        entries.push({ kind: 'item', id: `not-ready:${g.provider}`, label: g.name, glyph: <BrandIcon id={g.provider} size="icon" />, tooltip: g.missing ? CLI_READINESS.notInstalledRowHint(g.name) : CLI_READINESS.notSetUpRowHint(g.name), onSelect: openSetUp });
       }
     }
-    // ticket 1162: the "Not set up" line left the New chat page; it is here and in Settings ▸ Accounts.
-    if (notSetUp.length > 0 && !terminalStart) {
-      entries.push({ kind: 'separator', id: 'not-set-up-sep' });
-      entries.push({ kind: 'item', id: 'not-set-up-open', label: CLI_READINESS.setUp, onSelect: openSetUp });
+    // One group action. The group title already says these are not installed, so the rows do not repeat it.
+    if ((later.length > 0 || notSetUp.length > 0) && !terminalStart) {
+      if (later.length === 0) entries.push({ kind: 'separator', id: 'not-set-up-sep' });
+      entries.push({ kind: 'item', id: 'not-set-up-open', label: CLI_READINESS.setUp, rest: true, tooltip: CLI_READINESS.setUp, onSelect: openSetUp });
     }
     // ticket 288: pin the chosen account as this project's default for new chats (never a pay-per-token one).
     if (projectId && current && !terminalStart) {
@@ -415,7 +426,7 @@ export function CliPicker({ compact = false, terminalStart = false, hideWhenFixe
       const isDefault = defaultHere === current.id;
       entries.push(isMetered(current)
         ? { kind: 'item', id: 'project-default', label: CAPABILITY_COPY.projectDefault.meteredNo, disabled: true, onSelect: () => undefined }
-        : { kind: 'item', id: 'project-default', label: isDefault ? CAPABILITY_COPY.projectDefault.isDefault(current.label) : CAPABILITY_COPY.projectDefault.make(current.label), description: CAPABILITY_COPY.projectDefault.hint, checked: isDefault,
+        : { kind: 'item', id: 'project-default', label: isDefault ? CAPABILITY_COPY.projectDefault.isDefault(current.label) : CAPABILITY_COPY.projectDefault.make(current.label), tooltip: CAPABILITY_COPY.projectDefault.hint, checked: isDefault,
             onSelect: () => setProjectDefaultAccount(projectId, isDefault ? null : current.id) });
     }
   }
@@ -438,7 +449,7 @@ export function CliPicker({ compact = false, terminalStart = false, hideWhenFixe
             // ticket 1157: a fixed CLI is read at full strength (the disabled fade failed contrast) with a lock, not grey text.
             className={cn(chipFor('profile'), locked && !canSwitch && 'disabled:opacity-100', metered && 'text-foreground [&_svg]:text-foreground')}>
             {/* ticket 813: the account chip carries that account's company mark (ticket 793 kept a terminal glyph here, which hid the mark). A compact slab drops the name; a started chat keeps it. */}
-            {current ? <BrandIcon id={cli} size="icon-sm" tone={metered ? 'mono' : 'auto'} className={cn(metered && 'text-foreground')} /> : <UserRound />}
+            {current ? <BrandIcon id={cli} size="icon" tone={metered ? 'mono' : 'auto'} className={cn(metered && 'text-foreground')} /> : <UserRound />}
             {compact ? null : <ChipLabel>{label}</ChipLabel>}{locked && !canSwitch ? <Lock data-testid="cli-locked-icon" aria-hidden /> : <ChevronDown />}
           </Button>
         )} />

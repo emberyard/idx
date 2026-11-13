@@ -65,12 +65,10 @@ try {
   const focusRow = (p) => M.eval(`document.querySelector('[role=treeitem][data-path=${JSON.stringify(p)}]')?.focus()`);
   const sameRows = async (want, what) => { const got = await until(what, async () => { const r = await rows(); return JSON.stringify(r) === JSON.stringify(want) ? r : null; }, 6000).catch(async () => rows()); return JSON.stringify(got) === JSON.stringify(want) ? got : { want, got }; };
 
-  await until('project open', async () => { await M.eval(`document.querySelector('[data-project-open]')?.click()`); await sleep(500); return M.eval(`!!document.querySelector('[aria-label="Toggle right panel"], [role=tablist][aria-label=Panel]')`); }, 15000);
-  await sleep(800);
-  if (!(await M.eval(`!!document.querySelector('[role=tablist][aria-label=Panel]')`))) await click('Toggle right panel');
-  await sleep(500);
-  await click('^Files$');
-  await until('tree', () => M.eval(`!!document.querySelector('[role=tree]')`), 10000);
+  await M.eval(`window.__idxTest.setState({ view: 'chat', rightPanel: { open: true, tab: 'files' } })`);
+  await until('panel', () => M.eval(`!!document.querySelector('[role=tablist][aria-label=Panel]')`), 15000);
+  if ((await M.eval(`document.querySelector('[role=tab][aria-selected=true]')?.innerText ?? document.querySelector('[role=tab][aria-selected=true]')?.getAttribute('aria-label') ?? ''`)) !== 'Files') await click('^Files$');
+  await until('tree', () => M.eval(`!!document.querySelector('[role=tree]')`), 30000);
 
   // 1. the tree
   const top = await rows();
@@ -137,7 +135,11 @@ try {
   // 3. Settings: licences are folds
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ',', metaKey: true, bubbles: true }))`);
   await sleep(800);
-  await until('About', async () => { await click('^About'); return M.eval(`/Third-party notices/.test(document.body.innerText)`); }, 10000);
+  await until('About', async () => {
+    if (!(await M.eval(`!!document.querySelector('[data-testid=settings-nav-about]')`))) await M.eval(`document.querySelector('[data-testid=settings-nav-advanced]')?.click()`);
+    await M.eval(`document.querySelector('[data-testid=settings-nav-about]')?.click()`);
+    return M.eval(`/Third-party notices/.test(document.body.innerText)`);
+  }, 10000);
   await click('^View third-party notices$');
   await until('notices list', () => M.eval(`!!document.querySelector('ul[aria-label="Third-party packages"] li')`), 15000);
   const lic = await M.eval(`(() => { const l = document.querySelector('ul[aria-label="Third-party packages"]'); const b = [...l.querySelectorAll(':scope > li > button[aria-expanded]')]; return { n: b.length, chevronFirst: b.every((x) => x.firstElementChild?.hasAttribute('data-fold-chevron')), details: l.querySelectorAll('details, summary').length, closed: b.every((x) => x.getAttribute('aria-expanded') === 'false') }; })()`);
@@ -157,7 +159,7 @@ try {
   // 6. long code blocks in an answer fold to a preview (ticket 253). IDX-955: since IDX-940 only past 200 lines, so the block is 250 lines
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }))`);
   await sleep(400);
-  await click('^Back to chats$'); // section 3 left Settings open
+  await click('^Back to '); // section 3 left Settings open (the label is Back to Inbox)
   await sleep(600);
   const chat = await host.call('session.create', { projectId: proj.id, kind: 'claude' });
   await host.call('session.send', { id: chat.id, input: { text: 'LONGCODE 250' } });

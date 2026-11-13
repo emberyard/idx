@@ -1,4 +1,5 @@
 import { ROLLBACK } from '@idx/protocol/config-desktop';
+import { isReleasedVersion } from '@idx/protocol/config-compat';
 import type { RollbackInfo, RollbackRelease, RollbackRestore } from '../../shared/bridge';
 import { isNewerVersion } from './updater';
 
@@ -40,9 +41,9 @@ export function parseLatestMacYml(text: string): { version: string | null; relea
   return { version: field('version'), releaseDate: field('releaseDate'), files };
 }
 
-/** The newest release older than `current` and not older than `ROLLBACK.minTarget`. */
+/** The newest published release older than `current` and not older than `ROLLBACK.minTarget`. A tagged build that was never published is not offered. */
 export function pickPrevious<T extends { version: string }>(list: readonly T[], current: string): T | null {
-  const older = list.filter((r) => isNewerVersion(current, r.version) && !isNewerVersion(ROLLBACK.minTarget, r.version));
+  const older = list.filter((r) => isReleasedVersion(r.version) && isNewerVersion(current, r.version) && !isNewerVersion(ROLLBACK.minTarget, r.version));
   older.sort((a, b) => (isNewerVersion(a.version, b.version) ? -1 : isNewerVersion(b.version, a.version) ? 1 : 0));
   return older[0] ?? null;
 }

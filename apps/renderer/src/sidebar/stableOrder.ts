@@ -69,7 +69,7 @@ export function useSidebarHold(ref: RefObject<HTMLElement | null>): boolean {
  * rows that stayed waits until the sidebar is not held, then `LISTS.resortIdleMs` more. Clicking or focusing a row
  * never changes `wanted` (it sorts by genuine activity), and even when activity does, nothing moves under the pointer.
  */
-export function useStableOrder(wanted: readonly string[], resetKey = '', opts: { newOnTop?: boolean } = {}): string[] {
+export function useStableOrder(wanted: readonly string[], resetKey = '', opts: { newOnTop?: boolean; /** Session ids that already existed when this list first saw them. A row that returns (woken, un-parked) is one of these, so it is appended. A chat created later is not, so it can lead. */ known?: ReadonlySet<string> } = {}): string[] {
   const holding = useContext(SidebarHold);
   const [order, setOrder] = useState<string[]>(() => [...wanted]);
   // ticket 298: a deliberate move (drag, key, menu) shows at once, hold or not. `resetKey` changes only then.
@@ -77,7 +77,7 @@ export function useStableOrder(wanted: readonly string[], resetKey = '', opts: {
   if (seenKey !== resetKey) { setSeenKey(resetKey); setOrder([...wanted]); }
   // ticket 1183: ids this list has already shown (a row that left and comes back is not new).
   const shown = useRef<Set<string>>(new Set(wanted));
-  const fresh = new Set(wanted.filter((id) => !shown.current.has(id)));
+  const fresh = new Set(wanted.filter((id) => !shown.current.has(id) && opts.known?.has(id) !== true));
   const merged = seenKey !== resetKey ? [...wanted] : merge(order, wanted, holding, opts.newOnTop === true ? fresh : undefined);
   for (const id of merged) shown.current.add(id);
   const mergedRef = useRef(merged);

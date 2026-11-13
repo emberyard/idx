@@ -90,8 +90,8 @@ describe('Where did my time go (ticket 732)', () => {
     const h = createFakeHost({ 'time.summary': (p) => summarizeSpans([], { from: p.from, to: p.to, now: Date.now(), since: null, enabled: true }) });
     renderWithIdx(<ActivityPage />, { ...timeState, client: h });
     expect(await screen.findByText(TIME_LEDGER.copy.neverRecorded)).toBeInTheDocument();
-    // IDX-1183 r2: nothing recorded is one line, not a row of zero tiles.
-    expect(screen.getByText(USAGE_ACTIVITY.page.copy.time.nothingYet)).toBeInTheDocument();
+    // One sentence. The short "Nothing recorded yet" used to sit under the longer one.
+    expect(screen.queryByText(USAGE_ACTIVITY.page.copy.time.nothingYet)).toBeNull();
     expect(document.querySelector('[data-time-tile]')).toBeNull();
   });
 

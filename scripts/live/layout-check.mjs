@@ -45,6 +45,10 @@ const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g
 async function audit(C) {
   await C.eval(AUDIT);
   const r = await C.eval('JSON.stringify({ vw: innerWidth, vh: innerHeight, out: window.__la() })').then(JSON.parse);
+  // The command palette and the project switcher are a full-window layer (dim off, so no dialog-backdrop class).
+  // Controls under that layer are covered on purpose. Anything else still counts.
+  const covered = r.out.covered.filter((line) => !/under div\.app-no-drag\.fixed\.inset-0/.test(line));
+  r.out.covered = covered;
   const counts = Object.fromEntries(CATS.map((c) => [c, r.out[c].length]));
   const examples = Object.fromEntries(CATS.filter((c) => r.out[c].length).map((c) => [c, [...new Set(r.out[c])].slice(0, 3)]));
   // IDX-632 (C1): at a composer toolbar >= 620 px wide no picker label may be ellipsised: it shows in full or the chip is icon only.
@@ -210,7 +214,8 @@ try {
             theme: document.documentElement.dataset.theme,
             table: !!table && getComputedStyle(table).overflowX === 'auto',
             sticky: firstCell ? getComputedStyle(firstCell).position === 'sticky' : false,
-            zebra: !!(odd && even) && getComputedStyle(odd).backgroundColor !== getComputedStyle(even).backgroundColor,
+            // ticket 1177: rows are separated by a hairline, not a zebra fill. The first column stays sticky and the table still scrolls in its box.
+            rules: !!(odd && even) && parseFloat(getComputedStyle(odd).borderBottomWidth) > 0,
             lang: /ts/.test(block?.textContent ?? ''),
             copy: !!block?.querySelector('[aria-label="Copy code"], [aria-label="Copied"]'),
             nowrap: !!scroll && !scroll.hasAttribute('data-wrap'),
@@ -220,7 +225,7 @@ try {
             diagram: (diagram?.getAttribute('sandbox') === '') || fallback,
           };
         })()`);
-        check(`IDX-801 answer styling @ 1440 ${theme}`, style.table && style.sticky && style.zebra && style.lang && style.copy && style.nowrap && style.quote && style.nested && style.fits && style.diagram, style);
+        check(`IDX-801 answer styling @ 1440 ${theme}`, style.table && style.sticky && style.rules && style.lang && style.copy && style.nowrap && style.quote && style.nested && style.fits && style.diagram, style);
       }
       await M.eval(`(() => { const log = document.querySelector('[role=log]'); const s = [...document.querySelectorAll('*')].find((e) => e.scrollHeight > e.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(e).overflowY) && e.contains(log)); if (s) s.scrollTop = 0; })()`);
       await sleep(400);

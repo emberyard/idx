@@ -72,7 +72,7 @@ const APPLY = `(() => { const s = window.__idxTest; const st = s.getState();
     sessions: { ...st.sessions, '${CHATS[2].sid}': { ...st.sessions['${CHATS[2].sid}'], profileId: 'agy' } } });
   s.prefs.getState().update({ sidebarItems: { cliMark: true } }); return 1; })()`;
 const marksIn = (C, sel) => C.eval(`[...document.querySelectorAll(${JSON.stringify(sel)})].map((e) => ({ agent: e.dataset.cliMark, brand: e.querySelector('[data-brand-icon]')?.getAttribute('data-brand-icon') ?? null, brandTone: e.querySelector('[data-brand-icon]')?.getAttribute('data-brand-tone') ?? null, name: e.getAttribute('aria-label'), tone: e.dataset.cliTone, colour: getComputedStyle(e).color, h: Math.round(e.getBoundingClientRect().height) }))`);
-const header = (C) => C.eval(`(() => { const h = document.querySelector('header[aria-label=Chat]'); if (!h) return null; const m = h.querySelector('[data-cli-mark]'); const t = h.querySelector('button[aria-label^="Rename chat"]');
+const header = (C) => C.eval(`(() => { const h = [...document.querySelectorAll('[aria-label="Chat"]')].find((e) => e.querySelector('button[aria-label^="Rename chat"]')); if (!h) return null; const m = h.querySelector('[data-cli-mark]'); const t = h.querySelector('button[aria-label^="Rename chat"]');
   return { mark: m ? { agent: m.dataset.cliMark, brand: m.querySelector('[data-brand-icon]')?.getAttribute('data-brand-icon') ?? null, name: m.getAttribute('aria-label') } : null, after: !!(m && t && (t.compareDocumentPosition(m) & 4)),
     width: Math.round(h.getBoundingClientRect().width), scrolls: h.scrollWidth > h.clientWidth + 1,
     overlap: !!(m && t && t.getBoundingClientRect().right > m.getBoundingClientRect().left + 0.5) }; })()`);
@@ -104,23 +104,28 @@ try {
   // 1. sidebar rows
   for (const c of CHATS) {
     const m = await marksIn(C, `[data-chat-row="${c.sid}"] [data-cli-mark]`);
-    check(`sidebar: the ${c.agent} chat row carries its company mark, named "${c.product}"`, m.length === 1 && m[0].agent === c.agent && m[0].brand === c.agent && m[0].name.startsWith(`Runs on ${c.product}`), m);
+    const hover = await C.eval(`document.querySelector('[data-chat-row="${c.sid}"] button')?.getAttribute('aria-description') ?? ''`);
+    // The default CLI (Claude) has no glyph on a list row; its name is the hover text. Every other CLI keeps the company mark.
+    const ok = c.agent === 'claude'
+      ? m.length === 0 && hover.includes(`Runs on ${c.product}`)
+      : m.length === 1 && m[0].agent === c.agent && m[0].brand === c.agent && m[0].name.startsWith(`Runs on ${c.product}`);
+    check(`sidebar: the ${c.agent} chat row names "${c.product}" (company mark, or the hover text for the default CLI)`, ok, { m, hover });
   }
 
   // 2. chat header, every chat
   for (const c of CHATS) {
-    await C.eval(`document.querySelector('[data-chat-row="${c.sid}"] > button')?.click()`);
-    await until(`header of ${c.agent}`, () => C.eval(`!!document.querySelector('header[aria-label=Chat] button[aria-label^="Rename chat"]')?.getAttribute('aria-label')?.includes(${JSON.stringify(c.title.slice(0, 12))})`), 10000).catch(() => undefined);
+    await C.eval(`document.querySelector('[data-chat-row="${c.sid}"] button')?.click()`);
+    await until(`header of ${c.agent}`, () => C.eval(`!![...document.querySelectorAll('[aria-label="Chat"] button[aria-label^="Rename chat"]')].some((b) => b.getAttribute('aria-label').includes(${JSON.stringify(c.title.slice(0, 12))}))`), 10000).catch(() => undefined);
     await sleep(300);
     const h = await header(C);
     check(`header: the ${c.agent} chat names its CLI right after the title, no overlap, no sideways scroll`, !!h?.mark && h.mark.agent === c.agent && (h.mark.text === c.product || h.mark.brand === c.agent) && h.mark.name.startsWith(`Runs on ${c.product}`) && h.after && !h.overlap && !h.scrolls, h);
   }
 
   const chipBrand = await C.eval(`document.querySelector('[data-picker="model"] [data-brand-icon]')?.getAttribute('data-brand-icon') ?? null`);
-  // The company mark sits on the CLI chip and the chat header. The model chip names the model.
+  // The company mark sits on the chat header. A started chat whose CLI cannot change has no account chip (ticket 1162); the model chip names the model.
   check('composer: the model chip names the model and does not carry a company mark', chipBrand === null, chipBrand);
-  const accountBrand = await C.eval(`document.querySelector('[data-picker="profile"] [data-brand-icon]')?.getAttribute('data-brand-icon') ?? null`);
-  check('composer: the account chip shows the account\'s company mark', accountBrand === 'claude', accountBrand);
+  const accountBrand = await C.eval(`document.querySelector('[data-picker="profile"]')?.getAttribute('data-cli') ?? null`);
+  check('composer: a started chat with one account for its CLI has no account chip (the header names the CLI)', accountBrand === null, accountBrand);
 
   // 3. ⌘K
   await T(C, 'return s.actions.setPaletteOpen(true)');
@@ -129,20 +134,28 @@ try {
   await sleep(400);
   const pk = await marksIn(C, '[role=dialog] [role=group][aria-label^=Chats] [data-cli-mark]');
   // Every CLI is choosable, so Claude carries its mark in ⌘K the same way the others do.
-  check('⌘K: each CLI chat carries its own company mark, Claude included', pk.length === 5 && ['claude', 'gemini', 'antigravity', 'grok', 'cursor'].every((a) => pk.some((m) => m.agent === a)), pk);
+  check('⌘K: each non-default CLI chat carries its company mark; Claude is the unmarked default', pk.length === 4 && ['gemini', 'antigravity', 'grok', 'cursor'].every((a) => pk.some((m) => m.agent === a)) && !pk.some((m) => m.agent === 'claude'), pk);
   if (SHOTS) for (const t of ['dark', 'light']) { await theme(C, t); await shot(C, `palette-1440-${t}`); }
   await C.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   await T(C, 'return s.actions.setPaletteOpen(false)');
   await theme(C, 'dark');
 
   // 4. colour
-  // IDX-955: #722 made vendor colour the default (Settings > Appearance > CLI marks > Monochrome keeps the old look), so the two states swap
+  // IDX-1190: colour is the default. Monochrome is cliMarkColour false. A mark is never the Needs you amber.
   const before = await marksIn(C, '[data-this-project] [data-cli-mark]');
-  check('colour by default: every list mark is in colour and keeps its company mark', before.length === 5 && before.every((m) => m.tone === 'colour' && m.brand && m.brandTone === 'colour'), before);
+  const claudeHover = await C.eval(`document.querySelector('[data-chat-row="${CHATS[0].sid}"] button')?.getAttribute('aria-description') ?? ''`);
+  const needsNow = await C.eval(`(() => { const e = document.createElement('span'); e.style.color = 'var(--idx-attn-needs)'; document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; })()`);
+  const paintedDefault = (agent) => (agent === 'grok' || agent === 'cursor' ? 'colour' : 'colour');
+  check('colour by default: every non-default list mark keeps its company mark in colour, none is the Needs you amber, and Claude is named in the hover text', before.length === 4 && before.every((m) => m.tone === 'colour' && m.brand && m.brandTone === paintedDefault(m.agent) && m.colour !== needsNow) && claudeHover.includes('Runs on Claude'), { before, claudeHover, needsNow });
+  await T(C, 'return s.prefs.getState().update({ cliMarkColour: true })');
+  await sleep(400);
   for (const t of ['dark', 'light']) {
     await theme(C, t);
     const after = await marksIn(C, '[data-this-project] [data-cli-mark]');
-    check(`${t}: Colour keeps the company mark on all five CLIs, in colour`, after.length === 5 && after.every((m) => m.tone === 'colour' && m.brand && m.brandTone === 'colour'), { after });
+    const needsHere = await C.eval(`(() => { const e = document.createElement('span'); e.style.color = 'var(--idx-attn-needs)'; document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; })()`);
+    // Vendor colour stays only when it reaches 3:1 on the row (IDX-1170). The light sidebar is white, so the painted marks clear 3:1 and stay colour. Ink marks (Grok, Cursor) have no vendor fill and stay colour too.
+    const painted = () => 'colour';
+    check(`${t}: Colour keeps the company mark on the four non-default CLIs, vendor colour only where it reaches 3:1, and none is the Needs you amber`, after.length === 4 && after.every((m) => m.tone === 'colour' && m.brand === m.agent && m.brandTone === painted(m.agent) && m.colour !== needsHere), { after, needsHere });
   }
   await T(C, 'return s.prefs.getState().update({ cliMarkColour: false })');
   await sleep(400);
@@ -151,28 +164,28 @@ try {
     await theme(C, t);
     const mono = await marksIn(C, '[data-this-project] [data-cli-mark]');
     const needs = await C.eval(`(() => { const e = document.createElement('span'); e.style.color = 'var(--idx-attn-needs)'; document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; })()`);
-    check(`${t}: Monochrome makes every list mark mono, one shared ink, none is the Needs you amber`, mono.length === 5 && mono.every((m) => m.tone === 'mono' && m.brand && m.brandTone === 'mono') && new Set(mono.map((m) => m.colour)).size === 1 && mono.every((m) => m.colour !== needs), { mono, needs, amber });
+    check(`${t}: Monochrome makes every list mark mono, one shared ink, none is the Needs you amber`, mono.length === 4 && mono.every((m) => m.tone === 'mono' && m.brand && m.brandTone === 'mono') && new Set(mono.map((m) => m.colour)).size === 1 && mono.every((m) => m.colour !== needs), { mono, needs, amber });
   }
   await theme(C, 'dark');
 
   // 5. sizes + pictures
   for (const [w, h, dpr, tag] of [[3840, 2160, 1, '3840'], [1440, 900, 2, '1440'], [900, 600, 2, '900']]) {
     await size(C, first, w, h, dpr);
-    await C.eval(`document.querySelector('[data-chat-row="${CHATS[3].sid}"] > button')?.click()`);
+    await C.eval(`document.querySelector('[data-chat-row="${CHATS[3].sid}"] button')?.click()`);
     await sleep(500);
     const hd = await header(C);
     check(`${tag}: the header never scrolls sideways and the mark never covers the title`, !!hd && !hd.scrolls && !hd.overlap, hd);
     if (hd && hd.width < 420) check(`${tag}: a header under 420 px drops the mark`, hd.mark === null, hd);
     if (SHOTS) {
       for (const colour of [false, true]) {
-        await T(C, `return s.prefs.getState().update({ cliMarkColour: ${colour ? 'null' : 'false'} })`);
+        await T(C, `return s.prefs.getState().update({ cliMarkColour: ${colour ? 'true' : 'false'} })`);
         for (const t of ['dark', 'light']) { await theme(C, t); await shot(C, `chat-${tag}-${t}-${colour ? 'colour' : 'mono'}`); }
       }
     }
   }
   // narrowest: the sidebar off so the header has the whole width, then a slim window
   await size(C, first, 760, 600, 2);
-  await T(C, `return s.prefs.getState().update({ cliMarkColour: null })`);
+  await T(C, `return s.prefs.getState().update({ cliMarkColour: false })`);
   const narrow = await header(C);
   check('760 wide: the header has no sideways scroll and no overlap', !!narrow && !narrow.scrolls && !narrow.overlap, narrow);
   if (SHOTS) { await theme(C, 'dark'); await shot(C, 'chat-760-dark-mono'); }

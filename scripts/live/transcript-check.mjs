@@ -294,7 +294,8 @@ try {
   const FOLDS_PROBE = `(() => {
     const log = document.querySelector('[role=log]');
     // IDX-419: the "Command" fold inside a Bash step is closed until asked for (ticket 392) and not remembered: not part of the fold set.
-    const heads = [...log.querySelectorAll('button[aria-expanded]')].filter((b) => (b.innerText || '').trim() !== 'Command');
+    // Fold headers only. Message menus (Message actions, More, Discard) are also aria-expanded buttons and are not folds.
+    const heads = [...log.querySelectorAll('button[aria-expanded]')].filter((b) => (b.innerText || '').trim() !== 'Command' && !!b.querySelector('[data-fold-chevron]'));
     return {
       heads: heads.map((b) => ({ name: (b.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 60), open: b.getAttribute('aria-expanded') === 'true', chevronFirst: b.firstElementChild?.hasAttribute('data-fold-chevron') ?? false, label: b.getAttribute('aria-label'), h: Math.round(b.getBoundingClientRect().height) })),
       work: (log.querySelector('[data-work-label]')?.innerText ?? '').replace(/\\s+/g, ' ').trim(),

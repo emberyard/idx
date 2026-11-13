@@ -19,7 +19,7 @@ export type KitName =
   | 'Button' | 'IconButton' | 'Input' | 'SearchField' | 'Textarea' | 'Select' | 'Field' | 'Switch' | 'Check' | 'Segmented' | 'Tabs'
   | 'Row' | 'Card' | 'Notice' | 'Badge' | 'Chip' | 'Meter' | 'Table' | 'DropdownMenu' | 'Listbox' | 'Popover' | 'Dialog' | 'DialogFooter'
   | 'Sheet' | 'Toast' | 'Tooltip' | 'EmptyState' | 'Loader' | 'Skeleton' | 'Kbd' | 'Fold' | 'StatusGlyph' | 'Truncate' | 'VirtualList'
-  | 'ResizeHandle' | 'StopConfirm' | 'TextLink' | 'Radio' | 'RadioGroup' | 'FoldToggle' | 'FoldHeader';
+  | 'ResizeHandle' | 'StopConfirm' | 'TextLink' | 'Radio' | 'RadioGroup' | 'FoldToggle' | 'FoldHeader' | 'DateRange';
 
 export interface KitSpec {
   variants: readonly string[];
@@ -181,7 +181,7 @@ export const KIT: Readonly<Record<KitName, KitSpec>> = {
     tokens: ['foreground', 'attn', 'attn-text', 'danger', 'danger-text', 'overlay-hover', 'muted-foreground'], radius: 'full', motion: null, role: 'meter', minTarget: T(4), surfaces: ALL,
   }),
   Table: spec({
-    variants: ['plain', 'sortable'], sizes: { desktop: { sm: 28, md: 36 } }, states: ['rest', 'hover', 'selected', 'sorted'],
+    variants: ['plain', 'sortable'], sizes: { desktop: { sm: 28, md: 32 } }, states: ['rest', 'hover', 'selected', 'sorted'],
     roles: { plain: { rest: 'background', hover: 'overlay-hover', selected: 'overlay-selected' }, sortable: { rest: 'background', hover: 'overlay-hover', selected: 'overlay-selected' } },
     ink: { plain: { rest: 'foreground' }, sortable: { rest: 'foreground', sorted: 'foreground-strong' } }, tokens: ['border', 'background', 'muted-foreground', 'foreground', 'foreground-strong', ...overlay, 'focus'], radius: 'md', motion: null, role: null, minTarget: T(28), surfaces: D,
   }),
@@ -204,6 +204,7 @@ export const KIT: Readonly<Record<KitName, KitSpec>> = {
   VirtualList: spec({ variants: ['list'], states: ['rest'], tokens: ['foreground'], radius: 'sm', motion: null, role: 'list', minTarget: T(28), surfaces: D }),
   ResizeHandle: spec({ variants: ['horizontal', 'vertical'], states: ['rest', 'hover', 'pressed', 'focus'], tokens: [...overlay, 'focus', 'border'], radius: 'sm', motion: 'fast', role: 'separator', minTarget: T(8), surfaces: D }),
   StopConfirm: spec({ variants: ['confirm', 'destructive'], states: ['rest', 'focus'], tokens: ['foreground', 'danger-solid', 'on-danger', 'focus'], radius: 'md', motion: null, role: 'alertdialog', minTarget: T(24), surfaces: D }),
+  DateRange: spec({ variants: ['range'], states: ['rest', 'open'], roles: { range: { rest: 'background', open: 'popover' } }, ink: { range: { rest: 'muted-foreground', open: 'foreground' } }, tokens: ['background', 'popover', 'foreground', 'foreground-strong', 'muted-foreground', 'subtle-foreground', 'field-border', ...overlay, 'focus'], radius: 'md', motion: 'base', role: 'button', minTarget: T(28), surfaces: D }),
 };
 
 export const KIT_NAMES = Object.keys(KIT) as readonly KitName[];

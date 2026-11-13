@@ -211,6 +211,7 @@
     "apps/host/test/shadow-store.test.ts": "The word link is a temp symlink filename inside the host test; no file under packages/link is read.",
     "apps/host/test/share-setup.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
     "apps/host/test/working-rules-drivers.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
+    "apps/renderer/src/chat/Markdown.test.tsx": "Reads apps/renderer/src/styles.css only. The word link is the accessible role of an anchor, not a read of packages/link.",
     "apps/renderer/src/composer/modePlaces.test.tsx": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
     "apps/renderer/src/glossary.test.ts": "Reads its own package only; also an appearance check (scripts/ci/appearance-checks.json), not part of the blocking run.",
     "apps/renderer/src/lib/tokenContrast.test.ts": "Reads its own package's source and @idx/tokens through the import graph; no other package's files.",
@@ -223,6 +224,7 @@
     "packages/protocol/test/compat-fixtures.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
     "packages/protocol/test/live-ports.test.ts": "Reads scripts/ only; a change under scripts/ is never a package-only change, so it takes the full lane.",
     "packages/protocol/test/live-suites.test.ts": "Reads scripts/ only; a change under scripts/ is never a package-only change, so it takes the full lane.",
-    "packages/protocol/test/observability.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11)."
+    "packages/protocol/test/observability.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
+    "packages/protocol/test/pretag-reuse.test.ts": "Reads scripts/release only; a change under scripts/ is never a package-only change, so it takes the full lane."
   }
 }

@@ -106,8 +106,13 @@ export function useConflictPrompt(sessionId: string): string {
   useEffect(() => {
     if (!badge?.copy) { setPrompt(''); return; }
     let live = true;
-    void client.call('worktree.conflicts', { id: sessionId }).then((r) => { if (live) setPrompt(r.files.length > 0 ? r.prompt : ''); }).catch(() => { if (live) setPrompt(''); });
-    return () => { live = false; };
+    // A merge can land while the badge stays dirty, so one fetch at mount would keep an empty prompt.
+    const tick = () => {
+      void client.call('worktree.conflicts', { id: sessionId }).then((r) => { if (live) setPrompt(r.files.length > 0 ? r.prompt : ''); }).catch(() => { if (live) setPrompt(''); });
+    };
+    tick();
+    const timer = setInterval(tick, WORKTREE_TASK.cacheMs);
+    return () => { live = false; clearInterval(timer); };
   }, [client, sessionId, badge?.copy, badge?.dirty]);
   return prompt;
 }

@@ -15,7 +15,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, clickButton, clickClaudeTerminalStart, clickProjectNewChat, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, see, settled as appSettled, sleep, until, openProject, livePorts } from './lib.mjs';
+import { ROOT, clickButton, clickProjectNewChat, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, see, settled as appSettled, sleep, until, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-newchat-'));
 mkdirSync(OUT, { recursive: true });
@@ -124,10 +124,25 @@ try {
       const names = t.replace(/^Not set up: /, '').split(', ').filter((n) => n && n !== 'Gemini');
       return names.length ? `Not set up: ${names.join(', ')}` : '';
     };
-    const settled = async (want, label, wantLine = '') => {
+    const cliMenuText = async (need = []) => {
+      let text = '';
+      const ready = await until('cli menu names the CLIs that are not ready', async () => {
+        await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+        await M.eval(`document.querySelector('[data-picker=profile]')?.click()`);
+        text = await M.eval(`(() => { const m = document.querySelector('[role=menu]'); return m ? (m.textContent || '').replace(/\\s+/g, ' ') : ''; })()`) || '';
+        return need.every((n) => text.includes(n)) && /Not (set up|installed)|cannot run/.test(text) ? text : null;
+      }, 12000).catch(() => '');
+      await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+      return ready || text;
+    };
+    const settled = async (want, label, wantLine = '', menuNames = []) => {
       await recheck();
       check(`${label} (the page is showing)`, await until('hero', () => has('[data-new-chat-page] h1'), 8000).then(() => true, () => false));
-      check(label, await until(label, async () => (await notices()) === want && (await line()) === wantLine, 15000).then(() => true, () => false), { cards: await notices(), line: await line() });
+      check(label, await until(label, async () => (await notices()) === want && (await line()) === '', 15000).then(() => true, () => false), { cards: await notices(), line: await line(), wantLine });
+      if (menuNames.length) {
+        const menu = await cliMenuText(menuNames);
+        check(`${label}: the CLI menu names them and no cards are on the page`, menuNames.every((n) => menu.includes(n)) && /Not (set up|installed)|cannot run/.test(menu) && (await notices()) === '', { menu, cards: await notices() });
+      }
     };
     await settled('', 'New chat page, all five fine: no notice at all');
     renameSync(join(GROK_HOME, 'auth.json'), join(GROK_HOME, 'auth.json.off'));
@@ -135,15 +150,18 @@ try {
     writeFileSync(join(so, 'cursor-agent'), `#!/bin/sh\nFAKE_CURSOR_STATE=signed_out exec ${join(BIN, 'cursor-agent')} "$@"\n`);
     chmodSync(join(so, 'cursor-agent'), 0o755);
     await host.call('settings.set', { cursorPath: join(so, 'cursor-agent') });
-    await settled('', 'New chat page, Grok and Cursor signed out, composer on Claude: one line names both, no cards', 'Not set up: Grok, Cursor');
-    await M.eval(`document.querySelector('[data-action=cli-set-up]')?.click()`);
+    await settled('', 'New chat page, Grok and Cursor signed out, composer on Claude: one line names both, no cards', 'Not set up: Grok, Cursor', ['Grok', 'Cursor']);
+    await M.eval(`document.querySelector('[data-picker=profile]')?.click()`);
+    await until('set up row', () => M.eval(`!![...document.querySelectorAll('[role=menuitem]')].find((e) => (e.innerText || '').trim().startsWith('Set up'))`), 5000);
+    await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((e) => (e.innerText || '').trim().startsWith('Set up'))?.click()`);
     check('New chat page: Set up… shows one notice each', await until('cards', async () => (await notices()) === 'cursor:signed-out,grok:signed-out', 8000).then(() => true, () => false), await notices());
     if (await has('[data-testid=cursor-setup-notice]')) await M.shot(join(OUT, 'home-grok-cursor-signed-out.png'));
-    await M.eval(`window.__idxTest.setState({ view: 'settings' })`); await sleep(400); // leave the page: the fold comes back on the next visit
+    // Settings is a dialog over New chat, so it does not unmount the page. Leave for real; the next visit folds the cards again.
+    await M.eval(`window.__idxTest.setState({ view: 'projects' })`); await sleep(400);
     renameSync(join(GROK_HOME, 'auth.json.off'), join(GROK_HOME, 'auth.json'));
     await host.call('settings.set', { cursorPath: '' });
     renameSync(join(BIN, 'cursor-agent'), join(BIN, 'cursor-agent.off'));
-    await settled('', 'New chat page, cursor-agent missing, composer on Claude: one line names Cursor', 'Not set up: Cursor');
+    await settled('', 'New chat page, cursor-agent missing, composer on Claude: one line names Cursor', 'Not set up: Cursor', ['Cursor']);
     renameSync(join(BIN, 'cursor-agent.off'), join(BIN, 'cursor-agent'));
     await settled('', 'New chat page, back to fine: hidden again');
   }
@@ -179,7 +197,16 @@ try {
 
   // 4. terminal surface
   await newChatIn(alpha.id);
-  await until('Start in the terminal offered', () => clickClaudeTerminalStart(M), 10000);
+  const clickTerminalOffer = async () => {
+    const direct = await M.eval(`(() => { const b = [...document.querySelectorAll('button')].find((x) => (x.getAttribute('aria-label') || '').trim() === 'Start in the Claude terminal instead'); if (!b) return false; b.click(); return true; })()`);
+    if (direct) return true;
+    if ((await M.eval(`document.querySelector('button[aria-label="Toggle right panel"]')?.getAttribute('aria-pressed')`)) !== 'true') {
+      await M.eval(`document.querySelector('button[aria-label="Toggle right panel"]')?.click()`);
+    }
+    await M.eval(`[...document.querySelectorAll('[role=tab]')].find((t) => (t.getAttribute('aria-label') || t.textContent || '').includes('Terminal'))?.click()`);
+    return M.eval(`(() => { const names = ['New Claude terminal', 'New Claude chat in a terminal']; const b = [...document.querySelectorAll('button')].find((x) => names.includes((x.getAttribute('aria-label') || x.textContent || '').trim())); if (!b) return false; b.click(); return true; })()`);
+  };
+  await until('Start in the terminal offered', () => clickTerminalOffer(), 10000);
   await until('terminal chat', async () => (await view()) === 'terminal', 15000);
   check('explicit "Start in the Claude terminal" creates one session', (await sessions()).length === b1.sessions + 1, (await sessions()).length);
   await sleep(500); // the terminal's own CLI start lands a moment after the view

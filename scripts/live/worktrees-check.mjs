@@ -84,14 +84,26 @@ try {
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const C = await rendererFor(PORTS, first.id);
   await openProject(C, alpha.id);
-  await until('sidebar', () => C.eval(`document.querySelectorAll('[data-project-row]').length >= 1`));
+  await until('sidebar', () => C.eval(`!!document.querySelector('[data-sidebar-section]')`));
   await C.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
   await until('chat row', () => C.eval(`!!document.querySelector('[data-chat-row="${copyChat.id}"]')`), 8000);
-  const rowText = await until('row badge', () => C.eval(`document.querySelector('[data-chat-row="${copyChat.id}"] [data-branch-badge]')?.innerText ?? null`), 15_000);
-  check('the sidebar row shows the branch badge', typeof rowText === 'string' && rowText.includes(badge.branch), rowText);
+  // Ticket 1183: the one-line row has no branch badge. The branch is the row's hover text (aria-description).
+  // The branch arrives with the badge poll, a moment after the row is on screen.
+  const rowText = await until('row badge', () => C.eval(`(() => { const t = document.querySelector('[data-chat-row="${copyChat.id}"] button')?.getAttribute('aria-description') ?? ''; return t.includes(${JSON.stringify(badge.branch)}) ? t : null; })()`), 15_000);
+  check('the sidebar row names the branch in its hover text', typeof rowText === 'string' && rowText.includes(badge.branch), rowText);
   await C.eval(`document.querySelector('[data-chat-row="${copyChat.id}"] button').click()`);
-  const header = await until('header badge', () => C.eval(`document.querySelector('[data-branch-badge="${copyChat.id}"]')?.innerText ?? null`), 10_000);
-  check('the chat header shows the same branch', typeof header === 'string' && header.includes(badge.branch), header);
+  await until('chat open', () => C.eval(`!!document.querySelector('button[aria-label="More chat actions"]')`), 10_000);
+  await C.eval(`document.querySelector('button[aria-label="More chat actions"]').click()`);
+  await until('chat menu', () => C.eval(`!!document.querySelector('[role=menu]')`), 4000);
+  await C.eval(`[...document.querySelectorAll('[role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`);
+  const header = await until('header branch', async () => {
+    const hit = await C.eval(`(() => { const i = [...document.querySelectorAll('[role=menuitem]')].find((x) => (x.innerText || '').includes('Copy branch name')); return i ? (i.innerText + ' ' + (i.getAttribute('aria-description') ?? '') + ' ' + (i.getAttribute('title') ?? '')) : null; })()`);
+    if (hit && hit.includes(badge.branch)) return hit;
+    await C.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
+    await C.eval(`[...document.querySelectorAll('[role=menuitem]')].find((x) => (x.innerText || '').trim().startsWith('More'))?.click()`);
+    return null;
+  }, 12_000);
+  check('the chat menu names the same branch', typeof header === 'string' && header.includes(badge.branch), header);
 
   // Ticket 804: a conflicted copy offers Resolve with the CLI. The click fills the message box and does not send.
   writeFileSync(join(path, 'a.txt'), 'main side\n');
@@ -106,10 +118,18 @@ try {
   const conflicts = await host.call('worktree.conflicts', { id: copyChat.id });
   check('conflicts names the file and the prompt keeps both intents', conflicts.files.some((f) => f.path === 'a.txt' && f.markers >= 1) && conflicts.prompt.includes('Resolve, keep both intents, run tests.'), conflicts);
   await C.eval(`document.querySelector('[data-chat-row="${copyChat.id}"] button').click()`);
-  const resolveBtn = await until('resolve button', () => C.eval(`document.querySelector('[data-resolve-conflicts="${copyChat.id}"]')?.textContent ?? null`), 15_000);
-  check('the chat shows Resolve with Claude and does not send on its own', resolveBtn === 'Resolve with Claude', resolveBtn);
+  // Resolve left the header chip for the chat … menu (More ▸ Resolve with Claude). The row appears after the conflict poll, so the menu is opened again until it is there.
+  const resolveBtn = await until('resolve button', async () => {
+    const hit = await C.eval(`(() => { const i = [...document.querySelectorAll('[role=menuitem]')].find((x) => /Resolve with Claude/.test(x.innerText || '')); return i ? i.innerText.replace(/\\s+/g, ' ').trim() : null; })()`);
+    if (hit) return hit;
+    await C.eval(`document.querySelector('[role=menu]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`).catch(() => undefined);
+    await C.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
+    await C.eval(`[...document.querySelectorAll('[role=menuitem]')].find((x) => (x.innerText || '').trim().startsWith('More'))?.click()`);
+    return null;
+  }, 20_000);
+  check('the chat shows Resolve with Claude and does not send on its own', typeof resolveBtn === 'string' && resolveBtn.startsWith('Resolve with Claude'), resolveBtn);
   const beforeMsgs = JSON.stringify(await host.call('session.messages', { id: copyChat.id, limit: 20 }));
-  await C.eval(`document.querySelector('[data-resolve-conflicts="${copyChat.id}"]').click()`);
+  await C.eval(`[...document.querySelectorAll('[role=menuitem]')].find((x) => /Resolve with Claude/.test(x.innerText))?.click()`);
   const box = await until('prompt in the box', () => C.eval(`document.querySelector('textarea')?.value ?? ''`), 8000);
   const afterMsgs = JSON.stringify(await host.call('session.messages', { id: copyChat.id, limit: 20 }));
   check('the prompt is in the message box and nothing was sent', typeof box === 'string' && box.includes('a.txt') && box.includes('Resolve, keep both intents, run tests.') && afterMsgs === beforeMsgs, box.slice(0, 240));

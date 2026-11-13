@@ -193,7 +193,8 @@ try {
   await sleep(800);
   const startedChip = await chip(M, 'model');
   check('draft switched to Gemini shows Default model, started chat shows Default model (never Auto, "Fake Large" or a raw alias)', /^Model: Default model$/.test(draftChip ?? '') && startedChip === 'Model: Default model' && !/Auto/.test(draftChip ?? '') && !/Auto/.test(startedChip ?? ''), { draftChip, startedChip, model: s2b.model });
-  check('started chat: account chip is locked with a reason, model and mode chips are editable', !(await chipEnabled(M, 'profile')) && (await chipEnabled(M, 'model')) && (await chipEnabled(M, 'mode')) && /fixed for this chat/i.test(await M.eval(`document.querySelector('[data-picker=profile]').title`)));
+  const fixedCli = await M.eval(`(() => { const chip = document.querySelector('[data-picker=profile]'); const mark = document.querySelector('[data-cli-mark]'); return { chip: chip ? chip.getAttribute('aria-label') : null, mark: mark ? (mark.getAttribute('aria-label') || mark.textContent || '') : '' }; })()`);
+  check('started chat: the CLI is fixed (no composer CLI chip; the header names Gemini), model and mode chips stay editable', fixedCli.chip === null && /Gemini/.test(fixedCli.mark) && (await chipEnabled(M, 'model')) && (await chipEnabled(M, 'mode')), fixedCli);
 
   // ---------- 6. Claude with a picked model ----------
   check('New chat (Claude)', await newChatIn(M, alpha.id));

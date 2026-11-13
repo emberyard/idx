@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -44,6 +46,12 @@ it('tables, task lists, quotes and inline code keep their structure', () => {
   expect(table).not.toBeNull();
   expect(table?.getAttribute('aria-label')).toBe('Table');
   expect(table?.querySelector('td code')?.textContent).toBe('one');
+  // IDX-801: the table scrolls inside its own box. It must not be a max-content block that widens the answer.
+  expect(table?.className).toMatch(/overflow-x-auto/);
+  expect(table?.className).toMatch(/max-w-full/);
+  // The transcript scrolls on y only, so this box is the sideways scroller, not a second one on the column.
+  const css = readFileSync(join(process.cwd(), 'src/styles.css'), 'utf8');
+  expect(css).toMatch(/\[data-transcript-scroller\] \{ overflow-x: clip; \}/);
   expect(document.querySelector('blockquote')).toHaveTextContent('quoted');
   expect(document.querySelectorAll('input[type="checkbox"]')).toHaveLength(2);
   expect(document.querySelector('ul ul')).not.toBeNull();

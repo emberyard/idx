@@ -54,7 +54,7 @@ try {
   const pending = async (s) => (await host.call('session.messages', { id: s.id })).pendingPermissions?.length ?? 0;
   const replied = async (s) => (await host.call('session.messages', { id: s.id })).messages.some((m) => m.role === 'assistant');
   const approvals = () => host.call('approvals.log', {});
-  await host.call('settings.set', { approvalTimeoutSec: 5 });
+  await host.call('settings.set', { approvalTimeoutSec: 0 });
 
   // 1. Full access
   const full = await chat('bypass', '!bash');
@@ -124,24 +124,42 @@ try {
   check('IDX-739 learning: stored per project in host settings', (settingsNow.approvalBypassAllowed?.[project.id] ?? []).includes('publish:vercel deploy'), settingsNow.approvalBypassAllowed);
   await host.call('settings.set', { approvalBypassAllowed: {} });
 
-  // 2. nobody looking: SAFE answered at once
+  // 2. Never (unset): a low-risk request waits in every focus state. Nothing is answered without a press.
+  const decisionLine = async (s) => (await host.call('session.messages', { id: s.id })).messages.flatMap((m) => m.parts ?? []).map((p) => p.title ?? '').filter(Boolean);
   const away = await chat('ask', '!bash');
-  await until('away chat replies without anyone answering', () => replied(away), 20000);
+  await until('away chat asked', async () => (await pending(away)) === 1, 20000);
   let a = await approvals();
-  check('away: a SAFE request is allowed at once, no card waits', a.entries.some((e) => e.outcome === 'allowed-away' && e.level === 'safe') && (await pending(away)) === 0, a.entries[0]);
+  check('away, Never: a SAFE request waits, and nothing is allowed without a press', await hold('away stays pending', async () => (await pending(away)) === 1, 7000) && !a.entries.some((e) => e.sessionId === away.id && (e.outcome === 'allowed-away' || e.outcome === 'allowed-timeout')) && !(await decisionLine(away)).some((t) => /Allowed by/.test(t)), a.entries.filter((e) => e.sessionId === away.id));
+  const focusedNever = await chat('ask', 'hello');
+  await until('focused-never chat idle', () => replied(focusedNever), 20000);
+  await host.call('approvals.focus', { windowId: 'w1', focused: true, sessionId: focusedNever.id });
+  await host.call('session.send', { id: focusedNever.id, input: { text: '!bash' } });
+  await until('focused Never card', async () => (await pending(focusedNever)) === 1, 10000);
+  check('focused, Never: a SAFE request waits, and nothing is allowed without a press', await hold('focused never stays', async () => (await pending(focusedNever)) === 1, 7000) && !(await approvals()).entries.some((e) => e.sessionId === focusedNever.id && (e.outcome === 'allowed-away' || e.outcome === 'allowed-timeout')));
 
-  // 3. chat in focus: waits, then the timeout allows it
+  // 3. Trust > If I don't answer = 5 s: the same wait whether or not the chat is in front, then that rule answers and writes the line.
+  await host.call('settings.set', { approvalTimeoutSec: 5 });
+  const ruleLine = /Allowed by your Trust setting “If I don’t answer” \(5 s\)/;
+  const awayTimed = await chat('ask', '!bash');
+  const tAway = Date.now();
+  await until('away timeout card', async () => (await pending(awayTimed)) === 1, 10000);
+  check('away, 5 s: the request is not answered before the time', Date.now() - tAway < 4000 && (await pending(awayTimed)) === 1);
+  await until('away timeout allows it', async () => (await pending(awayTimed)) === 0, 15000);
+  const awayWaited = Date.now() - tAway;
+  a = await approvals();
+  check('away, 5 s: allowed only after the time, by the If I don\'t answer rule, with the decision line', awayWaited >= 4000 && awayWaited < 12000 && a.entries.some((e) => e.sessionId === awayTimed.id && e.outcome === 'allowed-timeout' && e.level === 'safe') && !a.entries.some((e) => e.outcome === 'allowed-away') && (await decisionLine(awayTimed)).some((t) => ruleLine.test(t)), { awayWaited, lines: await decisionLine(awayTimed) });
+
   const focused = await chat('ask', 'hello');
   await until('focused chat idle', () => replied(focused), 20000);
   await host.call('approvals.focus', { windowId: 'w1', focused: true, sessionId: focused.id });
   await host.call('session.send', { id: focused.id, input: { text: '!bash' } });
   const t0 = Date.now();
   await until('card is waiting', async () => (await pending(focused)) === 1, 10000);
-  check('focused: the request waits as a card (not auto-answered)', Date.now() - t0 < 4000);
+  check('focused: the request waits as a card (not auto-answered)', Date.now() - t0 < 4000 && (await pending(focused)) === 1);
   await until('timeout allows it', async () => (await pending(focused)) === 0, 15000);
   const waited = Date.now() - t0;
   a = await approvals();
-  check('focused: the 5 s timeout allows a SAFE request (and only then)', waited >= 4000 && waited < 12000 && a.entries.some((e) => e.id && e.outcome === 'allowed-timeout'), { waited });
+  check('focused: the 5 s timeout allows a SAFE request (and only then), and the decision line names the rule', waited >= 4000 && waited < 12000 && a.entries.some((e) => e.sessionId === focused.id && e.outcome === 'allowed-timeout') && (await decisionLine(focused)).some((t) => ruleLine.test(t)), { waited, lines: await decisionLine(focused) });
 
   // 4. SERIOUS held, other chat not blocked
   const serious = await chat('ask', '!sudo');

@@ -1,5 +1,5 @@
 import { RulesDialog, useChatRules } from './RulesDisclosure';
-import { AGENT_CHOICE_LABEL, CHAT_IDENTITY, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, CLI_MARK, DETAIL_LEVEL, GEMINI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TOP_BAR, TURN, WORKING_RULES } from '#config';
+import { AGENT_CHOICE_LABEL, CHAT_IDENTITY, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, CLI_MARK, DETAIL_LEVEL, DETAILS, GEMINI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TOP_BAR, TURN, WORKING_RULES } from '#config';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
 import { Archive, ArrowDownToLine, ChevronRight, ExternalLink, GitBranch, GitPullRequest, ListChecks, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MessageSquare, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Smartphone, ShieldAlert, SquareTerminal, Trash2, X } from 'lucide-react';
@@ -35,6 +35,7 @@ import { useRemoveCopy } from './WorktreeDialogs';
 import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
 import { Button, Dialog, DropdownMenu, IconButton, Input, type MenuEntry, Tooltip, Truncate } from '../ui';
 import { CliMark } from '../ui/CliMark';
+import { detailsMemory } from '../details/detailsMemory';
 import { McpServers } from '../settings/McpServers';
 import { ChatSettingsChip } from '../composer/ChatSettings';
 import { lastAnswerMarkdown, transcriptMarkdown } from './transcriptMarkdown';
@@ -43,6 +44,8 @@ import { quietModelName } from '../composer/models';
 import { formatTokens, formatUsd } from '../lib/format';
 import { EMPTY_MESSAGES } from '../store/store';
 import { canHandOff, resumeCommand } from '../lib/resumeCommand';
+import { chatClockLabel, measuredTitle } from '@idx/protocol/measured';
+import { useKeepAwake } from '../shell/KeepAwakeNote';
 import { chatTerminalToggle } from './chatTerminalToggle';
 import { TurnTag } from './TurnTag';
 import { ChatStatusPill, usePillState } from './ChatStatusPill';
@@ -236,12 +239,25 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const putConflictPrompt = usePutConflictPrompt(sessionId || 'none');
   const messagesHere = useIdx((st) => (sessionId ? st.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
   const checklist = useMemo(() => chatChecklist(messagesHere), [messagesHere]);
+  // The one-row header no longer wears a Worked chip. The same total (this app's clock, steps, last turn) is a row of the … menu.
+  const [measuredRow, setMeasuredRow] = useState<{ label: string; title: string } | null>(null);
+  const awake = useKeepAwake();
+  useEffect(() => {
+    if (!sessionId) { setMeasuredRow(null); return; }
+    let live = true;
+    client.call('session.measured', { sessionId }).then((m) => {
+      if (!live) return;
+      if (!m || m.turns === 0) { setMeasuredRow(null); return; }
+      setMeasuredRow({ label: chatClockLabel(m.ms, false), title: measuredTitle(m, undefined, { metered }) });
+    }, () => { if (live) setMeasuredRow(null); });
+    return () => { live = false; };
+  }, [client, sessionId, messagesHere, metered]);
   // R3-03: the same string the selected sidebar row shows. Called before the draft return so the hook order stays fixed.
   const shownTitle = useDisplayedChatTitle(session ?? { title: '', pinned: false }, messagesHere);
   // A draft column (a new chat nobody has sent into yet) still needs its close control.
   if (multi && enabled && !sessionId && !embedded) {
     return (
-      <header aria-label="Chat" data-draft-column className="flex h-row-slim shrink-0 items-center gap-2 border-b border-border px-3">
+      <header aria-label="Chat" data-draft-column className="flex h-control shrink-0 items-center gap-2 px-3">
         <span className="min-w-0 flex-1 truncate text-sm font-medium text-muted-foreground">New chat</span>
         {scope ? <CloseColumn column={scope.column} /> : null}
       </header>
@@ -296,7 +312,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
         ...(links.ticket?.url ? [{ kind: 'item', id: 'ticket', label: `Open ${links.ticket.key}`, icon: ExternalLink, onSelect: () => void preload().openExternal(links.ticket!.url!) } satisfies MenuEntry] : []),
         ...(branch ? [{ kind: 'item', id: 'copy-branch', label: 'Copy branch name', icon: GitBranch, description: branch.branch, onSelect: () => void copyText(branch.branch, 'Branch') } satisfies MenuEntry] : []),
         ...(conflictPrompt ? [{ kind: 'item', id: 'resolve-conflicts', label: WORKTREE_TASK.copy.resolveWith(session.kind in AGENT_CHOICE_LABEL ? AGENT_CHOICE_LABEL[session.kind as keyof typeof AGENT_CHOICE_LABEL] : CLI_CHIP.menuLabel), icon: GitFork, onSelect: () => putConflictPrompt(conflictPrompt) } satisfies MenuEntry] : []),
-        ...(checklist.items.length > 0 ? [{ kind: 'item', id: 'checklist', label: `To-do ${checklist.done} of ${checklist.items.length}`, icon: ListChecks, onSelect: () => actions.openPanel('details') } satisfies MenuEntry] : []),
+        ...(checklist.items.length > 0 ? [{ kind: 'item', id: 'checklist', label: `To-do ${checklist.done} of ${checklist.items.length}`, icon: ListChecks, onSelect: () => { detailsMemory.open(sessionId, { kind: 'todos', id: DETAILS.todosLatestId }); actions.openPanel('details'); } } satisfies MenuEntry] : []),
         // ticket 231 / 247: the width choices (incl. Only this window) and how much of the work shows.
         { kind: 'item', id: 'chat-width', label: 'Chat width', icon: MoveHorizontal, keys: keysFor('chat.width'), submenu: widthEntries, onSelect: () => undefined },
         { kind: 'item', id: 'detail-level', label: DETAIL_LEVEL.copy.menu, icon: ChevronsDownUp, keys: keysFor('detail.cycle'), submenu: detail.level, onSelect: () => undefined },
@@ -323,6 +339,9 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
         // Decision D4: the session's folder in any installed editor, config order; Finder is Reveal in Finder.
         ...(project ? openIn(project.path) : []),
         ...(branch?.copy ? [{ kind: 'item', id: 'remove-copy', label: WORKTREE_TASK.copy.remove, icon: Trash2, onSelect: () => useRemoveCopy.getState().open(sessionId) } satisfies MenuEntry] : []),
+        // A fact, not an action that cannot run: tidyMenu drops disabled rows, and this total has to stay readable.
+        ...(measuredRow ? [{ kind: 'item', id: 'measured', label: measuredRow.label, tooltip: measuredRow.title, keepOpen: true, onSelect: () => undefined } satisfies MenuEntry] : []),
+        ...(awake ? [{ kind: 'item', id: 'keep-awake', label: 'Keeping this Mac awake', tooltip: awake.why, keepOpen: true, onSelect: () => undefined } satisfies MenuEntry] : []),
       ],
     });
     // ticket 1183 (R2A2, R2-67): the header's one ⋯ menu holds CHAT actions only. Search, open a project, tiles, the window menu and keep-awake left it (the palette, ⌘K, and their own keys have them).
@@ -339,7 +358,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const row = (
     // Embedded in a window's <header> (or drawn into the top bar) it is a group: a nested <header> would be a second banner landmark.
     <Row ref={rowRef as never} aria-label="Chat" role={embedded || inBar ? 'group' : undefined} data-embedded={embedded || undefined} data-in-bar={inBar || undefined}
-      className={inBar ? 'group/hdr flex h-full min-w-0 flex-1 flex-nowrap items-center gap-2' : embedded ? 'group/hdr flex min-w-0 flex-1 flex-wrap items-center gap-2' : 'group/hdr relative z-10 flex min-h-row-slim min-w-0 max-w-full shrink-0 flex-wrap items-start gap-x-2 gap-y-0.5 border-b border-border bg-background px-3 py-0.5'}>
+      className={inBar ? 'group/hdr flex h-full min-w-0 flex-1 flex-nowrap items-center gap-2' : embedded ? 'group/hdr flex min-w-0 flex-1 flex-wrap items-center gap-2' : 'group/hdr relative z-10 flex h-control min-w-0 max-w-full shrink-0 flex-nowrap items-center gap-2 bg-background px-3'}>
       {/* ticket 697: Back / Forward through the chats and projects opened here (⌘[ / ⌘]); a pop-out window has no trail. */}
       {embedded || inViewWindow || (multi && !focused) || !sidebarOpen ? null : inBar ? (navEl ? createPortal(<HistoryButtons className={noDrag} />, navEl) : null) : <HistoryButtons className={noDrag} />}
       {/* ticket 817: one line: a long title gives way (ellipsis, full text on hover) instead of pushing the CLI mark onto a second header line. */}

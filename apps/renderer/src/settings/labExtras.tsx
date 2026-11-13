@@ -102,7 +102,7 @@ export function FoundFoldersDetail() {
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <label className="flex items-center gap-2">{C.settingsDepth}
-          <Input size="sm" data-found-depth type="number" min={FOUND_FOLDERS.depth.min} max={FOUND_FOLDERS.depth.max} value={depth} disabled={!loaded} onChange={(e) => setDepth(Number(e.target.value) || FOUND_FOLDERS.depth.default)}
+          <Input size="sm" data-found-depth type="text" inputMode="numeric" value={depth} disabled={!loaded} onChange={(e) => setDepth(Number(e.target.value.replace(/[^0-9]/g, '')) || FOUND_FOLDERS.depth.default)}
             className="w-16" />
         </label>
         <span className="flex-1" />

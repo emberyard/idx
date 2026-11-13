@@ -3,9 +3,10 @@ import { PHONE_REMOTE } from '@idx/protocol/config';
 import { LINK_HOST } from '@idx/protocol';
 import { DESKTOP_BROWSER } from '@idx/protocol/config-desktop-browser';
 import { PHONE_COMPAT, featureOfMethod, isVersionString, type ProtocolRange } from '@idx/protocol/config-compat';
-import { RpcError, RpcErrorCode, decodeFrame, encodeError, encodeRequest, encodeResult } from '@idx/protocol/rpc';
+import { RpcError, RpcErrorCode, decodeFrame, encodeError, encodeNotification, encodeRequest, encodeResult, type DecodedFrame } from '@idx/protocol/rpc';
 import type { Log } from '../context.js';
 import { eventAllowed, type GuardResult, type PhoneCaller } from './guard.js';
+import { phoneKnowsCodex, shapeWireForPhone } from './old-phone-wire.js';
 import type { PhoneStore, StoredDevice } from './phone-store.js';
 
 /**
@@ -64,7 +65,21 @@ export function servePhone(conn: PhoneConn, deps: PipelineDeps, ctx: PipelineCtx
   const waiting: string[] = [];
   /** Feature ids this socket advertised in host.hello. Empty until then, so alerts-fcm stays closed. */
   let advertised = new Set<string>();
+  /** What this socket's phone said it is. Until hello, the version stored at pairing. Unknown stays on the old-phone wire. */
+  let phoneVersion: string | undefined = device.app?.version;
   let open = true;
+  const frameForPhone = (raw: string, decoded: DecodedFrame): string => {
+    if (ctx.surface !== 'phone' || phoneKnowsCodex(phoneVersion)) return raw;
+    if (decoded.kind === 'result') {
+      const result = shapeWireForPhone(decoded.frame.result, phoneVersion);
+      return result === decoded.frame.result ? raw : encodeResult(decoded.frame.id, result);
+    }
+    if (decoded.kind === 'notification') {
+      const params = shapeWireForPhone(decoded.frame.params, phoneVersion);
+      return params === decoded.frame.params ? raw : encodeNotification(decoded.frame.method, params);
+    }
+    return raw;
+  };
   const toPhone = (frame: string, droppable = false): void => { if (open) conn.send(frame, droppable); };
   const toHost = (frame: string): void => {
     if (upstream.readyState === WebSocket.OPEN) upstream.send(frame);
@@ -83,10 +98,10 @@ export function servePhone(conn: PhoneConn, deps: PipelineDeps, ctx: PipelineCtx
         ? (DESKTOP_BROWSER.events as readonly string[]).includes(decoded.frame.method)
         : eventAllowed(decoded.frame.method);
       const guest = ctx.caller()?.kind === 'guest';
-      if (eventOk && (!guest || guestEvent(decoded.frame.method))) toPhone(raw, true);
+      if (eventOk && (!guest || guestEvent(decoded.frame.method))) toPhone(frameForPhone(raw, decoded), true);
       return;
     }
-    if (decoded.kind === 'result' || decoded.kind === 'error') toPhone(raw);
+    if (decoded.kind === 'result' || decoded.kind === 'error') toPhone(decoded.kind === 'result' ? frameForPhone(raw, decoded) : raw);
   });
   conn.onMessage((text) => {
     const decoded = decodeFrame(text);
@@ -128,6 +143,7 @@ export function servePhone(conn: PhoneConn, deps: PipelineDeps, ctx: PipelineCtx
         // IDX-746: the phone's own version, for Settings ▸ Phone (versions only; the hello itself is answered by the host).
         const a = g.params as { appVersion?: unknown; protocol?: unknown; features?: unknown } | null;
         const v = isVersionString(a?.appVersion) ? a.appVersion : undefined;
+        if (v) phoneVersion = v;
         const pr = protocolOf(a?.protocol) ?? undefined;
         if (v || pr) deps.store.setApp(device.id, { version: v, protocol: pr });
         advertised = new Set(Array.isArray(a?.features) ? a.features.filter((x): x is string => typeof x === 'string' && x.length <= PHONE_COMPAT.versionMaxChars) : []);

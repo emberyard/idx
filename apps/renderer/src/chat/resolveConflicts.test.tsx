@@ -21,6 +21,18 @@ describe('ticket 804 resolve fills the box', () => {
     expect(client.calls.some((c) => c.method === 'session.send')).toBe(false);
   });
 
+  it('a merge that arrives while the copy stays dirty shows Resolve on the next poll', async () => {
+    let files: Array<{ path: string; markers: number }> = [];
+    const client = createFakeHost({
+      'branch.badges': () => ({ badges: [badge] }),
+      'worktree.conflicts': () => ({ files, prompt: files.length > 0 ? prompt : '' }),
+    });
+    renderWithIdx(<ResolveConflicts sessionId="s1" cli="Claude" />, { client });
+    await waitFor(() => expect(client.calls.filter((c) => c.method === 'worktree.conflicts').length).toBeGreaterThan(0));
+    files = [{ path: 'a.ts', markers: 1 }];
+    expect(await screen.findByRole('button', { name: WORKTREE_TASK.copy.resolveWith('Claude') }, { timeout: 7000 })).toBeTruthy();
+  }, 12_000);
+
   it('a copy with no conflicts shows no button', async () => {
     const client = createFakeHost({
       'branch.badges': () => ({ badges: [{ ...badge, dirty: false }] }),

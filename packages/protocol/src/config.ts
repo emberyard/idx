@@ -2674,8 +2674,8 @@ export function permissionModeInfo(id: PermissionModeId): PermissionModeInfo {
 // ---- Layout sizes (IDX-13). Pixel values; components read these, never literals. ----
 
 export const LAYOUT = {
-  /** Left sidebar width. Default matches the `sidebar` size token (spec §9: 256px). */
-  sidebar: { min: 200, max: 420, default: 256, /** ticket 1176: an undragged sidebar is this wide under `compactBelow` window px, and the minimum under `narrowBelow`. */ compact: 240, compactBelow: 1280, narrowBelow: 1100, /** ticket 1164 (K2): the undragged width under `narrowBelow`: 200 cut chat titles to about 10 characters at 1024; a dragged width is still free down to `min`. */ narrow: 224, /** ticket 1183 (R2A2): under `narrowBelow` the sidebar is this icon rail (px), and the full sidebar opens over the page. */ railWidth: 56 },
+  /** Left sidebar width. Default matches the `sidebar` size token (IDX-1191: 280px, Claude's measured column). */
+  sidebar: { min: 200, max: 420, default: 280, /** ticket 1176: an undragged sidebar is this wide under `compactBelow` window px, and the minimum under `narrowBelow`. */ compact: 240, compactBelow: 1280, narrowBelow: 1100, /** ticket 1164 (K2): the undragged width under `narrowBelow`: 200 cut chat titles to about 10 characters at 1024; a dragged width is still free down to `min`. */ narrow: 224, /** ticket 1183 (R2A2): under `narrowBelow` the sidebar is this icon rail (px), and the full sidebar opens over the page. */ railWidth: 56 },
   /** Right panel width; max is a fraction of the window width. Default matches the `panel` size token. */
   rightPanel: {
     min: 320, maxFraction: 0.6, default: 540, defaultFraction: 0.35,
@@ -2692,7 +2692,7 @@ export const LAYOUT = {
    * past ~100 characters reads worse, so the extra width goes to the sidebar (chat titles stop truncating) and to the
    * right panel (Files / Diff / Terminal beside the chat). Only an undragged size follows these; a dragged one wins.
    */
-  wide: { minWidth: 2200, sidebarDefault: 300, /** IDX-217: 0.3 (was 0.4) so a 4K window (2560 CSS px at 1.5x) still has room for two chat columns beside the docked panel */ panelDefaultFraction: 0.3, /** a brand-new window at least this wide (real px) opens with the right panel docked */ autoPanelMinWidth: 2400 },
+  wide: { minWidth: 2200, sidebarDefault: 280, /** IDX-1191: a fresh 2560 window stays on Claude's 280, not a wider slab. IDX-217: 0.3 so a 4K window (2560 CSS px at 1.5x) still has room for two chat columns beside the docked panel */ panelDefaultFraction: 0.3, /** a brand-new window at least this wide (real px) opens with the right panel docked */ autoPanelMinWidth: 2400 },
   /*
    * IDX-18: below `sidebar.default + mainMin + rightPanel.min` the three columns cannot all sit side by side; the
    * sidebar docks only at or above `breakpoints.wide` (tokens), and a right panel that would push the chat column
@@ -2989,6 +2989,9 @@ export const MODEL_MENU = {
     pinnedMax: 24,
     /** The last row, naming the effort the chat is on. */
     effort: (level: string) => `Effort: ${level}`,
+    /** IDX-1191 change 18: the menu header, and the effort row's own word (the value sits beside it). */
+    sessionCaption: 'Model · this session',
+    effortRow: 'Effort',
   },
   setting: {
     label: 'Latest models first',
@@ -5942,11 +5945,21 @@ export const CLI_PATH = {
   },
 } as const;
 
+/** "claude_and_gpt_models" → "Claude and GPT models". Small words stay small; GPT stays uppercase. */
+function modelGroupName(slug: string): string {
+  const small = new Set(['and', 'of', 'the']);
+  return slug.replace(/_/g, ' ').split(' ').filter(Boolean).map((w, i) => {
+    if (w.toLowerCase() === 'gpt') return 'GPT';
+    if (i > 0 && small.has(w.toLowerCase())) return w.toLowerCase();
+    return w.charAt(0).toUpperCase() + w.slice(1);
+  }).join(' ');
+}
+
 /** Plain label for one window id. `resetsAt` (epoch ms) marks a dated credit bucket. The raw id stays for the tooltip. */
 export function usageLimitLabel(id: string, resetsAt?: number): { role: UsageLimitRole; label: string; short: string; tooltip: string; applies?: string } {
   const raw = id.replace(/_/g, ' ');
   const known = ACCOUNTS.usage.windows.find((w) => w.id === id);
-  if (id === 'five_hour' || id.endsWith('_5h') || id.endsWith('-5h')) {
+  if (id === 'five_hour' || id.endsWith('-5h')) {
     return { role: 'session', label: USAGE_LIMIT_LABELS.session, short: '5-hour', tooltip: raw };
   }
   if (id === 'overage' || id === 'extra_usage' || id === 'usage_credits') {
@@ -5956,8 +5969,9 @@ export function usageLimitLabel(id: string, resetsAt?: number): { role: UsageLim
     return { role: 'api', label: USAGE_LIMIT_LABELS.apiCredits, short: USAGE_LIMIT_LABELS.apiCredits, tooltip: `${raw}. ${USAGE_LIMIT_LABELS.apiRenewal}`, applies: USAGE_LIMIT_LABELS.apiApplies };
   }
   if (id.endsWith('_5h')) {
-    const name = id.slice(0, -3).replace(/_/g, ' ');
-    return { role: 'session', label: name, short: name, tooltip: raw };
+    // Antigravity reports one 5-hour bucket per model group (`gemini_models_5h`, `claude_and_gpt_models_5h`). The group is the only way two rows stay distinct.
+    const name = modelGroupName(id.slice(0, -'_5h'.length));
+    return { role: 'session', label: `${name} · 5-hour`, short: name, tooltip: raw };
   }
   if (id.endsWith('_weekly') && id !== 'seven_day') {
     const name = id.slice(0, -'_weekly'.length).replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
@@ -7016,7 +7030,7 @@ export const CLI_READINESS = {
   checkAgain: 'Check again',
   /** IDX-638 (panels audit F16): the New chat page folds every CLI that is not ready, except the one the composer is on, into one line. */
   notSetUp: (names: string): string => `Not set up: ${names}`,
-  setUp: 'Set up…',
+  setUp: 'Set up a CLI…',
   /** R2-10: the tag on a CLI row in the picker that is not ready (the row stays where it is; no separate "Not set up: …" line). */
   notSetUpTag: 'Not set up',
   /** IDX-1183 (UX-03): the picker's own group for them: a row there opens setup, it never picks a CLI that cannot run. */
@@ -10769,7 +10783,7 @@ export const USAGE_BAR = {
     recheckAll: 'Re-check all',
     recheckOne: (name: string) => `Re-check ${name}`,
     rechecking: 'Checking…',
-    panelTitle: 'Usage · all accounts',
+    panelTitle: 'Usage',
     /** ticket 1165: the last row of the footer popover. */
     openActivity: 'Open Activity',
     notChecked: 'Not checked yet',
@@ -14005,7 +14019,7 @@ export const ROLLBACK = {
   knownSchemas: {
     '0.1.43': 26, '0.1.44': 26, '0.1.45': 26, '0.1.46': 26, '0.1.47': 26, '0.1.48': 26, '0.1.49': 26,
     '0.1.50': 28, '0.1.51': 28, '0.1.52': 28, '0.1.53': 28, '0.1.54': 28, '0.1.55': 28,
-    '0.1.56': 30, '0.1.57': 33, '0.1.58': 38, '0.1.59': 38, '0.1.60': 45, '0.1.61': 46, '0.1.62': 47, '0.1.63': 48, '0.1.64': 49, '0.1.65': 49, '0.1.66': 49, '0.1.67': 49, '0.1.68': 49, '0.1.69': 49, '0.1.70': 49, '0.1.71': 49, '0.1.72': 49, '0.1.73': 49, '0.1.74': 49, '0.1.75': 49, '0.1.76': 49, '0.1.77': 52, '0.1.78': 52, '0.1.79': 52, '0.1.80': 53, '0.1.81': 53,
+    '0.1.56': 30, '0.1.57': 33, '0.1.58': 38, '0.1.59': 38, '0.1.60': 45, '0.1.61': 46, '0.1.62': 47, '0.1.63': 48, '0.1.64': 49, '0.1.65': 49, '0.1.66': 49, '0.1.67': 49, '0.1.68': 49, '0.1.69': 49, '0.1.70': 49, '0.1.71': 49, '0.1.72': 49, '0.1.73': 49, '0.1.74': 49, '0.1.75': 49, '0.1.76': 49, '0.1.77': 52, '0.1.78': 52, '0.1.79': 52, '0.1.80': 53, '0.1.81': 53, '0.1.82': 56, '0.1.83': 56, '0.1.84': 56,
   } as Readonly<Record<string, number>>,
   /** Beside idx.db: `{ "<version>": <schema> }`, written by the host at each start. */
   versionSchemasFile: 'version-schemas.json',

@@ -45,7 +45,7 @@ const PROBE = `(() => {
   const st = __idxTest.getState();
   const fv = document.querySelector('[data-testid=file-view]');
   const r = (e) => { if (!e) return null; const b = e.getBoundingClientRect(); return { w: Math.round(b.width), h: Math.round(b.height), t: Math.round(b.top), b: Math.round(b.bottom) }; };
-  const body = document.querySelector('[data-testid=details-panel] > .overflow-y-auto');
+  const body = document.querySelector('section[aria-label="Preview"]') ?? document.querySelector('[data-testid=details-panel] .overflow-y-auto');
   const a = document.activeElement;
   return {
     panel: st.rightPanel, dialogs: document.querySelectorAll('[role=dialog]').length,
@@ -138,7 +138,7 @@ try {
   await until('picture settled', async () => { const q = await pointOf('[data-sent-image]'); const same = q && prevY !== null && Math.abs(q.y - prevY) < 1; prevY = q?.y ?? null; return same || null; }, 15000, 400);
   await click('[data-sent-image]');
   let p = await probe();
-  check('2 a click on the picture opens it in Details: no pop-up window, one panel, focus not stolen from a typing place', p.panel.open && p.panel.tab === 'details' && p.dialogs === 0 && p.kind === 'image' && p.item === 'pixel.png', p);
+  check('2 a click on the picture opens it in the file viewer: no pop-up window, one panel, focus not stolen from a typing place', p.panel.open && p.panel.tab === 'files' && p.dialogs === 0 && p.kind === 'image' && p.item === 'pixel.png', p);
   check('2 the picture fills the panel (fit) instead of a small box', !!p.stage && !!p.scroller && p.stage.h >= p.scroller.h * 0.6, { stage: p.stage, scroller: p.scroller });
   await shot('after-picture-click');
   await click('[data-sent-image]');
@@ -160,7 +160,7 @@ try {
   await M.eval(`document.querySelector('[data-sent-file$="README.md"]').focus()`);
   await key('Enter', 'Enter', 13, '\r');
   p = await probe();
-  check('4 Enter on a focused chip opens it and the panel takes focus (a key press is "asked for")', p.item === 'README.md' && p.panel.tab === 'details', p);
+  check('4 Enter on a focused chip opens it and the panel takes focus (a key press is "asked for")', p.item === 'README.md' && p.panel.tab === 'files', p);
   await M.eval(`document.querySelector('[data-sent-file$="page.html"]').focus()`);
   await key(' ', 'Space', 32, ' ');
   p = await probe();
@@ -190,7 +190,7 @@ try {
   await until('file link', () => M.eval(`!!document.querySelector('${linkSel}')`), 8000);
   await click(linkSel);
   p = await probe();
-  check('7 `src/a.ts:12:5` opens src/a.ts in Details as code with the cursor on that line', p.item === 'a.ts' && p.panel.tab === 'details' && p.dialogs === 0, p);
+  check('7 `src/a.ts:12:5` opens src/a.ts in the file viewer as code with the cursor on that line', p.item === 'a.ts' && p.panel.tab === 'files' && p.dialogs === 0, p);
   const marked = await M.eval(`(() => { const e = document.querySelector('[data-testid=file-view] .code-html [data-target], [data-testid=file-view] [data-line-target], [data-testid=file-view] mark, [data-testid=file-view] .line-target'); return e ? e.innerText.slice(0, 60) : null; })()`);
   check('7 the target line is marked in the code (line 12)', marked !== null && /line12\b/.test(marked), marked);
   await shot('after-path-line');
