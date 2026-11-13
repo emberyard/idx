@@ -30,17 +30,17 @@ describe('dark ladder: everything that can touch steps at least 1.08:1 and .035 
         const pa = paint('dark', SURFACES[a]!, c.palette), pb = paint('dark', SURFACES[b]!, c.palette);
         const ratio = contrast(pa, pb);
         const dl = Math.abs(L(pa) - L(pb));
-        // The Balanced theme is a lifted dark (not selectable, kept for later cleanup): it keeps its own, closer ladder and is held to the old 1.04 step.
-        const floor = c.name === 'live balanced' ? 1.04 : 1.08;
+        // The Balanced theme is a lifted dark: it keeps a closer ladder and is held to 1.04.
+        // IDX-1191 round 3: sidebar vs window is the measured Claude step (~1.06, .026 L), under the 1.08 floor the other pairs keep.
+        const floor = c.name === 'live balanced' ? 1.04 : a === 'sidebar' && b === 'window' ? 1.05 : 1.08;
         expect(ratio, `${c.name} ${a}/${b} ${ratio.toFixed(3)}`).toBeGreaterThanOrEqual(floor);
-        // Sidebar vs window is the Claude step (about .075 L). Other touching pairs stay at .035 L.
-        const dFloor = a === 'sidebar' && b === 'window' ? 0.07 : 0.035;
+        const dFloor = a === 'sidebar' && b === 'window' ? 0.02 : 0.035;
         if (c.name !== 'live balanced') expect(dl, `${c.name} ${a}/${b} dL ${dl.toFixed(3)}`).toBeGreaterThanOrEqual(dFloor);
       });
     }
   }
-  it('is a ladder: well < window < sidebar < card < popover < message', () => {
-    const ls = ['well', 'window', 'sidebar', 'card', 'popover', 'message'].map((k) => L(paint('dark', SURFACES[k]!)));
+  it('is a ladder: well < window < sidebar < message < card < popover', () => {
+    const ls = ['well', 'window', 'sidebar', 'message', 'card', 'popover'].map((k) => L(paint('dark', SURFACES[k]!)));
     expect(ls).toEqual([...ls].sort((a, b) => a - b));
   });
   it('message bubble stands off the window by at least 1.15', () => {
@@ -48,9 +48,11 @@ describe('dark ladder: everything that can touch steps at least 1.08:1 and .035 
   });
 });
 
-describe('light ladder: window < sidebar = card, a popover is a card told apart by its border and shadow', () => {
+describe('light ladder: window < sidebar < card, a popover is a card told apart by its border and shadow', () => {
   it('is ordered, and the card steps at least 1.08 off the window', () => {
     const ls = ['window', 'sidebar', 'card'].map((k) => L(paint('light', SURFACES[k]!)));
+    expect(ls[0]).toBeLessThan(ls[1]!);
+    expect(ls[1]).toBeLessThan(ls[2]!);
     expect(ls).toEqual([...ls].sort((a, b) => a - b));
     expect(contrast(paint('light', ['card']), paint('light', ['background']))).toBeGreaterThanOrEqual(1.08);
   });
@@ -146,9 +148,10 @@ describe('hairlines (IDX-1170: dark 12%)', () => {
  */
 describe('the surface ladder is pinned (IDX-1183)', () => {
   const LADDER: Record<'dark' | 'light', Array<[keyof typeof SURFACES, keyof typeof SURFACES, number]>> = {
-    // IDX-1191 tone: sidebar vs window is Claude's step (~1.21), not the 1.08 floor. Card and popover rose with the sidebar so the ladder still steps.
-    dark: [['sidebar', 'window', 1.2], ['window', 'card', 1.16], ['card', 'popover', 1.12], ['window', 'message', 1.15], ['window', 'well', 1.08]],
-    light: [['sidebar', 'window', 1.12], ['window', 'card', 1.12], ['window', 'message', 1.15]],
+    // IDX-1191 round 3: sidebar vs window is the measured Claude step (~1.06), not 1.2. The composer sits between the sidebar and the card.
+    dark: [['sidebar', 'window', 1.05], ['message', 'sidebar', 1.15], ['card', 'message', 1.12], ['card', 'popover', 1.12], ['window', 'message', 1.15], ['window', 'card', 1.16], ['window', 'well', 1.08]],
+    // Light sidebar vs window is derived (.026 L, about 1.08:1), not from a light capture. The pin is 1.06 so the step cannot collapse.
+    light: [['sidebar', 'window', 1.06], ['window', 'card', 1.12], ['window', 'message', 1.15]],
   };
   for (const theme of ['dark', 'light'] as const) {
     const p = lookPalette(theme);
@@ -172,4 +175,23 @@ describe('the surface ladder is pinned (IDX-1183)', () => {
     expect(lookPalette('dark').colors.dark.border).toContain('0.12');
     expect(lookPalette('light').colors.light.border).toContain('0.1');
   });
+});
+
+describe('IDX-1191: placeholder on the composer and meta on the window clear 4.5:1', () => {
+  for (const t of LOOK_THEMES) {
+    const p = lookPalette(t);
+    const base = lookBase[t];
+    it(`${t}: placeholder (subtle) on the composer fill`, () => {
+      const ratio = contrast(paint(base, ['subtle-foreground'], p), paint(base, ['message'], p));
+      expect(ratio, ratio.toFixed(2)).toBeGreaterThanOrEqual(4.5);
+    });
+    it(`${t}: meta (foreground, the model and mode words) on the window`, () => {
+      const ratio = contrast(paint(base, ['foreground'], p), paint(base, ['background'], p));
+      expect(ratio, ratio.toFixed(2)).toBeGreaterThanOrEqual(4.5);
+    });
+    it(`${t}: muted meta on the window`, () => {
+      const ratio = contrast(paint(base, ['muted-foreground'], p), paint(base, ['background'], p));
+      expect(ratio, ratio.toFixed(2)).toBeGreaterThanOrEqual(4.5);
+    });
+  }
 });

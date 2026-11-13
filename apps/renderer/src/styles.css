@@ -766,8 +766,8 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
   &:hover::-webkit-scrollbar-thumb, &[data-scrolling]::-webkit-scrollbar-thumb { background-color: var(--idx-scrollbar-thumb); }
 }
 
-/* ticket 1176 (W4): the sidebar edge is one separator: in dark the fill step alone, in light the hairline too (the step is only .946 vs .972). */
-[data-theme="dark"] [data-sidebar-edge] { border-right-width: 0; }
+/* The sidebar edge is a 1 px sidebar-border in every theme, including dark and Balanced (ticket 1191, round 3).
+   Direction 1.2 preferred a fill step alone in dark. The measured desktop line overrides that. Do not zero this border. */
 /* ticket 1183 (direction 1.2): in dark an in-flow card is a fill step with no border; in light its hairline is the edge. */
 [data-theme="dark"] [data-kit="card"] { border-color: transparent; }
 /* Change 18: a checked model row is a tick, not a highlight bar. */

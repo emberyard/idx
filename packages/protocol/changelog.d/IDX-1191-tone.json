@@ -1,7 +1,8 @@
 {
-  "headline": "The sidebar and the window are easier to tell apart, and a waiting approval sits in the middle of the chat.",
+  "headline": "The sidebar, the window, and the message box match the measured reference tones.",
   "improved": [
-    "The sidebar slab and the main window use a clearer step of tone in dark, light, and Balanced. Text stays readable.",
-    "A waiting approval card is centred in the chat column. Deny, Allow, holds, and undo are the same."
+    "Dark sidebar, window, and message box sit on the measured lightness steps, with a one-pixel line at the sidebar edge in light, dark, and Balanced.",
+    "Placeholder text on the message box, and the model and mode words, clear 4.5:1.",
+    "A waiting approval card has the same padding above and below its buttons. Deny, Allow, holds, and undo are the same."
   ]
 }

@@ -78,9 +78,9 @@ describe('themes', () => {
       for (const role of COLOR_ROLES) expect(colors[t][role], `${t}.${role}`).toBeTruthy();
     }
   });
-  it('dark is warm charcoal, stepped: well < background < sidebar < card < popover < message', () => {
+  it('dark is warm charcoal, stepped: well < background < sidebar < message < card < popover', () => {
     const L = (role: keyof typeof colors.dark) => Number(/^oklch\(([\d.]+)/.exec(colors.dark[role])![1]);
-    const ladder = (['well', 'background', 'sidebar', 'card', 'popover', 'message'] as const).map(L);
+    const ladder = (['well', 'background', 'sidebar', 'message', 'card', 'popover'] as const).map(L);
     expect(ladder).toEqual([...ladder].sort((a, b) => a - b));
     expect(colors.dark.background).toMatch(/ 85\)$/);
   });

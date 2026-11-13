@@ -162,8 +162,8 @@ const meaning = {
     attn: oklch(0.8, 0.14, 68), 'attn-text': oklch(0.86, 0.1, 72), 'attn-surface': tint('attn', 10), 'attn-border': tint('attn', 35),
     ok: oklch(0.75, 0.1, 152), 'ok-text': oklch(0.82, 0.11, 152), 'ok-surface': tint('ok', 12),
     focus: oklch(0.72, 0.07, FOCUS_HUE), 'focus-text': oklch(0.78, 0.07, FOCUS_HUE),
-    /* Warm white over any surface: hover 6%, pressed 9%, selected 12% (IDX-1183; spec 3.2 says 11%, the darker sidebar needs 12 to stay >= 1.25 off itself): hover >= 1.10, selected >= 1.14 off hover against the surface, on sidebar, window, card and popover. */
-    'overlay-hover': oklch(0.95, 0.01, NH, 0.06), 'overlay-pressed': oklch(0.95, 0.01, NH, 0.09), 'overlay-selected': oklch(0.95, 0.01, NH, 0.12),
+    /* Warm white over any surface: hover 6%, pressed 8%, selected 9%. IDX-1191 round 3: 12% selected measured about .10 L on the sidebar, louder than the reference row. 9% stays >= 1.25 off the surface and >= 1.06 off hover, on sidebar, window, card and popover. */
+    'overlay-hover': oklch(0.95, 0.01, NH, 0.06), 'overlay-pressed': oklch(0.95, 0.01, NH, 0.08), 'overlay-selected': oklch(0.95, 0.01, NH, 0.09),
   },
   light: {
     danger: oklch(0.55, 0.2, 24), 'danger-text': oklch(0.49, 0.19, 24), 'danger-surface': tint('danger', 9),
@@ -181,8 +181,8 @@ export const MEANING_ROLES = Object.keys(meaning.dark) as readonly MeaningRole[]
 
 type Table = Omit<Record<ColorRole, string>, AliasedRole | MeaningRole>;
 const light: Table = {
-  /* Ivory paper. IDX-1191 tone: the white sidebar is a clear slab above the page (about 1.14:1, the same kind of step as dark).
-     Window .955 < sidebar = card = popover 1.0. A light popover is told from a card by its border and the `menu` shadow. */
+  /* Ivory paper. IDX-1191 round 3: no light capture, so this step is derived from the dark measured step (.026 L), not measured.
+     Window .955 < sidebar .981 < card = popover 1.0, plus an opaque hairline on the sidebar edge. A light popover is told from a card by its border and the `menu` shadow. */
   background: n(0.955, 0.007), foreground: n(0.27, 0.0075), 'foreground-strong': n(0.2, 0.0075),
   card: n(1, 0), popover: n(1, 0),
   /* Graphite ink, like the icon tile; hover lifts a step. */
@@ -190,14 +190,17 @@ const light: Table = {
   'primary-hover': n(0.36, 0.008),
   /* IDX-1175: pressed goes one step past hover in the same direction (about 20% toward the window; 10% would land on hover). */
   'primary-pressed': n(0.42, 0.008),
-  secondary: n(0.3, 0.02, 0.045), muted: n(0.3, 0.02, 0.06), 'muted-foreground': n(0.49, 0.012), 'subtle-foreground': n(0.5, 0.012),
+  secondary: n(0.3, 0.02, 0.045), muted: n(0.3, 0.02, 0.06), 'muted-foreground': n(0.49, 0.012),
+  /* .498 is the lightest step that still clears 4.5:1 on the composer (message .90) after 8-bit paint, and stays quieter than muted .49. */
+  'subtle-foreground': n(0.498, 0.012),
   message: n(0.90, 0.011),
   border: n(0.87, 0.012), input: n(0.82, 0.013),
   /* IDX-588: the edge of a text field is the only cue that it is one (WCAG 1.4.11): 3:1 on the window, cards and the sidebar. */
   'field-border': n(0.62, 0.012),
   selection: oklch(0.62, 0.07, FOCUS_HUE, 0.24),
-  sidebar: n(1, 0), 'sidebar-foreground': n(0.27, 0.0075), 'sidebar-muted-foreground': n(0.44, 0.012), 'sidebar-subtle-foreground': n(0.45, 0.012),
-  'sidebar-border': n(0.87, 0.012),
+  sidebar: n(0.981), 'sidebar-foreground': n(0.27, 0.0075), 'sidebar-muted-foreground': n(0.44, 0.012), 'sidebar-subtle-foreground': n(0.45, 0.012),
+  /* Opaque hairline, derived: .88 on the .981 sidebar is about 1.36:1, the same contrast as the measured dark line. */
+  'sidebar-border': n(0.88, 0.012),
   /* IDX-424 layer cues without hue: the hairline that ties a project's chats to it, the one folder colour. (The raised tab and the selected
      row are `overlay-selected` now: IDX-1170.) */
   'sidebar-guide': n(0.3, 0.02, 0.13), 'project-icon': n(0.5, 0.02),
@@ -214,10 +217,10 @@ const light: Table = {
   ...cliAccents(0.55, 0.13),
 };
 const dark: Table = {
-  /* Dark is the primary theme (warm charcoal, hue 85). IDX-1191 tone: the sidebar is the lighter slab by about the same step
-     Claude's #1d1d1d has over #181818 (~1.21:1). The card, popover and message stay above that slab.
-     well .16 < window .205 < sidebar .28 < card .32 < popover .36 < message .40 (no grain; painted = token).
-     Anything that can touch steps >= 1.08:1 and >= .035 L (tested in ladder.test.ts). Not pure black. */
+  /* Dark is the primary theme (warm charcoal, hue 85). IDX-1191 round 3 copies the measured Claude desktop lightness:
+     sidebar .231 on window .205 (a step of .026, about 1.06:1), composer .285, hairline .325 (the measured #343434, our hue).
+     well .16 < window .205 < sidebar .231 < message .285 < card .32 < popover .36 (no grain; painted = token).
+     The sidebar step is the reference, under the old 1.08 floor. Card and popover stay above the composer. Not pure black. */
   background: n(0.205), foreground: n(0.93, 0.008), 'foreground-strong': n(0.975, 0.006),
   card: n(0.32), popover: n(0.36),
   /* Warm off-white, like the icon's chat bubble; charcoal text; hover dims a step. */
@@ -225,13 +228,14 @@ const dark: Table = {
   'primary-hover': n(0.85, 0.01),
   'primary-pressed': n(0.78, 0.01),
   secondary: n(0.95, 0.01, 0.05), muted: n(0.95, 0.01, 0.07), 'muted-foreground': n(0.82, 0.011), 'subtle-foreground': n(0.84, 0.011),
-  message: n(0.40, 0.0065),
+  message: n(0.285, 0.0065),
   /* Hairlines are 12% warm white: 1.38:1 on the window, 1.41 on a card (8% vanished on cards). */
   border: n(0.95, 0.01, 0.12), input: n(0.95, 0.01, 0.16),
   'field-border': n(0.95, 0.01, 0.46),
   selection: oklch(0.62, 0.07, FOCUS_HUE, 0.38),
-  sidebar: n(0.28), 'sidebar-foreground': n(0.92, 0.008), 'sidebar-muted-foreground': n(0.82, 0.011), 'sidebar-subtle-foreground': n(0.78, 0.011),
-  'sidebar-border': n(0.95, 0.01, 0.12),
+  sidebar: n(0.231), 'sidebar-foreground': n(0.92, 0.008), 'sidebar-muted-foreground': n(0.82, 0.011), 'sidebar-subtle-foreground': n(0.78, 0.011),
+  /* Opaque 1 px edge. Reference #343434 is L .325; hue stays our neutral so the line is warm, not a second grey. */
+  'sidebar-border': n(0.325),
   'sidebar-guide': n(0.95, 0.01, 0.12), 'project-icon': n(0.72, 0.02),
   'scrollbar-thumb': n(1, 0, 0.12), 'scrollbar-thumb-hover': n(1, 0, 0.2),
   /* Idle dot must clear 3:1 on the lighter sidebar and its selected row (0.60 measured 2.98 on the selected row). */

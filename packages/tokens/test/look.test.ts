@@ -43,16 +43,24 @@ describe('IDX-670 new look: palette rules', () => {
         expect(c.c > NO_PURPLE.maxChroma && c.h >= NO_PURPLE.from && c.h <= NO_PURPLE.to, `${t} ansi ${name}`).toBe(false);
       }
     });
-    it(`${t}: hairlines are ${HAIRLINE_PCT[lookBase[t]]}% ink`, () => {
-      for (const role of ['border', 'sidebar-border'] as const) expect(colorsV2[t][role], `${t}.${role}`).toMatch(new RegExp(`/ ${HAIRLINE_PCT[lookBase[t]] / 100}\\)$`));
+    it(`${t}: the general hairline is ${HAIRLINE_PCT[lookBase[t]]}% ink`, () => {
+      expect(colorsV2[t].border, `${t}.border`).toMatch(new RegExp(`/ ${HAIRLINE_PCT[lookBase[t]] / 100}\\)$`));
+    });
+    it(`${t}: the sidebar edge is an opaque hairline, about 1.3:1 off the sidebar`, () => {
+      expect(colorsV2[t]['sidebar-border'], `${t}.sidebar-border`).not.toMatch(/ \/ /);
+      const base = lookBase[t];
+      const p = paletteOf(t);
+      const line = paint(base, ['sidebar-border'], p);
+      const side = paint(base, ['sidebar'], p);
+      expect(contrast(line, side), t).toBeGreaterThanOrEqual(1.3);
     });
     it(`${t}: native window background matches the page background`, () => {
       expect(windowBackgroundV2[t]).toBe(toHex(Object.values(parseColor(colorsV2[t].background)).slice(0, 3)));
     });
   }
-  it('Balanced sits between Light and Dark and keeps its ladder (well < background < sidebar < card < popover < message)', () => {
+  it('Balanced sits between Light and Dark and keeps its ladder (well < background < sidebar < message < card < popover)', () => {
     const L = (role: (typeof COLOR_ROLES)[number]) => Number(/^oklch\(([\d.]+)/.exec(colorsV2.balanced[role])![1]);
-    const ladder = (['well', 'background', 'sidebar', 'card', 'popover', 'message'] as const).map(L);
+    const ladder = (['well', 'background', 'sidebar', 'message', 'card', 'popover'] as const).map(L);
     expect(ladder).toEqual([...ladder].sort((a, b) => a - b));
     const bg = (t: LookTheme) => lch(colorsV2[t].background).l;
     expect(bg('balanced')).toBeGreaterThan(bg('dark'));

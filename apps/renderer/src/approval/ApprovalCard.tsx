@@ -181,8 +181,8 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
         <p data-testid="approval-sent" role="status" className="mt-3 text-right text-sm text-muted-foreground">{sentWord(flow.decision, resuming)}</p>
       ) : reason ? null : (
         // While the note box is open it carries the one Deny (Enter) and Close (Esc): a second Deny above it would send without the note.
-        <div data-answer-row className={cn('flex min-w-0 items-center gap-2', compact ? 'shrink-0' : 'mt-3 w-full')}>
-        <div data-permission-actions data-testid="approval-actions" className="flex min-w-0 shrink-0 items-center justify-end gap-2">
+        <div data-answer-row className={cn('relative flex h-control-sm min-w-0 items-center', compact ? 'shrink-0' : 'mt-3 w-full')}>
+        <div data-permission-actions data-testid="approval-actions" className={cn('flex min-w-0 shrink-0 items-center justify-end gap-2', compact ? '' : 'ml-auto')}>
           {state === 'confirm' ? (
             <>
               <Button size="sm" variant="secondary" data-testid="approval-not-now" className={SLOT} onClick={() => { flow.cancel(); refocusCard(sectionRef.current); }}>{APPROVAL_FLOW.copy.notNow}</Button>
@@ -202,9 +202,10 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
             </>
           )}
         </div>
-          {/* Secondary answers: after the slots in tab order, drawn at the row's left edge, visible on hover or focus (nothing here is the next action). */}
+          {/* Secondary answers: after the slots in tab order, drawn at the row's left edge, visible on hover or focus (nothing here is the next action).
+              On the full card they are out of flow so an invisible wrap cannot add a band under Deny and Allow. The row is one control tall, so the card's bottom padding matches its top. */}
           {(canAnswer || state === 'review') && !reason ? (
-            <div data-testid="approval-secondary" className="order-first mr-auto -ml-2 flex min-w-0 flex-1 flex-wrap items-center gap-1 opacity-0 transition-quick group-hover/perm:opacity-100 group-has-[:focus-visible]/perm:opacity-100">
+            <div data-testid="approval-secondary" className={cn('flex min-w-0 items-center gap-1 opacity-0 transition-quick group-hover/perm:opacity-100 group-has-[:focus-visible]/perm:opacity-100', compact ? 'order-first mr-auto -ml-2 flex-1 flex-nowrap' : 'absolute inset-y-0 left-0 max-w-[calc(100%-11rem)] overflow-hidden')}>
               {state === 'review' ? <Button size="sm" variant="quiet" className="type-meta" data-testid="approval-not-now" data-review-close onClick={() => { flow.cancel(); refocusCard(sectionRef.current); }}>{SERIOUS_APPROVAL.copy.notNow}</Button> : null}
               {allowAlways && state !== 'review' ? (
                 <Button size="sm" variant="quiet" data-testid="approval-always" data-always-scope={scope.kind} title={scope.kind === 'patterns' || scope.kind === 'rules' ? `${scope.patterns.join('\n')}\n${scope.hint}` : scope.hint}

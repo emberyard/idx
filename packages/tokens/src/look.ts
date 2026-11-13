@@ -33,9 +33,10 @@ const NH = 85;
 const n = (l: number, c = 0.005, a?: number) => oklch(l, c, NH, a);
 
 /**
- * Hairline ink, percent alpha (border, sidebar border): 12% on the dark themes (IDX-1170: 8% measured 1.21:1 on the window and vanished on
+ * General hairline ink, percent alpha (`border` only). 12% on the dark themes (IDX-1170: 8% measured 1.21:1 on the window and vanished on
  * cards; 12% is 1.38 on the window and 1.41 on a card). Light needs 10% (the lab's light value): at 8% even near-black ink on the ivory page
  * measures 1.19:1, under the 1.2 the contrast engine asks of a border.
+ * The sidebar edge is not this wash. It is the opaque `sidebar-border` (IDX-1191 round 3: a 1 px line at the reference lightness).
  */
 export const HAIRLINE_PCT = { dark: 12, light: 10 } as const;
 
@@ -44,30 +45,32 @@ const hairLight = n(0.27, 0.02, HAIRLINE_PCT.light / 100);
 
 const lightV2: Record<ColorRole, string> = applyAliases({
   ...colors.light,
-  border: hairLight, 'sidebar-border': hairLight,
+  border: hairLight,
 });
 
 const darkV2: Record<ColorRole, string> = applyAliases({
   ...colors.dark,
-  border: hairDark, 'sidebar-border': hairDark,
+  border: hairDark,
 });
 
 /**
- * Balanced (lab-v2 `.app`: bg #2e2e2c, sidebar #262624, raised #363533, popover #3d3c39, message #42413d, text #eeede8 / #c3c0b8 / #a09d95):
- * the dark roles lifted about .05 in lightness, same warm hue, same status and accent hues.
- * Ladder: well < background < sidebar < card < popover < message. The sidebar is the lighter slab in every theme (IDX-1191 tone).
+ * Balanced: the dark relation, derived (no Balanced capture). Window .30, sidebar one .026 step lighter, then composer, card and popover
+ * each a visible step. The sidebar hairline is opaque near .40 (about 1.35:1 on the sidebar, the measured dark line's contrast).
+ * Ladder: well < background < sidebar < message < card < popover. The sidebar is the lighter slab in every theme (IDX-1191).
  */
 const balancedV2: Record<ColorRole, string> = applyAliases({
   ...darkV2,
-  background: n(0.3, 0.004), card: n(0.33, 0.004), popover: n(0.356, 0.005), message: n(0.375, 0.007),
+  background: n(0.3, 0.004), sidebar: n(0.326, 0.004), message: n(0.35, 0.007), card: n(0.37, 0.004), popover: n(0.39, 0.005),
+  'sidebar-border': n(0.4, 0.005),
   foreground: n(0.945, 0.007), 'foreground-strong': n(0.98, 0.005),
   'muted-foreground': n(0.84, 0.011), 'subtle-foreground': n(0.86, 0.011),
-  sidebar: n(0.325, 0.004), 'sidebar-foreground': n(0.94, 0.007),
+  'sidebar-foreground': n(0.94, 0.007),
   'sidebar-muted-foreground': n(0.84, 0.011), 'sidebar-subtle-foreground': n(0.82, 0.011),
   'project-icon': n(0.76, 0.02),
   well: n(0.235, 0.004),
   'status-idle': n(0.7, 0.01), 'attn-running': n(0.66, 0.01),
-  'danger-text': oklch(0.88, 0.09, 20), 'overlay-selected': oklch(0.95, 0.01, 85, 0.12), 'diff-del': oklch(0.74, 0.15, 18),
+  /* .77 keeps the removed-diff count at 4.5:1 on the lifted card (.37). .74 measured 4.22. */
+  'danger-text': oklch(0.88, 0.09, 20), 'diff-del': oklch(0.77, 0.15, 18),
   backdrop: n(0.13, 0.005, 0.5),
 });
 

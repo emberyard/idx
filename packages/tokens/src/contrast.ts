@@ -91,6 +91,9 @@ export const PAIRS: readonly Pair[] = [
   // at full strength (the old pair measured muted/70 at 3:1, a class nothing paints), so those two on the surfaces below are the placeholder pairs.
   T('placeholder (muted) on window', 'muted-foreground', ['background']),
   T('placeholder (subtle) on card', 'subtle-foreground', ['card']),
+  // IDX-1191 round 3: the message box paints `placeholder:text-subtle-foreground` on the composer fill (`--idx-message`), and the model/mode words under it are `foreground` on the window.
+  T('placeholder on the composer', 'subtle-foreground', ['message']),
+  T('meta on the window', 'foreground', ['background']),
   T('placeholder (muted) on sidebar', 'sidebar-muted-foreground', ['sidebar', 'grain']),
   T('subtle text (labels, placeholders) on window', 'subtle-foreground', ['background']),
   T('subtle text on card', 'subtle-foreground', ['card']),
@@ -117,7 +120,8 @@ export const PAIRS: readonly Pair[] = [
   T('text field border on sidebar', 'field-border', ['sidebar', 'grain'], 'ui'),
   T('text field border on popover', 'field-border', pop, 'ui'),
   // Sidebar
-  S('sidebar vs window', ['sidebar', 'grain'], ['background']),
+  // IDX-1191 round 3: the measured sidebar step is about 1.06:1 (.026 L), under the default 1.08 floor.
+  S('sidebar vs window', ['sidebar', 'grain'], ['background'], { min: 1.05 }),
   T('sidebar title', 'sidebar-foreground', ['sidebar', 'grain']),
     T('sidebar meta', 'sidebar-muted-foreground', ['sidebar', 'grain']),
   T('sidebar meta on selected row', 'sidebar-muted-foreground', ['sidebar', 'grain', 'sidebar-row-active']),
