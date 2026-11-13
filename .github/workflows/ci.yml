@@ -132,6 +132,9 @@ jobs:
           cache: pnpm
       - name: Install
         run: pnpm install --frozen-lockfile
+      # IDX-1195: a live suite that still names a removed test id fails this pull request. Static read of apps/ and packages/; not a live suite.
+      - name: Stale live selectors
+        run: pnpm live:stale
       - name: Typecheck, build and test the changed packages
         env:
           PACKAGES: ${{ needs.changes.outputs.packages }}
@@ -252,6 +255,10 @@ jobs:
       # ubuntu-latest already ships python3, make and g++. Electron's binary is fetched lazily, never here.
       - name: Install
         run: pnpm install --frozen-lockfile
+
+      # IDX-1195: same static sweep as the light lane, so a full-lane edit of a live suite fails here too.
+      - name: Stale live selectors
+        run: pnpm live:stale
 
       # IDX-331: a version bump without What's new lines fails here, on the PR (the changelog is the one source of the app's
       # What's new, the update button's headlines and the GitHub release notes).
