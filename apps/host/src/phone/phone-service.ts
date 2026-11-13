@@ -12,7 +12,7 @@ import { listPhoneFolders } from './folders.js';
 import { type Gateway, startGateway } from './gateway.js';
 import { type GuardAccount, type GuardContext, guardCall } from './guard.js';
 import { PairingCodes } from './pairing.js';
-import { APNS_TOPIC } from './apns.js';
+import { APNS_TOPIC, http2ApnsTransport } from './apns.js';
 import { PhonePush, type PhonePushDeps, alertState } from './phone-push.js';
 import { PhoneStore } from './phone-store.js';
 import { HostLink, storedRelayUrl, useAnywhereEnabled, type LinkStatus } from './link.js';
@@ -155,7 +155,7 @@ export class PhoneService {
           useAnywhere: () => useAnywhereEnabled(deps.db),
           now: deps.now,
           topic: APNS_TOPIC,
-          ...(deps.push.apns?.transport ? { transport: deps.push.apns.transport } : {}),
+          transport: deps.push.apns?.transport ?? http2ApnsTransport(),
         },
       } : {}),
     });
