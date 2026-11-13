@@ -96,6 +96,14 @@ describe('pretag reuse', () => {
       { name: 'phone', result: 'fail', seconds: 3 },
       { name: 'layout', result: 'absent', seconds: null },
     ]);
+    const hyphen = '  ok   live:context-changes  12s\n  FAIL live:context-review  4s\n';
+    expect(reuse.parseSuiteResults(hyphen)).toEqual([
+      { name: 'context-changes', result: 'pass', seconds: 12 },
+      { name: 'context-review', result: 'fail', seconds: 4 },
+    ]);
+    const recorded = reuse.buildRecord({ commit: COMMIT, tree: TREE, listed: ['context-changes'], output: hyphen, at: AT });
+    expect(reuse.staleReason(recorded)).toBe('');
+    expect(reuse.reusePlan({ record: recorded, commit: COMMIT, tree: TREE, tag: COMMIT, suites: 'context-changes' }).reuse).toEqual(['context-changes']);
   });
 
   it('the plan command reads the file the regression reads', () => {

@@ -62,10 +62,31 @@ export const RELEASE = {
   repo: 'emberyard/idx',
 };
 
-const SEMVER = /^\d+\.\d+\.\d+$/;
-const parse = (v) => v.split('.').map(Number);
-/** Pure: <0, 0, >0 like a compare function for X.Y.Z. */
-export function compareVersions(a, b) { const x = parse(a); const y = parse(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0; }
+const SEMVER_RE = /^\d+\.\d+\.\d+$/;
+/** X.Y.Z and nothing else. `$` alone also matches before a trailing newline, which would write a broken version. */
+export function isReleaseVersion(v) {
+  return typeof v === 'string' && SEMVER_RE.exec(v)?.[0] === v;
+}
+function versionPart(raw) {
+  if (raw === undefined) return 0;
+  return /^\d+$/.test(raw) ? Number(raw) : NaN;
+}
+/** Pure: <0, 0, >0 for X.Y.Z. A missing component is 0. A component that is not all digits is NaN, which is not "newer". */
+export function compareVersions(a, b) {
+  const x = String(a).split('.');
+  const y = String(b).split('.');
+  const xp = [0, 1, 2].map((i) => versionPart(x[i]));
+  const yp = [0, 1, 2].map((i) => versionPart(y[i]));
+  for (let i = 0; i < 3; i++) {
+    if (Number.isNaN(xp[i]) || Number.isNaN(yp[i])) return NaN;
+    if (xp[i] !== yp[i]) return xp[i] - yp[i];
+  }
+  return 0;
+}
+/** True only when `next` is strictly newer. Equal, older, or not comparable (NaN) is false. */
+export function releaseIsNewer(next, previous) {
+  return compareVersions(next, previous) > 0;
+}
 
 /** Pure: the package.json text with its top-level version changed. Keeps every other byte. Throws when the file is not at `from`. */
 export function bumpPackageJson(text, from, to) {
@@ -128,7 +149,7 @@ function matchBrace(text, open) {
 }
 
 export function rewriteChangelogNext(text, version, date, fragments = []) {
-  if (!SEMVER.test(version)) throw new Error(`bad version ${version}`);
+  if (!isReleaseVersion(version)) throw new Error(`bad version ${version}`);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`bad date ${date}`);
   const markers = text.match(new RegExp(RELEASE.nextMarker.source, 'gm')) ?? [];
   if (markers.length > 1) throw new Error('changelog has more than one NEXT marker');
@@ -177,11 +198,46 @@ export function releaseChangelog(text, version, date, fragments = []) {
   };
 }
 
+/** Index of the `}` that closes the `{` at `open`, skipping strings and comments. -1 when it never closes. */
+function closingBrace(text, open) {
+  let depth = 0;
+  let quote = '';
+  let esc = false;
+  for (let i = open; i < text.length; i++) {
+    const c = text[i];
+    if (quote) {
+      if (esc) { esc = false; continue; }
+      if (c === '\\') { esc = true; continue; }
+      if (c === quote) quote = '';
+      continue;
+    }
+    if (c === '/' && text[i + 1] === '/') {
+      const nl = text.indexOf('\n', i);
+      i = nl < 0 ? text.length : nl;
+      continue;
+    }
+    if (c === '/' && text[i + 1] === '*') {
+      const end = text.indexOf('*/', i + 2);
+      i = end < 0 ? text.length : end + 1;
+      continue;
+    }
+    if (c === "'" || c === '"' || c === '`') { quote = c; continue; }
+    if (c === '{') depth++;
+    else if (c === '}') {
+      depth--;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
 /** Pure: adds `'<version>': <schema>` to ROLLBACK.knownSchemas (last row), once. Throws on a wrong existing number. */
 export function addKnownSchema(text, version, schema) {
-  const start = text.indexOf('knownSchemas: {');
+  const marker = 'knownSchemas: {';
+  const start = text.indexOf(marker);
   if (start < 0) throw new Error('ROLLBACK.knownSchemas not found in config.ts');
-  const end = text.indexOf('}', start);
+  const end = closingBrace(text, start + marker.length - 1);
+  if (end < 0) throw new Error('ROLLBACK.knownSchemas not found in config.ts');
   const body = text.slice(start, end);
   const have = new RegExp(`'${version.replace(/\./g, '\\.')}':\\s*(\\d+)`).exec(body);
   if (have) {
@@ -258,7 +314,7 @@ export async function main(argv) {
     console.error('usage: release.mjs <version> --ticket IDX-n [--dry-run] [--local-tests] [--serial] [--no-phone] [--no-regression] [--skip-pretag] [--skip-gate] [--date YYYY-MM-DD] [--interval 20]');
     return o.help ? 0 : 2;
   }
-  if (!SEMVER.test(o.version)) { console.error(`release: "${o.version}" is not X.Y.Z`); return 2; }
+  if (!isReleaseVersion(o.version)) { console.error(`release: "${o.version}" is not X.Y.Z`); return 2; }
   if (!/^[A-Z][A-Z0-9]+-\d+$/.test(o.ticket)) { console.error(`release: "${o.ticket}" is not a Jira key like IDX-544`); return 2; }
 
   const say = (s) => console.log(o.dry ? `[dry-run] ${s}` : s);
@@ -282,7 +338,7 @@ export async function main(argv) {
   try {
     step(1, 'preflight');
     const previous = JSON.parse(rd('package.json')).version;
-    if (compareVersions(o.version, previous) <= 0) throw new Error(`${o.version} is not newer than package.json (${previous})`);
+    if (!releaseIsNewer(o.version, previous)) throw new Error(`${o.version} is not newer than package.json (${previous})`);
     if (git('status', '--porcelain') !== '') throw new Error('the working tree is not clean');
     say('git fetch origin main --tags');
     if (!o.dry) git('fetch', 'origin', 'main', '--tags');

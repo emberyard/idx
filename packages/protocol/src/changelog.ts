@@ -3054,7 +3054,7 @@ export function renderReleaseNotes(e: ChangelogEntry, productName = 'IDX'): stri
  * HTML GitHub's feed gives when a release has no notes in latest-mac.yml, or no notes at all) gives none, never a guess.
  */
 export function parseHeadlines(notes: unknown, max = 2): string[] {
-  if (typeof notes !== 'string') return [];
+  if (typeof notes !== 'string' || !(max > 0)) return [];
   const out: string[] = [];
   for (const raw of notes.split('\n')) {
     const m = /^\*\*(.+)\*\*$/.exec(raw.trim());

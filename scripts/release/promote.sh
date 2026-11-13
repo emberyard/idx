@@ -25,7 +25,7 @@ while [ $# -gt 0 ]; do
 done
 [ -n "$TAG" ] || { echo "usage: promote.sh <tag|version> [--dry-run]" >&2; exit 2; }
 case "$TAG" in v*) ;; [0-9]*) TAG="v$TAG" ;; esac
-printf '%s' "$TAG" | grep -Eq '^[A-Za-z0-9._-]+$' || { echo "bad tag '$TAG'" >&2; exit 2; }
+[[ "$TAG" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "bad tag '$TAG'" >&2; exit 2; }
 VERSION="${TAG#v}"
 ghr() { if [ -n "${RELEASES_GH_TOKEN:-}" ]; then GH_TOKEN="$RELEASES_GH_TOKEN" gh "$@"; else gh "$@"; fi; }
 say() { echo "[promote $(date +%H:%M:%S)] $*"; }
@@ -39,7 +39,7 @@ say "$TAG = ${SHA:0:8}"
 # The release on the feed repo (drafts are invisible to `gh release view <tag>`, so list).
 # IDX-852: a draft made before its tag exists on the feed repo is listed as tag_name 'untagged-<hash>' with name '<tag>', so match drafts by name too;
 # the publish PATCH below sets tag_name + target_commitish so GitHub creates the real tag on publish.
-ROW="$(ghr api "repos/$FEED_REPO/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\" or (.draft and .name == \"$TAG\")) | \"\\(.id) \\(.draft) \\([.assets[] | select(.state == \"uploaded\") | .name] | sort | join(\",\"))\"" 2>/dev/null | head -n1)"
+ROW="$(ghr api "repos/$FEED_REPO/releases?per_page=100" --arg tag "$TAG" --jq '.[] | select(.tag_name == $tag or (.draft and .name == $tag)) | "\(.id) \(.draft) \([.assets[] | select(.state == "uploaded") | .name] | sort | join(","))"' 2>/dev/null | head -n1)"
 [ -n "$ROW" ] || not_ready "no release $TAG on $FEED_REPO yet (build has not created the draft)"
 ID="${ROW%% *}"; rest="${ROW#* }"; DRAFT="${rest%% *}"; ASSETS="${rest#* }"; [ "$ASSETS" = "$rest" ] && ASSETS=""
 
@@ -79,7 +79,7 @@ fi
 
 # Never move Latest backwards (a stale re-run must not downgrade users).
 ver_gt() { [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n1)" = "$1" ] && [ "$1" != "$2" ]; }
-if printf '%s' "$LATEST" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' && printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+if [[ "$LATEST" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] && [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   ver_gt "${LATEST#v}" "$VERSION" && refuse "Latest is $LATEST, newer than $TAG; not moving Latest backwards"
 fi
 

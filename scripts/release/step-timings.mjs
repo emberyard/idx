@@ -25,7 +25,7 @@ export function stepDurations(payload) {
         job: job.name ?? '',
         step: step.name ?? '',
         conclusion: step.conclusion ?? '',
-        seconds: start !== null && end !== null ? Math.round((end - start) / 1000) : null,
+        seconds: start !== null && end !== null && end >= start ? Math.round((end - start) / 1000) : null,
       });
     }
   }

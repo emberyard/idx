@@ -6,7 +6,7 @@ import { PHONE_REMOTE, PROTOCOL_VERSION } from '../src/config.js';
 import { COMPAT_CONTRACT, compareVersions, isReleasedVersion, type Deprecation } from '../src/config-compat.js';
 import { methods } from '../src/schemas/methods.js';
 import { events } from '../src/schemas/events.js';
-import { sample, samples, snapshotDiff, snapshotOf, snapshotProblems, validate, validateLenient, type JsonSchema, type ProtocolSnapshot } from '../src/compat-snapshot.js';
+import { sample, samples, snapshotDiff, snapshotOf, snapshotProblems, stringMatching, validate, validateLenient, type JsonSchema, type ProtocolSnapshot } from '../src/compat-snapshot.js';
 
 const dir = join(fileURLToPath(new URL('..', import.meta.url)), COMPAT_CONTRACT.dir);
 export const recorded = (): ProtocolSnapshot[] =>
@@ -143,6 +143,10 @@ describe('IDX-746 P2 samples and the validator', () => {
   it('a string pattern is a value the host accepts (IDX-1133: an Expo push token, not "x")', () => {
     const schema: JsonSchema = { type: 'string', pattern: '^ExponentPushToken\\[[A-Za-z0-9_-]{10,180}\\]$' };
     expect(sample(schema)).toBe('ExponentPushToken[AAAAAAAAAA]');
+    const negated = stringMatching('^[^0-9]$');
+    expect(negated).toBeDefined();
+    expect(/^[^0-9]$/.test(negated!)).toBe(true);
+    expect(stringMatching('^[A-Za-z0-9_-]{10}')).toBe('AAAAAAAAAA');
   });
   it('samples walk every value of an enum and every union branch', () => {
     const schema: JsonSchema = { type: 'object', required: ['a', 'b'], properties: { a: { enum: ['x', 'y', 'z'] }, b: { anyOf: [{ type: 'string' }, { type: 'number' }] } } };

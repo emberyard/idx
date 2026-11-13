@@ -85,12 +85,12 @@ if [ "$USER_GATE" -eq 0 ]; then
   if [ -n "$REUSE" ] && [ -z "$RUNLIST" ]; then
     GATE_CMD=""
   elif [ -n "$REUSE" ]; then
-    GATE_CMD="node scripts/live/select-suites.mjs --release-gate --base ${PREV:-origin/main} --no-worktree --except ${REUSE} --run"
+    GATE_CMD="node scripts/live/select-suites.mjs --release-gate --base ${PREV:-origin/main} --no-worktree --run --except ${REUSE}"
     say "running the gate suites that were not reused: $RUNLIST"
   fi
 fi
 
-failed_suites() { grep -oE 'FAIL live:[A-Za-z0-9]+' "$1" | sed 's/FAIL live://' | sort -u | tr '\n' ',' | sed 's/,$//'; }
+failed_suites() { grep -oE 'FAIL live:[A-Za-z0-9]+(-[A-Za-z0-9]+)*' "$1" | sed 's/FAIL live://' | sort -u | tr '\n' ',' | sed 's/,$//'; }
 run_cmd() { # logfile command...   (output also on screen)
   local lf="$1"; shift
   ( cd "$ROOT" && eval "$*" ) 2>&1 | tee -a "$lf"; return "${PIPESTATUS[0]}"
@@ -115,7 +115,8 @@ fi
 
 # --- tier 2: the rest of the full set ---------------------------------------------------------------------------------------------------
 T1=$(date +%s)
-if [ "$TIER" = "both" ]; then FULL_CMD="node scripts/live/select-suites.mjs --full --except $GATE_LIST --run"; else FULL_CMD="node scripts/live/select-suites.mjs --full --run"; fi
+FULL_CMD="$(node "$HERE/suite-commands.mjs" "$TIER" "$GATE_LIST")" || { echo "could not build the full-set command" >&2; exit 1; }
+[ -n "$FULL_CMD" ] || { echo "could not build the full-set command" >&2; exit 1; }
 [ -n "$FULL_CMD_OVERRIDE" ] && FULL_CMD="$FULL_CMD_OVERRIDE"
 post "$FULL_CTX" pending "running the rest of the full set" || true
 if [ "$DRY" -eq 1 ]; then say "dry run: full tier would run: $FULL_CMD"; exit 0; fi

@@ -1907,9 +1907,12 @@ export const PHONE_REMOTE = {
 export type PhoneMode = (typeof PHONE_REMOTE.modes)[number];
 /** IDX-624: a Tailscale address (IPv4 100.64.0.0/10, the CGNAT range Tailscale hands out). */
 export function isTailscaleIPv4(address: string): boolean {
-  const m = /^100\.(\d+)\./.exec(address.replace(/^::ffff:/, ''));
+  const raw = address.replace(/^::ffff:/i, '');
+  const m = /^100\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(raw);
   if (!m) return false;
-  const second = Number(m[1]);
+  const parts = [m[1]!, m[2]!, m[3]!];
+  if (parts.some((p) => String(Number(p)) !== p || Number(p) > 255)) return false;
+  const second = Number(parts[0]);
   return second >= TAILSCALE_CGNAT_SECOND.min && second <= TAILSCALE_CGNAT_SECOND.max;
 }
 const TAILSCALE_CGNAT_SECOND = { min: 64, max: 127 } as const;

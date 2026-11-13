@@ -110,7 +110,17 @@ describe('IDX-960: the phone version is the release version', () => {
   });
   it('refuses a version that is not X.Y.Z or a file without the constant', () => {
     expect(() => version.stampAppJson('{"expo":{}}', 'v1.2')).toThrow();
+    expect(() => version.stampAppJson('{"expo":{}}', '1.2.3\n')).toThrow();
     expect(() => version.stampAppInfo("export const OTHER = '1.0.0';", '1.2.3')).toThrow();
+  });
+  it('does not stamp app.json when appInfo.ts has no APP_VERSION', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'idx-phone-version-partial-'));
+    for (const d of ['apps/mobile/src']) mkdirSync(join(dir, d), { recursive: true });
+    const appJson = `${JSON.stringify({ expo: { version: '0.0.1', name: 'keep' } })}\n`;
+    writeFileSync(join(dir, 'apps/mobile/app.json'), appJson);
+    writeFileSync(join(dir, 'apps/mobile/src/appInfo.ts'), "export const OTHER = '0.0.1';\n");
+    expect(() => version.stampCheckout(dir, '1.2.3')).toThrow(/APP_VERSION/);
+    expect(readFileSync(join(dir, 'apps/mobile/app.json'), 'utf8')).toBe(appJson);
   });
   it('stampCheckout takes the release version from apps/desktop/package.json', () => {
     const dir = mkdtempSync(join(tmpdir(), 'idx-phone-version-'));
