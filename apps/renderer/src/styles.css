@@ -165,6 +165,7 @@
     --idx-sidebar-guide: var(--idx-field-border);
     --idx-muted-foreground: var(--idx-foreground);
     --idx-subtle-foreground: var(--idx-foreground);
+    --idx-composer-placeholder: var(--idx-foreground);
     --idx-sidebar-muted-foreground: var(--idx-sidebar-foreground);
     --idx-sidebar-subtle-foreground: var(--idx-sidebar-foreground);
   }
@@ -629,7 +630,9 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
 
 /* ticket 962: the message box is an opaque card. An approval is a normal card with a side rail. */
 .composer-surface {
-  border-radius: var(--idx-radius-xl);
+  /* ticket 1191 gap B: radius lg (12) is the composer step. The resting slab is 104 px; composer-min stays the 24 px line floor. */
+  border-radius: var(--idx-radius-lg);
+  min-height: var(--idx-size-composer-slab);
   background-color: var(--idx-message);
   /* One hairline lives on the utility. A second border stacked a muddy double edge. */
   backdrop-filter: none;
@@ -737,20 +740,25 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
    and the one-time offer under it: heading, In row, box, offer. (The old rule matched the children, which are no longer flex items, and left the box above its heading.) */
 [data-new-chat-page][data-placement='center'] [data-new-chat-intro] { order: -1; }
 [data-placement='center'] [data-testid='chat-below'] { display: none; }
-/* An existing empty or one-exchange chat keeps its header pinned. The composer sits up from the
-   bottom (optical centre). The old rule centred the header with the text, so the sentence hit the rule. */
-[data-placement='center']:not([data-new-chat-page]) { justify-content: flex-start; }
+/* ticket 1191 gap B: an existing empty chat pins the header, then centres the sentence and the field
+   in the space under it. Equal spacers plus 10vh padding-bottom sit that group a little above centre,
+   the same optical place as the new-chat page. Centring the placement div itself pulled the header
+   down with the sentence. order:-1 stays on the new-chat page only. */
+[data-placement='center']:not([data-new-chat-page]) { justify-content: flex-start; padding-bottom: 10vh; }
+[data-placement='center']:not([data-new-chat-page])::before { content: ""; flex: 1 1 0; min-height: 0; }
+[data-placement='center']:not([data-new-chat-page])::after { content: ""; flex: 1 1 0; min-height: 0; }
+[data-placement='center']:not([data-new-chat-page]) > header { order: -1; flex: 0 0 auto; }
 [data-placement='center']:not([data-new-chat-page]) > .relative {
-  flex: 1 1 auto;
+  order: 0;
+  flex: 0 0 auto;
   display: flex;
   flex-direction: column;
-  /* flex-end parked a content-sized scroller at the bottom. Docking then moved that box from there to the header (a layout shift). The box stays under the header; the composer margin is what centres an empty chat. */
   justify-content: flex-start;
 }
-[data-placement='center']:not([data-new-chat-page]) [data-transcript-scroller] { flex: 1 1 auto; }
+[data-placement='center']:not([data-new-chat-page]) [data-transcript-scroller] { flex: 0 0 auto; }
 /* Wide answers scroll inside their own box. The transcript itself scrolls only up and down, so a code block's sideways scroll is not a second scroller on the same axis. */
 [data-transcript-scroller] { overflow-x: clip; }
-[data-placement='center']:not([data-new-chat-page]) [data-testid='composer-slot'] { margin-bottom: 28vh; }
+[data-placement='center']:not([data-new-chat-page]) [data-testid='composer-slot'] { margin-top: calc(var(--idx-size-spacing) * 4); margin-bottom: 0; }
 /* Tool work is a dim row. The answer stays the loud thing (chat-claude-dark-thread). */
 [data-theme='dark'] .dialog-backdrop { backdrop-filter: none; background-color: var(--idx-backdrop); }
 [data-tool-step] { color: var(--idx-muted-foreground); }

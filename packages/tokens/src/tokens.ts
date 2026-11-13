@@ -38,7 +38,7 @@ const n = (l: number, c = 0.005, a?: number) => oklch(l, c, NH, a);
  */
 export const COLOR_ROLES = [
   'background', 'foreground', 'foreground-strong', 'card', 'popover',
-  'primary', 'primary-foreground', 'primary-hover', 'primary-pressed', 'secondary', 'muted', 'muted-foreground', 'subtle-foreground',
+  'primary', 'primary-foreground', 'primary-hover', 'primary-pressed', 'secondary', 'muted', 'muted-foreground', 'subtle-foreground', 'composer-placeholder',
   'hover', 'message', 'border', 'input', 'field-border', 'ring', 'selection',
   'error', 'error-foreground', 'error-surface', 'error-contrast', 'success', 'success-foreground', 'success-surface',
   'warning', 'warning-foreground', 'warning-surface', 'warning-border',
@@ -191,6 +191,8 @@ const light: Table = {
   /* IDX-1175: pressed goes one step past hover in the same direction (about 20% toward the window; 10% would land on hover). */
   'primary-pressed': n(0.42, 0.008),
   secondary: n(0.3, 0.02, 0.045), muted: n(0.3, 0.02, 0.06), 'muted-foreground': n(0.49, 0.012), 'subtle-foreground': n(0.5, 0.012),
+  /* IDX-1191 gap B: the composer placeholder only. Claude's #7c7c7c (L 0.586) is 3.44:1 on its own fill and 2.92:1 on our message slab, under the 4.5 body floor. Faintest step that still clears 4.5 after 8-bit paint. */
+  'composer-placeholder': n(0.505, 0.012),
   message: n(0.92, 0.011),
   border: n(0.87, 0.012), input: n(0.82, 0.013),
   /* IDX-588: the edge of a text field is the only cue that it is one (WCAG 1.4.11): 3:1 on the window, cards and the sidebar. */
@@ -226,6 +228,8 @@ const dark: Table = {
   'primary-hover': n(0.85, 0.01),
   'primary-pressed': n(0.78, 0.01),
   secondary: n(0.95, 0.01, 0.05), muted: n(0.95, 0.01, 0.07), 'muted-foreground': n(0.82, 0.011), 'subtle-foreground': n(0.79, 0.011),
+  /* IDX-1191 gap B: see the light table. Dark 0.70 paints about 4.57:1 on message L 0.33. */
+  'composer-placeholder': n(0.7, 0.011),
   message: n(0.33, 0.0065),
   /* Hairlines are 12% warm white: 1.38:1 on the window, 1.41 on a card (8% vanished on cards). */
   border: n(0.95, 0.01, 0.12), input: n(0.95, 0.01, 0.16),
@@ -493,7 +497,12 @@ export const size = {
   'swatch-h': '72px',
   /** IDX-62: the Running tray (background tasks and subagents of a chat). */
   tray: '380px', 'tray-list-max': '360px',
-  scrollbar: '6px', 'composer-min': '24px', 'composer-max': '320px', attachment: '44px',
+  scrollbar: '6px',
+  /** One-line floor of the message field. The resting slab height is `composer-slab`. */
+  'composer-min': '24px',
+  /** IDX-1191 gap B: resting composer slab. 104 is the 4 px step nearest the measured ~103. */
+  'composer-slab': '104px',
+  'composer-max': '320px', attachment: '44px',
   'empty-tile': '36px', 'palette-top': '64px',
   /** Settings ▸ Third-party notices (IDX-33): an expanded licence text scrolls past this height. */
   'licence-text-max': '320px',

@@ -236,4 +236,22 @@ describe('Composer', () => {
     const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../styles.css'), 'utf8');
     expect(css).toMatch(/@utility composer-surface \{[^}]*&:focus-within \{ outline-color: var\(--idx-input\); \}/);
   });
+  it('IDX-1191 gap B: the slab is 12 px radius, 104 px tall, with the attach row on the floor and an 8 px gap to the selectors', () => {
+    renderWithIdx(<Composer />, { state: state('idle') });
+    const form = screen.getByRole('form', { name: 'Composer' });
+    expect(form.className).toContain('gap-2');
+    expect(form.className).not.toContain('gap-3');
+    const surface = form.querySelector('.composer-surface') as HTMLElement;
+    expect(surface.className).toContain('rounded-lg');
+    expect(surface.className).not.toContain('rounded-xl');
+    const box = screen.getByRole('textbox', { name: 'Message' });
+    expect(box.className).toContain('placeholder:text-composer-placeholder');
+    expect(box.className).toContain('pt-4');
+    expect(screen.getByRole('button', { name: 'Attach files' }).closest('.mt-auto')).not.toBeNull();
+    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../styles.css'), 'utf8');
+    const rule = css.slice(css.indexOf('.composer-surface {'), css.indexOf('.composer-surface[data-queue-lid]'));
+    expect(rule).toContain('border-radius: var(--idx-radius-lg)');
+    expect(rule).toContain('min-height: var(--idx-size-composer-slab)');
+    expect(rule).not.toContain('radius-xl');
+  });
 });

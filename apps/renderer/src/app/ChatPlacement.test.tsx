@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { act, cleanup, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
@@ -21,7 +24,12 @@ describe('new-chat placement (IDX-15)', () => {
   it('an existing chat with nothing in it centres the composer and says so (ticket 375): it is not a draft', () => {
     renderWithIdx(<ChatView />, { state: state('repo') });
     expect(placement()).toBe('center');
-    expect(screen.getByRole('heading', { name: 'Write below. This chat is empty.' })).toBeInTheDocument();
+    const heading = screen.getByRole('heading', { name: 'Write below. This chat is empty.' });
+    expect(heading).toHaveClass('hero-title');
+    expect(heading).not.toHaveClass('page-title');
+    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../styles.css'), 'utf8');
+    expect(css).not.toContain('margin-bottom: 28vh');
+    expect(css).toContain("[data-placement='center']:not([data-new-chat-page]) [data-testid='composer-slot'] { margin-top: calc(var(--idx-size-spacing) * 4); margin-bottom: 0; }");
     expect(screen.getByRole('banner', { name: 'Chat' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: /Start a chat/ })).toBeNull();
     expect(screen.getByRole('form', { name: 'Composer' })).toBeInTheDocument();
