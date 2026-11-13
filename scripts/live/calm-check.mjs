@@ -85,7 +85,6 @@ const AMBER = `(() => {
   const probe = document.createElement('span'); probe.className = 'text-warning-foreground'; nav.appendChild(probe); const warn = getComputedStyle(probe).color; probe.remove();
   const warmText = [...nav.querySelectorAll('*')].filter((e) => visible(e) && [...e.childNodes].some((x) => x.nodeType === 3 && x.textContent.trim()) && getComputedStyle(e).color === warn).map((e) => e.textContent.trim().slice(0, 40));
   return {
-    watch: [...nav.querySelectorAll('[data-watch-row]')].length,
     watchWaiting: [...nav.querySelectorAll('[data-watch-rule=waiting]')].length,
     turnTags: [...nav.querySelectorAll('[data-turn-tag=you] [data-turn-cause-word]')].filter(visible).length,
     rails: [...nav.querySelectorAll('[data-turn-rail]')].length,
@@ -129,7 +128,7 @@ try {
   // The observer runs on a timer (15 s) and after store changes: one full tick must stay quiet.
   await hold('no waiting line through one observer tick', async () => {
     const b = await C.eval(AMBER);
-    return b.needsYou === 0 && b.watch === 0 && b.turnTags === 0 && b.rails === 0;
+    return b.needsYou === 0 && b.turnTags === 0 && b.rails === 0;
   }, 17000, 500);
 
   const shoot = async (name) => {

@@ -2,6 +2,6 @@
   "headline": "Live checks follow the usage popover after the header meter left.",
   "behind": [
     "The gaps suite reads the limit sentence from the banner, including the screen-reader line, and names the usage popover window by its id.",
-    "A static sweep, pnpm live:stale, fails when a live suite names a test id, label or channel the source no longer has."
+    "A static sweep, pnpm live:stale, fails when a live suite names a test id, label or channel the source no longer has. It is not a live suite, and the light CI lane runs it."
   ]
 }

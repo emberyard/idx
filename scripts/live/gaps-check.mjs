@@ -261,8 +261,6 @@ try {
   // in a column + the rail
   await send(b, '!elicit');
   await until('4th card', () => q('[role=group][aria-label="Request for input"]'), 15000);
-  const railOk = await M.eval(`(() => { const r = document.querySelector('[data-rail-request]'); return r ? r.innerText.replace(/\\s+/g, ' ') : null; })()`);
-  log('rail shows (only with columns):', railOk);
   await M.eval(`[...document.querySelectorAll('[role=group][aria-label="Request for input"] button')].find((x) => x.innerText.trim() === 'Cancel').click()`);
   await calm(b);
   });
