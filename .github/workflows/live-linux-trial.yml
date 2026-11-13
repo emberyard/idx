@@ -80,7 +80,8 @@ jobs:
           tar -tf "$RUNNER_TEMP/unpackaged-app.tar" | head
           # Relative symlinks stay inside this tree. Hardlinks into the pnpm store are stored
           # as file contents, so a shard does not need the store or a second install.
-          tar -cf "$RUNNER_TEMP/node-modules.tar" node_modules
+          find . -type d -name node_modules -not -path '*/node_modules/*' -print > "$RUNNER_TEMP/nm-dirs.txt"
+          tar -cf "$RUNNER_TEMP/node-modules.tar" -T "$RUNNER_TEMP/nm-dirs.txt"
           ls -lh "$RUNNER_TEMP/unpackaged-app.tar" "$RUNNER_TEMP/node-modules.tar"
       - uses: actions/upload-artifact@v4
         with:
