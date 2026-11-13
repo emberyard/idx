@@ -18,6 +18,11 @@ describe('loadEnvFile', () => {
   it('returns {} when there is no .env', () => {
     expect(loadEnvFile(mkTmp('idx-env-'))).toEqual({})
   })
+  it('strips a leading export', () => {
+    const dir = mkTmp('idx-env-')
+    writeFileSync(join(dir, '.env'), 'export D="four"\n')
+    expect(loadEnvFile(dir)).toEqual({ D: 'four' })
+  })
 })
 
 describe('buildPtyEnv', () => {
@@ -33,6 +38,21 @@ describe('buildPtyEnv', () => {
     expect(env.SHARED).toBe('profile')
     expect(env.ONLY_PROJECT).toBe('p')
     expect(env.CLAUDE_CODE_USE_BEDROCK).toBe('1')
+  })
+  it('drops tty and electron vars a project .env put back', () => {
+    const over = buildPtyEnv({
+      base: { PATH: '/bin', TERM: 'dumb' },
+      projectEnv: { ELECTRON_RUN_AS_NODE: '1', TMUX: '1', COLUMNS: '80' },
+      profileEnv: { LINES: '24' },
+      projectPath: '/proj',
+      terminalId: 't9',
+    })
+    expect(over.ELECTRON_RUN_AS_NODE).toBeUndefined()
+    expect(over.TMUX).toBeUndefined()
+    expect(over.COLUMNS).toBeUndefined()
+    expect(over.LINES).toBeUndefined()
+    expect(over.TERM).toBe('xterm-256color')
+    expect(over.SHARED).toBeUndefined()
   })
   it('IDX vars always win', () => {
     expect(env.TERM).toBe('xterm-256color')

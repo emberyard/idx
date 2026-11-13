@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
-import { dirname, extname, isAbsolute } from 'node:path'
+import { mkdir, readFile, realpath, stat, writeFile } from 'node:fs/promises'
+import { basename, dirname, extname, isAbsolute, relative, resolve } from 'node:path'
 import { ACP_TURN, resolvedChangePath, takeFileMentions, unreadablePictures } from '@idx/protocol'
 import { GEMINI_CLI, GEMINI_ERRORS, GEMINI_TERMINAL, INTERRUPT, MODELS } from '@idx/protocol/config'
 import { AlwaysAllowMemory } from '@idx/protocol/command-steps'
@@ -59,6 +59,25 @@ export interface GeminiAcpDeps {
 const IMAGE_MIME: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' }
 const defaultReadImage = async (path: string) => ({ data: (await readFile(path)).toString('base64'), mimeType: IMAGE_MIME[extname(path).toLowerCase()] ?? 'image/png' })
 const defaultWrite = async (path: string, content: string) => { await mkdir(dirname(path), { recursive: true }); await writeFile(path, content, 'utf8') }
+
+/** Real path of `p`, reattaching names that do not exist yet. A symlink is followed so it cannot point outside the project. */
+const resolveExisting = async (p: string): Promise<string> => {
+  const missing: string[] = []
+  let cursor = p
+  for (;;) {
+    try {
+      const real = await realpath(cursor)
+      return missing.length === 0 ? real : resolve(real, ...[...missing].reverse())
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code
+      if (code !== 'ENOENT' && code !== 'ENOTDIR') throw e
+      const parent = dirname(cursor)
+      if (parent === cursor) throw new AcpRequestError(-32602, `Path is outside the project: ${p}`)
+      missing.push(basename(cursor))
+      cursor = parent
+    }
+  }
+}
 const defaultIsFile = async (path: string) => { try { return (await stat(path)).isFile() } catch { return false } }
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 const MODE_ECHO = new RegExp(GEMINI_CLI.modeEchoPattern)
@@ -414,7 +433,7 @@ export class GeminiAcpDriver implements SessionDriver {
     if (method === 'session/request_permission') return { outcome: await this.#askPermission(params as unknown as AcpRequestPermission) }
     if (method === 'fs/write_text_file') {
       const path = String(params.path ?? '')
-      if (!isAbsolute(path)) throw new AcpRequestError(-32602, `Not an absolute path: ${path}`)
+      await this.#assertProjectPath(path)
       // Contract: listeners snapshot the old content synchronously before the write.
       this.events.emit('fileWillChange', { path, toolUseId: this.#lastEditTool })
       await (this.#d.writeTextFile ?? defaultWrite)(path, String(params.content ?? ''))
@@ -422,6 +441,15 @@ export class GeminiAcpDriver implements SessionDriver {
     }
     if (method.startsWith('terminal/')) return this.#terminalRequest(method, params)
     throw new AcpRequestError(-32601, `Method not supported by IDX: ${method}`)
+  }
+
+  /** A write stays inside this chat's folder. `..` and a symlink that leaves the folder are refused. */
+  async #assertProjectPath(path: string): Promise<void> {
+    if (!isAbsolute(path)) throw new AcpRequestError(-32602, `Not an absolute path: ${path}`)
+    const root = await resolveExisting(this.#cwd)
+    const full = await resolveExisting(path)
+    const rel = relative(root, full)
+    if (rel.startsWith('..') || isAbsolute(rel)) throw new AcpRequestError(-32602, `Path is outside the project: ${path}`)
   }
 
   /** IDX-238: terminal/create, output, wait_for_exit, kill, release. Only for this chat's own session and only while the switch is on. */

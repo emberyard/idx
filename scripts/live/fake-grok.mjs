@@ -147,7 +147,7 @@ async function handlePrompt(m, promptId) {
     const st = promptState(sid);
     const next = st.queue.shift();
     if (next) send({ method: '_x.ai/queue/changed', params: { sessionId: sid, entries: [next, ...st.queue].map(entry) } });
-    send({ method: '_x.ai/session_notification', params: { sessionId: sid, update: { sessionUpdate: 'turn_completed', prompt_id: promptId, stop_reason: stopReason } } });
+    send({ method: '_x.ai/session_notification', params: { sessionId: sid, update: { sessionUpdate: 'turn_completed', prompt_id: promptId, stop_reason: stopReason, ...(text.startsWith('!lose') && LOSE_ANSWER ? { usage: { inputTokens: 100, outputTokens: 20, totalTokens: 120, cachedReadTokens: 0, reasoningTokens: 0, modelCalls: 1, costUsdTicks: 100000000 } } : {}) } } });
     st.running = next ? next.id : null;
     st.runningText = next ? next.text : '';
     send(next ? { method: '_x.ai/queue/changed', params: { sessionId: sid, entries: st.queue.map(entry), runningPromptId: next.id, runningText: next.text, runningKind: 'prompt' } } : { method: '_x.ai/queue/changed', params: { sessionId: sid, entries: [] } });

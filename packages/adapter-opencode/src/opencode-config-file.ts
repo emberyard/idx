@@ -1,6 +1,6 @@
-import { copyFileSync, mkdirSync, readFileSync, watch, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readFileSync, renameSync, rmSync, watch, writeFileSync, type FSWatcher } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { OPENCODE_CLI } from '@idx/protocol/config'
 
 /** Where OpenCode keeps `opencode.json` (XDG config home, else ~/.config). */
@@ -129,11 +129,15 @@ export function saveCustomProvider(file: string, input: SaveCustomProviderInput)
   models[modelId] = { ...prevModel, name, ...(Object.keys(limit).length > 0 ? { limit } : {}) }
   provider[id] = { ...prev, npm: typeof prev.npm === 'string' && prev.npm !== '' ? prev.npm : C.npm, name: input.name.trim() || (typeof prev.name === 'string' ? prev.name : id), options, models }
   root.provider = provider
+  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`
   try {
     mkdirSync(dirname(file), { recursive: true })
     if (text !== '') copyFileSync(file, `${file}.bak`)
-    writeFileSync(file, `${JSON.stringify(root, null, 2)}\n`, 'utf8')
+    // A crash during writeFileSync truncates the destination. Write beside it, then rename over it.
+    writeFileSync(tmp, `${JSON.stringify(root, null, 2)}\n`, 'utf8')
+    renameSync(tmp, file)
   } catch {
+    try { rmSync(tmp, { force: true }) } catch { /* nothing written */ }
     return { ok: false, error: C.errors.write }
   }
   return { ok: true, path: file }
@@ -142,10 +146,29 @@ export function saveCustomProvider(file: string, input: SaveCustomProviderInput)
 /** Calls `onChange` when the config file changes. No-op when the folder is missing. */
 export function watchOpenCodeConfig(onChange: () => void, env: Record<string, string | undefined> = process.env): () => void {
   const file = openCodeConfigPath(env)
-  try {
-    const w = watch(file, { persistent: false }, () => onChange())
-    return () => w.close()
-  } catch {
-    return () => undefined
+  const dir = dirname(file)
+  const base = basename(file)
+  let w: FSWatcher | undefined
+  let stopped = false
+  const arm = (): void => {
+    if (stopped) return
+    try {
+      w = watch(dir, { persistent: false }, (_event, name) => {
+        if (name === null || name === base) onChange()
+      })
+      w.on('error', () => {
+        try { w?.close() } catch { /* already closed */ }
+        w = undefined
+        if (!stopped) arm()
+      })
+    } catch {
+      w = undefined
+    }
+  }
+  arm()
+  return () => {
+    stopped = true
+    try { w?.close() } catch { /* already closed */ }
+    w = undefined
   }
 }

@@ -176,7 +176,7 @@ export async function findGrokSessionFile(o: { home: string; cwd: string; sessio
   for (const d of [...dirs, ...(await names(root)).filter((n) => !dirs.includes(n))]) {
     if ((await names(join(root, d))).includes(o.sessionId)) {
       const file = join(root, d, o.sessionId, g.historyFile)
-      try { await stat(file); return file } catch { return undefined }
+      try { await stat(file); return file } catch { continue }
     }
   }
   return undefined

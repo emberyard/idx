@@ -4,13 +4,14 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DriverMessage, DriverPermission, StartOptions } from '@idx/protocol/driver'
-import { GrokDriver } from './grok-driver.js'
+import { GROK_CLI } from '@idx/protocol/config'
+import { GrokDriver, type GrokDeps } from './grok-driver.js'
 
 const FAKE = resolve(__dirname, '../../../scripts/live/fake-grok.mjs')
 const drivers: GrokDriver[] = []
 afterEach(async () => { await Promise.all(drivers.splice(0).map((d) => d.stop())) })
 
-function make(env: Record<string, string> = {}) {
+function make(env: Record<string, string> = {}, extra: Partial<GrokDeps> = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'grok-test-'))
   const logFile = join(dir, 'log.jsonl')
   writeFileSync(logFile, '')
@@ -18,6 +19,7 @@ function make(env: Record<string, string> = {}) {
     grokPath: () => FAKE,
     baseEnv: { PATH: process.env.PATH, FAKE_GROK_LOG: logFile, XAI_API_KEY: 'xai-should-not-matter', GROK_TELEMETRY_ENABLED: '1', ...env },
     handshakeTimeoutMs: 8000, quietHintMs: 60_000, turnEndGraceMs: 200, cancelGraceMs: 300,
+    ...extra,
   })
   drivers.push(d)
   const log = () => readFileSync(logFile, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as Record<string, unknown>)
@@ -337,6 +339,7 @@ describe('GrokDriver over the fake CLI', () => {
       expect(await ended).toBe('done')
       expect(t.log().some((l) => l.event === 'lost_answer')).toBe(true)
       expect(t.messages.some((m) => m.role === 'assistant')).toBe(true)
+      expect(t.messages.flatMap((m) => m.parts).find((p) => p.type === 'usage')).toMatchObject({ inputTokens: 100, outputTokens: 20 })
       // The next message starts a normal turn (nothing is queued behind a ghost).
       const again = settleIdleOrDone(t)
       await t.d.send({ text: 'hello again' })
@@ -378,6 +381,49 @@ describe('GrokDriver over the fake CLI', () => {
       await ended
       expect(t.messages.filter((m) => m.role === 'system' && m.parts.some((p) => p.type === 'usage'))).toHaveLength(1)
     })
+  })
+
+  it('stop during a picture read does not arm a turn on the dead process', async () => {
+    let release: (v: { data: string; mimeType: string }) => void = () => undefined
+    const t = make({}, { readImage: () => new Promise((r) => { release = r }) })
+    await t.d.start(t.opts())
+    const sent = t.d.send({ text: 'hi', imagePaths: ['/x.png'] })
+    await t.d.stop()
+    release({ data: 'aa', mimeType: 'image/png' })
+    await sent
+    expect(t.d.status).toBe('idle')
+    expect(t.messages.filter((m) => m.role === 'user')).toEqual([])
+  })
+
+  it('stop clears the cancel retry interval armed for a taken prompt', async () => {
+    const t = make()
+    await t.d.start(t.opts())
+    await t.d.send({ text: '!slow head' })
+    await t.d.send({ text: '!slow c-one' })
+    await vi.waitFor(() => expect(t.log().some((l) => l.event === 'queued')).toBe(true))
+    t.d.takeQueued()
+    const armed: unknown[] = []
+    const cleared: unknown[] = []
+    const realSet = global.setInterval
+    const realClear = global.clearInterval
+    const setSpy = vi.spyOn(global, 'setInterval').mockImplementation(((fn: TimerHandler, ms?: number, ...args: unknown[]) => {
+      const id = realSet(fn as never, ms, ...args as never[])
+      if (ms === GROK_CLI.absorbCancelRetryMs) { armed.push(id); queueMicrotask(() => { void t.d.stop() }) }
+      return id
+    }) as unknown as typeof setInterval)
+    const clearSpy = vi.spyOn(global, 'clearInterval').mockImplementation(((id?: unknown) => {
+      cleared.push(id)
+      return realClear(id as never)
+    }) as unknown as typeof clearInterval)
+    try {
+      await t.d.interrupt()
+      await vi.waitFor(() => expect(armed.length).toBeGreaterThan(0))
+      await vi.waitFor(() => expect(cleared).toContain(armed[0]))
+      expect(t.d.status).toBe('idle')
+    } finally {
+      setSpy.mockRestore()
+      clearSpy.mockRestore()
+    }
   })
 
   it('a rate limit becomes a calm error with a code', async () => {

@@ -182,6 +182,16 @@ describe('newGeminiRecords', () => {
     expect(newGeminiRecords(recs, undefined, 1).fresh.map((x) => x.id)).toEqual(['u2', 'a2'])
     expect(newGeminiRecords(recs, undefined, 2).fresh).toEqual([])
   })
+  it('a new id parked in front of a known id is kept', () => {
+    const records = [
+      { id: 'u1', type: 'user', content: [{ text: 'hi' }] },
+      { id: 'c-new', type: 'gemini', content: 'parked' },
+      { id: 'a1', type: 'gemini', content: 'known' },
+    ]
+    const r = newGeminiRecords(records, { lastModified: 1, fileSize: 1, leaf: 'a1', rows: 2, ids: ['u1', 'a1'] }, 99)
+    expect(r.fresh.map((x) => x.id)).toEqual(['c-new'])
+    expect(r.fork).toBe(false)
+  })
 })
 
 describe('findGeminiSessionFile', () => {
@@ -201,6 +211,23 @@ describe('findGeminiSessionFile', () => {
     writeFileSync(join(home, '.gemini/tmp/slug-2/chats/session-x-81daf9f6.jsonl'), REAL)
     expect(await findGeminiSessionFile({ home, cwd: '/w/p', sessionId: SID })).toBe(join(home, '.gemini/tmp/slug-2/chats/session-x-81daf9f6.jsonl'))
     expect(await findGeminiSessionFile({ home, cwd: '/elsewhere', sessionId: SID })).toBeUndefined()
+  })
+  it('a project slug of .. does not read a chat outside the tmp folder', async () => {
+    const home = temp()
+    const cwd = '/work/my project'
+    mkdirSync(join(home, '.gemini/chats'), { recursive: true })
+    writeFileSync(join(home, '.gemini/projects.json'), j({ projects: { [cwd]: '..' } }))
+    writeFileSync(join(home, '.gemini/chats/session-2026-10-13T02-27-81daf9f6.jsonl'), REAL)
+    expect(await findGeminiSessionFile({ home, cwd, sessionId: SID })).toBeUndefined()
+  })
+  it('a session id past the first 4096 bytes is not treated as this file', async () => {
+    const home = temp()
+    const cwd = '/work/my project'
+    mkdirSync(join(home, '.gemini/tmp/my-project/chats'), { recursive: true })
+    writeFileSync(join(home, '.gemini/projects.json'), j({ projects: { [cwd]: 'my-project' } }))
+    const file = join(home, '.gemini/tmp/my-project/chats/session-2026-10-13T02-27-81daf9f6.jsonl')
+    writeFileSync(file, `${'x'.repeat(5000)}\n${j({ sessionId: SID })}`)
+    expect(await findGeminiSessionFile({ home, cwd, sessionId: SID })).toBeUndefined()
   })
   it('readGeminiSnapshot: mark of the conversation; unchanged file returns the same mark', async () => {
     const home = temp()
@@ -226,6 +253,14 @@ describe('agyConversationMark', () => {
     const m = await agyConversationMark(home, id)
     expect(m).toMatchObject({ fileSize: 32, leaf: 'steps:6', rows: 6 })
     expect(await agyConversationMark(home, '00000000-0000-4000-8000-000000000000')).toBeUndefined()
+  })
+  it('an absolute id or .. does not stat a file outside the conversation folder', async () => {
+    const home = temp()
+    const decoyDir = temp()
+    const decoy = join(decoyDir, 'secret.pb')
+    writeFileSync(decoy, Buffer.alloc(32, 7))
+    expect(await agyConversationMark(home, decoy.slice(0, -'.pb'.length))).toBeUndefined()
+    expect(await agyConversationMark(home, '..')).toBeUndefined()
   })
 })
 

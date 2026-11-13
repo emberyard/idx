@@ -13,7 +13,7 @@ import type {
 } from '@idx/protocol/driver'
 import { AcpClosedError, AcpConnection, AcpRequestError, realAcpSpawn, type AcpSpawn } from './acp-connection.js'
 import type {
-  AcpConfigOption, AcpContentBlock, AcpInitializeResult, AcpModelInfo, AcpPermissionOutcome, AcpPromptResult, AcpRequestPermission,
+  AcpConfigOption, AcpContentBlock, AcpInitializeResult, AcpModelInfo, AcpPermissionOutcome, AcpPromptResult, AcpRequestPermission, AcpUsage,
   AcpSessionSetup, AcpSessionUpdate, AcpSetConfigResult, AcpToolCall,
 } from './acp-types.js'
 import { aggregateChanges, fileChanges, grokFailureText, grokToolName, permissionOutcome, pickAuthMethod, planAsTodos, presentTool, toolOutput, usageOf } from './grok-map.js'
@@ -74,6 +74,8 @@ interface Turn {
   absorbed?: boolean | undefined
   /** IDX-665: re-sends the cancel of an absorbed prompt until Grok answers it (Grok may start it a few ms after IDX sees the previous turn end). */
   cancelRetry?: ReturnType<typeof setInterval> | undefined
+  /** IDX-561: usage carried on `turn_completed` when the `session/prompt` result itself is lost. */
+  noticeMeta?: AcpPromptResult['_meta'] | undefined
 }
 interface PendingPermission { options: AcpRequestPermission['options']; tool: string; command: string | null; resolve(o: AcpPermissionOutcome): void }
 
@@ -190,6 +192,8 @@ export class GrokDriver implements SessionDriver {
     const messageId = (this.#d.newId ?? randomUUID)()
     const images = input.imagePaths ?? []
     const prompt = await this.#promptBlocks(input.text, images)
+    // Stop (or a relaunch) during the picture read must not arm a turn on a process that is already gone.
+    if (this.#stopping || this.#conn !== conn) return { messageId }
     const parts: Part[] = [{ type: 'text', text: input.text }, ...images.map((path) => ({ type: 'image' as const, path }))]
     if (prompt.unread.length > 0) parts.push({ type: 'notice', kind: 'info', title: unreadablePictures(prompt.unread), tone: 'warning' })
     if (input.context) prompt.blocks.unshift({ type: 'text', text: input.context })
@@ -242,7 +246,7 @@ export class GrokDriver implements SessionDriver {
     if (turn.endTimer) clearTimeout(turn.endTimer)
     turn.endTimer = setTimeout(() => {
       turn.endTimer = undefined
-      if (this.#turn === turn) this.#endTurn(turn, { stopReason }, undefined)
+      if (this.#turn === turn) this.#endTurn(turn, { stopReason, ...(turn.noticeMeta ? { _meta: turn.noticeMeta } : {}) }, undefined)
     }, ms)
     turn.endTimer.unref?.()
   }
@@ -756,6 +760,10 @@ export class GrokDriver implements SessionDriver {
     if (!valid || params.sessionId !== this.#acpSessionId || this.#replaying) return
     const turn = this.#turn
     if (!turn && this.#wakeOpen) { this.#wakeSpans.push(this.#wakeOpen); this.#wakeOpen = null; return } // IDX-662: a turn Grok ran on its own ended
+    const update = params.update as { usage?: AcpUsage; modelId?: unknown } | undefined
+    const usage = update?.usage ?? (params.usage as AcpUsage | undefined)
+    const modelId = typeof update?.modelId === 'string' ? update.modelId : typeof params.modelId === 'string' ? params.modelId : undefined
+    if (turn && (usage || modelId)) turn.noticeMeta = { ...turn.noticeMeta, ...(usage ? { usage } : {}), ...(modelId ? { modelId } : {}) }
     if (!turn || turn.endTimer) return
     this.#armEnd(turn, this.#d.turnEndGraceMs ?? GROK_CLI.turnEndGraceMs, typeof stopReason === 'string' ? (stopReason as AcpPromptResult['stopReason']) : 'end_turn')
   }
@@ -837,8 +845,20 @@ export class GrokDriver implements SessionDriver {
     this.#permissions.clear()
   }
 
+  #clearTurnTimers(turn: Turn | null): void {
+    if (!turn) return
+    if (turn.quiet) clearTimeout(turn.quiet)
+    if (turn.endTimer) clearTimeout(turn.endTimer)
+    if (turn.cancelRetry) clearInterval(turn.cancelRetry)
+    turn.quiet = undefined
+    turn.endTimer = undefined
+    turn.cancelRetry = undefined
+  }
+
   #teardown(): void {
     this.#endReplay()
+    this.#clearTurnTimers(this.#turn)
+    for (const t of this.#waiting) this.#clearTurnTimers(t)
     this.#conn = null
     this.#turn = null
     this.#waiting.length = 0

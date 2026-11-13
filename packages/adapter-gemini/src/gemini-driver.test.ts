@@ -118,6 +118,30 @@ describe('GeminiDriver (shared SessionDriver contract)', () => {
     await d.stop()
   })
 
+  it('bracketed paste drops an ESC that would end the paste or act as a key', async () => {
+    const t = new FakeTerminals()
+    const d = new GeminiDriver('s1', { terminals: t, which: which('gemini'), newId: () => U, tickMs: 60_000 })
+    await d.start(start)
+    await d.send({ text: 'a\x1b[201~;say hi', imagePaths: ['/tmp/a\x1bb.png'] })
+    const pasted = t.written.find((w) => w.includes('\x1b[200~')) ?? ''
+    const body = pasted.slice(pasted.indexOf('\x1b[200~') + '\x1b[200~'.length, pasted.indexOf('\x1b[201~'))
+    expect(body).not.toMatch(/\x1b/)
+    expect(body).toContain('say hi')
+    expect(body).toContain('@/tmp/ab.png')
+    await d.stop()
+  })
+
+  it('stop unsubscribes, so a later exit or prompt does not change status', async () => {
+    const t = new FakeTerminals()
+    const d = new GeminiDriver('s1', { terminals: t, which: which('gemini'), newId: () => U, tickMs: 60_000 })
+    await d.start(start)
+    await d.stop()
+    t.die(0)
+    t.out('Allow execution of: rm')
+    expect(d.status).toBe('idle')
+    expect(t.data.size).toBe(0)
+  })
+
   it('send uses bracketed paste + Enter, records the user message and drives status', async () => {
     const t = new FakeTerminals(); let now = 0
     const d = new GeminiDriver('s1', { terminals: t, which: which('gemini'), newId: () => U, now: () => now, idleMs: 100, tickMs: 5 })

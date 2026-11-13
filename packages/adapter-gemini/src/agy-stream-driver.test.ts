@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AGY_CHAT } from '@idx/protocol/config'
 import type { DriverMessage, DriverPermission, StatusEvent } from '@idx/protocol/driver'
 import type { AcpSpawn } from './acp-connection.js'
@@ -253,6 +253,50 @@ describe('AgyStreamDriver hardening (verify-refute round)', () => {
     expect(t.spawns.flatMap((x) => x.args)).not.toContain('--model')
   })
 
+  it('stop during the sign-in probe never spawns', async () => {
+    let release: (v: { code: number; stdout: string }) => void = () => undefined
+    const gate = new Promise<{ code: number; stdout: string }>((r) => { release = r })
+    let probed = false
+    const spawns: unknown[] = []
+    const d = new AgyStreamDriver('stop-probe', {
+      agyPath: () => '/x/agy',
+      run: () => { probed = true; return gate },
+      spawn: () => { spawns.push(1); throw new Error('spawned') },
+    })
+    drivers.push(d)
+    const starting = d.start({ cwd: '/tmp', mode: 'ask', profileEnv: {} })
+    await until(() => probed, 'probe')
+    await d.stop()
+    release({ code: 0, stdout: '["m-1"]' })
+    await starting
+    expect(spawns).toEqual([])
+    expect(d.status).toBe('idle')
+  })
+
+  it('a child that already died by signal is not SIGKILL', async () => {
+    vi.useFakeTimers()
+    try {
+      const kills: Array<string | undefined> = []
+      const proc = Object.assign(new EventEmitter(), {
+        stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(),
+        exitCode: null as number | null, signalCode: null as string | null,
+        kill(sig?: string) { kills.push(sig ?? 'SIGTERM'); return true },
+      })
+      const d = new AgyStreamDriver('sig', {
+        agyPath: () => '/x/agy', spawn: () => proc as never, readySettleMs: 60_000,
+        run: async () => ({ code: 0, stdout: '["m-1"]' }),
+      })
+      drivers.push(d)
+      await d.start({ cwd: '/tmp', mode: 'ask', profileEnv: {} })
+      const stopping = d.stop()
+      proc.signalCode = 'SIGTERM'
+      proc.emit('exit', null, 'SIGTERM')
+      await vi.advanceTimersByTimeAsync(AGY_CHAT.killGraceMs)
+      await stopping
+      expect(kills).toEqual(['SIGTERM'])
+    } finally { vi.useRealTimers() }
+  })
+
   it('agy closing stdin (EPIPE) ends the turn calmly, no uncaught error', async () => {
     const stdin = new PassThrough()
     const proc = Object.assign(new EventEmitter(), {
@@ -324,6 +368,21 @@ describe('GeminiSession transport choice', () => {
     await g.resume({ cwd: '/tmp', mode: 'ask', profileEnv: {}, providerSessionId: `gemini:${CID}` }).catch(() => undefined)
     expect(g.transport).toBe('acp')
   })
+  it('two starts share one spawn', async () => {
+    let spawns = 0
+    const s = new GeminiSession('s', {
+      acp: { geminiPath: () => '/x', spawn: (() => { spawns += 1; throw new Error('spawned') }) as AcpSpawn },
+      terminal: { terminals: { openHandle: () => Promise.reject(new Error('no pty in this test')) }, which: async () => null },
+      agy: { agyPath: () => '/x/agy', spawn: (() => { throw new Error('agy') }) as AcpSpawn },
+      choose: async () => 'acp',
+    })
+    await Promise.allSettled([
+      s.start({ cwd: '/tmp', mode: 'ask', profileEnv: {} }),
+      s.start({ cwd: '/tmp', mode: 'ask', profileEnv: {} }),
+    ])
+    expect(spawns).toBe(1)
+  })
+
   it('a business profile runs agy in the chat view', async () => {
     const s = new GeminiSession('s', deps('agy-stream'))
     await s.start({ cwd: '/tmp', mode: 'ask', profileEnv: {} }).catch(() => undefined)

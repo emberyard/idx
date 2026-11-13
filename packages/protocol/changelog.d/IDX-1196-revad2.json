@@ -1,0 +1,8 @@
+{
+  "headline": "Adapter sessions survive a crash, a bad path, and a lost turn.",
+  "behind": [
+    "OpenCode config is written beside the file and renamed, and a watcher error does not end the watch.",
+    "Gemini and Grok ignore log lines that are not JSON-RPC, and a stopped chat does not keep a process or a timer.",
+    "Session lookups stay inside their folders, and a long CLI wait is not cut off at 30 seconds."
+  ]
+}

@@ -61,15 +61,21 @@ export class AcpConnection {
   #frames = 0
   readonly #junk: string[] = []
   #closed = false
+  #rl!: ReturnType<typeof createInterface>
   #exited!: () => void
   /** IDX-157: resolves once the agent process has exited (or failed to start). */
   readonly exited: Promise<void> = new Promise((r) => { this.#exited = r })
+  readonly #onStderr = (d: Buffer | string): void => { this.#stderr = (this.#stderr + String(d)).slice(-STDERR_KEEP) }
 
   constructor(proc: AcpProcess, handlers: AcpHandlers) {
     this.#proc = proc
     this.#h = handlers
-    createInterface({ input: proc.stdout }).on('line', (line) => this.#onLine(line))
-    proc.stderr?.on('data', (d: Buffer | string) => { this.#stderr = (this.#stderr + String(d)).slice(-STDERR_KEEP) })
+    this.#rl = createInterface({ input: proc.stdout })
+    this.#rl.on('line', (line) => this.#onLine(line))
+    this.#rl.on('error', () => undefined) // readline re-emits a stdout error; nobody else is listening
+    proc.stdout.on('error', () => undefined)
+    proc.stderr?.on('data', this.#onStderr)
+    proc.stderr?.on('error', () => undefined)
     proc.stdin.on('error', () => undefined) // EPIPE after the agent exits; the exit handler reports it
     proc.on('error', (err) => { this.#close(err.message, null, null); this.#exited() })
     proc.on('exit', (code, signal) => { this.#close(undefined, code, signal); this.#exited() })
@@ -118,8 +124,9 @@ export class AcpConnection {
     if (!trimmed.startsWith('{')) { this.#noteJunk(trimmed); return } // stray log output; the CLI keeps stdout for protocol frames
     let m: Json
     try { m = JSON.parse(trimmed) as Json } catch { this.#noteJunk(trimmed); return }
-    if (typeof m.jsonrpc === 'string' || 'id' in m || 'method' in m) this.#frames++
-    else { this.#noteJunk(trimmed); return }
+    // A log line that happens to be JSON is not a frame. Only JSON-RPC 2.0 counts (and is handled).
+    if (m.jsonrpc !== '2.0') { this.#noteJunk(trimmed); return }
+    this.#frames++
     const id = m.id
     const method = typeof m.method === 'string' ? m.method : undefined
     if (method !== undefined && (typeof id === 'number' || typeof id === 'string')) { void this.#answer(id, method, (m.params ?? {}) as Json); return }
@@ -156,6 +163,8 @@ export class AcpConnection {
   #close(error: string | undefined, code: number | null, signal: NodeJS.Signals | null): void {
     if (this.#closed) return
     this.#closed = true
+    try { this.#rl.close() } catch { /* already closed */ }
+    this.#proc.stderr?.off('data', this.#onStderr)
     const why = error ?? `gemini --acp exited (${signal ?? `code ${code ?? 'none'}`})`
     for (const p of this.#pending.values()) { if (p.timer) clearTimeout(p.timer); p.reject(new AcpClosedError(why)) }
     this.#pending.clear()

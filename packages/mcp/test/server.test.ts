@@ -1,4 +1,5 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer, type AddressInfo, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -8,7 +9,7 @@ import { CONTROL_TOOLS } from '@idx/protocol/control-tools';
 import { startRpcServer } from '@idx/protocol/rpc/server';
 import { afterEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { dataRoot, hostCall, readHost } from '../src/host-client.js';
+import { dataRoot, hostCall, hostCallTimeoutMs, readHost } from '../src/host-client.js';
 import { createBridgeServer, type BridgeCall } from '../src/server.js';
 
 type Calls = Array<{ tool: string; args: Record<string, unknown> }>;
@@ -120,6 +121,29 @@ describe('ticket 831 CLI server (real loopback to an app stand-in)', () => {
     expect(seen).toEqual([{ tool: 'idx_status', args: { a: 1 }, caller: undefined }, { tool: 'idx_about', args: {}, caller: 'chat-9' }]);
     writeFileSync(join(root, 'host.json'), JSON.stringify({ pid: 1, port: server.port, token: 'wrongwrongwrongwrong', version: '7', protocol: PROTOCOL_VERSION, startedAt: 1 }));
     await expect(hostCall(root)('idx_about', {})).rejects.toThrow(CLI_BRIDGE.copy.notRunning);
+  });
+
+  it('gives idx_chat_wait longer than the 30s RPC default', () => {
+    expect(hostCallTimeoutMs('idx_chat_wait', { timeoutSec: 120 })).toBeGreaterThan(30_000);
+    expect(hostCallTimeoutMs('idx_about', {})).toBeUndefined();
+  });
+
+  it('a socket that accepts and never speaks fails inside the connect budget', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'idx-mcp-blackhole-'));
+    dirs.push(root);
+    const sockets: Socket[] = [];
+    const server = createServer((s) => { sockets.push(s); });
+    await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', () => resolve()); });
+    const port = (server.address() as AddressInfo).port;
+    writeFileSync(join(root, 'host.json'), JSON.stringify({ pid: process.pid, port, token: 'tokentokentokentoken1234567890', version: '7', protocol: PROTOCOL_VERSION, startedAt: 1 }));
+    const winner = await Promise.race([
+      hostCall(root, undefined, 80)('idx_about', {}).then(() => 'ok', (e: unknown) => e),
+      new Promise<string>((resolve) => { setTimeout(() => resolve('hung'), 400); }),
+    ]);
+    expect(winner).toBeInstanceOf(Error);
+    expect((winner as Error).message).toBe(CLI_BRIDGE.copy.notRunning);
+    for (const s of sockets) s.destroy();
+    await new Promise<void>((resolve) => { server.close(() => resolve()); });
   });
 
   it('picks the data folder from the flag, then the env, then the default', () => {

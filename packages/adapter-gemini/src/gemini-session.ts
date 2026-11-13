@@ -39,6 +39,7 @@ export class GeminiSession implements SessionDriver {
   #inner: GeminiAcpDriver | AgyStreamDriver | GeminiDriver | null = null
   #model: string | undefined
   #modelSet = false
+  #flight: Promise<void> | null = null
 
   constructor(sessionId: string, deps: GeminiSessionDeps) {
     this.sessionId = sessionId
@@ -53,8 +54,8 @@ export class GeminiSession implements SessionDriver {
   /** The PTY id when the terminal transport runs (any window can attach a TerminalView to it). */
   get terminalId(): string | undefined { return this.#inner instanceof GeminiDriver ? this.#inner.terminalId : undefined }
 
-  async start(opts: StartOptions): Promise<void> { await (await this.#pick(opts, undefined)).start(opts) }
-  async resume(opts: ResumeOptions): Promise<void> { await (await this.#pick(opts, opts.providerSessionId)).resume(opts) }
+  async start(opts: StartOptions): Promise<void> { return this.#once(() => this.#pick(opts, undefined).then((d) => d.start(opts))) }
+  async resume(opts: ResumeOptions): Promise<void> { return this.#once(() => this.#pick(opts, opts.providerSessionId).then((d) => d.resume(opts))) }
   send(input: SendInput): Promise<{ messageId: string }> { return this.#require().send(input) }
   interrupt(): Promise<void> { return this.#require().interrupt() }
   answerPermission(id: string, a: PermissionAnswer): void { this.#inner?.answerPermission(id, a) }
@@ -65,6 +66,14 @@ export class GeminiSession implements SessionDriver {
   /** IDX-98: the ACP session's mode ids (none for agy / the terminal). */
   async supportedModes(): Promise<string[]> { return this.#inner instanceof GeminiAcpDriver ? this.#inner.supportedModes() : [] }
   async supportedCommands(): Promise<CommandInfo[]> { return this.#inner instanceof GeminiDriver || this.#inner === null ? [] : this.#inner.supportedCommands() }
+
+  /** Two overlapping launches must not each spawn and then drop the first process. */
+  #once(work: () => Promise<void>): Promise<void> {
+    if (this.#flight) return this.#flight
+    const flight = work().finally(() => { if (this.#flight === flight) this.#flight = null })
+    this.#flight = flight
+    return flight
+  }
 
   async #pick(opts: StartOptions, providerSessionId: string | undefined): Promise<SessionDriver> {
     let want = await this.#d.choose({ profileEnv: opts.profileEnv, providerSessionId })

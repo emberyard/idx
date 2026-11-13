@@ -1,5 +1,5 @@
-import { readdir, readFile, realpath, stat } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { open, readdir, readFile, realpath, stat } from 'node:fs/promises'
+import { basename, isAbsolute, join, relative, resolve } from 'node:path'
 import { CHAT_SYNC } from '@idx/protocol/config'
 import { classifyUserText } from '@idx/protocol/cli-markup'
 import type { DriverMessage, Part } from '@idx/protocol/driver'
@@ -217,7 +217,7 @@ export async function projectTempDirs(home: string, cwd: string): Promise<string
   const reg = await readJson(join(home, g.dir, g.projectsFile))
   for (const want of wants) {
     const slug = isObj(reg) && isObj(reg.projects) ? reg.projects[want] : undefined
-    if (typeof slug === 'string' && slug && !slug.includes('/') && !out.includes(join(tmp, slug))) out.push(join(tmp, slug))
+    if (typeof slug === 'string' && safeSegment(slug) && !out.includes(join(tmp, slug))) out.push(join(tmp, slug))
   }
   let entries: string[] = []
   try { entries = await readdir(tmp) } catch { return out }
@@ -244,7 +244,7 @@ export async function findGeminiSessionFile(o: { home: string; cwd: string; sess
       if (!f.startsWith(g.filePrefix) || !(f.endsWith(`-${short}.jsonl`) || f.endsWith(`-${short}.json`))) continue
       const file = join(chats, f)
       try {
-        const head = (await readFile(file, 'utf8')).slice(0, 4096)
+        const head = await readHead(file, 4096)
         if (!head.includes(o.sessionId)) continue
         const mtime = (await stat(file)).mtimeMs
         if (!best || mtime > best.mtime) best = { file, mtime }
@@ -275,17 +275,15 @@ export async function readGeminiSnapshot(file: string, known?: StoreMark): Promi
 }
 
 /**
- * Which records are new since `known`. With a mark: everything after the newest record the mark knew (`fork` when the
- * mark's newest is gone: the terminal rewound and went on). Without one (a chat from before IDX-77): align by user
- * turns, the `userTurnsShown` IDX already shows.
+ * Which records are new since `known`. With a mark: every id the mark does not have (`fork` when the mark's newest is
+ * gone: the terminal rewound and went on). A `$patch.orderIds` can park a new id in front of a known one, so "after
+ * the rightmost known index" drops that turn. Without a mark (a chat from before IDX-77): align by user turns.
  */
 export function newGeminiRecords(records: readonly GeminiRecord[], known: StoreMark | undefined, userTurnsShown: number): { fresh: GeminiRecord[]; fork: boolean } {
   if (known?.ids && known.ids.length > 0) {
     const knownIds = new Set(known.ids)
-    let last = -1
-    records.forEach((r, i) => { if (knownIds.has(r.id)) last = i })
     const fork = known.leaf !== null && !records.some((r) => r.id === known.leaf)
-    return { fresh: records.slice(last + 1).filter((r) => !knownIds.has(r.id)), fork }
+    return { fresh: records.filter((r) => !knownIds.has(r.id)), fork }
   }
   let users = 0
   for (let i = 0; i < records.length; i++) {
@@ -297,11 +295,28 @@ export function newGeminiRecords(records: readonly GeminiRecord[], known: StoreM
 }
 
 /** agy: the encrypted conversation file's size/mtime plus its step count from agy's own metadata cache. */
+/** One directory name. `.` and `..` have no slash, and `path.join` still walks out of the conversation folder. */
+const safeSegment = (id: string): boolean => id.length > 0 && id.length <= 256 && id !== '.' && id !== '..' && basename(id) === id && !id.includes('/') && !id.includes('\\') && !id.includes('\0')
+
+const readHead = async (file: string, max: number): Promise<string> => {
+  const fh = await open(file, 'r')
+  try {
+    const buf = Buffer.alloc(max)
+    const { bytesRead } = await fh.read(buf, 0, max, 0)
+    return buf.subarray(0, bytesRead).toString('utf8')
+  } finally { await fh.close() }
+}
+
 export async function agyConversationMark(home: string, conversationId: string): Promise<StoreMark | undefined> {
   const a = CHAT_SYNC.agy
   let st
-  for (const d of a.conversationDirs) {
-    try { st = await stat(join(home, d, `${conversationId}${a.conversationExt}`)); break } catch { /* next */ }
+  if (safeSegment(conversationId)) {
+    for (const d of a.conversationDirs) {
+      const file = join(home, d, `${conversationId}${a.conversationExt}`)
+      const rel = relative(join(home, d), file)
+      if (rel.startsWith('..') || isAbsolute(rel)) continue
+      try { st = await stat(file); break } catch { /* next */ }
+    }
   }
   const meta = await readJson(join(home, a.metadataFile))
   const conv = isObj(meta) && isObj(meta.conversations) ? meta.conversations[conversationId] : undefined

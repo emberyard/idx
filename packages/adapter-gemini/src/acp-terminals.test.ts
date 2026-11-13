@@ -1,3 +1,6 @@
+import { EventEmitter } from 'node:events'
+import { PassThrough } from 'node:stream'
+import type { ChildProcess } from 'node:child_process'
 import { describe, expect, it } from 'vitest'
 import { GEMINI_TERMINAL } from '@idx/protocol/config'
 import { AcpRequestError } from './acp-connection.js'
@@ -85,6 +88,27 @@ describe('AcpTerminals (IDX-238)', () => {
     for (let i = 0; i < GEMINI_TERMINAL.maxPerChat; i++) t.create({ command: 'sleep 30' })
     expect(code(() => t.create({ command: 'sleep 30' }))).toBe(-32000)
     t.releaseAll()
+  })
+
+  it('release while running still gives onExit the output, then forgets the row', () => {
+    const stdout = new PassThrough()
+    const stderr = new PassThrough()
+    const proc = Object.assign(new EventEmitter(), { stdout, stderr, kill() { return true } })
+    let got = ''
+    const t = new AcpTerminals({
+      cwd: () => '/tmp', env: () => ({}),
+      spawn: () => proc as unknown as ChildProcess,
+      onExit: (term) => { got = t.text(term) },
+    })
+    const { terminalId } = t.create({ command: 'echo', args: ['hello-release'] })
+    expect(() => stdout.emit('error', new Error('boom'))).not.toThrow()
+    expect(() => stderr.emit('error', new Error('boom'))).not.toThrow()
+    stdout.write('hello-release\n')
+    t.release(terminalId)
+    expect(t.get(terminalId)?.id).toBe(terminalId)
+    proc.emit('exit', 0, null)
+    expect(got).toBe('hello-release\n')
+    expect(code(() => t.output(terminalId))).toBe(-32602)
   })
 
   it('a program that does not exist ends with its error text, not a hang', async () => {

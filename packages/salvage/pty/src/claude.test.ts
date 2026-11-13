@@ -25,4 +25,9 @@ describe('buildExecLine', () => {
     expect(buildExecLine('gemini', ['--resume', 'x y'])).toBe("exec command 'gemini' '--resume' 'x y'")
   })
   it('escapes single quotes', () => expect(shellQuote("it's")).toBe("'it'\\''s'"))
+  it('strips control bytes before quoting', () => {
+    const q = shellQuote('a\x03b c')
+    expect(q).toBe("'ab c'")
+    expect(q).not.toMatch(/[\u0000-\u001f\u007f]/)
+  })
 })
