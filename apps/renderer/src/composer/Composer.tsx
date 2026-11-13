@@ -521,8 +521,9 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     if (handedOff) return; // ticket 77: the terminal holds this chat (the text stays for after Return to chat)
     if (editingRef.current) { await finishEdit(); return; } // ticket 358: Enter while the editor holds the draft takes its text back first; a second Enter sends
     if (shell) { await runShell(); return; } // ticket 357: Enter in shell mode runs the command; nothing is sent to the agent
-    const body = text.trim();
-    if (!body && att.items.length === 0) return;
+    // State still holds the text until the next paint. A second submit in this same turn must see the box as already taken.
+    const body = textRef.current.trim();
+    if (!body && att.itemsRef.current.length === 0) return;
     const held = chatLimit.reach;
     if (held && sessionId && projectId && held.resetsAt !== undefined) {
       await armLimitReminder({
@@ -562,6 +563,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       return;
     }
     setChoice(null);
+    textRef.current = '';
     setText('');
     setHist(HISTORY_IDLE);
     const attachments = attachmentRefs;

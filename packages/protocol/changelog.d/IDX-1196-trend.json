@@ -1,0 +1,5 @@
+{
+  "fixed": [
+    "Pressing Send twice in one moment sends the message once."
+  ]
+}
