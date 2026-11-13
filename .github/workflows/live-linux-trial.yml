@@ -3,6 +3,9 @@
 name: Live Linux trial
 
 on:
+  # TRIAL ONLY (remove before merge): a dispatch-only workflow cannot be started until it is on the default branch.
+  push:
+    branches: [feat/IDX-1195-live-linux-trial]
   workflow_dispatch:
     inputs:
       suites:
@@ -29,8 +32,8 @@ jobs:
       - uses: actions/checkout@v7
       - id: plan
         env:
-          SUITES: ${{ inputs.suites }}
-          SHARDS: ${{ inputs.shards }}
+          SUITES: ${{ inputs.suites || 'guide whatsnew search archive history rules costbar recap status draft' }}
+          SHARDS: ${{ inputs.shards || '5' }}
         run: node scripts/live/linux-trial.mjs --plan --suites "$SUITES" --shards "$SHARDS"
 
   suites:
