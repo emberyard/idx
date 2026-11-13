@@ -1,4 +1,4 @@
-import { COMPACT_TIME, DAY_MS, USAGE_ACTIVITY } from '#config';
+import { COMPACT_TIME, USAGE_ACTIVITY } from '#config';
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { Button } from './Button';
@@ -13,8 +13,13 @@ export const toDay = (d: Date): string => `${d.getFullYear()}-${pad(d.getMonth()
 const parseIso = (s: string): Date | null => {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s.trim());
   if (!m) return null;
-  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-  return Number.isNaN(d.getTime()) ? null : d;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  if (month < 1 || month > COMPACT_TIME.months.length || day < 1) return null;
+  const d = new Date(year, month - 1, day);
+  if (d.getFullYear() !== year || d.getMonth() !== month - 1 || d.getDate() !== day) return null;
+  return d;
 };
 const MONTHS = COMPACT_TIME.months;
 const WEEKDAYS = COMPACT_TIME.weekdays;
@@ -82,6 +87,8 @@ export function DateRange({ label, from, to, maxDay, open: openProp, onOpenChang
   const [focusDay, setFocusDay] = useState(from || toDay(new Date()));
   const [typedFrom, setTypedFrom] = useState(() => formatTypedDay(from));
   const [typedTo, setTypedTo] = useState(() => formatTypedDay(to));
+  const gridRef = useRef<HTMLDivElement>(null);
+  const focusGrid = useRef(false);
   const wasOpen = useRef(false);
   const months = useMemo(() => [cursor, addMonths(cursor, 1)], [cursor]);
   useEffect(() => {
@@ -94,6 +101,11 @@ export function DateRange({ label, from, to, maxDay, open: openProp, onOpenChang
     }
     wasOpen.current = open;
   }, [open, from, to]);
+  useEffect(() => {
+    if (!focusGrid.current) return;
+    focusGrid.current = false;
+    gridRef.current?.querySelector<HTMLElement>(`[data-day="${focusDay}"]`)?.focus();
+  }, [focusDay, cursor]);
 
   const commit = (a: string, b: string): void => {
     const left = a <= b ? a : b;
@@ -116,12 +128,16 @@ export function DateRange({ label, from, to, maxDay, open: openProp, onOpenChang
     e.preventDefault();
     const cur = parseIso(focusDay) ?? new Date();
     if (d) {
-      const next = new Date(cur.getTime() + d * DAY_MS);
+      const next = new Date(cur.getFullYear(), cur.getMonth(), cur.getDate() + d);
       if (max && next > max) return;
       const iso = toDay(next);
       setFocusDay(iso);
-      if (startOfMonth(next).getTime() < cursor.getTime()) setCursor(startOfMonth(next));
-      if (startOfMonth(next).getTime() > addMonths(cursor, 1).getTime()) setCursor(startOfMonth(addMonths(cursor, -1)));
+      const nextMonth = startOfMonth(next);
+      const left = startOfMonth(cursor);
+      const right = addMonths(left, 1);
+      if (nextMonth.getTime() < left.getTime()) setCursor(nextMonth);
+      else if (nextMonth.getTime() > right.getTime()) setCursor(addMonths(nextMonth, -1));
+      if (e.currentTarget.contains(document.activeElement)) focusGrid.current = true;
       return;
     }
     pick(focusDay);
@@ -159,7 +175,7 @@ export function DateRange({ label, from, to, maxDay, open: openProp, onOpenChang
               <Button key={r.id} size="sm" variant="ghost" onClick={() => preset(r.days)}>{r.label}</Button>
             ))}
           </div>
-          <div className="grid grid-cols-2 gap-4" onKeyDown={onGridKey}>
+          <div ref={gridRef} data-date-grid="" className="grid grid-cols-2 gap-4" onKeyDown={onGridKey}>
             {months.map((month) => (
               <div key={toDay(month)} role="grid" aria-label={`${MONTHS[month.getMonth()]} ${month.getFullYear()}`}>
                 <p className="mb-1 type-ui text-foreground">{MONTHS[month.getMonth()]} {month.getFullYear()}</p>
@@ -180,7 +196,7 @@ export function DateRange({ label, from, to, maxDay, open: openProp, onOpenChang
                     const today = iso === toDay(new Date());
                     const single = lo === hi;
                     return (
-                      <button key={iso} type="button" role="gridcell" tabIndex={on ? 0 : -1} disabled={disabled} aria-selected={inRange} aria-current={today ? 'date' : undefined} aria-label={iso}
+                      <button key={iso} type="button" role="gridcell" data-day={iso} tabIndex={on ? 0 : -1} disabled={disabled} aria-selected={inRange} aria-current={today ? 'date' : undefined} aria-label={iso}
                         onClick={() => pick(iso)}
                         className={cn(
                           'h-7 text-xs tabular-nums focus-ring',

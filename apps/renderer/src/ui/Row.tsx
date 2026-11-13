@@ -82,7 +82,18 @@ export function Row({ variant = 'list', size = 'sm', title, titleFull, titleData
     ...(ariaDescribedBy ? { 'aria-describedby': ariaDescribedBy } : {}),
   };
   const control = href !== undefined
-    ? <a href={href} aria-disabled={disabled || undefined} {...common}>{inner}</a>
+    ? (
+      <a
+        href={href}
+        {...common}
+        aria-disabled={disabled || undefined}
+        tabIndex={disabled ? -1 : common.tabIndex}
+        onClick={(e) => {
+          if (disabled) { e.preventDefault(); return; }
+          common.onClick?.(e);
+        }}
+      >{inner}</a>
+    )
     : onClick !== undefined
       ? <button type="button" disabled={disabled} aria-pressed={variant === 'selectable' ? selected : undefined} onClick={onClick} {...common}>{inner}</button>
       : <div {...(common as object)}>{inner}</div>;

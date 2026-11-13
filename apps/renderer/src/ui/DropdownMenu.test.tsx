@@ -287,3 +287,33 @@ it('a nested submenu goes back one level at a time; the row name is its label, t
   await user.click(screen.getByRole('menuitem', { name: 'Project settings' }));
   expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['RenameEdits the name in place', 'Project settings']);
 });
+
+it('a search box keeps spaces and Home, and a disabled pinned row does not run', async () => {
+  const user = userEvent.setup();
+  const onSelect = vi.fn();
+  const pinned = vi.fn();
+  render(
+    <DropdownMenu
+      label="Models"
+      search={{ label: 'Search models', placeholder: 'Search', empty: 'None' }}
+      entries={[
+        { kind: 'item', id: 'a', label: 'Alpha', onSelect },
+        { kind: 'item', id: 'b', label: 'Beta', onSelect },
+        { kind: 'item', id: 'p', label: 'Pinned', pin: 'end', disabled: true, onSelect: pinned },
+      ]}
+      trigger={(p) => <Button {...p}>Models</Button>}
+    />,
+  );
+  await user.click(screen.getByRole('button', { name: 'Models' }));
+  const box = screen.getByRole('searchbox', { name: 'Search models' }) as HTMLInputElement;
+  expect(box).toHaveFocus();
+  await user.keyboard('a ');
+  expect(box.value).toBe('a ');
+  expect(onSelect).not.toHaveBeenCalled();
+  box.setSelectionRange(box.value.length, box.value.length);
+  await user.keyboard('{Home}');
+  expect(box.selectionStart).toBe(0);
+  expect(screen.getByRole('menu')).toBeInTheDocument();
+  await user.click(screen.getByRole('menuitem', { name: 'Pinned' }));
+  expect(pinned).not.toHaveBeenCalled();
+});

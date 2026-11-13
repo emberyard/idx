@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import { Row } from './Row';
@@ -30,6 +30,21 @@ it('marks selected (aria-current, or aria-pressed for a selectable row) and keep
   expect(screen.getByRole('button')).toHaveAttribute('aria-pressed', 'true');
   rerender(<Row title="One" disabled onClick={() => {}} />);
   expect(screen.getByRole('button')).toBeDisabled();
+});
+it('a disabled link stays a link, leaves the tab order, and does not activate', async () => {
+  const user = userEvent.setup();
+  const onClick = vi.fn();
+  render(<><button type="button">Before</button><Row title="Docs" href="#docs" disabled controlProps={{ onClick }} /></>);
+  const link = screen.getByRole('link', { name: 'Docs' });
+  expect(link).toHaveAttribute('href', '#docs');
+  expect(link).toHaveAttribute('aria-disabled', 'true');
+  expect(link).toHaveAttribute('tabindex', '-1');
+  await user.tab();
+  expect(screen.getByRole('button', { name: 'Before' })).toHaveFocus();
+  await user.tab();
+  expect(link).not.toHaveFocus();
+  fireEvent.click(link);
+  expect(onClick).not.toHaveBeenCalled();
 });
 it('puts trailing actions beside the control (never inside it) and shows them on hover or focus without reserving width', () => {
   const { container } = render(<Row title="Chat" onClick={() => {}} trailing={<button type="button">More</button>} />);

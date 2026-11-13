@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import { Listbox, moveActive } from './Listbox';
@@ -29,4 +29,11 @@ it('keeps the label visible when a long description (a project path) shares the 
   // The label never shrinks (capped at 3/5 of the row); the description takes the remaining space and ellipsizes.
   expect(screen.getByText('website').className).toMatch(/\bshrink-0\b/);
   expect(screen.getByText(/very\/long/).className).toMatch(/\bflex-1\b.*\btruncate\b/);
+});
+
+it('moving the pointer over a disabled option does not make it active', () => {
+  const onActiveChange = vi.fn();
+  render(<Listbox id="lb" label="Files" options={[{ id: 'a', label: 'A' }, { id: 'lock', label: 'Locked', disabled: true }]} activeId="a" onActiveChange={onActiveChange} onSelect={() => {}} emptyText="" />);
+  fireEvent.mouseMove(screen.getByRole('option', { name: 'Locked' }));
+  expect(onActiveChange).not.toHaveBeenCalled();
 });

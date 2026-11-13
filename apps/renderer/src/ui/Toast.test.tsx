@@ -105,6 +105,22 @@ it('an error toast lasts longer than a normal one, is announced as an alert, and
   vi.useRealTimers();
 });
 
+it('hovering again before the resume window cancels the pending dismiss', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  act(() => { useToasts.setState({ items: [] }); });
+  render(<ToastViewport />);
+  act(() => { toast({ title: 'Held', durationMs: 1000 }); });
+  await userEvent.hover(screen.getByRole('status'));
+  act(() => { vi.advanceTimersByTime(1500); });
+  expect(screen.getByText('Held')).toBeInTheDocument();
+  await userEvent.unhover(screen.getByRole('status'));
+  await userEvent.hover(screen.getByRole('status'));
+  act(() => { vi.advanceTimersByTime(2500); });
+  expect(screen.getByText('Held')).toBeInTheDocument();
+  act(() => { useToasts.getState().dismiss(useToasts.getState().items[0]!.id); });
+  vi.useRealTimers();
+});
+
 // IDX-632 (C4): with a native browser page open, a tip still floats above the composer (never the window corner over Send / Attach),
 // stops at the composer's right edge, and its action buttons wrap instead of clipping.
 it('with a native page open the tip stays above the composer and inside its right edge, and wraps its actions', () => {

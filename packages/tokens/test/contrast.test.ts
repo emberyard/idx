@@ -13,6 +13,9 @@ describe('colour maths', () => {
     expect(parseColor('rgba(255,255,255,0.5)').a).toBe(0.5);
     expect(parseColor('rgb(40 30 10 / 0.05)').a).toBeCloseTo(0.05);
     expect(parseColor('oklch(1 0 0 / 0.1)').a).toBeCloseTo(0.1);
+    expect(parseColor('oklch(0.5 0.1 20 / 1.5)').a).toBe(1);
+    expect(parseColor('oklch(0.5 0.1 20 / 150%)').a).toBe(1);
+    expect(parseColor('oklch(0.5 0.1 20 / -0.2)').a).toBe(0);
     expect(parseColor('#ffffff80').a).toBeCloseTo(0.5, 2);
   });
   it('composites white at 50% over black to mid-grey', () => {

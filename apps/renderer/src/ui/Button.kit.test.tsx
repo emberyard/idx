@@ -48,7 +48,11 @@ it('runs on Enter and Space, not when disabled, and a busy button keeps its labe
   await user.keyboard(' ');
   expect(onClick).toHaveBeenCalledTimes(2);
   rerender(<Button onClick={onClick} loading>Save</Button>);
-  expect(screen.getByRole('button', { name: 'Save' })).toHaveAttribute('aria-busy', 'true');
+  const busy = screen.getByRole('button', { name: 'Save' });
+  expect(busy).toHaveAttribute('aria-busy', 'true');
+  expect(busy).not.toBeDisabled();
+  await user.click(busy);
+  expect(onClick).toHaveBeenCalledTimes(2);
   rerender(<Button onClick={onClick} disabled>Save</Button>);
   expect(screen.getByRole('button')).toBeDisabled();
 });

@@ -58,10 +58,11 @@ export interface ButtonProps extends ComponentProps<'button'> {
   /** Shows a Loader in place of the leading icon and ignores clicks. The width does not change. */
   loading?: boolean;
 }
-export function Button({ variant = 'primary', size = 'md', loading = false, className, type = 'button', children, ...rest }: ButtonProps) {
+export function Button({ variant = 'primary', size = 'md', loading = false, className, type = 'button', children, onClick, ...rest }: ButtonProps) {
   const v = canonical(variant);
   return (
-    <button type={type} className={cn(base, variants[v], sizes[size], className)} data-kit="button" data-variant={v} data-size={size} data-loading={loading || undefined} aria-busy={loading || undefined} {...rest}>
+    <button type={type} className={cn(base, variants[v], sizes[size], className)} data-kit="button" data-variant={v} data-size={size} data-loading={loading || undefined} aria-busy={loading || undefined} {...rest}
+      onClick={(e) => { if (loading) { e.preventDefault(); return; } onClick?.(e); }}>
       {loading ? <span data-button-loader aria-hidden className="inline-grid size-icon shrink-0 place-items-center"><Loader className="size-icon-status! text-current!" /></span> : null}
       {loading ? <span data-button-label>{children}</span> : children}
     </button>

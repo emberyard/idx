@@ -43,9 +43,16 @@ export function Select({ value, onValueChange, options, label, placeholder, empt
   const chosen = options.find((o) => o.id === value) ?? null;
   const [active, setActive] = useState<string | null>(value);
   const typed = useRef({ text: '', at: 0 });
-  useEffect(() => { if (open) setActive(value ?? moveActive(options, null, 1)); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!open) return;
+    const chosenEnabled = value !== null && options.some((o) => o.id === value && !o.disabled);
+    setActive(chosenEnabled ? value : moveActive(options, null, 1));
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const decorated = useMemo<ListboxOption[]>(() => options.map((o) => (o.id === value ? { ...o, trail: <Check aria-hidden className="size-icon-sm text-muted-foreground" /> } : o)), [options, value]);
-  const choose = (next: string) => { onValueChange(next); setOpen(false); trigger.current?.focus(); };
+  const choose = (next: string) => {
+    if (options.some((o) => o.id === next && o.disabled)) return;
+    onValueChange(next); setOpen(false); trigger.current?.focus();
+  };
   const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
     if (e.altKey || e.metaKey || e.ctrlKey) return;
     if (!open) {
@@ -58,8 +65,15 @@ export function Select({ value, onValueChange, options, label, placeholder, empt
     else if (e.key === 'Home') { e.preventDefault(); setActive(enabled[0]?.id ?? null); }
     else if (e.key === 'End') { e.preventDefault(); setActive(enabled.at(-1)?.id ?? null); }
     else if (e.key === 'Enter' || e.key === ' ') {
-      // A space inside a type-ahead word is part of the word.
-      if (e.key === ' ' && typed.current.text !== '') return;
+      // A space inside a type-ahead word is part of the word, not a commit.
+      if (e.key === ' ' && typed.current.text !== '') {
+        e.preventDefault();
+        const now = performance.now();
+        typed.current = { text: `${typed.current.text} `, at: now };
+        const hit = enabled.find((o) => o.label.toLowerCase().startsWith(typed.current.text));
+        if (hit) setActive(hit.id);
+        return;
+      }
       e.preventDefault();
       if (active !== null) choose(active);
     } else if (e.key === 'Tab') setOpen(false);

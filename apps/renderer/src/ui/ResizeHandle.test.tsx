@@ -50,6 +50,18 @@ describe('ResizeHandle', () => {
     expect(h).toHaveAttribute('aria-valuenow', '200');
   });
 
+  it('a pointer down focuses the handle, and unmounting mid-drag ends the drag', () => {
+    const onDragChange = vi.fn();
+    const view = render(<Harness onDragChange={onDragChange} />);
+    const h = handle();
+    fireEvent.pointerDown(h, { clientX: 100, pointerId: 1, button: 0 });
+    expect(document.activeElement).toBe(h);
+    expect(document.documentElement.dataset.resizing).toBe('col');
+    view.unmount();
+    expect(document.documentElement.dataset.resizing).toBeUndefined();
+    expect(onDragChange).toHaveBeenLastCalledWith(false);
+  });
+
   it('direction -1 grows when dragged left/up (right panel, top edge); right-click does not drag', () => {
     render(<Harness direction={-1} orientation="horizontal" max={600} />);
     const h = handle();

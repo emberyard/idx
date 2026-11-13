@@ -30,13 +30,15 @@ export function Segmented<V extends string>({ label, options, value, onValueChan
     const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
     if (!d) return;
     e.preventDefault();
-    const i = options.findIndex((o) => o.value === value);
-    const next = options[(i + d + options.length) % options.length];
-    if (!next || next.disabled) return;
+    const enabled = options.filter((o) => !o.disabled);
+    if (enabled.length === 0) return;
+    const at = enabled.findIndex((o) => o.value === value);
+    const next = at < 0 ? enabled[d > 0 ? 0 : enabled.length - 1] : enabled[(at + d + enabled.length) % enabled.length];
+    if (!next || next.value === value) return;
     onValueChange(next.value);
     refs.current[next.value]?.focus();
   };
-  const tabStop = options.some((o) => o.value === value) ? value : options[0]?.value;
+  const tabStop = options.some((o) => o.value === value && !o.disabled) ? value : options.find((o) => !o.disabled)?.value;
   return (
     <div role="radiogroup" aria-label={label} onKeyDown={onKeyDown} data-kit="segmented" data-variant="text" data-size={size}
       className={cn('inline-flex min-w-0 max-w-full flex-nowrap items-center gap-0.5 overflow-x-auto rounded-md border border-border bg-input/40 p-0.5', className)}>
@@ -48,7 +50,7 @@ export function Segmented<V extends string>({ label, options, value, onValueChan
             className={cn('rounded-sm px-2 font-medium whitespace-nowrap transition-quick focus-ring-inset',
               className?.includes('w-full') && 'min-w-0 flex-1',
               size === 'xs' ? 'h-control-xs text-xs' : 'h-control-sm text-sm',
-              on ? (o.quiet ? 'bg-transparent text-foreground-strong shadow-[inset_0_0_0_1px_var(--idx-border)]' : 'bg-overlay-selected text-foreground-strong shadow-[inset_0_0_0_1px_var(--idx-border)]') : o.disabled ? 'cursor-not-allowed text-muted-foreground opacity-(--idx-effect-disabled-opacity)' : 'text-muted-foreground hover:bg-overlay-hover hover:text-foreground active:bg-overlay-pressed')}>
+              on ? cn(o.quiet ? 'bg-transparent text-foreground-strong shadow-[inset_0_0_0_1px_var(--idx-border)]' : 'bg-overlay-selected text-foreground-strong shadow-[inset_0_0_0_1px_var(--idx-border)]', 'hover:bg-overlay-hover active:bg-overlay-pressed') : o.disabled ? 'cursor-not-allowed text-muted-foreground opacity-(--idx-effect-disabled-opacity)' : 'text-muted-foreground hover:bg-overlay-hover hover:text-foreground active:bg-overlay-pressed')}>
             {o.label}
           </button>
         );

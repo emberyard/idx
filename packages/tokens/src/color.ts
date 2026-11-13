@@ -54,7 +54,7 @@ export function parseColor(input: string): Rgba {
   if (fn[1] === 'oklch') {
     const [l, c, h] = parts.map(num) as [number, number, number];
     const [r, g, b] = oklchToSrgb(l, c, h).map(clamp01) as [number, number, number];
-    return { r, g, b, a };
+    return { r, g, b, a: clamp01(a) };
   }
   const [r, g, b] = parts.slice(0, 3).map((p) => (p.endsWith('%') ? num(p) : parseFloat(p) / 255)) as [number, number, number];
   a = clamp01(a);

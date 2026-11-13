@@ -32,19 +32,21 @@ export interface SearchFieldProps {
 }
 export function SearchField({ value, onValueChange, label, placeholder, clearLabel = 'Clear', size = 'md', loading = false, disabled = false, className, autoFocus, onKeyDown: onKeyDownProp, inputRef, listbox, inputProps }: SearchFieldProps) {
   const input = useRef<HTMLInputElement>(null);
+  const { onKeyDown: inputKeyDown, onChange: inputOnChange, className: inputClassName, ...inputRest } = inputProps ?? {};
   const setRef = (el: HTMLInputElement | null): void => {
     input.current = el;
     if (typeof inputRef === 'function') inputRef(el);
     else if (inputRef) (inputRef as { current: HTMLInputElement | null }).current = el;
   };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Escape' && value !== '' && !onKeyDownProp) {
+    if (e.key === 'Escape' && value !== '') {
       e.preventDefault();
       e.stopPropagation();
       onValueChange('');
       return;
     }
     onKeyDownProp?.(e);
+    if (!e.defaultPrevented) inputKeyDown?.(e);
   };
   return (
     <div
@@ -53,12 +55,12 @@ export function SearchField({ value, onValueChange, label, placeholder, clearLab
     >
       <Search aria-hidden className="size-icon shrink-0 text-muted-foreground" />
       <input
+        {...inputRest}
         ref={setRef} type="search" role={listbox ? 'combobox' : 'searchbox'} aria-label={label} value={value} placeholder={placeholder} disabled={disabled} autoFocus={autoFocus}
         aria-expanded={listbox ? listbox.expanded : undefined} aria-controls={listbox?.controls} aria-autocomplete={listbox ? 'list' : undefined}
         aria-activedescendant={listbox?.expanded && listbox.activeId ? listbox.activeId : undefined}
-        onChange={(e: ChangeEvent<HTMLInputElement>) => onValueChange(e.target.value)} onKeyDown={onKeyDown}
-        className="h-full min-w-0 flex-1 self-stretch bg-transparent type-ui outline-none placeholder:text-subtle-foreground [&::-webkit-search-cancel-button]:hidden"
-        {...inputProps}
+        onChange={(e: ChangeEvent<HTMLInputElement>) => { onValueChange(e.target.value); inputOnChange?.(e); }} onKeyDown={onKeyDown}
+        className={cn('h-full min-w-0 flex-1 self-stretch bg-transparent type-ui outline-none placeholder:text-subtle-foreground [&::-webkit-search-cancel-button]:hidden', inputClassName)}
       />
       {loading ? <Loader className="size-icon-status" /> : null}
       {value !== '' ? <IconButton label={clearLabel} size="xs" variant="quiet" onClick={() => { onValueChange(''); input.current?.focus(); }}><X aria-hidden /></IconButton> : null}

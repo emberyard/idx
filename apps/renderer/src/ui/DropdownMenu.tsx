@@ -223,7 +223,11 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
     } else if (refocus) trigger?.focus();
   };
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.target === searchRef.current) e.stopPropagation();
+    if (e.target === searchRef.current) {
+      e.stopPropagation();
+      // The search box owns these keys: a space is part of the query, Home/End move the caret.
+      if (e.key === ' ' || e.key === 'Home' || e.key === 'End' || e.key === 'PageUp' || e.key === 'PageDown') return;
+    }
     if (closing) { e.preventDefault(); return; } // leaving: a second Enter must not run the item again
     const last = items.length - 1;
     if (e.key === 'ArrowDown') { e.preventDefault(); setKeyNav(true); setActive((i) => (i + 1) % Math.max(items.length, 1)); }
@@ -389,7 +393,7 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
                       data-active={idx === active || undefined}
                       data-pin="end"
                       onMouseEnter={() => idx >= 0 && setActive(idx)}
-                      onClick={() => choose(e)}
+                      onClick={() => { if (!e.disabled) choose(e); }}
                       className="flex min-h-menu-item cursor-default items-center gap-2 rounded-sm px-2 py-1 data-[active]:bg-overlay-selected"
                     >
                       <span id={`${domId}-label`} className="min-w-0 flex-1 truncate">{e.label}</span>

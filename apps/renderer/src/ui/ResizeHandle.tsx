@@ -1,5 +1,5 @@
 import { LAYOUT } from '#config';
-import { type KeyboardEvent, type PointerEvent, useRef } from 'react';
+import { type KeyboardEvent, type PointerEvent, useEffect, useRef } from 'react';
 import { cn } from '../lib/cn';
 
 export interface ResizeHandleProps {
@@ -31,8 +31,16 @@ const clampTo = (v: number, min: number, max: number) => Math.round(Math.min(max
 export const RESIZE_HANDLE_VARIANTS = ['horizontal', 'vertical'] as const;
 export function ResizeHandle({ orientation, label, value, min, max, defaultValue, direction, onChange, onDragChange, className, stretch = true }: ResizeHandleProps) {
   const drag = useRef<{ start: number; value: number; pointerId: number } | null>(null);
+  const onDragChangeRef = useRef(onDragChange);
+  onDragChangeRef.current = onDragChange;
   const vertical = orientation === 'vertical';
   const pos = (e: PointerEvent) => (vertical ? e.clientX : e.clientY);
+  useEffect(() => () => {
+    if (!drag.current) return;
+    drag.current = null;
+    delete document.documentElement.dataset.resizing;
+    onDragChangeRef.current?.(false);
+  }, []);
 
   const end = (e: PointerEvent<HTMLDivElement>) => {
     if (!drag.current || drag.current.pointerId !== e.pointerId) return;
@@ -69,6 +77,7 @@ export function ResizeHandle({ orientation, label, value, min, max, defaultValue
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         e.preventDefault();
+        e.currentTarget.focus();
         e.currentTarget.setPointerCapture?.(e.pointerId);
         drag.current = { start: pos(e), value: clampTo(value, min, max), pointerId: e.pointerId };
         document.documentElement.dataset.resizing = vertical ? 'col' : 'row';

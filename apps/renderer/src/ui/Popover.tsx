@@ -13,6 +13,41 @@ import { usePresence } from './presence';
  * popover tokens, the menu shadow, enter 180 out 120 (the shared presence). Built on the kit's own floating, overlay and presence primitives.
  */
 export const POPOVER_VARIANTS = ['anchored'] as const;
+
+/** Open popovers, oldest first. Esc and an outside press close only the last one. */
+const popStack: number[] = [];
+const popKeyHandlers = new Map<number, () => void>();
+const popDownHandlers = new Map<number, (e: MouseEvent) => void>();
+let popSeq = 0;
+let popListening = false;
+
+function onPopKey(e: KeyboardEvent): void {
+  if (e.key !== 'Escape') return;
+  const id = popStack.at(-1);
+  const close = id === undefined ? undefined : popKeyHandlers.get(id);
+  if (!close) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  close();
+}
+
+function onPopDown(e: MouseEvent): void {
+  const id = popStack.at(-1);
+  popDownHandlers.get(id ?? -1)?.(e);
+}
+
+function syncPopListeners(): void {
+  const need = popStack.length > 0;
+  if (need === popListening) return;
+  if (need) {
+    document.addEventListener('mousedown', onPopDown);
+    document.addEventListener('keydown', onPopKey, true);
+  } else {
+    document.removeEventListener('mousedown', onPopDown);
+    document.removeEventListener('keydown', onPopKey, true);
+  }
+  popListening = need;
+}
 export interface PopoverProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -41,29 +76,49 @@ export function Popover({ open, onOpenChange, anchorRef, label, side = 'bottom',
   const [anchorWidth, setAnchorWidth] = useState<number | undefined>(undefined);
   useEffect(() => { if (open && matchAnchorWidth) setAnchorWidth(anchorRef.current?.getBoundingClientRect().width); }, [open, matchAnchorWidth, anchorRef]);
   const prior = useRef<HTMLElement | null>(null);
+  const stackId = useRef(0);
+  const onOpenChangeRef = useRef(onOpenChange);
+  const focusModeRef = useRef(focus);
+  const initialFocusRefRef = useRef(initialFocusRef);
+  const anchorRefRef = useRef(anchorRef);
+  onOpenChangeRef.current = onOpenChange;
+  focusModeRef.current = focus;
+  initialFocusRefRef.current = initialFocusRef;
+  anchorRefRef.current = anchorRef;
+  // Register in render so a parent is under its child even when the child's effect runs first.
+  if (open && stackId.current === 0) {
+    const id = ++popSeq;
+    stackId.current = id;
+    popStack.push(id);
+  } else if (!open && stackId.current !== 0) {
+    const at = popStack.lastIndexOf(stackId.current);
+    if (at >= 0) popStack.splice(at, 1);
+    popKeyHandlers.delete(stackId.current);
+    popDownHandlers.delete(stackId.current);
+    stackId.current = 0;
+  }
   useEffect(() => {
     if (!open) return;
-    prior.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    if (focus === 'in') (initialFocusRef?.current ?? (panel.current ? tabbables(panel.current)[0] : null) ?? panel.current)?.focus();
-    const onDown = (e: MouseEvent) => {
+    const id = stackId.current;
+    popKeyHandlers.set(id, () => onOpenChangeRef.current(false));
+    popDownHandlers.set(id, (e) => {
       const t = e.target as Node;
-      if (!panel.current?.contains(t) && !anchorRef.current?.contains(t)) onOpenChange(false);
-    };
-    // Esc is read in the capture phase so the top layer closes first and nothing beneath it (a dialog's own handler) sees the key.
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.preventDefault();
-      e.stopPropagation();
-      onOpenChange(false);
-    };
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey, true);
+      if (!panel.current?.contains(t) && !anchorRefRef.current.current?.contains(t)) onOpenChangeRef.current(false);
+    });
+    syncPopListeners();
+    prior.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const mode = focusModeRef.current;
+    if (mode === 'in') (initialFocusRefRef.current?.current ?? (panel.current ? tabbables(panel.current)[0] : null) ?? panel.current)?.focus();
     return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey, true);
-      if (focus === 'in') prior.current?.focus?.();
+      const at = popStack.lastIndexOf(id);
+      if (at >= 0) popStack.splice(at, 1);
+      popKeyHandlers.delete(id);
+      popDownHandlers.delete(id);
+      if (stackId.current === id) stackId.current = 0;
+      syncPopListeners();
+      if (mode === 'in') prior.current?.focus?.();
     };
-  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open]);
   if (!mounted) return null;
   return (
     <Portal>

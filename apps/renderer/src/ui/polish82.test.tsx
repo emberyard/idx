@@ -35,6 +35,36 @@ describe('ticket 82 polish', () => {
     expect(screen.getByRole('radio', { name: 'A' })).not.toBeChecked();
   });
 
+  it('arrows skip a disabled segment, and nothing picked steps onto an enabled end', async () => {
+    const user = userEvent.setup();
+    function Mode({ start }: { start: string | null }) {
+      const [v, setV] = useState<string | null>(start);
+      return (
+        <Segmented label="Mode" value={v} onValueChange={setV} options={[
+          { value: 'a', label: 'A' },
+          { value: 'b', label: 'B', disabled: true },
+          { value: 'c', label: 'C' },
+        ]} />
+      );
+    }
+    const picked = render(<Mode start="a" />);
+    expect(screen.getByRole('radio', { name: 'A' }).className).toMatch(/hover:bg-overlay-hover/);
+    expect(screen.getByRole('radio', { name: 'A' }).className).toMatch(/active:bg-overlay-pressed/);
+    expect(screen.getByRole('radio', { name: 'A' }).className).toMatch(/shadow-\[inset/);
+    await user.tab();
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getByRole('radio', { name: 'C' })).toBeChecked();
+    picked.unmount();
+    const blank = render(<Mode start={null} />);
+    await user.tab();
+    await user.keyboard('{ArrowLeft}');
+    expect(screen.getByRole('radio', { name: 'C' })).toBeChecked();
+    blank.unmount();
+    render(<Segmented label="Mode" value={null} onValueChange={() => {}} options={[{ value: 'a', label: 'A', disabled: true }, { value: 'c', label: 'C' }]} />);
+    expect(screen.getByRole('radio', { name: 'C' })).toHaveAttribute('tabindex', '0');
+    expect(screen.getByRole('radio', { name: 'A' })).toHaveAttribute('tabindex', '-1');
+  });
+
   it('InlineCode shows `backticked` text as code, never literal backticks', () => {
     const { container } = render(<p><InlineCode text="Pull it (for example `ollama pull x`) first" /></p>);
     expect(container.textContent).toBe('Pull it (for example ollama pull x) first');

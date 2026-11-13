@@ -75,7 +75,7 @@ export function Listbox({ id, label, options, activeId, onActiveChange, onSelect
               role="option"
               aria-selected={o.id === activeId}
               aria-disabled={o.disabled || undefined}
-              onMouseMove={() => o.id !== activeId && onActiveChange(o.id)}
+              onMouseMove={() => { if (!o.disabled && o.id !== activeId) onActiveChange(o.id); }}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => { if (!o.disabled) onSelect(o.id); }}
               className="flex min-h-menu-item cursor-default items-center gap-2 rounded-md px-2 py-1 text-sm aria-selected:bg-overlay-selected aria-disabled:opacity-(--idx-effect-disabled-opacity) [&_svg:not([class*='size-'])]:size-icon [&_svg:not([class*='text-'])]:text-muted-foreground"

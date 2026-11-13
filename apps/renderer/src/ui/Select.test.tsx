@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { Select } from './Select';
 
 const options = [{ id: 'main', label: 'main' }, { id: 'dev', label: 'dev' }, { id: 'docs', label: 'docs' }, { id: 'lock', label: 'locked', disabled: true }];
@@ -56,4 +56,27 @@ it('marks the chosen option with a tick and has the shared ring, edge and disabl
   await user.click(trigger);
   expect(screen.getByRole('option', { name: 'main' }).querySelector('svg')).not.toBeNull();
   expect(screen.getByRole('option', { name: 'dev' }).querySelector('svg')).toBeNull();
+});
+
+it('does not commit a disabled option, and a space stays inside a type-ahead word', async () => {
+  const user = userEvent.setup();
+  const onChange = vi.fn();
+  function Locked() {
+    const [v, setV] = useState<string | null>('lock');
+    return <Select label="Branch" value={v} onValueChange={(n) => { setV(n); onChange(n); }} options={options} emptyText="No branches" />;
+  }
+  const { unmount } = render(<Locked />);
+  const trigger = screen.getByRole('combobox', { name: 'Branch' });
+  await user.click(trigger);
+  expect(trigger.getAttribute('aria-activedescendant') ?? '').not.toMatch(/-opt-lock$/);
+  await user.keyboard('{Enter}');
+  expect(onChange).not.toHaveBeenCalledWith('lock');
+  unmount();
+
+  render(<Select label="Branch" value={null} onValueChange={() => {}} options={[{ id: 'dev', label: 'dev' }, { id: 'dev docs', label: 'dev docs' }]} emptyText="None" />);
+  const box = screen.getByRole('combobox', { name: 'Branch' });
+  await user.click(box);
+  await user.keyboard('dev ');
+  expect(box).toHaveAttribute('aria-expanded', 'true');
+  expect(box.getAttribute('aria-activedescendant') ?? '').toMatch(/dev docs$/);
 });
