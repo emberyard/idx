@@ -22,6 +22,13 @@ describe('IDX-239: locateLoaded', () => {
     expect(items('agents').map((i) => [i.name, i.path, i.scope])).toEqual([['Explore', '/home/me/.claude/agents/Explore.md', 'user'], ['Ghost', undefined, undefined]]);
     expect(items('memory').map((i) => i.scope)).toEqual(['project', 'user', undefined]);
   });
+  it('a name that walks out with .. is not opened as a file of that folder', () => {
+    const loaded = claudeCliLoaded({ commands: [{ name: 'deploy' }, { name: '../../etc/passwd' }] }, 's', 1);
+    const r = locateLoaded(loaded, folders, () => true);
+    const items = r.groups.find((g) => g.kind === 'skills')!.items;
+    expect(items.find((i) => i.name.includes('deploy'))?.path).toContain('/.claude/');
+    expect(items.find((i) => i.name.includes('..'))?.path).toBeUndefined();
+  });
   it('a built-in command is never given a file', () => {
     const r = locateLoaded(claudeCliLoaded({ commands: [{ name: 'help', builtin: true }] }, 's', 1), folders, () => true);
     expect(r.groups.find((g) => g.kind === 'commands')!.items[0]).not.toHaveProperty('path');

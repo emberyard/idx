@@ -4,6 +4,7 @@ import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import type { Annotation } from '@idx/protocol/schemas';
 import type { Db } from '../db/database.js';
 import type { LabsService } from '../labs/labs-service.js';
+import { decodeRows } from '../util/tolerant.js';
 
 interface Row {
   id: string; project_id: string; page_key: string; url: string; title: string; kind: string; note: string;
@@ -29,7 +30,7 @@ export class AnnotationService {
     const rows = pageKey === undefined
       ? this.deps.db.prepare('SELECT * FROM page_annotations WHERE project_id = ? ORDER BY created_at ASC, id ASC').all(projectId)
       : this.deps.db.prepare('SELECT * FROM page_annotations WHERE project_id = ? AND page_key = ? ORDER BY created_at ASC, id ASC').all(projectId, pageKey);
-    return (rows as Row[]).map(toAnnotation);
+    return decodeRows('page_annotations', rows as Row[], toAnnotation);
   }
 
   add(p: { projectId: string; url: string; title: string; kind: Annotation['kind']; note: string; target: AnnotationTarget }): Annotation {

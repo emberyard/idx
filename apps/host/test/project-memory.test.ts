@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -65,5 +65,40 @@ describe('IDX-1127 project memory', () => {
     const hashQ = hashEmbed('certificate', PROJECT_MEMORY.embedDims);
     const hashSyn = hashEmbed('signing', PROJECT_MEMORY.embedDims);
     expect(Math.abs(cosine(hashQ, hashSyn))).toBeLessThan(1);
+  });
+
+  it('a symlink that leaves the project is not read', () => {
+    const database = db();
+    const dir = mkdtempSync(join(tmpdir(), 'idx-mem-'));
+    const outside = mkdtempSync(join(tmpdir(), 'idx-mem-out-'));
+    database.prepare('UPDATE projects SET path = ? WHERE id = ?').run(dir, 'p1');
+    writeFileSync(join(dir, 'DECISION.md'), 'We will rotate the signing certificate before the release.\n');
+    writeFileSync(join(outside, 'secret.md'), 'zzsecret should stay outside the project\n');
+    symlinkSync(join(outside, 'secret.md'), join(dir, 'leak.md'));
+    mkdirSync(join(outside, 'nested'));
+    writeFileSync(join(outside, 'nested', 'more.md'), 'zzsecret nested outside\n');
+    symlinkSync(join(outside, 'nested'), join(dir, 'linked-dir'));
+    const memory = new ProjectMemory({ db: database, search: { search: () => [] } as never, embeddingsOn: () => false });
+    const leaked = memory.search('s1', { projectMemory: true }, { query: 'zzsecret', scope: 'files' });
+    expect(leaked.files).toEqual([]);
+    const kept = memory.search('s1', { projectMemory: true }, { query: 'signing certificate', scope: 'files' });
+    expect((kept.files as Array<{ path: string }>).map((f) => f.path)).toEqual(['DECISION.md']);
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(outside, { recursive: true, force: true });
+    database.close();
+  });
+
+  it('a negative or NaN row limit stays bounded', () => {
+    const database = db();
+    const insert = database.prepare("INSERT INTO sessions (id, project_id, profile_id, kind, title, status, created_at, updated_at, last_event_at, archived) VALUES (?, 'p1', 'personal', 'claude', 't', 'idle', 1, 1, ?, 0)");
+    for (let i = 0; i < 30; i++) insert.run(`x${i}`, 100 + i);
+    const memory = new ProjectMemory({ db: database, search: { search: () => [] } as never, embeddingsOn: () => false });
+    const neg = memory.listChats('s1', { projectMemory: true }, { limit: -1 }) as { chats: unknown[] };
+    expect(neg.chats).toHaveLength(PROJECT_MEMORY.listDefault);
+    const nan = memory.listChats('s1', { projectMemory: true }, { limit: Number.NaN }) as { chats: unknown[] };
+    expect(nan.chats).toHaveLength(PROJECT_MEMORY.listDefault);
+    const one = memory.listChats('s1', { projectMemory: true }, { limit: 1 }) as { chats: unknown[] };
+    expect(one.chats).toHaveLength(1);
+    database.close();
   });
 });

@@ -310,6 +310,7 @@ export class BackupService {
   }
 
   start(): void {
+    if (this.first || this.timer) return;
     this.first = setTimeout(() => { void this.dailyIfDue(); }, this.deps.firstCheckDelayMs ?? DB_SAFETY.firstCheckDelayMs);
     this.first.unref?.();
     this.timer = setInterval(() => { void this.dailyIfDue().then(() => this.maintainIfDue()); }, this.deps.checkEveryMs ?? DB_SAFETY.checkEveryMs);
@@ -321,6 +322,8 @@ export class BackupService {
     this.stopped = true;
     if (this.first) clearTimeout(this.first);
     if (this.timer) clearInterval(this.timer);
+    this.first = undefined;
+    this.timer = undefined;
     await inflight.get(this.deps.dataDir)?.catch(() => undefined);
   }
 }

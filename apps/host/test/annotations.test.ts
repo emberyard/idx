@@ -78,6 +78,15 @@ describe('AnnotationService', () => {
     expect(off.resolve(a.id, true).status).toBe('resolved');
   });
 
+  it('one comment whose target is not JSON does not hide the others', () => {
+    const { db, svc } = service();
+    const bad = add(svc, 'https://example.com/a', 'broken');
+    add(svc, 'https://example.com/a', 'kept');
+    db.prepare("UPDATE page_annotations SET target = '{' WHERE id = ?").run(bad.id);
+    expect(svc.list('p1').map((x) => x.note)).toEqual(['kept']);
+    db.close();
+  });
+
   it('the RPC params are strict and capped (the page is untrusted)', () => {
     const base = { projectId: 'p1', url: 'https://example.com', title: 't', kind: 'ask', note: 'x', target };
     expect(AnnotateAddParams.safeParse(base).success).toBe(true);

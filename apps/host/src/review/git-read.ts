@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { realpathSync } from 'node:fs';
-import { relative, join, resolve, sep } from 'node:path';
+import { relative, join, resolve, sep, dirname, basename } from 'node:path';
 import { DIFFS } from '@idx/protocol/config';
 import { REVIEW, SHIP_ALLOW } from '@idx/protocol/config-review';
 import { assertShipGit } from '@idx/protocol/ship-allow';
@@ -96,6 +96,15 @@ export async function generatedByAttribute(top: string, paths: readonly string[]
 /** A repository-relative path as the chat's folder shows it, or null when it is outside that folder. */
 export function relativeToFolder(top: string, folder: string, repoRel: string): string | null {
   const abs = join(top, repoRel);
-  const rel = relative(resolve(folder), abs);
+  // A chat opened through a symlink (macOS /tmp -> /private/tmp, or a linked project path) must still see the file.
+  // `relative` does not resolve links, so compare the real locations. A file that is not on disk yet keeps the path git named.
+  let from = resolve(folder);
+  let to = abs;
+  try { from = realpathSync(from); } catch { /* the folder is not on disk: compare the path as given */ }
+  try { to = realpathSync(to); } catch {
+    // Not created yet. Resolve the parent the same way as the folder, or /var and /private/var disagree and the file looks outside.
+    try { to = join(realpathSync(resolve(dirname(abs))), basename(abs)); } catch { /* keep the path git named */ }
+  }
+  const rel = relative(from, to);
   return rel === '' || rel === '..' || rel.startsWith(`..${sep}`) ? null : rel.split(sep).join('/');
 }

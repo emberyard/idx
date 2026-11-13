@@ -116,6 +116,24 @@ describe('TerminalService', () => {
     expect(of('terminal.resized')).toEqual([{ terminalId: 't1', cols: 100, rows: 30 }, { terminalId: 't1', cols: 100, rows: 30 }])
   })
 
+  it('output from a closed pty, or from the pty a quick death replaced, is not delivered', async () => {
+    const svc = make(); await svc.open(params)
+    const pty = last()
+    svc.close('t1')
+    pty.emitData('after')
+    await new Promise((r) => setTimeout(r, 20))
+    expect(of('terminal.data').some((e) => String(e['data']).includes('after'))).toBe(false)
+    await svc.open(params)
+    const old = last()
+    old.emitExit(1)
+    const neu = last()
+    expect(neu).not.toBe(old)
+    old.emitData('stale')
+    neu.emitData('live')
+    await vi.waitFor(() => expect(of('terminal.data').map((e) => e['data'])).toContain('live'))
+    expect(of('terminal.data').map((e) => String(e['data'])).join('')).not.toContain('stale')
+  })
+
   it('close kills, tells every window it closed, and the late PTY exit emits nothing more', async () => {
     const svc = make(); await svc.open(params)
     const p = last(); svc.close('t1'); p.emitExit(0)

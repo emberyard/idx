@@ -155,6 +155,26 @@ describe('database', () => {
     db.close();
   });
 
+  it('closes the handle when opening a file whose schema is newer than this build', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'idx-db-newer-'));
+    const file = join(dir, 'idx.db');
+    try {
+      const seeded = openDatabase(file);
+      seeded.pragma(`user_version = ${migrations.length + 1}`);
+      seeded.close();
+      const probe = new Database(':memory:');
+      const proto = Object.getPrototypeOf(probe) as { close: (this: Database.Database) => void };
+      probe.close();
+      const closed: Database.Database[] = [];
+      const orig = proto.close;
+      proto.close = function (this: Database.Database) { closed.push(this); return orig.call(this); };
+      try {
+        expect(() => openDatabase(file)).toThrow(/newer than this build/);
+        expect(closed.length).toBeGreaterThan(0);
+      } finally { proto.close = orig; }
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
   it('v28 (IDX-653) adds last_activity_at, backfilled from the newest user / assistant message with text, else the creation time', () => {
     const db = new Database(':memory:');
     db.pragma('foreign_keys = ON');

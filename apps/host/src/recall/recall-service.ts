@@ -76,7 +76,13 @@ export class RecallService {
 
   private schedule(ms: number): void {
     if (this.stopped) return;
-    this.timer = setTimeout(() => { this.timer = null; void this.passNow().finally(() => this.schedule(RECALL.schedule.everyMs)); }, ms);
+    if (this.timer) clearTimeout(this.timer);
+    const timer = setTimeout(() => {
+      // A newer schedule must keep its own timer. Nulling blindly drops that handle and the old timer still fires.
+      if (this.timer === timer) this.timer = null;
+      void this.passNow().finally(() => this.schedule(RECALL.schedule.everyMs));
+    }, ms);
+    this.timer = timer;
     this.timer.unref?.();
   }
 

@@ -30,7 +30,7 @@ export class RateLimiter {
  * Failed calls are forgotten, so a retry after a refusal really retries.
  */
 export class Idempotency<T> {
-  private readonly seen = new Map<string, { at: number; p: Promise<T> }>();
+  private readonly seen = new Map<string, { at: number; p: Promise<T>; settled: boolean }>();
   constructor(private readonly now: () => number, private readonly ttlMs: number, private readonly max: number) {}
 
   run(key: string, fn: () => Promise<T>): { p: Promise<T>; replayed: boolean } {
@@ -39,9 +39,17 @@ export class Idempotency<T> {
     const hit = this.seen.get(key);
     if (hit) return { p: hit.p, replayed: true };
     const p = fn();
-    this.seen.set(key, { at: t, p });
+    const slot = { at: t, p, settled: false };
+    p.then(() => { slot.settled = true; }, () => { slot.settled = true; });
+    this.seen.set(key, slot);
     p.catch(() => { if (this.seen.get(key)?.p === p) this.seen.delete(key); });
-    while (this.seen.size > this.max) this.seen.delete(this.seen.keys().next().value as string);
+    // Never drop a call that is still running: a retry of that key would run the write a second time.
+    while (this.seen.size > this.max) {
+      let drop: string | undefined;
+      for (const [k, v] of this.seen) if (v.settled) { drop = k; break; }
+      if (drop === undefined) break;
+      this.seen.delete(drop);
+    }
     return { p, replayed: false };
   }
 }

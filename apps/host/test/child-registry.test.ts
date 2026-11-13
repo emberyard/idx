@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { children, groupAlive, killGroup } from '@idx/protocol/proc';
 import type { PtyExit, PtyLike, SpawnFn } from '@idx/salvage-pty';
 import { ChildRegistry, leftoverGroups, parsePsRows, runsRecorded, trackedPtySpawn, type ChildrenFile } from '../src/proc/child-registry.js';
@@ -28,6 +28,16 @@ describe('IDX-158 leftover detection (never kills what IDX did not start)', () =
     const orphan = parsePsRows('  51    50  500 node mcp-server.js\n');
     expect(leftoverGroups({ hostPid: 1, writtenAt: 0, children: [rec(50, '/opt/claude')] }, orphan, 999).map((c) => c.pid)).toEqual([50]);
     expect(leftoverGroups({ ...file, hostPid: 999 }, rows, 999)).toEqual([]); // our own record
+  });
+
+  it('a longer path is not the recorded program, including as a whole argument', () => {
+    const row = (command: string) => parsePsRows(`  1     1     1 ${command}`)[0]!;
+    expect(runsRecorded(row('/usr/bin/nodejs server.js'), rec(1, '/usr/bin/node'))).toBe(false);
+    expect(runsRecorded(row('vim /bin/shared/notes'), rec(1, '/bin/sh'))).toBe(false);
+    expect(runsRecorded(row('/usr/bin/node script.js'), rec(1, '/usr/bin/node'))).toBe(true);
+    expect(runsRecorded(row('node /Users/x/.nvm/bin/gemini --acp'), rec(1, '/Users/x/.nvm/bin/gemini'))).toBe(true);
+    const rows = parsePsRows('  10    10  1000 vim /bin/shared/notes\n');
+    expect(leftoverGroups({ hostPid: 1, writtenAt: 0, children: [rec(10, '/bin/sh')] }, rows, 999)).toEqual([]);
   });
 });
 
@@ -80,5 +90,26 @@ describe('IDX-158 trackedPtySpawn', () => {
     pty.kill();
     expect(await until(() => !groupAlive(pty.pid), 3000)).toBe(true);
     expect(await until(() => children.get(pty.pid) === undefined)).toBe(true);
+  });
+
+  it('a kill that already reaped the shell does not leave the grace timer', () => {
+    vi.useFakeTimers();
+    const exitL = new Set<(e: PtyExit) => void>();
+    try {
+      const inner: SpawnFn = () => ({
+        pid: 4242, write: () => undefined, resize: () => undefined,
+        kill: () => { for (const l of exitL) l({ exitCode: 0 }); },
+        onData: () => ({ dispose: () => undefined }),
+        onExit: (cb) => { exitL.add(cb); return { dispose: () => exitL.delete(cb) }; },
+      }) satisfies PtyLike;
+      const before = vi.getTimerCount();
+      const pty = trackedPtySpawn(inner, 60_000)({ file: '/bin/zsh', args: [], cwd: '/', cols: 80, rows: 24, env: {} });
+      pty.kill();
+      expect(vi.getTimerCount()).toBe(before);
+      expect(children.get(4242)).toBeUndefined();
+    } finally {
+      children.remove(4242);
+      vi.useRealTimers();
+    }
   });
 });

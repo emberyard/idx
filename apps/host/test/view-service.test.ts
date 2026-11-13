@@ -53,6 +53,16 @@ describe('ViewService (IDX-7)', () => {
     expect(() => views.move(v.id, 'vw3')).toThrow(expect.objectContaining({ code: RpcErrorCode.NotFound }));
   });
 
+  it('a corrupt ref does not keep the other views of that window', () => {
+    env = makeTestEnv();
+    const views = new ViewService(env.deps);
+    env.deps.db.prepare("INSERT INTO views (id, kind, project_id, ref, target_key, window_id, created_at) VALUES ('bad','session','p1','{','session:bad','vw1',1)").run();
+    views.open({ spec: chat, windowId: 'vw1', homeWindowId: 'w1' });
+    expect(() => views.closeForWindow('vw1')).not.toThrow();
+    expect(views.list()).toEqual([]);
+    expect(env.deps.db.prepare('SELECT COUNT(*) AS n FROM views').get()).toEqual({ n: 0 });
+  });
+
   it('a view window that leaves the restore set takes its views with it', () => {
     env = makeTestEnv();
     const views = new ViewService(env.deps);

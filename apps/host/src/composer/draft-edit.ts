@@ -13,7 +13,12 @@ const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export class DraftEdit {
   private readonly dir: string;
-  constructor(root: string, private readonly log: Log, private readonly now: () => number = Date.now) {
+  constructor(
+    root: string,
+    private readonly log: Log,
+    private readonly now: () => number = Date.now,
+    private readonly listDir: (dir: string) => string[] = readdirSync,
+  ) {
     this.dir = join(root, DRAFT_EDIT.dir);
   }
 
@@ -45,13 +50,16 @@ export class DraftEdit {
   }
 
   private sweep(): void {
-    try {
-      for (const name of readdirSync(this.dir)) {
+    let names: string[];
+    try { names = this.listDir(this.dir); } catch (err) { this.log('draft-edit sweep failed', err); return; }
+    // One file that cannot be stated (a broken symlink, a race) must not keep the older files.
+    for (const name of names) {
+      try {
         const path = join(this.dir, name);
         if (this.now() - statSync(path).mtimeMs > DRAFT_EDIT.maxAgeDays * DAY_MS) rmSync(path, { force: true });
+      } catch (err) {
+        this.log('draft-edit sweep failed', err);
       }
-    } catch (err) {
-      this.log('draft-edit sweep failed', err);
     }
   }
 }

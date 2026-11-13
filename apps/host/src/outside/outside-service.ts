@@ -374,7 +374,12 @@ export class OutsideChatsService {
 
   private schedule(ms: number): void {
     if (this.stopped) return;
-    this.timer = setTimeout(() => { this.timer = null; void this.pass().finally(() => this.schedule(OUTSIDE_CHATS.background.everyMs)); }, ms);
+    if (this.timer) clearTimeout(this.timer);
+    const timer = setTimeout(() => {
+      if (this.timer === timer) this.timer = null;
+      void this.pass().finally(() => this.schedule(OUTSIDE_CHATS.background.everyMs));
+    }, ms);
+    this.timer = timer;
     this.timer.unref?.();
   }
 

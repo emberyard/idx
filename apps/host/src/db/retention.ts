@@ -87,7 +87,7 @@ export function hostIsQuiet(db: Db, now = Date.now()): boolean {
  * Write a compacted copy with VACUUM INTO and check it. The live database is not swapped out: replacing an open
  * file under WAL is how a chats file gets damaged. The copy is the maintenance spare.
  */
-export function vacuumInto(db: Db, dataDir: string): string | null {
+export function vacuumInto(db: Db, dataDir: string, rename: (from: string, to: string) => void = renameSync): string | null {
   const dir = backupsDir(dataDir);
   mkdirSync(dir, { recursive: true, mode: DATA_PERMISSIONS.dirMode });
   const dest = join(dir, R.maintenanceFile);
@@ -105,11 +105,11 @@ export function vacuumInto(db: Db, dataDir: string): string | null {
       check.close();
     }
     chmodSync(partial, DATA_PERMISSIONS.fileMode);
-    rmSync(dest, { force: true });
-    renameSync(partial, dest);
+    // Rename replaces a spare in the same directory. Deleting it first would lose the last good copy if the rename throws.
+    rename(partial, dest);
     return dest;
   } catch {
-    rmSync(partial, { force: true });
+    for (const suffix of ['', '-wal', '-shm']) rmSync(`${partial}${suffix}`, { force: true });
     return null;
   }
 }

@@ -54,7 +54,12 @@ export class FilesService {
     const deadline = Date.now() + this.#timeBudgetMs
     const walk = async (relDir: string, depth: number): Promise<void> => {
       const abs = resolveInside(p.root, relDir)
-      const dirents = (await readdir(abs, { withFileTypes: true })).sort(byDirThenName)
+      let dirents
+      try {
+        dirents = (await readdir(abs, { withFileTypes: true })).sort(byDirThenName)
+      } catch {
+        return // one unreadable directory must not throw away the siblings already found
+      }
       // The entries of this folder that will be listed (cap + 1 so "more existed" is known), then lstat in parallel chunks.
       const room = this.#treeMax - entries.length
       const keep: { d: Dirent; rel: string }[] = []

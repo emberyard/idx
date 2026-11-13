@@ -32,9 +32,24 @@ export const readPs = (): Promise<PsRow[]> => new Promise((resolve) => {
 
 const PTY_HELPER = 'spawn-helper';
 
+/** `file` is one whole argv token, bounded by the start, a space, or the end. A longer path (`/usr/bin/nodejs`, `/bin/shared`) is not a match. */
+function hasWholeArg(command: string, file: string): boolean {
+  if (!file) return false;
+  let from = 0;
+  while (from <= command.length) {
+    const at = command.indexOf(file, from);
+    if (at < 0) return false;
+    const before = at === 0 || command[at - 1] === ' ';
+    const after = at + file.length;
+    if (before && (after === command.length || command[after] === ' ')) return true;
+    from = at + 1;
+  }
+  return false;
+}
+
 /** Does this row still run what IDX started for `c`? (executable path or name; a terminal's spawn-helper too). */
 export function runsRecorded(row: PsRow, c: Pick<TrackedChild, 'file' | 'kind'>): boolean {
-  if (c.file && row.command.includes(c.file)) return true;
+  if (c.file && hasWholeArg(row.command, c.file)) return true;
   const name = basename(c.file);
   const first = row.command.split(' ')[0] ?? '';
   if (name && (basename(first) === name || row.command.includes(`/${name} `) || row.command.endsWith(`/${name}`))) return true;
@@ -123,8 +138,11 @@ export function trackedPtySpawn(inner: SpawnFn, graceMs: number = CHAT_PROCESSES
     if (!Number.isInteger(pid) || pid <= 0) return pty;
     children.add({ pid, kind: 'pty', file: req.file, startedAt: Date.now(), ...(req.env.IDX_TERMINAL_ID ? { terminalId: req.env.IDX_TERMINAL_ID } : {}) });
     let exited = false;
+    let killTimer: ReturnType<typeof setTimeout> | undefined;
     pty.onExit(() => {
       exited = true;
+      if (killTimer) clearTimeout(killTimer);
+      killTimer = undefined;
       // The shell is gone; a job it left in its session group goes too only if it still runs as the recorded shell.
       children.remove(pid);
     });
@@ -136,12 +154,15 @@ export function trackedPtySpawn(inner: SpawnFn, graceMs: number = CHAT_PROCESSES
       onExit: (cb) => pty.onExit(cb),
       kill: (s) => {
         pty.kill(s);
-        const t = setTimeout(() => {
+        // A kill that already reaped the shell must not leave the grace timer behind. A second kill replaces the first.
+        if (exited) return;
+        if (killTimer) clearTimeout(killTimer);
+        killTimer = setTimeout(() => {
           if (exited) return;
           try { process.kill(-pid, 'SIGKILL'); } catch { try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } }
           children.remove(pid);
         }, graceMs);
-        t.unref?.();
+        killTimer.unref?.();
       },
     };
     return out;

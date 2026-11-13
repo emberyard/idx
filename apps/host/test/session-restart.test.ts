@@ -203,11 +203,14 @@ describe('IDX-422 terminal chats', () => {
     await env.sessions.pauseForHandoff(s.id, 't1');
     env.deps.db.prepare("UPDATE sessions SET status = 'working' WHERE id = ?").run(s.id);
     env.sessions.settleOrphans();
-    const t = { restored: true, reruns: [] as string[], writes: [] as string[], quiet: [] as Array<() => void> };
+    const t = {
+      restored: true, up: true, reruns: [] as string[], writes: [] as string[], quiet: [] as Array<() => void>,
+      write: (_id: string, d: string): void => { t.writes.push(d); },
+    };
     env.sessions.setHandoffTerminals({
-      close: () => {}, has: () => true, restoredPending: () => t.restored,
+      close: () => {}, has: () => t.up, restoredPending: () => t.restored,
       rerun: async (id) => { t.reruns.push(id); t.restored = false; },
-      write: (_id, d) => { t.writes.push(d); }, listen: (_id, cb) => { t.quiet.push(cb); return () => {}; },
+      write: (id, d) => { t.write(id, d); }, listen: (_id, cb) => { t.quiet.push(cb); return () => {}; },
     });
     return { s, t };
   }
@@ -237,6 +240,46 @@ describe('IDX-422 terminal chats', () => {
     await vi.advanceTimersByTimeAsync(RESTART_RESUME.terminalReadyCapMs + 100);
     expect(t.writes).toEqual([]);
     expect(env.sessions.get(s.id).restartInterrupt).toMatchObject({ was: 'working' });
+  });
+
+  it('a terminal that is gone before the note is typed puts the mark back', async () => {
+    make({ autoReply: true });
+    const { s, t } = await terminalChat();
+    vi.useFakeTimers();
+    expect(await env.sessions.continueAfterRestart(s.id)).toEqual({ sent: true, typed: 'later' });
+    t.up = false;
+    env.sessions.terminalSignal('t1', { kind: 'session', providerSessionId: `fake-${s.id}`, source: 'resume' });
+    await vi.advanceTimersByTimeAsync(RESTART_RESUME.terminalTypeDelayMs * 3);
+    expect(t.writes).toEqual([]);
+    expect(env.sessions.get(s.id).restartInterrupt).toMatchObject({ was: 'working' });
+  });
+
+  it('a write that throws puts the mark back and does not reject with nobody listening', async () => {
+    make({ autoReply: true });
+    const { s, t } = await terminalChat();
+    t.write = () => { throw new Error('pty gone'); };
+    const rejections: unknown[] = [];
+    const onRej = (err: unknown): void => { rejections.push(err); };
+    process.on('unhandledRejection', onRej);
+    try {
+      vi.useFakeTimers();
+      await env.sessions.continueAfterRestart(s.id);
+      env.sessions.terminalSignal('t1', { kind: 'session', providerSessionId: `fake-${s.id}`, source: 'resume' });
+      await vi.advanceTimersByTimeAsync(RESTART_RESUME.terminalTypeDelayMs * 3);
+      expect(rejections).toEqual([]);
+      expect(env.sessions.get(s.id).restartInterrupt).toMatchObject({ was: 'working' });
+    } finally { process.off('unhandledRejection', onRej); }
+  });
+
+  it('closing the tab before the note is typed puts the mark back so Continue can run again', async () => {
+    make({ autoReply: true });
+    const { s } = await terminalChat();
+    vi.useFakeTimers();
+    await env.sessions.continueAfterRestart(s.id);
+    expect(env.sessions.get(s.id).restartInterrupt).toBeUndefined();
+    env.sessions.restart.terminalEnded(s.id, 't1');
+    expect(env.sessions.get(s.id).restartInterrupt).toMatchObject({ was: 'working' });
+    expect(await env.sessions.continueAfterRestart(s.id)).toEqual({ sent: true, typed: 'later' });
   });
 
   it('auto-continue types the note by itself when the setting is on and the CLI starts; off by default', async () => {

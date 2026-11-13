@@ -121,6 +121,20 @@ describe('scheduler and store', () => {
   it('a corrupt results file reads as empty', () => {
     writeFileSync(join(dir, 'bad.json'), '{nope'); expect(new SmokeStore(join(dir, 'bad.json')).read()).toEqual([]);
   });
+  it('start twice does not arm a second timer, and stop clears the one it armed', () => {
+    vi.useFakeTimers();
+    try {
+      const s = new RealSmokeScheduler({ enabled: () => false, store: new SmokeStore(join(dir, 'sched.json')), run: async () => ({ at: 1, results: [] }), now: () => 1, log: () => undefined });
+      const before = vi.getTimerCount();
+      s.start();
+      const armed = vi.getTimerCount();
+      expect(armed).toBe(before + 1);
+      s.start();
+      expect(vi.getTimerCount()).toBe(armed);
+      s.stop();
+      expect(vi.getTimerCount()).toBe(before);
+    } finally { vi.useRealTimers(); }
+  });
 });
 
 describe('smoke.last RPC', () => {

@@ -34,8 +34,13 @@ export async function waitForNewCursorChat(cwd: string, before: readonly string[
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
   const pollMs = opts.pollMs ?? TERMINAL_START.idPollMs
   const known = new Set(before)
-  for (let waited = 0; waited <= (opts.giveUpMs ?? TERMINAL_START.idGiveUpMs); waited += pollMs) {
-    await sleep(pollMs) // first: the caller marks the chat as held only after this call starts
+  const giveUp = opts.giveUpMs ?? TERMINAL_START.idGiveUpMs
+  // Sleep before the first look (the caller marks the chat as held only after this call starts), and stop at the deadline.
+  let waited = 0
+  while (waited < giveUp) {
+    const step = Math.min(pollMs, giveUp - waited)
+    await sleep(step)
+    waited += step
     if (!opts.stillWanted()) return undefined
     const fresh = cursorChatIds(cwd, opts.env).filter((n) => !known.has(n))
     if (fresh.length === 1) return fresh[0]

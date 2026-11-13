@@ -254,7 +254,7 @@ export class PrService {
     });
     this.remember(baseKey(s.projectId), p.base);
     this.remember(draftKey(s.projectId), p.draft ? '1' : '0');
-    this.d.plans.consume(p.sessionId, 'pr');
+    this.d.plans.consume(p.sessionId, 'pr', plan.token);
     this.d.broadcast('pr', { type: 'pr', sessionId: p.sessionId, pr: info, checks: [] });
     this.track(p.sessionId, info.number, now);
     this.d.log(`ship: PR #${info.number} for ${p.sessionId} (${head} to ${p.base})`);

@@ -1,5 +1,5 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { extname, join, relative } from 'node:path';
+import { lstatSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import { extname, join, relative, sep } from 'node:path';
 import ignore from 'ignore';
 import { smartDisplayTitle } from '@idx/protocol/config';
 import { PROJECT_MEMORY as M } from '@idx/protocol/config-control';
@@ -117,7 +117,9 @@ export class ProjectMemory {
 
   private limit(v: unknown): number {
     const n = typeof v === 'number' ? v : M.listDefault;
-    return n > M.listMax ? M.listMax : n;
+    // SQLite treats LIMIT -1 as "no limit", and a NaN binding throws. Anything that is not a real count uses the default.
+    if (!Number.isFinite(n) || n < 1) return M.listDefault;
+    return Math.min(Math.floor(n), M.listMax);
   }
 
   /** When the Labs switch is on, blend keyword order with a local hash vector. Otherwise keep keyword order. */
@@ -137,8 +139,10 @@ export class ProjectMemory {
   }
 
   private scanFiles(root: string, query: string, limit: number): Data[] {
+    let rootReal: string;
+    try { rootReal = realpathSync(root); } catch { return []; }
     let rootStat: ReturnType<typeof statSync> | undefined;
-    try { rootStat = statSync(root); } catch { return []; }
+    try { rootStat = statSync(rootReal); } catch { return []; }
     if (!rootStat.isDirectory()) return [];
     const ig = ignore();
     for (const d of M.skipDirs) ig.add(`${d}/`);
@@ -147,6 +151,7 @@ export class ProjectMemory {
     if (words.length === 0) return [];
     const hits: Array<{ score: number; path: string; snippet: string }> = [];
     const stack = [root];
+    const seenReal = new Set<string>();
     let seen = 0;
     let dirs = 0;
     while (stack.length > 0 && hits.length < limit && seen < M.fileMaxCount && dirs < M.dirMaxCount) {
@@ -158,9 +163,17 @@ export class ProjectMemory {
         if (seen >= M.fileMaxCount || hits.length >= limit) break;
         const abs = join(dir, name);
         const rel = relative(root, abs);
-        if (!rel || ig.ignores(rel) || ig.ignores(`${rel}/`)) continue;
+        if (!rel || rel === '..' || rel.startsWith(`..${sep}`) || ig.ignores(rel) || ig.ignores(`${rel}/`)) continue;
+        let real: string;
+        try { real = realpathSync(abs); } catch { continue; }
+        const relReal = relative(rootReal, real);
+        if (relReal === '..' || relReal.startsWith(`..${sep}`) || seenReal.has(real)) continue;
+        seenReal.add(real);
         let st: ReturnType<typeof statSync>;
-        try { st = statSync(abs); } catch { continue; }
+        try { st = lstatSync(abs); } catch { continue; }
+        if (st.isSymbolicLink()) {
+          try { st = statSync(real); } catch { continue; }
+        }
         if (st.isDirectory()) { stack.push(abs); continue; }
         if (!st.isFile() || st.size > M.fileMaxBytes || st.size === 0) continue;
         if ((M.binaryExt as readonly string[]).includes(extname(name).toLowerCase())) continue;

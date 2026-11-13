@@ -31,6 +31,8 @@ export function locateLoaded(
     for (const root of roots) {
       for (const c of candidates(kind, item.name)) {
         const path = join(root.dir, c);
+        // `join` drops the root when a name is absolute (`//etc/passwd`) or walks out with `..`. Those are not this folder's files.
+        if (!within(path, root.dir)) continue;
         if (exists(path)) return { ...item, path, scope: root.scope };
       }
     }

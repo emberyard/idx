@@ -38,6 +38,26 @@ export interface GitServiceDeps {
 
 const statusWord = (k: StatusEntry['kind']): CommitPlanFile['status'] => (k === 'deleted' ? 'deleted' : k === 'modified' ? 'modified' : 'added');
 
+/**
+ * The path on a `+++` or `---` header. Git puts a tab after a path that contains a space, and quotes a path that contains
+ * a quote. The status path has neither, so the hunk review must compare the unquoted name.
+ */
+function diffHeaderPath(rawLine: string | undefined): string | null {
+  if (rawLine === undefined) return null;
+  let raw = rawLine.replace(/\t$/, '');
+  if (raw.startsWith('"') && raw.endsWith('"') && raw.length >= 2) {
+    raw = raw.slice(1, -1).replace(/\\([\\"nrtbf])/g, (_m, c: string) => (c === 'n' ? '\n' : c === 't' ? '\t' : c === 'r' ? '\r' : c === 'b' ? '\b' : c === 'f' ? '\f' : c));
+  }
+  if (raw === '/dev/null') return null;
+  if (raw.startsWith('b/') || raw.startsWith('a/')) raw = raw.slice(2);
+  return raw === '' ? null : raw;
+}
+
+/** The path a diff chunk names. `+++` wins (a new file's `--- /dev/null` is not a path); a deletion falls back to `---`. */
+export function pathFromDiffChunk(chunk: string): string | null {
+  return diffHeaderPath(/^\+\+\+ (.+)$/m.exec(chunk)?.[1]) ?? diffHeaderPath(/^--- (.+)$/m.exec(chunk)?.[1]);
+}
+
 export class GitService {
   readonly core: GitCore;
 
@@ -151,8 +171,8 @@ export class GitService {
     const r = await this.d.runner.git(repo.folder, ['diff', 'HEAD', '--relative', '--no-color', '--no-ext-diff', '--no-textconv'], { maxBytes: SHIP_HOST.limits.outputBytes });
     if (r.code !== 0) return out;
     for (const chunk of r.stdout.split(/^diff --git /m).slice(1)) {
-      const m = /^\+\+\+ b\/(.+)$/m.exec(chunk) ?? /^--- a\/(.+)$/m.exec(chunk);
-      if (m) out.set(m[1]!, chunk);
+      const path = pathFromDiffChunk(chunk);
+      if (path) out.set(path, chunk);
     }
     return out;
   }
@@ -258,7 +278,7 @@ export class GitService {
     const landed = p.newBranch ?? branch;
     const row = this.d.store.get(p.sessionId);
     this.d.store.set(p.sessionId, { branch: landed, lastSha: sha, commits: [...(row?.commits ?? []), sha].slice(-SHIP_HOST.limits.keptCommits) });
-    this.d.plans.consume(p.sessionId, 'commit');
+    this.d.plans.consume(p.sessionId, 'commit', plan.token);
     this.d.log(`ship: committed ${sha.slice(0, 7)} on ${landed} for ${p.sessionId} (${paths.length} files)`);
     return { sha, branch: landed };
   }

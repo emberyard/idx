@@ -1,0 +1,21 @@
+{
+  "headline": "A project file search stays inside that folder.",
+  "fixed": [
+    "A link that points outside the project is not read.",
+    "Two context readings taken in the same moment both stay.",
+    "A bad chat count returns the usual page, not every chat.",
+    "A file list still shows the files it can read when one folder is blocked.",
+    "A failed edit puts back the files it had already changed.",
+    "A new file in a diff keeps its name.",
+    "A suggested branch keeps a longer number that only starts like the key."
+  ],
+  "behind": [
+    "A database that fails to open is closed. A maintenance copy replaces the spare only after the new file is in place.",
+    "A timed-out command closes its pipes, and a short result does not keep the oversized chunk.",
+    "Starting a background wait twice keeps one timer, and stopping it cancels that wait.",
+    "Closing a terminal drops its data listeners. Killing one does not arm a second kill.",
+    "A resume that cannot type restores the place it left, including when that terminal ends.",
+    "A sync check does not start a second run for the same project while the first is still going.",
+    "A view with a bad stored shape can still be closed."
+  ]
+}

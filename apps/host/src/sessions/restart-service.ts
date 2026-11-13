@@ -156,7 +156,7 @@ export class RestartService {
     }
     if (agy) return { sent: true, typed: 'no' };
     if (this.claudeUp.has(tid)) {
-      await this.type(tid, opts.auto ? 'auto' : 'continue');
+      if (!(await this.type(tid, opts.auto ? 'auto' : 'continue'))) throw conflict("Open this chat's terminal first, then press Continue");
       return { sent: true, typed: 'now' };
     }
     this.arm(s, tid, mark); // Claude is starting: the note is typed when SessionStart arrives
@@ -170,9 +170,7 @@ export class RestartService {
       // The CLI never became ready: nothing was typed, so the mark returns and Continue can be pressed again.
       if (this.armed.get(s.id)?.cancel !== cancel) return;
       done();
-      this.p.store.setRestartInterrupt(s.id, mark);
-      const back = this.p.store.getSession(s.id);
-      if (back) this.p.emitSession(back);
+      this.restoreMark(s.id, mark);
       this.p.log(`session ${s.id}: the CLI was not ready to take the restart note; Continue is available again`);
     }, RESTART_RESUME.terminalReadyCapMs);
     cap.unref?.();
@@ -185,8 +183,14 @@ export class RestartService {
     this.claudeUp.add(terminalId);
     const armed = this.armed.get(sessionId);
     if (armed && armed.terminalId === terminalId) {
+      const mark = armed.mark;
       armed.cancel();
-      void this.type(terminalId, 'continue');
+      void this.type(terminalId, 'continue').then((typed) => {
+        if (!typed) this.restoreMark(sessionId, mark);
+      }, (err: unknown) => {
+        this.restoreMark(sessionId, mark);
+        this.p.log(`session ${sessionId}: the restart note was not typed`, err);
+      });
       return;
     }
     const s = this.p.store.getSession(sessionId);
@@ -198,19 +202,33 @@ export class RestartService {
 
   terminalEnded(sessionId: string, terminalId: string): void {
     this.claudeUp.delete(terminalId);
-    this.armed.get(sessionId)?.cancel();
+    const armed = this.armed.get(sessionId);
+    if (!armed) return;
+    const mark = armed.terminalId === terminalId ? armed.mark : undefined;
+    armed.cancel();
+    // The tab closed before the note was typed. Put the mark back, the same way a CLI that never starts does.
+    if (mark) this.restoreMark(sessionId, mark);
   }
 
-  private async type(terminalId: string, why: 'continue' | 'auto'): Promise<void> {
+  private restoreMark(sessionId: string, mark: NonNullable<Session['restartInterrupt']>): void {
+    this.p.store.setRestartInterrupt(sessionId, mark);
+    const back = this.p.store.getSession(sessionId);
+    if (back) this.p.emitSession(back);
+  }
+
+  /** True when the note and Enter were both written. False when the terminal is already gone (the caller puts the mark back). */
+  private async type(terminalId: string, why: 'continue' | 'auto'): Promise<boolean> {
     const terminals = this.p.terminals();
-    if (!terminals?.has(terminalId)) return;
+    if (!terminals?.has(terminalId)) return false;
     const sleep = this.p.sleep ?? wait;
     await sleep(RESTART_RESUME.terminalTypeDelayMs);
-    if (!terminals.has(terminalId)) return;
+    if (!terminals.has(terminalId)) return false;
     terminals.write(terminalId, RESTART_RESUME.note);
     await sleep(RESTART_RESUME.terminalTypeDelayMs); // typed text and Enter apart: Claude Code reads one chunk as a paste
+    if (!terminals.has(terminalId)) return false;
     terminals.write(terminalId, '\r');
     this.p.log(`terminal ${terminalId}: restart note typed (${why})`);
+    return true;
   }
 
   // ---- auto-continue at launch ----

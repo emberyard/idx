@@ -206,10 +206,16 @@ export class RealSmokeScheduler {
   #busy = false;
   constructor(private readonly d: SchedulerDeps) {}
   start(): void {
+    if (this.#first || this.#loop) return;
     this.#first = setTimeout(() => { void this.tick(); this.#loop = setInterval(() => { void this.tick(); }, REAL_SMOKE.checkEveryMs); this.#loop.unref(); }, REAL_SMOKE.firstCheckDelayMs);
     this.#first.unref();
   }
-  stop(): void { clearTimeout(this.#first); clearInterval(this.#loop); }
+  stop(): void {
+    clearTimeout(this.#first);
+    clearInterval(this.#loop);
+    this.#first = undefined;
+    this.#loop = undefined;
+  }
   /** One look: run when on, idle and due. Returns whether a run happened. */
   async tick(): Promise<boolean> {
     if (this.#busy || !this.d.enabled()) return false;
