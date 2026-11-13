@@ -110,12 +110,9 @@ jobs:
         run: node scripts/compat/snapshot.mjs --check
       - name: Typecheck protocol
         run: pnpm --filter @idx/protocol typecheck
-      - name: Protocol tests that guard a bump
-        run: >-
-          pnpm --filter @idx/protocol exec vitest run
-          test/changelog.test.ts test/changelog-fragments.test.ts test/release-script.test.ts test/release-scripts.test.ts
-          test/release-speed.test.ts test/config.test.ts test/compat.test.ts test/compat-fixtures.test.ts test/compat-snapshot.test.ts
-          test/ci-classify.test.ts
+      # IDX-1195: the whole protocol unit suite. A hand-picked list skipped the phone ship test, and two bumps shipped that red.
+      - name: Protocol unit tests
+        run: pnpm --filter @idx/protocol test
       - name: Desktop notices and packaging tests
         run: pnpm --filter @idx/desktop exec vitest run src/notices/notices.test.ts src/main/packaging.test.ts
 
