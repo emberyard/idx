@@ -369,7 +369,9 @@ export function ToolImages({ call, className = 'ml-6' }: { call: ToolCall; class
       {call.images.map((img, i) => (
         <li key={img.path} className="min-w-0">
           {chat ? (
-            <OpenChip bare item={{ kind: 'file', id: img.path }} label={`${DETAILS.copy.openIn}: ${rel(what)}${call.images!.length > 1 ? ` (${i + 1} of ${call.images!.length})` : ''}`}>{picture(img.path)}</OpenChip>
+            // The chip is a quiet button (fixed control height). A thumbnail is taller than that, so the height has to
+            // follow the picture or the picture paints over the step's own line.
+            <OpenChip bare className="h-auto px-0" item={{ kind: 'file', id: img.path }} label={`${DETAILS.copy.openIn}: ${rel(what)}${call.images!.length > 1 ? ` (${i + 1} of ${call.images!.length})` : ''}`}>{picture(img.path)}</OpenChip>
           ) : picture(img.path)}
         </li>
       ))}

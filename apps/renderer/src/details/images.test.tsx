@@ -40,6 +40,9 @@ describe('ticket 271: pictures a tool returned', () => {
     const { user, store } = renderWithIdx(<><Transcript sessionId="s1" /><DetailsView projectId="p1" /></>, { state: state(turn(true)) });
     const thumb = document.querySelector('[data-tool-images] [data-detail-chip]') as HTMLElement;
     expect(thumb).toHaveAttribute('data-detail-chip', `file:${SHOT}`);
+    // IDX-1192: the thumbnail is not a 28px control. A fixed height let the picture paint over the step title.
+    expect(thumb.className).toMatch(/\bh-auto\b/);
+    expect(thumb.className).not.toMatch(/\bh-control-sm\b/);
     await user.click(thumb);
     expect(store.getState().rightPanel).toEqual({ open: true, tab: 'details' });
     const v = await screen.findByTestId('file-view');

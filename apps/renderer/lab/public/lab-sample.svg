@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="96" viewBox="0 0 320 96" role="img" aria-label="Layout sketch">
+  <rect width="320" height="96" rx="8" fill="#f4f4f5"/>
+  <rect x="16" y="20" width="72" height="56" rx="4" fill="none" stroke="#18181b" stroke-width="1.5"/>
+  <rect x="100" y="20" width="204" height="16" rx="3" fill="none" stroke="#18181b" stroke-width="1.5"/>
+  <rect x="100" y="44" width="204" height="32" rx="3" fill="none" stroke="#18181b" stroke-width="1.5"/>
+  <text x="112" y="33" fill="#18181b" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11">Layout sketch</text>
+</svg>

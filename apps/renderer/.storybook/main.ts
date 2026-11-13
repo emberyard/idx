@@ -24,6 +24,7 @@ function protocolAliases(): { find: RegExp; replacement: string }[] {
 
 const config: StorybookConfig = {
   stories: ['../lab/**/*.stories.tsx'],
+  staticDirs: ['../lab/public'],
   addons: [{ name: '@storybook/addon-mcp', options: {} }],
   framework: { name: '@storybook/react-vite', options: {} },
   features: { componentsManifest: true },

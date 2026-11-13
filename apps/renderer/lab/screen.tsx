@@ -11,6 +11,8 @@ import { useSnoozePicker } from '../src/store/useSnooze';
 import { createFakeHost } from '../src/test/fakeHost';
 import { makeMessage, makePermission, makeProfile, makeProject, makeSession, textPart } from '../src/test/fixtures';
 import { usePrefs } from '../src/theme/prefs';
+import { foldMemory } from '../src/store/foldMemory';
+import { buildThread, isThreadScene, threadAfterBoot, threadFocus, type ThreadScene } from './thread';
 
 export type LabScene =
   | 'new-chat'
@@ -35,7 +37,8 @@ export type LabScene =
   | 'age'
   | 'snooze'
   | 'question'
-  | 'mcp';
+  | 'mcp'
+  | ThreadScene;
 
 const RISK = {
   'approval-safe': { level: 'safe' as const, reason: 'Reads a file' },
@@ -74,12 +77,36 @@ const mcpPermission = (now: number): Permission => makePermission({
 });
 
 let preloadReady = false;
+let imagesPatched = false;
+
+/** Storybook cannot load idx-file pictures. Point every lab image at the sample sketch. */
+function patchLabImages(): void {
+  if (imagesPatched || typeof HTMLImageElement === 'undefined') return;
+  imagesPatched = true;
+  const proto = HTMLImageElement.prototype;
+  const desc = Object.getOwnPropertyDescriptor(proto, 'src');
+  const setAttr = proto.setAttribute;
+  if (!desc?.set || !desc.get) return;
+  const apply = (value: string) => (value.startsWith('idx-file:') ? '/lab-sample.svg' : value);
+  Object.defineProperty(proto, 'src', {
+    configurable: true,
+    enumerable: desc.enumerable ?? true,
+    get: desc.get,
+    set(this: HTMLImageElement, value: string) { desc.set!.call(this, apply(String(value))); },
+  });
+  proto.setAttribute = function (this: HTMLImageElement, name: string, value: string) {
+    setAttr.call(this, name, name === 'src' ? apply(String(value)) : value);
+  };
+}
 
 function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   if (!preloadReady) {
     installCapturePreload();
     preloadReady = true;
   }
+  patchLabImages();
+  if (isThreadScene(scene)) return buildThread(scene);
+  foldMemory.setLevel('s1', null);
   const now = Date.now();
   const project = makeProject({ id: 'p1', name: 'Repo', path: '/private/tmp/idx-lab/repo', kind: 'repo', createdAt: now - CAPTURE_FIXTURE.dayMs, lastOpenedAt: now - CAPTURE_FIXTURE.minuteMs });
   const agy = scene === 'chat-options';
@@ -120,6 +147,10 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   if (scene === 'quiet') noteSignals([{ type: 'status', sessionId: 's1' } as never], now - CAPTURE_FIXTURE.hourMs);
   usePrefs.setState({
     detailLevel: scene === 'work' ? 'everything' : 'summary',
+    chatWidth: 'auto',
+    chatWidthByProject: {},
+    chatWidthByWindow: {},
+    defaultProfileId: null,
     bypassNoticeDismissed: scene !== 'bypass',
     ...(scene === 'age' ? { tuning: { tooltipDelayMs: 0 } } : {}),
   });
@@ -189,6 +220,7 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
     const put = () => {
       if (done || boot.store.getState().boot.status !== 'ready') return;
       done = true;
+      if (isThreadScene(scene)) { threadAfterBoot(scene, boot.store); return; }
       boot.store.setState({
         view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' ? 'projects' : scene === 'quiet' ? 'home' : 'chat',
         settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : 'general',
@@ -250,8 +282,9 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
     return () => window.clearInterval(id);
   }, [scene]);
   return (
-    <div className="h-full min-h-0 bg-background text-foreground" data-lab-scene={scene}>
+    <div className="h-full min-h-0 bg-background text-foreground" data-lab-scene={scene} {...(isThreadScene(scene) && threadFocus(scene) ? { 'data-lab-focus': threadFocus(scene) } : {})}>
       {scene === 'age' ? <style>{'[data-lab-scene="age"] [data-chat-row] span.hidden{display:grid !important}[data-lab-scene="age"] [data-row-age]{opacity:1 !important;margin-right:3.5rem}'}</style> : null}
+      {scene === 'cli-marks' ? <style>{'[data-lab-scene="cli-marks"] [data-chat-row] span.hidden:has([data-row-trail]){display:grid !important}'}</style> : null}
       <App client={boot.host} store={boot.store} />
     </div>
   );

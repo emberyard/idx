@@ -50,6 +50,8 @@ describe('CLI identity mark (IDX-474)', () => {
     expect(agentOfSession(makeSession({ profileId: 'gem', kind: 'gemini' }), profiles)).toBe('gemini');
     expect(agentOfSession(makeSession({ profileId: 'gone', kind: 'grok' }), profiles)).toBe('grok');
     expect(agentOfSession(makeSession({ profileId: 'gone', kind: 'shell' }), profiles)).toBeNull();
+    expect(agentOfSession(makeSession({ profileId: 'gone', kind: 'codex' }), profiles)).toBe('codex');
+    expect(agentOfSession(makeSession({ profileId: 'gone', kind: 'dsh' }), profiles)).toBe('dsh');
     expect(defaultAgent(profiles, null)).toBe('claude');
     expect(defaultAgent(profiles, 'cur')).toBe('cursor');
   });
@@ -61,6 +63,23 @@ describe('CLI identity mark (IDX-474)', () => {
     expect(mark.querySelector('[data-brand-icon]')).toHaveAttribute('data-brand-icon', agent);
     expect(mark).toHaveAttribute('title', name);
     expect(mark).toHaveAttribute('data-cli-mark', agent);
+  });
+
+  it('IDX-1192: Codex and DeepSeek draw their marks', () => {
+    const more = [
+      ...profiles,
+      makeProfile({ id: 'cdx', label: 'Codex', provider: 'codex', kind: 'codex-default' }),
+      makeProfile({ id: 'dsh', label: 'DeepSeek', provider: 'dsh', kind: 'dsh-default' }),
+    ];
+    renderWithIdx(
+      <>
+        <CliMark always session={makeSession({ profileId: 'cdx', kind: 'codex' })} />
+        <CliMark always session={makeSession({ profileId: 'dsh', kind: 'dsh' })} />
+      </>,
+      { state: { profiles: more } },
+    );
+    expect(screen.getByRole('img', { name: /Codex CLI/ })).toHaveAttribute('data-cli-mark', 'codex');
+    expect(screen.getByRole('img', { name: /DeepSeek Harness/ })).toHaveAttribute('data-cli-mark', 'dsh');
   });
 
   it('the default CLI is unmarked: a Claude-only list is unchanged', () => {

@@ -39,6 +39,11 @@ mkdirSync(out, { recursive: true });
 
 const index = await fetch(`http://127.0.0.1:${port}/index.json`).then((r) => r.json());
 const stories = Object.values(index.entries).filter((e) => e.type === 'story');
+const VIEWPORTS = {
+  'screens--narrow': { width: 1100, height: 800 },
+  'screens--wide': { width: 1680, height: 900 },
+};
+
 const browser = await chromium.launch({ executablePath: chrome, headless: true });
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 
@@ -46,6 +51,7 @@ let n = 0;
 for (const story of stories) {
   for (const theme of ['dark', 'light']) {
     const id = story.id;
+    await page.setViewportSize(VIEWPORTS[id] ?? { width: 1440, height: 900 });
     await page.goto(`http://127.0.0.1:${port}/iframe.html?id=${encodeURIComponent(id)}&viewMode=story&globals=theme:${theme}`, { waitUntil: 'domcontentloaded' });
     const ready = page.locator('#storybook-root');
     try {
@@ -73,6 +79,28 @@ for (const story of stories) {
       await page.waitForTimeout(500);
     }
     if (id.includes('model-menu') || id.includes('usage-popover')) await page.waitForTimeout(800);
+    // Kit stories have no scene node. A missing locator would otherwise wait out
+    // the 30s action timeout on every picture.
+    const focus = id.startsWith('screens')
+      ? await page.locator('[data-lab-scene]').getAttribute('data-lab-focus', { timeout: 2_000 }).catch(() => null)
+      : null;
+    if (focus === 'top') {
+      await page.evaluate(() => {
+        const log = document.querySelector('[role="log"]');
+        let el = log?.parentElement ?? null;
+        while (el && el !== document.body) {
+          const style = getComputedStyle(el);
+          if ((style.overflowY === 'auto' || style.overflowY === 'scroll') && el.scrollHeight > el.clientHeight + 1) {
+            el.scrollTop = 0;
+            return;
+          }
+          el = el.parentElement;
+        }
+      });
+      await page.waitForTimeout(400);
+    } else if (focus) {
+      await page.evaluate((sel) => document.querySelector(sel)?.scrollIntoView({ block: 'center' }), focus);
+    }
     const file = join(out, `${id}--${theme}.png`);
     await page.screenshot({ path: file });
     n += 1;

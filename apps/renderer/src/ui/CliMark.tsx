@@ -9,10 +9,14 @@ import { cn } from '../lib/cn';
 
 type MarkSession = Pick<Session, 'kind' | 'profileId'> & { model?: string | undefined };
 
-/** ticket 474: which of the five CLIs a chat runs on: its kind, except that a Gemini-family chat on an Antigravity account is Antigravity. A terminal-only `shell` chat has none. */
+/** Adapters that draw a CLI mark. A Gemini chat on an Antigravity account is Antigravity. A terminal-only `shell` chat has none. */
+const MARKED: ReadonlySet<Session['kind']> = new Set(['claude', 'codex', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh']);
+
+/** ticket 474: which CLI a chat runs on. Codex and DeepSeek carry a mark, the same as the other adapters. */
 export function agentOfSession(session: Pick<Session, 'kind' | 'profileId'>, profiles: readonly Profile[]): AgentChoice | null {
-  if (session.kind !== 'claude' && session.kind !== 'gemini' && session.kind !== 'grok' && session.kind !== 'cursor' && session.kind !== 'kimi' && session.kind !== 'opencode') return null;
-  return session.kind === 'gemini' && isAntigravity(profiles.find((p) => p.id === session.profileId)) ? 'antigravity' : session.kind;
+  if (!MARKED.has(session.kind)) return null;
+  if (session.kind === 'gemini' && isAntigravity(profiles.find((p) => p.id === session.profileId))) return 'antigravity';
+  return session.kind as AgentChoice;
 }
 
 /** The CLI the user's default account runs; their chats are the unmarked ones. */
