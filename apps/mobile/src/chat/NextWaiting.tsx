@@ -4,7 +4,7 @@ import { nextWaiting } from '@idx/phone-core';
 import { GLOSSARY } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { useApp } from '../store';
-import { HAIRLINE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
+import { FOCUS, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { s } from '../ui';
 import { Button, T } from '../kit';
 
@@ -30,7 +30,7 @@ export function NextWaiting({ sessionId }: { sessionId: string }) {
     <View style={[st.row, { backgroundColor: c.raised, borderColor: c.separator }]} testID="next-waiting">
       <View style={s.grow}>
         <T style={[TYPE.footnote, SEMIBOLD, { color: c['muted-foreground'] }]}>{N.title}</T>
-        <T style={[TYPE.subhead, { color: c['foreground-strong'] }]} numberOfLines={2}>{title}</T>
+        <T style={[TYPE.subhead, { color: c['foreground-strong'] }]}>{title}</T>
         {others > 0 ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="next-waiting-more">{N.more(others)}</T> : null}
       </View>
       <Button variant="primary" label={N.open} accessibilityLabel={`${N.open}: ${title}`} onPress={open} testID="next-waiting-open" />
@@ -39,5 +39,5 @@ export function NextWaiting({ sessionId }: { sessionId: string }) {
 }
 
 const st = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, padding: SPACE.md, borderRadius: RADIUS.card, borderWidth: HAIRLINE * 2, marginHorizontal: SPACE.lg, marginBottom: SPACE.sm },
+  row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, padding: SPACE.md, borderRadius: RADIUS.card, borderWidth: FOCUS, marginHorizontal: SPACE.lg, marginBottom: SPACE.sm },
 });

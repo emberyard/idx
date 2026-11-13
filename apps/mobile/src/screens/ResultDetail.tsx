@@ -90,7 +90,7 @@ export function ResultDetailScreen({ conn, id }: { conn: Connection; id: string 
             <Group testID="result-files">
               {shownFiles.map((f, i) => (
                 <View key={f.path} style={[st.file, i > 0 ? { borderTopWidth: HAIRLINE, borderTopColor: c.separator } : null]}>
-                  <T style={[TYPE.code, st.path, { color: fileTone(f.add, f.del) }]} numberOfLines={1} ellipsizeMode="middle">{f.path}</T>
+                  <T style={[TYPE.code, st.path, { color: fileTone(f.add, f.del) }]}>{f.path}</T>
                   <T style={[TYPE.footnote, { color: f.add > 0 ? c['ok-text'] : c['muted-foreground'] }]}>+{f.add}</T>
                   <T style={[TYPE.footnote, { color: f.del > 0 ? c['danger-text'] : c['muted-foreground'] }]}>−{f.del}</T>
                 </View>

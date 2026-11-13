@@ -8,7 +8,7 @@ import { PHONE_COMPAT, featureSince } from '@idx/protocol/config-compat';
 import { addHost, type PairedHost } from '../hosts';
 import { pair } from '../net';
 import { useApp } from '../store';
-import { HAIRLINE, HIT, MAX_SCALE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
+import { FOCUS, HAIRLINE, HIT, MAX_SCALE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { Group, Screen, s } from '../ui';
 import { Button, Input, Loader, Press, T } from '../kit';
 import { openInSafari } from './UpdateNeeded';
@@ -141,7 +141,7 @@ export function PairScreen() {
                 {parsePairingUrl(address.trim()) ? null : (
                 <>
                 <T style={[label, st.gapTop]}>{P.codeLabel}</T>
-                <Input ref={codeField} style={[field, { letterSpacing: 2 }]} value={code} onChangeText={(v) => setCode(normalizeTypedCode(v))} autoCapitalize="characters" autoCorrect={false} autoComplete="off" textContentType="none" testID="pair-code" accessibilityLabel={P.codeLabel} maxLength={PHONE_REMOTE.pairing.codeLength}
+                <Input ref={codeField} style={[field, { letterSpacing: SPACE.xs / 2 }]} value={code} onChangeText={(v) => setCode(normalizeTypedCode(v))} autoCapitalize="characters" autoCorrect={false} autoComplete="off" textContentType="none" testID="pair-code" accessibilityLabel={P.codeLabel} maxLength={PHONE_REMOTE.pairing.codeLength}
                   returnKeyType="go" onSubmitEditing={() => { if (!busy && pairTargetFromTyped(address, code)) submitTyped(); }} />
                 </>
                 )}
@@ -203,7 +203,7 @@ export function PairScreen() {
   );
 }
 
-const STROKE = HAIRLINE * 2;
+const STROKE = FOCUS;
 const st = StyleSheet.create({
   page: { flexGrow: 1, padding: SPACE.lg, gap: SPACE.lg },
   flex: { flexGrow: 1, minHeight: SPACE.lg },

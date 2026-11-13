@@ -1,6 +1,7 @@
 import { forwardRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Switch as NativeSwitch, TextInput, View, type StyleProp, type TextInputProps, type TextStyle } from 'react-native';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
+import { KIT } from '@idx/tokens';
 import { CHROME_SCALE, HAIRLINE, HIT, MAX_SCALE, MEDIUM, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { Button } from './Button';
 import { Icon, T } from './base';
@@ -19,9 +20,10 @@ export const TEXTAREA_SIZES = { regular: HIT * 2 } as const;
 export const FIELD_VARIANTS = ['default'] as const;
 export const SWITCH_VARIANTS = ['switch'] as const;
 /** The native switch is 31 pt tall on iOS. */
-export const SWITCH_SIZES = { regular: 31 } as const;
+export const SWITCH_SIZES = KIT.Switch.sizes.phone as { regular: number };
 export const SEGMENTED_VARIANTS = ['text'] as const;
-export const SEGMENTED_SIZES = { regular: 36 } as const;
+export const SEGMENTED_SIZES = KIT.Segmented.sizes.phone as { regular: number };
+const SEGMENT_SLOP = (HIT - SEGMENTED_SIZES.regular) / 2;
 
 type FieldProps = Omit<TextInputProps, 'style'> & { testID: string; style?: StyleProp<TextStyle>; invalid?: boolean };
 
@@ -106,8 +108,9 @@ export function Segmented<V extends string>({ value, options, onChange, testID }
         const on = o.id === value;
         return (
           <Pressable key={o.id} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={o.label} onPress={() => onChange(o.id)} testID={`${testID}-${o.id}`}
+            hitSlop={{ top: SEGMENT_SLOP, bottom: SEGMENT_SLOP }}
             style={[st.segmentPart, on ? { backgroundColor: c.card, borderColor: c.accent, borderWidth: HAIRLINE } : null]}>
-            <T style={[TYPE.subhead, MEDIUM, { color: on ? c['foreground-strong'] : c['muted-foreground'] }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{o.label}</T>
+            <T style={[TYPE.subhead, MEDIUM, { color: on ? c['foreground-strong'] : c['muted-foreground'] }]} maxFontSizeMultiplier={CHROME_SCALE}>{o.label}</T>
           </Pressable>
         );
       })}

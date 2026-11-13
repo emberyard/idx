@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
-import { BIG, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme, type Palette } from '../theme';
+import { BIG, CLEAR, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme, type Palette } from '../theme';
 import { Icon, T, type IconName } from './base';
 
 /**
@@ -17,8 +17,8 @@ export type ButtonSize = keyof typeof BUTTON_SIZES;
 export function buttonColors(variant: ButtonVariant, c: Palette): { bg: string; fg: string } {
   switch (variant) {
     case 'primary': return { bg: c.accent, fg: c['on-accent'] };
-    case 'ghost': return { bg: 'transparent', fg: c['foreground-strong'] };
-    case 'quiet': return { bg: 'transparent', fg: c['muted-foreground'] };
+    case 'ghost': return { bg: CLEAR, fg: c['foreground-strong'] };
+    case 'quiet': return { bg: CLEAR, fg: c['muted-foreground'] };
     case 'danger': return { bg: c['danger-solid'], fg: c['on-danger'] };
     default: return { bg: c.muted, fg: c['foreground-strong'] };
   }
@@ -37,7 +37,7 @@ export function Button({ label, onPress, onLongPress, variant = 'secondary', siz
     <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress} onLongPress={onLongPress} testID={testID}
       style={({ pressed }) => [st.btn, big ? st.big : null, bare ? st.bare : null, { backgroundColor: bg, opacity: disabled ? 0.38 : pressed ? 0.72 : 1 }, style]}>
       {icon}
-      <T style={[big ? TYPE.headline : [TYPE.body, SEMIBOLD], { color: fg }, labelStyle]} numberOfLines={1}>{label}</T>
+      <T style={[big ? TYPE.headline : [TYPE.body, SEMIBOLD], { color: fg }, labelStyle]}>{label}</T>
     </Pressable>
   );
 }
@@ -49,7 +49,7 @@ export const ICON_BUTTON_SIZES = { regular: HIT } as const;
 /** A round 44 pt icon button (Settings, New chat). The label is for VoiceOver. `subtle` is the muted disc the header uses. */
 export function IconButton({ name, label, onPress, testID, variant = 'subtle', disabled }: { name: IconName; label: string; onPress: () => void; testID: string; variant?: IconButtonVariant; disabled?: boolean }) {
   const { c } = useTheme();
-  const bg = variant === 'subtle' ? c.muted : variant === 'danger' ? c['danger-solid'] : 'transparent';
+  const bg = variant === 'subtle' ? c.muted : variant === 'danger' ? c['danger-solid'] : CLEAR;
   const fg = variant === 'danger' ? c['on-danger'] : variant === 'quiet' ? c['muted-foreground'] : c.foreground;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress} testID={testID} hitSlop={SPACE.xs}
@@ -63,5 +63,5 @@ const st = StyleSheet.create({
   btn: { minHeight: BUTTON_SIZES.regular, paddingHorizontal: SPACE.lg, borderRadius: RADIUS.control, flexDirection: 'row', gap: SPACE.sm, alignItems: 'center', justifyContent: 'center' },
   big: { minHeight: BUTTON_SIZES.big, borderRadius: RADIUS.button },
   bare: { paddingHorizontal: SPACE.sm },
-  icon: { width: ICON_BUTTON_SIZES.regular, height: ICON_BUTTON_SIZES.regular, borderRadius: ICON_BUTTON_SIZES.regular / 2, alignItems: 'center', justifyContent: 'center' },
+  icon: { width: ICON_BUTTON_SIZES.regular, height: ICON_BUTTON_SIZES.regular, borderRadius: RADIUS.full, alignItems: 'center', justifyContent: 'center' },
 });

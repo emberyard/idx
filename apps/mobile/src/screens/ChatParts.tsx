@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Linking, ScrollView, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { parseMarkdown, splitFences, type Inline, type ListItem } from '@idx/phone-core';
 import { PHONE_CHAT_V2 } from '@idx/protocol/config';
-import { HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
+import { CLEAR, HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { s } from '../ui';
 import { Press, T, TextButton } from '../kit';
 import { Sheet } from '../chat/Sheet';
@@ -148,7 +148,7 @@ function Table({ head, rows }: { head: Inline[][]; rows: Inline[][][] }) {
   const frame = useWindowDimensions().width - SPACE.lg * 2;
   const widths = columnWidths(head, rows);
   const line = (cells: Inline[][], header: boolean, key: string, last = false) => (
-    <View key={key} style={[st.tr, { borderBottomColor: c.separator, borderBottomWidth: last ? 0 : HAIRLINE, backgroundColor: header ? c.muted : 'transparent' }]}>
+    <View key={key} style={[st.tr, { borderBottomColor: c.separator, borderBottomWidth: last ? 0 : HAIRLINE, backgroundColor: header ? c.muted : CLEAR }]}>
       {widths.map((w, i) => (
         <View key={i} style={[st.td, { width: w }]}>
           <Inlines items={cells[i] ?? []} color={c.foreground} style={header ? SEMIBOLD : undefined} />

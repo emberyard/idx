@@ -5,7 +5,7 @@ import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { FileDiff } from '@idx/protocol/schemas';
 import { back, useApp } from '../store';
-import { HAIRLINE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
+import { HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { Bar, Screen } from '../ui';
 import { Button, EmptyState, Skeleton, T } from '../kit';
 
@@ -52,7 +52,7 @@ export function ChangesScreen({ conn, id, summaryId }: { conn: Connection; id: s
                   const { lines, more } = binary ? { lines: [], more: 0 } : phoneLines(f.patch);
                   return (
                     <View key={f.path} style={[st.file, { backgroundColor: c.card, borderColor: c.separator }]} testID="diff-file">
-                      <T accessibilityRole="button" onPress={() => setOpen((o) => ({ ...o, [f.path]: !shown }))} style={[TYPE.subhead, SEMIBOLD, st.fileHead, { color: c['foreground-strong'] }]} numberOfLines={2} ellipsizeMode="middle">
+                      <T accessibilityRole="button" onPress={() => setOpen((o) => ({ ...o, [f.path]: !shown }))} style={[TYPE.subhead, SEMIBOLD, st.fileHead, { color: c['foreground-strong'] }]}>
                         {f.path}{'  '}{binary ? (f.kind === 'binary' ? W.binary : W.tooLarge) : `+${f.add} −${f.del}`}
                       </T>
                       {shown && !binary ? (
@@ -83,7 +83,7 @@ const st = StyleSheet.create({
   page: { paddingBottom: SPACE.xxl, gap: SPACE.md },
   pad: { paddingHorizontal: SPACE.lg, paddingVertical: SPACE.sm, gap: SPACE.md },
   file: { marginHorizontal: SPACE.lg, borderWidth: HAIRLINE, borderRadius: RADIUS.card, overflow: 'hidden' },
-  fileHead: { paddingHorizontal: SPACE.md, paddingVertical: SPACE.md, minHeight: SPACE.xxl + SPACE.xs },
+  fileHead: { paddingHorizontal: SPACE.md, paddingVertical: SPACE.md, minHeight: HIT },
   line: { flexDirection: 'row' },
   no: { minWidth: SPACE.xl + SPACE.lg, textAlign: 'right', paddingHorizontal: SPACE.sm },
 });

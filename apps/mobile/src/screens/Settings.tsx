@@ -7,7 +7,7 @@ import type { PhoneAlertKind, PhoneAlerts } from '@idx/protocol/schemas';
 import { unpairMac } from '../cache';
 import { APP_VERSION } from '../appInfo';
 import { back, go, useApp } from '../store';
-import { HAIRLINE, HIT, setThemeChoice, SPACE, TYPE, useTheme, useThemeChoice, type ThemeChoice } from '../theme';
+import { HAIRLINE, HIT, RADIUS, setThemeChoice, SPACE, TYPE, useTheme, useThemeChoice, type ThemeChoice } from '../theme';
 import { Bar, Group, Screen, SectionTitle } from '../ui';
 import { Row, SwitchRow, T } from '../kit';
 
@@ -125,7 +125,7 @@ function Fact({ label, value, testID, first, small, tone }: { label: string; val
       <View style={{ flexDirection: stack ? 'column' : 'row', alignItems: stack ? 'flex-start' : 'center', gap: stack ? SPACE.xs / 2 : SPACE.md }}>
         <T style={[TYPE.body, { color: c['foreground-strong'] }]}>{label}</T>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, flex: stack ? undefined : 1, justifyContent: stack ? 'flex-start' : 'flex-end' }}>
-          {dot ? <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dot }} /> : null}
+          {dot ? <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: SPACE.sm, height: SPACE.sm, borderRadius: RADIUS.full, backgroundColor: dot }} /> : null}
           <T style={[small ? TYPE.footnote : TYPE.body, { color: tone === 'bad' ? c['danger-text'] : c['muted-foreground'], flexShrink: 1, textAlign: stack ? 'left' : 'right' }]} selectable>{value}</T>
         </View>
       </View>

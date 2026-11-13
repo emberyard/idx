@@ -19,7 +19,7 @@ export const SHEET_FORM = {
   stackPresentation: 'formSheet',
   sheetAllowedDetents: 'fitToContents',
   sheetGrabberVisible: true,
-  sheetCornerRadius: 16,
+  sheetCornerRadius: RADIUS.card,
 } as const;
 
 /**
@@ -86,6 +86,6 @@ const st = StyleSheet.create({
   scrim: { ...StyleSheet.absoluteFill },
   sheet: { borderTopLeftRadius: RADIUS.bubble, borderTopRightRadius: RADIUS.bubble, borderWidth: HAIRLINE, paddingHorizontal: SPACE.lg },
   grabHit: { alignItems: 'center', paddingVertical: SPACE.md },
-  grab: { width: SPACE.xl + SPACE.md, height: SPACE.xs + HAIRLINE, borderRadius: SPACE.xs / 2, opacity: 0.5 },
+  grab: { width: SPACE.xl + SPACE.md, height: SPACE.xs + HAIRLINE, borderRadius: RADIUS.full, opacity: 0.5 },
   scroll: { flexGrow: 0, flexShrink: 1 },
 });

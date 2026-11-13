@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { allowPath, chatV2On, repairReplays, isReachabilityError, pxFromEnd, questionsOf, queueSend, requestDetail, stepTitle, sticksToEnd, type Connection } from '@idx/phone-core';
+import { size } from '@idx/tokens';
 import { GLOSSARY, PERMISSION_ANSWER, PHONE_CHAT_V2, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import type { Message, Permission, PermissionDecision } from '@idx/protocol/schemas';
@@ -10,7 +11,7 @@ import { tapHaptic } from '../haptic';
 import { loadChat } from '../net';
 import { UndoToast, useArmedAction } from '../safeAllow';
 import { back, go, useApp } from '../store';
-import { HAIRLINE, HIT, MAX_SCALE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
+import { FOCUS, HAIRLINE, HIT, MAX_SCALE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { RpcNote } from '../chat/RpcNote';
 import { BarPrChip, ShipCard, useChatPr } from '../chat/ShipCard';
 import { Bar, Screen, s, statusWord, useKeyboardUp } from '../ui';
@@ -178,7 +179,7 @@ function MessageView({ m, failed }: { m: Message; failed: ReadonlySet<string> })
         return [(
           <View key={i} style={st.step} testID="step">
             <View style={[st.stepDot, { backgroundColor: bad ? c.danger : c['muted-foreground'] }]} />
-            <T style={[TYPE.footnote, s.shrink, { color: bad ? c['danger-text'] : c['muted-foreground'] }]} numberOfLines={2}>{stepTitle(p.name, p.input)}{bad ? ` · ${A.toolFailed}` : ''}</T>
+            <T style={[TYPE.footnote, s.shrink, { color: bad ? c['danger-text'] : c['muted-foreground'] }]}>{stepTitle(p.name, p.input)}{bad ? ` · ${A.toolFailed}` : ''}</T>
           </View>
         )];
       }
@@ -197,13 +198,12 @@ function PermissionCard({ p, sessionId, conn }: { p: Permission; sessionId: stri
   return <Approval p={p} sessionId={sessionId} conn={conn} />;
 }
 
-const ROUND = HIT - SPACE.xs * 2;
 const st = StyleSheet.create({
   thread: { paddingHorizontal: SPACE.lg, paddingVertical: SPACE.lg, gap: SPACE.lg },
-  user: { alignSelf: 'flex-end', maxWidth: '85%', paddingHorizontal: SPACE.md + SPACE.xs, paddingVertical: SPACE.sm + SPACE.xs / 2, borderRadius: RADIUS.bubble, gap: SPACE.sm },
+  user: { alignSelf: 'flex-end', maxWidth: size['phone-bubble-max'], paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm, borderRadius: RADIUS.bubble, gap: SPACE.sm },
   agent: { gap: SPACE.sm },
   step: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
-  stepDot: { width: SPACE.xs * 1.5, height: SPACE.xs * 1.5, borderRadius: SPACE.xs },
+  stepDot: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs },
   working: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   waiting: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   card: { padding: SPACE.lg, gap: SPACE.md, borderRadius: RADIUS.card, borderWidth: HAIRLINE },
@@ -211,9 +211,9 @@ const st = StyleSheet.create({
   actions: { flexDirection: 'row', gap: SPACE.md },
   composer: { paddingHorizontal: SPACE.md, paddingTop: SPACE.sm, gap: SPACE.xs, borderTopWidth: HAIRLINE },
   composerRow: { flexDirection: 'row', alignItems: 'flex-end', gap: SPACE.sm },
-  input: { flex: 1, minHeight: ROUND, maxHeight: TYPE.body.lineHeight! * 6, borderWidth: HAIRLINE, borderRadius: ROUND / 2, paddingHorizontal: SPACE.lg, paddingTop: SPACE.sm, paddingBottom: SPACE.sm },
-  round: { width: ROUND, height: ROUND, borderRadius: ROUND / 2, alignItems: 'center', justifyContent: 'center' },
-  stopSquare: { width: SPACE.md, height: SPACE.md, borderRadius: SPACE.xs / 2 },
-  reason: { minHeight: ROUND, maxWidth: 120, borderRadius: ROUND / 2, alignItems: 'center', justifyContent: 'center', paddingHorizontal: SPACE.sm },
-  jump: { position: 'absolute', alignSelf: 'center', bottom: 88, flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, minHeight: HIT - SPACE.sm, paddingHorizontal: SPACE.md, borderRadius: RADIUS.pill, borderWidth: HAIRLINE },
+  input: { flex: 1, minHeight: HIT, maxHeight: TYPE.body.lineHeight! * 6, borderWidth: HAIRLINE, borderRadius: HIT / 2, paddingHorizontal: SPACE.lg, paddingTop: SPACE.sm, paddingBottom: SPACE.sm },
+  round: { width: HIT, height: HIT, borderRadius: RADIUS.full, alignItems: 'center', justifyContent: 'center' },
+  stopSquare: { width: SPACE.md, height: SPACE.md, borderRadius: FOCUS },
+  reason: { minHeight: HIT, maxWidth: SPACE.xxl * 3 + SPACE.xl, borderRadius: RADIUS.full, alignItems: 'center', justifyContent: 'center', paddingHorizontal: SPACE.sm },
+  jump: { position: 'absolute', alignSelf: 'center', bottom: HIT * 2, flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, minHeight: HIT, paddingHorizontal: SPACE.md, borderRadius: RADIUS.pill, borderWidth: HAIRLINE },
 });

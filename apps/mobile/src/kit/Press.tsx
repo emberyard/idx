@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Pressable, type AccessibilityState, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
-import { SPACE, TYPE, SEMIBOLD, useTheme } from '../theme';
+import { HIT, SPACE, TYPE, SEMIBOLD, useTheme } from '../theme';
 import { T } from './base';
 
 /**
@@ -24,7 +24,7 @@ export function TextButton({ label, onPress, testID, accessibilityLabel, expande
   const { c } = useTheme();
   return (
     <Press onPress={onPress} testID={testID} label={accessibilityLabel ?? label} state={expanded === undefined ? {} : { expanded }} disabled={disabled} hitSlop={inline ? SPACE.xs : 0}
-      style={{ minHeight: inline ? 36 : 44, justifyContent: 'center', alignSelf: align, opacity: disabled ? 0.38 : 1 }}>
+      style={{ minHeight: inline ? HIT - SPACE.sm : HIT, justifyContent: 'center', alignSelf: align, opacity: disabled ? 0.38 : 1 }}>
       <T style={[inline ? TYPE.footnote : TYPE.subhead, SEMIBOLD, { color: c.foreground }]}>{label}</T>
     </Press>
   );

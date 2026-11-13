@@ -1,0 +1,7 @@
+{
+  "headline": "The iPhone app uses the same sizes and colours as the Mac, and long lines wrap.",
+  "improved": [
+    "On the iPhone, colours, corner radius, spacing and type come from the shared tokens. A control you can tap is at least 44 points. Long titles and messages wrap instead of being cut off.",
+    "Reduce Motion turns sheet and screen slides into a fade, and a swipe snaps back instead of springing."
+  ]
+}

@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 import { fromTheMac, phoneCard, phoneShip, sendFailureAsk, thirdSendAsk, type Connection, type PhoneShip, type PrGlyph } from '@idx/phone-core';
+import { size } from '@idx/tokens';
 import { REVIEW, SHIP_UI } from '@idx/protocol/config-review';
 import type { ChatResult } from '@idx/protocol/schemas';
 import { go, useApp } from '../store';
 import { loadPr, markFixSent, usePr, usePrs } from '../ship';
-import { HAIRLINE, MEDIUM, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
+import { HAIRLINE, HIT, MEDIUM, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { s } from '../ui';
 import { Button, Press, T } from '../kit';
 import { Sheet } from './Sheet';
@@ -21,10 +22,10 @@ export function PrChip({ ship, short = true }: { ship: PhoneShip; short?: boolea
   const label = `PR #${ship.number}: ${ship.hover}`;
   return (
     <Press role={(ship.url ? 'link' : 'text') as 'link'} label={label} testID="pr-chip" disabled={!ship.url} hitSlop={SPACE.sm}
-      onPress={() => { if (ship.url) void Linking.openURL(ship.url); }} style={[st.chip, { backgroundColor: c.muted, minHeight: 44 }]}>
+      onPress={() => { if (ship.url) void Linking.openURL(ship.url); }} style={[st.chip, { backgroundColor: c.muted, minHeight: HIT }]}>
       <T style={[TYPE.footnote, TYPE.num, SEMIBOLD, { color: c['foreground-strong'] }]}>#{ship.number}</T>
       {ship.glyph ? <T style={[TYPE.footnote, SEMIBOLD, { color: tone }]} testID="check-glyph" accessibilityElementsHidden importantForAccessibility="no">{GLYPH[ship.glyph]}</T> : null}
-      {short ? <T style={[TYPE.footnote, { color: ship.glyph === 'fail' ? c['danger-text'] : c['muted-foreground'] }]} numberOfLines={1}>{ship.short}</T> : null}
+      {short ? <T style={[TYPE.footnote, { color: ship.glyph === 'fail' ? c['danger-text'] : c['muted-foreground'] }]}>{ship.short}</T> : null}
     </Press>
   );
 }
@@ -81,8 +82,8 @@ export function ShipCard({ id, conn, working }: { id: string; conn: Connection; 
             {card.files.map((f, i) => (
               <View key={f.path} style={[st.file, i > 0 ? { borderTopWidth: HAIRLINE, borderTopColor: c.separator } : null]}>
                 <View style={s.grow}>
-                  <T style={[TYPE.subhead, MEDIUM, { color: c['foreground-strong'] }]} numberOfLines={1} ellipsizeMode="middle">{f.name}</T>
-                  {f.dir ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} numberOfLines={1} ellipsizeMode="middle">{f.dir}</T> : null}
+                  <T style={[TYPE.subhead, MEDIUM, { color: c['foreground-strong'] }]}>{f.name}</T>
+                  {f.dir ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{f.dir}</T> : null}
                 </View>
                 <T style={[TYPE.footnote, TYPE.num, { color: c['ok-text'] }]}>+{f.add}</T>
                 <T style={[TYPE.footnote, TYPE.num, { color: c['danger-text'] }]}>−{f.del}</T>
@@ -156,7 +157,7 @@ function SendFailure({ id, conn, disabled }: { id: string; conn: Connection; dis
         {step === 'loading' ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{SHIP_UI.loading}</T> : null}
         {report ? (
           <View>
-            <Press state={{ expanded: !folded }} label={C.whatAgentGets} onPress={() => setFolded((f) => !f)} testID="failure-report-toggle" style={{ minHeight: 44, justifyContent: 'center' }}>
+            <Press state={{ expanded: !folded }} label={C.whatAgentGets} onPress={() => setFolded((f) => !f)} testID="failure-report-toggle" style={{ minHeight: HIT, justifyContent: 'center' }}>
               <T style={[TYPE.subhead, { color: c.foreground, textDecorationLine: 'underline' }]}>{C.whatAgentGets}</T>
             </Press>
             {folded ? null : <View style={[st.report, { backgroundColor: c.well, borderColor: c['well-border'] }]}><T style={[TYPE.code, { color: c['well-foreground'] }]} testID="failure-report" selectable>{report}</T></View>}
@@ -173,7 +174,7 @@ function SendFailure({ id, conn, disabled }: { id: string; conn: Connection; dis
 }
 
 const st = StyleSheet.create({
-  chip: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, minHeight: SPACE.xxl - SPACE.xs, paddingHorizontal: SPACE.md, borderRadius: RADIUS.pill, maxWidth: '100%' },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, minHeight: HIT, paddingHorizontal: SPACE.md, borderRadius: RADIUS.pill, maxWidth: size['phone-full'] },
   card: { borderWidth: HAIRLINE, borderRadius: RADIUS.bubble, padding: SPACE.lg, gap: SPACE.md },
   head: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', gap: SPACE.sm },
   large: { marginLeft: 'auto' },

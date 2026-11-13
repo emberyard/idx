@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
-import { CHROME_SCALE, HAIRLINE, MEDIUM, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
+import { CHROME_SCALE, FOCUS, HAIRLINE, MEDIUM, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { Icon, T, type IconName } from './base';
 
 /**
@@ -45,6 +45,6 @@ const st = StyleSheet.create({
   seg: { borderTopWidth: 0, minHeight: TABS_SIZES.regular },
   tab: { flex: 1, minHeight: TABS_SIZES.regular, alignItems: 'center', justifyContent: 'center', gap: SPACE.xs / 2, paddingTop: SPACE.xs },
   segTab: { flex: 1, minHeight: TABS_SIZES.regular, alignItems: 'center', justifyContent: 'center' },
-  badge: { position: 'absolute', top: -SPACE.xs, right: -SPACE.md, minWidth: SPACE.lg + SPACE.xs, height: SPACE.lg + SPACE.xs, paddingHorizontal: SPACE.xs, borderRadius: SPACE.md, borderWidth: HAIRLINE * 2, alignItems: 'center', justifyContent: 'center' },
+  badge: { position: 'absolute', top: -SPACE.xs, right: -SPACE.md, minWidth: SPACE.lg + SPACE.xs, height: SPACE.lg + SPACE.xs, paddingHorizontal: SPACE.xs, borderRadius: SPACE.md, borderWidth: FOCUS, alignItems: 'center', justifyContent: 'center' },
   badgeText: { lineHeight: SPACE.lg },
 });

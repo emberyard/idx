@@ -17,7 +17,7 @@ import { ResultsScreen } from './screens/Results';
 import { SettingsScreen } from './screens/Settings';
 import { UsageScreen } from './screens/Usage';
 import { ShellFrame } from './tabs';
-import { useTheme } from './theme';
+import { useReduceMotion, useTheme } from './theme';
 
 /** Stack param list. `root` is the tab shell (Inbox or Projects). */
 export type PhoneParams = {
@@ -128,15 +128,17 @@ function SettingsNav() {
  */
 export function PhoneNav({ conn }: { conn: Connection }) {
   const { c, name } = useTheme();
+  const reduce = useReduceMotion();
   const screenOptions = useMemo<NativeStackNavigationOptions>(() => ({
     headerShown: false,
     gestureEnabled: true,
     fullScreenGestureEnabled: false,
+    animation: reduce ? 'fade' : 'default',
     headerTintColor: c.foreground,
     headerStyle: { backgroundColor: c.background },
     headerTitleStyle: { color: c['foreground-strong'] },
     contentStyle: { backgroundColor: c.background },
-  }), [c, name]);
+  }), [c, name, reduce]);
 
   useEffect(() => {
     useApp.setState({ nativeChrome: true });

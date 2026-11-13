@@ -21,7 +21,7 @@ import { allowSentHaptic, denyHaptic, holdCancelHaptic, holdStartHaptic } from '
 import { bindAllowSender, pendingAllows, PendingAllowToast } from '../safeAllow';
 import { copyText } from '../screens/ChatParts';
 import { useApp } from '../store';
-import { BIG, HAIRLINE, HIT, MOTION, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
+import { BIG, HAIRLINE, HIT, MOTION, RADIUS, SEMIBOLD, SPACE, TYPE, reduceMotionNow, useTheme } from '../theme';
 import { s } from '../ui';
 import { Button, Input, Press, RiskChip, T, TextButton, Textarea } from '../kit';
 import { Sheet } from './Sheet';
@@ -81,7 +81,11 @@ export function HoldButton({ label, onDone, disabled, testID, progress }: { labe
   const [holding, setHolding] = useState(false);
   const run = useRef<Animated.CompositeAnimation | null>(null);
   const finished = useRef(false);
-  useEffect(() => () => { run.current?.stop(); }, []);
+  const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    run.current?.stop();
+    if (holdTimer.current !== null) clearTimeout(holdTimer.current);
+  }, []);
   const confirm = () => {
     if (disabled) return;
     Alert.alert(label, P.holdHint, [
@@ -95,6 +99,15 @@ export function HoldButton({ label, onDone, disabled, testID, progress }: { labe
     setHolding(true);
     holdStartHaptic();
     fill.setValue(0);
+    if (reduceMotionNow()) {
+      if (holdTimer.current !== null) clearTimeout(holdTimer.current);
+      holdTimer.current = setTimeout(() => {
+        holdTimer.current = null;
+        setHolding(false);
+        if (!finished.current) { finished.current = true; onDone(); }
+      }, MOTION.hold);
+      return;
+    }
     run.current = Animated.timing(fill, { toValue: 1, duration: MOTION.hold, easing: Easing.linear, useNativeDriver: false });
     run.current.start(({ finished: done }) => {
       setHolding(false);
@@ -104,10 +117,12 @@ export function HoldButton({ label, onDone, disabled, testID, progress }: { labe
   const cancel = () => {
     if (progress !== undefined) return;
     const early = !finished.current;
+    if (holdTimer.current !== null) { clearTimeout(holdTimer.current); holdTimer.current = null; }
     run.current?.stop();
     setHolding(false);
     if (early) holdCancelHaptic();
-    Animated.timing(fill, { toValue: 0, duration: MOTION.fast, useNativeDriver: false }).start();
+    if (reduceMotionNow()) fill.setValue(0);
+    else Animated.timing(fill, { toValue: 0, duration: MOTION.fast, useNativeDriver: false }).start();
   };
   const width = progress !== undefined ? `${Math.round(Math.min(1, Math.max(0, progress)) * 100)}%` : fill.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] });
   return (
@@ -118,7 +133,7 @@ export function HoldButton({ label, onDone, disabled, testID, progress }: { labe
       onPressIn={start} onPressOut={cancel} testID={testID}
       style={[st.hold, { backgroundColor: c.accent, opacity: disabled ? 0.38 : 1 }]}>
       <Animated.View style={[st.holdFill, { backgroundColor: c.scrim, width }]} />
-      <T style={[TYPE.headline, { color: c['on-accent'] }]} numberOfLines={1}>{holding ? P.holding : label}</T>
+      <T style={[TYPE.headline, { color: c['on-accent'] }]}>{holding ? P.holding : label}</T>
     </Pressable>
   );
 }
@@ -168,7 +183,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap, hold
   const box = [st.card, { backgroundColor: c.raised, borderColor: c.separator, borderWidth: HAIRLINE }, sheet ? st.flat : null];
   const muted = [TYPE.subhead, { color: c['muted-foreground'] }];
   const head = <RiskPill risk={risk} question={!!p.isQuestion} plan={isPlan} />;
-  const heading = <T style={[TYPE.headline, { color: c['foreground-strong'] }]} accessibilityRole="header" numberOfLines={qs.length === 1 ? undefined : 3}>{qs.length === 1 ? qs[0]!.question : title}</T>;
+  const heading = <T style={[TYPE.headline, { color: c['foreground-strong'] }]} accessibilityRole="header">{qs.length === 1 ? qs[0]!.question : title}</T>;
   const err = error ? <T style={[TYPE.footnote, { color: c['danger-text'] }]} accessibilityRole="alert">{error}</T> : null;
   const offline = online ? null : <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="approval-offline">{P.offline}</T>;
   const moreLine = more ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="approval-more">{C.more(more)}</T> : null;

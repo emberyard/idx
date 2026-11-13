@@ -8,7 +8,7 @@ import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import type { Session } from '@idx/protocol/schemas';
 import { Button, Chevron, Loader, Meter, Press, Row, T } from './kit';
 import { useApp, type Place } from './store';
-import { CHROME_SCALE, HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from './theme';
+import { CHROME_SCALE, HAIRLINE, HIT, RADIUS, REGULAR, SEMIBOLD, SPACE, TYPE, useTheme } from './theme';
 
 // IDX-1164 (wave 3, lane K5): the controls moved to `./kit` (Button, IconButton, Row, Chip, Badge, Switch, Segmented, SearchField, EmptyState, Skeleton, Loader,
 // Sheet, Toast, Meter, Card, Notice and the widgets). This file keeps the layout helpers and re-exports the moved names (with their old spellings) for one release.
@@ -48,7 +48,7 @@ export function placeTitle(place: Place, sessions: Readonly<Record<string, Sessi
 }
 
 /**
- * Compact nav bar: a chevron with no word (a long back label was truncating the title), the title on two lines, an action on the right.
+ * Compact nav bar: a chevron with no word (a long back label was truncating the title), the title wraps, an action on the right.
  * The subtitle (project · state) sits under it at footnote size.
  */
 export function Bar({ title, subtitle, onBack, backLabel, action }: { title: string; subtitle?: string | undefined; onBack?: (() => void) | undefined; backLabel?: string; action?: ReactNode }) {
@@ -62,8 +62,8 @@ export function Bar({ title, subtitle, onBack, backLabel, action }: { title: str
           </Press>
         ) : <View style={s.barSide} />}
         <View style={s.barTitle}>
-          <T style={[TYPE.headline, { color: c['foreground-strong'] }]} numberOfLines={2} accessibilityRole="header" maxFontSizeMultiplier={CHROME_SCALE}>{title}</T>
-          {subtitle ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{subtitle}</T> : null}
+          <T style={[TYPE.headline, { color: c['foreground-strong'] }]} accessibilityRole="header" maxFontSizeMultiplier={CHROME_SCALE}>{title}</T>
+          {subtitle ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} maxFontSizeMultiplier={CHROME_SCALE}>{subtitle}</T> : null}
         </View>
         <View style={s.barSide}>{action}</View>
       </View>
@@ -78,8 +78,7 @@ export function LargeHeader({ title, action, compact, quiet }: { title: string; 
   return (
     <View>
       <View style={[s.largeHeader, compact ? s.largeCompact : null, compact ? { borderBottomColor: c.separator } : null]}>
-        <T testID={compact ? 'title-compact' : 'title-large'} style={[compact ? TYPE.headline : TYPE.largeTitle, s.grow, { color: c['foreground-strong'] }]} accessibilityRole="header" numberOfLines={1}
-          maxFontSizeMultiplier={CHROME_SCALE} adjustsFontSizeToFit minimumFontScale={0.85}>{title}</T>
+        <T testID={compact ? 'title-compact' : 'title-large'} style={[compact ? TYPE.headline : TYPE.largeTitle, s.grow, { color: c['foreground-strong'] }]} accessibilityRole="header" maxFontSizeMultiplier={CHROME_SCALE}>{title}</T>
         {action}
       </View>
       {quiet ? null : <ConnectionLine />}
@@ -101,7 +100,7 @@ export function useCompactHeader(): { compact: boolean; onScroll: (e: NativeSynt
 export function SectionTitle({ title, count, inset = true, tone }: { title: string; count?: number; inset?: boolean; tone?: 'needs' | undefined; plain?: boolean }) {
   const { c } = useTheme();
   return (
-    <T style={[TYPE.footnote, TYPE.num, SEMIBOLD, s.section, inset ? null : s.flush, { letterSpacing: 0, color: tone === 'needs' ? c['attn-text'] : c['muted-foreground'] }]} accessibilityRole="header">
+    <T style={[TYPE.footnote, TYPE.num, SEMIBOLD, s.section, inset ? null : s.flush, { color: tone === 'needs' ? c['attn-text'] : c['muted-foreground'] }]} accessibilityRole="header">
       {title}{count ? `  ${count}` : ''}
     </T>
   );
@@ -122,7 +121,7 @@ export function UsageGlance({ text, percent, onPress }: { text: string; percent:
       <Row variant="nav" first testID="usage-glance" onPress={onPress} accessibilityLabel={text}>
         <View style={s.glanceBody}>
           <Meter percent={percent} width={SPACE.xxl} />
-          <T style={[TYPE.subhead, TYPE.num, s.shrink, s.grow, { color: c.foreground }]} numberOfLines={1}>{text}</T>
+          <T style={[TYPE.subhead, TYPE.num, s.shrink, s.grow, { color: c.foreground }]}>{text}</T>
         </View>
       </Row>
     </View>
@@ -189,13 +188,13 @@ export const s = StyleSheet.create({
   pressed: { opacity: 0.6 },
   bar: { flexDirection: 'row', alignItems: 'center', minHeight: HIT + SPACE.xs, paddingHorizontal: SPACE.sm, paddingVertical: SPACE.xs, borderBottomWidth: HAIRLINE },
   /** The Back chevron: 44 pt, no word, so the title keeps the width. */
-  back: { minWidth: 44, minHeight: 44, justifyContent: 'center', alignItems: 'flex-start', paddingHorizontal: SPACE.xs },
-  backWord: { fontWeight: '400', flexShrink: 1 },
-  barSide: { minWidth: 44, alignItems: 'flex-end', justifyContent: 'center' },
+  back: { minWidth: HIT, minHeight: HIT, justifyContent: 'center', alignItems: 'flex-start', paddingHorizontal: SPACE.xs },
+  backWord: { ...REGULAR, flexShrink: 1 },
+  barSide: { minWidth: HIT, alignItems: 'flex-end', justifyContent: 'center' },
   barTitle: { flex: 1, alignItems: 'center', justifyContent: 'center', minWidth: 0 },
   largeHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACE.lg, paddingTop: SPACE.sm, paddingBottom: SPACE.xs, gap: SPACE.sm, minHeight: HIT + SPACE.md },
   largeCompact: { minHeight: HIT, paddingTop: 0, borderBottomWidth: HAIRLINE },
-  section: { marginTop: SPACE.xl, marginBottom: SPACE.sm, marginHorizontal: SPACE.lg + SPACE.lg, letterSpacing: 0.4 },
+  section: { marginTop: SPACE.xl, marginBottom: SPACE.sm, marginHorizontal: SPACE.lg + SPACE.lg },
   flush: { marginHorizontal: SPACE.xs, marginTop: SPACE.md, marginBottom: 0 },
   listTop: { paddingTop: SPACE.sm },
   group: { marginHorizontal: SPACE.lg, borderRadius: RADIUS.card, overflow: 'hidden' },

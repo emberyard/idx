@@ -85,8 +85,20 @@ export const TYPE = {
   /** IDX-1173: figures that sit in a column or change while you watch (ages, counts, percents, costs, timers) keep a fixed width: add this to their style. */
   num: { fontVariant: ['tabular-nums'] },
 } as const satisfies Record<string, TextStyle>;
+export const REGULAR: TextStyle = { fontWeight: ios.weight.regular };
 export const SEMIBOLD: TextStyle = { fontWeight: ios.weight.semibold };
 export const MEDIUM: TextStyle = { fontWeight: ios.weight.medium };
+/** No paint. The same in light and dark (a field that sits on a surface that already has a fill). */
+export const CLEAR = 'transparent';
+/** Icon boxes from the shared `size` tokens, in points. */
+export const ICON = {
+  status: pt(size['icon-status']),
+  sm: pt(size['icon-sm']),
+  md: pt(size.icon),
+  lg: pt(size['icon-lg']),
+} as const;
+/** Drawn control heights from the shared `size` tokens. A press target is still `HIT` (44). */
+export const CONTROL = { sm: pt(size['control-sm']), md: pt(size.control) } as const;
 /** Durations (ms) from the tokens; `useReduceMotion()` says when to skip slides. */
 export const MOTION = ios.motion;
 export const MAX_SCALE = ios.maxFontScale;
@@ -97,9 +109,13 @@ export const CODE_SCALE = ios.codeFontScale;
 export const HIT = step * 11;
 export const BIG = pt(ios.button);
 export const RADIUS = {
+  sm: pt(radius.sm), md: pt(radius.md),
   card: pt(radius.xl), control: pt(radius.lg), button: pt(radius.xl), bubble: pt(radius.xl), pill: pt(radius.xl), code: pt(radius.lg),
+  full: pt(radius.full),
 } as const;
 export const HAIRLINE = pt(size.hairline);
+/** The 2pt ring (`focus-ring`). A hairline is 1. */
+export const FOCUS = pt(size['focus-ring']);
 
 export interface Theme { name: ThemeName; c: Palette }
 

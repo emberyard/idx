@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
-import { HAIRLINE, HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
+import { FOCUS, HAIRLINE, HIT, RADIUS, REGULAR, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { Icon, T, type IconName } from './base';
 import { Button, IconButton } from './Button';
 
@@ -31,12 +31,12 @@ export function Notice({ text, variant = 'info', action, testID, title, onDismis
   return (
     <View style={[st.notice, look]} accessibilityRole={variant === 'error' ? 'alert' : 'text'} accessibilityLiveRegion="polite" testID={testID}>
       <View>
-        {title ? <T style={[TYPE.footnote, st.semi, { color: variant === 'warning' ? c['attn-text'] : ink }]}>{title}</T> : null}
+        {title ? <T style={[TYPE.footnote, SEMIBOLD, { color: variant === 'warning' ? c['attn-text'] : ink }]}>{title}</T> : null}
         <T style={[TYPE.subhead, { color: ink }]}>{text}</T>
       </View>
       {action || onDismiss ? (
         <View style={st.noticeActions}>
-          {action ? <Button variant="quiet" label={action.label} onPress={action.onPress} testID={action.testID} style={st.noticeAction} labelStyle={[TYPE.footnote, { fontWeight: '400' }]} /> : null}
+          {action ? <Button variant="quiet" label={action.label} onPress={action.onPress} testID={action.testID} style={st.noticeAction} labelStyle={[TYPE.footnote, REGULAR]} /> : null}
           {onDismiss ? <IconButton name="close" label={dismissLabel} onPress={onDismiss} testID={testID ? `${testID}-dismiss` : 'notice-dismiss'} variant="quiet" /> : null}
         </View>
       ) : null}
@@ -132,20 +132,19 @@ export function Toast({ note, onAction, actionLabel, variant = 'undo', testID, a
 
 const st = StyleSheet.create({
   grow: { flex: 1 },
-  semi: { fontWeight: '600' },
   center: { textAlign: 'center' },
-  card: { borderRadius: RADIUS.card, borderWidth: HAIRLINE * 2 },
+  card: { borderRadius: RADIUS.card, borderWidth: FOCUS },
   padded: { padding: CARD_SIZES.md, gap: SPACE.md },
   notice: { alignItems: 'stretch', gap: SPACE.xs, minHeight: NOTICE_SIZES.md, paddingVertical: SPACE.xs, paddingHorizontal: SPACE.md, borderRadius: RADIUS.card, borderWidth: HAIRLINE },
   noticeActions: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: SPACE.xs },
-  noticeAction: { minHeight: 28, paddingHorizontal: SPACE.sm, paddingVertical: 0 },
+  noticeAction: { paddingHorizontal: SPACE.sm, paddingVertical: 0 },
   track: { height: METER_SIZES.bar, borderRadius: RADIUS.pill, overflow: 'hidden' },
   fill: { height: METER_SIZES.bar },
   tiny: { width: SPACE.md, height: SPACE.md, alignItems: 'center', justifyContent: 'center' },
   tinyScale: { transform: [{ scale: 0.6 }] },
   empty: { alignItems: 'center', justifyContent: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.xl, paddingVertical: SPACE.xxl },
   emptyCompact: { paddingVertical: SPACE.xl },
-  emptyIcon: { width: HIT + SPACE.lg, height: HIT + SPACE.lg, borderRadius: (HIT + SPACE.lg) / 2, alignItems: 'center', justifyContent: 'center', marginBottom: SPACE.xs },
+  emptyIcon: { width: HIT + SPACE.lg, height: HIT + SPACE.lg, borderRadius: RADIUS.full, alignItems: 'center', justifyContent: 'center', marginBottom: SPACE.xs },
   emptyAction: { marginTop: SPACE.sm, minWidth: HIT * 3 },
   group: { marginHorizontal: SPACE.lg, borderRadius: RADIUS.card, overflow: 'hidden' },
   bonesRow: { flexDirection: 'row', alignItems: 'center', minHeight: HIT, paddingVertical: SPACE.md, paddingLeft: SPACE.lg, paddingRight: SPACE.md },

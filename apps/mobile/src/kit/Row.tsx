@@ -2,8 +2,9 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { MenuView } from '@react-native-menu/menu';
 import { AGENT_CHOICE_LABEL, CLI_MARK } from '@idx/protocol/config';
+import { KIT } from '@idx/tokens';
 import { BrandMark, isBrandIcon } from '../BrandMark';
-import { HAIRLINE, MEDIUM, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
+import { FOCUS, HAIRLINE, HIT, ICON, MEDIUM, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { Chevron, T } from './base';
 import { ContextMenu, type MenuItem } from './ContextMenu';
 import { Badge } from './Chip';
@@ -16,7 +17,7 @@ import { Loader } from './Surfaces';
  */
 export const ROW_VARIANTS = ['list', 'setting', 'selectable', 'nav'] as const;
 export type RowVariant = (typeof ROW_VARIANTS)[number];
-export const ROW_SIZES = { md: 56, lg: 64 } as const;
+export const ROW_SIZES = KIT.Row.sizes.phone as { md: number; lg: number };
 
 /** Which CLI a chat runs on: the company mark (ticket 813), with the name for VoiceOver. */
 export function CliMark({ kind: raw }: { kind: string }) {
@@ -24,8 +25,8 @@ export function CliMark({ kind: raw }: { kind: string }) {
   // A plain terminal chat draws the terminal mark rather than two letters.
   const kind = raw === 'shell' ? 'terminal' : raw;
   const name = (AGENT_CHOICE_LABEL as Readonly<Record<string, string>>)[kind] ?? (CLI_MARK.names as Readonly<Record<string, string>>)[kind] ?? kind;
-  if (!isBrandIcon(kind)) return <T style={[TYPE.caption, { color: c['muted-foreground'] }]} numberOfLines={1}>{name.slice(0, 2)}</T>;
-  return <BrandMark id={kind} size={14} />;
+  if (!isBrandIcon(kind)) return <T style={[TYPE.caption, { color: c['muted-foreground'] }]}>{name.slice(0, 2)}</T>;
+  return <BrandMark id={kind} size={ICON.sm} />;
 }
 
 /** Bold the matched words inside a snippet. The rest stays plain. */
@@ -56,7 +57,7 @@ export interface RowProps {
  * A list row: the chat title first (full width, with its age), then the CLI mark and project, then what happened behind a status dot. The mark and the dot
  * share one 16 pt column, so every line starts on the same edge. `strong` bolds the title (an unread reply).
  */
-export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detailLines = 2, detailMark, flag, strong, first, onPress, testID, accessory, variant = 'list', selected, accessibilityLabel, accessibilityHint, accessibilityState, children, role = 'button', footer, menu }: RowProps) {
+export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detailMark, flag, strong, first, onPress, testID, accessory, variant = 'list', selected, accessibilityLabel, accessibilityHint, accessibilityState, children, role = 'button', footer, menu }: RowProps) {
   const { c } = useTheme();
   // PH6 (phone web, mirrored): Working draws the loader glyph, an unread reply a dot at the row's right edge; needs and failed keep their dots.
   const dotColor = detailTone === 'needs' ? c.attn : detailTone === 'error' ? c.danger : null;
@@ -72,7 +73,7 @@ export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detail
         {children ?? (
           <>
             <View style={st.titleRow}>
-              <T style={[TYPE.body, strong ? SEMIBOLD : MEDIUM, st.shrink, st.grow, { color: c['foreground-strong'] }]} numberOfLines={2}>{title}</T>
+              <T style={[TYPE.body, strong ? SEMIBOLD : MEDIUM, st.shrink, st.grow, { color: c['foreground-strong'] }]}>{title}</T>
               {flag ? <Badge text={flag} tone={detailTone === 'error' ? 'danger' : 'attn'} /> : null}
               {age ? <T style={[TYPE.footnote, TYPE.num, st.age, { color: c['subtle-foreground'] }]}>{age}</T> : null}
               {detailTone === 'new' ? <View style={[st.unread, { backgroundColor: c.foreground }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID={`${testID}-unread`} /> : null}
@@ -80,7 +81,7 @@ export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detail
             {eyebrow || (kind && !detail) ? (
               <View style={st.meta}>
                 <View style={st.lead}>{kind ? <CliMark kind={kind} /> : null}</View>
-                <T style={[TYPE.footnote, st.shrink, { color: c['muted-foreground'] }]} numberOfLines={1}>{eyebrow ?? ''}</T>
+                <T style={[TYPE.footnote, st.shrink, { color: c['muted-foreground'] }]}>{eyebrow ?? ''}</T>
               </View>
             ) : null}
             {detail ? (
@@ -91,7 +92,7 @@ export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detail
                     {dotColor ? <View style={[st.dot, { backgroundColor: dotColor }]} /> : <Loader size="tiny" />}
                   </View>
                 ) : null}
-                <T style={[TYPE.subhead, st.grow, { color: detailColor }]} numberOfLines={detailLines}>{markText(detail, detailMark, c['foreground-strong'])}</T>
+                <T style={[TYPE.subhead, st.grow, { color: detailColor }]}>{markText(detail, detailMark, c['foreground-strong'])}</T>
               </View>
             ) : null}
             {footer}
@@ -118,7 +119,7 @@ export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detail
         {pressable}
       </MenuView>
       {menuOpen ? menu.map((item) => (
-        <Pressable key={item.id} accessibilityRole="button" onPress={() => run(item.id)} testID={`menu-${item.id}`} style={{ minHeight: 44, justifyContent: 'center' }}>
+        <Pressable key={item.id} accessibilityRole="button" onPress={() => run(item.id)} testID={`menu-${item.id}`} style={{ minHeight: HIT, justifyContent: 'center' }}>
           <T style={[TYPE.body, { color: c.foreground }]}>{item.title}</T>
         </Pressable>
       )) : null}
@@ -131,15 +132,15 @@ export function InfoRow({ title, detail, first, testID }: { title: string; detai
   const { c } = useTheme();
   return (
     <Row variant="setting" first={first} testID={testID}>
-      <T style={[TYPE.body, { color: c['foreground-strong'] }]} numberOfLines={2}>{title}</T>
-      {detail ? <T style={[TYPE.subhead, { color: c['muted-foreground'] }]} numberOfLines={2}>{detail}</T> : null}
+      <T style={[TYPE.body, { color: c['foreground-strong'] }]}>{title}</T>
+      {detail ? <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{detail}</T> : null}
     </Row>
   );
 }
 
 /** A drawn check mark for a picked `selectable` row. */
 function Check({ color }: { color: string }) {
-  const w = HAIRLINE * 3;
+  const w = FOCUS + HAIRLINE;
   return (
     <View style={{ width: SPACE.lg, height: SPACE.lg, alignItems: 'center', justifyContent: 'center' }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <View style={{ width: SPACE.md, height: SPACE.sm + SPACE.xs / 2, borderLeftWidth: w, borderBottomWidth: w, borderColor: color, transform: [{ rotate: '-45deg' }], marginTop: -SPACE.xs / 2 }} />

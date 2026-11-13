@@ -5,6 +5,7 @@ import { File, Paths } from 'expo-file-system';
 import { commentRef, createOutbox, isReachabilityError, repairReplays, modelLabel, stepTitle, sticksToEnd, threadItems, toolCardsOf, pxFromEnd, type Connection, type OutboxStorage, type ThreadItem, type ToolCardData } from '@idx/phone-core';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
+import { size } from '@idx/tokens';
 import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_CHAT_V2, PHONE_REMOTE, PERMISSION_MODES, UNITS, bypassAsksSentence, type PermissionModeId } from '@idx/protocol/config';
 import { Approval } from '../chat/Approval';
 import { NextWaiting } from '../chat/NextWaiting';
@@ -14,7 +15,7 @@ import { SettingsSheet } from '../chat/SettingsSheet';
 import { ToolCard } from '../chat/ToolCard';
 import { loadChat, loadSafety } from '../net';
 import { back, go, upsertSession, useApp } from '../store';
-import { CHROME_SCALE, HAIRLINE, HIT, MAX_SCALE, RADIUS, SPACE, TYPE, useTheme } from '../theme';
+import { CHROME_SCALE, CLEAR, HAIRLINE, HIT, ICON, MAX_SCALE, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { Bar, Screen, s, statusWord, useKeyboardUp } from '../ui';
 import { Chevron, ContextMenu, Icon, Notice, Press, T, Textarea, TextButton } from '../kit';
 import { Prose, copyText } from './ChatParts';
@@ -65,7 +66,7 @@ export function workingLine(messages: readonly { role: string; ts: number }[], c
 }
 
 /** Gap between the last thread row and the dock. The dock is a sibling, so this is the whole inset. */
-export const DOCK_GAP_PT = 12;
+export const DOCK_GAP_PT = SPACE.md;
 
 /**
  * The list inset is the fixed gap above the dock. A dock height change (note, keyboard, a taller field)
@@ -344,17 +345,17 @@ export function ChatV2({ id, conn, shot }: { id: string; conn: Connection; shot?
               onDismiss={dismissBypassNotice} dismissLabel="Close" />
           ) : null}
           <View style={[st.box, { backgroundColor: c.message, borderColor: c.separator }]}>
-            <Textarea ref={draft} style={[st.input, { backgroundColor: 'transparent', borderWidth: 0, borderRadius: 0 }]} value={text} onChangeText={setText}
+            <Textarea ref={draft} style={[st.input, { backgroundColor: CLEAR, borderWidth: 0, borderRadius: 0 }]} value={text} onChangeText={setText}
               placeholder={A.messagePlaceholder} accessibilityLabel={A.messagePlaceholder} testID="composer" />
             <View style={st.meta}>
               <Press label={`${C.model}: ${label.full}`} onPress={() => setSettings(true)} testID="chip-model"
                 style={st.chip}>
-                <T style={[TYPE.footnote, s.shrink, { color: c.foreground }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{label.chip}</T>
+                <T style={[TYPE.footnote, s.shrink, { color: c.foreground }]} maxFontSizeMultiplier={CHROME_SCALE}>{label.chip}</T>
                 <Chevron color={c['muted-foreground']} dir="down" size={SPACE.sm + SPACE.xs} />
               </Press>
               <Press label={`${C.modeHeading}: ${modeLabel}`} onPress={() => setSettings(true)} testID="chip-mode"
                 style={[st.chip, ink.danger ? { backgroundColor: ink.bg } : null]}>
-                <T style={[TYPE.footnote, s.shrink, { color: ink.fg }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{modeLabel}</T>
+                <T style={[TYPE.footnote, s.shrink, { color: ink.fg }]} maxFontSizeMultiplier={CHROME_SCALE}>{modeLabel}</T>
                 <Chevron color={ink.danger ? ink.fg : c['muted-foreground']} dir="down" size={SPACE.sm + SPACE.xs} />
               </Press>
               <View style={s.grow} />
@@ -462,7 +463,7 @@ function ReviewBubble({ comments, text }: { comments: { label: string; items: re
       {comments.items.map((x) => (
         <View key={x.id} style={st.commentRow}>
           <T style={[TYPE.code, { color: c['muted-foreground'] }]}>{commentRef(x)}</T>
-          <T style={[TYPE.subhead, s.shrink, { color: c['foreground-strong'] }]} numberOfLines={2}>{x.text}</T>
+          <T style={[TYPE.subhead, s.shrink, { color: c['foreground-strong'] }]}>{x.text}</T>
         </View>
       ))}
       <TextButton inline expanded={full} label={PHONE_WEB.copy.changes.showFullMessage} onPress={() => setFull((f) => !f)} testID="review-full-toggle" />
@@ -486,31 +487,30 @@ function FoldLine({ cards, label }: { cards: readonly ToolCardData[]; label: str
   );
 }
 
-const ROUND = HIT - SPACE.xs * 2;
 /** The user line is a hairline bubble: the canvas shows through, one border, radius xl. */
 function hairBubble(c: { border: string }): { backgroundColor: string; borderColor: string } {
-  return { backgroundColor: 'transparent', borderColor: c.border };
+  return { backgroundColor: CLEAR, borderColor: c.border };
 }
 const st = StyleSheet.create({
   thread: { paddingHorizontal: SPACE.lg, paddingTop: SPACE.lg, gap: SPACE.lg },
-  user: { alignSelf: 'flex-end', maxWidth: '85%', paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm, borderRadius: RADIUS.bubble, gap: SPACE.sm, borderWidth: HAIRLINE },
+  user: { alignSelf: 'flex-end', maxWidth: size['phone-bubble-max'], paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm, borderRadius: RADIUS.bubble, gap: SPACE.sm, borderWidth: HAIRLINE },
   agent: { gap: SPACE.sm },
   userWrap: { alignItems: 'flex-end', gap: SPACE.xs },
-  noteWrap: { maxWidth: '85%', gap: SPACE.xs, alignItems: 'flex-end' },
+  noteWrap: { maxWidth: size['phone-bubble-max'], gap: SPACE.xs, alignItems: 'flex-end' },
   noteTap: { minHeight: HIT, justifyContent: 'center' },
   commentRow: { flexDirection: 'row', gap: SPACE.sm, alignItems: 'baseline' },
   working: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT },
-  ring: { width: 12, height: 12, borderRadius: 6, borderWidth: HAIRLINE },
+  ring: { width: ICON.status, height: ICON.status, borderRadius: RADIUS.sm, borderWidth: HAIRLINE },
   pinned: { flexGrow: 0 },
   pinnedInner: { paddingHorizontal: SPACE.md, paddingBottom: SPACE.sm },
   composer: { paddingHorizontal: SPACE.md, paddingTop: SPACE.xs, gap: SPACE.xs },
   status: { paddingHorizontal: SPACE.sm },
   box: { borderWidth: HAIRLINE, borderRadius: RADIUS.card, paddingTop: SPACE.xs, paddingBottom: SPACE.sm, paddingHorizontal: SPACE.sm, gap: SPACE.xs },
   meta: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md },
-  chip: { minHeight: 28, maxWidth: '46%', flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, paddingHorizontal: SPACE.sm, borderRadius: RADIUS.control, flexShrink: 1 },
-  input: { minHeight: ROUND, maxHeight: TYPE.body.lineHeight! * 6, paddingHorizontal: SPACE.sm, paddingTop: SPACE.sm, paddingBottom: SPACE.xs },
-  round: { width: ROUND, height: ROUND, borderRadius: ROUND / 2, alignItems: 'center', justifyContent: 'center' },
-  jump: { position: 'absolute', alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, minHeight: HIT - SPACE.sm, paddingHorizontal: SPACE.md, borderRadius: RADIUS.pill, borderWidth: HAIRLINE },
-  fold: { minHeight: 28, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.xs },
+  chip: { minHeight: HIT, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, paddingHorizontal: SPACE.sm, borderRadius: RADIUS.control, flexShrink: 1 },
+  input: { minHeight: HIT, maxHeight: TYPE.body.lineHeight! * 6, paddingHorizontal: SPACE.sm, paddingTop: SPACE.sm, paddingBottom: SPACE.xs },
+  round: { width: HIT, height: HIT, borderRadius: RADIUS.full, alignItems: 'center', justifyContent: 'center' },
+  jump: { position: 'absolute', alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, minHeight: HIT, paddingHorizontal: SPACE.md, borderRadius: RADIUS.pill, borderWidth: HAIRLINE },
+  fold: { minHeight: HIT, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.xs },
   foldBody: { gap: SPACE.sm, marginTop: SPACE.sm },
 });

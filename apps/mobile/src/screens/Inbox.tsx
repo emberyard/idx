@@ -8,7 +8,7 @@ import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import { unpairMac } from '../cache';
 import { loadHome } from '../net';
 import { go, useApp } from '../store';
-import { HAIRLINE, SPACE, TYPE, useTheme } from '../theme';
+import { FOCUS, HAIRLINE, SPACE, TYPE, useTheme } from '../theme';
 import { Group, LargeHeader, Screen, SectionTitle, UsageGlance, ago, s, statusWord, useCompactHeader } from '../ui';
 import { Button, Chevron, EmptyState, Press, Row, Skeleton, T } from '../kit';
 
@@ -148,7 +148,7 @@ export function InboxScreen({ conn }: { conn?: Connection }) {
 
 /** A plus drawn with two bars (no icon font). */
 function Plus({ color }: { color: string }) {
-  const bar = HAIRLINE * 2;
+  const bar = FOCUS;
   return (
     <View style={st.plus} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <View style={[st.plusBar, { width: SPACE.md + SPACE.xs, height: bar, backgroundColor: color }]} />

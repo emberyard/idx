@@ -20,7 +20,7 @@ import { bindAllowSender, pendingAllows, PendingAllowToast, UndoToast, useArmedA
 import { copyText } from './ChatParts';
 import { narrowInbox } from '../links';
 import { go, useApp } from '../store';
-import { HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
+import { HAIRLINE, HIT, RADIUS, REGULAR, SEMIBOLD, SPACE, TYPE, reduceMotionNow, useTheme } from '../theme';
 import { Group, LargeHeader, Screen, SectionTitle, ago, clock, s, statusWord, useCompactHeader } from '../ui';
 import { Button, CliMark, EmptyState, IconButton, MacCard, Press, RiskChip, Row, Skeleton, T, Textarea } from '../kit';
 
@@ -53,16 +53,19 @@ function Swipe({ onLater, children }: { onLater: () => void; children: React.Rea
   const later = useRef(onLater);
   later.current = onLater;
   const x = useRef(new Animated.Value(0)).current;
-  const pan = useMemo(() => PanResponder.create({
-    onMoveShouldSetPanResponder: (_e, g) => g.dx > SPACE.md && g.dx > Math.abs(g.dy) * 2,
-    onPanResponderMove: (_e, g) => { x.setValue(Math.max(0, g.dx)); },
-    onPanResponderRelease: (_e, g) => {
-      const goLater = swipeDecision(g.dx, SWIPE_PX) === 'later';
-      Animated.spring(x, { toValue: 0, useNativeDriver: true }).start();
-      if (goLater) later.current();
-    },
-    onPanResponderTerminate: () => { Animated.spring(x, { toValue: 0, useNativeDriver: true }).start(); },
-  }), [x]);
+  const pan = useMemo(() => {
+    const snap = () => (reduceMotionNow() ? x.setValue(0) : Animated.spring(x, { toValue: 0, useNativeDriver: true }).start());
+    return PanResponder.create({
+      onMoveShouldSetPanResponder: (_e, g) => g.dx > SPACE.md && g.dx > Math.abs(g.dy) * 2,
+      onPanResponderMove: (_e, g) => { x.setValue(Math.max(0, g.dx)); },
+      onPanResponderRelease: (_e, g) => {
+        const goLater = swipeDecision(g.dx, SWIPE_PX) === 'later';
+        snap();
+        if (goLater) later.current();
+      },
+      onPanResponderTerminate: () => { snap(); },
+    });
+  }, [x]);
   const { c } = useTheme();
   return (
     <View>
@@ -109,12 +112,12 @@ function NeedsCard({ r, p, online, onAllow, onDeny, onDenyNote, onReview }: { r:
       <Press label={`${title}, ${what}`} onPress={open} testID={`needs-open-${id}`} hitSlop={0} style={st.cardTop}>
         <View style={st.meta}>
           <CliMark kind={r.session.kind} />
-          <T style={[TYPE.footnote, TYPE.num, s.shrink, s.grow, { color: c['muted-foreground'] }]} numberOfLines={1}>{`${project} · ${ago(r.item.since)}`}</T>
+          <T style={[TYPE.footnote, TYPE.num, s.shrink, s.grow, { color: c['muted-foreground'] }]}>{`${project} · ${ago(r.item.since)}`}</T>
           {chip ? <RiskChip level={chip} text={PHONE_WORDS.risk[chip]} testID={`risk-${id}`} /> : null}
         </View>
-        <T style={[TYPE.headline, { color: c['foreground-strong'] }]} numberOfLines={2}>{title}</T>
+        <T style={[TYPE.headline, s.shrink, { color: c['foreground-strong'] }]}>{title}</T>
         {command && !error ? (
-          <T style={[TYPE.code, { color: c['muted-foreground'] }]} numberOfLines={1} testID={`needs-command-${id}`}>{command}</T>
+          <T style={[TYPE.code, s.shrink, { color: c['muted-foreground'] }]} testID={`needs-command-${id}`}>{command}</T>
         ) : null}
       </Press>
       <View style={[st.actions, { borderTopColor: c.separator }]}>
@@ -227,7 +230,7 @@ export function InboxV2({ conn, pinEnd = false }: { conn?: Connection; /** Fixtu
         {note ? <T style={[TYPE.subhead, st.note, { color: c['danger-text'] }]} accessibilityRole="alert" testID="inbox-note">{note}</T> : null}
         <View style={st.sectionHead}>
           <T accessibilityRole="header" style={[TYPE.footnote, TYPE.num, SEMIBOLD, { color: c['muted-foreground'] }]}>{inbox.needsYou.length > 0 ? I.needYou(inbox.needsYou.length) : A.needsYou}</T>
-          {lowBatch.length > 0 ? <Button variant="quiet" label={ALLOW_ALL_SAFE.copy.button(lowBatch.length)} onPress={() => { pendingAllows.pressAllowAll(lowBatch); }} testID={APPROVAL_TEST_IDS.allowAll} style={st.allowAll} labelStyle={[TYPE.footnote, { fontWeight: '400' }]} /> : null}
+          {lowBatch.length > 0 ? <Button variant="quiet" label={ALLOW_ALL_SAFE.copy.button(lowBatch.length)} onPress={() => { pendingAllows.pressAllowAll(lowBatch); }} testID={APPROVAL_TEST_IDS.allowAll} labelStyle={[TYPE.footnote, REGULAR]} /> : null}
         </View>
         {inbox.needsYou.length === 0
           ? <T style={[TYPE.subhead, st.note, { color: c['muted-foreground'] }]} testID="needs-you-empty">{online || homeAt === null ? I.nothingNeeds : I.nothingNeededAt(clock(homeAt))}</T>
@@ -343,12 +346,11 @@ export function InboxV2({ conn, pinEnd = false }: { conn?: Connection; /** Fixtu
 const st = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: SPACE.xl, marginBottom: SPACE.sm, paddingHorizontal: SPACE.lg + SPACE.lg },
-  allowAll: { minHeight: 0, paddingHorizontal: 0, paddingVertical: 0 },
   list: { flexGrow: 1 },
   next: { marginTop: SPACE.xxl },
   note: { marginHorizontal: SPACE.lg + SPACE.lg },
   cards: { gap: SPACE.md, marginHorizontal: SPACE.lg },
-  card: { borderRadius: RADIUS.card, borderWidth: HAIRLINE * 1.5, overflow: 'hidden' },
+  card: { borderRadius: RADIUS.card, borderWidth: HAIRLINE, overflow: 'hidden' },
   cardTop: { paddingHorizontal: SPACE.lg, paddingTop: SPACE.md, paddingBottom: SPACE.sm, gap: SPACE.xs },
   meta: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   what: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.sm },

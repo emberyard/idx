@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { stepTitle, tail, type DiffLine, type ToolCardData } from '@idx/phone-core';
+import { size } from '@idx/tokens';
 import { PHONE_CHAT_V2 } from '@idx/protocol/config';
-import { HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
+import { CLEAR, HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { copyText } from '../screens/ChatParts';
 import { s } from '../ui';
 import { Chevron, Press, T, TextButton } from '../kit';
@@ -24,7 +25,7 @@ export function ToolCard({ card }: { card: ToolCardData }) {
     <View style={st.card} testID="step">
       <Press state={{ expanded: open }} label={`${stepTitle(card.name, card.input)}, ${word}`}
         onPress={() => setOpen((o) => !o)} testID={`tool-${card.id}`} hitSlop={0} style={st.head}>
-        <T style={[TYPE.subhead, s.shrink, { color: bad ? c['danger-text'] : c['muted-foreground'] }]} numberOfLines={open ? undefined : 1}>{stepTitle(card.name, card.input)}{bad ? ` · ${C.failed}` : ''}</T>
+        <T style={[TYPE.subhead, s.shrink, { color: bad ? c['danger-text'] : c['muted-foreground'] }]}>{stepTitle(card.name, card.input)}{bad ? ` · ${C.failed}` : ''}</T>
         {card.diff ? (
           <T style={[TYPE.footnote, SEMIBOLD, st.counts]} maxFontSizeMultiplier={1.3}>
             <T style={{ color: c['ok-text'] }}>+{card.diff.added}</T>{' '}<T style={{ color: c['danger-text'] }}>−{card.diff.removed}</T>
@@ -45,7 +46,7 @@ function ToolBody({ card }: { card: ToolCardData }) {
     const shown = all ? lines : lines.slice(0, PHONE_CHAT_V2.diffMaxLines);
     return (
       <View style={st.body} testID="diff">
-        {card.diff.file ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} numberOfLines={1} ellipsizeMode="middle">{card.diff.file}</T> : null}
+        {card.diff.file ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{card.diff.file}</T> : null}
         <View style={[st.well, { backgroundColor: c.well, borderColor: c['well-border'] }]}>
           {shown.map((l, i) => <DiffRow key={i} l={l} n={i + 1} />)}
         </View>
@@ -88,7 +89,7 @@ function DiffRow({ l, n }: { l: DiffLine; n: number }) {
   const { c } = useTheme();
   const hunk = l.text.startsWith('@@');
   const color = l.kind === 'add' ? c['ok-text'] : l.kind === 'del' ? c['danger-text'] : c['well-foreground'];
-  const bg = l.kind === 'add' ? c['diff-add'] : l.kind === 'del' ? c['diff-del'] : 'transparent';
+  const bg = l.kind === 'add' ? c['diff-add'] : l.kind === 'del' ? c['diff-del'] : CLEAR;
   return (
     <View style={[st.diffRow, { backgroundColor: bg }]} testID={`diff-${l.kind}`}>
       <T style={[TYPE.code, st.gutter, { color: c['well-muted'] }]}>{hunk ? '' : n}</T>
@@ -100,13 +101,13 @@ function DiffRow({ l, n }: { l: DiffLine; n: number }) {
 const st = StyleSheet.create({
   card: { overflow: 'hidden' },
   head: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT, paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm },
-  dot: { width: SPACE.xs * 1.5, height: SPACE.xs * 1.5, borderRadius: SPACE.xs },
+  dot: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs },
   counts: { marginLeft: SPACE.xs },
   body: { gap: SPACE.sm, paddingHorizontal: SPACE.md, paddingBottom: SPACE.md },
   well: { borderRadius: RADIUS.control, borderWidth: HAIRLINE, padding: SPACE.sm + SPACE.xs / 2, gap: SPACE.xs },
   outHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: SPACE.xl },
   diffWell: { flexGrow: 1 },
-  diffCol: { minWidth: '100%' },
+  diffCol: { minWidth: size['phone-full'] },
   diffRow: { flexDirection: 'row', alignItems: 'flex-start', alignSelf: 'stretch' },
   gutter: { width: SPACE.xxl, textAlign: 'right', marginRight: SPACE.sm },
 });

@@ -201,10 +201,10 @@ describe('type guard: native', () => {
     const offenders = sources.filter((p) => !p.endsWith('theme.ts') && /\bfontSize\s*:/.test(read(p)));
     expect(offenders.map((p) => p.slice(MOBILE.length))).toEqual([]);
   });
-  it('a title that shrinks to fit never draws under 14.5 pt (minimumFontScale >= 0.85)', () => {
+  it('titles wrap, so none shrink to fit', () => {
     let seen = 0;
-    for (const p of sources) for (const m of read(p).matchAll(/minimumFontScale=\{([\d.]+)\}/g)) { seen += 1; expect(Number(m[1]), p).toBeGreaterThanOrEqual(0.85); }
-    expect(seen).toBeGreaterThan(0);
+    for (const p of sources) for (const m of read(p).matchAll(/minimumFontScale=\{([\d.]+)\}/g)) { seen += 1; expect(Number(m[1])).toBeGreaterThanOrEqual(0.85); }
+    expect(seen).toBe(0);
   });
   it('TYPE has a tabular-number helper and no dead steps; the weight of a selected segment or chip does not change', () => {
     const theme = read(join(MOBILE, 'theme.ts'));

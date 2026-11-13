@@ -62,7 +62,7 @@ export function MacCard({ onRetry, onPairAgain, onOpen }: { onRetry: () => void;
       <View style={st.top}>
         {conn === 'connecting' ? <View style={st.dotBox}><Loader size="tiny" /></View> : <View style={[st.dot, { backgroundColor: dot }]} />}
         <View style={st.grow}>
-          <T style={[TYPE.subhead, SEMIBOLD, { color: c['foreground-strong'] }]} numberOfLines={1}>{name}</T>
+          <T style={[TYPE.subhead, SEMIBOLD, { color: c['foreground-strong'] }]}>{name}</T>
           <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="mac-card-state">{state}</T>
           {lists ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="mac-card-lists">{lists}</T> : null}
         </View>
@@ -79,5 +79,5 @@ const st = StyleSheet.create({
   mac: { marginHorizontal: SPACE.lg, marginTop: SPACE.sm, paddingHorizontal: SPACE.lg, paddingVertical: SPACE.md, borderRadius: RADIUS.card, borderWidth: HAIRLINE },
   top: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md },
   dotBox: { alignSelf: 'flex-start', marginTop: (TYPE.subhead.lineHeight! - SPACE.md) / 2 },
-  dot: { width: SPACE.md, height: SPACE.md, borderRadius: SPACE.md, alignSelf: 'flex-start', marginTop: (TYPE.subhead.lineHeight! - SPACE.md) / 2 },
+  dot: { width: SPACE.md, height: SPACE.md, borderRadius: RADIUS.full, alignSelf: 'flex-start', marginTop: (TYPE.subhead.lineHeight! - SPACE.md) / 2 },
 });

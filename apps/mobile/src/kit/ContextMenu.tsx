@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 import { MenuView, type MenuAction } from '@react-native-menu/menu';
-import { SPACE, TYPE, useTheme } from '../theme';
+import { HIT, SPACE, TYPE, useTheme } from '../theme';
 import { T } from './base';
 
 export interface MenuItem { id: string; title: string; onPress: () => void }
@@ -31,7 +31,7 @@ export function ContextMenu({ items, children, testID, triggerTestID, style }: {
       {open ? (
         <View>
           {items.map((item) => (
-            <Pressable key={item.id} accessibilityRole="button" onPress={() => run(item.id)} testID={`menu-${item.id}`} style={{ minHeight: 44, justifyContent: 'center', paddingVertical: SPACE.sm }}>
+            <Pressable key={item.id} accessibilityRole="button" onPress={() => run(item.id)} testID={`menu-${item.id}`} style={{ minHeight: HIT, justifyContent: 'center', paddingVertical: SPACE.sm }}>
               <T style={[TYPE.body, { color: c.foreground }]}>{item.title}</T>
             </Pressable>
           ))}
