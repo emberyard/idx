@@ -23,6 +23,16 @@ it('renders options with selection state and empty text', async () => {
   expect(screen.getByText('No files')).toBeInTheDocument();
   expect(document.getElementById('lb')).toHaveAttribute('role', 'listbox');
 });
+it('accepts focus and names the active option when tabIndex is set', async () => {
+  const onKeyDown = vi.fn();
+  render(<Listbox id="lb" label="Time" tabIndex={0} onKeyDown={onKeyDown} options={options} activeId="a" onActiveChange={() => {}} onSelect={() => {}} emptyText="" />);
+  const list = screen.getByRole('listbox', { name: 'Time' });
+  expect(list).toHaveAttribute('tabindex', '0');
+  expect(list).toHaveAttribute('aria-activedescendant', 'lb-opt-a');
+  list.focus();
+  await userEvent.keyboard('{ArrowDown}');
+  expect(onKeyDown).toHaveBeenCalled();
+});
 it('keeps the label visible when a long description (a project path) shares the row', () => {
   render(<Listbox id="lb" label="Projects" activeId={null} onActiveChange={() => {}} onSelect={() => {}} emptyText=""
     options={[{ id: 'p', label: 'website', description: '/a/very/long/path/'.repeat(20) }]} />);

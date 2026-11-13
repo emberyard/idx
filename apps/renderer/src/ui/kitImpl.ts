@@ -21,6 +21,7 @@ import { RADIO_GROUP_VARIANTS, RADIO_SIZE_TOKENS, RADIO_VARIANTS } from './Radio
 import { RESIZE_HANDLE_VARIANTS } from './ResizeHandle';
 import { ROW_PROPS, ROW_SIZE_TOKENS, ROW_VARIANTS } from './Row';
 import { DATE_RANGE_VARIANTS } from './DateRange';
+import { DATE_TIME_SIZE_TOKENS, DATE_TIME_VARIANTS } from './DateTime';
 import { SEARCH_FIELD_SIZE_TOKENS, SEARCH_FIELD_VARIANTS } from './SearchField';
 import { SEGMENTED_SIZE_TOKENS, SEGMENTED_VARIANTS } from './Segmented';
 import { SELECT_PROPS, SELECT_SIZE_TOKENS, SELECT_VARIANTS } from './Select';
@@ -89,6 +90,7 @@ export const KIT_IMPL: KitImpl = {
   ResizeHandle: entry(RESIZE_HANDLE_VARIANTS),
   StopConfirm: entry(STOP_CONFIRM_VARIANTS),
   DateRange: entry(DATE_RANGE_VARIANTS),
+  DateTime: entry(DATE_TIME_VARIANTS, DATE_TIME_SIZE_TOKENS),
 };
 
 /**
