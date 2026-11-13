@@ -134,7 +134,8 @@ describe('SessionRow (IDX-15)', () => {
     const glyph = screen.getByRole('img', { name: 'Working' });
     // ticket 1164 (K2): the kit Row's leading slot holds the mark, first in the row's one button.
     expect(b.querySelector('button')!.firstElementChild?.firstElementChild).toBe(glyph);
-    expect(b.querySelector('[data-age]')).toHaveAttribute('title', expect.stringMatching(/^Last activity: /));
+    expect(b.querySelector('[data-age]')).toHaveAttribute('aria-label', expect.stringMatching(/^Last activity: /));
+    expect(b.querySelector('[data-age]')).not.toHaveAttribute('title');
   });
   it('ticket 1159 (bug): a chat waiting for a go-ahead is never idle: it wears the Needs you mark and word even with no attention item or request held', () => {
     const b = row({ status: 'needs_you' });

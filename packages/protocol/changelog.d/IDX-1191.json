@@ -1,0 +1,6 @@
+{
+  "improved": [
+    "Questions, forms and snooze times use the app's own fields, so the browser's date and number boxes stay out of the window.",
+    "A chat's age in the list stays faint, and the full time shows in a tooltip."
+  ]
+}
