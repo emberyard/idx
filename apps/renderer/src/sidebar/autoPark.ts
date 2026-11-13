@@ -147,11 +147,22 @@ function parkNow(ids: readonly string[], client: Pick<HostClient, 'call'>): void
     void putAwayMany(client, fresh, PUT_AWAY.copy.autoPutAway(fresh.length));
     return;
   }
-  const before = parked;
   const nextParked = { ...parked };
   const nextStamps = { ...autoParkStamps };
   for (const id of fresh) { nextParked[id] = at; nextStamps[id] = at; }
   update({ parked: nextParked, autoParkStamps: nextStamps });
   // Only the window that parked them says so (another window finds nothing new to park), so there is one toast.
-  toast({ title: AUTO_PARK.copy.parked(fresh.length), action: { label: AUTO_PARK.copy.undo, onClick: () => usePrefs.getState().update({ parked: before }) } });
+  // Undo drops only the park times this pass wrote. Putting the old map back would erase a park that happened after the toast.
+  toast({
+    title: AUTO_PARK.copy.parked(fresh.length),
+    action: {
+      label: AUTO_PARK.copy.undo,
+      onClick: () => {
+        const next = { ...usePrefs.getState().parked };
+        let changed = false;
+        for (const id of fresh) if (next[id] === at) { delete next[id]; changed = true; }
+        if (changed) usePrefs.getState().update({ parked: next });
+      },
+    },
+  });
 }

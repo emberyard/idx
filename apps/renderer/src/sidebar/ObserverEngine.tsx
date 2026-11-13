@@ -32,13 +32,14 @@ export function ObserverEngine(): null {
     const alertFor = (f: Finding): void => {
       const key = findingKey(f);
       if (alerted.has(key) || !OBSERVER.rules[f.rule].alerts) return;
-      alerted.add(key);
       const now = Date.now();
       const st = store.getState();
       const s = st.sessions[f.sessionId];
       if (!s) return;
       if (now - (lastAlertAt.get(f.sessionId) ?? 0) < OBSERVER.alertCooldownMs) return;
+      // Looking at this chat, or still inside the cooldown, must not spend the finding: it alerts once you leave, or once the cooldown ends.
       if (document.hasFocus() && selectActiveSessionId(st) === f.sessionId) return;
+      alerted.add(key);
       lastAlertAt.set(f.sessionId, now);
       void client.call('settings.get', {}).then((set) => {
         if (set.notifyAttention === false) return;

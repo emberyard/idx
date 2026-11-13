@@ -1,12 +1,12 @@
 import { CHAT_LIST, DAY_MS, PUT_AWAY } from '#config';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeAttention, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { parseParked, usePrefs } from '../theme/prefs';
 import { useToasts } from '../ui/Toast';
 import { keepIds, resetKept } from './listKeep';
-import { parkCandidates, parkChats, toUnpark } from './park';
+import { parkCandidates, parkChats, parkManyWithUndo, parkWithUndo, toUnpark } from './park';
 import { Sidebar } from './Sidebar';
 
 /** ticket 617: park ("Done with this"), its automatic return, the bulk dialog and the window-life keep set. */
@@ -51,6 +51,38 @@ const state = (sessions: Record<string, ReturnType<typeof makeSession>>, extra: 
   sessions, activeProjectId: 'p1', windowProjectIds: ['p1'], sessionsLoad: { p1: { status: 'ready' as const, error: null } }, ...extra,
 });
 const rows = (): string[] => [...document.querySelectorAll('[data-this-project] [data-chat-row]')].map((e) => e.getAttribute('data-chat-row')!);
+
+describe('park undo (IDX-1196)', () => {
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it('Undo of one park leaves a chat parked later still parked', () => {
+    let t = 1_700_000_000_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => t);
+    parkWithUndo({ id: 'a', title: 'Alpha' });
+    const undo = useToasts.getState().items.at(-1)!.action!.onClick;
+    t = 1_700_000_000_500;
+    parkChats(['b']);
+    const kept = usePrefs.getState().parked.b;
+    act(() => undo());
+    expect(usePrefs.getState().parked.a).toBeUndefined();
+    expect(usePrefs.getState().parked.b).toBe(kept);
+  });
+
+  it('Undo of a bulk park leaves a chat that was parked again, and a chat parked after it', () => {
+    let t = 1_700_000_000_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => t);
+    parkManyWithUndo(['a', 'b']);
+    const undo = useToasts.getState().items.at(-1)!.action!.onClick;
+    t = 1_700_000_000_800;
+    parkChats(['b', 'c']);
+    const b = usePrefs.getState().parked.b;
+    const c = usePrefs.getState().parked.c;
+    act(() => undo());
+    expect(usePrefs.getState().parked.a).toBeUndefined();
+    expect(usePrefs.getState().parked.b).toBe(b);
+    expect(usePrefs.getState().parked.c).toBe(c);
+  });
+});
 
 describe('park in the sidebar', () => {
   it('Put away (until it replies) asks the host and offers Undo; a chat parked by an older build folds under N put away and Bring back clears it', async () => {

@@ -52,19 +52,42 @@ export function stepRegion(dir: 1 | -1): Region | null {
   return null;
 }
 
+/** The latest chase wins. An older one must not focus something after the person has asked for a different place. */
+let focusSoonGen = 0;
+
+/**
+ * Wait until `find` returns an element, then focus it. Stops when a newer chase starts, or when focus has moved
+ * off the element that held it at the start (a click or a key in between). Focus falling to the page (`body`) still
+ * counts as "nowhere", so a control that unmounts does not cancel the chase.
+ */
+function chaseFocus(find: () => HTMLElement | null, frames: number, focus: (el: HTMLElement) => void): void {
+  const gen = ++focusSoonGen;
+  const start = document.activeElement;
+  let tries = 0;
+  const go = (): void => {
+    if (gen !== focusSoonGen) return;
+    const active = document.activeElement;
+    if (active !== start && active !== document.body && active !== document.documentElement) return;
+    const target = find();
+    if (target) { focus(target); return; }
+    if (++tries < frames) requestAnimationFrame(go);
+  };
+  requestAnimationFrame(go);
+}
+
 /**
  * ticket 1183 (UX-61): going to a view with its key (Inbox, Projects, Activity) puts focus in that view, not on the sidebar row it left behind
  * (the first card was about 15 Tabs away). Waits for the view to draw, then focuses its first control; a view with none keeps focus where it was.
  */
 export function focusMainSoon(): void {
-  let tries = 0;
-  const go = () => {
-    const main = document.querySelector<HTMLElement>('main');
-    const target = main?.querySelector<HTMLElement>('[data-testid="inbox-row"] button:not([disabled]), [data-testid="inbox-col-needs"] button:not([disabled]), button:not([disabled]), a[href], input:not([disabled]), [tabindex="0"]');
-    if (target) { target.focus(); return; }
-    if (++tries < FOCUS_NAV.viewFocusFrames) requestAnimationFrame(go);
-  };
-  requestAnimationFrame(go);
+  chaseFocus(
+    () => {
+      const main = document.querySelector<HTMLElement>('main');
+      return main?.querySelector<HTMLElement>('[data-testid="inbox-row"] button:not([disabled]), [data-testid="inbox-col-needs"] button:not([disabled]), button:not([disabled]), a[href], input:not([disabled]), [tabindex="0"]') ?? null;
+    },
+    FOCUS_NAV.viewFocusFrames,
+    (el) => el.focus(),
+  );
 }
 
 /**
@@ -73,11 +96,9 @@ export function focusMainSoon(): void {
  * about a second (a question or an error has no card; focus then stays where it was).
  */
 export function focusWaitingCardSoon(): void {
-  let tries = 0;
-  const go = () => {
-    const card = document.querySelector<HTMLElement>('main [data-permission-card]');
-    if (card) { if (!card.hasAttribute('tabindex')) card.setAttribute('tabindex', '-1'); card.focus({ preventScroll: true }); return; }
-    if (++tries < FOCUS_NAV.cardFocusFrames) requestAnimationFrame(go);
-  };
-  requestAnimationFrame(go);
+  chaseFocus(
+    () => document.querySelector<HTMLElement>('main [data-permission-card]'),
+    FOCUS_NAV.cardFocusFrames,
+    (card) => { if (!card.hasAttribute('tabindex')) card.setAttribute('tabindex', '-1'); card.focus({ preventScroll: true }); },
+  );
 }

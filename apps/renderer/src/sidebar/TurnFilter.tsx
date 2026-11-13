@@ -1,6 +1,6 @@
 import { TURN } from '#config';
 import { Flag } from 'lucide-react';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useActions, useIdxStore } from '../store/context';
 import { matchesTurnFilter, turnCounts, type TurnFilterId } from '../store/turn';
@@ -49,28 +49,33 @@ export function TurnReminders() {
 
 /** Reminders already shown in this window's life (a chat and its reminder time), so a timer never repeats a toast. */
 const fired = new Set<string>();
+/** Tests start from a clean history. */
+export function resetTurnReminders(): void { fired.clear(); }
 
 /** ticket 502: a flag's reminder shows one toast with Open chat when its time comes (or at launch, when it passed while the app was closed). */
 function useTurnReminders(entries: ReturnType<typeof useTurnEntries>): void {
   const actions = useActions();
   const store = useIdxStore();
+  // One timer can only see the reminders that are due when it fires. A later one (or one past `timerMaxMs`) is checked again then.
+  const [tick, setTick] = useState(0);
   useEffect(() => {
-    const pending = entries.filter((e) => e.info.flagged && e.info.remindAt !== null && !fired.has(`${e.session.id}|${e.info.remindAt}`));
-    if (pending.length === 0) return;
-    const fire = (): void => {
-      const now = Date.now();
-      for (const e of pending) {
-        const at = e.info.remindAt!;
-        if (at > now || fired.has(`${e.session.id}|${at}`)) continue;
-        fired.add(`${e.session.id}|${at}`);
-        const s = store.getState().sessions[e.session.id];
-        if (!s) continue;
-        toast({ title: TURN.flag.reminderToast(sessionLabel(s)), action: { label: TURN.flag.reminderOpen, onClick: () => void actions.openChat(s.projectId, s.id) }, durationMs: TURN.flag.toastMs });
-      }
-    };
-    fire();
-    const next = Math.min(...pending.map((e) => e.info.remindAt!).filter((at) => at > Date.now()), Date.now() + TURN.flag.timerMaxMs);
-    const id = window.setTimeout(() => { fire(); }, Math.min(Math.max(next - Date.now(), 0) + TURN.flag.timerSlackMs, TURN.flag.timerMaxMs));
+    const now = Date.now();
+    let nextAt = Infinity;
+    for (const e of entries) {
+      const at = e.info.remindAt;
+      if (!e.info.flagged || at === null) continue;
+      const key = `${e.session.id}|${at}`;
+      if (fired.has(key)) continue;
+      if (at > now) { if (at < nextAt) nextAt = at; continue; }
+      const s = store.getState().sessions[e.session.id];
+      // The chat can leave between the list and the timer. Spending the reminder here would drop it when the chat returns.
+      if (!s) continue;
+      fired.add(key);
+      toast({ title: TURN.flag.reminderToast(sessionLabel(s)), action: { label: TURN.flag.reminderOpen, onClick: () => void actions.openChat(s.projectId, s.id) }, durationMs: TURN.flag.toastMs });
+    }
+    if (nextAt === Infinity) return;
+    const delay = Math.min(Math.max(nextAt - Date.now(), 0) + TURN.flag.timerSlackMs, TURN.flag.timerMaxMs);
+    const id = window.setTimeout(() => setTick((n) => n + 1), delay);
     return () => window.clearTimeout(id);
-  }, [entries, actions, store]);
+  }, [entries, actions, store, tick]);
 }

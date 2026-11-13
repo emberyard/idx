@@ -109,6 +109,18 @@ describe('OS alerts (ticket 514)', () => {
     vi.restoreAllMocks();
   });
 
+  it('IDX-1196: a stuck chat you are looking at still alerts once you leave it', async () => {
+    const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    const { store } = renderWithIdx(<Sidebar />, { state: { ...state(), activeSessionByProject: { p1: 'silent' } } });
+    await settle();
+    expect(pm().setReminder).not.toHaveBeenCalled();
+    act(() => { store.setState({ activeSessionByProject: { p1: 'front' } }); });
+    await act(async () => { await new Promise((r) => setTimeout(r, OBSERVER.settleMs + 40)); });
+    expect(pm().setReminder).toHaveBeenCalledTimes(1);
+    expect(pm().setReminder).toHaveBeenCalledWith(expect.objectContaining({ key: 'observer:silent', sessionId: 'silent' }));
+    focus.mockRestore();
+  });
+
   it('with "Notify when a chat finishes or needs me" off, nothing is sent', async () => {
     const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: 0, notifyAttention: false }) });
     renderWithIdx(<Sidebar />, { state: state(), client });

@@ -32,17 +32,30 @@ export function unparkChats(ids: readonly string[]): void {
 
 export const isParked = (id: string): boolean => usePrefs.getState().parked[id] !== undefined;
 
+/**
+ * Take back the parks this operation wrote, and only those. A later park of the same chat, or of another chat, keeps its own time.
+ * Replacing the whole map would drop that later park.
+ */
+function undoParkAt(ids: readonly string[], at: number): void {
+  const next = { ...usePrefs.getState().parked };
+  let changed = false;
+  for (const id of ids) if (next[id] === at) { delete next[id]; changed = true; }
+  if (changed) write(next);
+}
+
 /** Park one chat, with a toast that can undo it. */
 export function parkWithUndo(session: Pick<Session, 'id' | 'title'>): void {
-  const before = parkChats([session.id]);
-  toast({ title: CHAT_LIST.copy.parked(sessionLabel(session)), action: { label: CHAT_LIST.copy.undo, onClick: () => write(before) } });
+  const at = Date.now();
+  parkChats([session.id], at);
+  toast({ title: CHAT_LIST.copy.parked(sessionLabel(session)), action: { label: CHAT_LIST.copy.undo, onClick: () => undoParkAt([session.id], at) } });
 }
 
 /** Park many chats (the bulk dialog), with one toast that can undo all of them. */
 export function parkManyWithUndo(ids: readonly string[]): void {
   if (ids.length === 0) return;
-  const before = parkChats(ids);
-  toast({ title: CHAT_LIST.copy.parkedMany(ids.length), action: { label: CHAT_LIST.copy.undo, onClick: () => write(before) } });
+  const at = Date.now();
+  parkChats(ids, at);
+  toast({ title: CHAT_LIST.copy.parkedMany(ids.length), action: { label: CHAT_LIST.copy.undo, onClick: () => undoParkAt(ids, at) } });
 }
 
 /**
