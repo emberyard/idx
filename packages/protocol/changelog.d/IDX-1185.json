@@ -3,7 +3,8 @@
   "new": [
     "Use anywhere on the iPhone stays off until you turn it on. Pairing then uses the QR from your Mac, and Face ID signs a high-risk answer. Cancelling Face ID sends nothing.",
     "After a relaunch the iPhone reconnects with the key it already saved. If that key is gone, you pair again. An older Mac shows Update IDX on your Mac instead of a spinner.",
-    "After pairing with Use anywhere on, the iPhone can read its notification device token. It does not ask on first launch, and it does not ask while Use anywhere is off."
+    "After pairing with Use anywhere on, the iPhone can read its notification device token. It does not ask on first launch, and it does not ask while Use anywhere is off.",
+    "A high-risk confirm on the iPhone shows the full command, the decision, and how long the Mac will wait."
   ],
   "behind": [
     "The approval key is created in the Secure Enclave and is not copied to iCloud."

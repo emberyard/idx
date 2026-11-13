@@ -309,7 +309,7 @@ export const SCENES: Record<string, SceneDef> = {
   'pair-anywhere': { data: () => EMPTY, screen: () => <PairScreen /> },
   'link-words': { data: () => EMPTY, screen: () => <Screen testID="shot-words"><WordsScreen words={['amber', 'river', 'cedar', 'glass']} waiting /></Screen> },
   'app-lock': { data: () => EMPTY, screen: () => <Screen testID="shot-lock"><AppLockScreen onUnlock={() => undefined} /></Screen> },
-  'step-up': { data: () => EMPTY, screen: () => <Screen testID="shot-step"><StepUpConfirm shown={{ messageB64: 'Zml4dHVyZQ', actionText: 'Reset the branch and delete build folders', decision: 'allow', macId: 'mac', deviceId: 'phone', permissionId: 'ps' }} nowSec={1_700_000_000} send={() => undefined} onDone={() => undefined} /></Screen> },
+  'step-up': { data: () => EMPTY, screen: () => <Screen testID="shot-step"><StepUpConfirm live={false} shown={{ messageB64: 'Zml4dHVyZQ', actionText: 'git reset --hard origin/main\nrm -rf apps/mobile/ios/build\npnpm --dir apps/mobile exec pod install', decision: 'allow', macId: 'mac', deviceId: 'phone', permissionId: 'ps', expiresAt: 1_700_000_120, title: 'Reset the branch and delete build folders', project: 'IDX', cli: 'claude' }} nowSec={1_700_000_000} send={() => undefined} onDone={() => undefined} /></Screen> },
   'guest-approve': { data: () => EMPTY, screen: () => <Screen testID="shot-guest"><GuestApprove url="idx://guest?k=fixture" send={() => undefined} onDone={() => undefined} /></Screen> },
   'update-mac': { data: () => EMPTY, screen: () => <Screen testID="shot-update"><UpdateMacLine /></Screen> },
   update: { data: base, screen: () => <UpdateNeededScreen kind="appOld" hostVersion="0.1.40" minVersion={featureSince('pair.native')} origin="http://shot.local" onTryAgain={() => undefined} /> },

@@ -160,14 +160,14 @@ export function PairScreen() {
     <Screen testID="screen-pair">
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={[st.page, typing ? st.pageTyping : null]} keyboardShouldPersistTaps="handled">
-          {words ? <WordsScreen words={words} waiting={busy} /> : null}
-          <View style={[st.hero, typing ? st.heroTyping : null]}>
+          {words ? <WordsScreen words={words} waiting={busy} onCancel={() => { setWords(null); setBusy(false); }} /> : null}
+          {words ? null : <View style={[st.hero, typing ? st.heroTyping : null]}>
             <T style={[TYPE.title, s.center, { color: c['foreground-strong'] }]} accessibilityRole="header">{N.pairTitle}</T>
             <T style={[TYPE.body, s.center, { color: c['muted-foreground'] }]}>{N.pairWhy}</T>
-          </View>
+          </View>}
           {!scanning && !typing && !denied && !words ? (
             <Group testID="pair-use-anywhere">
-              <SwitchRow first label="Use anywhere" value={anywhere} onChange={(v) => { setAnywhere(v); void setUseAnywhere(v); }} testID="pair-use-anywhere-switch" />
+              <SwitchRow first label="Use anywhere" note="Reach this Mac when you are away from its Wi-Fi" value={anywhere} onChange={(v) => { setAnywhere(v); void setUseAnywhere(v); }} testID="pair-use-anywhere-switch" />
             </Group>
           ) : null}
 

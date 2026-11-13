@@ -202,5 +202,6 @@ function challenge(macId: string) {
     macId,
     deviceId: 'dev-1',
     permissionId: 'perm-1',
+    expiresAt: Math.floor(NOW / 1000) + 120,
   };
 }

@@ -1,26 +1,75 @@
-import { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { useEffect, useState, type ReactNode } from 'react';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import type { Connection } from '@idx/phone-core';
 import type { StepUpDecision } from '@idx/link';
-import { Button, Input, T } from '../kit';
+import { PHONE_COMPAT, featureSince } from '@idx/protocol/config-compat';
+import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
+import { CommandWell } from '../chat/Approval';
+import { Button, CliMark, Input, Press, RiskChip, T } from '../kit';
+import { Chevron } from '../kit/base';
 import { back, useApp } from '../store';
-import { SPACE, TYPE, useTheme } from '../theme';
+import { HAIRLINE, RADIUS, SPACE, TYPE, useTheme } from '../theme';
+import { s } from '../ui';
 import { fetchStepUp, macKnowsLink, sendGuestApproval, UPDATE_MAC, type StepUpIssued } from './ask';
 import { approvalEnclave } from './enclave';
 import { approveGuest } from './guest';
 import { confirmStepUp, type ShownChallenge } from './stepup';
 
-/** Four words from the handshake hash. The Mac shows the same four. */
-export function WordsScreen({ words, waiting }: { words: readonly [string, string, string, string]; waiting: boolean }) {
+const DECISION_WORD: Record<StepUpDecision, string> = {
+  allow: 'Allow once',
+  always: 'Always allow',
+  bypass: 'Turn on Bypass',
+};
+
+function clockLeft(seconds: number): string {
+  const s = Math.max(0, seconds);
+  const m = Math.floor(s / 60);
+  return `${m}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/** Title, one muted sentence, the content, then one primary and one quiet secondary. */
+function LinkBody({ testID, title, why, children, primary, secondary }: {
+  testID: string;
+  title: string;
+  why: string;
+  children?: ReactNode;
+  primary?: ReactNode;
+  secondary?: ReactNode;
+}) {
   const { c } = useTheme();
   return (
-    <View testID="link-words" style={{ gap: SPACE.md, padding: SPACE.lg }}>
-      <T style={[TYPE.title, { color: c['foreground-strong'] }]} accessibilityRole="header">Pair this iPhone</T>
-      <T style={[TYPE.body, { color: c['muted-foreground'] }]}>
-        {waiting ? 'Confirm these words on your Mac.' : 'These words match the sheet on your Mac.'}
-      </T>
-      <T style={[TYPE.headline, { color: c['foreground-strong'] }]} testID="link-word-list">{words.join(' ')}</T>
+    <View testID={testID} style={st.page}>
+      <View style={st.copy}>
+        <T style={[TYPE.title, { color: c['foreground-strong'] }]} accessibilityRole="header">{title}</T>
+        <T style={[TYPE.body, { color: c['muted-foreground'] }]}>{why}</T>
+      </View>
+      {children}
+      {primary || secondary ? (
+        <View style={st.actions}>
+          {secondary}
+          {primary}
+        </View>
+      ) : null}
     </View>
+  );
+}
+
+/** Four words from the handshake hash. The Mac shows the same four. */
+export function WordsScreen({ words, waiting, onCancel }: { words: readonly [string, string, string, string]; waiting: boolean; onCancel?: () => void }) {
+  const { c } = useTheme();
+  return (
+    <LinkBody
+      testID="link-words"
+      title="Pair this iPhone"
+      why={waiting ? 'Check these match the words on your Mac' : 'These words match the sheet on your Mac.'}
+      secondary={onCancel ? <Button variant="quiet" label="Cancel" onPress={onCancel} testID="link-words-cancel" /> : undefined}
+    >
+      <View style={st.words} testID="link-word-list">
+        {words.map((word, i) => (
+          <T key={`${i}-${word}`} style={[TYPE.title, st.word, { color: c['foreground-strong'] }]}>{word}</T>
+        ))}
+      </View>
+    </LinkBody>
   );
 }
 
@@ -38,11 +87,11 @@ export function AppLockScreen({ onUnlock }: { onUnlock: () => void }) {
     onUnlock();
   };
   return (
-    <View testID="app-lock" style={{ flex: 1, justifyContent: 'center', gap: SPACE.lg, padding: SPACE.xl }}>
-      <T style={[TYPE.title, { color: c['foreground-strong'], textAlign: 'center' }]} accessibilityRole="header">IDX is locked</T>
-      <T style={[TYPE.body, { color: c['muted-foreground'], textAlign: 'center' }]}>Use Face ID to open it.</T>
-      <Button label="Unlock" variant="primary" onPress={() => void unlock()} testID="app-lock-unlock" />
-      {note ? <T style={[TYPE.footnote, { color: c['muted-foreground'], textAlign: 'center' }]} testID="app-lock-note">{note}</T> : null}
+    <View style={st.fill}>
+      <LinkBody testID="app-lock" title="IDX is locked" why="Use Face ID to open it. Unlocking stays on this iPhone."
+        primary={<Button label="Unlock" variant="primary" onPress={() => void unlock()} testID="app-lock-unlock" style={st.grow} />}>
+        {note ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="app-lock-note">{note}</T> : null}
+      </LinkBody>
     </View>
   );
 }
@@ -62,21 +111,33 @@ export function GuestApprove({ url, send, onDone }: {
     onDone(result);
   };
   return (
-    <View testID="guest-approve" style={{ gap: SPACE.md, padding: SPACE.lg }}>
-      <T style={[TYPE.title, { color: c['foreground-strong'] }]} accessibilityRole="header">Approve a guest</T>
-      <T style={[TYPE.body, { color: c['muted-foreground'] }]}>This browser can look for 12 hours. It cannot allow anything.</T>
-      <Button label={busy ? 'Waiting' : 'Confirm with Face ID'} variant="primary" disabled={busy} onPress={() => void go()} testID="guest-confirm" />
-    </View>
+    <LinkBody
+      testID="guest-approve"
+      title="Approve a guest"
+      why="This browser can look for 12 hours. It cannot allow anything."
+      secondary={<Button variant="quiet" label="Cancel" onPress={() => onDone('cancelled')} testID="guest-cancel" />}
+      primary={<Button label={busy ? 'Waiting' : 'Confirm with Face ID'} variant="primary" disabled={busy} onPress={() => void go()} testID="guest-confirm" style={st.grow} />}
+    >
+      <View style={[st.well, { backgroundColor: c.well, borderColor: c['well-border'] }]}>
+        <T style={[TYPE.code, { color: c['well-foreground'] }]} selectable testID="guest-url">{url}</T>
+      </View>
+    </LinkBody>
   );
 }
 
 /** The Mac does not know Use anywhere. Words only: no spinner. */
 export function UpdateMacLine() {
   const { c } = useTheme();
+  const since = featureSince('link.relay');
   return (
-    <View testID="link-update" style={{ gap: SPACE.md, padding: SPACE.lg }}>
-      <T style={[TYPE.title, { color: c['foreground-strong'] }]} accessibilityRole="header">{UPDATE_MAC}</T>
-    </View>
+    <LinkBody
+      testID="link-update"
+      title={UPDATE_MAC}
+      why="This iPhone is asking for something this Mac does not know yet."
+      secondary={<Button variant="quiet" label="Back" onPress={() => back()} testID="link-update-back" />}
+    >
+      <T style={[TYPE.body, { color: c.foreground }]} testID="link-update-body">{PHONE_COMPAT.copy.macPairing.body(since)}</T>
+    </LinkBody>
   );
 }
 
@@ -107,6 +168,8 @@ export function StepUpRoute({ conn, sessionId, permissionId, decision }: {
   if (!macKnowsLink(compat) && compat) return <UpdateMacLine />;
   if (issued === 'update') return <UpdateMacLine />;
   if (!issued || !host?.relay) return <View testID="step-up-wait" />;
+  const session = useApp.getState().sessions[sessionId];
+  const project = useApp.getState().projects.find((p) => p.id === session?.projectId)?.name;
   const shown: ShownChallenge = {
     messageB64: issued.message,
     actionText: issued.actionText,
@@ -114,6 +177,10 @@ export function StepUpRoute({ conn, sessionId, permissionId, decision }: {
     macId: host.relay.macId,
     deviceId: host.deviceId,
     permissionId,
+    expiresAt: issued.expiresAt,
+    title: issued.actionText.split('\n')[0] || PHONE_WORDS.risk.serious,
+    ...(project ? { project } : {}),
+    ...(session?.kind ? { cli: session.kind } : {}),
   };
   return (
     <StepUpConfirm
@@ -166,21 +233,71 @@ export function GuestRoute({ conn, url }: { conn: Connection; url: string }) {
 }
 
 /** High-risk, Always allow, or Bypass. Cancelled Face ID sends nothing. */
-export function StepUpConfirm({ shown, nowSec, send, onDone }: {
+export function StepUpConfirm({ shown, nowSec, send, onDone, live = true }: {
   shown: ShownChallenge;
   nowSec: number;
   send: (body: { decision: ShownChallenge['decision']; stepUp: string; permissionId: string }) => void;
   onDone: (result: 'sent' | 'cancelled' | 'refused') => void;
+  /** Pictures pass false so the countdown stays on the second they set. */
+  live?: boolean;
 }) {
   const { c } = useTheme();
+  const [now, setNow] = useState(nowSec);
+  const [note, setNote] = useState('');
+  useEffect(() => { setNow(nowSec); }, [nowSec]);
+  useEffect(() => {
+    if (!live) return undefined;
+    const id = setInterval(() => setNow(Math.floor(Date.now() / 1000)), 1000);
+    return () => clearInterval(id);
+  }, [live]);
+  const left = shown.expiresAt - now;
+  const expired = left <= 0;
   const go = async () => {
-    const result = await confirmStepUp({ shown, enclave: approvalEnclave(), send, nowSec });
-    onDone(result);
+    if (expired) return;
+    const result = await confirmStepUp({ shown, enclave: approvalEnclave(), send, nowSec: now });
+    if (result === 'cancelled') setNote('Face ID was cancelled. Nothing was sent.');
+    else onDone(result);
   };
   return (
-    <View testID="step-up" style={{ gap: SPACE.md, padding: SPACE.lg }}>
-      <T style={[TYPE.headline, { color: c['foreground-strong'] }]}>{shown.actionText}</T>
-      <Button label="Confirm with Face ID" variant="primary" onPress={() => void go()} testID="step-up-confirm" />
+    <View testID="step-up" style={st.fill}>
+      <View style={[st.bar, { borderBottomColor: c.separator }]}>
+        <Press onPress={() => onDone('cancelled')} testID="step-up-back" label="Cancel" style={s.back}>
+          <Chevron color={c.foreground} dir="left" size={SPACE.lg + SPACE.xs} />
+        </Press>
+        <View style={st.barTitle}>
+          {shown.project ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} numberOfLines={1}>{shown.project}</T> : null}
+          {shown.cli ? <CliMark kind={shown.cli} /> : null}
+        </View>
+      </View>
+      <ScrollView contentContainerStyle={st.step} testID="step-up-scroll">
+        <RiskChip level="serious" text={PHONE_WORDS.risk.serious} />
+        <T style={[TYPE.headline, { color: c['foreground-strong'] }]} accessibilityRole="header">{shown.title || PHONE_WORDS.risk.serious}</T>
+        <T style={[TYPE.body, { color: c['muted-foreground'] }]}>You are confirming {DECISION_WORD[shown.decision]}.</T>
+        <CommandWell text={shown.actionText} full testID="step-up-command" />
+        {expired
+          ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="step-up-expired">This request expired on the Mac.</T>
+          : <T style={[TYPE.footnote, TYPE.num, { color: c['muted-foreground'] }]} testID="step-up-expiry">Expires in {clockLeft(left)}</T>}
+      </ScrollView>
+      <View style={st.dock}>
+        <Button variant="quiet" label={PHONE_WORDS.buttons.deny} onPress={() => onDone('cancelled')} testID="step-up-deny" />
+        <Button label="Confirm with Face ID" variant="primary" disabled={expired} onPress={() => void go()} testID="step-up-confirm" style={st.grow} />
+      </View>
+      {note ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="step-up-note">{note}</T> : null}
     </View>
   );
 }
+
+const st = StyleSheet.create({
+  fill: { flex: 1 },
+  grow: { flexGrow: 1 },
+  page: { flex: 1, padding: SPACE.lg, gap: SPACE.lg, justifyContent: 'flex-start' },
+  copy: { gap: SPACE.sm },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, marginTop: 'auto' },
+  dock: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, padding: SPACE.lg },
+  words: { flexDirection: 'row', justifyContent: 'space-between', gap: SPACE.sm },
+  word: { flex: 1, textAlign: 'center' },
+  well: { borderRadius: RADIUS.code, borderWidth: HAIRLINE, padding: SPACE.md },
+  bar: { flexDirection: 'row', alignItems: 'center', minHeight: SPACE.xxl, borderBottomWidth: HAIRLINE, gap: SPACE.sm },
+  barTitle: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
+  step: { padding: SPACE.lg, gap: SPACE.md },
+});

@@ -5,11 +5,17 @@ import type { ApprovalEnclave } from './enclave';
 
 export interface ShownChallenge {
   messageB64: string;
+  /** The exact text the signature covers. The screen shows this string and nothing shorter. */
   actionText: string;
   decision: StepUpDecision;
   macId: string;
   deviceId: string;
   permissionId: string;
+  /** Unix seconds. The primary stays off once this has passed. */
+  expiresAt: number;
+  title?: string;
+  project?: string;
+  cli?: string;
 }
 
 export type StepUpSend = (body: { decision: StepUpDecision; stepUp: string; permissionId: string }) => void;

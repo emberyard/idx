@@ -85,14 +85,19 @@ export function SearchField({ value, onChange, placeholder, testID, onCancel }: 
 }
 
 /** A settings switch row. The track and thumb use surface tokens; the on state uses the ink accent, never a second colour. */
-export function Switch({ label, hint, value, onChange, disabled, testID, first }: {
-  label: string; hint?: string; value: boolean; onChange: (next: boolean) => void; disabled?: boolean; testID: string; first?: boolean;
+export function Switch({ label, hint, note, value, onChange, disabled, testID, first }: {
+  label: string; hint?: string; /** One muted line under the label. `hint` stays for VoiceOver only. */ note?: string; value: boolean; onChange: (next: boolean) => void; disabled?: boolean; testID: string; first?: boolean;
 }) {
-  const { c } = useTheme();
+  const { c, name } = useTheme();
+  // iOS paints a white thumb. Dark accent is off-white, so the on track uses the ink that sits on that accent.
+  const onTrack = name === 'dark' ? c['on-accent'] : c.accent;
   return (
     <View testID={testID} style={[st.switchRow, { borderTopWidth: first ? 0 : HAIRLINE, borderTopColor: c.separator, opacity: disabled ? 0.38 : 1 }]}>
-      <T style={[TYPE.body, st.grow, { color: c['foreground-strong'] }]}>{label}</T>
-      <NativeSwitch style={st.noShrink} accessibilityLabel={label} accessibilityHint={hint} value={value} onValueChange={onChange} disabled={disabled} trackColor={{ false: c.muted, true: c.accent }} thumbColor={c.card} ios_backgroundColor={c.muted} />
+      <View style={st.grow}>
+        <T style={[TYPE.body, { color: c['foreground-strong'] }]}>{label}</T>
+        {note ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{note}</T> : null}
+      </View>
+      <NativeSwitch style={st.noShrink} accessibilityLabel={label} accessibilityHint={hint ?? note} value={value} onValueChange={onChange} disabled={disabled} trackColor={{ false: c.input, true: onTrack }} thumbColor={c.card} ios_backgroundColor={c.input} />
     </View>
   );
 }
