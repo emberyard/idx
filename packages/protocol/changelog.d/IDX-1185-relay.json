@@ -1,0 +1,6 @@
+{
+  "headline": "Settings can save the relay address for Use anywhere.",
+  "behind": [
+    "The address must be https or wss. An https address is stored as wss. The host log names the host only, never the full address."
+  ]
+}

@@ -42,13 +42,39 @@ describe('Use anywhere', () => {
     await waitFor(() => expect(client.calls.filter((c) => String(c.method).startsWith('link.') || c.method === 'settings.get')).toEqual([]));
   });
 
-  it('with the lab on but the switch off, does not call the link', async () => {
+  it('with the lab on but the switch off, reads the relay address and does not open the link', async () => {
     mount('on');
-    const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: 0, useAnywhere: false }) });
+    const client = createFakeHost({
+      'settings.get': () => ({ sandboxCleanupDays: 0, useAnywhere: false }),
+      'link.relay': () => ({ url: 'wss://relay.example' }),
+    });
     renderWithIdx(<UseAnywhere />, { client });
     expect(screen.getByRole('switch', { name: USE_ANYWHERE.switch })).not.toBeChecked();
-    await waitFor(() => expect(client.calls.some((c) => c.method === 'settings.get')).toBe(true));
-    expect(client.calls.filter((c) => String(c.method).startsWith('link.'))).toEqual([]);
+    await waitFor(() => expect(screen.getByTestId('use-anywhere-relay')).toHaveValue('wss://relay.example'));
+    expect(client.calls.filter((c) => c.method === 'link.status' || c.method === 'phone.status')).toEqual([]);
+  });
+
+  it('saves an https address through link.setRelay and shows a refusal', async () => {
+    mount('on');
+    const client = createFakeHost({
+      'settings.get': () => ({ sandboxCleanupDays: 0, useAnywhere: false }),
+      'link.relay': () => ({ url: '' }),
+      'link.setRelay': (p) => {
+        const url = (p as { url: string }).url.trim();
+        if (!url.startsWith('https://') && !url.startsWith('wss://')) throw new Error('The relay address must be an https or wss address.');
+        return { url: url.replace(/^https:/, 'wss:') };
+      },
+    });
+    const { user } = renderWithIdx(<UseAnywhere />, { client });
+    const field = await screen.findByTestId('use-anywhere-relay');
+    await user.type(field, 'https://relay.example/v1?token=secret');
+    await user.tab();
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'link.setRelay' && (c.params as { url: string }).url.includes('https://relay.example'))).toBe(true));
+    await waitFor(() => expect(field).toHaveValue('wss://relay.example/v1?token=secret'));
+    await user.clear(field);
+    await user.type(field, 'http://relay.example');
+    await user.tab();
+    expect(await screen.findByText('The relay address must be an https or wss address.')).toBeInTheDocument();
   });
 
   it('says the relay is not reachable, shows an expired code, and removes the last device', async () => {

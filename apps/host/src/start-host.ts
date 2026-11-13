@@ -947,6 +947,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   server.handle('phone.revoke', (p) => phone.revoke(p.deviceId));
   // IDX-1185: Use anywhere, Mac side only (none of these is in PHONE_REMOTE.methods, so no phone can call them).
   server.handle('link.status', () => phone.linkStatus());
+  server.handle('link.relay', () => phone.linkRelay());
+  server.handle('link.setRelay', (p) => phone.linkSetRelay(p.url));
   server.handle('link.pair.show', (p) => phone.linkPairShow(p.kind));
   server.handle('link.pair.confirm', async (p) => ({ deviceId: (await phone.linkPairConfirm(p.sheetId))?.id ?? null }));
   server.handle('link.pair.cancel', async () => { await phone.linkPairCancel(); return phone.linkStatus(); });

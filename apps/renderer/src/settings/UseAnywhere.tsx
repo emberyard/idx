@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { UNITS } from '#config';
+import { LINK_HOST } from '@idx/protocol';
 import type { PhoneDevice, PhoneRemoteStatus } from '@idx/protocol/schemas';
 import { formatAge } from '../lib/format';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
 import { useLab } from '../store/labs';
-import { Button, Dialog, DialogFooter, Notice, Switch, Table, Td, Th, Tr, toast } from '../ui';
+import { Button, Dialog, DialogFooter, Input, Notice, Switch, Table, Td, Th, Tr, toast } from '../ui';
 import type { LinkStatusView } from '../host/rpc';
 import { PairingQr } from './PhoneSettings';
 import { Section, SettingRow } from './row';
@@ -18,6 +19,7 @@ export const USE_ANYWHERE_LAB = 'phone.use-anywhere';
 export const USE_ANYWHERE = {
   title: 'Use anywhere',
   switch: 'Use anywhere',
+  relay: 'Relay address',
   labsOff: 'Turn on Use anywhere in Labs. It stays off until you do.',
   /** The one help line for this section. */
   relayBlind: 'The relay forwards sealed messages. It cannot read them.',
@@ -76,6 +78,10 @@ export interface UseAnywhereViewProps {
   busy?: boolean;
   /** Plain status. Shown only while Use anywhere is on. */
   relayLine?: string;
+  /** Stored relay address. Shown once the lab is on, including while the switch is off. */
+  relayUrl?: string;
+  relayError?: string | null;
+  onRelay?: (url: string) => void;
   offer?: UseAnywhereOffer | null;
   devices?: UseAnywhereDevice[];
   onToggle?: (on: boolean) => void;
@@ -87,16 +93,31 @@ export interface UseAnywhereViewProps {
 }
 
 /** Every visible state of Use anywhere. The kit sheet renders this; the page fills it from the host. */
-export function UseAnywhereView({ labOn, enabled, busy = false, relayLine, offer, devices = [], onToggle, onAdd, onPair, onCancelCode, onRemove, onSignOut }: UseAnywhereViewProps) {
+function RelayField({ value, error, busy, onCommit }: { value: string; error?: string | null | undefined; busy: boolean; onCommit?: ((url: string) => void) | undefined }) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => { setDraft(value); }, [value]);
+  const commit = () => { if (draft.trim() !== value) onCommit?.(draft); };
+  return (
+    <SettingRow label={USE_ANYWHERE.relay} error={error}>
+      <Input size="sm" aria-label={USE_ANYWHERE.relay} aria-invalid={error ? true : undefined} spellCheck={false} autoComplete="off" disabled={busy}
+        maxLength={LINK_HOST.maxRelayUrlChars} value={draft} data-testid="use-anywhere-relay"
+        onChange={(e) => setDraft(e.target.value)} onBlur={commit}
+        onKeyDown={(e) => { if (e.key === 'Enter') { e.currentTarget.blur(); } }} />
+    </SettingRow>
+  );
+}
+
+export function UseAnywhereView({ labOn, enabled, busy = false, relayLine, relayUrl = '', relayError, offer, devices = [], onToggle, onAdd, onPair, onCancelCode, onRemove, onSignOut, onRelay }: UseAnywhereViewProps) {
   const [removing, setRemoving] = useState<UseAnywhereDevice | null>(null);
   const [signOut, setSignOut] = useState(false);
   const on = labOn && enabled;
   return (
     <div className="flex flex-col gap-6" data-testid="use-anywhere" data-on={on ? 'yes' : 'no'}>
       <Section name={USE_ANYWHERE.title} title={USE_ANYWHERE.title}>
-        <SettingRow label={USE_ANYWHERE.switch} help={USE_ANYWHERE.relayBlind}>
+        <SettingRow k="useAnywhere">
           <Switch aria-label={USE_ANYWHERE.switch} checked={on} disabled={busy || !labOn} onChange={(e) => onToggle?.(e.target.checked)} />
         </SettingRow>
+        {labOn ? <RelayField value={relayUrl} error={relayError} busy={busy} onCommit={onRelay} /> : null}
         {!labOn ? <p className="type-ui text-muted-foreground" data-testid="use-anywhere-labs">{USE_ANYWHERE.labsOff}</p> : null}
         {on && relayLine ? <p role="status" data-testid="use-anywhere-status" className="type-ui text-foreground">{relayLine}</p> : null}
         {on ? (
@@ -196,12 +217,21 @@ export function UseAnywhere() {
   const labOn = lab.state === 'on';
   const settings = useAsync(() => (labOn ? client.call('settings.get', {}) : Promise.resolve(null)), [labOn, client]);
   const [enabled, setEnabled] = useState(false);
+  const [relayUrl, setRelayUrl] = useState('');
+  const [relayError, setRelayError] = useState<string | null>(null);
   const [link, setLink] = useState<LinkStatusView | null>(null);
   const [phones, setPhones] = useState<PhoneRemoteStatus | null>(null);
   const [offer, setOffer] = useState<{ matrix: boolean[][]; expiresAt: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { setEnabled(settings.data?.useAnywhere === true); }, [settings.data]);
+
+  useEffect(() => {
+    if (!labOn) return undefined;
+    let stop = false;
+    void client.call('link.relay', {}).then((r) => { if (!stop) setRelayUrl(r.url); }, () => { if (!stop) setRelayUrl(''); });
+    return () => { stop = true; };
+  }, [labOn, client]);
 
   useEffect(() => {
     if (!enabled) {
@@ -235,6 +265,18 @@ export function UseAnywhere() {
     setBusy(false);
   };
 
+  const saveRelay = async (url: string) => {
+    setBusy(true);
+    try {
+      const saved = await client.call('link.setRelay', { url });
+      setRelayUrl(saved.url);
+      setRelayError(null);
+    } catch (e) {
+      setRelayError(errorMessage(e));
+    }
+    setBusy(false);
+  };
+
   const add = async () => {
     setBusy(true);
     try {
@@ -264,6 +306,9 @@ export function UseAnywhere() {
       labOn
       enabled={enabled}
       busy={busy}
+      relayUrl={relayUrl}
+      relayError={relayError}
+      onRelay={(url) => void saveRelay(url)}
       {...(enabled ? { relayLine: relayLine(link) } : {})}
       offer={enabled ? viewOffer : null}
       devices={enabled ? deviceRows((phones ?? emptyPhone()).devices, now) : []}

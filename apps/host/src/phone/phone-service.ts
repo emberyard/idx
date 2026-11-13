@@ -14,7 +14,7 @@ import { type GuardAccount, type GuardContext, guardCall } from './guard.js';
 import { PairingCodes } from './pairing.js';
 import { PhonePush, type PhonePushDeps, alertState } from './phone-push.js';
 import { PhoneStore } from './phone-store.js';
-import { HostLink, storedRelayUrl, useAnywhereEnabled, type LinkStatus } from './link.js';
+import { HostLink, storedRelayUrl, useAnywhereEnabled, writeRelayAddress, type LinkStatus } from './link.js';
 import { sealedIdentity, type SealedSecrets } from './link-keys.js';
 import { PairingLocked } from './link-pairing.js';
 import type { DeviceKind, StoredDevice } from './phone-store.js';
@@ -189,6 +189,27 @@ export class PhoneService {
     });
     this.hostLink = link;
     void link.start();
+  }
+
+  /** The stored relay address, or empty when none is stored. */
+  linkRelay(): { url: string } {
+    return { url: storedRelayUrl(this.deps.db) ?? '' };
+  }
+
+  /**
+   * Store the relay address (https or wss only; https is kept as wss) or clear it. The log line names the host only.
+   * Then the dial is opened or closed to match the new address.
+   */
+  linkSetRelay(raw: string): { url: string } {
+    let written: { url: string; log: string };
+    try { written = writeRelayAddress(this.deps.db, raw); }
+    catch (err) {
+      this.deps.log('Use anywhere relay address refused');
+      throw new RpcError(RpcErrorCode.InvalidParams, err instanceof Error ? err.message : LINK_HOST.copy.relayAddress);
+    }
+    this.deps.log(written.log);
+    this.refreshLink();
+    return { url: written.url };
   }
 
   /** IDX-1185: Settings ▸ Phone ▸ Use anywhere. `off` when the setting is off or the link has not started. */

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { LINK_HOST, canonicalRelayAddress } from '../link-host.js';
 import { DRAFT_EDIT, OBSERVABILITY, PERMISSION_ANSWER, PROMPT_HISTORY, SEARCH, SHELL_MODE, TERMINAL, USAGE_LEDGER, USAGE_SAMPLES } from '../config.js';
 import { ActivityExportParams, ActivityQuery, ActivityResult, DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageCostBar, UsageDailyRow, UsageEaters, UsageStatus } from '../observability.js';
 import { DB_SAFETY } from '../config-db-safety.js';
@@ -623,6 +624,15 @@ export const methods = {
   'link.pair.cancel': { params: Empty, result: LinkStatus },
   'link.signOutEverywhere': { params: Empty, result: z.object({ removed: z.array(z.string()) }) },
   'link.unlockAnswers': { params: z.object({ deviceId: Id }), result: LinkStatus },
+  /**
+   * The relay address this Mac dials. Empty means none is stored. `link.setRelay` stores `https` or `wss` only
+   * (an `https` address is kept as `wss`); an empty string clears it. The result is the stored address.
+   */
+  'link.relay': { params: Empty, result: z.object({ url: z.string().max(LINK_HOST.maxRelayUrlChars) }) },
+  'link.setRelay': {
+    params: z.object({ url: z.string().max(LINK_HOST.maxRelayUrlChars) }).refine((p) => canonicalRelayAddress(p.url) !== null),
+    result: z.object({ url: z.string().max(LINK_HOST.maxRelayUrlChars) }),
+  },
   /** Folders a phone may add as a project (subfolders of the folders that hold projects; never the whole disk). */
   'phone.folders': { params: Empty, result: z.array(PhoneFolder) },
   /**

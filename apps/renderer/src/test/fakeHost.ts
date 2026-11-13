@@ -18,7 +18,7 @@ const DEFAULTS: Partial<Record<keyof RpcMap, unknown>> = {
   'session.models': [], 'session.diff': [], 'files.tree': [], 'files.scan': { entries: [], truncated: false }, 'attention.list': [], 'snooze.list': [], 'annotate.list': [], 'jira.chat': null, 'pr.status': null, 'jira.status': { enabled: false, configured: false, site: null, email: null, tokenHint: null },
   'window.list': [], 'view.list': [], 'profile.list': [], 'host.version': { version: '0.0.0-test' },
   'limitResume.list': [],
-  'settings.get': { sandboxCleanupDays: 0 }, 'session.search': [], 'search.status': { enabled: true, state: 'ready', indexed: 0, total: 0 }, 'prompt.history': [], 'secrets.status': { state: 'keychain', sealed: false, keyRequested: false },
+  'settings.get': { sandboxCleanupDays: 0 }, 'link.relay': { url: '' }, 'link.setRelay': { url: '' }, 'session.search': [], 'search.status': { enabled: true, state: 'ready', indexed: 0, total: 0 }, 'prompt.history': [], 'secrets.status': { state: 'keychain', sealed: false, keyRequested: false },
   'claude.defaults': { permissionMode: null, remoteControlAtStartup: false, showThinkingSummaries: true },
   'shellEnv.status': null, 'session.terminalChats': [], 'session.phoneState': { status: 'off' }, 'session.cancelQueued': { cancelled: true }, 'session.promoteQueued': { state: 'now', messageId: 'promoted' }, 'session.reorderQueued': { order: [], read: [] }, 'session.takeReturned': [], 'session.transcript': { available: false, messages: [] },
   'account.models': { models: [], source: 'none' }, 'account.usage': [], 'account.details': [],

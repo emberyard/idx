@@ -11,7 +11,7 @@ import {
   type KeyPair,
   type Transport,
 } from '@idx/link';
-import { LINK_HOST } from '@idx/protocol';
+import { LINK_HOST, canonicalRelayAddress, relayAddressLogLine } from '@idx/protocol';
 import type { Db } from '../db/database.js';
 import { b64urlDecode, b64urlEncode } from './b64url.js';
 import type { PhoneCaller } from './guard.js';
@@ -114,6 +114,18 @@ export function useAnywhereEnabled(db: Db): boolean {
   const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(LINK_HOST.settingKey) as { value: string } | undefined;
   if (!row) return false;
   try { return JSON.parse(row.value) === true; } catch { return false; }
+}
+
+/**
+ * Store the relay address in the settings table (`relayUrl`), or remove the row when `raw` is empty.
+ * Refuses anything other than https or wss. Does not log the address.
+ */
+export function writeRelayAddress(db: Db, raw: string): { url: string; log: string } {
+  const url = canonicalRelayAddress(raw);
+  if (url === null) throw new Error(LINK_HOST.copy.relayAddress);
+  if (url === '') db.prepare('DELETE FROM settings WHERE key = ?').run(LINK_HOST.relayUrlKey);
+  else db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(LINK_HOST.relayUrlKey, JSON.stringify(url));
+  return { url, log: relayAddressLogLine(url) };
 }
 
 export function storedRelayUrl(db: Db): string | undefined {

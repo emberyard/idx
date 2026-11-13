@@ -74,7 +74,7 @@ const VARIANTS: Array<[string, string, Record<string, unknown>, string]> = [
 
 /** Mac-only: never reachable from any phone, on any channel. */
 const MAC_ONLY = ['git.commit', 'git.push', 'session.revert', 'pr.create', 'pr.merge', 'review.accept', 'safety.set', 'labs.set', 'settings.set',
-  'phone.revoke', 'phone.configure', 'phone.startPairing', 'link.status', 'link.pair.show', 'link.pair.confirm', 'link.signOutEverywhere', 'link.unlockAnswers', 'secrets.provide'];
+  'phone.revoke', 'phone.configure', 'phone.startPairing', 'link.status', 'link.pair.show', 'link.pair.confirm', 'link.signOutEverywhere', 'link.unlockAnswers', 'link.relay', 'link.setRelay', 'secrets.provide'];
 
 const KINDS = ['native', 'browser', 'guest'] as const;
 const params: Record<string, unknown> = { 'session.create': { kind: 'claude', projectId: 'p' }, 'session.answerPermission': { id: 's', permissionId: 'low', decision: 'allow' }, 'session.setMode': { id: 's', mode: 'plan' }, 'project.create': { path: '/x' } };

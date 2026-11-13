@@ -9,6 +9,8 @@ export const LINK_HOST = {
   labId: 'phone.use-anywhere',
   /** Stored host setting: the relay's base address (`wss://…`). Absent = no dial. */
   relayUrlKey: 'relayUrl',
+  /** What `link.setRelay` will store. An `https` address is kept as `wss` with the same rest. */
+  maxRelayUrlChars: 2048,
   /** Pairing across QRs (§5.11): QRs shown and failed handshakes in this window, then a lockout. */
   pairWindowMs: 10 * 60 * 1000,
   qrPerWindow: 10,
@@ -123,6 +125,7 @@ export const LINK_HOST = {
     relayTimeout: 'The relay did not answer in time.',
     clockSkew: "This Mac's clock is more than a minute off, so the relay refuses its changes. Set the date and time automatically.",
     notConnected: 'Not connected to the relay yet.',
+    relayAddress: 'The relay address must be an https or wss address.',
     relayRefused: 'The relay refused this Mac.',
     pairLocked: 'Too many pairing tries. Wait 15 minutes.',
     stepUpUnknown: 'That request is no longer waiting.',
@@ -132,3 +135,27 @@ export const LINK_HOST = {
     kind: { native: 'iPhone app', browser: 'browser', guest: 'guest (view only, 12 h)' } as const,
   },
 } as const;
+
+/**
+ * An address Settings may store for the relay. Empty clears it. `https` and `wss` only, no user or password,
+ * at most `maxRelayUrlChars`. Anything else is refused. The stored form of `https` is `wss` (same rest).
+ */
+export function canonicalRelayAddress(raw: string): string | null {
+  const url = raw.trim();
+  if (url.length > LINK_HOST.maxRelayUrlChars) return null;
+  if (url === '') return '';
+  let parsed: URL;
+  try { parsed = new URL(url); } catch { return null; }
+  if (parsed.username !== '' || parsed.password !== '') return null;
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'wss:') return null;
+  if (parsed.hostname.length === 0) return null;
+  return parsed.protocol === 'https:' ? `wss:${url.slice('https:'.length)}` : url;
+}
+
+/** A log line for a saved or cleared relay address. The address itself is never in it. */
+export function relayAddressLogLine(stored: string): string {
+  if (stored === '') return 'Use anywhere relay address cleared';
+  let host = 'unknown host';
+  try { host = new URL(stored).hostname || host; } catch { /* keep the placeholder */ }
+  return `Use anywhere relay address saved (${host})`;
+}

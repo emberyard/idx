@@ -252,6 +252,10 @@ export interface RpcMap {
   'link.pair.confirm': { params: { sheetId: string }; result: { deviceId: string | null } };
   'link.pair.cancel': { params: Empty; result: LinkStatusView };
   'link.signOutEverywhere': { params: Empty; result: { removed: string[] } };
+  /** Stored relay address. Empty means none. */
+  'link.relay': { params: Empty; result: { url: string } };
+  /** https or wss only. Empty clears it. The result is what was stored (https is kept as wss). */
+  'link.setRelay': { params: { url: string }; result: { url: string } };
   /** ticket 624 S2: one phone's alerts (on/off, each kind, Reset) and a test alert. */
   'phone.alerts.set': { params: { deviceId: string; enabled?: boolean; kinds?: Partial<PhoneAlertKinds>; reset?: true }; result: PhoneAlerts };
   'phone.alerts.test': { params: { deviceId: string }; result: { sent: boolean; status: number } };
