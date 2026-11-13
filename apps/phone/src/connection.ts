@@ -21,8 +21,10 @@ export class Connection {
   private attempt = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private stopped = false;
-  /** Sockets replaced by `resume()`: their late close must not schedule another reconnect. */
+  /** Sockets replaced by `resume()` or a newer `connect()`: their late close must not schedule another reconnect. */
   private readonly abandoned = new WeakSet<RpcClient>();
+  /** Unsubscribe for each handler on the live socket. A handler added before the socket existed can still be removed. */
+  private readonly liveOff = new Map<string, Map<AnyHandler, () => void>>();
   state: ConnState = 'connecting';
 
   constructor(private readonly url: string, private readonly probePaired: () => Promise<boolean>, private readonly socket: (url: string) => WebSocket = (u) => new WebSocket(u)) {}
@@ -45,11 +47,22 @@ export class Connection {
 
   private connect(): void {
     if (this.stopped) return;
+    const previous = this.client;
+    if (previous) {
+      this.abandoned.add(previous);
+      this.client = null;
+      previous.close();
+    }
     if (this.state !== 'online') this.set('connecting');
     const client = createRpcClient(this.socket(this.url));
     this.client = client;
     const attach = client.on.bind(client) as unknown as (event: string, handler: AnyHandler) => () => void;
-    for (const [event, set] of this.handlers) for (const h of set) attach(event, h);
+    this.liveOff.clear();
+    for (const [event, set] of this.handlers) {
+      const offs = new Map<AnyHandler, () => void>();
+      this.liveOff.set(event, offs);
+      for (const h of set) offs.set(h, attach(event, h));
+    }
     let opened = false;
     client.ready.then(() => {
       opened = true;
@@ -114,9 +127,19 @@ export class Connection {
   on<E extends EventName>(event: E, handler: (payload: EventPayload<E>) => void): () => void {
     const set = this.handlers.get(event) ?? new Set<AnyHandler>();
     this.handlers.set(event, set);
-    set.add(handler as AnyHandler);
-    const off = this.client?.on(event, handler);
-    return () => { set.delete(handler as AnyHandler); off?.(); };
+    const fn = handler as AnyHandler;
+    set.add(fn);
+    if (this.client) {
+      let offs = this.liveOff.get(event);
+      if (!offs) { offs = new Map(); this.liveOff.set(event, offs); }
+      offs.set(fn, this.client.on(event, handler));
+    }
+    return () => {
+      set.delete(fn);
+      const offs = this.liveOff.get(event);
+      offs?.get(fn)?.();
+      offs?.delete(fn);
+    };
   }
 
   onState(l: (s: ConnState) => void): () => void {
