@@ -1,6 +1,11 @@
 import { describe, expect, it } from '@jest/globals';
 import { apnsRegisterParams, rememberPushKey, shouldSendApnsRegister } from '../src/apns/register';
 
+declare const require: (id: string) => { readFileSync(p: string, enc: 'utf8'): string; join(...p: string[]): string };
+declare const __dirname: string;
+const fs = require('node:fs');
+const path = require('node:path');
+
 const TOKEN = 'ab'.repeat(32);
 const key = new Uint8Array(32);
 key[0] = 7;
@@ -19,9 +24,17 @@ describe('APNs register on the encrypted session', () => {
     const writes: Array<{ name: string; value: string; group: string }> = [];
     await rememberPushKey(key, async (name, value, options) => {
       writes.push({ name, value, group: options.accessGroup });
-      expect(options.keychainAccessible).toBe('AFTER_FIRST_UNLOCK');
+      expect(options.keychainAccessible).toBe('AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY');
       expect(options.keychainService).toBe('idx.apns');
     });
     expect(writes).toEqual([{ name: 'idx.apns.pushKey', value: params.key, group: 'dev.emberyard.idx.phone.push' }]);
+  });
+
+  it('the notification service extension query uses the same ThisDeviceOnly class', () => {
+    const swift = fs.readFileSync(path.join(__dirname, '../targets/IdxNotificationService/XChaCha.swift'), 'utf8');
+    const query = swift.slice(swift.indexOf('static func load()'), swift.indexOf('enum ApnsPlain'));
+    expect(query).toContain('kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly');
+    expect(query).not.toContain('kSecAttrAccessibleAfterFirstUnlock,');
+    expect(query).not.toContain('kSecAttrAccessibleWhenUnlocked');
   });
 });

@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import Security
 
 /// XChaCha20-Poly1305 (draft-irtf-cfrg-xchacha). CryptoKit's ChaChaPoly takes a 12-byte nonce.
 /// The 24-byte nonce is split: HChaCha20(key, nonce[0..16]) is the subkey, and the ChaCha nonce is
@@ -76,6 +77,7 @@ enum PushKeychain {
       kSecAttrAccount as String: name,
       kSecAttrGeneric as String: name,
       kSecAttrAccessGroup as String: group,
+      kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
       kSecReturnData as String: true,
     ]
     var out: CFTypeRef?
@@ -91,13 +93,20 @@ enum ApnsPlain {
   static let genericTitle = "IDX"
   static let genericBody = "A chat needs you"
 
+  /// Default: project and risk. The command is shown only when the sealed payload says so, and then at most 200 characters
+  /// (`PHONE_REMOTE.push.apns.previewChars`).
   static func text(from opened: Data) -> (title: String, body: String)? {
     guard let o = try? JSONSerialization.jsonObject(with: opened) as? [String: Any],
-          let project = o["project"] as? String,
-          let chat = o["chat"] as? String else { return nil }
+          let project = o["project"] as? String else { return nil }
+    if (o["showCommand"] as? Bool) != true {
+      return (project, o["risk"] as? String ?? "")
+    }
+    guard let chat = o["chat"] as? String else { return nil }
     let preview = o["commandPreview"] as? String ?? ""
-    if preview.isEmpty { return (project, chat) }
-    return (project, chat + ": " + preview)
+    let cap = 200
+    let cut = preview.count > cap ? String(preview.prefix(cap)) : preview
+    if cut.isEmpty { return (project, chat) }
+    return (project, chat + ": " + cut)
   }
 }
 

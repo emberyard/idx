@@ -4,6 +4,7 @@ import type { Attention, AttentionKind, PhoneAlertKind, PhoneAlertKinds, PhoneAl
 import type { Log } from '../context.js';
 import type { PhoneStore, StoredAlerts, StoredDevice } from './phone-store.js';
 import { ApnsChannel, type ApnsDeps, type ApnsSecret } from './apns.js';
+import { rememberApnsPush } from './lock-screen-deny.js';
 import { FcmChannel } from './fcm.js';
 import { type ChannelAlert, type PushChannel, WebPushChannel } from './push-channels.js';
 import { type PushTransport, accepted, generateVapidKeys, vapidKeysValid } from './web-push.js';
@@ -41,6 +42,8 @@ export interface PhonePushDeps {
   apns?: ApnsDeps | undefined;
   /** Command text for the encrypted APNs blob only. Never copied into the Web Push body. */
   approvalPreview?: ((sessionId: string) => { project: string; chat: string; preview: string; permissionId: string; risk: string } | null) | undefined;
+  /** Settings row `apns:lockScreenCommand`. Absent hides the command (project and risk only). */
+  showCommand?: (() => boolean) | undefined;
 }
 
 /** The alert kind an attention item means (a permission and a question both wait for an answer). */
@@ -336,9 +339,12 @@ export class PhonePush {
         let status = 0;
         try {
           const preview = payload.sessionId ? this.deps.approvalPreview?.(payload.sessionId) : undefined;
+          const ts = this.deps.now();
           const apns: ApnsSecret | undefined = c.id === 'apns' && preview ? {
-            project: preview.project, chat: preview.chat, commandPreview: preview.preview, permissionId: preview.permissionId, risk: preview.risk, ts: this.deps.now(), sessionId: payload.sessionId,
+            project: preview.project, chat: preview.chat, commandPreview: preview.preview, permissionId: preview.permissionId, risk: preview.risk, ts, sessionId: payload.sessionId,
+            ...(this.deps.showCommand?.() ? { showCommand: true as const } : {}),
           } : undefined;
+          if (apns) rememberApnsPush(apns.permissionId, ts);
           const res = await c.send(target, payload, { urgency: P.urgency[kind] ?? 'normal', ...(apns ? { apns } : {}) });
           status = res.status;
           const ok = accepted(status);

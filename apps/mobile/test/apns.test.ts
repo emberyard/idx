@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
-import { IDX_APPROVAL_ACTIONS, IDX_APPROVAL_CATEGORY, categoryHasAllow } from '../src/apns/categories';
-import { lockScreenDeny, nseText, reviewOpensCard, NOT_SENT } from '../src/apns/actions';
+import { IDX_APPROVAL_ACTIONS, IDX_APPROVAL_CATEGORY, categoryHasAllow, expoApprovalActions, registerApprovalCategory } from '../src/apns/categories';
+import { CLOSED_NOTICE, NOT_SENT, STALE_NOTICE, lockScreenDeny, nseText, onLockScreenResponse, reviewOpensCard } from '../src/apns/actions';
 
 describe('lock-screen notifications', () => {
   const opened = {
@@ -42,7 +42,96 @@ describe('lock-screen notifications', () => {
     expect(off.sent).toBe(false);
   });
 
-  it('a decrypted payload names the project and the command only after the extension opens it', () => {
-    expect(nseText(opened)).toEqual({ title: 'Yard', body: 'Deploy: pnpm test' });
+  it('a decrypted payload names the project and the command only when the lock screen is allowed to show the command', () => {
+    expect(nseText({ ...opened, showCommand: true })).toEqual({ title: 'Yard', body: 'Deploy: pnpm test' });
+    const long = 'x'.repeat(250);
+    expect(nseText({ ...opened, showCommand: true, commandPreview: long }).body.endsWith('x'.repeat(200))).toBe(true);
+    expect(nseText({ ...opened, showCommand: true, commandPreview: long }).body.length).toBe('Deploy: '.length + 200);
+  });
+
+  it('hides the command on the lock screen unless the setting says to show it', () => {
+    expect(nseText(opened)).toEqual({ title: 'Yard', body: 'high' });
+    expect(JSON.stringify(nseText(opened))).not.toContain('pnpm test');
+    expect(JSON.stringify(nseText(opened))).not.toContain('Deploy');
+  });
+
+  it('registers IDX_APPROVAL with Deny and Review, and no Allow, through the Expo notifications API', async () => {
+    const seen: Array<{ id: string; actions: { identifier: string; buttonTitle: string; options: { isDestructive: boolean; isAuthenticationRequired: boolean; opensAppToForeground: boolean } }[] }> = [];
+    await registerApprovalCategory({
+      async setNotificationCategoryAsync(identifier, actions) {
+        seen.push({ id: identifier, actions });
+        return { identifier, actions };
+      },
+    });
+    expect(seen).toEqual([{ id: 'IDX_APPROVAL', actions: expoApprovalActions() }]);
+    expect(seen[0]?.actions.map((a) => a.identifier)).toEqual(['deny', 'review']);
+    expect(seen[0]?.actions.some((a) => a.identifier === 'allow' || a.buttonTitle === 'Allow')).toBe(false);
+    expect(categoryHasAllow(seen[0]?.actions ?? [])).toBe(false);
+    const deny = seen[0]?.actions.find((a) => a.identifier === 'deny');
+    expect(deny?.options).toEqual({ isDestructive: true, isAuthenticationRequired: true, opensAppToForeground: false });
+    const review = seen[0]?.actions.find((a) => a.identifier === 'review');
+    expect(review?.options).toEqual({ isDestructive: false, isAuthenticationRequired: false, opensAppToForeground: true });
+  });
+
+  it('sends a lock-screen Deny through the answer path, and shows a local notice when the host refuses a stale or closed one', async () => {
+    const answers: unknown[] = [];
+    const notices: string[] = [];
+    const response = {
+      actionIdentifier: 'deny',
+      notification: { request: { content: { categoryIdentifier: 'IDX_APPROVAL', data: { route: { sessionId: 'chat-9', permissionId: 'perm-1' } } } } },
+    };
+    const stale = await onLockScreenResponse({
+      response,
+      answer: async (req) => { answers.push(req); return 'expired'; },
+      notify: async (body) => { notices.push(body); },
+      openCard: () => { throw new Error('Review was not pressed'); },
+    });
+    expect(stale).toEqual({ sent: false, notice: STALE_NOTICE });
+    expect(notices).toEqual([STALE_NOTICE]);
+    expect(answers).toEqual([{ id: 'chat-9', permissionId: 'perm-1', decision: 'deny', lockScreen: true }]);
+    const closed = await onLockScreenResponse({
+      response,
+      answer: async () => 'closed',
+      notify: async (body) => { notices.push(body); },
+      openCard: () => undefined,
+    });
+    expect(closed.sent).toBe(false);
+    expect(closed.notice).toBe(CLOSED_NOTICE);
+    const sent = await onLockScreenResponse({
+      response,
+      answer: async () => 'sent',
+      notify: async () => { throw new Error('a sent deny has no notice'); },
+      openCard: () => undefined,
+    });
+    expect(sent).toEqual({ sent: true });
+    let allowCalls = 0;
+    const forged = await onLockScreenResponse({
+      response: { ...response, actionIdentifier: 'allow' },
+      answer: async () => { allowCalls += 1; return 'sent'; },
+      notify: async () => undefined,
+      openCard: () => undefined,
+    });
+    expect(forged.sent).toBe(false);
+    expect(allowCalls).toBe(0);
+    expect(JSON.stringify(IDX_APPROVAL_ACTIONS)).not.toContain('allow');
+    expect(JSON.stringify(expoApprovalActions())).not.toContain('"allow"');
+  });
+
+  it('Review from the lock screen opens the card and does not answer', async () => {
+    let answered = 0;
+    const openedCard: unknown[] = [];
+    const result = await onLockScreenResponse({
+      response: {
+        actionIdentifier: 'review',
+        notification: { request: { content: { categoryIdentifier: 'IDX_APPROVAL', data: { route: { sessionId: 'chat-9', permissionId: 'perm-1' } } } } },
+      },
+      answer: async () => { answered += 1; return 'sent'; },
+      notify: async () => undefined,
+      openCard: (card) => { openedCard.push(card); },
+    });
+    expect(result).toEqual({ sent: false });
+    expect(answered).toBe(0);
+    expect(openedCard).toEqual([{ screen: 'card', sessionId: 'chat-9', permissionId: 'perm-1' }]);
+    expect(NOT_SENT.length).toBeGreaterThan(0);
   });
 });

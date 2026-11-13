@@ -4,6 +4,7 @@ import { RpcError } from '@idx/protocol/rpc';
 import { openDatabase } from '../src/db/database.js';
 import { b64urlEncode } from '../src/phone/b64url.js';
 import { apnsPushRefKey } from '../src/phone/apns-refs.js';
+import { APNS_LOCK_SCREEN_COMMAND_KEY, lockScreenShowsCommand } from '../src/phone/lock-screen-deny.js';
 import { PhoneService } from '../src/phone/phone-service.js';
 import type { SealedSecrets } from '../src/phone/link-keys.js';
 
@@ -71,6 +72,14 @@ describe('APNs push ref', () => {
     expect(saved.p8).toBe(PEM);
     expect(logs.join('\n').includes(PEM)).toBe(false);
     expect(logs.join('\n').includes('KEYID12345')).toBe(false);
+
+    expect(phone.setLockScreenCommand(false)).toEqual({ ok: true });
+    expect(db.prepare('SELECT value FROM settings WHERE key = ?').get(APNS_LOCK_SCREEN_COMMAND_KEY)).toBeUndefined();
+    expect(lockScreenShowsCommand(null)).toBe(false);
+    expect(phone.setLockScreenCommand(true)).toEqual({ ok: true });
+    const shown = JSON.parse((db.prepare('SELECT value FROM settings WHERE key = ?').get(APNS_LOCK_SCREEN_COMMAND_KEY) as { value: string }).value);
+    expect(shown).toBe('show');
+    expect(lockScreenShowsCommand(shown)).toBe(true);
 
     db.prepare('UPDATE settings SET value = ? WHERE key = ?').run(JSON.stringify(false), 'useAnywhere');
     await expect(phone.setApnsAuth({ p8: PEM, keyId: 'KEYID12345', teamId: 'TEAMID1234' })).rejects.toBeInstanceOf(RpcError);

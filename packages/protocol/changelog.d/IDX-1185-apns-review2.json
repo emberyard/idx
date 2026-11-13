@@ -1,0 +1,8 @@
+{
+  "headline": "A lock-screen Deny is checked on the Mac before it is sent, and the push key stays on this iPhone.",
+  "behind": [
+    "The push key is stored so it can be read after the first unlock, and only on this iPhone. The notification service extension asks for that same class.",
+    "Deny and Review are registered with iOS. There is no Allow on the lock screen. A Deny is sent on the existing answer path only when Use anywhere is on, the request is still open, and the alert is less than 10 minutes old. Otherwise the phone says it was not sent.",
+    "By default the lock screen shows the project and the risk. The command is shown, up to 200 characters, only when that setting is on."
+  ]
+}

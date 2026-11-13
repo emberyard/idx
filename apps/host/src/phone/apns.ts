@@ -39,6 +39,8 @@ export interface ApnsSecret {
   risk: string;
   ts: number;
   sessionId?: string | undefined;
+  /** True only when the stored setting says the lock screen may show the command. */
+  showCommand?: boolean | undefined;
 }
 
 export interface ApnsTransportRequest {
@@ -131,6 +133,7 @@ export function buildApnsBody(secret: ApnsSecret, pushKey: Uint8Array): Buffer {
     risk: secret.risk,
     ts: secret.ts,
     ...(secret.sessionId ? { sessionId: secret.sessionId } : {}),
+    ...(secret.showCommand === true ? { showCommand: true } : {}),
   });
   const enc = b64urlEncode(sealXChaCha(pushKey, Buffer.from(inner, 'utf8')));
   const body = JSON.stringify({
@@ -141,6 +144,7 @@ export function buildApnsBody(secret: ApnsSecret, pushKey: Uint8Array): Buffer {
       'interruption-level': 'time-sensitive',
     },
     enc,
+    route: { permissionId: secret.permissionId, ...(secret.sessionId ? { sessionId: secret.sessionId } : {}) },
   });
   return Buffer.from(body, 'utf8');
 }
@@ -152,12 +156,14 @@ export function decryptApnsPayload(enc: string, pushKey: Uint8Array): { title: s
   const opened = openXChaCha(pushKey, packed);
   if (!opened) return null;
   try {
-    const o = JSON.parse(opened.toString('utf8')) as { project?: unknown; chat?: unknown; commandPreview?: unknown; permissionId?: unknown; ts?: unknown; sessionId?: unknown };
+    const o = JSON.parse(opened.toString('utf8')) as { project?: unknown; chat?: unknown; commandPreview?: unknown; permissionId?: unknown; ts?: unknown; sessionId?: unknown; risk?: unknown; showCommand?: unknown };
     if (typeof o.project !== 'string' || typeof o.chat !== 'string' || typeof o.permissionId !== 'string' || typeof o.ts !== 'number') return null;
     const preview = typeof o.commandPreview === 'string' ? o.commandPreview : '';
+    const shown = preview.length > APNS_PREVIEW_CHARS ? preview.slice(0, APNS_PREVIEW_CHARS) : preview;
+    const risk = typeof o.risk === 'string' ? o.risk : '';
     return {
       title: o.project,
-      body: preview ? `${o.chat}: ${preview}` : o.chat,
+      body: o.showCommand === true ? (shown ? `${o.chat}: ${shown}` : o.chat) : risk,
       permissionId: o.permissionId,
       ts: o.ts,
       commandPreview: preview,

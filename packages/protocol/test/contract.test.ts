@@ -44,7 +44,7 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   // IDX-624 S2: phone alerts.
   'phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test',
   'phone.alerts.fcm.get', 'phone.alerts.fcm.subscribe', 'phone.alerts.fcm.unsubscribe',
-  'phone.apns.register', 'phone.apns.setAuth',
+  'phone.apns.register', 'phone.apns.setAuth', 'phone.apns.setLockScreenCommand',
   // IDX-1185: Use anywhere (Mac only: the pairing sheet, sign out everywhere, unlock remote answers).
   'link.status', 'link.pair.show', 'link.pair.confirm', 'link.pair.cancel', 'link.signOutEverywhere', 'link.unlockAnswers',
   'health.summary', 'session.timeline' /* IDX-521 */, 'orchestration.board', 'orchestration.delegate', 'orchestration.stop', 'orchestration.collect' /* IDX-729 */, 'limitResume.list', 'limitResume.arm', 'limitResume.clear' /* IDX-800 */, 'snooze.list', 'snooze.set', 'snooze.wake' /* IDX-698 */, 'frecency.record', 'frecency.scores', 'frecency.forget' /* IDX-539 */, 'annotate.list', 'annotate.add', 'annotate.resolve', 'annotate.remove' /* IDX-516 */, 'session.recap', 'session.suggest', 'session.mergedPrs' /* IDX-705 */, 'session.result', 'session.results' /* IDX-674 */,

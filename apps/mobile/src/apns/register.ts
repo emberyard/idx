@@ -20,7 +20,7 @@ export const PUSH_KEY_STORE = {
   key: 'idx.apns.pushKey',
   keychainService: 'idx.apns',
   accessGroup: 'dev.emberyard.idx.phone.push',
-  keychainAccessible: 'AFTER_FIRST_UNLOCK',
+  keychainAccessible: 'AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY',
 } as const;
 
 /**
@@ -34,7 +34,7 @@ export function apnsRegisterParams(token: string, key: Uint8Array): { token: str
 
 export async function rememberPushKey(
   key: Uint8Array,
-  write: (name: string, value: string, options: { keychainService: string; accessGroup: string; keychainAccessible: 'AFTER_FIRST_UNLOCK' }) => Promise<void>,
+  write: (name: string, value: string, options: { keychainService: string; accessGroup: string; keychainAccessible: 'AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY' }) => Promise<void>,
 ): Promise<void> {
   await write(PUSH_KEY_STORE.key, b64urlEncode(key), {
     keychainService: PUSH_KEY_STORE.keychainService,

@@ -21,6 +21,7 @@ import { sealedIdentity, type SealedSecrets } from './link-keys.js';
 import { PairingLocked } from './link-pairing.js';
 import type { DeviceKind, StoredDevice } from './phone-store.js';
 import { servePhone } from './pipeline.js';
+import { APNS_LOCK_SCREEN_COMMAND_KEY, apnsPushAt, gateLockScreenDeny, lockScreenShowsCommand, writeLockScreenCommand } from './lock-screen-deny.js';
 import { createStepUpService, type StepUpFacts } from '../approvals/step-up.js';
 import { LINK_HOST } from '@idx/protocol';
 import { probeTailscale } from './tailscale.js';
@@ -159,6 +160,7 @@ export class PhoneService {
           transport: deps.push.apns?.transport ?? http2ApnsTransport(),
         },
       } : {}),
+      showCommand: () => lockScreenShowsCommand(setting(APNS_LOCK_SCREEN_COMMAND_KEY)),
     });
   }
 
@@ -203,6 +205,7 @@ export class PhoneService {
         onAnswer: this.deps.onAnswer,
         onStop: (sessionId) => this.push.noteOwnStop(sessionId),
         onSessionCall: this.deps.onSessionCall,
+        lockScreen: (sessionId, permissionId) => this.lockScreenGate(sessionId, permissionId),
       }, ctx),
     });
     this.hostLink = link;
@@ -288,6 +291,7 @@ export class PhoneService {
           onUnknownHost: (h) => { if (h.split(':')[0]!.endsWith('.ts.net')) void this.tailscale(cfg.port, false, true).catch(() => undefined); },
           onAnswer: this.deps.onAnswer,
           onSessionCall: this.deps.onSessionCall,
+          lockScreen: (sessionId, permissionId) => this.lockScreenGate(sessionId, permissionId),
           ...(this.deps.desktopEnabled ? { desktopEnabled: this.deps.desktopEnabled } : {}),
           now: this.deps.now,
           log: this.deps.log,
@@ -400,6 +404,25 @@ export class PhoneService {
     if (!this.deps.secrets) throw new RpcError(RpcErrorCode.Conflict, 'Use anywhere is off');
     await saveApnsAuth(this.deps.db, this.deps.secrets, input, (line) => this.deps.log(line));
     return { ok: true };
+  }
+
+  /**
+   * Whether a locked phone may show the command. Default is hide (the row is absent): project and risk only.
+   * No Settings screen yet, same as the Apple push key.
+   */
+  setLockScreenCommand(show: boolean): { ok: true } {
+    writeLockScreenCommand(this.deps.db, show);
+    return { ok: true };
+  }
+
+  /** Fresh within the push expiry, the request still waiting, and Use anywhere on. Otherwise the Deny is not forwarded. */
+  private lockScreenGate(sessionId: string, permissionId: string) {
+    return gateLockScreenDeny({
+      now: this.deps.now(),
+      ts: apnsPushAt(permissionId),
+      open: this.deps.remoteFacts?.(sessionId, permissionId) != null,
+      useAnywhere: useAnywhereEnabled(this.deps.db),
+    });
   }
 
   private dropApns(deviceId: string): void {

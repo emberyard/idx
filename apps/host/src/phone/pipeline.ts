@@ -6,6 +6,7 @@ import { PHONE_COMPAT, featureOfMethod, isVersionString, type ProtocolRange } fr
 import { RpcError, RpcErrorCode, decodeFrame, encodeError, encodeNotification, encodeRequest, encodeResult, type DecodedFrame } from '@idx/protocol/rpc';
 import type { Log } from '../context.js';
 import { eventAllowed, type GuardResult, type PhoneCaller } from './guard.js';
+import { decideLockScreenAnswer, type LockScreenGateResult } from './lock-screen-deny.js';
 import { phoneKnowsCodex, shapeWireForPhone } from './old-phone-wire.js';
 import type { PhoneStore, StoredDevice } from './phone-store.js';
 
@@ -29,6 +30,11 @@ export interface PipelineDeps {
   store: PhoneStore;
   log: Log;
   onAnswer?: ((permissionId: string, decision: string) => void) | undefined;
+  /**
+   * IDX-1185: a lock-screen Deny (`lockScreen: true`) is forwarded only when this passes.
+   * Absent fails closed. An in-app Deny does not call it.
+   */
+  lockScreen?: ((sessionId: string, permissionId: string) => LockScreenGateResult) | undefined;
   onStop?: ((sessionId: string) => void) | undefined;
   onSessionCall?: ((sessionId: string) => void) | undefined;
 }
@@ -128,6 +134,14 @@ export function servePhone(conn: PhoneConn, deps: PipelineDeps, ctx: PipelineCtx
       if (!ctx.caller()) return void conn.close(PHONE_REMOTE.wsCloseRevoked, 'removed');
       if (!g.ok) return toPhone(encodeError(id, new RpcError(RpcErrorCode.Forbidden, g.message)));
       if (method === 'session.answerPermission') {
+        const decided = decideLockScreenAnswer(g.params, () => {
+          const raw = g.params as { id?: unknown; permissionId?: unknown };
+          const sessionId = typeof raw.id === 'string' ? raw.id : '';
+          const permissionId = typeof raw.permissionId === 'string' ? raw.permissionId : '';
+          return deps.lockScreen?.(sessionId, permissionId) ?? { ok: false, reason: 'expired' };
+        });
+        if (decided.kind === 'refuse') return toPhone(encodeError(id, new RpcError(RpcErrorCode.Conflict, decided.reason)));
+        if (decided.kind === 'forward') g.params = decided.params;
         const a = g.params as { permissionId?: unknown; decision?: unknown };
         if (typeof a.permissionId === 'string' && typeof a.decision === 'string') deps.onAnswer?.(a.permissionId, a.decision);
         // IDX-1183: the transcript's decision line says it came from the phone (set here, from the transport, never taken from what the phone sends).

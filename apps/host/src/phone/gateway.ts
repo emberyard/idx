@@ -14,6 +14,7 @@ import { type GuardResult, type PhoneCaller } from './guard.js';
 import { desktopPage } from './desktop-page.js';
 import { notBuiltPage, pairPage } from './pair-page.js';
 import { servePhone, type PhoneConn } from './pipeline.js';
+import type { LockScreenGateResult } from './lock-screen-deny.js';
 import { type PairingCodes, TokenBucket } from './pairing.js';
 import type { PhoneStore, StoredDevice } from './phone-store.js';
 import { HOST_VERSION } from '../version.js';
@@ -49,6 +50,8 @@ export interface GatewayDeps {
   onUnknownHost?: ((host: string) => void) | undefined;
   /** A phone answered a request (before it is forwarded): the approvals log says "from phone". */
   onAnswer?: ((permissionId: string, decision: string) => void) | undefined;
+  /** IDX-1185: lock-screen Deny gate. Passed through to the shared pipeline. Absent fails closed there. */
+  lockScreen?: ((sessionId: string, permissionId: string) => LockScreenGateResult) | undefined;
   /** IDX-624 S2: a phone stopped a chat (its own stop does not alert it as "Stopped"). */
   onStop?: ((sessionId: string) => void) | undefined;
   /** IDX-732: a guarded phone call that names a chat (`id` / `sessionId`): the time ledger marks a wait clearing right after as answered from the phone. */
@@ -446,6 +449,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
       store: deps.store,
       log: deps.log,
       onAnswer: deps.onAnswer,
+      lockScreen: deps.lockScreen,
       onStop: deps.onStop,
       onSessionCall: deps.onSessionCall,
     }, {

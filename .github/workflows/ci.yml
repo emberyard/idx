@@ -1,5 +1,11 @@
 name: CI
 
+# IDX-1185: the Swift XChaCha known-answer check is scripts/ci/xchacha-kat.sh.
+# This workflow has no macOS runner. Hosted macos-15 jobs are manual (mac-probe.yml,
+# release-dryrun-hosted.yml) and a pull request must not start them. Self-hosted macOS
+# runs release and nightly only. Run the script on a Mac when XChaCha.swift, XChaChaKAT.swift,
+# or xchacha-vectors.json changes.
+
 on:
   push:
     branches: [main]

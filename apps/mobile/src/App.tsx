@@ -7,7 +7,9 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Connection } from '@idx/phone-core';
 import { loadHosts, type PairedHost } from './hosts';
 import { restoreLists, saveLists } from './cache';
-import { connect, loadHome, loadLabs } from './net';
+import { connect, denyFromLockScreen, loadHome, loadLabs } from './net';
+import { onLockScreenResponse } from './apns/actions';
+import { registerApprovalCategory } from './apns/categories';
 import { onProject, onProjectRemoved, onSessionEvent, useApp } from './store';
 import { useTheme } from './theme';
 import { PairScreen } from './screens/Pair';
@@ -36,6 +38,7 @@ export function App() {
 function Paired({ host }: { host: PairedHost }) {
   const conn = useMemo(() => connect(host), [host]);
   useLive(conn);
+  useLockScreen(conn);
   useSavedLists(host.origin);
   useOpenWaiting();
   const compat = useApp((x) => x.compat);
@@ -48,6 +51,41 @@ function Paired({ host }: { host: PairedHost }) {
       {...(macTooOld ? { onReadOnly: () => setReadOnly(true) } : {})} />;
   }
   return <PhoneNav conn={conn} />;
+}
+
+/**
+ * Registers the lock-screen Deny and Review actions, then sends a Deny through the existing answer path.
+ * A stale or closed one is refused by the host. The phone shows that as a local notice and does not queue it.
+ */
+function useLockScreen(conn: Connection): void {
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    let alive = true;
+    void import('expo-notifications').then(async (Notifications) => {
+      if (!alive) return;
+      await registerApprovalCategory(Notifications);
+      if (!alive) return;
+      const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+        const content = response.notification.request.content;
+        const data = content.data as { route?: { sessionId?: string; permissionId?: string } } | undefined;
+        void onLockScreenResponse({
+          response: {
+            actionIdentifier: response.actionIdentifier,
+            notification: { request: { content: { categoryIdentifier: content.categoryIdentifier ?? undefined, data } } },
+          },
+          answer: (req) => denyFromLockScreen(conn, req.id, req.permissionId),
+          notify: async (body) => {
+            await Notifications.scheduleNotificationAsync({ content: { title: 'IDX', body }, trigger: null });
+          },
+          openCard: (card) => {
+            if (card.screen === 'card') applyLink(`idx://chat/${encodeURIComponent(card.sessionId)}`);
+          },
+        });
+      });
+      stop = () => sub.remove();
+    }).catch(() => undefined);
+    return () => { alive = false; stop?.(); };
+  }, [conn]);
 }
 
 /** One waiting request opens that chat on launch and each time the app comes to the front. A chat link does the same. */

@@ -152,6 +152,19 @@ export async function allowFromInbox(c: Connection, sessionId: string, permissio
   }
 }
 
+/** A lock-screen Deny. The host accepts it only while the push is fresh, the request is still open, and Use anywhere is on. */
+export async function denyFromLockScreen(c: Connection, sessionId: string, permissionId: string): Promise<'sent' | 'expired' | 'closed' | 'off' | 'offline'> {
+  const params = { id: sessionId, permissionId, decision: 'deny' as const, lockScreen: true as const };
+  try {
+    await c.call('session.answerPermission', params);
+    return 'sent';
+  } catch (err) {
+    const message = err instanceof Error ? err.message : '';
+    if (message === 'expired' || message === 'closed' || message === 'off' || message === 'offline') return message;
+    return 'offline';
+  }
+}
+
 /** Deny on an Inbox card: the request is read again first and only that one is answered. Returns whether it was denied. */
 export async function denyFromInbox(c: Connection, sessionId: string, permissionId: string): Promise<boolean> {
   const r = await c.call('session.messages', { id: sessionId, limit: 1 }).catch(() => null);

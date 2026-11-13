@@ -18,6 +18,27 @@ export const IDX_APPROVAL_ACTIONS: readonly NotificationAction[] = [
   { id: 'review', title: 'Review', options: ['foreground'] },
 ];
 
-export function categoryHasAllow(actions: readonly { id: string }[]): boolean {
-  return actions.some((a) => a.id === 'allow');
+export function categoryHasAllow(actions: readonly { id?: string; identifier?: string }[]): boolean {
+  return actions.some((a) => a.id === 'allow' || a.identifier === 'allow');
+}
+
+/** Expo `NotificationAction`. Deny stays in the background and asks for a device unlock. Review opens the app. There is no Allow. */
+export interface ExpoApprovalAction {
+  identifier: 'deny' | 'review';
+  buttonTitle: string;
+  options: { isDestructive: boolean; isAuthenticationRequired: boolean; opensAppToForeground: boolean };
+}
+
+export function expoApprovalActions(): ExpoApprovalAction[] {
+  return [
+    { identifier: 'deny', buttonTitle: 'Deny', options: { isDestructive: true, isAuthenticationRequired: true, opensAppToForeground: false } },
+    { identifier: 'review', buttonTitle: 'Review', options: { isDestructive: false, isAuthenticationRequired: false, opensAppToForeground: true } },
+  ];
+}
+
+/** Registers `IDX_APPROVAL` with `Notifications.setNotificationCategoryAsync` (Expo SDK 58). */
+export async function registerApprovalCategory(api: {
+  setNotificationCategoryAsync: (identifier: string, actions: ExpoApprovalAction[]) => Promise<unknown>;
+}): Promise<void> {
+  await api.setNotificationCategoryAsync(IDX_APPROVAL_CATEGORY, expoApprovalActions());
 }

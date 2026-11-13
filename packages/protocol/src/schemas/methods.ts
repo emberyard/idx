@@ -666,6 +666,14 @@ export const methods = {
     }),
     result: z.object({ ok: z.literal(true) }),
   },
+  /**
+   * IDX-1185: whether the lock screen may show the command. Mac only. Absent (or false) shows the project and the risk.
+   * No Settings screen yet.
+   */
+  'phone.apns.setLockScreenCommand': {
+    params: z.object({ show: z.boolean() }),
+    result: z.object({ ok: z.literal(true) }),
+  },
   /** IDX-662: what IDX measured for the whole chat (every turn in the database, not just the loaded page). */
   'session.measured': { params: ById, result: ChatMeasured },
   /** IDX-705 O1: the recap card's quotes and counts for one chat (stored rows only, no model). */

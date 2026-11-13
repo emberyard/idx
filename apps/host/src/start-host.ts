@@ -978,6 +978,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   server.handle('phone.alerts.fcm.unsubscribe', (p) => phone.alertsChanged(phone.push.fcmUnsubscribe(p.deviceId)));
   server.handle('phone.apns.register', (p) => phone.registerApns(p.deviceId, p.token, p.key));
   server.handle('phone.apns.setAuth', (p) => phone.setApnsAuth(p));
+  server.handle('phone.apns.setLockScreenCommand', (p) => phone.setLockScreenCommand(p.show));
   // IDX-169/170: folder pre-trust for the CLIs, Always-allow rules, macOS permission guide.
   const quietFiles = registerTrust(server, { projects, log, dataDir: paths.root, now, askFirst: () => settings.get().quietFilesAskFirst ?? QUIET_FILES.askFirstDefault, sharing: (id) => settings.get().intelFilesEnabled === true && settings.get().intelFiles?.[id] !== undefined, approvals: { setFocus: (w, f, s) => { approvals.setFocus(w, f, s); time.focus(w, f, s); chatFocus.set(w, { focused: f, sessionId: s }); }, entries: () => approvals.entries(), settings, answerBypassOffer: (sid, mid, accept) => sessions.answerBypassOffer(sid, mid, accept), bypassLog: () => bypassNotifier.entries() } });
   // IDX-736 Shared instructions: point the other CLIs at the person's own CLAUDE.md. status/preview write nothing; apply is one click per CLI.

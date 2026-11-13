@@ -1,7 +1,7 @@
 {
   "headline": "A paired iPhone can get a lock-screen alert from the Mac through Apple push. It stays off until Use anywhere is on.",
   "behind": [
-    "The alert Apple carries says only that a chat needs you. The project, the chat and a short command preview stay encrypted with a key the Mac keeps in the secret store. Deny on the lock screen is refused once the alert has expired. Review opens the card. There is no Allow on the lock screen.",
+    "The alert Apple carries says only that a chat needs you. The project, the chat and a short command preview stay encrypted with a key the Mac keeps in the secret store. After the first unlock the lock screen shows the project and the risk. The command stays hidden unless that setting is turned on. Deny on the lock screen is refused once the alert has expired. Review opens the card. There is no Allow on the lock screen.",
     "After pairing, the iPhone sends its Apple device token and a push key on the encrypted session. The Mac seals both and drops them when that phone is removed. Adding the Apple push key on the Mac has a host method only; the Settings screen is not built yet."
   ]
 }
