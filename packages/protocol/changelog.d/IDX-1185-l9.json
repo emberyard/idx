@@ -1,0 +1,6 @@
+{
+  "fixed": [
+    "A connection that has not signed in can no longer hold the only relay socket for your Mac.",
+    "Showing a new pairing code cancels the previous code, and the old code cannot be used again."
+  ]
+}
