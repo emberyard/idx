@@ -1,5 +1,6 @@
 {
-  "new": [
-    "[behind] Several pull requests can share one live check instead of each running its own; a failed suite names the branches whose diff selected it."
+  "headline": "Several pull requests can share one live check instead of each running its own.",
+  "behind": [
+    "A failed suite names the branches whose diff selected it, and the result records the commits that were tested."
   ]
 }
