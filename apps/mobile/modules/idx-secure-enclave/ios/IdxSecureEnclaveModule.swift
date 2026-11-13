@@ -4,12 +4,12 @@ import LocalAuthentication
 import Security
 
 /// Face ID was cancelled or failed. Callers must send nothing.
-internal class FaceIdCancelledException: Exception {
+internal class FaceIdCancelledException: Exception, @unchecked Sendable {
   override var reason: String { "cancelled" }
   override var code: String { "ERR_CANCELLED" }
 }
 
-internal class EnclaveUnavailableException: Exception {
+internal class EnclaveUnavailableException: Exception, @unchecked Sendable {
   override var reason: String { "Secure Enclave is not available" }
 }
 
