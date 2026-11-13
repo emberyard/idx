@@ -8,6 +8,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { buildRecord, defaultResultPath, writeRecord } from './pretag-reuse.mjs';
 
 export const PRETAG = {
   feedRepo: 'emberyard/idx-releases',
@@ -90,6 +91,17 @@ export async function main(argv) {
   console.log(`pretag: live slots ${env.IDX_LIVE_SLOTS}`);
   const r = spawnSync(run.cmd, run.args, { cwd: root, encoding: 'utf8', env, maxBuffer: 64 * 1024 * 1024 });
   process.stdout.write(r.stdout ?? ''); process.stderr.write(r.stderr ?? '');
+  try {
+    const commit = sh('git', ['rev-parse', '--verify', `${o.head}^{commit}`]);
+    const tree = sh('git', ['rev-parse', '--verify', `${commit}^{tree}`]);
+    const record = buildRecord({ commit, tree, listed, output: `${r.stdout ?? ''}\n${r.stderr ?? ''}`, at: new Date().toISOString() });
+    const path = defaultResultPath();
+    writeRecord(path, record);
+    const passed = record.suites.filter((s) => s.result === 'pass').length;
+    console.log(`pretag: recorded ${passed} passed suite(s) of ${record.suites.length} for ${commit.slice(0, 8)} tree ${tree.slice(0, 8)} (${path})`);
+  } catch (e) {
+    console.error(`pretag: could not record the result (${e instanceof Error ? e.message : e}). The regression will run the suites.`);
+  }
   if (r.status === 0) { console.log('pretag: all affected suites green'); return 0; }
   const red = redSuites(`${r.stdout}\n${r.stderr}`);
   console.error(`pretag: RED ${red.length ? red.join(', ') : `(exit ${r.status}, no suite named)`}. Nothing is tagged.`);

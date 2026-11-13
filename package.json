@@ -29,6 +29,7 @@
     "drift:fakes": "node scripts/drift-fakes.mjs",
     "check:harness-versions": "node scripts/check-harness-versions.mjs",
     "live:affected": "node scripts/live/select-suites.mjs --run",
+    "live:batch": "node scripts/live/batch-affected.mjs",
     "live:hugefiles": "node scripts/live/files-huge-check.mjs",
     "live:switch": "node scripts/live/switch-test.mjs",
     "live:rewind": "node scripts/live/rewind-check.mjs",
