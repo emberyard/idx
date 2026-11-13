@@ -98,7 +98,7 @@ try {
   check('314: calm: no error colour on the strip', await M.eval(`!/error/.test(document.querySelector('[data-testid=limit-banner]')?.className ?? 'error')`));
   check('314: the message box still takes text and shows the quiet hint', await M.eval(`(() => { const b = document.querySelector('form[aria-label=Composer] textarea'); return !!b && !b.disabled && /^Waits until /.test(b.placeholder) && !/You can still send/.test(b.placeholder); })()`));
   check('314: Wait and Open usage settings are offered; no Switch (only one sign-in exists)', await M.eval(`!!document.querySelector('[data-testid=limit-wait]') && !!document.querySelector('[data-testid=limit-usage]') && ![...document.querySelectorAll('[data-testid=limit-banner] button')].some((b) => /Switch account/.test(b.innerText))`));
-  check('314: the chat\'s Limit pill says "limit reached" on hover', await M.eval(`/limit reached/.test(document.querySelector('[data-testid=chat-status-pill][data-state=limit]')?.title ?? '')`));
+  check('314: the chat\'s Limit pill says "limit reached" on hover', await M.eval(`(() => { const p = document.querySelector('[data-testid=chat-status-pill][data-state=limit]'); return /limit reached/.test(p?.getAttribute('aria-description') || p?.getAttribute('title') || ''); })()`));
   await M.eval(`document.querySelector('[data-testid=limit-wait]')?.click()`);
   check('314: Wait: notify me turns into "We will notify you at <time>" with a Cancel (a reminder only, nothing sent)', await until('waiting', () => q('[data-testid=limit-waiting]'), 4000).then((t) => /We will notify you at/.test(t ?? '') && /Cancel reminder/.test(t ?? '')).catch(() => false));
   await M.eval(`[...document.querySelectorAll('[data-testid=limit-waiting] button')].find((b) => /Cancel/.test(b.innerText))?.click()`);
@@ -345,7 +345,7 @@ try {
     const rows = msgs.messages.flatMap((m) => m.parts).filter((p) => p.type === 'usage');
     return rows.length ? rows[rows.length - 1] : null;
   }, 20000).catch(() => null);
-  const titled = await M.eval(`[...document.querySelectorAll('[data-work-label]')].map((e) => e.closest('button')?.getAttribute('title') ?? '').filter(Boolean)`);
+  const titled = await M.eval(`[...document.querySelectorAll('[data-work-label]')].map((e) => { const b = e.closest('button'); return b?.getAttribute('aria-description') || b?.getAttribute('title') || ''; }).filter(Boolean)`);
   const line = titled.at(-1) ?? '';
   check('202: the turn kept High effort and Fast (on the Worked title when there is a row, otherwise on the stored usage)', (line ? /High effort/.test(line) && /Fast/.test(line) : usage?.effort === 'high' && usage?.fastMode === true) && (await M.eval(`document.querySelectorAll('[data-testid=answer-usage]').length === 0`)), { line, effort: usage?.effort ?? null, fast: usage?.fastMode ?? null });
   // a new chat starts the CLI with the project default

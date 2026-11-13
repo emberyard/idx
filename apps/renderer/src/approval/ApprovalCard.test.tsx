@@ -418,7 +418,8 @@ describe('the row form', () => {
     // Show all lives with the command; the risk chip is on the next line so the two cannot share pixels.
     expect(tid('approval-command').closest('[data-command]')?.parentElement).not.toBe(tid('approval-risk').parentElement);
     expect(tid('approval-command')).toHaveAttribute('data-clamped', 'true');
-    expect(tid('approval-command')).toHaveAttribute('title', long);
+    expect(tid('approval-command')).toHaveAttribute('aria-description', long);
+    expect(tid('approval-command')).not.toHaveAttribute('title');
     // The start and the end of the line are both there; the middle gives way when the row is too narrow.
     expect(tid('approval-command')).toHaveTextContent(/^pnpm run very-long-argument.*very-long-argument\s*$/);
     mouse(tid('approval-show-all'));
@@ -487,7 +488,8 @@ describe('round 2 (ticket 1183): quieter cards, same behaviour', () => {
     expect(card.querySelector('[data-step-tag]')).toBeNull();
     expect(maybe('approval-high-note')).toBeNull();
     expect(tid('approval-risk').className).toMatch(/text-danger-text/);
-    expect(tid('approval-risk').getAttribute('title')).toContain(APPROVAL_FLOW.copy.highNote);
+    expect(tid('approval-risk').getAttribute('aria-description')).toContain(APPROVAL_FLOW.copy.highNote);
+    expect(tid('approval-risk')).not.toHaveAttribute('title');
     expect(tid('approval-review').className).not.toMatch(/error|danger/);
     expect(card.className).not.toMatch(/error|danger/);
     // The behaviour is unchanged: Deny left of Review, and a press never allows.

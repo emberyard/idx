@@ -21,7 +21,7 @@ import { bypassConfirmed, confirmBypass, resolveMode } from '../store/modes';
 import { useClaudeDefaults } from '../store/claudeDefaults';
 import { usePrefs } from '../theme/prefs';
 import { useChatSessionId } from '../store/chatScope';
-import { Button, DropdownMenu, TextLink, type MenuEntry } from '../ui';
+import { Button, DropdownMenu, TextLink, Tooltip, type MenuEntry } from '../ui';
 import { BypassConfirm } from './BypassConfirm';
 import { BilledModelConfirm } from './BilledModelConfirm';
 import { confirmBilledModel, needsBilledConfirm } from './billedModel';
@@ -168,9 +168,11 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
         const chipText = effort.kind === 'menu' ? `${label} ${effortLabel(shownEffort)}` : label;
         const title = [name, shownEffort ? C.effort(effortLabel(shownEffort)) : null, mark, said].filter(Boolean).join('. ');
         return (
-          <Button {...p} aria-label={name} title={title} variant="ghost" data-picker="model" className={chipFor('model')}>
+          <Tooltip label={title} className="min-w-0 max-w-full shrink">
+          <Button {...p} aria-label={name} {...(title !== name ? { 'aria-description': title } : {})} variant="ghost" data-picker="model" className={chipFor('model')}>
             {compact ? null : <ChipLabel>{chipText}</ChipLabel>}{mark && !compact ? <span data-capability className="rounded-full bg-muted px-1.5 text-foreground">{mark}</span> : null}<ChevronDown />
           </Button>
+          </Tooltip>
         );
       }} />
     <BilledModelConfirm model={askBilled === null ? null : menu.rows.find((r) => r.value === askBilled)?.label ?? askBilled} onCancel={() => setAskBilled(null)}
@@ -308,9 +310,11 @@ export function ModePicker() {
           ...(antigravity && hasChat ? [{ kind: 'separator', id: 'applies-sep' } as MenuEntry, { kind: 'label', id: 'applies-next', label: AGY_MODES.appliesNext } as MenuEntry] : []),
         ]}
         trigger={(p) => (
-          <Button {...p} aria-label={`Mode: ${info.label}`} title={title} variant="ghost" data-picker="mode" className={cn(chipFor('mode'), modeClass(mode, 'text'))}>
+          <Tooltip label={title} className="min-w-0 max-w-full shrink">
+          <Button {...p} aria-label={`Mode: ${info.label}`} aria-description={title} variant="ghost" data-picker="mode" className={cn(chipFor('mode'), modeClass(mode, 'text'))}>
             <ChipLabel>{info.label}</ChipLabel><ChevronDown />
           </Button>
+          </Tooltip>
         )} />
       <BypassConfirm open={confirming} scope="thisProject" onCancel={() => setConfirming(false)}
         onConfirm={() => { setConfirming(false); if (projectId) confirmBypass(projectId); void actions.setMode('bypass'); }} />
@@ -444,7 +448,8 @@ export function CliPicker({ compact = false, terminalStart = false, hideWhenFixe
     <>
       <DropdownMenu label={CLI_CHIP.menuLabel} side="top" entries={entries} onOpenChange={(o) => { if (o) checkMissing(); }}
         trigger={(p) => (
-          <Button {...p} disabled={locked && !canSwitch} title={title}
+          <Tooltip label={title} className="min-w-0 max-w-full shrink">
+          <Button {...p} disabled={locked && !canSwitch} aria-description={title}
             aria-label={`${CLI_CHIP.ariaPrefix}: ${label}`} variant="ghost" data-picker="profile" data-cli={cli} data-metered={metered || undefined} data-locked={locked || undefined}
             // ticket 1157: a fixed CLI is read at full strength (the disabled fade failed contrast) with a lock, not grey text.
             className={cn(chipFor('profile'), locked && !canSwitch && 'disabled:opacity-100', metered && 'text-foreground [&_svg]:text-foreground')}>
@@ -452,6 +457,7 @@ export function CliPicker({ compact = false, terminalStart = false, hideWhenFixe
             {current ? <BrandIcon id={cli} size="icon" tone={metered ? 'mono' : 'auto'} className={cn(metered && 'text-foreground')} /> : <UserRound />}
             {compact ? null : <ChipLabel>{label}</ChipLabel>}{locked && !canSwitch ? <Lock data-testid="cli-locked-icon" aria-hidden /> : <ChevronDown />}
           </Button>
+          </Tooltip>
         )} />
       {flow.dialogs}
       <MeteredConfirm account={confirming} open={confirming !== null} onCancel={() => setConfirming(null)}

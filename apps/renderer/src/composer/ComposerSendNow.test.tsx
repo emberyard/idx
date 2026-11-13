@@ -34,10 +34,11 @@ describe('ticket 199: keys while a turn runs', () => {
   });
   it('the hint stays off the toolbar; the probe still names this CLI', () => {
     const { unmount } = renderWithIdx(<Composer />, { state: state('working') });
-    expect(screen.getByRole('form', { name: 'Composer' })).toHaveAttribute('title', sendingCopyFor('claude').hint);
+    expect(screen.getByRole('form', { name: 'Composer' })).toHaveAttribute('aria-description', sendingCopyFor('claude').hint);
+    expect(screen.getByRole('form', { name: 'Composer' })).not.toHaveAttribute('title');
     unmount();
     renderWithIdx(<Composer />, { state: state('working', {}, 'gemini') });
-    expect(screen.getByRole('form', { name: 'Composer' })).toHaveAttribute('title', sendingCopyFor('gemini').hint);
+    expect(screen.getByRole('form', { name: 'Composer' })).toHaveAttribute('aria-description', sendingCopyFor('gemini').hint);
     expect(screen.queryByText(/send now/)).toBeNull();
   });
 });
@@ -102,7 +103,8 @@ describe('ticket 199: Gemini cannot take a message mid-turn, and says so', () =>
 describe('IDX-505: Grok queues a message itself, and says Grok', () => {
   it('Enter sends at once (labelled Queue), the hint and tooltip say Grok, there is no Send now, and the composer never names another CLI', async () => {
     const { user, client } = renderWithIdx(<Composer />, { state: state('working', { profiles: [makeProfile({ id: 'grok', label: 'Grok', provider: 'grok', kind: 'grok-default' })] }, 'grok') });
-    expect(screen.getByRole('form', { name: 'Composer' })).toHaveAttribute('title', sendingCopyFor('grok').hint);
+    expect(screen.getByRole('form', { name: 'Composer' })).toHaveAttribute('aria-description', sendingCopyFor('grok').hint);
+    expect(screen.getByRole('form', { name: 'Composer' })).not.toHaveAttribute('title');
     await user.type(box(), 'later{Control>}{Enter}{/Control}');
     expect(calls(client.calls)).toEqual([]);
     expect(screen.queryByRole('button', { name: 'Send now' })).toBeNull();

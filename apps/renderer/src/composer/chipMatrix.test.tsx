@@ -56,8 +56,8 @@ describe('ticket 166: chip matrix (draft vs started x Claude vs Gemini)', () => 
             expect(account).not.toHaveAttribute('data-locked');
           } else {
             expect(account).toBeDisabled();
-            expect(account.getAttribute('title')).toContain('Fixed for this chat');
-            expect(account.getAttribute('title')).toContain('Start a new chat');
+            expect(account.getAttribute('aria-description')).toContain('Fixed for this chat');
+            expect(account.getAttribute('aria-description')).toContain('Start a new chat');
           }
         });
       });

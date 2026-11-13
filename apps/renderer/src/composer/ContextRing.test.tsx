@@ -48,7 +48,8 @@ describe('ticket 810: context ring', () => {
     const client = createFakeHost({ 'session.contextMap': () => map } as never);
     const { user } = renderWithIdx(<ContextRing sessionId="s1" />, { state: chat('claude', 40_000, 1_000_000), client });
     const ring = screen.getByTestId('context-ring');
-    expect(ring).toHaveAttribute('title', CONTEXT_RING.tooltip('40k', '1M'));
+    expect(ring).toHaveAttribute('aria-label', CONTEXT_RING.tooltip('40k', '1M'));
+    expect(ring).not.toHaveAttribute('title');
     expect(ring).toHaveAttribute('data-tone', 'calm');
     expect(ring.className).not.toMatch(/transition|animate/);
     expect(client.calls.some((c) => c.method === 'session.contextMap')).toBe(false);

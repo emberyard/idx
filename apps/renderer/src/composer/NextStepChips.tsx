@@ -14,11 +14,17 @@ export function NextStepChips({ steps, onPick, onHide }: { steps: readonly strin
       <span className="shrink-0 text-muted-foreground">{NEXT_STEPS.copy.label}</span>
       <div className="flex min-w-0 flex-nowrap gap-2 overflow-x-auto scrollbar-none">
         {steps.map((text, i) => (
-          <Button variant="quiet" size="sm" key={text} data-next-step={i} title={NEXT_STEPS.copy.chipTitle(text)}
+          <Tooltip key={text} label={NEXT_STEPS.copy.chipTitle(text)} className="min-w-0 max-w-full">
+          <Button variant="quiet" size="sm" data-next-step={i} aria-description={NEXT_STEPS.copy.chipTitle(text)}
             onClick={() => onPick(text)} className="flex min-w-0 max-w-full items-center gap-2 text-left text-foreground">
             <span className="min-w-0 truncate">{text}</span>
-            {i === 0 ? <kbd title={NEXT_STEPS.copy.tabTitle} className="shrink-0 rounded-sm border border-border px-1 text-muted-foreground">{NEXT_STEPS.copy.tabHint}</kbd> : null}
+            {i === 0 ? (
+              <Tooltip label={NEXT_STEPS.copy.tabTitle}>
+                <kbd aria-description={NEXT_STEPS.copy.tabTitle} className="shrink-0 rounded-sm border border-border px-1 text-muted-foreground">{NEXT_STEPS.copy.tabHint}</kbd>
+              </Tooltip>
+            ) : null}
           </Button>
+          </Tooltip>
         ))}
       </div>
       {/* ticket 1177 T14: the dismiss button sits right after the chips and shows on hover or focus only (opacity, so the line never reflows). */}

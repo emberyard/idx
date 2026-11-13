@@ -22,7 +22,7 @@ import { GrokSetupNotice } from '../grok/GrokSetupNotice';
 import { CursorSetupNotice } from '../cursor/CursorSetupNotice';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { EMPTY_MESSAGES } from '../store/store';
-import { Button, IconButton, jumpActive, type ListboxOption, moveActive, optionDomId, StatusGlyph, Tooltip } from '../ui';
+import { Button, IconButton, jumpActive, type ListboxOption, moveActive, optionDomId, StatusGlyph, Tooltip, Truncate } from '../ui';
 import { isQuickChat, otherChatWorking } from '../store/selectors';
 import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatScope';
 import { preload } from '../host/preload';
@@ -857,7 +857,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       ) : null}
       <form
         aria-label="Composer"
-        title={midTurn && !shell ? words.hint : undefined}
+        {...(midTurn && !shell && words.hint ? { 'aria-description': words.hint } : {})}
         data-mode={shell ? 'shell' : undefined}
         {...{ [FOLDER_DROP.ownerAttr]: 'composer' }}
         onSubmit={onSubmit}
@@ -900,7 +900,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
         {shell ? (
           <div data-shell-label className="flex min-w-0 items-center gap-2 px-4 pt-2.5 text-xs font-medium text-foreground">
             <SquareTerminal aria-hidden className="size-icon-sm shrink-0" />
-            <span className="min-w-0 truncate" title={projectEntry?.path}>{folderName ? SHELL_MODE.copy.label(folderName) : SHELL_MODE.copy.labelShort}</span>
+            <Truncate text={folderName ? SHELL_MODE.copy.label(folderName) : SHELL_MODE.copy.labelShort} {...(projectEntry?.path ? { full: projectEntry.path } : {})} />
             <span className="ml-auto shrink-0 font-normal text-muted-foreground">{SHELL_MODE.copy.leave}</span>
           </div>
         ) : null}

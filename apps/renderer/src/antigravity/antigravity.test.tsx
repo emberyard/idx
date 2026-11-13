@@ -25,8 +25,9 @@ describe('ticket 275: Antigravity is a first-class agent in the account picker',
       state: { activeProjectId: PROJECT, projects: { [PROJECT]: makeProject({ id: PROJECT }) }, profiles: [personal, gemini, agy, agyPro], draft: { model: null, mode: 'ask', profileId: 'pro1' } },
     });
     const trigger = screen.getByRole('button', { name: 'CLI: Antigravity · Pro one' });
-    expect(trigger.getAttribute('title')).toContain(ANTIGRAVITY.copy.explain);
-    expect(trigger.getAttribute('title')).toContain('does not allow wrapping agy');
+    expect(trigger.getAttribute('aria-description')).toContain(ANTIGRAVITY.copy.explain);
+    expect(trigger.getAttribute('aria-description')).toContain('does not allow wrapping agy');
+    expect(trigger).not.toHaveAttribute('title');
     await user.click(trigger);
     const menu = screen.getByRole('menu');
     for (const head of ['Claude', 'Gemini', 'Antigravity']) expect(within(menu).getAllByText(head).length).toBeGreaterThan(0);

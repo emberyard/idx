@@ -167,7 +167,11 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
   const rowLine = variant === 'row' ? <RowHead permission={permission} now={age} showProject={showProject} showChip={!compact} /> : null;
   const reasonLine = permission.held
     ? <HeldLine held={permission.held} {...(variant === 'row' ? { className: 'mt-1' } : {})} />
-    : reasonText ? <p data-risk-reason={permission.risk?.level} title={riskHint(permission)} className="mt-1 text-sm text-muted-foreground">{reasonText}</p> : null;
+    : reasonText ? (
+      <Tooltip label={riskHint(permission)} className="block w-full">
+        <p data-risk-reason={permission.risk?.level} aria-description={riskHint(permission)} className="mt-1 text-sm text-muted-foreground">{reasonText}</p>
+      </Tooltip>
+    ) : null;
   const askLine = <RowCommand permission={permission} command={command} showAll={showAll} onShowAll={() => setShowAll((v) => !v)} className="mt-0 min-w-0 w-full" expandable={!!reasonText || !!permission.held} />;
 
   const answerRow = state === 'undo' ? (
@@ -207,10 +211,12 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
             <div data-testid="approval-secondary" className="order-first mr-auto -ml-2 flex min-w-0 flex-1 flex-wrap items-center gap-1 opacity-0 transition-quick group-hover/perm:opacity-100 group-has-[:focus-visible]/perm:opacity-100">
               {state === 'review' ? <Button size="sm" variant="quiet" className="type-meta" data-testid="approval-not-now" data-review-close onClick={() => { flow.cancel(); refocusCard(sectionRef.current); }}>{SERIOUS_APPROVAL.copy.notNow}</Button> : null}
               {allowAlways && state !== 'review' ? (
-                <Button size="sm" variant="quiet" data-testid="approval-always" data-always-scope={scope.kind} title={scope.kind === 'patterns' || scope.kind === 'rules' ? `${scope.patterns.join('\n')}\n${scope.hint}` : scope.hint}
-                  className="type-meta max-w-full" onClick={click('always')}>
-                  <span className="min-w-0 truncate">{alwaysLabel(scope)}</span> <Kbd keys={KEYS.always} className={hint} />
-                </Button>
+                <Tooltip label={scope.kind === 'patterns' || scope.kind === 'rules' ? `${scope.patterns.join('\n')}\n${scope.hint}` : scope.hint} className="min-w-0 max-w-full">
+                  <Button size="sm" variant="quiet" data-testid="approval-always" data-always-scope={scope.kind} aria-description={scope.kind === 'patterns' || scope.kind === 'rules' ? `${scope.patterns.join('\n')}\n${scope.hint}` : scope.hint}
+                    className="type-meta max-w-full" onClick={click('always')}>
+                    <span className="min-w-0 truncate">{alwaysLabel(scope)}</span> <Kbd keys={KEYS.always} className={hint} />
+                  </Button>
+                </Tooltip>
               ) : null}
               <Button size="sm" variant="quiet" className="type-meta" data-testid="approval-deny-note" aria-expanded={false} onClick={() => setReason(true)}>{APPROVAL_FLOW.copy.denyNote}</Button>
             </div>
@@ -297,9 +303,11 @@ function RowCommand({ permission, command, showAll, onShowAll, className, expand
       {showAll ? (
         <code data-testid="approval-command" data-clamped="false" className="min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere type-code text-foreground">{text}</code>
       ) : (
-        <code data-testid="approval-command" data-clamped="true" title={text} className="flex min-w-0 flex-1 type-code text-foreground">
-          <span ref={head} className="min-w-0 overflow-hidden text-ellipsis whitespace-pre">{start}</span>{end ? <span className="shrink-0 whitespace-pre">{end}</span> : null}
-        </code>
+        <Tooltip label={text} className="min-w-0 flex-1">
+          <code data-testid="approval-command" data-clamped="true" aria-description={text} className="flex min-w-0 flex-1 type-code text-foreground">
+            <span ref={head} className="min-w-0 overflow-hidden text-ellipsis whitespace-pre">{start}</span>{end ? <span className="shrink-0 whitespace-pre">{end}</span> : null}
+          </code>
+        </Tooltip>
       )}
       {long ? <Button size="xs" variant="quiet" data-testid="approval-show-all" aria-expanded={showAll} onClick={onShowAll}>{showAll ? APPROVAL_CARD.copy.showLess : APPROVAL_CARD.copy.showAllLines}</Button> : null}
     </div>

@@ -5,7 +5,7 @@ import { cn } from '../lib/cn';
 import { useNow } from '../lib/useNow';
 import type { Permission, PermissionDecision } from '../host/rpc';
 import { isEditableTarget } from '../lib/dom';
-import { Button, Kbd, Textarea } from '../ui';
+import { Button, Kbd, Textarea, Tooltip } from '../ui';
 import { useStoppedChat } from '../chat/stoppedAsk';
 import { riskStyle } from '../chat/risk';
 import { focusIsIdle, useArmed } from '../chat/cardFocus';
@@ -113,12 +113,21 @@ export function AutoAllowNote({ at }: { at: number | undefined }) {
 export function RiskLine({ permission, plain, className }: { permission: Pick<Permission, 'risk'>; /** The card already has the danger rail, so the line is the consequence only. */ plain?: boolean; className?: string }) {
   const r = permission.risk;
   if (!r) return null;
-  return <p data-risk-reason={r.level} title={APPROVAL_RISK[r.level].hint} className={cn('mt-1 text-sm', plain ? 'text-foreground' : riskStyle(r.level).reason, className)}>{plain ? r.reason : approvalRiskLine(r.level, r.reason)}</p>;
+  const hint = APPROVAL_RISK[r.level].hint;
+  return (
+    <Tooltip label={hint} className="block w-full">
+      <p data-risk-reason={r.level} aria-description={hint} className={cn('mt-1 text-sm', plain ? 'text-foreground' : riskStyle(r.level).reason, className)}>{plain ? r.reason : approvalRiskLine(r.level, r.reason)}</p>
+    </Tooltip>
+  );
 }
 
 /** ticket 739: "Held in Bypass: <reason>" under the headline of a request the Bypass held list stopped. */
 export function HeldLine({ held, className }: { held: NonNullable<Permission['held']>; className?: string }) {
-  return <p data-bypass-held={held.key} title={BYPASS_HELD.copy.heldHint} className={cn('mt-2 text-sm font-medium text-attn-text', className)}>{BYPASS_HELD.copy.heldLine(held.reason)}</p>;
+  return (
+    <Tooltip label={BYPASS_HELD.copy.heldHint} className="block w-full">
+      <p data-bypass-held={held.key} aria-description={BYPASS_HELD.copy.heldHint} className={cn('mt-2 text-sm font-medium text-attn-text', className)}>{BYPASS_HELD.copy.heldLine(held.reason)}</p>
+    </Tooltip>
+  );
 }
 
 

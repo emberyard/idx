@@ -4,7 +4,7 @@ import { guardKeyboard } from '../chat/cardFocus';
 import { HoldAllow } from '../chat/HoldAllow';
 import { riskIcon } from '../chat/risk';
 import { cn } from '../lib/cn';
-import { Button, Card } from '../ui';
+import { Button, Card, Tooltip } from '../ui';
 import { type RiskTier, tierLevel } from './riskWord';
 
 /**
@@ -24,12 +24,13 @@ const CHIP: Record<RiskTier, string> = {
 /** The risk chip: shape (icon) plus word, never colour alone. */
 export function RiskChipView({ tier, hint }: { tier: RiskTier; hint?: string | undefined }) {
   const Icon = riskIcon(tierLevel(tier));
-  return (
-    <span data-testid="approval-risk" data-risk-chip={tier} {...(hint ? { title: hint } : {})}
+  const chip = (
+    <span data-testid="approval-risk" data-risk-chip={tier} {...(hint ? { 'aria-description': hint } : {})}
       className={cn('inline-flex h-badge shrink-0 items-center gap-1 rounded-sm bg-overlay-hover px-1.5 type-caption font-medium tabular-nums', CHIP[tier])}>
       <Icon aria-hidden className="size-icon-sm" />{APPROVAL_FLOW.copy.risk[tier]}
     </span>
   );
+  return hint ? <Tooltip label={hint}>{chip}</Tooltip> : chip;
 }
 
 export interface CardFrameProps extends Omit<HTMLAttributes<HTMLElement>, 'className' | 'children'> {

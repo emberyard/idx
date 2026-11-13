@@ -94,7 +94,8 @@ describe('ticket 504: Chat settings', () => {
   it('the model chip\'s hover also carries the CLI\'s words, never ours', async () => {
     renderWithIdx(<Composer />, { client: host('grok'), state: state('grok', 'started', 'grok-4.7-build-fast') });
     const chip = await screen.findByRole('button', { name: 'Model: Grok 4.7 Fast' });
-    expect(chip).toHaveAttribute('title', 'Model: Grok 4.7 Fast. Fast variant. 2x the price.');
+    expect(chip).toHaveAttribute('aria-description', 'Model: Grok 4.7 Fast. Fast variant. 2x the price.');
+    expect(chip).not.toHaveAttribute('title');
   });
 
   for (const id of ['cur', 'gem'] as const) {

@@ -106,7 +106,8 @@ describe('ticket 472: the CLI is fixed once the chat has started', () => {
     const chip = screen.getByRole('button', { name: 'CLI: Cursor' });
     expect(chip).toBeDisabled();
     expect(chip).toHaveAttribute('data-locked', 'true');
-    expect(chip.getAttribute('title')).toContain(CLI_CHIP.fixed('Cursor'));
+    expect(chip.getAttribute('aria-description')).toContain(CLI_CHIP.fixed('Cursor'));
+    expect(chip).not.toHaveAttribute('title');
     // IDX-793: a started chat still shows the CLI name. A compact slab is what drops it.
     expect(chip.querySelector('[data-picker-label]')).toHaveTextContent('Cursor');
   });
@@ -114,7 +115,7 @@ describe('ticket 472: the CLI is fixed once the chat has started', () => {
     const { user } = started('personal', 'claude', [personal, work, gem]);
     const chip = screen.getByRole('button', { name: 'CLI: Claude · Personal' });
     expect(chip).toBeEnabled();
-    expect(chip.getAttribute('title')).toContain(CLI_CHIP.fixed('Claude'));
+    expect(chip.getAttribute('aria-description')).toContain(CLI_CHIP.fixed('Claude'));
     await user.click(chip);
     const menu = screen.getByRole('menu', { name: CLI_CHIP.menuLabel });
     expect(within(menu).getByRole('menuitem', { name: /^Work/ })).toBeInTheDocument();

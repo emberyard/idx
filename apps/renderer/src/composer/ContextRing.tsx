@@ -9,7 +9,7 @@ import { useIsAntigravityChat } from '../antigravity/AntigravityChat';
 import type { ContextMap } from '../host/rpc';
 import { errorMessage } from '../lib/useAsync';
 import { cn } from '../lib/cn';
-import { Meter } from '../ui';
+import { Meter, Tooltip } from '../ui';
 import { formatTokens } from '../lib/format';
 import { EMPTY_MESSAGES } from '../store/store';
 import { useClient, useIdx } from '../store/context';
@@ -35,6 +35,7 @@ export function ContextRing({ sessionId }: { sessionId: string }) {
   const title = CONTEXT_RING.title(used, max) + (level ? ` · ${level}` : '');
   return (
     <>
+      <Tooltip label={tip}>
       <button
         ref={anchor}
         type="button"
@@ -43,7 +44,6 @@ export function ContextRing({ sessionId }: { sessionId: string }) {
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={tip}
-        title={tip}
         onClick={() => setOpen(!open)}
         className={cn(
           'inline-flex size-control-sm shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
@@ -58,6 +58,7 @@ export function ContextRing({ sessionId }: { sessionId: string }) {
           />
         </svg>
       </button>
+      </Tooltip>
       <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} label={title} side="top">
         <div data-testid="context-ring-panel" className="flex flex-col gap-2 p-2">
           <p className="text-sm text-foreground">{title}</p>

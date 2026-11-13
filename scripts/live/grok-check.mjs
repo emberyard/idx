@@ -197,7 +197,7 @@ try {
   const turns = (await host.call('session.messages', { id: s.id })).messages.flatMap((m) => m.parts).filter((p) => p.type === 'usage');
   check('499: that turn\'s usage is stamped with the effort, the first one with Grok\'s own level', turns.at(-1)?.effort === 'medium' && turns[0]?.effort === 'high', turns.map((t) => t.effort));
   // The token line under answers is gone. Effort is on the Worked row's hover (usage line), not a footer.
-  check('499: the Worked row says "Medium effort"', await until('effort on worked row', async () => /Medium effort/.test(await M.eval(`[...document.querySelectorAll('[data-work-label]')].map((e) => e.closest('button')?.title ?? '').join('\\n')`) ), 8000).then(() => true, () => false));
+  check('499: the Worked row says "Medium effort"', await until('effort on worked row', async () => /Medium effort/.test(await M.eval(`[...document.querySelectorAll('[data-work-label]')].map((e) => { const b = e.closest('button'); return b?.getAttribute('aria-description') || b?.getAttribute('title') || ''; }).join('\\n')`) ), 8000).then(() => true, () => false));
   check('499: the fast model is a model of its own in the list (Fake Grok B Fast)', await pick(M, 'model', 'Fake Grok B'));
   const modelCfg = await until('set_config_option model', () => events().find((e) => e.event === 'set_config_option' && e.configId === 'model' && e.value === 'fake-grok-b'), 10000);
   check('499: the model switch went through the typed model option, not session/set_model', modelCfg.shape === 'string' && !events().some((e) => e.event === 'set_model' && e.via === 'method'), modelCfg);
@@ -266,7 +266,7 @@ try {
   await until('4b working', async () => (await statusOf()) === 'working', 10000);
   // The finished Usage bar names every account (including Gemini). The hint itself must still be the queue line and must not name another CLI.
   check('4b: while Grok works the hint reads "↵ queue in Grok · ⌘↵ stop and send" and never names Gemini', await until('hint', async () => {
-    const hint = await M.eval(`document.querySelector('form[aria-label="Composer"]')?.getAttribute('title') ?? ''`);
+    const hint = await M.eval(`(() => { const f = document.querySelector('form[aria-label="Composer"]'); return f?.getAttribute('aria-description') || f?.getAttribute('title') || ''; })()`);
     return hint.includes('↵ queue in Grok · ⌘↵ stop and send') && !/Gemini/.test(hint);
   }, 8000).then(() => true, () => false));
   const q2 = await host.call('session.send', { id: s.id, input: { text: 'queued second' } });
