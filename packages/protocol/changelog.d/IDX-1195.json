@@ -1,6 +1,7 @@
 {
-  "headline": "Several pull requests can share one live check instead of each running its own.",
+  "headline": "A release reuses live checks that already passed on that exact build.",
   "behind": [
-    "A failed suite names the branches whose diff selected it, and the result records the commits that were tested."
+    "The release script fetches the merge commit before the pre-tag check.",
+    "A bump pull request runs the full protocol unit tests."
   ]
 }

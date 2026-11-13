@@ -1,0 +1,5 @@
+{
+  "new": [
+    "[behind] Several pull requests can share one live check instead of each running its own; a failed suite names the branches whose diff selected it."
+  ]
+}
