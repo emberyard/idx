@@ -52,7 +52,7 @@ describe('IDX-1196 persistence edges', () => {
     const torn = scratch();
     const bdir = join(torn, DB_SAFETY.backupDir);
     mkdirSync(bdir);
-    const header = Buffer.from('SQLite format 3\0');
+    const header = Buffer.alloc(4096); Buffer.from('SQLite format 3\0', 'latin1').copy(header); header.writeUInt16BE(4096, 16);
     for (let i = 0; i < 10; i++) writeFileSync(join(bdir, backupFileName(1_700_000_000_000 + i * 1000, 'daily', 4)), header);
     writeFileSync(join(torn, DB_SAFETY.files.backupSettings), '{"keep":60');
     expect(readBackupKeep(torn)).toBe(DB_SAFETY.keep.max);

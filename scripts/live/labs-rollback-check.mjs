@@ -57,7 +57,8 @@ await new Promise((r) => feed.listen(PORTS.feed, '127.0.0.1', r));
 const BACKUPS = join(DIR, 'data', 'backups');
 mkdirSync(BACKUPS, { recursive: true });
 const BACKUP = `idx-20261028T100000000Z-pre-migration-v${PREV_SCHEMA ?? 0}.db`;
-const header = Buffer.alloc(4096); Buffer.from('SQLite format 3\0', 'latin1').copy(header);
+// Page size is a big-endian uint16 at offset 16. Zero there is not a whole database, so the backup is not offered.
+const header = Buffer.alloc(4096); Buffer.from('SQLite format 3\0', 'latin1').copy(header); header.writeUInt16BE(4096, 16);
 writeFileSync(join(BACKUPS, BACKUP), header, { mode: 0o600 });
 
 const ENV = { IDX_TEST_LABS: '1', IDX_ROLLBACK_FEED_URL: `http://127.0.0.1:${PORTS.feed}` };

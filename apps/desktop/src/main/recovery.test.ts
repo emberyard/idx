@@ -10,7 +10,8 @@ let dir: string;
 beforeEach(() => { dir = realpathSync(mkdtempSync(join(tmpdir(), 'idx-recovery-'))); mkdirSync(join(dir, DB_SAFETY.backupDir)); });
 afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
 
-const SQLITE = Buffer.concat([Buffer.from(DB_SAFETY.sqliteHeader, 'latin1'), Buffer.alloc(100, 1)]);
+// One whole page: magic, then page size 4096 at offset 16. A header with no page size is not a usable backup.
+const SQLITE = Buffer.alloc(4096); Buffer.from(DB_SAFETY.sqliteHeader, 'latin1').copy(SQLITE); SQLITE.writeUInt16BE(4096, 16);
 const putBackup = (at: number, schema = 24, body: Buffer = SQLITE): string => {
   const name = backupFileName(at, 'daily', schema);
   writeFileSync(join(dir, DB_SAFETY.backupDir, name), body);
