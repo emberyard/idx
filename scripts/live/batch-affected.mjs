@@ -7,12 +7,13 @@
 // whose own diff selects it. --bisect reruns only the failed suites with one candidate removed at a time.
 // Nothing is skipped or waived.
 import { execFileSync, spawn } from 'node:child_process';
-import { writeFileSync, rmSync } from 'node:fs';
+import { writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { select, loadCoverageMap, loadSuites } from './select-suites.mjs';
-import { RUN_AS } from './suite-map.mjs';
+import { liveBase, acquireRunner, releaseRunner, pidAlive } from './runner-lock.mjs';
+import { runSuitePool, createLoadGate, unregisteredLiveScripts, logUnregistered } from './suite-runner.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const GIT_ID = {
@@ -23,19 +24,62 @@ const GIT_ID = {
 };
 
 export function parseArgs(argv) {
-  const opt = { base: 'origin/dev', out: null, bisect: false, inputs: [], fetch: true };
+  const opt = {
+    base: 'origin/dev', out: null, bisect: false, inputs: [], fetch: true,
+    serial: false, rerunFailed: null, alsoBase: false,
+  };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--base') opt.base = argv[++i];
     else if (a === '--out') opt.out = argv[++i];
     else if (a === '--bisect') opt.bisect = true;
     else if (a === '--no-fetch') opt.fetch = false;
+    else if (a === '--serial') opt.serial = true;
+    else if (a === '--also-base') opt.alsoBase = true;
+    else if (a === '--rerun-failed') opt.rerunFailed = argv[++i];
     else if (a === '--') continue;
     else if (a.startsWith('--')) throw new Error(`batch-affected: unknown argument ${a}`);
     else opt.inputs.push(a);
   }
-  if (!opt.inputs.length) throw new Error('batch-affected: pass pull request numbers or branch names');
+  if (!opt.inputs.length && !opt.rerunFailed) throw new Error('batch-affected: pass pull request numbers or branch names');
+  if (opt.rerunFailed && !opt.rerunFailed.trim()) throw new Error('batch-affected: --rerun-failed needs a result file');
   return opt;
+}
+
+/** Failed suites from an earlier result whose inputs are the same set, in that file's order. */
+export function previousFailed(prev, inputs) {
+  if (!prev?.results) return [];
+  const a = (prev.inputs ?? []).map((r) => String(r.input)).sort();
+  const b = inputs.map(String).sort();
+  if (!a.length || a.join('\0') !== b.join('\0')) return [];
+  return prev.results.filter((r) => r.status === 'fail').map((r) => r.suite);
+}
+
+/**
+ * Previous failures first, then suites an input's own diff selects, then the rest.
+ * Within the last two groups, `suites` order (package.json order) is kept.
+ */
+export function orderBatchSuites(suites, { failed = [], owned = [] } = {}) {
+  const have = new Set(suites);
+  const failedSet = new Set(failed.filter((s) => have.has(s)));
+  const ownedSet = new Set(owned);
+  const first = failed.filter((s) => failedSet.has(s));
+  const second = suites.filter((s) => ownedSet.has(s) && !failedSet.has(s));
+  const rest = suites.filter((s) => !failedSet.has(s) && !ownedSet.has(s));
+  return [...first, ...second, ...rest];
+}
+
+/** pass/pass, pass/fail, fail/pass, or fail/fail from two exit codes. */
+export function rerunLabel(rc1, rc2) {
+  const word = (rc) => (rc === 0 ? 'pass' : 'fail');
+  return `${word(rc1)}/${word(rc2)}`;
+}
+
+/** A new path. Never the source result, even when --out names it. */
+export function rerunDestination(source, out) {
+  if (out && resolve(out) !== resolve(source)) return out;
+  if (source.endsWith('.json')) return source.replace(/\.json$/, '.rerun.json');
+  return `${source}.rerun.json`;
 }
 
 /** Suites in package.json order. Later lists only add names the first list did not have. */
@@ -120,12 +164,6 @@ async function defaultBuild(cwd) {
   return spawnOk('pnpm', ['--dir', cwd, 'build'], cwd);
 }
 
-async function defaultRunSuite(name, cwd) {
-  const lock = join(cwd, 'scripts/live/live-lock.sh');
-  const script = RUN_AS[name] ?? name;
-  return spawnOk('bash', [lock, name, 'pnpm', '--dir', cwd, `live:${script}`], cwd);
-}
-
 function mergeOne(git, cwd, ref) {
   const merged = gitResult(git, cwd, ['merge', '--no-ff', '--no-edit', ref]);
   if (merged.code === 0) return { ok: true };
@@ -162,15 +200,32 @@ function showFile(git, cwd, spec) {
  * @param {function} [opts.build]
  * @param {function} [opts.runSuite]
  * @param {function} [opts.workDir]
+ * @param {boolean} [opts.serial]
+ * @param {boolean} [opts.alsoBase]
+ * @param {string|null} [opts.rerunFailed]
+ * @param {string} [opts.liveBase]
+ * @param {function} [opts.log]
  */
 export async function runBatch(opts) {
   const root = opts.root ?? ROOT;
   const git = opts.git ?? defaultGit;
   const baseName = opts.base ?? 'origin/dev';
   const fetch = opts.fetch !== false;
+  const log = opts.log ?? console.error;
+  let rerunSource = null;
+  if (opts.rerunFailed) {
+    const raw = readFileSync(opts.rerunFailed, 'utf8');
+    rerunSource = JSON.parse(raw);
+    opts = {
+      ...opts,
+      inputs: (rerunSource.inputs ?? []).map((r) => r.input).filter(Boolean),
+      out: rerunDestination(opts.rerunFailed, opts.out),
+    };
+    if (!opts.inputs.length) throw new Error('batch-affected: rerun result has no inputs');
+  }
   const resolve = opts.resolve ?? ((input) => defaultResolve(input, git, root, fetch));
   const build = opts.build ?? defaultBuild;
-  const runSuite = opts.runSuite ?? ((name, cwd) => defaultRunSuite(name, cwd));
+  const runSuite = opts.runSuite ?? null;
   const coverage = opts.coverage !== false;
   const stamp = opts.stamp ?? Date.now();
   const made = [];
@@ -215,7 +270,15 @@ export async function runBatch(opts) {
   const combinedFiles = changedNames(git, dir, baseCommit, 'HEAD');
   const combined = selectionFor(combinedFiles, dir, { coverage, readSides });
   const included = resolved.filter((r) => r.included);
-  const suites = included.length ? unionSuites([combined.suites], order) : [];
+  let suites = included.length ? unionSuites([combined.suites], order) : [];
+  let packageScripts = {};
+  try { packageScripts = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).scripts ?? {}; } catch { packageScripts = {}; }
+  const unregistered = unregisteredLiveScripts(packageScripts);
+  if (unregistered.length) logUnregistered(unregistered, log);
+  suites = suites.filter((name) => !unregistered.includes(name));
+  const owned = [...new Set(included.flatMap((r) => r.suites ?? []))];
+  const previous = !rerunSource && opts.out ? readJson(opts.out) : null;
+  if (!rerunSource) suites = orderBatchSuites(suites, { failed: previousFailed(previous, opts.inputs), owned });
 
   const result = {
     base: baseName,
@@ -229,8 +292,16 @@ export async function runBatch(opts) {
     suites,
     results: [],
     bisect: [],
+    unregistered,
     waived: false,
   };
+  if (rerunSource) {
+    result.rerunOf = opts.rerunFailed;
+    const failedBefore = (rerunSource.results ?? []).filter((r) => r.status === 'fail').map((r) => r.suite);
+    suites = failedBefore.filter((name) => suites.includes(name) || order.includes(name));
+    suites = suites.filter((name) => !unregistered.includes(name));
+    result.suites = suites;
+  }
 
   if (!included.length) {
     result.integration = { ref: branch, commit: baseCommit, tree: baseTree };
@@ -247,14 +318,95 @@ export async function runBatch(opts) {
     return finish(result, opts, git, root, made);
   }
 
-  for (const suite of suites) {
-    const rc = await runSuite(suite, dir);
-    const status = rc === 0 ? 'pass' : 'fail';
-    result.results.push({ suite, rc, status, owners: ownersOf(suite, resolved), waived: false });
+  const stateBase = opts.liveBase ?? liveBase(opts.env);
+  const held = opts.lock === false ? { ok: true } : await acquireRunner({
+    base: stateBase,
+    pid: process.pid,
+    queue: false,
+    isAlive: opts.isAlive ?? pidAlive,
+    sleep: opts.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))),
+  });
+  if (!held.ok) {
+    result.integration = headOf(git, dir, branch);
+    for (const suite of suites) {
+      result.results.push({ suite, rc: null, status: 'not-run', owners: ownersOf(suite, resolved), waived: false, reason: `another live run is already going (${held.pid ?? 'unknown'})` });
+    }
+    return finish(result, opts, git, root, made);
   }
-  result.integration = headOf(git, dir, branch);
+  const gate = createLoadGate({ ...opts, log, label: 'live:batch' });
+  const started = opts.now ? opts.now() : Date.now();
+  const failedNames = [];
+  let done = 0;
+  const planned = rerunSource ? suites.length * 2 : suites.length;
+  const note = (row) => {
+    done += 1;
+    const name = row.suite ?? row.s;
+    if (row.rc !== 0 && row.rc != null && !failedNames.includes(name)) failedNames.push(name);
+    const elapsed = Math.round(((opts.now ? opts.now() : Date.now()) - started) / 1000);
+    log(`[live:batch] ${done}/${planned} done; failed: ${failedNames.length ? failedNames.join(', ') : 'none'}; elapsed ${elapsed}s`);
+  };
+  try {
+    if (rerunSource) {
+      for (const suite of suites) {
+        const attempts = [];
+        for (let n = 0; n < 2; n++) {
+          const pool = await runSuitePool([suite], {
+            root: dir, serial: true, slots: 1, gate, runSuite, log, label: 'live:batch',
+          });
+          const row = pool.results[0];
+          attempts.push(row ? row.rc : null);
+          if (row) note(row);
+        }
+        const [rc1, rc2] = attempts;
+        const label = rc1 == null || rc2 == null ? 'not-run' : rerunLabel(rc1, rc2);
+        const passed = rc1 === 0 && rc2 === 0;
+        result.results.push({
+          suite, rc: passed ? 0 : (rc1 === 0 ? rc2 : rc1), status: passed ? 'pass' : 'fail',
+          label, attempts, owners: ownersOf(suite, resolved), waived: false,
+        });
+      }
+    } else {
+      const pool = await runSuitePool(suites, {
+        root: dir, serial: !!opts.serial, gate, runSuite, log, label: 'live:batch',
+        env: opts.env, slots: opts.slots, onDone: (row) => note(row),
+      });
+      for (const row of pool.results) {
+        const status = row.rc === 0 ? 'pass' : 'fail';
+        result.results.push({ suite: row.suite, rc: row.rc, status, owners: ownersOf(row.suite, resolved), waived: false });
+      }
+      for (const name of pool.unstarted) {
+        if (result.results.some((r) => r.suite === name)) continue;
+        result.results.push({ suite: name, rc: null, status: 'not-run', owners: ownersOf(name, resolved), waived: false, reason: 'load' });
+      }
+      if (pool.loadAbort) result.loadAbort = pool.loadAbort.message;
+    }
+    result.integration = headOf(git, dir, branch);
 
-  if (opts.bisect) {
+    if (opts.alsoBase) {
+      const failedRows = result.results.filter((r) => r.status === 'fail');
+      if (failedRows.length) {
+        const baseBranch = `idx-batch-base-${stamp}`;
+        const baseDir = join(tmpdir(), `idx-batch-base-${stamp}-${process.pid}`);
+        addWorktree(git, root, baseDir, baseBranch, baseCommit);
+        made.push({ dir: baseDir, branch: baseBranch });
+        const baseBuild = await build(baseDir);
+        for (const row of failedRows) {
+          if (baseBuild !== 0) { row.onBase = 'not-run'; row.onBaseReason = 'build failed'; continue; }
+          const pool = await runSuitePool([row.suite], {
+            root: baseDir, serial: true, slots: 1, gate, runSuite, log, label: 'live:batch',
+          });
+          const rc = pool.results[0]?.rc;
+          row.onBase = rc === 0 ? 'pass' : (rc == null ? 'not-run' : 'fail');
+          row.onBaseRc = rc ?? null;
+          log(`[live:batch] ${done}/${planned} done; failed: ${failedNames.length ? failedNames.join(', ') : 'none'}; on base ${row.suite}: ${row.onBase}; elapsed ${Math.round(((opts.now ? opts.now() : Date.now()) - started) / 1000)}s`);
+        }
+      }
+    }
+  } finally {
+    if (opts.lock !== false) releaseRunner(stateBase, process.pid);
+  }
+
+  if (opts.bisect && !rerunSource) {
     const failed = result.results.filter((r) => r.status === 'fail');
     for (const fail of failed) {
       for (const candidate of fail.owners) {
@@ -282,8 +434,14 @@ async function bisectOne({ git, root, baseCommit, resolved, candidate, suite, bu
   }
   const buildRc = await build(dir);
   if (buildRc !== 0) return { suite, removed: candidate, rc: null, status: 'not-run', reason: 'build failed', culprit: false };
-  const rc = await runSuite(suite, dir);
+  const rc = runSuite
+    ? await runSuite(suite, dir)
+    : (await runSuitePool([suite], { root: dir, serial: true, label: 'live:batch' })).results[0]?.rc ?? 1;
   return { suite, removed: candidate, rc, status: rc === 0 ? 'pass' : 'fail', culprit: false, coverageUsed: coverage !== false };
+}
+
+function readJson(path) {
+  try { return JSON.parse(readFileSync(path, 'utf8')); } catch { return null; }
 }
 
 function headOf(git, dir, ref) {
@@ -322,7 +480,12 @@ export function formatText(result) {
   lines.push('suites:');
   for (const row of result.results) {
     const mark = row.status === 'pass' ? 'ok' : 'FAIL';
-    lines.push(`  ${mark} ${row.suite} owners: ${row.owners.join(', ')}${row.reason ? ` (${row.reason})` : ''}`);
+    const extra = [
+      row.label ? `rerun ${row.label}` : '',
+      row.onBase ? `on base: ${row.onBase}` : '',
+      row.reason ? `(${row.reason})` : '',
+    ].filter(Boolean).join(' ');
+    lines.push(`  ${mark} ${row.suite} owners: ${row.owners.join(', ')}${extra ? ` ${extra}` : ''}`);
   }
   if (result.bisect?.length) {
     lines.push('bisect:');
