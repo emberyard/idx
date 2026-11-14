@@ -23,13 +23,16 @@ const sizeNames = new Set(Object.keys(text));
 /** Colour classes whose name is no token, from every class-looking token in the string literals of `src`. */
 export function unmappedColourClasses(src: string): string[] {
   const out: string[] = [];
-  for (const [, , str] of src.matchAll(/(['"`])((?:(?!\1)[^\n\\]|\\.)*)\1/g)) {
-    if (/[.,;:] /.test(str!)) continue; // prose, not a class list
-    for (const raw of str!.split(/\s+/)) {
+  for (const m of src.matchAll(/(['"`])((?:(?!\1)[^\n\\]|\\.)*)\1/g)) {
+    const str = m[2]!;
+    // A kit name (`data-kit="text-link"`) is not a colour class.
+    if (/data-kit=$/.test(src.slice(Math.max(0, (m.index ?? 0) - 12), m.index ?? 0))) continue;
+    if (/[.,;:] /.test(str)) continue; // prose, not a class list
+    for (const raw of str.split(/\s+/)) {
       const cls = raw.replace(/^(?:(?:[^\s:[\]]+|\[[^\]]*\]):)+/, '').replace(/^[!-]/, '');
-      const m = COLOUR_RE.exec(cls);
-      if (!m) continue;
-      const name = m[2]!;
+      const colour = COLOUR_RE.exec(cls);
+      if (!colour) continue;
+      const name = colour[2]!;
       if ((COLOR_ROLES as readonly string[]).includes(name) || KEYWORDS.has(name) || sizeNames.has(name) || NOT_COLOUR.some((re) => re.test(name))) continue;
       out.push(raw);
     }

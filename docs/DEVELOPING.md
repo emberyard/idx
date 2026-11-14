@@ -2,6 +2,7 @@
 
 Developer reference: how the repo is laid out, how to run, test, package and release it. The product overview is the
 [README](../README.md); the contract is `docs/superpowers/specs/2026-10-11-idx-spec.md`; agent rules are `CLAUDE.md`.
+Processes and where state lives: [ARCHITECTURE.md](ARCHITECTURE.md). The release as the scripts do it now: [RUNBOOK.md](RUNBOOK.md). How a live suite is chosen: [LIVE-SUITES.md](LIVE-SUITES.md). Every `package.json` script is listed under [Scripts](#scripts).
 
 IDX is private and closed ("IDX" is a working name: UI strings read `PRODUCT_NAME` in `packages/protocol/src/config.ts`,
 so a rename is one constant; the codename `idx` is fixed: `@idx/*`, `dev.emberyard.idx`). Open source is undecided and
@@ -31,6 +32,14 @@ pnpm workspace (`apps/*`, `packages/*`, `packages/salvage/*`).
 | `packages/adapter-cursor`, `packages/acp` | Cursor CLI over `cursor-agent acp` in the chat view (IDX-459); `@idx/acp` is the shared newline-delimited JSON-RPC client and ACP types (Gemini and Grok can move onto it). Design, evidence and the plan caveat (Grok and Composer included, other models billed): `docs/adapters/cursor.md`. |
 | `packages/tokens` | Design tokens (OKLCH tokens for both themes, with contrast tests). |
 | `packages/salvage/pty` | PTY manager ported from Yantra (terminals, subsystem E). |
+| `apps/phone` | Browser phone. The host serves it. Shared logic is `packages/phone-core`. |
+| `apps/mobile` | Native phone (Expo). Same host gateway as the web phone. |
+| `packages/adapter-kimi`, `packages/adapter-opencode`, `packages/adapter-codex`, `packages/adapter-dsh` | Kimi, OpenCode, Codex, and the DeepSeek harness (`dsh`). Index: `docs/adapters/README.md`. |
+| `packages/mcp` | MCP stdio server (`idx-mcp`). A thin forwarder. The host decides. |
+| `packages/link` | Remote-access crypto only (Noise IK / IKpsk2). No network and no disk. The host does not import it. |
+| `services/relay` | Cloudflare Worker that forwards opaque frames. Deploy: `services/relay/DEPLOY.md`. |
+
+The workspace globs are `apps/*`, `packages/*`, `packages/salvage/*`, and `services/*` (`pnpm-workspace.yaml`).
 
 ## Prerequisites
 
@@ -73,6 +82,307 @@ Words and the short-commit length live in `DEV_MARKER`.
 The desktop starts the host itself (`@idx/host/dist/main.js` under Electron-as-Node), so build it first:
 `pnpm build`, or at least `pnpm --filter @idx/protocol --filter @idx/host build`.
 
+## Scripts
+
+Every script in every `package.json`, one line each, grouped by job. Commands are the script values on this tree. A live suite's assertions stay in the Live checks table. `pnpm live:<name>` is the root script of that name.
+
+### Workspace root
+
+#### Checks, tests and builds
+
+- `pnpm typecheck` — Typecheck every workspace package that has a `typecheck` script (`pnpm -r --if-present`).
+- `pnpm check:pr` — Plan the checks for this branch (`scripts/dev/check-pr.mjs`). Fetches `origin/main` unless `--no-fetch` or `CHECK_PR_NO_FETCH=1`, and rebases onto it when that is safe and the branch is not pushed. Exit 1 on any FAIL.
+- `pnpm lint` — Run `tsc --noEmit` in every `apps/` and `packages/` package that has a `typecheck` or `lint` script (`scripts/lint.mjs`). It does not walk `services/`. There is no ESLint.
+- `pnpm test` — Run every package `test` script, one package at a time.
+- `pnpm test:appearance` — Appearance-only tests in `@idx/renderer`, `@idx/phone` and `@idx/tokens` (`IDX_APPEARANCE=only`).
+- `pnpm test:faults` — Host fault-injection tests plus the ACP connection fault file.
+- `pnpm build` — Build every workspace package that has a `build` script.
+- `pnpm check:harness-versions` — Print pinned harness versions next to the latest on npm or GitHub (`scripts/check-harness-versions.mjs`). `--strict` exits 1 when a stable is newer.
+- `pnpm drift:fakes` — Compare the fake CLIs with the newest capture fixtures (`scripts/drift-fakes.mjs`). No network and no real CLI.
+
+#### Develop
+
+- `pnpm dev` — Start the Electron dev app (`@idx/desktop` `dev`).
+- `pnpm dev:latest` — Dev app from a detached `origin/main` worktree at `~/idx-dev-latest` (`scripts/dev/latest.mjs`).
+- `pnpm smoke:real` — One tiny prompt to each installed CLI in a throwaway repo, using logins already on the Mac (`scripts/smoke-real.mjs`). It does not open a login flow and it refuses to run in CI. Needs `pnpm build` first.
+- `pnpm record:acp` — Record an ACP capture (`scripts/record-acp.mjs`). By hand, on a CLI you are already signed in to.
+
+#### Remote boxes
+
+- `pnpm check:remote` — Preflight for a remote-box run (`scripts/remote/check-remote.mjs`).
+- `pnpm remote:box` — Start a throwaway cloud box for the full gate (`scripts/remote/box.mjs`).
+- `pnpm remote:sweep` — Delete leftover remote boxes (`scripts/remote/sweep.mjs`).
+- `pnpm remote:snapshot` — Build or refresh the warm box snapshot (`scripts/remote/snapshot-cli.mjs`).
+- `pnpm remote:report` — Print a remote-run report from the ledger (`scripts/remote/report.mjs`).
+- `pnpm remote:config` — Show or set one remote-run setting (`scripts/remote/config-cli.mjs`).
+- `pnpm test:remote` — Node tests of the remote-box scripts (`scripts/remote/remote.test.mjs`).
+
+#### Live selection
+
+- `pnpm live:affected` — Select suites for the diff and run them (`scripts/live/select-suites.mjs --run`). See `docs/LIVE-SUITES.md`.
+- `pnpm live:batch` — One shared live pass for several pull requests or branches (`scripts/live/batch-affected.mjs`).
+- `pnpm live:display4` — The display suite in four shards (`scripts/live/display-shards.mjs`). `RUN_AS` sends `live:display` here.
+
+#### Bench
+
+- `pnpm bench:chat` — Chat bench (`scripts/bench/chat-bench.mjs`).
+
+#### Live suites
+
+Each of these starts a hidden scratch app through the file in the root `package.json`. Meta scripts are in Live selection above. `live:affected` runs `display` as `display4`.
+
+- `pnpm live:hugefiles` — Hidden scratch app: files huge check (`scripts/live/files-huge-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:switch` — Hidden scratch app: switch test (`scripts/live/switch-test.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:rewind` — Hidden scratch app: rewind check (`scripts/live/rewind-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:snapshots` — Hidden scratch app: snapshots check (`scripts/live/snapshots-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:undoturn` — Hidden scratch app: undoturn (`scripts/live/undoturn.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:worktrees` — Hidden scratch app: worktrees check (`scripts/live/worktrees-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:draft` — Hidden scratch app: draft check (`scripts/live/draft-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:terminals` — Hidden scratch app: terminal scale test (`scripts/live/terminal-scale-test.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:scatter` — Hidden scratch app: terminal scatter test (`scripts/live/terminal-scatter-test.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:termrecovery` — Hidden scratch app: terminal recovery test (`scripts/live/terminal-recovery-test.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:transcript` — Hidden scratch app: transcript check (`scripts/live/transcript-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:transcriptscroll` — Hidden scratch app: transcript scroll check (`scripts/live/transcript-scroll-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:attach` — Hidden scratch app: attach check (`scripts/live/attach-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:status` — Hidden scratch app: status check (`scripts/live/status-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:layout` — Hidden scratch app: layout check (`scripts/live/layout-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:windows` — Hidden scratch app: windows (`scripts/live/windows.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:menus` — Hidden scratch app: menu check (`scripts/live/menu-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:paneltabs` — Hidden scratch app: panel tabs check (`scripts/live/panel-tabs-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:modelmenu` — Hidden scratch app: model menu check (`scripts/live/model-menu-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:lifecycle` — Hidden scratch app: lifecycle test (`scripts/live/lifecycle-test.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:stopchat` — Hidden scratch app: stop chat check (`scripts/live/stop-chat-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:dock` — Hidden scratch app: dock menu test (`scripts/live/dock-menu-test.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:agy` — Hidden scratch app: agy check (`scripts/live/agy-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:rules` — Hidden scratch app: rules check (`scripts/live/rules-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:grok` — Hidden scratch app: grok check (`scripts/live/grok-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:cursor` — Hidden scratch app: cursor check (`scripts/live/cursor-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:kimi` — Hidden scratch app: kimi check (`scripts/live/kimi-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:opencode` — Hidden scratch app: opencode check (`scripts/live/opencode-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:dsh` — Hidden scratch app: dsh check (`scripts/live/dsh-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:termstart` — Hidden scratch app: termstart check (`scripts/live/termstart-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:startfail` — Hidden scratch app: startfail check (`scripts/live/startfail-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:startfault` — Hidden scratch app: startfault check (`scripts/live/startfault-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:hoststart` — Hidden scratch app: hoststart check (`scripts/live/hoststart-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:shortcuts` — Hidden scratch app: shortcuts guide test (`scripts/live/shortcuts-guide-test.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:guide` — Hidden scratch app: guide check (`scripts/live/guide-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:trust` — Hidden scratch app: trust test (`scripts/live/trust-test.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:approvals` — Hidden scratch app: approvals test (`scripts/live/approvals-test.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:approvalcard` — Hidden scratch app: approval card check (`scripts/live/approval-card-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:accounts` — Hidden scratch app: accounts check (`scripts/live/accounts-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:archive` — Hidden scratch app: archive check (`scripts/live/archive-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:search` — Hidden scratch app: search check (`scripts/live/search-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:outside` — Hidden scratch app: outside check (`scripts/live/outside-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:consistency` — Hidden scratch app: consistency check (`scripts/live/consistency-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:acctkinds` — Hidden scratch app: acctkinds (`scripts/live/acctkinds.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:acctui` — Hidden scratch app: account ui check (`scripts/live/account-ui-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:colour` — Hidden scratch app: colour check (`scripts/live/colour-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:climark` — Hidden scratch app: climark check (`scripts/live/climark-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:projectcards` — Hidden scratch app: project cards check (`scripts/live/project-cards-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:synccheck` — Hidden scratch app: sync check check (`scripts/live/sync-check-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:onebrain` — Hidden scratch app: onebrain check (`scripts/live/onebrain-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:foundfolders` — Hidden scratch app: found folders check (`scripts/live/found-folders-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:compare` — Hidden scratch app: compare check (`scripts/live/compare-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:jira` — Hidden scratch app: jira check (`scripts/live/jira-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:phone` — Hidden scratch app: phone check (`scripts/live/phone-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:sentfiles` — Hidden scratch app: sentfiles check (`scripts/live/sentfiles-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:sidebar` — Hidden scratch app: sidebar check (`scripts/live/sidebar-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:turn` — Hidden scratch app: turn check (`scripts/live/turn-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:calm` — Hidden scratch app: calm check (`scripts/live/calm-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:recap` — Hidden scratch app: recap check (`scripts/live/recap-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:home` — Hidden scratch app: home check (`scripts/live/home-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:tiles` — Hidden scratch app: tiles check (`scripts/live/tiles-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:attnsurfaces` — Hidden scratch app: attention surfaces check (`scripts/live/attention-surfaces-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:observer` — Hidden scratch app: observer check (`scripts/live/observer-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:keepawake` — Hidden scratch app: keep awake check (`scripts/live/keep-awake-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:usagepage` — Hidden scratch app: usage page check (`scripts/live/usage-page-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:usagereaders` — Hidden scratch app: usagereaders (`scripts/live/usagereaders.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:connections` — Hidden scratch app: connections (`scripts/live/connections.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:costbar` — Hidden scratch app: costbar check (`scripts/live/costbar-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:time` — Hidden scratch app: time check (`scripts/live/time-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:labsrollback` — Hidden scratch app: labs rollback check (`scripts/live/labs-rollback-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:openprojects` — Hidden scratch app: openprojects check (`scripts/live/openprojects-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:tabwarm` — Hidden scratch app: tab warm check (`scripts/live/tab-warm-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:termcopy` — Hidden scratch app: terminal copy check (`scripts/live/terminal-copy-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:termmem` — Hidden scratch app: terminal mem measure (`scripts/live/terminal-mem-measure.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:termperf` — Hidden scratch app: terminal perf measure (`scripts/live/terminal-perf-measure.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:termfind` — Hidden scratch app: terminal find check (`scripts/live/terminal-find-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:fileopen` — Hidden scratch app: fileopen check (`scripts/live/fileopen-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:rightpanel` — Hidden scratch app: rightpanel (`scripts/live/rightpanel.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:chatlinks` — Hidden scratch app: chatlinks check (`scripts/live/chatlinks-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:limits` — Hidden scratch app: limits check (`scripts/live/limits-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:limitcard` — Hidden scratch app: limitcard check (`scripts/live/limitcard-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:geminiterm` — Hidden scratch app: geminiterm check (`scripts/live/geminiterm-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:stopped` — Hidden scratch app: stopped check (`scripts/live/stopped-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:startover` — Hidden scratch app: start over check (`scripts/live/start-over-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:gaps` — Hidden scratch app: gaps check (`scripts/live/gaps-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:subagents` — Hidden scratch app: subagents check (`scripts/live/subagents-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:orchestration` — Hidden scratch app: orchestration check (`scripts/live/orchestration-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:bgjobs` — Hidden scratch app: bgjobs check (`scripts/live/bgjobs-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:bgsurvive` — Hidden scratch app: bgsurvive (`scripts/live/bgsurvive.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:devservers` — Hidden scratch app: dev servers check (`scripts/live/dev-servers-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:titles` — Hidden scratch app: chat titles test (`scripts/live/chat-titles-test.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:labels` — Hidden scratch app: chat labels check (`scripts/live/chat-labels-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:memory` — Hidden scratch app: memory check (`scripts/live/memory-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:context-changes` — Hidden scratch app: context changes check (`scripts/live/context-changes-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:context-review` — Hidden scratch app: context review check (`scripts/live/context-review-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:context-intel` — Hidden scratch app: context intel check (`scripts/live/context-intel-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:fork` — Hidden scratch app: fork check (`scripts/live/fork-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:permissions` — Hidden scratch app: permissions test (`scripts/live/permissions-test.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:sendnow` — Hidden scratch app: sendnow check (`scripts/live/sendnow-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:latency` — Hidden scratch app: send latency check (`scripts/live/send-latency-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:links` — Hidden scratch app: links check (`scripts/live/links-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:browsererrors` — Hidden scratch app: browser errors check (`scripts/live/browser-errors-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:annotate` — Hidden scratch app: annotate check (`scripts/live/annotate-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:browseroverlay` — Hidden scratch app: browser overlay check (`scripts/live/browser-overlay-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:reports` — Hidden scratch app: browser reports check (`scripts/live/browser-reports-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:browsertabs` — Hidden scratch app: browser tabs check (`scripts/live/browser-tabs-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:bgagents` — Hidden scratch app: bgagents check (`scripts/live/bgagents-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:closemany` — Hidden scratch app: closemany check (`scripts/live/closemany-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:folds` — Hidden scratch app: folds check (`scripts/live/folds-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:history` — Hidden scratch app: history check (`scripts/live/history-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:newbyfocus` — Hidden scratch app: new by focus check (`scripts/live/new-by-focus-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:runshell` — Hidden scratch app: run shell check (`scripts/live/run-shell-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:switchcarry` — Hidden scratch app: switch carry check (`scripts/live/switch-carry-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:newchat` — Hidden scratch app: new chat draft check (`scripts/live/new-chat-draft-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:dbrecovery` — Hidden scratch app: db recovery check (`scripts/live/db-recovery-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:openmode` — Hidden scratch app: open mode check (`scripts/live/open-mode-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:folderdrop` — Hidden scratch app: folder drop check (`scripts/live/folder-drop-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:whatsnew` — Hidden scratch app: whatsnew check (`scripts/live/whatsnew-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:details` — Hidden scratch app: details check (`scripts/live/details-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:termattn` — Hidden scratch app: terminal attention check (`scripts/live/terminal-attention-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:chatkeys` — Hidden scratch app: chat keys check (`scripts/live/chat-keys-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:shell` — Hidden scratch app: shell check (`scripts/live/shell-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:chatdogfood` — Hidden scratch app: chat dogfood (`scripts/live/chat-dogfood.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:activitysort` — Hidden scratch app: activity sort check (`scripts/live/activity-sort-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:rollup` — Hidden scratch app: rollup check (`scripts/live/rollup-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:lessons` — Hidden scratch app: lessons check (`scripts/live/lessons-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:snooze` — Hidden scratch app: snooze check (`scripts/live/snooze-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:frecency` — Hidden scratch app: frecency check (`scripts/live/frecency-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:simpler` — Hidden scratch app: simpler check (`scripts/live/simpler-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:loaders` — Hidden scratch app: loader check (`scripts/live/loader-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:motion` — Hidden scratch app: motion check (`scripts/live/motion-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:chatworking` — Hidden scratch app: chat working audit (`scripts/live/chat-working-audit.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:chatstream` — Hidden scratch app: chat stream dogfood (`scripts/live/chat-stream-dogfood.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:display` — Hidden scratch app: display check (`scripts/live/display-check.mjs`). What it asserts is the Live checks table when this name has a row.
+- `pnpm live:restart` — Hidden scratch app: restart check (`scripts/live/restart-check.mjs`). What it asserts is the Live checks table when this name has a row.
+
+### Apps and packages
+
+Run a package script with `pnpm --filter <name> <script>` from the repo root, or `pnpm --dir <package dir> <script>`.
+
+#### `@idx/desktop`
+
+- `dev` — Electron dev app: `node scripts/dev-app.ts --run electron-vite dev`.
+- `dev:app` — The desktop launcher with no extra arguments (`node scripts/dev-app.ts`).
+- `build` — Write third-party notices, then `electron-vite build`.
+- `notices` — Regenerate the third-party notices file.
+- `dmg:background` — Draw the DMG background (`scripts/dmg-background.ts`).
+- `typecheck` — `tsc -p tsconfig.json`.
+- `test` — Vitest, then the node tests for `latest-plan`, `check-pr`, `lib-until` and `sleep-check`.
+- `package:dir` — Unsigned local Mac arm64 zip. Turns certificate discovery off, then unregisters built apps.
+- `package:release` — Prod-flavor `electron-builder` for Mac arm64. This is the signing path. Use `package:dir` for an unsigned local build.
+- `package:nightly` — Nightly-flavor Mac arm64 build with `--publish never`.
+
+#### `@idx/host`
+
+- `build` — Compile the host with `tsc -p tsconfig.build.json`.
+- `typecheck` — `tsc -p tsconfig.json`.
+- `test` — Vitest.
+- `dev` — Run the host from source with `tsx` (`src/main.ts`).
+- `start` — Run the built host (`node dist/main.js`).
+
+#### `@idx/renderer`
+
+- `dev` — Build tokens, then the Vite dev server.
+- `build` — Build tokens, then `vite build`.
+- `typecheck` — `tsc --noEmit`.
+- `test` — Vitest.
+- `lab` — Storybook on port 6016, without opening a browser.
+- `lab:build` — Static Storybook build in `storybook-static`.
+- `lab:shots` — Photograph the static lab (`scripts/lab-shots.mjs`). Exits with status 1 until `storybook-static/index.json` exists. Serves port 6017.
+
+#### `@idx/phone`
+
+- `build` — Build tokens, then the phone web app.
+- `typecheck` — Typecheck the app and the service worker.
+- `test` — Vitest.
+
+#### `@idx/mobile`
+
+- `typecheck` — `tsc --noEmit`.
+- `test` — Jest in CI mode.
+- `start` — Expo dev server.
+- `prebuild:ios` — Expo prebuild for iOS, without installing pods.
+- `prebuild:android` — Expo prebuild for Android, without installing dependencies.
+- `smoke:ios` — Simulator smoke (`scripts/sim-smoke.mjs`). Do not start a simulator on a loaded machine unless that is the task.
+- `postinstall` — Patch the menu bridge (`scripts/patch-menu-bridge.mjs`) after install.
+
+#### `@idx/protocol`, `@idx/acp`, and the adapters (`claude`, `codex`, `cursor`, `dsh`, `gemini`, `grok`, `kimi`, `opencode`)
+
+- `typecheck` — `tsc -p tsconfig.json` in that package.
+- `test` — Vitest in that package.
+- `build` — `tsc -p tsconfig.build.json` in that package.
+
+#### `@idx/adapter-claude` extra
+
+- `record` — Record a Claude fixture (`scripts/record-fixture.ts`) with the source condition.
+
+#### `@idx/mcp`
+
+- `typecheck` — `tsc -p tsconfig.json`.
+- `test` — Vitest.
+- `build` — Compile to `dist`, including the `idx-mcp` bin.
+
+#### `@idx/link` and `@idx/phone-core`
+
+- `typecheck` — `tsc --noEmit`.
+- `test` — Vitest. Neither package has a `build` script.
+
+#### `@idx/tokens`
+
+- `build` — Emit the token CSS (`node --experimental-strip-types src/build.ts`).
+- `typecheck` — `tsc --noEmit`.
+- `test` — Vitest, including contrast checks.
+
+#### `@idx/salvage-pty` (`packages/salvage/pty`)
+
+- `typecheck` — `tsc -p tsconfig.json`.
+- `test` — Vitest.
+- `build` — `tsc -p tsconfig.build.json`.
+- `postinstall` — Fix the spawn helper (`scripts/fix-spawn-helper.mjs`) after install.
+
+#### `@idx/relay` (`services/relay`)
+
+- `typecheck` — `tsc --noEmit`. `pnpm lint` at the root does not walk this package.
+- `test` — Vitest plus `scripts/deploy.test.mjs`.
+- `deploy` — `scripts/deploy.mjs`. Refuses a dirty tree. Uploads only with `--yes`. See `services/relay/DEPLOY.md`.
+
+### Commands that are not a package script
+
+These are the entry points a release or a live run calls. Each directory has more helpers. Read the header of the file before you run it.
+
+- `node scripts/release/release.mjs` — The release coordinator. Steps: `docs/RUNBOOK.md`.
+- `node scripts/release/pretag-check.mjs` — Live gate before the tag. Writes the reuse record.
+- `node scripts/release/pretag-reuse.mjs` — Decide which pre-tag passes the regression may reuse.
+- `scripts/release/regression.sh` — Release live gate, then the rest of the full set. Posts the commit statuses.
+- `scripts/release/regression-start.sh` — Start that regression in its own worktree after the tag push.
+- `scripts/release/promote.sh` — Flip a complete draft to published and Latest when the regression is success.
+- `scripts/release/publish-draft.sh` — Flip a draft to Latest when the CI gate is green and the regression is success. The watch calls it on the non-promote.yml path, and with `--skip-regression` when a person typed that waiver.
+- `scripts/release/release-watch.sh` — One poller for the build, the regression and the feed checks.
+- `scripts/release/phone-build.sh` — Background TestFlight build when phone code changed.
+- `node scripts/release/hotfix-ticket.mjs` — Open the ticket for a full-set failure after a green gate.
+- `node scripts/release/parallel-policy.mjs` — Pure helpers for parallel, serial, and publish. The release script imports it.
+- `scripts/live/nightly.sh` — Nightly full live run on `origin/main` in `~/idx-nightly`.
+- `scripts/live/stop-all.sh` — Stop the affected runner and its child processes.
+- `node scripts/live/record-coverage.mjs` — Refresh `coverage-map.json`. Refuses when the load is above 8.
+- `node scripts/headless/smoke.mjs` — Headless host smoke. CI runs it on Ubuntu. Guide: `docs/headless-host.md`.
+- `scripts/headless/docker-smoke.sh` — The same proof in a container.
+- `node scripts/compat/snapshot.mjs` — Phone protocol snapshot. `--check` is a release cheap check.
+- `node scripts/batch/land.mjs` — Merge a list of pull requests into one worktree and open one pull request.
+- `node scripts/changelog-fragments.mjs` — Read `changelog.d` for the release fold.
+- `scripts/post-install-check.sh` — Read-only check of the installed app after publish.
+- `node scripts/ci/classify-changes.mjs` — Pick the CI lane for a pull request (notes, light, full, release bump).
 ## Package (unsigned, local)
 
 ```sh
@@ -110,19 +420,19 @@ The nightly app is "IDX Nightly", bundle id ending in `.nightly`, data folder `I
 
 The version bump is its own small PR, as v0.1.21 and v0.1.22 did (`IDX-194`, `IDX-215`): feature and fix PRs never
 bump the version. When the fixes for a release are merged, one bump PR (titled with its own ticket key, for example
-`IDX-215 Release v0.1.22: version bump`) changes `version` in every `package.json` and the status line in `CLAUDE.md`,
-and is squash-merged like any other PR.
+`IDX-215 Release v0.1.22: version bump`) changes `version` in the files listed in `RELEASE.bumped` inside `scripts/release/release.mjs`,
+and is squash-merged like any other PR. The current steps are [RUNBOOK.md](RUNBOOK.md).
 
 0. Check the CLIs we drive: `pnpm check:harness-versions` prints the pinned Agent SDK and the verified Claude Code, Gemini CLI and
    Antigravity (`agy`) versions next to the latest on npm / GitHub (read-only; `--strict` exits 1 when a latest stable is newer).
    A newer release is a prompt to re-verify (gate plus the live harnesses with the fake drivers), then bump in its own small PR
    (SDK pin in `packages/adapter-claude/package.json`, `HARNESS_VERIFIED` and `GEMINI_CLI.verified` in `packages/protocol/src/config.ts`
    with a recorded fixture for a new Gemini max). A release under a day old is refused by pnpm's `minimumReleaseAge`; wait or pin the previous one.
-**IDX-544: one command does steps 1 to 6.** `node scripts/release/release.mjs <version> --ticket IDX-n` bumps the 12 `package.json` files, README's header line, folds `changelog.d` fragments into the changelog `// NEXT (not yet released)` entry, turns that entry into the version, deletes the fragment files, and adds the previous release to `ROLLBACK.knownSchemas`, runs the cheap checks, opens the ticket-keyed PR, waits for the bump PR's `gate` and `ticket-key`, squash-merges (never `--admin`), waits for `gate` on the merge commit (default mode; `--parallel` tags at once), tags it and starts `release-watch.sh`. `--dry-run` prints every step, both timelines, and changes nothing. Only when Rahul says release. The numbered list below is what it automates.
+**IDX-544: one command does steps 1 to 6.** `node scripts/release/release.mjs <version> --ticket IDX-n` bumps the `package.json` files in `RELEASE.bumped` (13 paths; the comment above that array still says 12), README's header line, folds `changelog.d` fragments into the changelog `// NEXT (not yet released)` entry when that marker is present (with no marker, the entry is built from the fragments), turns that entry into the version, deletes the fragment files, and adds the previous release to `ROLLBACK.knownSchemas`, runs the cheap checks, opens the ticket-keyed PR, waits for the bump PR's `gate` and `ticket-key`, squash-merges (never `--admin`), tags, and starts `release-watch.sh`. Parallel is the default for that tag (`resolveParallel`): the tag goes out right after the merge. `--serial` or `IDX_RELEASE_SERIAL=1` waits for `gate` on the merge commit, then tags. `--dry-run` prints every step, both timelines, and changes nothing. Only when Rahul says release. The numbered list below is the older walkthrough. Where it disagrees with [RUNBOOK.md](RUNBOOK.md), follow the runbook and the scripts.
 
-**IDX-844 / IDX-845: the bump PR is the test run.** Start a release as soon as the feature PRs are merged; do not wait for the CI run on main first. The bump PR changes only versions, so its checks run the same code main has, and the release script's own gates (below) are the ones that count. CI gives a version-bump PR a fast lane: when the branch is `feat/<KEY>-release-v<semver>`, the title is `<KEY> Release v<semver>: version bump`, the PR is not from a fork, and the changed files are exactly the bump set (the 12 `package.json` files with only their `version` line changed, README's header version line, `ROLLBACK.knownSchemas` gaining a row in `config.ts`, `changelog.ts`, deleted `changelog.d` fragments, one new `fixtures/host/<semver>.json`), `check` and the renderer shards are skipped and `release-bump-fast` runs instead (release notes, README version, personal strings, rollback schemas, phone protocol snapshot, protocol typecheck, the full protocol unit tests (a short list skipped the phone ship test), and the desktop notices and packaging tests). `gate` stays the required check and is green on that lane only when `release-bump-fast` succeeded. One more file, one changed line outside the bump lines, or any doubt means the full lane. The rules are `scripts/ci/classify-changes.mjs` (tests: `packages/protocol/test/ci-classify.test.ts`). The script waits for `gate` and `ticket-key` and stops on any failed or cancelled check. When it ends it prints `phase-time <phase> <seconds>s (...)` lines for `checks-wait`, `merge`, `tag` and `build` (IDX-847 time ledger). Rollback of the fast lane: revert the IDX-844 PR (the `changes` job returns to docs-only skipping, `gate` to check + renderer-test).
+**IDX-844 / IDX-845: the bump PR is the test run.** Start a release as soon as the feature PRs are merged; do not wait for the CI run on main first. The bump PR changes only versions, so its checks run the same code main has, and the release script's own gates (below) are the ones that count. CI gives a version-bump PR a fast lane: when the branch is `feat/<KEY>-release-v<semver>`, the title is `<KEY> Release v<semver>: version bump`, the PR is not from a fork, and the changed files are exactly the bump set (the `RELEASE.bumped` `package.json` files with only their `version` line changed, README's header version line, `ROLLBACK.knownSchemas` gaining a row in `config.ts`, `changelog.ts`, deleted `changelog.d` fragments, one new `fixtures/host/<semver>.json`), `check` and the renderer shards are skipped and `release-bump-fast` runs instead (release notes, README version, personal strings, rollback schemas, phone protocol snapshot, protocol typecheck, the full protocol unit tests (a short list skipped the phone ship test), and the desktop notices and packaging tests). `gate` stays the required check and is green on that lane only when `release-bump-fast` succeeded. One more file, one changed line outside the bump lines, or any doubt means the full lane. The rules are `scripts/ci/classify-changes.mjs` (tests: `packages/protocol/test/ci-classify.test.ts`). The script waits for `gate` and `ticket-key` and stops on any failed or cancelled check. When it ends it prints `phase-time <phase> <seconds>s (...)` lines for `checks-wait`, `merge`, `tag` and `build` (IDX-847 time ledger). Rollback of the fast lane: revert the IDX-844 PR (the `changes` job returns to docs-only skipping, `gate` to check + renderer-test).
 **IDX-771.** Local `pnpm typecheck`, `pnpm test` and `pnpm build` are off (`--local-tests` runs them; `--skip-gate` still forces them off). CI runs those on the release PR. Cheap checks stay: README version, rollback schemas, release notes, phone protocol snapshot.
-`--parallel` is off until a real release has used it. It tags right after the squash-merge. The build uploads a draft while the post-merge `gate` runs. The live feed is not touched before that gate is green.
+Parallel tagging is the default in `scripts/release/parallel-policy.mjs` (`resolveParallel`). It tags right after the squash-merge. `--serial` or `IDX_RELEASE_SERIAL=1` waits for the post-merge `gate`, then tags. The GitHub variable `RELEASE_PARALLEL` is a second switch, read only by `.github/workflows/release.yml`: `true` uploads a draft and asks `promote.yml` once the CI gate is green; any other value does not dispatch `promote.yml`, and that job publishes the draft itself only when `release/regression` is already success and the gate is green. The live feed stays put until publish is allowed. The current value of `RELEASE_PARALLEL` was not read while writing this. See [RUNBOOK.md](RUNBOOK.md).
 `release-watch.sh --parallel` waits for `release/regression` to be success (heartbeat lines, then stops at `--max-min` without publishing) and for the CI gate to be green, then promotes (promote.yml when the Release run asked promote.yml, otherwise `publish-draft.sh`) and checks feed, sha512, size, staple, Gatekeeper and signature.
 A pending or failed regression is NOT PUBLISHED. A red gate is not promoted. The draft stays invisible.
 The only waiver is `--skip-regression`, which a person must type. It prints WAIVED and records the commit status `release/regression-waiver`. The coordinator never passes it.
@@ -130,7 +440,7 @@ The only waiver is `--skip-regression`, which a person must type. It prints WAIV
 
 1. In the bump PR, set `version` in every `package.json` (the Release workflow fails if `apps/desktop` differs from the tag) and add that version's entry (New / Improved / Fixed, plain words, one or two headlines, today's date) at the top of `packages/protocol/src/changelog.ts`. That list is the only source of the in-app What's new, the update button's headlines and the GitHub release notes; CI (`node scripts/release-notes.ts --check`) fails a bump without an entry. Also bump the version in README's header line (`macOS, Apple Silicon · vX.Y.Z`); CI (`node scripts/check-readme-version.mjs`) fails if it differs from `package.json`. Add the PREVIOUS release to `ROLLBACK.knownSchemas` in `packages/protocol/src/config.ts` (`'<previous>': <migrations.length at its tag>`): Install previous version refuses a release it has no schema for (IDX-733: the 0.1.57 bump lacked 0.1.56). CI (`node scripts/check-rollback-schemas.mjs`, which reads every `v*` tag's `apps/host/src/db/migrations.ts`) fails the bump otherwise and prints the line to add; `--version X.Y.Z` checks ahead of the bump.
 2. Merge the bump PR (squash, `gate` green on the PR). Do not wait for CI on main before starting the release (the bump PR's checks already ran this code); after the merge the Release workflow reads the merge commit's `gate` itself and re-runs the tests only if it is not green.
-3. IDX-542: build and regression run AT THE SAME TIME. **Switch:** this mode is on only while the repo variable `RELEASE_PARALLEL` is `true` (`gh variable get RELEASE_PARALLEL --repo emberyard/idx`; off by default). With it off (or `gh variable set RELEASE_PARALLEL --repo emberyard/idx --body false`, the one-command rollback of the promote dispatch) the build still only uploads a draft. It publishes only when `release/regression` is already success and the CI gate is green (IDX-1136). A pending or failed regression leaves the draft invisible. Run `regression.sh` either way. The old "build publishes by itself, regression is the agent's job" path is gone. Right after the merge, in a checkout of the merge commit (`git switch --detach origin/main`), start both:
+3. IDX-542: build and regression run at the same time. The coordinator tags in parallel by default and starts `regression.sh` itself ([RUNBOOK.md](RUNBOOK.md)). The repo variable `RELEASE_PARALLEL` is read by `.github/workflows/release.yml`: `true` uploads a draft and dispatches `promote.yml` when the CI gate is green; any other value does not dispatch `promote.yml`, and the job publishes the draft itself only when `release/regression` is already success and the CI gate is green (IDX-1136). `gh variable set RELEASE_PARALLEL --repo emberyard/idx --body false` turns that dispatch off. A pending or failed regression leaves the draft invisible. The value of the variable was not read while writing this. The old path where the build published on its own and the regression was left to an agent is gone. Right after the merge, in a checkout of the merge commit (`git switch --detach origin/main`), start both:
    `git tag v<version> <sha> && git push origin v<version>` and `scripts/release/regression.sh <version>`. It runs in two tiers (IDX-543), every suite behind `scripts/live/live-lock.sh`: the GATE (`select-suites.mjs --release-gate --base <previous v* tag>`: suites the diff since the last release can touch, shared-core files adding only the smoke set `RELEASE_SMOKE`, minus the slow tail `RELEASE_POST_PUBLISH` = display) posts commit status `release/regression` (`pending`, then `success` or `failure`) and calls `promote.sh`; then the REST of the full set runs and posts `release/regression-full`. A failure there opens a Jira hotfix ticket (`hotfix-ticket.mjs`), and if the release is not public yet it also flips `release/regression` to `failure`, so the publish is still stopped. Trade-off: after the gate passes, users can get a release whose last suites are still running (window = the rest of the full set, minutes, not the whole run); the update only moves a user when they press the Restart pill, and the previous release can be made Latest again (`gh release edit v<previous> --repo emberyard/idx-releases --latest`). Per-PR runs still use `pnpm live:affected`. One live run at a time on the Mac (the lock queue); never a copy of the lock script under /tmp.
    Hotfix with a reason to skip: `regression.sh <version> --waive "<reason>"` posts a success that says WAIVED and who did it.
 4. `.github/workflows/release.yml` runs on the self-hosted macOS ARM64 runner: install, typecheck, build, then the
@@ -149,7 +459,7 @@ Updater rule (from Yantra): `autoInstallOnAppQuit = false`, and install only via
 
 Per PR: run `pnpm live:affected`. It takes `git diff origin/main...HEAD` (plus uncommitted files). When `scripts/live/coverage-map.json` is under 30 days old (IDX-774), a changed file selects the suites whose recorded set contains that file: the set is the repo source files that suite's hidden app actually executed (V8 coverage of the built main and host bundles, CDP precise coverage of the renderer, mapped back through source maps, file level). A file in no set (docs, tests, tools) selects nothing. A source file the map has never seen, or a map older than 30 days, falls back to the table in `scripts/live/suite-map.mjs` for that file. A source file recorded for at least 90% of suites (`BASE_SHARE` in `scripts/live/select-suites.mjs`) is a base file: a change that touches only base files, plus docs and tests, selects the smoke list in `scripts/live/smoke-suites.json` and the selection line says so (the nightly run still covers the rest). A change that also touches a non-base file selects only the union of suites whose recorded set contains that file; `--full` and `scripts/live/nightly.sh` still run the whole release set. Each suite runs behind the shared queue (`scripts/live/live-lock.sh`). Only `SLOTS` suites are started at once (default 6; `IDX_LIVE_SLOTS` or `SLOTS` in the environment wins over `scripts/live/live-slots.conf`). `--serial` runs one after the other. A second `pnpm live:affected --run` or `--full` refuses while one runner holds the lock under the live state dir and names that owner pid; `--queue` waits instead. The same check guards the live step in `scripts/batch/land.mjs`. Before each suite the runner waits while the 1-minute load average is above `LIVE_MAX_LOAD` (default 12). If the load stays above three times that for 60 seconds it stops launching, prints a loud line and exits non-zero; suites already running are left to finish. Each suite command starts with `taskpolicy -b` (or `nice -n 10` when taskpolicy is missing). `scripts/live/stop-all.sh` reads the runner-lock owner pid, signals that process and every descendant by exact pid (SIGTERM, then SIGKILL), removes their slot dirs, and also reaps orphans whose parent is gone when the command line names this worktree. It prints each pid it killed. Do not run all suites per PR. The run prints the files changed and the suites selected; `--explain` adds why.
 - `pnpm live:affected --list` prints the selection without running; `--explain` shows why each file was picked; `--base <ref>` changes the diff base; `--no-coverage` forces the suite-map table.
-- Several open pull requests share one pass: `pnpm live:batch 120 121 feat/some-branch` (`scripts/live/batch-affected.mjs`). A number is fetched as `pull/N/head`; anything else is a local branch or `origin/<name>`. It starts a temporary worktree at `origin/dev` (`--base` changes that), merges each ref in order, and leaves out a ref that conflicts. The combined diff is selected with the same `select()` as `live:affected` (one union, not one pass per pull request). It builds once, then runs each selected suite once through `scripts/live/live-lock.sh`. `--out result.json` writes that file and `result.txt`. The JSON records the commit and tree of the integration branch and of every input head. For each failed suite the text lists the inputs whose own diff selects that suite. Those inputs stay red for that suite; the batch never waives a failure. `--bisect` reruns only the failed suites, once per owning input, on a fresh merge of the other inputs, and marks an input as the culprit when the suite passes with that input removed. The original failure stays red until a later full run of that suite.
+- Several open pull requests share one pass: `pnpm live:batch 120 121 feat/some-branch` (`scripts/live/batch-affected.mjs`). A number is fetched as `pull/N/head`; anything else is a local branch or `origin/<name>`. It starts a temporary worktree at `origin/dev` (`--base` changes that), merges each ref in order, and leaves out a ref that conflicts. The combined diff is selected with the same `select()` as `live:affected` (one union, not one pass per pull request). It builds once, then runs the selected suites through the same pool as `select-suites.mjs --run` (`scripts/live/suite-runner.mjs`): at most `SLOTS` at once, the `LIVE_MAX_LOAD` wait-then-abort rule, and `scripts/live/live-lock.sh` (a suite that declares an exclusive resource stays exclusive). `--serial` runs one after another, which is how the batch used to run. Suites that failed in the previous `--out` file for the same inputs go first, then suites an input's own diff selects, then the rest. After each suite it prints `done/total`, the failed names so far, and the elapsed time. `--rerun-failed result.json` reruns only that file's failed suites on a fresh merge of the same inputs at their current heads, each suite alone, twice, and writes `pass/pass`, `pass/fail`, `fail/pass` or `fail/fail` to a new file (never the old one). A suite is passed only when it passed in this run. `--also-base` runs each failed suite again on `origin/dev` alone and records whether it fails there too. A `live:*` script the suite map does not list as a suite is skipped and printed as `unregistered` (including one a branch added that is not registered yet). Meta scripts such as `live:batch` are not suites. `--out result.json` writes that file and `result.txt`. The JSON records the commit and tree of the integration branch and of every input head. For each failed suite the text lists the inputs whose own diff selects that suite. Those inputs stay red for that suite; the batch never waives a failure. `--bisect` reruns only the failed suites, once per owning input, on a fresh merge of the other inputs, and marks an input as the culprit when the suite passes with that input removed. The original failure stays red until a later full run of that suite.
 - Refresh the map with `node scripts/live/record-coverage.mjs --all` (or `--suites a,b`) after `pnpm build`. It refuses when `uptime` load is above 8. Suites run through `live-lock.sh`.
 - Without a fresh map, unknown paths and shared core (`packages/protocol`, `apps/desktop` main/preload/shared, host core, `package.json`, lockfile, `scripts/live/lib.mjs`) select the full set. Docs, unit tests and CI files select none. Any renderer change adds `live:layout`.
 - `pnpm live:affected --release-gate --base <tag>` is the release gate (IDX-543, used by `scripts/release/regression.sh`); `--with-smoke` and `--except a,b` are its parts.
@@ -160,7 +470,7 @@ Before a release: `release.mjs` starts `scripts/release/regression.sh <version>`
 
 `scripts/live/nightly.sh` checks out `origin/main` in `~/idx-nightly` (a worktree of this repo; reset hard each night), runs `pnpm install --frozen-lockfile`, `pnpm build`, then `pnpm live:affected --full`. Every suite that failed in that pack is rerun once, alone. A suite that then passes is a load flake; a suite that fails again is real. The report is `~/Library/Caches/rahul-reset/idx/nightly/<date>.md`: what passed, flakes with a count over the last 14 nights, and real failures with the commit range since the last green night and `git log --first-parent`. The script exits non-zero only for real failures. It refuses when `uptime` load is above 8 and prints why. Windows stay hidden. Nothing here installs a scheduler.
 
-The plist is not loaded. To install it, save this as `~/Library/LaunchAgents/com.rahulsoni.idx.nightly.plist` and run the one command under it.
+The plist is not loaded. To install it, save this as `~/Library/LaunchAgents/com.rahulsoni.idx.nightly.plist` and run the one command under it. Point `ProgramArguments` at `scripts/live/nightly.sh` in the checkout the nightly should test. The sample uses that placeholder. The `PATH` below is this machine's Node 22 from `.nvmrc` and is an example.
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -172,7 +482,7 @@ The plist is not loaded. To install it, save this as `~/Library/LaunchAgents/com
   <key>ProgramArguments</key>
   <array>
     <string>/bin/bash</string>
-    <string>/Users/rahulsoni/idx-wt/W9-774/scripts/live/nightly.sh</string>
+    <string>/REPLACE/WITH/CHECKOUT/scripts/live/nightly.sh</string>
   </array>
   <key>EnvironmentVariables</key>
   <dict>
@@ -315,8 +625,7 @@ nothing created. Who ran it: `IDX_AGENT_NAME`, else the CLI session id, else the
 and `ticket=none` without one).
 
 **What does not run remotely.** iOS simulators and anything Xcode, code signing and notarizing (the Mac runner keeps them), and the live
-Electron suites (`pnpm live:*`): they start on Linux under Xvfb with `ELECTRON_DISABLE_SANDBOX=1` but need harness changes first (Electron
-path, DISPLAY, port-claims folder) and one screenshot hangs after a window shrink. Heavy local work still goes through the heavy-job lock.
+Electron suites (`pnpm live:*`). No script in this tree starts those suites on Linux. `.github/workflows/platform.yml` is manual (`workflow_dispatch`) and runs `pnpm typecheck` and `pnpm test` on Ubuntu and Windows, with `continue-on-error: true`. It does not start Electron. Heavy local work still goes through the heavy-job lock.
 
 **Fault drill.** `IDX_REMOTE_FAULT=refuse-delete` makes the first box's deletes fail on purpose: the run prints the loud block, the ledger
 marks the box and its cost unverified, and `pnpm remote:sweep --yes` removes it.
@@ -356,7 +665,7 @@ A new failure class gets a case here first, then the fix.
 
 Release-time checks that drive a hidden scratch `IDX Dev` (fresh data dir and HOME, fake drivers, CDP only; never your
 data, Keychain or screen). Run `pnpm build` first, then any of them, each as `pnpm live:<name> [outDir]`. The root
-`package.json` lists them; `CLAUDE.md` says which release-time changes need which.
+`package.json` lists them; `CLAUDE.md` says which release-time changes need which. Selection, slots, the load guard, batch, the stale-process sweep, and what a failure means: [LIVE-SUITES.md](LIVE-SUITES.md). There is no `pnpm live:stale` script.
 
 Display suite in 4 shards (IDX-536): `scripts/live/live-lock.sh display pnpm live:display4 [outDir]` runs `live:display` as four hidden scratch apps at once inside ONE lock (about 24 min down to the slowest shard): shard 1 size matrix (first 3 sizes) + narrow drawer, 2 toast / chat columns / chat width / display size + the last 2 matrix sizes, 3 and 4 the drag sweep (62 sizes, split so both halves cost the same). Each shard has its own temp data dir and HOME, its own free debug-port pair (`livePorts`) and an ephemeral renderer port; the runner makes the per-clone `IDX Dev` copy once, prints one PASS/FAIL table and exits 1 if any shard failed. **Real duration (IDX-491, measured 26 Oct under other agents' runs):** `live:display4` took 6m32s wall (shards 5m22s, 6m32s, 6m25s, 6m17s; 162/162, 174/174, 2/2, 2/2); plain `live:display` is about 24 min. It did not hang: agents that ran it in the foreground hit their own 10 minute tool limit, which killed the harness (the watchdog and the lock sweep now clean up after that). Run `live:display4` in the background and poll its log every minute; a sane hard cap for the lock run is 20 min (3x), and the harness's own stall guard fails a step with no answer for 4 min (`IDX_LIVE_STALL_MS`). A single shard alone: `pnpm live:display [outDir] --shard=3/4`. Plain `pnpm live:display` is unchanged (the whole suite in one app). `pnpm live:affected` runs the `display` suite through `live:display4` (`RUN_AS` in `scripts/live/suite-map.mjs`); `display4` is not a suite of its own.
 
@@ -1148,6 +1457,14 @@ Account env values (e.g. `GEMINI_API_KEY` from Settings ▸ Accounts) are never 
   `<data>/secrets.insecure.key` (`0600`). Anyone who can read the data folder can read the secrets; the app never sets it.
   A host started without a provider token (and without this flag) can read no secrets and save none.
 
+## Screen lab
+
+`pnpm --filter @idx/renderer lab` opens Storybook on port 6016 (`apps/renderer`: `storybook dev -p 6016 --no-open`). Stories are `apps/renderer/lab/kit.stories.tsx` (one story per kit part) and `apps/renderer/lab/screens.stories.tsx`. `apps/renderer/lab/screen.tsx` builds a fake host with `createFakeHost`. The lab is a development tool. It is not part of the installed app, and it is not the renderer dev server on port 5733. `pnpm --filter @idx/renderer lab:build` writes `storybook-static`. `pnpm --filter @idx/renderer lab:shots` serves that build on port 6017 and exits 1 until `storybook-static/index.json` exists.
+
+## Use anywhere relay
+
+`services/relay` is the Cloudflare Worker (`@idx/relay`). `pnpm --dir services/relay deploy` runs `services/relay/scripts/deploy.mjs`. It refuses a dirty tree, runs the relay tests and `wrangler deploy --dry-run`, and uploads only with `--yes`. Production wants the exact git tag. `--staging` targets `idx-relay-staging` from a clean untagged commit. CI does not deploy it. The host does not import `@idx/link`. Crypto is `packages/link`. The worker forwards opaque frames. Full steps: `services/relay/README.md` and `services/relay/DEPLOY.md`.
+
 ## Headless host (IDX-701)
 
 `node apps/host/dist/main.js --headless --data <dir> --bind <addr>` runs the host with no app window (Linux first). Binds
@@ -1168,6 +1485,9 @@ the app bundle stays). Full list, sources and the by-hand commands: `docs/uninst
 
 ## Docs
 
+- Processes, packages, data flow, where state lives: `docs/ARCHITECTURE.md`
+- Release as the scripts do it: `docs/RUNBOOK.md`
+- Live suite selection, slots, load, batch, stale sweep, Linux, failures: `docs/LIVE-SUITES.md`
 - Spec (the contract): `docs/superpowers/specs/2026-10-11-idx-spec.md`
 - Design language and tokens: `docs/design/design-language.md`, `docs/design/reference-tokens.dtcg.json`
 - Plans, deviations, integration checklists: `docs/superpowers/plans/`

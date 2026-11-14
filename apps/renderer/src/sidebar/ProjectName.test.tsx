@@ -11,7 +11,10 @@ describe('ProjectName mode badge (IDX-408)', () => {
     usePrefs.setState({ ...DEFAULT_PREFS, modeByProject: { p1: 'plan' } });
     renderWithIdx(<ProjectName project={project} />, { state: { projects: { p1: project } } });
     expect(screen.getByText('Alpha')).toBeTruthy();
-    expect(screen.getAllByText(/Plan only/).length).toBeGreaterThan(0);
+    // The mode is an icon. The words are the tooltip and the accessible name.
+    const plan = document.querySelector('[data-mode="plan"]');
+    expect(plan).toHaveAttribute('title', 'Plan only');
+    expect(plan).toHaveAttribute('aria-label', expect.stringMatching(/Plan only/));
     usePrefs.setState({ ...DEFAULT_PREFS, modeByProject: { p1: 'bypass' }, bypassConfirmed: { p1: true } });
     renderWithIdx(<ProjectName project={project} />, { state: { projects: { p1: project } } });
     // ticket 1171: a project that starts chats in Bypass says so, in red (it was composer-only, ticket 755).

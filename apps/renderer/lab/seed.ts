@@ -71,7 +71,7 @@ function browserTabs(kind: BrowserLoadErrorKind | null): BrowserState {
     tabs: [
       tab({ id: 'docs', title: 'Docs', url: 'https://docs.example/start', active: true, canGoBack: true }),
       tab({ id: 'app', title: 'Repo', url: 'http://localhost:5173/' }),
-      tab({ id: 'pr', title: 'Pull request', url: 'https://github.com/emberyard/idx/pull/1' }),
+      tab({ id: 'pr', title: 'Pull request', url: 'https://github.com/example/repo/pull/1' }),
     ],
     canGoBack: true, canGoForward: false, loading: false, recent: ['https://docs.example/start'],
   };

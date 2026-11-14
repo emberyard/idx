@@ -103,8 +103,8 @@ describe('transcript rhythm (IDX-27)', () => {
     const files = screen.getByRole('region', { name: 'Changed files' });
     const perm = screen.getByRole('group', { name: 'Permission request' });
     for (const card of [files, perm]) {
-      expect(card).toHaveClass('transcript-card');
-      expect(card.className).not.toMatch(/\bmy-\d|\brounded-(lg|xl)\b/);
+      expect(card).toHaveClass('rounded-lg', 'border', 'bg-card');
+      expect(card.className).not.toMatch(/\bmy-\d/);
     }
   });
 
