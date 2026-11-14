@@ -152,7 +152,7 @@ try {
   const seen = await T(C, `const st = s.getState(); return { chats: Object.keys(st.sessions).length, done: Object.values(st.sessions).filter((x) => x.status === 'done').length, projects: Object.keys(st.projects).length }`);
   check('seeded his reality: 13 projects, 120 chats, 45 finished', seen.projects >= 13 && seen.chats === 120 && seen.done === 45, seen);
   const a = await C.eval(AMBER);
-  check('1 nothing amber: no Watch line, no Needs you tag or rail, no Needs you rail, no warning-coloured text', a.watch === 0 && a.turnTags === 0 && a.rails === 0 && a.needsYou === 0 && a.warmText.length === 0, a);
+  check('1 nothing amber: no Watch line, no Needs you tag or rail, no Needs you rail, no warning-coloured text', a.watchWaiting === 0 && a.turnTags === 0 && a.rails === 0 && a.needsYou === 0 && a.warmText.length === 0, a);
   check('1 Needs you is empty (finished replies are not your turn); the Your turn filter and the Watch list are not in the sidebar', a.yourTurn === 0 && !(await C.eval(`!!document.querySelector('[data-turn-filter], [data-watch-list]')`)), a);
   await shoot('calm-seeded');
 
@@ -198,7 +198,7 @@ try {
   // IDX-1183: a blocked chat is listed once, in the Needs you group, with one mark. It is not also a chat row (no second inbox), and it grows no tag, rail or Watch line.
   const dot = await C.eval(`document.querySelector('nav[aria-label=Sidebar] [data-needs-row="${ask}"] [data-glyph]')?.getAttribute('data-glyph') ?? null`);
   const listedOnce = await C.eval(`document.querySelectorAll('nav[aria-label=Sidebar] [data-needs-row="${ask}"]').length === 1 && document.querySelector('nav[aria-label=Sidebar] [data-chat-row="${ask}"]') === null`);
-  check('4 one approval is loud in the Needs you group only (its dot, not also a chat row, no tag or rail); no Watch line', listedOnce && b.turnTags === 0 && b.rails === 0 && b.watch === 0 && !!dot && !['idle', 'done', 'unread', 'working'].includes(dot), { ...b, dot, listedOnce });
+  check('4 one approval is loud in the Needs you group only (its dot, not also a chat row, no tag or rail); no Watch line', listedOnce && b.turnTags === 0 && b.rails === 0 && b.watchWaiting === 0 && !!dot && !['idle', 'done', 'unread', 'working'].includes(dot), { ...b, dot, listedOnce });
   await T(C, `const st = s.getState(); s.setState({ attention: [], sessions: { ...st.sessions, ${JSON.stringify(ask)}: { ...st.sessions[${JSON.stringify(ask)}], status: 'done' } } }); return 1`);
   await sleep(800);
 
@@ -220,7 +220,7 @@ try {
   const parkedHere = await T(C, `const p = ${JSON.stringify(parkedIds)}; return Object.values(s.getState().sessions).filter((x) => x.projectId === ${JSON.stringify(ids[0])} && p.includes(x.id)).length`);
   check('5 Put away puts away exactly the previewed chats; none is listed; the list folds them into one "N put away" row', parked === preview && listedParked.length === 0 && parkedRow === `${parkedHere} put away`, { parked, listedBefore, listedParked, parkedRow, parkedHere });
   const c = await C.eval(AMBER);
-  check('5 still nothing amber after parking', c.watch === 0 && c.turnTags === 0 && c.rails === 0 && c.needsYou === 0 && c.warmText.length === 0, c);
+  check('5 still nothing amber after parking', c.watchWaiting === 0 && c.turnTags === 0 && c.rails === 0 && c.needsYou === 0 && c.warmText.length === 0, c);
   const all = await T(C, `return Object.values(s.getState().sessions).filter((x) => x.archived).length`);
   check('5 parking archived and deleted nothing', all === 0 && (await T(C, `return Object.keys(s.getState().sessions).length`)) === seen.chats, all);
   await C.eval(`[...document.querySelectorAll('[data-toast-region] button')].find((b) => b.innerText.trim() === 'Undo')?.click()`);

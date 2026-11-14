@@ -8,6 +8,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { APPROVALS } from '../../packages/protocol/src/config.ts';
 import { ROOT, hold, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-stopped-'));
@@ -179,6 +180,8 @@ try {
   // IDX-955: #753 (IDX-937/916): this request (sudo rm -rf) is serious, so Deny leads (here "Resume and deny") and Allow sits behind Review + hold; there is no filled "Resume and allow".
   const review = await tbtn('approval-review');
   check('371: a serious approval on a stopped chat leads with Resume and deny, offers Review (no filled Resume and allow, no Always allow)', !allow && !!deny && !!review && !always, { allow, deny, review, always });
+  // element.click() is the keyboard path. guardKeyboard drops it until APPROVALS.armMs after the card is in the DOM. 200ms is the margin the old 900ms wait had over that arm.
+  await sleep(APPROVALS.armMs + 200);
   await clickTid('approval-review');
   const holdBtn = await until('hold to allow', () => tbtn('approval-hold'), 5000).catch(() => null);
   check('371: Review shows the hold-to-allow button (the way to Resume and allow)', !!holdBtn, holdBtn);

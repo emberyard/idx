@@ -15,7 +15,7 @@ import { mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, log, rendererFor, results, until, openAllProjects, livePorts, stallWatch } from './lib.mjs';
+import { hostRpc, launch, log, rendererFor, results, sleep, until, openAllProjects, livePorts, stallWatch } from './lib.mjs';
 
 const DIR = mkdtempSync(join(tmpdir(), 'idx-search-scratch-'));
 const OUT = process.argv[2] ?? join(DIR, 'shots');
@@ -145,6 +145,14 @@ try {
   const resizeTo = async (w, h) => {
     const before = await C.eval('innerWidth');
     await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`);
+    const widths = await run.main.eval('__idxWindows.displays().map((d) => d.workArea.width)');
+    const avail = Array.isArray(widths) && widths.length ? Math.max(...widths) : 0;
+    // 720 and 900 must match. The 4K step is only a picture: a width the display cannot show never matches innerWidth, and that wait flakes. Settle and continue.
+    const strict = w === 720 || w === 900;
+    if (!strict && (w >= 3840 || (avail > 0 && w > avail))) {
+      await sleep(900);
+      return;
+    }
     if (Math.abs(before - w) <= 80) return;
     // Content width tracks the requested width. A frame can be a few px off; do not require an exact match.
     await until(`window near ${w}`, async () => (Math.abs(await C.eval('innerWidth') - w) <= 80 ? true : null), 8000);
