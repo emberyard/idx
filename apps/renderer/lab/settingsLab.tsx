@@ -24,8 +24,8 @@ export type SettingsLabMode = 'empty' | 'filled' | 'error' | 'long' | 'search' |
 const LONG_NAME = 'Northwind platform team shared account name that should stay on one line';
 const LONG_HOST = 'northwind-platform-internal-tools.billing.example.com';
 const LONG_EMAIL = 'ada.lovelace.platform-team.notifications@northwind-internal.example.com';
-const LONG_PATH = '/Users/ada/Library/Application Support/IDX/northwind-platform-team/shared/accounts/claude/bin/claude';
-const LONG_RULE = 'Bash(pnpm --dir /Users/ada/Library/Application\\ Support/IDX/northwind-platform-team test:affected)';
+const LONG_PATH = '/Users/name/Library/Application Support/IDX/northwind-platform-team/shared/accounts/claude/bin/claude';
+const LONG_RULE = 'Bash(pnpm --dir /Users/name/Library/Application\\ Support/IDX/northwind-platform-team test:affected)';
 const NONE = 'zzzz-not-a-setting';
 
 /** A query that hits this page's own words. Keyboard uses its filter instead, because Settings search replaces the page. */
@@ -138,7 +138,7 @@ const phoneOff = {
 
 function instructions(page: SettingsLabPage, mode: SettingsLabMode, scope: 'user' | 'project') {
   const show = page === 'rules' && rich(mode);
-  const path = mode === 'long' ? `${LONG_PATH}/CLAUDE.md` : '/Users/ada/.claude/CLAUDE.md';
+  const path = mode === 'long' ? `${LONG_PATH}/CLAUDE.md` : '/Users/name/.claude/CLAUDE.md';
   return {
     scope,
     projectId: scope === 'project' ? 'p1' : null,
@@ -187,12 +187,12 @@ function mainDiagnostics(mode: SettingsLabMode): MainDiagnostics {
 }
 
 function dataPlan(mode: SettingsLabMode): DataPlan {
-  const path = mode === 'long' ? LONG_PATH : '/Users/ada/Library/Application Support/IDX';
+  const path = mode === 'long' ? LONG_PATH : '/Users/name/Library/Application Support/IDX';
   return {
     productName: 'IDX',
     paths: [
       { path, label: 'Data folder', exists: mode !== 'empty' },
-      { path: '/Users/ada/Library/Preferences/dev.emberyard.idx.plist', label: 'Preferences', exists: mode !== 'empty' },
+      { path: '/Users/name/Library/Preferences/dev.example.idx.plist', label: 'Preferences', exists: mode !== 'empty' },
     ],
     keychain: { service: 'IDX Safe Storage', account: 'IDX Key' },
   };
@@ -332,7 +332,7 @@ function build(page: SettingsLabPage, mode: SettingsLabMode): { host: HostClient
       bytes: 1_500_000, createdAt: now - 3_600_000, reason: 'daily' as const, schema: 24, usable: true,
     };
     return {
-      dir: long ? LONG_PATH : '/Users/ada/Library/Application Support/IDX/backups',
+      dir: long ? LONG_PATH : '/Users/name/Library/Application Support/IDX/backups',
       keep: 7, keepDefault: 7, keepMin: 1, keepMax: 60, shortenDays: 90, shortenDefault: 90, shortenMin: 30, shortenMax: 365,
       backups: rich(mode) && page === 'data' ? [backup] : [],
       asides: 0, dbBytes: rich(mode) ? 3_000_000 : 200_000, maintenance: null,

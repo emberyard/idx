@@ -59,13 +59,13 @@ describe('Transcript', () => {
     // IDX-1177 T4: the row actions sit beside the label and show on hover or focus (opacity, no reflow).
     expect(open.closest('[data-step-actions]')?.className ?? '').toContain('group-hover/step:opacity-100');
     expect(screen.getByText('Added it.')).toBeInTheDocument();
-    // IDX-1150: "Open diff" on the work row is a 24px target. The words stay text-xs; the hit area is the control height.
+    // "Open diff" on the work row is a quiet small control. The words stay text-xs; the hit area is the small control height.
     const workDiff = screen.getAllByRole('button', { name: 'Open diff' }).find((b) => b.closest('[data-work-row]'));
-    expect(workDiff).toHaveClass('h-control-xs');
+    expect(workDiff).toHaveClass('h-control-sm');
     const changed = screen.getByRole('region', { name: 'Changed files' });
     expect(changed.closest('[data-fold]')).toBeNull();
-    await user.click(within(changed).getByRole('button', { name: 'Open diff' }));
-    expect(store.getState().diffTarget).toEqual({ sessionId: 's1', messageId: 'a2' });
+    await user.click(within(changed).getByRole('button', { name: 'Open diff of greet.js' }));
+    expect(store.getState().diffTarget).toEqual({ sessionId: 's1', messageId: 'a2', path: 'greet.js' });
     expect(store.getState().rightPanel).toEqual({ open: true, tab: 'diff' });
   });
   it('hides Open diff when the host holds no snapshots for that turn', () => {
@@ -73,8 +73,8 @@ describe('Transcript', () => {
       makeMessage({ id: 'a2', sessionId: 's1', role: 'assistant', parts: [{ type: 'worked', durationMs: 1000, toolCount: 1 }, { type: 'files_changed', files: [{ path: 'greet.js', add: 4, del: 0 }] }], ts: 3 }),
     ];
     renderWithIdx(<Transcript sessionId="s1" />, { state: { ...base, messages: { s1: messages }, messagesLoad: { s1: { status: 'ready', error: null } } } });
-    expect(screen.getByText('1 changed file')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Open diff' })).toBeNull();
+    expect(screen.getByText('1 file changed')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Open diff/ })).toBeNull();
   });
 });
 

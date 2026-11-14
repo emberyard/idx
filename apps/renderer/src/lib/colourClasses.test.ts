@@ -23,13 +23,16 @@ const sizeNames = new Set(Object.keys(text));
 /** Colour classes whose name is no token, from every class-looking token in the string literals of `src`. */
 export function unmappedColourClasses(src: string): string[] {
   const out: string[] = [];
-  for (const [, , str] of src.matchAll(/(['"`])((?:(?!\1)[^\n\\]|\\.)*)\1/g)) {
-    if (/[.,;:] /.test(str!)) continue; // prose, not a class list
+  for (const m of src.matchAll(/(['"`])((?:(?!\1)[^\n\\]|\\.)*)\1/g)) {
+    const str = m[2]!;
+    // A kit name (`data-kit="text-link"`) is not a class. A real `className="text-link"` still fails below.
+    if (/data-kit=\s*$/.test(src.slice(Math.max(0, (m.index ?? 0) - 16), m.index ?? 0))) continue;
+    if (/[.,;:] /.test(str)) continue; // prose, not a class list
     for (const raw of str!.split(/\s+/)) {
       const cls = raw.replace(/^(?:(?:[^\s:[\]]+|\[[^\]]*\]):)+/, '').replace(/^[!-]/, '');
-      const m = COLOUR_RE.exec(cls);
-      if (!m) continue;
-      const name = m[2]!;
+      const hit = COLOUR_RE.exec(cls);
+      if (!hit) continue;
+      const name = hit[2]!;
       if ((COLOR_ROLES as readonly string[]).includes(name) || KEYWORDS.has(name) || sizeNames.has(name) || NOT_COLOUR.some((re) => re.test(name))) continue;
       out.push(raw);
     }
@@ -49,6 +52,7 @@ describe('colour classes map to a token', () => {
   it('accepts real tokens, sizes, widths and keywords', () => {
     const ok = 'text-error-foreground/70 bg-diff-del-surface border-l-3 border-field-border text-sm text-2xs text-center ring-2 ring-ring hover:bg-transparent fill-current decoration-muted-foreground/50 to-background';
     expect(unmappedColourClasses(`<p className="${ok}">`)).toEqual([]);
+    expect(unmappedColourClasses('<button data-kit="text-link" className="text-link">')).toEqual(['text-link']);
   });
   for (const [path, src] of Object.entries(files)) {
     it(`${path} uses only colour classes with a token`, () => {
