@@ -120,9 +120,10 @@ try {
     const s = await pageScroll();
     const m = await C.eval(`(() => { const p = document.querySelector('[data-projects-page]'); const pr = p.getBoundingClientRect(); const rows = [...document.querySelectorAll('[data-projects-row]')];
       const r0 = rows[0]; const open = r0.querySelector('button.h-control-xs, [data-projects-open]'); const acts = r0.lastElementChild.getBoundingClientRect(); const rr = r0.getBoundingClientRect();
-      return { pane: Math.round(pr.width), rows: rows.length, recent: !!document.querySelector('[data-projects-recent]'), actionsInside: acts.right <= rr.right + 1 && acts.left >= rr.left - 1, nameVisible: open.getBoundingClientRect().width >= 60 }; })()`);
+      return { pane: Math.round(pr.width), rows: rows.length, recentGone: document.querySelector('[data-projects-recent]') === null, actionsInside: acts.right <= rr.right + 1 && acts.left >= rr.left - 1, nameVisible: open.getBoundingClientRect().width >= 60 }; })()`);
     check(`${label}: no page scroll, name and actions inside the row`, s.x <= 0 && s.y <= 0 && m.actionsInside && m.nameVisible, { s, m });
-    check(`${label}: Recent chats column only from a wide pane (pane ${m.pane})`, m.recent === (m.pane >= 1800), m);
+    // The Recent chats column was removed (it repeated the sidebar and the Inbox). It stays gone at every width.
+    check(`${label}: no Recent chats column (it repeated the sidebar)`, m.recentGone === true, m);
     await shot(`projects-${label}`);
     return m;
   };
