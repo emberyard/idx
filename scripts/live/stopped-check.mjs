@@ -156,6 +156,8 @@ try {
   await shot('stopped-3-after-relaunch');
 
   // ---- one click: resume + deliver ----
+  // element.click() is the keyboard path. guardKeyboard drops it until APPROVALS.armMs after the card is in the DOM. The old 900ms wait after opening the chat covered that; the screenshot's 500ms does not.
+  await sleep(APPROVALS.armMs + 200);
   await clickBtn('Resume and send answer');
   await until('the chat ran again', async () => clog().some((e) => e.event === 'turn' && /^Re: your question/.test(e.prompt ?? '')), 30000).catch(async (e) => {
     throw new Error(`${e.message}; log ${JSON.stringify(clog().map((e) => [e.event, e.mode, e.prompt?.slice(0, 40), e.subtype]))}; toast ${await q('[role=status], [data-toast]')}; sess ${JSON.stringify((await host.call('session.list', { projectId: quick.id }))[0])?.slice(0, 500)}`);
