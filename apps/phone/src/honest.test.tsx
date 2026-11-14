@@ -184,8 +184,8 @@ describe('Inbox cards answer where you are (the iPhone app\'s card)', () => {
     expect(screen.getByTestId('allow-confirm-command').textContent).toBe('pnpm test');
     await userEvent.click(screen.getByTestId('allow-confirm-cancel'));
     const card = screen.getByTestId('needs-card');
-    card.dispatchEvent(new PointerEvent('pointerdown', { clientX: 10, bubbles: true }));
-    card.dispatchEvent(new PointerEvent('pointerup', { clientX: 80, bubbles: true }));
+    fireEvent.pointerDown(card, { clientX: 10 });
+    fireEvent.pointerUp(card, { clientX: 80 });
     await userEvent.click(screen.getByTestId('later'));
     expect(c.call).toHaveBeenCalledWith('snooze.set', { sessionId: 'a', wakeAt: null });
     expect(c.call).not.toHaveBeenCalledWith('session.answerPermission', expect.anything());

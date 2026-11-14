@@ -8,7 +8,7 @@ import type { NeedsYouRow } from '../store';
 import { go, hrefOf, useConn } from '../app';
 import { usePhone } from '../store';
 import { questionsOf, requestDetail } from '../steps';
-import { RiskPill, ToolActions } from './Approve';
+import { RiskPill, RiskReason, ToolActions } from './Approve';
 import { CliMark, when } from './ui';
 import { Button, Notice, RiskChip, RowMeta } from '../kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
@@ -76,6 +76,7 @@ export function NeedsCard({ row, now, quiet = false, current = false }: { row: N
             {options.length > shown.length ? <li className="needs-more">{N.moreOptions(options.length - shown.length)}</li> : null}
           </ul>
         ) : null}
+        {p && (kind === 'low' || kind === 'medium' || kind === 'high') ? <RiskReason p={p} risk={kind} /> : null}
         {command ? <pre className="cmd-text cmd-compact" style={{ WebkitLineClamp: 1 }}><code>{command}</code></pre> : null}
         {actions}
     </SwipeLater>

@@ -24,12 +24,14 @@ export interface CardProps extends Omit<ComponentPropsWithRef<'div'>, 'title'> {
 }
 export function Card({ variant = 'plain', size = 'md', padded = true, title, className, children, ...rest }: CardProps) {
   const titleId = useId();
+  // A transcript card takes its radius from that utility. The kit radius would sit on top of it.
+  const transcript = className?.includes('transcript-card') === true;
   return (
     <div
       role={title ? 'group' : undefined}
       aria-labelledby={title ? titleId : undefined}
       data-kit="card" data-variant={variant} data-size={size}
-      className={cn('rounded-lg border border-border text-foreground', fills[variant], padded && padding[size], className)}
+      className={cn(!transcript && 'rounded-lg', 'border border-border text-foreground', fills[variant], padded && padding[size], className)}
       {...rest}
     >
       {title ? <h3 id={titleId} className="card-title mb-2">{title}</h3> : null}

@@ -47,13 +47,14 @@ describe('ticket 916: Bypass kinds in Settings (Tell me by default, Hold and ask
     await waitFor(() => expect(sets.at(-1)).toEqual({ approvalBypassHeld: [] }));
   });
 
-  it('the email address saves only on Save', async () => {
+  it('the email address saves only when you leave the box', async () => {
     const sets: Array<Record<string, unknown>> = [];
     const client = createFakeHost({ 'settings.get': () => ({}), 'settings.set': (p: Record<string, unknown>) => { sets.push(p); return p; } } as never);
     const { user } = renderWithIdx(<BypassHeldList />, { client });
-    await user.type(await screen.findByTestId('bypass-email'), 'me@example.com');
+    const box = await screen.findByTestId('bypass-email');
+    await user.type(box, 'me@example.com');
     expect(sets).toEqual([]);
-    await user.click(screen.getAllByRole('button', { name: BYPASS_HELD.copy.emailSave })[0]!);
+    await user.tab();
     await waitFor(() => expect(sets).toEqual([{ bypassNoticeEmail: 'me@example.com' }]));
   });
 

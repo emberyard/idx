@@ -14,7 +14,7 @@ const NOT_COLOUR = [
   /^(?:xs|sm|md|lg|xl|[2-9]xl|2xs|3xs)$/, /^(?:left|right|center|start|end|justify|wrap|nowrap|balance|pretty|ellipsis|clip)$/,
   /^(?:t|r|b|l|x|y|s|e)(?:-[\w.]+)?$/, /^(?:solid|dashed|dotted|double|none|hidden|collapse|separate)$/, /^(?:inset|offset)(?:-[\w.]+)?$/,
   /^\d+(?:\.\d+)?$/, /^\[.*\]$/, /^\(.*\)$/, /^(?:linear|radial|conic)(?:-.*)?$/, /^(?:auto|fixed|local|scroll|cover|contain|repeat|no-repeat|clip|origin)(?:-.*)?$/,
-  /^(?:underline|overline|line-through|no-underline|uppercase|lowercase|capitalize|normal-case|truncate|break-.*|wrap-.*)$/, /^spacing-.*$/, /^(?:code|well|prose|body|heading|display)-[\w-]+$/,
+  /^(?:underline|overline|line-through|no-underline|uppercase|lowercase|capitalize|normal-case|truncate|break-.*|wrap-.*)$/, /^spacing-.*$/, /^(?:code|well|prose|body|heading|display)-[\w-]+$/, /^link$/,
 ];
 
 const COLOUR_RE = new RegExp(`^(${COLOUR_PREFIXES.join('|')})-([a-z0-9-]+?)(?:/(?:\\d+|\\[[^\\]]+\\]))?$`);

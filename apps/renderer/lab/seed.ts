@@ -92,7 +92,7 @@ function card(projectId: string, description: string, over: Partial<ProjectCard>
   const now = Date.now();
   return {
     projectId, description, descriptionSource: 'README.md', stack: ['TypeScript', 'React'], monorepo: false, git: true,
-    remote: 'emberyard/idx', branch: 'main', dirty: 0, unpushed: 0, chats: 2, lastActivityAt: now - 2 * HOUR, lastActivitySource: 'chat',
+    remote: 'example/lab', branch: 'main', dirty: 0, unpushed: 0, chats: 2, lastActivityAt: now - 2 * HOUR, lastActivitySource: 'chat',
     state: 'active', unsaved: false, unsavedReasons: [], suggestArchive: false, folderMissing: false, sampled: false, computedAt: now - 1000, ...over,
   };
 }

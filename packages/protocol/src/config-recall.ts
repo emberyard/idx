@@ -160,7 +160,7 @@ export const RECALL = {
     title: 'Past chats',
     searchLabel: 'past chats',
     allTools: 'All tools',
-    allProjects: 'All projects',
+    allProjects: 'Every project',
     projectFilter: 'Project',
     hideAgent: 'Hide agent runs',
     started: (a: string, b: string) => `started ${a} \u00b7 last ${b}`,
