@@ -1,0 +1,8 @@
+{
+  "behind": [
+    "A full check types and builds the app while the tests run, instead of one after the other.",
+    "A Linux or Windows check fails the run when its tests fail.",
+    "Editing the design language doc runs the colour test that reads it.",
+    "A change that only touches the terminal library runs that library's tests."
+  ]
+}

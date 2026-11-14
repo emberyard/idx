@@ -116,7 +116,7 @@ jobs:
       - name: Desktop notices and packaging tests
         run: pnpm --filter @idx/desktop exec vitest run src/notices/notices.test.ts src/main/packaging.test.ts
 
-  # IDX-1113: pull requests into `dev`. Typecheck, build, and the tests of the packages the classifier named.
+  # IDX-1113: pull requests into `dev`. Tests of the packages the classifier named. Typecheck and build run in `light-build`.
   # Root files, the lockfile and CI scripts are not a package, so those pull requests stay on the full lane.
   light:
     needs: [changes]
@@ -135,7 +135,38 @@ jobs:
       # IDX-1195: a live suite that still names a removed test id fails this pull request. Static read of apps/ and packages/; not a live suite.
       - name: Stale live selectors
         run: pnpm live:stale
-      - name: Typecheck, build and test the changed packages
+      # Tests only. Typecheck and build are `light-build`, a second runner, so a 2 minute typecheck of dependents
+      # no longer sits in front of the tests (run 43381113063: typecheck 125s, tests 188s, build 30s, one after another).
+      # IDX-1174: the build stays off this machine. `@idx/desktop build` rewrites third-party-notices.json from the
+      # packages installed here; a desktop test after that build failed "ships the macOS arm64 native packages".
+      - name: Test the changed packages
+        env:
+          PACKAGES: ${{ needs.changes.outputs.packages }}
+        run: |
+          set -eu
+          [ -n "$PACKAGES" ]
+          # IDX-1169: the renderer suite is sharded in `renderer-test-light`. Everything else is tested here.
+          test_args=()
+          IFS=',' read -ra names <<< "$PACKAGES"
+          for name in "${names[@]}"; do [ "$name" = '@idx/renderer' ] || test_args+=(--filter "$name"); done
+          if [ "${#test_args[@]}" -gt 0 ]; then pnpm -r --if-present "${test_args[@]}" test; else echo "no package left to test here: the renderer suite runs in renderer-test-light"; fi
+
+  # Same pull requests as `light`. Typecheck and build do not share a checkout with the tests (IDX-1174).
+  light-build:
+    needs: [changes]
+    if: needs.changes.result == 'success' && needs.changes.outputs.light == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Typecheck and build the changed packages
         env:
           PACKAGES: ${{ needs.changes.outputs.packages }}
           DEPENDENTS: ${{ needs.changes.outputs.dependents }}
@@ -156,14 +187,6 @@ jobs:
           # @idx/adapter-gemini needs @idx/salvage-pty built first; without this a tokens-only change failed here.
           with_deps=()
           for a in "${build_args[@]}"; do if [ "$a" = --filter ]; then with_deps+=("$a"); else with_deps+=("$a..."); fi; done
-          # IDX-1169: the renderer suite (about 450 files) is 14 of the 17 minutes on one runner, so it runs in the
-          # sharded `renderer-test-light` job below, in parallel with this one. Everything else is tested here.
-          test_args=()
-          for name in "${names[@]}"; do [ "$name" = '@idx/renderer' ] || test_args+=(--filter "$name"); done
-          if [ "${#test_args[@]}" -gt 0 ]; then pnpm -r --if-present "${test_args[@]}" test; else echo "no package left to test here: the renderer suite runs in renderer-test-light"; fi
-          # IDX-1174: build LAST, like the full lane. `@idx/desktop build` rewrites the tracked third-party-notices.json from the
-          # packages installed on THIS machine; on Linux that drops the macOS-only SDK package, so a desktop test that ran after the
-          # build failed "ships the macOS arm64 native packages". Tests never need the build output (the full lane tests before building).
           pnpm -r --if-present "${with_deps[@]}" build
 
   # IDX-1188: tests that live in a package this pull request does not test but read the files of one it changed (for example the
@@ -290,16 +313,31 @@ jobs:
       - name: Phone protocol is compatible with the last release
         run: node scripts/compat/snapshot.mjs --check
 
-      - name: Typecheck
-        run: pnpm typecheck
-
       # Everything except the renderer (226 s of the old 320 s gate): that one is sharded in its own jobs below.
+      # Typecheck, build and the headless smoke are `check-build`, so they overlap this step instead of sitting
+      # in front of it and after it (run 43389901107: typecheck 114s, tests 536s, build 26s, smoke 3s).
       - name: Test (all packages except the renderer)
         run: pnpm -r --if-present --filter '!@idx/renderer' test
 
+  # Same pull requests as `check`. Separate checkout, so the desktop build cannot rewrite notices before the tests (IDX-1174).
+  check-build:
+    needs: [changes]
+    if: always() && (needs.changes.result != 'success' || needs.changes.outputs.heavy == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Typecheck
+        run: pnpm typecheck
       - name: Build
         run: pnpm build
-
       # IDX-701 B1: the built host runs headless on Linux (no Electron): a fake CLI turn, a sealed key, a restart, state kept.
       - name: Headless host smoke (Linux)
         timeout-minutes: 5
@@ -348,14 +386,15 @@ jobs:
         run: pnpm test:appearance
 
   # The required status check. Stays named "gate" (branch protection). Passes only in one of three exact shapes:
-  #   full lane (or `changes` did not succeed, e.g. a push to main): check and every renderer shard succeeded, the fast job did not run.
-  #   notes lane (docs only): check, renderer-test and release-bump-fast all skipped, because `changes` succeeded and said heavy=false fast=false.
-  #   release bump lane (IDX-844): check and renderer-test skipped, release-bump-fast SUCCEEDED, `changes` said heavy=false fast=true.
+  #   full lane (or `changes` did not succeed, e.g. a push to main): check, check-build and every renderer shard succeeded, the fast job did not run.
+  #   notes lane (docs only): check, check-build, renderer-test and release-bump-fast all skipped, because `changes` succeeded and said heavy=false fast=false.
+  #   release bump lane (IDX-844): check, check-build and renderer-test skipped, release-bump-fast SUCCEEDED, `changes` said heavy=false fast=true.
+  #   light lane: light and light-build succeeded, check and check-build skipped.
   # A failure, a cancellation, or a skip for any other reason stays red. Release reads this check
   # run on the tagged commit to skip a duplicate test run (scripts/release-gate-status.sh).
   # packages/protocol/test/ci-classify.test.ts runs this script against every combination.
   gate:
-    needs: [changes, check, renderer-test, release-bump-fast, light, renderer-test-light, guards, promotion-regression]
+    needs: [changes, check, check-build, renderer-test, release-bump-fast, light, light-build, renderer-test-light, guards, promotion-regression]
     if: always() && !cancelled()
     runs-on: ubuntu-latest
     timeout-minutes: 2
@@ -363,9 +402,11 @@ jobs:
       - name: All gate jobs passed
         env:
           CHECK: ${{ needs.check.result }}
+          CHECK_BUILD: ${{ needs.check-build.result }}
           RENDER: ${{ needs.renderer-test.result }}
           FAST_JOB: ${{ needs.release-bump-fast.result }}
           LIGHT_JOB: ${{ needs.light.result }}
+          LIGHT_BUILD: ${{ needs.light-build.result }}
           RLIGHT_JOB: ${{ needs.renderer-test-light.result }}
           GUARDS_JOB: ${{ needs.guards.result }}
           PROMO: ${{ needs.promotion-regression.result }}
@@ -377,29 +418,29 @@ jobs:
           GUARDS: ${{ needs.changes.outputs.guards }}
           REGRESSION: ${{ needs.changes.outputs.regression }}
         run: |
-          echo "check=$CHECK renderer=$RENDER fast-job=$FAST_JOB light-job=$LIGHT_JOB renderer-light-job=$RLIGHT_JOB guards-job=$GUARDS_JOB promo=$PROMO changes=$CHANGES heavy=$HEAVY fast=$FAST light=$LIGHT renderer=$RLIGHT guards=${GUARDS:+yes} regression=$REGRESSION"
+          echo "check=$CHECK check-build=$CHECK_BUILD renderer=$RENDER fast-job=$FAST_JOB light-job=$LIGHT_JOB light-build=$LIGHT_BUILD renderer-light-job=$RLIGHT_JOB guards-job=$GUARDS_JOB promo=$PROMO changes=$CHANGES heavy=$HEAVY fast=$FAST light=$LIGHT renderer=$RLIGHT guards=${GUARDS:+yes} regression=$REGRESSION"
           if [ "$CHANGES" != success ]; then
-            [ "$CHECK" = success ] && [ "$RENDER" = success ] && [ "$FAST_JOB" = skipped ] && [ "$LIGHT_JOB" = skipped ] && [ "$RLIGHT_JOB" = skipped ] && [ "$GUARDS_JOB" = skipped ] && [ "$PROMO" = skipped ] && exit 0
+            [ "$CHECK" = success ] && [ "$CHECK_BUILD" = success ] && [ "$RENDER" = success ] && [ "$FAST_JOB" = skipped ] && [ "$LIGHT_JOB" = skipped ] && [ "$LIGHT_BUILD" = skipped ] && [ "$RLIGHT_JOB" = skipped ] && [ "$GUARDS_JOB" = skipped ] && [ "$PROMO" = skipped ] && exit 0
             exit 1
           fi
           if [ "$HEAVY" = true ] && [ "$FAST" = false ] && [ "$LIGHT" != true ] && [ "$REGRESSION" != true ]; then
-            [ "$CHECK" = success ] && [ "$RENDER" = success ] && [ "$FAST_JOB" = skipped ] && [ "$LIGHT_JOB" = skipped ] && [ "$RLIGHT_JOB" = skipped ] && [ "$GUARDS_JOB" = skipped ] && [ "$PROMO" = skipped ] && exit 0
+            [ "$CHECK" = success ] && [ "$CHECK_BUILD" = success ] && [ "$RENDER" = success ] && [ "$FAST_JOB" = skipped ] && [ "$LIGHT_JOB" = skipped ] && [ "$LIGHT_BUILD" = skipped ] && [ "$RLIGHT_JOB" = skipped ] && [ "$GUARDS_JOB" = skipped ] && [ "$PROMO" = skipped ] && exit 0
             exit 1
           fi
           if [ "$HEAVY" = true ] && [ "$FAST" = false ] && [ "$REGRESSION" = true ]; then
-            [ "$CHECK" = success ] && [ "$RENDER" = success ] && [ "$FAST_JOB" = skipped ] && [ "$LIGHT_JOB" = skipped ] && [ "$RLIGHT_JOB" = skipped ] && [ "$GUARDS_JOB" = skipped ] && [ "$PROMO" = success ] && exit 0
+            [ "$CHECK" = success ] && [ "$CHECK_BUILD" = success ] && [ "$RENDER" = success ] && [ "$FAST_JOB" = skipped ] && [ "$LIGHT_JOB" = skipped ] && [ "$LIGHT_BUILD" = skipped ] && [ "$RLIGHT_JOB" = skipped ] && [ "$GUARDS_JOB" = skipped ] && [ "$PROMO" = success ] && exit 0
             exit 1
           fi
           if [ "$HEAVY" = false ] && [ "$FAST" = false ] && [ "$LIGHT" != true ]; then
-            [ "$CHECK" = skipped ] && [ "$RENDER" = skipped ] && [ "$FAST_JOB" = skipped ] && [ "$LIGHT_JOB" = skipped ] && [ "$RLIGHT_JOB" = skipped ] && [ "$GUARDS_JOB" = skipped ] && [ "$PROMO" = skipped ] && exit 0
+            [ "$CHECK" = skipped ] && [ "$CHECK_BUILD" = skipped ] && [ "$RENDER" = skipped ] && [ "$FAST_JOB" = skipped ] && [ "$LIGHT_JOB" = skipped ] && [ "$LIGHT_BUILD" = skipped ] && [ "$RLIGHT_JOB" = skipped ] && [ "$GUARDS_JOB" = skipped ] && [ "$PROMO" = skipped ] && exit 0
             exit 1
           fi
           if [ "$HEAVY" = false ] && [ "$FAST" = true ] && [ "$LIGHT" != true ]; then
-            [ "$CHECK" = skipped ] && [ "$RENDER" = skipped ] && [ "$FAST_JOB" = success ] && [ "$LIGHT_JOB" = skipped ] && [ "$RLIGHT_JOB" = skipped ] && [ "$GUARDS_JOB" = skipped ] && [ "$PROMO" = skipped ] && exit 0
+            [ "$CHECK" = skipped ] && [ "$CHECK_BUILD" = skipped ] && [ "$RENDER" = skipped ] && [ "$FAST_JOB" = success ] && [ "$LIGHT_JOB" = skipped ] && [ "$LIGHT_BUILD" = skipped ] && [ "$RLIGHT_JOB" = skipped ] && [ "$GUARDS_JOB" = skipped ] && [ "$PROMO" = skipped ] && exit 0
             exit 1
           fi
           if [ "$HEAVY" = false ] && [ "$FAST" = false ] && [ "$LIGHT" = true ] && [ "$REGRESSION" != true ]; then
-            [ "$CHECK" = skipped ] && [ "$RENDER" = skipped ] && [ "$FAST_JOB" = skipped ] && [ "$LIGHT_JOB" = success ] && [ "$PROMO" = skipped ] || exit 1
+            [ "$CHECK" = skipped ] && [ "$CHECK_BUILD" = skipped ] && [ "$RENDER" = skipped ] && [ "$FAST_JOB" = skipped ] && [ "$LIGHT_JOB" = success ] && [ "$LIGHT_BUILD" = success ] && [ "$PROMO" = skipped ] || exit 1
             # IDX-1169: the sharded renderer tests must have run exactly when the classifier asked for them.
             # IDX-1188: likewise the cross-package guard job, exactly when the classifier named guards.
             if [ -n "$GUARDS" ]; then [ "$GUARDS_JOB" = success ] || exit 1; else [ "$GUARDS_JOB" = skipped ] || exit 1; fi
