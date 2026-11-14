@@ -200,9 +200,17 @@ pnpm monorepo, TypeScript throughout.
 - `packages/adapter-gemini`: Gemini CLI over ACP, plus the Antigravity terminal host.
 - `packages/adapter-grok`: Grok Build over ACP (`grok agent --no-leader stdio`). Design: `docs/adapters/grok.md`.
 - `packages/adapter-cursor`: Cursor CLI over ACP (`cursor-agent acp`). `packages/acp`: the shared ACP client. Design: `docs/adapters/cursor.md`.
+- `packages/adapter-kimi`, `packages/adapter-opencode`, `packages/adapter-codex`, `packages/adapter-dsh`: Kimi, OpenCode, Codex, and the DeepSeek harness. The index is [docs/adapters](docs/adapters/README.md).
+- `packages/acp`: the shared ACP client (also named on the Cursor line above).
+- `packages/mcp`: a small MCP server so a CLI can read the app and change a short allow-list. The host decides.
+- `packages/phone-core`, `apps/phone`, `apps/mobile`: shared phone logic, the browser phone, and the native phone app.
+- `packages/link` and `services/relay`: remote-access crypto (no network) and the Use anywhere worker (opaque frames). Deploy notes: [services/relay/DEPLOY.md](services/relay/DEPLOY.md).
 - `packages/tokens`: OKLCH design tokens for light and dark, with contrast tests.
 - `packages/salvage/pty`: the terminal manager.
+- A screen lab (`pnpm --filter @idx/renderer lab`, Storybook on port 6016) shows kit parts and the main screens. It is a development tool. It is not in the app you install.
 - Account secrets are sealed with AES-256-GCM. The 32-byte key is wrapped by Electron `safeStorage` (on macOS, a key in your login Keychain) and kept in the owner-only file `secrets.key` in the data folder. The key itself is not a Keychain item. A Gemini Google sign-in is not stored by IDX: the `gemini` CLI keeps its token in a file inside that account's own IDX folder by default, not in the Keychain. Details: `docs/DEVELOPING.md`, "Where secrets live".
+
+The process map, where state lives, and the package list are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Live suite selection is in [docs/LIVE-SUITES.md](docs/LIVE-SUITES.md). A release follows [docs/RUNBOOK.md](docs/RUNBOOK.md).
 
 ## Quality: live checks
 
@@ -210,13 +218,13 @@ Unit and renderer tests gate every PR in CI (`pnpm typecheck && pnpm test && pnp
 live scripts drive a hidden scratch copy of the real app (fresh data, fake CLIs, over CDP; never your data or screen)
 and check what unit tests cannot: layout at 720 to 3840 px wide, menus staying inside windows, 120 terminals across
 windows, restore after a crash, sending while an agent runs. Run one with `pnpm build && pnpm live:<name>`; the list and
-what each checks is in [docs/DEVELOPING.md](docs/DEVELOPING.md).
+what each checks is in [docs/DEVELOPING.md](docs/DEVELOPING.md). How a suite is chosen is in [docs/LIVE-SUITES.md](docs/LIVE-SUITES.md).
 
 ## Status and contributing
 
 Private beta, working name, single maintainer. The repo is private and not open to outside contributions. Work is
 tracked in Jira (every PR title carries its `IDX-n` key), branches are short-lived, `main` is protected and PRs are
-squash-merged behind the `gate` check. Developer setup, the release procedure and the on-disk data layout are in
-[docs/DEVELOPING.md](docs/DEVELOPING.md); agent rules are in [CLAUDE.md](CLAUDE.md).
+squash-merged behind the `gate` check. Developer setup, the script list and the on-disk data layout are in
+[docs/DEVELOPING.md](docs/DEVELOPING.md). The release procedure is [docs/RUNBOOK.md](docs/RUNBOOK.md). Agent rules are in [CLAUDE.md](CLAUDE.md).
 
 All rights reserved; see `LICENSE`.
