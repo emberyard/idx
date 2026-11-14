@@ -10,7 +10,7 @@ import { SessionHeader } from '../chat/SessionHeader';
 import { ErrorBoundary } from '../app/ErrorBoundary';
 import { useGlobalShortcuts } from '../app/useGlobalShortcuts';
 import { CommandPalette } from '../palette/CommandPalette';
-import { LazyBrowserView, LazyDiffView, LazySettingsView, LazySlot, LazyTerminalView } from '../app/lazySurfaces';
+import { LazyBrowserView, LazyDiffView, LazySettingsView, LazySlot, LazyTerminalView, preloadBrowserView, preloadTerminalView } from '../app/lazySurfaces';
 import { FileView } from '../details/FileView';
 import { joinPath } from '../lib/fileUrl';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
@@ -51,9 +51,10 @@ function ViewBody({ view }: { view: View }) {
       return <ChatView />;
     case 'terminal':
       if (!view.ref.terminalId || !cwd) return null;
+      void preloadTerminalView();
       return (
-        <div className="relative min-h-0 flex-1 bg-well p-3">
-          <LazySlot label="Loading terminal">
+        <div className="relative flex min-h-0 flex-1 flex-col bg-well p-3">
+          <LazySlot fill label="Loading terminal">
             <LazyTerminalView terminalId={view.ref.terminalId} visible
               open={{ projectId: view.projectId, cwd, ...RENDERER.terminalInitial, ...(view.ref.launch ? { launch: view.ref.launch, restore: true } : {}) }} />
           </LazySlot>
@@ -62,9 +63,9 @@ function ViewBody({ view }: { view: View }) {
     case 'diff':
       return <div className="flex min-h-0 flex-1 flex-col"><LazySlot label="Loading changes"><LazyDiffView projectId={view.projectId} /></LazySlot></div>;
     case 'browser':
-      return view.ref.tabId
-        ? <div className="flex min-h-0 flex-1 flex-col"><LazySlot label="Loading browser"><LazyBrowserView projectId={view.projectId} tabId={view.ref.tabId} /></LazySlot></div>
-        : null;
+      if (!view.ref.tabId) return null;
+      void preloadBrowserView();
+      return <div className="flex min-h-0 flex-1 flex-col"><LazySlot label="Loading browser"><LazyBrowserView projectId={view.projectId} tabId={view.ref.tabId} /></LazySlot></div>;
     case 'file':
       return view.ref.path && cwd
         ? <div className="flex min-h-0 flex-1 flex-col overflow-auto"><FileView root={cwd} path={joinPath(cwd, view.ref.path)} /></div>

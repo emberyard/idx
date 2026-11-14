@@ -94,6 +94,8 @@ try {
   const stripTabs = () => M.eval(`[...document.querySelectorAll('[role=tablist][aria-label="Browser tabs"] [role=tab]')].map((t) => t.textContent)`);
 
   step('sites');
+  // IDX-1168: the browser view is its own chunk. The main-process tab can exist while the row is still empty.
+  await until('Dev server in the tab row', async () => (await stripTabs()).includes('Dev server') ? true : null, WAIT);
   check('1 Sites: the tab row lists the site only', JSON.stringify(await stripTabs()) === JSON.stringify(['Dev server']), await stripTabs());
   check('1 Sites is the mode; Reports is off until a report exists', (await radio('Sites'))?.on === true && (await radio('Reports'))?.disabled === true, { sites: await radio('Sites'), reports: await radio('Reports') });
   await M.shot(join(OUT, '1-sites-1440-dark.png'));

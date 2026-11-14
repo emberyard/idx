@@ -17,7 +17,7 @@ import { StopChatDialogs } from '../chat/stopChat';
 import { SnoozePicker } from '../chat/SnoozePicker';
 import { ForkToCli } from '../chat/ForkToCli';
 import { CloseProjectDialog } from '../shell/closeProjectConfirm';
-import { LazyBrowserView, LazyDiffView, LazySettingsShell, LazySlot, LazyTerminalDrawer, LazyTerminalPanel } from './lazySurfaces';
+import { LazyBrowserView, LazyDiffView, LazySettingsShell, LazySlot, LazyTerminalDrawer, LazyTerminalPanel, preloadBrowserView } from './lazySurfaces';
 import { LazyFallback } from '../ui/LazyFallback';
 
 const ActivityPage = lazy(() => import('../activity/ActivityPage').then((m) => ({ default: m.ActivityPage })));
@@ -171,6 +171,16 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
     const ric = window.requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 0));
     ric(() => { void preloadMarkdown(); });
   }, [boot.status]);
+  // The browser chunk starts in the same turn the panel is told to open, before this render mounts the lazy view.
+  const store = useIdxStore();
+  useEffect(() => {
+    const arm = (open: boolean, tab: string) => { if (open && tab === 'browser') void preloadBrowserView(); };
+    arm(store.getState().rightPanel.open, store.getState().rightPanel.tab);
+    return store.subscribe((s, prev) => {
+      if (s.rightPanel.open === prev.rightPanel.open && s.rightPanel.tab === prev.rightPanel.tab) return;
+      arm(s.rightPanel.open, s.rightPanel.tab);
+    });
+  }, [store]);
   // Replay what was pressed during "Starting…" (e.g. ⌘⇧H), in order, once the window has hydrated.
   useEffect(() => {
     if (boot.status !== 'ready' || !queued || queued.length === 0) return;

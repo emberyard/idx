@@ -109,6 +109,7 @@ describe('ticket 115: Claude chats as a terminal', () => {
     await waitFor(() => expect(screen.getAllByTestId('terminal-view')).toHaveLength(2));
     const views = screen.getAllByTestId('terminal-view');
     expect(screen.getByTestId('chat-terminal')).toHaveAttribute('data-terminal-id', 'tc');
+    expect(screen.getByTestId('chat-terminal').querySelector('[data-lazy-slot]')).toHaveClass('flex-1');
     expect(views.map((v) => v.getAttribute('data-id')).sort()).toEqual(['tc', 'tp']);
     expect(views.find((v) => v.getAttribute('data-id') === 'tc')).toHaveAttribute('data-auto', 'true');
     expect(screen.getAllByRole('tab').map((t) => t.textContent)).toHaveLength(1);

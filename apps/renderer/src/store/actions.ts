@@ -36,6 +36,7 @@ import { currentPlace, moveTo, placeIsOpenable, recordPlace, stepTarget } from '
 import { columnsFromSaved, columnsOf, columnsToSaved, reconcileColumns, visibleSlots, withChatInColumn, withoutColumn } from './columns';
 import type { BrowserSpec, ClosedEntry, DiffTarget, Draft, IdxState, IdxStore, NavState, PaletteScope, TerminalTab } from './store';
 import { addOutgoing, loadFailedOutgoing, moveOutgoing, patchOutgoing, removeOutgoing, saveFailedOutgoing, type Outgoing } from './outgoing';
+import { preloadBrowserView, preloadTerminalView } from '../app/lazySurfaces';
 
 /** ticket 199: 'queue' = Send mid-turn (folded in at the next step), 'now' = Send now (cuts the reply being written), 'redirect' = stop, then send. */
 export type SendMode = 'send' | 'queue' | 'now' | 'redirect';
@@ -508,6 +509,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
    * relaunch) moves there; otherwise a new tab runs `claude --resume` (or `--session-id` for a chat with nothing said yet).
    */
   const openChatTerminal = async (sessionId: string): Promise<void> => {
+    void preloadTerminalView();
     const sess = get().sessions[sessionId];
     if (!sess) return;
     const pid = sess.projectId;
@@ -593,6 +595,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     setDraftStartFailure(null);
     const ticket = s.ticketPending && s.ticketPending.projectId === s.activeProjectId ? s.ticketPending.key : null; // ticket 726: read before the await; the box empties meanwhile
     const inTerminal = canStartInTerminal(draftProfile) && !agy && (kind === 'claude' ? (opts.as ?? surfaceForProject(s.activeProjectId)) === 'terminal' : opts.as === 'terminal');
+    if (inTerminal) void preloadTerminalView();
     try {
       const session = await client.call('session.create', {
         projectId: s.activeProjectId,
@@ -2180,8 +2183,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       return openLaunchTab({ type: 'account-login', accountId });
     },
     signOutAccount: (accountId) => openLaunchTab({ type: 'account-login', accountId, logout: true }),
-    openPanel: (tab) => set({ rightPanel: { open: true, tab } }),
+    openPanel: (tab) => { if (tab === 'browser') void preloadBrowserView(); set({ rightPanel: { open: true, tab } }); },
     openUrlInPanel(projectId, url, forChat) {
+      void preloadBrowserView();
       if (forChat) void openPageForChat(projectId, forChat, url).catch(() => undefined);
       else preload().browser.newTab(projectId, url);
       set({ rightPanel: { open: true, tab: 'browser' } });
