@@ -26,8 +26,9 @@ function loadTerminalView() {
   return terminalView;
 }
 /**
- * Start the terminal view chunk, and the xterm chunk beside it, so `terminal.open` runs on the view's first mount
- * instead of after two cold fetches. Tests skip xterm (the view mock is enough, and the real module is heavy).
+ * Start the terminal view chunk, and the xterm chunk beside it, for surfaces that still suspend on `LazyTerminalView`
+ * (a popped-out terminal, Antigravity). The chat column imports `TerminalView` directly: leaving the chat before this
+ * chunk mounted skipped `terminal.open`. Tests skip xterm (the view mock is enough, and the real module is heavy).
  */
 export function preloadTerminalView(): Promise<unknown> {
   const view = loadTerminalView();

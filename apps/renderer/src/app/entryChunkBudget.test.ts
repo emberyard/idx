@@ -10,9 +10,11 @@ import { describe, expect, it } from 'vitest';
  * CI shards do not run `vite build`, so the same test also walks the static import graph from `main.tsx`
  * and fails if a deferred surface is reachable without a dynamic `import()`.
  *
- * `ENTRY_CHUNK_RAW_BYTES` is the measured raw size of that entry script (`index-BuYnf4pg.js`).
+ * `ENTRY_CHUNK_RAW_BYTES` is the measured raw size of that entry script (`index-DdDcTbPB.js`, gzip 438978).
+ * `TerminalView` is on this graph on purpose: the chat column mounts it with the front chat, so `terminal.open`
+ * starts in the same turn as on dev. xterm stays in `default-registry`, behind `createLazyRegistry`.
  */
-export const ENTRY_CHUNK_RAW_BYTES = 1_442_461;
+export const ENTRY_CHUNK_RAW_BYTES = 1_437_833;
 const SLACK = 1.05;
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -25,7 +27,6 @@ const FORBIDDEN_FILES = [
   'panel/DiffView.tsx',
   'panel/TerminalPanel.tsx',
   'panel/TerminalDrawer.tsx',
-  'terminal/TerminalView.tsx',
   'terminal/default-registry.ts',
   'settings/SettingsView.tsx',
   'settings/pages/index.ts',
@@ -197,14 +198,16 @@ function relOf(file: string): string {
   return file.startsWith(SRC) ? file.slice(SRC.length + 1) : file;
 }
 
-function eagerHits(): string[] {
+function walkEager(): { hits: string[]; reached: Set<string> } {
   const root = join(SRC, 'main.tsx');
   const seen = new Map<string, Needed>();
   const hits: string[] = [];
+  const reached = new Set<string>();
   const visit = (file: string, needed: Needed, chain: string[]) => {
     if (covers(seen.get(file), needed)) return;
     seen.set(file, unite(seen.get(file), needed));
     const rel = relOf(file);
+    reached.add(rel);
     if (FORBIDDEN_FILES.includes(rel)) hits.push(`${rel} via ${chain.concat(rel).join(' → ')}`);
     let parsed: ReturnType<typeof scan>;
     try { parsed = scan(readFileSync(file, 'utf8')); } catch { return; }
@@ -219,13 +222,19 @@ function eagerHits(): string[] {
     }
   };
   visit(root, '*', []);
-  return hits;
+  return { hits, reached };
 }
 
 describe('renderer entry chunk budget', () => {
   it('keeps deferred surfaces off the static graph from main.tsx', () => {
-    const hits = eagerHits();
+    const { hits } = walkEager();
     expect(hits, hits.join('\n')).toEqual([]);
+  });
+
+  it('mounts TerminalView with the first window and keeps xterm off that graph', () => {
+    const { reached } = walkEager();
+    expect(reached.has('terminal/TerminalView.tsx')).toBe(true);
+    expect(reached.has('terminal/default-registry.ts')).toBe(false);
   });
 
   it('fails when the built entry script grows past the measured size by more than 5%', () => {

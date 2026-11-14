@@ -7,7 +7,7 @@ import { Button, Tooltip } from '../ui';
 import { useShortcuts } from '../keys/shortcuts';
 import { useActions, useIdx } from '../store/context';
 import type { TerminalTab } from '../store/store';
-import { LazySlot, LazyTerminalView, preloadTerminalView } from '../app/lazySurfaces';
+import { TerminalView } from '../terminal/TerminalView';
 import { StartFailure } from '../startfailure/StartFailure';
 import { markWorking } from '../startfailure/failedStarts';
 import { usePrefs } from '../theme/prefs';
@@ -60,7 +60,6 @@ export function ChatTerminal({ projectId, tab }: { projectId: string; tab: Termi
   const back = () => { if (sessionId) void actions.returnToChat(sessionId); };
   useShortcuts({ 'chat.back': back }, sessionId !== undefined);
   const open = { projectId, cwd, ...RENDERER.terminalInitial, ...(tab.launch ? { launch: tab.launch } : {}), ...(tab.restored ? { restore: true } : {}) };
-  void preloadTerminalView();
   return (
     <div data-testid="chat-terminal" data-terminal-id={tab.id} data-attention={attention ?? undefined} data-attn-flash={flash ?? undefined}
       style={{ '--attn-flash-ms': `${ATTENTION.flashMs}ms` } as CSSProperties} className="attn-flash relative flex min-h-0 flex-1 flex-col bg-well p-3">
@@ -71,11 +70,12 @@ export function ChatTerminal({ projectId, tab }: { projectId: string; tab: Termi
       ) : null}
       {sessionId ? <RestartedBanner sessionId={sessionId} agy={agy} hookless={hookless} /> : null}
       {attention ? <WaitingChip terminalId={tab.id} kind={attention} /> : null}
-      <LazySlot fill label="Loading terminal"><LazyTerminalView key={tab.id} terminalId={tab.id} open={open} visible autoResume={autoResume}
+      {/* Mount with the front chat. A lazy view can unmount before terminal.open, so the handoff never gets a terminal id. xterm stays behind createLazyRegistry, same as dev. */}
+      <TerminalView key={tab.id} terminalId={tab.id} open={open} visible autoResume={autoResume}
         onReady={() => { if (sessionId && session) markWorking({ sessionId, profileId: session.profileId, surface: 'terminal', mode: session.permissionMode ?? null }); }}
         restart={sessionId ? async () => { await actions.returnToChat(sessionId); actions.closeTerminal(projectId, tab.id); await actions.openChatTerminal(sessionId); } : undefined}
         renderFailure={(f) => <StartFailure sessionId={sessionId ?? null} message={f.message} surface="terminal" onRetry={f.retry} retrying={f.retrying} />}
-        {...(sessionId ? { recovery: { startOver: () => actions.startChatOver(sessionId) } } : {})} /></LazySlot>
+        {...(sessionId ? { recovery: { startOver: () => actions.startChatOver(sessionId) } } : {})} />
     </div>
   );
 }
