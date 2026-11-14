@@ -117,8 +117,10 @@ try {
   const resumeBtn = await btn('Resume and send answer');
   check('371: the Submit button is now "Resume and send answer" (disabled until you choose)', !!resumeBtn && resumeBtn.disabled, resumeBtn);
   // The stopped card is also shown before the question options exist. Click until the choice is actually selected.
+  // data-option sits on the input (kit Radio) or on the wrapper around it. Match both.
+  const choiceSel = '[data-permission-card] input[data-option="Disable it"], [data-permission-card] [data-option="Disable it"] input';
   await until('choice selected', async () => M.eval(`(() => {
-    const i = document.querySelector('[data-permission-card] [data-option="Disable it"] input');
+    const i = document.querySelector(${JSON.stringify(choiceSel)});
     if (!i) return null;
     if (!i.checked) i.click();
     return i.checked ? true : null;
@@ -146,7 +148,7 @@ try {
   await until('chat rows', () => M.eval(`!!document.querySelector('[data-chat-row], [data-quick-chat]')`), 15000).catch(() => null);
   await openQuick(quick.id);
   await until('stopped card after relaunch', async () => (await btn('Resume and send answer')) ? 'resume' : null, 15000);
-  const kept = await M.eval(`document.querySelector('[data-permission-card] [data-option="Disable it"] input')?.checked === true`);
+  const kept = await M.eval(`document.querySelector(${JSON.stringify(choiceSel)})?.checked === true`);
   const draftsAfter = await M.eval(`Object.keys(localStorage).filter((k) => k.startsWith('idx.answerDraft.'))`);
   check('371: after a relaunch the card is still there, still stopped, and your choice is still selected', kept === true && (await btn('Resume and send answer'))?.disabled === false, { kept, draftsBefore, draftsAfter });
   check('371: ...and still no CLI was started (no auto resume on launch)', clog().filter((e) => e.event === 'start').length === starts0);
