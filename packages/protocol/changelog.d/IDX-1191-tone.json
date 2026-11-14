@@ -3,6 +3,7 @@
   "improved": [
     "Dark sidebar, window, and message box sit on the measured lightness steps, with a one-pixel line at the sidebar edge in light, dark, and Balanced.",
     "Placeholder text on the message box, and the model and mode words, clear 4.5:1.",
+    "Muted text on a selected palette, list, or menu row clears 4.5:1 in light, dark, and Balanced.",
     "A waiting approval card has the same padding above and below its buttons. Deny, Allow, holds, and undo are the same."
   ]
 }

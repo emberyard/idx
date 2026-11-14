@@ -177,6 +177,17 @@ describe('the surface ladder is pinned (IDX-1183)', () => {
   });
 });
 
+describe('IDX-1191: muted text on a selected popover row clears 4.5:1', () => {
+  // Palette, listbox and menu rows paint an opaque popover (the dialog sets `--idx-popover`; the glass utility is solid) plus `overlay-selected`.
+  // The old 12% wash, the same ink as the dark hairline, measures about 4.47 on the lifted dark popover and about 4.28 in Balanced.
+  for (const c of CASES) {
+    it(`${c.name}: muted-foreground on popover + overlay-selected`, () => {
+      const ratio = contrast(paint(c.theme, ['muted-foreground'], c.palette), paint(c.theme, ['popover', 'overlay-selected'], c.palette));
+      expect(ratio, ratio.toFixed(3)).toBeGreaterThanOrEqual(4.5);
+    });
+  }
+});
+
 describe('IDX-1191: placeholder on the composer and meta on the window clear 4.5:1', () => {
   for (const t of LOOK_THEMES) {
     const p = lookPalette(t);
