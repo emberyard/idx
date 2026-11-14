@@ -1,0 +1,5 @@
+{
+  "fixed": [
+    "A plan window at 99.6% (shown as 100%) no longer says the limit is reached unless the provider rejected it."
+  ]
+}

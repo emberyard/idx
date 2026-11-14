@@ -81,7 +81,7 @@ function Surfaces({ mode }: { mode: Mode }) {
       <Row title="A row" description="Second line" selected={mode === 'focus'} disabled={mode === 'disabled'} />
       <Notice variant={mode === 'error' ? 'error' : 'info'} title={mode === 'error' ? 'Could not save' : 'Note'}>One line of detail.</Notice>
       <EmptyState icon={Bell} title="Nothing here yet" />
-      <Meter label="Week" value={mode === 'error' ? 100 : near / 2} />
+      <Meter label="Week" value={mode === 'error' ? 100 : near / 2} tone={mode === 'error' ? 'reached' : 'auto'} />
       <Loader />
       <Skeleton className="h-4 w-40" />
     </Hold>

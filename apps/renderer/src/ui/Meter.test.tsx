@@ -12,18 +12,23 @@ it('is a meter with value, bounds and spoken text', () => {
   expect(m).toHaveAttribute('aria-valuetext', '91% used, resets 14:00, near the limit');
   expect(m.querySelector('[data-meter-state]')).toHaveTextContent('Near');
 });
-it('turns amber at the shared near threshold, red at 100, and never invents a value', () => {
+it('turns amber at the shared near threshold, and a percent of 100 is still only near', () => {
   expect(ACCOUNTS.usage.warnAtPercent).toBe(80);
   expect(meterState(79)).toBe('ok');
   expect(meterState(ACCOUNTS.usage.warnAtPercent)).toBe('near');
-  expect(meterState(100)).toBe('reached');
+  expect(meterState(100)).toBe('near');
   expect(meterState(null)).toBe('unknown');
   const { container, rerender } = render(<Meter value={85} label="L" />);
   expect(container.querySelector('[data-meter-fill]')!.className).toMatch(/\bbg-attn\b/);
   expect(screen.getByRole('meter', { name: 'L' })).toHaveAttribute('aria-valuetext', '85%, near the limit');
   rerender(<Meter value={100} label="L" />);
+  expect(container.querySelector('[data-meter-fill]')!.className).toMatch(/\bbg-attn\b/);
+  expect(screen.queryByText('Limit')).toBeNull();
+  expect(screen.getByText('Near')).toBeInTheDocument();
+  rerender(<Meter value={100} label="L" tone="reached" />);
   expect(container.querySelector('[data-meter-fill]')!.className).toMatch(/\bbg-danger\b/);
   expect(screen.getByText('Limit')).toBeInTheDocument();
+  expect(screen.getByRole('meter', { name: 'L' })).toHaveAttribute('aria-valuetext', '100%, limit reached');
   rerender(<Meter value={20} label="L" />);
   expect(container.querySelector('[data-meter-fill]')!.className).toMatch(/\bbg-foreground\b/);
   expect(container.querySelector('[data-meter-state]')).toBeNull();

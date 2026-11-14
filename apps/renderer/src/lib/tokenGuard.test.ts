@@ -182,7 +182,7 @@ describe('meaning-map guard: amber means Needs you, red means stop and read', ()
     'ui/Card.tsx': 'the alert variant with the danger tone is a failure card; its title and body say what failed',
     'ui/Field.tsx': 'the error line is the words; the control beside it is marked aria-invalid',
     'ui/Input.tsx': 'the invalid edge only shows beside the Field error text',
-    'ui/Meter.tsx': 'the reached state (100%) is read out in aria-valuetext and shown beside the meter as its words',
+    'ui/Meter.tsx': 'the reached tone (a rejected window, passed in by the caller) is read out in aria-valuetext and shown beside the meter as its words',
     'ui/Select.tsx': 'the invalid edge only shows beside the Field error text',
     'ui/Textarea.tsx': 'the invalid edge only shows beside the Field error text',
   };

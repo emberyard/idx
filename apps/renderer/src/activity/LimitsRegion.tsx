@@ -28,7 +28,7 @@ const P = USAGE_ACTIVITY.page;
 /** A window's meter: the kit `Meter` with the tick where an even pace would stand. Ink below the warn line, `attn` from it, `danger` once reached. */
 function WindowMeter({ w }: { w: StripWindow }) {
   return (
-    <PaceMeter percent={w.percent === undefined ? undefined : Math.min(ACCOUNTS.usage.percent, Math.max(0, w.percent))} evenPace={w.evenPace} className="w-full"
+    <PaceMeter percent={w.percent === undefined ? undefined : Math.min(ACCOUNTS.usage.percent, Math.max(0, w.percent))} evenPace={w.evenPace} reached={w.reached} className="w-full"
       label={`${w.label} usage`} valueText={w.percent === undefined ? L.notReported : `${w.percent}%`} testId="activity-limit-meter" paceTestId="activity-limit-pace" />
   );
 }

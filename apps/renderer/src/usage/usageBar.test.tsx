@@ -1,4 +1,4 @@
-import { USAGE_ABSENT, USAGE_BAR, USAGE_SAMPLES } from '#config';
+import { USAGE_ABSENT, USAGE_BAR, USAGE_SAMPLES, usagePercent } from '#config';
 import type { LabRow } from '@idx/protocol/schemas';
 import { act, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -105,6 +105,24 @@ describe('IDX-747: the usage bar', () => {
     expect(within(bar).queryByTestId('usage-bar-absent')).toBeNull();
     expect(within(bar).getByTestId('usage-bar-checked')).toHaveTextContent('Checked 2 min ago');
     expect(within(bar).queryByRole('button', { name: 'Re-check all' })).toBeNull();
+  });
+  it('allowed 0.996 renders no Limit word; a rejected window does', () => {
+    const shown = usagePercent(0.996);
+    expect(shown).toBe(100);
+    const week = (status: 'allowed' | 'rejected'): AccountUsage => ({
+      accountId: 'personal', updatedAt: NOW,
+      windows: [{ id: 'seven_day', percent: shown, status, statusAt: NOW, resetsAt: NOW + 2 * 24 * HOUR }],
+    });
+    useAccountMeta.setState({ usage: { personal: week('allowed') } });
+    setLab('on');
+    renderWithIdx(<UsageBar />, { state: { profiles: [profiles[0]!] } });
+    const bar = () => screen.getByTestId('thin-usage-bar');
+    expect(bar().textContent ?? '').not.toMatch(/\bLimit\b/);
+    expect(within(bar()).getByRole('meter', { name: 'This week usage' })).toHaveAttribute('data-state', 'near');
+    act(() => { useAccountMeta.setState({ usage: { personal: week('rejected') } }); });
+    expect(within(bar()).getByText('Limit')).toBeInTheDocument();
+    expect(within(bar()).getByRole('meter', { name: 'This week usage' })).toHaveAttribute('data-state', 'reached');
+    expect(within(bar()).getByRole('meter', { name: 'This week usage' })).toHaveAttribute('aria-valuetext', expect.stringMatching(/limit reached/i));
   });
   it('the panel lists every window, Best now, "Not reported by <CLI>", and a failed check says why while the old figure stays (never 0)', async () => {
     useAccountMeta.setState({
