@@ -27,5 +27,14 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Expo prebuild (Android)
         run: pnpm --dir apps/mobile exec expo prebuild --platform android --no-install
+      # The Android project is generated above, so setup-java's gradle cache has nothing to hash yet.
+      # Restoring ~/.gradle here still skips the dependency download on the next manual run.
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/package.json', 'apps/mobile/app.json') }}
       - name: Gradle assembleDebug
         run: chmod +x apps/mobile/android/gradlew && apps/mobile/android/gradlew -p apps/mobile/android assembleDebug --no-daemon
