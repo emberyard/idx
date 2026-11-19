@@ -1,6 +1,6 @@
 import { CircleAlert, Copy, FileText, RotateCw } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
-import { CLAUDE_CLI, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, describeStopError, stopExcerpt, GEMINI_CLI, GEMINI_ERRORS, GROK_CLI, GROK_ERRORS, STOP_ERROR } from '#config';
+import { CLAUDE_CLI, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, describeStopError, GEMINI_CLI, GEMINI_ERRORS, GROK_CLI, GROK_ERRORS, STOP_ERROR } from '#config';
 import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
 import { copyText } from '../lib/clipboard';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
@@ -41,8 +41,6 @@ export function StopErrorCard({ sessionId, message, extra }: { sessionId: string
   const sa = useSessionActions();
   const lastPromptId = useIdx((s) => (s.messages[sessionId] ?? EMPTY_MESSAGES).findLast((m) => m.role === 'user')?.id ?? null);
   const { reason, detail } = describeStopError(message);
-  const repeatsTitle = reason.toLowerCase().startsWith(STOP_ERROR.title.toLowerCase());
-  const excerpt = detail === null ? null : stopExcerpt(detail);
   const [open, setOpen] = useState(false);
   // ticket 1183 (UX-55): when the CLI no longer has the conversation Retry fails the same way, so the card's one primary action is a fresh start with notes.
   const gone = STOP_ERROR.conversationGonePattern.test(message);
@@ -54,14 +52,9 @@ export function StopErrorCard({ sessionId, message, extra }: { sessionId: string
         <div className="min-w-0 flex-1">
           {/* R2-14: a title and the reason under it; the red is the icon alone (no rail). */}
           {/* ticket 1183: said once. A reason that starts with the title ("The agent stopped before it answered.") is the title line itself. */}
-          {repeatsTitle ? <p data-testid="stop-reason" className="card-title">{reason}</p> : (
-            <>
-              <p className="card-title">{STOP_ERROR.title}</p>
-              <p data-testid="stop-reason" className="text-muted-foreground">{reason}</p>
-            </>
-          )}
-          {detail !== null && excerpt !== null ? (
-            <pre data-testid="stop-detail" className="mt-2 max-h-tray-list-max overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-well px-3 py-2 type-code text-well-foreground">{open ? detail : excerpt.text}</pre>
+          <p data-testid="stop-reason" className="card-title">{reason}</p>
+          {detail !== null && open ? (
+            <pre data-testid="stop-detail" className="mt-2 max-h-tray-list-max overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-well px-3 py-2 type-code text-well-foreground">{detail}</pre>
           ) : null}
           <div className="mt-3 flex flex-wrap items-center gap-2">
             {gone ? (
@@ -73,7 +66,7 @@ export function StopErrorCard({ sessionId, message, extra }: { sessionId: string
             )}
             {message.trim() !== '' ? <Button size="sm" variant="ghost" onClick={() => void copyText(message, STOP_ERROR.copyWhat)}><Copy aria-hidden />{STOP_ERROR.copy}</Button> : null}
             <Tooltip label={STOP_ERROR.logHint}><Button size="sm" variant="ghost" onClick={() => actions.openSettings('diagnostics')}><FileText aria-hidden />{STOP_ERROR.log}</Button></Tooltip>
-            {excerpt?.clipped ? (
+            {detail !== null ? (
               <Button size="sm" variant="quiet" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? STOP_ERROR.hideDetail : STOP_ERROR.showDetail}</Button>
             ) : null}
             {extra}

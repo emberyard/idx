@@ -42,7 +42,7 @@ describe('rendered words come from PHONE_WORDS', () => {
     }
   });
 
-  it('the Inbox with three waiting chats names the group and each request with the shared words, and a failed chat says Failed', () => {
+  it('the Inbox with three waiting chats names the group and each request with the shared words, and a failed chat says Stopped', () => {
     const ids = ['a', 'b', 'c', 'd'];
     usePhone.setState({
       conn: 'online', loadedAt: Date.now(), fromCache: false, loadFailed: null, projects: [project], profiles: [],

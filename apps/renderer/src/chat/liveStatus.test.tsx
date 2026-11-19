@@ -35,6 +35,11 @@ describe('ticket 404 live usage on the working line', () => {
     expect(liveStatus(input([prompt], { usage: { outputTokens: 5 } }))!.usage).toBeUndefined();
     expect(liveStatus(input(msgs, { status: 'needs_you', usage: { outputTokens: 5 } }))!.usage).toBeUndefined();
   });
+  it('IDX-1213: an error says the run stopped, or that work is still going', () => {
+    expect(liveStatus(input(msgs, { status: 'error' }))!.label).toBe(LIVE_STATUS.copy.stoppedWaiting);
+    const running = [...msgs, makeMessage({ id: 'bg', sessionId: 's1', role: 'assistant', parts: [task()], ts: T + 2000 })];
+    expect(liveStatus(input(running, { status: 'error' }))!.label).toBe(LIVE_STATUS.copy.stillWorking);
+  });
   it('the line follows the store: shown from the host event, gone when the chat stops working', () => {
     const { store } = renderWithIdx(<LiveStatusLine sessionId="s1" items={buildTimeline(msgs, true)} />, { state: { activeProjectId: 'p1', connection: 'open' as const, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'working' }) }, messages: { s1: msgs }, liveUsage: { s1: { inputTokens: 900, outputTokens: 12 } } } });
     expect(screen.getByTestId('live-status').textContent).toContain('900 in context · 12 written so far');
@@ -132,12 +137,13 @@ describe('ticket 347 liveStatus: what the chat is doing now', () => {
     const done = [prompt, makeMessage({ id: 'task:t1', sessionId: 's1', role: 'system', parts: [task({ status: 'completed' })], ts: T + 1 })];
     expect(liveStatus(input(done, { status: 'idle' }))).toBeNull();
   });
-  it('NEVER LIES: idle, done and error chips with nothing running have no status, whatever the thread holds', () => {
+  it('NEVER LIES: idle and done chips with nothing running have no status, whatever the thread holds', () => {
     const busyThread = [prompt, use('b1', 'Bash', { command: 'x' }, T + 1000)]; // a dangling tool_use in an old, ended turn
-    for (const status of ['idle', 'done', 'error'] as SessionStatus[]) {
+    for (const status of ['idle', 'done'] as SessionStatus[]) {
       expect(liveStatus(input(busyThread, { status }))).toBeNull();
       expect(liveStatus(input([prompt], { status }))).toBeNull();
     }
+    expect(liveStatus(input(busyThread, { status: 'error' }))!.label).toBe(LIVE_STATUS.copy.stoppedWaiting);
   });
   it('quiet scale: nothing, quiet age, then the plain no-output hint', () => {
     const base = liveStatus(input([prompt, use('b1', 'Bash', { command: 'x' }, T + 1000)], { lastSignalAt: T + 42_000 - 3000 }))!;

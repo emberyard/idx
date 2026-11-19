@@ -19,6 +19,7 @@ import { TurnFooter } from './TurnFooter';
 export function AnswerActions({ sessionId, answer, latest, ended = false }: { sessionId: string; answer: Answer; latest: boolean; /** ticket 1177 1b-24: the reply just finished here, so the row fades in (opacity only). */ ended?: boolean }) {
   const sa = useSessionActions();
   const working = useIdx((s) => s.sessions[sessionId]?.status === 'working');
+  const failed = useIdx((s) => s.sessions[sessionId]?.status === 'error');
   const canFork = useIdx((s) => s.sessions[sessionId]?.providerSessionId !== undefined);
   const lessons = useLab(LESSONS.labId);
   const session = useIdx((s) => s.sessions[sessionId]);
@@ -27,6 +28,7 @@ export function AnswerActions({ sessionId, answer, latest, ended = false }: { se
     void navigator.clipboard.writeText(answer.markdown).then(() => setCopied(true), () => setCopied(false));
   };
   const lessonsOn = lessons.allows({ projectId: session?.projectId ?? null });
+  if (failed && latest) return null;
   const more: MenuEntry[] = [
     ...(lessonsOn ? [{ kind: 'item', id: 'lesson', label: LESSONS.copy.saveAs, icon: BookmarkPlus, tooltip: LESSONS.copy.saveTip,
       onSelect: () => openSaveLesson({ sessionId, projectId: session?.projectId ?? null, cli: session?.kind ?? null, fix: answer.markdown, promptId: answer.promptId }) } satisfies MenuEntry] : []),

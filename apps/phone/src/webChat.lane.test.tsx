@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
@@ -47,8 +47,20 @@ describe('IDX-1185 web chat lane', () => {
     render(<MessageView m={m} results={results} />);
     const steps = screen.getAllByTestId('step');
     expect(steps).toHaveLength(1);
-    expect(steps[0]!.textContent).toContain(PHONE_WORDS.state.failed === 'Failed' ? 'failed' : 'failed');
+    expect(steps[0]!.textContent).toContain('failed');
     expect(steps[0]!.querySelector('[data-icon="x"]')).not.toBeNull();
+  });
+
+  it('IDX-1213: a stack trace is one sentence, and the trace stays behind Show details', () => {
+    const trace = 'TypeError: Cannot read properties of undefined (reading token)\n at gateway.ts:120';
+    const m = { id: 'a', sessionId: 's1', role: 'assistant', ts: 1, parts: [{ type: 'tool_use', id: 't', name: 'Bash', input: { command: 'pnpm -r test' } }] } as Message;
+    const results = resultsOf([{ id: 'r', sessionId: 's1', role: 'tool', ts: 2, parts: [{ type: 'tool_result', id: 't', isError: true, output: trace }] } as Message]);
+    render(<MessageView m={m} results={results} />);
+    expect(screen.getByTestId('step').textContent).toContain('Tests failed: 1 error in gateway.ts');
+    expect(screen.getByTestId('step').textContent).not.toContain('pnpm');
+    expect(screen.queryByText(/gateway.ts:120/)).toBeNull();
+    fireEvent.click(screen.getByTestId('output-details'));
+    expect(screen.getByTestId('failed-output').textContent).toContain('gateway.ts:120');
   });
 
   it('PH-45: the turn-end card has one checks line, Review and Re-run, and Send failure is the filled button', async () => {

@@ -24,9 +24,10 @@ describe('ticket 926: stop error card', () => {
     const client = createFakeHost({ 'session.send': () => undefined });
     renderWithIdx(<TranscriptStopError sessionId="s1" />, { client, state: state(RAW) });
     const card = screen.getByRole('alert');
-    expect(card).toHaveTextContent(STOP_ERROR.title);
     expect(screen.getByTestId('stop-reason')).toHaveTextContent(STOP_ERROR.statuses[529]!);
-    // IDX-1158: the CLI's own output is on the card (an excerpt), not folded away.
+    expect(card).not.toHaveTextContent(STOP_ERROR.title);
+    expect(screen.queryByTestId('stop-detail')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: STOP_ERROR.showDetail }));
     expect(screen.getByTestId('stop-detail')).toHaveTextContent('overloaded_error');
     fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${STOP_ERROR.retry}$`) }));
     await vi.waitFor(() => expect(client.calls.some((c) => c.method === 'session.send' && (c.params as { text: string }).text === 'Run the tests')).toBe(true));
@@ -37,10 +38,10 @@ describe('ticket 926: stop error card', () => {
   it('a long CLI message shows its end, and Show the full message opens all of it', () => {
     const long = `first-line-marker\n${Array.from({ length: 30 }, (_, i) => `line ${i}`).join('\n')}`;
     renderWithIdx(<TranscriptStopError sessionId="s1" />, { client: createFakeHost({}), state: state(`${RAW} ${long}`) });
-    expect(screen.getByTestId('stop-detail')).toHaveTextContent('line 29');
-    expect(screen.getByTestId('stop-detail')).not.toHaveTextContent('first-line-marker');
+    expect(screen.queryByTestId('stop-detail')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: STOP_ERROR.showDetail }));
     expect(screen.getByTestId('stop-detail')).toHaveTextContent('first-line-marker');
+    expect(screen.getByTestId('stop-detail')).toHaveTextContent('line 29');
   });
 
   it('IDX-1158: Copy output copies the CLI text, and a failed chat with no stored text still gets the card', async () => {
@@ -93,13 +94,15 @@ describe('IDX-1183 UX-55 / UX-56: one failure card', () => {
   });
 });
 
-describe('IDX-1183: the stopped card says it once', () => {
-  it('a reason that starts with the title shows once, not as a title and a repeat', () => {
+describe('IDX-1213: one sentence, raw text only behind Show details', () => {
+  it('a reason that used to repeat the title is the one line', () => {
     renderWithIdx(<TranscriptStopError sessionId="s1" />, { client: createFakeHost({}), state: state('The agent stopped before it answered. The CLI exited with code 1.') });
     expect(screen.getAllByText(/The agent stopped/)).toHaveLength(1);
+    expect(screen.queryByTestId('stop-detail')).toBeNull();
   });
-  it('another reason keeps the title above it', () => {
+  it('a provider error does not add a second title', () => {
     renderWithIdx(<TranscriptStopError sessionId="s1" />, { client: createFakeHost({}), state: state(RAW) });
-    expect(screen.getByText(STOP_ERROR.title)).toBeInTheDocument();
+    expect(screen.queryByText(STOP_ERROR.title)).toBeNull();
+    expect(screen.getByTestId('stop-reason')).toHaveTextContent(STOP_ERROR.statuses[529]!);
   });
 });

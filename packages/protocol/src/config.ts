@@ -4615,6 +4615,9 @@ export const LIVE_STATUS = {
     background: (n: number): string => (n === 1 ? '1 background task is running' : `${n} background tasks are running`),
     /** ticket 518: parallel workers that failed steps, said on the waiting line without opening them. */
     workersFailed: (n: number): string => (n === 1 ? '1 failed step' : `${n} failed steps`),
+    /** IDX-1213: after an error the line says whether the run stopped or work is still going. Same words on desktop and phone. */
+    stoppedWaiting: 'Stopped · waiting for you',
+    stillWorking: 'Still working',
     /** IDX-755: the same count and words as the Background work list and the header chip. */
     alsoRunning: (n: number): string => `${BACKGROUND_WORK.count(n)} in ${BACKGROUND_WORK.title}`,
     queued: (n: number): string => (n === 1 ? '1 message queued' : `${n} messages queued`),
@@ -8236,8 +8239,8 @@ export const STOP_ERROR = {
   copyWhat: 'Output',
   log: 'Open log',
   logHint: 'Open Settings > Diagnostics: the app and CLI logs',
-  showDetail: 'Show the full message',
-  hideDetail: 'Hide the full message',
+  showDetail: 'Show details',
+  hideDetail: 'Hide details',
   /** The CLI's text is folded under its first line past this many characters. */
   detailFoldChars: 160,
   /** IDX-1158: the card always shows the end of the CLI's own output (where it says what failed): at most this many lines and characters; the rest is behind "Show the full message". */
@@ -8296,10 +8299,38 @@ export function stopExcerpt(detail: string): { text: string; clipped: boolean } 
   return { text, clipped };
 }
 
+const TOOL_FILE = /([\w.-]+\.(?:ts|tsx|js|jsx|mjs|py|go|rs)):(\d+)/;
+
+/**
+ * IDX-1213: a failed tool's raw output (a stack, a shell dump) becomes one sentence plus the next step.
+ * The raw text stays available as `detail` for "Show details".
+ */
+export function plainToolFailure(output: string, command?: string): { sentence: string; detail: string } {
+  const text = output.trim();
+  const file = TOOL_FILE.exec(text);
+  const tests = (command !== undefined && /\b(test|vitest|jest|pytest|go test)\b/i.test(command)) || /\b(test|spec)\b/i.test(text);
+  const where = file ? (file[1]!.split('/').pop() ?? file[1]) : null;
+  if (where && (file && (text.includes('\n') || /\b[A-Z][A-Za-z]*Error\b/.test(text)))) {
+    const lead = tests ? `Tests failed: 1 error in ${where}` : `Something failed in ${where}`;
+    return { sentence: `${lead}. Try again.`, detail: text };
+  }
+  const mapped = describeStopError(text);
+  return { sentence: mapped.reason, detail: mapped.detail ?? text };
+}
+
+/** A short reply that only repeats the stored stop reason. The error card already says it. */
+export function echoesStopError(reply: string, raw: string): boolean {
+  const said = reply.trim();
+  const stored = raw.trim();
+  if (!said || !stored || said.length > 180) return false;
+  if (stored.includes(said)) return true;
+  return describeStopError(stored).reason.includes(said);
+}
+
 /** IDX-1158: the chat header's status pill: one word per state of the chat, in the status hues (tokens). Idle chats show none. */
 export const CHAT_PILL = {
   states: ['working', 'needs_you', 'limit', 'error', 'done'] as const,
-  label: { working: 'Working', needs_you: 'Needs you', limit: 'Limit', error: 'Failed', done: 'Done' } as Readonly<Record<'working' | 'needs_you' | 'limit' | 'error' | 'done', string>>,
+  label: { working: 'Working', needs_you: 'Needs you', limit: 'Limit', error: 'Stopped', done: 'Done' } as Readonly<Record<'working' | 'needs_you' | 'limit' | 'error' | 'done', string>>,
   /** The header is too narrow below this width (px): the pill drops, the title keeps its room. */
   hideBelow: 360,
 } as const;

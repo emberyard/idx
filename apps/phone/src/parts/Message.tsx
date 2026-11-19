@@ -1,6 +1,6 @@
 import { memo, useState, type ReactNode } from 'react';
-import { agentNoteOf, commentRef, reviewCommentsOf, tail } from '@idx/phone-core';
-import { PHONE_CHAT_V2, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
+import { agentNoteOf, commentRef, reviewCommentsOf } from '@idx/phone-core';
+import { PHONE_CHAT_V2, PHONE_REMOTE, STOP_ERROR, UNITS, plainToolFailure } from '@idx/protocol/config';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { Message as Msg, Part } from '@idx/protocol/schemas';
 import { stepTitle } from '../steps';
@@ -24,20 +24,21 @@ export interface StepResult { isError: boolean; output: string }
  * IDX-922: a failed step's output, open: the last lines (where a test run says what failed), wrapped, never sideways. Show all opens
  * the rest in place; Copy takes all of it.
  */
-export function FailedOutput({ output }: { output: string }) {
+export function FailedOutput({ output, command }: { output: string; command?: string }) {
   const O = PHONE_WEB.copy.output;
-  const [all, setAll] = useState(false);
+  const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
-  const t = tail(output, PHONE_WEB.failedTailLines);
-  if (t.lines.length === 0) return null;
-  const total = t.lines.length + t.hidden;
+  const mapped = plainToolFailure(output, command);
+  if (!mapped.detail.trim()) return null;
   return (
     <div className="output output-failed" data-testid="failed-output">
-      <pre><code>{all ? output.replace(/\s+$/, '') : t.lines.join('\n')}</code></pre>
-      <div className="output-bar">
-        {t.hidden > 0 ? <Button small variant="quiet" data-testid="output-all" onClick={() => setAll((v) => !v)}>{all ? O.showLess : O.showAll(total)}</Button> : <span />}
-        <IconButton variant="quiet" aria-label={copied ? O.copied : O.copy} data-testid="output-copy" onClick={() => { copyText(output); setCopied(true); }}><Icon name="copy" /></IconButton>
-      </div>
+      {open ? (
+        <div className="output-head">
+          <pre><code>{mapped.detail}</code></pre>
+          <IconButton variant="quiet" aria-label={copied ? O.copied : O.copy} data-testid="output-copy" onClick={() => { copyText(mapped.detail); setCopied(true); }}><Icon name="copy" /></IconButton>
+        </div>
+      ) : null}
+      <Button small variant="quiet" data-testid="output-details" aria-expanded={open} onClick={() => setOpen((v) => !v)}>{open ? STOP_ERROR.hideDetail : STOP_ERROR.showDetail}</Button>
     </div>
   );
 }
@@ -48,13 +49,18 @@ function partView(p: Part, results: Map<string, StepResult>, key: number): React
       return p.text.trim() ? <RichText key={key} text={p.text} /> : null;
     case 'tool_use': {
       const r = results.get(p.id);
+      const command = p.name === 'Bash' && typeof p.input === 'object' && p.input !== null && typeof (p.input as { command?: unknown }).command === 'string'
+        ? (p.input as { command: string }).command : undefined;
+      const mapped = r?.isError ? plainToolFailure(r.output, command) : null;
+      const summarized = mapped !== null && mapped.sentence.replace(/\.$/, '') !== r!.output.trim();
+      const failedLine = summarized ? mapped.sentence : null;
       return (
         <div key={key} className="step-wrap">
           <p className={`step${r?.isError ? ' step-failed' : ''}`} data-testid="step">
             {r?.isError ? <Icon name="x" /> : <span className="step-dot" aria-hidden />}
-            <span className="step-text">{stepTitle(p.name, p.input)}{r?.isError ? ` · ${A.toolFailed}` : ''}</span>
+            <span className="step-text">{failedLine ?? `${stepTitle(p.name, p.input)}${r?.isError ? ` · ${A.toolFailed}` : ''}`}</span>
           </p>
-          {r?.isError ? <FailedOutput output={r.output} /> : null}
+          {r?.isError ? <FailedOutput output={r.output} {...(command ? { command } : {})} /> : null}
         </div>
       );
     }

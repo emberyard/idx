@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { GLOSSARY, PHONE_REMOTE, UNITS, bypassConfirmedFor, permissionModeDescription, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
+import { GLOSSARY, LIVE_STATUS, PHONE_REMOTE, STOP_ERROR, UNITS, bypassConfirmedFor, permissionModeDescription, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { repairReplays } from '@idx/protocol/replay-repair';
@@ -358,6 +358,19 @@ export function ChatScreen({ id }: { id: string }) {
         {messages.map((m) => <MessageView key={m.id} m={m} results={results} />)}
         {streaming.map((t, i) => <div key={i} className="msg msg-agent msg-streaming"><RichText text={t} /></div>)}
         {working ? <LiveLine line={workingLine(messages, now, Math.max(session?.lastEventAt ?? 0, messages[messages.length - 1]?.ts ?? 0))} steps={turnSteps(messages)} results={results} /> : null}
+        {session?.status === 'error' && !working ? (
+          <div className="run-after" data-testid="run-after-error">
+            <p role="status">{messages.some((m) => m.parts.some((p) => p.type === 'task' && p.status === 'running')) ? LIVE_STATUS.copy.stillWorking : LIVE_STATUS.copy.stoppedWaiting}</p>
+            <div className="run-after-actions">
+              <Button variant="primary" data-testid="error-retry" onClick={() => {
+                const last = [...messages].reverse().find((m) => m.role === 'user');
+                const text = last?.parts.map((p) => (p.type === 'text' ? p.text : '')).join('\n').trim();
+                if (text) void conn.call('session.send', { id, input: { text } }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+              }}>{STOP_ERROR.retry}</Button>
+              <Button data-testid="error-ask-fix" onClick={() => { void conn.call('session.send', { id, input: { text: 'Please fix the error above.' } }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); }}>Ask agent to fix</Button>
+            </div>
+          </div>
+        ) : null}
         {result && !working && pending.length === 0 ? <TurnEndCard result={result} sessionId={id} working={false} /> : null}
         </div>
       </div>

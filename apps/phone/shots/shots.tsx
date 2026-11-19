@@ -10,6 +10,8 @@ import { putPr } from '../src/ship';
 
 const q = new URLSearchParams(location.search);
 const S = q.get('s') ?? 'approval';
+const theme = q.get('theme');
+if (theme === 'dark' || theme === 'light') document.documentElement.setAttribute('data-theme', theme);
 const route = q.get('route') ?? (S === 'empty' || S === 'one' || S === 'offline' || S === 'done' ? '/' : S === 'changes' ? '/c/s2/changes/sum1' : S === 'usage' ? '/usage' : '/c/s2');
 if (location.hash !== `#${route}`) history.replaceState(null, '', `${location.pathname}${location.search}#${route}`);
 

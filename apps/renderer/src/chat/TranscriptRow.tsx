@@ -1,4 +1,4 @@
-import { CHAT_SYNC, EDIT_PROMPT, TRANSCRIPT_REPAIR, PROVENANCE, MID_RUN, RENDERER, SENDING, sendingCopyFor } from '#config';
+import { CHAT_SYNC, echoesStopError, EDIT_PROMPT, TRANSCRIPT_REPAIR, PROVENANCE, MID_RUN, RENDERER, SENDING, sendingCopyFor } from '#config';
 import { SHIP_UI } from '@idx/protocol/config-review';
 import { ArrowDown, ArrowUp, CircleAlert, Ellipsis, GripVertical } from 'lucide-react';
 import { memo, useContext, useMemo, useRef, useState } from 'react';
@@ -406,11 +406,13 @@ function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
 type TextItem = Extract<TimelineItem, { kind: 'text' }>;
 
 function TextRow({ item, sessionId, latest, ended = false }: { item: TextItem; sessionId: string; latest: boolean; ended?: boolean }) {
+  const stopRaw = useIdx((s) => (s.sessions[sessionId]?.status === 'error' ? s.sessions[sessionId]?.lastError ?? '' : ''));
   // ticket 739: the agent's "Expected: …" line is shown as a chip on the Worked line, not in the reply. Display only: the stored text, Copy and the
   // answer's markdown are untouched. A reply that is only that line is shown as written, never hidden.
   const stripped = useMemo(() => withoutExpectation(item.text), [item.text]);
   const text = stripped.trim() === '' ? item.text : stripped;
   if (stripped.trim() === '' && !item.answer) return null;
+  if (stopRaw && echoesStopError(text, stopRaw)) return null;
   // Only a reply that is streaming fades in. A row that mounts finished (a whole answer arriving at once,
   // history, switching sessions) renders at full opacity: `stream-in` starts from 0 on every mount.
   return item.answer ? (

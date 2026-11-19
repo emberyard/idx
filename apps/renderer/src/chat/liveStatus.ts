@@ -140,6 +140,10 @@ function liveStatusBase(i: LiveStatusInput): LiveStatus | null {
   if (waits || (i.pending > 0 && working)) {
     return { ...base, kind: 'waiting-you', label: LIVE_STATUS.copy.waitingYou, stoppable: false, quietMs: null, since: i.lastSignalAt ?? null };
   }
+  if (i.status === 'error') {
+    const tasks = runningTasks(i.messages);
+    return { ...base, kind: 'working', label: tasks.length > 0 ? LIVE_STATUS.copy.stillWorking : LIVE_STATUS.copy.stoppedWaiting, stoppable: false, quietMs: null };
+  }
   if (working) {
     if (i.activity?.kind === 'retry') return { ...base, kind: 'retrying', label: LIVE_STATUS.copy.retrying(i.activity.attempt, i.activity.maxRetries), step: i.activity.error ? i.activity.error.replaceAll('_', ' ') : undefined, since: i.lastSignalAt ?? null };
     if (i.activity?.kind === 'compacting') return { ...base, kind: 'compacting', label: LIVE_STATUS.copy.compacting, since: i.lastSignalAt ?? null };

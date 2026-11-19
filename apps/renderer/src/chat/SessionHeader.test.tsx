@@ -322,7 +322,7 @@ describe('ticket 925: an errored chat names its state in the header', () => {
     // IDX-1158: the status pill says it (the bare tag word is gone).
     const pill = within(screen.getByRole('banner', { name: 'Chat' })).getByTestId('chat-status-pill');
     expect(pill).toHaveAttribute('data-state', 'error');
-    expect(pill).toHaveTextContent('Failed'); // ticket 1172: the pill says Failed, like the sidebar row
+    expect(pill).toHaveTextContent('Stopped'); // IDX-1213: the pill says Stopped, like the sidebar row
     expect(screen.queryByRole('img', { name: 'Needs you' })).toBeNull();
   });
   it('a calm finished chat still has no tag', () => {
@@ -353,7 +353,7 @@ describe('IDX-1183 (R2A2): the status pill stays at every width (it was gone at 
   it('in a 400 px header a chat that needs you and a failed chat still show their pill; the come-back flag is what gives way', () => {
     Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 400 });
     try {
-      for (const [status, word] of [['needs_you', 'Needs you'], ['error', 'Failed']] as const) {
+      for (const [status, word] of [['needs_you', 'Needs you'], ['error', 'Stopped']] as const) {
         const { unmount } = renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: makeSession({ ...s1, status }) } } });
         expect(within(screen.getByRole('banner', { name: 'Chat' })).getByTestId('chat-status-pill')).toHaveTextContent(word);
         unmount();
