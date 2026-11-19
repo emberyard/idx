@@ -91,7 +91,7 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
         {/* ticket 361: the running step is named by the live status line at the bottom of the chat; not repeated here. */}
       </Button>
       {item.diffMessageId && sessionId ? (
-        <Button variant="quiet" size="xs" onClick={() => actions?.openDiff({ sessionId, messageId: item.diffMessageId! })} className="inline-flex shrink-0 items-center text-muted-foreground">Open diff</Button>
+        <Button variant="quiet" size="sm" onClick={() => actions?.openDiff({ sessionId, messageId: item.diffMessageId! })} className="inline-flex shrink-0 items-center text-muted-foreground">Open diff</Button>
       ) : null}
       {took ? <span data-work-time className={cn('shrink-0 pr-1 text-xs tabular-nums text-subtle-foreground', ended && 'animate-footer-in')}>{took}</span> : null}
       </div>
