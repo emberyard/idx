@@ -20,9 +20,16 @@ export function displayedChatTitle(
 }
 
 /**
- * The header name. Always the chat's own name (the same string a sidebar row keeps as its title), at every window width.
- * The about line is what was asked; a wide window used to put that line in the header while the sidebar still showed the name.
+ * The header name. Always the chat's own name, at every window width.
+ * The about-line settings (what was asked, and how many characters) apply in the sidebar only.
  */
+export function headerChatTitle(
+  session: Pick<Session, 'title' | 'titleSource' | 'smart' | 'preview' | 'titleFull' | 'pinned' | 'labels'>,
+  messages: readonly Message[] | undefined,
+): string {
+  return rowTitleFor(session, sessionLabel(session), messages);
+}
+
 export function useDisplayedChatTitle(session: Pick<Session, 'title' | 'titleSource' | 'smart' | 'preview' | 'titleFull' | 'pinned' | 'labels'>, messages: readonly Message[] | undefined): string {
-  return displayedChatTitle(session, messages, { about: false, wide: false, chars: 0 });
+  return headerChatTitle(session, messages);
 }

@@ -92,7 +92,7 @@ describe('step rows', () => {
         <ToolStep call={call({ name: 'Edit', input: { file_path: '/repo/a.ts', old_string: 'a', new_string: 'b' }, output: 'ok' })} live={false} now={0} />
       </ProjectRootContext.Provider>,
     );
-    expect(container.querySelector('[data-counts]')).toBeNull();
+    expect(container.querySelector('[data-counts]')).toHaveTextContent('this edit +1−1');
     expect(screen.getByText('Edited')).toBeInTheDocument();
     expect(container.textContent).not.toContain('in this step');
   });

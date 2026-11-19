@@ -1,6 +1,7 @@
-import { ATTENTION_STATE, LAYOUT } from '#config';
-import { act, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { ATTENTION_STATE, CHAT_TERMINAL } from '#config';
+import { contrast, paint } from '@idx/tokens';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { makeAttention, makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -8,7 +9,8 @@ import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
 import { openGroup } from '../test/chatMenu';
 import { placeMenu } from '../shell/placeMenu';
 import { findMenuEntry } from '../ui';
-import { mockMatchMedia } from '../test/media';
+import { useHeaderSlot } from '../shell/headerSlot';
+import { headerChatTitle } from '../sidebar/displayedTitle';
 import { SessionHeader } from './SessionHeader';
 import { ChatWidthButton } from './ChatWidthMenu';
 
@@ -38,11 +40,13 @@ const TOP = ['Rename chat⌘⇧E', 'Pin chat', 'Fork chat', 'Archive', 'More'];
 const COPY = ['Copy', 'Copy last answer⌘⇧C', 'Copy transcript⌘⇧M', 'Copy session as Markdown⌘⌥O', 'Copy chat ID', 'Copy resume command']; // first row is Back
 const MORE = ['More', 'Show terminal', 'Chat width⌃⌘W', 'Detail level⌘⌥L', 'Continue on phone via terminal', 'Open in terminal', 'Open in']; // first row is Back. Watch alerts and Expect left with Put away. ticket 639: New chats here moved to the project menu, What closing means… to Help
 
-describe('IDX-1215 D08: the header title is the chat name at every width', () => {
-  it('a wide window still shows the chat name, never the first message', () => {
-    mockMatchMedia((q) => q.includes(`${LAYOUT.wide.minWidth}px`));
+describe('header title is the chat name, and the about-line settings stay in the sidebar', () => {
+  it('the header name does not take the about-line options, and the row still shows that name', () => {
     const asked = 'Rename the quiet column and leave the tests that pin the title.';
-    renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: makeSession({ ...s1, title: 'One reply', titleFull: asked }) }, messages: { s1: [makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart(asked)] })] } } });
+    const session = makeSession({ ...s1, title: 'One reply', titleFull: asked });
+    const messages = [makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart(asked)] })];
+    expect(headerChatTitle(session, messages)).toBe('One reply');
+    renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: session }, messages: { s1: messages } } });
     expect(screen.getByRole('button', { name: 'Rename chat: One reply' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: new RegExp(asked) })).toBeNull();
   });
@@ -54,7 +58,31 @@ describe('IDX-1215 D14: the terminal control keeps its place', () => {
     renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: waiting }, permissions: { s1: [{ id: 'p', sessionId: 's1', tool: 'Bash', input: { command: 'git push' }, suggestions: [], ts: 1 }] } } });
     const group = within(screen.getByRole('banner', { name: 'Chat' })).getByRole('radiogroup', { name: 'Show this chat as' });
     expect(group).not.toHaveClass('invisible');
-    expect(within(group).getByRole('radio', { name: /CLI/ })).toHaveAttribute('aria-disabled', 'true');
+    const cli = within(group).getByRole('radio', { name: /CLI/ });
+    expect(cli).toHaveAttribute('aria-disabled', 'true');
+    expect(cli).toHaveAttribute('title', expect.stringMatching(/\S/));
+    expect(cli.className).toContain('text-subtle-foreground');
+    expect(cli.className).not.toContain('disabled-opacity');
+    // A dimmed icon has to stay readable on a light header (UI glyph floor is 3:1).
+    expect(contrast(paint('light', ['subtle-foreground']), paint('light', ['background']))).toBeGreaterThanOrEqual(3);
+  });
+  it('hovering the dimmed terminal control shows why, on a wrapper the button does not swallow', () => {
+    const slot = document.createElement('div');
+    document.body.appendChild(slot);
+    useHeaderSlot.getState().setEl(slot);
+    const gem = makeSession({ ...s1, kind: 'gemini', status: 'needs_you', providerSessionId: 'gemini:abc', profileId: 'gemini' });
+    renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: gem }, profiles: [makeProfile({ id: 'gemini', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' })] } });
+    const hold = slot.querySelector('[data-terminal-hold]') as HTMLElement;
+    const button = within(hold).getByRole('button');
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(button).not.toBeDisabled();
+    vi.useFakeTimers();
+    fireEvent.pointerEnter(hold);
+    act(() => { vi.advanceTimersByTime(600); });
+    expect(screen.getByRole('tooltip')).toHaveTextContent(CHAT_TERMINAL.copy.needsYou);
+    vi.useRealTimers();
+    useHeaderSlot.getState().setEl(null);
+    slot.remove();
   });
   it('a failed chat keeps the same switch', () => {
     renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: makeSession({ ...s1, status: 'error' }) }, attention: [makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'error', since: 1, summary: 'Stopped' })] } });

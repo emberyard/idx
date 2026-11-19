@@ -25,13 +25,14 @@ import { PROJECT_MIME } from '../shell/drag';
 import { RowActions, disarmDrag, pressToDrag } from './RowActions';
 import { dragEndAsClick, dragSlop } from '../lib/clickSlop';
 import { SessionRow } from './SessionRow';
+import { useWaitingIds } from './waitingOnce';
 import { useSmartTag } from './smartTag';
 import type { MoveTo } from './manualOrder';
 import { moveEntries } from './moveEntries';
 import { DROP_LINE, moveInList, reorderDrag, type RowReorder, useReorderTarget } from './reorder';
 import { ChatListTail, useProjectChatList } from './ChatListTail';
 import { useRowFlip } from './rowFlip';
-import { useWaitingIds, withoutWaiting } from './waitingOnce';
+
 import { rollupFor, useAttentionByProject } from '../store/attention';
 import { RollupDot } from './RollupMark';
 import { hoverText, useProjectCard } from '../projects/cards';
@@ -94,8 +95,8 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
   const permissions = useIdx((s) => s.permissions);
   const summary = useMemo(() => projectSummary({ sessions, pendingArchive: pending, attention, permissions }, project), [sessions, pending, attention, permissions, project]);
   const tag = useSmartTag();
-  const waitingIds = useWaitingIds(); // ticket 1183: a chat that waits on you is in the Needs you group only
-  const chats = useMemo(() => (expanded ? withoutWaiting(projectChats({ sessions, pendingArchive: pending }, project.id).filter((s) => !tag || s.smart?.tags.includes(tag)), waitingIds) : []), [expanded, sessions, pending, project.id, tag, waitingIds]);
+  const waiting = useWaitingIds();
+  const chats = useMemo(() => (expanded ? projectChats({ sessions, pendingArchive: pending }, project.id).filter((s) => (!waiting.has(s.id) || s.id === activeSession) && (!tag || s.smart?.tags.includes(tag))) : []), [expanded, sessions, pending, project.id, tag, waiting, activeSession]);
   const card = useProjectCard(project.id);
   const [menuOpen, setMenuOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
@@ -197,15 +198,15 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
             <VirtualList items={shown} rowPx={NEEDS_YOU.rowPx.one} label={projectLabel(project)} virtualizeOver={LISTS.virtualizeOver} className="max-h-80"
               getKey={(item) => item.x.id}
               renderRow={({ x, group }) => (
-                <SessionRow session={x} now={now} nested active={active && activeSession === x.id} reorder={group}
+                <SessionRow session={x} now={now} nested active={active && activeSession === x.id} reorder={group} yieldMark
                   onSelect={() => void actions.openChat(project.id, x.id)} />
               )} />
           ) : shown.map(({ x, group }) => (
-            <SessionRow key={x.id} session={x} now={now} nested active={active && activeSession === x.id} reorder={group}
+            <SessionRow key={x.id} session={x} now={now} nested active={active && activeSession === x.id} reorder={group} yieldMark
               onSelect={() => void actions.openChat(project.id, x.id)} />
           ))}
           <ChatListTail projectId={project.id} listed={shown.length} total={chats.length} moreCount={sections.more.length} older={sections.parked} snoozed={sections.snoozed} extra={list.extra} setExtra={list.setExtra} olderOpen={list.olderOpen} setOlderOpen={list.setOlderOpen} cap={list.cap} nested
-            renderRow={(x) => <SessionRow key={x.id} session={x} now={now} nested active={active && activeSession === x.id} onSelect={() => void actions.openChat(project.id, x.id)} />} />
+            renderRow={(x) => <SessionRow key={x.id} session={x} now={now} nested active={active && activeSession === x.id} yieldMark onSelect={() => void actions.openChat(project.id, x.id)} />} />
           {chats.length === 0 ? (
             <Row variant="list" size="sm" className={ROW_NESTED} title={SIDEBAR_NAV.copy.noChatsNewChat} leading={<span aria-hidden />}
               onClick={newChat.run} controlProps={{ 'data-new-chat-in': project.id, 'aria-label': newChat.label, 'aria-description': SIDEBAR_NAV.copy.newChatIn(placeNoun(project)) }} />

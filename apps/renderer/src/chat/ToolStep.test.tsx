@@ -61,15 +61,14 @@ describe('ToolStep: one readable step per tool (ticket 64, parity gap 8)', () =>
     await user.click(header('Edit'));
     const rows = [...container.querySelectorAll('[data-testid="diff-row"]')].map((r) => `${r.getAttribute('data-kind')}:${r.textContent}`);
     expect(rows).toEqual(['ctx: const a = 1', 'del:−const b = 2', 'add:+const b = 3']);
-    expect(container.querySelector('[data-counts]')).toBeNull();
-    expect(container.textContent).not.toContain('in this step');
+    expect(container.querySelector('[data-counts]')).toHaveTextContent('this edit +1−1');
   });
   it('MultiEdit and Write diffs; a long Write shows more on demand', async () => {
     const user = userEvent.setup();
     const content = Array.from({ length: 40 }, (_, i) => `line ${i}`).join('\n');
     const { container } = step({ name: 'Write', input: { file_path: '/repo/new.txt', content }, output: 'File created' });
     expect(container.querySelectorAll('[data-testid="diff-row"]')).toHaveLength(0);
-    expect(container.querySelector('[data-counts]')).toBeNull();
+    expect(container.querySelector('[data-counts]')).toHaveTextContent('this edit +40');
     await user.click(header('Wrote'));
     expect(container.querySelectorAll('[data-testid="diff-row"][data-kind="add"]')).toHaveLength(16);
     await user.click(screen.getByRole('button', { name: /Show 24 more lines/ }));
@@ -157,7 +156,7 @@ describe('recorded parity transcripts render as readable steps', () => {
     const write = container.querySelector('[data-tool-step="Write"]')!;
     expect(write.querySelector('[data-tool-summary]')).toHaveTextContent('notes.txt');
     // ticket 1161: one line per step: the size is in the header, the lines wait behind the click.
-    expect(write.querySelector('[data-counts]')).toBeNull();
+    expect(write.querySelector('[data-counts]')).toHaveTextContent('this edit +1');
     expect(write.querySelector('[data-edit-diff]')).toBeNull();
     // Every step got an elapsed time from the recorded message timestamps.
     expect(container.querySelectorAll('[data-elapsed]').length).toBeGreaterThan(3);

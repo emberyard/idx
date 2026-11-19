@@ -201,12 +201,11 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const phoneCap = useAccountCapabilities(useIdx((s) => (sessionId ? s.sessions[sessionId]?.profileId : undefined))).view('phoneAccess');
   // ticket 115: Chat ↔ Terminal: the same conversation in the chat view or in the real `claude` CLI (one writer at a time).
   const chatTerm = useChatTerminalTab(session?.projectId ?? null, sessionId);
-  // R3-27: the status pill or the terminal icon, not both.
   const sidebarOpen = useIdx((s) => s.sidebarOpen);
   const agyChat = useIsAntigravityChat(sessionId);
   const toggle = session ? chatTerminalToggle(session, { inViewWindow }) : ({ state: 'hidden' } as const);
   // A waiting chat keeps the terminal control in this slot, dimmed. Removing it made the icons jump.
-  const terminalHold = toggle.state === 'disabled' ? toggle.reason : isBlocker(turn) ? turn?.text ?? 'Answer this chat first' : null;
+  const terminalHold = toggle.state === 'disabled' ? toggle.reason : isBlocker(turn) ? turn?.text ?? CHAT_TERMINAL.copy.needsYou : null;
   const terminals = useOptionalTerminalRegistry();
   const copyTools = useSessionCopyPrefs((s) => s.tools);
   const startedId = session?.providerSessionId !== undefined ? sessionId : null;
@@ -407,14 +406,16 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
         </span>
       ) : null}
       {/* Needs you (an approval, a question, an error) owns the header. A finished reply is still your turn to type, and Chat | CLI stays: it is the switch for every CLI that can hand off. */}
-      {/* Fixed slot. A status pill or a chat that is waiting used to drop this control, so the terminal icon moved between chats. It stays, dimmed, with the reason. */}
+      {/* Fixed slot. The status pill and this control both stay: dropping the control made the icons jump between chats. A waiting chat dims it. The reason sits on a wrapper, because a disabled button does not receive hover. The ink is the subtle text token (it stays readable on a light header). */}
       {toggle.state !== 'hidden' ? (
         inBar ? (
           <Tooltip label={terminalHold && !chatTerm ? terminalHold : chatTerm ? TOP_BAR.copy.toChat : TOP_BAR.copy.toCli(cliName)} side="bottom">
-            <IconButton label={chatTerm ? TOP_BAR.copy.toChat : TOP_BAR.copy.toCli(cliName)} size="sm" variant="quiet" data-testid="chat-cli-toggle" aria-pressed={chatTerm !== null && chatTerm !== undefined}
-              disabled={terminalHold !== null && !chatTerm} className={cn('shrink-0', noDrag)} onClick={() => switchSurface(chatTerm ? 'chat' : 'terminal')}>
-              {chatTerm ? <MessageSquare /> : <SquareTerminal />}
-            </IconButton>
+            <span className="inline-flex shrink-0" data-terminal-hold={terminalHold !== null && !chatTerm ? '' : undefined}>
+              <IconButton label={chatTerm ? TOP_BAR.copy.toChat : TOP_BAR.copy.toCli(cliName)} size="sm" variant="quiet" data-testid="chat-cli-toggle" aria-pressed={chatTerm !== null && chatTerm !== undefined}
+                aria-disabled={terminalHold !== null && !chatTerm ? true : undefined} className={cn('shrink-0', terminalHold !== null && !chatTerm && 'text-subtle-foreground', noDrag)} onClick={() => { if (terminalHold !== null && !chatTerm) return; switchSurface(chatTerm ? 'chat' : 'terminal'); }}>
+                {chatTerm ? <MessageSquare /> : <SquareTerminal />}
+              </IconButton>
+            </span>
           </Tooltip>
         ) : (
         <Segmented<ChatSurface> label="Show this chat as" className={cn('shrink-0 flex-nowrap', noDrag)} value={chatTerm ? 'terminal' : 'chat'}

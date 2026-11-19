@@ -20,16 +20,18 @@ export interface CardProps extends Omit<ComponentPropsWithRef<'div'>, 'title'> {
   size?: keyof typeof CARD_PADDING;
   /** False = no padding of its own (a card whose children are full-width rows). */
   padded?: boolean;
+  /** `transcript` is the shared in-chat card (no kit radius class; the utility owns the corner). */
+  frame?: 'kit' | 'transcript';
   title?: ReactNode;
 }
-export function Card({ variant = 'plain', size = 'md', padded = true, title, className, children, ...rest }: CardProps) {
+export function Card({ variant = 'plain', size = 'md', padded = true, frame = 'kit', title, className, children, ...rest }: CardProps) {
   const titleId = useId();
   return (
     <div
       role={title ? 'group' : undefined}
       aria-labelledby={title ? titleId : undefined}
       data-kit="card" data-variant={variant} data-size={size}
-      className={cn('rounded-lg border border-border text-foreground', fills[variant], padded && padding[size], className)}
+      className={cn(frame === 'transcript' ? 'transcript-card border border-border text-foreground' : 'rounded-lg border border-border text-foreground', fills[variant], padded && padding[size], className)}
       {...rest}
     >
       {title ? <h3 id={titleId} className="card-title mb-2">{title}</h3> : null}

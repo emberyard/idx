@@ -12,6 +12,7 @@ import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { Disclosure } from './Disclosure';
 import { Linkified } from '../links/Linkified';
 import { WebLink } from './ChatLinks';
+import { diffCounts } from '../panel/diff';
 import { fileParts, projectRelative } from './paths';
 import { STEP_GRID } from './stepGrid';
 import { fileUrl } from '../lib/fileUrl';
@@ -216,8 +217,17 @@ function StepFact({ call }: { call: ToolCall }) {
     const n = searchLinks(output).length;
     return n > 0 ? <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{plural(n, 'result')}</span> : null;
   }
-  // The card states the file's totals. A step does not repeat a different count beside its name.
-  if (EDIT_TOOLS.includes(name)) return null;
+  if (EDIT_TOOLS.includes(name)) {
+    const lines = editLines(name, input);
+    // The card says "this turn". The step says "this edit", so the two numbers are not the same total.
+    if (!lines) return null;
+    const { add, del } = diffCounts(lines);
+    return (
+      <span data-counts className="shrink-0 text-xs tabular-nums">
+        <span data-count-scope className="mr-1 font-sans text-muted-foreground">{CHANGED_FILES.thisEdit} </span><span className="text-success-foreground">+{add}</span>{del > 0 ? <span className="ml-1 text-diff-del">−{del}</span> : null}
+      </span>
+    );
+  }
   return null;
 }
 

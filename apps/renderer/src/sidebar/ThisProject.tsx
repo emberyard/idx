@@ -20,11 +20,12 @@ import { SectionLabel } from './marks';
 import { ICON_SLOT, ROW_PAD, ROW_NESTED } from './geometry';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { SessionRow } from './SessionRow';
+import { useWaitingIds } from './waitingOnce';
 import { rollupFor, useAttentionByProject } from '../store/attention';
 import { SectionRollup } from './RollupMark';
 import type { RowReorder } from './reorder';
 import { useRowFlip } from './rowFlip';
-import { useWaitingIds, withoutWaiting } from './waitingOnce';
+
 
 /**
  * ticket 295 THIS PROJECT: the project in front, always open and visually apart from the rest: its name in the header (the ⋯ is
@@ -49,8 +50,9 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
   const byProject = useAttentionByProject();
   const [renaming, setRenaming] = useState(false);
   const dots = useRef<HTMLButtonElement | null>(null);
-  const waiting = useWaitingIds(); // ticket 1183: a chat that waits on you is in the Needs you group only
-  const chats = useMemo(() => withoutWaiting(projectChats({ sessions, pendingArchive: pending }, projectId), waiting), [sessions, pending, projectId, waiting]);
+  const waiting = useWaitingIds();
+  // A chat that waits stays in Needs you. The one open in front also stays in this list, so the open row does not vanish.
+  const chats = useMemo(() => projectChats({ sessions, pendingArchive: pending }, projectId).filter((c) => !waiting.has(c.id) || c.id === activeSession), [sessions, pending, projectId, waiting, activeSession]);
   const list = useProjectChatList(projectId, chats, activeSession, now);
   const { sections } = list;
   const byId = useMemo(() => new Map(chats.map((x) => [x.id, x])), [chats]);
@@ -60,7 +62,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
   useRowFlip(listRef, [...pinnedIds, ...order].join('\n'));
   const row = (group: RowReorder) => (id: string) => {
     const x = byId.get(id);
-    return x ? <SessionRow key={x.id} session={x} now={now} nested={header} active={activeSession === x.id} reorder={group} onSelect={() => { if (activeSession !== x.id) hintSwitch('chat'); void actions.openChat(projectId, x.id); }} /> : null;
+    return x ? <SessionRow key={x.id} session={x} now={now} nested={header} active={activeSession === x.id} reorder={group} yieldMark onSelect={() => { if (activeSession !== x.id) hintSwitch('chat'); void actions.openChat(projectId, x.id); }} /> : null;
   };
   if (!project) return null;
   const noun = placeNoun(project);
