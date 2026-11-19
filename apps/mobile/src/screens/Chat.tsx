@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { allowPath, chatV2On, repairReplays, isReachabilityError, pxFromEnd, questionsOf, queueSend, requestDetail, stepTitle, sticksToEnd, type Connection } from '@idx/phone-core';
+import { allowPath, chatV2On, repairReplays, isReachabilityError, pxFromEnd, questionsOf, queueSend, requestDetail, shownChatTitle, stepTitle, sticksToEnd, type Connection } from '@idx/phone-core';
 import { GLOSSARY, PERMISSION_ANSWER, PHONE_CHAT_V2, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import type { Message, Permission, PermissionDecision } from '@idx/protocol/schemas';
@@ -102,7 +102,7 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
 
   return (
     <Screen testID="screen-chat" edges={['top', 'left', 'right']}>
-      <Bar title={session?.title || GLOSSARY.newChat} subtitle={[project?.name, session ? statusWord(session.status) : null].filter(Boolean).join(' · ')}
+      <Bar title={shownChatTitle(session?.title, messages, GLOSSARY.newChat)} subtitle={[project?.name, session ? statusWord(session.status) : null].filter(Boolean).join(' · ')}
         onBack={back} action={<BarPrChip id={id} />} />
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView ref={scroller} style={s.fill} contentContainerStyle={st.thread} keyboardDismissMode="interactive"

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { keepCommandTokens } from '@idx/phone-core';
 import { ALLOW_ALL_SAFE } from '@idx/protocol/config-allow-all-safe';
 import { allowPath, allowingRow, APPROVAL_TEST_IDS, createPendingAllows, denyNoteMessage, riskOf, type AllowSend, type ArmedAllow, type Risk } from '@idx/phone-core';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
@@ -179,7 +180,7 @@ export function CommandWell({ text, fold = true, testId = 'command' }: { text: s
         <span className="cmd-label">{W.command}</span>
         <LinkButton onClick={() => { void navigator.clipboard?.writeText(text).then(() => setCopied(true), () => undefined); }}>{copied ? W.copied : W.copy}</LinkButton>
       </div>
-      <pre className={`cmd-text${folded ? ' cmd-folded' : ''}`} data-testid={testId}><code>{text}</code></pre>
+      <pre className={`cmd-text${folded ? ' cmd-folded' : ''}`} data-testid={testId}><code>{keepCommandTokens(text)}</code></pre>
       {folded ? <Button variant="quiet" wide data-testid="command-all" onClick={() => setOpen(true)}>{W.showAll}</Button> : null}
     </div>
   );

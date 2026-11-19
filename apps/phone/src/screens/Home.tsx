@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { APPROVAL_TEST_IDS, inboxV2Of, lowRiskBatch, phoneShip, riskKind, searchLocal, swipeApprovable } from '@idx/phone-core';
+import { APPROVAL_TEST_IDS, inboxV2Of, keepCommandTokens, lowRiskBatch, phoneShip, riskKind, searchLocal, swipeApprovable } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
@@ -11,6 +11,7 @@ import { MessageView, resultsOf } from '../parts/Message';
 import { MacCard, clock } from '../parts/MacCard';
 import { pressPendingAllowAll, riskFor, ToolActions } from '../parts/Approve';
 import { NeedsCard, byUrgency } from '../parts/NeedsCard';
+import { filesLine } from '../parts/ResultCard';
 import { Icon } from '../parts/icons';
 import { PrChip } from '../parts/PrChip';
 import { usePr } from '../ship';
@@ -198,7 +199,7 @@ export function Home() {
             </Section>
             )
           ) : inbox.running.length > 0 ? null : known || fromCache || state === 'offline' ? (
-            <EmptyAction className="empty-inbox">
+            <EmptyAction className="inbox-clear" style={{ textAlign: 'center' }}>
               {known && loadedAt ? <p className="mac-status-line" data-testid="mac-status-line">{`${W.mac.name} · ${W.mac.online} · checked ${clock(loadedAt)}`}</p> : null}
               <EmptyState lead data-testid="nothing-needs-you">{known ? A.nothingNeedsYou : (Object.keys(sessions).length === 0 ? W.mac.unknown : W.nothingNeededAt(clock(fromCache ? loadedAt! : lastOnlineAt ?? loadedAt!)))}</EmptyState>
               {known ? <ButtonLink variant="primary" href={hrefOf({ name: 'new-chat', projectId: '' })} data-testid="start-chat">{W.startChat}</ButtonLink> : null}
@@ -259,7 +260,7 @@ export function Home() {
                 <ul className="list" data-testid="done">
                   {inbox.done.map(({ session, project, unread, failed }) => {
                     const r = results.get(session.id);
-                    const files = r && r.files.count > 0 ? A.filesCount(r.files.count) : null;
+                    const files = r ? filesLine(r) : null;
                     return (
                       <li key={session.id}>
                         <RowLink size="lg" href={hrefOf({ name: 'chat', id: session.id })} data-unread={unread || undefined} data-testid="done-row">
@@ -337,7 +338,7 @@ function DeskStage({ inbox }: { inbox: ReturnType<typeof inboxV2Of> }) {
           {need && kicker ? <p className="desk-kicker">{kicker}</p> : null}
           <h2 dir="auto">{ask || focus.title || GLOSSARY.newChat}</h2>
           <div className="desk-side">
-          {command ? <pre className="cmd-text"><code>{command}</code></pre> : null}
+          {command ? <pre className="cmd-text"><code>{keepCommandTokens(command)}</code></pre> : null}
           {reason ? <p className="desk-note" dir="auto">{reason}</p> : null}
           {!need && run ? <p className="working" role="status" data-testid="desk-working"><span className="pulse" aria-hidden />{kicker}</p> : null}
           {!need && run && messages.length === 0 && run.session.preview ? <p className="desk-note" dir="auto">{run.session.preview}</p> : null}

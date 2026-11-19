@@ -395,6 +395,8 @@ export const REVIEW = {
       undoTheUndo: SNAPSHOTS.copy.undo,
       undoWorking: SNAPSHOTS.copy.working,
       moreFiles: 'more files',
+      /** The folded remainder is a control, not a caption. */
+      showMoreFiles: (n: number): string => `Show ${n} more`,
     },
     // ---- the hover words of the PR chip (header, sidebar, Inbox, phone) ----
     chip: {

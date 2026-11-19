@@ -145,3 +145,60 @@ export function agentNoteOf(m: Pick<Message, 'parts'>): { label: string; note: s
 
 /** The base name of a commented file with its line: "sort.py:12". */
 export const commentRef = (c: Pick<PhoneReviewComment, 'path' | 'line'>): string => `${c.path.slice(c.path.lastIndexOf('/') + 1)}:${c.line}`;
+
+/** A reason reads as a sentence: a final period when the text does not already end one. */
+export function asSentence(text: string): string {
+  const t = text.trim();
+  if (!t || /[.!?…]$/.test(t)) return t;
+  return `${t}.`;
+}
+
+/**
+ * The approval card's heading is the risk sentence. The chat header keeps the chat's name, so the card does not repeat it.
+ * With no reason, the request's own title stays.
+ */
+export function approvalHeading(title: string, reason: string | null | undefined): { heading: string; reasonIsHeading: boolean } {
+  const r = reason?.trim() ?? '';
+  if (!r) return { heading: title, reasonIsHeading: false };
+  return { heading: asSentence(r), reasonIsHeading: true };
+}
+
+const ASK_CHARS = 80;
+
+const firstAsk = (messages: readonly { role: string; queued?: boolean | undefined; parts: readonly { type: string; text?: string | undefined }[] }[]): string | null => {
+  for (const m of messages) {
+    if (m.role !== 'user' || m.queued) continue;
+    for (const p of m.parts) {
+      if (p.type === 'text' && p.text?.trim()) return p.text.trim();
+    }
+  }
+  return null;
+};
+
+const normAsk = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/\s+/g, ' ').trim();
+
+/**
+ * The chat header. A stored title that is the ask (or the start of it) stays. A stored title that is about something else
+ * gives way to the first request, so the header matches what was asked.
+ */
+export function shownChatTitle(
+  stored: string | null | undefined,
+  messages: readonly { role: string; queued?: boolean | undefined; parts: readonly { type: string; text?: string | undefined }[] }[],
+  untitled: string,
+): string {
+  const ask = firstAsk(messages);
+  const title = (stored ?? '').trim();
+  if (!ask) return title || untitled;
+  const line = ask.split('\n')[0]!.trim();
+  const short = line.length > ASK_CHARS ? `${line.slice(0, ASK_CHARS - 1)}…` : line;
+  if (!title) return short;
+  const a = normAsk(title);
+  const b = normAsk(ask);
+  if (a && b && (b.startsWith(a) || a.startsWith(b))) return title;
+  return short;
+}
+
+/** A hyphen inside a branch or path is part of the token. It is not a place to break the line. Flags stay as typed. Copy still uses the original text. */
+export function keepCommandTokens(text: string): string {
+  return text.split(/(\s+)/).map((part) => (part.includes('/') ? part.replaceAll('-', '\u2011') : part)).join('');
+}

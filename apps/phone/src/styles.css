@@ -106,7 +106,7 @@ a { color: inherit; text-decoration: none; }
 .mac-retry { align-self: flex-start; }
 .mac-hint { color: var(--idx-muted-foreground); }
 .mac-status-line { margin: 0; color: var(--idx-muted-foreground); font-size: var(--idx-ios-footnote); }
-.empty-inbox { align-items: flex-start; text-align: start; padding: calc(var(--s) * 4) var(--pad-x-right) 0 var(--pad-x-left); gap: calc(var(--s) * 3); }
+.inbox-clear { align-items: center; text-align: center; padding: calc(var(--s) * 4) var(--pad-x-right) 0 var(--pad-x-left); gap: calc(var(--s) * 3); }
 .mac-dot { flex: none; width: calc(var(--s) * 2); height: calc(var(--s) * 2); border-radius: var(--idx-size-phone-round); background: var(--idx-muted-foreground); }
 .mac-dot-on { background: var(--idx-ok); }
 .mac-dot-off { background: var(--idx-attn); }
@@ -356,7 +356,7 @@ a { color: inherit; text-decoration: none; }
 .card-scroll { display: flex; flex-direction: column; gap: calc(var(--s) * 3); min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .cmd { display: flex; flex-direction: column; gap: calc(var(--s) * 1.5); min-width: 0; }
 .cmd-label { font-size: var(--idx-ios-footnote); color: var(--idx-muted-foreground); }
-.cmd-text { margin: 0; padding: calc(var(--s) * 1) calc(var(--s) * 3); border-radius: 0; background: transparent; color: var(--idx-foreground); border: 0; border-left: calc(var(--s) * 0.5) solid var(--idx-border); font-family: var(--idx-font-mono); font-size: var(--idx-ios-code); line-height: var(--idx-ios-leading-code); white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
+.cmd-text { margin: 0; padding: calc(var(--s) * 1) calc(var(--s) * 3); border-radius: 0; background: transparent; color: var(--idx-foreground); border: 0; border-left: calc(var(--s) * 0.5) solid var(--idx-border); font-family: var(--idx-font-mono); font-size: var(--idx-ios-code); line-height: var(--idx-ios-leading-code); white-space: pre-wrap; overflow-wrap: break-word; word-break: normal; hyphens: none; }
 .cmd-folded { max-height: calc(var(--idx-ios-leading-code) * 5 + var(--s) * 6); overflow: hidden; -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
 .cmd-sheet { max-height: 40vh; overflow-y: auto; }
 .risk-line { font-size: var(--idx-ios-subhead); line-height: var(--idx-ios-leading-subhead); color: var(--idx-muted-foreground); }
@@ -377,7 +377,7 @@ a { color: inherit; text-decoration: none; }
 .btn:focus-visible, .tab:focus-visible, .seg:focus-visible, .row:focus-visible, .icon-btn:focus-visible { outline: 2px solid var(--idx-ring); outline-offset: 2px; }
 .composer-row { display: flex; align-items: flex-end; gap: calc(var(--s) * 2); }
 .composer-row .chip { align-self: center; min-height: calc(var(--s) * 8); height: calc(var(--s) * 8); padding: 0 calc(var(--s) * 2.5); font-size: var(--idx-ios-footnote); font-weight: 600; background: var(--idx-secondary); white-space: nowrap; }
-.chip-chev { width: calc(var(--s) * 3); height: calc(var(--s) * 3); opacity: 0.7; }
+.mark-chev { width: calc(var(--s) * 3); height: calc(var(--s) * 3); opacity: 0.7; }
 .will-send { display: flex; flex-direction: column; gap: calc(var(--s) * 2); }
 .will-send-label { margin: 0; font-size: var(--idx-ios-footnote); color: var(--idx-muted-foreground); }
 .will-send-actions { display: flex; gap: calc(var(--s) * 2); }
@@ -682,11 +682,11 @@ b, strong, .rich strong { font-weight: 600; }
 .ship-files { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .ship-files li { display: flex; align-items: baseline; gap: calc(var(--s) * 3); min-height: calc(var(--s) * 8); padding: calc(var(--s) * 1.5) 0; border-top: var(--line); }
 .ship-files li:first-child { border-top: 0; }
-.ship-file { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: calc(var(--s) * 2); font-size: var(--idx-ios-subhead); overflow-wrap: anywhere; }
+.ship-file { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; font-size: var(--idx-ios-subhead); overflow-wrap: anywhere; }
 .ship-file b { font-weight: 600; }
-.ship-dir { font-size: var(--idx-ios-footnote); color: var(--idx-muted-foreground); }
+.ship-dir { display: block; font-size: var(--idx-ios-footnote); color: var(--idx-muted-foreground); }
 .ship-delta { flex: none; font-size: var(--idx-ios-footnote); font-variant-numeric: tabular-nums; }
-.ship-more { margin: 0; font-size: var(--idx-ios-footnote); color: var(--idx-muted-foreground); }
+.ship-more { margin: 0; padding: calc(var(--s) * 3) 0; border-top: var(--line); background: none; border-right: 0; border-bottom: 0; border-left: 0; font: inherit; font-size: var(--idx-ios-footnote); font-weight: 600; color: var(--idx-foreground); text-align: start; min-height: var(--touch); cursor: pointer; }
 .ship-row { display: flex; align-items: center; gap: calc(var(--s) * 2); padding-top: calc(var(--s) * 3); border-top: var(--line); font-size: var(--idx-ios-subhead); }
 .ship-text { min-width: 0; overflow-wrap: anywhere; }
 .ship-fix, .ship-mac { margin: 0; }
@@ -694,10 +694,9 @@ b, strong, .rich strong { font-weight: 600; }
 /* Review on the left, the primary action on the right and last, both full size, at the bottom of the card where a thumb rests. */
 .ship-actions { display: flex; gap: calc(var(--s) * 3); }
 .ship-actions:empty { display: none; }
-.ship-actions .btn { flex: 1; min-height: var(--idx-ios-button); text-align: center; }
-.ship-actions .btn-secondary { flex: 0 0 auto; padding: 0 calc(var(--s) * 5); }
-.ship-actions .btn-primary { flex: 1 1 0; min-width: 0; }
-.ship-actions .btn-secondary:only-child { flex: 1 1 auto; }
+.ship-actions .btn,
+.ship-actions .btn-secondary,
+.ship-actions .btn-primary { flex: 1 1 0; min-width: 0; min-height: var(--idx-ios-button); text-align: center; padding: 0 calc(var(--s) * 3); }
 .check-glyph { flex: none; width: calc(var(--s) * 4); height: calc(var(--s) * 4); }
 [data-glyph='pass'] > .check-glyph, .check-glyph[data-glyph='pass'] { color: var(--idx-ok-text); }
 .check-glyph[data-glyph='fail'] { color: var(--idx-danger-text); }

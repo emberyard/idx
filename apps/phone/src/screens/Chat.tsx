@@ -4,7 +4,7 @@ import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { repairReplays } from '@idx/protocol/replay-repair';
 import type { Message } from '@idx/protocol/schemas';
-import { isReachabilityError, phoneShip, queueSend } from '@idx/phone-core';
+import { isReachabilityError, phoneShip, queueSend, shownChatTitle } from '@idx/phone-core';
 import { hrefOf, loadChat, loadResult, loadSafety, useConn } from '../app';
 import { enqueue, readOutbox, writeOutbox } from '../outbox';
 import { prependChat, upsertSession, usePhone } from '../store';
@@ -73,7 +73,9 @@ export function workingLine(messages: readonly Message[], now: number, lastOutpu
   const steps = turnSteps(messages);
   const quiet = lastOutputAt !== undefined && now - lastOutputAt >= QUIET_AFTER_MS ? `${W.quiet} ${elapsed(now - lastOutputAt)}` : null;
   const age = since !== null && now - since >= UNITS.secondMs ? elapsed(now - since) : null;
-  const head = steps.length > 0 ? `${A.working} · ${W.work(steps.length)}` : A.working;
+  const last = steps.length > 0 ? steps[steps.length - 1]! : null;
+  const doing = last ? stepTitleNow(last.name, last.input) : null;
+  const head = doing ? `${A.working} · ${doing} · ${W.work(steps.length)}` : A.working;
   return [head, age, quiet].filter(Boolean).join(' · ');
 }
 
@@ -310,7 +312,7 @@ export function ChatScreen({ id }: { id: string }) {
   return (
     <main className={`screen screen-chat${messages.length <= 4 && streaming.length === 0 ? ' chat-short' : ''}${desk ? ' is-desk' : ''}`}>
       <div className="desk-col">
-      <Header back={!desk} title={desk ? W.title : (session?.title || GLOSSARY.newChat)} subtitle={desk ? undefined : [project?.name, who].filter(Boolean).join(' · ')}
+      <Header back={!desk} title={desk ? W.title : shownChatTitle(session?.title, messages, GLOSSARY.newChat)} subtitle={desk ? undefined : [project?.name, who].filter(Boolean).join(' · ')}
         action={ship && !desk ? <span className="bar-hit"><PrChip ship={ship} short={false} /></span> : undefined} />
       {desk ? (
         <ul className="desk-chats" data-testid="chat-rail">
@@ -354,7 +356,7 @@ export function ChatScreen({ id }: { id: string }) {
       <div className="chat-body">
       {desk ? (
         <>
-          <h2 className="desk-letter-title" dir="auto">{session?.title || GLOSSARY.newChat}</h2>
+          <h2 className="desk-letter-title" dir="auto">{shownChatTitle(session?.title, messages, GLOSSARY.newChat)}</h2>
           {project?.name || agent ? <p className="desk-kicker">{[project?.name, agent].filter(Boolean).join(' · ')}</p> : null}
         </>
       ) : null}
@@ -403,22 +405,22 @@ export function ChatScreen({ id }: { id: string }) {
             <>
               <Chip variant="value" data-testid="model-button" aria-expanded={pickingModel} aria-label={PHONE_REMOTE.v2.newChat.model} onClick={() => setPickingModel(true)}>
                 {shortModel(session.model) ?? (who ? PHONE_NATIVE.chat.modelDefault(who) : PHONE_NATIVE.chat.modelFallback)}
-                <Icon name="chevron" className="chip-chev" />
+                <Icon name="chevron" className="mark-chev" />
               </Chip>
               <Chip variant="value" data-testid="mode-button" aria-expanded={picking} aria-label={`${A.changeMode}: ${permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}`} onClick={() => setPicking((v) => !v)}>
                 <span className={permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).dangerous ? 'word-danger' : undefined}>{permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}</span>
-                <Icon name="chevron" className="chip-chev" />
+                <Icon name="chevron" className="mark-chev" />
               </Chip>
             </>
           ) : (
             <>
               <Chip variant="value" data-testid="model-button" aria-label={PHONE_REMOTE.v2.newChat.model} onClick={() => setPickingModel(true)}>
                 {who ? PHONE_NATIVE.chat.modelDefault(who) : PHONE_NATIVE.chat.modelFallback}
-                <Icon name="chevron" className="chip-chev" />
+                <Icon name="chevron" className="mark-chev" />
               </Chip>
               <Chip variant="value" data-testid="mode-button" aria-label={`${A.changeMode}: ${permissionModeInfo('ask').label}`} onClick={() => setPicking(true)}>
                 {permissionModeInfo('ask').label}
-                <Icon name="chevron" className="chip-chev" />
+                <Icon name="chevron" className="mark-chev" />
               </Chip>
             </>
           )}

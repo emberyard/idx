@@ -1,5 +1,7 @@
 import { useState } from 'react';
+import { approvalHeading } from '@idx/phone-core';
 import { PERMISSION_ANSWER, PHONE_REMOTE } from '@idx/protocol/config';
+import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import type { Permission, PermissionDecision } from '@idx/protocol/schemas';
 import { useConn } from '../app';
 import { questionsOf, requestDetail } from '../steps';
@@ -119,12 +121,14 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
   // IDX-922: a tool request, in the iPhone app's layout: "Needs you" and the risk in words, the title, why it is risky (red when
   // serious), the whole command, then the answer buttons (shared with the Inbox card).
   const risk = riskFor(p);
+  const reasonText = p.held ? BYPASS_HELD.copy.heldLine(p.held.reason) : p.risk?.reason;
+  const head = approvalHeading(title, reasonText);
   return (
     <Card risk={risk} data-testid="permission">
       <CardScroll>
         <CardHead><RiskPill risk={risk} /></CardHead>
-        <h3>{title}</h3>
-        <RiskReason p={p} risk={risk} />
+        <h3 className={head.reasonIsHeading ? 'risk-line' : undefined} data-testid={head.reasonIsHeading ? (p.held ? 'held' : 'risk-reason') : undefined} data-risk={head.reasonIsHeading ? risk : undefined}>{head.heading}</h3>
+        {head.reasonIsHeading ? null : <RiskReason p={p} risk={risk} />}
         {detail ? <CommandWell text={detail} /> : null}
       </CardScroll>
       <ToolActions p={p} sessionId={sessionId} variant="chat" />

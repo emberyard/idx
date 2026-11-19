@@ -59,7 +59,7 @@ describe('the turn-end card (iPhone app)', () => {
   it.each([
     ['running', pr({ checks: 'pending' }), [chk('a', 'pass'), chk('b', 'pending')], 'PR #894 · Checks running 1 of 2', '◌'],
     ['passed', pr({ checks: 'passing' }), [chk('a', 'pass')], 'PR #894 · Checks passed', '✓'],
-    ['failing', pr(), [chk('build', 'fail'), chk('lint', 'fail')], 'PR #894 · 2 checks failing: build, lint', '✕'],
+    ['failing', pr(), [chk('build', 'fail'), chk('lint', 'fail')], 'PR #894 · 2 checks failing: build, lint', '●'],
   ])('PR %s: the row says it in words beside a shape', async (_n, p, checks, text, glyph) => {
     useApp.setState({ conn: 'online' });
     putPr('s', { pr: p as PrInfo, checks: checks as PrCheck[], loaded: true });

@@ -134,8 +134,8 @@ describe('the live line', () => {
     { id: 'a', sessionId: 's', role: 'assistant', ts: lastAt, parts: [{ type: 'tool_use', id: 't1', name: 'Read', input: { file_path: 'src/a.ts' } }, { type: 'tool_use', id: 't2', name: 'Bash', input: { command: 'pnpm test' } }] },
   ] as Message[];
   it('names the step, the elapsed time and (only after 30 s of quiet) how long it was quiet, joined with single " · "', () => {
-    expect(workingLine(msgs(now - 5_000), now, now - 5_000)).toBe('Working · 2 steps · 4m 07s');
-    expect(workingLine(msgs(now - 5_000), now, now - QUIET_AFTER_MS)).toBe('Working · 2 steps · 4m 07s · quiet 1m 00s');
+    expect(workingLine(msgs(now - 5_000), now, now - 5_000)).toBe('Working · Working on pnpm test · 2 steps · 4m 07s');
+    expect(workingLine(msgs(now - 5_000), now, now - QUIET_AFTER_MS)).toBe('Working · Working on pnpm test · 2 steps · 4m 07s · quiet 1m 00s');
     expect(workingLine(msgs(now - 5_000), now)).not.toMatch(/ {2}/);
   });
   it('lists the turn\'s steps on demand', () => {
@@ -158,7 +158,7 @@ describe('the live line', () => {
     const s = session('r', { status: 'working' });
     usePhone.setState({ conn: 'online', projects: [project], sessions: { r: s }, attention: [], profiles: [], chats: { r: { messages: msgs(now - 5_000), pending: [], streaming: {}, loaded: true } }, loadedAt: now, waiting: {} });
     withConn(<ChatScreen id="r" />);
-    expect(screen.getByTestId('working')).toHaveTextContent('Working · 2 steps');
+    expect(screen.getByTestId('working')).toHaveTextContent('Working · Working on pnpm test · 2 steps');
     expect(screen.getByTestId('live-steps').textContent).toContain('Working on pnpm test');
     expect(screen.getByTestId('live-steps').querySelectorAll('li')).toHaveLength(2);
   });

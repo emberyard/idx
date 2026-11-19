@@ -1,10 +1,10 @@
 import type { PhoneShip, PrGlyph } from '@idx/phone-core';
 
-/** A check's state by SHAPE (a still ring, a tick, a cross) and always beside its word; colour only backs it up. */
+/** A check's state by shape (a ring, a tick, a filled dot) and always beside its word; colour only backs it up. */
 export function CheckGlyph({ kind }: { kind: PrGlyph }) {
   return (
     <svg className="check-glyph" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden data-testid="check-glyph" data-glyph={kind}>
-      {kind === 'pending' ? <circle cx="8" cy="8" r="5.25" /> : kind === 'pass' ? <path d="M3.5 8.5l3 3 6-6.5" /> : <path d="M4 4l8 8M12 4l-8 8" />}
+      {kind === 'pending' ? <circle cx="8" cy="8" r="5.25" /> : kind === 'pass' ? <path d="M3.5 8.5l3 3 6-6.5" /> : <circle cx="8" cy="8" r="3.25" fill="currentColor" stroke="none" data-shape="dot" />}
     </svg>
   );
 }

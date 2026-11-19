@@ -7,8 +7,11 @@ import '../src/styles.css';
 import { App } from '../src/app';
 import { setChat, setHome, usePhone } from '../src/store';
 import { putPr } from '../src/ship';
+import { applyTheme } from '../src/v2';
 
 const q = new URLSearchParams(location.search);
+const theme = q.get('theme');
+if (theme === 'light' || theme === 'dark') applyTheme(theme);
 const S = q.get('s') ?? 'approval';
 const route = q.get('route') ?? (S === 'empty' || S === 'one' || S === 'offline' || S === 'done' ? '/' : S === 'changes' ? '/c/s2/changes/sum1' : S === 'usage' ? '/usage' : '/c/s2');
 if (location.hash !== `#${route}`) history.replaceState(null, '', `${location.pathname}${location.search}#${route}`);
@@ -39,7 +42,8 @@ const shipResult = {
   sessionId: 's2', projectId: 'p', replyId: 'a1', summaryId: 'sum1', spokenSummary: 'Added the is_sorted helper and its tests.', finishedAt: now - 30_000, outcome: 'done',
   files: { count: 7, add: 210, del: 34, diff: true, list: [
     { path: 'src/sort/is_sorted.py', add: 62, del: 0 }, { path: 'src/sort/__init__.py', add: 3, del: 1 }, { path: 'tests/sort/test_is_sorted.py', add: 118, del: 0 },
-    { path: 'docs/guides/sorting-with-the-standard-library.md', add: 21, del: 12 }, { path: 'pyproject.toml', add: 6, del: 21 } ] },
+    { path: 'docs/guides/sorting-with-the-standard-library.md', add: 21, del: 12 }, { path: 'pyproject.toml', add: 6, del: 21 },
+    { path: 'README.md', add: 2, del: 0 }, { path: 'src/sort/helpers.py', add: 4, del: 0 } ] },
   workedMs: 192_000, steps: 14,
   detail: { happened: ['Added is_sorted to src/sort.', 'Wrote tests for empty, sorted and unsorted input.'], why: [], notDone: [], question: null, checks: [{ id: 'test', label: 'pnpm test', ok: true }] },
 };
@@ -78,6 +82,10 @@ const messages = () => {
     { id: 'e1', sessionId: 's2', role: 'user', ts: now - 9000, parts: [{ type: 'text', text: 'Run the full test suite and fix what fails.' }] },
     { id: 'e2', sessionId: 's2', role: 'assistant', ts: now - 8000, parts: [{ type: 'tool_use', id: 'tb1', name: 'Bash', input: { command: 'pnpm -r test' } }] },
     { id: 'e3', sessionId: 's2', role: 'tool', ts: now - 7000, parts: [{ type: 'tool_result', id: 'tb1', output: 'TypeError: Cannot read properties of undefined (reading token)\n at gateway.ts:120', isError: true }] },
+  ];
+  if (S === 'running') return [
+    { id: 'm1', sessionId: 's2', role: 'user', ts: now - 6000, parts: [{ type: 'text', text: 'Resize the hero for a small phone and tell me before you write files.' }] },
+    { id: 'm2', sessionId: 's2', role: 'assistant', ts: now - 4000, parts: [{ type: 'tool_use', id: 'tu1', name: 'Edit', input: { file_path: 'src/Hero.tsx' } }] },
   ];
   if (S === 'queued') return [
     { id: 'q1', sessionId: 's2', role: 'user', ts: now - 40_000, parts: [{ type: 'text', text: 'Crop the hero so a face stays in frame.' }] },

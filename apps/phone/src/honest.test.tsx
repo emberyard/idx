@@ -255,10 +255,10 @@ describe('chat: live work, long output and code', () => {
       { id: 'u', sessionId: 's', role: 'user', ts: now - 3 * 60_000, parts: [{ type: 'text', text: 'go' }] },
       { id: 'a', sessionId: 's', role: 'assistant', ts: now - 60_000, parts: [{ type: 'tool_use', id: 't', name: 'Edit', input: { file_path: 'src/Usage.tsx' } }] },
     ] as Message[];
-    expect(workingLine(m, now)).toBe('Working · 1 step · 3m 00s');
+    expect(workingLine(m, now)).toBe('Working · Editing Usage.tsx · 1 step · 3m 00s');
     // IDX-1185 PH-41: "quiet" is said only after 60 s without output.
-    expect(workingLine(m, now, now - 40_000)).toBe('Working · 1 step · 3m 00s');
-    expect(workingLine(m, now, now - 60_000)).toBe('Working · 1 step · 3m 00s · quiet 1m 00s');
+    expect(workingLine(m, now, now - 40_000)).toBe('Working · Editing Usage.tsx · 1 step · 3m 00s');
+    expect(workingLine(m, now, now - 60_000)).toBe('Working · Editing Usage.tsx · 1 step · 3m 00s · quiet 1m 00s');
     expect(workingLine([], now)).toBe(A.working);
   });
 

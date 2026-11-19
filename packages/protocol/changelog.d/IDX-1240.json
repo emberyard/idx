@@ -1,0 +1,7 @@
+{
+  "fixed": [
+    "On the phone, the chat title matches what you asked, and a chat that is working names the step it is on.",
+    "A failed pull request shows a dot, a branch name stays together, and you can open the rest of the file list.",
+    "The actions under a finished change are the same width, and an approval states the risk in one sentence."
+  ]
+}

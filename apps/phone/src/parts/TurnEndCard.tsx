@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { fromTheMac, phoneCard, phoneShip, sendFailureAsk, thirdSendAsk, type PhoneShip } from '@idx/phone-core';
+import { fromTheMac, phoneCard, phoneShip, sendFailureAsk, thirdSendAsk, type PhoneShip, type PrGlyph } from '@idx/phone-core';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { REVIEW, SHIP_UI } from '@idx/protocol/config-review';
 import type { ChatResult } from '@idx/protocol/schemas';
@@ -8,7 +8,7 @@ import { markFixSent, usePr, usePrs } from '../ship';
 import { usePhone } from '../store';
 import { CheckGlyph } from './PrChip';
 import { ago } from './ui';
-import { Button, ButtonLink, Notice, Sheet, SheetActions } from '../kit';
+import { BareButton, Button, ButtonLink, Notice, Sheet, SheetActions } from '../kit';
 
 const C = REVIEW.copy;
 const R = PHONE_REMOTE.v2.result;
@@ -20,6 +20,21 @@ function failing(result: ChatResult, ship: PhoneShip | null): boolean {
   const listed = result.detail?.checks ?? [];
   if (listed.some((c) => !c.ok)) return true;
   return ship?.kind === 'failing';
+}
+
+function checksGlyph(result: ChatResult): PrGlyph {
+  const listed = result.detail?.checks ?? [];
+  if (listed.some((c) => !c.ok)) return 'fail';
+  return 'pass';
+}
+
+function StatusRow({ glyph, text, danger, kind, testId = 'ship-row' }: { glyph: PrGlyph | null; text: string; danger: boolean; kind: string; testId?: string }) {
+  return (
+    <div className="ship-row" data-testid={testId} data-kind={kind}>
+      {glyph ? <CheckGlyph kind={glyph} /> : null}
+      <span className={`ship-text${danger ? ' word-danger' : ''}`}>{text}</span>
+    </div>
+  );
 }
 
 function checksLine(result: ChatResult, ship: PhoneShip | null): string | null {
@@ -45,7 +60,8 @@ export function TurnEndCard({ result, sessionId, working }: { result: ChatResult
   const online = usePhone((s) => s.conn === 'online');
   const { pr, checks } = usePr(null, sessionId, false);
   const sentAt = usePrs((s) => s.fixSentAt[sessionId]);
-  const card = phoneCard(result);
+  const [allFiles, setAllFiles] = useState(false);
+  const card = phoneCard(result, allFiles ? Number.POSITIVE_INFINITY : undefined);
   const ship = pr ? phoneShip(pr, checks) : null;
   if (!card && !ship) return null;
   const note = fromTheMac(ship);
@@ -67,24 +83,19 @@ export function TurnEndCard({ result, sessionId, working }: { result: ChatResult
               </li>
             ))}
           </ul>
-          {card.more > 0 ? <p className="ship-more" data-testid="ship-more">{card.more} {C.card.moreFiles}</p> : null}
+          {card.more > 0 ? <BareButton className="ship-more" data-testid="ship-more" onClick={() => setAllFiles(true)}>{C.card.showMoreFiles(card.more)}</BareButton> : null}
         </>
       ) : null}
-      {ship ? (
-        <div className="ship-row" data-testid="ship-row" data-kind={ship.kind}>
-          {ship.glyph ? <CheckGlyph kind={ship.glyph} /> : null}
-          <span className={`ship-text${ship.kind === 'failing' ? ' word-danger' : ''}`}>{ship.text}</span>
-        </div>
-      ) : null}
+      {ship ? <StatusRow glyph={ship.glyph} text={ship.text} danger={ship.kind === 'failing'} kind={ship.kind} /> : null}
       {fixing ? <p className="ship-fix" data-testid="fix-sent" role="status">{C.fixSent(sentAt === undefined ? 'now' : Date.now() - sentAt < 10_000 ? 'now' : ago(sentAt))}</p> : null}
       {note ? <Notice className="ship-mac" data-testid="from-the-mac">{note}</Notice> : null}
-      {checksLine(result, ship) ? <p className="ship-row" data-testid="checks-line">{checksLine(result, ship)}</p> : null}
+      {!ship && checksLine(result, ship) ? <StatusRow glyph={checksGlyph(result)} text={checksLine(result, ship)!} danger={failing(result, null)} kind="checks" testId="checks-line" /> : null}
       <div className="ship-actions">
         {card && result.summaryId && result.files.diff
-          ? <ButtonLink start data-testid="see-changes" href={hrefOf({ name: 'changes', id: result.sessionId, summaryId: result.summaryId })}>{C.review}</ButtonLink> : null}
+          ? <ButtonLink data-testid="see-changes" href={hrefOf({ name: 'changes', id: result.sessionId, summaryId: result.summaryId })}>{C.review}</ButtonLink> : null}
         {failing(result, ship) ? <Rerun sessionId={sessionId} disabled={!online || working} /> : null}
         {ship?.url && ship.kind !== 'failing' && ship.kind !== 'merged' && ship.kind !== 'closed'
-          ? <ButtonLink data-testid="open-pr" href={ship.url} target="_blank" rel="noopener noreferrer">{C.card.openPr}</ButtonLink> : null}
+          ? <ButtonLink variant="primary" data-testid="open-pr" href={ship.url} target="_blank" rel="noopener noreferrer">{C.card.openPr}</ButtonLink> : null}
         {ship?.canSendFailure ? <SendFailure sessionId={sessionId} disabled={!online || working} primary={failing(result, ship)} /> : null}
       </div>
     </section>

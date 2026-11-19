@@ -75,6 +75,23 @@ describe('the turn-end card on the phone', () => {
     withConn(<TurnEndCard result={result()} sessionId="s1" working={false} />);
     expect(screen.queryByTestId('send-failure')).toBeNull();
     expect(screen.getByTestId('open-pr')).toHaveTextContent('Open PR');
+    expect(screen.getByTestId('open-pr')).toHaveAttribute('data-variant', 'primary');
+    expect(screen.getByTestId('see-changes').className).toContain('btn');
+  });
+  it('the rest of the file list is a button, and a checks line carries the same glyph as a pull request', () => {
+    usePhone.setState({ conn: 'online' });
+    const many = result({
+      files: { count: 7, add: 10, del: 1, diff: true, list: Array.from({ length: 7 }, (_, i) => ({ path: `src/lib/f${i}.ts`, add: 1, del: 0 })) },
+      detail: { happened: [], why: [], notDone: [], question: null, checks: [{ id: 'test', label: 'tests', ok: true }] },
+    });
+    withConn(<TurnEndCard result={many} sessionId="s1" working={false} />);
+    const more = screen.getByTestId('ship-more');
+    expect(more.tagName).toBe('BUTTON');
+    expect(more).toHaveTextContent('Show 2 more');
+    fireEvent.click(more);
+    expect(screen.getAllByRole('listitem')).toHaveLength(7);
+    expect(screen.queryByTestId('ship-more')).toBeNull();
+    expect(screen.getByTestId('checks-line').querySelector('[data-shape="dot"], [data-glyph="pass"]')).toBeTruthy();
   });
 });
 

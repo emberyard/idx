@@ -22,7 +22,7 @@ describe('Inbox Done rows: pull request chip', () => {
     await render(<SafeAreaProvider initialMetrics={frame}><InboxV2 /></SafeAreaProvider>);
     const row = screen.getByTestId('chat-d1');
     const chip = within(row).getByTestId('pr-chip');
-    expect(chip).toHaveTextContent('#894✕Checks failing');
+    expect(chip).toHaveTextContent('#894●Checks failing');
     expect(chip.props.accessibilityLabel).toMatch(/^PR #894/);
     expect(within(screen.getByTestId('chat-d2')).queryByTestId('pr-chip')).toBeNull();
   });

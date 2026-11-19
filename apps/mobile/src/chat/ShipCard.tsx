@@ -12,7 +12,7 @@ import { Sheet } from './Sheet';
 
 const C = REVIEW.copy;
 /** A check's state by shape (a ring, a tick, a cross) and always beside its word; colour only backs it up. */
-const GLYPH: Record<PrGlyph, string> = { pending: '◌', pass: '✓', fail: '✕' };
+const GLYPH: Record<PrGlyph, string> = { pending: '◌', pass: '✓', fail: '●' };
 
 /** The pull request chip: "#894 ✕ Checks failing". The accessible name carries the long word. Header and Done rows use it. */
 export function PrChip({ ship, short = true }: { ship: PhoneShip; short?: boolean }) {
@@ -54,6 +54,7 @@ type Step = 'closed' | 'loading' | 'ask' | 'third' | 'sending';
 export function ShipCard({ id, conn, working }: { id: string; conn: Connection; working: boolean }) {
   const { c } = useTheme();
   const online = useApp((x) => x.conn === 'online');
+  const [allFiles, setAllFiles] = useState(false);
   const [result, setResult] = useState<ChatResult | null>(null);
   const { pr, checks } = usePr(id);
   const sentAt = usePrs((x) => x.fixSentAt[id]);
@@ -63,7 +64,7 @@ export function ShipCard({ id, conn, working }: { id: string; conn: Connection; 
     void conn.call('session.result', { id }).then((r) => { if (live) setResult(r); }, () => { if (live) setResult(null); });
     return () => { live = false; };
   }, [conn, id, online, working]);
-  const card = result ? phoneCard(result) : null;
+  const card = result ? phoneCard(result, allFiles ? Number.POSITIVE_INFINITY : undefined) : null;
   const ship = pr ? phoneShip(pr, checks) : null;
   if (working || (!card && !ship)) return null;
   const note = fromTheMac(ship);
@@ -89,13 +90,18 @@ export function ShipCard({ id, conn, working }: { id: string; conn: Connection; 
               </View>
             ))}
           </View>
-          {card.more > 0 ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="ship-more">{card.more} {C.card.moreFiles}</T> : null}
+          {card.more > 0 ? <Press testID="ship-more" label={C.card.showMoreFiles(card.more)} onPress={() => setAllFiles(true)} style={{ minHeight: 44, justifyContent: 'center' }}><T style={[TYPE.footnote, SEMIBOLD, { color: c.foreground }]}>{C.card.showMoreFiles(card.more)}</T></Press> : null}
         </>
       ) : null}
       {ship ? (
         <View style={[st.row, { borderTopColor: c.separator }]} testID="ship-row">
           {ship.glyph ? <T style={[TYPE.subhead, SEMIBOLD, { color: ship.glyph === 'fail' ? c['danger-text'] : ship.glyph === 'pass' ? c['ok-text'] : c['muted-foreground'] }]} testID="ship-glyph" accessibilityElementsHidden>{GLYPH[ship.glyph]}</T> : null}
           <T style={[TYPE.subhead, s.grow, { color: ship.kind === 'failing' ? c['danger-text'] : c.foreground }]}>{ship.text}</T>
+        </View>
+      ) : result && (result.detail?.checks?.length ?? 0) > 0 ? (
+        <View style={[st.row, { borderTopColor: c.separator }]} testID="checks-line">
+          <T style={[TYPE.subhead, SEMIBOLD, { color: result.detail!.checks.some((x) => !x.ok) ? c['danger-text'] : c['ok-text'] }]} testID="ship-glyph" accessibilityElementsHidden>{result.detail!.checks.some((x) => !x.ok) ? GLYPH.fail : GLYPH.pass}</T>
+          <T style={[TYPE.subhead, s.grow, { color: c.foreground }]}>{result.detail!.checks.some((x) => !x.ok) ? C.chip.failing(result.detail!.checks.filter((x) => !x.ok).length) : C.chip.passed}</T>
         </View>
       ) : null}
       {fixing ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="fix-sent">{C.fixSent('now')}</T> : null}
@@ -105,7 +111,7 @@ export function ShipCard({ id, conn, working }: { id: string; conn: Connection; 
           ? <Button size="big" variant="secondary" label={C.review} testID="see-changes" style={st.action} onPress={() => go({ name: 'changes', id, summaryId: result.summaryId! })} /> : null}
         {ship?.kind === 'failing' ? <Button size="big" variant="secondary" label={C.card.rerunFailed} testID="rerun-failed" style={st.action} disabled={!online} onPress={() => void conn.call('pr.rerunFailed', { sessionId: id }).catch(() => undefined)} /> : null}
         {ship?.url && (ship.kind === 'pending' || ship.kind === 'passing' || ship.kind === 'none')
-          ? <Button size="big" variant="secondary" label={C.card.openPr} testID="open-pr" style={st.action} onPress={() => void Linking.openURL(ship.url!)} /> : null}
+          ? <Button size="big" variant="primary" label={C.card.openPr} testID="open-pr" style={st.action} onPress={() => void Linking.openURL(ship.url!)} /> : null}
         {ship?.canSendFailure ? <SendFailure id={id} conn={conn} disabled={!online} /> : null}
       </View>
     </View>
@@ -181,6 +187,6 @@ const st = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, borderTopWidth: HAIRLINE, paddingTop: SPACE.md },
   actions: { flexDirection: 'row', gap: SPACE.md },
   action: { flex: 1 },
-  primary: { flex: 2 },
+  primary: { flex: 1 },
   report: { borderWidth: HAIRLINE, borderRadius: RADIUS.code, padding: SPACE.md },
 });

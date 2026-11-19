@@ -5,13 +5,17 @@ import {
   answerQuestion,
   APPROVAL_TEST_IDS,
   approvalButtons,
+  approvalHeading,
+  asSentence,
   denyNoteMessage,
+  keepCommandTokens,
   questionsOf,
   requestDetail,
   riskOf,
   type Connection,
   type Risk,
 } from '@idx/phone-core';
+import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
 import { PERMISSION_ANSWER, PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
@@ -62,7 +66,7 @@ export function CommandWell({ text, full, testID = 'command' }: { text: string; 
         <T style={[TYPE.footnote, SEMIBOLD, { color: c['well-muted'] }]}>{P.command}</T>
         <TextButton inline align="flex-end" label={C.copyCode} onPress={() => void copyText(text)} testID={`${testID}-copy`} />
       </View>
-      <T style={[TYPE.code, { color: c['well-foreground'] }]} selectable numberOfLines={shown ? undefined : COMMAND_FOLD_LINES} testID={`${testID}-text`}>{text}</T>
+      <T style={[TYPE.code, { color: c['well-foreground'] }]} selectable numberOfLines={shown ? undefined : COMMAND_FOLD_LINES} testID={`${testID}-text`}>{keepCommandTokens(text)}</T>
       {folds ? (
         <TextButton inline expanded={open} label={open ? P.showLess : `${P.showAll} · ${PHONE_NATIVE.needs.moreLines(lines - COMMAND_FOLD_LINES)}`} onPress={() => setOpen((o) => !o)} testID={`${testID}-more`} />
       ) : null}
@@ -161,6 +165,8 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap, hold
   const risk = riskOf(p);
   const serious = risk === 'high' || !!p.held;
   const title = p.title ?? p.displayName ?? p.tool;
+  const reasonText = p.held ? BYPASS_HELD.copy.heldLine(p.held.reason) : p.risk?.reason;
+  const named = approvalHeading(title, reasonText);
   const qs = p.isQuestion ? questionsOf(p.input) : [];
   const isPlan = p.tool === 'ExitPlanMode';
   const formOnMac = !!p.elicitation && qs.length === 0;
@@ -169,7 +175,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap, hold
   const box = [st.card, { backgroundColor: c.raised, borderColor: edge }, sheet ? st.flat : null];
   const muted = [TYPE.subhead, { color: c['muted-foreground'] }];
   const head = <RiskPill risk={risk} question={!!p.isQuestion} plan={isPlan} />;
-  const heading = <T style={[TYPE.headline, { color: c['foreground-strong'] }]} accessibilityRole="header" numberOfLines={qs.length === 1 ? undefined : 3}>{qs.length === 1 ? qs[0]!.question : title}</T>;
+  const heading = <T style={[TYPE.headline, { color: c['foreground-strong'] }]} accessibilityRole="header" numberOfLines={qs.length === 1 ? undefined : 3} testID={named.reasonIsHeading && qs.length !== 1 ? 'risk-reason' : undefined}>{qs.length === 1 ? qs[0]!.question : named.heading}</T>;
   const err = error ? <T style={[TYPE.footnote, { color: c['danger-text'] }]} accessibilityRole="alert">{error}</T> : null;
   const offline = online ? null : <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="approval-offline">{P.offline}</T>;
   const moreLine = more ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="approval-more">{C.more(more)}</T> : null;
@@ -257,7 +263,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap, hold
     const [left, right] = approvalButtons(serious ? 'high' : risk);
     body = (
       <>
-        {reason ? <T style={muted} testID="risk-reason">{reason}</T> : null}
+        {reason && !named.reasonIsHeading ? <T style={muted} testID="risk-reason">{reason}</T> : null}
         {detail ? <CommandWell text={detail} /> : null}
         {err}
         <Sheet visible={noteOpen} hug onClose={() => setNoteOpen(false)} testID={APPROVAL_TEST_IDS.denyNote}>
@@ -272,7 +278,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap, hold
           <RiskPill risk="medium" />
           <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{title}</T>
           <CommandWell text={command} full testID="allow-confirm-command" />
-          {reason ? <T style={muted}>{reason}</T> : null}
+          {reason ? <T style={muted}>{asSentence(reason)}</T> : null}
           <Button size="big" variant="secondary" label={C.confirmCancel} onPress={() => setConfirm(null)} testID={APPROVAL_TEST_IDS.confirmCancel} />
           <Button size="big" variant="primary" label={PHONE_WORDS.buttons.allow} disabled={off} onPress={sendAllow} testID={APPROVAL_TEST_IDS.hold} />
         </Sheet>
@@ -284,7 +290,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap, hold
             <RiskPill risk="high" />
           </View>
           <T style={[TYPE.subhead, { color: c.foreground }]}>{title}</T>
-          {reason ? <T style={muted}>{reason}</T> : null}
+          {reason ? <T style={muted}>{asSentence(reason)}</T> : null}
           <CommandWell text={command} full testID="allow-serious-command" />
           <HoldButton label={PHONE_WORDS.buttons.hold} disabled={off} onDone={sendAllow} testID={APPROVAL_TEST_IDS.hold} {...(holdPreview !== undefined ? { progress: holdPreview } : {})} />
           <Button size="big" variant="secondary" label={PHONE_WORDS.buttons.deny} disabled={off} onPress={() => { denyHaptic(); setConfirm(null); void answer('deny'); }} testID="allow-serious-deny" />

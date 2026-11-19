@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, useWindowDimensions, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { File, Paths } from 'expo-file-system';
-import { commentRef, createOutbox, isReachabilityError, repairReplays, modelLabel, stepTitle, stepTitleNow, sticksToEnd, threadItems, toolCardsOf, pxFromEnd, type Connection, type OutboxStorage, type ThreadItem, type ToolCardData } from '@idx/phone-core';
+import { commentRef, createOutbox, isReachabilityError, repairReplays, modelLabel, shownChatTitle, stepTitle, stepTitleNow, sticksToEnd, threadItems, toolCardsOf, pxFromEnd, type Connection, type OutboxStorage, type ThreadItem, type ToolCardData } from '@idx/phone-core';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_CHAT_V2, PHONE_REMOTE, PERMISSION_MODES, UNITS, type PermissionModeId } from '@idx/protocol/config';
@@ -58,7 +58,9 @@ export function elapsed(ms: number): string {
 export function workingLine(messages: readonly { role: string; ts: number }[], cards: readonly ToolCardData[], now: number): string {
   const since = [...messages].reverse().find((m) => m.role === 'user' && !(m as { queued?: boolean }).queued)?.ts ?? null;
   const age = since !== null && now - since >= UNITS.secondMs ? elapsed(now - since) : null;
-  const head = cards.length > 0 ? `${PHONE_REMOTE.app.working} · ${PHONE_WEB.copy.work(cards.length)}` : PHONE_REMOTE.app.working;
+  const last = cards.length > 0 ? cards[cards.length - 1]! : null;
+  const doing = last ? stepTitleNow(last.name, last.input) : null;
+  const head = doing ? `${PHONE_REMOTE.app.working} · ${doing} · ${PHONE_WEB.copy.work(cards.length)}` : PHONE_REMOTE.app.working;
   return [head, age].filter(Boolean).join(' · ');
 }
 
@@ -185,7 +187,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
 
   return (
     <Screen testID="screen-chat" edges={['top', 'left', 'right']}>
-      <Bar title={session?.title || GLOSSARY.newChat} subtitle={[project?.name, session?.kind ? (AGENT_CHOICE_LABEL as Partial<Record<string, string>>)[session.kind] : null, session && session.status !== 'working' ? statusWord(session.status) : null].filter(Boolean).join(' · ')}
+      <Bar title={shownChatTitle(session?.title, messages, GLOSSARY.newChat)} subtitle={[project?.name, session?.kind ? (AGENT_CHOICE_LABEL as Partial<Record<string, string>>)[session.kind] : null, session && session.status !== 'working' ? statusWord(session.status) : null].filter(Boolean).join(' · ')}
         onBack={back} action={<BarPrChip id={id} />} />
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={s.fill}>

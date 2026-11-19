@@ -1,5 +1,5 @@
 import { useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
-import { riskKind, swipeApprovable } from '@idx/phone-core';
+import { keepCommandTokens, riskKind, swipeApprovable } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
@@ -76,7 +76,7 @@ export function NeedsCard({ row, now, quiet = false, current = false }: { row: N
             {options.length > shown.length ? <li className="needs-more">{N.moreOptions(options.length - shown.length)}</li> : null}
           </ul>
         ) : null}
-        {command ? <pre className="cmd-text cmd-compact" style={{ WebkitLineClamp: 1 }}><code>{command}</code></pre> : null}
+        {command ? <pre className="cmd-text cmd-compact" style={{ WebkitLineClamp: 1 }}><code>{keepCommandTokens(command)}</code></pre> : null}
         {actions}
     </SwipeLater>
   );

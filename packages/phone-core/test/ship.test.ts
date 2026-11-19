@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { REVIEW } from '@idx/protocol/config-review';
 import type { PrCheck, PrInfo } from '@idx/protocol/schemas';
-import { PHONE_NEVER_CALLS, agentNoteOf, fromTheMac, phoneCard, phoneShip, reviewCommentsOf, sendFailureAsk, thirdSendAsk } from '../src/ship.ts';
+import { PHONE_NEVER_CALLS, agentNoteOf, approvalHeading, asSentence, fromTheMac, keepCommandTokens, phoneCard, phoneShip, reviewCommentsOf, sendFailureAsk, shownChatTitle, thirdSendAsk } from '../src/ship.ts';
 
 const pr = (over: Partial<PrInfo> = {}): PrInfo => ({ number: 894, state: 'OPEN', checks: 'none', draft: false, url: 'https://github.com/o/r/pull/894', ...over });
 const chk = (name: string, bucket: PrCheck['bucket']): PrCheck => ({ name, workflow: 'CI', state: bucket.toUpperCase(), bucket, link: '', startedAt: null, completedAt: null });
@@ -82,5 +82,35 @@ describe('transcript lines', () => {
   it('an agent note is the muted "Told the agent: n files reverted" line', () => {
     const note = 'Note from IDX: ... src/a.ts: whole file put back to before turn 2. src/b.ts: change 2 of 3 put back (lines 4-9).';
     expect(agentNoteOf({ parts: [{ type: 'agent_note', text: note }] } as never)).toEqual({ label: 'Told the agent: 2 files reverted', note });
+  });
+});
+
+describe('chat title, approval heading, command tokens', () => {
+  const ask = (text: string) => [{ role: 'user', parts: [{ type: 'text', text }] }];
+  it('a stored title that is not the ask gives way to the first request', () => {
+    expect(shownChatTitle('Crop the hero', ask('Resize the hero for a small phone and tell me before you write files.'), 'New chat'))
+      .toBe('Resize the hero for a small phone and tell me before you write files.');
+    expect(shownChatTitle('Fix the failing build', ask('Add an is_sorted helper with tests.'), 'New chat')).toBe('Add an is_sorted helper with tests.');
+  });
+  it('a stored title that starts the ask stays, and an empty thread keeps the stored title', () => {
+    expect(shownChatTitle('Add an is_sorted helper', ask('Add an is_sorted helper with tests.'), 'New chat')).toBe('Add an is_sorted helper');
+    expect(shownChatTitle('Sort helper', [], 'New chat')).toBe('Sort helper');
+    expect(shownChatTitle('', [], 'New chat')).toBe('New chat');
+  });
+  it('the approval heading is the risk sentence, with a final period, and does not repeat the request title', () => {
+    expect(asSentence('You asked to review fixes before they are pushed')).toBe('You asked to review fixes before they are pushed.');
+    expect(asSentence('Already done.')).toBe('Already done.');
+    expect(approvalHeading('Reset the branch', 'This throws away commits that are not on the remote')).toEqual({
+      heading: 'This throws away commits that are not on the remote.',
+      reasonIsHeading: true,
+    });
+    expect(approvalHeading('Run the resize', null)).toEqual({ heading: 'Run the resize', reasonIsHeading: false });
+  });
+  it('a branch hyphen is not a line-break hyphen', () => {
+    const shown = keepCommandTokens('git push -u origin feat/sort-helper');
+    expect(shown).toContain('feat/sort\u2011helper');
+    expect(shown).toContain(' -u ');
+    expect(shown.replaceAll('\u2011', '-')).toBe('git push -u origin feat/sort-helper');
+    expect(keepCommandTokens('pnpm -r test')).toBe('pnpm -r test');
   });
 });
