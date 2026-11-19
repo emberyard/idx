@@ -4,8 +4,9 @@ import type { Permission, PermissionDecision } from '@idx/protocol/schemas';
 import { useConn } from '../app';
 import { questionsOf, requestDetail } from '../steps';
 import { RichText } from './Message';
-import { CommandWell, RiskPill, RiskReason, ToolActions, riskFor } from './Approve';
+import { CommandWell, RiskPill, RiskReason, ToolActions, answerUnsent, clearAnswerUnsent, markAnswerUnsent, riskFor, useAllowVersion } from './Approve';
 import { Button, Card, CardHead, CardScroll, Input, RiskChip, RowButton } from '../kit';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 
 export { RiskPill };
@@ -26,6 +27,9 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
   const conn = useConn();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const version = useAllowVersion();
+  void version;
+  const missed = answerUnsent(p.id);
   const qs = p.isQuestion ? questionsOf(p.input) : [];
   const [picks, setPicks] = useState<string[][]>(() => qs.map(() => []));
   const [other, setOther] = useState<string[]>(() => qs.map(() => ''));
@@ -35,8 +39,10 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
     setError(null);
     try {
       await conn.call('session.answerPermission', { id: sessionId, permissionId: p.id, decision: a.decision, ...(a.answers ? { answers: a.answers } : {}), ...(a.message ? { message: a.message } : {}) });
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      clearAnswerUnsent(p.id);
+    } catch {
+      markAnswerUnsent(p.id, a.decision);
+      setError(PHONE_WEB.copy.approval.unsent);
     } finally {
       // IDX-942: never left disabled. An answered card goes away with its permission event; if that event is lost, the buttons work again.
       setBusy(false);
@@ -90,7 +96,7 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
             </fieldset>
           ))}
         </CardScroll>
-        {error ? <p className="error-text" role="alert">{error}</p> : null}
+        {missed ? <div role="alert" data-testid="answer-unsent"><p className="error-text">{PHONE_WEB.copy.approval.unsent}</p><Button variant="primary" data-testid="answer-retry" disabled={busy} onClick={() => void answer({ decision: missed })}>{PHONE_WEB.copy.approval.unsentRetry}</Button></div> : error ? <p className="error-text" role="alert">{error}</p> : null}
         <div className="actions">
           <Button disabled={busy} onClick={() => void answer({ decision: 'deny' })}>{PHONE_WORDS.buttons.deny}</Button>
           <Button variant="primary" disabled={!complete || busy} onClick={submit}>{PHONE_WORDS.buttons.sendAnswer}</Button>
@@ -107,7 +113,7 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
           <CardHead><h3>{title}</h3><RiskChip risk="quiet">{PHONE_WORDS.risk.plan}</RiskChip></CardHead>
           {plan ? <div className="plan"><RichText text={plan} /></div> : null}
         </CardScroll>
-        {error ? <p className="error-text" role="alert">{error}</p> : null}
+        {missed ? <div role="alert" data-testid="answer-unsent"><p className="error-text">{PHONE_WEB.copy.approval.unsent}</p><Button variant="primary" data-testid="answer-retry" disabled={busy} onClick={() => void answer({ decision: missed })}>{PHONE_WEB.copy.approval.unsentRetry}</Button></div> : error ? <p className="error-text" role="alert">{error}</p> : null}
         <div className="actions">
           <Button disabled={busy} onClick={() => void answer({ decision: 'deny', message: PERMISSION_ANSWER.keepPlanning })}>{PHONE_WORDS.buttons.keepPlanning}</Button>
           <Button variant="primary" disabled={busy} onClick={() => void answer({ decision: 'allow' })}>{PHONE_WORDS.buttons.approvePlan}</Button>

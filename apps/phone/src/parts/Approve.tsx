@@ -46,6 +46,20 @@ function bumpAllows(): void {
   allowVersion += 1;
   for (const listener of allowListeners) listener();
 }
+
+/** Allow or Deny that did not reach the Mac. The request stays on the card. */
+const unsent = new Map<string, PermissionDecision>();
+export function markAnswerUnsent(requestId: string, decision: PermissionDecision = 'allow'): void {
+  unsent.set(requestId, decision);
+  bumpAllows();
+}
+export function clearAnswerUnsent(requestId: string): void {
+  if (!unsent.delete(requestId)) return;
+  bumpAllows();
+}
+export function answerUnsent(requestId: string): PermissionDecision | undefined {
+  return unsent.get(requestId);
+}
 const pendingAllows = createPendingAllows((item) => {
   bumpAllows();
   allowSender(item);
@@ -58,6 +72,7 @@ export function setAllowSender(send: (item: AllowSend) => void): void {
 export function resetPendingAllows(): void {
   pendingAllows.dropAll();
   allowTitles.clear();
+  unsent.clear();
   bumpAllows();
 }
 
@@ -75,7 +90,7 @@ export function pressPendingAllowAll(items: readonly (AllowSend & { title?: stri
   return id;
 }
 
-function useAllowVersion(): number {
+export function useAllowVersion(): number {
   return useSyncExternalStore((cb) => { allowListeners.add(cb); return () => { allowListeners.delete(cb); }; }, () => allowVersion);
 }
 
@@ -159,7 +174,9 @@ export function PendingAllowHost() {
   const state = usePhone((s) => s.conn);
   const prev = useRef(state);
   useEffect(() => {
-    setAllowSender((item) => { void conn.call('session.answerPermission', { id: item.sessionId, permissionId: item.requestId, decision: 'allow' }); });
+    setAllowSender((item) => {
+      void conn.call('session.answerPermission', { id: item.sessionId, permissionId: item.requestId, decision: 'allow' }).then(() => clearAnswerUnsent(item.requestId), () => markAnswerUnsent(item.requestId, 'allow'));
+    });
   }, [conn]);
   useEffect(() => {
     if (prev.current === 'online' && state !== 'online') { pendingAllows.dropAll(); bumpAllows(); }
@@ -229,8 +246,11 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview }: { p: P
   void version;
   const hosted = useAllowHosted();
   const armed = pendingAllows.list().some((item) => item.requestId === p.id);
+  const missed = answerUnsent(p.id);
   useEffect(() => {
-    setAllowSender((item) => { void conn.call('session.answerPermission', { id: item.sessionId, permissionId: item.requestId, decision: 'allow' }); });
+    setAllowSender((item) => {
+      void conn.call('session.answerPermission', { id: item.sessionId, permissionId: item.requestId, decision: 'allow' }).then(() => clearAnswerUnsent(item.requestId), () => markAnswerUnsent(item.requestId, 'allow'));
+    });
   }, [conn]);
   const risk = riskFor(p);
   const high = risk === 'high';
@@ -242,8 +262,10 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview }: { p: P
     setError(null);
     try {
       await conn.call('session.answerPermission', { id: sessionId, permissionId: p.id, decision, ...(message ? { message } : {}) });
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      clearAnswerUnsent(p.id);
+    } catch {
+      markAnswerUnsent(p.id, decision);
+      setError(W.unsent);
     } finally {
       // IDX-942: never left disabled. An answered card goes away with its permission event; if that event is lost, the buttons work again.
       setBusy(false);
@@ -271,7 +293,12 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview }: { p: P
 
   return (
     <>
-      {error ? <p className="error-text" role="alert">{error}</p> : null}
+      {missed ? (
+        <div role="alert" data-testid="answer-unsent">
+          <p className="error-text">{W.unsent}</p>
+          <Button variant="primary" data-testid="answer-retry" disabled={busy || !online} onClick={() => void answer(missed)}>{W.unsentRetry}</Button>
+        </div>
+      ) : error ? <p className="error-text" role="alert">{error}</p> : null}
       {armed ? (hosted ? null : <PendingAllowToasts only={p.id} />) : (
         <div className={`actions${variant === 'inbox' ? ' actions-row' : ''}`}>
           <Button data-testid={APPROVAL_TEST_IDS.deny} disabled={busy || !online}

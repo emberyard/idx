@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, PanResponder, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { APPROVAL_TEST_IDS, denyNoteMessage, inboxV2Of, lowRiskBatch, phoneShip, requestDetail, riskKind, swipeApprovable, swipeDecision, type Connection, type NeedsYouRow } from '@idx/phone-core';
+import { APPROVAL_TEST_IDS, attentionLoad, denyNoteMessage, failingCheckIds, inboxV2Of, lowRiskBatch, phoneShip, requestDetail, riskKind, swipeApprovable, swipeDecision, type Connection, type NeedsYouRow } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { ALLOW_ALL_SAFE } from '@idx/protocol/config-allow-all-safe';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
@@ -10,7 +10,8 @@ import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import type { Permission } from '@idx/protocol/schemas';
 import { Sheet } from '../chat/Sheet';
 import { PrChip } from '../chat/ShipCard';
-import { usePr } from '../ship';
+import { usePr, usePrs } from '../ship';
+import { phoneOutbox } from './ChatV2';
 import { Approval, CommandWell } from '../chat/Approval';
 import { unpairMac } from '../cache';
 import { allowSentHaptic, denyHaptic } from '../haptic';
@@ -157,10 +158,17 @@ export function InboxV2({ conn }: { conn?: Connection }) {
   const online = state === 'online';
   const query = useApp((x) => x.inboxQuery);
   const chrome = useApp((x) => x.nativeChrome);
+  const prs = usePrs((x) => x.byChat);
+  const facts = useMemo(() => ({
+    failingChecks: failingCheckIds(prs),
+    failedSends: new Set(Object.keys(phoneOutbox.all())),
+    macOffline: state === 'offline',
+  }), [prs, state]);
+  const load = useMemo(() => attentionLoad({ sessions, attention, projects, snoozes }, facts), [sessions, attention, projects, snoozes, facts]);
   const inbox = useMemo(() => {
-    const base = inboxV2Of({ sessions, attention, projects, snoozes }, Date.now());
+    const base = inboxV2Of({ sessions, attention, projects, snoozes }, Date.now(), undefined, facts);
     return { ...base, needsYou: narrowInbox(base.needsYou, query), running: narrowInbox(base.running, query), done: narrowInbox(base.done, query), putAway: narrowInbox(base.putAway, query) };
-  }, [sessions, attention, projects, snoozes, query]);
+  }, [sessions, attention, projects, snoozes, query, facts]);
   const [more, setMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [confirm, setConfirm] = useState<{ id: string; permissionId: string; command: string; title: string } | null>(null);
@@ -223,10 +231,10 @@ export function InboxV2({ conn }: { conn?: Connection }) {
       <>
         {note ? <T style={[TYPE.subhead, st.note, { color: c['danger-text'] }]} accessibilityRole="alert" testID="inbox-note">{note}</T> : null}
         <View style={st.sectionHead}>
-          <SectionTitle plain title={inbox.needsYou.length > 0 ? I.needYou(inbox.needsYou.length) : A.needsYou} />
+          <SectionTitle plain title={load.count > 0 ? I.needYou(load.count) : A.needsYou} />
           {lowBatch.length > 0 ? <Button variant="quiet" label={ALLOW_ALL_SAFE.copy.button(lowBatch.length)} onPress={() => { pendingAllows.pressAllowAll(lowBatch); }} testID={APPROVAL_TEST_IDS.allowAll} /> : null}
         </View>
-        {inbox.needsYou.length === 0
+        {load.count === 0
           ? <T style={[TYPE.subhead, st.note, { color: c['muted-foreground'] }]} testID="needs-you-empty">{online || homeAt === null ? I.nothingNeeds : I.nothingNeededAt(clock(homeAt))}</T>
           : (
             <View style={st.cards}>

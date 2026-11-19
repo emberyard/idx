@@ -1,12 +1,14 @@
 import { useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { has, inboxOf, usageGlanceMeter, type Connection } from '@idx/phone-core';
+import { attentionLoad, failingCheckIds, has, inboxOf, usageGlanceMeter, type Connection } from '@idx/phone-core';
 import { PHONE_COMPAT, featureSince } from '@idx/protocol/config-compat';
 import { GLOSSARY, PHONE_REMOTE, SNOOZE } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import { unpairMac } from '../cache';
 import { loadHome } from '../net';
+import { phoneOutbox } from './ChatV2';
+import { usePrs } from '../ship';
 import { go, useApp } from '../store';
 import { HAIRLINE, SPACE, TYPE, useTheme } from '../theme';
 import { Group, LargeHeader, Screen, SectionTitle, UsageGlance, ago, s, statusWord, useCompactHeader } from '../ui';
@@ -36,7 +38,14 @@ export function InboxScreen({ conn }: { conn?: Connection }) {
   const usage = useApp((x) => x.usage);
   const usageOn = usage?.enabled === true;
   const glance = useMemo(() => usageGlanceMeter(usage), [usage]);
-  const inbox = useMemo(() => inboxOf({ sessions, attention, projects, snoozes }), [sessions, attention, projects, snoozes]);
+  const prs = usePrs((x) => x.byChat);
+  const facts = useMemo(() => ({
+    failingChecks: failingCheckIds(prs),
+    failedSends: new Set(Object.keys(phoneOutbox.all())),
+    macOffline: state === 'offline',
+  }), [prs, state]);
+  const load = useMemo(() => attentionLoad({ sessions, attention, projects, snoozes }, facts), [sessions, attention, projects, snoozes, facts]);
+  const inbox = useMemo(() => inboxOf({ sessions, attention, projects, snoozes }, 50, facts), [sessions, attention, projects, snoozes, facts]);
   const [showAway, setShowAway] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const unpaired = state === 'unpaired';
@@ -69,8 +78,8 @@ export function InboxScreen({ conn }: { conn?: Connection }) {
   } else {
     body = (
       <>
-        <SectionTitle plain title={inbox.needsYou.length > 0 ? PHONE_NATIVE.inbox.needYou(inbox.needsYou.length) : A.needsYou} />
-        {inbox.needsYou.length === 0
+        <SectionTitle plain title={load.count > 0 ? PHONE_NATIVE.inbox.needYou(load.count) : A.needsYou} />
+        {load.count === 0
           ? <T style={[TYPE.subhead, st.calm, { color: c['muted-foreground'] }]} testID="needs-you-empty">{A.nothingNeedsYou}</T>
           : (
             <Group tone="needs">

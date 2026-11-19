@@ -1857,7 +1857,8 @@ export const PHONE_REMOTE = {
     usage: {
       title: 'Usage',
       open: 'Usage',
-      fromMac: 'From your Mac, as each CLI last reported it',
+      fromMac: 'From your Mac, as each account last reported it',
+      noneReported: 'No usage reported yet. Open IDX on your Mac to refresh.',
       asOf: (ago: string): string => `Updated ${ago} ago`,
       subscriptions: 'Subscriptions',
       billed: 'Billed per token',

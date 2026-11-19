@@ -105,6 +105,9 @@ export const PHONE_WEB = {
       holding: PHONE_NATIVE.approval.holding,
       holdHint: PHONE_NATIVE.approval.holdHint,
       highLine: 'This can delete work. Read the whole command first.',
+      /** Allow or Deny did not reach the Mac. The card stays. */
+      unsent: "Didn't reach your Mac",
+      unsentRetry: 'Try again',
       why: 'Why',
     },
     composer: {

@@ -165,7 +165,7 @@ describe('Usage', () => {
     seed({ profiles: [profile('a'), profile('g', { provider: 'gemini', kind: 'gemini-google' })] });
     const ok = withConn((m) => (m === 'account.usage' ? [{ accountId: 'a', windows: [win('five_hour', 42, Date.now() + 3_600_000)], updatedAt: Date.now() }] : []), <UsageScreen />);
     await screen.findAllByTestId('usage-meter');
-    expect(screen.queryByTestId('usage-unknown')).toBeNull();
+    expect(screen.getByTestId('usage-unknown').textContent).toContain('Unknown');
     expect(document.body.textContent).toContain('42% used');
     ok.unmount();
     useV2.setState({ usage: null, usageAt: null });

@@ -46,17 +46,20 @@ export function UsageScreen() {
   const rows = useMemo(() => usageRows(profiles, usage ?? [], Date.now()), [profiles, usage]);
   const plan = rows.filter((r) => r.kind === 'meters');
   const billed = rows.filter((r) => r.kind === 'billed');
+  const unknown = rows.filter((r) => r.kind === 'unknown');
   const fullest = plan.flatMap((r) => r.meters).reduce<(typeof plan)[number]['meters'][number] | null>((best, m) => (!best || m.percent > best.percent ? m : best), null);
   const fresh = usageAt !== null && Date.now() - usageAt < 10_000;
+  const reported = plan.length > 0;
   const others = (row: UsageRow) => profiles.filter((p) => p.id !== row.profile.id && p.provider === row.profile.provider && !p.metered);
   return (
     <main className="screen screen-edge" data-testid="usage-screen">
       {/* IDX-1180: the standard pushed header, with Back (this screen was a dead end: no way back but the browser). */}
       <Header back title={U.title} subtitle={fullest ? `${usageUsedLine(fullest.percent)} · ${fullest.label}` : undefined} />
-      <p className="lede lede-top" data-testid="usage-asof">{usageAt ? `${U.fromMac} · ${fresh ? `Updated ${DEV_MARKER.justNow}` : U.asOf(ago(usageAt))}` : U.fromMac}</p>
+      <p className="lede lede-top" data-testid="usage-asof">{reported && usageAt ? `${U.fromMac} · ${fresh ? `Updated ${DEV_MARKER.justNow}` : U.asOf(ago(usageAt))}` : U.fromMac}</p>
       {online ? null : <MacCard />}
       {/* IDX-922: "No accounts" only when the Mac said so; before it answers, a skeleton or "not known yet". */}
-      {loadedAt === null ? (online ? <Skeleton rows={2} lists /> : null) : rows.length === 0 && online ? <EmptyState variant="page">{U.empty}</EmptyState> : null}
+      {loadedAt === null ? (online ? <Skeleton rows={2} lists /> : null) : rows.length === 0 && online ? <EmptyState variant="page" data-testid="usage-empty">{U.empty}</EmptyState> : null}
+      {loadedAt !== null && online && rows.length > 0 && !reported && billed.length === 0 ? <EmptyState variant="page" data-testid="usage-empty">{U.noneReported}</EmptyState> : null}
       {plan.length > 0 ? (
         <Section title={U.subscriptions}>
           <ul className="list">
@@ -64,6 +67,12 @@ export function UsageScreen() {
               <RowItem variant="setting" key={r.profile.id} data-testid="usage-account">
                 <RowTitle>{r.profile.label}</RowTitle>
                 <Meters row={r} onSwitch={others(r).length > 0 ? () => setSwitching(r) : undefined} />
+              </RowItem>
+            ))}
+            {unknown.map((r) => (
+              <RowItem variant="setting" key={r.profile.id} data-testid="usage-unknown">
+                <RowTitle>{r.profile.label}</RowTitle>
+                <Notice as="small">{U.unknown}. {U.unknownNote}</Notice>
               </RowItem>
             ))}
           </ul>

@@ -98,12 +98,10 @@ describe('Working rows and unread flags', () => {
     setHome({ projects: [project], sessions: [session('u', { status: 'idle' })], attention: [{ sessionId: 'u', projectId: 'p1', kind: 'done', since: now - 120_000 } as Attention], profiles: [] }, now);
     usePhone.setState({ conn: 'online', loadedAt: now, fromCache: false });
     withConn(<Home />);
-    const row = screen.getByTestId('done-row');
-    expect(row.querySelector('.row-dot')).toBeNull();
-    const flag = row.querySelector('.row-flag')!;
-    expect(flag).not.toBeNull();
-    expect(row.firstElementChild?.classList.contains('row-main')).toBe(true);
-    expect(flag.compareDocumentPosition(row.querySelector('.row-main')!) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    const card = screen.getByTestId('needs-card');
+    expect(card.textContent).toContain('New reply');
+    expect(screen.queryByTestId('done-row')).toBeNull();
+    expect(screen.queryByTestId('nothing-needs-you')).toBeNull();
   });
 });
 

@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import '@idx/tokens/tokens.css';
 import '../src/styles.css';
 import { App } from '../src/app';
+import { markAnswerUnsent } from '../src/parts/Approve';
 import { setChat, setHome, usePhone } from '../src/store';
 import { putPr } from '../src/ship';
 
@@ -104,7 +105,7 @@ if (S === 'serious') {
 }
 
 async function call(m: string, p: Record<string, unknown>): Promise<unknown> {
-  if (S === 'resultfail' && m === 'session.result') throw new Error('connection reset');
+  if (S === 'resultfail' && (m === 'session.answerPermission' || m === 'session.result')) throw new Error('connection reset');
   if (SHIP && m === 'session.result') return shipResult;
   if (SHIP && m === 'session.results') return SHIP === 'done' ? [shipResult] : [];
   if (SHIP && m === 'session.diff') return diffFiles;
@@ -121,9 +122,11 @@ async function call(m: string, p: Record<string, unknown>): Promise<unknown> {
     case 'session.results': return [];
     case 'labs.get': return { features: [] };
     case 'host.version': return { version: '0.1.78', protocol: 1 };
-    case 'session.messages': return { messages: messages(), pendingPermissions: S === 'approval' || S === 'serious' || SHIP === 'held' ? [perm] : [] };
+    case 'session.messages': return { messages: messages(), pendingPermissions: S === 'approval' || S === 'serious' || S === 'resultfail' || SHIP === 'held' ? [perm] : [] };
     case 'session.result': return null;
-    case 'account.usage': return [];
+    case 'account.usage': return S === 'usage'
+      ? [{ accountId: 'a', windows: [{ id: 'five_hour', percent: 42, resetsAt: now + 3_600_000 }, { id: 'seven_day', percent: 61, resetsAt: now + 3 * 86_400_000 }], updatedAt: now }]
+      : [];
     case 'phone.alerts.get': return { enabled: false, kinds: {}, subscribed: false };
     default: return {};
   }
@@ -158,7 +161,8 @@ try {
     attention: attention as never,
     profiles: [{ id: 'a', label: 'Personal', provider: 'claude', kind: 'claude-subscription' }] as never,
   }, now);
-  if (route.startsWith('/c/')) setChat('s2', messages() as never, (S === 'approval' || S === 'serious' || SHIP === 'held' ? [perm] : []) as never);
+  if (route.startsWith('/c/')) setChat('s2', messages() as never, (S === 'approval' || S === 'serious' || S === 'resultfail' || SHIP === 'held' ? [perm] : []) as never);
+  if (S === 'resultfail') markAnswerUnsent('perm1', 'allow');
   if (SHIP && prOf(SHIP)) putPr('s2', { pr: prOf(SHIP) as never, checks: checksOf(SHIP) as never, loaded: true });
   createRoot(document.getElementById('root')!).render(<StrictMode><App conn={conn as never} /></StrictMode>);
 } catch (e) {

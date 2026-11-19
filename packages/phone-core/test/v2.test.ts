@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import type { Attention, Permission, Session } from '@idx/protocol/schemas';
-import { activityOf, firstPending, inboxV2Of, nextWaiting, riskKind, swipeApprovable, swipeDecision } from '../src/index.ts';
+import { activityOf, attentionLoad, firstPending, inboxV2Of, nextWaiting, riskKind, swipeApprovable, swipeDecision } from '../src/index.ts';
 
 const session = (id: string, over: Partial<Session> = {}): Session =>
   ({ id, projectId: 'p', kind: 'claude', title: id, status: 'idle', archived: false, lastEventAt: 1, ...over } as unknown as Session);
@@ -62,6 +62,21 @@ describe('Inbox v2 sections', () => {
     const v = inboxV2Of({ sessions, attention: [], projects: [], snoozes: [] }, 200, 5);
     expect(v.done).toHaveLength(5);
     expect(v.doneMore).toBe(7);
+  });
+  it('failing checks, an unread reply, a failed send and an offline Mac all count, and the empty line is only for a true zero', () => {
+    const sessions = { d: session('d', { lastEventAt: now - 3 }) };
+    const quiet = attentionLoad({ sessions, attention: [attn('d', 'done', 2)], projects: [], snoozes: [] }, { failingChecks: new Set(['d']) });
+    expect(quiet.rows.map((r) => r.why)).toEqual(['checks']);
+    expect(quiet.count).toBe(1);
+    const send = attentionLoad({ sessions, attention: [], projects: [], snoozes: [] }, { failedSends: new Set(['d']) });
+    expect(send.rows[0]?.why).toBe('send');
+    const offline = attentionLoad({ sessions: {}, attention: [], projects: [], snoozes: [] }, { macOffline: true });
+    expect(offline.rows).toEqual([]);
+    expect(offline.count).toBe(1);
+    expect(attentionLoad({ sessions: {}, attention: [], projects: [], snoozes: [] }).count).toBe(0);
+    const v = inboxV2Of({ sessions, attention: [attn('d', 'done', 2)], projects: [], snoozes: [] }, now, undefined, { failingChecks: new Set(['d']) });
+    expect(v.needsYou.map((r) => r.session.id)).toEqual(['d']);
+    expect(v.done).toEqual([]);
   });
   it('a snoozed working chat is not Running', () => {
     const v = inboxV2Of({ sessions: { z: session('z', { status: 'working', lastEventAt: 5 }) }, attention: [], projects: [], snoozes: [{ sessionId: 'z', projectId: 'p', wakeAt: null, since: 1 } as never] }, 10);

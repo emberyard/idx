@@ -69,12 +69,13 @@ describe('the Inbox (IDX-737: Needs you is the only loud thing, one put-away fol
   const inbox = inboxOf({ sessions, attention, snoozes, projects: [project('p')] });
 
   it('puts every chat that needs you first, oldest wait on top, and nowhere else', () => {
-    expect(inbox.needsYou.map((r) => r.session.id)).toEqual(['d', 'e', 'b']);
-    expect(inbox.recent.map((r) => r.session.id)).toEqual(['c']);
+    expect(inbox.needsYou.map((r) => r.session.id)).toEqual(['d', 'e', 'b', 'c']);
+    expect(inbox.needsYou.find((r) => r.session.id === 'c')?.why).toBe('reply');
+    expect(inbox.recent.map((r) => r.session.id)).toEqual([]);
     expect(inbox.putAway.map((r) => r.session.id)).toEqual(['a']);
   });
-  it('marks an unread reply without moving it, and leaves out archived chats and shells', () => {
-    expect(inbox.recent.find((r) => r.session.id === 'c')?.unread).toBe(true);
+  it('an unread reply is Needs you, and archived chats and shells stay out', () => {
+    expect(inbox.needsYou.find((r) => r.session.id === 'c')?.why).toBe('reply');
     const all = [...inbox.needsYou, ...inbox.recent, ...inbox.putAway].map((r) => r.session.id);
     expect(all).not.toContain('old');
     expect(all).not.toContain('sh');

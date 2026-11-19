@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { attentionLoad, needsYou as coreNeedsYou, type NeedsYouFacts, type NeedsYouRow } from '@idx/phone-core';
 import { URGENT_ATTENTION_KINDS, type BypassFacts } from '@idx/protocol/config';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { Attention, ChatResult, Message, Permission, Profile, Project, Session, SessionEvent, Snooze } from '@idx/protocol/schemas';
@@ -172,20 +173,11 @@ export function upsertSession(x: Session): void {
 
 const urgent = new Set<string>(URGENT_ATTENTION_KINDS);
 
-export interface NeedsYouRow { session: Session; project: Project | undefined; item: Attention }
+export type { NeedsYouRow, NeedsYouFacts };
 
-/** What waits on the person: one row per live chat with an urgent attention item (approve, answer, error), oldest first. */
-export function needsYou(s: Pick<PhoneState, 'attention' | 'sessions' | 'projects'>): NeedsYouRow[] {
-  const seen = new Set<string>();
-  const rows: NeedsYouRow[] = [];
-  for (const item of [...s.attention].sort((a, b) => a.since - b.since)) {
-    if (!urgent.has(item.kind) || seen.has(item.sessionId)) continue;
-    const session = s.sessions[item.sessionId];
-    if (!session || session.archived) continue;
-    seen.add(item.sessionId);
-    rows.push({ session, project: s.projects.find((p) => p.id === item.projectId), item });
-  }
-  return rows;
+/** The shared Needs you list (`attentionLoad` in phone-core). One function for the rows, the headline, and the badge. */
+export function needsYou(s: Pick<PhoneState, 'attention' | 'sessions' | 'projects'> & Partial<Pick<PhoneState, 'snoozes'>>, facts?: NeedsYouFacts): NeedsYouRow[] {
+  return coreNeedsYou(s, facts);
 }
 
 /** A project's live chats, newest activity first. */
@@ -209,8 +201,8 @@ export function unreadIds(s: Pick<PhoneState, 'attention' | 'sessions'> & Partia
 }
 
 /** The Home Screen badge: chats that need you plus unread replies (one per chat). */
-export function badgeCount(s: Pick<PhoneState, 'attention' | 'sessions' | 'projects'> & Partial<Pick<PhoneState, 'snoozes'>>): number {
-  return needsYou(s).length + unreadIds(s).size;
+export function badgeCount(s: Pick<PhoneState, 'attention' | 'sessions' | 'projects'> & Partial<Pick<PhoneState, 'snoozes'>>, facts?: NeedsYouFacts): number {
+  return attentionLoad(s, facts).count;
 }
 
 /**

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { APPROVAL_TEST_IDS, inboxV2Of, lowRiskBatch, phoneShip, riskKind, searchLocal, swipeApprovable } from '@idx/phone-core';
+import { APPROVAL_TEST_IDS, attentionLoad, failingCheckIds, inboxV2Of, lowRiskBatch, phoneShip, riskKind, searchLocal, swipeApprovable } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
@@ -14,7 +14,8 @@ import { pressPendingAllowAll, riskFor, ToolActions } from '../parts/Approve';
 import { NeedsCard, byUrgency } from '../parts/NeedsCard';
 import { Icon } from '../parts/icons';
 import { PrChip } from '../parts/PrChip';
-import { usePr } from '../ship';
+import { readOutbox } from '../outbox';
+import { usePr, usePrs } from '../ship';
 import { useV2 } from '../v2';
 import { CliMark, Section, SnoozedList, ago, shortModel, statusWord, when } from '../parts/ui';
 import { Button, ButtonLink, EmptyAction, EmptyBlock, EmptyState, IconButton, Loader, RowFlag, RowLead, RowLink, RowMain, RowMeta, RowPr, RowSub, RowSummaryText, RowTitle, SearchField, Skeleton as SkeletonRows, Textarea } from '../kit';
@@ -142,7 +143,14 @@ export function Home() {
   useEffect(() => { if (online && waitingIds) void loadWaiting(conn, waitingIds.split(',')); }, [conn, online, waitingIds]);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t); }, []);
-  const inbox = useMemo(() => inboxV2Of({ attention, sessions, projects, snoozes }, now), [attention, sessions, projects, snoozes, now]);
+  const prs = usePrs((s) => s.byChat);
+  const facts = useMemo(() => ({
+    failingChecks: failingCheckIds(prs),
+    failedSends: new Set(Object.keys(readOutbox())),
+    macOffline: state === 'offline',
+  }), [prs, state]);
+  const load = useMemo(() => attentionLoad({ attention, sessions, projects, snoozes }, facts), [attention, sessions, projects, snoozes, facts]);
+  const inbox = useMemo(() => inboxV2Of({ attention, sessions, projects, snoozes }, now, undefined, facts), [attention, sessions, projects, snoozes, now, facts]);
   const results = useMemo(() => new Map(catchUp.map((r) => [r.sessionId, r])), [catchUp]);
   const [allRunning, setAllRunning] = useState(false);
   const [query, setQuery] = useState(() => new URLSearchParams(window.location.search).get('q') ?? '');
@@ -180,7 +188,7 @@ export function Home() {
       <header className="large-bar">
         <div className="large-titles">
           <h1>{W.title}</h1>
-          {state !== 'unpaired' && inbox.running.length > 0 ? <p className="glance" data-testid="inbox-glance">{W.glance(0, inbox.running.length)}</p> : null}
+          {state !== 'unpaired' && inbox.running.length > 0 ? <p className="glance" data-testid="inbox-glance">{W.glance(load.count, inbox.running.length)}</p> : null}
         </div>
         {state === 'unpaired' ? null : <a className="icon-btn icon-btn-tint" href={hrefOf({ name: 'settings' })} aria-label={W.settingsButton} data-testid="open-settings"><Icon name="gear" /></a>}
         {state !== 'unpaired' && v2On && !listsFailed && !(known && inbox.needsYou.length === 0 && inbox.running.length === 0 && Object.keys(sessions).length === 0) ? <a className="icon-btn icon-btn-tint" href={hrefOf({ name: 'new-chat', projectId: '' })} aria-label={W.newChat} data-testid="v2-new-chat"><Icon name="plus" /></a> : null}
@@ -199,7 +207,7 @@ export function Home() {
               <div className="cards" data-testid="needs-you">{needs.map((r, i) => <NeedsCard key={r.session.id} row={r} now={now} quiet={wide} current={wide && i === 0} />)}</div>
             </Section>
             )
-          ) : inbox.running.length > 0 ? null : known || fromCache || state === 'offline' ? (
+          ) : inbox.running.length > 0 ? null : load.count === 0 && (known || fromCache || state === 'offline') ? (
             <EmptyAction style={{ alignItems: 'center', textAlign: 'center', justifyContent: 'center', minHeight: '40vh', width: '100%' }}>
               <EmptyState lead data-testid="nothing-needs-you">{known ? A.nothingNeedsYou : W.nothingNeededAt(clock(fromCache ? loadedAt! : lastOnlineAt ?? loadedAt!))}</EmptyState>
             </EmptyAction>

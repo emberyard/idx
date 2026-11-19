@@ -1,6 +1,7 @@
 import { URGENT_ATTENTION_KINDS, type BypassFacts } from '@idx/protocol/config';
 import { phoneBadgeCount } from '@idx/protocol/phone-badge';
-import type { Attention, Message, Permission, Profile, Project, Session, SessionEvent, Snooze } from '@idx/protocol/schemas';
+import type { Attention, Message, Permission, PrCheck, PrInfo, Profile, Project, Session, SessionEvent, Snooze } from '@idx/protocol/schemas';
+import { phoneShip } from './ship.ts';
 
 /**
  * IDX-674: what a phone client holds, as pure data and pure updates (no React, no store library, no platform). The native
@@ -66,20 +67,76 @@ export function applySessionEvent(s: CoreState, sessionId: string, e: SessionEve
 
 const urgent = new Set<string>(URGENT_ATTENTION_KINDS);
 
-export interface NeedsYouRow { session: Session; project: Project | undefined; item: Attention }
+/** Why a chat is in Needs you. Approvals are not the only reason. */
+export type NeedsYouWhy = 'approval' | 'question' | 'error' | 'reply' | 'checks' | 'send';
 
-/** What waits on the person: one row per live chat with an urgent attention item (approve, answer, error), oldest first. */
-export function needsYou(s: Pick<CoreState, 'attention' | 'sessions' | 'projects'>): NeedsYouRow[] {
+/** Extra facts the attention list does not carry: failing pull-request checks, a send that did not leave the phone, and a Mac that is offline. */
+export interface NeedsYouFacts {
+  failingChecks?: ReadonlySet<string>;
+  failedSends?: ReadonlySet<string>;
+  macOffline?: boolean;
+}
+
+export interface NeedsYouRow { session: Session; project: Project | undefined; item: Attention; why?: NeedsYouWhy }
+
+const whyOf = (kind: Attention['kind']): NeedsYouWhy => (kind === 'question' ? 'question' : kind === 'error' ? 'error' : kind === 'done' ? 'reply' : 'approval');
+
+const liveSession = (s: Pick<CoreState, 'sessions'>, id: string): Session | undefined => {
+  const session = s.sessions[id];
+  if (!session || session.archived || session.kind === 'shell') return undefined;
+  return session;
+};
+
+/**
+ * What waits on the person, one row per live chat, oldest first.
+ * An approval, a question, or an error. Also an unread reply, failing checks, and a send that did not reach the Mac.
+ * A snoozed unread reply waits. Needs you still wins over a snooze when something more urgent is open.
+ */
+export function needsYou(s: Pick<CoreState, 'attention' | 'sessions' | 'projects'> & Partial<Pick<CoreState, 'snoozes'>>, facts?: NeedsYouFacts): NeedsYouRow[] {
   const seen = new Set<string>();
   const rows: NeedsYouRow[] = [];
+  const snoozed = new Set((s.snoozes ?? []).map((z) => z.sessionId));
+  const push = (session: Session, item: Attention, why: NeedsYouWhy): void => {
+    if (seen.has(session.id)) return;
+    seen.add(session.id);
+    rows.push({ session, project: s.projects.find((p) => p.id === (item.projectId || session.projectId)), item, why });
+  };
   for (const item of [...s.attention].sort((a, b) => a.since - b.since)) {
-    if (!urgent.has(item.kind) || seen.has(item.sessionId)) continue;
-    const session = s.sessions[item.sessionId];
-    if (!session || session.archived || session.kind === 'shell') continue;
-    seen.add(item.sessionId);
-    rows.push({ session, project: s.projects.find((p) => p.id === item.projectId), item });
+    if (seen.has(item.sessionId)) continue;
+    const session = liveSession(s, item.sessionId);
+    if (!session) continue;
+    if (urgent.has(item.kind)) push(session, item, whyOf(item.kind));
+    else if (item.kind === 'done' && !snoozed.has(item.sessionId)) push(session, item, facts?.failingChecks?.has(session.id) ? 'checks' : 'reply');
   }
+  const extra = (ids: ReadonlySet<string> | undefined, why: NeedsYouWhy, summary: string): void => {
+    if (!ids) return;
+    for (const id of ids) {
+      const session = liveSession(s, id);
+      if (!session || seen.has(id)) continue;
+      push(session, { sessionId: id, projectId: session.projectId, kind: 'done', since: session.lastEventAt, summary }, why);
+    }
+  };
+  extra(facts?.failingChecks, 'checks', 'Checks failing');
+  extra(facts?.failedSends, 'send', 'Message not sent');
   return rows;
+}
+
+/**
+ * The one number for the Inbox headline, the Needs you section, and the tab badge.
+ * Offline Mac counts even when no chat is waiting, so the headline cannot say nothing needs you while the Mac is gone.
+ */
+export function attentionLoad(s: Pick<CoreState, 'attention' | 'sessions' | 'projects'> & Partial<Pick<CoreState, 'snoozes'>>, facts?: NeedsYouFacts): { rows: NeedsYouRow[]; count: number } {
+  const rows = needsYou(s, facts);
+  return { rows, count: rows.length + (facts?.macOffline ? 1 : 0) };
+}
+
+/** Session ids whose open pull request has failing checks. */
+export function failingCheckIds(prs: Readonly<Record<string, { pr: PrInfo | null; checks: readonly PrCheck[] }>>): Set<string> {
+  const ids = new Set<string>();
+  for (const [id, row] of Object.entries(prs)) {
+    if (row.pr && phoneShip(row.pr, row.checks).kind === 'failing') ids.add(id);
+  }
+  return ids;
 }
 
 /** Chats with a finished reply nobody read yet (the host's `done` item, the Mac's New reply mark); a snoozed chat's reply waits. */
@@ -118,8 +175,8 @@ export interface Inbox {
  * IDX-674 / IDX-737: the native Inbox. Needs you first and only there; a chat that needs you is never also listed as recent and
  * never folded away (Needs you overrides a snooze, as on the Mac). Everything else is quiet.
  */
-export function inboxOf(s: Pick<CoreState, 'attention' | 'sessions' | 'projects' | 'snoozes'>, max = 50): Inbox {
-  const rows = needsYou(s);
+export function inboxOf(s: Pick<CoreState, 'attention' | 'sessions' | 'projects' | 'snoozes'>, max = 50, facts?: NeedsYouFacts): Inbox {
+  const rows = needsYou(s, facts);
   const waiting = new Set(rows.map((r) => r.session.id));
   const unread = unreadIds(s);
   const by = new Map(s.snoozes.map((z) => [z.sessionId, z]));

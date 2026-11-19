@@ -9,6 +9,9 @@ import { go, hrefOf, useConn } from '../app';
 import { usePhone } from '../store';
 import { questionsOf, requestDetail } from '../steps';
 import { RiskPill, ToolActions } from './Approve';
+import { PrChip } from './PrChip';
+import { usePr } from '../ship';
+import { phoneShip } from '@idx/phone-core';
 import { CliMark, when } from './ui';
 import { Button, Notice, RiskChip, RowMeta } from '../kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
@@ -26,6 +29,8 @@ const QUESTION_OPTIONS_SHOWN = 3;
  */
 export function NeedsCard({ row, now, quiet = false, current = false }: { row: NeedsYouRow; now: number; quiet?: boolean; current?: boolean }) {
   const conn = useConn();
+  const prState = usePr(null, row.why === 'checks' || row.why === 'reply' ? row.session.id : null, false);
+  const ship = prState.pr ? phoneShip(prState.pr, prState.checks) : null;
   const p = usePhone((s) => s.waiting[row.session.id]);
   const online = usePhone((s) => s.conn === 'online');
   const failed = row.item.kind === 'error';
@@ -62,12 +67,15 @@ export function NeedsCard({ row, now, quiet = false, current = false }: { row: N
             <CliMark session={row.session} />
             {project ? <span className="shrink">{project}</span> : null}
             <span>{when(row.item.since, now)}</span>
+            {row.why === 'reply' || (row.why === 'checks' && row.item.kind === 'done' && !row.item.summary) ? <span className="word word-new">{PHONE_WORDS.state.new_reply}</span> : null}
+            {row.why === 'send' ? <span className="word">{row.item.summary || 'Message not sent'}</span> : null}
           </RowMeta>
           {failed ? <RiskChip risk="high">{PHONE_WORDS.state.failed}</RiskChip>
             : kind === 'low' || kind === 'medium' || kind === 'high' ? <RiskPill risk={kind} />
               : kind === 'question' || kind === 'plan' ? <RiskChip risk="quiet">{PHONE_WORDS.risk[kind]}</RiskChip> : null}
         </div>
         {quiet ? lead : <a className="needs-link" href={hrefOf({ name: 'chat', id: row.session.id })} aria-label={identify ? chatName : `${ask}. ${chatName}`}>{lead}</a>}
+        {ship && ship.kind === 'failing' ? <p className="needs-ask"><PrChip ship={ship} plain /></p> : null}
         {summary ? <Notice className="needs-consequence" dir="auto">{summary}</Notice> : null}
         {!online && !failed ? <Notice>{N.allowOffline}</Notice> : null}
         {shown.length > 0 ? (

@@ -1,6 +1,6 @@
 import { PHONE_V2, type PhoneRiskWord } from '@idx/protocol/config-phone-v2';
 import type { Attention, Permission, Project, Session } from '@idx/protocol/schemas';
-import { inboxOf, needsYou, type CoreState, type Inbox, type NeedsYouRow } from './state.ts';
+import { inboxOf, needsYou, type CoreState, type Inbox, type NeedsYouFacts, type NeedsYouRow } from './state.ts';
 
 /** IDX-746: pure logic of the phone v2 shell (no React, no platform). */
 
@@ -49,8 +49,8 @@ export interface InboxV2 {
 }
 
 /** The three sections of the v2 Inbox. Same rows as `inboxOf`; they are only split by state. */
-export function inboxV2Of(s: Pick<CoreState, 'attention' | 'sessions' | 'projects' | 'snoozes'>, now: number, max: number = PHONE_V2.doneMax): InboxV2 {
-  const base = inboxOf(s, Number.MAX_SAFE_INTEGER);
+export function inboxV2Of(s: Pick<CoreState, 'attention' | 'sessions' | 'projects' | 'snoozes'>, now: number, max: number = PHONE_V2.doneMax, facts?: NeedsYouFacts): InboxV2 {
+  const base = inboxOf(s, Number.MAX_SAFE_INTEGER, facts);
   const running: InboxV2['running'] = [];
   const done: InboxV2['done'] = [];
   for (const r of base.recent) {
@@ -66,7 +66,7 @@ export function inboxV2Of(s: Pick<CoreState, 'attention' | 'sessions' | 'project
  */
 export function nextWaiting(s: Pick<CoreState, 'attention' | 'sessions' | 'projects' | 'snoozes'>, exceptSessionId: string): { row: NeedsYouRow; others: number } | null {
   const later = new Set(s.snoozes.map((z) => z.sessionId));
-  const rows = needsYou(s).filter((r) => r.session.id !== exceptSessionId && !later.has(r.session.id));
+  const rows = needsYou(s).filter((r) => r.session.id !== exceptSessionId && !later.has(r.session.id) && (r.why === 'approval' || r.why === 'question' || r.why === 'error' || r.why === undefined));
   const row = rows[0];
   return row ? { row, others: rows.length - 1 } : null;
 }

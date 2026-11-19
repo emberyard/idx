@@ -3,7 +3,10 @@ import { firstPending } from '@idx/phone-core';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import type { Connection } from './connection';
 import { listenForAlertTaps, registerServiceWorker, setBadge } from './alerts';
-import { badgeCount, catchUpSince, keepLists, onProject, onProjectRemoved, onSessionEvent, restoreLists, setChat, setHome, usePhone } from './store';
+import { attentionLoad, failingCheckIds } from '@idx/phone-core';
+import { readOutbox } from './outbox';
+import { usePrs } from './ship';
+import { catchUpSince, keepLists, onProject, onProjectRemoved, onSessionEvent, restoreLists, setChat, setHome, usePhone } from './store';
 import { putPr } from './ship';
 import { PendingAllowHost } from './parts/Approve';
 import { ScreenBoundary } from './parts/ScreenBoundary';
@@ -206,7 +209,13 @@ export function App({ conn }: { conn: Connection }) {
     };
   }, [conn]);
   // The Home Screen icon's number follows what needs you and the unread replies.
-  const badge = usePhone((s) => badgeCount(s));
+  const attention = usePhone((s) => s.attention);
+  const sessions = usePhone((s) => s.sessions);
+  const projects = usePhone((s) => s.projects);
+  const snoozes = usePhone((s) => s.snoozes);
+  const connState = usePhone((s) => s.conn);
+  const prs = usePrs((s) => s.byChat);
+  const badge = attentionLoad({ attention, sessions, projects, snoozes }, { failingChecks: failingCheckIds(prs), failedSends: new Set(Object.keys(readOutbox())), macOffline: connState === 'offline' }).count;
   useEffect(() => { setBadge(badge); }, [badge]);
 
   // Usage and Settings open on a current Mac: the finished phone-screens row is omitted, which means On.
