@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ALLOW_ALL_SAFE } from '@idx/protocol/config-allow-all-safe';
-import { allowPath, allowingRow, APPROVAL_TEST_IDS, createPendingAllows, denyNoteMessage, riskOf, type AllowSend, type ArmedAllow, type Risk } from '@idx/phone-core';
+import { allowingRow, APPROVAL_TEST_IDS, createPendingAllows, denyNoteMessage, riskOf, type AllowSend, type ArmedAllow, type Risk } from '@idx/phone-core';
+import { approvalForCommand } from '@idx/protocol/approvals';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
 import { PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/config';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
@@ -18,8 +19,27 @@ const W = PHONE_WEB.copy.approval;
 /** A command longer than this folds to a few lines, with Show the whole command (a sheet always shows all of it). */
 const FOLD_CHARS = 240;
 
-/** IDX-922: the risk the phone shows. A Bypass-held request is high: it is held because it can do lasting harm. */
-export const riskFor = (p: Permission): Risk => (p.held ? 'high' : riskOf(p));
+/** The same project the desktop card uses when it does not know the folder, so one command gets one risk on both. */
+const CARD_CTX = { cwd: '/work/project', home: '/Users/me' };
+
+function shellOf(p: Pick<Permission, 'tool' | 'input'>): string | null {
+  const command = (p.input as { command?: unknown } | null)?.command;
+  return p.tool === 'Bash' && typeof command === 'string' ? command : null;
+}
+
+/** The shared description for a shell command, or null when the judge does not know it. */
+export function shownApproval(p: Pick<Permission, 'tool' | 'input'>): { level: 'safe' | 'caution' | 'serious'; reason: string } | null {
+  const command = shellOf(p);
+  return command ? approvalForCommand(command, CARD_CTX) : null;
+}
+
+/** IDX-922 / IDX-1212: a known shell command uses `approvalForCommand`. A Bypass-held request stays high. */
+export const riskFor = (p: Permission): Risk => {
+  if (p.held) return 'high';
+  const derived = shownApproval(p);
+  if (derived) return derived.level === 'serious' ? 'high' : derived.level === 'safe' ? 'low' : 'medium';
+  return riskOf(p);
+};
 
 /** The risk in words on a tinted pill (never colour alone): Low (grey), Medium (amber) or High (red). */
 export function RiskPill({ risk }: { risk: Risk }) {
@@ -29,7 +49,8 @@ export function RiskPill({ risk }: { risk: Risk }) {
 
 /** Why the Mac thinks this is risky, in ink. The risk chip carries the colour (IDX-1185 PH-09). */
 export function RiskReason({ p, risk }: { p: Permission; risk: Risk }) {
-  const text = p.held ? BYPASS_HELD.copy.heldLine(p.held.reason) : p.risk?.reason;
+  const derived = shownApproval(p);
+  const text = p.held ? BYPASS_HELD.copy.heldLine(p.held.reason) : derived?.reason ?? p.risk?.reason;
   if (!text) return null;
   return <p className="risk-line" data-testid={p.held ? 'held' : 'risk-reason'} data-risk={risk}>{text}</p>;
 }
@@ -253,7 +274,7 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview }: { p: P
     setError(null);
     if (high) { if (variant === 'inbox') onReview?.(); else setSheet({ kind: 'high', decision: 'allow' }); return; }
     // Medium stays two presses (MEDIUM_APPROVAL.oneTap is false). Low arms the shared store.
-    if (allowPath(p) === 'undo' && decision === 'allow') {
+    if (risk === 'low' && decision === 'allow') {
       pressPendingAllow(p.id, sessionId, title);
       return;
     }

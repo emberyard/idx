@@ -177,11 +177,11 @@ describe('Inbox cards answer where you are (the iPhone app\'s card)', () => {
 
   it('medium risk: the command, Later · Deny · Allow; Allow asks once more with the whole command; Later snoozes until it replies', async () => {
     const c = conn();
-    reset({ conn: 'online', waiting: { a: perm({ risk: { level: 'caution', reason: 'Runs a script' } } as Partial<Permission>) } });
+    reset({ conn: 'online', waiting: { a: perm({ input: { command: 'git push origin feat/resize' }, risk: { level: 'caution', reason: 'Runs a script' } } as Partial<Permission>) } });
     withConn(<NeedsCard row={row()} now={Date.now()} />, c);
     expect(screen.getByTestId('risk-pill').textContent).toBe(PHONE_CHAT_V2.copy.labelMedium);
     await userEvent.click(screen.getByTestId('allow'));
-    expect(screen.getByTestId('allow-confirm-command').textContent).toBe('pnpm test');
+    expect(screen.getByTestId('allow-confirm-command').textContent).toBe('git push origin feat/resize');
     await userEvent.click(screen.getByTestId('allow-confirm-cancel'));
     const card = screen.getByTestId('needs-card');
     card.dispatchEvent(new PointerEvent('pointerdown', { clientX: 10, bubbles: true }));
@@ -192,10 +192,10 @@ describe('Inbox cards answer where you are (the iPhone app\'s card)', () => {
   });
 
   it('high risk: Review (never Allow) opens the chat, with the serious hint', async () => {
-    reset({ conn: 'online', waiting: { a: perm({ risk: { level: 'serious', reason: 'Deletes files' } } as Partial<Permission>) } });
+    reset({ conn: 'online', waiting: { a: perm({ input: { command: 'rm -rf ~/Documents/notes' }, risk: { level: 'serious', reason: 'Deletes files' } } as Partial<Permission>) } });
     withConn(<NeedsCard row={row()} now={Date.now()} />);
     expect(screen.queryByTestId('allow')).toBeNull();
-    expect(screen.getByText('Deletes files')).toBeInTheDocument();
+    expect(screen.getByText('Deletes ~/Documents/notes')).toBeInTheDocument();
     expect(screen.queryByText(W.needs.seriousHint)).toBeNull();
     await userEvent.click(screen.getByTestId('review'));
     expect(window.location.hash).toBe('#/c/a');

@@ -1,10 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { PERMISSION_ANSWER, PHONE_REMOTE } from '@idx/protocol/config';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { Permission, PermissionDecision } from '@idx/protocol/schemas';
 import { useConn } from '../app';
+import { usePhone } from '../store';
 import { questionsOf, requestDetail } from '../steps';
 import { RichText } from './Message';
 import { CommandWell, RiskPill, RiskReason, ToolActions, riskFor } from './Approve';
+import { ago, elapsed } from './ui';
 import { Button, Card, CardHead, CardScroll, Input, RiskChip, RowButton } from '../kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 
@@ -119,10 +122,19 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
   // IDX-922: a tool request, in the iPhone app's layout: "Needs you" and the risk in words, the title, why it is risky (red when
   // serious), the whole command, then the answer buttons (shared with the Inbox card).
   const risk = riskFor(p);
+  const askedAt = p.ts;
+  const waitingSince = usePhone((s) => s.attention.find((a) => a.sessionId === sessionId)?.since ?? askedAt);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(t);
+  }, []);
+  const asked = now - askedAt < 10_000 ? PHONE_WEB.copy.now : `${ago(askedAt, now)} ago`;
   return (
     <Card risk={risk} data-testid="permission">
       <CardScroll>
         <CardHead><RiskPill risk={risk} /></CardHead>
+        <p className="muted" data-testid="approval-context">{PHONE_WEB.copy.approval.context(asked, elapsed(Math.max(0, now - waitingSince)))}</p>
         <h3>{title}</h3>
         <RiskReason p={p} risk={risk} />
         {detail ? <CommandWell text={detail} /> : null}

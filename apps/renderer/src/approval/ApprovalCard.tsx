@@ -22,7 +22,7 @@ import { useOverflowing } from '../ui/Truncate';
 import { CliMark } from '../ui/CliMark';
 import { agentName, AutoAllowNote, denyMessage, HeldLine, KEY, KEYS, PermissionBody, ReasonBox, StoppedNote, useCardKeys } from './parts';
 import { CardFrame, FrameHead, RiskChipView } from './CardFrame';
-import { riskHint, riskTier } from './riskWord';
+import { riskHint, riskReason, riskTier } from './riskWord';
 import { setCardUndoVisible } from './PendingAllowWatch';
 import { useAnswerFlow } from './useAnswerFlow';
 
@@ -156,7 +156,7 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
   const unfold = state === 'confirm' || state === 'review';
   const plainStep = !!steps && !!command && steps.steps.length === 1 && !permission.held && !command.includes('\n') && command.length <= APPROVAL_CARD.collapsedChars && steps.steps[0]!.text.split('\n').length <= APPROVAL_CARD.collapsedLines;
   const compact = variant === 'row' && !unfold;
-  const reasonText = permission.risk?.reason ?? null;
+  const reasonText = riskReason(permission);
   const send = (d: 'allow' | 'deny' | 'always', how: 'pointer' | 'key') => guardKeyboard(armed, () => flow.press(d, undefined, how));
   const click = (d: 'allow' | 'deny' | 'always') => (e: { detail: number }) => send(d, e.detail === 0 ? 'key' : 'pointer')(e);
   const allowLabel = stopped ? (resuming ? STOPPED_ASK.copy.resuming : STOPPED_ASK.copy.allow) : APPROVAL_FLOW.copy.allow;

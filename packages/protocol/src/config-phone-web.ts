@@ -106,6 +106,8 @@ export const PHONE_WEB = {
       holdHint: PHONE_NATIVE.approval.holdHint,
       highLine: 'This can delete work. Read the whole command first.',
       why: 'Why',
+      /** Which Mac, when it asked, and how long it has waited. */
+      context: (asked: string, waiting: string): string => `Asked ${asked} · Waiting ${waiting} · Your Mac`,
     },
     composer: {
       send: 'Send',

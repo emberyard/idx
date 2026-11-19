@@ -89,7 +89,7 @@ const messages = () => {
   ];
 };
 const perm = {
-  id: 'perm1', sessionId: 's2', ts: now - 1000, tool: 'Bash', title: 'Run the resize',
+  id: 'perm1', sessionId: 's2', ts: now - 120_000, tool: 'Bash', title: 'Run the resize',
   input: { command: 'node scripts/resize.mjs --all' },
   risk: S === 'serious'
     ? { level: 'serious', reason: 'This throws away commits that are not on the remote' }

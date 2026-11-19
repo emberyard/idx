@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { judgeBash, judgeTool, splitCommand } from '../src/approvals.js';
+import { approvalForCommand, deleteTargets, judgeBash, judgeTool, splitCommand } from '../src/approvals.js';
 import { BYPASS_HELD } from '../src/config-bypass.js';
 import { APPROVALS } from '../src/config.js';
 
@@ -55,6 +55,20 @@ describe('risk judge (IDX-179)', () => {
     ['cd /tmp && ls', 'safe'], ['pnpm test 2>&1 | tail -20', 'safe'], ['git commit -m "fix: rm -rf / in docs"', 'safe'],
   ] as const)('bash: %s → %s', (command, level) => { expect(bash(command).level).toBe(level); });
 
+  it('IDX-1212: the card derives one risk and one description from the command', () => {
+    const a = approvalForCommand('pnpm test', ctx);
+    const b = approvalForCommand('pnpm test', ctx);
+    expect(a).toEqual(b);
+    expect(a).toEqual({ level: 'safe', reason: 'Runs a script from package.json' });
+    expect(approvalForCommand('pnpm test', ctx)).toEqual(approvalForCommand('pnpm test', { ...ctx, cwd: '/elsewhere' }));
+    const long = 'rm -rf ./build ./dist ./coverage .turbo node_modules/.cache && echo cleaned';
+    const del = approvalForCommand(long, ctx)!;
+    expect(deleteTargets(long)).toEqual(['./build', './dist', './coverage', '.turbo', 'node_modules/.cache']);
+    expect(del.reason).toBe('Deletes 5 paths: ./build, ./dist, ./coverage, .turbo, node_modules/.cache');
+    expect(del.reason).not.toBe('Deletes the build folder');
+    expect(approvalForCommand('rm -rf ~/Documents/a ~/Desktop/b', ctx)?.level).toBe('serious');
+    expect(approvalForCommand('frobnicate --x', ctx)).toBeNull();
+  });
   it('compound commands take the worst part, with its rule id and a reason', () => {
     const r = bash('pnpm test && git push -f');
     expect(r).toMatchObject({ level: 'serious', ruleId: 'force-push' });

@@ -332,6 +332,50 @@ export function judgeBash(command: string, ctx: JudgeContext): Judgement {
   return out;
 }
 
+const DELETE_CMDS = ['rm', 'rmdir', 'unlink', 'trash'];
+const PACKAGERS = ['npm', 'pnpm', 'yarn', 'bun'];
+const PACKAGER_NOT_SCRIPT = ['install', 'i', 'add', 'ci', 'update', 'up', 'upgrade', 'remove', 'rm', 'uninstall', 'link', 'publish', 'dlx', 'x'];
+
+/** Paths a delete step names, in order, flags left out. Shared by the desktop card and the phone card. */
+export function deleteTargets(command: string): string[] {
+  const out: string[] = [];
+  for (const s of splitCommand(command).segments) {
+    const cmd = (s.words[0] ?? '').split('/').pop() ?? '';
+    if (!DELETE_CMDS.includes(cmd)) continue;
+    for (const w of s.words.slice(1)) if (!w.startsWith('-')) out.push(w);
+  }
+  return out;
+}
+
+function packagerScript(command: string): boolean {
+  const { segments } = splitCommand(command);
+  if (segments.length === 0) return false;
+  return segments.every((s) => {
+    const cmd = (s.words[0] ?? '').split('/').pop() ?? '';
+    if (!PACKAGERS.includes(cmd)) return false;
+    const sub = s.words.slice(1).find((w) => !w.startsWith('-')) ?? '';
+    return sub !== '' && !PACKAGER_NOT_SCRIPT.includes(sub);
+  });
+}
+
+/**
+ * IDX-1212: the risk and the one-line description an approval card shows for a shell command.
+ * Same command, same answer, on the desktop and the phone. A package script the judge cannot see inside
+ * is "Runs a script from package.json". A delete names every path, not only the first.
+ * `bash.unknown` returns null so a host verdict can still explain a command this judge does not know.
+ */
+export function approvalForCommand(command: string, ctx: JudgeContext): { level: ApprovalLevel; reason: string } | null {
+  const judged = judgeBash(command, ctx);
+  const paths = deleteTargets(command);
+  if (paths.length > 0) {
+    const reason = paths.length === 1 ? `Deletes ${paths[0]}` : `Deletes ${paths.length} paths: ${paths.join(', ')}`;
+    return { level: judged.level, reason };
+  }
+  if (packagerScript(command)) return { level: judged.level, reason: 'Runs a script from package.json' };
+  if (judged.ruleId === 'bash.unknown') return null;
+  return { level: judged.level, reason: judged.reason };
+}
+
 // ---- Entry point ----
 
 const firstPaths = (input: Record<string, unknown>): string[] => {

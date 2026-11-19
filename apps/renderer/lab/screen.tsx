@@ -1,4 +1,5 @@
 import { CAPTURE_FIXTURE } from '#config';
+import { approvalForCommand } from '@idx/protocol/approvals';
 import { useEffect, useState, type ReactNode } from 'react';
 import { App } from '../src/app/App';
 import { useAccountMeta } from '../src/accounts/meta';
@@ -37,15 +38,13 @@ export type LabScene =
   | 'question'
   | 'mcp';
 
-const RISK = {
-  'approval-safe': { level: 'safe' as const, reason: 'Reads a file' },
-  'approval-caution': { level: 'caution' as const, reason: 'Installs packages' },
-  'approval-serious': { level: 'serious' as const, reason: 'Deletes the build folder' },
-  'hold-long': { level: 'serious' as const, reason: 'Deletes the build folder' },
-  'hold-short': { level: 'serious' as const, reason: 'Deletes the build folder' },
+const COMMAND = {
+  'approval-safe': 'git status',
+  'approval-caution': 'git push origin feat/resize',
+  'approval-serious': 'rm -rf ~/Documents/archive ~/Desktop/export',
+  'hold-long': 'rm -rf ./build ./dist ./coverage .turbo node_modules/.cache ~/Documents/scratch',
+  'hold-short': 'rm -rf ~/Documents/scratch',
 };
-
-const LONG_COMMAND = 'rm -rf ./build ./dist ./coverage .turbo node_modules/.cache && echo cleaned';
 
 const SETTINGS = new Set<LabScene>(['settings', 'appearance', 'labs']);
 const questionPermission = (now: number): Permission => makePermission({
@@ -81,7 +80,8 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     preloadReady = true;
   }
   const now = Date.now();
-  const project = makeProject({ id: 'p1', name: 'Repo', path: '/private/tmp/idx-lab/repo', kind: 'repo', createdAt: now - CAPTURE_FIXTURE.dayMs, lastOpenedAt: now - CAPTURE_FIXTURE.minuteMs });
+  const projectPath = '/private/tmp/idx-lab/repo';
+  const project = makeProject({ id: 'p1', name: 'Repo', path: projectPath, kind: 'repo', createdAt: now - CAPTURE_FIXTURE.dayMs, lastOpenedAt: now - CAPTURE_FIXTURE.minuteMs });
   const agy = scene === 'chat-options';
   const profile = agy
     ? makeProfile({ id: 'personal', label: 'Antigravity', provider: 'gemini', kind: 'antigravity-google' })
@@ -108,13 +108,15 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     ts: now - CAPTURE_FIXTURE.minuteMs,
   });
   const messages = fresh ? [] : [user, assistant];
-  const approval = scene in RISK ? scene as keyof typeof RISK : null;
-  const permission: Permission | null = scene === 'question' ? questionPermission(now) : scene === 'mcp' ? mcpPermission(now) : approval
+  const approval = scene in COMMAND ? scene as keyof typeof COMMAND : null;
+  const command = approval ? COMMAND[approval] : null;
+  const judged = command ? approvalForCommand(command, { cwd: projectPath, home: '/Users/me' }) : null;
+  const permission: Permission | null = scene === 'question' ? questionPermission(now) : scene === 'mcp' ? mcpPermission(now) : approval && command
     ? makePermission({
       id: 'perm1', sessionId: 's1', tool: 'Bash',
-      input: { command: scene === 'hold-long' ? LONG_COMMAND : scene === 'approval-serious' || scene === 'hold-short' ? 'rm -rf ./build' : 'pnpm test' },
+      input: { command },
       ts: now - CAPTURE_FIXTURE.fortyFiveSecMs,
-      risk: RISK[approval],
+      risk: { level: judged?.level ?? 'caution', reason: judged?.reason ?? 'Runs a script from package.json' },
     })
     : null;
   if (scene === 'quiet') noteSignals([{ type: 'status', sessionId: 's1' } as never], now - CAPTURE_FIXTURE.hourMs);

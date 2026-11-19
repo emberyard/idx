@@ -162,6 +162,9 @@ describe('a waiting request docks above the message box', () => {
     const composer = screen.getByTestId('composer').closest('form')!;
     expect(dock.compareDocumentPosition(composer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(dock).getByTestId('allow')).toBeInTheDocument();
+    expect(screen.getByTestId('approval-context').textContent).toMatch(/Asked .+ · Waiting .+ · Your Mac/);
+    expect(screen.getByTestId('composer')).toBeDisabled();
+    expect(screen.getByTestId('composer').closest('form')?.className).toContain('is-waiting');
   });
 });
 

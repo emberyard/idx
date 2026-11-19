@@ -2111,13 +2111,16 @@ export const STOPPED_ASK = {
   /** Longest quoted text of the request inside the message. */
   quoteMaxChars: 400,
   copy: {
-    title: 'Session stopped',
+    title: 'This chat stopped',
     note: 'Your answer is kept. Resume restarts the chat and sends it as your next message, with this request quoted.',
-    noteShort: 'Session stopped. Your answer is kept.',
+    noteShort: 'Your answer starts it again',
+    /** The kit disclosure under the one status line (never a raw details triangle). */
+    resumeHelp: 'What resume does',
     sendAnswer: 'Resume and send answer',
     sendAnswers: 'Resume and send answers',
-    allow: 'Resume and allow',
-    deny: 'Resume and deny',
+    /** The buttons stay Allow and Deny. The line under them says the chat will start again. */
+    allow: 'Allow',
+    deny: 'Deny',
     denyWhy: 'Resume and send',
     resuming: 'Resuming…',
     resume: 'Resume',

@@ -66,7 +66,9 @@ describe('ticket 371: the card knows its chat is stopped before you click', () =
   it('an approval on a stopped chat: Resume and allow / Resume and deny (no Always), sent as the verdict message', async () => {
     const { user, client } = renderWithIdx(<PermissionCard permission={tool} active />, { state: stoppedState(tool) });
     expect(screen.queryByRole('button', { name: /Always allow/ })).toBeNull();
-    await user.click(screen.getByRole('button', { name: /Resume and deny/ }));
+    await user.click(screen.getByTestId('approval-deny'));
+    expect(document.querySelector('[data-stopped-note]')?.textContent).toContain('This chat stopped');
+    expect(document.querySelector('details')).toBeNull();
     expect(sends(client.calls)[0]!.text).toMatch(/^Re: your request to .*rm -rf dist.* — I do not allow it\.$/);
     fireEvent.keyDown(window, { key: '2' }); // 2 (Always) does nothing here
     expect(sends(client.calls)).toHaveLength(1);

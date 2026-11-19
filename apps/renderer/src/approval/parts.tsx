@@ -1,4 +1,5 @@
 import { APPROVAL_RISK, approvalRiskLine, APPROVALS, PERMISSION_ANSWER, shortcutInfo, STOPPED_ASK } from '#config';
+import { Fold } from '../ui';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
@@ -87,16 +88,16 @@ export function StoppedNote({ sessionId }: { sessionId: string }) {
   const { stopped, resuming } = useStoppedChat(sessionId);
   if (!stopped) return null;
   return (
-    <p role="status" data-stopped-note className="mt-2 text-xs text-muted-foreground">
-      <span className="font-medium text-foreground">{resuming ? STOPPED_ASK.copy.resuming : STOPPED_ASK.copy.title}</span>
-      <span> · {STOPPED_ASK.copy.noteShort}</span>
+    <div className="mt-2" data-stopped-note>
+      <p role="status" className="text-xs text-muted-foreground">
+        {resuming ? STOPPED_ASK.copy.resuming : `${STOPPED_ASK.copy.title}. ${STOPPED_ASK.copy.noteShort}.`}
+      </p>
       {resuming ? null : (
-        <details className="mt-1">
-          <summary className="cursor-pointer">What resume does</summary>
-          <span className="mt-1 block">{STOPPED_ASK.copy.note}</span>
-        </details>
+        <Fold label={STOPPED_ASK.copy.resumeHelp} className="mt-1">
+          <p className="pb-1 text-xs text-muted-foreground">{STOPPED_ASK.copy.note}</p>
+        </Fold>
       )}
-    </p>
+    </div>
   );
 }
 

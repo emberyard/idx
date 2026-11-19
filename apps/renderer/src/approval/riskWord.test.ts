@@ -6,16 +6,18 @@ import { riskTier, riskWord } from './riskWord';
 const p = (risk: 'safe' | 'caution' | 'serious' | null, command = 'pnpm test', held = false) =>
   makePermission({ tool: 'Bash', input: { command }, ...(risk ? { risk: { level: risk, reason: 'x' } } : {}), ...(held ? { held: { key: 'k', reason: 'r', label: 'L' } } : {}) });
 
-it('judge level to tier and word', () => {
-  expect([riskTier(p('safe')), riskWord(p('safe'))]).toEqual(['low', 'Low risk']);
-  expect([riskTier(p('caution')), riskWord(p('caution'))]).toEqual(['medium', 'Medium risk']);
-  expect([riskTier(p('serious')), riskWord(p('serious'))]).toEqual(['high', 'High risk']);
+it('a shell command’s tier comes from the command, so a fixture level cannot disagree', () => {
+  expect([riskTier(p('serious', 'pnpm test')), riskWord(p('safe', 'pnpm test'))]).toEqual(['low', 'Low risk']);
+  expect(riskTier(p('safe', 'git push origin feat'))).toBe('medium');
+  expect(riskTier(p('safe', 'rm -rf ~/Documents/a ~/Desktop/b'))).toBe('high');
+  expect(riskTier(p('caution', 'pnpm test'))).toBe(riskTier(p('safe', 'pnpm test')));
 });
-it('no verdict is Medium, never Low', () => {
-  expect(riskTier(p(null))).toBe('medium');
+it('a command the judge does not know keeps the host verdict; no verdict is Medium', () => {
+  expect(riskTier(p('serious', 'frobnicate --x'))).toBe('high');
+  expect(riskTier(p(null, 'frobnicate --x'))).toBe('medium');
 });
-it('a held request, an irreversible command and a delete with no verdict are High whatever the judge said', () => {
+it('a held request and an irreversible command are High whatever the command’s grade', () => {
   expect(riskTier(p('safe', 'ls', true))).toBe('high');
   expect(riskTier(p('safe', 'git reset --hard HEAD~1'))).toBe('high');
-  expect(riskTier(p(null, 'rm -rf dist'))).toBe('high');
+  expect(riskTier(p(null, 'rm -rf ~/Documents'))).toBe('high');
 });
