@@ -11,6 +11,7 @@
     "prebuild:ios": "expo prebuild --platform ios --no-install",
     "prebuild:android": "expo prebuild --platform android --no-install",
     "smoke:ios": "node scripts/sim-smoke.mjs",
+    "shots:build": "node scripts/shots-build.mjs",
     "postinstall": "node scripts/patch-menu-bridge.mjs"
   },
   "dependencies": {

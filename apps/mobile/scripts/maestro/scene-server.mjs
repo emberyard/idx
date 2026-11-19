@@ -6,9 +6,11 @@ import { createServer } from 'node:http';
 
 const id = process.argv[2] ?? 'inbox';
 const port = Number(process.env.EXPO_PUBLIC_SHOT_PORT ?? 8765);
+let acked = null;
 createServer((req, res) => {
   const u = new URL(req.url ?? '/', 'http://x');
   if (u.pathname === '/scene') { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ id, n: 1 })); return; }
-  if (u.pathname === '/ack') { res.end('ok'); return; }
+  if (u.pathname === '/ack') { acked = u.searchParams.get('id'); res.end('ok'); return; }
+  if (u.pathname === '/status') { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ id, acked })); return; }
   res.statusCode = 404; res.end();
 }).listen(port, '127.0.0.1', () => console.log(`scene ${id} on 127.0.0.1:${port}`));

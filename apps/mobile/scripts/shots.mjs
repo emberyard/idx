@@ -6,10 +6,10 @@
 //
 //   IDX_MOBILE_APP=/path/to/IDX.app node apps/mobile/scripts/shots.mjs [outDir]
 //
-// Main screens: inbox, chat, projects, settings, usage (SCENES in src/shots.tsx).
+// Every key of SCENES in src/shots.tsx, read from that file.
 // The scene server is scripts/maestro/scene-server.mjs. Appearance is `xcrun simctl ui <udid> appearance`.
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,7 +18,10 @@ const here = dirname(fileURLToPath(import.meta.url));
 const outDir = resolve(process.argv[2] ?? join(tmpdir(), `idx-mobile-shots-${Date.now()}`));
 mkdirSync(outDir, { recursive: true });
 const bundleId = 'dev.emberyard.idx.phone';
-const scenes = ['inbox', 'chat', 'projects', 'settings', 'usage'];
+const sceneSrc = readFileSync(join(here, '../src/shots.tsx'), 'utf8');
+const sceneBlock = sceneSrc.slice(sceneSrc.indexOf('export const SCENES'), sceneSrc.indexOf('function seed'));
+const scenes = [...sceneBlock.matchAll(/^\s+(?:'([^']+)'|([A-Za-z][\w-]*)):\s*\{/gm)].map((m) => m[1] || m[2]);
+if (scenes.length < 5) throw new Error('could not read scene ids from src/shots.tsx');
 const phones = [
   { name: 'iPhone SE', type: 'com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation' },
   { name: 'iPhone 16 Pro', type: 'com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro' },
@@ -100,10 +103,20 @@ try {
           env: { ...process.env, EXPO_PUBLIC_SHOT_PORT: '8765' },
           stdio: 'ignore',
         });
-        await sleep(400);
+        await sleep(300);
         spawnSync('xcrun', ['simctl', 'terminate', udid, bundleId], { encoding: 'utf8' });
         run('xcrun', ['simctl', 'launch', udid, bundleId]);
-        await sleep(2500);
+        const want = `${scene}:1`;
+        const deadline = Date.now() + 25_000;
+        let settled = false;
+        while (Date.now() < deadline) {
+          await sleep(400);
+          try {
+            const status = await fetch('http://127.0.0.1:8765/status').then((r) => r.json());
+            if (status.acked === want) { settled = true; break; }
+          } catch { /* server still coming up */ }
+        }
+        if (!settled) log(`no settle ack for ${scene} on ${phone.name} ${appearance}; capturing anyway`);
         const file = join(outDir, `${scene}-${appearance}-${phone.name.replaceAll(' ', '-')}.png`);
         run('xcrun', ['simctl', 'io', udid, 'screenshot', file]);
         log(file);
