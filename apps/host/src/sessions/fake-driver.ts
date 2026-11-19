@@ -15,6 +15,11 @@ export interface FakeDriverOptions {
   permissionPrefix?: string | undefined;
   /** IDX-221: a prompt starting with this does a tool call and keeps running until interrupt() (live/unit checks of Stop and Esc). */
   holdPrefix?: string | undefined;
+  /**
+   * IDX-1208: when set (2 or more), a hold prompt emits that many step rows (Bash, Read, Edit, Thinking) and stays on the last Bash
+   * until interrupt. Unset keeps the single sleep. Capture sets it through IDX_FAKE_HOLD_STEPS; live checks leave it unset.
+   */
+  holdSteps?: number | undefined;
   now?: (() => number) | undefined;
   /** IDX-227: every sent prompt is a file checkpoint (its id = the message id) and `edit <path>` snapshots the old bytes, so `rewindFiles` really restores them (hidden harness, tests). */
   checkpoints?: boolean | undefined;
@@ -63,6 +68,7 @@ export class FakeDriver implements SessionDriver {
   autoReply: boolean;
   private readonly permissionPrefix: string | undefined;
   private readonly holdPrefix: string | undefined;
+  private readonly holdSteps: number | undefined;
   /** IDX-221: a held turn is running; messages sent meanwhile wait here (queued) until it is stopped. */
   private held = false;
   private readonly heldQueue: Array<{ id: string; parts: Part[]; now: boolean }> = [];
@@ -95,6 +101,7 @@ export class FakeDriver implements SessionDriver {
     this.autoReply = opts.autoReply ?? false;
     this.permissionPrefix = opts.permissionPrefix;
     this.holdPrefix = opts.holdPrefix;
+    this.holdSteps = opts.holdSteps !== undefined && Number.isInteger(opts.holdSteps) && opts.holdSteps >= 2 ? opts.holdSteps : undefined;
     this.now = opts.now ?? Date.now;
     this.checkpointsOn = opts.checkpoints === true;
     this.midTurnInput = opts.midTurn ?? this.kind === 'claude';
@@ -173,13 +180,7 @@ export class FakeDriver implements SessionDriver {
       this.events.emit('checkpoint', { messageId: id, checkpointId: id });
     }
     if (this.holdPrefix !== undefined && input.text.trim().startsWith(this.holdPrefix)) {
-      this.held = true;
-      this.heldToolId = `hold-${randomUUID()}`;
-      this.setStatus({ status: 'working' });
-      this.events.emit('message', {
-        id: `a-${randomUUID()}`, sessionId: this.sessionId, role: 'assistant', ts: this.now(),
-        parts: [{ type: 'text', text: 'Working on it.' }, { type: 'tool_use', id: this.heldToolId, name: 'Bash', input: { command: 'sleep 600' } }],
-      });
+      this.#beginHold();
       return { messageId: id };
     }
     // A real child turn outlives the delegate call. `!pace` (live orchestration only) stays working, then finishes on its own.
@@ -218,6 +219,48 @@ export class FakeDriver implements SessionDriver {
       this.setStatus({ status: 'done', attention: 'done' });
     }
     return { messageId: id };
+  }
+
+  /** One running Bash (the default), or `holdSteps` finished rows plus one Bash that stays open. */
+  #beginHold(): void {
+    this.held = true;
+    this.setStatus({ status: 'working' });
+    const steps = this.holdSteps;
+    if (steps === undefined) {
+      this.heldToolId = `hold-${randomUUID()}`;
+      this.events.emit('message', {
+        id: `a-${randomUUID()}`, sessionId: this.sessionId, role: 'assistant', ts: this.now(),
+        parts: [{ type: 'text', text: 'Working on it.' }, { type: 'tool_use', id: this.heldToolId, name: 'Bash', input: { command: 'sleep 600' } }],
+      });
+      return;
+    }
+    // The last row stays open and is a described Bash, so the live line and a queued message name the same task.
+    const task = 'Rewrite the quiet column and leave the tests that pin the title';
+    const cycle = ['Bash', 'Read', 'Edit', 'Thinking'] as const;
+    const parts: Part[] = [{ type: 'text', text: 'Working on it.' }];
+    const done: string[] = [];
+    for (let i = 0; i < steps - 1; i++) {
+      const kind = cycle[i % cycle.length]!;
+      if (kind === 'Thinking') {
+        parts.push({ type: 'thinking', text: `Thinking about step ${i + 1}.` });
+        continue;
+      }
+      const toolId = `hold-${i}-${randomUUID()}`;
+      done.push(toolId);
+      parts.push({ type: 'tool_use', id: toolId, name: kind, input: kind === 'Bash' ? { command: `echo step ${i + 1}` } : { file_path: 'apps/renderer/src/chat/ToolStep.tsx', ...(kind === 'Edit' ? { old_string: 'badge', new_string: 'title' } : {}) } });
+    }
+    this.heldToolId = `hold-${randomUUID()}`;
+    parts.push({ type: 'tool_use', id: this.heldToolId, name: 'Bash', input: { command: 'sleep 600', description: task } });
+    const ts = this.now();
+    this.events.emit('message', { id: `a-${randomUUID()}`, sessionId: this.sessionId, role: 'assistant', ts, parts });
+    for (const toolId of done) {
+      this.events.emit('message', {
+        id: `tool:${toolId}`, sessionId: this.sessionId, role: 'tool', ts,
+        parts: [{ type: 'tool_result', id: toolId, output: 'ok', isError: false }],
+      });
+    }
+    // The live line's "600.9k in context · 4.1k written so far" (IDX-1208 capture). Absent on the one-step hold.
+    this.events.emit('turnUsage', { inputTokens: 600_900, outputTokens: 4_100 });
   }
 
   /** Ticket 757 live check: two readings. The second adds the skill "review" and a compaction whose summary stays off the transcript. */

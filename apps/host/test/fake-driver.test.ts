@@ -90,6 +90,39 @@ describe('FakeDriver', () => {
   });
 });
 
+describe('FakeDriver hold steps (IDX-1208 capture)', () => {
+  it('emits the asked mix of steps, stays working, and queues a message sent mid-turn', async () => {
+    const d = new FakeDriver('s1', { autoReply: true, holdPrefix: '!hold', holdSteps: 12, now: () => 5 });
+    const seen = record(d);
+    const usage: unknown[] = [];
+    d.events.on('turnUsage', (u) => usage.push(u));
+    await d.send({ text: '!hold rewrite the column' });
+    expect(d.status).toBe('working');
+    const assistant = seen.messages.find((m) => m.role === 'assistant');
+    const steps = assistant?.parts.filter((p) => p.type === 'tool_use' || p.type === 'thinking') ?? [];
+    expect(steps).toHaveLength(12);
+    expect(steps.map((p) => (p.type === 'thinking' ? 'Thinking' : p.type === 'tool_use' ? p.name : 'other'))).toEqual([
+      'Bash', 'Read', 'Edit', 'Thinking', 'Bash', 'Read', 'Edit', 'Thinking', 'Bash', 'Read', 'Edit', 'Bash',
+    ]);
+    const open = steps.filter((p): p is Extract<typeof p, { type: 'tool_use' }> => p.type === 'tool_use').at(-1);
+    expect(open).toMatchObject({ name: 'Bash', input: { description: 'Rewrite the quiet column and leave the tests that pin the title' } });
+    expect(seen.messages.filter((m) => m.role === 'tool').some((m) => m.parts.some((p) => p.type === 'tool_result' && p.id === open?.id))).toBe(false);
+    expect(usage).toEqual([{ inputTokens: 600_900, outputTokens: 4_100 }]);
+    await d.send({ text: 'Still waiting on the quieter column' });
+    expect(d.status).toBe('working');
+    expect(seen.messages.at(-1)).toMatchObject({ role: 'user', queued: true, queuedAs: 'next', parts: [{ type: 'text', text: 'Still waiting on the quieter column' }] });
+  });
+
+  it('leaves a hold with no step count as the single sleep', async () => {
+    const d = new FakeDriver('s1', { holdPrefix: '!hold', holdSteps: 1 });
+    const seen = record(d);
+    await d.send({ text: '!hold' });
+    const tools = seen.messages.flatMap((m) => m.parts).filter((p) => p.type === 'tool_use');
+    expect(tools).toEqual([expect.objectContaining({ name: 'Bash', input: { command: 'sleep 600' } })]);
+    expect(d.status).toBe('working');
+  });
+});
+
 describe('FakeDriver permission prompt (IDX-7 live checks)', () => {
   it('a prompt with the permission prefix asks a Bash permission; answering resolves it', async () => {
     const d = new FakeDriver('s1', { autoReply: true, permissionPrefix: '!permission' });
