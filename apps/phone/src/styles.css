@@ -227,6 +227,12 @@ a { color: inherit; text-decoration: none; }
 .btn-secondary { align-self: flex-start; }
 .btn-danger, .btn-danger-soft { background: var(--idx-danger-surface); color: var(--idx-danger-text); border: var(--idx-size-phone-hairline) solid currentColor; }
 .round-btn { display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--touch); height: var(--touch); border-radius: var(--idx-size-phone-round); border: 0; }
+.round-btn.stop-pill { width: auto; min-width: var(--touch); gap: calc(var(--s) * 1.5); padding-inline: calc(var(--s) * 3); border-radius: var(--idx-radius-full); font-weight: 600; }
+.composer-row:has([data-testid="stop"]) { flex-wrap: wrap; }
+.stop-break { flex-basis: 100%; height: 0; }
+.composer-row:has([data-testid="stop"]) textarea { flex: 1 1 auto; min-width: 0; }
+.composer-row:has([data-testid="stop"]) .stop-pill { margin-left: auto; }
+.round-btn.stop-pill [data-stop-glyph] { width: calc(var(--s) * 2.5); height: calc(var(--s) * 2.5); border-radius: var(--idx-size-focus-ring); background: currentColor; flex: none; }
 .round-primary { background: var(--idx-primary); color: var(--idx-primary-foreground); }
 .round-primary:disabled { background: var(--idx-muted); color: var(--idx-subtle-foreground); }
 .round-quiet { background: var(--idx-secondary); color: var(--idx-foreground); }

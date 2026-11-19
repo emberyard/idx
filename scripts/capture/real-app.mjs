@@ -6,7 +6,7 @@
 // Requires `pnpm -r --if-present build` first (renderer dist + desktop out + host).
 // Never touches the user's IDX data, Keychain, or /Applications/IDX.app.
 // Writes before/after style names: <scene>-<theme>-<width>.png
-// Scenes: empty, one-chat, tools, approval, error, queued, bypass.
+// Scenes: empty, one-chat, tools, approval, error, queued, bypass, working (hover shots at 1440, plus 2560).
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -91,7 +91,7 @@ try {
   await sleep(400);
 
   const openChat = async (title) => {
-    const ok = await M.eval(`(() => { const b = [...document.querySelectorAll('[data-chat-row] button')].find((b) => b.innerText.includes(${JSON.stringify(title)})); b?.click(); return !!b; })()`);
+    const ok = await M.eval(`(() => { const b = [...document.querySelectorAll('button')].find((b) => (b.innerText || '').includes(${JSON.stringify(title)})); b?.scrollIntoView({ block: 'nearest' }); b?.click(); return !!b; })()`);
     if (!ok) throw new Error(`chat not in the sidebar: ${title}`);
     await sleep(700);
   };
@@ -104,6 +104,7 @@ try {
     ['error', 'Stopped chat'],
     ['queued', 'Queued message'],
     ['bypass', 'Bypass notice'],
+    ['working', 'One reply'],
   ];
 
   for (const [scene, title] of scenes) {
@@ -117,7 +118,12 @@ try {
       await M.eval(`document.querySelector('[role=log] [data-work-label]')?.closest('button')?.click()`);
       await sleep(300);
     }
-    for (const [w, h] of SIZES) {
+    if (scene === 'working') {
+      await M.eval(`(() => { const s = __idxTest.getState(); const id = Object.values(s.sessions).find((x) => x.title === 'One reply')?.id; if (!id) return 'missing'; __idxTest.setState({ sessions: { ...s.sessions, [id]: { ...s.sessions[id], status: 'working' } } }); return id; })()`);
+      await sleep(300);
+    }
+    const sizes = scene === 'working' ? [...SIZES, [2560, 1440]] : SIZES;
+    for (const [w, h] of sizes) {
       await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`);
       // Retina capture of a 3840 window exceeds the CDP screenshot budget. Force a 1x layout viewport.
       await M.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
@@ -131,6 +137,16 @@ try {
         const file = join(OUT, `after-${scene}-${t}-${w}.png`);
         await M.shot(file);
         console.log(file);
+        if (scene === 'working' && w === 1440) {
+          const box = await M.eval(`(() => { const b = document.querySelector('[data-stop]'); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width, h: r.height }; })()`);
+          if (box) {
+            await M.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: box.x, y: box.y });
+            await sleep(200);
+            const hover = join(OUT, `after-${scene}-hover-${t}-${w}.png`);
+            await M.shot(hover);
+            console.log(hover);
+          }
+        }
       }
     }
   }

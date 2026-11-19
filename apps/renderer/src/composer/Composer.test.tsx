@@ -3,7 +3,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { act, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { SENDING } from '#config';
+import { COMPOSER, SENDING } from '#config';
+import { contrast, resolveToken, size } from '@idx/tokens';
 import { makeMessage, makePermission, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
@@ -127,7 +128,7 @@ describe('Composer', () => {
     expect(send.className).not.toContain('disabled:opacity-100');
     expect(send.className).not.toContain('!');
   });
-  it('IDX-1177 C2: Send and Stop are the same round 28 slot, the last in the toolbar; the ids follow the mode', async () => {
+  it('IDX-1177 C2: Send and Stop are the same 28 slot, the last in the toolbar; Stop is a round primary with a 10px square', async () => {
     const idle = renderWithIdx(<Composer />, { state: state('idle') });
     const slot = () => document.querySelector('.composer-surface [data-actions]')!.querySelectorAll('button').item(0) as HTMLElement;
     expect(slot()).toBe(screen.getByTestId('composer-send'));
@@ -136,14 +137,20 @@ describe('Composer', () => {
     idle.unmount();
     renderWithIdx(<Composer />, { state: state('working') });
     expect(slot()).toHaveAttribute('data-stop');
-    expect(slot()).toHaveClass('size-control-sm', 'rounded-md', 'bg-primary', 'text-primary-foreground');
-    expect(slot()).toHaveAccessibleName('Stop');
+    expect(slot()).toHaveClass('size-control-sm', 'rounded-full', 'bg-primary', 'text-primary-foreground');
+    expect(Number.parseFloat(size['control-sm'])).toBeGreaterThanOrEqual(28);
+    expect(slot()).toHaveAccessibleName(COMPOSER.stop);
     const glyph = slot().querySelector('[data-stop-glyph]');
-    expect(glyph).toHaveClass('size-icon', 'bg-current');
-    expect(glyph).not.toHaveClass('text-muted-foreground');
+    expect(glyph).toHaveClass('size-[calc(var(--idx-size-spacing)*2.5)]', 'bg-current', 'rounded-(--idx-size-focus-ring)');
+    expect(glyph).not.toHaveClass('size-icon', 'rounded-sm', 'text-muted-foreground');
+    expect(slot().querySelector('[data-stop-word]')).toHaveTextContent(COMPOSER.stop);
     const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../styles.css'), 'utf8');
-    expect(css).toMatch(/\.composer-surface \[data-stop\] \{[^}]*background: var\(--idx-primary\);/);
-    expect(css).not.toMatch(/\.composer-surface \[data-stop\] \{[^}]*background: transparent;/);
+    expect(css).not.toMatch(/\.composer-surface \[data-stop\] \{[^}]*background:/);
+    expect(css).toMatch(/\[data-stop\]:hover \[data-stop-word\]/);
+    expect(css).toMatch(/\[data-stop\]:focus-visible \[data-stop-word\]/);
+    for (const theme of ['dark', 'light'] as const) {
+      expect(contrast(resolveToken(theme, 'primary'), resolveToken(theme, 'primary-foreground'))).toBeGreaterThanOrEqual(4.5);
+    }
     expect(screen.queryByTestId('composer-send')).toBeNull(); // nothing typed: only the Stop slot
   });
   it('IDX-1177 1b-23: Attach and the ring stay left with the chips; mid-turn typing only adds Send (and Send now) left of Stop', async () => {
@@ -162,6 +169,13 @@ describe('Composer', () => {
     expect(names.at(-1)).toBe('Stop');
     expect(names.at(-2)).toBe('Send');
     expect(buttons.at(-1)).toHaveAttribute('data-stop');
+    expect(buttons.at(-1)).toHaveClass('bg-primary');
+    const send = buttons.find((b) => b.getAttribute('aria-label') === 'Send');
+    const sendNow = buttons.find((b) => b.getAttribute('aria-label') === SENDING.names.sendNow);
+    expect(send).toHaveAttribute('data-variant', 'ghost');
+    expect(send).not.toHaveClass('bg-primary');
+    expect(sendNow).toHaveAttribute('data-variant', 'ghost');
+    expect(sendNow).not.toHaveClass('bg-primary');
   });
   it('recalls the previous prompt with ↑', async () => {
     const { user } = renderWithIdx(<Composer />, { state: state('idle') });

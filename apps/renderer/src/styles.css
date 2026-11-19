@@ -664,7 +664,7 @@ button[data-picker] .lucide-chevron-down {
   opacity: 0.6;
   color: currentColor;
 }
-/* Send is a 16 px arrow at 70% ink, no disc. Disabled is 35%. Stop stays the same 16 px square in ink. */
+/* Send is a 16 px arrow at 70% ink, no disc. Disabled is 35%. */
 .composer-surface [data-send] {
   color: color-mix(in oklch, var(--idx-foreground) 70%, transparent);
   background: transparent;
@@ -677,21 +677,25 @@ button[data-picker] .lucide-chevron-down {
 .composer-surface [data-send]:disabled {
   opacity: 0.35;
 }
-/* IDX-1209 (D02): Stop keeps Send's 28px slot. The primary fill (not a bare ink square) is what clears AA on the composer in both themes. */
+/* Stop is a round primary button. The word stays clipped until hover or keyboard focus, then the button widens. Fill comes from the button variant. */
 .composer-surface [data-stop] {
-  color: var(--idx-primary-foreground);
-  background: var(--idx-primary);
-  box-shadow: none;
+  width: var(--idx-size-control-sm);
+  padding-inline: 0;
+  overflow: hidden;
 }
-.composer-surface [data-stop]:hover {
-  background: var(--idx-primary-hover);
+.composer-surface [data-stop]:hover,
+.composer-surface [data-stop]:focus-visible {
+  width: auto;
+  padding-inline: calc(var(--idx-size-spacing) * 2.5);
 }
-.composer-surface [data-stop]:active {
-  background: var(--idx-primary-pressed);
+.composer-surface [data-stop] [data-stop-word] {
+  max-width: 0;
+  opacity: 0;
 }
-.composer-surface [data-stop] [data-stop-glyph] {
-  width: var(--idx-size-icon);
-  height: var(--idx-size-icon);
+.composer-surface [data-stop]:hover [data-stop-word],
+.composer-surface [data-stop]:focus-visible [data-stop-word] {
+  max-width: calc(var(--idx-size-spacing) * 12);
+  opacity: 1;
 }
 /* ticket 1179 (polish A3/A4): an approval card is an in-flow card (card fill + hairline, no shadow, set on the card itself). Its rail is an inset shadow of
    the card's own shape in the current text colour (set on the rail element), so it follows the corner instead of ending flat against the curve. */

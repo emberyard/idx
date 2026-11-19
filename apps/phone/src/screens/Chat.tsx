@@ -379,10 +379,11 @@ export function ChatScreen({ id }: { id: string }) {
             </>
           ) : null}
           {canDictate ? <IconButton round="quiet" className={`dictate-btn${hearing ? ' is-hot' : ''}`} data-testid="dictate" aria-pressed={hearing} aria-label={hearing ? W.composer.dictateStop : W.composer.dictate} onClick={dictate}><Icon name="mic" /></IconButton> : null}
+          {working ? <span className="stop-break" aria-hidden /> : null}
           <Textarea bare aria-label={A.messagePlaceholder} placeholder={A.messagePlaceholder} rows={1} value={text} data-testid="composer"
             onChange={(e) => setText(e.target.value)} enterKeyHint="send" />
           {working
-            ? <IconButton round="primary" data-testid="stop" aria-label={PHONE_WORDS.buttons.stop} onClick={stop}><Icon name="stop" /></IconButton>
+            ? <IconButton round="primary" className="stop-pill" data-testid="stop" aria-label={PHONE_WORDS.buttons.stop} onClick={stop}><span data-stop-glyph aria-hidden /><span data-stop-word>{PHONE_WORDS.buttons.stop}</span></IconButton>
             : <IconButton type="submit" round="primary" data-testid="send" aria-label={PHONE_WORDS.buttons.send} disabled={sending || !text.trim()}><Icon name="up" /></IconButton>}
         </div>
       </form>

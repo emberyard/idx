@@ -1,0 +1,6 @@
+{
+  "headline": "Stop is a round button with a small square, and the word Stop when you point at it or use the keyboard.",
+  "fixed": [
+    "While a turn is running, Send stays quiet so Stop is the only filled button."
+  ]
+}

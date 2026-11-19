@@ -4256,6 +4256,8 @@ export const COMPOSER = {
   startingPlaceholder: 'Starting a new chat…',
   dropToAttach: 'Drop to attach',
   attachFiles: 'Attach files',
+  /** The composer control that ends the running turn. The square is the mark; this word shows on hover and focus. */
+  stop: 'Stop',
   /**
    * A paste over either limit becomes a "Pasted text" chip (sent as a fenced block) instead of inline text. Lines
    * decide for code and logs; the character limit is high because Wispr Flow dictation arrives as one long pasted
