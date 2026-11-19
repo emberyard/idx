@@ -68,10 +68,10 @@ describe('permission mode picker (IDX-12)', () => {
     expect(client.calls.at(-1)).toEqual({ method: 'session.setMode', params: { sessionId: 's1', mode: 'bypass' } });
     expect(usePrefs.getState().bypassConfirmed).toEqual({ p1: true });
 
-    // The host echoes the new mode; the chip turns to danger styling.
+    // The host echoes the new mode; the chip stays the same ink as every other mode (IDX-1210).
     store.setState((s) => ({ sessions: { ...s.sessions, s1: { ...s.sessions.s1!, permissionMode: 'bypass' } } }));
     const chip = await screen.findByRole('button', { name: 'Mode: Bypass' });
-    expect(chip).toHaveClass('text-danger-text');
+    expect(chip.className).not.toMatch(/danger/);
     expect(chip).not.toHaveClass('bg-danger-surface');
     expect(chip.className).not.toMatch(/warning|attn/);
     expect(chip).not.toHaveClass('text-muted-foreground'); // cn() drops the grey: no CSS-order fight

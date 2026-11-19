@@ -12,6 +12,19 @@ import { createFakeHost } from '../src/test/fakeHost';
 import { makeMessage, makePermission, makeProfile, makeProject, makeSession, textPart } from '../src/test/fixtures';
 import { usePrefs } from '../src/theme/prefs';
 
+/**
+ * IDX-1210 (D04): the bypass-notice story must paint in both themes. `usePrefs.setState` does not write localStorage, so a
+ * later `update` merges the stored blob and puts "Don't show again" back. `update` writes the scene's own value, and the
+ * story calls this again once boot is ready so a capture cannot depend on leftover storage or theme order.
+ */
+export function seedLabPrefs(scene: LabScene): void {
+  usePrefs.getState().update({
+    detailLevel: scene === 'work' ? 'everything' : 'summary',
+    bypassNoticeDismissed: scene !== 'bypass',
+    ...(scene === 'age' ? { tuning: { tooltipDelayMs: 0 } } : {}),
+  });
+}
+
 export type LabScene =
   | 'new-chat'
   | 'answer'
@@ -118,11 +131,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     })
     : null;
   if (scene === 'quiet') noteSignals([{ type: 'status', sessionId: 's1' } as never], now - CAPTURE_FIXTURE.hourMs);
-  usePrefs.setState({
-    detailLevel: scene === 'work' ? 'everything' : 'summary',
-    bypassNoticeDismissed: scene !== 'bypass',
-    ...(scene === 'age' ? { tuning: { tooltipDelayMs: 0 } } : {}),
-  });
+  seedLabPrefs(scene);
   if (scene === 'usage') {
     useAccountMeta.setState({
       loaded: true,
@@ -189,6 +198,7 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
     const put = () => {
       if (done || boot.store.getState().boot.status !== 'ready') return;
       done = true;
+      seedLabPrefs(scene);
       boot.store.setState({
         view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' ? 'projects' : scene === 'quiet' ? 'home' : 'chat',
         settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : 'general',

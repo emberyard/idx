@@ -23,14 +23,13 @@ import { isContextMenuKey } from '../lib/dom';
 import { Chip, type GlyphKind, type MenuEntry, Row, toast } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { agentOfSession, CliMark, cliMarkLabel } from '../ui/CliMark';
-import { useItemShown } from './layout';
 import { rowDot } from './rowDot';
 import { usePreferredModel } from '../composer/modelPrefs';
 import { quietModelName } from '../composer/models';
 import { START_FAILURE } from '@idx/protocol/config-start-failure';
 import { useFailedStarts } from '../startfailure/failedStarts';
 import { distinctPreview, modeBadge, previewLine, rowDetail } from './rowDetail';
-import { Age, ChatMark, ModeBadge, STATE_WORD } from './marks';
+import { Age, ChatMark, STATE_WORD } from './marks';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { buildChatActions, chatFacts } from '../chat/chatActions';
@@ -109,7 +108,6 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const aboutChars = usePrefs((p) => resolveAboutChars(p.chatAboutChars));
   // ticket 617: row details (Settings ▸ General ▸ Sidebar).
   const showModel = usePrefs((p) => p.showRowModel !== false);
-  const showMode = useItemShown('modeBadge');
   const cliName = useIdx((s) => { const a = agentOfSession(session, s.profiles); return a ? cliMarkLabel(a, session, s.profiles, s.models) : ''; });
   const placement = aboutPlacement(session);
   const models = useIdx((s) => s.models);
@@ -160,8 +158,9 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const droppable = false; // ticket 1183: the state word is not drawn on a row (the glyph says it); nothing to drop
   // ticket 1183: the PR number and a quiet mode badge yield after the word: a title is never covered by chips (branch and PR are in the hover text and the chat header).
   const pr = usePr(session.id, { ask: false }).pr;
-  const hasChips = (pr !== null && pr !== undefined && pr.state === 'OPEN') || (mode !== null && !mode.danger && showMode);
-  const yieldLevel = useYieldLevel(rowBtn, droppable, hasChips, mode !== null && mode.danger && showMode, `${stateWord}|${titleKey(session, about)}|${pr?.number ?? 0}|${mode?.label ?? ''}`);
+  // IDX-1210: a chat row does not wear a mode glyph. The mode is the composer label (and the row's hover text).
+  const hasChips = pr !== null && pr !== undefined && pr.state === 'OPEN';
+  const yieldLevel = useYieldLevel(rowBtn, droppable, hasChips, false, `${stateWord}|${titleKey(session, about)}|${pr?.number ?? 0}|${mode?.label ?? ''}`);
   if (renaming) {
     return (
       <div className="flex min-h-row-slim items-center px-1">
@@ -197,7 +196,6 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   // The short name is line 1 under the wide threshold and when the about line is off. The full first message stays in the hover.
   const fullAsk = session.titleFull && session.titleFull !== fullName ? session.titleFull : '';
   const hoverText = [fullName, stateWord, limitTip ?? '', mode?.label ?? '', smartHover, cliName, modelBit ?? '', ...meta, chipText, stoppedHint, fullAsk].filter(Boolean).join(' \u00b7 ');
-  const shieldLeads = mode?.danger === true && showMode && (stopped || interrupted || glyph.kind === 'idle' || glyph.kind === 'done' || glyph.kind === 'unread');
   return (
     // ticket 1164 (K2): the row is the kit `Row` (list, 28): its outer element carries the reorder target, the yield measure and the data hooks; the meta sits on the Row's right edge and the hover actions overlay it.
     <>
@@ -213,7 +211,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
         className={cn('group w-full', DROP_LINE, nested && ROW_NESTED)}
         title={title} titleFull={about && placement === 'title' ? undefined : session.titleFull}
         leading={
-          shieldLeads && mode ? <ModeBadge info={mode} /> : <ChatMark kind={stopped || interrupted ? 'idle' : glyph.kind} label={glyph.label} quiet={quietMark} {...(quietMark ? { title: MOTION_RULES.quietTitle } : {})} />
+          <ChatMark kind={stopped || interrupted ? 'idle' : glyph.kind} label={glyph.label} quiet={quietMark} {...(quietMark ? { title: MOTION_RULES.quietTitle } : {})} />
         }
         meta={
           <span className="hidden group-hover:grid group-focus-within:grid group-data-[menu-open]:grid">
@@ -224,10 +222,9 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
               {session.handoff ? <SquareTerminal aria-label="Continuing in terminal" data-handoff className="size-icon-status shrink-0" /> : null}
               {slim || !turn || !turn.flagged ? null : <span data-row-turn className="hidden min-w-0 @3xs:flex shrink-[4] justify-end"><TurnTag info={turn} variant="row" now={now} /></span>}
               {slim ? null : <ObserverMark sessionId={session.id} now={now} />}
-              {mode && showMode && !shieldLeads ? <span data-row-chip={mode.danger ? undefined : ''} className="inline-flex"><ModeBadge info={mode} /></span> : null}
-              {!slim && yieldLevel < 2 && !(mode && showMode) ? <span data-row-chip className="inline-flex"><PrMeta sessionId={session.id} /></span> : null}
+              {!slim && yieldLevel < 2 ? <span data-row-chip className="inline-flex"><PrMeta sessionId={session.id} /></span> : null}
               {/* ticket 609: one place for the CLI mark on every row: in the trail. Only when no other chip is there. */}
-              {!(mode && showMode) && !(pr !== null && pr !== undefined && pr.state === 'OPEN') ? <CliMark session={session} /> : null}
+              {!(pr !== null && pr !== undefined && pr.state === 'OPEN') ? <CliMark session={session} /> : null}
               {session.pinned ? <Pin aria-label="Pinned" role="img" className="size-icon-status"><title>Pinned</title></Pin> : null}
             </span>
             {slim ? null : (
@@ -278,7 +275,7 @@ const titleKey = (s: Session, about: string): string => `${s.title}|${about}|${s
 /**
  * ticket 1183 (was ticket 1159, the state word alone): which row parts yield so the title is never covered. 0 = everything shows; 1 = the state word
  * (Working, Failed, Done) is gone; 2 = the PR number and a quiet mode badge are gone too. The lowest level wins at which the whole title fits, or at
- * least `LAYOUT.sidebarRowMinTitle` px of it stay readable (3 = the Bypass badge keeps its red shield and drops its word, below `sidebarRowMinTitleBypass`). Measured on the row, re-checked when it resizes. Without a layout (tests) it stays 0.
+ * least `LAYOUT.sidebarRowMinTitle` px of it stay readable. Level 3 is unused (IDX-1210: chat rows have no Bypass shield). Measured on the row, re-checked when it resizes. Without a layout (tests) it stays 0.
  */
 function useYieldLevel(row: RefObject<HTMLElement | null>, droppable: boolean, hasChips: boolean, hasDanger: boolean, key: string): 0 | 1 | 2 | 3 {
   const [level, setLevel] = useState<0 | 1 | 2 | 3>(0);
@@ -300,7 +297,7 @@ function useYieldLevel(row: RefObject<HTMLElement | null>, droppable: boolean, h
       const need = Math.min(title.scrollWidth, LAYOUT.sidebarRowMinTitle);
       const base: 0 | 1 | 2 = ([0, 1, 2] as const).find((l) => room(l) >= need) ?? 2;
       // The Bypass badge is the last to give: below the bare minimum it keeps its red shield and drops its word.
-      const pick: 0 | 1 | 2 | 3 = base === 2 && room(2) < Math.min(title.scrollWidth, LAYOUT.sidebarRowMinTitleBypass) ? 3 : base;
+      const pick: 0 | 1 | 2 | 3 = hasDanger && base === 2 && room(2) < Math.min(title.scrollWidth, LAYOUT.sidebarRowMinTitleBypass) ? 3 : base;
       setLevel(pick);
     };
     check();

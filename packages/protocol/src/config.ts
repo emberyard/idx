@@ -2585,7 +2585,7 @@ export interface PermissionModeInfo {
    * the number of filled bars in the 4-bar glyph (Plan 0, Ask first and Don't ask 1, Accept edits 2, Auto 3, Bypass 4).
    */
   readonly step: 0 | 1 | 2 | 3 | 4;
-  /** Runs tools without any approval: red (the `danger` colour, "stop and read") and a confirm-once-per-project dialog. Only step 4. */
+  /** Runs tools without any approval: still asks once per project. The label is ink (IDX-1210). Only step 4. */
   readonly dangerous: boolean;
 }
 
@@ -2606,13 +2606,13 @@ export const PERMISSION_MODES: readonly PermissionModeInfo[] = [
 export const MODE_BARS = 4;
 
 /**
- * IDX-1171: the ONE colour rule for a mode, read by every place that shows one (composer chip, menu row, chat settings, sidebar rows,
- * header chip, Settings, phone web, native). Amber never marks a mode (amber is Needs you); Bypass is the only red one; the rest are ink.
- * The shape (icon and bars) and the word say which mode it is, so colour is never the only cue.
+ * IDX-1171 / IDX-1210: the ONE colour rule for a mode, read by every place that shows one (composer chip, menu row, chat settings,
+ * sidebar rows, header chip, Settings, phone web, native). Every mode is ink, including Bypass. Amber is Needs you; red is a failed
+ * chat, an error, or a destructive confirm. The icon and the word say which mode it is.
  */
 export type ModeTone = 'danger' | 'ink';
-export function modeTone(id: string): ModeTone {
-  return PERMISSION_MODES.find((m) => m.id === id)?.dangerous ? 'danger' : 'ink';
+export function modeTone(_id: string): ModeTone {
+  return 'ink';
 }
 
 /**

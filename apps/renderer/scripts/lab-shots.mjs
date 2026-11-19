@@ -70,6 +70,8 @@ for (const story of stories) {
         const scene = document.querySelector('[data-lab-scene]');
         return scene !== null && !document.body.innerText.includes('Starting');
       }, null, { timeout: 20_000 });
+      // IDX-1210: the notice is the subject. Wait until it is in the document so a late boot cannot drop it in one theme.
+      if (id.includes('bypass-notice')) await page.waitForSelector('[data-bypass-notice]', { timeout: 15_000 });
       await page.waitForTimeout(500);
     }
     if (id.includes('model-menu') || id.includes('usage-popover')) await page.waitForTimeout(800);

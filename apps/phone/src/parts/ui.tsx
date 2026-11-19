@@ -45,7 +45,7 @@ export function ChatTag({ status, unread }: { status: Session['status']; unread:
   return <><span className="unread-dot" aria-hidden /><Badge status="new" data-testid="chat-unread">{PHONE_WORDS.state.new_reply}</Badge></>;
 }
 
-/** IDX-1171: the CSS class that paints a mode's colour on the phone web app: `mode-danger` for Bypass (red), none for every other mode (ink). Amber is never a mode. */
+/** IDX-1210: every mode is ink. There is no red mode class. Amber is never a mode. */
 export const modeClass = (mode: string | undefined): string => (mode && modeTone(mode) === 'danger' ? ' mode-danger' : '');
 
 /** IDX-1171: the 4-bar exposure glyph, the desktop's: a mode fills `step` of the bars. */
@@ -63,22 +63,22 @@ export function ModeMark({ mode, word = true }: { mode: string; word?: boolean }
   const info = permissionModeInfo(mode as PermissionModeId);
   return (
     <span className={`mode-mark${modeClass(mode)}`} data-testid="mode-mark" data-mode={info.id}>
-      {word ? <span className={`mode-word${info.dangerous ? ' word-danger' : ''}`}>{info.label}</span> : null}
+      {word ? <span className="mode-word">{info.label}</span> : null}
     </span>
   );
 }
 
 /**
- * IDX-679: the mode badge, by the desktop's rule: only a mode other than the one the project starts new chats in. IDX-1171: except a mode
- * that never asks (Bypass), which is always badged, red, with its shield-alert icon, bars and word, never colour alone.
+ * IDX-679: the mode badge, by the desktop's rule: only a mode other than the one the project starts new chats in.
+ * IDX-1210: Bypass follows that rule and is never red.
  */
 export function ModeBadge({ mode, projectId }: { mode: string | undefined; projectId: string }) {
   const facts = usePhone((s) => s.safety);
   if (!mode) return null;
   const info = permissionModeInfo(mode as PermissionModeId);
-  if (!info.dangerous && mode === startOf(facts, projectId)) return null;
+  if (mode === startOf(facts, projectId)) return null;
   const description = mode === 'bypass' ? permissionModeDescription('bypass', 'claude', facts.bypassHeld) : info.description;
-  return <Badge status="mode" variant={info.dangerous ? 'danger' : 'neutral'} data-testid="mode-badge" title={`Permission mode: ${info.label}. ${description}`}><ModeMark mode={mode} word={false} />{GLOSSARY.chip.mode(info.label, mode)}</Badge>;
+  return <Badge status="mode" variant="neutral" data-testid="mode-badge" title={`Permission mode: ${info.label}. ${description}`}><ModeMark mode={mode} word={false} />{GLOSSARY.chip.mode(info.label, mode)}</Badge>;
 }
 
 /** The mode new chats in this project start in (the desktop's project default, not limited to what a phone may pick). */

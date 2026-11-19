@@ -7,20 +7,19 @@ import { PALETTES } from '../src/theme';
 import { Chip, badgeColors } from '../src/kit';
 
 /**
- * Ticket 1171 (colour lane M), iPhone app: the same mode scale as the desktop. Bypass, and only Bypass, paints with the danger roles; no
- * mode paints with an amber (`warning*`, `attn*`) or info role; every mode draws its bars, and the word is on the chip.
+ * Ticket 1171 / IDX-1210, iPhone app: the same mode scale as the desktop. Every mode, including Bypass, paints with ink; no
+ * mode paints with a danger, amber (`warning*`, `attn*`) or info role; every mode draws its bars, and the word is on the chip.
  */
 afterEach(cleanup);
 const flat = (node: { props: { style?: unknown } }) => StyleSheet.flatten(node.props.style as never) as Record<string, unknown>;
 
 describe('native: every mode in every place (ticket 1171)', () => {
   for (const theme of ['light', 'dark'] as const) {
-    it(`${theme}: modeInk gives Bypass the danger roles and every other mode plain ink`, () => {
+    it(`${theme}: modeInk gives every mode, including Bypass, plain ink`, () => {
       const c = PALETTES[theme];
       for (const m of PERMISSION_MODES) {
         const ink = modeInk(c, m.id);
-        if (m.id === 'bypass') expect(ink).toMatchObject({ fg: c['danger-text'], bg: c['danger-surface'], border: c['danger-text'], danger: true });
-        else expect(ink).toEqual({ fg: c.foreground, bg: undefined, border: undefined, danger: false });
+        expect(ink).toEqual({ fg: c.foreground, bg: undefined, border: undefined, danger: false });
         for (const amber of [c['attn-surface'], c['attn-border'], c['attn-text'], c.attn])
           expect([ink.fg, ink.bg, ink.border]).not.toContain(amber); // never an amber or warning colour
       }
@@ -29,7 +28,7 @@ describe('native: every mode in every place (ticket 1171)', () => {
     });
   }
 
-  it('Chip: the mode chips on the settings sheet and New chat draw the bars; Bypass is red picked or not, never amber', async () => {
+  it('Chip: the mode chips on the settings sheet and New chat draw the bars; Bypass is ink picked or not, never amber', async () => {
     const c = PALETTES.light; // the test renderer follows the system scheme: light
     const label = (id: string) => PERMISSION_MODES.find((m) => m.id === id)!.label;
     await render(<View>{PHONE_REMOTE.modes.flatMap((id) => [false, true].map((on) => <Chip key={`${id}-${on}`} mode={id} label={label(id)} on={on} onPress={() => {}} testID={`c-${id}-${on}`} />))}</View>);

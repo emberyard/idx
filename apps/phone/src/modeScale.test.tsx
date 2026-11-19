@@ -14,7 +14,7 @@ import { NO_SAFETY, usePhone } from './store';
 
 /**
  * Ticket 1171 (colour lane M), phone web: the same mode scale as the desktop. Each mode draws its own icon, its word and its bars; Bypass,
- * and only Bypass, is red (`mode-danger`); no mode ever uses an amber, warning or error class. A mode is never shown by colour alone.
+ * including Bypass, is ink. No mode uses a danger, amber, warning or error class. A mode is never shown by colour alone.
  */
 const session = (over: Partial<Session> = {}): Session => ({
   id: 's1', projectId: 'p1', profileId: 'personal', kind: 'claude', title: 'Fix login', status: 'idle', createdAt: 1, updatedAt: 1, lastEventAt: 1, pinned: false, archived: false, permissionMode: 'ask', ...over,
@@ -53,7 +53,7 @@ describe('phone web: every mode in every place (ticket 1171)', () => {
     });
   }
 
-  it('the badge on a chat row: the same mark, red only for Bypass, never amber', () => {
+  it('the badge on a chat row: the same mark, never red, never amber', () => {
     reset('ask');
     for (const id of PERMISSION_MODES.map((m) => m.id)) {
       const { unmount } = render(<ModeBadge mode={id} projectId="p1" />);
@@ -68,20 +68,18 @@ describe('phone web: every mode in every place (ticket 1171)', () => {
     }
   });
 
-  it('ModeMark paints Bypass red and every other mode ink', () => {
+  it('ModeMark paints every mode, including Bypass, as ink', () => {
     for (const m of PERMISSION_MODES) {
       const { container, unmount } = render(<ModeMark mode={m.id} />);
-      expect(container.firstElementChild!.classList.contains('mode-danger')).toBe(m.id === 'bypass');
+      expect(container.firstElementChild!.classList.contains('mode-danger')).toBe(false);
       unmount();
     }
   });
 
-  it('the stylesheet: Bypass red uses the danger tokens, and no mode class uses amber, warning or error', () => {
+  it('the stylesheet: a mode class never uses danger, amber, warning or error', () => {
     const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'styles.css'), 'utf8');
-    const rules = css.split('\n').filter((l) => /^\.(?:mode-|tag-danger|choice\.mode-danger|chip-danger)/.test(l.trim()));
-    expect(rules.length).toBeGreaterThan(5);
-    const colours = (l: string) => l.slice(l.indexOf('{')).match(/var\(--idx-[a-z-]+\)/g) ?? [];
-    for (const l of rules.filter((r) => /danger/.test(r.slice(0, r.indexOf('{'))))) for (const v of colours(l)) expect(v, l).toMatch(/--idx-(?:danger-(?:text|surface)|muted-foreground|size-phone-pill)/);
-    for (const l of rules) expect(l, l).not.toMatch(/--idx-(?:attn|warning|error|info|status)/);
+    const rules = css.split('\n').filter((l) => /^\.mode-/.test(l.trim()));
+    expect(rules.length).toBeGreaterThan(3);
+    for (const l of rules) expect(l, l).not.toMatch(/--idx-(?:danger|attn|warning|error|info|status)/);
   });
 });

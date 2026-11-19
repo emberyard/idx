@@ -89,18 +89,17 @@ describe('SessionRow (IDX-15)', () => {
   // ticket 617: the CLI mark and the second line are off by default (Settings ▸ Sidebar); this block tests them shown.
   beforeEach(() => { usePrefs.setState({ sidebarItems: { cliMark: true, rowMeta: true } }); });
   afterEach(() => { usePrefs.setState({ sidebarItems: {} }); });
-  it('ticket 1171: a chat row in Bypass carries the red Bypass badge (it was composer-only, ticket 755)', () => {
+  it('IDX-1210: a chat row in Bypass has no shield and no red', () => {
     const b = row({ permissionMode: 'bypass' });
-    const badge = b.querySelector('[data-mode-badge]');
-    expect(badge).toHaveAttribute('data-mode-badge', 'danger');
-    expect(badge).toHaveAttribute('title', 'Bypass');
-    expect(badge).toHaveClass('text-danger-text');
-    expect(badge?.className ?? '').not.toMatch(/bg-danger/);
+    expect(b.querySelector('[data-mode-badge]')).toBeNull();
+    expect(b.querySelector('svg.lucide-shield-alert')).toBeNull();
+    expect(b.className).not.toMatch(/danger/);
+    expect(b.querySelector('button')).toHaveAttribute('aria-description', expect.stringContaining('Bypass'));
   });
-  it('IDX-382: a chat in the mode its project starts in has no badge, except Bypass: the mode that never asks is never quiet', () => {
+  it('IDX-1210: a chat in the mode its project starts in has no badge, including Bypass', () => {
     usePrefs.getState().update({ alwaysBypass: true });
     const b = row({ permissionMode: 'bypass' });
-    expect(b.querySelector('[data-mode-badge]')).toHaveAttribute('data-mode-badge', 'danger');
+    expect(b.querySelector('[data-mode-badge]')).toBeNull();
     usePrefs.getState().update({ alwaysBypass: false });
   });
   it('IDX-789: a failed send uses the error mark, and a working row uses the working colour', () => {
@@ -161,12 +160,12 @@ describe('SessionRow (IDX-15)', () => {
     expect(b).not.toHaveTextContent('Claude');
     expect(b).not.toHaveTextContent('ask');
   });
-  it('a non-default session keeps the mode badge; the model is hover text, not a second line', () => {
+  it('a non-default session keeps the mode in the hover text, not as a glyph; the model is hover text too', () => {
     const b = row({ model: 'fam-b', permissionMode: 'plan', kind: 'gemini' });
     expect(b.querySelector('[data-preview]')).toBeNull();
     expect(b.querySelector('button')).toHaveAttribute('aria-description', expect.stringContaining('Fam B 4.6'));
-    expect(b.querySelector('[data-mode-badge]')).toHaveAttribute('title', 'Plan only');
-    expect(b.querySelectorAll('[data-row-chip]')).toHaveLength(1); // IDX-1183 (1.10): one chip at rest; the CLI mark gives way to it
+    expect(b.querySelector('[data-mode-badge]')).toBeNull();
+    expect(b.querySelector('button')).toHaveAttribute('aria-description', expect.stringContaining('Plan only'));
   });
   it("reads the project's remembered model from prefs", () => {
     rememberModel('p1', 'fam-b');

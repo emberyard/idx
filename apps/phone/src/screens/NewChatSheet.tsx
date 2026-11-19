@@ -127,7 +127,7 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
           <legend>{N.mode}</legend>
           {PHONE_REMOTE.modes.map((m) => (
             <Chip key={m} variant="filter" big aria-pressed={mode === m} onClick={() => pick(m)} data-testid={`mode-${m}`}>
-              <span className={permissionModeInfo(m).dangerous ? 'word-danger' : undefined}>{permissionModeInfo(m).label}</span>
+              <span>{permissionModeInfo(m).label}</span>
               {mode === m ? <Icon name="check" /> : null}
             </Chip>
           ))}

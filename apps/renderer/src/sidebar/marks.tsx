@@ -26,14 +26,14 @@ export function Age({ at, now, what = 'Last activity' }: { at: number; now: numb
 
 /**
  * Mode: one small badge on a chat row and a project row (rowDetail.modeBadge). ticket 1171: the same icon, word and bars as the composer
- * chip, and red (`danger`) for Bypass on BOTH the chat row and the project row: a chat in the mode that never asks must never look like
- * any other chat. The older "never red on a chat row" rule (ticket 617 / 630) is retired. Other modes are ink; amber is never a mode.
+ * chip. IDX-1210: the glyph is sidebar ink for every mode, including Bypass. Chat rows do not mount this (the mode lives in the composer).
+ * Amber is never a mode.
  */
 export function ModeBadge({ info }: { info: ModeBadgeInfo; /** Kept so older call sites compile; the word is the hover text, never a pill. */ compact?: boolean }) {
   const Icon = modeIcon(permissionModeInfo(info.mode).icon);
-  // Ticket 1183 (R3-24): one status-size glyph. Bypass is a red shield; the word is the tooltip. No tinted pill, no signal bars.
+  // Ticket 1183 (R3-24): one status-size glyph. The word is the tooltip. No tinted pill, no signal bars, no red shield.
   return (
-    <span data-mode-badge={info.danger ? 'danger' : 'mode'} data-mode={info.mode} role="img" aria-label={info.hint} title={info.label} className={cn('inline-flex shrink-0', info.danger ? 'text-danger-text' : 'text-sidebar-muted-foreground')}>
+    <span data-mode-badge="mode" data-mode={info.mode} role="img" aria-label={info.hint} title={info.label} className="inline-flex shrink-0 text-sidebar-muted-foreground">
       <Icon aria-hidden className="size-icon-status" />
     </span>
   );

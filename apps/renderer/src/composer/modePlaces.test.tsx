@@ -19,8 +19,8 @@ import { ModePicker } from './Pickers';
 
 /**
  * Ticket 1171 (colour lane M): ONE mode scale, drawn the same in every place a mode is shown. This renders every mode in every place and
- * asserts the colour token it paints with, its icon and its word, so a new place cannot drift. Bypass (and only Bypass) is `danger`; no mode is
- * ever `attn` (amber is Needs you), `warning`, `error` or `info`; and a mode is never shown by colour alone (icon, word and bars are asserted too).
+ * asserts the colour token it paints with, its icon and its word, so a new place cannot drift. Every mode is ink, including Bypass (IDX-1210); no mode is
+ * ever `attn` (amber is Needs you), `warning`, `error`, `info` or `danger`; and a mode is never shown by colour alone (icon, word and bars are asserted too).
  *
  * The places (the second test lists the source files that show a mode and fails when one is not here):
  *  composer chip, mode menu row, chat settings row and its options, sidebar chat row, sidebar project row, header ModeChip,
@@ -33,12 +33,12 @@ const info = (id: PermissionModeId) => PERMISSION_MODES.find((m) => m.id === id)
 const painted = (el: Element): string => [el, ...el.querySelectorAll('*')].map((e) => e.getAttribute('class') ?? '').join(' ');
 const NOT_A_MODE_COLOUR = /(?:^|\s|:)(?:text|bg|border|ring|fill|stroke|outline)-(?:attn|warning|error|info|status-(?:approval|error|working|input|plan)|success|ok)(?:-[a-z]+)?(?![\w-])/;
 
-/** The rule, per place: red for Bypass only, and nothing amber, in the element and all its children. */
+/** The rule, per place: ink for every mode, including Bypass, and nothing amber, in the element and all its children. */
 function expectTone(el: Element, id: PermissionModeId, where: string): void {
   const css = painted(el);
   expect(css, `${where} / ${id}: a mode is never amber, warning, error, info or a status colour`).not.toMatch(NOT_A_MODE_COLOUR);
-  if (modeTone(id) === 'danger') expect(css, `${where} / ${id}: Bypass is danger`).toMatch(/(?:^|\s)(?:\[&_svg\]:)?text-danger-text(?![\w-])/);
-  else expect(css, `${where} / ${id}: only Bypass is red`).not.toMatch(/danger/);
+  expect(modeTone(id), `${where} / ${id}`).toBe('ink');
+  expect(css, `${where} / ${id}: a mode is never red`).not.toMatch(/danger/);
 }
 /** The mode's own icon, drawn (so the shape says it, not only the colour). */
 function expectIcon(el: Element, id: PermissionModeId, where: string): void {
@@ -68,10 +68,10 @@ const chat = (mode: PermissionModeId, extra: Record<string, unknown> = {}) => ({
 afterEach(() => { usePrefs.setState({ ...DEFAULT_PREFS }); try { localStorage.clear(); } catch { /* none */ } });
 
 describe('every mode in every place (ticket 1171)', () => {
-  it('the mode table: steps 0-4, Bypass is the only step 4 and the only red one', () => {
+  it('the mode table: steps 0-4, Bypass is the only step 4, and no mode is red', () => {
     expect(MODES.map((m) => info(m).step).sort()).toEqual([0, 1, 1, 2, 3, 4]);
     expect(PERMISSION_MODES.filter((m) => m.step === 4).map((m) => m.id)).toEqual(['bypass']);
-    expect(MODES.filter((m) => modeTone(m) === 'danger')).toEqual(['bypass']);
+    expect(MODES.filter((m) => modeTone(m) === 'danger')).toEqual([]);
   });
 
   for (const id of MODES) {
@@ -83,7 +83,7 @@ describe('every mode in every place (ticket 1171)', () => {
       expect(chip.querySelector('svg.lucide-chevron-down'), 'composer chip / the disclosure is a chevron, not a mode icon').not.toBeNull();
       expect(chip.querySelector(`svg[class*="lucide-${info(id).icon}"]`), 'composer chip / the word stands alone').toBeNull();
       expect(chip).toHaveTextContent(info(id).label);
-      if (modeTone(id) === 'danger') expect(chip).toHaveClass('text-danger-text');
+      expect(chip.className).not.toMatch(/danger/);
       expect(chip).not.toHaveClass('bg-danger-surface');
       expect(chip.querySelector('[data-mode-bars]'), 'composer chip does not repeat the bars beside the word').toBeNull();
       const line = document.querySelector('[data-bypass-notice]');
@@ -99,8 +99,7 @@ describe('every mode in every place (ticket 1171)', () => {
       expectTone(row.querySelector('button, [role="group"]')!, id, 'chat settings row');
       expectIcon(row, id, 'chat settings row');
       expectBars(row, id, 'chat settings row');
-      if (modeTone(id) === 'danger') expect(row).toHaveAttribute('data-tone', 'danger');
-      else expect(row).not.toHaveAttribute('data-tone');
+      expect(row).not.toHaveAttribute('data-tone');
       await user.click(row.querySelector('button')!);
       for (const opt of within(row).getAllByRole('radio')) {
         const oid = MODES.find((m) => opt.textContent?.startsWith(info(m).label))!;
@@ -108,7 +107,7 @@ describe('every mode in every place (ticket 1171)', () => {
         expectBars(opt, oid, 'chat settings option');
       }
       // The sliders icon on the chip itself follows the worst row, and nothing else on this screen is red for a quiet mode.
-      if (modeTone(id) !== 'danger') expect(screen.getByTestId('chat-settings-chip').querySelector('svg')!.getAttribute('class')).not.toMatch(/danger|attn/);
+      expect(screen.getByTestId('chat-settings-chip').querySelector('svg')!.getAttribute('class')).not.toMatch(/danger|attn/);
     });
 
     it(`${id}: its row in the mode menu`, async () => {
@@ -126,23 +125,12 @@ describe('every mode in every place (ticket 1171)', () => {
     });
 
     it(`${id}: sidebar chat row, sidebar project row and the header ModeChip`, () => {
-      // Chat row: badged when it differs from what its project starts in, never for Ask first, and always for Bypass.
+      // IDX-1210: a chat row never wears a mode glyph. The mode lives in the composer (and, quietly, the header from Auto up).
       usePrefs.setState({ ...DEFAULT_PREFS });
-      const named = id !== 'ask' && (id !== modeForProject(null) || modeTone(id) === 'danger');
+      const named = id !== 'ask' && id !== modeForProject(null);
       const session = makeSession({ id: 'r1', title: 'Row', lastEventAt: Date.now(), lastActivityAt: Date.now(), permissionMode: id });
       const { unmount } = renderWithIdx(<SessionRow session={session} active={false} now={Date.now()} onSelect={() => {}} />, { state: { profiles, sessions: { r1: session } } });
-      const badge = document.querySelector('[data-mode-badge]');
-      if (!named) expect(badge).toBeNull();
-      else {
-        expect(badge, 'sidebar chat row badge').not.toBeNull();
-        expectTone(badge!, id, 'sidebar chat row');
-        expectIcon(badge!, id, 'sidebar chat row');
-        // Ticket 1183: the row shows one glyph. The word is the tooltip and the accessible name, not a pill and not the signal bars.
-        expect(badge).not.toHaveTextContent(GLOSSARY.chip.mode(info(id).label, id));
-        expect(badge).toHaveAttribute('title', GLOSSARY.chip.mode(info(id).label, id));
-        expect(badge).toHaveAttribute('aria-label', `Permission mode: ${info(id).label}. ${info(id).description}`);
-        expect(badge!.querySelector('[data-mode-bars]')).toBeNull();
-      }
+      expect(document.querySelector('[data-mode-badge]'), 'sidebar chat row').toBeNull();
       unmount();
       // Project row: badged when the project starts chats in a mode other than New chat does (Bypass always).
       const project = makeProject({ id: 'p9', name: 'Alpha' });
@@ -158,7 +146,7 @@ describe('every mode in every place (ticket 1171)', () => {
         expect(pbadge!.querySelector('[data-mode-bars]')).toBeNull();
       }
       second.unmount();
-      // Header chip (mounted by the header lane): quiet modes draw nothing, Auto is ink, Bypass is red.
+      // Header chip (mounted by the header lane): quiet modes draw nothing; Auto and Bypass are the same ink chip.
       renderWithIdx(<ModeChip mode={id} />);
       const header = screen.queryByTestId('mode-chip');
       if (info(id).step < 3) expect(header).toBeNull();

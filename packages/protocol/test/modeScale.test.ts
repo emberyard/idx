@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MODE_BARS, MODE_MENU, MODE_RISK, PERMISSION_MODES, PHONE_REMOTE, modeTone, permissionModeInfo } from '../src/config.js';
 
-/** Ticket 1171 (colour lane M): the permission modes sit on ONE exposure scale, and only the top step is red. Every surface reads it from here. */
+/** Ticket 1171 / IDX-1210: the permission modes sit on ONE exposure scale. Every mode, including Bypass, is ink. */
 describe('mode scale (ticket 1171)', () => {
   it('every mode has a step from 0 to 4; Bypass is the only step 4 and the only dangerous mode', () => {
     for (const m of PERMISSION_MODES) expect([0, 1, 2, 3, 4], m.id).toContain(m.step);
@@ -17,8 +17,9 @@ describe('mode scale (ticket 1171)', () => {
     const icon = Object.fromEntries(PERMISSION_MODES.map((m) => [m.id, m.icon]));
     expect(icon).toEqual({ ask: 'shield-question', 'accept-edits': 'file-pen', auto: 'shield-half', 'dont-ask': 'shield-x', plan: 'list-checks', bypass: 'shield-alert' });
   });
-  it('colour: only Bypass is danger; every other mode (and an unknown one) is ink; none is amber', () => {
-    expect(PERMISSION_MODES.map((m) => [m.id, modeTone(m.id)])).toEqual(PERMISSION_MODES.map((m) => [m.id, m.id === 'bypass' ? 'danger' : 'ink']));
+  it('colour: every mode, including Bypass and an unknown one, is ink; none is amber or danger', () => {
+    expect(PERMISSION_MODES.map((m) => [m.id, modeTone(m.id)])).toEqual(PERMISSION_MODES.map((m) => [m.id, 'ink']));
+    expect(modeTone('bypass')).toBe('ink');
     expect(modeTone('something-new')).toBe('ink');
   });
   it('Auto says what it does in words, not "Caution"; the phone offers a subset of the same table', () => {

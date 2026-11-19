@@ -108,7 +108,7 @@ export function Tabs<V extends string>({ label, items, value, onValueChange, var
                 // ticket 1181 (1b-15): one state set for both variants (hover, pressed, selected are fills; focus is drawn INSIDE, because the row scrolls and clips an outside ring).
                 'inline-flex min-w-0 shrink-0 items-center gap-1.5 font-medium transition-quick focus-ring-inset [&_svg]:size-icon-sm',
                 variant === 'segmented' ? 'h-control-xs rounded-md px-2 text-xs' : 'h-control-sm rounded-md px-2 text-sm',
-                // A risky option (Bypass) wears the danger text colour and its shield whether or not it is picked (ticket 1183: amber is Needs you, never a mode); picked, it also gets the tint and a check.
+                // `danger` is a destructive tab (archive, delete). A mode name, including Bypass, does not use it (IDX-1210). Amber is Needs you, never a mode.
                 t.danger && selected ? 'bg-danger-surface text-danger-text'
                   : selected ? 'bg-overlay-selected text-foreground-strong'
                     : t.danger ? 'text-danger-text hover:bg-danger-surface active:bg-danger-surface'

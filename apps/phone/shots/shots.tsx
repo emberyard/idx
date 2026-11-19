@@ -6,10 +6,14 @@ import '@idx/tokens/tokens.css';
 import '../src/styles.css';
 import { App } from '../src/app';
 import { setChat, setHome, usePhone } from '../src/store';
+import { applyTheme, useV2 } from '../src/v2';
 import { putPr } from '../src/ship';
 
 const q = new URLSearchParams(location.search);
 const S = q.get('s') ?? 'approval';
+const theme = q.get('theme') === 'light' ? 'light' : 'dark';
+applyTheme(theme);
+useV2.setState({ theme });
 const route = q.get('route') ?? (S === 'empty' || S === 'one' || S === 'offline' || S === 'done' ? '/' : S === 'changes' ? '/c/s2/changes/sum1' : S === 'usage' ? '/usage' : '/c/s2');
 if (location.hash !== `#${route}`) history.replaceState(null, '', `${location.pathname}${location.search}#${route}`);
 
@@ -57,6 +61,10 @@ if (SHIP) { sessions = [sess('s2', { title: 'Add an is_sorted helper', lastEvent
 if (S === 'one') { sessions = [sess('s2', { title: 'Crop the hero' })]; attention = []; }
 if (S === 'queued') {
   sessions = [sess('s2', { title: 'Crop the hero', status: 'working', lastEventAt: now - 20_000 })];
+  attention = [];
+}
+if (S === 'bypass') {
+  sessions = [sess('s2', { title: 'Composer', permissionMode: 'bypass', lastEventAt: now - 60_000 })];
   attention = [];
 }
 if (S === 'error') {

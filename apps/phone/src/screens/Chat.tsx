@@ -323,7 +323,7 @@ export function ChatScreen({ id }: { id: string }) {
             const on = session?.permissionMode === m;
             return (
               <RowButton key={m} variant="selectable" data-testid={`mode-${m}`} aria-pressed={on} onClick={() => chooseMode(m)}>
-                <span className={info.dangerous ? 'word-danger' : undefined}>{info.label}</span>
+                <span>{info.label}</span>
                 {on ? <Icon name="check" /> : null}
                 <small>{permissionModeDescription(m, 'claude', safety.bypassHeld)}</small>
               </RowButton>
@@ -374,7 +374,7 @@ export function ChatScreen({ id }: { id: string }) {
                 {shortModel(session.model) ?? PHONE_NATIVE.chat.modelFallback}
               </Chip>
               <Chip inline variant="value" data-testid="mode-button" aria-expanded={picking} aria-label={`${A.changeMode}: ${permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}`} onClick={() => setPicking((v) => !v)}>
-                <span className={permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).dangerous ? 'word-danger' : undefined}>{permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}</span>
+                <span>{permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}</span>
               </Chip>
             </>
           ) : null}
