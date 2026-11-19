@@ -94,7 +94,8 @@ export const HOME_PAGE = {
     working: 'Working',
     stop: 'Stop this chat',
     elapsed: (t: string) => t,
-    quiet: (t: string) => `No output ${t}`,
+    quiet: (t: string) => `No new output for ${t}`,
+    look: 'Needs a look',
     /** Needs you row. */
     moreInChat: (n: number) => `+${n} more in this chat`,
     denyNote: 'Deny with a note…',

@@ -174,7 +174,7 @@ describe('Settings', () => {
         : { id: p.id, state: 'signed-in', detail: 'Claude Max', checkedAt: 1 }),
     });
     const { user } = renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'profiles' } });
-    expect(await screen.findByRole('heading', { name: 'Accounts & CLIs' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Accounts' })).toBeInTheDocument();
     const bedrock = await screen.findByText('Bedrock', { selector: '[data-testid="account-name"]' }); // the at-a-glance strip names it too
     const row = bedrock.closest('[data-account]') as HTMLElement;
     expect(within(row).getByText('Metered')).toBeInTheDocument();

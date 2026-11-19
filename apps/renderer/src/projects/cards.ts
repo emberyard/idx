@@ -32,15 +32,16 @@ class CardSync {
   private async run(refresh: boolean): Promise<void> {
     this.busy = true; this.last = Date.now();
     try {
+      this.store.setState({ projectCardsLoad: 'loading' });
       const res = await this.client.call('project.cards', refresh ? { refresh: true } : {});
-      if (!res) return;
-      this.store.setState((s) => ({ projectCards: { ...s.projectCards, ...Object.fromEntries(res.cards.map((c) => [c.projectId, c])) } }));
+      if (!res) { this.store.setState({ projectCardsLoad: 'error' }); return; }
+      this.store.setState((s) => ({ projectCardsLoad: 'ready', projectCards: { ...s.projectCards, ...Object.fromEntries(res.cards.map((c) => [c.projectId, c])) } }));
       if (res.refreshing > 0 && this.polls < C.renderer.pollMax) {
         this.polls++;
         this.stop();
         this.timer = setTimeout(() => { this.timer = null; void this.run(false); }, C.renderer.pollMs);
       }
-    } catch { /* a host that cannot answer leaves the old cards; the page works without them */ } finally { this.busy = false; }
+    } catch { this.store.setState({ projectCardsLoad: 'error' }); } finally { this.busy = false; }
   }
 }
 

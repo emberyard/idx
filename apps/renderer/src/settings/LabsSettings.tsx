@@ -48,9 +48,10 @@ function LabItem({ row }: { row: LabRow }) {
   const extra = LAB_EXTRAS[row.id];
   const [asking, setAsking] = useState<LabState | null>(null);
   const move = (next: LabState) => { if (extra?.confirmFirst?.(row, next) && extra.Confirm) setAsking(next); else void setLab({ id: row.id, state: next }); };
+  const line = labLine(row);
   const more = (
     <>
-      <span className="block"><LabText text={row.what} /></span>
+      {row.what.trim() !== line.trim() ? <span className="block"><LabText text={row.what} /></span> : null}
       <span className="mt-1 block">{C.writes}: {row.writes} {C.keepsData}</span>
     </>
   );

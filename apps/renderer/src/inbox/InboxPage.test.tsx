@@ -531,8 +531,10 @@ describe('the Board is the Inbox (IDX-1163)', () => {
       const rows = screen.getAllByTestId('inbox-working-row');
       const row = (id: string) => rows.find((r) => r.getAttribute('data-session') === id)!;
       const q = within(row('q1')).getByTestId('row-quiet');
-      expect(q).toHaveTextContent('No output 6m');
+      expect(q).toHaveTextContent('No new output for 6 m');
       expect(q.className).not.toMatch(/attn|amber|danger|error/);
+      expect(within(row('q1')).queryByTestId('row-elapsed')).toBeNull();
+      expect(row('q1')).toHaveAttribute('data-stalled', 'true');
       expect(within(row('q2')).queryByTestId('row-quiet')).toBeNull();
     } finally { clearSignal('q1'); clearSignal('q2'); }
   });

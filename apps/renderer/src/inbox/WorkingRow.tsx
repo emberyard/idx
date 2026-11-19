@@ -2,7 +2,7 @@ import { HOME_PAGE } from '@idx/protocol/config-home';
 import { Square } from 'lucide-react';
 import { memo, useEffect, useRef } from 'react';
 import { cn } from '../lib/cn';
-import { formatAge, formatElapsed } from '../lib/format';
+import { formatElapsed, formatQuietFor } from '../lib/format';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { lastSignal } from '../store/liveSignal';
 import { placeOf, sessionLabel } from '../store/selectors';
@@ -18,29 +18,29 @@ const C = HOME_PAGE.copy;
  * subscribed to), so a streamed word does not redraw anything. ticket 1179: the elapsed time is "4m 07s" under ten minutes and "16m" after (nothing
  * ticks every second on a long run); Stop sits OVER the elapsed time on hover, so the figure keeps the column's right edge.
  */
-export const WorkingRow = memo(function WorkingRow({ row, now, active, narrow, onStop }: { row: WorkingModel; now: number; active: boolean; narrow: boolean; onStop(sessionId: string): void }) {
+export const WorkingRow = memo(function WorkingRow({ row, now, active, narrow, stalled = false, onStop }: { row: WorkingModel; now: number; active: boolean; narrow: boolean; stalled?: boolean; onStop(sessionId: string): void }) {
   const actions = useActions();
   const store = useIdxStore();
   const { session } = row;
   const project = useIdx((s) => s.projects[row.projectId]);
-  const step = liveStepOf(store.getState(), session.id, now);
-  const silent = narrow ? null : quietMs(lastSignal(session.id), now);
-  // ticket 1183 (R2-26): amber means "waits on you", so silence is ink. It is said once, as "No output 6m", and only past the stuck threshold.
-  const quiet = silent !== null && silent >= HOME_PAGE.quietAmberMs ? silent : null;
+  const step = stalled ? null : liveStepOf(store.getState(), session.id, now);
+  const silent = narrow || stalled ? null : quietMs(lastSignal(session.id), now);
+  // Silence past the stuck threshold is said once. A stalled row does not also say "Writing" or a second clock.
+  const quiet = stalled ? quietMs(lastSignal(session.id), now) : silent !== null && silent >= HOME_PAGE.quietAmberMs ? silent : null;
   const elapsed = formatElapsed(Math.max(0, now - row.startedAt));
   const root = useRef<HTMLLIElement>(null);
   useEffect(() => { if (active) root.current?.scrollIntoView({ block: 'nearest' }); }, [active]);
   return (
-    <li ref={root} data-testid="inbox-working-row" data-session={session.id} data-active={active || undefined}>
+    <li ref={root} data-testid="inbox-working-row" data-session={session.id} data-stalled={stalled || undefined} data-active={active || undefined}>
       <Row variant="list" size="md" selected={active} onClick={() => void actions.openChat(row.projectId, session.id)}
-        title={sessionLabel(session)} leading={<StatusGlyph kind="running" label={C.working} />}
+        title={sessionLabel(session)} leading={<StatusGlyph kind={stalled ? 'idle' : 'running'} label={stalled ? C.look : C.working} />}
         controlProps={{ 'data-testid': 'row-title', 'aria-description': placeOf(project) }}
         meta={
           <span className="flex items-center gap-3">
             {step ? <span data-testid="row-step" className="max-w-64 truncate type-meta text-muted-foreground">{step}</span> : null}
             <CliMark session={session} surface="panel" />
-            {quiet !== null ? <span data-testid="row-quiet" className="shrink-0 type-caption tabular-nums text-foreground">{C.quiet(formatAge(quiet))}</span> : null}
-            <span data-testid="row-elapsed" className="type-caption tabular-nums text-muted-foreground transition-quick group-hover/row:opacity-0 group-has-[[data-row-stop]:focus-visible]/row:opacity-0" title={row.exact ? undefined : 'Since the last activity'}>{C.elapsed(elapsed)}</span>
+            {quiet !== null ? <span data-testid="row-quiet" className="shrink-0 type-caption tabular-nums text-foreground">{C.quiet(formatQuietFor(quiet))}</span> : null}
+            {stalled ? null : <span data-testid="row-elapsed" className="type-caption tabular-nums text-muted-foreground transition-quick group-hover/row:opacity-0 group-has-[[data-row-stop]:focus-visible]/row:opacity-0" title={row.exact ? undefined : 'Since the last activity'}>{C.elapsed(elapsed)}</span>}
           </span>
         }
         trailing={

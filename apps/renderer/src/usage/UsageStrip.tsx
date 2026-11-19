@@ -44,9 +44,8 @@ function Line({ a, now, bar, icon }: { a: StripAccount; now: number; bar: boolea
     <span data-strip-account={a.id} className="flex min-w-0 items-center gap-1.5">
       {icon ? <BrandIcon id={icon} size="icon-sm" /> : null}
       <span className="min-w-0 max-w-[40%] shrink truncate text-sidebar-foreground/90" title={a.label}>{a.label}</span>
-      <span className="shrink-0 text-sidebar-subtle-foreground">{w.short}</span>
       {bar ? <Bar w={w} /> : null}
-      <span className="shrink-0 tabular-nums">{w.reached ? 'limit' : w.percent !== undefined ? `${w.percent}%` : C.notReported}</span>
+      <span className="shrink-0 tabular-nums">{w.reached ? 'limit' : w.percent !== undefined ? C.usedOf(w.percent, w.short) : C.notReported}</span>
       {reset ? <span className="min-w-0 shrink truncate text-sidebar-subtle-foreground" data-testid="strip-reset">{reset}</span> : null}
       {usageIsStale(a.asOf, now) && a.asOf !== undefined ? <span data-testid="usage-as-of" className="shrink-0 text-sidebar-subtle-foreground">{ACCOUNTS.copy.usageStaleAsOf(asOfText(a.asOf, now))}</span> : null}
     </span>
@@ -78,7 +77,7 @@ export function UsageStrip({ place }: { place: 'sidebar' | 'topbar' }) {
   const top = shown[0] ? headlineWindow(shown[0]) : undefined;
   const topbar = place === 'topbar';
   const summary = shown.length === 0 ? C.nothingYet
-    : shown.map((a) => { const w = headlineWindow(a); return `${a.label} ${w?.short ?? ''} ${w?.percent !== undefined ? `${w.percent}%` : C.notReported}`; }).join(', ');
+    : shown.map((a) => { const w = headlineWindow(a); return `${a.label} ${w?.percent !== undefined ? C.usedOf(w.percent, w?.short ?? 'plan') : C.notReported}`; }).join(', ');
   return (
     <div data-testid="usage-strip" data-place={place} className={cn(topbar ? 'app-no-drag flex min-w-0 shrink items-center' : 'px-2 pb-1')}>
       <Tooltip label={C.stripAria(C.title, summary)} className={topbar ? 'min-w-0' : 'w-full'}>

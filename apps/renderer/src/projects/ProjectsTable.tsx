@@ -13,7 +13,7 @@ import { useActions, useIdx } from '../store/context';
 import { needsYouByProject, useNeedsYouList } from '../store/attention';
 import type { OpenMode } from '../store/actions';
 import { type BrowserSort, projectInfos, projectLabel, sidebarChats } from '../store/selectors';
-import { Button, EmptyState, IconButton, SearchField, Segmented, SkeletonList, StatusGlyph, TextLink, Tooltip, Truncate, type VirtualListHandle, VirtualList } from '../ui';
+import { Button, EmptyState, IconButton, SearchField, Segmented, Skeleton, SkeletonList, StatusGlyph, TextLink, Tooltip, Truncate, type VirtualListHandle, VirtualList } from '../ui';
 import { aboutLine, hoverText, metaLine, sinceLine, unsavedWhy } from './cards';
 import { type ProjectRow, projectRows, sortProjectRows, workingByProject } from './table';
 
@@ -40,8 +40,14 @@ function quietMeta(card: ProjectCard | undefined): string {
 }
 
 function AboutCell({ card, now }: { card: ProjectCard | undefined; now: number }) {
+  const load = useIdx((s) => s.projectCardsLoad);
   const meta = quietMeta(card);
-  const text = !card || card.computedAt === null || card.folderMissing ? aboutLine(card) : card.description ?? '';
+  const pending = !card || card.computedAt === null;
+  if (pending && !card?.folderMissing) {
+    if (load === 'error') return <span className={cn(COL.about)} data-project-about="empty" />;
+    return <span className={cn(COL.about, 'flex-col justify-center')} data-project-about="loading"><Skeleton className="h-3 w-2/3" /></span>;
+  }
+  const text = card?.folderMissing ? aboutLine(card) : card?.description ?? '';
   return (
     <span className={cn(COL.about, 'flex-col justify-center')} data-project-about title={hoverText(card, now) || undefined}>
       {text ? <Truncate text={text} className={cn('block text-sm', card?.description ? 'text-foreground' : 'text-muted-foreground')} /> : null}
@@ -102,9 +108,9 @@ function Row({ r, now, where, active, card, onHover, showWindow, showState, onAl
         {i.project.pinned ? <Pin aria-label="Pinned" className="size-icon-status shrink-0 text-muted-foreground" /> : null}
       </button>
       <AboutCell card={card} now={now} />
-      <span className={COL.needs} data-testid="projects-col-needs" data-count={r.needs}>{r.needs > 0 ? <span className="text-xs tabular-nums text-foreground" aria-label={PROJECTS_PAGE.needsCount(r.needs)}>{r.needs}</span> : null}</span>
+      <span className={COL.needs} data-testid="projects-col-needs" data-count={r.needs}><span className={cn('text-xs tabular-nums', r.needs > 0 ? 'text-foreground' : 'text-muted-foreground')} aria-label={PROJECTS_PAGE.needsCount(r.needs)}>{r.needs}</span></span>
       <span className={COL.working} data-testid="projects-col-working" data-count={r.working}>
-        {r.working > 0 ? <><StatusGlyph kind="working" label={PROJECTS_PAGE.workingCount(r.working)} /><span className="text-xs text-foreground">{r.working}</span></> : null}
+        {r.working > 0 ? <StatusGlyph kind="working" label={PROJECTS_PAGE.workingCount(r.working)} /> : null}<span className={cn('text-xs tabular-nums', r.working > 0 ? 'text-foreground' : 'text-muted-foreground')}>{r.working}</span>
       </span>
       <span className={cn(COL.chats, 'text-xs text-muted-foreground')}>{i.chats}</span>
       <span className={cn(COL.activity, 'text-xs text-muted-foreground')}>{formatAge(now - i.lastAt)}</span>

@@ -97,8 +97,7 @@ describe('IDX-747: the usage bar', () => {
     renderWithIdx(<UsageBar />, { state: { profiles } });
     const bar = screen.getByTestId('thin-usage-bar');
     const personal = within(bar).getByText('Personal').closest('[data-bar-account]') as HTMLElement;
-    expect(personal).toHaveTextContent('Weekly');
-    expect(personal).toHaveTextContent('61%');
+    expect(personal).toHaveTextContent('61% of the weekly limit used');
     expect(within(personal).getByTestId('usage-bar-even-pace')).toHaveAttribute('data-pace', '57');
     // ticket 925: a CLI with no plan window to report is not on the bar (the panel says how to check it).
     expect(bar).not.toHaveTextContent('Gemini');
@@ -144,8 +143,7 @@ describe('IDX-747: the usage bar', () => {
     expect(bar).not.toHaveTextContent(USAGE_BAR.copy.checkFailed);
     expect(bar).toHaveTextContent(USAGE_ABSENT.noFiveHour);
     const grokLine = within(bar).getByText('Grok work').closest('[data-bar-account]') as HTMLElement;
-    expect(grokLine).toHaveTextContent('79%');
-    expect(grokLine).toHaveTextContent('Weekly');
+    expect(grokLine).toHaveTextContent('79% of the weekly limit used');
     expect(within(bar).queryByTestId('usage-bar-absent')).toBeNull(); // Gemini was never read here: off the bar
     await user.click(screen.getByRole('button', { name: /Show usage for every account/ }));
     const panel = await screen.findByTestId('usage-bar-panel');

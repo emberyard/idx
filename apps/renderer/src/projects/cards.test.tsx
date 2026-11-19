@@ -76,7 +76,7 @@ describe('Projects page cards (IDX-706)', () => {
     expect(row('p3').querySelector('[data-project-unsaved]')).toHaveTextContent('Unsaved work');
     expect(row('p3').querySelector('[data-project-unsaved]')).toHaveAttribute('title', '4 changed files not committed');
     expect(row('p3')).not.toHaveTextContent(PROJECT_CARDS.copy.noDescription); // IDX-1183 r2: no filler line
-    expect(row('p4')).toHaveTextContent(PROJECT_CARDS.copy.reading);
+    expect(row('p4').querySelector('[data-project-about="loading"]')).not.toBeNull();
     expect(row('p4').querySelector('[data-project-state]')).toBeNull(); // no state claim before the folder was read
     expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(expect.arrayContaining([PROJECT_CARDS.copy.column, PROJECT_CARDS.copy.stateColumn]));
   });
@@ -93,7 +93,7 @@ describe('Projects page cards (IDX-706)', () => {
     let n = 0;
     const client = createFakeHost({ 'project.cards': () => { n++; return n === 1 ? { cards: [card({ computedAt: null, description: null })], refreshing: 1 } : { cards: [card()], refreshing: 0 }; } });
     renderWithIdx(<ProjectsPage />, { client, state: { ...ready, projects: { p1: projects.p1 }, sessions: {} } });
-    await waitFor(() => expect(document.querySelector('[data-projects-row="p1"]')).toHaveTextContent('Reading…'));
+    await waitFor(() => expect(document.querySelector('[data-projects-row="p1"] [data-project-about="loading"]')).not.toBeNull());
     await waitFor(() => expect(document.querySelector('[data-projects-row="p1"]')).toHaveTextContent('Idx: a cockpit'), { timeout: PROJECT_CARDS.renderer.pollMs + 3000 });
     await new Promise((r) => setTimeout(r, 50));
     expect(n).toBe(2);
@@ -103,7 +103,8 @@ describe('Projects page cards (IDX-706)', () => {
     const client = createFakeHost({ 'project.cards': () => { throw new Error('down'); } });
     renderWithIdx(<ProjectsPage />, { client, state: { ...ready, projects: { p1: projects.p1 }, sessions: {} } });
     expect((await screen.findAllByText('idx')).length).toBeGreaterThan(0);
-    expect(document.querySelector('[data-projects-row="p1"]')).toHaveTextContent('Reading…');
+    expect(document.querySelector('[data-projects-row="p1"] [data-project-about="empty"]')).not.toBeNull();
+    expect(document.querySelector('[data-projects-row="p1"]')).not.toHaveTextContent('Reading');
   });
 });
 

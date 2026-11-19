@@ -1,6 +1,7 @@
 import { ChevronDown, Ellipsis, Search } from 'lucide-react';
 import { LAYOUT, SETTINGS_NAV } from '#config';
 import { useEffect, useRef, useState } from 'react';
+import { useEdgeFadeY } from '../lib/useEdgeFade';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { useWindowSize } from '../lib/useWindowSize';
 import { useActions, useIdx } from '../store/context';
@@ -66,6 +67,7 @@ export function SettingsView({ inDialog = false }: { inDialog?: boolean } = {}) 
   const title = sub === 'notices' && section === 'about' ? 'Third-party notices' : pageLabel(section);
   const page = useRef<HTMLDivElement>(null);
   const outer = useRef<HTMLDivElement>(null);
+  const fade = useEdgeFadeY(outer);
   const [headSlot, setHeadSlot] = useState<HTMLElement | null>(null);
   const stack = useNarrowerThan(page, LAYOUT.settingsSplitMinWidth);
   const listing = useSettingsSearch((s) => s.query.trim().length > 0 && !s.picked);
@@ -84,7 +86,7 @@ export function SettingsView({ inDialog = false }: { inDialog?: boolean } = {}) 
     return () => window.removeEventListener('keydown', onKey);
   }, [actions]);
   return (
-    <div ref={outer} className={cn('@container min-h-0 flex-1 overflow-y-auto overscroll-contain', inDialog ? 'h-full px-0' : 'h-0 px-gutter')}>
+    <div ref={outer} onScroll={fade.onScroll} data-fade={fade.fade === 'none' ? undefined : fade.fade} className={cn('edge-fade-y @container min-h-0 flex-1 overflow-y-auto overscroll-contain', inDialog ? 'h-full px-0' : 'h-0 px-gutter')}>
       <div ref={page} data-settings-layout={stack ? 'stack' : 'split'} data-testid="settings-column" style={inDialog ? undefined : { maxWidth: LAYOUT.settingsColumnWidth }}
         className={cn('flex w-full flex-col gap-8 pb-12', inDialog ? 'px-6 pt-6' : 'ml-12 mr-auto pt-8')}>
         {topNav ? <TopNav section={section} /> : null}
@@ -112,17 +114,17 @@ export function SettingsView({ inDialog = false }: { inDialog?: boolean } = {}) 
 }
 
 /**
- * Change 24: Settings is a centred dialog (settings-dialog wide, settings-dialog-h tall, settings-nav wide, radius xl, scrim).
- * The page, its search and its ten entries are unchanged. Esc and Back still leave it.
+ * Settings fills the window. A centred card clipped the last rows and cut "Back to …" in a 213 px rail.
+ * Esc and Back still leave it. The page fades where more content sits past the edge.
  */
 export function SettingsShell() {
   const { width } = useWindowSize();
   const topNav = width < LAYOUT.settingsTopNavBelow;
   return (
-    <div data-settings-scrim className="dialog-backdrop app-no-drag fixed inset-0 z-40 flex items-center justify-center px-6 py-8">
-      <div data-settings-dialog className="flex h-settings-dialog-h max-h-full min-h-0 w-settings-dialog max-w-full overflow-hidden border border-border text-foreground shadow-dialog">
+    <div data-settings-scrim className="app-no-drag fixed inset-0 z-40 flex bg-background">
+      <div data-settings-dialog data-settings-pane="full" className="flex h-full min-h-0 w-full overflow-hidden bg-background text-foreground" style={{ borderRadius: 0 }}>
         {topNav ? null : (
-          <div className="w-settings-nav shrink-0 overflow-y-auto border-e border-border">
+          <div className="w-72 shrink-0 overflow-y-auto border-e border-border">
             <SettingsNav plain />
           </div>
         )}

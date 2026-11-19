@@ -22,7 +22,8 @@ import { DoneRow } from './DoneRow';
 import { InboxLimitsLine } from '../activity/InboxLimitsLine';
 import { Fold, TicketItem, UnsavedItem } from './InboxFolds';
 import { handoffText } from './handoff';
-import { doneRows, listed, needsKind, riskTier, ticketRows, unsavedRows, walkOrder, workingRows } from './inboxModel';
+import { doneRows, listed, needsKind, quietMs, riskTier, ticketRows, unsavedRows, walkOrder, workingRows } from './inboxModel';
+import { lastSignal } from '../store/liveSignal';
 import { NeedsRow } from './NeedsRow';
 import { useDoneToday } from './useDoneToday';
 import { usePendingRequests } from './usePendingRequests';
@@ -211,24 +212,42 @@ function NeedsColumn({ list, fetched, now, activeKey, keysLive, narrow, onCopied
 
 /* ── Working ─────────────────────────────────────────────────────────────────────────────────────────────── */
 
+const isStalled = (sessionId: string, now: number): boolean => {
+  const silent = quietMs(lastSignal(sessionId), now);
+  return silent !== null && silent >= HOME_PAGE.quietAmberMs;
+};
+
 function WorkingColumn({ rows, activeKey, narrow, stacked }: { rows: ReturnType<typeof workingRows>; activeKey: string | null; narrow: boolean; stacked: boolean }) {
   // The one clock for every working row: this column redraws once a second, nothing above it does.
   const now = useNow(RENDERER.clockTickMs);
   const stop = useStopChat();
   const held = useHeld(rows, (r) => r.session.id);
+  const stalled = held.filter((r) => isStalled(r.session.id, now));
+  const live = held.filter((r) => !isStalled(r.session.id, now));
   const [all, setAll] = useState(false);
-  const shown = all ? held : held.slice(0, HOME_PAGE.workingShown);
-  const hidden = held.length - shown.length;
+  const shown = all ? live : live.slice(0, HOME_PAGE.workingShown);
+  const hidden = live.length - shown.length;
   const listRef = useRef<HTMLUListElement>(null);
-  useListFlip(listRef, shown.map((r) => r.session.id).join(','));
-  useWorkingMessages(shown.map((r) => r.session.id));
+  useListFlip(listRef, [...stalled, ...shown].map((r) => r.session.id).join(','));
+  useWorkingMessages([...stalled, ...shown].map((r) => r.session.id));
+  const row = (r: (typeof held)[number], quiet: boolean) => (
+    <WorkingRow key={r.session.id} row={r} now={now} stalled={quiet} active={activeKey === `w:${r.session.id}`} narrow={narrow} onStop={(id) => void stop(id)} />
+  );
   return (
     <section aria-label={C.columns.working} data-testid="inbox-col-working" className={cn('flex min-w-0 flex-col', stacked ? '' : 'min-h-0 overflow-y-auto pr-1')} style={stacked ? undefined : { flex: HOME_PAGE.columnFlex.working }}>
-      <ColumnHead label={C.columns.working} count={rows.length} />
-      {rows.length === 0 ? <Empty id="working" text={C.empty.working} /> : (
+      {stalled.length > 0 ? (
+        <>
+          <ColumnHead label={C.look} count={stalled.length} />
+          <Card padded={false} className="mb-4 overflow-hidden">
+            <ul data-testid="inbox-stalled" className={GROUP}>{stalled.map((r) => row(r, true))}</ul>
+          </Card>
+        </>
+      ) : null}
+      <ColumnHead label={C.columns.working} count={live.length} />
+      {live.length === 0 ? <Empty id="working" text={C.empty.working} /> : (
         <Card padded={false} className="mb-4 overflow-hidden">
           <ul ref={listRef} className={GROUP}>
-            {shown.map((r) => <WorkingRow key={r.session.id} row={r} now={now} active={activeKey === `w:${r.session.id}`} narrow={narrow} onStop={(id) => void stop(id)} />)}
+            {shown.map((r) => row(r, false))}
             {hidden > 0 || all ? <li><Row variant="list" size="sm" title={all ? C.less : C.more(hidden)} leading={<span aria-hidden />} onClick={() => setAll((v) => !v)} controlProps={{ 'data-testid': 'inbox-working-more' }} /></li> : null}
           </ul>
         </Card>

@@ -3945,10 +3945,10 @@ export const SMART_TITLES = {
     settingsHelp: 'A short title, a short description and a few topic tags for a chat you are working in. Idle chats are left alone. A name you typed stays.',
     off: 'Off',
     local: 'Local model',
-    gemini: 'Gemini Flash',
+    gemini: 'Fast online model',
     caps: (daily: number) => `At most one update a minute per chat, and ${daily} a day.`,
     costNote: (usdIn: number, usdOut: number, inn: number, out: number) =>
-      `A local model is free when it is already installed. Nothing is downloaded. Gemini Flash is about $${usdIn} per million tokens in and $${usdOut} out (Google list, November 2026). One update sends about ${inn} tokens and asks for about ${out} back, well under a cent. Off until you choose.`,
+      `A model on this Mac is free when it is already installed. Nothing is downloaded. The fast online model is about $${usdIn} per million tokens in and $${usdOut} out (Google list, November 2026). One update sends about ${inn} tokens and asks for about ${out} back, well under a cent. Off until you choose.`,
     summarise: 'Summarise this chat',
     summarising: 'Summarising this chat',
     updated: 'Updated the title and description',
@@ -11035,7 +11035,7 @@ export const USAGE_ACTIVITY = {
       menu: { csv: 'Export activity as CSV', json: 'Export activity as JSON', ledger: 'Export usage ledger', timeCsv: 'Export time ledger as CSV', timeJson: 'Export time ledger as JSON', reads: 'What IDX reads' },
       readsTitle: 'What IDX reads',
       readsClose: 'Close',
-      readsSettings: 'Which CLIs IDX reads is set per CLI in Settings > Accounts & CLIs.',
+      readsSettings: 'Which assistants IDX reads is set per assistant in Settings > Accounts.',
       limits: {
         title: 'Limits', checked: (ago: string) => ago, recheckAll: 'Re-check all', rechecking: 'Checking…', recheck: 'Re-check',
         none: 'No account reports plan limits yet.', failed: (why: string) => (/^could not/i.test(why) ? why : `Could not read: ${why}`), neverRead: 'Not read yet',
@@ -11348,6 +11348,15 @@ export const DIALOG_SEVERITY = {
 } as const satisfies { default: string; levels: Record<string, { token: string | null; icon: string | null; shape: 'rounded' | 'square' }> };
 export type DialogSeverity = keyof typeof DIALOG_SEVERITY.levels;
 
+/** A folder path for a sentence: home becomes ~, /private is dropped, and only the last two folders stay. */
+export function folderShown(path: string): string {
+  const tidy = path.replace(/^\/private(?=\/)/, '').replace(/^\/Users\/[^/]+/, '~').replace(/^\/home\/[^/]+/, '~');
+  const parts = tidy.split('/').filter(Boolean);
+  if (parts.length <= 2) return tidy.startsWith('~') ? tidy : path.startsWith('/') && !tidy.startsWith('/') ? `/${parts.join('/')}` : tidy || path;
+  const tail = parts.slice(-2).join('/');
+  return tidy.startsWith('~') ? `~/${tail}` : `…/${tail}`;
+}
+
 /**
  * IDX-586: wording of the destructive confirms. Rule: the title is a verb + what it acts on, the body says what is lost
  * (and what is not), the confirm button repeats the verb, Cancel is always "Cancel". The same decision reads the same
@@ -11375,7 +11384,7 @@ export const DANGER_DIALOGS = {
     removeTitle: (name: string) => `Remove “${name}”?`,
     // IDX-655: chats are never deleted. The project goes; its chats stay in the Archive, and restoring one brings the project back.
     deleteLost: (path: string) => `The sandbox's folder (${path}) is deleted; that can't be undone. Its chats are kept in the Archive; restoring one brings the sandbox back with an empty folder.`,
-    removeLost: (path: string) => `The project leaves ${PRODUCT_NAME}; your folder (${path}) is not touched. Its chats are kept in the Archive; restoring one brings the project back.`,
+    removeLost: (path: string) => `The project leaves ${PRODUCT_NAME}. The folder is not touched. Its chats are kept in the Archive; restoring one brings the project back. Folder: ${folderShown(path)}`,
     deleteConfirm: 'Delete',
     removeConfirm: 'Remove',
   },
@@ -12431,7 +12440,7 @@ export const NEW_CHAT_CLI = {
   default: 'last' as StartCliId,
   label: 'New chats start with',
   lastLabel: 'Last used',
-  hint: 'The CLI a new chat opens on. Last used follows the chat you started most recently.',
+  hint: 'Which assistant a new chat uses. Last used follows the chat you started most recently.',
   projectHint: 'Overrides Settings for this project only.',
   followSettings: 'Follow Settings',
   /** Project menu row. */
@@ -13094,6 +13103,8 @@ export const USAGE_STRIP = {
     onPace: 'On an even pace',
     noPace: 'Window length not known, so no even-pace mark',
     used: (pct: number) => `${pct}% used`,
+    /** Footer line: the number is how much of a named limit is used, never a bare percent. */
+    usedOf: (pct: number, window: string) => `${pct}% of the ${window.toLowerCase()} limit used`,
     resets: 'Resets',
     asOf: (time: string) => `As last reported at ${time}`,
     asOfNote: 'Reported by the CLI while it works, so this is not live.',
@@ -13849,7 +13860,7 @@ export const LABS = {
     choose: 'Projects',
     saveFailed: 'Could not change that switch. Nothing changed.',
     unreachable: 'Labs switches could not be read; every Labs feature is treated as Off until they can.',
-    keepsData: 'Turning it Off keeps what it made.',
+    keepsData: 'Turning it off keeps what it made.',
   },
   /**
    * Phrases inside a Labs row that name a real Settings page. The words match the sidebar and its tabs
@@ -13916,7 +13927,7 @@ export const SETTINGS_NAV = {
     { id: 'notifications', label: 'Notifications', icon: 'Bell' },
     { id: 'appearance', label: 'Appearance', icon: 'Palette' },
     { id: 'shortcuts', label: 'Keyboard', icon: 'Keyboard' },
-    { id: 'profiles', label: 'Accounts & CLIs', icon: 'UserRound' },
+    { id: 'profiles', label: 'Accounts', icon: 'UserRound' },
     { id: 'connections', label: 'Connections', icon: 'Plug' },
     { id: 'phone', label: 'Phone', icon: 'Smartphone' },
     { id: 'rules', label: 'Rules & memory', icon: 'ListChecks' },

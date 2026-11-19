@@ -68,9 +68,8 @@ function Item({ a, now, compact = false }: { a: StripAccount; now: number; compa
   return (
     <span data-bar-account={a.id} className="flex min-w-0 shrink-0 items-center gap-1.5">
       <span className="max-w-24 truncate text-foreground" title={a.label}>{a.label}</span>
-      <span className="text-muted-foreground">{w.short}</span>
       <Bar w={w} className="w-9 flex-none" />
-      <span className="tabular-nums">{w.reached ? 'limit' : w.percent !== undefined ? `${w.percent}%` : S.notReported}</span>
+      <span className="tabular-nums">{w.reached ? 'limit' : w.percent !== undefined ? USAGE_STRIP.copy.usedOf(w.percent, w.short) : S.notReported}</span>
       {/* ticket 1176 (W3): the sidebar footer keeps the name, the bar and the percent; the reset time, the 5-hour note and the stale note are in the panel (and the hover). */}
       {reset && !compact ? <span className="text-muted-foreground" data-testid="usage-bar-reset">{reset}</span> : null}
       {noFiveHour(a) && !compact ? <span data-testid="usage-no-five-hour" className="text-muted-foreground">{USAGE_ABSENT.noFiveHour}</span> : null}
@@ -134,7 +133,7 @@ export function UsageBar({ place = 'main' }: { place?: 'main' | 'sidebar' } = {}
   const summary = shown.map((a) => {
     if (absentCommand(a) !== undefined && !headlineWindow(a)) return `${a.label} ${USAGE_ABSENT.notReported}`;
     const w = headlineWindow(a);
-    return `${a.label} ${w?.short ?? ''} ${w?.percent !== undefined ? `${w.percent}%` : S.notReported}`;
+    return `${a.label} ${w?.percent !== undefined ? USAGE_STRIP.copy.usedOf(w.percent, w.short ?? 'plan') : S.notReported}`;
   }).join(', ');
   return (
     <div data-testid="thin-usage-bar" role="group" aria-label={C.barAria} className={cn('app-no-drag flex items-center gap-2 text-xs text-muted-foreground', place === 'sidebar' ? 'min-w-0 flex-1' : 'h-control-sm shrink-0 border-t border-border bg-sidebar px-3')}>

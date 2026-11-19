@@ -56,6 +56,15 @@ export function relativeAge(ms: number): string {
   return age === 'now' ? 'just now' : `${age} ago`;
 }
 
+/** A silence long enough to say aloud: "6 m", "1 h". One unit, with a space, for a sentence. */
+export function formatQuietFor(ms: number): string {
+  const m = Math.max(1, Math.round(ms / UNITS.minuteMs));
+  if (m < UNITS.minutesPerHour) return `${m} m`;
+  const h = Math.max(1, Math.round(m / UNITS.minutesPerHour));
+  if (h < 48) return `${h} h`;
+  return `${Math.round(h / 24)} d`;
+}
+
 export function formatAge(ms: number): string {
   const { minuteMs, minutesPerHour: perHour, hoursPerDay: perDay } = UNITS;
   const m = Math.floor(ms / minuteMs);
