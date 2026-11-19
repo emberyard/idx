@@ -210,7 +210,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
                   entries={() => sessionRowEntries({ store, actions, makeOps, session, inFront: active, rename: () => setRenaming(true), openColumn, order: reorder ? moveEntries(reorder.visible, session.id, (to) => move(session.id, to)) : [],
                     extra: branch?.copy ? [{ kind: 'item', id: 'remove-copy', label: WORKTREE_TASK.copy.remove, icon: Trash2, onSelect: () => useRemoveCopy.getState().open(session.id) }] : [] })} />
         }
-        className={cn('group w-full', DROP_LINE, nested && ROW_NESTED)}
+        className={cn('group w-full', DROP_LINE)}
         title={title} titleFull={about && placement === 'title' ? undefined : session.titleFull}
         leading={
           shieldLeads && mode ? <ModeBadge info={mode} /> : <ChatMark kind={stopped || interrupted ? 'idle' : glyph.kind} label={glyph.label} quiet={quietMark} {...(quietMark ? { title: MOTION_RULES.quietTitle } : {})} />
@@ -238,6 +238,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
           </span>
         }
         controlProps={{
+          ...(nested ? { className: ROW_NESTED } : {}),
           // ticket 1181 (1b-20): the status sentences are the row's description for screen readers; the sighted tooltip is the title's own (it shows only when the title is cut).
           'data-roving': 'chat',
           'aria-description': slim ? undefined : hoverText,

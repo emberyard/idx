@@ -784,8 +784,4 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
   background: var(--idx-popover);
   border-radius: var(--idx-radius-xl);
 }
-/* The user-agent stylesheet fades ::placeholder to about 0.54, so a subtle token that clears 4.5:1 paints under it. The token stays; the used ink is the token. */
-input::placeholder,
-textarea::placeholder {
-  opacity: 1;
-}
+

@@ -73,17 +73,20 @@ export function Select({ value, onValueChange, options, label, placeholder, empt
   };
   return (
     <>
+      {/* A button with width 100% inside an `items-start` column resolves that percentage against the canvas (Chrome). The width class sits on this box; the button fills the box, so an invalid select keeps its width and its arrow. */}
+      <div className={cn('min-w-0 max-w-full', className)}>
       <button
         ref={trigger} id={id} data-testid={testId} type="button" role="combobox" disabled={disabled} aria-label={label} aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? listId : undefined}
         aria-activedescendant={open && active !== null ? optionDomId(listId, active) : undefined} aria-invalid={invalid || undefined} aria-describedby={describedBy}
         data-kit="select" data-variant="default" data-size={size} data-open={open || undefined}
         onClick={() => setOpen((o) => !o)} onKeyDown={onKeyDown}
-        className={cn('flex w-full items-center gap-2 rounded-md border border-field-border bg-transparent px-3 text-left type-ui text-foreground transition-quick focus-ring hover:border-foreground/40 aria-invalid:border-danger-text disabled:pointer-events-none disabled:opacity-(--idx-effect-disabled-opacity)', heights[size], className)}
+        className={cn('flex w-full min-w-0 items-center gap-2 rounded-md border border-field-border bg-transparent px-3 text-left type-ui text-foreground transition-quick focus-ring hover:border-foreground/40 aria-invalid:border-danger-text disabled:pointer-events-none disabled:opacity-(--idx-effect-disabled-opacity)', heights[size])}
       >
         <span className={cn('min-w-0 flex-1 truncate', !chosen && 'text-subtle-foreground')}>{chosen?.label ?? placeholder ?? ''}</span>
         {loading ? <Loader className="size-icon-status" /> : null}
         <ChevronDown aria-hidden className="size-icon shrink-0 text-muted-foreground" />
       </button>
+      </div>
       <Popover open={open} onOpenChange={setOpen} anchorRef={trigger} label={label} focus="stay" role="presentation" matchAnchorWidth>
         <Listbox id={listId} label={label} options={decorated} activeId={active} onActiveChange={setActive} onSelect={choose} emptyText={emptyText} />
       </Popover>

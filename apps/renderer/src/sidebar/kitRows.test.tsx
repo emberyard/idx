@@ -30,11 +30,18 @@ describe('sidebar rows are the kit Row', () => {
     expect(kit('[data-project-row="p2"] [data-kit="row"]')).not.toBeNull();
     expect(screen.getByRole('button', { name: /^Inbox/ }).closest('[data-kit="row"]')).toHaveAttribute('data-variant', 'nav');
     const chat = screen.getByRole('button', { name: /^Fix login/ }).closest('[data-kit="row"]');
-    // IDX-1192: a sidebar chat row is 28 (sm). Nesting indents the control, not the selected fill.
+    // IDX-1192: top-level menu labels and list labels share the 8 px inset. A nested chat indents its control only.
     expect(chat).toHaveAttribute('data-size', 'sm');
-    expect(chat?.className ?? '').not.toContain('pl-(--spacing-tree-indent)');
-    expect(chat?.className ?? '').toContain('ps-[calc(var(--spacing-tree-indent)+--spacing(2))]');
-    expect(document.querySelector('[data-sidebar-edge] .overflow-y-auto')?.className).toContain('px-4');
+    const nav = document.querySelector('[data-sidebar-edge] nav, [data-sidebar-edge] .px-2');
+    expect(nav).not.toBeNull();
+    const scroller = document.querySelector('[data-sidebar-edge] .overflow-y-auto');
+    expect(scroller?.className).toContain('px-2');
+    expect(scroller?.className).not.toContain('px-4');
+    const control = chat?.querySelector(':scope > button');
+    expect(control?.className ?? '').toContain('ms-(--spacing-tree-indent)');
+    const menu = chat?.querySelector('[data-row-trailing] button');
+    expect(menu?.getAttribute('aria-label') ?? menu?.textContent ?? '').toMatch(/Chat actions|actions/i);
+    expect(menu?.className ?? '').not.toContain('spacing-tree-indent');
   });
 });
 

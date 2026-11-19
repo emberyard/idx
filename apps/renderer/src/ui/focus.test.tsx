@@ -75,13 +75,6 @@ describe('every primitive uses the shared focus ring (ticket 1175 R12)', () => {
   });
 });
 
-describe('placeholder ink is the token, not the user-agent fade (IDX-1192)', () => {
-  it('input and textarea placeholders are fully opaque', () => {
-    const css = readFileSync(join(__dirname, '..', 'styles.css'), 'utf8');
-    expect(css).toMatch(/input::placeholder,\s*textarea::placeholder\s*\{\s*opacity:\s*1;/);
-  });
-});
-
 describe('the three focus utilities and the tokens they read (ticket 1175 R12)', () => {
   const css = readFileSync(join(__dirname, '..', 'styles.css'), 'utf8');
   const body = (name: string) => {

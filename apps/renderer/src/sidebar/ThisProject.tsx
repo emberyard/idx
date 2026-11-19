@@ -50,7 +50,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
   const [renaming, setRenaming] = useState(false);
   const dots = useRef<HTMLButtonElement | null>(null);
   const waiting = useWaitingIds(); // ticket 1183: a chat that waits on you is in the Needs you group only
-  const chats = useMemo(() => withoutWaiting(projectChats({ sessions, pendingArchive: pending }, projectId), waiting), [sessions, pending, projectId, waiting]);
+  const chats = useMemo(() => withoutWaiting(projectChats({ sessions, pendingArchive: pending }, projectId), waiting, activeSession), [sessions, pending, projectId, waiting, activeSession]);
   const list = useProjectChatList(projectId, chats, activeSession, now);
   const { sections } = list;
   const byId = useMemo(() => new Map(chats.map((x) => [x.id, x])), [chats]);
@@ -114,8 +114,8 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
         <StartedElsewhereRow projectId={projectId} nested={header} />
         {/* ticket 790: the text row only when the project has no chats. With chats, the header + is the same action. */}
         {chats.length === 0 && activeSession === null ? (
-          <Row variant="list" size="sm" className={header ? ROW_NESTED : undefined} title={SIDEBAR_NAV.copy.noChatsNewChat} leading={<Plus aria-hidden />}
-            onClick={() => void actions.newChatInProject(projectId)} controlProps={{ 'data-new-chat-in': projectId, 'aria-label': SIDEBAR_NAV.copy.newChatNamed(name), 'aria-description': newChatTitle }} />
+          <Row variant="list" size="sm" title={SIDEBAR_NAV.copy.noChatsNewChat} leading={<Plus aria-hidden />}
+            onClick={() => void actions.newChatInProject(projectId)} controlProps={{ ...(header ? { className: ROW_NESTED } : {}), 'data-new-chat-in': projectId, 'aria-label': SIDEBAR_NAV.copy.newChatNamed(name), 'aria-description': newChatTitle }} />
         ) : null}
       </div>}
     </section>

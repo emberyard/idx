@@ -91,7 +91,7 @@ export function SettingsView({ inDialog = false }: { inDialog?: boolean } = {}) 
         {listing ? <SettingsSearchResults /> : (
           <>
             <div className="flex items-center justify-between gap-2">
-              <h1 className="page-title ps-[calc(var(--idx-size-hairline)+var(--spacing)*4)]">{title}</h1>
+              <h1 className="page-title">{title}</h1>
               <div className="flex items-center gap-2">
                 <div ref={setHeadSlot} data-testid="settings-head-actions" className="flex items-center gap-2" />
                 <PageMenu section={section} title={title} />

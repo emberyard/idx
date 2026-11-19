@@ -33,7 +33,7 @@ export function StartedElsewhereRow({ projectId, nested }: { projectId: string; 
   }, [client, projectId, allowed, rev, focusTick]);
   if (!allowed || count === 0) return null;
   return (
-    <Row variant="list" size="sm" className={nested ? ROW_NESTED : undefined} title={OUTSIDE_CHATS.copy.row(count)} leading={<SquareTerminal aria-hidden />} onClick={() => actions.openImport(projectId)}
-      controlProps={{ 'data-started-elsewhere': projectId, 'aria-description': OUTSIDE_CHATS.copy.rowHint }} />
+    <Row variant="list" size="sm" title={OUTSIDE_CHATS.copy.row(count)} leading={<SquareTerminal aria-hidden />} onClick={() => actions.openImport(projectId)}
+      controlProps={{ ...(nested ? { className: ROW_NESTED } : {}), 'data-started-elsewhere': projectId, 'aria-description': OUTSIDE_CHATS.copy.rowHint }} />
   );
 }
