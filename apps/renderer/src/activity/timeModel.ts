@@ -1,10 +1,22 @@
+import { UNITS } from '#config';
 import type { TimeDay } from '@idx/protocol/time-ledger';
 
 /*
  * ticket 1183: pure helper for the Time region. Days that ended before the ledger began recording are one hatched block each in the week view, which
  * filled the chart with stripes that say nothing. They are told apart here so the chart can say it once ("Before recording began") and draw only the days that
- * have a measurement. The host's numbers are not changed: these days are still in the totals as "Not measured".
+ * have a measurement. The host's numbers are not changed: these days stay in the unrecorded total.
  */
+/** Tiles on the Time card. A zero is hidden when something else was measured, and the largest figure leads. */
+export function timeTiles(t: { focus: number; agent: number; wait: number }): Array<'focus' | 'agent' | 'wait'> {
+  const rows = [
+    ['focus', t.focus],
+    ['agent', t.agent],
+    ['wait', t.wait],
+  ] as const;
+  const live = rows.filter(([, ms]) => ms >= UNITS.secondMs);
+  return [...(live.length > 0 ? live : rows)].sort((a, b) => b[1] - a[1] || rows.findIndex((r) => r[0] === a[0]) - rows.findIndex((r) => r[0] === b[0])).map(([id]) => id);
+}
+
 export function splitBeforeRecording(days: readonly TimeDay[], since: number | null): { before: TimeDay[]; shown: TimeDay[] } {
   if (since === null) return { before: [], shown: [...days] };
   const first = days.findIndex((d) => d.end > since);

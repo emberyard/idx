@@ -129,7 +129,7 @@ describe('Activity page: cost (ticket 1165)', () => {
   it('headline, by CLI, and a Breakdown by chat; a figure no turn reported is "Not reported"', async () => {
     renderWithIdx(<ActivityPage />, { client: host(), state });
     expect(await screen.findByTestId('activity-headline-cost')).toHaveTextContent('$5.30');
-    expect(screen.getByTestId('activity-headline')).toHaveTextContent('30 turns · 4 chats');
+    expect(screen.getByTestId('activity-headline')).toHaveTextContent('30 replies · 4 chats');
     expect(screen.getByTestId('activity-change')).toHaveTextContent('+6% vs the period before');
     const byCli = await screen.findByTestId('activity-by-cli');
     const grok = byCli.querySelector('[data-cli=grok]') as HTMLElement;
@@ -148,7 +148,7 @@ describe('Activity page: cost (ticket 1165)', () => {
     const cliSum = [...cli.querySelectorAll('[data-cli]')].map((r) => usd(cell(r, 3))).reduce<number>((n, v) => n + (v ?? 0), 0);
     expect(usd(within(screen.getByTestId('activity-by-cli-total')).getByText(/\$/).textContent ?? '')).toBeCloseTo(cliSum);
     const table = await screen.findByTestId('activity-breakdown-table');
-    const sum = [...table.querySelectorAll('[data-row-key]')].map((r) => usd(cell(r, 4))).reduce<number>((n, v) => n + (v ?? 0), 0);
+    const sum = [...table.querySelectorAll('[data-row-key]')].map((r) => usd(cell(r, 3))).reduce<number>((n, v) => n + (v ?? 0), 0);
     expect(usd(screen.getByTestId('activity-total-cost').textContent ?? '')).toBeCloseTo(sum);
     expect(sumColumn(chatRows(), (r) => r.costCliUsd)).toBeCloseTo(5.3);
     expect(sumColumn(result().rows, (r) => r.costCliUsd)).toBeCloseTo(result().totals.costCliUsd!);
@@ -289,7 +289,7 @@ describe('IDX-1183: Activity when no cost is reported', () => {
   it('the Daily chart draws turns per day (the host\'s count) and says so, instead of an empty chart of dashes', async () => {
     renderWithIdx(<ActivityPage />, { client: noCost(), state });
     const daily = await screen.findByTestId('activity-daily');
-    expect(within(daily).getByRole('heading', { name: 'Turns per day' })).toBeInTheDocument();
+    expect(within(daily).getByRole('heading', { name: 'Replies per day' })).toBeInTheDocument();
     const today = daily.querySelector<HTMLElement>(`[data-day="${new Date(NOW).toISOString().slice(0, 10)}"]`);
     const fill = today?.querySelector<HTMLElement>('div > div');
     expect(fill?.style.height).toBe('100%');

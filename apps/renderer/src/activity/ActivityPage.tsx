@@ -5,6 +5,7 @@ import { COMPACT_TIME } from '#config';
 import { useAsync } from '../lib/useAsync';
 import { useActions, useClient, useIdx } from '../store/context';
 import { DateRange, Dialog, DropdownMenu, IconButton, Segmented, toast, type MenuEntry } from '../ui';
+import { activityDay, activityDayRange } from './dates';
 import { buildQuery, customDays, dayString, describeFilters, effectiveRange, loadFilters, parseDay, periodOf, saveFilters, timeRangeOf, type ActivityFilters } from '../usage/activityModel';
 import { useRecheck } from '../usage/UsageBar';
 import { CostRegion } from './CostRegion';
@@ -15,16 +16,15 @@ import { TimeRegion } from './TimeRegion';
 const A = USAGE_ACTIVITY;
 const H = A.page.copy;
 
-/** "Today" · "Yesterday" · "Nov 5 – Nov 11": the period the page shows, in words. */
+/** "Today" · "Yesterday" · a range in the one activity date format. */
 export function periodLabel(f: ActivityFilters, now: number): string {
   const { sinceMs, untilMs } = periodOf(f, now);
   const last = (untilMs ?? now + 1) - 1;
-  const d = (ts: number): string => { const x = new Date(ts); return `${COMPACT_TIME.months[x.getMonth()]} ${x.getDate()}`; };
   if (dayString(sinceMs) === dayString(last)) {
     const diff = Math.round((parseDay(dayString(now)) - parseDay(dayString(sinceMs))) / DAY_MS);
-    return diff === 0 ? COMPACT_TIME.today : diff === 1 ? COMPACT_TIME.yesterday : d(sinceMs);
+    return diff === 0 ? COMPACT_TIME.today : diff === 1 ? COMPACT_TIME.yesterday : activityDay(sinceMs);
   }
-  return `${d(sinceMs)} – ${d(last)}`;
+  return activityDayRange(sinceMs, last);
 }
 
 /**

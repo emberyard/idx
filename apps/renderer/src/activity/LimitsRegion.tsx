@@ -163,7 +163,7 @@ function Card({ c, now, onRecheck, busy, daily }: { c: LimitCard; now: number; o
   const shownPaused = pausedOpen ? paused : paused.slice(0, P.pausedNames);
   const actions = useActions();
   return (
-    <KitCard variant="plain" data-testid="activity-limit-card" data-account={a.id} data-state={c.state} data-kind={c.kind} className="group relative flex h-full min-h-36 min-w-0 flex-col gap-3 overflow-hidden">
+    <KitCard variant="plain" data-testid="activity-limit-card" data-account={a.id} data-state={c.state} data-kind={c.kind} className="group relative flex min-w-0 flex-col gap-3 overflow-hidden">
       <header className="flex min-w-0 items-center gap-2">
         {icon ? <BrandIcon id={icon} size="icon" /> : null}
         <h3 className="min-w-0 truncate card-title" title={a.label}>{a.label}</h3>
@@ -175,9 +175,10 @@ function Card({ c, now, onRecheck, busy, daily }: { c: LimitCard; now: number; o
       </header>
       {c.kind === 'plan' ? <WindowList windows={a.windows} now={now} /> : null}
       {c.kind === 'failed' ? (
-        <p data-testid="activity-limit-failed" className="mt-auto flex items-baseline gap-2 type-meta text-muted-foreground">
-          <span className="min-w-0 truncate">{c.failure ?? L.neverRead}</span>
-          <TextLink className="shrink-0 align-baseline" disabled={busy} onClick={onRecheck}>{L.retry}</TextLink>
+        <p data-testid="activity-limit-failed" className="flex items-baseline gap-2 type-meta text-muted-foreground" title={c.failure}>
+          <span className="min-w-0">{L.couldnt}</span>
+          <span aria-hidden>·</span>
+          <TextLink className="shrink-0 align-baseline" disabled={busy} onClick={onRecheck}>{L.tryAgain}</TextLink>
         </p>
       ) : null}
       {c.kind === 'metered' ? <Metered a={a} daily={daily} now={now} /> : null}
@@ -221,9 +222,10 @@ export function LimitsRegion({ nonce }: { nonce: number }) {
   const daily = useAsync(() => (metered ? client.call('usage.daily', { days: USAGE_PAGE.dailyDays }).catch(() => [] as UsageDailyRow[]) : Promise.resolve([] as UsageDailyRow[])), [client, metered, nonce]);
   const checked = newestCheck(accounts);
   const canCheck = accounts.some((a) => a.planWindows);
+  const allFailed = cards.length > 0 && cards.every((c) => c.kind === 'failed');
   return (
-    <Region id="activity-limits" card={cards.length === 0} title={L.title} note={cards.length > 0 || checked !== undefined ? checkedHuman(checked, now) : undefined}
-      actions={canCheck ? <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => void run()}><RefreshCw aria-hidden className="size-icon-sm" />{busy === 'all' ? L.rechecking : L.recheckAll}</Button> : undefined}>
+    <Region id="activity-limits" card={cards.length === 0} title={L.title} note={allFailed ? L.couldnt : cards.length > 0 || checked !== undefined ? checkedHuman(checked, now) : undefined}
+      actions={!allFailed && canCheck ? <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => void run()}><RefreshCw aria-hidden className="size-icon-sm" />{busy === 'all' ? L.rechecking : L.recheckAll}</Button> : undefined}>
       {!loaded && cards.length === 0 ? (
         <div className="grid gap-3" style={{ gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, ${P.limitCardMinRem}rem), 1fr))` }} aria-busy>
           {Array.from({ length: P.limitsSkeletonCards }, (_, i) => <Skeleton key={i} className="h-36 rounded-lg" />)}
@@ -231,7 +233,7 @@ export function LimitsRegion({ nonce }: { nonce: number }) {
       ) : cards.length === 0 ? (
         <p className="type-ui text-muted-foreground" data-testid="activity-limits-none">{L.none}</p>
       ) : (
-        <div className="grid items-stretch gap-3" style={{ gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, ${P.limitCardMinRem}rem), 1fr))`, gridAutoRows: '1fr' }} data-testid="activity-limit-grid">
+        <div className="grid gap-3" style={{ gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, ${P.limitCardMinRem}rem), 1fr))` }} data-testid="activity-limit-grid">
           {cards.map((c) => <Card key={c.account.id} c={c} now={now} busy={busy === c.account.id || busy === 'all'} onRecheck={() => void run(c.account.id)} daily={daily.data ?? []} />)}
         </div>
       )}

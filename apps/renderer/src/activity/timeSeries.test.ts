@@ -1,0 +1,30 @@
+import { colorsV2, contrast, lookBase, lookPalette, resolveToken, type LookTheme } from '@idx/tokens';
+import { describe, expect, it } from 'vitest';
+import { TIME_SERIES } from './timeSeries';
+
+const hueOf = (theme: LookTheme, role: (typeof TIME_SERIES)[keyof typeof TIME_SERIES]): number => {
+  const raw = colorsV2[theme][role];
+  const m = /oklch\([\d.]+ [\d.]+ ([\d.]+)/.exec(raw);
+  if (!m) throw new Error(raw);
+  return Number(m[1]);
+};
+
+describe('time chart series colours', () => {
+  const roles = Object.values(TIME_SERIES);
+  it('are four hues, each at least 3:1 on the card in dark and light', () => {
+    expect(new Set(roles).size).toBe(4);
+    for (const theme of ['dark', 'light'] as LookTheme[]) {
+      const palette = lookPalette(theme);
+      const base = lookBase[theme];
+      const card = resolveToken(base, 'card', palette);
+      const hues = roles.map((role) => hueOf(theme, role)).sort((a, b) => a - b);
+      for (let i = 0; i < hues.length; i++) {
+        const gap = i === hues.length - 1 ? hues[0]! + 360 - hues[i]! : hues[i + 1]! - hues[i]!;
+        expect(gap).toBeGreaterThanOrEqual(40);
+      }
+      for (const role of roles) {
+        expect(contrast(resolveToken(base, role, palette), card)).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+});

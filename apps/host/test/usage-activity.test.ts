@@ -76,6 +76,18 @@ describe('queryActivity (IDX-972)', () => {
     expect(claude.costCliUsd).toBeCloseTo(2);
     expect(claude.unpricedTurns).toBe(1);
   });
+  it('a cost bar uses the local day of the event time when the stored day is a different day', () => {
+    const { db } = seed();
+    const local = new Date(2026, 10, 20, 1, 30).getTime();
+    const stored = '1999-01-01';
+    const localDay = day(local);
+    db.prepare(`INSERT INTO usage_events (id, kind, ts, day, cli, origin, model, account_id, in_total, out, cost_usd, cost_source, duration_ms, session_id, project_id)
+      VALUES ('utc-day', 'turn', ?, ?, 'claude', 'chat', 'm-a', 'acct', 1, 1, 0.42, 'cli', 1000, 's1', 'p1')`).run(local, stored);
+    const r = queryActivity(db, { sinceMs: local - 2 * D, untilMs: local + D, groupBy: 'day' }, local + 1000);
+    expect(r.days.map((d) => d.day)).toContain(localDay);
+    expect(r.days.map((d) => d.day)).not.toContain(stored);
+    expect(r.rows.map((row) => row.key)).toContain(localDay);
+  });
   it('previous period: same filters over the equal span before; null when empty', () => {
     const { db, now } = seed();
     const r = queryActivity(db, q(now), now);

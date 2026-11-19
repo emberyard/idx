@@ -68,6 +68,8 @@ export class SpanMachine {
   private review: (Live & { sessionId: string }) | null = null;
   private gap: GapLive | null = null;
   private readonly pendingClear = new Map<string, { cause: TimeClearCause; at: number }>();
+  /** Earliest time this recorder has already seen. A wait may start at its own `since` only after that, so a restart does not write hours of waiting that no agent time was recorded for. */
+  private awakeFrom = Number.POSITIVE_INFINITY;
   private running = true;
 
   constructor(private readonly d: SpanMachineDeps) {
@@ -84,6 +86,7 @@ export class SpanMachine {
   }
 
   presenceReport(p: Presence): void {
+    this.awakeFrom = Math.min(this.awakeFrom, p.at);
     const wasAsleep = this.presence?.asleep === true;
     this.presence = p;
     if (!wasAsleep && p.asleep) this.sleep(p.at);
@@ -93,6 +96,7 @@ export class SpanMachine {
 
   /** A chat's status changed (the host's `session.event` status broadcast). */
   statusChange(sessionId: string, status: SessionStatus, at: number): void {
+    this.awakeFrom = Math.min(this.awakeFrom, at);
     this.status.set(sessionId, status);
     const live = this.agents.get(sessionId);
     if (status === 'working') {
@@ -126,6 +130,8 @@ export class SpanMachine {
 
   /** The full attention list (the host's `attention.changed` broadcast). */
   attention(items: ReadonlyArray<{ sessionId: string; kind: AttentionKind; since: number }>, at: number): void {
+    const floor = this.awakeFrom;
+    this.awakeFrom = Math.min(this.awakeFrom, at);
     const seen = new Set<string>();
     for (const it of items) {
       if (!WAIT_KINDS.has(it.kind)) continue;
@@ -135,7 +141,9 @@ export class SpanMachine {
       if (live?.cause === cause) continue;
       if (live) { this.close(live, at, 'auto'); this.waits.delete(it.sessionId); }
       if (!this.running) continue;
-      this.openWait(it.sessionId, cause, Math.min(it.since, at));
+      // `since` is the request's own time only when this recorder was already awake then. Otherwise the span starts now.
+      const start = it.since >= floor && it.since <= at ? it.since : at;
+      this.openWait(it.sessionId, cause, start);
     }
     for (const [sessionId, live] of [...this.waits]) {
       if (seen.has(sessionId)) continue;

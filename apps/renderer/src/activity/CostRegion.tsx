@@ -2,13 +2,14 @@ import { USAGE_ACTIVITY } from '#config';
 import type { ActivityGroupBy, ActivityQuery, ActivityResult, ActivityRow } from '@idx/protocol/observability';
 import { useMemo, useState } from 'react';
 import { cn } from '../lib/cn';
-import { formatDuration, formatTokens, formatUsd, relativeAge } from '../lib/format';
+import { formatDuration, formatUsd, relativeAge } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { useActions, useClient, useIdx } from '../store/context';
 import { BrandIcon } from '../ui/BrandIcon';
 import { CircleAlert } from 'lucide-react';
 import { Button, Chip, Segmented, TextLink, toast, Tooltip } from '../ui';
 import { changePercent, cliLabel, hasFilters, rowName, type ActivityFilters } from '../usage/activityModel';
+import { activityDay } from './dates';
 import { cliMarkId, cliOrder, dayBars, filterChips, footerOf, isComplete, sharePercent, type DayBar } from './costModel';
 import { FilterButton } from './FilterPopover';
 import { Card, DataTable, NotReported, Region, sortBy, type Column, type TableSort } from './parts';
@@ -38,8 +39,7 @@ function Daily({ bars }: { bars: DayBar[] }) {
   // ticket 1183: when no turn in the range reported a cost, the bars show turns (the host's own count) and the title says so; a chart of dashes told nothing.
   const byTurns = max === 0 && bars.some((b) => b.turns > 0);
   const maxTurns = Math.max(1, ...bars.map((b) => b.turns));
-  const weekdays = bars.length <= P.dailyLabelsMax;
-  const label = (day: string): string => new Date(`${day}T12:00:00`).toLocaleDateString(undefined, weekdays ? { weekday: 'short', day: 'numeric' } : { day: 'numeric' });
+  const label = (day: string): string => activityDay(new Date(`${day}T12:00:00`).getTime());
   return (
     <div data-testid="activity-daily" className="flex min-w-0 flex-col gap-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -50,7 +50,7 @@ function Daily({ bars }: { bars: DayBar[] }) {
       </div>
       <ul className="flex items-end gap-1" style={{ height: `${P.dailyHeightRem}rem` }}>
         {bars.map((b, bi) => {
-          const tip = b.turns === 0 ? 'no turns' : byTurns ? b.parts.map((p) => `${cliLabel(p.cli)} ${p.turns} ${p.turns === 1 ? 'turn' : 'turns'}`).join(', ') : b.cost === null ? C.dayNone : b.parts.filter((p) => p.cost !== null).map((p) => `${cliLabel(p.cli)} ${formatUsd(p.cost!)} · ${p.turns} ${p.turns === 1 ? 'turn' : 'turns'}`).join(', ');
+          const tip = b.turns === 0 ? C.noReplies : byTurns ? b.parts.map((p) => `${cliLabel(p.cli)} ${C.reply(p.turns)}`).join(', ') : b.cost === null ? C.dayNone : b.parts.filter((p) => p.cost !== null).map((p) => `${cliLabel(p.cli)} ${formatUsd(p.cost!)} · ${C.reply(p.turns)}`).join(', ');
           const summary = C.dayTip(label(b.day), tip);
           return (
             <li key={b.day} tabIndex={0} aria-label={summary} data-day={b.day} data-cost={b.cost ?? ''} className="group/day relative flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1 rounded-sm focus-ring">
@@ -127,7 +127,6 @@ function Breakdown({ res, group, filters, now, onRow, onOpen }: { res: ActivityR
   const cols: Column<ActivityRow>[] = [
     { id: 'name', label: A.copy.colName[group], width: 'minmax(7.5rem,1fr)', sort: (r) => rowName(group, r).toLowerCase(), cell: (r) => nameCell(group, r, onOpen, onRow) },
     { id: 'turns', label: C.turnsCol, width: '5rem', right: true, sort: (r) => r.turns, cell: (r) => <span className="tabular-nums">{r.turns.toLocaleString('en-US')}</span> },
-    { id: 'out', label: C.out, width: '7rem', right: true, sort: (r) => r.out, cell: (r) => <Cell text={r.out === null ? null : formatTokens(r.out)} /> },
     { id: 'time', label: C.time, width: '7rem', right: true, sort: (r) => r.durationMs, cell: (r) => <Cell text={r.durationMs === null ? null : formatDuration(r.durationMs)} /> },
     { id: 'cost', label: C.cost, width: '7rem', right: true, sort: (r) => r.costCliUsd, cell: (r) => (r.costCliUsd === null ? <NotReported dash /> : <span className="tabular-nums" title={r.unpricedTurns > 0 ? A.copy.costNote(r.unpricedTurns) : undefined}>{formatUsd(r.costCliUsd)}{r.unpricedTurns > 0 ? '*' : ''}</span>) },
     { id: 'last', label: C.last, width: '6rem', right: true, sort: (r) => r.lastTs, cell: (r) => <span className="text-muted-foreground tabular-nums">{relativeAge(now - r.lastTs)}</span> },
@@ -145,7 +144,6 @@ function Breakdown({ res, group, filters, now, onRow, onOpen }: { res: ActivityR
           footer={<>
             <span>{complete ? C.total : `${C.total} (${res.rowCount.toLocaleString('en-US')})`}</span>
             <span className="text-right tabular-nums" data-testid="activity-total-turns">{t.turns.toLocaleString('en-US')}</span>
-            <span className="text-right"><Cell text={t.out === null ? null : formatTokens(t.out)} /></span>
             <span className="text-right"><Cell text={t.durationMs === null ? null : formatDuration(t.durationMs)} /></span>
             <span className="text-right" data-testid="activity-total-cost"><Cell text={costText(t.costCliUsd)} /></span>
             <span />

@@ -45,9 +45,10 @@ describe('Where did my time go (ticket 732)', () => {
     expect((await tile('agent')).getAttribute('title')).toContain('1h 10m with at least one agent working');
     expect((await tile('wait')).textContent).toContain('18m');
     expect((await tile('wait')).getAttribute('title')).toContain('1 wait · median 18m');
-    const unmeasured = await tile('notMeasured');
+    expect(document.querySelector('[data-time-tile=notMeasured]')).toBeNull();
+    const unmeasured = document.querySelector('[data-time-legend=gaps]') as HTMLElement;
     expect(unmeasured.getAttribute('title')).toContain('Mac asleep 8h 0m');
-    expect(unmeasured.getAttribute('title')).toContain('No input 20m');
+    expect(unmeasured.getAttribute('title')).toContain(`${TIME_LEDGER.copy.gapCause.idle} 20m`);
     // hatched bands carry their reason
     expect([...document.querySelectorAll('[data-time-gap]')].map((g) => g.getAttribute('data-time-gap'))).toEqual(['asleep', 'idle']);
     expect(screen.getByText(/20m 0s of agent time is judged from terminal output/)).toBeInTheDocument();

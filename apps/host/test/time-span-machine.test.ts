@@ -104,6 +104,16 @@ describe('SpanMachine (IDX-732)', () => {
     expect(of('wait')).toHaveLength(4);
   });
 
+  it('a wait seen for the first time does not start before this recorder was awake', () => {
+    const { m, of } = make();
+    m.attention([{ sessionId: 'old', kind: 'permission', since: 1_000 }], 400_000);
+    expect(of('wait')[0]).toMatchObject({ start: 400_000, end: null });
+    m.statusChange('live', 'needs_you', 410_000);
+    m.attention([{ sessionId: 'old', kind: 'permission', since: 1_000 }, { sessionId: 'live', kind: 'question', since: 410_000 }], 412_000);
+    const live = of('wait').find((w) => w.sessionId === 'live');
+    expect(live).toMatchObject({ start: 410_000 });
+  });
+
   it('review = focus on a chat whose reply is finished, until the next turn starts or focus moves', () => {
     const { m, of, active } = make();
     active(0);
