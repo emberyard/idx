@@ -265,6 +265,47 @@ a { color: inherit; text-decoration: none; }
 .screen-chat { display: flex; flex-direction: column; min-height: var(--full); padding-bottom: 0; }
 .thread { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: calc(var(--s) * 4) var(--pad-x-right) calc(var(--s) * 4) var(--pad-x-left); display: flex; flex-direction: column; gap: calc(var(--s) * 3); }
 .thread-fill { margin-top: auto; display: flex; flex-direction: column; gap: calc(var(--s) * 3); }
+/* IDX-1219: a short thread starts at the top. The default (no flag) stays bottom-anchored. */
+html[data-layout-exp] .thread-fill { margin-top: 0; }
+@media (min-width: 768px) {
+  html[data-layout-exp="workspace"] .tablet-split {
+    display: grid;
+    grid-template-columns: calc(var(--s) * 18) min(320px, 38vw) minmax(0, 1fr);
+    min-height: 100dvh;
+    background: var(--idx-background);
+  }
+  html[data-layout-exp="workspace"] .tablet-split .tabbar {
+    position: sticky;
+    top: 0;
+    left: auto;
+    right: auto;
+    bottom: auto;
+    height: 100dvh;
+    width: auto;
+    flex-direction: column;
+    justify-content: flex-start;
+    border-top: 0;
+    border-right: var(--line);
+    pointer-events: auto;
+  }
+  html[data-layout-exp="workspace"] .tablet-split .tabbar-row {
+    flex-direction: column;
+    width: 100%;
+    border-top: 0;
+  }
+  html[data-layout-exp="workspace"] .tablet-list {
+    min-height: 100dvh;
+    overflow: auto;
+    border-right: var(--line);
+    background: var(--idx-card);
+  }
+  html[data-layout-exp="workspace"] .tablet-detail { min-width: 0; min-height: 100dvh; }
+  html[data-layout-exp="workspace"] .tablet-pick {
+    margin: calc(var(--s) * 8) calc(var(--s) * 4);
+    color: var(--idx-muted-foreground);
+    font-size: var(--idx-ios-body);
+  }
+}
 .chat-body { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .load-earlier { align-self: center; }
 .msg { max-width: var(--full); min-width: 0; overflow-wrap: anywhere; }

@@ -17,8 +17,11 @@ const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-real-app-'));
 mkdirSync(OUT, { recursive: true });
 const DIR = mkdtempSync(join(tmpdir(), 'idx-real-app-scratch-'));
 const PORTS = await livePorts(['cdp', 'inspector']);
-const SIZES = [[1440, 900], [3840, 2160]];
-const THEMES = ['dark', 'light'];
+const SIZES = process.env.IDX_CAPTURE_SIZES
+  ? process.env.IDX_CAPTURE_SIZES.split(',').map((s) => s.split('x').map((n) => Number(n)))
+  : [[1440, 900], [3840, 2160]];
+const THEMES = process.env.IDX_CAPTURE_THEMES ? process.env.IDX_CAPTURE_THEMES.split(',') : ['dark', 'light'];
+const SCENE_FILTER = process.env.IDX_CAPTURE_SCENES ? new Set(process.env.IDX_CAPTURE_SCENES.split(',')) : null;
 
 const now = Date.now();
 let run;
@@ -89,6 +92,10 @@ try {
   await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 1`));
   await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
   await sleep(400);
+  if (process.env.IDX_LAYOUT_EXP) {
+    await M.eval(`localStorage.setItem('idx.layoutExperiment', ${JSON.stringify(process.env.IDX_LAYOUT_EXP)}); window.__idxApplyLayout?.()`);
+    await sleep(300);
+  }
 
   const openChat = async (title) => {
     const ok = await M.eval(`(() => { const b = [...document.querySelectorAll('[data-chat-row] button')].find((b) => b.innerText.includes(${JSON.stringify(title)})); b?.click(); return !!b; })()`);
@@ -106,7 +113,23 @@ try {
     ['bypass', 'Bypass notice'],
   ];
 
+  const measure = async (scene, theme, w) => {
+    const box = await M.eval(`(() => {
+      const col = document.querySelector('[data-exp-companion]') ? null : document.querySelector('.max-w-chat-auto, .max-w-chat, .max-w-none');
+      const reading = document.querySelector('[data-testid="composer-slot"]') || col;
+      const r = reading ? reading.getBoundingClientRect() : null;
+      const side = document.querySelector('nav[aria-label="Sidebar"]');
+      const sr = side ? side.getBoundingClientRect() : null;
+      const pane = document.querySelector('[data-exp-companion], [data-panel]');
+      return { column: r ? Math.round(r.width) : null, sidebar: sr ? Math.round(sr.width) : 0, pane: pane ? Math.round(pane.getBoundingClientRect().width) : 0, inner: window.innerWidth };
+    })()`);
+    const empty = box.inner ? Math.round((Math.max(0, box.inner - box.sidebar - (box.column ?? 0) - box.pane) / box.inner) * 1000) / 10 : null;
+    console.log(`measure ${scene} ${theme} ${w} column=${box.column} sidebar=${box.sidebar} pane=${box.pane} empty%=${empty}`);
+    return { ...box, empty };
+  };
+
   for (const [scene, title] of scenes) {
+    if (SCENE_FILTER && !SCENE_FILTER.has(scene)) continue;
     await openChat(title);
     if (scene === 'queued') {
       // Dev builds expose the store. A host restart never keeps a queued row, so the shot plants the real bubble.
@@ -130,6 +153,7 @@ try {
         await sleep(150);
         const file = join(OUT, `after-${scene}-${t}-${w}.png`);
         await M.shot(file);
+        await measure(scene, t, w);
         console.log(file);
       }
     }

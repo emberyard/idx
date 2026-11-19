@@ -11,6 +11,7 @@ import { writeBootLayout } from './BootSkeleton';
 import { SidebarBand } from './TopBar';
 import { SidebarRail } from '../sidebar/SidebarRail';
 import { clamp, DEFAULT_SIZES, defaultPanelWidth, panelBounds, panelPlacement, sidebarBounds, sidebarWidthFor } from './layout';
+import { LayoutExperimentPanel, useLayoutExperiment, WorkspaceCompanion } from './LayoutExperiment';
 
 /** `panelReplaces`: the window is too narrow for chat and panel side by side, so the open panel takes the chat's place (R2-63/64). */
 interface ShellCtx { wide: boolean; /** ticket 1183 (R2A2): under the wide breakpoint the sidebar is the icon rail (docked, 56 px); the full sidebar opens over the page. */ rail: boolean; overlayOpen: boolean; setOverlayOpen(o: boolean | ((o: boolean) => boolean)): void; panelReplaces: boolean }
@@ -28,6 +29,7 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
   const sizes = useIdx((s) => s.sizes);
   const actions = useActions();
   const { width: windowWidth } = useWindowSize();
+  const layoutExp = useLayoutExperiment();
   const [overlayOpen, setOverlayOpen] = useState(false);
   const { mounted: overlaySidebarMounted, closing: overlaySidebarClosing } = usePresence(!wide && overlayOpen, 'base');
   useCloseOverlayOnNavigate(setOverlayOpen);
@@ -99,6 +101,8 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
             ) : null}
             {/* Maximized panel, or a window too narrow for both: the chat stays mounted (scroll position, draft) but hidden; the panel's back control brings it back. */}
             <main hidden={(maximized && panel) || (panelReplaces && !panelClosing) ? true : undefined} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">{main}</main>
+            {layoutExp.split && !maximized ? <WorkspaceCompanion /> : null}
+            <LayoutExperimentPanel frame={layoutExp} />
             {panelMounted && panel ? (
               <PanelAside placement={placement} maximized={maximized} width={panelWidth} closing={panelClosing}>
                 {placement === 'dock' && !maximized ? (

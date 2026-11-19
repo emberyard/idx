@@ -5,6 +5,17 @@
 
 /* ticket 1191: the conversation width. Prose, tables, code and the message box all read this (the value, 680 CSS pixels, is size.chat-measure in packages/tokens). */
 :root { --chat-measure: var(--idx-size-chat-measure); }
+/* IDX-1219 experiment. Off (no data-layout-exp) keeps the 680 px measure. Claude grows the column; workspace fills its pane. */
+html[data-layout-exp="claude"] {
+  --idx-text-read: var(--exp-type, 15px);
+  --idx-leading-read: calc(var(--exp-type, 15px) * 1.55);
+}
+html[data-layout-exp="claude"] .max-w-chat-auto { max-width: min(100%, var(--exp-column, 760px)); }
+html[data-layout-exp="workspace"][data-exp-split="1"] :is(.max-w-chat-auto, .max-w-chat, .max-w-chat-fluid, .max-w-chat-wide) { max-width: 100%; }
+html[data-layout-exp] [data-placement='center']:not([data-new-chat-page]) { justify-content: center; }
+html[data-layout-exp] [data-placement='center']:not([data-new-chat-page]) > .relative { flex: 0 1 auto; justify-content: center; }
+html[data-layout-exp] [data-placement='center']:not([data-new-chat-page]) [data-testid='composer-slot'] { margin-bottom: 0; }
+html[data-layout-exp] [data-placement='center']:not([data-new-chat-page]) [data-transcript-scroller] { flex: 0 1 auto; }
 
 @theme {
   /* ticket 651: every repeating indicator is smooth. The stepped versions jumped and held, which read as a stall. */

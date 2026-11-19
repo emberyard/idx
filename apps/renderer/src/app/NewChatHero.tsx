@@ -1,5 +1,6 @@
 import { NEW_CHAT_TERMINAL_LINK, START_OVER } from '#config';
 import type { Project } from '../host/rpc';
+import { readLayoutDirection, LAYOUT_EXPERIMENT_KEY } from '../lib/layoutExperiment';
 import { NewChatHeading } from '../newchat/NewChatHeading';
 import { useChatSessionId } from '../store/chatScope';
 import { useActions, useIdx } from '../store/context';
@@ -32,6 +33,16 @@ export function NewChatHero({ project }: { project: Project | undefined }) {
   const existing = useIdx((s) => chatId !== null && s.sessions[chatId] !== undefined);
   // ticket 1178 E1: a draft says what to do and where; an existing blank chat keeps its own line.
   if (!existing) return <NewChatHeading project={project} as="h1" />;
+  const experiment = readLayoutDirection(location.search, localStorage.getItem(LAYOUT_EXPERIMENT_KEY));
+  if (experiment !== 'off') {
+    const where = project?.name ? ` in ${project.name}` : '';
+    return (
+      <div data-exp-empty className="mx-auto flex w-full max-w-chat flex-col items-center gap-2 px-gutter pb-2 pt-3 text-center">
+        <h1 className="page-title max-w-full [overflow-wrap:anywhere]">{`What should we do${where}?`}</h1>
+        <p className="text-sm text-muted-foreground">The message box is here with you. Recent work stays in the sidebar.</p>
+      </div>
+    );
+  }
   return (
     <div className="group mx-auto flex w-full max-w-chat flex-col items-center gap-1 px-gutter pb-5 pt-3 text-center">
       <h1 className="page-title max-w-full [overflow-wrap:anywhere]">{START_OVER.copy.emptyChatTitle}</h1>

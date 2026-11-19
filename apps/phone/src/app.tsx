@@ -22,6 +22,7 @@ import { captureShare } from './share';
 import { applyTheme, loadV2, useV2 } from './v2';
 import { ButtonLink, Notice } from './kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
+import { LAYOUT_EXPERIMENT_KEY, readLayoutDirection, tabletSplits } from './layoutExperiment';
 
 export const ConnContext = createContext<Connection | null>(null);
 export function useConn(): Connection {
@@ -240,13 +241,29 @@ export function App({ conn }: { conn: Connection }) {
   // Until the Mac says which screens it has, Usage and Settings stay (they read what they can, and Settings works offline).
   const more = v2On || !v2Checked;
   const tab = route.name === 'home' || route.name === 'projects' ? route.name : null;
+  const direction = readLayoutDirection(window.location.search, localStorage.getItem(LAYOUT_EXPERIMENT_KEY));
+  const [viewport, setViewport] = useState(() => window.innerWidth);
+  useEffect(() => {
+    document.documentElement.dataset.layoutExp = direction === 'off' ? '' : direction;
+    if (direction === 'off') delete document.documentElement.dataset.layoutExp;
+    const onResize = () => setViewport(window.innerWidth);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [direction]);
+  const split = tabletSplits(viewport, direction);
   return (
     <ConnContext.Provider value={conn}>
       <PendingAllowHost />
       <Banner route={route} />
-      {/* IDX-922: one odd answer from the Mac breaks one screen, with a way out, never the whole app. Keyed so a new route starts clean. */}
-      <ScreenBoundary key={hrefOf(route)}>{screen}</ScreenBoundary>
-      {tab ? <TabBar current={tab} more={more} /> : null}
+      {/* IDX-1219 workspace: tablet keeps the list beside the open chat. Off and phone width stay one column. */}
+      <div className={split ? 'tablet-split' : undefined} data-testid="phone-shell" data-tablet-split={split || undefined}>
+        {split ? <TabBar current={tab ?? 'home'} more={more} /> : null}
+        {split ? <aside className="tablet-list" aria-label="Chats"><Home /></aside> : null}
+        <div className={split ? 'tablet-detail' : undefined}>
+          <ScreenBoundary key={hrefOf(route)}>{split && route.name === 'home' ? <p className="tablet-pick">Choose a chat.</p> : screen}</ScreenBoundary>
+        </div>
+        {!split && tab ? <TabBar current={tab} more={more} /> : null}
+      </div>
     </ConnContext.Provider>
   );
 }
