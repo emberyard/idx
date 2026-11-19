@@ -82,7 +82,7 @@ export function SettingRow({ k, label, help, more, changed = false, defaultLabel
   return (
     <div data-settings-row {...(k ? { 'data-setting-key': k } : {})} {...attrs} data-setting-label={w.label} data-row-layout={stack ? 'stack' : 'split'} data-changed={changed || undefined}
       onClick={onActivate && !disabled ? (e) => { if (!(e.target as HTMLElement).closest('button, a, input, label, [role=menuitem]')) onActivate(); } : undefined}
-      className={cn('group/row group/sw grid items-center gap-x-3 border-b border-border/70 px-4 py-2 last:border-b-0', hasHelp ? 'min-h-12' : 'min-h-9',
+      className={cn('group/row group/sw grid items-center gap-x-3 border-b border-border/70 px-4 last:border-b-0', hasHelp ? 'min-h-12 py-1.5' : 'min-h-control',
         stack ? 'grid-cols-[minmax(0,1fr)_calc(var(--spacing)*6)]' : 'grid-cols-[minmax(0,1fr)_calc(var(--spacing)*6)_auto]', onActivate && !disabled && 'cursor-pointer')}>
       <div className="min-w-0 type-ui text-foreground">
         <span>{w.label}</span>
@@ -325,13 +325,13 @@ export function ActionRow({ k, label, help, more, action, onClick, busy = false,
 }
 
 /**
- * A titled block: a heading (13/18, 500, muted), 8 above its card; sections sit 32 apart. An optional menu (⋯) at the heading's right edge holds the section's
+ * A titled block: a 24 px heading box (13/18 label, not clipped), 8 above its card. An optional menu (⋯) at the heading's right edge holds the section's
  * resets. `name` is what a deep link and a search result scroll to.
  */
 export function Section({ name, title, menu, menuKey, more, bare = false, children }: { name: string; title?: string; menu?: MenuEntry[]; /** The home key of the action in the menu (an action that has no row of its own), so search and the reachability test find it. */ menuKey?: string; more?: ReactNode; /** The children are cards or blocks already (an unconverted page's own component): no card around them. */ bare?: boolean; children: ReactNode }) {
   return (
     <section data-settings-section={name} aria-label={title ?? name} className="flex flex-col gap-2">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex h-6 items-center justify-between gap-2">
         <h2 className="group-label text-muted-foreground">{title ?? name}</h2>
         {menu && menu.length > 0 ? (
           <DropdownMenu label={`${title ?? name} menu`} align="end" entries={menu}
@@ -364,7 +364,7 @@ export function AdvancedFold({ count, children }: { count: number; children: Rea
   );
 }
 
-/** Gaps between sections: 32. */
+/** Gaps between sections: 16. With the 24 px heading and 8 px under it, one card to the next is 48. */
 export function Sections({ children }: { children: ReactNode }) {
-  return <div className="flex flex-col gap-8">{children}</div>;
+  return <div className="flex flex-col gap-4">{children}</div>;
 }

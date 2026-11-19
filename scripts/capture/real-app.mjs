@@ -91,7 +91,7 @@ try {
   await sleep(400);
 
   const openChat = async (title) => {
-    const ok = await M.eval(`(() => { const b = [...document.querySelectorAll('[data-chat-row] button')].find((b) => b.innerText.includes(${JSON.stringify(title)})); b?.click(); return !!b; })()`);
+    const ok = await M.eval(`(() => { const b = [...document.querySelectorAll('[data-chat-row] button, [data-needs-row] button')].find((b) => b.innerText.includes(${JSON.stringify(title)})); b?.click(); return !!b; })()`);
     if (!ok) throw new Error(`chat not in the sidebar: ${title}`);
     await sleep(700);
   };
