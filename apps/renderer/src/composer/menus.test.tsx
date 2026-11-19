@@ -89,9 +89,9 @@ describe('composer menus', () => {
     expect(menu).toHaveTextContent(/Claude/);
     // Four models: search stays off until there are more than eight. The label is still the accessible name on the long list.
     expect(screen.queryByRole('searchbox', { name: MODEL_MENU.copy.searchLabel })).toBeNull();
-    expect(screen.getByRole('menuitemcheckbox', { name: 'Default model', description: /Picks \(now Fam A 5\.5\)/ })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Default model', description: /Claude Code chooses \(now Fam A 5\.5\)/ })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getAllByRole('menuitemcheckbox').map((e) => e.textContent)).toEqual([
-      'Default modelPicks (now Fam A 5.5)', 'Fam A 5.5fam-a', 'Fam B 4.6fam-b-4-6', 'Fam A 5.1fam-a-5-1',
+      'Default modelClaude Code chooses (now Fam A 5.5)', 'Fam A 5.5fam-a', 'Fam B 4.6fam-b-4-6', 'Fam A 5.1fam-a-5-1',
     ]);
     await user.click(screen.getByRole('menuitemcheckbox', { name: 'Fam A 5.1' }));
     expect(client.calls.at(-1)).toEqual({ method: 'session.setModel', params: { sessionId: 's1', model: 'fam-a-5-1' } });

@@ -278,8 +278,8 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
             // ticket 587: focus stays on this container; the screen reader follows the active row (same model as the listboxes).
             aria-activedescendant={items[active] ? optionDomId(menuId, items[active].id) : undefined}
             onKeyDown={onKeyDown}
-            style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, maxHeight: pos?.maxHeight, maxWidth: pos ? `min(var(--idx-size-menu-max), ${pos.maxWidth}px)` : undefined, visibility: pos ? 'visible' : 'hidden' }}
-            className={cn('app-no-drag fixed z-50 min-w-menu-min animate-popup-in overscroll-contain border border-border bg-popover p-1 text-sm shadow-menu outline-none data-[closing]:pointer-events-none data-[closing]:animate-popup-out', shape === 'model' ? 'w-max min-w-model-menu max-w-model-menu-max rounded-xl' : 'rounded-lg', filtering ? 'flex flex-col overflow-hidden' : 'overflow-y-auto', filtering && shape !== 'model' && 'min-w-80')}
+            style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, maxHeight: pos?.maxHeight, maxWidth: pos ? `min(var(${shape === 'model' ? '--idx-size-model-menu-max' : '--idx-size-menu-max'}), ${pos.maxWidth}px)` : undefined, visibility: pos ? 'visible' : 'hidden' }}
+            className={cn('app-no-drag fixed z-50 min-w-menu-min animate-popup-in overscroll-contain overflow-x-hidden border border-border bg-popover p-1 text-sm shadow-menu outline-none data-[closing]:pointer-events-none data-[closing]:animate-popup-out', shape === 'model' ? 'w-max min-w-model-menu max-w-model-menu-max rounded-xl' : 'rounded-lg', filtering ? 'flex flex-col overflow-y-hidden' : 'overflow-y-auto', filtering && shape !== 'model' && 'min-w-80')}
           >
             {filtering && search ? (
               <input
@@ -336,7 +336,7 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
                   onMouseEnter={() => { if (idx >= 0) { setKeyNav(true); setActive(idx); } }}
                   onClick={() => { if (!e.disabled) choose(e); }}
                   className={cn(
-                    'flex min-h-menu-item cursor-default items-center gap-2 rounded-sm px-2 py-1 transition-quick',
+                    'flex min-h-menu-item min-w-0 max-w-full cursor-default items-center gap-2 rounded-sm px-2 py-1 transition-quick',
                     'data-[active]:bg-overlay-selected [&_svg]:size-icon',
                     e.destructive || e.caution ? 'text-danger-text [&_svg]:text-danger-text' : '[&_svg]:text-muted-foreground',
                   )}
@@ -346,14 +346,14 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
                       {e.glyph ?? (Icon ? <Icon aria-hidden className={cn(dim)} /> : <span aria-hidden className="size-4 shrink-0" />)}
                     </span>
                   ) : null}
-                  <span className={cn('flex flex-col', shape === 'model' ? 'w-max shrink-0' : 'min-w-0 flex-1')}>
+                  <span data-menu-label className={cn('flex min-w-0 max-w-full flex-col', shape === 'model' ? 'w-full' : 'flex-1')}>
                     <span id={`${domId}-label`} className="flex min-w-0 items-center gap-1.5"><span className={cn('truncate', dim)}>{e.label}</span>{e.tag ? <Badge>{e.tag}</Badge> : null}</span>
-                    {e.code && e.code !== e.label ? <span aria-hidden className="truncate type-code text-muted-foreground">{e.code}</span> : null}
-                    {e.quiet ? <span aria-hidden className="shrink-0 text-xs text-muted-foreground">{e.quiet}</span> : null}
-                    {/* A model hint stays one line so the menu grows to it (capped at model-menu-max). Other menus wrap inside the cap. */}
+                    {e.code && e.code !== e.label ? <span aria-hidden className="block min-w-0 max-w-full truncate type-code text-muted-foreground">{e.code}</span> : null}
+                    {e.quiet ? <span aria-hidden className="min-w-0 truncate text-xs text-muted-foreground">{e.quiet}</span> : null}
+                    {/* A model hint stays one line. Past the menu cap it truncates; the menu itself is the piece that grows. */}
                     {/* ticket 587: only the label and icon dim; the reason keeps normal muted contrast (the whole-row opacity made it 2.78:1). */}
                     {e.tooltip && !e.description ? <span id={`${domId}-desc`} className="sr-only">{e.tooltip}</span> : null}
-                    {e.description ? <span id={`${domId}-desc`} title={e.oneLine ? (e.tooltip ?? e.description) : undefined} className={descriptions === 'tooltip' ? 'sr-only' : cn('text-xs text-muted-foreground', shape === 'model' || e.oneLine ? 'whitespace-nowrap' : 'text-pretty', e.oneLine && shape !== 'model' && 'truncate')}><InlineCode text={e.description} /></span> : null}
+                    {e.description ? <span id={`${domId}-desc`} title={shape === 'model' || e.oneLine ? (e.tooltip ?? e.description) : undefined} className={descriptions === 'tooltip' ? 'sr-only' : cn('min-w-0 text-xs text-muted-foreground', shape === 'model' || e.oneLine ? 'truncate' : 'text-pretty')}><InlineCode text={e.description} /></span> : null}
                     {e.extra ? <span className="mt-0.5" onClick={(ev) => ev.stopPropagation()} onKeyDown={(ev) => ev.stopPropagation()}>{e.extra}</span> : null}
                   </span>
                   {e.trailing ?? null}

@@ -45,7 +45,12 @@ describe('IDX-1191 batch C: settings surface', () => {
     expect(document.querySelector('[data-theme-swatch]')).toBeNull();
     expect(screen.getByRole('radiogroup', { name: 'Theme' })).toBeInTheDocument();
     const row = document.querySelector('[data-setting-key="chatColumns"]') as HTMLElement;
-    expect(row.className).toMatch(/\bmin-h-9\b/);
+    expect(row.className).toMatch(/\bmin-h-12\b/);
+    expect(row.className).toMatch(/\bpy-1\.5\b/);
+    expect(row.className).toMatch(/\bpx-0\b/);
+    expect(row.className).not.toMatch(/\bpx-4\b/);
+    const headed = document.querySelector('[data-settings-section="Window"] h2') as HTMLElement;
+    expect(headed.className).not.toMatch(/\bpx-4\b/);
     const help = row.querySelector('[data-setting-help]') as HTMLElement;
     expect(help).not.toHaveAttribute('data-help-rest');
     expect(help.textContent).not.toBe('');

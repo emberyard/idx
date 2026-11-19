@@ -22,6 +22,9 @@ it('IDX-1191: a one-line toast is centred on the card, Needs you keeps its mark,
   expect(neutral.querySelector('[data-toast-mark]')).toBeNull();
   expect(card('Done').querySelector('[data-toast-mark]')).toBeNull();
   expect(card('Needs you').querySelector('[data-toast-mark]')).toHaveAttribute('data-toast-mark', 'attn');
+  expect(card('Needs you').querySelector('.sr-only')).toBeNull();
+  expect(card('Needs you').textContent).not.toMatch(/Needs you\.\s*Needs you/);
+  expect(card('Could not save').querySelector('.sr-only')?.textContent).toBe('Error. ');
   expect(card('Needs you').querySelector('[data-glyph="answer"]')).not.toBeNull();
   expect(card('Heads up').querySelector('[data-toast-mark]')).toHaveAttribute('data-toast-mark', 'warning');
   const error = card('Could not save');

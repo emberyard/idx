@@ -83,6 +83,14 @@ export const TOAST_VARIANTS = ['info', 'undo', 'error'] as const;
 /** The lead word a screen reader hears before the title, so the tone is never colour alone. */
 const LEAD = { neutral: '', success: 'Done. ', warning: 'Warning. ', attn: 'Needs you. ', error: 'Error. ' } as const;
 
+/** Skip the lead when the title already starts with that word, so a reader does not hear it twice. */
+export function toastLead(tone: keyof typeof LEAD, title: string): string {
+  const lead = LEAD[tone];
+  if (!lead) return '';
+  const word = lead.trim().replace(/\.$/, '');
+  return title === word || title.startsWith(`${word} `) || title.startsWith(`${word}.`) ? '' : lead;
+}
+
 /**
  * ticket 218: a calm tip never sits on the composer's Send / Attach row (it did in short windows, where the bottom-right
  * corner IS that row). While one shows, it floats just above the chat's composer, right-aligned with it; with no
@@ -185,6 +193,7 @@ function ToastMark({ tone }: { tone: NonNullable<ToastInput['tone']> }) {
 
 function ToastCard({ t, onDismiss, onHold }: { t: ToastItem; onDismiss: (id: string) => void; onHold: (id: string, on: boolean) => void }) {
   const tone = t.tone ?? 'neutral';
+  const lead = toastLead(tone, t.title);
   const single = Boolean(t.line) || (!t.description && !t.action && !t.secondaryAction);
   return (
     <div role={tone === 'error' ? 'alert' : 'status'} data-kit="toast" data-variant={tone === 'error' ? 'error' : t.undo ? 'undo' : 'info'} data-closing={t.leaving || undefined}
@@ -194,7 +203,7 @@ function ToastCard({ t, onDismiss, onHold }: { t: ToastItem; onDismiss: (id: str
       {/* Neutral and success stay as words. Needs you keeps its triangle. A warning keeps an ink triangle. An error keeps the alert. */}
       {!t.line ? <ToastMark tone={tone} /> : null}
       <div className={cn('min-w-0 flex-1', t.line && 'truncate')}>
-        <p className={cn('text-sm', t.line && 'truncate')}><span className="sr-only">{LEAD[tone]}</span>{t.title}</p>
+        <p className={cn('text-sm', t.line && 'truncate')}>{lead ? <span className="sr-only">{lead}</span> : null}{t.title}</p>
         {t.description ? <p className="text-xs text-muted-foreground">{t.description}</p> : null}
         {t.action || t.secondaryAction ? (
           // ticket 631: the actions wrap in a narrow card instead of running past its edge (a clipped "Turn off all hints").

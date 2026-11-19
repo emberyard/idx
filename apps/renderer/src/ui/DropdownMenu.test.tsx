@@ -7,15 +7,25 @@ import { Check } from 'lucide-react';
 import { MENUS } from '#config';
 import { DropdownMenu, type MenuEntry, typeaheadMatch } from './DropdownMenu';
 
-it('IDX-1191: the model menu grows with its line, from 200 px up to 320, and keeps radius xl', () => {
-  render(<DropdownMenu label="Model" shape="model" open entries={[{ kind: 'item', id: 'm', label: 'Opus', description: 'Picks (now Claude Opus)', onSelect: () => {} }]} trigger={(p) => <Button {...p}>Model</Button>} />);
+it('the model menu grows with its line, from 200 px up to 320, and keeps radius xl', () => {
+  const long = 'gemini-2.5-pro-preview-06-05-thinking-exp-01-21';
+  render(<DropdownMenu label="Model" shape="model" open entries={[{ kind: 'item', id: 'm', label: 'Gemini 2.5 Pro Preview', description: long, onSelect: () => {} }]} trigger={(p) => <Button {...p}>Model</Button>} />);
   const menu = screen.getByRole('menu', { name: 'Model' });
   expect(menu.className).toMatch(/\bw-max\b/);
   expect(menu.className).toMatch(/\bmin-w-model-menu\b/);
   expect(menu.className).toMatch(/\bmax-w-model-menu-max\b/);
+  expect(menu.style.maxWidth).toContain('--idx-size-model-menu-max');
+  expect(menu.className).toMatch(/\boverflow-x-hidden\b/);
   expect(menu.className).not.toMatch(/(?:^|\s)w-model-menu(?:\s|$)/);
   expect(menu.className).toMatch(/\brounded-xl\b/);
-  expect(screen.getByText('Picks (now Claude Opus)').className).toMatch(/\bwhitespace-nowrap\b/);
+  const label = menu.querySelector('[data-menu-label]') as HTMLElement;
+  expect(label.className).toMatch(/\bmin-w-0\b/);
+  expect(label.className).toMatch(/\bmax-w-full\b/);
+  expect(label.className).not.toMatch(/\bw-max\b/);
+  expect(label.className).not.toMatch(/\bflex-1\b/);
+  const hint = screen.getByText(long);
+  expect(hint.className).toMatch(/\btruncate\b/);
+  expect(hint.className).not.toMatch(/\bwhitespace-nowrap\b/);
 });
 
 it('Tab from an open menu moves to the next control after the button that opened it', async () => {

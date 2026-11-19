@@ -14,6 +14,10 @@ import { renderWithIdx } from '../test/render';
 import { usePrefs, DEFAULT_PREFS } from '../theme/prefs';
 import { fileMenu, openFile, pathWithLine, splitTarget, useFileLine, wayFor, type FileOpenDeps } from './openFile';
 
+// The markdown renderer is a lazy chunk: load it first so a cold import never races findBy's timeout.
+const { preloadMarkdown } = await import('../chat/LazyMarkdown');
+await preloadMarkdown();
+
 const ROOT = '/Users/r/fit';
 const state = (extra: Record<string, unknown> = {}) => ({
   activeProjectId: 'p1', activeSessionByProject: { p1: 's1' },

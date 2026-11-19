@@ -1,4 +1,4 @@
-import { ACCOUNTS } from '#config';
+import { ACCOUNTS, MODELS } from '#config';
 import { Bell, Plus, Settings } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
@@ -41,7 +41,7 @@ function Fields({ mode }: { mode: Mode }) {
       <Input aria-label="Name" defaultValue="api-server" disabled={off} aria-invalid={bad || undefined} autoFocus={mode === 'focus'} className="w-56" />
       <SearchField label="Search" value={q} onValueChange={setQ} disabled={off} className="w-56" />
       <Textarea aria-label="Note" defaultValue="A short note." disabled={off} aria-invalid={bad || undefined} className="w-56" />
-      <Select label="Branch" value="main" onValueChange={() => {}} options={opts} emptyText="None" disabled={off} invalid={bad} />
+      <Select label="Branch" value="main" onValueChange={() => {}} options={opts} emptyText="None" disabled={off} invalid={bad} className="w-56" />
       <Field label="Name" {...(bad ? { error: 'Use a single word.' } : {})}>
         {(c) => <Input {...c} defaultValue={bad ? 'api server' : 'api-server'} disabled={off} className="w-56" />}
       </Field>
@@ -145,8 +145,19 @@ function ToastDemo() {
   }, []);
   return (
     <Hold mode="default">
+      {/* The product stack clears the top bar. This frame is that bar, so the picture shows the real corner, with no position override. */}
+      <div aria-hidden className="h-topbar w-full border-b border-border" />
       <Button variant="secondary" onClick={() => toast({ title: 'Saved' })}><Bell aria-hidden />Show notice</Button>
       <ToastViewport />
+    </Hold>
+  );
+}
+function SentenceOnly() {
+  return (
+    <Hold mode="error">
+      <Field label="Name" error="Use a single word.">
+        {(c) => <Input {...c} defaultValue="api server" className="w-56" />}
+      </Field>
     </Hold>
   );
 }
@@ -167,6 +178,7 @@ export const FieldHover: Story = part(() => <Fields mode="hover" />);
 export const FieldFocus: Story = part(() => <Fields mode="focus" />);
 export const FieldDisabled: Story = part(() => <Fields mode="disabled" />);
 export const FieldError: Story = part(() => <Fields mode="error" />);
+export const FieldSentence: Story = part(() => <SentenceOnly />);
 
 export const ChoiceDefault: Story = part(() => <Choices mode="default" />);
 export const ChoiceHover: Story = part(() => <Choices mode="hover" />);
@@ -191,6 +203,20 @@ export const LayerDisabled: Story = part(() => <Layers mode="disabled" />);
 
 export const NavDefault: Story = part(() => <Nav mode="default" />);
 export const ToastDefault: Story = part(() => <ToastDemo />);
+
+/** Long Gemini ids stay inside the 320 px model menu. */
+function LongModelMenu() {
+  const id = 'gemini-2.5-pro-preview-06-05-thinking-exp-01-21';
+  return (
+    <div className="w-96 bg-background p-4 text-foreground">
+      <DropdownMenu label="Model" shape="model" open entries={[
+        { kind: 'item', id: 'auto', label: MODELS.autoLabel, description: MODELS.autoHint.claude('Claude Opus'), checked: true, onSelect: () => {} },
+        { kind: 'item', id: 'long', label: 'Gemini 2.5 Pro', description: id, code: id, onSelect: () => {} },
+      ]} trigger={(p) => <Button {...p}>Model</Button>} />
+    </div>
+  );
+}
+export const ModelMenuLong: Story = part(() => <LongModelMenu />);
 /** The picture script focuses the button, so the tooltip is open in the shot. */
 export const TooltipOpen: Story = part(() => (
   <div data-force="focus-visible" className="bg-background p-16 pt-8">

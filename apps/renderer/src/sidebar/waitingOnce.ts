@@ -10,7 +10,11 @@ export function useWaitingIds(): ReadonlySet<string> {
   return useMemo(() => new Set(list.map((e) => e.sessionId)), [list]);
 }
 
-/** `chats` without the ones that wait. Returns the same array when none waits (no new identity, no re-render of memoised lists). */
-export function withoutWaiting<T extends { id: string }>(chats: readonly T[], waiting: ReadonlySet<string>): readonly T[] {
-  return waiting.size === 0 || !chats.some((c) => waiting.has(c.id)) ? chats : chats.filter((c) => !waiting.has(c.id));
+/**
+ * `chats` without the ones that wait. The open chat stays in its project list (highlighted there) even while it also
+ * sits in Needs you. Returns the same array when none waits (no new identity, no re-render of memoised lists).
+ */
+export function withoutWaiting<T extends { id: string }>(chats: readonly T[], waiting: ReadonlySet<string>, openId?: string | null): readonly T[] {
+  if (waiting.size === 0 || !chats.some((c) => waiting.has(c.id) && c.id !== openId)) return chats;
+  return chats.filter((c) => c.id === openId || !waiting.has(c.id));
 }
