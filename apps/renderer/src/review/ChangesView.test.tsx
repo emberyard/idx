@@ -5,6 +5,7 @@ import { act, configure, fireEvent, screen, waitFor, within } from '@testing-lib
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { FileDiff } from '../host/rpc';
 import { installResizeObserver } from '../test/resizeObserver';
+import { makeMessage } from '../test/fixtures';
 import { bigPatch, conflict, file, reviewHost, reviewState, result, smallPatch, twoHunks } from '../test/reviewHost';
 import { renderWithIdx } from '../test/render';
 import { useToasts } from '../ui/Toast';
@@ -772,6 +773,23 @@ describe('a running turn', () => {
     await ready();
     expect(screen.getByTestId('turn-running')).toHaveTextContent(C.turnRunning);
     expect(REVIEW.refreshMs).toBe(5000);
+  });
+  it('IDX-1222: a running turn with no file changes shows the steps, not an empty page under the banner', () => {
+    view(reviewHost({ files: [] }), {
+      ...reviewState({ working: true }),
+      messages: { s1: [makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [{ type: 'text', text: 'go' }] }), makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'pnpm test' } }] })] },
+    });
+    expect(screen.getByTestId('turn-live')).toHaveTextContent(C.turnLive);
+    expect(screen.getByTestId('turn-live')).toHaveTextContent('Bash pnpm test');
+    expect(screen.queryByText(C.emptyChat)).toBeNull();
+    expect(screen.queryByTestId('turn-running')).toBeNull();
+  });
+  it('IDX-1222: the changes overflow is the only one and holds the panel actions', async () => {
+    const { user } = view();
+    await ready();
+    expect(screen.queryByRole('button', { name: 'Panel menu' })).toBeNull();
+    await user.click(within(screen.getByTestId('scope-bar')).getByRole('button', { name: 'More' }));
+    expect(await screen.findByRole('menuitem', { name: /Maximize panel/ })).toBeInTheDocument();
   });
 });
 

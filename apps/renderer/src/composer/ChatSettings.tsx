@@ -1,6 +1,6 @@
-import { AGENT_ACTIVITY, AGENT_CHOICE_LABEL, CHAT_OPTIONS, CHAT_SETTINGS, CLI_FEATURES, GLOSSARY, ACCOUNTS, PERMISSION_MODES, TRUST, modeTone, permissionModeInfo, permissionModeDescription, AGY_MODES } from '#config';
+import { AGENT_ACTIVITY, AGENT_CHOICE_LABEL, CHAT_OPTIONS, CHAT_SETTINGS, CLI_FEATURES, GLOSSARY, ACCOUNTS, PERMISSION_MODES, TRUST, permissionModeInfo, permissionModeDescription, AGY_MODES } from '#config';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
-import { Brain, Check, ChevronDown, Cpu, Gauge, Palette, ShieldCheck, ShieldOff, SlidersHorizontal, UserRound, Zap, type LucideIcon } from 'lucide-react';
+import { Brain, Check, ChevronDown, Cpu, Gauge, Palette, ShieldCheck, SlidersHorizontal, UserRound, Zap, type LucideIcon } from 'lucide-react';
 import { type ReactNode, useCallback, useRef, useState } from 'react';
 import { AccountIcon } from '../accounts/parts';
 import { useAccountMeta, planOf } from '../accounts/meta';
@@ -19,7 +19,6 @@ import { EMPTY_MESSAGES } from '../store/store';
 import { usePrefs } from '../theme/prefs';
 import type { Profile } from '../host/rpc';
 import { Button } from '../ui';
-import { ModeGlyph, modeClass } from '../ui/ModeGlyph';
 import { type ChatOptionControls, effortControl, effortLabel, useChatOptionControls, useChatOptionsState } from './ChatOptionsPickers';
 import { chipModel, isAutoChoice, buildModelMenu, modelChipLabel, useChatAgent, useChatModels } from './models';
 import { useAllowedModes } from './Pickers';
@@ -48,8 +47,8 @@ interface Row {
    * past its warn line. Never the only signal (the icon and the words say it too). A mode that is not Bypass has no tone: ink.
    */
   tone?: 'attn' | 'danger' | undefined;
-  /** ticket 1171: the permission mode this row shows; its bars follow the value. */
-  mode?: string | undefined;
+  /** Which group the row sits in. */
+  section: 'who' | 'how' | 'limits';
   /** Context fill, 0 to 100. */
   meter?: number | undefined;
   /** A yes/no row (Remember for this project). */
@@ -81,34 +80,34 @@ export function useChatSettingsRows(): { rows: Row[]; started: boolean; account:
   const account = profiles.find((p) => p.id === profileId);
   const cliName = AGENT_CHOICE_LABEL[account ? kindInfo(account).agent : chatCli(agent, false) ?? 'claude'];
   const own = cli === 'antigravity' ? CHAT_SETTINGS.ownTerminal(CLI_FEATURES.names.antigravity) : undefined;
-  const dim = (id: string, label: string, reason: string, icon: LucideIcon): Row => ({ id, label, icon, value: CLI_FEATURES.unavailable, dimmed: reason });
+  const dim = (id: string, label: string, reason: string, icon: LucideIcon, section: Row['section']): Row => ({ id, label, icon, section, value: CLI_FEATURES.unavailable, dimmed: reason });
   const R = CHAT_SETTINGS.rows;
   const rows: Row[] = [];
 
-  rows.push({ id: 'cli', label: R.cli, icon: 'cli', value: cliName, note: started ? CHAT_SETTINGS.fixed : undefined, ...(started ? {} : { chip: 'profile' as const }) });
+  rows.push({ id: 'cli', section: 'who', label: R.cli, icon: 'cli', value: cliName, note: started ? CHAT_SETTINGS.fixed : undefined, ...(started ? {} : { chip: 'profile' as const }) });
   const plan = account ? planOf(details[account.id]) : undefined;
   rows.push({
-    id: 'account', label: R.account, icon: UserRound, value: account ? [account.label, plan].filter(Boolean).join(' · ') : 'No account',
+    id: 'account', section: 'who', label: R.account, icon: UserRound, value: account ? [account.label, plan].filter(Boolean).join(' · ') : 'No account',
     note: account ? [plan ? undefined : CHAT_SETTINGS.planUnknown, isMetered(account) ? ACCOUNTS.copy.meteredBadge : undefined].filter(Boolean).join(' · ') || undefined : undefined,
   });
 
-  if (own) rows.push(dim('model', R.model, own, Cpu));
+  if (own) rows.push({ id: 'terminal', section: 'how', label: R.model, icon: Cpu, value: CHAT_SETTINGS.ownTerminalOnce });
   else {
     const menu = buildModelMenu(models, provider);
     const auto = isAutoChoice(current, menu);
     // The CLI's own words about the model (Grok: "Fast variant. 2x the price."), quoted from its model list, never written here.
     const said = model?.description?.trim();
-    rows.push({ id: 'model', label: R.model, icon: Cpu, value: modelChipLabel(current, menu, models), note: said ? said : auto ? menu.auto.description : undefined, chip: 'model' });
+    rows.push({ id: 'model', section: 'how', label: R.model, icon: Cpu, value: modelChipLabel(current, menu, models), note: said ? said : auto ? menu.auto.description : undefined, chip: 'model' });
   }
 
-  if (own) rows.push(dim('effort', R.effort, own, Brain));
+  if (own) { /* folded into the one terminal line above */ }
   else {
     const control = effortControl(cli, model, loaded);
-    if (control.kind === 'dimmed') rows.push(dim('effort', R.effort, control.reason, Brain));
+    if (control.kind === 'dimmed') rows.push(dim('effort', R.effort, control.reason, Brain, 'how'));
     else if (control.kind === 'menu') {
       const shown = control.levels.some((l) => l.id === options.effort) ? options.effort : undefined;
       rows.push({
-        id: 'effort', label: R.effort, icon: Brain, value: effortLabel(shown), note: started ? CHAT_SETTINGS.nextReply : undefined,
+        id: 'effort', section: 'how', label: R.effort, icon: Brain, value: effortLabel(shown), note: started ? CHAT_SETTINGS.nextReply : undefined,
         options: [
           { id: 'default', label: CHAT_OPTIONS.effortDefault, description: CHAT_OPTIONS.effortDefaultHelp, checked: shown === undefined, onSelect: () => void actions.setChatOptions({ effort: null }) },
           ...control.levels.map((l): Option => ({ id: l.id, label: l.label, description: l.help, checked: shown === l.id, onSelect: () => void actions.setChatOptions({ effort: l.id }) })),
@@ -121,7 +120,7 @@ export function useChatSettingsRows(): { rows: Row[]; started: boolean; account:
   {
     const info = permissionModeInfo(mode);
     rows.push({
-      id: 'mode', label: R.mode, icon: modeIcon(info.icon), mode, tone: modeTone(mode) === 'danger' ? 'danger' : undefined, value: GLOSSARY.chip.mode(info.label, mode),
+      id: 'mode', section: 'how', label: R.mode, icon: modeIcon(info.icon), value: GLOSSARY.chip.mode(info.label, mode),
       ...(cli === 'antigravity' && started ? { note: AGY_MODES.appliesNext } : {}),
       options: PERMISSION_MODES.filter((m) => allowed.includes(m.id) || m.id === mode).map((m): Option => ({
         id: m.id, mode: m.id, label: m.label, description: permissionModeDescription(m.id, cli === 'antigravity' ? 'antigravity' : agent, held), checked: m.id === mode,
@@ -136,7 +135,7 @@ export function useChatSettingsRows(): { rows: Row[]; started: boolean; account:
   const alwaysBypass = usePrefs((p) => p.alwaysBypass);
   if (projectId && !alwaysBypass && cli !== 'antigravity') {
     rows.push({
-      id: 'remember', label: TRUST.rememberChoice, icon: ShieldCheck,
+      id: 'remember', section: 'how', label: TRUST.rememberChoice, icon: ShieldCheck,
       value: rememberChoice ? CHAT_SETTINGS.on : CHAT_SETTINGS.off,
       note: rememberChoice ? 'New chats here start in this mode' : 'This chat only',
       toggle: { on: rememberChoice, onSelect: () => usePrefs.getState().update({ rememberModeChoice: !rememberChoice }) },
@@ -144,34 +143,34 @@ export function useChatSettingsRows(): { rows: Row[]; started: boolean; account:
   }
 
   const fastSupport = featureState(cli, 'fastMode');
-  if (own) rows.push(dim('fast', R.fast, own, Zap));
-  else if (!fastSupport.supported) rows.push(dim('fast', R.fast, fastSupport.reason, Zap));
-  else if (controls.fast.blocked !== undefined && !controls.fast.on) rows.push(dim('fast', R.fast, controls.fast.blocked, Zap));
+  if (own) { /* folded into the one terminal line */ }
+  else if (!fastSupport.supported) rows.push(dim('fast', R.fast, fastSupport.reason, Zap, 'how'));
+  else if (controls.fast.blocked !== undefined && !controls.fast.on) rows.push(dim('fast', R.fast, controls.fast.blocked, Zap, 'how'));
   else {
     rows.push({
-      id: 'fast', label: R.fast, icon: Zap, value: controls.fast.on ? CHAT_SETTINGS.on : CHAT_SETTINGS.off, note: controls.fast.description,
+      id: 'fast', section: 'how', label: R.fast, icon: Zap, value: controls.fast.on ? CHAT_SETTINGS.on : CHAT_SETTINGS.off, note: controls.fast.description,
       options: [false, true].map((on): Option => ({ id: on ? 'on' : 'off', label: on ? CHAT_SETTINGS.on : CHAT_SETTINGS.off, checked: controls.fast.on === on, onSelect: () => { if (controls.fast.on !== on) controls.fast.toggle(); } })),
     });
   }
 
   const styleSupport = featureState(cli, 'outputStyle');
-  if (own) rows.push(dim('style', R.style, own, Palette));
-  else if (!styleSupport.supported) rows.push(dim('style', R.style, styleSupport.reason, Palette));
-  else if (!controls.style.styled) rows.push(dim('style', R.style, controls.style.description, Palette));
+  if (own) { /* folded into the one terminal line */ }
+  else if (!styleSupport.supported) rows.push(dim('style', R.style, styleSupport.reason, Palette, 'how'));
+  else if (!controls.style.styled) rows.push(dim('style', R.style, controls.style.description, Palette, 'how'));
   else {
     rows.push({
-      id: 'style', label: R.style, icon: Palette, value: CHAT_OPTIONS.styleLabel(controls.style.now), note: started ? CHAT_SETTINGS.nextReply : undefined,
+      id: 'style', section: 'how', label: R.style, icon: Palette, value: CHAT_OPTIONS.styleLabel(controls.style.now), note: started ? CHAT_SETTINGS.nextReply : undefined,
       options: controls.style.styles.map((s): Option => ({ id: s, label: CHAT_OPTIONS.styleLabel(s), checked: s === controls.style.now, onSelect: () => controls.style.set(s) })),
     });
   }
 
   const ctxSupport = featureState(cli, 'context');
-  if (!ctxSupport.supported) rows.push(dim('context', R.context, ctxSupport.reason, Gauge));
-  else if (!ctx || ctx.maxTokens === 0) rows.push(dim('context', R.context, CLI_FEATURES.contextWaiting, Gauge));
+  if (!ctxSupport.supported) rows.push(dim('context', R.context, own ? 'Antigravity does not say how full this chat is.' : ctxSupport.reason, Gauge, 'limits'));
+  else if (!ctx || ctx.maxTokens === 0) rows.push(dim('context', R.context, CLI_FEATURES.contextWaiting, Gauge, 'limits'));
   else {
     const pct = Math.round(ctx.percentage);
     rows.push({
-      id: 'context', label: R.context, icon: Gauge, value: CHAT_SETTINGS.contextValue(pct, formatTokens(ctx.usedTokens), formatTokens(ctx.maxTokens)), meter: Math.min(100, Math.max(0, ctx.percentage)),
+      id: 'context', section: 'limits', label: R.context, icon: Gauge, value: CHAT_SETTINGS.contextValue(pct, formatTokens(ctx.usedTokens), formatTokens(ctx.maxTokens)), meter: Math.min(100, Math.max(0, ctx.percentage)),
       // ticket 1171 one meter rule: ink below the warn line, amber with "Near limit" from it, red with "Limit reached" when full.
       tone: pct >= 100 ? 'danger' : pct >= AGENT_ACTIVITY.contextWarnPercent ? 'attn' : undefined,
       ...(pct >= 100 ? { note: CHAT_SETTINGS.meterWords.full } : pct >= AGENT_ACTIVITY.contextWarnPercent ? { note: CHAT_SETTINGS.meterWords.near } : {}),
@@ -204,7 +203,7 @@ function SettingRow({ row, account, open, onToggle, onClose }: { row: Row; accou
       <RowIcon row={row} account={account} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="text-xs text-muted-foreground">{row.label}</span>
-        <span className={cn('flex min-w-0 items-center gap-1 text-sm text-foreground', row.tone && TONE[row.tone])}><span className={cn('truncate', row.tone && 'font-medium')} title={row.value}>{row.value}</span>{row.mode ? <ModeGlyph mode={row.mode} /> : null}{row.options || row.chip ? <ChevronDown aria-hidden className={cn('size-icon-sm shrink-0 text-muted-foreground transition-quick', open && 'rotate-180')} /> : null}</span>
+        <span className={cn('flex min-w-0 items-center gap-1 text-sm text-foreground', row.tone && TONE[row.tone])}><span className={cn(row.id === 'terminal' ? 'wrap-anywhere' : 'truncate', row.tone && 'font-medium')} title={row.value}>{row.value}</span>{row.options || row.chip ? <ChevronDown aria-hidden className={cn('size-icon-sm shrink-0 text-muted-foreground transition-quick', open && 'rotate-180')} /> : null}</span>
         {row.meter !== undefined ? (
           <span aria-hidden className="mt-1 h-1 overflow-hidden rounded-full bg-hover">
             <span className={cn('block h-full rounded-full bg-foreground/70', row.tone === 'attn' && 'bg-attn', row.tone === 'danger' && 'bg-danger')} style={{ width: `${row.meter}%` }} />
@@ -233,7 +232,7 @@ function SettingRow({ row, account, open, onToggle, onClose }: { row: Row; accou
               <button type="button" role="radio" aria-checked={o.checked} onClick={() => { o.onSelect(); }}
                 className="flex w-full items-start gap-2 rounded-md px-2 py-1 text-left transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 <Check aria-hidden className={cn('mt-0.5 size-icon-sm shrink-0 text-foreground', !o.checked && 'invisible')} />
-                <span className="flex min-w-0 flex-col"><span className={cn('flex items-center gap-1.5 text-sm text-foreground', o.mode && modeClass(o.mode, 'text'))}>{o.label}{o.mode ? <ModeGlyph mode={o.mode} /> : null}</span>{o.description ? <span className="text-xs text-muted-foreground wrap-anywhere">{o.description}</span> : null}</span>
+                <span className="flex min-w-0 flex-col"><span className="flex items-center gap-1.5 text-sm text-foreground">{o.label}</span>{o.description ? <span className="text-xs text-muted-foreground wrap-anywhere">{o.description}</span> : null}</span>
               </button>
             </li>
           ))}
@@ -263,11 +262,20 @@ export function ChatSettingsChip({ compact = true, toolbar = true }: { compact?:
         <SlidersHorizontal className={view.rows.some((r) => r.tone === 'danger') ? 'text-danger-text' : view.rows.some((r) => r.tone === 'attn') ? 'text-attn-text' : undefined} />{compact ? null : <span data-picker-label className="truncate">{CHAT_SETTINGS.chip}</span>}
       </Button>
       <Popover anchor={anchor} open={open} onClose={close} label={CHAT_SETTINGS.title}>
-        <div data-testid="chat-settings-popover" className="flex flex-col gap-1 p-1">
+        <div data-testid="chat-settings-popover" className="flex max-h-[min(32rem,calc(100dvh-5rem))] flex-col gap-1 overflow-y-auto p-1">
           <p className="px-2 pt-1 text-xs font-medium text-muted-foreground">{CHAT_SETTINGS.title}</p>
-          <ul className="flex flex-col">
-            {view.rows.map((r) => <SettingRow key={r.id} row={r} account={view.account} open={row === r.id} onToggle={() => setRow(row === r.id ? null : r.id)} onClose={close} />)}
-          </ul>
+          {(['who', 'how', 'limits'] as const).map((id) => {
+            const items = view.rows.filter((r) => r.section === id);
+            if (items.length === 0) return null;
+            return (
+              <section key={id} aria-label={CHAT_SETTINGS.sections[id]} className="flex flex-col">
+                <h3 className="px-2 pt-2 text-xs font-medium text-muted-foreground">{CHAT_SETTINGS.sections[id]}</h3>
+                <ul className="flex flex-col">
+                  {items.map((r) => <SettingRow key={r.id} row={r} account={view.account} open={row === r.id} onToggle={() => setRow(row === r.id ? null : r.id)} onClose={close} />)}
+                </ul>
+              </section>
+            );
+          })}
           <p data-testid="chat-settings-foot" className="px-2 pb-1 text-xs text-muted-foreground">{view.started ? CHAT_SETTINGS.footStarted : CHAT_SETTINGS.footDraft}</p>
         </div>
       </Popover>

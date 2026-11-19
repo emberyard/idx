@@ -6925,14 +6925,14 @@ export const GEMINI_UNAVAILABLE_MODES: Readonly<Partial<Record<PermissionModeId,
  * agy has no deny-unless-allowed mode. A mode is a launch flag, so a change on a running chat applies the next time agy starts or resumes.
  */
 export const AGY_MODE_COPY: Readonly<Partial<Record<PermissionModeId, string>>> = {
-  ask: "agy's default: asks before each tool",
-  'accept-edits': "agy's accept-edits: file edits run without asking; the rest ask",
-  plan: "agy's plan mode: plans first, no changes",
-  auto: "agy's auto mode (Preview): agy decides which calls need you",
-  bypass: "agy's skip-permissions: every tool runs without asking",
+  ask: 'Asks before each step',
+  'accept-edits': 'Edits files without asking. Other steps still ask.',
+  plan: 'Plans first and does not change files',
+  auto: 'Decides which steps need you. Preview.',
+  bypass: 'Runs every step without asking',
 };
 export const AGY_UNAVAILABLE_MODES: Readonly<Partial<Record<PermissionModeId, string>>> = {
-  'dont-ask': 'agy has no deny-unless-allowed mode (its modes are default, accept-edits, auto, plan and skip-permissions).',
+  'dont-ask': 'Antigravity cannot refuse a step it was not told about ahead of time.',
 };
 /** IDX-734: the modes an Antigravity chat offers (all but Don't ask). */
 export function agyPermissionModes(): PermissionModeId[] {
@@ -8476,7 +8476,8 @@ export const CHAT_SETTINGS = {
   title: 'Chat options',
   /** The chip's visible word (a compact toolbar shows the icon only). IDX-926: "Settings" here was a second Settings beside the app's. */
   chip: 'Chat options',
-  rows: { cli: 'CLI', account: 'Account', model: 'Model', effort: 'Thinking effort', mode: 'Permission mode', fast: 'Fast mode', style: 'Output style', context: 'Context window' },
+  rows: { cli: 'Assistant', account: 'Account', model: 'Model', effort: 'How hard it thinks', mode: 'When it asks', fast: 'Reply speed', style: 'How it writes', context: 'How full this chat is' },
+  sections: { who: 'This chat', how: 'How it works', limits: 'Limits' },
   /** IDX-1171: the word beside a meter's colour, so colour is never the only cue. Amber from the warn line, red when full. */
   meterWords: { near: 'Near limit', full: 'Limit reached' },
   on: 'On',
@@ -8487,9 +8488,11 @@ export const CHAT_SETTINGS = {
   pickInToolbar: 'Choose in the toolbar',
   planUnknown: 'Plan not reported yet',
   /** One calm line at the foot: what can still change. */
-  footDraft: 'The CLI is fixed once you send the first message. Everything else can change later.',
-  footStarted: 'The CLI is fixed for this chat; start a new chat to use another. Effort, fast mode and output style apply from the next reply.',
+  footDraft: 'The assistant is fixed once you send the first message. Everything else can change later.',
+  footStarted: 'The assistant stays for this chat. Start a new chat to use another. How hard it thinks, reply speed and how it writes apply from the next reply.',
   ownTerminal: (cli: string): string => `${cli} runs in its own terminal; set this there.`,
+  /** IDX-1222: one line instead of repeating the same unavailable reason on every row. */
+  ownTerminalOnce: 'Model, effort, speed and style are set in Antigravity\'s terminal.',
   contextValue: (pct: number, used: string, max: string): string => `${pct}% full (${used} of ${max} tokens)`,
   modelAuto: 'The CLI picks',
 } as const;

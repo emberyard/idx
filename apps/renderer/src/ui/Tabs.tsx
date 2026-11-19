@@ -5,6 +5,7 @@ import { uiPlatform } from '../lib/format';
 import { nextTabIndex } from './tablist';
 import { Tooltip } from './Tooltip';
 
+
 export interface TabItem<V extends string> { value: V; label: string; icon?: LucideIcon; /** ticket 257: a small count after the label (Details: open items). */ badge?: number;
   /** ticket 586 / ticket 638: an option that is risky to pick (Bypass): chosen = red tint + a check mark, so colour is not the only cue; not chosen = a plain
    * option (its icon, e.g. a shield, marks it), so the red never makes it look picked. */
@@ -124,7 +125,7 @@ export function Tabs<V extends string>({ label, items, value, onValueChange, var
         );
         return (
           <div key={t.value} className={cn('flex min-w-0 shrink-0 items-center', t.className)}>
-            {t.title && !iconsOnly ? <Tooltip label={t.title} className="min-w-0">{button}</Tooltip> : button}
+            {iconsOnly ? <Tooltip label={t.label} className="min-w-0">{button}</Tooltip> : t.title ? <Tooltip label={t.title} className="min-w-0">{button}</Tooltip> : button}
             {onClose ? (
               <button type="button" tabIndex={-1} aria-label={closeLabel?.(t) ?? `Close ${t.label}`} onClick={() => closeTab(t.value)}
                 className="grid size-control-xs shrink-0 place-items-center rounded-md text-muted-foreground transition-quick focus-ring-inset hover:bg-overlay-hover hover:text-foreground">

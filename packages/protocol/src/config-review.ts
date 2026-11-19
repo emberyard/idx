@@ -461,6 +461,8 @@ export const REVIEW = {
     upToDate: (branch: string): string => `Up to date with origin/${branch}`,
     commitsNotPushed: (n: number): string => `${n} ${n === 1 ? 'commit' : 'commits'} not pushed`,
     turnRunning: 'Turn running: changes so far',
+    /** IDX-1222: a running turn with nothing to diff yet. One line, plus the steps already on screen. */
+    turnLive: 'Working. No file changes yet.',
     // ---- 4. line comments ----
     commentPlaceholder: 'Comment for the agent',
     commentAdd: 'Add',

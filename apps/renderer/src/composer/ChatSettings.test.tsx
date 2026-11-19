@@ -114,14 +114,17 @@ describe('ticket 504: Chat settings', () => {
     expect(row('context')).toHaveTextContent('41% full');
   });
 
-  it('icons and tones: every row has its glyph; Bypass is tinted red (ticket 1171; a fast mode is ink), a quiet chat is not', async () => {
+  it('icons and tones: every row has its glyph; Bypass is ink (IDX-1222), a quiet chat is not', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host('personal'), state: state('personal', 'started', MODELS.defaultAlias, { draft: { model: MODELS.defaultAlias, mode: 'bypass', profileId: 'personal' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'claude', profileId: 'personal', model: MODELS.defaultAlias, permissionMode: 'bypass', chatOptions: { fastMode: true } }) } }) });
     await open(user);
     for (const id of ['cli', 'account', 'model', 'effort', 'mode', 'fast', 'style', 'context']) expect(row(id).querySelector('svg')).not.toBeNull();
-    expect(row('mode')).toHaveAttribute('data-tone', 'danger');
+    expect(row('mode')).not.toHaveAttribute('data-tone');
+    expect(row('mode').querySelector('[data-mode-bars]')).toBeNull();
     expect(row('fast')).not.toHaveAttribute('data-tone');
     expect(row('model')).not.toHaveAttribute('data-tone');
-    expect(screen.getByTestId('chat-settings-chip').querySelector('svg')).toHaveClass('text-danger-text');
+    expect(screen.getByTestId('chat-settings-chip').querySelector('svg')).not.toHaveClass('text-danger-text');
+    expect(screen.getByTestId('chat-settings-popover').className).toMatch(/overflow-y-auto/);
+    expect(screen.getByRole('region', { name: 'How it works' })).toBeInTheDocument();
   });
 
   it('an Antigravity chat has no composer: the header carries the chip, and every CLI-owned setting says so', async () => {
@@ -129,9 +132,15 @@ describe('ticket 504: Chat settings', () => {
     const { user } = renderWithIdx(<SessionHeader />, { client: host('gem'), state: { ...state('gem', 'started', MODELS.autoAlias), profiles: [agy], sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', profileId: 'agy', providerSessionId: 'x' }) } } });
     await open(user);
     expect(row('cli')).toHaveTextContent('Antigravity');
-    for (const r of ['model', 'effort', 'fast', 'style']) expect(row(r)).toHaveTextContent(CHAT_SETTINGS.ownTerminal('Antigravity'));
+    expect(row('terminal')).toHaveTextContent(CHAT_SETTINGS.ownTerminalOnce);
+    for (const r of ['model', 'effort', 'fast', 'style']) expect(screen.queryByTestId(`chat-setting-${r}`)).toBeNull();
+    expect(screen.getByTestId('chat-settings-popover')).not.toHaveTextContent('agy');
+    expect(screen.getByTestId('chat-settings-popover')).not.toHaveTextContent('CLI');
     // IDX-734: Mode is real for Antigravity (a launch flag); the row says a change waits for the next start or resume.
     expect(row('mode')).toHaveTextContent(AGY_MODES.appliesNext);
-    expect(row('mode')).not.toHaveTextContent(CHAT_SETTINGS.ownTerminal('Antigravity'));
+    await user.click(within(row('mode')).getByRole('button'));
+    expect(screen.getByRole('radio', { name: /Asks before each step/ })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /Runs every step without asking/ })).not.toHaveClass('text-danger-text');
+    expect(row('mode').querySelector('[data-mode-bars]')).toBeNull();
   });
 });

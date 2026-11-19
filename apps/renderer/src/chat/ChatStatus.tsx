@@ -40,7 +40,7 @@ export function Popover({ anchor, open, onClose, label, children, side = 'bottom
     return () => { if (closeOpenPopover === mine) closeOpenPopover = null; };
   }, [open]);
   // ticket 1164: the panel itself is the kit's Popover (focus stays where it was; a press outside and Esc close it).
-  return <KitPopover open={open} onOpenChange={(o) => { if (!o) onClose(); }} anchorRef={anchor} label={label} side={side} align={align} focus="stay" className="w-tray p-1 text-sm">{children}</KitPopover>;
+  return <KitPopover open={open} onOpenChange={(o) => { if (!o) onClose(); }} anchorRef={anchor} label={label} side={side} align={align} focus="stay" className="max-h-[min(32rem,calc(100dvh-5rem))] w-tray overflow-y-auto p-1 text-sm">{children}</KitPopover>;
 }
 
 const taskIcon = (t: TaskPart): LucideIcon =>

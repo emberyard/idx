@@ -1,9 +1,9 @@
-import { CHANGED_FILES } from '#config';
+import { ACTION_COPY, CHANGED_FILES, PANEL_MENU, keysFor } from '#config';
 import { RpcErrorCode } from '@idx/protocol/rpc';
 import { REVIEW } from '@idx/protocol/config-review';
 import { ChevronDown, ChevronRight, FileDiff } from 'lucide-react';
 import { type CSSProperties, type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ChangesScope, ReviewComment } from '../host/rpc';
+import type { ChangesScope, Message, ReviewComment } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useEditor } from '../lib/editor';
 import { joinPath } from '../lib/fileUrl';
@@ -12,7 +12,8 @@ import { plural } from '../lib/format';
 import { projectRelative } from '../chat/paths';
 import { LineWhyBar, type PickedLine, promptBefore } from '../panel/LineWhy';
 import { turnsWithChanges } from '../panel/diff';
-import { useClient, useIdx } from '../store/context';
+import { useActions, useClient, useIdx } from '../store/context';
+import { usePanelPopOut } from '../panel/panelPopOut';
 import { useFoldRegion } from '../store/foldRegions';
 import { poppedElsewhere, selectActiveSessionId } from '../store/selectors';
 import { EMPTY_MESSAGES } from '../store/store';
@@ -32,6 +33,19 @@ import { useChanges, useParsed, useReview } from './useChanges';
 
 const C = REVIEW.copy;
 const EMPTY = new Set<string>();
+
+/** The steps already taken in this chat, newest last, for a running turn that has no file diff yet. */
+function liveSteps(messages: readonly Message[]): string[] {
+  const lines: string[] = [];
+  for (const m of messages) for (const p of m.parts) {
+    if (p.type !== 'tool_use') continue;
+    const input = p.input;
+    const command = input && typeof input === 'object' && 'command' in input ? String((input as { command: unknown }).command) : '';
+    const line = command ? `${p.name} ${command}` : p.name;
+    lines.push(line.length > 80 ? `${line.slice(0, 79)}…` : line);
+  }
+  return lines.slice(-8);
+}
 
 // The scope last used in each chat, kept for the session (spec 3: "otherwise the last scope used in this chat").
 const lastScope = new Map<string, ChangesScope>();
@@ -415,11 +429,18 @@ function Changes({ projectId }: { projectId: string }) {
   const turnLabel = turnIndex === turns.length - 1 || turnIndex < 0 ? C.scopeLatestTurn : `Turn ${turnIndex + 1}`;
   const resolvedCount = review.comments.filter((c) => c.state === 'resolved').length;
   const currentFile = parsed.models[0]?.path ?? null;
+  const actions = useActions();
+  const maximized = useIdx((s) => s.panelMaximized);
+  const popOut = usePanelPopOut((s) => s.byTab.diff);
   const menu: MenuEntry[] = [
     { kind: 'item', id: 'fold-generated', label: C.foldGenerated, onSelect: () => setShowGenerated(EMPTY) },
     { kind: 'item', id: 'collapse', label: collapsed.size > 0 ? 'Expand all' : C.collapseAll, onSelect: () => setCollapsed(collapsed.size > 0 ? EMPTY : new Set(parsed.models.map((m) => m.path))) },
     { kind: 'item', id: 'editor', label: C.openInEditor, disabled: !currentFile, onSelect: () => { if (currentFile) editor.open(abs(currentFile)); } },
     ...(resolvedCount > 0 ? [{ kind: 'item' as const, id: 'resolved', label: C.showResolved(resolvedCount), checked: showResolved, onSelect: () => setShowResolved((v) => !v) }] : []),
+    { kind: 'separator', id: 'sep-panel' },
+    { kind: 'item', id: 'pop-out', label: ACTION_COPY.popOut, description: PANEL_MENU.popOutWhat.diff, disabled: !popOut, onSelect: () => popOut?.() },
+    { kind: 'item', id: 'maximize', label: maximized ? PANEL_MENU.restore : PANEL_MENU.maximize, keys: keysFor('panel.maximize'), onSelect: () => actions.toggleMaximizePanel() },
+    { kind: 'item', id: 'close-panel', label: PANEL_MENU.close, keys: keysFor('panel.toggle'), onSelect: () => actions.closePanel() },
   ];
   const add = parsed.models.reduce((n, m) => n + m.file.add, 0);
   const del = parsed.models.reduce((n, m) => n + m.file.del, 0);
@@ -464,7 +485,7 @@ function Changes({ projectId }: { projectId: string }) {
     <div ref={rootRef} data-testid="changes-view" data-state={state} data-scope={scope} data-layout={column ? 'column' : 'stacked'} data-mode={mode} data-fold-region="diff" className="flex min-h-0 flex-1 flex-col">
       <ScopeBar scope={scope} onScope={pickScope} disabled={disabled} turns={turnChoices} turnLabel={turnLabel} onTurn={(id) => setPicked(id)}
         mode={mode} splitOff={splitOff} onMode={setModeChoice} wrap={wrap} onWrap={setWrap} whitespaceHidden={ignoreWs} onWhitespace={() => setIgnoreWs((v) => !v)} menu={menu} />
-      {working && scope === 'turn' ? <p data-testid="turn-running" className="shrink-0 border-b border-border px-3 py-1 type-meta text-muted-foreground">{C.turnRunning}</p> : null}
+      {working && scope === 'turn' && state !== 'empty' ? <p data-testid="turn-running" className="shrink-0 border-b border-border px-3 py-1 type-meta text-muted-foreground">{C.turnRunning}</p> : null}
       {fellBack === sessionId && scope === 'commit' ? <p data-testid="scope-fallback-note" className="shrink-0 border-b border-border px-3 py-1 type-meta text-muted-foreground">{C.turnFellBack}</p> : null}
       {sessionId ? <ShipBar sessionId={sessionId} /> : null}
       {state === 'loading' ? (
@@ -486,6 +507,13 @@ function Changes({ projectId }: { projectId: string }) {
         </div>
       ) : state === 'unavailable' ? (
         <EmptyState variant="page" icon={FileDiff} title={reason ?? ''} />
+      ) : state === 'empty' && working ? (
+        <div data-testid="turn-live" className="flex min-h-0 flex-1 flex-col gap-2 px-3 py-4">
+          <p className="text-sm text-foreground">{C.turnLive}</p>
+          <ul className="flex flex-col gap-1">
+            {liveSteps(messages).map((line) => <li key={line} className="truncate text-sm text-muted-foreground">{line}</li>)}
+          </ul>
+        </div>
       ) : state === 'empty' ? emptyFor() : (
         <div className={cn('flex min-h-0 flex-1', column ? 'flex-row' : 'flex-col')}>
           {list}

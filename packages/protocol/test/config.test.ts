@@ -128,7 +128,9 @@ describe('IDX-562 Cursor permission modes', () => {
 describe('IDX-734: Antigravity (agy) modes', () => {
   it('offers every mode but Don\'t ask, and Don\'t ask has a reason', () => {
     expect(agyPermissionModes()).toEqual(['ask', 'accept-edits', 'plan', 'auto', 'bypass']);
-    expect(AGY_UNAVAILABLE_MODES['dont-ask']).toMatch(/no deny-unless-allowed/);
+    expect(AGY_UNAVAILABLE_MODES['dont-ask']).toMatch(/cannot refuse/);
+    expect(AGY_MODE_COPY.ask).toBe('Asks before each step');
+    expect(JSON.stringify(AGY_MODE_COPY)).not.toMatch(/agy|CLI|skip-permissions|accept-edits:/);
     expect(unavailableModes('antigravity', agyPermissionModes()).map((u) => u.id)).toEqual(['dont-ask']);
     expect(permissionModeDescription('auto', 'antigravity')).toBe(AGY_MODE_COPY.auto);
     expect(CLI_SWITCH.modes.antigravity).toEqual(agyPermissionModes());

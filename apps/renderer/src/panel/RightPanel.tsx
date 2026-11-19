@@ -65,8 +65,11 @@ export function RightPanel({ views }: { views: Record<PanelTab, ReactNode> }) {
         <Tabs label="Panel" variant="underline" idBase="panel" items={TABS} value={tab} iconOnly={iconOnly} onValueChange={(t) => actions.openPanel(t)} />
         {/* ticket 565: Pop out lives in this menu, never as a header button (a stray click opened a window). The menu sits right after the
             tabs, far from Maximize / Close; the spot Pop out had beside them stays empty, so nothing new moves under the pointer. */}
+        {/* IDX-1222: on Changes the scope bar owns the one overflow (pop out, maximize, close live there). */}
+        {tab === 'diff' ? null : (
         <DropdownMenu label={PANEL_MENU.label} entries={menu} openOn="first" descriptions="tooltip"
           trigger={(p) => <Tooltip label={PANEL_MENU.label}><IconButton {...p} label={PANEL_MENU.label} size="sm" variant="quiet" data-panel-menu><Ellipsis /></IconButton></Tooltip>} />
+        )}
         <div className="flex-1" />
         {panelReplaces && !maximized ? null : (
           <Tooltip label={maximized ? PANEL_MENU.restore : PANEL_MENU.maximize} keys={keysFor('panel.maximize')}>
