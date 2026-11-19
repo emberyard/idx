@@ -212,6 +212,25 @@ pnpm monorepo, TypeScript throughout.
 
 The process map, where state lives, and the package list are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Live suite selection is in [docs/LIVE-SUITES.md](docs/LIVE-SUITES.md). A release follows [docs/RUNBOOK.md](docs/RUNBOOK.md).
 
+## Docs
+
+| Doc | What it is |
+|---|---|
+| [VISION](docs/VISION.md) | What IDX is, who it is for, the one-line promise, what it is not |
+| [DECISIONS](docs/DECISIONS.md) | Dated owner rulings and the libraries in use |
+| [FEATURES](docs/FEATURES.md) | What exists, what is partial, what is only in a PR |
+| [IA](docs/IA.md) | Places, names, and the information-architecture problems |
+| [MILESTONES](docs/MILESTONES.md) | Elite programme captures, starting at m0 |
+| [DESIGN-QA](docs/DESIGN-QA.md) | Checklist every UI pull request must pass |
+| [DESIGN-REFERENCES](docs/DESIGN-REFERENCES.md) | Reference apps, banned tells, art direction |
+| [UX-WRITING](docs/UX-WRITING.md) | Glossary stub; four names still wait on the owner |
+| [Review](docs/review/REVIEWER-BRIEF.md) | m0 brief, desktop and phone reviews, fix plan |
+| [KT](docs/KT.md) | How it is built, where the words live, how a release goes out |
+| [Developing](docs/DEVELOPING.md) | Setup, scripts, data on disk |
+| [Architecture](docs/ARCHITECTURE.md) | Process map and packages |
+| [Runbook](docs/RUNBOOK.md) | Release steps |
+| [Adapters](docs/adapters/README.md) | One note per CLI |
+
 ## Quality: live checks
 
 Unit and renderer tests gate every PR in CI (`pnpm typecheck && pnpm test && pnpm build`). On top of that, over a hundred

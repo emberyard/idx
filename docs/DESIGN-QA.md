@@ -1,0 +1,27 @@
+# Design QA
+
+Every UI pull request passes this list before merge. An independent reviewer writes SHIP. FIX-AND-REREVIEW sends it back. "Acceptable for now" is not a result.
+
+## Size and theme
+
+| Surface | Widths | Themes |
+|---|---|---|
+| Desktop | 1280, 1440, 2560, 3840 | dark and light |
+| Phone web | 320, 360, 390, 414, 768 | dark and light |
+
+Attach the pictures. Desktop: `node scripts/capture/real-app.mjs <dir>`. Lab: `pnpm --dir apps/renderer lab:build`, then `LAB_SHOTS_DIR=<dir> node apps/renderer/scripts/lab-shots.mjs`. Phone: serve `apps/phone` and open `/shots/?s=<scene>&theme=dark|light`.
+
+## Checklist
+
+| # | Check | Fail when |
+|---|---|---|
+| 1 | Sizes above, both themes | A state is missing, or light and dark disagree in structure |
+| 2 | Kit only | A raw `<input type=radio>`, checkbox, date or datetime, a raw `<details>`, or an ad-hoc button or card |
+| 3 | Tokens only | A hardcoded colour. Use `packages/tokens` |
+| 4 | No red Bypass | Bypass, or a per-chat shield, is red |
+| 5 | Plain words | Token, context, RPC, a raw id, or a log code is visible. Hype words from [DESIGN-REFERENCES.md](DESIGN-REFERENCES.md) |
+| 6 | Fit | Overflow, clipping, or cramped spacing at any width in the matrix |
+| 7 | Pictures | Before and after are not attached for the states you touched |
+| 8 | Reviewer | The independent reviewer has not written SHIP |
+
+One word per concept, once the four names in [UX-WRITING.md](UX-WRITING.md) are decided.
