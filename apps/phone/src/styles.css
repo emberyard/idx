@@ -574,6 +574,7 @@ a { color: inherit; text-decoration: none; }
 .screen-root:has(.cards-solo) { padding-bottom: calc(var(--tabbar-full) + var(--dock-h) + var(--gap)); }
 .list-solo { margin: calc(var(--gap) * 1.5) var(--pad-x-right) 0 var(--pad-x-left); }
 .needs-card { display: flex; flex-direction: column; gap: calc(var(--s) * 3); padding: calc(var(--s) * 4); border-radius: var(--idx-radius-xl); background: var(--idx-phone-raised); border: var(--line); }
+.needs-card > .contents { display: contents; }
 .needs-danger { border: var(--line); }
 .needs-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: calc(var(--s) * 1) calc(var(--s) * 2); min-width: 0; }
 .needs-top .row-meta { font-size: var(--idx-ios-footnote); }

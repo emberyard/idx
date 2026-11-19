@@ -1,8 +1,9 @@
-import { act, screen } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import { makeAttention, makePermission, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { NeedsYouRail } from './NeedsYouRail';
+import { ThisProject } from './ThisProject';
 import { markMotionSettled } from '../ui';
 import { LIST_CAPS, NEEDS_YOU } from '#config';
 
@@ -20,6 +21,24 @@ it('IDX-1215 D13: the open chat is highlighted in Needs you', () => {
   const row = screen.getByRole('button', { name: /Approval waiting/ });
   expect(row).toHaveAttribute('aria-current', 'true');
   expect(row).toHaveAttribute('data-selected', 'true');
+});
+
+it('a waiting chat stays in its project list, highlighted when open, and the approval mark is only in Needs you', () => {
+  const now = Date.now();
+  renderWithIdx(<><NeedsYouRail /><ThisProject projectId="p1" /></>, {
+    state: {
+      activeProjectId: 'p1',
+      activeSessionByProject: { p1: 's1' },
+      projects: { p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo', path: '/a' }) },
+      sessions: { s1: makeSession({ id: 's1', projectId: 'p1', title: 'Approval waiting', status: 'needs_you', lastEventAt: now }) },
+      attention: [makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'permission', since: now })],
+      permissions: { s1: [makePermission({ id: 'r', sessionId: 's1', ts: now, risk: { level: 'safe', reason: 'Reads files' } })] },
+    },
+  });
+  const project = screen.getByRole('region', { name: 'This project' });
+  expect(within(project).getByRole('button', { name: /Approval waiting/ })).toHaveAttribute('data-selected', 'true');
+  expect(document.querySelectorAll('[data-glyph="approval"]')).toHaveLength(1);
+  expect(screen.getByTestId('needs-you-group').querySelector('[data-glyph="approval"]')).not.toBeNull();
 });
 
 it('renders nothing at all when nothing waits on you: no header, no empty line', () => {

@@ -1,4 +1,5 @@
 import { useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { riskKind, swipeApprovable } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
@@ -8,7 +9,7 @@ import type { NeedsYouRow } from '../store';
 import { go, hrefOf, useConn } from '../app';
 import { usePhone } from '../store';
 import { questionsOf, requestDetail } from '../steps';
-import { RiskPill, ToolActions } from './Approve';
+import { RiskPill, RiskReason, ToolActions, riskFor } from './Approve';
 import { CliMark, when } from './ui';
 import { Button, Notice, RiskChip, RowMeta } from '../kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
@@ -47,6 +48,7 @@ export function NeedsCard({ row, now, quiet = false, current = false }: { row: N
   const summary = failed ? (row.item.summary && row.item.summary !== PHONE_WORDS.state.failed && row.item.summary !== chatName ? row.item.summary : null) : null;
   const options = firstQuestion?.options ?? [];
   const shown = options.slice(0, QUESTION_OPTIONS_SHOWN);
+  const reason = p?.risk?.reason && p.risk.reason !== headline ? p.risk.reason : null;
   const lead = <p className="needs-ask needs-ask-lead" dir="auto" style={{ WebkitLineClamp: 2 }}>{headline}</p>;
   const actions = quiet ? null : p && (swipeApprovable(p) || (kind === 'high' && !p.isQuestion && !p.elicitation))
     ? <ToolActions p={p} sessionId={row.session.id} variant="inbox" onReview={open} />
@@ -56,7 +58,9 @@ export function NeedsCard({ row, now, quiet = false, current = false }: { row: N
       </div>
     );
   return (
-    <SwipeLater onLater={later} show={!failed && !quiet} className="needs-card" data-kind={row.item.kind} data-risk={kind ?? undefined} data-open={current ? '' : undefined} data-testid="needs-card">
+    <div className="needs-card" data-kind={row.item.kind} data-risk={kind ?? undefined} data-open={current ? '' : undefined}>
+    {p && reason ? <RiskReason p={p} risk={riskFor(p)} /> : null}
+    <SwipeLater onLater={later} show={!failed && !quiet} className="contents" data-kind={row.item.kind} data-risk={kind ?? undefined} data-open={current ? '' : undefined} data-testid="needs-card">
         <div className="needs-top">
           <RowMeta>
             <CliMark session={row.session} />
@@ -79,6 +83,7 @@ export function NeedsCard({ row, now, quiet = false, current = false }: { row: N
         {command ? <pre className="cmd-text cmd-compact" style={{ WebkitLineClamp: 1 }}><code>{command}</code></pre> : null}
         {actions}
     </SwipeLater>
+    </div>
   );
 }
 
@@ -91,7 +96,9 @@ function SwipeLater({ children, onLater, show, ...rest }: { children: ReactNode;
       {...rest}
       onPointerDown={(e) => { start.current = e.clientX; }}
       onPointerUp={(e) => {
-        if (show && start.current !== null && e.clientX - start.current >= 48) setOpen(true);
+        // Pointer-up is not a discrete event, so a plain setState paints on the next frame.
+        // The reveal has to be in the document before this handler returns.
+        if (show && start.current !== null && e.clientX - start.current >= 48) flushSync(() => setOpen(true));
         start.current = null;
       }}
       onPointerCancel={() => { start.current = null; }}>

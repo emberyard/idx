@@ -44,7 +44,7 @@ function ChangedRow({ file: f, rel, sessionId, messageId, diffAvailable, reverte
       <span data-changed-dir className="min-w-0 flex-1 truncate text-left font-sans type-meta text-subtle-foreground" title={f.path}>{dir}</span>
       {reverted ? <span data-testid="card-file-reverted" className="shrink-0 font-sans type-caption text-muted-foreground">{C.card.revertedWord}</span> : null}
       {commit ? <span data-testid="card-file-committed" className="inline-flex shrink-0 items-center gap-1 font-sans type-caption text-muted-foreground"><Check aria-hidden className="size-icon-sm" />{commit}</span> : null}
-      <Counts add={f.add} del={f.del} />
+      <Counts add={f.add} del={f.del} scope={CHANGED_FILES.thisTurn} />
     </>
   );
   return (
@@ -163,14 +163,14 @@ export function TurnEndCard({ sessionId, messageId, files, diffAvailable, source
   // No files and nothing unknown: no card, the turn footer is unchanged.
   if (files.length === 0 && !unknown) return null;
   return (
-    <Card role="region" padded={false} aria-label="Changed files" tabIndex={0} onKeyDown={key} data-testid="turn-end-card" data-state={dataState} data-head={head} data-latest={latest || undefined}
+    <Card role="region" padded={false} frame="transcript" aria-label="Changed files" tabIndex={0} onKeyDown={key} data-testid="turn-end-card" data-state={dataState} data-head={head} data-latest={latest || undefined}
       data-session={sessionId} className={cn('focus-ring', enter && 'animate-message-in')}>
       <header className="group/files flex h-control items-center gap-2 px-3 text-sm text-muted-foreground">
         <span data-testid="turn-end-head" className="min-w-0 truncate font-medium text-foreground">{headText}</span>
         {head === 'large' ? <span data-testid="turn-end-large" className="shrink-0 type-caption text-muted-foreground">{C.card.large}</span> : null}
         <span data-testid="turn-end-actions" className="ml-auto flex shrink-0 items-center gap-2">
           {!unknown && !undone && acceptedFiles > 0 ? <span data-testid="turn-end-accepted" className="type-caption text-muted-foreground">{C.card.accepted(acceptedFiles)}</span> : null}
-          {!unknown && !undone ? <Counts add={add} del={del} /> : null}
+          {!unknown && !undone ? <Counts add={add} del={del} scope={CHANGED_FILES.thisTurn} /> : null}
           {/* R2 lift 10: one Undo. Once the turn is committed the ship row's "Undo commit" is the one; before that this "Undo" discards the turn's changes. */}
           {!unknown && !undone && snaps && !(shipState?.kind === 'committed' && shipState.sha) ? (
             <Button size="sm" variant="quiet" data-testid="turn-end-undo" data-slot="undo" disabled={working} aria-expanded={undoOpen} {...(undoTitle ? { title: undoTitle } : {})}

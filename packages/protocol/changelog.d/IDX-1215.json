@@ -1,0 +1,8 @@
+{
+  "headline": "The chat header keeps its name, its status, and a terminal button you can read.",
+  "behind": [
+    "A line count on an edit says it is this edit. A line count on the file card says it is this turn.",
+    "A chat that needs an answer stays in its project list, with the mark only in Needs you.",
+    "When the terminal button is held, the reason shows on hover and the icon stays readable in a light window."
+  ]
+}

@@ -49,8 +49,9 @@ import { useChatAttention } from '../store/attention';
 import { glyphOfRisk, worstRisk } from '../chat/risk';
 import { aboutLine, aboutPlacement, labelsMeta } from './aboutLine';
 import { useSimpler } from '../store/labs';
-import { ROW_NESTED } from './geometry';
+import { ICON_SLOT, ROW_NESTED } from './geometry';
 import { displayedChatTitle } from './displayedTitle';
+import { useWaitingIds } from './waitingOnce';
 
 /** ticket 599 / 617: the rail colour comes from ATTENTION_VISUAL (ui/attentionVisual.ts): amber for a blocker, red for an error, nothing else. */
 
@@ -84,7 +85,7 @@ export function sessionRowEntries(a: {
  * `reorder` (ticket 298): the group this row sits in and the group as shown; without it the row is not movable (Home, search results).
  * `nested`: under a project row (its glyph lines up under the project's icon).
  */
-export function SessionRow({ session, active, slim = false, nested = false, now, onSelect, reorder }: { session: Session; active: boolean; slim?: boolean; nested?: boolean; now: number; onSelect: () => void; reorder?: RowReorder }) {
+export function SessionRow({ session, active, slim = false, nested = false, now, onSelect, reorder, yieldMark = false }: { session: Session; active: boolean; slim?: boolean; nested?: boolean; now: number; onSelect: () => void; reorder?: RowReorder; yieldMark?: boolean }) {
   const unread = useIdx((s) => isUnread(s, session.id));
   const messagesHere = useIdx((s) => s.messages[session.id]); // ticket 1176 (SB11): the first ask names a chat whose title is a raw id
   // ticket 617 / ticket 630: the row draws the ONE attention state (store/attention.ts) through the ONE visual map (ui/attentionVisual.ts):
@@ -96,6 +97,8 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const failedStart = useFailedStarts((s) => s.bySession[session.id]);
   const limitTip = useLimitTip(session.profileId, session.model);
   const glyph = rowDot({ status: session.status, attn, riskGlyph: attn.state === 'needs_you' && attn.reason === 'approve' && worst ? glyphOfRisk(worst) : null, unread, startFailed: failedStart !== undefined, limitTip, failedLabel: START_FAILURE.copy.sidebarState });
+  // The Needs you row already wears this chat's mark. The project row keeps the chat, without a second mark.
+  const markInRail = yieldMark && useWaitingIds().has(session.id);
   // ticket 942: a working row's mark stands still once its work is not visibly going on (CLI not running, or quiet for a while).
   const quietMark = useQuietMark(session.id, glyph.kind === 'running' || glyph.kind === 'working');
   // ticket 502: whose turn it is (the same answer as the chat header).
@@ -213,7 +216,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
         className={cn('group w-full', DROP_LINE, nested && ROW_NESTED)}
         title={title} titleFull={about && placement === 'title' ? undefined : session.titleFull}
         leading={
-          shieldLeads && mode ? <ModeBadge info={mode} /> : <ChatMark kind={stopped || interrupted ? 'idle' : glyph.kind} label={glyph.label} quiet={quietMark} {...(quietMark ? { title: MOTION_RULES.quietTitle } : {})} />
+          shieldLeads && mode ? <ModeBadge info={mode} /> : markInRail ? <span aria-hidden className={ICON_SLOT} /> : <ChatMark kind={stopped || interrupted ? 'idle' : glyph.kind} label={glyph.label} quiet={quietMark} {...(quietMark ? { title: MOTION_RULES.quietTitle } : {})} />
         }
         meta={
           <span className="hidden group-hover:grid group-focus-within:grid group-data-[menu-open]:grid">

@@ -222,7 +222,7 @@ function StepFact({ call }: { call: ToolCall }) {
     const { add, del } = diffCounts(lines);
     return (
       <span data-counts className="shrink-0 text-xs tabular-nums">
-        <span className="text-success-foreground">+{add}</span>{del > 0 ? <span className="ml-1 text-diff-del">−{del}</span> : null}<span className="ml-1 text-muted-foreground"> in this step</span>
+        <span data-count-scope className="mr-1 font-sans text-muted-foreground">{CHANGED_FILES.thisEdit} </span><span className="text-success-foreground">+{add}</span>{del > 0 ? <span className="ml-1 text-diff-del">−{del}</span> : null}
       </span>
     );
   }

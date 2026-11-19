@@ -37,6 +37,7 @@ describe('turn-end card: every state (spec 2)', () => {
     expect(screen.getByTestId('turn-end-head')).toHaveTextContent('3 files changed');
     expect(card).toHaveTextContent('+26');
     expect(card).toHaveTextContent('−3');
+    expect(card).toHaveTextContent('this turn');
     expect(card.querySelectorAll('[data-changed-file]')).toHaveLength(3);
     const row = await ship();
     expect(card).toHaveAttribute('data-state', 'changed');
