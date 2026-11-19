@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { GLOSSARY, PHONE_REMOTE, UNITS, bypassConfirmedFor, permissionModeDescription, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
+import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_REMOTE, UNITS, bypassConfirmedFor, permissionModeDescription, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { repairReplays } from '@idx/protocol/replay-repair';
@@ -18,7 +18,7 @@ import { loadModels, useV2 } from '../v2';
 import { BypassSheet, Header, ago, elapsed, shortModel, statusWord, useCliName, when } from '../parts/ui';
 import { Icon } from '../parts/icons';
 import { Skeleton } from './Home';
-import { stepTitle } from '../steps';
+import { stepTitle, stepTitleNow } from '../steps';
 import { BareButton, Button, Chip, EmptyState, IconButton, Loader, RowButton, RowMeta, Sheet, Textarea } from '../kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 
@@ -42,14 +42,14 @@ export const QUIET_AFTER_MS = 60 * UNITS.secondMs;
 const TICK_FAST_UNTIL_MS = 10 * 60 * UNITS.secondMs;
 
 /** The steps of the running turn (everything the agent did since the last message you sent), oldest first. */
-export function turnSteps(messages: readonly Message[]): Array<{ id: string; title: string }> {
-  const out: Array<{ id: string; title: string }> = [];
+export function turnSteps(messages: readonly Message[]): Array<{ id: string; title: string; name: string; input: unknown }> {
+  const out: Array<{ id: string; title: string; name: string; input: unknown }> = [];
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i]!;
     if (m.role === 'user' && !m.queued) break;
     if (m.role !== 'assistant') continue;
-    const here: Array<{ id: string; title: string }> = [];
-    for (const x of m.parts) if (x.type === 'tool_use') here.push({ id: x.id, title: stepTitle(x.name, x.input) });
+    const here: Array<{ id: string; title: string; name: string; input: unknown }> = [];
+    for (const x of m.parts) if (x.type === 'tool_use') here.push({ id: x.id, title: stepTitle(x.name, x.input), name: x.name, input: x.input });
     out.unshift(...here);
   }
   return out;
@@ -71,16 +71,17 @@ export function turnStart(messages: readonly Message[]): number | null {
 export function workingLine(messages: readonly Message[], now: number, lastOutputAt?: number): string {
   const since = turnStart(messages);
   const steps = turnSteps(messages);
-  const step = steps.length > 0 ? steps[steps.length - 1]!.title : null;
   const quiet = lastOutputAt !== undefined && now - lastOutputAt >= QUIET_AFTER_MS ? `${W.quiet} ${elapsed(now - lastOutputAt)}` : null;
-  return [step ?? PHONE_WORDS.state.running, since !== null && now - since >= UNITS.secondMs ? elapsed(now - since) : null, quiet].filter(Boolean).join(' · ');
+  const age = since !== null && now - since >= UNITS.secondMs ? elapsed(now - since) : null;
+  const head = steps.length > 0 ? `${A.working} · ${W.work(steps.length)}` : A.working;
+  return [head, age, quiet].filter(Boolean).join(' · ');
 }
 
 /**
  * IDX-1180: the live line of a running turn: a loader, what it is doing, how long, and (only when it went quiet) how long it has been
  * quiet. Tap it for the steps so far; the list is on demand, not in the way.
  */
-function LiveLine({ line, steps, results }: { line: string; steps: ReadonlyArray<{ id: string; title: string }>; results: Map<string, { isError: boolean }> }) {
+function LiveLine({ line, steps, results }: { line: string; steps: ReadonlyArray<{ id: string; title: string; name: string; input: unknown }>; results: Map<string, { isError: boolean }> }) {
   if (steps.length === 0) return <p className="working" role="status" data-testid="working"><Loader /><span className="live-text">{line}</span></p>;
   return (
     <details className="live" data-testid="live">
@@ -92,7 +93,8 @@ function LiveLine({ line, steps, results }: { line: string; steps: ReadonlyArray
         {steps.map((st, i) => {
           const r = results.get(st.id);
           const running = r === undefined && i === steps.length - 1;
-          return <li key={st.id} className={r?.isError ? 'step-failed' : running ? 'step-running' : undefined}>{r?.isError ? <Icon name="x" /> : null}{st.title}{r?.isError ? ` · ${A.toolFailed}` : ''}</li>;
+          const title = running ? stepTitleNow(st.name, st.input) : st.title;
+          return <li key={st.id} className={r?.isError ? 'step-failed' : running ? 'step-running' : undefined}>{r?.isError ? <Icon name="x" /> : null}{title}{r?.isError ? ` · ${A.toolFailed}` : ''}</li>;
         })}
       </ol>
     </details>
@@ -189,6 +191,9 @@ export function ChatScreen({ id }: { id: string }) {
 
   const messages = repairReplays(chat?.messages ?? []).messages; // IDX-953: replayed rows shown once, as in the window
   const results = useMemo(() => resultsOf(messages), [messages]);
+  const queuedNotes = messages.filter((m) => m.role === 'user' && m.queued);
+  const shown = messages.filter((m) => !(m.role === 'user' && m.queued));
+  const hideTools = useMemo(() => new Set((session?.status === 'working' ? turnSteps(messages) : []).map((s) => s.id)), [messages, session?.status]);
   const streaming = Object.values(chat?.streaming ?? {}).filter((t) => t.trim());
   const pending = chat?.pending ?? [];
 
@@ -295,6 +300,9 @@ export function ChatScreen({ id }: { id: string }) {
     return () => clearInterval(t);
   }, [tickMs]);
   const agent = useCliName(session);
+  const profiles = usePhone((s) => s.profiles);
+  const lone = profiles.length === 1 ? AGENT_CHOICE_LABEL[profiles[0]!.provider as keyof typeof AGENT_CHOICE_LABEL] : undefined;
+  const who = agent || lone;
   const sessions = usePhone((s) => s.sessions);
   const waiting = usePhone((s) => s.waiting);
   const rail = Object.values(sessions).sort((a, b) => b.lastEventAt - a.lastEventAt).slice(0, 12);
@@ -302,7 +310,7 @@ export function ChatScreen({ id }: { id: string }) {
   return (
     <main className={`screen screen-chat${messages.length <= 4 && streaming.length === 0 ? ' chat-short' : ''}${desk ? ' is-desk' : ''}`}>
       <div className="desk-col">
-      <Header back={!desk} title={desk ? W.title : (session?.title || GLOSSARY.newChat)} subtitle={desk ? undefined : [project?.name, agent].filter(Boolean).join(' · ')}
+      <Header back={!desk} title={desk ? W.title : (session?.title || GLOSSARY.newChat)} subtitle={desk ? undefined : [project?.name, who].filter(Boolean).join(' · ')}
         action={ship && !desk ? <span className="bar-hit"><PrChip ship={ship} short={false} /></span> : undefined} />
       {desk ? (
         <ul className="desk-chats" data-testid="chat-rail">
@@ -355,9 +363,32 @@ export function ChatScreen({ id }: { id: string }) {
         {chat?.loaded && more && messages.length >= A.pageSize ? <Button variant="quiet" className="load-earlier" onClick={() => void loadEarlier()}>{A.loadEarlier}</Button> : null}
         <div className="thread-fill" ref={fillRef}>
         {!chat?.loaded && messages.length === 0 ? (online ? <Skeleton rows={2} /> : queued.length > 0 ? null : <EmptyState data-testid="chat-unknown">{W.mac.chatUnknown}</EmptyState>) : null}
-        {messages.map((m) => <MessageView key={m.id} m={m} results={results} />)}
+        {shown.map((m) => <MessageView key={m.id} m={m} results={results} hideTools={hideTools} {...(m.role === 'user' ? { delivery: W.sent } : {})} />)}
         {streaming.map((t, i) => <div key={i} className="msg msg-agent msg-streaming"><RichText text={t} /></div>)}
         {working ? <LiveLine line={workingLine(messages, now, Math.max(session?.lastEventAt ?? 0, messages[messages.length - 1]?.ts ?? 0))} steps={turnSteps(messages)} results={results} /> : null}
+        {queuedNotes.length > 0 || queued.length > 0 ? (
+          <div className="will-send" data-testid="will-send-next">
+            <p className="will-send-label">{W.willSend}</p>
+            {queuedNotes.map((m) => (
+              <div key={m.id} className="will-send-item">
+                <MessageView m={m} results={results} />
+                <div className="will-send-actions">
+                  <Button small data-testid="queue-edit" onClick={() => { const t = m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim(); setText(t); void conn.call('session.cancelQueued', { id, messageId: m.id }).catch(() => undefined); }}>{W.editQueued}</Button>
+                  <Button small data-testid="queue-remove" onClick={() => { void conn.call('session.cancelQueued', { id, messageId: m.id }).catch(() => undefined); }}>{W.removeQueued}</Button>
+                </div>
+              </div>
+            ))}
+            {queued.map((t, i) => (
+              <div key={`out-${i}`} className="will-send-item">
+                <div className="msg msg-user" data-testid="msg-user"><p>{t}</p></div>
+                <div className="will-send-actions">
+                  <Button small data-testid="queue-edit" onClick={() => { setText(t); remember(queued.filter((_, j) => j !== i)); }}>{W.editQueued}</Button>
+                  <Button small data-testid="queue-remove" onClick={() => remember(queued.filter((_, j) => j !== i))}>{W.removeQueued}</Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : null}
         {result && !working && pending.length === 0 ? <TurnEndCard result={result} sessionId={id} working={false} /> : null}
         </div>
       </div>
@@ -370,14 +401,27 @@ export function ChatScreen({ id }: { id: string }) {
         <div className="composer-row">
           {session ? (
             <>
-              <Chip inline variant="value" data-testid="model-button" aria-expanded={pickingModel} aria-label={PHONE_REMOTE.v2.newChat.model} onClick={() => setPickingModel(true)}>
-                {shortModel(session.model) ?? PHONE_NATIVE.chat.modelFallback}
+              <Chip variant="value" data-testid="model-button" aria-expanded={pickingModel} aria-label={PHONE_REMOTE.v2.newChat.model} onClick={() => setPickingModel(true)}>
+                {shortModel(session.model) ?? (who ? PHONE_NATIVE.chat.modelDefault(who) : PHONE_NATIVE.chat.modelFallback)}
+                <Icon name="chevron" className="chip-chev" />
               </Chip>
-              <Chip inline variant="value" data-testid="mode-button" aria-expanded={picking} aria-label={`${A.changeMode}: ${permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}`} onClick={() => setPicking((v) => !v)}>
+              <Chip variant="value" data-testid="mode-button" aria-expanded={picking} aria-label={`${A.changeMode}: ${permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}`} onClick={() => setPicking((v) => !v)}>
                 <span className={permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).dangerous ? 'word-danger' : undefined}>{permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}</span>
+                <Icon name="chevron" className="chip-chev" />
               </Chip>
             </>
-          ) : null}
+          ) : (
+            <>
+              <Chip variant="value" data-testid="model-button" aria-label={PHONE_REMOTE.v2.newChat.model} onClick={() => setPickingModel(true)}>
+                {who ? PHONE_NATIVE.chat.modelDefault(who) : PHONE_NATIVE.chat.modelFallback}
+                <Icon name="chevron" className="chip-chev" />
+              </Chip>
+              <Chip variant="value" data-testid="mode-button" aria-label={`${A.changeMode}: ${permissionModeInfo('ask').label}`} onClick={() => setPicking(true)}>
+                {permissionModeInfo('ask').label}
+                <Icon name="chevron" className="chip-chev" />
+              </Chip>
+            </>
+          )}
           {canDictate ? <IconButton round="quiet" className={`dictate-btn${hearing ? ' is-hot' : ''}`} data-testid="dictate" aria-pressed={hearing} aria-label={hearing ? W.composer.dictateStop : W.composer.dictate} onClick={dictate}><Icon name="mic" /></IconButton> : null}
           <Textarea bare aria-label={A.messagePlaceholder} placeholder={A.messagePlaceholder} rows={1} value={text} data-testid="composer"
             onChange={(e) => setText(e.target.value)} enterKeyHint="send" />

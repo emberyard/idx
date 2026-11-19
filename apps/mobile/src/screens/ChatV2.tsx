@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, useWindowDimensions, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { File, Paths } from 'expo-file-system';
-import { commentRef, createOutbox, isReachabilityError, repairReplays, modelLabel, stepTitle, sticksToEnd, threadItems, toolCardsOf, pxFromEnd, type Connection, type OutboxStorage, type ThreadItem, type ToolCardData } from '@idx/phone-core';
+import { commentRef, createOutbox, isReachabilityError, repairReplays, modelLabel, stepTitle, stepTitleNow, sticksToEnd, threadItems, toolCardsOf, pxFromEnd, type Connection, type OutboxStorage, type ThreadItem, type ToolCardData } from '@idx/phone-core';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_CHAT_V2, PHONE_REMOTE, PERMISSION_MODES, UNITS, type PermissionModeId } from '@idx/protocol/config';
@@ -56,11 +56,10 @@ export function elapsed(ms: number): string {
 
 /** IDX-1185 PH-40: the live line. The last running step, then how long this turn has run. */
 export function workingLine(messages: readonly { role: string; ts: number }[], cards: readonly ToolCardData[], now: number): string {
-  const since = [...messages].reverse().find((m) => m.role === 'user')?.ts ?? null;
-  const card = [...cards].reverse().find((c) => c.state === 'running') ?? (cards.length > 0 ? cards[cards.length - 1] : undefined);
-  const step = card ? stepTitle(card.name, card.input) : null;
+  const since = [...messages].reverse().find((m) => m.role === 'user' && !(m as { queued?: boolean }).queued)?.ts ?? null;
   const age = since !== null && now - since >= UNITS.secondMs ? elapsed(now - since) : null;
-  return [step ?? PHONE_REMOTE.app.working, age].filter(Boolean).join(' · ');
+  const head = cards.length > 0 ? `${PHONE_REMOTE.app.working} · ${PHONE_WEB.copy.work(cards.length)}` : PHONE_REMOTE.app.working;
+  return [head, age].filter(Boolean).join(' · ');
 }
 
 /**
@@ -124,7 +123,8 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   if (first) answeredHere.current = true;
   useChatPr(conn, id, !!working);
   const offline = !online;
-  const label = modelLabel(session?.model, names, CN.modelFallback);
+  const who = session?.kind ? (AGENT_CHOICE_LABEL as Partial<Record<string, string>>)[session.kind] : undefined;
+  const label = modelLabel(session?.model, names, who ? CN.modelDefault(who) : CN.modelFallback);
 
   const followIfStuck = useCallback(() => {
     if (stick.current) list.current?.scrollToEnd({ animated: false });
@@ -190,9 +190,9 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={s.fill}>
         <View style={[s.fill, { overflow: 'hidden' }]}>
-          <FlatList ref={list} style={s.fill} data={items.filter((item) => item.kind !== 'working')} keyExtractor={(item) => item.key} renderItem={({ item }) => <ThreadRow item={item} />}
+          <FlatList ref={list} style={s.fill} data={items.filter((item) => item.kind !== 'working' && !(item.kind === 'user' && item.queued))} keyExtractor={(item) => item.key} renderItem={({ item }) => <ThreadRow item={item} />}
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void loadChat(conn, id).finally(() => setRefreshing(false)); }} tintColor={c['muted-foreground']} />}
-            ListFooterComponent={<>{working ? <LiveLine messages={messages} cards={cardList} /> : null}{queued.map((q, i) => <View key={`${i}:${q}`} style={st.userWrap} testID="queued-bubble"><T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>Queued</T><View style={[st.user, { backgroundColor: c.message }]}><Prose text={q} color={c['foreground-strong']} /></View></View>)}<ShipCard id={id} conn={conn} working={!!working} /></>}
+            ListFooterComponent={<>{working ? <LiveLine messages={messages} cards={cardList} /> : null}{items.some((item) => item.kind === 'user' && item.queued) || queued.length > 0 ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{PHONE_WEB.copy.willSend}</T> : null}{items.filter((item) => item.kind === 'user' && item.queued).map((item) => <ThreadRow key={item.key} item={item} />)}{queued.map((q, i) => <View key={`${i}:${q}`} style={st.userWrap} testID="queued-bubble"><T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>Queued</T><View style={[st.user, { backgroundColor: c.message }]}><Prose text={q} color={c['foreground-strong']} /></View></View>)}<ShipCard id={id} conn={conn} working={!!working} /></>}
             contentContainerStyle={[st.thread, { paddingBottom: SPACE.lg }]} keyboardDismissMode="interactive" testID="chat-thread"
             initialNumToRender={PHONE_CHAT_V2.virtualInitial} maxToRenderPerBatch={PHONE_CHAT_V2.virtualInitial} windowSize={5}
             onScroll={(e) => {
@@ -319,7 +319,10 @@ function LiveLine({ messages, cards }: { messages: readonly { role: string; ts: 
       </Press>
       {open ? (
         <View testID="live-steps">
-          {cards.map((card) => <T key={card.id} style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{stepTitle(card.name, card.input)}</T>)}
+          {cards.map((card, i) => {
+            const running = card.state === 'running' || (card.state !== 'done' && card.state !== 'failed' && i === cards.length - 1);
+            return <T key={card.id} style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{running ? stepTitleNow(card.name, card.input) : stepTitle(card.name, card.input)}</T>;
+          })}
         </View>
       ) : null}
     </View>

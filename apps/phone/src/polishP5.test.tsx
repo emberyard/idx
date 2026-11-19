@@ -100,10 +100,8 @@ describe('Working rows and unread flags', () => {
     withConn(<Home />);
     const row = screen.getByTestId('done-row');
     expect(row.querySelector('.row-dot')).toBeNull();
-    const flag = row.querySelector('.row-flag')!;
-    expect(flag).not.toBeNull();
-    expect(row.firstElementChild?.classList.contains('row-main')).toBe(true);
-    expect(flag.compareDocumentPosition(row.querySelector('.row-main')!) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    expect(row.querySelector('.row-flag')).toBeNull();
+    expect(row.querySelector('[data-testid="chat-unread"]')?.textContent).toBe('New reply');
   });
 });
 
@@ -136,18 +134,32 @@ describe('the live line', () => {
     { id: 'a', sessionId: 's', role: 'assistant', ts: lastAt, parts: [{ type: 'tool_use', id: 't1', name: 'Read', input: { file_path: 'src/a.ts' } }, { type: 'tool_use', id: 't2', name: 'Bash', input: { command: 'pnpm test' } }] },
   ] as Message[];
   it('names the step, the elapsed time and (only after 30 s of quiet) how long it was quiet, joined with single " · "', () => {
-    expect(workingLine(msgs(now - 5_000), now, now - 5_000)).toBe('Ran pnpm test · 4m 07s');
-    expect(workingLine(msgs(now - 5_000), now, now - QUIET_AFTER_MS)).toBe('Ran pnpm test · 4m 07s · quiet 1m 00s');
+    expect(workingLine(msgs(now - 5_000), now, now - 5_000)).toBe('Working · 2 steps · 4m 07s');
+    expect(workingLine(msgs(now - 5_000), now, now - QUIET_AFTER_MS)).toBe('Working · 2 steps · 4m 07s · quiet 1m 00s');
     expect(workingLine(msgs(now - 5_000), now)).not.toMatch(/ {2}/);
   });
   it('lists the turn\'s steps on demand', () => {
     expect(turnSteps(msgs(now - 5_000)).map((x) => x.title)).toEqual(['Read a.ts', 'Ran pnpm test']);
   });
+  it('a queued follow-up sits after the live step', () => {
+    const s = session('r', { status: 'working' });
+    const queued = { id: 'q', sessionId: 'r', role: 'user', ts: now, queued: true, parts: [{ type: 'text', text: 'Also update the OG image' }] } as Message;
+    const prior = msgs(now - 5_000);
+    usePhone.setState({ conn: 'online', projects: [project], sessions: { r: s }, attention: [], profiles: [], chats: { r: { messages: [...prior, queued], pending: [], streaming: {}, loaded: true } }, loadedAt: now, waiting: {} });
+    withConn(<ChatScreen id="r" />);
+    const live = screen.getByTestId('working');
+    const next = screen.getByTestId('will-send-next');
+    expect(live.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByTestId('work-fold')).toBeNull();
+    expect(live.textContent).toContain('2 steps');
+    expect(next.textContent).toContain('Also update the OG image');
+  });
   it('a running chat renders the line and its step list behind a tap', () => {
     const s = session('r', { status: 'working' });
     usePhone.setState({ conn: 'online', projects: [project], sessions: { r: s }, attention: [], profiles: [], chats: { r: { messages: msgs(now - 5_000), pending: [], streaming: {}, loaded: true } }, loadedAt: now, waiting: {} });
     withConn(<ChatScreen id="r" />);
-    expect(screen.getByTestId('working')).toHaveTextContent('Ran pnpm test');
+    expect(screen.getByTestId('working')).toHaveTextContent('Working · 2 steps');
+    expect(screen.getByTestId('live-steps').textContent).toContain('Working on pnpm test');
     expect(screen.getByTestId('live-steps').querySelectorAll('li')).toHaveLength(2);
   });
 });

@@ -36,7 +36,9 @@ export function TabBar() {
   const sessions = useApp((x) => x.sessions);
   const attention = useApp((x) => x.attention);
   const projects = useApp((x) => x.projects);
-  const count = needsYou({ sessions, attention, projects }).length;
+  const needs = needsYou({ sessions, attention, projects }).length;
+  const unread = attention.filter((a) => a.kind === 'done' && sessions[a.sessionId] && !sessions[a.sessionId]?.archived).length;
+  const count = needs + unread;
   const items = BAR.map((t) => ({ id: t.id, label: t.label, icon: ICON[t.id as Tab], count: t.id === 'inbox' ? count : undefined }));
   return <Tabs variant="underline" items={items} value={tab} onChange={(id) => goTab(id as Tab)} bottomInset={insets.bottom} testID="tab-bar" />;
 }

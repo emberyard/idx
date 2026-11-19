@@ -148,18 +148,31 @@ const SEC = 1000;
 const MIN = 60;
 const HOUR = 3600;
 const DAY = 86400;
-/** The web phone app's compact age (`45s`, `3m`, `2h`, `4d`). */
+/** A relative time a person can read ("just now", "1 min ago"). */
 export function ago(ms: number, now = Date.now()): string {
   const x = Math.max(0, Math.round((now - ms) / SEC));
-  if (x < 10) return 'now';
-  if (x < MIN) return `${x}s`;
-  if (x < HOUR) return `${Math.round(x / MIN)}m`;
-  if (x < DAY) return `${Math.round(x / HOUR)}h`;
-  return `${Math.round(x / DAY)}d`;
+  if (x < MIN) return 'just now';
+  const m = Math.round(x / MIN);
+  if (x < HOUR) return m === 1 ? '1 min ago' : `${m} min ago`;
+  const h = Math.round(x / HOUR);
+  if (x < DAY) return h === 1 ? '1 hr ago' : `${h} hr ago`;
+  const d = Math.round(x / DAY);
+  return d === 1 ? '1 day ago' : `${d} days ago`;
 }
 
-/** A clock time for "last seen" and "lists from" lines. */
-export const clock = (ms: number): string => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+/** A clock time with today or yesterday. */
+export function clock(ms: number, now = Date.now()): string {
+  const d = new Date(ms);
+  const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const start = new Date(now);
+  start.setHours(0, 0, 0, 0);
+  const day = new Date(d);
+  day.setHours(0, 0, 0, 0);
+  const diff = Math.round((start.getTime() - day.getTime()) / 86_400_000);
+  if (diff === 0) return `${time} today`;
+  if (diff === 1) return `${time} yesterday`;
+  return `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })} ${time}`;
+}
 
 /** One quiet capsule under a screen's bar while the socket is not up (never a modal; the screen keeps what it showed). */
 export function ConnectionLine() {

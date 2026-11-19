@@ -42,11 +42,12 @@ export function FailedOutput({ output }: { output: string }) {
   );
 }
 
-function partView(p: Part, results: Map<string, StepResult>, key: number): ReactNode {
+function partView(p: Part, results: Map<string, StepResult>, key: number, hideTools?: ReadonlySet<string>): ReactNode {
   switch (p.type) {
     case 'text':
       return p.text.trim() ? <RichText key={key} text={p.text} /> : null;
     case 'tool_use': {
+      if (hideTools?.has(p.id)) return null;
       const r = results.get(p.id);
       return (
         <div key={key} className="step-wrap">
@@ -75,7 +76,7 @@ function partView(p: Part, results: Map<string, StepResult>, key: number): React
  * Consecutive tool steps fold into one quiet row (Claude and Codex do this; the answer stays open).
  * A failed step keeps the group open so the error is not hidden.
  */
-function agentBody(parts: readonly Part[], results: Map<string, StepResult>): ReactNode[] {
+function agentBody(parts: readonly Part[], results: Map<string, StepResult>, hideTools?: ReadonlySet<string>): ReactNode[] {
   const out: ReactNode[] = [];
   let tools: Array<{ part: Part; key: number }> = [];
   const flush = () => {
@@ -85,7 +86,7 @@ function agentBody(parts: readonly Part[], results: Map<string, StepResult>): Re
     const first = tools[0]!.part;
     // One failed step is one line (the X and the word), not a summary that repeats the same title.
     if (n === 1 && failed) {
-      out.push(partView(first, results, tools[0]!.key));
+      out.push(partView(first, results, tools[0]!.key, hideTools));
       tools = [];
       return;
     }
@@ -93,15 +94,16 @@ function agentBody(parts: readonly Part[], results: Map<string, StepResult>): Re
     out.push(
       <details key={`work-${tools[0]!.key}`} className="work" open={failed} data-testid="work-fold">
         <summary>{label}</summary>
-        {tools.map((t) => partView(t.part, results, t.key))}
+        {tools.map((t) => partView(t.part, results, t.key, hideTools))}
       </details>,
     );
     tools = [];
   };
   parts.forEach((p, i) => {
+    if (p.type === 'tool_use' && hideTools?.has(p.id)) return;
     if (p.type === 'tool_use' || p.type === 'task') { tools.push({ part: p, key: i }); return; }
     flush();
-    const node = partView(p, results, i);
+    const node = partView(p, results, i, hideTools);
     if (node) out.push(node);
   });
   flush();
@@ -109,7 +111,7 @@ function agentBody(parts: readonly Part[], results: Map<string, StepResult>): Re
 }
 
 /** One message: the person's text as a bubble; an agent's text, steps and notices in reading order. */
-export const MessageView = memo(function MessageView({ m, results }: { m: Msg; results: Map<string, StepResult> }) {
+export const MessageView = memo(function MessageView({ m, results, hideTools, delivery }: { m: Msg; results: Map<string, StepResult>; hideTools?: ReadonlySet<string>; delivery?: string }) {
   if (m.role === 'tool') return null;
   if (m.role === 'user') {
     const text = m.parts.map((p) => (p.type === 'text' ? p.text : '')).join('\n').trim();
@@ -134,13 +136,13 @@ export const MessageView = memo(function MessageView({ m, results }: { m: Msg; r
                 <details className="fold"><summary>{PHONE_WEB.copy.changes.showFullMessage}</summary><RichText text={text} /></details>
               </div>
             ) : <RichText text={text} />}
-            {m.queued ? <span className="msg-meta">{A.queued}</span> : null}
+            {m.queued ? <span className="msg-meta">{A.queued}</span> : delivery ? <span className="msg-meta" data-testid="msg-delivery">{delivery}</span> : null}
           </div>
         ) : null}
       </>
     );
   }
-  const body = agentBody(m.parts, results);
+  const body = agentBody(m.parts, results, hideTools);
   if (body.length === 0) return null;
   const answer = m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
   return (

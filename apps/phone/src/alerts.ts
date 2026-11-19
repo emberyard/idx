@@ -99,4 +99,5 @@ export async function unsubscribePush(): Promise<void> {
 export function setBadge(n: number): void {
   const nav = navigator as Navigator & { setAppBadge?: (n?: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
   void (n > 0 ? nav.setAppBadge?.(n) : nav.clearAppBadge?.())?.catch(() => undefined);
+  if (typeof document !== 'undefined') document.title = n > 0 ? `(${n}) IDX` : 'IDX';
 }

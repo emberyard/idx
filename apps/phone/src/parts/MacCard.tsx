@@ -1,4 +1,5 @@
 import { PHONE_REMOTE } from '@idx/protocol/config';
+import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { hrefOf, useConn } from '../app';
 import { usePhone } from '../store';
@@ -8,11 +9,18 @@ import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 
 const M = PHONE_WEB.copy.mac;
 
-/** "12:11" today, "Mon 12:11" another day: when the lists on screen were read. */
+/** "1:50 PM today", "1:50 PM yesterday", or a short date. */
 export function clock(ms: number, now = Date.now()): string {
   const d = new Date(ms);
   const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  return d.toDateString() === new Date(now).toDateString() ? time : `${d.toLocaleDateString([], { weekday: 'short' })} ${time}`;
+  const start = new Date(now);
+  start.setHours(0, 0, 0, 0);
+  const day = new Date(d);
+  day.setHours(0, 0, 0, 0);
+  const diff = Math.round((start.getTime() - day.getTime()) / 86_400_000);
+  if (diff === 0) return `${time} today`;
+  if (diff === 1) return `${time} yesterday`;
+  return `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })} ${time}`;
 }
 
 /**
@@ -45,19 +53,24 @@ export function MacCard() {
     );
   }
   const offline = state === 'offline';
+  const sessions = usePhone((s) => Object.keys(s.sessions).length);
+  const projects = usePhone((s) => s.projects.length);
+  const hasLists = sessions + projects > 0;
   const seen = lastOnlineAt ? M.lastSeen(clock(lastOnlineAt)) : null;
-  const kept = loadedAt !== null && (fromCache || offline) ? M.asOf(clock(fromCache ? loadedAt : lastOnlineAt ?? loadedAt)) : null;
+  const kept = hasLists && loadedAt !== null && (fromCache || offline) ? M.asOf(clock(fromCache ? loadedAt : lastOnlineAt ?? loadedAt)) : null;
   return (
     <section className={`mac-card${offline ? ' mac-card-off' : ''}`} role="status" data-testid="mac-card" data-state={state}>
       <div className="mac-card-head">
         <span className={`mac-dot${offline ? ' mac-dot-off' : ' mac-dot-wait'}`} aria-hidden />
         <RowMain>
           <b>{M.name}</b>
-          <span className="mac-sub">{offline ? [M.offline, seen ?? M.neverSeen].join(' · ') : M.connecting}</span>
+          <span className="mac-sub">{offline ? M.offline : M.connecting}</span>
+          {offline ? <span className="mac-sub" data-testid="mac-last-seen">{seen ?? M.neverSeen}</span> : null}
           {kept ? <span className="mac-sub" data-testid="lists-as-of">{kept}</span> : null}
         </RowMain>
-        {offline ? <Button small variant="quiet" className="mac-retry" data-testid="mac-retry" onClick={() => conn.retryNow()}>{PHONE_WORDS.buttons.tryAgain}</Button> : null}
       </div>
+      {offline ? <p className="mac-hint" data-testid="mac-asleep">{PHONE_NATIVE.mac.asleep}</p> : null}
+      {offline ? <Button small variant="secondary" className="mac-retry" data-testid="mac-retry" onClick={() => conn.retryNow()}>{PHONE_WORDS.buttons.tryAgain}</Button> : null}
     </section>
   );
 }

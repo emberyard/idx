@@ -40,7 +40,7 @@ export const PHONE_WEB = {
     /** The inbox section, as a sentence. Not a tracked label. */
     needCount: (n: number) => (n === 1 ? '1 needs you' : `${n} need you`),
     /** Under ten seconds ago. */
-    now: 'now',
+    now: 'just now',
     /** Bottom tabs, in order (ids are routes). */
     tabs: { inbox: 'Inbox', projects: 'Projects', usage: 'Usage' } as Readonly<Record<'inbox' | 'projects' | 'usage', string>>,
     /** Short words for the one-row Appearance switch ("System default" did not fit a small phone). */
@@ -85,6 +85,15 @@ export const PHONE_WEB = {
     },
     loading: 'Loading your chats',
     newChat: 'New chat',
+    startChat: 'Start a chat',
+    /** A finished chat whose reply had no sentence. */
+    noMessage: 'Done. No message from the agent.',
+    willSend: 'Will send next',
+    editQueued: 'Edit',
+    removeQueued: 'Remove',
+    sent: 'Sent',
+    sending: 'Sending',
+    sendFailed: 'Failed',
     seeAll: (n: number): string => `See all ${n}`,
     /** A running chat's live line: how long since the last step, then what it last did. */
     runningFor: (ago: string | null): string => (ago ? `Working · ${ago}` : 'Working'),

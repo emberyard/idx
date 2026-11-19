@@ -90,7 +90,7 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
     <main className="screen screen-form" data-testid="new-chat-sheet">
       <header className="bar bar-sheet">
         <Button variant="quiet" className="bar-text-btn" data-testid="sheet-cancel" onClick={() => (window.history.length > 1 ? window.history.back() : window.location.replace('#/'))}>{N.cancel}</Button>
-        <div className="bar-title bar-title-center"><h1>{N.title}</h1></div>
+        <div className="bar-title bar-title-center"><h1>{N.title}</h1>{pid ? <p className="bar-sub" data-testid="new-chat-sub">{[choices.find((p) => p.id === pid)?.name, agent ? AGENT_CHOICE_LABEL[agent] : null].filter(Boolean).join(' · ')}</p> : null}</div>
         <span />
       </header>
       <form className="form" onSubmit={(e) => { e.preventDefault(); void start(); }}>

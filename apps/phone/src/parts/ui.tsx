@@ -124,10 +124,13 @@ export function elapsed(ms: number): string {
 
 export function ago(ms: number, now = Date.now()): string {
   const s = Math.max(0, Math.round((now - ms) / 1000));
-  if (s < 60) return `${s}s`;
-  if (s < 3600) return `${Math.round(s / 60)}m`;
-  if (s < 86400) return `${Math.round(s / 3600)}h`;
-  return `${Math.round(s / 86400)}d`;
+  if (s < 60) return PHONE_WEB.copy.now;
+  const m = Math.round(s / 60);
+  if (s < 3600) return m === 1 ? '1 min ago' : `${m} min ago`;
+  const h = Math.round(s / 3600);
+  if (s < 86400) return h === 1 ? '1 hr ago' : `${h} hr ago`;
+  const d = Math.round(s / 86400);
+  return d === 1 ? '1 day ago' : `${d} days ago`;
 }
 
 /** A titled group of rows. `tone` colours the count: amber only for Needs you (tinted, readable), grey otherwise. */

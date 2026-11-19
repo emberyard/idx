@@ -8,7 +8,6 @@ import { go, hrefOf, loadCatchUp, loadChat, loadHome, loadWaiting, useConn } fro
 import { stageDraft } from '../share';
 import { usePhone } from '../store';
 import { MessageView, resultsOf } from '../parts/Message';
-import { filesLine } from '../parts/ResultCard';
 import { MacCard, clock } from '../parts/MacCard';
 import { pressPendingAllowAll, riskFor, ToolActions } from '../parts/Approve';
 import { NeedsCard, byUrgency } from '../parts/NeedsCard';
@@ -17,7 +16,7 @@ import { PrChip } from '../parts/PrChip';
 import { usePr } from '../ship';
 import { useV2 } from '../v2';
 import { CliMark, Section, SnoozedList, ago, shortModel, statusWord, when } from '../parts/ui';
-import { Button, ButtonLink, EmptyAction, EmptyBlock, EmptyState, IconButton, Loader, RowFlag, RowLead, RowLink, RowMain, RowMeta, RowPr, RowSub, RowSummaryText, RowTitle, SearchField, Skeleton as SkeletonRows, Textarea } from '../kit';
+import { Badge, Button, ButtonLink, EmptyAction, EmptyBlock, EmptyState, IconButton, Loader, RowFlag, RowLead, RowLink, RowMain, RowMeta, RowPr, RowSub, RowSummaryText, RowTitle, SearchField, Skeleton as SkeletonRows, Textarea } from '../kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 
 const A = PHONE_REMOTE.app;
@@ -111,7 +110,7 @@ function PrWord({ id }: { id: string }) {
 /** The one-line summary of a finished answer: its own first sentence, else Finished / Stopped with an error. */
 function doneLine(session: Session, r: ChatResult | undefined, failed: boolean): string {
   if (failed) return r?.outcome === 'failed' || !r ? PHONE_WORDS.state.failed : r.spokenSummary ?? PHONE_WORDS.state.failed;
-  return r?.spokenSummary ?? A.noSummary;
+  return r?.spokenSummary ?? W.noMessage;
 }
 
 /**
@@ -164,7 +163,6 @@ export function Home() {
     }}>{`Allow all low risk (${lowBatch.length})`}</Button>
   ) : null;
   const nothingYet = loadedAt === null;
-  const listsFailed = usePhone((s) => s.loadFailed);
   const projectName = (p: { name: string; quick?: boolean | undefined } | undefined): string | null => (p && !p.quick ? p.name : null);
 
   const wide = useWide();
@@ -183,7 +181,7 @@ export function Home() {
           {state !== 'unpaired' && inbox.running.length > 0 ? <p className="glance" data-testid="inbox-glance">{W.glance(0, inbox.running.length)}</p> : null}
         </div>
         {state === 'unpaired' ? null : <a className="icon-btn icon-btn-tint" href={hrefOf({ name: 'settings' })} aria-label={W.settingsButton} data-testid="open-settings"><Icon name="gear" /></a>}
-        {state !== 'unpaired' && v2On && !listsFailed && !(known && inbox.needsYou.length === 0 && inbox.running.length === 0 && Object.keys(sessions).length === 0) ? <a className="icon-btn icon-btn-tint" href={hrefOf({ name: 'new-chat', projectId: '' })} aria-label={W.newChat} data-testid="v2-new-chat"><Icon name="plus" /></a> : null}
+        {state !== 'unpaired' && v2On ? <a className="icon-btn icon-btn-tint" href={hrefOf({ name: 'new-chat', projectId: '' })} aria-label={W.newChat} data-testid="v2-new-chat"><Icon name="plus" /></a> : null}
       </header>
       {state === 'online' ? null : <div style={state === 'unpaired' ? { marginTop: '34vh' } : undefined}><MacCard /></div>}
       {state === 'unpaired' || nothingYet || (!query && (desk ? Object.keys(sessions).length < 2 : inbox.needsYou.length > 0 || Object.keys(sessions).length < 2)) ? null : (
@@ -200,8 +198,10 @@ export function Home() {
             </Section>
             )
           ) : inbox.running.length > 0 ? null : known || fromCache || state === 'offline' ? (
-            <EmptyAction style={{ alignItems: 'center', textAlign: 'center', justifyContent: 'center', minHeight: '40vh', width: '100%' }}>
-              <EmptyState lead data-testid="nothing-needs-you">{known ? A.nothingNeedsYou : W.nothingNeededAt(clock(fromCache ? loadedAt! : lastOnlineAt ?? loadedAt!))}</EmptyState>
+            <EmptyAction className="empty-inbox">
+              {known && loadedAt ? <p className="mac-status-line" data-testid="mac-status-line">{`${W.mac.name} · ${W.mac.online} · checked ${clock(loadedAt)}`}</p> : null}
+              <EmptyState lead data-testid="nothing-needs-you">{known ? A.nothingNeedsYou : (Object.keys(sessions).length === 0 ? W.mac.unknown : W.nothingNeededAt(clock(fromCache ? loadedAt! : lastOnlineAt ?? loadedAt!)))}</EmptyState>
+              {known ? <ButtonLink variant="primary" href={hrefOf({ name: 'new-chat', projectId: '' })} data-testid="start-chat">{W.startChat}</ButtonLink> : null}
             </EmptyAction>
           ) : null}
 
@@ -259,7 +259,7 @@ export function Home() {
                 <ul className="list" data-testid="done">
                   {inbox.done.map(({ session, project, unread, failed }) => {
                     const r = results.get(session.id);
-                    const files = r ? filesLine(r) : null;
+                    const files = r && r.files.count > 0 ? A.filesCount(r.files.count) : null;
                     return (
                       <li key={session.id}>
                         <RowLink size="lg" href={hrefOf({ name: 'chat', id: session.id })} data-unread={unread || undefined} data-testid="done-row">
@@ -267,14 +267,14 @@ export function Home() {
                             <RowTitle dir="auto">{session.title || GLOSSARY.newChat}</RowTitle>
                             <RowSummaryText dir="auto" danger={failed}>{doneLine(session, r, failed)}</RowSummaryText>
                             <PrWord id={session.id} />
+                            {unread ? <Badge status="new" data-testid="chat-unread">{PHONE_WORDS.state.new_reply}</Badge> : null}
                             <RowMeta wrap>
-                              {unread ? <span className="word word-new" data-testid="chat-unread">{PHONE_WORDS.state.new_reply}</span> : null}
                               {projectName(project) ? <span className="shrink">{projectName(project)}</span> : null}
                               {files ? <span>{files}</span> : null}
                               <span>{when(session.lastEventAt, now)}</span>
                             </RowMeta>
                           </RowMain>
-                          {failed || unread ? <RowFlag kind={failed ? 'danger' : 'unread'} /> : null}
+                          {failed ? <RowFlag kind="danger" /> : null}
                           <Icon name="chevron" className="chev" />
                         </RowLink>
                       </li>
