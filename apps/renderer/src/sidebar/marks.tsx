@@ -26,7 +26,7 @@ export function Age({ at, now, what = 'Last activity' }: { at: number; now: numb
 
 /**
  * Mode: one small badge on a chat row and a project row (rowDetail.modeBadge). ticket 1171: the same icon, word and bars as the composer
- * chip. IDX-1210: the glyph is sidebar ink for every mode, including Bypass. Chat rows do not mount this (the mode lives in the composer).
+ * chip. The glyph is sidebar ink for every mode, including Bypass. A chat row mounts it only when Settings shows the mode badge and the chat is not in the project's mode.
  * Amber is never a mode.
  */
 export function ModeBadge({ info }: { info: ModeBadgeInfo; /** Kept so older call sites compile; the word is the hover text, never a pill. */ compact?: boolean }) {

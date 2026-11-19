@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it } from '@jest/globals';
 import { cleanup, render, screen, within } from '@testing-library/react-native';
 import { StyleSheet, View } from 'react-native';
-import { PERMISSION_MODES, PHONE_REMOTE, modeTone } from '@idx/protocol/config';
+import { PERMISSION_MODES, PHONE_REMOTE } from '@idx/protocol/config';
 import { ModeBars, modeInk } from '../src/ModeMark';
 import { PALETTES } from '../src/theme';
 import { Chip, badgeColors } from '../src/kit';
 
 /**
- * Ticket 1171 / IDX-1210, iPhone app: the same mode scale as the desktop. Every mode, including Bypass, paints with ink; no
+ * Ticket 1171 / the bypass colour rule, iPhone app: the same mode scale as the desktop. Every mode, including Bypass, paints with ink; no
  * mode paints with a danger, amber (`warning*`, `attn*`) or info role; every mode draws its bars, and the word is on the chip.
  */
 afterEach(cleanup);
@@ -19,12 +19,12 @@ describe('native: every mode in every place (ticket 1171)', () => {
       const c = PALETTES[theme];
       for (const m of PERMISSION_MODES) {
         const ink = modeInk(c, m.id);
-        expect(ink).toEqual({ fg: c.foreground, bg: undefined, border: undefined, danger: false });
+        expect(ink).toEqual({ fg: c.foreground, bg: undefined, border: undefined });
         for (const amber of [c['attn-surface'], c['attn-border'], c['attn-text'], c.attn])
           expect([ink.fg, ink.bg, ink.border]).not.toContain(amber); // never an amber or warning colour
       }
       expect(c['danger-text']).not.toBe(c['attn-text']);
-      expect(modeInk(c, undefined).danger).toBe(false);
+      expect(modeInk(c, undefined)).toEqual({ fg: c.foreground, bg: undefined, border: undefined });
     });
   }
 
@@ -39,13 +39,8 @@ describe('native: every mode in every place (ticket 1171)', () => {
         expect(within(chip).queryAllByTestId('bar-on', { includeHiddenElements: true })).toHaveLength(step);
         expect(within(chip).queryAllByTestId('bar-off', { includeHiddenElements: true })).toHaveLength(4 - step);
         const word = within(chip).getByText(label(id));
-        if (modeTone(id) === 'danger') {
-          expect(flat(word).color).toBe(c['danger-text']);
-          expect(flat(chip).borderColor).toBe(c['danger-text']);
-        } else {
-          expect(flat(word).color).not.toBe(c['danger-text']);
-          expect(flat(chip).borderColor).not.toBe(c['danger-text']);
-        }
+        expect(flat(word).color).not.toBe(c['danger-text']);
+        expect(flat(chip).borderColor).not.toBe(c['danger-text']);
       }
     }
   });

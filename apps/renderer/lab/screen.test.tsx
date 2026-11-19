@@ -3,7 +3,7 @@ import { DEFAULT_PREFS, usePrefs } from '../src/theme/prefs';
 import { seedLabPrefs } from './screen';
 
 /**
- * IDX-1210 (D04): the bypass-notice story was missing in dark captures because a stored "Don't show again"
+ * the bypass colour rule (D04): the bypass-notice story was missing in dark captures because a stored "Don't show again"
  * survived `setState` and came back on the next prefs write. The seed must win in both themes.
  */
 describe('lab bypass notice is deterministic', () => {

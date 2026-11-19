@@ -39,15 +39,13 @@ export function rowDetail(session: Session, ctx: RowDetailContext): RowPart[] {
   return out;
 }
 
-/** ticket 382: the one mode badge: its label and its hover text. IDX-1210: never red, and never a per-chat alarm. */
-export interface ModeBadgeInfo { /** The mode id, so the badge draws that mode's own icon and bars (ticket 1171). */ mode: PermissionModeId; label: string; danger: boolean; hint: string }
+/** The one mode badge: its label and its hover text. Ink for every mode, including Bypass. */
+export interface ModeBadgeInfo { /** The mode id, so the badge draws that mode's own icon. */ mode: PermissionModeId; label: string; hint: string }
 
 /**
- * ticket 382 mode badge rule: a badge appears only where the mode CHANGES from its parent. A chat shows one only when it runs in a mode
+ * A badge appears only where the mode changes from its parent. A chat shows one only when it runs in a mode
  * other than the one its project starts new chats in (`inherited`); a project shows one only when it differs from what new chats start
- * in everywhere; "New chat" shows one only when that differs from the app default. So an inherited Bypass is said once, on the project
- * (or on New chat), never repeated on every row (ticket 330: never silent).
- * IDX-1210: Bypass follows the same rule. A chat in the project's mode, including Bypass, has no badge. The composer says the mode.
+ * in everywhere. An inherited Bypass is said once, on the project, and again in each chat row's hover text (`modeHoverLabel`).
  */
 export function modeBadge(mode: PermissionModeId | null | undefined, inherited: PermissionModeId, held: readonly SettableHeld[] = BYPASS_HELD.defaultHeld): ModeBadgeInfo | null {
   if (!mode) return null;
@@ -55,7 +53,17 @@ export function modeBadge(mode: PermissionModeId | null | undefined, inherited: 
   // Ask first is the quiet default. Naming it on every row that is safer than the project mode ate the title.
   if (mode === 'ask' || mode === inherited) return null;
   const description = mode === 'bypass' ? permissionModeDescription('bypass', 'claude', held) : info.description;
-  return { mode, label: GLOSSARY.chip.mode(info.label, mode), danger: false, hint: `Permission mode: ${info.label}. ${description}` };
+  return { mode, label: GLOSSARY.chip.mode(info.label, mode), hint: `Permission mode: ${info.label}. ${description}` };
+}
+
+/**
+ * The mode word for a chat row's hover text. A badge is only for a mode that differs from the project; Bypass is still named
+ * when the project itself starts chats in Bypass, so a row is never silent about an unattended chat.
+ */
+export function modeHoverLabel(mode: PermissionModeId | null | undefined, badge: ModeBadgeInfo | null): string {
+  if (badge) return badge.label;
+  if (mode === 'bypass') return permissionModeInfo('bypass').label;
+  return '';
 }
 
 /** Lower-case words without punctuation: "What we have..???" and "what we have" are the same words. */

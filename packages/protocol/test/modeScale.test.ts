@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MODE_BARS, MODE_MENU, MODE_RISK, PERMISSION_MODES, PHONE_REMOTE, modeTone, permissionModeInfo } from '../src/config.js';
 
-/** Ticket 1171 / IDX-1210: the permission modes sit on ONE exposure scale. Every mode, including Bypass, is ink. */
+/** Ticket 1171 / the bypass colour rule: the permission modes sit on ONE exposure scale. Every mode, including Bypass, is ink. */
 describe('mode scale (ticket 1171)', () => {
   it('every mode has a step from 0 to 4; Bypass is the only step 4 and the only dangerous mode', () => {
     for (const m of PERMISSION_MODES) expect([0, 1, 2, 3, 4], m.id).toContain(m.step);

@@ -19,7 +19,7 @@ import { ModePicker } from './Pickers';
 
 /**
  * Ticket 1171 (colour lane M): ONE mode scale, drawn the same in every place a mode is shown. This renders every mode in every place and
- * asserts the colour token it paints with, its icon and its word, so a new place cannot drift. Every mode is ink, including Bypass (IDX-1210); no mode is
+ * asserts the colour token it paints with, its icon and its word, so a new place cannot drift. Every mode is ink, including Bypass (the bypass colour rule); no mode is
  * ever `attn` (amber is Needs you), `warning`, `error`, `info` or `danger`; and a mode is never shown by colour alone (icon, word and bars are asserted too).
  *
  * The places (the second test lists the source files that show a mode and fails when one is not here):
@@ -71,7 +71,7 @@ describe('every mode in every place (ticket 1171)', () => {
   it('the mode table: steps 0-4, Bypass is the only step 4, and no mode is red', () => {
     expect(MODES.map((m) => info(m).step).sort()).toEqual([0, 1, 1, 2, 3, 4]);
     expect(PERMISSION_MODES.filter((m) => m.step === 4).map((m) => m.id)).toEqual(['bypass']);
-    expect(MODES.filter((m) => modeTone(m) === 'danger')).toEqual([]);
+    expect(MODES.map((m) => modeTone(m))).toEqual(MODES.map(() => 'ink'));
   });
 
   for (const id of MODES) {
@@ -125,12 +125,17 @@ describe('every mode in every place (ticket 1171)', () => {
     });
 
     it(`${id}: sidebar chat row, sidebar project row and the header ModeChip`, () => {
-      // IDX-1210: a chat row never wears a mode glyph. The mode lives in the composer (and, quietly, the header from Auto up).
       usePrefs.setState({ ...DEFAULT_PREFS });
       const named = id !== 'ask' && id !== modeForProject(null);
       const session = makeSession({ id: 'r1', title: 'Row', lastEventAt: Date.now(), lastActivityAt: Date.now(), permissionMode: id });
       const { unmount } = renderWithIdx(<SessionRow session={session} active={false} now={Date.now()} onSelect={() => {}} />, { state: { profiles, sessions: { r1: session } } });
-      expect(document.querySelector('[data-mode-badge]'), 'sidebar chat row').toBeNull();
+      const chatBadge = document.querySelector('[data-chat-row] [data-mode-badge]');
+      if (!named) expect(chatBadge, 'sidebar chat row').toBeNull();
+      else {
+        expectTone(chatBadge!, id, 'sidebar chat row');
+        expectIcon(chatBadge!, id, 'sidebar chat row');
+        expect(chatBadge!.className).not.toMatch(/danger/);
+      }
       unmount();
       // Project row: badged when the project starts chats in a mode other than New chat does (Bypass always).
       const project = makeProject({ id: 'p9', name: 'Alpha' });

@@ -4,12 +4,11 @@ import { cn } from '../lib/cn';
 /**
  * ticket 1171: the ONE place a permission mode gets its colour classes. Every surface that shows a mode (composer chip, mode menu row, chat
  * settings row, sidebar chat and project rows, header chip, Settings) reads them from here, so the same mode is the same colour
- * everywhere. Every mode is ink, including Bypass (IDX-1210). Amber is never a mode: amber means Needs you. `modeTone` (config)
+ * everywhere. Every mode is ink, including Bypass. Amber is never a mode: amber means Needs you. `modeTone` (config)
  * decides the colour; this file only turns the tone into classes.
  * A mode is never shown by colour alone: each place also draws the mode's own icon, its word, and the bars glyph below.
  */
 export const MODE_TONE_CLASS: Readonly<Record<ModeTone, { /** Text and icon colour only (a row, a line). */ text: string; /** A filled chip. */ chip: string; /** A menu row: text plus every icon inside it. */ row: string }>> = {
-  danger: { text: 'text-danger-text', chip: 'bg-danger-surface text-danger-text [&_svg]:text-danger-text', row: 'text-danger-text [&_svg]:text-danger-text' },
   ink: { text: '', chip: '', row: '' },
 };
 

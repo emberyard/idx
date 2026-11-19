@@ -1,0 +1,6 @@
+{
+  "headline": "Bypass is shown in the same ink as the other modes, with a mark on chat rows when the mode differs from the project.",
+  "behind": [
+    "The Settings switch Mode badge on chat rows shows or hides that mark. A chat that inherits Bypass still names it in the row hover text. The first Bypass notice says what is on."
+  ]
+}

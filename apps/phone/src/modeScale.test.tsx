@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { PERMISSION_MODES, PHONE_REMOTE, modeTone } from '@idx/protocol/config';
+import { PERMISSION_MODES, PHONE_REMOTE } from '@idx/protocol/config';
 import type { Profile, Project, Session } from '@idx/protocol/schemas';
 import { ConnContext } from './app';
 import type { Connection } from './connection';
@@ -36,18 +36,17 @@ describe('phone web: every mode in every place (ticket 1171)', () => {
     it(`${id}: the mark, the chat's mode control and the picker row`, async () => {
       reset(id);
       render(<ConnContext.Provider value={conn}><ChatScreen id="s1" /></ConnContext.Provider>);
-      const danger = modeTone(id) === 'danger';
       const button = await screen.findByTestId('mode-button');
       expect(button).toHaveTextContent(info(id).label);
       expectMark(button, id);
       expect(button.className).not.toMatch(NOT_A_MODE);
-      expect(button.querySelector('.word-danger') !== null).toBe(danger);
+      expect(button.querySelector('.word-danger')).toBeNull();
       await userEvent.click(button);
       for (const m of PHONE_REMOTE.modes) {
         const row = screen.getByTestId(`mode-${m}`);
         expectMark(row, m);
         expect(row.className).not.toMatch(NOT_A_MODE);
-        expect(row.querySelector('.word-danger') !== null).toBe(modeTone(m) === 'danger');
+        expect(row.querySelector('.word-danger')).toBeNull();
         expect(row).toHaveTextContent(info(m).label);
       }
     });
@@ -61,7 +60,7 @@ describe('phone web: every mode in every place (ticket 1171)', () => {
       if (id === 'ask') expect(badge).toBeNull();
       else {
         expectMark(badge!, id);
-        expect(badge!.classList.contains('tag-danger')).toBe(modeTone(id) === 'danger');
+        expect(badge!.classList.contains('tag-danger')).toBe(false);
         expect(badge!.className).not.toMatch(NOT_A_MODE);
       }
       unmount();

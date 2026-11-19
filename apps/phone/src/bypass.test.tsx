@@ -92,7 +92,7 @@ describe('Bypass on the phone screens', () => {
     await waitFor(() => expect(screen.getByTestId('mode-bypass')).toHaveAttribute('aria-pressed', 'true'));
   });
 
-  it('Chat: switching to Bypass asks, then calls session.setMode with the confirmation and the mode control stays ink (IDX-1210)', async () => {
+  it('Chat: switching to Bypass asks, then calls session.setMode with the confirmation and the mode control stays ink (the bypass colour rule)', async () => {
     reset();
     const { call, conn } = host();
     render(<ConnContext.Provider value={conn}><ChatScreen id="s1" /></ConnContext.Provider>);
@@ -121,7 +121,7 @@ describe('Bypass on the phone screens', () => {
 });
 
 describe('mode badge', () => {
-  it('shows only when the chat differs from its project default, including Bypass, and never in red (IDX-1210)', () => {
+  it('shows only when the chat differs from its project default, including Bypass, and never in red (the bypass colour rule)', () => {
     reset();
     const { rerender } = render(<ModeBadge mode="ask" projectId="p1" />);
     expect(screen.queryByTestId('mode-badge')).toBeNull();

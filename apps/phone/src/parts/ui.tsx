@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { DANGER_DIALOGS, GLOSSARY, PHONE_REMOTE, MODE_BARS, modeTone, permissionModeDescription, permissionModeInfo, phoneStartMode, type PermissionModeId } from '@idx/protocol/config';
+import { DANGER_DIALOGS, GLOSSARY, PHONE_REMOTE, MODE_BARS, permissionModeDescription, permissionModeInfo, phoneStartMode, type PermissionModeId } from '@idx/protocol/config';
 import type { Session } from '@idx/protocol/schemas';
 import type { Snooze } from '@idx/protocol/schemas';
 import { ACCOUNT_KIND_INFO, CHAT_IDENTITY, CLI_MARK, MODELS, SNOOZE, type AgentChoice } from '@idx/protocol/config';
@@ -45,8 +45,8 @@ export function ChatTag({ status, unread }: { status: Session['status']; unread:
   return <><span className="unread-dot" aria-hidden /><Badge status="new" data-testid="chat-unread">{PHONE_WORDS.state.new_reply}</Badge></>;
 }
 
-/** IDX-1210: every mode is ink. There is no red mode class. Amber is never a mode. */
-export const modeClass = (mode: string | undefined): string => (mode && modeTone(mode) === 'danger' ? ' mode-danger' : '');
+/** Every mode is ink. There is no red mode class. Amber is never a mode. */
+export const modeClass = (_mode: string | undefined): string => '';
 
 /** IDX-1171: the 4-bar exposure glyph, the desktop's: a mode fills `step` of the bars. */
 export function ModeBars({ mode }: { mode: string }) {
@@ -70,7 +70,7 @@ export function ModeMark({ mode, word = true }: { mode: string; word?: boolean }
 
 /**
  * IDX-679: the mode badge, by the desktop's rule: only a mode other than the one the project starts new chats in.
- * IDX-1210: Bypass follows that rule and is never red.
+ * Bypass follows that rule and is never red.
  */
 export function ModeBadge({ mode, projectId }: { mode: string | undefined; projectId: string }) {
   const facts = usePhone((s) => s.safety);

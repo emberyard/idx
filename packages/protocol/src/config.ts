@@ -232,7 +232,7 @@ export const BYPASS_ASK_PHRASE: Readonly<Record<SettableHeld, string>> = {
 };
 
 /** The sentence when the held list is empty, and the quiet link beside it. */
-export const BYPASS_ASKS_NONE = 'Runs everything without asking, including publishing, spending, force-pushing main and deleting outside the project.';
+export const BYPASS_ASKS_NONE = 'Bypass is on: this chat runs everything without asking, including publishing, spending, rewriting main and deleting outside the project.';
 export const BYPASS_ASKS_CHOOSE = 'Choose what to hold';
 
 const joinOr = (parts: readonly string[]): string => {
@@ -2585,7 +2585,7 @@ export interface PermissionModeInfo {
    * the number of filled bars in the 4-bar glyph (Plan 0, Ask first and Don't ask 1, Accept edits 2, Auto 3, Bypass 4).
    */
   readonly step: 0 | 1 | 2 | 3 | 4;
-  /** Runs tools without any approval: still asks once per project. The label is ink (IDX-1210). Only step 4. */
+  /** Runs tools without any approval: still asks once per project. The label is ink, like every other mode. Only step 4. */
   readonly dangerous: boolean;
 }
 
@@ -2606,11 +2606,11 @@ export const PERMISSION_MODES: readonly PermissionModeInfo[] = [
 export const MODE_BARS = 4;
 
 /**
- * IDX-1171 / IDX-1210: the ONE colour rule for a mode, read by every place that shows one (composer chip, menu row, chat settings,
+ * The one colour rule for a mode, read by every place that shows one (composer chip, menu row, chat settings,
  * sidebar rows, header chip, Settings, phone web, native). Every mode is ink, including Bypass. Amber is Needs you; red is a failed
  * chat, an error, or a destructive confirm. The icon and the word say which mode it is.
  */
-export type ModeTone = 'danger' | 'ink';
+export type ModeTone = 'ink';
 export function modeTone(_id: string): ModeTone {
   return 'ink';
 }
@@ -2691,10 +2691,8 @@ export const LAYOUT = {
    * squeezed to a few pixels (they did at Display size Large). IDX-230: the model and account chips left the header.
    */
   headerPhoneLabelMinWidth: 640,
-  /** ticket 1183: a sidebar chat row keeps at least this many px of its title readable; the state word, then the PR number and a quiet mode badge, yield before the title gets narrower. */
+  /** A sidebar chat row keeps at least this many px of its title readable; the state word, then the PR number, yield before the title gets narrower. */
   sidebarRowMinTitle: 150,
-  /** ticket 1183: below this title width (px) the Bypass badge on a chat row drops its word and keeps its red shield. */
-  sidebarRowMinTitleBypass: 96,
   /** ticket 1183: the chat header's chips yield in order as it narrows, so the title keeps its room: the check words beside the PR number go below this header width (px), the area chips below the next, every chip below `headerPhoneLabelMinWidth`. */
   headerChipWordsMinWidth: 1100,
   headerAreaChipsMinWidth: 1000,
@@ -4108,7 +4106,7 @@ export const SIDEBAR_ITEMS = [
   { id: 'archived', kind: 'section', label: 'Archive', help: 'The Archive entry at the bottom.', default: true },
   { id: 'cliMark', kind: 'detail', label: 'CLI mark on chat rows', help: 'Cc, Ge, Ag, Gk, Cu: which CLI a chat runs on. Always in the row\u2019s hover text.', default: false },
   { id: 'rowMeta', kind: 'detail', label: 'Second line on chat rows', help: 'Model, what the chat is about and its last words, under the title. Always in the row\u2019s hover text.', default: false },
-  { id: 'modeBadge', kind: 'detail', label: 'Mode badge on chat rows', help: 'A mode other than the project\u2019s, on the row. Bypass stays on the composer chip.', default: true },
+  { id: 'modeBadge', kind: 'detail', label: 'Mode badge on chat rows', help: 'A small ink mark when this chat is not in the project\u2019s mode. The row\u2019s hover text still names the mode when the mark is off.', default: true },
 ] as const;
 export type SidebarItemId = (typeof SIDEBAR_ITEMS)[number]['id'];
 export const SIDEBAR_ITEM_IDS: readonly SidebarItemId[] = SIDEBAR_ITEMS.map((i) => i.id);
