@@ -7,7 +7,8 @@ import { usePhone } from '../store';
 import { questionsOf, requestDetail } from '../steps';
 import { RichText } from './Message';
 import { CommandWell, RiskPill, RiskReason, ToolActions, riskFor } from './Approve';
-import { ago, elapsed } from './ui';
+import { ago } from './ui';
+import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { Button, Card, CardHead, CardScroll, Input, RiskChip, RowButton } from '../kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 
@@ -121,9 +122,14 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
 
   // IDX-922: a tool request, in the iPhone app's layout: "Needs you" and the risk in words, the title, why it is risky (red when
   // serious), the whole command, then the answer buttons (shared with the Inbox card).
-  const risk = riskFor(p);
+  const projectPath = usePhone((s) => {
+    const projectId = s.sessions[sessionId]?.projectId;
+    return s.projects.find((project) => project.id === projectId)?.path ?? null;
+  });
+  const macName = usePhone((s) => s.macName) ?? PHONE_NATIVE.mac.fallbackName;
+  const overlay = p.judgeCwd && p.judgeHome ? { cwd: p.judgeCwd, home: p.judgeHome } : projectPath && p.judgeHome ? { cwd: projectPath, home: p.judgeHome } : null;
+  const risk = riskFor(p, overlay);
   const askedAt = p.ts;
-  const waitingSince = usePhone((s) => s.attention.find((a) => a.sessionId === sessionId)?.since ?? askedAt);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 15_000);
@@ -134,12 +140,12 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
     <Card risk={risk} data-testid="permission">
       <CardScroll>
         <CardHead><RiskPill risk={risk} /></CardHead>
-        <p className="muted" data-testid="approval-context">{PHONE_WEB.copy.approval.context(asked, elapsed(Math.max(0, now - waitingSince)))}</p>
+        <p className="muted" data-testid="approval-context">{PHONE_WEB.copy.approval.context(asked, macName)}</p>
         <h3>{title}</h3>
         <RiskReason p={p} risk={risk} />
         {detail ? <CommandWell text={detail} /> : null}
       </CardScroll>
-      <ToolActions p={p} sessionId={sessionId} variant="chat" />
+      <ToolActions p={p} sessionId={sessionId} variant="chat" ctx={overlay} />
     </Card>
   );
 }

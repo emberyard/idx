@@ -3692,7 +3692,10 @@ export class SessionService {
   private withRisk(p: Permission): Permission {
     const risk = this.riskOf(p);
     const held = this.heldOf(p);
-    return risk || held ? { ...p, ...(risk ? { risk } : {}), ...(held ? { held } : {}) } : p;
+    let judgeCwd: string | undefined;
+    try { const s = this.store.getSession(p.sessionId); if (s) judgeCwd = this.cwdFor(s); } catch { /* a request with no chat still shows */ }
+    const judgeHome = homedir();
+    return { ...p, ...(risk ? { risk } : {}), ...(held ? { held } : {}), ...(judgeCwd ? { judgeCwd } : {}), ...(judgeHome ? { judgeHome } : {}) };
   }
   /** IDX-739: why Bypass held this request (the card's "Held in Bypass: …" line). */
   private heldOf(p: Permission): Permission['held'] {

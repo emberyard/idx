@@ -335,6 +335,49 @@ export function judgeBash(command: string, ctx: JudgeContext): Judgement {
 const DELETE_CMDS = ['rm', 'rmdir', 'unlink', 'trash'];
 const PACKAGERS = ['npm', 'pnpm', 'yarn', 'bun'];
 const PACKAGER_NOT_SCRIPT = ['install', 'i', 'add', 'ci', 'update', 'up', 'upgrade', 'remove', 'rm', 'uninstall', 'link', 'publish', 'dlx', 'x'];
+const DELETE_LIST_CAP = 3;
+
+function recursiveDelete(command: string): boolean {
+  for (const s of splitCommand(command).segments) {
+    const cmd = (s.words[0] ?? '').split('/').pop() ?? '';
+    if (cmd !== 'rm') continue;
+    if (s.words.some((w) => w === '-r' || w === '-R' || w === '--recursive' || (/^-[a-zA-Z]+$/.test(w) && /[rR]/.test(w)))) return true;
+  }
+  return false;
+}
+
+/** Hard reset, clean, and a force push cannot be undone. The card never treats them as a plain Allow. */
+function irreversibleGit(command: string): boolean {
+  for (const s of splitCommand(command).segments) {
+    const words = s.words;
+    const cmd = (words[0] ?? '').split('/').pop() ?? '';
+    if (cmd !== 'git') continue;
+    if (words.includes('reset') && words.includes('--hard')) return true;
+    if (words.includes('clean')) return true;
+    if (words.includes('push') && words.some((w) => w === '--force' || w === '-f' || w === '--force-with-lease' || w === '--mirror' || w.startsWith('+') || w.startsWith('--force'))) return true;
+  }
+  return false;
+}
+
+function scriptName(command: string): string | null {
+  const { segments } = splitCommand(command);
+  if (segments.length !== 1) return null;
+  const words = segments[0]!.words;
+  const cmd = (words[0] ?? '').split('/').pop() ?? '';
+  if (!PACKAGERS.includes(cmd)) return null;
+  const rest = words.slice(1).filter((w) => !w.startsWith('-'));
+  if (rest[0] === 'run' || rest[0] === 'run-script') return rest[1] ?? null;
+  if (rest[0] && !PACKAGER_NOT_SCRIPT.includes(rest[0])) return rest[0];
+  return null;
+}
+
+function capDelete(paths: string[]): string {
+  if (paths.length === 1) return `Deletes ${paths[0]}`;
+  if (paths.length <= DELETE_LIST_CAP) return `Deletes ${paths.length} paths: ${paths.join(', ')}`;
+  return `Deletes ${paths.length} paths: ${paths.slice(0, DELETE_LIST_CAP).join(', ')} and ${paths.length - DELETE_LIST_CAP} more`;
+}
+
+const worseLevel = (a: ApprovalLevel, b: ApprovalLevel): ApprovalLevel => (RANK[b] > RANK[a] ? b : a);
 
 /** Paths a delete step names, in order, flags left out. Shared by the desktop card and the phone card. */
 export function deleteTargets(command: string): string[] {
@@ -359,21 +402,73 @@ function packagerScript(command: string): boolean {
 }
 
 /**
- * IDX-1212: the risk and the one-line description an approval card shows for a shell command.
- * Same command, same answer, on the desktop and the phone. A package script the judge cannot see inside
- * is "Runs a script from package.json". A delete names every path, not only the first.
- * `bash.unknown` returns null so a host verdict can still explain a command this judge does not know.
+ * One risk and one sentence for a shell command, shared by the desktop card and the phone.
+ * This can only be stricter than `judgeBash`. A recursive delete, a hard reset, a clean, a force push,
+ * a deploy or publish script, and a command this judge does not know are serious.
+ * A delete of the project folder keeps the judge's sentence. A long delete lists three paths.
+ * A program line does not repeat the command.
  */
-export function approvalForCommand(command: string, ctx: JudgeContext): { level: ApprovalLevel; reason: string } | null {
+export function approvalForCommand(command: string, ctx: JudgeContext): { level: ApprovalLevel; reason: string } {
   const judged = judgeBash(command, ctx);
+  let level = judged.level;
+  let reason = judged.reason;
   const paths = deleteTargets(command);
   if (paths.length > 0) {
-    const reason = paths.length === 1 ? `Deletes ${paths[0]}` : `Deletes ${paths.length} paths: ${paths.join(', ')}`;
-    return { level: judged.level, reason };
+    const whole = paths.some((t) => t === '.' || t === '..');
+    reason = judged.ruleId === 'delete.outside' || whole ? judged.reason : capDelete(paths);
+    if (recursiveDelete(command)) level = 'serious';
   }
-  if (packagerScript(command)) return { level: judged.level, reason: 'Runs a script from package.json' };
-  if (judged.ruleId === 'bash.unknown') return null;
+  const script = scriptName(command);
+  if (script && packagerScript(command) && paths.length === 0) {
+    if (/deploy|publish/i.test(script)) {
+      level = 'serious';
+      reason = `Runs the ${script} script from package.json`;
+    } else reason = 'Runs a script from package.json';
+  }
+  if (irreversibleGit(command)) level = 'serious';
+  if (judged.ruleId === 'bash.unknown') {
+    level = 'serious';
+    if (reason.startsWith('Unrecognised command:')) reason = 'Runs a command this app has not classified';
+  }
+  if (judged.ruleId === 'bash.script') reason = 'Runs a program in this project';
+  return { level: worseLevel(judged.level, level), reason };
+}
+
+/**
+ * A reading that does not know the project folder. It may raise a recursive delete, a hard reset, a clean,
+ * a force push, a deploy or an unknown command. It does not invent a folder, so a relative delete is left to the host.
+ */
+function approvalWithoutPlace(command: string): { level: ApprovalLevel; reason: string } | null {
+  const paths = deleteTargets(command);
+  if (paths.length > 0 && !recursiveDelete(command)) return null;
+  if (paths.length > 0) {
+    const whole = paths.some((t) => t === '.' || t === '..');
+    return { level: 'serious', reason: whole ? 'Deletes the whole project folder' : capDelete(paths) };
+  }
+  const neutral = { cwd: '/', home: '/' };
+  if (irreversibleGit(command) || scriptName(command)) return approvalForCommand(command, neutral);
+  const judged = judgeBash(command, neutral);
+  if (judged.ruleId === 'bash.unknown') return approvalForCommand(command, neutral);
+  if (judged.ruleId === 'bash.script') return { level: judged.level, reason: 'Runs a program in this project' };
   return { level: judged.level, reason: judged.reason };
+}
+
+/**
+ * The level a card shows. The host's own level is a floor: a derived reading may raise it, never lower it.
+ * No host level at all is caution, unless the command itself is serious. A held request is serious.
+ */
+export function combineApproval(
+  command: string | null,
+  host: { level?: ApprovalLevel | undefined; reason?: string | undefined } | null,
+  held: boolean,
+  ctx: JudgeContext | null,
+): { level: ApprovalLevel; reason: string | null } {
+  const derived = command ? (ctx ? approvalForCommand(command, ctx) : approvalWithoutPlace(command)) : null;
+  let level: ApprovalLevel = held ? 'serious' : host?.level ?? 'caution';
+  if (derived) level = worseLevel(level, derived.level);
+  const raised = !!derived && !!host?.level && RANK[derived.level] > RANK[host.level];
+  const reason = (raised ? derived?.reason : host?.reason ?? derived?.reason) ?? null;
+  return { level, reason };
 }
 
 // ---- Entry point ----

@@ -16,8 +16,9 @@ const session = (id: string, over: Partial<Session> = {}): Session => ({
   id, projectId: 'p1', profileId: 'a', kind: 'claude', title: `Chat ${id}`, status: 'needs_you', createdAt: 1, updatedAt: 1, lastEventAt: now - 60_000, pinned: false, archived: false, ...over,
 } as Session);
 const att = (sessionId: string, since: number): Attention => ({ sessionId, projectId: 'p1', kind: 'permission', since });
+const KNOWN: Record<'safe' | 'caution' | 'serious', string> = { safe: 'pnpm test', caution: 'pnpm install', serious: 'git reset --hard' };
 const perm = (id: string, sid: string, level: 'safe' | 'caution' | 'serious' | null, over: Partial<Permission> = {}): Permission =>
-  ({ id, sessionId: sid, ts: 1, tool: 'Bash', title: `Ask ${id}`, input: { command: `run ${id}` }, description: `run ${id}`, ...(level ? { risk: { level, reason: `Why ${id}` } } : {}), isQuestion: false, allowAlways: true, ...over } as unknown as Permission);
+  ({ id, sessionId: sid, ts: 1, tool: 'Bash', title: `Ask ${id}`, input: { command: level ? KNOWN[level] : 'pnpm test' }, description: `run ${id}`, ...(level ? { risk: { level, reason: `Why ${id}` } } : {}), isQuestion: false, allowAlways: true, ...over } as unknown as Permission);
 const conn = { call: vi.fn(async () => ({})), retryNow: vi.fn() } as unknown as Connection;
 const withConn = (ui: React.ReactElement) => render(<ConnContext.Provider value={conn}>{ui}</ConnContext.Provider>);
 
@@ -162,9 +163,10 @@ describe('a waiting request docks above the message box', () => {
     const composer = screen.getByTestId('composer').closest('form')!;
     expect(dock.compareDocumentPosition(composer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(dock).getByTestId('allow')).toBeInTheDocument();
-    expect(screen.getByTestId('approval-context').textContent).toMatch(/Asked .+ · Waiting .+ · Your Mac/);
-    expect(screen.getByTestId('composer')).toBeDisabled();
-    expect(screen.getByTestId('composer').closest('form')?.className).toContain('is-waiting');
+    expect(screen.getByTestId('approval-context').textContent).toMatch(/Asked .+ · Your Mac/);
+    expect(screen.getByTestId('approval-context').textContent).not.toMatch(/Waiting/);
+    expect(screen.getByTestId('reply-instead')).toBeInTheDocument();
+    expect(screen.getByTestId('composer').closest('form')).toHaveAttribute('hidden');
   });
 });
 

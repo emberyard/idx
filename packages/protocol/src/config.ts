@@ -2115,7 +2115,7 @@ export const STOPPED_ASK = {
     note: 'Your answer is kept. Resume restarts the chat and sends it as your next message, with this request quoted.',
     noteShort: 'Your answer starts it again',
     /** The kit disclosure under the one status line (never a raw details triangle). */
-    resumeHelp: 'What resume does',
+    resumeHelp: 'What happens next',
     sendAnswer: 'Resume and send answer',
     sendAnswers: 'Resume and send answers',
     /** The buttons stay Allow and Deny. The line under them says the chat will start again. */

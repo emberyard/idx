@@ -91,6 +91,8 @@ export async function loadHome(conn: Connection): Promise<void> {
     conn.call('snooze.list', {}).catch(() => []),
   ]);
   setHome({ projects, sessions, attention, profiles });
+  const info = await conn.call('host.info', {}).catch(() => null);
+  if (info && typeof info.name === 'string' && info.name) usePhone.setState({ macName: info.name });
   usePhone.setState({ snoozes });
   await Promise.all([loadSafety(conn), loadCatchUp(conn), loadV2(conn).catch(() => undefined)]);
 }

@@ -17,8 +17,9 @@ const call = vi.fn(async () => ({}));
 const conn = { call, retryNow: vi.fn() } as unknown as Connection;
 const project = { id: 'p1', name: 'App', path: '/x', kind: 'folder', archived: false, lastOpenedAt: 1 } as unknown as Project;
 const session = (id: string): Session => ({ id, projectId: 'p1', profileId: 'a', kind: 'claude', title: `Chat ${id}`, status: 'needs_you', createdAt: 1, updatedAt: 1, lastEventAt: 1, pinned: false, archived: false } as Session);
+const KNOWN: Record<'safe' | 'caution' | 'serious', string> = { safe: 'pnpm test', caution: 'pnpm install', serious: 'git reset --hard' };
 const perm = (id: string, level: 'safe' | 'caution' | 'serious', title = 'Resize the hero images'): Permission =>
-  ({ id, sessionId: id === 'r1' ? 's1' : id, tool: 'Bash', ts: 1, title, input: { command: `run ${id}` }, description: `run ${id}`, risk: { level, reason: 'because' }, allowAlways: false } as unknown as Permission);
+  ({ id, sessionId: id === 'r1' ? 's1' : id, tool: 'Bash', ts: 1, title, input: { command: KNOWN[level] }, description: `run ${id}`, risk: { level, reason: 'because' }, allowAlways: false } as unknown as Permission);
 
 beforeEach(() => { vi.useFakeTimers(); call.mockClear(); resetPendingAllows(); usePhone.setState({ conn: 'online', safety: NO_SAFETY, waiting: {}, sessions: {}, attention: [], projects: [], loadedAt: 1, fromCache: false }); });
 afterEach(() => { resetPendingAllows(); cleanup(); vi.useRealTimers(); window.location.hash = ''; });

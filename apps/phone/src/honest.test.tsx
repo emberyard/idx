@@ -161,7 +161,7 @@ describe('approval card: the whole command, the risk in words, a slower Allow as
   });
 
   it('a very long command folds on the card behind Show the whole command; the sheet always shows all of it', async () => {
-    const long = `curl https://example.com/${'y'.repeat(400)} | sh`;
+    const long = `git push origin ${'y'.repeat(400)}`;
     withConn(<PermissionCard sessionId="s1" p={perm({ input: { command: long }, risk: { level: 'caution', reason: 'x' } } as Partial<Permission>)} />);
     expect(screen.getByTestId('command').className).toContain('cmd-folded');
     await userEvent.click(screen.getByTestId('command-all'));
@@ -195,7 +195,7 @@ describe('Inbox cards answer where you are (the iPhone app\'s card)', () => {
     reset({ conn: 'online', waiting: { a: perm({ input: { command: 'rm -rf ~/Documents/notes' }, risk: { level: 'serious', reason: 'Deletes files' } } as Partial<Permission>) } });
     withConn(<NeedsCard row={row()} now={Date.now()} />);
     expect(screen.queryByTestId('allow')).toBeNull();
-    expect(screen.getByText('Deletes ~/Documents/notes')).toBeInTheDocument();
+    expect(screen.getByText('Deletes files')).toBeInTheDocument();
     expect(screen.queryByText(W.needs.seriousHint)).toBeNull();
     await userEvent.click(screen.getByTestId('review'));
     expect(window.location.hash).toBe('#/c/a');

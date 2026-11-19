@@ -106,10 +106,12 @@ export const PHONE_WEB = {
       holdHint: PHONE_NATIVE.approval.holdHint,
       highLine: 'This can delete work. Read the whole command first.',
       why: 'Why',
-      /** Which Mac, when it asked, and how long it has waited. */
-      context: (asked: string, waiting: string): string => `Asked ${asked} · Waiting ${waiting} · Your Mac`,
+      /** When it was asked, and which Mac. One fact, not a second clock. */
+      context: (asked: string, mac: string): string => `Asked ${asked} · ${mac}`,
+      alwaysChat: 'Always allow in this chat',
     },
     composer: {
+      replyInstead: 'Reply instead…',
       send: 'Send',
       stop: 'Stop',
       offline: 'Your Mac is not reachable. A message you send waits here until it is back.',

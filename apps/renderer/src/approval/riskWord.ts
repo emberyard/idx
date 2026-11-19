@@ -1,7 +1,6 @@
 import { APPROVAL_RISK } from '#config';
-import { approvalForCommand, type JudgeContext } from '@idx/protocol/approvals';
+import { combineApproval, type JudgeContext } from '@idx/protocol/approvals';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
-import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import type { Permission } from '../host/rpc';
 import { commandIrreversible, isSeriousRequest, permissionDanger, type RiskLevel } from '../chat/risk';
 
@@ -10,38 +9,36 @@ import { commandIrreversible, isSeriousRequest, permissionDanger, type RiskLevel
  * verdict is Medium: a confirm, never claimed to be Low) plus `isSeriousRequest` and a Bypass-held request (both are High).
  */
 export type RiskTier = 'low' | 'medium' | 'high';
-type Judged = Pick<Permission, 'risk' | 'held' | 'tool' | 'input'>;
-
-/** Where a shell command is judged when the card knows the project. Absent: the project root the judge uses for a relative path. */
-export const CARD_CWD: JudgeContext = { cwd: '/work/project', home: '/Users/me' };
+type Judged = Pick<Permission, 'risk' | 'held' | 'tool' | 'input' | 'judgeCwd' | 'judgeHome'>;
 
 function shellCommand(p: Pick<Permission, 'tool' | 'input'>): string | null {
   const command = (p.input as { command?: unknown } | null)?.command;
   return p.tool === 'Bash' && typeof command === 'string' ? command : null;
 }
 
+/** The folder and home the host judged against. Never a stand-in path. */
+export function judgeContextOf(p: Pick<Permission, 'judgeCwd' | 'judgeHome'>, overlay?: JudgeContext | null): JudgeContext | null {
+  if (overlay?.cwd && overlay.home) return overlay;
+  if (p.judgeCwd && p.judgeHome) return { cwd: p.judgeCwd, home: p.judgeHome };
+  return null;
+}
+
 const tierOf = (level: 'safe' | 'caution' | 'serious'): RiskTier => (level === 'safe' ? 'low' : level === 'serious' ? 'high' : 'medium');
 
 /**
- * IDX-1212: a shell command's tier comes from the command (`approvalForCommand`), so two stories of `pnpm test` cannot disagree.
- * A command the judge does not know keeps the host verdict. Held and irreversible commands stay High.
+ * The host's level is a floor. A reading of the command may raise it (a delete, a deploy, an unknown command) and may supply the sentence.
+ * It never lowers what the host already decided. A held request stays High.
  */
-export function riskTier(p: Judged, ctx: JudgeContext = CARD_CWD): RiskTier {
-  if (p.held || commandIrreversible(shellCommand(p))) return 'high';
-  const command = shellCommand(p);
-  const derived = command ? approvalForCommand(command, ctx) : null;
-  if (derived) return tierOf(derived.level);
-  if (isSeriousRequest(p, permissionDanger(p))) return 'high';
-  return p.risk ? PHONE_V2.risk[p.risk.level] : 'medium';
+export function riskTier(p: Judged, ctx?: JudgeContext | null): RiskTier {
+  if (p.held || commandIrreversible(shellCommand(p)) || isSeriousRequest(p, permissionDanger(p))) return 'high';
+  const shown = combineApproval(shellCommand(p), p.risk ? { level: p.risk.level, reason: p.risk.reason } : null, false, judgeContextOf(p, ctx));
+  return tierOf(shown.level);
 }
 
-/** The sentence under the chip. A known shell command uses the shared description, not a fixture string. */
-export function riskReason(p: Judged, ctx: JudgeContext = CARD_CWD): string | null {
+/** The sentence under the chip. The host's sentence stays when the command did not raise the level. */
+export function riskReason(p: Judged, ctx?: JudgeContext | null): string | null {
   if (p.held) return null;
-  const command = shellCommand(p);
-  const derived = command ? approvalForCommand(command, ctx) : null;
-  if (derived) return derived.reason;
-  return p.risk?.reason ?? null;
+  return combineApproval(shellCommand(p), p.risk ? { level: p.risk.level, reason: p.risk.reason } : null, false, judgeContextOf(p, ctx)).reason;
 }
 
 /** "Low risk" / "Medium risk" / "High risk", the phone's words. */

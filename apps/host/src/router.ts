@@ -173,7 +173,7 @@ const ok = { ok: true as const };
 export function registerCoreHandlers(
   server: Pick<RpcServer, 'handle'>,
   s: HostServices,
-  info: { version: string; now: () => number; terminals?: () => number; dbPath?: string; machine?: { hostId: string; platform: string; headless: boolean; address: string } },
+  info: { version: string; now: () => number; terminals?: () => number; dbPath?: string; machine?: { hostId: string; platform: string; headless: boolean; address: string; name?: string } },
 ): void {
   // IDX-67: Settings ▸ Diagnostics and the Report bundle. Counts and versions only, never content.
   server.handle('diagnostics.info', () => {
