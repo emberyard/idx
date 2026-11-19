@@ -1,6 +1,6 @@
 import { CHANGED_FILES, FILE_OPEN, SNAPSHOTS } from '#config';
 import { REVIEW } from '@idx/protocol/config-review';
-import { Check, FileDiff, PanelRight } from 'lucide-react';
+import { Check, FileDiff, MoreHorizontal, PanelRight } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { OpenChip } from '../details/OpenChip';
 import { fileMenu } from '../files/openFile';
@@ -16,7 +16,7 @@ import { markUndone, openSheet, useHasShipBar } from '../ship/shipStore';
 import { UndoTurn } from '../ship/UndoTurn';
 import { useActions, useClient, useIdx } from '../store/context';
 import { useLab } from '../store/labs';
-import { Button, Card, FOLD_HEADER, FoldChevron, toast, useFold } from '../ui';
+import { Button, Card, DropdownMenu, FOLD_HEADER, FoldChevron, IconButton, toast, useFold } from '../ui';
 import { fileParts, isInsideProject, projectRelative } from './paths';
 import type { ChangedFile } from './timeline';
 
@@ -171,19 +171,18 @@ export function TurnEndCard({ sessionId, messageId, files, diffAvailable, source
         <span data-testid="turn-end-actions" className="ml-auto flex shrink-0 items-center gap-2">
           {!unknown && !undone && acceptedFiles > 0 ? <span data-testid="turn-end-accepted" className="type-caption text-muted-foreground">{C.card.accepted(acceptedFiles)}</span> : null}
           {!unknown && !undone ? <Counts add={add} del={del} /> : null}
-          {/* R2 lift 10: one Undo. Once the turn is committed the ship row's "Undo commit" is the one; before that this "Undo" discards the turn's changes. */}
+          {/* Discard stays in the overflow so Review is the one action on the card. The confirm still follows the menu item. */}
           {!unknown && !undone && snaps && !(shipState?.kind === 'committed' && shipState.sha) ? (
-            <Button size="sm" variant="secondary" data-testid="turn-end-undo" data-slot="undo" disabled={working} aria-expanded={undoOpen} {...(undoTitle ? { title: undoTitle } : {})}
-              className="border-danger-text text-danger-text"
-              onClick={() => setUndoOpen((v) => !v)}>{C.card.discard}</Button>
+            <DropdownMenu label={C.card.more} align="end" openOn="first"
+              entries={[{ kind: 'item', id: 'discard', label: C.card.discard, destructive: true, disabled: working, ...(undoTitle ? { tooltip: undoTitle } : {}), onSelect: () => setUndoOpen(true) }]}
+              trigger={(p) => <IconButton {...p} label={C.card.more} size="sm" variant="quiet" data-testid="turn-end-more" data-slot="more"><MoreHorizontal /></IconButton>} />
           ) : null}
-          {!unknown && !undone && snaps && !(shipState?.kind === 'committed' && shipState.sha) ? <span aria-hidden data-testid="turn-end-action-sep" className="mx-1 h-4 w-px bg-border" /> : null}
           {unknown ? (
-            <Button size="sm" variant="secondary" data-testid="turn-end-review" data-slot="review" onClick={review}>{C.card.showUncommitted}</Button>
+            <Button size="sm" variant="primary" data-testid="turn-end-review" data-slot="review" onClick={review}>{C.card.showUncommitted}</Button>
           ) : undone ? (
-            <Button size="sm" variant="secondary" data-testid="turn-end-review" data-slot="review" onClick={undoTheUndo}>{C.card.undoTheUndo}</Button>
+            <Button size="sm" variant="primary" data-testid="turn-end-review" data-slot="review" onClick={undoTheUndo}>{C.card.undoTheUndo}</Button>
           ) : (
-            <Button size="sm" variant="secondary" data-testid="turn-end-review" data-slot="review" onClick={review}>{C.review}</Button>
+            <Button size="sm" variant="primary" data-testid="turn-end-review" data-slot="review" onClick={review}>{C.review}</Button>
           )}
         </span>
       </header>

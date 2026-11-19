@@ -67,15 +67,16 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
   const actions = useActionsOr();
   if (empty && item.live && !exp) return null;
   const took = !item.live && item.durationMs !== null && item.durationMs > 0 ? formatDuration(item.durationMs) : null;
+  const lead = took ? WORK_ROW.workedFor : head;
   return (
     <div className="relative py-0.5" data-fold={item.id} data-work-row>
-      <div data-work-head className="group/work flex min-w-0 items-center gap-3">
+      <div data-work-head className="group/work flex min-w-0 items-center gap-2">
       <Button variant="quiet" size="sm" {...fold.buttonProps} disabled={empty}
         title={item.usage && !item.live ? usageLine(item.usage, { metered, modelLabel }) : undefined} className={cn('type-meta justify-start font-normal min-w-0 text-muted-foreground', STEP_GRID.button)}>
         {empty ? <span aria-hidden className={cn(STEP_GRID.chevron, 'shrink-0')} /> : <FoldChevron open={fold.open} className={STEP_GRID.chevron} />}
         {/* ticket 942: the label never pulses. The live line under the thread is its one moving mark; a pulsing label beside it was a second. */}
         <span data-work-label data-live={item.live || undefined} className="min-w-0 truncate">
-          {head}
+          {lead}
           {steps > 0 ? ` \u00b7 ${plural(steps, 'step')}` : null}
           {failed > 0 ? <span data-failed-count>{` \u00b7 ${WORK_ROW.failed(failed)}`}</span> : null}
           {fixed > 0 ? <span data-failed-count="fixed">{` \u00b7 ${WORK_ROW.retried(fixed)}`}</span> : null}
@@ -91,14 +92,14 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
         ) : null}
         {/* ticket 361: the running step is named by the live status line at the bottom of the chat; not repeated here. */}
       </Button>
+      {took ? <span data-work-time className={cn('inline-block w-16 shrink-0 text-right text-xs tabular-nums text-subtle-foreground', ended && 'animate-footer-in')}>{took}</span> : <span data-work-time aria-hidden className="inline-block w-16 shrink-0" />}
       {item.diffMessageId && sessionId ? (
-        <Button variant="secondary" size="xs" onClick={() => actions?.openDiff({ sessionId, messageId: item.diffMessageId! })} className="shrink-0">Open diff</Button>
+        <Button variant="quiet" size="sm" onClick={() => actions?.openDiff({ sessionId, messageId: item.diffMessageId! })} className="ml-auto shrink-0">{WORK_ROW.openDiff}</Button>
       ) : null}
-      {took ? <span data-work-time className={cn('inline-block w-16 shrink-0 text-right text-xs tabular-nums text-subtle-foreground', ended && 'animate-footer-in')}>{took}</span> : null}
       </div>
       {/* ticket 1189: a live run's steps sit over the answer (absolute, capped, scrolling inside) so closing the run when the turn ends
           does not jump the answer up the column. A finished run stays in the flow. */}
-      {fold.open ? <div {...fold.panelProps} data-steps className={cn('pb-2', item.live && 'absolute inset-x-0 top-full z-10 max-h-40 overflow-y-auto bg-background')}>{item.entries.map((e, i) => (e.kind === 'thinking' && hidesThinking(level) && !thoughtOnly ? null : <Entry key={i} entry={e} live={item.live} now={now} foldId={`${item.id}:thinking:${i}`} />))}</div> : null}
+      {fold.open ? <div {...fold.panelProps} data-steps className={cn('pb-2', STEP_GRID.indent, item.live && 'absolute inset-x-0 top-full z-10 max-h-40 overflow-y-auto bg-background')}>{item.entries.map((e, i) => (e.kind === 'thinking' && hidesThinking(level) && !thoughtOnly ? null : <Entry key={i} entry={e} live={item.live} now={now} foldId={`${item.id}:thinking:${i}`} />))}</div> : null}
       {/* ticket 152: files Claude sent show without opening the fold. */}
       {item.sentBelow ? null : <SentFiles entries={item.entries} />}
       {/* ticket 271: pictures a tool returned stay in view while the steps are folded (the open steps show their own). */}

@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
+import { QUIET_WORK, WORK_ROW } from '#config';
 import { ProjectRootContext, ToolStep } from './ToolStep';
 import { WorkRow } from './WorkRow';
 import { fileParts } from './paths';
@@ -10,8 +11,8 @@ import { renderWithIdx } from '../test/render';
 
 const call = (o: Partial<ToolCall>): ToolCall => ({ id: 't', name: 'Bash', input: {}, output: null, isError: false, ...o });
 
-describe('IDX-1223 step rows', () => {
-  it('a shell step is a sans summary, and the raw command is there when the step opens', async () => {
+describe('step rows', () => {
+  it('an undescribed shell step says it ran a command and shows the command in mono', async () => {
     const user = userEvent.setup();
     const { container } = render(
       <ProjectRootContext.Provider value="/repo">
@@ -19,68 +20,80 @@ describe('IDX-1223 step rows', () => {
       </ProjectRootContext.Provider>,
     );
     const summary = container.querySelector('[data-tool-summary]');
-    expect(summary).toHaveTextContent('pnpm test');
-    expect(summary?.className ?? '').not.toContain('type-code');
-    expect(summary?.className ?? '').toContain('type-ui');
-    await user.click(screen.getByRole('button', { name: /Bash/ }));
+    expect(summary).toHaveTextContent(QUIET_WORK.unnamedCommand);
+    expect(summary?.textContent).not.toMatch(/^pnpm test/);
+    expect(container.querySelector('[data-command-preview]')).toHaveTextContent('pnpm test');
+    expect(container.querySelector('[data-command-preview]')?.className).toContain('type-code');
+    expect(screen.getByRole('button', { name: /Ran/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Bash/ })).toBeNull();
+    await user.click(screen.getByRole('button', { name: /Ran/ }));
     await user.click(screen.getByRole('button', { name: 'Command' }));
     expect(container.querySelector('[data-command-section] pre')).toHaveTextContent('$ pnpm test');
+    expect(container.querySelector('[data-command-section]')?.className).toContain(STEP_GRID.pull);
   });
 
-  it('a file step shows the name and a readable parent, not a middle ellipsis', () => {
-    expect(fileParts('apps/renderer/src/chat/ToolStep.tsx', '…').dir).toBe('src/chat');
+  it('a described shell step keeps the description and does not print the command until Command opens', () => {
+    const { container } = render(
+      <ProjectRootContext.Provider value="/repo">
+        <ToolStep call={call({ input: { command: 'pnpm test', description: 'Run the tests' }, output: 'ok' })} live={false} now={0} />
+      </ProjectRootContext.Provider>,
+    );
+    expect(container.querySelector('[data-tool-summary]')).toHaveTextContent('Run the tests');
+    expect(container.querySelector('[data-command-preview]')).toBeNull();
+  });
+
+  it('a long folder keeps the elision mark and a home path keeps the tilde', () => {
+    expect(fileParts('apps/renderer/src/chat/ToolStep.tsx', '…').dir).toBe('…/src/chat');
+    expect(fileParts('/Users/someone/Library/Caches/x/work/a.html', '…').dir).toBe('~/…/x/work');
     const { container } = render(
       <ProjectRootContext.Provider value="">
         <ToolStep call={call({ name: 'Read', input: { file_path: 'apps/renderer/src/chat/ToolStep.tsx' }, output: 'x' })} live={false} now={0} />
       </ProjectRootContext.Provider>,
     );
     expect(container.querySelector('[data-tool-summary]')).toHaveTextContent('ToolStep.tsx');
-    expect(container.querySelector('[data-tool-dir]')).toHaveTextContent('src/chat');
-    expect(container.querySelector('[data-tool-dir]')?.className).toContain('text-muted-foreground');
-    expect(container.textContent).not.toContain('apps/…/chat');
+    expect(container.querySelector('[data-tool-dir]')).toHaveTextContent('…/src/chat');
+    expect(screen.getByText('Read')).toBeInTheDocument();
   });
 
-  it('the Worked chevron, the step chevron and the output use one column', () => {
+  it('steps sit one level under Worked, and the duration keeps a fixed slot', async () => {
+    const user = userEvent.setup();
     const { container } = renderWithIdx(
       <ProjectRootContext.Provider value="/repo">
         <WorkRow item={{
-          kind: 'work', id: 'w', entries: [{ kind: 'tool', call: call({ input: { command: 'pnpm test', description: 'Run the tests' }, output: 'ok' }) }],
+          kind: 'work', id: 'w', entries: [{ kind: 'tool', call: call({ input: { command: 'pnpm test' }, output: 'ok' }) }],
           live: false, durationMs: 94000, startedAt: 0, diffMessageId: 'm', fileCount: 1,
         }} now={0} sessionId="s1" />
       </ProjectRootContext.Provider>,
     );
-    // Default fold is closed. Open by clicking so the step mounts.
-    // The header chevron is the same 16 px icon as a step, and the steps panel is not indented a second time.
+    const workedBtn = screen.getByRole('button', { name: /Worked for/ });
+    if (workedBtn.getAttribute('aria-expanded') !== 'true') await user.click(workedBtn);
     const worked = container.querySelector('[data-work-row] [data-fold-chevron]');
     expect(worked).toHaveAttribute('data-chevron-size', 'md');
-    expect(worked?.getAttribute('class')).toContain(STEP_GRID.chevron);
-    expect(container.querySelector('[data-steps]')?.className ?? '').not.toContain('pl-6');
-  });
-
-  it('Open diff is a small button and the duration keeps a fixed slot', async () => {
-    const user = userEvent.setup();
-    const { container } = renderWithIdx(
-      <WorkRow item={{
-        kind: 'work', id: 'w', entries: [{ kind: 'tool', call: call({ input: { command: 'pnpm test', description: 'Run the tests' }, output: 'Tests passed' }) }],
-        live: false, durationMs: 94000, startedAt: 0, diffMessageId: 'm', fileCount: 1,
-      }} now={0} sessionId="s1" />,
-    );
-    const diff = screen.getByRole('button', { name: 'Open diff' });
-    expect(diff).toHaveAttribute('data-variant', 'secondary');
-    expect(diff).toHaveClass('h-control-xs');
+    expect(container.querySelector('[data-steps]')?.className ?? '').toContain(STEP_GRID.indent);
     const time = container.querySelector('[data-work-time]');
     expect(time).toHaveClass('w-16');
     expect(time).toHaveClass('text-right');
-    expect(container.querySelector('[data-work-head]')).toHaveClass('gap-3');
-    const workedBtn = screen.getByRole('button', { name: /Worked/ });
-    if (workedBtn.getAttribute('aria-expanded') !== 'true') await user.click(workedBtn);
-    await user.click(screen.getByRole('button', { name: /Bash/ }));
-    const step = container.querySelector('[data-tool-step] [data-fold-chevron]');
-    const worked = container.querySelector('[data-work-head] [data-fold-chevron]');
-    expect(step).toHaveAttribute('data-chevron-size', 'md');
-    expect(worked).toHaveAttribute('data-chevron-size', 'md');
+    expect(screen.getByRole('button', { name: /Worked for/ })).toBeInTheDocument();
+    const diff = screen.getByRole('button', { name: WORK_ROW.openDiff });
+    expect(diff).toHaveAttribute('data-variant', 'quiet');
+    expect(diff).toHaveAttribute('data-size', 'sm');
+    expect(diff.className).not.toContain('h-control-xs');
+    const head = container.querySelector('[data-work-head]');
+    const nodes = [...(head?.children ?? [])];
+    expect(nodes.indexOf(time as Element)).toBeLessThan(nodes.indexOf(diff));
+    await user.click(screen.getByRole('button', { name: /Ran/ }));
     expect(container.querySelector('[data-step-output]')?.getAttribute('class')).toContain(STEP_GRID.body);
-    expect(container.querySelector('[data-tool-summary]')).toHaveTextContent('Run the tests');
-    expect(container.querySelector('[data-tool-summary]')?.className).not.toContain('type-code');
+    expect(container.querySelector('[data-tool-step] [data-fold-chevron]')).toHaveAttribute('data-chevron-size', 'md');
+  });
+
+  it('an edit step does not invent a second line count beside the file name', () => {
+    const { container } = render(
+      <ProjectRootContext.Provider value="/repo">
+        <ToolStep call={call({ name: 'Edit', input: { file_path: '/repo/a.ts', old_string: 'a', new_string: 'b' }, output: 'ok' })} live={false} now={0} />
+      </ProjectRootContext.Provider>,
+    );
+    expect(container.querySelector('[data-counts]')).toBeNull();
+    expect(screen.getByText('Edited')).toBeInTheDocument();
+    expect(container.textContent).not.toContain('in this step');
   });
 });

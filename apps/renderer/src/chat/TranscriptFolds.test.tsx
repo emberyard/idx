@@ -36,10 +36,11 @@ describe('transcript folds (ticket 246)', () => {
   it('the closed Worked row says what is inside: steps, failures, files, time', () => {
     renderWithIdx(<Transcript sessionId="s1" />, { state: state('s1', turn('s1')) });
     const row = screen.getByRole('button', { name: /^Worked/ });
-    expect(row).toHaveTextContent('Worked · 3 steps · 1 failed · 1 file');
+    expect(row).toHaveTextContent('Worked for · 3 steps · 1 failed · 1 file');
+    expect(row.parentElement?.querySelector('[data-work-time]')).toHaveTextContent('1m 34s');
     expect(row).toHaveAttribute('aria-expanded', 'false');
     expect(row.querySelector('[data-failed-count]')).toHaveTextContent('1 failed');
-    expect(screen.queryByRole('button', { name: /Bash/ })).toBeNull(); // closed content is not in the page (or the tab order)
+    expect(screen.queryByRole('button', { name: /Ran/ })).toBeNull(); // closed content is not in the page (or the tab order)
   });
   it('every header is one button named by its label: chevron first (left), aria-expanded, aria-controls when open, no Collapse/Expand wording', async () => {
     const { user } = renderWithIdx(<Transcript sessionId="s1" />, { state: state('s1', turn('s1')) });
@@ -60,9 +61,9 @@ describe('transcript folds (ticket 246)', () => {
     await user.click(screen.getByRole('button', { name: /^Worked/ }));
     expect(screen.getByRole('button', { name: /Thinking · 2 notes/ })).toHaveAttribute('aria-expanded', 'false');
     const steps = document.querySelectorAll<HTMLElement>('[data-tool-step]');
-    const byId = Object.fromEntries([...steps].map((s) => [s.querySelector('[data-tool-summary]')?.textContent, s]));
-    expect(within(byId['ls']!).getByRole('button', { name: /Bash/ })).toHaveAttribute('aria-expanded', 'false');
-    expect(within(byId['pnpm test']!).getByRole('button', { name: /Bash/ })).toHaveAttribute('aria-expanded', 'true');
+    const byId = Object.fromEntries([...steps].map((s) => [s.querySelector('[data-command-preview]')?.textContent ?? s.querySelector('[data-tool-summary]')?.textContent, s]));
+    expect(within(byId['ls']!).getByRole('button', { name: /Ran/ })).toHaveAttribute('aria-expanded', 'false');
+    expect(within(byId['pnpm test']!).getByRole('button', { name: /Ran/ })).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getAllByText(/3 tests failed/).length).toBeGreaterThanOrEqual(1); // the output, and the one-line reason under the header (IDX-392)
   });
   it('Enter and Space on a focused header open and close it', async () => {
@@ -79,8 +80,8 @@ describe('transcript folds (ticket 246)', () => {
     await first.user.click(screen.getByRole('button', { name: /^Worked/ }));
     await first.user.click(screen.getByRole('button', { name: /Thinking · 2 notes/ }));
     // the passing step is closed by default: open it; the failed one is open by default: close it
-    await first.user.click(screen.getByRole('button', { name: /Bash.*ls/ }));
-    await first.user.click(screen.getByRole('button', { name: /Bash.*pnpm test/ }));
+    await first.user.click(screen.getByRole('button', { name: /a command[\s\S]*ls/ }));
+    await first.user.click(screen.getByRole('button', { name: /a command[\s\S]*pnpm test/ }));
     expect(foldMemory.all('s1')).toEqual({ 'work-a1': true, 'work-a1:thinking:0': true, 'tu-ok': true, 'tu-bad': false });
     first.unmount();
     // back to the chat: the same state, nothing re-opened by hand
@@ -88,8 +89,8 @@ describe('transcript folds (ticket 246)', () => {
     expect(screen.getByRole('button', { name: /^Worked/ })).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('button', { name: /Thinking · 2 notes/ })).toHaveAttribute('aria-expanded', 'true');
     expect(document.querySelector('[data-fold="work-a1:thinking:0"]')?.textContent).toContain('First thought.');
-    expect(screen.getByRole('button', { name: /Bash.*ls/ })).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('button', { name: /Bash.*pnpm test/ })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: /a command[\s\S]*ls/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: /a command[\s\S]*pnpm test/ })).toHaveAttribute('aria-expanded', 'false');
   });
   it('another chat with different ids keeps its own folds; the first chat\'s are not touched', async () => {
     foldMemory.set('s1', 'work-a1', true);
@@ -111,9 +112,9 @@ describe('transcript folds (ticket 246)', () => {
     expect(working).toHaveAttribute('aria-expanded', 'true'); // follow mode opens the running block
     await user.click(working); // close
     await user.click(working); // open by hand, so the fold is remembered when the turn ends
-    expect(screen.getByRole('button', { name: /Bash.*pnpm test/ })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: /a command[\s\S]*pnpm test/ })).toHaveAttribute('aria-expanded', 'false');
     act(() => store.setState((s) => ({ messages: { s1: [...s.messages.s1!, ...turn('s1').slice(3)] }, sessions: { s1: { ...s.sessions.s1!, status: 'idle' } } })));
     expect(screen.getByRole('button', { name: /^Worked/ })).toHaveAttribute('aria-expanded', 'true'); // same fold, now finished
-    expect(screen.getByRole('button', { name: /Bash.*pnpm test/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: /a command[\s\S]*pnpm test/ })).toHaveAttribute('aria-expanded', 'true');
   });
 });

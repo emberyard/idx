@@ -25,10 +25,10 @@ describe('ticket 632: a changed file as a row reads it', () => {
     expect(tildePath('/Users/someone/Library/Caches/x/work/a.html')).toBe('~/Library/Caches/x/work/a.html');
     expect(tildePath('/home/dev/x')).toBe('~/x');
     expect(tildePath('/opt/x')).toBe('/opt/x');
-    expect(fileParts('/Users/someone/Library/Caches/x/work/a.html', '…')).toEqual({ name: 'a.html', dir: 'x/work' });
+    expect(fileParts('/Users/someone/Library/Caches/x/work/a.html', '…')).toEqual({ name: 'a.html', dir: '~/…/x/work' });
     expect(fileParts('src/a/b.ts', '…')).toEqual({ name: 'b.ts', dir: 'src/a' });
-    expect(fileParts('apps/renderer/src/chat/ToolStep.tsx', '…')).toEqual({ name: 'ToolStep.tsx', dir: 'src/chat' });
-    expect(fileParts('src/a/b/c/d.ts', '…')).toEqual({ name: 'd.ts', dir: 'b/c' });
+    expect(fileParts('apps/renderer/src/chat/ToolStep.tsx', '…')).toEqual({ name: 'ToolStep.tsx', dir: '…/src/chat' });
+    expect(fileParts('src/a/b/c/d.ts', '…')).toEqual({ name: 'd.ts', dir: '…/b/c' });
     expect(fileParts('README.md', '…')).toEqual({ name: 'README.md', dir: '' });
     expect(fileParts('/tmp/x.md', '…')).toEqual({ name: 'x.md', dir: '/tmp' });
     expect(fileParts('/x.md', '…')).toEqual({ name: 'x.md', dir: '/' });

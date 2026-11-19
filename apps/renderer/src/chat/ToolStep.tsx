@@ -5,7 +5,7 @@ import { createContext, useContext, useMemo, useState } from 'react';
 import { useNow } from '../lib/useNow';
 import { cn } from '../lib/cn';
 import { useEditor } from '../lib/editor';
-import { diffCounts, lineDiff, trimContext, type DiffLine } from '../panel/diff';
+import { lineDiff, trimContext, type DiffLine } from '../panel/diff';
 import { UnifiedLines } from '../panel/DiffLines';
 import { Button, FOLD_HEADER, FoldChevron, IconButton, StatusGlyph, Tooltip, useFold } from '../ui';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
@@ -216,17 +216,8 @@ function StepFact({ call }: { call: ToolCall }) {
     const n = searchLinks(output).length;
     return n > 0 ? <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{plural(n, 'result')}</span> : null;
   }
-  if (EDIT_TOOLS.includes(name)) {
-    const lines = editLines(name, input);
-    // ticket 1161: every edit states its size in the header (+N −M); the lines themselves wait behind the click.
-    if (!lines) return null;
-    const { add, del } = diffCounts(lines);
-    return (
-      <span data-counts className="shrink-0 text-xs tabular-nums">
-        <span className="text-success-foreground">+{add}</span>{del > 0 ? <span className="ml-1 text-diff-del">−{del}</span> : null}<span className="ml-1 text-muted-foreground"> in this step</span>
-      </span>
-    );
-  }
+  // The card states the file's totals. A step does not repeat a different count beside its name.
+  if (EDIT_TOOLS.includes(name)) return null;
   return null;
 }
 
@@ -247,16 +238,16 @@ export function CommandSection({ command }: { command: string }) {
   const [copied, setCopied] = useState(false);
   const copy = () => { void navigator.clipboard.writeText(command).then(() => setCopied(true), () => setCopied(false)); };
   return (
-    <div data-command-section className="group/cmd min-w-0">
+    <div data-command-section className={cn('group/cmd min-w-0', STEP_GRID.pull)}>
       <div className="flex items-center gap-1">
-        <Button variant="quiet" size="sm" aria-expanded={open} onClick={() => setOpen(!open)} className="justify-start gap-1.5 font-normal text-muted-foreground min-w-0">
-          <FoldChevron open={open} /><span>{QUIET_WORK.commandLabel}</span>
+        <Button variant="quiet" size="sm" aria-expanded={open} onClick={() => setOpen(!open)} className={cn('justify-start font-normal text-muted-foreground min-w-0', STEP_GRID.button)}>
+          <FoldChevron open={open} className={STEP_GRID.chevron} /><span>{QUIET_WORK.commandLabel}</span>
         </Button>
         <Button size="sm" variant="quiet" aria-label={QUIET_WORK.copyCommand} onClick={copy} onBlur={() => setCopied(false)} className="opacity-0 transition-quick group-hover/cmd:opacity-100 group-focus-within/cmd:opacity-100">
           {copied ? <Check /> : <Copy />}{copied ? QUIET_WORK.copiedCommand : null}
         </Button>
       </div>
-      {open ? <OutputBlock text={`$ ${command}`} lines={QUIET_WORK.commandPreviewLines} /> : null}
+      {open ? <div className={STEP_GRID.body}><OutputBlock text={`$ ${command}`} lines={QUIET_WORK.commandPreviewLines} /></div> : null}
     </div>
   );
 }
@@ -405,6 +396,7 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   const elapsed = stepElapsed(call, status, now);
   const detailsItem = useMemo(() => refOfCall(call), [call.name, call.input, call.output, call.isError]); // eslint-disable-line react-hooks/exhaustive-deps
   const bash = call.name === 'Bash' ? bashTitle(call.input) : null;
+  const verb = QUIET_WORK.stepVerb[call.name as keyof typeof QUIET_WORK.stepVerb] ?? toolTitle(call.name, call.input);
   // ticket 392: what was retried and why, in the header (the tool's own words, one line); the full text stays in the detail.
   const retriedText = unrun ? [call.name === 'Bash' ? bash?.title : toolSummary(call.name, call.input, rel), QUIET_WORK.toolRetried(retryReason(call.output))].filter(Boolean).join(' · ') : '';
   const reason = status === 'error' && !unrun && !blocked && call.name === 'Bash' ? failureReason(call.output) : null;
@@ -414,10 +406,15 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   const head = (
     <>
       <FoldChevron open={open} className={cn(STEP_GRID.chevron, 'text-foreground')} />
-      <span className="type-verb shrink-0 text-foreground">{toolTitle(call.name, call.input)}</span>
-      {/* IDX-1223: the summary is always sans. A shell command's raw text waits under Command. The file name leads; its parent is quieter. */}
-      <span data-tool-summary className="type-ui min-w-0 truncate text-foreground">
-        {shownFile && !unrun ? <>{shownFile.name}{shownFile.dir ? <span data-tool-dir className="text-muted-foreground">{` ${shownFile.dir}`}</span> : null}</> : unrun ? retriedText : bash ? bash.title : isPastChatTool(call.name) ? pastChatLine(call.name, call.input, call.output) : toolSummary(call.name, call.input, rel)}
+      <span className="type-verb shrink-0 text-foreground">{verb}</span>
+      {/* The summary is always sans. A shell command with no description shows a short phrase, and the command in mono under it. The file name leads; its parent is quieter. */}
+      <span data-tool-summary className="type-ui min-w-0 text-foreground">
+        {shownFile && !unrun ? <span className="truncate">{shownFile.name}{shownFile.dir ? <span data-tool-dir className="text-muted-foreground">{` ${shownFile.dir}`}</span> : null}</span> : unrun ? <span className="truncate">{retriedText}</span> : bash && !bash.described ? (
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate">{QUIET_WORK.unnamedCommand}</span>
+            <span data-command-preview className="truncate type-code text-muted-foreground">{str(call.input, 'command') ?? ''}</span>
+          </span>
+        ) : <span className="truncate">{bash ? bash.title : isPastChatTool(call.name) ? pastChatLine(call.name, call.input, call.output) : toolSummary(call.name, call.input, rel)}</span>}
       </span>
       <StepFact call={call} />
       {status === 'error' && !unrun && !blocked && bashExit(call.output, call.isError) === null ? <span data-failed className="shrink-0 text-xs text-error-foreground">failed</span> : null}
@@ -445,7 +442,7 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
       </div>
       {reason ? <p data-failure-reason className={cn('mb-1 truncate text-xs text-error-foreground', STEP_GRID.body)} title={reason}>{reason}</p> : null}
       <ToolImages call={call} />
-      {/* IDX-1223: output starts on the step-label column, the same grid as the Worked chevron. */}
+      {/* Output starts on the step-label column. Command pulls its chevron back onto the step column. */}
       <Disclosure open={open}><div {...fold.panelProps} data-step-output className={cn('mb-2 mt-0.5 min-w-0', STEP_GRID.body)}><ToolDetail call={call} status={status} /></div></Disclosure>
     </div>
   );

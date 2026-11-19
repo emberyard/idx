@@ -61,7 +61,7 @@ describe('Transcript', () => {
     expect(screen.getByText('Added it.')).toBeInTheDocument();
     // IDX-1150: "Open diff" on the work row is a 24px target. The words stay text-xs; the hit area is the control height.
     const workDiff = screen.getAllByRole('button', { name: 'Open diff' }).find((b) => b.closest('[data-work-row]'));
-    expect(workDiff).toHaveClass('h-control-xs');
+    expect(workDiff).toHaveClass('h-control-sm');
     const changed = screen.getByRole('region', { name: 'Changed files' });
     expect(changed.closest('[data-fold]')).toBeNull();
     await user.click(within(changed).getByRole('button', { name: 'Open diff' }));

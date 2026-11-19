@@ -44,13 +44,15 @@ describe('turn-end card: every state (spec 2)', () => {
     expect(within(row).getByTestId('ship-action-commit')).toHaveTextContent('Commit…');
   });
 
-  it('Review is the rightmost head button and Undo is left of it in DOM order, in every state', async () => {
+  it('Review is the rightmost head button and Discard is not a button beside it', async () => {
     const order = (): string[] => [...screen.getByTestId('turn-end-actions').querySelectorAll('button')].map((b) => b.getAttribute('data-slot') ?? '');
     const { unmount } = mount();
-    expect(order()).toEqual(['undo', 'review']);
+    expect(order()).toEqual(['more', 'review']);
+    expect(screen.getByTestId('turn-end-review')).toHaveAttribute('data-variant', 'primary');
+    expect(screen.queryByRole('button', { name: 'Discard changes' })).toBeNull();
     unmount();
     mount({}, { files: [{ path: '/proj/a.ts', add: 1, del: 0 }], diffAvailable: false });
-    expect(order()).toEqual(['undo', 'review']);
+    expect(order()).toEqual(['more', 'review']);
   });
 
   it('R2-35: a zero side is not drawn ("+3", never "+3 −0"), signed counts use U+2212, and the first action is "Discard changes"', async () => {
@@ -61,17 +63,17 @@ describe('turn-end card: every state (spec 2)', () => {
     expect(rows.find((r) => r.getAttribute('data-changed-file') === 'README.md')).toHaveTextContent(/\+3$/);
     expect(card.querySelector('[data-changed-file="README.md"] .text-diff-del')).toBeNull();
     expect(card.querySelector('[data-changed-file="src/sort.py"]')).toHaveTextContent('−2');
-    expect(screen.getByTestId('turn-end-undo')).toHaveTextContent('Discard changes');
-    expect(screen.getByTestId('turn-end-undo')).toHaveAttribute('data-variant', 'secondary');
-    expect(screen.getByTestId('turn-end-undo')).toHaveClass('text-danger-text');
-    expect(screen.getByTestId('turn-end-action-sep')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Discard changes' })).toBeNull();
+    expect(screen.getByTestId('turn-end-review').className).not.toMatch(/danger/);
+    expect(screen.queryByTestId('turn-end-action-sep')).toBeNull();
   });
   it('R2 lift 10: a zero side is not printed (no "−0"), and only one Undo shows once the turn is committed', async () => {
     mount({}, { files: [{ path: '/proj/a.ts', add: 4, del: 0 }] });
     const card = screen.getByTestId('turn-end-card');
     expect(card).toHaveTextContent('+4');
     expect(card.textContent).not.toMatch(/−0/);
-    expect(screen.getByTestId('turn-end-undo')).toBeInTheDocument();
+    expect(screen.getByTestId('turn-end-more')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Discard changes' })).toBeNull();
   });
 
   it('large: more than 20 files adds "Large change" and opens folded', () => {
@@ -99,7 +101,7 @@ describe('turn-end card: every state (spec 2)', () => {
     mount({}, { files: [], unknownEdits: true, diffAvailable: false });
     expect(screen.getByTestId('turn-end-head')).toHaveTextContent('This CLI did not report file edits');
     expect(screen.getByTestId('turn-end-review')).toHaveTextContent('Show uncommitted changes');
-    expect(screen.queryByTestId('turn-end-undo')).toBeNull();
+    expect(screen.queryByTestId('turn-end-more')).toBeNull();
   });
 
   it('no files and nothing unknown: no card at all', () => {
@@ -123,7 +125,7 @@ describe('turn-end card: every state (spec 2)', () => {
     expect(card).toHaveAttribute('data-state', 'committed');
     expect(within(card).getAllByRole('button', { name: /undo/i })).toHaveLength(1);
     expect(within(card).getByTestId('undo-commit')).toBeInTheDocument();
-    expect(screen.queryByTestId('turn-end-undo')).toBeNull();
+    expect(screen.queryByTestId('turn-end-more')).toBeNull();
   });
 
   it('pushed, no PR: "Pushed to origin/<branch>" and [Open pull request…]', async () => {
@@ -205,7 +207,8 @@ describe('writes need a press (mock client counts)', () => {
     const { client, user } = mount({ 'git.status': () => gitPushed, 'pr.checks': () => ({ pr: prOpen('failing'), checks: nine(['build']) }), 'session.snapshotPlan': () => ({ messageId: 'm1', available: true, snapshotAt: 1, files: [], skipped: [], undo: null }) });
     await ship();
     await user.click(screen.getByTestId('turn-end-review'));
-    await user.click(screen.getByTestId('turn-end-undo'));
+    await user.click(screen.getByTestId('turn-end-more'));
+    await user.click(screen.getByRole('menuitem', { name: 'Discard changes' }));
     expect(client.calls.filter((c) => WRITES.includes(c.method as string))).toEqual([]);
   });
 });
@@ -242,15 +245,18 @@ describe('Undo this turn (Medium)', () => {
   const plan: SnapshotPlan = { messageId: 'm1', available: true, snapshotAt: 1, skipped: [], undo: null, files: [
     { path: '/proj/src/sort.py', effect: 'revert', add: 18, del: 2, binary: false, status: 'ready' }, { path: '/proj/README.md', effect: 'revert', add: 3, del: 0, binary: false, status: 'changed', changedBy: { kind: 'hand' } },
   ] };
-  it('is disabled with the existing words while the chat works', () => {
+  it('is disabled with the existing words while the chat works', async () => {
     mount({}, {}, state('ask', 'working'));
-    expect(screen.getByTestId('turn-end-undo')).toBeDisabled();
-    expect(screen.getByTestId('turn-end-undo')).toHaveAttribute('title', SNAPSHOTS.copy.working);
+    await userEvent.setup().click(screen.getByTestId('turn-end-more'));
+    const item = screen.getByRole('menuitem', { name: 'Discard changes' });
+    expect(item).toHaveAttribute('aria-disabled', 'true');
+    expect(item).toHaveAttribute('title', SNAPSHOTS.copy.working);
   });
   it('shows the plan, needs two presses, puts back only the ready files, and the card says Undone with "Undo the undo"', async () => {
     const restore = vi.fn(() => ({ messageId: 'm1', files: 1, written: [], deleted: [], skipped: [], refused: [], undoId: 'a'.repeat(40) }));
     const { user, client } = mount({ 'session.snapshotPlan': () => plan, 'session.snapshotRestore': restore });
-    await user.click(screen.getByTestId('turn-end-undo'));
+    await user.click(screen.getByTestId('turn-end-more'));
+    await user.click(screen.getByRole('menuitem', { name: 'Discard changes' }));
     expect(await screen.findByTestId('ship-confirm')).toHaveAttribute('data-risk', 'medium');
     expect(screen.getAllByTestId('undo-file')).toHaveLength(2);
     expect(screen.getByTestId('undo-reason')).toHaveTextContent('Changed again since, by hand or by another tool');

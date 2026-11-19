@@ -20,15 +20,17 @@ export function isInsideProject(root: string, path: string): boolean {
 export const tildePath = (p: string): string => p.replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, '~');
 
 /**
- * ticket 632, IDX-1223: a folder beside a file name. Three parts or fewer stay whole.
- * A longer path keeps the last two folders (`apps/renderer/src/chat` -> `src/chat`), a readable parent, never `apps/…/chat`.
- * `elide` stays in the signature so callers that still pass the ellipsis token do not change.
+ * ticket 632: a folder beside a file name. Three parts or fewer stay whole.
+ * A longer path keeps the last two folders and the elision mark at the front
+ * (`apps/renderer/src/chat` -> `…/src/chat`). A home path keeps `~` (`~/…/x/work`).
  */
 export function shortFolder(dir: string, elide: string): string {
-  void elide;
-  const parts = dir.split('/').filter((x, i) => x !== '' || i === 0);
+  const home = dir.startsWith('~/');
+  const body = home ? dir.slice(2) : dir;
+  const parts = body.split('/').filter((x, i) => x !== '' || i === 0);
   if (parts.length <= 3) return dir;
-  return parts.slice(-2).join('/');
+  const tail = `${elide}/${parts.slice(-2).join('/')}`;
+  return home ? `~/${tail}` : tail;
 }
 
 /** ticket 632: a changed file as a row reads it: the file name first, then its folder (home as `~`, long folders cut in the middle). */

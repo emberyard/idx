@@ -59,14 +59,14 @@ describe('Detail level in the transcript', () => {
     const { user } = renderWithIdx(<Transcript sessionId="s1" />, { state: state() });
     expect(expanded(/^Worked/)).toBe('false');
     await user.click(screen.getByRole('button', { name: /^Worked/ }));
-    expect(steps()).toEqual(['Bash ls:false', 'Bash pnpm test:true', 'Edit a.ts /r:false']);
+    expect(steps()).toEqual(['Bash a commandls:false', 'Bash a commandpnpm test:true', 'Edit a.ts /r:false']);
   });
   it('Summary: thinking is out of the opened block; only the failed step is open', async () => {
     usePrefs.getState().update({ detailLevel: 'summary' });
     const { user } = renderWithIdx(<Transcript sessionId="s1" />, { state: state() });
     await user.click(screen.getByRole('button', { name: /^Worked/ }));
     expect(screen.queryByRole('button', { name: /^Thinking/ })).toBeNull();
-    expect(steps()).toEqual(['Bash ls:false', 'Bash pnpm test:true', 'Edit a.ts /r:false']);
+    expect(steps()).toEqual(['Bash a commandls:false', 'Bash a commandpnpm test:true', 'Edit a.ts /r:false']);
   });
   it('Everything: the block, thinking and every step are open', () => {
     usePrefs.getState().update({ detailLevel: 'everything' });
@@ -115,6 +115,6 @@ describe('Detail level in the transcript', () => {
     act(() => setAllFolds('s1', items, true));
     expect(steps().every((s) => s.endsWith(':true'))).toBe(true);
     act(() => setAllFolds('s1', items, false));
-    expect(screen.queryByRole('button', { name: /Bash/ })).toBeNull(); // closed, even the failed one, by the user's own Collapse all
+    expect(screen.queryByRole('button', { name: /Ran/ })).toBeNull(); // closed, even the failed one, by the user's own Collapse all
   });
 });

@@ -9180,6 +9180,17 @@ export const QUIET_WORK = {
   commandLabel: 'Command',
   copyCommand: 'Copy command',
   copiedCommand: 'Copied',
+  /** The bold word on a step, in place of the tool's own name. */
+  stepVerb: {
+    Bash: 'Ran',
+    Read: 'Read',
+    Edit: 'Edited',
+    MultiEdit: 'Edited',
+    Write: 'Wrote',
+    NotebookEdit: 'Edited',
+  },
+  /** A shell step whose command has no plain-language description. The command itself is the mono line under this. */
+  unnamedCommand: 'a command',
   /** IDX-392: a Bash call started with run_in_background: its result is only "started", not an exit code. */
   startedInBackground: 'started in background',
   toolFailedDetailLabel: 'What the tool said',
@@ -11878,12 +11889,15 @@ export const FOLDS = {
  * step then passed is counted as retried, beside (not instead of) the failures nobody fixed.
  */
 export const WORK_ROW = {
-  /** IDX-755: a row names the run. The clock is the header's, so a row never repeats a duration. */
+  /** A row names the run. The clock sits in a fixed slot on the same line. */
   working: 'Working',
   worked: 'Worked',
+  /** Finished run: the word before the duration slot. */
+  workedFor: 'Worked for',
   thought: 'Thought',
   failed: (n: number): string => `${n} failed`,
   retried: (n: number): string => `${n} retried`,
+  openDiff: 'Open diff',
 } as const;
 
 export const DETAILS = {

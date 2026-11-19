@@ -1,0 +1,6 @@
+{
+  "headline": "Work steps stay indented under the worked row, and discarding a turn sits in the card menu.",
+  "behind": [
+    "The duration sits in a fixed slot, the diff link uses the small quiet button, and a command without a description still shows the command."
+  ]
+}

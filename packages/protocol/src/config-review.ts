@@ -376,6 +376,8 @@ export const REVIEW = {
       undoCommit: 'Undo commit',
       /** The head's "put this turn's files back" action. It is not "Undo": the footer's Undo commit would read as the same thing. */
       discard: 'Discard changes',
+      /** The card's overflow. Discard lives here so it does not sit beside Review. */
+      more: 'More',
       pushed: (remoteBranch: string): string => `Pushed to ${remoteBranch}`,
       prRunning: (n: number, done: number, total: number): string => `PR #${n} · Checks running ${done} of ${total}`,
       prPassing: (n: number): string => `PR #${n} · Checks passed`,

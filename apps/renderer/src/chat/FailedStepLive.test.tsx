@@ -14,18 +14,18 @@ const tool = (c: Partial<ToolCall>) => ({ kind: 'tool' as const, call: call(c) }
 describe('a failed step opens itself, live (IDX-283)', () => {
   it('a step that mounts running and then fails opens by itself', () => {
     const { container, rerender } = render(<ToolStep call={call({})} live now={0} />);
-    expect(screen.getByRole('button', { name: /Bash/ })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: /Ran/ })).toHaveAttribute('aria-expanded', 'false');
     rerender(<ToolStep call={call({ output: 'Exit code 1\nboom', isError: true })} live now={0} />);
-    expect(screen.getByRole('button', { name: /Bash/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: /Ran/ })).toHaveAttribute('aria-expanded', 'true');
     expect(container.querySelector('[data-output][data-error]')).toHaveTextContent('boom');
   });
   it('a click by the user wins over the default, before and after the failure', async () => {
     const user = userEvent.setup();
     const { rerender } = render(<ToolStep call={call({})} live now={0} />);
-    await user.click(screen.getByRole('button', { name: /Bash/ }));
-    await user.click(screen.getByRole('button', { name: /Bash/ }));
+    await user.click(screen.getByRole('button', { name: /Ran/ }));
+    await user.click(screen.getByRole('button', { name: /Ran/ }));
     rerender(<ToolStep call={call({ output: 'Exit code 1\nboom', isError: true })} live now={0} />);
-    expect(screen.getByRole('button', { name: /Bash/ })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: /Ran/ })).toHaveAttribute('aria-expanded', 'false');
   });
 });
 
@@ -33,7 +33,7 @@ describe('the Worked row says how many failed (IDX-283)', () => {
   it('names the failure count on the closed row', () => {
     renderWithIdx(<WorkRow item={work({ entries: [tool({ output: 'ok' }), tool({ id: 'b', output: 'Exit code 1\nx', isError: true })] })} now={0} />);
     const row = screen.getByRole('button', { name: /Worked/ });
-    expect(row).toHaveTextContent('Worked · 2 steps · 1 failed');
+    expect(row).toHaveTextContent('Worked for · 2 steps · 1 failed');
     expect(row).toHaveAttribute('aria-expanded', 'false');
   });
   it('says nothing when nothing failed, and a never-ran call (tool_use_error) is not a failure', () => {

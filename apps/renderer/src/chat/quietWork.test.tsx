@@ -43,7 +43,7 @@ describe('ticket 222: quiet work blocks', () => {
     expect(bashTitle({ command: script })).toMatchObject({ title: 'cd /repo …', described: false, showCommand: true });
     expect(bashTitle({ command: 'pnpm test' })).toMatchObject({ title: 'pnpm test', described: false, showCommand: true });
     expect(container.textContent).not.toContain('echo step 19');
-    await user.click(screen.getByRole('button', { name: /Bash/ }));
+    await user.click(screen.getByRole('button', { name: /Ran/ }));
     expect(screen.getAllByText('Run the build')).toHaveLength(1);
     await user.click(screen.getByRole('button', { name: 'Command' }));
     expect(screen.queryByText(/echo step 19/)).toBeNull(); // clamped
