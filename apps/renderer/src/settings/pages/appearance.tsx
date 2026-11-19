@@ -74,8 +74,8 @@ function CliMarkColour() {
   const C = CLI_MARK.copy;
   return (
     <SettingRow k="cliMarkColour" changed={m.changed} defaultLabel={C.colour} onReset={() => m.reset()}>
-      <span data-cli-mark-preview className="flex items-center gap-1">
-        {(Object.keys(CLI_MARK.marks) as AgentChoice[]).map((a) => <CliMark key={a} agent={a} always surface="panel" />)}
+      <span data-cli-mark-preview className="flex items-center gap-2.5">
+        {(Object.keys(CLI_MARK.marks) as AgentChoice[]).map((a) => <CliMark key={a} agent={a} always surface="panel" className="[&>svg]:size-4" />)}
       </span>
       <Segmented label={C.section} value={m.value} onValueChange={(v) => m.set(v)} options={[{ value: 'mono', label: C.mono }, { value: 'colour', label: C.colour }]} />
     </SettingRow>

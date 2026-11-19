@@ -146,7 +146,7 @@ describe('Settings: the two switches, with Reset to default', () => {
       'recall.status': () => ({ enabled: true, state: 'ready', chats: 2908, messages: 37000, bytes: 67 << 20, lastPassAt: 1, unreadable: [{ cli: 'cursor', reason: 'x' }] }),
     });
     const { user } = renderWithIdx(<PastChatsIndexRow />, { client });
-    expect(await screen.findByText(/2,908 chats indexed, 67 MB · Can't read cursor history/)).toBeInTheDocument();
+    expect(await screen.findByText(/2,908 chats saved · Can't read cursor history/)).toBeInTheDocument();
     const sw = screen.getByRole('switch', { name: RECALL.copy.settingIndex });
     await waitFor(() => expect(sw).toBeEnabled());
     expect(sw).toBeChecked();

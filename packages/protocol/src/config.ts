@@ -513,10 +513,10 @@ export const CHAT_TITLE = {
 export const DATA_PAGE = {
   copy: {
     sections: { backups: 'Backups', archive: 'Archive rules', search: 'Search', recorded: 'Recorded activity', imports: 'Import', storage: 'Storage', removal: 'Remove all data', retention: 'Backup retention' },
-    archiveMore: 'Archived chats, projects and sandboxes are listed in Projects > Archived, where you can restore them.',
+    archiveMore: 'Archived chats, projects and sandboxes are listed in Projects ▸ Archived, where you can restore them.',
     sandboxHelp: 'Archived at startup, never deleted. Pinned sandboxes stay.',
     tidyHelp: 'Blank chats idle for 10 minutes are archived. You can restore them.',
-    tidyMore: 'They show in Projects > Archived as "auto-archived: empty chat". Off by default.',
+    tidyMore: 'They show in Projects ▸ Archived as "auto-archived: empty chat". Off by default.',
     backupsFolder: 'Open backups folder',
     chatsStay: 'Messages are never deleted. A large old tool result may be shortened after a backup. The newest tool result in each chat stays whole.',
     usageDeleteLabel: 'Delete usage ledger',
@@ -536,7 +536,7 @@ export const DATA_PAGE = {
     removeHelp: 'Deletes everything IDX stores. Asks you to type a name.',
     shortenHelp: 'Only large tool results older than this, after a backup.',
     keepHelp: 'Older daily copies beyond this number are removed.',
-    keepMore: 'The newest copy of each database version, and every copy taken before an upgrade, stay.',
+    keepMore: 'The newest copy from before each upgrade stays.',
     keepUnit: 'copies',
   },
 } as const;
@@ -3852,7 +3852,7 @@ export const CHAT_LABELS = {
     copied: (what: string) => `Copied ${what}`,
     copyFailed: "Couldn't copy",
     settingsLabel: 'Chat header labels',
-    settingsHelp: 'Small chips beside the chat name: ticket, branch, area and pull request. Each one opens or copies what it names. Off hides them.',
+    settingsHelp: 'Show the ticket and the branch beside the chat name.',
     reset: 'Reset',
     chipsLabel: 'Labels of this chat',
     derived: 'Read from this chat on this Mac. No AI.',
@@ -5653,7 +5653,7 @@ export const WHATS_NEW = {
   /** Help menu > What's New sends this renderer command: it opens Settings > About at the history. */
   menuCommand: 'show-whats-new',
   section: "What's new",
-  hint: 'What changed in each version, newest first. You will see this is the product. Behind the scenes is tests, runners and the release path.',
+  hint: 'What changed in each version, newest first.',
   /** IDX-752: the two groups on every version. Same words as CHANGELOG_GROUPS. */
   see: 'You will see this',
   behind: 'Behind the scenes',
@@ -5689,6 +5689,10 @@ export const ABOUT = {
   /** Shown before the build commit; the commit comes from the renderer build (`git rev-parse --short HEAD`). */
   buildLabel: 'Build',
   devBuildLabel: 'development build',
+  /** The hash stays off the row. The button copies it. */
+  copyBuild: 'Copy build',
+  buildCopied: 'Build copied',
+  copyFailed: "Couldn't copy",
   /** IDX-792: the process behind the window. "Host" is an internal name. */
   serviceLabel: 'Background service',
   /** ticket 1165 (wave 4, L1): the About page's sections and one-line words. */
@@ -8663,7 +8667,7 @@ export const SEARCH = {
     rebuild: 'Rebuild index',
     rebuilding: 'Rebuilding\u2026',
     off: 'Off. ⌘K scans chats slowly and may miss older ones.',
-    ready: (n: number) => `Ready. ${n.toLocaleString('en-US')} messages indexed.`,
+    ready: (_n: number) => 'Ready.',
     building: (done: number, total: number) => `Indexing\u2026 ${done.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} messages`,
     paletteBuilding: (done: number, total: number) => `Search index is still being built (${total > 0 ? Math.min(99, Math.floor((done / total) * 100)) : 0}%). Older chats may not show yet.`,
     searching: 'Searching messages\u2026',
@@ -10690,7 +10694,14 @@ export const OBSERVABILITY = {
     dumpsSeenMax: 200,
   },
   /** Electron crashpad minidumps, kept (never uploaded) under `<data>/crashes`. */
-  crashes: { dir: 'crashes', maxDumps: 20 },
+  crashes: { dir: 'crashes', maxDumps: 20, kept: 'Saved on this Mac. Never uploaded.' },
+  /** Plain lines for the Diagnostics page. Process numbers stay behind Details. */
+  page: {
+    up: (dur: string, mem: string) => `Up ${dur} · ${mem}`,
+    unreachable: 'Not reachable',
+    details: 'Details',
+    process: (n: number) => `Process number ${n}`,
+  },
   /** Per-day aggregates in the host database; never content. */
   metrics: {
     retentionDays: 90,
@@ -12459,7 +12470,7 @@ export const NEW_CHAT_CLI = {
 export const WORKING_RULES = {
   /** Settings section + page. */
   section: 'Working rules',
-  intro: 'Short standing instructions sent to every chat, whichever CLI runs it. An instruction can be ignored by the model: the pack asks, it does not enforce.',
+  intro: 'Short notes sent with every chat. The assistant can ignore them. They are a reminder, not a lock.',
   masterLabel: 'Send working rules to chats',
   masterHelp: 'Off sends nothing. Applies to chats started or first messaged after the change.',
   ruleOnLabel: 'On',
@@ -12502,7 +12513,7 @@ export const WORKING_RULES = {
     {
       id: 'parallel-thinking',
       title: 'Parallel thinking',
-      summary: 'Plan for concurrency: list the independent parts, start the longest wait first, run independent work at once.',
+      summary: 'Do separate pieces of work at the same time, and start the slowest piece first.',
       defaultOn: true,
       text: [
         'Think in different directions before you plan: alternatives, what can run at once, and which wait is longest.',
@@ -12518,8 +12529,8 @@ export const WORKING_RULES = {
     },
     {
       id: 'wall-clock-first',
-      title: 'Human wall-clock first',
-      summary: 'Optimise the person\'s waiting time, not your effort.',
+      title: 'Save waiting time',
+      summary: 'Choose the way that finishes sooner for the person waiting.',
       defaultOn: false,
       text: [
         'Optimise the person\'s waiting time, not your effort.',
@@ -13739,7 +13750,7 @@ export const LABS = {
 {
       // IDX-1167: the Codex adapter has never run against a real Codex, so the whole agent ships Off (CODEX_CLI.labId).
       id: 'agents.codex', name: 'Codex as an agent',
-      what: 'Codex as an agent. Not yet verified on this Mac.',
+      what: 'Chat with Codex in a project folder. Still being checked on this Mac. You approve each file change and each command.',
       writes: 'Starts your own signed-in codex command as a chat in the project folder; every file change and command comes to you as a request. Never signs in for you.',
       since: '0.1.82', ships: 'off', limited: { kind: 'projects' },
     },
@@ -13839,12 +13850,13 @@ export const LABS = {
     /** ticket 1165: the one line under each row's name (80 characters at most); the long words sit behind More. */
     lines: {
       'chats.auto-park': 'Parks a chat on its own after 7 idle days.',
-      'chats.gemini-terminal': 'Lets IDX run the shell commands Gemini asks for.',
-      'chats.started-elsewhere': 'Lists chats each CLI saved outside the app.',
-      'chats.context-changes': 'Remembers what filled the context after each turn.',
-      'chats.context-review': 'Asks you to approve a new compaction summary first.',
+      'agents.codex': 'Chat with Codex here. Still being checked on this Mac.',
+      'chats.gemini-terminal': 'Lets the app run the shell commands Gemini asks for.',
+      'chats.started-elsewhere': 'Lists chats each assistant saved outside the app.',
+      'chats.context-changes': 'Remembers what the chat was using after each reply.',
+      'chats.context-review': 'Asks you to check a shorter note before the next message.',
       'chats.memory-record': 'Records what each chat is about, with its sources.',
-      'files.turn-snapshots': 'Saves the project folder before and after each turn.',
+      'files.turn-snapshots': 'Saves the project folder before and after each reply.',
       'help.guide': 'Opens a short guide from Help and the command palette.',
       'chats.worktree-per-task': 'A new chat in a git project works in its own copy.',
       'chats.memory-vectors': 'Re-ranks project-memory search with a small local hash.',

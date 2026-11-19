@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { DATA_PAGE, SETTINGS_NAV } from '#config';
 import { DB_RECOVERY, type BackupInfo } from '@idx/protocol/config-db-safety';
 import { preload } from '../host/preload';
-import { formatAge, formatBytes } from '../lib/format';
+import { backupAge, compactTime, formatAge, formatBytes } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
 import { Button, Dialog, DialogFooter, Input, toast } from '../ui';
@@ -60,26 +60,27 @@ export function BackupsSection({ status }: { status: BackupStatus }) {
     if (!r.ok && !r.cancelled) toast({ title: C.failed, description: r.message, tone: 'error' });
     setPicked(null);
   };
-  const facts = (b: BackupInfo): string => [formatBytes(b.bytes), b.schema != null ? C.schemaOf(b.schema) : '', C.reason[b.reason]].filter(Boolean).join(' · ');
+  const when = (at: number): string => compactTime(at, Date.now());
+  const facts = (b: BackupInfo): string => [formatBytes(b.bytes), C.reason[b.reason]].filter(Boolean).join(' · ');
   const menu = s ? [{ kind: 'item' as const, id: 'open-backups', label: C.openFolder, icon: FolderOpen, onSelect: () => void preload().revealInFinder(s.dir) }] : [];
   const more = [P.chatsStay, s?.maintenance ? C.maintenanceLine(formatAge(Date.now() - s.maintenance.at), s.maintenance.messages, s.maintenance.permissions, s.maintenance.compact) : '', s && s.asides > 0 ? C.asideLine(s.asides) : ''].filter(Boolean).join(' ');
   return (
     <Section name={P.sections.backups} menu={menu} more={more}>
-      <SettingRow k="action:backupNow" label={C.backupNow} help={s ? (newest ? C.last(formatAge(Date.now() - newest.createdAt), formatBytes(newest.bytes)) : C.none) : undefined} more={C.cardIntro}>
+      <SettingRow k="action:backupNow" label={C.backupNow} help={s ? (newest ? C.last(backupAge(Date.now() - newest.createdAt), formatBytes(newest.bytes)) : C.none) : undefined} more={C.cardIntro}>
         <Button size="sm" variant="secondary" loading={busy} disabled={busy || !s} data-testid="backup-now" onClick={() => void backupNow()}>{C.backupNow}</Button>
       </SettingRow>
       {s && all.length === 0 ? <SettingRow label={C.none} help={C.emptyCopies} /> : null}
       {all.filter((b) => !blocked(b, s?.appSchema)).map((b) => (
-        <SettingRow key={b.name} label={new Date(b.createdAt).toLocaleString()} help={facts(b)}>
+        <SettingRow key={b.name} label={when(b.createdAt)} help={facts(b)}>
           <Button size="sm" variant="secondary" data-testid="backup-restore" onClick={() => setPicked(b.name)}>{C.restoreOne}</Button>
         </SettingRow>
       ))}
       {all.filter((b) => blocked(b, s?.appSchema)).map((b) => (
-        <SettingRow key={b.name} label={new Date(b.createdAt).toLocaleString()} help={facts(b)}>
+        <SettingRow key={b.name} label={when(b.createdAt)} help={facts(b)}>
           <span className="type-meta text-subtle-foreground">{blocked(b, s?.appSchema)}</span>
         </SettingRow>
       ))}
-      <Dialog open={picked !== null} onOpenChange={(o) => { if (!o) setPicked(null); }} title={C.restoreTitle} description={chosen ? C.restoreBody(new Date(chosen.createdAt).toLocaleString()) : ''} initialFocusRef={cancel}>
+      <Dialog open={picked !== null} onOpenChange={(o) => { if (!o) setPicked(null); }} title={C.restoreTitle} description={chosen ? C.restoreBody(when(chosen.createdAt)) : ''} initialFocusRef={cancel}>
         <DialogFooter>
           <Button ref={cancel} variant="primary" onClick={() => setPicked(null)}>{C.restoreCancel}</Button>
           <Button variant="secondary" disabled={!picked} data-testid="backup-restore-confirm" onClick={() => void restore()}>{C.restoreButton}</Button>

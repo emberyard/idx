@@ -78,7 +78,7 @@ export function RunningNow() {
           </Row>
         ) : null}
         <Row label="Total" description={budgetSentence(data)} compact>
-          <span className="shrink-0 text-right type-meta tabular-nums text-muted-foreground" data-testid="running-total">{formatBytes(data.totalRssBytes)}</span>
+          {data.totalRssBytes > 0 ? <span className="shrink-0 text-right type-meta tabular-nums text-muted-foreground" data-testid="running-total">{formatBytes(data.totalRssBytes)}</span> : <span data-testid="running-total" />}
         </Row>
       </Card>
     </div>

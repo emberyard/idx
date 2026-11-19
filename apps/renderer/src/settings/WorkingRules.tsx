@@ -70,9 +70,9 @@ export function WorkingRules({ scope: scopeProp, onScope }: { scope?: string; on
   return (
     <>
       <Section name={C.section} title={C.section}
-        more={<span className="flex flex-wrap items-center justify-between gap-2"><span className="min-w-0 flex-1"><span className="block">{C.intro}</span>{scope === USER ? null : <span className="block">{C.projectHelp}</span>}</span><span className="flex items-center gap-2"><span>{C.scopeLabel}</span>{picker}</span></span>}
+        more={<span className="flex flex-col gap-2"><span className="block">{C.intro}</span>{scope === USER ? null : <span className="block">{C.projectHelp}</span>}<span className="flex items-center gap-2"><span>{C.scopeLabel}</span>{picker}</span></span>}
         menu={[{ kind: 'item', id: 'reset-all-rules', label: 'Reset all rules', disabled: !anyChanged, onSelect: () => setConfirmAll(true) }]}>
-        <KeySwitchRow k="workingRulesEnabled" checked={d?.enabled ?? true} disabled={!d} onChange={(v) => void save((r) => r, { workingRulesEnabled: v })} />
+        <KeySwitchRow k="workingRulesEnabled" checked={d?.enabled ?? true} disabled={!d} onChange={(v) => void save((r) => r, { workingRulesEnabled: v })} before={<span aria-hidden className="size-control-xs shrink-0" />} />
         <div data-setting-key="workingRules">
           <AsyncBoundary status={state.status} error={state.error} isEmpty={false} onRetry={state.retry} errorTitle="Working rules didn't load" empty={null}
             skeleton={<SkeletonList rows={4} label="Loading working rules" />}>

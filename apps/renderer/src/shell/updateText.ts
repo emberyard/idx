@@ -1,6 +1,13 @@
 import { BEHIND_MARK, CHANGELOG_SECTIONS, UPDATE_UI, WHATS_NEW, type ChangelogEntry } from '#config';
 import type { UpdateStatus } from '../host/preload';
 
+/** Words that belong in the engineering log, not in the notes a person reads. */
+const DEVELOPER_NOTE = /relay socket|--staging|--yes|TestFlight|screen lab|display check/i;
+
+export function isDeveloperNote(line: string): boolean {
+  return DEVELOPER_NOTE.test(line);
+}
+
 /** One What's new version, split so a person can see what shipped in the product and what did not. */
 export function whatsNewGroups(entry: ChangelogEntry): {
   seeHeadlines: string[];
@@ -12,6 +19,7 @@ export function whatsNewGroups(entry: ChangelogEntry): {
     const see: string[] = [];
     for (const line of lines ?? []) {
       if (line.startsWith(BEHIND_MARK)) behind.push(line.slice(BEHIND_MARK.length));
+      else if (isDeveloperNote(line)) behind.push(line);
       else see.push(line);
     }
     return see;

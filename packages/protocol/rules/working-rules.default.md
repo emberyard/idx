@@ -15,7 +15,7 @@ Think in different directions before you plan: alternatives, what can run at onc
 - Say what ran in parallel, and what could not and why.
 - Name the faster option and what it costs (money, quota, risk).
 
-## Human wall-clock first
+## Save waiting time
 
 <!-- id: wall-clock-first; default: off -->
 Optimise the person's waiting time, not your effort.

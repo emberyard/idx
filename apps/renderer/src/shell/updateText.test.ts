@@ -43,4 +43,13 @@ describe('whatsNewGroups (IDX-752)', () => {
     expect(g.seeSections[0]!.lines).toEqual(['Shown.']);
     expect(g.behind).toEqual(['The release check reads the mark.', 'The runner waits.']);
   });
+  it('keeps engineering words out of the notes a person reads', () => {
+    const g = whatsNewGroups({
+      version: '0.1.1', date: '2026-11-01', headlines: ['The display check matches the cards.'],
+      new: ['A relay socket stayed open.', 'Chats reopen where you left them.'],
+    });
+    expect(g.seeHeadlines).toEqual([]);
+    expect(g.seeSections[0]!.lines).toEqual(['Chats reopen where you left them.']);
+    expect(g.behind).toEqual(['The display check matches the cards.', 'A relay socket stayed open.']);
+  });
 });

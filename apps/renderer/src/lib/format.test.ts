@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compactTime, formatAge, formatDuration, formatElapsed, formatShortcut, plural, pluralWord } from './format';
+import { backupAge, compactTime, formatAge, formatDuration, formatElapsed, formatShortcut, plural, pluralWord } from './format';
 
 it('formats durations like the transcript fold', () => {
   expect(formatDuration(11_000)).toBe('11s');
@@ -8,6 +8,10 @@ it('formats durations like the transcript fold', () => {
   expect(formatDuration(50 * 3_600_000)).toBe('2d 2h');
 });
 it('formats ages compactly', () => {
+  expect(formatAge(0)).toBe('now');
+  expect(backupAge(0)).toBe('just now');
+  expect(backupAge(20_000)).toBe('just now');
+  expect(backupAge(5 * 60_000)).toBe('5m ago');
   expect(formatAge(20_000)).toBe('now');
   expect(formatAge(5 * 60_000)).toBe('5m');
   expect(formatAge(2 * 3_600_000)).toBe('2h');

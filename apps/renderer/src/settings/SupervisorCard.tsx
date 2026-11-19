@@ -49,9 +49,9 @@ export function SupervisorCard() {
     <div className="flex flex-col gap-3" data-supervisor-card>
       <Card>
         <Row label={C.section} description={C.hint}><span /></Row>
-        {list !== null && !enabled ? <p className="px-3 py-2 text-xs text-muted-foreground" data-supervisor-off>{C.off}</p> : null}
-        {enabled && list ? <p className="px-3 pt-2 text-xs text-muted-foreground">{C.watching(list.watching)}</p> : null}
-        {enabled && list && list.chats.length === 0 ? <p className="px-3 py-2 text-xs text-muted-foreground" data-supervisor-empty>{C.empty}</p> : null}
+        {list !== null && !enabled ? <p className="px-4 py-2 text-xs text-muted-foreground" data-supervisor-off>{C.off}</p> : null}
+        {enabled && list ? <p className="px-4 pt-2 text-xs text-muted-foreground">{C.watching(list.watching)}</p> : null}
+        {enabled && list && list.chats.length === 0 ? <p className="px-4 py-2 text-xs text-muted-foreground" data-supervisor-empty>{C.empty}</p> : null}
         {enabled && list && list.chats.length > 0 ? (
           <ul aria-label={C.flagsAria} className="flex flex-col divide-y divide-border">
             {list.chats.map((c) => <FlagRow key={c.sessionId} chat={c} />)}

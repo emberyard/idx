@@ -41,8 +41,9 @@ export function SettingsNav({ plain = false }: { plain?: boolean } = {}) {
     const Icon = navIcon(icon);
     const on = id === current;
     return (
-      <Row key={id} variant="nav" size="md" title={label} leading={<Icon aria-hidden />} selected={on} onClick={() => actions.openSettings(id as never)}
-        controlProps={{ 'data-testid': `settings-nav-${id}` }} className={cn(indent && 'ml-3')} />
+      <Row key={id} variant="nav" size="md" title={label} selected={on} onClick={() => actions.openSettings(id as never)}
+        leading={<span className="flex items-center">{indent ? <span aria-hidden className="w-3 shrink-0" /> : null}<Icon aria-hidden /></span>}
+        controlProps={{ 'data-testid': `settings-nav-${id}` }} />
     );
   };
   return (

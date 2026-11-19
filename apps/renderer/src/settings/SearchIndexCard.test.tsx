@@ -9,7 +9,7 @@ const st = (over: Partial<SearchIndexStatus> = {}): SearchIndexStatus => ({ enab
 
 describe('Settings > Data > search index (IDX-700)', () => {
   it('words for each state', () => {
-    expect(searchIndexLine(st())).toBe('Ready. 1,234 messages indexed.');
+    expect(searchIndexLine(st())).toBe('Ready.');
     expect(searchIndexLine(st({ state: 'building', indexed: 5, total: 20 }))).toBe('Indexing… 5 of 20 messages');
     expect(searchIndexLine(st({ enabled: false, state: 'off' }))).toMatch(/^Off\./);
   });
@@ -21,7 +21,7 @@ describe('Settings > Data > search index (IDX-700)', () => {
     const sw = await screen.findByRole('switch', { name: 'Index chat text for search' });
     await waitFor(() => expect(sw).toBeEnabled());
     expect(sw).toBeChecked();
-    expect(screen.getByText('Ready. 1,234 messages indexed.')).toBeInTheDocument();
+    expect(screen.getByText('Ready.')).toBeInTheDocument();
     await user.click(sw);
     await waitFor(() => expect(client.calls.find((c) => c.method === 'search.setEnabled')?.params).toEqual({ enabled: false }));
     expect(await screen.findByText(/^Off\./)).toBeInTheDocument();
