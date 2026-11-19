@@ -47,18 +47,43 @@ function bumpAllows(): void {
   for (const listener of allowListeners) listener();
 }
 
-/** Allow or Deny that did not reach the Mac. The request stays on the card. */
+/** Allow or Deny that did not reach the Mac. Kept until the Mac accepts it, including after a reload. */
+const UNSENT_KEY = PHONE_WEB.unsentKey;
 const unsent = new Map<string, PermissionDecision>();
+
+function readUnsent(): void {
+  try {
+    const raw = JSON.parse(globalThis.localStorage?.getItem(UNSENT_KEY) ?? 'null') as unknown;
+    if (!raw || typeof raw !== 'object') return;
+    for (const [id, decision] of Object.entries(raw)) {
+      if (decision === 'allow' || decision === 'deny' || decision === 'always') unsent.set(id, decision);
+    }
+  } catch { /* private mode: this visit still remembers */ }
+}
+function writeUnsent(): void {
+  try {
+    if (unsent.size === 0) globalThis.localStorage?.removeItem(UNSENT_KEY);
+    else globalThis.localStorage?.setItem(UNSENT_KEY, JSON.stringify(Object.fromEntries(unsent)));
+  } catch { /* private mode */ }
+}
+readUnsent();
+
 export function markAnswerUnsent(requestId: string, decision: PermissionDecision = 'allow'): void {
   unsent.set(requestId, decision);
+  writeUnsent();
   bumpAllows();
 }
 export function clearAnswerUnsent(requestId: string): void {
   if (!unsent.delete(requestId)) return;
+  writeUnsent();
   bumpAllows();
 }
 export function answerUnsent(requestId: string): PermissionDecision | undefined {
   return unsent.get(requestId);
+}
+export function answerWord(decision: PermissionDecision): string {
+  if (decision === 'deny') return PHONE_WORDS.buttons.deny;
+  return PHONE_WORDS.buttons.allow;
 }
 const pendingAllows = createPendingAllows((item) => {
   bumpAllows();
@@ -73,6 +98,7 @@ export function resetPendingAllows(): void {
   pendingAllows.dropAll();
   allowTitles.clear();
   unsent.clear();
+  writeUnsent();
   bumpAllows();
 }
 
@@ -265,7 +291,7 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview }: { p: P
       clearAnswerUnsent(p.id);
     } catch {
       markAnswerUnsent(p.id, decision);
-      setError(W.unsent);
+      setError(null);
     } finally {
       // IDX-942: never left disabled. An answered card goes away with its permission event; if that event is lost, the buttons work again.
       setBusy(false);
@@ -295,11 +321,14 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview }: { p: P
     <>
       {missed ? (
         <div role="alert" data-testid="answer-unsent">
-          <p className="error-text">{W.unsent}</p>
-          <Button variant="primary" data-testid="answer-retry" disabled={busy || !online} onClick={() => void answer(missed)}>{W.unsentRetry}</Button>
+          <p className="error-text">{W.unsentFor(answerWord(missed))}</p>
+          <div className="actions actions-row">
+            <Button variant="primary" data-testid="answer-retry" disabled={busy || !online} onClick={() => void answer(missed)}>{W.unsentRetry}</Button>
+            <Button variant="quiet" data-testid="answer-change" disabled={busy} onClick={() => clearAnswerUnsent(p.id)}>{W.changeAnswer}</Button>
+          </div>
         </div>
       ) : error ? <p className="error-text" role="alert">{error}</p> : null}
-      {armed ? (hosted ? null : <PendingAllowToasts only={p.id} />) : (
+      {missed ? null : armed ? (hosted ? null : <PendingAllowToasts only={p.id} />) : (
         <div className={`actions${variant === 'inbox' ? ' actions-row' : ''}`}>
           <Button data-testid={APPROVAL_TEST_IDS.deny} disabled={busy || !online}
             onClick={() => { pendingAllows.undo(p.id); bumpAllows(); void answer('deny'); }}

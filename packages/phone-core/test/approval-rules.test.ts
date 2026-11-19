@@ -93,6 +93,10 @@ describe('batch, plural, usage (IDX-1185 PH-19, PH-34, PH-54)', () => {
     const at = new Date(2026, 0, 2, 14, 20, 0).getTime();
     expect(usageResetLine(at)).toBe('Resets 14:20');
     expect(usageResetLine(null)).toBeNull();
+    const now = new Date(2026, 0, 2, 10, 0, 0).getTime();
+    expect(usageResetLine(at, now)).toBe('Resets 14:20');
+    const later = new Date(2026, 0, 5, 2, 51, 0).getTime();
+    expect(usageResetLine(later, now)).toBe('Resets Mon 02:51');
   });
 });
 

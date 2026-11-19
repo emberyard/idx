@@ -1,0 +1,7 @@
+{
+  "headline": "A failed answer stays on the phone until it reaches the Mac.",
+  "fixed": [
+    "A missed Allow or Deny says which answer missed and offers one Try again.",
+    "Needs you leads with the reason, and a reset more than a day away shows the day and the time."
+  ]
+}

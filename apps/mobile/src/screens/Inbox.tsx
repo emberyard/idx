@@ -1,14 +1,13 @@
 import { useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { attentionLoad, failingCheckIds, has, inboxOf, usageGlanceMeter, type Connection } from '@idx/phone-core';
+import { attentionLoad, has, inboxOf, usageGlanceMeter, type Connection } from '@idx/phone-core';
 import { PHONE_COMPAT, featureSince } from '@idx/protocol/config-compat';
 import { GLOSSARY, PHONE_REMOTE, SNOOZE } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import { unpairMac } from '../cache';
 import { loadHome } from '../net';
-import { phoneOutbox } from './ChatV2';
-import { usePrs } from '../ship';
+import { useNeedsFacts } from '../attention';
 import { go, useApp } from '../store';
 import { HAIRLINE, SPACE, TYPE, useTheme } from '../theme';
 import { Group, LargeHeader, Screen, SectionTitle, UsageGlance, ago, s, statusWord, useCompactHeader } from '../ui';
@@ -38,12 +37,7 @@ export function InboxScreen({ conn }: { conn?: Connection }) {
   const usage = useApp((x) => x.usage);
   const usageOn = usage?.enabled === true;
   const glance = useMemo(() => usageGlanceMeter(usage), [usage]);
-  const prs = usePrs((x) => x.byChat);
-  const facts = useMemo(() => ({
-    failingChecks: failingCheckIds(prs),
-    failedSends: new Set(Object.keys(phoneOutbox.all())),
-    macOffline: state === 'offline',
-  }), [prs, state]);
+  const facts = useNeedsFacts();
   const load = useMemo(() => attentionLoad({ sessions, attention, projects, snoozes }, facts), [sessions, attention, projects, snoozes, facts]);
   const inbox = useMemo(() => inboxOf({ sessions, attention, projects, snoozes }, 50, facts), [sessions, attention, projects, snoozes, facts]);
   const [showAway, setShowAway] = useState(false);
@@ -66,6 +60,8 @@ export function InboxScreen({ conn }: { conn?: Connection }) {
     setRefreshing(false);
   };
 
+  const loud = inbox.needsYou.filter((r) => r.why !== 'reply');
+  const replies = inbox.needsYou.filter((r) => r.why === 'reply');
   const total = inbox.needsYou.length + inbox.recent.length + inbox.putAway.length;
   const projectName = (p: { name: string; quick?: boolean | undefined } | undefined) => (p && !p.quick ? p.name : GLOSSARY.noProject);
   let body;
@@ -83,7 +79,7 @@ export function InboxScreen({ conn }: { conn?: Connection }) {
           ? <T style={[TYPE.subhead, st.calm, { color: c['muted-foreground'] }]} testID="needs-you-empty">{A.nothingNeedsYou}</T>
           : (
             <Group tone="needs">
-              {inbox.needsYou.map((r, i) => {
+              {loud.map((r, i) => {
                 const error = r.item.kind === 'error';
                 return (
                   <Row key={r.session.id} testID={`needs-${r.session.id}`} first={i === 0} strong kind={r.session.kind}
@@ -95,14 +91,20 @@ export function InboxScreen({ conn }: { conn?: Connection }) {
             </Group>
           )}
 
-        {inbox.recent.length > 0 ? (
+        {replies.length + inbox.recent.length > 0 ? (
           <>
             <SectionTitle title={N.recent} />
             <Group>
+              {replies.map((r, i) => (
+                <Row key={r.session.id} testID={`chat-${r.session.id}`} first={i === 0} kind={r.session.kind} strong
+                  eyebrow={projectName(r.project)} age={ago(r.session.lastEventAt)} title={r.session.title || GLOSSARY.newChat}
+                  detail={A.newReply} detailTone="new"
+                  onPress={() => go({ name: 'chat', id: r.session.id })} />
+              ))}
               {inbox.recent.map((r, i) => {
                 const word = statusWord(r.session.status);
                 return (
-                  <Row key={r.session.id} testID={`chat-${r.session.id}`} first={i === 0} kind={r.session.kind} strong={r.unread}
+                  <Row key={r.session.id} testID={`chat-${r.session.id}`} first={replies.length === 0 && i === 0} kind={r.session.kind} strong={r.unread}
                     eyebrow={projectName(r.project)} age={ago(r.session.lastEventAt)} title={r.session.title || GLOSSARY.newChat}
                     detail={r.unread ? A.newReply : word ?? undefined} detailTone={r.unread ? 'new' : r.session.status === 'error' ? 'error' : undefined}
                     onPress={() => go({ name: 'chat', id: r.session.id })} />

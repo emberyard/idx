@@ -116,11 +116,15 @@ export function usageUsedLine(percent: number | null): string {
   return percent === null ? PHONE_USAGE.copy.unknown : PHONE_USAGE.copy.used(percent);
 }
 
-/** "Resets 14:20" in local time, or null when the host gave no reset. */
-export function usageResetLine(resetsAt: number | null): string | null {
+/** "Resets 14:20" when the window ends within a day (or already ended). A later day names the day: "Resets Sun 02:51". */
+export function usageResetLine(resetsAt: number | null, now = Date.now()): string | null {
   if (resetsAt === null || !Number.isFinite(resetsAt)) return null;
   const d = new Date(resetsAt);
   const hh = String(d.getHours()).padStart(2, '0');
   const mm = String(d.getMinutes()).padStart(2, '0');
-  return PHONE_USAGE.copy.resets(`${hh}:${mm}`);
+  const clock = `${hh}:${mm}`;
+  const dayMs = 24 * 60 * 60 * 1000;
+  if (resetsAt - now < dayMs) return PHONE_USAGE.copy.resets(clock);
+  const day = PHONE_USAGE.copy.weekdays[d.getDay()] ?? '';
+  return PHONE_USAGE.copy.resets(`${day} ${clock}`);
 }

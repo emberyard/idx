@@ -1315,6 +1315,8 @@ export const PHONE_USAGE = {
     unknownHint: 'Not reported yet. It shows after a chat on this account runs.',
     notReported: 'Not reported by this CLI',
     resets: (when: string): string => `Resets ${when}`,
+    /** Short weekday, used when a reset is more than a day away. */
+    weekdays: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as readonly string[],
     reported: (age: string): string => `Reported ${age}`,
     used: (pct: number): string => `${pct}% used`,
     /** Share still available (the bar is how much is used; the words say what is left). */

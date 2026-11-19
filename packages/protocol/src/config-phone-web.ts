@@ -18,7 +18,9 @@ export const PHONE_WEB = {
     maxSessions: 200,
   },
   /** Messages waiting to send, one list per chat, so a reload does not lose them. */
-  outbox: { key: 'idx.phone.outbox' },
+  outbox: { key: 'idx.phone.outbox', failedKey: 'idx.phone.failed-sends' },
+  /** An Allow or Deny that has not been acknowledged, kept across a reload. */
+  unsentKey: 'idx.phone.unsent-answers',
   /** Text handed in from the system share sheet, read once by New chat. */
   share: { key: 'idx.phone.shareDraft', maxChars: 8_000 },
   /** Rows a Home section lists before "See all" (Needs you always lists everything). */
@@ -82,6 +84,12 @@ export const PHONE_WEB = {
       allowOffline: PHONE_NATIVE.needs.allowOffline,
       /** IDX-1180: a question card lists its first options; the rest are counted. */
       moreOptions: (n: number): string => `+${n} more`,
+      /** Why a finished chat is in this section: checks, not a new reply. */
+      checks: 'Checks failing',
+      /** A message the phone could not hand to the Mac. */
+      sendFailed: 'Message not sent',
+      /** Section title with the same number as the tab badge. */
+      heading: (n: number): string => `Needs you · ${n}`,
     },
     loading: 'Loading your chats',
     newChat: 'New chat',
@@ -105,9 +113,10 @@ export const PHONE_WEB = {
       holding: PHONE_NATIVE.approval.holding,
       holdHint: PHONE_NATIVE.approval.holdHint,
       highLine: 'This can delete work. Read the whole command first.',
-      /** Allow or Deny did not reach the Mac. The card stays. */
-      unsent: "Didn't reach your Mac",
+      /** Which answer did not reach the Mac. The card stays until the Mac accepts it. */
+      unsentFor: (answer: string): string => `Your ${answer} didn't reach the Mac`,
       unsentRetry: 'Try again',
+      changeAnswer: 'Change answer',
       why: 'Why',
     },
     composer: {
