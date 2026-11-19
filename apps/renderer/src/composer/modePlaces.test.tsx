@@ -1,4 +1,4 @@
-import { GLOSSARY, MENU_DANGER, MODE_MENU, MODELS, PERMISSION_MODES, modeTone, type PermissionModeId } from '#config';
+import { CHAT_SETTINGS, GLOSSARY, MENU_DANGER, MODE_MENU, MODELS, PERMISSION_MODES, modeTone, type PermissionModeId } from '#config';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -96,16 +96,16 @@ describe('every mode in every place (ticket 1171)', () => {
       await user.click(await screen.findByTestId('chat-settings-chip'));
       const popover = screen.getByTestId('chat-settings-popover');
       const row = within(popover).getByTestId('chat-setting-mode');
-      expectTone(row.querySelector('button, [role="group"]')!, id, 'chat settings row');
+      expect(painted(row), 'chat settings / a mode is ink, including Bypass').not.toMatch(/danger/);
+      expect(row.querySelector('[data-mode-bars]'), 'chat settings row draws no bars').toBeNull();
       expectIcon(row, id, 'chat settings row');
-      expectBars(row, id, 'chat settings row');
-      if (modeTone(id) === 'danger') expect(row).toHaveAttribute('data-tone', 'danger');
-      else expect(row).not.toHaveAttribute('data-tone');
+      expect(row).not.toHaveAttribute('data-tone');
       await user.click(row.querySelector('button')!);
+      await user.click(within(row).getByRole('button', { name: CHAT_SETTINGS.change }));
       for (const opt of within(row).getAllByRole('radio')) {
         const oid = MODES.find((m) => opt.textContent?.startsWith(info(m).label))!;
-        expectTone(opt, oid, 'chat settings option');
-        expectBars(opt, oid, 'chat settings option');
+        expect(painted(opt), `chat settings option / ${oid}`).not.toMatch(/danger/);
+        expect(opt.querySelector('[data-mode-bars]')).toBeNull();
       }
       // The sliders icon on the chip itself follows the worst row, and nothing else on this screen is red for a quiet mode.
       if (modeTone(id) !== 'danger') expect(screen.getByTestId('chat-settings-chip').querySelector('svg')!.getAttribute('class')).not.toMatch(/danger|attn/);

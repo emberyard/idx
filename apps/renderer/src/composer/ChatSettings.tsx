@@ -1,15 +1,14 @@
 import { AGENT_ACTIVITY, AGENT_CHOICE_LABEL, CHAT_OPTIONS, CHAT_SETTINGS, CLI_FEATURES, GLOSSARY, ACCOUNTS, PERMISSION_MODES, TRUST, permissionModeInfo, permissionModeDescription, AGY_MODES } from '#config';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { Brain, Check, ChevronDown, Cpu, Gauge, Palette, ShieldCheck, SlidersHorizontal, UserRound, Zap, type LucideIcon } from 'lucide-react';
-import { type ReactNode, useCallback, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { AccountIcon } from '../accounts/parts';
-import { useAccountMeta, planOf } from '../accounts/meta';
+import { useAccountMeta, planOf, shortEmail } from '../accounts/meta';
 import { Popover } from '../chat/ChatStatus';
 import { modeIcon } from './modeIcons';
 import { chatCli, featureState } from '../chat/cliFeatures';
 import { latestContext } from '../chat/timeline';
 import { cn } from '../lib/cn';
-import { formatTokens } from '../lib/format';
 import { bypassConfirmed } from '../store/modes';
 import { useChatSessionId } from '../store/chatScope';
 import { useHostSettings } from '../settings/row';
@@ -80,24 +79,26 @@ export function useChatSettingsRows(): { rows: Row[]; started: boolean; account:
   const account = profiles.find((p) => p.id === profileId);
   const cliName = AGENT_CHOICE_LABEL[account ? kindInfo(account).agent : chatCli(agent, false) ?? 'claude'];
   const own = cli === 'antigravity' ? CHAT_SETTINGS.ownTerminal(CLI_FEATURES.names.antigravity) : undefined;
+  const detail = account ? details[account.id] : undefined;
+  const accountName = detail?.email ? shortEmail(detail.email) : detail?.organization ?? detail?.project;
   const dim = (id: string, label: string, reason: string, icon: LucideIcon, section: Row['section']): Row => ({ id, label, icon, section, value: CLI_FEATURES.unavailable, dimmed: reason });
   const R = CHAT_SETTINGS.rows;
   const rows: Row[] = [];
 
   rows.push({ id: 'cli', section: 'who', label: R.cli, icon: 'cli', value: cliName, note: started ? CHAT_SETTINGS.fixed : undefined, ...(started ? {} : { chip: 'profile' as const }) });
-  const plan = account ? planOf(details[account.id]) : undefined;
+  const plan = account ? planOf(detail) : undefined;
   rows.push({
-    id: 'account', section: 'who', label: R.account, icon: UserRound, value: account ? [account.label, plan].filter(Boolean).join(' · ') : 'No account',
+    id: 'account', section: 'who', label: R.account, icon: UserRound, value: account ? [accountName ?? account.label, plan].filter(Boolean).join(' · ') : CHAT_SETTINGS.noAccount,
     note: account ? [plan ? undefined : CHAT_SETTINGS.planUnknown, isMetered(account) ? ACCOUNTS.copy.meteredBadge : undefined].filter(Boolean).join(' · ') || undefined : undefined,
   });
 
-  if (own) rows.push({ id: 'terminal', section: 'how', label: R.model, icon: Cpu, value: CHAT_SETTINGS.ownTerminalOnce });
+  if (own) rows.push({ id: 'terminal', section: 'how', label: CHAT_SETTINGS.setIn(CLI_FEATURES.names.antigravity), icon: Cpu, value: CHAT_SETTINGS.ownTerminalSettings });
   else {
     const menu = buildModelMenu(models, provider);
     const auto = isAutoChoice(current, menu);
     // The CLI's own words about the model (Grok: "Fast variant. 2x the price."), quoted from its model list, never written here.
     const said = model?.description?.trim();
-    rows.push({ id: 'model', section: 'how', label: R.model, icon: Cpu, value: modelChipLabel(current, menu, models), note: said ? said : auto ? menu.auto.description : undefined, chip: 'model' });
+    rows.push({ id: 'model', section: 'how', label: R.model, icon: Cpu, value: modelChipLabel(current, menu, models), note: said ? said : auto ? CHAT_SETTINGS.modelAuto(cliName) : undefined, chip: 'model' });
   }
 
   if (own) { /* folded into the one terminal line above */ }
@@ -165,12 +166,12 @@ export function useChatSettingsRows(): { rows: Row[]; started: boolean; account:
   }
 
   const ctxSupport = featureState(cli, 'context');
-  if (!ctxSupport.supported) rows.push(dim('context', R.context, own ? 'Antigravity does not say how full this chat is.' : ctxSupport.reason, Gauge, 'limits'));
+  if (!ctxSupport.supported) rows.push(dim('context', R.context, own ? CHAT_SETTINGS.contextUnknown(CLI_FEATURES.names.antigravity) : ctxSupport.reason, Gauge, 'limits'));
   else if (!ctx || ctx.maxTokens === 0) rows.push(dim('context', R.context, CLI_FEATURES.contextWaiting, Gauge, 'limits'));
   else {
     const pct = Math.round(ctx.percentage);
     rows.push({
-      id: 'context', section: 'limits', label: R.context, icon: Gauge, value: CHAT_SETTINGS.contextValue(pct, formatTokens(ctx.usedTokens), formatTokens(ctx.maxTokens)), meter: Math.min(100, Math.max(0, ctx.percentage)),
+      id: 'context', section: 'limits', label: R.context, icon: Gauge, value: CHAT_SETTINGS.contextValue(pct), meter: Math.min(100, Math.max(0, ctx.percentage)),
       // ticket 1171 one meter rule: ink below the warn line, amber with "Near limit" from it, red with "Limit reached" when full.
       tone: pct >= 100 ? 'danger' : pct >= AGENT_ACTIVITY.contextWarnPercent ? 'attn' : undefined,
       ...(pct >= 100 ? { note: CHAT_SETTINGS.meterWords.full } : pct >= AGENT_ACTIVITY.contextWarnPercent ? { note: CHAT_SETTINGS.meterWords.near } : {}),
@@ -198,6 +199,9 @@ function RowIcon({ row, account }: { row: Row; account: Pick<Profile, 'kind' | '
 }
 
 function SettingRow({ row, account, open, onToggle, onClose }: { row: Row; account: Pick<Profile, 'kind' | 'provider'> | undefined; open: boolean; onToggle: () => void; onClose: () => void }) {
+  const [showAll, setShowAll] = useState(false);
+  useEffect(() => { if (!open) setShowAll(false); }, [open]);
+  const choices = row.options && row.id === 'mode' && !showAll ? row.options.filter((o) => o.checked) : row.options;
   const body: ReactNode = (
     <>
       <RowIcon row={row} account={account} />
@@ -225,9 +229,9 @@ function SettingRow({ row, account, open, onToggle, onClose }: { row: Row; accou
       ) : (
         <div role="group" aria-label={`${row.label}: ${row.value}${row.dimmed ? `. ${row.dimmed}` : ''}`} className={look}>{body}</div>
       )}
-      {open && row.options ? (
+      {open && choices ? (
         <ul role="radiogroup" aria-label={row.label} className="mb-1 ml-11 flex flex-col">
-          {row.options.map((o) => (
+          {choices.map((o) => (
             <li key={o.id}>
               <button type="button" role="radio" aria-checked={o.checked} onClick={() => { o.onSelect(); }}
                 className="flex w-full items-start gap-2 rounded-md px-2 py-1 text-left transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -236,6 +240,9 @@ function SettingRow({ row, account, open, onToggle, onClose }: { row: Row; accou
               </button>
             </li>
           ))}
+          {row.id === 'mode' && !showAll && (row.options?.length ?? 0) > 1 ? (
+            <li><Button variant="quiet" size="sm" className="w-full justify-start" onClick={() => setShowAll(true)}>{CHAT_SETTINGS.change}</Button></li>
+          ) : null}
         </ul>
       ) : null}
     </li>
@@ -262,14 +269,14 @@ export function ChatSettingsChip({ compact = true, toolbar = true }: { compact?:
         <SlidersHorizontal className={view.rows.some((r) => r.tone === 'danger') ? 'text-danger-text' : view.rows.some((r) => r.tone === 'attn') ? 'text-attn-text' : undefined} />{compact ? null : <span data-picker-label className="truncate">{CHAT_SETTINGS.chip}</span>}
       </Button>
       <Popover anchor={anchor} open={open} onClose={close} label={CHAT_SETTINGS.title}>
-        <div data-testid="chat-settings-popover" className="flex max-h-[min(32rem,calc(100dvh-5rem))] flex-col gap-1 overflow-y-auto p-1">
+        <div data-testid="chat-settings-popover" className="flex flex-col gap-1 p-1">
           <p className="px-2 pt-1 text-xs font-medium text-muted-foreground">{CHAT_SETTINGS.title}</p>
           {(['who', 'how', 'limits'] as const).map((id) => {
             const items = view.rows.filter((r) => r.section === id);
             if (items.length === 0) return null;
             return (
               <section key={id} aria-label={CHAT_SETTINGS.sections[id]} className="flex flex-col">
-                <h3 className="px-2 pt-2 text-xs font-medium text-muted-foreground">{CHAT_SETTINGS.sections[id]}</h3>
+                <h3 className="px-2 pt-2 group-label text-muted-foreground">{CHAT_SETTINGS.sections[id]}</h3>
                 <ul className="flex flex-col">
                   {items.map((r) => <SettingRow key={r.id} row={r} account={view.account} open={row === r.id} onToggle={() => setRow(row === r.id ? null : r.id)} onClose={close} />)}
                 </ul>

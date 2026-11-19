@@ -3,7 +3,7 @@ import { RpcErrorCode } from '@idx/protocol/rpc';
 import { REVIEW } from '@idx/protocol/config-review';
 import { ChevronDown, ChevronRight, FileDiff } from 'lucide-react';
 import { type CSSProperties, type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ChangesScope, Message, ReviewComment } from '../host/rpc';
+import type { ChangesScope, ReviewComment } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useEditor } from '../lib/editor';
 import { joinPath } from '../lib/fileUrl';
@@ -33,19 +33,6 @@ import { useChanges, useParsed, useReview } from './useChanges';
 
 const C = REVIEW.copy;
 const EMPTY = new Set<string>();
-
-/** The steps already taken in this chat, newest last, for a running turn that has no file diff yet. */
-function liveSteps(messages: readonly Message[]): string[] {
-  const lines: string[] = [];
-  for (const m of messages) for (const p of m.parts) {
-    if (p.type !== 'tool_use') continue;
-    const input = p.input;
-    const command = input && typeof input === 'object' && 'command' in input ? String((input as { command: unknown }).command) : '';
-    const line = command ? `${p.name} ${command}` : p.name;
-    lines.push(line.length > 80 ? `${line.slice(0, 79)}…` : line);
-  }
-  return lines.slice(-8);
-}
 
 // The scope last used in each chat, kept for the session (spec 3: "otherwise the last scope used in this chat").
 const lastScope = new Map<string, ChangesScope>();
@@ -510,9 +497,6 @@ function Changes({ projectId }: { projectId: string }) {
       ) : state === 'empty' && working ? (
         <div data-testid="turn-live" className="flex min-h-0 flex-1 flex-col gap-2 px-3 py-4">
           <p className="text-sm text-foreground">{C.turnLive}</p>
-          <ul className="flex flex-col gap-1">
-            {liveSteps(messages).map((line) => <li key={line} className="truncate text-sm text-muted-foreground">{line}</li>)}
-          </ul>
         </div>
       ) : state === 'empty' ? emptyFor() : (
         <div className={cn('flex min-h-0 flex-1', column ? 'flex-row' : 'flex-col')}>

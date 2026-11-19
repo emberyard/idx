@@ -29,7 +29,7 @@ export interface ScopeBarProps {
 export function ScopeBar(p: ScopeBarProps) {
   return (
     <div data-testid="scope-bar" className="flex min-h-control shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-border px-2 py-0.5">
-      <div className="flex min-w-0 items-center gap-1" role="group" aria-label="Which changes">
+      <div className="flex min-w-0 items-center gap-1" role="group" aria-label={C.scopeGroup}>
         <Segmented<ChangesScope> label="Changes scope" size="xs" value={p.scope} onValueChange={p.onScope}
           options={(['turn', 'commit', 'chat'] as const).map((s) => ({ value: s, label: C.scope[s], disabled: p.disabled[s] !== undefined, ...(p.disabled[s] ? { hint: p.disabled[s] } : {}) }))} />
         {p.scope === 'turn' && p.turns.length > 1 ? (
@@ -37,7 +37,7 @@ export function ScopeBar(p: ScopeBarProps) {
             trigger={(t) => <Button {...t} size="sm" variant="ghost" data-testid="turn-picker">{p.turnLabel}<ChevronDown /></Button>} />
         ) : null}
       </div>
-      <div className="ml-auto flex items-center gap-1 border-l border-border pl-2" role="group" aria-label="How to read the diff">
+      <div className="ml-auto flex items-center gap-1 border-l border-border pl-2" role="group" aria-label={C.readGroup}>
       <Segmented<'unified' | 'split'> label="Diff layout" size="xs" value={p.mode} onValueChange={p.onMode}
         options={[{ value: 'unified', label: C.unified }, { value: 'split', label: C.split, disabled: p.splitOff, ...(p.splitOff ? { hint: C.tooNarrow } : {}) }]} />
       <DropdownMenu label="More" entries={[

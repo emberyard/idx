@@ -2680,11 +2680,11 @@ export const LAYOUT = {
    */
   topBarCompactMaxWidth: 720,
   /**
-   * IDX-18: a right-panel header narrower than this stops showing every tab's label; IDX-218: first only the selected tab
-   * keeps its label, and under `panelActiveLabelMinWidth` all tabs are icon-only (name on hover and to screen readers).
-   * IDX-794: every tab keeps its short label from 360px. Narrower than that, only the selected tab keeps its label, then icons only.
+   * A right-panel header narrower than this stops showing every tab's label. From here up (a docked panel on a 1440-wide
+   * window is about 500px) every tab keeps its name. Between this and `panelActiveLabelMinWidth` only the selected tab
+   * keeps its label. Narrower than that, every tab is an icon (name on hover and to screen readers).
    */
-  panelTabLabelsMinWidth: 600,
+  panelTabLabelsMinWidth: 480,
   panelActiveLabelMinWidth: 400,
   /**
    * IDX-218: the chat header drops the "Continue on phone" label as it narrows, so the title and the chat menu never get
@@ -8491,10 +8491,17 @@ export const CHAT_SETTINGS = {
   footDraft: 'The assistant is fixed once you send the first message. Everything else can change later.',
   footStarted: 'The assistant stays for this chat. Start a new chat to use another. How hard it thinks, reply speed and how it writes apply from the next reply.',
   ownTerminal: (cli: string): string => `${cli} runs in its own terminal; set this there.`,
-  /** IDX-1222: one line instead of repeating the same unavailable reason on every row. */
-  ownTerminalOnce: 'Model, effort, speed and style are set in Antigravity\'s terminal.',
-  contextValue: (pct: number, used: string, max: string): string => `${pct}% full (${used} of ${max} tokens)`,
-  modelAuto: 'The CLI picks',
+  /** The row name when a CLI keeps model, effort, speed and style in its own terminal. */
+  setIn: (name: string): string => `Set in ${name}`,
+  /** What that terminal owns, without repeating the CLI's name. */
+  ownTerminalSettings: 'Model, effort, speed and style',
+  /** Shown once, instead of the same unavailable reason on every row. */
+  contextUnknown: (name: string): string => `${name} does not say how full this chat is.`,
+  noAccount: 'No account',
+  /** Opens the rest of a mode list that starts as the current choice only. */
+  change: 'Change…',
+  contextValue: (pct: number): string => `${pct}% full`,
+  modelAuto: (who: string): string => `Chosen by ${who}`,
 } as const;
 
 /**

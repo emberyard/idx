@@ -1,0 +1,5 @@
+{
+  "fixed": [
+    "While a chat is working, the changes side stays closed until files change. Chat options grows with the window and shows when there is more to scroll."
+  ]
+}

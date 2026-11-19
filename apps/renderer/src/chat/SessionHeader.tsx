@@ -288,7 +288,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
     const support = cli ? featureState(cli, 'context') : null;
     const reason = support && !support.supported ? support.reason : !ctx || ctx.maxTokens === 0 ? CLI_FEATURES.contextWaiting : null;
     return { kind: 'item', id: 'context', label: CLI_FEATURES.contextMenu, icon: Gauge, disabled: reason !== null,
-      description: reason ?? CHAT_SETTINGS.contextValue(Math.round(ctx!.percentage), formatTokens(ctx!.usedTokens), formatTokens(ctx!.maxTokens)), onSelect: () => setContextOpen(true) };
+      description: reason ?? CHAT_SETTINGS.contextValue(Math.round(ctx!.percentage)), onSelect: () => setContextOpen(true) };
   };
   const buildEntries = (): MenuEntry[] => {
     const facts = chatFacts(store.getState(), sessionId, { inFront: true, resume });

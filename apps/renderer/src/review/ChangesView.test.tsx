@@ -5,7 +5,9 @@ import { act, configure, fireEvent, screen, waitFor, within } from '@testing-lib
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { FileDiff } from '../host/rpc';
 import { installResizeObserver } from '../test/resizeObserver';
-import { makeMessage } from '../test/fixtures';
+import { makeMessage, makeProject, makeSession } from '../test/fixtures';
+import { getPreloadMock } from '../test/preloadMock';
+import { RightPanel } from '../panel/RightPanel';
 import { bigPatch, conflict, file, reviewHost, reviewState, result, smallPatch, twoHunks } from '../test/reviewHost';
 import { renderWithIdx } from '../test/render';
 import { useToasts } from '../ui/Toast';
@@ -774,13 +776,16 @@ describe('a running turn', () => {
     expect(screen.getByTestId('turn-running')).toHaveTextContent(C.turnRunning);
     expect(REVIEW.refreshMs).toBe(5000);
   });
-  it('IDX-1222: a running turn with no file changes shows the steps, not an empty page under the banner', () => {
+  it('a running turn with no file changes is one line and does not repeat the steps from the chat', () => {
     view(reviewHost({ files: [] }), {
       ...reviewState({ working: true }),
       messages: { s1: [makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [{ type: 'text', text: 'go' }] }), makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'pnpm test' } }] })] },
     });
-    expect(screen.getByTestId('turn-live')).toHaveTextContent(C.turnLive);
-    expect(screen.getByTestId('turn-live')).toHaveTextContent('Bash pnpm test');
+    const live = screen.getByTestId('turn-live');
+    expect(live).toHaveTextContent(C.turnLive);
+    expect(live).not.toHaveTextContent('Bash');
+    expect(live).not.toHaveTextContent('pnpm test');
+    expect(live.querySelectorAll('li')).toHaveLength(0);
     expect(screen.queryByText(C.emptyChat)).toBeNull();
     expect(screen.queryByTestId('turn-running')).toBeNull();
   });
@@ -790,6 +795,17 @@ describe('a running turn', () => {
     expect(screen.queryByRole('button', { name: 'Panel menu' })).toBeNull();
     await user.click(within(screen.getByTestId('scope-bar')).getByRole('button', { name: 'More' }));
     expect(await screen.findByRole('menuitem', { name: /Maximize panel/ })).toBeInTheDocument();
+  });
+  it('Pop out in the changes menu opens the diff in its own window', async () => {
+    const views = { files: <p>files</p>, browser: <p>browser</p>, diff: <ChangesView projectId="p1" />, terminal: <p>terminal</p>, details: <p>details</p> };
+    const { user } = renderWithIdx(<RightPanel views={views} />, {
+      client: reviewHost(),
+      state: { ...reviewState(), rightPanel: { open: true, tab: 'diff' as const }, projects: { p1: makeProject({ id: 'p1', path: '/work/idx' }) }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) } },
+    });
+    await ready();
+    await user.click(within(screen.getByTestId('scope-bar')).getByRole('button', { name: 'More' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Pop out to new window' }));
+    expect(getPreloadMock().views.popOut).toHaveBeenCalledWith(expect.objectContaining({ kind: 'diff', projectId: 'p1' }));
   });
 });
 

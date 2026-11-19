@@ -111,7 +111,8 @@ describe('ticket 504: Chat settings', () => {
     const { user } = renderWithIdx(<Composer />, { client: host('personal'), state: state('personal', 'started', MODELS.defaultAlias, { messages }) });
     await open(user);
     expect(row('context')).not.toHaveAttribute('data-dimmed');
-    expect(row('context')).toHaveTextContent('41% full');
+    expect(row('context')).toHaveTextContent(CHAT_SETTINGS.contextValue(41));
+    expect(row('context')).not.toHaveTextContent('tokens');
   });
 
   it('icons and tones: every row has its glyph; Bypass is ink (IDX-1222), a quiet chat is not', async () => {
@@ -123,7 +124,10 @@ describe('ticket 504: Chat settings', () => {
     expect(row('fast')).not.toHaveAttribute('data-tone');
     expect(row('model')).not.toHaveAttribute('data-tone');
     expect(screen.getByTestId('chat-settings-chip').querySelector('svg')).not.toHaveClass('text-danger-text');
-    expect(screen.getByTestId('chat-settings-popover').className).toMatch(/overflow-y-auto/);
+    const pop = screen.getByRole('dialog', { name: CHAT_SETTINGS.title });
+    expect(pop.className).toMatch(/overflow-y-auto/);
+    expect(pop.className).toMatch(/edge-fade-y/);
+    expect(pop.className).not.toMatch(/32rem/);
     expect(screen.getByRole('region', { name: 'How it works' })).toBeInTheDocument();
   });
 
@@ -132,13 +136,15 @@ describe('ticket 504: Chat settings', () => {
     const { user } = renderWithIdx(<SessionHeader />, { client: host('gem'), state: { ...state('gem', 'started', MODELS.autoAlias), profiles: [agy], sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', profileId: 'agy', providerSessionId: 'x' }) } } });
     await open(user);
     expect(row('cli')).toHaveTextContent('Antigravity');
-    expect(row('terminal')).toHaveTextContent(CHAT_SETTINGS.ownTerminalOnce);
+    expect(row('terminal')).toHaveTextContent(CHAT_SETTINGS.setIn(CLI_FEATURES.names.antigravity));
+    expect(row('terminal')).toHaveTextContent(CHAT_SETTINGS.ownTerminalSettings);
     for (const r of ['model', 'effort', 'fast', 'style']) expect(screen.queryByTestId(`chat-setting-${r}`)).toBeNull();
     expect(screen.getByTestId('chat-settings-popover')).not.toHaveTextContent('agy');
     expect(screen.getByTestId('chat-settings-popover')).not.toHaveTextContent('CLI');
     // IDX-734: Mode is real for Antigravity (a launch flag); the row says a change waits for the next start or resume.
     expect(row('mode')).toHaveTextContent(AGY_MODES.appliesNext);
     await user.click(within(row('mode')).getByRole('button'));
+    await user.click(screen.getByRole('button', { name: CHAT_SETTINGS.change }));
     expect(screen.getByRole('radio', { name: /Asks before each step/ })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /Runs every step without asking/ })).not.toHaveClass('text-danger-text');
     expect(row('mode').querySelector('[data-mode-bars]')).toBeNull();

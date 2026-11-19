@@ -1,4 +1,5 @@
 import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react';
+import { useEdgeFadeY } from '../lib/useEdgeFade';
 import { cn } from '../lib/cn';
 import { tabbables } from './focus';
 import { useFloating } from './floating';
@@ -34,8 +35,9 @@ export interface PopoverProps {
 }
 export function Popover({ open, onOpenChange, anchorRef, label, side = 'bottom', align = 'start', focus = 'in', initialFocusRef, className, id, children, role = 'dialog', matchAnchorWidth = false }: PopoverProps) {
   const panel = useRef<HTMLDivElement>(null);
-  const fallbackId = useId();
   const { mounted, closing } = usePresence(open);
+  const { fade, onScroll } = useEdgeFadeY(panel, mounted);
+  const fallbackId = useId();
   const pos = useFloating(anchorRef, panel, mounted, { side, align, avoid: true });
   useOverlayRegistration(open, panel);
   const [anchorWidth, setAnchorWidth] = useState<number | undefined>(undefined);
@@ -69,9 +71,10 @@ export function Popover({ open, onOpenChange, anchorRef, label, side = 'bottom',
     <Portal>
       <div
         ref={panel} id={id ?? fallbackId} role={role} aria-label={role === 'dialog' ? label : undefined} tabIndex={-1}
-        data-kit="popover" data-variant="anchored" data-closing={closing || undefined} aria-hidden={closing || undefined}
+        data-kit="popover" data-variant="anchored" data-fade={fade === 'none' ? undefined : fade} data-closing={closing || undefined} aria-hidden={closing || undefined}
+        onScroll={onScroll}
         style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, maxHeight: pos?.maxHeight, maxWidth: pos ? `${pos.maxWidth}px` : undefined, minWidth: anchorWidth, visibility: pos ? 'visible' : 'hidden' }}
-        className={cn('app-no-drag fixed z-50 min-w-menu-min animate-popup-in overscroll-contain overflow-y-auto rounded-lg border border-border bg-popover text-foreground shadow-menu outline-none data-[closing]:pointer-events-none data-[closing]:animate-popup-out', className)}
+        className={cn('app-no-drag edge-fade-y fixed z-50 min-w-menu-min animate-popup-in overscroll-contain overflow-y-auto rounded-lg border border-border bg-popover text-foreground shadow-menu outline-none data-[closing]:pointer-events-none data-[closing]:animate-popup-out', className)}
       >
         {children}
       </div>

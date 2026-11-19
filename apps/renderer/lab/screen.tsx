@@ -123,6 +123,9 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     bypassNoticeDismissed: scene !== 'bypass',
     ...(scene === 'age' ? { tuning: { tooltipDelayMs: 0 } } : {}),
   });
+  if (agy) {
+    useAccountMeta.setState({ loaded: true, details: { personal: { email: 'ada@example.com', plan: 'Pro' } }, usage: {} });
+  }
   if (scene === 'usage') {
     useAccountMeta.setState({
       loaded: true,
@@ -172,7 +175,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     sidebarOpen: true,
     view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' ? 'projects' : scene === 'quiet' ? 'home' : 'chat',
     settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : 'general',
-    rightPanel: scene === 'turn-empty' ? { open: true, tab: 'diff' as const } : { open: false, tab: 'files' as const },
+    rightPanel: { open: false, tab: 'files' as const },
     draft: scene === 'bypass'
       ? { model: null, mode: 'bypass', profileId: 'personal' }
       : { model: 'claude-opus', mode: 'ask', profileId: 'personal' },
@@ -193,7 +196,7 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
         view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' ? 'projects' : scene === 'quiet' ? 'home' : 'chat',
         settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : 'general',
         activeProjectId: 'p1',
-        rightPanel: scene === 'turn-empty' ? { open: true, tab: 'diff' as const } : boot.store.getState().rightPanel,
+        rightPanel: scene === 'turn-empty' ? { open: false, tab: 'files' as const } : boot.store.getState().rightPanel,
         ...(scene === 'bypass' ? { draft: { ...boot.store.getState().draft, model: null, mode: 'bypass' as const, profileId: 'personal' } } : {}),
       });
     };
