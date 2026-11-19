@@ -17,7 +17,7 @@ export const LABEL_PAD_NESTED = 'pl-[calc(var(--spacing-tree-indent)+--spacing(2
 /** A section header row (Fold button): chevron in the icon column, label in the label column. */
 export const SECTION_HEAD = 'h-control-sm min-h-0 gap-2 overflow-hidden pl-2 text-sidebar-muted-foreground hover:text-sidebar-foreground';
 /**
- * ticket 1164 (K2), IDX-1192: indent the row's main control only (pass this as `controlProps.className`).
+ * ticket 1164 (K2), ticket 1192: indent the row's main control only (pass this as `controlProps.className`).
  * Margin, not padding: the selected fill starts after the tree guide. `max-w` keeps the margin inside the row.
  */
 export const ROW_NESTED = 'ms-(--spacing-tree-indent) max-w-[calc(100%-var(--spacing-tree-indent))]';
