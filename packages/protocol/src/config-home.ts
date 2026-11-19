@@ -72,8 +72,8 @@ export const HOME_PAGE = {
       lastAnswered: (age: string) => `Last answered ${age} ago`,
       startChat: 'Start a chat',
       /** No project exists yet. */
-      noProjectTitle: 'Add a project to begin',
-      noProjectMeaning: 'A project is a folder on this Mac. Chats you start in it show up here when they need you.',
+      noProjectTitle: 'Start a chat',
+      noProjectMeaning: 'You do not need a project. The chat gets its own folder, and you can move it into a project later.',
       addProject: 'Add a project',
       /** ticket 1183: what the three columns will hold, under the one next step of a fresh Inbox (a word and a short line each). */
       explain: [

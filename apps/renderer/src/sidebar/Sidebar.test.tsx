@@ -73,7 +73,7 @@ describe('Sidebar (ticket 66): project-first', () => {
     const list = screen.getByRole('list', { name: 'Open projects' });
     expect(within(list).getAllByRole('listitem').map((li) => li.getAttribute('data-project-row'))).toEqual(['p1', 'p2']);
     for (const old of ['Idle', 'Settled', 'Working', 'Needs you', 'Chats in this quick chat']) expect(screen.queryByText(old, { exact: true })).toBeNull();
-    const quick = screen.getByRole('button', { name: /^No project/ });
+    const quick = screen.getByRole('button', { name: /^Chats/ });
     expect(quick).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('button', { name: /Quick one/ })).toBeNull();
   });
@@ -166,9 +166,9 @@ describe('Sidebar (ticket 66): Quick chats', () => {
 
   it('ticket 76/112: opens to the newest few (capped), then "All N chats" opens the quick chats page; open/closed persists', async () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state: { ...ready, ...many() } });
-    await user.click(screen.getByRole('button', { name: /^No project/ }));
+    await user.click(screen.getByRole('button', { name: /^Chats/ }));
     expect(store.getState().nav.quickOpen).toBe(true);
-    const rows = () => within(screen.getByRole('list', { name: 'No project' })).getAllByRole('listitem').map((li) => li.getAttribute('data-quick-chat'));
+    const rows = () => within(screen.getByRole('list', { name: 'Chats' })).getAllByRole('listitem').map((li) => li.getAttribute('data-quick-chat'));
     expect(rows()).toEqual(Array.from({ length: 12 }, (_, i) => `c${i}`).slice(0, CHAT_LIST.perProject));
     expect(screen.queryByRole('button', { name: /^See \d+ more$/ })).toBeNull(); // IDX-1183 (R2-23): one link for the rest, not two
     await user.click(screen.getByRole('button', { name: 'Show all 12' }));
@@ -180,7 +180,7 @@ describe('Sidebar (ticket 66): Quick chats', () => {
     const st = many();
     st.sessions.s5 = { ...st.sessions.s5!, status: 'needs_you' };
     renderWithIdx(<Sidebar />, { state: { ...ready, ...st, attention: [{ sessionId: 's5', projectId: 'c5', kind: 'question', since: now }] } });
-    expect(screen.getByRole('button', { name: /^No project/ })).not.toHaveTextContent('waiting');
+    expect(screen.getByRole('button', { name: /^Chats/ })).not.toHaveTextContent('waiting');
     expect(within(screen.getByRole('region', { name: 'Needs you' })).getAllByRole('button')[0]).toBeInTheDocument();
     expect(document.querySelector('[data-quick-chat="c5"]')).toBeNull();
   });

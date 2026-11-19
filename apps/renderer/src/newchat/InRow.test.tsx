@@ -13,26 +13,22 @@ const projects = {
 };
 
 describe('New chat "In:" row (ticket 456)', () => {
-  it('offers the open projects, most recently opened first, then No project (last); the project last in front is preselected (IDX-1183); a project not open here is not offered', () => {
+  it('offers the open projects, most recently opened first, then No project (last); No project stays selected (IDX-1231); a project not open here is not offered', () => {
     renderWithIdx(<InRow />, { state: { projects, windowProjectIds: ['p2', 'p1'], activeProjectId: null } });
     const group = screen.getByRole('radiogroup', { name: 'Where the chat goes' });
     const options = Array.from(group.querySelectorAll('[data-in-option]')).map((b) => b.getAttribute('data-in-option'));
     expect(options).toEqual(['p1', 'p2', 'none']);
-    expect(screen.getByRole('radio', { name: 'No project' })).not.toBeChecked();
-    expect(screen.getByRole('radio', { name: /idx/ })).toBeChecked(); // lastOpenedAt: p1 is newer than p2
+    expect(screen.getByRole('radio', { name: 'No project' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: /idx/ })).not.toBeChecked();
   });
 
-  it('IDX-1183: with no project open the default is No project; choosing No project is kept even when projects are open', async () => {
+  it('IDX-1231: with projects open the default is still No project until one is picked', async () => {
     const empty = renderWithIdx(<InRow />, { state: { projects, windowProjectIds: [], activeProjectId: null } });
     expect(screen.getByRole('radio', { name: 'No project' })).toBeChecked();
     empty.unmount();
-    const { user, store } = renderWithIdx(<InRow />, { state: { projects, windowProjectIds: ['p1', 'p2'], activeProjectId: null } });
+    const { store } = renderWithIdx(<InRow />, { state: { projects, windowProjectIds: ['p1', 'p2'], activeProjectId: null, homeIn: 'p1' } });
     expect(screen.getByRole('radio', { name: /idx/ })).toBeChecked();
-    await user.click(screen.getByRole('radio', { name: 'No project' }));
-    expect(screen.getByRole('radio', { name: 'No project' })).toBeChecked();
-    expect(screen.getByRole('radio', { name: /idx/ })).not.toBeChecked();
-    expect(store.getState().homeIn).toBeNull();
-    expect(store.getState().activeProjectId).toBeNull(); // only the preselected value changed
+    expect(store.getState().homeIn).toBe('p1');
   });
 
   it('choosing a project opens that project\'s blank chat and carries what was typed; nothing is created', async () => {
@@ -48,18 +44,17 @@ describe('New chat "In:" row (ticket 456)', () => {
   });
 });
 
-describe('IDX-1183: a first message from the New chat page goes to the preselected project', () => {
-  it('starts the chat in the project last in front, not a quick chat', async () => {
+describe('IDX-1231: a first message from the New chat page stays out of a project unless one was picked', () => {
+  it('starts a quick chat, not a chat in the project last in front', async () => {
     const { Composer } = await import('../composer/Composer');
     const { makeProfile, makeSession } = await import('../test/fixtures');
     const claude = makeProfile();
     const { user, client } = renderWithIdx(<Composer />, {
       state: { projects, windowProjectIds: ['p2', 'p1'], activeProjectId: null, profiles: [claude], draft: { model: null, mode: 'ask' as const, profileId: claude.id }, sessions: {}, messages: {} },
     });
-    (client.handlers as Record<string, (p: unknown) => unknown>)['session.create'] = () => makeSession({ id: 's9', projectId: 'p1' });
+    (client.handlers as Record<string, (p: unknown) => unknown>)['session.quickStart'] = () => ({ project: makeProject({ id: 'q1', kind: 'sandbox', quick: true }), session: makeSession({ id: 's9', projectId: 'q1' }) });
     await user.type(screen.getByRole('textbox', { name: 'Message' }), 'hello there{Enter}');
-    await waitFor(() => expect(client.calls.some((c) => c.method === 'session.create')).toBe(true));
-    expect(client.calls.find((c) => c.method === 'session.create')?.params).toMatchObject({ projectId: 'p1' });
-    expect(client.calls.some((c) => c.method === 'session.quickStart')).toBe(false);
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'session.quickStart')).toBe(true));
+    expect(client.calls.some((c) => c.method === 'session.create')).toBe(false);
   });
 });

@@ -20,7 +20,7 @@ export function InRow() {
   const projects = useIdx((s) => s.projects);
   const here = useIdx((s) => s.windowProjectIds);
   const store = useIdxStore();
-  // ticket 1183: the preselected place is the project last in front; "No project" only when there is none or the person picks it.
+  // IDX-1231: No project is selected until the person picks a project.
   const target = useIdx((s) => homeTargetProject(s));
   // ticket 539: with Labs ▸ Frecency on, the projects you open most (and lately) come first; Off keeps most recently opened.
   const fre = useFrecencyScores();

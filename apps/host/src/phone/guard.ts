@@ -125,6 +125,29 @@ export async function guardCall(method: string, raw: unknown, ctx: GuardContext)
       const { refresh: _no, ...rest } = p;
       return { ok: true, params: rest };
     }
+    case 'session.quickStart': {
+      // IDX-1231: a chat with no project. Same limits as session.create, with no project id yet, so Bypass stays on the Mac.
+      const kind = typeof p.kind === 'string' ? p.kind : 'claude';
+      if (!KINDS.has(kind)) return refuse(GUARD_COPY.kind);
+      if (p.permissionMode === 'bypass') return refuse(GUARD_COPY.bypassOnMac);
+      if (p.permissionMode !== undefined && (typeof p.permissionMode !== 'string' || !MODES.has(p.permissionMode))) return refuse(GUARD_COPY.mode);
+      if (p.meteredConsent !== undefined) return refuse(GUARD_COPY.metered);
+      if (ctx.account && typeof p.profileId === 'string') {
+        const acct = ctx.account(p.profileId);
+        if (!acct || acct.provider !== kind || String(acct.kind ?? '').startsWith('antigravity')) return refuse(GUARD_COPY.account);
+        if (acct.metered) return refuse(GUARD_COPY.metered);
+      }
+      return {
+        ok: true,
+        params: {
+          kind,
+          permissionMode: p.permissionMode ?? PHONE_REMOTE.defaultMode,
+          ...(typeof p.profileId === 'string' ? { profileId: p.profileId } : {}),
+          ...(typeof p.model === 'string' && p.model ? { model: p.model } : {}),
+          ...(typeof p.firstPrompt === 'string' ? { firstPrompt: p.firstPrompt } : {}),
+        },
+      };
+    }
     case 'project.createSandbox':
       return { ok: true, params: { ...(typeof p.name === 'string' ? { name: p.name } : {}), asProject: true, gitInit: true } };
     default:

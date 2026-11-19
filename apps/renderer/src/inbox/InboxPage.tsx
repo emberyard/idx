@@ -283,7 +283,7 @@ function CalmEmpty() {
       <EmptyState variant="page" size="large" icon={CircleCheck} title={kind === 'first' ? C.calm.noProjectTitle : C.calm.title} description={kind === 'first' ? C.calm.noProjectMeaning : C.calm.meaning}
         action={<>
           {kind === 'first'
-            ? <Button data-testid="home-open-folder" onClick={() => void actions.addFolder()}>{C.calm.addProject}<Kbd keys={keysFor('project.open')} tone="on-primary" /></Button>
+            ? <Button data-testid="home-start-chat" onClick={() => void actions.newChat()}>{C.calm.startChat}<Kbd keys={keysFor('chat.new')} tone="on-primary" /></Button>
             : kind === 'closed'
               ? <Button data-testid="home-projects" onClick={() => actions.openProjects()}>{C.openProjects}</Button>
               : <Button data-testid="home-start-chat" onClick={() => void actions.newChatInProject(front!)}>{C.calm.startChat}<Kbd keys={keysFor('chat.new')} tone="on-primary" /></Button>}

@@ -70,6 +70,22 @@ describe('the switch', () => {
 });
 
 describe('New chat sheet', () => {
+  it('IDX-1231: with no projects, Start uses a chat that is not in a project', async () => {
+    useV2.setState({ on: true, checked: true });
+    seed({ projects: [], profiles: [profile('a')], loadedAt: 1, fromCache: false });
+    const { spy } = withConn((m) => {
+      if (m === 'session.quickStart') return { project: { id: 'q', name: 'chat', quick: true }, session: session('new') };
+      return {};
+    }, <NewChat projectId="" />);
+    const user = userEvent.setup();
+    await user.type(screen.getByTestId('first-message'), 'hello from the phone');
+    expect((screen.getByTestId('start-chat') as HTMLButtonElement).disabled).toBe(false);
+    await user.click(screen.getByTestId('start-chat'));
+    await waitFor(() => expect(spy.mock.calls.some(([m]) => m === 'session.quickStart')).toBe(true));
+    expect(spy.mock.calls.find(([m]) => m === 'session.quickStart')![1]).toMatchObject({ kind: 'claude', firstPrompt: 'hello from the phone' });
+    expect(spy.mock.calls.some(([m]) => m === 'session.create')).toBe(false);
+  });
+
   it('one sheet: start sends the chosen project, CLI, model and mode; a template fills the box and sends nothing; no Run on agents placeholder', async () => {
     useV2.setState({ on: true });
     seed({ profiles: [profile('a'), profile('g', { provider: 'gemini', kind: 'gemini-google' })] });

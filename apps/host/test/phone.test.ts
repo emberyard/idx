@@ -152,6 +152,8 @@ describe('phone guard', () => {
     expect(await guardCall('project.create', { path: '/etc' }, folders)).toMatchObject({ ok: false, message: GUARD_COPY.folder });
     expect(await guardCall('project.create', { path: '/Users/me/code/app' }, folders)).toMatchObject({ ok: true });
     expect(await guardCall('project.createSandbox', { name: 'x', asProject: false, gitInit: false }, noFolders)).toEqual({ ok: true, params: { name: 'x', asProject: true, gitInit: true } });
+    expect(await guardCall('session.quickStart', { kind: 'claude', permissionMode: 'ask', firstPrompt: 'hi', profileId: 'personal' }, noFolders)).toMatchObject({ ok: true, params: { kind: 'claude', permissionMode: 'ask', firstPrompt: 'hi' } });
+    expect(await guardCall('session.quickStart', { kind: 'claude', permissionMode: 'bypass' }, noFolders)).toMatchObject({ ok: false });
   });
 });
 

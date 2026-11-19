@@ -736,9 +736,10 @@ export class SessionService {
    * plus a Claude session in it. Params are validated before anything is created; if the session cannot
    * be recorded, the sandbox is discarded so a failed call leaves nothing behind.
    */
-  async quickStart(input: Omit<CreateSessionInput, 'projectId' | 'kind' | 'title'> & { firstPrompt?: string | undefined } = {}): Promise<{ project: Project; session: Session }> {
-    const { firstPrompt, ...sessionInput } = input;
-    const kind = this.kindFor('claude', sessionInput.profileId); // IDX-38: a Gemini profile starts a Gemini chat
+  async quickStart(input: Omit<CreateSessionInput, 'projectId' | 'kind' | 'title'> & { firstPrompt?: string | undefined; kind?: Session['kind'] | undefined } = {}): Promise<{ project: Project; session: Session }> {
+    const { firstPrompt, kind: asked, ...sessionInput } = input;
+    // IDX-1231: a phone names the assistant. The desktop still defaults to Claude, and a profile of another CLI still wins (kindFor).
+    const kind = this.kindFor(asked ?? 'claude', sessionInput.profileId);
     this.factoryFor(kind);
     // IDX-68: a new quick chat's folder has no confirms yet; a metered account needs this request's confirm.
     if (sessionInput.profileId && this.deps.profiles.isMetered(sessionInput.profileId) && sessionInput.meteredConsent !== true) throw conflict(ACCOUNTS.copy.meteredRequired);

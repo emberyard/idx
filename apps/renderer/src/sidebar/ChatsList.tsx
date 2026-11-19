@@ -190,20 +190,20 @@ export function ChatsList() {
   useRowFlip(listRef, quickGroup.visible.join('\n'), 'quickChat');
   const titleCount = useMemo(() => { const m = new Map<string, number>(); for (const r of rows) { const t = chatTitle(r); m.set(t, (m.get(t) ?? 0) + 1); } return m; }, [rows]);
   return (
-    <section aria-label={GLOSSARY.noProject} className="flex flex-col gap-0.5">
+    <section aria-label={GLOSSARY.chats} className="flex flex-col gap-0.5">
       <Fold memory={{ value: open, set: (v) => actions.setNav({ quickOpen: v }) }} defaultOpen={false} data-sidebar-section="quick-chats"
         headerClassName={SECTION_HEAD} panelClassName="flex flex-col gap-px"
         label={<>
-          <SectionLabel label={GLOSSARY.noProject} count={rows.length} />
+          <SectionLabel label={GLOSSARY.chats} count={rows.length} />
           {/* ticket 879: no "N waiting" badge: a waiting chat keeps its row (and its dot) while the fold is closed, and the Needs you list counts it. */}
           {/* ticket 652: folded, an unread reply in one of these chats shows the new-reply dot. */}
           {open || waiting > 0 ? null : <RollupDot rollup={rollupFor(byProject, rows.map((r) => r.project.id))} />}
         </>}>
         {rows.length === 0 ? (
-          <p className={cn(LABEL_PAD, 'py-1 pr-2 text-xs text-sidebar-muted-foreground')}>A chat with no project. Start one with New chat and leave it on No project.</p>
+          <p className={cn(LABEL_PAD, 'py-1 pr-2 text-xs text-sidebar-muted-foreground')}>Chats that are not in a project. Start one with New chat.</p>
         ) : null}
         {shown.length > 0 ? (
-          <ul ref={listRef} aria-label={GLOSSARY.noProject} className="flex flex-col gap-px">
+          <ul ref={listRef} aria-label={GLOSSARY.chats} className="flex flex-col gap-px">
             {shown.map((row) => (
               <ChatRowView key={row.project.id} row={row} now={now} active={row.project.id === activeId} duplicate={(titleCount.get(chatTitle(row)) ?? 0) > 1} reorder={quickGroup}
                 onOpen={() => void actions.openChat(row.project.id)} />
@@ -212,14 +212,14 @@ export function ChatsList() {
         ) : null}
         {open ? (
           <ChatListTail projectId={null} listed={shown.length} total={rows.length - waiting} moreCount={moreCount} older={older} extra={extra} setExtra={setExtra} olderOpen={olderOpen} setOlderOpen={setOlderOpen} cap={cap} snoozed={snoozedRows} snoozedId={(r) => r.session?.id ?? r.project.id}
-            renderRow={(row) => <ul key={row.project.id} aria-label={GLOSSARY.noProject} className="flex flex-col gap-px">
+            renderRow={(row) => <ul key={row.project.id} aria-label={GLOSSARY.chats} className="flex flex-col gap-px">
               <ChatRowView row={row} now={now} active={row.project.id === activeId} duplicate={(titleCount.get(chatTitle(row)) ?? 0) > 1} onOpen={() => void actions.openChat(row.project.id)} />
             </ul>} />
         ) : rows.length - waiting > shown.length ? <ShowAllChats projectId={null} total={rows.length - waiting} onExpand={() => { actions.setNav({ quickOpen: true }); setExtra(rows.length); }} /> : null}
       </Fold>
       {/* A quick chat waiting on you stays listed while the fold is closed. */}
       {!open && shown.length > 0 ? (
-        <ul aria-label={GLOSSARY.noProject} className="flex flex-col gap-px">
+        <ul aria-label={GLOSSARY.chats} className="flex flex-col gap-px">
           {shown.map((row) => (
             <ChatRowView key={row.project.id} row={row} now={now} active={row.project.id === activeId} duplicate={(titleCount.get(chatTitle(row)) ?? 0) > 1} reorder={quickGroup}
               onOpen={() => void actions.openChat(row.project.id)} />

@@ -15,7 +15,6 @@ import { NeedsCard, byUrgency } from '../parts/NeedsCard';
 import { Icon } from '../parts/icons';
 import { PrChip } from '../parts/PrChip';
 import { usePr } from '../ship';
-import { useV2 } from '../v2';
 import { CliMark, Section, SnoozedList, ago, shortModel, statusWord, when } from '../parts/ui';
 import { Button, ButtonLink, EmptyAction, EmptyBlock, EmptyState, IconButton, Loader, RowFlag, RowLead, RowLink, RowMain, RowMeta, RowPr, RowSub, RowSummaryText, RowTitle, SearchField, Skeleton as SkeletonRows, Textarea } from '../kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
@@ -131,7 +130,6 @@ export function Home() {
   const fromCache = usePhone((s) => s.fromCache);
   const lastOnlineAt = usePhone((s) => s.lastOnlineAt);
 
-  const v2On = useV2((s) => s.on);
   const conn = useConn();
   const online = state === 'online';
   const turnKey = attention.map((a) => `${a.sessionId}:${a.kind}`).join(',');
@@ -183,7 +181,7 @@ export function Home() {
           {state !== 'unpaired' && inbox.running.length > 0 ? <p className="glance" data-testid="inbox-glance">{W.glance(0, inbox.running.length)}</p> : null}
         </div>
         {state === 'unpaired' ? null : <a className="icon-btn icon-btn-tint" href={hrefOf({ name: 'settings' })} aria-label={W.settingsButton} data-testid="open-settings"><Icon name="gear" /></a>}
-        {state !== 'unpaired' && v2On && !listsFailed && !(known && inbox.needsYou.length === 0 && inbox.running.length === 0 && Object.keys(sessions).length === 0) ? <a className="icon-btn icon-btn-tint" href={hrefOf({ name: 'new-chat', projectId: '' })} aria-label={W.newChat} data-testid="v2-new-chat"><Icon name="plus" /></a> : null}
+        {state !== 'unpaired' && !listsFailed ? <a className="icon-btn icon-btn-tint" href={hrefOf({ name: 'new-chat', projectId: '' })} aria-label={W.newChat} data-testid="v2-new-chat"><Icon name="plus" /></a> : null}
       </header>
       {state === 'online' ? null : <div style={state === 'unpaired' ? { marginTop: '34vh' } : undefined}><MacCard /></div>}
       {state === 'unpaired' || nothingYet || (!query && (desk ? Object.keys(sessions).length < 2 : inbox.needsYou.length > 0 || Object.keys(sessions).length < 2)) ? null : (
@@ -202,6 +200,7 @@ export function Home() {
           ) : inbox.running.length > 0 ? null : known || fromCache || state === 'offline' ? (
             <EmptyAction style={{ alignItems: 'center', textAlign: 'center', justifyContent: 'center', minHeight: '40vh', width: '100%' }}>
               <EmptyState lead data-testid="nothing-needs-you">{known ? A.nothingNeedsYou : W.nothingNeededAt(clock(fromCache ? loadedAt! : lastOnlineAt ?? loadedAt!))}</EmptyState>
+              {known ? <ButtonLink variant="primary" data-testid="empty-new-chat" href={hrefOf({ name: 'new-chat', projectId: '' })}>{A.start}</ButtonLink> : null}
             </EmptyAction>
           ) : null}
 

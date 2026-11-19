@@ -157,7 +157,7 @@ describe('ticket 76 sidebar windows', () => {
     expect(screen.queryByRole('list', { name: 'Open projects' })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Projects/ })).toBeNull();
     expect(screen.queryByText('project-001')).toBeNull(); // other projects are not listed
-    expect(screen.getByRole('button', { name: /^No project/ })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: /^Chats/ })).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByRole('button', { name: /New chat in this project/ })).toBeInTheDocument();
     expect(document.querySelector('[data-new-chat-in]')).toBeNull();
     await user.click(screen.getByRole('button', { name: /Show all 31/ }));
