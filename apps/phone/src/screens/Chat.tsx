@@ -107,6 +107,7 @@ export function ChatScreen({ id }: { id: string }) {
   const chat = usePhone((s) => s.chats[id]);
   const online = usePhone((s) => s.conn === 'online');
   const [text, setText] = useState('');
+  const [replyOpen, setReplyOpen] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [queued, setQueued] = useState<readonly string[]>(() => readOutbox()[id] ?? []);
@@ -364,7 +365,8 @@ export function ChatScreen({ id }: { id: string }) {
       {/* IDX-1180: a waiting request sits above the message box, in the thumb's reach, not in the middle of the thread. */}
       {pending.length > 0 ? <div className="dock-card" data-testid="approval-dock">{pending.map((p) => <PermissionCard key={p.id} p={p} sessionId={id} />)}</div> : null}
       {atEnd ? null : <BareButton className="jump" data-testid="jump-latest" onClick={() => { stick.current = true; setAtEnd(true); list.current?.scrollTo({ top: list.current.scrollHeight }); }}>{W.jumpLatest}</BareButton>}
-      <form className={`composer${pending.length > 0 ? ' is-waiting' : ''}`} onSubmit={(e) => { e.preventDefault(); if (pending.length > 0) return; void send(); }}>
+      {pending.length > 0 && !replyOpen ? <BareButton className="reply-instead" data-testid="reply-instead" onClick={() => setReplyOpen(true)}>{W.composer.replyInstead}</BareButton> : null}
+      <form className="composer" hidden={pending.length > 0 && !replyOpen} onSubmit={(e) => { e.preventDefault(); void send(); }}>
         {error ? <p className="error-text" role="alert">{error}</p> : null}
         {!online ? <p className="composer-note" role="status" data-testid="composer-offline">{queued.length > 0 ? W.composer.queued(queued.length) : W.composer.offline}</p> : queued.length > 0 ? <p className="composer-note" role="status" data-testid="composer-queued">{W.composer.queued(queued.length)}</p> : null}
         <div className="composer-row">
@@ -380,10 +382,10 @@ export function ChatScreen({ id }: { id: string }) {
           ) : null}
           {canDictate ? <IconButton round="quiet" className={`dictate-btn${hearing ? ' is-hot' : ''}`} data-testid="dictate" aria-pressed={hearing} aria-label={hearing ? W.composer.dictateStop : W.composer.dictate} onClick={dictate}><Icon name="mic" /></IconButton> : null}
           <Textarea bare aria-label={A.messagePlaceholder} placeholder={A.messagePlaceholder} rows={1} value={text} data-testid="composer"
-            disabled={pending.length > 0} onChange={(e) => setText(e.target.value)} enterKeyHint="send" />
+            onChange={(e) => setText(e.target.value)} enterKeyHint="send" />
           {working
             ? <IconButton round="primary" data-testid="stop" aria-label={PHONE_WORDS.buttons.stop} onClick={stop}><Icon name="stop" /></IconButton>
-            : <IconButton type="submit" round="primary" data-testid="send" aria-label={PHONE_WORDS.buttons.send} disabled={sending || pending.length > 0 || !text.trim()}><Icon name="up" /></IconButton>}
+            : <IconButton type="submit" round="primary" data-testid="send" aria-label={PHONE_WORDS.buttons.send} disabled={sending || !text.trim()}><Icon name="up" /></IconButton>}
         </div>
       </form>
       </div>

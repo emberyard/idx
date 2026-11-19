@@ -4,7 +4,7 @@ import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import type { ChatResult } from '@idx/protocol/schemas';
 import type { AttentionItem, Permission, Project, ProjectCard, Session } from '../host/rpc';
 import { isToolApproval } from '../chat/liveStatus';
-import { isSeriousRequest, permissionDanger } from '../chat/PermissionCard';
+import { riskTier as commandTier } from '../approval/riskWord';
 import { EDIT_TOOLS, parseQuestions, type Question, str } from '../chat/toolSteps';
 import { toolSummary } from '../chat/tools';
 import type { WaitingChat } from '../store/needsYou';
@@ -42,9 +42,8 @@ export type RiskTier = 'low' | 'medium' | 'high';
  * The phone's tiers (phone-core `riskOf`): held, serious, or a delete / spend with no verdict is High; a verdict of safe is Low; caution, and
  * no verdict at all, is Medium (the older host rule).
  */
-export function riskTier(p: Pick<Permission, 'risk' | 'held' | 'tool' | 'input'>): RiskTier {
-  if (p.held || isSeriousRequest(p, permissionDanger(p))) return 'high';
-  return p.risk?.level === 'safe' ? 'low' : 'medium';
+export function riskTier(p: Pick<Permission, 'risk' | 'held' | 'tool' | 'input' | 'judgeCwd' | 'judgeHome'>): RiskTier {
+  return commandTier(p);
 }
 export const riskWord = (tier: RiskTier): string => PHONE_V2.copy.risk[tier];
 

@@ -17,8 +17,8 @@ import type { Permission } from '../host/rpc';
 const mk = (id: string, level: 'safe' | 'caution' | 'serious' | null, command = 'pnpm test', extra: Partial<Permission> = {}): Permission =>
   makePermission({ id, sessionId: 's1', tool: 'Bash', input: { command }, ...(level ? { risk: { level, reason: `Because ${id}` } } : {}), ...extra });
 const LOW = mk('low', 'safe');
-const MEDIUM = mk('medium', 'caution', 'git push origin feat/resize');
-const HIGH = mk('high', 'serious', 'rm -rf ~/Documents/archive ~/Desktop/export');
+const MEDIUM = mk('medium', 'caution', 'pnpm install');
+const HIGH = mk('high', 'serious', 'rm -rf ./build');
 
 const answers = (calls: { method: string; params: unknown }[]) => calls.filter((c) => c.method === 'session.answerPermission').map((c) => c.params as { decision: string; permissionId: string });
 const mouse = (el: HTMLElement) => fireEvent.click(el, { detail: 1 });
@@ -45,7 +45,7 @@ describe('fixed slots: Deny, then Allow / Review / Hold rightmost, in every stat
     }
   });
   it('an unrated request is Medium: same slots, Medium risk word', () => {
-    show(mk('none', null, 'frobnicate --x'));
+    show(mk('none', null));
     expect(slots()).toEqual(['approval-deny', 'approval-allow']);
     expect(tid('approval-card')).toHaveAttribute('data-risk', 'medium');
     expect(tid('approval-risk')).toHaveTextContent('Medium risk');
@@ -81,8 +81,7 @@ describe('words', () => {
       const { unmount } = show(p);
       expect(tid('approval-risk')).toHaveTextContent(word);
       expect(tid('approval-risk').querySelector('svg')).not.toBeNull();
-      const reason = p === LOW ? 'Runs a script from package.json' : p === MEDIUM ? 'Sends commits to a remote' : 'Deletes 2 paths: ~/Documents/archive, ~/Desktop/export';
-      expect(screen.getByText(reason)).toHaveAttribute('data-risk-reason');
+      expect(screen.getByText(`Because ${p.id}`)).toHaveAttribute('data-risk-reason');
       expect(document.querySelector('[data-step-tag]')).toBeNull(); // IDX-1183: the risk chip is the one tag (no "deletes" / "reads" chip beside the command)
       unmount();
     }
@@ -213,7 +212,7 @@ describe('Medium risk: press, see the whole command, press again', () => {
     const { client } = show(MEDIUM);
     mouse(tid('approval-allow'));
     expect(tid('approval-confirm')).toHaveTextContent('Allow this?');
-    expect(document.querySelector('[data-command]')).toHaveTextContent('git push origin feat/resize');
+    expect(document.querySelector('[data-command]')).toHaveTextContent('pnpm install');
     expect(answers(client.calls)).toHaveLength(0);
     mouse(tid('approval-allow'));
     expect(answers(client.calls)).toEqual([expect.objectContaining({ decision: 'allow' })]);
@@ -414,7 +413,7 @@ describe('an answer that did not go through', () => {
 
 describe('the row form', () => {
   it('shows chat title, risk chip, consequence, the command on one line (cut in the middle, whole on hover) with Show all', () => {
-    const long = `curl https://example.com/${'very-long-argument'.repeat(12)}`;
+    const long = `pnpm run ${'very-long-argument '.repeat(20)}`;
     renderWithIdx(<ApprovalCard permission={mk('rowlong', 'caution', long)} variant="row" active={false} />, { state: { sessions: { s1: makeSession({ id: 's1', title: 'Refactor billing' }) } } });
     expect(tid('approval-card')).toHaveAttribute('data-layout', 'two-line');
     expect(tid('inbox-two-line').children).toHaveLength(2);
@@ -426,17 +425,17 @@ describe('the row form', () => {
     expect(tid('approval-command')).toHaveAttribute('data-clamped', 'true');
     expect(tid('approval-command')).toHaveAttribute('title', long);
     // The start and the end of the line are both there; the middle gives way when the row is too narrow.
-    expect(tid('approval-command')).toHaveTextContent(/^curl https:\/\/example.com\/very-long-argument.*very-long-argument\s*$/);
+    expect(tid('approval-command')).toHaveTextContent(/^pnpm run very-long-argument.*very-long-argument\s*$/);
     mouse(tid('approval-show-all'));
     expect(tid('approval-command')).toHaveAttribute('data-clamped', 'false');
-    expect(screen.getByText('curl fetches from the network')).toBeInTheDocument();
+    expect(screen.getByText('Because rowlong')).toBeInTheDocument();
   });
   it('High Review expands the row into the full form in place, with Hold in the right slot', () => {
     show(HIGH, 'row');
     mouse(tid('approval-review'));
     expect(tid('approval-card')).toHaveAttribute('data-variant', 'row');
     expect(slots()).toEqual(['approval-deny', 'approval-hold']);
-    expect(document.querySelector('[data-command]')).toHaveTextContent('rm -rf ~/Documents/archive ~/Desktop/export');
+    expect(document.querySelector('[data-command]')).toHaveTextContent('rm -rf ./build');
   });
   it('a row has no auto-allow countdown text and no stray headline sentence', () => {
     show({ ...LOW, autoAllowAt: Date.now() + 20_000 }, 'row');

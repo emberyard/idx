@@ -40,13 +40,15 @@ export interface PhoneState {
   lastOnlineAt: number | null;
   /** IDX-922: the request each waiting chat shows first (for the Inbox card's command and Allow), by chat id. */
   waiting: Record<string, Permission>;
+  /** Short name of the paired Mac. Null until host.info answers. */
+  macName: string | null;
 }
 
 export const NO_SAFETY: BypassFacts = { trustByProject: {}, bypassConfirmed: {}, alwaysBypass: false, defaultMode: null };
 
 const EMPTY_CHAT: ChatState = { messages: [], pending: [], streaming: {}, loaded: false };
 
-export const usePhone = create<PhoneState>(() => ({ conn: 'connecting', projects: [], sessions: {}, attention: [], snoozes: [], profiles: [], chats: {}, safety: NO_SAFETY, results: {}, catchUp: [], loadedAt: null, loadFailed: null, fromCache: false, lastOnlineAt: null, waiting: {} }));
+export const usePhone = create<PhoneState>(() => ({ conn: 'connecting', projects: [], sessions: {}, attention: [], snoozes: [], profiles: [], chats: {}, safety: NO_SAFETY, results: {}, catchUp: [], loadedAt: null, loadFailed: null, fromCache: false, lastOnlineAt: null, waiting: {}, macName: null }));
 
 const chatOf = (s: PhoneState, id: string): ChatState => s.chats[id] ?? EMPTY_CHAT;
 

@@ -8,7 +8,7 @@ import type { NeedsYouRow } from '../store';
 import { go, hrefOf, useConn } from '../app';
 import { usePhone } from '../store';
 import { questionsOf, requestDetail } from '../steps';
-import { RiskPill, ToolActions } from './Approve';
+import { RiskPill, ToolActions, shownApproval } from './Approve';
 import { CliMark, when } from './ui';
 import { Button, Notice, RiskChip, RowMeta } from '../kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
@@ -33,6 +33,7 @@ export function NeedsCard({ row, now, quiet = false, current = false }: { row: N
   const open = () => go({ name: 'chat', id: row.session.id });
   const later = () => { void conn.call('snooze.set', { sessionId: row.session.id, wakeAt: null }).catch(() => undefined); };
   const command = p && !p.isQuestion ? p.description ?? requestDetail(p.input) : undefined;
+  const why = p && !p.isQuestion && !p.elicitation ? shownApproval(p).reason : null;
   // IDX-1180: a question card says the question itself and its first options; the card no longer hides them behind "Asks you a question".
   const questions = kind === 'question' && p && !p.elicitation ? questionsOf(p.input) : [];
   const firstQuestion = questions[0];
@@ -76,6 +77,7 @@ export function NeedsCard({ row, now, quiet = false, current = false }: { row: N
             {options.length > shown.length ? <li className="needs-more">{N.moreOptions(options.length - shown.length)}</li> : null}
           </ul>
         ) : null}
+        {why ? <p className="risk-line" data-testid="risk-reason">{why}</p> : null}
         {command ? <pre className="cmd-text cmd-compact" style={{ WebkitLineClamp: 1 }}><code>{command}</code></pre> : null}
         {actions}
     </SwipeLater>

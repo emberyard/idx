@@ -111,7 +111,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   const messages = fresh ? [] : [user, assistant];
   const approval = scene in COMMAND ? scene as keyof typeof COMMAND : null;
   const command = approval ? COMMAND[approval] : null;
-  const judged = command ? approvalForCommand(command, { cwd: projectPath, home: '/Users/me' }) : null;
+  const judged = command ? approvalForCommand(command, { cwd: projectPath, home: '/private/tmp/idx-lab/home' }) : null;
   const permission: Permission | null = scene === 'question' ? questionPermission(now) : scene === 'mcp' ? mcpPermission(now) : approval && command
     ? makePermission({
       id: 'perm1', sessionId: 's1', tool: 'Bash',

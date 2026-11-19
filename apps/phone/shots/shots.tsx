@@ -6,6 +6,7 @@ import '@idx/tokens/tokens.css';
 import '../src/styles.css';
 import { App } from '../src/app';
 import { setChat, setHome, usePhone } from '../src/store';
+usePhone.setState({ macName: 'Studio' });
 import { putPr } from '../src/ship';
 
 const q = new URLSearchParams(location.search);
@@ -21,7 +22,7 @@ const sess = (id: string, o: Record<string, unknown>) => ({
   id, projectId: 'p', profileId: 'a', kind: 'claude', title: 'Crop the hero', status: 'idle',
   createdAt: now - 5 * 3600_000, updatedAt: now, lastEventAt: now - 60_000, pinned: false, archived: false, permissionMode: 'ask', preview: 'Keep the face inside the frame', ...o,
 });
-let sessions = [sess('s2', { title: 'Allow the resize script', lastEventAt: now - 120_000 })];
+let sessions = [sess('s2', { title: 'Crop the hero', lastEventAt: now - 120_000 })];
 let attention: Record<string, unknown>[] = [
   { sessionId: 's2', projectId: 'p', kind: 'permission', since: now - 120_000, summary: 'Run the resize' },
 ];
@@ -100,7 +101,7 @@ if (SHIP === 'held') { perm.title = 'Push the fix'; perm.input = { command: 'git
 if (S === 'serious') {
   perm.title = 'Reset the branch';
   perm.input = { command: 'git reset --hard' };
-  sessions = [sess('s2', { title: 'Reset the branch', lastEventAt: now - 120_000 })];
+  sessions = [sess('s2', { title: 'Tidy the branch', lastEventAt: now - 120_000 })];
 }
 
 async function call(m: string, p: Record<string, unknown>): Promise<unknown> {

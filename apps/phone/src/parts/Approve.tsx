@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ALLOW_ALL_SAFE } from '@idx/protocol/config-allow-all-safe';
 import { allowingRow, APPROVAL_TEST_IDS, createPendingAllows, denyNoteMessage, riskOf, type AllowSend, type ArmedAllow, type Risk } from '@idx/phone-core';
-import { approvalForCommand } from '@idx/protocol/approvals';
+import { combineApproval, type JudgeContext } from '@idx/protocol/approvals';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
 import { PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/config';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
@@ -19,25 +19,27 @@ const W = PHONE_WEB.copy.approval;
 /** A command longer than this folds to a few lines, with Show the whole command (a sheet always shows all of it). */
 const FOLD_CHARS = 240;
 
-/** The same project the desktop card uses when it does not know the folder, so one command gets one risk on both. */
-const CARD_CTX = { cwd: '/work/project', home: '/Users/me' };
-
 function shellOf(p: Pick<Permission, 'tool' | 'input'>): string | null {
   const command = (p.input as { command?: unknown } | null)?.command;
   return p.tool === 'Bash' && typeof command === 'string' ? command : null;
 }
 
-/** The shared description for a shell command, or null when the judge does not know it. */
-export function shownApproval(p: Pick<Permission, 'tool' | 'input'>): { level: 'safe' | 'caution' | 'serious'; reason: string } | null {
-  const command = shellOf(p);
-  return command ? approvalForCommand(command, CARD_CTX) : null;
+function ctxOf(p: Permission, overlay?: JudgeContext | null): JudgeContext | null {
+  if (overlay?.cwd && overlay.home) return overlay;
+  if (p.judgeCwd && p.judgeHome) return { cwd: p.judgeCwd, home: p.judgeHome };
+  return null;
 }
 
-/** IDX-922 / IDX-1212: a known shell command uses `approvalForCommand`. A Bypass-held request stays high. */
-export const riskFor = (p: Permission): Risk => {
+/** The level and sentence the card shows. The host level is a floor. */
+export function shownApproval(p: Permission, overlay?: JudgeContext | null): { level: 'safe' | 'caution' | 'serious'; reason: string | null } {
+  return combineApproval(shellOf(p), p.risk ? { level: p.risk.level, reason: p.risk.reason } : null, !!p.held, ctxOf(p, overlay));
+}
+
+/** A Bypass-held request stays high. The command may raise the host level and may not lower it. */
+export const riskFor = (p: Permission, overlay?: JudgeContext | null): Risk => {
   if (p.held) return 'high';
-  const derived = shownApproval(p);
-  if (derived) return derived.level === 'serious' ? 'high' : derived.level === 'safe' ? 'low' : 'medium';
+  const shown = shownApproval(p, overlay);
+  if (shellOf(p) || p.risk) return shown.level === 'serious' ? 'high' : shown.level === 'safe' ? 'low' : 'medium';
   return riskOf(p);
 };
 
@@ -50,7 +52,7 @@ export function RiskPill({ risk }: { risk: Risk }) {
 /** Why the Mac thinks this is risky, in ink. The risk chip carries the colour (IDX-1185 PH-09). */
 export function RiskReason({ p, risk }: { p: Permission; risk: Risk }) {
   const derived = shownApproval(p);
-  const text = p.held ? BYPASS_HELD.copy.heldLine(p.held.reason) : derived?.reason ?? p.risk?.reason;
+  const text = p.held ? BYPASS_HELD.copy.heldLine(p.held.reason) : derived.reason;
   if (!text) return null;
   return <p className="risk-line" data-testid={p.held ? 'held' : 'risk-reason'} data-risk={risk}>{text}</p>;
 }
@@ -237,7 +239,7 @@ export function HoldButton({ label, onDone, disabled, testId }: { label: string;
  * low risk sends after a 5 s Undo; medium opens a sheet with the whole command; high shows a red Review instead of Allow, which opens
  * "Read this before you allow it" with a press-and-hold Allow (in the Inbox, Review opens the chat). Deny is always one tap.
  */
-export function ToolActions({ p, sessionId, variant, onLater, onReview }: { p: Permission; sessionId: string; variant: 'chat' | 'inbox'; onLater?: () => void; onReview?: () => void }) {
+export function ToolActions({ p, sessionId, variant, onLater, onReview, ctx = null }: { p: Permission; sessionId: string; variant: 'chat' | 'inbox'; onLater?: () => void; onReview?: () => void; ctx?: JudgeContext | null }) {
   void onLater;
   const conn = useConn();
   const online = usePhone((s) => s.conn === 'online');
@@ -253,7 +255,7 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview }: { p: P
   useEffect(() => {
     setAllowSender((item) => { void conn.call('session.answerPermission', { id: item.sessionId, permissionId: item.requestId, decision: 'allow' }); });
   }, [conn]);
-  const risk = riskFor(p);
+  const risk = riskFor(p, ctx);
   const high = risk === 'high';
   const title = p.title ?? p.displayName ?? p.tool;
   const command = p.description ?? requestDetail(p.input) ?? title;
@@ -304,7 +306,7 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview }: { p: P
           {high
             ? <Button variant="primary" data-testid={APPROVAL_TEST_IDS.review} disabled={busy || (!online && variant === 'chat')} onClick={() => request('allow')}>{PHONE_WORDS.buttons.review}</Button>
             : <Button variant="primary" data-testid={APPROVAL_TEST_IDS.allow} disabled={busy || !online} onClick={() => request('allow')}>{PHONE_WORDS.buttons.allow}</Button>}
-          {variant === 'chat' && p.allowAlways && !high ? <Button variant="quiet" wide data-testid="always" disabled={busy || !online} onClick={() => request('always')}>{A.always}</Button> : null}
+          {variant === 'chat' && p.allowAlways && !high ? <Button variant="quiet" wide data-testid="always" disabled={busy || !online} onClick={() => request('always')}>{W.alwaysChat}</Button> : null}
         </div>
       )}
       {note !== null ? (
@@ -321,7 +323,7 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview }: { p: P
         <Sheet variant={sheet.kind === 'high' ? 'review' : 'confirm'} onClose={() => setSheet(null)} aria-labelledby={`allow-${p.id}`} data-testid="allow-confirm">
             {sheet.kind === 'high' ? (
               <>
-                <span className="needs-label needs-label-danger"><i aria-hidden />{PHONE_WORDS.risk.serious}</span>
+                <span className="needs-label needs-label-ink"><i aria-hidden />{PHONE_WORDS.risk.serious}</span>
                 <h2 id={`allow-${p.id}`}>{W.seriousTitle}</h2>
                 <SheetSub>{title}</SheetSub>
                 <p className="risk-block">{p.held ? BYPASS_HELD.copy.heldLine(p.held.reason) : p.risk?.reason ?? W.highLine}</p>
