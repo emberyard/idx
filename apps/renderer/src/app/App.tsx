@@ -18,14 +18,14 @@ import { SnoozePicker } from '../chat/SnoozePicker';
 import { ForkToCli } from '../chat/ForkToCli';
 import { CloseProjectDialog } from '../shell/closeProjectConfirm';
 /** The window keeps its drag strip and traffic-light inset. The service failure fills the rest, with one next step. */
-function HostDown({ detail, onRetry }: { detail: string; onRetry: () => void }) {
+function HostDown({ detail, onRetry }: { detail: string | null; onRetry: () => void }) {
   return (
     <div data-testid="host-down" className="flex h-full min-h-0 flex-col bg-background">
       <div className="app-drag flex h-topbar shrink-0 items-center border-b border-border">
         <div aria-hidden className="w-traffic-inset shrink-0" />
       </div>
       <div className="flex min-h-0 flex-1 items-center justify-center px-6">
-        <EmptyState icon={PlugZap} title={HOST_WINDOW.title} description={`${HOST_WINDOW.what} ${detail}`}
+        <EmptyState icon={PlugZap} title={HOST_WINDOW.title} description={detail ? `${HOST_WINDOW.what} ${detail}` : HOST_WINDOW.what}
           action={<Button onClick={onRetry}>{HOST_WINDOW.retry}</Button>} />
       </div>
     </div>
