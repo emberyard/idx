@@ -86,7 +86,7 @@ export function SettingsView({ inDialog = false }: { inDialog?: boolean } = {}) 
   return (
     <div ref={outer} className={cn('@container min-h-0 flex-1 overflow-y-auto overscroll-contain', inDialog ? 'h-full px-0' : 'h-0 px-gutter')}>
       <div ref={page} data-settings-layout={stack ? 'stack' : 'split'} data-testid="settings-column" style={inDialog ? undefined : { maxWidth: LAYOUT.settingsColumnWidth }}
-        className={cn('flex w-full flex-col gap-8 pb-12', inDialog ? 'px-6 pt-6' : 'ml-12 mr-auto pt-8')}>
+        className={cn('flex w-full flex-col gap-8 overflow-x-clip pb-12', inDialog ? 'px-6 pt-6' : 'ml-12 mr-auto pt-8')}>
         {topNav ? <TopNav section={section} /> : null}
         {listing ? <SettingsSearchResults /> : (
           <>

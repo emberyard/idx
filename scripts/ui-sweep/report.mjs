@@ -14,6 +14,7 @@ export function excused(d, allow) {
     if (rule.theme && rule.theme !== d.theme) continue;
     if (rule.root && rule.root !== d.root) continue;
     if (rule.if?.dataSize && !rule.if.dataSize.includes(d.dataSize)) continue;
+    if (rule.if?.detailIncludes && !String(d.detail ?? '').includes(rule.if.detailIncludes)) continue;
     if (rule.if?.min != null && d.check === 'target') {
       const m = /(\d+)x(\d+)/.exec(d.detail || '');
       if (!m) continue;

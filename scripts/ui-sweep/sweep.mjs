@@ -2,7 +2,10 @@
 /**
  * IDX-1232 UI defect sweep.
  *
- *   node scripts/ui-sweep/sweep.mjs --out <dir> [--lab <storybook-static>] [--phone <url>] [--real] [--check]
+ *   node scripts/ui-sweep/sweep.mjs --out <dir> [--lab <storybook-static>] [--phone <url>] [--real] [--only real] [--check]
+ *
+ * `--only real` drives the hidden desktop app through every capture scene. It is a local gate:
+ * launching the app at four window sizes is too heavy for CI. See docs/DESIGN-QA.md.
  *
  * Lab: Storybook static build. Phone: the shots harness. Real: hidden scratch app via scripts/live/lib.mjs.
  * Desktop sizes 1280x800, 1440x900, 2560x1400, 3840x2160. Phone widths 320, 360, 390, 414, 768 (height 800).
@@ -39,7 +42,8 @@ const root = fileURLToPath(new URL('../..', import.meta.url));
 const outDir = opt('--out', join(root, 'tmp/ui-sweep'));
 const labDir = opt('--lab', join(root, 'apps/renderer/storybook-static'));
 const phoneUrl = opt('--phone', '');
-const doReal = flag('--real');
+const only = opt('--only', '');
+const doReal = flag('--real') || only === 'real';
 const doCheck = flag('--check');
 const allow = JSON.parse(readFileSync(new URL('./allow.json', import.meta.url), 'utf8'));
 
@@ -161,74 +165,78 @@ async function sweepPhone(browser, base) {
   return defects;
 }
 
-async function sweepReal(browser) {
-  const { mkdtempSync } = await import('node:fs');
-  const { tmpdir } = await import('node:os');
-  const { launch, livePorts, rendererFor, skipIntro } = await import('../live/lib.mjs');
-  const dir = mkdtempSync(join(tmpdir(), 'idx-ui-sweep-'));
-  const ports = await livePorts(['cdp', 'inspector']);
-  const run = await launch(dir, ports);
+async function cropCdp(page, defect, file) {
+  const b = defect.box || { x: 0, y: 0, w: 200, h: 80 };
+  const pad = 12;
+  const x = Math.max(0, Math.round(b.x) - pad);
+  const y = Math.max(0, Math.round(b.y) - pad);
+  const width = Math.max(8, Math.min(480, Math.round(b.w) + pad * 2));
+  const height = Math.max(32, Math.min(280, Math.round(b.h) + pad * 2));
+  const shot = await page.send('Page.captureScreenshot', { format: 'png', clip: { x, y, width, height, scale: 1 } });
+  writeFileSync(file, Buffer.from(shot.data, 'base64'));
+}
+
+/** Hidden desktop app, every capture scene, same sizes and themes as the lab. */
+async function sweepReal() {
   const defects = [];
-  try {
-    const targets = await fetch(`http://127.0.0.1:${ports.cdp}/json/list`).then((r) => r.json());
-    const pageTarget = targets.find((t) => t.type === 'page' && !t.url.startsWith('devtools'));
-    const c = pageTarget ? await rendererFor(ports, await (async () => {
-      const { Cdp } = await import('../live/lib.mjs');
-      const tmp = await Cdp.open(pageTarget.webSocketDebuggerUrl);
-      const id = await tmp.eval('window.idx?.windowId ?? null');
-      tmp.close();
-      return id;
-    })()) : null;
-    if (!c) throw new Error('no renderer');
-    await skipIntro(c);
-    const page = await browser.newPage();
-    // Drive the same document through CDP metrics on the Electron page, probed in-process.
-    await c.eval(PROBE);
-    for (const [w, h] of DESKTOP) {
-      await c.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
-      for (const theme of THEMES) {
-        await c.eval(`document.documentElement.dataset.theme=${JSON.stringify(theme)}; true`);
-        await new Promise((r) => setTimeout(r, 200));
-        const raw = await c.eval(`window.__uiSweep(false)`);
-        for (const d of raw) {
-          const item = { ...d, surface: 'real', name: 'home', size: `${w}x${h}`, theme, phone: false };
-          item.id = fingerprint(item);
-          item.excuse = excused(item, allow);
-          defects.push(item);
-        }
-        process.stdout.write(`real home ${w}x${h} ${theme} ${raw.length}\n`);
+  const sizes = DESKTOP.map(([w, h]) => `${w}x${h}`).join(',');
+  process.env.CAPTURE_SIZES = sizes;
+  process.env.REAL_APP_SHOTS = '0';
+  globalThis.__realAppOnFrame = async ({ scene, theme, width, height, page }) => {
+    await page.eval(PROBE);
+    const raw = await page.eval('window.__uiSweep(false)') ?? [];
+    let n = 0;
+    for (const d of raw) {
+      const item = { ...d, surface: 'real', name: scene, size: `${width}x${height}`, theme, phone: false };
+      item.id = fingerprint(item);
+      item.excuse = excused(item, allow);
+      if (n < 3) {
+        const file = `real-${scene}-${width}x${height}-${theme}-${d.check}-${n}.png`.replace(/[^a-z0-9._-]+/gi, '-');
+        try {
+          await cropCdp(page, d, join(outDir, 'crops', file));
+          item.crop = `crops/${file}`;
+        } catch { /* clip past the viewport */ }
       }
+      n += 1;
+      defects.push(item);
     }
-    await page.close();
-    c.close();
-  } finally {
-    await run.close();
+    process.stdout.write(`real ${scene} ${width}x${height} ${theme} ${raw.length}\n`);
+  };
+  try {
+    await import('../capture/real-app.mjs');
+  } catch (err) {
+    console.error(err instanceof Error ? err.message : err);
+    process.exitCode = 1;
   }
+  delete globalThis.__realAppOnFrame;
   return defects;
 }
 
 mkdirSync(join(outDir, 'crops'), { recursive: true });
-const executablePath = chromePath();
-if (!executablePath) {
-  console.error('ui-sweep: Chrome not found');
-  process.exit(1);
-}
-const browser = await chromium.launch({ executablePath, headless: true });
 let defects = [];
-try {
-  if (existsSync(join(labDir, 'index.json'))) defects = defects.concat(await sweepLab(browser));
-  else console.error('ui-sweep: skipping lab (no storybook-static)');
-  if (phoneUrl) defects = defects.concat(await sweepPhone(browser, phoneUrl));
-  if (doReal) defects = defects.concat(await sweepReal(browser));
-} finally {
-  await browser.close();
+if (only !== 'real') {
+  const executablePath = chromePath();
+  if (!executablePath) {
+    console.error('ui-sweep: Chrome not found');
+    process.exit(1);
+  }
+  const browser = await chromium.launch({ executablePath, headless: true });
+  try {
+    if (existsSync(join(labDir, 'index.json'))) defects = defects.concat(await sweepLab(browser));
+    else console.error('ui-sweep: skipping lab (no storybook-static)');
+    if (phoneUrl) defects = defects.concat(await sweepPhone(browser, phoneUrl));
+  } finally {
+    await browser.close();
+  }
 }
+if (doReal) defects = defects.concat(await sweepReal());
 const open = defects.filter((d) => !d.excuse);
+const source = only === 'real' ? 'real' : doReal ? 'lab+phone+real' : phoneUrl ? 'lab+phone' : 'lab';
 const payload = writeReport(outDir, {
   defects,
-  meta: { when: new Date().toISOString(), source: doReal ? 'lab+phone+real' : phoneUrl ? 'lab+phone' : 'lab', open: open.length },
+  meta: { when: new Date().toISOString(), source, open: open.length },
 });
 writeFileSync(join(outDir, 'counts.json'), JSON.stringify({ counts: payload.counts, total: payload.total, open: open.length, byCheckOpen: summarise(open) }, null, 2));
 console.log(`ui-sweep: ${payload.total} defects, ${open.length} open, report ${join(outDir, 'index.html')}`);
 console.log(JSON.stringify(summarise(open)));
-if (doCheck && open.length) process.exit(1);
+process.exit(doCheck && open.length ? 1 : 0);

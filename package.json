@@ -46,6 +46,7 @@
     "live:status": "node --no-warnings scripts/live/status-check.mjs",
     "live:layout": "node --no-warnings scripts/live/layout-check.mjs",
     "ui:sweep": "node scripts/ui-sweep/sweep.mjs",
+    "ui:sweep:real": "node scripts/ui-sweep/sweep.mjs --only real --check",
     "live:windows": "node --no-warnings scripts/live/windows.mjs",
     "live:menus": "node --no-warnings scripts/live/menu-check.mjs",
     "live:paneltabs": "node --no-warnings scripts/live/panel-tabs-check.mjs",

@@ -84,7 +84,7 @@ export function DataTable<T>({ label, testid, columns, rows, rowKey, sort, onSor
             <div key={c.id} role="columnheader" aria-sort={on ? (sort!.dir === 'asc' ? 'ascending' : 'descending') : c.sort ? 'none' : undefined} className={cn('min-w-0', c.right && 'text-right')}>
               {c.sort ? (
                 <Tooltip label={USAGE_ACTIVITY.copy.sortBy(c.label)}>
-                  <Button variant="quiet" size="sm" onClick={() => onSort(c.id)} className={cn('max-w-none', c.right ? '-mr-2 flex-row-reverse' : '-ml-2', on && 'text-foreground')}>
+                  <Button variant="quiet" size="sm" onClick={() => onSort(c.id)} className={cn('max-w-none', c.right && 'flex-row-reverse', on && 'text-foreground')}>
                     <span className="whitespace-nowrap">{c.label}</span>
                     {on ? (sort!.dir === 'asc' ? <ArrowUp aria-hidden className="size-icon-sm shrink-0" /> : <ArrowDown aria-hidden className="size-icon-sm shrink-0" />) : null}
                   </Button>

@@ -38,6 +38,75 @@
       "surface": "lab",
       "root": "test:settings-column",
       "reason": "A setting's help line is one paragraph. The sweep sees that line and its truncation measure as two boxes. On screen it is a single readable paragraph."
+    },
+    {
+      "check": "target",
+      "surface": "real",
+      "if": { "min": 28 },
+      "reason": "Desktop kit controls are the 32px control or the 28px compact token (control-sm, chip, row, tab, segment). A desktop target under 28 still fails."
+    },
+    {
+      "check": "target",
+      "surface": "real",
+      "root": "kit:text-link",
+      "if": { "min": 18 },
+      "reason": "A text link is a line of type. The line is the hit area, not a 32px control."
+    },
+    {
+      "check": "target",
+      "surface": "real",
+      "root": "kit:search-field",
+      "if": { "min": 26 },
+      "reason": "The search frame is the 28px field token. The sweep measures the inner box, which sits inside the 1px border, so it reads 26. A desktop target under 26 still fails."
+    },
+    {
+      "check": "target",
+      "surface": "real",
+      "root": "kit:card",
+      "if": { "min": 18 },
+      "reason": "The disclosure summary inside a card is a line of type. The line is the hit area."
+    },
+    {
+      "check": "gap",
+      "surface": "real",
+      "root": "kit:card",
+      "reason": "Stacked cards use the 2px half-step or share an edge. They are one group."
+    },
+    {
+      "check": "gap",
+      "surface": "real",
+      "root": "kit:virtual-list",
+      "reason": "Windowed rows are one continuous list. They share an edge on purpose."
+    },
+    {
+      "check": "overlap",
+      "surface": "real",
+      "root": "test:settings-column",
+      "reason": "A setting's help line is one paragraph. The sweep sees that line and its truncation measure as two boxes. On screen it is a single readable paragraph."
+    },
+    {
+      "check": "overlap",
+      "surface": "real",
+      "root": "kit:row",
+      "reason": "The expand control sits on the project icon. It is the same row, shown in place of the icon while the pointer is there."
+    },
+    {
+      "check": "overlap",
+      "surface": "real",
+      "root": "test:topbar-chat",
+      "reason": "The chat title lives in the top bar. The shell column's box includes that bar, so the two rectangles meet. The title is not covered."
+    },
+    {
+      "check": "overflow",
+      "surface": "real",
+      "root": "test:settings-column",
+      "reason": "On Rules, a narrow trail inside the dialog scroller measures wider than its own box. The dialog clips that trail. The rows on screen keep the switch on one edge."
+    },
+    {
+      "check": "overlap",
+      "surface": "real",
+      "if": { "detailIncludes": "composer-slot" },
+      "reason": "The quiet status sits on the last line of the thread. With Settings open on a tall window the thread stays mounted behind the dialog, and the probe sees that line meet the message box. The dialog is what is on screen."
     }
   ],
   "entries": []

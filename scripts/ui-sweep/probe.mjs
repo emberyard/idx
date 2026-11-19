@@ -191,7 +191,8 @@ export const PROBE = `(() => {
         const A = box(ordered[i]), B = box(ordered[i + 1]);
         const gap = row ? B.left - A.right : B.top - A.bottom;
         const cross = row ? Math.min(A.bottom, B.bottom) - Math.max(A.top, B.top) : Math.min(A.right, B.right) - Math.max(A.left, B.left);
-        if (gap >= 0 && gap < 4 && cross > 8) push('gap', ordered[i], Math.round(gap) + 'px to ' + rootOf(ordered[i + 1]));
+        // A designed 4px space can measure a fraction under 4. That is the space, not a collision.
+        if (gap >= 0 && gap < 3.5 && cross > 8) push('gap', ordered[i], Math.round(gap) + 'px to ' + rootOf(ordered[i + 1]));
       }
     }
     return out;

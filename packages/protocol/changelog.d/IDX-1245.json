@@ -1,0 +1,5 @@
+{
+  "behind": [
+    "A local design check walks every desktop scene at four window sizes, in dark and light, and writes the same defect report as the lab sweep."
+  ]
+}

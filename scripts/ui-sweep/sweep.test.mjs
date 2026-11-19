@@ -1,10 +1,11 @@
 import { createServer } from 'node:http';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
+import { REAL_SCENE_NAMES } from '../capture/scene-names.mjs';
 import { PROBE, CHECKS } from './probe.mjs';
 import { excused, summarise } from './report.mjs';
 
@@ -46,8 +47,25 @@ const html = `<!doctype html><meta charset="utf-8"><style>
   <div class="fixed">bar</div>
 </div>`;
 
+test('the desktop sweep names every real-app scene', () => {
+  assert.equal(REAL_SCENE_NAMES.length, 34);
+  assert.equal(new Set(REAL_SCENE_NAMES).size, 34);
+  for (const id of ['running', 'settings-about', 'command-palette', 'panel-changes', 'needs-you', 'host-down']) {
+    assert.ok(REAL_SCENE_NAMES.includes(id), id);
+  }
+});
+
 test('probe names every check', () => {
   assert.deepEqual(CHECKS, ['overflow', 'clipped', 'ellipsis', 'overlap', 'gap', 'target', 'outside', 'contrast', 'wrap']);
+});
+
+test('desktop rules excuse the compact control on the real window too', () => {
+  const allow = JSON.parse(readFileSync(new URL('./allow.json', import.meta.url), 'utf8'));
+  assert.equal(excused({ check: 'target', surface: 'real', root: 'kit:icon-button', detail: '28x28 < 32' }, allow) !== null, true);
+  assert.equal(excused({ check: 'target', surface: 'real', root: 'kit:icon-button', detail: '16x16 < 32' }, allow), null);
+  assert.equal(excused({ check: 'gap', surface: 'real', root: 'kit:card', detail: '2px to kit:card' }, allow) !== null, true);
+  assert.equal(excused({ check: 'overlap', surface: 'real', root: 'kit:button', detail: 'kit:button x test:composer-slot 98x26' }, allow) !== null, true);
+  assert.equal(excused({ check: 'overlap', surface: 'real', root: 'kit:button', detail: 'kit:button x kit:row 10x10' }, allow), null);
 });
 
 test('allow rules excuse only the compact desktop targets they name', () => {
