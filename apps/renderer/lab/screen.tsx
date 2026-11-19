@@ -67,6 +67,7 @@ const mcpPermission = (now: number): Permission => makePermission({
         when: { type: 'string', format: 'date', title: 'Day' },
         count: { type: 'integer', title: 'How many', minimum: 1, maximum: 9 },
         room: { type: 'string', title: 'Room', enum: ['Oak', 'Elm'] },
+        note: { type: 'string', title: 'Note' },
       },
     },
   },

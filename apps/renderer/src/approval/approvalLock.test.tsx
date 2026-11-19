@@ -18,8 +18,8 @@ import type { Permission } from '../host/rpc';
 const mk = (id: string, level: 'safe' | 'caution' | 'serious' | null, command: string, extra: Partial<Permission> = {}): Permission =>
   makePermission({ id, sessionId: 's1', tool: 'Bash', input: { command }, ...(level ? { risk: { level, reason: `Because ${id}` } } : {}), ...extra });
 const LOW = mk('low', 'safe', 'pnpm test');
-const MEDIUM = mk('medium', 'caution', 'pnpm install');
-const HIGH = mk('high', 'serious', 'rm -rf ./build');
+const MEDIUM = mk('medium', 'caution', 'git push origin feat/resize');
+const HIGH = mk('high', 'serious', 'rm -rf ~/Documents/archive');
 const BYPASS_HELD = mk('held', 'caution', 'npm publish', { held: { key: 'publish', reason: 'publishes', label: 'Publish' } });
 const PLAN = makePermission({ id: 'plan1', sessionId: 's1', tool: 'ExitPlanMode', input: { plan: '# Plan\n\n1. one' }, allowAlways: true });
 const QUESTION = makePermission({
@@ -52,8 +52,8 @@ describe('approval lock: order, words and slots of every answer button', () => {
       'low-row': ['Deny|approval-deny|enabled', 'Allow|approval-allow|enabled'],
       'medium-full': ['Deny|approval-deny|enabled', 'Allow|approval-allow|enabled'],
       'medium-row': ['Deny|approval-deny|enabled', 'Allow|approval-allow|enabled'],
-      'high-full': ['Deny|approval-deny|enabled', 'Review|approval-review|enabled'],
-      'high-row': ['Deny|approval-deny|enabled', 'Review|approval-review|enabled'],
+      'high-full': ['Deny|approval-deny|enabled', 'Review command|approval-review|enabled'],
+      'high-row': ['Deny|approval-deny|enabled', 'Review command|approval-review|enabled'],
       'unrated-full': ['Deny|approval-deny|enabled', 'Allow|approval-allow|enabled'],
       'unrated-row': ['Deny|approval-deny|enabled', 'Allow|approval-allow|enabled'],
     });
@@ -61,7 +61,7 @@ describe('approval lock: order, words and slots of every answer button', () => {
   it('Bypass held kinds are High: no Allow, Review rightmost', () => {
     renderWithIdx(<ApprovalCard permission={BYPASS_HELD} variant="full" active />);
     expect(tid('approval-card')).toHaveAttribute('data-risk', 'high');
-    expect(buttons(tid('approval-actions'))).toEqual(['Deny|approval-deny|enabled', 'Review|approval-review|enabled']);
+    expect(buttons(tid('approval-actions'))).toEqual(['Deny|approval-deny|enabled', 'Review command|approval-review|enabled']);
   });
   it('the Medium confirm is Not now / Allow and the High review is Deny / Hold to allow', () => {
     const m = renderWithIdx(<ApprovalCard permission={MEDIUM} variant="full" active />);

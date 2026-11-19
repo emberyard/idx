@@ -216,7 +216,6 @@ function QuestionCard({ permission, active, enter }: { permission: Permission; a
           return (
             <fieldset key={qi} data-question={qi} onFocus={() => setCurrent(qi)} className="min-w-0">
               <legend className="mb-2 flex flex-wrap items-center gap-2 text-sm">
-                {q.header ? <span className="rounded-sm bg-muted px-1.5 text-xs font-medium text-muted-foreground">{q.header}</span> : null}
                 <span className="font-medium text-foreground">{q.question}</span>
                 {q.multiSelect ? <span className="text-xs text-muted-foreground">Choose any</span> : null}
               </legend>
@@ -226,16 +225,17 @@ function QuestionCard({ permission, active, enter }: { permission: Permission; a
                     className={cn('flex cursor-pointer items-start gap-2 rounded-md border px-3 py-1.5 text-sm transition-quick hover:bg-hover',
                       p.labels.includes(o.label) ? 'border-input bg-hover' : 'border-transparent')}>
                     <input type={type} name={`${groupId}-${qi}`} checked={p.labels.includes(o.label)} onChange={() => pick(qi, o.label)} className="mt-1 accent-current" />
+                    {qi === current ? <Kbd keys={String(oi + 1)} /> : null}
                     <span className="min-w-0 flex-1">
                       <span className="text-foreground">{o.label}</span>
                       {o.description ? <span className="block text-xs text-muted-foreground">{o.description}</span> : null}
                     </span>
-                    {qi === current ? <Kbd keys={String(oi + 1)} /> : null}
                   </label>
                 ))}
                 <label data-option="other" className={cn('flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-sm transition-quick hover:bg-hover',
                   p.other ? 'border-input bg-hover' : 'border-transparent')}>
                   <input type={type} name={`${groupId}-${qi}`} checked={p.other} onChange={() => pickOther(qi)} className="accent-current" />
+                  {qi === current ? <Kbd keys={String(q.options.length + 1)} /> : null}
                   <span className="shrink-0 text-foreground">{PERMISSION_ANSWER.otherLabel}</span>
                   <Input size="sm" ref={(el) => { otherRefs.current[qi] = el; }} type="text" aria-label={`${PERMISSION_ANSWER.otherLabel} answer for: ${q.question}`}
                     value={p.otherText} placeholder="Type your own answer" maxLength={PERMISSION_ANSWER.messageMaxChars}
@@ -243,7 +243,6 @@ function QuestionCard({ permission, active, enter }: { permission: Permission; a
                     onChange={(e) => { const v = e.target.value; update(qi, (x) => ({ ...x, otherText: v, other: true, labels: q.multiSelect ? x.labels : [] })); }}
                     onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } }}
                     className="min-w-0 flex-1" />
-                  {qi === current ? <Kbd keys={String(q.options.length + 1)} /> : null}
                 </label>
               </div>
             </fieldset>
@@ -251,7 +250,7 @@ function QuestionCard({ permission, active, enter }: { permission: Permission; a
         })}
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
-        <Button ref={submitRef} size="sm" disabled={!complete || resuming} onClick={guardKeyboard(armed, submit)}>
+        <Button ref={submitRef} size="sm" variant="primary" disabled={resuming} aria-disabled={!complete || undefined} onClick={guardKeyboard(armed, submit)}>
           {stopped ? (resuming ? STOPPED_ASK.copy.resuming : qs.length > 1 ? STOPPED_ASK.copy.sendAnswers : STOPPED_ASK.copy.sendAnswer) : qs.length > 1 ? 'Submit answers' : 'Submit answer'}
         </Button>
         {/* A question has no Deny: you answer it, or skip it and say what to do instead (the box names this chat's own CLI). */}

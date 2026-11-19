@@ -17,7 +17,7 @@ import { sessionLabel } from '../store/selectors';
 import { useIdx } from '../store/context';
 import { copyText } from '../lib/clipboard';
 import { Check, Copy } from 'lucide-react';
-import { Button, IconButton, Kbd, Tooltip } from '../ui';
+import { Button, IconButton, Tooltip } from '../ui';
 import { useOverflowing } from '../ui/Truncate';
 import { CliMark } from '../ui/CliMark';
 import { agentName, AutoAllowNote, denyMessage, HeldLine, KEY, KEYS, PermissionBody, ReasonBox, StoppedNote, useCardKeys } from './parts';
@@ -47,7 +47,6 @@ export interface ApprovalCardProps {
 
 /** The two answer slots keep one width in every state, so Allow never moves under the pointer. */
 const SLOT = 'min-w-24';
-const hint = 'opacity-0 transition-opacity group-hover/perm:opacity-100 group-has-[:focus-visible]/perm:opacity-100 group-data-[selected]/perm:opacity-100';
 
 /** The risk chip: shape (icon) plus word, never colour alone (drawn by `CardFrame`'s `RiskChipView`). */
 export function RiskChip({ permission }: { permission: Permission }) {
@@ -175,7 +174,7 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
           <span className="min-w-0 flex-1 text-sm text-muted-foreground">{APPROVAL_FLOW.copy.allowing(flow.secondsLeft(Date.now()))}</span>
           <Button size="sm" variant="secondary" data-testid="approval-deny" className={SLOT} onClick={click('deny')}>{denyLabel}</Button>
           <Button size="sm" variant="secondary" data-testid="approval-undo" className={SLOT} onClick={flow.undo}>{APPROVAL_FLOW.copy.undo}</Button>
-          <Button size="sm" data-testid="approval-send-now" className={SLOT} onClick={guardKeyboard(armed, flow.sendNow)}>{APPROVAL_FLOW.copy.sendNow} <Kbd keys={KEYS.allow} tone="on-primary" className={hint} /></Button>
+          <Tooltip label={APPROVAL_FLOW.copy.sendNow} keys={KEYS.allow}><Button size="sm" data-testid="approval-send-now" className={SLOT} onClick={guardKeyboard(armed, flow.sendNow)}>{APPROVAL_FLOW.copy.sendNow}</Button></Tooltip>
         </div>
       ) : state === 'sent' ? (
         <p data-testid="approval-sent" role="status" className="mt-3 text-right text-sm text-muted-foreground">{sentWord(flow.decision, resuming)}</p>
@@ -186,18 +185,18 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
           {state === 'confirm' ? (
             <>
               <Button size="sm" variant="secondary" data-testid="approval-not-now" className={SLOT} onClick={() => { flow.cancel(); refocusCard(sectionRef.current); }}>{APPROVAL_FLOW.copy.notNow}</Button>
-              <Button size="sm" data-testid="approval-allow" className={SLOT} disabled={resuming} onClick={click('allow')}>{allowLabel} <Kbd keys={KEYS.allow} tone="on-primary" className={hint} /></Button>
+              <Tooltip label={allowLabel} keys={KEYS.allow}><Button size="sm" data-testid="approval-allow" className={SLOT} disabled={resuming} onClick={click('allow')}>{allowLabel}</Button></Tooltip>
             </>
           ) : (
             <>
-              <Button size="sm" variant="secondary" data-testid="approval-deny" className={SLOT} disabled={resuming} onClick={click('deny')}>{denyLabel} <Kbd keys={KEYS.deny} className={hint} /></Button>
+              <Tooltip label={denyLabel} keys={KEYS.deny}><Button size="sm" variant="secondary" data-testid="approval-deny" className={SLOT} disabled={resuming} onClick={click('deny')}>{denyLabel}</Button></Tooltip>
               {state === 'review' ? (
                 <HoldAllow armed={armed} disabled={resuming} className={SLOT} onDone={flow.holdDone} />
               ) : high ? (
-                <Button size="sm" variant="secondary" data-testid="approval-review" data-review disabled={resuming} className={SLOT} onClick={click('allow')}>
-                  {SERIOUS_APPROVAL.copy.review} <Kbd keys={KEYS.allow} className={hint} /></Button>
+                <Tooltip label={SERIOUS_APPROVAL.copy.review} keys={KEYS.allow}><Button size="sm" variant="primary" data-testid="approval-review" data-review disabled={resuming} className={SLOT} onClick={click('allow')}>
+                  {SERIOUS_APPROVAL.copy.review}</Button></Tooltip>
               ) : (
-                <Button size="sm" variant={primary ? 'primary' : 'secondary'} data-testid="approval-allow" className={SLOT} disabled={resuming} onClick={click('allow')}>{allowLabel} <Kbd keys={KEYS.allow} tone={primary ? 'on-primary' : 'default'} className={hint} /></Button>
+                <Tooltip label={allowLabel} keys={KEYS.allow}><Button size="sm" variant={primary ? 'primary' : 'secondary'} data-testid="approval-allow" className={SLOT} disabled={resuming} onClick={click('allow')}>{allowLabel}</Button></Tooltip>
               )}
             </>
           )}
@@ -207,10 +206,12 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
             <div data-testid="approval-secondary" className="order-first mr-auto -ml-2 flex min-w-0 flex-1 flex-wrap items-center gap-1 opacity-0 transition-quick group-hover/perm:opacity-100 group-has-[:focus-visible]/perm:opacity-100">
               {state === 'review' ? <Button size="sm" variant="quiet" className="type-meta" data-testid="approval-not-now" data-review-close onClick={() => { flow.cancel(); refocusCard(sectionRef.current); }}>{SERIOUS_APPROVAL.copy.notNow}</Button> : null}
               {allowAlways && state !== 'review' ? (
-                <Button size="sm" variant="quiet" data-testid="approval-always" data-always-scope={scope.kind} title={scope.kind === 'patterns' || scope.kind === 'rules' ? `${scope.patterns.join('\n')}\n${scope.hint}` : scope.hint}
-                  className="type-meta max-w-full" onClick={click('always')}>
-                  <span className="min-w-0 truncate">{alwaysLabel(scope)}</span> <Kbd keys={KEYS.always} className={hint} />
-                </Button>
+                <Tooltip className="min-w-0 max-w-full" label={scope.kind === 'patterns' || scope.kind === 'rules' ? `${scope.patterns.join(', ')}. ${scope.hint}` : scope.hint} keys={KEYS.always}>
+                  <Button size="sm" variant="quiet" data-testid="approval-always" data-always-scope={scope.kind}
+                    className="type-meta max-w-full" onClick={click('always')}>
+                    <span className="min-w-0 truncate">{alwaysLabel(scope)}</span>
+                  </Button>
+                </Tooltip>
               ) : null}
               <Button size="sm" variant="quiet" className="type-meta" data-testid="approval-deny-note" aria-expanded={false} onClick={() => setReason(true)}>{APPROVAL_FLOW.copy.denyNote}</Button>
             </div>

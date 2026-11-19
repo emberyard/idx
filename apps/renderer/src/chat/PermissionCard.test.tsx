@@ -15,15 +15,15 @@ afterEach(() => { vi.useRealTimers(); resetPending(); });
 
 const perm = makePermission({ id: 'perm1', sessionId: 's1', tool: 'Bash', input: { command: 'pnpm build' } });
 /** A delete with no verdict: serious (IDX-916). */
-const rmPerm = makePermission({ id: 'perm2', sessionId: 's1', tool: 'Bash', input: { command: 'rm -rf dist' } });
+const rmPerm = makePermission({ id: 'perm2', sessionId: 's1', tool: 'Bash', input: { command: 'rm -rf ~/Documents/archive' } });
 const decisions = (calls: { method: string; params: unknown }[]) =>
   calls.filter((c) => c.method === 'session.answerPermission').map((c) => (c.params as { decision: string }).decision);
 
 it('says what the command will do, shows it once, and answers by click', async () => {
   const { user, client } = renderWithIdx(<PermissionCard permission={rmPerm} active />);
   const card = screen.getByRole('group', { name: 'Permission request' });
-  expect(within(card).getByRole('heading')).toHaveTextContent('Claude wants to run a command that deletes');
-  expect(within(card).getAllByText('rm -rf dist')).toHaveLength(1);
+  expect(within(card).getByRole('heading')).toHaveTextContent('Claude wants to delete files');
+  expect(within(card).getAllByText('rm -rf ~/Documents/archive')).toHaveLength(1);
   expect(card.querySelector('[data-step-tag]')).toBeNull(); // IDX-1183: no "deletes" tag beside the command; the High risk chip is the one red mark
   // IDX-916: a delete with no verdict is serious; Allow is behind Review.
   expect(screen.queryByRole('button', { name: /^Allow/ })).toBeNull();
@@ -75,7 +75,7 @@ it('a Gemini chat: the card does not repeat the command as its title and says "t
   const g = makePermission({ id: 'g1', sessionId: 'gs', tool: 'Bash', input: { command: 'sudo rm -rf x' }, title: 'sudo rm -rf x' });
   const { user } = renderWithIdx(<PermissionCard permission={g} active />, { state: { sessions: { gs: makeSession({ id: 'gs', kind: 'gemini' }) } } });
   const card = screen.getByRole('group', { name: 'Permission request' });
-  expect(within(card).getByRole('heading')).toHaveTextContent('Gemini wants to run a command that deletes');
+  expect(within(card).getByRole('heading')).toHaveTextContent('Gemini wants to delete files');
   expect(within(card).getAllByText('sudo rm -rf x')).toHaveLength(1);
   await user.click(screen.getByRole('button', { name: 'Deny with a note…' }));
   expect(screen.getByRole('textbox', { name: /Tell Gemini why/ })).toBeInTheDocument();
@@ -220,10 +220,16 @@ describe('AskUserQuestion', () => {
     const { user, client } = renderWithIdx(<PermissionCard permission={q} active />);
     const card = screen.getByRole('group', { name: 'Question' });
     expect(within(card).getByRole('group', { name: /Which format\?/ })).toBeInTheDocument();
+    expect(within(card).queryByText('Format')).toBeNull();
+    const summary = within(card).getByText('Summary').closest('label')!;
+    expect([...summary.children].map((el) => el.tagName).slice(0, 2)).toEqual(['INPUT', 'KBD']);
     expect(within(card).getAllByRole('radio')).toHaveLength(3);
     expect(within(card).getAllByRole('checkbox')).toHaveLength(3);
     const submit = within(card).getByRole('button', { name: 'Submit answers' });
-    expect(submit).toBeDisabled();
+    expect(submit).toHaveAttribute('data-variant', 'primary');
+    expect(submit).not.toBeDisabled();
+    await user.click(submit);
+    expect(answers(client.calls)).toEqual([]);
     await user.click(within(card).getByRole('radio', { name: /Detailed/ }));
     await user.click(within(card).getByRole('checkbox', { name: /Intro/ }));
     await user.click(within(card).getByRole('checkbox', { name: /Outro/ }));
@@ -354,13 +360,13 @@ describe('risk level on the card (IDX-660: amber needs-you accent; red only for 
   const withRisk = (level: 'safe' | 'caution' | 'serious', reason: string, command = 'x', ruleId?: string) => makePermission({ id: `r-${level}-${command}`, sessionId: 's1', tool: 'Bash', input: { command }, risk: { level, reason, ...(ruleId ? { ruleId } : {}) } });
   const rail = (card: HTMLElement) => card.getAttribute('data-attn-edge');
   it('a command that deletes is red, with its reason', () => {
-    renderWithIdx(<PermissionCard permission={withRisk('serious', 'Deletes the whole project folder', 'rm -rf .')} active />);
+    renderWithIdx(<PermissionCard permission={withRisk('serious', 'Deletes the whole project folder', 'rm -rf ~/Documents/archive')} active />);
     const card = screen.getByRole('group', { name: 'Permission request' });
     expect(card).toHaveAttribute('data-risk', 'high');
     expect(card).toHaveAttribute('data-accent', 'danger');
     expect(rail(card)).toBe(''); // IDX-1191: attn rail, red stays on the chip
     expect(within(card).getByTestId('approval-risk')).toHaveTextContent('High risk');
-    expect(within(card).getByText('Deletes the whole project folder')).toHaveAttribute('data-risk-reason', 'serious');
+    expect(within(card).getByText('Deletes ~/Documents/archive')).toHaveAttribute('data-risk-reason', 'serious');
   });
   it('every High risk request has the red rail and its reason, even when it neither deletes nor spends (sudo)', () => {
     renderWithIdx(<PermissionCard permission={withRisk('serious', 'sudo: runs with admin rights', 'sudo cat /etc/hosts')} active />);
@@ -419,13 +425,13 @@ describe('risk level on the card (IDX-660: amber needs-you accent; red only for 
 
 // IDX-916: the primary button of a serious request is the safe one; Allow is behind Review and a hold (like the iPhone app).
 describe('serious request: Deny leads, Review, then hold to allow', () => {
-  const serious = (command = 'rm -rf ./build') => makePermission({ id: `sr-${command}`, sessionId: 's1', tool: 'Bash', input: { command }, risk: { level: 'serious', reason: 'Deletes a folder' } });
+  const serious = (command = 'rm -rf ~/Documents/archive') => makePermission({ id: `sr-${command}`, sessionId: 's1', tool: 'Bash', input: { command }, risk: { level: 'serious', reason: 'Deletes a folder' } });
   const labels = () => [...screen.getByRole('group', { name: 'Permission request' }).querySelectorAll('button')].filter((b) => !b.closest('[data-command]')).map((b) => b.textContent?.replace(/\s+\d$/, '').trim());
   afterEach(() => { vi.useRealTimers(); });
 
   it('starts with Deny first and Review, no Allow and no Always allow', () => {
     renderWithIdx(<PermissionCard permission={serious()} active />);
-    expect(labels().slice(0, 2)).toEqual(['Deny', 'Review']);
+    expect(labels().slice(0, 2)).toEqual(['Deny', 'Review command']);
     expect(screen.queryByRole('button', { name: /^Allow|Always allow/ })).toBeNull();
   });
   it('key 1 opens Review and never allows', () => {
@@ -466,7 +472,7 @@ describe('serious request: Deny leads, Review, then hold to allow', () => {
     const { user, client } = renderWithIdx(<PermissionCard permission={serious()} active />);
     await user.click(screen.getByRole('button', { name: /^Review/ }));
     await user.click(screen.getByRole('button', { name: 'Not now' }));
-    expect(labels().slice(0, 2)).toEqual(['Deny', 'Review']);
+    expect(labels().slice(0, 2)).toEqual(['Deny', 'Review command']);
     expect(decisions(client.calls)).toEqual([]);
   });
   it('a held line is serious too; a delete the judge graded caution keeps Allow', () => {

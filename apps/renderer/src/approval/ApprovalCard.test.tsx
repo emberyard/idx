@@ -64,7 +64,8 @@ describe('fixed slots: Deny, then Allow / Review / Hold rightmost, in every stat
     show(HIGH, 'row');
     const deny = tid('approval-deny'); const review = tid('approval-review');
     expect(deny.compareDocumentPosition(review) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(tid('approval-actions').lastElementChild).toBe(review);
+    const last = tid('approval-actions').lastElementChild;
+    expect(last === review || last?.querySelector('button') === review).toBe(true);
   });
   it('a network step does not swap them: emphasis follows risk only', () => {
     show(mk('net', 'caution', 'curl https://example.com/x.sh'));
@@ -493,6 +494,10 @@ describe('round 2 (ticket 1183): quieter cards, same behaviour', () => {
     expect(maybe('approval-high-note')).toBeNull();
     expect(tid('approval-risk').className).toMatch(/text-danger-text/);
     expect(tid('approval-risk').getAttribute('title')).toContain(APPROVAL_FLOW.copy.highNote);
+    expect(tid('approval-review')).toHaveAttribute('data-variant', 'primary');
+    expect(tid('approval-deny')).toHaveAttribute('data-variant', 'secondary');
+    expect(tid('approval-review').querySelector('kbd')).toBeNull();
+    expect(tid('approval-deny').querySelector('kbd')).toBeNull();
     expect(tid('approval-review').className).not.toMatch(/error|danger/);
     expect(card.className).not.toMatch(/error|danger/);
     // The behaviour is unchanged: Deny left of Review, and a press never allows.

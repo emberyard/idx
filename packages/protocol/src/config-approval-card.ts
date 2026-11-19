@@ -109,7 +109,7 @@ export const SERIOUS_APPROVAL = {
   /** How long the pointer must stay down on "Hold to allow" (the iPhone's `ios.motion.hold`). */
   holdMs: 1200,
   copy: {
-    review: PHONE_NATIVE.needs.review,
+    review: 'Review command',
     title: PHONE_NATIVE.approval.seriousTitle,
     hold: PHONE_NATIVE.approval.hold,
     holding: PHONE_NATIVE.approval.holding,
@@ -142,6 +142,8 @@ export const APPROVAL_CARD = {
     waiting: 'Needs your OK to continue',
     /** Headline: one step, all read-only, mixed. */
     one: (agent: string, what: string) => `${agent} wants to run ${what}`,
+    /** A delete is a finished sentence. "a command that deletes" stops before saying what. */
+    deleteFiles: (agent: string) => `${agent} wants to delete files`,
     allRead: (agent: string, n: number, cloud: string | null) => `${agent} wants to run ${n} read-only ${n === 1 ? 'check' : 'checks'}${cloud ? ` on ${cloud}` : ''}`,
     someCloud: (n: number, provider: string) => ` (${n} on ${provider})`,
     mixed: (agent: string, n: number, parts: string) => `${agent} wants to run ${n} steps: ${parts}`,

@@ -308,6 +308,7 @@ export function commandHeadline(d: CommandDescription, agent: string, heldTexts?
   const providers = [...new Set(counted.map((s) => s.provider).filter((p): p is string => p !== null))];
   if (counted.length === 1) {
     const s = counted[0]!;
+    if (s.tag === 'delete' && s.provider === null) return c.deleteFiles(agent);
     return c.one(agent, s.provider ? c.oneCloud(STEP_TAGS[s.tag].one, s.provider) : STEP_TAGS[s.tag].one);
   }
   if (counted.every((s) => s.tag === 'read')) {

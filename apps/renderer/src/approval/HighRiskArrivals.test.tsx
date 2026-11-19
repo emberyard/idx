@@ -26,7 +26,7 @@ describe('UX-57 high-risk arrival while typing', () => {
     const perm = makePermission({ id: 'hi', sessionId: 's2', tool: 'Bash', input: { command: 'sudo rm -rf /' }, risk: { level: 'serious', reason: 'Deletes' } });
     act(() => store.setState((s) => ({ permissions: { ...s.permissions, s2: [perm] } })));
     expect(screen.getByText(/Mobile app wants sudo rm -rf \//)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Review' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Review' })).toBeInTheDocument(); // toast action stays the short word; the card says Review command
     expect(document.activeElement).toBe(box());
     expect(box()).toHaveValue('still typing');
     expect(client.calls.filter((c) => c.method === 'session.answerPermission')).toHaveLength(0);
