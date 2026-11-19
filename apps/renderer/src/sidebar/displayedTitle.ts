@@ -1,9 +1,5 @@
-import { LAYOUT, resolveAboutChars } from '#config';
 import type { Message, Session } from '../host/rpc';
-import { useMediaQuery } from '../lib/useMediaQuery';
-import { useSimpler } from '../store/labs';
 import { sessionLabel } from '../store/selectors';
-import { usePrefs } from '../theme/prefs';
 import { aboutLine, aboutPlacement, withLabelTicket } from './aboutLine';
 import { rowTitleFor } from './rawTitle';
 
@@ -23,12 +19,10 @@ export function displayedChatTitle(
   return about && aboutPlacement(session) === 'title' ? withLabelTicket(session, about) : named;
 }
 
+/**
+ * The header name. Always the chat's own name (the same string a sidebar row keeps as its title), at every window width.
+ * The about line is what was asked; a wide window used to put that line in the header while the sidebar still showed the name.
+ */
 export function useDisplayedChatTitle(session: Pick<Session, 'title' | 'titleSource' | 'smart' | 'preview' | 'titleFull' | 'pinned' | 'labels'>, messages: readonly Message[] | undefined): string {
-  const simpler = useSimpler();
-  const rowLineOn = usePrefs((p) => p.rowLine !== false);
-  const legacyAboutOn = usePrefs((p) => p.chatAboutLine !== false);
-  const about = simpler ? rowLineOn : legacyAboutOn;
-  const chars = usePrefs((p) => resolveAboutChars(p.chatAboutChars));
-  const wide = useMediaQuery(`(min-width: ${LAYOUT.wide.minWidth}px)`);
-  return displayedChatTitle(session, messages, { about, wide, chars });
+  return displayedChatTitle(session, messages, { about: false, wide: false, chars: 0 });
 }

@@ -202,10 +202,11 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   // ticket 115: Chat ↔ Terminal: the same conversation in the chat view or in the real `claude` CLI (one writer at a time).
   const chatTerm = useChatTerminalTab(session?.projectId ?? null, sessionId);
   // R3-27: the status pill or the terminal icon, not both.
-  const headerPill = usePillState(sessionId);
   const sidebarOpen = useIdx((s) => s.sidebarOpen);
   const agyChat = useIsAntigravityChat(sessionId);
   const toggle = session ? chatTerminalToggle(session, { inViewWindow }) : ({ state: 'hidden' } as const);
+  // A waiting chat keeps the terminal control in this slot, dimmed. Removing it made the icons jump.
+  const terminalHold = toggle.state === 'disabled' ? toggle.reason : isBlocker(turn) ? turn?.text ?? 'Answer this chat first' : null;
   const terminals = useOptionalTerminalRegistry();
   const copyTools = useSessionCopyPrefs((s) => s.tools);
   const startedId = session?.providerSessionId !== undefined ? sessionId : null;
@@ -406,21 +407,18 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
         </span>
       ) : null}
       {/* Needs you (an approval, a question, an error) owns the header. A finished reply is still your turn to type, and Chat | CLI stays: it is the switch for every CLI that can hand off. */}
-      {/* ticket 1183 (R2-05): fixed slots. While the chat waits on you the switch keeps its place (invisible, out of the Tab order) instead of leaving, so the right cluster never jumps between chats. */}
-      {toggle.state !== 'hidden' && !headerPill ? (
+      {/* Fixed slot. A status pill or a chat that is waiting used to drop this control, so the terminal icon moved between chats. It stays, dimmed, with the reason. */}
+      {toggle.state !== 'hidden' ? (
         inBar ? (
-          // ticket 1160: a small icon toggle in the bar (Chat <-> the CLI); the words and the reason a disabled switch gives are its hover text.
-          <Tooltip label={toggle.state === 'disabled' && !chatTerm ? toggle.reason : chatTerm ? TOP_BAR.copy.toChat : TOP_BAR.copy.toCli(cliName)} side="bottom">
+          <Tooltip label={terminalHold && !chatTerm ? terminalHold : chatTerm ? TOP_BAR.copy.toChat : TOP_BAR.copy.toCli(cliName)} side="bottom">
             <IconButton label={chatTerm ? TOP_BAR.copy.toChat : TOP_BAR.copy.toCli(cliName)} size="sm" variant="quiet" data-testid="chat-cli-toggle" aria-pressed={chatTerm !== null && chatTerm !== undefined}
-              disabled={toggle.state === 'disabled' && !chatTerm} className={cn('shrink-0', noDrag, isBlocker(turn) && 'invisible')} onClick={() => switchSurface(chatTerm ? 'chat' : 'terminal')}>
+              disabled={terminalHold !== null && !chatTerm} className={cn('shrink-0', noDrag)} onClick={() => switchSurface(chatTerm ? 'chat' : 'terminal')}>
               {chatTerm ? <MessageSquare /> : <SquareTerminal />}
             </IconButton>
           </Tooltip>
         ) : (
-        // ticket 115 / ticket 468: Claude, Gemini, Grok and Cursor chats can run in their own CLI (same conversation); the switch says why when it cannot yet.
-        // ticket 577: one line always (the control wraps by default, and two lines made the header taller than its row, over the transcript at narrow widths); the title gives way instead.
-        <Segmented<ChatSurface> label="Show this chat as" className={cn('shrink-0 flex-nowrap', noDrag, isBlocker(turn) && 'invisible')} value={chatTerm ? 'terminal' : 'chat'}
-          options={[{ value: 'chat', label: CHAT_TERMINAL.copy.chatLabel, hint: CHAT_TERMINAL.copy.chatHint }, { value: 'terminal', label: CHAT_TERMINAL.copy.cliLabel(cliName), hint: toggle.state === 'disabled' && !chatTerm ? toggle.reason : toggle.hint, disabled: toggle.state === 'disabled' && !chatTerm }]}
+        <Segmented<ChatSurface> label="Show this chat as" className={cn('shrink-0 flex-nowrap', noDrag)} value={chatTerm ? 'terminal' : 'chat'}
+          options={[{ value: 'chat', label: CHAT_TERMINAL.copy.chatLabel, hint: CHAT_TERMINAL.copy.chatHint }, { value: 'terminal', label: CHAT_TERMINAL.copy.cliLabel(cliName), hint: terminalHold && !chatTerm ? terminalHold : toggle.hint, disabled: terminalHold !== null && !chatTerm }]}
           onValueChange={switchSurface} />
         )
       ) : null}

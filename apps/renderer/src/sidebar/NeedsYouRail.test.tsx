@@ -6,6 +6,22 @@ import { NeedsYouRail } from './NeedsYouRail';
 import { markMotionSettled } from '../ui';
 import { LIST_CAPS, NEEDS_YOU } from '#config';
 
+it('IDX-1215 D13: the open chat is highlighted in Needs you', () => {
+  const now = Date.now();
+  renderWithIdx(<NeedsYouRail />, {
+    state: {
+      activeProjectId: 'p1',
+      activeSessionByProject: { p1: 's1' },
+      projects: { p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo' }) },
+      sessions: { s1: makeSession({ id: 's1', projectId: 'p1', title: 'Approval waiting' }) },
+      attention: [makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'permission', since: now })],
+    },
+  });
+  const row = screen.getByRole('button', { name: /Approval waiting/ });
+  expect(row).toHaveAttribute('aria-current', 'true');
+  expect(row).toHaveAttribute('data-selected', 'true');
+});
+
 it('renders nothing at all when nothing waits on you: no header, no empty line', () => {
   const { container } = renderWithIdx(<NeedsYouRail />);
   expect(container).toBeEmptyDOMElement();

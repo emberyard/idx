@@ -1,13 +1,14 @@
-import { ATTENTION_STATE } from '#config';
+import { ATTENTION_STATE, LAYOUT } from '#config';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { getPreloadMock as pm } from '../test/preloadMock';
-import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
+import { makeAttention, makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
 import { openGroup } from '../test/chatMenu';
 import { placeMenu } from '../shell/placeMenu';
 import { findMenuEntry } from '../ui';
+import { mockMatchMedia } from '../test/media';
 import { SessionHeader } from './SessionHeader';
 import { ChatWidthButton } from './ChatWidthMenu';
 
@@ -36,6 +37,32 @@ const openMenu = async (user: ReturnType<typeof setup>['user']) => {
 const TOP = ['Rename chat⌘⇧E', 'Pin chat', 'Fork chat', 'Archive', 'More'];
 const COPY = ['Copy', 'Copy last answer⌘⇧C', 'Copy transcript⌘⇧M', 'Copy session as Markdown⌘⌥O', 'Copy chat ID', 'Copy resume command']; // first row is Back
 const MORE = ['More', 'Show terminal', 'Chat width⌃⌘W', 'Detail level⌘⌥L', 'Continue on phone via terminal', 'Open in terminal', 'Open in']; // first row is Back. Watch alerts and Expect left with Put away. ticket 639: New chats here moved to the project menu, What closing means… to Help
+
+describe('IDX-1215 D08: the header title is the chat name at every width', () => {
+  it('a wide window still shows the chat name, never the first message', () => {
+    mockMatchMedia((q) => q.includes(`${LAYOUT.wide.minWidth}px`));
+    const asked = 'Rename the quiet column and leave the tests that pin the title.';
+    renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: makeSession({ ...s1, title: 'One reply', titleFull: asked }) }, messages: { s1: [makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart(asked)] })] } } });
+    expect(screen.getByRole('button', { name: 'Rename chat: One reply' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: new RegExp(asked) })).toBeNull();
+  });
+});
+
+describe('IDX-1215 D14: the terminal control keeps its place', () => {
+  it('a chat that needs you still shows the Chat | Terminal switch, dimmed, in the same slot', () => {
+    const waiting = makeSession({ ...s1, status: 'needs_you' });
+    renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: waiting }, permissions: { s1: [{ id: 'p', sessionId: 's1', tool: 'Bash', input: { command: 'git push' }, suggestions: [], ts: 1 }] } } });
+    const group = within(screen.getByRole('banner', { name: 'Chat' })).getByRole('radiogroup', { name: 'Show this chat as' });
+    expect(group).not.toHaveClass('invisible');
+    expect(within(group).getByRole('radio', { name: /CLI/ })).toHaveAttribute('aria-disabled', 'true');
+  });
+  it('a failed chat keeps the same switch', () => {
+    renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: makeSession({ ...s1, status: 'error' }) }, attention: [makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'error', since: 1, summary: 'Stopped' })] } });
+    const group = within(screen.getByRole('banner', { name: 'Chat' })).getByRole('radiogroup', { name: 'Show this chat as' });
+    expect(group).toBeInTheDocument();
+    expect(group).not.toHaveClass('invisible');
+  });
+});
 
 describe('IDX-156: Gemini chat header', () => {
   const gem = makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', title: 'hi', providerSessionId: 'gemini:abc', profileId: 'gemini', model: 'gemini-3.1-pro-preview' });
