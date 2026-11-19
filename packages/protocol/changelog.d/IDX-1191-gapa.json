@@ -6,6 +6,6 @@
     "Header icon buttons sit on a 32 px pitch. The empty tray between them is not a flex item.",
     "Chats stay indented under their project.",
     "The dark selected wash stays 12% warm white.",
-    "The sidebar footer names the assistant and the window, for example Claude · 88% of this week, beside a 16 px ring. The main bar and the popover keep the pace bar."
+    "The sidebar footer names the account and the window, for example Personal · 88% of this week, beside a 16 px ring. The plan word stays in the hover. The product name is used only when the account has no name. The main bar and the popover keep the pace bar."
   ]
 }

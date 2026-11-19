@@ -15,6 +15,7 @@ import { useAccountCapabilities } from '../accounts/capabilities';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import type { IdxState } from '../store/store';
 import { fullHistory } from '../store/hydrate';
+import { useDisplayedChatTitle } from '../sidebar/displayedTitle';
 import { hasPlaceholderName, isQuickChat, projectLabel, sessionLabel } from '../store/selectors';
 import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatScope';
 import { useSessionActions } from '../store/sessionActions';
@@ -106,9 +107,9 @@ function CloseColumn({ column, className }: { column: number; className?: string
  * The model, account and mode live only in the composer (ticket 58, 230: each fact is shown once). The project is the tab
  * above (ticket 230), so the title stands alone; a popped-out chat window has no tab strip and keeps `project / title`.
  */
-type HeaderFields = Pick<Session, 'id' | 'projectId' | 'title' | 'titleFull' | 'providerSessionId' | 'pinned' | 'kind' | 'status' | 'profileId' | 'model' | 'permissionMode'> & { handedOff: boolean };
+type HeaderFields = Pick<Session, 'id' | 'projectId' | 'title' | 'titleSource' | 'smart' | 'preview' | 'labels' | 'titleFull' | 'providerSessionId' | 'pinned' | 'kind' | 'status' | 'profileId' | 'model' | 'permissionMode'> & { handedOff: boolean };
 function headerFields(s: Session | undefined): HeaderFields | undefined {
-  return s && { id: s.id, projectId: s.projectId, title: s.title, titleFull: s.titleFull, providerSessionId: s.providerSessionId, pinned: s.pinned, kind: s.kind, status: s.status, profileId: s.profileId, model: s.model, permissionMode: s.permissionMode, handedOff: s.handoff !== undefined };
+  return s && { id: s.id, projectId: s.projectId, title: s.title, titleSource: s.titleSource, smart: s.smart, preview: s.preview, labels: s.labels, titleFull: s.titleFull, providerSessionId: s.providerSessionId, pinned: s.pinned, kind: s.kind, status: s.status, profileId: s.profileId, model: s.model, permissionMode: s.permissionMode, handedOff: s.handoff !== undefined };
 }
 
 /** ticket 1160: while this header draws into the top bar it tells the bar so, and the bar drops its own page title and menu. */
@@ -251,9 +252,8 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
     }, () => { if (live) setMeasuredRow(null); });
     return () => { live = false; };
   }, [client, sessionId, messagesHere, metered]);
-  // R3-03: the same string the selected sidebar row shows. Called before the draft return so the hook order stays fixed.
-  // The header names the chat the way the sidebar's stored name does. A wide window must not swap in the first message (that text stays in the tooltip).
-  const shownTitle = session ? sessionLabel(session) : '';
+  // The header and the selected row share one helper. A placeholder name is not replaced by the first message.
+  const shownTitle = useDisplayedChatTitle(session ?? { title: '', pinned: false }, messagesHere);
   // A draft column (a new chat nobody has sent into yet) still needs its close control.
   if (multi && enabled && !sessionId && !embedded) {
     return (

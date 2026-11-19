@@ -165,7 +165,7 @@ export function Sidebar() {
         <ArchiveCounts />
         <UpdateFooter />
         {/* ticket 1176 (W3): one 44 px footer row: the account's usage left, the gear (and the time ledger) right. The strip under the main area is gone. */}
-        <footer className="flex h-topbar min-w-0 shrink-0 items-center gap-1 px-2">
+        <footer className="flex h-topbar min-w-0 shrink-0 items-center gap-1 py-0 pr-2 pl-4">
           <UsageBar place="sidebar" />
           {/* ticket 1165: Activity moved into the nav list above (ticket 1183). The pair is pushed right with ml-auto. */}
           <span className="ml-auto flex shrink-0 items-center gap-1">

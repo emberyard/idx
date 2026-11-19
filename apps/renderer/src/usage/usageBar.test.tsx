@@ -9,7 +9,7 @@ import { createFakeHost } from '../test/fakeHost';
 import { makeProfile } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { sanitizePrefs, usePrefs } from '../theme/prefs';
-import { UsageBar } from './UsageBar';
+import { sidebarUsageLine, UsageBar } from './UsageBar';
 import { UsageStrip } from './UsageStrip';
 import { bestNow, checkedText, headlineWindow, headroomOf, headerMeterWindows } from './barModel';
 import { setUsagePanelOpen } from './usagePanel';
@@ -203,10 +203,11 @@ describe('IDX-747: the usage bar', () => {
     renderWithIdx(<UsageBar place="sidebar" />, { state: { profiles } });
     const bar = screen.getByTestId('thin-usage-bar');
     const line = within(bar).getByTestId('usage-measure');
-    expect(line).toHaveTextContent('Claude · 88% of this week');
+    expect(line).toHaveTextContent('Personal · 88% of this week');
+    expect(line).toHaveAttribute('title', 'Personal · 88% of this week · Pro');
     expect(line.textContent).not.toBe('88%');
     const meter = within(bar).getByRole('meter');
-    expect(meter).toHaveAttribute('aria-label', 'Claude · 88% of this week');
+    expect(meter).toHaveAttribute('aria-label', 'Personal · 88% of this week · Pro');
     expect(meter).toHaveAttribute('data-variant', 'ring');
     expect(meter).toHaveClass('size-icon');
     expect(meter).toHaveAttribute('data-state', 'near');
@@ -222,7 +223,17 @@ describe('IDX-747: the usage bar', () => {
     });
     setLab('on');
     renderWithIdx(<UsageBar place="sidebar" />, { state: { profiles } });
-    expect(within(screen.getByTestId('thin-usage-bar')).getByTestId('usage-measure')).toHaveTextContent('Claude · 42% of this session');
+    expect(within(screen.getByTestId('thin-usage-bar')).getByTestId('usage-measure')).toHaveTextContent('Personal · 42% of this session');
+  });
+  it('two accounts of one assistant read as two lines', () => {
+    const rows = stripAccounts(profiles, { personal: usage('personal', 10, 88), work: usage('work', 10, 41) }, { personal: { plan: 'Pro' } as never, work: { plan: 'Max' } as never }, NOW);
+    const personal = rows.find((a) => a.id === 'personal')!;
+    const work = rows.find((a) => a.id === 'work')!;
+    const personalLine = sidebarUsageLine(personal, headlineWindow(personal)!, profiles[0]);
+    const workLine = sidebarUsageLine(work, headlineWindow(work)!, profiles[1]);
+    expect(personalLine).toBe('Personal · 88% of this week');
+    expect(workLine).toBe('Company · 41% of this week');
+    expect(personalLine).not.toBe(workLine);
   });
   it('ticket 925 + 941: a CLI with no plan limit that the app has read is on the bar as "No plan limit from this CLI"; one never read or not installed is not', async () => {
     useAccountMeta.setState({

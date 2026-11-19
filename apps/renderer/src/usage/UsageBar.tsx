@@ -2,7 +2,7 @@ import { ACCOUNTS, CLI_MARK, USAGE_ABSENT, USAGE_BAR, USAGE_STRIP, usageAbsentCo
 import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
 import { ArrowUpRight, ChevronRight, RefreshCw } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
-import { asOfText, resetText, usageIsStale, useAccountMeta } from '../accounts/meta';
+import { asOfText, planOf, resetText, usageIsStale, useAccountMeta } from '../accounts/meta';
 import { clockText } from '../activity/limitsModel';
 import { Popover } from '../chat/ChatStatus';
 import { cn } from '../lib/cn';
@@ -39,22 +39,36 @@ const noFiveHour = (a: StripAccount): boolean => a.planWindows && a.reported && 
 
 /** "this week" / "this session": the words after "88% of", so the percent is never of nothing. */
 function windowPhrase(w: StripWindow): string {
-  if (w.role === 'weekly') return 'this week';
-  if (w.role === 'session') return 'this session';
+  if (w.role === 'weekly') return C.windowWeek;
+  if (w.role === 'session') return C.windowSession;
   return w.label.charAt(0).toLowerCase() + w.label.slice(1);
 }
 
-/** Sidebar footer: "Claude · 88% of this week". The product names the assistant; the phrase names the window. */
-export function sidebarUsageLine(a: StripAccount, w: StripWindow, profile: Profile | undefined): string {
+/** Who the footer names: the account label, or the product only when that label is empty. */
+export function sidebarUsageWho(a: StripAccount, profile: Profile | undefined): string {
+  const named = a.label.trim();
+  if (named) return named;
   const agent = brandIconForAccountKind(profile?.kind ?? profile?.provider) as AgentChoice | null;
-  const who = agent ? CLI_MARK.products[agent] : a.label;
-  if (w.reached) return `${who} · limit of ${windowPhrase(w)}`;
-  if (w.percent === undefined) return `${who} · ${S.notReported}`;
-  return `${who} · ${w.percent}% of ${windowPhrase(w)}`;
+  return agent ? CLI_MARK.products[agent] : a.label;
 }
 
-/** One account on the bar: name, its weekly limit (or the 5-hour window), percent and when it resets. The sidebar row names the assistant and the window ("Claude · 88% of this week") beside an icon-size ring. A real failed check shows the failure in words. A CLI that cannot report a plan window stays calm. */
-function Item({ a, now, compact = false, profile }: { a: StripAccount; now: number; compact?: boolean; profile?: Profile | undefined }) {
+/** Sidebar footer: "<account> · 88% of this week". Two accounts of one assistant stay distinct. */
+export function sidebarUsageLine(a: StripAccount, w: StripWindow, profile: Profile | undefined): string {
+  const who = sidebarUsageWho(a, profile);
+  const phrase = windowPhrase(w);
+  if (w.reached) return C.sidebarLimit(who, phrase);
+  if (w.percent === undefined) return C.sidebarMissing(who, S.notReported);
+  return C.sidebarOf(who, w.percent, phrase);
+}
+
+/** Hover keeps the plan word ("Pro") that the line itself does not. */
+export function sidebarUsageTip(line: string, plan: string | undefined): string {
+  const named = plan?.trim();
+  return named ? C.sidebarTip(line, named) : line;
+}
+
+/** One account on the bar: name, its weekly limit (or the 5-hour window), percent and when it resets. The sidebar row names the account and the window ("Personal · 88% of this week") beside an icon-size ring. A real failed check shows the failure in words. A CLI that cannot report a plan window stays calm. */
+function Item({ a, now, compact = false, profile, plan }: { a: StripAccount; now: number; compact?: boolean; profile?: Profile | undefined; plan?: string | undefined }) {
   const w = headlineWindow(a);
   const failed = a.check?.ok === false ? a.check.failure : undefined;
   const absent = absentCommand(a);
@@ -82,13 +96,14 @@ function Item({ a, now, compact = false, profile }: { a: StripAccount; now: numb
   }
   const reset = resetText(w.resetsAt, now);
   const measure = sidebarUsageLine(a, w, profile);
+  const tip = sidebarUsageTip(measure, plan);
   const figure = w.reached ? 'limit' : w.percent !== undefined ? `${w.percent}%` : S.notReported;
   return (
     <span data-bar-account={a.id} className="flex min-w-0 shrink-0 items-center gap-1.5">
       {compact ? (
         <>
-          <span data-testid="usage-measure" className="min-w-0 truncate text-foreground" title={measure}>{measure}</span>
-          <Meter variant="ring" value={w.percent === undefined ? null : clampPct(w.percent)} label={measure} valueText={w.percent === undefined ? S.notReported : S.used(w.percent)} />
+          <span data-testid="usage-measure" className="min-w-0 truncate text-foreground" title={tip}>{measure}</span>
+          <Meter variant="ring" value={w.percent === undefined ? null : clampPct(w.percent)} label={tip} valueText={w.percent === undefined ? S.notReported : S.used(w.percent)} />
         </>
       ) : (
         <span className="max-w-24 truncate text-foreground" title={a.label}>{a.label}</span>
@@ -169,11 +184,12 @@ export function UsageBar({ place = 'main' }: { place?: 'main' | 'sidebar' } = {}
     <div data-testid="thin-usage-bar" role="group" aria-label={C.barAria} className={cn('app-no-drag flex items-center gap-2 text-xs text-muted-foreground', place === 'sidebar' ? 'min-w-0 flex-1' : 'h-control-sm shrink-0 border-t border-border bg-sidebar px-3')}>
       <Tooltip label={C.open} className="flex min-w-0 flex-1">
       <button ref={anchor} type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={`${C.open}. ${summary}`} onClick={() => setUsagePanelOpen(!open)}
-        className="flex h-control-xs min-w-0 w-full flex-1 items-center gap-2 overflow-hidden whitespace-nowrap rounded-md px-1 text-left state-fill hover:text-foreground focus-ring">
+        className={cn('flex h-control-xs min-w-0 w-full flex-1 items-center gap-2 overflow-hidden whitespace-nowrap rounded-md text-left state-fill hover:text-foreground focus-ring', place === 'sidebar' ? 'px-0' : 'px-1')}>
         {anyPercent && place !== 'sidebar' ? <span className="shrink-0">{C.used}</span> : null}
         {shown.map((a) => {
           const profile = profiles.find((p) => p.id === a.id);
-          return <Item key={a.id} a={a} now={now} compact={place === 'sidebar'} {...(profile ? { profile } : {})} />;
+          const plan = planOf(details[a.id]);
+          return <Item key={a.id} a={a} now={now} compact={place === 'sidebar'} {...(profile ? { profile } : {})} {...(plan ? { plan } : {})} />;
         })}
         {more > 0 ? <span className="shrink-0">{C.more(more)}</span> : null}
       </button>

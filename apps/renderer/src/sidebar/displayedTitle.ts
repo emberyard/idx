@@ -1,4 +1,4 @@
-import { LAYOUT, resolveAboutChars } from '#config';
+import { DEFAULT_SESSION_TITLE, LAYOUT, resolveAboutChars } from '#config';
 import type { Message, Session } from '../host/rpc';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { useSimpler } from '../store/labs';
@@ -18,7 +18,10 @@ export function displayedChatTitle(
   messages: readonly Message[] | undefined,
   opts: { about: boolean; wide: boolean; chars: number },
 ): string {
-  const named = rowTitleFor(session, sessionLabel(session), messages);
+  const stored = sessionLabel(session);
+  // A placeholder name ("New chat") stays that name in the header and the row. The first message stays in the hover.
+  if (stored === DEFAULT_SESSION_TITLE) return stored;
+  const named = rowTitleFor(session, stored, messages);
   const about = opts.about && opts.wide ? aboutLine(session, messages, opts.chars) : '';
   return about && aboutPlacement(session) === 'title' ? withLabelTicket(session, about) : named;
 }
