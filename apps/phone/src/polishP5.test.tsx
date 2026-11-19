@@ -6,7 +6,8 @@ import type { Connection } from './connection';
 import { Home } from './screens/Home';
 import { ChatScreen, QUIET_AFTER_MS, turnSteps, workingLine } from './screens/Chat';
 import { numberLines } from './screens/Changes';
-import { BrandIcon, elapsed, shortModel } from './parts/ui';
+import { BrandIcon, elapsed, resolvedPhoneTheme, shortModel } from './parts/ui';
+import { useV2 } from './v2';
 import { NO_SAFETY, setHome, usePhone } from './store';
 
 /** IDX-1180 (polish P5): the phone web app's Inbox shows every waiting request most urgent first, a chat docks its request above the message box, a running chat has a live line, a diff has numbers, marks are one colour. */
@@ -127,6 +128,23 @@ describe('model names, clocks and marks', () => {
     expect(svg.getAttribute('data-brand-icon')).toBe('gemini');
     expect(svg.getAttribute('data-brand-tone')).toBe('colour');
     expect(svg.querySelector('linearGradient, [fill="#3186FF"]')).not.toBeNull();
+  });
+
+  it('System theme checks the brand colour against the phone scheme, not a dark window', () => {
+    expect(resolvedPhoneTheme('system', 'light')).toBe('light');
+    expect(resolvedPhoneTheme('dark', 'light')).toBe('dark');
+    const mq = { matches: true, addEventListener: () => undefined, removeEventListener: () => undefined };
+    vi.stubGlobal('matchMedia', () => mq);
+    document.documentElement.removeAttribute('data-theme');
+    useV2.setState({ theme: 'system' });
+    const { container, unmount } = render(<BrandIcon id="claude" />);
+    // Claude's orange misses 3:1 on the light window and clears it on dark.
+    expect(container.querySelector('svg')!.getAttribute('data-brand-tone')).toBe('mono');
+    unmount();
+    useV2.setState({ theme: 'dark' });
+    const dark = render(<BrandIcon id="claude" />);
+    expect(dark.container.querySelector('svg')!.getAttribute('data-brand-tone')).toBe('colour');
+    vi.unstubAllGlobals();
   });
 });
 

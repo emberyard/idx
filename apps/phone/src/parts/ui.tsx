@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react';
+import { useId, useSyncExternalStore, type ReactNode } from 'react';
 import { DANGER_DIALOGS, GLOSSARY, PHONE_REMOTE, MODE_BARS, permissionModeDescription, permissionModeInfo, phoneStartMode, type PermissionModeId } from '@idx/protocol/config';
 import type { Session } from '@idx/protocol/schemas';
 import type { Snooze } from '@idx/protocol/schemas';
@@ -7,6 +7,7 @@ import { BRAND_COLOUR, BRAND_DOMINANT, BRAND_ICONS, brandColourMarkup, type Bran
 import { contrast, paint, parseColor, type ThemeName } from '@idx/tokens';
 import { useConn } from '../app';
 import { usePhone } from '../store';
+import { useV2, type ThemeChoice } from '../v2';
 import { Icon } from './icons';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { BYPASS_HELD, bypassAsksSentence } from '@idx/protocol/config-bypass';
@@ -190,9 +191,29 @@ function brandReaches(id: BrandIconId, theme: ThemeName): boolean {
   return contrast(parseColor(hex), paint(theme, ['background'])) >= 3;
 }
 
-function phoneTheme(): ThemeName {
-  if (typeof document === 'undefined') return 'dark';
-  return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+/** System follows the phone. Light and Dark are the saved choice. */
+export function resolvedPhoneTheme(choice: ThemeChoice, system: ThemeName): ThemeName {
+  return choice === 'light' || choice === 'dark' ? choice : system;
+}
+
+function systemScheme(): ThemeName {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return 'dark';
+  return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+}
+
+function useResolvedPhoneTheme(): ThemeName {
+  const choice = useV2((s) => s.theme);
+  const system = useSyncExternalStore(
+    (onChange) => {
+      if (typeof window.matchMedia !== 'function') return () => undefined;
+      const mq = window.matchMedia('(prefers-color-scheme: light)');
+      mq.addEventListener('change', onChange);
+      return () => mq.removeEventListener('change', onChange);
+    },
+    systemScheme,
+    () => 'dark' as ThemeName,
+  );
+  return resolvedPhoneTheme(choice, system);
 }
 
 /**
@@ -202,7 +223,7 @@ function phoneTheme(): ThemeName {
 export function BrandIcon({ id, label }: { id: BrandIconId; label?: string }) {
   const icon = BRAND_ICONS[id];
   const uid = useId();
-  const colour = brandReaches(id, phoneTheme()) ? BRAND_COLOUR[id] : undefined;
+  const colour = brandReaches(id, useResolvedPhoneTheme()) ? BRAND_COLOUR[id] : undefined;
   return (
     <svg data-brand-icon={id} data-brand-tone={colour ? 'colour' : 'mono'} viewBox={icon.viewBox} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}
       className={`brand-icon${colour?.kind === 'ink' ? ' brand-ink' : ''}`} fill={colour?.kind === 'flat' ? colour.fill : 'currentColor'}>
@@ -215,19 +236,25 @@ export function BrandIcon({ id, label }: { id: BrandIconId; label?: string }) {
 
 const BYPASS_NOTICE_KEY = 'idx.phone.bypassNoticeDismissed';
 
-/** The one-time Bypass sentence. Closing it stores the dismissal on this phone only. */
-export function bypassNoticeDismissed(): boolean {
-  try { return window.localStorage.getItem(BYPASS_NOTICE_KEY) === '1'; } catch { return false; }
+/** Closing the sentence hides it for this project only. Another project still shows it. */
+export function bypassNoticeKey(projectId: string): string {
+  return `${BYPASS_NOTICE_KEY}.${projectId}`;
 }
 
-export function dismissBypassNotice(): void {
-  try { window.localStorage.setItem(BYPASS_NOTICE_KEY, '1'); } catch { /* private mode: gone for this visit via state */ }
+export function bypassNoticeDismissed(projectId: string): boolean {
+  if (!projectId) return false;
+  try { return window.localStorage.getItem(bypassNoticeKey(projectId)) === '1'; } catch { return false; }
+}
+
+export function dismissBypassNotice(projectId: string): void {
+  if (!projectId) return;
+  try { window.localStorage.setItem(bypassNoticeKey(projectId), '1'); } catch { /* private mode: gone for this visit via state */ }
 }
 
 export function BypassOnce({ held, onDismiss }: { held: Parameters<typeof bypassAsksSentence>[0] | undefined; onDismiss(): void }) {
   return (
     <div className="bypass-once" data-bypass-notice data-testid="bypass-notice">
-      <Notice data-testid="bypass-asks">{bypassAsksSentence(held ?? BYPASS_HELD.defaultHeld)}</Notice>
+      <Notice data-testid="bypass-asks">{`Bypass is on. ${bypassAsksSentence(held ?? BYPASS_HELD.defaultHeld)}`}</Notice>
       <IconButton variant="quiet" aria-label="Close" data-testid="bypass-notice-close" onClick={onDismiss}><Icon name="x" /></IconButton>
     </div>
   );
