@@ -17,7 +17,7 @@ const EVENT_SWITCHES = [['emailChatFinished', 'chatFinished'], ['emailChatFailed
 export function EmailRows() {
   return (
     <>
-      <TextRow k="bypassNoticeEmail" testId="bypass-email" more={C.emailHelp} placeholder={C.emailPlaceholder} validate={(v) => (v.trim() === '' || /^\S+@\S+\.\S+$/.test(v.trim()) ? null : S.invalidAddress)} />
+      <TextRow k="bypassNoticeEmail" testId="bypass-email" more={C.emailHelp} placeholder={C.emailPlaceholder} saveLabel={C.emailSave} validate={(v) => (v.trim() === '' || /^\S+@\S+\.\S+$/.test(v.trim()) ? null : S.invalidAddress)} />
       {EVENT_SWITCHES.map(([key, id]) => <SwitchRow key={key} k={key} testId={`email-${id}`} more={S.switches[id].help} />)}
     </>
   );

@@ -16,7 +16,7 @@ import { markUndone, openSheet, useHasShipBar } from '../ship/shipStore';
 import { UndoTurn } from '../ship/UndoTurn';
 import { useActions, useClient, useIdx } from '../store/context';
 import { useLab } from '../store/labs';
-import { Button, Card, FOLD_HEADER, FoldChevron, toast, useFold } from '../ui';
+import { Button, FOLD_HEADER, FoldChevron, toast, useFold } from '../ui';
 import { fileParts, isInsideProject, projectRelative } from './paths';
 import type { ChangedFile } from './timeline';
 
@@ -163,8 +163,8 @@ export function TurnEndCard({ sessionId, messageId, files, diffAvailable, source
   // No files and nothing unknown: no card, the turn footer is unchanged.
   if (files.length === 0 && !unknown) return null;
   return (
-    <Card role="region" padded={false} aria-label="Changed files" tabIndex={0} onKeyDown={key} data-testid="turn-end-card" data-state={dataState} data-head={head} data-latest={latest || undefined}
-      data-session={sessionId} className={cn('focus-ring', enter && 'animate-message-in')}>
+    <section role="region" aria-label="Changed files" tabIndex={0} onKeyDown={key} data-testid="turn-end-card" data-state={dataState} data-head={head} data-latest={latest || undefined}
+      data-session={sessionId} className={cn('transcript-card border-border bg-card focus-ring', enter && 'animate-message-in')}>
       <header className="group/files flex h-control items-center gap-2 px-3 text-sm text-muted-foreground">
         <span data-testid="turn-end-head" className="min-w-0 truncate font-medium text-foreground">{headText}</span>
         {head === 'large' ? <span data-testid="turn-end-large" className="shrink-0 type-caption text-muted-foreground">{C.card.large}</span> : null}
@@ -181,7 +181,7 @@ export function TurnEndCard({ sessionId, messageId, files, diffAvailable, source
           ) : undone ? (
             <Button size="sm" variant="secondary" data-testid="turn-end-review" data-slot="review" onClick={undoTheUndo}>{C.card.undoTheUndo}</Button>
           ) : (
-            <Button size="sm" variant="secondary" data-testid="turn-end-review" data-slot="review" onClick={review}>{C.review}</Button>
+            <Button size="sm" variant="secondary" data-testid="turn-end-review" data-slot="review" onClick={review}>{diffAvailable ? C.openDiff : C.review}</Button>
           )}
         </span>
       </header>
@@ -225,6 +225,6 @@ export function TurnEndCard({ sessionId, messageId, files, diffAvailable, source
       ) : null}
       {undoOpen ? <div className="px-3 pb-3"><UndoTurn sessionId={sessionId} messageId={messageId} onClose={() => setUndoOpen(false)} /></div> : null}
       {latest && !barOnScreen ? <div ref={sheetRef} className="px-3 pb-3 empty:hidden"><ShipSheets sessionId={sessionId} fixSends={ship.review?.fixSends ?? 0} runIds={runIds} /></div> : null}
-    </Card>
+    </section>
   );
 }

@@ -72,7 +72,7 @@ describe('Inbox: every waiting request, most urgent first', () => {
     const c = screen.getAllByTestId('needs-card').find((x) => x.getAttribute('data-risk') === 'high')!;
     expect(c.textContent).not.toContain('Chat c');
     expect(c.textContent).toContain('run c');
-    expect(c.textContent).not.toContain('Why c');
+    expect(c.textContent).toContain('Why c');
   });
   it('one waiting request docks its buttons (solo)', () => {
     setHome({ projects: [project], sessions: [session('a')], attention: [att('a', 1)], profiles: [] }, now);

@@ -4,7 +4,7 @@ import { guardKeyboard } from '../chat/cardFocus';
 import { HoldAllow } from '../chat/HoldAllow';
 import { riskIcon } from '../chat/risk';
 import { cn } from '../lib/cn';
-import { Button, Card } from '../ui';
+import { Button } from '../ui';
 import { type RiskTier, tierLevel } from './riskWord';
 
 /**
@@ -48,10 +48,10 @@ export interface CardFrameProps extends Omit<HTMLAttributes<HTMLElement>, 'class
  */
 export const CardFrame = forwardRef<HTMLElement, CardFrameProps>(function CardFrame({ tier, variant = 'full', enter = false, className, children, ...rest }, ref) {
   return (
-    <Card ref={ref as never} role="group" tabIndex={-1} data-variant={variant} data-risk={tier} data-accent={tier === 'high' ? 'danger' : 'needs'} data-attn-edge="" {...rest}
-      className={cn('group/perm relative outline-none focus-ring', enter && 'animate-message-in', className)}>
+    <section ref={ref as never} role="group" tabIndex={-1} data-variant={variant} data-risk={tier} data-accent={tier === 'high' ? 'danger' : 'needs'} data-attn-edge="" {...rest}
+      className={cn('transcript-card border-border bg-card p-4 text-foreground group/perm relative outline-none focus-ring', enter && 'animate-message-in', className)}>
       {children}
-    </Card>
+    </section>
   );
 });
 
