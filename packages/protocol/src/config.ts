@@ -3851,8 +3851,8 @@ export const CHAT_LABELS = {
     prCopyTip: (n: number) => `Pull request #${n}, seen in this chat. Click to copy the number.`,
     copied: (what: string) => `Copied ${what}`,
     copyFailed: "Couldn't copy",
-    settingsLabel: 'Chat header labels',
-    settingsHelp: 'Show the ticket and the branch beside the chat name.',
+    settingsLabel: 'Ticket and branch',
+    settingsHelp: 'Show ticket and branch in the chat header.',
     reset: 'Reset',
     chipsLabel: 'Labels of this chat',
     derived: 'Read from this chat on this Mac. No AI.',
@@ -8199,8 +8199,12 @@ export const CHAT_PROCESSES = {
   childrenFile: 'children.json',
   /** `ps` output read for Diagnostics memory and the reaper, capped at this many bytes. */
   psMaxBytes: 16 * 1024 * 1024,
-  /** Settings ▸ Diagnostics refreshes "Running now" this often while it is open. */
+  /** Settings ▸ Diagnostics refreshes the live CLI list this often while it is open. */
   diagnosticsRefreshMs: 5000,
+  /** Session counts and CLI processes are different. This section is the processes. */
+  section: 'Live CLI processes',
+  none: 'No CLI is running',
+  noneHelp: 'A chat starts its CLI when you send to it.',
   /** Test-only env overrides (the live lifecycle check cannot wait 10 minutes). */
   envIdleStopMs: 'IDX_CHAT_IDLE_STOP_MS',
   envMaxLive: 'IDX_CHAT_MAX_LIVE',

@@ -2,7 +2,7 @@ import { FolderOpen, RefreshCw, ShieldCheck } from 'lucide-react';
 import { ApprovalsLog, BypassLog } from './ApprovalSettings';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { type ReactNode, useState } from 'react';
-import { FOLDS, GEMINI_CLI, geminiVersionStatus, HEALTH, LIST_CAPS, MODELS, OBSERVABILITY, PERF, PERMISSIONS, REAL_SMOKE, UNITS } from '#config';
+import { CHAT_PROCESSES, FOLDS, GEMINI_CLI, geminiVersionStatus, HEALTH, LIST_CAPS, MODELS, OBSERVABILITY, PERF, PERMISSIONS, REAL_SMOKE, UNITS } from '#config';
 import { SYNC_CHECK } from '@idx/protocol/config-sync-check';
 import { useLab } from '../store/labs';
 import { LogHealth } from './LogHealth';
@@ -88,7 +88,7 @@ export function Diagnostics() {
           <Row label="Crash reports kept" description={OBSERVABILITY.crashes.kept} compact><Value>{String(d.main.crashDumps)}</Value></Row>
         </Section>
       ) : null}
-      <Section name="Running now" bare><RunningNow /></Section>
+      <Section name={CHAT_PROCESSES.section} bare><RunningNow /></Section>
       <Section name={SUPERVISOR.copy.section} bare><SupervisorCard /></Section>
       <Section name="Approvals log"><ApprovalsLog /></Section>
       <Section name={BYPASS_HELD.copy.logTitle} bare><BypassLog /></Section>
