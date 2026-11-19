@@ -6,7 +6,7 @@ import { usePhone } from '../store';
 import { Header, Section } from '../parts/ui';
 import { Icon } from '../parts/icons';
 import { setTheme, useV2, type ThemeChoice } from '../v2';
-import { RowItem, RowLink, RowMain, RowMeta, RowSummaryText, RowTitle, RowValue, Segmented } from '../kit';
+import { Disclosure, RowItem, RowLink, RowMain, RowMeta, RowSummaryText, RowTitle, RowValue, Segmented } from '../kit';
 
 const S = PHONE_REMOTE.v2.settings;
 const THEMES: readonly ThemeChoice[] = ['system', 'light', 'dark'];
@@ -37,14 +37,13 @@ export function SettingsScreen() {
               <RowTitle>{S.mac}</RowTitle>
               <RowSummaryText data-testid="mac-status"><span className={`mac-dot ${state === 'online' ? 'mac-dot-on' : 'mac-dot-off'}`} aria-hidden /> {status}</RowSummaryText>
             </RowMain>
-            <details className="fold" data-testid="mac-details">
-              <summary>{S.about}</summary>
+            <Disclosure className="fold" data-testid="mac-details" summary={S.about}>
               <dl className="facts">
                 <dt>{S.version}</dt><dd data-testid="mac-version">{host?.version ?? S.unknownValue}</dd>
                 <dt>{S.address}</dt><dd data-testid="mac-address">{window.location.host}</dd>
                 <dt>{S.protocol}</dt><dd data-testid="mac-protocol">{host ? String(host.protocol) : S.unknownValue}</dd>
               </dl>
-            </details>
+            </Disclosure>
           </RowItem>
         </ul>
       </Section>

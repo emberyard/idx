@@ -62,8 +62,9 @@ for (const story of stories) {
       if (target) await target.hover();
     }
     if (mode === 'focus-visible') {
-      const target = await page.$('[data-force] button, [data-force] input, [data-force] textarea');
-      if (target) await target.focus();
+      await page.evaluate(() => document.documentElement.setAttribute('data-focus-kbd', ''));
+      const target = await page.$('[data-force] input, [data-force] textarea, [data-force] button');
+      if (target) await target.evaluate((el) => { (el).focus({ focusVisible: true }); });
     }
     if (id.startsWith('screens')) {
       await page.waitForFunction(() => {

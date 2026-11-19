@@ -3,7 +3,7 @@ import { Bell, Plus, Settings } from 'lucide-react';
 import { useRef, useState, type ReactElement, type ReactNode } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import {
-  Badge, Button, Card, Check, Chip, DateRange, Dialog, DropdownMenu, EmptyState, Field, FoldHeader, IconButton, InlineCode,
+  Badge, Button, Card, Check, Chip, DateRange, Dialog, DialogFooter, DropdownMenu, EmptyState, Field, FoldHeader, IconButton, InlineCode,
   Input, Kbd, Listbox, Loader, Meter, Notice, Popover, Radio, RadioGroup, Row, SearchField, Segmented, Select, Skeleton,
   StatusGlyph, Switch, Table, Tabs, Td, Textarea, TextLink, Th, Tooltip, Tr, useFold,
 } from '../src/ui';
@@ -108,19 +108,27 @@ function FoldDemo({ mode }: { mode: Mode }) {
 }
 function Layers({ mode }: { mode: Mode }) {
   const anchor = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(mode !== 'default' && mode !== 'disabled');
+  const [open, setOpen] = useState(mode === 'focus');
+  const [name, setName] = useState('api-server');
+  const showDialog = mode === 'focus';
   return (
     <Hold mode={mode}>
-      <Dialog open={open && mode !== 'hover'} onOpenChange={setOpen} title="Rename" description="A short name.">
-        <div className="p-4"><Button variant="secondary" onClick={() => setOpen(false)}>Close</Button></div>
+      <Dialog open={showDialog && open} onOpenChange={setOpen} title="Rename" description="A short name.">
+        <div className="flex flex-col gap-3 px-4 py-3">
+          <Field label="Name">{(c) => <Input {...c} value={name} onChange={(e) => setName(e.target.value)} />}</Field>
+          <DialogFooter>
+            <Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button onClick={() => setOpen(false)}>Save</Button>
+          </DialogFooter>
+        </div>
       </Dialog>
       <Button ref={anchor} variant="secondary" disabled={mode === 'disabled'} onClick={() => setOpen(true)}>Open dialog</Button>
-      <Popover open={mode === 'hover' || mode === 'focus'} onOpenChange={() => {}} anchorRef={anchor} label="Details">
+      <Popover open={mode === 'hover'} onOpenChange={() => {}} anchorRef={anchor} label="Details">
         <p className="type-ui p-3">A popover on the menu shadow.</p>
       </Popover>
-      <Tooltip label="Settings"><IconButton label="Settings"><Settings aria-hidden /></IconButton></Tooltip>
-      <DropdownMenu label="Chat menu" open={mode === 'focus'} entries={[{ kind: 'item', id: 'pin', label: 'Pin', onSelect: () => {} }]} />
-      <Listbox id="lab-projects" label="Projects" options={opts} activeId="main" onActiveChange={() => {}} onSelect={() => {}} emptyText="None" />
+      {mode === 'focus' ? null : <Tooltip label="Settings"><IconButton label="Settings"><Settings aria-hidden /></IconButton></Tooltip>}
+      {mode === 'focus' ? null : <DropdownMenu label="Chat menu" entries={[{ kind: 'item', id: 'pin', label: 'Pin', onSelect: () => {} }]} />}
+      {mode === 'focus' ? null : <Listbox id="lab-projects" label="Projects" options={opts} activeId="main" onActiveChange={() => {}} onSelect={() => {}} emptyText="None" />}
     </Hold>
   );
 }

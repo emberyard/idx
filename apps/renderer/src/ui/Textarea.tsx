@@ -10,7 +10,7 @@ export type TextareaVariant = (typeof TEXTAREA_VARIANTS)[number];
 /** The least height, in spacing steps of 4: 14 steps = 56 (two lines and the padding). */
 export const TEXTAREA_MIN_STEPS = 7 * 2;
 const variants: Record<TextareaVariant, string> = {
-  plain: 'border-field-border bg-transparent text-foreground type-ui hover:border-foreground/40',
+  plain: 'border-field-border bg-transparent text-foreground type-ui hover:border-foreground',
   code: 'border-well-border bg-well text-well-foreground type-code hover:border-well-muted',
 };
 export function Textarea({ variant = 'plain', className, rows = 2, ...rest }: Omit<ComponentProps<'textarea'>, 'size'> & { variant?: TextareaVariant }) {

@@ -8,7 +8,7 @@ import { useConn } from '../app';
 import { usePhone } from '../store';
 import { Icon } from './icons';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
-import { Badge, Button, IconButton, Loader, RowItem, RowMainLink, RowSub, RowTitle, Sheet, SheetActions, type BadgeStatus } from '../kit';
+import { Badge, Button, Disclosure, IconButton, Loader, RowItem, RowMainLink, RowSub, RowTitle, Sheet, SheetActions, type BadgeStatus } from '../kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 
 export { Loader };
@@ -157,8 +157,7 @@ export function SnoozedList({ items, hrefOf: hrefFor }: { items: ReadonlyArray<{
   const conn = useConn();
   if (items.length === 0) return null;
   return (
-    <details className="snoozed" data-testid="snoozed">
-      <summary data-testid="snoozed-row" title={SNOOZE.copy.rowHint}>{SNOOZE.copy.row(items.length)}</summary>
+    <Disclosure className="snoozed" data-testid="snoozed" summary={SNOOZE.copy.row(items.length)} summaryTestId="snoozed-row" summaryTitle={SNOOZE.copy.rowHint}>
       <ul className="list">
         {items.map(({ chat, snooze }) => (
           <RowItem snoozed key={chat.id} data-testid="snoozed-chat">
@@ -170,7 +169,7 @@ export function SnoozedList({ items, hrefOf: hrefFor }: { items: ReadonlyArray<{
           </RowItem>
         ))}
       </ul>
-    </details>
+    </Disclosure>
   );
 }
 

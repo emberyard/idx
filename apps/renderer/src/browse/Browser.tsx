@@ -1,6 +1,6 @@
 import { useWaitingChats } from '../store/useWaiting';
 import { ACTION_COPY, DAY_MS, GLOSSARY, keysFor, LISTS, NEEDS_YOU, PROJECTS_PAGE, RENDERER } from '#config';
-import { Archive, ArchiveRestore, ArrowLeft, Pencil, Pin, PinOff, Search } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowLeft, Pencil, Pin, PinOff } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { Project, Session } from '../host/rpc';
 import type { OpenMode } from '../store/actions';
@@ -13,7 +13,7 @@ import { glyphFor } from '../sidebar/status';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
 import { browseProjects, type BrowserSort, type ChatRow, chatTitle, projectInfos, type ProjectInfo, projectLabel, sessionLabel, sidebarChats } from '../store/selectors';
-import { Button, Card, Chip, IconButton, Segmented, StatusGlyph, Tooltip, Truncate, VirtualList, type VirtualListHandle, WaitingMark } from '../ui';
+import { Button, Card, Chip, IconButton, SearchField, Segmented, StatusGlyph, Tooltip, Truncate, VirtualList, type VirtualListHandle, WaitingMark } from '../ui';
 import { ChatMark } from '../sidebar/marks';
 import { InlineEdit } from '../ui/InlineEdit';
 import { PlaceIcon, SandboxBadge } from '../shell/PlaceIcon';
@@ -46,12 +46,9 @@ export function ListHeader({ label, query, setQuery, sort, setSort, onKeyDown, e
 }) {
   return (
     <div className="flex flex-wrap items-center gap-2 px-3 py-2">
-      <label className="relative flex min-w-48 flex-1 basis-48 items-center">
-        <Search aria-hidden className="pointer-events-none absolute left-2 size-icon-sm text-muted-foreground" />
-        <input type="search" aria-controls={count > 0 ? listId : undefined} aria-activedescendant={count > 0 ? activeDomId : undefined} aria-autocomplete="list" aria-label={`Search ${label}`} placeholder={`Search ${label}`} value={query} autoFocus={autoFocus}
-          onChange={(e) => setQuery(e.target.value)} onKeyDown={onKeyDown} data-browser-search
-          className="h-control-sm w-full rounded-md border border-field-border bg-background pl-7 pr-2 text-sm text-foreground transition-quick placeholder:text-muted-foreground focus-ring" />
-      </label>
+      <SearchField className="min-w-48 flex-1 basis-48" size="sm" label={`Search ${label}`} placeholder={`Search ${label}`} value={query} onValueChange={setQuery} {...(autoFocus ? { autoFocus: true } : {})} onKeyDown={onKeyDown}
+        inputProps={{ 'data-browser-search': '' }}
+        {...(listId ? { listbox: { expanded: count > 0, controls: listId, activeId: count > 0 ? activeDomId ?? null : null } } : {})} />
       <span className="text-xs tabular-nums text-muted-foreground" aria-live="polite">{count}</span>
       <Segmented label={`Sort ${label}`} value={sort} onValueChange={setSort} options={SORTS.map((o) => ({ value: o.id, label: o.label }))} />
       {extra}

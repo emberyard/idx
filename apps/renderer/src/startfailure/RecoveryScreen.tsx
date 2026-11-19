@@ -3,7 +3,7 @@ import { DB_RECOVERY, type BackupInfo, type RecoveryAction, type RecoveryReport 
 import { copyText } from '../lib/clipboard';
 import { formatBytes } from '../lib/format';
 import { preload } from '../host/preload';
-import { Button, Card, Row, Tooltip } from '../ui';
+import { Button, Card, Fold, Row, Tooltip } from '../ui';
 
 const C = DB_RECOVERY;
 
@@ -182,10 +182,9 @@ export function RecoveryScreen({ report }: { report: RecoveryReport }) {
               <Button size="sm" variant="quiet" onClick={() => onExit('copy')}>{C.exits.copy.label}</Button>
             </div>
           )}
-          <details className="max-w-full text-xs text-muted-foreground">
-            <summary className="cursor-pointer select-none">{C.screen.detailsLabel}</summary>
+          <Fold label={C.screen.detailsLabel} className="max-w-full text-xs text-muted-foreground" headerClassName="cursor-pointer select-none">
             <p data-testid="recovery-message" className="mt-1 select-text whitespace-pre-wrap text-left [overflow-wrap:anywhere]">{detailsText(report)}</p>
-          </details>
+          </Fold>
           {showList ? (
             <SelectedCopy report={{ ...report, backups: orderedBackups(report) }} picked={picked ?? some[0]?.name ?? report.backups[0]!.name} busy={busy} onPick={setPicked} onRestore={(name) => void run('restoreBackup', name)} />
           ) : null}

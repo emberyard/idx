@@ -49,7 +49,7 @@ export function SearchField({ value, onValueChange, label, placeholder, clearLab
   return (
     <div
       data-kit="search-field" data-variant="search" data-size={size} data-loading={loading || undefined}
-      className={cn('flex w-full items-center gap-2 rounded-md border border-field-border bg-transparent px-2 text-foreground transition-quick focus-ring-within hover:border-foreground/40', heights[size], disabled && 'pointer-events-none opacity-(--idx-effect-disabled-opacity)', className)}
+      className={cn('flex w-full items-center gap-2 rounded-md border border-field-border bg-transparent px-2 text-foreground transition-quick focus-ring-within hover:border-foreground', heights[size], disabled && 'pointer-events-none opacity-(--idx-effect-disabled-opacity)', className)}
     >
       <Search aria-hidden className="size-icon shrink-0 text-muted-foreground" />
       <input

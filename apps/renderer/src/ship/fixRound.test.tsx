@@ -10,9 +10,9 @@ describe('IDX-1183 ship and review wording', () => {
     expect(isFixRequest(TEXT)).toBe(true);
     expect(isFixRequest('Please fix the pull request checks')).toBe(false);
     render(<FixRequestText text={TEXT} />);
-    const d = screen.getByTestId('fix-request') as HTMLDetailsElement;
-    expect(d.open).toBe(false);
-    expect(d.querySelector('summary')?.textContent).toMatch(/Fix request sent\s*· #894, 1 of 2 checks/);
+    const d = screen.getByTestId('fix-request');
+    expect(d).not.toHaveAttribute('data-open');
+    expect(d.querySelector('button')?.textContent).toMatch(/Fix request sent\s*· #894, 1 of 2 checks/);
   });
 
   it('the third send says both numbers: tries so far and the one being asked about', () => {

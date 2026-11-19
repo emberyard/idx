@@ -5,7 +5,7 @@ import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { Message as Msg, Part } from '@idx/protocol/schemas';
 import { stepTitle } from '../steps';
 import { RichText } from './rich';
-import { Button, IconButton, Notice } from '../kit';
+import { Button, Disclosure, IconButton, Notice } from '../kit';
 import { Icon } from './icons';
 
 const A = PHONE_REMOTE.app;
@@ -91,10 +91,9 @@ function agentBody(parts: readonly Part[], results: Map<string, StepResult>): Re
     }
     const label = PHONE_WEB.copy.work(n);
     out.push(
-      <details key={`work-${tools[0]!.key}`} className="work" open={failed} data-testid="work-fold">
-        <summary>{label}</summary>
+      <Disclosure key={`work-${tools[0]!.key}`} className="work" defaultOpen={failed} data-testid="work-fold" summary={label}>
         {tools.map((t) => partView(t.part, results, t.key))}
-      </details>,
+      </Disclosure>,
     );
     tools = [];
   };
@@ -120,10 +119,9 @@ export const MessageView = memo(function MessageView({ m, results }: { m: Msg; r
     return (
       <>
         {note ? (
-          <details className="agent-note" data-testid="agent-note">
-            <summary>{note.label}</summary>
+          <Disclosure className="agent-note" data-testid="agent-note" summary={note.label}>
             <Notice>{note.note}</Notice>
-          </details>
+          </Disclosure>
         ) : null}
         {text ? (
           <div className="msg msg-user" data-testid="msg-user">
@@ -131,7 +129,7 @@ export const MessageView = memo(function MessageView({ m, results }: { m: Msg; r
               <div className="review-bubble" data-testid="review-comments-bubble">
                 <span className="review-label">{comments.label}</span>
                 <ul>{comments.items.map((c) => <li key={c.id}><code>{commentRef(c)}</code><span>{c.text}</span></li>)}</ul>
-                <details className="fold"><summary>{PHONE_WEB.copy.changes.showFullMessage}</summary><RichText text={text} /></details>
+                <Disclosure className="fold" summary={PHONE_WEB.copy.changes.showFullMessage}><RichText text={text} /></Disclosure>
               </div>
             ) : <RichText text={text} />}
             {m.queued ? <span className="msg-meta">{A.queued}</span> : null}

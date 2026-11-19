@@ -8,7 +8,7 @@ import { markFixSent, usePr, usePrs } from '../ship';
 import { usePhone } from '../store';
 import { CheckGlyph } from './PrChip';
 import { ago } from './ui';
-import { Button, ButtonLink, Notice, Sheet, SheetActions } from '../kit';
+import { Button, ButtonLink, Disclosure, Notice, Sheet, SheetActions } from '../kit';
 
 const C = REVIEW.copy;
 const R = PHONE_REMOTE.v2.result;
@@ -145,10 +145,9 @@ function SendFailure({ sessionId, disabled, primary }: { sessionId: string; disa
             <p>{SHIP_UI.sendFixWhat}</p>
             {step === 'loading' ? <Notice role="status">{SHIP_UI.loading}</Notice> : null}
             {report ? (
-              <details className="fold">
-                <summary>{C.whatAgentGets}</summary>
+              <Disclosure className="fold" summary={C.whatAgentGets}>
                 <pre className="ship-report" data-testid="failure-report"><code>{report}</code></pre>
-              </details>
+              </Disclosure>
             ) : null}
             {error ? <p className="error-text" role="alert">{error}</p> : null}
             <SheetActions layout="ship">

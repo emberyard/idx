@@ -1,6 +1,6 @@
 import { REVIEW } from '@idx/protocol/config-review';
 import { SNAPSHOTS } from '#config';
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SnapshotPlan } from '../host/rpc';
@@ -297,11 +297,10 @@ describe('failing checks come back into the chat (spec 6)', () => {
 
   it('"What the agent gets" is one fold away and reads the host only when opened', async () => {
     const report = vi.fn(() => ({ text: 'exact text', failing: 2 }));
-    const { client } = mount({ ...failing, 'pr.failureReport': report });
+    const { client, user } = mount({ ...failing, 'pr.failureReport': report });
     await waitFor(() => expect(screen.getByTestId('report-lazy')).toBeInTheDocument());
     expect(report).not.toHaveBeenCalled();
-    const d = screen.getByTestId('report-lazy') as HTMLDetailsElement;
-    d.open = true; fireEvent(d, new Event('toggle'));
+    await user.click(within(screen.getByTestId('report-lazy')).getByRole('button', { name: /what the agent gets/i }));
     expect(await screen.findByTestId('report-text')).toHaveTextContent('exact text');
     expect(calls(client, 'pr.failureReport')).toHaveLength(1);
   });
