@@ -6,7 +6,8 @@ import { guardKeyboard } from './cardFocus';
 import { Button } from '../ui';
 
 /**
- * Allow for a serious request: press and hold for `SERIOUS_APPROVAL.holdMs`; a dark fill runs across the red button, and letting
+ * Allow for a serious request: press and hold for `SERIOUS_APPROVAL.holdMs`. The button is the strong neutral primary
+ * (IDX-1218). A fill runs across it while the pointer is held. Red stays on the risk word. Letting
  * go early (or leaving the button) sends nothing. A keyboard press (Enter or Space, a click with `detail === 0`) allows at once
  * once the card is armed: the person already pressed Review and moved focus here on purpose, and holding a key is not possible
  * for everyone (same reasoning as VoiceOver's plain tap in the iPhone app).
@@ -24,12 +25,12 @@ export const HoldAllow = forwardRef<HTMLButtonElement, { onDone: () => void; arm
   const keyboard = guardKeyboard(armed, onDone);
   return (
     <Tooltip label={SERIOUS_APPROVAL.copy.holdHint}>
-      <Button ref={ref} variant="danger" size="sm" data-testid="approval-hold" data-hold-allow data-holding={holding || undefined} disabled={disabled}
+      <Button ref={ref} variant="primary" size="sm" data-testid="approval-hold" data-hold-allow data-holding={holding || undefined} disabled={disabled}
         onPointerDown={start} onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop}
         onClick={(e) => { if (e.detail === 0) keyboard(e); }}
         className={cn('relative overflow-hidden', className)}>
         {/* The fill is a transform (scaleX from the left), never a width: it runs the hold time linear, and lets go at the exit speed. */}
-        <span aria-hidden className="pointer-events-none absolute inset-0 origin-left bg-on-danger/30"
+        <span aria-hidden className="pointer-events-none absolute inset-0 origin-left bg-primary-foreground/25"
           style={{ transform: holding ? 'scaleX(1)' : 'scaleX(0)', transition: holding ? `transform ${SERIOUS_APPROVAL.holdMs}ms linear` : 'transform var(--idx-motion-fast) var(--ease-in)' }} />
         <span className="relative">{holding ? SERIOUS_APPROVAL.copy.holding : SERIOUS_APPROVAL.copy.hold}</span>
       </Button>

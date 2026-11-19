@@ -43,12 +43,12 @@ export interface CardFrameProps extends Omit<HTMLAttributes<HTMLElement>, 'class
 }
 
 /**
- * The card (the kit's `Card`). Change 20: radius xl, card fill, one attn rail the width of the focus ring (the same rail on every tier; red stays in the High risk chip).
- * In dark the card's other edges stay transparent. `data-accent` stays as a data attribute for tests and scripts.
+ * The card (the kit's `Card`). IDX-1218: one treatment in light and dark (fill and the card hairline). Risk is the chip, never a coloured rail.
+ * `data-accent` stays as a data attribute for tests and scripts. It does not paint the card.
  */
 export const CardFrame = forwardRef<HTMLElement, CardFrameProps>(function CardFrame({ tier, variant = 'full', enter = false, className, children, ...rest }, ref) {
   return (
-    <Card ref={ref as never} role="group" tabIndex={-1} data-variant={variant} data-risk={tier} data-accent={tier === 'high' ? 'danger' : 'needs'} data-attn-edge="" {...rest}
+    <Card ref={ref as never} role="group" tabIndex={-1} data-variant={variant} data-risk={tier} data-accent={tier === 'high' ? 'danger' : 'needs'} {...rest}
       className={cn('group/perm relative outline-none focus-ring', enter && 'animate-message-in', className)}>
       {children}
     </Card>

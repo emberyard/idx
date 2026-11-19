@@ -229,7 +229,7 @@ export function expectedImpl(surface: KitSurface): KitImpl {
  * (`packages/protocol/src/config-phone-words.ts`); each surface draws them. A test (`U/kitContract.test.tsx`) keeps the thresholds equal to the protocol's.
  */
 export const WIDGETS = {
-  /** Risk chip: icon + word, never a dot alone. High paints `danger-surface` / `danger-text` on every surface. */
+  /** Risk chip: icon + word. Intensity follows `RISK_RULE` (low ink, medium amber text, high red text). The card stays plain. */
   riskChip: {
     levels: ['safe', 'caution', 'serious', 'question', 'plan', 'unrated'],
     tone: { safe: 'quiet', caution: 'attn', serious: 'danger', question: 'quiet', plan: 'quiet', unrated: 'quiet' },
@@ -242,7 +242,7 @@ export const WIDGETS = {
     states: ['needs_you', 'running', 'failed', 'done', 'snoozed', 'new_reply'],
     tone: { needs_you: 'attn', running: 'neutral', failed: 'danger', done: 'ok', snoozed: 'neutral', new_reply: 'neutral' },
     /** Working carries a live glyph (no hue); every state has a shape and a word. */
-    glyph: { needs_you: 'triangle', running: 'loader', failed: 'octagon', done: 'check', snoozed: 'clock', new_reply: 'dot' },
+    glyph: { needs_you: 'triangle', running: 'loader', failed: 'x', done: 'check', snoozed: 'clock', new_reply: 'dot' },
     fill: { attn: 'attn-surface', danger: 'danger-surface', ok: 'ok-surface', neutral: 'overlay-hover' },
     ink: { attn: 'attn-text', danger: 'danger-text', ok: 'ok-text', neutral: 'muted-foreground' },
   },
@@ -257,10 +257,12 @@ export const WIDGETS = {
    * Keys equal `STATUS_GLYPH_KEYS`.
    */
   statusGlyph: {
-    keys: ['waiting', 'failed', 'working'],
+    keys: ['waiting', 'failed', 'working', 'stopped'],
     waiting: { shape: 'triangle', lucide: 'triangle', sfSymbol: 'triangle.fill', tone: 'attn', sizePt: 12, motion: 'still' },
     failed: { shape: 'x', lucide: 'x', sfSymbol: 'xmark', tone: 'danger', sizePt: 12, motion: 'still' },
     working: { shape: 'ring', lucide: 'circle', sfSymbol: 'circle', tone: 'neutral', sizePt: 12, motion: 'still' },
+    /** Stopped and paused are ink (`STATUS_RULE.stopped`). Never the failed cross. */
+    stopped: { shape: 'ring', lucide: 'circle', sfSymbol: 'circle', tone: 'neutral', sizePt: 12, motion: 'still' },
   },
   /** Usage meter: `ACCOUNTS.usage.warnAtPercent` (protocol) is the near threshold; 100 is reached; a missing value is `unknown` ("Not reported by <CLI>"), never 0. */
   usageMeter: { nearAt: 80, reachedAt: 100, unknown: 'unknown' },

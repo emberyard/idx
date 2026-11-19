@@ -6,3 +6,4 @@ export * from './contrast.ts';
 export * from './phone.ts';
 export * from './meaning.ts';
 export * from './kit.ts';
+export * from './statusColour.ts';

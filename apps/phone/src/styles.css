@@ -7,7 +7,6 @@
  */
 /* Forced Light or Dark must also paint scrollbars and form controls. System leaves this to the OS. */
 html[data-theme="dark"] { color-scheme: dark; }
-html[data-theme="dark"] :is(.card, .needs-card, .mac-card, .result, .list, .empty-block, .ship-card, .skeleton-row) { border-color: transparent; }
 html[data-theme="light"] { color-scheme: light; }
 :root {
   --s: var(--idx-size-spacing);

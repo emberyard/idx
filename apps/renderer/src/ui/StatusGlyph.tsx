@@ -20,7 +20,7 @@ export type GlyphKind = 'working' | 'approval' | 'approval-safe' | 'approval-ser
  *   stopped   (`hollow`, ticket 232) an empty ring: the chat's process is not running
  * Every glyph sits in the same `icon-status` box so rows line up whatever the state.
  */
-/** ticket 1164: the meaning each glyph kind carries (`attn` waits on you, `danger` stopped, `ok` done, everything else ink); the contract's variants. */
+/** IDX-1218 (`STATUS_RULE`): `attn` waits on you, `danger` is a failed result, `ok` is done. Stopped is ink. The contract's variants. */
 export const STATUS_GLYPH_TONE: Readonly<Record<GlyphKind, 'attn' | 'danger' | 'ok' | 'neutral'>> = {
   working: 'neutral', approval: 'attn', 'approval-safe': 'attn', 'approval-serious': 'danger', input: 'attn', plan: 'attn', done: 'ok', error: 'danger', idle: 'neutral', running: 'neutral', unread: 'neutral', answer: 'attn', limit: 'attn',
 };

@@ -456,7 +456,8 @@ describe('polish (IDX-1179)', () => {
     mouse(tid('approval-review'));
     expect(document.querySelector('[data-serious-title]')!.className).not.toMatch(/error|danger/);
     expect(document.querySelector('[data-risk-reason]')!.className).not.toMatch(/error|danger/); // IDX-1183: the reason is plain ink, the chip carries the red
-    expect(tid('approval-hold').className).toMatch(/bg-danger-solid/); // ticket 1164: the hold button is the kit's danger Button (the same solid red)
+    expect(tid('approval-hold').className).toMatch(/bg-primary/); // IDX-1218: Hold to allow is the strong neutral primary
+    expect(tid('approval-hold').className).not.toMatch(/danger/);
     expect(document.querySelector('[data-hold-hint]')).toHaveTextContent(SERIOUS_APPROVAL.copy.holdCaption);
     expect(document.querySelector('[data-hold-hint]')).not.toHaveTextContent(SERIOUS_APPROVAL.copy.holdHint);
   });
@@ -473,7 +474,7 @@ describe('polish (IDX-1179)', () => {
     const card = tid('approval-card');
     expect(card.className).toMatch(/bg-card/);
     expect(card.className).not.toMatch(/bg-popover|shadow-/);
-    expect(card).toHaveAttribute('data-attn-edge'); // IDX-1191: one attn rail, not an amber fill
+    expect(card).not.toHaveAttribute('data-attn-edge'); // IDX-1218: no coloured rail; risk stays on the chip
     for (const id of ['approval-always', 'approval-deny-note']) expect(tid(id).className).toMatch(/text-muted-foreground/);
   });
 });
@@ -482,7 +483,7 @@ describe('round 2 (ticket 1183): quieter cards, same behaviour', () => {
   it('R2-32: a High risk card has one red mark (the chip): no rail, no state word, no "deletes" tag, no helper line; Review is a plain button', () => {
     show(HIGH);
     const card = tid('approval-card');
-    expect(card).toHaveAttribute('data-attn-edge'); // IDX-1191: the rail is attn on every tier; red stays on the chip
+    expect(card).not.toHaveAttribute('data-attn-edge'); // IDX-1218: the rail is gone; red stays on the chip
     expect(maybe('approval-state')).toBeNull();
     expect(card.querySelector('[data-step-tag]')).toBeNull();
     expect(maybe('approval-high-note')).toBeNull();

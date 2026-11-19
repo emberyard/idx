@@ -422,8 +422,7 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   border-style: solid;
   overflow: hidden;
 }
-/* DIRECTION 1.2: in dark an in-flow card is a fill step. The border stays in light. */
-[data-theme="dark"] .transcript-card { border-width: 0; }
+/* IDX-1218: the transcript card keeps its hairline in both themes. */
 /* ticket 1177 (motion rules, Disclosure): a step or fold body opens by grid-template-rows 0fr -> 1fr (base, standard), closes in exit, in; a tall body opens at once and fades in. */
 [data-disclosure] { display: grid; grid-template-rows: 0fr; contain: layout paint style; }
 [data-disclosure][data-state='open'] { grid-template-rows: 1fr; transition: grid-template-rows var(--idx-motion-base) var(--ease-standard); }
@@ -768,17 +767,9 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 
 /* ticket 1176 (W4): the sidebar edge is one separator: in dark the fill step alone, in light the hairline too (the step is only .946 vs .972). */
 [data-theme="dark"] [data-sidebar-edge] { border-right-width: 0; }
-/* ticket 1183 (direction 1.2): in dark an in-flow card is a fill step with no border; in light its hairline is the edge. */
-[data-theme="dark"] [data-kit="card"] { border-color: transparent; }
+/* IDX-1218: a card is the same in light and dark (fill and the hairline from the kit). No theme-only border, no amber rail. */
 /* Change 18: a checked model row is a tick, not a highlight bar. */
 [data-menu-shape="model"] [role="menuitemcheckbox"][aria-checked="true"] { background-color: transparent; }
-/* Change 20: one attn rail, the focus-ring width, on the approval card. Radius xl. */
-[data-attn-edge] {
-  border-inline-start-width: var(--idx-size-focus-ring);
-  border-inline-start-style: solid;
-  border-inline-start-color: var(--idx-attn);
-  border-radius: var(--idx-radius-xl);
-}
 /* Change 24: the settings dialog box. */
 [data-settings-dialog] {
   background: var(--idx-popover);
