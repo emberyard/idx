@@ -63,8 +63,8 @@ export function McpServers({ sessionId, initial, reload = 0, variant = 'list' }:
   // A raw program error (e.g. "Cannot read properties of undefined") is not for the person; the host log keeps it.
   if (error) return <EmptyState compact centered icon={Plug} title={MCP.copy.statusFailedTitle} description={MCP.copy.statusFailed} />;
   if (servers === null) return <SkeletonList rows={3} label="Loading MCP servers" />;
-  if (!target) return <EmptyState compact centered icon={Plug} title="No chat is running" description="Open or start a chat to see its MCP servers." />;
-  if (servers.length === 0) return <EmptyState compact centered icon={Plug} title={MCP.copy.none} description="Add one with claude mcp add, or in a project's .mcp.json." />;
+  if (!target) return <EmptyState compact centered icon={Plug} title="No chat is running" description={MCP.copy.emptyRunning} />;
+  if (servers.length === 0) return <EmptyState compact centered icon={Plug} title={MCP.copy.none} description={MCP.copy.howBody} />;
   if (variant === 'rows') {
     return (
       <ul aria-label="MCP servers" className="flex flex-col">

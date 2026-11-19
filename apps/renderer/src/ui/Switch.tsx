@@ -15,8 +15,8 @@ export function Switch({ className, disabled, ...props }: Omit<InputHTMLAttribut
     <label data-switch data-kit="switch" data-variant="switch" data-size="sm" className={cn('relative inline-flex h-control-sm w-switch-w shrink-0 items-center rounded-full group/sw', disabled ? 'cursor-default' : 'cursor-pointer', className)}>
       <input type="checkbox" role="switch" disabled={disabled} className="peer absolute inset-0 m-0 size-full cursor-[inherit] appearance-none opacity-0" {...props} />
       {/* ticket 1181 (1b-14): rest, hover, pressed are three different fills, OFF and ON. Hover and press come from the whole `group/sw` (the control, or the settings row around it). */}
-      <span aria-hidden className={cn('pointer-events-none block h-switch-h w-switch-w rounded-full border border-field-border bg-input transition-quick',
-        'peer-enabled:group-hover/sw:border-foreground/40 peer-enabled:group-hover/sw:bg-overlay-hover peer-enabled:group-active/sw:bg-overlay-pressed',
+      <span aria-hidden className={cn('pointer-events-none block h-switch-h w-switch-w rounded-full border-2 border-field-border bg-transparent transition-quick',
+        'peer-enabled:group-hover/sw:border-foreground/70 peer-enabled:group-hover/sw:bg-overlay-hover peer-enabled:group-active/sw:bg-overlay-pressed',
         'peer-checked:border-primary peer-checked:bg-primary peer-checked:bg-none',
         'peer-checked:peer-enabled:group-hover/sw:border-primary-hover peer-checked:peer-enabled:group-hover/sw:bg-primary-hover peer-checked:peer-enabled:group-hover/sw:bg-none peer-checked:peer-enabled:group-active/sw:border-primary-pressed peer-checked:peer-enabled:group-active/sw:bg-primary-pressed peer-checked:peer-enabled:group-active/sw:bg-none',
         'peer-focus-visible:outline-(length:--idx-size-focus-ring) peer-focus-visible:outline-focus peer-focus-visible:outline-offset-(length:--idx-size-focus-offset) peer-disabled:opacity-(--idx-effect-disabled-opacity)')} />

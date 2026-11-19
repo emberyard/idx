@@ -37,10 +37,12 @@ describe('ticket 275: Antigravity is a first-class agent in the account picker',
 });
 
 describe('ticket 275: the Antigravity note and start surface', () => {
-  it('Settings note: what it does, the boundary, no rotation, the FAQ link', () => {
-    renderWithIdx(<AntigravityNote />);
+  it('Settings note: one sentence, with the boundary behind Details', async () => {
+    const { user } = renderWithIdx(<AntigravityNote />);
     const note = screen.getByTestId('antigravity-note');
     expect(note).toHaveTextContent(ANTIGRAVITY.copy.explain);
+    expect(note).not.toHaveTextContent(ANTIGRAVITY.copy.boundary);
+    await user.click(within(note).getByRole('button', { name: 'Details' }));
     expect(note).toHaveTextContent(ANTIGRAVITY.copy.boundary);
     expect(note).toHaveTextContent(ANTIGRAVITY.copy.noRotation);
     expect(within(note).getByRole('button', { name: ANTIGRAVITY.copy.faqLink })).toBeInTheDocument();

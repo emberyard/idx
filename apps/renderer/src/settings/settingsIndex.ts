@@ -54,7 +54,7 @@ const NULL_IS_ON = new Set(['rowLine', 'showRowModel', 'chatHeaderLabels']);
 const CHOICE_LABELS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   chatWidth: CHAT_WIDTH.labels, detailLevel: DETAIL_LEVEL.labels, chatSurface: OPEN_MODE.labels, linkMode: OPEN_LINKS.labels, fileOpen: FILE_OPEN.labels,
   theme: THEME_LABELS, keepAwake: KEEP_AWAKE.copy.modeLabels, smartTitles: { off: SMART_TITLES.copy.off, local: SMART_TITLES.copy.local, gemini: SMART_TITLES.copy.gemini },
-  chatOrder: CHAT_LIST.copy.orderChoices, shortcutHintMode: { normal: 'Normal', relentless: 'Relentless' },
+  chatOrder: CHAT_LIST.copy.orderChoices, shortcutHintMode: { normal: 'Once', relentless: 'Every time' },
 };
 
 /** The current value of a key in words, or null while the host's settings have not arrived. */

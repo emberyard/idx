@@ -54,6 +54,7 @@ function Choices({ mode }: { mode: Mode }) {
     <Hold mode={mode}>
       <Check aria-label="Pin" defaultChecked disabled={off} autoFocus={mode === 'focus'} />
       <Switch aria-label="Hints" defaultChecked disabled={off} />
+      <Switch aria-label="Hints off" disabled={off} />
       <RadioGroup label="Size">
         <Radio name="size" value="md" defaultChecked disabled={off}>Medium</Radio>
         <Radio name="size" value="sm" disabled={off}>Small</Radio>

@@ -20,8 +20,9 @@ function WatchRule({ id, k }: { id: ObserverRuleId; k: string }) {
     if (r.defaultOn === false) update({ observerOn: want ? [...s.observerOn.filter((x) => x !== id), id] : s.observerOn.filter((x) => x !== id) });
     else update({ observerOff: want ? s.observerOff.filter((x) => x !== id) : [...s.observerOff, id] });
   };
-  const model = ownModel<boolean>({ value: isOn, default: r.defaultOn !== false, set, label: `${r.word}: ${r.label}` });
-  return <SwitchRow k={k} label={`${r.word}: ${r.label}`} model={model} more={r.help} />;
+  const shown = 'settingsLabel' in r && typeof r.settingsLabel === 'string' ? r.settingsLabel : `${r.word}: ${r.label}`;
+  const model = ownModel<boolean>({ value: isOn, default: r.defaultOn !== false, set, label: shown });
+  return <SwitchRow k={k} label={shown} model={model} more={r.help} />;
 }
 
 /** ticket 514, Settings ▸ Notifications ▸ Watch alerts: silent background jobs, and the two chat rules that also alert (Stuck, Failing). */
@@ -29,7 +30,7 @@ export function ObserverSettings() {
   const C = STUCK_JOBS.copy;
   return (
     <>
-      <NumberRow k="stuckJobMinutes" enc={STUCK_MINUTES} unit="minutes" min={STUCK_JOBS.limits.min} max={STUCK_JOBS.limits.max} placeholder={String(STUCK_JOBS.capMinutes)} more={C.settingHelp} />
+      <NumberRow k="stuckJobMinutes" enc={STUCK_MINUTES} unit="min" min={STUCK_JOBS.limits.min} max={STUCK_JOBS.limits.max} placeholder={String(STUCK_JOBS.capMinutes)} more={C.settingHelp} />
       <WatchRule id="stuck" k="observer.stuck" />
       <WatchRule id="loop" k="observer.failing" />
     </>

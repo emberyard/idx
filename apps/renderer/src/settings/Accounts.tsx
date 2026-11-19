@@ -543,11 +543,14 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
 /** ticket 275: what Antigravity is here and where the line is, said once, with Google's own words behind the link. */
 export function AntigravityNote() {
   return (
-    <div data-testid="antigravity-note" className="flex flex-col gap-1 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+    <div data-testid="antigravity-note" className="flex flex-col gap-1 px-1 text-xs text-muted-foreground">
       <p className="text-foreground">{ANTIGRAVITY.copy.explain}</p>
-      <p>{ANTIGRAVITY.copy.boundary} <TextLink onClick={() => void preload().openExternal(ANTIGRAVITY.faqUrl)}>{ANTIGRAVITY.copy.faqLink}</TextLink></p>
-      <p>{ANTIGRAVITY.copy.noRotation}</p>
-      <p>{ANTIGRAVITY.copy.signInHint}</p>
+      <Fold id="antigravity-details" label="Details">
+        <div className="flex flex-col gap-1 pt-1">
+          <p>{ANTIGRAVITY.copy.boundary} <TextLink onClick={() => void preload().openExternal(ANTIGRAVITY.faqUrl)}>{ANTIGRAVITY.copy.faqLink}</TextLink></p>
+          <p>{ANTIGRAVITY.copy.noRotation}</p>
+        </div>
+      </Fold>
     </div>
   );
 }

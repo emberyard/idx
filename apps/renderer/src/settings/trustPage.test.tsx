@@ -2,7 +2,6 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import { AWAY_ANSWER } from '@idx/protocol/config-away';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { APPROVALS, SETTING_HOMES } from '#config';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
 import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
@@ -12,7 +11,6 @@ import { SettingsView } from './SettingsView';
  * IDX-1165 lane L2: the Trust page lays its rows out and groups them by severity; it never changes what a control does. Each control below is driven the way a person
  * drives it and must make exactly the call it made before the move, with the same value.
  */
-const label = (k: string): string => (SETTING_HOMES[k] as { label: string }).label;
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 40)); });
 
 function mount(initial: Record<string, unknown> = {}) {
@@ -37,10 +35,10 @@ describe('IDX-1165 Trust: layout only', () => {
   it('every Trust key is on the page once, in the order of the spec', async () => {
     mount();
     await settle();
-    const keys = ['rememberModeChoice', 'approvalTimeoutSec', 'approvalAwayMinutes', 'approvalCautionWhenAway', 'approvalBypassHeld', 'shellMode', 'runShellEnabled', 'runShellConfirmAll', 'runShellOff', 'runShellCustom', 'quietFilesAskFirst'];
+    const keys = ['rememberModeChoice', 'approvalAwayMinutes', 'approvalCautionWhenAway', 'approvalBypassHeld', 'shellMode', 'runShellEnabled', 'runShellConfirmAll', 'runShellOff', 'runShellCustom', 'quietFilesAskFirst'];
     for (const k of keys) expect(document.querySelectorAll(`[data-setting-key="${k}"]`), k).toHaveLength(1);
     const sections = [...document.querySelectorAll('[data-settings-section]')].map((s) => s.getAttribute('data-settings-section'));
-    expect(sections).toEqual(['New chats start in', 'When I’m away', 'Bypass', 'Shell commands', 'Always allowed', 'Files IDX changed', 'Agents on this Mac']);
+    expect(sections).toEqual(['New chats start in', 'When I’m away', 'Even in Run without asking, stop for', 'Shell commands', 'Always allowed', 'Files IDX changed', 'Agents on this Mac']);
     expect(document.querySelectorAll('[data-held-category]')).toHaveLength(11);
   });
 
@@ -49,8 +47,8 @@ describe('IDX-1165 Trust: layout only', () => {
     await settle();
     expect(within(row('rememberModeChoice')).getByRole('tab', { name: 'Last used' })).toHaveAttribute('aria-selected', 'true');
     for (const el of document.querySelectorAll('[data-held-category]')) expect(el.getAttribute('data-held-choice')).toBe('notify');
-    expect(within(row('approvalTimeoutSec')).getByRole('button', { name: new RegExp(`${label('approvalTimeoutSec')}: Never`) })).toBeInTheDocument();
-    expect(within(row('approvalAwayMinutes')).getByRole('button', { name: new RegExp(AWAY_ANSWER.copy.waitLabel) })).toBeInTheDocument();
+    expect(document.querySelector('[data-setting-key="approvalTimeoutSec"]')).toBeNull();
+    expect(within(row('approvalAwayMinutes')).getByRole('button', { name: /When I don’t answer: Wait/ })).toBeInTheDocument();
     expect(within(row('approvalCautionWhenAway')).getByRole('switch')).not.toBeChecked();
     expect(document.querySelector('[data-changed-dot]')).toBeNull();
   });
@@ -64,26 +62,15 @@ describe('IDX-1165 Trust: layout only', () => {
     expect(usePrefs.getState()).toMatchObject({ rememberModeChoice: true, alwaysBypass: false });
   });
 
-  it('If I don’t answer: a choice writes {approvalTimeoutSec: n}; Never writes 0', async () => {
-    const { user, sets } = mount();
+  it('When I don’t answer: After 5 min writes the minute wait and clears the seconds timer; Wait writes 0 for both', async () => {
+    const { user, sets } = mount({ approvalTimeoutSec: 60 });
     await settle();
-    await user.click(within(row('approvalTimeoutSec')).getByRole('button', { name: new RegExp(`^${label('approvalTimeoutSec')}:`) }));
-    await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Within 60 s' }));
-    await waitFor(() => expect(sets.at(-1)).toEqual({ approvalTimeoutSec: 60 }));
-    await user.click(within(row('approvalTimeoutSec')).getByRole('button', { name: new RegExp(`^${label('approvalTimeoutSec')}:`) }));
-    await user.click(await screen.findByRole('menuitemcheckbox', { name: APPROVALS.copy.never }));
-    await waitFor(() => expect(sets.at(-1)).toEqual({ approvalTimeoutSec: 0 }));
-  });
-
-  it('Answer for me: a choice writes {approvalAwayMinutes: n}; Wait for me writes 0', async () => {
-    const { user, sets } = mount();
-    await settle();
-    await user.click(within(row('approvalAwayMinutes')).getByRole('button', { name: new RegExp(`^${label('approvalAwayMinutes')}:`) }));
-    await user.click(await screen.findByRole('menuitemcheckbox', { name: AWAY_ANSWER.copy.minutesText(5) }));
-    await waitFor(() => expect(sets.at(-1)).toEqual({ approvalAwayMinutes: 5 }));
-    await user.click(within(row('approvalAwayMinutes')).getByRole('button', { name: new RegExp(`^${label('approvalAwayMinutes')}:`) }));
-    await user.click(await screen.findByRole('menuitemcheckbox', { name: AWAY_ANSWER.copy.waitLabel }));
-    await waitFor(() => expect(sets.at(-1)).toEqual({ approvalAwayMinutes: AWAY_ANSWER.offMinutes }));
+    await user.click(within(row('approvalAwayMinutes')).getByRole('button', { name: /When I don’t answer:/ }));
+    await user.click(await screen.findByRole('menuitemcheckbox', { name: 'After 5 min' }));
+    await waitFor(() => expect(sets.at(-1)).toEqual({ approvalAwayMinutes: 5, approvalTimeoutSec: 0 }));
+    await user.click(within(row('approvalAwayMinutes')).getByRole('button', { name: /When I don’t answer:/ }));
+    await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Wait' }));
+    await waitFor(() => expect(sets.at(-1)).toEqual({ approvalAwayMinutes: AWAY_ANSWER.offMinutes, approvalTimeoutSec: 0 }));
   });
 
   it('Allow cautious requests when I’m away writes {approvalCautionWhenAway}', async () => {

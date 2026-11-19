@@ -48,7 +48,7 @@ export function Segmented<V extends string>({ label, options, value, onValueChan
             className={cn('rounded-sm px-2 font-medium whitespace-nowrap transition-quick focus-ring-inset',
               className?.includes('w-full') && 'min-w-0 flex-1',
               size === 'xs' ? 'h-control-xs text-xs' : 'h-control-sm text-sm',
-              on ? (o.quiet ? 'bg-transparent text-foreground-strong shadow-[inset_0_0_0_1px_var(--idx-border)]' : 'bg-overlay-selected text-foreground-strong shadow-[inset_0_0_0_1px_var(--idx-border)]') : o.disabled ? 'cursor-not-allowed text-muted-foreground opacity-(--idx-effect-disabled-opacity)' : 'text-muted-foreground hover:bg-overlay-hover hover:text-foreground active:bg-overlay-pressed')}>
+              on ? 'bg-primary text-primary-foreground shadow-[inset_0_0_0_1px_var(--idx-primary)]' : o.disabled ? 'cursor-not-allowed text-muted-foreground opacity-(--idx-effect-disabled-opacity)' : 'text-muted-foreground hover:bg-overlay-hover hover:text-foreground active:bg-overlay-pressed')}>
             {o.label}
           </button>
         );

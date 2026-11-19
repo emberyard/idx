@@ -110,7 +110,7 @@ export function Tabs<V extends string>({ label, items, value, onValueChange, var
                 variant === 'segmented' ? 'h-control-xs rounded-md px-2 text-xs' : 'h-control-sm rounded-md px-2 text-sm',
                 // A risky option (Bypass) wears the danger text colour and its shield whether or not it is picked (ticket 1183: amber is Needs you, never a mode); picked, it also gets the tint and a check.
                 t.danger && selected ? 'bg-danger-surface text-danger-text'
-                  : selected ? 'bg-overlay-selected text-foreground-strong'
+                  : selected ? 'bg-primary text-primary-foreground shadow-[inset_0_0_0_1px_var(--idx-primary)]'
                     : t.danger ? 'text-danger-text hover:bg-danger-surface active:bg-danger-surface'
                     : 'text-muted-foreground hover:bg-overlay-hover hover:text-foreground active:bg-overlay-pressed',
               )}

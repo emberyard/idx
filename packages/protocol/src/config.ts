@@ -22,17 +22,17 @@ export type SettableHeld = Exclude<HeldCategory, 'always-ask'>;
 export const BYPASS_HELD = {
   /** The rows Settings ▸ Trust & permissions lists (in this order), and whether the person can teach IDX to stop asking for one. */
   categories: {
-    publish: { label: 'Publish or deploy', examples: 'npm publish, docker push, gh release, or a deploy', learnable: true },
-    spend: { label: 'Spend money', examples: 'creating or scaling a cloud resource, or a paid call', learnable: false },
-    secret: { label: 'Send a secret off this Mac', examples: 'a key file sent with curl or scp', learnable: false },
-    'force-push': { label: 'Force-push to main', examples: 'git push --force to main, master, or the default branch', learnable: true },
-    'delete-outside': { label: 'Delete outside the project', examples: 'a delete outside this folder, including the whole project', learnable: false },
-    'remote-delete': { label: 'Delete in another service', examples: 'a delete or trash call in another service', learnable: true },
-    'write-outside': { label: 'Write outside your home folder', examples: 'files under /etc, /usr, or /Library', learnable: true },
-    system: { label: 'Admin rights and system settings', examples: 'sudo, system settings, or shutdown. A kill by number is allowed.', learnable: true },
-    guardrail: { label: 'Change a safeguard', examples: 'hooks, agent files, or a shell start-up file', learnable: true },
-    'pipe-to-shell': { label: 'Run a downloaded script', examples: 'a download piped into a shell', learnable: true },
-    download: { label: 'Download a model', examples: 'ollama pull', learnable: true },
+    publish: { label: 'Publish or deploy', examples: 'Publishing.', learnable: true },
+    spend: { label: 'Spend money', examples: 'Starting something that costs money.', learnable: false },
+    secret: { label: 'Send a secret off this Mac', examples: 'Sending a secret off this Mac.', learnable: false },
+    'force-push': { label: 'Force-push to main', examples: 'Rewriting the main branch.', learnable: true },
+    'delete-outside': { label: 'Delete outside the project', examples: 'Deleting files outside this project.', learnable: false },
+    'remote-delete': { label: 'Delete in another service', examples: 'Deleting something in another service.', learnable: true },
+    'write-outside': { label: 'Write outside your home folder', examples: 'Changing files outside your home folder.', learnable: true },
+    system: { label: 'Admin rights and system settings', examples: 'Changing system settings or using an admin password.', learnable: true },
+    guardrail: { label: 'Change a safeguard', examples: 'Changing a safeguard.', learnable: true },
+    'pipe-to-shell': { label: 'Run a downloaded script', examples: 'Running a script that was just downloaded.', learnable: true },
+    download: { label: 'Download a model', examples: 'Downloading a model.', learnable: true },
     'always-ask': { label: 'A kind you asked to always be asked for', examples: 'Settings ▸ Diagnostics ▸ Approvals ▸ Always ask for this kind', learnable: false },
   } as Readonly<Record<HeldCategory, { label: string; examples: string; learnable: boolean }>>,
   /**
@@ -164,8 +164,8 @@ export const BYPASS_HELD = {
     offerDoneNo: 'Bypass keeps asking for this kind.',
     learnedReason: 'You told Bypass to stop asking for this in this project',
     /** Settings ▸ Trust & permissions ▸ Bypass. */
-    section: 'Bypass',
-    sectionHelp: 'These run, and IDX tells you: a line in the chat, a phone alert, and an email if you set one up. Hold and ask waits first.',
+    section: 'Even in Run without asking, stop for',
+    sectionHelp: 'These still wait for you when a chat is set to run without asking. Tell me lets them run and tells you after.',
     notifyChoice: 'Tell me',
     holdChoice: 'Hold and ask',
     choiceLabel: (label: string) => `In Bypass: ${label}`,
@@ -4500,7 +4500,7 @@ export const STUCK_JOBS = {
     /** Title of the amber label's Stop button (the plain Stop confirm follows). */
     stop: 'Stop',
     reasonSelfMatch: (pattern: string): string => `It waits for a process matching "${pattern}", but that text is in its own command, so it can never finish.`,
-    settingLabel: 'Flag silent background jobs after (minutes)',
+    settingLabel: 'Tell me when a chat is quiet for',
     settingHelp: 'A background job with no new output and almost no processor use for this long is marked "Possibly stuck". A job that is still using the processor stays quiet. Nothing is stopped for you.',
     invalid: (min: number, max: number): string => `Enter a whole number from ${min} to ${max}.`,
     reset: 'Reset to default',
@@ -5545,14 +5545,14 @@ export const OBSERVER = {
   ids: ['stuck', 'loop', 'over', 'waiting'] as readonly ObserverRuleId[],
   rules: {
     stuck: {
-      word: 'Stuck', label: 'Working, but silent',
+      word: 'Stuck', label: 'Tell me when a chat is quiet', settingsLabel: 'Tell me when a chat is quiet',
       help: 'A chat that is working and has reported nothing for this long. A long silent step looks the same as a hang, so this says "no output", not why.',
       unit: 'minutes', defaultValue: 10, limits: observerLimits(1, 240),
       /** Also uses the Dock and a macOS notification (the existing attention path). */
       alerts: true,
     },
     loop: {
-      word: 'Failing', label: 'Same failures again and again',
+      word: 'Failing', label: 'Tell me when a chat keeps failing', settingsLabel: 'Tell me when a chat keeps failing',
       help: 'A turn whose last tool steps all failed, this many in a row, with no success in between.',
       unit: 'failed steps in a row', defaultValue: 3, limits: observerLimits(2, 20),
       alerts: true,
@@ -5569,7 +5569,7 @@ export const OBSERVER = {
       unit: 'minutes', defaultValue: 60, limits: observerLimits(5, 1440),
       alerts: false, defaultOn: false,
     },
-  } as Readonly<Record<ObserverRuleId, { word: string; label: string; help: string; unit: string; defaultValue: number; limits: { min: number; max: number }; alerts: boolean; /** IDX-617: false = off until the person turns it on. */ defaultOn?: boolean }>>,
+  } as Readonly<Record<ObserverRuleId, { word: string; label: string; settingsLabel?: string; help: string; unit: string; defaultValue: number; limits: { min: number; max: number }; alerts: boolean; /** IDX-617: false = off until the person turns it on. */ defaultOn?: boolean }>>,
   /** Which causes of "Your turn" count as waiting. IDX-617: blockers only (TURN.blockers); a finished reply or a restart cut is never a wait. */
   waitingCauses: ['approval', 'question', 'error'] as readonly TurnCause[],
   /** Silence is measured from the later of the host's last word and the moment the app last woke up (a Mac asleep says nothing). */
@@ -7973,8 +7973,8 @@ export const SHORTCUT_LEARNING = {
       normal: { cooldownMs: 600_000, dismissMs: 6_000, resurfaceAfterClicks: [5, 15, 40], oncePerSession: true },
       relentless: { cooldownMs: 60_000, dismissMs: 12_000, resurfaceAfterClicks: [3], oncePerSession: false },
     } as Readonly<Record<'normal' | 'relentless', { cooldownMs: number; dismissMs: number; resurfaceAfterClicks: readonly number[]; oncePerSession: boolean }>>,
-    modeIds: ['relentless', 'normal'] as readonly ('normal' | 'relentless')[],
-    defaultMode: 'relentless' as 'normal' | 'relentless',
+    modeIds: ['normal', 'relentless'] as readonly ('normal' | 'relentless')[],
+    defaultMode: 'normal' as 'normal' | 'relentless',
     /** No hint within this long of the last key typed in a text field. */
     typingQuietMs: 3_000,
     /** The same use reported twice inside this window (menu + key, two mounted handlers) counts once. */
@@ -8000,8 +8000,8 @@ export const SHORTCUT_LEARNING = {
     hintsLabel: 'Show shortcut hints',
     hintsDescription: "A tip when you keep using a button or menu that has a key. It keeps coming back for as long as you click, even for a key you have learned, until you choose \"Don't remind me about this\" on that tip.",
     modeLabel: 'Hint style',
-    modeDescription: 'Relentless shows the key again after every few clicks, at most once a minute, and the tip stays longer. Normal is quieter: a shortcut at most once per session, 10 minutes apart.',
-    modeLabels: { relentless: 'Relentless', normal: 'Normal' } as Readonly<Record<'normal' | 'relentless', string>>,
+    modeDescription: 'Once shows a shortcut at most once per session. Every time shows it again after a few clicks.',
+    modeLabels: { relentless: 'Every time', normal: 'Once' } as Readonly<Record<'normal' | 'relentless', string>>,
     modeReset: 'Reset',
     openGuide: 'Open the shortcuts guide',
     tip: (what: string, keys: string) => `Tip: ${what} with ${keys}`,
@@ -8526,7 +8526,7 @@ export const MCP = {
     disabled: 'Switched off for this chat. Turn it on to use its tools.',
   } as Readonly<Record<string, string>>,
   copy: {
-    statusFailedTitle: 'Tool servers did not load', statusFailed: 'The running chat did not answer. Open the chat and try again; Diagnostics has the detail.',
+    statusFailedTitle: 'Tool connections did not load', statusFailed: 'The running chat did not answer. Open the chat and try again; Diagnostics has the detail.',
     reconnect: 'Reconnect',
     enable: 'Turn on',
     disable: 'Turn off',
@@ -8535,10 +8535,13 @@ export const MCP = {
     reconnectFailed: (name: string) => `${name} didn't reconnect`,
     toggleFailed: (name: string) => `Couldn't change ${name}`,
     needsRunning: 'Reconnect and turn on or off work while the chat is running. Send a message to start it.',
-    menuEntry: 'Tool servers…',
+    menuEntry: 'Tool connections…',
     menuAttention: (n: number) => (n === 1 ? '1 needs attention' : `${n} need attention`),
-    title: 'Tool servers',
-    none: 'No tool servers are set up for this chat.',
+    title: 'Tool connections',
+    none: 'No connections for this chat yet.',
+    emptyRunning: 'Open or start a chat to see its connections.',
+    how: 'How this works',
+    howBody: 'Connections come from the open chat. Add or remove them in that chat’s own settings.',
   },
 } as const;
 
@@ -8562,7 +8565,7 @@ export const CONNECTIONS = {
   minVersions: { claude: '1.0.0', gemini: '0.1.0', grok: '0.1.0', agy: '0.1.0' } as Readonly<Record<string, string>>,
   copy: {
     accounts: 'Accounts',
-    projects: 'Tool servers by project',
+    projects: 'Connections by project',
     phone: 'Phone access',
     clis: 'Installed CLIs',
     next: 'Next step',
@@ -8570,7 +8573,7 @@ export const CONNECTIONS = {
     unread: 'Connections could not be read.',
     noAccounts: 'No accounts yet.',
     noProjects: 'No projects yet.',
-    noServers: 'No tool servers saved in this project.',
+    noServers: 'No connections saved in this project.',
     notReported: 'Not reported',
     notChecked: 'Not checked yet',
     oldCheck: 'Last check is old',
@@ -8590,7 +8593,7 @@ export const CONNECTIONS = {
     stepNoVersion: (name: string) => `${name} did not print a version. Reinstall it.`,
     stepSignIn: 'An account is not signed in. Sign in from Settings, Accounts. This page does not sign in.',
     stepCheck: 'An account has not been checked lately. Check it on Settings, Accounts. This page does not check it.',
-    stepMcp: 'A tool server is not connected. Read it in the list below.',
+    stepMcp: 'A connection is not connected. Read it in the list below.',
     stepPhone: 'This Mac is not reachable by a phone. Open Settings, Phone to see why. This page does not turn it on.',
     stepOk: 'Nothing needs a fix.',
     openAccounts: 'Accounts',
@@ -9671,11 +9674,11 @@ export const ANTIGRAVITY = {
   copy: {
     agentLabel: 'Antigravity (Google)',
     /** The one plain sentence under the agent everywhere (picker tooltip, Settings, empty state). */
-    explain: 'Opens Antigravity CLI in a terminal. You type to it; IDX does not automate it.',
+    explain: `${PRODUCT_NAME} opens Antigravity in a terminal; you sign in there.`,
     boundary: 'Google does not allow wrapping agy inside other apps or switching accounts automatically on personal plans. IDX only hosts the terminal you type into. It never sends prompts for you, never signs in for you, never switches accounts for you and never talks to Antigravity itself.',
     noRotation: 'IDX never rotates accounts for you, Google does not allow it. Pick the account for each project yourself.',
     faqLink: 'Google\'s FAQ',
-    unknownCheck: 'IDX cannot check this. Run agy and look.',
+    unknownCheck: 'Usage unknown',
     signedInFolder: 'A saved sign-in is in this account\'s folder (IDX did not open it and cannot tell if it has expired).',
     noSignInFile: 'No saved sign-in found in this account\'s folder. If you just signed in, IDX cannot see it: run agy and look.',
     signInHint: 'Sign in opens agy in a terminal. Choose your Google account there; IDX never types for you.',

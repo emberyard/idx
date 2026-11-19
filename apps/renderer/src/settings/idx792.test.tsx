@@ -52,7 +52,7 @@ describe('IDX-792 settings round 2', () => {
   });
 
   it('S29: tool servers and Gemini modes do not show internal ids', () => {
-    expect(MCP.copy.menuEntry).toBe('Tool servers…');
+    expect(MCP.copy.menuEntry).toBe('Tool connections…');
     expect(MCP.copy.title).not.toMatch(/MCP/);
     expect(GEMINI_MODE_COPY['accept-edits']).not.toMatch(/auto_edit/);
     expect(GEMINI_UNAVAILABLE_MODES.auto).not.toMatch(/auto_edit/);

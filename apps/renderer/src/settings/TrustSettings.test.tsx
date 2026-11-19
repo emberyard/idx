@@ -54,26 +54,22 @@ describe('Project Trust dialog', () => {
 });
 
 describe('Trust level tabs (ticket 586)', () => {
-  it('Bypass shows only a shield before it is picked; picked it is red with a check (ticket 1171)', async () => {
+  it('Bypass is a neutral segment, the same selected fill as the other levels', async () => {
     usePrefs.getState().update({ alwaysBypass: true, alwaysBypassIntroduced: true });
     usePrefs.getState().update({ alwaysBypass: false, rememberModeChoice: false });
     const { user } = renderWithIdx(<TrustLevelRow />);
     const tab = screen.getByRole('tab', { name: 'Bypass' });
     expect(tab).toHaveAttribute('aria-selected', 'false');
-    expect(tab.querySelector('svg')).not.toBeNull();
-    expect(tab.className).not.toMatch(/error/);
-    expect(tab).toHaveClass('text-danger-text'); // IDX-1183: Bypass is the red end of the mode scale even before it is picked (amber never marks a mode)
-    expect(tab.querySelector('[data-tab-check]')).toBeNull();
-    // The real choice (Balanced) is the one raised option.
+    expect(tab.querySelector('svg')).toBeNull();
+    expect(tab.className).not.toMatch(/danger|error|warning|attn/);
     expect(screen.getByRole('tab', { name: 'Accept edits' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tab', { name: 'Accept edits' })).toHaveClass('bg-overlay-selected');
+    expect(screen.getByRole('tab', { name: 'Accept edits' })).toHaveClass('bg-primary');
     await user.click(tab);
     const picked = screen.getByRole('tab', { name: 'Bypass' });
     expect(picked).toHaveAttribute('aria-selected', 'true');
-    expect(picked).toHaveClass('bg-danger-surface');
-    expect(picked).toHaveClass('text-danger-text');
-    expect(picked.className).not.toMatch(/warning|attn/);
-    expect(picked.querySelector('[data-tab-check]')).not.toBeNull();
+    expect(picked).toHaveClass('bg-primary');
+    expect(picked.className).not.toMatch(/danger|warning|attn/);
+    expect(picked.querySelector('[data-tab-check]')).toBeNull();
   });
 
   it('the backdrop of the Bypass confirm cancels it and changes nothing', async () => {

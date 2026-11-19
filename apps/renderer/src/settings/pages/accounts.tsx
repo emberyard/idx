@@ -77,7 +77,7 @@ function Body() {
   // A saved path that does not run stays on the page, so the reason is visible. Only a CLI with no path and no install is folded away.
   const gone = (c: { value: string; check?: { found: boolean } | null }): boolean => Boolean(c.check && !c.check.found && c.value.trim() === '');
   const main = [
-    { id: 'claude', gone: gone(claude), node: <CliCard id="claude" title="Claude" brand="claude" cli={claude} forget="claude"><AccountList provider="claude" /></CliCard> },
+    { id: 'claude', gone: false, node: <CliCard id="claude" title="Claude" brand="claude" cli={claude} forget="claude"><AccountList provider="claude" /></CliCard> },
     { id: 'gemini', gone: gone(gemini), node: <CliCard id="gemini" title="Gemini" brand="gemini" cli={gemini} forget="gemini"><AccountList provider="gemini" /></CliCard> },
     { id: 'grok', gone: gone(grok), node: <CliCard id="grok" title="Grok" brand="grok" cli={grok} forget="grok" rows={<SwitchRow k="readGrokUsage" />} {...(grokGone ? {} : { more: <><GrokClaudeSetupRow /><GrokStartRows /></>, moreKeys: ['grokUseClaudeSetup', 'grokStart.model', 'grokStart.effort', 'grokContextWindow'] })} /> },
     { id: 'cursor', gone: gone(cursor), node: <CliCard id="cursor" title="Cursor" brand="cursor" cli={cursor} forget="cursor" rows={<SwitchRow k="readCursorUsage" />} /> },

@@ -150,8 +150,8 @@ describe('hint engine (IDX-183)', () => {
 
   describe('IDX-602 relentless', () => {
     const learned = recordKey(recordKey(EMPTY_LEARN, 'close.focused'), 'close.focused');
-    it('is the default mode, with a shorter cooldown and a longer toast than Normal', () => {
-      expect(H.defaultMode).toBe('relentless');
+    it('is not the default; Once is, and Every time still has a shorter cooldown and a longer toast', () => {
+      expect(H.defaultMode).toBe('normal');
       expect(REL.cooldownMs).toBeLessThan(NORMAL.cooldownMs);
       expect(REL.dismissMs).toBeGreaterThan(NORMAL.dismissMs);
       expect(REL.resurfaceAfterClicks[0]).toBeLessThan(NORMAL.resurfaceAfterClicks[0]!);

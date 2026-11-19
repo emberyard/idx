@@ -18,7 +18,7 @@ describe('IDX-1183 Settings', () => {
   it('Notifications: every figure field (Watch alerts and Spend alerts) is the same width and right-aligned', async () => {
     page('notifications');
     await screen.findByRole('heading', { level: 1, name: 'Notifications' });
-    const fields = [...document.querySelectorAll<HTMLInputElement>('[data-settings-row] input:not([type=checkbox])')].filter((i) => /limit|after/i.test(i.getAttribute('aria-label') ?? ''));
+    const fields = [...document.querySelectorAll<HTMLInputElement>('[data-settings-row] input:not([type=checkbox])')].filter((i) => /limit|after|quiet for/i.test(i.getAttribute('aria-label') ?? ''));
     expect(fields.length).toBeGreaterThanOrEqual(4);
     for (const f of fields) { expect(f.className, f.getAttribute('aria-label') ?? '').toContain('w-28'); expect(f.className).toContain('text-right'); }
   });
@@ -30,9 +30,9 @@ describe('IDX-1183 Settings', () => {
     expect(screen.queryByRole('heading', { level: 2, name: 'Labs' })).toBeNull();
     const { container } = render(<Segmented label="x" value="off" onValueChange={() => undefined} options={[{ value: 'off', label: 'Off', quiet: true }, { value: 'on', label: 'On' }]} />);
     const off = within(container).getByRole('radio', { name: 'Off' });
-    expect(off.className).not.toContain('bg-overlay-selected');
+    expect(off.className).toContain('bg-primary');
     const on = render(<Segmented label="y" value="on" onValueChange={() => undefined} options={[{ value: 'off', label: 'Off', quiet: true }, { value: 'on', label: 'On' }]} />);
-    expect(within(on.container).getByRole('radio', { name: 'On' }).className).toContain('bg-overlay-selected');
+    expect(within(on.container).getByRole('radio', { name: 'On' }).className).toContain('bg-primary');
   });
 
   it('a picked two-way choice has an edge as well as a fill (Tell me / Hold and ask)', () => {
@@ -57,9 +57,10 @@ describe('IDX-1183 Settings', () => {
   });
 
   it('Connections: the Jira email field has a placeholder, and the credential notes sit in a card', async () => {
-    page('connections', { 'jira.status': () => ({ configured: false }), 'mcp.status': () => ({ servers: [], sessionId: null }) });
+    const { user } = page('connections', { 'jira.status': () => ({ configured: false }), 'mcp.status': () => ({ servers: [], sessionId: null }) });
     const email = await screen.findByLabelText('Email');
     expect(email).toHaveAttribute('placeholder', 'you@example.com');
+    await user.click(screen.getByRole('button', { name: 'Details' }));
     expect(document.querySelector('[data-jira-where]')!.className).toContain('bg-card');
   });
 

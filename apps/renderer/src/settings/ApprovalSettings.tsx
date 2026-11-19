@@ -1,4 +1,4 @@
-import { APPROVALS, PHONE_REMOTE } from '#config';
+import { APPROVALS, PHONE_REMOTE, UNITS } from '#config';
 import { AWAY_ANSWER } from '@idx/protocol/config-away';
 import { BYPASS_HELD, type HeldCategory } from '@idx/protocol/config-bypass';
 import { useEffect, useState } from 'react';
@@ -8,28 +8,29 @@ import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
 import { selectActiveSessionId } from '../store/selectors';
 import { Button, Card as KitCard } from '../ui';
-import { type Choice, type Encoding, Section, SelectRow, SettingRow, SwitchRow, useHostSettings } from './row';
+import { type Choice, Section, SelectRow, SettingRow, SwitchRow, useHostSettings } from './row';
 
 const C = APPROVALS.copy;
 
-/** `approvalTimeoutSec` in the control’s words: unset reads as the default, Never (ticket 1183; the stored value stays whatever it was until a choice is made). */
-const TIMEOUT: Encoding<string> = { read: (raw) => String(typeof raw === 'number' ? raw : APPROVALS.timeout.defaultSec), write: (v) => Number(v), default: String(APPROVALS.timeout.defaultSec) };
-const TIMEOUT_CHOICES: readonly Choice<string>[] = APPROVALS.timeout.choices.map((s) => ({ value: String(s), label: s === APPROVALS.timeout.never ? C.never : `Within ${s} s` }));
-/** `approvalAwayMinutes`: 0 (or unset) = wait for me. */
-const AWAY: Encoding<string> = { read: (raw) => String(typeof raw === 'number' ? raw : AWAY_ANSWER.offMinutes), write: (v) => Number(v), default: String(AWAY_ANSWER.offMinutes) };
-const awayLabel = (m: number): string => (m <= AWAY_ANSWER.offMinutes ? AWAY_ANSWER.copy.waitLabel : AWAY_ANSWER.copy.minutesText(m));
+/** The one Trust timer. Wait, or answer a safe question after a few minutes. A choice also clears the old seconds timer. */
+const whenLabel = (m: number): string => (m <= AWAY_ANSWER.offMinutes ? 'Wait' : `After ${m} min`);
 
-/** Settings ▸ Trust ▸ When I'm away: how long to wait before the judge answers a safe request, and the away rule. Same three writes as before, now in the row components. */
+/** Settings ▸ Trust ▸ When I'm away: one row for how long a safe question waits. Serious requests always wait. */
 export function ApprovalRows() {
   const host = useHostSettings();
-  const stored = host.data?.approvalAwayMinutes;
-  const awayChoices: Choice<string>[] = [{ value: String(AWAY_ANSWER.offMinutes), label: AWAY_ANSWER.copy.waitLabel }, ...AWAY_ANSWER.minuteChoices.map((m) => ({ value: String(m), label: AWAY_ANSWER.copy.minutesText(m) }))];
-  // A stored value that is not one of the choices (set by hand) still shows as itself.
-  if (typeof stored === 'number' && stored > AWAY_ANSWER.offMinutes && !awayChoices.some((c) => c.value === String(stored))) awayChoices.push({ value: String(stored), label: awayLabel(stored) });
+  const away = typeof host.data?.approvalAwayMinutes === 'number' ? host.data.approvalAwayMinutes : AWAY_ANSWER.offMinutes;
+  const timeout = typeof host.data?.approvalTimeoutSec === 'number' ? host.data.approvalTimeoutSec : 0;
+  const minutes = away > AWAY_ANSWER.offMinutes ? away : timeout > 0 ? Math.max(AWAY_ANSWER.unansweredFloor, Math.round(timeout / UNITS.secondsPerMinute)) : AWAY_ANSWER.offMinutes;
+  const choices: Choice<string>[] = [{ value: String(AWAY_ANSWER.offMinutes), label: whenLabel(AWAY_ANSWER.offMinutes) }, ...AWAY_ANSWER.unansweredMinutes.map((m) => ({ value: String(m), label: whenLabel(m) }))];
+  if (!choices.some((c) => c.value === String(minutes))) choices.push({ value: String(minutes), label: whenLabel(minutes) });
+  const model = {
+    value: String(minutes), default: String(AWAY_ANSWER.offMinutes), ready: host.ready, changed: minutes !== AWAY_ANSWER.offMinutes,
+    set: (v: string) => { void host.patch({ approvalAwayMinutes: Number(v), approvalTimeoutSec: 0 }); },
+    reset: () => { void host.patch({ approvalAwayMinutes: AWAY_ANSWER.offMinutes, approvalTimeoutSec: 0 }); },
+  };
   return (
     <Section name="When I’m away">
-      <SelectRow<string> k="approvalTimeoutSec" more={C.timeoutHelp} enc={TIMEOUT} options={TIMEOUT_CHOICES} />
-      <SelectRow<string> k="approvalAwayMinutes" more={AWAY_ANSWER.copy.minutesHelp} enc={AWAY} options={awayChoices} />
+      <SelectRow<string> k="approvalAwayMinutes" model={model} options={choices} />
       <SwitchRow k="approvalCautionWhenAway" more={C.cautionHelp} />
     </Section>
   );
