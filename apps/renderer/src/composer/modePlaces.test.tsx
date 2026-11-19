@@ -92,23 +92,23 @@ describe('every mode in every place (ticket 1171)', () => {
         expect(line!.className).not.toMatch(/bg-danger/);
         expect(line).toHaveTextContent(MENU_DANGER.bypass);
       } else expect(line).toBeNull();
-      // Chat settings: the row, then its options.
+      // Chat settings (D21): the list is plain words. Bypass is not red here, and the bars stay off this list.
       await user.click(await screen.findByTestId('chat-settings-chip'));
       const popover = screen.getByTestId('chat-settings-popover');
       const row = within(popover).getByTestId('chat-setting-mode');
-      expectTone(row.querySelector('button, [role="group"]')!, id, 'chat settings row');
+      expect(painted(row), 'chat settings row / no red').not.toMatch(/danger/);
       expectIcon(row, id, 'chat settings row');
-      expectBars(row, id, 'chat settings row');
-      if (modeTone(id) === 'danger') expect(row).toHaveAttribute('data-tone', 'danger');
-      else expect(row).not.toHaveAttribute('data-tone');
+      expect(row.querySelector('[data-mode-bars]'), 'chat settings row / no bars').toBeNull();
+      expect(row).not.toHaveAttribute('data-tone');
+      expect(row).toHaveTextContent(info(id).label);
       await user.click(row.querySelector('button')!);
       for (const opt of within(row).getAllByRole('radio')) {
         const oid = MODES.find((m) => opt.textContent?.startsWith(info(m).label))!;
-        expectTone(opt, oid, 'chat settings option');
-        expectBars(opt, oid, 'chat settings option');
+        expect(painted(opt), `chat settings option / ${oid} / no red`).not.toMatch(/danger/);
+        expect(opt.querySelector('[data-mode-bars]'), `chat settings option / ${oid} / no bars`).toBeNull();
+        expect(opt).toHaveTextContent(info(oid).label);
       }
-      // The sliders icon on the chip itself follows the worst row, and nothing else on this screen is red for a quiet mode.
-      if (modeTone(id) !== 'danger') expect(screen.getByTestId('chat-settings-chip').querySelector('svg')!.getAttribute('class')).not.toMatch(/danger|attn/);
+      expect(screen.getByTestId('chat-settings-chip').querySelector('svg')!.getAttribute('class') ?? '').not.toMatch(/danger|attn/);
     });
 
     it(`${id}: its row in the mode menu`, async () => {

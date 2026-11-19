@@ -21,7 +21,7 @@ import { agentOf, modeForProject, pickMode, rememberMode, resolveMode, type Mode
 import { carryOnSwitch } from './cliSwitch';
 import { type ChatSurface, rememberSurface, surfaceForProject, usePrefs, tuned } from '../theme/prefs';
 import { chatTerminalTab } from '../chat/chatTerminalTab';
-import { agentChoiceOf, canStartInTerminal, terminalStartProfile, isAntigravity, profileForProject, rememberProfile, sortProfiles } from './profiles';
+import { agentChoiceOf, canStartInTerminal, terminalStartProfile, isAntigravity, isAntigravityAgent, profileForProject, rememberProfile, sortProfiles } from './profiles';
 import { recoverDraft, markWorking, setDraftStartFailure } from '../startfailure/failedStarts';
 import { modelStillListed, preferredModel, rememberModel } from '../composer/modelPrefs';
 import { chatOptionsForProject, rememberChatOptions } from '../composer/chatOptionsPrefs';
@@ -427,7 +427,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   /** ticket 499: the options a new chat of this CLI is created with: Claude's three, Grok's effort only, none for the rest. */
   const sendableOptions = (o: ChatOptions | undefined, provider: string | undefined): { chatOptions?: ChatOptions } => {
     const grok: ChatOptions = { ...(o?.effort !== undefined ? { effort: o.effort } : {}), ...(o?.contextWindow !== undefined ? { contextWindow: o.contextWindow } : {}) };
-    const kept: ChatOptions | undefined = provider === 'claude' ? o : provider === 'grok' && Object.keys(grok).length > 0 ? grok : undefined;
+    const effort: ChatOptions = o?.effort !== undefined ? { effort: o.effort } : {};
+    const kept: ChatOptions | undefined = provider === 'claude' ? o : provider === 'grok' && Object.keys(grok).length > 0 ? grok : provider === 'antigravity' && o?.effort !== undefined ? effort : undefined;
     return kept && Object.keys(kept).length > 0 ? { chatOptions: kept } : {};
   };
 
@@ -588,6 +589,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     const kind = draftProfile?.provider ?? 'claude';
     // ticket 275: an Antigravity chat starts in `ask` with no model flag, whatever a previous draft left in the chips.
     const agy = isAntigravity(draftProfile);
+    const agyAgent = isAntigravityAgent(draftProfile);
     // ticket 115: Claude chats of a "Terminal" project open as the real CLI (Gemini chats keep the chat view).
     // ticket 476: Grok and Cursor start as their own terminal UI only from the terminal Start card (explicit); Claude also by the project's surface.
     setDraftStartFailure(null);
@@ -600,9 +602,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         // Gemini parity: the session runs the draft profile's CLI (a Gemini profile → a Gemini session).
         kind,
         // ticket 734: an Antigravity chat starts in the mode picked on its Start card (agy has no Don't ask: that steps to Ask first).
-        permissionMode: agy && !agyPermissionModes().includes(s.draft.mode) ? 'ask' : s.draft.mode,
+        permissionMode: agyAgent && !agyPermissionModes().includes(s.draft.mode) ? 'ask' : s.draft.mode,
         ...(s.draft.model && !agy ? { model: s.draft.model } : {}),
-        ...((kind === 'claude' && !agy) || kind === 'grok' ? sendableOptions(s.draft.chatOptions, kind) : {}),
+        ...((kind === 'claude' && !agyAgent) || kind === 'grok' ? sendableOptions(s.draft.chatOptions, kind) : agyAgent ? sendableOptions(s.draft.chatOptions, 'antigravity') : {}),
         // ticket 115: no SDK process: the terminal's `claude --session-id` starts the conversation.
         ...(inTerminal ? { deferStart: true } : {}),
       });
@@ -1306,7 +1308,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     switchDraftToChat: () => { set((st) => ({ draft: { ...st.draft, surface: undefined }, composerFocus: st.composerFocus + 1 })); },
     startAntigravity,
     newAntigravityChat: async () => {
-      const list = get().profiles.filter((p) => isAntigravity(p));
+      const list = get().profiles.filter((p) => isAntigravityAgent(p));
       const last = usePrefs.getState().lastProfileId;
       const pick = list.find((p) => p.id === last) ?? list[0];
       if (!pick) return;
@@ -2098,7 +2100,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const projectId = get().activeProjectId;
       // ticket 734: an Antigravity pick is that chat's own; it never becomes Gemini's remembered mode.
       const target = get().sessions[selectActiveSessionId(get()) ?? ''];
-      const agyPick = isAntigravity(get().profiles.find((p) => p.id === (target?.profileId ?? get().draft.profileId)));
+      const agyPick = isAntigravityAgent(get().profiles.find((p) => p.id === (target?.profileId ?? get().draft.profileId)));
       if (!agyPick) pickMode(projectId, mode, agentOf(target?.kind ?? get().profiles.find((p) => p.id === get().draft.profileId)?.provider));
       await withSession((sessionId) => client.call('session.setMode', { sessionId, mode }).catch(fail("Couldn't switch mode")))();
     },
@@ -2112,7 +2114,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (prev && next) {
         // Ticket 1126: another CLI loads what that CLI was last used with (this project, else anywhere, else its default).
         // Same CLI (another account) and Antigravity keep the draft (Antigravity is a pass-through).
-        const from = isAntigravity(prev) ? st.draft.modelAgent ?? 'gemini' : agentChoiceOf(prev);
+        const from = isAntigravityAgent(prev) ? 'antigravity' : agentChoiceOf(prev);
         const to = agentChoiceOf(next);
         if (to !== 'antigravity' && from !== to) {
           const agent = agentOf(next.provider);

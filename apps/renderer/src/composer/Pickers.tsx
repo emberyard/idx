@@ -394,7 +394,7 @@ export function CliPicker({ compact = false, terminalStart = false, hideWhenFixe
           p.label !== name && list.length === 1 ? p.label : null,
           provider === 'dsh' ? null : detail(p),
           defaultHere === p.id ? 'Default here' : null,
-          provider === 'antigravity' ? 'Opens in a terminal' : null,
+          provider === 'antigravity' ? 'Chats open here' : null,
           provider === 'dsh' ? 'May change between versions' : null,
         ].filter(Boolean).join(' · ');
         const tip = [note, provider === 'antigravity' ? ANTIGRAVITY.copy.explain : null, provider === 'dsh' ? DSH_CLI.previewWarning : null].filter(Boolean).join(' — ');

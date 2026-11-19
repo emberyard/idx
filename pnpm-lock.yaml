@@ -647,6 +647,9 @@ importers:
 
   packages/adapter-gemini:
     dependencies:
+      '@idx/acp':
+        specifier: workspace:*
+        version: link:../acp
       '@idx/protocol':
         specifier: workspace:*
         version: link:../protocol

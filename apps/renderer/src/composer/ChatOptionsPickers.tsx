@@ -3,7 +3,7 @@ import { Brain, ChevronDown, Palette, Zap } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ChatOptions, EffortId, ModelInfo } from '../host/rpc';
 import { useActions, useClient, useIdx } from '../store/context';
-import { isAntigravity } from '../store/profiles';
+import { isAntigravityAgent } from '../store/profiles';
 import { useChatSessionId } from '../store/chatScope';
 import { Button, type MenuEntry, DropdownMenu } from '../ui';
 import { useAccountCapabilities } from '../accounts/capabilities';
@@ -25,7 +25,7 @@ export function useChatOptionsState(): { sessionId: string | null; claude: boole
   const { agent } = useChatAgent();
   const { models, status } = useChatModels();
   const current = useIdx((s) => chipModel(s, sessionId));
-  const agy = useIdx((s) => isAntigravity(s.profiles.find((p) => p.id === ((sessionId ? s.sessions[sessionId]?.profileId : null) ?? s.draft.profileId))));
+  const agy = useIdx((s) => isAntigravityAgent(s.profiles.find((p) => p.id === ((sessionId ? s.sessions[sessionId]?.profileId : null) ?? s.draft.profileId))));
   const options = useIdx((s) => (sessionId ? s.sessions[sessionId]?.chatOptions : s.draft.chatOptions) ?? NO_OPTIONS);
   // ticket 499: Grok's Auto runs the model the CLI started on (marked `cliDefault`); it is not a default row of its own.
   const model = models.find((m) => m.value === current) ?? (current === MODELS.defaultAlias || current === MODELS.autoAlias ? models.find(isDefaultModel) ?? models.find((m) => m.cliDefault === true) : undefined);
@@ -43,6 +43,10 @@ export function effortControl(cli: ChatCli | null, model: ModelInfo | undefined,
   if (cli === null) return { kind: 'none' };
   const s = featureState(cli, 'effort');
   if (!s.supported) return { kind: 'dimmed', reason: s.reason };
+  if (cli === 'antigravity') {
+    const levels = CHAT_OPTIONS.effortLevels.filter((l) => l.id === 'low' || l.id === 'medium' || l.id === 'high');
+    return { kind: 'menu', levels };
+  }
   if (model === undefined) return { kind: 'dimmed', reason: !loaded ? CLI_FEATURES.effortLoading : cli === 'grok' ? CLI_FEATURES.effortGrokNotListed : CLI_FEATURES.effortNoLevels };
   const levels = model.supportsEffort === true ? CHAT_OPTIONS.effortLevels.filter((l) => model.effortLevels === undefined || model.effortLevels.includes(l.id)) : [];
   // ticket 793: a model with no effort setting hides the chip. A CLI that cannot do effort at all stays dimmed (ticket 473).

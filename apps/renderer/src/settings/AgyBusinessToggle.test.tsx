@@ -60,7 +60,7 @@ describe('ticket 830: a personal Antigravity account opts in to the chat view on
 
   it('an Antigravity account is a terminal account until it declares business or opts in', () => {
     const base = { kind: 'antigravity-google', provider: 'gemini' } as const;
-    expect(isAntigravity({ ...base, env: {} })).toBe(true);
+    expect(isAntigravity({ ...base, env: {} })).toBe(false);
     expect(isAntigravity({ ...base, env: { [AGY_CHAT.accountEnv]: '••••' } })).toBe(false);
     expect(isAntigravity({ ...base, env: { [AGY_CHAT.personalChatEnv]: '••••' } })).toBe(false);
     expect(isAntigravity({ kind: 'gemini-google', provider: 'gemini', env: {} })).toBe(false);

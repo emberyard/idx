@@ -23,7 +23,7 @@ import { isRouterModel, listModelsInline, pickIncludedModel } from '@idx/adapter
 import { decideTerminalLaunch, transcriptFileState, transcriptPermissionMode } from './transcript-file.js';
 import { findGrokSessionFile, grokRecordsToMessages, grokTerminalHolds, newGrokRecords, readGrokSnapshot } from '@idx/adapter-grok';
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
-import { ACCOUNT_KIND_INFO, ANTIGRAVITY, CODEX_CLI, agyChatDeclared, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, LAST_USED, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, DSH_CLI, CHAT_TERMINAL, CHAT_SYNC, UNSEEN_OWN_MAX, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, NEXT_STEPS, modeFromCliSurface, CLI_READINESS, type SendingKind } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, AGY_CHAT, ANTIGRAVITY, CODEX_CLI, agyChatDeclared, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, LAST_USED, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, DSH_CLI, CHAT_TERMINAL, CHAT_SYNC, UNSEEN_OWN_MAX, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, NEXT_STEPS, modeFromCliSurface, CLI_READINESS, type SendingKind } from '@idx/protocol/config';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
 } from '@idx/protocol/driver';
@@ -363,13 +363,14 @@ function modelName(model: string | undefined, list: readonly ModelInfo[]): strin
 }
 
 /** Ticket 499 / IDX-557: Claude's three, Grok's effort and context window; none for the others. */
-const chatOptionsFor = (kind: string, o: ChatOptions | undefined): ChatOptions | undefined => {
+const chatOptionsFor = (kind: string, o: ChatOptions | undefined, effortOnly = false): ChatOptions | undefined => {
   if (!o) return undefined;
   const grok: ChatOptions = {
     ...(o.effort !== undefined ? { effort: o.effort } : {}),
     ...(o.contextWindow !== undefined ? { contextWindow: o.contextWindow } : {}),
   };
-  const kept: ChatOptions = kind === 'claude' ? o : kind === 'grok' ? grok : {};
+  const effort: ChatOptions = o.effort !== undefined ? { effort: o.effort } : {};
+  const kept: ChatOptions = kind === 'claude' ? o : kind === 'grok' ? grok : effortOnly ? effort : {};
   return Object.keys(kept).length > 0 ? kept : undefined;
 };
 
@@ -708,7 +709,7 @@ export class SessionService {
       ...(model === undefined ? {} : { model }),
       // IDX-63: like a terminal `claude`, a new chat starts in the user's `permissions.defaultMode`. IDX-827: else the CLI's last mode (never Bypass: that is asked for, not inherited).
       permissionMode: input.permissionMode ?? (last.mode !== undefined && last.mode !== 'bypass' ? last.mode : null) ?? (input.kind === 'claude' ? this.claudeDefaults().permissionMode : null) ?? 'ask',
-      ...(chatOptionsFor(input.kind, chatOptions) ? { chatOptions: chatOptionsFor(input.kind, chatOptions)! } : {}),
+      ...(chatOptionsFor(input.kind, chatOptions, ACCOUNT_KIND_INFO[this.deps.profiles.kind(profile.id)].agent === 'antigravity') ? { chatOptions: chatOptionsFor(input.kind, chatOptions, ACCOUNT_KIND_INFO[this.deps.profiles.kind(profile.id)].agent === 'antigravity')! } : {}),
       createdAt: now, updatedAt: now, lastEventAt: now, pinned: false, archived: false,
     };
     this.store.insertSession(session);
@@ -860,7 +861,7 @@ export class SessionService {
 
   async contextMap(id: string): Promise<ContextMap> {
     const session = this.get(id);
-    const cli = session.kind === 'claude' || session.kind === 'codex' || session.kind === 'grok' || session.kind === 'cursor' || session.kind === 'kimi' || session.kind === 'opencode' || session.kind === 'dsh' ? session.kind : this.isAntigravity(session) ? 'antigravity' : 'gemini';
+    const cli = session.kind === 'claude' || session.kind === 'codex' || session.kind === 'grok' || session.kind === 'cursor' || session.kind === 'kimi' || session.kind === 'opencode' || session.kind === 'dsh' ? session.kind : this.agyAgent(session) ? 'antigravity' : 'gemini';
     const base = { sessionId: id, cli, takenAt: Date.now(), slices: [] };
     if (cli !== 'claude') return { ...base, level: CONTEXT_MAP.cli[cli].level };
     const driver = this.usableDriver(id);
@@ -875,7 +876,7 @@ export class SessionService {
    */
   async cliLoaded(id: string): Promise<CliLoaded> {
     const session = this.get(id);
-    const cli = session.kind === 'claude' || session.kind === 'codex' || session.kind === 'grok' || session.kind === 'cursor' || session.kind === 'kimi' || session.kind === 'opencode' ? session.kind : this.isAntigravity(session) ? 'antigravity' : 'gemini';
+    const cli = session.kind === 'claude' || session.kind === 'codex' || session.kind === 'grok' || session.kind === 'cursor' || session.kind === 'kimi' || session.kind === 'opencode' ? session.kind : this.agyAgent(session) ? 'antigravity' : 'gemini';
     const now = Date.now();
     const driver = this.usableDriver(id);
     if (cli === 'claude') {
@@ -1794,14 +1795,15 @@ export class SessionService {
   async setChatOptions(id: string, o: { effort?: EffortId | null | undefined; fastMode?: boolean | null | undefined; outputStyle?: string | null | undefined }): Promise<Session> {
     const session = this.get(id);
     // Ticket 499: Grok chats have the effort option only (fast mode and output style are Claude's).
-    if (session.kind !== 'claude' && session.kind !== 'grok') throw conflict('Only Claude and Grok chats have these options');
-    if (session.kind === 'grok' && (o.fastMode !== undefined || o.outputStyle !== undefined)) throw conflict('Grok chats have an effort option only');
+    const agyEffort = this.agyAgent(session);
+    if (session.kind !== 'claude' && session.kind !== 'grok' && !agyEffort) throw conflict('Only Claude, Grok and Antigravity chats have these options');
+    if ((session.kind === 'grok' || agyEffort) && (o.fastMode !== undefined || o.outputStyle !== undefined)) throw conflict('This chat has a thinking effort only');
     const next: ChatOptions = { ...(session.chatOptions ?? {}) };
     if (o.effort !== undefined) { if (o.effort === null) delete next.effort; else next.effort = o.effort; }
     if (o.fastMode !== undefined) { if (o.fastMode === null || o.fastMode === false) delete next.fastMode; else next.fastMode = true; }
     if (o.outputStyle !== undefined) { if (o.outputStyle === null) delete next.outputStyle; else next.outputStyle = o.outputStyle; }
     const driver = this.usableDriver(id);
-    if (driver && (isClaude(driver) || (session.kind === 'grok' && driver.setChatOptions))) await driver.setChatOptions!(o);
+    if (driver && (isClaude(driver) || ((session.kind === 'grok' || agyEffort) && driver.setChatOptions))) await driver.setChatOptions!(o);
     if (o.effort !== undefined) this.rememberLastUsed(session.kind, { effort: o.effort });
     return this.update(id, { chatOptions: Object.keys(next).length > 0 ? next : undefined });
   }
@@ -2939,9 +2941,18 @@ export class SessionService {
     } catch { return false; }
   }
 
-  /** Ticket 830: an Antigravity account whose chats open in the terminal (not business, not opted in to the chat view). */
+  /** An Antigravity account (chat view or terminal). */
+  private agyAgent(x: string | Session): boolean {
+    try {
+      const s = typeof x === 'string' ? this.get(x) : x;
+      return ACCOUNT_KIND_INFO[this.deps.profiles.kind(s.profileId)].agent === 'antigravity';
+    } catch { return false; }
+  }
+
+  /** Ticket 830 / IDX-1230: terminal only when the chat-view switch is off and the account did not opt in. */
   private terminalAgy(profileId: string): boolean {
     if (ACCOUNT_KIND_INFO[this.deps.profiles.kind(profileId)].agent !== 'antigravity') return false;
+    if (AGY_CHAT.consumerChatAllowed) return false;
     return !agyChatDeclared(Object.keys(this.deps.profiles.get(profileId).env));
   }
 
@@ -3260,7 +3271,7 @@ export class SessionService {
       cwd: this.cwdFor(session),
       mode: session.permissionMode ?? 'ask',
       ...(session.model === undefined ? {} : { model: session.model }),
-      ...((session.kind === 'claude' || session.kind === 'grok') && session.chatOptions ? { chatOptions: session.chatOptions } : {}),
+      ...((session.kind === 'claude' || session.kind === 'grok' || this.agyAgent(session)) && session.chatOptions ? { chatOptions: session.chatOptions } : {}),
       profileEnv: {},
     };
     // IDX-63: thinking summaries like the terminal (`showThinkingSummaries`; summaries unless turned off).

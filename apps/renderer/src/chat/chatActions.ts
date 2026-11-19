@@ -6,7 +6,7 @@ import type { IdxState } from '../store/store';
 import { poppedSession } from '../store/selectors';
 import { type ChatCli, chatCli, featureState } from './cliFeatures';
 import { chatTerminalTab } from './chatTerminalTab';
-import { isAntigravity } from '../store/profiles';
+import { isAntigravityAgent } from '../store/profiles';
 import { chatTerminalToggle, type ChatTerminalToggle } from './chatTerminalToggle';
 import { buildTimeline } from './timeline';
 import { turnFor } from '../store/turn';
@@ -158,7 +158,7 @@ export function chatFacts(st: IdxState, sessionId: string, o: { inFront: boolean
   const answer = o.inFront ? buildTimeline(messages, false).findLast((i) => i.kind === 'text' && i.answer) : undefined;
   const lastAnswer = answer?.kind === 'text' ? answer.answer : undefined;
   return {
-    sessionId, cli: chatCli(session.kind, session.kind === 'gemini' && isAntigravity(st.profiles.find((p) => p.id === session.profileId))), started: session.providerSessionId !== undefined, live: st.live[sessionId] === true, pinned: session.pinned === true,
+    sessionId, cli: chatCli(session.kind, session.kind === 'gemini' && isAntigravityAgent(st.profiles.find((p) => p.id === session.profileId))), started: session.providerSessionId !== undefined, live: st.live[sessionId] === true, pinned: session.pinned === true,
     working: session.status === 'working', inFront: o.inFront, inViewWindow, poppedViewId: poppedSession(st, session.projectId, sessionId)?.id ?? null,
     chatTerm: chatTerminalTab(st, session.projectId, sessionId) !== undefined, toggle: chatTerminalToggle({ kind: session.kind, providerSessionId: session.providerSessionId, status: session.status, handedOff: session.handoff !== undefined }, { inViewWindow }),
     hasMessages: messages.length > 0, lastPromptId: lastAnswer?.promptId ?? null, hasAnswer: lastAnswer !== undefined, hasShellBlock: o.inFront && lastShellBlock(lastAnswerMarkdown(messages) ?? '') !== null, hasResume: o.resume !== null,

@@ -6,7 +6,7 @@ import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx, useIdxOr, useIdxStore } from '../store/context';
 import { useChatSessionId } from '../store/chatScope';
 import { rememberGrokModels } from '../store/grokStart';
-import { isAntigravity } from '../store/profiles';
+import { isAntigravityAgent } from '../store/profiles';
 
 /**
  * Model catalogue shaping. Everything derives from the list the CLI reports at runtime
@@ -415,7 +415,7 @@ export function useChatAgent(): { accountId: string | null; gemini: boolean; gro
   // DeepSeek Harness (preview) is its own agent: its own model list, and only the modes the app can do for it.
   const dsh = useIdx((s) => (id ? s.sessions[id]?.kind === 'dsh' : s.profiles.find((p) => p.id === s.draft.profileId)?.provider === 'dsh'));
   // ticket 734: Antigravity is a Gemini-kind chat on an Antigravity account; `agent` stays 'gemini' for the model lists and memory, `antigravity` picks its mode list.
-  const antigravity = useIdx((s) => { const pid = (id ? s.sessions[id]?.profileId : null) ?? s.draft.profileId; return gemini && isAntigravity(s.profiles.find((p) => p.id === pid)); });
+  const antigravity = useIdx((s) => { const pid = (id ? s.sessions[id]?.profileId : null) ?? s.draft.profileId; return gemini && isAntigravityAgent(s.profiles.find((p) => p.id === pid)); });
   return { accountId, gemini, grok, cursor, codex, kimi, opencode, dsh, antigravity, agent: kimi ? 'kimi' : opencode ? 'opencode' : dsh ? 'dsh' : cursor ? 'cursor' : grok ? 'grok' : gemini ? 'gemini' : 'claude' };
 }
 

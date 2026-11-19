@@ -1,5 +1,5 @@
 import type { AcpPermissionOption, AcpPromptResult, AcpSessionUpdate } from '../types.js'
-import type { IdxPermissionMode, SessionDriver } from '@idx/protocol/driver'
+import type { EffortId, IdxPermissionMode, SessionDriver } from '@idx/protocol/driver'
 
 /**
  * IDX-968: the shape of one ACP harness. A new ACP CLI (Kimi, OpenCode, DeepSeek Harness, ...) is a value of this type plus a few
@@ -135,6 +135,13 @@ export interface AcpHarnessConfig {
   classifyError?(message: string, bin: string): { text: string; cause: string | undefined }
   /** Reply text that is really an account block (Cursor's "Please sign in to continue"). Absent = none. */
   blockedReply?(turnText: string): string | undefined
+  /**
+   * Thinking effort as an ACP config select (Antigravity `thought_level`). Absent = this CLI has no effort switch.
+   * Levels are what the CLI listed; IDX offers only those.
+   */
+  effort?: { configId: string; levels: readonly EffortId[] } | undefined
+  /** Stored on the chat as `<prefix><acp session id>` so a resume is not handed to another CLI. Stripped before `session/load`. */
+  sessionPrefix?: string | undefined
   /** The ACP session id is also the id used to resume. False = the CLI says another id in `session/new` (rare). Default true. */
   providerIdIsSessionId?: boolean
   /** Reject a resume id that cannot be this CLI's. Default: any non-empty string. */
