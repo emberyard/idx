@@ -41,7 +41,7 @@ describe('ticket 222: quiet work blocks', () => {
     // IDX-392: the description is the title; without one the first meaningful line is.
     expect(container.querySelector('[data-tool-summary]')).toHaveTextContent(/^Run the build$/);
     expect(bashTitle({ command: script })).toMatchObject({ title: 'cd /repo …', described: false, showCommand: true });
-    expect(bashTitle({ command: 'pnpm test' })).toMatchObject({ title: 'pnpm test', described: false, showCommand: false });
+    expect(bashTitle({ command: 'pnpm test' })).toMatchObject({ title: 'pnpm test', described: false, showCommand: true });
     expect(container.textContent).not.toContain('echo step 19');
     await user.click(screen.getByRole('button', { name: /Bash/ }));
     expect(screen.getAllByText('Run the build')).toHaveLength(1);

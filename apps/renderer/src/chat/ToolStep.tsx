@@ -13,6 +13,7 @@ import { Disclosure } from './Disclosure';
 import { Linkified } from '../links/Linkified';
 import { WebLink } from './ChatLinks';
 import { fileParts, projectRelative } from './paths';
+import { STEP_GRID } from './stepGrid';
 import { fileUrl } from '../lib/fileUrl';
 import type { ToolCall } from './timeline';
 
@@ -358,7 +359,7 @@ const FILE_TOOLS: readonly string[] = ['Read', ...EDIT_TOOLS];
  * ticket 271: pictures a tool returned (a Read of a PNG, a screenshot), as thumbnails under the step even while it is closed; one opens in
  * Details at full size (fit, zoom). The files live in the app's image folder, so they survive a restart and a changed original.
  */
-export function ToolImages({ call, className = 'ml-6' }: { call: ToolCall; className?: string }) {
+export function ToolImages({ call, className = STEP_GRID.body }: { call: ToolCall; className?: string }) {
   const rel = useRel();
   const chat = useMaybeChat();
   if (!call.images || call.images.length === 0) return null;
@@ -409,14 +410,14 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   const reason = status === 'error' && !unrun && !blocked && call.name === 'Bash' ? failureReason(call.output) : null;
   const filePath = FILE_TOOLS.includes(call.name) ? str(call.input, 'file_path') ?? str(call.input, 'notebook_path') : null;
   const shownFile = filePath ? fileParts(rel(filePath), CHANGED_FILES.elide) : null;
-  const headClass = cn(FOLD_HEADER, 'w-auto shrink gap-2 rounded-md px-1 py-1', SOFT, 'hover:text-foreground');
+  const headClass = cn(FOLD_HEADER, 'w-auto shrink rounded-md py-1', STEP_GRID.button, SOFT, 'hover:text-foreground');
   const head = (
     <>
-      <FoldChevron open={open} className="text-foreground" />
+      <FoldChevron open={open} className={cn(STEP_GRID.chevron, 'text-foreground')} />
       <span className="type-verb shrink-0 text-foreground">{toolTitle(call.name, call.input)}</span>
-      {/* Ticket 1191: verb 14/600, path 14/400, one ink. A shell command stays mono, same ink. */}
-      <span data-tool-summary className={cn('type-ui min-w-0 truncate text-foreground', !unrun && call.name === 'Bash' && !bash?.described && 'type-code-inline')}>
-        {shownFile && !unrun ? <>{shownFile.name}{shownFile.dir ? <span>{` ${shownFile.dir}`}</span> : null}</> : unrun ? retriedText : bash ? bash.title : isPastChatTool(call.name) ? pastChatLine(call.name, call.input, call.output) : toolSummary(call.name, call.input, rel)}
+      {/* IDX-1223: the summary is always sans. A shell command's raw text waits under Command. The file name leads; its parent is quieter. */}
+      <span data-tool-summary className="type-ui min-w-0 truncate text-foreground">
+        {shownFile && !unrun ? <>{shownFile.name}{shownFile.dir ? <span data-tool-dir className="text-muted-foreground">{` ${shownFile.dir}`}</span> : null}</> : unrun ? retriedText : bash ? bash.title : isPastChatTool(call.name) ? pastChatLine(call.name, call.input, call.output) : toolSummary(call.name, call.input, rel)}
       </span>
       <StepFact call={call} />
       {status === 'error' && !unrun && !blocked && bashExit(call.output, call.isError) === null ? <span data-failed className="shrink-0 text-xs text-error-foreground">failed</span> : null}
@@ -442,10 +443,10 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
         {/* The rest of the row toggles too, so the whole line stays one target. */}
         <span aria-hidden className="min-h-control-sm min-w-0 flex-1 self-stretch" onClick={fold.toggle} />
       </div>
-      {reason ? <p data-failure-reason className="mb-1 ml-6 truncate text-xs text-error-foreground" title={reason}>{reason}</p> : null}
+      {reason ? <p data-failure-reason className={cn('mb-1 truncate text-xs text-error-foreground', STEP_GRID.body)} title={reason}>{reason}</p> : null}
       <ToolImages call={call} />
-      {/* ticket 1177 T5 + 1b-21: the output starts at the label's x (28 px in) and the body opens by height (a short one) or fades in (a tall one). */}
-      <Disclosure open={open}><div {...fold.panelProps} className="mb-2 ml-6 mt-0.5 min-w-0 pl-1"><ToolDetail call={call} status={status} /></div></Disclosure>
+      {/* IDX-1223: output starts on the step-label column, the same grid as the Worked chevron. */}
+      <Disclosure open={open}><div {...fold.panelProps} data-step-output className={cn('mb-2 mt-0.5 min-w-0', STEP_GRID.body)}><ToolDetail call={call} status={status} /></div></Disclosure>
     </div>
   );
 }

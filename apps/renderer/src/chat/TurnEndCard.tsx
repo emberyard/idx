@@ -34,7 +34,7 @@ function ChangedRow({ file: f, rel, sessionId, messageId, diffAvailable, reverte
   const deps = useFileDeps({ chat: sessionId });
   const menu = useFileMenu<HTMLLIElement>(() => fileMenu(deps, { abs: f.path }, diffAvailable
     ? [{ kind: 'item', id: 'file-open-diff', label: 'Open diff', icon: FileDiff, onSelect: () => actions.openDiff({ sessionId, messageId, path: rel }) }] : []), rel);
-  const row = 'flex h-control-xs w-full items-center gap-2 type-code';
+  const row = 'flex h-control-xs w-full items-center gap-2 type-ui';
   const { name, dir } = fileParts(rel, CHANGED_FILES.elide);
   const letter = f.status ? C.status[f.status] : null;
   const body = (
@@ -52,7 +52,7 @@ function ChangedRow({ file: f, rel, sessionId, messageId, diffAvailable, reverte
       <div className="min-w-0 flex-1">
         {diffAvailable ? (
           <Button variant="quiet" size="sm" aria-label={`Open diff of ${rel}`} onClick={() => actions.openDiff({ sessionId, messageId, path: rel })}
-            className="w-full justify-start gap-2 font-normal type-code text-foreground">
+            className="w-full justify-start gap-2 font-normal type-ui text-foreground">
             {body}
           </Button>
         ) : <div className={`${row} px-2`}>{body}</div>}
@@ -173,9 +173,11 @@ export function TurnEndCard({ sessionId, messageId, files, diffAvailable, source
           {!unknown && !undone ? <Counts add={add} del={del} /> : null}
           {/* R2 lift 10: one Undo. Once the turn is committed the ship row's "Undo commit" is the one; before that this "Undo" discards the turn's changes. */}
           {!unknown && !undone && snaps && !(shipState?.kind === 'committed' && shipState.sha) ? (
-            <Button size="sm" variant="quiet" data-testid="turn-end-undo" data-slot="undo" disabled={working} aria-expanded={undoOpen} {...(undoTitle ? { title: undoTitle } : {})}
+            <Button size="sm" variant="secondary" data-testid="turn-end-undo" data-slot="undo" disabled={working} aria-expanded={undoOpen} {...(undoTitle ? { title: undoTitle } : {})}
+              className="border-danger-text text-danger-text"
               onClick={() => setUndoOpen((v) => !v)}>{C.card.discard}</Button>
           ) : null}
+          {!unknown && !undone && snaps && !(shipState?.kind === 'committed' && shipState.sha) ? <span aria-hidden data-testid="turn-end-action-sep" className="mx-1 h-4 w-px bg-border" /> : null}
           {unknown ? (
             <Button size="sm" variant="secondary" data-testid="turn-end-review" data-slot="review" onClick={review}>{C.card.showUncommitted}</Button>
           ) : undone ? (

@@ -19,10 +19,16 @@ export function isInsideProject(root: string, path: string): boolean {
 /** ticket 632: the user's home folder shown as `~` (macOS and Linux homes; the renderer has no other way to know it). */
 export const tildePath = (p: string): string => p.replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, '~');
 
-/** ticket 632: a long folder path cut in the middle: `~/Library/Caches/x/work` -> `~/…/work`; three parts or fewer stay whole. */
+/**
+ * ticket 632, IDX-1223: a folder beside a file name. Three parts or fewer stay whole.
+ * A longer path keeps the last two folders (`apps/renderer/src/chat` -> `src/chat`), a readable parent, never `apps/…/chat`.
+ * `elide` stays in the signature so callers that still pass the ellipsis token do not change.
+ */
 export function shortFolder(dir: string, elide: string): string {
+  void elide;
   const parts = dir.split('/').filter((x, i) => x !== '' || i === 0);
-  return parts.length <= 3 ? dir : `${parts[0]}/${elide}/${parts[parts.length - 1]}`;
+  if (parts.length <= 3) return dir;
+  return parts.slice(-2).join('/');
 }
 
 /** ticket 632: a changed file as a row reads it: the file name first, then its folder (home as `~`, long folders cut in the middle). */

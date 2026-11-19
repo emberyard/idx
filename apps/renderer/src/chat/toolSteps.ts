@@ -200,9 +200,10 @@ export function bashHeadline(input: unknown): string {
 export function bashTitle(input: unknown): { title: string; described: boolean; showCommand: boolean } {
   const description = (str(input, 'description') ?? '').trim();
   const command = (str(input, 'command') ?? '').trim();
+  // IDX-1223: the header is a plain summary. The raw command is always one click further in, even when the summary is the command itself.
   if (description) return { title: description, described: true, showCommand: command !== '' };
   const head = bashHeadline(input);
-  return { title: head, described: false, showCommand: command.includes('\n') || head !== command };
+  return { title: head, described: false, showCommand: command !== '' };
 }
 
 /** ticket 392: started with run_in_background (the result is "started", not a finished run). */

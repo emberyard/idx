@@ -84,6 +84,6 @@ describe('TurnEndCard', () => {
     const rows = [...document.querySelectorAll('[data-changed-file]')].map((r) => r.getAttribute('data-changed-file'));
     expect(rows).toEqual(['b.ts', '/Users/someone/Library/Caches/x/work/a.html', '/Users/someone/Library/Caches/x/work/c.html']); // inside first, then the group
     expect(headers[0]!.compareDocumentPosition(document.querySelector('[data-changed-file$="a.html"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getAllByText('a.html')[0]!.nextElementSibling).toHaveTextContent('~/…/work');
+    expect(screen.getAllByText('a.html')[0]!.nextElementSibling).toHaveTextContent('x/work');
   });
 });

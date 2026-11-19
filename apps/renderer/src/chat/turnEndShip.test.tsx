@@ -62,6 +62,9 @@ describe('turn-end card: every state (spec 2)', () => {
     expect(card.querySelector('[data-changed-file="README.md"] .text-diff-del')).toBeNull();
     expect(card.querySelector('[data-changed-file="src/sort.py"]')).toHaveTextContent('−2');
     expect(screen.getByTestId('turn-end-undo')).toHaveTextContent('Discard changes');
+    expect(screen.getByTestId('turn-end-undo')).toHaveAttribute('data-variant', 'secondary');
+    expect(screen.getByTestId('turn-end-undo')).toHaveClass('text-danger-text');
+    expect(screen.getByTestId('turn-end-action-sep')).toBeInTheDocument();
   });
   it('R2 lift 10: a zero side is not printed (no "−0"), and only one Undo shows once the turn is committed', async () => {
     mount({}, { files: [{ path: '/proj/a.ts', add: 4, del: 0 }] });

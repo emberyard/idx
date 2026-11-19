@@ -101,7 +101,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   const assistant = makeMessage({
     id: 'a1', sessionId: 's1', role: 'assistant',
     parts: [
-      { type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'pnpm test' } },
+      { type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'pnpm test', description: 'Run the tests' } },
       { type: 'tool_result', id: 't1', output: 'Tests passed', isError: false },
       textPart('The time stays on the row. The box is an opaque field.'),
     ] as never,

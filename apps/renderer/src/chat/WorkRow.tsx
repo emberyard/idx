@@ -18,6 +18,7 @@ import { hidesThinking, useDetailLevelInForce, useFoldDefault } from './detailLe
 import { useSimpler } from '../store/labs';
 import { followWorkDefault, useFollow } from './follow';
 import { Button } from '../ui';
+import { STEP_GRID } from './stepGrid';
 
 /**
  * One entry of a work fold (also a subagent's nested steps, ticket 62). `live`/`now` drive a running step's status and time.
@@ -31,11 +32,11 @@ export function Entry({ entry, live = false, now = 0, foldId }: { entry: WorkEnt
   if (entry.kind === 'tool') return <ToolStep call={entry.call} live={live} now={now} />;
   return (
     <div data-fold={foldId}>
-      <Button variant="quiet" size="sm" {...fold.buttonProps} disabled={empty} className="justify-start gap-1.5 font-normal w-full">
-        {empty ? <span aria-hidden className="size-icon shrink-0" /> : <FoldChevron open={fold.open} />}
+      <Button variant="quiet" size="sm" {...fold.buttonProps} disabled={empty} className={cn('justify-start font-normal w-full', STEP_GRID.button)}>
+        {empty ? <span aria-hidden className={cn(STEP_GRID.chevron, 'shrink-0')} /> : <FoldChevron open={fold.open} className={STEP_GRID.chevron} />}
         <span className="min-w-0 truncate font-normal">{empty ? 'Thinking' : thinkingLabel(entry.text)}</span>
       </Button>
-      {fold.open ? <div {...fold.panelProps} className="mb-2 ml-6 text-sm text-muted-foreground"><Markdown text={thinkingMarkdown(entry.text)} /></div> : null}
+      {fold.open ? <div {...fold.panelProps} className={cn('mb-2 text-sm text-muted-foreground', STEP_GRID.body)}><Markdown text={thinkingMarkdown(entry.text)} /></div> : null}
     </div>
   );
 }
@@ -68,10 +69,10 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
   const took = !item.live && item.durationMs !== null && item.durationMs > 0 ? formatDuration(item.durationMs) : null;
   return (
     <div className="relative py-0.5" data-fold={item.id} data-work-row>
-      <div className="group/work flex min-w-0 items-center gap-2">
+      <div data-work-head className="group/work flex min-w-0 items-center gap-3">
       <Button variant="quiet" size="sm" {...fold.buttonProps} disabled={empty}
-        title={item.usage && !item.live ? usageLine(item.usage, { metered, modelLabel }) : undefined} className="type-meta justify-start gap-1.5 font-normal min-w-0 text-muted-foreground">
-        {empty ? <span aria-hidden className="size-icon-status shrink-0" /> : <FoldChevron open={fold.open} size="sm" />}
+        title={item.usage && !item.live ? usageLine(item.usage, { metered, modelLabel }) : undefined} className={cn('type-meta justify-start font-normal min-w-0 text-muted-foreground', STEP_GRID.button)}>
+        {empty ? <span aria-hidden className={cn(STEP_GRID.chevron, 'shrink-0')} /> : <FoldChevron open={fold.open} className={STEP_GRID.chevron} />}
         {/* ticket 942: the label never pulses. The live line under the thread is its one moving mark; a pulsing label beside it was a second. */}
         <span data-work-label data-live={item.live || undefined} className="min-w-0 truncate">
           {head}
@@ -91,17 +92,17 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
         {/* ticket 361: the running step is named by the live status line at the bottom of the chat; not repeated here. */}
       </Button>
       {item.diffMessageId && sessionId ? (
-        <Button variant="quiet" size="sm" onClick={() => actions?.openDiff({ sessionId, messageId: item.diffMessageId! })} className="inline-flex shrink-0 items-center text-muted-foreground">Open diff</Button>
+        <Button variant="secondary" size="xs" onClick={() => actions?.openDiff({ sessionId, messageId: item.diffMessageId! })} className="shrink-0">Open diff</Button>
       ) : null}
-      {took ? <span data-work-time className={cn('shrink-0 pr-1 text-xs tabular-nums text-subtle-foreground', ended && 'animate-footer-in')}>{took}</span> : null}
+      {took ? <span data-work-time className={cn('inline-block w-16 shrink-0 text-right text-xs tabular-nums text-subtle-foreground', ended && 'animate-footer-in')}>{took}</span> : null}
       </div>
       {/* ticket 1189: a live run's steps sit over the answer (absolute, capped, scrolling inside) so closing the run when the turn ends
           does not jump the answer up the column. A finished run stays in the flow. */}
-      {fold.open ? <div {...fold.panelProps} data-steps className={cn('pb-2 pl-6', item.live && 'absolute inset-x-0 top-full z-10 max-h-40 overflow-y-auto bg-background')}>{item.entries.map((e, i) => (e.kind === 'thinking' && hidesThinking(level) && !thoughtOnly ? null : <Entry key={i} entry={e} live={item.live} now={now} foldId={`${item.id}:thinking:${i}`} />))}</div> : null}
+      {fold.open ? <div {...fold.panelProps} data-steps className={cn('pb-2', item.live && 'absolute inset-x-0 top-full z-10 max-h-40 overflow-y-auto bg-background')}>{item.entries.map((e, i) => (e.kind === 'thinking' && hidesThinking(level) && !thoughtOnly ? null : <Entry key={i} entry={e} live={item.live} now={now} foldId={`${item.id}:thinking:${i}`} />))}</div> : null}
       {/* ticket 152: files Claude sent show without opening the fold. */}
       {item.sentBelow ? null : <SentFiles entries={item.entries} />}
       {/* ticket 271: pictures a tool returned stay in view while the steps are folded (the open steps show their own). */}
-      {!fold.open ? item.entries.map((e) => (e.kind === 'tool' && e.call.images?.length ? <ToolImages key={e.call.id} call={e.call} className="ml-6" /> : null)) : null}
+      {!fold.open ? item.entries.map((e) => (e.kind === 'tool' && e.call.images?.length ? <ToolImages key={e.call.id} call={e.call} className={STEP_GRID.body} /> : null)) : null}
       {/* ticket 187: a finished turn with no prose (tool-only, thought only, an error) keeps its footer here. */}
       {item.footer && item.usage && sessionId && !item.live ? <TurnFooter sessionId={sessionId} usage={item.usage} sameModel={item.sameModel === true} omitTime={item.durationMs !== null} className={cn('block py-1', ended && 'animate-footer-in')} /> : null}
     </div>
