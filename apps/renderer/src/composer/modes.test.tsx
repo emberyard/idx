@@ -68,7 +68,7 @@ describe('permission mode picker (IDX-12)', () => {
     expect(client.calls.at(-1)).toEqual({ method: 'session.setMode', params: { sessionId: 's1', mode: 'bypass' } });
     expect(usePrefs.getState().bypassConfirmed).toEqual({ p1: true });
 
-    // The host echoes the new mode; the chip stays the same ink as every other mode (IDX-1210).
+    // The host echoes the new mode; the chip stays the same ink as every other mode (the bypass colour rule).
     store.setState((s) => ({ sessions: { ...s.sessions, s1: { ...s.sessions.s1!, permissionMode: 'bypass' } } }));
     const chip = await screen.findByRole('button', { name: 'Mode: Bypass' });
     expect(chip.className).not.toMatch(/danger/);

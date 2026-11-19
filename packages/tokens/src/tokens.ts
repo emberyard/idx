@@ -24,7 +24,7 @@ const n = (l: number, c = 0.005, a?: number) => oklch(l, c, NH, a);
 /**
  * IDX-1170 (colour overhaul, lane T): ONE meaning per colour, ONE colour per meaning (`meaning.ts` is the map; docs/design/design-language.md
  * §0 states it in one table). Four status hues, everything else is ink:
- *  - `danger`  red   (h 22): stop and read. High risk, a failed chat, an error, a destructive action, a meter at 100%. A mode name is never red (IDX-1210).
+ *  - `danger`  red   (h 22): stop and read. High risk, a failed chat, an error, a destructive action, a meter at 100%. A mode name is never red (the bypass colour rule).
  *  - `attn`    amber (h 54-68): waits on YOU. Needs you (approval, question, plan), a limit you must act on, a meter at warn. Nothing else.
  *  - `ok`      green (h 152): done, allowed, saved.
  *  - `focus`   steel blue (h 240): where you are (focus ring, selection, links on the phone, a checked tick). Never a status. `focus-text` is the

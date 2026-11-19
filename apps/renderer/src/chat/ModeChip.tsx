@@ -11,7 +11,7 @@ export const MODE_CHIP_MIN_STEP = 3;
 /**
  * ticket 1171: the chat header's mode chip. The chat header (`chat/SessionHeader.tsx`) is mounted by wave 2 lane C (hand-off H2), not here:
  * this file only exports the piece. It draws nothing for a quiet mode, so the mount is `<ModeChip mode={session.permissionMode} />`.
- * Auto and Bypass are the same quiet ink chip (IDX-1210: a mode is never red). The bars are not repeated beside the word.
+ * Auto and Bypass are the same quiet ink chip (the bypass colour rule: a mode is never red). The bars are not repeated beside the word.
  */
 export function ModeChip({ mode, className }: { mode: PermissionModeId | string | null | undefined; className?: string | undefined }) {
   const held = useHostSettings().data?.approvalBypassHeld ?? BYPASS_HELD.defaultHeld;

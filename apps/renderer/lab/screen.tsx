@@ -13,7 +13,7 @@ import { makeMessage, makePermission, makeProfile, makeProject, makeSession, tex
 import { usePrefs } from '../src/theme/prefs';
 
 /**
- * IDX-1210 (D04): the bypass-notice story must paint in both themes. `usePrefs.setState` does not write localStorage, so a
+ * the bypass colour rule (D04): the bypass-notice story must paint in both themes. `usePrefs.setState` does not write localStorage, so a
  * later `update` merges the stored blob and puts "Don't show again" back. `update` writes the scene's own value, and the
  * story calls this again once boot is ready so a capture cannot depend on leftover storage or theme order.
  */

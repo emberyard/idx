@@ -111,13 +111,13 @@ describe('IDX-470: mode copy per CLI', () => {
   });
   it('Cursor Accept edits and Bypass, and Grok Accept edits, say the product does it', () => {
     expect(permissionModeDescription('accept-edits', 'cursor')).toMatch(/^Done by /);
-    expect(permissionModeDescription('bypass', 'cursor')).toMatch(/^Runs everything without asking/);
+    expect(permissionModeDescription('bypass', 'cursor')).toMatch(/^Bypass is on: this chat runs everything without asking/);
     expect(permissionModeDescription('accept-edits', 'grok')).toMatch(/^Done by /);
-    expect(permissionModeDescription('bypass', 'grok')).toMatch(/^Runs everything without asking/); // IDX-1183: the held list, not a fixed "except publishing" line
+    expect(permissionModeDescription('bypass', 'grok')).toMatch(/^Bypass is on: this chat runs everything without asking/);
   });
   it('ticket 711: Gemini says what each of its own modes does', () => {
     for (const id of ['ask', 'accept-edits', 'plan', 'bypass'] as const) expect(permissionModeDescription(id, 'gemini')).toBe(GEMINI_MODE_COPY[id]);
-    expect(permissionModeDescription('bypass', 'gemini')).toMatch(/^Runs everything without asking/); // IDX-1183: defaults hold nothing
+    expect(permissionModeDescription('bypass', 'gemini')).toMatch(/^Bypass is on: this chat runs everything without asking/);
   });
   it('the Grok mode menu shows Grok\'s Auto line', async () => {
     const { user } = render('grok', 'draft');

@@ -114,7 +114,7 @@ describe('ticket 504: Chat settings', () => {
     expect(row('context')).toHaveTextContent('41% full');
   });
 
-  it('icons and tones: every row has its glyph; Bypass is ink like the other modes (IDX-1210)', async () => {
+  it('icons and tones: every row has its glyph; Bypass is ink like the other modes (the bypass colour rule)', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host('personal'), state: state('personal', 'started', MODELS.defaultAlias, { draft: { model: MODELS.defaultAlias, mode: 'bypass', profileId: 'personal' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'claude', profileId: 'personal', model: MODELS.defaultAlias, permissionMode: 'bypass', chatOptions: { fastMode: true } }) } }) });
     await open(user);
     for (const id of ['cli', 'account', 'model', 'effort', 'mode', 'fast', 'style', 'context']) expect(row(id).querySelector('svg')).not.toBeNull();
