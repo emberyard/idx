@@ -262,7 +262,7 @@ jobs:
     needs: [changes]
     if: always() && (needs.changes.result != 'success' || needs.changes.outputs.heavy == 'true')
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v7
 
@@ -312,6 +312,13 @@ jobs:
       # packages/protocol/fixtures/host, built from the release tags). Fails with the exact name; the contract tests run in the next steps.
       - name: Phone protocol is compatible with the last release
         run: node scripts/compat/snapshot.mjs --check
+
+      # IDX-1232: overflow, clipped text, overlap, cramped gaps, small targets, low contrast, one-letter wrap.
+      # Fails when a hit is not in scripts/ui-sweep/allow.json. The sweep drives Chrome; ubuntu-latest does not ship it.
+      - name: Chrome for the UI sweep
+        uses: browser-actions/setup-chrome@v2
+      - name: UI defect sweep
+        run: node scripts/ci/ui-sweep.mjs
 
       # Everything except the renderer (226 s of the old 320 s gate): that one is sharded in its own jobs below.
       # Typecheck, build and the headless smoke are `check-build`, so they overlap this step instead of sitting

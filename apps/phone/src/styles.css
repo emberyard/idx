@@ -60,7 +60,7 @@ a { color: inherit; text-decoration: none; }
 
 /* Bars: a large title on a tab, an inline bar (back, title, one action) on a pushed screen. */
 .large-bar { display: flex; align-items: center; gap: calc(var(--s) * 2); padding: calc(var(--s) * 3 + env(safe-area-inset-top)) var(--pad-x-right) calc(var(--s) * 1) var(--pad-x-left); }
-.large-titles { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: calc(var(--s) * 0.25); }
+.large-titles { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--s); }
 .large-bar h1 { flex: 1; min-width: 0; margin: 0; font-size: var(--idx-ios-title); line-height: var(--idx-ios-leading-title); font-weight: 600; letter-spacing: -0.022em; }
 .glance { margin: 0; font-size: var(--idx-ios-subhead); line-height: var(--idx-ios-leading-subhead); font-weight: 400; color: var(--idx-muted-foreground); letter-spacing: 0; }
 .bar {
@@ -72,7 +72,8 @@ a { color: inherit; text-decoration: none; }
   border-bottom: var(--line);
 }
 .bar-title { flex: 1; min-width: 0; }
-.bar-title h1 { margin: 0; font-size: var(--idx-ios-headline); line-height: var(--idx-ios-leading-headline); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* IDX-1232: a screen title wraps onto two lines instead of ending in an ellipsis. The full words stay on the title attribute. */
+.bar-title h1 { margin: 0; font-size: var(--idx-ios-headline); line-height: var(--idx-ios-leading-headline); font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; }
 .bar-title p { margin: 0; font-size: var(--idx-ios-footnote); line-height: var(--idx-ios-leading-footnote); color: var(--idx-muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bar-title-center { text-align: center; }
 /* A sheet-style bar (Cancel · title · nothing): the title stays centred and whole. */
@@ -96,9 +97,12 @@ a { color: inherit; text-decoration: none; }
 .banner-error { background: var(--idx-muted); color: var(--idx-foreground); display: flex; flex-direction: column; gap: calc(var(--s) * 2); }
 .banner p { margin: 0; }
 .mac-line { display: flex; align-items: center; gap: calc(var(--s) * 2); margin: 0; padding: 0 var(--pad-x-right) calc(var(--s) * 1) var(--pad-x-left); font-size: var(--idx-ios-footnote); line-height: var(--idx-ios-leading-footnote); color: var(--idx-muted-foreground); }
-.mac-card { margin: calc(var(--s) * 2) var(--pad-x-right) 0 var(--pad-x-left); padding: calc(var(--s) * 3) calc(var(--s) * 4); border-radius: var(--idx-radius-xl); background: var(--idx-card); border: var(--line); display: flex; flex-direction: column; gap: calc(var(--s) * 1); }
+.mac-card { margin: calc(var(--s) * 2) var(--pad-x-right) 0 var(--pad-x-left); padding: calc(var(--s) * 3) calc(var(--s) * 4); border-radius: var(--idx-radius-xl); background: var(--idx-card); border: var(--line); display: flex; flex-direction: column; gap: var(--s); min-width: 0; max-width: calc(100% - var(--pad-x-left) - var(--pad-x-right)); }
 .mac-card p { margin: 0; font-size: var(--idx-ios-subhead); line-height: var(--idx-ios-leading-subhead); }
-.mac-card-head { display: flex; align-items: center; gap: calc(var(--s) * 2.5); min-height: var(--touch); }
+.mac-card-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s) calc(var(--s) * 2.5); min-height: var(--touch); min-width: 0; }
+.mac-card-head .btn { flex: 1 1 auto; width: 100%; max-width: 100%; min-width: 0; }
+/* A flex summary turns off the browser's "closed" hiding. Put it back for every disclosure. */
+details:not([open]) > :not(summary) { display: none; }
 .mac-card-head b { flex: 1; min-width: 0; font-weight: 600; }
 .mac-card-off { border-color: var(--idx-border); }
 .mac-card-error { background: var(--idx-muted); border-color: transparent; color: var(--idx-foreground); }
@@ -337,7 +341,8 @@ a { color: inherit; text-decoration: none; }
 .pulse { flex: none; width: calc(var(--s) * 3); height: calc(var(--s) * 3); border-radius: var(--idx-size-phone-round); background: var(--idx-foreground); animation: pulse var(--idx-motion-pulse-period) ease-in-out infinite; }
 
 /* Requests: a card above the message box. The risk is a word on a tinted pill; high risk has a red edge. */
-.card { padding: calc(var(--s) * 4); border-radius: var(--idx-radius-xl); border: var(--line); background: var(--idx-card); display: flex; flex-direction: column; gap: calc(var(--s) * 3); }
+.card { padding: calc(var(--s) * 4); border-radius: var(--idx-radius-xl); border: var(--line); background: var(--idx-card); display: flex; flex-direction: column; gap: calc(var(--s) * 3); min-width: 0; max-width: 100%; }
+.card > * { min-width: 0; max-width: 100%; }
 /* Risk colour lives in the chip. A card does not change its edge. */
 .card-medium, .card-high, .card-serious { border-color: var(--idx-border); }
 .card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: calc(var(--s) * 3); }
@@ -435,7 +440,7 @@ a { color: inherit; text-decoration: none; }
 .diff-file[open] > summary { border-bottom: var(--line); }
 .diff-file > summary::-webkit-details-marker { display: none; }
 .list-clip { overflow: clip; }
-.diff-path { font-family: var(--idx-font-mono); font-size: var(--idx-ios-footnote); line-height: var(--idx-ios-leading-footnote); overflow-wrap: break-word; min-width: 0; }
+.diff-path { display: flex; flex-wrap: wrap; gap: 0 var(--s); font-family: var(--idx-font-mono); font-size: var(--idx-ios-footnote); line-height: var(--idx-ios-leading-footnote); overflow-wrap: break-word; min-width: 0; }
 .diff-path b { font-weight: 600; color: var(--idx-foreground); }
 .diff-dir { color: var(--idx-muted-foreground); }
 .diff-count { flex: none; font-family: var(--idx-font-mono); font-size: var(--idx-ios-footnote); font-weight: 600; }
@@ -483,7 +488,7 @@ a { color: inherit; text-decoration: none; }
 
 /* IDX-922: the labelled bottom tab bar (the iPhone app's pattern). */
 .tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 3; display: flex; justify-content: center; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background: var(--idx-background); border-top: 0; pointer-events: none; }
-.tabbar-row { pointer-events: auto; width: min(100%, var(--column)); margin: 0 auto; display: flex; justify-content: center; background: var(--idx-background); border-top: var(--line); }
+.tabbar-row { pointer-events: auto; width: min(100%, var(--column)); margin: 0 auto; display: flex; justify-content: center; gap: var(--s); background: var(--idx-background); border-top: var(--line); }
 .tab { flex: 1; max-width: calc(var(--s) * 30); min-height: var(--tabbar); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--s) * 0.5); color: var(--idx-subtle-foreground); }
 .tab[aria-current='page'] { color: var(--idx-foreground); }
 .tab[aria-current='page'] .icon { stroke-width: 2.25; }
@@ -566,7 +571,7 @@ a { color: inherit; text-decoration: none; }
 .mac-card .row-main b { font-weight: 600; }
 .mac-sub { font-size: var(--idx-ios-footnote); line-height: var(--idx-ios-leading-footnote); color: var(--idx-muted-foreground); }
 .mac-card-error .mac-sub { color: inherit; }
-.mac-card-head .row-main { gap: 0; }
+.mac-card-head .row-main { gap: var(--s); }
 .icon-btn-tint { background: var(--idx-overlay-selected); color: var(--idx-foreground); }  /* IDX-1180 PH4: the gear and the plus are the same tinted disc */
 .cards { display: flex; flex-direction: column; gap: calc(var(--s) * 3); }
 .cards-solo { padding: calc(var(--gap) * 1.5) var(--pad-x-right) 0 var(--pad-x-left); }
@@ -620,7 +625,7 @@ a { color: inherit; text-decoration: none; }
 .needs-label-danger i { background: var(--idx-danger); }
 .risk-block { margin: 0; padding: 0; border-radius: 0; background: none; color: var(--idx-foreground); font-size: var(--idx-ios-subhead); line-height: var(--idx-ios-leading-subhead); font-weight: 400; }
 .cmd-bar { display: flex; align-items: center; justify-content: space-between; min-height: calc(var(--s) * 6); }
-.link-btn { border: 0; background: none; color: var(--idx-phone-link); font-size: var(--idx-ios-footnote); font-weight: 600; min-height: var(--touch); min-width: var(--touch); padding: 0 calc(var(--s) * 1); margin-right: calc(var(--s) * -1); }
+.link-btn { border: 0; background: none; color: var(--idx-phone-link); font-size: var(--idx-ios-footnote); font-weight: 600; min-height: var(--touch); min-width: var(--touch); padding: 0 calc(var(--s) * 1); }
 .btn-danger { background: var(--idx-danger-surface); color: var(--idx-danger-text); box-shadow: none; }
 .btn-hold { position: relative; overflow: hidden; width: var(--full); background: var(--idx-primary); color: var(--idx-primary-foreground); box-shadow: none; touch-action: none; -webkit-user-select: none; user-select: none; }
 .btn-hold .hold-fill { position: absolute; inset: 0; background: var(--idx-primary-pressed); transform: scaleX(0); transform-origin: left; }
@@ -633,7 +638,9 @@ b, strong, .rich strong { font-weight: 600; }
 .rich td, .rich th { overflow-wrap: normal; word-break: normal; hyphens: auto; }
 
 /* IDX-922: one composer bar: the box grows to five lines then scrolls inside; Stop and Send sit inside it (Send is ink only with text). */
-.composer-row { align-items: flex-end; gap: calc(var(--s) * 1); padding: calc(var(--s) * 1) calc(var(--s) * 1) calc(var(--s) * 1) 0; border-radius: var(--idx-radius-xl); border: var(--idx-size-phone-hairline) solid var(--idx-field-border); background: var(--idx-card); }
+/* IDX-1232: the message box keeps a full row. Model and mode chips wrap above it instead of squeezing the text to one letter. */
+.composer-row { align-items: flex-end; flex-wrap: wrap; gap: var(--s); padding: var(--s); border-radius: var(--idx-radius-xl); border: var(--idx-size-phone-hairline) solid var(--idx-field-border); background: var(--idx-card); }
+.composer-row textarea { flex: 1 1 calc(100% - var(--touch) - var(--s)); min-width: calc(100% - var(--touch) - var(--s)); }
 .composer-row:has(:focus-visible) { border-color: var(--idx-ring); }
 .mode-inline { flex: none; align-self: center; display: inline-flex; align-items: center; gap: calc(var(--s) * 1); border: 0; background: transparent; color: var(--idx-muted-foreground); font-size: var(--idx-ios-footnote); font-weight: 600; min-height: var(--touch); padding: 0 calc(var(--s) * 2) 0 calc(var(--s) * 3); white-space: nowrap; }
 .dictate-btn { width: 0; min-width: 0; padding: 0; opacity: 0; overflow: hidden; border: 0; }
@@ -680,7 +687,11 @@ b, strong, .rich strong { font-weight: 600; }
 .ship-fix, .ship-mac { margin: 0; }
 .ship-fix { font-size: var(--idx-ios-footnote); color: var(--idx-muted-foreground); }
 /* Review on the left, the primary action on the right and last, both full size, at the bottom of the card where a thumb rests. */
-.ship-actions { display: flex; gap: calc(var(--s) * 3); }
+.ship-actions { display: flex; flex-wrap: wrap; gap: calc(var(--s) * 3); }
+@media (max-width: 400px) {
+  .ship-actions { flex-direction: column; align-items: stretch; }
+  .ship-actions .btn, .ship-actions .btn-primary, .ship-actions .btn-secondary { flex: 1 1 auto; width: 100%; }
+}
 .ship-actions:empty { display: none; }
 .ship-actions .btn { flex: 1; min-height: var(--idx-ios-button); text-align: center; }
 .ship-actions .btn-secondary { flex: 0 0 auto; padding: 0 calc(var(--s) * 5); }

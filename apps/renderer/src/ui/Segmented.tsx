@@ -39,7 +39,7 @@ export function Segmented<V extends string>({ label, options, value, onValueChan
   const tabStop = options.some((o) => o.value === value) ? value : options[0]?.value;
   return (
     <div role="radiogroup" aria-label={label} onKeyDown={onKeyDown} data-kit="segmented" data-variant="text" data-size={size}
-      className={cn('inline-flex min-w-0 max-w-full flex-nowrap items-center gap-0.5 overflow-x-auto rounded-md border border-border bg-input/40 p-0.5', className)}>
+      className={cn('inline-flex min-w-0 max-w-full flex-nowrap items-center gap-1 overflow-x-auto rounded-md border border-border bg-input/40 p-0.5', className)}>
       {options.map((o) => {
         const on = o.value === value;
         return (

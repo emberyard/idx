@@ -1,0 +1,44 @@
+{
+  "why": "IDX-1232. A defect the sweep still reports is listed here with a reason, or it fails the CI check. Rules match a class of hits. Entries match one fingerprint from ui-sweep.json.",
+  "rules": [
+    {
+      "check": "target",
+      "surface": "lab",
+      "if": { "min": 28 },
+      "reason": "Desktop kit controls are the 32px control or the 28px compact token (control-sm, chip, row, tab, segment). A desktop target under 28 still fails. Phone scenes still require 44."
+    },
+    {
+      "check": "target",
+      "surface": "lab",
+      "root": "kit:text-link",
+      "if": { "min": 18 },
+      "reason": "A text link is a line of type. The line is the hit area, not a 32px control."
+    },
+    {
+      "check": "target",
+      "surface": "lab",
+      "root": "kit:search-field",
+      "if": { "min": 26 },
+      "reason": "The search frame is the 28px field token. The sweep measures the inner box, which sits inside the 1px border, so it reads 26. A desktop target under 26 still fails."
+    },
+    {
+      "check": "gap",
+      "surface": "lab",
+      "root": "kit:virtual-list",
+      "reason": "Windowed rows are one continuous list. They share an edge on purpose."
+    },
+    {
+      "check": "overlap",
+      "surface": "lab",
+      "root": "kit:button",
+      "reason": "The question card sits on the message box on purpose. Skip is a button of that card, not a second control colliding with it."
+    },
+    {
+      "check": "overlap",
+      "surface": "lab",
+      "root": "test:settings-column",
+      "reason": "A setting's help line is one paragraph. The sweep sees that line and its truncation measure as two boxes. On screen it is a single readable paragraph."
+    }
+  ],
+  "entries": []
+}

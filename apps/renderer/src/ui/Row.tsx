@@ -59,7 +59,7 @@ export function Row({ variant = 'list', size = 'sm', title, titleFull, titleData
   const inner = (
     <>
       {loading ? <span aria-hidden data-row-leading className="inline-grid size-icon shrink-0 place-items-center"><Loader className="size-icon-status" /></span> : leading ? <span data-row-leading className="inline-grid size-icon shrink-0 place-items-center text-muted-foreground [&_svg:not([class*=size-])]:size-icon">{leading}</span> : null}
-      <span className="flex min-w-0 flex-1 flex-col">
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
         <Truncate text={title} full={titleFull} className={cn('type-ui', selected ? 'text-foreground-strong' : 'text-foreground')} data-row-title="" {...titleData} />
         {description ? <Truncate text={description} className="type-meta text-muted-foreground" data-row-description="" /> : null}
         {note}

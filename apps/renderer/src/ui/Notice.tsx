@@ -42,7 +42,7 @@ export function Notice({ variant = 'info', layout = 'inline', title, children, a
       className={cn('flex min-h-10 animate-reveal items-start gap-2 border px-3 py-2 type-ui', layout === 'bar' ? 'w-full rounded-none border-x-0 border-t-0' : 'rounded-lg', tone[variant], className)}
     >
       <Icon aria-hidden className={cn('mt-0.5 size-icon shrink-0', glyph[variant])} />
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
         {title ? <p className="font-medium">{title}</p> : null}
         <div className={cn('min-w-0', title && variant !== 'error' && 'text-muted-foreground')}>{children}</div>
       </div>
