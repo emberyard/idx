@@ -1,11 +1,11 @@
 # IDX features: what exists and what is needed
 
-Ticket IDX-1207 (elite programme step 0). Basis: `origin/dev` 38d07fb53 read-only; 60 open PRs and 334 open Jira tickets read on 20 Nov 2026. Status means "exists in this tree", not "verified working in the running app" (nothing was run). Evidence paths are from the repo root. Companion: [IA.md](IA.md). Review: [docs/review](review/).
+Ticket IDX-1207 (elite programme step 0). Basis: `origin/dev` 38d07fb53 read-only; 60 open PRs and 334 open Jira tickets read on 20 Nov 2026. A ✅ outside the New chat section means the named file was in that tree; it was not re-checked on screen. The New chat section was checked by mount point (see that section). Evidence paths are from the repo root. Companion: [IA.md](IA.md). Review: [docs/review](review/).
 
 | Status | Meaning |
 |---|---|
-| ✅ done | Built and wired in this tree |
-| 🟡 partial | Exists but visibly rough, partly wired, off by default or has an open bug ticket |
+| ✅ done | Built and wired: production code renders it. A file that only a test imports is not done. |
+| 🟡 partial | Exists but visibly rough, partly wired, off by default, not mounted, or has an open bug ticket |
 | ⏳ in PR | Not on this tree; an open PR adds it |
 | ⬜ not started | Asked for by an open ticket; nothing built |
 
@@ -15,8 +15,8 @@ Ticket keys: open keys come from Jira; keys of closed tickets are the ones cited
 
 | Status | Rows |
 |---|---|
-| ✅ done | 605 |
-| 🟡 partial | 119 |
+| ✅ done | 604 |
+| 🟡 partial | 120 |
 | ⏳ in PR | 18 |
 | ⬜ not started | 71 |
 | **Total** | **813** |
@@ -28,7 +28,7 @@ Ticket keys: open keys come from Jira; keys of closed tickets are the ones cited
 | Sidebar | 26 | 9 | 2 | 0 | 37 |
 | Home / Inbox / Needs you | 12 | 5 | 1 | 0 | 18 |
 | Projects | 21 | 3 | 0 | 0 | 24 |
-| New chat | 3 | 4 | 0 | 1 | 8 |
+| New chat | 2 | 5 | 0 | 1 | 8 |
 | Chats/sessions | 44 | 6 | 2 | 7 | 59 |
 | Chat header & status | 15 | 4 | 2 | 2 | 23 |
 | Composer | 27 | 6 | 1 | 3 | 37 |
@@ -82,7 +82,7 @@ Ticket keys: open keys come from Jira; keys of closed tickets are the ones cited
 | Area walking | F6 and Shift+F6 move focus between sidebar, chat, message box and panel. | ✅ done | apps/renderer/src/app/regions.ts | IDX-1183 |
 | Focus the view after a go-key | Going to Inbox, Projects or Activity by key puts focus in that page, not the sidebar row. | ✅ done | apps/renderer/src/app/regions.ts | IDX-1183 |
 | Inbox is the landing page | A main window opens on the Inbox; the store view id is still `home`, and `cockpit` is rewritten to it. | ✅ done | apps/renderer/src/store/actions.ts | IDX-1163 |
-| New chat page | An empty chat shows a centred composer headed "What should we work on…", with one-line CLI readiness cards. | ✅ done | apps/renderer/src/home/HomeHero.tsx | IDX-1178 |
+| New chat page | An empty chat shows a centred composer headed "What should we work on…", with one-line CLI readiness cards. | ✅ done | apps/renderer/src/home/HomeHero.tsx (rendered from `app/ChatView.tsx` when there is no session) | IDX-1178 |
 | Chat view with columns | One to three live chats of a project side by side on a wide window; one focused. | ✅ done | apps/renderer/src/app/ChatColumns.tsx | IDX-217 |
 | New chat in a new column | Cmd+Opt+C, Shift+Enter in the palette, or dragging a sidebar chat onto the chat area opens a column. | ✅ done | apps/renderer/src/app/ChatColumns.tsx | IDX-217 |
 | Move and focus columns | Cmd+Opt+Left/Right focus a column; add Shift to move it; drag the seam to resize, double-click equalises. | ✅ done | packages/protocol/src/config.ts | IDX-298 |
@@ -230,16 +230,18 @@ Ticket keys: open keys come from Jira; keys of closed tickets are the ones cited
 
 ## New chat
 
-| Feature | What it does | Status | Evidence | Ticket |
-|---|---|---|---|---|
-| New chat heading | One centred line over the message box. | ✅ done | apps/renderer/src/newchat/NewChatHeading.tsx | IDX-1178 |
-| Where row (In: project) | Choose project or none for the new chat. | ✅ done | apps/renderer/src/newchat/InRow.tsx; apps/renderer/src/newchat/WhereRow.tsx | IDX-456 |
-| Chat suggestions | Up to 3 recent chats on the same work appear while you type; continue in one. | ✅ done | apps/renderer/src/newchat/ChatSuggestions.tsx | IDX-705 |
-| Start from a Jira ticket | A box with only a ticket key offers to load that ticket. | 🟡 partial | apps/renderer/src/newchat/TicketStart.tsx (Labs: integrations.jira-pr) | IDX-726 |
-| Start chat on any CLI | Every new chat can start on any CLI from the picker. | 🟡 partial | apps/renderer/src/composer/Pickers.tsx | IDX-1117 |
-| Offer installed coding tool in New chat | Show an installed tool as a start option. | ⬜ not started | Jira IDX-1010 | IDX-1010 |
-| Start new chats in Bypass | Starting in Bypass shown without floating under the composer. | 🟡 partial | Jira IDX-1079 | IDX-1079 |
-| Empty chat says Ask first and now | Empty chat repeats mode text. | 🟡 partial | Jira IDX-1085, IDX-1052 | IDX-1085 |
+How verified (this section only, 20 Nov 2026, against `origin/dev`): a ✅ row was checked by searching for a production render (`<Name` or an import outside `*.test.*`). A component that appears only in its own test is not wired. Other sections in this file still use the 20 Nov file list and were not re-checked one by one.
+
+| Feature | What it does | Status | Evidence | How verified | Ticket |
+|---|---|---|---|---|---|
+| New chat heading | One centred line over the message box. | ✅ done | apps/renderer/src/newchat/NewChatHeading.tsx | Rendered from `app/ChatView.tsx` and `app/NewChatHero.tsx`. | IDX-1178 |
+| Where row (In: project) | Choose project or none for the new chat. | 🟡 partial | apps/renderer/src/newchat/InRow.tsx; apps/renderer/src/newchat/WhereRow.tsx | Component exists, not mounted. `InRow` is imported only by its test. `WhereRow` has no imports. Nothing on screen shows "In:". | IDX-456 |
+| Chat suggestions | Up to 3 recent chats on the same work appear while you type; continue in one. | ✅ done | apps/renderer/src/newchat/ChatSuggestions.tsx | Rendered from `app/ChatView.tsx` on the centred empty composer. | IDX-705 |
+| Start from a Jira ticket | A box with only a ticket key offers to load that ticket. | 🟡 partial | apps/renderer/src/newchat/TicketStart.tsx (Labs: integrations.jira-pr) | Rendered from `app/ChatView.tsx`; still behind a lab switch. | IDX-726 |
+| Start chat on any CLI | Every new chat can start on any CLI from the picker. | 🟡 partial | apps/renderer/src/composer/Pickers.tsx | Picker file exists; not every CLI is offered on every empty chat. | IDX-1117 |
+| Offer installed coding tool in New chat | Show an installed tool as a start option. | ⬜ not started | Jira IDX-1010 | No production render found for this offer. | IDX-1010 |
+| Start new chats in Bypass | Starting in Bypass shown without floating under the composer. | 🟡 partial | Jira IDX-1079 | Open ticket; no dedicated mounted row. | IDX-1079 |
+| Empty chat says Ask first and now | Empty chat repeats mode text. | 🟡 partial | Jira IDX-1085, IDX-1052 | Open copy bug; not a finished feature. | IDX-1085 |
 
 ## Chats/sessions
 

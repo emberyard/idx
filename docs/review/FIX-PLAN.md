@@ -1,6 +1,6 @@
 # IDX fix plan from m0 review (IDX-1207) — 20 Nov 2026
 
-Inputs: REVIEW-desktop.md (56 issues: 7 Critical, 19 High), REVIEW-phone.md (44: 6 Critical, 15 High), owner 18-Nov defects, IA.md (20 IA problems).
+Inputs: the desktop review (56 issues: 7 Critical, 19 High) and the phone review (44: 6 Critical, 15 High) in the local research folder, owner 18-Nov defects, IA.md (20 IA problems). Those scored reviews are not copied here.
 Scores m0: desktop 2–5 / 10 per screen, phone 3.5 / 10 overall. Verdict both: FIX-AND-REREVIEW.
 Before fixing: PR-OVERLAP.md (which of the 60 open PRs already fix or collide).
 

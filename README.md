@@ -224,7 +224,7 @@ The process map, where state lives, and the package list are in [docs/ARCHITECTU
 | [DESIGN-QA](docs/DESIGN-QA.md) | Checklist every UI pull request must pass |
 | [DESIGN-REFERENCES](docs/DESIGN-REFERENCES.md) | Reference apps, banned tells, art direction |
 | [UX-WRITING](docs/UX-WRITING.md) | Glossary stub; four names still wait on the owner |
-| [Review](docs/review/REVIEWER-BRIEF.md) | m0 brief, desktop and phone reviews, fix plan |
+| [Review](docs/review/README.md) | Brief, fix plan and overlap note. Scored reviews stay in the research folder. |
 | [KT](docs/KT.md) | How it is built, where the words live, how a release goes out |
 | [Developing](docs/DEVELOPING.md) | Setup, scripts, data on disk |
 | [Architecture](docs/ARCHITECTURE.md) | Process map and packages |

@@ -1,6 +1,6 @@
 # IDX-1207 PR overlap map (60 open PRs of emberyard/idx vs desktop D01-D56 and phone P1-P44)
 
-Pulled live 2026-11-20 with `gh pr list/diff` (file lists + full diffs of all 60 PRs). Source baseline: origin/dev worktree `idx-wt/elite-m0`. Evidence = diff lines read. Test files and snapshots ignored for "touch". Confidence: fixed/partial = D (derived from diff, not run); collision = M (file overlap measured).
+Pulled live 2026-11-20 with `gh pr list/diff` (file lists + full diffs of all 60 PRs). Source baseline: a read-only checkout of `origin/dev`. Evidence = diff lines read. Test files and snapshots ignored for "touch". Confidence: fixed/partial = D (derived from diff, not run); collision = M (file overlap measured).
 
 ## 0. Counts
 
