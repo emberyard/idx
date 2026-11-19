@@ -48,7 +48,7 @@ export function ChatTag({ status, unread }: { status: Session['status']; unread:
   return <><span className="unread-dot" aria-hidden /><Badge status="new" data-testid="chat-unread">{PHONE_WORDS.state.new_reply}</Badge></>;
 }
 
-/** IDX-1211: Bypass is ink on the phone, the same as every other mode. The desktop keeps the red chip. Amber is never a mode. */
+/** Every permission mode, including Bypass, is ink. Amber is never a mode. */
 export const modeClass = (_mode: string | undefined): string => '';
 
 /** IDX-1171: the 4-bar exposure glyph, the desktop's: a mode fills `step` of the bars. */

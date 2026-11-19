@@ -396,7 +396,7 @@ a { color: inherit; text-decoration: none; }
 /* IDX-679: mode badge, mode picker and the Bypass confirmation sheet. A dangerous mode is told in words and with a "!" mark, never by colour alone. */
 .tag-mode { margin-right: calc(var(--s) * 1.5); }
 .tag-danger { background: var(--idx-danger-surface); color: var(--idx-danger-text); }
-/* IDX-1211: every mode, including Bypass, is ink on the phone. The desktop keeps the red Bypass chip. Amber is never a mode. */
+/* Every mode, including Bypass, is ink. Amber is never a mode. */
 .mode-mark { display: inline-flex; align-items: center; gap: calc(var(--s) * 1.25); }
 .mode-mark .icon { width: calc(var(--s) * 4); height: calc(var(--s) * 4); }
 .mode-bars { display: inline-flex; align-items: flex-end; gap: calc(var(--s) * 0.5); height: calc(var(--s) * 3); }

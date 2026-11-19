@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { RADIUS, SPACE, type Palette } from './theme';
 
 /**
- * IDX-1211: on the iPhone, every permission mode including Bypass is plain ink. The desktop keeps the red Bypass chip.
+ * On the iPhone, every permission mode including Bypass is plain ink.
  * Amber is never a mode. A mode is never shown by colour alone: the word and the bars say it too.
  */
 export type ModeInk = { fg: string; bg: string | undefined; border: string | undefined; danger: boolean };

@@ -1,7 +1,8 @@
 /**
- * IDX-1211: render the phone shots at 320 and 360 (dark and light) and fail when the page
+ * Render the phone shots at 320 and 360 (dark and light) and fail when the page
  * overflows sideways, a button's text leaves its pill, or the message field is under 160 px.
  * Listed in scripts/ci/appearance-checks.json so the appearance job runs it.
+ * The browser is the one Playwright installs. Set CHROME_PATH only to point at another binary.
  */
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
@@ -9,7 +10,7 @@ import { createServer, type ViteDevServer } from 'vite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const require = createRequire(join(process.cwd(), '../renderer/package.json'));
-const { chromium } = require('playwright-core') as { chromium: { launch(opts: { executablePath: string; headless: boolean }): Promise<{ newPage(): Promise<{ setViewportSize(s: { width: number; height: number }): Promise<void>; goto(u: string, o: { waitUntil: string }): Promise<void>; waitForSelector(s: string): Promise<void>; evaluate<T>(fn: () => T): Promise<T>; close(): Promise<void> }>; close(): Promise<void> }> } };
+const { chromium } = require('playwright-core') as { chromium: { launch(opts: { executablePath?: string; headless: boolean }): Promise<{ newPage(): Promise<{ setViewportSize(s: { width: number; height: number }): Promise<void>; goto(u: string, o: { waitUntil: string }): Promise<void>; waitForSelector(s: string): Promise<void>; evaluate<T>(fn: () => T): Promise<T>; close(): Promise<void> }>; close(): Promise<void> }> } };
 
 const SCENES = [
   'approval', 'empty', 'one', 'error', 'queued', 'offline', 'resultfail', 'bare', 'running', 'serious',
@@ -18,7 +19,6 @@ const SCENES = [
 ];
 const WIDTHS = [320, 360];
 const THEMES = ['dark', 'light'] as const;
-const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 
 let server: ViteDevServer;
 let base: string;
@@ -33,9 +33,16 @@ beforeAll(async () => {
 
 afterAll(async () => { await server?.close(); });
 
-describe('IDX-1211 phone shots at 320 and 360', () => {
+describe('phone shots at 320 and 360', () => {
   it('no sideways overflow, no text outside a button, message field at least 160 px', async () => {
-    const browser = await chromium.launch({ executablePath: CHROME, headless: true });
+    const executablePath = process.env.CHROME_PATH;
+    let browser;
+    try {
+      browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}) });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      throw new Error(`No browser for the narrow-width check. The appearance job installs Playwright's browser; locally set CHROME_PATH or install that browser. ${msg}`);
+    }
     const failures: string[] = [];
     try {
       const page = await browser.newPage();

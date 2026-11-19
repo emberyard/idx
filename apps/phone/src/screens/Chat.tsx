@@ -191,6 +191,8 @@ export function ChatScreen({ id }: { id: string }) {
   }, [conn, id, online, unread]);
 
   const messages = repairReplays(chat?.messages ?? []).messages; // IDX-953: replayed rows shown once, as in the window
+  const settled = messages.filter((m) => !m.queued);
+  const held = messages.filter((m) => m.queued);
   const results = useMemo(() => resultsOf(messages), [messages]);
   const streaming = Object.values(chat?.streaming ?? {}).filter((t) => t.trim());
   const pending = chat?.pending ?? [];
@@ -320,7 +322,7 @@ export function ChatScreen({ id }: { id: string }) {
       </div>
       {picking ? (
         <Sheet variant="action" group onClose={() => setPicking(false)} aria-labelledby="mode-pick-title" data-testid="mode-picker">
-          <span className="pick-label" id="mode-pick-title">{A.mode}</span>
+          <span className="pick-label" id="mode-pick-title" data-sheet-title>{A.mode}</span>
           {PHONE_REMOTE.modes.map((m) => {
             const info = permissionModeInfo(m);
             const on = session?.permissionMode === m;
@@ -338,7 +340,7 @@ export function ChatScreen({ id }: { id: string }) {
       ) : null}
       {pickingModel ? (
         <Sheet variant="action" group onClose={() => setPickingModel(false)} aria-label={PHONE_REMOTE.v2.newChat.model} data-testid="model-picker">
-          <span className="pick-label">{PHONE_REMOTE.v2.newChat.model}</span>
+          <span className="pick-label" data-sheet-title>{PHONE_REMOTE.v2.newChat.model}</span>
           {(models?.models ?? []).map((m) => (
             <RowButton key={m.value} variant="selectable" className="choice-mode" data-testid={`model-${m.value}`} aria-pressed={session?.model === m.value} onClick={() => void chooseModel(m.value)}>
               <span className="choice-copy"><span>{m.displayName}</span></span>
@@ -360,9 +362,10 @@ export function ChatScreen({ id }: { id: string }) {
         {chat?.loaded && more && messages.length >= A.pageSize ? <Button variant="quiet" className="load-earlier" onClick={() => void loadEarlier()}>{A.loadEarlier}</Button> : null}
         <div className="thread-fill" ref={fillRef}>
         {!chat?.loaded && messages.length === 0 ? (online ? <Skeleton rows={2} /> : queued.length > 0 ? null : <EmptyState data-testid="chat-unknown">{W.mac.chatUnknown}</EmptyState>) : null}
-        {messages.map((m) => <MessageView key={m.id} m={m} results={results} />)}
+        {settled.map((m) => <MessageView key={m.id} m={m} results={results} />)}
         {streaming.map((t, i) => <div key={i} className="msg msg-agent msg-streaming"><RichText text={t} /></div>)}
         {working ? <LiveLine line={workingLine(messages, now, Math.max(session?.lastEventAt ?? 0, messages[messages.length - 1]?.ts ?? 0))} steps={turnSteps(messages)} results={results} /> : null}
+        {held.map((m) => <MessageView key={m.id} m={m} results={results} />)}
         {result && !working && pending.length === 0 ? <TurnEndCard result={result} sessionId={id} working={false} /> : null}
         </div>
       </div>

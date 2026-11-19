@@ -337,6 +337,8 @@ jobs:
           cache: pnpm
       - name: Install
         run: pnpm install --frozen-lockfile
+      - name: Install the browser the narrow-width check opens
+        run: pnpm --dir apps/renderer exec node ./node_modules/playwright-core/cli.js install --with-deps chromium
       - name: Look-and-wording checks (not blocking)
         run: pnpm test:appearance
 
