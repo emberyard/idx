@@ -35,7 +35,7 @@ export function newAttention(prev: readonly AttentionItem[], next: readonly Atte
 const BODY: Record<AttentionKind, string> = {
   permission: 'Needs your permission to continue',
   question: 'Has a question for you',
-  error: 'Stopped with an error',
+  error: 'Failed',
   done: 'Finished',
 };
 

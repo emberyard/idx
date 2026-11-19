@@ -148,7 +148,7 @@ describe('IDX-1172: Badge tones', () => {
 describe('IDX-1172: the header pill', () => {
   const EXPECT: Record<string, { shape: string; hue: Mark['hue']; tone: string; word: string }> = {
     needs_you: { shape: 'triangle', hue: 'attn', tone: 'bg-attn-surface text-attn-text', word: 'Needs you' },
-    error: { shape: 'cross', hue: 'danger', tone: 'bg-danger-surface text-danger-text', word: 'Stopped' },
+    error: { shape: 'cross', hue: 'danger', tone: 'bg-danger-surface text-danger-text', word: 'Failed' },
   };
   for (const [status, want] of Object.entries(EXPECT)) {
     it(`${status}: ${want.word} with a ${want.shape}, in ${want.hue}`, () => {

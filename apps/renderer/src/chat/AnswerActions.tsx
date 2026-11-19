@@ -28,7 +28,7 @@ export function AnswerActions({ sessionId, answer, latest, ended = false }: { se
     void navigator.clipboard.writeText(answer.markdown).then(() => setCopied(true), () => setCopied(false));
   };
   const lessonsOn = lessons.allows({ projectId: session?.projectId ?? null });
-  if (failed && latest) return null;
+  const hideRetry = failed && latest;
   const more: MenuEntry[] = [
     ...(lessonsOn ? [{ kind: 'item', id: 'lesson', label: LESSONS.copy.saveAs, icon: BookmarkPlus, tooltip: LESSONS.copy.saveTip,
       onSelect: () => openSaveLesson({ sessionId, projectId: session?.projectId ?? null, cli: session?.kind ?? null, fix: answer.markdown, promptId: answer.promptId }) } satisfies MenuEntry] : []),
@@ -47,7 +47,7 @@ export function AnswerActions({ sessionId, answer, latest, ended = false }: { se
             {copied ? <Check /> : <Copy />}
           </IconButton>
         </Tooltip>
-        {answer.promptId ? (
+        {answer.promptId && !hideRetry ? (
           <Tooltip side="bottom" label={working ? 'Retry (wait for this turn to end)' : 'Retry'}>
             <IconButton label="Retry" size="sm" variant="quiet" disabled={working}
               onClick={() => { if (answer.promptId) void sa.retryPrompt(sessionId, answer.promptId); }}>

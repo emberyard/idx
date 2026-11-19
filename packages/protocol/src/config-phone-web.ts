@@ -90,7 +90,12 @@ export const PHONE_WEB = {
     runningFor: (ago: string | null): string => (ago ? `Working · ${ago}` : 'Working'),
     doneToday: 'Done today',
     doneEmpty: 'Nothing finished today.',
-    failed: 'Stopped with an error',
+    failed: 'Failed',
+    /** The run-level actions under a chat that failed. */
+    runError: {
+      askFix: 'Ask agent to fix',
+      askFixText: 'Please fix the error above.',
+    },
     newReply: 'New reply',
     projectsEmpty: 'No projects yet. Add a folder from your Mac, or start one here.',
     projectFacts: { chats: (n: number): string => `${n} chat${n === 1 ? '' : 's'}`, needs: (n: number): string => `${n} need${n === 1 ? 's' : ''} you`, running: (n: number): string => `${n} running` },

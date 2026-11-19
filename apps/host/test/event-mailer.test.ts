@@ -62,7 +62,7 @@ describe('IDX-957 event emails', () => {
     const { mails, run, advance } = setup();
     run('s1', 'error');
     await advance(EV.batchMs);
-    expect(mails[0]!.subject).toContain('Stopped with an error');
+    expect(mails[0]!.subject).toContain('Failed');
     expect(mails[0]!.from).toContain('Alerts');
   });
 
@@ -109,7 +109,7 @@ describe('IDX-957 event emails', () => {
     run('s1', 'done'); run('s2', 'error');
     await advance(EV.batchMs);
     expect(mails).toHaveLength(1);
-    expect(mails[0]!.subject).toContain('Stopped with an error');
+    expect(mails[0]!.subject).toContain('Failed');
     const off = setup({ emailChatFailed: false });
     off.run('s1', 'error'); await off.advance(EV.batchMs);
     expect(off.mails).toHaveLength(0);

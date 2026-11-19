@@ -5,7 +5,7 @@ import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { Message as Msg, Part } from '@idx/protocol/schemas';
 import { stepTitle } from '../steps';
 import { RichText } from './rich';
-import { Button, IconButton, Notice } from '../kit';
+import { IconButton, LinkButton, Notice } from '../kit';
 import { Icon } from './icons';
 
 const A = PHONE_REMOTE.app;
@@ -38,7 +38,7 @@ export function FailedOutput({ output, command }: { output: string; command?: st
           <IconButton variant="quiet" aria-label={copied ? O.copied : O.copy} data-testid="output-copy" onClick={() => { copyText(mapped.detail); setCopied(true); }}><Icon name="copy" /></IconButton>
         </div>
       ) : null}
-      <Button small variant="quiet" data-testid="output-details" aria-expanded={open} onClick={() => setOpen((v) => !v)}>{open ? STOP_ERROR.hideDetail : STOP_ERROR.showDetail}</Button>
+      <LinkButton data-testid="output-details" aria-expanded={open} onClick={() => setOpen((v) => !v)}>{open ? STOP_ERROR.hideDetail : STOP_ERROR.showDetail}</LinkButton>
     </div>
   );
 }

@@ -105,7 +105,7 @@ describe('SessionRow (IDX-15)', () => {
   });
   it('IDX-789: a failed send uses the error mark, and a working row uses the working colour', () => {
     row({ status: 'error' });
-    expect(screen.getByRole('img', { name: 'Error' })).toHaveAttribute('data-glyph', 'error');
+    expect(screen.getByRole('img', { name: 'Failed' })).toHaveAttribute('data-glyph', 'error');
   });
   it('IDX-789: a working row loader is ink (no hue), at full contrast', () => {
     const session = makeSession({ title: 'Busy', status: 'working', lastEventAt: Date.now(), lastActivityAt: Date.now() });

@@ -27,7 +27,7 @@ describe('ticket 926: stop error card', () => {
     expect(screen.getByTestId('stop-reason')).toHaveTextContent(STOP_ERROR.statuses[529]!);
     expect(card).not.toHaveTextContent(STOP_ERROR.title);
     expect(screen.queryByTestId('stop-detail')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: STOP_ERROR.showDetail }));
+    fireEvent.click(screen.getByRole('button', { name: STOP_ERROR.details }));
     expect(screen.getByTestId('stop-detail')).toHaveTextContent('overloaded_error');
     fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${STOP_ERROR.retry}$`) }));
     await vi.waitFor(() => expect(client.calls.some((c) => c.method === 'session.send' && (c.params as { text: string }).text === 'Run the tests')).toBe(true));
@@ -39,7 +39,7 @@ describe('ticket 926: stop error card', () => {
     const long = `first-line-marker\n${Array.from({ length: 30 }, (_, i) => `line ${i}`).join('\n')}`;
     renderWithIdx(<TranscriptStopError sessionId="s1" />, { client: createFakeHost({}), state: state(`${RAW} ${long}`) });
     expect(screen.queryByTestId('stop-detail')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: STOP_ERROR.showDetail }));
+    fireEvent.click(screen.getByRole('button', { name: STOP_ERROR.details }));
     expect(screen.getByTestId('stop-detail')).toHaveTextContent('first-line-marker');
     expect(screen.getByTestId('stop-detail')).toHaveTextContent('line 29');
   });
@@ -47,6 +47,7 @@ describe('ticket 926: stop error card', () => {
   it('IDX-1158: Copy output copies the CLI text, and a failed chat with no stored text still gets the card', async () => {
     const user = userEvent.setup();
     renderWithIdx(<TranscriptStopError sessionId="s1" />, { client: createFakeHost({}), state: state(RAW) });
+    await user.click(screen.getByRole('button', { name: STOP_ERROR.details }));
     await user.click(screen.getByRole('button', { name: new RegExp(STOP_ERROR.copy) }));
     await vi.waitFor(async () => expect(await navigator.clipboard.readText()).toBe(RAW));
   });
@@ -54,6 +55,7 @@ describe('ticket 926: stop error card', () => {
     renderWithIdx(<TranscriptStopError sessionId="s1" />, { client: createFakeHost({}), state: state('') });
     expect(screen.getByTestId('session-stopped')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: new RegExp(`^${STOP_ERROR.retry}$`) })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: STOP_ERROR.details }));
     expect(screen.getByRole('button', { name: new RegExp(STOP_ERROR.log) })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: new RegExp(STOP_ERROR.copy) })).toBeNull();
   });
@@ -94,11 +96,19 @@ describe('IDX-1183 UX-55 / UX-56: one failure card', () => {
   });
 });
 
-describe('IDX-1213: one sentence, raw text only behind Show details', () => {
+describe('one sentence, raw text only behind Details', () => {
   it('a reason that used to repeat the title is the one line', () => {
     renderWithIdx(<TranscriptStopError sessionId="s1" />, { client: createFakeHost({}), state: state('The agent stopped before it answered. The CLI exited with code 1.') });
     expect(screen.getAllByText(/The agent stopped/)).toHaveLength(1);
     expect(screen.queryByTestId('stop-detail')).toBeNull();
+  });
+  it('a missing model offers the download command, not Retry', async () => {
+    const user = userEvent.setup();
+    renderWithIdx(<TranscriptStopError sessionId="s1" />, { client: createFakeHost({}), state: state('model "qwen3-coder" not found, try pulling it first') });
+    expect(screen.getByTestId('stop-reason')).toHaveTextContent(STOP_ERROR.modelMissingFor('qwen3-coder'));
+    expect(screen.queryByRole('button', { name: new RegExp(`^${STOP_ERROR.retry}$`) })).toBeNull();
+    await user.click(screen.getByRole('button', { name: STOP_ERROR.copyCommand }));
+    await vi.waitFor(async () => expect(await navigator.clipboard.readText()).toBe(STOP_ERROR.modelPull('qwen3-coder')));
   });
   it('a provider error does not add a second title', () => {
     renderWithIdx(<TranscriptStopError sessionId="s1" />, { client: createFakeHost({}), state: state(RAW) });

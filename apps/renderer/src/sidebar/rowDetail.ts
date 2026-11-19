@@ -1,4 +1,4 @@
-import { GLOSSARY, MODELS, type PermissionModeId, permissionModeInfo, permissionModeDescription } from '#config';
+import { CHAT_PILL, GLOSSARY, MODELS, type PermissionModeId, permissionModeInfo, permissionModeDescription } from '#config';
 import { BYPASS_HELD, type SettableHeld } from '@idx/protocol/config-bypass';
 import type { Message, ModelInfo, Permission, Session } from '../host/rpc';
 import { isUnresolvedModelId, modelLabel } from '../composer/models';
@@ -90,7 +90,7 @@ export function previewLine(session: Session, messages: readonly Message[] | und
   const ask = permissions?.[0];
   if (ask) return `Needs you: ${ask.title ?? `Allow ${ask.displayName ?? ask.tool}?`}`;
   if (session.status === 'working') return 'Working…';
-  if (session.status === 'error') return session.lastError ? plainLine(session.lastError, max) : 'Stopped with an error';
+  if (session.status === 'error') return session.lastError ? plainLine(session.lastError, max) : CHAT_PILL.label.error;
   if (messages) {
     for (let i = messages.length - 1; i >= 0; i--) {
       const m = messages[i]!;

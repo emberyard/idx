@@ -35,10 +35,21 @@ describe('ticket 404 live usage on the working line', () => {
     expect(liveStatus(input([prompt], { usage: { outputTokens: 5 } }))!.usage).toBeUndefined();
     expect(liveStatus(input(msgs, { status: 'needs_you', usage: { outputTokens: 5 } }))!.usage).toBeUndefined();
   });
-  it('IDX-1213: an error says the run stopped, or that work is still going', () => {
-    expect(liveStatus(input(msgs, { status: 'error' }))!.label).toBe(LIVE_STATUS.copy.stoppedWaiting);
+  it('an error is stopped, with no working mark, or work is still going', () => {
+    const stopped = liveStatus(input(msgs, { status: 'error' }))!;
+    expect(stopped.kind).toBe('stopped');
+    expect(stopped.label).toBe(LIVE_STATUS.copy.stoppedWaiting);
     const running = [...msgs, makeMessage({ id: 'bg', sessionId: 's1', role: 'assistant', parts: [task()], ts: T + 2000 })];
+    expect(liveStatus(input(running, { status: 'error' }))!.kind).toBe('working');
     expect(liveStatus(input(running, { status: 'error' }))!.label).toBe(LIVE_STATUS.copy.stillWorking);
+  });
+  it('the stopped line uses the idle mark, not a spinner', () => {
+    renderWithIdx(<LiveStatusLine sessionId="s1" items={[]} slot="after" />, { state: { connection: 'open' as const, sessions: { s1: makeSession({ id: 's1', status: 'error' }) }, messages: { s1: msgs } } });
+    const line = screen.getByTestId('live-status');
+    expect(line).toHaveAttribute('data-kind', 'stopped');
+    expect(line.querySelector('[data-glyph-shape="loader"]')).toBeNull();
+    expect(line).toHaveTextContent(LIVE_STATUS.copy.stoppedWaiting);
+    expect(screen.queryByTestId('live-status')).toBe(line);
   });
   it('the line follows the store: shown from the host event, gone when the chat stops working', () => {
     const { store } = renderWithIdx(<LiveStatusLine sessionId="s1" items={buildTimeline(msgs, true)} />, { state: { activeProjectId: 'p1', connection: 'open' as const, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'working' }) }, messages: { s1: msgs }, liveUsage: { s1: { inputTokens: 900, outputTokens: 12 } } } });

@@ -43,7 +43,7 @@ export const PHONE_NATIVE = {
     plan: 'Has a plan for you to approve',
     form: 'Has a form for you',
     checking: 'Reading the request…',
-    stopped: 'Stopped with an error',
+    stopped: 'Failed',
     seriousHint: 'Serious: open it to read the whole command first.',
     moreLines: (n: number): string => `${plural(n, 'more line')}`,
     allowOffline: 'Allow works again when your Mac is back.',

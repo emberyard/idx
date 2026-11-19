@@ -270,7 +270,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
             </div>
           ))}
           {/* ticket 1161: the live line sits directly under the turn while a reply runs: step, its elapsed time, last output age. */}
-          <LiveStatusLine sessionId={sessionId} items={items} />
+          <LiveStatusLine sessionId={sessionId} items={items} slot="turn" />
           </FollowContext.Provider>
         </LiveItemsContext.Provider>
         {/* ticket 663: what was just sent, on screen before the host has it (the CLI may still be starting). */}
@@ -281,6 +281,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         {/* ticket 705: where the chat stands, when it is opened after being idle (one per chat: keyed so the open time is per chat). */}
         {/* ticket 926: a chat that stopped with an error ends with what went wrong and Retry, where the reader's eye already is. */}
         <TranscriptStopError sessionId={sessionId} />
+        <LiveStatusLine sessionId={sessionId} items={items} slot="after" />
         <RecapCard key={`recap-${sessionId}`} sessionId={sessionId} summary={latestSummary(items)} />
         {sessionId ? <ReplyCard key={`reply-${sessionId}`} sessionId={sessionId} /> : null}
         {pending.filter((p) => p.sessionId === sessionId).map((p, i) => <PermissionCard key={p.id} permission={p} active={i === 0 && focused} enter={seen !== null && !seen.has(p.id)} />)}

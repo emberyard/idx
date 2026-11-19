@@ -26,7 +26,7 @@ describe('attention math', () => {
   it('copy uses the project name and a per-kind body', () => {
     expect(notificationCopy(a('s1', 'permission'), 'Sandbox 12')).toEqual({ title: 'Sandbox 12', body: 'Needs your permission to continue' });
     expect(notificationCopy(a('s1', 'question'))).toEqual({ title: PRODUCT_NAME, body: 'Has a question for you' });
-    expect(notificationCopy(a('s1', 'error')).body).toBe('Stopped with an error');
+    expect(notificationCopy(a('s1', 'error')).body).toBe('Failed');
     expect(notificationCopy(a('s1', 'done')).body).toBe('Finished');
   });
 });
@@ -61,6 +61,6 @@ describe('IDX-403 a failed background job notifies with its own line', () => {
     const item: AttentionItem = { sessionId: 's1', projectId: 'p1', kind: 'error', since: 1, summary: 'Background job failed: python3 pull2.py' };
     expect(notificationCopy(item, 'Proj')).toEqual({ title: 'Proj', body: 'Background job failed: python3 pull2.py' });
     expect(notificationCopy(item, 'Proj', undefined, PRODUCT_NAME, 'Upload')).toEqual({ title: 'Proj', body: 'Upload: Background job failed: python3 pull2.py' });
-    expect(notificationCopy({ ...item, summary: undefined }, 'Proj').body).toBe('Stopped with an error');
+    expect(notificationCopy({ ...item, summary: undefined }, 'Proj').body).toBe('Failed');
   });
 });

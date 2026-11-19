@@ -1,9 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { LIVE_STATUS } from '@idx/protocol/config';
 import { IdxProvider } from '../src/store/context';
 import { createIdxStore } from '../src/store/store';
 import { createFakeHost } from '../src/test/fakeHost';
 import { makeProject, makeSession } from '../src/test/fixtures';
+import { LiveStatusLine } from '../src/chat/LiveStatusLine';
 import { StopErrorCard } from '../src/chat/StopErrorCard';
 
 const meta = { title: 'Errors' } satisfies Meta;
@@ -29,7 +29,7 @@ function Card({ message }: { message: string }) {
     <IdxProvider store={store} client={createFakeHost({})}>
       <div className="max-w-xl p-6">
         <StopErrorCard sessionId="s1" message={message} />
-        <p className="mt-3 text-sm text-muted-foreground">{LIVE_STATUS.copy.stoppedWaiting}</p>
+        <LiveStatusLine sessionId="s1" items={[]} slot="after" />
       </div>
     </IdxProvider>
   );

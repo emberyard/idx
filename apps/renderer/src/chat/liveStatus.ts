@@ -17,7 +17,7 @@ export const isToolApproval = (p: Pick<Permission, 'tool' | 'isQuestion' | 'elic
   p.elicitation === undefined && p.isQuestion !== true && p.tool !== 'AskUserQuestion' && p.tool !== 'ExitPlanMode';
 
 export type LiveKind =
-  | 'sent' | 'thinking' | 'tool' | 'writing' | 'agents' | 'working' | 'waiting-you' | 'retrying' | 'compacting' | 'background' | 'reconnecting';
+  | 'sent' | 'thinking' | 'tool' | 'writing' | 'agents' | 'working' | 'waiting-you' | 'retrying' | 'compacting' | 'background' | 'reconnecting' | 'stopped';
 
 export interface LiveStatusInput {
   status: SessionStatus;
@@ -142,7 +142,9 @@ function liveStatusBase(i: LiveStatusInput): LiveStatus | null {
   }
   if (i.status === 'error') {
     const tasks = runningTasks(i.messages);
-    return { ...base, kind: 'working', label: tasks.length > 0 ? LIVE_STATUS.copy.stillWorking : LIVE_STATUS.copy.stoppedWaiting, stoppable: false, quietMs: null };
+    // A failed run is not working. A task that is still running keeps the working line.
+    if (tasks.length > 0) return { ...base, kind: 'working', label: LIVE_STATUS.copy.stillWorking, stoppable: false, quietMs: null };
+    return { ...base, kind: 'stopped', label: LIVE_STATUS.copy.stoppedWaiting, stoppable: false, quietMs: null };
   }
   if (working) {
     if (i.activity?.kind === 'retry') return { ...base, kind: 'retrying', label: LIVE_STATUS.copy.retrying(i.activity.attempt, i.activity.maxRetries), step: i.activity.error ? i.activity.error.replaceAll('_', ' ') : undefined, since: i.lastSignalAt ?? null };

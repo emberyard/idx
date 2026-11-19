@@ -365,9 +365,10 @@ export function ChatScreen({ id }: { id: string }) {
               <Button variant="primary" data-testid="error-retry" onClick={() => {
                 const last = [...messages].reverse().find((m) => m.role === 'user');
                 const text = last?.parts.map((p) => (p.type === 'text' ? p.text : '')).join('\n').trim();
-                if (text) void conn.call('session.send', { id, input: { text } }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+                const images = last?.parts.flatMap((p) => (p.type === 'image' ? [p.path] : [])) ?? [];
+                if (text) void conn.call('session.send', { id, input: { text, ...(images.length > 0 ? { images } : {}) } }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
               }}>{STOP_ERROR.retry}</Button>
-              <Button data-testid="error-ask-fix" onClick={() => { void conn.call('session.send', { id, input: { text: 'Please fix the error above.' } }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); }}>Ask agent to fix</Button>
+              <Button data-testid="error-ask-fix" onClick={() => { void conn.call('session.send', { id, input: { text: W.runError.askFixText } }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); }}>{PHONE_WORDS.buttons.askFix}</Button>
             </div>
           </div>
         ) : null}

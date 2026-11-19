@@ -1,0 +1,7 @@
+{
+  "headline": "A failed chat says Failed. A chat you stopped says Stopped.",
+  "fixed": [
+    "A failed chat no longer spins as if it were still working.",
+    "The error card offers one next step. Extra actions sit under Details."
+  ]
+}
