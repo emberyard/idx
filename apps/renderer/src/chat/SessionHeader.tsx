@@ -16,7 +16,6 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import type { IdxState } from '../store/store';
 import { fullHistory } from '../store/hydrate';
 import { hasPlaceholderName, isQuickChat, projectLabel, sessionLabel } from '../store/selectors';
-import { useDisplayedChatTitle } from '../sidebar/displayedTitle';
 import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatScope';
 import { useSessionActions } from '../store/sessionActions';
 import { type ChatSurface, usePrefs } from '../theme/prefs';
@@ -253,7 +252,8 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
     return () => { live = false; };
   }, [client, sessionId, messagesHere, metered]);
   // R3-03: the same string the selected sidebar row shows. Called before the draft return so the hook order stays fixed.
-  const shownTitle = useDisplayedChatTitle(session ?? { title: '', pinned: false }, messagesHere);
+  // The header names the chat the way the sidebar's stored name does. A wide window must not swap in the first message (that text stays in the tooltip).
+  const shownTitle = session ? sessionLabel(session) : '';
   // A draft column (a new chat nobody has sent into yet) still needs its close control.
   if (multi && enabled && !sessionId && !embedded) {
     return (
@@ -381,7 +381,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
           </Tooltip>
         )}
         {/* ticket 1176 (H3, H1): the CLI is its mark and name in muted ink, no box; narrow, the mark alone (it never vanishes). Then the mode chip (Auto and Bypass only), the status pill and the elapsed time: one left cluster. */}
-        {session && headerAgent ? <CliMark session={session} agent={headerAgent} always words={rowW === null || rowW >= CLI_MARK.headerHideBelow} size="md" surface="panel" coloured={false} className={cn('shrink-0 border-transparent bg-transparent px-0 text-muted-foreground', noDrag)} /> : null}
+        {session && headerAgent ? <CliMark session={session} agent={headerAgent} always words={rowW === null || rowW >= CLI_MARK.headerHideBelow} size="md" surface="panel" className={cn('shrink-0 border-transparent bg-transparent px-0', noDrag)} /> : null}
         <HeaderTurn sessionId={sessionId} hidden={rowW !== null && rowW < TURN.headerHideBelow} column={multi && !focused} className={noDrag} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} />
       </div>
       {/* ticket 1183 (R2A2, RM-29): after the title the header says at most two things (the CLI in muted ink and one status pill). The model, mode, branch, pull request, ticket, labels and meters are not chips here: the facts that need an action are rows of the one ⋯ menu below (chat actions only), the rest live in the message box and the panel. */}
@@ -407,6 +407,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       ) : null}
       {/* Needs you (an approval, a question, an error) owns the header. A finished reply is still your turn to type, and Chat | CLI stays: it is the switch for every CLI that can hand off. */}
       {/* ticket 1183 (R2-05): fixed slots. While the chat waits on you the switch keeps its place (invisible, out of the Tab order) instead of leaving, so the right cluster never jumps between chats. */}
+      {inBar && (toggle.state === 'hidden' || headerPill) ? <span aria-hidden data-testid="chat-cli-slot" className="inline-flex size-control-sm shrink-0" /> : null}
       {toggle.state !== 'hidden' && !headerPill ? (
         inBar ? (
           // ticket 1160: a small icon toggle in the bar (Chat <-> the CLI); the words and the reason a disabled switch gives are its hover text.

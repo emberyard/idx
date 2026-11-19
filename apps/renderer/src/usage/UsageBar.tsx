@@ -1,8 +1,8 @@
-import { ACCOUNTS, USAGE_ABSENT, USAGE_BAR, USAGE_STRIP, usageAbsentCommand, type AgentChoice } from '#config';
+import { ACCOUNTS, CLI_MARK, USAGE_ABSENT, USAGE_BAR, USAGE_STRIP, usageAbsentCommand, type AgentChoice } from '#config';
 import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
 import { ArrowUpRight, ChevronRight, RefreshCw } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
-import { asOfText, planOf, resetText, usageIsStale, useAccountMeta } from '../accounts/meta';
+import { asOfText, resetText, usageIsStale, useAccountMeta } from '../accounts/meta';
 import { clockText } from '../activity/limitsModel';
 import { Popover } from '../chat/ChatStatus';
 import { cn } from '../lib/cn';
@@ -37,8 +37,24 @@ const absentCommand = (a: StripAccount): string | undefined => (a.planWindows ? 
 /** Claude answered, and the answer had no 5-hour window. */
 const noFiveHour = (a: StripAccount): boolean => a.planWindows && a.reported && a.windows.some((w) => w.id === 'seven_day' || w.id === 'five_hour') && !a.windows.some((w) => w.role === 'session');
 
-/** One account on the bar: name, its weekly limit (or the 5-hour window), percent and when it resets. The sidebar row is the name, the plan word when the CLI reported one, an icon-size ring and the percent. A real failed check shows the failure in words. A CLI that cannot report a plan window stays calm. */
-function Item({ a, now, compact = false, plan }: { a: StripAccount; now: number; compact?: boolean; plan?: string }) {
+/** "this week" / "this session": the words after "88% of", so the percent is never of nothing. */
+function windowPhrase(w: StripWindow): string {
+  if (w.role === 'weekly') return 'this week';
+  if (w.role === 'session') return 'this session';
+  return w.label.charAt(0).toLowerCase() + w.label.slice(1);
+}
+
+/** Sidebar footer: "Claude · 88% of this week". The product names the assistant; the phrase names the window. */
+export function sidebarUsageLine(a: StripAccount, w: StripWindow, profile: Profile | undefined): string {
+  const agent = brandIconForAccountKind(profile?.kind ?? profile?.provider) as AgentChoice | null;
+  const who = agent ? CLI_MARK.products[agent] : a.label;
+  if (w.reached) return `${who} · limit of ${windowPhrase(w)}`;
+  if (w.percent === undefined) return `${who} · ${S.notReported}`;
+  return `${who} · ${w.percent}% of ${windowPhrase(w)}`;
+}
+
+/** One account on the bar: name, its weekly limit (or the 5-hour window), percent and when it resets. The sidebar row names the assistant and the window ("Claude · 88% of this week") beside an icon-size ring. A real failed check shows the failure in words. A CLI that cannot report a plan window stays calm. */
+function Item({ a, now, compact = false, profile }: { a: StripAccount; now: number; compact?: boolean; profile?: Profile | undefined }) {
   const w = headlineWindow(a);
   const failed = a.check?.ok === false ? a.check.failure : undefined;
   const absent = absentCommand(a);
@@ -65,22 +81,25 @@ function Item({ a, now, compact = false, plan }: { a: StripAccount; now: number;
     );
   }
   const reset = resetText(w.resetsAt, now);
+  const measure = sidebarUsageLine(a, w, profile);
   const figure = w.reached ? 'limit' : w.percent !== undefined ? `${w.percent}%` : S.notReported;
   return (
     <span data-bar-account={a.id} className="flex min-w-0 shrink-0 items-center gap-1.5">
-      <span className="max-w-24 truncate text-foreground" title={a.label}>{a.label}</span>
       {compact ? (
         <>
-          {plan ? <span data-testid="usage-plan" className="shrink-0 text-muted-foreground">{plan}</span> : null}
-          <Meter variant="ring" value={w.percent === undefined ? null : clampPct(w.percent)} label={`${w.label} usage`} valueText={w.percent === undefined ? S.notReported : S.used(w.percent)} />
+          <span data-testid="usage-measure" className="min-w-0 truncate text-foreground" title={measure}>{measure}</span>
+          <Meter variant="ring" value={w.percent === undefined ? null : clampPct(w.percent)} label={measure} valueText={w.percent === undefined ? S.notReported : S.used(w.percent)} />
         </>
       ) : (
+        <span className="max-w-24 truncate text-foreground" title={a.label}>{a.label}</span>
+      )}
+      {compact ? null : (
         <>
           <span className="text-muted-foreground">{w.short}</span>
           <Bar w={w} className="w-9 flex-none" />
         </>
       )}
-      <span className="shrink-0 tabular-nums">{figure}</span>
+      {compact ? null : <span className="shrink-0 tabular-nums">{figure}</span>}
       {/* ticket 1176 (W3): the sidebar footer keeps the name, the plan word, the ring and the percent on one line; the reset time, the 5-hour note and the stale note are in the panel (and the hover). */}
       {reset && !compact ? <span className="text-muted-foreground" data-testid="usage-bar-reset">{reset}</span> : null}
       {noFiveHour(a) && !compact ? <span data-testid="usage-no-five-hour" className="text-muted-foreground">{USAGE_ABSENT.noFiveHour}</span> : null}
@@ -153,8 +172,8 @@ export function UsageBar({ place = 'main' }: { place?: 'main' | 'sidebar' } = {}
         className="flex h-control-xs min-w-0 w-full flex-1 items-center gap-2 overflow-hidden whitespace-nowrap rounded-md px-1 text-left state-fill hover:text-foreground focus-ring">
         {anyPercent && place !== 'sidebar' ? <span className="shrink-0">{C.used}</span> : null}
         {shown.map((a) => {
-          const plan = planOf(details[a.id]);
-          return <Item key={a.id} a={a} now={now} compact={place === 'sidebar'} {...(plan ? { plan } : {})} />;
+          const profile = profiles.find((p) => p.id === a.id);
+          return <Item key={a.id} a={a} now={now} compact={place === 'sidebar'} {...(profile ? { profile } : {})} />;
         })}
         {more > 0 ? <span className="shrink-0">{C.more(more)}</span> : null}
       </button>

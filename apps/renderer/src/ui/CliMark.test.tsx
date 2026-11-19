@@ -170,17 +170,19 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
     expect(mark().querySelector('svg')).toHaveAttribute('fill', 'currentColor');
   });
 
-  it('IDX-1191: the header mark is mono while colour stays the default; a sidebar mark stays coloured', () => {
+  it('IDX-1191: the header mark follows Company colours, the same as the sidebar', () => {
     expect(usePrefs.getState().cliMarkColour).toBeNull();
     const s = makeSession({ profileId: 'grk', kind: 'grok' });
-    renderWithIdx(<><span data-header><CliMark session={s} surface="panel" coloured={false} /></span><span data-side><CliMark session={s} surface="sidebar" /></span></>, { state: { profiles } });
+    renderWithIdx(<><span data-header><CliMark session={s} surface="panel" /></span><span data-side><CliMark session={s} surface="sidebar" /></span></>, { state: { profiles } });
     const header = document.querySelector('[data-header] [data-cli-mark]')!;
     const side = document.querySelector('[data-side] [data-cli-mark]')!;
-    expect(usePrefs.getState().cliMarkColour).toBeNull();
-    expect(header).toHaveAttribute('data-cli-tone', 'mono');
-    expect(header.querySelector('[data-brand-icon]')).toHaveAttribute('data-brand-tone', 'mono');
-    expect(header.querySelector('svg')).toHaveAttribute('fill', 'currentColor');
+    expect(header).toHaveAttribute('data-cli-tone', 'colour');
+    expect(header.querySelector('[data-brand-icon]')).toHaveAttribute('data-brand-tone', 'colour');
     expect(side).toHaveAttribute('data-cli-tone', 'colour');
+    act(() => usePrefs.setState({ cliMarkColour: false }));
+    expect(header).toHaveAttribute('data-cli-tone', 'mono');
+    expect(header.querySelector('svg')).toHaveAttribute('fill', 'currentColor');
+    expect(side).toHaveAttribute('data-cli-tone', 'mono');
   });
 
   it('Gemini and Antigravity draw their own multi-colour art with ids unique per copy (colour on)', () => {
@@ -233,7 +235,11 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
       const tray = [...row.querySelectorAll('span')].find((el) => el.className.includes('[&:not(:has(*))]:hidden'));
       expect(tray).toBeTruthy();
       expect(tray!.className).toContain('gap-0.5');
-      expect(within(row).getByRole('img', { name: 'Runs on Claude · Big Model · Personal' })).toHaveAttribute('data-cli-tone', 'mono');
+      expect(within(row).getByRole('img', { name: 'Runs on Claude · Big Model · Personal' })).toHaveAttribute('data-cli-tone', 'colour');
+      // The terminal control keeps a 28 px slot even when this chat has nothing to switch, so the more button does not jump.
+      const slot = row.querySelector('[data-testid="chat-cli-slot"], [data-testid="chat-cli-toggle"]');
+      expect(slot).toBeTruthy();
+      expect(slot!.className).toMatch(/size-control-sm/);
       for (const btn of [within(row).getByTestId('chat-cli-toggle'), within(row).getByRole('button', { name: 'More chat actions' })]) {
         expect(btn).toHaveAttribute('data-size', 'sm');
         expect(btn.className).toContain('size-control-sm');
