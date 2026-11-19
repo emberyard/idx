@@ -498,10 +498,10 @@ export const size = {
   /** IDX-62: the Running tray (background tasks and subagents of a chat). */
   tray: '380px', 'tray-list-max': '360px',
   scrollbar: '6px',
-  /** One-line floor of the message field. The resting slab height is `composer-slab`. */
+  /** One-line floor of the message field. The surface sizes to its content; it does not reserve `composer-slab`. */
   'composer-min': '24px',
-  /** IDX-1191 gap B: resting composer slab. 104 is the 4 px step nearest the measured ~103. */
-  'composer-slab': '104px',
+  /** IDX-1191: tallest resting field-plus-tools row. A min-height of this (or more) opens a dead band above the tools. */
+  'composer-slab': '72px',
   'composer-max': '320px', attachment: '44px',
   'empty-tile': '36px', 'palette-top': '64px',
   /** Settings ▸ Third-party notices (IDX-33): an expanded licence text scrolls past this height. */

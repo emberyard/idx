@@ -630,9 +630,8 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
 
 /* ticket 962: the message box is an opaque card. An approval is a normal card with a side rail. */
 .composer-surface {
-  /* ticket 1191 gap B: radius lg (12) is the composer step. The resting slab is 104 px; composer-min stays the 24 px line floor. */
+  /* ticket 1191: radius lg (12). The slab is as tall as its line and tool row; a reserved min-height left a dead band. */
   border-radius: var(--idx-radius-lg);
-  min-height: var(--idx-size-composer-slab);
   background-color: var(--idx-message);
   /* One hairline lives on the utility. A second border stacked a muddy double edge. */
   backdrop-filter: none;

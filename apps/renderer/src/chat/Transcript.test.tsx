@@ -35,10 +35,11 @@ describe('Transcript', () => {
   it('empty session', () => {
     renderWithIdx(<Transcript sessionId="s1" />, { state: { ...base, messages: { s1: [] }, messagesLoad: { s1: { status: 'ready', error: null } } } });
     const status = screen.getByRole('status');
-    expect(status).toHaveTextContent('Write below. This chat is empty.');
+    expect(status).toHaveTextContent('What should we work on?');
     expect(status).toHaveClass('text-center');
     expect(status.className).not.toMatch(/text-left/);
-    expect(screen.getByRole('heading', { name: 'Write below. This chat is empty.' })).toHaveClass('hero-title');
+    expect(status.querySelector('p')).toHaveClass('hero-title');
+    expect(screen.queryByRole('heading', { name: 'What should we work on?' })).toBeNull();
   });
   it('populated: bubble, folded work, prose, changed files → Open diff', async () => {
     const messages = [
