@@ -15,13 +15,13 @@ export { Loader };
 
 const A = PHONE_REMOTE.app;
 
-export function Header({ title, subtitle, back, action }: { title: string; subtitle?: string | undefined; back?: boolean; action?: ReactNode }) {
+export function Header({ title, subtitle, back, action }: { title: string; subtitle?: ReactNode; back?: boolean; action?: ReactNode }) {
   return (
     <header className="bar">
       {back ? <IconButton variant="ghost" className="bar-back" aria-label={A.back} onClick={() => window.history.length > 1 ? window.history.back() : window.location.replace('#/')}><Icon name="back" /></IconButton> : null}
       <div className="bar-title">
         <h1 dir="auto">{title}</h1>
-        {subtitle ? <p>{subtitle}</p> : null}
+        {subtitle ? <p className="bar-sub">{subtitle}</p> : null}
       </div>
       {action ?? <span className="bar-spacer" />}
     </header>

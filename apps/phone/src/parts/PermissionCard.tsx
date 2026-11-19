@@ -4,7 +4,8 @@ import type { Permission, PermissionDecision } from '@idx/protocol/schemas';
 import { useConn } from '../app';
 import { questionsOf, requestDetail } from '../steps';
 import { RichText } from './Message';
-import { CommandWell, RiskPill, RiskReason, ToolActions, answerUnsent, clearAnswerUnsent, markAnswerUnsent, riskFor, useAllowVersion } from './Approve';
+import { BYPASS_HELD } from '@idx/protocol/config-bypass';
+import { CommandWell, RiskPill, ToolActions, answerUnsent, clearAnswerUnsent, markAnswerUnsent, riskFor, useAllowVersion } from './Approve';
 import { Button, Card, CardHead, CardScroll, Input, RiskChip, RowButton } from '../kit';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
@@ -125,12 +126,14 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
   // IDX-922: a tool request, in the iPhone app's layout: "Needs you" and the risk in words, the title, why it is risky (red when
   // serious), the whole command, then the answer buttons (shared with the Inbox card).
   const risk = riskFor(p);
+  const reason = p.held ? BYPASS_HELD.copy.heldLine(p.held.reason) : p.risk?.reason;
   return (
     <Card risk={risk} data-testid="permission">
       <CardScroll>
-        <CardHead><RiskPill risk={risk} /></CardHead>
-        <h3>{title}</h3>
-        <RiskReason p={p} risk={risk} />
+        <div className="approval-lead">
+          <h3 className="risk-line" {...(p.held ? { 'data-testid': 'held' } : reason ? { 'data-testid': 'risk-reason' } : {})}>{reason ?? title}</h3>
+          <RiskPill risk={risk} />
+        </div>
         {detail ? <CommandWell text={detail} /> : null}
       </CardScroll>
       <ToolActions p={p} sessionId={sessionId} variant="chat" />

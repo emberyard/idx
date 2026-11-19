@@ -36,7 +36,7 @@ function FileView({ f, open, sessionId }: { f: FileDiff; open: boolean; sessionI
       <RowSummary>
         <RowMain><PathLabel path={f.path} /></RowMain>
         {f.kind === 'binary' || f.kind === 'too_large' ? <Notice as="span" className="diff-count">{f.kind === 'binary' ? PHONE_WEB.copy.changes.binary : PHONE_WEB.copy.changes.tooLarge}</Notice>
-          : <span className="diff-count"><span className="add">+{f.add}</span> <span className="del">−{f.del}</span></span>}
+          : <span className="diff-count"><span className="add">+{f.add}</span>{f.del > 0 ? <> <span className="del">−{f.del}</span></> : null}</span>}
       </RowSummary>
       {f.kind === 'binary' ? <p className="muted">{A.binaryFile}</p>
         : f.kind === 'too_large' ? <p className="muted">{A.tooLargeFile}</p>
@@ -52,7 +52,7 @@ function FileView({ f, open, sessionId }: { f: FileDiff; open: boolean; sessionI
   );
 }
 
-function DiffLine({ sessionId, path, line }: { sessionId: string; path: string; line: { kind: string; text: string; no: number | null } }) {
+function DiffLine({ sessionId, path, line }: { sessionId: string; path: string; line: { kind: string; text: string; no: number | null; oldNo: number | null; newNo: number | null } }) {
   const conn = useConn();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
@@ -69,7 +69,9 @@ function DiffLine({ sessionId, path, line }: { sessionId: string; path: string; 
       onContextMenu={notes ? (e) => { e.preventDefault(); setOpen(true); } : undefined}
       onPointerDown={notes ? () => { hold[1](window.setTimeout(() => setOpen(true), 500)); } : undefined}
       onPointerUp={notes ? () => { if (hold[0] !== null) window.clearTimeout(hold[0]); hold[1](null); } : undefined}>
-      <span className="ln" aria-hidden>{line.no ?? ''}</span><span className="lt">{line.text || ' '}</span>{'\n'}
+      {line.kind === 'hunk' ? null : <span className="ln ln-old" aria-hidden>{line.oldNo ?? ''}</span>}
+      {line.kind === 'hunk' ? null : <span className="ln ln-new" aria-hidden>{line.newNo ?? ''}</span>}
+      {line.kind === 'hunk' ? <span className="lt">{line.text || ' '}</span> : <><span className="mark" aria-hidden>{line.text.startsWith('+') || line.text.startsWith('-') ? line.text[0] : ''}</span><span className="lt">{(line.text.startsWith('+') || line.text.startsWith('-') || line.text.startsWith(' ') ? line.text.slice(1) : line.text) || ' '}</span></>}{'\n'}
       {open ? (
         <Sheet variant="action" onClose={() => setOpen(false)} aria-label={REVIEW.copy.commentPlaceholder} data-testid="line-note">
           <h2>{REVIEW.copy.commentPlaceholder}</h2>
@@ -106,7 +108,7 @@ export function ChangesScreen({ id, summaryId }: { id: string; summaryId: string
     <main className="screen screen-edge">
       <Header back title={A.changesTitle} subtitle={session?.title || GLOSSARY.newChat} />
       <section className="section">
-        {files && total ? <p className="changes-total" data-testid="changes-total">{A.filesCount(files.length)} · <span className="add">+{total.add}</span> <span className="del">−{total.del}</span></p> : null}
+        {files && total ? <p className="changes-total" data-testid="changes-total">{A.filesCount(files.length)} · <span className="add">+{total.add}</span>{total.del > 0 ? <> <span className="del">−{total.del}</span></> : null}</p> : null}
         {problem === 'gone' ? <EmptyState data-testid="changes-gone">{A.changesUnavailable}</EmptyState>
           : problem === 'failed' ? (
             <EmptyBlock role="alert" data-testid="changes-failed">

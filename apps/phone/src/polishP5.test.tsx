@@ -166,7 +166,8 @@ describe('a waiting request docks above the message box', () => {
 describe('diff line numbers', () => {
   it('numbers lines from the hunk header: context and added by their new number, deleted by their old one', () => {
     const rows = numberLines(['@@ -10,3 +20,4 @@', ' keep', '-gone', '+new a', '+new b']);
-    expect(rows.map((r) => [r.kind, r.no])).toEqual([['hunk', null], ['ctx', 20], ['del', 11], ['add', 21], ['add', 22]]);
+    expect(rows.map((r) => [r.kind, r.no, r.oldNo, r.newNo])).toEqual([['hunk', null, null, null], ['ctx', 20, 10, 20], ['del', 11, 11, null], ['add', 21, null, 21], ['add', 22, null, 22]]);
+    expect(rows[0]!.text).toBe('Lines 20-23');
   });
   it('a line with no header before it carries no number rather than a wrong one', () => {
     expect(numberLines(['+x', ' y']).map((r) => r.no)).toEqual([null, null]);

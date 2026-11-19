@@ -302,8 +302,12 @@ export function ChatScreen({ id }: { id: string }) {
   return (
     <main className={`screen screen-chat${messages.length <= 4 && streaming.length === 0 ? ' chat-short' : ''}${desk ? ' is-desk' : ''}`}>
       <div className="desk-col">
-      <Header back={!desk} title={desk ? W.title : (session?.title || GLOSSARY.newChat)} subtitle={desk ? undefined : [project?.name, agent].filter(Boolean).join(' · ')}
-        action={ship && !desk ? <span className="bar-hit"><PrChip ship={ship} short={false} /></span> : undefined} />
+      <Header back={!desk} title={desk ? W.title : (session?.title || GLOSSARY.newChat)} subtitle={desk ? undefined : (
+        <>
+          {[project?.name, agent].filter(Boolean).join(' · ')}
+          {ship ? <>{(project?.name || agent) ? ' · ' : null}<PrChip ship={ship} short={false} /></> : null}
+        </>
+      )} />
       {desk ? (
         <ul className="desk-chats" data-testid="chat-rail">
           {rail.map((s) => {

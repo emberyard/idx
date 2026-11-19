@@ -42,7 +42,7 @@ describe('the turn-end card on the phone', () => {
     expect(within(card).getByRole('heading', { name: '3 files changed' })).toBeInTheDocument();
     expect(within(card).getByTestId('ship-counts')).toHaveTextContent('+120 −14');
     expect(within(card).getAllByRole('listitem')).toHaveLength(3);
-    expect(within(card).getByTestId('see-changes')).toHaveTextContent('Review');
+    expect(within(card).getByTestId('see-changes')).toHaveTextContent('See changes');
     expect(within(card).getByTestId('see-changes').getAttribute('href')).toContain('changes');
     const buttons = [...card.querySelectorAll('button, a.btn')].map((b) => b.textContent ?? '');
     for (const word of ['Commit', 'Undo', 'Revert', 'Push', 'Accept', 'Open pull request']) expect(buttons.join('|')).not.toContain(word);
@@ -56,6 +56,8 @@ describe('the turn-end card on the phone', () => {
     putPr('s1', { pr: pr({ state: 'MERGED' }), checks: [], loaded: true });
     rerender(<ConnContext.Provider value={conn}><TurnEndCard result={result()} sessionId="s1" working={false} /></ConnContext.Provider>);
     expect(screen.getByTestId('ship-row')).toHaveTextContent('PR #894 merged');
+    expect(screen.getByTestId('ship-row').querySelector('[data-glyph="merged"]')).toBeTruthy();
+    expect(screen.getByTestId('open-pr')).toHaveTextContent('Open PR');
     expect(screen.queryByTestId('from-the-mac')).toBeNull();
   });
   it.each([

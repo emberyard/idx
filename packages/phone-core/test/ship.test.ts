@@ -23,13 +23,11 @@ describe('phoneShip: the ship row and the chip, in the spec words', () => {
   it('a failing check while others still run is running, not failing', () => {
     expect(phoneShip(pr({ checks: 'pending' }), [chk('build', 'fail'), chk('test', 'pending')]).kind).toBe('pending');
   });
-  it('merged and closed have no glyph, no action and no "from the Mac" line', () => {
-    for (const [state, text] of [['MERGED', 'PR #894 merged'], ['CLOSED', 'PR #894 closed']] as const) {
-      const s = phoneShip(pr({ state }), []);
-      expect(s).toMatchObject({ text, glyph: null, canSendFailure: false });
-      expect(fromTheMac(s)).toBeNull();
-    }
-    expect(fromTheMac(phoneShip(pr(), []))).toBe('Commit and push from the Mac');
+  it('merged keeps a success glyph; closed has none; a pull request hides the Mac status line', () => {
+    expect(phoneShip(pr({ state: 'MERGED' }), [])).toMatchObject({ text: 'PR #894 merged', glyph: 'merged', canSendFailure: false });
+    expect(phoneShip(pr({ state: 'CLOSED' }), [])).toMatchObject({ text: 'PR #894 closed', glyph: null, canSendFailure: false });
+    expect(fromTheMac(phoneShip(pr({ state: 'MERGED' }), []))).toBeNull();
+    expect(fromTheMac(phoneShip(pr(), []))).toBeNull();
     expect(fromTheMac(null)).toBe('Commit and push from the Mac');
   });
 });

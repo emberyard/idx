@@ -120,17 +120,17 @@ export const MessageView = memo(function MessageView({ m, results }: { m: Msg; r
     return (
       <>
         {note ? (
-          <details className="agent-note" data-testid="agent-note">
-            <summary>{note.label}</summary>
-            <Notice>{note.note}</Notice>
-          </details>
+          <p className="system-event" data-testid="agent-note" role="status" title={note.note}>
+            <Icon name="retry" />
+            <span>{note.label}</span>
+          </p>
         ) : null}
         {text ? (
           <div className="msg msg-user" data-testid="msg-user">
             {comments ? (
               <div className="review-bubble" data-testid="review-comments-bubble">
                 <span className="review-label">{comments.label}</span>
-                <ul>{comments.items.map((c) => <li key={c.id}><code>{commentRef(c)}</code><span>{c.text}</span></li>)}</ul>
+                <ul>{comments.items.map((c) => <li key={c.id}><code>{commentRef(c)}</code><span className="review-text">{c.text}</span></li>)}</ul>
                 <details className="fold"><summary>{PHONE_WEB.copy.changes.showFullMessage}</summary><RichText text={text} /></details>
               </div>
             ) : <RichText text={text} />}

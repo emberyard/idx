@@ -259,7 +259,8 @@ export const windowBackground: { dark: string; light: string } = {
 
 export const font = {
   sans: '-apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif',
-  mono: 'ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace',
+  /** Named faces only. The generic `monospace` keyword is Courier (a serif) in Chrome, so it is not in this stack. */
+  mono: 'ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas',
 } as const;
 
 /**

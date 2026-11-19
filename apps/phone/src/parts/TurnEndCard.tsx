@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Children, useEffect, useState, type ReactNode } from 'react';
 import { fromTheMac, phoneCard, phoneShip, sendFailureAsk, thirdSendAsk, type PhoneShip } from '@idx/phone-core';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { REVIEW, SHIP_UI } from '@idx/protocol/config-review';
@@ -6,12 +6,19 @@ import type { ChatResult } from '@idx/protocol/schemas';
 import { hrefOf, useConn } from '../app';
 import { markFixSent, usePr, usePrs } from '../ship';
 import { usePhone } from '../store';
+import { Icon } from './icons';
 import { CheckGlyph } from './PrChip';
 import { ago } from './ui';
 import { Button, ButtonLink, Notice, Sheet, SheetActions } from '../kit';
 
 const C = REVIEW.copy;
 const R = PHONE_REMOTE.v2.result;
+
+/** A zero on either side is noise (nothing was added, or nothing was removed). */
+function Counts({ add, del }: { add: number; del: number }) {
+  if (add === 0 && del === 0) return null;
+  return <span className="ship-delta"><span className="add">+{add}</span>{del > 0 ? <> <span className="del">−{del}</span></> : null}</span>;
+}
 
 type Step = 'closed' | 'loading' | 'ask' | 'third' | 'sending';
 
@@ -56,14 +63,14 @@ export function TurnEndCard({ result, sessionId, working }: { result: ChatResult
         <>
           <div className="ship-head">
             <h3>{card.head}</h3>
-            <span className="ship-counts" data-testid="ship-counts"><span className="add">+{card.add}</span> <span className="del">−{card.del}</span></span>
+            <span className="ship-counts" data-testid="ship-counts"><span className="add">+{card.add}</span>{card.del > 0 ? <> <span className="del">−{card.del}</span></> : null}</span>
             {card.large ? <span className="ship-large">{C.card.large}</span> : null}
           </div>
           <ul className="ship-files" data-testid="result-files">
             {card.files.map((f) => (
               <li key={f.path}>
                 <span className="ship-file"><b>{f.name}</b>{f.dir ? <span className="ship-dir">{f.dir}</span> : null}</span>
-                <span className="ship-delta"><span className="add">+{f.add}</span> <span className="del">−{f.del}</span></span>
+                <Counts add={f.add} del={f.del} />
               </li>
             ))}
           </ul>
@@ -73,21 +80,39 @@ export function TurnEndCard({ result, sessionId, working }: { result: ChatResult
       {ship ? (
         <div className="ship-row" data-testid="ship-row" data-kind={ship.kind}>
           {ship.glyph ? <CheckGlyph kind={ship.glyph} /> : null}
-          <span className={`ship-text${ship.kind === 'failing' ? ' word-danger' : ''}`}>{ship.text}</span>
+          <span className={`ship-text${ship.kind === 'failing' ? ' word-danger' : ''}${ship.kind === 'merged' ? ' word-ok' : ''}`}>{ship.text}</span>
+          {ship.url ? <a className="ship-open" data-testid="open-pr" href={ship.url} target="_blank" rel="noopener noreferrer">{C.card.openPr}</a> : null}
         </div>
       ) : null}
       {fixing ? <p className="ship-fix" data-testid="fix-sent" role="status">{C.fixSent(sentAt === undefined ? 'now' : Date.now() - sentAt < 10_000 ? 'now' : ago(sentAt))}</p> : null}
-      {note ? <Notice className="ship-mac" data-testid="from-the-mac">{note}</Notice> : null}
+      {note ? <p className="ship-mac" data-testid="from-the-mac" role="status"><Icon name="alert" />{note}</p> : null}
       {checksLine(result, ship) ? <p className="ship-row" data-testid="checks-line">{checksLine(result, ship)}</p> : null}
-      <div className="ship-actions">
+      <ShipActions>
         {card && result.summaryId && result.files.diff
-          ? <ButtonLink start data-testid="see-changes" href={hrefOf({ name: 'changes', id: result.sessionId, summaryId: result.summaryId })}>{C.review}</ButtonLink> : null}
-        {failing(result, ship) ? <Rerun sessionId={sessionId} disabled={!online || working} /> : null}
-        {ship?.url && ship.kind !== 'failing' && ship.kind !== 'merged' && ship.kind !== 'closed'
-          ? <ButtonLink data-testid="open-pr" href={ship.url} target="_blank" rel="noopener noreferrer">{C.card.openPr}</ButtonLink> : null}
+          ? <ButtonLink start data-testid="see-changes" href={hrefOf({ name: 'changes', id: result.sessionId, summaryId: result.summaryId })}>{R.actionReview}</ButtonLink> : null}
         {ship?.canSendFailure ? <SendFailure sessionId={sessionId} disabled={!online || working} primary={failing(result, ship)} /> : null}
-      </div>
+        {failing(result, ship) ? <Rerun sessionId={sessionId} disabled={!online || working} /> : null}
+      </ShipActions>
     </section>
+  );
+}
+
+/** At most two actions sit in the row. Anything past that is a real menu, not a third button that wraps onto four lines. */
+function ShipActions({ children }: { children: ReactNode }) {
+  const nodes = Children.toArray(children).filter((n) => n != null && n !== '');
+  if (nodes.length === 0) return null;
+  const shown = nodes.slice(0, 2);
+  const more = nodes.slice(2);
+  return (
+    <div className="ship-actions">
+      {shown}
+      {more.length > 0 ? (
+        <details className="ship-more">
+          <summary>More</summary>
+          <div className="ship-more-list">{more}</div>
+        </details>
+      ) : null}
+    </div>
   );
 }
 

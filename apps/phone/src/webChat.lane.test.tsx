@@ -58,7 +58,7 @@ describe('IDX-1185 web chat lane', () => {
     render(<ConnContext.Provider value={connOf(call)}><TurnEndCard result={result} sessionId="s1" working={false} /></ConnContext.Provider>);
     expect(screen.getAllByTestId('ship-row')).toHaveLength(1);
     expect(screen.queryByTestId('checks-line')).toBeNull();
-    expect(screen.getByTestId('see-changes')).toHaveTextContent(REVIEW.copy.review);
+    expect(screen.getByTestId('see-changes')).toHaveTextContent('See changes');
     expect(screen.getByTestId('rerun-checks')).toHaveTextContent(REVIEW.copy.card.rerunFailed);
     expect(screen.getByTestId('send-failure')).toHaveAttribute('data-variant', 'primary');
     await userEvent.click(screen.getByTestId('rerun-checks'));

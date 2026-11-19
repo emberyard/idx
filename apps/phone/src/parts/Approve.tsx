@@ -9,7 +9,8 @@ import type { Permission, PermissionDecision } from '@idx/protocol/schemas';
 import { useConn } from '../app';
 import { usePhone } from '../store';
 import { requestDetail } from '../steps';
-import { Button, CardHead, Input, LinkButton, Notice, RiskChip, Sheet, SheetActions, SheetSub, Toast } from '../kit';
+import { Button, CardHead, IconButton, Input, Notice, RiskChip, Sheet, SheetActions, SheetSub, Toast } from '../kit';
+import { Icon } from './icons';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 
 const A = PHONE_REMOTE.app;
@@ -194,7 +195,7 @@ export function CommandWell({ text, fold = true, testId = 'command' }: { text: s
     <div className="cmd">
       <div className="cmd-bar">
         <span className="cmd-label">{W.command}</span>
-        <LinkButton onClick={() => { void navigator.clipboard?.writeText(text).then(() => setCopied(true), () => undefined); }}>{copied ? W.copied : W.copy}</LinkButton>
+        <IconButton variant="quiet" aria-label={copied ? W.copied : W.copy} onClick={() => { void navigator.clipboard?.writeText(text).then(() => setCopied(true), () => undefined); }}><Icon name="copy" /></IconButton>
       </div>
       <pre className={`cmd-text${folded ? ' cmd-folded' : ''}`} data-testid={testId}><code>{text}</code></pre>
       {folded ? <Button variant="quiet" wide data-testid="command-all" onClick={() => setOpen(true)}>{W.showAll}</Button> : null}
