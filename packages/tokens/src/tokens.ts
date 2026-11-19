@@ -259,8 +259,8 @@ export const windowBackground: { dark: string; light: string } = {
 
 export const font = {
   sans: '-apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif',
-  /** Named faces only. The generic `monospace` keyword is Courier (a serif) in Chrome, so it is not in this stack. */
-  mono: 'ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas',
+  /** Named faces first. The generic family is last so a phone without those faces still draws code in a mono face. */
+  mono: 'ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, "Roboto Mono", "Droid Sans Mono", monospace',
 } as const;
 
 /**

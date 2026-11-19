@@ -57,6 +57,13 @@ export function TurnEndCard({ result, sessionId, working }: { result: ChatResult
   if (!card && !ship) return null;
   const note = fromTheMac(ship);
   const fixing = sentAt !== undefined && (working || Date.now() - sentAt < SHIP_UI.fixTickMs);
+  const bad = failing(result, ship);
+  const changesHref = card && result.summaryId && result.files.diff ? hrefOf({ name: 'changes', id: result.sessionId, summaryId: result.summaryId }) : null;
+  const see = changesHref
+    ? (bad
+      ? <a className="ship-see" data-testid="see-changes" href={changesHref}>{R.actionReview}</a>
+      : <ButtonLink start data-testid="see-changes" href={changesHref}>{R.actionReview}</ButtonLink>)
+    : null;
   return (
     <section className="ship-card" data-testid="turn-end-card" data-state={ship ? `pr-${ship.kind}` : card?.large ? 'large' : 'changed'} aria-label={card?.head ?? C.tabLabel}>
       {card ? (
@@ -85,35 +92,23 @@ export function TurnEndCard({ result, sessionId, working }: { result: ChatResult
         </div>
       ) : null}
       {fixing ? <p className="ship-fix" data-testid="fix-sent" role="status">{C.fixSent(sentAt === undefined ? 'now' : Date.now() - sentAt < 10_000 ? 'now' : ago(sentAt))}</p> : null}
-      {note ? <p className="ship-mac" data-testid="from-the-mac" role="status"><Icon name="alert" />{note}</p> : null}
+      {note ? <p className="ship-mac" data-testid="from-the-mac" role="status"><Icon name="info" />{note}</p> : null}
       {checksLine(result, ship) ? <p className="ship-row" data-testid="checks-line">{checksLine(result, ship)}</p> : null}
       <ShipActions>
-        {card && result.summaryId && result.files.diff
-          ? <ButtonLink start data-testid="see-changes" href={hrefOf({ name: 'changes', id: result.sessionId, summaryId: result.summaryId })}>{R.actionReview}</ButtonLink> : null}
-        {ship?.canSendFailure ? <SendFailure sessionId={sessionId} disabled={!online || working} primary={failing(result, ship)} /> : null}
-        {failing(result, ship) ? <Rerun sessionId={sessionId} disabled={!online || working} /> : null}
+        {bad ? <SendFailure sessionId={sessionId} disabled={!online || working} primary /> : null}
+        {bad ? <Rerun sessionId={sessionId} disabled={!online || working} /> : null}
+        {see}
+        {!bad && ship?.canSendFailure ? <SendFailure sessionId={sessionId} disabled={!online || working} primary={false} /> : null}
       </ShipActions>
     </section>
   );
 }
 
-/** At most two actions sit in the row. Anything past that is a real menu, not a third button that wraps onto four lines. */
+/** One action per row. A failing card keeps send and re-run on the card; nothing is tucked under a native disclosure. */
 function ShipActions({ children }: { children: ReactNode }) {
-  const nodes = Children.toArray(children).filter((n) => n != null && n !== '');
+  const nodes = Children.toArray(children).filter((n) => n != null);
   if (nodes.length === 0) return null;
-  const shown = nodes.slice(0, 2);
-  const more = nodes.slice(2);
-  return (
-    <div className="ship-actions">
-      {shown}
-      {more.length > 0 ? (
-        <details className="ship-more">
-          <summary>More</summary>
-          <div className="ship-more-list">{more}</div>
-        </details>
-      ) : null}
-    </div>
-  );
+  return <div className="ship-actions">{nodes}</div>;
 }
 
 /**

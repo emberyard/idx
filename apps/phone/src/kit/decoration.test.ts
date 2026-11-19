@@ -36,6 +36,15 @@ describe('phone decoration guard', () => {
     expect(css).not.toMatch(/\.dot-needs \{[^}]*box-shadow/);
     expect(css).not.toMatch(/\.dot-danger \{[^}]*box-shadow/);
   });
+  it('fades a scrolling list with a mask, and paints old line numbers in well ink unless the line was removed', () => {
+    expect(css).not.toMatch(/linear-gradient\(to bottom, var\(--idx-background\)/);
+    expect(css).toMatch(/mask-image: linear-gradient\(to bottom, transparent, var\(--idx-foreground\)/);
+    expect(css).toMatch(/\.diff \.ln-old \{ color: var\(--idx-well-muted\); \}/);
+    expect(css).toMatch(/\.diff \.diff-del \.ln-old \{ color: var\(--idx-danger-text\); \}/);
+    expect(css).toMatch(/\.bar-title \.pr-chip \{[^}]*min-height: var\(--touch\)/);
+    expect(css).toMatch(/\.bar-title \.pr-chip \{[^}]*font-size: var\(--idx-ios-footnote\)/);
+    expect(css).not.toMatch(/font-size:\s*inherit/);
+  });
   it('holds with an ink button, not a red one', () => {
     expect(css).toMatch(/\.btn-hold \{[^}]*background: var\(--idx-primary\)/);
     expect(css).not.toMatch(/\.btn-hold \{[^}]*idx-danger/);

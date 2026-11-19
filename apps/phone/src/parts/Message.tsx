@@ -5,7 +5,7 @@ import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { Message as Msg, Part } from '@idx/protocol/schemas';
 import { stepTitle } from '../steps';
 import { RichText } from './rich';
-import { Button, IconButton, Notice } from '../kit';
+import { Button, Disclosure, IconButton, Notice } from '../kit';
 import { Icon } from './icons';
 
 const A = PHONE_REMOTE.app;
@@ -120,10 +120,9 @@ export const MessageView = memo(function MessageView({ m, results }: { m: Msg; r
     return (
       <>
         {note ? (
-          <p className="system-event" data-testid="agent-note" role="status" title={note.note}>
-            <Icon name="retry" />
-            <span>{note.label}</span>
-          </p>
+          <Disclosure className="system-event" testId="agent-note" label={<><Icon name="retry" /><span>{note.label}</span></>}>
+            <span data-testid="agent-note-detail">{note.note}</span>
+          </Disclosure>
         ) : null}
         {text ? (
           <div className="msg msg-user" data-testid="msg-user">

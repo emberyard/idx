@@ -46,7 +46,9 @@ describe('the turn-end card on the phone', () => {
     expect(within(card).getByTestId('see-changes').getAttribute('href')).toContain('changes');
     const buttons = [...card.querySelectorAll('button, a.btn')].map((b) => b.textContent ?? '');
     for (const word of ['Commit', 'Undo', 'Revert', 'Push', 'Accept', 'Open pull request']) expect(buttons.join('|')).not.toContain(word);
-    expect(within(card).getByTestId('from-the-mac')).toHaveTextContent('Commit and push from the Mac');
+    const mac = within(card).getByTestId('from-the-mac');
+    expect(mac).toHaveTextContent('Commit and push from the Mac');
+    expect(mac.querySelector('[data-icon]')?.getAttribute('data-icon')).toBe('info');
   });
   it('a turn that changed nothing has no card; a merged PR drops the "from the Mac" line', () => {
     usePhone.setState({ conn: 'online' });
@@ -56,7 +58,7 @@ describe('the turn-end card on the phone', () => {
     putPr('s1', { pr: pr({ state: 'MERGED' }), checks: [], loaded: true });
     rerender(<ConnContext.Provider value={conn}><TurnEndCard result={result()} sessionId="s1" working={false} /></ConnContext.Provider>);
     expect(screen.getByTestId('ship-row')).toHaveTextContent('PR #894 merged');
-    expect(screen.getByTestId('ship-row').querySelector('[data-glyph="merged"]')).toBeTruthy();
+    expect(screen.getByTestId('ship-row').querySelector('[data-glyph="merged"] circle')).toBeTruthy();
     expect(screen.getByTestId('open-pr')).toHaveTextContent('Open PR');
     expect(screen.queryByTestId('from-the-mac')).toBeNull();
   });
@@ -77,6 +79,18 @@ describe('the turn-end card on the phone', () => {
     withConn(<TurnEndCard result={result()} sessionId="s1" working={false} />);
     expect(screen.queryByTestId('send-failure')).toBeNull();
     expect(screen.getByTestId('open-pr')).toHaveTextContent('Open PR');
+  });
+  it('a failing card shows send and re-run, and See changes as a link', () => {
+    usePhone.setState({ conn: 'online' });
+    putPr('s1', { pr: pr(), checks: [chk('build', 'fail')], loaded: true });
+    withConn(<TurnEndCard result={result()} sessionId="s1" working={false} />);
+    const card = screen.getByTestId('turn-end-card');
+    expect(within(card).getByTestId('send-failure')).toHaveTextContent('Send failure to agent');
+    expect(within(card).getByTestId('rerun-checks')).toHaveTextContent('Re-run failed checks');
+    const see = within(card).getByTestId('see-changes');
+    expect(see.tagName).toBe('A');
+    expect(see.className).not.toContain('btn');
+    expect(card.querySelector('details')).toBeNull();
   });
 });
 
@@ -171,7 +185,11 @@ describe('review comments and notes in the transcript', () => {
   });
   it('a note after a revert is the muted "Told the agent" line above the message', () => {
     render(<MessageView results={new Map()} m={user([{ type: 'agent_note', text: 'Note from IDX: src/a.ts: whole file put back to before turn 2. Re-read.' }, { type: 'text', text: 'Carry on' }])} />);
-    expect(screen.getByTestId('agent-note')).toHaveTextContent('Told the agent: 1 file reverted');
+    const note = screen.getByTestId('agent-note');
+    expect(note).toHaveTextContent('Told the agent: 1 file reverted');
+    expect(screen.getByTestId('agent-note-detail')).not.toBeVisible();
+    fireEvent.click(note);
+    expect(screen.getByTestId('agent-note-detail')).toHaveTextContent('whole file put back');
     expect(screen.getByTestId('msg-user')).toHaveTextContent('Carry on');
   });
 });

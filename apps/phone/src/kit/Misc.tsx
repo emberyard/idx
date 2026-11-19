@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type HTMLAttributes, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
 import { cx } from './cx';
 import { Button } from './Button';
 
@@ -32,6 +32,18 @@ export function Sheet({ variant = 'confirm', onClose, asks = true, serious, edge
   );
 }
 export function SheetSub({ className, ...rest }: HTMLAttributes<HTMLParagraphElement>) { return <p {...rest} className={cx('sheet-sub', className)} />; }
+
+/** A labelled panel that opens on tap. The panel stays in the page so a reader can reach it without a pointer hover. */
+export function Disclosure({ label, children, className, testId }: { label: ReactNode; children: ReactNode; className?: string; testId?: string }) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  return (
+    <div className={cx('disclosure', className)} data-open={open || undefined}>
+      <button type="button" aria-expanded={open} aria-controls={id} data-testid={testId} onClick={() => setOpen((v) => !v)}>{label}</button>
+      <div id={id} className="disclosure-panel" hidden={!open}>{children}</div>
+    </div>
+  );
+}
 /** The buttons at the foot of a sheet: side by side, stacked (full width), or the ship sheet's pair. */
 export function SheetActions({ layout = 'row', className, ...rest }: { layout?: 'row' | 'stack' | 'ship' } & HTMLAttributes<HTMLDivElement>) {
   return <div {...rest} className={cx('sheet-actions', layout === 'stack' && 'sheet-actions-stack', layout === 'ship' && 'sheet-actions-ship', className)} />;

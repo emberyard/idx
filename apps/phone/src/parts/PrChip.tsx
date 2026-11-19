@@ -4,7 +4,7 @@ import type { PhoneShip, PrGlyph } from '@idx/phone-core';
 export function CheckGlyph({ kind }: { kind: PrGlyph }) {
   return (
     <svg className="check-glyph" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden data-testid="check-glyph" data-glyph={kind}>
-      {kind === 'pending' ? <circle cx="8" cy="8" r="5.25" /> : kind === 'fail' ? <path d="M4 4l8 8M12 4l-8 8" /> : <path d="M3.5 8.5l3 3 6-6.5" />}
+      {kind === 'pending' ? <circle cx="8" cy="8" r="5.25" /> : kind === 'fail' ? <path d="M4 4l8 8M12 4l-8 8" /> : kind === 'merged' ? <><circle cx="12" cy="12" r="2" /><circle cx="4.5" cy="4.5" r="2" /><path d="M4.5 14.5V6.5a5 5 0 0 0 5 5" /></> : <path d="M3.5 8.5l3 3 6-6.5" />}
     </svg>
   );
 }

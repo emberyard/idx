@@ -6,8 +6,10 @@ describe('mono stack', () => {
   it('names real mono faces and does not end on the Courier generic', () => {
     expect(font.mono).toContain('Menlo');
     expect(font.mono).toContain('"JetBrains Mono"');
+    expect(font.mono).toContain('"Roboto Mono"');
+    expect(font.mono).toContain('"Droid Sans Mono"');
     expect(font.mono).not.toContain('Courier');
-    expect(font.mono.endsWith('monospace')).toBe(false);
+    expect(font.mono.endsWith('monospace')).toBe(true);
   });
 });
 
