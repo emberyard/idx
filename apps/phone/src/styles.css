@@ -205,10 +205,14 @@ a { color: inherit; text-decoration: none; }
 .pill-high { background: var(--idx-danger-surface); color: var(--idx-danger-text); }
 
 /* Buttons: ink is the main action, grey the second, plain text the third. All at least 44 px. */
+/* IDX-1211: a button is a flex item that must shrink. WebKit keeps button text on one line, so a label
+   ("Send failure to agent") painted outside the pill at 320 px. Wrap inside the pill, at every width. */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: calc(var(--s) * 1.5);
-  min-height: var(--touch); padding: 0 calc(var(--s) * 4.5); border-radius: var(--idx-radius-xl);
+  box-sizing: border-box; max-width: 100%; min-width: 0; height: auto;
+  min-height: var(--touch); padding: calc(var(--s) * 2) calc(var(--s) * 3); border-radius: var(--idx-radius-xl);
   border: 0; background: var(--idx-secondary); color: var(--idx-foreground); font-weight: 600; font-size: var(--idx-ios-body);
+  white-space: normal; overflow-wrap: anywhere; text-align: center; line-height: 1.25;
 }
 .btn, .icon-btn, .round-btn, .chip-btn, .bar-back, .choice, .chip { transition: transform var(--idx-motion-fast) ease-out, background-color var(--idx-motion-fast) ease-out; }
 /* IDX-1180: pressed is physical: a fill step and a small push in, 120 ms; never an opacity or brightness change. */
@@ -392,19 +396,18 @@ a { color: inherit; text-decoration: none; }
 /* IDX-679: mode badge, mode picker and the Bypass confirmation sheet. A dangerous mode is told in words and with a "!" mark, never by colour alone. */
 .tag-mode { margin-right: calc(var(--s) * 1.5); }
 .tag-danger { background: var(--idx-danger-surface); color: var(--idx-danger-text); }
-/* IDX-1171: one mode scale on the phone web app: icon, word and 4 bars; Bypass (.mode-danger) is red, every other mode is ink; amber is never a mode. */
+/* IDX-1211: every mode, including Bypass, is ink on the phone. The desktop keeps the red Bypass chip. Amber is never a mode. */
 .mode-mark { display: inline-flex; align-items: center; gap: calc(var(--s) * 1.25); }
 .mode-mark .icon { width: calc(var(--s) * 4); height: calc(var(--s) * 4); }
 .mode-bars { display: inline-flex; align-items: flex-end; gap: calc(var(--s) * 0.5); height: calc(var(--s) * 3); }
 .mode-bars i { display: block; width: calc(var(--s) * 0.75); border-radius: calc(var(--s) * 0.5); background: currentColor; opacity: 0.3; }
 .mode-bars i[data-on] { opacity: 1; }
 .mode-bars i:nth-child(1) { height: 25%; } .mode-bars i:nth-child(2) { height: 50%; } .mode-bars i:nth-child(3) { height: 75%; } .mode-bars i:nth-child(4) { height: 100%; }
-.mode-danger, .mode-danger .mode-mark { color: var(--idx-danger-text); }
-.mode-inline.mode-danger { background: var(--idx-danger-surface); color: var(--idx-danger-text); border-color: transparent; border-radius: var(--idx-size-phone-pill); }
-.choice.mode-danger { color: var(--idx-danger-text); }
+.mode-danger, .mode-danger .mode-mark { color: var(--idx-foreground); }
+.mode-inline.mode-danger { background: transparent; color: var(--idx-foreground); border-color: transparent; border-radius: var(--idx-size-phone-pill); }
+.choice.mode-danger { color: var(--idx-foreground); }
 .choice.mode-danger small { color: var(--idx-muted-foreground); }
-/* Bypass stays the same card as the other rows. Only the word is danger text, never a light fill. */
-.choice.mode-danger[aria-pressed='true'] .word-danger { color: var(--idx-danger-text); }
+.choice.mode-danger[aria-pressed='true'] .word-danger { color: var(--idx-foreground); }
 .bypass-once { display: flex; align-items: flex-start; gap: calc(var(--s) * 2); padding: calc(var(--s) * 2) calc(var(--s) * 3); border-radius: var(--idx-radius-lg); background: var(--idx-card); }
 .bypass-once .notice { flex: 1; margin: 0; }
 .mode-btn { gap: calc(var(--s) * 1.5); }
@@ -644,13 +647,16 @@ b, strong, .rich strong { font-weight: 600; }
 /* IDX-922: one composer bar: the box grows to five lines then scrolls inside; Stop and Send sit inside it (Send is ink only with text). */
 .composer-row { align-items: flex-end; gap: calc(var(--s) * 1); padding: calc(var(--s) * 1) calc(var(--s) * 1) calc(var(--s) * 1) 0; border-radius: var(--idx-radius-xl); border: var(--idx-size-phone-hairline) solid var(--idx-field-border); background: var(--idx-card); }
 .composer-row:has(.composer-tools) { flex-direction: column; align-items: stretch; gap: 0; padding: calc(var(--s) * 1); }
-.composer-tools { display: flex; align-items: center; min-height: var(--touch); gap: calc(var(--s) * 1); }
+.composer-tools { display: flex; align-items: center; min-width: 0; min-height: var(--touch); gap: calc(var(--s) * 1); flex-wrap: wrap; }
 .composer-actions { margin-left: auto; display: flex; align-items: center; flex: none; }
+.composer-stop { flex: none; border-radius: var(--idx-size-phone-pill); padding-inline: calc(var(--s) * 3); }
+.stop-glyph { width: calc(var(--s) * 4); height: calc(var(--s) * 4); border-radius: calc(var(--s) * 0.5); background: currentColor; flex: none; }
 .composer-row:has(:focus-visible) { border-color: var(--idx-ring); }
-.mode-inline { flex: none; align-self: center; display: inline-flex; align-items: center; gap: calc(var(--s) * 1); border: 0; background: transparent; color: var(--idx-muted-foreground); font-size: var(--idx-ios-footnote); font-weight: 400; min-height: var(--touch); padding: 0 calc(var(--s) * 2); white-space: nowrap; }
+.mode-inline { flex: 0 1 auto; min-width: 0; max-width: 100%; align-self: center; display: inline-flex; align-items: center; gap: calc(var(--s) * 1); border: 0; background: transparent; color: var(--idx-muted-foreground); font-size: var(--idx-ios-footnote); font-weight: 400; min-height: var(--touch); padding: 0 calc(var(--s) * 2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dictate-btn { width: 0; min-width: 0; padding: 0; opacity: 0; overflow: hidden; border: 0; }
 .composer-row:has(:focus-visible) .dictate-btn, .dictate-btn.is-hot { width: var(--touch); min-width: var(--touch); opacity: 1; }
-.composer .composer-row textarea { border: 0; background: none; border-radius: 0; outline: none; min-height: var(--touch); max-height: calc(var(--idx-ios-leading-body) * 5 + var(--s) * 5); overflow-y: auto; padding: calc(var(--s) * 2.5) calc(var(--s) * 2) calc(var(--s) * 2.5) calc(var(--s) * 4); }
+/* IDX-1211: the message field stays at least 160 px and on its own row, so "Message" does not wrap at 320. field-sizing:content would shrink it to the placeholder. */
+.composer .composer-row textarea { width: 100%; min-width: min(100%, 160px); field-sizing: fixed; border: 0; background: none; border-radius: 0; outline: none; min-height: var(--touch); max-height: calc(var(--idx-ios-leading-body) * 5 + var(--s) * 5); overflow-y: auto; padding: calc(var(--s) * 2.5) calc(var(--s) * 2) calc(var(--s) * 2.5) calc(var(--s) * 4); }
 .search { position: relative; padding: calc(var(--s) * 2) var(--pad-x-right) 0 var(--pad-x-left); }
 .search .icon { position: absolute; left: calc(var(--pad-x-left) + var(--s) * 3.5); top: calc(var(--s) * 2 + (var(--touch) - var(--s) * 5) / 2); width: calc(var(--s) * 5); height: calc(var(--s) * 5); color: var(--idx-subtle-foreground); pointer-events: none; }
 .search input { -webkit-appearance: none; appearance: none; width: var(--full); min-height: var(--touch); padding: 0 calc(var(--s) * 4) 0 calc(var(--s) * 10); border-radius: var(--idx-radius-xl); border: 0; background: var(--idx-muted); font-size: var(--idx-ios-body); color: var(--idx-foreground); }
@@ -692,11 +698,11 @@ b, strong, .rich strong { font-weight: 600; }
 .ship-fix, .ship-mac { margin: 0; }
 .ship-fix { font-size: var(--idx-ios-footnote); color: var(--idx-muted-foreground); }
 /* Review on the left, the primary action on the right and last, both full size, at the bottom of the card where a thumb rests. */
-.ship-actions { display: flex; gap: calc(var(--s) * 3); }
+.ship-actions { display: flex; flex-wrap: wrap; gap: calc(var(--s) * 3); }
 .ship-actions:empty { display: none; }
-.ship-actions .btn { flex: 1; min-height: var(--idx-ios-button); text-align: center; }
-.ship-actions .btn-secondary { flex: 0 0 auto; padding: 0 calc(var(--s) * 5); }
-.ship-actions .btn-primary { flex: 1 1 0; min-width: 0; }
+.ship-actions .btn { flex: 1 1 calc(var(--s) * 36); min-width: 0; max-width: 100%; min-height: var(--idx-ios-button); text-align: center; }
+.ship-actions .btn-secondary { flex: 1 1 calc(var(--s) * 36); min-width: 0; }
+.ship-actions .btn-primary { flex: 1 1 calc(var(--s) * 36); min-width: 0; }
 .ship-actions .btn-secondary:only-child { flex: 1 1 auto; }
 .check-glyph { flex: none; width: calc(var(--s) * 4); height: calc(var(--s) * 4); }
 [data-glyph='pass'] > .check-glyph, .check-glyph[data-glyph='pass'] { color: var(--idx-ok-text); }

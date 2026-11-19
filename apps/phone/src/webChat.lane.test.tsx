@@ -34,7 +34,10 @@ describe('IDX-1185 web chat lane', () => {
     expect(screen.queryByTestId('stop')).toBeNull();
     usePhone.setState({ sessions: { s1: session({ status: 'working' }) } });
     rerender(<ConnContext.Provider value={connOf(call)}><ChatScreen id="s1" /></ConnContext.Provider>);
-    expect(screen.getByTestId('stop')).toBeInTheDocument();
+    const stop = screen.getByTestId('stop');
+    expect(stop).toHaveTextContent('Stop');
+    expect(stop.querySelector('.stop-glyph')).not.toBeNull();
+    expect(stop).toHaveAccessibleName('Stop');
     expect(screen.queryByTestId('send')).toBeNull();
     expect(screen.getByRole('banner').textContent).not.toMatch(/Working/);
     expect(workingLine([], Date.now(), Date.now() - 40_000)).not.toContain('quiet');

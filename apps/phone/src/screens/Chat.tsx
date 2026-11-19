@@ -323,9 +323,9 @@ export function ChatScreen({ id }: { id: string }) {
             const info = permissionModeInfo(m);
             const on = session?.permissionMode === m;
             return (
-              <RowButton key={m} variant="selectable" className={`choice-mode${info.dangerous ? ' mode-danger' : ''}`} data-testid={`mode-${m}`} aria-pressed={on} onClick={() => chooseMode(m)}>
+              <RowButton key={m} variant="selectable" className="choice-mode" data-testid={`mode-${m}`} aria-pressed={on} onClick={() => chooseMode(m)}>
                 <span className="choice-copy">
-                  <span className={info.dangerous ? 'word-danger' : undefined}>{info.label}</span>
+                  <span>{info.label}</span>
                   <small>{permissionModeDescription(m, 'claude', safety.bypassHeld)}</small>
                 </span>
                 {on ? <Icon name="check" className="choice-tick" /> : null}
@@ -381,14 +381,14 @@ export function ChatScreen({ id }: { id: string }) {
                   {shortModel(session.model) ?? PHONE_NATIVE.chat.modelFallback}
                 </Chip>
                 <Chip inline variant="value" data-testid="mode-button" aria-expanded={picking} aria-label={`${A.changeMode}: ${permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}`} onClick={() => setPicking((v) => !v)}>
-                  <span className={permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).dangerous ? 'word-danger' : undefined}>{permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}</span>
+                  <span>{permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}</span>
                 </Chip>
               </>
             ) : null}
             <span className="composer-actions">
               {canDictate ? <IconButton round="quiet" className={`dictate-btn${hearing ? ' is-hot' : ''}`} data-testid="dictate" aria-pressed={hearing} aria-label={hearing ? W.composer.dictateStop : W.composer.dictate} onClick={dictate}><Icon name="mic" /></IconButton> : null}
               {working
-                ? <IconButton round="primary" data-testid="stop" aria-label={PHONE_WORDS.buttons.stop} onClick={stop}><Icon name="stop" /></IconButton>
+                ? <Button type="button" variant="primary" className="composer-stop" data-testid="stop" aria-label={PHONE_WORDS.buttons.stop} onClick={stop}><span className="stop-glyph" aria-hidden />{PHONE_WORDS.buttons.stop}</Button>
                 : <IconButton type="submit" round="primary" data-testid="send" aria-label={PHONE_WORDS.buttons.send} disabled={sending || !text.trim()}><Icon name="up" /></IconButton>}
             </span>
           </div>

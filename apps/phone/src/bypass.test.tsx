@@ -92,7 +92,7 @@ describe('Bypass on the phone screens', () => {
     await waitFor(() => expect(screen.getByTestId('mode-bypass')).toHaveAttribute('aria-pressed', 'true'));
   });
 
-  it('Chat: switching to Bypass asks, then calls session.setMode with the confirmation and the mode control turns red (ticket 1171)', async () => {
+  it('Chat: switching to Bypass asks, then calls session.setMode with the confirmation, and the mode control stays ink (IDX-1211)', async () => {
     reset();
     const { call, conn } = host();
     render(<ConnContext.Provider value={conn}><ChatScreen id="s1" /></ConnContext.Provider>);
@@ -105,7 +105,8 @@ describe('Bypass on the phone screens', () => {
     await waitFor(() => expect(usePhone.getState().sessions.s1?.permissionMode).toBe('bypass'));
     const button = await screen.findByTestId('mode-button');
     expect(button).toHaveTextContent('Bypass');
-    expect(button.querySelector('.word-danger')).not.toBeNull();
+    expect(button.querySelector('.word-danger')).toBeNull();
+    expect(button.className).not.toMatch(/mode-danger|danger/);
   });
 
   it('Chat: an already-confirmed project switches without asking', async () => {
@@ -120,15 +121,15 @@ describe('Bypass on the phone screens', () => {
 });
 
 describe('mode badge', () => {
-  it('shows only when the chat differs from its project default, except Bypass which is always there, red with its icon, bars and word (ticket 1171)', () => {
+  it('shows only when the chat differs from its project default, except Bypass which is always there, in ink (IDX-1211)', () => {
     reset();
     const { rerender } = render(<ModeBadge mode="ask" projectId="p1" />);
     expect(screen.queryByTestId('mode-badge')).toBeNull();
     rerender(<ModeBadge mode="bypass" projectId="p1" />);
     expect(screen.getByTestId('mode-badge')).toHaveTextContent('Bypass');
-    expect(screen.getByTestId('mode-badge')).toHaveClass('tag-danger');
+    expect(screen.getByTestId('mode-badge')).not.toHaveClass('tag-danger');
     usePhone.setState({ safety: { ...NO_SAFETY, alwaysBypass: true } });
     rerender(<ModeBadge mode="bypass" projectId="p1" />);
-    expect(screen.getByTestId('mode-badge')).toHaveClass('tag-danger');
+    expect(screen.getByTestId('mode-badge')).not.toHaveClass('tag-danger');
   });
 });
