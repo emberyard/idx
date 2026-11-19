@@ -17,6 +17,21 @@ import { StopChatDialogs } from '../chat/stopChat';
 import { SnoozePicker } from '../chat/SnoozePicker';
 import { ForkToCli } from '../chat/ForkToCli';
 import { CloseProjectDialog } from '../shell/closeProjectConfirm';
+/** The window keeps its drag strip and traffic-light inset. The service failure fills the rest, with one next step. */
+function HostDown({ detail, onRetry }: { detail: string; onRetry: () => void }) {
+  return (
+    <div data-testid="host-down" className="flex h-full min-h-0 flex-col bg-background">
+      <div className="app-drag flex h-topbar shrink-0 items-center border-b border-border">
+        <div aria-hidden className="w-traffic-inset shrink-0" />
+      </div>
+      <div className="flex min-h-0 flex-1 items-center justify-center px-6">
+        <EmptyState icon={PlugZap} title={HOST_WINDOW.title} description={`${HOST_WINDOW.what} ${detail}`}
+          action={<Button onClick={onRetry}>{HOST_WINDOW.retry}</Button>} />
+      </div>
+    </div>
+  );
+}
+
 function RouteFallback() {
   return <div role="status" aria-label="Loading" className="h-full bg-background" />;
 }
@@ -76,6 +91,7 @@ import { useTruncationTitles } from '../lib/useTruncationTitles';
 import { useGlobalShortcuts } from './useGlobalShortcuts';
 import { useReconnectNotice } from './useReconnectNotice';
 import { productName } from '../lib/productName';
+import { HOST_WINDOW } from '#config';
 import { LinkBridge, LinkChooser } from '../links/LinkChooser';
 import { setHoveredTerminalLink, openTerminalLink, TerminalLinkMenu, TerminalFileLinkHost, terminalFileLinks } from '../links/TerminalLinks';
 import { DevTestHook } from './DevTestHook';
@@ -141,14 +157,7 @@ function useDesktopSignals() {
 function ViewRoot() {
   const retry = useHydration();
   const boot = useIdx((s) => s.boot);
-  if (boot.status === 'error') {
-    return (
-      <div className="flex h-full items-center justify-center">
-        <EmptyState tone="error" icon={PlugZap} title={`Can't reach the ${productName()} host`} description={boot.error}
-          action={<Button onClick={retry}>Try again</Button>} />
-      </div>
-    );
-  }
+  if (boot.status === 'error') return <HostDown detail={boot.error} onRetry={retry} />;
   if (boot.status !== 'ready') return <div role="status" aria-label={`Starting ${productName()}`} className="app-drag h-full bg-background" />;
   return <ViewWindow />;
 }
@@ -204,14 +213,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <BootSkeleton label={`Starting ${productName()}`} />
     );
   }
-  if (boot.status === 'error') {
-    return (
-      <div className="flex h-full items-center justify-center">
-        <EmptyState tone="error" icon={PlugZap} title={`Can't reach the ${productName()} host`} description={boot.error}
-          action={<Button onClick={retry}>Try again</Button>} />
-      </div>
-    );
-  }
+  if (boot.status === 'error') return <HostDown detail={boot.error} onRetry={retry} />;
   return (
     <>
       <BootVeil />

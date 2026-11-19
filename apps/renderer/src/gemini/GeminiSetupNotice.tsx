@@ -67,7 +67,7 @@ export function GeminiSetupNotice({ kind, check, onRetry, retryLabel = 'Try agai
             {check?.path ? <Button size="sm" variant="secondary" onClick={() => void actions.signInToGemini(check.path!)}>Sign in with Google (work or school)</Button> : null}
           </>
         )}
-        {onRetry ? <Button size="sm" variant="ghost" onClick={onRetry}>{retryLabel}</Button> : null}
+        {onRetry ? <Button size="sm" variant="secondary" onClick={onRetry}>{retryLabel}</Button> : null}
         {kind === 'signed-out' ? (
           <TextLink
             onClick={() => void preload().openExternal(GEMINI_CLI.apiKeyUrl)}>Get a free key</TextLink>

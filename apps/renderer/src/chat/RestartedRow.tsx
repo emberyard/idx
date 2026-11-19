@@ -37,13 +37,12 @@ export function RestartedRow({ sessionId, messageId, detail }: { sessionId: stri
   // While the request is on the card under this row, the long sentence only repeats the card.
   const rest = (detail ?? RESTART_RESUME.copy.rowDetail).replace(new RegExp(`^${RESTART_RESUME.copy.row}\\s*·\\s*`), '');
   return (
-    <div data-notice="restarted" className="flex min-h-control-xs flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-      {/* ticket 926: Continue is a real button (it read as a faint link next to Dismiss). Title and detail are one run of text, so a wrap never starts a line with the "·". */}
-      <span className="min-w-0 flex-1">{RESTART_RESUME.copy.row}{rest ? <span className="hidden sm:inline"> · {rest}</span> : null}</span>
+    <div data-notice="restarted" className="flex flex-col items-start gap-2 text-sm text-muted-foreground">
+      <p className="min-w-0">{RESTART_RESUME.copy.row}{rest ? ` ${rest}` : ''}</p>
       {latest && mark && canContinue ? (
-        <span className="flex items-center gap-1">
-          {canContinue ? <Button size="sm" variant="secondary" disabled={busy} data-action="continue-restart" onClick={() => run(() => sa.continueAfterRestart(sessionId))}>{RESTART_RESUME.copy.continue}</Button> : null}
-          <Button size="sm" variant="quiet" disabled={busy} data-action="dismiss-restart" onClick={() => run(() => sa.dismissRestart(sessionId))}>{RESTART_RESUME.copy.dismiss}</Button>
+        <span className="flex items-center gap-2">
+          <Button size="sm" variant="secondary" disabled={busy} data-action="continue-restart" onClick={() => run(() => sa.continueAfterRestart(sessionId))}>{RESTART_RESUME.copy.continue}</Button>
+          <Button size="sm" variant="secondary" disabled={busy} data-action="dismiss-restart" onClick={() => run(() => sa.dismissRestart(sessionId))}>{RESTART_RESUME.copy.dismiss}</Button>
         </span>
       ) : null}
     </div>

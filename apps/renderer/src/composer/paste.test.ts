@@ -73,6 +73,8 @@ describe('IDX-346 foldedLongText', () => {
     const f = foldedLongText(long);
     expect(f?.lines).toBe(40);
     expect(f?.shown.split('\n')).toHaveLength(PASTE_CHIP.fold.previewLines);
+    expect(foldedLongText(Array.from({ length: COMPOSER.userFoldLines }, (_, i) => `row ${i}`).join('\n'))).toBeNull();
+    expect(foldedLongText(Array.from({ length: COMPOSER.userFoldLines + 1 }, (_, i) => `row ${i}`).join('\n'))?.lines).toBe(COMPOSER.userFoldLines + 1);
     expect(foldedLongText('x'.repeat(COMPOSER.pasteInlineMaxChars + 1))?.shown.length).toBeLessThanOrEqual(PASTE_CHIP.fold.previewChars + 1);
   });
 });

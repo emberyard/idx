@@ -5,6 +5,7 @@ import { preload, type DevServer } from '../host/preload';
 import { useState } from 'react';
 import { StopConfirm, useStopConfirm } from '../ui/StopConfirm';
 import { Button } from '../ui/Button';
+import { EmptyState } from '../ui/EmptyState';
 import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
 import { pathOfFileUrl } from './addressInfo';
@@ -92,12 +93,11 @@ export function BrowserStartPage({ projectId, servers, recent, onOpen, onClearRe
           </section>
         ) : null}
         <section aria-label="Dev servers" className="flex flex-col gap-1">
-          <h2 className="px-2 group-label text-muted-foreground">{copy.running}</h2>
           {servers.length === 0 ? (
-            <p className="px-2 text-sm text-muted-foreground">{copy.noServer}</p>
-          ) : servers.map((s) => (
+            <EmptyState compact centered icon={Globe} title={copy.noServer} />
+          ) : <><h2 className="px-2 group-label text-muted-foreground">{copy.running}</h2>{servers.map((s) => (
             <DevServerRow key={s.port} projectId={projectId} server={s} rowCls={rowCls} onOpen={onOpen} />
-          ))}
+          ))}</>}
         </section>
         {web.length > 0 ? (
           <section aria-label="Recent" className="flex flex-col gap-1">

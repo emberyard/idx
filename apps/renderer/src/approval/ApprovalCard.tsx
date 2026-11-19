@@ -164,12 +164,11 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
   const riskChipHint = tier === 'high' ? `${riskHint(permission)}. ${APPROVAL_FLOW.copy.highNote}` : riskHint(permission);
   const canAnswer = (state === 'idle' || state === 'failed') && !resuming;
 
+  const plainAsk = steps ? commandHeadline(steps, agent, heldSteps.map((h) => h.text)) : title;
   const rowLine = variant === 'row' ? <RowHead permission={permission} now={age} showProject={showProject} showChip={!compact} /> : null;
   const reasonLine = permission.held
     ? <HeldLine held={permission.held} {...(variant === 'row' ? { className: 'mt-1' } : {})} />
     : reasonText ? <p data-risk-reason={permission.risk?.level} title={riskHint(permission)} className="mt-1 text-sm text-muted-foreground">{reasonText}</p> : null;
-  const askLine = <RowCommand permission={permission} command={command} showAll={showAll} onShowAll={() => setShowAll((v) => !v)} className="mt-0 min-w-0 w-full" expandable={!!reasonText || !!permission.held} />;
-
   const answerRow = state === 'undo' ? (
         <div data-testid="approval-undo-line" role="status" className={cn('flex min-w-0 items-center justify-end gap-2', compact ? 'shrink-0' : 'mt-3 w-full')}>
           <span className="min-w-0 flex-1 text-sm text-muted-foreground">{APPROVAL_FLOW.copy.allowing(flow.secondsLeft(Date.now()))}</span>
@@ -181,7 +180,7 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
         <p data-testid="approval-sent" role="status" className="mt-3 text-right text-sm text-muted-foreground">{sentWord(flow.decision, resuming)}</p>
       ) : reason ? null : (
         // While the note box is open it carries the one Deny (Enter) and Close (Esc): a second Deny above it would send without the note.
-        <div data-answer-row className={cn('flex min-w-0 items-center gap-2', compact ? 'shrink-0' : 'mt-3 w-full')}>
+        <div data-answer-row className={cn('flex min-w-0 items-center gap-2', compact ? 'w-auto shrink-0' : 'mt-3 w-full')}>
         <div data-permission-actions data-testid="approval-actions" className="flex min-w-0 shrink-0 items-center justify-end gap-2">
           {state === 'confirm' ? (
             <>
@@ -224,15 +223,14 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
       {compact ? (
         <div data-testid="inbox-two-line" className="flex flex-col gap-1">
           {rowLine}
-          {/* Command (and Show all) on its own line. The chip and answer buttons sit under it so a long command cannot paint over the risk. */}
-          <div className="flex min-w-0 flex-col gap-1">
-            {askLine}
-            <div className="flex min-w-0 items-center gap-2">
-              <RiskChip permission={permission} />
-              {answerRow}
-            </div>
-          </div>
+          <p data-plain-ask className="min-w-0 text-sm text-foreground">{plainAsk}</p>
+          <RowCommand permission={permission} command={command} showAll={showAll} onShowAll={() => setShowAll((v) => !v)} className="mt-0 min-w-0 w-full text-muted-foreground" expandable={Boolean(reasonLine)} />
           {showAll ? reasonLine : null}
+          {/* Chip on the left, Deny and Allow pinned to one right column no matter how wide the chip is. */}
+          <div data-inbox-action-line className="grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-2">
+            <RiskChip permission={permission} />
+            <div className="min-w-0 justify-self-end">{answerRow}</div>
+          </div>
           {reason ? (
             <ReasonBox label={`Tell ${agent} why, or what to do instead`} placeholder="e.g. Don't delete it, archive it instead" submitLabel={stopped ? STOPPED_ASK.copy.denyWhy : APPROVAL_FLOW.copy.deny}
               onSubmit={(t) => flow.press('deny', { message: denyMessage(t) })} onClose={() => { setReason(false); refocusCard(sectionRef.current); }} />
@@ -285,7 +283,7 @@ function RowHead({ permission, now, showProject, showChip = true }: { permission
  * Row form, line 3: what it asks. One mono line that gives up its MIDDLE when it does not fit ("pnpm --filter web test … --reporter=verbose":
  * the start says what it is, the end says how it ends), the whole text on hover (title) and, wrapped, in the expanded state (Show all).
  */
-function RowCommand({ permission, command, showAll, onShowAll, className, expandable }: { permission: Permission; command: string | null; showAll: boolean; onShowAll: () => void; className?: string; /** A reason or other detail is waiting behind Show all. */ expandable?: boolean }) {
+function RowCommand({ permission, command, showAll, onShowAll, className, expandable, hideToggle = false }: { permission: Permission; command: string | null; showAll: boolean; onShowAll: () => void; className?: string; /** A reason or other detail is waiting behind Show all. */ expandable?: boolean; hideToggle?: boolean }) {
   const text = command ?? toolSummary(permission.tool, permission.input);
   const flat = text.replace(/\s+/g, ' ').trim();
   const head = useRef<HTMLSpanElement>(null);
@@ -301,7 +299,7 @@ function RowCommand({ permission, command, showAll, onShowAll, className, expand
           <span ref={head} className="min-w-0 overflow-hidden text-ellipsis whitespace-pre">{start}</span>{end ? <span className="shrink-0 whitespace-pre">{end}</span> : null}
         </code>
       )}
-      {long ? <Button size="xs" variant="quiet" data-testid="approval-show-all" aria-expanded={showAll} onClick={onShowAll}>{showAll ? APPROVAL_CARD.copy.showLess : APPROVAL_CARD.copy.showAllLines}</Button> : null}
+      {!hideToggle && long ? <Button size="xs" variant="quiet" data-testid="approval-show-all" aria-expanded={showAll} onClick={onShowAll}>{showAll ? APPROVAL_CARD.copy.showLess : APPROVAL_CARD.copy.showAllLines}</Button> : null}
     </div>
   );
 }

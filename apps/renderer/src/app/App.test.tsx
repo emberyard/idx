@@ -37,7 +37,11 @@ describe('App', () => {
     let fail = true;
     const client = createFakeHost({ 'project.list': () => (fail ? Promise.reject(new Error('ECONNREFUSED')) : []) });
     render(<App client={client} store={createIdxStore('w1')} />);
-    expect(await screen.findByRole('alert')).toHaveTextContent(`Can't reach the ${PRODUCT_NAME} host`);
+    const down = await screen.findByTestId('host-down');
+    expect(down.querySelector('.app-drag')).not.toBeNull();
+    expect(down.querySelector('.w-traffic-inset')).not.toBeNull();
+    expect(down).toHaveTextContent('The background service stopped');
+    expect(down).toHaveTextContent('Retry to connect again');
     fail = false;
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     // No projects: the window launches into Home (ticket 727), not an empty state.

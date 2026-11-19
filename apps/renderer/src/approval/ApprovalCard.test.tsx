@@ -407,22 +407,21 @@ describe('an answer that did not go through', () => {
 });
 
 describe('the row form', () => {
-  it('shows chat title, risk chip, consequence, the command on one line (cut in the middle, whole on hover) with Show all', () => {
+  it('shows a plain sentence first, the command folded, and Deny/Allow in one right column', () => {
     const long = `pnpm run ${'very-long-argument '.repeat(20)}`;
     renderWithIdx(<ApprovalCard permission={mk('rowlong', 'caution', long)} variant="row" active={false} />, { state: { sessions: { s1: makeSession({ id: 's1', title: 'Refactor billing' }) } } });
     expect(tid('approval-card')).toHaveAttribute('data-layout', 'two-line');
-    expect(tid('inbox-two-line').children).toHaveLength(2);
     expect(tid('approval-row-head')).toHaveTextContent('Refactor billing');
     expect(tid('approval-risk')).toHaveTextContent('Medium risk');
     expect(screen.queryByText('Because rowlong')).toBeNull();
-    // Show all lives with the command; the risk chip is on the next line so the two cannot share pixels.
-    expect(tid('approval-command').closest('[data-command]')?.parentElement).not.toBe(tid('approval-risk').parentElement);
-    expect(tid('approval-command')).toHaveAttribute('data-clamped', 'true');
-    expect(tid('approval-command')).toHaveAttribute('title', long);
-    // The start and the end of the line are both there; the middle gives way when the row is too narrow.
-    expect(tid('approval-command')).toHaveTextContent(/^pnpm run very-long-argument.*very-long-argument\s*$/);
+    expect(document.querySelector('[data-plain-ask]')?.textContent).toMatch(/wants to/);
+    expect(screen.getByTestId('approval-command')).toHaveAttribute('data-clamped', 'true');
+    const line = document.querySelector('[data-inbox-action-line]');
+    expect(line?.className).toContain('grid-cols-[auto_minmax(0,1fr)]');
+    expect(line?.querySelector('[data-testid="approval-actions"]')?.parentElement?.parentElement?.className).toContain('justify-self-end');
     mouse(tid('approval-show-all'));
     expect(tid('approval-command')).toHaveAttribute('data-clamped', 'false');
+    expect(tid('approval-command')).toHaveTextContent(/pnpm run/);
     expect(screen.getByText('Because rowlong')).toBeInTheDocument();
   });
   it('High Review expands the row into the full form in place, with Hold in the right slot', () => {

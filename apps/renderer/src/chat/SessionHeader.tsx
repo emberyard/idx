@@ -374,7 +374,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
           <Tooltip label="Rename" keys={keysFor('session.rename')} side="bottom" className="min-w-0">
             {/* A long title ellipsizes (full text on hover) so the menu chevron and chips stay on screen. */}
             <button type="button" aria-label={`Rename chat: ${shownTitle}`} onClick={() => setEditing(true)}
-              className={cn('inline-flex h-control-sm min-w-12 max-w-full items-center rounded-md px-1 text-foreground transition-quick', inBar ? 'card-title' : 'font-medium', 'hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', noDrag)}>
+              className={cn('inline-flex h-control-sm min-w-0 max-w-full shrink items-center overflow-hidden rounded-md px-1 text-foreground transition-quick', inBar ? 'card-title' : 'font-medium', 'hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', noDrag)}>
               {/* ticket 632 (H8): the header has room now, so it shows the whole title (first line), ellipsised only by width. */}
               <Truncate text={shownTitle} full={session.titleFull ?? shownTitle} />
             </button>

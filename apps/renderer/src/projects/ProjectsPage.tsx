@@ -77,7 +77,7 @@ export function ProjectsPage() {
       <header className="flex flex-wrap items-center gap-2">
         <h1 className="page-title mr-auto">{PROJECTS_PAGE.title}</h1>
         <Tooltip label={ACTION_COPY.newSandboxHint(PRODUCT_NAME)} keys={keysFor('sandbox.new')}>
-          <Button size="sm" variant="ghost" onClick={() => void actions.newSandbox()}><FlaskConical aria-hidden />{PROJECTS_PAGE.newSandboxLabel}</Button>
+          <Button size="sm" variant="secondary" onClick={() => void actions.newSandbox()}><FlaskConical aria-hidden />{PROJECTS_PAGE.newSandboxLabel}</Button>
         </Tooltip>
         <Tooltip label={PROJECTS_PAGE.addProjectHint} keys={keysFor('project.open')}>
           <Button size="sm" variant="secondary" data-testid="projects-add" onClick={() => setAdding(true)}><FolderPlus aria-hidden />{PROJECTS_PAGE.addProject}</Button>

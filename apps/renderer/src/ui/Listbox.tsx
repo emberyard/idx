@@ -84,9 +84,8 @@ export function Listbox({ id, label, options, activeId, onActiveChange, onSelect
               <span className={o.description ? 'min-w-0 max-w-3/5 shrink-0 truncate' : 'min-w-0 flex-1 truncate'}>{o.marks && o.marks.length > 0 ? <Marked text={o.label} marks={o.marks} /> : o.label}</span>
               {o.trail}
               {o.tag ? <Badge>{o.tag}</Badge> : null}
-              {o.description ? <span className="min-w-0 flex-1 truncate text-right text-xs text-muted-foreground">{o.description}</span> : null}
-              {o.meta && o.description ? <span aria-hidden className="-mx-1 shrink-0 text-xs text-muted-foreground">·</span> : null}
-              {o.meta ? <span data-option-meta className="shrink-0 text-xs tabular-nums text-muted-foreground">{o.meta}</span> : null}
+              {o.description ? <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{o.description}</span> : null}
+              {o.meta ? <span data-option-meta className="w-24 shrink-0 truncate text-right text-xs tabular-nums text-muted-foreground">{o.meta}</span> : null}
               {o.keys ? <Kbd keys={o.keys} /> : null}
             </div>
           ))}

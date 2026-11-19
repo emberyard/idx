@@ -8,6 +8,8 @@ import { GrokPreflight } from '../grok/GrokPreflight';
 import { CursorPreflight } from '../cursor/CursorPreflight';
 import { HomeAccounts } from '../accounts/HomeAccounts';
 import { useIdx } from '../store/context';
+import { useReadingWidth } from '../lib/readingWidth';
+import { cn } from '../lib/cn';
 
 /** The line over the New chat page's centred composer: calm, no product name, no emoji. */
 export const NEW_CHAT_TITLE = GLOSSARY.newChatTitle;
@@ -36,8 +38,9 @@ export function HomeHero() {
   useEffect(() => { useCliReadiness.getState().setNotSetUp(quiet ? (quiet.split(',') as Foldable[]) : []); }, [quiet]);
   useEffect(() => () => useCliReadiness.setState({ showCards: false }), []);
   const fold = (cli: Foldable) => ({ folded: folded(cli), onProblem });
+  const readingWidth = useReadingWidth();
   return (
-    <div className="mx-auto flex w-full max-w-chat flex-col items-start gap-1 px-gutter pb-3 text-left">
+    <div className={cn('mx-auto flex w-full flex-col items-start gap-1 px-gutter pb-3 text-left', readingWidth)}>
       {/* ticket 1162: the visible "New chat" label under the box is gone (the sidebar and the box already say it); the heading stays for screen readers. */}
       <h1 className="sr-only">{NEW_CHAT_TITLE}</h1>
       {/* ticket 631: no standing "where every key lives" line: the sidebar's Shortcuts button and ⌘/ (Help menu) say it. */}

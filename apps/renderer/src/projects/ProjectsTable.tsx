@@ -13,14 +13,14 @@ import { useActions, useIdx } from '../store/context';
 import { needsYouByProject, useNeedsYouList } from '../store/attention';
 import type { OpenMode } from '../store/actions';
 import { type BrowserSort, projectInfos, projectLabel, sidebarChats } from '../store/selectors';
-import { Button, EmptyState, IconButton, SearchField, Segmented, SkeletonList, StatusGlyph, TextLink, Tooltip, Truncate, type VirtualListHandle, VirtualList } from '../ui';
+import { Badge, Button, EmptyState, IconButton, SearchField, Segmented, SkeletonList, StatusGlyph, TextLink, Tooltip, Truncate, type VirtualListHandle, VirtualList } from '../ui';
 import { aboutLine, hoverText, metaLine, sinceLine, unsavedWhy } from './cards';
 import { type ProjectRow, projectRows, sortProjectRows, workingByProject } from './table';
 
 /** One set of column classes shared by the header and every row so they line up. The widths and the container widths each column appears at are the spec's. */
 const COL = {
-  status: 'flex size-icon shrink-0 items-center justify-center',
-  name: 'flex min-w-16 flex-[2] items-center gap-1.5',
+  status: 'flex w-10 shrink-0 items-center justify-start gap-0.5',
+  name: 'flex min-w-16 flex-[5] items-center gap-1.5',
   about: 'hidden min-w-0 flex-[3] @4xl:block',
   needs: 'flex w-22 min-w-0 shrink items-center justify-end gap-1 overflow-hidden tabular-nums',
   working: 'hidden w-22 shrink-0 items-center justify-end gap-1 tabular-nums @lg:flex',
@@ -70,7 +70,7 @@ function StateCell({ card, now, name }: { card: ProjectCard | undefined; now: nu
   return (
     <span className={cn(COL.state, 'min-w-0')} data-project-state={card.state}>
       {card.state === 'active' ? null : <span title={sinceLine(card, now)} className="block truncate text-xs text-muted-foreground">{PROJECT_CARDS.copy.states[card.state]}</span>}
-      {card.unsaved ? <span data-project-unsaved title={why} className="block truncate text-xs font-medium text-foreground">{PROJECT_CARDS.copy.unsaved}</span> : null}
+      {card.unsaved ? <Badge data-project-unsaved title={why} className="max-w-full truncate">{PROJECT_CARDS.copy.unsaved}</Badge> : null}
       {card.suggestArchive ? (
         <Tooltip label={PROJECT_CARDS.copy.suggestArchiveHint}>
           <TextLink data-project-suggest-archive={card.projectId} aria-label={`${PROJECT_CARDS.copy.suggestArchive}: ${name}`}
@@ -93,7 +93,8 @@ function Row({ r, now, where, active, card, onHover, showWindow, showState, onAl
     <div role="row" data-projects-row={i.project.id} data-active={active || undefined} aria-selected={active} onMouseEnter={onHover}
       className="group relative flex h-full min-w-0 items-center gap-4 overflow-hidden rounded-md pl-3 pr-2 text-sm transition-quick state-fill data-[active]:bg-overlay-selected">
       <span className={COL.status}>
-        {r.needs > 0 ? <StatusGlyph kind="approval" mark="dot" label={statusText(i)} /> : r.working > 0 ? <StatusGlyph kind="working" label="Working" /> : <PlaceIcon project={i.project} className="size-icon text-muted-foreground" />}
+        <PlaceIcon project={i.project} className="size-icon shrink-0 text-muted-foreground" />
+        {r.needs > 0 ? <StatusGlyph kind="approval" mark="dot" label={statusText(i)} /> : r.working > 0 ? <StatusGlyph kind="working" label="Working" /> : null}
       </span>
       <button type="button" data-projects-open={i.project.id} onClick={(e) => void (e.metaKey ? actions.openProjectWindow(i.project.id) : e.altKey ? actions.bringProjectHere(i.project.id) : actions.openChat(i.project.id))}
         className={cn(COL.name, 'h-full rounded-md text-left outline-none focus-ring')}>
@@ -142,7 +143,7 @@ function NoProjectRow({ count, active, onOpen, onHover }: { count: number; activ
 function TableHeader({ showWindow, showState }: { showWindow: boolean; showState: boolean }) {
   const head = 'whitespace-nowrap text-xs font-medium text-muted-foreground';
   return (
-    <div role="row" className={cn('flex items-center gap-4 border-b border-border pb-1.5 pl-4 pr-3 pt-1', head)}>
+    <div role="row" className={cn('flex items-center gap-4 border-b border-border pb-1.5 pl-3 pr-2 pt-1', head)}>
       <span aria-hidden className={COL.status} />
       <span role="columnheader" className={COL.name}>{PROJECTS_PAGE.columns.name}</span>
       <span role="columnheader" className={COL.about}>{PROJECT_CARDS.copy.column}</span>
@@ -221,7 +222,7 @@ export function ProjectsTable({ onAllChats, onAdd }: { onAllChats(projectId: str
           <EmptyState variant="page" icon={FolderPlus} title={PROJECTS_PAGE.emptyTitle} description={PROJECTS_PAGE.emptyHint}
             action={<div className="flex items-center gap-2" data-testid="projects-empty-actions">
               <Button size="sm" onClick={onAdd}><FolderPlus aria-hidden />{ACTION_COPY.addFolder}</Button>
-              <Button size="sm" variant="ghost" onClick={() => void actions.newSandbox()}><FlaskConical aria-hidden />{ACTION_COPY.newSandbox}</Button>
+              <Button size="sm" variant="secondary" onClick={() => void actions.newSandbox()}><FlaskConical aria-hidden />{ACTION_COPY.newSandbox}</Button>
             </div>} />
         ) : <p role="status" className="px-4 py-6 text-sm text-muted-foreground">{ACTION_COPY.noMatch('projects', query)}</p>
       ) : (

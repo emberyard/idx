@@ -2684,8 +2684,8 @@ export const LAYOUT = {
    * keeps its label, and under `panelActiveLabelMinWidth` all tabs are icon-only (name on hover and to screen readers).
    * IDX-794: every tab keeps its short label from 360px. Narrower than that, only the selected tab keeps its label, then icons only.
    */
-  panelTabLabelsMinWidth: 600,
-  panelActiveLabelMinWidth: 400,
+  panelTabLabelsMinWidth: 420,
+  panelActiveLabelMinWidth: 320,
   /**
    * IDX-218: the chat header drops the "Continue on phone" label as it narrows, so the title and the chat menu never get
    * squeezed to a few pixels (they did at Display size Large). IDX-230: the model and account chips left the header.
@@ -2713,7 +2713,7 @@ export const LAYOUT = {
   settingsColumnWidth: 720,
   /** IDX-1183: Activity and Projects are one centred column too (it was the whole window: 2400 px tables of 13 px text on a 4K screen); IDX-1183 r2: Activity is one 960 column of full-width cards. */
   activityColumnWidth: 960,
-  projectsColumnWidth: 1280,
+  projectsColumnWidth: 2400,
   settingsTopNavBelow: 1100,
   /**
    * IDX-204: the sidebar's windows tip card starts collapsed to its title in a window shorter than this (the user's own choice wins).
@@ -4263,6 +4263,8 @@ export const COMPOSER = {
    */
   pasteInlineMaxChars: 5000,
   pasteInlineMaxLines: 12,
+  /** A sent message longer than this many lines folds, in every chat. */
+  userFoldLines: 8,
   /** Characters of the first line a collapsed pasted-text chip shows. */
   pastePreviewChars: 60,
   /** A pasted block of at most this many lines that are all absolute paths becomes file attachments. */
@@ -7613,7 +7615,7 @@ export const BROWSER_LOAD = {
   },
   start: {
     project: 'In this project', projectPage: 'index.html', projectPageHelp: 'The page at the top of this project',
-    running: 'Running in this project', noServer: 'No dev server is running in this project. Start one in a terminal or a chat and it shows up here.',
+    running: 'Running in this project', noServer: 'Nothing is running yet. Start your app and it appears here.',
     lastFile: 'Last opened file', recent: 'Recent',
     /** IDX-735: Stop on a dev server row, asked first; only that exact process tree is stopped, by pid. */
     stop: 'Stop', stopAria: (hp: string) => `Stop the server at ${hp}`,
@@ -9352,6 +9354,13 @@ export const INTERRUPT = {
  * restart" with one Continue action. Continue sends `note` once. The setting auto-continues the chats that were WORKING; chats
  * that were waiting on an approval or an answer are never continued by the app (the request is asked again, never answered).
  */
+/** The full-window state when the background service is not connected. */
+export const HOST_WINDOW = {
+  title: 'The background service stopped',
+  what: 'Your chats are still saved on this Mac. Retry to connect again. If it stays stopped, quit the app and open it once more.',
+  retry: 'Try again',
+} as const;
+
 export const RESTART_RESUME = {
   /** The note Continue sends (chat view: a user message; terminal: typed into the CLI). One short paragraph. */
   note: 'IDX restarted while you were working. Check the transcript and the working tree, then continue what you were doing.',
@@ -9384,7 +9393,7 @@ export const RESTART_RESUME = {
   },
   copy: {
     row: 'Interrupted by restart',
-    rowDetail: 'IDX restarted while this was running. Everything done so far is kept above.',
+    rowDetail: 'This stopped while it was running. Continue?',
     rowWaiting: 'Interrupted by restart · the request below is asked again; nothing was answered for you',
     continue: 'Continue',
     dismiss: 'Dismiss',
