@@ -213,7 +213,8 @@ describe('ticket 62 rendering', () => {
     expect(screen.queryByTestId('context-meter')).toBeNull();
     unmount();
     renderWithIdx(<ContextMeter sessionId="s1" open anchor={{ current: document.body }} />, { state: chatState(msgs) });
-    expect(screen.getByRole('dialog', { name: 'Context window' })).toHaveTextContent('40k of 200k tokens in context');
+    expect(screen.getByRole('dialog', { name: 'Context window' })).toHaveTextContent('Memory 20% full');
+    expect(screen.getByRole('dialog', { name: 'Context window' })).not.toHaveTextContent('tokens in context');
   });
 
   it('ticket 632: the running chip hides while the Background work list is on screen (one place for the count)', () => {

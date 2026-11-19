@@ -228,7 +228,7 @@ export function ChatView() {
           <NewChatHeading project={home ? undefined : project} />
         </div>
       ) : null}
-      <div ref={composerSlot} data-testid="composer-slot">
+      <div ref={composerSlot} data-testid="composer-slot" className={cn(!centred && 'mt-auto shrink-0')}>
         {termDraft ? <TerminalDraftStart /> : agyDraft ? <AntigravityStart /> : <Composer />}
       </div>
       {/* R2-16: the one-time "Start new chats in Bypass?" offer is gone from this screen; the choice lives in Settings ▸ Trust ▸ New chats start in. */}

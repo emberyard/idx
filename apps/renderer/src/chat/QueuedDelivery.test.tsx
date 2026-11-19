@@ -36,7 +36,17 @@ describe('ticket 689: a message waiting behind a long step says what it waits fo
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(T0);
     renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, longBash, queued('please also add captions', T0 - 5_000)]) });
-    expect(stateLine()).toBe(SENDING.state.waitingStep('Install local Kokoro TTS into a venv and retry the test line', '8m 12s'));
+    const work = screen.getByRole('button', { name: /Working/ });
+    if (work.getAttribute('aria-expanded') !== 'true') fireEvent.click(work);
+    expect(document.querySelector('[data-steps]')?.className ?? '').not.toMatch(/absolute|overflow-y-auto/);
+    const steps = document.querySelector('[data-steps]');
+    const queuedRow = document.querySelector('[data-queued]');
+    expect(steps).not.toBeNull();
+    expect(queuedRow).not.toBeNull();
+    expect(steps!.compareDocumentPosition(queuedRow!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(stateLine()).toBe('Queued');
+    expect(document.querySelector('[data-queued-state]')?.getAttribute('title')).toContain('Install local Kokoro TTS');
+    expect(stateLine()).not.toContain('Install local Kokoro');
     expect(stateLine()).not.toBe(sendingCopyFor('claude').state.sent);
   });
 
