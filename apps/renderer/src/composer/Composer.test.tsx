@@ -136,8 +136,14 @@ describe('Composer', () => {
     idle.unmount();
     renderWithIdx(<Composer />, { state: state('working') });
     expect(slot()).toHaveAttribute('data-stop');
-    expect(slot()).toHaveClass('size-control-sm', 'rounded-md');
+    expect(slot()).toHaveClass('size-control-sm', 'rounded-md', 'bg-primary', 'text-primary-foreground');
     expect(slot()).toHaveAccessibleName('Stop');
+    const glyph = slot().querySelector('[data-stop-glyph]');
+    expect(glyph).toHaveClass('size-icon', 'bg-current');
+    expect(glyph).not.toHaveClass('text-muted-foreground');
+    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../styles.css'), 'utf8');
+    expect(css).toMatch(/\.composer-surface \[data-stop\] \{[^}]*background: var\(--idx-primary\);/);
+    expect(css).not.toMatch(/\.composer-surface \[data-stop\] \{[^}]*background: transparent;/);
     expect(screen.queryByTestId('composer-send')).toBeNull(); // nothing typed: only the Stop slot
   });
   it('IDX-1177 1b-23: Attach and the ring stay left with the chips; mid-turn typing only adds Send (and Send now) left of Stop', async () => {

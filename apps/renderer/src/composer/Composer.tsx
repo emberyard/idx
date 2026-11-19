@@ -1025,8 +1025,9 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             ) : null}
             {working ? (
               <Tooltip label={STOP_TOOLTIP}>
-                <IconButton label="Stop" shape="square" size="sm" variant="ghost" className="relative" data-stop onClick={() => { if (sessionId) askStop(sessionId); }}>
-                  <SlotIcon on={false}><ArrowUp /></SlotIcon><SlotIcon on><Square className="fill-current" /></SlotIcon>
+                {/* IDX-1209 (D02): same 28px slot as Send. Primary fill so the stop mark clears AA on the composer in both themes; the glyph is a solid square at icon size, not the inset Lucide stroke. */}
+                <IconButton label="Stop" shape="square" size="sm" variant="primary" data-stop onClick={() => { if (sessionId) askStop(sessionId); }}>
+                  <span data-stop-glyph aria-hidden className="size-icon rounded-sm bg-current" />
                 </IconButton>
               </Tooltip>
             ) : shell ? (

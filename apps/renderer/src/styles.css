@@ -677,13 +677,19 @@ button[data-picker] .lucide-chevron-down {
 .composer-surface [data-send]:disabled {
   opacity: 0.35;
 }
-/* Stop sits beside Send for the whole turn. Ink, not a red disc: the confirm is where the warning lives. */
+/* IDX-1209 (D02): Stop keeps Send's 28px slot. The primary fill (not a bare ink square) is what clears AA on the composer in both themes. */
 .composer-surface [data-stop] {
-  color: var(--idx-foreground);
-  background: transparent;
+  color: var(--idx-primary-foreground);
+  background: var(--idx-primary);
   box-shadow: none;
 }
-.composer-surface [data-stop] svg {
+.composer-surface [data-stop]:hover {
+  background: var(--idx-primary-hover);
+}
+.composer-surface [data-stop]:active {
+  background: var(--idx-primary-pressed);
+}
+.composer-surface [data-stop] [data-stop-glyph] {
   width: var(--idx-size-icon);
   height: var(--idx-size-icon);
 }
