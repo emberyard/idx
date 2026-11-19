@@ -3,13 +3,14 @@ import { useToastSession } from './toastSession';
 import { tuned } from '../theme/prefs';
 import { RENDERER } from '#config';
 import { size } from '@idx/tokens';
-import { CircleAlert, MoreHorizontal, X } from 'lucide-react';
+import { CircleAlert, MoreHorizontal, TriangleAlert, X } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { cn } from '../lib/cn';
 import { uid } from '../lib/uid';
 import { Button, IconButton } from './Button';
 import { DropdownMenu } from './DropdownMenu';
+import { StatusGlyph } from './StatusGlyph';
 import { exitMs } from './presence';
 
 export interface ToastInput {
@@ -175,15 +176,23 @@ export function ToastViewport() {
   );
 }
 
+function ToastMark({ tone }: { tone: NonNullable<ToastInput['tone']> }) {
+  if (tone === 'error') return <CircleAlert aria-hidden data-toast-mark="error" className="size-icon shrink-0 text-danger-text" />;
+  if (tone === 'attn') return <span data-toast-mark="attn" className="inline-flex shrink-0"><StatusGlyph kind="answer" label="Needs you" /></span>;
+  if (tone === 'warning') return <TriangleAlert aria-hidden data-toast-mark="warning" className="size-icon shrink-0 text-foreground" />;
+  return null;
+}
+
 function ToastCard({ t, onDismiss, onHold }: { t: ToastItem; onDismiss: (id: string) => void; onHold: (id: string, on: boolean) => void }) {
   const tone = t.tone ?? 'neutral';
+  const single = Boolean(t.line) || (!t.description && !t.action && !t.secondaryAction);
   return (
     <div role={tone === 'error' ? 'alert' : 'status'} data-kit="toast" data-variant={tone === 'error' ? 'error' : t.undo ? 'undo' : 'info'} data-closing={t.leaving || undefined}
       onMouseEnter={() => onHold(t.id, true)} onMouseLeave={() => onHold(t.id, false)} onFocus={() => onHold(t.id, true)} onBlur={() => onHold(t.id, false)}
       onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onDismiss(t.id); } }}
-      className={cn('pointer-events-auto flex animate-toast-in rounded-lg border border-border bg-card shadow-menu data-[closing]:pointer-events-none data-[closing]:animate-toast-out', t.line ? 'items-center gap-2 px-3 py-1.5' : 'gap-2.5 p-3')}>
-      {/* An icon only on a danger (error) toast. The lead word still names every other tone. */}
-      {!t.line && tone === 'error' ? <CircleAlert aria-hidden data-toast-mark="error" className="mt-0.5 size-icon shrink-0 text-danger-text" /> : null}
+      className={cn('pointer-events-auto flex animate-toast-in rounded-lg border border-border bg-card shadow-menu data-[closing]:pointer-events-none data-[closing]:animate-toast-out', single ? 'items-center gap-2 px-3 py-1.5' : 'items-start gap-2.5 p-3')}>
+      {/* Neutral and success stay as words. Needs you keeps its triangle. A warning keeps an ink triangle. An error keeps the alert. */}
+      {!t.line ? <ToastMark tone={tone} /> : null}
       <div className={cn('min-w-0 flex-1', t.line && 'truncate')}>
         <p className={cn('text-sm', t.line && 'truncate')}><span className="sr-only">{LEAD[tone]}</span>{t.title}</p>
         {t.description ? <p className="text-xs text-muted-foreground">{t.description}</p> : null}

@@ -75,7 +75,7 @@ export interface DropdownMenuProps {
    */
   search?: { label: string; placeholder: string; empty: string; /** Rank by model id (exact, prefix, word, subsequence). */ rank?: 'model'; sort?: { value: 'recent' | 'most' | 'az'; set: (v: 'recent' | 'most' | 'az') => void; labels: { recent: string; most: string; az: string; group: string } } };
   /**
-   * The model menu is `size.model-menu`. Radius stays xl: the reference corner was not measured.
+   * The model menu is at least `size.model-menu` and grows with its line up to `size.model-menu-max`. Radius stays xl.
    * A checked row is a tick only (no selected fill). Other menus stay on the shared menu metrics.
    */
   shape?: 'model';
@@ -279,7 +279,7 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
             aria-activedescendant={items[active] ? optionDomId(menuId, items[active].id) : undefined}
             onKeyDown={onKeyDown}
             style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, maxHeight: pos?.maxHeight, maxWidth: pos ? `min(var(--idx-size-menu-max), ${pos.maxWidth}px)` : undefined, visibility: pos ? 'visible' : 'hidden' }}
-            className={cn('app-no-drag fixed z-50 min-w-menu-min animate-popup-in overscroll-contain border border-border bg-popover p-1 text-sm shadow-menu outline-none data-[closing]:pointer-events-none data-[closing]:animate-popup-out', shape === 'model' ? 'w-model-menu min-w-model-menu max-w-model-menu rounded-xl' : 'rounded-lg', filtering ? 'flex flex-col overflow-hidden' : 'overflow-y-auto', filtering && shape !== 'model' && 'min-w-80')}
+            className={cn('app-no-drag fixed z-50 min-w-menu-min animate-popup-in overscroll-contain border border-border bg-popover p-1 text-sm shadow-menu outline-none data-[closing]:pointer-events-none data-[closing]:animate-popup-out', shape === 'model' ? 'w-max min-w-model-menu max-w-model-menu-max rounded-xl' : 'rounded-lg', filtering ? 'flex flex-col overflow-hidden' : 'overflow-y-auto', filtering && shape !== 'model' && 'min-w-80')}
           >
             {filtering && search ? (
               <input
@@ -346,14 +346,14 @@ const hay = `${e.id} ${e.label} ${e.description ?? ''} ${e.code ?? ''} ${e.searc
                       {e.glyph ?? (Icon ? <Icon aria-hidden className={cn(dim)} /> : <span aria-hidden className="size-4 shrink-0" />)}
                     </span>
                   ) : null}
-                  <span className="flex min-w-0 flex-1 flex-col">
+                  <span className={cn('flex flex-col', shape === 'model' ? 'w-max shrink-0' : 'min-w-0 flex-1')}>
                     <span id={`${domId}-label`} className="flex min-w-0 items-center gap-1.5"><span className={cn('truncate', dim)}>{e.label}</span>{e.tag ? <Badge>{e.tag}</Badge> : null}</span>
                     {e.code && e.code !== e.label ? <span aria-hidden className="truncate type-code text-muted-foreground">{e.code}</span> : null}
                     {e.quiet ? <span aria-hidden className="shrink-0 text-xs text-muted-foreground">{e.quiet}</span> : null}
-                    {/* ticket 82: a long description wraps inside the capped menu width instead of pushing the menu off-screen. */}
+                    {/* A model hint stays one line so the menu grows to it (capped at model-menu-max). Other menus wrap inside the cap. */}
                     {/* ticket 587: only the label and icon dim; the reason keeps normal muted contrast (the whole-row opacity made it 2.78:1). */}
                     {e.tooltip && !e.description ? <span id={`${domId}-desc`} className="sr-only">{e.tooltip}</span> : null}
-                    {e.description ? <span id={`${domId}-desc`} title={e.oneLine ? (e.tooltip ?? e.description) : undefined} className={descriptions === 'tooltip' ? 'sr-only' : cn('text-xs text-muted-foreground', e.oneLine ? 'truncate' : 'text-pretty')}><InlineCode text={e.description} /></span> : null}
+                    {e.description ? <span id={`${domId}-desc`} title={e.oneLine ? (e.tooltip ?? e.description) : undefined} className={descriptions === 'tooltip' ? 'sr-only' : cn('text-xs text-muted-foreground', shape === 'model' || e.oneLine ? 'whitespace-nowrap' : 'text-pretty', e.oneLine && shape !== 'model' && 'truncate')}><InlineCode text={e.description} /></span> : null}
                     {e.extra ? <span className="mt-0.5" onClick={(ev) => ev.stopPropagation()} onKeyDown={(ev) => ev.stopPropagation()}>{e.extra}</span> : null}
                   </span>
                   {e.trailing ?? null}

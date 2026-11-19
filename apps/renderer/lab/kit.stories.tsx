@@ -1,6 +1,6 @@
 import { ACCOUNTS } from '#config';
 import { Bell, Plus, Settings } from 'lucide-react';
-import { useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import {
   Badge, Button, Card, Check, Chip, DateRange, Dialog, DropdownMenu, EmptyState, Field, FoldHeader, IconButton, InlineCode,
@@ -137,12 +137,12 @@ function Nav({ mode }: { mode: Mode }) {
   );
 }
 function ToastDemo() {
-  useState(() => {
+  useEffect(() => {
     const have = useToasts.getState().items;
     if (!have.some((t) => t.title === 'Saved')) toast({ title: 'Saved', tone: 'neutral', durationMs: 120_000 });
-    if (!have.some((t) => t.title === 'Could not save')) toast({ title: 'Could not save', tone: 'error', durationMs: 120_000 });
-    return true;
-  });
+    if (!have.some((t) => t.title === 'Needs you')) toast({ title: 'Needs you', tone: 'attn', durationMs: 120_000 });
+    if (!have.some((t) => t.title === 'Could not save')) toast({ title: 'Could not save', description: 'The file is in use.', tone: 'error', durationMs: 120_000 });
+  }, []);
   return (
     <Hold mode="default">
       <Button variant="secondary" onClick={() => toast({ title: 'Saved' })}><Bell aria-hidden />Show notice</Button>

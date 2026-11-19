@@ -59,7 +59,7 @@ export function Appearance() {
   const sidebarMenu = useSidebarMenu();
   return (
     <Sections>
-      <Section name="Colour scheme">
+      <Section name="Colour scheme" heading={false}>
         <SegmentedRow<'system' | 'light' | 'dark'> k="theme" label="Theme" options={THEME} />
       </Section>
       <Section name="Size">

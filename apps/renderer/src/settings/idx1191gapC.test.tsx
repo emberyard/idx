@@ -33,23 +33,34 @@ describe('IDX-1191 batch C: settings surface', () => {
     expect(field.className).not.toMatch(/\b(bg-card|bg-sidebar|bg-popover|bg-muted)\b/);
   });
 
-  it('a section is hairlines on the dialog, hints rest hidden, and theme is the word control', () => {
+  it('help stays on the row at rest, a one-row section keeps its hairline, and theme is named once', () => {
     atDialogWidth();
     renderWithIdx(<SettingsShell />, { state: { view: 'settings', settingsSection: 'appearance' } });
     const section = document.querySelector('[data-settings-section="Colour scheme"]') as HTMLElement;
     expect(section.querySelector('[data-kit="card"]')).toBeNull();
-    expect(section.querySelector('h2')).toHaveClass('group-label');
+    expect(section.querySelector('h2')).toBeNull();
     const theme = section.querySelector('[data-settings-row]') as HTMLElement;
     expect(theme.className).toMatch(/\bborder-b\b/);
+    expect(theme.className).not.toMatch(/\blast:border-b-0\b/);
     expect(document.querySelector('[data-theme-swatch]')).toBeNull();
     expect(screen.getByRole('radiogroup', { name: 'Theme' })).toBeInTheDocument();
     const row = document.querySelector('[data-setting-key="chatColumns"]') as HTMLElement;
     expect(row.className).toMatch(/\bmin-h-9\b/);
-    expect(row.className).not.toMatch(/\bmin-h-12\b/);
-    expect(row.querySelector('[data-setting-help]')).toHaveAttribute('data-help-rest', '');
+    const help = row.querySelector('[data-setting-help]') as HTMLElement;
+    expect(help).not.toHaveAttribute('data-help-rest');
+    expect(help.textContent).not.toBe('');
+    expect(help.className).toMatch(/\btext-muted-foreground\b/);
   });
 
-  it('the hint rule clips a resting line and leaves an error line alone', () => {
-    expect(css).toContain('[data-settings-row]:not(:hover):not(:focus-within) [data-help-rest]');
+  it('nothing hides a settings hint until the pointer arrives', () => {
+    expect(css).not.toContain('[data-help-rest]');
+  });
+
+  it('the new-chat row says which assistant, in plain words', () => {
+    atDialogWidth();
+    renderWithIdx(<SettingsShell />, { state: { view: 'settings', settingsSection: 'general' } });
+    const row = document.querySelector('[data-setting-key="newChatCli"]') as HTMLElement;
+    expect(row.querySelector('[data-setting-help]')?.textContent).toMatch(/Which assistant a new chat uses/);
+    expect(row.textContent).not.toMatch(/CLI a new chat/);
   });
 });

@@ -71,8 +71,8 @@ export interface SettingRowProps {
 
 /**
  * The frame of every row: label on the left, the control right-aligned in the 760 column, the reset slot between them.
- * One line at rest (32-class min height). The hint stays in the tree and paints only while the row is hovered or focused
- * (`data-help-rest` in styles.css). An error stays on the row.
+ * Help is one muted line in the row at rest. It is never inserted on hover, so the row does not change height under the pointer.
+ * An error replaces that line. Every row keeps the same bottom hairline, including a section that has only one row.
  */
 export function SettingRow({ k, label, help, more, changed = false, defaultLabel = '', onReset, error, onActivate, below, disabled, legacyHelp, stack: stackProp, attrs, children }: SettingRowProps) {
   const w = wordsOf(k, label, help);
@@ -83,7 +83,7 @@ export function SettingRow({ k, label, help, more, changed = false, defaultLabel
   return (
     <div data-settings-row {...(k ? { 'data-setting-key': k } : {})} {...attrs} data-setting-label={w.label} data-row-layout={stack ? 'stack' : 'split'} data-changed={changed || undefined}
       onClick={onActivate && !disabled ? (e) => { if (!(e.target as HTMLElement).closest('button, a, input, label, [role=menuitem]')) onActivate(); } : undefined}
-      className={cn('group/row group/sw relative grid items-center gap-x-3 border-b border-border/70 px-4 py-2 last:border-b-0', error ? 'min-h-12' : 'min-h-9',
+      className={cn('group/row group/sw relative grid items-center gap-x-3 border-b border-border/70 px-4 py-2', error ? 'min-h-12' : 'min-h-9',
         stack ? 'grid-cols-[minmax(0,1fr)_calc(var(--spacing)*6)]' : 'grid-cols-[minmax(0,1fr)_calc(var(--spacing)*6)_auto]', onActivate && !disabled && 'cursor-pointer')}>
       <div className="min-w-0 type-ui text-foreground">
         <span>{w.label}</span>
@@ -91,9 +91,9 @@ export function SettingRow({ k, label, help, more, changed = false, defaultLabel
       </div>
       {onReset ? <ResetSlot changed={changed} label={w.label} onReset={onReset} /> : <span />}
       {children ? <div className={cn('flex min-w-0 items-center justify-end gap-2', stack && 'col-span-2 justify-start')}>{children}</div> : null}
-      {legacyHelp && !error ? <div data-setting-help data-help-rest="" className="col-span-full min-w-0"><LegacyHelp text={legacyHelp} /></div> : null}
+      {legacyHelp && !error ? <div data-setting-help className="col-span-full min-w-0"><LegacyHelp text={legacyHelp} /></div> : null}
       {hasHelp && !legacyHelp ? (
-        <p data-setting-help {...(error ? {} : { 'data-help-rest': '' })} className={cn('col-span-full min-w-0 type-meta', error ? 'text-danger-text' : 'text-muted-foreground')}>
+        <p data-setting-help className={cn('col-span-full min-w-0 type-meta', error ? 'text-danger-text' : 'text-muted-foreground')}>
           <span>{error ?? (w.help ? <InlineCode text={w.help} /> : null)}</span>
           {!error && (more ?? w.more) ? <MoreIcon open={open} controls={moreId} onToggle={() => setOpen(!open)} /> : null}
         </p>
@@ -330,11 +330,11 @@ export function ActionRow({ k, label, help, more, action, onClick, busy = false,
  * hairline is the divider (no card fill). An optional menu (⋯) at the heading's right edge holds the section's resets.
  * `name` is what a deep link and a search result scroll to. `bare` keeps a gap for blocks that are already their own cards.
  */
-export function Section({ name, title, menu, menuKey, more, bare = false, children }: { name: string; title?: string; menu?: MenuEntry[]; /** The home key of the action in the menu (an action that has no row of its own), so search and the reachability test find it. */ menuKey?: string; more?: ReactNode; /** The children are cards or blocks already (an unconverted page's own component): no extra group around them. */ bare?: boolean; children: ReactNode }) {
+export function Section({ name, title, menu, menuKey, more, bare = false, heading = true, children }: { name: string; title?: string; menu?: MenuEntry[]; /** The home key of the action in the menu (an action that has no row of its own), so search and the reachability test find it. */ menuKey?: string; more?: ReactNode; /** The children are cards or blocks already (an unconverted page's own component): no extra group around them. */ bare?: boolean; /** False when the only row already names the setting, so the page does not say it twice. */ heading?: boolean; children: ReactNode }) {
   return (
     <section data-settings-section={name} aria-label={title ?? name} className="flex flex-col gap-2">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="group-label text-muted-foreground">{title ?? name}</h2>
+      <div className={cn('flex items-center justify-between gap-2', !heading && !menu?.length && 'hidden')}>
+        {heading ? <h2 className="group-label text-muted-foreground">{title ?? name}</h2> : <span />}
         {menu && menu.length > 0 ? (
           <DropdownMenu label={`${title ?? name} menu`} align="end" entries={menu}
             trigger={(p) => <IconButton {...p} {...(menuKey ? { 'data-setting-key': menuKey } : {})} label={`${title ?? name}: more`} size="xs" variant="quiet"><Ellipsis aria-hidden /></IconButton>} />

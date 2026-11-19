@@ -7,13 +7,15 @@ import { Check } from 'lucide-react';
 import { MENUS } from '#config';
 import { DropdownMenu, type MenuEntry, typeaheadMatch } from './DropdownMenu';
 
-it('IDX-1191: the model menu uses the 200 px slab and keeps radius xl', () => {
-  render(<DropdownMenu label="Model" shape="model" open entries={[{ kind: 'item', id: 'm', label: 'Opus', onSelect: () => {} }]} trigger={(p) => <Button {...p}>Model</Button>} />);
+it('IDX-1191: the model menu grows with its line, from 200 px up to 320, and keeps radius xl', () => {
+  render(<DropdownMenu label="Model" shape="model" open entries={[{ kind: 'item', id: 'm', label: 'Opus', description: 'Picks (now Claude Opus)', onSelect: () => {} }]} trigger={(p) => <Button {...p}>Model</Button>} />);
   const menu = screen.getByRole('menu', { name: 'Model' });
-  expect(menu.className).toMatch(/\bw-model-menu\b/);
+  expect(menu.className).toMatch(/\bw-max\b/);
   expect(menu.className).toMatch(/\bmin-w-model-menu\b/);
-  expect(menu.className).toMatch(/\bmax-w-model-menu\b/);
+  expect(menu.className).toMatch(/\bmax-w-model-menu-max\b/);
+  expect(menu.className).not.toMatch(/(?:^|\s)w-model-menu(?:\s|$)/);
   expect(menu.className).toMatch(/\brounded-xl\b/);
+  expect(screen.getByText('Picks (now Claude Opus)').className).toMatch(/\bwhitespace-nowrap\b/);
 });
 
 it('Tab from an open menu moves to the next control after the button that opened it', async () => {

@@ -591,13 +591,14 @@ exports[`toCss > is stable 1`] = `
   --idx-size-dialog: 480px;
   --idx-size-dialog-wide: 720px;
   --idx-size-menu-max: 360px;
-  --idx-size-toast: 480px;
+  --idx-size-toast: 400px;
   --idx-size-tooltip-max: 280px;
   --idx-size-settings-column: 760px;
   --idx-size-settings-dialog: 1030px;
   --idx-size-settings-dialog-h: 805px;
   --idx-size-settings-nav: 213px;
   --idx-size-model-menu: 200px;
+  --idx-size-model-menu-max: 320px;
   --idx-size-swatch: 120px;
   --idx-size-swatch-h: 72px;
   --idx-size-tray: 380px;
@@ -1526,6 +1527,7 @@ exports[`toCss > is stable 1`] = `
   --spacing-settings-dialog-h: var(--idx-size-settings-dialog-h);
   --spacing-settings-nav: var(--idx-size-settings-nav);
   --spacing-model-menu: var(--idx-size-model-menu);
+  --spacing-model-menu-max: var(--idx-size-model-menu-max);
   --spacing-swatch: var(--idx-size-swatch);
   --spacing-swatch-h: var(--idx-size-swatch-h);
   --spacing-tray: var(--idx-size-tray);

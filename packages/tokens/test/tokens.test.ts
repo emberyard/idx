@@ -156,8 +156,9 @@ describe('scales', () => {
     expect(radius.md).toBe('8px');
     expect(size.topbar).toBe('44px');
     expect(size.sidebar).toBe('280px');
-    expect(size.toast).toBe('480px');
+    expect(size.toast).toBe('400px');
     expect(size['model-menu']).toBe('200px');
+    expect(size['model-menu-max']).toBe('320px');
     expect(size['page-gutter']).toBe('clamp(20px, 2.2cqw, 48px)');
     expect(size['page-wide']).toBe('100%');
     expect(size['page-side']).toBe('480px');
