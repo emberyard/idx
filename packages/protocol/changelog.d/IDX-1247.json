@@ -1,10 +1,9 @@
 {
-  "headline": "Record a voice note on the phone and get it back as text in the message box.",
-  "new": [
-    "The message box on the phone has a mic: tap to record and tap Done, or hold, talk and let go. Slide left to cancel.",
-    "While it records you see the time and a sound level; the text then lands in the message box so you can check it before sending.",
-    "Your Mac writes the note down with AssemblyAI (add your key in Settings ▸ Phone ▸ Voice notes) or with whisper.cpp if it is on the Mac. The audio is deleted as soon as the text is ready.",
-    "A phone setting, Send voice notes straight away, sends the text at once. It is off unless you turn it on."
+  "headline": "Files no longer open in an editor you never picked.",
+  "fixed": [
+    "A file opens in IDX or in its usual app. Cursor, or any other editor, is used only after you pick it in Settings ▸ General or choose Open in from a file's menu."
   ],
-  "switches": ["Voice notes from the phone"]
+  "new": [
+    "Settings ▸ General ▸ Editor for “Open in editor” starts at System default, with the editors found on this Mac after it."
+  ]
 }
