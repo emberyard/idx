@@ -106,3 +106,13 @@ it('ticket 1247: the tabs are words in a fixed order (Changes, Files, Browser, R
   expect(store.getState().rightPanel.tab).toBe('reports');
   expect(screen.getByRole('tabpanel')).toHaveTextContent('reports view');
 });
+
+it('ticket 1247 r2: an open from the chat brings Opened to the front with a brief highlight; otherwise it waits under More', async () => {
+  const views = { files: <p>files view</p>, browser: <p>b</p>, diff: <p>d</p>, terminal: <p>t</p>, details: <p>opened view</p>, reports: <p>r</p> };
+  const { store } = renderWithIdx(<RightPanel views={views} />, { state: { rightPanel: { open: true, tab: 'files' } } });
+  expect(screen.queryByRole('tab', { name: 'Opened' })).toBeNull();
+  act(() => store.setState({ rightPanel: { open: true, tab: 'details' } }));
+  const tab = screen.getByRole('tab', { name: 'Opened' });
+  expect(tab).toHaveAttribute('aria-selected', 'true');
+  expect(tab.closest('[data-just-opened]')).not.toBeNull();
+});

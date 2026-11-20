@@ -178,9 +178,9 @@ describe('ticket 347 LiveStatusLine in the thread', () => {
     noteSignals([{ sessionId: 's1', type: 'status', status: 'working' }], T + 9000);
     const { store, client } = renderWithIdx(<LiveStatusLine sessionId="s1" items={buildTimeline(msgs, true)} />, { state: state('working', msgs) });
     const line = () => screen.getByTestId('live-status');
-    expect(line().querySelector('[data-live-text]')?.textContent).toBe('Working · Bash npm test · 9s');
+    expect(line().querySelector('[data-live-text]')?.textContent).toBe('Working · 9s');
     act(() => { vi.advanceTimersByTime(5000); });
-    expect(line().querySelector('[data-live-text]')?.textContent).toBe('Working · Bash npm test · 14s');
+    expect(line().querySelector('[data-live-text]')?.textContent).toBe('Working · 14s');
     // IDX-1177 T10: no quiet part while the agent spoke 5 s ago; it shows after 30 s of silence, in the same string, joined with " · ".
     expect(line().querySelector('[data-live-age]')).toBeNull();
     act(() => { vi.advanceTimersByTime(25_000); });
@@ -198,14 +198,14 @@ describe('ticket 347 LiveStatusLine in the thread', () => {
     act(() => { store.setState((s) => ({ sessions: { ...s.sessions, s1: { ...s.sessions.s1!, status: 'idle' } } })); });
     expect(screen.queryByTestId('live-status')).toBeNull();
   });
-  it('the words a screen reader hears leave the clock out, so they change with the step, not every second', () => {
+  it('the words a screen reader hears leave the clock out, so they do not change every second', () => {
     const msgs = [prompt, use('b1', 'Bash', { command: 'npm test' }, T + 1000)];
     renderWithIdx(<LiveStatusLine sessionId="s1" items={buildTimeline(msgs, true)} />, { state: state('working', msgs) });
     const spoken = screen.getByRole('status');
     const first = spoken.textContent;
     act(() => { vi.advanceTimersByTime(3000); });
     expect(screen.getByRole('status').textContent).toBe(first);
-    expect(first).toBe('Working · Bash npm test');
+    expect(first).toBe('Working');
   });
   it('ticket 839 stalled: how long, why (the CLI\'s own note when it gave one), and Keep waiting / Stop / Diagnostics', () => {
     const msgs = [prompt, use('b1', 'Bash', { command: 'npm test' }, T + 1000)];
@@ -249,7 +249,7 @@ describe('ticket 347 LiveStatusLine in the thread', () => {
     act(() => { vi.advanceTimersByTime(LIVE_STATUS.quietHintMs); });
     expect(screen.getByTestId('live-status')).toHaveAttribute('data-stalled');
   });
-  it('ticket 1161: the live line stays under the turn while the work fold is open, naming the step', () => {
+  it('ticket 1161: the live line stays under the turn; the work row names the step, so the line does not', () => {
     const msgs = [prompt, use('b1', 'Bash', { command: 'npm test' }, T + 1000)];
     const items = buildTimeline(msgs, true);
     const work = items.find((i) => i.kind === 'work' && i.live);
@@ -259,7 +259,8 @@ describe('ticket 347 LiveStatusLine in the thread', () => {
       </FollowContext.Provider>,
       { state: state('working', msgs) },
     );
-    expect(screen.getByTestId('live-status').textContent).toMatch(/Bash npm test/);
+    expect(screen.getByTestId('live-status').textContent).not.toMatch(/npm test/);
+    expect(screen.getByTestId('live-status').textContent).toMatch(/^Working/);
   });
   it('ticket 755: a wait is not said again on the thread line', () => {
     renderWithIdx(<LiveStatusLine sessionId="s1" items={buildTimeline([prompt], true)} />, { state: state('needs_you', [prompt]) });
@@ -267,28 +268,29 @@ describe('ticket 347 LiveStatusLine in the thread', () => {
   });
 });
 
-describe('the running task sentence shows once', () => {
+describe('the running step shows once', () => {
   beforeEach(() => { vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] }); vi.setSystemTime(T + 10_000); noteSignals([{ sessionId: 's1', type: 'status', status: 'working' }], T + 9000); });
   afterEach(() => vi.useRealTimers());
   const SENTENCE = 'Rewrite the quiet column and leave the tests';
   const msgs = [prompt, use('b1', 'Bash', { command: 'sleep 600', description: SENTENCE }, T + 1000)];
   const run = () => renderWithIdx(<Transcript sessionId="s1" />, { state: { activeProjectId: 'p1', connection: 'open' as const, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'working' }) }, messages: { s1: msgs } } });
-  // Seen on screen: the live line's visible text and the step rows (the screen-reader copy is not counted).
-  const count = () => [...document.querySelectorAll('[data-live-text], [data-steps]')].map((e) => e.textContent ?? '').join('|').split(SENTENCE).length - 1;
+  // Seen on the one-line rows: the work line, the live line's visible text and the step rows (an opened step's well shows the full command by design).
+  const count = () => [...document.querySelectorAll('[data-work-label], [data-live-text], [data-tool-summary]')].map((e) => e.textContent ?? '').join('|').split('sleep 600').length - 1;
 
-  it('folded steps: the status line says the task', () => {
+  it('folded steps: the work line names the step in the present tense; the status line only says Working and the clock', () => {
     run();
     const head = screen.getByRole('button', { name: /step/ });
     if (head.getAttribute('aria-expanded') === 'true') act(() => { head.click(); });
-    expect(screen.getByTestId('live-status').textContent).toContain(SENTENCE);
+    expect(document.querySelector('[data-live-step]')).toHaveTextContent('Running sleep 600');
+    expect(screen.getByTestId('live-status').textContent).toMatch(/^Working · \d+s/);
     expect(count()).toBe(1);
   });
-  it('open steps: the step row says it, the status line only says Working and the clock', () => {
+  it('open steps: the step row says it, the work line and the status line do not', () => {
     run();
     const head = screen.getByRole('button', { name: /step/ });
     if (head.getAttribute('aria-expanded') !== 'true') act(() => { head.click(); });
     expect(count()).toBe(1);
-    expect(screen.getByTestId('live-status').textContent).not.toContain(SENTENCE);
+    expect(document.querySelector('[data-live-step]')).toBeNull();
     expect(screen.getByTestId('live-status').textContent).toMatch(/^Working · \d+s/);
   });
   it('while running, exactly one element on screen carries the live Working word', () => {

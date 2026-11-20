@@ -49,6 +49,22 @@ function Rows({ list, depth, render }: { list: FileList; depth: number; render: 
 export type RowMenu = (path: string, el: HTMLElement) => void;
 interface NodeProps { root: string; version: number; node: FileNode; depth: number; selected: string | null; tabStop: string | null; onSelect: (p: string, other?: boolean) => void; onMenu?: RowMenu | undefined }
 
+/**
+ * ticket 1247 r2: the files this chat changed (project-relative) and every folder above them. A changed file shows its mark at the row's end,
+ * a folder holding one a quiet dot, so the tree says where the agent worked without opening Changes.
+ */
+export const ChangedInChat = createContext<{ files: ReadonlySet<string>; dirs: ReadonlySet<string> }>({ files: new Set(), dirs: new Set() });
+export function changedSets(paths: Iterable<string>): { files: ReadonlySet<string>; dirs: ReadonlySet<string> } {
+  const files = new Set<string>();
+  const dirs = new Set<string>();
+  for (const p of paths) {
+    files.add(p);
+    const parts = p.split('/');
+    for (let i = 1; i < parts.length; i++) dirs.add(parts.slice(0, i).join('/'));
+  }
+  return { files, dirs };
+}
+
 /** Per-folder refresh counts. A change inside `src` bumps `src` only, not the root listing. */
 export const DirTicks = createContext<Readonly<Record<string, number>>>({});
 
@@ -84,6 +100,8 @@ function Node({ root, version, node, depth, selected, tabStop, onSelect, onMenu 
   // Sockets, FIFOs, devices: listed so the tree is honest, but they cannot be read or previewed.
   const special = node.kind === 'other';
   const dim = node.name.startsWith('.') || special;
+  const changed = useContext(ChangedInChat);
+  const mark = isDir ? changed.dirs.has(node.path) : changed.files.has(node.path);
   return (
     <li role="none">
       <button
@@ -103,7 +121,7 @@ function Node({ root, version, node, depth, selected, tabStop, onSelect, onMenu 
         onKeyDown={(e) => { if (!special && onMenu && isContextMenuKey(e)) { e.preventDefault(); onMenu(node.path, e.currentTarget); } }}
         style={{ paddingInlineStart: `calc(var(--idx-size-spacing) * ${2 + depth * 3})` }}
         className={cn(
-          'flex h-control-xs w-full items-center gap-1 rounded-sm pr-2 text-left text-xs transition-quick focus-ring-inset',
+          'flex h-control-sm w-full items-center gap-1.5 rounded-md pr-2 text-left text-sm transition-quick focus-ring-inset',
           special ? 'cursor-default' : 'hover:bg-overlay-hover',
           node.path === selected && 'bg-overlay-selected text-foreground-strong',
           dim && 'text-muted-foreground',
@@ -112,6 +130,11 @@ function Node({ root, version, node, depth, selected, tabStop, onSelect, onMenu 
         {isDir ? <FoldChevron open={open} /> : <span aria-hidden className="size-icon shrink-0" />}
         {isDir ? <Folder aria-hidden className="size-icon-sm text-muted-foreground" /> : special ? <FileX aria-hidden className="size-icon-sm text-muted-foreground" /> : <File aria-hidden className="size-icon-sm text-muted-foreground" />}
         <Truncate text={node.name} />
+        {mark ? (
+          isDir
+            ? <span data-changed-mark="dir" title={FILES_PANEL.copy.changedInChatFolder} className="ml-auto size-1.5 shrink-0 rounded-full bg-muted-foreground" />
+            : <span data-changed-mark="file" title={FILES_PANEL.copy.changedInChat} className="ml-auto shrink-0 type-caption font-medium text-muted-foreground">{FILES_PANEL.copy.changedLetter}</span>
+        ) : null}
       </button>
       {open ? <Children root={root} version={version} node={node} depth={depth} selected={selected} tabStop={tabStop} onSelect={onSelect} onMenu={onMenu} panelId={fold.panelProps.id} /> : null}
     </li>

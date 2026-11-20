@@ -1,0 +1,15 @@
+{
+  "headline": "The right panel sits on its own surface beside the chat, with a real file explorer and one row of controls per tab.",
+  "new": [
+    "Files is an explorer: the project tree marks the files this chat changed, a filter at the top, and a breadcrumb back from the file you open.",
+    "One Open in… menu on a file: the default app, each editor on this Mac, Finder and Copy path.",
+    "A PDF shows its first page, drawn by macOS, with a way to open the whole file.",
+    "Code previews wrap long lines by default, with the same Wrap switch as Changes, and line numbers stay quiet."
+  ],
+  "fixed": [
+    "The docked panel runs the full window height on the panel surface with one edge line, and its tabs sit on the same line as the chat header.",
+    "The tab in front is ink with a thin accent line under it, not a filled box; tabs that do not fit go under More without moving the others.",
+    "Opened waits under More and comes to the front, with a brief highlight, when you open something from the chat.",
+    "Terminal and Browser each keep their controls on one row, and every panel tab says what it is for and offers one action when empty."
+  ]
+}
