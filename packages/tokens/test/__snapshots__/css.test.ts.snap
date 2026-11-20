@@ -106,6 +106,9 @@ exports[`toCss > is stable 1`] = `
   --idx-cli-grok: oklch(0.55 0.13 216);
   --idx-cli-cursor: oklch(0.55 0.13 150);
   --idx-cli-kimi: oklch(0.55 0.13 115);
+  --idx-cli-codex: oklch(0.3 0.008 85);
+  --idx-cli-opencode: oklch(0.42 0.008 85);
+  --idx-cli-dsh: oklch(0.55 0.17 262);
   --idx-ansi-black: #282622;
   --idx-ansi-red: #ba2936;
   --idx-ansi-green: #137738;
@@ -258,6 +261,9 @@ exports[`toCss > is stable 1`] = `
   --idx-cli-grok: oklch(0.78 0.15 216);
   --idx-cli-cursor: oklch(0.78 0.15 150);
   --idx-cli-kimi: oklch(0.78 0.15 115);
+  --idx-cli-codex: oklch(0.9 0.008 85);
+  --idx-cli-opencode: oklch(0.78 0.008 85);
+  --idx-cli-dsh: oklch(0.74 0.14 262);
   --idx-ansi-black: #3a3833;
   --idx-ansi-red: #f57377;
   --idx-ansi-green: #6ccd83;
@@ -411,6 +417,9 @@ exports[`toCss > is stable 1`] = `
     --idx-cli-grok: oklch(0.78 0.15 216);
     --idx-cli-cursor: oklch(0.78 0.15 150);
     --idx-cli-kimi: oklch(0.78 0.15 115);
+    --idx-cli-codex: oklch(0.9 0.008 85);
+    --idx-cli-opencode: oklch(0.78 0.008 85);
+    --idx-cli-dsh: oklch(0.74 0.14 262);
     --idx-ansi-black: #3a3833;
     --idx-ansi-red: #f57377;
     --idx-ansi-green: #6ccd83;
@@ -795,6 +804,9 @@ exports[`toCss > is stable 1`] = `
   --idx-cli-grok: oklch(0.55 0.13 216);
   --idx-cli-cursor: oklch(0.55 0.13 150);
   --idx-cli-kimi: oklch(0.55 0.13 115);
+  --idx-cli-codex: oklch(0.3 0.008 85);
+  --idx-cli-opencode: oklch(0.42 0.008 85);
+  --idx-cli-dsh: oklch(0.55 0.17 262);
   --idx-ansi-black: #282622;
   --idx-ansi-red: #ba2936;
   --idx-ansi-green: #137738;
@@ -948,6 +960,9 @@ exports[`toCss > is stable 1`] = `
   --idx-cli-grok: oklch(0.78 0.15 216);
   --idx-cli-cursor: oklch(0.78 0.15 150);
   --idx-cli-kimi: oklch(0.78 0.15 115);
+  --idx-cli-codex: oklch(0.9 0.008 85);
+  --idx-cli-opencode: oklch(0.78 0.008 85);
+  --idx-cli-dsh: oklch(0.74 0.14 262);
   --idx-ansi-black: #3a3833;
   --idx-ansi-red: #f57377;
   --idx-ansi-green: #6ccd83;
@@ -1101,6 +1116,9 @@ exports[`toCss > is stable 1`] = `
     --idx-cli-grok: oklch(0.78 0.15 216);
     --idx-cli-cursor: oklch(0.78 0.15 150);
     --idx-cli-kimi: oklch(0.78 0.15 115);
+    --idx-cli-codex: oklch(0.9 0.008 85);
+    --idx-cli-opencode: oklch(0.78 0.008 85);
+    --idx-cli-dsh: oklch(0.74 0.14 262);
     --idx-ansi-black: #3a3833;
     --idx-ansi-red: #f57377;
     --idx-ansi-green: #6ccd83;
@@ -1255,6 +1273,9 @@ exports[`toCss > is stable 1`] = `
   --idx-cli-grok: oklch(0.78 0.15 216);
   --idx-cli-cursor: oklch(0.78 0.15 150);
   --idx-cli-kimi: oklch(0.78 0.15 115);
+  --idx-cli-codex: oklch(0.9 0.008 85);
+  --idx-cli-opencode: oklch(0.78 0.008 85);
+  --idx-cli-dsh: oklch(0.74 0.14 262);
   --idx-ansi-black: #3a3833;
   --idx-ansi-red: #f57377;
   --idx-ansi-green: #6ccd83;
@@ -1413,6 +1434,9 @@ exports[`toCss > is stable 1`] = `
   --color-cli-grok: var(--idx-cli-grok);
   --color-cli-cursor: var(--idx-cli-cursor);
   --color-cli-kimi: var(--idx-cli-kimi);
+  --color-cli-codex: var(--idx-cli-codex);
+  --color-cli-opencode: var(--idx-cli-opencode);
+  --color-cli-dsh: var(--idx-cli-dsh);
   --font-sans: var(--idx-font-sans);
   --font-mono: var(--idx-font-mono);
   --text-caption: var(--idx-text-caption);

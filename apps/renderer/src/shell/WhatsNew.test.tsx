@@ -4,7 +4,7 @@ import { CHANGELOG, WHATS_NEW, changelogEntry } from '#config';
 import { getPreloadMock } from '../test/preloadMock';
 import { renderWithIdx } from '../test/render';
 import { useToasts, ToastViewport } from '../ui';
-import { WhatsNewCard, WhatsNewList, whatsNewToShow } from './WhatsNew';
+import { entryDay, WhatsNewCard, WhatsNewList, whatsNewToShow } from './WhatsNew';
 
 describe('IDX-331: when the What\'s new card shows', () => {
   const v = CHANGELOG[1]!.version;
@@ -43,6 +43,17 @@ describe('IDX-331: the card and the list', () => {
     renderWithIdx(<WhatsNewCard />); // the next launch
     expect(useToasts.getState().items).toHaveLength(0);
   });
+  it('a version is headed by a short day and its number, never an ISO date', () => {
+    expect(entryDay('2026-11-12', new Date('2026-11-20T00:00:00'))).toBe('12 Nov');
+    expect(entryDay('2025-03-04', new Date('2026-11-20T00:00:00'))).toBe('4 Mar 2025');
+    expect(entryDay('later')).toBe('later');
+    const newest = CHANGELOG[1]!;
+    renderWithIdx(<WhatsNewList version={newest.version} />);
+    const head = document.querySelector(`section[data-version="${newest.version}"] h3`)!.textContent!;
+    expect(head).toContain(`v${newest.version}`);
+    expect(head).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+  });
+
   it('the list shows each version up to the running one, newest first, with New / Improved / Fixed', () => {
     const newest = CHANGELOG[1]!;
     renderWithIdx(<WhatsNewList version={newest.version} />);
@@ -51,7 +62,8 @@ describe('IDX-331: the card and the list', () => {
     expect(versions.at(-1)).toBe('0.1.0');
     expect(screen.getAllByText('New').length).toBeGreaterThan(5);
     expect(screen.getAllByText('Fixed').length).toBeGreaterThan(1);
-    expect(screen.getAllByText(WHATS_NEW.see).length).toBe(versions.length);
+    expect(screen.getByText(WHATS_NEW.hint)).toBeInTheDocument();
+    expect(screen.queryByText(WHATS_NEW.see)).toBeNull();
     expect(screen.queryByText(WHATS_NEW.behind)).toBeNull();
     // Not tied to one version number: the line ships in whichever release the fragment was built into.
     expect(CHANGELOG.some((e) => e.behind?.includes('A changelog fragment can mark a line as behind the scenes, and the check accepts that mark.'))).toBe(true);
