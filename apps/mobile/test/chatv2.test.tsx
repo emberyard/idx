@@ -120,7 +120,7 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     expect(screen.getByTestId('live-line')).toHaveTextContent(new RegExp(`^${PHONE_CHAT_V2.copy.runningMany(3)}`));
     await fireEvent.press(screen.getByTestId('live-line-toggle'));
     const list = screen.getByTestId('live-steps');
-    for (const f of ['a.ts', 'b.ts', 'c.ts']) expect(list).toHaveTextContent(f);
+    for (const f of ['a.ts', 'b.ts', 'c.ts']) expect(list).toHaveTextContent(new RegExp(`Reading ${f}`));
     expect(screen.queryByTestId('step')).toBeNull();
   });
 
