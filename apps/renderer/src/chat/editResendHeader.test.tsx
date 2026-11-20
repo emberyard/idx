@@ -71,4 +71,17 @@ describe('IDX-1183 R3-03: header title after Edit and resend', () => {
     expect(open.title).toBe('hello there again');
     expect(r.store.getState().sessions.s1?.title).toBe('hello there');
   });
+
+  it('a wide window keeps the stored title in the header', () => {
+    mockMatchMedia(() => true);
+    renderWithIdx(<SessionHeader />, {
+      state: {
+        activeProjectId: 'p1', activeSessionByProject: { p1: 's1' },
+        projects: { p1: makeProject({ id: 'p1', kind: 'repo' }) },
+        sessions: { s1: makeSession({ id: 's1', projectId: 'p1', title: 'Running now', titleSource: 'auto-local' }) },
+        messages: { s1: [makeMessage({ id: 'u', sessionId: 's1', role: 'user', ts: 1, parts: [textPart('Earlier note 1: the quiet column')] })] },
+      },
+    });
+    expect(screen.getByRole('button', { name: /Rename chat:/ })).toHaveAccessibleName('Rename chat: Running now');
+  });
 });

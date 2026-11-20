@@ -15,7 +15,7 @@ import { useNow } from '../lib/useNow';
 import { useActions, useIdx } from '../store/context';
 import { useDetails } from '../details/useDetails';
 import { EMPTY_MESSAGES } from '../store/store';
-import { Button, IconButton, Popover as KitPopover, StatusGlyph } from '../ui';
+import { Button, IconButton, Popover as KitPopover, StatusGlyph, Tooltip, Truncate } from '../ui';
 import { resetLabel, taskElapsed, taskState } from './AgentActivity';
 import { InlineMarkdown, stripInlineMarkdown } from './inlineMarkdown';
 import { chatTasks, latestContext, latestLimit, type TaskPart } from './timeline';
@@ -40,7 +40,7 @@ export function Popover({ anchor, open, onClose, label, children, side = 'bottom
     return () => { if (closeOpenPopover === mine) closeOpenPopover = null; };
   }, [open]);
   // ticket 1164: the panel itself is the kit's Popover (focus stays where it was; a press outside and Esc close it).
-  return <KitPopover open={open} onOpenChange={(o) => { if (!o) onClose(); }} anchorRef={anchor} label={label} side={side} align={align} focus="stay" className="w-tray p-1 text-sm">{children}</KitPopover>;
+  return <KitPopover open={open} onOpenChange={(o) => { if (!o) onClose(); }} anchorRef={anchor} label={label} side={side} align={align} focus="stay" className="max-h-[calc(100dvh-var(--idx-size-topbar)-var(--idx-size-spacing)*4)] w-tray overflow-y-auto p-1 text-sm">{children}</KitPopover>;
 }
 
 const taskIcon = (t: TaskPart): LucideIcon =>
@@ -73,7 +73,7 @@ function TaskRow({ task, sessionId, messages, now, nested = false, onOpened }: {
     <li data-task={task.taskId} data-status={task.status} className={cn('flex min-w-0 items-start gap-2 rounded-md px-2 py-1.5 hover:bg-hover', nested && 'ml-4')}>
       <Icon aria-hidden className="mt-0.5 size-icon shrink-0 text-muted-foreground" />
       <div className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-foreground" title={task.description}>{task.description || taskKind(task)}</span>
+        <Truncate text={task.description || taskKind(task)} className="text-foreground" />
         <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
           <StatusGlyph kind={state.glyph} label={state.label} />
           <span>{state.label}</span>
@@ -84,7 +84,7 @@ function TaskRow({ task, sessionId, messages, now, nested = false, onOpened }: {
           {task.tokens !== undefined ? <><span aria-hidden>·</span><span>{formatTokens(task.tokens)} tokens</span></> : null}
         </span>
         {/* A subagent's summary is its whole report (the card shows it); shells and monitors get their one line, unless it only repeats the title. */}
-        {task.summary && task.status !== 'running' && task.taskType !== 'local_agent' && !task.summary.includes(task.description) ? <span className="truncate text-xs text-muted-foreground" title={stripInlineMarkdown(task.summary)}><InlineMarkdown text={task.summary} /></span> : null}
+        {task.summary && task.status !== 'running' && task.taskType !== 'local_agent' && !task.summary.includes(task.description) ? <Truncate text={stripInlineMarkdown(task.summary)} className="text-xs text-muted-foreground"><InlineMarkdown text={task.summary} /></Truncate> : null}
       </div>
       <div className="flex shrink-0 items-center gap-0.5">
         {/* ticket 258 (absorbs 200): a sub-agent's row opens the same Details view the chat's chip opens. */}
@@ -148,11 +148,13 @@ export function RunningTray({ sessionId, open: openProp, onOpenChange, anchor: a
   return (
     <>
       {chipShown ? (
-        <Button ref={chipRef} variant="quiet" size="sm" data-testid="running-badge" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}
-          aria-label={hint} title={hint} className="tabular-nums text-foreground">
-          <Layers aria-hidden />
-          <span>{TASKS_CHIP.running(running.length)}</span>
-        </Button>
+        <Tooltip label={hint}>
+          <Button ref={chipRef} variant="quiet" size="sm" data-testid="running-badge" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}
+            aria-label={hint} className="tabular-nums text-foreground">
+            <Layers aria-hidden />
+            <span>{TASKS_CHIP.running(running.length)}</span>
+          </Button>
+        </Tooltip>
       ) : null}
       <Popover anchor={anchor} open={open && (chipShown || anchorProp !== undefined)} onClose={() => setOpen(false)} label={TASKS_CHIP.listLabel}>
         <div className="max-h-tray-list-max overflow-y-auto">
@@ -180,7 +182,7 @@ function FinishedTray({ tasks, sessionId, messages, now, onOpened }: { tasks: re
       {folded ? (
         <li data-bg-finished-agents={agents.length} className="px-2 py-1">
           <Button variant="quiet" size="sm" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="text-left text-muted-foreground">{LONG_CHAT.finishedAgents(agents.length)}</Button>
-          {open ? <ul className="mt-1 flex flex-col motion-safe:transition-opacity motion-safe:duration-(--idx-motion-fast) motion-reduce:transition-none">{agents.map((t) => <TaskRow key={t.taskId} task={t} sessionId={sessionId} messages={messages} now={now} onOpened={onOpened} />)}</ul> : null}
+          {open ? <ul className="mt-1 flex flex-col motion-safe:transition-opacity motion-safe:duration-(--idx-motion-quick) motion-reduce:transition-none">{agents.map((t) => <TaskRow key={t.taskId} task={t} sessionId={sessionId} messages={messages} now={now} onOpened={onOpened} />)}</ul> : null}
         </li>
       ) : null}
       {rows.map((t) => <TaskRow key={t.taskId} task={t} sessionId={sessionId} messages={messages} now={now} onOpened={onOpened} />)}
@@ -218,13 +220,17 @@ export function ChecklistChip({ sessionId }: { sessionId: string }) {
   if (list.items.length === 0) return null;
   const count = CHECKLIST.count(list.done, list.items.length);
   const now = list.current ? (list.current.activeText ?? list.current.text) : undefined;
+  const label = `${CHECKLIST.title} ${count}${now ? `. Now: ${now}` : ''}`;
+  const tip = now ? CHECKLIST.working(now) : `${CHECKLIST.title} ${count}`;
   return (
     <>
-      <Button variant="quiet" size="sm" ref={anchor} data-testid="checklist-chip" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}
-        aria-label={`${CHECKLIST.title} ${count}${now ? `. Now: ${now}` : ''}`} title={now ? CHECKLIST.working(now) : `${CHECKLIST.title} ${count}`} className={cn('tabular-nums', now && 'text-foreground')}>
-        <ListChecks aria-hidden />
-        <span>{`${CHECKLIST.title} ${count}`}</span>
-      </Button>
+      <Tooltip label={tip}>
+        <Button variant="quiet" size="sm" ref={anchor} data-testid="checklist-chip" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}
+          aria-label={label} aria-description={tip !== label ? tip : undefined} className={cn('tabular-nums', now && 'text-foreground')}>
+          <ListChecks aria-hidden />
+          <span>{`${CHECKLIST.title} ${count}`}</span>
+        </Button>
+      </Tooltip>
       <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} label="Checklist of this chat">
         {/* ticket 272: the same list at full size, live, in Details. */}
         <div className="flex justify-end px-2 pt-1"><OpenChip chat={sessionId} item={{ kind: 'todos', id: DETAILS.todosLatestId }} onToggle={() => setOpen(false)} /></div>
@@ -266,6 +272,12 @@ export function ContextMeter({ sessionId, open: openProp, onOpenChange, anchor: 
     setOpen(false);
     void actions.send({ text: AGENT_ACTIVITY.compactCommand, attachments: [], mode: 'send' });
   };
+  const compactTip = working ? 'Available when Claude finishes this reply' : '';
+  const compactButton = (
+    <Button size="sm" variant="secondary" disabled={working} aria-description={compactTip || undefined} onClick={compact} className="self-start">
+      <Minimize2 />Compact now
+    </Button>
+  );
   return (
     <>
       {chip && chipShown ? (
@@ -277,7 +289,7 @@ export function ContextMeter({ sessionId, open: openProp, onOpenChange, anchor: 
       ) : null}
       <Popover anchor={anchor} open={open && (chipShown || anchorProp !== undefined)} onClose={() => { setOpen(false); setMapOpen(false); }} label={CLI_FEATURES.contextPanel}>
         <div className="flex flex-col gap-2 p-2">
-          <p className="text-sm text-foreground">{`${formatTokens(ctx.usedTokens)} of ${formatTokens(ctx.maxTokens)} tokens in context`}</p>
+          <p className="text-sm text-foreground">{CLI_FEATURES.memoryFull(pct)}</p>
           <div aria-hidden className="h-1 overflow-hidden rounded-full bg-hover">
             <div className={cn('h-full rounded-full bg-foreground/70', pct >= AGENT_ACTIVITY.contextWarnPercent && 'bg-attn', pct >= AGENT_ACTIVITY.contextAlertPercent && 'bg-danger')} style={{ width: `${Math.min(100, Math.max(0, ctx.percentage))}%` }} />
           </div>
@@ -288,9 +300,7 @@ export function ContextMeter({ sessionId, open: openProp, onOpenChange, anchor: 
           </Button>
           {mapOpen && cli ? <ContextMapView sessionId={sessionId} cli={cli} cliName={CLI_FEATURES.names[cli]} /> : null}
           <p className="text-xs text-muted-foreground">Compacting summarises the conversation so far to free space. Claude Code also does it on its own when the context fills up.</p>
-          <Button size="sm" variant="secondary" disabled={working} title={working ? 'Available when Claude finishes this turn' : undefined} onClick={compact} className="self-start">
-            <Minimize2 />Compact now
-          </Button>
+          {compactTip ? <Tooltip label={compactTip} className="self-start">{compactButton}</Tooltip> : compactButton}
         </div>
       </Popover>
     </>

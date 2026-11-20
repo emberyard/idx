@@ -1,7 +1,7 @@
 // ticket 1175 (polish R12): the ONE keyboard focus ring. A look check (listed in scripts/ci/appearance-checks.json, does not block `pnpm test`).
 // jsdom cannot compute an outline, so this checks the class on every interactive element of each primitive and the CSS text of the three
 // utilities; the real computed outline is asserted in scripts/live/hover-shift.mjs.
-import { size } from '@idx/tokens';
+import { COLOR_ROLES, size } from '@idx/tokens';
 import { render, screen } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -39,12 +39,17 @@ describe('every primitive uses the shared focus ring (ticket 1175 R12)', () => {
     render(<><Input aria-label="one" /><Input aria-label="two" size="sm" /></>);
     hasRing(screen.getByLabelText('one'));
     hasRing(screen.getByLabelText('two'));
+    expect(screen.getByLabelText('one').className).toContain('hover:border-(--idx-field-border-hover)');
+    expect(screen.getByLabelText('one').className).toContain('hover:bg-overlay-hover');
   });
   it('Check: the label draws the ring when the input has keyboard focus', () => {
     const { container } = render(<Check aria-label="c" />);
     const label = container.querySelector('[data-check]')!;
     hasRing(label);
     expect(label.className).toContain('focus-ring-within');
+    const box = label.querySelector('span');
+    expect(box?.className).toContain('peer-checked:peer-enabled:group-hover/check:bg-primary-hover');
+    expect(box?.className).toContain('peer-checked:peer-enabled:group-hover/check:border-primary-hover');
   });
   it('Switch: the track draws the ring through peer-focus-visible', () => {
     const { container } = render(<Switch aria-label="s" />);
@@ -95,6 +100,9 @@ describe('the three focus utilities and the tokens they read (ticket 1175 R12)',
   it('focus-ring-within draws it on the wrapper when a child has keyboard focus', () => {
     const b = body('focus-ring-within');
     expect(b).toContain('&:has(:focus-visible)');
+    expect(css).not.toContain("[data-lab-mode='focus']");
+    expect(css).toContain('html[data-focus-kbd]');
+    expect(COLOR_ROLES).toContain('field-border-hover');
     expect(b).toContain(OUTLINE);
     expect(b).toMatch(/outline-offset:\s*var\(--idx-size-focus-offset\)/);
   });

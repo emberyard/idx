@@ -15,7 +15,7 @@ describe('IDX-1183 round 2: Projects', () => {
     expect(row.className).toContain('min-w-0');
     expect(row.className).toContain('overflow-hidden');
     expect(actions.className).not.toContain('absolute');
-    expect(actions.className).toContain('w-28');
+    expect(actions.className).toContain('w-44'); // ticket 1259 (pages): New chat, Pin and the menu, without spilling over Active
     expect(row.className).not.toContain('pr-12');
     const path = row.querySelector('[title="/Users/r/projects/checkout-app-with-a-long-folder-name"]') as HTMLElement;
     expect(path.textContent).toContain('checkout-app-with-a-long-folder-name');

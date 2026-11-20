@@ -1,4 +1,4 @@
-import { CHAT_ACTIONS, CHAT_MEMORY, CHAT_STOP, CLI_FEATURES, MENU_DANGER, OBSERVER, PUT_AWAY, SNOOZE, type SnoozePresetId, TURN, type ChatActionId, type ChatActionSurface, keysFor, type ShortcutId } from '#config';
+import { CHAT_ACTIONS, CHAT_MEMORY, CHAT_STOP, CLI_FEATURES, MENU_DANGER, OBSERVER, type SnoozePresetId, TURN, type ChatActionId, type ChatActionSurface, keysFor, type ShortcutId } from '#config';
 import { AlarmClock, Archive, ArrowDownToLine, CheckCheck, CircleCheckBig, Undo2, Columns2, Copy, Flag, FlagOff, GitBranch, GitFork, MessageSquare, Pencil, PictureInPicture2, Pin, PinOff, Play, PowerOff, RefreshCw, Rewind, SquareTerminal, type LucideIcon } from 'lucide-react';
 import type { MenuEntry } from '../ui';
 import type { Message } from '../host/rpc';
@@ -6,7 +6,7 @@ import type { IdxState } from '../store/store';
 import { poppedSession } from '../store/selectors';
 import { type ChatCli, chatCli, featureState } from './cliFeatures';
 import { chatTerminalTab } from './chatTerminalTab';
-import { isAntigravity } from '../store/profiles';
+import { isAntigravityAgent } from '../store/profiles';
 import { chatTerminalToggle, type ChatTerminalToggle } from './chatTerminalToggle';
 import { buildTimeline } from './timeline';
 import { turnFor } from '../store/turn';
@@ -158,7 +158,7 @@ export function chatFacts(st: IdxState, sessionId: string, o: { inFront: boolean
   const answer = o.inFront ? buildTimeline(messages, false).findLast((i) => i.kind === 'text' && i.answer) : undefined;
   const lastAnswer = answer?.kind === 'text' ? answer.answer : undefined;
   return {
-    sessionId, cli: chatCli(session.kind, session.kind === 'gemini' && isAntigravity(st.profiles.find((p) => p.id === session.profileId))), started: session.providerSessionId !== undefined, live: st.live[sessionId] === true, pinned: session.pinned === true,
+    sessionId, cli: chatCli(session.kind, session.kind === 'gemini' && isAntigravityAgent(st.profiles.find((p) => p.id === session.profileId))), started: session.providerSessionId !== undefined, live: st.live[sessionId] === true, pinned: session.pinned === true,
     working: session.status === 'working', inFront: o.inFront, inViewWindow, poppedViewId: poppedSession(st, session.projectId, sessionId)?.id ?? null,
     chatTerm: chatTerminalTab(st, session.projectId, sessionId) !== undefined, toggle: chatTerminalToggle({ kind: session.kind, providerSessionId: session.providerSessionId, status: session.status, handedOff: session.handoff !== undefined }, { inViewWindow }),
     hasMessages: messages.length > 0, lastPromptId: lastAnswer?.promptId ?? null, hasAnswer: lastAnswer !== undefined, hasShellBlock: o.inFront && lastShellBlock(lastAnswerMarkdown(messages) ?? '') !== null, hasResume: o.resume !== null,
@@ -202,19 +202,12 @@ export function buildChatActions(surface: ChatActionSurface, f: ChatFacts, ops: 
 type Add = (id: ChatActionId, run: () => void, o?: { disabled?: boolean; reason?: string; hint?: string; submenu?: MenuEntry[] }) => void;
 
 /**
- * ticket 737 (Simpler layout): the one lifecycle pair. Put away (until it replies, or a time; the snooze engine) while the chat is listed; Bring back
- * while it is put away (snoozed, or parked by an older build). Not offered while the chat waits on the person: Needs you lists it anyway.
+ * One way to take a chat out of view: Archive (in the tail). Nothing new is put away from a menu any more; a chat that is already put away
+ * (snoozed, or parked by an older build) keeps its Bring back here, and the engine and its stored data are untouched.
  */
 function addPutAway(f: ChatFacts, ops: ChatActionOps, add: Add): void {
-  if (!ops.putAway || !ops.bringBack) return;
-  const { putAway, bringBack } = ops;
-  if (f.chatSnoozed || f.parked) { add('bringBack', bringBack); return; }
-  const reason = f.turn === 'you' && TURN.blockers.includes(f.turnCause as never) ? R.answerFirst : undefined;
-  const label = (id: SnoozePresetId): string => (id === 'reply' ? PUT_AWAY.copy.untilReply : SNOOZE.presets.find((x) => x.id === id)!.label);
-  add('putAway', () => putAway(PUT_AWAY.presets[0]!), {
-    disabled: reason !== undefined, ...(reason ? { reason } : {}),
-    submenu: PUT_AWAY.presets.map((id) => ({ kind: 'item', id: `put-away-${id}`, label: label(id), onSelect: () => putAway(id) } satisfies MenuEntry)),
-  });
+  if (!ops.bringBack) return;
+  if (f.chatSnoozed || f.parked) add('bringBack', ops.bringBack);
 }
 
 /** Every chat action after Put away. */

@@ -116,6 +116,8 @@ export const SERIOUS_APPROVAL = {
     holdHint: PHONE_NATIVE.approval.holdHint,
     /** The one caption line under Hold to allow (the longer hint is the button's tooltip). */
     holdCaption: 'Letting go early sends nothing',
+    /** How long the hold takes, in plain words (the button's key chip uses the same Allow key). */
+    holdDuration: (ms: number): string => `Hold ${(ms / 1000).toFixed(1).replace(/\.0$/, '')} s`,
     notNow: 'Not now',
   },
 } as const;
@@ -129,6 +131,8 @@ export const APPROVAL_CARD = {
   collapsedLines: 3,
   /** ...or longer than this many characters (about three lines of a wide card). */
   collapsedChars: 360,
+  /** IDX-1259: a command word up to this many characters never breaks inside (a flag stays whole); a longer one breaks anywhere. */
+  wrapWordMax: 48,
   /** "Always allow a · b · c +2 more": how many patterns the button names. */
   alwaysShown: 2,
   /** A one-line command that does not fit gives up its middle but keeps this many characters of its end (Inbox row). */
@@ -138,10 +142,52 @@ export const APPROVAL_CARD = {
   /** Longest pattern shown on the button before it is cut (the full list is in its hover text). */
   alwaysPatternChars: 48,
   copy: {
+    /**
+     * The plain-words line for a command whose every step IDX can name ("Claude wants to create the folder notes and write notes/today.md").
+     * A command it cannot name keeps the count line above; nothing is guessed.
+     */
+    plain: {
+      sentence: (agent: string, parts: readonly string[]) => `${agent} wants to ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0] ?? ''}`,
+      push: (remote: string | null) => `send your latest commits to ${remote ?? 'the remote copy'}`,
+      pull: (remote: string | null) => `get the latest changes from ${remote ?? 'the remote copy'}`,
+      commit: 'save your changes as a commit',
+      makeFolder: (name: string) => `create the folder ${name}`,
+      writeFile: (name: string) => `write ${name}`,
+      touch: (name: string) => `create ${name}`,
+      runTests: 'run the tests',
+      runBuild: 'build the project',
+      runScript: (name: string) => `run the ${name} script`,
+      install: 'install packages',
+      download: (host: string) => `download from ${host}`,
+    },
     /** The live line above the card while an approval waits (IDX-646 wording, same as the Needs-you rail). */
     waiting: 'Needs your OK to continue',
+    /**
+     * ticket 1259: the card's title is one plain line that says the thing, verb first ("Run tests", "Install packages"). The agent is named
+     * in the small line above it ("Claude · High risk"). `andMore` adds the other steps of a chained command.
+     */
+    titles: {
+      tests: 'Run tests', lint: 'Check the code', types: 'Check types', build: 'Build the project', dev: 'Start the app',
+      script: (name: string) => `Run the ${name} script`, program: 'Run a script', command: 'Run a command', install: 'Install packages', uninstall: 'Remove packages', globalInstall: 'Install a tool on this Mac',
+      read: 'Read files', search: 'Search files', list: 'List files', gitLook: 'Look at git changes', gitCommit: 'Commit changes', gitStage: 'Stage changes',
+      gitSwitch: 'Switch branch', gitPush: 'Push commits', forcePush: 'Force-push commits', gitPull: 'Pull changes', gitRewrite: 'Rewrite git history',
+      discard: 'Throw away changes', gitClean: 'Delete untracked files', deleteBranch: 'Delete a branch', createFolder: 'Create a folder', copy: 'Copy files', move: 'Move files',
+      write: 'Change files', deleteFile: 'Delete a file', deleteFiles: 'Delete files', deleteBuild: 'Delete build folders', deleteFolders: 'Delete folders',
+      deleteProject: 'Delete the whole project folder', fetch: 'Fetch from the web', send: 'Send data to a server', publish: 'Publish a package', deploy: 'Deploy',
+      release: 'Run the release script', readSecret: 'Read a secret file', printSecret: 'Print a password or token', sudo: 'Run as administrator',
+      pipeToShell: 'Download and run a script', containers: 'Check containers', container: 'Run a container', cloud: (provider: string) => `Change ${provider} resources`,
+      cloudRead: (provider: string) => `Read from ${provider}`, cloudDelete: (provider: string) => `Delete ${provider} resources`, stop: 'Stop a process',
+      deleteOutside: 'Delete folders outside this project', gitApply: 'Apply a commit', setup: 'Check the setup',
+      account: (cli: string) => `Change your ${cli} account`, accountRead: (cli: string) => `Look at your ${cli} account`,
+      question: (n: number) => (n > 1 ? `Answer ${n} questions` : 'Answer a question'), plan: 'Review the plan',
+      andMore: (title: string, n: number) => `${title} and ${n} more ${n === 1 ? 'step' : 'steps'}`,
+    },
+    /** The small line above the title: who asks, and the risk in words. */
+    kicker: (agent: string, risk: string) => `${agent} · ${risk}`,
     /** Headline: one step, all read-only, mixed. */
     one: (agent: string, what: string) => `${agent} wants to run ${what}`,
+    /** A delete is a finished sentence. "a command that deletes" stops before saying what. */
+    deleteFiles: (agent: string) => `${agent} wants to delete files`,
     allRead: (agent: string, n: number, cloud: string | null) => `${agent} wants to run ${n} read-only ${n === 1 ? 'check' : 'checks'}${cloud ? ` on ${cloud}` : ''}`,
     someCloud: (n: number, provider: string) => ` (${n} on ${provider})`,
     mixed: (agent: string, n: number, parts: string) => `${agent} wants to run ${n} steps: ${parts}`,
@@ -168,7 +214,7 @@ export const APPROVAL_CARD = {
     alwaysHintProject: 'Saved to this project’s Claude settings',
     alwaysHintGrok: 'For the rest of this chat; Grok may also remember it for this project',
     /** Shown when the chat is in Bypass and the CLI asked anyway (Grok keeps its own safety prompts, IDX-660 finding). */
-    bypassNote: (agent: string) => `This chat is in Bypass, and ${agent} asked anyway.`,
+    bypassNote: (agent: string) => `This chat is in Run without asking, and ${agent} asked anyway.`,
     /**
      * IDX-1183: the quiet decision line of an answer nobody pressed for, naming the rule the person chose that gave it. Every answer IDX gives
      * on its own writes one (a press writes "… by you from your Mac / phone").
@@ -201,6 +247,8 @@ export const APPROVAL_FLOW = {
     risk: PHONE_V2.copy.risk,
     confirmTitle: PHONE_V2.copy.confirmTitle,
     notNow: PHONE_V2.copy.confirmCancel,
+    /** A quiet way out of a decision sheet that sends nothing, for a person who cannot reach the scrim (VoiceOver, keyboard). */
+    decideLater: 'Decide later',
     undo: PHONE_V2.copy.undo,
     sendNow: PHONE_V2.copy.runNow,
     allowing: (s: number): string => `Allowing in ${s} s`,

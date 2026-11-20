@@ -41,7 +41,8 @@ describe('Files panel: filter box (audit Next)', () => {
     expect(screen.queryByRole('note')).toBeNull();
     expect(screen.queryByRole('tree')).toBeNull();
     await user.click(within(results).getByRole('button', { name: 'src/greet.js' }));
-    expect(await screen.findByRole('region', { name: 'Preview' })).toHaveTextContent('src/greet.js');
+    // ticket 1247 r2: the file's place reads as a breadcrumb (Files › src › greet.js).
+    expect(await screen.findByTestId('files-breadcrumb')).toHaveTextContent(/Files.*src.*greet\.js/);
     await user.type(box, '{Escape}');
     expect(box).toHaveValue('');
     expect(screen.getByRole('tree')).toBeInTheDocument();
@@ -73,7 +74,7 @@ describe('Files panel: row context menu (audit Next)', () => {
     const row = await screen.findByRole('treeitem', { name: 'README.md' });
     fireEvent.contextMenu(row);
     const menu = await screen.findByRole('menu', { name: 'File' });
-    expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Open in IDXClick', 'Open in Cursor⌘-click', 'Open with default app', 'Reveal in Finder', 'Copy path', 'Mention in chat']);
+    expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Open in IDXClick', 'Open with default app⌘-click', 'Reveal in Finder', 'Copy path', 'Mention in chat']);
     await user.click(within(menu).getByRole('menuitem', { name: 'Mention in chat' }));
     expect(store.getState().composerInsert).toMatchObject({ text: '@README.md' });
     fireEvent.contextMenu(row);
@@ -83,8 +84,8 @@ describe('Files panel: row context menu (audit Next)', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Reveal in Finder' }));
     expect(pm().revealInFinder).toHaveBeenCalledWith('/work/idx/README.md');
     fireEvent.contextMenu(row);
-    await user.click(await screen.findByRole('menuitem', { name: /^Open in Cursor/ }));
-    expect(pm().openInEditor).toHaveBeenCalledWith('/work/idx/README.md', 'cursor');
+    await user.click(await screen.findByRole('menuitem', { name: /^Open with default app/ }));
+    expect(pm().openInEditor).toHaveBeenCalledWith('/work/idx/README.md', 'default');
   });
 
   it('a click shows the file in this panel; ⌘-click opens the editor instead and shows nothing', async () => {

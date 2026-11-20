@@ -1,52 +1,59 @@
-import { PROJECTS_PAGE, RENDERER } from '#config';
+import { ACTION_COPY, PROJECTS_PAGE } from '#config';
+import { ChevronDown, FolderPlus, GitBranch } from 'lucide-react';
 import { useMemo } from 'react';
-import { cn } from '../lib/cn';
-import { useReadingWidth } from '../lib/readingWidth';
 import { PlaceIcon } from '../shell/PlaceIcon';
-import { draftMemory } from '../store/restoreMemory';
-import { useActions, useIdx, useIdxStore } from '../store/context';
+import { useActions, useIdx } from '../store/context';
 import { useFrecencyScores } from '../store/frecency';
 import { homeTargetProject, projectLabel, stripProjectIds } from '../store/selectors';
-import { Truncate } from '../ui';
+import { DropdownMenu, Truncate } from '../ui';
 
 /**
- * ticket 456 the New chat page's "In:" row: where the chat goes. No project (the default, the state of this page) or one of the
- * projects open in this window, most recently opened first. Choosing a project opens that project's blank chat and carries what
- * was typed; nothing is created until the first send.
+ * The new-chat place chip, the first item in the message box's option row. It shows where the first send will go
+ * ("In: <project>" or "In: No project") and can switch before anything is created.
  */
 export function InRow() {
   const actions = useActions();
-  const width = useReadingWidth();
   const projects = useIdx((s) => s.projects);
   const here = useIdx((s) => s.windowProjectIds);
-  const store = useIdxStore();
-  // ticket 1183: the preselected place is the project last in front; "No project" only when there is none or the person picks it.
   const target = useIdx((s) => homeTargetProject(s));
-  // ticket 539: with Labs ▸ Frecency on, the projects you open most (and lately) come first; Off keeps most recently opened.
   const fre = useFrecencyScores();
   const open = useMemo(
     () => stripProjectIds(here, projects).map((id) => projects[id]!)
-      .sort((a, b) => (fre ? (fre.project[b.id] ?? 0) - (fre.project[a.id] ?? 0) : 0) || b.lastOpenedAt - a.lastOpenedAt).slice(0, RENDERER.projects.inRowMax),
+      .sort((a, b) => (fre ? (fre.project[b.id] ?? 0) - (fre.project[a.id] ?? 0) : 0) || b.lastOpenedAt - a.lastOpenedAt),
     [here, projects, fre],
   );
-  const pick = (projectId: string) => {
-    // What is typed here moves with the choice: the composer keeps one draft per place.
-    const typed = draftMemory.get('');
-    if (typed && typed.text.trim()) draftMemory.set(projectId, typed, true);
-    void actions.newChatInProject(projectId);
+  // The store moves what is typed and the picked CLI, model and mode with the draft.
+  const pick = (projectId: string | null) => {
+    actions.placeNewChat(projectId);
   };
+  const current = target ? projects[target] : undefined;
+  // ticket 1259 polish: a draft in a git project shows the branch the first send will run on, read from the project's card (the host's
+  // cached project.cards answer the sidebar already asks for; no extra call). A folder that is not git, or not read yet, shows none.
+  const branch = useIdx((s) => {
+    const card = target ? s.projectCards[target] : undefined;
+    return card?.git && card.branch ? card.branch : null;
+  });
+  const name = current ? projectLabel(current) : PROJECTS_PAGE.noProject;
   return (
-    <div role="radiogroup" aria-label={PROJECTS_PAGE.inAria} data-in-row className={cn('mx-auto flex w-full flex-wrap items-center gap-1 px-gutter pb-2 [&>:first-child]:-ml-2', width)}>
-      {open.map((p) => (
-        <button key={p.id} type="button" role="radio" aria-checked={target === p.id} data-in-option={p.id} onClick={() => { if (target === p.id) store.setState({ homeIn: p.id }); else pick(p.id); }}
-          className={cn('flex h-control-xs max-w-48 items-center gap-1.5 rounded-sm px-2 text-xs transition-quick', target === p.id ? 'bg-overlay-selected text-foreground-strong' : 'text-muted-foreground hover:bg-overlay-hover hover:text-foreground')}>
-          <PlaceIcon project={p} className="size-icon-sm shrink-0" />
-          <Truncate text={projectLabel(p)} />
+    <div data-testid="in-row" className="flex min-w-0 shrink items-center">
+      <DropdownMenu label={PROJECTS_PAGE.inAria} entries={[
+        // ticket 1259: each folder shows its full path in secondary ink (two projects can share a name); search and Add folder like a folder picker.
+        ...open.map((p) => ({
+          kind: 'item' as const, id: p.id, label: projectLabel(p), checked: target === p.id, description: p.path, searchExtra: p.path,
+          glyph: <PlaceIcon project={p} className="size-icon-sm shrink-0" />,
+          onSelect: () => { if (target !== p.id) pick(p.id); },
+        })),
+        { kind: 'item' as const, id: 'none', label: PROJECTS_PAGE.noProject, checked: target === null, onSelect: () => { if (target !== null) pick(null); } },
+        { kind: 'item' as const, id: 'add-folder', label: ACTION_COPY.addFolder, icon: FolderPlus, pin: 'end' as const, onSelect: () => { void actions.addFolder(); } },
+      ]} search={{ label: PROJECTS_PAGE.inSearch, placeholder: PROJECTS_PAGE.inSearch, empty: PROJECTS_PAGE.inSearchEmpty }} trigger={(p) => (
+        <button type="button" {...p} data-testid="in-chip" aria-label={`${PROJECTS_PAGE.inAria}: ${name}${branch ? `, ${branch}` : ''}`} className="flex h-control-sm max-w-full items-center gap-1.5 rounded-md px-2 type-meta text-muted-foreground transition-quick hover:bg-overlay-hover hover:text-foreground focus-ring">
+          {/* ticket 1259: the project shows once on New chat, here, as its folder and name (the header crumb steps aside). */}
+          {current ? <PlaceIcon project={current} className="size-icon-sm shrink-0" /> : null}
+          <Truncate text={name} />
+          {branch ? <span data-testid="in-branch" className="flex min-w-0 items-center gap-1"><GitBranch aria-hidden className="size-icon-sm shrink-0" /><Truncate text={branch} /></span> : null}
+          <ChevronDown aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
         </button>
-      ))}
-      {/* R2-17: No project is the last choice, not the first; it stays the selected one on this page. */}
-      <button type="button" role="radio" aria-checked={target === null} data-in-option="none" onClick={() => store.setState({ homeIn: null })}
-        className={cn('flex h-control-xs items-center rounded-sm px-2 text-xs transition-quick', target === null ? 'bg-overlay-selected text-foreground-strong' : 'text-muted-foreground hover:bg-overlay-hover hover:text-foreground')}>{PROJECTS_PAGE.noProject}</button>
+      )} />
     </div>
   );
 }

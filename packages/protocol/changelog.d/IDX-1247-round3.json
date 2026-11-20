@@ -1,0 +1,16 @@
+{
+  "headline": "On the iPhone, requests read the same as on the Mac, and menus open as sheets.",
+  "improved": [
+    "A request card on the iPhone shows the same risk words and the same plain title as the Mac; low risk is a quiet grey edge, and questions and plans are amber.",
+    "Menus, the model and mode choice and the long-press actions on a chat open as one kind of sheet that starts half height and pulls up to full.",
+    "The Inbox title shrinks into the bar as you scroll, and a running chat can be swiped to Later like the others.",
+    "Pairing is one screen with three steps and the Scan button at the bottom, where your thumb is.",
+    "Settings rows have icons and sit in cards."
+  ],
+  "fixed": [
+    "VoiceOver can use swipe actions and menu actions on a row without swiping or long-pressing."
+  ],
+  "behind": [
+    "The risk rating of a request now lives in one shared place used by the desktop card and the iPhone card."
+  ]
+}

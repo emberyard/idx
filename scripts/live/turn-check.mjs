@@ -16,6 +16,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { PUT_AWAY } from '../../packages/protocol/src/config.ts';
 import { hostRpc, launch, log, openProject, rendererFor, results, skipIntro, sleep, until, untilGone, livePorts } from './lib.mjs';
 
 const args = process.argv.slice(2);
@@ -71,7 +72,7 @@ const T = (C, expr) => C.eval(`(() => { const s = window.__idxTest; ${expr} })()
 const tags = (C) => C.eval(`Object.fromEntries([...document.querySelectorAll('[data-sidebar-section=this-project] [data-chat-row]')].map((r) => [r.dataset.chatRow, r.querySelector('[data-turn-tag]')?.dataset.turnTag ?? null]))`);
 const rowText = (C, sid) => C.eval(`document.querySelector('[data-chat-row="${sid}"]')?.innerText ?? ''`);
 const clickRow = (C, sid) => C.eval(`document.querySelector('[data-chat-row="${sid}"] > button')?.click()`);
-const choice = (C, c) => C.eval(`document.querySelector('[data-turn-choice="${c}"]')?.click()`);
+const choice = (C, c) => C.eval(`document.querySelector('[data-testid="turn-choice-${c}"]')?.click()`);
 const contextMenu = (C, sid) => C.eval(`(() => { const b = document.querySelector('[data-chat-row="${sid}"] > button'); b?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); return !!b; })()`);
 const menuItems = (C) => C.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].map((e) => e.innerText.trim().split('\\n')[0])`);
 const clickItem = (C, re) => C.eval(`(() => { const e = [...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => new RegExp(${JSON.stringify(re)}).test(x.innerText.trim())); e?.click(); return !!e; })()`);
@@ -161,23 +162,16 @@ try {
   await until('menu', async () => (await menuItems(C)).length > 3, 4000);
   const items = await menuItems(C);
   check('the row menu keeps the old lifecycle verbs off the top', !items.includes('Come back to this') && !items.includes('Mark as handled') && !items.includes('Snooze') && !items.includes('Done with this'), items);
+  // IDX-1221 (#1100): Archive is the one way out of view; Put away (snooze presets such as "Until it replies") left the chat menus on purpose.
+  // Archive (PUT_AWAY.copy.menu) is a top row of the row menu; More holds no snooze choice.
+  check('the row menu offers Archive at the top', items.includes(PUT_AWAY.copy.menu), items);
   await clickItem(C, '^More$');
-  await until('more menu', async () => (await menuItems(C)).includes('Put away'), 4000);
+  await sleep(300);
   const more = await menuItems(C);
-  check('the row menu offers Put away under More, and not Come back or Mark as handled', more.includes('Put away') && !more.includes('Come back to this') && !more.includes('Mark as handled') && !more.includes('Snooze') && !more.includes('Done with this'), more);
-  await clickItem(C, '^Put away');
-  await until('put away choices', async () => (await menuItems(C)).includes('Until it replies'), 4000);
-  await clickItem(C, '^Until it replies');
+  check('More offers no Put away, Come back, Mark as handled or snooze choice', !more.includes('Put away') && !more.includes('Until it replies') && !more.includes('Come back to this') && !more.includes('Mark as handled') && !more.includes('Snooze') && !more.includes('Done with this'), more);
   await C.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   await C.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   await closeMenu(C);
-  const away = await until('put away stored', () => C.eval(`!!window.__idxTest.getState().snoozes[${JSON.stringify(CHATS.fresh)}]`), 8000).catch(() => false);
-  // wakeAt null is the real "until it replies" value; `??` would report that as missing.
-  const wakeAt = await C.eval(`(() => { const z = window.__idxTest.getState().snoozes[${JSON.stringify(CHATS.fresh)}]; if (!z) return 'missing'; return z.wakeAt === null ? 'null' : String(z.wakeAt); })()`);
-  check('Put away until it replies keeps the chat with no wake time', away && wakeAt === 'null', { wakeAt });
-  await C.eval(`document.querySelector('[data-put-away-chats]')?.click()`);
-  await until('bring back', () => C.eval(`!!document.querySelector('[data-put-away-back="${CHATS.fresh}"]')`), 4000);
-  check('the put-away fold offers Bring back', await C.eval(`!!document.querySelector('[data-put-away-back="${CHATS.fresh}"]')`));
 
   // 6. widths: no spill, clipped text or missing hover text with the tags and flag in the rows
   for (const theme of ['dark', 'light']) {
@@ -225,14 +219,24 @@ try {
     log(`shots in ${OUT}`);
   }
 
-  // 8. Put away survives a relaunch; the Your turn filter does not come back
+  // 8. A chat put away (snoozed) survives a relaunch; the Your turn filter does not come back
+  // IDX-1207: the menu can no longer put a chat away, but chats snoozed by an older build still live in the host (`chat_snoozes`). Seed one the way the old menu did.
+  const hostSeed = await hostRpc(DIR);
+  const wakeAt = Date.now() + 24 * 3_600_000;
+  await hostSeed.call('snooze.set', { sessionId: CHATS.fresh, wakeAt });
+  hostSeed.close();
+  await until('snooze seeded', () => C.eval(`!!window.__idxTest.getState().snoozes[${JSON.stringify(CHATS.fresh)}]`), 8000);
   await C.eval(`window.dispatchEvent(new Event('pagehide'))`);
   await run.close(); run = undefined;
   await until('port free', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, 15000);
   ({ first, C } = await open());
   await until('this project back', () => C.eval(`!!document.querySelector('[data-this-project]')`), 20000);
   const stillAway = await until('put away back', () => C.eval(`!!window.__idxTest.getState().snoozes[${JSON.stringify(CHATS.fresh)}]`), 10000).catch(() => false);
-  check('after a relaunch the chat is still put away', stillAway);
+  check('after a relaunch the chat is still put away, until the same time', stillAway && (await C.eval(`window.__idxTest.getState().snoozes[${JSON.stringify(CHATS.fresh)}]?.wakeAt ?? null`)) === wakeAt);
+  await until('snoozed fold', () => C.eval(`!!document.querySelector('[data-snoozed-chats]')`), 8000).catch(() => null);
+  await C.eval(`document.querySelector('[data-snoozed-chats]')?.click()`);
+  await until('wake now', () => C.eval(`!!document.querySelector('[data-snooze-wake="${CHATS.fresh}"]')`), 4000).catch(() => null);
+  check('the snoozed fold lists it with Wake now after the relaunch', await C.eval(`!!document.querySelector('[data-snooze-wake="${CHATS.fresh}"]')`));
   check('... and there is still no Your turn filter', !(await C.eval(`!!document.querySelector('[data-turn-filter], [data-turn-list]')`)));
 } catch (err) {
   check('script ran to the end', false, String(err.stack ?? err).slice(0, 600));

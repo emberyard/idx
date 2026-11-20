@@ -159,12 +159,13 @@ describe('meaning-map guard: amber means Needs you, red means stop and read', ()
     // Ticket 1164 (wave 3 kit): the generic parts that draw the Needs-you meaning when they are told to: a Card's `alert` rail, a Chip's `attn` tone (the status and risk chips),
     // a Meter at its near-limit line, a Notice that waits on the person.
     /^ui\/(Card|Chip|Meter|Notice)\.tsx$/, /^chat\/(ChatStatusPill|PermissionCard|risk|SessionHeader|ChatStatus|BackgroundWork|ContextMapView|TerminalAttention|QuestionCard|PlanCard)\.tsx?$/,
-    /^approval\//, /^inbox\//, /^ship\/ShipSheet\.tsx$/ /* ticket 1183: the "No ticket key" warning waits on you (amber with a triangle) */, /^home\//, /^cockpit\//, /^accounts\//, /^sidebar\/(Sidebar|NeedsYouRail|SidebarRail|WatchList|marks|rowDetail)\.tsx?$/, /^app\/ApprovalsRail\.tsx$/,
+    /^approval\//, /^inbox\//, /^newchat\/NewChatDeck\.tsx$/ /* ticket 1259: the New chat page lists what waits on you */, /^ship\/ShipSheet\.tsx$/ /* ticket 1183: the "No ticket key" warning waits on you (amber with a triangle) */, /^home\//, /^cockpit\//, /^accounts\//, /^sidebar\/(Sidebar|NeedsYouRail|SidebarRail|WatchList|marks|rowDetail)\.tsx?$/, /^app\/ApprovalsRail\.tsx$/,
     /^shell\/(TopBar|TilesView)\.tsx$/, /^composer\/(ContextRing|ChatSettings)\.tsx$/, /^details\/ItemViews\.tsx$/, /^activity\/(TimeRegion|LimitsRegion|InboxLimitsLine)\.tsx$/, // ticket 1165: the time-waiting lane; a limit meter at the warn line and its "Near limit" word (colour spec 3.1: Limits and meters)
     // Ticket 1172: a CLI setup notice that blocks the CLI until you act, a row or count that waits on you, a held command, a start that failed and needs a retry,
     // and the CLI mark's own surface inside an amber card.
     /^(?:claude\/ClaudeSetupNotice|cursor\/CursorSetupNotice|gemini\/GeminiPreflight|gemini\/GeminiSetupNotice|grok\/GrokSetupNotice|startfailure\/StartFailureView)\.tsx$/,
     /^(?:browse\/Browser|orchestration\/ChildrenBoard|shell\/ProjectStrip|chat\/CommandSteps|ui\/CliMark)\.tsx$/,
+    /^projects\/ProjectsTable\.tsx$/, // ticket 1259 (pages): the Status cell's "2 need you" (with its dot) is the Needs you count of that project
     /^styles\.css$/, // the terminal in front pulses its edge once when its chat starts needing you
   ];
   const ATTN = new RegExp(`(?:^|[\\s'"\`:!\\[])(?:${COLOUR_PREFIX})-attn(?:-text|-surface|-border)?(?![\\w-])|var\\(--(?:idx|color)-attn(?:-text|-surface|-border)?\\)`);
@@ -185,6 +186,7 @@ describe('meaning-map guard: amber means Needs you, red means stop and read', ()
     'ui/Meter.tsx': 'the reached state (100%) is read out in aria-valuetext and shown beside the meter as its words',
     'ui/Select.tsx': 'the invalid edge only shows beside the Field error text',
     'ui/Textarea.tsx': 'the invalid edge only shows beside the Field error text',
+    'ui/DateTime.tsx': 'the error sentence is the words (unreadable or out of range) and the field is marked aria-invalid',
   };
   it('detects the new classes (self-test)', () => {
     expect(ATTN.test('<p className="text-attn-text">')).toBe(true);

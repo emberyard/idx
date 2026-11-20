@@ -1,0 +1,16 @@
+{
+  "headline": "The phone web app reads like the desktop on a wide screen, and Settings, Usage, Alerts and pairing look like the rest of it.",
+  "new": [
+    "On a computer or tablet from 1024 px wide, Inbox and Projects sit in a slim rail at the left, and text and rows use the desktop's sizes.",
+    "Usage shows the percent first and when it resets as time left and the clock, for example Resets in 3 h 20 m · Fri 09:00.",
+    "Alerts is a three-step card that ticks off each step and shows the next action.",
+    "The pairing page has the app's look: one card, the blue Pair button, light and dark."
+  ],
+  "fixed": [
+    "Stop is a neutral button with its square and its word; Send is the one blue button.",
+    "The open chat in the list has a clear blue edge and its second line stays readable.",
+    "A question's options wrap in the list instead of being cut.",
+    "A finished turn's steps read Worked for 1m 04s · 5 steps, as on the Mac, without a second line repeating it.",
+    "Answered cards fade out; on a phone a chat slides in; reduced motion turns this off."
+  ]
+}

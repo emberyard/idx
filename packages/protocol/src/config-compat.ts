@@ -50,7 +50,13 @@ export const PHONE_COMPAT = {
     // Usage, Labs and the Projects/Search screens arrived after 0.1.59. An older Mac must not be called; the phone answers NotSupported.
     { id: 'phone.screens', since: '0.1.60', methods: ['account.usage', 'account.models', 'phone.usage', 'labs.get', 'project.cards', 'session.search', 'search.status'] },
     // IDX-1166: the PR chip, the read-only card and Send failure to agent. An older Mac does not list these; the phone shows no PR chip and says so.
+    // Edit and Remove on a queued message. An older Mac refuses the call; the phone says it could not take the message back and leaves it queued.
+    { id: 'queue.edit', since: '0.1.86', methods: ['session.cancelQueued'] },
     { id: 'review.ship', since: '0.1.82', methods: ['pr.status', 'pr.checks', 'review.get', 'pr.failureReport', 'pr.sendFailure'] },
+    // A chat with no project. Macs through 0.1.84 do not list this method; the phone must not call it (NotSupported, never a raw refusal).
+    { id: 'quick.chat', since: '0.1.85', methods: ['session.quickStart'] },
+    // IDX-1247: voice notes turned into text on the Mac. An older Mac does not list it; the phone says "update IDX on the Mac" (or uses the iPhone's own speech).
+    { id: 'voice.notes', since: '0.1.89', methods: ['voice.status', 'voice.transcribe'] },
   ],
   /** TestFlight's own link scheme: opens the TestFlight app (the phone's update path). */
   testflightUrl: 'itms-beta://',
@@ -143,7 +149,7 @@ export const DEPRECATIONS: readonly Deprecation[] = [];
  * older value is still a failure. Each `key` is a `CompatProblem.key`.
  */
 export const ADDITIVE_OUTPUT_UNIONS: readonly { key: string; note: string }[] = [
-  { key: 'event:session.event.payload.event', note: 'Next-step chips add a next_steps session event. An older phone skips that one event.' },
+  { key: 'event:session.event.payload.event', note: 'Next-step chips add a next_steps chat event. An older phone skips that one event.' },
   { key: 'session.messages.result.messages[].parts[]', note: 'IDX-1166 adds review_comments and agent_note message parts. An older phone skips the part and still shows the message text.' },
 ];
 

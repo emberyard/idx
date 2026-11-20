@@ -30,8 +30,9 @@ describe('FilesView', () => {
     const { user } = renderWithIdx(<FilesView projectId="p1" />, { client, state });
     await user.click(await screen.findByRole('treeitem', { name: 'README.md' }));
     expect(await screen.findByTestId('file-view')).toHaveAttribute('data-kind', 'markdown');
-    for (const name of ['Reveal in Finder', 'Open in Cursor', 'Copy path']) expect(screen.getByRole('button', { name })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Copy path' }));
+    await user.click(screen.getByTestId('file-open-in'));
+    for (const name of ['Default app', 'Reveal in Finder', 'Copy path']) expect(await screen.findByRole('menuitem', { name })).toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: 'Copy path' }));
     expect(await navigator.clipboard.readText()).toBe('/work/idx/README.md');
   });
   it('a file this chat wrote shows Changes beside Preview and Raw', async () => {
@@ -79,10 +80,12 @@ describe('FilesView', () => {
     expect(await screen.findByRole('heading', { name: 'IDX' }, { timeout: LAZY_RENDER_TIMEOUT_MS })).toBeInTheDocument();
     await user.click(screen.getByRole('treeitem', { name: 'shot.png' }));
     expect(await screen.findByRole('img', { name: 'Preview of shot.png' })).toHaveAttribute('src', 'idx-file://local/work/idx/shot.png');
-    await user.click(screen.getByRole('button', { name: 'Reveal in Finder' }));
+    await user.click(screen.getByTestId('file-open-in'));
+    await user.click(await screen.findByRole('menuitem', { name: 'Reveal in Finder' }));
     expect(pm().revealInFinder).toHaveBeenCalledWith('/work/idx/shot.png');
-    await user.click(screen.getByRole('button', { name: 'Open in Cursor' }));
-    expect(pm().openInEditor).toHaveBeenCalledWith('/work/idx/shot.png', 'cursor');
+    await user.click(screen.getByTestId('file-open-in'));
+    await user.click(await screen.findByRole('menuitem', { name: 'Default app' }));
+    expect(pm().openInEditor).toHaveBeenCalledWith('/work/idx/shot.png', 'default');
     const before = client.calls.filter((c) => c.method === 'files.tree').length;
     act(() => client.emit('files.changed', { root: '/work/idx', changes: [{ type: 'add', path: 'new.txt' }] }));
     act(() => client.emit('files.changed', { root: '/work/idx', changes: [{ type: 'add', path: 'two.txt' }] }));
@@ -109,11 +112,16 @@ describe('FilesView', () => {
     });
     const { user, unmount } = renderWithIdx(<FilesView projectId="p1" />, { client, state });
     await user.click(await screen.findByRole('treeitem', { name: 'a.bin' }));
-    expect(await screen.findByText('No preview for this file type')).toBeInTheDocument();
+    // ticket 1247: a file with no preview says so and offers ways to open it; nothing opens by itself.
+    expect(await screen.findByTestId('file-no-preview')).toHaveTextContent('BIN files are not shown inside the app');
+    expect(pm().openInEditor).not.toHaveBeenCalled();
+    await user.click(screen.getByTestId('open-default'));
+    expect(pm().openInEditor).toHaveBeenCalledWith('/work/idx/a.bin', 'default');
+    vi.mocked(pm().openInEditor).mockClear();
     await user.click(screen.getByRole('treeitem', { name: 'big.log' }));
     expect(await screen.findByText(/Too large to preview/)).toBeInTheDocument();
-    await user.click(await screen.findByRole('button', { name: 'Open in Cursor' }));
-    expect(pm().openInEditor).toHaveBeenCalledWith('/work/idx/big.log', 'cursor');
+    await user.click(await screen.findByTestId('open-default'));
+    expect(pm().openInEditor).toHaveBeenCalledWith('/work/idx/big.log', 'default');
     unmount();
     expect(client.calls).toContainEqual({ method: 'files.watch', params: { root: '/work/idx', on: false, owner: expect.any(String) } });
   });
@@ -144,7 +152,7 @@ describe('FilesView placement (IDX-15)', () => {
     expect(await within(preview).findByTestId('files-open-readme')).toHaveTextContent('Open README.md');
   });
 
-  it('narrow panel: the tree fills it; picking a file replaces the tree with the preview and a back control', async () => {
+  it('narrow panel: the tree fills it; picking a file replaces the tree with the preview and a breadcrumb back (ticket 1247 r2)', async () => {
     ro = installResizeObserver();
     const { user } = renderWithIdx(<FilesView projectId="p1" />, { client: client(), state });
     await screen.findByRole('tree', { name: 'Project files' });
@@ -153,7 +161,7 @@ describe('FilesView placement (IDX-15)', () => {
     await user.click(screen.getByRole('treeitem', { name: 'README.md' }));
     expect(screen.getByRole('region', { name: 'Preview' })).toBeInTheDocument();
     expect(screen.queryByRole('tree', { name: 'Project files' })).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Back to files' }));
+    await user.click(within(screen.getByTestId('files-breadcrumb')).getByRole('button', { name: 'Files' }));
     expect(screen.getByRole('tree', { name: 'Project files' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Preview' })).toBeNull();
     expect(screen.getByRole('treeitem', { name: 'README.md' })).toHaveAttribute('aria-selected', 'true');
@@ -168,5 +176,39 @@ describe('FilesView placement (IDX-15)', () => {
     expect(screen.getByRole('tree', { name: 'Project files' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Preview' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Back to files' })).toBeNull();
+  });
+});
+
+describe('ticket 1247 r2: Files is an explorer', () => {
+  it('files this chat changed carry a mark in the tree, and folders holding one a dot', async () => {
+    const client = createFakeHost({ 'files.tree': ({ dir }: { dir?: string }) => (dir === 'src' ? [{ name: 'greet.js', path: 'src/greet.js', kind: 'file' as const }] : tree) as never, 'files.read': () => ({ kind: 'text', text: 'x' }) });
+    const messages = [makeMessage({ id: 'a1', role: 'assistant', parts: [{ type: 'files_changed', files: [{ path: '/work/idx/src/greet.js', add: 1, del: 0 }] }] as never, ts: 1 })];
+    const { user } = renderWithIdx(<FilesView projectId="p1" />, { client, state: { ...state, activeProjectId: 'p1', activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) }, messages: { s1: messages } } as never });
+    const src = await screen.findByRole('treeitem', { name: /src/ });
+    expect(src.querySelector('[data-changed-mark="dir"]')).not.toBeNull();
+    expect(screen.getByRole('treeitem', { name: 'README.md' }).querySelector('[data-changed-mark]')).toBeNull();
+    await user.click(src);
+    const file = await screen.findByRole('treeitem', { name: /greet\.js/ });
+    expect(file.querySelector('[data-changed-mark="file"]')).toHaveTextContent(FILES_PANEL.copy.changedLetter);
+  });
+  it('a code preview has the Wrap switch (on by default, remembered) and one Open in… menu', async () => {
+    const client = createFakeHost({ 'files.tree': () => [{ name: 'a.ts', path: 'a.ts', kind: 'file' as const }], 'files.read': () => ({ kind: 'text', text: 'const a = 1;' }) });
+    const { user } = renderWithIdx(<FilesView projectId="p1" />, { client, state });
+    await user.click(await screen.findByRole('treeitem', { name: 'a.ts' }));
+    const wrap = await screen.findByTestId('file-wrap');
+    expect(wrap).toHaveAttribute('aria-pressed', 'true');
+    await user.click(wrap);
+    expect(wrap).toHaveAttribute('aria-pressed', 'false');
+    expect(localStorage.getItem('idx:files:wrap')).toBe('0');
+    expect(screen.getAllByTestId('file-open-in')).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Reveal in Finder' })).toBeNull();
+  });
+  it('a PDF shows its first page from the system thumbnailer on the open-elsewhere card', async () => {
+    vi.mocked(pm().fileThumbnail).mockResolvedValueOnce('data:image/png;base64,AA');
+    const client = createFakeHost({ 'files.tree': () => [{ name: 'spec.pdf', path: 'spec.pdf', kind: 'file' as const }] });
+    const { user } = renderWithIdx(<FilesView projectId="p1" />, { client, state });
+    await user.click(await screen.findByRole('treeitem', { name: 'spec.pdf' }));
+    expect(await screen.findByTestId('file-thumbnail')).toHaveAttribute('src', 'data:image/png;base64,AA');
+    expect(pm().fileThumbnail).toHaveBeenCalledWith('/work/idx/spec.pdf');
   });
 });

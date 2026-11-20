@@ -1,5 +1,5 @@
 import { SENDING } from '#config';
-import { Button, Kbd } from '../ui';
+import { Button, Kbd, Tooltip } from '../ui';
 
 export type BlockedChoice = 'send-anyway' | 'answer-first' | 'use-as-answer' | 'skip-card';
 
@@ -26,15 +26,21 @@ export function SendChoice({ question, canAnswer, mode, onPick }: {
         <span className="block text-xs text-muted-foreground">{mode === 'now' ? c.skipCardDetail : c.sendAnywayDetail}</span>
       </span>
       <span className="flex shrink-0 flex-wrap items-center gap-1.5">
-        <Button size="sm" variant={mode === 'queue' ? 'primary' : 'secondary'} data-choice="send-anyway" title={c.sendAnywayDetail} onClick={() => onPick('send-anyway')}>
-          {c.sendAnyway}<Kbd keys="enter" tone={mode === 'queue' ? 'on-primary' : 'default'} />
-        </Button>
+        <Tooltip label={c.sendAnywayDetail}>
+          <Button size="sm" variant={mode === 'queue' ? 'primary' : 'secondary'} data-choice="send-anyway" aria-description={c.sendAnywayDetail} onClick={() => onPick('send-anyway')}>
+            {c.sendAnyway}<Kbd keys="enter" tone={mode === 'queue' ? 'on-primary' : 'default'} />
+          </Button>
+        </Tooltip>
         {canAnswer ? (
-          <Button size="sm" variant="secondary" data-choice="use-as-answer" title={c.useAsAnswerDetail} onClick={() => onPick('use-as-answer')}>{c.useAsAnswer}</Button>
+          <Tooltip label={c.useAsAnswerDetail}>
+            <Button size="sm" variant="secondary" data-choice="use-as-answer" aria-description={c.useAsAnswerDetail} onClick={() => onPick('use-as-answer')}>{c.useAsAnswer}</Button>
+          </Tooltip>
         ) : null}
-        <Button size="sm" variant={mode === 'now' ? 'primary' : 'secondary'} data-choice="skip-card" title={c.skipCardDetail} onClick={() => onPick('skip-card')}>
-          {c.skipCard}<Kbd keys="ctrl+enter" tone={mode === 'now' ? 'on-primary' : 'default'} />
-        </Button>
+        <Tooltip label={c.skipCardDetail}>
+          <Button size="sm" variant={mode === 'now' ? 'primary' : 'secondary'} data-choice="skip-card" aria-description={c.skipCardDetail} onClick={() => onPick('skip-card')}>
+            {c.skipCard}<Kbd keys="ctrl+enter" tone={mode === 'now' ? 'on-primary' : 'default'} />
+          </Button>
+        </Tooltip>
         <Button size="sm" variant="secondary" data-choice="answer-first" onClick={() => onPick('answer-first')}>{c.answerFirst}<Kbd keys="esc" /></Button>
       </span>
     </div>

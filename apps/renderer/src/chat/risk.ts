@@ -1,9 +1,9 @@
-import { ShieldAlert, ShieldCheck, OctagonAlert, type LucideIcon } from 'lucide-react';
+import { OctagonAlert, Shield, TriangleAlert, type LucideIcon } from 'lucide-react';
+import { RISK_RULE, type RiskId } from '@idx/tokens';
 import { APPROVAL_RISK } from '#config';
 import type { Permission } from '../host/rpc';
 import type { GlyphKind } from '../ui';
-import { DANGER_RULES } from '@idx/protocol/config-approval-card';
-import { describeCommand } from '@idx/protocol/command-steps';
+import { requestDanger } from '@idx/protocol/approval-tier';
 import { assessRisk, DEFAULT_RISK } from './shellRun';
 import { str } from './toolSteps';
 
@@ -17,9 +17,10 @@ export const RISK_STYLE = {
   danger: { shell: 'border-2 border-error bg-error-surface', head: 'text-error-foreground font-semibold', icon: 'text-error-foreground', reason: 'text-error-foreground font-medium', rail: 'border-2 border-error bg-error-surface' },
 } as const satisfies Record<(typeof APPROVAL_RISK)[RiskLevel]['tone'], Record<string, string>>;
 
-const ICONS: Record<(typeof APPROVAL_RISK)[RiskLevel]['icon'], LucideIcon> = { 'shield-check': ShieldCheck, 'shield-alert': ShieldAlert, 'octagon-alert': OctagonAlert };
+const RISK_ICON: Record<(typeof RISK_RULE)[RiskId]['icon'], LucideIcon> = { shield: Shield, triangle: TriangleAlert, octagon: OctagonAlert };
+const RISK_OF_LEVEL: Record<RiskLevel, RiskId> = { safe: 'low', caution: 'medium', serious: 'high' };
 
-export const riskIcon = (level: RiskLevel): LucideIcon => ICONS[APPROVAL_RISK[level].icon] ?? ShieldAlert;
+export const riskIcon = (level: RiskLevel): LucideIcon => RISK_ICON[RISK_RULE[RISK_OF_LEVEL[level]].icon];
 export const riskStyle = (level: RiskLevel) => RISK_STYLE[APPROVAL_RISK[level].tone];
 /** A request with no verdict (an older host, a question) looks like CAUTION: the look it always had. */
 export const levelOf = (p: Pick<Permission, 'risk'>): RiskLevel => p.risk?.level ?? 'caution';
@@ -34,14 +35,9 @@ export function worstRisk(ps: readonly Pick<Permission, 'risk'>[] | undefined): 
 /** The status glyph of a chat that waits on a request of this level. */
 export const glyphOfRisk = (level: RiskLevel): GlyphKind => APPROVAL_RISK[level].glyph;
 
-/** ticket 660: red is only for a request that deletes or can spend money (by its steps, or the judge's rule for other tools). */
+/** ticket 660: red is only for a request that deletes or can spend money (by its steps, or the judge's rule for other tools). Shared with the phone. */
 export function permissionDanger(permission: Pick<Permission, 'tool' | 'input' | 'risk'>): boolean {
-  const command = permission.tool === 'Bash' ? str(permission.input, 'command') : null;
-  if (command) return describeCommand(command).danger;
-  const rule = permission.risk?.ruleId;
-  if (!rule) return false;
-  if (DANGER_RULES.ids.includes(rule)) return true;
-  return rule === 'mcp.serious' && DANGER_RULES.mcpName.test(permission.tool);
+  return requestDanger(permission);
 }
 
 const IRREVERSIBLE = new Set(['reset-hard', 'push-force', 'mkfs', 'dd']);

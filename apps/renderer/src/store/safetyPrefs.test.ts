@@ -99,6 +99,32 @@ describe('safety prefs come from the host (ticket 412)', () => {
     expect(usePrefs.getState().trustByProject).toEqual({ a: 'balanced' });
   });
 
+  it('re-reads after a reconnect and ignores an open that is not a reconnect', async () => {
+    const host = createFakeHost(fakeSafety());
+    const feed = startSafetyFeed(host); off = feed.off;
+    await feed.ready;
+    host.calls.length = 0;
+    host.setStatus('closed');
+    host.setStatus('open');
+    expect(host.calls.filter((c) => c.method === 'safety.get')).toHaveLength(1);
+    host.setStatus('open');
+    expect(host.calls.filter((c) => c.method === 'safety.get')).toHaveLength(1);
+  });
+
+  it('an open while the first load is in flight does not import twice', async () => {
+    const safe = fakeSafety({ imported: false });
+    const waiters: ((v: ReturnType<typeof safe.snapshot>) => void)[] = [];
+    const host = createFakeHost({ ...safe, 'safety.get': () => new Promise((resolve) => { waiters.push(resolve); }) });
+    const feed = startSafetyFeed(host); off = feed.off;
+    host.setStatus('open');
+    const snap = safe.snapshot();
+    for (const w of [...waiters]) w(snap);
+    await feed.ready;
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(host.calls.filter((c) => c.method === 'safety.import')).toHaveLength(1);
+  });
+
   it('the fake host rejects wrong shapes like the real one', async () => {
     const host = createFakeHost(fakeSafety());
     await expect(host.call('safety.set', { trustByProject: { a: 'root' } } as never)).rejects.toThrow();

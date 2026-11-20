@@ -196,16 +196,19 @@ try {
   const side = await M.eval(`(() => {
     const rows = [...document.querySelectorAll('[data-project-row]')].map((li) => ({
       name: li.querySelector('[data-project-open]')?.innerText.split('\\n')[0].trim() ?? '',
-      addInOwnGroup: li.querySelector('[data-new-chat-in]')?.getAttribute('data-new-chat-in') === li.getAttribute('data-project-row') || !!li.querySelector('[data-row-new-chat]'), // IDX-419: a project with chats has the + in its row (data-row-new-chat)
+      // #1146/#1259: the hover + is gone (New chat has three doors); only an EMPTY project keeps its "New chat in" text row, and it must name its own project.
+      addInOwnGroup: [...li.querySelectorAll('[data-new-chat-in]')].every((b) => b.getAttribute('data-new-chat-in') === li.getAttribute('data-project-row')) && !li.querySelector('[data-row-new-chat]'),
+      newChatRows: li.querySelectorAll('[data-new-chat-in]').length,
     }));
     const nav = document.querySelector('nav[aria-label=Sidebar]');
     const r = document.createRange(); r.selectNodeContents(nav);
     const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
     const copy = sel.toString(); sel.removeAllRanges();
-    return { rows, copy, draggableAtRest: nav.querySelectorAll('[draggable=true]').length };
+    const strayNewChat = [...document.querySelectorAll('nav[aria-label=Sidebar] [data-new-chat-in]')].filter((b) => !b.closest('[data-project-row]')).length;
+    return { rows, strayNewChat, copy, draggableAtRest: nav.querySelectorAll('[draggable=true]').length };
   })()`);
   check('1 sidebar: every project row shows a name (blank/generated → Untitled sandbox)', side.rows.length >= 3 && side.rows.every((r) => r.name && /proejct 1|Untitled sandbox/.test(r.name)), side.rows);
-  check('1 sidebar: each "New chat in" row sits inside its own project group', side.rows.every((r) => r.addInOwnGroup), side.rows);
+  check('1 sidebar: each "New chat in" row sits inside its own project group (none stray outside a group)', side.rows.every((r) => r.addInOwnGroup) && side.strayNewChat === 0, { rows: side.rows, stray: side.strayNewChat });
   check('1 sidebar: a selection copy keeps project and chat names (no draggable rows at rest)', side.draggableAtRest === 0 && /proejct 1/.test(side.copy) && /can you see this/i.test(side.copy), { draggableAtRest: side.draggableAtRest, copy: side.copy.slice(0, 300) });
   const menus = await M.eval(`(async () => {
     const rows = [...document.querySelectorAll('[data-project-open]')];
@@ -313,16 +316,18 @@ try {
   };
   await theme('light'); await sleep(300);
   const closed = await M.eval(FOLDS_PROBE);
-  check('8 folds: the closed Worked row names steps, failures and files (the clock is the header)', /^Worked · 5 steps · 1 failed · 2 files$/.test(closed.work), closed.work);
+  // DESIGN-V3 / IDX-1247 (#1144): a finished row may lead with "Worked for <time>" (one collapsed line per turn); ticket 755's clock-free row is superseded.
+  check('8 folds: the closed Worked row names steps, failures and files', /^Worked(?: for [^·]+)? · 5 steps · 1 failed · 2 files$/.test(closed.work), closed.work);
   check('8 folds: everything starts closed (only headers in the page)', closed.heads.length >= 1 && closed.heads.every((h) => !h.open), closed.heads);
   await dpr2(2560, 1440, 'folds-after-closed-2560x1440@2x.png');
   await M.eval(`document.querySelector('[role=log] [data-work-label]').closest('button').click()`);
   await sleep(500);
   const opened = await M.eval(FOLDS_PROBE);
   check('8 folds: opening the block shows the failed step open and its error text', opened.failedText && opened.heads.some((h) => h.open && /pnpm test|Run the tests/.test(h.name)), opened.heads);
-  check('8 folds: every header is one button, chevron first, no Collapse/Expand aria-label, tall enough', opened.heads.every((h) => h.chevronFirst && !/Collapse|Expand/.test(h.label ?? '') && h.h >= 22), opened.heads);
+  // #1078 (IDX-1223): the Worked row keeps its chevron first; step and thought rows share one grid and carry theirs at the row's end (shown on hover or when open).
+  check('8 folds: every header is one button with a chevron (the Worked row first), no Collapse/Expand aria-label, tall enough', opened.heads.length >= 2 && opened.heads.every((h) => !/Collapse|Expand/.test(h.label ?? '') && h.h >= 22) && opened.heads[0].chevronFirst, opened.heads);
   // open every remaining header (thinking, passing steps, the subagent), then remember the set
-  for (let i = 0; i < 6; i++) await M.eval(`(() => { const b = [...document.querySelectorAll('[role=log] button[aria-expanded=false]')].find((b) => !b.disabled && b.firstElementChild?.hasAttribute('data-fold-chevron')); b?.click(); })()`), await sleep(150);
+  for (let i = 0; i < 6; i++) await M.eval(`(() => { const b = [...document.querySelectorAll('[role=log] button[aria-expanded=false]')].find((b) => !b.disabled && !!b.querySelector('[data-fold-chevron]')); b?.click(); })()`), await sleep(150);
   await sleep(300);
   const all = await M.eval(FOLDS_PROBE);
   const openSet = JSON.stringify(all.heads.map((h) => `${h.name}:${h.open}`));
@@ -430,7 +435,7 @@ try {
   const st = await M.eval(STORY_PROBE);
   check('10 story: every sentence the agent wrote between steps is visible with every fold closed', st.open === 0 && st.shown.every(Boolean), st);
   check('10 story: the turn reads say → steps → say → steps → … → answer', st.flow === 'say steps say steps say steps say steps answer', st.flow);
-  check('10 story: each steps row names its own count (2, 2, 1, 2 steps) and not a second duration', st.works.length === 4 && ['2 steps', '2 steps', '1 step', '2 steps'].every((n, i) => st.works[i]?.endsWith(n) && /^Worked · /.test(st.works[i]) && !/\d+s/.test(st.works[i])), st.works);
+  check('10 story: each steps row names its own count (2, 2, 1, 2 steps)', st.works.length === 4 && ['2 steps', '2 steps', '1 step', '2 steps'].every((n, i) => st.works[i]?.endsWith(n) && /^Worked(?: for [^·]+)? · /.test(st.works[i])), st.works);
   check('10 story: thinking stays folded (its text is not in the flow)', !st.thought, st);
   check('10 story: the final answer (Copy answer) is only the last reply, as before', st.answerOnlyFinal, st);
   const wide = {};

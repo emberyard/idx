@@ -1,0 +1,16 @@
+{
+  "headline": "The phone web app is two panes on a tablet or a computer, with a new message box and clearer approval cards.",
+  "new": [
+    "On a tablet or a computer the phone web app shows the chat list on the left and the open chat on the right.",
+    "Before you open a chat, the right side offers the oldest chat that waits on you, or a new chat.",
+    "The message box is one raised box: + to mention a file or paste, what the chat runs on, then the mic and Send."
+  ],
+  "fixed": [
+    "An approval card shows the risk in words on top, what is asked as its title, and why it is risky under it.",
+    "Waiting cards in the list carry the same risk edge as in the chat, and the open chat is marked in the list.",
+    "The wide layout no longer claims nothing needs you while your Mac is not reachable."
+  ],
+  "behind": [
+    "The two old wide layouts (Inbox at 1100 px and the chat rail) are replaced by one two-pane rule in the app shell."
+  ]
+}

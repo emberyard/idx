@@ -9,13 +9,14 @@ import { TABS_SIZES, TABS_VARIANTS } from './Tabs';
 
 export { T, Chevron, Icon, type IconName } from './base';
 export { SF_SYMBOL } from './symbols';
-export { ContextMenu, type MenuItem } from './ContextMenu';
+export { ContextMenu, MenuRow, MenuSheet, type MenuItem } from './ContextMenu';
 export { SHEET_FORM } from './Sheet';
-export { Button, IconButton, buttonColors, type ButtonVariant, type ButtonSize } from './Button';
+export { Button, IconButton, StopButton, buttonColors, type ButtonVariant, type ButtonSize } from './Button';
+export { ActionRow, type RowAction } from './ActionRow';
 export { Badge, Chip, badgeColors, type BadgeTone } from './Chip';
 export { Field, Input, SearchField, Segmented, Switch as SwitchRow, Textarea } from './Fields';
 export { CliMark, InfoRow, Row, markText, type RowProps, type RowVariant } from './Row';
-export { Sheet } from './Sheet';
+export { Sheet, type SheetDetent } from './Sheet';
 export { Card, EmptyState, Loader, Meter, Notice, Skeleton, Toast, METER_NEAR, METER_REACHED } from './Surfaces';
 export { Press, TextButton } from './Press';
 export { Tabs, type TabItem } from './Tabs';

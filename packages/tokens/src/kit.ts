@@ -1,3 +1,4 @@
+import { STATUS_RULE } from './statusColour.ts';
 import type { ColorRole, radius, motion } from './tokens.ts';
 
 /**
@@ -19,7 +20,7 @@ export type KitName =
   | 'Button' | 'IconButton' | 'Input' | 'SearchField' | 'Textarea' | 'Select' | 'Field' | 'Switch' | 'Check' | 'Segmented' | 'Tabs'
   | 'Row' | 'Card' | 'Notice' | 'Badge' | 'Chip' | 'Meter' | 'Table' | 'DropdownMenu' | 'Listbox' | 'Popover' | 'Dialog' | 'DialogFooter'
   | 'Sheet' | 'Toast' | 'Tooltip' | 'EmptyState' | 'Loader' | 'Skeleton' | 'Kbd' | 'Fold' | 'StatusGlyph' | 'Truncate' | 'VirtualList'
-  | 'ResizeHandle' | 'StopConfirm' | 'TextLink' | 'Radio' | 'RadioGroup' | 'FoldToggle' | 'FoldHeader' | 'DateRange';
+  | 'ResizeHandle' | 'StopConfirm' | 'TextLink' | 'Radio' | 'RadioGroup' | 'FoldToggle' | 'FoldHeader' | 'DateRange' | 'DateTime';
 
 export interface KitSpec {
   variants: readonly string[];
@@ -174,7 +175,7 @@ export const KIT: Readonly<Record<KitName, KitSpec>> = {
     variants: CHIP_VARIANTS, sizes: { desktop: { sm: 20, md: 28 }, phone: { md: 32 } }, states: hoverStates, roles: CHIP_ROLES, ink: CHIP_INK,
     tokens: [...overlay, 'field-border', 'muted-foreground', 'foreground', 'foreground-strong', 'focus'], radius: 'full', motion: 'fast', role: null, minTarget: T(24), surfaces: ALL,
   }),
-  Meter: spec({ props: ['testId', 'tone'],
+  Meter: spec({ props: ['testId', 'tone', 'size'],
     variants: ['bar', 'ring', 'segmented'], sizes: { desktop: { bar: 4, ring: 16 }, phone: { bar: 6 } }, states: ['ok', 'near', 'reached', 'unknown', 'neutral'],
     roles: Object.fromEntries(['bar', 'ring', 'segmented'].map((v) => [v, { ok: 'foreground', near: 'attn', reached: 'danger', unknown: 'overlay-hover', neutral: 'foreground' }])) as KitSpec['roles'],
     ink: Object.fromEntries(['bar', 'ring', 'segmented'].map((v) => [v, { ok: 'muted-foreground', near: 'attn-text', reached: 'danger-text', unknown: 'muted-foreground', neutral: 'muted-foreground' }])) as KitSpec['ink'],
@@ -185,13 +186,13 @@ export const KIT: Readonly<Record<KitName, KitSpec>> = {
     roles: { plain: { rest: 'background', hover: 'overlay-hover', selected: 'overlay-selected' }, sortable: { rest: 'background', hover: 'overlay-hover', selected: 'overlay-selected' } },
     ink: { plain: { rest: 'foreground' }, sortable: { rest: 'foreground', sorted: 'foreground-strong' } }, tokens: ['border', 'background', 'muted-foreground', 'foreground', 'foreground-strong', ...overlay, 'focus'], radius: 'md', motion: null, role: null, minTarget: T(28), surfaces: D,
   }),
-  DropdownMenu: spec({ variants: ['menu', 'sections'], sizes: { desktop: { md: 28 } }, states: ['rest', 'hover', 'selected', 'disabled', 'open'], roles: MENU_ROLES, ink: MENU_INK, tokens: ['popover', 'overlay-selected', 'foreground', 'foreground-strong', 'muted-foreground'], radius: 'lg', motion: 'base', role: 'menu', minTarget: T(28), surfaces: D }),
-  Listbox: spec({ variants: ['picker'], sizes: { desktop: { md: 28 } }, states: ['rest', 'hover', 'selected', 'disabled', 'open'], roles: { picker: MENU_ROLES.menu }, ink: { picker: MENU_INK.menu }, tokens: ['popover', 'overlay-selected', 'foreground', 'foreground-strong', 'muted-foreground'], radius: 'lg', motion: 'base', role: 'listbox', minTarget: T(28), surfaces: D }),
+  DropdownMenu: spec({ variants: ['menu', 'sections'], sizes: { desktop: { md: 32 } }, states: ['rest', 'hover', 'selected', 'disabled', 'open'], roles: MENU_ROLES, ink: MENU_INK, tokens: ['popover', 'overlay-selected', 'foreground', 'foreground-strong', 'muted-foreground'], radius: 'lg', motion: 'base', role: 'menu', minTarget: T(32), surfaces: D }),
+  Listbox: spec({ variants: ['picker'], sizes: { desktop: { md: 32 } }, states: ['rest', 'hover', 'selected', 'disabled', 'open'], roles: { picker: MENU_ROLES.menu }, ink: { picker: MENU_INK.menu }, tokens: ['popover', 'overlay-selected', 'foreground', 'foreground-strong', 'muted-foreground'], radius: 'lg', motion: 'base', role: 'listbox', minTarget: T(32), surfaces: D }),
   Popover: spec({ variants: ['anchored'], states: ['open'], roles: { anchored: { open: 'popover' } }, ink: { anchored: { open: 'foreground' } }, tokens: ['popover', 'foreground', 'muted-foreground', 'border'], radius: 'lg', motion: 'base', role: 'dialog', minTarget: T(24), surfaces: D }),
-  Dialog: spec({ variants: ['confirm', 'form', 'danger'], sizes: { desktop: { md: 480, wide: 720 } }, states: ['open'], roles: { confirm: { open: 'popover' }, form: { open: 'popover' }, danger: { open: 'popover' } }, ink: { confirm: { open: 'foreground' }, form: { open: 'foreground' }, danger: { open: 'foreground' } }, tokens: ['popover', 'foreground', 'muted-foreground', 'border', 'backdrop'], radius: 'xl', motion: 'base', role: 'dialog', minTarget: T(24), surfaces: D }),
+  Dialog: spec({ variants: ['confirm', 'form', 'danger'], sizes: { desktop: { md: 480, wide: 720, settings: 1030 } }, states: ['open'], roles: { confirm: { open: 'popover' }, form: { open: 'popover' }, danger: { open: 'popover' } }, ink: { confirm: { open: 'foreground' }, form: { open: 'foreground' }, danger: { open: 'foreground' } }, tokens: ['popover', 'foreground', 'muted-foreground', 'border', 'backdrop'], radius: 'xl', motion: 'base', role: 'dialog', minTarget: T(24), surfaces: D }),
   DialogFooter: spec({ variants: ['default'], states: ['rest'], tokens: ['border'], radius: 'md', motion: null, minTarget: T(24), surfaces: D }),
   Sheet: spec({ variants: ['action', 'confirm', 'review', 'tall'], sizes: { phone: { max: 90 } }, states: ['open'], roles: { action: { open: 'popover' }, confirm: { open: 'popover' }, review: { open: 'popover' }, tall: { open: 'popover' } }, ink: { action: { open: 'foreground' }, confirm: { open: 'foreground' }, review: { open: 'foreground' }, tall: { open: 'foreground' } }, tokens: ['popover', 'foreground', 'backdrop'], radius: 'xl', motion: 'slow', role: 'dialog', minTarget: T(24), surfaces: PHONE }),
-  Toast: spec({ variants: ['info', 'undo', 'error'], states: ['rest'], roles: { info: { rest: 'popover' }, undo: { rest: 'popover' }, error: { rest: 'popover' } }, ink: { info: { rest: 'foreground' }, undo: { rest: 'foreground' }, error: { rest: 'foreground' } }, tokens: ['popover', 'foreground', 'danger-text'], radius: 'lg', motion: 'base', role: 'status', minTarget: T(24), surfaces: ALL }),
+  Toast: spec({ variants: ['info', 'undo', 'error'], states: ['rest'], roles: { info: { rest: 'card' }, undo: { rest: 'card' }, error: { rest: 'card' } }, ink: { info: { rest: 'foreground' }, undo: { rest: 'foreground' }, error: { rest: 'foreground' } }, tokens: ['card', 'foreground', 'danger-text'], radius: 'lg', motion: 'base', role: 'status', minTarget: T(24), surfaces: ALL }),
   Tooltip: spec({ variants: ['label', 'label-key'], states: ['open'], roles: { label: { open: 'popover' }, 'label-key': { open: 'popover' } }, ink: { label: { open: 'foreground' }, 'label-key': { open: 'foreground' } }, tokens: ['popover', 'foreground', 'muted-foreground'], radius: 'md', motion: 'fast', role: 'tooltip', minTarget: T(24), surfaces: D }),
   EmptyState: spec({ variants: ['page', 'compact'], states: ['rest'], roles: { page: { rest: 'background' }, compact: { rest: 'background' } }, ink: { page: { rest: 'muted-foreground' }, compact: { rest: 'muted-foreground' } }, tokens: ['muted-foreground', 'foreground', 'overlay-hover'], radius: 'full', motion: null, role: 'status', minTarget: T(24), surfaces: ALL }),
   Loader: spec({ variants: ['spinner'], sizes: { desktop: { sm: 12, md: 16 }, phone: { md: 16 } }, states: ['rest'], roles: { spinner: { rest: 'background' } }, ink: { spinner: { rest: 'muted-foreground' } }, tokens: ['muted-foreground'], radius: 'full', motion: 'base', role: 'status', minTarget: T(12), surfaces: ALL }),
@@ -205,6 +206,20 @@ export const KIT: Readonly<Record<KitName, KitSpec>> = {
   ResizeHandle: spec({ variants: ['horizontal', 'vertical'], states: ['rest', 'hover', 'pressed', 'focus'], tokens: [...overlay, 'focus', 'border'], radius: 'sm', motion: 'fast', role: 'separator', minTarget: T(8), surfaces: D }),
   StopConfirm: spec({ variants: ['confirm', 'destructive'], states: ['rest', 'focus'], tokens: ['foreground', 'danger-solid', 'on-danger', 'focus'], radius: 'md', motion: null, role: 'alertdialog', minTarget: T(24), surfaces: D }),
   DateRange: spec({ variants: ['range'], states: ['rest', 'open'], roles: { range: { rest: 'background', open: 'popover' } }, ink: { range: { rest: 'muted-foreground', open: 'foreground' } }, tokens: ['background', 'popover', 'foreground', 'foreground-strong', 'muted-foreground', 'subtle-foreground', 'field-border', ...overlay, 'focus'], radius: 'md', motion: 'base', role: 'button', minTarget: T(28), surfaces: D }),
+  DateTime: spec({
+    variants: ['datetime', 'date'], sizes: { desktop: { md: 32, sm: 28 } },
+    states: ['rest', 'hover', 'focus', 'disabled', 'invalid', 'open'],
+    roles: {
+      datetime: { rest: 'background', hover: 'background', focus: 'background', disabled: 'background', invalid: 'background', open: 'popover' },
+      date: { rest: 'background', hover: 'background', focus: 'background', disabled: 'background', invalid: 'background', open: 'popover' },
+    },
+    ink: {
+      datetime: { rest: 'foreground', disabled: 'subtle-foreground', invalid: 'danger-text', open: 'foreground' },
+      date: { rest: 'foreground', disabled: 'subtle-foreground', invalid: 'danger-text', open: 'foreground' },
+    },
+    tokens: ['background', 'popover', 'foreground', 'foreground-strong', 'muted-foreground', 'subtle-foreground', 'danger-text', 'field-border', ...overlay, 'focus', 'border'],
+    radius: 'md', motion: 'base', role: 'combobox', minTarget: T(28), surfaces: D,
+  }),
 };
 
 export const KIT_NAMES = Object.keys(KIT) as readonly KitName[];
@@ -229,7 +244,7 @@ export function expectedImpl(surface: KitSurface): KitImpl {
  * (`packages/protocol/src/config-phone-words.ts`); each surface draws them. A test (`U/kitContract.test.tsx`) keeps the thresholds equal to the protocol's.
  */
 export const WIDGETS = {
-  /** Risk chip: icon + word, never a dot alone. High paints `danger-surface` / `danger-text` on every surface. */
+  /** Risk chip: icon + word. Intensity follows `RISK_RULE` (low ink, medium amber text, high red text). The card stays plain. */
   riskChip: {
     levels: ['safe', 'caution', 'serious', 'question', 'plan', 'unrated'],
     tone: { safe: 'quiet', caution: 'attn', serious: 'danger', question: 'quiet', plan: 'quiet', unrated: 'quiet' },
@@ -240,9 +255,9 @@ export const WIDGETS = {
   /** Status chip: the states in the order a list reads them (`ATTENTION_STATE` words). */
   statusChip: {
     states: ['needs_you', 'running', 'failed', 'done', 'snoozed', 'new_reply'],
-    tone: { needs_you: 'attn', running: 'neutral', failed: 'danger', done: 'ok', snoozed: 'neutral', new_reply: 'neutral' },
+    tone: { needs_you: STATUS_RULE.waiting.hue, running: STATUS_RULE.running.hue, failed: STATUS_RULE.failed.hue, done: STATUS_RULE.done.hue, snoozed: STATUS_RULE.stopped.hue, new_reply: STATUS_RULE.stopped.hue },
     /** Working carries a live glyph (no hue); every state has a shape and a word. */
-    glyph: { needs_you: 'triangle', running: 'loader', failed: 'octagon', done: 'check', snoozed: 'clock', new_reply: 'dot' },
+    glyph: { needs_you: STATUS_RULE.waiting.icon, running: STATUS_RULE.running.icon, failed: STATUS_RULE.failed.icon, done: STATUS_RULE.done.icon, snoozed: 'clock', new_reply: 'dot' },
     fill: { attn: 'attn-surface', danger: 'danger-surface', ok: 'ok-surface', neutral: 'overlay-hover' },
     ink: { attn: 'attn-text', danger: 'danger-text', ok: 'ok-text', neutral: 'muted-foreground' },
   },
@@ -257,10 +272,12 @@ export const WIDGETS = {
    * Keys equal `STATUS_GLYPH_KEYS`.
    */
   statusGlyph: {
-    keys: ['waiting', 'failed', 'working'],
-    waiting: { shape: 'triangle', lucide: 'triangle', sfSymbol: 'triangle.fill', tone: 'attn', sizePt: 12, motion: 'still' },
-    failed: { shape: 'x', lucide: 'x', sfSymbol: 'xmark', tone: 'danger', sizePt: 12, motion: 'still' },
-    working: { shape: 'ring', lucide: 'circle', sfSymbol: 'circle', tone: 'neutral', sizePt: 12, motion: 'still' },
+    keys: ['waiting', 'failed', 'working', 'stopped'],
+    waiting: { shape: 'triangle', lucide: 'triangle', sfSymbol: 'triangle.fill', tone: STATUS_RULE.waiting.hue, sizePt: 12, motion: 'still' },
+    failed: { shape: STATUS_RULE.failed.icon, lucide: STATUS_RULE.failed.icon, sfSymbol: 'xmark', tone: STATUS_RULE.failed.hue, sizePt: 12, motion: 'still' },
+    working: { shape: 'ring', lucide: 'circle', sfSymbol: 'circle', tone: STATUS_RULE.running.hue, sizePt: 12, motion: 'still' },
+    /** Stopped and paused are ink. Never the failed cross. */
+    stopped: { shape: 'ring', lucide: 'circle', sfSymbol: 'circle', tone: STATUS_RULE.stopped.hue, sizePt: 12, motion: 'still' },
   },
   /** Usage meter: `ACCOUNTS.usage.warnAtPercent` (protocol) is the near threshold; 100 is reached; a missing value is `unknown` ("Not reported by <CLI>"), never 0. */
   usageMeter: { nearAt: 80, reachedAt: 100, unknown: 'unknown' },

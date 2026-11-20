@@ -3,15 +3,16 @@ import { useToastSession } from './toastSession';
 import { tuned } from '../theme/prefs';
 import { RENDERER } from '#config';
 import { size } from '@idx/tokens';
-import { CircleAlert, CircleCheck, Info, MoreHorizontal, TriangleAlert, X } from 'lucide-react';
+import { CircleAlert, MoreHorizontal, TriangleAlert, X } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { cn } from '../lib/cn';
 import { uid } from '../lib/uid';
 import { Button, IconButton } from './Button';
 import { DropdownMenu } from './DropdownMenu';
-import { exitMs } from './presence';
 import { StatusGlyph } from './StatusGlyph';
+import { exitMs } from './presence';
 
 export interface ToastInput {
   title: string;
@@ -80,10 +81,16 @@ export const toast = (t: ToastInput): string => useToasts.getState().push(t);
 
 /** ticket 1164: the contract's variants. A toast with an Undo action is `undo` (the phones draw it with the same 5 s window); every non-error tone is `info`. */
 export const TOAST_VARIANTS = ['info', 'undo', 'error'] as const;
-const ICON = { neutral: Info, success: CircleCheck, warning: TriangleAlert, attn: TriangleAlert, error: CircleAlert } as const;
-const TINT = { neutral: 'text-muted-foreground', success: 'text-ok-text', warning: 'text-muted-foreground', attn: 'text-attn-text', error: 'text-danger-text' } as const;
 /** The lead word a screen reader hears before the title, so the tone is never colour alone. */
 const LEAD = { neutral: '', success: 'Done. ', warning: 'Warning. ', attn: 'Needs you. ', error: 'Error. ' } as const;
+
+/** Skip the lead when the title already starts with that word, so a reader does not hear it twice. */
+export function toastLead(tone: keyof typeof LEAD, title: string): string {
+  const lead = LEAD[tone];
+  if (!lead) return '';
+  const word = lead.trim().replace(/\.$/, '');
+  return title === word || title.startsWith(`${word} `) || title.startsWith(`${word}.`) ? '' : lead;
+}
 
 /**
  * ticket 218: a calm tip never sits on the composer's Send / Attach row (it did in short windows, where the bottom-right
@@ -141,13 +148,31 @@ function useClearOfComposer(ref: React.RefObject<HTMLElement | null>, count: num
   return max;
 }
 
+/**
+ * The sidebar's passive tip slot (`data-hint-slot`). ticket 1207: the sidebar registers it (ref callback), so a tip that arrived while the
+ * sidebar was hidden shows as soon as the sidebar comes back (looking it up only when the toast list changed left it undrawn).
+ */
+export const useHintSlotStore = create<{ el: HTMLElement | null; set(el: HTMLElement | null): void }>((set) => ({
+  el: null,
+  set: (el) => set((s) => (s.el === el ? s : { el })),
+}));
+function useHintSlot(): HTMLElement | null {
+  return useHintSlotStore((s) => s.el);
+}
+
 export function ToastViewport() {
   // Outside IdxProvider (the crash notice) there is no open chat, so every toast shows. Inside, a toast stays with its chat.
   const scope = useToastSession();
   const items = useToasts((s) => s.items).filter((t) => !scope.present || t.sessionId === undefined || t.sessionId === scope.id);
   const dismiss = useToasts((s) => s.dismiss);
   const hold = useToasts((s) => s.hold);
-  const aboveComposer = useAboveComposer(items.some((t) => t.placement === 'bottom'));
+  // A shortcut tip (a one-line bottom toast) is passive: it sits in the sidebar's footer slot, in the flow, and never floats over the composer or the chat.
+  // With the sidebar hidden there is no slot and the tip is simply not drawn; it still counts and expires.
+  const hintSlot = useHintSlot();
+  const isTip = (t: ToastItem): boolean => t.placement === 'bottom' && Boolean(t.line);
+  const tips = items.filter(isTip);
+  const bottomItems = items.filter((t) => t.placement === 'bottom' && !isTip(t));
+  const aboveComposer = useAboveComposer(bottomItems.length > 0);
   // A native browser page draws over any HTML: while one is on screen, toasts sit just left of it.
   const nativeLeft = useOverlayStore((s) => s.nativeLeft);
   const topRef = useRef<HTMLDivElement>(null);
@@ -172,25 +197,34 @@ export function ToastViewport() {
         // ticket 617: above the composer even while a native browser page is open (the composer sits left of it), so a tip never covers it.
         // ticket 631: and never under the native page itself (it draws over any HTML): `right` is clamped to the page's left edge.
         style={aboveComposer ? { bottom: `calc(${aboveComposer.bottom}px + var(--spacing) * 2)`, right: tipRight(aboveComposer.right, nativeLeft), maxWidth: aboveComposer.width > 0 ? aboveComposer.width : undefined } : style}>
-        {view(items.filter((t) => t.placement === 'bottom'))}
+        {view(bottomItems)}
       </div>
+      {hintSlot ? createPortal(tips.map((t) => <ToastCard key={t.id} t={t} onDismiss={dismiss} onHold={hold} inline />), hintSlot) : null}
     </>
   );
 }
 
-function ToastCard({ t, onDismiss, onHold }: { t: ToastItem; onDismiss: (id: string) => void; onHold: (id: string, on: boolean) => void }) {
+function ToastMark({ tone }: { tone: NonNullable<ToastInput['tone']> }) {
+  if (tone === 'error') return <CircleAlert aria-hidden data-toast-mark="error" className="size-icon shrink-0 text-danger-text" />;
+  if (tone === 'attn') return <span data-toast-mark="attn" className="inline-flex shrink-0"><StatusGlyph kind="answer" label="Needs you" /></span>;
+  if (tone === 'warning') return <TriangleAlert aria-hidden data-toast-mark="warning" className="size-icon shrink-0 text-foreground" />;
+  return null;
+}
+
+function ToastCard({ t, onDismiss, onHold, inline = false }: { t: ToastItem; onDismiss: (id: string) => void; onHold: (id: string, on: boolean) => void; inline?: boolean }) {
   const tone = t.tone ?? 'neutral';
-  const Icon = ICON[tone];
+  const lead = toastLead(tone, t.title);
+  const single = Boolean(t.line) || (!t.description && !t.action && !t.secondaryAction);
   return (
     <div role={tone === 'error' ? 'alert' : 'status'} data-kit="toast" data-variant={tone === 'error' ? 'error' : t.undo ? 'undo' : 'info'} data-closing={t.leaving || undefined}
       onMouseEnter={() => onHold(t.id, true)} onMouseLeave={() => onHold(t.id, false)} onFocus={() => onHold(t.id, true)} onBlur={() => onHold(t.id, false)}
       onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onDismiss(t.id); } }}
-      className={cn('pointer-events-auto flex animate-toast-in rounded-lg border border-border bg-popover shadow-menu data-[closing]:pointer-events-none data-[closing]:animate-toast-out', t.line ? 'items-center gap-2 px-3 py-1.5' : 'gap-2.5 p-3')}>
-      {t.line ? null : tone === 'attn'
-        ? <span aria-hidden data-toast-mark="attn" className="mt-0.5 inline-flex size-icon shrink-0 items-center justify-center"><StatusGlyph kind="approval" label="Needs you" /></span>
-        : <Icon aria-hidden data-toast-mark={tone} className={cn('mt-0.5 size-icon shrink-0', TINT[tone])} />}
-      <div className={cn('min-w-0 flex-1', t.line && 'truncate')}>
-        <p className={cn('text-sm', t.line && 'truncate')}><span className="sr-only">{LEAD[tone]}</span>{t.title}</p>
+      data-inline={inline || undefined}
+      className={cn('pointer-events-auto flex rounded-lg border border-border bg-card', inline ? 'mb-1' : 'animate-toast-in shadow-menu data-[closing]:pointer-events-none data-[closing]:animate-toast-out', single ? 'items-center gap-2 px-3 py-1.5' : 'items-start gap-2.5 p-3')}>
+      {/* Neutral and success stay as words. Needs you keeps its triangle. A warning keeps an ink triangle. An error keeps the alert. */}
+      {!t.line ? <ToastMark tone={tone} /> : null}
+      <div className={cn('min-w-0 flex-1', t.line && !inline && 'truncate')}>
+        <p className={cn(inline ? 'text-xs' : 'text-sm', t.line && !inline && 'truncate')}>{lead ? <span className="sr-only">{lead}</span> : null}{t.title}</p>
         {t.description ? <p className="text-xs text-muted-foreground">{t.description}</p> : null}
         {t.action || t.secondaryAction ? (
           // ticket 631: the actions wrap in a narrow card instead of running past its edge (a clipped "Turn off all hints").

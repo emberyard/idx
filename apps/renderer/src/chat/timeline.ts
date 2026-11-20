@@ -39,14 +39,14 @@ export type TimelineItem =
   | { kind: 'synced'; id: string; count: number; note?: string | undefined; fork?: boolean | undefined; branchable?: boolean | undefined; /** ticket 650: turns the chat's own CLI ran on its own (a timer or background job woke it). */ self?: true }
   /** Rows a CLI replay repeated are left out of the view (`hidden`), or shown as stored (`raw`); the divider offers the other view. */
   | { kind: 'repaired'; id: string; hidden: number; raw: boolean }
-  | { kind: 'work'; id: string; lead?: Lead; /** ticket 505: the turn's changed-file count, said once on this row. */ fileCount?: number; /** Message id for Open diff, when the host kept snapshots. The files card is not drawn again. */ diffMessageId?: string; durationMs: number | null; startedAt: number; /** ticket 661: a turn split by the agent's sentences: when this run of steps began (`durationMs` is then the run's own). */ runStartedAt?: number; entries: WorkEntry[]; live: boolean; usage?: Usage; /** ticket 380: the turn's sent files show under its answer text, not under this row. */ sentBelow?: true; /** ticket 187: a finished turn with no prose answer (tool-only, error, thought only): its footer sits under this row. */ footer?: true; sameModel?: true; /** ticket 693: the last row of a finished turn whose CLI reported a cost: the row shows it (metered accounts only). */ turnEnd?: true; /** ticket 693: the agent's own "Expected: …" for this turn against the app's clock for the whole turn. */ expected?: TurnExpected }
+  | { kind: 'work'; id: string; lead?: Lead; /** ticket 505: the turn's changed-file count, said once on this row. */ fileCount?: number; /** Message id for Open diff, when the host kept snapshots. The files card is not drawn again. */ diffMessageId?: string; durationMs: number | null; startedAt: number; /** ticket 661: a reply split by the agent's sentences: when this run of steps began (`durationMs` is then the run's own). */ runStartedAt?: number; entries: WorkEntry[]; live: boolean; usage?: Usage; /** ticket 380: the reply's sent files show under its answer text, not under this row. */ sentBelow?: true; /** ticket 187: a finished turn with no prose answer (tool-only, error, thought only): its footer sits under this row. */ footer?: true; sameModel?: true; /** ticket 693: the last row of a finished turn whose CLI reported a cost: the row shows it (metered accounts only). */ turnEnd?: true; /** ticket 693: the agent's own "Expected: …" for this reply against the app's clock for the whole turn. */ expected?: TurnExpected }
   /** ticket 661: `interim`: what the agent said between its steps (always in the flow, never the turn's answer). */
   | { kind: 'text'; id: string; lead?: Lead; text: string; streaming: boolean; answer?: Answer; interim?: true; /** ticket 380: the files Claude sent this turn (SendUserFile), shown under this text, the last of the turn. */ sent?: ToolCall[] }
   | { kind: 'files'; id: string; messageId: string; files: ChangedFile[]; diff: boolean; source?: 'cli' | 'snapshot' }
   /** ticket 402: the end-of-turn card, last of a finished turn that left something to say and passed the thresholds (only when `buildTimeline` is given them). */
   | { kind: 'summary'; id: string; summary: TurnSummary }
   /** ticket 62: a subagent (Agent tool call) with its live task state and its own nested steps. */
-  | { kind: 'agent'; id: string; call: ToolCall; task: TaskPart | null; steps: WorkEntry[]; live: boolean }
+  | { kind: 'agent'; id: string; call: ToolCall; task: TaskPart | null; steps: WorkEntry[]; live: boolean; /** The background helper's finished reply, folded into its own row (never a second row in the thread). */ reply?: NoticePart | undefined }
   /** ticket 62: a quiet system row (background task finished, compaction, hook, limit, info). */
   /** ticket 357: a command the user ran with `!`. `call` is the same run shaped as a Bash step, so Details and its output viewer read it unchanged. */
   | { kind: 'shell'; id: string; part: ShellPart; call: ToolCall }
@@ -561,6 +561,7 @@ export function buildTimeline(stored: readonly Message[], working: boolean, summ
     else out.push(...withLead(groupItems(grp, i === lastTurn && working, working, side, taskMsgs, names, summaryLimits), grp.prompt === null));
   });
   foldCompactions(out);
+  foldAgentReplies(out);
   foldHookNotices(out);
   foldRepeatedBlocks(out);
   foldRepeatedBypass(out);
@@ -584,6 +585,31 @@ export function buildTimeline(stored: readonly Message[], working: boolean, summ
   }
   timelineCache.set(stored, { key: cacheKey, len: stored.length, last: stored[stored.length - 1], items: out });
   return out;
+}
+
+/**
+ * A background helper's "finished" notice belongs to its agent row: the reply moves onto that row (folded there) and the
+ * notice row leaves the main thread. A notice with no agent row of its own (a background shell) stays where it was.
+ * Copied once per (row, notice), so an unchanged chat keeps the same objects.
+ */
+const replyCache = new WeakMap<TimelineItem, Map<NoticePart, TimelineItem>>();
+function foldAgentReplies(out: TimelineItem[]): void {
+  const rows = new Map<string, number>();
+  for (let i = 0; i < out.length; i++) {
+    const it = out[i]!;
+    if (it.kind === 'agent' && it.task?.taskId) { rows.set(it.task.taskId, i); continue; }
+    if (it.kind !== 'notice' || it.part.kind !== 'task_done' || !it.part.taskId) continue;
+    const at = rows.get(it.part.taskId);
+    if (at === undefined) continue;
+    const row = out[at]!;
+    let per = replyCache.get(row);
+    if (!per) { per = new Map(); replyCache.set(row, per); }
+    let next = per.get(it.part);
+    if (!next) { next = { ...(row as Extract<TimelineItem, { kind: 'agent' }>), reply: it.part }; per.set(it.part, next); }
+    out[at] = next;
+    out.splice(i, 1);
+    i -= 1;
+  }
 }
 
 /**

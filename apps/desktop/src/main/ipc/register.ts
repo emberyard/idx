@@ -69,6 +69,8 @@ export interface IpcDeps {
   pathInfo(paths: readonly string[]): Promise<(PathInfo | null)[]>;
   /** IDX-917: a markdown note's text (outside the projects), or null. */
   readMarkdown(absPath: string): Promise<MarkdownRead | null>;
+  /** ticket 1247 r2: a PDF's first page as a data URL (Quick Look), or null. */
+  fileThumbnail(absPath: string): Promise<string | null>;
   listEditors(): Promise<EditorId[]>;
   /** Browser tab → PNG under the screenshots folder; null when the capture failed. */
   captureTab(tabId: string): Promise<string | null>;
@@ -271,6 +273,7 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
   handle(IPC.revealInFinder, (e, [absPath]) => { who(e); d.revealInFinder(absPath); });
   handle(IPC.openInEditor, (e, [absPath, editor]) => { who(e); return d.openInEditor(absPath, editor); });
   handle(IPC.readMarkdown, (e, [absPath]) => { who(e); return d.readMarkdown(absPath); });
+  handle(IPC.fileThumbnail, (e, [absPath]) => { who(e); return d.fileThumbnail(absPath); });
   handle(IPC.pathInfo, (e, [paths]) => { who(e); return d.pathInfo(paths); });
   handle(IPC.listEditors, (e) => { who(e); return d.listEditors(); });
   handle(IPC.openRuntimeLicences, (e) => { who(e); return d.openRuntimeLicences(); });

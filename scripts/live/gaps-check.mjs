@@ -32,6 +32,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFil
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, untilGone, openProject, revealChatRow, livePorts } from './lib.mjs';
+import { ELICITATION, MCP, TASKS_CHIP } from '../../packages/protocol/src/config.ts';
 
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-gaps-scratch-')));
 const PORTS = await livePorts(['cdp', 'inspector']);
@@ -67,6 +68,9 @@ try {
   const calm = (s) => until('chat calm', async () => ['idle', 'done'].includes(await status(s)), 30000);
   const openChat = async (id) => { await revealChatRow(M, id); await sleep(900); };
   const pressKey = (key, code, vk) => M.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code, windowsVirtualKeyCode: vk }).then(() => M.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: vk }));
+  // IDX-1259 (#1137): the sidebar footer usage preview and its panel (usage/SidebarUsage.tsx). The old thin usage bar is no longer mounted.
+  const FOOTER = '[data-testid=sidebar-usage]';
+  const PANEL = '[data-testid=usage-detail]';
   const q = (sel) => M.eval(`document.querySelector(${JSON.stringify(sel)})?.innerText.replace(/\\s+/g, ' ') ?? null`);
 
   /** Each section stands alone (own chat, back at the chat list first) and a failure in one never hides the next. */
@@ -87,18 +91,21 @@ try {
   await send(a, '!usage warn');
   await calm(a);
   check('198: the composer still has no usage chip once the CLI reported (the number lives on the strip)', (await q('form[aria-label=Composer] [data-testid=plan-usage]')) === null);
-  const strip754 = await until('usage bar', () => q('[data-testid=thin-usage-bar]'), 8000).catch(() => null);
-  check('198: the usage bar leads with the weekly limit the CLI reported ("40%")', /Weekly/.test(strip754 ?? '') && /40%/.test(strip754 ?? '') && (await q('[data-testid=usage-strip]')) === null, strip754);
+  // IDX-1259 (#1137): the sidebar footer previews the open chat's account at its TIGHTEST plan window (owner issues 9, 17: the weekly pool misled).
+  const strip754 = await until('usage footer', () => q(FOOTER), 8000).catch(() => null);
+  check('198: the footer preview shows the tightest window the CLI reported (5-hour 86%)', /86%/.test(strip754 ?? '') && (await q('[data-testid=usage-strip]')) === null, strip754);
   check('198: a chat that opens already over the warning line does not repeat it above the composer', (await q('[data-testid=usage-warning]')) === null);
   await send(a, '!usage:reached');
   await calm(a);
   // ticket 314: the reached-limit strip, the quiet hint in the message box, the next steps (all the user's own press), the sidebar tooltip.
-  const strip = await until('limit strip', () => q('[data-testid=limit-banner]'), 6000).catch(() => null);
+  // IDX-1183 (R2-15): the visible title is still "Weekly limit reached · resets <time>". For a Claude chat the
+  // "This chat waits until …" sentence moved into a screen-reader-only line (innerText skips it; textContent keeps it).
+  const strip = await until('limit strip', () => M.eval(`(() => { const t = document.querySelector('[data-testid=limit-title]'); const n = document.querySelector('[data-testid=limit-next]'); if (!t) return null; return (t.innerText + ' ' + (n?.textContent ?? '')).replace(/\\s+/g, ' '); })()`), 6000).catch(() => null);
   check('314: the strip says which limit and when it resets, and that this chat waits', /limit reached · resets /.test(strip ?? '') && /This chat waits until /.test(strip ?? ''), strip);
   check('314: calm: no error colour on the strip', await M.eval(`!/error/.test(document.querySelector('[data-testid=limit-banner]')?.className ?? 'error')`));
   check('314: the message box still takes text and shows the quiet hint', await M.eval(`(() => { const b = document.querySelector('form[aria-label=Composer] textarea'); return !!b && !b.disabled && /^Waits until /.test(b.placeholder) && !/You can still send/.test(b.placeholder); })()`));
   check('314: Wait and Open usage settings are offered; no Switch (only one sign-in exists)', await M.eval(`!!document.querySelector('[data-testid=limit-wait]') && !!document.querySelector('[data-testid=limit-usage]') && ![...document.querySelectorAll('[data-testid=limit-banner] button')].some((b) => /Switch account/.test(b.innerText))`));
-  check('314: the chat\'s Limit pill says "limit reached" on hover', await M.eval(`/limit reached/.test(document.querySelector('[data-testid=chat-status-pill][data-state=limit]')?.title ?? '')`));
+  check('314: the chat\'s Limit pill says "limit reached" on hover', await M.eval(`(() => { const p = document.querySelector('[data-testid=chat-status-pill][data-state=limit]'); return /limit reached/.test(p?.getAttribute('aria-description') || p?.getAttribute('title') || ''); })()`));
   await M.eval(`document.querySelector('[data-testid=limit-wait]')?.click()`);
   check('314: Wait: notify me turns into "We will notify you at <time>" with a Cancel (a reminder only, nothing sent)', await until('waiting', () => q('[data-testid=limit-waiting]'), 4000).then((t) => /We will notify you at/.test(t ?? '') && /Cancel reminder/.test(t ?? '')).catch(() => false));
   await M.eval(`[...document.querySelectorAll('[data-testid=limit-waiting] button')].find((b) => /Cancel/.test(b.innerText))?.click()`);
@@ -132,54 +139,37 @@ try {
   await openChat(a.id);
   await send(a, '!usage warn');
   await calm(a);
-  const strip = await until('usage bar', () => q('[data-testid=thin-usage-bar]'), 8000).catch(() => null);
-  check('626: the usage bar names the account, its weekly limit and the percent', /Personal/.test(strip ?? '') && /Weekly/.test(strip ?? '') && (/40%/.test(strip ?? '') || /limit/.test(strip ?? '')), strip);
-  check('626: the bar is inside the window (the sidebar footer)', await M.eval(`(() => { const s = document.querySelector('[data-testid=thin-usage-bar]')?.getBoundingClientRect(); const side = document.querySelector('[aria-label=Sidebar]')?.getBoundingClientRect(); return !!s && s.height > 0 && s.width > 20 && s.left >= -1 && s.right <= innerWidth + 1 && s.bottom <= innerHeight + 1 && !!side && s.left >= side.left - 2 && s.right <= side.right + 2; })()`));
-  await M.eval(`document.querySelector('[data-testid=thin-usage-bar] button[aria-haspopup=dialog]').click()`);
-  const panel = await until('usage bar panel', () => q('[data-testid=usage-bar-panel]'), 4000).catch(() => null);
-  check('626: it shows when the window resets', /resets/i.test(panel ?? '') || await M.eval(`!!document.querySelector('[data-testid=usage-bar-reset]')`), panel);
-  const pace = await M.eval(`Number(document.querySelector('[data-usage-window=five_hour] [data-testid=usage-bar-even-pace]')?.dataset.pace ?? NaN)`);
-  check('626: the even-pace tick is where an even spread would stand (3 h left of 5 h = about 40%)', pace >= 38 && pace <= 42, pace);
-  const lead626 = await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-bar-panel]'); const row = [...(p?.querySelectorAll('button[aria-expanded="false"]') ?? [])].find((b) => b.querySelector('[role=meter]')); return row?.querySelector('[role=meter]')?.getAttribute('aria-label') ?? ''; })()`);
-  await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-bar-panel]'); const row = [...(p?.querySelectorAll('button[aria-expanded="false"]') ?? [])].find((b) => b.querySelector('[role=meter]')); row?.click(); })()`);
-  await sleep(200);
-  const both = ((await M.eval(`document.querySelector('[data-testid=usage-bar-panel]')?.innerText ?? ''`)) ?? '').replace(/\s+/g, ' ');
-  check('626: the popover lists both windows with reset times and when it was checked', /5-hour/i.test(lead626) && /This week|Weekly/.test(both) && /86%/.test(both) && /40%/.test(both) && (both.match(/resets/gi) ?? []).length >= 2 && /Checked just now|As last reported/i.test(both), { lead626, both });
+  const strip = await until('usage footer', () => q(FOOTER), 8000).catch(() => null);
+  check('626: the footer names the account and the tightest window\'s percent', /Personal/.test(strip ?? '') && /86%/.test(strip ?? ''), strip);
+  check('626: the footer is inside the window (the sidebar footer)', await M.eval(`(() => { const s = document.querySelector('[data-testid=sidebar-usage]')?.getBoundingClientRect(); const side = document.querySelector('[aria-label=Sidebar]')?.getBoundingClientRect(); return !!s && s.height > 0 && s.width > 20 && s.left >= -1 && s.right <= innerWidth + 1 && s.bottom <= innerHeight + 1 && !!side && s.left >= side.left - 1 && s.right <= side.right + 1; })()`));
+  const openPanel = () => M.eval(`document.querySelector('[data-testid=sidebar-usage] button[aria-haspopup=dialog]')?.click(); true`);
+  await openPanel();
+  const panel = await until('usage panel', () => q(PANEL), 4000).catch(() => null);
+  check('626: the panel shows when the lead window resets', await M.eval(`!!document.querySelector('[data-testid=usage-detail] [data-testid=usage-reset]')`), panel);
+  const hero = await M.eval(`document.querySelector('[data-testid=usage-hero]')?.getAttribute('data-usage-window') ?? ''`);
+  const both = (panel ?? '').replace(/\s+/g, ' ');
+  check('626: the panel leads with the tightest window (5-hour 86%), lists the weekly 40% under it, and says when it was checked', hero === 'five_hour' && /86%/.test(both) && /40%/.test(both) && await M.eval(`!!document.querySelector('[data-testid=usage-detail] [data-usage-window=seven_day]')`) && /Checked|just now|As last reported|Not checked/i.test(both), { hero, both });
+  check('626: the panel has a Refresh control and is inside the window', await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-detail]'); const d = p?.closest('[role=dialog]') ?? p; const r = d?.getBoundingClientRect(); return !!p && [...p.querySelectorAll('button')].some((b) => b.getAttribute('aria-label') === 'Refresh') && !!r && r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1; })()`));
+  await M.eval(`document.querySelector('[data-testid=usage-detail] button[aria-label="Refresh"]')?.click()`);
+  // Refresh is disabled while the re-check runs; wait for it to come back.
+  await until('refresh answered', () => M.eval(`document.querySelector('[data-testid=usage-detail] button[aria-label="Refresh"]')?.disabled === false`), 8000).catch(() => false);
+  const after = (await q(PANEL)) ?? '';
+  check('747: Refresh with no reader keeps the last figures (86% and 40%, never 0)', /86%/.test(after) && /40%/.test(after) && !/\b0%/.test(after) && /86%/.test((await q(FOOTER)) ?? ''), after);
   await pressKey('Escape', 'Escape', 27);
-  check('626: Escape closes the popover', await until('closed', async () => (await q('[data-testid=usage-bar-panel]')) === null, 3000).catch(() => false));
-  // Where it lives is the person's choice: top bar, then off, then back (stored like Settings does; the page reloads once to read it).
+  check('626: Escape closes the panel', await until('closed', async () => (await q(PANEL)) === null, 3000).catch(() => false));
+  // Where the old strip lived is still a stored choice: no value brings a strip back, and the footer stays.
   const setWhere = async (where) => {
     await M.eval(`(() => { const p = JSON.parse(localStorage.getItem('idx.prefs') || '{}'); p.usageStrip = ${JSON.stringify(where)}; localStorage.setItem('idx.prefs', JSON.stringify(p)); })()`);
     await M.send('Page.reload');
     await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`), 20000);
     await sleep(800);
   };
-  await setWhere('topbar');
-  check('626: the usage-strip place no longer draws a strip (the bar stays)', (await q('[data-testid=usage-strip]')) === null && /40%/.test((await q('[data-testid=thin-usage-bar]')) ?? ''));
-  await setWhere('off');
-  check('626: "Off" still does not bring the strip back; the bar stays', (await q('[data-testid=usage-strip]')) === null && (await q('[data-testid=thin-usage-bar]')) !== null);
-  await setWhere('sidebar');
-  check('626: the bar is still the readout after the place is set back', (await until('bar back', () => q('[data-testid=thin-usage-bar]'), 8000).catch(() => null)) !== null && (await q('[data-testid=usage-strip]')) === null);
-  const bar = await until('usage bar', () => q('[data-testid=thin-usage-bar]'), 8000).catch(() => null);
-  check('747: the thin usage bar shows the account, its weekly limit and percent', /Weekly/.test(bar ?? '') && /40%/.test(bar ?? ''), bar);
-  check('747: the old strip is gone while the bar is on', (await q('[data-testid=usage-strip]')) === null);
-  check('747: the bar sits in the sidebar footer, inside the window', await M.eval(`(() => { const b = document.querySelector('[data-testid=thin-usage-bar]')?.getBoundingClientRect(); const side = document.querySelector('[aria-label=Sidebar]')?.getBoundingClientRect(); return !!b && b.height > 0 && b.height <= 48 && b.left >= 0 && b.right <= innerWidth + 1 && b.bottom <= innerHeight + 1 && !!side && b.left >= side.left - 2 && b.right <= side.right + 2; })()`));
-  await M.eval(`document.querySelector('[data-testid=thin-usage-bar] button[aria-haspopup=dialog]').click()`);
-  const bpanel = await until('usage bar panel', () => q('[data-testid=usage-bar-panel]'), 4000).catch(() => null);
-  check('747: it says when it was checked (or that it was not), in words', /Checked|Not checked yet|As last reported|just now/i.test(`${bpanel ?? ''} ${await M.eval(`document.querySelector('[data-testid=usage-bar-checked]')?.innerText ?? ''`)}`));
-  const refresh = await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-bar-panel]'); return [...(p?.querySelectorAll('button') ?? [])].some((b) => b.getAttribute('aria-label') === 'Refresh'); })()`);
-  const lead747 = await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-bar-panel]'); const row = [...(p?.querySelectorAll('button[aria-expanded="false"]') ?? [])].find((b) => b.querySelector('[role=meter]')); return row?.querySelector('[role=meter]')?.getAttribute('aria-label') ?? ''; })()`);
-  await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-bar-panel]'); const row = [...(p?.querySelectorAll('button[aria-expanded="false"]') ?? [])].find((b) => b.querySelector('[role=meter]')); row?.click(); })()`);
-  await sleep(200);
-  const expanded747 = await M.eval(`document.querySelector('[data-testid=usage-bar-panel]')?.innerText ?? ''`);
-  check('747: the panel leads with the tightest limit and a Refresh control; the other window is one expand away', /%/.test(bpanel ?? '') && !/This week|Weekly|5-hour/.test(bpanel ?? '') && refresh === true && /5-hour/i.test(lead747) && /86%/.test(bpanel ?? '') && /Weekly|This week/.test(expanded747) && /40%/.test(expanded747) && !/Window length not known/.test(expanded747) && !/\d{3,} min/.test(expanded747), { bpanel, lead747, expanded747 });
-  check('747: the panel is inside the window', await M.eval(`(() => { const r = document.querySelector('[data-testid=usage-bar-panel]').closest('[role=dialog]').getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1; })()`));
-  await M.eval(`document.querySelector('[data-testid=usage-bar-panel] button[aria-label="Refresh"]')?.click()`);
-  const failure = await until('re-check answer', () => q('[data-testid=usage-bar-panel] [data-testid=usage-bar-failure]'), 8000).catch(() => null);
-  check('747: Re-check with no reader says why in plain words and keeps the seeded weekly 40% (never 0)', /Open Accounts/.test(failure ?? '') && /last figures stay|Usage unavailable/i.test(failure ?? '') && /40%/.test((await q('[data-testid=thin-usage-bar]')) ?? '') && /86%/.test((await q('[data-testid=usage-bar-panel]')) ?? '') && !/\b0%/.test((await q('[data-testid=usage-bar-panel]')) ?? ''), failure);
-  await pressKey('Escape', 'Escape', 27);
+  for (const where of ['topbar', 'off', 'sidebar']) {
+    await setWhere(where);
+    check(`626: usage place "${where}" draws no strip and the footer stays`, (await q('[data-testid=usage-strip]')) === null && (await until('footer back', () => q(FOOTER), 8000).catch(() => null)) !== null);
+  }
   await host.call('labs.set', { id: 'usage.bar', state: 'off' });
-  check('747: the finished Usage bar stays and the strip stays gone', (await q('[data-testid=thin-usage-bar]')) !== null && (await q('[data-testid=usage-strip]')) === null);
+  check('747: with the old Labs usage bar off the footer stays and the strip stays gone', (await q(FOOTER)) !== null && (await q('[data-testid=usage-strip]')) === null);
   // IDX-521: Log health and the chat timeline (Labs ▸ Health panel and chat timeline). Host RPC only: both are read-only over the log files and stored rows.
   await host.call('labs.set', { id: 'diagnostics.health', state: 'on' });
   const hs = await host.call('health.summary', { window: 'hour' });
@@ -219,7 +209,8 @@ try {
   await openChat(b.id);
   await send(b, '!elicit');
   const card = await until('elicitation card', () => q('[role=group][aria-label="Request for input"]'), 15000).catch(() => null);
-  check('234: a card with the server name and its message appears in the thread', !!card && /github needs some information/.test(card) && /Which repository should the issue go in\?/.test(card), card);
+  // IDX-1256 (#1150): the request card leads with "<server> · <kind>" and a plain title (ELICITATION.copy.cardTitle).
+  check('234: a card with the server name and its message appears in the thread', !!card && /^github\b/.test(card) && card.includes(ELICITATION.copy.cardTitle) && /Which repository should the issue go in\?/.test(card), card);
   check('234: the chat needs you and nothing answered it by itself', (await status(b)) === 'needs_you' && !clog().some((e) => e.event === 'elicitation-answer'));
   check('234: the SDK handler took it (it did not decline on its own)', clog().some((e) => e.event === 'elicitation-sent'));
   check('234: still waiting after 1.5 s (no timer, no judge)', await hold('elicitation stays', async () => (await status(b)) === 'needs_you' && (await q('[role=group][aria-label="Request for input"]')) !== null, 1500));
@@ -230,7 +221,8 @@ try {
   await M.eval(`document.querySelector('[data-elicitation-field=draft] input').click()`);
   await M.eval(`[...document.querySelectorAll('[data-elicitation-field=labels] input')][0].click()`);
   await sleep(200);
-  await M.eval(`[...document.querySelectorAll('[role=group][aria-label="Request for input"] button')].find((x) => x.innerText.trim() === 'Submit').click()`);
+  // The form's one primary button (Send) is its submit button.
+  await M.eval(`document.querySelector('[role=group][aria-label="Request for input"] button[type=submit]').click()`);
   await calm(b);
   const ans = clog().find((e) => e.event === 'elicitation-answer');
   check('234: Submit sent accept with the typed fields to the CLI', ans?.response?.action === 'accept' && ans.response.content?.repo === 'emberyard/idx' && ans.response.content?.draft === true && JSON.stringify(ans.response.content?.labels) === '["bug"]', ans);
@@ -238,14 +230,14 @@ try {
 
   await send(b, '!elicit');
   await until('2nd card', () => q('[role=group][aria-label="Request for input"]'), 15000);
-  await M.eval(`[...document.querySelectorAll('[role=group][aria-label="Request for input"] button')].find((x) => x.innerText.trim() === 'Decline').click()`);
+  await M.eval(`[...document.querySelectorAll('[role=group][aria-label="Request for input"] button')].find((x) => x.textContent.trim() === ${JSON.stringify(ELICITATION.copy.decline)}).click()`);
   await calm(b);
   check('234: Decline tells the server so', clog().filter((e) => e.event === 'elicitation-answer').at(-1)?.response?.action === 'decline');
   await send(b, '!elicit');
   await until('3rd card', () => q('[role=group][aria-label="Request for input"]'), 15000);
-  await M.eval(`[...document.querySelectorAll('[role=group][aria-label="Request for input"] button')].find((x) => x.innerText.trim() === 'Cancel').click()`);
+  await M.eval(`[...document.querySelectorAll('[role=group][aria-label="Request for input"] button')].find((x) => x.textContent.trim() === ${JSON.stringify(ELICITATION.copy.later)}).click()`);
   await calm(b);
-  check('234: Cancel closes it without answering (action cancel)', clog().filter((e) => e.event === 'elicitation-answer').at(-1)?.response?.action === 'cancel');
+  check('234: Not now closes it without answering (action cancel)', clog().filter((e) => e.event === 'elicitation-answer').at(-1)?.response?.action === 'cancel');
 
   await send(b, '!elicit:url');
   const urlCard = await until('url card', () => q('[role=group][aria-label="Request to open a page"]'), 15000).catch(() => null);
@@ -257,9 +249,7 @@ try {
   // in a column + the rail
   await send(b, '!elicit');
   await until('4th card', () => q('[role=group][aria-label="Request for input"]'), 15000);
-  const railOk = await M.eval(`(() => { const r = document.querySelector('[data-rail-request]'); return r ? r.innerText.replace(/\\s+/g, ' ') : null; })()`);
-  log('rail shows (only with columns):', railOk);
-  await M.eval(`[...document.querySelectorAll('[role=group][aria-label="Request for input"] button')].find((x) => x.innerText.trim() === 'Cancel').click()`);
+  await M.eval(`[...document.querySelectorAll('[role=group][aria-label="Request for input"] button')].find((x) => x.textContent.trim() === ${JSON.stringify(ELICITATION.copy.later)}).click()`);
   await calm(b);
   });
 
@@ -301,8 +291,10 @@ try {
   await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
   await until('chat menu', () => M.eval(`!!document.querySelector('[role=menuitem]')`), 4000);
   await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`);
-  check('201: the chat menu ▸ More has "Tool servers…"', await until('MCP menu entry', () => M.eval(`[...document.querySelectorAll('[role=menuitem]')].some((e) => /Tool servers…/.test(e.innerText))`), 6000).catch(() => false));
-  await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((e) => /Tool servers…/.test(e.innerText))?.click()`);
+  // IDX-1225 (#1081) renamed the row; read it from the word list (MCP.copy.menuEntry).
+  const mcpEntry = JSON.stringify(MCP.copy.menuEntry);
+  check(`201: the chat menu ▸ More has "${MCP.copy.menuEntry}"`, await until('MCP menu entry', () => M.eval(`[...document.querySelectorAll('[role=menuitem]')].some((e) => e.innerText.includes(${mcpEntry}))`), 6000).catch(() => false));
+  await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((e) => e.innerText.includes(${mcpEntry}))?.click()`);
   check('201: it opens a dialog with the same list', await until('dialog list', () => M.eval(`!!document.querySelector('[role=dialog] [data-mcp-server=github]')`), 6000).catch(() => false));
   });
 
@@ -345,7 +337,7 @@ try {
     const rows = msgs.messages.flatMap((m) => m.parts).filter((p) => p.type === 'usage');
     return rows.length ? rows[rows.length - 1] : null;
   }, 20000).catch(() => null);
-  const titled = await M.eval(`[...document.querySelectorAll('[data-work-label]')].map((e) => e.closest('button')?.getAttribute('title') ?? '').filter(Boolean)`);
+  const titled = await M.eval(`[...document.querySelectorAll('[data-work-label]')].map((e) => { const b = e.closest('button'); return b?.getAttribute('aria-description') || b?.getAttribute('title') || ''; }).filter(Boolean)`);
   const line = titled.at(-1) ?? '';
   check('202: the turn kept High effort and Fast (on the Worked title when there is a row, otherwise on the stored usage)', (line ? /High effort/.test(line) && /Fast/.test(line) : usage?.effort === 'high' && usage?.fastMode === true) && (await M.eval(`document.querySelectorAll('[data-testid=answer-usage]').length === 0`)), { line, effort: usage?.effort ?? null, fast: usage?.fastMode ?? null });
   // a new chat starts the CLI with the project default
@@ -388,7 +380,7 @@ try {
   await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`);
   check('200: the chat menu ▸ More offers Background jobs…', await until('background jobs item', () => M.eval(`(() => { const r = [...document.querySelectorAll('[role=menu][aria-label=Chat] [role=menuitem]')].find((e) => e.innerText.trim().startsWith('Background jobs')); if (r) r.click(); return !!r; })()`), 4000).catch(() => false));
   await until('tray', () => M.eval(`!!document.querySelector('[role=dialog][aria-label="Jobs and sub-agents of this chat"] [data-task=bg1]')`), 5000);
-  check('200: listed under "Part of this turn"', await M.eval(`/Part of this turn/.test(document.querySelector('[role=dialog][aria-label="Jobs and sub-agents of this chat"]')?.innerText ?? '')`));
+  check(`200: listed under "${TASKS_CHIP.inTurn}"`, await M.eval(`(document.querySelector('[role=dialog][aria-label="Jobs and sub-agents of this chat"]')?.innerText ?? '').includes(${JSON.stringify(TASKS_CHIP.inTurn)})`));
   check('200: the foreground task offers "Move to the background"', await M.eval(`!![...document.querySelectorAll('[data-task=bg1] button')].find((b) => /to the background/.test(b.getAttribute('aria-label') ?? ''))`));
   await M.eval(`[...document.querySelectorAll('[data-task=bg1] button')].find((b) => /to the background/.test(b.getAttribute('aria-label') ?? '')).click()`);
   check('200: the CLI got background_tasks for that tool call', !!(await until('bg request', () => clog().find((e) => e.event === 'background_tasks' && e.toolUseId === 'toolu_bg1'), 8000).catch(() => null)));

@@ -1,6 +1,7 @@
-import { ACCOUNTS, AGENT_ACTIVITY, CONTEXT_MAP, CONTEXT_RING } from '#config';
+import { ACCOUNTS, AGENT_ACTIVITY, AGENT_CHOICE_LABEL, CONTEXT_MAP, CONTEXT_RING } from '#config';
 import { CircleAlert } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { Message } from '../host/rpc';
 import { Popover } from '../chat/ChatStatus';
 import { sliceLabel } from '../chat/ContextMapView';
 import { chatCli } from '../chat/cliFeatures';
@@ -9,60 +10,102 @@ import { useIsAntigravityChat } from '../antigravity/AntigravityChat';
 import type { ContextMap } from '../host/rpc';
 import { errorMessage } from '../lib/useAsync';
 import { cn } from '../lib/cn';
-import { Meter } from '../ui';
+import { Meter, Tooltip } from '../ui';
 import { formatTokens } from '../lib/format';
 import { EMPTY_MESSAGES } from '../store/store';
 import { useClient, useIdx } from '../store/context';
 
+/** ticket 1259: what the chat itself shows about its context, from its own messages: images sent, the last compaction. Nothing is estimated. */
+export function contextFacts(messages: readonly Message[], compacting: boolean): string[] {
+  let images = 0;
+  let compact: { pre?: number | undefined; post?: number | undefined } | null = null;
+  for (const m of messages) {
+    for (const p of m.parts) {
+      if (p.type === 'image' && m.role === 'user') images += 1;
+      if (p.type === 'notice' && p.kind === 'compact') compact = { pre: p.preTokens, post: p.postTokens };
+    }
+  }
+  const out: string[] = [];
+  if (images > 0) out.push(CONTEXT_RING.images(images));
+  out.push(compacting ? CONTEXT_RING.compacting
+    : compact === null ? CONTEXT_RING.neverCompacted
+    : compact.pre !== undefined ? CONTEXT_RING.compacted(formatTokens(compact.pre), compact.post !== undefined ? formatTokens(compact.post) : null)
+    : CONTEXT_RING.compactedOnce);
+  return out;
+}
+
 /**
- * Ticket 810: a small ring beside Send. Calm until the window is near full, then amber.
+ * Ticket 810: a small ring beside Attach. Calm until the window is near full, then amber.
  * Click opens used/limit and, only when the CLI sent categories, that breakdown.
+ * ticket 1259 (owner issue 8): the ring is there for every chat. With no reading it is an empty ring, and the popover says plainly why
+ * (this CLI never reports it, or no reply has come yet), then lists what the chat itself shows (images sent, compaction).
  */
 export function ContextRing({ sessionId }: { sessionId: string }) {
   const ctx = useIdx((s) => latestContext(s.messages[sessionId] ?? EMPTY_MESSAGES));
   const kind = useIdx((s) => s.sessions[sessionId]?.kind);
+  const compacting = useIdx((s) => s.activity[sessionId]?.kind === 'compacting');
   const cli = chatCli(kind, useIsAntigravityChat(sessionId));
   const [open, setOpen] = useState(false);
+  // The message list is read only while the popover is open, so a streaming reply does not redraw the ring on every token.
+  const messages = useIdx((s) => (open ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
   const anchor = useRef<HTMLButtonElement>(null);
-  if (!ctx || ctx.maxTokens <= 0) return null;
-  const pct = Math.min(100, Math.max(0, ctx.percentage));
-  const near = pct >= AGENT_ACTIVITY.contextWarnPercent;
-  const full = pct >= AGENT_ACTIVITY.contextAlertPercent;
+  const facts = useMemo(() => (open ? contextFacts(messages, compacting) : []), [open, messages, compacting]);
+  const known = ctx !== null && ctx.maxTokens > 0;
+  const pct = known ? Math.min(100, Math.max(0, ctx.percentage)) : 0;
+  const near = known && pct >= AGENT_ACTIVITY.contextWarnPercent;
+  const full = known && pct >= AGENT_ACTIVITY.contextAlertPercent;
   const level = full ? ACCOUNTS.copy.meterFull : near ? ACCOUNTS.copy.meterNear : null;
-  const used = formatTokens(ctx.usedTokens);
-  const max = formatTokens(ctx.maxTokens);
-  const tip = CONTEXT_RING.tooltip(used, max) + (level ? ` · ${level}` : '');
-  const title = CONTEXT_RING.title(used, max) + (level ? ` · ${level}` : '');
+  const used = known ? formatTokens(ctx.usedTokens) : '';
+  const max = known ? formatTokens(ctx.maxTokens) : '';
+  const tip = known ? CONTEXT_RING.tooltip(used, max) + (level ? ` · ${level}` : '') : CONTEXT_RING.unknownLabel;
+  const title = known ? CONTEXT_RING.title(used, max) + (level ? ` · ${level}` : '') : CONTEXT_RING.unknownTitle;
+  const never = cli ? CONTEXT_MAP.cli[cli].level === 'none' : false;
   return (
     <>
+      <Tooltip label={tip}>
       <button
         ref={anchor}
         type="button"
         data-testid="context-ring"
-        data-tone={near ? 'near' : 'calm'}
+        data-tone={known ? (near ? 'near' : 'calm') : 'unknown'}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={tip}
-        title={tip}
         onClick={() => setOpen(!open)}
         className={cn(
-          'inline-flex size-control-sm shrink-0 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-          full ? 'text-danger' : near ? 'text-attn' : 'text-foreground',
+          'inline-flex h-control min-w-control shrink-0 items-center justify-center gap-1 rounded-full px-1.5 hover:bg-overlay-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          full ? 'text-danger' : near ? 'text-attn' : 'text-muted-foreground hover:text-foreground',
         )}
       >
         <svg viewBox="0 0 20 20" className="size-icon" aria-hidden>
-          <circle cx="10" cy="10" r="7" fill="none" stroke="var(--idx-border)" strokeWidth="2" />
-          <circle
-            cx="10" cy="10" r="7" fill="none" stroke="currentColor" strokeWidth="2" pathLength={100}
-            strokeDasharray={`${pct} 100`} strokeLinecap="round" transform="rotate(-90 10 10)"
-          />
+          {/* ticket 1259 polish: the track is the ring's own ink, faded, so an empty ring stays legible on the white light-theme box (3:1). */}
+          <circle data-context-track cx="10" cy="10" r="7" fill="none" stroke="currentColor" strokeOpacity={known ? CONTEXT_RING.trackOpacity.known : CONTEXT_RING.trackOpacity.empty} strokeWidth="2" />
+          {known ? (
+            <circle
+              cx="10" cy="10" r="7" fill="none" stroke="currentColor" strokeWidth="2" pathLength={100}
+              strokeDasharray={`${pct} 100`} strokeLinecap="round" transform="rotate(-90 10 10)"
+            />
+          ) : null}
         </svg>
+        {/* ticket 1259: the ring is never a bare glyph: with a reading it carries its number; without one the popover says why. */}
+        {known ? <span data-context-pct className="type-meta tabular-nums">{CONTEXT_RING.pct(Math.round(pct))}</span> : <span data-context-word className="type-meta">{CONTEXT_RING.word}</span>}
       </button>
-      <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} label={title} side="top">
+      </Tooltip>
+      <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} label={title} side="top" align="start">
         <div data-testid="context-ring-panel" className="flex flex-col gap-2 p-2">
-          <p className="text-sm text-foreground">{title}</p>
-          <Meter label={CONTEXT_RING.bar} value={Math.round(pct)} />
-          {cli ? <RingBreakdown sessionId={sessionId} cli={cli} open={open} /> : <p className="text-xs text-muted-foreground">{CONTEXT_MAP.summary(used, max, Math.round(pct))}</p>}
+          <p className="text-sm font-medium text-foreground">{title}</p>
+          {known ? <Meter label={CONTEXT_RING.bar} value={Math.round(pct)} /> : (
+            <p data-testid="context-ring-unknown" className="text-sm text-muted-foreground">
+              {never && cli ? CONTEXT_MAP.cli[cli].note : CONTEXT_RING.waiting(cli ? AGENT_CHOICE_LABEL[cli] : AGENT_CHOICE_LABEL.claude)}
+            </p>
+          )}
+          {known ? (cli ? <RingBreakdown sessionId={sessionId} cli={cli} open={open} /> : <p className="text-xs text-muted-foreground">{CONTEXT_MAP.summary(used, max, Math.round(pct))}</p>) : null}
+          {facts.length > 0 ? (
+            <section aria-label={CONTEXT_RING.known} data-testid="context-ring-facts" className="flex flex-col gap-1 border-t border-border pt-2">
+              <p className="text-xs font-medium text-muted-foreground">{CONTEXT_RING.known}</p>
+              <ul className="flex flex-col gap-0.5">{facts.map((f) => <li key={f} className="text-sm text-foreground">{f}</li>)}</ul>
+            </section>
+          ) : null}
         </div>
       </Popover>
     </>
