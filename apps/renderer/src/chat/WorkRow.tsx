@@ -1,5 +1,6 @@
 
 import { TURN_ACTUALS, WORK_ROW } from '#config';
+import { Brain, Ellipsis } from 'lucide-react';
 import { useState } from 'react';
 import { useTurnModelLabel } from '../composer/models';
 import { cn } from '../lib/cn';
@@ -10,7 +11,8 @@ import type { TimelineItem, WorkEntry } from './timeline';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { SentFiles } from './SentFiles';
 import { thinkingMarkdown } from './thinkingMarkdown';
-import { ToolImages, ToolStep } from './ToolStep';
+import { replySummary } from './replySummary';
+import { liveStepText, ToolImages, ToolStep } from './ToolStep';
 import { FOLD_HEADER, FoldChevron, useFold } from '../ui/Fold';
 import { usageLine } from './usage';
 import { TurnFooter } from './TurnFooter';
@@ -20,6 +22,9 @@ import { useSimpler } from '../store/labs';
 import { followWorkDefault, useFollow } from './follow';
 import { Button, Tooltip } from '../ui';
 import { STEP_GRID } from './stepGrid';
+
+/** A thinking entry's one line: its first sentence, plain words. */
+const thoughtLine = (text: string): string => replySummary(text.replace(/\*\*/g, ''));
 
 /**
  * One entry of a work fold (also a subagent's nested steps, ticket 62). `live`/`now` drive a running step's status and time.
@@ -33,10 +38,14 @@ export function Entry({ entry, live = false, now = 0, foldId }: { entry: WorkEnt
   if (entry.kind === 'tool') return <ToolStep call={entry.call} live={live} now={now} />;
   return (
     <div data-fold={foldId}>
-      <Button variant="quiet" size="sm" {...fold.buttonProps} disabled={empty} className={cn('justify-start font-normal w-full', STEP_GRID.button)}>
-        {empty ? <span aria-hidden className={cn(STEP_GRID.chevron, 'shrink-0')} /> : <FoldChevron open={fold.open} className={STEP_GRID.chevron} />}
-        <span className="min-w-0 truncate font-normal">{empty ? 'Thinking' : thinkingLabel(entry.text)}</span>
-      </Button>
+      <div className="group/step flex min-w-0 items-center rounded-md hover:bg-hover">
+        <Button variant="quiet" size="sm" {...fold.buttonProps} disabled={empty} className={cn('min-w-0 flex-1 justify-start font-normal disabled:opacity-100', STEP_GRID.row)}>
+          <Brain aria-hidden className={cn(STEP_GRID.icon, 'text-muted-foreground')} />
+          <span className="type-ui shrink-0 text-muted-foreground">{WORK_ROW.thoughtStep}</span>
+          {empty || fold.open ? null : <span data-thought-line title={thinkingLabel(entry.text)} className="type-ui min-w-0 truncate text-foreground">{thoughtLine(entry.text)}</span>}
+          {empty ? null : <FoldChevron open={fold.open} className={cn(STEP_GRID.icon, 'text-muted-foreground invisible group-hover/step:visible group-focus-within/step:visible', fold.open && 'visible')} />}
+        </Button>
+      </div>
       {fold.open ? <div {...fold.panelProps} className={cn('mb-2 text-sm text-muted-foreground', STEP_GRID.body)}><Markdown text={thinkingMarkdown(entry.text)} /></div> : null}
     </div>
   );
@@ -55,11 +64,11 @@ function LiveSteps({ item, now, level, thoughtOnly, panelProps }: {
   const tail = item.live && !all && visible.length > WORK_ROW.liveTail ? visible.slice(visible.length - WORK_ROW.liveTail) : visible;
   const hidden = visible.length - tail.length;
   return (
-    <div {...panelProps} data-steps className={cn('pb-2', STEP_GRID.indent)}>
+    <div {...panelProps} data-steps className={cn('mt-1 pb-2', STEP_GRID.indent)}>
       {hidden > 0 ? (
-        <Button variant="quiet" size="sm" data-earlier-steps className={cn('justify-start font-normal text-muted-foreground', STEP_GRID.button)} onClick={() => setAll(true)}>
-          <FoldChevron open={false} className={STEP_GRID.chevron} />
-          {WORK_ROW.earlierSteps(hidden)}
+        <Button variant="quiet" size="sm" data-earlier-steps className={cn('justify-start self-start font-normal text-muted-foreground', STEP_GRID.row)} onClick={() => setAll(true)}>
+          <Ellipsis aria-hidden className={STEP_GRID.icon} />
+          <span className="type-ui">{WORK_ROW.earlierSteps(hidden)}</span>
         </Button>
       ) : null}
       {tail.map(({ e, i }) => <Entry key={i} entry={e} live={item.live} now={now} foldId={`${item.id}:thinking:${i}`} />)}
@@ -95,8 +104,12 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
   if (empty && item.live && !exp) return null;
   const usageTitle = item.usage && !item.live ? usageLine(item.usage, { metered, modelLabel }) : '';
   const expectedTitle = exp ? (exp.live ? TURN_ACTUALS.expected.titleLive(exp.label) : TURN_ACTUALS.expected.title(exp.label, formatDuration(exp.actualMs), exp.over)) : '';
-  // The dot between parts; a running block has no word before its first part.
-  const sep = (after: boolean): string => (item.live && !after ? '' : ' \u00b7 ');
+  // The step a running block is on: its newest tool step that has no result yet.
+  const current = item.live ? item.entries.findLast((e): e is Extract<WorkEntry, { kind: 'tool' }> => e.kind === 'tool' && e.call.output === null)?.call ?? null : null;
+  // Folded, the line names it; open, the step row itself does (said once).
+  const named = fold.open ? null : current;
+  // The dot between parts; a running block with no step to name has no word before its first part.
+  const sep = (after: boolean): string => (item.live && !after && !named ? '' : ' \u00b7 ');
   const took = !item.live && item.durationMs !== null && item.durationMs > 0 ? formatDuration(item.durationMs) : null;
   const lead = took ? WORK_ROW.workedFor : head;
   const workButton = (
@@ -105,8 +118,8 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
       {empty ? <span aria-hidden className={cn(STEP_GRID.chevron, 'shrink-0')} /> : <FoldChevron open={fold.open} className={STEP_GRID.chevron} />}
       {/* ticket 942: the label never pulses. The live line under the thread is its one moving mark; a pulsing label beside it was a second. */}
       <span data-work-label data-live={item.live || undefined} className="min-w-0 truncate">
-        {/* A running block leads with its counts; a finished one with "Worked for <time>". */}
-        {item.live ? null : lead}
+        {/* A running block leads with the step it is on (present tense, replaced as it moves on); a finished one with "Worked for <time>". */}
+        {item.live ? (named ? <span data-live-step>{liveStepText(named)}</span> : null) : lead}
         {!item.live && took ? <span data-work-time className={cn('tabular-nums', ended && 'animate-footer-in')}>{` ${took}`}</span> : null}
         {steps > 0 ? <>{sep(false)}{plural(steps, 'step')}</> : null}
         {failed > 0 ? <span data-failed-count>{` \u00b7 ${WORK_ROW.failed(failed)}`}</span> : null}
@@ -139,7 +152,7 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
       {/* ticket 152: files Claude sent show without opening the fold. */}
       {item.sentBelow ? null : <SentFiles entries={item.entries} />}
       {/* ticket 271: pictures a tool returned stay in view while the steps are folded (the open steps show their own). */}
-      {!fold.open ? item.entries.map((e) => (e.kind === 'tool' && e.call.images?.length ? <ToolImages key={e.call.id} call={e.call} className={STEP_GRID.body} /> : null)) : null}
+      {!fold.open ? item.entries.map((e) => (e.kind === 'tool' && e.call.images?.length ? <ToolImages key={e.call.id} call={e.call} className="ml-5.5" /> : null)) : null}
       {/* ticket 187: a finished turn with no prose (tool-only, thought only, an error) keeps its footer here. */}
       {item.footer && item.usage && sessionId && !item.live ? <TurnFooter sessionId={sessionId} usage={item.usage} sameModel={item.sameModel === true} omitTime={item.durationMs !== null} className={cn('block py-1', ended && 'animate-footer-in')} /> : null}
     </div>

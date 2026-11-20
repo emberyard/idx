@@ -12,13 +12,16 @@ const bash = (command: string) => ({ kind: 'tool' as const, call: { id: 't', nam
 
 // ticket 361: the live status line names the running step. ticket 755: the row names the steps, and the header holds the clock.
 describe('Working row does not repeat the live status line', () => {
-  it('while the turn runs the header is a plain summary ("2 steps"): no Working word, no duration, no step text', () => {
-    renderWithIdx(<WorkRow item={work({ entries: [bash('ls'), bash('pnpm test --filter host')] })} now={65_000} />);
-    expect(screen.getByRole('button', { name: '2 steps' })).toBeInTheDocument();
-    expect(screen.getByRole('button').textContent).not.toMatch(/Working/);
-    expect(screen.getByRole('button').textContent).not.toMatch(/\d+s/);
-    expect(screen.queryByTestId('live-step')).toBeNull();
-    expect(screen.getByRole('button').textContent).not.toContain('pnpm test');
+  it('while the turn runs the folded line names the step it is on, present tense, and replaces it as it moves on: no Working word, no clock', () => {
+    const { rerender } = renderWithIdx(<WorkRow item={work({ entries: [{ ...bash('ls'), call: { ...bash('ls').call, id: 'a', output: 'x' } }, bash('pnpm test --filter host')] })} now={65_000} />);
+    const head = screen.getByRole('button');
+    expect(head.querySelector('[data-live-step]')).toHaveTextContent('Running pnpm test --filter host');
+    expect(head.textContent).toMatch(/· 2 steps$/);
+    expect(head.textContent).not.toMatch(/Working/);
+    expect(head.textContent).not.toMatch(/\d+s/);
+    rerender(<WorkRow item={work({ entries: [{ ...bash('ls'), call: { ...bash('ls').call, id: 'a', output: 'x' } }, { ...bash('pnpm test'), call: { ...bash('pnpm test').call, id: 'b', output: 'ok' } }, { kind: 'tool', call: { id: 'c', name: 'Read', input: { file_path: '/r/src/a.ts' }, output: null, isError: false } }] })} now={66_000} />);
+    expect(document.querySelectorAll('[data-live-step]')).toHaveLength(1);
+    expect(document.querySelector('[data-live-step]')).toHaveTextContent('Reading src/a.ts');
   });
   it('an open live run stays in the transcript, with no inner scroll', async () => {
     const user = userEvent.setup();
@@ -41,15 +44,16 @@ describe('Working row does not repeat the live status line', () => {
     await user.click(earlier);
     expect(document.querySelector('[data-steps]')?.textContent).toContain('echo step 1');
   });
-  it('every row in an open step list shares one chevron inset and one label gap', async () => {
+  it('an open step list sits behind one guide line; every row has the same icon column and label gap, 4 px apart', async () => {
     const user = userEvent.setup();
     const entries = [...Array.from({ length: 8 }, (_, i) => bash(`echo step ${i + 1}`)), { kind: 'thinking' as const, text: 'a note' }];
     renderWithIdx(<WorkRow item={work({ id: 'live-align', entries })} now={1000} />);
     await user.click(screen.getByRole('button', { name: /steps?/ }));
-    const heads = [...document.querySelectorAll('[data-steps] button')].filter((b) => b.querySelector('[data-fold-chevron]'));
-    expect(heads.length).toBeGreaterThanOrEqual(3);
-    const sig = (b: Element) => STEP_GRID.button.split(' ').every((c) => b.classList.contains(c)) && b.querySelector('[data-fold-chevron]')?.getAttribute('data-chevron-size') === 'md';
-    expect(heads.map(sig)).toEqual(heads.map(() => true));
+    const list = document.querySelector('[data-steps]') as HTMLElement;
+    for (const c of STEP_GRID.indent.split(' ')) expect(list.classList.contains(c)).toBe(true);
+    const rows = [...list.querySelectorAll(':scope > [data-tool-step] > div > button, :scope > [data-fold] button, :scope > [data-earlier-steps]')];
+    expect(rows.length).toBeGreaterThanOrEqual(3);
+    for (const r of rows) for (const c of STEP_GRID.row.split(' ')) expect(r.classList.contains(c)).toBe(true);
   });
   it('a finished turn shows no live step', () => {
     renderWithIdx(<WorkRow item={work({ live: false, durationMs: 4000, entries: [bash('ls')] })} now={0} />);
