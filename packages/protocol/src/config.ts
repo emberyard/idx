@@ -3482,6 +3482,8 @@ export const RENDERER = {
   disclosureMaxPx: 240,
   /** ticket 1177: how long a closing body stays mounted (the motion exit token, 120 ms). */
   disclosureExitMs: 120,
+  /** ticket 1259: the boot veil leaves on its fade's end, or after this long (ms) if no animation ends (an undefined motion variable once kept it up forever). */
+  bootVeilMaxMs: 400,
   /** ticket 1177: a chat name in a sentence is cut at this many characters with one ellipsis. */
   chatNameMaxChars: 48,
   /** "Show more" renders at most this many characters; longer output says how much was left out. */
