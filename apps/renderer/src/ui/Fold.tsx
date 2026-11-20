@@ -112,7 +112,7 @@ export interface FoldProps {
   panelClassName?: string | undefined;
   title?: string | undefined;
   'data-testid'?: string | undefined;
-  /** Keep the panel in the page when closed (a failure report that Copy details and the tests still read). */
+  /** Keep the panel in the page when closed, clipped, inert and hidden from readers (a failure report that Copy details still reads). */
   retain?: boolean | undefined;
 }
 
@@ -129,7 +129,7 @@ export function Fold({ id, memory, defaultOpen = false, label, disabled = false,
         </button>
         {actions}
       </div>
-      {fold.open || retain ? <div {...fold.panelProps} className={cn(!fold.open && 'h-0 overflow-hidden', panelClassName)}>{children}</div> : null}
+      {fold.open || retain ? <div {...fold.panelProps} {...(fold.open ? {} : { inert: true, 'aria-hidden': true })} className={cn(!fold.open && 'h-0 overflow-hidden', panelClassName)}>{children}</div> : null}
     </div>
   );
 }

@@ -35,6 +35,8 @@ describe('buildModelMenu', () => {
   it('is flat: Auto first (explained, naming the resolved model), then every model, families newest first in CLI order', () => {
     const menu = buildModelMenu(LIST, 'claude');
     expect(menu.providerLabel).toBe(MODELS.providerLabel.claude);
+    expect(MODELS.autoHint.claude('Claude Opus')).toBe('Claude Code chooses (now Claude Opus)');
+    expect(MODELS.autoHint.claude(null)).toBe('Claude Code chooses the model');
     expect(menu.auto).toEqual({ value: MODELS.defaultAlias, label: MODELS.autoLabel, description: MODELS.autoHint.claude('Fam A 5.5') });
     expect(menu.rows.map((r) => r.value)).toEqual(['fam-b-5-1', 'fam-b-4-6', 'fam-a', 'fam-a-5-1', 'fam-a-4-6-20250101', 'fam-c-4-6', 'mystery']);
     expect(menu.rows.find((r) => r.value === 'fam-a')?.description).toBe('Biggest');

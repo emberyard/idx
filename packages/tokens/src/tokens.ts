@@ -39,7 +39,7 @@ const n = (l: number, c = 0.005, a?: number) => oklch(l, c, NH, a);
 export const COLOR_ROLES = [
   'background', 'foreground', 'foreground-strong', 'card', 'popover',
   'primary', 'primary-foreground', 'primary-hover', 'primary-pressed', 'secondary', 'muted', 'muted-foreground', 'subtle-foreground', 'composer-placeholder',
-  'hover', 'message', 'border', 'input', 'field-border', 'ring', 'selection',
+  'hover', 'message', 'border', 'input', 'field-border', 'field-border-hover', 'ring', 'selection',
   'error', 'error-foreground', 'error-surface', 'error-contrast', 'success', 'success-foreground', 'success-surface',
   'warning', 'warning-foreground', 'warning-surface', 'warning-border',
   'sidebar', 'sidebar-foreground', 'sidebar-muted-foreground', 'sidebar-subtle-foreground', 'sidebar-border',
@@ -197,6 +197,8 @@ const light: Table = {
   border: n(0.87, 0.012), input: n(0.82, 0.013),
   /* IDX-588: the edge of a text field is the only cue that it is one (WCAG 1.4.11): 3:1 on the window, cards and the sidebar. */
   'field-border': n(0.62, 0.012),
+  /* A text field under the pointer: one step darker than its resting edge. */
+  'field-border-hover': n(0.46, 0.012),
   selection: oklch(0.62, 0.07, FOCUS_HUE, 0.24),
   sidebar: n(1, 0), 'sidebar-foreground': n(0.27, 0.0075), 'sidebar-muted-foreground': n(0.44, 0.012), 'sidebar-subtle-foreground': n(0.45, 0.012),
   'sidebar-border': n(0.87, 0.012),
@@ -234,6 +236,7 @@ const dark: Table = {
   /* Hairlines are 12% warm white: 1.38:1 on the window, 1.41 on a card (8% vanished on cards). */
   border: n(0.95, 0.01, 0.12), input: n(0.95, 0.01, 0.16),
   'field-border': n(0.95, 0.01, 0.46),
+  'field-border-hover': n(0.95, 0.01, 0.72),
   selection: oklch(0.62, 0.07, FOCUS_HUE, 0.38),
   sidebar: n(0.24), 'sidebar-foreground': n(0.92, 0.008), 'sidebar-muted-foreground': n(0.78, 0.011), 'sidebar-subtle-foreground': n(0.72, 0.011),
   'sidebar-border': n(0.95, 0.01, 0.12),
@@ -484,15 +487,16 @@ export const size = {
    * `page-side` the side column (Recent chats); it shows from pane width `RENDERER.projects.recentChatsMinWidth`.
    */
   'page-gutter': 'clamp(20px, 2.2cqw, 48px)', 'page-wide': '100%', 'page-side': '480px',
-  palette: '560px', dialog: '480px', /** IDX-792: the Guide reads as a page, not a 480 px card. */ 'dialog-wide': '720px', /** IDX-82: a menu with descriptions wraps them past this width. */ 'menu-max': '360px', toast: '320px', 'tooltip-max': '280px',
+  palette: '560px', dialog: '480px', /** IDX-792: the Guide reads as a page, not a 480 px card. */ 'dialog-wide': '720px', /** IDX-82: a menu with descriptions wraps them past this width. */ 'menu-max': '360px', /** A toast's max width. One short line stays under 400. */ toast: '400px', 'tooltip-max': '280px',
   /** IDX-792: Settings stays a readable column on a 4K window. IDX-1165: one column at every window size; IDX-1183 r2: 760, kept after a 760 vs 880 comparison (LAYOUT.settingsColumnWidth). */
   'settings-column': '760px',
   /** Change 24: Claude's settings dialog and its nav. */
   'settings-dialog': '1030px',
   'settings-dialog-h': '805px',
   'settings-nav': '213px',
-  /** Change 18: the model menu width. */
-  'model-menu': '280px',
+  /** Floor for the model menu. It grows with its longest line up to `model-menu-max`, so one item does not wrap. */
+  'model-menu': '200px',
+  'model-menu-max': '320px',
   /** Change 25: an Appearance theme picture. */
   swatch: '120px',
   'swatch-h': '72px',

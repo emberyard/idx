@@ -165,7 +165,7 @@ function SendFailure({ sessionId, disabled, primary }: { sessionId: string; disa
             <p>{SHIP_UI.sendFixWhat}</p>
             {step === 'loading' ? <Notice role="status">{SHIP_UI.loading}</Notice> : null}
             {report ? (
-              <Disclosure className="fold" summary={C.whatAgentGets}>
+              <Disclosure retain className="fold" summary={C.whatAgentGets}>
                 <pre className="ship-report" data-testid="failure-report"><code>{report}</code></pre>
               </Disclosure>
             ) : null}

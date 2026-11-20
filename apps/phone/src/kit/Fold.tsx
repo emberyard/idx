@@ -3,18 +3,20 @@ import { useId, useState, type HTMLAttributes, type ReactNode } from 'react';
 /**
  * The phone disclosure. A button, not a raw details element, so the kit is the only control.
  * `open` is controlled when passed; otherwise the first click is remembered here.
- * The panel stays mounted when closed (a failure report and a settings fact are still in the page)
- * and is clipped until the button opens it. `data-open` is what the screen styles key off.
+ * A closed panel is not rendered, so its controls are not tabbable, a screen reader skips it and a long diff costs nothing.
+ * `retain` keeps a small panel in the page (clipped, inert and hidden from readers) when something must still read it.
+ * `data-open` is what the screen styles key off.
  */
 export const FOLD_VARIANTS = ['default'] as const;
 
 export function Disclosure({
-  className, summary, summaryClassName, summaryTestId, summaryTitle, children, open: openProp, defaultOpen = false, onOpenChange, ...rest
+  className, summary, summaryClassName, summaryTestId, summaryTitle, retain = false, children, open: openProp, defaultOpen = false, onOpenChange, ...rest
 }: HTMLAttributes<HTMLDivElement> & {
   summary: ReactNode;
   summaryClassName?: string | undefined;
   summaryTestId?: string | undefined;
   summaryTitle?: string | undefined;
+  retain?: boolean | undefined;
   open?: boolean | undefined;
   defaultOpen?: boolean | undefined;
   onOpenChange?: (open: boolean) => void;
@@ -29,7 +31,7 @@ export function Disclosure({
         onOpenChange?.(next);
         if (openProp === undefined) setLocal(next);
       }}>{summary}</button>
-      <div id={panelId} data-fold-panel inert={!open} aria-hidden={!open}>{children}</div>
+      {open || retain ? <div id={panelId} data-fold-panel {...(open ? {} : { inert: true, 'aria-hidden': true })}>{children}</div> : null}
     </div>
   );
 }

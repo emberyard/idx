@@ -1,7 +1,7 @@
 // ticket 1175 (polish R12): the ONE keyboard focus ring. A look check (listed in scripts/ci/appearance-checks.json, does not block `pnpm test`).
 // jsdom cannot compute an outline, so this checks the class on every interactive element of each primitive and the CSS text of the three
 // utilities; the real computed outline is asserted in scripts/live/hover-shift.mjs.
-import { size } from '@idx/tokens';
+import { COLOR_ROLES, size } from '@idx/tokens';
 import { render, screen } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -102,7 +102,7 @@ describe('the three focus utilities and the tokens they read (ticket 1175 R12)',
     expect(b).toContain('&:has(:focus-visible)');
     expect(css).not.toContain("[data-lab-mode='focus']");
     expect(css).toContain('html[data-focus-kbd]');
-    expect(css).toContain('--idx-field-border-hover');
+    expect(COLOR_ROLES).toContain('field-border-hover');
     expect(b).toContain(OUTLINE);
     expect(b).toMatch(/outline-offset:\s*var\(--idx-size-focus-offset\)/);
   });

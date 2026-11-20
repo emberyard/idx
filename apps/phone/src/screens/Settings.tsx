@@ -37,7 +37,7 @@ export function SettingsScreen() {
               <RowTitle>{S.mac}</RowTitle>
               <RowSummaryText data-testid="mac-status"><span className={`mac-dot ${state === 'online' ? 'mac-dot-on' : 'mac-dot-off'}`} aria-hidden /> {status}</RowSummaryText>
             </RowMain>
-            <Disclosure className="fold" data-testid="mac-details" summary={S.about}>
+            <Disclosure retain className="fold" data-testid="mac-details" summary={S.about}>
               <dl className="facts">
                 <dt>{S.version}</dt><dd data-testid="mac-version">{host?.version ?? S.unknownValue}</dd>
                 <dt>{S.address}</dt><dd data-testid="mac-address">{window.location.host}</dd>

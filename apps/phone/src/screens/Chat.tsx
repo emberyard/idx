@@ -83,7 +83,7 @@ export function workingLine(messages: readonly Message[], now: number, lastOutpu
 function LiveLine({ line, steps, results }: { line: string; steps: ReadonlyArray<{ id: string; title: string }>; results: Map<string, { isError: boolean }> }) {
   if (steps.length === 0) return <p className="working" role="status" data-testid="working"><Loader /><span className="live-text">{line}</span></p>;
   return (
-    <Disclosure className="live" data-testid="live" summaryClassName="working" summaryTestId="working" summary={
+    <Disclosure retain className="live" data-testid="live" summaryClassName="working" summaryTestId="working" summary={
       <>
         <Loader /><span className="live-text" role="status">{line}</span>
         <Icon name="chevron" className="chev live-chev" />

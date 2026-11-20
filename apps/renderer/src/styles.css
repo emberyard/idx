@@ -198,8 +198,6 @@ html[data-focus-kbd] [data-kit='search-field']:focus-within {
   outline: var(--idx-size-focus-ring) solid var(--idx-focus);
   outline-offset: var(--idx-size-focus-offset);
 }
-/* Field hover: one step from the resting edge toward the ink. Mixes each theme's own tokens, so light and dark both move. */
-:root { --idx-field-border-hover: color-mix(in oklch, var(--idx-foreground) 40%, var(--idx-field-border)); }
 html[data-focus-kbd] [data-settings-search]:focus-within { border-color: var(--idx-focus); outline: var(--idx-size-focus-ring) solid var(--idx-focus); outline-offset: var(--idx-size-focus-offset); }
 /* ticket 1175 (polish R7): hover / pressed on a control whose rest fill is already a translucent or opaque surface (outline, secondary): the overlay token is
    laid OVER the fill (a background image), so the step is visible whatever the rest fill is. Controls with no fill use bg-overlay-* directly. */
