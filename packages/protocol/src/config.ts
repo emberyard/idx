@@ -3941,7 +3941,7 @@ export const ALL_CHATS = {
     sortLabel: 'Sort chats',
     sortBy: 'Sort',
     search: 'Search chats, projects and messages',
-    anyProject: 'All projects',
+    anyProject: 'Every project',
     projectLabel: 'Project',
     anyCli: 'Every agent',
     cliLabel: 'Agent',
