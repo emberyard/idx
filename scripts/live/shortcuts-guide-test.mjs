@@ -125,7 +125,8 @@ try {
   // 4. hints where he clicks: a project's actions menu (unit tests cover the chat ⋯ menu), and a sidebar button
   const opened = await click(c, `document.querySelector('button[aria-label="Project actions"]')`);
   const menuText = opened ? await until('project menu', async () => c.eval(`document.querySelector('[role="menu"]')?.textContent ?? null`), 5000).catch(() => null) : null;
-  check('the project actions menu says "New chat in this project" and shows no ⌘T (IDX-469: ⌘T follows focus, so the key is only on File ▸ New Chat or Tab and in the guide)', !!menuText && menuText.includes('New chat in this project') && !menuText.includes('⌘T') && /Open in new window⌘/.test(menuText), menuText);
+  // IDX-1207: #1100 (IDX-1221) took "New chat in this project" out of the project menu (one door: the sidebar's New chat, ⌘N, the palette).
+  check('the project actions menu shows its own keys (Open in new window ⌘…) and no ⌘T (IDX-469: ⌘T follows focus, so the key is only on File ▸ New Chat or Tab and in the guide)', !!menuText && !menuText.includes('⌘T') && /Open in new window⌘/.test(menuText), menuText);
   await c.shot(join(OUT, 'project-menu.png'));
   await key(c, 'Escape', 'Escape', 27);
   const navs = await c.eval(`[...document.querySelectorAll('button')].map((b) => b.textContent).filter((t) => /⌘/.test(t))`);
@@ -309,7 +310,7 @@ try {
   await until('page after relaunch 4', () => c.eval(`!!window.__idxTest`), 8000);
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(win5.id)}, {x:0,y:0,width:1440,height:900})`); await sleep(400);
   await c.eval(`window.__tips = []; new MutationObserver(() => { for (const t of document.querySelectorAll(':is([data-hint-slot], [data-toast-region="bottom"]) [role="status"]')) { const x = t.textContent; if (!window.__tips.includes(x)) window.__tips.push(x); } }).observe(document.body, { childList: true, subtree: true, characterData: true }); true`);
-  await c.eval(`(() => { window.__idxTest.prefs?.getState().update({ showProjectTabs: true, projectTabsChosen: true }); window.__idxTest.actions.closeSettings(); window.__idxTest.setState({ view: 'home', sidebarOpen: true }); })()`);
+  await c.eval(`(() => { window.__idxTest.prefs?.getState().update({ showProjectTabs: true, projectTabsChosen: true }); window.__idxTest.actions.closeSettings(); window.__idxTest.setState({ view: 'home', sidebarOpen: false }); })()`); // IDX-1207 (#1146): the project tabs show only while the sidebar is hidden
   await openProject(c, proj.id); await openProject(c, beta.id);
   await c.eval(`window.__idxTest.setState({ view: 'chat' })`); // the header shows the project tabs in a chat view only (header redesign)
   const tabState = () => c.eval(`(() => { const s = window.__idxTest.getState(); return { view: s.view, ids: s.windowProjectIds, n: document.querySelectorAll('[data-strip-tab]').length, list: !!document.querySelector('[role=tablist][aria-label=Projects]'), pref: window.__idxTest.prefs?.getState?.().showProjectTabs ?? null }; })()`);
