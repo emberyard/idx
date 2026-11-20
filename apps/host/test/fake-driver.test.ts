@@ -90,7 +90,7 @@ describe('FakeDriver', () => {
   });
 });
 
-describe('FakeDriver hold steps (IDX-1208 capture)', () => {
+describe('FakeDriver hold steps (capture)', () => {
   it('emits the asked mix of steps, stays working, and queues a message sent mid-turn', async () => {
     const d = new FakeDriver('s1', { autoReply: true, holdPrefix: '!hold', holdSteps: 12, now: () => 5 });
     const seen = record(d);
@@ -111,6 +111,16 @@ describe('FakeDriver hold steps (IDX-1208 capture)', () => {
     await d.send({ text: 'Still waiting on the quieter column' });
     expect(d.status).toBe('working');
     expect(seen.messages.at(-1)).toMatchObject({ role: 'user', queued: true, queuedAs: 'next', parts: [{ type: 'text', text: 'Still waiting on the quieter column' }] });
+  });
+
+  it('holds on a plain sentence that contains the match text, with no prefix and no edit of the message', async () => {
+    const d = new FakeDriver('s1', { holdMatch: 'pin the title.', holdSteps: 3 });
+    const seen = record(d);
+    await d.send({ text: 'Earlier note' });
+    expect(d.status).not.toBe('working');
+    await d.send({ text: 'Rewrite it and leave the tests that pin the title.' });
+    expect(d.status).toBe('working');
+    expect(seen.messages.find((m) => m.role === 'user' && m.parts.some((p) => p.type === 'text' && p.text.startsWith('Rewrite')))).toBeDefined();
   });
 
   it('leaves a hold with no step count as the single sleep', async () => {

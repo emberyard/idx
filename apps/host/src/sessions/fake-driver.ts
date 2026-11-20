@@ -16,10 +16,12 @@ export interface FakeDriverOptions {
   /** IDX-221: a prompt starting with this does a tool call and keeps running until interrupt() (live/unit checks of Stop and Esc). */
   holdPrefix?: string | undefined;
   /**
-   * IDX-1208: when set (2 or more), a hold prompt emits that many step rows (Bash, Read, Edit, Thinking) and stays on the last Bash
+   * When set (2 or more), a hold prompt emits that many step rows (Bash, Read, Edit, Thinking) and stays on the last Bash
    * until interrupt. Unset keeps the single sleep. Capture sets it through IDX_FAKE_HOLD_STEPS; live checks leave it unset.
    */
   holdSteps?: number | undefined;
+  /** A prompt that contains this text also holds, so a capture can send a plain sentence instead of the hold prefix. */
+  holdMatch?: string | undefined;
   now?: (() => number) | undefined;
   /** IDX-227: every sent prompt is a file checkpoint (its id = the message id) and `edit <path>` snapshots the old bytes, so `rewindFiles` really restores them (hidden harness, tests). */
   checkpoints?: boolean | undefined;
@@ -69,6 +71,7 @@ export class FakeDriver implements SessionDriver {
   private readonly permissionPrefix: string | undefined;
   private readonly holdPrefix: string | undefined;
   private readonly holdSteps: number | undefined;
+  private readonly holdMatch: string | undefined;
   /** IDX-221: a held turn is running; messages sent meanwhile wait here (queued) until it is stopped. */
   private held = false;
   private readonly heldQueue: Array<{ id: string; parts: Part[]; now: boolean }> = [];
@@ -101,6 +104,7 @@ export class FakeDriver implements SessionDriver {
     this.autoReply = opts.autoReply ?? false;
     this.permissionPrefix = opts.permissionPrefix;
     this.holdPrefix = opts.holdPrefix;
+    this.holdMatch = opts.holdMatch !== undefined && opts.holdMatch !== '' ? opts.holdMatch : undefined;
     this.holdSteps = opts.holdSteps !== undefined && Number.isInteger(opts.holdSteps) && opts.holdSteps >= 2 ? opts.holdSteps : undefined;
     this.now = opts.now ?? Date.now;
     this.checkpointsOn = opts.checkpoints === true;
@@ -179,7 +183,7 @@ export class FakeDriver implements SessionDriver {
       this.snapshots.set(id, new Map());
       this.events.emit('checkpoint', { messageId: id, checkpointId: id });
     }
-    if (this.holdPrefix !== undefined && input.text.trim().startsWith(this.holdPrefix)) {
+    if ((this.holdPrefix !== undefined && input.text.trim().startsWith(this.holdPrefix)) || (this.holdMatch !== undefined && input.text.includes(this.holdMatch))) {
       this.#beginHold();
       return { messageId: id };
     }
@@ -259,7 +263,7 @@ export class FakeDriver implements SessionDriver {
         parts: [{ type: 'tool_result', id: toolId, output: 'ok', isError: false }],
       });
     }
-    // The live line's "600.9k in context · 4.1k written so far" (IDX-1208 capture). Absent on the one-step hold.
+    // The live line's "600.9k in context · 4.1k written so far" (capture only). Absent on the one-step hold.
     this.events.emit('turnUsage', { inputTokens: 600_900, outputTokens: 4_100 });
   }
 

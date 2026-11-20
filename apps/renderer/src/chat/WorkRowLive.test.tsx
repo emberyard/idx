@@ -33,7 +33,7 @@ describe('Working row does not repeat the live status line', () => {
     const entries = Array.from({ length: 8 }, (_, i) => bash(`echo step ${i + 1}`));
     renderWithIdx(<WorkRow item={work({ id: 'live-long', entries })} now={1000} />);
     await user.click(screen.getByRole('button', { name: /Working/ }));
-    const earlier = screen.getByRole('button', { name: '2 earlier steps' });
+    const earlier = screen.getByRole('button', { name: 'Show 2 earlier steps' });
     expect(document.querySelector('[data-steps]')?.textContent).toContain('echo step 8');
     expect(document.querySelector('[data-steps]')?.textContent).not.toContain('echo step 1');
     await user.click(earlier);

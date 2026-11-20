@@ -84,6 +84,10 @@ describe('themes', () => {
     expect(ladder).toEqual([...ladder].sort((a, b) => a - b));
     expect(colors.dark.background).toMatch(/ 85\)$/);
   });
+  it('IDX-1191 gap B: the composer placeholder is the faintest ink that still clears 4.5 on the message slab', () => {
+    expect(colors.dark['composer-placeholder']).toBe('oklch(0.7 0.011 85)');
+    expect(colors.light['composer-placeholder']).toBe('oklch(0.505 0.012 85)');
+  });
   it('light is ivory (warm hue 85), not neutral zinc', () => {
     expect(colors.light.background).toMatch(/^oklch\(0\.9\d+ 0\.00\d+ 85\)$/);
   });

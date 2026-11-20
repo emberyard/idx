@@ -277,7 +277,7 @@ export function ContextMeter({ sessionId, open: openProp, onOpenChange, anchor: 
       ) : null}
       <Popover anchor={anchor} open={open && (chipShown || anchorProp !== undefined)} onClose={() => { setOpen(false); setMapOpen(false); }} label={CLI_FEATURES.contextPanel}>
         <div className="flex flex-col gap-2 p-2">
-          <p className="text-sm text-foreground">{`Memory ${pct}% full`}</p>
+          <p className="text-sm text-foreground">{CLI_FEATURES.memoryFull(pct)}</p>
           <div aria-hidden className="h-1 overflow-hidden rounded-full bg-hover">
             <div className={cn('h-full rounded-full bg-foreground/70', pct >= AGENT_ACTIVITY.contextWarnPercent && 'bg-attn', pct >= AGENT_ACTIVITY.contextAlertPercent && 'bg-danger')} style={{ width: `${Math.min(100, Math.max(0, ctx.percentage))}%` }} />
           </div>

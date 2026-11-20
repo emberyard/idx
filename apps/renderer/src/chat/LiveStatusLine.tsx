@@ -9,7 +9,10 @@ import { waitCauseOf } from '../store/needsYou';
 import { useStopNow } from '../composer/useRequestStop';
 import { EMPTY_MESSAGES, EMPTY_PERMISSIONS } from '../store/store';
 import { Button, StatusGlyph, Tooltip } from '../ui';
-import { useDetailLevelInForce } from './detailLevel';
+import { useFoldScope } from '../ui/Fold';
+import { useFoldMemory } from '../store/foldMemory';
+import { useDetailLevelInForce, useFoldDefault } from './detailLevel';
+import { followWorkDefault, useFollow } from './follow';
 import { isToolApproval, liveStatus, liveStatusText, quietLevel, type LiveStatus, type LiveStatusInput } from './liveStatus';
 import type { TimelineItem } from './timeline';
 
@@ -49,7 +52,7 @@ function messageSig(messages: readonly { id: string; role: string; queued?: bool
   return sig;
 }
 
-const Line = memo(function Line({ sessionId, input }: { sessionId: string; input: LiveStatusInput }) {
+const Line = memo(function Line({ sessionId, input, stepsOpen }: { sessionId: string; input: LiveStatusInput; /** The running steps are on screen: a described step already says the task there, so this line only says Working and the clock. */ stepsOpen: boolean }) {
   const now = useNow(RENDERER.clockTickMs);
   const level = useDetailLevelInForce();
   const askStop = useStopNow();
@@ -57,7 +60,8 @@ const Line = memo(function Line({ sessionId, input }: { sessionId: string; input
   const kind = useIdx((st) => st.sessions[sessionId]?.kind);
   const [, rerender] = useState(0);
   const signalAt = lastSignal(sessionId);
-  const s: LiveStatus | null = liveStatus({ ...input, now, lastSignalAt: signalAt });
+  const base: LiveStatus | null = liveStatus({ ...input, now, lastSignalAt: signalAt });
+  const s: LiveStatus | null = base !== null && stepsOpen && base.kind === 'tool' && base.sentence === true ? { ...base, step: undefined, stepShort: undefined, sentence: false } : base;
   // ticket 393: jobs left running are the Background work list's to show (names, clocks, progress); the line would only repeat it.
   // ticket 755: a wait is dropped by the parent, so this line is only a step that is still going.
   if (!s || s.kind === 'background') return null;
@@ -144,6 +148,13 @@ export function LiveStatusLine({ sessionId, items }: { sessionId: string; items:
   const input = useMemo<LiveStatusInput>(() => ({ status, connection, items: stableItems, messages, activity, usage, pending, waiting, approval, sending, lastSignalAt: lastSignal(sessionId), now: 0 }), [status, connection, stableItems, messages, activity, usage, pending, waiting, approval, sending, sessionId]);
   // Present or not is decided here, from the chat's state; the ticking child only keeps the clock.
   const s = liveStatus(input);
+  // The task sentence shows once: on the open step row, or here when the steps are folded.
+  const scope = useFoldScope();
+  const liveWork = stableItems.find((it) => it.kind === 'work' && it.live);
+  const workId = liveWork?.id ?? '';
+  const remembered = useFoldMemory(liveWork ? scope : null, workId);
+  const followed = followWorkDefault(useFollow(), workId, useFoldDefault('work'));
+  const stepsOpen = liveWork !== undefined && liveWork.kind === 'work' && liveWork.entries.length > 0 && (remembered ?? followed);
   if (!s || s.kind === 'background' || s.kind === 'waiting-you') return null;
-  return <Line sessionId={sessionId} input={input} />;
+  return <Line sessionId={sessionId} input={input} stepsOpen={stepsOpen} />;
 }
