@@ -36,7 +36,7 @@ export interface RowProps {
   /** Trailing actions show only on hover or keyboard focus of the row. */
   trailingOnHover?: boolean;
   selected?: boolean;
-  /** ticket 1259: the selected row paints the accent tint (`accent-surface`). Only the sidebar's open chat / project / place uses it. */
+  /** ticket 1259: the selected row paints the accent tint (the accent-surface role). Only the sidebar's open chat / project / place uses it. */
   accent?: boolean;
   disabled?: boolean;
   loading?: boolean;

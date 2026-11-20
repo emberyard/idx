@@ -1,6 +1,6 @@
 import { cleanup, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { HISTORY } from '#config';
+import { HISTORY, START_OVER } from '#config';
 import { createFakeHost } from '../test/fakeHost';
 import { makeMessage, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -34,12 +34,12 @@ describe('Transcript', () => {
   });
   it('empty session', () => {
     renderWithIdx(<Transcript sessionId="s1" />, { state: { ...base, messages: { s1: [] }, messagesLoad: { s1: { status: 'ready', error: null } } } });
+    // IDX-1259 (#1146): the greeting is for a new chat only; an opened chat with nothing in it says so quietly, centred.
     const status = screen.getByRole('status');
-    expect(status).toHaveTextContent('What should we work on?');
+    expect(status).toHaveTextContent(START_OVER.copy.noMessagesYet);
     expect(status).toHaveClass('text-center');
     expect(status.className).not.toMatch(/text-left/);
-    expect(status.querySelector('p')).toHaveClass('hero-title');
-    expect(screen.queryByRole('heading', { name: 'What should we work on?' })).toBeNull();
+    expect(screen.queryByText(START_OVER.copy.emptyChatTitle)).toBeNull();
   });
   it('populated: bubble, folded work, prose, changed files → Open diff', async () => {
     const messages = [

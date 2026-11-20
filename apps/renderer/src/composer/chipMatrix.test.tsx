@@ -1,4 +1,4 @@
-import { MODELS, permissionModeInfo } from '#config';
+import { CLI_CHIP, MODELS, permissionModeInfo } from '#config';
 import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { createFakeHost } from '../test/fakeHost';
@@ -43,14 +43,14 @@ describe('ticket 166: chip matrix (draft vs started x Claude vs Gemini)', () => 
           expect(await screen.findByRole('button', { name: `Model: ${modelLabel}` })).toBeEnabled();
           expect(screen.getByRole('button', { name: `Mode: ${permissionModeInfo('plan').label}` })).toBeEnabled();
           // A started chat names its CLI in the header: the locked chip is gone from the box (IDX-1162).
-          const chip = screen.queryByRole('button', { name: `CLI: ${accountLabel}` });
+          const chip = screen.queryByRole('button', { name: `${CLI_CHIP.ariaPrefix}: ${accountLabel}` });
           if (phase === 'draft') expect(chip).toBeInTheDocument(); else expect(chip).toBeNull();
         });
         it('the model and mode chips are editable; the account chip is editable only before the first send, and says why when not', async () => {
           render(agent, phase);
           await screen.findByRole('button', { name: `Model: ${modelLabel}` });
-          if (phase !== 'draft') { expect(screen.queryByRole('button', { name: `CLI: ${accountLabel}` })).toBeNull(); return; }
-          const account = screen.getByRole('button', { name: `CLI: ${accountLabel}` });
+          if (phase !== 'draft') { expect(screen.queryByRole('button', { name: `${CLI_CHIP.ariaPrefix}: ${accountLabel}` })).toBeNull(); return; }
+          const account = screen.getByRole('button', { name: `${CLI_CHIP.ariaPrefix}: ${accountLabel}` });
           if (phase === 'draft') {
             expect(account).toBeEnabled();
             expect(account).not.toHaveAttribute('data-locked');
@@ -67,7 +67,7 @@ describe('ticket 166: chip matrix (draft vs started x Claude vs Gemini)', () => 
   it('in a draft, switching agent swaps the model list at once and drops the other agent\'s model', async () => {
     const { user, store } = render('claude', 'draft');
     await screen.findByRole('button', { name: 'Model: Fam B 4.6' });
-    await user.click(screen.getByRole('button', { name: 'CLI: Claude' }));
+    await user.click(screen.getByRole('button', { name: `${CLI_CHIP.ariaPrefix}: Claude` }));
     await user.click(await screen.findByRole('menuitemcheckbox', { name: /Gem/ }));
     expect(store.getState().draft.profileId).toBe('gem');
     expect(store.getState().draft.model).toBeNull(); // no Claude alias reaches Gemini

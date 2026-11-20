@@ -200,10 +200,10 @@ try {
   const clickTerminalOffer = async () => {
     const direct = await M.eval(`(() => { const b = [...document.querySelectorAll('button')].find((x) => (x.getAttribute('aria-label') || '').trim() === 'Start in the Claude terminal instead'); if (!b) return false; b.click(); return true; })()`);
     if (direct) return true;
-    if ((await M.eval(`document.querySelector('button[aria-label="Toggle right panel"]')?.getAttribute('aria-pressed')`)) !== 'true') {
-      await M.eval(`document.querySelector('button[aria-label="Toggle right panel"]')?.click()`);
-    }
-    await M.eval(`[...document.querySelectorAll('[role=tab]')].find((t) => (t.getAttribute('aria-label') || t.textContent || '').includes('Terminal'))?.click()`);
+    // IDX-1247 (#1124/#1142): the panel header was rebuilt (named panel buttons, a More menu for narrow panels). Open the Terminal tab with
+    // its own shortcut (⌃⌘4, ticket 530), then press the tab's "New Claude chat in a terminal".
+    await M.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: '4', code: 'Digit4', metaKey: true, ctrlKey: true, bubbles: true, cancelable: true })); true`);
+    await sleep(300);
     return M.eval(`(() => { const names = ['New Claude terminal', 'New Claude chat in a terminal']; const b = [...document.querySelectorAll('button')].find((x) => names.includes((x.getAttribute('aria-label') || x.textContent || '').trim())); if (!b) return false; b.click(); return true; })()`);
   };
   await until('Start in the terminal offered', () => clickTerminalOffer(), 10000);

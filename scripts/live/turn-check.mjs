@@ -162,24 +162,16 @@ try {
   await until('menu', async () => (await menuItems(C)).length > 3, 4000);
   const items = await menuItems(C);
   check('the row menu keeps the old lifecycle verbs off the top', !items.includes('Come back to this') && !items.includes('Mark as handled') && !items.includes('Snooze') && !items.includes('Done with this'), items);
+  // IDX-1221 (#1100): Archive is the one way out of view; Put away (snooze presets such as "Until it replies") left the chat menus on purpose.
+  // Archive (PUT_AWAY.copy.menu) is a top row of the row menu; More holds no snooze choice.
+  check('the row menu offers Archive at the top', items.includes(PUT_AWAY.copy.menu), items);
   await clickItem(C, '^More$');
-  const putAwayItem = `[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => !!x.querySelector('.lucide-chevron-right') && x.innerText.trim().startsWith(${JSON.stringify(PUT_AWAY.copy.menu)}))`;
-  await until('more menu', () => C.eval(`!!(${putAwayItem})`), 4000);
+  await sleep(300);
   const more = await menuItems(C);
-  check('the row menu offers Put away under More, and not Come back or Mark as handled', more.includes(PUT_AWAY.copy.menu) && !more.includes('Come back to this') && !more.includes('Mark as handled') && !more.includes('Snooze') && !more.includes('Done with this'), more);
-  await C.eval(`(${putAwayItem}).click()`);
-  await until('put away choices', async () => (await menuItems(C)).includes('Until it replies'), 4000);
-  await clickItem(C, '^Until it replies');
+  check('More offers no Put away, Come back, Mark as handled or snooze choice', !more.includes('Put away') && !more.includes('Until it replies') && !more.includes('Come back to this') && !more.includes('Mark as handled') && !more.includes('Snooze') && !more.includes('Done with this'), more);
   await C.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   await C.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   await closeMenu(C);
-  const away = await until('put away stored', () => C.eval(`!!window.__idxTest.getState().snoozes[${JSON.stringify(CHATS.fresh)}]`), 8000).catch(() => false);
-  // wakeAt null is the real "until it replies" value; `??` would report that as missing.
-  const wakeAt = await C.eval(`(() => { const z = window.__idxTest.getState().snoozes[${JSON.stringify(CHATS.fresh)}]; if (!z) return 'missing'; return z.wakeAt === null ? 'null' : String(z.wakeAt); })()`);
-  check('Put away until it replies keeps the chat with no wake time', away && wakeAt === 'null', { wakeAt });
-  await C.eval(`document.querySelector('[data-snoozed-chats]')?.click()`);
-  await until('bring back', () => C.eval(`!!document.querySelector('[data-snooze-wake="${CHATS.fresh}"]')`), 4000);
-  check('the put-away fold offers Bring back', await C.eval(`!!document.querySelector('[data-snooze-wake="${CHATS.fresh}"]')`));
 
   // 6. widths: no spill, clipped text or missing hover text with the tags and flag in the rows
   for (const theme of ['dark', 'light']) {

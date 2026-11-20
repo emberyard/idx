@@ -1,3 +1,4 @@
+import { GLOSSARY } from '#config';
 import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { makeProject } from '../test/fixtures';
@@ -17,7 +18,7 @@ describe('ProjectName mode badge (IDX-408)', () => {
     renderWithIdx(<ProjectName project={project} />, { state: { projects: { p1: project } } });
     // the bypass colour rule: a project that starts chats in Bypass says so in sidebar ink, never red.
     const badge = document.querySelector('[data-mode-badge="mode"]');
-    expect(badge).toHaveAttribute('title', 'Bypass');
+    expect(badge).toHaveAttribute('title', GLOSSARY.bypass); // IDX-1216 (#1104): one word for Bypass
     expect(badge).toHaveAttribute('data-mode', 'bypass');
     expect(badge?.className ?? '').not.toMatch(/danger/);
     usePrefs.setState({ ...DEFAULT_PREFS });
