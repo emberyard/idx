@@ -18,7 +18,7 @@ describe('Settings ▸ About (IDX-33)', () => {
     expect(screen.getByRole('heading', { name: 'About' })).toBeInTheDocument();
     expect(screen.getByText(PRODUCT_NAME)).toBeInTheDocument();
     expect(screen.getByText('0.1.0-test')).toBeInTheDocument();
-    expect(screen.getByTestId('build-id')).toHaveTextContent(new RegExp(`^(${ABOUT.buildLabel} [0-9a-f]{7,}|${ABOUT.devBuildLabel})$`));
+    expect(screen.getByTestId('build-id')).toHaveTextContent(new RegExp(`^(${ABOUT.buildLabel} [0-9a-f]{7,}|${ABOUT.devBuildLabel}|${ABOUT.copyBuild})$`));
     expect(screen.getByText(ABOUT.bringYourOwn)).toBeInTheDocument();
     expect(screen.getByText(ABOUT.gemini)).toBeInTheDocument();
     expect(screen.getByText(ABOUT.independence)).toBeInTheDocument();

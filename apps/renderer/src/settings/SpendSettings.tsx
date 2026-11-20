@@ -20,9 +20,9 @@ export function SpendRows() {
   const actions: readonly Choice<Action>[] = SPEND_ALERTS.actions.map((v) => ({ value: v, label: C.actionOptions[v] }));
   return (
     <>
-      <TextRow short k="spendAlerts.dayUsd" enc={DAY} validate={amount} placeholder={String(SPEND_ALERTS.defaults.dayUsd)} more={C.settingsNote} />
-      <TextRow short k="spendAlerts.monthUsd" enc={MONTH} validate={amount} placeholder={String(SPEND_ALERTS.defaults.monthUsd)} />
-      <TextRow short k="spendAlerts.chatUsd" enc={CHAT} validate={amount} placeholder={String(SPEND_ALERTS.defaults.chatUsd)} more={C.chatHelp} />
+      <TextRow short prefix="$" k="spendAlerts.dayUsd" enc={DAY} validate={amount} placeholder={String(SPEND_ALERTS.defaults.dayUsd)} more={C.settingsNote} />
+      <TextRow short prefix="$" k="spendAlerts.monthUsd" enc={MONTH} validate={amount} placeholder={String(SPEND_ALERTS.defaults.monthUsd)} />
+      <TextRow short prefix="$" k="spendAlerts.chatUsd" enc={CHAT} validate={amount} placeholder={String(SPEND_ALERTS.defaults.chatUsd)} more={C.chatHelp} />
       <SegmentedRow<Action> k="spendAlerts.atMonthLimit" options={actions} more={C.actionHelp} />
     </>
   );

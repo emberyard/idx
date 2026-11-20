@@ -6,13 +6,12 @@ import { StatusBar } from 'expo-status-bar';
 import type { Attention, ChatResult, Message, Permission, PrCheck, PrInfo, Profile, Project, Session } from '@idx/protocol/schemas';
 import type { Connection } from '@idx/phone-core';
 import { featureSince } from '@idx/protocol/config-compat';
-import { Approval } from './chat/Approval';
+import { useShotSheet } from './shotFixture';
 import { NewChatScreen } from './screens/NewChat';
 import { ResultDetailScreen } from './screens/ResultDetail';
 import { ResultsScreen } from './screens/Results';
-import { InboxScreen } from './screens/Inbox';
 import { InboxV2 } from './screens/InboxV2';
-import { ChatScreen } from './screens/Chat';
+import { ChatV2 } from './screens/ChatV2';
 import { PairScreen } from './screens/Pair';
 import { ProjectDetail } from './screens/ProjectDetail';
 import { ProjectsScreen } from './screens/Projects';
@@ -197,6 +196,12 @@ const chatMessages = (id: string): Message[] => {
       { id: 'tr', sessionId: id, role: 'tool', ts: now - 2 * min, parts: [{ type: 'tool_result', id: 't1', output: 'ok', isError: false }, { type: 'tool_result', id: 't2', output: 'ok', isError: false }] },
     ] as Message[];
   }
+  if (id === 'r2') {
+    return [
+      { id: 'u', sessionId: id, role: 'user', parts: [{ type: 'text', text: 'Summarise yesterday’s interviews into themes.' }], ts: now - 4 * min },
+      { id: 'a', sessionId: id, role: 'assistant', ts: now - 3 * min, parts: ['one', 'two', 'three'].map((n, i) => ({ type: 'tool_use', id: `p${i}`, name: 'Read', input: { file_path: `interviews/${n}.md` } })) },
+    ] as Message[];
+  }
   if (id === 'e3' || id === 'e1') {
     return [
       { id: 'u', sessionId: id, role: 'user', parts: [{ type: 'text', text: UNBROKEN }], ts: now - 5 * min },
@@ -213,23 +218,23 @@ const chatMessages = (id: string): Message[] => {
     return [
       { id: 'u', sessionId: id, role: 'user', parts: [{ type: 'text', text: 'Run the full test suite and fix what fails.' }], ts: now - 3 * hour },
       { id: 'a', sessionId: id, role: 'assistant', ts: now - 2 * hour, parts: [{ type: 'tool_use', id: 'b1', name: 'Bash', input: { command: 'pnpm -r test --reporter=verbose' } }, { type: 'text', text: 'Three tests fail in `gateway.test.ts`. The token is read before the pairing record loads. I will move the read behind `await store.ready()`.' }] },
-      { id: 't', sessionId: id, role: 'tool', ts: now - 2 * hour, parts: [{ type: 'tool_result', id: 'b1', output: Array.from({ length: 30 }, (_, i) => (i > 24 ? `FAIL gateway.test.ts > pairs ${i}: expected token, got undefined` : `ok ${i} test`)).join('\n'), isError: true }] },
+      { id: 't', sessionId: id, role: 'tool', ts: now - 2 * hour, parts: [{ type: 'tool_result', id: 'b1', output: Array.from({ length: 30 }, (_, i) => (i > 26 ? `FAIL gateway.test.ts > pairs ${i}: expected token, got undefined` : `ok ${i} test`)).join('\n'), isError: true }] },
     ] as Message[];
   }
   return [
     { id: 'u', sessionId: id, role: 'user', parts: [{ type: 'text', text: 'Crop the hero so a face stays in frame on a small phone, and show me the table, the list and the code.' }], ts: now - 10 * min },
     { id: 'a', sessionId: id, role: 'assistant', ts: now - 9 * min, parts: [
-      { type: 'tool_use', id: 'e1', name: 'Edit', input: { file_path: 'src/Hero.tsx', old_string: 'const anchor = height / 2;', new_string: 'const anchor = height * 0.38; // face box' } },
+      { type: 'tool_use', id: 'e1', name: 'Edit', input: { file_path: 'src/Hero.tsx', old_string: 'const FRAME = [0, 0];\nconst anchor = height / 2;', new_string: 'const FRAME = faceFrame(hero);\nif (!FRAME) return null;\n\nexport const HERO_RATIO = 16 / 9;\nconst anchor = height * 0.38;\nconst top = anchor - 12;' } },
       { type: 'text', text: LONG },
     ] },
     { id: 't', sessionId: id, role: 'tool', ts: now - 9 * min, parts: [{ type: 'tool_result', id: 'e1', output: 'Updated src/Hero.tsx', isError: false }] },
-    { id: 's', sessionId: id, role: 'system', ts: now - 9 * min, parts: [{ type: 'files_changed', files: [{ path: 'src/Hero.tsx', add: 8, del: 2 }], diff: true }, { type: 'worked', durationMs: 74_000, toolCount: 3 }] },
+    { id: 's', sessionId: id, role: 'system', ts: now - 9 * min, parts: [{ type: 'files_changed', files: [{ path: 'src/components/hero/Hero.tsx', add: 6, del: 2 }, { path: 'src/components/hero/crop.test.ts', add: 4, del: 1 }], diff: true }, { type: 'worked', durationMs: 74_000, toolCount: 3 }] },
   ] as Message[];
 };
 
 const result: ChatResult = {
   sessionId: 'd1', projectId: 'p', replyId: 'r', summaryId: 'sum', spokenSummary: 'Fixed the crop so faces stay inside the frame.', finishedAt: now - 9 * min, outcome: 'done',
-  files: { count: 2, add: 12, del: 3, list: [{ path: 'src/components/hero/Hero.tsx', add: 8, del: 2 }, { path: 'src/components/hero/crop.test.ts', add: 4, del: 1 }], diff: true }, workedMs: 74_000, steps: 3,
+  files: { count: 2, add: 10, del: 3, list: [{ path: 'src/components/hero/Hero.tsx', add: 6, del: 2 }, { path: 'src/components/hero/crop.test.ts', add: 4, del: 1 }], diff: true }, workedMs: 74_000, steps: 3,
   detail: {
     happened: ['The hero crop now keeps faces inside the frame on a phone.', 'A table of viewports is in the reply.'],
     why: ['The old crop was centred, so faces were cut off on the small phone.'],
@@ -280,9 +285,9 @@ const conn = {
 } as unknown as Connection;
 
 type Net = 'online' | 'connecting' | 'offline' | 'unpaired';
-type SceneDef = { pr?: Record<string, PrScene>; data: () => Data; net?: Net; loaded?: boolean; tab?: AppState['tab']; /** The labs are off (labs unknown): Inbox v1 and Chat v1. */ v1?: boolean; screen: (k: string) => React.ReactNode; pending?: Record<string, Permission[]> };
+type SceneDef = { pr?: Record<string, PrScene>; data: () => Data; net?: Net; loaded?: boolean; tab?: AppState['tab']; screen: (k: string) => React.ReactNode; pending?: Record<string, Permission[]>; /** Opens the decision sheet in the picture (see shotFixture). */ sheet?: { open: 'medium' | 'serious'; hold?: number } };
 const tabbed = (node: React.ReactNode) => <Shell>{node}</Shell>;
-const chat = (id: string) => () => <ChatScreen key={id} id={id} conn={conn} />;
+const chat = (id: string) => () => <ChatV2 key={id} id={id} conn={conn} />;
 export const SCENES: Record<string, SceneDef> = {
   inbox: { data: base, screen: () => tabbed(<InboxV2 conn={conn} />) },
   'inbox-many': { data: many, screen: () => tabbed(<InboxV2 conn={conn} />) },
@@ -300,17 +305,15 @@ export const SCENES: Record<string, SceneDef> = {
   'inbox-done': { data: quiet, pr: { d1: PR_FAILING }, screen: () => tabbed(<InboxV2 conn={conn} />) },
   /** Nothing waits on you, so the Done rows are on the first screen; three chats carry a pull request in different states. */
   'inbox-pr': { data: quiet, pr: { d1: PR_PASSING, sh1: PR_RUNNING, d2: PR_FAILING }, screen: () => tabbed(<InboxV2 conn={conn} />) },
-  'inbox-v1': { data: base, v1: true, screen: () => <InboxScreen conn={conn} /> },
-  'chat-v1': { data: base, v1: true, screen: chat('d1') },
-  'chat-v1-approval': { data: base, v1: true, pending: { n2: [P_MED] }, screen: chat('n2') },
   'chat-low': { data: base, pending: { n1: [P_LOW] }, screen: chat('n1') },
   'chat-medium': { data: base, pending: { n2: [P_MED] }, screen: chat('n2') },
   'chat-serious': { data: base, pending: { n3: [P_SER] }, screen: chat('n3') },
-  'chat-medium-sheet': { data: base, pending: { n2: [P_MED] }, screen: () => <>{chat('n2')()}<View style={{ height: 0, overflow: 'hidden' }}><Approval p={P_MED} sessionId="n2" conn={conn} openSheet="medium" /></View></> },
-  'chat-serious-sheet': { data: base, pending: { n3: [P_SER] }, screen: () => <>{chat('n3')()}<View style={{ height: 0, overflow: 'hidden' }}><Approval p={P_SER} sessionId="n3" conn={conn} openSheet="serious" holdPreview={0.55} /></View></> },
+  'chat-medium-sheet': { data: base, pending: { n2: [P_MED] }, sheet: { open: 'medium' }, screen: chat('n2') },
+  'chat-serious-sheet': { data: base, pending: { n3: [P_SER] }, sheet: { open: 'serious', hold: 0.55 }, screen: chat('n3') },
   'chat-question': { data: base, pending: { n1: [P_Q] }, screen: chat('n1') },
   'chat-plan': { data: base, pending: { n1: [P_PLAN] }, screen: chat('n1') },
   'chat-running': { data: base, screen: chat('r1') },
+  'chat-running-many': { data: base, screen: chat('r2') },
   'chat-error': { data: base, screen: chat('d3') },
   'chat-offline': { data: base, net: 'offline', pending: { n2: [P_MED] }, screen: chat('n2') },
   'inbox-edge': { data: edge, screen: () => tabbed(<InboxV2 conn={conn} />) },
@@ -326,7 +329,7 @@ export const SCENES: Record<string, SceneDef> = {
   usage: { data: base, screen: () => <UsageScreen conn={conn} /> },
   settings: { data: base, screen: () => <SettingsScreen conn={conn} origin="http://studio.tail1234.ts.net:7421" /> },
   pair: { data: () => EMPTY, screen: () => <PairScreen /> },
-  update: { data: base, screen: () => <UpdateNeededScreen kind="appOld" hostVersion="0.1.40" minVersion={featureSince('pair.native')} origin="http://shot.local" onTryAgain={() => undefined} /> },
+  update: { data: base, screen: () => <UpdateNeededScreen kind="macOld" hostVersion="0.1.40" minVersion={featureSince('pair.native')} origin="http://shot.local" onTryAgain={() => undefined} /> },
 };
 
 /** A scene by id, or null. Never another scene's definition. */
@@ -340,12 +343,13 @@ export function seed(id: string): void {
   pendingFor = sc.pending ?? {};
   prFor = sc.pr ?? {};
   usePrs.setState({ byChat: {}, fixSentAt: {} });
+  useShotSheet.setState({ sheet: sc.sheet ?? null });
   for (const [cid, v] of Object.entries(prFor)) putPr(cid, { pr: v.pr, checks: v.checks, loaded: true });
   waitingSeed = d.waiting;
   const loaded = sc.loaded ?? true;
   useApp.setState({
     hosts: id === 'pair' ? [] : [{ origin: 'http://studio.tail1234.ts.net:7421', deviceId: 'd', token: 'ab'.repeat(32), label: 'Studio Mac', pairedAt: 1 }],
-    conn: net, offlineSince: net === 'offline' ? now - 18 * min : null, homeLoaded: loaded, homeAt: loaded ? now - (net === 'online' ? 0 : 21 * min) : null, v2: true, labs: sc.v1 ? null : [],
+    conn: net, offlineSince: net === 'offline' ? now - 18 * min : null, homeLoaded: loaded, homeAt: loaded ? now - (net === 'online' ? 0 : 21 * min) : null, v2: true, labs: [],
     projects: loaded ? d.projects : [], profiles: [profile],
     sessions: loaded ? Object.fromEntries(d.sessions.map((x) => [x.id, x])) : {},
     attention: loaded ? d.attention : [], snoozes: [], waiting: loaded ? d.waiting : {}, inboxNote: null,
@@ -378,7 +382,7 @@ function UnknownScene({ k, id }: { k: string; id: string }) {
 
 export function ShotApp() {
   const [scene, setScene] = useState<{ id: string; n: number } | null>(null);
-  const { name } = useTheme();
+  const { name, c } = useTheme();
   const cur = useRef('');
   useEffect(() => {
     let live = true;
@@ -401,8 +405,11 @@ export function ShotApp() {
   return (
     <SafeAreaProvider>
       <StatusBar style={name === 'dark' ? 'light' : 'dark'} />
-      {scene && !sc ? <UnknownScene key={key} k={key} id={scene.id} /> : null}
-      {sc && scene ? <Drawn key={key} k={key}>{sc.screen(scene.id)}</Drawn> : null}
+      {/* The root paints the theme's page colour, so a scene that is still mounting is never a black frame. */}
+      <View style={{ flex: 1, backgroundColor: c.background }}>
+        {scene && !sc ? <UnknownScene key={key} k={key} id={scene.id} /> : null}
+        {sc && scene ? <Drawn key={key} k={key}>{sc.screen(scene.id)}</Drawn> : null}
+      </View>
     </SafeAreaProvider>
   );
 }

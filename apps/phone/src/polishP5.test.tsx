@@ -19,8 +19,9 @@ const session = (id: string, over: Partial<Session> = {}): Session => ({
   id, projectId: 'p1', profileId: 'a', kind: 'claude', title: `Chat ${id}`, status: 'needs_you', createdAt: 1, updatedAt: 1, lastEventAt: now - 60_000, pinned: false, archived: false, ...over,
 } as Session);
 const att = (sessionId: string, since: number): Attention => ({ sessionId, projectId: 'p1', kind: 'permission', since });
+const KNOWN: Record<'safe' | 'caution' | 'serious', string> = { safe: 'pnpm test', caution: 'pnpm install', serious: 'git reset --hard' };
 const perm = (id: string, sid: string, level: 'safe' | 'caution' | 'serious' | null, over: Partial<Permission> = {}): Permission =>
-  ({ id, sessionId: sid, ts: 1, tool: 'Bash', title: `Ask ${id}`, input: { command: `run ${id}` }, description: `run ${id}`, ...(level ? { risk: { level, reason: `Why ${id}` } } : {}), isQuestion: false, allowAlways: true, ...over } as unknown as Permission);
+  ({ id, sessionId: sid, ts: 1, tool: 'Bash', title: `Ask ${id}`, input: { command: level ? KNOWN[level] : 'pnpm test' }, description: `run ${id}`, ...(level ? { risk: { level, reason: `Why ${id}` } } : {}), isQuestion: false, allowAlways: true, ...over } as unknown as Permission);
 const conn = { call: vi.fn(async () => ({})), retryNow: vi.fn() } as unknown as Connection;
 const withConn = (ui: React.ReactElement) => render(<ConnContext.Provider value={conn}>{ui}</ConnContext.Provider>);
 
@@ -77,7 +78,8 @@ describe('Inbox: every waiting request, most urgent first', () => {
     // A serious card says why in words, above the command (the owner's rule).
     const text = c.textContent ?? '';
     expect(text.indexOf('Why c')).toBeGreaterThan(-1);
-    expect(text.indexOf('Why c')).toBeLessThan(text.indexOf('run c'));
+    // IDX-1241: the card shows the real command (from the input), never only the description.
+    expect(text.indexOf('Why c')).toBeLessThan(text.indexOf(KNOWN.serious));
   });
   it('one waiting request docks its buttons (solo)', () => {
     setHome({ projects: [project], sessions: [session('a')], attention: [att('a', 1)], profiles: [] }, now);
@@ -186,23 +188,28 @@ describe('the live line', () => {
   });
 });
 
-describe('a waiting request docks above the message box', () => {
-  it('is outside the scrolling thread and before the message box', () => {
+describe('a waiting request flows in the thread', () => {
+  it('sits in the scrolling thread, before the message box', () => {
     const s = session('r', { status: 'needs_you' });
     usePhone.setState({ conn: 'online', projects: [project], sessions: { r: s }, attention: [att('r', 1)], profiles: [], chats: { r: { messages: [], pending: [perm('x', 'r', 'caution')], streaming: {}, loaded: true } }, loadedAt: now, waiting: {} });
     withConn(<ChatScreen id="r" />);
     const dock = screen.getByTestId('approval-dock');
-    expect(screen.getByTestId('thread').contains(dock)).toBe(false);
+    expect(screen.getByTestId('thread').contains(dock)).toBe(true);
     const composer = screen.getByTestId('composer').closest('form')!;
     expect(dock.compareDocumentPosition(composer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(dock).getByTestId('allow')).toBeInTheDocument();
+    expect(screen.getByTestId('approval-context').textContent).toMatch(/Asked .+ · Your Mac/);
+    expect(screen.getByTestId('approval-context').textContent).not.toMatch(/Waiting/);
+    expect(screen.getByTestId('reply-instead')).toBeInTheDocument();
+    expect(screen.getByTestId('composer').closest('form')).toHaveAttribute('hidden');
   });
 });
 
 describe('diff line numbers', () => {
   it('numbers lines from the hunk header: context and added by their new number, deleted by their old one', () => {
     const rows = numberLines(['@@ -10,3 +20,4 @@', ' keep', '-gone', '+new a', '+new b']);
-    expect(rows.map((r) => [r.kind, r.no])).toEqual([['hunk', null], ['ctx', 20], ['del', 11], ['add', 21], ['add', 22]]);
+    expect(rows.map((r) => [r.kind, r.no, r.oldNo, r.newNo])).toEqual([['hunk', null, null, null], ['ctx', 20, 10, 20], ['del', 11, 11, null], ['add', 21, null, 21], ['add', 22, null, 22]]);
+    expect(rows[0]!.text).toBe('Lines 20-23');
   });
   it('a line with no header before it carries no number rather than a wrong one', () => {
     expect(numberLines(['+x', ' y']).map((r) => r.no)).toEqual([null, null]);

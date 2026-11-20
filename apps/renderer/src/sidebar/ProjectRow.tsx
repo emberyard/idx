@@ -25,13 +25,14 @@ import { PROJECT_MIME } from '../shell/drag';
 import { RowActions, disarmDrag, pressToDrag } from './RowActions';
 import { dragEndAsClick, dragSlop } from '../lib/clickSlop';
 import { SessionRow } from './SessionRow';
+import { useWaitingIds, withoutWaiting } from './waitingOnce';
 import { useSmartTag } from './smartTag';
 import type { MoveTo } from './manualOrder';
 import { moveEntries } from './moveEntries';
 import { DROP_LINE, moveInList, reorderDrag, type RowReorder, useReorderTarget } from './reorder';
 import { ChatListTail, useProjectChatList } from './ChatListTail';
 import { useRowFlip } from './rowFlip';
-import { useWaitingIds, withoutWaiting } from './waitingOnce';
+
 import { rollupFor, useAttentionByProject } from '../store/attention';
 import { RollupDot } from './RollupMark';
 import { hoverText, useProjectCard } from '../projects/cards';
@@ -146,7 +147,7 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
     <li className={cn('flex flex-col', expanded && 'mb-1')} data-project-row={project.id} data-expanded={expanded || undefined}>
       <div className="group/proj relative">
         <Row
-          variant="list" size="sm" selected={active && !activeSession} onClick={open} trailingOnHover={false}
+          variant="list" size="sm" selected={active && !activeSession} accent onClick={open} trailingOnHover={false}
           className={cn('group', DROP_LINE)}
           rootProps={{ 'data-menu-open': menuOpen || undefined, ...target } as never}
           title={projectLabel(project)}
@@ -204,15 +205,15 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
             <VirtualList items={shown} rowPx={NEEDS_YOU.rowPx.one} label={projectLabel(project)} virtualizeOver={LISTS.virtualizeOver} className="max-h-80"
               getKey={(item) => item.x.id}
               renderRow={({ x, group }) => (
-                <SessionRow session={x} now={now} nested active={active && activeSession === x.id} reorder={group}
+                <SessionRow session={x} now={now} nested active={active && activeSession === x.id} reorder={group} yieldMark
                   onSelect={() => void actions.openChat(project.id, x.id)} />
               )} />
           ) : shown.map(({ x, group }) => (
-            <SessionRow key={x.id} session={x} now={now} nested active={active && activeSession === x.id} reorder={group}
+            <SessionRow key={x.id} session={x} now={now} nested active={active && activeSession === x.id} reorder={group} yieldMark
               onSelect={() => void actions.openChat(project.id, x.id)} />
           ))}
           <ChatListTail projectId={project.id} listed={shown.length} total={chats.length} moreCount={sections.more.length} older={sections.parked} snoozed={sections.snoozed} extra={list.extra} setExtra={list.setExtra} olderOpen={list.olderOpen} setOlderOpen={list.setOlderOpen} cap={list.cap} nested
-            renderRow={(x) => <SessionRow key={x.id} session={x} now={now} nested active={active && activeSession === x.id} onSelect={() => void actions.openChat(project.id, x.id)} />} />
+            renderRow={(x) => <SessionRow key={x.id} session={x} now={now} nested active={active && activeSession === x.id} yieldMark onSelect={() => void actions.openChat(project.id, x.id)} />} />
           {chats.length === 0 ? (
             <Row variant="list" size="sm" title={SIDEBAR_NAV.copy.noChatsNewChat} leading={<span aria-hidden />}
               onClick={newChat.run} controlProps={{ className: ROW_NESTED, 'data-new-chat-in': project.id, 'aria-label': newChat.label, 'aria-description': SIDEBAR_NAV.copy.newChatIn(placeNoun(project)) }} />

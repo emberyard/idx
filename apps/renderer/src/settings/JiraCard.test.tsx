@@ -53,8 +53,8 @@ describe('Settings ▸ Connections ▸ Jira (IDX-726)', () => {
 
   it('says where each credential lives; a snapshot that says Off does not hide the card', async () => {
     useLabsStore.setState({ snapshot: { features: [labRow('off')] }, load: 'ready' });
-    renderWithIdx(<JiraCard />, { client: createFakeHost({ 'jira.status': () => none }) });
-    // IDX-1183 r2: a `command` in the line is drawn as code, so the words are checked without the backticks.
+    const { user } = renderWithIdx(<JiraCard />, { client: createFakeHost({ 'jira.status': () => none }) });
+    await user.click(screen.getByRole('button', { name: 'Details' }));
     for (const line of JIRA_LINKS.copy.whereLines) expect(document.querySelector('[data-jira-where]')!.textContent).toContain(line.replace(/`/g, ''));
     expect(screen.queryByText(JIRA_LINKS.copy.switchOff)).toBeNull();
     expect(document.querySelector('[data-jira-off]')).toBeNull();

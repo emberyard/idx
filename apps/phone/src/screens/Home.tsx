@@ -9,11 +9,13 @@ import { stageDraft } from '../share';
 import { usePhone } from '../store';
 import { MessageView, resultsOf } from '../parts/Message';
 import { MacCard, clock } from '../parts/MacCard';
+import { ALLOW_ALL_SAFE } from '@idx/protocol/config-allow-all-safe';
 import { filesLine } from '../parts/ResultCard';
 import { pressPendingAllowAll, riskFor, ToolActions } from '../parts/Approve';
 import { NeedsCard, byUrgency } from '../parts/NeedsCard';
 import { Icon } from '../parts/icons';
 import { PrChip } from '../parts/PrChip';
+import { useAttentionLoad, useNeedsFacts } from '../attention';
 import { usePr } from '../ship';
 import { CliMark, Section, SnoozedList, ago, shortModel, statusWord, when } from '../parts/ui';
 import { Badge, Button, ButtonLink, EmptyAction, EmptyBlock, EmptyState, IconButton, Loader, RowFlag, RowLead, RowLink, RowMain, RowMeta, RowPr, RowSub, RowSummaryText, RowTitle, SearchField, Skeleton as SkeletonRows, Textarea } from '../kit';
@@ -119,7 +121,8 @@ function doneLine(session: Session, r: ChatResult | undefined, failed: boolean):
  * (with how recently it moved) and Done today (the answer's own first sentence, files changed, unread dot). Rows never jump on a tap.
  * Projects moved to their own tab. The Mac's state is on top; nothing claims "nothing needs you" until the Mac said so.
  */
-export function Home() {
+/** `openId`: in the tablet list, the chat open beside it. Its card shrinks to a marked row; the decision lives in the open chat. */
+export function Home({ openId }: { openId?: string | undefined } = {}) {
   const projects = usePhone((s) => s.projects);
   const sessions = usePhone((s) => s.sessions);
   const attention = usePhone((s) => s.attention);
@@ -141,7 +144,9 @@ export function Home() {
   useEffect(() => { if (online && waitingIds) void loadWaiting(conn, waitingIds.split(',')); }, [conn, online, waitingIds]);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t); }, []);
-  const inbox = useMemo(() => inboxV2Of({ attention, sessions, projects, snoozes }, now), [attention, sessions, projects, snoozes, now]);
+  const load = useAttentionLoad();
+  const facts = useNeedsFacts();
+  const inbox = useMemo(() => inboxV2Of({ attention, sessions, projects, snoozes }, now, undefined, facts), [attention, sessions, projects, snoozes, now, facts]);
   const results = useMemo(() => new Map(catchUp.map((r) => [r.sessionId, r])), [catchUp]);
   const [allRunning, setAllRunning] = useState(false);
   const [query, setQuery] = useState(() => new URLSearchParams(window.location.search).get('q') ?? '');
@@ -154,13 +159,14 @@ export function Home() {
     if (!p || riskFor(p) !== 'low' || !swipeApprovable(p)) return [];
     return [{ requestId: p.id, sessionId: row.session.id, risk: 'low' as const, title: p.title ?? p.displayName ?? p.tool }];
   }), [needs, waiting]);
-  const allowAll = lowBatch.length > 0 && online ? (
-    <Button variant="quiet" data-testid={APPROVAL_TEST_IDS.allowAll} onClick={() => {
+  const allowAll = lowBatch.length > 0 ? (
+    <Button variant="secondary" disabled={!online} data-testid={APPROVAL_TEST_IDS.allowAll} onClick={() => {
+      if (!online) return;
       pressPendingAllowAll(lowRiskBatch(lowBatch).map((item) => {
         const title = lowBatch.find((row) => row.requestId === item.requestId)?.title;
         return title ? { ...item, title } : item;
       }));
-    }}>{`Allow all low risk (${lowBatch.length})`}</Button>
+    }}>{ALLOW_ALL_SAFE.copy.button(lowBatch.length)}</Button>
   ) : null;
   const nothingYet = loadedAt === null;
   const projectName = (p: { name: string; quick?: boolean | undefined } | undefined): string | null => (p && !p.quick ? p.name : null);
@@ -179,26 +185,24 @@ export function Home() {
       <header className="large-bar">
         <div className="large-titles">
           <h1>{W.title}</h1>
-          {state !== 'unpaired' && inbox.running.length > 0 ? <p className="glance" data-testid="inbox-glance">{W.glance(0, inbox.running.length)}</p> : null}
+          {state !== 'unpaired' && inbox.running.length > 0 ? <p className="glance" data-testid="inbox-glance">{W.glance(load.count, inbox.running.length)}</p> : null}
         </div>
         {state === 'unpaired' ? null : <a className="icon-btn icon-btn-tint" href={hrefOf({ name: 'settings' })} aria-label={W.settingsButton} data-testid="open-settings"><Icon name="gear" /></a>}
         {state !== 'unpaired' && v2On ? <a className="icon-btn icon-btn-tint" href={hrefOf({ name: 'new-chat', projectId: '' })} aria-label={W.newChat} data-testid="v2-new-chat"><Icon name="plus" /></a> : null}
       </header>
-      {state === 'online' ? null : <div style={state === 'unpaired' ? { marginTop: '34vh' } : undefined}><MacCard /></div>}
+      {state === 'online' ? null : state === 'offline' && inbox.needsYou.length === 0 && load.count > 0
+        ? <Section title={W.needs.heading(load.count)} tone="needs"><MacCard /></Section>
+        : <div style={state === 'unpaired' ? { marginTop: '34vh' } : undefined}><MacCard /></div>}
       {state === 'unpaired' || nothingYet || (!query && (desk ? Object.keys(sessions).length < 2 : inbox.needsYou.length > 0 || Object.keys(sessions).length < 2)) ? null : (
         <SearchField icon={<Icon name="search" />} value={query} onChange={setQuery} clearLabel={W.search.clear} placeholder={W.search.placeholder} aria-label={W.search.placeholder} data-testid="inbox-search" enterKeyHint="search" />
       )}
       {state === 'unpaired' ? null : !nothingYet && query.trim() ? <SearchResults query={query} now={now} /> : nothingYet ? (state === 'connecting' || state === 'online' ? <Skeleton lists /> : <EmptyState variant="page" data-testid="lists-unknown">{W.mac.unknown}</EmptyState>) : (
         <>
           {inbox.needsYou.length > 0 ? (
-            needs.length === 1 ? (
-              <div className="cards cards-solo" data-testid="needs-you" aria-label={PHONE_WORDS.groups.needs}>{allowAll}{needs.map((r, i) => <NeedsCard key={r.session.id} row={r} now={now} quiet={wide} current={wide && i === 0} />)}</div>
-            ) : (
-            <Section title={PHONE_WORDS.groups.needs} action={allowAll} tone="quiet">
-              <div className="cards" data-testid="needs-you">{needs.map((r, i) => <NeedsCard key={r.session.id} row={r} now={now} quiet={wide} current={wide && i === 0} />)}</div>
+            <Section title={W.needs.heading(load.count)} action={allowAll} tone="needs">
+              <div className={`cards${needs.length === 1 ? ' cards-solo' : ''}`} data-testid="needs-you" aria-label={PHONE_WORDS.groups.needs}>{needs.map((r, i) => <NeedsCard key={r.session.id} row={r} now={now} quiet={wide || r.session.id === openId} current={(wide && i === 0) || r.session.id === openId} result={results.get(r.session.id)} />)}</div>
             </Section>
-            )
-          ) : inbox.running.length > 0 ? null : known || fromCache || state === 'offline' ? (
+          ) : inbox.running.length > 0 ? null : load.count === 0 && (known || fromCache || state === 'offline') ? (
             <EmptyAction style={{ alignItems: 'center', textAlign: 'center', justifyContent: 'center', minHeight: '40vh', width: '100%' }}>
               {known && loadedAt ? <p className="mac-status-line" data-testid="mac-status-line">{`${W.mac.name} · ${W.mac.online} · ${PHONE_WEB.copy.time.checked(clock(loadedAt))}`}</p> : null}
               <EmptyState lead data-testid="nothing-needs-you">{known ? A.nothingNeedsYou : (Object.keys(sessions).length === 0 ? W.mac.unknown : W.nothingNeededAt(clock(fromCache ? loadedAt! : lastOnlineAt ?? loadedAt!)))}</EmptyState>
@@ -349,7 +353,7 @@ function DeskStage({ inbox }: { inbox: ReturnType<typeof inboxV2Of> }) {
           ) : need ? (
             <div className="desk-decide">
               <div className="actions actions-row">
-                <Button variant="primary" data-testid="open" onClick={() => go({ name: 'chat', id: need.session.id })}>{PHONE_WEB.copy.needs.open}</Button>
+                <Button variant="primary" data-testid="open" onClick={() => go({ name: 'chat', id: need.session.id })}>{ask || focus.title || GLOSSARY.newChat}</Button>
               </div>
             </div>
           ) : null}

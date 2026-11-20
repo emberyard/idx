@@ -1,4 +1,5 @@
 import { CAPTURE_FIXTURE } from '#config';
+import { approvalForCommand } from '@idx/protocol/approvals';
 import { useEffect, useState, type ReactNode } from 'react';
 import { App } from '../src/app/App';
 import { useAccountMeta } from '../src/accounts/meta';
@@ -51,17 +52,18 @@ export type LabScene =
   | 'snooze'
   | 'question'
   | 'mcp'
+  | 'claude-missing'
+  | 'changes'
+  | 'changes-one'
   | 'sidebar-busy';
 
-const RISK = {
-  'approval-safe': { level: 'safe' as const, reason: 'Reads a file' },
-  'approval-caution': { level: 'caution' as const, reason: 'Installs packages' },
-  'approval-serious': { level: 'serious' as const, reason: 'Deletes the build folder' },
-  'hold-long': { level: 'serious' as const, reason: 'Deletes the build folder' },
-  'hold-short': { level: 'serious' as const, reason: 'Deletes the build folder' },
+const COMMAND = {
+  'approval-safe': 'git status',
+  'approval-caution': 'git push origin feat/resize',
+  'approval-serious': 'rm -rf ~/Documents/archive ~/Desktop/export',
+  'hold-long': 'rm -rf ./build ./dist ./coverage .turbo node_modules/.cache ~/Documents/scratch',
+  'hold-short': 'rm -rf ~/Documents/scratch',
 };
-
-const LONG_COMMAND = 'rm -rf ./build ./dist ./coverage .turbo node_modules/.cache && echo cleaned';
 
 const SETTINGS = new Set<LabScene>(['settings', 'appearance', 'labs']);
 const questionPermission = (now: number): Permission => makePermission({
@@ -88,6 +90,18 @@ const mcpPermission = (now: number): Permission => makePermission({
     },
   },
 });
+
+// IDX-1247: the right panel's Changes tab with real-looking diffs. `changes-one` is the owner's picture (one file, long lines); `changes` has several files.
+const LONG = '    <p className="mt-3 text-xs text-muted-foreground">The number is the quality score across every listing in the table, weighted by recency and reach</p>';
+const onePatch = `@@ -91,7 +91,7 @@ export default function Page() {\n         <ol>\n           {listing.map((v, i) => <ListingRow key={v.videoId} v={v} i={i} priority={i < 3} onOpen={() => setOpen(v.videoId)} />)}\n         </ol>\n-${LONG}\n+${LONG.replace('quality score', 'weighted quality score')}\n       </figure>\n     </Reveal>\n`;
+const LAB_FILES = {
+  'changes-one': [{ path: '/private/tmp/idx-lab/repo/apps/web/app/page.tsx', patch: onePatch, add: 1, del: 1, hunkHashes: ['p1'] }],
+  changes: [
+    { path: '/private/tmp/idx-lab/repo/apps/web/app/page.tsx', patch: onePatch, add: 1, del: 1, hunkHashes: ['p1'] },
+    { path: '/private/tmp/idx-lab/repo/apps/web/components/listing/ListingRow.tsx', patch: '@@ -12,6 +12,9 @@ export function ListingRow({ v, i, priority }: Props) {\n   const title = v.title.trim();\n+  const score = Math.round(v.score * 100);\n+  const label = score >= 80 ? "Top" : score >= 50 ? "Good" : "Fair";\n+  // shown as a chip beside the title\n   return (\n     <li className="flex items-center gap-2">\n', add: 3, del: 0, hunkHashes: ['p2'] },
+    { path: '/private/tmp/idx-lab/repo/README.md', patch: '@@ -1,4 +1,4 @@\n # Listings\n-Shows the listings.\n+Shows the listings with a weighted quality score.\n \n', add: 1, del: 1, hunkHashes: ['p3'] },
+  ],
+} as const;
 
 let preloadReady = false;
 
@@ -187,12 +201,13 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     preloadReady = true;
   }
   const now = Date.now();
-  const project = makeProject({ id: 'p1', name: 'Repo', path: '/private/tmp/idx-lab/repo', kind: 'repo', createdAt: now - CAPTURE_FIXTURE.dayMs, lastOpenedAt: now - CAPTURE_FIXTURE.minuteMs });
+  const projectPath = '/private/tmp/idx-lab/repo';
+  const project = makeProject({ id: 'p1', name: 'Repo', path: projectPath, kind: 'repo', createdAt: now - CAPTURE_FIXTURE.dayMs, lastOpenedAt: now - CAPTURE_FIXTURE.minuteMs });
   const agy = scene === 'chat-options';
   const profile = agy
     ? makeProfile({ id: 'personal', label: 'Antigravity', provider: 'gemini', kind: 'antigravity-google' })
     : makeProfile({ id: 'personal', label: 'Personal', provider: 'claude', kind: 'claude-subscription' });
-  const fresh = scene === 'new-chat';
+  const fresh = scene === 'new-chat' || scene === 'claude-missing';
   const running = scene === 'turn-empty' || scene === 'quiet';
   const sidebar = scene === 'sidebar';
   const session = makeSession({
@@ -228,14 +243,18 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     ] as never,
     ts: now - CAPTURE_FIXTURE.minuteMs,
   });
+  const labFiles = scene === 'changes' || scene === 'changes-one' ? LAB_FILES[scene] : null;
+  if (labFiles) assistant.parts.push({ type: 'files_changed', files: labFiles.map((f) => ({ path: f.path, add: f.add, del: f.del })), diff: true } as never);
   const messages = fresh ? [] : [user, assistant];
-  const approval = scene in RISK ? scene as keyof typeof RISK : null;
-  const permission: Permission | null = scene === 'question' ? questionPermission(now) : scene === 'mcp' ? mcpPermission(now) : approval
+  const approval = scene in COMMAND ? scene as keyof typeof COMMAND : null;
+  const command = approval ? COMMAND[approval] : null;
+  const judged = command ? approvalForCommand(command, { cwd: projectPath, home: '/private/tmp/idx-lab/home' }) : null;
+  const permission: Permission | null = scene === 'question' ? questionPermission(now) : scene === 'mcp' ? mcpPermission(now) : approval && command
     ? makePermission({
       id: 'perm1', sessionId: 's1', tool: 'Bash',
-      input: { command: scene === 'hold-long' ? LONG_COMMAND : scene === 'approval-serious' || scene === 'hold-short' ? 'rm -rf ./build' : 'pnpm test' },
+      input: { command },
       ts: now - CAPTURE_FIXTURE.fortyFiveSecMs,
-      risk: RISK[approval],
+      risk: { level: judged?.level ?? 'caution', reason: judged?.reason ?? 'Runs a script from package.json' },
     })
     : null;
   if (scene === 'quiet') noteSignals([{ type: 'status', sessionId: 's1' } as never], now - CAPTURE_FIXTURE.hourMs);
@@ -258,6 +277,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   const host = createFakeHost({
     'project.list': () => (sidebar ? [project, project2] : [project]),
     'profile.list': () => [profile],
+    ...(scene === 'claude-missing' ? { 'claude.check': () => ({ found: false, signedIn: null, tried: Array.from({ length: 20 }, (_, i) => `/opt/tools/place-${i + 1}/bin/claude`), error: 'Claude Code not found' }) } : {}),
     'account.models': () => ({ models: [{ value: 'claude-opus', displayName: 'Claude Opus', isDefault: true }], source: 'cli' as const }),
     'window.list': () => [{
       id: 'w1', kind: 'project', bounds: { x: 0, y: 0, width: CAPTURE_FIXTURE.width, height: CAPTURE_FIXTURE.height },
@@ -266,10 +286,11 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     } as never],
     'session.list': () => sessions,
     'session.messages': () => ({ messages, pendingPermissions: permission ? [permission] : [] }),
-    'session.changes': () => ({ source: 'git' as const, files: [], base: { label: '', at: null, sha: null }, chatFiles: [], truncated: false }),
+    'session.changes': () => ({ source: labFiles ? 'turn' as const : 'git' as const, files: labFiles ? labFiles.map((f) => ({ ...f, hunkHashes: [...f.hunkHashes] })) : [], base: { label: '', at: null, sha: null }, chatFiles: labFiles ? labFiles.map((f) => f.path) : [], truncated: false }),
+    'git.status': () => ({ repo: true, branch: 'main', copy: false, protected: false, defaultBranch: 'main', upstream: 'origin/main', ahead: 1, behind: 0, dirty: labFiles?.length ?? 0, lastCommit: null }),
     'labs.get': () => ({
       features: [{
-        id: 'test.fixture', name: 'Sample lab', what: 'A switch used only in the screen lab.', writes: 'Nothing.', since: '0.1.56', ships: 'off' as const,
+        id: 'test.fixture', name: 'Sample lab', what: 'A feature you can try in the projects you pick.', writes: 'Nothing.', since: '0.1.56', ships: 'off' as const,
         limited: { kind: 'projects' as const }, state: 'off' as const, projects: [], cap: null,
       }],
     }),
@@ -281,6 +302,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     profiles: [profile],
     windowProjectIds: sidebar ? ['p1', 'p2'] : ['p1'],
     activeProjectId: 'p1',
+    ...(scene === 'claude-missing' ? { claudeNotice: { key: 'p1', cli: 'claude' as const } } : {}),
     sessions: Object.fromEntries(sessions.map((s) => [s.id, s])),
     activeSessionByProject: sidebar ? { p1: 's5', p2: 's6' } : { p1: fresh ? null : 's1' },
     ...(sidebar ? { nav: { ...DEFAULT_NAV, expanded: ['p1', 'p2'], otherOpen: true } } : {}),
@@ -291,7 +313,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     sidebarOpen: true,
     view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' ? 'projects' : scene === 'quiet' ? 'home' : 'chat',
     settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : 'general',
-    rightPanel: scene === 'turn-empty' ? { open: true, tab: 'diff' as const } : { open: false, tab: 'files' as const },
+    rightPanel: scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : { open: false, tab: 'files' as const },
     draft: scene === 'bypass'
       ? { model: null, mode: 'bypass', profileId: 'personal' }
       : { model: 'claude-opus', mode: 'ask', profileId: 'personal' },
@@ -313,7 +335,7 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
         view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' ? 'projects' : scene === 'quiet' ? 'home' : 'chat',
         settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : 'general',
         activeProjectId: 'p1',
-        rightPanel: scene === 'turn-empty' ? { open: true, tab: 'diff' as const } : boot.store.getState().rightPanel,
+        rightPanel: scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : boot.store.getState().rightPanel,
         ...(scene === 'bypass' ? { draft: { ...boot.store.getState().draft, model: null, mode: 'bypass' as const, profileId: 'personal' } } : {}),
       });
     };

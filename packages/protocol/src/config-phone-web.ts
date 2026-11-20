@@ -18,7 +18,13 @@ export const PHONE_WEB = {
     maxSessions: 200,
   },
   /** Messages waiting to send, one list per chat, so a reload does not lose them. */
-  outbox: { key: 'idx.phone.outbox' },
+  outbox: { key: 'idx.phone.outbox', failedKey: 'idx.phone.failed-sends' },
+  /** An Allow or Deny that has not been acknowledged, kept across a reload. */
+  unsentKey: 'idx.phone.unsent-answers',
+  /** Words of a raw refusal that mean the Mac already has an answer for this request (matched in lower case). */
+  answeredMarks: ['already answered', 'not found', 'conflict', 'expired'] as readonly string[],
+  /** Words that mean the answer may not have arrived (the phone could not tell). */
+  unreachedMarks: ['timeout', 'timed out'] as readonly string[],
   /** Text handed in from the system share sheet, read once by New chat. */
   share: { key: 'idx.phone.shareDraft', maxChars: 8_000 },
   /** Rows a Home section lists before "See all" (Needs you always lists everything). */
@@ -91,6 +97,12 @@ export const PHONE_WEB = {
       allowOffline: PHONE_NATIVE.needs.allowOffline,
       /** IDX-1180: a question card lists its first options; the rest are counted. */
       moreOptions: (n: number): string => `+${n} more`,
+      /** Why a finished chat is in this section: checks, not a new reply. */
+      checks: 'Checks failing',
+      /** A message the phone could not hand to the Mac. */
+      sendFailed: 'Message not sent',
+      /** Section title with the same number as the tab badge. */
+      heading: (n: number): string => `Needs you · ${n}`,
     },
     loading: 'Loading your chats',
     newChat: 'New chat',
@@ -132,9 +144,20 @@ export const PHONE_WEB = {
       holding: PHONE_NATIVE.approval.holding,
       holdHint: PHONE_NATIVE.approval.holdHint,
       highLine: 'This can delete work. Read the whole command first.',
+      /** Which answer did not reach the Mac. The card stays until the Mac accepts it. */
+      unsentFor: (answer: string): string => `Your ${answer} didn't reach the Mac`,
+      unsentRetry: 'Try again',
+      /** The Mac refused because the request already has an answer. The card goes away. */
+      answeredElsewhere: 'Already answered on your Mac',
+      dismiss: 'Dismiss',
+      changeAnswer: 'Change answer',
       why: 'Why',
+      /** When it was asked, and which Mac. One fact, not a second clock. */
+      context: (asked: string, mac: string): string => `Asked ${asked} · ${mac}`,
+      alwaysChat: 'Always allow in this chat',
     },
     composer: {
+      replyInstead: 'Reply instead…',
       send: 'Send',
       stop: 'Stop',
       offline: 'Your Mac is not reachable. A message you send waits here until it is back.',
