@@ -323,7 +323,7 @@ describe('ticket 925: an errored chat names its state in the header', () => {
     // IDX-1158: the status pill says it (the bare tag word is gone).
     const pill = within(screen.getByRole('banner', { name: 'Chat' })).getByTestId('chat-status-pill');
     expect(pill).toHaveAttribute('data-state', 'error');
-    expect(pill).toHaveTextContent('Failed'); // ticket 1172: the pill says Failed, like the sidebar row
+    expect(pill).toHaveTextContent('Failed');
     expect(screen.queryByRole('img', { name: 'Needs you' })).toBeNull();
   });
   it('a calm finished chat still has no tag', () => {
