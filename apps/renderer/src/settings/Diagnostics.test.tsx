@@ -112,6 +112,9 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
     const fold = row.querySelector('[data-kit="fold"]');
     expect(fold).not.toBeNull();
     expect(row.textContent).not.toMatch(/Process number/);
+    // the stop reason is on the description line itself, not behind Details
+    expect(row.textContent).toContain('Last stopped');
+    expect(row.textContent).toContain('SIGSEGV');
     const nav = document.querySelector('[data-testid="settings-nav-diagnostics"]')!;
     expect(nav.closest('[data-row]')?.className ?? nav.parentElement!.className).toContain('ml-3'); // an Advanced entry sits indented
   });

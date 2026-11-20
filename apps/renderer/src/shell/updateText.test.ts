@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { checkFailure, describeUpdate, footerShows, whatsNewGroups } from './updateText';
+import { USER_NOTES, USER_NOTE_BANNED } from '@idx/protocol/changelog';
+import { changelogEntry } from '#config';
 
 describe('describeUpdate (IDX-226)', () => {
   it('has a sentence for every state', () => {
@@ -51,5 +53,27 @@ describe('whatsNewGroups (IDX-752)', () => {
     expect(g.seeHeadlines).toEqual([]);
     expect(g.seeSections[0]!.lines).toEqual(['Chats reopen where you left them.']);
     expect(g.behind).toEqual(['The display check matches the cards.', 'A relay socket stayed open.']);
+  });
+});
+
+describe('hand-written user notes (separate from the changelog)', () => {
+  it('a version with a note shows the note and moves the changelog lines behind the scenes', () => {
+    const v = Object.keys(USER_NOTES)[0]!;
+    const note = USER_NOTES[v]!;
+    const g = whatsNewGroups({ version: v, date: '2026-11-01', headlines: ['The display check matches the cards.'], new: ['Chats reopen where you left them.'], behind: ['The runner waits.'] });
+    expect(g.seeHeadlines).toEqual([note.summary, ...(note.lines ?? [])]);
+    expect(g.seeSections).toEqual([]);
+    expect(g.behind).toEqual(['The runner waits.', 'The display check matches the cards.', 'Chats reopen where you left them.']);
+  });
+  it('every note belongs to a real version and is plain words', () => {
+    for (const [version, note] of Object.entries(USER_NOTES)) {
+      expect(changelogEntry(version), version).toBeDefined();
+      for (const line of [note.summary, ...(note.lines ?? [])]) expect(line, `${version}: ${line}`).not.toMatch(USER_NOTE_BANNED);
+    }
+  });
+  it('a version with no note keeps the filtered changelog lines', () => {
+    const g = whatsNewGroups({ version: '9.9.9', date: '2026-11-01', headlines: ['Chats reopen.'], new: ['One more.'] });
+    expect(g.seeHeadlines).toEqual(['Chats reopen.']);
+    expect(g.seeSections[0]!.lines).toEqual(['One more.']);
   });
 });

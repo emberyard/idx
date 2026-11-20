@@ -1,4 +1,4 @@
-import { BEHIND_MARK, CHANGELOG_SECTIONS, UPDATE_UI, WHATS_NEW, type ChangelogEntry } from '#config';
+import { BEHIND_MARK, CHANGELOG_SECTIONS, UPDATE_UI, WHATS_NEW, userNoteFor, type ChangelogEntry } from '#config';
 import type { UpdateStatus } from '../host/preload';
 
 /** Words that belong in the engineering log, not in the notes a person reads. */
@@ -14,6 +14,16 @@ export function whatsNewGroups(entry: ChangelogEntry): {
   seeSections: { key: string; label: string; lines: string[] }[];
   behind: string[];
 } {
+  const note = userNoteFor(entry.version);
+  if (note) {
+    // A hand-written note replaces the changelog's lines for this version; the changelog lines go under Behind the scenes.
+    const all = [...(entry.headlines ?? []), ...(entry.new ?? []), ...(entry.improved ?? []), ...(entry.fixed ?? []), ...(entry.removed ?? [])];
+    return {
+      seeHeadlines: [note.summary, ...(note.lines ?? [])],
+      seeSections: [],
+      behind: [...(entry.behind ?? []), ...all.filter((l) => !l.startsWith(BEHIND_MARK))],
+    };
+  }
   const behind = [...(entry.behind ?? [])];
   const take = (lines: readonly string[] | undefined): string[] => {
     const see: string[] = [];

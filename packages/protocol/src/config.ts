@@ -10703,7 +10703,8 @@ export const OBSERVABILITY = {
     unreachable: 'Not reachable',
     details: 'Details',
     process: (n: number) => `Process number ${n}`,
-    lastStopReason: (reason: string) => `Last stopped because: ${reason}`,
+    /** One line: when the background service last stopped and why. */
+    lastStopped: (when: string, reason: string) => `Last stopped ${when}: ${reason}`,
   },
   /** Per-day aggregates in the host database; never content. */
   metrics: {

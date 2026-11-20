@@ -1,4 +1,4 @@
-import { type ChangelogEntry, RENDERER, WHATS_NEW, changelogEntry, changelogUpTo } from '#config';
+import { type ChangelogEntry, RENDERER, WHATS_NEW, changelogEntry, changelogUpTo, userNoteFor } from '#config';
 import { whatsNewGroups } from './updateText';
 import { useEffect } from 'react';
 import { preload } from '../host/preload';
@@ -37,7 +37,7 @@ export function WhatsNewCard() {
     if (!entry) return;
     toast({
       title: WHATS_NEW.title(productName(), entry.version),
-      description: entry.headlines.join(' '),
+      description: (userNoteFor(entry.version)?.summary ?? entry.headlines.join(' ')),
       durationMs: WHATS_NEW.cardMs,
       placement: 'bottom',
       action: { label: WHATS_NEW.seeAll, onClick: () => openWhatsNew(actions.openSettings) },

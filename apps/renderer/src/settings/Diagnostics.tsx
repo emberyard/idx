@@ -70,13 +70,13 @@ export function Diagnostics() {
         skeleton={<SkeletonList rows={4} label="Loading diagnostics" />}>{null}</AsyncBoundary>
       {d ? (
         <Section name="Health">
-          <Row label="Background service" description={d.main.host.lastDown ? `Last stopped ${compactTime(d.main.host.lastDown.ts, Date.now())}` : undefined} compact>
+          <Row label="Background service" description={d.main.host.lastDown ? OBSERVABILITY.page.lastStopped(compactTime(d.main.host.lastDown.ts, Date.now()), d.main.host.lastDown.reason) : undefined} compact>
             <span className="flex items-center gap-2">
               <Value>{d.host ? OBSERVABILITY.page.up(formatDuration(d.host.uptimeMs), formatBytes(d.host.memory.rssBytes)) : OBSERVABILITY.page.unreachable}</Value>
-              {d.host || d.main.host.lastDown ? (
+              {d.host ? (
                 <Fold id="diag-host-details" label={OBSERVABILITY.page.details} headerClassName="type-meta">
                   <span className="block pl-6 type-meta text-muted-foreground">
-                    {[d.host ? OBSERVABILITY.page.process(d.host.pid) : null, d.main.host.lastDown ? OBSERVABILITY.page.lastStopReason(d.main.host.lastDown.reason) : null].filter(Boolean).join(' · ')}
+                    {OBSERVABILITY.page.process(d.host.pid)}
                   </span>
                 </Fold>
               ) : null}

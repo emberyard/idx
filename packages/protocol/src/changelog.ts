@@ -11,6 +11,8 @@
  * NEXT entry when one is there. When it is not, `entryFromFragments` builds the next patch from the fragments alone.
  */
 
+export { USER_NOTES, userNoteFor, USER_NOTE_BANNED, type UserNote } from './whats-new-notes.js';
+
 export interface ChangelogEntry {
   /** `major.minor.patch`, no leading v. */
   readonly version: string;
