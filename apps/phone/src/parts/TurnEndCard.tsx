@@ -87,7 +87,7 @@ export function TurnEndCard({ result, sessionId, working }: { result: ChatResult
       {ship ? (
         <div className="ship-row" data-testid="ship-row" data-kind={ship.kind}>
           {ship.glyph ? <CheckGlyph kind={ship.glyph} /> : null}
-          <span className={`ship-text${ship.kind === 'failing' ? ' word-danger' : ''}${ship.kind === 'merged' ? ' word-ok' : ''}`}>{ship.text}</span>
+          <ShipText kind={ship.kind} text={ship.text} />
           {ship.url ? <a className="ship-open" data-testid="open-pr" href={ship.url} target="_blank" rel="noopener noreferrer">{C.card.openPr}</a> : null}
         </div>
       ) : null}
@@ -179,4 +179,11 @@ function SendFailure({ sessionId, disabled, primary }: { sessionId: string; disa
       ) : null}
     </>
   );
+}
+
+/** "PR #894 · 2 checks failing: build, lint": red only on the failing count, the check names and the number stay muted. */
+function ShipText({ kind, text }: { kind: string; text: string }) {
+  const m = kind === 'failing' ? /^(.*? · )(.*?)(: .*)?$/.exec(text) : null;
+  if (!m) return <span className={`ship-text${kind === 'merged' ? ' word-ok' : ''}`}>{text}</span>;
+  return <span className="ship-text"><span className="ship-muted">{m[1]}</span><span className="word-danger">{m[2]}</span>{m[3] ? <span className="ship-muted">{m[3]}</span> : null}</span>;
 }

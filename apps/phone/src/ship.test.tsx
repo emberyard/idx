@@ -6,6 +6,7 @@ import type { Connection } from './connection';
 import { MessageView } from './parts/Message';
 import { TurnEndCard } from './parts/TurnEndCard';
 import { PrChip } from './parts/PrChip';
+import { CommandWell } from './parts/Approve';
 import { ChatScreen } from './screens/Chat';
 import { Home } from './screens/Home';
 import { putPr, usePrs } from './ship';
@@ -72,6 +73,16 @@ describe('the turn-end card on the phone', () => {
     withConn(<TurnEndCard result={result()} sessionId="s1" working={false} />);
     expect(screen.getByTestId('ship-row')).toHaveTextContent(text as string);
     expect(screen.getByTestId('ship-row').querySelector('[data-testid="check-glyph"]')?.getAttribute('data-glyph')).toBe(glyph);
+  });
+  it('a failing row paints only the failing count red; the number and check names stay muted', () => {
+    usePhone.setState({ conn: 'online' });
+    putPr('s1', { pr: pr(), checks: [chk('build', 'fail'), chk('lint', 'fail')], loaded: true });
+    withConn(<TurnEndCard result={result()} sessionId="s1" working={false} />);
+    const row = screen.getByTestId('ship-row');
+    const red = row.querySelectorAll('.word-danger');
+    expect(red).toHaveLength(1);
+    expect(red[0]).toHaveTextContent(/^2 checks failing$/);
+    expect(row.querySelector('.ship-muted')).toHaveTextContent('PR #894');
   });
   it('only a failing PR offers Send failure; passing and running offer Open PR', () => {
     usePhone.setState({ conn: 'online' });
@@ -191,5 +202,20 @@ describe('review comments and notes in the transcript', () => {
     fireEvent.click(note);
     expect(screen.getByTestId('agent-note-detail')).toHaveTextContent('whole file put back');
     expect(screen.getByTestId('msg-user')).toHaveTextContent('Carry on');
+  });
+});
+
+describe('Copy command', () => {
+  it('swaps the copy icon for a check mark after a copy, then back', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    Object.assign(navigator, { clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } });
+    render(<CommandWell text="ls" />);
+    const btn = () => screen.getByRole('button', { name: /^Cop/ });
+    expect(btn().querySelector('path')?.getAttribute('d')).not.toBe('M20 6 9 17 4 12');
+    fireEvent.click(btn());
+    await waitFor(() => expect(btn().querySelector('path')?.getAttribute('d')).toBe('M20 6 9 17 4 12'));
+    vi.advanceTimersByTime(1600);
+    await waitFor(() => expect(btn().querySelector('path')?.getAttribute('d')).not.toBe('M20 6 9 17 4 12'));
+    vi.useRealTimers();
   });
 });

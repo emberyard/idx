@@ -705,8 +705,10 @@ b, strong, .rich strong { font-weight: 600; }
 .ship-delta { flex: none; font-size: var(--idx-ios-footnote); font-variant-numeric: tabular-nums; }
 .ship-more { margin: 0; font-size: var(--idx-ios-footnote); color: var(--idx-muted-foreground); }
 .ship-see { display: flex; align-items: center; justify-content: center; min-height: var(--touch); font-size: var(--idx-ios-subhead); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
-.ship-row { display: flex; align-items: center; gap: calc(var(--s) * 2); padding-top: calc(var(--s) * 3); border-top: var(--line); font-size: var(--idx-ios-subhead); }
-.ship-text { min-width: 0; overflow-wrap: anywhere; }
+.ship-row { display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--s) * 2); padding-top: calc(var(--s) * 3); border-top: var(--line); font-size: var(--idx-ios-subhead); }
+.ship-text { min-width: 0; flex: 1 1 12ch; overflow-wrap: anywhere; }
+.ship-muted { color: var(--idx-muted-foreground); }
+@media (max-width: 359px) { .ship-open { flex-basis: 100%; margin-left: 0; } }
 .ship-fix, .ship-mac { margin: 0; }
 .ship-fix { font-size: var(--idx-ios-footnote); color: var(--idx-muted-foreground); }
 /* Review on the left, the primary action on the right and last, both full size, at the bottom of the card where a thumb rests. */
