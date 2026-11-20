@@ -1,0 +1,6 @@
+{
+  "headline": "Antigravity can open in the chat view, from a switch in Settings that starts off.",
+  "new": [
+    "Settings ▸ Accounts has \"Use Antigravity in the chat view\" for each Antigravity account. Off, Antigravity opens in the terminal as before. On, chats open here like the other CLIs. Google says this is not supported on personal accounts, so turning it on puts your Google account at risk."
+  ]
+}

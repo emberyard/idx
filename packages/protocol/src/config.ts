@@ -10132,7 +10132,7 @@ export const GOOGLE_ROUTES = {
     keyOk: 'Gemini CLI still serves paid API keys and Google Cloud (Vertex) sign-ins.',
     licenced: 'You noted a Code Assist licence. Gemini CLI still serves accounts with one; if a chat is refused, this note is wrong for this account.',
     unconfirmed: "Google's pages do not say that Gemini included in a Workspace plan works here. Free, Google AI Pro and Google AI Ultra accounts moved to Antigravity on 18 Jun 2026. Add it as a note below if it has a Code Assist licence, or use Antigravity.",
-    antigravity: 'Opens in a terminal unless you turn on the chat view. No automatic switching.',
+    antigravity: 'Opens in a terminal unless you turn on the chat view, with no automatic switching.',
     own: 'Depends on how your own setup signs in.',
     twoRoutes: 'The same Google login can be added once per route: two accounts, two folders, named so you can tell them apart.',
   },

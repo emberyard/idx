@@ -2114,7 +2114,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (prev && next) {
         // Ticket 1126: another CLI loads what that CLI was last used with (this project, else anywhere, else its default).
         // Same CLI (another account) and Antigravity keep the draft (Antigravity is a pass-through).
-        const from = isAntigravityAgent(prev) ? 'antigravity' : agentChoiceOf(prev);
+        const from = isAntigravity(prev) ? st.draft.modelAgent ?? 'gemini' : isAntigravityAgent(prev) ? 'antigravity' : agentChoiceOf(prev);
         const to = agentChoiceOf(next);
         if (to !== 'antigravity' && from !== to) {
           const agent = agentOf(next.provider);

@@ -11,7 +11,7 @@ export const isAntigravityAgent = (p: Pick<Profile, 'kind' | 'provider'> | undef
   p !== undefined && kindInfo(p).agent === 'antigravity';
 /**
  * ticket 275: an Antigravity account whose chats still open in the terminal.
- * IDX-1230: `AGY_CHAT.consumerChatAllowed` opens them in the chat view, so this is false for a normal account.
+ * Chats open in the chat view only for an account that turned on the chat view switch (or is a business account).
  */
 export const isAntigravity = (p: (Pick<Profile, 'kind' | 'provider'> & { env?: Profile['env'] | undefined }) | undefined): boolean =>
   isAntigravityAgent(p) && !AGY_CHAT.consumerChatAllowed && !agyChatDeclared(Object.keys(p?.env ?? {}));
