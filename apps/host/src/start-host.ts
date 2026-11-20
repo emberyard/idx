@@ -13,7 +13,7 @@ import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { ProjectMemory } from './search/project-memory.js';
 import { startRpcServer, type RpcServer } from '@idx/protocol/rpc/server';
 import { AttentionService } from './attention/attention-service.js';
-import { ClaudeCliService, realRun } from './claude/cli-service.js';
+import { ClaudeCliService, fileRemembered, realRun } from './claude/cli-service.js';
 import type { HostDeps, Log } from './context.js';
 import { migrations, openDatabase, type Db } from './db/database.js';
 import { clearAck, clearProblem, recordVersionSchema } from './db/recovery-files.js';
@@ -22,7 +22,7 @@ import { releaseLock, reserveLock, writeLock } from './lockfile.js';
 import { ProfileService } from './profiles/profile-service.js';
 import { AccountService, type AccountProbe, type AccountServiceDeps, type EnvRun, type FetchFn } from './accounts/account-service.js';
 import { watchOpenCodeConfig } from '@idx/adapter-opencode';
-import { ACCOUNTS } from '@idx/protocol/config';
+import { ACCOUNTS, CLAUDE_CLI } from '@idx/protocol/config';
 import { AccountMetaStore } from './accounts/account-meta.js';
 import { read as readAgyUsage } from './usage-readers/agy.js';
 import { cursorSessionHttp, read as readCursorUsage, readCursorKeychain } from './usage-readers/cursor.js';
@@ -457,7 +457,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     db, now, allowed: (pid) => labs.allows(LESSONS.labId, { projectId: pid }),
     changed: (lesson) => deps.broadcast('lessons.changed', { lesson }),
   });
-  const claudeCli = options.claudeCli ?? new ClaudeCliService({ setting: () => settings.get().claudePath, log });
+  const claudeCli = options.claudeCli ?? new ClaudeCliService({ setting: () => settings.get().claudePath, log, remembered: fileRemembered(join(paths.root, CLAUDE_CLI.lastFoundFile)) });
   const geminiCli = options.geminiCli ?? new GeminiCliService({ setting: () => settings.get().geminiPath, log });
   const grokCli = options.grokCli ?? new GrokCliService({ setting: () => settings.get().grokPath, log });
   const cursorCli = options.cursorCli ?? new CursorCliService({ setting: () => settings.get().cursorPath, log });
