@@ -105,9 +105,9 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   const profile = agy
     ? makeProfile({ id: 'personal', label: 'Antigravity', provider: 'gemini', kind: 'antigravity-google' })
     : makeProfile({ id: 'personal', label: 'Personal', provider: 'claude', kind: 'claude-subscription' });
-  | 'claude-missing'
-  | 'thread'
-  | 'thread-running';
+  const fresh = scene === 'new-chat' || scene === 'claude-missing';
+  const running = scene === 'turn-empty' || scene === 'quiet' || scene === 'thread-running';
+  const thread = scene === 'thread' || scene === 'thread-running';
   const sidebar = scene === 'sidebar';
   const session = makeSession({
     id: 's1', projectId: 'p1', profileId: 'personal', title: thread ? 'Step pictures jump and overlap in the running chat' : 'Composer',
