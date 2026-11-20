@@ -5242,6 +5242,10 @@ export const CHANGED_FILES = {
   shown: 8,
   more: (n: number): string => `Show ${n} more ${n === 1 ? 'file' : 'files'}`,
   less: 'Show fewer',
+  /** Hover text on the line count of one edit. Not the file's total for the turn. */
+  thisEdit: 'Lines this edit added or removed',
+  /** Lines this file changed across the whole reply. Not one edit. */
+  thisTurn: 'this reply',
   /** IDX-926: the Diff panel when the host no longer has a turn's snapshot ("Unknown diff: <id>" was shown as is). */
   diffGone: 'The saved copy of this reply is gone. Your files are not affected.',
 } as const;
