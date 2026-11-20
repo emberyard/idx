@@ -5,6 +5,7 @@
   ],
   "fixed": [
     "On a tablet or a computer, a phone that was removed on the Mac shows how to pair again instead of offering chats.",
-    "The model list only shows a filter when it is long enough to need one."
+    "The model list only shows a filter when it is long enough to need one.",
+    "An approval card says once when it was asked (\"2 min ago\", not \"2 min ago ago\")."
   ]
 }
