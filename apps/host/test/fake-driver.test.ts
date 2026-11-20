@@ -105,7 +105,7 @@ describe('FakeDriver hold steps (capture)', () => {
       'Bash', 'Read', 'Edit', 'Thinking', 'Bash', 'Read', 'Edit', 'Thinking', 'Bash', 'Read', 'Edit', 'Bash',
     ]);
     const open = steps.filter((p): p is Extract<typeof p, { type: 'tool_use' }> => p.type === 'tool_use').at(-1);
-    expect(open).toMatchObject({ name: 'Bash', input: { description: 'Rewrite the quiet column and leave the tests that pin the title' } });
+    expect(open).toMatchObject({ name: 'Bash', input: { description: 'Run the layout checks' } });
     expect(seen.messages.filter((m) => m.role === 'tool').some((m) => m.parts.some((p) => p.type === 'tool_result' && p.id === open?.id))).toBe(false);
     expect(usage).toEqual([{ inputTokens: 600_900, outputTokens: 4_100 }]);
     await d.send({ text: 'Still waiting on the quieter column' });

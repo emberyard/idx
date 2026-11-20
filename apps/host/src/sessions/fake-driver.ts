@@ -238,10 +238,10 @@ export class FakeDriver implements SessionDriver {
       });
       return;
     }
-    // The last row stays open and is a described Bash, so the live line and a queued message name the same task.
-    const task = 'Rewrite the quiet column and leave the tests that pin the title';
+    // The last row stays open and is a described Bash. Its description is what an agent writes for a command, never the person's message.
+    const task = 'Run the layout checks';
     const cycle = ['Bash', 'Read', 'Edit', 'Thinking'] as const;
-    const parts: Part[] = [{ type: 'text', text: 'Working on it.' }];
+    const parts: Part[] = [{ type: 'text', text: 'Starting with the quiet column.' }];
     const done: string[] = [];
     for (let i = 0; i < steps - 1; i++) {
       const kind = cycle[i % cycle.length]!;

@@ -261,17 +261,28 @@ describe('the running task sentence shows once', () => {
 
   it('folded steps: the status line says the task', () => {
     run();
-    const head = screen.getByRole('button', { name: /Working/ });
+    const head = screen.getByRole('button', { name: /step/ });
     if (head.getAttribute('aria-expanded') === 'true') act(() => { head.click(); });
     expect(screen.getByTestId('live-status').textContent).toContain(SENTENCE);
     expect(count()).toBe(1);
   });
   it('open steps: the step row says it, the status line only says Working and the clock', () => {
     run();
-    const head = screen.getByRole('button', { name: /Working/ });
+    const head = screen.getByRole('button', { name: /step/ });
     if (head.getAttribute('aria-expanded') !== 'true') act(() => { head.click(); });
     expect(count()).toBe(1);
     expect(screen.getByTestId('live-status').textContent).not.toContain(SENTENCE);
     expect(screen.getByTestId('live-status').textContent).toMatch(/^Working · \d+s/);
+  });
+  it('while running, exactly one element on screen carries the live Working word', () => {
+    run();
+    const head = screen.getByRole('button', { name: /step/ });
+    if (head.getAttribute('aria-expanded') !== 'true') act(() => { head.click(); });
+    const seen = [...document.querySelectorAll('[data-work-label], [data-live-text], [data-steps]')].filter((e) => /\bWorking\b/.test(e.textContent ?? ''));
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toHaveAttribute('data-live-text');
+    // Folded, the status line says the task itself and the header never says Working.
+    act(() => { head.click(); });
+    expect(head.textContent).not.toMatch(/Working/);
   });
 });

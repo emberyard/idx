@@ -11,7 +11,7 @@ import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { SentFiles } from './SentFiles';
 import { thinkingMarkdown } from './thinkingMarkdown';
 import { ToolImages, ToolStep } from './ToolStep';
-import { FOLD_HEADER, FoldChevron, useFold } from '../ui/Fold';
+import { FOLD_HEADER, FoldChevron, STEP_ROW_HEAD, useFold } from '../ui/Fold';
 import { usageLine } from './usage';
 import { TurnFooter } from './TurnFooter';
 import { thinkingLabel, workCounts } from './workSummary';
@@ -32,7 +32,7 @@ export function Entry({ entry, live = false, now = 0, foldId }: { entry: WorkEnt
   if (entry.kind === 'tool') return <ToolStep call={entry.call} live={live} now={now} />;
   return (
     <div data-fold={foldId}>
-      <Button variant="quiet" size="sm" {...fold.buttonProps} disabled={empty} className="justify-start gap-1.5 font-normal w-full">
+      <Button variant="quiet" size="sm" {...fold.buttonProps} disabled={empty} className={cn(STEP_ROW_HEAD, 'justify-start font-normal w-full')}>
         {empty ? <span aria-hidden className="size-icon shrink-0" /> : <FoldChevron open={fold.open} />}
         <span className="min-w-0 truncate font-normal">{empty ? 'Thinking' : thinkingLabel(entry.text)}</span>
       </Button>
@@ -56,8 +56,8 @@ function LiveSteps({ item, now, level, thoughtOnly, panelProps }: {
   return (
     <div {...panelProps} data-steps className="pb-2 pl-6">
       {hidden > 0 ? (
-        <Button variant="quiet" size="sm" data-earlier-steps className="justify-start font-normal text-muted-foreground" onClick={() => setAll(true)}>
-          <FoldChevron open={false} size="sm" />
+        <Button variant="quiet" size="sm" data-earlier-steps className={cn(STEP_ROW_HEAD, 'justify-start font-normal text-muted-foreground')} onClick={() => setAll(true)}>
+          <FoldChevron open={false} />
           {WORK_ROW.earlierSteps(hidden)}
         </Button>
       ) : null}
@@ -86,11 +86,14 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
   const exp = item.expected;
   // ticket 246: the closed row says what is inside: "Worked · 5 steps · 1 failed · 2 retried · 2 files".
   // ticket 755: the duration lives on the header. A row names the run and the steps.
-  const head = item.live ? WORK_ROW.working : thoughtOnly ? WORK_ROW.thought : WORK_ROW.worked;
+  // A running block is a plain summary (steps, files): the live line under the thread is the one place that says Working.
+  const head = thoughtOnly ? WORK_ROW.thought : WORK_ROW.worked;
   // ticket 942: a live run with no step yet is only the word "Working" above an answer that is already streaming, beside the live line
   // that says the same. It shows once a step lands (or when it carries the agent's own expectation).
   const actions = useActionsOr();
   if (empty && item.live && !exp) return null;
+  // The dot between parts; a running block has no word before its first part.
+  const sep = (after: boolean): string => (item.live && !after ? '' : ' \u00b7 ');
   const took = !item.live && item.durationMs !== null && item.durationMs > 0 ? formatDuration(item.durationMs) : null;
   return (
     <div className="relative py-0.5" data-fold={item.id} data-work-row>
@@ -100,11 +103,12 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
         {empty ? <span aria-hidden className="size-icon-status shrink-0" /> : <FoldChevron open={fold.open} size="sm" />}
         {/* ticket 942: the label never pulses. The live line under the thread is its one moving mark; a pulsing label beside it was a second. */}
         <span data-work-label data-live={item.live || undefined} className="min-w-0 truncate">
-          {head}
-          {steps > 0 ? ` \u00b7 ${plural(steps, 'step')}` : null}
+          {/* A running block leads with its counts; a finished one with its word. */}
+          {item.live ? null : head}
+          {steps > 0 ? <>{sep(false)}{plural(steps, 'step')}</> : null}
           {failed > 0 ? <span data-failed-count>{` \u00b7 ${WORK_ROW.failed(failed)}`}</span> : null}
           {fixed > 0 ? <span data-failed-count="fixed">{` \u00b7 ${WORK_ROW.retried(fixed)}`}</span> : null}
-          {files > 0 ? ` \u00b7 ${plural(files, 'file')}` : null}
+          {files > 0 ? <>{sep(steps > 0 || failed > 0 || fixed > 0)}{plural(files, 'file')}</> : null}
           {cost ? <span data-turn-cost>{` \u00b7 ${cost}`}</span> : null}
         </span>
         {exp ? (

@@ -36,7 +36,7 @@ describe('ticket 689: a message waiting behind a long step says what it waits fo
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(T0);
     renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, longBash, queued('please also add captions', T0 - 5_000)]) });
-    const work = screen.getByRole('button', { name: /Working/ });
+    const work = screen.getByRole('button', { name: /steps?/ });
     if (work.getAttribute('aria-expanded') !== 'true') fireEvent.click(work);
     expect(document.querySelector('[data-steps]')?.className ?? '').not.toMatch(/absolute|overflow-y-auto/);
     const steps = document.querySelector('[data-steps]');
