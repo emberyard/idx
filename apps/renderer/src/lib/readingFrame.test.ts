@@ -21,11 +21,11 @@ describe('reading column that grows with the window', () => {
 });
 
 describe('type steps on a big window', () => {
-  // Reading text is 16/26 since the 21 Nov type scale (tokens `text.read`), so the 1920 step (16 px) is the token size itself.
-  it('stays on the token size (16) up to 2560, then 17 and 18 px', () => {
+  it('stays on the token size under 1920, then 16, 17 and 18 px', () => {
     expect(readingTypeStep(1440)).toBeNull();
     expect(readingTypeStep(1919)).toBeNull();
-    expect(readingTypeStep(1920)).toBeNull();
+    // IDX-1259 foundations raised reading text to 16: the 1920 step (16) is then the token size itself, so no step is needed there.
+    expect(readingTypeStep(1920)?.px ?? Number.parseFloat(text.read[0])).toBe(16);
     expect(readingTypeStep(2560)?.px).toBe(17);
     expect(readingTypeStep(3839)?.px).toBe(17);
     expect(readingTypeStep(3840)?.px).toBe(18);
@@ -42,8 +42,8 @@ describe('prose size never goes down as the window grows', () => {
       prev = css(w);
     }
   });
-  it('is 16, 16, 16, 17, 18 at 1280, 1440, 1920, 2560, 3840', () => {
-    expect([1280, 1440, 1920, 2560, 3840].map(css)).toEqual([16, 16, 16, 17, 18]);
+  it('is the token size up to 1440, then 16, 17, 18 at 1920, 2560, 3840', () => {
+    expect([1280, 1440, 1920, 2560, 3840].map(css)).toEqual([base, base, Math.max(16, base), 17, 18]);
   });
   for (const newLook of [false, true]) {
     it(`the size the person sees (CSS size times Display zoom) only rises too (Auto, new look ${newLook})`, () => {

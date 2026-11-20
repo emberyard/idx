@@ -11,7 +11,7 @@ export const APPROVAL_TEST_IDS = {
   runNow: 'allow-run-now',
   hold: 'allow-confirm-send',
   confirm: 'allow-confirm',
-  confirmCancel: 'allow-confirm-cancel',
+  confirmDeny: 'allow-confirm-deny',
   denyNote: 'deny-note',
   questionSend: 'question-send',
   questionSkip: 'question-skip',
