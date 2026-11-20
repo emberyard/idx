@@ -31,7 +31,7 @@ describe('ticket 275: Antigravity is a first-class agent in the account picker',
     const menu = screen.getByRole('menu');
     for (const head of ['Claude', 'Gemini', 'Antigravity']) expect(within(menu).getAllByText(head).length).toBeGreaterThan(0);
     const row = within(menu).getByRole('menuitemcheckbox', { name: /^Pro one/ });
-    expect(row).toHaveTextContent('Chats open here');
+    expect(row).toHaveTextContent('Opens in a terminal');
     expect(row.getAttribute('title')).toContain(ANTIGRAVITY.copy.explain);
   });
 });
@@ -53,7 +53,7 @@ describe('ticket 275: the Antigravity note and start surface', () => {
     const actions = createActions(client, store);
     await actions.startAntigravity();
     // IDX-734: the draft's mode is kept (here Bypass, which agy has as --dangerously-skip-permissions); the model is still never sent.
-    expect(client.calls.find((c) => c.method === 'session.create')?.params).toEqual({ projectId: PROJECT, profileId: 'pro1', kind: 'gemini', permissionMode: 'bypass', model: 'some-model' });
+    expect(client.calls.find((c) => c.method === 'session.create')?.params).toEqual({ projectId: PROJECT, profileId: 'pro1', kind: 'gemini', permissionMode: 'bypass' });
     const { user } = renderWithIdx(<AntigravityStart />, { store, client });
     expect(screen.getByText(ANTIGRAVITY.copy.explain)).toBeInTheDocument();
     expect(screen.queryByRole('textbox')).toBeNull();

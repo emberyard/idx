@@ -10,7 +10,7 @@ import { MeteredConfirm } from '../accounts/parts';
 import { autoLabel, planOf, useAccountMeta } from '../accounts/meta';
 import { glanceEntries } from '../accounts/info';
 import { useCliReadiness } from '../home/cliReadinessStore';
-import { chatCli, consentedIn, isMetered, kindInfo, setProjectDefaultAccount } from '../store/profiles';
+import { chatCli, consentedIn, isAntigravity, isMetered, kindInfo, setProjectDefaultAccount } from '../store/profiles';
 import { useSwitchFlow } from '../accounts/SwitchAccount';
 import { switchTargets } from '../accounts/limit';
 import { cn } from '../lib/cn';
@@ -394,7 +394,7 @@ export function CliPicker({ compact = false, terminalStart = false, hideWhenFixe
           p.label !== name && list.length === 1 ? p.label : null,
           provider === 'dsh' ? null : detail(p),
           defaultHere === p.id ? 'Default here' : null,
-          provider === 'antigravity' ? 'Chats open here' : null,
+          provider === 'antigravity' ? (isAntigravity(p) ? 'Opens in a terminal' : 'Chats open here') : null,
           provider === 'dsh' ? 'May change between versions' : null,
         ].filter(Boolean).join(' · ');
         const tip = [note, provider === 'antigravity' ? ANTIGRAVITY.copy.explain : null, provider === 'dsh' ? DSH_CLI.previewWarning : null].filter(Boolean).join(' — ');
