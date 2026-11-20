@@ -299,7 +299,7 @@ export function AllowAllSafeButton({ className }: { className?: string }) {
     <div ref={root} data-testid="allow-all-safe-root" className={cn('relative inline-flex flex-col items-end', className)}>
       {showButton ? (
         <Tooltip label={C.buttonHint}><Button data-testid="allow-all-safe" variant="secondary" size="sm" aria-label={C.button(count)} aria-expanded={phase === 'confirm'} onClick={open}>
-          {C.buttonLabel} <span data-testid="allow-all-safe-count" className="type-caption tabular-nums">{count}</span>
+          {C.buttonLabel} <span data-testid="allow-all-safe-count" className="type-caption tabular-nums">({count})</span>
         </Button></Tooltip>
       ) : null}
       {phase === 'confirm' ? (

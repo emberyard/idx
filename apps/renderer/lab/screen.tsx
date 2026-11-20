@@ -35,6 +35,8 @@ export type LabScene =
   | 'approval-safe'
   | 'approval-caution'
   | 'approval-serious'
+  | 'approval-long'
+  | 'inbox-approval'
   | 'settings'
   | 'appearance'
   | 'sidebar'
@@ -60,6 +62,10 @@ const COMMAND = {
   'approval-safe': 'git status',
   'approval-caution': 'git push origin feat/resize',
   'approval-serious': 'rm -rf ~/Documents/archive ~/Desktop/export',
+  /** ticket 1259: the Inbox row form of the same card. */
+  'inbox-approval': 'git push origin feat/resize',
+  /** ticket 1259: a long command wraps inside the code well and is never cut. */
+  'approval-long': 'pnpm --filter @idx/renderer exec vitest run src/approval/ApprovalCard.test.tsx src/chat/PermissionCard.test.tsx --reporter=verbose --coverage.enabled --coverage.reporter=text-summary --outputFile=/tmp/idx-approval-report.json',
   'hold-long': 'rm -rf ./build ./dist ./coverage .turbo node_modules/.cache ~/Documents/scratch',
   'hold-short': 'rm -rf ~/Documents/scratch',
 };
@@ -85,6 +91,7 @@ const mcpPermission = (now: number): Permission => makePermission({
         when: { type: 'string', format: 'date', title: 'Day' },
         count: { type: 'integer', title: 'How many', minimum: 1, maximum: 9 },
         room: { type: 'string', title: 'Room', enum: ['Oak', 'Elm'] },
+        note: { type: 'string', title: 'Note' },
       },
     },
   },
@@ -148,6 +155,10 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     parts: [
       { type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'pnpm test' } },
       { type: 'tool_result', id: 't1', output: 'Tests passed', isError: false },
+      ...(scene === 'work' ? [
+        { type: 'tool_use', id: 't2', name: 'Bash', input: { command: 'pnpm typecheck', description: 'Check the types' } },
+        { type: 'tool_result', id: 't2', output: 'ok', isError: false },
+      ] : []),
       textPart('The time stays on the row. The box is an opaque field.'),
     ] as never,
     ts: now - CAPTURE_FIXTURE.minuteMs,
@@ -220,7 +231,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     permissions: permission ? { s1: [permission] } : {},
     attention: sidebar ? sidebarAttention as never : permission ? [{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: permission.ts }] as never : [],
     sidebarOpen: true,
-    view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' ? 'projects' : scene === 'quiet' ? 'home' : 'chat',
+    view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' ? 'projects' : scene === 'quiet' || scene === 'inbox-approval' ? 'home' : 'chat',
     settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : 'general',
     rightPanel: scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : { open: false, tab: 'files' as const },
     draft: scene === 'bypass'
@@ -241,7 +252,7 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
       done = true;
       seedLabPrefs(scene);
       boot.store.setState({
-        view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' ? 'projects' : scene === 'quiet' ? 'home' : 'chat',
+        view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' ? 'projects' : scene === 'quiet' || scene === 'inbox-approval' ? 'home' : 'chat',
         settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : 'general',
         activeProjectId: 'p1',
         rightPanel: scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : boot.store.getState().rightPanel,
@@ -253,7 +264,7 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
   }, [boot, scene]);
   useEffect(() => {
     if (scene !== 'model' && scene !== 'usage') return undefined;
-    const sel = scene === 'model' ? '[data-picker="model"]' : '[data-testid="thin-usage-bar"] button';
+    const sel = scene === 'model' ? '[data-picker="model"]' : '[data-testid="thin-usage-bar"] button, [data-testid="usage-strip"] button, [data-testid="plan-usage"]';
     const id = window.setInterval(() => {
       const el = document.querySelector<HTMLElement>(sel);
       if (!el) return;

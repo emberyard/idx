@@ -279,7 +279,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <AppShell
         topBar={<TopBar strip={showTabs ? <ProjectStrip /> : null} />}
         sidebar={<Sidebar />}
-        main={shown === 'projects' || shown === 'archive' ? <ProjectsPage /> : shown === 'home' || shown === 'cockpit' ? <InboxPage /> : shown === 'chats' ? <Suspense fallback={<LazyFallback />}><ChatsPage /></Suspense> : shown === 'activity' ? <Suspense fallback={<LazyFallback />}><ActivityPage /></Suspense> : shown === 'tiles' ? <Suspense fallback={<LazyFallback />}><TilesView /></Suspense> : <><ChatColumns />{drawerOpen ? <LazySlot label="Loading terminal"><LazyTerminalDrawer /></LazySlot> : null}</>}
+        main={view === 'settings' ? <LazySlot label="Loading settings"><LazySettingsShell /></LazySlot> : shown === 'projects' || shown === 'archive' ? <ProjectsPage /> : shown === 'home' || shown === 'cockpit' ? <InboxPage /> : shown === 'chats' ? <Suspense fallback={<LazyFallback />}><ChatsPage /></Suspense> : shown === 'activity' ? <Suspense fallback={<LazyFallback />}><ActivityPage /></Suspense> : shown === 'tiles' ? <Suspense fallback={<LazyFallback />}><TilesView /></Suspense> : <><ChatColumns />{drawerOpen ? <LazySlot label="Loading terminal"><LazyTerminalDrawer /></LazySlot> : null}</>}
         panel={projectId ? (
           <ErrorBoundary label="This panel">
             <RightPanel views={{
@@ -292,7 +292,6 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
           </ErrorBoundary>
         ) : null}
       />
-      {view === 'settings' ? <LazySlot label="Loading settings"><LazySettingsShell /></LazySlot> : null}
       {reconnecting ? (
         <div role="status" aria-live="polite" className="fixed bottom-3 left-1/2 z-50 -translate-x-1/2 rounded-full border border-border bg-muted px-3 py-1 text-xs text-foreground">
           Reconnecting to the host…

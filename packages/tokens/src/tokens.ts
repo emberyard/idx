@@ -241,7 +241,7 @@ const light: Table = {
      .94 lands on the amber permission card (1.03:1, under the 1.08 floor). .96 is the darker step that still clears it. */
   well: n(0.96, 0.004),
   ...onWellLight,
-  backdrop: n(0.3, 0.02, 0.16),
+  backdrop: n(0.3, 0.02, 0.3),
   ...projectAccents(0.55, 0.13),
   ...cliAccents(0.55, 0.13),
   ...cliBrandOthers('light'),
@@ -497,12 +497,14 @@ export const size = {
    * a bubble are `attachment` thumbnails with the name capped at `attachment-name-max`; the preview fits `lightbox-*`.
    * IDX-152: an image Claude sent shows as a thumbnail up to `sent-thumb` on its longer side.
    */
-  transcript: '24px', 'block-gap': '16px', 'bubble-max': '70%', 'details-tab': '240px', 'attachment-name-max': '160px', 'attachment-max': '96px', 'sent-thumb': '160px',
+  transcript: '24px', 'block-gap': '16px', 'bubble-max': '85%', 'details-tab': '240px', 'attachment-name-max': '160px', 'attachment-max': '96px', 'sent-thumb': '160px',
   'lightbox-w': '90vw', 'lightbox-h': '80vh',
   /** IDX-263-266 file previews in Details: the HTML frame's least height, a CSV cell's widest text, a notebook image output's tallest. */
   'checker': '16px', 'details-frame': '420px', 'details-cell': '280px', 'details-output': '320px',
   /** IDX-926: the right panel folded to its tab icons while its tab has nothing for this chat. */
   'panel-rail': '44px',
+  /** IDX-1259: the risk stripe on the left edge of an approval, question or form card, and the tallest a command well grows before it scrolls. */
+  'risk-stripe': '3px', 'code-well-max': '240px',
   panel: '540px', 'panel-min': '320px', 'rewind-panel': '480px', 'file-tree': '240px',
   /**
    * IDX-65 Browser panel: device W/H fields, the console drawer, the start page column, a tab title's cap. IDX-631: a tab never

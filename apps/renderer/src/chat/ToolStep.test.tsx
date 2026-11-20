@@ -25,8 +25,8 @@ describe('ToolStep: one readable step per tool (ticket 64, parity gap 8)', () =>
     expect(container.querySelector('[data-tool-summary]')).toHaveTextContent('Count to 30'); // IDX-392: the description is the title
     expect(container.querySelector('[data-exit]')).toBeNull();
     expect(container.querySelector('[data-elapsed]')).toHaveTextContent('2.5s');
-    await user.click(header('Bash'));
-    expect(screen.getAllByText('Count to 30')).toHaveLength(1); // never printed twice
+    await user.click(header('Ran'));
+    expect(screen.getAllByText((_, el) => el?.hasAttribute('data-tool-summary') === true && el.textContent === 'Count to 30')).toHaveLength(1); // never printed twice
     expect(screen.queryByText('$ seq 30')).toBeNull(); // the command is behind "Command"
     await user.click(screen.getByRole('button', { name: 'Command' }));
     expect(screen.getByText('$ seq 30')).toBeInTheDocument();
@@ -74,7 +74,7 @@ describe('ToolStep: one readable step per tool (ticket 64, parity gap 8)', () =>
     const { container } = step({ name: 'Write', input: { file_path: '/repo/new.txt', content }, output: 'File created' });
     expect(container.querySelectorAll('[data-testid="diff-row"]')).toHaveLength(0);
     expect(container.querySelector('[data-counts]')).toHaveTextContent('+40');
-    await user.click(header('Write'));
+    await user.click(header('Wrote'));
     expect(container.querySelectorAll('[data-testid="diff-row"][data-kind="add"]')).toHaveLength(16);
     await user.click(screen.getByRole('button', { name: /Show 24 more lines/ }));
     expect(container.querySelectorAll('[data-testid="diff-row"][data-kind="add"]')).toHaveLength(40);
@@ -130,7 +130,7 @@ describe('ToolStep: one readable step per tool (ticket 64, parity gap 8)', () =>
   it('very long output is capped even after Show more', async () => {
     const user = userEvent.setup();
     step({ input: { command: 'yes' }, output: `${'y'.repeat(100_050)}\nlast` });
-    await user.click(header('Bash'));
+    await user.click(header('Ran'));
     await user.click(screen.getByRole('button', { name: /^Show (\d|more)/ }));
     expect(screen.getByText(/more characters not shown/)).toBeInTheDocument();
   });
@@ -184,7 +184,7 @@ describe('recorded parity transcripts render as readable steps', () => {
     renderWithIdx(<WorkRow item={work!} now={0} />);
     await user.click(screen.getByRole('button', { name: /Worked/ }));
     expect(screen.queryByText('exit 0')).toBeNull();
-    await user.click(screen.getByRole('button', { name: /^Bash/ }));
+    await user.click(screen.getByRole('button', { name: /Ran/ }));
     expect(screen.getByText(/\?\? perm-test\.txt/)).toBeInTheDocument();
   });
 });
