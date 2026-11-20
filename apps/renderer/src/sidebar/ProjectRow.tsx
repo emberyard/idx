@@ -67,7 +67,7 @@ export function ProjectName({ project, icon = true }: { project: Project; /** ti
 }
 
 /** ticket 382 the chats under a project (each chat row indents itself so its glyph sits under the project's icon). */
-export const PROJECT_CHATS = 'flex flex-col gap-px pb-1';
+export const PROJECT_CHATS = 'flex flex-col';
 /**
  * ticket 424: chats nested under a project hang from a hairline guide that drops from the project's chevron column (no hue): the eye sees
  * "these chats belong to that project" at a glance, the same way a file tree does.
@@ -95,7 +95,7 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
   const summary = useMemo(() => projectSummary({ sessions, pendingArchive: pending, attention, permissions }, project), [sessions, pending, attention, permissions, project]);
   const tag = useSmartTag();
   const waitingIds = useWaitingIds(); // ticket 1183: a chat that waits on you is in the Needs you group only
-  const chats = useMemo(() => (expanded ? withoutWaiting(projectChats({ sessions, pendingArchive: pending }, project.id).filter((s) => !tag || s.smart?.tags.includes(tag)), waitingIds) : []), [expanded, sessions, pending, project.id, tag, waitingIds]);
+  const chats = useMemo(() => (expanded ? withoutWaiting(projectChats({ sessions, pendingArchive: pending }, project.id).filter((s) => !tag || s.smart?.tags.includes(tag)), waitingIds, active ? activeSession : null) : []), [expanded, sessions, pending, project.id, tag, waitingIds, active, activeSession]);
   const card = useProjectCard(project.id);
   const [menuOpen, setMenuOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
@@ -207,8 +207,8 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
           <ChatListTail projectId={project.id} listed={shown.length} total={chats.length} moreCount={sections.more.length} older={sections.parked} snoozed={sections.snoozed} extra={list.extra} setExtra={list.setExtra} olderOpen={list.olderOpen} setOlderOpen={list.setOlderOpen} cap={list.cap} nested
             renderRow={(x) => <SessionRow key={x.id} session={x} now={now} nested active={active && activeSession === x.id} onSelect={() => void actions.openChat(project.id, x.id)} />} />
           {chats.length === 0 ? (
-            <Row variant="list" size="sm" className={ROW_NESTED} title={SIDEBAR_NAV.copy.noChatsNewChat} leading={<span aria-hidden />}
-              onClick={newChat.run} controlProps={{ 'data-new-chat-in': project.id, 'aria-label': newChat.label, 'aria-description': SIDEBAR_NAV.copy.newChatIn(placeNoun(project)) }} />
+            <Row variant="list" size="sm" title={SIDEBAR_NAV.copy.noChatsNewChat} leading={<span aria-hidden />}
+              onClick={newChat.run} controlProps={{ className: ROW_NESTED, 'data-new-chat-in': project.id, 'aria-label': newChat.label, 'aria-description': SIDEBAR_NAV.copy.newChatIn(placeNoun(project)) }} />
           ) : null}
         </div>
       ) : null}
@@ -219,7 +219,7 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
 /** ticket 76: opens the chat browser for this project (or for quick chats when `projectId` is null). */
 export function ShowAllChats({ projectId, total, nested = false, onExpand }: { projectId: string | null; total: number; nested?: boolean; onExpand: () => void }) {
   return (
-    <Row variant="list" size="sm" className={nested ? ROW_NESTED : undefined} title={CHAT_LIST.copy.viewAll(total)} leading={<span aria-hidden />}
-      onClick={onExpand} controlProps={{ 'data-show-all-chats': projectId ?? 'quick' }} />
+    <Row variant="list" size="sm" title={CHAT_LIST.copy.viewAll(total)} leading={<span aria-hidden />}
+      onClick={onExpand} controlProps={{ ...(nested ? { className: ROW_NESTED } : {}), 'data-show-all-chats': projectId ?? 'quick' }} />
   );
 }

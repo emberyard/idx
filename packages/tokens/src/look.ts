@@ -62,6 +62,8 @@ const balancedV2: Record<ColorRole, string> = applyAliases({
   background: n(0.3, 0.004), card: n(0.33, 0.004), popover: n(0.356, 0.005), message: n(0.375, 0.007),
   foreground: n(0.945, 0.007), 'foreground-strong': n(0.98, 0.005),
   'muted-foreground': n(0.84, 0.011), 'subtle-foreground': n(0.86, 0.011),
+  /* IDX-1191 gap B: dark 0.70 on the lifted message (L 0.375) paints 4.49, under 4.5. 0.75 paints about 4.56. */
+  'composer-placeholder': n(0.75, 0.011),
   sidebar: n(0.26, 0.004), 'sidebar-foreground': n(0.94, 0.007),
   'sidebar-muted-foreground': n(0.8, 0.011), 'sidebar-subtle-foreground': n(0.75, 0.011),
   'project-icon': n(0.76, 0.02),
