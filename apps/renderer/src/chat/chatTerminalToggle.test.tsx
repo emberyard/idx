@@ -9,6 +9,9 @@ import { chatTerminalTab } from './ChatTerminal';
 import { chatTerminalToggle } from './chatTerminalToggle';
 import { canHandOff, resumeCommand } from '../lib/resumeCommand';
 
+vi.mock('../terminal/TerminalView', () => ({
+  TerminalView: ({ terminalId }: { terminalId: string }) => <div data-testid="terminal-view" data-id={terminalId} />,
+}));
 vi.mock('../terminal', async (orig) => ({
   ...(await orig<typeof import('../terminal')>()),
   TerminalView: ({ terminalId }: { terminalId: string }) => <div data-testid="terminal-view" data-id={terminalId} />,

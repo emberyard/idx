@@ -74,7 +74,7 @@ describe('states (R7)', () => {
 });
 
 describe('motion (R8)', () => {
-  it('has fast 120, base 180 and slow 240', () => {
-    expect([motion.fast, motion.base, motion.slow]).toEqual(['120ms', '180ms', '240ms']);
+  it('has fast 120, base 160 and slow 220 (design v3 §1.9)', () => {
+    expect([motion.fast, motion.base, motion.slow]).toEqual(['120ms', '160ms', '220ms']);
   });
 });

@@ -287,6 +287,41 @@ describe('app shell', () => {
   });
 });
 
+describe('tablet shell (768 and up): list beside the open chat', () => {
+  const setWidth = (w: number) => Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: w });
+  afterEach(() => setWidth(390));
+  const shell = () => {
+    reset({ conn: 'online' });
+    setHome({ projects: [project], sessions: [session('a', { status: 'needs_you' }), session('b', { status: 'needs_you' })], attention: [{ sessionId: 'a', projectId: 'p1', kind: 'permission', since: 1 }, { sessionId: 'b', projectId: 'p1', kind: 'permission', since: 2 }], profiles: [] });
+    const c = { ...conn(), start: vi.fn(), stop: vi.fn(), resume: vi.fn(), on: () => () => undefined, onState: () => () => undefined, onOnline: () => () => undefined } as unknown as Connection;
+    render(<App conn={c} />);
+  };
+  it('keeps the rail with Inbox marked beside a pushed chat; the list is named Inbox; the open chat is marked in the list', async () => {
+    setWidth(1024);
+    shell();
+    act(() => { window.location.hash = '#/c/a'; window.dispatchEvent(new HashChangeEvent('hashchange')); });
+    await waitFor(() => expect(screen.getByTestId('tabbar')).toBeInTheDocument());
+    expect(screen.getByTestId('tab-home').getAttribute('aria-current')).toBe('page');
+    expect(document.querySelector('.tablet-list')!.getAttribute('aria-label')).toBe(W.tabs.inbox);
+    const marked = document.querySelectorAll('.tablet-list [aria-current="true"]');
+    expect(marked).toHaveLength(1);
+  });
+  it('on Usage or Settings no rail tab claims to be current', async () => {
+    setWidth(1024);
+    shell();
+    act(() => { window.location.hash = '#/settings'; window.dispatchEvent(new HashChangeEvent('hashchange')); });
+    await waitFor(() => expect(screen.getByTestId('tabbar')).toBeInTheDocument());
+    expect(document.querySelectorAll('.tabbar [aria-current="page"]')).toHaveLength(0);
+  });
+  it('an empty detail pane says what to do, centred, and the list never cuts a command', () => {
+    setWidth(1024);
+    shell();
+    expect(screen.getByTestId('tablet-pick').textContent).toContain('Inbox');
+    const css = readFileSync(join(process.cwd(), 'src/styles.css'), 'utf8');
+    expect(css).toMatch(/\.tablet-list \.cmd-compact \{[^}]*-webkit-line-clamp: unset !important/);
+  });
+});
+
 describe('the shared phone look in the stylesheet', () => {
   const css = readFileSync(join(process.cwd(), 'src/styles.css'), 'utf8');
   it('badges use the shared tinted roles (never white on amber) and the main button is ink', () => {
