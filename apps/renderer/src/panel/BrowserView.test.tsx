@@ -710,7 +710,8 @@ describe('ticket 524: failed, refused and empty loads', () => {
   });
 
   it('a missing local file: Show the folder reveals the path, no Open in my browser', async () => {
-    renderWithIdx(<BrowserView projectId="p1" />);
+    // ticket 1247: a local HTML file is a report, so it shows in the Reports tab.
+    renderWithIdx(<BrowserView projectId="p1" kind="reports" />);
     act(() => push(state([failed('notFound', 'file:///Users/me/My%20Reports/gone.html', { code: -6, detail: 'ERR_FILE_NOT_FOUND' })])));
     expect(screen.getByTestId('browser-error')).toHaveTextContent('“gone.html” does not exist');
     expect(within(screen.getByTestId('browser-error')).queryByRole('button', { name: 'Open in my browser' })).toBeNull();

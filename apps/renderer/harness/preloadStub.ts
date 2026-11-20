@@ -2,6 +2,10 @@ import { PRODUCT_NAME, appIdentity } from '#config';
 import type { BuildFlavor } from '@idx/protocol/config';
 import { setPreloadForTests, type IdxPreload } from '../src/host/preload';
 
+/** ticket 1247: a lab scene may answer one bridge call with its own data (`.browser.reports` → the Reports list). */
+const overrides = new Map<string, (...args: unknown[]) => unknown>();
+export function setLabBridge(path: string, fn: ((...args: unknown[]) => unknown) | null): void { if (fn) overrides.set(path, fn); else overrides.delete(path); }
+
 /** Enough of the Electron bridge for the real App to boot in a browser. Unknown calls resolve to null. */
 function branch(path: string): unknown {
   const known: Record<string, unknown> = {
@@ -23,7 +27,9 @@ function branch(path: string): unknown {
       if (prop === 'current') return null;
       return branch(`${path}.${prop}`);
     },
-    apply(_t, _this, _args) {
+    apply(_t, _this, args) {
+      const own = overrides.get(path);
+      if (own) return own(...args);
       const leaf = path.split('.').pop() ?? '';
       if (leaf.startsWith('on')) return () => {};
       if (leaf === 'getStatus') return Promise.resolve({ state: 'idle' });

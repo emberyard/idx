@@ -92,6 +92,13 @@ for (const story of stories) {
         const scene = document.querySelector('[data-lab-scene]');
         return scene !== null && !document.body.innerText.includes('Starting');
       }, null, { timeout: 20_000 });
+      // ticket 1259: the boot veil (the skeleton over the app) must leave within a second of mount. It once stayed forever over every screen
+      // because an undefined motion variable voided its fade, and every picture showed the skeleton instead of the screen.
+      try {
+        await page.waitForFunction(() => document.querySelector('[data-boot-veil]') === null, null, { timeout: 1_000 });
+      } catch {
+        throw new Error(`lab:shots: ${id} ${theme}: the boot veil is still over the screen after 1 s (check that every var() in its animation is defined)`);
+      }
       // the bypass colour rule: the notice is the subject. Wait until it is in the document so a late boot cannot drop it in one theme.
       if (id.includes('bypass-notice')) await page.waitForSelector('[data-bypass-notice]', { timeout: 15_000 });
       await page.waitForTimeout(500);
