@@ -4,8 +4,11 @@ import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { repairReplays } from '@idx/protocol/replay-repair';
 import type { Message } from '@idx/protocol/schemas';
-import { isReachabilityError, phoneShip, queueSend, stepTitleNow } from '@idx/phone-core';
-import { loadChat, loadResult, loadSafety, useConn, useSplit } from '../app';
+import { isReachabilityError, phoneShip, queueSend, stepTitleNow, voiceStatusWords } from '@idx/phone-core';
+import { VOICE_NOTES, joinVoiceText } from '@idx/protocol/config-voice';
+import { featureSince } from '@idx/protocol/config-compat';
+import { VoiceLane, VoiceMic, canRecord, readSendStraightAway, useVoiceNote } from '../parts/VoiceNote';
+import { hrefOf, loadChat, loadResult, loadSafety, useConn, useSplit } from '../app';
 import { clearFailedSend, enqueue, markFailedSend, readOutbox, writeOutbox } from '../outbox';
 import { prependChat, upsertSession, usePhone } from '../store';
 import { MessageView, RichText, resultsOf } from '../parts/Message';
@@ -323,6 +326,29 @@ export function ChatScreen({ id }: { id: string }) {
     setHearing(true);
     try { rec.start(); } catch { ear.current = null; setHearing(false); }
   };
+  // IDX-1247: the box grows with its text (up to the CSS max-height, then scrolls), so a dictated note can be read before it is sent.
+  useLayoutEffect(() => {
+    const el = formRef.current?.querySelector('textarea');
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [text]);
+  // IDX-1247: voice notes. The Mac turns the note into text; it lands in the box for review (or is sent, if this phone says so).
+  const voiceOk = useV2((v) => v.voice);
+  const voice = useVoiceNote({
+    call: (m, p, opts) => conn.call(m, p, opts),
+    ask: async () => {
+      if (voiceOk === false) return { ready: false, message: VOICE_NOTES.copy.errors.macOld(featureSince('voice.notes')) };
+      const st = await conn.call('voice.status', {});
+      return st.ready ? { ready: true } : { ready: false, message: voiceStatusWords(st.reason) };
+    },
+    onText: (said) => {
+      if (readSendStraightAway() && !text.trim() && online && !sending) { void submit(said).then((how) => { if (how === 'failed') setText(said); }); return; }
+      setText((cur) => joinVoiceText(cur, said));
+      formRef.current?.querySelector('textarea')?.focus();
+    },
+    lang: typeof navigator !== 'undefined' ? navigator.language : undefined,
+  });
   const stop = () => { void conn.call('session.interrupt', { id }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); };
 
   const working = session?.status === 'working';
@@ -455,7 +481,8 @@ export function ChatScreen({ id }: { id: string }) {
       <form className="composer" ref={formRef} hidden={pending.length > 0 && !replyOpen} onSubmit={(e) => { e.preventDefault(); void send(); }}>
         {error ? <p className="error-text" role="alert">{error}</p> : null}
         {!online ? <p className="composer-note" role="status" data-testid="composer-offline">{queued.length > 0 ? W.composer.queued(queued.length) : W.composer.offline}</p> : queued.length > 0 ? <p className="composer-note" role="status" data-testid="composer-queued">{W.composer.queued(queued.length)}</p> : null}
-        {/* IDX-1256: one raised box. The field on top; the bar under it: + (add) at the left, what the chat runs on, then the mic slot and Send. */}
+        <VoiceLane v={voice} />
+        {/* IDX-1256: one raised box. The field on top; the bar under it: + (add) at the left, what the chat runs on, then the mic and Send. */}
         <div className="composer-box" data-testid="composer-box">
           <Textarea bare aria-label={A.messagePlaceholder} placeholder={A.messagePlaceholder} rows={1} value={text} data-testid="composer"
             onChange={(e) => setText(e.target.value)} enterKeyHint="send" />
@@ -471,12 +498,12 @@ export function ChatScreen({ id }: { id: string }) {
                 </Chip>
               </span>
             ) : <span className="composer-runs" />}
-            {/* The mic slot. Voice notes own what happens inside it; the layout keeps this place for it, left of Send. */}
+            {/* The mic slot: a voice note (IDX-1247) where the browser can record, else dictation; left of Send. */}
             <span className="composer-mic" data-slot="mic">
-              {canDictate ? <IconButton round="quiet" className={`dictate-btn${hearing ? ' is-hot' : ''}`} data-testid="dictate" aria-pressed={hearing} aria-label={hearing ? W.composer.dictateStop : W.composer.dictate} onClick={dictate}><Icon name="mic" /></IconButton> : null}
+              {canRecord() && voiceOk !== false ? <VoiceMic v={voice} /> : canDictate ? <IconButton round="quiet" className={`dictate-btn${hearing ? ' is-hot' : ''}`} data-testid="dictate" aria-pressed={hearing} aria-label={hearing ? W.composer.dictateStop : W.composer.dictate} onClick={dictate}><Icon name="mic" /></IconButton> : null}
             </span>
             {working
-              ? <IconButton round="primary" className="composer-stop" data-testid="stop" aria-label={PHONE_WORDS.buttons.stop} onClick={stop}><span className="stop-glyph" aria-hidden /></IconButton>
+              ? <Button type="button" variant="primary" className="composer-stop" data-testid="stop" aria-label={PHONE_WORDS.buttons.stop} onClick={stop}><span className="stop-glyph" aria-hidden />{PHONE_WORDS.buttons.stop}</Button>
               : <IconButton type="submit" round="primary" className="composer-send" data-testid="send" aria-label={PHONE_WORDS.buttons.send} disabled={sending || !text.trim()}><Icon name="up" /></IconButton>}
           </div>
         </div>
