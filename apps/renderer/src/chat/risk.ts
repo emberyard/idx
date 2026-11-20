@@ -3,8 +3,7 @@ import { RISK_RULE, type RiskId } from '@idx/tokens';
 import { APPROVAL_RISK } from '#config';
 import type { Permission } from '../host/rpc';
 import type { GlyphKind } from '../ui';
-import { DANGER_RULES } from '@idx/protocol/config-approval-card';
-import { describeCommand } from '@idx/protocol/command-steps';
+import { requestDanger } from '@idx/protocol/approval-tier';
 import { assessRisk, DEFAULT_RISK } from './shellRun';
 import { str } from './toolSteps';
 
@@ -36,14 +35,9 @@ export function worstRisk(ps: readonly Pick<Permission, 'risk'>[] | undefined): 
 /** The status glyph of a chat that waits on a request of this level. */
 export const glyphOfRisk = (level: RiskLevel): GlyphKind => APPROVAL_RISK[level].glyph;
 
-/** ticket 660: red is only for a request that deletes or can spend money (by its steps, or the judge's rule for other tools). */
+/** ticket 660: red is only for a request that deletes or can spend money (by its steps, or the judge's rule for other tools). Shared with the phone. */
 export function permissionDanger(permission: Pick<Permission, 'tool' | 'input' | 'risk'>): boolean {
-  const command = permission.tool === 'Bash' ? str(permission.input, 'command') : null;
-  if (command) return describeCommand(command).danger;
-  const rule = permission.risk?.ruleId;
-  if (!rule) return false;
-  if (DANGER_RULES.ids.includes(rule)) return true;
-  return rule === 'mcp.serious' && DANGER_RULES.mcpName.test(permission.tool);
+  return requestDanger(permission);
 }
 
 const IRREVERSIBLE = new Set(['reset-hard', 'push-force', 'mkfs', 'dd']);

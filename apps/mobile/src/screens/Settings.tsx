@@ -9,7 +9,7 @@ import { APP_VERSION } from '../appInfo';
 import { back, go, useApp } from '../store';
 import { HAIRLINE, HIT, setThemeChoice, SPACE, TYPE, useTheme, useThemeChoice, type ThemeChoice } from '../theme';
 import { Bar, Group, Screen, SectionTitle } from '../ui';
-import { Icon, Row, Segmented, SwitchRow, T } from '../kit';
+import { Icon, Row, Segmented, SwitchRow, T, type IconName } from '../kit';
 import { VOICE_NOTES } from '@idx/protocol/config-voice';
 import { setSendStraightAway, useSendStraightAway } from '../chat/voice';
 
@@ -72,7 +72,7 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: SPACE.xxl }}>
         <SectionTitle plain title={S.macs} />
         {/* IDX-1256 round 2: the Mac is one card: its name first, then whether it is reachable and which IDX it runs. */}
-        <Group testID="settings-mac">
+        <Group raised testID="settings-mac">
           <Row variant="setting" first testID="settings-mac-card" accessibilityLabel={`${host?.label ?? S.unknownValue}, ${status}`}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.md }}>
               <View style={{ width: HIT, height: HIT, borderRadius: HIT / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: c.muted }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -91,18 +91,21 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
         </Group>
         <T style={[TYPE.footnote, foot, { color: c['muted-foreground'] }]}>{NS.oneMac}</T>
         <SectionTitle plain title={S.appearance} />
-        <View style={{ marginHorizontal: SPACE.lg }} testID="settings-appearance">
-          <Segmented value={theme} options={THEMES.map((name) => ({ id: name, label: NS.themes[name] }))} onChange={(v) => setThemeChoice(v)} testID="theme" />
-        </View>
+        <Group raised>
+          <Row variant="setting" first icon="theme" testID="settings-appearance">
+            <Segmented value={theme} options={THEMES.map((name) => ({ id: name, label: NS.themes[name] }))} onChange={(v) => setThemeChoice(v)} testID="theme" />
+          </Row>
+        </Group>
         <T style={[TYPE.footnote, foot, { color: c['muted-foreground'] }]} testID="appearance-note">
           {theme === 'system' ? NS.followsPhone(NS.themes[look]) : NS.stays(NS.themes[look])}
         </T>
-        <View style={{ marginTop: SPACE.lg }}>
-          <Group>
+        <SectionTitle plain title={S.alerts} />
+        <View>
+          <Group raised>
             {alerts?.subscribed ? (
-              <SwitchRow first label={S.alerts} hint={S.alertsFootnote} value={alerts.enabled} onChange={(v) => setAlert({ enabled: v })} testID="alerts-enabled" />
+              <SwitchRow first icon="bell" label={S.alerts} hint={S.alertsFootnote} value={alerts.enabled} onChange={(v) => setAlert({ enabled: v })} testID="alerts-enabled" />
             ) : (
-              <Fact label={S.alerts} value={alerts === null ? (state === 'online' ? NS.loading : S.unknownValue) : NS.alertsNotHere} testID="settings-alerts" first />
+              <Fact icon="bell" label={S.alerts} value={alerts === null ? (state === 'online' ? NS.loading : S.unknownValue) : NS.alertsNotHere} testID="settings-alerts" first />
             )}
             {alerts?.subscribed && alerts.enabled && alerts.kinds ? PHONE_REMOTE.push.kinds.map((k) => (
               <SwitchRow key={k} label={NS.kindShort[k]} value={!!alerts.kinds[k]} onChange={(v) => setAlert({ kinds: { [k]: v } })} testID={`alerts-kind-${k}`} />
@@ -112,22 +115,22 @@ export function SettingsScreen({ conn, origin }: { conn: Connection; origin: str
         {alertNote ? <T style={[TYPE.footnote, foot, { color: alertError ? c['danger-text'] : c['muted-foreground'] }]} accessibilityRole={alertError ? 'alert' : undefined}>{alertNote}</T> : null}
         {/* IDX-1247: this iPhone only. Off (default): a voice note's text waits in the message box to be checked first. */}
         <SectionTitle plain title={VOICE_NOTES.copy.settings.title} />
-        <Group>
-          <SwitchRow first label={VOICE_NOTES.copy.sendStraightAway} hint={VOICE_NOTES.copy.sendStraightAwayHint} value={voiceSend} onChange={setSendStraightAway} testID="voice-send" />
+        <Group raised>
+          <SwitchRow first icon="mic" showHint label={VOICE_NOTES.copy.sendStraightAway} hint={VOICE_NOTES.copy.sendStraightAwayHint} value={voiceSend} onChange={setSendStraightAway} testID="voice-send" />
         </Group>
         <View style={{ marginTop: SPACE.xl }}>
-          <Group>
-            <Row variant="nav" first title={PHONE_USAGE.copy.title} accessory={glance ? <T style={[TYPE.body, TYPE.num, { color: c['muted-foreground'] }]}>{glance}</T> : undefined}
+          <Group raised>
+            <Row variant="nav" first icon="chart" title={PHONE_USAGE.copy.title} accessory={glance ? <T style={[TYPE.body, TYPE.num, { color: c['muted-foreground'] }]}>{glance}</T> : undefined}
               onPress={() => go({ name: 'usage' })} testID="settings-usage" accessibilityLabel={glance ? `${PHONE_USAGE.copy.title}, ${glance}` : PHONE_USAGE.copy.title} />
           </Group>
         </View>
         <SectionTitle plain title={NS.about} />
-        <Group>
-          <Fact label={S.appVersion} value={APP_VERSION} testID="app-version" first />
-          <Fact label={NS.address} value={hostAddress(host?.origin)} testID="mac-address" small />
+        <Group raised>
+          <Fact icon="info" label={S.appVersion} value={APP_VERSION} testID="app-version" first />
+          <Fact icon="link" label={NS.address} value={hostAddress(host?.origin)} testID="mac-address" small />
         </Group>
         <View style={{ marginTop: SPACE.xl }}>
-          <Group>
+          <Group raised>
             <PressRemove label={NS.removeRow} onPress={remove} />
           </Group>
         </View>
@@ -140,12 +143,12 @@ const STACK_SCALE = 1.3;
 const foot = { marginHorizontal: SPACE.lg, marginTop: SPACE.sm };
 
 /** Label and value side by side; under each other once large text would squeeze them (the value then reads in full). */
-function Fact({ label, value, testID, first, small, tone }: { label: string; value: string; testID: string; first?: boolean; small?: boolean; tone?: 'ok' | 'wait' | 'bad' }) {
+function Fact({ label, value, testID, first, small, tone, icon }: { label: string; value: string; testID: string; first?: boolean; small?: boolean; tone?: 'ok' | 'wait' | 'bad'; icon?: IconName }) {
   const { c } = useTheme();
   const stack = useWindowDimensions().fontScale > STACK_SCALE;
   const dot = tone === 'ok' ? c.ok : tone === 'bad' ? c.danger : tone === 'wait' ? c.attn : null;
   return (
-    <Row variant="setting" testID={testID} first={first}>
+    <Row variant="setting" testID={testID} first={first} {...(icon ? { icon } : {})}>
       <View style={{ flexDirection: stack ? 'column' : 'row', alignItems: stack ? 'flex-start' : 'center', gap: stack ? SPACE.xs / 2 : SPACE.md }}>
         <T style={[TYPE.body, { color: c['foreground-strong'] }]}>{label}</T>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, flex: stack ? undefined : 1, justifyContent: stack ? 'flex-start' : 'flex-end' }}>

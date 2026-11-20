@@ -810,7 +810,7 @@ try {
   // the real DOM; then the header button, the key, the palette, per-project memory and the window override are driven for real.
   if (!SWEEP_ONLY) {
     const px = (v) => parseFloat(v);
-    // IDX-1259: the column each drawn width aims for (gutters included). Standard follows the real window (READING_FRAME), Wide is 1040 of prose,
+    // IDX-1259: the column each drawn width aims for (gutters included). Standard follows the real window (READING_FRAME), Wide is CHAT_WIDTH.wideProse of column,
     // Full is the chat area less 12 px each side (32 px to the text). Auto draws Wide from CHAT_WIDTH.autoWideFrom real px, Standard below.
     const standardPx = (realW) => { const { columnMin, columnMax, growFrom, growTo } = READING_FRAME; const t = Math.min(1, Math.max(0, (realW - growFrom) / (growTo - growFrom))); return Math.round(columnMin + t * (columnMax - columnMin)); };
     const WCAP = (drawn, R, realW) => (drawn === 'full' ? R - 2 * (CHAT_WIDTH.fullMargin - px(TOKEN_SIZE.gutter)) : drawn === 'wide' ? CHAT_WIDTH.wideProse + 2 * px(TOKEN_SIZE.gutter) : standardPx(realW));
@@ -910,7 +910,7 @@ try {
     for (const [k, v] of Object.entries(wFail).slice(0, 12)) log('WIDTH', k, JSON.stringify(v).slice(0, 260));
     const at = (id, size, sidebar) => wRows.find((r) => r.tag === `dark ${size[0]}x${size[1]} sidebar ${sidebar} columns off ${CHAT_WIDTH.labels[id]}`);
     const a4k = at('auto', [3840, 2160], 'closed'); const s4k = at('standard', [3840, 2160], 'closed');
-    check('width: at 3840 with both sidebars closed Auto draws Wide (1080 px column) and Standard stays at its 880 px reading column', a4k && s4k && Math.abs(a4k.log[0] - (CHAT_WIDTH.wideProse + 2 * px(TOKEN_SIZE.gutter))) <= 1.5 && Math.abs(s4k.log[0] - READING_FRAME.columnMax) <= 1.5, { auto: a4k?.log, standard: s4k?.log });
+    check(`width: at 3840 with both sidebars closed Auto draws Wide (${CHAT_WIDTH.wideProse + 2 * px(TOKEN_SIZE.gutter)} px column) and Standard stays at its 880 px reading column`, a4k && s4k && Math.abs(a4k.log[0] - (CHAT_WIDTH.wideProse + 2 * px(TOKEN_SIZE.gutter))) <= 1.5 && Math.abs(s4k.log[0] - READING_FRAME.columnMax) <= 1.5, { auto: a4k?.log, standard: s4k?.log });
     const a13 = at('auto', [1280, 800], 'open');
     check('width: on a laptop-size window Auto is the Standard reading column (760 px)', a13 && Math.abs(a13.log[0] - READING_FRAME.columnMin) <= 1.5, { auto: a13?.log });
     const f4k = at('full', [3840, 2160], 'closed');
@@ -956,7 +956,7 @@ try {
     check('width control: Cmd-K lists "Chat width: next size" and one command per width', ['next size', 'Auto', 'Standard', 'Wide', 'Full'].every((t) => palRows.some((r) => r.includes('Chat width') && r.includes(t))), palRows.slice(0, 8));
     await M.eval(`[...document.querySelectorAll('[role=option]')].find((o) => /Chat width: Wide/.test(o.innerText))?.click()`);
     await until('width Wide', async () => (await btnState()) === 'wide' ? true : null, 4000);
-    check('width control: the palette command "Chat width: Wide" applies a 1080px column (1040 of prose), or the chat area when narrower', (await btnState()) === 'wide' && Math.abs((await logW()) - Math.min(1080, await availW())) <= 1, { state: await btnState(), log: await logW() });
+    check(`width control: the palette command "Chat width: Wide" applies a ${CHAT_WIDTH.wideProse + 2 * px(TOKEN_SIZE.gutter)}px column, or the chat area when narrower`, (await btnState()) === 'wide' && Math.abs((await logW()) - Math.min(CHAT_WIDTH.wideProse + 2 * px(TOKEN_SIZE.gutter), await availW())) <= 1, { state: await btnState(), log: await logW() });
     // chat menu entry
     await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`); await sleep(300);
     await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`); await sleep(300);

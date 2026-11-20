@@ -132,7 +132,9 @@ try {
   await M.eval(`window.__idxTest.actions.openSettings('time')`);
   await until('view', () => M.eval(`!!document.querySelector('[data-testid="activity-time"] [data-time-tile=focus]')`), 15000);
   const tiles = await M.eval(`Object.fromEntries([...document.querySelectorAll('[data-time-tile]')].map((t) => [t.dataset.timeTile, Number(t.dataset.ms)]))`);
-  check('5 the view opens from Settings ▸ Diagnostics and shows your time, agent time and the wait; not-measured stays in the legend', tiles.focus > 0 && tiles.agent > 0 && tiles.wait > 0 && tiles.notMeasured > 0 && await M.eval(`document.querySelector('[data-time-tile=notMeasured]')?.tagName === 'P'`), tiles);
+  // IDX-1235: a tile under a second is not drawn (never "0s") and not-measured is hatched bands with a titled cause (the legend chip needs a minute of it); agent time is read from the host's own totals.
+  const agentMs = (await summary()).totals.agent;
+  check('5 the view opens from Settings ▸ Diagnostics and shows your time, agent time and the wait; not-measured is the hatched bands (the legend chip appears from a minute of it)', tiles.focus > 0 && tiles.wait > 0 && (tiles.agent === undefined ? agentMs < 1000 : tiles.agent > 0) && agentMs > 0 && await M.eval(`!document.querySelector('[data-time-tile=notMeasured]') && [...document.querySelectorAll('[data-time-gap]')].every((g) => /\\d/.test(g.getAttribute('title') || ''))`), { ...tiles, agentMs });
   const gaps = await M.eval(`[...new Set([...document.querySelectorAll('[data-time-gap]')].map((g) => g.dataset.timeGap))]`);
   check('5 not-measured bands carry their cause (before / idle / locked / asleep)', ['idle', 'locked', 'asleep'].every((c) => gaps.includes(c)), gaps);
   const auditAt = async (w, h) => {

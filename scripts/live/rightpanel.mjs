@@ -15,6 +15,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { FILE_OPEN } from '../../packages/protocol/src/config.ts';
 import { hostRpc, launch, log, rendererFor, results, sleep, step, until, openAllProjects, livePorts, settleTarget } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-rightpanel-'));
@@ -127,7 +128,12 @@ try {
   await until('files viewer', () => M.eval(`!!document.querySelector('[data-testid=file-view]')`), 8000);
   const inFiles = await viewer();
   check('1 the Files tab shows the SAME viewer: same test id, title and facts line', inFiles?.title === 'README.md' && inFiles.facts === inDetails.facts && inFiles.kind === 'markdown', { inFiles, inDetails });
-  check('1 the Files tab has one Copy path, not a header copy plus the viewer\'s', inFiles?.copyButtons === 1, inFiles);
+  // IDX-1142: Files has ONE "Open in…" menu and Copy path lives inside it: no loose Copy path button beside it, and exactly one entry in the menu.
+  await M.eval(`document.querySelector('[data-testid=file-view] [data-testid=file-open-in]')?.click()`);
+  await until('open in menu', () => M.eval(`!!document.querySelector('[role=menu]')`), 4000).catch(() => null);
+  const copyItems = await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].filter((i) => i.innerText.trim() === ${JSON.stringify(FILE_OPEN.copy.copyPath)}).length`);
+  await closeMenu();
+  check('1 the Files tab has one Copy path (inside its one Open in… menu), not a header copy plus the viewer\'s', inFiles?.copyButtons === 0 && copyItems === 1, { inFiles, copyItems });
   await shot('files-one-viewer');
 
   // 2. one rule

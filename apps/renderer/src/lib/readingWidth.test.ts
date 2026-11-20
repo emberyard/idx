@@ -96,18 +96,19 @@ describe('IDX-1259 chat width: Standard, Wide, Full and Auto', () => {
       prev = col;
     }
   });
-  it('the margins each width leaves at 1920 beside the sidebar: Standard about 380, Wide about 280, Full 12 outside the gutters (32 to the text)', () => {
+  it('the margins each width leaves at 1920 beside the sidebar: Standard about 380, Wide about 320, Full 12 outside the gutters (32 to the text)', () => {
     const pane = 1920 - sidebar;
     expect((pane - chatColumnPx('standard', 1920, pane)) / 2).toBe(380);
-    expect((pane - chatColumnPx('wide', 1920, pane)) / 2).toBe(280);
+    expect((pane - chatColumnPx('wide', 1920, pane)) / 2).toBe(320);
     expect((pane - chatColumnPx('full', 1920, pane)) / 2 + Number.parseFloat(size.gutter)).toBe(32);
   });
-  it('Wide lets prose run to 1040 and blocks to 1400; Full lets both fill; Standard keeps the window frame from :root', () => {
+  it('Wide widens the column to 960 and blocks to 1400; Full fills both; a line of answer text keeps the prose measure in every width; Standard keeps the window frame from :root', () => {
     expect(chatWidthVars('standard')).toEqual({});
-    expect(chatWidthVars('wide')).toEqual({ '--chat-measure': '1040px', '--chat-prose': '1040px', '--chat-block': '1400px' });
+    expect(chatWidthVars('wide')).toEqual({ '--chat-measure': '960px', '--chat-prose': 'var(--idx-size-prose-measure)', '--chat-block': '1400px' });
     const full = chatWidthVars('full');
     expect(full['--chat-measure']).toBe('calc(100cqw - 64px)');
     expect(full['--chat-block']).toBe(full['--chat-measure']);
+    expect(full['--chat-prose']).toBe('var(--idx-size-prose-measure)');
   });
 });
 
