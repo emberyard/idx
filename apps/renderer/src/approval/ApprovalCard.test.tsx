@@ -522,9 +522,14 @@ describe('IDX-1183 UX-15: one Deny while the note box is open', () => {
 
 describe('a Low card carries no danger mark; a recursive delete is never Low', () => {
   it('a Low-rated delete shows no red step mark, a Medium one still does', () => {
-    const low = show(mk('lowrm', 'safe', 'rm -rf build'));
+    // IDX-1212: a recursive delete can no longer be Low on the card (the command raises a Low host rating), so the Low case is a plain one-file delete.
+    const low = show(mk('lowrm', 'safe', 'rm a.txt'));
+    expect(document.querySelector('[data-risk-chip]')?.getAttribute('data-risk-chip')).toBe('low');
     expect(document.querySelector('[data-step-risk]')).toBeNull();
     low.unmount();
+    const raised = show(mk('lowrmrf', 'safe', 'rm -rf build'));
+    expect(document.querySelector('[data-risk-chip]')?.getAttribute('data-risk-chip')).toBe('high');
+    raised.unmount();
     show(mk('medrm', 'caution', 'rm -rf build'));
     expect(document.querySelector('[data-step-risk]')).not.toBeNull();
   });
