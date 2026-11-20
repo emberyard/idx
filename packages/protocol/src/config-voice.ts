@@ -20,8 +20,10 @@ export const VOICE_NOTES = {
   maxSeconds: 300,
   /** A note shorter than this is treated as a slip of the finger: nothing is sent and nothing is said. */
   minMs: 600,
-  /** Largest note the Mac accepts (5 min of 32 kbit/s AAC is about 1.2 MB; room for a phone that records richer audio). */
-  maxBytes: 8 * 1024 * 1024,
+  /**
+   * Largest note the Mac accepts: 5 min of the iPhone app's 16 kHz 16-bit mono WAV is 9.6 MB (the web's 32 kbit/s AAC is about 1.2 MB).
+   */
+  maxBytes: 10 * 1024 * 1024,
   /** One piece of a note per call: base64 of this many bytes stays well under the phone socket's 1 MB frame limit. */
   chunkBytes: 512 * 1024,
   /** Bit rate the phones ask their recorder for (speech, mono). */
