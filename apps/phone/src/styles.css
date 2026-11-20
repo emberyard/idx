@@ -987,16 +987,17 @@ b, strong, .rich strong { font-weight: 600; }
   .split-list .tab { flex: none; width: calc(var(--s) * 13); min-height: calc(var(--s) * 13); border-radius: var(--idx-radius-lg); }
   .split-list .tab:hover { background: var(--idx-hover); }
   .split-list .tab[aria-current='page'] { background: var(--accent-tint); color: var(--idx-foreground); }
-  .split-list .tab-label { font-size: var(--idx-text-caption); font-weight: 600; }
+  .split-list .tab-label { font-size: var(--idx-ios-caption); font-weight: 600; }
   /* Desktop type roles in a wide window: UI 14, reading 16, meta 13. */
   :root {
     --idx-ios-body: var(--idx-text-ui); --idx-ios-leading-body: var(--idx-leading-ui);
     --idx-ios-subhead: var(--idx-text-ui); --idx-ios-leading-subhead: var(--idx-leading-ui);
     --idx-ios-footnote: var(--idx-text-meta); --idx-ios-leading-footnote: var(--idx-leading-meta);
     --idx-ios-headline: var(--idx-text-base); --idx-ios-leading-headline: var(--idx-leading-base);
+    --idx-ios-prose: var(--idx-text-read); --idx-ios-leading-prose: var(--idx-leading-read);
   }
-  .rich, .msg-user, .composer-box textarea { font-size: var(--idx-text-read); line-height: var(--idx-leading-read); }
-  .large-bar h1 { font-size: var(--idx-text-title-section); line-height: var(--idx-leading-title-section); }
+  .rich, .msg-user, .composer-box textarea { font-size: var(--idx-ios-prose); line-height: var(--idx-ios-leading-prose); }
+  .large-bar h1 { font-size: var(--idx-ios-title3); line-height: var(--idx-ios-leading-title3); }
 }
 /* 44 px targets are for fingers. A mouse or trackpad on a wide window gets the desktop's 32-36 px rows and controls. */
 @media (min-width: 1024px) and (pointer: fine) {
