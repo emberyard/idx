@@ -37,6 +37,7 @@ describe('Projects at scale (ticket 1165)', () => {
     const t0 = performance.now();
     const { user } = renderWithIdx(<ProjectsPage />, { state: { recentLoad: { status: 'ready', error: null }, projects, sessions: {} }, client });
     await user.click(screen.getByTestId('projects-tab-chats'));
+    await user.click(screen.getByRole('radio', { name: 'Saved on this Mac' }));
     await waitFor(() => expect(screen.getAllByTestId('past-chat-row').length).toBeGreaterThan(0));
     const ms = performance.now() - t0;
     expect(screen.getAllByTestId('past-chat-row').length).toBeLessThan(60);

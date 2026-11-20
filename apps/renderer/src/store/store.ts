@@ -25,7 +25,7 @@ export const failed = (e: unknown): Load => ({ status: 'error', error: errorMess
 /** ticket 1165: 'activity' is the Activity place (limits, cost, scheduled work, time). 'archive' is kept as a view id and shows Projects ▸ Archived. */
 export type View = 'chat' | 'settings' | 'chats' | 'archive' | 'activity' | 'projects' | 'home' | 'tiles';
 /** ticket 1165: Projects · Past chats · Archived. A stored 'noProject' or 'found' reads as 'projects' (`normalizeProjectsTab`). */
-export type ProjectsTab = 'projects' | 'past' | 'archived';
+export type ProjectsTab = 'projects' | 'idx' | 'past' | 'archived';
 export { DEFAULT_NAV, navFromSaved, type HomeSort, type ManualOrder, type NavState } from './nav';
 
 /** ticket 1165: the 10 entries and the 3 of Advanced (`SETTINGS_NAV`). Older ids (chats, instructions, context, usage, time, archive, notices) are aliases: see `SETTINGS_ROUTES`. */

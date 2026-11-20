@@ -14,7 +14,6 @@ import { useTurn } from '../store/useTurn';
 import { isBlocker, type TurnInfo } from '../store/turn';
 import { formatAge } from '../lib/format';
 import { usePrefs } from '../theme/prefs';
-import { parkWithUndo } from '../sidebar/park';
 import { Button, Tooltip } from '../ui';
 import { InlineMarkdown } from './inlineMarkdown';
 import { changedDetail, costHint, handoffMessage, recapLines, recapView, shouldShowRecap } from './recap';
@@ -159,8 +158,7 @@ export function RecapCard({ sessionId, summary = null }: { sessionId: string; /*
         {hint?.known ? <p data-recap-cost="known" className="text-xs text-muted-foreground">{hint.line}{freshFirst ? ` ${REOPEN_COST.copy.bigNote}` : ''}</p> : null}
         <div className="flex flex-wrap items-center gap-2">
           {freshFirst ? [fresh, cont] : [cont, fresh]}
-          <Button size="sm" variant="quiet" data-recap-action="done" title={simpler ? CHAT_ACTIONS.archive.label : C.doneHelp}
-            onClick={() => { setDismissed(true); if (simpler) void sessionActions.archiveSession(session.id); else parkWithUndo(session); }}>{simpler ? CHAT_ACTIONS.archive.label : C.done}</Button>
+          <Button size="sm" variant="quiet" data-recap-action="done" title={C.archiveHint} onClick={() => { setDismissed(true); void sessionActions.archiveSession(session.id); }}>{CHAT_ACTIONS.archive.label}</Button>
         </div>
       </div>
     </section>

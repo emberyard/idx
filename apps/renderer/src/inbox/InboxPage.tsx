@@ -13,6 +13,7 @@ import { type NeedsYouEntry, useNeedsYouList } from '../store/attention';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
 import { isListedProject, sessionLabel } from '../store/selectors';
+import { usePrefs } from '../theme/prefs';
 import { Check, CircleCheck, X } from 'lucide-react';
 import { Button, Card, EmptyState, Kbd, Row } from '../ui';
 import { formatAge } from '../lib/format';
@@ -317,7 +318,10 @@ function Body({ width }: { width: number | null }) {
   const waitingIds = useMemo(() => new Set(needsList.map((e) => e.sessionId)), [needsList]);
   const working = useMemo(() => workingRows({ sessions, projects, pendingArchive, waiting: waitingIds }), [sessions, projects, pendingArchive, waitingIds]);
   const busy = useMemo(() => new Set([...waitingIds, ...working.map((w) => w.session.id)]), [waitingIds, working]);
-  const doneList = useMemo(() => doneRows(done.results, { sessions, projects, pendingArchive, attention, busy }), [done.results, sessions, projects, pendingArchive, attention, busy]);
+  const snoozes = useIdx((s) => s.snoozes);
+  const parked = usePrefs((p) => p.parked);
+  const away = useMemo(() => new Set([...Object.keys(snoozes), ...Object.keys(parked)]), [snoozes, parked]);
+  const doneList = useMemo(() => doneRows(done.results, { sessions, projects, pendingArchive, attention, busy, away }), [done.results, sessions, projects, pendingArchive, attention, busy, away]);
   const unsaved = useMemo(() => unsavedRows({ cards, projects }), [cards, projects]);
   const tickets = useMemo(() => ticketRows(Object.values(sessions).filter((x) => listed(x, { projects, pendingArchive })), { waiting: waitingIds, attention, now }), [sessions, projects, pendingArchive, waitingIds, attention, now]);
 

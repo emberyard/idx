@@ -14,7 +14,7 @@ import { useProjectCardsSync } from './cards';
 import { PastChatsTab } from './PastChatsTab';
 import { ProjectsTable } from './ProjectsTable';
 
-type ShownTab = 'projects' | 'past' | 'archived';
+type ShownTab = 'projects' | 'idx' | 'past' | 'archived';
 /** The page has two tabs; the saved and archived lists are the two filters of the second. */
 type PageTab = 'projects' | 'chats';
 
@@ -40,10 +40,10 @@ export function ProjectsPage() {
   const [adding, setAdding] = useState(legacy === 'found');
   // An old link's legacy tab is used once.
   useEffect(() => { if (legacy) store.setState({ projectsLegacyTab: null }); }, [legacy, store]);
-  const shown: ShownTab = archiveView ? 'archived' : tab === 'past' || tab === 'archived' ? tab : 'projects';
+  const shown: ShownTab = archiveView ? 'archived' : tab === 'idx' || tab === 'past' || tab === 'archived' ? tab : 'projects';
   useEffect(() => { if (shown !== 'projects') setDrill(undefined); }, [shown]);
   // Chats of projects that are not open in this window are not in the store yet: loaded once, and only for the tabs that count or list them (Past chats and Archived read the host themselves).
-  useEffect(() => { if (shown === 'projects' && store.getState().recentLoad.status === 'idle') void loadAllSessions(client, store); }, [client, store, shown]);
+  useEffect(() => { if ((shown === 'projects' || shown === 'idx') && store.getState().recentLoad.status === 'idle') void loadAllSessions(client, store); }, [client, store, shown]);
   useProjectCardsSync();
   const choose = (id: ShownTab) => store.setState((s) => ({
     projectsTab: id,
@@ -56,6 +56,7 @@ export function ProjectsPage() {
   const panel = (
     <>
         {shown === 'archived' ? <ChatsFilter shown={shown} archivedCount={archivedCount} choose={choose}><ArchivedTabView data={archive} /></ChatsFilter>
+          : shown === 'idx' ? <ChatsFilter shown={shown} archivedCount={archivedCount} choose={choose}><ChatBrowserList projectId={null} everywhere /></ChatsFilter>
           : shown === 'past' ? <ChatsFilter shown={shown} archivedCount={archivedCount} choose={choose}><PastChatsTab /></ChatsFilter>
             : drill !== undefined ? (
               <div className="flex min-h-0 flex-1 flex-col" data-testid="projects-chats-drill" data-drill={drill ?? 'none'}>
@@ -86,7 +87,7 @@ export function ProjectsPage() {
           <Button size="sm" variant="secondary" data-testid="projects-add" onClick={() => setAdding(true)}><FolderPlus aria-hidden />{PROJECTS_PAGE.addProject}</Button>
         </Tooltip>
       </header>
-      <Tabs label={PROJECTS_PAGE.tablist} variant="underline" idBase="projects" value={pageTab} onValueChange={(t: PageTab) => choose(t === 'chats' ? (shown === 'archived' ? 'archived' : 'past') : 'projects')}
+      <Tabs label={PROJECTS_PAGE.tablist} variant="underline" idBase="projects" value={pageTab} onValueChange={(t: PageTab) => choose(t === 'chats' ? (shown === 'archived' || shown === 'past' ? shown : 'idx') : 'projects')}
         items={[
           { value: 'projects', label: PROJECTS_PAGE.tabs.projects, badge: total, testId: 'projects-tab-projects' },
           { value: 'chats', label: PROJECTS_PAGE.tabs.chats, testId: 'projects-tab-chats' },
@@ -102,7 +103,7 @@ function ChatsFilter({ shown, archivedCount, choose, children }: { shown: ShownT
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2" data-testid="projects-chats-filter" data-filter={shown}>
       <Segmented label={PROJECTS_PAGE.chatFilters.label} size="xs" className="self-start" value={shown} onValueChange={(v) => choose(v)}
-        options={[{ value: 'past', label: PROJECTS_PAGE.chatFilters.saved }, { value: 'archived', label: PROJECTS_PAGE.chatFilters.archived(archivedCount) }]} />
+        options={[{ value: 'idx', label: PROJECTS_PAGE.chatFilters.inIdx }, { value: 'past', label: PROJECTS_PAGE.chatFilters.saved }, { value: 'archived', label: PROJECTS_PAGE.chatFilters.archived(archivedCount) }]} />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>
     </div>
   );

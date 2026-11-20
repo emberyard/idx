@@ -57,7 +57,7 @@ export function settingsSectionOf(id: string): SettingsSection | null {
 
 /** A stored or legacy Projects tab id read as one of today's three. */
 export function normalizeProjectsTab(tab: string | undefined | null): ProjectsTab {
-  return tab === 'past' || tab === 'archived' ? tab : 'projects';
+  return tab === 'idx' || tab === 'past' || tab === 'archived' ? tab : 'projects';
 }
 
 /** The ids that exist as Settings pages, for tests. */

@@ -149,10 +149,16 @@ describe('IDX-1163: one number, one list, everywhere', () => {
     expect(screen.getAllByTestId('palette-needs-you')).toHaveLength(5);
   });
 
-  it('the top bar carries no Needs you button: with the sidebar hidden only the Dock badge and the window title count', () => {
-    renderWithIdx(ui, { state: { ...world, paletteOpen: false, sidebarOpen: false } });
+  it('with the sidebar hidden on a wide window the sidebar toggle carries the one count; with it docked there is no second count', () => {
+    const hidden = renderWithIdx(ui, { state: { ...world, paletteOpen: false, sidebarOpen: false } });
     expect(screen.queryByTestId('needs-you-group')).toBeNull();
     expect(screen.queryByTestId('needs-you-count')).toBeNull();
+    const badge = screen.getByTestId('sidebar-toggle-badge');
+    expect(badge).toHaveTextContent('5');
+    expect(screen.getByRole('button', { name: new RegExp(`Toggle sidebar. ${NEEDS_YOU.count(5)}`) })).toBeInTheDocument();
+    hidden.unmount();
+    renderWithIdx(ui, { state: { ...world, paletteOpen: false, sidebarOpen: true } });
+    expect(screen.queryByTestId('sidebar-toggle-badge')).toBeNull();
   });
 
   it('the Inbox row opens the Inbox; a group row opens its chat', async () => {

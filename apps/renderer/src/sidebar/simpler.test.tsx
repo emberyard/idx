@@ -2,6 +2,7 @@ import { CHAT_ACTIONS, CHAT_LIST, LABS, PUT_AWAY, SETTINGS_NAV, SIMPLER, SNOOZE 
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { makeProject, makeSession } from '../test/fixtures';
+import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
 import { useToasts } from '../ui/Toast';
 import { resetKept } from './listKeep';
@@ -9,7 +10,7 @@ import { Sidebar } from './Sidebar';
 import { CommandPalette } from '../palette/CommandPalette';
 import { buildChatActions, type ChatActionOps, type ChatFacts } from '../chat/chatActions';
 import { buildChatMenu } from '../chat/chatMenu';
-import { migrationPlan } from '../store/putAway';
+import { archiveMigrationPlan } from '../store/putAway';
 import { isSimpler, setSimplerForTest } from '../store/labs';
 import { effectiveChatSort, DEFAULT_NAV } from '../store/nav';
 import { usePrefs } from '../theme/prefs';
@@ -29,7 +30,7 @@ const base = (sessions: Record<string, ReturnType<typeof s>>, extra: object = {}
 const rows = (): string[] => [...document.querySelectorAll('[data-this-project] [data-chat-row]')].map((e) => e.getAttribute('data-chat-row')!);
 const three = () => ({ a: s('a', { createdAt: now - 1000 }), b: s('b', { createdAt: now - 2000 }), c: s('c', { createdAt: now - 3000 }) });
 
-beforeEach(() => { localStorage.clear(); resetKept(); useToasts.setState({ items: [] }); usePrefs.getState().update({ putAwayMigrated: now }); });
+beforeEach(() => { localStorage.clear(); resetKept(); useToasts.setState({ items: [] }); usePrefs.getState().update({ putAwayMigrated: now, putAwayArchived: now }); });
 afterEach(() => setSimplerForTest(null));
 
 const facts = (o: Partial<ChatFacts> = {}): ChatFacts => ({
@@ -77,21 +78,31 @@ describe('one lifecycle verb (pure)', () => {
   });
 });
 
-describe('the one-time copy into Put away (pure)', () => {
-  const st = { sessions: { a: s('a'), b: s('b'), c: s('c', { archived: true }), d: s('d') }, snoozes: { d: z('d') } };
-  it('parked chats become "until it replies"; a future come-back reminder becomes its time; nothing else moves', () => {
-    const plan = migrationPlan(st, { a: 1, c: 1, d: 1, gone: 1 }, { b: { flagAt: 1, remindAt: now + 7_200_000 }, a: { flagAt: 1 }, x: { flagAt: 1, remindAt: now + 7_200_000 } }, now);
-    expect(plan).toEqual([{ sessionId: 'a', wakeAt: null }, { sessionId: 'b', wakeAt: now + 7_200_000 }]);
+describe('the one-time move of put-away chats into Archive', () => {
+  const st = { sessions: { a: s('a'), b: s('b'), c: s('c', { archived: true }), d: s('d'), e: s('e') }, snoozes: { d: z('d'), e: z('e', null), c: z('c') } };
+  it('takes every snoozed or parked chat that is still here and not archived; nothing else', () => {
+    expect(archiveMigrationPlan(st, { a: 1, c: 1, gone: 1 }).sort()).toEqual(['a', 'd', 'e']);
+    expect(archiveMigrationPlan(st, {})).toEqual(['d', 'e']);
   });
-  it('a reminder that is due (or a flag with none) stays as it is: the chat stays listed', () => {
-    expect(migrationPlan(st, {}, { b: { flagAt: 1, remindAt: now - 1 }, a: { flagAt: 1 } }, now)).toEqual([]);
+  it('runs once with the chats loaded: put-away and parked chats are archived, the notice says how many, no chat is lost', async () => {
+    usePrefs.getState().update({ putAwayArchived: null, parked: { b: now } });
+    const { client } = renderWithIdx(<Sidebar />, { state: base(three(), { snoozes: { c: z('c', null) } }) });
+    await waitFor(() => expect(usePrefs.getState().putAwayArchived).not.toBeNull());
+    const archived = client.calls.filter((c) => c.method === 'session.archive').map((c) => (c.params as { sessionId: string }).sessionId).sort();
+    expect(archived).toEqual(['b', 'c']);
+    // every chat that was put away or parked is archived (or still listed): the put-away flags are gone and 'a' was never touched.
+    expect(usePrefs.getState().parked).toEqual({});
+    expect(client.calls.some((c) => c.method === 'snooze.wake' && (c.params as { sessionId: string }).sessionId === 'c')).toBe(true);
+    expect(useToasts.getState().items.some((t) => String(t.title).includes('now in Archive'))).toBe(true);
   });
-  it('runs once with the chats loaded, and keeps the old flags (Off shows them as before)', async () => {
-    usePrefs.getState().update({ putAwayMigrated: null, parked: { b: now } });
-    const { client } = renderWithIdx(<Sidebar />, { state: base(three()) });
-    await waitFor(() => expect(client.calls.find((c) => c.method === 'snooze.set')?.params).toEqual({ sessionId: 'b', wakeAt: null }));
-    await waitFor(() => expect(usePrefs.getState().putAwayMigrated).not.toBeNull());
-    expect(usePrefs.getState().parked).toEqual({ b: now });
+  it('a chat that cannot be archived is brought back to the list, never hidden', async () => {
+    usePrefs.getState().update({ putAwayArchived: null, parked: { b: now } });
+    const client = createFakeHost({ 'session.archive': (() => { throw new Error('gone'); }) as never });
+    renderWithIdx(<Sidebar />, { client, state: base(three(), { snoozes: { c: z('c', null) } }) });
+    await waitFor(() => expect(usePrefs.getState().putAwayArchived).not.toBeNull());
+    expect(usePrefs.getState().parked).toEqual({});
+    expect(client.calls.some((c) => c.method === 'snooze.wake' && (c.params as { sessionId: string }).sessionId === 'c')).toBe(true);
+    expect(useToasts.getState().items.some((t) => String(t.title).includes('now in Archive'))).toBe(false);
   });
 });
 
@@ -106,20 +117,12 @@ describe('Put away in the sidebar', () => {
     }
   });
 
-  it('snoozed and parked chats share ONE "N put away" fold, each with when it comes back and Bring back', async () => {
+  it('there is no "put away" fold: a chat an older build parked is listed like any other, until the one-time move archives it', () => {
     usePrefs.getState().update({ parked: { c: now } });
-    const { user, client } = renderWithIdx(<Sidebar />, { state: base(three(), { snoozes: { b: z('b', now + 3_600_000) } }) });
-    expect(rows()).toEqual(['a']);
-    expect(document.querySelector('[data-parked-chats]')).toBeNull();
-    expect(document.querySelector('[data-snoozed-chats]')).toBeNull();
-    const fold = screen.getByRole('button', { name: new RegExp(PUT_AWAY.copy.row(2)) });
-    await user.click(fold);
+    renderWithIdx(<Sidebar />, { state: base(three()) });
+    expect(document.querySelector('[data-put-away-chats]')).toBeNull();
+    expect(screen.queryByRole('button', { name: new RegExp(PUT_AWAY.copy.row(1)) })).toBeNull();
     expect(rows()).toEqual(['a', 'b', 'c']);
-    expect(document.querySelector('[data-put-away-line="c"]')).toHaveTextContent(PUT_AWAY.copy.untilReply);
-    await user.click(within(document.querySelector<HTMLElement>('[data-put-away-line="b"]')!).getByRole('button', { name: PUT_AWAY.copy.back }));
-    expect(client.calls.find((c) => c.method === 'snooze.wake')?.params).toEqual({ sessionId: 'b', quiet: true });
-    await user.click(within(document.querySelector<HTMLElement>('[data-put-away-line="c"]')!).getByRole('button', { name: PUT_AWAY.copy.back }));
-    expect(usePrefs.getState().parked).toEqual({});
   });
 
   it('no Watch list, no Your turn filter and no clock, even when their old switches are on', () => {

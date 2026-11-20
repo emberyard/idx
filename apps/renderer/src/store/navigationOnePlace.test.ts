@@ -29,8 +29,11 @@ describe('one landing place', () => {
 });
 
 describe('Needs you has one canonical place', () => {
-  it('the top bar draws no Needs you count; the sidebar group and the Inbox own it', () => {
-    expect(code('shell/TopBar.tsx')).not.toMatch(/needs-you-count|useNeedsYou|NEEDS_YOU/);
+  it('the top bar draws no Needs you pill; only the sidebar toggle carries the count, and only while no sidebar is on screen', () => {
+    const bar = code('shell/TopBar.tsx');
+    expect(bar).not.toMatch(/needs-you-count|NeedsYouCount/);
+    expect(bar).toMatch(/sidebar-toggle-badge/);
+    expect(bar).toMatch(/docked \|\| rail \? 0/);
   });
 });
 

@@ -236,6 +236,7 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   observerSnooze: state('Per chat snooze, set from the chat.'),
   observerExpect: state('Per chat expectation, set from the chat.'),
   putAwayMigrated: state('Set once when parked chats were copied into Put away.'),
+  putAwayArchived: state('Set once when chats put away or parked by an older build were moved into Archive.'),
   simplerSeenAt: state('When this Mac first ran with Simpler on.'),
   rowLine: set('appearance', 'Chat list', 'Line under each chat', 'What the chat changed, or what you asked it.'),
   usageStrip: place('footer-menu', 'Sidebar footer limits meter, right-click “Hide limits meter” / “Show limits meter”'),

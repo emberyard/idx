@@ -1,9 +1,10 @@
-import { keysFor, LAYOUT, SIDEBAR_NAV, TOP_BAR } from '#config';
+import { keysFor, LAYOUT, NEEDS_YOU, SIDEBAR_NAV, TOP_BAR } from '#config';
 import { cn } from '../lib/cn';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { TILES } from '@idx/protocol/config-tiles';
 import { ChevronRight, Coffee, Ellipsis, LayoutGrid, MessageSquarePlus, PanelLeft, PanelRight, Plus, Search } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { useNeedsYouList } from '../store/attention';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { focusedProjectId, isQuickChat, projectLabel } from '../store/selectors';
 import { Button, DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate } from '../ui';
@@ -22,12 +23,18 @@ import { useWindowMenuEntries } from './WindowControls';
  */
 export function SidebarToggle() {
   const actions = useActions();
-  const { wide, overlayOpen, setOverlayOpen } = useShell();
+  const { wide, rail, overlayOpen, setOverlayOpen } = useShell();
+  // Needs you has one home: the sidebar (or its rail). While neither is on screen, this button stands in for it with the count.
+  const docked = useIdx((s) => wide && s.sidebarOpen);
+  const items = useNeedsYouList();
+  const n = docked || rail ? 0 : items.length;
+  const label = n > 0 ? `${TOP_BAR.copy.toggleSidebar}. ${NEEDS_YOU.count(n)}` : TOP_BAR.copy.toggleSidebar;
   return (
-    <Tooltip label="Toggle sidebar" keys={keysFor('sidebar.toggle')}>
-      <IconButton label="Toggle sidebar" size="sm" variant="quiet" className="app-no-drag"
+    <Tooltip label={label} keys={keysFor('sidebar.toggle')}>
+      <IconButton label={label} size="sm" variant="quiet" className="app-no-drag relative" data-badge-count={n}
         onClick={() => (wide ? actions.toggleSidebar() : setOverlayOpen(!overlayOpen))}>
         <PanelLeft />
+        {n > 0 ? <span data-testid="sidebar-toggle-badge" aria-hidden className="pointer-events-none absolute -right-0.5 -top-0.5 flex min-w-4 items-center justify-center rounded-full border border-attn-text/40 bg-attn-surface px-1 text-2xs leading-4 text-attn-text tabular-nums">{n}</span> : null}
       </IconButton>
     </Tooltip>
   );

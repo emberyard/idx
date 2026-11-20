@@ -178,11 +178,11 @@ export const RECALL = {
     copyResume: 'Copy resume command',
     copiedResume: 'Resume command copied',
     more: 'More',
-    empty: 'No past chats found.',
+    empty: 'No chats yet.',
     noMatch: (q: string) => `No past chat matches \u201c${q}\u201d.`,
     off: 'Past chats are not indexed.',
     turnOn: 'Turn on',
-    building: (n: number) => `Reading CLI stores\u2026 ${n.toLocaleString()} chats so far`,
+    building: (n: number) => `Looking for chats on this Mac\u2026 ${n.toLocaleString()} so far`,
     unreadable: (names: string) => `Could not read: ${names}.`,
     /** The search box waits this long after a keystroke; the index status is asked this often while it builds. */
     debounceMs: 200,

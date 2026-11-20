@@ -8,6 +8,7 @@ import { chatAttention } from '../store/attention';
 import { hydrate } from '../store/hydrate';
 import { chatSections } from '../store/selectors';
 import { createIdxStore } from '../store/store';
+import { usePrefs } from '../theme/prefs';
 import { useToasts } from '../ui/Toast';
 import { resetKept } from './listKeep';
 import { Sidebar } from './Sidebar';
@@ -18,7 +19,7 @@ const now = Date.now();
 const s = (id: string, o: object = {}) => makeSession({ id, projectId: 'p1', title: `Chat ${id}`, providerSessionId: `prov-${id}`, ...o });
 const z = (sessionId: string, wakeAt: number | null = now + 3_600_000) => ({ sessionId, projectId: 'p1', wakeAt, since: now });
 
-beforeEach(() => { localStorage.clear(); resetKept(); useToasts.setState({ items: [] }); });
+beforeEach(() => { localStorage.clear(); resetKept(); useToasts.setState({ items: [] }); usePrefs.getState().update({ putAwayArchived: Date.now() }); });
 
 describe('snooze (pure)', () => {
   const facts = (sessions: ReturnType<typeof s>[], attention: ReturnType<typeof makeAttention>[] = []) => ({ sessions: Object.fromEntries(sessions.map((x) => [x.id, x])), attention });
@@ -114,28 +115,28 @@ describe('snooze in the sidebar', () => {
     expect(document.querySelector('[data-snooze-picker]')).toBeNull();
   });
 
-  it('put-away chats fold into one "N put away" row; it lists them with their time and Bring back', async () => {
+  it('chats still snoozed fold into one "N snoozed" row (never "put away"); it lists them with their time and Wake now', async () => {
     const { user, client, store } = renderWithIdx(<Sidebar />, { state: base(three(), { snoozes: { b: z('b', now + 3_600_000), c: z('c', null) } }) });
     expect(rows()).toEqual(['a']);
-    const fold = screen.getByRole('button', { name: new RegExp(PUT_AWAY.copy.row(2)) });
+    expect(screen.queryByRole('button', { name: new RegExp(PUT_AWAY.copy.row(2)) })).toBeNull();
+    const fold = screen.getByRole('button', { name: new RegExp(SNOOZE.copy.row(2)) });
     expect(fold).toHaveAttribute('aria-expanded', 'false');
     await user.click(fold);
     expect(rows()).toEqual(['a', 'b', 'c']);
-    const line = document.querySelector('[data-put-away-line="c"]')!;
-    expect(line).toHaveTextContent(PUT_AWAY.copy.untilReply);
-    await user.click(within(line as HTMLElement).getByRole('button', { name: PUT_AWAY.copy.back }));
-    expect(client.calls.find((c) => c.method === 'snooze.wake')?.params).toEqual({ sessionId: 'c', quiet: true });
+    const line = document.querySelector('[data-snooze-line="c"]')!;
+    await user.click(within(line as HTMLElement).getByRole('button', { name: SNOOZE.copy.wakeNow }));
+    expect(client.calls.find((c) => c.method === 'snooze.wake')?.params).toEqual({ sessionId: 'c' });
     act(() => store.setState({ snoozes: { b: z('b') } }));
     expect(rows()).toEqual(['a', 'c', 'b']);
-    expect(screen.getByRole('button', { name: new RegExp(PUT_AWAY.copy.row(1)) })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: new RegExp(SNOOZE.copy.row(1)) })).toBeInTheDocument();
   });
 
-  it('a chat that needs you is in the Needs you group, not in its list, while put away (Needs you always overrides)', () => {
+  it('a chat that needs you is in the Needs you group, not in its list, while snoozed (Needs you always overrides)', () => {
     const sessions = { a: s('a', { createdAt: now - 1000, status: 'needs_you' }), b: s('b', { createdAt: now - 2000 }) };
     renderWithIdx(<Sidebar />, { state: base(sessions, { snoozes: { a: z('a'), b: z('b') }, attention: [makeAttention({ sessionId: 'a', projectId: 'p1', kind: 'permission' })] }) });
     expect(rows()).toEqual([]); // IDX-1183: listed once, in the Needs you group
     expect(screen.getByTestId('needs-you-group')).toHaveTextContent('Chat a');
-    expect(screen.getByRole('button', { name: new RegExp(PUT_AWAY.copy.row(1)) })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: new RegExp(SNOOZE.copy.row(1)) })).toBeInTheDocument();
   });
 
   it('a snoozed chat that has a New reply shows no dot until it wakes, and wakes with the dot', () => {
@@ -147,9 +148,9 @@ describe('snooze in the sidebar', () => {
     expect(document.querySelector('[data-chat-row="b"] [data-glyph="done"]')).not.toBeNull(); // it came back with the New reply dot
   });
 
-  it('a put-away chat offers Bring back (not Put away) in its menu', async () => {
+  it('a snoozed chat offers Bring back (not Put away) in its menu', async () => {
     const { user, client } = renderWithIdx(<Sidebar />, { state: base(three(), { snoozes: { b: z('b') } }) });
-    await user.click(screen.getByRole('button', { name: new RegExp(PUT_AWAY.copy.row(1)) }));
+    await user.click(screen.getByRole('button', { name: new RegExp(SNOOZE.copy.row(1)) }));
     fireEvent.contextMenu(screen.getByRole('button', { name: /Chat b/ }));
     await user.click(screen.getByRole('menuitem', { name: 'More' }));
     expect(screen.queryByRole('menuitem', { name: PUT_AWAY.copy.menu })).toBeNull();

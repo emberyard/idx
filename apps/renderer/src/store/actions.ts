@@ -175,10 +175,9 @@ export interface Actions {
    * ticket 456 Projects (⌘0, ⌘⇧H, the launch page): the full-width table of every project and the chats with no project. Nothing is
    * in front, the strip keeps its tabs. A project's own window has no such page: it opens the project switcher.
    */
-  openProjects(tab?: 'projects' | 'past' | 'archived'): void;
+  openProjects(tab?: 'projects' | 'idx' | 'past' | 'archived'): void;
   /** ticket 727: Home, like Projects: nothing in front, the tabs stay. */
   openHome(): void;
-  /** ticket 1045: the command board. Nothing in front, the tabs stay. */
   /** ticket 697: Back (-1) / Forward (1) through the chats and projects this window opened. False when there is nowhere to go. Never reorders the sidebar. */
   historyStep(dir: -1 | 1): boolean;
   /** ticket 66: merge into this window's navigation state (persisted with the layout). */
@@ -1090,7 +1089,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   };
 
   /** ticket 456: the Projects page in a main window (nothing in front; the tabs stay); a project's own window opens its switcher. */
-  const openProjects = (tab: 'projects' | 'past' | 'archived' | 'noProject' = 'projects') => {
+  const openProjects = (tab: 'projects' | 'idx' | 'past' | 'archived' | 'noProject' = 'projects') => {
     // A popped-out window is one view. The Projects page cannot stay there (the view is put back in front).
     // The project switcher is what the Projects chord does in a project's own window.
     if (get().windowKind === 'view' || focusedProjectId(get())) { set({ paletteOpen: true, paletteScope: 'recent' }); return; }
@@ -1858,7 +1857,6 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     })),
     openProjects: (tab) => openProjects(tab),
     openHome,
-    // ticket 1163: the Board is gone; its old entry points (palette, links, scripts) land on the Inbox, which is the `home` view.
     async send({ text, attachments, mode }) {
       // A New chat is opening: the session in front is about to change, so nothing is sent to it (the composer keeps the text).
       if (get().startingChat) return { sent: false, cliMissing: false };

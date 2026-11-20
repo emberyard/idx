@@ -32,7 +32,7 @@ import { useTurnFilter } from './turnFilterStore';
 import { useOpenOnlyMigration } from './openOnlyMigration';
 import { useAutoUnpark } from './park';
 import { useSimpler } from '../store/labs';
-import { usePutAwayMigration } from '../store/putAway';
+import { usePutAwayArchiveMigration } from '../store/putAway';
 import { sectionOrder, sidebarItem, useItemShown } from './layout';
 import { SectionMenu } from './SectionMenu';
 import { usePrefs } from '../theme/prefs';
@@ -114,7 +114,7 @@ export function Sidebar() {
   // ticket 617: a parked chat that waits on you or starts working is back in its list for good.
   useAutoUnpark();
   // ticket 737: parked chats and come-back reminders are copied into Put away once (the old flags are kept).
-  usePutAwayMigration();
+  usePutAwayArchiveMigration();
   // Every project's chats (status dots, counts, expansion): one cross-project list, shared with Home.
   useEffect(() => { if (store.getState().recentLoad.status === 'idle') void loadAllSessions(client, store); }, [client, store]);
   return (

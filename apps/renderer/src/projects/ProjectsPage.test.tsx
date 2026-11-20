@@ -212,7 +212,20 @@ describe('old routes land on the right place (ticket 1165)', () => {
     expect(r.store.getState().view).toBe('projects');
     expect(screen.getByRole('table', { name: 'Projects' })).toBeInTheDocument();
     await r.user.click(screen.getByTestId('projects-tab-chats'));
+    // All chats opens on the chats IDX itself runs; the CLIs' saved history is one filter away.
+    expect(screen.getByRole('radio', { name: 'In IDX' })).toHaveAttribute('aria-checked', 'true');
+    await r.user.click(screen.getByRole('radio', { name: 'Saved on this Mac' }));
     expect(await screen.findByTestId('projects-past')).toBeInTheDocument();
+  });
+
+  it('All chats lists IDX\'s own chats from every project first, then the saved history and Archived as filters', async () => {
+    const r = renderWithIdx(<ProjectsPage />, { state });
+    await r.user.click(screen.getByTestId('projects-tab-chats'));
+    const list = await screen.findByRole('listbox', { name: /chats/i });
+    for (const title of ['Fix login', 'Hero', 'Footer']) expect(within(list).getByText(title)).toBeInTheDocument();
+    expect(screen.queryByText(/Reading CLI stores/)).toBeNull();
+    expect(screen.getByRole('radio', { name: 'Saved on this Mac' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /^Archived/ })).toBeInTheDocument();
   });
 
   it('IDX-1183: one centred column, the row menu is on every row at rest and Open and Pin join it on hover', () => {
