@@ -1,5 +1,6 @@
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
+import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import { go, hrefOf, useRoute } from '../app';
 import { useAttentionLoad } from '../attention';
 import { usePhone } from '../store';
@@ -20,6 +21,21 @@ export function SplitEmpty() {
   const anyChats = usePhone((s) => Object.keys(s.sessions).length > 0);
   // Only the Mac can say nothing needs you: while it is not reachable the pane never claims it.
   const online = usePhone((s) => s.conn === 'online');
+  const unpaired = usePhone((s) => s.conn === 'unpaired');
+  if (unpaired) {
+    // Nothing on this phone works until it pairs again: the pane says so and offers the one way back.
+    const M = PHONE_WEB.copy.mac;
+    return (
+      <main className="split-empty" data-testid="split-empty">
+        <div className="split-empty-body">
+          <span className="split-empty-mark" aria-hidden><Icon name="mac" /></span>
+          <h1>{M.unpaired}</h1>
+          <p>{M.unpairedHelp}</p>
+          <div className="split-empty-actions"><ButtonLink variant="primary" href="/pair" data-testid="split-pair-again">{PHONE_WORDS.buttons.pairAgain}</ButtonLink></div>
+        </div>
+      </main>
+    );
+  }
   return (
     <main className="split-empty" data-testid="split-empty">
       <div className="split-empty-body">

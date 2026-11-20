@@ -1,0 +1,10 @@
+{
+  "headline": "New chat on the phone web app starts from one raised box, with where and how it runs grouped under it.",
+  "new": [
+    "New chat puts what you ask in the same raised box as a chat, with the suggestions right under it and project, model and mode in one card."
+  ],
+  "fixed": [
+    "On a tablet or a computer, a phone that was removed on the Mac shows how to pair again instead of offering chats.",
+    "The model list only shows a filter when it is long enough to need one."
+  ]
+}

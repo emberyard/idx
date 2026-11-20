@@ -846,3 +846,22 @@ b, strong, .rich strong { font-weight: 600; }
 .needs-card .cmd-compact { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; word-break: normal; overflow-wrap: normal; }
 /* Your bubble keeps one hairline so it still reads as raised on a light page. */
 .msg-user { border: var(--idx-size-phone-hairline) solid var(--idx-border); }
+
+/* IDX-1256 round 2: New chat. The ask in the chat's raised box, the suggestions under it, then where and how it runs as one grouped card. */
+.newchat-box textarea { min-height: calc(var(--idx-ios-leading-body) * 4 + var(--s) * 5); max-height: calc(var(--idx-ios-leading-body) * 10); padding: calc(var(--s) * 4); }
+.newchat-templates { margin-top: calc(var(--s) * -2); }
+.newchat-templates .chip { min-height: calc(var(--s) * 9); padding: 0 calc(var(--s) * 3); background: transparent; color: var(--idx-muted-foreground); font-size: var(--idx-ios-subhead); }
+.newchat-templates .chip:hover { background: var(--idx-hover); color: var(--idx-foreground); }
+.newchat-opts { display: flex; flex-direction: column; border-radius: calc(var(--s) * 3); background: var(--idx-card); border: var(--line); overflow: hidden; }
+.newchat-opts > * { margin: 0; padding: calc(var(--s) * 3.5) calc(var(--s) * 4); }
+.newchat-opts > * + * { border-top: var(--line); }
+.newchat-opts .pick-label, .newchat-opts legend { color: var(--idx-foreground); font-size: var(--idx-ios-subhead); font-weight: 600; }
+.newchat-opts legend { float: left; width: 100%; padding: 0; margin-bottom: calc(var(--s) * 2); }
+.newchat-opts .pick-row { gap: calc(var(--s) * 2); }
+/* A selected choice (mode, agent) is the accent, like the open row. */
+.chip[aria-pressed='true'] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+/* A primary action that cannot run yet is quiet, not a grey slab. */
+.btn-primary:disabled { background: var(--idx-muted); color: var(--idx-subtle-foreground); opacity: 1; }
+.split-main .dock { background: color-mix(in srgb, var(--idx-background) 92%, transparent); }
+.split-main .dock .btn { max-width: var(--read); }
+.split-list .quiet-cta .empty { margin-left: 0; margin-right: 0; }
