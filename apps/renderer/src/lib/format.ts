@@ -61,7 +61,7 @@ export function formatQuietFor(ms: number): string {
   const m = Math.max(1, Math.round(ms / UNITS.minuteMs));
   if (m < UNITS.minutesPerHour) return `${m} m`;
   const h = Math.max(1, Math.round(m / UNITS.minutesPerHour));
-  if (h < UNITS.hoursPerDay * 2) return `${h} h`;
+  if (h < UNITS.hoursBeforeDays) return `${h} h`;
   return `${Math.round(h / UNITS.hoursPerDay)} d`;
 }
 
