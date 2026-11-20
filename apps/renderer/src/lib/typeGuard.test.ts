@@ -27,7 +27,7 @@ const files = {
 const rel = (k: string) => k.replace(/^\.\.\//, '');
 
 /** Roles a component may name for a title or a label; a heading with none of them is hand-sized. */
-export const TITLE_UTILITIES = ['page-title', 'section-title', 'card-title', 'group-label', 'sr-only'] as const;
+export const TITLE_UTILITIES = ['page-title', 'section-title', 'card-title', 'group-label', 'hero-title', 'sr-only'] as const;
 const HEADING = /<h[1-6](?=[\s>])[^>]*>/g;
 /** Hand-sized headings in a source: `<h1-6>` open tags with no title utility, and no `sr-only`. */
 export function handSizedHeadings(src: string): number {
@@ -54,7 +54,7 @@ const BASELINE_LEADING: Record<string, number> = {};
 const BASELINE_HAND_CODE: Record<string, number> = {};
 
 const RULES: Array<[string, (src: string) => number, Record<string, number>]> = [
-  ['a heading with no title utility (use page-title, section-title, card-title or group-label)', handSizedHeadings, BASELINE_HEADINGS],
+  ['a heading with no title utility (use page-title, section-title, card-title, group-label or hero-title)', handSizedHeadings, BASELINE_HEADINGS],
   ['a size off the type scale (text-2xl..6xl, text-base|lg|xl, text-[..])', (s) => count(s, OFF_SCALE), BASELINE_OFF_SCALE],
   ['a raw leading-* utility (the role sets the line height)', (s) => count(s, RAW_LEADING), BASELINE_LEADING],
   ['code spelled by hand (font-mono + a size): use type-code or type-code-inline', (s) => count(s, HAND_CODE), BASELINE_HAND_CODE],
@@ -66,6 +66,7 @@ describe('type guard: desktop', () => {
     expect(handSizedHeadings('<h2 className="text-sm font-medium">x</h2>')).toBe(1);
     expect(handSizedHeadings('<h2 className="card-title">x</h2>')).toBe(0);
     expect(handSizedHeadings('<h1 className="sr-only">x</h1>')).toBe(0);
+    expect(handSizedHeadings('<h1 className="hero-title">x</h1>')).toBe(0);
     expect(count('<p className="text-2xl text-lg leading-snug">', OFF_SCALE)).toBe(2);
     expect(count('className="text-xs leading-snug text-meta"', RAW_LEADING)).toBe(1);
     expect(count('className="font-mono text-xs"', HAND_CODE)).toBe(1);

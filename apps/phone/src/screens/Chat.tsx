@@ -15,7 +15,7 @@ import { PrChip } from '../parts/PrChip';
 import { TurnEndCard } from '../parts/TurnEndCard';
 import { usePr } from '../ship';
 import { loadModels, useV2 } from '../v2';
-import { BypassSheet, Header, ago, elapsed, shortModel, statusWord, useCliName, when } from '../parts/ui';
+import { BypassOnce, BypassSheet, Header, ago, bypassNoticeDismissed, dismissBypassNotice, elapsed, shortModel, statusWord, useCliName, when } from '../parts/ui';
 import { Icon } from '../parts/icons';
 import { Skeleton } from './Home';
 import { stepTitle } from '../steps';
@@ -129,6 +129,9 @@ export function ChatScreen({ id }: { id: string }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [picking]);
   const [confirming, setConfirming] = useState(false);
+  const projectId = session?.projectId ?? '';
+  const [noticeOff, setNoticeOff] = useState(() => bypassNoticeDismissed(projectId));
+  useEffect(() => { setNoticeOff(bypassNoticeDismissed(projectId)); }, [projectId]);
 
   // IDX-679: switch this chat's mode (the same call the desktop makes). Bypass first asks, once per project, as on the desktop.
   const setMode = async (mode: string, confirmBypass = false) => {
@@ -188,6 +191,8 @@ export function ChatScreen({ id }: { id: string }) {
   }, [conn, id, online, unread]);
 
   const messages = repairReplays(chat?.messages ?? []).messages; // IDX-953: replayed rows shown once, as in the window
+  const settled = messages.filter((m) => !m.queued);
+  const held = messages.filter((m) => m.queued);
   const results = useMemo(() => resultsOf(messages), [messages]);
   const streaming = Object.values(chat?.streaming ?? {}).filter((t) => t.trim());
   const pending = chat?.pending ?? [];
@@ -317,15 +322,17 @@ export function ChatScreen({ id }: { id: string }) {
       </div>
       {picking ? (
         <Sheet variant="action" group onClose={() => setPicking(false)} aria-labelledby="mode-pick-title" data-testid="mode-picker">
-          <span className="pick-label" id="mode-pick-title">{A.mode}</span>
+          <span className="pick-label" id="mode-pick-title" data-sheet-title>{A.mode}</span>
           {PHONE_REMOTE.modes.map((m) => {
             const info = permissionModeInfo(m);
             const on = session?.permissionMode === m;
             return (
-              <RowButton key={m} variant="selectable" data-testid={`mode-${m}`} aria-pressed={on} onClick={() => chooseMode(m)}>
-                <span className={info.dangerous ? 'word-danger' : undefined}>{info.label}</span>
-                {on ? <Icon name="check" /> : null}
-                <small>{permissionModeDescription(m, 'claude', safety.bypassHeld)}</small>
+              <RowButton key={m} variant="selectable" className="choice-mode" data-testid={`mode-${m}`} aria-pressed={on} onClick={() => chooseMode(m)}>
+                <span className="choice-copy">
+                  <span>{info.label}</span>
+                  <small>{permissionModeDescription(m, 'claude', safety.bypassHeld)}</small>
+                </span>
+                {on ? <Icon name="check" className="choice-tick" /> : null}
               </RowButton>
             );
           })}
@@ -333,11 +340,11 @@ export function ChatScreen({ id }: { id: string }) {
       ) : null}
       {pickingModel ? (
         <Sheet variant="action" group onClose={() => setPickingModel(false)} aria-label={PHONE_REMOTE.v2.newChat.model} data-testid="model-picker">
-          <span className="pick-label">{PHONE_REMOTE.v2.newChat.model}</span>
+          <span className="pick-label" data-sheet-title>{PHONE_REMOTE.v2.newChat.model}</span>
           {(models?.models ?? []).map((m) => (
-            <RowButton key={m.value} variant="selectable" data-testid={`model-${m.value}`} aria-pressed={session?.model === m.value} onClick={() => void chooseModel(m.value)}>
-              <span>{m.displayName}</span>
-              {session?.model === m.value ? <Icon name="check" /> : null}
+            <RowButton key={m.value} variant="selectable" className="choice-mode" data-testid={`model-${m.value}`} aria-pressed={session?.model === m.value} onClick={() => void chooseModel(m.value)}>
+              <span className="choice-copy"><span>{m.displayName}</span></span>
+              {session?.model === m.value ? <Icon name="check" className="choice-tick" /> : null}
             </RowButton>
           ))}
         </Sheet>
@@ -355,35 +362,41 @@ export function ChatScreen({ id }: { id: string }) {
         {chat?.loaded && more && messages.length >= A.pageSize ? <Button variant="quiet" className="load-earlier" onClick={() => void loadEarlier()}>{A.loadEarlier}</Button> : null}
         <div className="thread-fill" ref={fillRef}>
         {!chat?.loaded && messages.length === 0 ? (online ? <Skeleton rows={2} /> : queued.length > 0 ? null : <EmptyState data-testid="chat-unknown">{W.mac.chatUnknown}</EmptyState>) : null}
-        {messages.map((m) => <MessageView key={m.id} m={m} results={results} />)}
+        {settled.map((m) => <MessageView key={m.id} m={m} results={results} />)}
         {streaming.map((t, i) => <div key={i} className="msg msg-agent msg-streaming"><RichText text={t} /></div>)}
         {working ? <LiveLine line={workingLine(messages, now, Math.max(session?.lastEventAt ?? 0, messages[messages.length - 1]?.ts ?? 0))} steps={turnSteps(messages)} results={results} /> : null}
+        {held.map((m) => <MessageView key={m.id} m={m} results={results} />)}
         {result && !working && pending.length === 0 ? <TurnEndCard result={result} sessionId={id} working={false} /> : null}
         </div>
       </div>
       {/* IDX-1180: a waiting request sits above the message box, in the thumb's reach, not in the middle of the thread. */}
       {pending.length > 0 ? <div className="dock-card" data-testid="approval-dock">{pending.map((p) => <PermissionCard key={p.id} p={p} sessionId={id} />)}</div> : null}
       {atEnd ? null : <BareButton className="jump" data-testid="jump-latest" onClick={() => { stick.current = true; setAtEnd(true); list.current?.scrollTo({ top: list.current.scrollHeight }); }}>{W.jumpLatest}</BareButton>}
+      {session?.permissionMode === 'bypass' && !noticeOff ? <BypassOnce held={safety.bypassHeld} onDismiss={() => { dismissBypassNotice(projectId); setNoticeOff(true); }} /> : null}
       <form className="composer" onSubmit={(e) => { e.preventDefault(); void send(); }}>
         {error ? <p className="error-text" role="alert">{error}</p> : null}
         {!online ? <p className="composer-note" role="status" data-testid="composer-offline">{queued.length > 0 ? W.composer.queued(queued.length) : W.composer.offline}</p> : queued.length > 0 ? <p className="composer-note" role="status" data-testid="composer-queued">{W.composer.queued(queued.length)}</p> : null}
         <div className="composer-row">
-          {session ? (
-            <>
-              <Chip inline variant="value" data-testid="model-button" aria-expanded={pickingModel} aria-label={PHONE_REMOTE.v2.newChat.model} onClick={() => setPickingModel(true)}>
-                {shortModel(session.model) ?? PHONE_NATIVE.chat.modelFallback}
-              </Chip>
-              <Chip inline variant="value" data-testid="mode-button" aria-expanded={picking} aria-label={`${A.changeMode}: ${permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}`} onClick={() => setPicking((v) => !v)}>
-                <span className={permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).dangerous ? 'word-danger' : undefined}>{permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}</span>
-              </Chip>
-            </>
-          ) : null}
-          {canDictate ? <IconButton round="quiet" className={`dictate-btn${hearing ? ' is-hot' : ''}`} data-testid="dictate" aria-pressed={hearing} aria-label={hearing ? W.composer.dictateStop : W.composer.dictate} onClick={dictate}><Icon name="mic" /></IconButton> : null}
           <Textarea bare aria-label={A.messagePlaceholder} placeholder={A.messagePlaceholder} rows={1} value={text} data-testid="composer"
             onChange={(e) => setText(e.target.value)} enterKeyHint="send" />
-          {working
-            ? <IconButton round="primary" data-testid="stop" aria-label={PHONE_WORDS.buttons.stop} onClick={stop}><Icon name="stop" /></IconButton>
-            : <IconButton type="submit" round="primary" data-testid="send" aria-label={PHONE_WORDS.buttons.send} disabled={sending || !text.trim()}><Icon name="up" /></IconButton>}
+          <div className="composer-tools">
+            {session ? (
+              <>
+                <Chip inline variant="value" data-testid="model-button" aria-expanded={pickingModel} aria-label={PHONE_REMOTE.v2.newChat.model} onClick={() => setPickingModel(true)}>
+                  {shortModel(session.model) ?? PHONE_NATIVE.chat.modelFallback}
+                </Chip>
+                <Chip inline variant="value" data-testid="mode-button" aria-expanded={picking} aria-label={`${A.changeMode}: ${permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}`} onClick={() => setPicking((v) => !v)}>
+                  <span>{permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}</span>
+                </Chip>
+              </>
+            ) : null}
+            <span className="composer-actions">
+              {canDictate ? <IconButton round="quiet" className={`dictate-btn${hearing ? ' is-hot' : ''}`} data-testid="dictate" aria-pressed={hearing} aria-label={hearing ? W.composer.dictateStop : W.composer.dictate} onClick={dictate}><Icon name="mic" /></IconButton> : null}
+              {working
+                ? <Button type="button" variant="primary" className="composer-stop" data-testid="stop" aria-label={PHONE_WORDS.buttons.stop} onClick={stop}><span className="stop-glyph" aria-hidden />{PHONE_WORDS.buttons.stop}</Button>
+                : <IconButton type="submit" round="primary" data-testid="send" aria-label={PHONE_WORDS.buttons.send} disabled={sending || !text.trim()}><Icon name="up" /></IconButton>}
+            </span>
+          </div>
         </div>
       </form>
       </div>

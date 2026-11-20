@@ -79,7 +79,7 @@ function IconButtons() {
       ))}
       <Line name="composer send">
         <Cell label="28, arrow, no disc">
-          <div className="composer-surface flex items-center rounded-xl px-2">
+          <div className="composer-surface flex items-center rounded-lg px-2">
             <IconButton label="Send" variant="ghost" size="sm" data-send><ArrowUp aria-hidden /></IconButton>
           </div>
         </Cell>

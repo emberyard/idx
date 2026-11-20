@@ -111,7 +111,7 @@ function Body({ sessionId, plan }: { sessionId: string; plan: PrPlan }) {
         </dd>
         <dt className="text-muted-foreground">{SHIP_UI.base}</dt>
         <dd className="relative min-w-0">
-          <Select testId="ship-base" label={SHIP_UI.base} value={base} onValueChange={setBase} emptyText={SHIP_UI.base} className="type-code"
+          <Select testId="ship-base" label={SHIP_UI.base} value={base} onValueChange={setBase} emptyText={SHIP_UI.base} triggerClassName="type-code"
             options={(plan.bases.includes(base) ? plan.bases : [base, ...plan.bases]).map((b) => ({ id: b, label: b }))} />
         </dd>
       </dl>
