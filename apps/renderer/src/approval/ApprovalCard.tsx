@@ -47,7 +47,7 @@ export interface ApprovalCardProps {
 
 /** The two answer slots keep one width in every state, so Allow never moves under the pointer. */
 const SLOT = 'min-w-24';
-const hint = 'opacity-0 transition-opacity group-hover/perm:opacity-100 group-has-[:focus-visible]/perm:opacity-100 group-data-[selected]/perm:opacity-100';
+const hint = 'opacity-0 transition-quick group-hover/perm:opacity-100 group-has-[:focus-visible]/perm:opacity-100 group-data-[selected]/perm:opacity-100';
 
 /** The risk chip: shape (icon) plus word, never colour alone (drawn by `CardFrame`'s `RiskChipView`). */
 export function RiskChip({ permission }: { permission: Permission }) {

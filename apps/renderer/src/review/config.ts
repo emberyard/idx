@@ -16,6 +16,8 @@ export const VIEW = {
   charPx: 7.8,
   /** Line-number gutters (characters, minimum) and the pin slot (px). */
   numberCh: 4,
+  /** ticket 1247: columns kept spare when estimating how many rows a wrapped line takes. */
+  wrapSpareCh: 2,
   pinSlot: 20,
   /** Below this panel width the per-piece buttons show their icon only (the name stays whole). */
   compactBelow: 520,

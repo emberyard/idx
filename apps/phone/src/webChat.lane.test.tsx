@@ -80,7 +80,7 @@ describe('IDX-1185 web chat lane', () => {
     const m = { id: 'a', sessionId: 's1', role: 'assistant', ts: 1, parts: [{ type: 'tool_use', id: 't', name: 'Bash', input: { command: 'pnpm -r test' } }] } as Message;
     const results = resultsOf([{ id: 'r', sessionId: 's1', role: 'tool', ts: 2, parts: [{ type: 'tool_result', id: 't', isError: true, output: trace }] } as Message]);
     render(<MessageView m={m} results={results} />);
-    expect(screen.getByTestId('step').textContent).toContain('Tests failed in gateway.ts');
+    expect(screen.getByTestId('step').textContent).toContain('Something failed in gateway.ts'); // no runner summary: no claim that tests failed (IDX-1244)
     expect(screen.getByTestId('step').textContent).not.toContain('Try again');
     expect(screen.getByTestId('step').textContent).not.toContain('pnpm');
     expect(screen.queryByText(/gateway.ts:120/)).toBeNull();
