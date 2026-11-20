@@ -1,5 +1,5 @@
 import { ACTION_COPY, keysFor, PRODUCT_NAME, PROJECTS_PAGE } from '#config';
-import { ArrowLeft, FlaskConical, FolderPlus } from 'lucide-react';
+import { ArrowLeft, FlaskConical, FolderPlus, MessageSquarePlus } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { usePageColumn } from '../shell/pageFrame';
 import { ChatBrowserList } from '../browse/Browser';
@@ -28,7 +28,7 @@ type PageTab = 'projects' | 'chats';
  * folders tabs) land on the matching tab or dialog.
  */
 export function ProjectsPage() {
-  const { ref: columnRef, max: columnMax } = usePageColumn<HTMLElement>();
+  const { ref: columnRef, max: columnMax, split } = usePageColumn<HTMLElement>();
   const actions = useActions();
   const client = useClient();
   const store = useIdxStore();
@@ -60,12 +60,44 @@ export function ProjectsPage() {
     ...(s.view === 'archive' ? { view: 'projects' as const } : {}),
   }));
   const pageTab: PageTab = shown === 'projects' ? 'projects' : 'chats';
+  // ticket 1259 (large display): on a big window the Projects tab is list + detail: the table at the left, one project's chats beside it (the most
+  // recently opened project until "All chats…" on a row picks another), instead of the chats replacing the table.
+  const recentId = useMemo(() => Object.values(projects).filter(isListedProject).sort((a, b) => (b.lastOpenedAt ?? 0) - (a.lastOpenedAt ?? 0))[0]?.id, [projects]);
+  const sideBySide = split !== null && shown === 'projects' && total > 0;
+  const detailId = drill !== undefined ? drill : recentId ?? null;
+  const detailProject = typeof detailId === 'string' ? projects[detailId] : undefined;
   const drillProject = typeof drill === 'string' ? projects[drill] : undefined;
   const panel = (
     <>
         {shown === 'archived' ? <ChatsFilter shown={shown} archivedCount={archivedCount} choose={choose}><ArchivedTabView data={archive} /></ChatsFilter>
           : shown === 'idx' ? <ChatsFilter shown={shown} archivedCount={archivedCount} choose={choose}><ChatBrowserList projectId={null} everywhere /></ChatsFilter>
           : shown === 'past' ? <ChatsFilter shown={shown} archivedCount={archivedCount} choose={choose}><PastChatsTab /></ChatsFilter>
+            : sideBySide ? (
+              <div data-projects-split className="grid min-h-0 flex-1 grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-x-8">
+                <div className="min-h-0 min-w-0 overflow-y-auto"><ProjectsTable onAllChats={setDrill} onAdd={() => setAdding(true)} /></div>
+                <aside aria-label={PROJECTS_PAGE.detailLabel} data-testid="projects-detail" data-drill={detailId ?? 'none'} className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border border-border">
+                  <h2 className="flex min-w-0 items-center gap-2 px-4 pt-3 card-title text-foreground">
+                    {detailProject ? <PlaceIcon project={detailProject} className="size-icon shrink-0 text-muted-foreground" /> : null}
+                    <Truncate text={detailProject ? projectLabel(detailProject) : PROJECTS_PAGE.noProject} />
+                    <SandboxBadge project={detailProject} />
+                  </h2>
+                  {/* The project page starts work at once: one button opens a new chat in this project (the real message box, focused). */}
+                  {detailProject ? (
+                    <div className="flex flex-col gap-2 px-4 pb-3 pt-3">
+                      <Button variant="secondary" data-testid="projects-detail-new-chat" onClick={() => void actions.newChatInProject(detailProject.id)} className="w-full justify-start">
+                        <MessageSquarePlus aria-hidden />{PROJECTS_PAGE.detailNewChat(projectLabel(detailProject))}
+                      </Button>
+                      <div className="flex flex-wrap items-center gap-1">
+                        <Button size="sm" variant="quiet" onClick={() => actions.openSettings('rules')}>{PROJECTS_PAGE.detailRules}</Button>
+                        <Button size="sm" variant="quiet" onClick={() => actions.openActivity()}>{PROJECTS_PAGE.detailScheduled}</Button>
+                      </div>
+                    </div>
+                  ) : null}
+                  <div className="border-t border-border" />
+                  <ChatBrowserList key={detailId ?? 'quick'} projectId={detailId} onDone={() => undefined} autoFocus={drill !== undefined} />
+                </aside>
+              </div>
+            )
             : drill !== undefined ? (
               <div className="flex min-h-0 flex-1 flex-col" data-testid="projects-chats-drill" data-drill={drill ?? 'none'}>
                 <div className="flex items-center gap-2 border-b border-border px-3 py-2">
@@ -85,7 +117,7 @@ export function ProjectsPage() {
     </>
   );
   return (
-    <section ref={columnRef} aria-label={PROJECTS_PAGE.title} data-projects-page data-page-column data-testid="projects-page" style={{ maxWidth: columnMax }} className="scrollbar-gutter-stable @container mx-auto flex h-full min-h-0 w-full flex-col gap-4 overflow-y-auto px-page-gutter pb-12 pt-8">
+    <section ref={columnRef} aria-label={PROJECTS_PAGE.title} data-projects-page data-page-column data-testid="projects-page" style={{ maxWidth: sideBySide ? split ?? columnMax : columnMax }} className="scrollbar-gutter-stable @container mx-auto flex h-full min-h-0 w-full flex-col gap-4 overflow-y-auto px-page-gutter pb-12 pt-8">
       <header className="flex flex-wrap items-end gap-2 pb-1">
         <div className="mr-auto flex min-w-0 flex-col gap-1">
           <h1 className="page-title">{PROJECTS_PAGE.title}</h1>

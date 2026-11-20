@@ -8,7 +8,7 @@ import { useNow } from '../lib/useNow';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { useActions, useIdx } from '../store/context';
 import { isListedProject, projectLabel, stripProjectIds } from '../store/selectors';
-import { DropdownMenu, Fold, IconButton, type MenuEntry, menuModel, Row, StatusGlyph, Truncate } from '../ui';
+import { DropdownMenu, Fold, IconButton, type MenuEntry, menuModel, Row, StatusGlyph, TextLink, Truncate } from '../ui';
 import { ProjectRow } from './ProjectRow';
 import { usePrefs } from '../theme/prefs';
 import { rollupFor, useAttentionByProject } from '../store/attention';
@@ -69,7 +69,13 @@ export function OtherProjects({ currentId }: { currentId: string | null }) {
         </ul>
       ) : null}
       {/* ticket 817: with a project in front, an empty Other projects list says nothing (Projects above and ⌘P open more); with none, it says how to open one. */}
-      {ordered.length === 0 && !currentId && closed.length === 0 ? <p data-open-projects-empty className={cn(LABEL_PAD, 'py-1 pr-2 text-xs text-sidebar-subtle-foreground')}>{PROJECT_CLOSE.copy.noneOpen}</p> : null}
+      {/* ticket 1259: the empty note says what will appear and offers the way to make it appear (Projects), not only a how-to sentence. */}
+      {ordered.length === 0 && !currentId && closed.length === 0 ? (
+        <div data-open-projects-empty className={cn(LABEL_PAD, 'flex flex-col items-start gap-1 py-1 pr-2 type-meta text-sidebar-subtle-foreground')}>
+          <p>{PROJECT_CLOSE.copy.noneOpen}</p>
+          <TextLink onClick={() => actions.openProjects()}>{PROJECT_CLOSE.copy.noneOpenAction}</TextLink>
+        </div>
+      ) : null}
       <ClosedRunning rows={closed} />
     </>
   );

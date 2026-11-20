@@ -550,6 +550,11 @@ export const size = {
   /** Change 24: Claude's settings dialog and its nav. */
   'settings-dialog': '1030px',
   'settings-dialog-h': '805px',
+  /** IDX-1259 (large display): the Settings dialog from the `huge` breakpoint, so it is not a laptop-sized box in a 2560 px window. */
+  /** IDX-1259: a page's empty state (text beside a small example of the page in use). */
+  'empty-showcase': '1120px',
+  'settings-dialog-lg': '1280px',
+  'settings-dialog-h-lg': '1000px',
   'settings-nav': '213px',
   /** Floor for the model menu. It grows with its longest line up to `model-menu-max`, so one item does not wrap. */
   'model-menu': '200px',
@@ -604,7 +609,8 @@ export const size = {
  * IDX-938 (audit c041): 900, was 1000. A 1440 window at Display size Extra large is 960 CSS px and lost both; a 900 px window still
  * leaves the chat about 640 px beside a 256 px sidebar.
  */
-export const breakpoints = { wide: 900 } as const;
+/** `wide`: the sidebar docks. `huge` (IDX-1259): a large display (a 4K screen's window, 2000 CSS px and up); dialogs may grow there. */
+export const breakpoints = { wide: 900, huge: 2000 } as const;
 
 /**
  * Numeric layout values used by positioning code (px). `floatTopInset` keeps floating layers (menus, tooltips,
