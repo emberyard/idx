@@ -1,5 +1,5 @@
 import { APPROVAL_RISK } from '#config';
-import { combineApproval, type JudgeContext } from '@idx/protocol/approvals';
+import { combineApproval, judgeContextFromWire, type JudgeContext } from '@idx/protocol/approvals';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
 import type { Permission } from '../host/rpc';
 import { commandIrreversible, isSeriousRequest, permissionDanger, type RiskLevel } from '../chat/risk';
@@ -19,7 +19,7 @@ function shellCommand(p: Pick<Permission, 'tool' | 'input'>): string | null {
 /** The folder and home the host judged against. Never a stand-in path. */
 export function judgeContextOf(p: Pick<Permission, 'judgeCwd' | 'judgeHome'>, overlay?: JudgeContext | null): JudgeContext | null {
   if (overlay?.cwd && overlay.home) return overlay;
-  if (p.judgeCwd && p.judgeHome) return { cwd: p.judgeCwd, home: p.judgeHome };
+  if (p.judgeCwd && p.judgeHome) return judgeContextFromWire(p.judgeCwd, p.judgeHome);
   return null;
 }
 

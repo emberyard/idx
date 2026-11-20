@@ -1,5 +1,11 @@
 {
+  "headline": "Approval cards rate a command by what it really does",
+  "fixed": [
+    "Releasing, throwing away changes, deleting a branch, moving files out of the project and emptying a file are never Low risk, so they never allow themselves after 5 seconds.",
+    "A command that reads or prints a password, a key or a sign-in token (a .env file, printenv, gh auth token) is held for your review."
+  ],
   "behind": [
-    "An approval card keeps the Mac's own risk as a floor and can only raise it. A delete, a deploy, a hard reset and an unknown command stay high, and the card says what will happen in one sentence."
+    "An approval card keeps the Mac's own risk as a floor and can only raise it. A delete, a deploy, a hard reset and an unknown command stay high, and the card says what will happen in one sentence.",
+    "Requests sent to the phone carry the project folder relative to home, never the Mac's home path."
   ]
 }

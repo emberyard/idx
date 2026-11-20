@@ -18,7 +18,7 @@ const PANELS: readonly FeatureRow[] = [
   { id: 'panel.details', group: 'panel', label: 'Details panel' },
   { id: 'palette.open', group: 'menu', label: 'Command palette' },
   { id: 'page.projects', group: 'menu', label: 'Projects page' },
-  { id: 'page.home', group: 'menu', label: 'Home page' },
+  { id: 'page.home', group: 'menu', label: 'Inbox' },
 ];
 
 const SETTINGS_PAGES: readonly [string, string][] = [
@@ -88,7 +88,7 @@ export const USAGE_TIMELINE = {
     weekdays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const,
     rollupTitle: 'Where the time went',
     byProject: 'By project',
-    byCli: 'By CLI',
+    byCli: 'By agent',
     bySurface: 'By part of the app',
     noProject: 'No project',
     unknownCli: 'Not recorded',
@@ -106,15 +106,15 @@ export const USAGE_TIMELINE = {
     hurdlesTitle: 'Where it got in the way',
     winsTitle: 'Where it flowed',
     hurdleKind: {
-      error: 'Turn ended in an error',
+      error: 'Reply ended in an error',
       retry: 'Started again after an error',
       stall: 'Ran a long time without finishing',
       longWait: 'Waited a long time on you',
     } as const,
     hurdleCount: (n: number) => (n === 1 ? '1 time' : `${n} times`),
-    winLine: (n: number) => (n === 1 ? '1 quick turn, nothing waited on you' : `${n} quick turns, nothing waited on you`),
+    winLine: (n: number) => (n === 1 ? '1 quick reply, nothing waited on you' : `${n} quick replies, nothing waited on you`),
     noneHurdles: 'Nothing got in the way in this range.',
-    noneWins: 'No quick turns in this range.',
+    noneWins: 'No quick replies in this range.',
     chatLabel: 'Chat',
     took: (t: string) => `took ${t}`,
     exampleAt: (when: string) => when,

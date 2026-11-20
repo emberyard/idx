@@ -19,6 +19,20 @@ export interface JudgeContext {
   resolvePath?: ((p: string) => string) | undefined;
 }
 
+/** What `judgeHome` carries over the wire: a marker, never the Mac's home path (it holds the user name). */
+export const JUDGE_HOME_MARKER = '~';
+const STAND_IN_HOME = '/home/user';
+/** The folder a request is judged in, with the home folder written as `~`. A folder outside home stays as it is. */
+export function judgeCwdForWire(cwd: string, home: string): string {
+  if (cwd === home) return JUDGE_HOME_MARKER;
+  return home && cwd.startsWith(home.endsWith('/') ? home : home + '/') ? JUDGE_HOME_MARKER + cwd.slice(home.length) : cwd;
+}
+/** The context a card judges with, from what arrived over the wire. A `~` home becomes a stand-in folder so zones still work. */
+export function judgeContextFromWire(cwd: string, home: string): JudgeContext {
+  if (home !== JUDGE_HOME_MARKER) return { cwd, home };
+  return { cwd: cwd === JUDGE_HOME_MARKER ? STAND_IN_HOME : cwd.startsWith('~/') ? STAND_IN_HOME + cwd.slice(1) : cwd, home: STAND_IN_HOME };
+}
+
 const RANK: Record<ApprovalLevel, number> = { safe: 0, caution: 1, serious: 2 };
 const j = (level: ApprovalLevel, ruleId: string, reason: string): Judgement => ({ level, ruleId, reason });
 const worst = (a: Judgement, b: Judgement): Judgement => (a.ruleId === 'bash.noop' || RANK[b.level] > RANK[a.level] ? b : a);
@@ -158,6 +172,25 @@ function positionals(words: string[], valueFlags: readonly string[]): string[] {
   return out;
 }
 
+const secretVar = new RegExp(APPROVALS.secretVar);
+/** A word that names a secret file by its name alone (`secrets.json`, `id_ed25519`, `.env`), wherever it sits. */
+const secretName = (w: string): boolean => { const base = w.replace(/\/+$/, '').split('/').pop() ?? ''; return credFile.test(base) && !credOk.test(base); };
+/**
+ * IDX-1212: a step that prints a secret into the chat (the transcript leaves this Mac with the agent's next message): a token printer
+ * (`gh auth token`), `printenv` with no name or a secret's name, or `echo`/`printf` of a variable named like a secret.
+ */
+function printsSecret(cmd: string, words: string[]): Judgement | null {
+  const line = [cmd, ...words.slice(1)].join(' ');
+  if (APPROVALS.secretPrinters.some((p) => line === p || line.startsWith(`${p} `))) return j('serious', 'secret.print', APPROVALS.copy.printsSecret);
+  if (cmd === 'printenv') {
+    const names = words.slice(1).filter((w) => !isFlag(w));
+    if (names.length === 0) return j('serious', 'secret.print', APPROVALS.copy.printsEnv);
+    if (names.some((n) => secretVar.test(`$${n}`))) return j('serious', 'secret.print', APPROVALS.copy.printsSecret);
+  }
+  if ((cmd === 'echo' || cmd === 'printf') && words.slice(1).some((w) => secretVar.test(w))) return j('serious', 'secret.print', APPROVALS.copy.printsSecret);
+  return null;
+}
+
 /** IDX-739: one simple command of a line, judged on its own (the Bypass held list reads each step, not only the worst). */
 export function judgeSegment(seg: Segment, ctx: JudgeContext): Judgement { return segment(seg, ctx); }
 
@@ -170,9 +203,12 @@ function segment(seg: Segment, ctx: JudgeContext): Judgement {
   }
   let out = j('safe', 'bash.noop', 'Nothing to run');
   for (const r of seg.redirects) if (r !== '/dev/null' && !r.startsWith('&')) out = worst(out, writePath(r, ctx));
-  if (words.length === 0) return out;
+  // IDX-1212: a bare `env` prints every variable, keys and tokens included, into the chat.
+  if (words.length === 0) return seg.words.some((w) => w === 'env') ? worst(out, j('serious', 'secret.print', APPROVALS.copy.printsEnv)) : out;
   const cmd = words[0]!.split('/').pop()!;
   const sub = words[1] ?? '';
+  const exposed = printsSecret(cmd, words);
+  if (exposed) return worst(out, exposed);
   // IDX-857: `<tool> --help` / `--version` only prints (any redirect above was already judged).
   if (isHelpOnly(words)) return worst(out, j('safe', 'help.flag', `${cmd}: only prints help or the version`));
   // IDX-863: setting a shell variable is not a path read (`export PATH="$HOME/bin:$PATH"`).
@@ -211,6 +247,7 @@ function segment(seg: Segment, ctx: JudgeContext): Judgement {
   }
   if (cmd === 'rm' || cmd === 'rmdir' || cmd === 'unlink' || cmd === 'trash') {
     const recursive = hasFlag(words, '-r', '-R', '--recursive');
+    const forced = hasFlag(words, '-f', '--force');
     let r = j('safe', 'delete.project', 'Deletes inside the project');
     const targets = pathArgs(words);
     if (targets.length === 0) return worst(out, j('caution', 'bash.unknown', 'rm without a target'));
@@ -227,6 +264,8 @@ function segment(seg: Segment, ctx: JudgeContext): Judgement {
       } else each = writePath(t, ctx, true);
       r = worst(r, each);
     }
+    // A recursive or forced delete is never Low, whatever folder it names (a build folder included): the card asks for a review.
+    if ((recursive || forced) && cmd !== 'unlink') r = worst(r, j('caution', 'delete.recursive-project', `${recursive ? 'Recursive' : 'Forced'} delete: ${targets.join(' ')}`));
     return worst(out, r);
   }
   if (['mkdir', 'touch', 'cp', 'mv', 'ln', 'tee', 'install', 'chmod', 'chown', 'truncate', 'rsync', 'ditto'].includes(cmd) || (cmd === 'sed' && hasFlag(words, '-i')) || (cmd === 'perl' && hasFlag(words, '-i'))) {
@@ -251,12 +290,12 @@ function segment(seg: Segment, ctx: JudgeContext): Judgement {
     let r = j('safe', 'read.safe', 'Only reads');
     // IDX-660: `test -s ~/.cache/huggingface/token` only asks whether the file is there; it never reads the secret.
     if ((APPROVALS.existenceOnlyCommands as readonly string[]).includes(cmd)) return worst(out, r);
-    for (const t of pathArgs(words)) if (t.includes('/') || t.startsWith('.') || t.startsWith('~')) r = worst(r, readPath(t, ctx));
+    for (const t of pathArgs(words)) if (t.includes('/') || t.startsWith('.') || t.startsWith('~') || secretName(t)) r = worst(r, readPath(t, ctx));
     return worst(out, r);
   }
   if (cmd === 'sed' || cmd === 'awk' || cmd === 'cut') {
     let r = j('safe', 'read.safe', 'Only reads');
-    for (const t of pathArgs(words)) if (t.includes('/')) r = worst(r, readPath(t, ctx));
+    for (const t of pathArgs(words)) if (t.includes('/') || secretName(t)) r = worst(r, readPath(t, ctx));
     return worst(out, r);
   }
   if (cmd === 'find') {
@@ -336,6 +375,45 @@ const DELETE_CMDS = ['rm', 'rmdir', 'unlink', 'trash'];
 const PACKAGERS = ['npm', 'pnpm', 'yarn', 'bun'];
 const PACKAGER_NOT_SCRIPT = ['install', 'i', 'add', 'ci', 'update', 'up', 'upgrade', 'remove', 'rm', 'uninstall', 'link', 'publish', 'dlx', 'x'];
 const DELETE_LIST_CAP = 3;
+/** A script whose name says it ships, publishes or touches production is serious, whichever packager runs it. */
+const SHIPPING_SCRIPT = /deploy|publish|release|ship|prod/i;
+/** Files a plain `>` or `truncate` must not empty without a look: manifests, locks, env files, databases, project notes. */
+const PROTECTED_FILE = /(^|\/)(package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|tsconfig[^/]*\.json|\.env[^/]*|\.gitignore|CLAUDE\.md|[^/]+\.(sqlite3?|db))$/i;
+
+/**
+ * Commands that throw work away or move it out of the project and that the shell judge calls safe: discarding changes with checkout or
+ * restore, dropping a stash, deleting a branch, a clean target, a recursive permission change, a move out of the project, emptying a
+ * file. A step returns the lowest level that is honest: at least caution, so the 5 second Allow never arms on it.
+ */
+function discardsWork(command: string, ctx: JudgeContext): { level: ApprovalLevel; reason: string } | null {
+  let out: { level: ApprovalLevel; reason: string } | null = null;
+  const raise = (level: ApprovalLevel, reason: string): void => { if (!out || RANK[level] > RANK[out.level]) out = { level, reason }; };
+  for (const s of splitCommand(command).segments) {
+    const words = s.words;
+    const cmd = (words[0] ?? '').split('/').pop() ?? '';
+    const args = words.slice(1);
+    const positional = args.filter((w) => !w.startsWith('-'));
+    for (const t of s.redirects) if (PROTECTED_FILE.test(t)) raise('caution', `Overwrites ${t.split('/').pop()}`);
+    if (cmd === 'git') {
+      const sub = positional[0] ?? '';
+      const after = positional.slice(1);
+      if (sub === 'checkout' && (args.includes('--') || after.includes('.') || args.includes('-f') || args.includes('--force'))) raise('caution', 'Throws away uncommitted changes');
+      if (sub === 'restore' && !(args.includes('--staged') && !args.includes('--worktree'))) raise('caution', 'Throws away uncommitted changes');
+      if (sub === 'switch' && (args.includes('--discard-changes') || args.includes('-f') || args.includes('--force'))) raise('caution', 'Throws away uncommitted changes');
+      if (sub === 'stash' && (after[0] === 'drop' || after[0] === 'clear')) raise('caution', 'Deletes saved work');
+      if (sub === 'branch' && args.some((w) => w === '-D' || w === '-fd' || w === '-df' || (w === '--delete' || w === '-d') && (args.includes('-f') || args.includes('--force')))) raise('caution', 'Deletes a branch');
+      if (sub === 'reflog' && (after[0] === 'expire' || after[0] === 'delete')) raise('caution', 'Deletes git history safety nets');
+    }
+    if (cmd === 'make' && positional.some((w) => /^(dist)?clean$|^clobber$|^distclean$|^nuke$/.test(w))) raise('caution', 'Runs a clean target that deletes files');
+    if ((cmd === 'chmod' || cmd === 'chown') && args.some((w) => w === '-R' || w === '--recursive')) raise('caution', 'Changes permissions on a whole folder');
+    if (cmd === 'truncate') raise('caution', 'Empties a file');
+    if (cmd === 'mv' && positional.length >= 2) {
+      const dest = positional[positional.length - 1]!;
+      if (zoneOf(dest, ctx) !== 'project' && positional.slice(0, -1).some((src) => zoneOf(src, ctx) === 'project')) raise('caution', 'Moves files out of this project');
+    }
+  }
+  return out;
+}
 
 function recursiveDelete(command: string): boolean {
   for (const s of splitCommand(command).segments) {
@@ -377,7 +455,7 @@ function capDelete(paths: string[]): string {
   return `Deletes ${paths.length} paths: ${paths.slice(0, DELETE_LIST_CAP).join(', ')} and ${paths.length - DELETE_LIST_CAP} more`;
 }
 
-const worseLevel = (a: ApprovalLevel, b: ApprovalLevel): ApprovalLevel => (RANK[b] > RANK[a] ? b : a);
+export const worseLevel = (a: ApprovalLevel, b: ApprovalLevel): ApprovalLevel => (RANK[b] > RANK[a] ? b : a);
 
 /** Paths a delete step names, in order, flags left out. Shared by the desktop card and the phone card. */
 export function deleteTargets(command: string): string[] {
@@ -420,7 +498,7 @@ export function approvalForCommand(command: string, ctx: JudgeContext): { level:
   }
   const script = scriptName(command);
   if (script && packagerScript(command) && paths.length === 0) {
-    if (/deploy|publish/i.test(script)) {
+    if (SHIPPING_SCRIPT.test(script)) {
       level = 'serious';
       reason = `Runs the ${script} script from package.json`;
     } else reason = 'Runs a script from package.json';
@@ -431,6 +509,8 @@ export function approvalForCommand(command: string, ctx: JudgeContext): { level:
     if (reason.startsWith('Unrecognised command:')) reason = 'Runs a command this app has not classified';
   }
   if (judged.ruleId === 'bash.script') reason = 'Runs a program in this project';
+  const discards = discardsWork(command, ctx);
+  if (discards && RANK[discards.level] > RANK[worseLevel(judged.level, level)]) { level = discards.level; reason = discards.reason; }
   return { level: worseLevel(judged.level, level), reason };
 }
 
@@ -467,7 +547,9 @@ export function combineApproval(
   let level: ApprovalLevel = held ? 'serious' : host?.level ?? 'caution';
   if (derived) level = worseLevel(level, derived.level);
   const raised = !!derived && !!host?.level && RANK[derived.level] > RANK[host.level];
-  const reason = (raised ? derived?.reason : host?.reason ?? derived?.reason) ?? null;
+  // A host sentence that only repeats the command ("Runs a program: node x.mjs") says nothing the code well does not; the derived one does.
+  const echoes = !!command && !!host?.reason && host.reason.includes(command.trim());
+  const reason = (raised || echoes ? derived?.reason ?? host?.reason : host?.reason ?? derived?.reason) ?? null;
   return { level, reason };
 }
 

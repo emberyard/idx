@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react';
+import { STATUS_RULE } from '@idx/tokens';
 import { cn } from '../lib/cn';
 import { StatusGlyph, Tooltip, type GlyphKind } from '../ui';
 import { formatAge } from '../lib/format';
 import { modeIcon } from '../composer/modeIcons';
-import { permissionModeInfo } from '#config';
+import { CHAT_PILL, permissionModeInfo } from '#config';
 import type { ModeBadgeInfo } from './rowDetail';
 
 /**
@@ -29,14 +30,14 @@ export function Age({ at, now, what = 'Last activity' }: { at: number; now: numb
 
 /**
  * Mode: one small badge on a chat row and a project row (rowDetail.modeBadge). ticket 1171: the same icon, word and bars as the composer
- * chip, and red (`danger`) for Bypass on BOTH the chat row and the project row: a chat in the mode that never asks must never look like
- * any other chat. The older "never red on a chat row" rule (ticket 617 / 630) is retired. Other modes are ink; amber is never a mode.
+ * chip. The glyph is sidebar ink for every mode, including Bypass. A chat row mounts it only when Settings shows the mode badge and the chat is not in the project's mode.
+ * Amber is never a mode.
  */
 export function ModeBadge({ info }: { info: ModeBadgeInfo; /** Kept so older call sites compile; the word is the hover text, never a pill. */ compact?: boolean }) {
   const Icon = modeIcon(permissionModeInfo(info.mode).icon);
-  // Ticket 1183 (R3-24): one status-size glyph. Bypass is a red shield; the word is the tooltip. No tinted pill, no signal bars.
+  // One status-size glyph. The word is the tooltip. No tinted pill, no signal bars, no red shield.
   return (
-    <span data-mode-badge={info.danger ? 'danger' : 'mode'} data-mode={info.mode} role="img" aria-label={info.hint} title={info.label} className={cn('inline-flex shrink-0', info.danger ? 'text-danger-text' : 'text-sidebar-muted-foreground')}>
+    <span data-mode-badge="mode" data-mode={info.mode} role="img" aria-label={info.hint} title={info.label} className="inline-flex shrink-0 text-sidebar-muted-foreground">
       <Icon aria-hidden className="size-icon-status" />
     </span>
   );
@@ -64,7 +65,8 @@ export const listGlyph = (kind: GlyphKind): GlyphKind => (kind === 'unread' ? 'd
 /** ticket 1183 (R2A2): every kind of "this waits on you" (a request of any risk, a question, a plan, a stuck or failing check) is ONE sign, the filled amber triangle; the reason is the word and the card. */
 const NEEDS_YOU_KINDS: ReadonlySet<GlyphKind> = new Set<GlyphKind>(['approval', 'approval-safe', 'approval-serious', 'input', 'plan', 'answer']);
 
-export function ChatMark({ kind, label, title, quiet, className }: { kind: GlyphKind; label: string; title?: string | undefined; quiet?: boolean | undefined; className?: string | undefined }) {
+export function ChatMark({ kind, label, title, quiet, hollow = false, className }: { kind: GlyphKind; label: string; title?: string | undefined; quiet?: boolean | undefined; hollow?: boolean | undefined; className?: string | undefined }) {
+  if (hollow) return <StatusGlyph kind="idle" hollow label={label} {...(title ? { title } : {})} />;
   if (kind === 'idle') return <span aria-hidden data-mark-slot className={cn('inline-block size-icon shrink-0', className)} />;
   // Idle and working rows wear one 16 px stroke in the sidebar ink. Amber and red stay on Needs-you and failed.
   if (kind === 'working' || kind === 'running') {
@@ -78,21 +80,21 @@ export function ChatMark({ kind, label, title, quiet, className }: { kind: Glyph
 
 /** The short state word beside a chat row's time (where the row has room): Needs you, Working, Failed, Done. Idle has none. */
 export const STATE_WORD: Readonly<Partial<Record<GlyphKind, { word: string; tone: string }>>> = {
-  approval: { word: 'Needs you', tone: 'text-attn-text' },
-  'approval-safe': { word: 'Needs you', tone: 'text-attn-text' },
-  'approval-serious': { word: 'Needs you', tone: 'text-attn-text' },
-  answer: { word: 'Question', tone: 'text-attn-text' },
-  input: { word: 'Question', tone: 'text-attn-text' },
-  plan: { word: 'Plan', tone: 'text-attn-text' },
-  limit: { word: 'Limit', tone: 'text-attn-text' },
-  error: { word: 'Failed', tone: 'text-danger-text' },
-  working: { word: 'Working', tone: 'text-sidebar-muted-foreground' },
-  running: { word: 'Working', tone: 'text-sidebar-muted-foreground' },
-  done: { word: 'Done', tone: 'text-sidebar-muted-foreground' },
-  unread: { word: 'Done', tone: 'text-sidebar-muted-foreground' },
+  approval: { word: STATUS_RULE.waiting.label, tone: STATUS_RULE.waiting.inkClass },
+  'approval-safe': { word: STATUS_RULE.waiting.label, tone: STATUS_RULE.waiting.inkClass },
+  'approval-serious': { word: STATUS_RULE.waiting.label, tone: STATUS_RULE.waiting.inkClass },
+  answer: { word: 'Question', tone: STATUS_RULE.waiting.inkClass },
+  input: { word: 'Question', tone: STATUS_RULE.waiting.inkClass },
+  plan: { word: 'Plan', tone: STATUS_RULE.waiting.inkClass },
+  limit: { word: 'Limit', tone: STATUS_RULE.waiting.inkClass },
+  error: { word: STATUS_RULE.failed.label, tone: STATUS_RULE.failed.inkClass },
+  working: { word: STATUS_RULE.running.label, tone: 'text-sidebar-muted-foreground' },
+  running: { word: STATUS_RULE.running.label, tone: 'text-sidebar-muted-foreground' },
+  done: { word: STATUS_RULE.done.label, tone: 'text-sidebar-muted-foreground' },
+  unread: { word: STATUS_RULE.done.label, tone: 'text-sidebar-muted-foreground' },
 };
-export function StateWord({ kind }: { kind: GlyphKind }) {
-  const w = STATE_WORD[kind];
+export function StateWord({ kind, stopped = false }: { kind: GlyphKind; stopped?: boolean }) {
+  const w = stopped ? { word: STATUS_RULE.stopped.label, tone: STATUS_RULE.stopped.inkClass } : STATE_WORD[kind];
   if (!w) return null;
   // ticket 1159: Needs you (and Limit) show at every sidebar width; the other words only where there is room.
   const always = w.tone === 'text-attn-text';

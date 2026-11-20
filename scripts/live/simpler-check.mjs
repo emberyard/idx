@@ -76,15 +76,15 @@ try {
   await rowMenu(chats.b.id);
   facts.menuTop = await menuItems();
   check(`2 at most ${SIMPLER.maxMenuRows} rows at the top of the chat menu`, facts.menuTop.length > 0 && facts.menuTop.length <= SIMPLER.maxMenuRows, facts.menuTop);
-  if (!facts.menuTop.some((t) => t.startsWith(PUT_AWAY.copy.menu))) {
-    await clickItem('^More$');
-    await until('Put away under More', async () => (await menuItems()).some((t) => t.startsWith(PUT_AWAY.copy.menu)), 5000);
-  }
+  // The plain Archive action is a top row; the put-away entry (same word) sits under More and opens choices (a chevron).
+  const putAwayItem = `[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => !!x.querySelector('.lucide-chevron-right') && x.innerText.trim().startsWith(${JSON.stringify(PUT_AWAY.copy.menu)}))`;
+  await clickItem('^More$');
+  await until('Put away under More', () => M.eval(`!!(${putAwayItem})`), 5000);
   facts.menu = await menuItems();
   check('2 the row menu has Put away and none of Snooze, Done with this, Come back to this, Mark as handled, Snooze Watch alerts, Expect',
     facts.menu.some((t) => t.startsWith(PUT_AWAY.copy.menu)) && !facts.menu.some((t) => /^(Snooze|Done with this|Come back to this|Mark as handled|Expect this)/.test(t)), facts.menu);
   await shot('2-menu');
-  await clickItem(`^${PUT_AWAY.copy.menu}`);
+  await M.eval(`(${putAwayItem}).click()`);
   await until('put away choices', async () => (await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].map((e) => e.innerText.trim())`)).includes(PUT_AWAY.copy.untilReply), 5000);
   await clickItem(`^${PUT_AWAY.copy.untilReply}`);
   await until('snoozed on host', async () => (await host.call('snooze.list', {})).some((z) => z.sessionId === chats.b.id && z.wakeAt === null), 10000);

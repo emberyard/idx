@@ -16,7 +16,7 @@ import { useStoppedChat } from './stoppedAsk';
 import { riskStyle, type RiskLevel } from './risk';
 import { focusCardIfIdle, guardKeyboard, refocusCard, useArmed } from './cardFocus';
 import { ApprovalCard } from '../approval/ApprovalCard';
-import { agentName, AutoAllowNote, denyMessage, HeldLine, ReasonBox, RiskLine, StoppedNote, useCardKeys } from '../approval/parts';
+import { useAgentName, AutoAllowNote, denyMessage, HeldLine, ReasonBox, RiskLine, StoppedNote, useCardKeys } from '../approval/parts';
 
 // ticket 1163: the small parts moved to approval/parts.tsx and the danger rules to chat/risk.ts; they stay importable from here.
 export { AutoAllowNote, HeldLine, ReasonBox, RiskLine, StoppedNote };
@@ -69,7 +69,7 @@ export function PermissionCard({ permission, active, enter: enterProp = false }:
 
 /** The name of the CLI behind a chat, for plan, question and "tell it why" copy (a Gemini chat never says Claude). */
 function useAgent(sessionId: string): string {
-  return useIdx((s) => agentName(s.sessions[sessionId]?.kind ?? 'claude'));
+  return useAgentName(sessionId);
 }
 
 type PlanChoice = (typeof PERMISSION_ANSWER.planChoices)[number];
@@ -230,36 +230,34 @@ function QuestionCard({ permission, active, enter }: { permission: Permission; a
               </legend>
               <div className="flex flex-col gap-1" role={q.multiSelect ? 'group' : 'radiogroup'} aria-label={q.question}>
                 {q.options.map((o, oi) => {
-                  const on = p.labels.includes(o.label);
-                  const row = cn('rounded-md border py-1.5 text-sm', on ? 'border-input' : 'border-transparent');
-                  const words = (
-                    <span className="flex min-w-0 flex-1 items-start gap-2">
-                      {qi === current ? <Kbd keys={String(oi + 1)} /> : null}
-                      <span className="min-w-0 flex-1">
+                  const chosen = p.labels.includes(o.label);
+                  const cid = `${groupId}-${qi}-${oi}`;
+                  return (
+                    <div key={o.label} data-option={o.label} className={cn('flex cursor-pointer items-start gap-2 rounded-md border px-3 py-1.5 text-sm transition-quick hover:bg-hover', chosen ? 'border-input bg-hover' : 'border-transparent')}>
+                      {q.multiSelect
+                        ? <Check className="mt-0.5" id={cid} checked={chosen} onChange={() => pick(qi, o.label)} />
+                        : <Radio className="mt-0.5" id={cid} name={`${groupId}-${qi}`} checked={chosen} onChange={() => pick(qi, o.label)} />}
+                      <label htmlFor={cid} className="min-w-0 flex-1">
                         <span className="text-foreground">{o.label}</span>
                         {o.description ? <span className="block text-xs text-muted-foreground">{o.description}</span> : null}
-                      </span>
-                    </span>
-                  );
-                  return q.multiSelect ? (
-                    <div key={o.label} data-option={o.label} className={cn('flex items-start gap-1', row)}>
-                      <Check id={`${groupId}-${qi}-${oi}`} checked={on} onChange={() => pick(qi, o.label)} />
-                      <label htmlFor={`${groupId}-${qi}-${oi}`} className="min-w-0 flex-1">{words}</label>
+                      </label>
+                      {qi === current ? <Kbd keys={String(oi + 1)} /> : null}
                     </div>
-                  ) : (
-                    <Radio key={o.label} data-option={o.label} name={`${groupId}-${qi}`} checked={on} onChange={() => pick(qi, o.label)} className={row}>{words}</Radio>
                   );
                 })}
-                <div data-option="other" className={cn('flex items-center gap-1 rounded-md border py-1.5 pr-2 text-sm', p.other ? 'border-input' : 'border-transparent')}>
+                <div data-option="other" className={cn('flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-sm transition-quick hover:bg-hover',
+                  p.other ? 'border-input bg-hover' : 'border-transparent')}>
                   {q.multiSelect
-                    ? <><Check id={`${groupId}-${qi}-other`} checked={p.other} onChange={() => pickOther(qi)} />{qi === current ? <Kbd keys={String(q.options.length + 1)} /> : null}<label htmlFor={`${groupId}-${qi}-other`} className="shrink-0 text-foreground">{PERMISSION_ANSWER.otherLabel}</label></>
-                    : <Radio name={`${groupId}-${qi}`} checked={p.other} onChange={() => pickOther(qi)} className="w-auto shrink-0 px-2"><span className="flex items-center gap-2">{qi === current ? <Kbd keys={String(q.options.length + 1)} /> : null}<span className="text-foreground">{PERMISSION_ANSWER.otherLabel}</span></span></Radio>}
+                    ? <Check checked={p.other} onChange={() => pickOther(qi)} aria-label={PERMISSION_ANSWER.otherLabel} />
+                    : <Radio name={`${groupId}-${qi}`} checked={p.other} onChange={() => pickOther(qi)} aria-label={PERMISSION_ANSWER.otherLabel} />}
+                  <span className="shrink-0 text-foreground">{PERMISSION_ANSWER.otherLabel}</span>
                   <Input size="sm" ref={(el) => { otherRefs.current[qi] = el; }} type="text" aria-label={`${PERMISSION_ANSWER.otherLabel} answer for: ${q.question}`}
                     value={p.otherText} placeholder="Type your own answer" maxLength={PERMISSION_ANSWER.messageMaxChars}
                     onFocus={() => { if (!p.other) pickOther(qi, false); }}
                     onChange={(e) => { const v = e.target.value; update(qi, (x) => ({ ...x, otherText: v, other: true, labels: q.multiSelect ? x.labels : [] })); }}
                     onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } }}
                     className="min-w-0 flex-1" />
+                  {qi === current ? <Kbd keys={String(q.options.length + 1)} /> : null}
                 </div>
               </div>
             </fieldset>

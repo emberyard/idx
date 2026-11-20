@@ -60,7 +60,7 @@ for (const story of stories) {
     if (mode === 'hover' || mode === 'focus-visible') {
       // A portaled dialog marks the page, and the lab iframe also has zero-size buttons. Use the first control that is actually on screen.
       const target = await page.evaluateHandle(() => {
-        const list = document.querySelectorAll('[data-force] button, [data-force] input, [data-force] textarea, [data-force] label');
+        const list = document.querySelectorAll('[data-force] button, [data-force] input, [data-force] textarea, [data-force] label, [data-force] [data-kit="search-field"]');
         for (const el of list) {
           const box = el.getBoundingClientRect();
           const style = getComputedStyle(el);
@@ -79,11 +79,21 @@ for (const story of stories) {
       }
       await target.dispose();
     }
+    await page.evaluate(() => new Promise((resolve) => {
+      const dialog = document.querySelector('[role="dialog"]');
+      if (!dialog) { resolve(null); return; }
+      let done = false;
+      const finish = () => { if (done) return; done = true; resolve(null); };
+      dialog.addEventListener('animationend', finish, { once: true });
+      setTimeout(finish, 400);
+    }));
     if (id.startsWith('screens')) {
       await page.waitForFunction(() => {
         const scene = document.querySelector('[data-lab-scene]');
         return scene !== null && !document.body.innerText.includes('Starting');
       }, null, { timeout: 20_000 });
+      // the bypass colour rule: the notice is the subject. Wait until it is in the document so a late boot cannot drop it in one theme.
+      if (id.includes('bypass-notice')) await page.waitForSelector('[data-bypass-notice]', { timeout: 15_000 });
       await page.waitForTimeout(500);
     }
     if (id.includes('model-menu') || id.includes('usage-popover') || id.includes('datetime')) await page.waitForTimeout(800);

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { PERMISSION_ANSWER, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
+import { judgeContextFromWire } from '@idx/protocol/approvals';
 import type { Permission, PermissionDecision } from '@idx/protocol/schemas';
 import { useConn } from '../app';
 import { usePhone } from '../store';
@@ -127,7 +128,7 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
     return s.projects.find((project) => project.id === projectId)?.path ?? null;
   });
   const macName = usePhone((s) => s.macName) ?? PHONE_NATIVE.mac.fallbackName;
-  const overlay = p.judgeCwd && p.judgeHome ? { cwd: p.judgeCwd, home: p.judgeHome } : projectPath && p.judgeHome ? { cwd: projectPath, home: p.judgeHome } : null;
+  const overlay = p.judgeCwd && p.judgeHome ? judgeContextFromWire(p.judgeCwd, p.judgeHome) : projectPath && p.judgeHome ? judgeContextFromWire(projectPath, p.judgeHome) : null;
   const risk = riskFor(p, overlay);
   const askedAt = p.ts;
   const [now, setNow] = useState(() => Date.now());

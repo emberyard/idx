@@ -424,7 +424,7 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
       {status === 'running' ? (
         <span data-running className="flex shrink-0 items-center"><StatusGlyph kind="working" label="Running" /></span>
       ) : null}
-      {/* ticket 1161: a step's own duration is not part of the line; it shows on hover or focus (the turn's total stays on the Worked line). */}
+      {/* ticket 1161: a step's own duration is not part of the line; it shows on hover or focus (the reply's total stays on the Worked line). */}
       {elapsed !== null && elapsed >= RENDERER.toolElapsedHideBelowMs ? <span data-elapsed className="shrink-0 text-xs text-subtle-foreground tabular-nums invisible group-hover/step:visible group-focus-within/step:visible">{formatElapsed(elapsed)}</span> : null}
     </>
   );

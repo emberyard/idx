@@ -1,7 +1,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { APPROVALS, DATA_PERMISSIONS, type ApprovalLevel } from '@idx/protocol/config';
-import { type Judgement, approvalForCommand, judgeTool, summarizeTool } from '@idx/protocol/approvals';
+import { type Judgement, approvalForCommand, judgeTool, summarizeTool, worseLevel } from '@idx/protocol/approvals';
 import { bypassVerdict, type BypassNotice, type BypassVerdict } from '@idx/protocol/bypass-policy';
 import { BYPASS_HELD, heldKeyLabel } from '@idx/protocol/config-bypass';
 import { REVIEW } from '@idx/protocol/config-review';
@@ -140,7 +140,7 @@ export class ApprovalService {
     const j = this.judge(permission.tool, permission.input, info.cwd);
     const command = typeof (permission.input as { command?: unknown } | null)?.command === 'string' ? (permission.input as { command: string }).command : null;
     const raised = permission.tool === 'Bash' && command ? approvalForCommand(command, { cwd: info.cwd, home: this.d.home }) : null;
-    if (raised && raised.level === 'serious' && j.level !== 'serious') return { level: 'serious', reason: raised.reason, ruleId: j.ruleId };
+    if (raised && worseLevel(j.level, raised.level) !== j.level) return { level: raised.level, reason: raised.reason, ruleId: j.ruleId };
     return { level: j.level, reason: j.reason, ruleId: j.ruleId };
   }
 
@@ -298,7 +298,7 @@ export class ApprovalService {
     const judged = shipHeld !== null ? { level: 'serious' as const, ruleId: SHIP_HOLD_RULE, reason: shipHeld } : this.judge(permission.tool, permission.input, info.cwd);
     const command = permission.tool === 'Bash' && typeof (permission.input as { command?: unknown } | null)?.command === 'string' ? (permission.input as { command: string }).command : null;
     const raised = command ? approvalForCommand(command, { cwd: info.cwd, home: this.d.home }) : null;
-    const j = raised && (raised.level === 'serious' && judged.level !== 'serious') ? { ...judged, level: 'serious' as const, reason: raised.reason } : judged;
+    const j = raised && worseLevel(judged.level, raised.level) !== judged.level ? { ...judged, level: raised.level, reason: raised.reason } : judged;
     const entry: ApprovalEntry = {
       id: permission.id, ts: this.d.now(), sessionId, tool: permission.tool, summary: summarizeTool(permission.tool, permission.input),
       level: j.level, ruleId: j.ruleId, reason: j.reason, outcome: j.level === 'serious' ? 'held' : 'asked', ...(shipHeld !== null ? { shipHold: true } : {}),

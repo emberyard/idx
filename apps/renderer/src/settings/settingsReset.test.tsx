@@ -110,7 +110,7 @@ describe('IDX-589: Reset in Settings', () => {
   it('Accounts, Data, Diagnostics and About have no Reset even when other sections differ', async () => {
     const { user } = renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'appearance' } });
     act(() => usePrefs.getState().update({ chatWidth: 'wide' }));
-    await user.click(screen.getByRole('button', { name: 'Accounts & CLIs' }));
+    await user.click(screen.getByRole('button', { name: 'Accounts & agents' }));
     expect(screen.queryByTestId('settings-reset')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Data' }));
     expect(screen.queryByTestId('settings-reset')).toBeNull();

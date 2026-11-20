@@ -14,6 +14,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { BYPASS_HELD } from '../../packages/protocol/src/config.ts';
 import { ROOT, hold, hostRpc, killLeftovers, launch, log, results, settled, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-approvals-'));
@@ -77,7 +78,7 @@ try {
   await until('npm publish held as a card', async () => (await pending(pub)) === 1, 15000);
   const card = (await pendingList(pub))[0];
   const hookEv = events().find((e) => e.event === 'hook' && e.command === 'npm publish');
-  check('IDX-739 Claude Bypass: npm publish is held: the callback said ask (mode bypassPermissions) and the card carries "held"', hookEv?.decision === 'ask' && hookEv?.mode === 'bypassPermissions' && /^Held in Bypass/.test(hookEv?.reason ?? '') && card?.held?.key === 'publish:npm publish', { hookEv, held: card?.held });
+  check('IDX-739 Claude Bypass: npm publish is held: the callback said ask (mode bypassPermissions) and the card carries "held"', hookEv?.decision === 'ask' && hookEv?.mode === 'bypassPermissions' && (hookEv?.reason ?? '').startsWith(BYPASS_HELD.copy.heldLine('').trimEnd()) && card?.held?.key === 'publish:npm publish', { hookEv, held: card?.held });
   check('IDX-739 Claude Bypass: the held card is still waiting after the timeout', await hold('held card stays', async () => (await pending(pub)) === 1, 6000));
   await host.call('session.answerPermission', { id: pub.id, permissionId: card.id, decision: 'deny' });
   for (const [cmd, label] of [['git push --force-with-lease origin main', 'force-push to main'], ['rm -rf /usr/local/idx-live-never-there', 'delete outside the project (the scratch project and HOME live in a temp folder, so the target is outside both)'], ['gh release create v9', 'gh release create']]) {

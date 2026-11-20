@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 import { ALT_SCREEN, EXPECTED } from './fake-copy-output.mjs';
+import { SESSION_COPY } from '../../packages/protocol/src/config.ts';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-termcopy-'));
 mkdirSync(OUT, { recursive: true });
@@ -190,14 +191,14 @@ try {
     return ok ? await lastClip() : null;
   };
   // ticket 632: Copy session as Markdown sits under the chat menu's Copy ▸ group.
-  let md = await sessionMd('More', 'Copy', 'Copy session as Markdown', 'Whole session');
+  let md = await sessionMd('More', 'Copy', SESSION_COPY.copy.menuLabel, SESSION_COPY.copy.whole);
   check('Terminal view: Copy session as Markdown ▸ Whole session = the conversation from the CLI transcript', /^# .+\n\n## You\n\nfirst question\n\n## Claude\n\nreply to: first question\n$/.test(md ?? ''), md);
   await say('second question', 'reply to: second question');
-  md = await sessionMd('More', 'Copy', 'Copy session as Markdown', 'Last answer');
+  md = await sessionMd('More', 'Copy', SESSION_COPY.copy.menuLabel, SESSION_COPY.copy.lastAnswer);
   check('Last answer == the answer that has just landed (the CLI transcript is read at that moment)', md === 'reply to: second question', md);
-  md = await sessionMd('More', 'Copy', 'Copy session as Markdown', 'Last turn');
+  md = await sessionMd('More', 'Copy', SESSION_COPY.copy.menuLabel, SESSION_COPY.copy.lastTurns(1));
   check('Last turn = the second prompt and its answer only', /## You\n\nsecond question\n\n## Claude\n\nreply to: second question\n$/.test(md ?? '') && !md.includes('first question'), md);
-  md = await sessionMd('More', 'Copy', 'Copy session as Markdown', 'Last 3 turns');
+  md = await sessionMd('More', 'Copy', SESSION_COPY.copy.menuLabel, SESSION_COPY.copy.lastTurns(3));
   check('Last 3 turns holds both turns', (md ?? '').includes('first question') && (md ?? '').includes('second question'), md);
   await W.eval(`window.__clip.length = 0`);
   await key(W, 'o', 'KeyO', 79, META | ALT);

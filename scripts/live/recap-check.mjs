@@ -16,6 +16,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { PUT_AWAY } from '../../packages/protocol/src/config.ts';
 import { hold, hostRpc, launch, livePorts, log, openAllProjects, rendererFor, results, skipIntro, sleep, until } from './lib.mjs';
 
 const args = process.argv.slice(2);
@@ -154,7 +155,7 @@ try {
   await T(C, `return s.actions.openChat(${JSON.stringify(pid)}, ${JSON.stringify(CHAT.socket)})`);
   await sleep(600);
   const fold = await C.eval(`document.querySelector('[data-this-project] [data-put-away-chats]')?.innerText ?? ''`);
-  check('4 the sidebar folds them into the put-away row', /3 put away/.test(fold), fold);
+  check('4 the sidebar folds them into the put-away row', (fold ?? '').includes(PUT_AWAY.copy.row(3)), fold);
   // Put away is until a reply. A later activity stamp does not list the chat again (that path only cleared the old parked prefs).
   await T(C, `const st = s.getState(); s.setState({ sessions: { ...st.sessions, ${JSON.stringify(CHAT.old1)}: { ...st.sessions[${JSON.stringify(CHAT.old1)}], lastActivityAt: Date.now() + 1000 } } }); return 1`);
   check('4 a later activity stamp leaves a put-away chat folded (it comes back when it replies)', await hold('put-away stays folded', async () => (await parked(C)).includes(CHAT.old1), 800), await parked(C));

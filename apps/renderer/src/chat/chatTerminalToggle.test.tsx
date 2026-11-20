@@ -20,14 +20,14 @@ const none = { inViewWindow: false };
 const subject = (kind: string, o: Record<string, unknown> = {}) => ({ kind: kind as 'claude', providerSessionId: ID, status: 'idle' as const, handedOff: false, ...o });
 afterEach(() => { usePrefs.getState().update({ ...DEFAULT_PREFS }); });
 
-describe('ticket 468: the Chat | Terminal switch per CLI (state)', () => {
-  it.each([['claude'], ['gemini'], ['grok'], ['cursor'], ['kimi'], ['opencode']])('%s with a first reply and a quiet chat: offered, naming its CLI', (kind) => {
+describe('ticket 468: the Chat | Terminal switch per agent (state)', () => {
+  it.each([['claude'], ['gemini'], ['grok'], ['cursor'], ['kimi'], ['opencode']])('%s with a first reply and a quiet chat: offered, naming its agent', (kind) => {
     expect(chatTerminalToggle(subject(kind), none)).toEqual({ state: 'offered', hint: CHAT_TERMINAL.copy.hint(CHAT_TERMINAL.name[kind]!) });
   });
-  it('ticket 925: the hint says the same conversation continues in that CLI\'s own terminal', () => {
-    expect(chatTerminalToggle(subject('grok'), none)).toMatchObject({ hint: "Continue this same conversation in the Grok CLI's own terminal" });
-    expect(chatTerminalToggle(subject('cursor'), none)).toMatchObject({ hint: "Continue this same conversation in the Cursor CLI's own terminal" });
-    expect(CHAT_TERMINAL.copy.cliLabel(CHAT_TERMINAL.name.gemini!)).toBe('Gemini CLI');
+  it('ticket 925: the hint says the same conversation continues in that agent\'s own terminal', () => {
+    expect(chatTerminalToggle(subject('grok'), none)).toMatchObject({ hint: "Continue this same conversation in the Grok agent's own terminal" });
+    expect(chatTerminalToggle(subject('cursor'), none)).toMatchObject({ hint: "Continue this same conversation in the Cursor agent's own terminal" });
+    expect(CHAT_TERMINAL.copy.cliLabel(CHAT_TERMINAL.name.gemini!)).toBe('Gemini agent');
   });
   it.each([['gemini'], ['grok'], ['cursor'], ['kimi'], ['opencode']])('%s before its first reply: shown, disabled, with the reason', (kind) => {
     expect(chatTerminalToggle(subject(kind, { providerSessionId: undefined }), none)).toMatchObject({ state: 'disabled', reason: 'After the first reply' });
@@ -35,7 +35,7 @@ describe('ticket 468: the Chat | Terminal switch per CLI (state)', () => {
   it('Claude before its first reply: still offered (it starts in the terminal under an id IDX picks)', () => {
     expect(chatTerminalToggle(subject('claude', { providerSessionId: undefined }), none).state).toBe('offered');
   });
-  it.each([['gemini'], ['grok'], ['cursor'], ['kimi'], ['opencode']])('%s mid-reply or waiting on an approval: disabled (stopping it would cut the turn)', (kind) => {
+  it.each([['gemini'], ['grok'], ['cursor'], ['kimi'], ['opencode']])('%s mid-reply or waiting on an approval: disabled (stopping it would cut the reply)', (kind) => {
     expect(chatTerminalToggle(subject(kind, { status: 'working' }), none)).toMatchObject({ state: 'disabled', reason: 'Wait for the reply to finish' });
     expect(chatTerminalToggle(subject(kind, { status: 'needs_you' }), none)).toMatchObject({ state: 'disabled', reason: 'Answer the approval first' });
   });
@@ -47,7 +47,7 @@ describe('ticket 468: the Chat | Terminal switch per CLI (state)', () => {
     expect(chatTerminalToggle(subject('shell'), none).state).toBe('hidden');
     expect(chatTerminalToggle(subject('grok'), { inViewWindow: true }).state).toBe('hidden');
   });
-  it('the resume command and the hand-off menu cover the same CLIs', () => {
+  it('the resume command and the hand-off menu cover the same agents', () => {
     expect(resumeCommand({ kind: 'grok', providerSessionId: ID })).toBe(`grok --resume ${ID}`);
     expect(resumeCommand({ kind: 'cursor', providerSessionId: ID })).toBe(`cursor-agent --resume ${ID}`);
     expect(resumeCommand({ kind: 'opencode', providerSessionId: ID })).toBe(`opencode --session ${ID}`);
@@ -61,7 +61,7 @@ describe.each([['grok'], ['cursor'], ['gemini'], ['opencode'], ['kimi']] as cons
   const base = { profiles: [profile], draft: { model: null, mode: 'ask' as const, profileId: 'pr' }, activeProjectId: 'p1', windowProjectIds: ['p1'], projects: { p1: makeProject({ id: 'p1', kind: 'repo' }) } };
   const state = (s: ReturnType<typeof makeSession>) => ({ ...base, sessions: { s1: s }, activeSessionByProject: { p1: 's1' }, messages: { s1: [makeMessage({ id: 'm1', sessionId: 's1', role: 'user', parts: [textPart('hi')] })] }, messagesLoad: { s1: { status: 'ready' as const, error: null } } });
 
-  it('Terminal asks first (the chat waits while the terminal has it), then opens the CLI\'s terminal in the chat column; Chat comes back', async () => {
+  it('Terminal asks first (the chat waits while the terminal has it), then opens the agent\'s terminal in the chat column; Chat comes back', async () => {
     const s = makeSession({ id: 's1', projectId: 'p1', profileId: 'pr', kind, providerSessionId: kind === 'gemini' ? `gemini:${ID}` : ID });
     const client = createFakeHost({ 'session.returnToChat': () => ({ ...s, handoff: undefined }) });
     const { user, store } = renderWithIdx(<ChatView />, { client, state: state(s) });
@@ -93,7 +93,7 @@ describe.each([['grok'], ['cursor'], ['gemini'], ['opencode'], ['kimi']] as cons
     expect(chatTerminalTab(store.getState(), 'p1', 's1')).toBeUndefined();
   });
 
-  it('after a reply the switch stays (your turn to type is not Needs you)', async () => {
+  it('after a reply the switch stays (your reply to type is not Needs you)', async () => {
     const s = makeSession({ id: 's1', projectId: 'p1', profileId: 'pr', kind, status: 'done', providerSessionId: kind === 'gemini' ? `gemini:${ID}` : ID, lastEventAt: 5 });
     renderWithIdx(<ChatView />, { state: state(s) });
     expect(await screen.findByRole('radio', { name: 'Chat' })).toBeInTheDocument();
