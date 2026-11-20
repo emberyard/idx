@@ -18,7 +18,7 @@ export const USER_NOTES: Readonly<Record<string, UserNote>> = {
     lines: ['The message box is taller and rounder, with the model and permission under it.', 'Appearance shows a small preview of each theme.'],
   },
   '0.1.84': {
-    summary: 'Bypass is a quiet chip, CLI marks are in colour, and shortcut hints take one line.',
+    summary: 'Run without asking is a quiet chip, agent marks are in colour, and shortcut hints take one line.',
     lines: ['Activity has one calendar for picking a range.', 'The usage popover shows one line per account.'],
   },
 };
