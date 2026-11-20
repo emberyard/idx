@@ -24,6 +24,7 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DANGER_DIALOGS, GLOSSARY, PHONE_REMOTE } from '../../packages/protocol/src/config.ts';
 import { Cdp, hold, hostRpc, killLeftovers, launch, livePorts, log, rendererFor, results, sleep, until } from './lib.mjs';
 import { makeReceiver, startFakePush } from './fake-push.mjs';
 
@@ -170,11 +171,11 @@ try {
   await tap('[data-testid=new-chat]');
   await until('new chat', () => has('[data-testid=first-message]'), 10000);
   await P.eval(`document.querySelector('details.fold')?.setAttribute('open', '')`);
-  check('New chat offers the agent and the phone modes (Bypass included, Auto and Don\'t ask stay on the Mac)', await P.eval(`(() => { const t = document.body.innerText; return /Claude/.test(t) && /Ask first/.test(t) && /Accept edits/.test(t) && /Plan only/.test(t) && /Bypass/.test(t) && !document.querySelector('[data-testid=mode-auto], [data-testid=mode-dont-ask]'); })()`));
+  check('New chat offers the agent and the phone modes (Bypass included, Auto and Don\'t ask stay on the Mac)', await P.eval(`(() => { const t = document.body.innerText; return /Claude/.test(t) && /Ask first/.test(t) && /Accept edits/.test(t) && /Plan only/.test(t) && t.includes(${JSON.stringify(GLOSSARY.bypass)}) && !document.querySelector('[data-testid=mode-auto], [data-testid=mode-dont-ask]'); })()`));
   // IDX-679: Bypass asks first (the desktop's wording); Cancel keeps the mode.
   await tap('[data-testid=mode-bypass]');
   await until('bypass confirmation', () => has('[data-testid=bypass-confirm]'), 5000);
-  check('choosing Bypass shows the confirmation in the desktop wording', /Turn on Bypass in this project\?/.test(await text()) && /nothing can be stopped before it happens/.test(await text()));
+  check('choosing Bypass shows the confirmation in the desktop wording', (await text()).includes(DANGER_DIALOGS.bypass.title(DANGER_DIALOGS.bypass.scope.thisProject)) && (await text()).includes('nothing can be stopped before it happens'));
   await shot('2a-bypass-confirm');
   await tap('[data-testid=bypass-cancel]');
   check('Cancel leaves the mode on Ask first', await P.eval(`document.querySelector('[data-testid=mode-ask]').getAttribute('aria-pressed') === 'true'`));
@@ -228,7 +229,7 @@ try {
   await until('bypass confirmation (chat)', () => has('[data-testid=bypass-confirm]'), 5000);
   await tap('[data-testid=bypass-ok]');
   // IDX-1185: Bypass from a phone is refused until Face ID. The confirm still asks; nothing is recorded and the chat stays put.
-  const refused = await until('Bypass refused', () => P.eval(`document.body.innerText.includes('Change to Bypass on the Mac') ? true : null`), 8000).catch(() => false);
+  const refused = await until('Bypass refused', () => P.eval(`document.body.innerText.includes(${JSON.stringify(PHONE_REMOTE.copy.bypassOnMac)}) ? true : null`), 8000).catch(() => false);
   const modeNow = (await host.call('session.list', {})).find((x) => x.id === sid)?.permissionMode;
   check('switching to Bypass from the phone is refused and the chat stays as it was', !!refused && modeNow !== 'bypass', { refused, modeNow });
   check('a refused Bypass records nothing for the project', Object.keys((await host.call('safety.get', {})).bypassConfirmed).length === 0);
