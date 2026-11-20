@@ -101,7 +101,7 @@ export const failed: ChatResult = {
 export const limitNear: UsageLimit = { account: 'Claude Max', window: '5-hour', percent: 91, resetsAt: T0 + 95 * 60_000, state: 'near', chats: [chat(), chat({ sessionId: 's3', chat: 'Load test checkout', project: 'api', url: `${BASE}/#/c/s3` })] };
 export const limitHit: UsageLimit = { account: 'Claude Max', window: '5-hour', percent: 100, resetsAt: T0 + 95 * 60_000, state: 'hit', chats: [chat({ status: 'needs_you' })] };
 export const release: ReleaseNote = {
-  version: '0.1.74', date: T0, headline: 'Bypass never stops to ask: it runs and tells you, with how to undo',
+  version: '0.1.74', date: T0, headline: 'Run without asking never stops to ask: it runs and tells you, with how to undo',
   new: ['Emails for risky actions: the full command, why the agent did it, what it touched and how to undo it.', 'One email of Bypass activity every few minutes, grouped by chat.'],
   better: ['Phone alerts name the kind of action, never the command.', 'Settings shows who each email comes from, with Reset.'],
   fixed: ['A deleted file outside the project is no longer said to be in the Trash.'],

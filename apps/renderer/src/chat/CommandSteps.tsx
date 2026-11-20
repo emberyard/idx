@@ -38,7 +38,7 @@ function CopyButton({ copied, onCopy, className }: { copied: boolean; onCopy: ()
 }
 
 /** ticket 753: a step Bypass held, shown first with the reason for that exact line. */
-export function CommandSteps({ command, d, held, expanded = false }: { command: string; d: CommandDescription; held?: readonly { text: string; reason: string }[]; /** ticket 916: Review on a serious request shows every step and the whole command. */ expanded?: boolean }) {
+export function CommandSteps({ command, d, held, expanded = false, calm = false }: { calm?: boolean; command: string; d: CommandDescription; held?: readonly { text: string; reason: string }[]; /** ticket 916: Review on a serious request shows every step and the whole command. */ expanded?: boolean }) {
   const [openOwn, setOpen] = useState(false);
   const open = openOwn || expanded;
   const [copied, setCopied] = useState(false);
@@ -70,7 +70,7 @@ export function CommandSteps({ command, d, held, expanded = false }: { command: 
     const row = ordered[0]!;
     return (
       <div data-command data-steps="1" className="mt-2 flex items-start gap-2">
-        <RiskMark step={row.step} />
+        {calm ? null : <RiskMark step={row.step} />}
         <span className="min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere bg-transparent type-code text-foreground">{row.step.text}</span>
         <CopyButton copied={copied} onCopy={() => void copy()} className="ml-auto" />
       </div>
@@ -83,7 +83,7 @@ export function CommandSteps({ command, d, held, expanded = false }: { command: 
         {shown.map((row, i) => (
           <li key={i} data-step={i} data-trivial={row.step.trivial || undefined} {...(row.heldReason ? { 'data-held': '' } : {})}
             className={cn('flex min-w-0 flex-wrap items-start gap-2', row.step.trivial && 'text-muted-foreground', row.heldReason && 'rounded-sm px-1.5 py-1 text-foreground-strong')}>
-            <RiskMark step={row.step} />
+            {calm ? null : <RiskMark step={row.step} />}
             <code className={cn('min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere type-code', long && !open && 'line-clamp-3')}>
               {row.step.op && OP_SHOWN[row.step.op] ? <span aria-hidden className="mr-1.5 text-muted-foreground">{OP_SHOWN[row.step.op]}</span> : null}
               {row.step.text}

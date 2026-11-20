@@ -1,6 +1,6 @@
 import { useWaitingChats } from '../store/useWaiting';
 import { hintSwitch } from '../keys/hints';
-import { GLOSSARY, RENDERER, STATUS_HINTS } from '#config';
+import { CHAT_LIST, GLOSSARY, RENDERER, STATUS_HINTS } from '#config';
 import { type DragEvent, type KeyboardEvent, type MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
@@ -63,7 +63,7 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
   const secondary = raw ? distinctPreview(title, raw) : '';
   // ticket 585: the glyph of a waiting chat takes the shape of its most serious request.
   const worst = useIdx((st) => (busy === 'needs_you' && row.session ? worstRisk(st.permissions[row.session.id]) : null));
-  const base = busy === 'needs_you' ? glyphFor('needs_you') : busy === 'working' ? { ...glyphFor('working'), kind: 'running' as const } : glyphFor(row.session?.status ?? 'idle', busy === 'done');
+  const base = busy === 'needs_you' ? glyphFor('needs_you') : busy === 'working' ? { ...glyphFor('working'), kind: 'running' as const } : glyphFor(row.session?.status ?? 'idle', busy === 'done', row.session?.lastError);
   const g = worst ? { ...base, kind: glyphOfRisk(worst) } : base;
   // ticket 314: a chat whose account has reached a plan limit says so, quietly, on its dot's tooltip.
   const limitTip = useLimitTip(row.session?.profileId, row.session?.model);
@@ -83,12 +83,12 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
       <Row variant="list" size="md" selected={active} className="w-full" trailingOnHover={false}
         onClick={() => { if (!active) hintSwitch('chat'); onOpen(); }}
         title={title} titleFull={row.session?.titleFull}
-        leading={<ChatMark kind={g.kind} label={g.label} {...(limitTip ? { title: `${STATUS_HINTS[g.kind]} \u00b7 ${limitTip}` } : {})} />}
+        leading={<ChatMark kind={g.kind} label={g.label} {...(g.hollow ? { hollow: true } : {})} {...(limitTip ? { title: `${STATUS_HINTS[g.kind]} \u00b7 ${limitTip}` } : {})} />}
         // ticket 1176: the meta sits on the Row's right edge; the hover actions overlay it. A waiting chat is in the pinned Needs you group, which says it.
         meta={
           <span data-row-trail className="flex items-center justify-end gap-1.5 transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
             {secondary ? <span data-chat-secondary className="min-w-0 max-w-32 truncate">{secondary}</span> : null}
-            {busy === 'needs_you' ? null : <StateWord kind={g.kind} />}
+            {busy === 'needs_you' ? null : <StateWord kind={g.kind} stopped={g.hollow === true} />}
             <Age at={row.activity ?? row.lastAt} now={now} />
           </span>
         }
@@ -190,20 +190,20 @@ export function ChatsList() {
   useRowFlip(listRef, quickGroup.visible.join('\n'), 'quickChat');
   const titleCount = useMemo(() => { const m = new Map<string, number>(); for (const r of rows) { const t = chatTitle(r); m.set(t, (m.get(t) ?? 0) + 1); } return m; }, [rows]);
   return (
-    <section aria-label={GLOSSARY.noProject} className="flex flex-col gap-0.5">
+    <section aria-label={GLOSSARY.chats} className="flex flex-col gap-0.5">
       <Fold memory={{ value: open, set: (v) => actions.setNav({ quickOpen: v }) }} defaultOpen={false} data-sidebar-section="quick-chats"
         headerClassName={SECTION_HEAD} panelClassName="flex flex-col gap-px"
         label={<>
-          <SectionLabel label={GLOSSARY.noProject} count={rows.length} />
+          <SectionLabel label={GLOSSARY.chats} count={rows.length} />
           {/* ticket 879: no "N waiting" badge: a waiting chat keeps its row (and its dot) while the fold is closed, and the Needs you list counts it. */}
           {/* ticket 652: folded, an unread reply in one of these chats shows the new-reply dot. */}
           {open || waiting > 0 ? null : <RollupDot rollup={rollupFor(byProject, rows.map((r) => r.project.id))} />}
         </>}>
         {rows.length === 0 ? (
-          <p className={cn(LABEL_PAD, 'py-1 pr-2 text-xs text-sidebar-muted-foreground')}>A chat with no project. Start one with New chat and leave it on No project.</p>
+          <p className={cn(LABEL_PAD, 'py-1 pr-2 text-xs text-sidebar-muted-foreground')}>{CHAT_LIST.noProjectHelp}</p>
         ) : null}
         {shown.length > 0 ? (
-          <ul ref={listRef} aria-label={GLOSSARY.noProject} className="flex flex-col gap-px">
+          <ul ref={listRef} aria-label={GLOSSARY.chats} className="flex flex-col gap-px">
             {shown.map((row) => (
               <ChatRowView key={row.project.id} row={row} now={now} active={row.project.id === activeId} duplicate={(titleCount.get(chatTitle(row)) ?? 0) > 1} reorder={quickGroup}
                 onOpen={() => void actions.openChat(row.project.id)} />
@@ -212,14 +212,14 @@ export function ChatsList() {
         ) : null}
         {open ? (
           <ChatListTail projectId={null} listed={shown.length} total={rows.length - waiting} moreCount={moreCount} older={older} extra={extra} setExtra={setExtra} olderOpen={olderOpen} setOlderOpen={setOlderOpen} cap={cap} snoozed={snoozedRows} snoozedId={(r) => r.session?.id ?? r.project.id}
-            renderRow={(row) => <ul key={row.project.id} aria-label={GLOSSARY.noProject} className="flex flex-col gap-px">
+            renderRow={(row) => <ul key={row.project.id} aria-label={GLOSSARY.chats} className="flex flex-col gap-px">
               <ChatRowView row={row} now={now} active={row.project.id === activeId} duplicate={(titleCount.get(chatTitle(row)) ?? 0) > 1} onOpen={() => void actions.openChat(row.project.id)} />
             </ul>} />
         ) : rows.length - waiting > shown.length ? <ShowAllChats projectId={null} total={rows.length - waiting} onExpand={() => { actions.setNav({ quickOpen: true }); setExtra(rows.length); }} /> : null}
       </Fold>
       {/* A quick chat waiting on you stays listed while the fold is closed. */}
       {!open && shown.length > 0 ? (
-        <ul aria-label={GLOSSARY.noProject} className="flex flex-col gap-px">
+        <ul aria-label={GLOSSARY.chats} className="flex flex-col gap-px">
           {shown.map((row) => (
             <ChatRowView key={row.project.id} row={row} now={now} active={row.project.id === activeId} duplicate={(titleCount.get(chatTitle(row)) ?? 0) > 1} reorder={quickGroup}
               onOpen={() => void actions.openChat(row.project.id)} />

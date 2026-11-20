@@ -101,7 +101,7 @@ describe('turn snapshots (IDX-625)', { timeout: 30_000 }, () => {
     expect(readFileSync(join(folder, 'notes.md'), 'utf8')).toBe('v1');
     expect(existsSync(join(folder, 'new.md'))).toBe(false);
     expect(listing(folder)).toEqual(['notes.md']);
-    const notice = sessions.messages(s.id, { limit: 500 }).messages.flatMap((m) => m.parts).find((p) => p.type === 'notice' && /Undid the turn/.test(p.title));
+    const notice = sessions.messages(s.id, { limit: 500 }).messages.flatMap((m) => m.parts).find((p) => p.type === 'notice' && /Undid the reply/.test(p.title));
     expect(notice).toBeTruthy();
     // the plan now offers the undo; undo brings the turn's work back
     const again = await sessions.snapshotPlan(s.id, second!.id);

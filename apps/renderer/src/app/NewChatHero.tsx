@@ -32,6 +32,6 @@ export function NewChatHero({ project }: { project: Project | undefined }) {
   const chatId = useChatSessionId();
   const existing = useIdx((s) => chatId !== null && s.sessions[chatId] !== undefined);
   // ticket 1178 E1: a draft says what to do and where; an existing blank chat keeps its own line.
-  if (!existing) return <NewChatHeading project={project} as="h1" />;
+  if (!existing) return <NewChatHeading as="h1" />;
   return <EmptyThreadTitle />;
 }
