@@ -38,7 +38,7 @@ export function wakeWords(wakeAt: number | null, now: number): string {
   return SNOOZE.copy.until(`${d.getDate()} ${COMPACT_TIME.months[d.getMonth()]} ${hm}`);
 }
 
-/** `<input type="datetime-local">` value (local, to the minute) for a time. */
+/** Local minute stamp (`2026-11-13T09:30`) typed into the snooze field. */
 export const toLocalInput = (ms: number): string => {
   const d = new Date(ms);
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
