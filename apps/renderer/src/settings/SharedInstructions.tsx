@@ -79,7 +79,7 @@ function SharedTable({ projectId }: { projectId: string | null }) {
         {clis.map((r) => {
           const sc = [...scopes].reverse().find((s) => s.view?.rows.some((y) => y.cli === r.cli && y.status !== 'not-available')) ?? scopes[0]!;
           return (
-            // IDX-1259 (pages): each CLI is a settings row in the group's card: name and where it stands on the left, its one action on the right.
+            // ticket 1259 (pages): each CLI is a settings row in the group's card: name and where it stands on the left, its one action on the right.
             <li key={r.cli} data-cli-row={r.cli} className="border-b border-border px-4 py-2">
               <Cell sc={sc} cli={r.cli} name={r.name} />
             </li>

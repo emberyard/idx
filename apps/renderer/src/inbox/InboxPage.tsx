@@ -61,7 +61,7 @@ const Empty = ({ id, text }: { id: string; text: string }) => <p data-testid={`i
 const GROUP = 'flex flex-col';
 
 /**
- * IDX-1259 (pages): Needs you reads by urgency, then by project. A dangerous request first, then one that needs care, then questions, plans and forms,
+ * ticket 1259 (pages): Needs you reads by urgency, then by project. A dangerous request first, then one that needs care, then questions, plans and forms,
  * then low-risk requests (which "Allow all safe" can clear at once). Inside a step, a project's requests sit together in the order they arrived.
  */
 export function byUrgency(list: readonly NeedsYouEntry[], fetched: ReadonlySet<string>): NeedsYouEntry[] {

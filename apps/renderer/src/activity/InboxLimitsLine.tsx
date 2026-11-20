@@ -14,7 +14,7 @@ const L = USAGE_ACTIVITY.page.copy.limits;
  * ticket 1165 (wave 4): the one line the Inbox shows, at its right, only while an account's headline limit is at the warn line (80%) or over:
  * "Near limit · Claude Max · weekly 91% · resets Thu 09:00", or "Limit reached" in the failure colour. Click opens Activity. Nothing otherwise.
  */
-export function InboxLimitsLine({ inline = false }: { /** IDX-1259 (pages): drawn in the Inbox header, at the title's right, instead of a strip above the page. */ inline?: boolean } = {}) {
+export function InboxLimitsLine({ inline = false }: { /** ticket 1259 (pages): drawn in the Inbox header, at the title's right, instead of a strip above the page. */ inline?: boolean } = {}) {
   const actions = useActions();
   const profiles = useIdx((s) => s.profiles);
   const usage = useAccountMeta((s) => s.usage);

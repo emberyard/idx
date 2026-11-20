@@ -66,7 +66,7 @@ describe('Projects page (ticket 1165)', () => {
     expect(cls).toMatch(/\bflex-\[2\]/);
     const about = rowsOf()[0]!.querySelector('[data-project-about]')!.className;
     expect(about).toMatch(/\bflex-\[3\]/);
-    expect(about).toMatch(/\bmin-w-48\b/); // IDX-1259 (pages): Runs on and Status took room; 12rem still holds a sentence
+    expect(about).toMatch(/\bmin-w-48\b/); // ticket 1259 (pages): Runs on and Status took room; 12rem still holds a sentence
     expect(about).toMatch(/@3xl:flex/);
   });
 
@@ -107,7 +107,7 @@ describe('Projects page (ticket 1165)', () => {
     for (const name of [/^Open in new window/, /^All chats/, /^Rename/, /^Reveal in Finder/, /^After a restart/, /^Remove from list/]) expect(await screen.findByRole('menuitem', { name })).toBeInTheDocument();
     await user.click(screen.getByRole('menuitem', { name: /^Open in new window/ }));
     expect(pm().openPlace).toHaveBeenCalledWith('p2', { newWindow: true });
-    // IDX-1259 (pages): the row's action is New chat in that project; the name opens it.
+    // ticket 1259 (pages): the row's action is New chat in that project; the name opens it.
     await user.click(within(rowsOf()[2]!).getByTestId('projects-new-chat'));
     await waitFor(() => expect(store.getState().activeProjectId).toBe('p3'));
   });

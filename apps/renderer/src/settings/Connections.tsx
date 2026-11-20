@@ -24,7 +24,7 @@ export function Connections() {
   return (
     <Sections>
       <PageActions><Button size="sm" variant="secondary" onClick={() => setReload((n) => n + 1)}><RefreshCw aria-hidden />Refresh</Button></PageActions>
-      {/* IDX-1259 (pages): one group, one card: the running chat's servers, then a hairline, then what each project saved. */}
+      {/* ticket 1259 (pages): one group, one card: the running chat's servers, then a hairline, then what each project saved. */}
       <Section name={MCP.copy.title} title={MCP.copy.title} more={MCP.copy.howBody}>
         {/* a Gemini or Antigravity chat has no MCP list here: the host picks the most recent running Claude chat instead */}
         <div className="border-b border-border"><McpServers variant="rows" sessionId={kind === 'claude' ? sessionId : null} reload={reload} /></div>

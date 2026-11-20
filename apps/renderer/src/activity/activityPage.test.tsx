@@ -356,7 +356,7 @@ describe('Daily chart axis and series colours (30 days)', () => {
     await user.click(await screen.findByRole('radio', { name: '30 days' }));
     await waitFor(() => expect(document.querySelectorAll('[data-testid=activity-daily] [data-day]')).toHaveLength(30));
     const daily = screen.getByTestId('activity-daily');
-    // IDX-1259 (pages): chart colours are chart roles only. Claude holds series 1; another CLI takes a free series, never Claude's.
+    // ticket 1259 (pages): chart colours are chart roles only. Claude holds series 1; another CLI takes a free series, never Claude's.
     expect(daily.querySelector('i.bg-chart-1')).not.toBeNull();
     expect(daily.querySelector('i.bg-chart-2')).not.toBeNull();
     expect(daily.querySelector('[class*="bg-cli-"]')).toBeNull();

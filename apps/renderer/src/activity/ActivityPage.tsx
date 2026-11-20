@@ -112,7 +112,7 @@ export function ActivityPage() {
       </div>
       <div ref={columnRef} data-page-column data-testid="activity-column" style={{ maxWidth: column }} className="mx-auto flex w-full flex-col gap-6 px-page-gutter pt-6 pb-12">
         <LimitsRegion nonce={nonce} />
-        {/* IDX-1259 (pages): what it cost is the period's first figure, so Cost comes right after the live limits, then Time. */}
+        {/* ticket 1259 (pages): what it cost is the period's first figure, so Cost comes right after the live limits, then Time. */}
         <CostRegion filters={filters} set={set} query={query} nonce={nonce} now={anchor} enabled={status.data ?? null} />
         <TimeRegion from={time.from} to={time.to} nonce={nonce} regionRef={timeRef} />
         <ScheduledRegion nonce={nonce} />

@@ -22,7 +22,7 @@ export function ConnectionsOverview({ reload }: { reload: number }) {
     return () => { alive = false; };
   }, [client, reload]);
   if (data === undefined) return <SettingRow label={c.reading} />;
-  // IDX-1259 (pages): a failed read is a row like the others, its words in the error line (an icon floating over a red line read as broken).
+  // ticket 1259 (pages): a failed read is a row like the others, its words in the error line (an icon floating over a red line read as broken).
   if (!data) return <SettingRow label={c.projects} error={c.unread} />;
   return (
     <div data-connections-overview>

@@ -48,7 +48,7 @@ function Daily({ bars }: { bars: DayBar[] }) {
           {clis.map((c) => <li key={c} className="flex items-center gap-1.5"><i aria-hidden className={cn('size-2.5 rounded-sm', tone(c))} />{cliLabel(c)}</li>)}
         </ul>
       </div>
-      {/* IDX-1259 (pages): an honest scale. The top line is the highest day's figure, the middle is half of it, the bottom is zero; bars grow from zero. */}
+      {/* ticket 1259 (pages): an honest scale. The top line is the highest day's figure, the middle is half of it, the bottom is zero; bars grow from zero. */}
       <div className="relative flex min-w-0 gap-2">
       <div aria-hidden data-testid="activity-daily-scale" className="flex w-14 shrink-0 flex-col justify-between pb-8 text-right type-caption tabular-nums text-subtle-foreground" style={{ height: `${P.dailyHeightRem}rem` }}>
         <span className="-translate-y-1/2">{byTurns ? maxTurns.toLocaleString('en-US') : formatUsd(max)}</span>

@@ -272,7 +272,7 @@ function worldFor(scene: PageScene): World {
   if (scene === 'inbox-empty') return listed([repo, site], [], { openIds: ['p1', 'p2'], activeSession: {} });
 
   if (scene === 'inbox-many') {
-    // IDX-1259 (pages): several projects and every urgency, so the order (danger, care, questions, low) and the project grouping can be seen.
+    // ticket 1259 (pages): several projects and every urgency, so the order (danger, care, questions, low) and the project grouping can be seen.
     const m = CAPTURE_FIXTURE.minuteMs;
     const s = (id: string, pid: string, title: string, ago: number, over: Partial<Session> = {}) => session(id, pid, title, { status: 'needs_you', lastEventAt: now - ago, ...over });
     const sessions = [

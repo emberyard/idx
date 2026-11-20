@@ -9,7 +9,7 @@ import { dayString, parseDay } from '../usage/activityModel';
  */
 
 /**
- * The colour of a CLI's bars in the Daily chart. IDX-1259 (pages): chart colours come from the chart roles only (never a CLI mark colour), with a fixed
+ * The colour of a CLI's bars in the Daily chart. ticket 1259 (pages): chart colours come from the chart roles only (never a CLI mark colour), with a fixed
  * series per CLI so a colour means the same CLI in every range; a CLI with no fixed series takes the next free one in order. Literal class names so the
  * stylesheet keeps them. The legend uses the same class and says the CLI's name in words.
  */

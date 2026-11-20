@@ -103,7 +103,7 @@ describe('the Inbox page (IDX-1163)', () => {
       ],
       attention: [item('a', 5), item('b', 4)],
     });
-    // IDX-1259 (pages): Needs you reads by urgency, so the serious request is listed first; rows are found by their chat.
+    // ticket 1259 (pages): Needs you reads by urgency, so the serious request is listed first; rows are found by their chat.
     const [a, b] = ['a', 'b'].map(rowOf);
     expect(screen.getAllByTestId('inbox-row').map((r) => r.getAttribute('data-session'))).toEqual(['b', 'a']);
     expect(within(a!).getByTestId('approval-allow')).toBeInTheDocument();
@@ -676,7 +676,7 @@ describe('IDX-1183 UXC: answered cards never move under the pointer', () => {
       handlers: { 'session.answerPermission': (() => ({})) as never },
     });
     await arm();
-    // IDX-1259 (pages): by urgency the serious request is first, so the low-risk card is the second row.
+    // ticket 1259 (pages): by urgency the serious request is first, so the low-risk card is the second row.
     await user.keyboard('{ArrowDown}{ArrowDown}');
     expect(screen.getAllByTestId('inbox-row')[1]).toHaveAttribute('data-session', 'a');
     expect(screen.getAllByTestId('inbox-row')[1]).toHaveAttribute('data-active');

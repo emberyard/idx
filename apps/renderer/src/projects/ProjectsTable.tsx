@@ -20,7 +20,7 @@ import { aboutLine, hoverText, metaLine, sinceLine, unsavedWhy } from './cards';
 import { type ProjectRow, projectRows, sortProjectRows, workingByProject } from './table';
 
 /**
- * IDX-1259 (pages): one set of column classes shared by the header and every row so they line up. A row is 56 px: a 32 px project tile, the name over its
+ * ticket 1259 (pages): one set of column classes shared by the header and every row so they line up. A row is 56 px: a 32 px project tile, the name over its
  * path (middle-cut), what it is, which CLIs its chats run on, what is waiting or running, when it last moved, and New chat. Columns give way from the right.
  */
 const COL = {
@@ -207,6 +207,9 @@ function TableHead({ query, setQuery, sort, setSort, onKeyDown }: { query: strin
 
 type Item = { kind: 'project'; r: ProjectRow } | { kind: 'none' };
 
+/** The card's natural height: the header row, the rows and the card's two hairlines. */
+const tableHeight = (rows: number): string => `${RENDERER.projects.tableHeadPx + rows * RENDERER.projects.tableRowPx + 2}px`;
+
 /**
  * ticket 1165 (wave 4): the Projects tab. One table of every project (open or not). Needs you and Working are counted from the single Needs you list
  * and the sidebar's chat list; the "No project" row opens the chats that belong to no folder. Virtualised, so hundreds of projects scroll at frame rate.
@@ -272,7 +275,7 @@ export function ProjectsTable({ onAllChats, onAdd }: { onAllChats(projectId: str
         ) : <p role="status" className="px-4 py-6 text-sm text-muted-foreground">{ACTION_COPY.noMatch('projects', query)}</p>
       ) : (
         // The card is as tall as its rows (never a tall empty box under four projects) and scrolls inside once the page is full.
-        <Card padded={false} role="table" aria-label={PROJECTS_PAGE.title} className="flex min-h-0 flex-col overflow-hidden" style={{ flex: `0 1 ${RENDERER.projects.tableHeadPx + items.length * RENDERER.projects.tableRowPx + 2}px` }}>
+        <Card padded={false} role="table" aria-label={PROJECTS_PAGE.title} className="flex min-h-0 flex-col overflow-hidden" style={{ flex: `0 1 ${tableHeight(items.length)}` }}>
           <TableHeader showWindow={elsewhere.size > 0} showState={showState} />
           <VirtualList handle={handle} items={items} rowPx={RENDERER.projects.tableRowPx} role="list" label={PROJECTS_PAGE.title} className="min-h-0 flex-1"
             getKey={(it) => (it.kind === 'none' ? 'no-project' : it.r.info.project.id)}
