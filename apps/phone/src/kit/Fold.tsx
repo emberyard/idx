@@ -29,7 +29,7 @@ export function Disclosure({
         onOpenChange?.(next);
         if (openProp === undefined) setLocal(next);
       }}>{summary}</button>
-      <div id={panelId} data-fold-panel>{children}</div>
+      <div id={panelId} data-fold-panel inert={!open} aria-hidden={!open}>{children}</div>
     </div>
   );
 }

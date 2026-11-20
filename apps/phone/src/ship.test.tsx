@@ -187,8 +187,9 @@ describe('review comments and notes in the transcript', () => {
     render(<MessageView results={new Map()} m={user([{ type: 'agent_note', text: 'Note from IDX: src/a.ts: whole file put back to before turn 2. Re-read.' }, { type: 'text', text: 'Carry on' }])} />);
     const note = screen.getByTestId('agent-note');
     expect(note).toHaveTextContent('Told the agent: 1 file reverted');
-    expect(screen.getByTestId('agent-note-detail')).not.toBeVisible();
+    expect(screen.getByTestId('agent-note-detail').closest('[data-fold-panel]')).toHaveAttribute('inert');
     fireEvent.click(note);
+    expect(screen.getByTestId('agent-note-detail').closest('[data-fold-panel]')).not.toHaveAttribute('inert');
     expect(screen.getByTestId('agent-note-detail')).toHaveTextContent('whole file put back');
     expect(screen.getByTestId('msg-user')).toHaveTextContent('Carry on');
   });

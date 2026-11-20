@@ -119,7 +119,7 @@ export const MessageView = memo(function MessageView({ m, results }: { m: Msg; r
     return (
       <>
         {note ? (
-          <Disclosure className="system-event" data-testid="agent-note" summary={<><Icon name="retry" /><span>{note.label}</span></>}>
+          <Disclosure className="system-event" summaryTestId="agent-note" summary={<><Icon name="retry" /><span>{note.label}</span></>}>
             <span data-testid="agent-note-detail">{note.note}</span>
           </Disclosure>
         ) : null}
