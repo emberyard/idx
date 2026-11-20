@@ -7,6 +7,7 @@ import { cn } from '../lib/cn';
 import { isEditableTarget } from '../lib/dom';
 import { useElementWidth } from '../lib/useElementWidth';
 import { usePageColumn } from '../shell/pageFrame';
+import { EmptyShowcase } from '../shell/EmptyShowcase';
 import { useNow } from '../lib/useNow';
 import { useProjectCardsSync } from '../projects/cards';
 import { SidebarHold, useSidebarHold, useStableOrder } from '../sidebar/stableOrder';
@@ -15,7 +16,7 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
 import { isListedProject, sessionLabel } from '../store/selectors';
 import { usePrefs } from '../theme/prefs';
-import { Check, CircleCheck, MessageSquarePlus, X } from 'lucide-react';
+import { Check, CheckCheck, CircleCheck, Loader2, MessageSquarePlus, TriangleAlert, X } from 'lucide-react';
 import { Button, Card, EmptyState, Kbd, Row } from '../ui';
 import { formatAge } from '../lib/format';
 import { AllowAllSafeButton, useAllowAllSafe } from '../approval/AllowAllSafeButton';
@@ -311,29 +312,40 @@ function CalmEmpty() {
   const hasProjects = useIdx((st) => Object.values(st.projects).some(isListedProject));
   const front = useIdx((st) => st.windowProjectIds.find((id) => st.projects[id] && !st.projects[id]!.quick) ?? null);
   const kind = !hasProjects ? 'first' : front === null ? 'closed' : 'calm';
+  const EX = C.calm.example;
+  // ticket 1259 (large display): what the page holds, one next step, and beside them a small Inbox in use (invented rows), not a lone line in a field.
   return (
-    <div data-testid="home-next" data-home-next={kind} className="min-h-0 flex-1">
-      <EmptyState variant="page" size="large" icon={kind === 'first' ? MessageSquarePlus : CircleCheck} title={kind === 'first' ? C.calm.noProjectTitle : C.calm.title} description={kind === 'first' ? C.calm.noProjectMeaning : C.calm.meaning}
-        action={<>
-          {kind === 'first'
-            ? <Button data-testid="home-start-chat" onClick={() => void actions.newChat()}>{C.calm.startChat}<Kbd keys={keysFor('chat.new')} tone="on-primary" /></Button>
-            : kind === 'closed'
-              ? <Button data-testid="home-projects" onClick={() => actions.openProjects()}>{C.openProjects}</Button>
-              : <Button data-testid="home-start-chat" onClick={() => void actions.newChatInProject(front!)}>{C.calm.startChat}<Kbd keys={keysFor('chat.new')} tone="on-primary" /></Button>}
-          <ul data-testid="home-explain" className="mt-4 flex w-full flex-col gap-3 border-t border-border pt-6 text-left">
-            {C.calm.explain.map((x) => (
-              <li key={x.id} className="flex items-baseline gap-3 type-meta text-muted-foreground">
-                <span className="w-24 shrink-0 font-medium text-foreground">{x.word}</span><span className="min-w-0">{x.line}</span>
-              </li>
-            ))}
-          </ul>
-        </>} />
+    <div data-testid="home-next" data-home-next={kind} className="flex min-h-0 flex-1 flex-col">
+      <EmptyShowcase icon={kind === 'first' ? MessageSquarePlus : CircleCheck} title={kind === 'first' ? C.calm.noProjectTitle : C.calm.title} meaning={kind === 'first' ? C.calm.noProjectMeaning : C.calm.meaning}
+        benefits={C.calm.explain.map((x) => ({ icon: EXPLAIN_ICON[x.id], text: `${x.word}: ${x.line}` }))}
+        action={kind === 'first'
+          ? <Button data-testid="home-start-chat" onClick={() => void actions.newChat()}>{C.calm.startChat}<Kbd keys={keysFor('chat.new')} tone="on-primary" /></Button>
+          : kind === 'closed'
+            ? <Button data-testid="home-projects" onClick={() => actions.openProjects()}>{C.openProjects}</Button>
+            : <Button data-testid="home-start-chat" onClick={() => void actions.newChatInProject(front!)}>{C.calm.startChat}<Kbd keys={keysFor('chat.new')} tone="on-primary" /></Button>}
+        example={(
+          <div className="flex flex-col gap-4">
+            <p className="group-label">{C.calm.explain[0]!.word}</p>
+            <Card className="flex flex-col gap-2">
+              <span className="flex items-center gap-1.5 type-meta text-attn-text"><TriangleAlert className="size-icon-sm" />{EX.risk}<span className="text-muted-foreground">· {EX.project}</span></span>
+              <span className="card-title">{EX.title}</span>
+              <code className="rounded-md bg-well px-2 py-1 font-mono type-meta text-foreground">{EX.command}</code>
+              <span className="flex justify-end gap-2"><span className="rounded-md border border-border px-3 py-1 type-meta">{EX.deny}</span><span className="rounded-md bg-accent-solid px-3 py-1 type-meta text-accent-on">{EX.allow}</span></span>
+            </Card>
+            <p className="group-label">{C.calm.explain[1]!.word}</p>
+            <span className="flex items-center gap-2 type-ui"><Loader2 className="size-icon text-muted-foreground" />{EX.working}<span className="ml-auto type-meta text-muted-foreground">{EX.workingNote}</span></span>
+            <p className="group-label">{C.calm.explain[2]!.word}</p>
+            <span className="flex items-center gap-2 type-ui"><CheckCheck className="size-icon text-success-foreground" />{EX.done}<span className="ml-auto type-meta text-muted-foreground">{EX.doneNote}</span></span>
+          </div>
+        )} />
     </div>
   );
 }
 
+const EXPLAIN_ICON = { needs: TriangleAlert, working: Loader2, done: CheckCheck } as const;
+
 function Body({ width }: { width: number | null }) {
-  const { ref: columnRef, max: columnMax } = usePageColumn<HTMLDivElement>();
+  const { ref: columnRef, max: columnMax, split } = usePageColumn<HTMLDivElement>();
   const store = useIdxStore();
   const actions = useActions();
   const now = useNow(RENDERER.ageTickMs);
@@ -462,11 +474,14 @@ function Body({ width }: { width: number | null }) {
   const work = <WorkingColumn rows={working} activeKey={live} narrow={narrow} stacked />;
   const finished = <DoneColumn rows={doneList} unsaved={unsaved} tickets={tickets} now={now} activeKey={live} stacked />;
   const counts = inboxCounts(badge.count, failedList.length, working.length, doneList.length);
+  // ticket 1259 (large display): on a big window, Needs you (the cards you answer) sits beside Working and Done today instead of above them,
+  // in a wider frame. Only when both sides have rows: one list alone keeps the one column. The DOM order and the j / k walk stay the same.
+  const twoUp = split !== null && needsList.length > 0 && (working.length > 0 || doneList.length > 0 || unsaved.length > 0 || tickets.length > 0);
   return (
     <>
       <p data-testid="inbox-counts" aria-live="polite" className="sr-only">{counts}</p>
-      <div data-testid="inbox-columns" data-columns={1} className="scrollbar-gutter-stable flex min-h-0 flex-1 flex-col overflow-y-auto">
-        <div ref={columnRef} data-page-column style={{ maxWidth: columnMax }} className="mx-auto flex w-full flex-col gap-6 px-page-gutter pb-12 pt-3">
+      <div data-testid="inbox-columns" data-columns={twoUp ? 2 : 1} className="scrollbar-gutter-stable flex min-h-0 flex-1 flex-col overflow-y-auto">
+        <div ref={columnRef} data-page-column style={{ maxWidth: twoUp ? split : columnMax }} className="mx-auto flex w-full flex-col gap-6 px-page-gutter pb-12 pt-3">
           <header className="flex flex-wrap items-end gap-x-4 gap-y-2 pt-5 pb-1">
             <div className="mr-auto flex min-w-0 flex-col gap-1">
               <h1 className="page-title">{C.title}</h1>
@@ -474,9 +489,18 @@ function Body({ width }: { width: number | null }) {
             </div>
             <InboxLimitsLine inline />
           </header>
-          {needs}
-          {needsList.length > 0 ? <KeyHints /> : null}
-          {work}{finished}
+          {twoUp ? (
+            <div data-inbox-split className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-start gap-x-10">
+              <div className="flex min-w-0 flex-col gap-6">{needs}<KeyHints /></div>
+              <div className="flex min-w-0 flex-col gap-6">{work}{finished}</div>
+            </div>
+          ) : (
+            <>
+              {needs}
+              {needsList.length > 0 ? <KeyHints /> : null}
+              {work}{finished}
+            </>
+          )}
         </div>
       </div>
     </>

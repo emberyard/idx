@@ -46,7 +46,10 @@ export function ActivityPage() {
   const [rangeOpen, setRangeOpen] = useState(false);
   const timeRef = useRef<HTMLElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
-  const { ref: columnRef, max: column } = usePageColumn<HTMLDivElement>();
+  const { ref: columnRef, max: single, split } = usePageColumn<HTMLDivElement>();
+  // ticket 1259 (large display): on a big window the page is two columns in a wider frame: Cost (charts and tables) at the left, the live
+  // limits, Time and Scheduled beside it. Below the split width it stays one column in the order Limits, Cost, Time, Scheduled.
+  const column = split ?? single;
   const { busy, run } = useRecheck();
   useEffect(() => { saveFilters(filters); }, [filters]);
   const set = (patch: Partial<ActivityFilters>): void => setFilters((f) => ({ ...f, ...patch }));
@@ -113,11 +116,26 @@ export function ActivityPage() {
       </div>
       <div ref={columnRef} data-page-column data-testid="activity-column" style={{ maxWidth: column }} className="mx-auto flex w-full flex-col gap-6 px-page-gutter pt-6 pb-12">
         <StatTiles query={query} nonce={nonce} />
-        <LimitsRegion nonce={nonce} />
-        {/* ticket 1259 (pages): what it cost is the period's first figure, so Cost comes right after the live limits, then Time. */}
-        <CostRegion filters={filters} set={set} query={query} nonce={nonce} now={anchor} enabled={status.data ?? null} />
-        <TimeRegion from={time.from} to={time.to} nonce={nonce} regionRef={timeRef} />
-        <ScheduledRegion nonce={nonce} />
+        {split !== null ? (
+          <div data-activity-split className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-start gap-x-8">
+            <div className="flex min-w-0 flex-col gap-6">
+              <CostRegion filters={filters} set={set} query={query} nonce={nonce} now={anchor} enabled={status.data ?? null} />
+            </div>
+            <div className="flex min-w-0 flex-col gap-6">
+              <LimitsRegion nonce={nonce} />
+              <TimeRegion from={time.from} to={time.to} nonce={nonce} regionRef={timeRef} />
+              <ScheduledRegion nonce={nonce} />
+            </div>
+          </div>
+        ) : (
+          <>
+            <LimitsRegion nonce={nonce} />
+            {/* ticket 1259 (pages): what it cost is the period's first figure, so Cost comes right after the live limits, then Time. */}
+            <CostRegion filters={filters} set={set} query={query} nonce={nonce} now={anchor} enabled={status.data ?? null} />
+            <TimeRegion from={time.from} to={time.to} nonce={nonce} regionRef={timeRef} />
+            <ScheduledRegion nonce={nonce} />
+          </>
+        )}
       </div>
       <Dialog open={reads} onOpenChange={setReads} title={H.readsTitle} description={USAGE_PAGE.copy.readersNote}>
         <p className="type-meta text-muted-foreground">{H.readsSettings}</p>
