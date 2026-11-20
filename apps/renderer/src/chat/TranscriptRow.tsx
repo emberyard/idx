@@ -356,7 +356,7 @@ function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId
     <div data-user-row data-prompt-id={item.id} className={cn('group/user flex items-center justify-end [[data-user-row]+&]:-mt-3', enter && 'animate-message-in')}>
       <div className="flex min-w-0 max-w-bubble-max flex-col items-end gap-1">
         {item.agentNote ? <AgentNoteLine note={item.agentNote} /> : null}
-        <div data-bubble data-testid="user-message" className="relative flex min-w-0 max-w-full flex-col gap-2 break-words rounded-xl border border-border bg-message px-3 py-2 text-read">
+        <div data-bubble data-testid="user-message" className="relative flex min-w-0 max-w-full flex-col gap-2 break-words text-pretty rounded-xl border border-border bg-message px-3 py-2 text-read">
           {editing ? <EditPrompt sessionId={sessionId} promptId={item.id} text={item.text} onDone={() => setEditing(false)} /> : (
             <>
               <PromptMenu sessionId={sessionId} promptId={item.id} editable={editable} onEdit={() => setEditing(true)} />
