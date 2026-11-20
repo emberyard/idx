@@ -14058,6 +14058,15 @@ export const PHONE_CHAT_V2 = {
     hideDetails: 'Hide details',
     errorGeneric: 'That did not work. Try again.',
     send: 'Send',
+    /** Phone v2: the failed-run sentence, and the chat details sheet's rows. */
+    runFailed: 'The run stopped with an error.',
+    chatDetails: 'Chat details',
+    detailsOpen: 'Open chat details',
+    agentRow: 'Agent',
+    limitsRow: 'Limits',
+    changesRow: 'Changes',
+    pullRequestRow: 'Pull request',
+    noPullRequest: 'None yet',
   },
 } as const;
 

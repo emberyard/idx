@@ -1,66 +1,65 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { CHROME_SCALE, HAIRLINE, HIT, MEDIUM, RADIUS, SPACE, TYPE, useTheme } from '../theme';
-import { Chevron, Icon, Press, T, Textarea } from '../kit';
-import { StopButton } from './StopButton';
+import { CHROME_SCALE, HAIRLINE, HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
+import { Chevron, Press, RoundButton, StopButton, T, Textarea } from '../kit';
 import { useShotFocus } from '../shotFixture';
-
-/** The round controls inside the box: 36 pt drawn, 44 pt to touch. */
-const ROUND = SPACE.xl + SPACE.md;
-const TOUCH = (HIT - ROUND) / 2;
-/** Composer corner (DESIGN-V3 §3: radius 20 on the phone). */
-const BOX_RADIUS = SPACE.lg + SPACE.xs;
+import { PHONE_REMOTE } from '@idx/protocol/config';
 
 export interface ComposerChip { label: string; a11y: string; testID: string; ink?: string | undefined; bg?: string | undefined; trailing?: ReactNode }
 
 /**
- * IDX-1256: the iPhone message box. A raised box (radius 20, hairline, soft shadow) pinned above the keyboard or the home bar: the text
- * (17 pt) on top; under it the options button at the left, what the chat runs on (model, mode) as quiet chips, then the voice slot and
- * Send at the right. While the chat works and the box is empty, Send becomes the labelled Stop.
+ * The iPhone message box (spec 3.3). A raised surface, 8 pt from the screen sides, radius 20, one hairline, a soft shadow in light only.
+ * Inside, top to bottom: ONE notice line (offline, a failed send, the voice state) at 13 pt; the text (17/22, grows to six lines); and
+ * a bottom row: attach, the model chip and mode chip (quiet text and a chevron, no fill), then the mic and Send. With nothing typed the
+ * mic takes Send's place. While the chat works and the box is empty, Stop takes it.
  *
- * `micSlot` is where the voice-note button goes (another lane owns recording). It renders as given, just left of Send, and must be at
- * least 44 pt to touch. Nothing is drawn there until it is passed.
+ * `voice` replaces the text and the bottom row while a note is being recorded or written down. `micSlot` stays mounted in every phase
+ * (a held press must not lose its button), so it hides itself when it is not wanted.
  */
-export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled, sendLabel, working, onStop, optionsLabel, onOptions, chips, micSlot, notice }: {
+export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled, sendLabel, working, onStop, optionsLabel, onOptions, chips, micSlot, notice, voice }: {
   value: string; onChangeText: (t: string) => void; placeholder: string;
   onSend: () => void; sendEnabled: boolean; sendLabel: string;
   working: boolean; onStop: () => void;
   optionsLabel: string; onOptions: () => void;
   chips: readonly ComposerChip[];
-  /** The voice-note button (IDX-1247 lane). */
+  /** The voice-note button. */
   micSlot?: ReactNode;
-  /** One line above the box (offline, queued, a send error). */
+  /** One line above the text (offline, queued, a send error, the voice error). */
   notice?: ReactNode;
+  /** The recording or writing-it-down row. */
+  voice?: ReactNode;
 }) {
   const { c, name } = useTheme();
   const showStop = working && value.trim() === '';
-  const focus = useShotFocus((x) => x.focus);
+  const hasText = value.trim() !== '';
+  const focus = useShotFocus();
   return (
-    <View style={st.wrap}>
-      {notice}
-      <View style={[st.box, { backgroundColor: c.raised, borderColor: c.separator, shadowColor: c.scrim, shadowOpacity: name === 'dark' ? 1 : 0.4 }]} testID="composer-box">
-        <Textarea value={value} onChangeText={onChangeText} placeholder={placeholder} autoFocus={focus} accessibilityLabel={placeholder} testID="composer" selectionColor={c.link}
-          style={[st.input, { color: c['foreground-strong'], backgroundColor: 'transparent', borderWidth: 0, borderRadius: 0 }]} />
+    <View style={st.wrap} testID="composer-wrap">
+      <View style={[st.box, name === 'light' ? st.lift : null, { backgroundColor: c.raised, borderColor: c.hairline, shadowColor: c.scrim }]} testID="composer-box">
+        {notice ? <View style={st.notice}>{notice}</View> : null}
+        {voice ? null : (
+          <Textarea value={value} onChangeText={onChangeText} placeholder={placeholder} autoFocus={focus} accessibilityLabel={placeholder} testID="composer" selectionColor={c.link}
+            style={[st.input, { color: c['foreground-strong'], backgroundColor: 'transparent', borderWidth: 0, borderRadius: 0 }]} />
+        )}
         <View style={st.row}>
-          <Press label={optionsLabel} onPress={onOptions} testID="composer-options" hitSlop={TOUCH} style={[st.round, { backgroundColor: c.muted }]}>
-            <Icon name="plus" color={c.foreground} size={SPACE.lg + SPACE.xs} />
-          </Press>
-          <View style={st.chips}>
-            {chips.map((chip) => (
-              <Press key={chip.testID} label={chip.a11y} onPress={onOptions} testID={chip.testID} hitSlop={TOUCH} style={[st.chip, chip.bg ? { backgroundColor: chip.bg } : null]}>
-                <T style={[TYPE.footnote, MEDIUM, { color: chip.ink ?? c['muted-foreground'] }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{chip.label}</T>
-                {chip.trailing}
-                <Chevron color={c['subtle-foreground']} dir="down" size={SPACE.sm + SPACE.xs} />
-              </Press>
-            ))}
-          </View>
-          {micSlot ? <View testID="composer-mic-slot">{micSlot}</View> : null}
-          {showStop ? <StopButton onPress={onStop} /> : (
-            <Press label={sendLabel} disabled={!sendEnabled} onPress={onSend} testID="send" hitSlop={TOUCH}
-              style={[st.round, { backgroundColor: sendEnabled ? c.accent : c.muted }]}>
-              <Icon name="arrow-up" color={sendEnabled ? c['on-accent'] : c['subtle-foreground']} size={SPACE.lg + SPACE.xs} />
-            </Press>
+          {/* One slot that swaps; the mic after it keeps its place in the tree, so a held press survives the swap. */}
+          {voice ?? (
+            <>
+              <RoundButton icon="attach" label={optionsLabel} onPress={onOptions} testID="composer-options" />
+              <View style={st.chips}>
+                {chips.map((chip) => (
+                  <Press key={chip.testID} label={chip.a11y} onPress={onOptions} testID={chip.testID} hitSlop={SPACE.xs} style={st.chip}>
+                    <T style={[TYPE.secondary, st.chipText, { color: chip.ink ?? c['ink-2'] }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{chip.label}</T>
+                    {chip.trailing}
+                    <Chevron color={c['ink-3']} dir="down" size={SPACE.sm + SPACE.xs / 2} />
+                  </Press>
+                ))}
+              </View>
+            </>
           )}
+          {micSlot ? <View key="mic" testID="composer-mic-slot">{micSlot}</View> : null}
+          {voice ? null : showStop ? <StopButton label={PHONE_REMOTE.app.stop} onPress={onStop} />
+            : hasText ? <RoundButton icon="arrow-up" label={sendLabel} onPress={onSend} testID="send" tone="accent" disabled={!sendEnabled} /> : null}
         </View>
       </View>
     </View>
@@ -68,17 +67,13 @@ export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled
 }
 
 const st = StyleSheet.create({
-  wrap: { paddingHorizontal: SPACE.md, paddingTop: SPACE.sm, gap: SPACE.sm },
-  box: {
-    borderWidth: HAIRLINE, borderRadius: BOX_RADIUS, paddingTop: SPACE.xs, paddingBottom: SPACE.sm, paddingHorizontal: SPACE.sm, gap: SPACE.xs,
-    shadowOffset: { width: 0, height: SPACE.xs }, shadowRadius: SPACE.md,
-  },
-  input: { minHeight: HIT, maxHeight: TYPE.body.lineHeight! * 6, paddingHorizontal: SPACE.sm, paddingTop: SPACE.sm, paddingBottom: SPACE.xs },
-  row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
-  /** Grows from its content (a zero flex basis lays the chips out at no width first, which wraps their words). */
-  chips: { flexGrow: 1, flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, overflow: 'hidden' },
-  /** A chip keeps its words whole (the chat's short model name and mode fit an SE); the row clips rather than cutting a word. */
-  chip: { flexShrink: 0, minHeight: ROUND, flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, paddingHorizontal: SPACE.sm, borderRadius: RADIUS.pill },
-  shrink: { flexShrink: 1 },
-  round: { width: ROUND, height: ROUND, borderRadius: ROUND / 2, alignItems: 'center', justifyContent: 'center' },
+  wrap: { paddingHorizontal: SPACE.sm, paddingTop: SPACE.sm },
+  box: { borderWidth: HAIRLINE, borderRadius: RADIUS.composer, paddingHorizontal: SPACE.xs, paddingTop: SPACE.xs, paddingBottom: SPACE.xs },
+  lift: { shadowOpacity: 0.12, shadowOffset: { width: 0, height: SPACE.xs / 2 }, shadowRadius: SPACE.sm },
+  notice: { paddingHorizontal: SPACE.md, paddingTop: SPACE.sm },
+  input: { minHeight: HIT, maxHeight: TYPE.body.lineHeight! * 6 + SPACE.md, paddingHorizontal: SPACE.md, paddingTop: SPACE.sm + SPACE.xs / 2, paddingBottom: SPACE.xs },
+  row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, minHeight: HIT, paddingHorizontal: SPACE.xs },
+  chips: { flexGrow: 1, flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, overflow: 'hidden' },
+  chip: { flexShrink: 0, minHeight: HIT, flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
+  chipText: { flexShrink: 1 },
 });

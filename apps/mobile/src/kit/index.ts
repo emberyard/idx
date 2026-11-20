@@ -22,6 +22,7 @@ export { Press, TextButton } from './Press';
 export { Tabs, type TabItem } from './Tabs';
 export { MacCard, RiskChip, StatusChip, type RiskLevel } from './widgets';
 export { BarIcon, FLOATING_CLEARANCE, FloatingAction, Grouped, NavBar, Section } from './Layout';
+export { JumpButton, RoundButton, ROUND_PT, type RoundTone } from './Chat';
 export { Bubble, CodeWell, RiskLine, StepRow, StripeCard, WorkLine } from './Thread';
 
 /**
