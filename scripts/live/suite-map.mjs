@@ -117,7 +117,7 @@ export const ROWS = [
   { id: 'r-lib', suites: ['transcript', 'links', 'fileopen', 'sidebar', 'shortcuts', 'consistency', 'menus', 'folderdrop', 'attach'], note: 'renderer helpers: formatting, urls, drop, editor', globs: ['apps/renderer/src/lib/**'] },
 
   // ---- desktop main, leaf folders ----
-  { id: 'desktop-menu', suites: ['menus', 'shortcuts', 'dock', 'windows'], globs: ['apps/desktop/src/main/menu/**'] },
+  { id: 'desktop-menu', suites: ['menus', 'shortcuts', 'dock', 'windows', 'selectall'], globs: ['apps/desktop/src/main/menu/**'] },
   { id: 'desktop-attention', suites: ['dock', 'termattn', 'status', 'attnsurfaces', 'bgjobs'], globs: ['apps/desktop/src/main/attention/**'] },
   { id: 'cost-bar', suites: ['costbar', 'layout'], note: 'IDX-626 cost bar: per-chat and per-day ledger cost, estimate label, no guessed dollar', globs: ['apps/renderer/src/chat/CostBar*', 'scripts/live/costbar-check.mjs'] },
   { id: 'usage-page', suites: ['usagepage', 'costbar', 'layout'], note: 'IDX-747 P4 Usage page: account cards, pace, credit, what used it, the Labs switch', globs: ['apps/renderer/src/settings/UsagePage*', 'apps/renderer/src/usage/usagePageModel*', 'apps/host/src/usage/usage-ledger.ts', 'scripts/live/usage-page-check.mjs'] },

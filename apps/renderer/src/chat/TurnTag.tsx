@@ -2,6 +2,7 @@ import { ATTENTION_STATE, SIMPLER, TURN } from '#config';
 import { isSimpler, useSimpler } from '../store/labs';
 import { Bell, Flag } from 'lucide-react';
 import { cn } from '../lib/cn';
+import { Tooltip } from '../ui';
 import { formatAge } from '../lib/format';
 import type { TurnInfo } from '../store/turn';
 import { isBlocker } from '../store/turn';
@@ -50,12 +51,14 @@ export function TurnTag({ info, variant, now, className, compact = false, column
   // ticket 755: an error is not a request: the header says Error (the word of the Needs you list), not Needs you.
   const label = info.cause === 'error' ? ATTENTION_STATE.reasons.error.word : compact ? SHORT[info.turn] : LABEL[info.turn];
   return (
-    <span data-turn-tag={info.turn} data-turn-cause={info.cause} data-turn-flagged={info.flagged || undefined} title={title} className={cn('inline-flex items-center gap-1', variant === 'row' ? 'min-w-0' : 'shrink-0', className)}>
-      {shown ? (
-        <span role="img" aria-label={label} className={cn('inline-flex h-badge items-center whitespace-nowrap rounded-sm px-1 text-xs font-medium', info.cause === 'error' ? 'bg-hover text-danger-text' : TONE[info.turn])}>{label}</span>
-      ) : null}
-      {info.flagged ? <FlagMark info={info} header={variant === 'header'} compact={compact} /> : null}
-    </span>
+    <Tooltip label={title} className={cn(variant === 'row' ? 'min-w-0' : 'shrink-0', className)}>
+      <span data-turn-tag={info.turn} data-turn-cause={info.cause} data-turn-flagged={info.flagged || undefined} aria-description={title} className="inline-flex items-center gap-1">
+        {shown ? (
+          <span role="img" aria-label={label} className={cn('inline-flex h-badge items-center whitespace-nowrap rounded-sm px-1 text-xs font-medium', info.cause === 'error' ? 'bg-hover text-danger-text' : TONE[info.turn])}>{label}</span>
+        ) : null}
+        {info.flagged ? <FlagMark info={info} header={variant === 'header'} compact={compact} /> : null}
+      </span>
+    </Tooltip>
   );
 }
 

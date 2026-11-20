@@ -60,7 +60,7 @@ function usePlan() { return useAsync(() => preload().dataPlan(), []); }
 function Locations({ plan }: { plan: DataPlan }) {
   return (
     <>
-      {plan.paths.map((p) => (
+      {(plan.paths ?? []).map((p) => (
         <SettingRow key={p.path} label={p.label}>
           <div className="flex min-w-0 items-center gap-2">
             <code className="truncate type-code text-muted-foreground" title={p.path}>{p.path}</code>
@@ -110,7 +110,7 @@ export function RemoveAllData({ plan }: { plan: DataPlan }) {
       <Dialog open={open} onOpenChange={close} severity="danger" title={C.title(plan.productName)} description={C.body(plan.productName)} initialFocusRef={cancel}>
         <div className="flex flex-col gap-3 p-4">
           <ul aria-label="Will be deleted" className="flex max-h-licence-text-max flex-col gap-1 overflow-y-auto rounded-lg border border-border bg-well p-3">
-            {plan.paths.filter((p) => p.exists).map((p) => (
+            {(plan.paths ?? []).filter((p) => p.exists).map((p) => (
               <li key={p.path} className="type-code text-well-foreground">{p.path}</li>
             ))}
             <li className="type-code text-well-foreground">{C.keychainItem(plan.keychain.service)}</li>

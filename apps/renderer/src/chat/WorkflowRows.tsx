@@ -8,7 +8,7 @@ import { useNow } from '../lib/useNow';
 import { useIdx } from '../store/context';
 import { useLab } from '../store/labs';
 import { EMPTY_MESSAGES } from '../store/store';
-import { Button } from '../ui';
+import { Button, Truncate } from '../ui';
 import { chatTasks, type TaskPart } from './timeline';
 
 const C = WORKFLOW_ROWS.copy;
@@ -40,7 +40,7 @@ function Row({ task, now }: { task: TaskPart; now: number }) {
     <li data-workflow-row={task.taskId} data-workflow-state={task.status} className="min-w-0">
       <Button variant="quiet" size="sm" data-workflow-toggle aria-expanded={open} aria-label={C.expand(name)} onClick={() => setOpen((v) => !v)} className="flex w-full min-w-0 items-center gap-2 text-left">
         {open ? <ChevronDown aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /> : <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />}
-        <span data-workflow-name className="min-w-0 truncate text-foreground/90" title={name}>{name}</span>
+        <Truncate text={name} data-workflow-name className="text-foreground/90" />
         <span data-workflow-summary className="ml-auto shrink-0 tabular-nums text-muted-foreground">{workflowSummary(task, now)}</span>
       </Button>
       {open ? (
@@ -48,10 +48,10 @@ function Row({ task, now }: { task: TaskPart; now: number }) {
           <div data-workflow-phases className="min-w-0">
             <dt className="font-normal">{phases.length > 0 ? C.phases(phases.length) : C.noPhases}</dt>
             {phases.length > 0 ? (
-              <dd><ol className="list-decimal pl-4">{phases.map((p, i) => <li key={i} className="min-w-0 truncate" title={p.detail ?? p.title}>{p.title}</li>)}</ol></dd>
+              <dd><ol className="list-decimal pl-4">{phases.map((p, i) => <li key={i} className="min-w-0"><Truncate text={p.title} full={p.detail && p.detail !== p.title ? p.detail : undefined} className="block" /></li>)}</ol></dd>
             ) : null}
           </div>
-          {task.summary ? <p data-workflow-line className="min-w-0 truncate" title={task.summary}>{task.summary}</p> : null}
+          {task.summary ? <Truncate text={task.summary} data-workflow-line className="block" /> : null}
           {folder ? (
             <Button size="xs" variant="quiet" data-workflow-folder className="self-start" onClick={() => { void preload().revealInFinder(folder).catch(() => undefined); }}>
               <FolderOpen aria-hidden />{C.transcripts}
