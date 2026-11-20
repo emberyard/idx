@@ -10992,7 +10992,7 @@ export type UsageRangeId = (typeof USAGE_PAGE.ranges)[number]['id'];
 export const USAGE_ACTIVITY = {
   /** ticket 1165 (wave 4): the Breakdown's group switch. Chat first: "which chats cost it". */
   groups: [
-    { id: 'chat', label: 'Chat' }, { id: 'cli', label: 'CLI' }, { id: 'account', label: 'Account' }, { id: 'project', label: 'Project' }, { id: 'model', label: 'Model' },
+    { id: 'chat', label: 'Chat' }, { id: 'cli', label: 'Agent' }, { id: 'account', label: 'Account' }, { id: 'project', label: 'Project' }, { id: 'model', label: 'Model' },
   ] as const,
   defaultGroup: 'chat' as 'chat' | 'cli' | 'account' | 'project' | 'model',
   ranges: [{ id: 'today', label: 'Today', days: 1 }, { id: 'week', label: '7 days', days: 7 }, { id: 'month', label: '30 days', days: 30 }, { id: 'custom', label: 'Custom', days: 0 }] as const,
@@ -11019,7 +11019,7 @@ export const USAGE_ACTIVITY = {
     /** Breakdown: rows before "Show more", the step after it, and the fixed row height the virtual list needs. */
     breakdownRows: 25, rowPx: 44, virtualizeOver: 60, tableMaxHeightRem: 36, timeTableRowPx: 32, timeTableMaxHeightRem: 20,
     /** Bars: the tallest bar's height in the Daily chart (rem) and the widest bar (rem). */
-    dailyHeightRem: 7, dailyBarMaxRem: 2.5, dailyMaxDays: 62, dailyLabelsMax: 8,
+    dailyHeightRem: 7, dailyBarMaxRem: 2.5, dailyMaxDays: 62, dailyLabelsMax: 15,
     /** The names under a reached limit: this many, then "+n". */
     pausedNames: 3,
     /** Chats in these states count as stopped by a reached limit on their account. */
@@ -11058,13 +11058,13 @@ export const USAGE_ACTIVITY = {
         cliMark: (cli: string) => cli,
       },
       cost: {
-        title: 'Cost', byCli: 'By CLI', daily: 'Daily', dailyTurns: 'Replies per day', breakdown: 'Breakdown', filter: 'Filter', filterOn: 'Filters on', clear: 'Clear filters',
+        title: 'Cost', byCli: 'By agent', daily: 'Daily', dailyTurns: 'Replies per day', breakdown: 'Breakdown', filter: 'Filter', filterOn: 'Filters on', clear: 'Clear filters',
         total: 'Total', turns: (n: number, chats: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'reply' : 'replies'} · ${chats.toLocaleString('en-US')} ${chats === 1 ? 'chat' : 'chats'}`,
         vs: (pct: number) => `${pct > 0 ? '+' : pct < 0 ? '-' : ''}${Math.abs(pct)}% vs the period before`, noPrev: 'Nothing recorded in the period before',
         unpriced: (n: number) => (n === 1 ? '1 reply had no cost from the CLI.' : `${n.toLocaleString('en-US')} replies had no cost from the CLI.`),
         noneReported: 'No turn in this range reported a cost.',
         empty: 'Nothing recorded in this range.', recordingOff: 'Recording is off.', turnOn: 'Turn on', turnedOn: 'Recording is on', turnOnFailed: 'Could not turn recording on',
-        share: 'Share', chats: 'Chats', turnsCol: 'Replies', time: 'Reply time', cost: 'Cost', last: 'Last', name: 'Name',
+        share: 'Share', chats: 'Chats', turnsCol: 'Replies', time: 'CLI reply time', timeNote: 'Measured by the CLI. "Agents worked" above is measured by IDX.', cost: 'Cost', last: 'Last', name: 'Name',
         reply: (n: number) => (n === 1 ? '1 reply' : `${n.toLocaleString('en-US')} replies`),
         noReplies: 'No replies',
         showMore: (n: number) => `Show ${n.toLocaleString('en-US')} more`, showFewer: 'Show fewer', truncated: (n: number) => `${n.toLocaleString('en-US')} more rows are not shown. Export has all of them.`,
@@ -11082,7 +11082,7 @@ export const USAGE_ACTIVITY = {
       time: {
         title: 'Time', focus: 'Focus', agent: 'Agent', wait: 'Wait', review: 'Review', notMeasured: 'Away or closed',
         empty: 'No time recorded in this range.', nothingYet: 'Nothing recorded yet', recordingOff: 'Recording is off.',
-        byProject: 'By project', byChat: 'By chat', byCli: 'By CLI', byTicket: 'By ticket', worklog: 'Worklog suggestions', history: 'History',
+        byProject: 'By project', byChat: 'By chat', byCli: 'By agent', byTicket: 'By ticket', worklog: 'Worklog suggestions', history: 'History',
         ticketAddress: 'Ticket address', daily: 'Per day', total: 'Total', name: 'Name', perDay: (day: string, parts: string) => `${day}: ${parts}`,
       },
       go: { palette: 'Activity' },
@@ -11118,13 +11118,13 @@ export const USAGE_ACTIVITY = {
     notReported: 'Not reported',
     tileInSub: 'Counted differently by each CLI',
     refresh: 'Refresh',
-    costNote: (n: number) => (n === 1 ? '1 turn reported no cost and is not counted.' : `${n} turns reported no cost and are not counted.`),
+    costNote: (n: number) => (n === 1 ? '1 reply reported no cost and is not counted.' : `${n} replies reported no cost and are not counted.`),
     costNoneAny: 'No turn in this period reported a cost.',
     vsPrevious: (pct: number) => `${pct > 0 ? '+' : pct < 0 ? '-' : ''}${Math.abs(pct)}% vs the period before`,
     noPrevious: 'Nothing recorded in the period before',
     daysTitle: 'Output tokens per day',
     daysEmpty: 'No days to show.',
-    colName: { day: 'Day', cli: 'CLI', project: 'Project', model: 'Model', chat: 'Chat', account: 'Account' },
+    colName: { day: 'Day', cli: 'Agent', project: 'Project', model: 'Model', chat: 'Chat', account: 'Account' },
     colTurns: 'Turns', colChats: 'Chats', colOut: 'Output', colIn: 'Input', colCost: 'Cost', colTime: 'Working', colLast: 'Last turn', colCli: 'CLI', colProject: 'Project', colState: 'State',
     unknown: { day: 'Unknown day', cli: 'Unknown CLI', project: 'Deleted or unknown project', model: 'Unknown model', chat: 'Deleted chat', account: 'Unknown account' },
     loading: 'Loading…',
@@ -11134,7 +11134,7 @@ export const USAGE_ACTIVITY = {
     ledgerOff: 'Turn on usage recording in Settings > Diagnostics to see activity here.',
     emptyTitle: 'Nothing recorded yet',
     empty: 'Run a chat in the app and its tokens and time will appear here.',
-    emptyFiltered: 'No turns match these filters.',
+    emptyFiltered: 'No replies match these filters.',
     showMore: (n: number) => `Show ${n} more`,
     showFewer: 'Show fewer',
     behind: (what: string) => `Chats behind ${what}`,

@@ -114,7 +114,7 @@ export const TIME_LEDGER = {
     gapCause: { idle: 'You were away', locked: 'Screen locked', asleep: 'Mac asleep', closed: 'App closed', off: 'Recording off', before: 'Before recording began' },
     byProject: 'By project',
     byChat: 'By chat',
-    byCli: 'By CLI',
+    byCli: 'By agent',
     byTicket: 'By ticket',
     columns: { name: 'Name', focus: 'You', agent: 'Agents', wait: 'Waited', review: 'Review' },
     noProject: 'No project',

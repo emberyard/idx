@@ -11,7 +11,7 @@ import { AsyncBoundary, Fold, SkeletonList } from '../ui';
 import { HowIUse } from './HowIUse';
 import { HistoryCards } from './DiagnosticsHistory';
 import { Card, DataTable, Region, sortBy, type Column, type TableSort } from './parts';
-import { activityDay, activityDayRange } from './dates';
+import { activityDay, activityDayRange, activityLaneDay, axisLabels, rangeCrossesYear } from './dates';
 import { splitBeforeRecording, timeTiles } from './timeModel';
 import { gapClass, TIME_SERIES_CLASS } from './timeSeries';
 import { WorklogCards } from './WorklogCards';
@@ -83,7 +83,7 @@ function Body({ s, days, from, to, timelineOn }: { s: TimeSummary; days: number;
           ) : null}
         </>
       )}
-      {nothing ? <p className="text-sm text-muted-foreground" data-testid="activity-time-empty">{!s.enabled ? T.recordingOff : s.since === null ? C.neverRecorded : T.empty}</p> : days > TIME_LEDGER.view.laneDaysMax ? <PerDay days={s.days} gapTitle={gapLine || C.tileHint.notMeasured} showGaps={t.notMeasured - t.gaps.before >= UNITS.minuteMs} /> : <Lanes days={s.days} week={days > 1} since={s.since} gapTitle={gapLine || C.tileHint.notMeasured} showGaps={t.notMeasured - t.gaps.before >= UNITS.minuteMs} />}
+      {nothing ? <p className="text-sm text-muted-foreground" data-testid="activity-time-empty">{!s.enabled ? T.recordingOff : s.since === null ? C.neverRecorded : T.empty}</p> : days > TIME_LEDGER.view.laneDaysMax ? <PerDay days={s.days} since={s.since} gapTitle={gapLine || C.tileHint.notMeasured} showGaps={t.notMeasured - t.gaps.before >= UNITS.minuteMs} /> : <Lanes days={s.days} week={days > 1} since={s.since} gapTitle={gapLine || C.tileHint.notMeasured} showGaps={t.notMeasured - t.gaps.before >= UNITS.minuteMs} />}
       {/* One "Details" holds the breakdowns, the worklog, how the app is used and the history. */}
       <Fold id="activity-time-details" label="Details">
         <div className="flex flex-col pt-1">
@@ -109,6 +109,7 @@ function Tile({ id, label, ms, hint }: { id: string; label: string; ms: number; 
 /** One block per day: three thin lanes over the day's hours, the unmeasured stretches hatched behind them. */
 function Lanes({ days, week, since, gapTitle, showGaps }: { days: TimeDay[]; week: boolean; since: number | null; gapTitle: string; showGaps: boolean }) {
   const { before, shown } = splitBeforeRecording(days, since);
+  const crossesYear = rangeCrossesYear(days.map((d) => d.start));
   const dayName = (d: TimeDay): string => activityDay(d.start);
   const live = LANES.filter((k) => shown.some((d) => d[LANE_MS[k]] >= UNITS.secondMs));
   return (
@@ -116,7 +117,8 @@ function Lanes({ days, week, since, gapTitle, showGaps }: { days: TimeDay[]; wee
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground" aria-hidden>
         {live.map((k) => <span key={k} className="flex items-center gap-1.5"><span className={`h-1.5 w-3 rounded-full ${LANE_CLASS[k]}`} />{C.lanes[k]}</span>)}
         {showGaps ? <span className="flex items-center gap-1.5" data-time-legend="gaps" title={gapTitle}><span className={`h-1.5 w-3 rounded-full ${TIME_SERIES_CLASS.gaps}`} />{C.lanes.gaps}</span> : null}
-        {shown.some((d) => d.lanes.gaps.some((g) => g.cause === 'before')) ? <span className="flex items-center gap-1.5" data-time-legend="before"><span className={`h-1.5 w-3 rounded-sm border border-border ${gapClass('before')}`} />{C.gapCause.before}</span> : null}
+        {/* Said once: the line below names whole days before recording; the chip is only for hours of a recorded day. */}
+        {before.length === 0 && shown.some((d) => d.lanes.gaps.some((g) => g.cause === 'before')) ? <span className="flex items-center gap-1.5" data-time-legend="before"><span className={`h-1.5 w-3 rounded-sm border border-border ${gapClass('before')}`} />{C.gapCause.before}</span> : null}
       </div>
       <div className="flex flex-col gap-1.5">
         {before.length > 0 ? (
@@ -125,7 +127,7 @@ function Lanes({ days, week, since, gapTitle, showGaps }: { days: TimeDay[]; wee
             {before.length === 1 ? dayName(before[0]!) : activityDayRange(before[0]!.start, before.at(-1)!.start)}: {C.gapCause.before}
           </p>
         ) : null}
-        {shown.map((d) => <DayLanes key={d.day} d={d} label={week} lanes={live} />)}
+        {shown.map((d) => <DayLanes key={d.day} d={d} label={week} lanes={live} crossesYear={crossesYear} />)}
       </div>
       <div aria-hidden className="flex gap-2 text-xs text-muted-foreground">
         {week ? <span className="w-28 shrink-0" /> : null}
@@ -137,14 +139,14 @@ function Lanes({ days, week, since, gapTitle, showGaps }: { days: TimeDay[]; wee
   );
 }
 
-function DayLanes({ d, label, lanes }: { d: TimeDay; label: boolean; lanes: readonly (typeof LANES)[number][] }) {
+function DayLanes({ d, label, lanes, crossesYear }: { d: TimeDay; label: boolean; lanes: readonly (typeof LANES)[number][]; crossesYear: boolean }) {
   const len = d.end - d.start;
   const pos = (s: number, e: number): CSSProperties => ({ left: share((s - d.start) / len), width: share(Math.max(V.minMark, (e - s) / len)) });
   const summary = `${activityDay(d.start)}: ${C.lanes.you} ${dur(d.focus)}, ${C.lanes.agents} ${dur(d.agent)}, ${C.lanes.waits} ${dur(d.wait)}`;
-  const day = activityDay(d.start);
+  const day = activityLaneDay(d.start, crossesYear);
   return (
     <div className="flex items-center gap-2" data-time-day={d.day}>
-      {label ? <span className="w-28 shrink-0 whitespace-nowrap type-meta text-muted-foreground tabular-nums" title={d.day}>{day}</span> : null}
+      {label ? <span className="w-28 shrink-0 whitespace-nowrap type-meta text-muted-foreground tabular-nums" title={activityDay(d.start)}>{day}</span> : null}
       <div role="img" aria-label={summary} title={summary} className="relative min-w-0 flex-1 overflow-hidden rounded-md border border-border bg-well px-0 py-1">
         {d.lanes.gaps.map((g) => <span key={`g${g.s}`} data-time-gap={g.cause} title={`${C.gapCause[g.cause]} · ${dur(g.e - g.s)}`} className={`absolute inset-y-0 ${gapClass(g.cause)}`} style={pos(g.s, g.e)} />)}
         {(lanes.length > 0 ? lanes : LANES).map((k) => (
@@ -205,24 +207,44 @@ function Groups({ s }: { s: TimeSummary }) {
   );
 }
 
-/** A 30-day range: one thin bar per day, your time, agents' and waits stacked, so a month reads at a glance without a month of lanes. */
-function PerDay({ days, gapTitle, showGaps }: { days: TimeDay[]; gapTitle: string; showGaps: boolean }) {
+/**
+ * A 30-day range: one thin bar per day, your time, agents' and waits stacked, so a month reads at a glance without a month of lanes. Days before
+ * recording began are hatched columns (said once under the legend), so the chart never shows a blank stretch that reads as "no work". The axis
+ * names the first day, every few days and each month change; the month is its own line and is never cut.
+ */
+function PerDay({ days, since, gapTitle, showGaps }: { days: TimeDay[]; since: number | null; gapTitle: string; showGaps: boolean }) {
+  const { before } = splitBeforeRecording(days, since);
+  const beforeDays = new Set(before.map((d) => d.day));
   const peak = Math.max(1, ...days.map((d) => d.focus + d.agent + d.wait));
   const live = LANES.filter((k) => days.some((d) => d[LANE_MS[k]] >= UNITS.secondMs));
+  const axis = axisLabels(days.map((d) => d.start + (d.end - d.start) / 2), USAGE_ACTIVITY.page.dailyLabelsMax);
   return (
     <section className="flex flex-col gap-2" aria-label={T.daily} data-testid="activity-time-perday">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 type-meta text-muted-foreground" aria-hidden>
         {live.map((k) => <span key={k} className="flex items-center gap-1.5"><span className={`h-1.5 w-3 rounded-full ${LANE_CLASS[k]}`} />{C.lanes[k]}</span>)}
         {showGaps ? <span className="flex items-center gap-1.5" data-time-legend="gaps" title={gapTitle}><span className={`h-1.5 w-3 rounded-full ${TIME_SERIES_CLASS.gaps}`} />{C.lanes.gaps}</span> : null}
       </div>
-      <ul className="flex h-24 items-end gap-0.5">
-        {days.map((d) => {
-          const tip = T.perDay(activityDay(d.start), `${C.lanes.you} ${dur(d.focus)}, ${C.lanes.agents} ${dur(d.agent)}, ${C.lanes.waits} ${dur(d.wait)}`);
+      {before.length > 0 ? (
+        <p data-testid="activity-time-before" className="flex items-center gap-2 type-meta text-muted-foreground">
+          <span aria-hidden className={`h-3 w-6 shrink-0 rounded-sm border border-border ${gapClass('before')}`} />
+          {before.length === 1 ? activityDay(before[0]!.start) : activityDayRange(before[0]!.start, before.at(-1)!.start)}: {C.gapCause.before}
+        </p>
+      ) : null}
+      <ul className="mb-9 flex h-24 items-end gap-0.5">
+        {days.map((d, i) => {
+          const isBefore = beforeDays.has(d.day);
+          const tip = isBefore ? `${activityDay(d.start)}: ${C.gapCause.before}` : T.perDay(activityDay(d.start), `${C.lanes.you} ${dur(d.focus)}, ${C.lanes.agents} ${dur(d.agent)}, ${C.lanes.waits} ${dur(d.wait)}`);
           return (
-            <li key={d.day} title={tip} aria-label={tip} data-time-day={d.day} className="flex h-full min-w-0 flex-1 flex-col-reverse overflow-hidden rounded-t-sm">
-              <span className={LANE_CLASS.you} style={{ height: share(d.focus / peak) }} />
-              <span className={LANE_CLASS.agents} style={{ height: share(d.agent / peak) }} />
-              <span className={LANE_CLASS.waits} style={{ height: share(d.wait / peak) }} />
+            <li key={d.day} title={tip} aria-label={tip} data-time-day={d.day} data-time-before={isBefore ? '' : undefined} className="relative flex h-full min-w-0 flex-1 flex-col-reverse justify-start">
+              {isBefore ? <span aria-hidden className={`h-full w-full rounded-t-sm ${gapClass('before')}`} /> : (
+                <div className="flex h-full min-h-0 w-full flex-col-reverse overflow-hidden rounded-t-sm">
+                  <span className={LANE_CLASS.you} style={{ height: share(d.focus / peak) }} />
+                  <span className={LANE_CLASS.agents} style={{ height: share(d.agent / peak) }} />
+                  <span className={LANE_CLASS.waits} style={{ height: share(d.wait / peak) }} />
+                </div>
+              )}
+              <span aria-hidden data-axis-day className="absolute -bottom-4 inset-x-0 text-center type-caption text-muted-foreground tabular-nums">{axis[i]!.day}</span>
+              {axis[i]!.month ? <span aria-hidden data-axis-month className={`absolute -bottom-8 whitespace-nowrap type-caption text-muted-foreground ${i > days.length - 3 ? 'right-0' : 'left-0'}`}>{axis[i]!.month}</span> : null}
             </li>
           );
         })}

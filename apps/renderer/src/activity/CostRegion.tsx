@@ -9,17 +9,14 @@ import { BrandIcon } from '../ui/BrandIcon';
 import { CircleAlert } from 'lucide-react';
 import { Button, Chip, Segmented, TextLink, toast, Tooltip } from '../ui';
 import { changePercent, cliLabel, hasFilters, rowName, type ActivityFilters } from '../usage/activityModel';
-import { activityAxisDay, activityDay } from './dates';
-import { cliMarkId, cliOrder, dayBars, filterChips, footerOf, isComplete, sharePercent, type DayBar } from './costModel';
+import { activityDay, axisLabels } from './dates';
+import { cliMarkId, cliOrder, cliSeriesClass, dayBars, filterChips, footerOf, isComplete, sharePercent, type DayBar } from './costModel';
 import { FilterButton } from './FilterPopover';
 import { Card, DataTable, NotReported, Region, sortBy, type Column, type TableSort } from './parts';
 
 const A = USAGE_ACTIVITY;
 const P = A.page;
 const C = P.copy.cost;
-
-/** Ink tiers for the daily bars and their legend: the biggest CLI is the darkest. No hue carries meaning here; the legend names every CLI. */
-const TIERS = ['bg-foreground/90', 'bg-foreground/65', 'bg-foreground/45', 'bg-foreground/30', 'bg-foreground/20'] as const;
 
 export const costText = (v: number | null): string | null => (v === null ? null : formatUsd(v));
 
@@ -41,33 +38,35 @@ function Daily({ bars }: { bars: DayBar[] }) {
   const maxTurns = Math.max(1, ...bars.map((b) => b.turns));
   const stamp = (day: string): number => new Date(`${day}T12:00:00`).getTime();
   const label = (day: string): string => activityDay(stamp(day));
-  const axis = (i: number): string => activityAxisDay(stamp(bars[i]!.day), i === 0 ? null : stamp(bars[i - 1]!.day));
+  const axis = axisLabels(bars.map((b) => stamp(b.day)), P.dailyLabelsMax);
+  const tone = (c: string): string => cliSeriesClass(c, clis);
   return (
     <div data-testid="activity-daily" className="flex min-w-0 flex-col gap-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <h3 className="card-title">{byTurns ? C.dailyTurns : C.daily}</h3>
         <ul className="flex flex-wrap gap-x-3 type-meta text-muted-foreground">
-          {clis.map((c, i) => <li key={c} className="flex items-center gap-1.5"><i aria-hidden className={cn('size-2.5 rounded-sm', TIERS[i % TIERS.length])} />{cliLabel(c)}</li>)}
+          {clis.map((c) => <li key={c} className="flex items-center gap-1.5"><i aria-hidden className={cn('size-2.5 rounded-sm', tone(c))} />{cliLabel(c)}</li>)}
         </ul>
       </div>
-      <ul className="flex items-end gap-1" style={{ height: `${P.dailyHeightRem}rem` }}>
+      <ul className="flex items-end gap-1 pb-4" style={{ height: `${P.dailyHeightRem}rem` }}>
         {bars.map((b, bi) => {
           const tip = b.turns === 0 ? C.noReplies : byTurns ? b.parts.map((p) => `${cliLabel(p.cli)} ${C.reply(p.turns)}`).join(', ') : b.cost === null ? C.dayNone : b.parts.filter((p) => p.cost !== null).map((p) => `${cliLabel(p.cli)} ${formatUsd(p.cost!)} · ${C.reply(p.turns)}`).join(', ');
           const summary = C.dayTip(label(b.day), tip);
           return (
             <li key={b.day} tabIndex={0} aria-label={summary} data-day={b.day} data-cost={b.cost ?? ''} className="group/day relative flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1 rounded-sm focus-ring">
               <div className="flex w-full flex-1 flex-col-reverse justify-start overflow-hidden rounded-t-sm" style={{ maxWidth: `${P.dailyBarMaxRem}rem` }}>
-                {byTurns ? clis.map((c, i) => {
+                {byTurns ? clis.map((c) => {
                   const part = b.parts.find((p) => p.cli === c);
-                  return part?.turns ? <div key={c} className={cn('w-full', TIERS[i % TIERS.length])} style={{ height: `${(part.turns / maxTurns) * 100}%`, marginTop: 1 }} /> : null;
+                  return part?.turns ? <div key={c} className={cn('w-full', tone(c))} style={{ height: `${(part.turns / maxTurns) * 100}%`, marginTop: 1 }} /> : null;
                 })
                   : b.cost === null ? (b.turns > 0 ? <span className="pb-1 text-center type-caption text-muted-foreground">—</span> : null)
-                  : clis.map((c, i) => {
+                  : clis.map((c) => {
                     const part = b.parts.find((p) => p.cli === c);
-                    return part?.cost ? <div key={c} className={cn('w-full', TIERS[i % TIERS.length])} style={{ height: `${(part.cost / max) * 100}%`, marginTop: 1 }} /> : null;
+                    return part?.cost ? <div key={c} className={cn('w-full', tone(c))} style={{ height: `${(part.cost / max) * 100}%`, marginTop: 1 }} /> : null;
                   })}
               </div>
-              <span className="w-full truncate text-center type-caption text-muted-foreground">{axis(bi)}</span>
+              <span data-axis-day className="h-4 w-full text-center type-caption text-muted-foreground tabular-nums">{axis[bi]!.day}</span>
+              {axis[bi]!.month ? <span data-axis-month className={cn('absolute -bottom-4 whitespace-nowrap type-caption text-muted-foreground', bi > bars.length - 3 ? 'right-0' : 'left-0')}>{axis[bi]!.month}</span> : null}
               <span role="tooltip" className={cn('pointer-events-none absolute bottom-full z-10 hidden w-max max-w-64 rounded-md border border-border bg-popover px-2 py-1 type-meta text-foreground shadow-menu group-hover/day:block group-focus-visible/day:block', bi > bars.length / 2 ? 'right-0' : 'left-0')}>{summary}</span>
             </li>
           );
@@ -129,7 +128,7 @@ function Breakdown({ res, group, filters, now, onRow, onOpen }: { res: ActivityR
   const cols: Column<ActivityRow>[] = [
     { id: 'name', label: A.copy.colName[group], width: 'minmax(7.5rem,1fr)', sort: (r) => rowName(group, r).toLowerCase(), cell: (r) => nameCell(group, r, onOpen, onRow) },
     { id: 'turns', label: C.turnsCol, width: '5rem', right: true, sort: (r) => r.turns, cell: (r) => <span className="tabular-nums">{r.turns.toLocaleString('en-US')}</span> },
-    { id: 'time', label: C.time, width: '7rem', right: true, sort: (r) => r.durationMs, cell: (r) => <Cell text={r.durationMs === null ? null : formatDuration(r.durationMs)} /> },
+    { id: 'time', label: C.time, hint: C.timeNote, width: '8.5rem', right: true, sort: (r) => r.durationMs, cell: (r) => <Cell text={r.durationMs === null ? null : formatDuration(r.durationMs)} /> },
     { id: 'cost', label: C.cost, width: '7rem', right: true, sort: (r) => r.costCliUsd, cell: (r) => (r.costCliUsd === null ? <NotReported dash /> : <span className="tabular-nums" title={r.unpricedTurns > 0 ? A.copy.costNote(r.unpricedTurns) : undefined}>{formatUsd(r.costCliUsd)}{r.unpricedTurns > 0 ? '*' : ''}</span>) },
     { id: 'last', label: C.last, width: '6rem', right: true, sort: (r) => r.lastTs, cell: (r) => <span className="text-muted-foreground tabular-nums">{relativeAge(now - r.lastTs)}</span> },
   ];

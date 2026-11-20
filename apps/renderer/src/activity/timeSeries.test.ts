@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { colorsV2, contrast, lookBase, lookPalette, resolveToken, type LookTheme } from '@idx/tokens';
 import { describe, expect, it } from 'vitest';
 import { TIME_SERIES, gapClass } from './timeSeries';
@@ -37,5 +39,20 @@ describe('series colours are chart tokens, and "before recording" is not a serie
     expect(gapClass('before')).toBe('hatch-unmeasured');
     expect(gapClass('closed')).toBe('bg-chart-4');
     expect(gapClass('idle')).not.toBe(gapClass('before'));
+  });
+});
+
+describe('the "before recording began" hatch is readable (3:1 non-text contrast, in both themes)', () => {
+  it('the stripe colour holds 3:1 on the chart well and on the card', () => {
+    const css = readFileSync(join(process.cwd(), 'src/styles.css'), 'utf8');
+    const rule = /@utility hatch-unmeasured \{[\s\S]*?\n\}/.exec(css)?.[0] ?? '';
+    const token = /repeating-linear-gradient\(135deg, var\(--idx-([a-z-]+)\)/.exec(rule)?.[1];
+    expect(token).toBeDefined();
+    for (const theme of ['dark', 'light'] as LookTheme[]) {
+      const palette = lookPalette(theme);
+      const base = lookBase[theme];
+      const stripe = resolveToken(base, token as 'field-border', palette);
+      for (const ground of ['well', 'card'] as const) expect(contrast(stripe, resolveToken(base, ground, palette))).toBeGreaterThanOrEqual(3);
+    }
   });
 });

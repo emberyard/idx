@@ -55,7 +55,7 @@ describe('Where did my time go (ticket 732)', () => {
     // groups: by CLI and by ticket
     const { user } = view;
     await user.click((await screen.findAllByRole('button', { name: 'Details' }))[0]!);
-    await user.click(screen.getByRole('button', { name: /By CLI/ }));
+    await user.click(screen.getByRole('button', { name: /By agent/ }));
     await user.click(screen.getByRole('button', { name: /By ticket/ }));
     const clis = document.querySelector('[data-time-group=clis]') as HTMLElement;
     expect(within(clis).getByText('gemini')).toBeInTheDocument();
@@ -97,6 +97,31 @@ describe('Where did my time go (ticket 732)', () => {
     await user.click(screen.getByRole('radio', { name: '30 days' }));
     await waitFor(() => expect(screen.getByTestId('activity-time-perday')).toBeInTheDocument());
     expect(document.querySelectorAll('[data-testid=activity-time-perday] [data-time-day]')).toHaveLength(30);
+  });
+
+  it('30 days: days before recording are hatched columns said once, and the axis names the days and months without cutting them', async () => {
+    const { user } = renderWithIdx(<ActivityPage />, { ...timeState, client: host() });
+    await user.click(screen.getByRole('radio', { name: '30 days' }));
+    const chart = await screen.findByTestId('activity-time-perday');
+    const hatched = chart.querySelectorAll('[data-time-before]');
+    expect(hatched.length).toBeGreaterThanOrEqual(28);
+    for (const el of hatched) expect(el.querySelector('.hatch-unmeasured')).not.toBeNull();
+    // one statement, no second legend chip for the same thing
+    expect(screen.getAllByTestId('activity-time-before')).toHaveLength(1);
+    expect(document.querySelector('[data-time-legend=before]')).toBeNull();
+    const labels = [...chart.querySelectorAll<HTMLElement>('[data-axis-day], [data-axis-month]')];
+    expect(labels.length).toBeGreaterThan(10);
+    for (const el of labels) { expect(el.className).not.toMatch(/\btruncate\b|overflow-hidden/); expect(el.textContent ?? '').not.toContain('…'); }
+    expect(chart.querySelector('[data-axis-month]')?.className).toContain('whitespace-nowrap');
+    // today is labelled (the last bar is never skipped by the stride)
+    expect(chart.querySelectorAll('[data-time-day]')).toHaveLength(30);
+  });
+
+  it('the week rows carry "Wed 18"-style names without the year, and the tiles keep the legend order', async () => {
+    renderWithIdx(<ActivityPage />, { ...timeState, client: host() });
+    await waitFor(() => expect(document.querySelector('[data-time-tile]')).not.toBeNull());
+    expect([...document.querySelectorAll('[data-time-tile]')].map((t) => t.getAttribute('data-time-tile'))).toEqual(['focus', 'agent', 'wait']);
+    for (const el of document.querySelectorAll<HTMLElement>('[data-time-day] > span')) expect(el.textContent ?? '').not.toMatch(/20\d\d/);
   });
 
   it('nothing recorded: the range is "before recording began", not zero time', async () => {

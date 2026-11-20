@@ -69,8 +69,8 @@ function totalsOf(r: Record<string, unknown>): ActivityTotals {
   };
 }
 
-/** One clock: the user's local calendar day of the event time. The stored `day` column can be a different day (UTC) and is not used for grouping. */
-const LOCAL_DAY = `strftime('%Y-%m-%d', e.ts / 1000, 'unixepoch', 'localtime')`;
+/** One clock: the local calendar day the ledger stored when the turn was written (`localDay(ts)`, also in the import migration). It is a plain indexed column, so grouping by it needs no per-row date maths. */
+const LOCAL_DAY = 'e.day';
 
 const GROUP: Record<ActivityGroupBy, { key: string; label: string }> = {
   day: { key: LOCAL_DAY, label: LOCAL_DAY },

@@ -17,9 +17,10 @@ describe('IDX-1183: days before recording began are one note, not seven hatched 
     expect(splitBeforeRecording(days, T0 - DAY).shown).toHaveLength(7);
     expect(splitBeforeRecording(days, null).shown).toHaveLength(7);
   });
-  it('leads with the largest measured figure and hides a zero', () => {
-    expect(timeTiles({ focus: 0, agent: 150_000, wait: 407_000 })).toEqual(['wait', 'agent']);
-    expect(timeTiles({ focus: 3_000, agent: 1_000, wait: 0 })).toEqual(['focus', 'agent']);
+  it('keeps the legend order (You, Agents, Waiting) whatever the sizes, and hides only a zero', () => {
+    expect(timeTiles({ focus: 0, agent: 150_000, wait: 407_000 })).toEqual(['agent', 'wait']);
+    expect(timeTiles({ focus: 1_000_000, agent: 3_000, wait: 90_000 })).toEqual(['focus', 'agent', 'wait']);
+    expect(timeTiles({ focus: 3_000, agent: 9_000_000, wait: 0 })).toEqual(['focus', 'agent']);
     expect(timeTiles({ focus: 0, agent: 0, wait: 0 })).toEqual(['focus', 'agent', 'wait']);
   });
   it('all days before: nothing is drawn, all are named', () => {

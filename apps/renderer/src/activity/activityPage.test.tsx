@@ -143,8 +143,12 @@ describe('Activity page: cost (ticket 1165)', () => {
   it('the Breakdown time column is the replies\' own clock, named so it is not mistaken for the Time card\'s agent time', async () => {
     renderWithIdx(<ActivityPage />, { client: host(), state });
     const breakdown = await screen.findByTestId('activity-breakdown-table');
-    expect(within(breakdown).getByText('Reply time')).toBeInTheDocument();
-    expect(within(breakdown).queryByText(/^Time$/)).toBeNull();
+    expect(within(breakdown).getByText('CLI reply time')).toBeInTheDocument();
+    expect(within(breakdown).queryByText(/^(Reply )?[Tt]ime$/)).toBeNull();
+    // the hover says who measured it, so it is not mistaken for the Time card's "Agents worked"
+    expect(within(breakdown).getByText('CLI reply time').closest('button')).not.toBeNull();
+    expect(C.cost.timeNote).toContain('Measured by the CLI');
+    expect(C.cost.timeNote).toContain('IDX');
   });
   it('totals equal the sum of their rows (by CLI and Breakdown)', async () => {
     renderWithIdx(<ActivityPage />, { client: host(), state });
@@ -317,5 +321,46 @@ describe('IDX-1183: Activity when no cost is reported', () => {
     const column = await screen.findByTestId('activity-column');
     expect(column.style.maxWidth).toBe(`${LAYOUT.activityColumnWidth}px`);
     expect(screen.getByTestId('activity-time').className).toContain('bg-card');
+  });
+});
+
+describe('Daily chart axis and series colours (30 days)', () => {
+  const stamp = (i: number): string => { const d = new Date(NOW - (29 - i) * 24 * HOUR); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const days = Array.from({ length: 30 }, (_, i) => [
+    { day: stamp(i), cli: 'claude', out: 5, turns: 2, costCliUsd: 1 + i / 10 },
+    { day: stamp(i), cli: 'codex', out: 5, turns: 1, costCliUsd: 0.5 },
+  ]).flat();
+  const thirty = () => host({ 'usage.activity': (q) => result({ days, ...(q.groupBy === 'chat' ? { rows: chatRows(), rowCount: 3 } : {}) }) });
+
+  it('the month is its own line under the day, never cut with an ellipsis', async () => {
+    const { user } = renderWithIdx(<ActivityPage />, { client: thirty(), state });
+    await user.click(await screen.findByRole('radio', { name: '30 days' }));
+    await waitFor(() => expect(document.querySelectorAll('[data-testid=activity-daily] [data-day]')).toHaveLength(30));
+    const daily = screen.getByTestId('activity-daily');
+    const labels = [...daily.querySelectorAll<HTMLElement>('[data-axis-day], [data-axis-month]')];
+    expect(labels.length).toBeGreaterThan(30);
+    for (const el of labels) {
+      expect(el.className).not.toMatch(/\btruncate\b|text-ellipsis|overflow-hidden/);
+      expect(el.textContent ?? '').not.toContain('…');
+    }
+    const months = [...daily.querySelectorAll<HTMLElement>('[data-axis-month]')];
+    expect(months.length).toBeGreaterThanOrEqual(1);
+    expect(months.every((m) => /^\p{L}{3,}\.?$/u.test(m.textContent ?? ''))).toBe(true);
+    expect(months.every((m) => m.className.includes('whitespace-nowrap'))).toBe(true);
+    // the day number is a bare number, so it can never need more room than two digits
+    expect([...daily.querySelectorAll<HTMLElement>('[data-axis-day]')].every((d) => /^\d{0,2}$/.test(d.textContent ?? ''))).toBe(true);
+  });
+
+  it('each CLI keeps its own colour, and the legend uses the same one', async () => {
+    const { user } = renderWithIdx(<ActivityPage />, { client: thirty(), state });
+    await user.click(await screen.findByRole('radio', { name: '30 days' }));
+    await waitFor(() => expect(document.querySelectorAll('[data-testid=activity-daily] [data-day]')).toHaveLength(30));
+    const daily = screen.getByTestId('activity-daily');
+    expect(daily.querySelector('i.bg-cli-claude')).not.toBeNull();
+    expect(daily.querySelector('i.bg-chart-1')).not.toBeNull();
+    const bar = daily.querySelector<HTMLElement>(`[data-day="${stamp(5)}"]`)!;
+    expect(bar.querySelector('.bg-cli-claude')).not.toBeNull();
+    expect(bar.querySelector('.bg-chart-1')).not.toBeNull();
+    expect(daily.innerHTML).not.toContain('bg-foreground/');
   });
 });

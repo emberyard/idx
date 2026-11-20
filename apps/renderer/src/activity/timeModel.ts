@@ -6,7 +6,7 @@ import type { TimeDay } from '@idx/protocol/time-ledger';
  * filled the chart with stripes that say nothing. They are told apart here so the chart can say it once ("Before recording began") and draw only the days that
  * have a measurement. The host's numbers are not changed: these days stay in the unrecorded total.
  */
-/** Tiles on the Time card. A zero is hidden when something else was measured, and the largest figure leads. */
+/** Tiles on the Time card, always in the legend's order (You, Agents, Waiting) so the order never changes with the data. A zero is hidden when something else was measured. */
 export function timeTiles(t: { focus: number; agent: number; wait: number }): Array<'focus' | 'agent' | 'wait'> {
   const rows = [
     ['focus', t.focus],
@@ -14,7 +14,7 @@ export function timeTiles(t: { focus: number; agent: number; wait: number }): Ar
     ['wait', t.wait],
   ] as const;
   const live = rows.filter(([, ms]) => ms >= UNITS.secondMs);
-  return [...(live.length > 0 ? live : rows)].sort((a, b) => b[1] - a[1] || rows.findIndex((r) => r[0] === a[0]) - rows.findIndex((r) => r[0] === b[0])).map(([id]) => id);
+  return (live.length > 0 ? live : rows).map(([id]) => id);
 }
 
 export function splitBeforeRecording(days: readonly TimeDay[], since: number | null): { before: TimeDay[]; shown: TimeDay[] } {
