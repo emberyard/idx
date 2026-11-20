@@ -1,4 +1,4 @@
-import { CHAT_MEMORY, CLI_FEATURES, CLI_LOADED, CONTEXT_CHANGES, CONTEXT_INTEL, DETAILS, HEALTH, keysFor, shortcutInfo } from '#config';
+import { CHAT_MEMORY, CLI_FEATURES, CLI_LOADED, CONTEXT_CHANGES, CONTEXT_INTEL, DETAILS, HEALTH, keysFor, PANEL_EMPTY, shortcutInfo } from '#config';
 import { ArrowLeft, ArrowRight, Bot, BookOpen, FileText, ChevronLeft, ChevronRight, Copy, History, Layers, PanelRight, Pin, PinOff, Radio, Square } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useMemo, useState } from 'react';
 import { ChatLinksProvider } from '../chat/ChatLinks';
@@ -313,7 +313,7 @@ export function DetailsView({ projectId }: { projectId: string }) {
                   : showMemory ? <MemoryView sessionId={chat} projectId={projectId} />
                   : showLayers ? <LayersView sessionId={chat} projectId={projectId} />
                   : showTimeline ? <TimelineView sessionId={chat} />
-                  : !active ? <EmptyState variant="page" icon={PanelRight} title={DETAILS.copy.empty} description={DETAILS.copy.emptyHint} />
+                  : !active ? <EmptyState variant="page" icon={PanelRight} title={DETAILS.copy.empty} description={DETAILS.copy.emptyHint} action={<BrowseFilesButton />} />
                   : resolved ? <ItemBody resolved={resolved} chat={chat} root={project?.path ?? ''} timeline={timeline} />
                   : <EmptyState variant="page" icon={PanelRight} title={DETAILS.copy.gone} description={DETAILS.copy.goneHint} />}
               </ChatLinksProvider>
@@ -323,4 +323,10 @@ export function DetailsView({ projectId }: { projectId: string }) {
       </div>
     </div>
   );
+}
+
+/** ticket 1247 r2: the empty Opened tab's one action: the project's files, where most things to read are. */
+function BrowseFilesButton() {
+  const actions = useActions();
+  return <Button size="sm" variant="secondary" onClick={() => actions.openPanel('files')}>{PANEL_EMPTY.opened.action}</Button>;
 }

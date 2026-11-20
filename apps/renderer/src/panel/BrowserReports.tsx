@@ -1,11 +1,11 @@
-import { BROWSER_REPORTS } from '#config';
+import { BROWSER_REPORTS, PANEL_EMPTY } from '#config';
 import { FileText, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react';
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { type BrowserReport, type BrowserTab, preload } from '../host/preload';
 import { cn } from '../lib/cn';
 import { formatAge } from '../lib/format';
-import { useIdx } from '../store/context';
-import { EmptyState, IconButton, Row, SearchField, Tooltip } from '../ui';
+import { useActions, useIdx } from '../store/context';
+import { Button, EmptyState, IconButton, Row, SearchField, Tooltip } from '../ui';
 import { type BrowserMode, changedOnDisk, groupReports, isReportTab, reportName, tabForUrl } from './reportsModel';
 
 const COPY = BROWSER_REPORTS.copy;
@@ -58,6 +58,7 @@ interface ListProps {
 
 /** ticket 658: Reports, one row per file: name from <title>, grouped by folder, newest first, searchable; a calm dot = changed on disk. */
 function ReportsList({ fill = false, projectId, reports, tabs, activeId, onOpen, onRemove }: ListProps) {
+  const actions = useActions();
   const root = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useFold(projectId, root);
   const [query, setQuery] = useState('');
@@ -92,7 +93,8 @@ function ReportsList({ fill = false, projectId, reports, tabs, activeId, onOpen,
       </div>
       <div role="list" aria-label={COPY.listLabel} className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
         {reports.length === 0 ? (
-          fill ? <EmptyState variant="page" icon={FileText} title={COPY.emptyTitle} description={COPY.emptyBody} /> : (
+          fill ? <EmptyState variant="page" icon={FileText} title={COPY.emptyTitle} description={COPY.emptyBody}
+            action={<Button size="sm" variant="secondary" data-testid="reports-ask" onClick={() => actions.mentionInComposer(PANEL_EMPTY.reports.prompt)}>{PANEL_EMPTY.reports.action}</Button>} /> : (
             <div className="px-1.5 py-3 type-meta text-muted-foreground">
               <p className="font-medium text-foreground">{COPY.emptyTitle}</p>
               <p className="mt-1">{COPY.emptyBody}</p>

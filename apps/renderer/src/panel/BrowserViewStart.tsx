@@ -1,6 +1,7 @@
-import { BROWSER, BROWSER_LOAD, recentUrl, resolveSearchTemplate, searchQueryOf } from '#config';
+import { BROWSER, BROWSER_LOAD, PANEL_EMPTY, recentUrl, resolveSearchTemplate, searchQueryOf } from '#config';
 import { usePrefs } from '../theme/prefs';
 import { Clock, FileText, Globe, Server, TriangleAlert } from 'lucide-react';
+import { EmptyState } from '../ui';
 import { preload, type DevServer } from '../host/preload';
 import { useState } from 'react';
 import { StopConfirm, useStopConfirm } from '../ui/StopConfirm';
@@ -62,7 +63,7 @@ function DevServerRow({ projectId, server: s, rowCls, onOpen }: { projectId: str
  * recent URLs. Calm: one column, hairline rows, no chrome of its own. ticket 87: no address field of its own; the
  * toolbar's address bar (focused when this page shows, ⌘L) is the one place to type a URL or a search.
  */
-export function BrowserStartPage({ projectId, servers, recent, onOpen, onClearRecent }: { projectId: string; servers: DevServer[]; recent: string[]; onOpen: (url: string) => void; onClearRecent?: () => void }) {
+export function BrowserStartPage({ projectId, servers, recent, onOpen, onClearRecent, onTypeAddress }: { projectId: string; servers: DevServer[]; recent: string[]; onOpen: (url: string) => void; onClearRecent?: () => void; /** ticket 1247 r2: the empty start page's one action puts the caret in the address bar. */ onTypeAddress?: () => void }) {
   const copy = BROWSER_LOAD.start;
   const index = useProjectIndex(projectId);
   const lastFile = recent.find((u) => /^file:/i.test(u)) ?? null;
@@ -77,7 +78,12 @@ export function BrowserStartPage({ projectId, servers, recent, onOpen, onClearRe
     ...(lastFile && pathOfFileUrl(lastFile) !== index ? [{ key: 'last', icon: Clock, name: pathOfFileUrl(lastFile)?.split('/').filter(Boolean).at(-1) ?? lastFile, help: copy.lastFile, target: lastFile }] : []),
   ];
   return (
-    <div data-testid="browser-start" className="absolute inset-0 overflow-auto bg-background">
+    // ticket 1247 r2: no fill of its own: the start page sits on the panel's surface like every other tab's body.
+    <div data-testid="browser-start" className="absolute inset-0 overflow-auto">
+      {mine.length === 0 && servers.length === 0 && web.length === 0 ? (
+        <EmptyState variant="page" icon={Globe} title={PANEL_EMPTY.browser.title} description={PANEL_EMPTY.browser.body}
+          {...(onTypeAddress ? { action: <Button size="sm" variant="secondary" data-start="type-address" onClick={onTypeAddress}>{PANEL_EMPTY.browser.action}</Button> } : {})} />
+      ) : (
       <div className="mx-auto flex max-w-browser-start flex-col gap-6 px-4 py-8">
         {mine.length > 0 ? (
           <section aria-label={copy.project} className="flex flex-col gap-1">
@@ -116,8 +122,8 @@ export function BrowserStartPage({ projectId, servers, recent, onOpen, onClearRe
             ))}
           </section>
         ) : null}
-        {mine.length === 0 && servers.length === 0 && web.length === 0 ? <p className="px-2 text-sm text-muted-foreground">{copy.hint}</p> : null}
       </div>
+      )}
     </div>
   );
 }

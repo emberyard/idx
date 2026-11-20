@@ -383,6 +383,8 @@ export interface IdxBridge {
     pathInfo?(paths: string[]): Promise<(PathInfo | null)[]>;
     /** IDX-917: the text of a markdown note outside every project. Optional: an older main has none. */
     readMarkdown?(absPath: string): Promise<MarkdownRead | null>;
+    /** ticket 1247 r2: a PDF's first page as a data URL, or null. Optional: an older main has none. */
+    fileThumbnail?(absPath: string): Promise<string | null>;
     /** Installed editors (EDITORS order), detected once per launch. */
     listEditors(): Promise<EditorId[]>;
     /** Opens Electron's Chromium + Node.js notices (ABOUT.runtimeLicencesFile) in the default app; false when this build has none. */

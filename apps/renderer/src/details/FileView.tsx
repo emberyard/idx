@@ -1,5 +1,5 @@
-import { DETAILS, FILE_OPEN, UNITS } from '#config';
-import { Code, Copy, FileQuestion, FolderOpen, Globe } from 'lucide-react';
+import { DETAILS, editorLabel, FILE_OPEN, UNITS } from '#config';
+import { AppWindow, ChevronDown, Code, Copy, FileQuestion, FolderOpen, Globe, WrapText } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { CodeBlock } from '../chat/CodeBlock';
 import { useChatLinks } from '../chat/ChatLinks';
@@ -12,18 +12,22 @@ import { editLines } from '../chat/ToolStep';
 import { preload } from '../host/preload';
 import { copyText } from '../lib/clipboard';
 import { basename, fileUrl } from '../lib/fileUrl';
-import { useEditor } from '../lib/editor';
+import { useEditor, useInstalledEditors } from '../lib/editor';
 import { plural } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { UnifiedLines } from '../panel/DiffLines';
 import { useClient } from '../store/context';
-import { AsyncBoundary, Button, EmptyState, SkeletonList, Tabs, Tooltip } from '../ui';
+import { AsyncBoundary, Button, DropdownMenu, EmptyState, IconButton, type MenuEntry, SkeletonList, Tabs, Tooltip } from '../ui';
 import { CsvPreview, HtmlPreview, ImagePreview, JsonPreview, MediaPreview, NoPreview, NotebookPreview } from './FilePreviews';
 import { editsOf } from './itemKinds';
 import { extOf, FILE_KIND_LABEL, fileKindOf, hasSourceTab, isTextKind, langFor, type FileKind } from './fileKinds';
 import { LinesViewer } from './LinesViewer';
 
 const C = DETAILS.file.copy;
+/** ticket 1247 r2: long lines wrap by default in a code preview, remembered for every file (a per-viewer convenience). */
+const WRAP_KEY = 'idx:files:wrap';
+const readWrap = (): boolean => { try { return localStorage.getItem(WRAP_KEY) !== '0'; } catch { return true; } };
+const writeWrap = (on: boolean): void => { try { localStorage.setItem(WRAP_KEY, on ? '1' : '0'); } catch { /* private window: not remembered */ } };
 /** A file type in words for the no-preview card: its extension in capitals (`ZIP`), or "These" when it has none. */
 const extLabel = (abs: string): string => { const e = extOf(abs); return e ? e.toUpperCase() : 'These'; };
 const NO_EDITS: readonly TimelineItem[] = [];
@@ -36,9 +40,12 @@ type Mode = 'preview' | 'source' | 'changes';
  * ticket 526: THE file viewer. Details shows it for a chat's file (with that chat's edits); the Files panel and a popped-out file window show
  * the same component with no timeline (so no Changes tab). `path` is absolute.
  */
-export function FileView({ path, root, timeline = NO_EDITS }: { path: string; root: string; timeline?: readonly TimelineItem[] }) {
+export function FileView({ path, root, timeline = NO_EDITS, showPath = true }: { path: string; root: string; timeline?: readonly TimelineItem[]; /** ticket 1247 r2: the Files tab shows the path as its breadcrumb, so the view does not repeat it. */ showPath?: boolean }) {
   const client = useClient();
-  const editor = useEditor();
+  useEditor(); // loads the installed editors, so Open in… names them
+  const installed = useInstalledEditors((s) => s.list);
+  const [wrap, setWrapState] = useState(readWrap);
+  const setWrap = (on: boolean): void => { setWrapState(on); writeWrap(on); };
   const links = useChatLinks();
   const kind = fileKindOf(path);
   const name = basename(path);
@@ -68,21 +75,36 @@ export function FileView({ path, root, timeline = NO_EDITS }: { path: string; ro
   // ticket 510: an HTML page or a file outside the project belongs in the Browser panel; here it is a fallback view, so that button leads.
   const opensInBrowser = kind === 'html' || rel === null;
   const outsideRead = rel === null && kind === 'markdown' && text.data != null;
-  const actions = (
-    <div className="flex flex-wrap items-center gap-1.5">
-      <Button size="sm" variant="quiet" onClick={() => editor.open(abs)}><Code />{FILE_OPEN.copy.openInEditor(editor.label)}</Button>
-      <Button size="sm" variant="quiet" onClick={() => void preload().revealInFinder(abs)}><FolderOpen />{FILE_OPEN.copy.reveal}</Button>
-      <Button size="sm" variant="quiet" onClick={() => void copyText(abs, 'the path')}><Copy />{FILE_OPEN.copy.copyPath}</Button>
-      {opensInBrowser && links ? <Button size="sm" variant={kind === 'html' || (isTextKind(kind) && !outsideRead) ? 'primary' : 'quiet'} onClick={() => links.openInPanel(fileHref(abs))}><Globe />{C.openBrowser}</Button> : null}
-    </div>
-  );
+  // ticket 1247 r2: ONE "Open in…" menu (the default app, each editor found on this Mac, Finder, Copy path), never a row of text buttons.
+  const openIn: MenuEntry[] = [
+    { kind: 'item', id: 'default', label: C.defaultApp, icon: AppWindow, onSelect: () => void preload().openInEditor(abs, 'default') },
+    ...(installed ?? []).map((id): MenuEntry => ({ kind: 'item', id: `editor-${id}`, label: editorLabel(id), icon: Code, onSelect: () => void preload().openInEditor(abs, id) })),
+    ...(opensInBrowser && links ? [{ kind: 'item' as const, id: 'browser', label: C.openBrowser, icon: Globe, onSelect: () => links.openInPanel(fileHref(abs)) }] : []),
+    { kind: 'separator', id: 'sep' },
+    { kind: 'item', id: 'reveal', label: FILE_OPEN.copy.reveal, icon: FolderOpen, onSelect: () => void preload().revealInFinder(abs) },
+    { kind: 'item', id: 'copy', label: FILE_OPEN.copy.copyPath, icon: Copy, onSelect: () => void copyText(abs, 'the path') },
+  ];
+  // The code view is the one whose lines can run past the edge: it gets the same Wrap switch as Changes.
+  const codeShown = body !== null && shownMode !== 'changes' && (shownMode === 'source' || kind === 'code');
   const head = (
-    <div className="flex min-w-0 flex-col gap-1">
-      <h2 data-testid="item-title" className="min-w-0 truncate card-title" title={abs}>{name}</h2>
-      {projectRelative(root, abs) !== name ? <p className="truncate text-xs text-muted-foreground" title={abs}>{projectRelative(root, abs)}</p> : null}
-      <p className="text-xs text-muted-foreground tabular-nums">{facts.join(' · ')}</p>
-      {actions}
-      {tabs.length > 1 ? <div className="pt-1"><Tabs label="File view" value={shownMode} onValueChange={setMode} items={tabs} /></div> : null}
+    <div className="flex min-w-0 flex-col gap-2">
+      <div className="flex min-w-0 items-start gap-2">
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <h2 data-testid="item-title" className="min-w-0 truncate card-title" title={abs}>{name}</h2>
+          {showPath && projectRelative(root, abs) !== name ? <p className="truncate type-meta text-muted-foreground" title={abs}>{projectRelative(root, abs)}</p> : null}
+          <p className="type-meta text-subtle-foreground tabular-nums">{facts.join(' · ')}</p>
+        </div>
+      <div data-testid="file-toolbar" className="flex shrink-0 items-center gap-1.5">
+        {codeShown ? (
+          <Tooltip label={C.wrap}>
+            <IconButton label={C.wrap} size="sm" variant="quiet" aria-pressed={wrap} data-testid="file-wrap" onClick={() => setWrap(!wrap)}><WrapText /></IconButton>
+          </Tooltip>
+        ) : null}
+        <DropdownMenu label={C.openIn} align="end" entries={openIn}
+          trigger={(p) => <Button {...p} size="sm" variant="secondary" data-testid="file-open-in">{C.openIn}<ChevronDown aria-hidden /></Button>} />
+      </div>
+      </div>
+      {tabs.length > 1 ? <Tabs label="File view" value={shownMode} onValueChange={setMode} items={tabs} className="self-start" /> : null}
     </div>
   );
   const calm = (title: string, description?: string, withLocate = false) => (
@@ -98,7 +120,7 @@ export function FileView({ path, root, timeline = NO_EDITS }: { path: string; ro
   else if (!isTextKind(kind)) {
     // ticket 1247: the app's window has no PDF viewer (plugins are off), so a PDF gets the open-elsewhere card instead of a blank frame.
     content = kind === 'image' || kind === 'svg' ? <ImagePreview abs={abs} />
-      : kind === 'pdf' ? <NoPreview abs={abs} why={C.noPreviewWhy(FILE_KIND_LABEL.pdf)} />
+      : kind === 'pdf' ? <NoPreview abs={abs} why={C.noPreviewWhy(FILE_KIND_LABEL.pdf)} thumbnail />
       : <MediaPreview abs={abs} kind={kind === 'audio' ? 'audio' : 'video'} />;
   } else if (rel === null && !(kind === 'markdown' && (text.status === 'loading' || text.data != null))) content = calm(C.outside, C.outsideHint);
   else if (text.status === 'error') content = calm(C.gone, C.goneHint, true);
@@ -107,8 +129,8 @@ export function FileView({ path, root, timeline = NO_EDITS }: { path: string; ro
       <AsyncBoundary status={text.status} error={text.error} isEmpty={false} onRetry={text.retry} errorTitle={C.gone}
         skeleton={<SkeletonList rows={6} rowClassName="h-control-xs" label="Loading file" />} empty={calm(C.gone, C.goneHint, true)}>
         {text.data?.kind === 'binary' ? <NoPreview abs={abs} why={C.noPreviewWhy(extLabel(abs))} />
-          : text.data?.kind === 'too_large' ? calm(C.tooLarge(Math.round(text.data.size / UNITS.kb)))
-          : body !== null ? <TextBody kind={kind} mode={shownMode} text={body} path={abs} name={name} {...(at ? { line: at.line, nonce: at.nonce } : {})} />
+          : text.data?.kind === 'too_large' ? <NoPreview abs={abs} why={C.tooLarge(Math.round(text.data.size / UNITS.kb))} />
+          : body !== null ? <TextBody kind={kind} mode={shownMode} text={body} path={abs} name={name} wrap={wrap} {...(at ? { line: at.line, nonce: at.nonce } : {})} />
           : null}
       </AsyncBoundary>
     );
@@ -121,8 +143,8 @@ export function FileView({ path, root, timeline = NO_EDITS }: { path: string; ro
   );
 }
 
-function TextBody({ kind, mode, text, path, name, line, nonce }: { kind: FileKind; mode: Mode; text: string; path: string; name: string; line?: number; nonce?: number }) {
-  if (mode === 'source' || kind === 'code') return <div className="min-w-0 overflow-auto"><CodeBlock code={text} lang={langFor(path)} lineNumbers targetLine={line} targetNonce={nonce} /></div>;
+function TextBody({ kind, mode, text, path, name, line, nonce, wrap }: { kind: FileKind; mode: Mode; text: string; path: string; name: string; line?: number; nonce?: number; wrap: boolean }) {
+  if (mode === 'source' || kind === 'code') return <div className="min-w-0"><CodeBlock code={text} lang={langFor(path)} lineNumbers targetLine={line} targetNonce={nonce} wrap={wrap} /></div>;
   switch (kind) {
     case 'markdown': return <MarkdownPage text={text} path={path} />;
     case 'html': return <HtmlPreview text={text} dirUrl={fileUrl(path.slice(0, path.lastIndexOf('/')) || '/')} />;

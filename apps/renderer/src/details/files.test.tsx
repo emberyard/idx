@@ -46,7 +46,10 @@ describe('ticket 263: a file opens in Details with Preview, Source and Changes',
     expect(await within(v).findByRole('heading', { name: 'Hello' })).toBeInTheDocument();
     expect(within(v).getByTestId('item-title')).toHaveTextContent('README.md');
     expect(within(v).queryByRole('tab', { name: DETAILS.file.copy.changes })).toBeNull();
-    for (const n of ['^Open (in|with) ', FILE_OPEN.copy.reveal, FILE_OPEN.copy.copyPath]) expect(within(v).getByRole('button', { name: new RegExp(n) })).toBeInTheDocument();
+    // ticket 1247 r2: one Open in… menu holds the ways to open the file.
+    await user.click(within(v).getByTestId('file-open-in'));
+    for (const n of [DETAILS.file.copy.defaultApp, FILE_OPEN.copy.reveal, FILE_OPEN.copy.copyPath]) expect(await screen.findByRole('menuitem', { name: new RegExp(n) })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
     await user.click(within(v).getByRole('tab', { name: DETAILS.file.copy.raw }));
     expect(v).toHaveAttribute('data-mode', 'source');
     await waitFor(() => expect(v.textContent).toContain('# Hello'));
@@ -55,7 +58,8 @@ describe('ticket 263: a file opens in Details with Preview, Source and Changes',
     openFile(`${ROOT}/a.txt`);
     const { user } = view({ 'a.txt': text('x\ny') });
     const v = await screen.findByTestId('file-view');
-    await user.click(within(v).getByRole('button', { name: new RegExp(DETAILS.file.copy.reveal) }));
+    await user.click(within(v).getByTestId('file-open-in'));
+    await user.click(await screen.findByRole('menuitem', { name: new RegExp(DETAILS.file.copy.reveal) }));
     expect(getPreloadMock().revealInFinder).toHaveBeenCalledWith(`${ROOT}/a.txt`);
     expect(within(v).queryByRole('button', { name: DETAILS.copy.saveCopy })).toBeNull();
   });

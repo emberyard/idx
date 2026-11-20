@@ -1,3 +1,4 @@
+import { PANEL_EMPTY } from '#config';
 import { usePanelPopOut } from './panelPopOut';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { act, createEvent, fireEvent, screen, within } from '@testing-library/react';
@@ -102,7 +103,10 @@ describe('BrowserView', () => {
     vi.mocked(pm().browser.devServers).mockResolvedValue([]);
     const { rerender: _r } = renderWithIdx(<BrowserView projectId="p1" />, { state: { projects: { p1: { id: 'p1', path: '/Users/me/site' } } } as never });
     act(() => push(state([], [])));
-    expect(screen.getByTestId('browser-start')).toHaveTextContent('Type an address or a search above');
+    // ticket 1247 r2: the empty start page says what the Browser is for and offers one action: the caret in the address bar.
+    expect(screen.getByTestId('browser-start')).toHaveTextContent(PANEL_EMPTY.browser.body);
+    await userEvent.click(screen.getByRole('button', { name: PANEL_EMPTY.browser.action }));
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Address' }));
     act(() => push(state([], ['file:///Users/me/My%20Reports/q3.html', 'http://localhost:5173/'])));
     const last = screen.getByRole('button', { name: /q3\.html/ });
     await userEvent.click(last);
@@ -149,8 +153,11 @@ describe('BrowserView', () => {
     vi.mocked(pm().browser.onDevServers).mockImplementation((_p, cb) => { live = cb; return () => {}; });
     renderWithIdx(<BrowserView projectId="p1" />);
     act(() => push(state([tab({ url: '', title: '' })])));
-    expect(screen.getByRole('tab', { name: 'New tab' })).toBeInTheDocument();
-    expect(screen.getByText(/No dev server is running/)).toBeInTheDocument();
+    // ticket 1247 r2: one page, one control row: no tab row, New tab sits in the address row.
+    expect(screen.queryByRole('tablist', { name: 'Browser tabs' })).toBeNull();
+    expect(screen.getByTestId('browser-tabrow')).not.toBeVisible();
+    expect(screen.getByRole('button', { name: 'New tab' })).toBeInTheDocument();
+    expect(screen.getByText(PANEL_EMPTY.browser.body)).toBeInTheDocument();
     act(() => live([{ url: 'http://localhost:8080', port: 8080, pid: 7, process: 'python3' }]));
     await userEvent.click(screen.getByRole('button', { name: /^localhost:8080/ }));
     expect(pm().browser.navigateTab).toHaveBeenCalledWith('t1', 'http://localhost:8080');
@@ -346,7 +353,7 @@ describe('BrowserView', () => {
     const address = screen.getByRole('textbox', { name: 'Address' });
     expect(address.parentElement?.className).toContain('overflow-hidden');
     expect([...form.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).toEqual(
-      ['Back', 'Forward', 'Reload', 'Annotate', 'Developer tools', 'More browser actions']);
+      ['Back', 'Forward', 'Reload', 'Annotate', 'Developer tools', 'More browser actions', 'New tab']);
     expect(screen.queryByRole('button', { name: 'Pop out browser tab' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Reset zoom' })).toBeNull();
   });
@@ -415,7 +422,7 @@ describe('BrowserView', () => {
     vi.mocked(pm().browser.captureFull).mockResolvedValue('/data/screenshots/full.png');
     vi.mocked(pm().views.popOut).mockResolvedValue({ ok: true, windowId: 'v1', existing: false });
     const { store } = renderWithIdx(<BrowserView projectId="p1" />);
-    act(() => push(state([tab({ favicon: 'data:image/png;base64,AAAA' })])));
+    act(() => push(state([tab({ favicon: 'data:image/png;base64,AAAA' }), tab({ id: 't2', title: 'Other', active: false })])));
     expect(screen.getByRole('tab', { name: 'Dev' }).previousSibling).toHaveAttribute('src', 'data:image/png;base64,AAAA');
     await userEvent.click(screen.getByRole('button', { name: 'More browser actions' }));
     await userEvent.click(screen.getByRole('menuitem', { name: /Attach full page screenshot only/ }));

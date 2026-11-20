@@ -77,6 +77,18 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
   useEffect(() => { wideRef.current = wide; });
   const leaving = sidebarClosing || panelClosing;
   useFlipOnChange(`${sidebarWanted}|${panelDocked}`, () => [shellColumn.current], leaving ? { ms: 'base', curve: 'standard' } : { ms: 'slow', curve: 'drawer' }, wideChanged || motionIsQuiet());
+  const asideFullHeight = placement === 'dock' && !maximized;
+  const aside = panelMounted && panel ? (
+    <PanelAside placement={placement} maximized={maximized} width={panelWidth} closing={panelClosing}>
+      {asideFullHeight ? (
+        <ResizeHandle orientation="vertical" label="Resize panel" direction={-1}
+          value={panelWidth} min={pb.min} max={pb.max} defaultValue={panelDefault}
+          onChange={(v) => actions.resize('panel', v)} onDragChange={actions.setResizing}
+          className="absolute inset-y-0 left-0 -translate-x-1/2" />
+      ) : null}
+      {panel}
+    </PanelAside>
+  ) : null;
   return (
     <ShellContext.Provider value={{ wide, rail, overlayOpen, setOverlayOpen, panelReplaces: placement === 'replace' }}>
       {/* The sidebar runs the full window height (its top bar-height strip is the traffic-light drag area);
@@ -103,19 +115,11 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
             {/* Maximized panel, or a window too narrow for both: the chat stays mounted (scroll position, draft) but hidden; the panel's back control brings it back. */}
             <main hidden={(maximized && panel) || (panelReplaces && !panelClosing) ? true : undefined} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">{main}</main>
             <ChangesAutoOpen />
-            {panelMounted && panel ? (
-              <PanelAside placement={placement} maximized={maximized} width={panelWidth} closing={panelClosing}>
-                {placement === 'dock' && !maximized ? (
-                  <ResizeHandle orientation="vertical" label="Resize panel" direction={-1}
-                    value={panelWidth} min={pb.min} max={pb.max} defaultValue={panelDefault}
-                    onChange={(v) => actions.resize('panel', v)} onDragChange={actions.setResizing}
-                    className="absolute inset-y-0 left-0 -translate-x-1/2" />
-                ) : null}
-                {panel}
-              </PanelAside>
-            ) : null}
+            {asideFullHeight ? null : aside}
           </div>
         </div>
+        {/* ticket 1247 r2: a docked panel runs the full window height beside the column, so its tab row sits on the header line (44) like the sidebar's band. */}
+        {asideFullHeight ? aside : null}
       </div>
     </ShellContext.Provider>
   );
@@ -164,7 +168,8 @@ function PanelAside({ placement, maximized, width, closing, children }: { placem
   const fills = maximized || placement === 'replace';
   return (
     <aside aria-label="Panel" data-close-pane="panel" data-placement={placement} data-maximized={maximized} data-closing={closing || undefined} style={fills ? undefined : { width }}
-      className={cn('flex flex-col border-border bg-background data-[closing]:pointer-events-none data-[closing]:animate-panel-out', enter, fills ? (closing && !maximized ? 'absolute inset-0 z-30' : 'relative min-w-0 flex-1') : 'shrink-0 border-l',
+      // ticket 1247 r2 (DESIGN-V3): a docked panel is the panel level (the sidebar's fill) with one hairline on its left edge; filling the column it is the page.
+      className={cn('flex flex-col border-sidebar-border data-[closing]:pointer-events-none data-[closing]:animate-panel-out', enter, fills ? cn('bg-background', closing && !maximized ? 'absolute inset-0 z-30' : 'relative min-w-0 flex-1') : 'shrink-0 border-l bg-sidebar',
         // ticket 1181 (1b-6): a docked panel that is leaving is taken out of the flow at its own width, so the column beside it moves at once (and slides, see useFlipOnChange) while the panel slides out over it.
         !fills && (closing ? 'absolute inset-y-0 right-0 z-30' : 'relative'))}>
       {children}

@@ -433,13 +433,15 @@ function Changes({ projectId }: { projectId: string }) {
 
   const emptyFor = (): ReactElement => {
     if (noTurns && sessionId && listedOnCard) return <EmptyState variant="page" icon={FileDiff} title={C.turnNotSaved} description={C.turnNotSavedWhy} action={<Button size="sm" variant="secondary" data-testid="turn-not-saved-commit" onClick={() => setScope('commit')}>{C.scope.commit}</Button>} />;
-    if (noTurns || !sessionId) return <EmptyState variant="page" icon={FileDiff} title={C.emptyChat} description="Files the agent edits show here, turn by turn." />;
+    // ticket 1247 r2: every empty view offers one way on: the folder's uncommitted work (when it is a git repository).
+    const toCommit = git?.repo && scope !== 'commit' ? { action: <Button size="sm" variant="secondary" data-testid="empty-show-commit" onClick={() => pickScope('commit')}>{C.scope.commit}</Button> } : {};
+    if (noTurns || !sessionId) return <EmptyState variant="page" icon={FileDiff} title={C.emptyChat} description="Files the agent edits show here, turn by turn." {...toCommit} />;
     if (scope === 'commit') {
       const sub = git && git.ahead > 0 ? C.commitsNotPushed(git.ahead) : git?.branch ? C.upToDate(git.branch) : undefined;
       return <EmptyState variant="page" icon={FileDiff} title={C.nothingToCommit} {...(sub ? { description: sub } : {})} />;
     }
-    if (scope === 'chat') return <EmptyState variant="page" icon={FileDiff} title={listedOnCard ? CHANGED_FILES.diffGone : C.emptyChat} />;
-    return <EmptyState variant="page" icon={FileDiff} title={C.emptyTurn} description="The agent read files or ran commands, but did not edit any." />;
+    if (scope === 'chat') return <EmptyState variant="page" icon={FileDiff} title={listedOnCard ? CHANGED_FILES.diffGone : C.emptyChat} {...toCommit} />;
+    return <EmptyState variant="page" icon={FileDiff} title={C.emptyTurn} description="The agent read files or ran commands, but did not edit any." {...toCommit} />;
   };
 
   const showFiles = state === 'ready';

@@ -2288,6 +2288,14 @@ export const ACTION_COPY = {
  * menu, right after its tabs and away from Maximize / Close, holding Pop out (for what the tab shows; left out when there is
  * nothing to pop out), Maximize / Restore and Close. The row label is the app-wide `ACTION_COPY.popOut`; the hover text says what goes.
  */
+/** ticket 1247 r2: every right-panel tab's empty state: one sentence of what the tab is for, and one action that fills it. */
+export const PANEL_EMPTY = {
+  terminal: { title: 'No terminal yet', body: 'A shell in the project folder, beside the chat.', action: 'New terminal' },
+  browser: { title: 'Nothing open yet', body: 'Web pages and the dev servers this project runs show here.', action: 'Type an address' },
+  reports: { action: 'Ask for a report', prompt: 'Write an HTML report in this project about ' },
+  opened: { action: 'Browse files' },
+} as const;
+
 export const PANEL_MENU = {
   label: 'Panel menu',
   popOutWhat: { files: 'Opens the file shown in its own window', browser: 'Opens this browser tab in its own window', diff: 'Opens the changes in their own window', terminal: 'Opens this terminal in its own window', details: 'Opens this item in its own window', reports: 'Opens this report in its own window' },
@@ -2301,6 +2309,13 @@ export const PANEL_MENU = {
   /** Tabs always in the row while the panel is narrow; the rest go under More (the tab in front always shows). */
   tabsFirst: ['diff', 'files', 'browser'] as const,
   moreTabs: 'More',
+  /**
+   * ticket 1247 r2: how the tab row decides what fits (px). A tab is about `charPx` per letter plus `tabPadPx`; `chromePx` is the row's padding,
+   * the More button and the three buttons at the right. Tabs are kept in order while they fit; the tab in front always stays.
+   */
+  fit: { charPx: 8, tabPadPx: 20, chromePx: 176 },
+  /** ticket 1247 r2: how long the Opened tab glows after an open from the chat brought it to the front (ms). */
+  openedFlashMs: 1600,
   moreTabsLabel: 'More panel tabs',
   maximize: 'Maximize panel',
   restore: 'Restore panel',
@@ -2724,14 +2739,6 @@ export const LAYOUT = {
    * buttons), which is the smallest window; at Display size Large that window is only 554px wide in CSS px.
    */
   topBarCompactMaxWidth: 720,
-  /**
-   * IDX-1247: the right panel's tabs are words only. A header at least this wide shows the five usual tabs (Changes, Files, Browser, Reports,
-   * Terminal) beside its three buttons; each further tab (Opened) needs `panelTabExtraPx` more. Narrower, Changes, Files, Browser and the tab
-   * in front stay and the rest go under More; under `panelActiveLabelMinWidth` only the tab in front stays. Never icon-only.
-   */
-  panelTabLabelsMinWidth: 460,
-  panelTabExtraPx: 72,
-  panelActiveLabelMinWidth: 320,
   /**
    * IDX-218: the chat header drops the "Continue on phone" label as it narrows, so the title and the chat menu never get
    * squeezed to a few pixels (they did at Display size Large). IDX-230: the model and account chips left the header.
@@ -5197,6 +5204,13 @@ export const FILES_PANEL = {
     capped: (shown: number, why: 'entries' | 'time') =>
       why === 'time' ? `Stopped after ${shown.toLocaleString('en-US')} items (the folder is very large). Use Filter to find a file.` : `Showing the first ${shown.toLocaleString('en-US')} items. Use Filter to find a file.`,
     showMore: (n: number) => `Show ${n.toLocaleString('en-US')} more`,
+    /** ticket 1247 r2: a file this chat changed, its mark in the tree (M, as in Changes), and a folder that holds one. */
+    changedLetter: 'M',
+    changedInChat: 'Changed in this chat',
+    changedInChatFolder: 'Holds files changed in this chat',
+    /** ticket 1247 r2: the breadcrumb's first step, back to the whole tree. */
+    crumbRoot: 'Files',
+    crumbLabel: 'File location',
   },
   /** `files.tree` depth for the filter's one-shot listing (the host's max). */
   filterDepth: 8,
@@ -12223,6 +12237,11 @@ export const DETAILS = {
       noPreviewWhy: (kind: string) => `${kind} files are not shown inside the app. Open it in the app your Mac uses for it.`,
       cannotPlay: 'This file did not play here. Open it in the app your Mac uses for it.',
       openWithDefault: 'Open in default app',
+      /** ticket 1247 r2: the one menu of ways to open a file, its first row, and the code view's line-wrap switch. */
+      openIn: 'Open in…', defaultApp: 'Default app', wrap: 'Wrap long lines',
+      firstPage: (name: string) => `First page of ${name}`,
+      firstPageTitle: 'First page only',
+      firstPageWhy: 'The app shows the first page of a PDF. Open it to read all of it.',
       /** The facts line of a file that is not text and has no preview of its own. */
       fileKind: 'File',
       previewTitle: (name: string) => `Preview ${name}`,
