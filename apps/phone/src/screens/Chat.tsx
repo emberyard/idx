@@ -4,7 +4,10 @@ import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { repairReplays } from '@idx/protocol/replay-repair';
 import type { Message } from '@idx/protocol/schemas';
-import { isReachabilityError, phoneShip, queueSend, stepTitleNow } from '@idx/phone-core';
+import { isReachabilityError, phoneShip, queueSend, stepTitleNow, voiceStatusWords } from '@idx/phone-core';
+import { VOICE_NOTES, joinVoiceText } from '@idx/protocol/config-voice';
+import { featureSince } from '@idx/protocol/config-compat';
+import { VoiceLane, VoiceMic, canRecord, readSendStraightAway, useVoiceNote } from '../parts/VoiceNote';
 import { hrefOf, loadChat, loadResult, loadSafety, useConn } from '../app';
 import { enqueue, readOutbox, writeOutbox } from '../outbox';
 import { prependChat, upsertSession, usePhone } from '../store';
@@ -321,6 +324,29 @@ export function ChatScreen({ id }: { id: string }) {
     setHearing(true);
     try { rec.start(); } catch { ear.current = null; setHearing(false); }
   };
+  // IDX-1247: the box grows with its text (up to the CSS max-height, then scrolls), so a dictated note can be read before it is sent.
+  useLayoutEffect(() => {
+    const el = formRef.current?.querySelector('textarea');
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [text]);
+  // IDX-1247: voice notes. The Mac turns the note into text; it lands in the box for review (or is sent, if this phone says so).
+  const voiceOk = useV2((v) => v.voice);
+  const voice = useVoiceNote({
+    call: (m, p, opts) => conn.call(m, p, opts),
+    ask: async () => {
+      if (voiceOk === false) return { ready: false, message: VOICE_NOTES.copy.errors.macOld(featureSince('voice.notes')) };
+      const st = await conn.call('voice.status', {});
+      return st.ready ? { ready: true } : { ready: false, message: voiceStatusWords(st.reason) };
+    },
+    onText: (said) => {
+      if (readSendStraightAway() && !text.trim() && online && !sending) { void submit(said).then((how) => { if (how === 'failed') setText(said); }); return; }
+      setText((cur) => joinVoiceText(cur, said));
+      formRef.current?.querySelector('textarea')?.focus();
+    },
+    lang: typeof navigator !== 'undefined' ? navigator.language : undefined,
+  });
   const stop = () => { void conn.call('session.interrupt', { id }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); };
 
   const working = session?.status === 'working';
@@ -452,6 +478,7 @@ export function ChatScreen({ id }: { id: string }) {
       <form className="composer" ref={formRef} onSubmit={(e) => { e.preventDefault(); void send(); }}>
         {error ? <p className="error-text" role="alert">{error}</p> : null}
         {!online ? <p className="composer-note" role="status" data-testid="composer-offline">{queued.length > 0 ? W.composer.queued(queued.length) : W.composer.offline}</p> : queued.length > 0 ? <p className="composer-note" role="status" data-testid="composer-queued">{W.composer.queued(queued.length)}</p> : null}
+        <VoiceLane v={voice} />
         <div className="composer-row">
           <Textarea bare aria-label={A.messagePlaceholder} placeholder={A.messagePlaceholder} rows={1} value={text} data-testid="composer"
             onChange={(e) => setText(e.target.value)} enterKeyHint="send" />
@@ -467,7 +494,7 @@ export function ChatScreen({ id }: { id: string }) {
               </>
             ) : null}
             <span className="composer-actions">
-              {canDictate ? <IconButton round="quiet" className={`dictate-btn${hearing ? ' is-hot' : ''}`} data-testid="dictate" aria-pressed={hearing} aria-label={hearing ? W.composer.dictateStop : W.composer.dictate} onClick={dictate}><Icon name="mic" /></IconButton> : null}
+              {canRecord() && voiceOk !== false ? <VoiceMic v={voice} /> : canDictate ? <IconButton round="quiet" className={`dictate-btn${hearing ? ' is-hot' : ''}`} data-testid="dictate" aria-pressed={hearing} aria-label={hearing ? W.composer.dictateStop : W.composer.dictate} onClick={dictate}><Icon name="mic" /></IconButton> : null}
               {working
                 ? <Button type="button" variant="primary" className="composer-stop" data-testid="stop" aria-label={PHONE_WORDS.buttons.stop} onClick={stop}><span className="stop-glyph" aria-hidden />{PHONE_WORDS.buttons.stop}</Button>
                 : <IconButton type="submit" round="primary" data-testid="send" aria-label={PHONE_WORDS.buttons.send} disabled={sending || !text.trim()}><Icon name="up" /></IconButton>}

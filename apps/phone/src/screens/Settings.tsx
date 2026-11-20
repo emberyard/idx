@@ -6,7 +6,9 @@ import { usePhone } from '../store';
 import { Header, Section } from '../parts/ui';
 import { Icon } from '../parts/icons';
 import { setTheme, useV2, type ThemeChoice } from '../v2';
-import { Disclosure, RowItem, RowLink, RowMain, RowMeta, RowSummaryText, RowTitle, RowValue, Segmented } from '../kit';
+import { Disclosure, RowItem, RowLink, RowMain, RowMeta, RowSummaryText, RowTitle, RowValue, Segmented, Switch } from '../kit';
+import { VOICE_NOTES } from '@idx/protocol/config-voice';
+import { readSendStraightAway, writeSendStraightAway } from '../parts/VoiceNote';
 
 const S = PHONE_REMOTE.v2.settings;
 const THEMES: readonly ThemeChoice[] = ['system', 'light', 'dark'];
@@ -22,6 +24,7 @@ export function SettingsScreen() {
   const theme = useV2((s) => s.theme);
   const more = useV2((s) => s.on || !s.checked);
   const [alerts, setAlerts] = useState<boolean | null>(null);
+  const [voiceSend, setVoiceSend] = useState(readSendStraightAway);
   useEffect(() => {
     if (state !== 'online') return;
     void conn.call('phone.alerts.get', { deviceId: 'self' }).then((a) => setAlerts(a.subscribed && a.enabled), () => setAlerts(null));
@@ -55,6 +58,10 @@ export function SettingsScreen() {
             <RowTitle>{S.appearance}</RowTitle>
             <Segmented value={theme} label={S.appearance} options={THEMES.map((t) => ({ id: t, label: PHONE_WEB.copy.themes[t] }))} testId={(t) => `theme-${t}`} onChange={setTheme} />
           </RowItem>
+          {/* IDX-1247: per phone. Off (default): a voice note's text waits in the message box to be checked first. */}
+          <li data-testid="settings-voice-send">
+            <Switch label={<>{VOICE_NOTES.copy.sendStraightAway}<RowMeta wrap>{VOICE_NOTES.copy.sendStraightAwayHint}</RowMeta></>} checked={voiceSend} data-testid="voice-send-switch" onChange={(on) => { writeSendStraightAway(on); setVoiceSend(on); }} />
+          </li>
         </ul>
       </Section>
     </main>

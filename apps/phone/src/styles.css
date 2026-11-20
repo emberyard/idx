@@ -761,3 +761,22 @@ b, strong, .rich strong { font-weight: 600; }
 .meter-row[data-state='near'] .meter-ring { background: conic-gradient(var(--idx-attn) var(--meter-pct, 0%), var(--idx-muted) 0); }
 .meter-row[data-state='reached'] .meter-ring { background: conic-gradient(var(--idx-danger) var(--meter-pct, 0%), var(--idx-muted) 0); }
 .skeleton-block { height: calc(var(--s) * 14); border-radius: var(--idx-radius-xl); background: var(--idx-muted); }
+
+/* IDX-1247 voice notes: the live lane above the message box (recording: dot, clock, level, Cancel / Done; working; a plain-words error) and the mic. */
+.voice-mic { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.voice-mic.is-hot { color: var(--idx-danger-text); background: var(--idx-danger-surface); }
+.voice-lane { display: flex; align-items: center; gap: calc(var(--s) * 2); min-height: var(--touch); padding: calc(var(--s) * 1) calc(var(--s) * 1) calc(var(--s) * 1) calc(var(--s) * 3); border-radius: var(--idx-radius-xl); border: var(--idx-size-phone-hairline) solid var(--idx-field-border); background: var(--idx-card); font-size: var(--idx-ios-subhead); line-height: var(--idx-ios-leading-subhead); color: var(--idx-foreground); }
+.voice-lane.is-error { flex-wrap: wrap; row-gap: 0; padding-top: calc(var(--s) * 2); color: var(--idx-danger-text); }
+.voice-lane.is-error .voice-lane-text { flex-basis: 100%; }
+.voice-lane.is-cancel { background: var(--idx-danger-surface); }
+.voice-lane-text { flex: 1; min-width: 0; }
+.voice-lane-hint { flex: none; padding-right: calc(var(--s) * 2); color: var(--idx-muted-foreground); font-size: var(--idx-ios-footnote); line-height: var(--idx-ios-leading-footnote); text-align: right; }
+.voice-lane.is-cancel .voice-lane-hint { color: var(--idx-danger-text); }
+.voice-lane-actions { display: flex; align-items: center; gap: calc(var(--s) * 1); flex: none; margin-left: auto; }
+.voice-dot { flex: none; width: calc(var(--s) * 2.5); height: calc(var(--s) * 2.5); border-radius: var(--idx-size-phone-round); background: var(--idx-danger); }
+.voice-clock { flex: none; font-variant-numeric: tabular-nums; font-weight: 600; min-width: 4ch; }
+.voice-level { flex: 1; min-width: 0; display: flex; align-items: center; gap: calc(var(--s) * 0.5); height: calc(var(--s) * 6); overflow: hidden; }
+.voice-level i { flex: 1; max-width: calc(var(--s) * 1); height: 100%; border-radius: var(--idx-radius-sm); background: var(--idx-muted-foreground); transform-origin: center; transition: transform var(--idx-motion-fast) ease-out; }
+@media (prefers-reduced-motion: reduce) { .voice-level i { transition: none; } }
+/* IDX-1247: in the stacked message box the text area keeps the height its text needs (Chat.tsx sets it), up to max-height, then scrolls. */
+.composer .composer-row:has(.composer-tools) textarea { flex: 0 0 auto; }

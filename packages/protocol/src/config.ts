@@ -1475,6 +1475,9 @@ export const PHONE_REMOTE = {
     'project.cards', 'session.search', 'search.status',
     // IDX-1166: read-only PR and review state, and the one write the phone gets: sending the failing checks to the agent (a message; the same 3rd-send confirm and ship hold). Commit, push, revert and accept stay on the Mac.
     'pr.status', 'pr.checks', 'review.get', 'pr.failureReport', 'pr.sendFailure',
+    // IDX-1247: voice notes. Is the Mac ready, and one piece of a recorded note (the reply to the last piece is the text). The audio
+    // stays in memory, is deleted after, and the Mac's engine key never reaches the phone. voice.config / voice.save stay on the Mac.
+    'voice.status', 'voice.transcribe',
   ] as const,
   /** Methods about the calling phone itself: the gateway overwrites `deviceId` with the paired device's own id (a phone never names another). */
   deviceScoped: ['phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test', 'phone.alerts.fcm.get', 'phone.alerts.fcm.subscribe', 'phone.alerts.fcm.unsubscribe'] as const,
@@ -13893,6 +13896,14 @@ export const LABS = {
       what: 'Opens a chat page in a browser on this Mac\'s phone address. You can read chats, send a message and answer a request. Pair the browser the same way as the phone. The page never receives the app\'s own connection secret.',
       writes: 'Sends a message and answers a request only after you do it on that page. Does not start a new chat, change settings, or open files.',
       since: '0.1.78', ships: 'off', limited: { kind: 'projects' },
+    },
+    {
+      // IDX-1247 (VOICE_NOTES in config-voice.ts): starts whisper.cpp on this Mac or talks to AssemblyAI, so it is a Labs switch. It ships On
+      // (the labs test's rule): nothing runs until the person records a note on a paired phone, and AssemblyAI only after they save a key.
+      id: 'phone.voice-notes', name: 'Voice notes from the phone',
+      what: 'Record a voice note on the phone and get it back as text in the message box. The iPhone app uses its own speech when it can; otherwise this Mac turns the note into text with AssemblyAI (your key) or whisper.cpp.',
+      writes: 'Keeps the audio in memory and in one temporary file while it is turned into text, then deletes both. Sends the audio to AssemblyAI only when a key is saved in Settings ▸ Phone, and deletes the transcript there after. Nothing is stored.',
+      since: '0.1.89', ships: 'on', limited: { kind: 'projects' },
     },
   ] as readonly LabFeature[],
   states: LAB_STATES,
