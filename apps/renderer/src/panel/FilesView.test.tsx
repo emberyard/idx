@@ -109,7 +109,12 @@ describe('FilesView', () => {
     });
     const { user, unmount } = renderWithIdx(<FilesView projectId="p1" />, { client, state });
     await user.click(await screen.findByRole('treeitem', { name: 'a.bin' }));
-    expect(await screen.findByText('No preview for this file type')).toBeInTheDocument();
+    // ticket 1247: a file with no preview says so and offers ways to open it; nothing opens by itself.
+    expect(await screen.findByTestId('file-no-preview')).toHaveTextContent('BIN files are not shown inside the app');
+    expect(pm().openInEditor).not.toHaveBeenCalled();
+    await user.click(screen.getByTestId('open-default'));
+    expect(pm().openInEditor).toHaveBeenCalledWith('/work/idx/a.bin', 'default');
+    vi.mocked(pm().openInEditor).mockClear();
     await user.click(screen.getByRole('treeitem', { name: 'big.log' }));
     expect(await screen.findByText(/Too large to preview/)).toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: 'Open with default app' }));
