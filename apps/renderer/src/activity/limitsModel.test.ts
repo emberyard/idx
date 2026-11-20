@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { StripAccount, StripWindow } from '../usage/stripModel';
-import { accountState, clockText, leftText, orderCards, windowState, worstHeadline, type LimitCard } from './limitsModel';
+import { USAGE_SAMPLES } from '#config';
+import { accountState, clockText, leftText, limitCards, orderCards, windowState, worstHeadline, type LimitCard } from './limitsModel';
 
 const HOUR = 3_600_000;
 const NOW = new Date(2026, 10, 5, 12, 0).getTime(); // Thursday 5 Nov 2026, noon
@@ -39,5 +40,20 @@ describe('limits model (ticket 1165)', () => {
     expect(clockText(new Date(2026, 10, 6, 9, 0).getTime(), NOW)).toBe('Tomorrow 09:00');
     expect(clockText(new Date(2026, 10, 9, 9, 0).getTime(), NOW)).toBe('Mon 09:00');
     expect(clockText(new Date(2026, 10, 20, 9, 5).getTime(), NOW)).toBe('Fri 20 Nov 09:05');
+  });
+});
+
+describe('a failed check explains itself in plain words', () => {
+  const failing = (failure: { kind: string; message: string } | undefined) => ({ id: 'a', label: 'Personal Claude', cli: 'Claude', reported: false, planWindows: true, windows: [], check: { ok: false, ...(failure ? { failure } : {}) } }) as unknown as StripAccount;
+  it('the hover comes from the shared words by kind, never the raw message', () => {
+    const raw = 'spawn ENOENT /usr/local/bin/claude exit 1';
+    const c = limitCards([failing({ kind: 'timeout', message: raw })], []).cards[0]!;
+    expect(c.kind).toBe('failed');
+    expect(c.failure).toBe(USAGE_SAMPLES.copy.failure.timeout);
+    expect(c.failure).not.toContain('ENOENT');
+  });
+  it('an unknown kind or none falls back to the general sentence', () => {
+    expect(limitCards([failing({ kind: 'weird', message: 'x' })], []).cards[0]!.failure).toBe(USAGE_SAMPLES.copy.failure.failed);
+    expect(limitCards([failing(undefined)], []).cards[0]!.failure).toBe(USAGE_SAMPLES.copy.failure.failed);
   });
 });

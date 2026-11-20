@@ -1,3 +1,4 @@
+import { CHANGED_FILES } from '#config';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
@@ -62,6 +63,10 @@ describe('ToolStep: one readable step per tool (ticket 64, parity gap 8)', () =>
     const rows = [...container.querySelectorAll('[data-testid="diff-row"]')].map((r) => `${r.getAttribute('data-kind')}:${r.textContent}`);
     expect(rows).toEqual(['ctx: const a = 1', 'del:−const b = 2', 'add:+const b = 3']);
     expect(container.querySelector('[data-counts]')).toHaveTextContent('+1−1');
+    // One honest count: the step's own size shows on hover only, and says it is this edit's, so it never sits beside the turn total.
+    expect(container.querySelector('[data-counts]')).toHaveAttribute('title', CHANGED_FILES.thisEdit);
+    expect(container.querySelector('[data-counts]')!.className).toMatch(/\bhidden\b.*group-hover\/step:inline/);
+    expect(container.querySelector('[data-count-scope]')).toBeNull();
   });
   it('MultiEdit and Write diffs; a long Write shows more on demand', async () => {
     const user = userEvent.setup();

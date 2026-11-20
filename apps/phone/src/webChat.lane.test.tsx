@@ -79,7 +79,7 @@ describe('IDX-1185 web chat lane', () => {
     const m = { id: 'a', sessionId: 's1', role: 'assistant', ts: 1, parts: [{ type: 'tool_use', id: 't', name: 'Bash', input: { command: 'pnpm -r test' } }] } as Message;
     const results = resultsOf([{ id: 'r', sessionId: 's1', role: 'tool', ts: 2, parts: [{ type: 'tool_result', id: 't', isError: true, output: trace }] } as Message]);
     render(<MessageView m={m} results={results} />);
-    expect(screen.getByTestId('step').textContent).toContain('Tests failed in gateway.ts');
+    expect(screen.getByTestId('step').textContent).toContain('Something failed in gateway.ts'); // no runner summary: no claim that tests failed (IDX-1244)
     expect(screen.getByTestId('step').textContent).not.toContain('Try again');
     expect(screen.getByTestId('step').textContent).not.toContain('pnpm');
     expect(screen.queryByText(/gateway.ts:120/)).toBeNull();
@@ -94,7 +94,7 @@ describe('IDX-1185 web chat lane', () => {
     render(<ConnContext.Provider value={connOf(call)}><TurnEndCard result={result} sessionId="s1" working={false} /></ConnContext.Provider>);
     expect(screen.getAllByTestId('ship-row')).toHaveLength(1);
     expect(screen.queryByTestId('checks-line')).toBeNull();
-    expect(screen.getByTestId('see-changes')).toHaveTextContent(REVIEW.copy.review);
+    expect(screen.getByTestId('see-changes')).toHaveTextContent('See changes');
     expect(screen.getByTestId('rerun-checks')).toHaveTextContent(REVIEW.copy.card.rerunFailed);
     expect(screen.getByTestId('send-failure')).toHaveAttribute('data-variant', 'primary');
     await userEvent.click(screen.getByTestId('rerun-checks'));
