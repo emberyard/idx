@@ -16,7 +16,7 @@
 //   contrast  text under 4.5:1 against its real background (3:1 for 18px+ text)
 //   column    reading width vs the chat column on wide windows (dead space)
 //   menus     an open menu stays inside the window
-//   width     (ticket 231) Chat width: Auto / Narrow / Medium / Wide / Full at 720, 1280, 1920, 2560 and 3840 wide, sidebars open and
+//   width     (ticket 231, IDX-1259) Chat width: Auto / Standard / Wide / Full at 720, 1280, 1920, 2560 and 3840 wide, sidebars open and
 //             closed, chat columns on and off, dark and light: transcript and composer edges line up, nothing sticks out of the column,
 //             Full uses the whole column, Auto never makes a line longer than CHAT_WIDTH.autoMaxLineChars; the header button, the key,
 //             the palette, per-project memory and the window override are driven for real. --width-only runs just this section.
@@ -33,7 +33,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { AUDIT, CATS } from './layout-audit.mjs';
 import { ROOT, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, step as libStep, stallWatch, until, openAllProjects, livePorts } from './lib.mjs';
-import { CHAT_WIDTH, LAYOUT, MIN_TARGET_PX, MIN_TEXT_PX } from '../../packages/protocol/src/config.ts';
+import { CHAT_WIDTH, LAYOUT, MIN_TARGET_PX, MIN_TEXT_PX, READING_FRAME } from '../../packages/protocol/src/config.ts';
 import { size as TOKEN_SIZE } from '../../packages/tokens/src/tokens.ts';
 
 const args = process.argv.slice(2);
@@ -786,18 +786,14 @@ try {
   }
 
   step('chat width');
-  // Chat width (ticket 231): Auto / Narrow / Medium / Wide / Full. Every width x window size x sidebars x columns x theme is measured on
+  // Chat width (ticket 231, IDX-1259): Auto / Standard / Wide / Full. Every width x window size x sidebars x columns x theme is measured on
   // the real DOM; then the header button, the key, the palette, per-project memory and the window override are driven for real.
   if (!SWEEP_ONLY) {
     const px = (v) => parseFloat(v);
-    const WCAP = (id, R) => ({
-      narrow: px(TOKEN_SIZE.chat),
-      medium: Math.min(px(TOKEN_SIZE['chat-max']), Math.max(px(TOKEN_SIZE.chat), (px(TOKEN_SIZE['chat-share']) / 100) * R)),
-      wide: px(TOKEN_SIZE['chat-wide']),
-      // IDX-1161 (d97513c0b): Auto is the one reading measure (chat-measure + two gutters), not a share of the column.
-      auto: px(TOKEN_SIZE['chat-measure']) + 2 * px(TOKEN_SIZE.gutter),
-      full: Infinity,
-    })[id];
+    // IDX-1259: the column each drawn width aims for (gutters included). Standard follows the real window (READING_FRAME), Wide is 1040 of prose,
+    // Full is the chat area less 12 px each side (32 px to the text). Auto draws Wide from CHAT_WIDTH.autoWideFrom real px, Standard below.
+    const standardPx = (realW) => { const { columnMin, columnMax, growFrom, growTo } = READING_FRAME; const t = Math.min(1, Math.max(0, (realW - growFrom) / (growTo - growFrom))); return Math.round(columnMin + t * (columnMax - columnMin)); };
+    const WCAP = (drawn, R, realW) => (drawn === 'full' ? R - 2 * (CHAT_WIDTH.fullMargin - px(TOKEN_SIZE.gutter)) : drawn === 'wide' ? CHAT_WIDTH.wideProse + 2 * px(TOKEN_SIZE.gutter) : standardPx(realW));
     const WIDTH_MEASURE = `(() => {
       const vis = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
       const cols = [...document.querySelectorAll('[data-chat-column]')];
@@ -816,7 +812,8 @@ try {
           if (!vis(e) || e.classList.contains('sr-only')) continue;
           if (e !== log && !log.contains(e)) continue;
           if (!([...log.children].includes(e)) && !unclipped(e)) continue;
-          const r = e.getBoundingClientRect(); if (!inside(r)) outside.push(e.tagName.toLowerCase() + (e.getAttribute('data-testid') ? '[' + e.getAttribute('data-testid') + ']' : '') + ' ' + Math.round(r.left - L.left) + '..' + Math.round(r.right - L.right));
+          // IDX-1259: a wide block may break out of the column, evenly, as far as the chat area allows.
+          const r = e.getBoundingClientRect(); const wideOk = e.hasAttribute('data-wide-block') && r.left >= R.left - 1 && r.right <= R.right + 1 && Math.abs((r.left - L.left) + (r.right - L.right)) <= 2; if (!inside(r) && !wideOk) outside.push(e.tagName.toLowerCase() + (e.getAttribute('data-testid') ? '[' + e.getAttribute('data-testid') + ']' : '') + ' ' + Math.round(r.left - L.left) + '..' + Math.round(r.right - L.right));
         }
         let cpl = 0;
         for (const p of log.querySelectorAll('p, li')) {
@@ -826,7 +823,7 @@ try {
           cpl = Math.max(cpl, Math.round((p.getBoundingClientRect().width - pad) / avg));
         }
         const blocks = { table: !!log.querySelector('[data-table]'), pre: !!log.querySelector('pre') };
-        return { sbw, avail: Math.round((R.width - sbw) * 10) / 10, R: Math.round(R.width * 10) / 10, log: Math.round(L.width * 10) / 10, logL: Math.round(L.left), logR: Math.round(L.right), slab: S ? Math.round(S.width * 10) / 10 : null, slabL: S ? Math.round(S.left) : null, slabR: S ? Math.round(S.right) : null, gutter, outside, overflowX: log.scrollWidth > log.clientWidth + 1, cpl, blocks };
+        return { drawn: root.dataset.chatWidth, sbw, avail: Math.round((R.width - sbw) * 10) / 10, R: Math.round(R.width * 10) / 10, log: Math.round(L.width * 10) / 10, logL: Math.round(L.left), logR: Math.round(L.right), slab: S ? Math.round(S.width * 10) / 10 : null, slabL: S ? Math.round(S.left) : null, slabR: S ? Math.round(S.right) : null, gutter, outside, overflowX: log.scrollWidth > log.clientWidth + 1, cpl, blocks };
       });
       const de = document.documentElement;
       return { vw: innerWidth, zoom: outerWidth / innerWidth, page: de.scrollWidth > innerWidth + 1 || de.scrollHeight > innerHeight + 1, cols: cols.length, sidebar: document.querySelector('nav[aria-label=Sidebar]')?.getBoundingClientRect().width ?? 0, out };
@@ -863,11 +860,12 @@ try {
               if (m.page) bad.push('the page scrolls');
               if (columns && w >= 2560 && m.cols < 2 && sidebar === false) bad.push(`columns on but ${m.cols} column on screen`);
               for (const c of m.out) {
-                const want = Math.min(c.avail, WCAP(id, c.R));
+                const want = Math.min(c.avail, WCAP(c.drawn, c.avail, w));
                 if (Math.abs(c.log - want) > 1.5) bad.push(`column ${c.R}: transcript ${c.log}px, expected ${Math.round(want)}`);
                 if (c.slab !== null && Math.abs(c.slab - c.log) > c.sbw + 1.5) bad.push(`composer ${c.slab}px vs transcript ${c.log}px`);
                 if (c.slab !== null && (Math.abs(c.slabL - c.logL) > c.sbw + 1.5 || Math.abs(c.slabR - c.logR) > c.sbw + 1.5)) bad.push(`composer edges ${c.slabL}-${c.slabR} vs transcript ${c.logL}-${c.logR}`);
-                if (id === 'full' && Math.abs(c.log - c.avail) > 1.5) bad.push(`Full uses ${c.log} of the ${c.avail}px column`);
+                if (id !== 'auto' && c.drawn !== id) bad.push(`drew ${c.drawn} for ${id}`);
+                if (id === 'auto' && c.drawn !== (w >= CHAT_WIDTH.autoWideFrom ? 'wide' : 'standard')) bad.push(`Auto drew ${c.drawn} at ${w}`);
                 if (c.outside.length) bad.push('sticks out of the column: ' + c.outside.slice(0, 3).join(', '));
                 if (c.overflowX) bad.push('transcript scrolls sideways');
                 if (id === 'auto' && c.cpl > CHAT_WIDTH.autoMaxLineChars) bad.push(`Auto line is ${c.cpl} characters (cap ${CHAT_WIDTH.autoMaxLineChars})`);
@@ -876,8 +874,8 @@ try {
               if (layout.length) bad.push(...layout.slice(0, 2));
               wRows.push({ tag, R: m.out.map((c) => c.R), log: m.out.map((c) => c.log), cpl: m.out.map((c) => c.cpl), cols: m.cols, zoom: m.zoom });
               if (bad.length) wFail[tag] = bad;
-              // Before / after at 3840 for the docs: Medium is what Normal was; Auto is the new default.
-              if (w === 3840 && theme === 'dark' && !columns && (id === 'medium' || id === 'auto' || id === 'full')) {
+              // Pictures at 3840 for the docs: Standard, Auto (Wide here) and Full.
+              if (w === 3840 && theme === 'dark' && !columns && (id === 'standard' || id === 'auto' || id === 'full')) {
                 const r = await M.send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: w, height: h, scale: 0.5 } }).catch(() => null);
                 if (r) writeFileSync(join(OUT, `width-3840-${id}-sidebar-${sidebar ? 'open' : 'closed'}.png`), Buffer.from(r.data, 'base64'));
               }
@@ -887,17 +885,16 @@ try {
       }
     }
     await setTheme('dark');
-    check(`width: ${wChecks} combinations (5 widths x 5 sizes x sidebars x columns x themes): column width as designed, composer and transcript edges line up, nothing sticks out, Full is the whole column, Auto lines stay readable, no overflow or clipping`, Object.keys(wFail).length === 0, Object.fromEntries(Object.entries(wFail).slice(0, 6)));
+    check(`width: ${wChecks} combinations (4 widths x 5 sizes x sidebars x columns x themes): column width as designed, composer and transcript edges line up, nothing sticks out, Full is the whole column, Auto lines stay readable, no overflow or clipping`, Object.keys(wFail).length === 0, Object.fromEntries(Object.entries(wFail).slice(0, 6)));
     writeFileSync(join(OUT, 'width-matrix.json'), JSON.stringify({ rows: wRows, failures: wFail }, null, 2));
     for (const [k, v] of Object.entries(wFail).slice(0, 12)) log('WIDTH', k, JSON.stringify(v).slice(0, 260));
     const at = (id, size, sidebar) => wRows.find((r) => r.tag === `dark ${size[0]}x${size[1]} sidebar ${sidebar} columns off ${CHAT_WIDTH.labels[id]}`);
-    const a4k = at('auto', [3840, 2160], 'closed'); const m4k = at('medium', [3840, 2160], 'closed');
-    const measure = px(TOKEN_SIZE['chat-measure']) + 2 * px(TOKEN_SIZE.gutter);
-    check('width: at 3840 with both sidebars closed Auto is the 760px reading measure (IDX-1161) and Medium is wider, up to its cap', a4k && m4k && Math.abs(a4k.log[0] - measure) <= 1.5 && m4k.log[0] > a4k.log[0] && m4k.log[0] <= px(TOKEN_SIZE['chat-max']) + 1, { auto: a4k?.log, medium: m4k?.log, measure });
-    const a13 = at('auto', [1280, 800], 'open'); const m13 = at('medium', [1280, 800], 'open');
-    check('width: on a laptop-size window Auto is the reading measure and Medium stays at the Narrow floor', a13 && m13 && Math.abs(a13.log[0] - measure) <= 1.5 && Math.abs(m13.log[0] - px(TOKEN_SIZE.chat)) <= 1.5, { auto: a13?.log, medium: m13?.log, measure });
+    const a4k = at('auto', [3840, 2160], 'closed'); const s4k = at('standard', [3840, 2160], 'closed');
+    check('width: at 3840 with both sidebars closed Auto draws Wide (1080 px column) and Standard stays at its 880 px reading column', a4k && s4k && Math.abs(a4k.log[0] - (CHAT_WIDTH.wideProse + 2 * px(TOKEN_SIZE.gutter))) <= 1.5 && Math.abs(s4k.log[0] - READING_FRAME.columnMax) <= 1.5, { auto: a4k?.log, standard: s4k?.log });
+    const a13 = at('auto', [1280, 800], 'open');
+    check('width: on a laptop-size window Auto is the Standard reading column (760 px)', a13 && Math.abs(a13.log[0] - READING_FRAME.columnMin) <= 1.5, { auto: a13?.log });
     const f4k = at('full', [3840, 2160], 'closed');
-    log(`width: at 3840, sidebars closed: Medium ${m4k?.log}px, Auto ${a4k?.log}px (${a4k?.cpl} chars a line), Full ${f4k?.log}px (${f4k?.cpl} chars a line)`);
+    log(`width: at 3840, sidebars closed: Standard ${s4k?.log}px, Auto ${a4k?.log}px (${a4k?.cpl} chars a line), Full ${f4k?.log}px (${f4k?.cpl} chars a line)`);
 
     // The controls, for real (3840 wide, sidebars open, one column, dark).
     await setW(1920, 1080); await setSidebar(true);
@@ -908,7 +905,8 @@ try {
     const prefsNow = () => M.eval(`(() => { const p = window.__idxTest.prefs.getState(); return JSON.stringify({ chatWidth: p.chatWidth, byProject: p.chatWidthByProject, byWindow: p.chatWidthByWindow }); })()`).then(JSON.parse);
     // ticket 632 (H7): the header has no width button; the width in force is read off the transcript (READING_WIDTH classes) and set from
     // the chat menu's Chat width list (the same entries the old button had), ⌃⌘W and ⌘K.
-    const btnState = () => M.eval(`(() => { const c = document.querySelector('[role=log]')?.className ?? ''; return /max-w-chat-auto/.test(c) ? 'auto' : /max-w-chat-fluid/.test(c) ? 'medium' : /max-w-chat-wide/.test(c) ? 'wide' : /max-w-none/.test(c) ? 'full' : /max-w-chat(?![-\\w])/.test(c) ? 'narrow' : null; })()`);
+    // IDX-1259: the chat column carries the drawn width (Standard, Wide or Full; Auto draws Wide from a 1600 px window, Standard below).
+    const btnState = () => M.eval(`document.querySelector('[data-placement]')?.dataset.chatWidth ?? 'none'`);
     const pick = async (label) => {
       await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`); await sleep(350);
       await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`); await sleep(300);
@@ -916,29 +914,29 @@ try {
       const r = await M.eval(`(() => { const mi = [...document.querySelectorAll('[role=menu] [role=menuitemcheckbox], [role=menu] [role=menuitem]')].find((x) => new RegExp('^' + ${JSON.stringify(label)}).test(x.innerText.trim())); mi?.click(); return !!mi; })()`);
       await sleep(350); return r;
     };
-    check('width control: no width button in the chat header (ticket 632); the transcript is at Auto', !(await M.eval(`!!document.querySelector('header[aria-label=Chat] [data-testid=chat-width-button]')`)) && (await btnState()) === 'auto', await btnState());
+    check('width control: no width button in the chat header (ticket 632); Auto draws Standard or Wide', !(await M.eval(`!!document.querySelector('header[aria-label=Chat] [data-testid=chat-width-button]')`)) && ['standard', 'wide'].includes(await btnState()), await btnState());
     const menuOfW = async (sel) => { await M.eval(`document.querySelector(${JSON.stringify(sel)})?.click()`); await sleep(400); const r = await M.eval(`(() => { const m = document.querySelector('[role=menu]'); const t = document.querySelector(${JSON.stringify(sel)}); if (!m || !t) return null; const a = m.getBoundingClientRect(); const b = t.getBoundingClientRect(); return { inside: a.left >= -1 && a.right <= innerWidth + 1 && a.top >= 0 && a.bottom <= innerHeight + 1, near: Math.abs(a.top - b.bottom) < 80 || Math.abs(a.bottom - b.top) < 80, overlapX: a.left < b.right && a.right > b.left }; })()`); await M.eval(`document.querySelector('[role=menu]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(400); return r; };
     const mw = await menuOfW('button[aria-label="More chat actions"]');
     check('width control: the chat menu opens inside the window next to its button', !!mw && mw.inside && mw.near && mw.overlapX, mw);
     await key('Escape'); await sleep(200);
     await pick('Full');
-    check('width control: choosing Full in the chat menu applies at once (the transcript is the whole column)', Math.abs((await logW()) - (await availW())) <= 1 && (await btnState()) === 'full', { log: await logW(), avail: await availW() });
+    check('width control: choosing Full in the chat menu applies at once (the transcript fills the chat area less 12 px each side, 32 to the text)', Math.abs((await logW()) - ((await availW()) - 24)) <= 2 && (await btnState()) === 'full', { log: await logW(), avail: await availW() });
     let pf = await prefsNow();
     check('width control: the pick is remembered for this project only; the Settings default is untouched', pf.chatWidth === 'auto' && pf.byProject[main.id] === 'full' && Object.keys(pf.byWindow).length === 0, pf);
     await key('w', 'metaKey: true, ctrlKey: true,');
-    await until('width Auto', async () => (await btnState()) === 'auto' ? true : null, 4000);
-    check('width control: Ctrl+Cmd+W steps to the next width (Full -> Auto) and shows a note', (await btnState()) === 'auto' && (await M.eval(`!!document.body.innerText.match(/Chat width: Auto/)`)), await btnState());
+    await until('width Auto', async () => (await btnState()) !== 'full' ? true : null, 4000);
+    check('width control: Ctrl+Cmd+W steps to the next width (Full -> Auto) and shows a note', ['standard', 'wide'].includes(await btnState()) && (await M.eval(`!!document.body.innerText.match(/Chat width: Auto/)`)), await btnState());
     await key('w', 'metaKey: true, ctrlKey: true,');
-    await until('width Narrow', async () => (await btnState()) === 'narrow' ? true : null, 4000);
-    check('width control: Ctrl+Cmd+W again goes to Narrow, 736px', (await btnState()) === 'narrow' && Math.abs((await logW()) - px(TOKEN_SIZE.chat)) <= 1, { state: await btnState(), log: await logW() });
+    await until('width Standard', async () => (await M.eval(`!!document.body.innerText.match(/Chat width: Standard/)`)) ? true : null, 4000);
+    check('width control: Ctrl+Cmd+W again goes to Standard, at most 880px', (await btnState()) === 'standard' && (await logW()) <= 880, { state: await btnState(), log: await logW() });
     // palette
     await key('k', 'metaKey: true,'); await sleep(500);
     await M.eval(`(() => { const i = document.querySelector('[role=dialog] input, input[role=combobox]'); if (i) { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, 'Chat width'); i.dispatchEvent(new Event('input', { bubbles: true })); } })()`); await sleep(500);
     const palRows = await M.eval(`[...document.querySelectorAll('[role=option]')].map((o) => o.innerText.replace(/\\s+/g, ' ').trim())`);
-    check('width control: Cmd-K lists "Chat width: next size" and one command per width', ['next size', 'Auto', 'Narrow', 'Medium', 'Wide', 'Full'].every((t) => palRows.some((r) => r.includes('Chat width') && r.includes(t))), palRows.slice(0, 8));
+    check('width control: Cmd-K lists "Chat width: next size" and one command per width', ['next size', 'Auto', 'Standard', 'Wide', 'Full'].every((t) => palRows.some((r) => r.includes('Chat width') && r.includes(t))), palRows.slice(0, 8));
     await M.eval(`[...document.querySelectorAll('[role=option]')].find((o) => /Chat width: Wide/.test(o.innerText))?.click()`);
     await until('width Wide', async () => (await btnState()) === 'wide' ? true : null, 4000);
-    check('width control: the palette command "Chat width: Wide" applies 1152px', (await btnState()) === 'wide' && Math.abs((await logW()) - px(TOKEN_SIZE['chat-wide'])) <= 1, { state: await btnState(), log: await logW() });
+    check('width control: the palette command "Chat width: Wide" applies a 1080px column (1040 of prose), or the chat area when narrower', (await btnState()) === 'wide' && Math.abs((await logW()) - Math.min(1080, await availW())) <= 1, { state: await btnState(), log: await logW() });
     // chat menu entry
     await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`); await sleep(300);
     await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`); await sleep(300);
@@ -970,7 +968,7 @@ try {
     // IDX-1165: Chat width is a select (DropdownMenu), not a tab list. The button's name is "Chat width: <current>".
     await M.eval(`[...document.querySelectorAll('button')].find((b) => /^Chat width:/.test(b.getAttribute('aria-label') || ''))?.click()`); await sleep(400);
     const tabs = await M.eval(`[...document.querySelectorAll('[role=menuitemcheckbox], [role=menuitem]')].map((t) => t.innerText.trim())`);
-    check('width settings: Settings > Appearance > Chat layout > Chat width offers Auto, Narrow, Medium, Wide, Full', ['Auto', 'Narrow', 'Medium', 'Wide', 'Full'].every((t) => tabs.includes(t)), tabs);
+    check('width settings: Settings > Appearance > Chat layout > Chat width offers Auto, Standard, Wide, Full', ['Auto', 'Standard', 'Wide', 'Full'].every((t) => tabs.includes(t)), tabs);
     await M.eval(`[...document.querySelectorAll('[role=menuitemcheckbox], [role=menuitem]')].find((t) => /^Wide$/.test(t.innerText.trim()))?.click()`); await sleep(400);
     pf = await prefsNow();
     check('width settings: choosing Wide there changes the default for every project', pf.chatWidth === 'wide', pf);
