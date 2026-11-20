@@ -623,13 +623,14 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
      `cqw` is the chat column (`@container` in ChatView), which already excludes a docked right panel. */
   & > [data-wide-block] {
     --wide-w: max(100%, min(var(--chat-block, var(--idx-size-chat-wide-block)), 100cqw - 2 * var(--idx-size-gutter)));
-    width: fit-content;
+    /* max-content, not fit-content: fit-content stops at the column, so a table wrapped its cells while the breakout room sat empty. */
+    width: max-content;
     min-width: 100%;
     max-width: var(--wide-w);
     margin-left: calc(-1 * var(--wide-shift, 0));
   }
   /* A table is only as wide as its content (it may be narrower than the column). */
-  & > [data-table] { width: fit-content; }
+  & > [data-table] { width: max-content; }
   & > [data-table][data-wide-block] { min-width: 0; }
   /* ticket 926: sentences stop at a readable line; code, tables and cards keep the whole reading column. */
   & > p, & > ul, & > ol, & > blockquote, & > h1, & > h2, & > h3, & > h4, & > h5, & > h6 { max-width: min(var(--chat-prose, var(--idx-size-prose-measure)), var(--chat-measure)); }
