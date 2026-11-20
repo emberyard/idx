@@ -10770,6 +10770,14 @@ export const USAGE_BAR = {
     unavailable: (name: string) => `Usage unavailable for ${name}`,
     /** IDX-925: on the bar the account's name is already beside it ("Personal unavailable", not "Personal Usage unavailable for Personal"). */
     unavailableShort: 'unavailable',
+    /** Sidebar footer: the account's own name, then the window. The product name is only the fallback when the account has no name. */
+    sidebarOf: (who: string, pct: number, window: string) => `${who} · ${pct}% of ${window}`,
+    sidebarLimit: (who: string, window: string) => `${who} · limit of ${window}`,
+    sidebarMissing: (who: string, missing: string) => `${who} · ${missing}`,
+    /** The plan word stays in the hover, not on the line. */
+    sidebarTip: (line: string, plan: string) => `${line} · ${plan}`,
+    windowWeek: 'this week',
+    windowSession: 'this session',
     openAccounts: 'Open Accounts',
     noWindows: 'No plan limits to show for this account.',
     autoNote: 'Refreshes when a chat sends or replies, and when you press Re-check.',

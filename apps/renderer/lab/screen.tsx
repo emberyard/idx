@@ -101,7 +101,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     lastEventAt: scene === 'quiet' ? now - CAPTURE_FIXTURE.hourMs : now - CAPTURE_FIXTURE.minuteMs,
     ...(sidebar ? { lastActivityAt: now } : {}),
   });
-  // IDX-1192: the sidebar story is a dense project list, one row for each state. The chat story stays one project.
+  // The sidebar story is a dense project list, one row for each state. The chat story stays one project.
   const project2 = makeProject({ id: 'p2', name: 'Library', path: '/private/tmp/idx-lab/library', kind: 'repo', createdAt: now - CAPTURE_FIXTURE.dayMs, lastOpenedAt: now - CAPTURE_FIXTURE.hourMs });
   const ago = (ms: number) => now - ms;
   const sidebarSessions = sidebar ? [
@@ -143,6 +143,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   if (scene === 'usage') {
     useAccountMeta.setState({
       loaded: true,
+      details: { personal: { plan: 'Pro' } },
       usage: {
         personal: {
           accountId: 'personal', current: 'five_hour', updatedAt: now - CAPTURE_FIXTURE.minuteMs,
