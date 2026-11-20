@@ -9,7 +9,7 @@ import { toast } from '../ui/Toast';
 import { useEffect, useState } from 'react';
 
 /**
- * Reading-column max width per chat width (ticket 231, IDX-1259). The chat column is the `@container`; the transcript, the composer, the
+ * Reading-column max width per chat width (ticket 231, ticket 1259). The chat column is the `@container`; the transcript, the composer, the
  * limit banner and the new-chat hero share this one class so their edges line up. What differs per width is the CSS variables the chat
  * column carries (`chatWidthVars`): the column (`--chat-measure`), the longest prose line (`--chat-prose`) and the widest code block,
  * table or diff (`--chat-block`). Standard keeps the window's reading frame from `:root` (`useReadingFrame`).

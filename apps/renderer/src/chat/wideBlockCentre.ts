@@ -1,7 +1,7 @@
 import { type RefObject, useLayoutEffect } from 'react';
 
 /**
- * IDX-1259: a code block, table or diff wider than the prose column grows the same amount on each side of the column's centre. CSS gives
+ * ticket 1259: a code block, table or diff wider than the prose column grows the same amount on each side of the column's centre. CSS gives
  * the block its width (fit-content, capped by `--wide-w`); this measures how far past the column it went and moves it left by half of that
  * (`--wide-shift`). The margin never changes the block's width, so one measure is enough and nothing loops. A block that fits is not moved.
  */

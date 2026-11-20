@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 /**
  * ticket 61 motion: how long a leaving layer stays mounted for its exit animation. Read from the `--idx-motion-exit`
  * token at the moment of closing, so the CSS is the single source; 0 (unmount at once) under prefers-reduced-motion
- * or when the stylesheet is absent (tests). `panel` (220, IDX-1259) is for a surface that slides out beside a moving column (the sidebar, the panel).
+ * or when the stylesheet is absent (tests). `panel` (220, ticket 1259) is for a surface that slides out beside a moving column (the sidebar, the panel).
  */
 export function exitMs(token: 'exit' | 'base' | 'panel' = 'exit'): number {
   if (typeof window === 'undefined' || typeof document === 'undefined') return 0; // a timer firing after the window is gone

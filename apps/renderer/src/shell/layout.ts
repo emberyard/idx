@@ -53,7 +53,7 @@ export function sidebarDragValue(next: number, shown: number): number {
  * pushes the chat); under it the panel takes the whole column in place of the chat, with a back control in its toolbar. No overlay, no drawer, no scrim.
  */
 export function panelPlacement(windowWidth: number, sidebarWidth = 0): 'dock' | 'replace' {
-  // IDX-1259: and only while the chat beside the smallest panel keeps `mainMin` (520); a wide dragged sidebar on a small window takes the panel's place instead.
+  // ticket 1259: and only while the chat beside the smallest panel keeps `mainMin` (520); a wide dragged sidebar on a small window takes the panel's place instead.
   return windowWidth >= LAYOUT.rightPanel.splitMinWindow && windowWidth - sidebarWidth - LAYOUT.rightPanel.min >= LAYOUT.mainMin ? 'dock' : 'replace';
 }
 

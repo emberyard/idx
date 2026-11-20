@@ -35,14 +35,15 @@ describe('IDX-1162: new chat and message box', () => {
     renderWithIdx(<Composer />, { client: createFakeHost({}), state: { ...base, activeSessionByProject: { p1: null } } as never });
     expect(document.querySelector('[data-picker=profile]')).not.toBeNull();
   });
-  it('the message box takes the same reading width as the conversation (Auto), and Wide stays wide', () => {
+  it('the message box takes the same reading width as the conversation, in Auto and in Wide', () => {
     usePrefs.getState().update({ chatWidth: 'auto' });
     const a = renderWithIdx(<Composer />, { client: createFakeHost({}), state: { ...base, activeSessionByProject: { p1: null } } as never });
     expect(screen.getByRole('form', { name: 'Composer' }).parentElement).toHaveClass('max-w-chat-auto');
     a.unmount();
     usePrefs.getState().update({ chatWidth: 'wide' });
     renderWithIdx(<Composer />, { client: createFakeHost({}), state: { ...base, activeSessionByProject: { p1: null } } as never });
-    expect(screen.getByRole('form', { name: 'Composer' }).parentElement).toHaveClass('max-w-chat-wide');
+    // ticket 1259: every width uses the one class; the chat column's variables make Wide wide (responsive.test, readingWidth.test).
+    expect(screen.getByRole('form', { name: 'Composer' }).parentElement).toHaveClass('max-w-chat-auto');
     usePrefs.getState().update({ chatWidth: 'auto' });
   });
   it('an empty box shows a Send that looks disabled: a quiet fill, never the ink button (ticket 1175)', () => {

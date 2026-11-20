@@ -138,7 +138,7 @@ export function TopBar({ strip }: { strip: ReactNode }) {
             <Tooltip label={TOP_BAR.copy.moreMenu}><IconButton {...p} label={TOP_BAR.copy.moreMenu} data-testid="topbar-more" size="sm" variant="quiet" className="app-no-drag"><Ellipsis /></IconButton></Tooltip>
           )} />
       )}
-      {/* IDX-1259: the panels you can open, named, the one in front selected; then the panel toggle. A page without a project has no panels. */}
+      {/* ticket 1259: the panels you can open, named, the one in front selected; then the panel toggle. A page without a project has no panels. */}
       {hasProject ? <PanelToggles /> : null}
       <Tooltip label="Toggle right panel" keys={keysFor('panel.toggle')}>
         <IconButton label="Toggle right panel" size="sm" variant="quiet" className="app-no-drag" aria-pressed={panelShown} onClick={() => actions.togglePanel()}>
