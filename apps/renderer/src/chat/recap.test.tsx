@@ -1,7 +1,7 @@
 import { screen, waitFor } from '@testing-library/react';
 import { act, useState } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { END_OF_TURN, PUT_AWAY, REOPEN_COST, RECAP } from '#config';
+import { CHAT_ACTIONS, END_OF_TURN, REOPEN_COST, RECAP } from '#config';
 import type { ChatRecap, LabsSnapshot } from '@idx/protocol/schemas';
 import { createFakeHost } from '../test/fakeHost';
 import { makeMessage, makeProfile, makeSession, textPart } from '../test/fixtures';
@@ -130,7 +130,7 @@ describe('RecapCard', () => {
     expect(screen.getByText('now open the PR')).toBeInTheDocument();
     expect(screen.getByText(new RegExp(`#${PR} · ${RECAP.copy.merged}`))).toBeInTheDocument();
     const buttons = screen.getAllByRole('button').map((b) => b.textContent);
-    expect(buttons).toEqual([RECAP.copy.fresh, RECAP.copy.continue, PUT_AWAY.copy.menu]);
+    expect(buttons).toEqual([RECAP.copy.fresh, RECAP.copy.continue, CHAT_ACTIONS.archive.label]);
     expect(document.querySelector('[data-recap-cost="known"]')).toHaveTextContent('210k');
     await user.click(screen.getByRole('button', { name: RECAP.copy.continue }));
     expect(screen.queryByRole('region', { name: RECAP.copy.title })).toBeNull();
@@ -165,10 +165,11 @@ describe('RecapCard', () => {
     expect(screen.queryByText(REOPEN_COST.copy.unknown('Gemini'))).toBeNull();
   });
 
-  it('Put away snoozes the chat until it replies', async () => {
-    const { user, client } = setup({ idleMs: 2 * HOUR });
-    await user.click(await screen.findByRole('button', { name: PUT_AWAY.copy.menu }));
-    await waitFor(() => expect(client.calls.find((c) => c.method === 'snooze.set')?.params).toEqual({ sessionId: 's1', wakeAt: null }));
+  it('Archive archives the chat and never snoozes it', async () => {
+    const { user, client, store } = setup({ idleMs: 2 * HOUR });
+    await user.click(await screen.findByRole('button', { name: CHAT_ACTIONS.archive.label }));
+    await waitFor(() => expect(store.getState().pendingArchive.s1).toBe(true));
+    expect(client.calls.some((c) => c.method === 'snooze.set')).toBe(false);
   });
 });
 
@@ -185,13 +186,13 @@ describe('RecapCard, Simpler layout', () => {
       state: { sessions: { s1: s }, messages: { s1: [makeMessage({ role: 'user', parts: [textPart('hi')] })] }, profiles: [makeProfile()] },
     });
   };
-  it('the cost line shows without a Labs switch, the latest turn summary sits inside, and Put away replaces Done with this', async () => {
-    const { user, client } = setup({ idleMs: 2 * HOUR, withSummary: true });
+  it('the cost line shows without a Labs switch, the latest turn summary sits inside, and Archive replaces Done with this', async () => {
+    const { user, client, store } = setup({ idleMs: 2 * HOUR, withSummary: true });
     await screen.findByRole('region', { name: RECAP.copy.title });
     expect(document.querySelector('[data-recap-cost="known"]')).toHaveTextContent('210k');
     expect(document.querySelector('[data-recap-card] [data-turn-summary][data-in-recap]')).toHaveTextContent('pnpm test');
-    await user.click(screen.getByRole('button', { name: PUT_AWAY.copy.menu }));
-    await waitFor(() => expect(client.calls.find((c) => c.method === 'snooze.set')?.params).toEqual({ sessionId: 's1', wakeAt: null }));
+    await user.click(screen.getByRole('button', { name: CHAT_ACTIONS.archive.label }));
+    await waitFor(() => expect(store.getState().pendingArchive.s1).toBe(true));
   });
   it('a chat used a moment ago shows only the end-of-turn summary, in the same card; Continue hides it', async () => {
     const { user } = setup({ idleMs: 60_000, withSummary: true });

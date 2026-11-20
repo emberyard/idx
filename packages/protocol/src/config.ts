@@ -2201,6 +2201,7 @@ export const TOP_BAR = {
   viewTitle: { settings: 'Settings', chats: 'Chats', archive: 'Archive', tiles: 'Tiles' } as Readonly<Record<string, string>>,
   copy: {
     moreMenu: 'More: search, project tabs, window',
+    toggleSidebar: 'Toggle sidebar',
     search: 'Search\u2026',
     openProject: 'Open a project as a tab',
     /** The one project of a window, shown as the first part of the breadcrumb; a click opens the project switcher. */
@@ -2363,7 +2364,6 @@ export const PROJECT_MENU = {
   /** The menu bar's Project menu: the rows a menu bar can run for the project in front (no inline rename there). */
   menuBar: 'Project',
   commands: {
-    'new-chat': 'project-new-chat',
     'new-window': 'project-new-window',
     pin: 'project-pin',
     terminal: 'project-terminal',
@@ -2376,7 +2376,6 @@ export const PROJECT_MENU = {
    * menu the builder makes). Pin toggles; Archive is Discard for a sandbox.
    */
   menuBarRows: [
-    { id: 'new-chat', label: 'New chat in this project' },
     { id: 'new-window', label: 'Open in new window' },
     { id: 'pin', label: 'Pin project' },
     { id: 'terminal', label: 'Open terminal here' },
@@ -3571,7 +3570,9 @@ export const RENDERER = {
 /** IDX-456: the Projects page and the New chat page. The page is "Projects"; "Home" no longer exists. */
 export const PROJECTS_PAGE = {
   title: 'Projects',
-  tabs: { projects: 'Active', past: 'Past chats', archived: 'Archived', noProject: 'Chats with no project' },
+  tabs: { projects: 'Active', past: 'Past chats', archived: 'Archived', noProject: 'Chats with no project', chats: 'All chats' },
+  /** One list of chats with a filter: what the CLIs saved on this Mac, or what was archived here. */
+  chatFilters: { label: 'Show', inIdx: 'In IDX', saved: 'Saved on this Mac', archived: 'Archived' },
   /** IDX-1165: the sort control, the table columns that are new, and the Add project dialog. */
   sorts: [{ id: 'recent', label: 'Recent' }, { id: 'name', label: 'Name' }, { id: 'status', label: 'Needs you' }] as const,
   tablist: 'Projects page',
@@ -3705,10 +3706,10 @@ export const PUT_AWAY = {
     state: 'Archive',
     bulk: 'Archive chats not used for…',
     bulkTitle: 'Archive old chats',
-    bulkNote: 'They fold into one row at the end of each list and come back when they reply or need you. Nothing is deleted.',
+    bulkNote: 'They move to Archive, where you can restore them. Nothing is deleted.',
     bulkPreview: (n: number) => (n === 0 ? 'No chat in the open projects matches.' : n === 1 ? '1 chat will be archived:' : `${n} chats will be archived:`),
     bulkConfirm: (n: number) => (n === 1 ? 'Archive 1 chat' : `Archive ${n} chats`),
-    autoPutAway: (n: number) => (n === 1 ? 'Archive 1 old chat' : `Archive ${n} old chats`),
+    autoPutAway: (n: number) => (n === 1 ? 'Archived 1 old chat' : `Archived ${n} old chats`),
     pickTitle: 'Snooze until…',
     pickConfirm: 'Snooze',
   },
@@ -3756,8 +3757,12 @@ export const CLOSE_MANY = {
       : 'Undo opens fresh shells in the same folder; scrollback does not come back.'),
     confirmTerminalsGo: (n: number) => (n === 1 ? 'Close 1 terminal' : `Close ${n} terminals`),
     confirmChatsTitle: (n: number) => (n === 1 ? 'Archive 1 finished chat?' : `Archive ${n} finished chats?`),
-    confirmChatsBody: 'They fold into the “archived” row and come back when they reply. Nothing is stopped or deleted. Chats that work or wait on you are not touched.',
+    confirmChatsBody: 'They move to Archive, where you can restore them. Nothing is deleted. Chats that work or wait on you are not touched.',
     confirmChatsGo: (n: number) => (n === 1 ? 'Archive 1 chat' : `Archive ${n} chats`),
+    archivedMany: (n: number) => (n === 1 ? 'Archived 1 chat' : `Archived ${n} chats`),
+    archivedOld: (n: number) => (n === 1 ? 'Archived 1 old chat' : `Archived ${n} old chats`),
+    migrated: (n: number) => (n === 1 ? '1 chat an older version took out of the list is now in Archive' : `${n} chats an older version took out of the list are now in Archive`),
+    viewArchive: 'View',
     cancel: 'Cancel',
     done: 'Done',
     closedTerminals: (n: number) => (n === 1 ? 'Closed 1 terminal' : `Closed ${n} terminals`),
@@ -3805,7 +3810,7 @@ export const CHAT_LIST = {
     parkDays: (d: number) => `${d} days`,
     parkPreview: (n: number) => (n === 0 ? 'No chat in the open projects matches.' : n === 1 ? '1 chat will be archived:' : `${n} chats will be archived:`),
     parkMore: (n: number) => `and ${n} more`,
-    parkNote: 'Archived chats fold into one row at the end of each list and come back by themselves when they need you or start working. Nothing is deleted.',
+    parkNote: 'They move to Archive, where you can restore them. Nothing is deleted.',
     parkConfirm: (n: number) => (n === 1 ? 'Archive 1 chat' : `Archive ${n} chats`),
     cancel: 'Cancel',
     viewAll: (n: number) => `Show all ${n}`,
@@ -7828,13 +7833,12 @@ export const SHORTCUTS = [
   { id: 'transcript.prevPrompt', keys: ['ctrl+mod+up', 'mod+up'], boxEmptyKeys: ['mod+up'], label: 'Jump to your previous prompt', scope: 'app', menu: 'chat', menuLabel: 'Previous Prompt', command: 'prev-prompt' },
   { id: 'transcript.nextPrompt', keys: ['ctrl+mod+down', 'mod+down'], boxEmptyKeys: ['mod+down'], label: 'Jump to your next prompt (the end of the chat after the last)', scope: 'app', menu: 'chat', menuLabel: 'Next Prompt', command: 'next-prompt' },
   { id: 'transcript.jumpLatest', keys: ['mod+shift+l'], label: 'Jump to the latest message', scope: 'app', menu: 'chat', menuLabel: 'Jump to Latest', command: 'jump-to-latest' },
-  // IDX-66: Home = the projects home (every project with its status, plus a quick-chat composer). ⌘0 is its key (the
-  // Claude Desktop / browser "first place" slot); ⌘⇧H, its key before IDX-66, still works. Tabs stay in the strip.
-  { id: 'projects.go', keys: ['mod+0', 'mod+shift+h'], label: 'Projects', scope: 'app', menu: 'go', menuLabel: 'Projects', command: 'go-projects' },
-  // IDX-1163: the Inbox (every chat that needs you, what works, what finished today) replaces Home and Board. Both old words still find it in the palette.
+  // ⌘0 opens Projects (the Claude Desktop / browser "first place" slot). ⌘⇧H, the old Home key, opens the Inbox (the landing place).
+  { id: 'projects.go', keys: ['mod+0'], label: 'Projects', scope: 'app', menu: 'go', menuLabel: 'Projects', command: 'go-projects' },
+  // IDX-1163: the Inbox (every chat that needs you, what works, what finished today) replaces Home and Board. Its own name finds it in the palette.
   // IDX-1165: Activity (limits, cost, scheduled work and time) is a place, not a Settings page. ⌘⇧Y was free (checked by the conflict test).
   { id: 'activity.go', keys: ['mod+shift+y'], label: 'Activity', scope: 'app', menu: 'go', menuLabel: 'Activity', command: 'go-activity' },
-  { id: 'inbox.go', keys: ['mod+shift+i'], label: 'Inbox', scope: 'app', menu: 'go', menuLabel: 'Inbox', command: 'go-inbox' },
+  { id: 'inbox.go', keys: ['mod+shift+i', 'mod+shift+h'], label: 'Inbox', scope: 'app', menu: 'go', menuLabel: 'Inbox', command: 'go-inbox' },
   { id: 'attention.next', keys: ['mod+shift+u'], label: NEEDS_YOU.nextChat, scope: 'app', menu: 'go', menuLabel: 'Next Needs You', command: 'next-needs-you' },
   { id: 'project.prev', keys: ['mod+shift+['], label: 'Previous project tab', scope: 'app', menu: 'go', menuLabel: 'Previous Project', command: 'prev-project' },
   // IDX-182: the quick switcher (VS Code / Cursor / Linear habit): fuzzy projects and chats, open ones marked. ⌘P was free.
@@ -13051,7 +13055,8 @@ export const RECAP = {
     fresh: 'Start fresh with notes',
     done: 'Done with this',
     freshHelp: 'Opens a new chat in this project on the same agent, with notes from this chat (your asks, the last reply, files changed and a link back) in the box. Nothing is sent until you press Enter.',
-    doneHelp: 'Archives the chat: it folds into "N archived chats" and comes back when it needs you or works. Nothing is deleted.',
+    archiveHint: 'Archive. Restore it from Projects ▸ All chats ▸ Archived.',
+    doneHelp: 'Archives the chat. Restore it from Projects ▸ All chats ▸ Archived. Nothing is deleted.',
     continueHelp: 'Hides this card; the chat goes on as it is.',
     settingLabel: 'Chat recap',
     settingHelp: 'Opening a chat that has been idle for a while shows where it stands: what you first and last asked, the last reply (quoted, not rewritten), files changed, whose turn it is, and the ticket or pull request it names. Rules only, no model.',
@@ -13307,7 +13312,7 @@ export const AUTO_PARK = {
     previewTitle: 'Turn on Auto-archive old chats?',
     preview: (n: number) => (n === 0 ? 'Nothing would be archived right now.' : n === 1 ? 'It would archive 1 chat now:' : `It would archive ${n} chats now:`),
     previewLine: (n: number) => (n === 0 ? 'Would archive nothing right now.' : n === 1 ? 'Would archive 1 chat right now.' : `Would archive ${n} chats right now.`),
-    previewNote: 'They fold into "N archived chats" at the end of each list and come back on any activity. Nothing is deleted.',
+    previewNote: 'They move to Archive, where you can restore them. Nothing is deleted.',
     more: (n: number) => `and ${n} more`,
     confirm: 'Turn on',
     cancel: 'Cancel',
@@ -14033,8 +14038,8 @@ export const LABS = {
   features: [
 {
       id: 'chats.auto-park', name: 'Auto-archive old chats',
-      what: 'Moves a chat to the "N archived chats" fold on its own after 7 idle days, or once the chat merged its own pull request. Never a chat that works, waits on you, is flagged, pinned or snoozed; any activity brings it back.',
-      writes: 'Only the archived list on this Mac (the same list as "Done with this"). Nothing is stopped or deleted.',
+      what: 'Moves a chat to Archive on its own after 7 idle days, or once the chat merged its own pull request. Never a chat that works, waits on you, is flagged, pinned or snoozed. Restore it from Archive.',
+      writes: 'Archives the chat in IDX (the same as Archive in its menu). Nothing is stopped or deleted.',
       since: '0.1.57', ships: 'off', limited: { kind: 'projects' },
     },
 {
@@ -14255,7 +14260,7 @@ export const SETTINGS_NAV = {
     advanced: 'Advanced',
     /** The close button in the dialog header: where it and Esc go. `place` is the view the person came from. */
     backTo: (place: string) => `Back to ${place}`,
-    places: { chat: 'chat', home: 'Inbox', cockpit: 'Inbox', projects: 'Projects', activity: 'Activity', chats: 'Chats', tiles: 'Tiles', archive: 'Projects' } as Readonly<Record<string, string>>,
+    places: { chat: 'chat', home: 'Inbox', projects: 'Projects', activity: 'Activity', chats: 'Chats', tiles: 'Tiles', archive: 'Projects' } as Readonly<Record<string, string>>,
     /** The 1024 fallback: the nav is a Select at the top of the column and search is an icon that opens its field in place. */
     topNavLabel: 'Settings page',
     searchOpen: 'Search settings',

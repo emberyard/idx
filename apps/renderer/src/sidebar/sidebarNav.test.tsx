@@ -49,9 +49,9 @@ describe('IDX-295 sidebar sections', () => {
     expect(within(mine).getByText('idx')).toBeInTheDocument();
     const chats = [...mine.querySelectorAll('[data-chat-row]')].map((e) => e.getAttribute('data-chat-row'));
     expect(chats).toEqual(['b', 'a']);
-    // IDX-790: with chats, the text row is gone. The header + still starts a chat in this project.
+    // With chats the text row is gone and there is no hover + either: the sidebar's New chat row, the key and the palette start a chat.
     expect(mine.querySelector('[data-new-chat-in="p1"]')).toBeNull();
-    expect(mine.querySelector('[data-row-new-chat]')).toHaveAccessibleName('New chat in idx');
+    expect(mine.querySelector('[data-row-new-chat]')).toBeNull();
     const other = screen.getByRole('region', { name: 'Other projects' });
     expect([...other.querySelectorAll('[data-project-row]')].map((e) => e.getAttribute('data-project-row')).sort()).toEqual(['p2']); // notes is not open: it is one All projects… away
     expect(other.querySelector('[data-project-row="p1"]')).toBeNull();
