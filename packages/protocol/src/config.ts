@@ -13618,6 +13618,10 @@ export const PHONE_CHAT_V2 = {
     /** The two ways on under a failed run. */
     askFix: 'Ask agent to fix',
     askFixText: 'Please fix the error above.',
+    /** Under a failed run: the phone sends your last message again; it cannot retry one step, so the word does not promise that. */
+    sendAgain: 'Send again',
+    /** The live line while more than one step runs at once; the steps are listed under it. */
+    runningMany: (n: number): string => `Running ${n} steps`,
     copyCode: 'Copy',
     copied: 'Copied',
     codeLang: 'Code',

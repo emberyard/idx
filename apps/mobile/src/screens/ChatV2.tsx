@@ -5,7 +5,7 @@ import { File, Paths } from 'expo-file-system';
 import { commentRef, createOutbox, isReachabilityError, repairReplays, modelLabel, stepTitle, sticksToEnd, stepTitleNow, threadItems, toolCardsOf, pxFromEnd, type Connection, type OutboxStorage, type ThreadItem, type ToolCardData } from '@idx/phone-core';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
-import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_CHAT_V2, PHONE_REMOTE, PERMISSION_MODES, STOP_ERROR, UNITS, type PermissionModeId } from '@idx/protocol/config';
+import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_CHAT_V2, PHONE_REMOTE, PERMISSION_MODES, UNITS, type PermissionModeId } from '@idx/protocol/config';
 import { Approval } from '../chat/Approval';
 import { NextWaiting } from '../chat/NextWaiting';
 import { RpcNote } from '../chat/RpcNote';
@@ -56,13 +56,20 @@ export function elapsed(ms: number): string {
 }
 
 /** IDX-1185 PH-40: the live line. The running step in present tense, then how long this turn has run. */
-export function workingLine(messages: readonly { role: string; ts: number }[], cards: readonly ToolCardData[], now: number): string {
+export function workingParts(messages: readonly { role: string; ts: number }[], cards: readonly ToolCardData[], now: number): { step: string; age: string | null } {
   const since = [...messages].reverse().find((m) => m.role === 'user')?.ts ?? null;
   // Present tense, and only a step that really is running: a finished step must not stand in as the live one.
-  const card = [...cards].reverse().find((c) => c.state === 'running');
-  const step = card ? stepTitleNow(card.name, card.input) : null;
+  const running = cards.filter((c) => c.state === 'running');
+  const card = running[running.length - 1];
+  // Several steps at once (parallel reads) say how many; the list is one tap away.
+  const step = running.length > 1 ? C.runningMany(running.length) : card ? stepTitleNow(card.name, card.input) : null;
   const age = since !== null && now - since >= UNITS.secondMs ? elapsed(now - since) : null;
-  return [step ?? PHONE_REMOTE.app.working, age].filter(Boolean).join(' · ');
+  return { step: step ?? PHONE_REMOTE.app.working, age };
+}
+
+export function workingLine(messages: readonly { role: string; ts: number }[], cards: readonly ToolCardData[], now: number): string {
+  const { step, age } = workingParts(messages, cards, now);
+  return [step, age].filter(Boolean).join(' \u00b7 ');
 }
 
 /**
@@ -319,11 +326,16 @@ function LiveLine({ messages, cards }: { messages: readonly { role: string; ts: 
     return () => clearInterval(timer);
   }, []);
   const line = workingLine(messages, cards, now);
+  const { step, age } = workingParts(messages, cards, now);
   return (
     <View testID="live-line">
-      <Press label={line} onPress={() => setOpen((o) => !o)} testID="live-line-toggle" hitSlop={0} style={st.working}>
+      <Press label={line} state={{ expanded: open }} onPress={() => setOpen((o) => !o)} testID="live-line-toggle" hitSlop={0}
+        style={[st.fold, { backgroundColor: c.card, borderColor: c.separator }]}>
         <Loader size="tiny" testID="live-spinner" />
-        <T style={[TYPE.footnote, TYPE.num, s.shrink, { color: c['muted-foreground'] }]}>{line}</T>
+        <T style={[TYPE.subhead, TYPE.num, s.shrink, { color: c.foreground }]} numberOfLines={1}>
+          {step}{age ? <T style={[TYPE.footnote, TYPE.num, { color: c['muted-foreground'] }]}>{` \u00b7 ${age}`}</T> : null}
+        </T>
+        <Chevron color={c['muted-foreground']} dir={open ? 'up' : 'down'} size={SPACE.md} />
       </Press>
       {open ? (
         <View testID="live-steps">
@@ -337,7 +349,7 @@ function LiveLine({ messages, cards }: { messages: readonly { role: string; ts: 
 function RunFailed({ onRetry, onAskFix }: { onRetry: () => void; onAskFix: () => void }) {
   return (
     <View style={st.failActions} testID="run-failed">
-      <Button variant="primary" label={STOP_ERROR.retry} onPress={onRetry} testID="error-retry" />
+      <Button variant="primary" label={C.sendAgain} onPress={onRetry} testID="error-retry" />
       <Button label={C.askFix} onPress={onAskFix} testID="error-ask-fix" />
     </View>
   );
@@ -410,6 +422,6 @@ const st = StyleSheet.create({
   round: { width: ROUND, height: ROUND, borderRadius: ROUND / 2, alignItems: 'center', justifyContent: 'center' },
   jump: { position: 'absolute', alignSelf: 'center', bottom: SPACE.md, flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, minHeight: HIT - SPACE.sm, paddingHorizontal: SPACE.md, borderRadius: RADIUS.pill, borderWidth: HAIRLINE },
   fold: { minHeight: HIT - SPACE.sm, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.md, borderRadius: RADIUS.control, borderWidth: HAIRLINE },
-  failActions: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.sm },
+  failActions: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.sm, paddingBottom: SPACE.md },
   foldBody: { gap: SPACE.sm, marginTop: SPACE.sm },
 });

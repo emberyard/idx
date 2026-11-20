@@ -111,6 +111,39 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     expect(screen.queryByTestId('step')).toBeNull();
   });
 
+  it('parallel steps: the live line counts them and lists each one; none vanishes', async () => {
+    const reads = ['a.ts', 'b.ts', 'c.ts'].map((f, i) => ({ type: 'tool_use' as const, id: `r${i}`, name: 'Read', input: { file_path: `/p/${f}` } }));
+    useApp.setState({ conn: 'online', hosts: [], sessions: { s: session({ status: 'working' }) }, projects: [], attention: [], labs: on as never,
+      chats: { s: { messages: [m('1', 'user', [{ type: 'text', text: 'go' }]), m('2', 'assistant', reads)], pending: [], streaming: {}, loaded: true } },
+      safety: { trustByProject: {}, bypassConfirmed: {}, alwaysBypass: false, defaultMode: null } });
+    await view(fakeConn().conn);
+    expect(screen.getByTestId('live-line')).toHaveTextContent(new RegExp(`^${PHONE_CHAT_V2.copy.runningMany(3)}`));
+    await fireEvent.press(screen.getByTestId('live-line-toggle'));
+    const list = screen.getByTestId('live-steps');
+    for (const f of ['a.ts', 'b.ts', 'c.ts']) expect(list).toHaveTextContent(f);
+    expect(screen.queryByTestId('step')).toBeNull();
+  });
+
+  it('a group of finished steps does not say Done while the turn still runs', async () => {
+    const cmds = ['a', 'b'].map((x, i) => ({ type: 'tool_use' as const, id: `c${i}`, name: 'Bash', input: { command: x } }));
+    const done = ['c0', 'c1'].map((id) => ({ type: 'tool_result' as const, id, output: 'ok', isError: false }));
+    useApp.setState({ conn: 'online', hosts: [], sessions: { s: session({ status: 'working' }) }, projects: [], attention: [], labs: on as never,
+      chats: { s: { messages: [m('1', 'user', [{ type: 'text', text: 'go' }]), m('2', 'assistant', cmds), m('3', 'tool', done)], pending: [], streaming: {}, loaded: true } },
+      safety: { trustByProject: {}, bypassConfirmed: {}, alwaysBypass: false, defaultMode: null } });
+    await view(fakeConn().conn);
+    expect(screen.getByTestId('tool-fold-toggle')).toHaveAccessibleName('Ran 2 commands');
+  });
+
+  it('under a failed run the first button says "Send again" (it resends the message, it does not retry the step) and keeps room below', async () => {
+    useApp.setState({ conn: 'online', hosts: [], sessions: { s: session({ status: 'error' }) }, projects: [], attention: [], labs: on as never,
+      chats: { s: { messages: [m('1', 'user', [{ type: 'text', text: 'run it' }])], pending: [], streaming: {}, loaded: true } },
+      safety: { trustByProject: {}, bypassConfirmed: {}, alwaysBypass: false, defaultMode: null } });
+    await view(fakeConn().conn);
+    expect(screen.getByTestId('error-retry')).toHaveAccessibleName(PHONE_CHAT_V2.copy.sendAgain);
+    const flat = StyleSheet.flatten(screen.getByTestId('run-failed').props.style) as { paddingBottom?: number };
+    expect(flat.paddingBottom).toBeGreaterThan(0);
+  });
+
   it('renders headings and an open code fence, and a long-press copies the answer', async () => {
     const answer = '## Shipped\n\nSee `apps/mobile/src/theme.ts`.\n\n```ts\nconst n = 1';
     // IDX-942: half-streamed text shows only while the chat works (a refresh drops it once the chat stopped).
