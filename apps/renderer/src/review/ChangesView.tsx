@@ -1,7 +1,7 @@
 import { ACTION_COPY, CHANGED_FILES, PANEL_MENU, keysFor } from '#config';
 import { RpcErrorCode } from '@idx/protocol/rpc';
 import { REVIEW } from '@idx/protocol/config-review';
-import { ChevronDown, ChevronRight, FileDiff } from 'lucide-react';
+import { ChevronDown, ChevronUp, FileDiff } from 'lucide-react';
 import { type CSSProperties, type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangesScope, ReviewComment } from '../host/rpc';
 import { cn } from '../lib/cn';
@@ -40,7 +40,8 @@ const lastScope = new Map<string, ChangesScope>();
 export function resetScopeMemory(): void { lastScope.clear(); }
 
 const isConflict = (e: unknown): boolean => (typeof e === 'object' && e !== null && (e as { code?: unknown }).code === RpcErrorCode.Conflict) || /changed since|conflict/i.test(e instanceof Error ? e.message : '');
-const readPref = (key: string): boolean => { try { return localStorage.getItem(key) === '1'; } catch { return false; } };
+// ticket 1247: a pref never set reads `fallback` (long lines wrap by default, so nothing is cut at the panel's edge).
+const readPref = (key: string, fallback = false): boolean => { try { const v = localStorage.getItem(key); return v === null ? fallback : v === '1'; } catch { return fallback; } };
 const writePref = (key: string, on: boolean): void => { try { localStorage.setItem(key, on ? '1' : '0'); } catch { /* private window: not remembered */ } };
 // the folded files of a chat's Changes view are remembered per chat (a reload brings them back). `null` = never chosen, so a large change may still open folded.
 const foldKey = (sessionId: string): string => `idx.changes.folded.${sessionId}`;
@@ -99,7 +100,7 @@ function Changes({ projectId }: { projectId: string }) {
   const splitOff = panelW !== null && panelW < REVIEW.unifiedBelow;
   const column = panelW !== null && panelW >= REVIEW.splitAt;
   const mode: 'unified' | 'split' = splitOff ? 'unified' : modeChoice ?? (column ? 'split' : 'unified');
-  const [wrap, setWrapState] = useState(() => readPref(STORAGE.wrap(projectId)));
+  const [wrap, setWrapState] = useState(() => readPref(STORAGE.wrap(projectId), true));
   const setWrap = (): void => { setWrapState((w) => { writePref(STORAGE.wrap(projectId), !w); return !w; }); };
   const [ignoreWs, setIgnoreWs] = useState(false);
   const [showResolved, setShowResolved] = useState(false);
@@ -153,7 +154,8 @@ function Changes({ projectId }: { projectId: string }) {
   const [expandedPins, setExpandedPins] = useState<ReadonlySet<string>>(EMPTY);
   const [cursor, setCursor] = useState<string | null>(null);
   const [targetPath, setTargetPath] = useState<string | null>(null);
-  const [listOpen, setListOpen] = useState(true);
+  // ticket 1247: in the stacked layout the list starts closed (each file shows once, as its header in the diff); the summary row opens it to jump.
+  const [listOpen, setListOpen] = useState(false);
   const [outsideOpen, setOutsideOpen] = useState(false);
   const [viewportW, setViewportW] = useState<number>(VIEW.assumedWidth);
   // What belongs to one scope of one chat resets with it: a revert shown in This turn is not "reverted" in Whole chat.
@@ -181,7 +183,9 @@ function Changes({ projectId }: { projectId: string }) {
 
   // ---- the diff rows ----
   const charPx = VIEW.charPx;
-  const cols = Math.max(1, Math.floor((mode === 'split' ? viewportW / 2 : viewportW) / charPx) - 3 * VIEW.numberCh);
+  // ticket 1247: a wrapped line breaks at any character (`break-all`), so its height is exactly ceil(chars / cols); one spare column keeps the estimate
+  // from ever being one line short (a short estimate drew the next line on top of the wrapped one).
+  const cols = Math.max(1, Math.floor((mode === 'split' ? viewportW / 2 : viewportW) / charPx) - 3 * VIEW.numberCh - VIEW.wrapSpareCh);
   const ordered = useMemo(() => [...review.comments].sort((a, b) => a.at - b.at), [review.comments]);
   const drafts = useMemo(() => ordered.filter((c) => c.state === 'draft'), [ordered]);
   const pinNo = useMemo(() => {
@@ -446,25 +450,35 @@ function Changes({ projectId }: { projectId: string }) {
     return <EmptyState variant="page" icon={FileDiff} title={C.emptyTurn} description="The agent read files or ran commands, but did not edit any." />;
   };
 
-  const showFiles = state === 'ready' || (state === 'loading' && false);
-  const list = showFiles ? (
+  const showFiles = state === 'ready';
+  const listModels = outsideModels.length > 0 ? parsed.models.filter((m) => chatFiles.has(m.path)) : parsed.models;
+  const fileCount = listModels.length || files?.length || 0;
+  // ticket 1247: one file needs no list (its header in the diff already names it with its counts); the stacked list opens from the summary.
+  const single = parsed.models.length <= 1;
+  const listShown = showFiles && (column ? !single || outsideModels.length > 0 : listOpen && !single);
+  const summaryLabel = <><span className="text-foreground">{plural(fileCount, 'file')} changed</span><Counts add={add} del={del} /></>;
+  const summary = showFiles && !(single && !column) ? (
+    column ? (
+      <p data-testid="file-list-toggle" className="flex h-control shrink-0 items-center gap-2 border-b border-border px-3 type-meta">{summaryLabel}</p>
+    ) : (
+      <Button variant="quiet" size="sm" aria-expanded={listOpen} onClick={() => setListOpen((o) => !o)} data-testid="file-list-toggle" className="shrink-0 gap-2 text-muted-foreground">
+        {summaryLabel}
+        {listOpen ? <ChevronUp aria-hidden className="size-icon-sm" /> : <ChevronDown aria-hidden className="size-icon-sm" />}
+      </Button>
+    )
+  ) : null;
+  const list = listShown ? (
     <div data-testid="file-list-wrap" className={cn('flex min-h-0 shrink-0 flex-col', column ? 'w-(--changes-column) border-r border-border' : 'border-b border-border')}
       style={column ? ({ '--changes-column': `${VIEW.column}px` } as CSSProperties) : undefined}>
-      <Button variant="quiet" size="sm" aria-expanded={listOpen} onClick={() => setListOpen((o) => !o)} data-testid="file-list-toggle" className="flex shrink-0 items-center gap-2 text-left text-muted-foreground">
-        {listOpen ? <ChevronDown aria-hidden className="size-icon-sm" /> : <ChevronRight aria-hidden className="size-icon-sm" />}
-        <span className="text-foreground">{plural((scope === 'commit' && chatFiles.size > 0 ? parsed.models.filter((m) => chatFiles.has(m.path)).length : parsed.models.length) || files?.length || 0, 'file')} changed</span>
-        <Counts add={add} del={del} />
-      </Button>
-      {listOpen ? (
-        <div className={column ? 'flex min-h-0 flex-1 flex-col' : 'flex flex-col'} style={column ? undefined : { height: (parsed.models.length || 1) * VIEW.listRow, maxHeight: `${VIEW.listMaxPercent}vh` }}>
-          <FileList models={outsideModels.length > 0 ? parsed.models.filter((m) => chatFiles.has(m.path)) : parsed.models}
-            outside={outsideModels}
-            outsideOpen={outsideOpen} onOutsideOpen={setOutsideOpen}
-            current={targetPath} onPick={(p) => { setTargetPath(p); body.current?.scrollToFile(p); }}
-            isAccepted={ctx.isFileAccepted} revertedFiles={new Set([...reverted].filter(([, v]) => v.file).map(([k]) => k))} comments={ctx.fileCommentCount}
-            canRevert={!readOnly} onRevert={(fm) => ctx.act.revertFile(fm)} className="flex-1" />
-        </div>
-      ) : null}
+      {column ? summary : null}
+      <div className={column ? 'flex min-h-0 flex-1 flex-col' : 'flex flex-col'} style={column ? undefined : { height: (parsed.models.length || 1) * VIEW.listRow, maxHeight: `${VIEW.listMaxPercent}vh` }}>
+        <FileList models={listModels}
+          outside={outsideModels}
+          outsideOpen={outsideOpen} onOutsideOpen={setOutsideOpen}
+          current={targetPath} onPick={(p) => { setTargetPath(p); body.current?.scrollToFile(p); }}
+          isAccepted={ctx.isFileAccepted} revertedFiles={new Set([...reverted].filter(([, v]) => v.file).map(([k]) => k))} comments={ctx.fileCommentCount}
+          canRevert={!readOnly} onRevert={(fm) => ctx.act.revertFile(fm)} className="flex-1" />
+      </div>
     </div>
   ) : null;
 
@@ -474,7 +488,7 @@ function Changes({ projectId }: { projectId: string }) {
         mode={mode} splitOff={splitOff} onMode={setModeChoice} wrap={wrap} onWrap={setWrap} whitespaceHidden={ignoreWs} onWhitespace={() => setIgnoreWs((v) => !v)} menu={menu} />
       {working && scope === 'turn' && state !== 'empty' ? <p data-testid="turn-running" className="shrink-0 border-b border-border px-3 py-1 type-meta text-muted-foreground">{C.turnRunning}</p> : null}
       {fellBack === sessionId && scope === 'commit' ? <p data-testid="scope-fallback-note" className="shrink-0 border-b border-border px-3 py-1 type-meta text-muted-foreground">{C.turnFellBack}</p> : null}
-      {sessionId ? <ShipBar sessionId={sessionId} /> : null}
+      {sessionId ? <ShipBar sessionId={sessionId} end={column ? null : summary} /> : null}
       {state === 'loading' ? (
         <div className="p-3"><SkeletonList rows={4} rowClassName="h-control" label="Loading diff" /></div>
       ) : state === 'error' ? (

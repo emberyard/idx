@@ -31,7 +31,14 @@ export function StreamingMarkdown({ text }: { text: string }) {
       ? <pre key={slot} data-block className="overflow-x-auto whitespace-pre rounded-lg border border-well-border bg-well p-3 type-code text-well-foreground">{tail}</pre>
       : <Block key={slot} text={tail} />;
   // One keyed list (keys only match within the same list): the tail and the block it becomes are the same child.
-  return <div className="prose-idx text-foreground">{[...done.map((block, i) => <Block key={i} text={block} />), tailEl]}</div>;
+  // The caret is out of flow (absolute, a hairline). It adds no line box, so a streamed token never moves the rows around it.
+  // It does not blink. When the answer row replaces this one, the caret is cut with it (no exit delay on the swap).
+  return (
+    <div className="prose-idx relative text-foreground">
+      {[...done.map((block, i) => <Block key={i} text={block} />), tailEl]}
+      <span aria-hidden data-stream-caret className="stream-caret" />
+    </div>
+  );
 }
 
 /** A tail that is one code fence still being written: its language and the code so far. */

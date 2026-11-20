@@ -6,7 +6,8 @@
 // Requires `pnpm -r --if-present build` first (renderer dist + desktop out + host).
 // Never touches the user's IDX data, Keychain, or /Applications/IDX.app.
 // Writes before/after style names: <scene>-<theme>-<width>.png
-// Scenes: empty, one-chat, tools, approval, error, queued, bypass, working (hover shots at 1440, plus 2560).
+// Scenes: empty, one-chat, tools, approval, error, queued, bypass, running, working (hover shots at 1440, plus 2560).
+// CAPTURE_SIZES="1280x800,1440x900" overrides the default window sizes. CAPTURE_SCENES="running" limits the scenes.
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -17,7 +18,15 @@ const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-real-app-'));
 mkdirSync(OUT, { recursive: true });
 const DIR = mkdtempSync(join(tmpdir(), 'idx-real-app-scratch-'));
 const PORTS = await livePorts(['cdp', 'inspector']);
-const SIZES = [[1440, 900], [3840, 2160]];
+const parseSizes = (raw) => {
+  if (!raw?.trim()) return [[1440, 900], [3840, 2160]];
+  return raw.split(',').map((entry) => {
+    const [w, h] = entry.trim().toLowerCase().split('x').map((n) => Number(n));
+    if (!Number.isInteger(w) || !Number.isInteger(h) || w < 1 || h < 1) throw new Error(`bad CAPTURE_SIZES entry: ${entry}`);
+    return [w, h];
+  });
+};
+const SIZES = parseSizes(process.env.CAPTURE_SIZES);
 const THEMES = ['dark', 'light'];
 
 const now = Date.now();
@@ -85,7 +94,7 @@ try {
 
   db.close();
 
-  run = await launch(DIR, PORTS);
+  run = await launch(DIR, PORTS, { IDX_FAKE_HOLD_STEPS: '12', IDX_FAKE_HOLD_MATCH: 'leave the tests that pin the title.' });
   host = await hostRpc(DIR);
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const M = await rendererFor(PORTS, first.id);
@@ -95,7 +104,15 @@ try {
   await sleep(400);
 
   const openChat = async (title) => {
-    const ok = await M.eval(`(() => { const b = [...document.querySelectorAll('[data-chat-row] button, [data-needs-row] button')].find((b) => b.innerText.includes(${JSON.stringify(title)})); b?.scrollIntoView({ block: 'nearest' }); b?.click(); return !!b; })()`);
+    // Needs you chats are [data-needs-row], not [data-chat-row] (they leave the project list).
+    const ok = await M.eval(`(() => {
+      const title = ${JSON.stringify(title)};
+      const hit = (b) => (b.innerText ?? '').includes(title) || (b.getAttribute('aria-label') ?? '').includes(title);
+      const b = [...document.querySelectorAll('[data-chat-row] button, [data-needs-row] button')].find(hit);
+      b?.scrollIntoView({ block: 'nearest' });
+      b?.click();
+      return !!b;
+    })()`);
     if (!ok) throw new Error(`chat not in the sidebar: ${title}`);
     await sleep(700);
   };
@@ -109,11 +126,14 @@ try {
     ['queued', 'Queued message'],
     ['running-panel', 'Running chat'],
     ['bypass', 'Bypass notice'],
+    ['running', 'Running now'],
     ['working', 'One reply'],
   ];
 
+  const only = (process.env.CAPTURE_SCENES ?? '').split(',').map((s) => s.trim()).filter(Boolean);
   for (const [scene, title] of scenes) {
-    await openChat(title);
+    if (only.length > 0 && !only.includes(scene)) continue;
+    if (scene !== 'running') await openChat(title);
     if (scene === 'queued') {
       // Dev builds expose the store. A host restart never keeps a queued row, so the shot plants the real bubble.
       await M.eval(`(() => { const t = window.__idxTest; if (!t) return 'no-hook'; const id = 'chat-queued'; t.setState((s) => ({ messages: { ...s.messages, [id]: [...(s.messages[id] ?? []), { id: 'out-1', sessionId: id, role: 'user', ts: Date.now(), queued: true, queuedAs: 'next', heldBy: 'cli', parts: [{ type: 'text', text: 'Still waiting · next' }] }] } })); return 'ok'; })()`);
@@ -128,6 +148,34 @@ try {
       await M.eval(`document.querySelector('[role=log] [data-work-label]')?.closest('button')?.click()`);
       await sleep(300);
     }
+    if (scene === 'running') {
+      const chat = await host.call('session.create', { projectId: project.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask', title: 'Running now' });
+      await until('running row', () => M.eval(`!!document.querySelector('[data-chat-row="${chat.id}"] button, [data-needs-row="${chat.id}"] button')`), 10000);
+      await M.eval(`document.querySelector('[data-chat-row="${chat.id}"] button, [data-needs-row="${chat.id}"] button').click()`);
+      await sleep(500);
+      const earlier = Array.from({ length: 28 }, (_, i) => `Earlier note ${i + 1}: the quiet column stays where it was.`).join('\n');
+      await host.call('session.send', { id: chat.id, input: { text: earlier } });
+      await until('earlier turn finished', async () => {
+        const st = (await host.call('session.list', { projectId: project.id })).find((x) => x.id === chat.id)?.status;
+        return st === 'done' || st === 'idle' ? st : null;
+      }, 15000);
+      await host.call('session.send', { id: chat.id, input: { text: 'Rewrite the quiet column and leave the tests that pin the title.' } });
+      await until('hold is working', async () => {
+        const st = (await host.call('session.list', { projectId: project.id })).find((x) => x.id === chat.id)?.status;
+        return st === 'working' ? st : null;
+      }, 15000);
+      await until('work row', () => M.eval(`!!document.querySelector('[role=log] [data-work-label]')`), 10000);
+      await M.eval(`(() => { if (document.querySelector('[data-steps]')) return; document.querySelector('[role=log] [data-work-label]')?.closest('button')?.click(); })()`);
+      await sleep(200);
+      await until('steps in the transcript', () => M.eval(`document.querySelector('[data-steps] [data-earlier-steps], [data-steps] [data-tool-step]') ? true : null`), 8000);
+      // A tall queued bubble puts its "Queued · …" line on the last step (the live steps are position:absolute) and leaves the status line under that panel.
+      const waiting = `Still waiting on the quieter column. ${'Leave the tests that pin the title. '.repeat(8)}`;
+      await host.call('session.send', { id: chat.id, input: { text: waiting } });
+      await until('queued line', () => M.eval(`(document.querySelector('[data-queued-state]')?.innerText ?? '').startsWith('Queued') ? true : null`), 8000);
+      await M.eval(`document.querySelector('[data-transcript-scroller]')?.scrollTo(0, 1e9)`);
+      await sleep(300);
+    }
+
     if (scene === 'working') {
       await M.eval(`(() => { const s = __idxTest.getState(); const id = Object.values(s.sessions).find((x) => x.title === 'One reply')?.id; if (!id) return 'missing'; __idxTest.setState({ sessions: { ...s.sessions, [id]: { ...s.sessions[id], status: 'working' } } }); return id; })()`);
       await sleep(300);

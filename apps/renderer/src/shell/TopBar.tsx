@@ -1,8 +1,9 @@
 import { keysFor, LAYOUT, NEEDS_YOU, SIDEBAR_NAV, shortcutInfo, TOP_BAR } from '#config';
+import { attentionBadge } from '@idx/protocol/chat-facts';
 import { cn } from '../lib/cn';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { TILES } from '@idx/protocol/config-tiles';
-import { ChevronRight, Coffee, Ellipsis, LayoutGrid, MessageSquarePlus, PanelLeft, PanelRight, Plus, Search } from 'lucide-react';
+import { ChevronRight, CircleAlert, Coffee, Ellipsis, LayoutGrid, MessageSquarePlus, PanelLeft, PanelRight, Plus, Search } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useNeedsYouList } from '../store/attention';
 import { useActions, useIdx, useIdxStore } from '../store/context';
@@ -149,19 +150,19 @@ function NeedsYouCount() {
   const actions = useActions();
   const items = useNeedsYouList();
   const failed = items.filter((i) => i.waiting.cause === 'error').length;
-  const n = items.length - failed;
-  if (n === 0 && failed === 0) return null;
+  const badge = attentionBadge(items.length, failed);
+  if (badge.count === 0) return null;
   const inbox = shortcutInfo('inbox.go');
   return (
-    <Tooltip label={inbox.label} keys={keysFor('inbox.go')}>
-      <Button size="sm" variant="ghost" data-testid="needs-you-count" data-count={n} aria-label={n > 0 ? `${NEEDS_YOU.count(n)}. ${inbox.label}` : `${failed} failed. ${inbox.label}`}
-        className="app-no-drag mx-1 shrink-0 gap-1.5 text-attn-text" onClick={() => actions.openHome()}>
-        <StatusGlyph kind={n > 0 ? 'approval' : 'error'} label={n > 0 ? NEEDS_YOU.label : 'Failed'} />
+    <Tooltip label={badge.title} keys={keysFor('inbox.go')}>
+      <Button size="sm" variant="ghost" data-testid="needs-you-count" data-count={badge.count} aria-label={`${badge.title}. ${inbox.label}`}
+        className={`app-no-drag mx-1 shrink-0 gap-1.5 ${badge.allFailed ? 'text-danger' : 'text-attn-text'}`} onClick={() => actions.openHome()}>
+        {badge.allFailed ? <CircleAlert aria-hidden data-glyph="error" className="size-icon-sm shrink-0" /> : <StatusGlyph kind="approval" label={NEEDS_YOU.label} />}
+        {failed > 0 && !badge.allFailed ? <span aria-hidden data-failed-dot className="size-1.5 shrink-0 rounded-full bg-error" /> : null}
         <span className="inline-grid tabular-nums">
           <span aria-hidden className="invisible col-start-1 row-start-1">{NEEDS_YOU.count(9)}</span>
-          <span key={n} className={cn('col-start-1 row-start-1 animate-fade-fast text-left', n === 0 && 'text-danger-text')}>{n > 0 ? NEEDS_YOU.count(n) : `${failed} Failed`}</span>
+          <span key={badge.count} className="col-start-1 row-start-1 animate-fade-fast text-left">{badge.label}</span>
         </span>
-        {n > 0 && failed > 0 ? <span data-failed-count={failed} className="text-danger-text">{failed}<span className="sr-only"> Failed</span></span> : null}
       </Button>
     </Tooltip>
   );
