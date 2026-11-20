@@ -360,7 +360,9 @@ try {
   };
   /** An approval card of the open chat: the tool card with its Allow / Deny buttons (not an auto-allowed note). */
   const cardUp = () => M.eval(`(() => { /* IDX-955: a serious request leads with Deny and offers Review, not Allow (#753) */ return !!document.querySelector('[data-testid=approval-allow],[data-testid=approval-review]') && !!document.querySelector('[data-testid=approval-deny]'); })()`);
-  const panelTab = (re) => async () => { await openChat('chat-claude'); if (!(await M.eval(`!!document.querySelector('[role=tablist][aria-label=Panel]')`))) await click('Toggle right panel'); await sleep(400); await click(re); await sleep(900); };
+  // IDX-1207 (#1152): the generic "Toggle right panel" icon left the header; a named panel button (Changes, Files, Browser, Terminal) opens it.
+  const openPanelBtn = () => M.eval(`(() => { const b = document.querySelector('button[data-panel-toggle=files]') || document.querySelector('button[aria-label="Toggle right panel"]'); b?.click(); return !!b; })()`);
+  const panelTab = (re) => async () => { await openChat('chat-claude'); if (!(await M.eval(`!!document.querySelector('[role=tablist][aria-label=Panel]')`))) await openPanelBtn(); await sleep(400); await click(re); await sleep(900); };
   const SCREENS = [
     ['projects', async () => { await clickNav('^Projects'); }],
     ['new-chat', async () => { await click('^New chat$'); await sleep(600); }],
@@ -377,7 +379,7 @@ try {
       await until('gemini approval card', cardUp, 12000).catch(() => null);
     }, { card: true }],
     ['terminal-view', async () => { await openChat('chat-claude'); await click('^Terminal$', '[role=tab], button'); await sleep(900); }],
-    ['chat+terminal', async () => { await openChat('chat-claude'); if (!(await M.eval(`!!document.querySelector('[role=tablist][aria-label=Panel]')`))) await click('Toggle right panel'); await sleep(400); await click('^Terminal$'); await sleep(900); }],
+    ['chat+terminal', async () => { await openChat('chat-claude'); if (!(await M.eval(`!!document.querySelector('[role=tablist][aria-label=Panel]')`))) await openPanelBtn(); await sleep(400); await click('^Terminal$'); await sleep(900); }],
     ['chat+files', panelTab('^Files$')],
     ['chat+diff', panelTab('^Diff$')],
     ['project-menu', async () => { await M.eval(`(() => { const r = document.querySelector('[data-project-open]'); const b = r?.getBoundingClientRect(); r?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: b.left + 40, clientY: b.top + 10 })); })()`); await sleep(400); }],
@@ -1042,7 +1044,7 @@ try {
       }
     };
     const SWEEP_SCREENS = [
-      ['chat + panel', async () => { await openChat('chat-claude'); if (!(await M.eval(`!!document.querySelector('[role=tablist][aria-label=Panel]')`))) await click('Toggle right panel'); await sleep(250); }],
+      ['chat + panel', async () => { await openChat('chat-claude'); if (!(await M.eval(`!!document.querySelector('[role=tablist][aria-label=Panel]')`))) await openPanelBtn(); await sleep(250); }],
       // ticket 217: three chats in columns (the row steps down to what fits), panel closed.
       ['chat columns', async () => { await openChat('chat-claude'); await M.eval(`(() => { const t = window.__idxTest; const s = t.getState(); const p = s.activeProjectId; if (s.rightPanel.open) t.actions.togglePanel(); t.setState({ columns: { ...s.columns, [p]: { slots: ['chat-claude', 'chat-gemini', 'chat-m0'], focus: 0 } } }); })()`); await sleep(450); }],
       ['projects', async () => { await click('^Projects'); await sleep(250); }],

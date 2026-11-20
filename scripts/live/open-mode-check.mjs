@@ -177,7 +177,11 @@ try {
 
   // 4. Terminal again, restart, still remembered
   // After a reply the header hides Chat | CLI while the turn is yours; the same switch stays in the chat menu as Show terminal.
-  let toTerm = await segment('Claude CLI');
+  // IDX-1207: the chat's own key for it (⌥⌘., chat.showTerminal; ⋯ ▸ More ▸ Show terminal shows it) is tried first.
+  await M.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: '.', code: 'Period', metaKey: true, altKey: true, bubbles: true, cancelable: true })); true`);
+  const byKey = await until('⌥⌘. answered', async () => ((await surface()) === 'terminal' || (await M.eval(`[...document.querySelectorAll('[role=dialog] button')].some((b) => b.innerText.trim() === 'Open in terminal')`))) ? true : null, 4000).catch(() => false);
+  check('⌥⌘. shows the started chat as its terminal (asks once first)', byKey === true);
+  let toTerm = byKey === true || await segment('Claude CLI');
   if (!toTerm) {
     await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
     await sleep(300);
