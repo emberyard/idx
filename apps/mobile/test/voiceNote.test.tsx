@@ -7,7 +7,7 @@ import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { VOICE_NOTES } from '@idx/protocol/config-voice';
 import { RpcError } from '@idx/protocol/rpc';
 import type { Session } from '@idx/protocol/schemas';
-import { ChatScreen } from '../src/screens/Chat';
+import { ChatV2 } from '../src/screens/ChatV2';
 import { setSendStraightAway } from '../src/chat/voice';
 import { useApp } from '../src/store';
 
@@ -46,7 +46,7 @@ function fakeConn(answer: (m: string, p: Record<string, unknown>) => unknown = (
   }) } as unknown as Connection;
   return { conn, calls };
 }
-const view = async (conn: Connection) => render(<SafeAreaProvider initialMetrics={frame}><ChatScreen id="s" conn={conn} /></SafeAreaProvider>);
+const view = async (conn: Connection) => render(<SafeAreaProvider initialMetrics={frame}><ChatV2 id="s" conn={conn} /></SafeAreaProvider>);
 const flush = async () => { for (let i = 0; i < 6; i += 1) await act(async () => { await Promise.resolve(); }); };
 let clock = 1_000_000;
 const tick = (ms: number) => { clock += ms; };
