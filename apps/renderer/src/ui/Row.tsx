@@ -36,6 +36,8 @@ export interface RowProps {
   /** Trailing actions show only on hover or keyboard focus of the row. */
   trailingOnHover?: boolean;
   selected?: boolean;
+  /** ticket 1259: the selected row paints the accent tint (`accent-surface`). Only the sidebar's open chat / project / place uses it. */
+  accent?: boolean;
   disabled?: boolean;
   loading?: boolean;
   href?: string;
@@ -54,7 +56,7 @@ export interface RowProps {
   /** A second block inside the control, under the title (a result line that stays part of the click). */
   note?: ReactNode;
 }
-export function Row({ variant = 'list', size = 'sm', title, titleFull, titleData, description, leading, meta, trailing, trailingOnHover = true, selected = false, disabled = false, loading = false, href, onClick, className, controlProps, testId, rootProps, rootRef, children, note, 'aria-describedby': ariaDescribedBy }: RowProps) {
+export function Row({ variant = 'list', size = 'sm', title, titleFull, titleData, description, leading, meta, trailing, trailingOnHover = true, selected = false, accent = false, disabled = false, loading = false, href, onClick, className, controlProps, testId, rootProps, rootRef, children, note, 'aria-describedby': ariaDescribedBy }: RowProps) {
   const interactive = onClick !== undefined || href !== undefined;
   const inner = (
     <>
@@ -70,7 +72,7 @@ export function Row({ variant = 'list', size = 'sm', title, titleFull, titleData
   const frame = cn('flex w-full min-w-0 items-center gap-2 rounded-md px-2 text-left transition-quick', heights[size], size === 'lg' && 'py-1');
   const state = cn(
     interactive && !disabled && 'state-fill focus-ring-inset',
-    selected && 'bg-overlay-selected',
+    selected && (accent ? 'bg-accent-surface' : 'bg-overlay-selected'),
     disabled && 'pointer-events-none opacity-(--idx-effect-disabled-opacity)',
   );
   const { className: controlClass, ...controlRest } = controlProps ?? {};
