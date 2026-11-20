@@ -107,6 +107,16 @@ describe('Sidebar (ticket 66): project-first', () => {
     for (const b of buttons) expect(`${b.getAttribute('title') ?? ''}${b.getAttribute('aria-label') ?? ''}${b.textContent ?? ''}`).not.toMatch(/⌘/);
   });
 
+  it('an open waiting chat is current once, in Needs you, and still filled under the project', () => {
+    renderWithIdx(<Sidebar />, { state: { ...base, activeProjectId: 'p1', windowProjectIds: ['p1'], activeSessionByProject: { p1: 'a' }, nav: { ...DEFAULT_NAV, expanded: ['p1'] }, attention: [makeAttention({ sessionId: 'a', projectId: 'p1', kind: 'question', since: now })] } });
+    const current = screen.getAllByRole('button').filter((b) => b.getAttribute('aria-current') === 'true' && /Fix login/.test(b.textContent ?? ''));
+    expect(current).toHaveLength(1);
+    expect(current[0]!.closest('[data-needs-row]')).not.toBeNull();
+    const projectBtn = document.querySelector('[data-chat-row="a"] button')!;
+    expect(projectBtn).toHaveAttribute('data-selected', 'true');
+    expect(projectBtn).not.toHaveAttribute('aria-current');
+  });
+
   it('the project in front is expanded; clicking a chat opens that chat', async () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state: { ...base, activeProjectId: 'p1', windowProjectIds: ['p1'], activeSessionByProject: { p1: 'a' }, nav: { ...DEFAULT_NAV, expanded: ['p1'] } } });
     expect(screen.getByRole('button', { name: /Fix login/ })).toHaveAttribute('aria-current', 'true');
