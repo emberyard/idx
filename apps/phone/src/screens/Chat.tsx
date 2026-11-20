@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { GLOSSARY, LIVE_STATUS, PHONE_REMOTE, STOP_ERROR, UNITS, bypassConfirmedFor, permissionModeDescription, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
+import { AGENT_CHOICE_LABEL, GLOSSARY, LIVE_STATUS, PHONE_REMOTE, STOP_ERROR, UNITS, bypassConfirmedFor, permissionModeDescription, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { repairReplays } from '@idx/protocol/replay-repair';
 import type { Message } from '@idx/protocol/schemas';
-import { isReachabilityError, phoneShip, queueSend } from '@idx/phone-core';
+import { isReachabilityError, phoneShip, queueSend, stepTitleNow } from '@idx/phone-core';
 import { hrefOf, loadChat, loadResult, loadSafety, useConn } from '../app';
 import { enqueue, readOutbox, writeOutbox } from '../outbox';
 import { prependChat, upsertSession, usePhone } from '../store';
@@ -42,14 +42,14 @@ export const QUIET_AFTER_MS = 60 * UNITS.secondMs;
 const TICK_FAST_UNTIL_MS = 10 * 60 * UNITS.secondMs;
 
 /** The steps of the running turn (everything the agent did since the last message you sent), oldest first. */
-export function turnSteps(messages: readonly Message[]): Array<{ id: string; title: string }> {
-  const out: Array<{ id: string; title: string }> = [];
+export function turnSteps(messages: readonly Message[]): Array<{ id: string; title: string; name: string; input: unknown }> {
+  const out: Array<{ id: string; title: string; name: string; input: unknown }> = [];
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i]!;
     if (m.role === 'user' && !m.queued) break;
     if (m.role !== 'assistant') continue;
-    const here: Array<{ id: string; title: string }> = [];
-    for (const x of m.parts) if (x.type === 'tool_use') here.push({ id: x.id, title: stepTitle(x.name, x.input) });
+    const here: Array<{ id: string; title: string; name: string; input: unknown }> = [];
+    for (const x of m.parts) if (x.type === 'tool_use') here.push({ id: x.id, title: stepTitle(x.name, x.input), name: x.name, input: x.input });
     out.unshift(...here);
   }
   return out;
@@ -71,16 +71,17 @@ export function turnStart(messages: readonly Message[]): number | null {
 export function workingLine(messages: readonly Message[], now: number, lastOutputAt?: number): string {
   const since = turnStart(messages);
   const steps = turnSteps(messages);
-  const step = steps.length > 0 ? steps[steps.length - 1]!.title : null;
   const quiet = lastOutputAt !== undefined && now - lastOutputAt >= QUIET_AFTER_MS ? `${W.quiet} ${elapsed(now - lastOutputAt)}` : null;
-  return [step ?? PHONE_WORDS.state.running, since !== null && now - since >= UNITS.secondMs ? elapsed(now - since) : null, quiet].filter(Boolean).join(' · ');
+  const age = since !== null && now - since >= UNITS.secondMs ? elapsed(now - since) : null;
+  const head = steps.length > 0 ? `${A.working} · ${W.stepsNow(steps.length)}` : A.working;
+  return [head, age, quiet].filter(Boolean).join(' · ');
 }
 
 /**
  * IDX-1180: the live line of a running turn: a loader, what it is doing, how long, and (only when it went quiet) how long it has been
  * quiet. Tap it for the steps so far; the list is on demand, not in the way.
  */
-function LiveLine({ line, steps, results }: { line: string; steps: ReadonlyArray<{ id: string; title: string }>; results: Map<string, { isError: boolean }> }) {
+function LiveLine({ line, steps, results }: { line: string; steps: ReadonlyArray<{ id: string; title: string; name: string; input: unknown }>; results: Map<string, { isError: boolean }> }) {
   if (steps.length === 0) return <p className="working" role="status" data-testid="working"><Loader /><span className="live-text">{line}</span></p>;
   return (
     <details className="live" data-testid="live">
@@ -92,7 +93,8 @@ function LiveLine({ line, steps, results }: { line: string; steps: ReadonlyArray
         {steps.map((st, i) => {
           const r = results.get(st.id);
           const running = r === undefined && i === steps.length - 1;
-          return <li key={st.id} className={r?.isError ? 'step-failed' : running ? 'step-running' : undefined}>{r?.isError ? <Icon name="x" /> : null}{st.title}{r?.isError ? ` · ${A.toolFailed}` : ''}</li>;
+          const title = running ? stepTitleNow(st.name, st.input) : st.title;
+          return <li key={st.id} className={r?.isError ? 'step-failed' : running ? 'step-running' : undefined}>{r?.isError ? <Icon name="x" /> : null}{title}{r?.isError ? ` · ${A.toolFailed}` : ''}</li>;
         })}
       </ol>
     </details>
@@ -108,6 +110,12 @@ export function ChatScreen({ id }: { id: string }) {
   const online = usePhone((s) => s.conn === 'online');
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
+  /** The text of a send that failed, kept so Try again resends exactly that. */
+  const [failedText, setFailedText] = useState<string | null>(null);
+  /** The message this phone sent last (by id, from the host's answer): only it says "Sent". The Mac's clock is never compared with the phone's. */
+  const [sentId, setSentId] = useState<string | null>(null);
+  const [dropping, setDropping] = useState(false);
+  const formRef = useRef<HTMLFormElement | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [queued, setQueued] = useState<readonly string[]>(() => readOutbox()[id] ?? []);
   const flushing = useRef(false);
@@ -191,9 +199,10 @@ export function ChatScreen({ id }: { id: string }) {
   }, [conn, id, online, unread]);
 
   const messages = repairReplays(chat?.messages ?? []).messages; // IDX-953: replayed rows shown once, as in the window
-  const settled = messages.filter((m) => !m.queued);
-  const held = messages.filter((m) => m.queued);
   const results = useMemo(() => resultsOf(messages), [messages]);
+  const queuedNotes = messages.filter((m) => m.role === 'user' && m.queued);
+  const shown = messages.filter((m) => !(m.role === 'user' && m.queued));
+  const hideTools = useMemo(() => new Set((session?.status === 'working' ? turnSteps(messages) : []).map((s) => s.id)), [messages, session?.status]);
   const streaming = Object.values(chat?.streaming ?? {}).filter((t) => t.trim());
   const pending = chat?.pending ?? [];
 
@@ -228,9 +237,11 @@ export function ChatScreen({ id }: { id: string }) {
   };
   const submit = async (t: string, alreadyQueued = false): Promise<'sent' | 'queued' | 'failed'> => {
     setSending(true);
+    setFailedText(null);
     setError(null);
     try {
-      await conn.call('session.send', { id, input: { text: t } });
+      const r = await conn.call('session.send', { id, input: { text: t } }) as { messageId?: string } | undefined;
+      if (r?.messageId) setSentId(r.messageId);
       stick.current = true;
       return 'sent';
     } catch (e) {
@@ -243,10 +254,32 @@ export function ChatScreen({ id }: { id: string }) {
         return 'queued';
       }
       setError(raw);
+      setFailedText(t);
       return 'failed';
     } finally {
       setSending(false);
     }
+  };
+  /** Take a queued message back from the Mac. Only a confirmed take-back counts: `{cancelled:false}` means the agent already read it, so the row stays and nothing is re-sent. */
+  const dropQueued = async (messageId: string): Promise<boolean> => {
+    if (dropping) return false;
+    setDropping(true);
+    setError(null);
+    try {
+      const r = await conn.call('session.cancelQueued', { id, messageId }) as { cancelled?: boolean } | undefined;
+      if (r?.cancelled !== true) { setError(W.alreadySent); return false; }
+      return true;
+    } catch {
+      setError(W.queueChangeFailed);
+      return false;
+    } finally {
+      setDropping(false);
+    }
+  };
+  /** Edit puts the queued text in the box; a half-typed reply is kept above it, never replaced. */
+  const intoBox = (t: string) => {
+    setText((cur) => (cur.trim() ? `${cur.trimEnd()}\n${t}` : t));
+    formRef.current?.querySelector('textarea')?.focus();
   };
   const send = async () => {
     const t = text.trim();
@@ -300,6 +333,9 @@ export function ChatScreen({ id }: { id: string }) {
     return () => clearInterval(t);
   }, [tickMs]);
   const agent = useCliName(session);
+  const profiles = usePhone((s) => s.profiles);
+  const lone = profiles.length === 1 ? AGENT_CHOICE_LABEL[profiles[0]!.provider as keyof typeof AGENT_CHOICE_LABEL] : undefined;
+  const who = agent || lone;
   const sessions = usePhone((s) => s.sessions);
   const waiting = usePhone((s) => s.waiting);
   const rail = Object.values(sessions).sort((a, b) => b.lastEventAt - a.lastEventAt).slice(0, 12);
@@ -307,7 +343,7 @@ export function ChatScreen({ id }: { id: string }) {
   return (
     <main className={`screen screen-chat${messages.length <= 4 && streaming.length === 0 ? ' chat-short' : ''}${desk ? ' is-desk' : ''}`}>
       <div className="desk-col">
-      <Header back={!desk} title={desk ? W.title : (session?.title || GLOSSARY.newChat)} subtitle={desk ? undefined : [project?.name, agent].filter(Boolean).join(' · ')}
+      <Header back={!desk} title={desk ? W.title : (session?.title || GLOSSARY.newChat)} subtitle={desk ? undefined : [project?.name, who].filter(Boolean).join(' · ')}
         action={ship && !desk ? <span className="bar-hit"><PrChip ship={ship} short={false} /></span> : undefined} />
       {desk ? (
         <ul className="desk-chats" data-testid="chat-rail">
@@ -362,7 +398,7 @@ export function ChatScreen({ id }: { id: string }) {
         {chat?.loaded && more && messages.length >= A.pageSize ? <Button variant="quiet" className="load-earlier" onClick={() => void loadEarlier()}>{A.loadEarlier}</Button> : null}
         <div className="thread-fill" ref={fillRef}>
         {!chat?.loaded && messages.length === 0 ? (online ? <Skeleton rows={2} /> : queued.length > 0 ? null : <EmptyState data-testid="chat-unknown">{W.mac.chatUnknown}</EmptyState>) : null}
-        {settled.map((m) => <MessageView key={m.id} m={m} results={results} />)}
+        {shown.map((m) => <MessageView key={m.id} m={m} results={results} hideTools={hideTools} {...(m.role === 'user' && m.id === sentId ? { delivery: W.sent } : {})} />)}
         {streaming.map((t, i) => <div key={i} className="msg msg-agent msg-streaming"><RichText text={t} /></div>)}
         {working ? <LiveLine line={workingLine(messages, now, Math.max(session?.lastEventAt ?? 0, messages[messages.length - 1]?.ts ?? 0))} steps={turnSteps(messages)} results={results} /> : null}
         {session?.status === 'error' && !working ? (
@@ -379,7 +415,32 @@ export function ChatScreen({ id }: { id: string }) {
             </div>
           </div>
         ) : null}
-        {held.map((m) => <MessageView key={m.id} m={m} results={results} />)}
+        {sending ? <p className="msg-meta msg-meta-end" data-testid="send-state">{W.sending}</p> : failedText !== null ? (
+          <p className="msg-meta msg-meta-end" data-testid="send-state" role="status">{W.sendFailed} · <Button variant="quiet" small data-testid="send-retry" onClick={() => { const t = failedText; void submit(t).then((how) => { if (how !== 'failed') setText((cur) => (cur.trim() === t ? '' : cur)); }); }}>{W.retrySend}</Button></p>
+        ) : null}
+        {queuedNotes.length > 0 || queued.length > 0 ? (
+          <div className="will-send" data-testid="will-send-next">
+            <p className="will-send-label">{W.willSend}</p>
+            {queuedNotes.map((m) => (
+              <div key={m.id} className="will-send-item">
+                <MessageView m={m} results={results} />
+                <div className="will-send-actions">
+                  <Button variant="quiet" small data-testid="queue-edit" disabled={dropping} onClick={() => { const t = m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim(); void dropQueued(m.id).then((ok) => { if (ok) intoBox(t); }); }}>{W.editQueued}</Button>
+                  <Button variant="quiet" small data-testid="queue-remove" disabled={dropping} onClick={() => { void dropQueued(m.id); }}>{W.removeQueued}</Button>
+                </div>
+              </div>
+            ))}
+            {queued.map((t, i) => (
+              <div key={`out-${i}`} className="will-send-item">
+                <div className="msg msg-user" data-testid="msg-user"><p>{t}</p></div>
+                <div className="will-send-actions">
+                  <Button variant="quiet" small data-testid="queue-edit" disabled={dropping} onClick={() => { intoBox(t); remember(queued.filter((_, j) => j !== i)); }}>{W.editQueued}</Button>
+                  <Button variant="quiet" small data-testid="queue-remove" disabled={dropping} onClick={() => remember(queued.filter((_, j) => j !== i))}>{W.removeQueued}</Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : null}
         {result && !working && pending.length === 0 ? <TurnEndCard result={result} sessionId={id} working={false} /> : null}
         </div>
       </div>
@@ -387,7 +448,7 @@ export function ChatScreen({ id }: { id: string }) {
       {pending.length > 0 ? <div className="dock-card" data-testid="approval-dock">{pending.map((p) => <PermissionCard key={p.id} p={p} sessionId={id} />)}</div> : null}
       {atEnd ? null : <BareButton className="jump" data-testid="jump-latest" onClick={() => { stick.current = true; setAtEnd(true); list.current?.scrollTo({ top: list.current.scrollHeight }); }}>{W.jumpLatest}</BareButton>}
       {session?.permissionMode === 'bypass' && !noticeOff ? <BypassOnce held={safety.bypassHeld} onDismiss={() => { dismissBypassNotice(projectId); setNoticeOff(true); }} /> : null}
-      <form className="composer" onSubmit={(e) => { e.preventDefault(); void send(); }}>
+      <form className="composer" ref={formRef} onSubmit={(e) => { e.preventDefault(); void send(); }}>
         {error ? <p className="error-text" role="alert">{error}</p> : null}
         {!online ? <p className="composer-note" role="status" data-testid="composer-offline">{queued.length > 0 ? W.composer.queued(queued.length) : W.composer.offline}</p> : queued.length > 0 ? <p className="composer-note" role="status" data-testid="composer-queued">{W.composer.queued(queued.length)}</p> : null}
         <div className="composer-row">

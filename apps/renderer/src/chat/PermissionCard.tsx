@@ -16,7 +16,7 @@ import { useStoppedChat } from './stoppedAsk';
 import { riskStyle, type RiskLevel } from './risk';
 import { focusCardIfIdle, guardKeyboard, refocusCard, useArmed } from './cardFocus';
 import { ApprovalCard } from '../approval/ApprovalCard';
-import { agentName, AutoAllowNote, denyMessage, HeldLine, ReasonBox, RiskLine, StoppedNote, useCardKeys } from '../approval/parts';
+import { useAgentName, AutoAllowNote, denyMessage, HeldLine, ReasonBox, RiskLine, StoppedNote, useCardKeys } from '../approval/parts';
 
 // ticket 1163: the small parts moved to approval/parts.tsx and the danger rules to chat/risk.ts; they stay importable from here.
 export { AutoAllowNote, HeldLine, ReasonBox, RiskLine, StoppedNote };
@@ -69,7 +69,7 @@ export function PermissionCard({ permission, active, enter: enterProp = false }:
 
 /** The name of the CLI behind a chat, for plan, question and "tell it why" copy (a Gemini chat never says Claude). */
 function useAgent(sessionId: string): string {
-  return useIdx((s) => agentName(s.sessions[sessionId]?.kind ?? 'claude'));
+  return useAgentName(sessionId);
 }
 
 type PlanChoice = (typeof PERMISSION_ANSWER.planChoices)[number];

@@ -20,7 +20,7 @@ import { Check, Copy } from 'lucide-react';
 import { Button, IconButton, Kbd, Tooltip } from '../ui';
 import { useOverflowing } from '../ui/Truncate';
 import { CliMark } from '../ui/CliMark';
-import { agentName, AutoAllowNote, denyMessage, HeldLine, KEY, KEYS, PermissionBody, ReasonBox, StoppedNote, useCardKeys } from './parts';
+import { useAgentName, AutoAllowNote, denyMessage, HeldLine, KEY, KEYS, PermissionBody, ReasonBox, StoppedNote, useCardKeys } from './parts';
 import { CardFrame, FrameHead, RiskChipView } from './CardFrame';
 import { riskHint, riskTier } from './riskWord';
 import { setCardUndoVisible } from './PendingAllowWatch';
@@ -58,12 +58,12 @@ export function RiskChip({ permission }: { permission: Permission }) {
 }
 
 /** One short step is a line of mono with a copy icon: no tag chip (the risk chip already says what kind of request this is). */
-function PlainCommand({ text, step }: { text: string; step?: CommandStep }) {
+function PlainCommand({ text, step, calm = false }: { text: string; step?: CommandStep; /** A Low card carries no danger mark. */ calm?: boolean }) {
   const [copied, setCopied] = useState(false);
   const copy = async (): Promise<void> => { if (await copyText(text, 'Command')) { setCopied(true); setTimeout(() => setCopied(false), APPROVAL_CARD.copiedMs); } };
   return (
     <div data-command data-steps="1" className="mt-2 flex items-start gap-2">
-      {step ? <RiskMark step={step} /> : null}
+      {step && !calm ? <RiskMark step={step} /> : null}
       <span className="min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere type-code text-foreground">{text}</span>
       <Tooltip label={copied ? APPROVAL_CARD.copy.copied : APPROVAL_CARD.copy.copyTitle} className="ml-auto">
         <IconButton size="xs" variant="quiet" label={APPROVAL_CARD.copy.copyTitle} data-copy-command className="shrink-0" onClick={() => void copy()}>
@@ -93,7 +93,7 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
   const cli = useIdx((s) => s.sessions[permission.sessionId]?.kind ?? 'claude');
   const bypass = useIdx((s) => s.sessions[permission.sessionId]?.permissionMode === 'bypass');
   const hasDraft = useIdx((s) => (s.composerDrafts[permission.sessionId] ?? '').trim() !== '');
-  const agent = agentName(cli);
+  const agent = useAgentName(permission.sessionId);
 
   const command = permission.tool === 'Bash' ? str(permission.input, 'command') : null;
   const steps = command ? describeCommand(command) : null;
@@ -244,8 +244,8 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
           {variant === 'full' && note ? <p data-note className="mt-1 text-sm text-muted-foreground">{note}</p> : null}
           {reasonLine}
           {state === 'confirm' ? <p data-testid="approval-confirm" role="status" className="mt-3 text-sm font-medium text-foreground">{APPROVAL_FLOW.copy.confirmTitle}</p> : null}
-          {steps && command && plainStep ? <PlainCommand text={steps.steps[0]!.text} step={steps.steps[0]!} />
-            : steps && command ? <CommandSteps command={command} d={steps} held={heldSteps} expanded={unfold} /> : <PermissionBody permission={permission} />}
+          {steps && command && plainStep ? <PlainCommand text={steps.steps[0]!.text} step={steps.steps[0]!} calm={tier === 'low'} />
+            : steps && command ? <CommandSteps command={command} d={steps} held={heldSteps} expanded={unfold} calm={tier === 'low'} /> : <PermissionBody permission={permission} />}
           {permission.held ? null : bypass && variant === 'full' ? <p data-bypass-note className="mt-2 text-xs text-muted-foreground">{APPROVAL_CARD.copy.bypassNote(agent)}</p> : null}
           {state === 'review' ? <p data-serious-title className="mt-3 text-sm font-medium text-foreground">{SERIOUS_APPROVAL.copy.title}</p> : null}
           {answerRow}
