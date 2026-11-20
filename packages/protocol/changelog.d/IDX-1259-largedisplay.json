@@ -1,0 +1,20 @@
+{
+  "headline": "IDX uses a large screen well",
+  "new": [
+    "New chat shows what needs you, a few task starters, your recent chats and the folders you work in under the message box, also with no project open.",
+    "A task starter (Fix a bug, Review my changes, Write a plan, Explain this project, Add tests) puts a starting sentence in the message box; nothing is sent until you send it.",
+    "Inbox puts the cards that need you beside Working and Done today on a large window.",
+    "Activity shows Cost beside Limits, Time and Scheduled on a large window.",
+    "Projects shows the table and one project's chats side by side on a large window; All chats on a row picks the project.",
+    "The Antigravity start card has the \"Use Antigravity in the chat view\" switch on it, with the same warning as in Settings.",
+    "Inbox and Projects show a small example of the page in use beside their empty state.",
+    "The place menu under the message box shows each folder's full path, has a search box and an Add folder row."
+  ],
+  "fixed": [
+    "A line of answer text stops at about 85 characters in Wide and Full too; only code, tables and diffs use the extra width.",
+    "The Antigravity start card sits where the message box sits, under the greeting, instead of alone in the middle of the page.",
+    "Settings grows to 1280 by 1000 on a large window, and the sidebar starts at 320 px wide from 2200 px.",
+    "With no project open, the sidebar says which chats appear there and offers Open a project.",
+    "While a reply runs, the message box says what Enter and ⌘Enter do with this agent."
+  ]
+}

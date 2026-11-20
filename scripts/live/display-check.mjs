@@ -890,7 +890,7 @@ try {
     for (const [k, v] of Object.entries(wFail).slice(0, 12)) log('WIDTH', k, JSON.stringify(v).slice(0, 260));
     const at = (id, size, sidebar) => wRows.find((r) => r.tag === `dark ${size[0]}x${size[1]} sidebar ${sidebar} columns off ${CHAT_WIDTH.labels[id]}`);
     const a4k = at('auto', [3840, 2160], 'closed'); const s4k = at('standard', [3840, 2160], 'closed');
-    check('width: at 3840 with both sidebars closed Auto draws Wide (1080 px column) and Standard stays at its 880 px reading column', a4k && s4k && Math.abs(a4k.log[0] - (CHAT_WIDTH.wideProse + 2 * px(TOKEN_SIZE.gutter))) <= 1.5 && Math.abs(s4k.log[0] - READING_FRAME.columnMax) <= 1.5, { auto: a4k?.log, standard: s4k?.log });
+    check(`width: at 3840 with both sidebars closed Auto draws Wide (${CHAT_WIDTH.wideProse + 2 * px(TOKEN_SIZE.gutter)} px column) and Standard stays at its 880 px reading column`, a4k && s4k && Math.abs(a4k.log[0] - (CHAT_WIDTH.wideProse + 2 * px(TOKEN_SIZE.gutter))) <= 1.5 && Math.abs(s4k.log[0] - READING_FRAME.columnMax) <= 1.5, { auto: a4k?.log, standard: s4k?.log });
     const a13 = at('auto', [1280, 800], 'open');
     check('width: on a laptop-size window Auto is the Standard reading column (760 px)', a13 && Math.abs(a13.log[0] - READING_FRAME.columnMin) <= 1.5, { auto: a13?.log });
     const f4k = at('full', [3840, 2160], 'closed');

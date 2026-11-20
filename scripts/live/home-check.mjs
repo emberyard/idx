@@ -166,8 +166,9 @@ try {
     await sleep(500);
     const cols = await C.eval(`Number(document.querySelector('[data-testid=inbox-columns]')?.dataset.columns ?? 0)`);
     const a = await audit(C);
-    // setBounds cannot paint wider than the display (a 3840 request lands at the content width). The Inbox stays one column there.
-    check(`5 ${size.join('x')}: ${cols} column(s), layout clean`, cols === 1 && a.total === 0 && (a.vw === size[0] || a.vw < size[0]), { cols, window: `${a.vw}x${a.vh}`, counts: a.total ? a.counts : undefined, examples: a.total ? a.examples : undefined });
+    // setBounds cannot paint wider than the display (a 3840 request lands at the content width). IDX-1259: on a large window the Inbox may
+    // put Needs you beside Working and Done (2 columns); at 1440 and narrower it is always one column.
+    check(`5 ${size.join('x')}: ${cols} column(s), layout clean`, (cols === 1 || (cols === 2 && size[0] > 1440)) && a.total === 0 && (a.vw === size[0] || a.vw < size[0]), { cols, window: `${a.vw}x${a.vh}`, counts: a.total ? a.counts : undefined, examples: a.total ? a.examples : undefined });
     await shot(C, `inbox-${size[0]}`);
   }
   await setSize([1440, 900]);

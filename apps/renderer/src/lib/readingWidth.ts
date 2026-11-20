@@ -26,12 +26,17 @@ export function effectiveChatWidth(width: ChatWidth, windowPx: number): ChatWidt
   return windowPx >= CHAT_WIDTH.autoWideFrom ? 'wide' : 'standard';
 }
 
+/** The longest line of answer text at every chat width (the `prose-measure` token, in em of the text). */
+const PROSE = 'var(--idx-size-prose-measure)';
+
 /** The CSS variables the chat column carries for a drawn width. `cqw` is the chat column (`@container` in ChatView). */
 export function chatWidthVars(drawn: ChatWidthDrawn): Record<string, string> {
-  if (drawn === 'wide') return { '--chat-measure': `${CHAT_WIDTH.wideProse}px`, '--chat-prose': `${CHAT_WIDTH.wideProse}px`, '--chat-block': `${CHAT_WIDTH.wideBlock}px` };
+  // ticket 1259 (large display): Wide and Full widen the column (your messages, the message box) and the code, tables and diffs, never the
+  // line of answer text: that stops at the prose measure (about 85 characters) at every width, so a 2560 px window never reads 130-character lines.
+  if (drawn === 'wide') return { '--chat-measure': `${CHAT_WIDTH.wideProse}px`, '--chat-prose': PROSE, '--chat-block': `${CHAT_WIDTH.wideBlock}px` };
   if (drawn === 'full') {
     const fill = `calc(100cqw - ${2 * CHAT_WIDTH.fullMargin}px)`;
-    return { '--chat-measure': fill, '--chat-prose': fill, '--chat-block': fill };
+    return { '--chat-measure': fill, '--chat-prose': PROSE, '--chat-block': fill };
   }
   return {};
 }

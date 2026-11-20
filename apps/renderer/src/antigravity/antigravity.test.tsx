@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ANTIGRAVITY } from '#config';
+import { AGY_CHAT, ANTIGRAVITY } from '#config';
 import { ProfilePicker } from '../composer/Pickers';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
@@ -82,5 +82,18 @@ describe('ticket 275: the Antigravity note and start surface', () => {
     await user.click(screen.getByRole('button', { name: ANTIGRAVITY.copy.resume }));
     expect(sent()).toEqual([{ method: 'session.resume', params: { sessionId: 's9' } }]);
     expect(client.calls.some((c) => (c.method as string) === 'session.send' || (c.method as string) === 'terminal.write')).toBe(false);
+  });
+});
+
+describe('ticket 1259: the start card offers the chat view switch', () => {
+  it('shows "Use Antigravity in the chat view" with its risk wording, and turning it on saves the account opt-in', async () => {
+    const client = createFakeHost({ 'profile.setEnv': () => ({ ok: true }) } as never);
+    const store = createIdxStore('w1', { activeProjectId: PROJECT, projects: { [PROJECT]: makeProject({ id: PROJECT }) }, profiles: [personal, agyPro], draft: { model: null, mode: 'ask', profileId: 'pro1' } });
+    const { user } = renderWithIdx(<AntigravityStart />, { store, client });
+    const box = screen.getByTestId('antigravity-chat-switch');
+    expect(box).toHaveTextContent(AGY_CHAT.copy.personalChatToggle);
+    expect(box).toHaveTextContent(AGY_CHAT.copy.personalChatHint);
+    await user.click(within(box).getByRole('switch', { name: AGY_CHAT.copy.personalChatToggle }));
+    await waitFor(() => expect(client.calls.find((c) => c.method === 'profile.setEnv')?.params).toEqual({ profileId: 'pro1', name: AGY_CHAT.personalChatEnv, value: AGY_CHAT.personalChatValue }));
   });
 });
