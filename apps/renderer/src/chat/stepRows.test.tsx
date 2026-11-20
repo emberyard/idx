@@ -12,44 +12,42 @@ import { renderWithIdx } from '../test/render';
 const call = (o: Partial<ToolCall>): ToolCall => ({ id: 't', name: 'Bash', input: {}, output: null, isError: false, ...o });
 
 describe('step rows', () => {
-  it('an undescribed shell step says it ran a command and shows the command in mono', async () => {
+  it('a shell step is one line: "Ran" in secondary ink, the command in mono primary ink, nothing bold; opened, the command and output share one well', async () => {
     const user = userEvent.setup();
     const { container } = render(
       <ProjectRootContext.Provider value="/repo">
         <ToolStep call={call({ input: { command: 'pnpm test' }, output: 'ok' })} live={false} now={0} />
       </ProjectRootContext.Provider>,
     );
-    const summary = container.querySelector('[data-tool-summary]');
-    expect(summary).toHaveTextContent(QUIET_WORK.unnamedCommand);
-    expect(summary?.textContent).not.toMatch(/^pnpm test/);
-    expect(container.querySelector('[data-command-preview]')).toHaveTextContent('pnpm test');
-    expect(container.querySelector('[data-command-preview]')?.className).toContain('type-code');
-    expect(screen.getByRole('button', { name: /Ran/ })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Bash/ })).toBeNull();
+    const label = container.querySelector('[data-step-label]') as HTMLElement;
+    expect(label).toHaveTextContent(/^Ran$/);
+    expect(label.className).toContain('text-muted-foreground');
+    const summary = container.querySelector('[data-tool-summary]') as HTMLElement;
+    expect(summary).toHaveTextContent(/^pnpm test$/);
+    expect(summary.className).toContain('type-code');
+    expect(summary.className).toContain('text-foreground');
+    expect(container.querySelector('[class*="type-verb"], [class*="font-semibold"], [class*="font-bold"]')).toBeNull();
+    expect(container.querySelector('[data-step-icon]')).not.toBeNull();
     await user.click(screen.getByRole('button', { name: /Ran/ }));
-    await user.click(screen.getByRole('button', { name: 'Command' }));
-    expect(container.querySelector('[data-command-section] pre')).toHaveTextContent('$ pnpm test');
-    // A step's own fold is a child of its step: it sits on the step's label column (inside the step body), not back on the step's chevron.
-    const section = container.querySelector('[data-command-section]') as HTMLElement;
-    expect(section.className).not.toMatch(/-ml-/);
-    expect(section.closest('[data-step-output]')?.className).toContain(STEP_GRID.body);
-    expect(section.querySelector(':scope > div:last-child')?.className).toContain(STEP_GRID.body);
+    expect(screen.queryByRole('button', { name: 'Command' })).toBeNull();
+    const out = container.querySelector('[data-step-output]') as HTMLElement;
+    expect(out.className).toContain(STEP_GRID.body);
+    expect(out.querySelectorAll('pre')).toHaveLength(1);
+    expect(out.querySelector('pre')?.textContent).toBe('$ pnpm test\nok');
   });
 
-  it('a described shell step keeps the description and does not print the command until Command opens', () => {
+  it('a running step says its label in the present tense, once, with a spinner in place of its icon', () => {
     const { container } = render(
       <ProjectRootContext.Provider value="/repo">
-        <ToolStep call={call({ input: { command: 'pnpm test', description: 'Run the tests' }, output: 'ok' })} live={false} now={0} />
+        <ToolStep call={call({ input: { command: 'pnpm test' }, output: null })} live now={0} />
       </ProjectRootContext.Provider>,
     );
-    expect(container.querySelector('[data-tool-summary]')).toHaveTextContent('Run the tests');
-    expect(container.querySelector('[data-command-preview]')).toBeNull();
-    // The first word carries the verb weight, as "Read" and "Edited" do on the other rows.
-    expect(container.querySelector('[data-step-lead]')).toHaveTextContent(/^Run$/);
-    expect(container.querySelector('[data-step-lead]')?.className).toContain('type-verb');
+    expect(container.querySelector('[data-step-label]')).toHaveTextContent(/^Running$/);
+    expect(container.querySelector('[data-running]')).not.toBeNull();
+    expect(container.querySelector('[data-step-icon]')).toBeNull();
   });
 
-  it('a long folder keeps the elision mark and a home path keeps the tilde', () => {
+  it('a file step keeps the file name when the path is cut (the folders shrink first)', () => {
     expect(fileParts('apps/renderer/src/chat/ToolStep.tsx', '…').dir).toBe('…/src/chat');
     expect(fileParts('/Users/someone/Library/Caches/x/work/a.html', '…').dir).toBe('~/…/x/work');
     const { container } = render(
@@ -57,8 +55,7 @@ describe('step rows', () => {
         <ToolStep call={call({ name: 'Read', input: { file_path: 'apps/renderer/src/chat/ToolStep.tsx' }, output: 'x' })} live={false} now={0} />
       </ProjectRootContext.Provider>,
     );
-    expect(container.querySelector('[data-tool-summary]')).toHaveTextContent('ToolStep.tsx');
-    expect(container.querySelector('[data-tool-dir]')).toHaveTextContent('…/src/chat');
+    expect(container.querySelector('[data-tool-summary] [data-path]')).toHaveTextContent('apps/renderer/src/chat/ToolStep.tsx');
     expect(screen.getByText('Read')).toBeInTheDocument();
   });
 

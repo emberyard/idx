@@ -19,7 +19,7 @@ describe('Thinking renders as markdown (ticket 154)', () => {
   it('headings show bold, not raw asterisks', async () => {
     const user = userEvent.setup();
     render(<Entry entry={{ kind: 'thinking', text: 'I read the general summary.**Assessing Core Competencies**\n\nSkills next.' }} />);
-    await user.click(screen.getByRole('button', { name: /Thinking/ }));
+    await user.click(screen.getByRole('button', { name: /^Thought/ }));
     const strong = await screen.findByText('Assessing Core Competencies');
     expect(strong.tagName).toBe('STRONG');
     expect(document.body.textContent).not.toContain('**');

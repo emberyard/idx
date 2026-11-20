@@ -9350,7 +9350,7 @@ export const QUIET_WORK = {
   commandLabel: 'Command',
   copyCommand: 'Copy command',
   copiedCommand: 'Copied',
-  /** The bold word on a step, in place of the tool's own name. */
+  /** A finished step's label (past tense), in secondary ink before its mono detail: "Ran  pnpm test". */
   stepVerb: {
     Bash: 'Ran',
     Read: 'Read',
@@ -9358,7 +9358,29 @@ export const QUIET_WORK = {
     MultiEdit: 'Edited',
     Write: 'Wrote',
     NotebookEdit: 'Edited',
+    Grep: 'Searched',
+    Glob: 'Listed',
+    WebFetch: 'Fetched',
+    WebSearch: 'Searched the web',
+    LS: 'Listed',
   },
+  /** The same label while the step runs (present tense, said once). */
+  stepVerbNow: {
+    Bash: 'Running',
+    Read: 'Reading',
+    Edit: 'Editing',
+    MultiEdit: 'Editing',
+    Write: 'Writing',
+    NotebookEdit: 'Editing',
+    Grep: 'Searching',
+    Glob: 'Listing',
+    WebFetch: 'Fetching',
+    WebSearch: 'Searching the web',
+    LS: 'Listing',
+  },
+  /** Lines of an open step's command and output shown in its one well before "Show all". */
+  stepWellLines: 8,
+  showAll: 'Show all',
   /** A shell step whose command has no plain-language description. The command itself is the mono line under this. */
   unnamedCommand: 'a command',
   /** IDX-392: a Bash call started with run_in_background: its result is only "started", not an exit code. */
@@ -12148,6 +12170,8 @@ export const WORK_ROW = {
   /** Finished run: the word before the duration slot. */
   workedFor: 'Worked for',
   thought: 'Thought',
+  /** A thinking entry in the step list (the label before its one-line summary). */
+  thoughtStep: 'Thought',
   failed: (n: number): string => `${n} failed`,
   retried: (n: number): string => `${n} retried`,
   openDiff: 'Open diff',
