@@ -145,7 +145,8 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
     const t = setInterval(() => setNow(Date.now()), 15_000);
     return () => clearInterval(t);
   }, []);
-  const asked = now - askedAt < 10_000 ? PHONE_WEB.copy.now : `${ago(askedAt, now)} ago`;
+  // relTime already says "2 min ago" (and "just now" under a minute): never add a second "ago".
+  const asked = ago(askedAt, now);
   return (
     <Card risk={risk} data-testid="permission">
       <CardScroll>
