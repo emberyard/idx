@@ -12,6 +12,7 @@ import { Button, DropdownMenu, IconButton, type MenuEntry, StatusGlyph, Tooltip,
 import { useShell } from './AppShell';
 import { useHeaderSlot } from './headerSlot';
 import { useKeepAwake } from './KeepAwakeNote';
+import { PanelToggles } from './PanelToggles';
 import { PlaceIcon } from './PlaceIcon';
 import { UsageStrip } from '../usage/UsageStrip';
 import { UpdatePill } from './UpdatePill';
@@ -69,6 +70,7 @@ export function TopBar({ strip }: { strip: ReactNode }) {
   const projectCount = useIdx((s) => s.windowProjectIds.length);
   // ticket 1181 (1b-10): the toggle shows when the panel is open (the selected fill), not only in its tooltip.
   const panelShown = useIdx((s) => s.rightPanel.open);
+  const hasProject = useIdx((s) => s.activeProjectId !== null && s.view !== 'settings');
   const bar = useRef<HTMLElement>(null);
   // A very narrow bar keeps every control: the labelled New chat button drops its label first.
   const compact = useNarrowerThan(bar, LAYOUT.topBarCompactMaxWidth);
@@ -136,6 +138,8 @@ export function TopBar({ strip }: { strip: ReactNode }) {
             <Tooltip label={TOP_BAR.copy.moreMenu}><IconButton {...p} label={TOP_BAR.copy.moreMenu} data-testid="topbar-more" size="sm" variant="quiet" className="app-no-drag"><Ellipsis /></IconButton></Tooltip>
           )} />
       )}
+      {/* IDX-1259: the panels you can open, named, the one in front selected; then the panel toggle. A page without a project has no panels. */}
+      {hasProject ? <PanelToggles /> : null}
       <Tooltip label="Toggle right panel" keys={keysFor('panel.toggle')}>
         <IconButton label="Toggle right panel" size="sm" variant="quiet" className="app-no-drag" aria-pressed={panelShown} onClick={() => actions.togglePanel()}>
           <PanelRight />

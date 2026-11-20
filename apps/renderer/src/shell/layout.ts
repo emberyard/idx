@@ -52,8 +52,9 @@ export function sidebarDragValue(next: number, shown: number): number {
  * ticket 1183 (R2-63, R2-64): the panel never covers the chat. From `rightPanel.splitMinWindow` wide the chat and the panel sit side by side (the panel
  * pushes the chat); under it the panel takes the whole column in place of the chat, with a back control in its toolbar. No overlay, no drawer, no scrim.
  */
-export function panelPlacement(windowWidth: number): 'dock' | 'replace' {
-  return windowWidth >= LAYOUT.rightPanel.splitMinWindow ? 'dock' : 'replace';
+export function panelPlacement(windowWidth: number, sidebarWidth = 0): 'dock' | 'replace' {
+  // IDX-1259: and only while the chat beside the smallest panel keeps `mainMin` (520); a wide dragged sidebar on a small window takes the panel's place instead.
+  return windowWidth >= LAYOUT.rightPanel.splitMinWindow && windowWidth - sidebarWidth - LAYOUT.rightPanel.min >= LAYOUT.mainMin ? 'dock' : 'replace';
 }
 
 /** Composer max height: up to half the viewport. */

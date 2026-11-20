@@ -123,7 +123,7 @@ export function useGlobalShortcuts() {
     const w = window.innerWidth;
     const side = sidebarWidthFor(st.sizes.sidebar, w);
     if (part === 'sidebar') { if (st.sidebarOpen && w >= LAYOUT.sidebar.narrowBelow) actions.resize('sidebar', clamp(side + dir * LAYOUT.handleNudge, sidebarBounds())); return; }
-    if (!st.rightPanel.open || panelPlacement(w) !== 'dock') return;
+    if (!st.rightPanel.open || panelPlacement(w, st.sidebarOpen ? side : 0) !== 'dock') return;
     const b = panelBounds(w, st.sidebarOpen ? side : 0);
     actions.resize('panel', clamp((st.sizes.panel ?? defaultPanelWidth(w, st.sidebarOpen ? side : 0)) + dir * LAYOUT.handleNudge, b));
   };

@@ -2194,6 +2194,12 @@ export const STOPPED_ASK = {
  */
 /** ticket 1160: the one slim header row (44 px). Names for the pages that have no chat, and the words of the menu that took over the bar's extra buttons. */
 export const TOP_BAR = {
+  /**
+   * IDX-1259: the right side of the header names the four panels it can open (in this order) as buttons with their shortcut on hover;
+   * the button of the panel in front is selected. From a window at least `panelLabelsFrom` CSS px wide each shows its name beside the icon.
+   */
+  panelToggles: ['diff', 'files', 'browser', 'terminal'] as const,
+  panelLabelsFrom: 1600,
   viewTitle: { settings: 'Settings', chats: 'Chats', archive: 'Archive', tiles: 'Tiles' } as Readonly<Record<string, string>>,
   copy: {
     moreMenu: 'More: search, project tabs, window',
@@ -2703,8 +2709,8 @@ export const LAYOUT = {
      */
     splitMinWindow: 1200,
   },
-  /** The chat column never gets narrower than this when the panel or sidebar grows. */
-  mainMin: 360,
+  /** IDX-1259: the chat area beside a docked panel keeps at least this much (a 760 column less a little); the panel stops growing there. */
+  mainMin: 520,
   /**
    * ticket 211: a wide window (width in CSS px, after Display size zoom) does not stretch the reading column: a line
    * past ~100 characters reads worse, so the extra width goes to the sidebar (chat titles stop truncating) and to the
