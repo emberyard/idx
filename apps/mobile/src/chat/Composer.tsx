@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { CHROME_SCALE, HAIRLINE, HIT, MEDIUM, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { Chevron, Icon, Press, T, Textarea } from '../kit';
 import { StopButton } from './StopButton';
+import { useShotFocus } from '../shotFixture';
 
 /** The round controls inside the box: 36 pt drawn, 44 pt to touch. */
 const ROUND = SPACE.xl + SPACE.md;
@@ -33,11 +34,12 @@ export function Composer({ value, onChangeText, placeholder, onSend, sendEnabled
 }) {
   const { c, name } = useTheme();
   const showStop = working && value.trim() === '';
+  const focus = useShotFocus((x) => x.focus);
   return (
     <View style={st.wrap}>
       {notice}
       <View style={[st.box, { backgroundColor: c.raised, borderColor: c.separator, shadowColor: c.scrim, shadowOpacity: name === 'dark' ? 1 : 0.4 }]} testID="composer-box">
-        <Textarea value={value} onChangeText={onChangeText} placeholder={placeholder} accessibilityLabel={placeholder} testID="composer" selectionColor={c.link}
+        <Textarea value={value} onChangeText={onChangeText} placeholder={placeholder} autoFocus={focus} accessibilityLabel={placeholder} testID="composer" selectionColor={c.link}
           style={[st.input, { color: c['foreground-strong'], backgroundColor: 'transparent', borderWidth: 0, borderRadius: 0 }]} />
         <View style={st.row}>
           <Press label={optionsLabel} onPress={onOptions} testID="composer-options" hitSlop={TOUCH} style={[st.round, { backgroundColor: c.muted }]}>

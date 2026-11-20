@@ -112,3 +112,24 @@ export function checkedHuman(at: number | undefined, now: number): string {
   const days = Math.floor(hours / day);
   return days === 1 ? 'Checked 1 day ago' : `Checked ${days} days ago`;
 }
+
+/**
+ * ticket 1247: a reset time read two ways at once: how long until it ("in 3 h 20 m") and when it is ("Fri 09:00", "Today 14:00").
+ * Undefined when the time is unknown or already past.
+ */
+export function resetParts(at: number | undefined, now: number): { relative: string; absolute: string } | undefined {
+  if (at === undefined || at <= now) return undefined;
+  const { minuteMs, minutesPerHour, hoursPerDay } = UNITS;
+  const mins = Math.max(1, Math.round((at - now) / minuteMs));
+  const hours = Math.floor(mins / minutesPerHour);
+  const days = Math.floor(hours / hoursPerDay);
+  const relative = mins < minutesPerHour ? `in ${mins} m`
+    : hours < 2 * hoursPerDay ? `in ${hours} h${mins % minutesPerHour ? ` ${mins % minutesPerHour} m` : ''}`
+      : `in ${days} d${hours % hoursPerDay ? ` ${hours % hoursPerDay} h` : ''}`;
+  const d = new Date(at);
+  const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const sameDay = new Date(now).toDateString() === d.toDateString();
+  const far = at - now > 6 * hoursPerDay * minutesPerHour * minuteMs;
+  const day = sameDay ? 'Today' : d.toLocaleDateString([], far ? { weekday: 'short', day: 'numeric', month: 'short' } : { weekday: 'short' });
+  return { relative, absolute: `${day} ${time}` };
+}

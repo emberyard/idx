@@ -1,0 +1,15 @@
+{
+  "headline": "The iPhone app: shorter request cards, New chat on one screen, clearer Usage and Settings.",
+  "improved": [
+    "Inbox request cards are compact: the title, the command in two lines at most, then the risk and project beside Deny and Allow. Allow is the only filled button.",
+    "New chat shows the message, then Project, Model and Mode as rows with their current value; each opens a list. Start says what is missing when it cannot start.",
+    "Usage shows each window's percent first, then its bar and when it resets (\"Resets in 3 h 20 m \u00b7 Fri 09:00\").",
+    "Settings shows the Mac as one card with its state and version, the look as one switch, and Usage with its busiest window.",
+    "A chat's title stays on one line, cut in the middle when long. The files card is lighter and sits under a waiting request as one line.",
+    "Swipe a finished chat right for Later or left to archive it, with Undo.",
+    "Answered cards leave the Inbox smoothly and streamed text fades in; Reduce Motion turns both off. Large text sizes stack rows instead of cutting words."
+  ],
+  "behind": [
+    "iPhone pictures can be taken with the keyboard up and at large text sizes."
+  ]
+}

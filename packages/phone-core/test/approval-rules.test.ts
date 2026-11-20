@@ -150,3 +150,16 @@ describe('why an answer failed', () => {
     expect(answerFailure('unauthorized')).toBe('refused');
   });
 });
+
+describe('usageResetIn (IDX-1256)', () => {
+  it('says the time left first, then the day and clock', async () => {
+    const { usageResetIn } = await import('../src/approval-rules.ts');
+    const now = new Date(2026, 10, 20, 5, 40).getTime();
+    const at = new Date(2026, 10, 20, 9, 0).getTime();
+    expect(usageResetIn(at, now)).toMatch(/^Resets in 3 h 20 m · \w+ 09:00$/);
+    expect(usageResetIn(now + 25 * 60_000, now)).toMatch(/^Resets in 25 m · /);
+    expect(usageResetIn(now + (2 * 24 * 60 + 90) * 60_000, now)).toMatch(/^Resets in 2 d 1 h · /);
+    expect(usageResetIn(null, now)).toBeNull();
+    expect(usageResetIn(now - 1, now)).toBeNull();
+  });
+});

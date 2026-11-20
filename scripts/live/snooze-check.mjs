@@ -62,11 +62,11 @@ try {
   await M.eval(`document.querySelector('[data-chat-row="${front.id}"] button').click()`);
   await sleep(500);
 
-  const fold = (want) => M.eval(`(() => { const b = document.querySelector('[data-this-project] [data-put-away-chats]'); if (!b) return false; if ((b.getAttribute('aria-expanded') === 'true') !== ${want}) b.click(); return true; })()`);
+  const fold = (want) => M.eval(`(() => { const b = document.querySelector('[data-this-project] [data-snoozed-chats]'); if (!b) return false; if ((b.getAttribute('aria-expanded') === 'true') !== ${want}) b.click(); return true; })()`);
   const rows = () => M.eval(`[...document.querySelectorAll('[data-this-project] [data-chat-row]')].map((e) => e.getAttribute('data-chat-row'))`);
   // The chats LISTED: the snoozed fold is closed first, because its open rows carry the same attribute.
   const names = async (keepFold = false) => { if (!keepFold) { await fold(false); await sleep(150); } const r = await rows(); return r.map((id) => Object.keys(chats).find((k) => chats[k].id === id) ?? id).join(''); };
-  const foldText = () => M.eval(`document.querySelector('[data-this-project] [data-put-away-chats]')?.innerText.replace(/\\s+/g, ' ').trim() ?? null`);
+  const foldText = () => M.eval(`document.querySelector('[data-this-project] [data-snoozed-chats]')?.innerText.replace(/\\s+/g, ' ').trim() ?? null`);
   // Ticket 1183: a new reply on a list row is the green Done check named "New reply", not the old ink glyph.
   const dotOf = (id) => M.eval(`(() => { const g = document.querySelector('[data-chat-row="${id}"] [role=img]'); return !!g && /new reply/i.test(g.getAttribute('aria-label') ?? ''); })()`);
   const snoozes = async () => (await host.call('snooze.list', {})).map((x) => [Object.keys(chats).find((k) => chats[k].id === x.sessionId), x.wakeAt]);
@@ -110,10 +110,10 @@ try {
   // 2. Open the fold: the row, when it comes back, Wake now.
   await fold(true);
   await sleep(400);
-  facts.open = { list: await names(true), line: await M.eval(`document.querySelector('[data-put-away-line="${chats.c.id}"]')?.innerText.replace(/\\s+/g, ' ').trim() ?? null`), inside: await onScreen(`[data-put-away-back="${chats.c.id}"]`) };
+  facts.open = { list: await names(true), line: await M.eval(`document.querySelector('[data-snooze-line="${chats.c.id}"]')?.innerText.replace(/\\s+/g, ' ').trim() ?? null`), inside: await onScreen(`[data-snooze-wake="${chats.c.id}"]`) };
   await shot('2-fold-open');
   check('the fold lists the chat with when it comes back and Bring back (inside the sidebar)', facts.open.list === 'edbac' && /^Until /.test(facts.open.line ?? '') && /Bring back/.test(facts.open.line ?? '') && facts.open.inside, facts.open);
-  await M.eval(`document.querySelector('[data-put-away-back="${chats.c.id}"]').click()`);
+  await M.eval(`document.querySelector('[data-snooze-wake="${chats.c.id}"]').click()`);
   await until('woken by Wake now', async () => (await snoozes()).length === 0, 10000);
   await sleep(600);
   facts.wakeNow = { list: await names(), dot: await dotOf(chats.c.id), fold: await foldText() };

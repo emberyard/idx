@@ -1,12 +1,11 @@
-import { CLOSE_MANY, PUT_AWAY, SNOOZE, type SnoozePresetId } from '#config';
+import { CLOSE_MANY, PUT_AWAY, type SnoozePresetId } from '#config';
 import { useEffect, useMemo } from 'react';
 import { snoozeWakeAt, wakeWords } from '../lib/snoozeTime';
 import { usePrefs } from '../theme/prefs';
 import { toast } from '../ui';
 import type { HostClient } from '../host/rpc';
 import { closeHelpersFor } from '../openNow/helpers';
-import { useClient, useIdx, useIdxStore } from './context';
-import { useSimpler } from './labs';
+import { useActions, useClient, useIdx, useIdxStore } from './context';
 import { sessionLabel } from './selectors';
 import type { IdxState } from './store';
 import { useSnoozePicker } from './useSnooze';
@@ -71,54 +70,77 @@ export function usePutAwayOps(): PutAwayOps {
   }, [client, store]);
 }
 
-/** Put many chats away at once (the bulk dialog, auto put-away), one toast with Undo for all of them. */
-export async function putAwayMany(client: Pick<HostClient, 'call'>, ids: readonly string[], title: string): Promise<void> {
+/** Move many chats into Archive at once (the bulk dialog, auto-archive), one toast with Undo for all of them. Returns the ids that were archived. */
+export async function archiveMany(client: Pick<HostClient, 'call'>, ids: readonly string[], title: string): Promise<string[]> {
   const done: string[] = [];
   for (const id of ids) {
-    try { await client.call('snooze.set', { sessionId: id, wakeAt: null }); done.push(id); } catch { /* gone or archived meanwhile: skip */ }
+    try { await client.call('session.archive', { sessionId: id }); done.push(id); } catch { /* gone or archived meanwhile: skip */ }
   }
-  if (done.length === 0) return;
-  // ticket 598: pages the app opened for these chats close with them; one Undo brings back both.
+  if (done.length === 0) return done;
+  // Pages the app opened for these chats close with them; one Undo restores both.
   const helpers = (await Promise.all(done.map((id) => closeHelpersFor(id).catch(() => null)))).filter((h): h is NonNullable<typeof h> => h !== null);
   const closedPages = helpers.reduce((n, h) => n + h.count, 0);
-  toast({ title, ...(closedPages > 0 ? { description: CLOSE_MANY.copy.helperClosed(closedPages) } : {}), action: { label: PUT_AWAY.copy.undo, onClick: () => { for (const h of helpers) h.undo(); for (const id of done) void client.call('snooze.wake', { sessionId: id, quiet: true }).catch(() => undefined); } } });
+  toast({ title, ...(closedPages > 0 ? { description: CLOSE_MANY.copy.helperClosed(closedPages) } : {}), action: { label: PUT_AWAY.copy.undo, onClick: () => { for (const h of helpers) h.undo(); for (const id of done) void client.call('session.unarchive', { sessionId: id }).catch(() => undefined); } } });
+  return done;
 }
 
 /**
- * What the one-time copy into Put away does, pure: every parked chat that is still here and not snoozed becomes "until it replies"; every
- * come-back reminder still in the future becomes "until that time". A flag without a future reminder stays as it is (the chat stays listed).
+ * What the one-time move into Archive takes, pure: every chat that is put away (snoozed, until it replies or until a time) or parked by an older
+ * build, unless this window KNOWS it is archived already (an archived chat is never touched, so it can never come back into view). A chat this
+ * window has not loaded (another project, an older page) is still taken: the host archives it by id. Skipping it would leave it snoozed with
+ * no fold to find it in, which is the one way to lose a chat. Come-back flags alone keep the chat listed, so they are not touched. Every id
+ * returned is archived or, if archiving fails, handed back to the list (see `usePutAwayArchiveMigration`).
  */
-export function migrationPlan(st: Pick<IdxState, 'sessions' | 'snoozes'>, parked: Readonly<Record<string, number>>, marks: Readonly<Record<string, { flagAt?: number; remindAt?: number }>>, now: number): Array<{ sessionId: string; wakeAt: number | null }> {
-  const out = new Map<string, number | null>();
-  const live = (id: string) => { const s = st.sessions[id]; return s !== undefined && !s.archived && st.snoozes[id] === undefined; };
-  for (const id of Object.keys(parked)) if (live(id)) out.set(id, null);
-  for (const [id, m] of Object.entries(marks)) {
-    if (m.flagAt === undefined || m.remindAt === undefined || m.remindAt < now + SNOOZE.minLeadMs || !live(id)) continue;
-    if (!out.has(id)) out.set(id, m.remindAt);
-  }
-  return [...out].map(([sessionId, wakeAt]) => ({ sessionId, wakeAt }));
+export function archiveMigrationPlan(st: Pick<IdxState, 'sessions'> & { snoozes: Readonly<Record<string, unknown>> }, parked: Readonly<Record<string, number>>): string[] {
+  const out = new Set<string>();
+  const take = (id: string) => { if (st.sessions[id]?.archived !== true) out.add(id); };
+  for (const id of Object.keys(st.snoozes)) take(id);
+  for (const id of Object.keys(parked)) take(id);
+  return [...out];
 }
 
 let migrating = false;
 /**
- * One per window (the sidebar): with Simpler layout on, copy parked chats and come-back reminders into Put away once, after the chats are
- * loaded. The old flags are kept (turning Simpler layout off shows them as before); `prefs.putAwayMigrated` makes it run once per Mac.
+ * One per window (the sidebar), once per Mac (`prefs.putAwayArchived`): chats an older build put away or parked move into Archive, so
+ * Archive is the one way out of view. A chat that cannot be archived is brought back to the list, never hidden. One notice says how many moved.
  */
-export function usePutAwayMigration(): void {
-  const simpler = useSimpler();
+export function usePutAwayArchiveMigration(): void {
   const client = useClient();
   const store = useIdxStore();
+  const actions = useActions();
   const loaded = useIdx((s) => s.recentLoad.status === 'ready');
-  const done = usePrefs((p) => p.putAwayMigrated !== null);
+  const done = usePrefs((p) => p.putAwayArchived !== null);
   useEffect(() => {
-    if (!simpler || !loaded || done || migrating) return;
+    if (!loaded || done || migrating) return;
     migrating = true;
-    const { parked, turnMarks } = usePrefs.getState();
-    const plan = migrationPlan(store.getState(), parked, turnMarks, Date.now());
     void (async () => {
-      for (const p of plan) { try { await client.call('snooze.set', { sessionId: p.sessionId, wakeAt: p.wakeAt }); } catch { /* skip: kept in the old flags */ } }
-      usePrefs.getState().update({ putAwayMigrated: Date.now() });
+      // The host's snooze list is the truth, not this window's copy (which is empty when the boot read failed). If the host cannot answer,
+      // nothing is marked done: the move runs again on the next launch, so a put-away chat is never left hidden.
+      let snoozes: Record<string, true>;
+      try {
+        snoozes = Object.fromEntries((await client.call('snooze.list', {})).map((z) => [z.sessionId, true as const]));
+      } catch {
+        migrating = false;
+        return;
+      }
+      const ids = archiveMigrationPlan({ sessions: store.getState().sessions, snoozes }, usePrefs.getState().parked);
+      const moved: string[] = [];
+      for (const id of ids) {
+        try {
+          await client.call('session.archive', { sessionId: id });
+          moved.push(id);
+          if (snoozes[id]) await client.call('snooze.wake', { sessionId: id, quiet: true }).catch(() => undefined);
+        } catch {
+          // Not archived: it must stay visible, so its put-away state is cleared and it is listed again.
+          if (snoozes[id]) await client.call('snooze.wake', { sessionId: id, quiet: true }).catch(() => undefined);
+        }
+      }
+      const { parked, update } = usePrefs.getState();
+      const left = { ...parked };
+      for (const id of ids) delete left[id];
+      update({ parked: left, putAwayArchived: Date.now() });
+      if (moved.length > 0) toast({ title: CLOSE_MANY.copy.migrated(moved.length), action: { label: CLOSE_MANY.copy.viewArchive, onClick: () => actions.openArchive() } });
       migrating = false;
     })();
-  }, [simpler, loaded, done, client, store]);
+  }, [loaded, done, client, store, actions]);
 }

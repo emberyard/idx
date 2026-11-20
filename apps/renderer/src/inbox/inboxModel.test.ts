@@ -79,6 +79,11 @@ describe('IDX-1163 Inbox model (pure)', () => {
     expect(workingRows({ sessions: { q: queued }, projects: P, pendingArchive: {}, waiting: new Set(), queued: new Set(['q']) }).map((r) => r.session.id)).toEqual(['q']);
     expect(doneRows([result({ sessionId: 'q' })], { sessions: { q: queued }, projects: P, pendingArchive: {}, attention: [], busy: new Set(), queued: new Set(['q']) })).toEqual([]);
   });
+  it('Done today leaves out a chat an older build put away or parked', () => {
+    const sessions = { d1: makeSession({ id: 'd1' }), d2: makeSession({ id: 'd2' }) };
+    const rows = doneRows([result({ sessionId: 'd1' }), result({ sessionId: 'd2' })], { sessions, projects: P, pendingArchive: {}, attention: [], busy: new Set(), away: new Set(['d2']) });
+    expect(rows.map((r) => r.session.id)).toEqual(['d1']);
+  });
   it('the first sentence of a summary; nothing for no summary', () => {
     expect(firstSentence('Renamed the button. Then checked it.')).toBe('Renamed the button.');
     expect(firstSentence('One line without a stop')).toBe('One line without a stop');

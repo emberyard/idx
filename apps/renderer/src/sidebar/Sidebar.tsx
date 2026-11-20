@@ -4,7 +4,7 @@ import { hintShortcut } from '../keys/hints';
 import { keysFor, SIDEBAR_LAYOUT, SIDEBAR_NAV, shortcutInfo } from '#config';
 import { attentionBadge } from '@idx/protocol/chat-facts';
 
-import { ChevronDown, CircleAlert, Gauge, Inbox, LayoutList, Settings, SquarePen } from 'lucide-react';
+import { ChevronDown, CircleAlert, Gauge, Inbox, LayoutList, Search, Settings, SquarePen } from 'lucide-react';
 import type React from 'react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useArchive } from '../archive/useArchive';
@@ -14,7 +14,7 @@ import { useNeedsYouList } from '../store/attention';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
 import { focusedProjectId, isListedProject, projectLabel, sidebarChats, thisProjectId } from '../store/selectors';
-import { IconButton, Row, Tooltip } from '../ui';
+import { Button, IconButton, Kbd, Row, Tooltip } from '../ui';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { placeNoun } from '../shell/placeMenu';
 import { ChatsList } from './ChatsList';
@@ -33,7 +33,7 @@ import { useTurnFilter } from './turnFilterStore';
 import { useOpenOnlyMigration } from './openOnlyMigration';
 import { useAutoUnpark } from './park';
 import { useSimpler } from '../store/labs';
-import { usePutAwayMigration } from '../store/putAway';
+import { usePutAwayArchiveMigration } from '../store/putAway';
 import { sectionOrder, sidebarItem, useItemShown } from './layout';
 import { SectionMenu } from './SectionMenu';
 import { usePrefs } from '../theme/prefs';
@@ -76,7 +76,7 @@ function InboxNav({ current }: { current: boolean }) {
  * has no Other projects: one project, one window. Rows never move under the pointer (stableOrder.ts).
  */
 import { UsageStrip } from '../usage/UsageStrip';
-import { UsageBar } from '../usage/UsageBar';
+import { SidebarUsage } from '../usage/SidebarUsage';
 export function Sidebar() {
   useProjectCardsSync(); // ticket 706: the hover text of a project line
   const focused = useIdx(focusedProjectId);
@@ -89,7 +89,7 @@ export function Sidebar() {
   const current = inFront ?? (stillHere ? last : null);
   const onProjects = useIdx((s) => s.view === 'projects');
   const onActivity = useIdx((s) => s.view === 'activity');
-  const onInbox = useIdx((s) => s.view === 'home' || s.view === 'cockpit'); // ticket 1163: the Board's route lands on the Inbox
+  const onInbox = useIdx((s) => s.view === 'home');
   const onNewChat = useIdx((s) => s.activeProjectId === null && s.view === 'chat');
   // ticket 737 (Simpler layout): no Your turn filter; its stored switch is kept. (ticket 1163: the Watch list is gone; a stored 'watch' switch is ignored.)
   const simpler = useSimpler();
@@ -114,7 +114,7 @@ export function Sidebar() {
   // ticket 617: a parked chat that waits on you or starts working is back in its list for good.
   useAutoUnpark();
   // ticket 737: parked chats and come-back reminders are copied into Put away once (the old flags are kept).
-  usePutAwayMigration();
+  usePutAwayArchiveMigration();
   // Every project's chats (status dots, counts, expansion): one cross-project list, shared with Home.
   useEffect(() => { if (store.getState().recentLoad.status === 'idle') void loadAllSessions(client, store); }, [client, store]);
   return (
@@ -126,8 +126,16 @@ export function Sidebar() {
             {/* ticket 886: New chat starts where you are: in the project in front, and with no project only when none is in front
                 (Home, Projects, a chat with no project). ⌘N stays the key for a chat with no project, so the key is shown only when the button does that
                 (⌘T follows focus and is not always a chat: ticket 469). */}
-            <NavItem icon={<SquarePen aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="New chat" keys={inFront ? undefined : keysFor('chat.new')} current={onNewChat}
-              onClick={() => void (inFront ? actions.newChatInProject(inFront) : actions.newChat())} />
+            {/* ticket 1259: New chat is the one raised, full-width button of the sidebar, its key shown at the right; the rows under it are quiet navigation. */}
+            <Button variant="secondary" size="md" data-testid="sidebar-new-chat" aria-current={onNewChat ? 'true' : undefined}
+              className="mb-1 w-full justify-start gap-2"
+              onClick={() => { void (inFront ? actions.newChatInProject(inFront) : actions.newChat()); const k = keysFor('chat.new'); if (!inFront && k) hintShortcut(k, 'New chat'); }}>
+              <SquarePen aria-hidden />
+              <span className="flex-1 text-left">New chat</span>
+              {inFront || !keysFor('chat.new') ? null : <Kbd keys={keysFor('chat.new')!} size="sm" />}
+            </Button>
+            <NavItem roving testId="nav-search" icon={<Search aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Search" keys={keysFor('palette')} current={false}
+              onClick={() => store.setState({ paletteOpen: true })} />
             {/* ticket 1163: the Inbox (where the window lands, with the Needs you count) sits between New chat and Projects; it replaces Home and Board. */}
             <InboxNav current={onInbox} />
             <NavItem roving icon={<LayoutList aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Projects" keys={keysFor('projects.go')} current={onProjects} onClick={() => actions.openProjects()} />
@@ -167,8 +175,8 @@ export function Sidebar() {
         {/* A shortcut tip shows here, in the flow, never floating over the composer or the chat (ui/Toast `useHintSlot`). */}
         <div data-hint-slot className="shrink-0 px-2 empty:hidden" />
         {/* ticket 1176 (W3): one 44 px footer row: the account's usage left, the gear (and the time ledger) right. The strip under the main area is gone. */}
-        <footer className="flex h-topbar min-w-0 shrink-0 items-center gap-1 py-0 pr-2 pl-4">
-          <UsageBar place="sidebar" />
+        <footer className="flex min-h-topbar min-w-0 shrink-0 items-center gap-1 border-t border-sidebar-border py-1 pr-2 pl-2">
+          <SidebarUsage />
           {/* ticket 1165: Activity moved into the nav list above (ticket 1183). The pair is pushed right with ml-auto. */}
           <span className="ml-auto flex shrink-0 items-center gap-1">
           <Tooltip label="Settings" keys={keysFor('settings.open')}>

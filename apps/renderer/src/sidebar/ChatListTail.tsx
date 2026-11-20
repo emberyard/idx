@@ -1,4 +1,4 @@
-import { CHAT_LIST, PUT_AWAY, SNOOZE, resolveChatListPerProject } from '#config';
+import { CHAT_LIST, SNOOZE, resolveChatListPerProject } from '#config';
 import { AlarmClock, ChevronRight } from 'lucide-react';
 import { Fragment, type ReactNode, useMemo, useState } from 'react';
 import type { Session } from '../host/rpc';
@@ -11,11 +11,9 @@ import { ShowAllChats } from './ProjectRow';
 import { useChatOrder } from './useChatOrder';
 import { keepListed } from './listKeep';
 import { LABEL_PAD, LABEL_PAD_NESTED, ROW_NESTED } from './geometry';
-import { Button, Row, Truncate } from '../ui';
+import { Button, Row } from '../ui';
 import { wakeWords } from '../lib/snoozeTime';
 import { useSnoozeOps } from '../store/useSnooze';
-import { useSimpler } from '../store/labs';
-import { usePutAwayOps } from '../store/putAway';
 
 /** ticket 563: the list number in effect (Settings ▸ General ▸ Sidebar chats, else the CHAT_LIST default). */
 export function chatListLimits(): { cap: number } {
@@ -69,19 +67,6 @@ function SnoozeLine({ sessionId, pad }: { sessionId: string; pad: string }) {
   );
 }
 
-/** ticket 737 (Simpler layout): a put-away chat's line in the one fold: when it comes back (a time, or until it replies), and Bring back. */
-function PutAwayLine({ sessionId, pad }: { sessionId: string; pad: string }) {
-  const z = useIdx((s) => s.snoozes[sessionId]);
-  const ops = usePutAwayOps();
-  const when = z && z.wakeAt !== null ? wakeWords(z.wakeAt, Date.now()) : PUT_AWAY.copy.untilReply;
-  return (
-    <div data-put-away-line={sessionId} className={cn('flex items-center gap-2 pr-2 pb-0.5 text-xs text-sidebar-muted-foreground', pad)}>
-      <Truncate text={when} className="flex-1" />
-      <Button size="xs" variant="quiet" data-put-away-back={sessionId} onClick={() => ops.bringBack(sessionId)}>{PUT_AWAY.copy.back}</Button>
-    </div>
-  );
-}
-
 export function ChatListTail<T>({ projectId, listed, total, moreCount, older, extra, setExtra, olderOpen, setOlderOpen, cap, nested = false, renderRow, snoozed = [], snoozedId = (x) => (x as unknown as Session).id }: {
   projectId: string | null; /** rows listed above (pinned + recent). */ listed: number; total: number; moreCount: number; /** ticket 617: the parked chats, newest-created first. */ older: readonly T[];
   extra: number; setExtra(n: number): void; olderOpen: boolean; setOlderOpen(v: boolean): void; cap: number; nested?: boolean; renderRow(x: T): ReactNode;
@@ -91,22 +76,22 @@ export function ChatListTail<T>({ projectId, listed, total, moreCount, older, ex
   const C = CHAT_LIST.copy;
   const pad = nested ? LABEL_PAD_NESTED : LABEL_PAD;
   const [snoozedOpen, setSnoozedOpen] = useState(false);
-  // One "N put away" fold (snoozed first, then chats an older build parked).
+  // Archive is the one way out of view: no "put away" fold. A chat an older build parked is listed like any other (the one-time move to
+  // Archive takes it out of the list); the only fold left is the snooze fold of the old layout, in its own words.
   {
-    const away = [...snoozed, ...older];
-    const shown = snoozedOpen ? away : [];
+    const shown = snoozedOpen ? snoozed : [];
     return (
       <>
-        {/* ticket 1183: one link for the rest of the list (it was "See N more" and "View all N chats", two links for one list). */}
-        {away.length > 0 ? (
+        {older.map((x) => <Fragment key={snoozedId(x)}>{renderRow(x)}</Fragment>)}
+        {snoozed.length > 0 ? (
           <>
-            <Row variant="list" size="sm" title={PUT_AWAY.copy.row(away.length)} onClick={() => setSnoozedOpen(!snoozedOpen)}
+            <Row variant="list" size="sm" title={SNOOZE.copy.row(snoozed.length)} onClick={() => setSnoozedOpen(!snoozedOpen)}
               leading={<ChevronRight aria-hidden className={cn('size-icon-sm transition-quick', snoozedOpen && 'rotate-90')} />}
-              controlProps={{ ...(nested ? { className: ROW_NESTED } : {}), 'data-put-away-chats': projectId ?? 'quick', 'aria-expanded': snoozedOpen, 'aria-description': PUT_AWAY.copy.rowHint }} />
-            {shown.map((x) => <Fragment key={snoozedId(x)}>{renderRow(x)}<PutAwayLine sessionId={snoozedId(x)} pad={pad} /></Fragment>)}
+              controlProps={{ ...(nested ? { className: ROW_NESTED } : {}), 'data-snoozed-chats': projectId ?? 'quick', 'aria-expanded': snoozedOpen, 'aria-description': SNOOZE.copy.rowHint }} />
+            {shown.map((x) => <Fragment key={snoozedId(x)}>{renderRow(x)}<SnoozeLine sessionId={snoozedId(x)} pad={pad} /></Fragment>)}
           </>
         ) : null}
-        {total > listed + away.length ? <ShowAllChats projectId={projectId} total={total} nested={nested} onExpand={() => setExtra(total)} /> : null}
+        {total > listed + snoozed.length + older.length ? <ShowAllChats projectId={projectId} total={total} nested={nested} onExpand={() => setExtra(total)} /> : null}
       </>
     );
   }

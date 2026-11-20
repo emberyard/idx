@@ -29,17 +29,22 @@ describe('IDX-1183 R3-06 sidebar keyboard', () => {
       </>,
       { state },
     );
+    const search = screen.getByRole('button', { name: /^Search/ });
     const inbox = screen.getByRole('button', { name: /^Inbox/ });
     const projects = screen.getByRole('button', { name: /^Projects/ });
     const activity = screen.getByRole('button', { name: /^Activity/ });
     const alpha = screen.getByRole('button', { name: /Alpha row/ });
     const beta = screen.getByRole('button', { name: /Beta row/ });
     const actions = within(alpha.closest('[data-chat-row]') as HTMLElement).getByRole('button', { name: 'Chat actions' });
-    expect(inbox).toHaveAttribute('tabindex', '0');
+    // IDX-1259: Search is the first quiet nav row under the raised New chat button, so it holds the group's Tab stop.
+    expect(search).toHaveAttribute('tabindex', '0');
+    expect(inbox).toHaveAttribute('tabindex', '-1');
     expect(projects).toHaveAttribute('tabindex', '-1');
     expect(alpha).toHaveAttribute('tabindex', '0');
     expect(actions).toHaveAttribute('tabindex', '-1');
-    inbox.focus();
+    search.focus();
+    await user.keyboard('{ArrowDown}');
+    expect(inbox).toHaveFocus();
     await user.keyboard('{ArrowDown}');
     expect(projects).toHaveFocus();
     await user.keyboard('{ArrowDown}');
@@ -50,7 +55,7 @@ describe('IDX-1183 R3-06 sidebar keyboard', () => {
     expect(alpha).toHaveFocus();
     await user.keyboard('{ArrowDown}');
     expect(beta).toHaveFocus();
-    expect(screen.getByRole('button', { name: /New chat in Checkout app/ })).not.toHaveFocus();
+    expect(screen.queryByRole('button', { name: /New chat in Checkout app/ })).toBeNull();
     await user.keyboard('{ArrowRight}');
     expect(within(beta.closest('[data-chat-row]') as HTMLElement).getByRole('button', { name: 'Chat actions' })).toHaveFocus();
     await user.keyboard('{ArrowLeft}{Shift>}{F10}{/Shift}');
@@ -61,7 +66,7 @@ describe('IDX-1183 R3-06 sidebar keyboard', () => {
 });
 
 describe('IDX-1183 R3-27 collapsed header', () => {
-  it('hides New chat and search; the … menu holds New chat', async () => {
+  it('hides New chat and search; the … menu has no New chat (one door: the sidebar button, the key, the palette)', async () => {
     const { user } = renderWithIdx(<TopBar strip={null} />, { state: { ...state, sidebarOpen: false, view: 'chat' } });
     const bar = screen.getByRole('banner');
     expect(within(bar).getByRole('button', { name: 'Toggle sidebar' })).toBeInTheDocument();
@@ -69,6 +74,7 @@ describe('IDX-1183 R3-27 collapsed header', () => {
     expect(within(bar).queryByRole('button', { name: 'Search' })).toBeNull();
     expect(within(bar).getByRole('button', { name: 'Toggle right panel' })).toBeInTheDocument();
     await user.click(within(bar).getByRole('button', { name: 'More: search, project tabs, window' }));
-    expect(await screen.findByRole('menuitem', { name: /New chat/ })).toBeInTheDocument();
+    expect(await screen.findByRole('menuitem', { name: /^Search/ })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: /New chat/ })).toBeNull();
   });
 });
