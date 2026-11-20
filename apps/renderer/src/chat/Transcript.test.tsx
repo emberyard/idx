@@ -1,6 +1,6 @@
 import { cleanup, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { HISTORY, START_OVER } from '#config';
+import { HISTORY, START_OVER, WORK_ROW } from '#config';
 import { createFakeHost } from '../test/fakeHost';
 import { makeMessage, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -64,12 +64,12 @@ describe('Transcript', () => {
     // IDX-1177 T4: the row actions sit beside the label and show on hover or focus (opacity, no reflow).
     expect(open.closest('[data-step-actions]')?.className ?? '').toContain('group-hover/step:opacity-100');
     expect(screen.getByText('Added it.')).toBeInTheDocument();
-    // IDX-1150: "Open diff" on the work row is a 24px target. The words stay text-xs; the hit area is the control height.
-    const workDiff = screen.getAllByRole('button', { name: 'Open diff' }).find((b) => b.closest('[data-work-row]'));
+    // IDX-1150: the work row's open-changes button (WORK_ROW.openDiff, "Open changes" since #1149) is a 24px target. The words stay text-xs; the hit area is the control height.
+    const workDiff = screen.getAllByRole('button', { name: WORK_ROW.openDiff }).find((b) => b.closest('[data-work-row]'));
     expect(workDiff).toHaveClass('h-control-sm');
     const changed = screen.getByRole('region', { name: 'Changed files' });
     expect(changed.closest('[data-fold]')).toBeNull();
-    await user.click(within(changed).getByRole('button', { name: 'Open diff' }));
+    await user.click(within(changed).getByRole('button', { name: WORK_ROW.openDiff }));
     expect(store.getState().diffTarget).toEqual({ sessionId: 's1', messageId: 'a2' });
     expect(store.getState().rightPanel).toEqual({ open: true, tab: 'diff' });
   });
@@ -79,7 +79,7 @@ describe('Transcript', () => {
     ];
     renderWithIdx(<Transcript sessionId="s1" />, { state: { ...base, messages: { s1: messages }, messagesLoad: { s1: { status: 'ready', error: null } } } });
     expect(screen.getByText('1 file changed')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Open diff' })).toBeNull();
+    expect(screen.queryByRole('button', { name: WORK_ROW.openDiff })).toBeNull();
   });
 });
 

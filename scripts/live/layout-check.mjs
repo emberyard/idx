@@ -222,8 +222,8 @@ try {
             quote: !!quote,
             nested: !!nested,
             // IDX-1259 (#1141, DESIGN-V3 "Thread"): code, tables, diffs and images may run wider than the prose column (up to the wide block),
-            // so a wide block must stay inside the thread (role=log), not inside the prose box.
-            fits: (!prose || [...prose.querySelectorAll('*')].every((e) => { const r = e.getBoundingClientRect(); const l = document.querySelector('[role=log]').getBoundingClientRect(); return r.width === 0 || (r.left >= l.left - 2 && r.right <= l.right + 2); })) && (!bubble || bubble.scrollWidth <= bubble.clientWidth + 2),
+            // so a wide block must stay inside the thread's scroller, not inside the prose box.
+            fits: (!prose || [...prose.querySelectorAll('*')].every((e) => { const r = e.getBoundingClientRect(); const log = document.querySelector('[role=log]'); const sc = [...document.querySelectorAll('*')].find((x) => x.contains(log) && x.scrollHeight > x.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(x).overflowY)) ?? log; const l = sc.getBoundingClientRect(); const clippedInside = (() => { for (let a = e.parentElement; a && a !== prose; a = a.parentElement) if (getComputedStyle(a).overflowX !== 'visible') return true; return false; })(); return r.width === 0 || clippedInside || (r.left >= l.left - 2 && r.right <= l.right + 2); })) && (!bubble || bubble.scrollWidth <= bubble.clientWidth + 2),
             widths: { prose: prose ? [prose.scrollWidth, prose.clientWidth] : null, bubble: bubble ? [bubble.scrollWidth, bubble.clientWidth] : null,
               wide: prose ? [...prose.querySelectorAll('*')].filter((e) => e.getBoundingClientRect().right > prose.getBoundingClientRect().right + 2).slice(0, 3).map((e) => e.tagName + '.' + String(e.className).slice(0, 60)) : [] },
             diagram: (diagram?.getAttribute('sandbox') === '') || fallback,
