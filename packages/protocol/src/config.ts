@@ -8594,6 +8594,8 @@ export const CLI_FEATURES = {
   fastNoModel: 'This model has no fast mode.',
   styleOneOnly: 'Your Claude Code setup offers one output style.',
   needsRunning: 'Available once the chat is running.',
+  /** The same row in a chat that has started but is not running right now. */
+  startsNextReply: 'Starts with the next reply.',
 } as const;
 
 /**
@@ -8606,6 +8608,7 @@ export const CHAT_SETTINGS = {
   /** The chip's visible word (a compact toolbar shows the icon only). IDX-926: "Settings" here was a second Settings beside the app's. */
   chip: 'Chat options',
   rows: { cli: 'Agent', account: 'Account', model: 'Model', effort: 'Thinking effort', mode: 'Permission mode', fast: 'Fast mode', style: 'Output style', context: 'Context window' },
+  sections: { who: 'This chat', how: 'How it works', limits: 'Limits' },
   /** IDX-1171: the word beside a meter's colour, so colour is never the only cue. Amber from the warn line, red when full. */
   meterWords: { near: 'Near limit', full: 'Limit reached' },
   on: 'On',
@@ -8617,10 +8620,21 @@ export const CHAT_SETTINGS = {
   planUnknown: 'Plan not reported yet',
   /** One calm line at the foot: what can still change. */
   footDraft: 'The agent is fixed once you send the first message. Everything else can change later.',
-  footStarted: 'The agent is fixed for this chat; start a new chat to use another. Effort, fast mode and output style apply from the next reply.',
+  footStarted: 'Effort, fast mode and output style apply from the next reply.',
+  /** One line for the settings this chat cannot change: the names, then the reasons one tap away. */
+  unavailable: (names: string[]): string => `Not offered for this chat: ${names.join(', ')}`,
+  /** Foot for a CLI that keeps its settings in its own terminal. */
+  footOwnTerminal: (cli: string): string => `Changes here apply the next time ${cli} starts.`,
   ownTerminal: (cli: string): string => `${cli} runs in its own terminal; set this there.`,
-  contextValue: (pct: number, used: string, max: string): string => `${pct}% full (${used} of ${max} tokens)`,
-  modelAuto: 'The agent picks',
+  /** The row name when a CLI keeps model, effort, speed and style in its own terminal. */
+  setIn: (name: string): string => `Set in ${name}`,
+  /** What that terminal owns, without repeating the CLI's name. */
+  ownTerminalSettings: 'Model and more',
+  /** Shown once, instead of the same unavailable reason on every row. */
+  contextUnknown: (name: string): string => `${name} does not say how full this chat is.`,
+  noAccount: 'No account',
+  contextValue: (pct: number): string => `${pct}% full`,
+  modelAuto: (who: string): string => `Chosen by ${who}`,
 } as const;
 
 /**
