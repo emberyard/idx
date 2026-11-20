@@ -16,6 +16,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { AUTO_PARK } from '../../packages/protocol/src/config.ts';
 import { hold, hostRpc, launch, livePorts, log, openAllProjects, rendererFor, results, skipIntro, sleep, until } from './lib.mjs';
 
 const args = process.argv.slice(2);
@@ -137,9 +138,11 @@ try {
   await T(C, `const st = s.getState(); s.setState({ sessions: { ...st.sessions, ${JSON.stringify(CHAT.waiting)}: { ...st.sessions[${JSON.stringify(CHAT.waiting)}], status: 'needs_you' } }, attention: [...st.attention, { sessionId: ${JSON.stringify(CHAT.waiting)}, projectId: ${JSON.stringify(pid)}, kind: 'permission', since: Date.now() - 60000, summary: 'Run it?' }] }); return 1`);
   await T(C, `return s.actions.openChat(${JSON.stringify(pid)}, ${JSON.stringify(CHAT.socket)})`);
   await T(C, `s.actions.openSettings('labs'); return 1`);
-  const line = await until('preview line', () => C.eval(`document.querySelector('[data-auto-park-preview]')?.dataset.autoParkPreview ?? null`), 15000).catch(() => null);
+  // IDX-1207 (#1081): the preview is a sentence in the Labs row's help line (AUTO_PARK.copy.previewLine), not a data attribute.
+  const wantLine = AUTO_PARK.copy.previewLine(3);
+  const line = await until('preview line', () => C.eval(`(document.querySelector('[data-lab="chats.auto-park"]')?.innerText ?? '').includes(${JSON.stringify(wantLine)}) ? ${JSON.stringify(wantLine)} : null`), 15000).catch(() => null);
   const why = await T(C, `const st = s.getState(); const p = s.prefs.getState(); return Object.fromEntries(Object.values(st.sessions).map((x) => [x.title, { status: x.status, act: x.lastActivityAt, ev: x.lastEventAt, pinned: x.pinned, flag: p.turnMarks[x.id] ?? null, snoozed: !!st.snoozes[x.id], front: Object.values(st.activeSessionByProject).includes(x.id) }]))`);
-  check('4 the Labs row previews what it would park (2 old + 1 merged = 3) before it is on', line === '3', { line, why, merged: await host.call('session.mergedPrs', {}) });
+  check('4 the Labs row previews what it would park (2 old + 1 merged = 3) before it is on', line === wantLine, { line, why, merged: await host.call('session.mergedPrs', {}) });
   check('4 nothing is parked while Off', (await parked(C)).length === 0, await parked(C));
   await C.eval(`document.querySelector('[data-lab="chats.auto-park"] input[role="switch"]')?.click()`);
   const dlg = await until('confirm', () => C.eval(`document.querySelector('[data-auto-park-confirm]')?.dataset.autoParkConfirm ?? null`), 8000).catch(() => null);
