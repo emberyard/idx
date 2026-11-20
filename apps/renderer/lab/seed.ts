@@ -14,6 +14,8 @@ import { makeMessage, makePermission, makeProfile, makeProject, makeSession, tex
  */
 export const PAGE_SCENES = [
   'inbox',
+  'inbox-many',
+  'inbox-empty',
   'projects-rows',
   'projects-tiles',
   'projects-empty',
@@ -267,6 +269,37 @@ function worldFor(scene: PageScene): World {
     return listed([repo], [live], { archivedProjects: [box, old], archivedSessions: [gone], openIds: ['p1'], activeSession: { p1: 's-live' } });
   }
 
+  if (scene === 'inbox-empty') return listed([repo, site], [], { openIds: ['p1', 'p2'], activeSession: {} });
+
+  if (scene === 'inbox-many') {
+    // IDX-1259 (pages): several projects and every urgency, so the order (danger, care, questions, low) and the project grouping can be seen.
+    const m = CAPTURE_FIXTURE.minuteMs;
+    const s = (id: string, pid: string, title: string, ago: number, over: Partial<Session> = {}) => session(id, pid, title, { status: 'needs_you', lastEventAt: now - ago, ...over });
+    const sessions = [
+      s('m-low', 'p1', 'Run the unit tests for the composer', 6 * m),
+      s('m-q', 'p2', 'Which environment?', 4 * m),
+      s('m-high', 'p3', 'Clear the old exports', 2 * m),
+      s('m-med', 'p1', 'Push the resize branch', m),
+      session('m-w1', 'p1', 'Rewrite the inbox layout', { status: 'working', lastEventAt: now - m }),
+      session('m-w2', 'p2', 'Homepage hero with the new type scale and a longer title that has to truncate', { status: 'working', lastEventAt: now - 2 * m }),
+      session('m-d1', 'p2', 'Flatten the message box', { lastEventAt: now - 10 * m }),
+      session('m-d2', 'p3', 'Rate limit headers', { lastEventAt: now - 40 * m }),
+    ];
+    const perm = (id: string, sid: string, command: string, level: 'safe' | 'caution' | 'serious', reason: string, ago: number) =>
+      makePermission({ id, sessionId: sid, tool: 'Bash', input: { command }, ts: now - ago, risk: { level, reason } });
+    const permissions: Record<string, Permission[]> = {
+      'm-low': [perm('pl', 'm-low', 'pnpm --filter @idx/renderer exec vitest run src/composer', 'safe', 'Runs the tests', 6 * m)],
+      'm-high': [perm('ph', 'm-high', 'rm -rf ~/Documents/exports ~/Desktop/old-exports', 'serious', 'Deletes two folders outside the project', 2 * m)],
+      'm-med': [perm('pm', 'm-med', 'git push origin feat/resize', 'caution', 'Sends commits to the shared repository', m)],
+      'm-q': [makePermission({
+        id: 'pq', sessionId: 'm-q', tool: 'AskUserQuestion', isQuestion: true, ts: now - 4 * m,
+        input: { questions: [{ question: 'Which environment should I deploy the preview to?', header: 'Env', multiSelect: false, options: [{ label: 'Staging', description: 'Safe to try' }, { label: 'Production', description: 'Live traffic' }] }] },
+      })],
+    };
+    const attention: Attention[] = Object.entries(permissions).map(([sid, [p]]) => ({ sessionId: sid, projectId: sessions.find((x) => x.id === sid)!.projectId, kind: p!.isQuestion ? 'question' : 'permission', since: p!.ts }));
+    return listed([repo, site, api], sessions, { permissions, attention, messages: { 'm-w1': answer('m-w1') }, openIds: ['p1', 'p2', 'p3'], activeSession: { p1: 'm-w1' } });
+  }
+
   if (scene === 'inbox') {
     const need = session('s-need', 'p1', 'Delete the build folder', { status: 'needs_you', lastEventAt: now - CAPTURE_FIXTURE.fortyFiveSecMs });
     const ask = session('s-ask', 'p2', 'Which environment?', { status: 'needs_you', lastEventAt: now - CAPTURE_FIXTURE.twoMinMs });
@@ -355,7 +388,10 @@ function handlers(scene: PageScene, world: World): Parameters<typeof createFakeH
       return p.projectId ? all.filter((s) => s.projectId === p.projectId) : all;
     },
     'session.messages': (p) => ({ messages: world.messages[p.sessionId] ?? [], pendingPermissions: world.permissions[p.sessionId] ?? [] }),
-    'session.results': () => scene === 'inbox' ? [
+    'session.results': () => scene === 'inbox-many' ? [
+      { sessionId: 'm-d1', projectId: 'p2', replyId: 'm-d1-a', summaryId: null, spokenSummary: 'The box is an opaque field with one hairline.', finishedAt: now - 8 * CAPTURE_FIXTURE.minuteMs, outcome: 'done' as const, files: { count: 3, add: 41, del: 12, list: [], diff: false }, workedMs: 90_000, steps: 6 },
+      { sessionId: 'm-d2', projectId: 'p3', replyId: 'm-d2-a', summaryId: null, spokenSummary: 'Tests failed on the retry header.', finishedAt: now - 38 * CAPTURE_FIXTURE.minuteMs, outcome: 'failed' as const, files: { count: 1, add: 6, del: 1, list: [], diff: false }, workedMs: 40_000, steps: 3 },
+    ] : scene === 'inbox' ? [
       { sessionId: 's-done', projectId: 'p2', replyId: 's-done-a', summaryId: null, spokenSummary: 'The box is an opaque field.', finishedAt: now - 8 * CAPTURE_FIXTURE.minuteMs, outcome: 'done' as const, files: { count: 2, add: 14, del: 3, list: [], diff: false }, workedMs: 90_000, steps: 4 },
       { sessionId: 's-done2', projectId: 'p1', replyId: 's-done2-a', summaryId: null, spokenSummary: 'The time stays on the row.', finishedAt: now - 25 * CAPTURE_FIXTURE.minuteMs, outcome: 'done' as const, files: { count: 1, add: 6, del: 1, list: [], diff: false }, workedMs: 40_000, steps: 2 },
     ] : [],
@@ -365,7 +401,7 @@ function handlers(scene: PageScene, world: World): Parameters<typeof createFakeH
     'window.list': () => [windowRecord(world) as never],
     'account.models': () => ({ models: [{ value: 'claude-opus', displayName: 'Claude Opus', isDefault: true }], source: 'cli' as const }),
     'account.usage': () => {
-      if (scene === 'inbox') return [usageOf('personal', 91)];
+      if (scene === 'inbox' || scene === 'inbox-many') return [usageOf('personal', 91)];
       if (showActivity) return [usageOf('personal', 42), usageOf('work', 91)];
       return [];
     },
@@ -403,7 +439,7 @@ function handlers(scene: PageScene, world: World): Parameters<typeof createFakeH
 export function placeFor(scene: PageScene): Partial<IdxState> {
   const activity = scene.startsWith('activity-');
   const projects = scene.startsWith('projects-') || scene === 'archived';
-  const view: IdxState['view'] = scene === 'inbox' ? 'home'
+  const view: IdxState['view'] = scene === 'inbox' || scene === 'inbox-many' || scene === 'inbox-empty' ? 'home'
     : scene === 'projects-tiles' ? 'tiles'
       : activity ? 'activity'
         : projects ? 'projects'

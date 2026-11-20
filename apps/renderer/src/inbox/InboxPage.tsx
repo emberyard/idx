@@ -59,6 +59,22 @@ const Empty = ({ id, text }: { id: string; text: string }) => <p data-testid={`i
 /** Working and Done today: plain lists on the window (ticket 1183: no card, no divider; the row fill on hover is the only edge). */
 const GROUP = 'flex flex-col';
 
+/**
+ * IDX-1259 (pages): Needs you reads by urgency, then by project. A dangerous request first, then one that needs care, then questions, plans and forms,
+ * then low-risk requests (which "Allow all safe" can clear at once). Inside a step, a project's requests sit together in the order they arrived.
+ */
+export function byUrgency(list: readonly NeedsYouEntry[], fetched: ReadonlySet<string>): NeedsYouEntry[] {
+  const rank = (e: NeedsYouEntry): number => {
+    const k = needsKind(e.waiting, fetched);
+    const r = e.waiting.requests[0];
+    if (r && (k === 'tool' || k === 'edit')) { const t = riskTier(r); return t === 'high' ? 0 : t === 'medium' ? 1 : 3; }
+    return 2;
+  };
+  const projectAt = new Map<string, number>();
+  list.forEach((e, i) => { if (!projectAt.has(e.projectId)) projectAt.set(e.projectId, i); });
+  return list.map((e, i) => ({ e, i, r: rank(e), p: projectAt.get(e.projectId)! })).sort((a, b) => a.r - b.r || a.p - b.p || a.i - b.i).map((x) => x.e);
+}
+
 /* ── Needs you ───────────────────────────────────────────────────────────────────────────────────────────── */
 
 interface Ghost { entry: NeedsYouEntry; index: number; decision: 'allow' | 'deny'; height: number; since: number; /** Fading out: the row is going, its place closes up when the fade ends. */ leaving?: boolean }
@@ -212,6 +228,15 @@ function NeedsColumn({ list, fetched, now, activeKey, keysLive, narrow, onCopied
   );
 }
 
+/** The page's keys, said once under Needs you: the card's own keys (Allow, Deny, 1 2 3) are on its buttons. */
+function KeyHints() {
+  return (
+    <p data-testid="inbox-keys" className="-mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 type-caption text-subtle-foreground">
+      {C.keyHints.map((h) => <span key={h.word} className="flex items-center gap-1.5">{h.keys.map((k) => <Kbd key={k} keys={k} size="sm" />)}<span>{h.word}</span></span>)}
+    </p>
+  );
+}
+
 /* ── Working ─────────────────────────────────────────────────────────────────────────────────────────────── */
 
 const isStalled = (sessionId: string, now: number): boolean => {
@@ -337,7 +362,7 @@ function Body({ width }: { width: number | null }) {
   const done = useDoneToday();
   const allowAll = useAllowAllSafe();
   const failedList = useMemo(() => needsList.filter((e) => needsKind(e.waiting, fetched) === 'error'), [needsList, fetched]);
-  const approvalList = useMemo(() => needsList.filter((e) => needsKind(e.waiting, fetched) !== 'error'), [needsList, fetched]);
+  const approvalList = useMemo(() => byUrgency(needsList.filter((e) => needsKind(e.waiting, fetched) !== 'error'), fetched), [needsList, fetched]);
   const queuedMap = useIdx((s) => s.queued);
   const messageMap = useIdx((s) => s.messages);
   const queuedIds = useMemo(() => {
@@ -364,7 +389,12 @@ function Body({ width }: { width: number | null }) {
   const vacated = activeKey !== null && !order.includes(activeKey);
   const holding = vacated && answeredBy[activeKey.slice(2)] !== undefined;
   // While the answered card is still on screen, selection stays on it. The index it left is the next card, and only after the settle.
-  const live = holding ? activeKey : activeKey !== null && order.includes(activeKey) ? activeKey : activeKey === null ? null : order[Math.min(lastIndex.current, Math.max(0, order.length - 1))] ?? null;
+  // An answered request hands the selection to the next waiting card; when it was the last one, to the card above it (never to a Working row).
+  const after = (key: string): string | null => {
+    const waitingKeys = key.startsWith('n:') ? order.filter((k) => k.startsWith('n:')) : [];
+    return waitingKeys.length > 0 ? waitingKeys[Math.min(lastIndex.current, waitingKeys.length - 1)]! : order[Math.min(lastIndex.current, Math.max(0, order.length - 1))] ?? null;
+  };
+  const live = holding ? activeKey : activeKey !== null && order.includes(activeKey) ? activeKey : activeKey === null ? null : after(activeKey);
   if (holding && activeKey) holdRef.current = activeKey;
   if (live !== null && order.includes(live)) lastIndex.current = order.indexOf(live);
   useEffect(() => {
@@ -374,7 +404,8 @@ function Body({ width }: { width: number | null }) {
     holdRef.current = null;
     // The next card is selected, and it is not armed: a number key does nothing until j / k or an arrow moves the selection.
     setKeysLive(false);
-    setActive(order[lastIndex.current] ?? null);
+    setActive(after(activeKey));
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `after` reads this render's order
   }, [activeKey, order, answeredBy]);
   const [copied, setCopied] = useState<boolean | null>(null);
   const markCopied = useCallback((ok: boolean) => setCopied(ok), []);
@@ -426,7 +457,17 @@ function Body({ width }: { width: number | null }) {
   }, [actions, allowAll, markCopied, store]);
 
   const nothing = needsList.length === 0 && working.length === 0 && doneList.length === 0 && unsaved.length === 0 && tickets.length === 0;
-  if (nothing && done.loaded) return <CalmEmpty />;
+  if (nothing && done.loaded) {
+    return (
+      <div ref={columnRef} data-page-column style={{ maxWidth: columnMax }} className="mx-auto flex min-h-0 w-full flex-1 flex-col px-page-gutter pb-12 pt-8">
+        <header className="flex flex-wrap items-end gap-x-4 gap-y-2">
+          <h1 className="page-title mr-auto">{C.title}</h1>
+          <InboxLimitsLine inline />
+        </header>
+        <CalmEmpty />
+      </div>
+    );
+  }
 
   const badge = attentionBadge(needsList.length, failedList.length);
   const needs = <NeedsColumn list={[...approvalList, ...failedList]} fetched={fetched} now={now} activeKey={live} keysLive={keysLive} narrow={narrow} onCopied={markCopied} stacked copied={copied} otherRows={working.length > 0 || doneList.length > 0} />;
@@ -438,8 +479,16 @@ function Body({ width }: { width: number | null }) {
       <p data-testid="inbox-counts" aria-live="polite" className="sr-only">{counts}</p>
       <div data-testid="inbox-columns" data-columns={1} className="scrollbar-gutter-stable flex min-h-0 flex-1 flex-col overflow-y-auto">
         <div ref={columnRef} data-page-column style={{ maxWidth: columnMax }} className="mx-auto flex w-full flex-col gap-6 px-page-gutter pb-12 pt-3">
-          <h1 className="page-title">{C.title}</h1>
-          {needs}{work}{finished}
+          <header className="flex flex-wrap items-end gap-x-4 gap-y-2 pt-5 pb-1">
+            <div className="mr-auto flex min-w-0 flex-col gap-1">
+              <h1 className="page-title">{C.title}</h1>
+              <p aria-hidden data-testid="inbox-summary" className="type-meta text-muted-foreground">{counts}</p>
+            </div>
+            <InboxLimitsLine inline />
+          </header>
+          {needs}
+          {needsList.length > 0 ? <KeyHints /> : null}
+          {work}{finished}
         </div>
       </div>
     </>
@@ -462,7 +511,6 @@ export function InboxPage() {
   return (
     <SidebarHold.Provider value={hold}>
       <section ref={root} aria-label={C.title} data-testid="inbox-page" data-home-page data-width={width ?? undefined} className="@container flex h-full min-h-0 w-full flex-col">
-        <InboxLimitsLine />
         <Body width={width} />
       </section>
     </SidebarHold.Provider>

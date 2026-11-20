@@ -122,9 +122,10 @@ const projectAccents = (l: number, c: number) => Object.fromEntries(PROJECT_ACCE
  * IDX-712: the optional CLI mark colours (Settings ▸ Appearance ▸ CLI marks ▸ Colour; monochrome is the default). They only tint the
  * two letters and the hairline of a mark, which already name the CLI, so colour is never the only cue. Same rules as the project
  * accents: no purple (270–320), nothing in the red / amber band of error, warning and Needs you (Claude's own brand orange would sit
- * right in it, so Claude gets a rose instead), 3:1 on the window and the sidebar, and each CLI its own hue.
+ * right in it). IDX-1259 (pages): Claude's rose (336) read as purple beside the steel-blue accent, so Claude is a sea green (172) now,
+ * 3:1 on the window and the sidebar, and each CLI its own hue.
  */
-export const CLI_MARK_HUES = { claude: 336, gemini: 250, antigravity: 196, grok: 216, cursor: 150, kimi: 115 } as const;
+export const CLI_MARK_HUES = { claude: 172, gemini: 250, antigravity: 196, grok: 216, cursor: 150, kimi: 115 } as const;
 /**
  * The three CLIs whose own mark is not a hue of the six above: Codex and OpenCode draw in plain ink (their brand is black and white), DeepSeek in its
  * blue (#4D6BFE, hue 262, below the purple band). Each has its own role so none borrows another CLI's colour.
@@ -136,9 +137,10 @@ const cliBrandOthers = (t: 'light' | 'dark') => ({
 });
 /**
  * Chart series: four hues that belong to data, so a project-colour dot in the sidebar never means a series here. Same rules as the project
- * accents: clear of the red and amber band, no purple, 3:1 on the window, each hue at least 20 degrees from the next.
+ * accents: clear of the red and amber band, no purple, 3:1 on the window, each hue at least 20 degrees from the next. IDX-1259 (pages): series 1
+ * is a teal, not the old blue (250 sat on the steel-blue accent, so a chart looked like a selection) and the rose (336, read as purple) is gone.
  */
-export const CHART_HUES = [250, 160, 336, 205] as const;
+export const CHART_HUES = [190, 145, 235, 104] as const;
 const chartSeries = (l: number, c: number) => Object.fromEntries(CHART_HUES.map((h, i) => [`chart-${i + 1}`, oklch(l, c, h)])) as Record<`chart-${1 | 2 | 3 | 4}`, string>;
 const cliAccents = (l: number, c: number) => Object.fromEntries(Object.entries(CLI_MARK_HUES).map(([k, h]) => [`cli-${k}`, oklch(l, c, h)])) as Record<`cli-${keyof typeof CLI_MARK_HUES}`, string>;
 
@@ -293,7 +295,7 @@ const dark: Table = {
   ...projectAccents(0.78, 0.15),
   ...cliAccents(0.78, 0.15),
   ...cliBrandOthers('dark'),
-  ...chartSeries(0.78, 0.15),
+  ...chartSeries(0.76, 0.11),
 };
 
 export const colors: Record<ThemeName, Record<ColorRole, string>> = {

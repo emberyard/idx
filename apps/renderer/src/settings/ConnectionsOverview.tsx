@@ -2,8 +2,6 @@ import { CONNECTIONS } from '#config';
 import type { ConnectionsOverview as Overview } from '@idx/protocol/schemas';
 import { useEffect, useState } from 'react';
 import { useClient } from '../store/context';
-import { EmptyState } from '../ui';
-import { Unplug } from 'lucide-react';
 import { SettingRow } from './row';
 
 /**
@@ -24,7 +22,8 @@ export function ConnectionsOverview({ reload }: { reload: number }) {
     return () => { alive = false; };
   }, [client, reload]);
   if (data === undefined) return <SettingRow label={c.reading} />;
-  if (!data) return <EmptyState tone="error" icon={Unplug} title={c.unread} />;
+  // IDX-1259 (pages): a failed read is a row like the others, its words in the error line (an icon floating over a red line read as broken).
+  if (!data) return <SettingRow label={c.projects} error={c.unread} />;
   return (
     <div data-connections-overview>
       {data.projects.length === 0 ? <SettingRow label={c.noProjects} /> : data.projects.map((p) => (

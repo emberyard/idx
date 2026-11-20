@@ -9,18 +9,23 @@ import { dayString, parseDay } from '../usage/activityModel';
  */
 
 /**
- * The colour of a CLI's bars in the Daily chart: its own brand token where it has one, else a chart series by order. Literal class names so the
- * stylesheet keeps them. The legend uses the same class, and the table row carries the same CLI mark.
+ * The colour of a CLI's bars in the Daily chart. IDX-1259 (pages): chart colours come from the chart roles only (never a CLI mark colour), with a fixed
+ * series per CLI so a colour means the same CLI in every range; a CLI with no fixed series takes the next free one in order. Literal class names so the
+ * stylesheet keeps them. The legend uses the same class and says the CLI's name in words.
  */
 const CLI_SERIES: Record<string, string> = {
-  claude: 'bg-cli-claude', gemini: 'bg-cli-gemini', agy: 'bg-cli-antigravity', antigravity: 'bg-cli-antigravity', grok: 'bg-cli-grok', cursor: 'bg-cli-cursor', kimi: 'bg-cli-kimi',
+  claude: 'bg-chart-1', grok: 'bg-chart-2', gemini: 'bg-chart-3', agy: 'bg-chart-3', antigravity: 'bg-chart-3', cursor: 'bg-chart-4',
 };
 const CHART_FALLBACK = ['bg-chart-1', 'bg-chart-2', 'bg-chart-3', 'bg-chart-4'] as const;
 export function cliSeriesClass(cli: string, order: readonly string[]): string {
   const brand = CLI_SERIES[cli];
   if (brand) return brand;
   const unbranded = order.filter((c) => !CLI_SERIES[c]);
-  return CHART_FALLBACK[Math.max(0, unbranded.indexOf(cli)) % CHART_FALLBACK.length]!;
+  // A CLI with no fixed series takes a series no CLI in this chart already holds.
+  const taken = new Set(order.map((c) => CLI_SERIES[c]).filter(Boolean));
+  const free = CHART_FALLBACK.filter((x) => !taken.has(x));
+  const pool = free.length > 0 ? free : CHART_FALLBACK;
+  return pool[Math.max(0, unbranded.indexOf(cli)) % pool.length]!;
 }
 
 /** The mark of a CLI id from the ledger (`agy` is Antigravity). No mark for a CLI that has none. */

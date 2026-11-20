@@ -45,6 +45,8 @@ function seed(extra: { sessions?: ReturnType<typeof makeSession>[]; permissions?
 
 afterEach(() => { vi.useRealTimers(); });
 
+const rowOf = (id: string): HTMLElement => screen.getAllByTestId('inbox-row').find((r) => r.getAttribute('data-session') === id)!;
+
 describe('the Inbox page (IDX-1163)', () => {
   it('has its root testids, keeps data-home-page, and says what is empty in one line each', async () => {
     // One chat is working, so the columns show; the empty ones say so.
@@ -101,7 +103,9 @@ describe('the Inbox page (IDX-1163)', () => {
       ],
       attention: [item('a', 5), item('b', 4)],
     });
-    const [a, b] = screen.getAllByTestId('inbox-row');
+    // IDX-1259 (pages): Needs you reads by urgency, so the serious request is listed first; rows are found by their chat.
+    const [a, b] = ['a', 'b'].map(rowOf);
+    expect(screen.getAllByTestId('inbox-row').map((r) => r.getAttribute('data-session'))).toEqual(['b', 'a']);
     expect(within(a!).getByTestId('approval-allow')).toBeInTheDocument();
     expect(within(a!).queryByTestId('approval-review')).toBeNull();
     expect(a).toHaveAttribute('data-risk', 'medium');
@@ -147,7 +151,7 @@ describe('the Inbox page (IDX-1163)', () => {
       attention: [item('a', 5), item('b', 4), item('c', 3)], handlers: { 'session.answerPermission': answered as never },
     });
     await arm();
-    const [a, b, c] = screen.getAllByTestId('inbox-row');
+    const [a, b, c] = ['a', 'b', 'c'].map(rowOf);
     await user.click(within(a!).getByTestId('approval-allow'));
     expect(within(a!).getByTestId('approval-confirm')).toBeInTheDocument();
     expect(answered).not.toHaveBeenCalled();
@@ -673,9 +677,10 @@ describe('IDX-1183 UXC: answered cards never move under the pointer', () => {
       handlers: { 'session.answerPermission': (() => ({})) as never },
     });
     await arm();
-    await user.keyboard('{ArrowDown}');
-    expect(screen.getAllByTestId('inbox-row')[0]).toHaveAttribute('data-session', 'a');
-    expect(screen.getAllByTestId('inbox-row')[0]).toHaveAttribute('data-active');
+    // IDX-1259 (pages): by urgency the serious request is first, so the low-risk card is the second row.
+    await user.keyboard('{ArrowDown}{ArrowDown}');
+    expect(screen.getAllByTestId('inbox-row')[1]).toHaveAttribute('data-session', 'a');
+    expect(screen.getAllByTestId('inbox-row')[1]).toHaveAttribute('data-active');
     await user.keyboard('1');
     act(() => { store.setState((s) => ({ permissions: { ...s.permissions, a: [] }, attention: s.attention.filter((x) => x.sessionId !== 'a'), sessions: { ...s.sessions, a: { ...s.sessions.a!, status: 'working' } } })); });
     const ghost = await screen.findByTestId('inbox-row-answered');

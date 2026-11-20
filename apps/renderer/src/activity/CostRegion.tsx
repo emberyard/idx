@@ -48,7 +48,18 @@ function Daily({ bars }: { bars: DayBar[] }) {
           {clis.map((c) => <li key={c} className="flex items-center gap-1.5"><i aria-hidden className={cn('size-2.5 rounded-sm', tone(c))} />{cliLabel(c)}</li>)}
         </ul>
       </div>
-      <ul className="flex items-end gap-1 pb-4" style={{ height: `${P.dailyHeightRem}rem` }}>
+      {/* IDX-1259 (pages): an honest scale. The top line is the highest day's figure, the middle is half of it, the bottom is zero; bars grow from zero. */}
+      <div className="relative flex min-w-0 gap-2">
+      <div aria-hidden data-testid="activity-daily-scale" className="flex w-14 shrink-0 flex-col justify-between pb-8 text-right type-caption tabular-nums text-subtle-foreground" style={{ height: `${P.dailyHeightRem}rem` }}>
+        <span className="-translate-y-1/2">{byTurns ? maxTurns.toLocaleString('en-US') : formatUsd(max)}</span>
+        <span>{byTurns ? Math.round(maxTurns / 2).toLocaleString('en-US') : formatUsd(max / 2)}</span>
+        <span className="translate-y-1/2">{byTurns ? '0' : formatUsd(0)}</span>
+      </div>
+      <div className="relative min-w-0 flex-1">
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 flex flex-col justify-between pb-8" style={{ height: `${P.dailyHeightRem}rem` }}>
+        <span className="border-t border-dashed border-border" /><span className="border-t border-dashed border-border" /><span className="border-t border-border" />
+      </div>
+      <ul className="relative flex items-end gap-1 pb-4" style={{ height: `${P.dailyHeightRem}rem` }}>
         {bars.map((b, bi) => {
           const tip = b.turns === 0 ? C.noReplies : byTurns ? b.parts.map((p) => `${cliLabel(p.cli)} ${C.reply(p.turns)}`).join(', ') : b.cost === null ? C.dayNone : b.parts.filter((p) => p.cost !== null).map((p) => `${cliLabel(p.cli)} ${formatUsd(p.cost!)} · ${C.reply(p.turns)}`).join(', ');
           const summary = C.dayTip(label(b.day), tip);
@@ -72,6 +83,8 @@ function Daily({ bars }: { bars: DayBar[] }) {
           );
         })}
       </ul>
+      </div>
+      </div>
     </div>
   );
 }

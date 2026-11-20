@@ -64,18 +64,20 @@ describe('Projects page (ticket 1165)', () => {
     expect(cls).toMatch(/\bflex-\[2\]/);
     const about = rowsOf()[0]!.querySelector('[data-project-about]')!.className;
     expect(about).toMatch(/\bflex-\[3\]/);
-    expect(about).toMatch(/\bmin-w-56\b/);
-    expect(about).toMatch(/@3xl:block/);
+    expect(about).toMatch(/\bmin-w-48\b/); // IDX-1259 (pages): Runs on and Status took room; 12rem still holds a sentence
+    expect(about).toMatch(/@3xl:flex/);
   });
 
-  it('Needs you and Working columns: counts per project, blank at 0', () => {
+  it('Needs you and Working columns: counts per project in words, hidden at 0', () => {
     renderWithIdx(<ProjectsPage />, { state });
     const [p1, p2, p3] = rowsOf();
-    expect(within(p2!).getByTestId('projects-col-needs')).toHaveTextContent('3');
-    expect(within(p1!).getByTestId('projects-col-working')).toHaveTextContent('2');
-    expect(within(p1!).getByTestId('projects-col-needs')).toHaveTextContent('0');
-    expect(within(p3!).getByTestId('projects-col-needs')).toHaveTextContent('0');
-    expect(within(p3!).getByTestId('projects-col-working')).toHaveTextContent('0');
+    expect(within(p2!).getByTestId('projects-col-needs')).toHaveTextContent('3 need you');
+    expect(within(p1!).getByTestId('projects-col-working')).toHaveTextContent('2 working');
+    expect(within(p1!).getByTestId('projects-col-needs')).toHaveAttribute('data-count', '0');
+    expect(within(p1!).getByTestId('projects-col-needs').className).toMatch(/\bhidden\b/);
+    expect(within(p3!).getByTestId('projects-col-needs')).toHaveAttribute('data-count', '0');
+    expect(within(p3!).getByTestId('projects-col-working')).toHaveAttribute('data-count', '0');
+    expect(screen.getByTestId('projects-summary')).toHaveTextContent('3 projects · 3 need you · 2 working');
     expect(within(p2!).getByLabelText(PROJECTS_PAGE.needsCount(3))).toBeInTheDocument();
   });
 
@@ -95,7 +97,7 @@ describe('Projects page (ticket 1165)', () => {
     }
   });
 
-  it('a row shows Open and Pin on hover; ⋯ has the spec menu; Open in new window uses the host', async () => {
+  it('a row shows New chat and Pin on hover; ⋯ has the spec menu; Open in new window uses the host', async () => {
     const { user, store } = renderWithIdx(<ProjectsPage />, { state });
     const row = rowsOf()[1]!;
     expect(within(row).queryByRole('button', { name: /new window/i })).toBeNull(); // ticket 565: it is in the ⋯ menu
@@ -103,7 +105,8 @@ describe('Projects page (ticket 1165)', () => {
     for (const name of [/^Open in new window/, /^All chats/, /^Rename/, /^Reveal in Finder/, /^After a restart/, /^Remove from list/]) expect(await screen.findByRole('menuitem', { name })).toBeInTheDocument();
     await user.click(screen.getByRole('menuitem', { name: /^Open in new window/ }));
     expect(pm().openPlace).toHaveBeenCalledWith('p2', { newWindow: true });
-    await user.click(within(rowsOf()[2]!).getByRole('button', { name: 'Open' }));
+    // IDX-1259 (pages): the row's action is New chat in that project; the name opens it.
+    await user.click(within(rowsOf()[2]!).getByTestId('projects-new-chat'));
     await waitFor(() => expect(store.getState().activeProjectId).toBe('p3'));
   });
 
@@ -231,7 +234,7 @@ describe('old routes land on the right place (ticket 1165)', () => {
     for (const row of rowsOf()) {
       const menu = within(row).getByRole('button', { name: /^Project actions/ });
       expect(menu.closest('[class*="opacity-0"]'), 'the menu is never inside the hover-only group').toBeNull();
-      const open = within(row).getByRole('button', { name: 'Open' });
+      const open = within(row).getByTestId('projects-new-chat');
       expect(open.closest('[class*="opacity-0"]')).not.toBeNull();
     }
   });

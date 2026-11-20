@@ -14,6 +14,8 @@ import { ArchivedTabView } from './ArchivedTab';
 import { useProjectCardsSync } from './cards';
 import { PastChatsTab } from './PastChatsTab';
 import { ProjectsTable } from './ProjectsTable';
+import { workingByProject } from './table';
+import { useNeedsYouList } from '../store/attention';
 
 type ShownTab = 'projects' | 'past' | 'archived';
 
@@ -35,6 +37,10 @@ export function ProjectsPage() {
   const archive = useArchive();
   const total = useMemo(() => Object.values(projects).filter(isListedProject).length, [projects]);
   const archivedCount = archive.data?.entries.length ?? null;
+  const needsTotal = useNeedsYouList().length;
+  const sessions = useIdx((s) => s.sessions);
+  const pendingArchive = useIdx((s) => s.pendingArchive);
+  const workingTotal = useMemo(() => [...workingByProject({ sessions, pendingArchive }).values()].reduce((a, b) => a + b, 0), [sessions, pendingArchive]);
   // null = the chats with no project; a string = one project's chats; undefined = the table.
   const [drill, setDrill] = useState<string | null | undefined>(legacy === 'noProject' ? null : undefined);
   const [adding, setAdding] = useState(legacy === 'found');
@@ -75,9 +81,12 @@ export function ProjectsPage() {
     </>
   );
   return (
-    <section ref={columnRef} aria-label={PROJECTS_PAGE.title} data-projects-page data-page-column data-testid="projects-page" style={{ maxWidth: columnMax }} className="scrollbar-gutter-stable @container mx-auto flex h-full min-h-0 w-full flex-col gap-3 overflow-y-auto px-page-gutter pb-12 pt-3">
-      <header className="flex flex-wrap items-center gap-2">
-        <h1 className="page-title mr-auto">{PROJECTS_PAGE.title}</h1>
+    <section ref={columnRef} aria-label={PROJECTS_PAGE.title} data-projects-page data-page-column data-testid="projects-page" style={{ maxWidth: columnMax }} className="scrollbar-gutter-stable @container mx-auto flex h-full min-h-0 w-full flex-col gap-4 overflow-y-auto px-page-gutter pb-12 pt-8">
+      <header className="flex flex-wrap items-end gap-2 pb-1">
+        <div className="mr-auto flex min-w-0 flex-col gap-1">
+          <h1 className="page-title">{PROJECTS_PAGE.title}</h1>
+          {total > 0 ? <p data-testid="projects-summary" className="type-meta text-muted-foreground">{PROJECTS_PAGE.summary(total, needsTotal, workingTotal)}</p> : null}
+        </div>
         <Tooltip label={ACTION_COPY.newSandboxHint(PRODUCT_NAME)} keys={keysFor('sandbox.new')}>
           <Button size="sm" variant="secondary" onClick={() => void actions.newSandbox()}><FlaskConical aria-hidden />{PROJECTS_PAGE.newSandboxLabel}</Button>
         </Tooltip>

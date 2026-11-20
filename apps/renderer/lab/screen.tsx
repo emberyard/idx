@@ -390,7 +390,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
 
 /** How long a scene waits after boot before a picture is taken. Search types its own query first. */
 const READY_MS: Partial<Record<LabScene, number>> = {
-  inbox: 700, archived: 700, 'projects-tiles': 800, 'projects-many': 600, 'whats-new': 700,
+  inbox: 700, 'inbox-many': 900, 'inbox-empty': 700, archived: 700, 'projects-tiles': 800, 'projects-many': 600, 'whats-new': 700,
   'activity-today': 800, 'activity-week': 800, 'activity-month': 800, 'activity-custom': 800, 'activity-empty': 800, 'activity-heavy': 900,
   labs: 900, remove: 900, 'chat-options': 900, age: 900, snooze: 700, 'hold-long': 900, 'hold-short': 900,
 };

@@ -1647,6 +1647,8 @@ export const PHONE_REMOTE = {
     section: 'Phone',
     intro: 'Use this Mac\'s chats from your phone: see what needs you, approve, read and reply, start chats and projects. Your phone talks to this Mac directly; nothing goes through another company\'s server.',
     enable: 'Phone access',
+    /** IDX-1259 (pages): the first row of the Phone access group while it is on (the listening line is its help). */
+    onLabel: 'Listening for your phone',
     enableHelp: 'Off by default. While it is off, nothing listens for a phone.',
     lan: 'Also allow home Wi-Fi',
     lanHelp: 'For trying it at home before Tailscale is set up. Anyone on your Wi-Fi can reach the pairing page (they still need a code), and the connection is not encrypted. Turn it off when Tailscale works.',
@@ -3558,7 +3560,7 @@ export const RENDERER = {
    * IDX-456 Projects page. `recentChatsMinWidth`: from this pane width (px) a Recent chats column sits beside the table
    * (4K and 5K); `recentChats`: how many it lists. `tableRowPx`: the table row height (virtualised). `inRowMax`: open projects the New chat "In:" row offers.
    */
-  projects: { recentChatsMinWidth: 1800, recentChats: 14, tableRowPx: 44, inRowMax: 8 },
+  projects: { recentChatsMinWidth: 1800, recentChats: 14, tableRowPx: 56, tableHeadPx: 36, inRowMax: 8 },
   /** Radix of the renderer's local ids (`<prefix>-<time>-<n>`). */
   localIdRadix: 36,
 } as const;
@@ -3587,6 +3589,11 @@ export const PROJECTS_PAGE = {
   working: 'Working',
   needsCount: (n: number) => `${n} ${n === 1 ? 'chat needs' : 'chats need'} you`,
   workingCount: (n: number) => `${n} working`,
+  /** IDX-1259 (pages): the Status cell's short words, and the row's one action. */
+  needsShort: (n: number) => `${n} ${n === 1 ? 'needs' : 'need'} you`,
+  newChat: 'New chat',
+  /** The line under the page title: how many projects, and what waits or runs across them. */
+  summary: (projects: number, needs: number, working: number) => [`${projects} ${projects === 1 ? 'project' : 'projects'}`, ...(needs > 0 ? [`${needs} ${needs === 1 ? 'needs' : 'need'} you`] : []), ...(working > 0 ? [`${working} working`] : [])].join(' \u00b7 '),
   rowActions: 'Actions',
   removeFromList: 'Remove from list\u2026',
   deleteSandbox: 'Delete sandbox\u2026',
@@ -3601,7 +3608,7 @@ export const PROJECTS_PAGE = {
   archivedRuleOff: 'Idle projects are not archived on their own',
   archivedRuleChange: 'Change',
   searchLabel: 'projects',
-  columns: { name: 'Name', path: 'Path', chats: 'Chats', activity: 'Last activity', window: 'Window', actions: 'Actions' },
+  columns: { name: 'Name', path: 'Path', chats: 'Chats', activity: 'Last activity', activityShort: 'Active', clis: 'Runs on', status: 'Status', window: 'Window', actions: 'Actions' },
   window: { here: GLOSSARY.window.here, elsewhere: GLOSSARY.window.elsewhere, closed: '' },
   recentTitle: 'Recent chats',
   recentEmpty: 'No chats yet.',
@@ -11257,7 +11264,7 @@ export const USAGE_ACTIVITY = {
     /** Breakdown: rows before "Show more", the step after it, and the fixed row height the virtual list needs. */
     breakdownRows: 25, rowPx: 44, virtualizeOver: 60, tableMaxHeightRem: 36, timeTableRowPx: 32, timeTableMaxHeightRem: 20,
     /** Bars: the tallest bar's height in the Daily chart (rem) and the widest bar (rem). */
-    dailyHeightRem: 7, dailyBarMaxRem: 2.5, dailyMaxDays: 62, dailyLabelsMax: 15,
+    dailyHeightRem: 11, dailyBarMaxRem: 2.5, dailyMaxDays: 62, dailyLabelsMax: 15,
     /** The names under a reached limit: this many, then "+n". */
     pausedNames: 3,
     /** Chats in these states count as stopped by a reached limit on their account. */

@@ -171,14 +171,15 @@ export function PhoneSettings() {
 
   return (
     <div className="flex flex-col gap-8" data-testid="phone-settings">
-      <Section name="Phone access" title={C.enable} {...(s.enabled ? { more: listeningLine } : {})}>
+      <Section name="Phone access" title={C.enable}>
         {!s.enabled ? (
           <SettingRow label={C.pairTitle} help={C.pairWhenOff}>
             <Button size="sm" variant="secondary" data-testid="phone-pair-off" disabled={busy} onClick={() => void pairOff()}>{C.pairButton}</Button>
           </SettingRow>
         ) : (
           <>
-            <SettingRow label={C.enable}>
+            {/* IDX-1259 (pages): the group is "Phone access"; its first row says what is happening, not the group's name again. */}
+            <SettingRow label={C.onLabel} help={listeningLine}>
               <Button size="sm" variant="secondary" data-testid="phone-turn-off" disabled={busy} onClick={() => void configure({ enabled: false })}>Turn off phone access</Button>
             </SettingRow>
             <SettingRow label={C.lan} help={C.lanHelp}>
