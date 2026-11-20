@@ -1,5 +1,5 @@
 import { editorLabel, type EditorChoice, FILE_OPEN, OPEN_LINKS, OPEN_PLACE, type OpenTab } from '#config';
-import { resolveEditor, useEditor, useInstalledEditors } from '../lib/editor';
+import { useEditor, useInstalledEditors } from '../lib/editor';
 import { uiPlatform } from '../lib/format';
 import { forgetSite } from '../links/openLink';
 import { usePrefs } from '../theme/prefs';
@@ -50,19 +50,21 @@ export function FileRows() {
   );
 }
 
-/** "Open in…" everywhere (files, diff, strip): the editors found on this Mac plus the macOS default app (audit D4). Stored null = the detected editor. */
+/**
+ * "Open in editor" everywhere (files, diff, strip): the system default app until the person picks one of the editors found on this Mac
+ * (IDX-1247: IDX never picks an editor by itself). Stored null = the system default app.
+ */
 export function EditorRow() {
   const update = usePrefs((p) => p.update);
   const stored = usePrefs((p) => p.editor);
   const editor = useEditor();
   const installed = useInstalledEditors((s) => s.list);
-  const choices: EditorChoice[] = [...(installed ?? []), 'default'];
-  const detected = resolveEditor(null, installed);
+  const choices: EditorChoice[] = ['default', ...(installed ?? [])];
   const model: HomeValue<EditorChoice> = {
-    value: editor.choice, default: detected, ready: true, changed: stored !== null && stored !== detected,
+    value: editor.choice, default: 'default', ready: true, changed: stored !== null && stored !== 'default',
     set: (v) => update({ editor: v }),
-    reset: (opts) => { const before = stored; update({ editor: null }); if (!opts?.quiet) resetToast('Open files in', () => update({ editor: before })); },
+    reset: (opts) => { const before = stored; update({ editor: null }); if (!opts?.quiet) resetToast('Editor for “Open in editor”', () => update({ editor: before })); },
   };
   const none = installed !== null && installed.length === 0;
-  return <SelectRow<EditorChoice> k="editor" model={model} options={choices.map((c) => ({ value: c, label: editorLabel(c) }))} {...(none ? { help: 'No supported editor found; files open in their default app.' } : {})} />;
+  return <SelectRow<EditorChoice> k="editor" model={model} options={choices.map((c) => ({ value: c, label: editorLabel(c) }))} {...(none ? { help: 'No editor found on this Mac, so files open in their default app.' } : {})} />;
 }

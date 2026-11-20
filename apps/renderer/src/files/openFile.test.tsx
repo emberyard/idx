@@ -196,10 +196,10 @@ describe('ticket 365: the file-open model (one function, every surface)', () => 
   });
   it('the menu is the same everywhere: app, editor, Reveal, Copy path, and Copy path:line only with a line', () => {
     const ids = (e: ReturnType<typeof fileMenu>) => e.filter((x) => x.kind === 'item').map((x) => x.kind === 'item' ? x.label : '');
-    expect(ids(fileMenu(deps(), { abs: `${ROOT}/a.ts` }))).toEqual([FILE_OPEN.copy.openIn, expect.stringMatching(/^Open in /), 'Reveal in Finder', 'Copy path']);
+    expect(ids(fileMenu(deps(), { abs: `${ROOT}/a.ts` }))).toEqual([FILE_OPEN.copy.openIn, 'Open with default app', 'Reveal in Finder', 'Copy path']); // IDX-1247: no editor until one is chosen
     expect(ids(fileMenu(deps(), { abs: `${ROOT}/a.ts`, line: 3 }))).toContain('Copy path:line');
     usePrefs.getState().update({ fileOpen: 'editor' });
-    expect(ids(fileMenu(deps(), { abs: `${ROOT}/a.ts` }))[0]).toMatch(/^Open in (?!IDX)/);
+    expect(ids(fileMenu(deps(), { abs: `${ROOT}/a.ts` }))[0]).toMatch(/^Open (in|with) (?!IDX)/);
   });
   it('Copy path:line copies the path with its line', async () => {
     userEvent.setup();
@@ -273,5 +273,19 @@ describe('ticket 365: Settings > Clicking a file opens', () => {
     expect(screen.getByText(/A click opens a file in .*⌘-click opens it in Details/)).toBeInTheDocument();
     expect(sanitizePrefs({ fileOpen: 'evil' }).fileOpen).toBe('idx');
     expect(sanitizePrefs({ fileOpen: 'editor' }).fileOpen).toBe('editor');
+  });
+});
+
+describe('IDX-1247: nothing opens in an editor unless the person asked', () => {
+  it('a plain click opens in IDX even with Cursor installed; "Open in editor" with no editor chosen uses the system default app', async () => {
+    const { useInstalledEditors } = await import('../lib/editor');
+    act(() => { useInstalledEditors.setState({ list: ['cursor', 'vscode'], loading: false }); usePrefs.getState().update({ ...DEFAULT_PREFS }); });
+    expect(DEFAULT_PREFS.fileOpen).toBe('idx');
+    expect(DEFAULT_PREFS.editor).toBeNull();
+    expect(openFile(deps(), { abs: `${ROOT}/a.ts` })).toBe('idx');
+    expect(pm().openInEditor).not.toHaveBeenCalled();
+    openFile(deps(), { abs: `${ROOT}/a.ts` }, { way: 'editor' });
+    expect(pm().openInEditor).toHaveBeenCalledWith(`${ROOT}/a.ts`, 'default');
+    expect(pm().openInEditor).not.toHaveBeenCalledWith(expect.anything(), 'cursor');
   });
 });
