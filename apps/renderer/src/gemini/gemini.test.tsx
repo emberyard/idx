@@ -139,7 +139,7 @@ describe('IDX-70: Antigravity on Home', () => {
 });
 
 describe('Gemini parity: sessions and a missing Gemini CLI', () => {
-  it("switching the draft to another CLI's profile drops the model alias (no Claude 'opus' for gemini)", () => {
+  it("switching the draft to another agent's profile drops the model alias (no Claude 'opus' for gemini)", () => {
     const client = createFakeHost({});
     const store = createIdxStore('w1', { profiles: [claude, gem], draft: { model: 'opus', mode: 'ask' as const, profileId: claude.id } });
     const actions = createActions(client, store);
@@ -197,11 +197,11 @@ describe('Gemini parity: sessions and a missing Gemini CLI', () => {
 
 describe('Gemini parity: helpers', () => {
   const u = { type: 'usage', inputTokens: 7000, outputTokens: 300, durationMs: 43000, totalTokens: 7300 } as const;
-  it('usage line omits the cost when the CLI gave none, keeps it otherwise', () => {
+  it('usage line omits the cost when the agent gave none, keeps it otherwise', () => {
     expect(usageLine({ ...u, costUsd: 0, totalCostUsd: 0 } as Usage)).not.toContain('$');
     expect(usageLine({ ...u, costUsd: 0.05, totalCostUsd: 0.05 } as Usage, { metered: true })).toContain('≈ $');
   });
-  it('resume commands per CLI', () => {
+  it('resume commands per agent', () => {
     expect(resumeCommand({ kind: 'claude', providerSessionId: 'abc' })).toBe('claude --resume abc');
     expect(resumeCommand({ kind: 'gemini', providerSessionId: 'gemini:u-1' })).toBe('gemini --resume u-1');
     expect(resumeCommand({ kind: 'gemini', providerSessionId: 'agy:c-2' })).toBe('agy --conversation c-2');
@@ -209,7 +209,7 @@ describe('Gemini parity: helpers', () => {
     expect(resumeCommand({ kind: 'gemini' })).toBeNull();
     expect(resumeCommand({ kind: 'shell', providerSessionId: 'x' })).toBeNull();
   });
-  it('terminal tabs are named after the session kind / CLI they run', () => {
+  it('terminal tabs are named after the session kind / agent they run', () => {
     const kinds: Record<string, string> = { g: 'gemini', c: 'claude' };
     expect(terminalLabels([
       { id: '1', launch: { type: 'claude-handoff', sessionId: 'g', remoteControl: false } },

@@ -67,15 +67,16 @@ export function stripProjectIds(windowProjectIds: readonly string[], projects: R
   return windowProjectIds.filter((id) => isListedProject(projects[id]));
 }
 /**
- * ticket 1183: where a chat started from the New chat page goes. The page has no project in front, so its "In:" row preselects the project the person
- * was last in (the open project opened most recently); "No project" only when there is none, or when the person chose it. Only the preselected value:
- * where existing chats live does not change.
+ * Where a chat started from the New chat page goes. The project in front, unless the In chip was set to No project
+ * (`homeIn === null`) or to another open project. Inbox and a quick chat have nothing in front, so the chat has no project.
  */
-export function homeTargetProject(s: Pick<IdxState, 'windowProjectIds' | 'projects' | 'homeIn'>): string | null {
+export function homeTargetProject(s: Pick<IdxState, 'windowProjectIds' | 'projects' | 'homeIn' | 'activeProjectId'>): string | null {
   const open = stripProjectIds(s.windowProjectIds, s.projects).filter((id) => !isQuickChat(s.projects[id]) && !s.projects[id]!.archived);
   if (s.homeIn === null) return null;
   if (s.homeIn !== undefined && open.includes(s.homeIn)) return s.homeIn;
-  return [...open].sort((a, b) => s.projects[b]!.lastOpenedAt - s.projects[a]!.lastOpenedAt)[0] ?? null;
+  const front = s.activeProjectId;
+  if (front && open.includes(front)) return front;
+  return null;
 }
 export const stripOrder = (s: Pick<IdxState, 'windowProjectIds' | 'projects'>): string[] => stripProjectIds(s.windowProjectIds, s.projects);
 

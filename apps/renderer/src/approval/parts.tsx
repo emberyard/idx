@@ -1,11 +1,13 @@
-import { APPROVAL_RISK, approvalRiskLine, APPROVALS, PERMISSION_ANSWER, shortcutInfo, STOPPED_ASK } from '#config';
+import { AGENT_CHOICE_LABEL, APPROVAL_RISK, approvalRiskLine, APPROVALS, PERMISSION_ANSWER, shortcutInfo, STOPPED_ASK } from '#config';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useNow } from '../lib/useNow';
 import type { Permission, PermissionDecision } from '../host/rpc';
 import { isEditableTarget } from '../lib/dom';
-import { Button, Kbd, Textarea } from '../ui';
+import { Button, FoldToggle, Kbd, Textarea } from '../ui';
+import { agentOfSession } from '../ui/CliMark';
+import { useIdx } from '../store/context';
 import { useStoppedChat } from '../chat/stoppedAsk';
 import { riskStyle } from '../chat/risk';
 import { focusIsIdle, useArmed } from '../chat/cardFocus';
@@ -90,13 +92,18 @@ export function StoppedNote({ sessionId }: { sessionId: string }) {
     <p role="status" data-stopped-note className="mt-2 text-xs text-muted-foreground">
       <span className="font-medium text-foreground">{resuming ? STOPPED_ASK.copy.resuming : STOPPED_ASK.copy.title}</span>
       <span> · {STOPPED_ASK.copy.noteShort}</span>
-      {resuming ? null : (
-        <details className="mt-1">
-          <summary className="cursor-pointer">What resume does</summary>
-          <span className="mt-1 block">{STOPPED_ASK.copy.note}</span>
-        </details>
-      )}
+      {resuming ? null : <ResumeFold />}
     </p>
+  );
+}
+
+function ResumeFold() {
+  const [open, setOpen] = useState(false);
+  return (
+    <span className="mt-1 block">
+      <FoldToggle open={open} onToggle={() => setOpen((v) => !v)} className="text-xs">What resume does</FoldToggle>
+      {open ? <span className="mt-1 block">{STOPPED_ASK.copy.note}</span> : null}
+    </span>
   );
 }
 
@@ -154,6 +161,12 @@ export function PermissionBody({ permission }: { permission: Permission }) {
 }
 
 
-const AGENT_NAME: Readonly<Record<string, string>> = { claude: 'Claude', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor' };
-/** The name of the CLI behind a chat, for card copy (a Gemini chat never says Claude). */
-export const agentName = (cli: string): string => AGENT_NAME[cli] ?? 'Claude';
+export const agentName = (cli: string): string => (AGENT_CHOICE_LABEL as Record<string, string>)[cli] ?? AGENT_CHOICE_LABEL.claude;
+/** The CLI behind one chat, by name. An Antigravity account runs a Gemini-kind chat, so the account decides, never the kind alone. */
+export function useAgentName(sessionId: string): string {
+  return useIdx((s) => {
+    const session = s.sessions[sessionId];
+    if (!session) return AGENT_CHOICE_LABEL.claude;
+    return agentName(agentOfSession(session, s.profiles) ?? session.kind);
+  });
+}

@@ -69,7 +69,7 @@ describe('revert acts on the file as it is now (negatives)', () => {
   });
 
   it('the service words for a refused hunk are the spec\'s', () => {
-    expect(REVIEW.copy.revertRefused).toBe('Changed since this turn. Revert it in Since last commit, or by hand.');
+    expect(REVIEW.copy.revertRefused).toBe('Changed since this reply. Revert it in Since last commit, or by hand.');
   });
 
   it('a hunk hash that is not in the diff refuses (the diff changed since the owner saw it)', async () => {

@@ -40,7 +40,7 @@ const calls = (client: ReturnType<typeof setup>['client'], method: string) => cl
 
 afterEach(() => { localStorage.clear(); usePrefs.setState(sanitizePrefs({})); });
 
-describe('IDX-1165 Accounts & CLIs: every key once', () => {
+describe('IDX-1165 Accounts & agents: every key once', () => {
   it('each key of the page renders exactly one data-setting-key (the DeepSeek Harness path after Advanced opens)', async () => {
     const { user } = setup({ 'grok.check': () => ({ found: true, path: '/g', tried: [], auth: 'login', version: '1.0.70' }) as never });
     await screen.findByRole('region', { name: 'Claude' });
@@ -57,7 +57,7 @@ describe('IDX-1165 Accounts & CLIs: every key once', () => {
     expect(document.querySelectorAll('[data-setting-action="action:detectAll"]')).toHaveLength(1);
   });
 
-  it('one card per CLI with its accounts inside; Gemini signed out has Sign in, Grok not found says so', async () => {
+  it('one card per agent with its accounts inside; Gemini signed out has Sign in, Grok not found says so', async () => {
     const { user } = setup();
     const card = (n: string) => screen.findByRole('region', { name: n });
     const c = await card('Claude');
@@ -124,8 +124,8 @@ describe('IDX-1165 account row: Sign in, then ⋯ Switch / Sign out · Rename ·
   });
 });
 
-describe('IDX-1165 card ⋯: Forget remembered choices… clears one CLI and nothing else', () => {
-  it('the Claude card clears lastProfileByCli.claude (and Claude\'s own memory); other CLIs and other prefs stay', async () => {
+describe('IDX-1165 card ⋯: Forget remembered choices… clears one agent and nothing else', () => {
+  it('the Claude card clears lastProfileByCli.claude (and Claude\'s own memory); other agents and other prefs stay', async () => {
     rememberProfile('p1', 'second', 'claude');
     rememberProfile('p1', 'gem', 'gemini');
     rememberProfile('p1', 'grok', 'grok');
@@ -136,7 +136,7 @@ describe('IDX-1165 card ⋯: Forget remembered choices… clears one CLI and not
     usePrefs.getState().update({ newChatCli: 'gemini', showShortcutHints: false });
     expect(usePrefs.getState().lastProfileByCli).toEqual({ claude: 'second', gemini: 'gem', grok: 'grok' });
     const { user } = setup();
-    await openMenu(user, 'Claude CLI: more');
+    await openMenu(user, 'Claude agent: more');
     await user.click(await screen.findByRole('menuitem', { name: 'Forget remembered choices…' }));
     const confirm = await screen.findByTestId('cli-memory-confirm');
     expect(confirm).toHaveTextContent(LAST_USED.confirm('Claude'));
@@ -158,7 +158,7 @@ describe('IDX-1165 card ⋯: Forget remembered choices… clears one CLI and not
   it('Cancel leaves everything as it was; Antigravity has no such item', async () => {
     rememberProfile('p1', 'second', 'claude');
     const { user } = setup();
-    await openMenu(user, 'Gemini CLI: more');
+    await openMenu(user, 'Gemini agent: more');
     await user.click(await screen.findByRole('menuitem', { name: 'Forget remembered choices…' }));
     await user.click(within(await screen.findByTestId('cli-memory-confirm')).getByRole('button', { name: LAST_USED.cancel }));
     expect(usePrefs.getState().lastProfileByCli.claude).toBe('second');
@@ -169,12 +169,12 @@ describe('IDX-1165 card ⋯: Forget remembered choices… clears one CLI and not
 describe('IDX-1165 settings writes keep their payloads', () => {
   it('the Kimi switch writes kimiEnabled: true; the OpenCode switch writes opencodeEnabled', async () => {
     const { user, client } = setup();
-    const kimi = await screen.findByRole('switch', { name: 'Offer Kimi in the CLI picker' });
+    const kimi = await screen.findByRole('switch', { name: 'Offer Kimi in the agent picker' });
     await waitFor(() => expect(kimi).not.toBeDisabled());
     expect(kimi).not.toBeChecked();
     await user.click(kimi);
     await waitFor(() => expect(calls(client, 'settings.set')).toContainEqual({ method: 'settings.set', params: { kimiEnabled: true } }));
-    await user.click(screen.getByRole('switch', { name: 'Offer OpenCode in the CLI picker' }));
+    await user.click(screen.getByRole('switch', { name: 'Offer OpenCode in the agent picker' }));
     await waitFor(() => expect(calls(client, 'settings.set')).toContainEqual({ method: 'settings.set', params: { opencodeEnabled: true } }));
   });
 
@@ -204,7 +204,7 @@ describe('IDX-1165 settings writes keep their payloads', () => {
 });
 
 describe('IDX-1165 Detect all', () => {
-  it('runs every CLI check with ignoreSetting and saves each path that was found', async () => {
+  it('runs every agent check with ignoreSetting and saves each path that was found', async () => {
     const found = (bin: string) => () => ({ found: true, path: `/bin/${bin}`, tried: [], source: 'common', version: '1.0.0', signedIn: null, auth: 'none', agyFound: false, keyFound: true }) as never;
     const { user, client, saved } = setup({
       'claude.check': found('claude'), 'gemini.check': found('gemini'), 'grok.check': found('grok'), 'cursor.check': found('cursor'),
@@ -221,10 +221,10 @@ describe('IDX-1165 Detect all', () => {
     await waitFor(() => expect(saved).toMatchObject({ claudePath: '/bin/claude', geminiPath: '/bin/gemini', grokPath: '/bin/grok', cursorPath: '/bin/cursor', kimiPath: '/bin/kimi', opencodePath: '/bin/opencode', dshPath: '/bin/dsh' }));
   });
 
-  it('a card\'s Detect runs only its own CLI', async () => {
+  it('a card\'s Detect runs only its own agent', async () => {
     const { user, client } = setup({ 'claude.check': () => ({ found: true, path: '/bin/claude', tried: [], source: 'common', version: '1.0.0', signedIn: true }) as never });
     await settle();
-    await openMenu(user, 'Claude CLI: more');
+    await openMenu(user, 'Claude agent: more');
     await user.click(await screen.findByRole('menuitem', { name: /^Detect/ }));
     await waitFor(() => expect(calls(client, 'claude.check').some((x) => (x.params as { ignoreSetting?: boolean }).ignoreSetting === true)).toBe(true));
     expect(calls(client, 'gemini.check').some((x) => (x.params as { ignoreSetting?: boolean }).ignoreSetting === true)).toBe(false);
@@ -253,8 +253,8 @@ describe('IDX-1165 the card Grok More and the Advanced fold', () => {
   });
 });
 
-describe('IDX-1183 Accounts & CLIs', () => {
-  it('every CLI card has its mark: Kimi, OpenCode and the DeepSeek Harness (in Advanced) no longer have a header with no mark', async () => {
+describe('IDX-1183 Accounts & agents', () => {
+  it('every agent card has its mark: Kimi, OpenCode and the DeepSeek Harness (in Advanced) no longer have a header with no mark', async () => {
     const { user } = setup();
     await screen.findByRole('region', { name: 'Claude' });
     await settle();
@@ -271,7 +271,7 @@ describe('IDX-1183 Accounts & CLIs', () => {
     expect(document.querySelector('[data-testid="glance-strip"]')).toBeNull();
   });
 
-  it('a CLI path row is one line of help and one line of status (the long "found at ..." line is cut and kept in the tooltip)', async () => {
+  it('an agent path row is one line of help and one line of status (the long "found at ..." line is cut and kept in the tooltip)', async () => {
     setup();
     await screen.findByRole('region', { name: 'Claude' });
     const status = document.querySelector('[data-cli-card="claude"] [role="status"]') as HTMLElement | null;

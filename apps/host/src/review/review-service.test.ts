@@ -184,13 +184,13 @@ describe('the note the agent gets after a revert', () => {
     await env.sessions.revert(sid, summary, 'b.txt', 0);
     expect(sendCalls(d)).toEqual([]);
     const note = env.sessions.review.get(sid).note!;
-    expect(note).toBe(`${REVIEW.copy.agentNote.head} a.txt: whole file put back to before turn 1. b.txt: change 1 of 2 put back (lines 1-5). ${REVIEW.copy.agentNote.tail}`);
-    expect(note).toBe('Note from IDX: since your last turn the owner reverted some of your changes. a.txt: whole file put back to before turn 1. b.txt: change 1 of 2 put back (lines 1-5). Re-read these files before editing them again.');
+    expect(note).toBe(`${REVIEW.copy.agentNote.head} a.txt: whole file put back to before reply 1. b.txt: change 1 of 2 put back (lines 1-5). ${REVIEW.copy.agentNote.tail}`);
+    expect(note).toBe('Note from IDX: since your last reply the owner reverted some of your changes. a.txt: whole file put back to before reply 1. b.txt: change 1 of 2 put back (lines 1-5). Re-read these files before editing them again.');
     await env.sessions.send(sid, { text: 'now carry on' });
     const first = sendCalls(d)[0]!;
     expect(first.text).toBe('now carry on');
     // the agent reads context, a blank line, then the owner's words
-    expect(`${first.context}\n\n${first.text}`).toBe(REVIEW.copy.agentNote.build(['a.txt: whole file put back to before turn 1.', 'b.txt: change 1 of 2 put back (lines 1-5).'], 'now carry on'));
+    expect(`${first.context}\n\n${first.text}`).toBe(REVIEW.copy.agentNote.build(['a.txt: whole file put back to before reply 1.', 'b.txt: change 1 of 2 put back (lines 1-5).'], 'now carry on'));
     // the transcript shows the owner's message as typed, with the note part above it
     const sent = env.sessions.messages(sid).messages.find((m) => m.role === 'user' && textOf(m) === 'now carry on')!;
     expect(sent.parts.map((p) => p.type)).toEqual(['agent_note', 'text']);
@@ -214,7 +214,7 @@ describe('the note the agent gets after a revert', () => {
     expect(note.match(/Note from IDX/g)).toHaveLength(1);
     expect(note).toContain('a.txt: change 1 of 2 put back (lines 1-5).');
     expect(note).toContain('a.txt: change 2 of 2 put back (lines 7-10).');
-    expect(note).toContain('b.txt: whole file put back to before turn 1.');
+    expect(note).toContain('b.txt: whole file put back to before reply 1.');
     // a later revert of the same file as a whole replaces its earlier entries
     await env.sessions.review.revertUndo({ sessionId: sid, undoToken: second.undoToken });
     await env.sessions.review.revertUndo({ sessionId: sid, undoToken: first.undoToken }).catch(() => undefined);
@@ -265,7 +265,7 @@ describe('a message IDX holds while the agent is busy', () => {
     d.setStatus({ status: 'idle' });
     await new Promise((r) => setTimeout(r, 50));
     const sent = sendCalls(d).at(-1)!;
-    expect(sent.context).toContain('a.txt: whole file put back to before turn 1.');
+    expect(sent.context).toContain('a.txt: whole file put back to before reply 1.');
     const delivered = env.sessions.messages(s.id).messages.find((m) => m.role === 'user' && m.parts.some((p) => p.type === 'review_comments'))!;
     expect(delivered.parts.map((p) => p.type)).toEqual(['agent_note', 'text', 'review_comments']);
     expect(delivered.parts.at(-1)).toMatchObject({ items: [{ id: c.id }] });
