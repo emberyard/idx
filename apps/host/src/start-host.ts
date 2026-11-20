@@ -406,6 +406,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const windows = new WindowService(deps, views, () => { metrics.count('projectSwitches'); usage.recordEvent('switch', 'project.switch'); });
   const attention = new AttentionService(deps);
   const settings = new SettingsService(deps);
+  try { settings.migrateUnansweredWait(); } catch (err) { log('unanswered-wait migration failed', err); }
   profiles.syncKimi(true);
   profiles.syncOpenCode(true);
   // IDX-698: snoozed chats (kept in idx.db; a time that passed while closed wakes at start()).

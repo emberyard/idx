@@ -50,6 +50,9 @@ export const AWAY_ANSWER = {
     minutesLabel: 'Answer for me',
     waitLabel: 'Wait for me',
     minutesHelp: `When you are away, an agent question or plan with a recommended (or first) option is answered by ${PRODUCT_NAME} after this long. Wait for me means it never answers. Anything on the held list, money, secrets and open questions always wait for you.`,
+    /** The Trust row “When I don’t answer”: the choices. */
+    waitChoice: 'Wait',
+    afterChoice: (m: number): string => `After ${m} min`,
     minutesText: (m: number) => (m < 1 ? `${Math.round(m * 60)} s` : `${m} min`),
     reset: 'Reset',
     note: (what: string) => `${PRODUCT_NAME} chose "${what}" because you were away`,

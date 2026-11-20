@@ -30,9 +30,9 @@ export function ObserverSettings() {
   const C = STUCK_JOBS.copy;
   return (
     <>
-      <NumberRow k="stuckJobMinutes" enc={STUCK_MINUTES} unit="min" min={STUCK_JOBS.limits.min} max={STUCK_JOBS.limits.max} placeholder={String(STUCK_JOBS.capMinutes)} more={C.settingHelp} />
       <WatchRule id="stuck" k="observer.stuck" />
       <WatchRule id="loop" k="observer.failing" />
+      <NumberRow k="stuckJobMinutes" enc={STUCK_MINUTES} unit="min" min={STUCK_JOBS.limits.min} max={STUCK_JOBS.limits.max} placeholder={String(STUCK_JOBS.capMinutes)} more={C.settingHelp} />
     </>
   );
 }

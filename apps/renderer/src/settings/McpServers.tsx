@@ -64,7 +64,7 @@ export function McpServers({ sessionId, initial, reload = 0, variant = 'list' }:
   if (error) return <EmptyState compact centered icon={Plug} title={MCP.copy.statusFailedTitle} description={MCP.copy.statusFailed} />;
   if (servers === null) return <SkeletonList rows={3} label="Loading MCP servers" />;
   if (!target) return <EmptyState compact centered icon={Plug} title="No chat is running" description={MCP.copy.emptyRunning} />;
-  if (servers.length === 0) return <EmptyState compact centered icon={Plug} title={MCP.copy.none} description={MCP.copy.howBody} />;
+  if (servers.length === 0) return <EmptyState compact centered icon={Plug} title={MCP.copy.none} />;
   if (variant === 'rows') {
     return (
       <ul aria-label="MCP servers" className="flex flex-col">

@@ -13,7 +13,7 @@ import { type Choice, Section, SelectRow, SettingRow, SwitchRow, useHostSettings
 const C = APPROVALS.copy;
 
 /** The one Trust timer. Wait, or answer a safe question after a few minutes. A choice also clears the old seconds timer. */
-const whenLabel = (m: number): string => (m <= AWAY_ANSWER.offMinutes ? 'Wait' : `After ${m} min`);
+const whenLabel = (m: number): string => (m <= AWAY_ANSWER.offMinutes ? AWAY_ANSWER.copy.waitChoice : AWAY_ANSWER.copy.afterChoice(m));
 
 /** Settings ▸ Trust ▸ When I'm away: one row for how long a safe question waits. Serious requests always wait. */
 export function ApprovalRows() {

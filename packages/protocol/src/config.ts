@@ -22,17 +22,17 @@ export type SettableHeld = Exclude<HeldCategory, 'always-ask'>;
 export const BYPASS_HELD = {
   /** The rows Settings ▸ Trust & permissions lists (in this order), and whether the person can teach IDX to stop asking for one. */
   categories: {
-    publish: { label: 'Publish or deploy', examples: 'Publishing.', learnable: true },
-    spend: { label: 'Spend money', examples: 'Starting something that costs money.', learnable: false },
-    secret: { label: 'Send a secret off this Mac', examples: 'Sending a secret off this Mac.', learnable: false },
-    'force-push': { label: 'Force-push to main', examples: 'Rewriting the main branch.', learnable: true },
-    'delete-outside': { label: 'Delete outside the project', examples: 'Deleting files outside this project.', learnable: false },
-    'remote-delete': { label: 'Delete in another service', examples: 'Deleting something in another service.', learnable: true },
-    'write-outside': { label: 'Write outside your home folder', examples: 'Changing files outside your home folder.', learnable: true },
-    system: { label: 'Admin rights and system settings', examples: 'Changing system settings or using an admin password.', learnable: true },
-    guardrail: { label: 'Change a safeguard', examples: 'Changing a safeguard.', learnable: true },
-    'pipe-to-shell': { label: 'Run a downloaded script', examples: 'Running a script that was just downloaded.', learnable: true },
-    download: { label: 'Download a model', examples: 'Downloading a model.', learnable: true },
+    publish: { label: 'Publish or deploy', examples: 'npm publish, docker push, a release or a deploy.', learnable: true },
+    spend: { label: 'Spend money', examples: 'Creating or scaling a cloud resource, or a paid call.', learnable: false },
+    secret: { label: 'Send a secret off this Mac', examples: 'A key file sent with curl or scp.', learnable: false },
+    'force-push': { label: 'Force-push to main', examples: 'git push --force to main, master or the default branch.', learnable: true },
+    'delete-outside': { label: 'Delete outside the project', examples: 'Deleting files outside this folder, or the whole project.', learnable: false },
+    'remote-delete': { label: 'Delete in another service', examples: 'A delete or trash call in another service.', learnable: true },
+    'write-outside': { label: 'Write outside your home folder', examples: 'Files under /etc, /usr or /Library.', learnable: true },
+    system: { label: 'Admin rights and system settings', examples: 'sudo, system settings or shutdown. Ending a process by its number is allowed.', learnable: true },
+    guardrail: { label: 'Change a safeguard', examples: 'Hooks, agent instruction files, your shell start-up file.', learnable: true },
+    'pipe-to-shell': { label: 'Run a downloaded script', examples: 'A download piped straight into a shell.', learnable: true },
+    download: { label: 'Download a model', examples: 'ollama pull.', learnable: true },
     'always-ask': { label: 'A kind you asked to always be asked for', examples: 'Settings ▸ Diagnostics ▸ Approvals ▸ Always ask for this kind', learnable: false },
   } as Readonly<Record<HeldCategory, { label: string; examples: string; learnable: boolean }>>,
   /**
@@ -154,7 +154,7 @@ export const BYPASS_HELD = {
   copy: {
     /** The card's line under the headline (a kind set to Hold and ask). */
     heldLine: (reason: string) => `Held in Bypass: ${reason}`,
-    heldHint: 'You set this kind to Hold and ask. Settings ▸ Trust & permissions ▸ Bypass changes it back to Tell me.',
+    heldHint: 'You set this kind to Ask me first. Settings ▸ Trust & permissions changes it back to Run and tell me.',
     /** The quiet proposal after enough Allows of one kind in a project. */
     offer: (label: string, project: string) => `Stop asking for “${label}” in ${project}?`,
     offerHint: 'Only this kind, only in this project, only in Bypass. Undo any time in Settings ▸ Trust & permissions.',
@@ -164,22 +164,22 @@ export const BYPASS_HELD = {
     offerDoneNo: 'Bypass keeps asking for this kind.',
     learnedReason: 'You told Bypass to stop asking for this in this project',
     /** Settings ▸ Trust & permissions ▸ Bypass. */
-    section: 'Even in Run without asking, stop for',
-    sectionHelp: 'These still wait for you when a chat is set to run without asking. Tell me lets them run and tells you after.',
-    notifyChoice: 'Tell me',
-    holdChoice: 'Hold and ask',
+    section: 'When a chat runs without asking',
+    sectionHelp: 'In Bypass, these run and tell you after. Choose Ask me first to have one wait for you.',
+    notifyChoice: 'Run and tell me',
+    holdChoice: 'Ask me first',
     choiceLabel: (label: string) => `In Bypass: ${label}`,
     resetRow: 'Reset',
-    resetAll: 'Reset all to Tell me',
+    resetAll: 'Reset all to Run and tell me',
     /** IDX-1165: Reset all makes Bypass hold less, so it asks first and names the change. */
-    resetAllTitle: 'Reset all to Tell me?',
-    resetAllBody: (n: number) => `Hold and ask → Tell me for ${n} ${n === 1 ? 'kind' : 'kinds'}. Bypass will run ${n === 1 ? 'it' : 'them'} and tell you instead of waiting for you.`,
-    resetAllNothing: 'Every kind is already Tell me.',
+    resetAllTitle: 'Reset all to Run and tell me?',
+    resetAllBody: (n: number) => `Ask me first → Run and tell me for ${n} ${n === 1 ? 'kind' : 'kinds'}. Bypass will run ${n === 1 ? 'it' : 'them'} and tell you instead of waiting for you.`,
+    resetAllNothing: 'Every kind is already Run and tell me.',
     resetStopTitle: 'Ask again for every kind?',
     moreAllowed: 'What stays allowed',
     allowedTitle: 'Runs without a notice',
     learnedTitle: 'You said stop asking',
-    learnedEmpty: 'Nothing yet. Only kinds set to Hold and ask can be taught here: after you allow one 3 times in a project, Bypass offers to stop asking there.',
+    learnedEmpty: 'Nothing yet. Only kinds set to Ask me first can be taught here: after you allow one 3 times in a project, Bypass offers to stop asking there.',
     neverLearned: 'Asks each time, unless you pick Always allow',
     remove: 'Ask again',
     reset: 'Reset',
@@ -4500,7 +4500,7 @@ export const STUCK_JOBS = {
     /** Title of the amber label's Stop button (the plain Stop confirm follows). */
     stop: 'Stop',
     reasonSelfMatch: (pattern: string): string => `It waits for a process matching "${pattern}", but that text is in its own command, so it can never finish.`,
-    settingLabel: 'Tell me when a chat is quiet for',
+    settingLabel: 'Mark a quiet background job as stuck after',
     settingHelp: 'A background job with no new output and almost no processor use for this long is marked "Possibly stuck". A job that is still using the processor stays quiet. Nothing is stopped for you.',
     invalid: (min: number, max: number): string => `Enter a whole number from ${min} to ${max}.`,
     reset: 'Reset to default',
@@ -8541,7 +8541,7 @@ export const MCP = {
     none: 'No connections for this chat yet.',
     emptyRunning: 'Open or start a chat to see its connections.',
     how: 'How this works',
-    howBody: 'Connections come from the open chat. Add or remove them in that chat’s own settings.',
+    howBody: 'Connections come from the Claude settings of this project.',
   },
 } as const;
 

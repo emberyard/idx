@@ -38,11 +38,11 @@ describe('IDX-1165 Trust: layout only', () => {
     const keys = ['rememberModeChoice', 'approvalAwayMinutes', 'approvalCautionWhenAway', 'approvalBypassHeld', 'shellMode', 'runShellEnabled', 'runShellConfirmAll', 'runShellOff', 'runShellCustom', 'quietFilesAskFirst'];
     for (const k of keys) expect(document.querySelectorAll(`[data-setting-key="${k}"]`), k).toHaveLength(1);
     const sections = [...document.querySelectorAll('[data-settings-section]')].map((s) => s.getAttribute('data-settings-section'));
-    expect(sections).toEqual(['New chats start in', 'When I’m away', 'Even in Run without asking, stop for', 'Shell commands', 'Always allowed', 'Files IDX changed', 'Agents on this Mac']);
+    expect(sections).toEqual(['New chats start in', 'When I’m away', 'When a chat runs without asking', 'Shell commands', 'Always allowed', 'Files IDX changed', 'Agents on this Mac']);
     expect(document.querySelectorAll('[data-held-category]')).toHaveLength(11);
   });
 
-  it('a fresh install shows the defaults: Last used, every Bypass kind Tell me, wait for me, Never (IDX-1183), cautious off', async () => {
+  it('a fresh install shows the defaults: Last used, every Bypass kind Run and tell me, wait for me, Never (IDX-1183), cautious off', async () => {
     mount();
     await settle();
     expect(within(row('rememberModeChoice')).getByRole('tab', { name: 'Last used' })).toHaveAttribute('aria-selected', 'true');
@@ -80,7 +80,7 @@ describe('IDX-1165 Trust: layout only', () => {
     await waitFor(() => expect(sets.at(-1)).toEqual({ approvalCautionWhenAway: true }));
   });
 
-  it('Bypass kinds: Hold and ask writes the same list; Reset all asks first and names the change', async () => {
+  it('Bypass kinds: Ask me first writes the same list; Reset all asks first and names the change', async () => {
     const { user, sets } = mount();
     await settle();
     const publish = document.querySelector('[data-held-category=publish]') as HTMLElement;
