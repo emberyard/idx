@@ -30,8 +30,8 @@ describe('IDX-693 measured figures: calibration only, never an invitation to nar
     await endTurn(833_000, 48, { cliDurationMs: 830_000 });
     await env.sessions.send(sid, { text: 'next task' });
     const ctx = sends()[1]!.context!;
-    expect(ctx).toContain('IDX timing, for calibrating your own future estimates only: last turn 13m 53s, 48 steps, 12.4k tokens out.');
-    expect(ctx).toContain('The user already sees these figures in IDX. Do not quote, restate or comment on them, and do not write about the previous turn, unless the user asks.');
+    expect(ctx).toContain('IDX timing, for calibrating your own future estimates only: last reply 13m 53s, 48 steps, 12.4k tokens out.');
+    expect(ctx).toContain('The user already sees these figures in IDX. Do not quote, restate or comment on them, and do not write about the previous reply, unless the user asks.');
     for (const gone of ['use these as your actuals', 'this chat so far', 'not measured', 'reports no cost']) expect(ctx).not.toContain(gone);
     expect(sends()[1]!.text).toBe('next task');
     const users = env.sessions.messages(sid).messages.filter((m) => m.role === 'user').map((m) => m.parts.map((p) => (p.type === 'text' ? p.text : '')).join(''));
@@ -49,19 +49,19 @@ describe('IDX-693 measured figures: calibration only, never an invitation to nar
     await env.sessions.send(sid, { text: 'one' });
     await endTurn(180_000, 3, { costUsd: 0.42 });
     await env.sessions.send(sid, { text: 'two' });
-    expect(sends()[1]!.context).toContain('last turn 3m 0s, 3 steps, 12.4k tokens out.');
+    expect(sends()[1]!.context).toContain('last reply 3m 0s, 3 steps, 12.4k tokens out.');
     expect(sends()[1]!.context).not.toContain('$');
     vi.spyOn(env.profiles, 'isMetered').mockReturnValue(true);
     await endTurn(180_000, 3, { costUsd: 0.42 });
     await env.sessions.send(sid, { text: 'three' });
-    expect(sends()[2]!.context).toContain('last turn 3m 0s, 3 steps, 12.4k tokens out, ≈ $0.42 CLI estimate.');
+    expect(sends()[2]!.context).toContain('last reply 3m 0s, 3 steps, 12.4k tokens out, ≈ $0.42 agent estimate.');
   });
 
   it('no turn ended since the person last wrote: no line (never a repeat); the totals cover every stored turn', async () => {
     await env.sessions.send(sid, { text: 'one' });
     await endTurn(150_000, 2, { costUsd: 0.1 });
     await env.sessions.send(sid, { text: 'two' });
-    expect(sends()[1]!.context).toContain('last turn 2m 30s, 2 steps');
+    expect(sends()[1]!.context).toContain('last reply 2m 30s, 2 steps');
     await env.sessions.send(sid, { text: 'three' });
     expect(sends()[2]!.context).toBeUndefined();
     await endTurn(30_000, 1, { costUsd: 0.2 });

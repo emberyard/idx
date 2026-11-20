@@ -1,0 +1,7 @@
+{
+  "headline": "One word for each idea: Inbox, chat, Archive, and Run without asking.",
+  "behind": [
+    "Bypass is now called Run without asking everywhere you read it. Park and Put away are now Archive, and session, thread, turn and CLI no longer appear in the words you read.",
+    "A new word list (docs/UX-WRITING.md) and a test that fails when an old word comes back."
+  ]
+}

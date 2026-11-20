@@ -10,7 +10,7 @@ import { MeteredConfirm } from '../accounts/parts';
 import { autoLabel, planOf, useAccountMeta } from '../accounts/meta';
 import { glanceEntries } from '../accounts/info';
 import { useCliReadiness } from '../home/cliReadinessStore';
-import { chatCli, consentedIn, isMetered, kindInfo, setProjectDefaultAccount } from '../store/profiles';
+import { chatCli, consentedIn, isAntigravity, isMetered, kindInfo, setProjectDefaultAccount } from '../store/profiles';
 import { useSwitchFlow } from '../accounts/SwitchAccount';
 import { switchTargets } from '../accounts/limit';
 import { cn } from '../lib/cn';
@@ -294,9 +294,9 @@ export function ModePicker() {
   const extra = PERMISSION_MODES.filter((m) => (MODE_MENU.extra as readonly string[]).includes(m.id) && offered(m.id)).map(modeRow);
   return (
     <>
-      <DropdownMenu label="Permissions · this session" side="top"
+      <DropdownMenu label="Permissions · this chat" side="top"
         entries={[
-          { kind: 'label', id: 'perm-title', label: 'Permissions · this session' },
+          { kind: 'label', id: 'perm-title', label: 'Permissions · this chat' },
           ...PERMISSION_MODES.filter((m) => (MODE_MENU.primary as readonly string[]).includes(m.id) && offered(m.id)).map(modeRow),
           ...(extra.length > 0 ? [{ kind: 'item', id: 'more-modes', label: MODE_MENU.more, submenu: extra, onSelect: () => undefined } as MenuEntry] : []),
           // ticket 562 / ticket 711: a mode this CLI cannot do stays in the list, dimmed, with the reason (never faked, never hidden).
@@ -343,7 +343,7 @@ export function CliPicker({ compact = false, terminalStart = false, hideWhenFixe
   const metaDetails = useAccountMeta((s) => s.details);
   const plan = current ? planOf(metaDetails[current.id]) : undefined;
   // The account name rides along only when this CLI has a second account to tell it from.
-  const label = current || locked ? CLI_CHIP.label(cliName, current && sameCli.length > 1 ? current.label : undefined) : 'No CLI';
+  const label = current || locked ? CLI_CHIP.label(cliName, current && sameCli.length > 1 ? current.label : undefined) : 'No agent';
   const choose = (p: Profile) => {
     if (isMetered(p) && !consentedIn(p, projectId) && consentFor !== p.id) { setConfirming(p); return; }
     actions.setDraftProfile(p.id);
@@ -393,7 +393,7 @@ export function CliPicker({ compact = false, terminalStart = false, hideWhenFixe
           p.label !== name && list.length === 1 ? p.label : null,
           provider === 'dsh' ? null : detail(p),
           defaultHere === p.id ? 'Default here' : null,
-          provider === 'antigravity' ? 'Opens in a terminal' : null,
+          provider === 'antigravity' ? (isAntigravity(p) ? 'Opens in a terminal' : 'Chats open here') : null,
           provider === 'dsh' ? 'May change between versions' : null,
         ].filter(Boolean).join(' · ');
         const tip = [note, provider === 'antigravity' ? ANTIGRAVITY.copy.explain : null, provider === 'dsh' ? DSH_CLI.previewWarning : null].filter(Boolean).join(' — ');

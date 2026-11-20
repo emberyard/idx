@@ -112,7 +112,12 @@ export const PHONE_WEB = {
     runningFor: (ago: string | null): string => (ago ? `Working · ${ago}` : 'Working'),
     doneToday: 'Done today',
     doneEmpty: 'Nothing finished today.',
-    failed: 'Stopped with an error',
+    failed: 'Failed',
+    /** The run-level actions under a chat that failed. */
+    runError: {
+      askFix: 'Ask agent to fix',
+      askFixText: 'Please fix the error above.',
+    },
     newReply: 'New reply',
     projectsEmpty: 'No projects yet. Add a folder from your Mac, or start one here.',
     projectFacts: { chats: (n: number): string => `${n} chat${n === 1 ? '' : 's'}`, needs: (n: number): string => `${n} need${n === 1 ? 's' : ''} you`, running: (n: number): string => `${n} running` },
@@ -185,6 +190,15 @@ export const PHONE_WEB = {
     search: { placeholder: 'Search chats and projects', none: 'No chat or project matches.', clear: 'Clear', chats: (n: number): string => `Chats · ${n}`, projects: (n: number): string => `Projects · ${n}`, more: (shown: number, total: number): string => `Showing ${shown} of ${total}` },
     /** A finished turn that stopped with an error: the next step is to say how to go on, never "answer its question". */
     result: { nextFailed: 'Next: it stopped with an error. Tell it how to go on, or open it on your Mac.', actionFailed: 'Reply' },
-    newChatEmpty: { noProjectsYet: 'No projects yet. Add one, then start a chat in it.', unknownYet: 'Projects and agents show once your Mac answers.' },
+    newChatEmpty: {
+      noProjectsYet: 'This chat is not in a project. You can move it into one later.',
+      unknownYet: 'Projects and agents show once your Mac answers.',
+      /** The paired Mac does not list a chat with no project. */
+      updateMac: 'Update your Mac to start a chat without a project',
+      /** Run without asking is a project setting. With no project chosen it is not offered. */
+      bypassNeedsProject: 'Run without asking needs a project',
+      /** The older new-chat screen has no chat without a project. Never the raw field error. */
+      pickProject: 'Pick a project to start this chat.',
+    },
   },
 } as const;

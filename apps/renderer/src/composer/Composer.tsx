@@ -58,6 +58,7 @@ import { useSessionActions } from '../store/sessionActions';
 import { queuedCount as countQueued } from './stopState';
 import { useRequestStop, useStopNow } from './useRequestStop';
 import { useHintFits } from './toolbarFit';
+import { InRow } from '../newchat/InRow';
 import { caretRows } from './caretRows';
 import { applyCompletion, detectTrigger, isTerminalOnly, terminalCommand, type Trigger } from './trigger';
 import type { SlashCommand } from '../host/rpc';
@@ -1048,7 +1049,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       </div>
         <div ref={toolbar} role="group" aria-label="Message options" data-compact={compact || undefined} className="relative flex flex-nowrap items-center px-1">
           <div role="group" aria-label="Chat settings" data-pickers className="flex min-w-(--pickers-min) items-center">
-            <CliPicker compact={compact} hideWhenFixed /><ModelPicker compact={compact} /><ModePicker />
+            {!sessionId ? <InRow /> : null}<CliPicker compact={compact} hideWhenFixed /><ModelPicker compact={compact} /><ModePicker />
           </div>
         </div>
         <div className="hidden" data-composer-palette><EffortPicker compact={compact} /><ChatSettingsChip compact={compact} /></div>

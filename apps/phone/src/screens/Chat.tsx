@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_REMOTE, UNITS, bypassConfirmedFor, permissionModeDescription, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
+import { AGENT_CHOICE_LABEL, GLOSSARY, LIVE_STATUS, PHONE_REMOTE, STOP_ERROR, UNITS, bypassConfirmedFor, permissionModeDescription, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { repairReplays } from '@idx/protocol/replay-repair';
@@ -19,7 +19,7 @@ import { BypassOnce, BypassSheet, Header, ago, bypassNoticeDismissed, dismissByp
 import { Icon } from '../parts/icons';
 import { Skeleton } from './Home';
 import { stepTitle } from '../steps';
-import { BareButton, Button, Chip, EmptyState, IconButton, Loader, RowButton, RowMeta, Sheet, Textarea } from '../kit';
+import { BareButton, Button, Chip, Disclosure, EmptyState, IconButton, Loader, RowButton, RowMeta, Sheet, Textarea } from '../kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 
 const A = PHONE_REMOTE.app;
@@ -84,11 +84,12 @@ export function workingLine(messages: readonly Message[], now: number, lastOutpu
 function LiveLine({ line, steps, results }: { line: string; steps: ReadonlyArray<{ id: string; title: string; name: string; input: unknown }>; results: Map<string, { isError: boolean }> }) {
   if (steps.length === 0) return <p className="working" role="status" data-testid="working"><Loader /><span className="live-text">{line}</span></p>;
   return (
-    <details className="live" data-testid="live">
-      <summary className="working" role="status" data-testid="working">
-        <Loader /><span className="live-text">{line}</span>
+    <Disclosure retain className="live" data-testid="live" summaryClassName="working" summaryTestId="working" summary={
+      <>
+        <Loader /><span className="live-text" role="status">{line}</span>
         <Icon name="chevron" className="chev live-chev" />
-      </summary>
+      </>
+    }>
       <ol className="live-steps" data-testid="live-steps">
         {steps.map((st, i) => {
           const r = results.get(st.id);
@@ -97,7 +98,7 @@ function LiveLine({ line, steps, results }: { line: string; steps: ReadonlyArray
           return <li key={st.id} className={r?.isError ? 'step-failed' : running ? 'step-running' : undefined}>{r?.isError ? <Icon name="x" /> : null}{title}{r?.isError ? ` · ${A.toolFailed}` : ''}</li>;
         })}
       </ol>
-    </details>
+    </Disclosure>
   );
 }
 
@@ -401,6 +402,20 @@ export function ChatScreen({ id }: { id: string }) {
         {shown.map((m) => <MessageView key={m.id} m={m} results={results} hideTools={hideTools} {...(m.role === 'user' && m.id === sentId ? { delivery: W.sent } : {})} />)}
         {streaming.map((t, i) => <div key={i} className="msg msg-agent msg-streaming"><RichText text={t} /></div>)}
         {working ? <LiveLine line={workingLine(messages, now, Math.max(session?.lastEventAt ?? 0, messages[messages.length - 1]?.ts ?? 0))} steps={turnSteps(messages)} results={results} /> : null}
+        {session?.status === 'error' && !working ? (
+          <div className="run-after" data-testid="run-after-error">
+            <p role="status">{messages.some((m) => m.parts.some((p) => p.type === 'task' && p.status === 'running')) ? LIVE_STATUS.copy.stillWorking : LIVE_STATUS.copy.stoppedWaiting}</p>
+            <div className="run-after-actions">
+              <Button variant="primary" data-testid="error-retry" onClick={() => {
+                const last = [...messages].reverse().find((m) => m.role === 'user');
+                const text = last?.parts.map((p) => (p.type === 'text' ? p.text : '')).join('\n').trim();
+                const images = last?.parts.flatMap((p) => (p.type === 'image' ? [p.path] : [])) ?? [];
+                if (text) void conn.call('session.send', { id, input: { text, ...(images.length > 0 ? { images } : {}) } }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+              }}>{STOP_ERROR.retry}</Button>
+              <Button data-testid="error-ask-fix" onClick={() => { void conn.call('session.send', { id, input: { text: W.runError.askFixText } }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); }}>{PHONE_WORDS.buttons.askFix}</Button>
+            </div>
+          </div>
+        ) : null}
         {sending ? <p className="msg-meta msg-meta-end" data-testid="send-state">{W.sending}</p> : failedText !== null ? (
           <p className="msg-meta msg-meta-end" data-testid="send-state" role="status">{W.sendFailed} · <Button variant="quiet" small data-testid="send-retry" onClick={() => { const t = failedText; void submit(t).then((how) => { if (how !== 'failed') setText((cur) => (cur.trim() === t ? '' : cur)); }); }}>{W.retrySend}</Button></p>
         ) : null}

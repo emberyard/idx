@@ -53,6 +53,8 @@ export const PHONE_COMPAT = {
     // Edit and Remove on a queued message. An older Mac refuses the call; the phone says it could not take the message back and leaves it queued.
     { id: 'queue.edit', since: '0.1.86', methods: ['session.cancelQueued'] },
     { id: 'review.ship', since: '0.1.82', methods: ['pr.status', 'pr.checks', 'review.get', 'pr.failureReport', 'pr.sendFailure'] },
+    // A chat with no project. Macs through 0.1.86 do not offer this method to the phone; the phone must not call it (NotSupported, never a raw refusal).
+    { id: 'quick.chat', since: '0.1.87', methods: ['session.quickStart'] },
   ],
   /** TestFlight's own link scheme: opens the TestFlight app (the phone's update path). */
   testflightUrl: 'itms-beta://',
@@ -145,7 +147,7 @@ export const DEPRECATIONS: readonly Deprecation[] = [];
  * older value is still a failure. Each `key` is a `CompatProblem.key`.
  */
 export const ADDITIVE_OUTPUT_UNIONS: readonly { key: string; note: string }[] = [
-  { key: 'event:session.event.payload.event', note: 'Next-step chips add a next_steps session event. An older phone skips that one event.' },
+  { key: 'event:session.event.payload.event', note: 'Next-step chips add a next_steps chat event. An older phone skips that one event.' },
   { key: 'session.messages.result.messages[].parts[]', note: 'IDX-1166 adds review_comments and agent_note message parts. An older phone skips the part and still shows the message text.' },
 ];
 

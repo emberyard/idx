@@ -7,7 +7,7 @@ describe('ticket 217 sidebar preview line', () => {
     const s = makeSession({ id: 's', status: 'needs_you' });
     expect(previewLine(s, [], [makePermission({ id: 'p', sessionId: 's', tool: 'Bash' })], 80)).toBe('Needs you: Allow Bash?');
     expect(previewLine(makeSession({ id: 's', status: 'working' }), [], undefined, 80)).toBe('Working…');
-    expect(previewLine(makeSession({ id: 's', status: 'error', lastError: 'Start failed: no CLI' }), [], undefined, 80)).toBe('Start failed: no CLI');
+    expect(previewLine(makeSession({ id: 's', status: 'error', lastError: 'Start failed: no agent' }), [], undefined, 80)).toBe('Start failed: no agent');
   });
   it('an idle chat shows the end of its last answer, else its first prompt', () => {
     const s = makeSession({ id: 's', status: 'idle', preview: 'first prompt here' });
@@ -32,7 +32,7 @@ describe('mode badge: only where the mode changes from its parent; the bypass co
     expect(modeBadge('plan', 'ask')).toMatchObject({ label: 'Plan only' });
     // Ask first is the quiet default: it is not badged on a row that is safer than the project (ticket 755).
     expect(modeBadge('ask', 'bypass')).toBeNull();
-    expect(modeHoverLabel('bypass', null)).toBe('Bypass');
+    expect(modeHoverLabel('bypass', null)).toBe('Run without asking');
     expect(modeHoverLabel('plan', null)).toBe('');
     expect(modeHoverLabel('plan', modeBadge('plan', 'ask')!)).toBe('Plan only');
   });

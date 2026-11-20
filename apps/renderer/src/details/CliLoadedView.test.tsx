@@ -39,7 +39,7 @@ const open = async (kind: string, result: CliLoaded | (() => never)) => {
   return { ...r, client, panel: await screen.findByTestId('cli-loaded') };
 };
 
-describe('IDX-239: What the CLI loaded, in Details', () => {
+describe('IDX-239: What the agent loaded, in Details', () => {
   it('Claude: a section per kind in order, empty lists say so, counts, scope and source words, "and N more"', async () => {
     const { panel, client } = await open('claude', claude);
     expect(client.calls.filter((c) => c.method === 'session.cliLoaded').map((c) => c.params)).toEqual([{ sessionId: 's1' }]);
@@ -86,7 +86,7 @@ describe('IDX-239: What the CLI loaded, in Details', () => {
   });
   it('a failing read is a calm warning with the reason; the toggle goes back to the items', async () => {
     const { user } = await open('claude', () => { throw new Error('boom'); });
-    expect(await screen.findByRole('alert')).toHaveTextContent('The CLI did not answer. Try again in a moment. boom');
+    expect(await screen.findByRole('alert')).toHaveTextContent('The agent did not answer. Try again in a moment. boom');
     await user.click(screen.getByTestId('cli-loaded-toggle'));
     expect(screen.queryByTestId('cli-loaded')).toBeNull();
   });
