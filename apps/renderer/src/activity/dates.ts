@@ -10,3 +10,10 @@ export function activityDayRange(from: number, to: number): string {
   const b = activityDay(to);
   return a === b ? a : `${a} – ${b}`;
 }
+
+/** A bar's axis label: the day number, with the short month on the first bar and wherever the month changes. The full date lives in the tooltip. */
+export function activityAxisDay(ts: number, prevTs: number | null): string {
+  const d = new Date(ts);
+  const newMonth = prevTs === null || new Date(prevTs).getMonth() !== d.getMonth();
+  return d.toLocaleDateString(undefined, newMonth ? { day: 'numeric', month: 'short' } : { day: 'numeric' });
+}

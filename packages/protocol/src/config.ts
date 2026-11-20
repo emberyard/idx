@@ -11064,7 +11064,7 @@ export const USAGE_ACTIVITY = {
         unpriced: (n: number) => (n === 1 ? '1 reply had no cost from the CLI.' : `${n.toLocaleString('en-US')} replies had no cost from the CLI.`),
         noneReported: 'No turn in this range reported a cost.',
         empty: 'Nothing recorded in this range.', recordingOff: 'Recording is off.', turnOn: 'Turn on', turnedOn: 'Recording is on', turnOnFailed: 'Could not turn recording on',
-        share: 'Share', chats: 'Chats', turnsCol: 'Replies', out: 'Words written', time: 'Time', cost: 'Cost', last: 'Last', name: 'Name',
+        share: 'Share', chats: 'Chats', turnsCol: 'Replies', time: 'Reply time', cost: 'Cost', last: 'Last', name: 'Name',
         reply: (n: number) => (n === 1 ? '1 reply' : `${n.toLocaleString('en-US')} replies`),
         noReplies: 'No replies',
         showMore: (n: number) => `Show ${n.toLocaleString('en-US')} more`, showFewer: 'Show fewer', truncated: (n: number) => `${n.toLocaleString('en-US')} more rows are not shown. Export has all of them.`,

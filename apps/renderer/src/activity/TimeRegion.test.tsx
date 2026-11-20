@@ -62,6 +62,18 @@ describe('Where did my time go (ticket 732)', () => {
     expect(within(document.querySelector('[data-time-group=tickets]') as HTMLElement).getByText('IDX-732')).toBeInTheDocument();
   });
 
+  it('hours of today before recording began are a neutral hatch with their own legend, never the "away or closed" colour', async () => {
+    const recorded = [span('focus', 9 * 60 * M, 9 * 60 * M + 30 * M)];
+    const h = createFakeHost({ 'time.summary': (p) => summarizeSpans(recorded, { from: p.from, to: p.to, now: day.from + 12 * 60 * M, since: day.from + 7 * 60 * M, enabled: true }), 'time.status': () => ({ enabled: true, rows: 1, since: '2026-10-31', idleLimitMs: TIME_LEDGER.idleLimitMs, open: 0 }) });
+    const view = renderWithIdx(<ActivityPage />, { ...timeState, client: h });
+    await view.user.click(await screen.findByRole('radio', { name: 'Today' }));
+    const before = await waitFor(() => { const el = document.querySelector('[data-time-gap=before]'); if (!el) throw new Error('no before band'); return el as HTMLElement; });
+    expect(before.className).toContain('hatch-unmeasured');
+    expect(before.className).not.toContain('bg-chart-4');
+    expect(document.querySelector('[data-time-legend=before]')).not.toBeNull();
+    expect(document.querySelector('[data-time-legend=gaps]')).toBeNull();
+  });
+
   it('the default range draws the recorded day as a row and says once that the six days before recording began (no hatched rows); Today draws one; the earlier period moves the request back and Later comes back to now', async () => {
     const h = host();
     const { user } = renderWithIdx(<ActivityPage />, { ...timeState, client: h });

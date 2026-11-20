@@ -1,6 +1,6 @@
 import { colorsV2, contrast, lookBase, lookPalette, resolveToken, type LookTheme } from '@idx/tokens';
 import { describe, expect, it } from 'vitest';
-import { TIME_SERIES } from './timeSeries';
+import { TIME_SERIES, gapClass } from './timeSeries';
 
 const hueOf = (theme: LookTheme, role: (typeof TIME_SERIES)[keyof typeof TIME_SERIES]): number => {
   const raw = colorsV2[theme][role];
@@ -26,5 +26,16 @@ describe('time chart series colours', () => {
         expect(contrast(resolveToken(base, role, palette), card)).toBeGreaterThanOrEqual(3);
       }
     }
+  });
+});
+
+describe('series colours are chart tokens, and "before recording" is not a series', () => {
+  it('no series reuses a project colour', () => {
+    for (const role of Object.values(TIME_SERIES)) expect(role.startsWith('chart-')).toBe(true);
+  });
+  it('before recording began is a neutral hatch; every other stretch uses the gap series colour', () => {
+    expect(gapClass('before')).toBe('hatch-unmeasured');
+    expect(gapClass('closed')).toBe('bg-chart-4');
+    expect(gapClass('idle')).not.toBe(gapClass('before'));
   });
 });

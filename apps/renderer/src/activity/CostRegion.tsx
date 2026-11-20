@@ -9,7 +9,7 @@ import { BrandIcon } from '../ui/BrandIcon';
 import { CircleAlert } from 'lucide-react';
 import { Button, Chip, Segmented, TextLink, toast, Tooltip } from '../ui';
 import { changePercent, cliLabel, hasFilters, rowName, type ActivityFilters } from '../usage/activityModel';
-import { activityDay } from './dates';
+import { activityAxisDay, activityDay } from './dates';
 import { cliMarkId, cliOrder, dayBars, filterChips, footerOf, isComplete, sharePercent, type DayBar } from './costModel';
 import { FilterButton } from './FilterPopover';
 import { Card, DataTable, NotReported, Region, sortBy, type Column, type TableSort } from './parts';
@@ -39,7 +39,9 @@ function Daily({ bars }: { bars: DayBar[] }) {
   // ticket 1183: when no turn in the range reported a cost, the bars show turns (the host's own count) and the title says so; a chart of dashes told nothing.
   const byTurns = max === 0 && bars.some((b) => b.turns > 0);
   const maxTurns = Math.max(1, ...bars.map((b) => b.turns));
-  const label = (day: string): string => activityDay(new Date(`${day}T12:00:00`).getTime());
+  const stamp = (day: string): number => new Date(`${day}T12:00:00`).getTime();
+  const label = (day: string): string => activityDay(stamp(day));
+  const axis = (i: number): string => activityAxisDay(stamp(bars[i]!.day), i === 0 ? null : stamp(bars[i - 1]!.day));
   return (
     <div data-testid="activity-daily" className="flex min-w-0 flex-col gap-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -65,7 +67,7 @@ function Daily({ bars }: { bars: DayBar[] }) {
                     return part?.cost ? <div key={c} className={cn('w-full', TIERS[i % TIERS.length])} style={{ height: `${(part.cost / max) * 100}%`, marginTop: 1 }} /> : null;
                   })}
               </div>
-              <span className="w-full truncate text-center type-caption text-muted-foreground">{label(b.day)}</span>
+              <span className="w-full truncate text-center type-caption text-muted-foreground">{axis(bi)}</span>
               <span role="tooltip" className={cn('pointer-events-none absolute bottom-full z-10 hidden w-max max-w-64 rounded-md border border-border bg-popover px-2 py-1 type-meta text-foreground shadow-menu group-hover/day:block group-focus-visible/day:block', bi > bars.length / 2 ? 'right-0' : 'left-0')}>{summary}</span>
             </li>
           );

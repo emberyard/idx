@@ -140,6 +140,12 @@ describe('Activity page: cost (ticket 1165)', () => {
     expect(within(breakdown).getByText('idx · Claude')).toBeInTheDocument();
     expect(breakdown.querySelector('[data-row-key=s3]')).toHaveTextContent('Not reported');
   });
+  it('the Breakdown time column is the replies\' own clock, named so it is not mistaken for the Time card\'s agent time', async () => {
+    renderWithIdx(<ActivityPage />, { client: host(), state });
+    const breakdown = await screen.findByTestId('activity-breakdown-table');
+    expect(within(breakdown).getByText('Reply time')).toBeInTheDocument();
+    expect(within(breakdown).queryByText(/^Time$/)).toBeNull();
+  });
   it('totals equal the sum of their rows (by CLI and Breakdown)', async () => {
     renderWithIdx(<ActivityPage />, { client: host(), state });
     const cell = (r: Element, i: number): string => r.querySelectorAll('[role=cell]')[i]?.textContent ?? '';

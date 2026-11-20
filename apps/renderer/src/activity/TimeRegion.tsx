@@ -13,7 +13,7 @@ import { HistoryCards } from './DiagnosticsHistory';
 import { Card, DataTable, Region, sortBy, type Column, type TableSort } from './parts';
 import { activityDay, activityDayRange } from './dates';
 import { splitBeforeRecording, timeTiles } from './timeModel';
-import { TIME_SERIES_CLASS } from './timeSeries';
+import { gapClass, TIME_SERIES_CLASS } from './timeSeries';
 import { WorklogCards } from './WorklogCards';
 
 const C = TIME_LEDGER.copy;
@@ -61,7 +61,7 @@ function Body({ s, days, from, to, timelineOn }: { s: TimeSummary; days: number;
   const limitMin = Math.round(s.idleLimitMs / UNITS.minuteMs);
   const measured = t.focus + t.agent + t.wait;
   const nothing = measured < UNITS.secondMs;
-  const gapLine = (Object.entries(t.gaps) as Array<[TimeGapKey, number]>).filter(([, ms]) => ms >= UNITS.minuteMs).map(([k, ms]) => `${C.gapCause[k]} ${dur(ms)}`).join(' · ');
+  const gapLine = (Object.entries(t.gaps) as Array<[TimeGapKey, number]>).filter(([k, ms]) => k !== 'before' && ms >= UNITS.minuteMs).map(([k, ms]) => `${C.gapCause[k]} ${dur(ms)}`).join(' · ');
   const since = s.since === null ? null : C.recordingSince(activityDay(s.since));
   const sinceLine = [since, s.enabled ? null : C.off].filter(Boolean).join(' ');
   const waitHint = [C.waits(t.waits, t.medianWaitMs === null ? null : dur(t.medianWaitMs)), t.wait > t.waitWall ? C.waitOnce : null].filter(Boolean).join(' · ');
@@ -83,7 +83,7 @@ function Body({ s, days, from, to, timelineOn }: { s: TimeSummary; days: number;
           ) : null}
         </>
       )}
-      {nothing ? <p className="text-sm text-muted-foreground" data-testid="activity-time-empty">{!s.enabled ? T.recordingOff : s.since === null ? C.neverRecorded : T.empty}</p> : days > TIME_LEDGER.view.laneDaysMax ? <PerDay days={s.days} gapTitle={gapLine || C.tileHint.notMeasured} showGaps={t.notMeasured >= UNITS.minuteMs} /> : <Lanes days={s.days} week={days > 1} since={s.since} gapTitle={gapLine || C.tileHint.notMeasured} showGaps={t.notMeasured >= UNITS.minuteMs} />}
+      {nothing ? <p className="text-sm text-muted-foreground" data-testid="activity-time-empty">{!s.enabled ? T.recordingOff : s.since === null ? C.neverRecorded : T.empty}</p> : days > TIME_LEDGER.view.laneDaysMax ? <PerDay days={s.days} gapTitle={gapLine || C.tileHint.notMeasured} showGaps={t.notMeasured - t.gaps.before >= UNITS.minuteMs} /> : <Lanes days={s.days} week={days > 1} since={s.since} gapTitle={gapLine || C.tileHint.notMeasured} showGaps={t.notMeasured - t.gaps.before >= UNITS.minuteMs} />}
       {/* One "Details" holds the breakdowns, the worklog, how the app is used and the history. */}
       <Fold id="activity-time-details" label="Details">
         <div className="flex flex-col pt-1">
@@ -116,11 +116,12 @@ function Lanes({ days, week, since, gapTitle, showGaps }: { days: TimeDay[]; wee
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground" aria-hidden>
         {live.map((k) => <span key={k} className="flex items-center gap-1.5"><span className={`h-1.5 w-3 rounded-full ${LANE_CLASS[k]}`} />{C.lanes[k]}</span>)}
         {showGaps ? <span className="flex items-center gap-1.5" data-time-legend="gaps" title={gapTitle}><span className={`h-1.5 w-3 rounded-full ${TIME_SERIES_CLASS.gaps}`} />{C.lanes.gaps}</span> : null}
+        {shown.some((d) => d.lanes.gaps.some((g) => g.cause === 'before')) ? <span className="flex items-center gap-1.5" data-time-legend="before"><span className={`h-1.5 w-3 rounded-sm border border-border ${gapClass('before')}`} />{C.gapCause.before}</span> : null}
       </div>
       <div className="flex flex-col gap-1.5">
         {before.length > 0 ? (
           <p data-testid="activity-time-before" className="flex items-center gap-2 type-meta text-muted-foreground">
-            <span aria-hidden className={`h-3 w-6 shrink-0 rounded-sm ${TIME_SERIES_CLASS.gaps}`} />
+            <span aria-hidden className={`h-3 w-6 shrink-0 rounded-sm border border-border ${gapClass('before')}`} />
             {before.length === 1 ? dayName(before[0]!) : activityDayRange(before[0]!.start, before.at(-1)!.start)}: {C.gapCause.before}
           </p>
         ) : null}
@@ -145,7 +146,7 @@ function DayLanes({ d, label, lanes }: { d: TimeDay; label: boolean; lanes: read
     <div className="flex items-center gap-2" data-time-day={d.day}>
       {label ? <span className="w-28 shrink-0 whitespace-nowrap type-meta text-muted-foreground tabular-nums" title={d.day}>{day}</span> : null}
       <div role="img" aria-label={summary} title={summary} className="relative min-w-0 flex-1 overflow-hidden rounded-md border border-border bg-well px-0 py-1">
-        {d.lanes.gaps.map((g) => <span key={`g${g.s}`} data-time-gap={g.cause} title={`${C.gapCause[g.cause]} · ${dur(g.e - g.s)}`} className={`absolute inset-y-0 ${TIME_SERIES_CLASS.gaps}`} style={pos(g.s, g.e)} />)}
+        {d.lanes.gaps.map((g) => <span key={`g${g.s}`} data-time-gap={g.cause} title={`${C.gapCause[g.cause]} · ${dur(g.e - g.s)}`} className={`absolute inset-y-0 ${gapClass(g.cause)}`} style={pos(g.s, g.e)} />)}
         {(lanes.length > 0 ? lanes : LANES).map((k) => (
           <div key={k} className="relative h-1.5 [&+&]:mt-1" data-time-lane={k} data-count={d.lanes[k].length}>
             {d.lanes[k].map(([s, e]) => <span key={s} className={`absolute inset-y-0 rounded-full ${LANE_CLASS[k]}`} style={pos(s, e)} />)}
