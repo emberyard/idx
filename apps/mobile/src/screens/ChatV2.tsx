@@ -75,8 +75,15 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const [names, setNames] = useState<Record<string, string>>({});
   const [showJump, setShowJump] = useState(false);
   const stick = useRef(true);
+  // A tall footer (wrapped decisions) grows after the first paint. An onScroll
+  // at offset 0 must not unpin before the user has dragged, or scroll-to-end never runs.
+  const dragged = useRef(false);
   const flushing = useRef(false);
   const list = useRef<FlatList<ThreadItem>>(null);
+  // One pending follow at a time (a frame after the last layout), cleared on the next follow and on unmount.
+  const followFrame = useRef<ReturnType<typeof requestAnimationFrame> | null>(null);
+  useEffect(() => { dragged.current = false; stick.current = true; }, [id]);
+  useEffect(() => () => { if (followFrame.current !== null) cancelAnimationFrame(followFrame.current); }, []);
 
   useEffect(() => {
     if (!online) return;
@@ -114,8 +121,13 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const label = modelLabel(session?.model, names, who ? CN.modelDefault(who) : CN.modelFallback);
 
   const followIfStuck = useCallback(() => {
-    if (stick.current) list.current?.scrollToEnd({ animated: false });
-    else setShowJump(true);
+    if (stick.current) {
+      list.current?.scrollToEnd({ animated: false });
+      // The decision rows measure their width after the first paint and grow the footer. Every growth fires this again;
+      // one more scroll a frame after the last layout lands on the true end.
+      if (followFrame.current !== null) cancelAnimationFrame(followFrame.current);
+      followFrame.current = requestAnimationFrame(() => { followFrame.current = null; if (stick.current) list.current?.scrollToEnd({ animated: false }); });
+    } else setShowJump(true);
   }, []);
 
   const submit = async (t: string) => {
@@ -183,7 +195,9 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
             ListFooterComponent={<>{working ? <LiveLine messages={messages} cards={cardList} /> : null}{items.some((item) => item.kind === 'user' && item.queued) || queued.length > 0 ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{PHONE_WEB.copy.willSend}</T> : null}{items.filter((item) => item.kind === 'user' && item.queued).map((item) => <ThreadRow key={item.key} item={item} />)}{queued.map((q, i) => <View key={`${i}:${q}`} style={st.userWrap} testID="queued-bubble"><T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>Queued</T><View style={[st.user, { backgroundColor: c.message }]}><Prose text={q} color={c['foreground-strong']} /></View></View>)}<ShipCard id={id} conn={conn} working={!!working} /></>}
             contentContainerStyle={[st.thread, { paddingBottom: SPACE.lg }]} keyboardDismissMode="interactive" testID="chat-thread"
             initialNumToRender={PHONE_CHAT_V2.virtualInitial} maxToRenderPerBatch={PHONE_CHAT_V2.virtualInitial} windowSize={5}
+            onScrollBeginDrag={() => { dragged.current = true; }}
             onScroll={(e) => {
+              if (!dragged.current) return;
               const ne = e.nativeEvent;
               const contentH = ne.contentSize?.height ?? 0;
               const viewH = ne.layoutMeasurement?.height ?? 0;
