@@ -24,7 +24,7 @@ describe('ticket 275: Antigravity is a first-class agent in the account picker',
     const { user } = renderWithIdx(<ProfilePicker />, {
       state: { activeProjectId: PROJECT, projects: { [PROJECT]: makeProject({ id: PROJECT }) }, profiles: [personal, gemini, agy, agyPro], draft: { model: null, mode: 'ask', profileId: 'pro1' } },
     });
-    const trigger = screen.getByRole('button', { name: 'CLI: Antigravity · Pro one' });
+    const trigger = screen.getByRole('button', { name: 'Agent: Antigravity · Pro one' });
     expect(trigger.getAttribute('title')).toContain(ANTIGRAVITY.copy.explain);
     expect(trigger.getAttribute('title')).toContain('does not allow wrapping agy');
     await user.click(trigger);

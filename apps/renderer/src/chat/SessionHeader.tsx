@@ -400,8 +400,8 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       {usage && metered && !inBar ? (
         <span data-testid="session-usage" className={cn(chip, 'tabular-nums')}
           title={hasCost(usage)
-            ? `This chat so far: ≈ ${formatUsd(usage.totalCostUsd ?? 0)} (the CLI's API-equivalent estimate, not a bill). ${formatTokens(usage.totalTokens)} tokens processed across all turns: each turn re-sends the conversation, so this grows much faster than the context. Each turn shows its share on hover: on Worked…, or under a text-only answer.`
-            : `This chat so far: ${formatTokens(usage.totalTokens)} tokens processed across all turns (this CLI reports no cost estimate). Each turn re-sends the conversation, so this grows much faster than the context.`}>
+            ? `This chat so far: ≈ ${formatUsd(usage.totalCostUsd ?? 0)} (the agent’s API-equivalent estimate, not a bill). ${formatTokens(usage.totalTokens)} tokens processed across all replies: each reply re-sends the conversation, so this grows much faster than the context. Each reply shows its share on hover: on Worked…, or under a text-only answer.`
+            : `This chat so far: ${formatTokens(usage.totalTokens)} tokens processed across all replies (this agent reports no cost estimate). Each reply re-sends the conversation, so this grows much faster than the context.`}>
           {hasCost(usage) && usage.totalCostUsd !== null ? formatUsd(usage.totalCostUsd) : `${formatTokens(usage.totalTokens)} processed`}
         </span>
       ) : null}

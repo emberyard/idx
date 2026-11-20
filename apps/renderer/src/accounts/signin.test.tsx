@@ -82,7 +82,7 @@ describe('ticket 274: Sign in opens in the row, says what to do, and checks by i
     const r = await row();
     await user.click(await within(r).findByRole('button', { name: 'Sign in Claude account 2' }));
     await exit(client, 1);
-    const phase = await waitFor(() => { const e = within(r).getByTestId('signin-phase'); expect(e).toHaveTextContent(/ended \(code 1\) but the CLI still says not signed in/); return e; });
+    const phase = await waitFor(() => { const e = within(r).getByTestId('signin-phase'); expect(e).toHaveTextContent(/ended \(code 1\) but the agent still says not signed in/); return e; });
     expect(phase).toBeInTheDocument();
     expect(within(r).getByTestId('signin-panel')).toHaveAttribute('data-phase', 'failed');
     const first = useSignIn.getState().byAccount.second!.terminalId;
@@ -100,7 +100,7 @@ describe('ticket 274: Sign in opens in the row, says what to do, and checks by i
     await waitFor(() => expect(within(r).getByTestId('signin-phase')).toHaveTextContent(/did not answer in 30 s/));
   });
 
-  it('the sign-in link the CLI prints can be opened in the user\'s own browser or copied; it never goes to the built-in browser', async () => {
+  it('the sign-in link the agent prints can be opened in the user\'s own browser or copied; it never goes to the built-in browser', async () => {
     const { user, row, client, store } = setup(() => SIGNED_OUT);
     const r = await row();
     await user.click(await within(r).findByRole('button', { name: 'Sign in Claude account 2' }));
@@ -175,12 +175,12 @@ describe('ticket 274: Check always answers in place', () => {
     expect(within(r).getAllByRole('button', { name: /^Sign in Claude account 2/ })).toHaveLength(1);
   });
 
-  it('Signed in shows plan and email; Timed out says what was slow and Retry waits longer; CLI missing and errors are text, never silence', async () => {
+  it('Signed in shows plan and email; Timed out says what was slow and Retry waits longer; agent missing and errors are text, never silence', async () => {
     let answer: AccountStatus = SIGNED_IN;
     const { user, row, client } = setup(() => answer);
     const r = await row();
     expect(await within(r).findByText(/Signed in/, { selector: '[data-account-state] span' })).toBeInTheDocument();
-    answer = { id: 'second', state: 'unknown', problem: 'timed-out', detail: 'Timed out: `claude auth status` did not answer in 8 s. Something is slow when the CLI starts (your shell startup files, a hook or the network).', checkedAt: Date.now() };
+    answer = { id: 'second', state: 'unknown', problem: 'timed-out', detail: 'Timed out: `claude auth status` did not answer in 8 s. Something is slow when the agent starts (your shell startup files, a hook or the network).', checkedAt: Date.now() };
     await pick(user, r, 'Claude account 2', 'Check');
     const problem = await within(r).findByTestId('account-problem');
     expect(problem).toHaveTextContent(/did not answer in 8 s/);
@@ -239,14 +239,14 @@ describe('ticket 274: Check always answers in place', () => {
     expect(client.calls).toContainEqual({ method: 'account.repair', params: { id: 'second', repair: 'make-folder' } });
   });
 
-  it('IDX-787: a missing CLI is unknown, the date is UTC, Repair is not promised, and the dump stays under Details', async () => {
+  it('IDX-787: a missing agent is unknown, the date is UTC, Repair is not promised, and the dump stays under Details', async () => {
     const at = Date.parse('2026-11-02T10:28:00.000Z');
-    const diag = { id: 'second', text: 'raw dump', findings: [{ id: 'cli-missing', title: 'The CLI is not installed', next: 'Install Claude, or set its path on Accounts (the box above the account list), then Diagnose again.' }], identity: 'Claude Code not found — install it or set its path in Settings', lastCheckedAt: at, folderHas: [], outranking: [], links: [] };
+    const diag = { id: 'second', text: 'raw dump', findings: [{ id: 'cli-missing', title: 'The agent is not installed', next: 'Install Claude, or set its path on Accounts (the box above the account list), then Diagnose again.' }], identity: 'Claude Code not found — install it or set its path in Settings', lastCheckedAt: at, folderHas: [], outranking: [], links: [] };
     const { user, row } = setup(() => SIGNED_OUT, { 'account.diagnose': (() => diag) as never });
     const r = await row();
     await pick(user, r, 'Claude account 2', 'Diagnose…');
     const summary = await screen.findByTestId('diagnose-summary');
-    expect(summary).toHaveTextContent('unknown (CLI not installed)');
+    expect(summary).toHaveTextContent('unknown (agent not installed)');
     expect(summary).not.toHaveTextContent('set its path in Settings');
     expect(summary).toHaveTextContent('2026-11-02 10:28 UTC');
     expect(screen.getByRole('dialog')).not.toHaveTextContent('unless you press Repair');

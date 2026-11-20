@@ -98,7 +98,7 @@ describe('composer menus', () => {
     await user.click(screen.getByRole('button', { name: /Mode: Ask first/ }));
     await user.click(screen.getByRole('menuitemcheckbox', { name: /Plan only/ }));
     expect(client.calls.at(-1)).toEqual({ method: 'session.setMode', params: { sessionId: 's1', mode: 'plan' } });
-    const profile = screen.getByRole('button', { name: /CLI: Claude/ });
+    const profile = screen.getByRole('button', { name: /^Agent: Claude/ });
     // IDX-94 / IDX-288: once the session exists the chip keeps the account name; with other accounts of the same CLI it opens a
     // "Switch this chat to" menu (with a warning before anything moves), without any it is fixed.
     // ticket 793: a started chat still shows the CLI name. A compact slab is what drops it.
@@ -110,7 +110,7 @@ describe('composer menus', () => {
   });
   it('before the first send the profile chip shows its name and can change', async () => {
     renderWithIdx(<Composer />, { client: host(), state: { ...state(), activeSessionByProject: {} } });
-    const profile = await screen.findByRole('button', { name: /CLI: Claude/ });
+    const profile = await screen.findByRole('button', { name: /^Agent: Claude/ });
     expect(profile).toBeEnabled();
     expect(profile).toHaveTextContent('Personal');
     expect(profile).not.toHaveAttribute('data-locked');

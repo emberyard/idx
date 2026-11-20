@@ -50,7 +50,7 @@ describe('rowDetail (IDX-15): only what is not the default', () => {
   it("the project's remembered model counts as its default", () => {
     expect(rowDetail(makeSession({ model: 'fam-b' }), { ...ctx, projectModel: 'fam-b' })).toEqual([]);
   });
-  it('strict precedence: project pick, else profile model, else CLI default (not "matches any")', () => {
+  it('strict precedence: project pick, else profile model, else agent default (not "matches any")', () => {
     // A project pick makes the CLI default a deviation.
     expect(rowDetail(makeSession({ model: 'fam-a' }), { ...ctx, projectModel: 'fam-b' })).toEqual(['Fam A 5.5']);
     expect(rowDetail(makeSession({ model: MODELS.defaultAlias }), { ...ctx, projectModel: 'fam-b' })).toEqual(['Fam A 5.5']);
@@ -75,12 +75,12 @@ describe('rowDetail (IDX-15): only what is not the default', () => {
     expect(rowDetail(makeSession({ permissionMode: 'plan' }), ctx)).toEqual([]);
     expect(rowDetail(makeSession({ permissionMode: 'bypass' }), ctx)).toEqual([]);
   });
-  it("never names the CLI in words (IDX-474: the CliMark does); only a plain 'Shell' keeps its word", () => {
+  it("never names the agent in words (IDX-474: the CliMark does); only a plain 'Shell' keeps its word", () => {
     expect(rowDetail(makeSession({ kind: 'claude' }), ctx)).toEqual([]);
     expect(rowDetail(makeSession({ kind: 'gemini' }), ctx)).toEqual([]);
     expect(rowDetail(makeSession({ kind: 'shell' }), ctx)).toEqual(['Shell']);
   });
-  it('a non-default model and a non-default CLI: the line holds the model; the CLI is the mark', () => {
+  it('a non-default model and a non-default agent: the line holds the model; the agent is the mark', () => {
     expect(rowDetail(makeSession({ model: 'fam-b', permissionMode: 'plan', kind: 'gemini' }), ctx)).toEqual(['Fam B 4.6']);
   });
 });
@@ -96,7 +96,7 @@ describe('SessionRow (IDX-15)', () => {
     expect(badge).toHaveAttribute('data-mode', 'bypass');
     expect(badge!.className).not.toMatch(/danger/);
     expect(b.className).not.toMatch(/danger/);
-    expect(b.querySelector('button')).toHaveAttribute('aria-description', expect.stringContaining('Bypass'));
+    expect(b.querySelector('button')).toHaveAttribute('aria-description', expect.stringContaining('Run without asking'));
   });
   it('turning the mode badge off hides the mark and keeps the mode in the hover text', () => {
     usePrefs.setState({ sidebarItems: { modeBadge: false, cliMark: true, rowMeta: true } });
@@ -108,7 +108,7 @@ describe('SessionRow (IDX-15)', () => {
     usePrefs.getState().update({ alwaysBypass: true });
     const b = row({ permissionMode: 'bypass' });
     expect(b.querySelector('[data-mode-badge]')).toBeNull();
-    expect(b.querySelector('button')).toHaveAttribute('aria-description', expect.stringContaining('Bypass'));
+    expect(b.querySelector('button')).toHaveAttribute('aria-description', expect.stringContaining('Run without asking'));
     usePrefs.getState().update({ alwaysBypass: false });
   });
   it('IDX-789: a failed send uses the error mark, and a working row uses the working colour', () => {
@@ -122,7 +122,7 @@ describe('SessionRow (IDX-15)', () => {
     });
     expect(document.querySelector('[data-loader-mark]')).toHaveClass('text-sidebar-foreground', 'size-icon');
   });
-  it('IDX-942: a working row whose CLI is running keeps its breathing mark; one whose CLI is not running stands still (no mark moving for hours)', () => {
+  it('IDX-942: a working row whose agent is running keeps its breathing mark; one whose agent is not running stands still (no mark moving for hours)', () => {
     const session = makeSession({ title: 'Busy', status: 'working', lastEventAt: Date.now(), lastActivityAt: Date.now() });
     const r = renderWithIdx(<SessionRow session={session} active={false} now={Date.now()} onSelect={() => {}} />, {
       state: { models, profiles: [makeProfile({ id: 'personal' })], sessions: { [session.id]: session }, liveKnown: true, live: { [session.id]: true } },
