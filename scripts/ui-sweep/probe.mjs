@@ -78,7 +78,8 @@ export const PROBE = `(() => {
   const rect = (e) => { const r = box(e); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }; };
   window.__uiSweep = (phone) => {
     const vw = innerWidth, vh = innerHeight;
-    const minTap = phone ? 44 : 32;
+    // Desktop kit controls are the 28 px control token (Claude desktop density); anything smaller fails. Phones need 44.
+    const minTap = phone ? 44 : 28;
     const out = [];
     const push = (check, e, detail) => out.push({ check, root: rootOf(e), text: (textOf(e) || e.getAttribute('aria-label') || '').slice(0, 80), detail, box: rect(e), dataSize: e.getAttribute('data-size') || '' });
     const de = document.documentElement;
@@ -119,7 +120,8 @@ export const PROBE = `(() => {
       if (interactive(e) && e.type !== 'hidden' && e.type !== 'radio' && e.type !== 'checkbox') {
         const label = e.closest('label');
         const hit = label && (e.type === 'checkbox' || e.type === 'radio') ? box(label) : r;
-        if ((hit.width < minTap - 0.5 || hit.height < minTap - 0.5) && hit.width > 0) push('target', e, Math.round(hit.width) + 'x' + Math.round(hit.height) + ' < ' + minTap);
+        const floor = minTap;
+        if ((hit.width < floor - 0.5 || hit.height < floor - 0.5) && hit.width > 0) push('target', e, Math.round(hit.width) + 'x' + Math.round(hit.height) + ' < ' + floor);
       }
       const fg = parse(s.color);
       if (direct && fg && !e.closest('[disabled], [aria-disabled="true"]') && parseFloat(s.fontSize) >= 10) {

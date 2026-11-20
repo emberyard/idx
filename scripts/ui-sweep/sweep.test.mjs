@@ -73,3 +73,13 @@ test('the probe flags each defect class on a fixture page', { skip: !chrome }, a
     assert.ok(checks.has(name), `${name} missing: ${JSON.stringify(found.map((d) => d.check + ' ' + d.detail))}`);
   }
 });
+
+test('the shipped allow rules excuse the named hit and not a neighbouring one', async () => {
+  const { readFileSync } = await import('node:fs');
+  const allow = JSON.parse(readFileSync(new URL('./allow.json', import.meta.url), 'utf8'));
+  const skip = { check: 'overlap', surface: 'lab', name: 'screens--question-choices', root: 'kit:button', text: 'Skip, with a note…', detail: 'x' };
+  assert.ok(excused(skip, allow));
+  assert.equal(excused({ ...skip, name: 'kit--button--default' }, allow), null);
+  assert.equal(excused({ ...skip, text: 'Save' }, allow), null);
+  assert.equal(excused({ check: 'target', surface: 'lab', root: 'kit:button', detail: '20x20 < 28', dataSize: 'sm' }, allow), null);
+});

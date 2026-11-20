@@ -13,6 +13,8 @@ export function excused(d, allow) {
     if (rule.surface && rule.surface !== d.surface) continue;
     if (rule.theme && rule.theme !== d.theme) continue;
     if (rule.root && rule.root !== d.root) continue;
+    if (rule.story && rule.story !== d.name) continue;
+    if (rule.text && rule.text !== d.text) continue;
     if (rule.if?.dataSize && !rule.if.dataSize.includes(d.dataSize)) continue;
     if (rule.if?.min != null && d.check === 'target') {
       const m = /(\d+)x(\d+)/.exec(d.detail || '');
