@@ -132,7 +132,7 @@ export function ChatLinksProvider({ projectId, root, children }: { projectId: st
  * at rest; hover adds the underline, pressed paints the pressed fill behind the words, keyboard focus is the 2 px ring. A long URL
  * breaks anywhere so it never runs past the column.
  */
-export const MESSAGE_LINK = 'rounded-sm text-focus-text no-underline decoration-focus-text/60 underline-offset-2 [overflow-wrap:anywhere] transition-quick [box-decoration-break:clone] hover:underline active:bg-overlay-pressed focus-ring';
+export const MESSAGE_LINK = 'rounded-sm text-accent-text no-underline decoration-accent-text/60 underline-offset-2 [overflow-wrap:anywhere] transition-quick [box-decoration-break:clone] hover:underline active:bg-overlay-pressed focus-ring';
 const LINK_CLASS = MESSAGE_LINK;
 
 /** The context menu a link opens on right-click (Ctrl-click). */

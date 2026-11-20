@@ -5,7 +5,7 @@ import type { Connection } from '@idx/phone-core';
 import { PHONE_CHAT_LAB_ID } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import type { Attention, Permission, Session } from '@idx/protocol/schemas';
-import { ChatScreen } from '../src/screens/Chat';
+import { ChatV2 } from '../src/screens/ChatV2';
 import { useApp } from '../src/store';
 
 /** IDX-916: answer the last request of a chat and the next chat that waits is offered, never opened by itself. */
@@ -21,7 +21,7 @@ const setup = (pending: Permission[], attention: Attention[]) => { served = pend
   sessions: { a: session('a', 'Install deps'), b: session('b', 'Fix the invoice rounding'), c: session('c', 'Rename the project') },
   chats: { a: { messages: [], pending, streaming: {}, loaded: true } }, safety: { trustByProject: {}, bypassConfirmed: {}, alwaysBypass: false, defaultMode: null },
 }); };
-const view = () => render(<SafeAreaProvider initialMetrics={frame}><ChatScreen id="a" conn={conn} /></SafeAreaProvider>);
+const view = () => render(<SafeAreaProvider initialMetrics={frame}><ChatV2 id="a" conn={conn} /></SafeAreaProvider>);
 
 describe('next waiting after an answer', () => {
   jest.setTimeout(30_000);

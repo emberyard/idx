@@ -3,6 +3,7 @@ import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { APP_VERSION } from '../appInfo';
 import { SPACE, TYPE, useTheme } from '../theme';
+import { updateKind } from '../links';
 import { Screen } from '../ui';
 import { Button, T } from '../kit';
 
@@ -20,9 +21,11 @@ export function updateCopy(kind: UpdateKind, hostVersion: string | null, minVers
 /** Opens the Mac's own web phone app in Safari: it is served by the Mac, so it always matches the Mac. */
 export const openInSafari = (origin: string): Promise<unknown> => Linking.openURL(`${origin}/`);
 
-export function UpdateNeededScreen({ kind, hostVersion, minVersion, origin, onTryAgain, onReadOnly }: { kind: UpdateKind; hostVersion: string | null; minVersion: string; origin: string; onTryAgain: () => void; onReadOnly?: () => void }) {
+export function UpdateNeededScreen({ kind: asked, hostVersion, minVersion, origin, onTryAgain, onReadOnly }: { kind: UpdateKind; hostVersion: string | null; minVersion: string; origin: string; onTryAgain: () => void; onReadOnly?: () => void }) {
   const { c } = useTheme();
   const C = PHONE_COMPAT.copy;
+  // The older side is named from the two version numbers, so a Mac behind this app is never told to update the app.
+  const kind: UpdateKind = asked === 'macPairing' ? asked : updateKind(asked === 'macOld' ? 'mac-too-old' : 'app-too-old', hostVersion);
   const { title, body } = updateCopy(kind, hostVersion, minVersion);
   return (
     <Screen testID="screen-update-needed">
@@ -34,6 +37,8 @@ export function UpdateNeededScreen({ kind, hostVersion, minVersion, origin, onTr
             <View style={st.facts} testID="update-facts">
               {hostVersion ? <T style={[TYPE.subhead, st.center, { color: c['foreground-strong'] }]} testID="update-mac">{PHONE_NATIVE.settings.onThisMac(hostVersion)}</T> : null}
               <T style={[TYPE.subhead, st.center, { color: c['foreground-strong'] }]} testID="update-needs">{PHONE_NATIVE.settings.needsIdx(minVersion)}</T>
+              <T style={[TYPE.subhead, st.center, { color: c['muted-foreground'] }]} testID="update-phone">{PHONE_NATIVE.settings.onThisPhone(APP_VERSION)}</T>
+              <T style={[TYPE.footnote, st.center, { color: c['muted-foreground'] }]} testID="update-which">{PHONE_NATIVE.settings.macIsOlder}</T>
             </View>
           )}
           {kind === 'appOld' ? <T style={[TYPE.footnote, st.center, { color: c['muted-foreground'] }]} testID="update-app-version">{PHONE_NATIVE.settings.thisApp(APP_VERSION)}</T> : null}
