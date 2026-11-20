@@ -10,27 +10,23 @@ const { READING_WIDTH, autoReadingWidth, clearChatWidth, currentChatWidth, cycle
 beforeEach(() => usePrefs.getState().update({ chatWidth: 'auto', chatWidthByProject: {}, chatWidthByWindow: {} }));
 
 describe('Auto reading column by window width', () => {
-  it('grows from 880 px at 1280 to 1100 px at 2560 and stays there', () => {
+  it('grows from 760 px at 1440 to 880 px at 1600 and stays there', () => {
     const at = (w: number) => autoReadingWidth(w).cssPx;
     expect(at(1440)).toBeLessThan(at(1920));
     expect(at(1920)).toBeLessThanOrEqual(at(2560));
-    expect(at(3840)).toBe(1100);
-    expect(at(5120)).toBe(1100);
+    expect(at(3840)).toBe(880);
+    expect(at(5120)).toBe(880);
   });
-  it('is exactly 880, 908, 990 and 1100 at 1280, 1440, 1920 and 2560', () => {
-    expect([1280, 1440, 1920, 2560, 3840].map((w) => readingColumnPx(w))).toEqual([880, 908, 990, 1100, 1100]);
+  it('is exactly 760, 760, 880 and 880 at 1280, 1440, 1920 and 2560', () => {
+    expect([1280, 1440, 1920, 2560, 3840].map((w) => readingColumnPx(w))).toEqual([760, 760, 880, 880, 880]);
   });
-  it('owner issue 11: beside the default sidebar the room left each side of the column stays modest (no 240 px gutters at 1440 or 1920)', () => {
-    for (const w of [1280, 1440, 1920]) {
-      const side = (w - 280 - readingColumnPx(w)) / 2;
-      expect(side, `${w}`).toBeGreaterThanOrEqual(0);
-      expect(side, `${w}`).toBeLessThanOrEqual(330);
-    }
-    expect((1440 - 280 - readingColumnPx(1440)) / 2).toBeLessThanOrEqual(130);
+  it('owner issue 11: the column widens on a wide window, and code and tables may break out to the wide-block cap', () => {
+    expect(readingColumnPx(1920)).toBeGreaterThan(readingColumnPx(1280));
+    expect(Number.parseFloat(size['chat-wide-block'])).toBeGreaterThan(readingColumnPx(5120));
   });
   it('fills the column of a narrow window (never below 600 of content on the smallest laptop)', () => {
     expect(autoReadingWidth(1024).cssPx).toBeGreaterThanOrEqual(600 + 2 * Number.parseFloat(size.gutter));
-    expect(autoReadingWidth(1024).cssPx).toBeLessThanOrEqual(1024 - 240);
+    expect(autoReadingWidth(1024).cssPx).toBeLessThanOrEqual(760);
   });
   it('never narrower as the window grows', () => {
     const at = [1024, 1440, 1920, 2560, 3840, 5120].map((w) => autoReadingWidth(w).cssPx);

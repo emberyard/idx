@@ -11906,16 +11906,17 @@ export const CHAT_WIDTH = {
  * The reading column that grows with the window (Auto chat width), and the type that steps up on a big window. All sizes are
  * for the window's real width (`outerWidth`, which Display size zoom never changes). The column is the whole reading width,
  * gutters included: `columnMin` at `growFrom` and below, `columnMax` at `growTo` and above, a straight line between.
- * Owner issue 11 (20 Nov): the column follows the room beside the sidebar, so a 1440 window leaves about 130 px each side, not 240.
- * Prose still stops at `proseEm`; code, tables, diffs, step cards and the message box use the full column.
+ * Design v3 (21 Nov): 760 for a laptop, about 880 from a 1600 px window. Prose still stops at `proseEm`; code blocks and
+ * tables break out of the column up to `chat-wide-block` (1100) when the chat has the room (styles.css `[data-wide-block]`), so a wide
+ * window never shows cramped code next to empty gutters (owner issue 11).
  * `typeSteps` are the answer-text CSS size from each window width up (never smaller on a wider window; Display size zoom scales it like all text). Changes opens by itself from `panelMinWidth`,
  * only when the chat has file changes.
  */
 export const READING_FRAME = {
-  columnMin: 880,
-  columnMax: 1100,
-  growFrom: 1280,
-  growTo: 2560,
+  columnMin: 760,
+  columnMax: 880,
+  growFrom: 1440,
+  growTo: 1600,
   typeSteps: [{ minWidth: 3840, px: 18, leading: 28 }, { minWidth: 2560, px: 17, leading: 27 }, { minWidth: 1920, px: 16, leading: 25 }] as readonly { minWidth: number; px: number; leading: number }[],
   panelMinWidth: 1920,
   /** A line of answer prose stops at this many em of the text (`prose-measure` in packages/tokens): about 85 characters at every size, never more than 90. */

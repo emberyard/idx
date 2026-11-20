@@ -5,7 +5,7 @@ import { usePrefs } from '../theme/prefs';
 
 const gutter = (): number => Number.parseFloat(size.gutter);
 
-/** The whole reading column (content and both gutters) for a window `windowPx` wide: 880 up to 1280 px, 1100 from 2560 px, a straight line between. */
+/** The whole reading column (content and both gutters) for a window `windowPx` wide: 760 up to 1440 px, 880 from 1600 px, a straight line between. */
 export function readingColumnPx(windowPx: number): number {
   const { columnMin, columnMax, growFrom, growTo } = READING_FRAME;
   const t = Math.min(1, Math.max(0, (windowPx - growFrom) / (growTo - growFrom)));
