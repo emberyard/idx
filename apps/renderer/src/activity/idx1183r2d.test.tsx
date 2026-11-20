@@ -6,16 +6,16 @@ import { renderWithIdx } from '../test/render';
 import { ActivityPage } from './ActivityPage';
 
 describe('IDX-1183 round 2: Activity', () => {
-  it('R2-54: one 960 column; the regions come in the order Limits, Time, Cost, Scheduled', async () => {
+  it('R2-54: one 960 column; the regions come in the order Limits, Cost, Time, Scheduled (IDX-1259: the period\'s cost is its first figure)', async () => {
     renderWithIdx(<ActivityPage />, { client: createFakeHost({}), state: { view: 'activity' } });
     const column = await screen.findByTestId('activity-column');
     expect(LAYOUT.activityColumnWidth).toBe(960);
     expect(column.style.maxWidth).toBe(`${LAYOUT.pageColumnBase}px`);
     await screen.findByTestId('activity-time');
     const ids = [...column.children].map((c) => c.getAttribute('data-testid')).filter((x): x is string => x !== null && x.startsWith('activity-') && ['activity-limits', 'activity-time', 'activity-cost', 'activity-scheduled'].includes(x));
-    const order = ['activity-limits', 'activity-time', 'activity-cost', 'activity-scheduled'];
+    const order = ['activity-limits', 'activity-cost', 'activity-time', 'activity-scheduled'];
     expect(ids).toEqual(order.filter((o) => ids.includes(o)));
-    expect(ids.slice(0, 2)).toEqual(['activity-limits', 'activity-time']);
+    expect(ids[0]).toBe('activity-limits');
   });
 
   it('R2-56: a failed refresh is a quiet note with when it last worked and Retry, not a red line', () => {

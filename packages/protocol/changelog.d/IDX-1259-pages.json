@@ -1,0 +1,15 @@
+{
+  "headline": "Inbox, Projects and Activity read at a glance",
+  "improved": [
+    "Inbox lists what needs you by urgency, then by project: dangerous requests first, then those that need care, then questions, then low-risk ones.",
+    "Inbox says how many need you, are working and finished today under its title, shows a near-limit warning beside it, and lists its keys under Needs you.",
+    "Projects shows each project as one row in a card: name over its path, what it is, which agents its chats run on, what waits or runs in words, and New chat on hover.",
+    "Projects says how many projects there are and what needs you or is working, under the title.",
+    "Activity shows what it cost right after the limits, and the daily chart has a scale with its top, middle and zero marked.",
+    "Chart colours are teal, green, blue and olive; Claude is no longer drawn in rose.",
+    "Settings: the Phone page no longer repeats Phone access as a row name, Shared instructions sit in a card like every other group, and Connections is one card."
+  ],
+  "fixed": [
+    "Answering the last request in the Inbox with a key moves the selection to the request above it instead of a working chat."
+  ]
+}

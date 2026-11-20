@@ -67,12 +67,22 @@ export function RiskLabel({ tier, hint }: { tier: RiskTier; hint?: string | unde
   return hint ? <Tooltip label={hint}>{label}</Tooltip> : label;
 }
 
-/** Head of a full card: the risk in words on its own line, then the title (17/24 semibold) that says what is asked. */
-export function FrameHead({ tier, title, hint, aside }: { tier: RiskTier; title: ReactNode; hint?: string | undefined; /** Quiet text at the right of the risk line (the chat or the age). */ aside?: ReactNode }) {
+/** The small line above a card's title: who asks, then the risk in words ("Claude · High risk"). */
+export function Kicker({ who, tier, hint }: { who?: ReactNode; tier: RiskTier; hint?: string | undefined }) {
+  return (
+    <span data-kicker className="inline-flex min-w-0 items-center gap-1.5 group-label">
+      {who ? <><span className="min-w-0 truncate text-muted-foreground">{who}</span><span aria-hidden className="text-muted-foreground">·</span></> : null}
+      <RiskLabel tier={tier} hint={hint} />
+    </span>
+  );
+}
+
+/** Head of a full card: the small line (who asks · risk), then one plain title (17/24 semibold) that says what is asked. */
+export function FrameHead({ tier, title, hint, aside, who }: { tier: RiskTier; title: ReactNode; hint?: string | undefined; /** Quiet text at the right of the risk line (the chat or the age). */ aside?: ReactNode; who?: ReactNode }) {
   return (
     <header className="flex min-w-0 flex-col gap-1">
       <div className="flex min-w-0 items-center justify-between gap-3">
-        <RiskLabel tier={tier} hint={hint} />
+        <Kicker who={who} tier={tier} hint={hint} />
         {aside ? <span className="min-w-0 truncate type-meta text-muted-foreground">{aside}</span> : null}
       </div>
       <h3 data-headline className="section-title min-w-0">{title}</h3>
@@ -102,14 +112,14 @@ export function AnswerRow({ tier, state, allowLabel, notNowLabel = APPROVAL_FLOW
   const click = (e: { detail: number }) => guardKeyboard(armed, () => onAllow(e.detail === 0 ? 'key' : 'pointer'))(e);
   return (
     <div data-permission-actions data-testid="approval-actions" className="mt-3 flex w-full min-w-0 items-center justify-end gap-2">
-      <Button size="sm" variant="secondary" data-testid="approval-not-now" className={SLOT} disabled={disabled} onClick={onNotNow}>{notNowLabel}</Button>
+      <Button size="md" variant="secondary" data-testid="approval-not-now" className={SLOT} disabled={disabled} onClick={onNotNow}>{notNowLabel}</Button>
       {state === 'review' ? (
         <HoldAllow armed={armed} disabled={disabled ?? false} className={SLOT} onDone={onHoldDone} />
       ) : tier === 'high' && state === 'idle' ? (
-        <Button size="sm" variant="primary" data-testid="approval-review" data-review disabled={disabled || allowDisabled} className={SLOT} onClick={click}>
+        <Button size="md" variant="primary" data-testid="approval-review" data-review disabled={disabled || allowDisabled} className={SLOT} onClick={click}>
           {SERIOUS_APPROVAL.copy.review}</Button>
       ) : (
-        <Button size="sm" data-testid="approval-allow" className={SLOT} disabled={disabled || allowDisabled} onClick={click}>{allowLabel}</Button>
+        <Button size="md" data-testid="approval-allow" className={SLOT} disabled={disabled || allowDisabled} onClick={click}>{allowLabel}</Button>
       )}
     </div>
   );

@@ -132,7 +132,8 @@ export function Sidebar() {
               onClick={() => { void (inFront ? actions.newChatInProject(inFront) : actions.newChat()); const k = keysFor('chat.new'); if (!inFront && k) hintShortcut(k, 'New chat'); }}>
               <SquarePen aria-hidden />
               <span className="flex-1 text-left">New chat</span>
-              {inFront || !keysFor('chat.new') ? null : <Kbd keys={keysFor('chat.new')!} size="sm" />}
+              {/* ticket 1259 (design v3): the key always shows; ⌘N follows the project in front like this button (ticket 1162), so ticket 886's hiding no longer applies. */}
+              {keysFor('chat.new') ? <Kbd keys={keysFor('chat.new')!} size="sm" /> : null}
             </Button>
             <NavItem roving testId="nav-search" icon={<Search aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Search" keys={keysFor('palette')} current={false}
               onClick={() => store.setState({ paletteOpen: true })} />

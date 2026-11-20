@@ -13,6 +13,11 @@ import { CliMark } from '../ui/CliMark';
 import { Age, ChatMark } from './marks';
 import { ICON_SLOT, ROW_PAD } from './geometry';
 import { focusWaitingCardSoon } from '../app/regions';
+import { riskTier, type RiskTier } from '../approval/riskWord';
+
+const TIER_ORDER: readonly RiskTier[] = ['low', 'medium', 'high'];
+/** The worst of a chat's waiting requests; no request with a verdict reads as Medium (a confirm, never claimed Low). */
+const worstTier = (tiers: readonly RiskTier[]): RiskTier => tiers.reduce<RiskTier>((a, b) => (TIER_ORDER.indexOf(b) > TIER_ORDER.indexOf(a) ? b : a), tiers.length > 0 ? 'low' : 'medium');
 
 /** The state mark of a waiting chat when it has no request with a verdict. The label is the plain cause. */
 const GLYPH: Record<WaitCause, { kind: GlyphKind; label: string }> = {
@@ -36,7 +41,8 @@ export function NeedsYouRail() {
 }
 
 function RailList({ items }: { items: NeedsYouEntry[] }) {
-  const activeId = useIdx(selectActiveSessionId);
+  // ticket 1259: only while a chat is on screen; on a page the nav row is the selection.
+  const activeId = useIdx((s) => (s.view === 'chat' ? selectActiveSessionId(s) : null));
   const projects = useIdx((s) => s.projects);
   const sessions = useIdx((s) => s.sessions);
   const live = useIdx((s) => s.live);
@@ -51,12 +57,12 @@ function RailList({ items }: { items: NeedsYouEntry[] }) {
   return (
     <section aria-label={SIDEBAR_NAV.copy.needsYou} data-testid="needs-you-group" data-sidebar-section="needs-you" data-count={items.length}
       className={cn('sticky top-0 z-10 -mx-2 mb-2 flex flex-col gap-0 bg-sidebar px-2 pb-1', enter)}>
-      {/* ticket 1259: Needs you is the one raised group of the sidebar: a tinted card with a hairline, a dot and the label in the sidebar ink,
-          so it reads before the project lists. The Inbox row keeps the one count (ticket 1183, R2A2). */}
-      <div data-needs-card className="flex flex-col rounded-lg border border-attn-border bg-attn-surface p-1">
+      {/* ticket 1259: Needs you reads first by its place, its amber dot and its count, not by a coloured box (the amber border and tint were the
+          loudest thing in the app). Light and dark alike: the rows sit on the sidebar fill like every other group. */}
+      <div data-needs-card className="flex flex-col">
       <div className={cn('flex h-control-sm items-center gap-2', ROW_PAD)}>
         <span aria-hidden className={ICON_SLOT}><span className="size-1.5 rounded-full bg-attn" /></span>
-        <h2 className="flex flex-1 items-center gap-1.5 group-label text-attn-text">{SIDEBAR_NAV.copy.needsYou}</h2>
+        <h2 className="flex flex-1 items-center gap-1.5 group-label text-sidebar-foreground">{SIDEBAR_NAV.copy.needsYou}<span data-needs-count className="tabular-nums text-sidebar-muted-foreground">{items.length}</span></h2>
       </div>
       <div className="flex min-h-0 flex-col gap-0 overflow-y-auto overscroll-contain" style={{ maxHeight: maxRows }}>
         {items.map((a) => {
@@ -68,19 +74,21 @@ function RailList({ items }: { items: NeedsYouEntry[] }) {
           const raw = worst ? glyphOfRisk(worst) : g.kind;
           const kind: GlyphKind = raw.startsWith('approval') ? 'approval' : raw;
           // ticket 371: a request whose chat is not running is not live: it says so (hover text), and opening it offers Resume and send answer.
+          // ticket 1259: the row carries the same risk stripe as its card in the chat and in the Inbox (worst request, as the card rates it).
+          const stripe = a.waiting.cause === 'permission' ? worstTier((a.waiting.requests ?? []).map((p) => riskTier(p))) : a.waiting.cause === 'question' ? 'ask' : undefined;
           const stopped = isChatStopped({ live, liveKnown, sessions }, a.sessionId) ? stoppedRailLabel(a.waiting.cause) : null;
           const what = a.waiting.attention?.summary ?? NEEDS_YOU.cause[a.waiting.cause];
           const hover = [what, stopped, placeOf(projects[a.projectId])].filter(Boolean).join(' · ');
           return (
             <Row key={a.sessionId} variant="list" size="lg" selected={a.sessionId === activeId} accent onClick={() => open(a)} className="group"
-              rootProps={{ 'data-needs-row': a.sessionId, 'data-needs-reason': a.reason, title: hover }}
+              rootProps={{ 'data-needs-row': a.sessionId, 'data-needs-reason': a.reason, 'data-stripe': stripe, title: hover }}
               // ticket 1259: the second line says what is being asked, so the row is answerable from here.
               title={title} titleData={{ 'data-stopped': stopped ? '' : undefined }} description={stopped ?? what}
               leading={<ChatMark kind={kind} label={g.label} />}
               controlProps={{ 'data-roving': 'chat', 'aria-label': `${title}. ${hover}` }}
               // ticket 1183 (UX-19): no Dismiss button. A chat that waits keeps its row until it is answered (the x changed nothing: the chat still waited).
-              // The age stays: a row that waits on you is the one row that always shows its age.
-              meta={<span data-row-trail className="flex shrink-0 items-center justify-end gap-1.5"><CliMark session={sessions[a.sessionId]} /><Age at={a.since} now={now} what="Waiting since" /></span>}
+              // ticket 1259 (D): the title takes the row; the CLI and the age show on hover or focus (the second line already says what is asked).
+              meta={<span data-row-trail className="hidden shrink-0 items-center justify-end gap-1.5 group-hover:flex group-focus-within:flex"><CliMark session={sessions[a.sessionId]} /><Age at={a.since} now={now} what="Waiting since" /></span>}
             />
           );
         })}

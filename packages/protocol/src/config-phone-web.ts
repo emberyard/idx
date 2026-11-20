@@ -185,6 +185,8 @@ export const PHONE_WEB = {
     /** A running turn's count, in the present: no "Worked" while it is still working. */
     stepsNow: (n: number): string => (n === 1 ? '1 step' : `${n} steps`),
     work: (n: number): string => (n === 1 ? 'Worked · 1 step' : `Worked · ${n} steps`),
+    /** IDX-1256: the desktop's closed work row when the turn's duration is known: "Worked for 1m 04s · 5 steps". */
+    workedFor: (took: string, n: number): string => `Worked for ${took} · ${n === 1 ? '1 step' : `${n} steps`}`,
     /** IDX-1180: the live line says "quiet 40s" only after 30 s without output (the desktop's rule, POLISH T10). */
     quiet: 'quiet',
     /** The rest of the queue after the one request in your thumb. */

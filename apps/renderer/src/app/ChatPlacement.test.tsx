@@ -1,3 +1,4 @@
+import { START_OVER } from '#config';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,21 +22,17 @@ const state = (kind: 'repo' | 'sandbox', withMessages = false) => ({
 const placement = () => document.querySelector('[data-placement]')?.getAttribute('data-placement');
 
 describe('new-chat placement (IDX-15)', () => {
-  it('an existing chat with nothing in it centres the composer and says so (ticket 375): it is not a draft', () => {
+  it('ticket 1259: an existing chat with nothing in it is not a new chat: no greeting, the box on the floor, a quiet "No messages yet" (ticket 375: it is not a draft)', () => {
     renderWithIdx(<ChatView />, { state: state('repo') });
-    expect(placement()).toBe('center');
-    const heading = screen.getByRole('heading', { name: 'What should we work on?' });
-    expect(heading).toHaveClass('hero-title');
-    expect(heading).not.toHaveClass('page-title');
+    expect(placement()).toBe('dock');
+    expect(screen.queryByRole('heading', { name: 'What should we work on?' })).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent(START_OVER.copy.noMessagesYet);
     const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../styles.css'), 'utf8');
     expect(css).not.toContain('margin-bottom: 28vh');
-    expect(css).toContain("[data-placement='center']:not([data-new-chat-page]) [data-testid='composer-slot'] { margin-top: calc(var(--idx-size-spacing) * 4); margin-bottom: 0; }");
     expect(screen.getByRole('banner', { name: 'Chat' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: /Start a chat/ })).toBeNull();
     expect(screen.getByRole('form', { name: 'Composer' })).toBeInTheDocument();
-    expect(screen.queryByRole('log', { name: 'Transcript' })).toBeNull();
-    // Equal grow above and below the composer: centred, not docked.
-    expect(screen.getByTestId('chat-below')).toHaveClass('grow');
+    expect(screen.getByTestId('chat-below')).toHaveClass('grow-0');
   });
 
   it('a quick chat uses the quick-chat copy, not its generated folder name', () => {

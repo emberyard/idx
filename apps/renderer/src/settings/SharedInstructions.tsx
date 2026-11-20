@@ -28,13 +28,13 @@ export function SharedInstructions() {
       trigger={(p) => <Button {...p} variant="secondary" size="sm" aria-label={`${C.projectLabel}: ${name}`}><span className="max-w-48 truncate">{name}</span><ChevronDown /></Button>} />
   );
   return (
-    <Section name={S.section} title={S.section} bare
+    <Section name={S.section} title={S.section}
       more={<span className="flex flex-wrap items-center justify-between gap-2"><span className="min-w-0 flex-1">{S.intro}</span>{picker ? <span className="flex items-center gap-2"><span>{C.projectLabel}</span>{picker}</span> : null}</span>}>
       <div data-shared-instructions>
         <SharedTable key={projectId ?? 'none'} projectId={projectId} />
       </div>
-      {projects.length === 0 ? <p className="type-meta text-muted-foreground">{C.noProjects}</p> : null}
-      <p className="type-meta text-muted-foreground">{C.listedIn} {C.later}</p>
+      {projects.length === 0 ? <p className="border-b border-border px-4 py-3 type-meta text-muted-foreground">{C.noProjects}</p> : null}
+      <p className="px-4 py-3 type-meta text-muted-foreground">{C.listedIn} {C.later}</p>
     </Section>
   );
 }
@@ -79,14 +79,14 @@ function SharedTable({ projectId }: { projectId: string | null }) {
         {clis.map((r) => {
           const sc = [...scopes].reverse().find((s) => s.view?.rows.some((y) => y.cli === r.cli && y.status !== 'not-available')) ?? scopes[0]!;
           return (
-            <li key={r.cli} data-cli-row={r.cli} className="flex min-h-8 flex-wrap items-center gap-3 border-b border-border/70 px-1 py-1 last:border-b-0">
-              <span className="min-w-28 truncate type-ui">{r.name}</span>
-              <Cell sc={sc} cli={r.cli} />
+            // ticket 1259 (pages): each CLI is a settings row in the group's card: name and where it stands on the left, its one action on the right.
+            <li key={r.cli} data-cli-row={r.cli} className="border-b border-border px-4 py-2">
+              <Cell sc={sc} cli={r.cli} name={r.name} />
             </li>
           );
         })}
       </ul>
-      <Fold label="Sources" className="px-1 pt-2 text-sm text-muted-foreground" headerClassName="inline-flex h-control-xs">
+      <Fold label="Sources" className="border-b border-border px-4 py-2 text-sm text-muted-foreground" headerClassName="inline-flex h-control-xs">
         {scopes.map((sc) => {
           const v = sc.view;
           return (
@@ -108,14 +108,20 @@ function SharedTable({ projectId }: { projectId: string | null }) {
   );
 }
 
-function Cell({ sc, cli }: { sc: Scope; cli: string }) {
+function Cell({ sc, cli, name }: { sc: Scope; cli: string; name: string }) {
   const row = sc.view?.rows.find((r) => r.cli === cli);
-  if (!row) return <span className="type-meta text-muted-foreground">…</span>;
+  if (!row) return <div className="flex min-h-9 items-center gap-3"><span className="min-w-0 flex-1 truncate type-ui">{name}</span><span className="type-meta text-muted-foreground">…</span></div>;
   const verb = row.status === 'out-of-date' ? C.updateButton : C.previewButton;
   return (
-    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2" data-cli={row.cli} data-scope-cell={sc.scope}>
-      <div className="flex flex-wrap items-center gap-2">
-        <span data-status={row.status} className="type-meta text-muted-foreground">{S.status[row.status]}</span>
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3" data-cli={row.cli} data-scope-cell={sc.scope}>
+      <div className="flex min-w-0 flex-col">
+        <span className="truncate type-ui text-foreground">{name}</span>
+        <span className="flex flex-wrap items-center gap-x-2">
+          <span data-status={row.status} className="type-meta text-muted-foreground">{S.status[row.status]}</span>
+          <Fold label="Details" className="type-meta text-muted-foreground" headerClassName="inline-flex h-control-xs"><p className="pt-1"><RowText row={row} /></p></Fold>
+        </span>
+      </div>
+      <div className="flex items-center justify-end gap-2">
         {row.canApply ? <Button size="sm" variant="secondary" disabled={sc.busy} aria-label={`${verb}: ${row.name} (${COLUMN[sc.scope]})`} onClick={() => void sc.open(row)}>{row.status === 'not-set-up' ? 'Set up…' : verb}</Button> : null}
         {row.undoId ? (
           <DropdownMenu label={`${row.name} ${COLUMN[sc.scope]} menu`} align="end"
@@ -123,7 +129,6 @@ function Cell({ sc, cli }: { sc: Scope; cli: string }) {
             trigger={(p) => <IconButton {...p} label={`${row.name} (${COLUMN[sc.scope]}): more`} size="xs" variant="quiet"><Ellipsis aria-hidden /></IconButton>} />
         ) : null}
       </div>
-      <Fold label="Details" className="type-meta text-muted-foreground" headerClassName="inline-flex h-control-xs"><p className="pt-1"><RowText row={row} /></p></Fold>
     </div>
   );
 }

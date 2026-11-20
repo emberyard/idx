@@ -31,7 +31,8 @@ describe('IDX-739 Run without asking held list in the window', () => {
     expect(steps[0]?.querySelector('[data-held-reason]')?.textContent).toBe(reason);
     expect(steps.some((s) => s.textContent?.includes('cat README'))).toBe(false);
     expect(steps.some((s) => s.textContent?.includes('python3 run.py'))).toBe(true);
-    expect(screen.getByRole('heading').textContent).toMatch(/1 held · 1 runs code · 4 read-only/);
+    // ticket 1259: the held step names the card (the held line under it says why).
+    expect(screen.getByRole('heading').textContent).toMatch(/^Stop a process/);
   });
 
   it('the offer row asks once, sends the answer, and shows the choice after', async () => {

@@ -101,7 +101,8 @@ describe('Home holds through the host round trip (IDX-25)', () => {
     });
     const store = createIdxStore('w1');
     render(<App client={client} store={store} />);
-    await screen.findAllByRole('tab', { name: /idx/ });
+    // ticket 1259: the open projects are the sidebar's project rows (the header no longer repeats them as tabs).
+    await waitFor(() => expect(document.querySelector('[data-project-row]')).not.toBeNull());
     // Let boot-time saves echo back first (on a loaded machine they can land after the key press and win).
     await waitFor(() => expect(pm().persistWindow).toHaveBeenCalled(), { timeout: 5000 });
     await echoesLanded();
@@ -111,7 +112,7 @@ describe('Home holds through the host round trip (IDX-25)', () => {
     await act(async () => { await Promise.resolve(); });
     expect(store.getState().activeProjectId).toBeNull();
     expect(screen.getByRole('heading', { name: PROJECTS_PAGE.title })).toBeInTheDocument();
-    expect(screen.getAllByRole('tab', { name: /idx|site/ })).toHaveLength(2);
+    expect(store.getState().windowProjectIds).toEqual(['p1', 'p2']); // both projects stay open in this window
     vi.mocked(pm().persistWindow).mockReset();
   });
 });

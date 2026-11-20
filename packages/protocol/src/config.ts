@@ -1647,6 +1647,8 @@ export const PHONE_REMOTE = {
     section: 'Phone',
     intro: 'Use this Mac\'s chats from your phone: see what needs you, approve, read and reply, start chats and projects. Your phone talks to this Mac directly; nothing goes through another company\'s server.',
     enable: 'Phone access',
+    /** IDX-1259 (pages): the first row of the Phone access group while it is on (the listening line is its help). */
+    onLabel: 'Listening for your phone',
     enableHelp: 'Off by default. While it is off, nothing listens for a phone.',
     lan: 'Also allow home Wi-Fi',
     lanHelp: 'For trying it at home before Tailscale is set up. Anyone on your Wi-Fi can reach the pairing page (they still need a code), and the connection is not encrypted. Turn it off when Tailscale works.',
@@ -2089,6 +2091,9 @@ export const ELICITATION = {
     /** The server's own display name, exactly as it sent it (never re-cased: "github" stays "github"). */
     title: (server: string) => `${server} asks`,
     titleUrl: (server: string) => `${server} wants you to open a page`,
+    /** ticket 1259: the card's plain title; the server is named in the small line above it, exactly as it sent its name. */
+    cardTitle: 'Fill in a form',
+    cardTitleUrl: 'Open a page',
     submit: 'Send',
     decline: "Don't answer",
     declineHint: 'Tells them you will not answer.',
@@ -3570,7 +3575,7 @@ export const RENDERER = {
    * IDX-456 Projects page. `recentChatsMinWidth`: from this pane width (px) a Recent chats column sits beside the table
    * (4K and 5K); `recentChats`: how many it lists. `tableRowPx`: the table row height (virtualised). `inRowMax`: open projects the New chat "In:" row offers.
    */
-  projects: { recentChatsMinWidth: 1800, recentChats: 14, tableRowPx: 44, inRowMax: 8 },
+  projects: { recentChatsMinWidth: 1800, recentChats: 14, tableRowPx: 56, tableHeadPx: 36, inRowMax: 8 },
   /** Radix of the renderer's local ids (`<prefix>-<time>-<n>`). */
   localIdRadix: 36,
 } as const;
@@ -3601,6 +3606,11 @@ export const PROJECTS_PAGE = {
   working: 'Working',
   needsCount: (n: number) => `${n} ${n === 1 ? 'chat needs' : 'chats need'} you`,
   workingCount: (n: number) => `${n} working`,
+  /** IDX-1259 (pages): the Status cell's short words, and the row's one action. */
+  needsShort: (n: number) => `${n} ${n === 1 ? 'needs' : 'need'} you`,
+  newChat: 'New chat',
+  /** The line under the page title: how many projects, and what waits or runs across them. */
+  summary: (projects: number, needs: number, working: number) => [`${projects} ${projects === 1 ? 'project' : 'projects'}`, ...(needs > 0 ? [`${needs} ${needs === 1 ? 'needs' : 'need'} you`] : []), ...(working > 0 ? [`${working} working`] : [])].join(' \u00b7 '),
   rowActions: 'Actions',
   removeFromList: 'Remove from list\u2026',
   deleteSandbox: 'Delete sandbox\u2026',
@@ -3615,7 +3625,7 @@ export const PROJECTS_PAGE = {
   archivedRuleOff: 'Idle projects are not archived on their own',
   archivedRuleChange: 'Change',
   searchLabel: 'projects',
-  columns: { name: 'Name', path: 'Path', chats: 'Chats', activity: 'Last activity', window: 'Window', actions: 'Actions' },
+  columns: { name: 'Name', path: 'Path', chats: 'Chats', activity: 'Last activity', activityShort: 'Active', clis: 'Runs on', status: 'Status', window: 'Window', actions: 'Actions' },
   window: { here: GLOSSARY.window.here, elsewhere: GLOSSARY.window.elsewhere, closed: '' },
   recentTitle: 'Recent chats',
   recentEmpty: 'No chats yet.',
@@ -11307,7 +11317,7 @@ export const USAGE_ACTIVITY = {
     /** Breakdown: rows before "Show more", the step after it, and the fixed row height the virtual list needs. */
     breakdownRows: 25, rowPx: 44, virtualizeOver: 60, tableMaxHeightRem: 36, timeTableRowPx: 32, timeTableMaxHeightRem: 20,
     /** Bars: the tallest bar's height in the Daily chart (rem) and the widest bar (rem). */
-    dailyHeightRem: 7, dailyBarMaxRem: 2.5, dailyMaxDays: 62, dailyLabelsMax: 15,
+    dailyHeightRem: 11, dailyBarMaxRem: 2.5, dailyMaxDays: 62, dailyLabelsMax: 15,
     /** The names under a reached limit: this many, then "+n". */
     pausedNames: 3,
     /** Chats in these states count as stopped by a reached limit on their account. */
@@ -12003,6 +12013,13 @@ export const APPROVALS = {
     /** IDX-1212: the chat transcript leaves this Mac with the agent's next message, so printing a secret shares it. */
     printsSecret: 'Prints a password or sign-in token into the chat',
     printsEnv: 'Prints your environment, which can hold keys and tokens',
+    /** ticket 1259 */
+    installs: 'Installs packages; their install scripts can run',
+    rewritesHistory: 'Rewrites git history',
+    rewritesAllHistory: 'Rewrites the whole git history',
+    findDeletes: 'Deletes every file it finds',
+    xargsDeletes: 'Deletes the paths it is given',
+    registryAccount: (cmd: string) => `Changes your ${cmd} account, its tokens or a package's owners`,
     askedAlready: 'Always asked',
     empty: 'Nothing judged yet.',
   },
@@ -12025,6 +12042,14 @@ export const APPROVALS = {
   credentialDirs: ['/.cache/huggingface/', '/.huggingface/', '/.ssh/', '/.aws/', '/.gnupg/', '/library/keychains/', '/.kube/', '/.docker/config', '/.config/gcloud/', '/.config/gh/', '/.config/claude-vault/', '/.azure/', '/.config/claude-sheets/'],
   credentialFiles: '^(\\.netrc|\\.npmrc|\\.pypirc|\\.git-credentials|\\.atlassian-token|.*\\.pem|.*\\.p12|id_(rsa|ed25519|ecdsa)(\\.pub)?|credentials(\\.json)?|secrets?\\.(json|ya?ml|env)|\\.env(\\..+)?)$',
   credentialFileOk: '^\\.env\\.(example|sample|template)$',
+  /** ticket 1259: a packager's options that take the next word (`pnpm --filter web test` runs `test`). */
+  packagerValueFlags: ['--filter', '-F', '--dir', '-C', '--prefix', '--workspace', '--cwd'],
+  /** ticket 1259: commands that delete what they are given (`find -exec rm`, `xargs rm`). */
+  deleteCommands: ['rm', 'rmdir', 'unlink', 'shred', 'trash', 'srm'],
+  /** ticket 1259: `python -m <module>` that only tests, lints, types or formats. */
+  pythonDevModules: ['pytest', 'unittest', 'mypy', 'ruff', 'black', 'flake8', 'pylint', 'isort', 'pyright', 'coverage'],
+  /** ticket 1259: `./gradlew` / `./mvnw` tasks that only build, test or check. */
+  buildTasks: ['test', 'build', 'check', 'assemble', 'lint', 'compile', 'verify', 'package'],
   /** IDX-1212: a shell variable whose name says it holds a secret (`echo $GITHUB_TOKEN`). */
   secretVar: '\\$\\{?[A-Za-z0-9_]*(TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|PRIVATE_?KEY|CREDENTIALS?|ACCESS_?KEY)',
   /** IDX-1212: commands that print a sign-in token or password (matched on the start of the step, flags kept). */
@@ -12038,7 +12063,7 @@ export const APPROVALS = {
   /** Commands that only read; their path arguments are checked for credentials. */
   /** IDX-660: commands that only check a path exists (never read its bytes), so a secret's path alone is not a read. */
   existenceOnlyCommands: ['test', '['],
-  readCommands: ['ls', 'cat', 'head', 'tail', 'wc', 'grep', 'rg', 'egrep', 'fgrep', 'sort', 'uniq', 'diff', 'echo', 'printf', 'pwd', 'which', 'type', 'stat', 'file', 'du', 'df', 'date', 'whoami', 'uname', 'tree', 'jq', 'cut', 'tr', 'basename', 'dirname', 'realpath', 'readlink', 'cd', 'true', 'false', 'test', '[', 'export', 'set', 'unset', 'sleep', 'id', 'hostname', 'less', 'more', 'column', 'comm', 'paste', 'nl', 'od', 'hexdump', 'xxd', 'md5', 'shasum', 'sha256sum', 'cksum', 'seq', 'expr', 'bc', 'ps', 'lsof', 'pgrep', 'fd', 'ag', 'exa', 'eza', 'bat'],
+  readCommands: ['ls', 'printenv', 'cat', 'head', 'tail', 'wc', 'grep', 'rg', 'egrep', 'fgrep', 'sort', 'uniq', 'diff', 'echo', 'printf', 'pwd', 'which', 'type', 'stat', 'file', 'du', 'df', 'date', 'whoami', 'uname', 'tree', 'jq', 'cut', 'tr', 'basename', 'dirname', 'realpath', 'readlink', 'cd', 'true', 'false', 'test', '[', 'export', 'set', 'unset', 'sleep', 'id', 'hostname', 'less', 'more', 'column', 'comm', 'paste', 'nl', 'od', 'hexdump', 'xxd', 'md5', 'shasum', 'sha256sum', 'cksum', 'seq', 'expr', 'bc', 'ps', 'lsof', 'pgrep', 'fd', 'ag', 'exa', 'eza', 'bat'],
   /** `<runner> <script>` that only builds, tests, lints or formats inside the project. */
   devRunners: ['npm', 'pnpm', 'yarn', 'bun', 'npx', 'cargo', 'go', 'make', 'swift', 'xcodebuild', 'gradle', 'mvn', 'pytest', 'vitest', 'jest', 'tsc', 'eslint', 'prettier', 'ruff', 'black', 'mypy', 'tsx', 'turbo', 'nx', 'biome', 'oxlint', 'rustfmt', 'playwright', 'maestro'],
   devSubcommands: ['run', 'test', 'build', 'lint', 'format', 'fmt', 'typecheck', 'check', 'vet', 'clippy', 'tsc', 'vitest', 'jest', 'prettier', 'eslint', 'biome', 'tsx', 'turbo', 'playwright', 'exec', 'bench', 'doc', 'ci', 'dev', 'start', 'watch', 'why', 'list', 'ls', 'outdated', 'audit', 'info', 'version', '-v', '--version'],
@@ -12703,6 +12728,8 @@ export const START_OVER = {
     toast: 'Started this chat over. Earlier history is not carried; the agent had none.',
     // Owner proposal 14 Nov, pending his final word. One constant so a later wording change is one line.
     emptyChatTitle: 'What should we work on?',
+    /** ticket 1259: an opened chat with nothing in it yet (the greeting is for a new chat only). */
+    noMessagesYet: 'No messages yet',
     emptyChatHint: '',
   },
 } as const;

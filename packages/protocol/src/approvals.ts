@@ -238,6 +238,9 @@ function segment(seg: Segment, ctx: JudgeContext): Judgement {
     if (gsub === 'push') return worst(out, hasFlag(words, '--force', '-f', '--force-with-lease', '--mirror', '--delete') || words.some((w) => w.startsWith('+') || w.startsWith('--force'))
       ? j('serious', 'force-push', 'Force-push can overwrite shared history') : j('caution', 'git.push', 'Sends commits to a remote'));
     if (gsub === 'reset' && words.includes('--hard')) return worst(out, j('caution', 'git.destructive', 'Throws away uncommitted work'));
+    // ticket 1259: rewriting commits that may already be shared asks first.
+    if (gsub === 'filter-branch' || gsub === 'filter-repo') return worst(out, j('serious', 'git.filter', APPROVALS.copy.rewritesAllHistory));
+    if (gsub === 'rebase' || (gsub === 'commit' && words.includes('--amend'))) return worst(out, j('caution', 'git.rewrite', APPROVALS.copy.rewritesHistory));
     if (gsub === 'clean') return worst(out, j('caution', 'git.destructive', 'Deletes untracked files'));
     if (gsub === 'config' && words.includes('--global')) return worst(out, j('caution', 'git.config', 'Changes your global git settings'));
     if (gsub === 'submodule' && words.slice(words.indexOf('submodule') + 1).every((w) => ['status', 'summary'].includes(w) || isFlag(w))) return worst(out, j('safe', 'git.local', 'git submodule status'));
@@ -260,7 +263,7 @@ function segment(seg: Segment, ctx: JudgeContext): Judgement {
         const root = normalize(t.startsWith('/') ? t : `${ctx.base ?? ctx.cwd}/${t}`) === ctx.cwd;
         each = root || t === '.' || t === '..' ? j('serious', 'delete.outside', 'Deletes the whole project folder')
           : recursive && !(APPROVALS.disposableDirs as readonly string[]).includes(base) ? j('caution', 'delete.recursive-project', `Recursive delete: ${t}`)
-          : wild && recursive ? j('caution', 'delete.recursive-project', `Recursive delete: ${t}`) : j('safe', 'delete.project', 'Inside the project');
+          : recursive ? j('caution', 'delete.recursive-project', `Recursive delete: ${t}`) : j('caution', 'delete.project', `Deletes ${t}`);
       } else each = writePath(t, ctx, true);
       r = worst(r, each);
     }
@@ -299,25 +302,44 @@ function segment(seg: Segment, ctx: JudgeContext): Judgement {
     return worst(out, r);
   }
   if (cmd === 'find') {
-    if (words.some((w) => ['-delete', '-exec', '-execdir', '-ok'].includes(w))) return worst(out, j('caution', 'bash.unknown', 'find that deletes or runs commands'));
+    // ticket 1259: `find -delete` (or `-exec rm`) deletes everything it finds: High, like a recursive delete. Running another command stays Medium.
+    const execd = words.findIndex((w) => ['-exec', '-execdir', '-ok', '-okdir'].includes(w));
+    if (words.includes('-delete') || (execd >= 0 && (APPROVALS.deleteCommands as readonly string[]).includes((words[execd + 1] ?? '').split('/').pop() ?? ''))) return worst(out, j('serious', 'delete.find', APPROVALS.copy.findDeletes));
+    if (execd >= 0) return worst(out, j('caution', 'bash.unknown', 'find that runs a command on each file'));
     let r = j('safe', 'read.safe', 'Only reads');
     for (const t of pathArgs(words).filter((w) => w.includes('/') || w === '.')) r = worst(r, readPath(t, ctx));
     return worst(out, r);
   }
-  if (cmd === 'xargs') return worst(out, j('caution', 'bash.unknown', 'xargs runs other commands'));
+  if (cmd === 'xargs') {
+    const inner = words.slice(1).find((w) => !isFlag(w) && !/^\d+$/.test(w))?.split('/').pop() ?? '';
+    return worst(out, (APPROVALS.deleteCommands as readonly string[]).includes(inner) ? j('serious', 'delete.xargs', APPROVALS.copy.xargsDeletes) : j('caution', 'bash.unknown', 'xargs runs other commands'));
+  }
   if ((APPROVALS.devRunners as readonly string[]).includes(cmd)) {
-    const subc = words.slice(1).find((w) => !isFlag(w)) ?? '';
+    // ticket 1259: `pnpm --filter web test`, `pnpm --dir apps/x exec vitest`: a packager's value flags are not its subcommand.
+    const packager = PACKAGERS.includes(cmd);
+    const pos = packager ? positionals(words, APPROVALS.packagerValueFlags) : words.slice(1).filter((w) => !isFlag(w));
+    const subc = pos[0] ?? '';
+    // `yarn npm publish`, `pnpm -r publish`: a publish anywhere in a packager's words publishes.
+    if (packager && pos.includes('publish')) return worst(out, j('serious', 'publish', 'Publishes a package'));
+    if (packager && subc === 'exec') {
+      const tool = (pos[1] ?? '').split('/').pop() ?? '';
+      return worst(out, (APPROVALS.devRunners as readonly string[]).includes(tool) || (APPROVALS.devSubcommands as readonly string[]).includes(tool)
+        ? j('safe', 'dev.run', `Runs ${tool}`) : j('caution', 'bash.script', `${cmd} exec runs ${tool || 'a program'}`));
+    }
     if (['npm', 'pnpm', 'yarn', 'bun'].includes(cmd) && (APPROVALS.installSubcommands as readonly string[]).includes(subc)) {
       return worst(out, words.includes('-g') || words.includes('--global') || words.includes('global')
-        ? j('caution', 'pkg.global', 'Global install') : j('safe', 'pkg.install', 'Package install inside the project'));
+        ? j('caution', 'pkg.global', 'Global install') : j('caution', 'pkg.install', APPROVALS.copy.installs));
     }
     if (cmd === 'npx' || (cmd === 'pnpm' && subc === 'dlx') || (cmd === 'bun' && subc === 'x')) {
       const tool = (cmd === 'npx' ? words.slice(1) : words.slice(2)).find((w) => !isFlag(w)) ?? '';
       return worst(out, (APPROVALS.devRunners as readonly string[]).includes(tool) || (APPROVALS.devSubcommands as readonly string[]).includes(tool)
         ? j('safe', 'dev.run', `Runs ${tool}`) : j('caution', 'bash.script', `npx runs ${tool || 'a downloaded program'}`));
     }
-    if (['publish', 'login', 'logout', 'whoami', 'token', 'adduser', 'owner', 'access'].includes(subc)) return worst(out, subc === 'publish' ? j('serious', 'publish', 'Publishes a package') : j('caution', 'bash.unknown', `${cmd} ${subc}`));
+    if (['publish', 'login', 'logout', 'whoami', 'token', 'adduser', 'owner', 'access'].includes(subc)) return worst(out, subc === 'publish' ? j('serious', 'publish', 'Publishes a package')
+      // ticket 1259: a registry token or a package's owners and access are account changes: High. Signing out or asking who you are is Medium.
+      : ['token', 'owner', 'access', 'adduser', 'login'].includes(subc) ? j('serious', 'registry.account', APPROVALS.copy.registryAccount(cmd)) : j('caution', 'bash.unknown', `${cmd} ${subc}`));
     if (cmd === 'cargo' && subc === 'install') return worst(out, j('caution', 'pkg.global', 'cargo install is global'));
+    if (cmd === 'cargo' && (subc === 'add' || subc === 'update' || subc === 'fetch')) return worst(out, j('caution', 'pkg.install', APPROVALS.copy.installs));
     if (cmd === 'go' && ['install', 'get', 'mod', 'work', 'generate'].includes(subc)) return worst(out, j('safe', 'dev.run', `go ${subc}`));
     if (['pytest', 'vitest', 'jest', 'tsc', 'eslint', 'prettier', 'ruff', 'black', 'mypy', 'tsx', 'turbo', 'nx', 'biome', 'oxlint', 'rustfmt', 'playwright', 'maestro', 'make', 'swift', 'xcodebuild', 'gradle', 'mvn'].includes(cmd)
       || (APPROVALS.devSubcommands as readonly string[]).includes(subc) || subc === '') return worst(out, j('safe', 'dev.run', `${cmd} ${subc}`.trim()));
@@ -330,6 +352,9 @@ function segment(seg: Segment, ctx: JudgeContext): Judgement {
   if (['node', 'python', 'python3', 'ruby', 'deno', 'perl'].includes(cmd) && words.length > 1 && words.slice(1).every((w) => (APPROVALS.versionFlags as readonly string[]).includes(w))) {
     return worst(out, j('safe', 'dev.run', `${cmd} version`));
   }
+  // ticket 1259: `python -m pytest`, `./gradlew test`: a test, lint or build tool run through its usual launcher.
+  if ((cmd === 'python' || cmd === 'python3') && words[1] === '-m' && (APPROVALS.pythonDevModules as readonly string[]).includes(words[2] ?? '')) return worst(out, j('safe', 'dev.run', `Runs ${words[2]}`));
+  if ((cmd === 'gradlew' || cmd === 'mvnw') && words.slice(1).filter((w) => !isFlag(w)).every((w) => (APPROVALS.buildTasks as readonly string[]).includes(w))) return worst(out, j('safe', 'dev.run', `${cmd} ${words.slice(1).join(' ')}`.trim()));
   if (cmd === 'node' || cmd === 'python' || cmd === 'python3' || cmd === 'bash' || cmd === 'sh' || cmd === 'zsh' || cmd === 'ruby' || cmd === 'deno' || cmd.startsWith('./') || words[0]!.startsWith('./')) {
     return worst(out, j('caution', 'bash.script', `Runs a program: ${words.slice(0, 2).join(' ')}`));
   }
@@ -373,7 +398,7 @@ export function judgeBash(command: string, ctx: JudgeContext): Judgement {
 
 const DELETE_CMDS = ['rm', 'rmdir', 'unlink', 'trash'];
 const PACKAGERS = ['npm', 'pnpm', 'yarn', 'bun'];
-const PACKAGER_NOT_SCRIPT = ['install', 'i', 'add', 'ci', 'update', 'up', 'upgrade', 'remove', 'rm', 'uninstall', 'link', 'publish', 'dlx', 'x'];
+const PACKAGER_NOT_SCRIPT = ['install', 'i', 'add', 'ci', 'update', 'up', 'upgrade', 'remove', 'rm', 'uninstall', 'link', 'publish', 'dlx', 'x', 'exec'];
 const DELETE_LIST_CAP = 3;
 /** A script whose name says it ships, publishes or touches production is serious, whichever packager runs it. */
 const SHIPPING_SCRIPT = /deploy|publish|release|ship|prod/i;
@@ -443,7 +468,7 @@ function scriptName(command: string): string | null {
   const words = segments[0]!.words;
   const cmd = (words[0] ?? '').split('/').pop() ?? '';
   if (!PACKAGERS.includes(cmd)) return null;
-  const rest = words.slice(1).filter((w) => !w.startsWith('-'));
+  const rest = positionals(words, APPROVALS.packagerValueFlags);
   if (rest[0] === 'run' || rest[0] === 'run-script') return rest[1] ?? null;
   if (rest[0] && !PACKAGER_NOT_SCRIPT.includes(rest[0])) return rest[0];
   return null;
@@ -474,7 +499,7 @@ function packagerScript(command: string): boolean {
   return segments.every((s) => {
     const cmd = (s.words[0] ?? '').split('/').pop() ?? '';
     if (!PACKAGERS.includes(cmd)) return false;
-    const sub = s.words.slice(1).find((w) => !w.startsWith('-')) ?? '';
+    const sub = positionals(s.words, APPROVALS.packagerValueFlags)[0] ?? '';
     return sub !== '' && !PACKAGER_NOT_SCRIPT.includes(sub);
   });
 }
@@ -505,7 +530,8 @@ export function approvalForCommand(command: string, ctx: JudgeContext): { level:
   }
   if (irreversibleGit(command)) level = 'serious';
   if (judged.ruleId === 'bash.unknown') {
-    level = 'serious';
+    // ticket 1259: a command this app does not know asks first (Medium); it is High only when a High rule matches.
+    level = worseLevel(level, 'caution');
     // A reason that is only words of the command ("pnpm @idx/renderer") says nothing; say plainly why it is High.
     if (reason.startsWith('Unrecognised command:') || reason.split(' ').every((w) => command.includes(w))) reason = 'Runs a command this app has not classified';
   }

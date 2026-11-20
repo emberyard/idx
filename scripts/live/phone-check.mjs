@@ -179,11 +179,12 @@ try {
   await shot('2a-bypass-confirm');
   await tap('[data-testid=bypass-cancel]');
   check('Cancel leaves the mode on Ask first', await P.eval(`document.querySelector('[data-testid=mode-ask]').getAttribute('aria-pressed') === 'true'`));
-  await type('[data-testid=first-message]', '!permission please run the tests');
+  // The fake agent asks to run an ordinary test script (Low risk since #1068's classifier): the check is about answering from the phone, not about risk.
+  await type('[data-testid=first-message]', '!permission pnpm test');
   await shot('2-new-chat');
   await tap('[data-testid=start-chat]');
   await until('chat with approval', () => has('[data-testid=permission]'), 20000);
-  check('the chat opens with the message and the approval card', /please run the tests/.test(await text()));
+  check('the chat opens with the message and the approval card', /pnpm test/.test(await text()));
   await shot('3-approval');
   const chatHash = await P.eval('location.hash');
 
@@ -261,7 +262,7 @@ try {
   await host.call('session.send', { id: sA.id, input: { text: `!permission echo ${secret}` } });
   const appr = await until('approval alert', () => pushSvc.pushes.find((x) => x.payload.kind === 'approval' && x.payload.sessionId === sA.id), 15000).catch(() => null);
   check('S2: a chat waiting for approval alerts the phone: "alpha" / "<chat> · Needs you"', !!appr && appr.payload.title === 'alpha' && /Needs you$/.test(appr.payload.body) && appr.headers.urgency === 'high', appr?.payload);
-  check('S2: no alert holds message text', !JSON.stringify(pushSvc.pushes).includes(secret) && !JSON.stringify(pushSvc.pushes).includes('please run the tests'));
+  check('S2: no alert holds message text', !JSON.stringify(pushSvc.pushes).includes(secret) && !JSON.stringify(pushSvc.pushes).includes('pnpm test'));
   // Answer it on the Mac: the turn finishes -> "Finished".
   const pendA = (await host.call('session.messages', { id: sA.id })).pendingPermissions[0];
   if (pendA) await host.call('session.answerPermission', { id: sA.id, permissionId: pendA.id, decision: 'allow' });
