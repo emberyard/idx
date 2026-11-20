@@ -1,5 +1,4 @@
-import { PHONE_ACCESS, SANDBOX_CLEANUP_DEFAULT_DAYS, UNITS } from '@idx/protocol/config';
-import { AWAY_ANSWER } from '@idx/protocol/config-away';
+import { PHONE_ACCESS, SANDBOX_CLEANUP_DEFAULT_DAYS } from '@idx/protocol/config';
 import { HostSettings } from '@idx/protocol/schemas';
 import type { HostDeps } from '../context.js';
 
@@ -34,22 +33,6 @@ export class SettingsService {
     const key = `once:${name}`;
     const inserted = this.deps.db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING').run(key, 'true');
     return inserted.changes === 1;
-  }
-
-  /**
-   * One time: the old seconds timer ("allow a safe request after N s") becomes the one wait the Trust row shows, in whole minutes
-   * (never below `unansweredFloor`), and the seconds timer is cleared, so what Settings shows is what runs. A wait the person already
-   * chose in minutes wins. Returns true when it changed anything.
-   */
-  migrateUnansweredWait(): boolean {
-    if (!this.firstTime('unanswered-wait')) return false;
-    const s = this.get();
-    const sec = s.approvalTimeoutSec ?? 0;
-    if (sec <= 0) return false;
-    const away = s.approvalAwayMinutes ?? AWAY_ANSWER.offMinutes;
-    const minutes = away > AWAY_ANSWER.offMinutes ? away : Math.max(AWAY_ANSWER.unansweredFloor, Math.round(sec / UNITS.secondsPerMinute));
-    this.set({ approvalAwayMinutes: minutes, approvalTimeoutSec: 0 });
-    return true;
   }
 
   /** IDX-932: back to the default: the stored rows go, so `get` falls back to DEFAULTS or "absent". */

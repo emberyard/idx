@@ -543,7 +543,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
 /** ticket 275: what Antigravity is here and where the line is, said once, with Google's own words behind the link. */
 export function AntigravityNote() {
   return (
-    <div data-testid="antigravity-note" className="flex flex-col gap-1 px-1 text-xs text-muted-foreground">
+    <div data-testid="antigravity-note" className="flex flex-col gap-1 text-xs text-muted-foreground">
       <p className="text-foreground">{ANTIGRAVITY.copy.explain}</p>
       <Fold id="antigravity-details" label="Details">
         <div className="flex flex-col gap-1 pt-1">

@@ -8593,7 +8593,7 @@ export const CONNECTIONS = {
     stepNoVersion: (name: string) => `${name} did not print a version. Reinstall it.`,
     stepSignIn: 'An account is not signed in. Sign in from Settings, Accounts. This page does not sign in.',
     stepCheck: 'An account has not been checked lately. Check it on Settings, Accounts. This page does not check it.',
-    stepMcp: 'A connection is not connected. Read it in the list below.',
+    stepMcp: 'A tool connection did not start. See it in the list below.',
     stepPhone: 'This Mac is not reachable by a phone. Open Settings, Phone to see why. This page does not turn it on.',
     stepOk: 'Nothing needs a fix.',
     openAccounts: 'Accounts',
@@ -11687,6 +11687,7 @@ export const APPROVALS = {
   ] as readonly { re: string; name: string }[],
   copy: {
     timeoutLabel: 'If I don’t answer',
+    timeoutChoice: (sec: number): string => `Within ${sec} s`,
     timeoutHelp: 'Safe requests are allowed after this long and the chat goes on. Serious ones always wait for you.',
     cautionLabel: 'Allow cautious requests when I’m away',
     cautionHelp: 'Only when no IDX window is in focus. Off: they wait for you.',

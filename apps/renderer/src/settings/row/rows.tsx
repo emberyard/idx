@@ -174,8 +174,8 @@ export function SegmentedRow<V extends string>({ k, label, help, more, enc, mode
   const w = wordsOf(k, label, help);
   return (
     <SettingRow k={k} label={w.label} help={w.help} more={more} changed={m.changed} defaultLabel={defaultText(m.default, options)} onReset={() => m.reset()}>
-      <Segmented label={w.label} value={m.value} options={options.map((o) => ({ value: o.value, label: o.label, ...(o.hint ? { hint: o.hint } : {}) }))}
-        onValueChange={(v) => (onChange ? onChange(v) : m.set(v))} {...(disabled || !m.ready ? { className: 'pointer-events-none opacity-(--idx-effect-disabled-opacity)' } : {})} />
+      <Segmented label={w.label} value={m.value} options={options.map((o) => ({ value: o.value, label: o.label, ...(o.hint ? { hint: o.hint } : {}), ...(disabled || !m.ready ? { disabled: true } : {}) }))}
+        onValueChange={(v) => (onChange ? onChange(v) : m.set(v))} />
     </SettingRow>
   );
 }
@@ -214,10 +214,13 @@ export function TextRow({ k, label, help, more, enc, model, disabled, path = fal
   };
   return (
     <SettingRow k={k} label={w.label} help={w.help} more={more} error={error} changed={m.changed} defaultLabel={defaultText(m.default)} onReset={() => { setDraft(null); setError(null); m.reset(); }}>
-      {prefix ? <span className="shrink-0 type-meta text-muted-foreground" aria-hidden>{prefix}</span> : null}
-      <Input size="sm" aria-label={w.label} {...(testId ? { 'data-testid': testId } : {})} aria-invalid={error ? true : undefined} value={shown} placeholder={placeholder ?? String(m.default ?? '')} disabled={disabled || !m.ready}
-        className={cn(short ? 'w-28 text-right tabular-nums' : path ? 'w-100' : 'w-70')} onChange={(e) => setDraft(e.target.value)} onBlur={commit}
-        onKeyDown={(e) => { if (e.key === 'Enter') commit(); else if (e.key === 'Escape' && draft !== null) { e.stopPropagation(); setDraft(null); setError(null); } }} />
+      <span className="relative inline-flex shrink-0 items-center">
+        {prefix ? <span className="pointer-events-none absolute left-2.5 type-meta text-muted-foreground" aria-hidden>{prefix}</span> : null}
+        <Input size="sm" aria-label={w.label} {...(testId ? { 'data-testid': testId } : {})} aria-invalid={error ? true : undefined} value={shown} placeholder={placeholder ?? String(m.default ?? '')} disabled={disabled || !m.ready}
+          className={cn(short ? 'w-28 text-right tabular-nums' : path ? 'w-100' : 'w-70', prefix && 'pl-6')} onChange={(e) => setDraft(e.target.value)} onBlur={commit}
+          onKeyDown={(e) => { if (e.key === 'Enter') commit(); else if (e.key === 'Escape' && draft !== null) { e.stopPropagation(); setDraft(null); setError(null); } }} />
+      </span>
+      {short ? <span className="w-8 shrink-0" aria-hidden /> : null}
     </SettingRow>
   );
 }
@@ -244,7 +247,7 @@ export function NumberRow({ k, label, help, more, enc, model, disabled, unit, mi
       <Input size="sm" inputMode="numeric" aria-label={w.label} {...(testId ? { 'data-testid': testId } : {})} aria-invalid={error ? true : undefined} value={shown} placeholder={placeholder ?? (m.default === null || m.default === undefined ? '' : String(m.default))}
         disabled={disabled || !m.ready} className="w-28 text-right tabular-nums" onChange={(e) => setDraft(e.target.value)} onBlur={commit}
         onKeyDown={(e) => { if (e.key === 'Enter') commit(); else if (e.key === 'Escape' && draft !== null) { e.stopPropagation(); setDraft(null); setError(null); } }} />
-      {unit ? <span className="shrink-0 type-meta text-muted-foreground">{unit}</span> : null}
+      <span className="w-8 shrink-0 type-meta text-muted-foreground">{unit ?? ''}</span>
     </SettingRow>
   );
 }
