@@ -48,9 +48,6 @@ export function ChatTag({ status, unread }: { status: Session['status']; unread:
   return <><span className="unread-dot" aria-hidden /><Badge status="new" data-testid="chat-unread">{PHONE_WORDS.state.new_reply}</Badge></>;
 }
 
-/** Every permission mode, including Bypass, is ink. Amber is never a mode. */
-export const modeClass = (_mode: string | undefined): string => '';
-
 /** IDX-1171: the 4-bar exposure glyph, the desktop's: a mode fills `step` of the bars. */
 export function ModeBars({ mode }: { mode: string }) {
   const { step } = permissionModeInfo(mode as PermissionModeId);
@@ -65,7 +62,7 @@ export function ModeBars({ mode }: { mode: string }) {
 export function ModeMark({ mode, word = true }: { mode: string; word?: boolean }) {
   const info = permissionModeInfo(mode as PermissionModeId);
   return (
-    <span className={`mode-mark${modeClass(mode)}`} data-testid="mode-mark" data-mode={info.id}>
+    <span className="mode-mark" data-testid="mode-mark" data-mode={info.id}>
       {word ? <span className="mode-word">{info.label}</span> : null}
     </span>
   );
@@ -254,7 +251,7 @@ export function dismissBypassNotice(projectId: string): void {
 export function BypassOnce({ held, onDismiss }: { held: Parameters<typeof bypassAsksSentence>[0] | undefined; onDismiss(): void }) {
   return (
     <div className="bypass-once" data-bypass-notice data-testid="bypass-notice">
-      <Notice data-testid="bypass-asks">{`Bypass is on. ${bypassAsksSentence(held ?? BYPASS_HELD.defaultHeld)}`}</Notice>
+      <Notice data-testid="bypass-asks">{`${permissionModeInfo('bypass').label} is on. ${bypassAsksSentence(held ?? BYPASS_HELD.defaultHeld)}`}</Notice>
       <IconButton variant="quiet" aria-label="Close" data-testid="bypass-notice-close" onClick={onDismiss}><Icon name="x" /></IconButton>
     </div>
   );

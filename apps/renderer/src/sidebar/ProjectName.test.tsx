@@ -15,8 +15,11 @@ describe('ProjectName mode badge (IDX-408)', () => {
     expect(document.querySelector('[data-mode-badge="mode"]')).toHaveAttribute('title', 'Plan only');
     usePrefs.setState({ ...DEFAULT_PREFS, modeByProject: { p1: 'bypass' }, bypassConfirmed: { p1: true } });
     renderWithIdx(<ProjectName project={project} />, { state: { projects: { p1: project } } });
-    // ticket 1171: a project that starts chats in Bypass says so, in red (it was composer-only, ticket 755).
-    expect(document.querySelector('[data-mode-badge="danger"]')).toHaveAttribute('title', 'Bypass');
+    // the bypass colour rule: a project that starts chats in Bypass says so in sidebar ink, never red.
+    const badge = document.querySelector('[data-mode-badge="mode"]');
+    expect(badge).toHaveAttribute('title', 'Bypass');
+    expect(badge).toHaveAttribute('data-mode', 'bypass');
+    expect(badge?.className ?? '').not.toMatch(/danger/);
     usePrefs.setState({ ...DEFAULT_PREFS });
   });
 });
