@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { checkFailure, describeUpdate, footerShows, whatsNewGroups } from './updateText';
-import { USER_NOTES, USER_NOTE_BANNED } from '@idx/protocol/changelog';
+import { USER_NOTES, USER_NOTE_BANNED } from '@idx/protocol/whats-new-notes';
 import { changelogEntry } from '#config';
 
 describe('describeUpdate (IDX-226)', () => {
