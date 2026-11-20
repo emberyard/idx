@@ -1,0 +1,12 @@
+appId: dev.emberyard.idx.phone
+# Journey: start a chat. Type what it should do; Start becomes available. Fixture scene: new.
+---
+- extendedWaitUntil:
+    visible:
+      id: screen-new-chat
+    timeout: 15000
+- tapOn:
+    id: composer
+- inputText: "Add tests for the crop helper"
+- assertVisible:
+    id: send

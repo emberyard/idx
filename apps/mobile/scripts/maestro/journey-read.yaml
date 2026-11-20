@@ -1,0 +1,18 @@
+appId: dev.emberyard.idx.phone
+# Journey: read a chat. Your message is a bubble; the work of a turn is one line that opens its steps. Fixture scene: chat.
+---
+- extendedWaitUntil:
+    visible:
+      id: chat-thread
+    timeout: 15000
+- assertVisible:
+    id: msg-user
+- scrollUntilVisible:
+    element:
+      id: tool-fold-toggle
+    direction: DOWN
+    timeout: 8000
+- tapOn:
+    id: tool-fold-toggle
+- assertVisible:
+    id: tool-fold
