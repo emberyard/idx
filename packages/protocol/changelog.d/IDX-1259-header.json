@@ -1,0 +1,12 @@
+{
+  "headline": "A calmer header: the four panels, then the chat menu",
+  "fixed": [
+    "Beside a chat the header's right side is Changes, Files, Browser and Terminal (the one open is highlighted), then the chat menu. The extra panel button left; ⌘J and View ▸ Toggle Right Panel still open and close the panel.",
+    "Show terminal moved into the chat menu (More ▸ Show terminal). While a chat is shown as its terminal, the button back to the chat stays in the header.",
+    "Inbox, Projects and Activity no longer show the panel buttons, since no chat is open there.",
+    "Stop in the message box is a plain round button, so Send stays the one coloured button.",
+    "On the Projects page, New chat and Pin no longer cover the Active time when you point at a row.",
+    "The Background work list above the message box shows as a card again instead of a thin line.",
+    "Every request in the Inbox has its Allow or Review as the filled button, so the cards look the same."
+  ]
+}

@@ -77,23 +77,20 @@ describe('IDX-1215 D14: the terminal control keeps its place', () => {
       }
     }
   });
-  it('hovering the dimmed terminal control shows why, on a wrapper the button does not swallow', () => {
+  it('IDX-1259: in the top bar a chat shown as a chat has no terminal icon (Show terminal is in ⋯, dimmed with its reason)', () => {
     const slot = document.createElement('div');
     document.body.appendChild(slot);
     useHeaderSlot.getState().setEl(slot);
-    const gem = makeSession({ ...s1, kind: 'gemini', status: 'needs_you', providerSessionId: 'gemini:abc', profileId: 'gemini' });
-    renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: gem }, profiles: [makeProfile({ id: 'gemini', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' })] } });
-    const hold = slot.querySelector('[data-terminal-hold]') as HTMLElement;
-    const button = within(hold).getByRole('button');
-    expect(button).toHaveAttribute('aria-disabled', 'true');
-    expect(button).not.toBeDisabled();
-    vi.useFakeTimers();
-    fireEvent.pointerEnter(hold);
-    act(() => { vi.advanceTimersByTime(600); });
-    expect(screen.getByRole('tooltip')).toHaveTextContent(CHAT_TERMINAL.copy.needsYou);
-    vi.useRealTimers();
-    useHeaderSlot.getState().setEl(null);
-    slot.remove();
+    try {
+      const gem = makeSession({ ...s1, kind: 'gemini', status: 'needs_you', providerSessionId: 'gemini:abc', profileId: 'gemini' });
+      renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: gem }, profiles: [makeProfile({ id: 'gemini', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' })] } });
+      expect(slot.querySelector('[data-terminal-hold]')).toBeNull();
+      expect(slot.querySelector('[data-testid="chat-cli-toggle"], [data-testid="chat-cli-slot"]')).toBeNull();
+      expect(within(slot).getByRole('button', { name: 'More chat actions' })).toBeInTheDocument();
+    } finally {
+      useHeaderSlot.getState().setEl(null);
+      slot.remove();
+    }
   });
   it('a failed chat keeps the same switch', () => {
     renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: makeSession({ ...s1, status: 'error' }) }, attention: [makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'error', since: 1, summary: 'Stopped' })] } });

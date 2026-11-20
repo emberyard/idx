@@ -33,8 +33,8 @@ const COL = {
   chats: 'hidden w-12 shrink-0 text-right tabular-nums @5xl:block',
   activity: 'hidden w-16 shrink-0 text-right tabular-nums @xl:block',
   state: 'hidden w-28 shrink-0 @6xl:block',
-  /** The row's own actions: a slot in the row (never drawn over a column), wide enough for New chat, Pin and the menu. */
-  actions: 'flex w-36 shrink-0 items-center justify-end gap-1',
+  /** The row's own actions: a slot in the row (never drawn over a column), wide enough for New chat, Pin and the menu (IDX-1259: 144 px let New chat spill over Active). */
+  actions: 'flex w-44 shrink-0 items-center justify-end gap-1',
   window: 'hidden w-28 shrink-0 @7xl:block',
 } as const;
 

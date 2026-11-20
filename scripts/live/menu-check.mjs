@@ -280,8 +280,8 @@ try {
   await sleep(500);
   await openChat(M, 'chat-a');
   // file tree row context menu
-  if ((await M.eval(`document.querySelector('button[aria-label="Toggle right panel"]')?.getAttribute('aria-pressed')`)) !== 'true') {
-    await M.eval(`document.querySelector('button[aria-label="Toggle right panel"]')?.click()`);
+  if ((await M.eval(`document.querySelector('button[data-panel-toggle="files"]')?.getAttribute('aria-pressed')`)) !== 'true') {
+    await M.eval(`document.querySelector('button[data-panel-toggle="files"]')?.click()`);
   }
   await M.eval(`[...document.querySelectorAll('button, [role=tab]')].find((x) => /^files$/i.test((x.getAttribute('aria-label') || x.innerText || '').trim()))?.click()`);
   await until('file row', () => M.eval(`!!document.querySelector('[role=tree] [role=treeitem], [data-file-row]')`), 8000);

@@ -154,7 +154,7 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, liste
     return (
       <li ref={root} data-testid="inbox-row" data-session={sessionId} data-kind={kind} data-risk={tier ?? undefined} data-active={active || undefined} data-disarmed={disarmed || undefined} aria-busy={disarmed || undefined} tabIndex={-1} style={heldHeight > 0 ? { minHeight: heldHeight } : undefined} onClickCapture={capture} onPointerDownCapture={(e) => { if (disarmed && (e.target as Element).closest('button')) { e.stopPropagation(); e.preventDefault(); } }}
         className={cn('group/row relative flex flex-col gap-1 rounded-lg', !active && 'outline-none', active && 'row-current', arrived && 'rail-in', disarmed && '[&_button]:cursor-progress')}>
-        <ApprovalCard permission={request} variant="row" active={active && listen && !disarmed} showProject={showProject} primary={primary} />
+        <ApprovalCard permission={request} variant="row" active={active && listen && !disarmed} showProject={showProject} />
         {more > 0 ? <Button variant="quiet" size="sm" data-testid="row-more" onClick={open} className="ml-3 self-start">{C.moreInChat(more)}</Button> : null}
         <Tooltip label={C.menu} className="absolute top-4 right-4">
           <IconButton size="xs" label={C.menu} data-row-menu aria-haspopup="menu" aria-expanded={menu} className="opacity-0 transition-quick group-hover/row:opacity-100 focus-visible:opacity-100"

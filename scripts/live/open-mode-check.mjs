@@ -106,8 +106,8 @@ try {
   const clickTerminalOffer = async () => {
     const direct = await M.eval(`(() => { const b = [...document.querySelectorAll('button')].find((x) => (x.getAttribute('aria-label') || '').trim() === 'Start in the Claude terminal instead'); if (!b) return false; b.click(); return true; })()`);
     if (direct) return true;
-    if ((await M.eval(`document.querySelector('button[aria-label="Toggle right panel"]')?.getAttribute('aria-pressed')`)) !== 'true') {
-      await M.eval(`document.querySelector('button[aria-label="Toggle right panel"]')?.click()`);
+    if ((await M.eval(`document.querySelector('button[data-panel-toggle="files"]')?.getAttribute('aria-pressed')`)) !== 'true') {
+      await M.eval(`document.querySelector('button[data-panel-toggle="files"]')?.click()`);
     }
     await M.eval(`[...document.querySelectorAll('[role=tab]')].find((t) => (t.getAttribute('aria-label') || t.textContent || '').includes('Terminal'))?.click()`);
     return M.eval(`(() => { const names = ['New Claude terminal', 'New Claude chat in a terminal']; const b = [...document.querySelectorAll('button')].find((x) => names.includes((x.getAttribute('aria-label') || x.textContent || '').trim())); if (!b) return false; b.click(); return true; })()`);

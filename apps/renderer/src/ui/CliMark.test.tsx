@@ -236,11 +236,9 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
       expect(tray).toBeTruthy();
       expect(tray!.className).toContain('gap-0.5');
       expect(within(row).getByRole('img', { name: 'Runs on Claude · Big Model · Personal' })).toHaveAttribute('data-cli-tone', 'colour');
-      // The terminal control keeps a 28 px slot even when this chat has nothing to switch, so the more button does not jump.
-      const slot = row.querySelector('[data-testid="chat-cli-slot"], [data-testid="chat-cli-toggle"]');
-      expect(slot).toBeTruthy();
-      expect(slot!.className).toMatch(/size-control-sm/);
-      for (const btn of [within(row).getByTestId('chat-cli-toggle'), within(row).getByRole('button', { name: 'More chat actions' })]) {
+      // IDX-1259: the terminal switch is in ⋯ (Show terminal) while the chat shows as a chat: no icon, no empty slot in the bar.
+      expect(row.querySelector('[data-testid="chat-cli-slot"], [data-testid="chat-cli-toggle"]')).toBeNull();
+      for (const btn of [screen.getByRole('button', { name: 'More chat actions' })]) {
         expect(btn).toHaveAttribute('data-size', 'sm');
         expect(btn.className).toContain('size-control-sm');
         expect(btn.className).toContain('[&_svg]:size-icon');

@@ -1049,7 +1049,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             ) : null}
             {working ? (
               <Tooltip label={STOP_TOOLTIP}>
-                <IconButton label={COMPOSER.stop} shape="round" size="md" variant="primary" data-stop onClick={() => { if (sessionId) askStop(sessionId); }}>
+                <IconButton label={COMPOSER.stop} shape="round" size="md" variant="secondary" data-stop onClick={() => { if (sessionId) askStop(sessionId); }}>
                   <span data-stop-glyph aria-hidden className="size-[calc(var(--idx-size-spacing)*2.5)] shrink-0 rounded-[calc(var(--idx-size-spacing)*0.5)] bg-current" />
                   <span data-stop-word>{COMPOSER.stop}</span>
                 </IconButton>
