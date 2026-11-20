@@ -5977,8 +5977,11 @@ export const USAGE_READERS = {
   cursor: {
     command: 'cursor-agent',
     source: 'cursor usage',
-    pools: { plan: 'Plan', cursor: 'Cursor Models', other: 'Other Models' },
+    pools: { plan: 'Plan', cursor: 'Cursor Models', other: 'Other Models', onDemand: 'On-demand' },
+    /** The dashboard rejects cookie reads that do not come from its own site. */
+    site: 'https://cursor.com',
     signedOut: 'Cursor is not signed in. Run cursor-agent login in a terminal.',
+    expired: 'Cursor sign-in has expired. Run cursor-agent login in a terminal.',
     badAuth: 'Cursor sign-in could not be read.',
     keychain: 'Cursor sign-in in the Keychain could not be read.',
     unauthorized: 'Cursor refused the saved sign-in.',
@@ -5998,6 +6001,8 @@ export const USAGE_READERS = {
     command: 'codex',
     reason: 'Codex is not installed, so IDX cannot read a plan window.',
   },
+  /** A CLI with no plan-usage reader yet (Kimi, OpenCode). */
+  notRead: 'IDX does not read plan usage for this CLI yet.',
 } as const;
 
 /**
