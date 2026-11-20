@@ -34,7 +34,7 @@ describe('short fields share one trailing unit slot', () => {
       { client: createFakeHost({ 'settings.get': () => ({}) } as never) },
     );
     await settle();
-    const slot = (r: HTMLElement) => r.querySelector('span.w-8');
+    const slot = (r: HTMLElement) => r.querySelector('span.w-14');
     expect(slot(row('spendAlerts.dayUsd'))).not.toBeNull();
     expect(slot(row('stuckJobMinutes'))?.textContent).toBe('min');
     expect(row('spendAlerts.dayUsd').querySelector('[aria-hidden]')?.textContent).toBe('$');
