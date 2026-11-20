@@ -60,7 +60,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
   useRowFlip(listRef, [...pinnedIds, ...order].join('\n'));
   const row = (group: RowReorder) => (id: string) => {
     const x = byId.get(id);
-    return x ? <SessionRow key={x.id} session={x} now={now} nested={header} active={activeSession === x.id} reorder={group} onSelect={() => { if (activeSession !== x.id) hintSwitch('chat'); void actions.openChat(projectId, x.id); }} /> : null;
+    return x ? <SessionRow yieldMark key={x.id} session={x} now={now} nested={header} active={activeSession === x.id} reorder={group} onSelect={() => { if (activeSession !== x.id) hintSwitch('chat'); void actions.openChat(projectId, x.id); }} /> : null;
   };
   if (!project) return null;
   const noun = placeNoun(project);
@@ -109,7 +109,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
         {pinnedIds.map(row(pinnedGroup))}
         {chats.length === 0 ? null : order.map(row(recentGroup))}
         <ChatListTail projectId={projectId} listed={pinnedIds.length + order.length} total={chats.length} moreCount={sections.more.length} older={sections.parked} snoozed={sections.snoozed} extra={list.extra} setExtra={list.setExtra} olderOpen={list.olderOpen} setOlderOpen={list.setOlderOpen} cap={list.cap} nested={header}
-          renderRow={(x) => <SessionRow key={x.id} session={x} now={now} nested={header} active={activeSession === x.id} onSelect={() => { if (activeSession !== x.id) hintSwitch('chat'); void actions.openChat(projectId, x.id); }} />} />
+          renderRow={(x) => <SessionRow yieldMark key={x.id} session={x} now={now} nested={header} active={activeSession === x.id} onSelect={() => { if (activeSession !== x.id) hintSwitch('chat'); void actions.openChat(projectId, x.id); }} />} />
         {/* ticket 716: chats for this folder started outside the app (Labs: Chats started elsewhere). */}
         <StartedElsewhereRow projectId={projectId} nested={header} />
         {/* ticket 790: the text row only when the project has no chats. With chats, the header + is the same action. */}

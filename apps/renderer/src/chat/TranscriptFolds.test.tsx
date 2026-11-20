@@ -36,8 +36,8 @@ describe('transcript folds (ticket 246)', () => {
   it('the closed Worked row says what is inside: steps, failures, files, time', () => {
     renderWithIdx(<Transcript sessionId="s1" />, { state: state('s1', turn('s1')) });
     const row = screen.getByRole('button', { name: /^Worked/ });
-    expect(row).toHaveTextContent('Worked for · 3 steps · 1 failed · 1 file');
-    expect(row.parentElement?.querySelector('[data-work-time]')).toHaveTextContent('1m 34s');
+    expect(row).toHaveTextContent('Worked for 1m 34s · 3 steps · 1 failed · 1 file');
+    expect(row.querySelector('[data-work-time]')).toHaveTextContent('1m 34s');
     expect(row).toHaveAttribute('aria-expanded', 'false');
     expect(row.querySelector('[data-failed-count]')).toHaveTextContent('1 failed');
     expect(screen.queryByRole('button', { name: /Ran/ })).toBeNull(); // closed content is not in the page (or the tab order)

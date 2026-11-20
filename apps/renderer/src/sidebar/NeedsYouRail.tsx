@@ -42,7 +42,6 @@ function RailList({ items }: { items: NeedsYouEntry[] }) {
   const live = useIdx((s) => s.live);
   const liveKnown = useIdx((s) => s.liveKnown);
   const actions = useActions();
-  const activeId = useIdx((s) => (s.view === 'chat' ? s.activeSessionByProject[s.activeProjectId ?? ''] ?? null : null));
   const now = useNow(RENDERER.ageTickMs);
   // Past a dozen rows the group scrolls inside itself (never capped).
   const maxRows = LIST_CAPS.railExpandedRows * NEEDS_YOU.rowPx.one;

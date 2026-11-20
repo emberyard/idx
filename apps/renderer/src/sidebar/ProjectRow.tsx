@@ -197,15 +197,15 @@ export function ProjectRow({ project, now, reorder }: { project: Project; now: n
             <VirtualList items={shown} rowPx={NEEDS_YOU.rowPx.one} label={projectLabel(project)} virtualizeOver={LISTS.virtualizeOver} className="max-h-80"
               getKey={(item) => item.x.id}
               renderRow={({ x, group }) => (
-                <SessionRow session={x} now={now} nested active={active && activeSession === x.id} reorder={group}
+                <SessionRow yieldMark session={x} now={now} nested active={active && activeSession === x.id} reorder={group}
                   onSelect={() => void actions.openChat(project.id, x.id)} />
               )} />
           ) : shown.map(({ x, group }) => (
-            <SessionRow key={x.id} session={x} now={now} nested active={active && activeSession === x.id} reorder={group}
+            <SessionRow yieldMark key={x.id} session={x} now={now} nested active={active && activeSession === x.id} reorder={group}
               onSelect={() => void actions.openChat(project.id, x.id)} />
           ))}
           <ChatListTail projectId={project.id} listed={shown.length} total={chats.length} moreCount={sections.more.length} older={sections.parked} snoozed={sections.snoozed} extra={list.extra} setExtra={list.setExtra} olderOpen={list.olderOpen} setOlderOpen={list.setOlderOpen} cap={list.cap} nested
-            renderRow={(x) => <SessionRow key={x.id} session={x} now={now} nested active={active && activeSession === x.id} onSelect={() => void actions.openChat(project.id, x.id)} />} />
+            renderRow={(x) => <SessionRow yieldMark key={x.id} session={x} now={now} nested active={active && activeSession === x.id} onSelect={() => void actions.openChat(project.id, x.id)} />} />
           {chats.length === 0 ? (
             <Row variant="list" size="sm" title={SIDEBAR_NAV.copy.noChatsNewChat} leading={<span aria-hidden />}
               onClick={newChat.run} controlProps={{ className: ROW_NESTED, 'data-new-chat-in': project.id, 'aria-label': newChat.label, 'aria-description': SIDEBAR_NAV.copy.newChatIn(placeNoun(project)) }} />

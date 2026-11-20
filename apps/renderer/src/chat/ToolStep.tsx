@@ -406,6 +406,7 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   const elapsed = stepElapsed(call, status, now);
   const detailsItem = useMemo(() => refOfCall(call), [call.name, call.input, call.output, call.isError]); // eslint-disable-line react-hooks/exhaustive-deps
   const bash = call.name === 'Bash' ? bashTitle(call.input) : null;
+  const showVerb = !(bash && bash.described && !unrun);
   const verb = QUIET_WORK.stepVerb[call.name as keyof typeof QUIET_WORK.stepVerb] ?? toolTitle(call.name, call.input);
   // ticket 392: what was retried and why, in the header (the tool's own words, one line); the full text stays in the detail.
   const retriedText = unrun ? [call.name === 'Bash' ? bash?.title : toolSummary(call.name, call.input, rel), QUIET_WORK.toolRetried(retryReason(call.output))].filter(Boolean).join(' · ') : '';
@@ -416,7 +417,8 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   const head = (
     <>
       <FoldChevron open={open} className={cn(STEP_GRID.chevron, 'text-foreground')} />
-      <span className="type-verb shrink-0 text-foreground">{verb}</span>
+      {/* A described shell step already starts with its own verb ("Run the tests"): no second one before it. */}
+      <span className={cn('type-verb shrink-0 text-foreground', !showVerb && 'sr-only')}>{verb}</span>
       {/* The summary is always sans. A shell command with no description shows a short phrase, and the command in mono under it. The file name leads; its parent is quieter. */}
       <span data-tool-summary className="type-ui min-w-0 text-foreground">
         {shownFile && !unrun ? <span className="truncate">{shownFile.name}{shownFile.dir ? <span data-tool-dir className="text-muted-foreground">{` ${shownFile.dir}`}</span> : null}</span> : unrun ? <span className="truncate">{retriedText}</span> : bash && !bash.described ? (

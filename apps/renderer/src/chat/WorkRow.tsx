@@ -77,6 +77,7 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
         {/* ticket 942: the label never pulses. The live line under the thread is its one moving mark; a pulsing label beside it was a second. */}
         <span data-work-label data-live={item.live || undefined} className="min-w-0 truncate">
           {lead}
+          {took ? <span data-work-time className={cn('tabular-nums', ended && 'animate-footer-in')}>{` ${took}`}</span> : null}
           {steps > 0 ? ` \u00b7 ${plural(steps, 'step')}` : null}
           {failed > 0 ? <span data-failed-count>{` \u00b7 ${WORK_ROW.failed(failed)}`}</span> : null}
           {fixed > 0 ? <span data-failed-count="fixed">{` \u00b7 ${WORK_ROW.retried(fixed)}`}</span> : null}
@@ -92,7 +93,6 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
         ) : null}
         {/* ticket 361: the running step is named by the live status line at the bottom of the chat; not repeated here. */}
       </Button>
-      {took ? <span data-work-time className={cn('inline-block w-16 shrink-0 text-right text-xs tabular-nums text-subtle-foreground', ended && 'animate-footer-in')}>{took}</span> : <span data-work-time aria-hidden className="inline-block w-16 shrink-0" />}
       {item.diffMessageId && sessionId ? (
         <Button variant="quiet" size="sm" onClick={() => actions?.openDiff({ sessionId, messageId: item.diffMessageId! })} className="ml-auto shrink-0">{WORK_ROW.openDiff}</Button>
       ) : null}
