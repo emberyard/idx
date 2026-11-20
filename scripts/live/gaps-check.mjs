@@ -235,7 +235,8 @@ try {
   await M.eval(`document.querySelector('[data-elicitation-field=draft] input').click()`);
   await M.eval(`[...document.querySelectorAll('[data-elicitation-field=labels] input')][0].click()`);
   await sleep(200);
-  await M.eval(`[...document.querySelectorAll('[role=group][aria-label="Request for input"] button')].find((x) => x.innerText.trim() === ${JSON.stringify(ELICITATION.copy.submit)}).click()`);
+  // The form's one primary button (Send) is its submit button.
+  await M.eval(`document.querySelector('[role=group][aria-label="Request for input"] button[type=submit]').click()`);
   await calm(b);
   const ans = clog().find((e) => e.event === 'elicitation-answer');
   check('234: Submit sent accept with the typed fields to the CLI', ans?.response?.action === 'accept' && ans.response.content?.repo === 'emberyard/idx' && ans.response.content?.draft === true && JSON.stringify(ans.response.content?.labels) === '["bug"]', ans);
@@ -243,14 +244,14 @@ try {
 
   await send(b, '!elicit');
   await until('2nd card', () => q('[role=group][aria-label="Request for input"]'), 15000);
-  await M.eval(`[...document.querySelectorAll('[role=group][aria-label="Request for input"] button')].find((x) => x.innerText.trim() === 'Decline').click()`);
+  await M.eval(`[...document.querySelectorAll('[role=group][aria-label="Request for input"] button')].find((x) => x.textContent.trim() === ${JSON.stringify(ELICITATION.copy.decline)}).click()`);
   await calm(b);
   check('234: Decline tells the server so', clog().filter((e) => e.event === 'elicitation-answer').at(-1)?.response?.action === 'decline');
   await send(b, '!elicit');
   await until('3rd card', () => q('[role=group][aria-label="Request for input"]'), 15000);
-  await M.eval(`[...document.querySelectorAll('[role=group][aria-label="Request for input"] button')].find((x) => x.innerText.trim() === 'Cancel').click()`);
+  await M.eval(`[...document.querySelectorAll('[role=group][aria-label="Request for input"] button')].find((x) => x.textContent.trim() === ${JSON.stringify(ELICITATION.copy.later)}).click()`);
   await calm(b);
-  check('234: Cancel closes it without answering (action cancel)', clog().filter((e) => e.event === 'elicitation-answer').at(-1)?.response?.action === 'cancel');
+  check('234: Not now closes it without answering (action cancel)', clog().filter((e) => e.event === 'elicitation-answer').at(-1)?.response?.action === 'cancel');
 
   await send(b, '!elicit:url');
   const urlCard = await until('url card', () => q('[role=group][aria-label="Request to open a page"]'), 15000).catch(() => null);
@@ -262,7 +263,7 @@ try {
   // in a column + the rail
   await send(b, '!elicit');
   await until('4th card', () => q('[role=group][aria-label="Request for input"]'), 15000);
-  await M.eval(`[...document.querySelectorAll('[role=group][aria-label="Request for input"] button')].find((x) => x.innerText.trim() === 'Cancel').click()`);
+  await M.eval(`[...document.querySelectorAll('[role=group][aria-label="Request for input"] button')].find((x) => x.textContent.trim() === ${JSON.stringify(ELICITATION.copy.later)}).click()`);
   await calm(b);
   });
 
