@@ -187,8 +187,6 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
             <IconButton label={SENDING.queue.moveLater} size="xs" variant="quiet" disabled={busy || !later} onClick={() => move('later')}><ArrowDown /></IconButton>
           </span>
         ) : null}
-        {/* ticket 839: every waiting line explains itself on hover, for every CLI: why it waits and what the keys do about it. */}
-        <span data-queued-state className="min-w-0 truncate px-1 tabular-nums" title={waitingStep !== null ? `${words.whyQueued} ${SENDING.state.waitingStep(waitingStep, wait?.since != null ? formatDuration(now - wait.since) : null)} ${SENDING.state.waitingStepHint}` : waitingCard ? undefined : words.whyQueued}>{reorder ? `${SENDING.queue.position(at + 1, total)} · ${state}` : state}</span>
         {nowOffered ? (
           <Button size="sm" variant="quiet" data-queued-now={nowDue ? 'shown' : 'held'} aria-hidden={nowDue ? undefined : true} tabIndex={nowDue ? undefined : -1}
             className={cn(!nowDue && 'invisible')} disabled={busy || !nowDue} title={SENDING.queuedNow.title} onClick={sendNow}>{SENDING.queuedNow.label}</Button>
@@ -199,6 +197,8 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
             <Button size="sm" variant="quiet" disabled={busy} onClick={() => withdraw(false)}>{SENDING.withdraw.cancel}</Button>
           </span>
         ) : null}
+        {/* ticket 839: every waiting line explains itself on hover, for every CLI: why it waits and what the keys do about it. */}
+        <span data-queued-state className="min-w-0 truncate px-1 tabular-nums" title={waitingStep !== null ? `${words.whyQueued} ${SENDING.state.waitingStep(waitingStep, wait?.since != null ? formatDuration(now - wait.since) : null)} ${SENDING.state.waitingStepHint}` : waitingCard ? undefined : words.whyQueued}>{reorder ? `${SENDING.queue.position(at + 1, total)} · ${state}` : state}</span>
       </div>
       {statusAsk && wait !== null ? <StatusAnswer wait={wait} now={now} sessionId={sessionId} /> : null}
     </div>

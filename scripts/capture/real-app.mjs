@@ -90,7 +90,7 @@ try {
 
   db.close();
 
-  run = await launch(DIR, PORTS, { IDX_FAKE_HOLD_STEPS: '12' });
+  run = await launch(DIR, PORTS, { IDX_FAKE_HOLD_STEPS: '12', IDX_FAKE_HOLD_MATCH: 'leave the tests that pin the title.' });
   host = await hostRpc(DIR);
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const M = await rendererFor(PORTS, first.id);
@@ -147,7 +147,7 @@ try {
         const st = (await host.call('session.list', { projectId: project.id })).find((x) => x.id === chat.id)?.status;
         return st === 'done' || st === 'idle' ? st : null;
       }, 15000);
-      await host.call('session.send', { id: chat.id, input: { text: '!hold Rewrite the quiet column and leave the tests that pin the title.' } });
+      await host.call('session.send', { id: chat.id, input: { text: 'Rewrite the quiet column and leave the tests that pin the title.' } });
       await until('hold is working', async () => {
         const st = (await host.call('session.list', { projectId: project.id })).find((x) => x.id === chat.id)?.status;
         return st === 'working' ? st : null;
@@ -160,8 +160,6 @@ try {
       const waiting = `Still waiting on the quieter column. ${'Leave the tests that pin the title. '.repeat(8)}`;
       await host.call('session.send', { id: chat.id, input: { text: waiting } });
       await until('queued line', () => M.eval(`(document.querySelector('[data-queued-state]')?.innerText ?? '').startsWith('Queued') ? true : null`), 8000);
-      // The driver only holds on a !hold prompt. The picture shows the sentence, not the fixture prefix.
-      await M.eval(`(() => { const t = window.__idxTest; if (!t) return; const id = ${JSON.stringify(chat.id)}; t.setState((s) => ({ messages: { ...s.messages, [id]: (s.messages[id] ?? []).map((m) => { const text = (m.parts ?? []).find((p) => p.type === 'text')?.text ?? ''; if (m.role !== 'user' || !String(text).startsWith('!hold')) return m; return { ...m, parts: m.parts.map((p) => p.type === 'text' ? { ...p, text: 'Rewrite the quiet column and leave the tests that pin the title.' } : p) }; }) } })); })()`);
       await M.eval(`document.querySelector('[data-transcript-scroller]')?.scrollTo(0, 1e9)`);
       await sleep(300);
     }

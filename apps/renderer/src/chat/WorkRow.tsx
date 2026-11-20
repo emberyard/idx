@@ -57,6 +57,7 @@ function LiveSteps({ item, now, level, thoughtOnly, panelProps }: {
     <div {...panelProps} data-steps className="pb-2 pl-6">
       {hidden > 0 ? (
         <Button variant="quiet" size="sm" data-earlier-steps className="justify-start font-normal text-muted-foreground" onClick={() => setAll(true)}>
+          <FoldChevron open={false} size="sm" />
           {WORK_ROW.earlierSteps(hidden)}
         </Button>
       ) : null}

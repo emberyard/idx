@@ -7,6 +7,7 @@ import { lastSignal, noteSignals } from '../store/liveSignal';
 import { makeMessage, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { LiveStatusLine } from './LiveStatusLine';
+import { Transcript } from './Transcript';
 import { liveStatus, liveStatusText, quietLevel, type LiveStatusInput } from './liveStatus';
 import { FollowContext } from './follow';
 import { buildTimeline, type TaskPart } from './timeline';
@@ -246,5 +247,31 @@ describe('ticket 347 LiveStatusLine in the thread', () => {
   it('ticket 755: a wait is not said again on the thread line', () => {
     renderWithIdx(<LiveStatusLine sessionId="s1" items={buildTimeline([prompt], true)} />, { state: state('needs_you', [prompt]) });
     expect(screen.queryByTestId('live-status')).toBeNull();
+  });
+});
+
+describe('the running task sentence shows once', () => {
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] }); vi.setSystemTime(T + 10_000); noteSignals([{ sessionId: 's1', type: 'status', status: 'working' }], T + 9000); });
+  afterEach(() => vi.useRealTimers());
+  const SENTENCE = 'Rewrite the quiet column and leave the tests';
+  const msgs = [prompt, use('b1', 'Bash', { command: 'sleep 600', description: SENTENCE }, T + 1000)];
+  const run = () => renderWithIdx(<Transcript sessionId="s1" />, { state: { activeProjectId: 'p1', connection: 'open' as const, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'working' }) }, messages: { s1: msgs } } });
+  // Seen on screen: the live line's visible text and the step rows (the screen-reader copy is not counted).
+  const count = () => [...document.querySelectorAll('[data-live-text], [data-steps]')].map((e) => e.textContent ?? '').join('|').split(SENTENCE).length - 1;
+
+  it('folded steps: the status line says the task', () => {
+    run();
+    const head = screen.getByRole('button', { name: /Working/ });
+    if (head.getAttribute('aria-expanded') === 'true') act(() => { head.click(); });
+    expect(screen.getByTestId('live-status').textContent).toContain(SENTENCE);
+    expect(count()).toBe(1);
+  });
+  it('open steps: the step row says it, the status line only says Working and the clock', () => {
+    run();
+    const head = screen.getByRole('button', { name: /Working/ });
+    if (head.getAttribute('aria-expanded') !== 'true') act(() => { head.click(); });
+    expect(count()).toBe(1);
+    expect(screen.getByTestId('live-status').textContent).not.toContain(SENTENCE);
+    expect(screen.getByTestId('live-status').textContent).toMatch(/^Working · \d+s/);
   });
 });

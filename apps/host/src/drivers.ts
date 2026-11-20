@@ -30,7 +30,7 @@ export function defaultDrivers(
 ): DriverRegistry {
   if (env[ENV_FAKE_DRIVER] === '1') {
     const holdSteps = Number(env.IDX_FAKE_HOLD_STEPS);
-    return { claude: (sessionId) => Object.assign(new FakeDriver(sessionId, { autoReply: true, permissionPrefix: FAKE_DRIVER_PERMISSION_PROMPT, holdPrefix: FAKE_DRIVER_HOLD_PROMPT, checkpoints: env[ENV_FAKE_CHECKPOINTS] === '1', ...(Number.isInteger(holdSteps) && holdSteps >= 2 ? { holdSteps } : {}) }), { commands: FAKE_DEV_COMMANDS, models: FAKE_DEV_MODELS }) };
+    return { claude: (sessionId) => Object.assign(new FakeDriver(sessionId, { autoReply: true, permissionPrefix: FAKE_DRIVER_PERMISSION_PROMPT, holdPrefix: FAKE_DRIVER_HOLD_PROMPT, checkpoints: env[ENV_FAKE_CHECKPOINTS] === '1', ...(Number.isInteger(holdSteps) && holdSteps >= 2 ? { holdSteps } : {}), ...(env.IDX_FAKE_HOLD_MATCH ? { holdMatch: env.IDX_FAKE_HOLD_MATCH } : {}) }), { commands: FAKE_DEV_COMMANDS, models: FAKE_DEV_MODELS }) };
   }
   const cfg = claudeDriverConfig({ env });
   return {
