@@ -84,6 +84,10 @@ try {
   msg('chat-queued', 'qa', 'assistant', [{ type: 'text', text: 'Working on the column.' }]);
   // A persisted outbox is handed back to the composer on launch (IDX-199). The bubble is the live queue row.
 
+  sess('chat-running', 'Running chat');
+  msg('chat-running', 'ru', 'user', [{ type: 'text', text: 'Look through the tests and tell me what is slow.' }]);
+  msg('chat-running', 'ra', 'assistant', [{ type: 'text', text: 'Reading the test files first.' }, { type: 'tool_use', id: 'rt1', name: 'Read', input: { file_path: `${project.path}/README.md` } }]);
+
   sess('chat-bypass', 'Bypass notice');
   msg('chat-bypass', 'bu', 'user', [{ type: 'text', text: 'Deploy the preview.' }]);
   msg('chat-bypass', 'bn', 'assistant', [{ type: 'notice', kind: 'info', title: 'Stop asking?', bypassOffer: { projectId: project.id, key: 'publish:preview', label: 'Publish or deploy', project: 'IDX chat' } }]);
@@ -120,6 +124,7 @@ try {
     ['approval', 'Approval waiting'],
     ['error', 'Stopped chat'],
     ['queued', 'Queued message'],
+    ['running-panel', 'Running chat'],
     ['bypass', 'Bypass notice'],
     ['running', 'Running now'],
     ['working', 'One reply'],
@@ -133,6 +138,11 @@ try {
       // Dev builds expose the store. A host restart never keeps a queued row, so the shot plants the real bubble.
       await M.eval(`(() => { const t = window.__idxTest; if (!t) return 'no-hook'; const id = 'chat-queued'; t.setState((s) => ({ messages: { ...s.messages, [id]: [...(s.messages[id] ?? []), { id: 'out-1', sessionId: id, role: 'user', ts: Date.now(), queued: true, queuedAs: 'next', heldBy: 'cli', parts: [{ type: 'text', text: 'Still waiting · next' }] }] } })); return 'ok'; })()`);
       await sleep(300);
+    }
+    if (scene === 'running-panel') {
+      // The window restored with the Changes tab open; the chat is working and has no file changes yet. The panel must stay closed.
+      await M.eval(`(() => { const t = window.__idxTest; if (!t) return 'no-hook'; t.setState((s) => ({ sessions: { ...s.sessions, 'chat-running': { ...s.sessions['chat-running'], status: 'working' } }, rightPanel: { open: true, tab: 'diff' } })); return 'ok'; })()`);
+      await sleep(500);
     }
     if (scene === 'tools') {
       await M.eval(`document.querySelector('[role=log] [data-work-label]')?.closest('button')?.click()`);

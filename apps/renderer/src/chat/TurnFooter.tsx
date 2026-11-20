@@ -1,5 +1,6 @@
 import { useTurnModelLabel } from '../composer/models';
 import { cn } from '../lib/cn';
+import { Tooltip } from '../ui';
 import { usePrefs } from '../theme/prefs';
 import type { Usage } from './usage';
 import { TURN_ACTUALS, TURN_USAGE } from '#config';
@@ -20,9 +21,12 @@ export function TurnFooter({ sessionId, usage, sameModel = false, omitTime = fal
   const modelLabel = useTurnModelLabel(usage);
   const full = usageLine(usage, { metered, modelLabel }); // the tooltip always holds the whole line, time included
   if (!shown) return null; // ticket 632: off by default (Settings ▸ General ▸ Token line under answers)
+  const hint = `${full}${isMultiCall(usage) ? `\n${TURN_USAGE.explain}` : ''}\n${TURN_ACTUALS.explain}`;
   return (
-    <span data-testid="answer-usage" data-same-model={sameModel || undefined} title={`${full}${isMultiCall(usage) ? `\n${TURN_USAGE.explain}` : ''}\n${TURN_ACTUALS.explain}`} className={cn('text-xs tabular-nums text-muted-foreground', className)}>
-      {sameModel ? usageBriefLine(usage, { metered, omitTime }) : usageLine(usage, { metered, modelLabel, omitTime })}
-    </span>
+    <Tooltip label={hint} className={cn(className)}>
+      <span data-testid="answer-usage" data-same-model={sameModel || undefined} aria-description={hint} className="text-xs tabular-nums text-muted-foreground">
+        {sameModel ? usageBriefLine(usage, { metered, omitTime }) : usageLine(usage, { metered, modelLabel, omitTime })}
+      </span>
+    </Tooltip>
   );
 }

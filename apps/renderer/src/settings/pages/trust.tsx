@@ -14,7 +14,7 @@ import { AllowRules, TrustLevelRow } from '../TrustSettings';
 export function Trust() {
   return (
     <Sections>
-      <Section name="New chats start in"><TrustLevelRow /></Section>
+      <Section name="New chats start in" heading={false}><TrustLevelRow /></Section>
       <ApprovalRows />
       <BypassKinds />
       <RunShellSettings bang />
