@@ -1,8 +1,11 @@
 {
   "headline": "Motion on the desktop uses one duration and easing scale, and it stays quiet when reduced motion is on.",
+  "new": [
+    "Menus and popovers open in 160 ms, new messages and list changes take 180 ms, and side panels slide in 220 ms, all on one ease-out curve."
+  ],
   "behind": [
     "Menus, popovers, dialogs, toasts, folds, tab switches, list rows, the streaming caret and button presses enter and leave on the motion tokens.",
-    "A guard fails when a transition has a literal duration or no reduced-motion gate.",
+    "A guard fails when a transition has a literal duration, a literal easing curve or no reduced-motion gate.",
     "The screen lab has a Motion page so each one can be recorded."
   ]
 }

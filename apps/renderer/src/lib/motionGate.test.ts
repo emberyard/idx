@@ -15,6 +15,14 @@ it('a literal duration fails', () => {
   expect(hits.map((h) => h.reason)).toContain('literal-duration');
 });
 
+it('a literal curve fails, a token curve passes (ticket 1259)', () => {
+  expect(motionHits('.a { transition: opacity var(--idx-motion-quick) cubic-bezier(0.1, 0.7, 0.3, 1); }', 'scratch.css').map((h) => h.reason)).toContain('literal-easing');
+  expect(motionHits('.a { transition: opacity var(--idx-motion-quick) ease-in-out; }', 'scratch.css').map((h) => h.reason)).toContain('literal-easing');
+  expect(motionHits('className="transition-quick ease-out"', 'scratch.tsx').map((h) => h.reason)).toContain('literal-easing');
+  expect(motionHits('className="transition-quick ease-(--ease-enter)"', 'scratch.tsx')).toEqual([]);
+  expect(motionHits('.a { animation: idx-spin var(--idx-motion-loader-period) linear infinite; }\n@media (prefers-reduced-motion: reduce) { .a { animation: none; } }', 'scratch.css')).toEqual([]);
+});
+
 it('a token duration with no reduced-motion gate fails', () => {
   const hits = motionHits('.a { transition: opacity var(--idx-motion-quick) var(--ease-enter); }', 'scratch.css');
   expect(hits).toEqual([expect.objectContaining({ reason: 'missing-gate' })]);

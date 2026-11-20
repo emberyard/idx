@@ -17,6 +17,7 @@ import { ProjectRootContext } from './ToolStep';
 import { FoldScopeContext } from '../ui/Fold';
 import { DetailLevelContext, useChatDetailLevel } from './detailLevel';
 import { useReadingWidth } from '../lib/readingWidth';
+import { EmptyThreadTitle } from './EmptyThreadTitle';
 import { AsyncBoundary, Button, EmptyState, SkeletonList } from '../ui';
 import { paintMatches } from './find';
 import { buildTimeline } from './timeline';
@@ -238,7 +239,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
       errorTitle="This chat didn't load"
       compact={false}
       skeleton={slowFirstPage ? <div className={cn('mx-auto w-full px-gutter py-6', width)}><SkeletonList rows={3} rowClassName="h-control" label="Loading transcript" /></div> : null}
-      empty={<div role="status" className="flex max-w-md flex-col items-start gap-1 py-8 text-left"><p className="text-sm text-muted-foreground">Write below. This chat is empty.</p></div>}
+      empty={<EmptyThreadTitle status />}
     >
       {history.loadingOlder ? (
         // Overlaid at the top edge, outside the row flow, so it never shifts the rows being read.
@@ -270,7 +271,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
             </div>
           ))}
           {/* ticket 1161: the live line sits directly under the turn while a reply runs: step, its elapsed time, last output age. */}
-          <LiveStatusLine sessionId={sessionId} items={items} />
+          <LiveStatusLine sessionId={sessionId} items={items} slot="turn" />
           </FollowContext.Provider>
         </LiveItemsContext.Provider>
         {/* ticket 663: what was just sent, on screen before the host has it (the CLI may still be starting). */}
@@ -281,6 +282,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         {/* ticket 705: where the chat stands, when it is opened after being idle (one per chat: keyed so the open time is per chat). */}
         {/* ticket 926: a chat that stopped with an error ends with what went wrong and Retry, where the reader's eye already is. */}
         <TranscriptStopError sessionId={sessionId} />
+        <LiveStatusLine sessionId={sessionId} items={items} slot="after" />
         <RecapCard key={`recap-${sessionId}`} sessionId={sessionId} summary={latestSummary(items)} />
         {sessionId ? <ReplyCard key={`reply-${sessionId}`} sessionId={sessionId} /> : null}
         {pending.filter((p) => p.sessionId === sessionId).map((p, i) => <PermissionCard key={p.id} permission={p} active={i === 0 && focused} enter={seen !== null && !seen.has(p.id)} />)}

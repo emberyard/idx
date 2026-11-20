@@ -19,7 +19,7 @@ import { join, relative } from 'node:path';
 export interface MotionHit {
   file: string;
   line: number;
-  reason: 'literal-duration' | 'missing-gate';
+  reason: 'literal-duration' | 'missing-gate' | 'literal-easing';
   text: string;
 }
 
@@ -180,6 +180,19 @@ function hasLiteralDuration(line: string): boolean {
   return false;
 }
 
+/**
+ * ticket 1259: a curve is a token too. A literal `cubic-bezier(`/`steps(`, a CSS keyword curve in a transition or animation
+ * (`ease`, `ease-in-out`, …) or a Tailwind default easing class (`ease-out`, `ease-in-out`, …) fails. `linear` stays allowed
+ * (a hold fill, a loader turn). `var(--ease-*)` and `ease-(--ease-*)` are the token forms.
+ */
+export function hasLiteralEasing(line: string): boolean {
+  const bare = line.replace(/var\([^)]*\)/g, '').replace(/ease-\(--[\w-]+\)/g, '').replace(/--ease-[\w-]+/g, '');
+  if (/cubic-bezier\(|(?<![\w.-])steps\(/.test(bare)) return true;
+  if (/(?:^|[^\w-])(?:transition|animation)(?:-timing-function)?\s*:[^;]*(?<![\w-])ease(?:-in|-out|-in-out)?(?![\w-])/.test(bare)) return true;
+  if (/(?:^|[\s"'`:])ease-(?:in|out|in-out)(?![\w-])/.test(bare)) return true;
+  return false;
+}
+
 function hasToken(line: string): boolean {
   return /var\(\s*--idx-motion-|--idx-motion-|--ease-|motion\.(?:instant|quick|fast|base|slow|exit|attention|stream)|ease\.(?:standard|enter|exit|out|in|drawer)/.test(line);
 }
@@ -224,6 +237,10 @@ export function motionHits(source: string, file = 'scratch'): MotionHit[] {
     const line = lines[n] ?? '';
     const start = offset;
     offset += line.length + 1;
+    if (hasLiteralEasing(line) && !(timed(line) && hasLiteralDuration(line))) {
+      hits.push({ file, line: n + 1, reason: 'literal-easing', text: line.trim().slice(0, 100) });
+      continue;
+    }
     if (!timed(line)) continue;
     if (hasLiteralDuration(line)) {
       hits.push({ file, line: n + 1, reason: 'literal-duration', text: line.trim().slice(0, 100) });

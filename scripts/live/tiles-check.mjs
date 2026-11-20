@@ -57,10 +57,6 @@ const open = async (ids) => {
 };
 const size = (C, w, h) => C.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
 const toggle = async (C) => {
-  if (await C.eval(`!!document.querySelector('[data-tiles-toggle]')`)) {
-    await C.eval(`document.querySelector('[data-tiles-toggle]').click()`);
-    return;
-  }
   await C.eval(`document.querySelector('[data-testid=topbar-more]')?.click()`);
   await until('tiles menu item', () => C.eval(`!![...document.querySelectorAll('[role=menuitem]')].find((m) => /Show projects as tiles|Show the projects/.test((m.getAttribute('aria-label') || m.textContent || '')))`), 4000);
   await C.eval(`[...document.querySelectorAll('[role=menuitem]')].find((m) => /Show projects as tiles|Show the projects/.test((m.getAttribute('aria-label') || m.textContent || '')))?.click()`);
@@ -98,8 +94,8 @@ try {
   const host = await hostRpc(DIR);
   await host.call('labs.set', { id: LAB, state: 'off' });
   await C.eval(`document.querySelector('[data-testid=topbar-more]')?.click()`);
-  await until('tiles button after labs off', () => C.eval(`!![...document.querySelectorAll('[role=menuitem]')].find((m) => /Show projects as tiles/.test(m.textContent || '')) || !!document.querySelector('[data-tiles-toggle]')`), 4000);
-  check('finished: the tiles button stays after labs.set off', (await C.eval(`!![...document.querySelectorAll('[role=menuitem]')].find((m) => /Show projects as tiles/.test(m.textContent || '')) || !!document.querySelector('[data-tiles-toggle]')`)) === true);
+  await until('tiles button after labs off', () => C.eval(`!![...document.querySelectorAll('[role=menuitem]')].find((m) => /Show projects as tiles/.test(m.textContent || ''))`), 4000);
+  check('finished: the tiles button stays after labs.set off', (await C.eval(`!![...document.querySelectorAll('[role=menuitem]')].find((m) => /Show projects as tiles/.test(m.textContent || ''))`)) === true);
   await C.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
 
   await toggle(C);

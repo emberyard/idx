@@ -4,6 +4,36 @@ import { expect, it, vi } from 'vitest';
 import { useOverlayStore } from './overlay';
 import { toast, ToastViewport, useToasts } from './Toast';
 
+it('IDX-1191: a one-line toast is centred on the card, Needs you keeps its mark, and a plain save does not', () => {
+  useToasts.setState({ items: [] });
+  render(<ToastViewport />);
+  act(() => {
+    toast({ title: 'Saved', tone: 'neutral' });
+    toast({ title: 'Done', tone: 'success' });
+    toast({ title: 'Needs you', tone: 'attn' });
+    toast({ title: 'Heads up', tone: 'warning' });
+    toast({ title: 'Could not save', tone: 'error', description: 'The file is in use.' });
+  });
+  const cards = [...document.querySelectorAll('[data-kit="toast"]')];
+  const card = (title: string) => cards.find((c) => c.textContent?.includes(title)) as HTMLElement;
+  const neutral = card('Saved');
+  expect(neutral.className).toMatch(/\bbg-card\b/);
+  expect(neutral.className).toMatch(/\bitems-center\b/);
+  expect(neutral.querySelector('[data-toast-mark]')).toBeNull();
+  expect(card('Done').querySelector('[data-toast-mark]')).toBeNull();
+  expect(card('Needs you').querySelector('[data-toast-mark]')).toHaveAttribute('data-toast-mark', 'attn');
+  expect(card('Needs you').querySelector('.sr-only')).toBeNull();
+  expect(card('Needs you').textContent).not.toMatch(/Needs you\.\s*Needs you/);
+  expect(card('Could not save').querySelector('.sr-only')?.textContent).toBe('Error. ');
+  expect(card('Needs you').querySelector('[data-glyph="answer"]')).not.toBeNull();
+  expect(card('Heads up').querySelector('[data-toast-mark]')).toHaveAttribute('data-toast-mark', 'warning');
+  const error = card('Could not save');
+  expect(error.className).toMatch(/\bitems-start\b/);
+  expect(error.querySelector('[data-toast-mark]')).toHaveAttribute('data-toast-mark', 'error');
+  expect(document.querySelector('[data-toast-region="top"]')!.className).toMatch(/\bw-toast\b/);
+  useToasts.setState({ items: [] });
+});
+
 it('shows, runs action and auto-dismisses', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   const onClick = vi.fn();

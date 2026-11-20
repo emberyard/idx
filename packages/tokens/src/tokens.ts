@@ -24,7 +24,7 @@ const n = (l: number, c = 0.005, a?: number) => oklch(l, c, NH, a);
 /**
  * IDX-1170 (colour overhaul, lane T): ONE meaning per colour, ONE colour per meaning (`meaning.ts` is the map; docs/design/design-language.md
  * §0 states it in one table). Four status hues, everything else is ink:
- *  - `danger`  red   (h 22): stop and read. A mode that never asks (Bypass), High risk, a failed chat, an error, a destructive action, a meter at 100%.
+ *  - `danger`  red   (h 22): stop and read. High risk, a failed chat, an error, a destructive action, a meter at 100%. A mode name is never red (the bypass colour rule).
  *  - `attn`    amber (h 54-68): waits on YOU. Needs you (approval, question, plan), a limit you must act on, a meter at warn. Nothing else.
  *  - `ok`      green (h 152): done, allowed, saved.
  *  - `focus`   steel blue (h 240): where you are (focus ring, selection, links on the phone, a checked tick). Never a status. `focus-text` is the
@@ -38,8 +38,8 @@ const n = (l: number, c = 0.005, a?: number) => oklch(l, c, NH, a);
  */
 export const COLOR_ROLES = [
   'background', 'foreground', 'foreground-strong', 'card', 'popover',
-  'primary', 'primary-foreground', 'primary-hover', 'primary-pressed', 'secondary', 'muted', 'muted-foreground', 'subtle-foreground',
-  'hover', 'message', 'border', 'input', 'field-border', 'ring', 'selection',
+  'primary', 'primary-foreground', 'primary-hover', 'primary-pressed', 'secondary', 'muted', 'muted-foreground', 'subtle-foreground', 'composer-placeholder',
+  'hover', 'message', 'border', 'input', 'field-border', 'field-border-hover', 'ring', 'selection',
   'error', 'error-foreground', 'error-surface', 'error-contrast', 'success', 'success-foreground', 'success-surface',
   'warning', 'warning-foreground', 'warning-surface', 'warning-border',
   'sidebar', 'sidebar-foreground', 'sidebar-muted-foreground', 'sidebar-subtle-foreground', 'sidebar-border',
@@ -191,10 +191,14 @@ const light: Table = {
   /* IDX-1175: pressed goes one step past hover in the same direction (about 20% toward the window; 10% would land on hover). */
   'primary-pressed': n(0.42, 0.008),
   secondary: n(0.3, 0.02, 0.045), muted: n(0.3, 0.02, 0.06), 'muted-foreground': n(0.49, 0.012), 'subtle-foreground': n(0.5, 0.012),
+  /* IDX-1191 gap B: the composer placeholder only. Claude's #7c7c7c (L 0.586) is 3.44:1 on its own fill and 2.92:1 on our message slab, under the 4.5 body floor. Faintest step that still clears 4.5 after 8-bit paint. */
+  'composer-placeholder': n(0.505, 0.012),
   message: n(0.92, 0.011),
   border: n(0.87, 0.012), input: n(0.82, 0.013),
   /* IDX-588: the edge of a text field is the only cue that it is one (WCAG 1.4.11): 3:1 on the window, cards and the sidebar. */
   'field-border': n(0.62, 0.012),
+  /* A text field under the pointer: one step darker than its resting edge. */
+  'field-border-hover': n(0.46, 0.012),
   selection: oklch(0.62, 0.07, FOCUS_HUE, 0.24),
   sidebar: n(1, 0), 'sidebar-foreground': n(0.27, 0.0075), 'sidebar-muted-foreground': n(0.44, 0.012), 'sidebar-subtle-foreground': n(0.45, 0.012),
   'sidebar-border': n(0.87, 0.012),
@@ -226,10 +230,13 @@ const dark: Table = {
   'primary-hover': n(0.85, 0.01),
   'primary-pressed': n(0.78, 0.01),
   secondary: n(0.95, 0.01, 0.05), muted: n(0.95, 0.01, 0.07), 'muted-foreground': n(0.82, 0.011), 'subtle-foreground': n(0.79, 0.011),
+  /* IDX-1191 gap B: see the light table. Dark 0.70 paints about 4.57:1 on message L 0.33. */
+  'composer-placeholder': n(0.7, 0.011),
   message: n(0.33, 0.0065),
   /* Hairlines are 12% warm white: 1.38:1 on the window, 1.41 on a card (8% vanished on cards). */
   border: n(0.95, 0.01, 0.12), input: n(0.95, 0.01, 0.16),
   'field-border': n(0.95, 0.01, 0.46),
+  'field-border-hover': n(0.95, 0.01, 0.72),
   selection: oklch(0.62, 0.07, FOCUS_HUE, 0.38),
   sidebar: n(0.24), 'sidebar-foreground': n(0.92, 0.008), 'sidebar-muted-foreground': n(0.78, 0.011), 'sidebar-subtle-foreground': n(0.72, 0.011),
   'sidebar-border': n(0.95, 0.01, 0.12),
@@ -479,21 +486,27 @@ export const size = {
    * `page-side` the side column (Recent chats); it shows from pane width `RENDERER.projects.recentChatsMinWidth`.
    */
   'page-gutter': 'clamp(20px, 2.2cqw, 48px)', 'page-wide': '100%', 'page-side': '480px',
-  palette: '560px', dialog: '480px', /** IDX-792: the Guide reads as a page, not a 480 px card. */ 'dialog-wide': '720px', /** IDX-82: a menu with descriptions wraps them past this width. */ 'menu-max': '360px', toast: '320px', 'tooltip-max': '280px',
+  palette: '560px', dialog: '480px', /** IDX-792: the Guide reads as a page, not a 480 px card. */ 'dialog-wide': '720px', /** IDX-82: a menu with descriptions wraps them past this width. */ 'menu-max': '360px', /** A toast's max width. One short line stays under 400. */ toast: '400px', 'tooltip-max': '280px',
   /** IDX-792: Settings stays a readable column on a 4K window. IDX-1165: one column at every window size; IDX-1183 r2: 760, kept after a 760 vs 880 comparison (LAYOUT.settingsColumnWidth). */
   'settings-column': '760px',
   /** Change 24: Claude's settings dialog and its nav. */
   'settings-dialog': '1030px',
   'settings-dialog-h': '805px',
   'settings-nav': '213px',
-  /** Change 18: the model menu width. */
-  'model-menu': '280px',
+  /** Floor for the model menu. It grows with its longest line up to `model-menu-max`, so one item does not wrap. */
+  'model-menu': '200px',
+  'model-menu-max': '320px',
   /** Change 25: an Appearance theme picture. */
   swatch: '120px',
   'swatch-h': '72px',
   /** IDX-62: the Running tray (background tasks and subagents of a chat). */
   tray: '380px', 'tray-list-max': '360px',
-  scrollbar: '6px', 'composer-min': '24px', 'composer-max': '320px', attachment: '44px',
+  scrollbar: '6px',
+  /** One-line floor of the message field. The surface sizes to its content; it does not reserve `composer-slab`. */
+  'composer-min': '24px',
+  /** IDX-1191: tallest resting field-plus-tools row. A min-height of this (or more) opens a dead band above the tools. */
+  'composer-slab': '72px',
+  'composer-max': '320px', attachment: '44px',
   'empty-tile': '36px', 'palette-top': '64px',
   /** Settings ▸ Third-party notices (IDX-33): an expanded licence text scrolls past this height. */
   'licence-text-max': '320px',
@@ -550,10 +563,10 @@ export const layout = { floatOffset: 6, viewportMargin: 8, floatTopInset: Number
  * - `instant` 0ms: a cut. Reduced motion uses it where a transform must not travel. A fade never uses it (a 0ms fade pops).
  * - `quick` 120ms: the 100–150 slot. The same length as `fast`. Hover, press fill, tab content, the streaming caret.
  * - `fast` 120ms: state changes in place. Hover/press colour, row reveal, tooltips, chevrons, every exit.
- * - `base` 180ms: small floating layers entering. Menus, popovers, ⌘K, dialogs, toasts, the update pill.
- *   Direction 1.12 pins 180 (not 200): menus and lists already feel calm at this length.
- * - `slow` 240ms: big surfaces entering. Right panel, terminal drawer, sidebar, pop-out placeholders, a new message.
- *   Direction 1.12 pins 240 (not 300).
+ * - `base` 160ms: small floating layers entering. Menus, popovers, ⌘K, dialogs, toasts, the update pill (fade + scale from 0.98).
+ * - `list` 180ms: a list changes. A row or message arrives, rows reorder, streamed text fades in.
+ * - `slow` 220ms: big surfaces entering. Right panel, terminal drawer, sidebar fold, pop-out placeholders.
+ * The scale is design direction v3 §1.9 (120 hover/press, 160 menus, 180 lists, 220 panels, one ease-out curve).
  * - `exit` 120ms: anything leaving is quicker than it came (the eye already knows what it was).
  * - `enter-delay` 60ms: a control that arrives beside a moving surface waits this long, so the surface leaves first.
  * - `attention` 1200ms: a one-shot "look here" (a waiting chat's edge flash, a found setting's tint). The hold-to-allow
@@ -565,7 +578,7 @@ export const layout = { floatOffset: 6, viewportMargin: 8, floatTopInset: Number
  */
 export const motion = {
   instant: '0ms', quick: '120ms',
-  fast: '120ms', base: '180ms', slow: '240ms', exit: '120ms', 'stream-fade': '240ms', panel: '240ms', attention: '1200ms', 'enter-delay': '60ms',
+  fast: '120ms', base: '160ms', list: '180ms', slow: '220ms', exit: '120ms', 'stream-fade': '180ms', panel: '220ms', attention: '1200ms', 'enter-delay': '60ms',
   'popup-scale': '0.98', rise: '4px', shift: '12px',
   'pulse-period': '2000ms', 'skeleton-period': '2400ms',
   // IDX-651: the one loader (ui/Loader.tsx). `loader-period` is one smooth, linear turn; `loader-breathe` is the slow opacity breath a still
@@ -575,7 +588,7 @@ export const motion = {
 } as const;
 
 /** Every curve's y control points sit in 0..1: no spring, no overshoot (tested). */
-const arrive = 'cubic-bezier(0.16, 1, 0.3, 1)';
+const arrive = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
 const leave = 'cubic-bezier(0.4, 0, 1, 1)';
 export const ease = {
   standard: 'cubic-bezier(0.4, 0, 0.2, 1)',
@@ -585,7 +598,8 @@ export const ease = {
   in: leave,
   enter: arrive,
   exit: leave,
-  drawer: 'cubic-bezier(0.32, 0.72, 0, 1)',
+  /** Surfaces sliding from an edge use the one arriving curve (design v3: a single ease-out). Kept as a name for its call sites. */
+  drawer: arrive,
 } as const;
 
 export const effect = {

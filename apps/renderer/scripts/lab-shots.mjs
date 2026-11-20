@@ -58,21 +58,47 @@ for (const story of stories) {
     const force = await page.$('[data-force]');
     const mode = force ? await force.getAttribute('data-force') : null;
     if (mode === 'hover') {
-      const target = await page.$('[data-force] button, [data-force] input, [data-force] textarea, [data-force] label');
-      if (target) await target.hover();
+      const target = await page.$('[data-force] button, [data-force] input, [data-force] textarea, [data-force] label, [data-force] [data-kit="search-field"]');
+      if (target) {
+        await target.hover();
+        await page.evaluate(() => new Promise((resolve) => {
+          const el = document.querySelector('[data-force] input, [data-force] textarea, [data-force] [data-kit="search-field"]');
+          let done = false;
+          const finish = () => { if (done) return; done = true; resolve(null); };
+          el?.addEventListener('transitionend', finish, { once: true });
+          setTimeout(finish, 400);
+        }));
+      }
     }
     if (mode === 'focus-visible') {
-      const target = await page.$('[data-force] button, [data-force] input, [data-force] textarea');
-      if (target) await target.focus();
+      // Chromium's ElementHandle.focus() does not match :focus-visible. The ring is that selector.
+      // A text field hides that ring until a key has moved focus (data-focus-kbd on the document).
+      await page.evaluate(() => {
+        document.documentElement.setAttribute('data-focus-kbd', '');
+        const root = document.querySelector('[data-force]');
+        const target = root?.querySelector('input, textarea, button');
+        if (target instanceof HTMLElement) target.focus({ focusVisible: true });
+      });
     }
+    await page.evaluate(() => new Promise((resolve) => {
+      const dialog = document.querySelector('[role="dialog"]');
+      if (!dialog) { resolve(null); return; }
+      let done = false;
+      const finish = () => { if (done) return; done = true; resolve(null); };
+      dialog.addEventListener('animationend', finish, { once: true });
+      setTimeout(finish, 400);
+    }));
     if (id.startsWith('screens')) {
       await page.waitForFunction(() => {
         const scene = document.querySelector('[data-lab-scene]');
         return scene !== null && !document.body.innerText.includes('Starting');
       }, null, { timeout: 20_000 });
+      // the bypass colour rule: the notice is the subject. Wait until it is in the document so a late boot cannot drop it in one theme.
+      if (id.includes('bypass-notice')) await page.waitForSelector('[data-bypass-notice]', { timeout: 15_000 });
       await page.waitForTimeout(500);
     }
     if (id.includes('model-menu') || id.includes('usage-popover')) await page.waitForTimeout(800);
+    if (id.includes('toast')) await page.waitForSelector('[data-kit="toast"]', { timeout: 5_000 });
     const file = join(out, `${id}--${theme}.png`);
     await page.screenshot({ path: file });
     n += 1;

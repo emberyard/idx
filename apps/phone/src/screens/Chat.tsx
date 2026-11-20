@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { GLOSSARY, PHONE_REMOTE, UNITS, bypassConfirmedFor, permissionModeDescription, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
+import { AGENT_CHOICE_LABEL, GLOSSARY, LIVE_STATUS, PHONE_REMOTE, STOP_ERROR, UNITS, bypassConfirmedFor, permissionModeDescription, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { repairReplays } from '@idx/protocol/replay-repair';
 import type { Message } from '@idx/protocol/schemas';
-import { isReachabilityError, phoneShip, queueSend } from '@idx/phone-core';
+import { isReachabilityError, phoneShip, queueSend, stepTitleNow } from '@idx/phone-core';
 import { hrefOf, loadChat, loadResult, loadSafety, useConn } from '../app';
 import { enqueue, readOutbox, writeOutbox } from '../outbox';
 import { prependChat, upsertSession, usePhone } from '../store';
@@ -15,11 +15,11 @@ import { PrChip } from '../parts/PrChip';
 import { TurnEndCard } from '../parts/TurnEndCard';
 import { usePr } from '../ship';
 import { loadModels, useV2 } from '../v2';
-import { BypassSheet, Header, ago, elapsed, shortModel, statusWord, useCliName, when } from '../parts/ui';
+import { BypassOnce, BypassSheet, Header, ago, bypassNoticeDismissed, dismissBypassNotice, elapsed, shortModel, statusWord, useCliName, when } from '../parts/ui';
 import { Icon } from '../parts/icons';
 import { Skeleton } from './Home';
 import { stepTitle } from '../steps';
-import { BareButton, Button, Chip, EmptyState, IconButton, Loader, RowButton, RowMeta, Sheet, Textarea } from '../kit';
+import { BareButton, Button, Chip, Disclosure, EmptyState, IconButton, Loader, RowButton, RowMeta, Sheet, Textarea } from '../kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 
 const A = PHONE_REMOTE.app;
@@ -42,14 +42,14 @@ export const QUIET_AFTER_MS = 60 * UNITS.secondMs;
 const TICK_FAST_UNTIL_MS = 10 * 60 * UNITS.secondMs;
 
 /** The steps of the running turn (everything the agent did since the last message you sent), oldest first. */
-export function turnSteps(messages: readonly Message[]): Array<{ id: string; title: string }> {
-  const out: Array<{ id: string; title: string }> = [];
+export function turnSteps(messages: readonly Message[]): Array<{ id: string; title: string; name: string; input: unknown }> {
+  const out: Array<{ id: string; title: string; name: string; input: unknown }> = [];
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i]!;
     if (m.role === 'user' && !m.queued) break;
     if (m.role !== 'assistant') continue;
-    const here: Array<{ id: string; title: string }> = [];
-    for (const x of m.parts) if (x.type === 'tool_use') here.push({ id: x.id, title: stepTitle(x.name, x.input) });
+    const here: Array<{ id: string; title: string; name: string; input: unknown }> = [];
+    for (const x of m.parts) if (x.type === 'tool_use') here.push({ id: x.id, title: stepTitle(x.name, x.input), name: x.name, input: x.input });
     out.unshift(...here);
   }
   return out;
@@ -71,31 +71,34 @@ export function turnStart(messages: readonly Message[]): number | null {
 export function workingLine(messages: readonly Message[], now: number, lastOutputAt?: number): string {
   const since = turnStart(messages);
   const steps = turnSteps(messages);
-  const step = steps.length > 0 ? steps[steps.length - 1]!.title : null;
   const quiet = lastOutputAt !== undefined && now - lastOutputAt >= QUIET_AFTER_MS ? `${W.quiet} ${elapsed(now - lastOutputAt)}` : null;
-  return [step ?? PHONE_WORDS.state.running, since !== null && now - since >= UNITS.secondMs ? elapsed(now - since) : null, quiet].filter(Boolean).join(' · ');
+  const age = since !== null && now - since >= UNITS.secondMs ? elapsed(now - since) : null;
+  const head = steps.length > 0 ? `${A.working} · ${W.stepsNow(steps.length)}` : A.working;
+  return [head, age, quiet].filter(Boolean).join(' · ');
 }
 
 /**
  * IDX-1180: the live line of a running turn: a loader, what it is doing, how long, and (only when it went quiet) how long it has been
  * quiet. Tap it for the steps so far; the list is on demand, not in the way.
  */
-function LiveLine({ line, steps, results }: { line: string; steps: ReadonlyArray<{ id: string; title: string }>; results: Map<string, { isError: boolean }> }) {
+function LiveLine({ line, steps, results }: { line: string; steps: ReadonlyArray<{ id: string; title: string; name: string; input: unknown }>; results: Map<string, { isError: boolean }> }) {
   if (steps.length === 0) return <p className="working" role="status" data-testid="working"><Loader /><span className="live-text">{line}</span></p>;
   return (
-    <details className="live" data-testid="live">
-      <summary className="working" role="status" data-testid="working">
-        <Loader /><span className="live-text">{line}</span>
+    <Disclosure retain className="live" data-testid="live" summaryClassName="working" summaryTestId="working" summary={
+      <>
+        <Loader /><span className="live-text" role="status">{line}</span>
         <Icon name="chevron" className="chev live-chev" />
-      </summary>
+      </>
+    }>
       <ol className="live-steps" data-testid="live-steps">
         {steps.map((st, i) => {
           const r = results.get(st.id);
           const running = r === undefined && i === steps.length - 1;
-          return <li key={st.id} className={r?.isError ? 'step-failed' : running ? 'step-running' : undefined}>{r?.isError ? <Icon name="x" /> : null}{st.title}{r?.isError ? ` · ${A.toolFailed}` : ''}</li>;
+          const title = running ? stepTitleNow(st.name, st.input) : st.title;
+          return <li key={st.id} className={r?.isError ? 'step-failed' : running ? 'step-running' : undefined}>{r?.isError ? <Icon name="x" /> : null}{title}{r?.isError ? ` · ${A.toolFailed}` : ''}</li>;
         })}
       </ol>
-    </details>
+    </Disclosure>
   );
 }
 
@@ -108,6 +111,12 @@ export function ChatScreen({ id }: { id: string }) {
   const online = usePhone((s) => s.conn === 'online');
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
+  /** The text of a send that failed, kept so Try again resends exactly that. */
+  const [failedText, setFailedText] = useState<string | null>(null);
+  /** The message this phone sent last (by id, from the host's answer): only it says "Sent". The Mac's clock is never compared with the phone's. */
+  const [sentId, setSentId] = useState<string | null>(null);
+  const [dropping, setDropping] = useState(false);
+  const formRef = useRef<HTMLFormElement | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [queued, setQueued] = useState<readonly string[]>(() => readOutbox()[id] ?? []);
   const flushing = useRef(false);
@@ -129,6 +138,9 @@ export function ChatScreen({ id }: { id: string }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [picking]);
   const [confirming, setConfirming] = useState(false);
+  const projectId = session?.projectId ?? '';
+  const [noticeOff, setNoticeOff] = useState(() => bypassNoticeDismissed(projectId));
+  useEffect(() => { setNoticeOff(bypassNoticeDismissed(projectId)); }, [projectId]);
 
   // IDX-679: switch this chat's mode (the same call the desktop makes). Bypass first asks, once per project, as on the desktop.
   const setMode = async (mode: string, confirmBypass = false) => {
@@ -189,6 +201,9 @@ export function ChatScreen({ id }: { id: string }) {
 
   const messages = repairReplays(chat?.messages ?? []).messages; // IDX-953: replayed rows shown once, as in the window
   const results = useMemo(() => resultsOf(messages), [messages]);
+  const queuedNotes = messages.filter((m) => m.role === 'user' && m.queued);
+  const shown = messages.filter((m) => !(m.role === 'user' && m.queued));
+  const hideTools = useMemo(() => new Set((session?.status === 'working' ? turnSteps(messages) : []).map((s) => s.id)), [messages, session?.status]);
   const streaming = Object.values(chat?.streaming ?? {}).filter((t) => t.trim());
   const pending = chat?.pending ?? [];
 
@@ -223,9 +238,11 @@ export function ChatScreen({ id }: { id: string }) {
   };
   const submit = async (t: string, alreadyQueued = false): Promise<'sent' | 'queued' | 'failed'> => {
     setSending(true);
+    setFailedText(null);
     setError(null);
     try {
-      await conn.call('session.send', { id, input: { text: t } });
+      const r = await conn.call('session.send', { id, input: { text: t } }) as { messageId?: string } | undefined;
+      if (r?.messageId) setSentId(r.messageId);
       stick.current = true;
       return 'sent';
     } catch (e) {
@@ -238,10 +255,32 @@ export function ChatScreen({ id }: { id: string }) {
         return 'queued';
       }
       setError(raw);
+      setFailedText(t);
       return 'failed';
     } finally {
       setSending(false);
     }
+  };
+  /** Take a queued message back from the Mac. Only a confirmed take-back counts: `{cancelled:false}` means the agent already read it, so the row stays and nothing is re-sent. */
+  const dropQueued = async (messageId: string): Promise<boolean> => {
+    if (dropping) return false;
+    setDropping(true);
+    setError(null);
+    try {
+      const r = await conn.call('session.cancelQueued', { id, messageId }) as { cancelled?: boolean } | undefined;
+      if (r?.cancelled !== true) { setError(W.alreadySent); return false; }
+      return true;
+    } catch {
+      setError(W.queueChangeFailed);
+      return false;
+    } finally {
+      setDropping(false);
+    }
+  };
+  /** Edit puts the queued text in the box; a half-typed reply is kept above it, never replaced. */
+  const intoBox = (t: string) => {
+    setText((cur) => (cur.trim() ? `${cur.trimEnd()}\n${t}` : t));
+    formRef.current?.querySelector('textarea')?.focus();
   };
   const send = async () => {
     const t = text.trim();
@@ -295,6 +334,9 @@ export function ChatScreen({ id }: { id: string }) {
     return () => clearInterval(t);
   }, [tickMs]);
   const agent = useCliName(session);
+  const profiles = usePhone((s) => s.profiles);
+  const lone = profiles.length === 1 ? AGENT_CHOICE_LABEL[profiles[0]!.provider as keyof typeof AGENT_CHOICE_LABEL] : undefined;
+  const who = agent || lone;
   const sessions = usePhone((s) => s.sessions);
   const waiting = usePhone((s) => s.waiting);
   const rail = Object.values(sessions).sort((a, b) => b.lastEventAt - a.lastEventAt).slice(0, 12);
@@ -302,7 +344,7 @@ export function ChatScreen({ id }: { id: string }) {
   return (
     <main className={`screen screen-chat${messages.length <= 4 && streaming.length === 0 ? ' chat-short' : ''}${desk ? ' is-desk' : ''}`}>
       <div className="desk-col">
-      <Header back={!desk} title={desk ? W.title : (session?.title || GLOSSARY.newChat)} subtitle={desk ? undefined : [project?.name, agent].filter(Boolean).join(' · ')}
+      <Header back={!desk} title={desk ? W.title : (session?.title || GLOSSARY.newChat)} subtitle={desk ? undefined : [project?.name, who].filter(Boolean).join(' · ')}
         action={ship && !desk ? <span className="bar-hit"><PrChip ship={ship} short={false} /></span> : undefined} />
       {desk ? (
         <ul className="desk-chats" data-testid="chat-rail">
@@ -317,15 +359,17 @@ export function ChatScreen({ id }: { id: string }) {
       </div>
       {picking ? (
         <Sheet variant="action" group onClose={() => setPicking(false)} aria-labelledby="mode-pick-title" data-testid="mode-picker">
-          <span className="pick-label" id="mode-pick-title">{A.mode}</span>
+          <span className="pick-label" id="mode-pick-title" data-sheet-title>{A.mode}</span>
           {PHONE_REMOTE.modes.map((m) => {
             const info = permissionModeInfo(m);
             const on = session?.permissionMode === m;
             return (
-              <RowButton key={m} variant="selectable" data-testid={`mode-${m}`} aria-pressed={on} onClick={() => chooseMode(m)}>
-                <span className={info.dangerous ? 'word-danger' : undefined}>{info.label}</span>
-                {on ? <Icon name="check" /> : null}
-                <small>{permissionModeDescription(m, 'claude', safety.bypassHeld)}</small>
+              <RowButton key={m} variant="selectable" className="choice-mode" data-testid={`mode-${m}`} aria-pressed={on} onClick={() => chooseMode(m)}>
+                <span className="choice-copy">
+                  <span>{info.label}</span>
+                  <small>{permissionModeDescription(m, 'claude', safety.bypassHeld)}</small>
+                </span>
+                {on ? <Icon name="check" className="choice-tick" /> : null}
               </RowButton>
             );
           })}
@@ -333,11 +377,11 @@ export function ChatScreen({ id }: { id: string }) {
       ) : null}
       {pickingModel ? (
         <Sheet variant="action" group onClose={() => setPickingModel(false)} aria-label={PHONE_REMOTE.v2.newChat.model} data-testid="model-picker">
-          <span className="pick-label">{PHONE_REMOTE.v2.newChat.model}</span>
+          <span className="pick-label" data-sheet-title>{PHONE_REMOTE.v2.newChat.model}</span>
           {(models?.models ?? []).map((m) => (
-            <RowButton key={m.value} variant="selectable" data-testid={`model-${m.value}`} aria-pressed={session?.model === m.value} onClick={() => void chooseModel(m.value)}>
-              <span>{m.displayName}</span>
-              {session?.model === m.value ? <Icon name="check" /> : null}
+            <RowButton key={m.value} variant="selectable" className="choice-mode" data-testid={`model-${m.value}`} aria-pressed={session?.model === m.value} onClick={() => void chooseModel(m.value)}>
+              <span className="choice-copy"><span>{m.displayName}</span></span>
+              {session?.model === m.value ? <Icon name="check" className="choice-tick" /> : null}
             </RowButton>
           ))}
         </Sheet>
@@ -355,35 +399,80 @@ export function ChatScreen({ id }: { id: string }) {
         {chat?.loaded && more && messages.length >= A.pageSize ? <Button variant="quiet" className="load-earlier" onClick={() => void loadEarlier()}>{A.loadEarlier}</Button> : null}
         <div className="thread-fill" ref={fillRef}>
         {!chat?.loaded && messages.length === 0 ? (online ? <Skeleton rows={2} /> : queued.length > 0 ? null : <EmptyState data-testid="chat-unknown">{W.mac.chatUnknown}</EmptyState>) : null}
-        {messages.map((m) => <MessageView key={m.id} m={m} results={results} />)}
+        {shown.map((m) => <MessageView key={m.id} m={m} results={results} hideTools={hideTools} {...(m.role === 'user' && m.id === sentId ? { delivery: W.sent } : {})} />)}
         {streaming.map((t, i) => <div key={i} className="msg msg-agent msg-streaming"><RichText text={t} /></div>)}
         {working ? <LiveLine line={workingLine(messages, now, Math.max(session?.lastEventAt ?? 0, messages[messages.length - 1]?.ts ?? 0))} steps={turnSteps(messages)} results={results} /> : null}
+        {session?.status === 'error' && !working ? (
+          <div className="run-after" data-testid="run-after-error">
+            <p role="status">{messages.some((m) => m.parts.some((p) => p.type === 'task' && p.status === 'running')) ? LIVE_STATUS.copy.stillWorking : LIVE_STATUS.copy.stoppedWaiting}</p>
+            <div className="run-after-actions">
+              <Button variant="primary" data-testid="error-retry" onClick={() => {
+                const last = [...messages].reverse().find((m) => m.role === 'user');
+                const text = last?.parts.map((p) => (p.type === 'text' ? p.text : '')).join('\n').trim();
+                const images = last?.parts.flatMap((p) => (p.type === 'image' ? [p.path] : [])) ?? [];
+                if (text) void conn.call('session.send', { id, input: { text, ...(images.length > 0 ? { images } : {}) } }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+              }}>{STOP_ERROR.retry}</Button>
+              <Button data-testid="error-ask-fix" onClick={() => { void conn.call('session.send', { id, input: { text: W.runError.askFixText } }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); }}>{PHONE_WORDS.buttons.askFix}</Button>
+            </div>
+          </div>
+        ) : null}
+        {sending ? <p className="msg-meta msg-meta-end" data-testid="send-state">{W.sending}</p> : failedText !== null ? (
+          <p className="msg-meta msg-meta-end" data-testid="send-state" role="status">{W.sendFailed} · <Button variant="quiet" small data-testid="send-retry" onClick={() => { const t = failedText; void submit(t).then((how) => { if (how !== 'failed') setText((cur) => (cur.trim() === t ? '' : cur)); }); }}>{W.retrySend}</Button></p>
+        ) : null}
+        {queuedNotes.length > 0 || queued.length > 0 ? (
+          <div className="will-send" data-testid="will-send-next">
+            <p className="will-send-label">{W.willSend}</p>
+            {queuedNotes.map((m) => (
+              <div key={m.id} className="will-send-item">
+                <MessageView m={m} results={results} />
+                <div className="will-send-actions">
+                  <Button variant="quiet" small data-testid="queue-edit" disabled={dropping} onClick={() => { const t = m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim(); void dropQueued(m.id).then((ok) => { if (ok) intoBox(t); }); }}>{W.editQueued}</Button>
+                  <Button variant="quiet" small data-testid="queue-remove" disabled={dropping} onClick={() => { void dropQueued(m.id); }}>{W.removeQueued}</Button>
+                </div>
+              </div>
+            ))}
+            {queued.map((t, i) => (
+              <div key={`out-${i}`} className="will-send-item">
+                <div className="msg msg-user" data-testid="msg-user"><p>{t}</p></div>
+                <div className="will-send-actions">
+                  <Button variant="quiet" small data-testid="queue-edit" disabled={dropping} onClick={() => { intoBox(t); remember(queued.filter((_, j) => j !== i)); }}>{W.editQueued}</Button>
+                  <Button variant="quiet" small data-testid="queue-remove" disabled={dropping} onClick={() => remember(queued.filter((_, j) => j !== i))}>{W.removeQueued}</Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : null}
         {result && !working && pending.length === 0 ? <TurnEndCard result={result} sessionId={id} working={false} /> : null}
         </div>
       </div>
       {/* IDX-1180: a waiting request sits above the message box, in the thumb's reach, not in the middle of the thread. */}
       {pending.length > 0 ? <div className="dock-card" data-testid="approval-dock">{pending.map((p) => <PermissionCard key={p.id} p={p} sessionId={id} />)}</div> : null}
       {atEnd ? null : <BareButton className="jump" data-testid="jump-latest" onClick={() => { stick.current = true; setAtEnd(true); list.current?.scrollTo({ top: list.current.scrollHeight }); }}>{W.jumpLatest}</BareButton>}
-      <form className="composer" onSubmit={(e) => { e.preventDefault(); void send(); }}>
+      {session?.permissionMode === 'bypass' && !noticeOff ? <BypassOnce held={safety.bypassHeld} onDismiss={() => { dismissBypassNotice(projectId); setNoticeOff(true); }} /> : null}
+      <form className="composer" ref={formRef} onSubmit={(e) => { e.preventDefault(); void send(); }}>
         {error ? <p className="error-text" role="alert">{error}</p> : null}
         {!online ? <p className="composer-note" role="status" data-testid="composer-offline">{queued.length > 0 ? W.composer.queued(queued.length) : W.composer.offline}</p> : queued.length > 0 ? <p className="composer-note" role="status" data-testid="composer-queued">{W.composer.queued(queued.length)}</p> : null}
         <div className="composer-row">
-          {session ? (
-            <>
-              <Chip inline variant="value" data-testid="model-button" aria-expanded={pickingModel} aria-label={PHONE_REMOTE.v2.newChat.model} onClick={() => setPickingModel(true)}>
-                {shortModel(session.model) ?? PHONE_NATIVE.chat.modelFallback}
-              </Chip>
-              <Chip inline variant="value" data-testid="mode-button" aria-expanded={picking} aria-label={`${A.changeMode}: ${permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}`} onClick={() => setPicking((v) => !v)}>
-                <span className={permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).dangerous ? 'word-danger' : undefined}>{permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}</span>
-              </Chip>
-            </>
-          ) : null}
-          {canDictate ? <IconButton round="quiet" className={`dictate-btn${hearing ? ' is-hot' : ''}`} data-testid="dictate" aria-pressed={hearing} aria-label={hearing ? W.composer.dictateStop : W.composer.dictate} onClick={dictate}><Icon name="mic" /></IconButton> : null}
           <Textarea bare aria-label={A.messagePlaceholder} placeholder={A.messagePlaceholder} rows={1} value={text} data-testid="composer"
             onChange={(e) => setText(e.target.value)} enterKeyHint="send" />
-          {working
-            ? <IconButton round="primary" data-testid="stop" aria-label={PHONE_WORDS.buttons.stop} onClick={stop}><Icon name="stop" /></IconButton>
-            : <IconButton type="submit" round="primary" data-testid="send" aria-label={PHONE_WORDS.buttons.send} disabled={sending || !text.trim()}><Icon name="up" /></IconButton>}
+          <div className="composer-tools">
+            {session ? (
+              <>
+                <Chip inline variant="value" data-testid="model-button" aria-expanded={pickingModel} aria-label={PHONE_REMOTE.v2.newChat.model} onClick={() => setPickingModel(true)}>
+                  {shortModel(session.model) ?? PHONE_NATIVE.chat.modelFallback}
+                </Chip>
+                <Chip inline variant="value" data-testid="mode-button" aria-expanded={picking} aria-label={`${A.changeMode}: ${permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}`} onClick={() => setPicking((v) => !v)}>
+                  <span>{permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}</span>
+                </Chip>
+              </>
+            ) : null}
+            <span className="composer-actions">
+              {canDictate ? <IconButton round="quiet" className={`dictate-btn${hearing ? ' is-hot' : ''}`} data-testid="dictate" aria-pressed={hearing} aria-label={hearing ? W.composer.dictateStop : W.composer.dictate} onClick={dictate}><Icon name="mic" /></IconButton> : null}
+              {working
+                ? <Button type="button" variant="primary" className="composer-stop" data-testid="stop" aria-label={PHONE_WORDS.buttons.stop} onClick={stop}><span className="stop-glyph" aria-hidden />{PHONE_WORDS.buttons.stop}</Button>
+                : <IconButton type="submit" round="primary" data-testid="send" aria-label={PHONE_WORDS.buttons.send} disabled={sending || !text.trim()}><Icon name="up" /></IconButton>}
+            </span>
+          </div>
         </div>
       </form>
       </div>
