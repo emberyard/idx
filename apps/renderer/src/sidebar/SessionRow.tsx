@@ -88,7 +88,6 @@ export function sessionRowEntries(a: {
 export function SessionRow({ session, active, slim = false, nested = false, now, onSelect, reorder }: { session: Session; active: boolean; slim?: boolean; nested?: boolean; now: number; onSelect: () => void; reorder?: RowReorder }) {
   // The same open chat can also sit in Needs you. Both rows may look selected; only the Needs you row is current.
   const unread = useIdx((s) => isUnread(s, session.id));
-  const messagesHere = useIdx((s) => s.messages[session.id]); // ticket 1176 (SB11): the first ask names a chat whose title is a raw id
   // ticket 617 / ticket 630: the row draws the ONE attention state (store/attention.ts) through the ONE visual map (ui/attentionVisual.ts):
   // needs_you (amber / red, with the request's risk shape), running (a still ring: one spinner only, in the chat header), new reply (an ink dot), quiet.
   const attn = useChatAttention(session.id);
@@ -166,6 +165,8 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const pr = usePr(session.id, { ask: false }).pr;
   const hasChips = pr !== null && pr !== undefined && pr.state === 'OPEN';
   const yieldLevel = useYieldLevel(rowBtn, droppable, hasChips, `${stateWord}|${titleKey(session, about)}|${pr?.number ?? 0}|${modeWord}`);
+  // ticket 1176 (SB11): the first ask names a chat whose title is a raw id. IDX-1259: read as a string, so a streamed token does not redraw the row.
+  const title = useIdx((s) => displayedChatTitle(session, s.messages[session.id], { about: aboutOn && !slim, wide, chars: aboutChars }));
   if (renaming) {
     return (
       <div className="flex min-h-row-slim items-center px-1">
@@ -185,7 +186,6 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const popOut = () => (poppedViewId ? void preload().views.focus(poppedViewId) : void actions.popOut({ kind: 'session', projectId: session.projectId, ref: { sessionId: session.id } }));
   // ticket 599: an auto title gives line 1 to the about line; a name you gave, a CLI title and a pinned chat keep it (the line goes beneath).
   const fullName = sessionLabel(session);
-  const title = displayedChatTitle(session, messagesHere, { about: aboutOn && !slim, wide, chars: aboutChars });
   // ticket 382 one repeated-preview rule: the meta line never repeats the title.
   const said = preview ? distinctPreview(title, preview) : '';
   const beneath = about && (simpler || placement === 'beneath') ? distinctPreview(title, about) : '';
