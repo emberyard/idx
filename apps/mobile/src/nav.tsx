@@ -79,7 +79,8 @@ function paramsOf(route: Route): { name: keyof PhoneParams; params?: PhoneParams
 export function inboxSearchOptions(): NativeStackNavigationOptions {
   return {
     headerShown: true,
-    headerLargeTitle: true,
+    headerLargeTitleEnabled: true,
+    headerLargeTitleShadowVisible: false,
     title: PHONE_REMOTE.native.copy.inbox,
     headerBackVisible: false,
     // Filter and the ⋯ menu (Projects, Usage, Settings): the native bar, so they sit where the system puts them.
@@ -95,7 +96,7 @@ export function inboxSearchOptions(): NativeStackNavigationOptions {
 
 /** The pushed Projects list: the system bar with a large title and the back chevron (its own filter field stays in the screen). */
 export function projectsOptions(): NativeStackNavigationOptions {
-  return { headerShown: true, headerLargeTitle: true, title: PHONE_V2.copy.projects.title, headerBackButtonDisplayMode: 'minimal', headerShadowVisible: false };
+  return { headerShown: true, headerLargeTitleEnabled: true, title: PHONE_V2.copy.projects.title, headerBackButtonDisplayMode: 'minimal', headerShadowVisible: false };
 }
 
 const Stack = createNativeStackNavigator<PhoneParams>();

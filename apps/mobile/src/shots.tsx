@@ -8,7 +8,7 @@ import { StatusBar } from 'expo-status-bar';
 import type { Attention, ChatResult, Message, Permission, PrCheck, PrInfo, Profile, Project, Session } from '@idx/protocol/schemas';
 import type { Connection } from '@idx/phone-core';
 import { featureSince } from '@idx/protocol/config-compat';
-import { useShotFocus, useShotSheet } from './shotFixture';
+import { useShotFocus, useShotMenu, useShotSheet } from './shotFixture';
 import { NewChatScreen } from './screens/NewChat';
 import { ResultDetailScreen } from './screens/ResultDetail';
 import { ResultsScreen } from './screens/Results';
@@ -20,7 +20,6 @@ import { ProjectsScreen } from './screens/Projects';
 import { SettingsScreen } from './screens/Settings';
 import { UpdateNeededScreen } from './screens/UpdateNeeded';
 import { UsageScreen } from './screens/Usage';
-import { ShellFrame } from './tabs';
 import { ChangesScreen } from './screens/Changes';
 import { Gallery } from './screens/Gallery';
 import { putPr, usePrs } from './ship';
@@ -288,8 +287,9 @@ const conn = {
 } as unknown as Connection;
 
 type Net = 'online' | 'connecting' | 'offline' | 'unpaired';
-type SceneDef = { pr?: Record<string, PrScene>; data: () => Data; net?: Net; loaded?: boolean; tab?: AppState['tab']; screen: (k: string) => React.ReactNode; pending?: Record<string, Permission[]>; /** Focuses the message box (the keyboard-up picture). */ focus?: boolean; /** Opens the decision sheet in the picture (see shotFixture). */ sheet?: { open: 'medium' | 'serious'; hold?: number } };
-const tabbed = (node: React.ReactNode) => <Shell>{node}</Shell>;
+type SceneDef = { pr?: Record<string, PrScene>; data: () => Data; net?: Net; loaded?: boolean; tab?: AppState['tab']; screen: (k: string) => React.ReactNode; pending?: Record<string, Permission[]>; /** Focuses the message box (the keyboard-up picture). */ focus?: boolean; /** Opens the decision sheet in the picture (see shotFixture). */ sheet?: { open: 'medium' | 'serious'; hold?: number }; /** Opens the chat's model and mode sheet. */ modeSheet?: boolean };
+/** There is no tab bar any more: a screen is drawn as it is. Kept as one name so every scene reads the same. */
+const tabbed = (node: React.ReactNode) => node;
 const chat = (id: string) => () => <ChatV2 key={id} id={id} conn={conn} />;
 export const SCENES: Record<string, SceneDef> = {
   inbox: { data: base, screen: () => tabbed(<InboxV2 conn={conn} />) },
@@ -312,6 +312,7 @@ export const SCENES: Record<string, SceneDef> = {
   'chat-medium': { data: base, pending: { n2: [P_MED] }, screen: chat('n2') },
   'chat-serious': { data: base, pending: { n3: [P_SER] }, screen: chat('n3') },
   'chat-medium-sheet': { data: base, pending: { n2: [P_MED] }, sheet: { open: 'medium' }, screen: chat('n2') },
+  'chat-mode-sheet': { data: base, modeSheet: true, screen: chat('d1') },
   'chat-serious-sheet': { data: base, pending: { n3: [P_SER] }, sheet: { open: 'serious', hold: 0.55 }, screen: chat('n3') },
   'chat-question': { data: base, pending: { n1: [P_Q] }, screen: chat('n1') },
   'chat-plan': { data: base, pending: { n1: [P_PLAN] }, screen: chat('n1') },
@@ -357,6 +358,7 @@ export function seed(id: string): void {
   prFor = sc.pr ?? {};
   usePrs.setState({ byChat: {}, fixSentAt: {} });
   useShotSheet.setState({ sheet: sc.sheet ?? null });
+  useShotMenu.setState({ modeSheet: !!sc.modeSheet });
   useShotFocus.setState({ focus: !!sc.focus });
   for (const [cid, v] of Object.entries(prFor)) putPr(cid, { pr: v.pr, checks: v.checks, loaded: true });
   waitingSeed = d.waiting;
@@ -376,10 +378,6 @@ export function seed(id: string): void {
     cards: { p: { projectId: 'p', branch: 'feat/hero-crop', dirty: 3, unpushed: 2 } as never },
     tab: sc.tab ?? 'inbox', route: { name: 'inbox' }, history: [],
   });
-}
-
-function Shell({ children }: { children: React.ReactNode }) {
-  return <ShellFrame>{children}</ShellFrame>;
 }
 
 /** Says "drawn" for one scene: after its own view has been laid out and two frames have gone out. */
