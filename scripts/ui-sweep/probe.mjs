@@ -103,7 +103,7 @@ export const PROBE = `(() => {
           const cc = cs(c);
           if (cc.position === 'absolute' || cc.position === 'fixed') continue;
           const cr = box(c);
-          if (cr.right > r.right + 2 && cr.width > 8) { push('overflow', e, 'spill +' + Math.round(cr.right - r.right)); break; }
+          if (cr.right > r.right + 2 && cr.width > 8) { push('overflow', e, 'spill +' + Math.round(cr.right - r.right) + ' by ' + c.tagName.toLowerCase() + (c.getAttribute('data-testid') ? '[' + c.getAttribute('data-testid') + ']' : '') + '.' + String(c.className).slice(0, 60)); break; }
         }
       }
       if (direct && /(hidden|clip)/.test(s.overflowX + s.overflowY)) {
