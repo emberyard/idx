@@ -50,7 +50,7 @@ describe('IDX-1165 L1: General, Notifications, Keyboard, Appearance', () => {
     });
   }
 
-  it('IDX-1192: the page title and a section heading share one edge, and a two-line row keeps padding', async () => {
+  it('the page title and a section heading share one edge, and a two-line row keeps padding', async () => {
     await page('general', false);
     const title = screen.getByRole('heading', { level: 1 });
     expect(title.className).not.toContain('ps-[');

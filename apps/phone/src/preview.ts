@@ -58,7 +58,7 @@ function sceneOf(name: string) {
     return {
       ...base,
       sessions: {
-        ship: session('ship', 'Ship the phone inbox', 'idle', { preview: 'The suite finished.' }),
+        ship: session('ship', 'Ship the phone inbox', 'idle', { preview: 'The suite finished.', model: 'claude-opus-5-5', ...(name === 'mode' ? { permissionMode: 'bypass' } : {}) }),
         ...(name === 'queued' ? {} : { older: session('older', 'Empty states', 'idle', { preview: 'Nothing is waiting in this one.', lastEventAt: NOW - 86_400_000 }) }),
       },
       attention: [],
@@ -78,17 +78,47 @@ export function previewCall(method: string, params: unknown): unknown {
   const p = (params ?? {}) as { limit?: number; id?: string };
   if (method === 'session.messages') {
     if (p.id === 'run' || (p.limit ?? 0) <= 1) return { messages: [], pendingPermissions: p.id === 'ship' ? [serious] : [] };
-    const tools = sceneName === 'tools';
+    const answer = [
+      'The suite finished. Three files changed in the phone inbox.',
+      '',
+      '```ts',
+      'export function card(n: number) {',
+      "  return n === 1 ? 'one card' : `${n} cards`;",
+      '}',
+      '```',
+      '',
+      '- Deny stays on the left',
+      '- Allow stays ink',
+    ].join('\n');
     return {
       messages: [
         { id: 'u1', role: 'user', ts: NOW - 600_000, parts: [{ type: 'text', text: 'Ship the inbox. Keep the decision on one card.' }] },
-        ...(tools ? [{ id: 'a0', role: 'assistant', ts: NOW - 550_000, parts: [{ type: 'tool_use', id: 't1', name: 'Edit', input: { file_path: 'apps/phone/src/screens/Home.tsx' } }, { type: 'tool_result', id: 't1', isError: false, output: 'updated' }, { type: 'text', text: 'Folded the inbox so one request is the whole screen.' }] }] : []),
-        { id: 'a1', role: 'assistant', ts: NOW - 500_000, parts: [{ type: 'text', text: 'The suite finished. Three files changed in the phone inbox, and the answer uses the width of the column.' }] },
+        { id: 'a1', role: 'assistant', ts: NOW - 500_000, parts: [
+          { type: 'tool_use', id: 't1', name: 'Edit', input: { file_path: 'apps/phone/src/screens/Home.tsx' } },
+          { type: 'tool_use', id: 't2', name: 'Edit', input: { file_path: 'apps/phone/src/styles.css' } },
+          { type: 'tool_use', id: 't3', name: 'Bash', input: { command: 'pnpm test' } },
+          { type: 'text', text: answer },
+        ] },
       ],
       pendingPermissions: [],
     };
   }
-  if (method === 'session.result' || method === 'session.results') return method === 'session.results' ? [] : null;
+  if (method === 'session.results') return [];
+  if (method === 'session.result') {
+    if (sceneName !== 'chat' && sceneName !== 'tools' && sceneName !== 'mode') return null;
+    return {
+      sessionId: 'ship', projectId: 'p1', replyId: 'a1', summaryId: 'sum', spokenSummary: null,
+      finishedAt: NOW - 400_000, outcome: 'done',
+      files: {
+        count: 2, add: 12, del: 3, diff: true,
+        list: [
+          { path: 'apps/phone/src/screens/Home.tsx', add: 8, del: 2 },
+          { path: 'apps/phone/src/styles.css', add: 4, del: 1 },
+        ],
+      },
+      workedMs: 48_000, steps: 3,
+    };
+  }
   if (method === 'safety.get') return null;
   if (method === 'labs.get') return { features: [] };
   if (method === 'host.info' || method === 'phone.hello') return { version: '0.1.78', protocol: 12 };
