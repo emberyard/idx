@@ -45,7 +45,7 @@ describe('ticket 639: the project menu on the one menu model', () => {
   it('settings of the project under Project settings ▸; rare rows under More ▸ (a row that cannot move is left out)', () => {
     const m = placeMenu(sandbox, actions(), everything);
     expect(labels(findMenuEntry(m, 'project-settings')!.submenu!)).toEqual(['Project colour…', 'New chats start with…', 'New chats here', 'Setup command…', 'Trust…']);
-    expect(labels(findMenuEntry(m, 'more-group')!.submenu!)).toEqual(['Move to a project…', 'Open now…', 'Background agents…', 'Put away finished chats', 'Chats started elsewhere…', 'Archive of this sandbox (3)', 'Move in list']);
+    expect(labels(findMenuEntry(m, 'more-group')!.submenu!)).toEqual(['Move to a project…', 'Open now…', 'Background agents…', 'Archive finished chats', 'Chats started elsewhere…', 'Archive of this sandbox (3)', 'Move in list']);
     expect(labels(findMenuEntry(m, 'move-group')!.submenu!)).toEqual(['Move down']);
   });
   it('New Grok chats use… appears once Grok has listed its models; Model ▸ and Effort ▸ each have one Follow Settings', () => {
@@ -78,10 +78,10 @@ describe('ticket 639: the project menu on the one menu model', () => {
     expect(projectPaletteRows(folder, actions(), { elsewhere: false, windows: [] }).map((r) => r.label))
       .toEqual(['Open in new window', 'Pin project', 'Open terminal here', 'Open now…', 'Chats started elsewhere…', 'Archive of this project (3)', 'Close project', 'Archive project']);
   });
-  it('ticket 598: Open now… and Put away finished chats sit under More ▸ (the top level stays short) and run the project\'s actions', () => {
+  it('ticket 598: Open now… and Archive finished chats sit under More ▸ (the top level stays short) and run the project\'s actions', () => {
     const a = actions() as unknown as { openNow: ReturnType<typeof vi.fn>; putAwayFinished: ReturnType<typeof vi.fn> };
     const m = placeMenu(folder, a as never, everything);
-    expect(labels(findMenuEntry(m, 'more-group')!.submenu!)).toEqual(expect.arrayContaining(['Open now…', 'Put away finished chats']));
+    expect(labels(findMenuEntry(m, 'more-group')!.submenu!)).toEqual(expect.arrayContaining(['Open now…', 'Archive finished chats']));
     expect(labels(m)).not.toContain('Open now…');
     runProjectRow(folder, 'open-now', a as never, { elsewhere: false, windows: [] });
     expect(a.openNow).toHaveBeenCalledWith('p1');
