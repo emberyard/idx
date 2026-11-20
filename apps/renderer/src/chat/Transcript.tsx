@@ -1,6 +1,6 @@
 import { Sparkles } from 'lucide-react';
 import { HISTORY, LONG_CHAT, SEARCH, resolveEndOfTurnLimits } from '#config';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, memo } from 'react';
 import { cn } from '../lib/cn';
 import { useClient, useIdx, useIdxStore } from '../store/context';
 import { loadMessages, loadOlderMessages } from '../store/hydrate';
@@ -46,6 +46,13 @@ const INSIDE_TURN = new Set<string>(['work', 'text', 'files', 'agent', 'summary'
 
 /** Keys that scroll the transcript by hand (ticket 400: they pause Follow mode). */
 const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', ' ']);
+
+/** Ticket 1259: rows that read the store by session id. The transcript renders on every streamed token; these skip it. */
+const OutgoingRowsMemo = memo(OutgoingRows);
+const BackgroundWorkMemo = memo(BackgroundWork);
+const WorkflowRowsMemo = memo(WorkflowRows);
+const ScheduledWorkMemo = memo(ScheduledWork);
+const TranscriptStopErrorMemo = memo(TranscriptStopError);
 
 export function Transcript({ sessionId }: { sessionId: string | null }) {
   const client = useClient();
@@ -289,13 +296,13 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
           </FollowContext.Provider>
         </LiveItemsContext.Provider>
         {/* ticket 663: what was just sent, on screen before the host has it (the CLI may still be starting). */}
-        <OutgoingRows outKey={sessionId} sessionId={sessionId} />
-        <BackgroundWork sessionId={sessionId} />
-        <WorkflowRows sessionId={sessionId} />
-        <ScheduledWork sessionId={sessionId} />
+        <OutgoingRowsMemo outKey={sessionId} sessionId={sessionId} />
+        <BackgroundWorkMemo sessionId={sessionId} />
+        <WorkflowRowsMemo sessionId={sessionId} />
+        <ScheduledWorkMemo sessionId={sessionId} />
         {/* ticket 705: where the chat stands, when it is opened after being idle (one per chat: keyed so the open time is per chat). */}
         {/* ticket 926: a chat that stopped with an error ends with what went wrong and Retry, where the reader's eye already is. */}
-        <TranscriptStopError sessionId={sessionId} />
+        <TranscriptStopErrorMemo sessionId={sessionId} />
         <LiveStatusLine sessionId={sessionId} items={items} slot="after" />
         <RecapCard key={`recap-${sessionId}`} sessionId={sessionId} summary={latestSummary(items)} />
         {sessionId ? <ReplyCard key={`reply-${sessionId}`} sessionId={sessionId} /> : null}
