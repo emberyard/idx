@@ -344,7 +344,8 @@ a { color: inherit; text-decoration: none; }
 .card h3, .card-head h2 { margin: 0; font-size: var(--idx-ios-headline); line-height: var(--idx-ios-leading-headline); font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
 .card p { margin: 0; }
 /* IDX-1180: a waiting request docks above the message box (thumb reach, clear of the home bar: the box carries the safe-area padding). Its text scrolls inside; the buttons never do. */
-.dock-card { flex: none; display: flex; flex-direction: column; gap: calc(var(--s) * 2); max-height: 62%; padding: calc(var(--s) * 2) var(--pad-x-right) 0 var(--pad-x-left); }
+.dock-card { flex: none; display: flex; flex-direction: column; gap: calc(var(--s) * 2); max-height: none; padding: calc(var(--s) * 2) var(--pad-x-right) 0 var(--pad-x-left); }
+.dock-flow { max-height: none; }
 .dock-card .card { min-height: 0; flex: 0 1 auto; }
 .card-scroll { display: flex; flex-direction: column; gap: calc(var(--s) * 3); min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .cmd { display: flex; flex-direction: column; gap: calc(var(--s) * 1.5); min-width: 0; }
@@ -589,7 +590,7 @@ a { color: inherit; text-decoration: none; }
 .needs-options span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--idx-muted-foreground); }
 .needs-options .needs-more { color: var(--idx-muted-foreground); background: none; padding-top: 0; padding-bottom: 0; }
 .needs-ask .row-dot { display: inline-block; vertical-align: middle; margin: 0 calc(var(--s) * 2) 0 0; width: calc(var(--s) * 2); height: calc(var(--s) * 2); box-shadow: none; transform: translateY(-1px); }
-.cmd-compact { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; padding: calc(var(--s) * 2) calc(var(--s) * 3); font-size: var(--idx-ios-footnote); line-height: var(--idx-ios-leading-footnote); }
+.cmd-compact { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; padding: calc(var(--s) * 2) calc(var(--s) * 3); font-size: var(--idx-ios-footnote); line-height: var(--idx-ios-leading-footnote); }
 .actions-row { flex-wrap: nowrap; justify-content: flex-end; align-items: center; gap: calc(var(--s) * 2); }
 .actions-row .btn { flex: 0 0 auto; min-height: var(--touch); }
 .actions-row .btn-later { margin-right: auto; padding: 0 calc(var(--s) * 3); color: var(--idx-foreground); border: var(--line); background: transparent; }

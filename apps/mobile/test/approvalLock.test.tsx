@@ -106,13 +106,14 @@ describe('approval lock (native)', () => {
     expect([PALETTES.light['danger-solid'], PALETTES.dark['danger-solid']]).not.toContain(hold.backgroundColor);
   });
 
-  it('serious: Deny answers deny; Not now only closes the sheet', async () => {
+  it('serious: the sheet has Hold to allow and Deny, and no Not now; Deny answers deny; the scrim sends nothing', async () => {
     const { conn, calls } = setup();
     await view('serious', conn);
     await fireEvent.press(screen.getByTestId('allow'));
-    await fireEvent.press(screen.getByTestId('allow-serious-cancel'));
+    expect(screen.queryByText(PHONE_V2.copy.confirmCancel)).toBeNull();
+    expect(screen.queryByTestId('allow-serious-cancel')).toBeNull();
     expect(answers(calls)).toHaveLength(0);
-    await fireEvent.press(screen.getByTestId('deny'));
+    await fireEvent.press(screen.getByTestId('allow-serious-deny'));
     expect(answers(calls)).toEqual([['session.answerPermission', { id: 's', permissionId: 'p1', decision: 'deny' }]]);
   });
 });

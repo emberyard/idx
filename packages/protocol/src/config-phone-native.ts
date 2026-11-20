@@ -54,6 +54,7 @@ export const PHONE_NATIVE = {
     command: 'Command',
     showAll: 'Show the whole command',
     showLess: 'Show less',
+    moreOptions: 'More options',
     seriousTitle: 'Read this before you allow it',
     hold: 'Hold to allow',
     holding: 'Keep holding…',

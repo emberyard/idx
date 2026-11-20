@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, Easing, Modal, PanResponder, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PHONE_CHAT_V2 } from '@idx/protocol/config';
@@ -26,7 +26,7 @@ export const SHEET_FORM = {
  * A bottom sheet: two detents, a drag on the grabber (down closes, up grows), and a scroll inside the cap. It rises from the bottom
  * (a fade with Reduce Motion on); the scrim fades and stays put. `tall` opens at the tall detent (a serious request needs the room).
  */
-export function Sheet({ visible, onClose, children, testID, tall: _tall, hug: _hug, variant: _variant = 'confirm' }: { visible: boolean; onClose: () => void; children: ReactNode; testID: string; /** Kept so callers still compile. The sheet hugs its content. */ tall?: boolean; hug?: boolean; variant?: SheetVariant }) {
+export function Sheet({ visible, onClose, children, footer, testID, tall: _tall, hug: _hug, variant: _variant = 'confirm' }: { visible: boolean; onClose: () => void; children: ReactNode; /** Buttons pinned above the home indicator, outside the scrolling body. */ footer?: ReactNode; testID: string; /** Kept so callers still compile. The sheet hugs its content. */ tall?: boolean; hug?: boolean; variant?: SheetVariant }) {
   const { c } = useTheme();
   const reduce = useReduceMotion();
   const insets = useSafeAreaInsets();
@@ -55,6 +55,10 @@ export function Sheet({ visible, onClose, children, testID, tall: _tall, hug: _h
   })).current;
 
   const pad = Math.max(insets.bottom, SPACE.lg);
+  const [bodyH, setBodyH] = useState(0);
+  const [footH, setFootH] = useState(0);
+  const grab = SPACE.md * 2 + SPACE.xs;
+  const scrollH = Math.min(bodyH || 0, Math.max(0, cap - grab - footH));
   const translateY = Animated.add(drag, enter.interpolate({ inputRange: [0, 1], outputRange: [reduce ? 0 : cap, 0] }));
   return (
     <Modal visible={visible} transparent animationType="none" onRequestClose={onClose}>
@@ -71,9 +75,10 @@ export function Sheet({ visible, onClose, children, testID, tall: _tall, hug: _h
           <View style={st.grabHit} testID={`${testID}-grab`} {...pan.panHandlers}>
             <View style={[st.grab, { backgroundColor: c['subtle-foreground'] }]} />
           </View>
-          <ScrollView style={st.scroll} contentContainerStyle={{ paddingBottom: pad, gap: SPACE.md }} keyboardShouldPersistTaps="handled" testID={`${testID}-scroll`}>
-            {children}
+          <ScrollView style={{ height: footer ? scrollH : undefined, maxHeight: cap - grab - (footer ? footH : 0), flexGrow: 0 }} contentContainerStyle={{ gap: SPACE.md, paddingBottom: footer ? SPACE.sm : pad }} keyboardShouldPersistTaps="handled" testID={`${testID}-scroll`}>
+            <View onLayout={(e) => setBodyH(e.nativeEvent.layout.height)} style={{ gap: SPACE.md }}>{children}</View>
           </ScrollView>
+          {footer ? <View onLayout={(e) => setFootH(e.nativeEvent.layout.height)} style={{ gap: SPACE.md, paddingTop: SPACE.sm, paddingBottom: pad }} testID={`${testID}-footer`}>{footer}</View> : null}
         </Animated.View>
       </View>
     </Modal>
@@ -86,5 +91,4 @@ const st = StyleSheet.create({
   sheet: { borderTopLeftRadius: RADIUS.bubble, borderTopRightRadius: RADIUS.bubble, borderWidth: HAIRLINE, paddingHorizontal: SPACE.lg },
   grabHit: { alignItems: 'center', paddingVertical: SPACE.md },
   grab: { width: SPACE.xl + SPACE.md, height: SPACE.xs + HAIRLINE, borderRadius: SPACE.xs / 2, opacity: 0.5 },
-  scroll: { flexGrow: 0 },
 });

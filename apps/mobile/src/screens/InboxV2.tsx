@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, PanResponder, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { APPROVAL_TEST_IDS, denyNoteMessage, inboxV2Of, lowRiskBatch, phoneShip, requestDetail, riskKind, swipeApprovable, swipeDecision, type Connection, type NeedsYouRow } from '@idx/phone-core';
+import { Animated, PanResponder, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { APPROVAL_TEST_IDS, commandClippedOnCard, denyNoteMessage, INBOX_COMMAND_CHARS, INBOX_COMMAND_LINES, inboxV2Of, lowRiskBatch, phoneShip, requestDetail, riskKind, swipeApprovable, swipeDecision, type Connection, type NeedsYouRow } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { ALLOW_ALL_SAFE } from '@idx/protocol/config-allow-all-safe';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
@@ -76,13 +76,17 @@ function Swipe({ onLater, children }: { onLater: () => void; children: React.Rea
 type CardAction = { kind: 'allow' } | { kind: 'review' } | { kind: 'answer'; label: string } | { kind: 'open' } | { kind: 'checking' };
 
 /** What one needs-you card offers, from the Mac's verdict on the request. Never Allow for serious, held, questions or no verdict. */
-export function cardAction(error: boolean, p: Permission | undefined): CardAction {
+export function cardAction(error: boolean, p: Permission | undefined, commandLines: number = INBOX_COMMAND_LINES): CardAction {
   if (error) return { kind: 'open' };
   const k = riskKind(p);
   if (k === 'unknown') return { kind: 'checking' };
   if (k === 'question') return { kind: 'answer', label: p?.elicitation ? ND.form : ND.question };
   if (k === 'plan') return { kind: 'answer', label: ND.plan };
-  if (swipeApprovable(p)) return { kind: 'allow' };
+  if (p && swipeApprovable(p)) {
+    const command = requestDetail(p.input) ?? p.description ?? '';
+    if (command && commandClippedOnCard(command, INBOX_COMMAND_CHARS, commandLines)) return { kind: 'review' };
+    return { kind: 'allow' };
+  }
   return { kind: 'review' };
 }
 
@@ -91,11 +95,11 @@ export function cardAction(error: boolean, p: Permission | undefined): CardActio
  * row. Low and medium risk: Deny and Allow here (Allow waits on Undo, or a sheet with the whole command). Serious and held:
  * Review, which opens the chat's serious sheet. Questions and plans: Answer. Offline: everything off, saying why.
  */
-function NeedsCard({ r, p, online, onAllow, onDeny, onDenyNote, onReview }: { r: NeedsYouRow; p: Permission | undefined; online: boolean; onAllow: () => void; onDeny: () => void; onDenyNote: () => void; onReview: () => void }) {
+function NeedsCard({ r, p, online, commandLines, tight, onAllow, onDeny, onDenyNote, onReview }: { r: NeedsYouRow; p: Permission | undefined; online: boolean; commandLines: number; tight: boolean; onAllow: () => void; onDeny: () => void; onDenyNote: () => void; onReview: () => void }) {
   const { c } = useTheme();
   const id = r.session.id;
   const error = r.item.kind === 'error';
-  const action = cardAction(error, p);
+  const action = cardAction(error, p, commandLines);
   const risk = error ? null : riskKind(p);
   const title = r.session.title || GLOSSARY.newChat;
   const command = p ? requestDetail(p.input) ?? p.description : undefined;
@@ -105,18 +109,18 @@ function NeedsCard({ r, p, online, onAllow, onDeny, onDenyNote, onReview }: { r:
   const chip = error ? 'serious' as const : risk === 'high' ? 'serious' as const : risk === 'medium' ? 'caution' as const : risk === 'low' ? 'safe' as const : null;
   return (
     <View style={[st.card, { backgroundColor: c.raised, borderColor: c.separator }]} testID={`needs-${id}`}>
-      <Press label={`${title}, ${what}`} onPress={open} testID={`needs-open-${id}`} hitSlop={0} style={st.cardTop}>
+      <Press label={`${title}, ${what}`} onPress={open} testID={`needs-open-${id}`} hitSlop={0} style={[st.cardTop, tight ? st.cardTopTight : null]}>
         <View style={st.meta}>
           <CliMark kind={r.session.kind} />
           <T style={[TYPE.footnote, TYPE.num, s.shrink, s.grow, { color: c['muted-foreground'] }]} numberOfLines={1}>{`${project} · ${ago(r.item.since)}`}</T>
           {chip ? <RiskChip level={chip} text={PHONE_WORDS.risk[chip]} testID={`risk-${id}`} /> : null}
         </View>
-        <T style={[TYPE.headline, { color: c['foreground-strong'] }]} numberOfLines={2}>{title}</T>
+        <T style={[TYPE.headline, { color: c['foreground-strong'] }]} numberOfLines={tight ? 1 : 2}>{title}</T>
         {command && !error ? (
-          <T style={[TYPE.code, { color: c['muted-foreground'] }]} numberOfLines={1} testID={`needs-command-${id}`}>{command}</T>
+          <T style={[TYPE.code, { color: c['muted-foreground'] }]} numberOfLines={commandLines} testID={`needs-command-${id}`}>{command}</T>
         ) : null}
       </Press>
-      <View style={[st.actions, { borderTopColor: c.separator }]}>
+      <View style={[st.actions, tight ? st.actionsTight : null, { borderTopColor: c.separator }]}>
         {action.kind === 'allow' ? (
           <>
             <Button variant="secondary" label={PHONE_WORDS.buttons.deny} accessibilityLabel={`${PHONE_WORDS.buttons.deny}: ${title}`} onPress={() => { denyHaptic(); onDeny(); }} onLongPress={onDenyNote} disabled={!online} testID={`deny-${id}`} style={st.hit} />
@@ -157,6 +161,8 @@ export function InboxV2({ conn }: { conn?: Connection }) {
   const online = state === 'online';
   const query = useApp((x) => x.inboxQuery);
   const chrome = useApp((x) => x.nativeChrome);
+  const short = useWindowDimensions().height < 700;
+  const commandLines = short ? 2 : INBOX_COMMAND_LINES;
   const inbox = useMemo(() => {
     const base = inboxV2Of({ sessions, attention, projects, snoozes }, Date.now());
     return { ...base, needsYou: narrowInbox(base.needsYou, query), running: narrowInbox(base.running, query), done: narrowInbox(base.done, query), putAway: narrowInbox(base.putAway, query) };
@@ -224,7 +230,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
         {note ? <T style={[TYPE.subhead, st.note, { color: c['danger-text'] }]} accessibilityRole="alert" testID="inbox-note">{note}</T> : null}
         <View style={st.sectionHead}>
           <SectionTitle plain title={inbox.needsYou.length > 0 ? I.needYou(inbox.needsYou.length) : A.needsYou} />
-          {lowBatch.length > 0 ? <Button variant="quiet" label={ALLOW_ALL_SAFE.copy.button(lowBatch.length)} onPress={() => { pendingAllows.pressAllowAll(lowBatch); }} testID={APPROVAL_TEST_IDS.allowAll} /> : null}
+          {lowBatch.length > 0 ? <Button variant="secondary" label={ALLOW_ALL_SAFE.copy.button(lowBatch.length)} disabled={!online} onPress={() => { if (online) pendingAllows.pressAllowAll(lowBatch); }} testID={APPROVAL_TEST_IDS.allowAll} /> : null}
         </View>
         {inbox.needsYou.length === 0
           ? <T style={[TYPE.subhead, st.note, { color: c['muted-foreground'] }]} testID="needs-you-empty">{online || homeAt === null ? I.nothingNeeds : I.nothingNeededAt(clock(homeAt))}</T>
@@ -239,9 +245,17 @@ export function InboxV2({ conn }: { conn?: Connection }) {
                 };
                 return (
                   <Swipe key={r.session.id} onLater={() => armed.arm(V.undoLater, () => void later(r.session.id))}>
-                    <NeedsCard r={r} p={p} online={online} onAllow={press} onDeny={() => { if (p) void deny(r.session.id, p.id); }}
+                    <NeedsCard r={r} p={p} online={online} commandLines={commandLines} tight={short} onAllow={press} onDeny={() => { if (p) void deny(r.session.id, p.id); }}
                       onDenyNote={() => { if (p) { setDenyText(''); setDenyNote({ id: r.session.id, permissionId: p.id }); } }}
-                      onReview={() => { if (p) setReview({ id: r.session.id, p }); }} />
+                      onReview={() => {
+                        if (!p) return;
+                        const clipped = commandClippedOnCard(requestDetail(p.input) ?? p.description ?? '', INBOX_COMMAND_CHARS, commandLines);
+                        if (clipped && riskKind(p) !== 'high' && !p.held) {
+                          setConfirm({ id: r.session.id, permissionId: p.id, command: (requestDetail(p.input) ?? p.description ?? p.title ?? p.tool), title: p.title ?? r.session.title ?? '' });
+                          return;
+                        }
+                        setReview({ id: r.session.id, p });
+                      }} />
                   </Swipe>
                 );
               })}
@@ -312,12 +326,16 @@ export function InboxV2({ conn }: { conn?: Connection }) {
         {online ? null : <MacCard onRetry={() => void refresh()} onPairAgain={pairAgain} onOpen={() => go({ name: 'settings' })} />}
         {body}
       </ScrollView>
-      <Sheet visible={!!confirm} hug onClose={() => setConfirm(null)} testID="inbox-confirm">
+      <Sheet visible={!!confirm} hug onClose={() => setConfirm(null)} testID="inbox-confirm"
+        footer={
+          <>
+            <Button size="big" variant="secondary" label={PHONE_WORDS.buttons.deny} onPress={() => { const row = confirm; setConfirm(null); if (row) { denyHaptic(); void deny(row.id, row.permissionId); } }} testID="inbox-confirm-cancel" />
+            <Button size="big" variant="primary" label={PHONE_WORDS.buttons.allow} onPress={() => { const row = confirm; setConfirm(null); if (row) { allowSentHaptic(); void allow(row.id, row.permissionId); } }} testID="inbox-confirm-send" />
+          </>
+        }>
         <T style={[TYPE.title3, { color: c['foreground-strong'] }]}>{V.confirmTitle}</T>
         {confirm?.title ? <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{confirm.title}</T> : null}
         <CommandWell text={confirm?.command ?? ''} full testID="inbox-confirm-command" />
-        <Button size="big" variant="secondary" label={V.confirmCancel} onPress={() => setConfirm(null)} testID="inbox-confirm-cancel" />
-        <Button size="big" variant="primary" label={PHONE_WORDS.buttons.allow} onPress={() => { const row = confirm; setConfirm(null); if (row) { allowSentHaptic(); void allow(row.id, row.permissionId); } }} testID="inbox-confirm-send" />
       </Sheet>
       {review && conn ? <Approval p={review.p} sessionId={review.id} conn={conn} openSheet="serious" sheet /> : null}
       <Sheet visible={!!denyNote} hug onClose={() => setDenyNote(null)} testID={APPROVAL_TEST_IDS.denyNote}>
@@ -339,12 +357,14 @@ export function InboxV2({ conn }: { conn?: Connection }) {
 const st = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingRight: SPACE.lg },
-  list: { flexGrow: 1, paddingBottom: SPACE.xxl },
+  list: { flexGrow: 1, paddingBottom: SPACE.lg },
   next: { marginTop: SPACE.xxl },
   note: { marginHorizontal: SPACE.lg + SPACE.lg },
-  cards: { gap: SPACE.md, marginHorizontal: SPACE.lg },
+  cards: { gap: SPACE.sm, marginHorizontal: SPACE.lg },
+  actionsTight: { paddingVertical: SPACE.xs },
   card: { borderRadius: RADIUS.card, borderWidth: HAIRLINE * 1.5, overflow: 'hidden' },
   cardTop: { paddingHorizontal: SPACE.lg, paddingTop: SPACE.md, paddingBottom: SPACE.sm, gap: SPACE.xs },
+  cardTopTight: { paddingTop: SPACE.sm, paddingBottom: SPACE.xs },
   meta: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   what: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.sm },
   dot: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs, marginTop: (TYPE.subhead.lineHeight! - SPACE.sm) / 2 },

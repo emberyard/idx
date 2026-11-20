@@ -4,6 +4,7 @@ import { allowPath, allowingRow, APPROVAL_TEST_IDS, createPendingAllows, denyNot
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
 import { PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/config';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
+import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { Permission, PermissionDecision } from '@idx/protocol/schemas';
 import { useConn } from '../app';
@@ -177,10 +178,10 @@ export function CommandWell({ text, fold = true, testId = 'command' }: { text: s
     <div className="cmd">
       <div className="cmd-bar">
         <span className="cmd-label">{W.command}</span>
+        {fold && text.length > FOLD_CHARS ? <Button variant="quiet" data-testid="command-all" onClick={() => setOpen((v) => !v)}>{open ? PHONE_NATIVE.approval.showLess : W.showAll}</Button> : null}
         <LinkButton onClick={() => { void navigator.clipboard?.writeText(text).then(() => setCopied(true), () => undefined); }}>{copied ? W.copied : W.copy}</LinkButton>
       </div>
       <pre className={`cmd-text${folded ? ' cmd-folded' : ''}`} data-testid={testId}><code>{text}</code></pre>
-      {folded ? <Button variant="quiet" wide data-testid="command-all" onClick={() => setOpen(true)}>{W.showAll}</Button> : null}
     </div>
   );
 }
@@ -305,10 +306,11 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview }: { p: P
                 <SheetSub>{title}</SheetSub>
                 <p className="risk-block">{p.held ? BYPASS_HELD.copy.heldLine(p.held.reason) : p.risk?.reason ?? W.highLine}</p>
                 <CommandWell text={command} fold={false} testId="allow-confirm-command" />
-                <HoldButton label={PHONE_WORDS.buttons.hold} testId="allow-confirm-send" disabled={busy || !online} onDone={() => send('allow')} />
                 <Notice center id="allow-confirm-send-hint">{W.holdHint}</Notice>
-                <Button size="big" data-testid="sheet-deny" onClick={() => send('deny')}>{PHONE_WORDS.buttons.deny}</Button>
-                <Button size="big" variant="quiet" autoFocus data-testid="allow-confirm-cancel" onClick={() => setSheet(null)}>{C.confirmCancel}</Button>
+                <SheetActions layout="stack">
+                  <HoldButton label={PHONE_WORDS.buttons.hold} testId="allow-confirm-send" disabled={busy || !online} onDone={() => send('allow')} />
+                  <Button size="big" data-testid="sheet-deny" onClick={() => send('deny')}>{PHONE_WORDS.buttons.deny}</Button>
+                </SheetActions>
               </>
             ) : (
               <>
@@ -317,8 +319,8 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview }: { p: P
                 <CommandWell text={command} fold={false} testId="allow-confirm-command" />
                 <RiskReason p={p} risk={risk} />
                 <SheetActions layout="stack">
+                  <Button size="big" data-testid="allow-confirm-cancel" disabled={busy || !online} onClick={() => send('deny')}>{PHONE_WORDS.buttons.deny}</Button>
                   <Button size="big" variant="primary" data-testid="allow-confirm-send" disabled={busy || !online} onClick={() => send(sheet.decision)}>{sheet.decision === 'always' ? A.always : PHONE_WORDS.buttons.allow}</Button>
-                  <Button size="big" variant="quiet" autoFocus data-testid="allow-confirm-cancel" onClick={() => setSheet(null)}>{C.confirmCancel}</Button>
                 </SheetActions>
               </>
             )}

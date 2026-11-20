@@ -9,6 +9,7 @@ import {
   answerQuestion,
   approvalButtons,
   denyNoteMessage,
+  commandClippedOnCard,
   lowRiskBatch,
   needsYouCount,
   usageResetLine,
@@ -93,6 +94,16 @@ describe('batch, plural, usage (IDX-1185 PH-19, PH-34, PH-54)', () => {
     const at = new Date(2026, 0, 2, 14, 20, 0).getTime();
     expect(usageResetLine(at)).toBe('Resets 14:20');
     expect(usageResetLine(null)).toBeNull();
+  });
+});
+
+describe('inbox command preview', () => {
+  it('a command that wraps past three lines is clipped, so the card must not offer Allow', () => {
+    expect(commandClippedOnCard('pnpm test')).toBe(false);
+    expect(commandClippedOnCard('x'.repeat(36 * 2 + 1), 36, 2)).toBe(true);
+    expect(commandClippedOnCard('x'.repeat(36 * 2), 36, 2)).toBe(false);
+    const long = `node scripts/resize.mjs --all --out public/img --quality 82 ${'x'.repeat(80)}`;
+    expect(commandClippedOnCard(long)).toBe(true);
   });
 });
 

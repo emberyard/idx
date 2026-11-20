@@ -5,10 +5,13 @@ import {
   answerQuestion,
   APPROVAL_TEST_IDS,
   approvalButtons,
+  commandClippedOnCard,
   denyNoteMessage,
+  INBOX_COMMAND_LINES,
   questionsOf,
   requestDetail,
   riskOf,
+  wrappedCommandLines,
   type Connection,
   type Risk,
 } from '@idx/phone-core';
@@ -36,8 +39,10 @@ const LINE_CHARS = 38;
 
 /** How many lines a command takes on a small iPhone, wrapped. */
 export function commandLines(text: string): number {
-  return text.split('\n').reduce((n, line) => n + Math.max(1, Math.ceil(line.length / LINE_CHARS)), 0);
+  return wrappedCommandLines(text, LINE_CHARS);
 }
+
+export { commandClippedOnCard, INBOX_COMMAND_LINES };
 
 /** The small risk label: words, never colour alone. Serious is red (danger); medium is amber; low is neutral. */
 export function RiskPill({ risk, question, plan }: { risk: Risk; question?: boolean; plan?: boolean }) {
@@ -56,16 +61,24 @@ export function CommandWell({ text, full, testID = 'command' }: { text: string; 
   const lines = commandLines(text);
   const folds = !full && lines > COMMAND_FOLD_LINES;
   const shown = !folds || open;
+  const moreLabel = open ? P.showLess : `${P.showAll} · ${PHONE_NATIVE.needs.moreLines(lines - COMMAND_FOLD_LINES)}`;
   return (
     <View style={[st.well, { backgroundColor: c.well, borderColor: c['well-border'] }]} testID={testID}>
       <View style={st.wellHead}>
         <T style={[TYPE.footnote, SEMIBOLD, { color: c['well-muted'] }]}>{P.command}</T>
         <TextButton inline align="flex-end" label={C.copyCode} onPress={() => void copyText(text)} testID={`${testID}-copy`} />
       </View>
-      <T style={[TYPE.code, { color: c['well-foreground'] }]} selectable numberOfLines={shown ? undefined : COMMAND_FOLD_LINES} testID={`${testID}-text`}>{text}</T>
-      {folds ? (
-        <TextButton inline expanded={open} label={open ? P.showLess : `${P.showAll} · ${PHONE_NATIVE.needs.moreLines(lines - COMMAND_FOLD_LINES)}`} onPress={() => setOpen((o) => !o)} testID={`${testID}-more`} />
-      ) : null}
+      <View>
+        <T style={[TYPE.code, { color: c['well-foreground'] }]} selectable numberOfLines={shown ? undefined : COMMAND_FOLD_LINES} testID={`${testID}-text`}>{text}</T>
+        {!shown ? (
+          <View pointerEvents="none" style={st.fade} testID={`${testID}-fade`}>
+            <View style={[st.fadeBand, { backgroundColor: c.well, opacity: 0.2 }]} />
+            <View style={[st.fadeBand, { backgroundColor: c.well, opacity: 0.55 }]} />
+            <View style={[st.fadeBand, { backgroundColor: c.well, opacity: 0.9 }]} />
+          </View>
+        ) : null}
+      </View>
+      {folds ? <TextButton inline align="flex-start" expanded={open} label={moreLabel} onPress={() => setOpen((o) => !o)} testID={`${testID}-more`} /> : null}
     </View>
   );
 }
@@ -140,6 +153,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap, hold
   const [note, setNote] = useState('');
   const [picked, setPicked] = useState<Record<string, string[]>>({});
   const [other, setOther] = useState<Record<string, string>>({});
+  const [moreOpts, setMoreOpts] = useState(false);
   useEffect(() => {
     bindAllowSender((item) => {
       void conn.call('session.answerPermission', { id: item.sessionId, permissionId: item.requestId, decision: 'allow' });
@@ -197,7 +211,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap, hold
         {qs.map((q) => (
           <View key={q.question} style={st.scrollInner}>
             {qs.length > 1 ? <T style={[TYPE.subhead, { color: c.foreground }]}>{q.question}</T> : null}
-            {q.options.map((o, i) => {
+            {(moreOpts ? q.options : q.options.slice(0, 2)).map((o, i) => {
               const on = (picked[q.question] ?? []).includes(o.label);
               return (
                 <Press key={o.label} disabled={off} onPress={() => toggle(q.question, o.label, q.multiSelect)} testID={`answer-${i}`} hitSlop={0}
@@ -208,6 +222,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap, hold
                 </Press>
               );
             })}
+            {q.options.length > 2 && !moreOpts ? <Button size="big" variant="quiet" label={P.moreOptions} onPress={() => setMoreOpts(true)} testID="more-options" /> : null}
             <Input value={other[q.question] ?? ''} onChangeText={(t) => setOther((prev) => ({ ...prev, [q.question]: t }))} placeholder={A.otherAnswer}
               accessibilityLabel={A.otherAnswer} testID={APPROVAL_TEST_IDS.questionOther} />
           </View>
@@ -267,18 +282,28 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap, hold
           <Button size="big" variant="primary" label={PHONE_WORDS.buttons.deny} disabled={off} onPress={() => denyWithNote(denyNoteMessage(note))} testID="deny-note-send" />
         </Sheet>
         {confirm === 'medium' ? (
-        <Sheet visible hug onClose={() => setConfirm(null)} testID={APPROVAL_TEST_IDS.confirm}>
+        <Sheet visible hug onClose={() => setConfirm(null)} testID={APPROVAL_TEST_IDS.confirm}
+          footer={
+            <>
+              <Button size="big" variant="secondary" label={PHONE_WORDS.buttons.deny} disabled={off} onPress={() => { denyHaptic(); setConfirm(null); void answer('deny'); }} testID={APPROVAL_TEST_IDS.confirmCancel} />
+              <Button size="big" variant="primary" label={PHONE_WORDS.buttons.allow} disabled={off} onPress={sendAllow} testID={APPROVAL_TEST_IDS.hold} />
+            </>
+          }>
           <T style={[TYPE.title3, { color: c['foreground-strong'] }]}>{C.confirmTitle}</T>
           <RiskPill risk="medium" />
           <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{title}</T>
           <CommandWell text={command} full testID="allow-confirm-command" />
           {reason ? <T style={muted}>{reason}</T> : null}
-          <Button size="big" variant="secondary" label={C.confirmCancel} onPress={() => setConfirm(null)} testID={APPROVAL_TEST_IDS.confirmCancel} />
-          <Button size="big" variant="primary" label={PHONE_WORDS.buttons.allow} disabled={off} onPress={sendAllow} testID={APPROVAL_TEST_IDS.hold} />
         </Sheet>
         ) : null}
         {confirm === 'serious' || holdPreview !== undefined ? (
-        <Sheet visible hug onClose={() => setConfirm(null)} testID="allow-serious">
+        <Sheet visible hug onClose={() => setConfirm(null)} testID="allow-serious"
+          footer={
+            <>
+              <HoldButton label={PHONE_WORDS.buttons.hold} disabled={off} onDone={sendAllow} testID={APPROVAL_TEST_IDS.hold} {...(holdPreview !== undefined ? { progress: holdPreview } : {})} />
+              <Button size="big" variant="secondary" label={PHONE_WORDS.buttons.deny} disabled={off} onPress={() => { denyHaptic(); setConfirm(null); void answer('deny'); }} testID="allow-serious-deny" />
+            </>
+          }>
           <View style={st.headRow}>
             <T style={[TYPE.title3, s.grow, { color: c['foreground-strong'] }]} accessibilityRole="header">{P.seriousTitle}</T>
             <RiskPill risk="high" />
@@ -286,9 +311,6 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap, hold
           <T style={[TYPE.subhead, { color: c.foreground }]}>{title}</T>
           {reason ? <T style={muted}>{reason}</T> : null}
           <CommandWell text={command} full testID="allow-serious-command" />
-          <HoldButton label={PHONE_WORDS.buttons.hold} disabled={off} onDone={sendAllow} testID={APPROVAL_TEST_IDS.hold} {...(holdPreview !== undefined ? { progress: holdPreview } : {})} />
-          <Button size="big" variant="secondary" label={PHONE_WORDS.buttons.deny} disabled={off} onPress={() => { denyHaptic(); setConfirm(null); void answer('deny'); }} testID="allow-serious-deny" />
-          <Button variant="quiet" label={C.confirmCancel} onPress={() => setConfirm(null)} testID="allow-serious-cancel" />
         </Sheet>
         ) : null}
       </>
@@ -312,10 +334,11 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap, hold
     );
   }
   const top = <>{head}{heading}{body}</>;
+  const sheetUp = confirm !== null || holdPreview !== undefined;
   return (
     <View style={box} testID="permission">
       {cap ? <ScrollView style={{ maxHeight: cap, flexGrow: 0 }} contentContainerStyle={st.scrollInner} nestedScrollEnabled testID="permission-scroll">{top}</ScrollView> : top}
-      {footer}
+      {sheetUp ? null : footer}
       {offline}
       {moreLine}
     </View>
@@ -333,7 +356,9 @@ const st = StyleSheet.create({
   scrollInner: { gap: SPACE.md },
   plan: { maxHeight: TYPE.subhead.lineHeight! * 8, padding: SPACE.md, borderRadius: RADIUS.control, flexGrow: 0 },
   well: { borderRadius: RADIUS.control, borderWidth: HAIRLINE, paddingHorizontal: SPACE.md, paddingBottom: SPACE.sm, gap: SPACE.xs },
-  wellHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: HIT - SPACE.sm },
+  wellHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: HIT - SPACE.sm, gap: SPACE.sm },
+  fade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: SPACE.xl },
+  fadeBand: { flex: 1 },
   warn: { padding: SPACE.md, borderRadius: RADIUS.control },
   option: { minHeight: BIG, justifyContent: 'center', paddingHorizontal: SPACE.lg, paddingVertical: SPACE.sm, borderRadius: RADIUS.control, borderWidth: HAIRLINE, gap: SPACE.xs / 2 },
   hold: { minHeight: BIG, borderRadius: RADIUS.button, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },

@@ -23,10 +23,10 @@ export { splitFences };
 const A = PHONE_REMOTE.app;
 
 /** One chat: its messages (live), what waits on you (Allow / Deny), Stop while it works, and the message box. */
-export function ChatScreen({ id, conn }: { id: string; conn: Connection }) {
+export function ChatScreen({ id, conn, openSheet, holdPreview }: { id: string; conn: Connection; openSheet?: 'medium' | 'serious'; holdPreview?: number }) {
   // IDX-746 P6: the new screen behind Settings ▸ Labs ▸ Phone chat v2 on the Mac; Off (or unknown) is the screen below, unchanged.
   const v2 = useApp((x) => chatV2On(x.labs, x.sessions[id]?.projectId));
-  return v2 ? <ChatV2 id={id} conn={conn} /> : <ChatV1 id={id} conn={conn} />;
+  return v2 ? <ChatV2 id={id} conn={conn} {...(openSheet ? { openSheet } : {})} {...(holdPreview !== undefined ? { holdPreview } : {})} /> : <ChatV1 id={id} conn={conn} />;
 }
 
 function ChatV1({ id, conn }: { id: string; conn: Connection }) {

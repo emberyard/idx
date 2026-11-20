@@ -54,13 +54,17 @@ describe('approval lock (phone web)', () => {
     expect(answers()).toEqual(['allow']);
   });
 
-  it('medium risk: the sheet title takes focus, and Cancel closes the sheet without answering', () => {
+  it('medium risk: the sheet title takes focus; Deny tells the agent no; the backdrop closes without answering', () => {
     show(perm('caution'));
     fireEvent.click(screen.getByTestId('allow'));
     expect(document.activeElement).toBe(document.getElementById('allow-r1'));
-    fireEvent.click(screen.getByTestId('allow-confirm-cancel'));
+    expect(screen.queryByText('Not now')).toBeNull();
+    fireEvent.click(document.querySelector('[data-kit="sheet-backdrop"]')!);
     expect(screen.queryByTestId('allow-confirm')).toBeNull();
     expect(answers()).toEqual([]);
+    fireEvent.click(screen.getByTestId('allow'));
+    fireEvent.click(screen.getByTestId('allow-confirm-cancel'));
+    expect(answers()).toEqual(['deny']);
   });
 
   it('high risk: Review (never Allow) opens the red sheet; the Allow there is a press-and-hold of PHONE_WEB.holdMs; letting go early sends nothing', async () => {

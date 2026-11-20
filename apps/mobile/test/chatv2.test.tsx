@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { Alert, Share, StyleSheet } from 'react-native';
+import { Alert, Share } from 'react-native';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Connection } from '@idx/phone-core';
@@ -87,17 +87,14 @@ describe('Phone chat v2 (IDX-746 P6)', () => {
     expect(screen.getByTestId('output-hidden')).toHaveTextContent(PHONE_CHAT_V2.copy.earlierLines(8));
   });
 
-  it('low risk: pinned above the box, Allow waits on Undo, words are Allow then Deny, no always-allow', async () => {
+  it('low risk: the decision sits in the thread, Allow waits on Undo, words are Allow then Deny, no always-allow', async () => {
     jest.useFakeTimers();
     setup([perm('p1', 'safe'), perm('p2', 'caution')], on);
     const { conn, calls } = fakeConn();
     await view(conn);
-    const pin = screen.getByTestId('pinned-approval');
-    expect(pin).toBeTruthy();
-    // The request scrolls inside its cap; Allow and Deny sit below it, never scrolled away.
-    const cap = StyleSheet.flatten(screen.getByTestId('permission-scroll').props.style).maxHeight as number;
-    expect(cap).toBeGreaterThanOrEqual(PHONE_CHAT_V2.pinnedMaxPt);
-    expect(within(screen.getByTestId('permission-scroll')).queryByTestId('allow')).toBeNull();
+    const flow = screen.getByTestId('flow-approval');
+    expect(screen.getByTestId('chat-thread')).toContainElement(flow);
+    expect(screen.queryByTestId('permission-scroll')).toBeNull();
     expect(screen.getByTestId('risk-pill')).toBeTruthy();
     expect(screen.getByTestId('approval-more')).toHaveTextContent(PHONE_CHAT_V2.copy.more(1));
     expect(screen.getByTestId('allow')).toHaveTextContent(PHONE_CHAT_V2.copy.allow);

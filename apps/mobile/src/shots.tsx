@@ -6,7 +6,6 @@ import { StatusBar } from 'expo-status-bar';
 import type { Attention, ChatResult, Message, Permission, PrCheck, PrInfo, Profile, Project, Session } from '@idx/protocol/schemas';
 import type { Connection } from '@idx/phone-core';
 import { featureSince } from '@idx/protocol/config-compat';
-import { Approval } from './chat/Approval';
 import { NewChatScreen } from './screens/NewChat';
 import { ResultDetailScreen } from './screens/ResultDetail';
 import { ResultsScreen } from './screens/Results';
@@ -283,8 +282,8 @@ export const SCENES: Record<string, SceneDef> = {
   'chat-low': { data: base, pending: { n1: [P_LOW] }, screen: chat('n1') },
   'chat-medium': { data: base, pending: { n2: [P_MED] }, screen: chat('n2') },
   'chat-serious': { data: base, pending: { n3: [P_SER] }, screen: chat('n3') },
-  'chat-medium-sheet': { data: base, pending: { n2: [P_MED] }, screen: () => <>{chat('n2')()}<View style={{ height: 0, overflow: 'hidden' }}><Approval p={P_MED} sessionId="n2" conn={conn} openSheet="medium" /></View></> },
-  'chat-serious-sheet': { data: base, pending: { n3: [P_SER] }, screen: () => <>{chat('n3')()}<View style={{ height: 0, overflow: 'hidden' }}><Approval p={P_SER} sessionId="n3" conn={conn} openSheet="serious" holdPreview={0.55} /></View></> },
+  'chat-medium-sheet': { data: base, pending: { n2: [P_MED] }, screen: () => <ChatScreen id="n2" conn={conn} openSheet="medium" /> },
+  'chat-serious-sheet': { data: base, pending: { n3: [P_SER] }, screen: () => <ChatScreen id="n3" conn={conn} openSheet="serious" holdPreview={0.55} /> },
   'chat-question': { data: base, pending: { n1: [P_Q] }, screen: chat('n1') },
   'chat-plan': { data: base, pending: { n1: [P_PLAN] }, screen: chat('n1') },
   'chat-running': { data: base, screen: chat('r1') },

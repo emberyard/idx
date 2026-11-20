@@ -99,6 +99,22 @@ export interface BatchCandidate {
   risk: Risk;
 }
 
+/** How many wrapped lines an inbox card shows before the command counts as cut off. */
+export const INBOX_COMMAND_LINES = 3;
+/** Columns that fit the command on the narrowest phone, so a card does not offer Allow on a line that will end in an ellipsis. */
+export const INBOX_COMMAND_CHARS = 36;
+
+/** Wrapped line count at a fixed column width. */
+export function wrappedCommandLines(text: string, chars: number): number {
+  const width = Math.max(1, chars);
+  return text.split('\n').reduce((n, line) => n + Math.max(1, Math.ceil(line.length / width)), 0);
+}
+
+/** True when an inbox card would cut this command. One-tap Allow is not allowed on that card. */
+export function commandClippedOnCard(text: string, chars: number = INBOX_COMMAND_CHARS, lines: number = INBOX_COMMAND_LINES): boolean {
+  return wrappedCommandLines(text, chars) > lines;
+}
+
 /** IDX-1185 PH-19: only low-risk tool approvals go in Allow all. Medium and high stay on their own cards. */
 export function lowRiskBatch(items: readonly BatchCandidate[]): AllowSendLike[] {
   return items.filter((item) => item.risk === 'low').map(({ requestId, sessionId }) => ({ requestId, sessionId }));

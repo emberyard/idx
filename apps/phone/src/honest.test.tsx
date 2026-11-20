@@ -126,7 +126,7 @@ describe('approval card: the whole command, the risk in words, a slower Allow as
     // A tap is not a hold: nothing is sent.
     await userEvent.click(screen.getByTestId('allow-confirm-send'));
     expect(c.call).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByTestId('allow-confirm-cancel'));
+    await userEvent.click(document.querySelector('[data-kit="sheet-backdrop"]')!);
     expect(screen.queryByTestId('allow-confirm')).toBeNull();
     expect(c.call).not.toHaveBeenCalled();
   });
@@ -182,7 +182,7 @@ describe('Inbox cards answer where you are (the iPhone app\'s card)', () => {
     expect(screen.getByTestId('risk-pill').textContent).toBe(PHONE_CHAT_V2.copy.labelMedium);
     await userEvent.click(screen.getByTestId('allow'));
     expect(screen.getByTestId('allow-confirm-command').textContent).toBe('pnpm test');
-    await userEvent.click(screen.getByTestId('allow-confirm-cancel'));
+    await userEvent.click(document.querySelector('[data-kit="sheet-backdrop"]')!);
     const card = screen.getByTestId('needs-card');
     card.dispatchEvent(new PointerEvent('pointerdown', { clientX: 10, bubbles: true }));
     card.dispatchEvent(new PointerEvent('pointerup', { clientX: 80, bubbles: true }));

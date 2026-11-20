@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, useWindowDimensions, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { FlatList, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { File, Paths } from 'expo-file-system';
 import { commentRef, createOutbox, isReachabilityError, repairReplays, modelLabel, stepTitle, sticksToEnd, threadItems, toolCardsOf, pxFromEnd, type Connection, type OutboxStorage, type ThreadItem, type ToolCardData } from '@idx/phone-core';
@@ -23,9 +23,6 @@ import { ModeBars, modeInk } from '../ModeMark';
 const A = PHONE_REMOTE.app;
 const C = PHONE_CHAT_V2.copy;
 const CN = PHONE_NATIVE.chat;
-/** The pinned request may take up to this share of the screen, so a serious one shows its reason, command and answer without a scroll (the old cap while typing). */
-const PINNED_SHARE = 0.42;
-
 const OUTBOX_KEY = 'idx-phone-outbox';
 let outboxRaw = '';
 const outboxStorage: OutboxStorage = {
@@ -64,13 +61,12 @@ export function workingLine(messages: readonly { role: string; ts: number }[], c
 }
 
 /**
- * IDX-746 P6, IDX-807: tool cards, a pinned approval (capped, scrolls inside, stays above the keyboard), model and mode chips,
+ * Tool cards, a decision in the thread (never over it), model and mode chips,
  * Stop in place of Send while it works. The thread stays where the reader is, folds finished tool steps, and virtualises long chats.
  */
-export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
+export function ChatV2({ id, conn, openSheet, holdPreview }: { id: string; conn: Connection; /** Opens the confirm sheet for a picture. */ openSheet?: 'medium' | 'serious'; holdPreview?: number }) {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
   const keyboardUp = useKeyboardUp();
   const session = useApp((x) => x.sessions[id]);
   const project = useApp((x) => (session ? x.projects.find((p) => p.id === session.projectId) : undefined));
@@ -125,6 +121,15 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   useChatPr(conn, id, !!working);
   const offline = !online;
   const label = modelLabel(session?.model, names, CN.modelFallback);
+
+  // A decision that arrives sits at the end of the thread: bring it into view.
+  const firstId = first?.id;
+  useEffect(() => {
+    if (!firstId) return undefined;
+    stick.current = true;
+    const t = setTimeout(() => list.current?.scrollToEnd({ animated: false }), 120);
+    return () => clearTimeout(t);
+  }, [firstId]);
 
   const followIfStuck = useCallback(() => {
     if (stick.current) list.current?.scrollToEnd({ animated: false });
@@ -192,7 +197,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
         <View style={[s.fill, { overflow: 'hidden' }]}>
           <FlatList ref={list} style={s.fill} data={items.filter((item) => item.kind !== 'working')} keyExtractor={(item) => item.key} renderItem={({ item }) => <ThreadRow item={item} />}
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void loadChat(conn, id).finally(() => setRefreshing(false)); }} tintColor={c['muted-foreground']} />}
-            ListFooterComponent={<>{working ? <LiveLine messages={messages} cards={cardList} /> : null}{queued.map((q, i) => <View key={`${i}:${q}`} style={st.userWrap} testID="queued-bubble"><T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>Queued</T><View style={[st.user, { backgroundColor: c.message }]}><Prose text={q} color={c['foreground-strong']} /></View></View>)}<ShipCard id={id} conn={conn} working={!!working} /></>}
+            ListFooterComponent={<>{working ? <LiveLine messages={messages} cards={cardList} /> : null}{queued.map((q, i) => <View key={`${i}:${q}`} style={st.userWrap} testID="queued-bubble"><T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>Queued</T><View style={[st.user, { backgroundColor: c.message }]}><Prose text={q} color={c['foreground-strong']} /></View></View>)}{first ? <View style={[st.flowCard, openSheet ? st.sheetOnly : null]} testID="flow-approval"><Approval key={first.id} p={first} sessionId={id} conn={conn} more={pending.length - 1} {...(openSheet ? { openSheet } : {})} {...(holdPreview !== undefined ? { holdPreview } : {})} /></View> : answeredHere.current ? <NextWaiting sessionId={id} /> : null}<ShipCard id={id} conn={conn} working={!!working} /></>}
             contentContainerStyle={[st.thread, { paddingBottom: SPACE.lg }]} keyboardDismissMode="interactive" testID="chat-thread"
             initialNumToRender={PHONE_CHAT_V2.virtualInitial} maxToRenderPerBatch={PHONE_CHAT_V2.virtualInitial} windowSize={5}
             onScroll={(e) => {
@@ -216,14 +221,6 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
             </Press>
           ) : null}
         </View>
-        {first ? (
-          <View style={st.pinnedInner} testID="pinned-approval">
-            <Approval key={first.id} p={first} sessionId={id} conn={conn} more={pending.length - 1} cap={keyboardUp ? PHONE_CHAT_V2.pinnedMaxPt / 2 : Math.max(PHONE_CHAT_V2.pinnedMaxPt, Math.round(height * PINNED_SHARE))} />
-          </View>
-        ) : (
-          // IDX-916: the last request here was answered and another chat waits: offer it, never open it.
-          answeredHere.current ? <NextWaiting sessionId={id} /> : null
-        )}
         <View style={[st.composer, { backgroundColor: c.background, paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }]}>
           {/* The bar's line already says the Mac is not reachable; here only what that means for the message box. */}
           {offline ? <T style={[TYPE.footnote, st.status, { color: c['muted-foreground'] }]} testID="offline-reason">{queued.length > 0 ? CN.queued(queued.length) : CN.offline}</T> : null}
@@ -383,8 +380,8 @@ const st = StyleSheet.create({
   commentRow: { flexDirection: 'row', gap: SPACE.sm, alignItems: 'baseline' },
   working: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT },
   ring: { width: 12, height: 12, borderRadius: 6, borderWidth: HAIRLINE },
-  pinned: { flexGrow: 0 },
-  pinnedInner: { paddingHorizontal: SPACE.md, paddingBottom: SPACE.sm },
+  flowCard: { paddingHorizontal: SPACE.md, paddingBottom: SPACE.sm },
+  sheetOnly: { height: 0, overflow: 'hidden' },
   composer: { paddingHorizontal: SPACE.md, paddingTop: SPACE.xs, gap: SPACE.xs },
   status: { paddingHorizontal: SPACE.sm },
   box: { borderWidth: HAIRLINE, borderRadius: RADIUS.bubble, paddingTop: SPACE.xs, paddingBottom: SPACE.sm, paddingHorizontal: SPACE.sm, gap: SPACE.xs },

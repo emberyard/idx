@@ -20,8 +20,11 @@ mkdirSync(outDir, { recursive: true });
 const bundleId = JSON.parse(readFileSync(join(here, '../app.json'), 'utf8')).expo.ios.bundleIdentifier;
 const sceneSrc = readFileSync(join(here, '../src/shots.tsx'), 'utf8');
 const sceneBlock = sceneSrc.slice(sceneSrc.indexOf('export const SCENES'), sceneSrc.indexOf('function seed'));
-const scenes = [...sceneBlock.matchAll(/^\s+(?:'([^']+)'|([A-Za-z][\w-]*)):\s*\{/gm)].map((m) => m[1] || m[2]);
-if (scenes.length < 5) throw new Error('could not read scene ids from src/shots.tsx');
+const allScenes = [...sceneBlock.matchAll(/^\s+(?:'([^']+)'|([A-Za-z][\w-]*)):\s*\{/gm)].map((m) => m[1] || m[2]);
+const only = (process.env.IDX_SHOT_SCENES ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+const scenes = only.length ? allScenes.filter((id) => only.includes(id)) : allScenes;
+if (allScenes.length < 5) throw new Error('could not read scene ids from src/shots.tsx');
+if (scenes.length === 0) throw new Error('IDX_SHOT_SCENES matched no scene');
 const phones = [
   { name: 'iPhone SE', type: 'com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation' },
   { name: 'iPhone 16 Pro', type: 'com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro' },
@@ -85,7 +88,7 @@ const made = [];
 let server;
 try {
   server = spawn(process.execPath, [join(here, 'maestro/scene-server.mjs'), 'inbox'], {
-    env: { ...process.env, EXPO_PUBLIC_SHOT_PORT: '8765' },
+    env: { ...process.env, EXPO_PUBLIC_SHOT_PORT: process.env.EXPO_PUBLIC_SHOT_PORT ?? '8765' },
     stdio: 'ignore',
   });
   for (const phone of phones) {
@@ -97,25 +100,21 @@ try {
     for (const appearance of ['dark', 'light']) {
       run('xcrun', ['simctl', 'ui', udid, 'appearance', appearance]);
       for (const scene of scenes) {
-        server.kill();
+        const port = process.env.EXPO_PUBLIC_SHOT_PORT ?? '8765';
+        await fetch(`http://127.0.0.1:${port}/set?id=${encodeURIComponent(scene)}`).catch(() => undefined);
         await sleep(200);
-        server = spawn(process.execPath, [join(here, 'maestro/scene-server.mjs'), scene], {
-          env: { ...process.env, EXPO_PUBLIC_SHOT_PORT: '8765' },
-          stdio: 'ignore',
-        });
-        await sleep(300);
         spawnSync('xcrun', ['simctl', 'terminate', udid, bundleId], { encoding: 'utf8' });
         run('xcrun', ['simctl', 'launch', udid, bundleId]);
-        const want = `${scene}:1`;
         const deadline = Date.now() + 25_000;
         let settled = false;
         while (Date.now() < deadline) {
           await sleep(400);
           try {
-            const status = await fetch('http://127.0.0.1:8765/status').then((r) => r.json());
-            if (status.acked === want) { settled = true; break; }
+            const status = await fetch(`http://127.0.0.1:${port}/status`).then((r) => r.json());
+            if (status.id === scene && status.acked === `${scene}:${status.n}`) { settled = true; break; }
           } catch { /* server still coming up */ }
         }
+        await sleep(900); // a sheet rises with an animation after the scene settles
         if (!settled) log(`no settle ack for ${scene} on ${phone.name} ${appearance}; capturing anyway`);
         const file = join(outDir, `${scene}-${appearance}-${phone.name.replaceAll(' ', '-')}.png`);
         run('xcrun', ['simctl', 'io', udid, 'screenshot', file]);

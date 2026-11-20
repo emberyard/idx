@@ -1,5 +1,5 @@
 import { useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
-import { riskKind, swipeApprovable } from '@idx/phone-core';
+import { commandClippedOnCard, riskKind, swipeApprovable } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
@@ -33,6 +33,7 @@ export function NeedsCard({ row, now, quiet = false, current = false }: { row: N
   const open = () => go({ name: 'chat', id: row.session.id });
   const later = () => { void conn.call('snooze.set', { sessionId: row.session.id, wakeAt: null }).catch(() => undefined); };
   const command = p && !p.isQuestion ? p.description ?? requestDetail(p.input) : undefined;
+  const clipped = !!command && commandClippedOnCard(command);
   // IDX-1180: a question card says the question itself and its first options; the card no longer hides them behind "Asks you a question".
   const questions = kind === 'question' && p && !p.elicitation ? questionsOf(p.input) : [];
   const firstQuestion = questions[0];
@@ -48,7 +49,9 @@ export function NeedsCard({ row, now, quiet = false, current = false }: { row: N
   const options = firstQuestion?.options ?? [];
   const shown = options.slice(0, QUESTION_OPTIONS_SHOWN);
   const lead = <p className="needs-ask needs-ask-lead" dir="auto" style={{ WebkitLineClamp: 2 }}>{headline}</p>;
-  const actions = quiet ? null : p && (swipeApprovable(p) || (kind === 'high' && !p.isQuestion && !p.elicitation))
+  const actions = quiet ? null : p && clipped && swipeApprovable(p) && kind !== 'high'
+    ? <div className="actions actions-row"><Button variant="primary" data-testid="review" disabled={!online} onClick={open}>{PHONE_WORDS.buttons.review}</Button></div>
+    : p && (swipeApprovable(p) || (kind === 'high' && !p.isQuestion && !p.elicitation))
     ? <ToolActions p={p} sessionId={row.session.id} variant="inbox" onReview={open} />
     : (
       <div className="actions actions-row">
@@ -76,7 +79,7 @@ export function NeedsCard({ row, now, quiet = false, current = false }: { row: N
             {options.length > shown.length ? <li className="needs-more">{N.moreOptions(options.length - shown.length)}</li> : null}
           </ul>
         ) : null}
-        {command ? <pre className="cmd-text cmd-compact" style={{ WebkitLineClamp: 1 }}><code>{command}</code></pre> : null}
+        {command ? <pre className="cmd-text cmd-compact" style={{ WebkitLineClamp: 3 }}><code>{command}</code></pre> : null}
         {actions}
     </SwipeLater>
   );

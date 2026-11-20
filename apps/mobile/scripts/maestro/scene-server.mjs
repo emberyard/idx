@@ -4,13 +4,20 @@
 // Scene ids are the keys of SCENES in src/shots.tsx. Stop it (kill the process) when the flow is done.
 import { createServer } from 'node:http';
 
-const id = process.argv[2] ?? 'inbox';
+let id = process.argv[2] ?? 'inbox';
+let n = 1;
 const port = Number(process.env.EXPO_PUBLIC_SHOT_PORT ?? 8765);
 let acked = null;
 createServer((req, res) => {
   const u = new URL(req.url ?? '/', 'http://x');
-  if (u.pathname === '/scene') { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ id, n: 1 })); return; }
+  if (u.pathname === '/set') {
+    const next = u.searchParams.get('id');
+    if (next) { id = next; n += 1; acked = null; }
+    res.end('ok');
+    return;
+  }
+  if (u.pathname === '/scene') { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ id, n })); return; }
   if (u.pathname === '/ack') { acked = u.searchParams.get('id'); res.end('ok'); return; }
-  if (u.pathname === '/status') { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ id, acked })); return; }
+  if (u.pathname === '/status') { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ id, n, acked })); return; }
   res.statusCode = 404; res.end();
 }).listen(port, '127.0.0.1', () => console.log(`scene ${id} on 127.0.0.1:${port}`));
