@@ -1,13 +1,13 @@
-import { useEffect, useMemo } from 'react';
+import { useMemo } from 'react';
 import { needsYouCount, projectRows, type ProjectRow } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
-import { go, hrefOf } from '../app';
+import { go, hrefOf, useRoute, useSplit } from '../app';
 import { chatsOf, unreadIds, usePhone } from '../store';
 import { MacCard } from '../parts/MacCard';
 import { Icon } from '../parts/icons';
 import { when } from '../parts/ui';
-import { Skeleton, useListsKnown, useWide } from './Home';
+import { Skeleton, useListsKnown } from './Home';
 import { Button, EmptyAction, EmptyState, IconButton, RowLink, RowMain, RowMeta, RowTitle } from '../kit';
 
 const A = PHONE_REMOTE.app;
@@ -44,16 +44,13 @@ export function ProjectsScreen() {
   const all = [...rows.pinned, ...rows.rest];
   const freshOf = (id: string) => chatsOf({ sessions }, id).filter((c) => unread.has(c.id)).length;
   const noProjects = loadedAt !== null && known && all.length === 0 && quick.length === 0;
-  const wide = useWide();
-  const desk = wide && all.length > 0;
-  useEffect(() => {
-    document.documentElement.toggleAttribute('data-desk', desk);
-    return () => document.documentElement.removeAttribute('data-desk');
-  }, [desk]);
+  const split = useSplit();
+  const route = useRoute();
+  const openId = split && route.name === 'project' ? route.id : null;
 
   return (
-    <main className={`screen screen-root${desk ? ' is-desk' : ''}`}>
-      <div className="desk-col">
+    <main className={`screen screen-root${split ? ' in-pane' : ''}`}>
+      <div className="list-col">
       <header className="large-bar">
         <h1>{W.tabs.projects}</h1>
         {noProjects ? null : <IconButton variant="ghost" aria-label={A.newProject} data-testid="new-project" onClick={() => go({ name: 'new-project' })}><Icon name="plus" /></IconButton>}
@@ -63,9 +60,9 @@ export function ProjectsScreen() {
         <section className="section">
           {all.length === 0 && quick.length === 0 ? (known ? <EmptyAction><EmptyState lead data-testid="no-projects">{W.projectsEmpty}</EmptyState><Button variant="primary" onClick={() => go({ name: 'new-project' })}>{A.newProject}</Button></EmptyAction> : null) : (
             <ul className="list" data-testid="projects">
-              {all.map((r, i) => (
+              {all.map((r) => (
                 <li key={r.project.id}>
-                  <RowLink size="lg" href={hrefOf({ name: 'project', id: r.project.id })} data-unread={freshOf(r.project.id) > 0 || undefined} data-open={wide && i === 0 ? '' : undefined}>
+                  <RowLink size="lg" href={hrefOf({ name: 'project', id: r.project.id })} data-unread={freshOf(r.project.id) > 0 || undefined} aria-current={r.project.id === openId ? 'page' : undefined}>
                     <RowMain>
                       <RowTitle dir="auto">{r.project.name}</RowTitle>
                       <Facts row={r} fresh={freshOf(r.project.id)} />
@@ -76,7 +73,7 @@ export function ProjectsScreen() {
               ))}
               {quick.map(({ p, chats }) => (
                 <li key={p.id}>
-                  <RowLink size="lg" href={hrefOf({ name: 'project', id: p.id })} data-testid="quick-chats">
+                  <RowLink size="lg" href={hrefOf({ name: 'project', id: p.id })} aria-current={p.id === openId ? 'page' : undefined} data-testid="quick-chats">
                     <RowMain>
                       <RowTitle dir="auto">{GLOSSARY.chats}</RowTitle>
                       <RowMeta><span>{W.projectFacts.chats(chats.length)}</span><span>{when(chats[0]!.lastEventAt)}</span></RowMeta>
@@ -90,21 +87,6 @@ export function ProjectsScreen() {
         </section>
       )}
       </div>
-      {desk ? (
-        <aside className="desk-stage" data-testid="desk-stage">
-          {all[0] ? (
-            <div className="desk-read">
-              <h2 dir="auto">{all[0].project.name}</h2>
-              <p className="desk-kicker">{W.projectFacts.chats(chatsOf({ sessions }, all[0].project.id).length)}</p>
-              <ul className="desk-chats">
-                {chatsOf({ sessions }, all[0].project.id).slice(0, 8).map((c) => (
-                  <li key={c.id}><a href={hrefOf({ name: 'chat', id: c.id })}><span>{c.title || GLOSSARY.newChat}</span><RowMeta>{when(c.lastEventAt)}</RowMeta>{c.preview ? <span className="rail-line">{c.preview}</span> : null}</a></li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-        </aside>
-      ) : null}
     </main>
   );
 }
