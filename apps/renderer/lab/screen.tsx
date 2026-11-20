@@ -89,6 +89,7 @@ const mcpPermission = (now: number): Permission => makePermission({
         when: { type: 'string', format: 'date', title: 'Day' },
         count: { type: 'integer', title: 'How many', minimum: 1, maximum: 9 },
         room: { type: 'string', title: 'Room', enum: ['Oak', 'Elm'] },
+        note: { type: 'string', title: 'Note' },
       },
     },
   },
@@ -234,7 +235,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     'git.status': () => ({ repo: true, branch: 'main', copy: false, protected: false, defaultBranch: 'main', upstream: 'origin/main', ahead: 1, behind: 0, dirty: labFiles?.length ?? 0, lastCommit: null }),
     'labs.get': () => ({
       features: [{
-        id: 'test.fixture', name: 'Sample lab', what: 'A switch used only in the screen lab.', writes: 'Nothing.', since: '0.1.56', ships: 'off' as const,
+        id: 'test.fixture', name: 'Sample lab', what: 'A feature you can try in the projects you pick.', writes: 'Nothing.', since: '0.1.56', ships: 'off' as const,
         limited: { kind: 'projects' as const }, state: 'off' as const, projects: [], cap: null,
       }],
     }),

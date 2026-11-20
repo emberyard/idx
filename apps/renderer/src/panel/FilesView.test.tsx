@@ -30,7 +30,7 @@ describe('FilesView', () => {
     const { user } = renderWithIdx(<FilesView projectId="p1" />, { client, state });
     await user.click(await screen.findByRole('treeitem', { name: 'README.md' }));
     expect(await screen.findByTestId('file-view')).toHaveAttribute('data-kind', 'markdown');
-    for (const name of ['Reveal in Finder', 'Open in Cursor', 'Copy path']) expect(screen.getByRole('button', { name })).toBeInTheDocument();
+    for (const name of ['Reveal in Finder', 'Open with default app', 'Copy path']) expect(screen.getByRole('button', { name })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Copy path' }));
     expect(await navigator.clipboard.readText()).toBe('/work/idx/README.md');
   });
@@ -81,8 +81,8 @@ describe('FilesView', () => {
     expect(await screen.findByRole('img', { name: 'Preview of shot.png' })).toHaveAttribute('src', 'idx-file://local/work/idx/shot.png');
     await user.click(screen.getByRole('button', { name: 'Reveal in Finder' }));
     expect(pm().revealInFinder).toHaveBeenCalledWith('/work/idx/shot.png');
-    await user.click(screen.getByRole('button', { name: 'Open in Cursor' }));
-    expect(pm().openInEditor).toHaveBeenCalledWith('/work/idx/shot.png', 'cursor');
+    await user.click(screen.getByRole('button', { name: 'Open with default app' }));
+    expect(pm().openInEditor).toHaveBeenCalledWith('/work/idx/shot.png', 'default');
     const before = client.calls.filter((c) => c.method === 'files.tree').length;
     act(() => client.emit('files.changed', { root: '/work/idx', changes: [{ type: 'add', path: 'new.txt' }] }));
     act(() => client.emit('files.changed', { root: '/work/idx', changes: [{ type: 'add', path: 'two.txt' }] }));
@@ -117,8 +117,8 @@ describe('FilesView', () => {
     vi.mocked(pm().openInEditor).mockClear();
     await user.click(screen.getByRole('treeitem', { name: 'big.log' }));
     expect(await screen.findByText(/Too large to preview/)).toBeInTheDocument();
-    await user.click(await screen.findByRole('button', { name: 'Open in Cursor' }));
-    expect(pm().openInEditor).toHaveBeenCalledWith('/work/idx/big.log', 'cursor');
+    await user.click(await screen.findByRole('button', { name: 'Open with default app' }));
+    expect(pm().openInEditor).toHaveBeenCalledWith('/work/idx/big.log', 'default');
     unmount();
     expect(client.calls).toContainEqual({ method: 'files.watch', params: { root: '/work/idx', on: false, owner: expect.any(String) } });
   });

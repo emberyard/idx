@@ -22,9 +22,6 @@
   "chat/ContextChangesSection.tsx": {
     "raw-table": 1
   },
-  "chat/ElicitationCard.tsx": {
-    "raw-check": 1
-  },
   "chat/HistoryButtons.tsx": {
     "kit-override": 1
   },
@@ -38,10 +35,6 @@
   },
   "chat/ModeChip.tsx": {
     "hand-chip": 1
-  },
-  "chat/PermissionCard.tsx": {
-    "hand-chip": 1,
-    "raw-input": 2
   },
   "chat/PromptRail.tsx": {
     "raw-button": 1
@@ -58,13 +51,12 @@
     "title-on-control": 2
   },
   "chat/SentText.tsx": {
-    "hand-card": 2,
+    "hand-card": 1,
     "raw-button": 1
   },
   "chat/SessionHeader.tsx": {
     "kit-override": 1,
-    "raw-button": 1,
-    "title-on-control": 1
+    "raw-button": 1
   },
   "chat/StopErrorCard.tsx": {
     "title-on-control": 1

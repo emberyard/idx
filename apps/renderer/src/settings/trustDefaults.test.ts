@@ -20,7 +20,7 @@ describe('IDX-1165: defaults that must not change', () => {
     expect(d('approvalTimeoutSec')).toBeNull(); // unset = Never (IDX-1183)
     expect(d('approvalAwayMinutes')).toBe(0); // 0 = wait for me
     expect(d('approvalCautionWhenAway')).toBe(false);
-    expect(d('approvalBypassHeld')).toEqual([]); // every kind: Tell me
+    expect(d('approvalBypassHeld')).toEqual([]); // every kind: Run and tell me
     expect(d('approvalBypassAllowed')).toBeNull(); // {} = nothing learned
     expect(d('approvalAlwaysAsk')).toEqual([]);
     expect(d('autonomousStart')).toBe(false);
