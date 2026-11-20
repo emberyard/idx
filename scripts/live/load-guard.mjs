@@ -4,12 +4,22 @@
 // that already started running.
 import { execFileSync } from 'node:child_process';
 
+/**
+ * The 1-minute load from an `uptime` line, or null. A comma decimal (`8,50`) is 8.5.
+ * Reading only the digits before the comma treated 8.5 as 8 and let a busy Mac start.
+ */
+export function parseLoadAverage(text) {
+  const m = /load averages?:\s*([0-9]+(?:[.,][0-9]+)?)/.exec(String(text ?? ''));
+  if (!m) return null;
+  const n = Number(m[1].replace(',', '.'));
+  return Number.isFinite(n) ? n : null;
+}
+
 /** The 1-minute load average from `uptime`, or null if it cannot be read. */
 export function loadAverage() {
   let out = '';
   try { out = execFileSync('uptime', { encoding: 'utf8' }); } catch { return null; }
-  const m = /load averages?: ([\d.]+)/.exec(out);
-  return m ? Number(m[1]) : null;
+  return parseLoadAverage(out);
 }
 
 /**
@@ -46,7 +56,17 @@ export async function waitForLoad({ max, load, sleep, now, onWait }) {
   const hot = max * 3;
   let hotSince = null;
   for (;;) {
-    const load1 = Number(await load());
+    const raw = await load();
+    // Number(null) and Number('') are 0, so a missing sample used to look idle and return.
+    // NaN is neither <= max nor > hot, so the loop slept forever.
+    if (typeof raw !== 'number' || !Number.isFinite(raw)) {
+      const err = new Error(
+        `LOAD TOO HIGH: 1-minute load was not a number (${raw}). Stopped launching more suites. Suites already running are left to finish.`,
+      );
+      err.code = LOAD_ABORT;
+      throw err;
+    }
+    const load1 = raw;
     if (load1 <= max) return load1;
     const t = now();
     if (load1 > hot) {
