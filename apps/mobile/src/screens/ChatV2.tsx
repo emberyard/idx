@@ -13,6 +13,7 @@ import { NextWaiting } from '../chat/NextWaiting';
 import { RpcNote } from '../chat/RpcNote';
 import { BarPrChip, ShipCard, useChatPr } from '../chat/ShipCard';
 import { SettingsSheet } from '../chat/SettingsSheet';
+import { useShotMenu } from '../shotFixture';
 import { StopButton } from '../chat/StopButton';
 import { ToolCard } from '../chat/ToolCard';
 import { VoiceLane, VoiceMic } from '../chat/VoiceNote';
@@ -81,7 +82,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const [error, setError] = useState<string | null>(null);
   const [sheetError, setSheetError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
-  const [settings, setSettings] = useState(false);
+  const [settings, setSettings] = useState(() => useShotMenu.getState().modeSheet);
   const [queued, setQueued] = useState<readonly string[]>(() => phoneOutbox.replay(id));
   const [refreshing, setRefreshing] = useState(false);
   const remember = (t: string) => { phoneOutbox.enqueue(id, t); setQueued(phoneOutbox.replay(id)); };
