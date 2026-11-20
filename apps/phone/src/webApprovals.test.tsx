@@ -1,3 +1,4 @@
+import { commandTitle } from '@idx/protocol/command-title';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -68,7 +69,8 @@ describe('one approval card and deny with a note', () => {
     expect(screen.queryByText(PHONE_REMOTE.app.needsYou ?? 'Needs you')).toBeNull();
     expect(screen.getByTestId('permission').textContent).not.toContain('always allow');
     // IDX-1256: the ask is the card's title; the reason is the quieter line under it.
-    expect(screen.getByTestId('permission').querySelector('h3')?.textContent).toBe('Delete the build');
+    // IDX-1256 (desktop #1140): the title is the shared plain title of the command, not the agent's own words.
+    expect(screen.getByTestId('permission').querySelector('h3')?.textContent).toBe(commandTitle(KNOWN.serious));
     expect(screen.getByTestId('risk-reason').className).toBe('approval-why');
     const deny = screen.getByTestId(APPROVAL_TEST_IDS.deny);
     const review = screen.getByTestId(APPROVAL_TEST_IDS.review);
@@ -112,7 +114,8 @@ describe('Inbox', () => {
     const card = screen.getByTestId('needs-card');
     expect(card.textContent).toContain(KNOWN.safe); // IDX-1241: the real command, not the description
     expect(card.querySelector('[data-testid="risk-pill"]')).toBeTruthy();
-    expect(card.textContent?.match(/Resize the hero images/g)).toHaveLength(1);
+    // IDX-1256 (desktop #1140): the card names the command's plain title once, not the agent's own title.
+    expect(card.textContent?.match(new RegExp(commandTitle(KNOWN.safe), 'g'))).toHaveLength(1);
     expect((screen.getByTestId(APPROVAL_TEST_IDS.allow) as HTMLButtonElement).disabled).toBe(true);
   });
 
