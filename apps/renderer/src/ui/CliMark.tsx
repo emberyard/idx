@@ -49,7 +49,7 @@ const SIZE = { sm: 'text-xs', md: 'text-xs' } as const;
 /** Ink marks have no vendor paint. Colour mode still gives each one a distinct token. */
 const INK_TINT: Partial<Record<AgentChoice, string>> = {
   grok: 'text-cli-grok', cursor: 'text-cli-cursor', kimi: 'text-cli-kimi',
-  codex: 'text-cli-gemini', opencode: 'text-cli-antigravity', dsh: 'text-cli-claude',
+  codex: 'text-cli-codex', opencode: 'text-cli-opencode', dsh: 'text-cli-dsh',
 };
 export type CliMarkSize = keyof typeof SIZE;
 

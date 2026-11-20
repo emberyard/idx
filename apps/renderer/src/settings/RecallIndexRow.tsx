@@ -12,7 +12,7 @@ export function pastChatsLine(s: RecallStatus | null): string {
   if (s.state === 'off') return C.settingIndexShort;
   if (s.state === 'building') return C.building;
   const bad = s.unreadable.map((u) => C.unreadable(u.cli)).join(' · ');
-  return [C.status(s.chats, s.bytes), bad].filter(Boolean).join(' · ');
+  return [C.status(s.chats), bad].filter(Boolean).join(' · ');
 }
 
 /**

@@ -2,7 +2,7 @@ import { FolderOpen, RefreshCw, ShieldCheck } from 'lucide-react';
 import { ApprovalsLog, BypassLog } from './ApprovalSettings';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { type ReactNode, useState } from 'react';
-import { CHAT_PROCESSES, FOLDS, GEMINI_CLI, geminiVersionStatus, HEALTH, LIST_CAPS, MODELS, OBSERVABILITY, PERF, PERMISSIONS, REAL_SMOKE, UNITS } from '#config';
+import { FOLDS, GEMINI_CLI, geminiVersionStatus, HEALTH, LIST_CAPS, MODELS, OBSERVABILITY, PERF, PERMISSIONS, REAL_SMOKE, UNITS } from '#config';
 import { SYNC_CHECK } from '@idx/protocol/config-sync-check';
 import { useLab } from '../store/labs';
 import { LogHealth } from './LogHealth';
@@ -17,7 +17,7 @@ import { openReport } from '../obs/obs';
 import { useClient } from '../store/context';
 import { modelLabel } from '../composer/models';
 import type { ModelInfo } from '../host/rpc';
-import { AsyncBoundary, Badge, Button, EmptyState, FoldAllTextButton, FoldChevron, FoldHeader, SkeletonList, toast, type FoldMemory, useFold, useFoldGroup } from '../ui';
+import { AsyncBoundary, Badge, Button, EmptyState, Fold, FoldAllTextButton, FoldChevron, FoldHeader, SkeletonList, toast, type FoldMemory, useFold, useFoldGroup } from '../ui';
 import { Card, Row } from './parts';
 import { PageActions } from './pages/headSlot';
 import { PermissionsCenter } from './Permissions';
@@ -73,22 +73,23 @@ export function Diagnostics() {
           <Row label="Background service" description={d.main.host.lastDown ? `Last stopped ${compactTime(d.main.host.lastDown.ts, Date.now())}` : undefined} compact>
             <span className="flex items-center gap-2">
               <Value>{d.host ? OBSERVABILITY.page.up(formatDuration(d.host.uptimeMs), formatBytes(d.host.memory.rssBytes)) : OBSERVABILITY.page.unreachable}</Value>
-              {d.host ? (
-                <details className="text-xs text-muted-foreground">
-                  <summary className="cursor-pointer">{OBSERVABILITY.page.details}</summary>
-                  <span>{OBSERVABILITY.page.process(d.host.pid)}</span>
-                </details>
+              {d.host || d.main.host.lastDown ? (
+                <Fold id="diag-host-details" label={OBSERVABILITY.page.details} headerClassName="type-meta">
+                  <span className="block pl-6 type-meta text-muted-foreground">
+                    {[d.host ? OBSERVABILITY.page.process(d.host.pid) : null, d.main.host.lastDown ? OBSERVABILITY.page.lastStopReason(d.main.host.lastDown.reason) : null].filter(Boolean).join(' · ')}
+                  </span>
+                </Fold>
               ) : null}
             </span>
           </Row>
           <Row label="Restarts since launch" compact><Value>{String(d.main.host.restarts)}</Value></Row>
           <Row label="Chats" compact><Value>{d.host ? `${d.host.sessions.live} running · ${d.host.sessions.working} working · ${d.host.sessions.total} total` : '—'}</Value></Row>
           <Row label="Terminals open" compact><Value>{d.host ? String(d.host.terminals) : '—'}</Value></Row>
-          <Row label="App process" compact><Value>{`up ${formatDuration(d.main.main.uptimeMs)} · ${formatBytes(d.main.main.rssBytes)}`}</Value></Row>
+          <Row label="App process" compact><Value>{OBSERVABILITY.page.up(formatDuration(d.main.main.uptimeMs), formatBytes(d.main.main.rssBytes))}</Value></Row>
           <Row label="Crash reports kept" description={OBSERVABILITY.crashes.kept} compact><Value>{String(d.main.crashDumps)}</Value></Row>
         </Section>
       ) : null}
-      <Section name={CHAT_PROCESSES.section} bare><RunningNow /></Section>
+      <Section name="Running now" bare><RunningNow /></Section>
       <Section name={SUPERVISOR.copy.section} bare><SupervisorCard /></Section>
       <Section name="Approvals log"><ApprovalsLog /></Section>
       <Section name={BYPASS_HELD.copy.logTitle} bare><BypassLog /></Section>

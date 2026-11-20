@@ -36,7 +36,8 @@ describe('the Labs switch: Codex is off by default', () => {
     const f = LABS.features.find((x) => x.id === CODEX_CLI.labId)!;
     expect(f.ships).toBe('off');
     expect(f.name).toBe('Codex as an agent');
-    expect(f.what).toBe('Codex as an agent. Not yet verified on this Mac.');
+    // Verified against the driver: sandbox read-only, approvals on request, the person is the reviewer (codex-config safeParams).
+    expect(f.what).toBe('Chat with Codex in a project folder. Still being checked on this Mac. You approve each file change and each command.');
   });
 
   it('entry point 1 and 2 (new chat CLI chip, Accounts & CLIs, phone start): the Codex account is not listed while Off, and is listed when on', () => {

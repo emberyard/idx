@@ -67,9 +67,9 @@ function LabItem({ row }: { row: LabRow }) {
   return (
     <li data-lab={row.id} data-lab-state={row.state} className="relative">
       <SettingRow label={row.name} help={line} more={more} below={below}>
-        <span className="flex items-center gap-2">
+        <span className="grid grid-cols-[auto_minmax(4rem,auto)] items-center gap-2">
           <Switch aria-label={row.name} checked={row.state !== 'off'} onChange={(e) => move(e.target.checked ? 'on' : 'off')} />
-          {limitedOn ? <TextLink onClick={() => move('limited')}>Limited to…</TextLink> : <span aria-hidden className="inline-block w-16 shrink-0" />}
+          {limitedOn ? <TextLink onClick={() => move('limited')}>Limited to…</TextLink> : null}
         </span>
       </SettingRow>
       {asking && extra?.Confirm ? <extra.Confirm row={row} next={asking} onDone={(ok) => { const next = asking; setAsking(null); if (ok) void setLab({ id: row.id, state: next }); }} /> : null}

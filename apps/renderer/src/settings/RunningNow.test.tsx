@@ -1,6 +1,5 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { CHAT_PROCESSES } from '#config';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
 import { RunningNow } from './RunningNow';
@@ -37,19 +36,5 @@ describe('Settings ▸ Diagnostics ▸ Running now (ticket 157)', () => {
     expect(screen.queryByRole('radio')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Stop Fix the build' }));
     await waitFor(() => expect(stopped).toBe('s1'));
-  });
-
-  it('an empty process list does not say no chat is running', async () => {
-    const client = createFakeHost({
-      'processes.list': () => ({
-        processes: [],
-        terminals: { count: 0, rssBytes: 0 },
-        totalRssBytes: 0, idleStopMinutes: 45, maxLive: 48,
-        budget: { automatic: true, pressure: 'normal', totalBytes: 0, availableBytes: 0, perChatBytes: 0, maxBytes: 0 },
-      }),
-    });
-    renderWithIdx(<RunningNow />, { client });
-    expect(await screen.findByText(CHAT_PROCESSES.none)).toBeInTheDocument();
-    expect(screen.queryByText('No chat is running')).toBeNull();
   });
 });

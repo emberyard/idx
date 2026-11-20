@@ -42,8 +42,8 @@ export function SettingsNav({ plain = false }: { plain?: boolean } = {}) {
     const on = id === current;
     return (
       <Row key={id} variant="nav" size="md" title={label} selected={on} onClick={() => actions.openSettings(id as never)}
-        leading={<span className="flex items-center">{indent ? <span aria-hidden className="w-3 shrink-0" /> : null}<Icon aria-hidden /></span>}
-        controlProps={{ 'data-testid': `settings-nav-${id}` }} />
+        leading={<Icon aria-hidden />}
+        controlProps={{ 'data-testid': `settings-nav-${id}`, ...(indent ? { className: 'pl-5' } : {}) }} />
     );
   };
   return (

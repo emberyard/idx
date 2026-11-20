@@ -1,7 +1,6 @@
 {
-  "headline": "What's new heads each version with its date, and Diagnostics separates saved chats from live processes.",
+  "headline": "What's new heads each version with its date.",
   "fixed": [
-    "Each version in What's new starts with its date and one summary line.",
-    "Diagnostics names the process list Live CLI processes, so it does not use the same word as the chat counts."
+    "Each version in What's new starts with its date and one summary line."
   ]
 }

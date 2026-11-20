@@ -5660,6 +5660,8 @@ export const WHATS_NEW = {
   behindNone: 'Nothing in this release is only behind the scenes.',
   title: (name: string, version: string) => `What's new in ${name} ${version}`,
   seeAll: "See what's new",
+  /** The heading of one version: its day and the version number ("12 Nov · v0.1.84"). */
+  entryHeading: (day: string, version: string) => `${day} · v${version}`,
   /** The card stays this long (ms) unless dismissed; it is shown once per version and never takes focus. */
   cardMs: 30_000,
   /** Settings needs a moment to draw before the list is scrolled into view. */
@@ -8199,12 +8201,8 @@ export const CHAT_PROCESSES = {
   childrenFile: 'children.json',
   /** `ps` output read for Diagnostics memory and the reaper, capped at this many bytes. */
   psMaxBytes: 16 * 1024 * 1024,
-  /** Settings ▸ Diagnostics refreshes the live CLI list this often while it is open. */
+  /** Settings ▸ Diagnostics refreshes "Running now" this often while it is open. */
   diagnosticsRefreshMs: 5000,
-  /** Session counts and CLI processes are different. This section is the processes. */
-  section: 'Live CLI processes',
-  none: 'No CLI is running',
-  noneHelp: 'A chat starts its CLI when you send to it.',
   /** Test-only env overrides (the live lifecycle check cannot wait 10 minutes). */
   envIdleStopMs: 'IDX_CHAT_IDLE_STOP_MS',
   envMaxLive: 'IDX_CHAT_MAX_LIVE',
@@ -10705,6 +10703,7 @@ export const OBSERVABILITY = {
     unreachable: 'Not reachable',
     details: 'Details',
     process: (n: number) => `Process number ${n}`,
+    lastStopReason: (reason: string) => `Last stopped because: ${reason}`,
   },
   /** Per-day aggregates in the host database; never content. */
   metrics: {

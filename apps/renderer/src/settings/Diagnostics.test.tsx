@@ -104,6 +104,19 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
     expect(within(ok).queryByText('Newer than checked')).toBeNull();
   });
 
+  it('the process number sits behind the kit fold, not a raw details element, and the nav keeps the icon off its label', async () => {
+    renderWithIdx(<><SettingsNav /><SettingsView /></>, { ...diag, client: host() });
+    await screen.findByText('2.1.295');
+    expect(document.querySelector('details')).toBeNull();
+    const row = document.querySelector('[data-settings-section="Health"]')!;
+    const fold = row.querySelector('[data-kit="fold"]');
+    expect(fold).not.toBeNull();
+    expect(row.textContent).not.toMatch(/Process number/);
+    const nav = document.querySelector('[data-testid="settings-nav-diagnostics"]')!;
+    expect(nav.querySelector('[data-row-leading] span[aria-hidden]')).toBeNull(); // no spacer inside the 16 px icon cell
+    expect(nav.className).toContain('pl-5');
+  });
+
   it('IDX-1165: each home key renders once, in the spec order, with the page head buttons', async () => {
     renderWithIdx(<><SettingsNav /><SettingsView /></>, { ...diag, client: host() });
     await screen.findByText('2.1.295');
@@ -115,7 +128,7 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
     expect(screen.getByRole('button', { name: 'Show logs' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Report an issue…' })).toBeInTheDocument();
     const names = [...document.querySelectorAll('[data-settings-section]')].map((n) => n.getAttribute('data-settings-section'));
-    const order = ['Health', 'Live CLI processes', 'Supervisor', 'Approvals log', 'Real CLI check', 'Versions', 'Recent errors', 'Mac permissions', 'Tools PATH', 'Rebuild indexes'];
+    const order = ['Health', 'Running now', 'Supervisor', 'Approvals log', 'Real CLI check', 'Versions', 'Recent errors', 'Mac permissions', 'Tools PATH', 'Rebuild indexes'];
     expect(names.filter((n) => order.includes(n ?? ''))).toEqual(order);
     expect(screen.queryByText('Account usage')).toBeNull();
     expect(screen.queryByText('Your week')).toBeNull();

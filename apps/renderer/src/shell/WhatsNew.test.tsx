@@ -4,7 +4,7 @@ import { CHANGELOG, WHATS_NEW, changelogEntry } from '#config';
 import { getPreloadMock } from '../test/preloadMock';
 import { renderWithIdx } from '../test/render';
 import { useToasts, ToastViewport } from '../ui';
-import { WhatsNewCard, WhatsNewList, whatsNewToShow } from './WhatsNew';
+import { entryDay, WhatsNewCard, WhatsNewList, whatsNewToShow } from './WhatsNew';
 
 describe('IDX-331: when the What\'s new card shows', () => {
   const v = CHANGELOG[1]!.version;
@@ -43,6 +43,17 @@ describe('IDX-331: the card and the list', () => {
     renderWithIdx(<WhatsNewCard />); // the next launch
     expect(useToasts.getState().items).toHaveLength(0);
   });
+  it('a version is headed by a short day and its number, never an ISO date', () => {
+    expect(entryDay('2026-11-12', new Date('2026-11-20T00:00:00'))).toBe('12 Nov');
+    expect(entryDay('2025-03-04', new Date('2026-11-20T00:00:00'))).toBe('4 Mar 2025');
+    expect(entryDay('later')).toBe('later');
+    const newest = CHANGELOG[1]!;
+    renderWithIdx(<WhatsNewList version={newest.version} />);
+    const head = document.querySelector(`section[data-version="${newest.version}"] h3`)!.textContent!;
+    expect(head).toContain(`v${newest.version}`);
+    expect(head).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+  });
+
   it('the list shows each version up to the running one, newest first, with New / Improved / Fixed', () => {
     const newest = CHANGELOG[1]!;
     renderWithIdx(<WhatsNewList version={newest.version} />);

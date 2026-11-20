@@ -52,16 +52,21 @@ export function openWhatsNew(openSettings: (section: 'about') => void): void {
   window.setTimeout(() => typeof document !== 'undefined' && document.querySelector('[data-testid=whats-new]')?.scrollIntoView({ block: 'start' }), WHATS_NEW.scrollDelayMs);
 }
 
+/** "2026-11-12" as "12 Nov" (with the year when it is not this one). A date that cannot be read stays as written. */
+export function entryDay(iso: string, now: Date = new Date()): string {
+  const d = new Date(`${iso}T12:00:00`);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
+}
+
 /** One version: the date and one summary line. Engineering notes stay out of this list. */
 export function WhatsNewEntry({ entry }: { entry: ChangelogEntry }) {
   const groups = whatsNewGroups(entry);
   const [summary, ...rest] = groups.seeHeadlines;
   return (
     <section aria-label={`${productName()} ${entry.version}`} data-version={entry.version} className="flex flex-col gap-2 border-b border-border px-4 py-3 last:border-b-0">
-      <h3 className="group-label flex flex-wrap items-baseline gap-x-2 text-muted-foreground">
-        <span className="tabular-nums">{entry.date}</span>
-        {summary ? <span className="font-normal text-foreground">{summary}</span> : <span className="tabular-nums">{entry.version}</span>}
-      </h3>
+      <h3 className="group-label tabular-nums text-muted-foreground">{WHATS_NEW.entryHeading(entryDay(entry.date), entry.version)}</h3>
+      {summary ? <p className="text-sm font-medium">{summary}</p> : null}
       <div className="flex flex-col gap-1.5" data-whats-new-group="see">
         {rest.map((h) => <p key={h} className="text-sm">{h}</p>)}
         {groups.seeSections.map(({ key, label, lines }) => (

@@ -230,7 +230,7 @@ export const RECALL = {
     settingTools: 'Chats can look up past chats',
     settingToolsHelp: 'Gives every chat two read-only tools: search past chats and read one. Each read shows as one line in the chat. No approval is asked.',
     reset: 'Reset to default',
-    status: (chats: number, _bytes: number) => `${chats.toLocaleString()} chats saved`,
+    status: (chats: number) => `${chats.toLocaleString()} chats searchable`,
     rebuild: 'Rebuild index',
     inFront: 'In front',
     quoteSearch: 'Find a chat',

@@ -58,7 +58,7 @@ export const COLOR_ROLES = [
   'syntax-parameter', 'syntax-punctuation',
   'backdrop',
   'project-1', 'project-2', 'project-3', 'project-4', 'project-5', 'project-6', 'project-7',
-  'cli-claude', 'cli-gemini', 'cli-antigravity', 'cli-grok', 'cli-cursor', 'cli-kimi',
+  'cli-claude', 'cli-gemini', 'cli-antigravity', 'cli-grok', 'cli-cursor', 'cli-kimi', 'cli-codex', 'cli-opencode', 'cli-dsh',
 ] as const;
 export type ColorRole = (typeof COLOR_ROLES)[number];
 
@@ -121,6 +121,15 @@ const projectAccents = (l: number, c: number) => Object.fromEntries(PROJECT_ACCE
  * right in it, so Claude gets a rose instead), 3:1 on the window and the sidebar, and each CLI its own hue.
  */
 export const CLI_MARK_HUES = { claude: 336, gemini: 250, antigravity: 196, grok: 216, cursor: 150, kimi: 115 } as const;
+/**
+ * The three CLIs whose own mark is not a hue of the six above: Codex and OpenCode draw in plain ink (their brand is black and white), DeepSeek in its
+ * blue (#4D6BFE, hue 262, below the purple band). Each has its own role so none borrows another CLI's colour.
+ */
+const cliBrandOthers = (t: 'light' | 'dark') => ({
+  'cli-codex': t === 'light' ? n(0.3, 0.008) : n(0.9, 0.008),
+  'cli-opencode': t === 'light' ? n(0.42, 0.008) : n(0.78, 0.008),
+  'cli-dsh': t === 'light' ? oklch(0.55, 0.17, 262) : oklch(0.74, 0.14, 262),
+});
 const cliAccents = (l: number, c: number) => Object.fromEntries(Object.entries(CLI_MARK_HUES).map(([k, h]) => [`cli-${k}`, oklch(l, c, h)])) as Record<`cli-${keyof typeof CLI_MARK_HUES}`, string>;
 
 /**
@@ -215,6 +224,7 @@ const light: Table = {
   backdrop: n(0.3, 0.02, 0.16),
   ...projectAccents(0.55, 0.13),
   ...cliAccents(0.55, 0.13),
+  ...cliBrandOthers('light'),
 };
 const dark: Table = {
   /* Dark is the primary theme (warm charcoal, hue 85). IDX-1191: the sidebar is the lighter slab, as Claude's #1d1d1d sits above #181818,
@@ -248,6 +258,7 @@ const dark: Table = {
   backdrop: n(0.13, 0.005, 0.55),
   ...projectAccents(0.78, 0.15),
   ...cliAccents(0.78, 0.15),
+  ...cliBrandOthers('dark'),
 };
 
 export const colors: Record<ThemeName, Record<ColorRole, string>> = {

@@ -249,6 +249,16 @@ describe('CLI mark colours (IDX-712: optional, calm, never amber, red or purple)
     expect([...roles].sort()).toEqual(['cli-antigravity', 'cli-claude', 'cli-cursor', 'cli-gemini', 'cli-grok', 'cli-kimi']);
     for (const r of roles) expect(COLOR_ROLES).toContain(r);
   });
+  it('Codex, OpenCode and DeepSeek have their own roles (ink, ink, DeepSeek blue), none a copy of another CLI', () => {
+    for (const t of ['light', 'dark'] as const) {
+      const own = ['cli-codex', 'cli-opencode', 'cli-dsh'] as const;
+      for (const r of own) expect(COLOR_ROLES).toContain(r);
+      for (const r of own) for (const other of roles) expect(colors[t][r], `${t} ${r} vs ${other}`).not.toBe(colors[t][other]);
+      const blue = lch(colors[t]['cli-dsh']);
+      expect(blue.h).toBeGreaterThan(255);
+      expect(blue.h).toBeLessThan(270);
+    }
+  });
   for (const t of ['light', 'dark'] as const) {
     it(`${t}: each is a real colour at 3:1 on the window and the sidebar, its own hue, and clear of error, warning and Needs you`, () => {
       const hues: number[] = [];
