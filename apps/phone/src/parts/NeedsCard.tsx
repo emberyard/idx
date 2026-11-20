@@ -67,7 +67,7 @@ export function NeedsCard({ row, now, quiet = false, current = false, result }: 
       </div>
     ) : null;
   return (
-    <SwipeLater onLater={later} show={!failed && !quiet} className="needs-card" data-kind={row.item.kind} data-risk={kind ?? undefined} data-open={current ? '' : undefined} data-testid="needs-card">
+    <SwipeLater onLater={later} show={!failed && !quiet} className="needs-card" data-kind={row.item.kind} data-risk={kind ?? undefined} data-open={current ? '' : undefined} aria-current={current ? 'true' : undefined} data-testid="needs-card">
         <div className="needs-top">
           <RowMeta>
             <CliMark session={row.session} />
