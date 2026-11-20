@@ -51,7 +51,7 @@ function useRealWindowWidth(): number {
   const [w, setW] = useState(() => (typeof window === 'undefined' ? 0 : window.outerWidth || window.innerWidth));
   useEffect(() => {
     const read = () => setW(window.outerWidth || window.innerWidth);
-    // IDX-1207: a window resized in one step (setBounds, a restore, a snap) can fire 'resize' before outerWidth has its new value, which left
+    // ticket 1207: a window resized in one step (setBounds, a restore, a snap) can fire 'resize' before outerWidth has its new value, which left
     // Auto drawing Wide in a 720 px window. Read it again on the next frame and once the move has settled.
     let raf = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -59,7 +59,7 @@ function useRealWindowWidth(): number {
       read();
       cancelAnimationFrame(raf); raf = requestAnimationFrame(read);
       if (timer) clearTimeout(timer);
-      timer = setTimeout(read, 150);
+      timer = setTimeout(read, CHAT_WIDTH.resizeSettleMs);
     };
     window.addEventListener('resize', on);
     return () => { window.removeEventListener('resize', on); cancelAnimationFrame(raf); if (timer) clearTimeout(timer); };

@@ -7,7 +7,7 @@ import { Button, DropdownMenu, Truncate } from '../ui';
 
 /**
  * ticket 1259: the left of the status row under a started chat's message box says which git branch the chat runs on. It is a menu, like
- * every item on the row: copy the branch name. IDX-1207 (lead ruling): the project is named once, by the header crumb, so this item shows
+ * every item on the row: copy the branch name. ticket 1207 (lead ruling): the project is named once, by the header crumb, so this item shows
  * only the branch (git icon + name), and nothing when the project is not a git repository.
  */
 export function WhereChip({ sessionId }: { sessionId: string }) {

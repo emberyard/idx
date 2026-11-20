@@ -111,7 +111,7 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
   if (tabs.length === 0 || !current) {
     return (
       <>
-        {/* ticket 1247 r2: one sentence, one main action. IDX-1207: a Claude chat in a terminal stays one click from here (quiet second
+        {/* ticket 1247 r2: one sentence, one main action. ticket 1207: a Claude chat in a terminal stays one click from here (quiet second
             button, as in the tab row); without it a fresh project had no visible way to start one (⌥⌘T only). */}
         <EmptyState variant="page" icon={SquareTerminal} title={PANEL_EMPTY.terminal.title} description={PANEL_EMPTY.terminal.body}
           action={<div className="flex flex-col items-center gap-2">

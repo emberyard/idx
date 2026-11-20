@@ -12153,6 +12153,8 @@ export const CHAT_WIDTH = {
   legacy: { normal: 'auto', narrow: 'standard', medium: 'standard' } as Readonly<Record<string, ChatWidthId>>,
   /** Auto is Wide from this window width (real px) up. */
   autoWideFrom: 1600,
+  /** ticket 1207: after a one-step resize the window width is read again once it has settled (ms). */
+  resizeSettleMs: 150,
   /** Wide: the longest line of prose and the widest code block, table or diff (CSS px). */
   wideProse: 1040,
   wideBlock: 1400,

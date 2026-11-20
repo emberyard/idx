@@ -152,7 +152,7 @@ function checklistCount(messages: readonly Message[]): string {
 }
 
 /**
- * IDX-1207: a header title cut in the middle. The tail (its last few characters) never shrinks; the head ellipsizes, so a narrow header reads
+ * ticket 1207: a header title cut in the middle. The tail (its last few characters) never shrinks; the head ellipsizes, so a narrow header reads
  * "Fix the upload re…in Safari" instead of losing the end. A short title is one piece. The full text is the hover title.
  */
 export function MiddleTitle({ text, full }: { text: string; full: string }) {
@@ -256,7 +256,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   // ⌘⇧E (shortcut table): rename lives where the title is, so it works while this row is shown.
   useShortcuts({
     'session.rename': () => { if (sessionId) setEditing(true); },
-    // IDX-1207: ⌥⌘. shows this chat as its terminal (the same as ⋯ ▸ More ▸ Show terminal; ⌘⇧. is the way back).
+    // ticket 1207: ⌥⌘. shows this chat as its terminal (the same as ⋯ ▸ More ▸ Show terminal; ⌘⇧. is the way back).
     'chat.showTerminal': () => { if (toggle.state === 'offered' && !chatTerm) switchSurface('terminal'); },
   }, focused);
   // ticket 218: a crowded header gives up its chips in order so the title keeps room.
@@ -416,7 +416,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
           // ticket 180: the field opens with the FULL text behind a shortened title; leaving it as is renames nothing.
           <TitleEditor className={noDrag} initial={session.titleFull ?? title} onDone={(next) => { setEditing(false); if (next !== null && next.trim() !== (session.titleFull ?? title)) void sa.renameSession(sessionId, next); }} />
         ) : (
-          // IDX-1207: the title never collapses (it keeps room for about 12 characters, the marks after it give way first) and a long one
+          // ticket 1207: the title never collapses (it keeps room for about 12 characters, the marks after it give way first) and a long one
           // is cut in the middle, so both its start and its end stay readable (full text on hover).
           <Tooltip label="Rename" keys={keysFor('session.rename')} side="bottom" className={cn('max-w-full', shownTitle.length > HEADER_TITLE.minChars ? 'min-w-header-title shrink' : 'min-w-0 shrink-0')}>
             <button type="button" aria-label={`Rename chat: ${shownTitle}`} onClick={() => setEditing(true)} data-testid="header-title"
