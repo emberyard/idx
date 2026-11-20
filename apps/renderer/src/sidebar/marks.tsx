@@ -3,7 +3,7 @@ import { cn } from '../lib/cn';
 import { StatusGlyph, type GlyphKind } from '../ui';
 import { formatAge } from '../lib/format';
 import { modeIcon } from '../composer/modeIcons';
-import { permissionModeInfo } from '#config';
+import { CHAT_PILL, permissionModeInfo } from '#config';
 import type { ModeBadgeInfo } from './rowDetail';
 
 /**
@@ -82,7 +82,7 @@ export const STATE_WORD: Readonly<Partial<Record<GlyphKind, { word: string; tone
   input: { word: 'Question', tone: 'text-attn-text' },
   plan: { word: 'Plan', tone: 'text-attn-text' },
   limit: { word: 'Limit', tone: 'text-attn-text' },
-  error: { word: 'Failed', tone: 'text-danger-text' },
+  error: { word: CHAT_PILL.label.error, tone: 'text-danger-text' },
   working: { word: 'Working', tone: 'text-sidebar-muted-foreground' },
   running: { word: 'Working', tone: 'text-sidebar-muted-foreground' },
   done: { word: 'Done', tone: 'text-sidebar-muted-foreground' },
