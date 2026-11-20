@@ -316,7 +316,7 @@ describe('ci.yml gate script (IDX-844)', () => {
 describe('ci.yml wiring (IDX-844)', () => {
   it('the fast job needs changes, runs only on fast=true, and gate needs it', () => {
     expect(workflow).toMatch(/\n  release-bump-fast:\n    needs: \[changes\]\n    if: needs\.changes\.result == 'success' && needs\.changes\.outputs\.fast == 'true'\n/);
-    expect(workflow).toMatch(/\n  gate:\n    needs: \[changes, check, check-build, renderer-test, release-bump-fast, light, light-build, renderer-test-light, guards, promotion-regression\]\n/);
+    expect(workflow).toMatch(/\n  gate:\n    needs: \[changes, check, check-build, renderer-test, release-bump-fast, light, light-build, renderer-test-light, guards, promotion-regression, ui-sweep\]\n/);
     expect(workflow).toContain("needs.changes.outputs.light == 'true'");
     // IDX-1169: the light lane's renderer tests are sharded 4 ways like the full lane's, and run only when asked for.
     expect(workflow).toMatch(/\n  renderer-test-light:\n    needs: \[changes\]\n    if: needs\.changes\.result == 'success' && needs\.changes\.outputs\.light == 'true' && needs\.changes\.outputs\.renderer == 'true'\n/);
@@ -347,7 +347,7 @@ describe('ci.yml wiring (IDX-844)', () => {
 
   it('heavy jobs still run whenever changes did not succeed or said heavy', () => {
     const cond = "if: always() && (needs.changes.result != 'success' || needs.changes.outputs.heavy == 'true')";
-    expect(workflow.split(cond).length - 1).toBe(4); // check, check-build, renderer-test, and the non-blocking appearance job (IDX-1154)
+    expect(workflow.split(cond).length - 1).toBe(5); // check, check-build, renderer-test, the non-blocking appearance job (IDX-1154) and the ui-sweep job
   });
 
   it('the changes job calls the classifier and exports heavy and fast', () => {

@@ -231,6 +231,7 @@ const payload = writeReport(outDir, {
 writeFileSync(join(outDir, 'counts.json'), JSON.stringify({ counts: payload.counts, total: payload.total, open: open.length, byCheckOpen: summarise(open) }, null, 2));
 console.log(`ui-sweep: ${payload.total} defects, ${open.length} open, report ${join(outDir, 'index.html')}`);
 console.log(JSON.stringify(summarise(open)));
+for (const d of open) console.log(`  open ${d.check} ${d.surface}/${d.name} ${d.size} ${d.theme} root=${String(d.root).slice(0, 80)} text=${JSON.stringify(String(d.text ?? '').slice(0, 50))} ${d.detail ?? ''}`);
 const excusedBy = {};
 for (const d of defects) if (d.excuse) excusedBy[d.excuse.slice(0, 70)] = (excusedBy[d.excuse.slice(0, 70)] ?? 0) + 1;
 console.log('ui-sweep: excused by rule ' + JSON.stringify(excusedBy, null, 1));
