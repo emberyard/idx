@@ -46,7 +46,7 @@ export type TimelineItem =
   /** ticket 402: the end-of-turn card, last of a finished turn that left something to say and passed the thresholds (only when `buildTimeline` is given them). */
   | { kind: 'summary'; id: string; summary: TurnSummary }
   /** ticket 62: a subagent (Agent tool call) with its live task state and its own nested steps. */
-  | { kind: 'agent'; id: string; call: ToolCall; task: TaskPart | null; steps: WorkEntry[]; live: boolean; /** IDX-1247: the background helper's finished reply, folded into its own row (never a second row in the thread). */ reply?: NoticePart | undefined }
+  | { kind: 'agent'; id: string; call: ToolCall; task: TaskPart | null; steps: WorkEntry[]; live: boolean; /** The background helper's finished reply, folded into its own row (never a second row in the thread). */ reply?: NoticePart | undefined }
   /** ticket 62: a quiet system row (background task finished, compaction, hook, limit, info). */
   /** ticket 357: a command the user ran with `!`. `call` is the same run shaped as a Bash step, so Details and its output viewer read it unchanged. */
   | { kind: 'shell'; id: string; part: ShellPart; call: ToolCall }
@@ -588,7 +588,7 @@ export function buildTimeline(stored: readonly Message[], working: boolean, summ
 }
 
 /**
- * IDX-1247: a background helper's "finished" notice belongs to its agent row: the reply moves onto that row (folded there) and the
+ * A background helper's "finished" notice belongs to its agent row: the reply moves onto that row (folded there) and the
  * notice row leaves the main thread. A notice with no agent row of its own (a background shell) stays where it was.
  * Copied once per (row, notice), so an unchanged chat keeps the same objects.
  */

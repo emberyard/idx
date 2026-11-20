@@ -45,7 +45,7 @@ function SubagentCardImpl({ item, sessionId }: { item: AgentItem; sessionId: str
   const ms = agentDurationMs(item, now);
   const tokens = agentTokens(item);
   // ticket 313: a hook of the user's refused the call: Blocked, with the hook named in plain words (never a failure).
-  // IDX-1247: a background helper's finished reply lives on this row, folded: its first sentence is the row's line, the rest opens here.
+  // A background helper's finished reply lives on this row, folded: its first sentence is the row's line, the rest opens here.
   const reply = !running && item.reply?.detail?.trim() ? item.reply.detail.trim() : null;
   const replyFold = useFold(reply ? `${item.id}:reply` : null, false);
   const result = denial ? HOOK_BLOCK.copy.source(denial.event, denial.tool ?? 'Agent', denial.file) : limitStop ? null : reply && !failed ? replySummary(reply) : agentResultLine(item);
