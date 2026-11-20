@@ -127,7 +127,7 @@ export const PHONE_WEB = {
     },
     /** One quiet line under Inbox: what is moving, said only when there is something to say. */
     /** Folded tool steps in a chat. The answer stays outside the fold. */
-    work: (n: number): string => (n === 1 ? '1 step' : `${n} steps`),
+    work: (n: number): string => (n === 1 ? 'Worked · 1 step' : `Worked · ${n} steps`),
     /** IDX-1180: the live line says "quiet 40s" only after 30 s without output (the desktop's rule, POLISH T10). */
     quiet: 'quiet',
     /** The rest of the queue after the one request in your thumb. */

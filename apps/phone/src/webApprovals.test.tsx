@@ -149,6 +149,6 @@ describe('Inbox', () => {
     const empty = screen.getByTestId('nothing-needs-you');
     expect(empty.textContent).toBe(PHONE_REMOTE.app.nothingNeedsYou);
     expect(screen.queryByTestId('empty-new-chat')).toBeNull();
-    expect((empty.parentElement as HTMLElement).style.textAlign).toBe('center');
+    expect(empty.parentElement).toHaveAttribute('data-align', 'center');
   });
 });

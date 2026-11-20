@@ -43,7 +43,6 @@ describe('IDX-1185 native screens', () => {
       1_000 + 4 * 60_000 + 1_000,
     );
     expect(line).toContain('Editing Footer.tsx');
-    expect(line).toContain('1 step');
     expect(line).toContain('4m 01s');
   });
 

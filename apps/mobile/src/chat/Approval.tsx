@@ -8,7 +8,6 @@ import {
   approvalHeading,
   asSentence,
   denyNoteMessage,
-  keepCommandTokens,
   questionsOf,
   requestDetail,
   riskOf,
@@ -66,7 +65,7 @@ export function CommandWell({ text, full, testID = 'command' }: { text: string; 
         <T style={[TYPE.footnote, SEMIBOLD, { color: c['well-muted'] }]}>{P.command}</T>
         <TextButton inline align="flex-end" label={C.copyCode} onPress={() => void copyText(text)} testID={`${testID}-copy`} />
       </View>
-      <T style={[TYPE.code, { color: c['well-foreground'] }]} selectable numberOfLines={shown ? undefined : COMMAND_FOLD_LINES} testID={`${testID}-text`}>{keepCommandTokens(text)}</T>
+      <T style={[TYPE.code, { color: c['well-foreground'] }]} selectable numberOfLines={shown ? undefined : COMMAND_FOLD_LINES} testID={`${testID}-text`}>{text}</T>
       {folds ? (
         <TextButton inline expanded={open} label={open ? P.showLess : `${P.showAll} · ${PHONE_NATIVE.needs.moreLines(lines - COMMAND_FOLD_LINES)}`} onPress={() => setOpen((o) => !o)} testID={`${testID}-more`} />
       ) : null}

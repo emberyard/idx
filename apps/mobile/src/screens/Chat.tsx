@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { allowPath, chatV2On, repairReplays, isReachabilityError, pxFromEnd, questionsOf, queueSend, requestDetail, shownChatTitle, stepTitle, sticksToEnd, type Connection } from '@idx/phone-core';
+import { allowPath, chatV2On, repairReplays, isReachabilityError, pxFromEnd, questionsOf, queueSend, requestDetail, stepTitle, sticksToEnd, type Connection } from '@idx/phone-core';
 import { GLOSSARY, PERMISSION_ANSWER, PHONE_CHAT_V2, PHONE_REMOTE, UNITS } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import type { Message, Permission, PermissionDecision } from '@idx/protocol/schemas';
@@ -14,7 +14,7 @@ import { HAIRLINE, HIT, MAX_SCALE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } fro
 import { RpcNote } from '../chat/RpcNote';
 import { BarPrChip, ShipCard, useChatPr } from '../chat/ShipCard';
 import { Bar, Screen, s, statusWord, useKeyboardUp } from '../ui';
-import { Button, Chevron, Loader, Press, T, Textarea } from '../kit';
+import { Button, Chevron, Loader, Press, StopButton, T, Textarea } from '../kit';
 import { ChatV2 } from './ChatV2';
 import { CodeBlock, Prose, splitFences } from './ChatParts';
 
@@ -102,7 +102,7 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
 
   return (
     <Screen testID="screen-chat" edges={['top', 'left', 'right']}>
-      <Bar title={shownChatTitle(session?.title, messages, GLOSSARY.newChat)} subtitle={[project?.name, session ? statusWord(session.status) : null].filter(Boolean).join(' · ')}
+      <Bar title={(session?.title || GLOSSARY.newChat)} subtitle={[project?.name, session ? statusWord(session.status) : null].filter(Boolean).join(' · ')}
         onBack={back} action={<BarPrChip id={id} />} />
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView ref={scroller} style={s.fill} contentContainerStyle={st.thread} keyboardDismissMode="interactive"
@@ -142,11 +142,7 @@ function ChatV1({ id, conn }: { id: string; conn: Connection }) {
           <View style={st.composerRow}>
             <Textarea style={st.input} value={text} onChangeText={setText}
               placeholder={A.messagePlaceholder} accessibilityLabel={A.messagePlaceholder} testID="composer" />
-            {working ? (
-              <Press label={A.stop} onPress={stop} testID="stop" style={[st.round, { backgroundColor: c.muted }]}>
-                <View style={[st.stopSquare, { backgroundColor: c.foreground }]} />
-              </Press>
-            ) : null}
+            {working ? <StopButton label={A.stop} onPress={stop} /> : null}
             <Press label={offline ? PHONE_CHAT_V2.copy.macUnreachable : A.send} disabled={!sendEnabled} onPress={() => void send()} testID="send"
               style={[offline ? st.reason : st.round, { backgroundColor: sendEnabled ? c.accent : c.muted }]}>
               {offline
@@ -213,7 +209,7 @@ const st = StyleSheet.create({
   composerRow: { flexDirection: 'row', alignItems: 'flex-end', gap: SPACE.sm },
   input: { flex: 1, minHeight: ROUND, maxHeight: TYPE.body.lineHeight! * 6, borderWidth: HAIRLINE, borderRadius: ROUND / 2, paddingHorizontal: SPACE.lg, paddingTop: SPACE.sm, paddingBottom: SPACE.sm },
   round: { width: ROUND, height: ROUND, borderRadius: ROUND / 2, alignItems: 'center', justifyContent: 'center' },
-  stopSquare: { width: SPACE.md, height: SPACE.md, borderRadius: SPACE.xs / 2 },
+
   reason: { minHeight: ROUND, maxWidth: 120, borderRadius: ROUND / 2, alignItems: 'center', justifyContent: 'center', paddingHorizontal: SPACE.sm },
   jump: { position: 'absolute', alignSelf: 'center', bottom: 88, flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, minHeight: HIT - SPACE.sm, paddingHorizontal: SPACE.md, borderRadius: RADIUS.pill, borderWidth: HAIRLINE },
 });

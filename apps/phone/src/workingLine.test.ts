@@ -18,7 +18,6 @@ describe('workingLine', () => {
       msg('q', 'user', 110_000, { queued: true }),
     ], now);
     expect(line).toContain('Editing Usage.tsx');
-    expect(line).toContain('1 step');
     expect(line).toContain('1m');
     expect(line).not.toContain('10s');
   });

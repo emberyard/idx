@@ -189,3 +189,18 @@ describe('review comments and notes in the transcript', () => {
     expect(screen.getByTestId('msg-user')).toHaveTextContent('Carry on');
   });
 });
+
+describe('the chat header and the command text', () => {
+  it('the header is the stored chat name, never a line taken from the messages', () => {
+    const asked = { id: 'm1', sessionId: 's1', role: 'user', ts: now - 5000, parts: [{ type: 'text', text: 'Resize the hero for a small phone and tell me before you write files.' }] } as Message;
+    usePhone.setState({ conn: 'online', projects: [project], sessions: { s1: session({ title: 'Crop the hero' }) }, chats: { s1: { messages: [asked], pending: [], streaming: {}, loaded: true } }, loadedAt: now });
+    withConn(<ChatScreen id="s1" />);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Crop the hero');
+  });
+  it('a command is shown with plain ASCII hyphens, so a copy of it runs', () => {
+    usePhone.setState({ conn: 'online' });
+    const command = 'git push -u origin feat/sort-helper';
+    withConn(<MessageView m={{ id: 'a', sessionId: 's1', role: 'assistant', ts: now, parts: [{ type: 'tool_use', id: 't', name: 'Bash', input: { command } }] } as Message} results={new Map()} />);
+    expect(document.body.textContent ?? '').not.toMatch(/[‐-―⁠]/);
+  });
+});

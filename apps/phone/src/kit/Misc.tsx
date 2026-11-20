@@ -90,7 +90,7 @@ export function EmptyState({ variant = 'compact', lead, className, ...rest }: { 
 /** A sentence with its one action under it, in a card (search found nothing; no projects yet). */
 export function EmptyBlock({ className, ...rest }: HTMLAttributes<HTMLDivElement>) { return <div {...rest} className={cx('empty-block', className)} data-kit="empty-state" data-variant="compact" />; }
 /** A sentence and its action with no frame (Nothing needs you right now, New chat). */
-export function EmptyAction({ className, ...rest }: HTMLAttributes<HTMLDivElement>) { return <div {...rest} className={cx('quiet-cta', className)} data-kit="empty-state" data-variant="page" />; }
+export function EmptyAction({ align, className, ...rest }: { align?: 'center' } & HTMLAttributes<HTMLDivElement>) { return <div {...rest} className={cx('quiet-cta', className)} data-kit="empty-state" data-variant="page" data-align={align} />; }
 
 /** Loader: the one 12 pt spinner, in ink. Named for screen readers only when a label is given. */
 export const LOADER_VARIANTS = ['spinner'] as const;
