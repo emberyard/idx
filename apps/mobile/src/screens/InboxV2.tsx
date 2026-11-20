@@ -14,7 +14,7 @@ import { Sheet } from '../chat/Sheet';
 import { PrChip } from '../chat/ShipCard';
 import { usePr } from '../ship';
 import { useNeedsFacts } from '../attention';
-import { Approval, CommandWell, RiskPill } from '../chat/Approval';
+import { Approval, CommandWell, kindInk, kindWord, RiskLabel, RiskPill, tierOf, type CardKind } from '../chat/Approval';
 import { unpairMac } from '../cache';
 import { allowSentHaptic, denyHaptic } from '../haptic';
 import { allowFromInbox, denyFromInbox, laterFromInbox, loadHome, loadWaiting } from '../net';
@@ -24,7 +24,7 @@ import { narrowInbox } from '../links';
 import { go, upsertSession, useApp } from '../store';
 import { CHROME_SCALE, HAIRLINE, HIT, MOTION, RADIUS, SEMIBOLD, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
 import { Group, LargeHeader, Screen, SectionTitle, ago, clock, s, statusWord, useCompactHeader } from '../ui';
-import { Button, CliMark, EmptyState, IconButton, MacCard, Press, RiskChip, Row, Skeleton, T, Textarea } from '../kit';
+import { Button, CliMark, EmptyState, IconButton, MacCard, Press, Row, Skeleton, T, Textarea } from '../kit';
 
 const A = PHONE_REMOTE.app;
 
@@ -52,12 +52,15 @@ const STACK_SCALE = 1.3;
 /** The most command lines a list card shows. */
 const INBOX_LIST_COMMAND_LINES = 2;
 const SWIPE_PX = SPACE.xxl * 2;
+/** A released row settles back quickly and without a bounce (the system list feel), not the default springy overshoot. */
+const SWIPE_SPEED = 20;
 
 /**
  * A swipe right past `SWIPE_PX` reveals Later and snoozes (after Undo). IDX-1256: on a quiet row a swipe left reveals Archive (after Undo).
  * Allow is never a swipe. The words only show while the row is moving. A light tick confirms the action.
  */
 function Swipe({ onLater, onArchive, children }: { onLater: () => void; onArchive?: (() => void) | undefined; children: React.ReactNode }) {
+  const settle = (x: Animated.Value) => Animated.spring(x, { toValue: 0, useNativeDriver: true, bounciness: 0, speed: SWIPE_SPEED }).start();
   const later = useRef(onLater);
   later.current = onLater;
   const archive = useRef(onArchive);
@@ -70,10 +73,10 @@ function Swipe({ onLater, onArchive, children }: { onLater: () => void; onArchiv
     onPanResponderRelease: (_e, g) => {
       const goLater = swipeDecision(g.dx, SWIPE_PX) === 'later';
       const goArchive = canArchive && swipeDecision(-g.dx, SWIPE_PX) === 'later';
-      Animated.spring(x, { toValue: 0, useNativeDriver: true }).start();
+      settle(x);
       if (goLater) { denyHaptic(); later.current(); } else if (goArchive) { denyHaptic(); archive.current?.(); }
     },
-    onPanResponderTerminate: () => { Animated.spring(x, { toValue: 0, useNativeDriver: true }).start(); },
+    onPanResponderTerminate: () => { settle(x); },
   }), [x, canArchive]);
   const { c } = useTheme();
   return (
@@ -86,7 +89,10 @@ function Swipe({ onLater, onArchive, children }: { onLater: () => void; onArchiv
           <T style={[TYPE.headline, { color: c.foreground }]}>{CHAT_ACTIONS.archive.label}</T>
         </Animated.View>
       ) : null}
-      <Animated.View style={{ transform: [{ translateX: x }] }} {...pan.panHandlers} testID="swipe-row">{children}</Animated.View>
+      {/* VoiceOver cannot swipe a row: the same actions are custom actions on it (swipe up or down, then double-tap). */}
+      <Animated.View style={{ transform: [{ translateX: x }] }} {...pan.panHandlers} testID="swipe-row"
+        accessibilityActions={[{ name: 'later', label: PHONE_WORDS.buttons.later }, ...(canArchive ? [{ name: 'archive', label: CHAT_ACTIONS.archive.label }] : [])]}
+        onAccessibilityAction={(e) => { if (e.nativeEvent.actionName === 'later') later.current(); else if (e.nativeEvent.actionName === 'archive') archive.current?.(); }}>{children}</Animated.View>
     </View>
   );
 }
@@ -123,23 +129,25 @@ function NeedsCard({ r, p, online, commandLines, tight, onAllow, onDeny, onDenyN
   // How many lines the whole command needs at this card's real width and text size, read from a hidden copy of the same text.
   const [needed, setNeeded] = useState<number | null>(null);
   useEffect(() => { setNeeded(null); }, [command, id]);
-  const action = cardAction(error, p, commandLines, command && !error ? needed : undefined);
+  const first = cardAction(error, p, commandLines, command && !error ? needed : undefined);
+  // The shared rating can raise the Mac's level (never lower it): a request it rates High is reviewed in the chat, never allowed from the list.
+  const action: CardAction = first.kind === 'allow' && p && tierOf(p) === 'high' ? { kind: 'review' } : first;
   const cut = !!command && commandCutByLayout(needed, commandLines);
   const risk = error ? null : riskKind(p);
   const title = r.why === 'checks' ? PHONE_WEB.copy.needs.checks : r.why === 'send' ? PHONE_WEB.copy.needs.sendFailed : (r.session.title || GLOSSARY.newChat);
   const what = error ? (r.item.summary ?? PHONE_WORDS.state.failed) : action.kind === 'answer' ? action.label : (p?.title ?? r.item.summary ?? A.waiting);
   const project = r.project && !r.project.quick ? r.project.name : GLOSSARY.noProject;
   const open = () => go({ name: 'chat', id });
-  const chip = error ? 'serious' as const : risk === 'high' ? 'serious' as const : risk === 'medium' ? 'caution' as const : risk === 'low' ? 'safe' as const : null;
-  // IDX-1256: the same 3 pt risk stripe as the card in the chat, so a request looks the same wherever it is answered.
-  const stripe = chip === 'serious' ? c.danger : chip === 'caution' ? c.attn : chip === 'safe' ? c.ok : c.link;
+  // The same rating, words and 3 pt stripe as the card in the chat and on the Mac, so a request looks the same wherever it is answered.
+  const kind: CardKind | null = error ? 'high' : risk === 'question' || risk === 'plan' ? risk : p && risk !== 'unknown' ? tierOf(p) : null;
+  const chip = kind === 'high' ? 'serious' as const : kind === 'medium' ? 'caution' as const : kind === 'low' ? 'safe' as const : null;
+  const stripe = kind ? kindInk(c, kind).stripe : c.attn;
   // IDX-1256 round 2: a compact LIST card (the full one is in the chat). Title and age; the command in a well, two lines at most
   // (a longer one is cut, so the card offers Review, never one-tap Allow); then the answers on the same row as the risk words and project.
   // Allow is the only filled button in the list; Deny is quiet.
-  const riskWord = chip ? PHONE_WORDS.risk[chip] : null;
+  const riskWord = kind && !error ? kindWord(kind) : null;
   // Large Dynamic Type: the title gets two lines and the age goes under it; the facts take their own line above the answers.
   const big = useWindowDimensions().fontScale >= STACK_SCALE;
-  const riskInk = chip === 'serious' ? c['danger-text'] : chip === 'caution' ? c['attn-text'] : c['muted-foreground'];
   return (
     <View style={[st.card, { backgroundColor: c.raised, borderColor: c.separator }]} testID={`needs-${id}`}>
       <View style={[st.stripe, { backgroundColor: stripe }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
@@ -159,7 +167,7 @@ function NeedsCard({ r, p, online, commandLines, tight, onAllow, onDeny, onDenyN
       </Press>
       <View style={[st.actions, big ? st.actionsBig : null]}>
         <View style={[st.facts, big ? st.factsBig : null]}>
-          {chip ? <View testID={`risk-${id}`} accessibilityLabel={riskWord ?? undefined}><T style={[TYPE.footnote, SEMIBOLD, { color: riskInk }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{riskWord}</T></View> : null}
+          {kind && !error && kind !== 'question' && kind !== 'plan' ? <RiskLabel kind={kind} testID={`risk-${id}`} /> : null}
           <View style={st.project}>
             <CliMark kind={r.session.kind} />
             <T style={[TYPE.footnote, s.shrink, { color: c['muted-foreground'] }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{project}</T>
@@ -306,7 +314,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
                 const p = waiting[r.session.id];
                 const press = () => {
                   if (!p || !swipeApprovable(p)) return;
-                  if (riskKind(p) === 'low') pendingAllows.pressAllow(p.id, r.session.id);
+                  if (riskKind(p) === 'low' && tierOf(p) === 'low') pendingAllows.pressAllow(p.id, r.session.id);
                   else setConfirm({ id: r.session.id, permissionId: p.id, command: (requestDetail(p.input) ?? p.description ?? p.title ?? p.tool), title: p.title ?? r.session.title ?? '', ...(p.risk?.reason ? { reason: p.risk.reason } : {}) });
                 };
                 return (
@@ -315,7 +323,7 @@ export function InboxV2({ conn }: { conn?: Connection }) {
                       onDenyNote={() => { if (p) { setDenyText(''); setDenyNote({ id: r.session.id, permissionId: p.id }); } }}
                       onReview={(cut) => {
                         if (!p) return;
-                        if (cut && riskKind(p) !== 'high' && !p.held) {
+                        if (cut && riskKind(p) !== 'high' && tierOf(p) !== 'high' && !p.held) {
                           setConfirm({ id: r.session.id, permissionId: p.id, command: (requestDetail(p.input) ?? p.description ?? p.title ?? p.tool), title: p.title ?? r.session.title ?? '', ...(p.risk?.reason ? { reason: p.risk.reason } : {}) });
                           return;
                         }
@@ -332,9 +340,11 @@ export function InboxV2({ conn }: { conn?: Connection }) {
             <SectionTitle plain title={PHONE_WORDS.groups.working} count={inbox.running.length} />
             <Group testID="inbox-running">
               {inbox.running.map((r, i) => (
-                <Row key={r.session.id} testID={`chat-${r.session.id}`} first={i === 0} kind={r.session.kind} eyebrow={projectName(r.project)} age={ago(r.session.lastEventAt)}
+                <Swipe key={r.session.id} onLater={() => armed.arm(V.undoLater, () => void later(r.session.id))}>
+                <Row testID={`chat-${r.session.id}`} first={i === 0} kind={r.session.kind} eyebrow={projectName(r.project)} age={ago(r.session.lastEventAt)}
                   title={r.session.title || GLOSSARY.newChat} detail={statusWord('working') ?? undefined} detailTone="running" onPress={() => go({ name: 'chat', id: r.session.id })}
-                  menu={[{ id: 'open', title: 'Open', onPress: () => go({ name: 'chat', id: r.session.id }) }, { id: 'later', title: V.later, onPress: () => void later(r.session.id) }, { id: 'copy', title: 'Copy command', onPress: () => void copyText(r.session.title || '') }]} />
+                  menu={[{ id: 'open', title: 'Open', icon: 'open', onPress: () => go({ name: 'chat', id: r.session.id }) }, { id: 'later', title: V.later, icon: 'later', onPress: () => void later(r.session.id) }, { id: 'copy', title: 'Copy command', icon: 'copy', onPress: () => void copyText(r.session.title || '') }]} />
+                </Swipe>
               ))}
             </Group>
           </View>
@@ -376,26 +386,20 @@ export function InboxV2({ conn }: { conn?: Connection }) {
 
   return (
     <Screen testID="screen-inbox" edges={chrome ? ['left', 'right'] : ['top', 'left', 'right']}>
-      {chrome ? (
-        <View style={st.head}>
-          <IconButton name="gear" label={I.settings} onPress={() => go({ name: 'settings' })} testID="open-settings" />
-          <IconButton name="plus" label={I.compose} onPress={() => go({ name: 'new-chat' })} testID="open-new-chat" />
-        </View>
-      ) : (
-        <LargeHeader quiet compact={compact.compact} title={N.inbox} action={(
-          <View style={st.head}>
-            <IconButton name="gear" label={I.settings} onPress={() => go({ name: 'settings' })} testID="open-settings" />
-            <IconButton name="plus" label={I.compose} onPress={() => go({ name: 'new-chat' })} testID="open-new-chat" />
-          </View>
-        )} />
-      )}
-      <PendingAllowToast />
-      <UndoToast note={armed.note} onUndo={armed.cancel} testID="inbox-undo" />
+      {/* With the system bar the large title, Settings and New chat live in the navigation bar (nav.tsx), and the list is the
+          screen's first view so the title collapses into the bar as the list scrolls. */}
+      {chrome ? null : <LargeHeader quiet compact={compact.compact} title={N.inbox} action={<InboxHeaderActions />} />}
       <ScrollView style={s.grow} contentContainerStyle={st.list} testID="inbox-list" onScroll={compact.onScroll} scrollEventThrottle={compact.scrollEventThrottle}
+        contentInsetAdjustmentBehavior={chrome ? 'automatic' : 'never'}
         refreshControl={conn ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c['muted-foreground']} /> : undefined}>
         {online ? null : <MacCard onRetry={() => void refresh()} onPairAgain={pairAgain} onOpen={() => go({ name: 'settings' })} />}
         {body}
       </ScrollView>
+      {/* Undo lines sit under the list, above the tab bar: in thumb reach, and never on top of a card. */}
+      <View style={st.toasts} pointerEvents="box-none">
+        <PendingAllowToast />
+        <UndoToast note={armed.note} onUndo={armed.cancel} testID="inbox-undo" />
+      </View>
       <Sheet visible={!!confirm} hug onClose={() => setConfirm(null)} testID="inbox-confirm"
         footer={
           <>
@@ -427,8 +431,19 @@ export function InboxV2({ conn }: { conn?: Connection }) {
   );
 }
 
+/** Settings and New chat: at the end of the large-title bar. */
+export function InboxHeaderActions() {
+  return (
+    <View style={st.head}>
+      <IconButton name="gear" label={I.settings} onPress={() => go({ name: 'settings' })} testID="open-settings" />
+      <IconButton name="plus" label={I.compose} onPress={() => go({ name: 'new-chat' })} testID="open-new-chat" />
+    </View>
+  );
+}
+
 const st = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
+  toasts: { gap: SPACE.sm },
   sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: SPACE.lg, paddingRight: SPACE.sm, paddingTop: SPACE.sm, paddingBottom: SPACE.sm, minHeight: HIT },
   headTitle: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, flexShrink: 1 },
   attnDot: { width: SPACE.sm + SPACE.xs / 2, height: SPACE.sm + SPACE.xs / 2, borderRadius: SPACE.sm },

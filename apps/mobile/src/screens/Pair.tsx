@@ -93,10 +93,9 @@ export function PairScreen() {
     <Screen testID="screen-pair">
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={[st.page, typing ? st.pageTyping : null]} keyboardShouldPersistTaps="handled">
-          <View style={[st.hero, typing ? st.heroTyping : null]}>
-            <T style={[TYPE.title, s.center, { color: c['foreground-strong'] }]} accessibilityRole="header">{N.pairTitle}</T>
-            <T style={[TYPE.body, s.center, { color: c['muted-foreground'] }]}>{N.pairWhy}</T>
-
+          <View style={st.hero}>
+            <T style={[TYPE.largeTitle, { color: c['foreground-strong'] }]} accessibilityRole="header" maxFontSizeMultiplier={MAX_SCALE}>{N.pairTitle}</T>
+            <T style={[TYPE.body, { color: c['muted-foreground'] }]}>{N.pairWhy}</T>
           </View>
 
           {denied ? (
@@ -172,32 +171,34 @@ export function PairScreen() {
             </View>
           ) : null}
 
-          {typing || scanning || denied ? <View style={st.flex} /> : (
-            <View style={[st.finder, { borderColor: c.separator, backgroundColor: c.card }]}>
-              <View style={st.reticle} pointerEvents="none">
-                <View style={[st.corner, st.cornerTL, { borderColor: c['foreground-strong'] }]} />
-                <View style={[st.corner, st.cornerTR, { borderColor: c['foreground-strong'] }]} />
-                <View style={[st.corner, st.cornerBL, { borderColor: c['foreground-strong'] }]} />
-                <View style={[st.corner, st.cornerBR, { borderColor: c['foreground-strong'] }]} />
-              </View>
-              <T style={[TYPE.body, s.center, { color: c['foreground-strong'] }]}>{NS.pairHow}</T>
+          {typing || scanning || denied ? null : (
+            // One job: three short steps on one raised card. The button that does step 3 sits under the thumb.
+            <View style={[st.steps, { backgroundColor: c.raised, borderColor: c.separator }]} testID="pair-steps" accessibilityRole="list">
+              {N.pairSteps.map((step, i) => (
+                <View key={step} style={[st.step, i > 0 ? { borderTopWidth: HAIRLINE, borderTopColor: c.separator } : null]} accessible accessibilityLabel={`${i + 1}. ${step}`}>
+                  <View style={[st.num, { backgroundColor: c.muted }]}>
+                    <T style={[TYPE.subhead, SEMIBOLD, TYPE.num, { color: c['foreground-strong'] }]} maxFontSizeMultiplier={MAX_SCALE}>{String(i + 1)}</T>
+                  </View>
+                  <T style={[TYPE.body, s.grow, { color: c['foreground-strong'] }]}>{step}</T>
+                </View>
+              ))}
             </View>
           )}
-          <View style={st.actions}>
+        </ScrollView>
+        <View style={[st.actions, { borderTopColor: c.separator, backgroundColor: c.background }]} testID="pair-actions">
             {scanning || denied ? <Button size="big" label={N.cancel} onPress={() => { setScanning(false); setDenied(false); setTorch(false); }} testID="pair-scan-cancel" />
               : typing ? (
                 <>
                   <Button size="big" variant="primary" label={busy ? N.pairing : N.pair} onPress={submitTyped} disabled={busy || !pairTargetFromTyped(address, code)} testID="pair-submit" />
-                  <Button variant="ghost" label={N.scan} onPress={() => void startScan()} disabled={busy} testID="pair-scan" />
+                  <Button size="big" variant="quiet" label={N.scan} onPress={() => void startScan()} disabled={busy} testID="pair-scan" />
                 </>
               ) : (
                 <>
                   <Button size="big" variant="primary" label={N.scan} onPress={() => void startScan()} disabled={busy} testID="pair-scan" />
-                  <Button variant="quiet" label={N.typeInstead} onPress={() => setTyping(true)} testID="pair-type" />
+                  <Button size="big" variant="quiet" label={N.typeInstead} onPress={() => setTyping(true)} testID="pair-type" />
                 </>
               )}
-          </View>
-        </ScrollView>
+        </View>
       </KeyboardAvoidingView>
     </Screen>
   );
@@ -206,11 +207,12 @@ export function PairScreen() {
 const STROKE = HAIRLINE * 2;
 const st = StyleSheet.create({
   page: { flexGrow: 1, padding: SPACE.lg, gap: SPACE.lg },
-  flex: { flexGrow: 1, minHeight: SPACE.lg },
-  finder: { flexGrow: 1, borderWidth: HAIRLINE, borderRadius: RADIUS.card, padding: SPACE.xl, gap: SPACE.sm, alignItems: 'center', justifyContent: 'center', minHeight: SPACE.xxl * 6 },
-  pageTyping: { justifyContent: 'flex-start', paddingTop: SPACE.xl },
-  hero: { alignItems: 'center', gap: SPACE.sm, paddingTop: SPACE.lg, paddingBottom: SPACE.sm, paddingHorizontal: SPACE.sm },
-  heroTyping: { paddingTop: SPACE.lg },
+  pageTyping: { justifyContent: 'flex-start' },
+  /** Title and why, left-aligned like an iOS large title, with room above. */
+  hero: { gap: SPACE.sm, paddingTop: SPACE.xxl, paddingBottom: SPACE.sm },
+  steps: { borderRadius: RADIUS.card, borderWidth: HAIRLINE, overflow: 'hidden' },
+  step: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: HIT + SPACE.md, paddingHorizontal: SPACE.lg, paddingVertical: SPACE.md },
+  num: { width: SPACE.xl + SPACE.xs, height: SPACE.xl + SPACE.xs, borderRadius: (SPACE.xl + SPACE.xs) / 2, alignItems: 'center', justifyContent: 'center' },
 
   block: { gap: SPACE.sm },
   camera: { aspectRatio: 1, borderRadius: RADIUS.card, overflow: 'hidden', borderWidth: HAIRLINE },
@@ -227,6 +229,7 @@ const st = StyleSheet.create({
   busy: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: SPACE.sm },
   problem: { flexDirection: 'row', gap: SPACE.md, padding: SPACE.lg, borderRadius: RADIUS.card },
 
-  actions: { gap: SPACE.xs, paddingBottom: SPACE.sm },
+  /** Pinned under the content, above the home indicator: the next action is always in thumb reach. */
+  actions: { gap: SPACE.sm, paddingHorizontal: SPACE.lg, paddingTop: SPACE.md, paddingBottom: SPACE.sm, borderTopWidth: HAIRLINE },
   updateActions: { flexDirection: 'row', gap: SPACE.md, marginTop: SPACE.xs },
 });

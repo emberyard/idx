@@ -8,3 +8,6 @@ export const useShotSheet = create<{ sheet: { open: 'medium' | 'serious'; hold?:
 
 /** Pictures only: the message box takes focus so the picture shows the keyboard up (IDX-1256). */
 export const useShotFocus = create<{ focus: boolean }>(() => ({ focus: false }));
+
+/** Pictures only: the chat opens with its model and mode sheet up (the menu sheet picture). */
+export const useShotMenu = create<{ modeSheet: boolean }>(() => ({ modeSheet: false }));

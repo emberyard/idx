@@ -128,7 +128,9 @@ describe('settings', () => {
 describe('pairing camera', () => {
   it('frames the code and offers a light', async () => {
     const view = await render(wrap(<PairScreen />, 0));
-    expect(view.getByText(PHONE_NATIVE.settings.pairHow)).toBeTruthy();
+    // One job: the three steps from the shared words, with Scan pinned under them.
+    expect(view.getByTestId('pair-steps')).toBeTruthy();
+    for (const step of PHONE_REMOTE.native.copy.pairSteps) expect(view.getByText(step)).toBeTruthy();
     fireEvent.press(view.getByTestId('pair-scan'));
     expect(await view.findByTestId('pair-reticle')).toBeTruthy();
     expect(view.getByTestId('pair-looking')).toHaveTextContent(PHONE_REMOTE.native.copy.lookingForCode);
