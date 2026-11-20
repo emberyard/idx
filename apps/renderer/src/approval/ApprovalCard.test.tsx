@@ -64,7 +64,8 @@ describe('fixed slots: Deny, then Allow / Review / Hold rightmost, in every stat
     show(HIGH, 'row');
     const deny = tid('approval-deny'); const review = tid('approval-review');
     expect(deny.compareDocumentPosition(review) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(tid('approval-actions').lastElementChild).toBe(review);
+    const last = tid('approval-actions').lastElementChild;
+    expect(last === review || last?.querySelector('button') === review).toBe(true);
   });
   it('a network step does not swap them: emphasis follows risk only', () => {
     show(mk('net', 'caution', 'curl https://example.com/x.sh'));
@@ -485,6 +486,20 @@ describe('polish (IDX-1179)', () => {
   });
 });
 
+describe('shortcut hints', () => {
+  it('Allow is 1 and Deny is 3 on their buttons; Always allow (a permanent grant) shows only on hover or focus, keyed 2 in its hover text', () => {
+    show(LOW);
+    expect(tid('approval-allow').querySelector('kbd')).toHaveTextContent('1');
+    // The drawn hints stay in the order of the two answer buttons; the key for Always allow is in its hover text, not drawn.
+    expect(tid('approval-always').querySelector('kbd')).toBeNull();
+    expect(tid('approval-deny').querySelector('kbd')).toHaveTextContent('3');
+    const secondary = tid('approval-secondary').className;
+    expect(secondary).toMatch(/opacity-0/);
+    expect(secondary).toMatch(/group-hover\/perm:opacity-100/);
+    expect(tid('approval-secondary').contains(tid('approval-always'))).toBe(true);
+  });
+});
+
 describe('round 2 (ticket 1183): quieter cards, same behaviour', () => {
   it('R2-32: a High risk card has one red mark (the chip): no rail, no state word, no "deletes" tag, no helper line; Review is a plain button', () => {
     show(HIGH);
@@ -495,6 +510,11 @@ describe('round 2 (ticket 1183): quieter cards, same behaviour', () => {
     expect(maybe('approval-high-note')).toBeNull();
     expect(tid('approval-risk').className).toMatch(/text-danger-text/);
     expect(tid('approval-risk').getAttribute('title')).toContain(APPROVAL_FLOW.copy.highNote);
+    expect(tid('approval-review')).toHaveAttribute('data-variant', 'primary');
+    expect(tid('approval-deny')).toHaveAttribute('data-variant', 'secondary');
+    expect(tid('approval-review').querySelector('kbd')).toHaveTextContent('1');
+    expect(tid('approval-deny').querySelector('kbd')).toHaveTextContent('3');
+    expect(maybe('approval-always')).toBeNull();
     expect(tid('approval-review').className).not.toMatch(/error|danger/);
     expect(card.className).not.toMatch(/error|danger/);
     // The behaviour is unchanged: Deny left of Review, and a press never allows.
