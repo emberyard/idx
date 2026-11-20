@@ -1,7 +1,7 @@
 import { DETAILS } from '#config';
 import { AppWindow, ArrowDown, ArrowUp, ChevronRight, Copy, FileQuestion, Maximize2, Minus, Plus, Search, X } from 'lucide-react';
 import { preload } from '../host/preload';
-import { type ReactNode, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { CodeBlock } from '../chat/CodeBlock';
 import { LazyMarkdown as Markdown } from '../chat/LazyMarkdown';
 import { copyText } from '../lib/clipboard';
@@ -19,12 +19,24 @@ const C = DETAILS.file.copy;
  * ticket 1247: a file the panel does not show (or could not play): what it is and the ways to open it. Nothing opens by itself; the default app
  * opens only on a click.
  */
-export function NoPreview({ abs, why, title = C.noPreviewTitle }: { abs: string; why: string; title?: string }) {
+export function NoPreview({ abs, why, title = C.noPreviewTitle, thumbnail = false }: { abs: string; why: string; title?: string; /** ticket 1247 r2: ask the system for a first-page picture (a PDF). */ thumbnail?: boolean }) {
+  const [thumb, setThumb] = useState<string | null>(null);
+  useEffect(() => {
+    if (!thumbnail) return undefined;
+    let live = true;
+    void preload().fileThumbnail(abs).then((t) => { if (live) setThumb(t); }, () => undefined);
+    return () => { live = false; };
+  }, [abs, thumbnail]);
   return (
-    <div data-testid="file-no-preview" className="flex min-h-0 flex-1 flex-col justify-center">
-      <EmptyState variant="page" icon={FileQuestion} title={title} description={why}
-        // Reveal and Copy path are already in the file's header above: the card adds the one way that is missing.
+    // `my-auto` centres the card while it fits and lets it scroll from its top when it does not (justify-center would push the picture up
+    // over the file's header).
+    <div data-testid="file-no-preview" className="flex flex-1 flex-col items-center">
+      <div className="my-auto flex w-full flex-col items-center gap-4 py-4">
+      {thumb ? <img data-testid="file-thumbnail" src={thumb} alt={C.firstPage(basename(abs))} className="max-h-details-output max-w-full rounded-md border border-well-border bg-well object-contain" /> : null}
+      <EmptyState variant="page" icon={FileQuestion} title={thumb ? C.firstPageTitle : title} description={thumb ? C.firstPageWhy : why}
+        // Reveal and Copy path are already in the file's Open in… menu above: the card adds the one way that is missing.
         action={<Button size="sm" variant="secondary" data-testid="open-default" onClick={() => void preload().openInEditor(abs, 'default')}><AppWindow />{C.openWithDefault}</Button>} />
+      </div>
     </div>
   );
 }

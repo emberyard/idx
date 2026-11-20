@@ -61,8 +61,10 @@ describe('transcript rhythm (IDX-27)', () => {
     const msgs = [makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('look'), { type: 'image', path: '/Users/r/Shots/a b.png' }], ts: 1 })];
     const { user } = renderWithIdx(<Transcript sessionId="s1" />, chat(msgs));
     const bubble = log().querySelector('[data-bubble]') as HTMLElement;
-    expect(bubble).toHaveClass('border-border', 'text-read', 'px-3', 'py-2', 'rounded-xl');
-    expect(bubble).not.toHaveClass('bg-message');
+    // The message surface, radius 16, no outline.
+    expect(bubble).toHaveClass('bg-message', 'text-read', 'rounded-xl');
+    expect(bubble).not.toHaveClass('border');
+    expect(bubble).not.toHaveClass('border-border');
     expect(bubble.parentElement).toHaveClass('max-w-bubble-max'); // ticket 326: the cap is on the column
     const chips = within(bubble).getByRole('list', { name: 'Attached images' });
     const thumb = chips.querySelector('img') as HTMLImageElement;

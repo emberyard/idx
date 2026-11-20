@@ -189,6 +189,7 @@
     animation: none;
   }
   [data-table],
+  [data-hscroll-fade],
   [data-transcript-scroller] {
     animation: none;
   }
@@ -582,7 +583,8 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
     margin-right: 2ch;
     text-indent: 0;
     text-align: right;
-    color: var(--idx-well-muted);
+    /* ticket 1247 r2: line numbers are tertiary ink, a step quieter than the code's own muted parts. */
+    color: color-mix(in srgb, var(--idx-well-muted) 70%, transparent);
   }
 }
 /* ticket 917: a markdown file as a page: never below the reading size, a line of about 75 characters, centred, with room to breathe. */
@@ -598,7 +600,8 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
  */
 @property --idx-hfade { syntax: '<length>'; initial-value: 0; inherits: false; }
 @keyframes idx-hfade { from { --idx-hfade: var(--idx-size-strip-fade); } to { --idx-hfade: 0; } }
-[data-table] {
+/* ticket 1247 r2: a file preview's code that runs past the right edge fades there while there is more to scroll to (same technique). */
+[data-table], [data-hscroll-fade] {
   mask-image: linear-gradient(to right, var(--idx-foreground) calc(100% - var(--idx-hfade)), transparent);
   animation: idx-hfade linear both;
   animation-timeline: scroll(self inline);
