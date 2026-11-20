@@ -20,6 +20,16 @@ export const SF_SYMBOL = {
   x: 'xmark',
   /** IDX-1247: record a voice note. */
   mic: 'mic',
+  /** Phone v2: copy a command, chat details, the ⋯ menu, the list filter, a check, attach, the jump-to-latest arrow, Usage, Projects. */
+  copy: 'doc.on.doc',
+  info: 'info.circle',
+  more: 'ellipsis',
+  filter: 'line.3.horizontal.decrease',
+  check: 'checkmark',
+  attach: 'plus',
+  'arrow-down': 'arrow.down',
+  usage: 'chart.bar',
+  projects: 'square.stack',
 } as const;
 
 export type IconName = keyof typeof SF_SYMBOL;

@@ -6,7 +6,7 @@ import type { IconName } from '../src/kit/base';
 import { inboxSearchOptions } from '../src/nav';
 import { useApp } from '../src/store';
 
-const names: IconName[] = ['inbox', 'folder', 'search', 'pulse', 'plus', 'compose', 'desktop', 'gear', 'arrow-up', 'stop', 'close', 'x', 'mic'];
+const names: IconName[] = ['inbox', 'folder', 'search', 'pulse', 'plus', 'compose', 'desktop', 'gear', 'arrow-up', 'stop', 'close', 'x', 'mic', 'copy', 'info', 'more', 'filter', 'check', 'attach', 'arrow-down', 'usage', 'projects'];
 
 describe('native shell', () => {
   beforeEach(() => {

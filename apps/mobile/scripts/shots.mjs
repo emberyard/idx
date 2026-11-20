@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Headless shots of the native phone app on an iPhone SE (3rd generation) and an iPhone 16 Pro.
+// Headless shots of the native phone app on an iPhone SE (3rd generation) and an iPhone 17 Pro.
 // Dark and light. Uses xcrun simctl only (Simulator.app stays closed) and the existing Maestro binary
 // when a flow is asked for. The app must already be a simulator build with EXPO_PUBLIC_PHONE_SHOTS=1
 // so src/shots.tsx is the root (apps/mobile/index.ts). This script does not run expo prebuild or xcodebuild.
@@ -37,7 +37,7 @@ if (unknown.length > 0 && !args.includes('--allow-unknown')) {
 const runScenes = only ?? scenes;
 const allPhones = [
   { name: 'iPhone SE', short: 'SE', type: 'com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation' },
-  { name: 'iPhone 16 Pro', short: 'Pro', type: 'com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro' },
+  { name: 'iPhone 17 Pro', short: 'Pro', type: 'com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro' },
 ];
 const phones = allPhones.filter((p) => !flag('phone') || p.short === flag('phone'));
 const themes = ['dark', 'light'].filter((t) => !flag('theme') || t === flag('theme'));

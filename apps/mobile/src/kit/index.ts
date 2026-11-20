@@ -21,6 +21,8 @@ export { Card, EmptyState, Loader, Meter, Notice, Skeleton, Toast, METER_NEAR, M
 export { Press, TextButton } from './Press';
 export { Tabs, type TabItem } from './Tabs';
 export { MacCard, RiskChip, StatusChip, type RiskLevel } from './widgets';
+export { BarIcon, FLOATING_CLEARANCE, FloatingAction, Grouped, NavBar, Section } from './Layout';
+export { Bubble, CodeWell, RiskLine, StepRow, StripeCard, WorkLine } from './Thread';
 
 /**
  * ticket 1164 (wave 3 kit): the native kit's manifest, built from the variant and size tables the components themselves use. `test/kitContract.test.tsx`
