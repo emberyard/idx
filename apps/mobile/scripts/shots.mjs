@@ -82,6 +82,7 @@ const run = (cmd, argv) => {
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const made = [];
+const failed = [];
 let server;
 try {
   server = spawn(process.execPath, [join(here, 'maestro/scene-server.mjs'), 'inbox'], {
@@ -116,7 +117,12 @@ try {
             if (status.acked === want) { settled = true; break; }
           } catch { /* server still coming up */ }
         }
-        if (!settled) log(`no settle ack for ${scene} on ${phone.name} ${appearance}; capturing anyway`);
+        if (!settled) {
+          // A scene that never loaded must not leave a picture behind: it would pass as evidence.
+          failed.push(`${scene} on ${phone.name} ${appearance}`);
+          log(`FAIL: no settle ack for ${scene} on ${phone.name} ${appearance}; no picture taken`);
+          continue;
+        }
         const file = join(outDir, `${scene}-${appearance}-${phone.name.replaceAll(' ', '-')}.png`);
         run('xcrun', ['simctl', 'io', udid, 'screenshot', file]);
         log(file);
@@ -129,4 +135,12 @@ try {
     spawnSync('xcrun', ['simctl', 'shutdown', udid]);
     spawnSync('xcrun', ['simctl', 'delete', udid]);
   }
+}
+if (failed.length > 0) {
+  const text = `Scenes that never loaded (no picture taken):\n${failed.map((f) => `- ${f}`).join('\n')}\n`;
+  writeFileSync(join(outDir, 'FAILED.md'), text);
+  console.error(text);
+  process.exitCode = 1;
+} else {
+  log(`all scenes settled (${scenes.length} per phone and appearance)`);
 }
