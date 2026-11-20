@@ -86,14 +86,16 @@ export async function archiveMany(client: Pick<HostClient, 'call'>, ids: readonl
 
 /**
  * What the one-time move into Archive takes, pure: every chat that is put away (snoozed, until it replies or until a time) or parked by an older
- * build, and is still here and not archived. Come-back flags alone keep the chat listed, so they are not touched. Nothing here is dropped: every
- * id returned is archived or, if archiving fails, handed back to the list (see `usePutAwayArchiveMigration`).
+ * build, unless this window KNOWS it is archived already (an archived chat is never touched, so it can never come back into view). A chat this
+ * window has not loaded (another project, an older page) is still taken: the host archives it by id. Skipping it would leave it snoozed with
+ * no fold to find it in, which is the one way to lose a chat. Come-back flags alone keep the chat listed, so they are not touched. Every id
+ * returned is archived or, if archiving fails, handed back to the list (see `usePutAwayArchiveMigration`).
  */
-export function archiveMigrationPlan(st: Pick<IdxState, 'sessions' | 'snoozes'>, parked: Readonly<Record<string, number>>): string[] {
+export function archiveMigrationPlan(st: Pick<IdxState, 'sessions'> & { snoozes: Readonly<Record<string, unknown>> }, parked: Readonly<Record<string, number>>): string[] {
   const out = new Set<string>();
-  const live = (id: string) => { const s = st.sessions[id]; return s !== undefined && !s.archived; };
-  for (const id of Object.keys(st.snoozes)) if (live(id)) out.add(id);
-  for (const id of Object.keys(parked)) if (live(id)) out.add(id);
+  const take = (id: string) => { if (st.sessions[id]?.archived !== true) out.add(id); };
+  for (const id of Object.keys(st.snoozes)) take(id);
+  for (const id of Object.keys(parked)) take(id);
   return [...out];
 }
 
@@ -111,17 +113,26 @@ export function usePutAwayArchiveMigration(): void {
   useEffect(() => {
     if (!loaded || done || migrating) return;
     migrating = true;
-    const ids = archiveMigrationPlan(store.getState(), usePrefs.getState().parked);
     void (async () => {
+      // The host's snooze list is the truth, not this window's copy (which is empty when the boot read failed). If the host cannot answer,
+      // nothing is marked done: the move runs again on the next launch, so a put-away chat is never left hidden.
+      let snoozes: Record<string, true>;
+      try {
+        snoozes = Object.fromEntries((await client.call('snooze.list', {})).map((z) => [z.sessionId, true as const]));
+      } catch {
+        migrating = false;
+        return;
+      }
+      const ids = archiveMigrationPlan({ sessions: store.getState().sessions, snoozes }, usePrefs.getState().parked);
       const moved: string[] = [];
       for (const id of ids) {
         try {
           await client.call('session.archive', { sessionId: id });
           moved.push(id);
-          if (store.getState().snoozes[id]) await client.call('snooze.wake', { sessionId: id, quiet: true }).catch(() => undefined);
+          if (snoozes[id]) await client.call('snooze.wake', { sessionId: id, quiet: true }).catch(() => undefined);
         } catch {
           // Not archived: it must stay visible, so its put-away state is cleared and it is listed again.
-          if (store.getState().snoozes[id]) await client.call('snooze.wake', { sessionId: id, quiet: true }).catch(() => undefined);
+          if (snoozes[id]) await client.call('snooze.wake', { sessionId: id, quiet: true }).catch(() => undefined);
         }
       }
       const { parked, update } = usePrefs.getState();

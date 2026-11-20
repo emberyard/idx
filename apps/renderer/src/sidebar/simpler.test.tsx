@@ -80,28 +80,57 @@ describe('one lifecycle verb (pure)', () => {
 
 describe('the one-time move of put-away chats into Archive', () => {
   const st = { sessions: { a: s('a'), b: s('b'), c: s('c', { archived: true }), d: s('d'), e: s('e') }, snoozes: { d: z('d'), e: z('e', null), c: z('c') } };
-  it('takes every snoozed or parked chat that is still here and not archived; nothing else', () => {
-    expect(archiveMigrationPlan(st, { a: 1, c: 1, gone: 1 }).sort()).toEqual(['a', 'd', 'e']);
+  it('takes every snoozed or parked chat unless it is known to be archived; a chat this window has not loaded is taken too', () => {
+    expect(archiveMigrationPlan(st, { a: 1, c: 1, other: 1 }).sort()).toEqual(['a', 'd', 'e', 'other']);
     expect(archiveMigrationPlan(st, {})).toEqual(['d', 'e']);
+    expect(archiveMigrationPlan({ sessions: {}, snoozes: { elsewhere: true } }, {})).toEqual(['elsewhere']);
   });
-  it('runs once with the chats loaded: put-away and parked chats are archived, the notice says how many, no chat is lost', async () => {
+  const calls = (client: { calls: { method: string; params: unknown }[] }, method: string) =>
+    client.calls.filter((c) => c.method === method).map((c) => (c.params as { sessionId: string }).sessionId).sort();
+  it('runs once from the host snooze list: put-away and parked chats are archived, the notice says how many, no chat is lost', async () => {
     usePrefs.getState().update({ putAwayArchived: null, parked: { b: now } });
-    const { client } = renderWithIdx(<Sidebar />, { state: base(three(), { snoozes: { c: z('c', null) } }) });
+    const client = createFakeHost({ 'snooze.list': () => [z('c', null)] });
+    renderWithIdx(<Sidebar />, { client, state: base(three(), { snoozes: { c: z('c', null) } }) });
     await waitFor(() => expect(usePrefs.getState().putAwayArchived).not.toBeNull());
-    const archived = client.calls.filter((c) => c.method === 'session.archive').map((c) => (c.params as { sessionId: string }).sessionId).sort();
-    expect(archived).toEqual(['b', 'c']);
-    // every chat that was put away or parked is archived (or still listed): the put-away flags are gone and 'a' was never touched.
+    expect(calls(client, 'session.archive')).toEqual(['b', 'c']);
     expect(usePrefs.getState().parked).toEqual({});
-    expect(client.calls.some((c) => c.method === 'snooze.wake' && (c.params as { sessionId: string }).sessionId === 'c')).toBe(true);
+    expect(calls(client, 'snooze.wake')).toEqual(['c']);
     expect(useToasts.getState().items.some((t) => String(t.title).includes('now in Archive'))).toBe(true);
+  });
+  it('a put-away chat in a project this window never loaded is archived too, not left hidden', async () => {
+    usePrefs.getState().update({ putAwayArchived: null, parked: {} });
+    const client = createFakeHost({ 'snooze.list': () => [{ sessionId: 'far', projectId: 'p9', wakeAt: null, since: now }] });
+    renderWithIdx(<Sidebar />, { client, state: base(three()) });
+    await waitFor(() => expect(usePrefs.getState().putAwayArchived).not.toBeNull());
+    expect(calls(client, 'session.archive')).toEqual(['far']);
+  });
+  it('an archived chat is never touched: not archived again, not woken, so it cannot come back into view', async () => {
+    usePrefs.getState().update({ putAwayArchived: null, parked: { c: now } });
+    const sessions = { ...three(), c: s('c', { archived: true }) };
+    const client = createFakeHost({ 'snooze.list': () => [z('c', null)] });
+    renderWithIdx(<Sidebar />, { client, state: base(sessions, { snoozes: { c: z('c', null) } }) });
+    await waitFor(() => expect(usePrefs.getState().putAwayArchived).not.toBeNull());
+    expect(calls(client, 'session.archive')).toEqual([]);
+    expect(calls(client, 'snooze.wake')).toEqual([]);
+    expect(calls(client, 'session.unarchive')).toEqual([]);
+  });
+  it('when the host cannot list put-away chats, nothing is marked done: the move runs again next time', async () => {
+    usePrefs.getState().update({ putAwayArchived: null, parked: { b: now } });
+    const client = createFakeHost({ 'snooze.list': (() => { throw new Error('host busy'); }) as never });
+    renderWithIdx(<Sidebar />, { client, state: base(three()) });
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'snooze.list')).toBe(true));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(usePrefs.getState().putAwayArchived).toBeNull();
+    expect(usePrefs.getState().parked).toEqual({ b: now });
+    expect(calls(client, 'session.archive')).toEqual([]);
   });
   it('a chat that cannot be archived is brought back to the list, never hidden', async () => {
     usePrefs.getState().update({ putAwayArchived: null, parked: { b: now } });
-    const client = createFakeHost({ 'session.archive': (() => { throw new Error('gone'); }) as never });
+    const client = createFakeHost({ 'snooze.list': () => [z('c', null)], 'session.archive': (() => { throw new Error('gone'); }) as never });
     renderWithIdx(<Sidebar />, { client, state: base(three(), { snoozes: { c: z('c', null) } }) });
     await waitFor(() => expect(usePrefs.getState().putAwayArchived).not.toBeNull());
     expect(usePrefs.getState().parked).toEqual({});
-    expect(client.calls.some((c) => c.method === 'snooze.wake' && (c.params as { sessionId: string }).sessionId === 'c')).toBe(true);
+    expect(calls(client, 'snooze.wake')).toEqual(['c']);
     expect(useToasts.getState().items.some((t) => String(t.title).includes('now in Archive'))).toBe(false);
   });
 });
