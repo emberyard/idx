@@ -197,6 +197,12 @@ const chatMessages = (id: string): Message[] => {
       { id: 'tr', sessionId: id, role: 'tool', ts: now - 2 * min, parts: [{ type: 'tool_result', id: 't1', output: 'ok', isError: false }, { type: 'tool_result', id: 't2', output: 'ok', isError: false }] },
     ] as Message[];
   }
+  if (id === 'r2') {
+    return [
+      { id: 'u', sessionId: id, role: 'user', parts: [{ type: 'text', text: 'Summarise yesterday’s interviews into themes.' }], ts: now - 4 * min },
+      { id: 'a', sessionId: id, role: 'assistant', ts: now - 3 * min, parts: ['one', 'two', 'three'].map((n, i) => ({ type: 'tool_use', id: `p${i}`, name: 'Read', input: { file_path: `interviews/${n}.md` } })) },
+    ] as Message[];
+  }
   if (id === 'e3' || id === 'e1') {
     return [
       { id: 'u', sessionId: id, role: 'user', parts: [{ type: 'text', text: UNBROKEN }], ts: now - 5 * min },
@@ -213,7 +219,7 @@ const chatMessages = (id: string): Message[] => {
     return [
       { id: 'u', sessionId: id, role: 'user', parts: [{ type: 'text', text: 'Run the full test suite and fix what fails.' }], ts: now - 3 * hour },
       { id: 'a', sessionId: id, role: 'assistant', ts: now - 2 * hour, parts: [{ type: 'tool_use', id: 'b1', name: 'Bash', input: { command: 'pnpm -r test --reporter=verbose' } }, { type: 'text', text: 'Three tests fail in `gateway.test.ts`. The token is read before the pairing record loads. I will move the read behind `await store.ready()`.' }] },
-      { id: 't', sessionId: id, role: 'tool', ts: now - 2 * hour, parts: [{ type: 'tool_result', id: 'b1', output: Array.from({ length: 30 }, (_, i) => (i > 24 ? `FAIL gateway.test.ts > pairs ${i}: expected token, got undefined` : `ok ${i} test`)).join('\n'), isError: true }] },
+      { id: 't', sessionId: id, role: 'tool', ts: now - 2 * hour, parts: [{ type: 'tool_result', id: 'b1', output: Array.from({ length: 30 }, (_, i) => (i > 26 ? `FAIL gateway.test.ts > pairs ${i}: expected token, got undefined` : `ok ${i} test`)).join('\n'), isError: true }] },
     ] as Message[];
   }
   return [
@@ -311,6 +317,7 @@ export const SCENES: Record<string, SceneDef> = {
   'chat-question': { data: base, pending: { n1: [P_Q] }, screen: chat('n1') },
   'chat-plan': { data: base, pending: { n1: [P_PLAN] }, screen: chat('n1') },
   'chat-running': { data: base, screen: chat('r1') },
+  'chat-running-many': { data: base, screen: chat('r2') },
   'chat-error': { data: base, screen: chat('d3') },
   'chat-offline': { data: base, net: 'offline', pending: { n2: [P_MED] }, screen: chat('n2') },
   'inbox-edge': { data: edge, screen: () => tabbed(<InboxV2 conn={conn} />) },
@@ -378,7 +385,7 @@ function UnknownScene({ k, id }: { k: string; id: string }) {
 
 export function ShotApp() {
   const [scene, setScene] = useState<{ id: string; n: number } | null>(null);
-  const { name } = useTheme();
+  const { name, c } = useTheme();
   const cur = useRef('');
   useEffect(() => {
     let live = true;
@@ -401,8 +408,11 @@ export function ShotApp() {
   return (
     <SafeAreaProvider>
       <StatusBar style={name === 'dark' ? 'light' : 'dark'} />
-      {scene && !sc ? <UnknownScene key={key} k={key} id={scene.id} /> : null}
-      {sc && scene ? <Drawn key={key} k={key}>{sc.screen(scene.id)}</Drawn> : null}
+      {/* The root paints the theme's page colour, so a scene that is still mounting is never a black frame. */}
+      <View style={{ flex: 1, backgroundColor: c.background }}>
+        {scene && !sc ? <UnknownScene key={key} k={key} id={scene.id} /> : null}
+        {sc && scene ? <Drawn key={key} k={key}>{sc.screen(scene.id)}</Drawn> : null}
+      </View>
     </SafeAreaProvider>
   );
 }
