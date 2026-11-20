@@ -27,7 +27,7 @@ export function RecentChats() {
   const now = Date.now();
   return (
     <section aria-label={PROJECTS_PAGE.recentHeading} data-recent-chats className={cn('mx-auto flex w-full flex-col gap-1 px-gutter pt-6', width)}>
-      <h3 className="px-2 type-meta font-medium text-muted-foreground">{PROJECTS_PAGE.recentHeading}</h3>
+      <h3 className="group-label px-2">{PROJECTS_PAGE.recentHeading}</h3>
       <ul className="flex flex-col">
         {recent.map((x) => {
           const title = sessionLabel(x);

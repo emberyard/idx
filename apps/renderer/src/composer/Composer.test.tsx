@@ -269,7 +269,7 @@ describe('Composer', () => {
     const box = screen.getByRole('textbox', { name: 'Message' });
     expect(box.className).toContain('placeholder:text-composer-placeholder');
     expect(box.className).toContain('pt-3');
-    expect(box.className).toContain('text-base');
+    expect(box.className).toContain('text-read'); // the one reading size (the type guard owns its value)
     expect(box.className).not.toContain('pt-4');
     const tools = screen.getByRole('button', { name: 'Attach files' }).closest('.mt-auto') as HTMLElement;
     expect(tools).not.toBeNull();
