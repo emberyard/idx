@@ -95,6 +95,7 @@
     "./lessons-rank": { "@idx/source": "./src/lessons-rank.ts", "types": "./dist/lessons-rank.d.ts", "default": "./dist/lessons-rank.js" },
     "./account-diagnose": { "@idx/source": "./src/account-diagnose.ts", "types": "./dist/account-diagnose.d.ts", "default": "./dist/account-diagnose.js" },
     "./spoken": { "@idx/source": "./src/spoken.ts", "types": "./dist/spoken.d.ts", "default": "./dist/spoken.js" },
+    "./tool-failure": { "@idx/source": "./src/tool-failure.ts", "types": "./dist/tool-failure.d.ts", "default": "./dist/tool-failure.js" },
     "./checklist": { "@idx/source": "./src/checklist.ts", "types": "./dist/checklist.d.ts", "default": "./dist/checklist.js" },
     "./scheduled": { "@idx/source": "./src/scheduled.ts", "types": "./dist/scheduled.d.ts", "default": "./dist/scheduled.js" },
     "./proc": { "@idx/source": "./src/proc.ts", "types": "./dist/proc.d.ts", "default": "./dist/proc.js" }

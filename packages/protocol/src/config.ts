@@ -8292,35 +8292,16 @@ export function describeStopError(raw: string): { reason: string; detail: string
     : { reason: STOP_ERROR.fallback, detail: text, status };
 }
 
-const TOOL_FILE = /([\w.-]+\.(?:ts|tsx|js|jsx|mjs|py|go|rs)):(\d+)/;
-const TEST_FAIL_LINE = /^\s*(?:FAIL|not ok)\b.*?([\w.-]+\.(?:test|spec)\.[a-z]+)/im;
-
 /**
- * A failed tool step's raw output (a stack, a test log) as one plain sentence; the raw text stays as `detail`, shown only on request.
- * A count is used only when the output states or lists one. A next step is not added here: a step inside a turn retries itself.
+ * Words for a failed tool step's one plain sentence (the parsing is in `tool-failure.ts`). A count appears only when a test runner printed it;
+ * a file only when the output names it; otherwise the neutral sentence.
  */
-export function plainToolFailure(output: string, command?: string): { sentence: string; detail: string } {
-  const text = output.trim();
-  const tests = command !== undefined && /\b(test|vitest|jest|pytest|go test)\b/i.test(command);
-  const failLines = text.split('\n').filter((l) => /^\s*(?:FAIL|not ok)\b/i.test(l));
-  const listed = TEST_FAIL_LINE.exec(text);
-  if (tests && failLines.length > 0 && listed) {
-    const n = failLines.length;
-    return { sentence: `${n} ${n === 1 ? 'test' : 'tests'} failed in ${listed[1]}.`, detail: text };
-  }
-  const file = TOOL_FILE.exec(text);
-  const where = file ? (file[1]!.split('/').pop() ?? file[1]) : null;
-  const stated = /\b(\d+)\s+(?:failing|failed|errors?)\b/i.exec(text);
-  const count = stated ? Number(stated[1]) : null;
-  if (where && file && (text.includes('\n') || /\b[A-Z][A-Za-z]*Error\b/.test(text))) {
-    const lead = tests
-      ? (count !== null && count > 0 ? `Tests failed: ${count} ${count === 1 ? 'error' : 'errors'} in ${where}` : `Tests failed in ${where}`)
-      : `Something failed in ${where}`;
-    return { sentence: `${lead}.`, detail: text };
-  }
-  const mapped = describeStopError(text);
-  return { sentence: mapped.reason, detail: mapped.detail ?? text };
-}
+export const TOOL_FAILURE = {
+  neutral: 'This step failed. See the details.',
+  tests: (n: number, files: readonly string[]): string => `${n} ${n === 1 ? 'test' : 'tests'} failed${files.length === 1 ? ` in ${files[0]}` : files.length > 1 ? ` in ${files.length} files` : ''}.`,
+  testsNoCount: (files: readonly string[]): string => `Tests failed${files.length === 1 ? ` in ${files[0]}` : files.length > 1 ? ` in ${files.length} files` : ''}.`,
+  somethingIn: (file: string): string => `Something failed in ${file}.`,
+} as const;
 
 /** IDX-1158: the end of a failed chat's output (the last lines, cut from the front when long) and whether anything was left out. */
 export function stopExcerpt(detail: string): { text: string; clipped: boolean } {

@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { stepTitle, tail, type DiffLine, type ToolCardData } from '@idx/phone-core';
-import { PHONE_CHAT_V2, plainToolFailure } from '@idx/protocol/config';
+import { PHONE_CHAT_V2 } from '@idx/protocol/config';
+import { plainToolFailure } from '@idx/protocol/tool-failure';
 import { HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { copyText } from '../screens/ChatParts';
 import { s } from '../ui';
