@@ -29,27 +29,6 @@ export function stepTitle(name: string, input: unknown): string {
   return what ? `${verb} ${firstLine(what)}` : verb;
 }
 
-/** Present tense while that step is still running ("Editing Hero.tsx"). Finished steps stay in the past. */
-const NOW: Readonly<Record<string, string>> = {
-  Bash: 'Working on', Read: 'Reading', Edit: 'Editing', MultiEdit: 'Editing', Write: 'Writing', NotebookEdit: 'Editing',
-  Grep: 'Searching for', Glob: 'Listing', WebFetch: 'Opening', WebSearch: 'Searching the web for',
-  Task: 'Starting', Agent: 'Starting', TodoWrite: 'Updating the to-do list', ExitPlanMode: 'Proposing a plan',
-};
-
-export function stepTitleNow(name: string, input: unknown): string {
-  const verb = NOW[name];
-  const path = field(input, 'file_path', 'notebook_path', 'path');
-  const what =
-    name === 'Bash' ? field(input, 'command')
-      : name === 'Grep' || name === 'Glob' ? field(input, 'pattern')
-        : name === 'WebFetch' ? field(input, 'url')
-          : name === 'WebSearch' ? field(input, 'query')
-            : name === 'Task' || name === 'Agent' ? field(input, 'description', 'prompt')
-              : path ? base(path) : undefined;
-  if (!verb) return stepTitle(name, input);
-  return what ? `${verb} ${firstLine(what)}` : verb;
-}
-
 /** The text a permission card shows under its title: the command, file or URL it asks about. */
 export function requestDetail(input: unknown): string | undefined {
   return field(input, 'command', 'file_path', 'path', 'url', 'pattern', 'query');

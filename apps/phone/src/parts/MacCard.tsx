@@ -1,4 +1,5 @@
 import { PHONE_REMOTE } from '@idx/protocol/config';
+import { clockDay } from '@idx/phone-core';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { hrefOf, useConn } from '../app';
@@ -9,19 +10,7 @@ import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 
 const M = PHONE_WEB.copy.mac;
 
-/** "1:50 PM today", "1:50 PM yesterday", or a short date. */
-export function clock(ms: number, now = Date.now()): string {
-  const d = new Date(ms);
-  const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  const start = new Date(now);
-  start.setHours(0, 0, 0, 0);
-  const day = new Date(d);
-  day.setHours(0, 0, 0, 0);
-  const diff = Math.round((start.getTime() - day.getTime()) / 86_400_000);
-  if (diff === 0) return `${time} today`;
-  if (diff === 1) return `${time} yesterday`;
-  return `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })} ${time}`;
-}
+export const clock = clockDay;
 
 /**
  * IDX-922: the Mac's state at the top of a tab, told plainly. Connected is one quiet line. Not reachable says since when, offers Try now

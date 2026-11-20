@@ -1,10 +1,11 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Attention, Message, Permission, Project, Session } from '@idx/protocol/schemas';
 import { ConnContext } from './app';
 import type { Connection } from './connection';
 import { Home } from './screens/Home';
 import { ChatScreen, QUIET_AFTER_MS, turnSteps, workingLine } from './screens/Chat';
+import { TabBar } from './parts/TabBar';
 import { numberLines } from './screens/Changes';
 import { BrandIcon, elapsed, resolvedPhoneTheme, shortModel } from './parts/ui';
 import { useV2 } from './v2';
@@ -202,5 +203,33 @@ describe('diff line numbers', () => {
   });
   it('a line with no header before it carries no number rather than a wrong one', () => {
     expect(numberLines(['+x', ' y']).map((r) => r.no)).toEqual([null, null]);
+  });
+});
+
+describe('delivery and queue edits tell the truth', () => {
+  const seedChat = (messages: Message[]) => {
+    usePhone.setState({ conn: 'online', projects: [project], sessions: { r: session('r', { status: 'idle' }) }, attention: [], profiles: [], chats: { r: { messages, pending: [], streaming: {}, loaded: true } }, loadedAt: now, waiting: {} });
+  };
+  it('history older than this visit carries no "Sent" label', () => {
+    seedChat([{ id: 'u', sessionId: 'r', role: 'user', ts: now - 3_600_000, parts: [{ type: 'text', text: 'old one' }] } as Message]);
+    withConn(<ChatScreen id="r" />);
+    expect(screen.queryByTestId('msg-delivery')).toBeNull();
+  });
+  it('editing a queued message the agent already took keeps it queued, says so and leaves the box empty', async () => {
+    const failing = { call: vi.fn(async (m: string) => { if (m === 'session.cancelQueued') throw new Error('gone'); return {}; }), retryNow: vi.fn() } as unknown as Connection;
+    seedChat([{ id: 'q', sessionId: 'r', role: 'user', ts: now, queued: true, parts: [{ type: 'text', text: 'Also update the OG image' }] } as Message]);
+    render(<ConnContext.Provider value={failing}><ChatScreen id="r" /></ConnContext.Provider>);
+    fireEvent.click(screen.getByTestId('queue-edit'));
+    await screen.findByRole('alert');
+    expect(screen.getByTestId('will-send-next')).toBeTruthy();
+    expect((screen.getByTestId('composer') as HTMLTextAreaElement).value).toBe('');
+  });
+});
+
+describe('the Inbox tab badge', () => {
+  it('counts only chats that need you; an unread finished reply adds nothing', () => {
+    usePhone.setState({ projects: [project], sessions: { d: session('d', { status: 'idle' }) }, attention: [{ sessionId: 'd', projectId: 'p1', kind: 'done', since: 1 } as Attention], profiles: [] });
+    render(<TabBar current="home" />);
+    expect(screen.getByTestId('tab-home').getAttribute('aria-label')).toBe('Inbox');
   });
 });

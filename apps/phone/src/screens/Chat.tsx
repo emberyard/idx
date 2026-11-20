@@ -4,7 +4,7 @@ import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { repairReplays } from '@idx/protocol/replay-repair';
 import type { Message } from '@idx/protocol/schemas';
-import { isReachabilityError, phoneShip, queueSend } from '@idx/phone-core';
+import { isReachabilityError, phoneShip, queueSend, stepTitleNow } from '@idx/phone-core';
 import { hrefOf, loadChat, loadResult, loadSafety, useConn } from '../app';
 import { enqueue, readOutbox, writeOutbox } from '../outbox';
 import { prependChat, upsertSession, usePhone } from '../store';
@@ -18,7 +18,7 @@ import { loadModels, useV2 } from '../v2';
 import { BypassOnce, BypassSheet, Header, ago, bypassNoticeDismissed, dismissBypassNotice, elapsed, shortModel, statusWord, useCliName, when } from '../parts/ui';
 import { Icon } from '../parts/icons';
 import { Skeleton } from './Home';
-import { stepTitle, stepTitleNow } from '../steps';
+import { stepTitle } from '../steps';
 import { BareButton, Button, Chip, EmptyState, IconButton, Loader, RowButton, RowMeta, Sheet, Textarea } from '../kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 
@@ -73,7 +73,7 @@ export function workingLine(messages: readonly Message[], now: number, lastOutpu
   const steps = turnSteps(messages);
   const quiet = lastOutputAt !== undefined && now - lastOutputAt >= QUIET_AFTER_MS ? `${W.quiet} ${elapsed(now - lastOutputAt)}` : null;
   const age = since !== null && now - since >= UNITS.secondMs ? elapsed(now - since) : null;
-  const head = steps.length > 0 ? `${A.working} · ${W.work(steps.length)}` : A.working;
+  const head = steps.length > 0 ? `${A.working} · ${W.stepsNow(steps.length)}` : A.working;
   return [head, age, quiet].filter(Boolean).join(' · ');
 }
 
@@ -110,6 +110,9 @@ export function ChatScreen({ id }: { id: string }) {
   const online = usePhone((s) => s.conn === 'online');
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
+  const [sendFailed, setSendFailed] = useState(false);
+  // Only a message sent while this screen is open says how it was delivered; older history says nothing.
+  const openedAt = useRef(Date.now());
   const [error, setError] = useState<string | null>(null);
   const [queued, setQueued] = useState<readonly string[]>(() => readOutbox()[id] ?? []);
   const flushing = useRef(false);
@@ -231,6 +234,7 @@ export function ChatScreen({ id }: { id: string }) {
   };
   const submit = async (t: string, alreadyQueued = false): Promise<'sent' | 'queued' | 'failed'> => {
     setSending(true);
+    setSendFailed(false);
     setError(null);
     try {
       await conn.call('session.send', { id, input: { text: t } });
@@ -246,9 +250,20 @@ export function ChatScreen({ id }: { id: string }) {
         return 'queued';
       }
       setError(raw);
+      setSendFailed(true);
       return 'failed';
     } finally {
       setSending(false);
+    }
+  };
+  /** Take a queued message back from the Mac. If the agent already took it, keep the row and say so: nothing is re-sent. */
+  const dropQueued = async (messageId: string): Promise<boolean> => {
+    try {
+      await conn.call('session.cancelQueued', { id, messageId });
+      return true;
+    } catch {
+      setError(W.alreadySent);
+      return false;
     }
   };
   const send = async () => {
@@ -368,9 +383,10 @@ export function ChatScreen({ id }: { id: string }) {
         {chat?.loaded && more && messages.length >= A.pageSize ? <Button variant="quiet" className="load-earlier" onClick={() => void loadEarlier()}>{A.loadEarlier}</Button> : null}
         <div className="thread-fill" ref={fillRef}>
         {!chat?.loaded && messages.length === 0 ? (online ? <Skeleton rows={2} /> : queued.length > 0 ? null : <EmptyState data-testid="chat-unknown">{W.mac.chatUnknown}</EmptyState>) : null}
-        {shown.map((m) => <MessageView key={m.id} m={m} results={results} hideTools={hideTools} {...(m.role === 'user' ? { delivery: W.sent } : {})} />)}
+        {shown.map((m) => <MessageView key={m.id} m={m} results={results} hideTools={hideTools} {...(m.role === 'user' && m.ts >= openedAt.current ? { delivery: W.sent } : {})} />)}
         {streaming.map((t, i) => <div key={i} className="msg msg-agent msg-streaming"><RichText text={t} /></div>)}
         {working ? <LiveLine line={workingLine(messages, now, Math.max(session?.lastEventAt ?? 0, messages[messages.length - 1]?.ts ?? 0))} steps={turnSteps(messages)} results={results} /> : null}
+        {sending ? <p className="msg-meta msg-meta-end" data-testid="send-state">{W.sending}</p> : sendFailed ? <p className="msg-meta msg-meta-end" data-testid="send-state">{W.sendFailed}</p> : null}
         {queuedNotes.length > 0 || queued.length > 0 ? (
           <div className="will-send" data-testid="will-send-next">
             <p className="will-send-label">{W.willSend}</p>
@@ -378,8 +394,8 @@ export function ChatScreen({ id }: { id: string }) {
               <div key={m.id} className="will-send-item">
                 <MessageView m={m} results={results} />
                 <div className="will-send-actions">
-                  <Button small data-testid="queue-edit" onClick={() => { const t = m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim(); setText(t); void conn.call('session.cancelQueued', { id, messageId: m.id }).catch(() => undefined); }}>{W.editQueued}</Button>
-                  <Button small data-testid="queue-remove" onClick={() => { void conn.call('session.cancelQueued', { id, messageId: m.id }).catch(() => undefined); }}>{W.removeQueued}</Button>
+                  <Button small data-testid="queue-edit" onClick={() => { const t = m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim(); void dropQueued(m.id).then((ok) => { if (ok) setText(t); }); }}>{W.editQueued}</Button>
+                  <Button small data-testid="queue-remove" onClick={() => { void dropQueued(m.id); }}>{W.removeQueued}</Button>
                 </div>
               </div>
             ))}

@@ -9,6 +9,7 @@ import { stageDraft } from '../share';
 import { usePhone } from '../store';
 import { MessageView, resultsOf } from '../parts/Message';
 import { MacCard, clock } from '../parts/MacCard';
+import { filesLine } from '../parts/ResultCard';
 import { pressPendingAllowAll, riskFor, ToolActions } from '../parts/Approve';
 import { NeedsCard, byUrgency } from '../parts/NeedsCard';
 import { Icon } from '../parts/icons';
@@ -198,10 +199,10 @@ export function Home() {
             </Section>
             )
           ) : inbox.running.length > 0 ? null : known || fromCache || state === 'offline' ? (
-            <EmptyAction className="empty-inbox">
-              {known && loadedAt ? <p className="mac-status-line" data-testid="mac-status-line">{`${W.mac.name} · ${W.mac.online} · checked ${clock(loadedAt)}`}</p> : null}
+            <EmptyAction style={{ alignItems: 'center', textAlign: 'center', justifyContent: 'center', minHeight: '40vh', width: '100%' }}>
+              {known && loadedAt ? <p className="mac-status-line" data-testid="mac-status-line">{`${W.mac.name} · ${W.mac.online} · ${PHONE_WEB.copy.time.checked(clock(loadedAt))}`}</p> : null}
               <EmptyState lead data-testid="nothing-needs-you">{known ? A.nothingNeedsYou : (Object.keys(sessions).length === 0 ? W.mac.unknown : W.nothingNeededAt(clock(fromCache ? loadedAt! : lastOnlineAt ?? loadedAt!)))}</EmptyState>
-              {known ? <ButtonLink variant="primary" href={hrefOf({ name: 'new-chat', projectId: '' })} data-testid="start-chat">{W.startChat}</ButtonLink> : null}
+              {known ? <ButtonLink variant="secondary" href={hrefOf({ name: 'new-chat', projectId: '' })} data-testid="start-chat">{W.startChat}</ButtonLink> : null}
             </EmptyAction>
           ) : null}
 
@@ -259,7 +260,7 @@ export function Home() {
                 <ul className="list" data-testid="done">
                   {inbox.done.map(({ session, project, unread, failed }) => {
                     const r = results.get(session.id);
-                    const files = r && r.files.count > 0 ? A.filesCount(r.files.count) : null;
+                    const files = r ? filesLine(r) : null;
                     return (
                       <li key={session.id}>
                         <RowLink size="lg" href={hrefOf({ name: 'chat', id: session.id })} data-unread={unread || undefined} data-testid="done-row">

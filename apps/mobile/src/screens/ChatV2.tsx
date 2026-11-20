@@ -58,7 +58,7 @@ export function elapsed(ms: number): string {
 export function workingLine(messages: readonly { role: string; ts: number }[], cards: readonly ToolCardData[], now: number): string {
   const since = [...messages].reverse().find((m) => m.role === 'user' && !(m as { queued?: boolean }).queued)?.ts ?? null;
   const age = since !== null && now - since >= UNITS.secondMs ? elapsed(now - since) : null;
-  const head = cards.length > 0 ? `${PHONE_REMOTE.app.working} · ${PHONE_WEB.copy.work(cards.length)}` : PHONE_REMOTE.app.working;
+  const head = cards.length > 0 ? `${PHONE_REMOTE.app.working} · ${PHONE_WEB.copy.stepsNow(cards.length)}` : PHONE_REMOTE.app.working;
   return [head, age].filter(Boolean).join(' · ');
 }
 

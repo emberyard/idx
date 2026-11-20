@@ -41,6 +41,15 @@ export const PHONE_WEB = {
     needCount: (n: number) => (n === 1 ? '1 needs you' : `${n} need you`),
     /** Under ten seconds ago. */
     now: 'just now',
+    /** Relative and day words shared by the web and native phone apps. */
+    time: {
+      minAgo: (n: number): string => (n === 1 ? '1 min ago' : `${n} min ago`),
+      hrAgo: (n: number): string => (n === 1 ? '1 hr ago' : `${n} hr ago`),
+      dayAgo: (n: number): string => (n === 1 ? '1 day ago' : `${n} days ago`),
+      today: 'today',
+      yesterday: 'yesterday',
+      checked: (clock: string): string => `checked ${clock}`,
+    },
     /** Bottom tabs, in order (ids are routes). */
     tabs: { inbox: 'Inbox', projects: 'Projects', usage: 'Usage' } as Readonly<Record<'inbox' | 'projects' | 'usage', string>>,
     /** Short words for the one-row Appearance switch ("System default" did not fit a small phone). */
@@ -94,6 +103,7 @@ export const PHONE_WEB = {
     sent: 'Sent',
     sending: 'Sending',
     sendFailed: 'Failed',
+    alreadySent: 'Already sent. It can no longer be changed.',
     seeAll: (n: number): string => `See all ${n}`,
     /** A running chat's live line: how long since the last step, then what it last did. */
     runningFor: (ago: string | null): string => (ago ? `Working · ${ago}` : 'Working'),
@@ -127,6 +137,8 @@ export const PHONE_WEB = {
     },
     /** One quiet line under Inbox: what is moving, said only when there is something to say. */
     /** Folded tool steps in a chat. The answer stays outside the fold. */
+    /** A running turn's count, in the present: no "Worked" while it is still working. */
+    stepsNow: (n: number): string => (n === 1 ? '1 step' : `${n} steps`),
     work: (n: number): string => (n === 1 ? 'Worked · 1 step' : `Worked · ${n} steps`),
     /** IDX-1180: the live line says "quiet 40s" only after 30 s without output (the desktop's rule, POLISH T10). */
     quiet: 'quiet',

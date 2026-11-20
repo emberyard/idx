@@ -1,4 +1,5 @@
 import { Pressable, StyleSheet, View } from 'react-native';
+import { clockDay } from '@idx/phone-core';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
@@ -38,18 +39,7 @@ export function StatusChip({ status, testID }: { status: Session['status']; test
 }
 
 /** A clock time for "last seen" and "lists from" lines. */
-const clock = (ms: number, now = Date.now()): string => {
-  const d = new Date(ms);
-  const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  const start = new Date(now);
-  start.setHours(0, 0, 0, 0);
-  const day = new Date(d);
-  day.setHours(0, 0, 0, 0);
-  const diff = Math.round((start.getTime() - day.getTime()) / 86_400_000);
-  if (diff === 0) return `${time} today`;
-  if (diff === 1) return `${time} yesterday`;
-  return `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })} ${time}`;
-};
+const clock = clockDay;
 
 /**
  * The Mac card at the top of the Inbox: which Mac, whether it answers, and how old the lists below are. Offline it never pretends:
