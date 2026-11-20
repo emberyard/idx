@@ -1,4 +1,5 @@
 import { useId, useSyncExternalStore, type ReactNode } from 'react';
+import { relTime } from '@idx/phone-core';
 import { DANGER_DIALOGS, GLOSSARY, PHONE_REMOTE, MODE_BARS, permissionModeDescription, permissionModeInfo, phoneStartMode, type PermissionModeId } from '@idx/protocol/config';
 import type { Session } from '@idx/protocol/schemas';
 import type { Snooze } from '@idx/protocol/schemas';
@@ -122,13 +123,7 @@ export function elapsed(ms: number): string {
 }
 
 
-export function ago(ms: number, now = Date.now()): string {
-  const s = Math.max(0, Math.round((now - ms) / 1000));
-  if (s < 60) return `${s}s`;
-  if (s < 3600) return `${Math.round(s / 60)}m`;
-  if (s < 86400) return `${Math.round(s / 3600)}h`;
-  return `${Math.round(s / 86400)}d`;
-}
+export const ago = relTime;
 
 /** A titled group of rows. `tone` colours the count: amber only for Needs you (tinted, readable), grey otherwise. */
 export function Section({ title, count, children, action, tone = 'quiet' }: { title: string; count?: number; children: ReactNode; action?: ReactNode; tone?: 'needs' | 'quiet' }) {
