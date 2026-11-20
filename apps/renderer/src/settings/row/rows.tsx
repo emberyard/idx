@@ -198,7 +198,7 @@ export function SelectRow<V extends string>({ k, label, help, more, enc, model, 
 }
 
 /** Commits on blur or Enter, Esc puts the saved value back. An invalid value says so in place of the help line and is not saved. */
-export function TextRow({ k, label, help, more, enc, model, disabled, path = false, short = false, prefix, placeholder, validate, testId }: ModelProps<string> & { path?: boolean; /** A short figure (dollars): same field width as a NumberRow, right-aligned. */ short?: boolean; /** A unit shown in the field (a dollar sign). */ prefix?: string; placeholder?: string; validate?(v: string): string | null }) {
+export function TextRow({ k, label, help, more, enc, model, disabled, path = false, short = false, prefix, placeholder, validate, testId, saveLabel }: ModelProps<string> & { path?: boolean; /** A short figure (dollars): same field width as a NumberRow, right-aligned. */ short?: boolean; /** A unit shown in the field (a dollar sign). */ prefix?: string; placeholder?: string; validate?(v: string): string | null; /** A button that writes the draft. Without it, leaving the field or Enter writes it. */ saveLabel?: string }) {
   const m = useModel<string>({ k, enc, model });
   const w = wordsOf(k, label, help);
   const [draft, setDraft] = useState<string | null>(null);
@@ -221,6 +221,7 @@ export function TextRow({ k, label, help, more, enc, model, disabled, path = fal
           onKeyDown={(e) => { if (e.key === 'Enter') commit(); else if (e.key === 'Escape' && draft !== null) { e.stopPropagation(); setDraft(null); setError(null); } }} />
       </span>
       {short ? <span className="w-8 shrink-0" aria-hidden /> : null}
+      {saveLabel ? <Button size="sm" variant="secondary" onClick={commit}>{saveLabel}</Button> : null}
     </SettingRow>
   );
 }

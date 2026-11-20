@@ -22,7 +22,7 @@ export const trustLine = (level: TrustLevelId | null): string => {
 /** Ask first | Accept edits | Bypass (plus Custom when the current mode is none of them). ticket 755. */
 function LevelTabs({ label, value, onChange }: { label: string; value: TrustLevelId | null; onChange(l: TrustLevelId): void }) {
   const items = [...TRUST_LEVEL_IDS.map((id) => ({ value: id as TrustLevelId | 'custom', label: TRUST_LEVELS[id].label })), ...(value === null ? [{ value: 'custom' as const, label: 'Custom' }] : [])];
-  return <Tabs label={label} value={value ?? 'custom'} onValueChange={(v) => { if (v !== 'custom') onChange(v); }} items={items} />;
+  return <Tabs label={label} value={value ?? 'custom'} onValueChange={(v) => { if (v !== 'custom') onChange(v); }} items={items} checkPicked />;
 }
 
 /** ticket 742: the old extra tab used a fourth name. ticket 755: when that name is the Bypass word, the Bypass tab is the one control. ticket 786: Last used is a tab on the same control. */
@@ -59,7 +59,7 @@ export function TrustLevelRow() {
   // The row says the one-line help from its home; what the chosen level means (and which mode each CLI is told) sits behind More.
   return (
     <SettingRow k="rememberModeChoice" more={description} stack={items.length > 4}>
-      <Tabs label="Trust level" value={value ?? 'custom'} onValueChange={(v) => { if (v !== 'custom') choose(v as GlobalChoice); }} items={items} />
+      <Tabs label="Trust level" value={value ?? 'custom'} onValueChange={(v) => { if (v !== 'custom') choose(v as GlobalChoice); }} items={items} checkPicked />
       <BypassConfirm open={confirming} scope="everyProject" onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); prefs.update({ rememberModeChoice: false }); setGlobalTrust('full'); mark(false); }} />
     </SettingRow>
   );

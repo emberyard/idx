@@ -27,13 +27,13 @@ describe('danger dialogs (ticket 586)', () => {
     expect(bad).toEqual([]);
   });
 
-  it('reads verb + object + what is lost; Bypass is one wording for every surface', () => {
+  it('reads verb + object + what is lost; Run without asking is one wording for every surface', () => {
     const C = DANGER_DIALOGS;
     for (const t of [C.revert.fileTitle, C.revert.hunkTitle, C.archiveDelete.deleteTitle('x'), C.archiveDelete.removeTitle('x'), C.bypass.title('in this project')]) {
       expect(t).toMatch(/^[A-Z][a-z]+ .+\?$/);
     }
-    expect(C.bypass.title(C.bypass.scope.everyProject)).toBe('Turn on Bypass for every project?');
-    expect(C.bypass.confirm).toBe('Turn on Bypass');
+    expect(C.bypass.title(C.bypass.scope.everyProject)).toBe('Turn on Run without asking for every project?');
+    expect(C.bypass.confirm).toBe('Turn on Run without asking');
     expect(C.revert.fileLost('a.ts')).toMatch(/lost/);
     expect(C.revert.hunkLost(2, 'a.ts')).toMatch(/lost/);
     expect(C.archiveDelete.deleteLost('/p')).toMatch(/can't be undone/);

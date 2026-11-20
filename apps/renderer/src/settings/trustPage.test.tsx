@@ -42,7 +42,7 @@ describe('IDX-1165 Trust: layout only', () => {
     expect(document.querySelectorAll('[data-held-category]')).toHaveLength(11);
   });
 
-  it('a fresh install shows the defaults: Last used, every Bypass kind Run and tell me, wait for me, Never (IDX-1183), cautious off', async () => {
+  it('a fresh install shows the defaults: Last used, every Run without asking kind Run and tell me, wait for me, Never (IDX-1183), cautious off', async () => {
     mount();
     await settle();
     expect(within(row('rememberModeChoice')).getByRole('tab', { name: 'Last used' })).toHaveAttribute('aria-selected', 'true');
@@ -91,7 +91,7 @@ describe('IDX-1165 Trust: layout only', () => {
     await waitFor(() => expect(sets.at(-1)).toEqual({ approvalCautionWhenAway: true }));
   });
 
-  it('Bypass kinds: Ask me first writes the same list; Reset all asks first and names the change', async () => {
+  it('Run without asking kinds: Ask me first writes the same list; Reset all asks first and names the change', async () => {
     const { user, sets } = mount();
     await settle();
     const publish = document.querySelector('[data-held-category=publish]') as HTMLElement;
@@ -133,7 +133,7 @@ describe('IDX-1165 Trust: layout only', () => {
     expect(usePrefs.getState().runShellEnabled).toBe(false);
   });
 
-  it('Ask before skipping a CLI’s trust question writes {quietFilesAskFirst} and has no reset icon', async () => {
+  it('Ask before skipping an agent’s trust question writes {quietFilesAskFirst} and has no reset icon', async () => {
     const { user, sets } = mount();
     await settle();
     await user.click(within(row('quietFilesAskFirst')).getByRole('switch'));

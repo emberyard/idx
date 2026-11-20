@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 // Ticket 757 slice 1. Hidden scratch app, fake driver, no real CLI.
 // Two turns: the second adds the skill "review", a compaction, and a newer mtime on the memory file.
-// The context popover shows Since last turn. The summary is stored and is not in the transcript.
+// The context popover shows Since last reply. The summary is stored and is not in the transcript.
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { hostRpc, launch, livePorts, openProject, rendererFor, results, sleep, until } from './lib.mjs';
+import { CONTEXT_CHANGES } from '../../packages/protocol/src/config.ts';
 
 const OUT = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? mkdtempSync(join(tmpdir(), 'idx-ctx-'));
 mkdirSync(OUT, { recursive: true });
@@ -76,7 +77,7 @@ try {
     const t = await M.eval(`document.querySelector('[data-testid=context-changes]')?.innerText ?? ''`);
     return t.includes('1 added') && t.includes('CLAUDE.md edited') ? t : null;
   }, 15000);
-  check('the popover says Since last turn, one skill added and the file edited', text.includes('Since last turn') && text.includes('+6.1k') && !text.includes(SUMMARY), text);
+  check('the popover says Since last reply, one skill added and the file edited', text.includes(CONTEXT_CHANGES.title) && text.includes('+6.1k') && !text.includes(SUMMARY), text);
 } finally {
   host?.close();
   await run?.close();
