@@ -113,6 +113,10 @@ exports[`toCss > is stable 1`] = `
   --idx-cli-codex: oklch(0.3 0.008 85);
   --idx-cli-opencode: oklch(0.42 0.008 85);
   --idx-cli-dsh: oklch(0.55 0.17 262);
+  --idx-chart-1: oklch(0.55 0.13 250);
+  --idx-chart-2: oklch(0.55 0.13 160);
+  --idx-chart-3: oklch(0.55 0.13 336);
+  --idx-chart-4: oklch(0.55 0.13 205);
   --idx-ansi-black: #282622;
   --idx-ansi-red: #ba2936;
   --idx-ansi-green: #137738;
@@ -239,7 +243,7 @@ exports[`toCss > is stable 1`] = `
   --idx-overlay-hover: oklch(0.95 0.01 85 / 0.06);
   --idx-overlay-pressed: oklch(0.95 0.01 85 / 0.09);
   --idx-overlay-selected: oklch(0.95 0.01 85 / 0.12);
-  --idx-well: oklch(0.1 0.003 85);
+  --idx-well: oklch(0.215 0.003 85);
   --idx-well-foreground: oklch(0.92 0.008 85);
   --idx-well-muted: oklch(0.72 0.011 85);
   --idx-well-border: oklch(1 0 85 / 0.08);
@@ -272,6 +276,10 @@ exports[`toCss > is stable 1`] = `
   --idx-cli-codex: oklch(0.9 0.008 85);
   --idx-cli-opencode: oklch(0.78 0.008 85);
   --idx-cli-dsh: oklch(0.74 0.14 262);
+  --idx-chart-1: oklch(0.78 0.15 250);
+  --idx-chart-2: oklch(0.78 0.15 160);
+  --idx-chart-3: oklch(0.78 0.15 336);
+  --idx-chart-4: oklch(0.78 0.15 205);
   --idx-ansi-black: #3a3833;
   --idx-ansi-red: #f57377;
   --idx-ansi-green: #6ccd83;
@@ -293,7 +301,7 @@ exports[`toCss > is stable 1`] = `
   --idx-glass-blur: 16px;
   --idx-glass-saturate: 1.08;
   --idx-glass-opacity: 90%;
-  --code-background: #040303;
+  --code-background: #1a1918;
   --code-foreground: #e7e4df;
   --terminal-selection: rgba(255,255,255,0.2);
   --qr-ink: #000000;
@@ -399,7 +407,7 @@ exports[`toCss > is stable 1`] = `
     --idx-overlay-hover: oklch(0.95 0.01 85 / 0.06);
     --idx-overlay-pressed: oklch(0.95 0.01 85 / 0.09);
     --idx-overlay-selected: oklch(0.95 0.01 85 / 0.12);
-    --idx-well: oklch(0.1 0.003 85);
+    --idx-well: oklch(0.215 0.003 85);
     --idx-well-foreground: oklch(0.92 0.008 85);
     --idx-well-muted: oklch(0.72 0.011 85);
     --idx-well-border: oklch(1 0 85 / 0.08);
@@ -432,6 +440,10 @@ exports[`toCss > is stable 1`] = `
     --idx-cli-codex: oklch(0.9 0.008 85);
     --idx-cli-opencode: oklch(0.78 0.008 85);
     --idx-cli-dsh: oklch(0.74 0.14 262);
+    --idx-chart-1: oklch(0.78 0.15 250);
+    --idx-chart-2: oklch(0.78 0.15 160);
+    --idx-chart-3: oklch(0.78 0.15 336);
+    --idx-chart-4: oklch(0.78 0.15 205);
     --idx-ansi-black: #3a3833;
     --idx-ansi-red: #f57377;
     --idx-ansi-green: #6ccd83;
@@ -453,7 +465,7 @@ exports[`toCss > is stable 1`] = `
     --idx-glass-blur: 16px;
     --idx-glass-saturate: 1.08;
     --idx-glass-opacity: 90%;
-    --code-background: #040303;
+    --code-background: #1a1918;
     --code-foreground: #e7e4df;
     --terminal-selection: rgba(255,255,255,0.2);
     --qr-ink: #000000;
@@ -571,7 +583,7 @@ exports[`toCss > is stable 1`] = `
   --idx-size-icon-sm: 14px;
   --idx-size-icon-status: 12px;
   --idx-size-icon-lg: 20px;
-  --idx-size-prose-measure: 80ch;
+  --idx-size-prose-measure: 41em;
   --idx-size-chat-measure: 680px;
   --idx-size-chat-wide-block: 1100px;
   --idx-size-chat: 736px;
@@ -826,6 +838,10 @@ exports[`toCss > is stable 1`] = `
   --idx-cli-codex: oklch(0.3 0.008 85);
   --idx-cli-opencode: oklch(0.42 0.008 85);
   --idx-cli-dsh: oklch(0.55 0.17 262);
+  --idx-chart-1: oklch(0.55 0.13 250);
+  --idx-chart-2: oklch(0.55 0.13 160);
+  --idx-chart-3: oklch(0.55 0.13 336);
+  --idx-chart-4: oklch(0.55 0.13 205);
   --idx-ansi-black: #282622;
   --idx-ansi-red: #ba2936;
   --idx-ansi-green: #137738;
@@ -953,7 +969,7 @@ exports[`toCss > is stable 1`] = `
   --idx-overlay-hover: oklch(0.95 0.01 85 / 0.06);
   --idx-overlay-pressed: oklch(0.95 0.01 85 / 0.09);
   --idx-overlay-selected: oklch(0.95 0.01 85 / 0.12);
-  --idx-well: oklch(0.1 0.003 85);
+  --idx-well: oklch(0.215 0.003 85);
   --idx-well-foreground: oklch(0.92 0.008 85);
   --idx-well-muted: oklch(0.72 0.011 85);
   --idx-well-border: oklch(1 0 85 / 0.08);
@@ -986,6 +1002,10 @@ exports[`toCss > is stable 1`] = `
   --idx-cli-codex: oklch(0.9 0.008 85);
   --idx-cli-opencode: oklch(0.78 0.008 85);
   --idx-cli-dsh: oklch(0.74 0.14 262);
+  --idx-chart-1: oklch(0.78 0.15 250);
+  --idx-chart-2: oklch(0.78 0.15 160);
+  --idx-chart-3: oklch(0.78 0.15 336);
+  --idx-chart-4: oklch(0.78 0.15 205);
   --idx-ansi-black: #3a3833;
   --idx-ansi-red: #f57377;
   --idx-ansi-green: #6ccd83;
@@ -1007,7 +1027,7 @@ exports[`toCss > is stable 1`] = `
   --idx-glass-blur: 16px;
   --idx-glass-saturate: 1.08;
   --idx-glass-opacity: 90%;
-  --code-background: #040303;
+  --code-background: #1a1918;
   --code-foreground: #e7e4df;
   --terminal-selection: rgba(255,255,255,0.2);
   --qr-ink: #000000;
@@ -1113,7 +1133,7 @@ exports[`toCss > is stable 1`] = `
     --idx-overlay-hover: oklch(0.95 0.01 85 / 0.06);
     --idx-overlay-pressed: oklch(0.95 0.01 85 / 0.09);
     --idx-overlay-selected: oklch(0.95 0.01 85 / 0.12);
-    --idx-well: oklch(0.1 0.003 85);
+    --idx-well: oklch(0.215 0.003 85);
     --idx-well-foreground: oklch(0.92 0.008 85);
     --idx-well-muted: oklch(0.72 0.011 85);
     --idx-well-border: oklch(1 0 85 / 0.08);
@@ -1146,6 +1166,10 @@ exports[`toCss > is stable 1`] = `
     --idx-cli-codex: oklch(0.9 0.008 85);
     --idx-cli-opencode: oklch(0.78 0.008 85);
     --idx-cli-dsh: oklch(0.74 0.14 262);
+    --idx-chart-1: oklch(0.78 0.15 250);
+    --idx-chart-2: oklch(0.78 0.15 160);
+    --idx-chart-3: oklch(0.78 0.15 336);
+    --idx-chart-4: oklch(0.78 0.15 205);
     --idx-ansi-black: #3a3833;
     --idx-ansi-red: #f57377;
     --idx-ansi-green: #6ccd83;
@@ -1167,7 +1191,7 @@ exports[`toCss > is stable 1`] = `
     --idx-glass-blur: 16px;
     --idx-glass-saturate: 1.08;
     --idx-glass-opacity: 90%;
-    --code-background: #040303;
+    --code-background: #1a1918;
     --code-foreground: #e7e4df;
     --terminal-selection: rgba(255,255,255,0.2);
     --qr-ink: #000000;
@@ -1307,6 +1331,10 @@ exports[`toCss > is stable 1`] = `
   --idx-cli-codex: oklch(0.9 0.008 85);
   --idx-cli-opencode: oklch(0.78 0.008 85);
   --idx-cli-dsh: oklch(0.74 0.14 262);
+  --idx-chart-1: oklch(0.78 0.15 250);
+  --idx-chart-2: oklch(0.78 0.15 160);
+  --idx-chart-3: oklch(0.78 0.15 336);
+  --idx-chart-4: oklch(0.78 0.15 205);
   --idx-ansi-black: #3a3833;
   --idx-ansi-red: #f57377;
   --idx-ansi-green: #6ccd83;
@@ -1472,6 +1500,10 @@ exports[`toCss > is stable 1`] = `
   --color-cli-codex: var(--idx-cli-codex);
   --color-cli-opencode: var(--idx-cli-opencode);
   --color-cli-dsh: var(--idx-cli-dsh);
+  --color-chart-1: var(--idx-chart-1);
+  --color-chart-2: var(--idx-chart-2);
+  --color-chart-3: var(--idx-chart-3);
+  --color-chart-4: var(--idx-chart-4);
   --font-sans: var(--idx-font-sans);
   --font-mono: var(--idx-font-mono);
   --text-caption: var(--idx-text-caption);

@@ -7,6 +7,9 @@ import { createIdxStore } from '../store/store';
 import { createActions } from '../store/actions';
 import { DEFAULT_PREFS, setProjectSurface, usePrefs } from '../theme/prefs';
 
+vi.mock('../terminal/TerminalView', () => ({
+  TerminalView: ({ terminalId }: { terminalId: string }) => <div data-testid="terminal-view" data-id={terminalId} />,
+}));
 vi.mock('../terminal', async (orig) => ({
   ...(await orig<typeof import('../terminal')>()),
   TerminalView: ({ terminalId }: { terminalId: string }) => <div data-testid="terminal-view" data-id={terminalId} />,
