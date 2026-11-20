@@ -113,7 +113,7 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { 
           <Button size="big" variant="primary" label={busy ? A.starting : A.start} onPress={() => void start()} disabled={!canStart} testID="start-chat" />
         </View>
       </KeyboardAvoidingView>
-      <Sheet visible={open !== null} onClose={() => setOpen(null)} testID="new-chat-sheet">
+      <Sheet visible={open !== null} onClose={() => setOpen(null)} detent="medium" testID="new-chat-sheet">
         <T style={[TYPE.title3, { color: c['foreground-strong'] }]} accessibilityRole="header">{NC.choose(open === 'project' ? N.project : open === 'agent' ? A.agent : open === 'model' ? V.model : A.mode)}</T>
         <View style={[st.group, st.sheetGroup, { backgroundColor: c.card }]}>
           {open === 'project' ? projectOptions.map((p, i) => (
