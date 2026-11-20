@@ -4,6 +4,9 @@ import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 
+vi.mock('../terminal/TerminalView', () => ({
+  TerminalView: () => <div data-testid="terminal-view" />,
+}));
 vi.mock('../terminal', async (orig) => ({
   ...(await orig<typeof import('../terminal')>()),
   TerminalView: () => <div data-testid="terminal-view" />,
@@ -31,7 +34,7 @@ describe('IDX-1183 R3-07: back to chat from the terminal view', () => {
     );
     expect(await screen.findByTestId('chat-terminal')).toBeInTheDocument();
     const back = screen.getByRole('button', { name: 'Back to chat' });
-    expect(back.compareDocumentPosition(screen.getByTestId('terminal-view')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(back.compareDocumentPosition((await screen.findByTestId('terminal-view'))) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await user.click(back);
     await waitFor(() => expect(client.calls.map((c) => c.method)).toContain('session.returnToChat'));
     expect(store.getState().sessions.s1?.id).toBe('s1');

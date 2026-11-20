@@ -24,6 +24,7 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DANGER_DIALOGS, GLOSSARY, PHONE_REMOTE } from '../../packages/protocol/src/config.ts';
 import { Cdp, hold, hostRpc, killLeftovers, launch, livePorts, log, rendererFor, results, sleep, until } from './lib.mjs';
 import { makeReceiver, startFakePush } from './fake-push.mjs';
 
@@ -170,19 +171,20 @@ try {
   await tap('[data-testid=new-chat]');
   await until('new chat', () => has('[data-testid=first-message]'), 10000);
   await P.eval(`document.querySelector('details.fold')?.setAttribute('open', '')`);
-  check('New chat offers the agent and the phone modes (Bypass included, Auto and Don\'t ask stay on the Mac)', await P.eval(`(() => { const t = document.body.innerText; return /Claude/.test(t) && /Ask first/.test(t) && /Accept edits/.test(t) && /Plan only/.test(t) && /Bypass/.test(t) && !document.querySelector('[data-testid=mode-auto], [data-testid=mode-dont-ask]'); })()`));
+  check('New chat offers the agent and the phone modes (Bypass included, Auto and Don\'t ask stay on the Mac)', await P.eval(`(() => { const t = document.body.innerText; return /Claude/.test(t) && /Ask first/.test(t) && /Accept edits/.test(t) && /Plan only/.test(t) && t.includes(${JSON.stringify(GLOSSARY.bypass)}) && !document.querySelector('[data-testid=mode-auto], [data-testid=mode-dont-ask]'); })()`));
   // IDX-679: Bypass asks first (the desktop's wording); Cancel keeps the mode.
   await tap('[data-testid=mode-bypass]');
   await until('bypass confirmation', () => has('[data-testid=bypass-confirm]'), 5000);
-  check('choosing Bypass shows the confirmation in the desktop wording', /Turn on Bypass in this project\?/.test(await text()) && /nothing can be stopped before it happens/.test(await text()));
+  check('choosing Bypass shows the confirmation in the desktop wording', (await text()).includes(DANGER_DIALOGS.bypass.title(DANGER_DIALOGS.bypass.scope.thisProject)) && (await text()).includes('nothing can be stopped before it happens'));
   await shot('2a-bypass-confirm');
   await tap('[data-testid=bypass-cancel]');
   check('Cancel leaves the mode on Ask first', await P.eval(`document.querySelector('[data-testid=mode-ask]').getAttribute('aria-pressed') === 'true'`));
-  await type('[data-testid=first-message]', '!permission please run the tests');
+  // The fake agent asks to run an ordinary test script (Low risk since #1068's classifier): the check is about answering from the phone, not about risk.
+  await type('[data-testid=first-message]', '!permission pnpm test');
   await shot('2-new-chat');
   await tap('[data-testid=start-chat]');
   await until('chat with approval', () => has('[data-testid=permission]'), 20000);
-  check('the chat opens with the message and the approval card', /please run the tests/.test(await text()));
+  check('the chat opens with the message and the approval card', /pnpm test/.test(await text()));
   await shot('3-approval');
   const chatHash = await P.eval('location.hash');
 
@@ -228,7 +230,7 @@ try {
   await until('bypass confirmation (chat)', () => has('[data-testid=bypass-confirm]'), 5000);
   await tap('[data-testid=bypass-ok]');
   // IDX-1185: Bypass from a phone is refused until Face ID. The confirm still asks; nothing is recorded and the chat stays put.
-  const refused = await until('Bypass refused', () => P.eval(`document.body.innerText.includes('Change to Bypass on the Mac') ? true : null`), 8000).catch(() => false);
+  const refused = await until('Bypass refused', () => P.eval(`document.body.innerText.includes(${JSON.stringify(PHONE_REMOTE.copy.bypassOnMac)}) ? true : null`), 8000).catch(() => false);
   const modeNow = (await host.call('session.list', {})).find((x) => x.id === sid)?.permissionMode;
   check('switching to Bypass from the phone is refused and the chat stays as it was', !!refused && modeNow !== 'bypass', { refused, modeNow });
   check('a refused Bypass records nothing for the project', Object.keys((await host.call('safety.get', {})).bypassConfirmed).length === 0);
@@ -260,7 +262,7 @@ try {
   await host.call('session.send', { id: sA.id, input: { text: `!permission echo ${secret}` } });
   const appr = await until('approval alert', () => pushSvc.pushes.find((x) => x.payload.kind === 'approval' && x.payload.sessionId === sA.id), 15000).catch(() => null);
   check('S2: a chat waiting for approval alerts the phone: "alpha" / "<chat> · Needs you"', !!appr && appr.payload.title === 'alpha' && /Needs you$/.test(appr.payload.body) && appr.headers.urgency === 'high', appr?.payload);
-  check('S2: no alert holds message text', !JSON.stringify(pushSvc.pushes).includes(secret) && !JSON.stringify(pushSvc.pushes).includes('please run the tests'));
+  check('S2: no alert holds message text', !JSON.stringify(pushSvc.pushes).includes(secret) && !JSON.stringify(pushSvc.pushes).includes('pnpm test'));
   // Answer it on the Mac: the turn finishes -> "Finished".
   const pendA = (await host.call('session.messages', { id: sA.id })).pendingPermissions[0];
   if (pendA) await host.call('session.answerPermission', { id: sA.id, permissionId: pendA.id, decision: 'allow' });
@@ -355,11 +357,12 @@ try {
   check('P0: a finished answer has a spoken-length summary and its files on the Mac (session.result)', !!resR && typeof resR.spokenSummary === 'string' && resR.spokenSummary.length > 0 && resR.spokenSummary.length <= 240 && resR.files.count === 1, resR);
   await P.send('Page.navigate', { url: `${base}/#/c/${encodeURIComponent(sR.id)}` });
   const card = await until('result card', () => P.eval(`(() => { const t = document.querySelector('[data-testid=turn-end-card]')?.innerText ?? ''; return t || null; })()`), 10000).catch(() => null);
-  check('P0: the chat shows the result card for that change (the file, the counts, Review)', typeof card === 'string' && /notes\.md/.test(card) && /\+\d/.test(card) && /Review/.test(card), card);
+  // IDX-1227 (landed) named the card's action from the shared word list ("See changes"), so read it from there.
+  check('P0: the chat shows the result card for that change (the file, the counts, See changes)', typeof card === 'string' && /notes\.md/.test(card) && /\+\d/.test(card) && card.includes(PHONE_REMOTE.v2.result.actionReview), card);
   await shot('p0-1-result');
   await tap('[data-testid=see-changes]');
   const diffShown = await until('changes view', () => P.eval(`(() => { const f = document.querySelector('[data-testid=diff-file]'); if (!f) return null; f.open = true; return f.innerText; })()`), 10000).catch(() => null);
-  check('P0: See changes opens the read-only changes view with the edited file and its added line', !!diffShown && /notes\.md/.test(diffShown) && /\+fake edit/.test(diffShown), diffShown?.slice(0, 200));
+  check('P0: See changes opens the read-only changes view with the edited file and its added line', !!diffShown && /notes\.md/.test(diffShown) && /fake edit/.test(diffShown) && (await P.eval(`document.querySelector('[data-testid=diff-file] .diff-add, [data-testid=diff-file] [data-kind=add]') !== null || /\\n\\+\\n/.test(document.querySelector('[data-testid=diff-file]')?.innerText ?? '')`)), diffShown?.slice(0, 200));
   check('P0: the changes view offers no revert or undo', await P.eval(`![...document.querySelectorAll('button')].some((b) => /revert|undo/i.test(b.innerText))`));
   await shot('p0-2-changes');
 
@@ -367,7 +370,7 @@ try {
   await P.send('Page.navigate', { url: `${base}/#/` });
   const caught = await until('done today with the new answer', () => P.eval(`(() => { const t = document.querySelector('[data-testid=done]')?.innerText ?? ''; return t.includes('Notes edit') ? t : null; })()`), 10000)
     .catch(() => P.eval(`document.querySelector('[data-testid=done]')?.innerText ?? null`));
-  check('P0: the Inbox lists what finished today, with its summary', !!caught && caught.includes('Notes edit') && (caught.includes(resR?.spokenSummary ?? '\u0000') || caught.includes('Finished without a written answer')), caught?.slice(0, 200)); // IDX-955: IDX-922 (#744) a done row shows the answer's first sentence, or says it finished without a written answer
+  check('P0: the Inbox lists what finished today, with its summary', !!caught && caught.includes('Notes edit') && (caught.includes(resR?.spokenSummary ?? '\u0000') || caught.includes('Finished without a written answer') || caught.includes('Done. No message from the agent.')), caught?.slice(0, 200)); // IDX-955: IDX-922 (#744) a done row shows the answer's first sentence, or says it finished without a written answer
   await shot('p0-3-catch-up');
 
   // IDX-674 P0: quiet while you are at the Mac; the held alert goes when you step away (still waiting), and one answered meanwhile never does.

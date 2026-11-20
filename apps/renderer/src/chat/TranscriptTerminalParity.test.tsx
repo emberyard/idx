@@ -29,6 +29,17 @@ describe('ticket 63: queued bubbles', () => {
     expect(within(last).getByRole('button', { name: 'Edit' })).toBeInTheDocument();
     expect(within(last).getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
   });
+  it('reads steps, then the live status line, then the queued message', () => {
+    const later = makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('still going')], ts: 3 });
+    renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, queued, later]) });
+    const log = screen.getByRole('log', { name: 'Transcript' });
+    const steps = screen.getByText('still going');
+    const live = log.querySelector('[data-testid="live-status"]') as HTMLElement;
+    const waiting = log.querySelector('[data-queued]') as HTMLElement;
+    expect(live).toBeTruthy();
+    expect(steps.compareDocumentPosition(live) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(live.compareDocumentPosition(waiting) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
   it('Cancel withdraws it (session.cancelQueued) and the bubble goes', async () => {
     const { user, client } = renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, queued]) });
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -72,8 +83,8 @@ describe('ticket 63: "Updated from terminal" marker', () => {
     unmount();
     const thought = { ...reply, parts: [{ type: 'thinking' as const, text: 'Checking the files first' }, textPart('Hello.')] };
     const { user } = renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, thought], 'idle') });
-    await user.click(screen.getByRole('button', { name: /^Thought/ })); // ticket 149: thinking only = "Thought"
-    await user.click(screen.getByRole('button', { name: /^Thinking/ }));
+    await user.click(screen.getAllByRole('button', { name: /^Thought/ })[0]!); // ticket 149: thinking only = "Thought"
+    await user.click(screen.getByRole('button', { name: /^Thought.*Checking the files first/ }));
     expect(screen.getByText('Checking the files first')).toBeInTheDocument();
   });
 });

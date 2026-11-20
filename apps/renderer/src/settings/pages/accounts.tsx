@@ -32,7 +32,7 @@ function HeadActions({ onDetected }: { onDetected(): void }) {
       const r = await detectAllClis(client, host, ALL);
       onDetected();
       toast({
-        title: r.found.length > 0 ? `Found ${r.found.map(nameOf).join(', ')}` : 'No CLI found',
+        title: r.found.length > 0 ? `Found ${r.found.map(nameOf).join(', ')}` : 'No agent found',
         ...(r.missing.length > 0 || r.failed.length > 0 ? { description: `Not found: ${[...r.missing, ...r.failed].map(nameOf).join(', ')}.` } : {}),
         ...(r.found.length === 0 ? { tone: 'warning' as const } : {}),
       });

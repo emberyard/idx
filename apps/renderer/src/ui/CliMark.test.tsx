@@ -10,6 +10,7 @@ import { usePrefs } from '../theme/prefs';
 import { useTheme } from '../theme/theme';
 import { agentOfSession, CliMark, cliMarkLabel, defaultAgent } from './CliMark';
 import { SessionHeader } from '../chat/SessionHeader';
+import { useHeaderSlot } from '../shell/headerSlot';
 import { CommandPalette } from '../palette/CommandPalette';
 import { SettingsView } from '../settings/SettingsView';
 import { afterEach as afterEachLayout, beforeEach as beforeEachLayout } from 'vitest';
@@ -33,8 +34,8 @@ const CASES = [
   { agent: 'cursor', profileId: 'cur', kind: 'cursor' },
 ] as const;
 
-describe('CLI identity mark (IDX-474)', () => {
-  it('one source: nine CLIs, each with a two-letter mark and a name', () => {
+describe('agent identity mark (IDX-474)', () => {
+  it('one source: nine agents, each with a two-letter mark and a name', () => {
     expect(Object.keys(CLI_MARK.marks).sort()).toEqual(['antigravity', 'claude', 'codex', 'cursor', 'dsh', 'gemini', 'grok', 'kimi', 'opencode']);
     expect(Object.keys(CLI_MARK.names).sort()).toEqual(Object.keys(CLI_MARK.marks).sort());
     for (const m of Object.values(CLI_MARK.marks)) expect(m).toHaveLength(2);
@@ -45,7 +46,7 @@ describe('CLI identity mark (IDX-474)', () => {
     for (const m of Object.values(CLI_MARK.marks)) expect(m).not.toMatch(/[Il1O0]/);
   });
 
-  it('resolves the CLI from the account (Antigravity is a Gemini-family account), else the kind; a shell chat has none', () => {
+  it('resolves the agent from the account (Antigravity is a Gemini-family account), else the kind; a shell chat has none', () => {
     expect(agentOfSession(makeSession({ profileId: 'agy', kind: 'gemini' }), profiles)).toBe('antigravity');
     expect(agentOfSession(makeSession({ profileId: 'gem', kind: 'gemini' }), profiles)).toBe('gemini');
     expect(agentOfSession(makeSession({ profileId: 'gone', kind: 'grok' }), profiles)).toBe('grok');
@@ -63,7 +64,7 @@ describe('CLI identity mark (IDX-474)', () => {
     expect(mark).toHaveAttribute('data-cli-mark', agent);
   });
 
-  it('the default CLI is unmarked: a Claude-only list is unchanged', () => {
+  it('the default agent is unmarked: a Claude-only list is unchanged', () => {
     renderWithIdx(<CliMark session={makeSession({ profileId: 'personal', kind: 'claude' })} />, { state: { profiles } });
     expect(document.querySelector('[data-cli-mark]')).toBeNull();
   });
@@ -78,7 +79,7 @@ describe('CLI identity mark (IDX-474)', () => {
   });
 });
 
-describe('CLI mark in every list (IDX-474)', () => {
+describe('agent mark in every list (IDX-474)', () => {
   // ticket 617: the CLI mark and the second line are off by default (Settings ▸ Sidebar); this block tests them shown.
   beforeEach(() => { usePrefs.setState({ sidebarItems: { cliMark: true, rowMeta: true } }); });
   afterEach(() => { usePrefs.setState({ sidebarItems: {} }); });
@@ -97,19 +98,19 @@ describe('CLI mark in every list (IDX-474)', () => {
     expect(row).toHaveTextContent(title);
   });
 
-  it('ticket 1159: a sidebar row of the default CLI shows no mark', () => {
+  it('ticket 1159: a sidebar row of the default agent shows no mark', () => {
     usePrefs.getState().update({ rowLine: false });
     renderWithIdx(<SessionRow session={makeSession({ title: 'Plain', lastEventAt: Date.now() })} active={false} now={Date.now()} onSelect={() => {}} />, { state: { profiles } });
     expect(document.querySelectorAll('[data-cli-mark]')).toHaveLength(0);
     usePrefs.getState().update({ rowLine: null });
   });
 
-  it('ticket 1159: with the about line on, the default CLI is still left unmarked', () => {
+  it('ticket 1159: with the about line on, the default agent is still left unmarked', () => {
     renderWithIdx(<SessionRow session={makeSession({ title: 'Plain', lastEventAt: Date.now() })} active={false} now={Date.now()} onSelect={() => {}} />, { state: { profiles } });
     expect(document.querySelector('[data-cli-mark]')).toBeNull();
   });
 
-  it('Needs you rail: marks the non-default CLI chat only', () => {
+  it('Needs you rail: marks the non-default agent chat only', () => {
     const now = Date.now();
     renderWithIdx(<NeedsYouRail />, {
       state: {
@@ -130,7 +131,7 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
   const models = [{ value: 'opus-x', displayName: 'Big Model', description: '' }];
   afterEach(() => { usePrefs.setState({ cliMarkColour: null }); });
 
-  it('the tooltip and accessible name say the CLI product, the model and the account', () => {
+  it('the tooltip and accessible name say the agent product, the model and the account', () => {
     renderWithIdx(<CliMark always session={makeSession({ profileId: 'personal', kind: 'claude', model: 'opus-x' })} />, { state: { profiles, models } });
     const mark = screen.getByRole('img', { name: 'Runs on Claude · Big Model · Personal' });
     expect(mark).toHaveAttribute('title', 'Runs on Claude · Big Model · Personal');
@@ -169,6 +170,21 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
     expect(mark().querySelector('svg')).toHaveAttribute('fill', 'currentColor');
   });
 
+  it('IDX-1191: the header mark follows Company colours, the same as the sidebar', () => {
+    expect(usePrefs.getState().cliMarkColour).toBeNull();
+    const s = makeSession({ profileId: 'grk', kind: 'grok' });
+    renderWithIdx(<><span data-header><CliMark session={s} surface="panel" /></span><span data-side><CliMark session={s} surface="sidebar" /></span></>, { state: { profiles } });
+    const header = document.querySelector('[data-header] [data-cli-mark]')!;
+    const side = document.querySelector('[data-side] [data-cli-mark]')!;
+    expect(header).toHaveAttribute('data-cli-tone', 'colour');
+    expect(header.querySelector('[data-brand-icon]')).toHaveAttribute('data-brand-tone', 'colour');
+    expect(side).toHaveAttribute('data-cli-tone', 'colour');
+    act(() => usePrefs.setState({ cliMarkColour: false }));
+    expect(header).toHaveAttribute('data-cli-tone', 'mono');
+    expect(header.querySelector('svg')).toHaveAttribute('fill', 'currentColor');
+    expect(side).toHaveAttribute('data-cli-tone', 'mono');
+  });
+
   it('Gemini and Antigravity draw their own multi-colour art with ids unique per copy (colour on)', () => {
     act(() => usePrefs.setState({ cliMarkColour: true }));
     act(() => useTheme.setState({ resolved: 'dark' }));
@@ -186,7 +202,7 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
     expect(screen.getByRole('img', { name: 'Runs on Cursor CLI' })).toBeInTheDocument();
   });
 
-  it('chat header: names the CLI of every chat (the default one too), right after the title; a narrow header drops it', () => {
+  it('chat header: names the agent of every chat (the default one too), right after the title; a narrow header drops it', () => {
     const ro = installResizeObserver();
     try {
       const s1 = makeSession({ id: 's1', projectId: 'p1', title: 'Header chat', providerSessionId: 'prov-1', model: 'opus-x' });
@@ -205,7 +221,34 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
     } finally { ro.restore(); }
   });
 
-  it('⌘K: only a chat on a non-default CLI carries a mark (IDX-1178 P3: no 13 identical marks)', () => {
+  it('IDX-1191: the in-bar header packs its icons at gap-1, hides an empty tray, and keeps 28 px buttons with 16 px glyphs', () => {
+    expect(usePrefs.getState().cliMarkColour).toBeNull();
+    const s1 = makeSession({ id: 's1', projectId: 'p1', title: 'Header chat', providerSessionId: 'prov-1', model: 'opus-x' });
+    try {
+      renderWithIdx(
+        <><div ref={useHeaderSlot.getState().setEl} data-testid="topbar-chat" /><SessionHeader /></>,
+        { state: { profiles, models, activeProjectId: 'p1', activeSessionByProject: { p1: 's1' }, projects: { p1: makeProject({ id: 'p1', name: 'site', kind: 'repo' }) }, sessions: { s1 } } },
+      );
+      const row = document.querySelector('[data-in-bar="true"]') as HTMLElement;
+      expect(row.className.split(/\s+/)).toContain('gap-1');
+      expect(row.className.split(/\s+/)).not.toContain('gap-2');
+      const tray = [...row.querySelectorAll('span')].find((el) => el.className.includes('[&:not(:has(*))]:hidden'));
+      expect(tray).toBeTruthy();
+      expect(tray!.className).toContain('gap-0.5');
+      expect(within(row).getByRole('img', { name: 'Runs on Claude · Big Model · Personal' })).toHaveAttribute('data-cli-tone', 'colour');
+      // IDX-1259: the terminal switch is in ⋯ (Show terminal) while the chat shows as a chat: no icon, no empty slot in the bar.
+      expect(row.querySelector('[data-testid="chat-cli-slot"], [data-testid="chat-cli-toggle"]')).toBeNull();
+      for (const btn of [screen.getByRole('button', { name: 'More chat actions' })]) {
+        expect(btn).toHaveAttribute('data-size', 'sm');
+        expect(btn.className).toContain('size-control-sm');
+        expect(btn.className).toContain('[&_svg]:size-icon');
+        expect(btn.className).not.toContain('size-icon-sm');
+        expect(btn.querySelector('svg')!.getAttribute('class') ?? '').not.toContain('size-icon-sm');
+      }
+    } finally { useHeaderSlot.setState({ el: null, claimed: false }); }
+  });
+
+  it('⌘K: only a chat on a non-default agent carries a mark (IDX-1178 P3: no 13 identical marks)', () => {
     renderWithIdx(<CommandPalette />, {
       state: {
         profiles, paletteOpen: true, activeProjectId: 'p1',
@@ -223,7 +266,7 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
     expect(within(grok).getByRole('img', { name: /^Runs on / })).toHaveAttribute('data-cli-mark', 'grok');
   });
 
-  it('Settings ▸ Appearance ▸ CLI marks: preview of all nine, Colour / Monochrome sets the pref', async () => {
+  it('Settings ▸ Appearance ▸ agent marks: preview of all nine, Colour / Monochrome sets the pref', async () => {
     const { user } = renderWithIdx(<SettingsView />, { state: { profiles, settingsSection: 'appearance' } as never });
     const section = await screen.findByRole('region', { name: CLI_MARK.copy.section });
     expect(within(section).getAllByRole('img', { name: /^Runs on / })).toHaveLength(9);

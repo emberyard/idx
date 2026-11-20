@@ -4,8 +4,8 @@ import { bypassConfirmedFor, DANGER_DIALOGS, PERMISSION_MODES, PHONE_CHAT_V2, PH
 import type { Session } from '@idx/protocol/schemas';
 import type { BypassFacts } from '@idx/protocol/config';
 import { s } from '../ui';
-import { Chip, Button, T } from '../kit';
-import { SPACE, TYPE, useTheme } from '../theme';
+import { Button, MenuRow, T, type MenuItem } from '../kit';
+import { HAIRLINE, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { Sheet } from './Sheet';
 
 const C = PHONE_CHAT_V2.copy;
@@ -32,40 +32,43 @@ export function SettingsSheet({ visible, onClose, session, safety, onMode, onMod
     onMode(mode, false);
   };
   const close = () => { setConfirming(false); onClose(); };
+  const modes = PERMISSION_MODES.filter((m) => (PHONE_REMOTE.modes as readonly string[]).includes(m.id));
+  const modelItems: MenuItem[] = models.map((m) => ({ id: m.id, title: m.label, selected: m.label === modelName || m.id === session?.model, onPress: () => onModel?.(m.id), testID: `sheet-model-${m.id}` }));
+  const modeItems: MenuItem[] = modes.map((m) => ({ id: m.id, title: m.label, selected: m.id === current, onPress: () => choose(m.id), testID: `mode-${m.id}` }));
+  const group = [st.group, { backgroundColor: c.raised, borderColor: c.separator }];
+  const label = [TYPE.footnote, st.label, { color: c['muted-foreground'] }];
   return (
-    <Sheet visible={visible} onClose={close} testID="settings-sheet">
+    <Sheet visible={visible} onClose={close} detent="medium" label={C.settings} testID="settings-sheet">
       <View style={st.bar}>
         <T style={[TYPE.headline, { color: c['foreground-strong'] }]} accessibilityRole="header">{C.settings}</T>
         <Button variant="ghost" label={C.close} onPress={close} testID="settings-done" />
       </View>
       {confirming ? (
         <View style={st.gap} testID="bypass-confirm">
-          <T style={[TYPE.headline, { color: c['danger-text'] }]}>{DANGER_DIALOGS.bypass.title(DANGER_DIALOGS.bypass.scope.thisProject)}</T>
+          <T style={[TYPE.headline, { color: c['foreground-strong'] }]}>{DANGER_DIALOGS.bypass.title(DANGER_DIALOGS.bypass.scope.thisProject)}</T>
           <T style={[TYPE.subhead, { color: c.foreground }]}>{DANGER_DIALOGS.bypass.body}</T>
           <View style={st.row}>
             <Button size="big" label={DANGER_DIALOGS.cancel} onPress={() => setConfirming(false)} testID="bypass-cancel" style={s.grow} />
-            <Button size="big" variant="danger" label={DANGER_DIALOGS.bypass.confirm} onPress={() => { setConfirming(false); onMode('bypass', true); }} testID="bypass-ok" style={s.grow} />
+            <Button size="big" variant="primary" label={DANGER_DIALOGS.bypass.confirm} onPress={() => { setConfirming(false); onMode('bypass', true); }} testID="bypass-ok" style={s.grow} />
           </View>
         </View>
       ) : (
         <>
-          <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{C.model}</T>
+          <T style={label} accessibilityRole="header">{C.model}</T>
           {onModel && models.length > 0 ? (
-            <View style={st.chips} testID="sheet-model">
-              {models.map((m) => (
-                <Chip key={m.id} label={m.label} on={m.label === modelName || m.id === session?.model} onPress={() => onModel(m.id)} testID={`sheet-model-${m.id}`} />
-              ))}
+            <View style={group} testID="sheet-model">
+              {modelItems.map((item, i) => <MenuRow key={item.id} item={item} first={i === 0} onPick={(id) => modelItems.find((x) => x.id === id)?.onPress()} />)}
             </View>
           ) : (
-            <T style={[TYPE.body, { color: c.foreground }]} testID="sheet-model">{modelName ?? session?.model ?? C.modelUnknown}</T>
+            <View style={[group, st.plain]}>
+              <T style={[TYPE.body, { color: c.foreground }]} testID="sheet-model">{modelName ?? session?.model ?? C.modelUnknown}</T>
+            </View>
           )}
-          <T style={[TYPE.footnote, st.heading, { color: c['muted-foreground'] }]}>{C.modeHeading}</T>
-          <View style={st.chips}>
-            {PERMISSION_MODES.filter((m) => (PHONE_REMOTE.modes as readonly string[]).includes(m.id)).map((m) => (
-              <Chip key={m.id} mode={m.id} label={m.label} on={m.id === current} onPress={() => choose(m.id)} testID={`mode-${m.id}`} />
-            ))}
+          <T style={[label, st.heading]} accessibilityRole="header">{C.modeHeading}</T>
+          <View style={group} testID="sheet-modes">
+            {modeItems.map((item, i) => <MenuRow key={item.id} item={item} first={i === 0} onPick={(id) => modeItems.find((x) => x.id === id)?.onPress()} />)}
           </View>
-          <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{current === 'bypass' ? permissionModeDescription('bypass', 'claude', safety.bypassHeld) : C.bypassNote}</T>
+          <T style={[TYPE.footnote, st.label, { color: c['muted-foreground'] }]}>{current === 'bypass' ? permissionModeDescription('bypass', 'claude', safety.bypassHeld) : C.bypassNote}</T>
           {error ? <T style={[TYPE.footnote, { color: c['danger-text'] }]} accessibilityRole="alert" testID="settings-error">{error}</T> : null}
         </>
       )}
@@ -77,6 +80,9 @@ const st = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   gap: { gap: SPACE.md },
   row: { flexDirection: 'row', gap: SPACE.md },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.sm },
+  /** One raised group of rows per choice (iOS grouped list), hairlines between rows. */
+  group: { borderRadius: RADIUS.card, borderWidth: HAIRLINE, overflow: 'hidden' },
+  plain: { paddingHorizontal: SPACE.lg, paddingVertical: SPACE.md },
+  label: { paddingHorizontal: SPACE.xs },
   heading: { marginTop: SPACE.sm },
 });

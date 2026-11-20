@@ -20,8 +20,8 @@ const check = (ok, what) => { log(ok ? 'ok  ' : 'FAIL', what); if (!ok) fails.pu
 
 // name, how to open the page it is on, finder of the control, finder of the element that draws the look (default: the control), selected finder
 const CONTROLS = [
-  ['header panel toggle', async () => { await ctx.openRow(ctx.ids.long); }, `window.__q.L('^Toggle right panel')`, null, async () => { await ctx.act(`a.openPanel('files')`); }],
-  ['panel tab', async () => { await ctx.openRow(ctx.ids.long); await ctx.act(`a.openPanel('files')`); }, `window.__q.T('button[role=tab]', '^Diff')`, null, null],
+  ['header panel toggle', async () => { await ctx.openRow(ctx.ids.long); }, `window.__q.L('^Files$')`, null, async () => { await ctx.act(`a.openPanel('files')`); }],
+  ['panel tab', async () => { await ctx.openRow(ctx.ids.long); await ctx.act(`a.openPanel('files')`); }, `window.__q.T('button[role=tab]', '^Changes')`, null, null],
   ['settings switch (off)', async () => { await ctx.act(`a.openSettings('general')`); }, `document.querySelector('input[role=switch]:not(:checked)')`, `document.querySelector('input[role=switch]:not(:checked)').nextElementSibling`, null],
   ['settings switch (on)', async () => { await ctx.act(`a.openSettings('general')`); }, `document.querySelector('input[role=switch]:checked')`, `document.querySelector('input[role=switch]:checked').nextElementSibling`, null],
   ['settings search field', async () => { await ctx.act(`a.openSettings('general')`); }, `document.querySelector('input[aria-label="Search settings"]')`, `document.querySelector('input[aria-label="Search settings"]').parentElement`, null, { noPress: true }],

@@ -1,0 +1,8 @@
+{
+  "headline": "Phone web request cards match the Mac's: one plain title, who asks and the risk above it, and a risk edge by level.",
+  "fixed": [
+    "A request card's title says what the command does (Run tests, Force-push commits), from the same words as the Mac; questions, plans and forms use the shared titles.",
+    "A small line above the title says which agent asks and the risk in words.",
+    "In the Inbox, High risk has a red edge, Medium amber and Low grey, and the edge stops where the corners start."
+  ]
+}

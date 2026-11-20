@@ -1,0 +1,13 @@
+{
+  "headline": "Approval cards ask about the things that matter, in plain words",
+  "improved": [
+    "Ordinary test, lint, typecheck and build runs are Low risk, including filtered runs like pnpm --filter web test, so you are not asked to hold on them.",
+    "A command the app does not know is Medium (it asks first), not High.",
+    "Card titles say the thing: Run tests, Install packages, Delete build folders; the small line above names who asks and the risk.",
+    "Allow, Review and Deny are full-size buttons, and the risk stripe is a straight bar.",
+    "Waiting chats in the sidebar carry the same risk stripe as their card."
+  ],
+  "fixed": [
+    "Installing packages, deleting a single file and rewriting git history now ask first (Medium). find -delete, xargs rm, npm token and owner changes and git filter-branch stay High."
+  ]
+}

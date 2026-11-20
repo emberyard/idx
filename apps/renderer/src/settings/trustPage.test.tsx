@@ -2,7 +2,6 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import { AWAY_ANSWER } from '@idx/protocol/config-away';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { APPROVALS, SETTING_HOMES } from '#config';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
 import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
@@ -12,7 +11,6 @@ import { SettingsView } from './SettingsView';
  * IDX-1165 lane L2: the Trust page lays its rows out and groups them by severity; it never changes what a control does. Each control below is driven the way a person
  * drives it and must make exactly the call it made before the move, with the same value.
  */
-const label = (k: string): string => (SETTING_HOMES[k] as { label: string }).label;
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 40)); });
 
 function mount(initial: Record<string, unknown> = {}) {
@@ -37,20 +35,20 @@ describe('IDX-1165 Trust: layout only', () => {
   it('every Trust key is on the page once, in the order of the spec', async () => {
     mount();
     await settle();
-    const keys = ['rememberModeChoice', 'approvalTimeoutSec', 'approvalAwayMinutes', 'approvalCautionWhenAway', 'approvalBypassHeld', 'shellMode', 'runShellEnabled', 'runShellConfirmAll', 'runShellOff', 'runShellCustom', 'quietFilesAskFirst'];
+    const keys = ['rememberModeChoice', 'approvalAwayMinutes', 'approvalCautionWhenAway', 'approvalBypassHeld', 'shellMode', 'runShellEnabled', 'runShellConfirmAll', 'runShellOff', 'runShellCustom', 'quietFilesAskFirst'];
     for (const k of keys) expect(document.querySelectorAll(`[data-setting-key="${k}"]`), k).toHaveLength(1);
     const sections = [...document.querySelectorAll('[data-settings-section]')].map((s) => s.getAttribute('data-settings-section'));
-    expect(sections).toEqual(['New chats start in', 'When I’m away', 'Bypass', 'Shell commands', 'Always allowed', 'Files IDX changed', 'Agents on this Mac']);
+    expect(sections).toEqual(['New chats start in', 'When I’m away', 'When a chat runs without asking', 'Shell commands', 'Always allowed', 'Files IDX changed', 'Agents on this Mac']);
     expect(document.querySelectorAll('[data-held-category]')).toHaveLength(11);
   });
 
-  it('a fresh install shows the defaults: Last used, every Bypass kind Tell me, wait for me, Never (IDX-1183), cautious off', async () => {
+  it('a fresh install shows the defaults: Last used, every Run without asking kind Run and tell me, wait for me, Never (IDX-1183), cautious off', async () => {
     mount();
     await settle();
     expect(within(row('rememberModeChoice')).getByRole('tab', { name: 'Last used' })).toHaveAttribute('aria-selected', 'true');
     for (const el of document.querySelectorAll('[data-held-category]')) expect(el.getAttribute('data-held-choice')).toBe('notify');
-    expect(within(row('approvalTimeoutSec')).getByRole('button', { name: new RegExp(`${label('approvalTimeoutSec')}: Never`) })).toBeInTheDocument();
-    expect(within(row('approvalAwayMinutes')).getByRole('button', { name: new RegExp(AWAY_ANSWER.copy.waitLabel) })).toBeInTheDocument();
+    expect(within(row('approvalTimeoutSec')).getByRole('button', { name: /Allow safe requests after: Never/ })).toBeInTheDocument();
+    expect(within(row('approvalAwayMinutes')).getByRole('button', { name: /Answer questions and plans for me: Wait/ })).toBeInTheDocument();
     expect(within(row('approvalCautionWhenAway')).getByRole('switch')).not.toBeChecked();
     expect(document.querySelector('[data-changed-dot]')).toBeNull();
   });
@@ -64,26 +62,26 @@ describe('IDX-1165 Trust: layout only', () => {
     expect(usePrefs.getState()).toMatchObject({ rememberModeChoice: true, alwaysBypass: false });
   });
 
-  it('If I don’t answer: a choice writes {approvalTimeoutSec: n}; Never writes 0', async () => {
-    const { user, sets } = mount();
+  it('an old safe-request timer stays visible as itself and never turns on answering questions and plans', async () => {
+    const { user, sets } = mount({ approvalTimeoutSec: 60 });
     await settle();
-    await user.click(within(row('approvalTimeoutSec')).getByRole('button', { name: new RegExp(`^${label('approvalTimeoutSec')}:`) }));
-    await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Within 60 s' }));
-    await waitFor(() => expect(sets.at(-1)).toEqual({ approvalTimeoutSec: 60 }));
-    await user.click(within(row('approvalTimeoutSec')).getByRole('button', { name: new RegExp(`^${label('approvalTimeoutSec')}:`) }));
-    await user.click(await screen.findByRole('menuitemcheckbox', { name: APPROVALS.copy.never }));
+    expect(within(row('approvalTimeoutSec')).getByRole('button', { name: /Allow safe requests after: Within 60 s/ })).toBeInTheDocument();
+    expect(within(row('approvalAwayMinutes')).getByRole('button', { name: /Answer questions and plans for me: Wait/ })).toBeInTheDocument();
+    await user.click(within(row('approvalTimeoutSec')).getByRole('button', { name: /Allow safe requests after:/ }));
+    await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Never' }));
     await waitFor(() => expect(sets.at(-1)).toEqual({ approvalTimeoutSec: 0 }));
   });
 
-  it('Answer for me: a choice writes {approvalAwayMinutes: n}; Wait for me writes 0', async () => {
+  it('Answer questions and plans for me: After 5 min writes only the minute wait; Wait writes 0 and never touches the seconds timer', async () => {
     const { user, sets } = mount();
     await settle();
-    await user.click(within(row('approvalAwayMinutes')).getByRole('button', { name: new RegExp(`^${label('approvalAwayMinutes')}:`) }));
-    await user.click(await screen.findByRole('menuitemcheckbox', { name: AWAY_ANSWER.copy.minutesText(5) }));
+    await user.click(within(row('approvalAwayMinutes')).getByRole('button', { name: /Answer questions and plans for me:/ }));
+    await user.click(await screen.findByRole('menuitemcheckbox', { name: 'After 5 min' }));
     await waitFor(() => expect(sets.at(-1)).toEqual({ approvalAwayMinutes: 5 }));
-    await user.click(within(row('approvalAwayMinutes')).getByRole('button', { name: new RegExp(`^${label('approvalAwayMinutes')}:`) }));
-    await user.click(await screen.findByRole('menuitemcheckbox', { name: AWAY_ANSWER.copy.waitLabel }));
+    await user.click(within(row('approvalAwayMinutes')).getByRole('button', { name: /Answer questions and plans for me:/ }));
+    await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Wait' }));
     await waitFor(() => expect(sets.at(-1)).toEqual({ approvalAwayMinutes: AWAY_ANSWER.offMinutes }));
+    expect(sets.every((p) => !('approvalTimeoutSec' in p))).toBe(true);
   });
 
   it('Allow cautious requests when I’m away writes {approvalCautionWhenAway}', async () => {
@@ -93,7 +91,7 @@ describe('IDX-1165 Trust: layout only', () => {
     await waitFor(() => expect(sets.at(-1)).toEqual({ approvalCautionWhenAway: true }));
   });
 
-  it('Bypass kinds: Hold and ask writes the same list; Reset all asks first and names the change', async () => {
+  it('Run without asking kinds: Ask me first writes the same list; Reset all asks first and names the change', async () => {
     const { user, sets } = mount();
     await settle();
     const publish = document.querySelector('[data-held-category=publish]') as HTMLElement;
@@ -135,7 +133,7 @@ describe('IDX-1165 Trust: layout only', () => {
     expect(usePrefs.getState().runShellEnabled).toBe(false);
   });
 
-  it('Ask before skipping a CLI’s trust question writes {quietFilesAskFirst} and has no reset icon', async () => {
+  it('Ask before skipping an agent’s trust question writes {quietFilesAskFirst} and has no reset icon', async () => {
     const { user, sets } = mount();
     await settle();
     await user.click(within(row('quietFilesAskFirst')).getByRole('switch'));

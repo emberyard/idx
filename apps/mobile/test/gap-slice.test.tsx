@@ -6,7 +6,6 @@ import { PHONE_REMOTE } from '@idx/protocol/config';
 import type { ChatResult, Profile, Project, Session } from '@idx/protocol/schemas';
 import { NewChatScreen } from '../src/screens/NewChat';
 import { ResultDetailScreen } from '../src/screens/ResultDetail';
-import { InboxScreen } from '../src/screens/Inbox';
 import { useApp } from '../src/store';
 
 const frame = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
@@ -45,11 +44,4 @@ describe('IDX-746 native gaps', () => {
     expect(screen.getByTestId('result-reply')).toBeTruthy();
   });
 
-  it('the inbox shows the usage glance when a CLI reported a number', async () => {
-    useApp.setState({ usage: { enabled: true, accounts: [{ label: 'Claude', provider: 'claude', windows: [{ id: 'five_hour', percent: 42 }] }] } });
-    await render(wrap(<InboxScreen />));
-    expect(screen.getByTestId('usage-glance')).toHaveTextContent(/42%/);
-    fireEvent.press(screen.getByTestId('usage-glance'));
-    await waitFor(() => expect(useApp.getState().route.name).toBe('usage'));
-  });
 });

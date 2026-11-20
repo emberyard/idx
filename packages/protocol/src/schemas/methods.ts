@@ -13,6 +13,7 @@ import {
 } from './entities.js';
 import { yantraImportMethods } from './yantra-import.js';
 import { trustMethods } from './trust.js';
+import { voiceMethods } from './voice.js';
 import { KeepAwakeWorkSchema } from './events.js';
 import { ProjectCardsResult } from './project-card.js';
 import { SyncCheckResult } from './sync-check.js';
@@ -513,13 +514,15 @@ export const methods = {
       meteredConsent: z.boolean().optional(),
       /** IDX-115: record the chat but start no CLI: it opens in a terminal tab (`claude --session-id`). */
       deferStart: z.boolean().optional(),
+      /** The window's pickers chose every value: an unset model or effort means the CLI's own default, never the CLI's last-used one. */
+      asPicked: z.boolean().optional(),
     }),
     result: Session,
   },
   /** IDX addition: a project-less chat = a fresh sandbox plus a Claude session in it, in one call. */
   'session.quickStart': {
     // IDX-61: `firstPrompt` names the quick chat's folder `<date>-<first words>-<id>` (the prompt itself is sent after).
-    params: z.object({ profileId: Id.optional(), model: z.string().min(1).optional(), permissionMode: PermissionMode.optional(), chatOptions: ChatOptions.optional(), firstPrompt: z.string().max(4000).optional(), meteredConsent: z.boolean().optional() }),
+    params: z.object({ profileId: Id.optional(), kind: SessionKind.optional(), model: z.string().min(1).optional(), permissionMode: PermissionMode.optional(), chatOptions: ChatOptions.optional(), firstPrompt: z.string().max(4000).optional(), meteredConsent: z.boolean().optional(), asPicked: z.boolean().optional() }),
     result: z.object({ project: Project, session: Session }),
   },
   'session.resume': { params: ById, result: Session },
@@ -1188,6 +1191,8 @@ export const methods = {
   ...yantraImportMethods,
   /** IDX-169/170: trust levels' folder trust, Always-allow rules, macOS permission guide. */
   ...trustMethods,
+  /** IDX-1247: voice notes from the phone (`voice.status` and `voice.transcribe` are phone methods; config is Mac only). */
+  ...voiceMethods,
 } as const satisfies Record<string, MethodSpec>;
 
 export type MethodName = keyof typeof methods;

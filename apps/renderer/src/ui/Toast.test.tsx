@@ -2,7 +2,40 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import { useOverlayStore } from './overlay';
-import { toast, ToastViewport, useToasts } from './Toast';
+import { toast, ToastViewport, useHintSlotStore, useToasts } from './Toast';
+
+it('IDX-1191: a one-line toast is centred on the card, Needs you keeps its mark, and a plain save does not', () => {
+  useToasts.setState({ items: [] });
+  render(<ToastViewport />);
+  // At most RENDERER.toastMax (3) show at once, so the five tones are checked in two batches.
+  act(() => {
+    toast({ title: 'Saved', tone: 'neutral' });
+    toast({ title: 'Done', tone: 'success' });
+    toast({ title: 'Needs you', tone: 'attn' });
+  });
+  const card = (title: string) => [...document.querySelectorAll('[data-kit="toast"]')].find((c) => c.textContent?.includes(title)) as HTMLElement;
+  const neutral = card('Saved');
+  expect(neutral.className).toMatch(/\bbg-card\b/);
+  expect(neutral.className).toMatch(/\bitems-center\b/);
+  expect(neutral.querySelector('[data-toast-mark]')).toBeNull();
+  expect(card('Done').querySelector('[data-toast-mark]')).toBeNull();
+  expect(card('Needs you').querySelector('[data-toast-mark]')).toHaveAttribute('data-toast-mark', 'attn');
+  expect(card('Needs you').querySelector('.sr-only')).toBeNull();
+  expect(card('Needs you').textContent).not.toMatch(/Needs you\.\s*Needs you/);
+  expect(card('Needs you').querySelector('[data-glyph="answer"]')).not.toBeNull();
+  act(() => {
+    useToasts.setState({ items: [] });
+    toast({ title: 'Heads up', tone: 'warning' });
+    toast({ title: 'Could not save', tone: 'error', description: 'The file is in use.' });
+  });
+  expect(card('Could not save').querySelector('.sr-only')?.textContent).toBe('Error. ');
+  expect(card('Heads up').querySelector('[data-toast-mark]')).toHaveAttribute('data-toast-mark', 'warning');
+  const error = card('Could not save');
+  expect(error.className).toMatch(/\bitems-start\b/);
+  expect(error.querySelector('[data-toast-mark]')).toHaveAttribute('data-toast-mark', 'error');
+  expect(document.querySelector('[data-toast-region="top"]')!.className).toMatch(/\bw-toast\b/);
+  useToasts.setState({ items: [] });
+});
 
 it('shows, runs action and auto-dismisses', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -138,4 +171,29 @@ it('IDX-631: the actions row wraps, so a second action is never clipped by a nar
   const row = screen.getByRole('button', { name: 'Turn off all hints' }).parentElement!;
   expect(row.className).toContain('flex-wrap');
   act(() => { useToasts.setState({ items: [] }); });
+});
+
+it('a shortcut tip is passive: it sits in the sidebar slot, never in a floating region over the composer, and is not drawn with the sidebar hidden', () => {
+  useToasts.setState({ items: [] });
+  const composer = document.createElement('div');
+  composer.dataset.testid = 'composer-slot';
+  document.body.appendChild(composer);
+  const hintSlot = document.createElement('div');
+  hintSlot.dataset.hintSlot = '';
+  document.body.appendChild(hintSlot);
+  useHintSlotStore.getState().set(hintSlot); // the sidebar registers its slot (ticket 1207)
+  render(<ToastViewport />);
+  act(() => { toast({ title: 'Tip: Switch project or chat with ⌘P', placement: 'bottom', line: true }); });
+  expect(hintSlot.textContent).toContain('Switch project or chat');
+  expect(hintSlot.querySelector('[data-kit="toast"]')?.className).not.toMatch(/\bshadow-menu\b/);
+  for (const region of document.querySelectorAll('[data-toast-region]')) expect(region.textContent).not.toContain('Switch project or chat');
+  expect(composer.textContent).not.toContain('Switch project or chat');
+  act(() => { hintSlot.remove(); useHintSlotStore.getState().set(null); toast({ title: 'Tip: Another with ⌘J', placement: 'bottom', line: true }); });
+  expect(document.body.textContent).not.toContain('Another with');
+  // ticket 1207: the sidebar comes back while the tip is still up: it shows there at once (no new toast needed).
+  act(() => { document.body.appendChild(hintSlot); useHintSlotStore.getState().set(hintSlot); });
+  expect(hintSlot.textContent).toContain('Another with');
+  hintSlot.remove(); act(() => { useHintSlotStore.getState().set(null); });
+  composer.remove();
+  useToasts.setState({ items: [] });
 });

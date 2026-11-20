@@ -8,7 +8,7 @@ import { noteLeftChat } from './links';
 import { setNavDrivers, useApp, type Route } from './store';
 import { ChangesScreen } from './screens/Changes';
 import { ChatV2 } from './screens/ChatV2';
-import { InboxV2 } from './screens/InboxV2';
+import { InboxHeaderActions, InboxV2 } from './screens/InboxV2';
 import { NewChatScreen } from './screens/NewChat';
 import { ProjectDetail } from './screens/ProjectDetail';
 import { ProjectsScreen } from './screens/Projects';
@@ -72,9 +72,11 @@ function paramsOf(route: Route): { name: keyof PhoneParams; params?: PhoneParams
 export function inboxSearchOptions(): NativeStackNavigationOptions {
   return {
     headerShown: true,
-    headerLargeTitle: true,
+    headerLargeTitleEnabled: true,
+    headerLargeTitleShadowVisible: false,
     title: PHONE_REMOTE.native.copy.inbox,
     headerBackVisible: false,
+    headerRight: () => <InboxHeaderActions />,
     headerSearchBarOptions: {
       placeholder: PHONE_V2.copy.search.placeholder,
       hideWhenScrolling: false,

@@ -1,5 +1,5 @@
 import { DETAILS, FILE_OPEN } from '#config';
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { FileContent, Message, Part } from '../host/rpc';
 import { Transcript } from '../chat/Transcript';
@@ -46,7 +46,10 @@ describe('ticket 263: a file opens in Details with Preview, Source and Changes',
     expect(await within(v).findByRole('heading', { name: 'Hello' })).toBeInTheDocument();
     expect(within(v).getByTestId('item-title')).toHaveTextContent('README.md');
     expect(within(v).queryByRole('tab', { name: DETAILS.file.copy.changes })).toBeNull();
-    for (const n of ['^Open in ', FILE_OPEN.copy.reveal, FILE_OPEN.copy.copyPath]) expect(within(v).getByRole('button', { name: new RegExp(n) })).toBeInTheDocument();
+    // ticket 1247 r2: one Open in… menu holds the ways to open the file.
+    await user.click(within(v).getByTestId('file-open-in'));
+    for (const n of [DETAILS.file.copy.defaultApp, FILE_OPEN.copy.reveal, FILE_OPEN.copy.copyPath]) expect(await screen.findByRole('menuitem', { name: new RegExp(n) })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
     await user.click(within(v).getByRole('tab', { name: DETAILS.file.copy.raw }));
     expect(v).toHaveAttribute('data-mode', 'source');
     await waitFor(() => expect(v.textContent).toContain('# Hello'));
@@ -55,7 +58,8 @@ describe('ticket 263: a file opens in Details with Preview, Source and Changes',
     openFile(`${ROOT}/a.txt`);
     const { user } = view({ 'a.txt': text('x\ny') });
     const v = await screen.findByTestId('file-view');
-    await user.click(within(v).getByRole('button', { name: new RegExp(DETAILS.file.copy.reveal) }));
+    await user.click(within(v).getByTestId('file-open-in'));
+    await user.click(await screen.findByRole('menuitem', { name: new RegExp(DETAILS.file.copy.reveal) }));
     expect(getPreloadMock().revealInFinder).toHaveBeenCalledWith(`${ROOT}/a.txt`);
     expect(within(v).queryByRole('button', { name: DETAILS.copy.saveCopy })).toBeNull();
   });
@@ -74,7 +78,26 @@ describe('ticket 263: a file opens in Details with Preview, Source and Changes',
     c.unmount();
     openFile(`${ROOT}/x.dat`);
     view({ 'x.dat': { kind: 'binary', mime: 'application/octet-stream', size: 4 } });
-    expect(await screen.findByText(DETAILS.file.copy.binary)).toBeInTheDocument();
+    expect(await screen.findByText(DETAILS.file.copy.noPreviewTitle)).toBeInTheDocument();
+    expect(screen.getByTestId('file-no-preview')).toHaveTextContent(DETAILS.file.copy.noPreviewWhy('DAT'));
+  });
+  it('ticket 1247: video and sound play in the panel; a PDF and a file that does not play get the open-elsewhere card', async () => {
+    openFile(`${ROOT}/media/demo.mp4`);
+    const a = view({});
+    const video = (await screen.findByTestId('media-stage')).querySelector('video')!;
+    expect(video).toHaveAttribute('src', 'idx-file://local/Users/r/site/media/demo.mp4');
+    expect(video).toHaveAttribute('controls');
+    fireEvent.error(video);
+    expect(await screen.findByText(DETAILS.file.copy.cannotPlay)).toBeInTheDocument();
+    a.unmount();
+    openFile(`${ROOT}/media/voice.mp3`);
+    const b = view({});
+    expect((await screen.findByTestId('media-stage')).querySelector('audio')).toHaveAttribute('src', 'idx-file://local/Users/r/site/media/voice.mp3');
+    b.unmount();
+    openFile(`${ROOT}/docs/spec.pdf`);
+    view({});
+    expect(await screen.findByTestId('file-no-preview')).toHaveTextContent(DETAILS.file.copy.noPreviewWhy('PDF'));
+    expect(document.querySelector('iframe')).toBeNull();
   });
   it('an image and an SVG load through the read-only file scheme (an SVG is a picture, never markup); zoom steps and Fit work', async () => {
     openFile(`${ROOT}/shots/a b.png`);
@@ -84,6 +107,11 @@ describe('ticket 263: a file opens in Details with Preview, Source and Changes',
     await user.click(screen.getByRole('button', { name: DETAILS.file.copy.zoomIn }));
     expect(screen.getByTestId('zoom-level')).toHaveTextContent('%');
     await user.click(screen.getByRole('button', { name: DETAILS.file.copy.fit }));
+    expect(screen.queryByTestId('zoom-level')).toBeNull();
+    // ticket 1247: a click on the picture shows it at actual size, a second click fits it again.
+    await user.click(img);
+    expect(screen.getByTestId('zoom-level')).toHaveTextContent('100%');
+    await user.click(img);
     expect(screen.queryByTestId('zoom-level')).toBeNull();
     unmount();
     openFile(`${ROOT}/logo.svg`);
@@ -201,7 +229,7 @@ describe('ticket 263: Changes and where files open from', () => {
   it('Open buttons: the changed-files card has one per file; they open the file and never move focus', async () => {
     const files = [{ path: `${ROOT}/src/a.ts`, add: 1, del: 0 }, { path: `${ROOT}/docs/README.md`, add: 2, del: 0 }];
     const { user, store } = renderWithIdx(<TurnEndCard sessionId="s1" messageId="a1" files={files} diffAvailable />, { state: state(base(), { rightPanel: { open: false, tab: 'files' as const } }) });
-    const btns = screen.getAllByRole('button', { name: /^Open (?!diff)/ });
+    const btns = screen.getAllByRole('button', { name: /^Open (?!diff|changes)/ });
     expect(btns).toHaveLength(2);
     await user.click(screen.getByRole('button', { name: FILE_OPEN.copy.chipTitle('docs/README.md') }));
     // IDX-1183 UX-38: the file opens in the Files tab, selected; Details does not take it.

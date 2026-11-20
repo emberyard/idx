@@ -144,7 +144,7 @@ try {
     const t = await dialogText();
     return t && t.includes(CHAT_STOP.copy.confirmTitle) ? t : null;
   }, 8000).catch(() => null);
-  check('busy chat: Stop chat opens a confirm that says why and nothing is stopped yet', dlg && dlg.includes(CHAT_STOP.copy.confirmTitle) && dlg.includes('It is working on a turn') && alive(pidB), { dlg, alive: alive(pidB) });
+  check('busy chat: Stop chat opens a confirm that says why and nothing is stopped yet', dlg && dlg.includes(CHAT_STOP.copy.confirmTitle) && dlg.includes(CHAT_STOP.copy.confirmWhy('working')) && alive(pidB), { dlg, alive: alive(pidB) });
   await M.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /Keep going/.test(b.innerText))?.click()`);
   await untilGone('stop confirm', dialogText, 4000);
   check('busy chat: Keep going leaves it running and the dialog closes', alive(pidB) && (await dialogText()) === null, { alive: alive(pidB) });

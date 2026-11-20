@@ -12,7 +12,7 @@ const known = new Set(['a', 'b', 'c', 'ex', 'free', 'ex2']);
 test('unregistered live scripts are named and not run', async () => {
   const lines = [];
   const ran = [];
-  const pool = await runSuitePool(['a', 'stale'], {
+  const pool = await runSuitePool(['a', 'ghost'], {
     slots: 2,
     registered: known,
     load: async () => 0,
@@ -20,9 +20,9 @@ test('unregistered live scripts are named and not run', async () => {
     runSuite: async (name) => { ran.push(name); return 0; },
   });
   assert.deepEqual(ran, ['a']);
-  assert.deepEqual(pool.skipped, ['stale']);
-  assert.ok(lines.includes('unregistered live:stale'));
-  assert.deepEqual(unregisteredLiveScripts({ 'live:stale': 'node x', 'live:batch': 'node y', 'live:archive': 'node z' }), ['stale']);
+  assert.deepEqual(pool.skipped, ['ghost']);
+  assert.ok(lines.includes('unregistered live:ghost'));
+  assert.deepEqual(unregisteredLiveScripts({ 'live:ghost': 'node x', 'live:stale': 'node w', 'live:batch': 'node y', 'live:archive': 'node z' }), ['ghost']);
 });
 
 test('the pool runs up to the slot limit, and --serial runs one at a time', async () => {

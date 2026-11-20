@@ -1,0 +1,9 @@
+{
+  "headline": "Files no longer open in an editor you never picked.",
+  "fixed": [
+    "A file opens in IDX or in its usual app. Cursor, or any other editor, is used only after you pick it in Settings ▸ General or choose Open in from a file's menu."
+  ],
+  "new": [
+    "Settings ▸ General ▸ Editor for “Open in editor” starts at System default, with the editors found on this Mac after it."
+  ]
+}

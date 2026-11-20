@@ -3,7 +3,7 @@ import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { START_FAILURE, type StartFailureKind } from '@idx/protocol/config-start-failure';
 import { cn } from '../lib/cn';
 import { copyText } from '../lib/clipboard';
-import { Button, Card } from '../ui';
+import { Button, Card, Fold } from '../ui';
 
 /** One exit that is a plain button. */
 export interface FailureExit { label: string; onClick: () => void; busy?: boolean }
@@ -52,7 +52,7 @@ export function StartFailureView({ kind = 'unknown', copy, moreExits, idPrefix =
     if (e.key === 'Escape' && back && !t.closest('[role="menu"],[role="listbox"],[role="dialog"]')) { e.preventDefault(); e.stopPropagation(); back(); return; }
     if (e.key === 'Enter' && !retry.busy && (t === e.currentTarget || t.tagName === 'DIV')) { e.preventDefault(); retry.onClick(); }
   };
-  const text = details ?? [info.title, info.reason, cliName ? `CLI: ${cliName}` : null, `Reported: ${message}`].filter(Boolean).join('\n');
+  const text = details ?? [info.title, info.reason, cliName ? `agent: ${cliName}` : null, `Reported: ${message}`].filter(Boolean).join('\n');
   return (
     <div data-testid={idPrefix} data-start-failure data-kind={kind} role="alert" tabIndex={-1} onKeyDown={onKeyDown}
       className={cn('mx-auto flex w-full max-w-prose flex-col items-start gap-3 px-gutter py-6 text-left outline-none', className)}>
@@ -71,10 +71,9 @@ export function StartFailureView({ kind = 'unknown', copy, moreExits, idPrefix =
         {back ? <Button size="sm" variant="ghost" data-exit="back" onClick={back}>{C.back}</Button> : null}
         <Button size="sm" variant="quiet" data-exit="copy" onClick={() => void copyText(text, C.copied)}>{C.copyDetails}</Button>
       </div>
-      <details open={spoken && message.includes('\n')} className="max-w-full text-xs text-muted-foreground">
-        <summary className="cursor-pointer select-none">{C.details}</summary>
+      <Fold retain defaultOpen={spoken && message.includes('\n')} label={C.details} className="max-w-full text-xs text-muted-foreground" headerClassName="cursor-pointer select-none">
         <p data-testid={`${idPrefix}-message`} className="mt-1 max-w-prose select-text whitespace-pre-wrap text-left [overflow-wrap:anywhere]">{message}</p>
-      </details>
+      </Fold>
       {extra}
       {hideKeys ? null : <p className="text-xs text-muted-foreground">{back ? C.keys : C.keys.replace(' Esc goes back.', '')}</p>}
     </div>

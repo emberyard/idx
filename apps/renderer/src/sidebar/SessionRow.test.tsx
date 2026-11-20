@@ -50,7 +50,7 @@ describe('rowDetail (IDX-15): only what is not the default', () => {
   it("the project's remembered model counts as its default", () => {
     expect(rowDetail(makeSession({ model: 'fam-b' }), { ...ctx, projectModel: 'fam-b' })).toEqual([]);
   });
-  it('strict precedence: project pick, else profile model, else CLI default (not "matches any")', () => {
+  it('strict precedence: project pick, else profile model, else agent default (not "matches any")', () => {
     // A project pick makes the CLI default a deviation.
     expect(rowDetail(makeSession({ model: 'fam-a' }), { ...ctx, projectModel: 'fam-b' })).toEqual(['Fam A 5.5']);
     expect(rowDetail(makeSession({ model: MODELS.defaultAlias }), { ...ctx, projectModel: 'fam-b' })).toEqual(['Fam A 5.5']);
@@ -75,12 +75,12 @@ describe('rowDetail (IDX-15): only what is not the default', () => {
     expect(rowDetail(makeSession({ permissionMode: 'plan' }), ctx)).toEqual([]);
     expect(rowDetail(makeSession({ permissionMode: 'bypass' }), ctx)).toEqual([]);
   });
-  it("never names the CLI in words (IDX-474: the CliMark does); only a plain 'Shell' keeps its word", () => {
+  it("never names the agent in words (IDX-474: the CliMark does); only a plain 'Shell' keeps its word", () => {
     expect(rowDetail(makeSession({ kind: 'claude' }), ctx)).toEqual([]);
     expect(rowDetail(makeSession({ kind: 'gemini' }), ctx)).toEqual([]);
     expect(rowDetail(makeSession({ kind: 'shell' }), ctx)).toEqual(['Shell']);
   });
-  it('a non-default model and a non-default CLI: the line holds the model; the CLI is the mark', () => {
+  it('a non-default model and a non-default agent: the line holds the model; the agent is the mark', () => {
     expect(rowDetail(makeSession({ model: 'fam-b', permissionMode: 'plan', kind: 'gemini' }), ctx)).toEqual(['Fam B 4.6']);
   });
 });
@@ -89,23 +89,31 @@ describe('SessionRow (IDX-15)', () => {
   // ticket 617: the CLI mark and the second line are off by default (Settings ▸ Sidebar); this block tests them shown.
   beforeEach(() => { usePrefs.setState({ sidebarItems: { cliMark: true, rowMeta: true } }); });
   afterEach(() => { usePrefs.setState({ sidebarItems: {} }); });
-  it('ticket 1171: a chat row in Bypass carries the red Bypass badge (it was composer-only, ticket 755)', () => {
+  it('a chat in Bypass that differs from the project wears an ink shield, never red', () => {
     const b = row({ permissionMode: 'bypass' });
     const badge = b.querySelector('[data-mode-badge]');
-    expect(badge).toHaveAttribute('data-mode-badge', 'danger');
-    expect(badge).toHaveAttribute('title', 'Bypass');
-    expect(badge).toHaveClass('text-danger-text');
-    expect(badge?.className ?? '').not.toMatch(/bg-danger/);
+    expect(badge).not.toBeNull();
+    expect(badge).toHaveAttribute('data-mode', 'bypass');
+    expect(badge!.className).not.toMatch(/danger/);
+    expect(b.className).not.toMatch(/danger/);
+    expect(b.querySelector('button')).toHaveAttribute('aria-description', expect.stringContaining('Run without asking'));
   });
-  it('IDX-382: a chat in the mode its project starts in has no badge, except Bypass: the mode that never asks is never quiet', () => {
+  it('turning the mode badge off hides the mark and keeps the mode in the hover text', () => {
+    usePrefs.setState({ sidebarItems: { modeBadge: false, cliMark: true, rowMeta: true } });
+    const b = row({ permissionMode: 'plan' });
+    expect(b.querySelector('[data-mode-badge]')).toBeNull();
+    expect(b.querySelector('button')).toHaveAttribute('aria-description', expect.stringContaining('Plan only'));
+  });
+  it('a chat in the mode its project starts in has no badge, including Bypass, and the hover still says Bypass', () => {
     usePrefs.getState().update({ alwaysBypass: true });
     const b = row({ permissionMode: 'bypass' });
-    expect(b.querySelector('[data-mode-badge]')).toHaveAttribute('data-mode-badge', 'danger');
+    expect(b.querySelector('[data-mode-badge]')).toBeNull();
+    expect(b.querySelector('button')).toHaveAttribute('aria-description', expect.stringContaining('Run without asking'));
     usePrefs.getState().update({ alwaysBypass: false });
   });
   it('IDX-789: a failed send uses the error mark, and a working row uses the working colour', () => {
     row({ status: 'error' });
-    expect(screen.getByRole('img', { name: 'Error' })).toHaveAttribute('data-glyph', 'error');
+    expect(screen.getByRole('img', { name: 'Failed' })).toHaveAttribute('data-glyph', 'error');
   });
   it('IDX-789: a working row loader is ink (no hue), at full contrast', () => {
     const session = makeSession({ title: 'Busy', status: 'working', lastEventAt: Date.now(), lastActivityAt: Date.now() });
@@ -114,7 +122,7 @@ describe('SessionRow (IDX-15)', () => {
     });
     expect(document.querySelector('[data-loader-mark]')).toHaveClass('text-sidebar-foreground', 'size-icon');
   });
-  it('IDX-942: a working row whose CLI is running keeps its breathing mark; one whose CLI is not running stands still (no mark moving for hours)', () => {
+  it('IDX-942: a working row whose agent is running keeps its breathing mark; one whose agent is not running stands still (no mark moving for hours)', () => {
     const session = makeSession({ title: 'Busy', status: 'working', lastEventAt: Date.now(), lastActivityAt: Date.now() });
     const r = renderWithIdx(<SessionRow session={session} active={false} now={Date.now()} onSelect={() => {}} />, {
       state: { models, profiles: [makeProfile({ id: 'personal' })], sessions: { [session.id]: session }, liveKnown: true, live: { [session.id]: true } },
@@ -129,12 +137,14 @@ describe('SessionRow (IDX-15)', () => {
     expect(mark.getAttribute('class')).not.toMatch(/animate-/);
     expect(document.querySelector('[data-glyph=running]')).toHaveAttribute('data-quiet');
   });
-  it('IDX-382: the status glyph is at the left with its label, the time says what it counts', () => {
+  it('IDX-1259: the status glyph is at the right edge with its label (title first), the time says what it counts', () => {
     const b = row({ status: 'working' });
     const glyph = screen.getByRole('img', { name: 'Working' });
-    // ticket 1164 (K2): the kit Row's leading slot holds the mark, first in the row's one button.
-    expect(b.querySelector('button')!.firstElementChild?.firstElementChild).toBe(glyph);
-    expect(b.querySelector('[data-age]')).toHaveAttribute('title', expect.stringMatching(/^Last activity: /));
+    // The title leads the row; the mark sits in the row's right-hand meta at rest and gives way to the age on hover.
+    expect(b.querySelector('[data-row-leading]')).toBeNull();
+    expect(b.querySelector('[data-row-meta] [data-row-mark]')?.contains(glyph)).toBe(true);
+    expect(b.querySelector('[data-age]')).toHaveAttribute('aria-label', expect.stringMatching(/^Last activity: /));
+    expect(b.querySelector('[data-age]')).not.toHaveAttribute('title');
   });
   it('ticket 1159 (bug): a chat waiting for a go-ahead is never idle: it wears the Needs you mark and word even with no attention item or request held', () => {
     const b = row({ status: 'needs_you' });
@@ -153,20 +163,21 @@ describe('SessionRow (IDX-15)', () => {
   });
   it('a default session is one line: status dot, title, relative time; no second line', () => {
     const b = row({});
-    // ticket 1159: an idle chat has no mark at all (no hollow circle), only an empty slot that keeps titles aligned.
+    // ticket 1159: an idle chat has no mark at all (no hollow circle). IDX-1259: with the mark at the right, no empty slot is kept either (the title gets the room).
     expect(b.querySelector('[data-glyph]')).toBeNull();
-    expect(b.querySelector('[data-mark-slot]')).not.toBeNull();
+    expect(b.querySelector('[data-row-mark]')).toBeNull();
     expect(b).toHaveTextContent(/^Row\s*now$/);
     expect(b.querySelector('[data-preview]')).toBeNull();
     expect(b).not.toHaveTextContent('Claude');
     expect(b).not.toHaveTextContent('ask');
   });
-  it('a non-default session keeps the mode badge; the model is hover text, not a second line', () => {
+  it('a non-default session shows an ink mode mark and keeps the mode and model in the hover text', () => {
     const b = row({ model: 'fam-b', permissionMode: 'plan', kind: 'gemini' });
     expect(b.querySelector('[data-preview]')).toBeNull();
     expect(b.querySelector('button')).toHaveAttribute('aria-description', expect.stringContaining('Fam B 4.6'));
-    expect(b.querySelector('[data-mode-badge]')).toHaveAttribute('title', 'Plan only');
-    expect(b.querySelectorAll('[data-row-chip]')).toHaveLength(1); // IDX-1183 (1.10): one chip at rest; the CLI mark gives way to it
+    expect(b.querySelector('[data-mode-badge]')).toHaveAttribute('data-mode', 'plan');
+    expect(b.querySelector('[data-mode-badge]')!.className).not.toMatch(/danger/);
+    expect(b.querySelector('button')).toHaveAttribute('aria-description', expect.stringContaining('Plan only'));
   });
   it("reads the project's remembered model from prefs", () => {
     rememberModel('p1', 'fam-b');

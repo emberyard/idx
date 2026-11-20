@@ -36,25 +36,45 @@ afterEach(() => { vi.restoreAllMocks(); });
 const site = tab({ id: 's1', url: 'http://localhost:3000/', title: 'Dev server' });
 const swap = tab({ id: 'r1', url: 'file:///Users/me/p/research/swap/report.html', title: 'Swap test', loadedAt: NOW });
 
-describe('Browser panel Reports list (ticket 658)', () => {
-  const mount = async (tabs: BrowserTab[]) => {
-    renderWithIdx(<BrowserView projectId="p1" />, { state: { projects: { p1: { id: 'p1', path: '/Users/me/p' } } } as never });
+describe('Reports tab and Browser tab (ticket 658, ticket 1247: a browser is a browser)', () => {
+  const mount = async (tabs: BrowserTab[], kind: 'reports' | 'sites' = 'reports') => {
+    const r = renderWithIdx(<BrowserView projectId="p1" kind={kind} />, { state: { projects: { p1: { id: 'p1', path: '/Users/me/p' } }, rightPanel: { open: true, tab: kind === 'reports' ? 'reports' : 'browser' } } as never });
     act(() => push(state(tabs)));
-    await screen.findByRole('radio', { name: 'Reports 3' });
+    await act(async () => { await Promise.resolve(); });
+    return r;
   };
 
-  it('Sites mode: the tab row shows sites only; Reports N | Sites N switch the mode', async () => {
-    await mount([{ ...site, active: true }, swap]);
-    expect(screen.getByRole('radio', { name: 'Sites 1' })).toHaveAttribute('aria-checked', 'true');
+  it('the Browser tab shows sites only, with no Reports switch; opening it on a report brings the last site to the front', async () => {
+    await mount([{ ...site, active: false }, tab({ id: 's2', url: 'http://localhost:4000/', title: 'Docs' }), { ...swap, active: true }], 'sites');
+    expect(screen.queryByRole('radio', { name: /Reports/ })).toBeNull();
     const strip = screen.getByRole('tablist', { name: 'Browser tabs' });
-    expect(within(strip).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Dev server']);
+    expect(within(strip).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Dev server', 'Docs']);
     expect(screen.queryByTestId('browser-reports')).toBeNull();
-    await userEvent.click(screen.getByRole('radio', { name: 'Reports 3' }));
-    expect(pm().browser.selectTab).toHaveBeenCalledWith('p1', 'r1'); // the open report, not a new tab
+    expect(pm().browser.selectTab).toHaveBeenCalledWith('p1', 's1');
   });
 
-  it('Reports mode: grouped by folder, named by title, newest first; the tab row is hidden', async () => {
+  it('a report coming to the front while the Browser tab is open moves to the Reports tab', async () => {
+    const { store } = await mount([{ ...site, active: true }, swap], 'sites');
+    act(() => push(state([site, { ...swap, active: true }])));
+    expect(store.getState().rightPanel).toMatchObject({ open: true, tab: 'reports' });
+  });
+
+  it('closing the last report leaves the Reports tab on its list; a site that only came to the front does not move the panel', async () => {
+    const { store } = await mount([site, { ...swap, active: true }]);
+    act(() => push(state([{ ...site, active: true }])));
+    expect(store.getState().rightPanel.tab).toBe('reports');
+    expect(await screen.findByTestId('reports-body')).toBeInTheDocument();
+  });
+
+  it('opening the Reports tab on a site brings the open report to the front, not a new tab', async () => {
+    await mount([{ ...site, active: true }, swap]);
+    expect(pm().browser.selectTab).toHaveBeenCalledWith('p1', 'r1');
+    expect(pm().browser.newTab).not.toHaveBeenCalled();
+  });
+
+  it('Reports: grouped by folder, named by title, newest first; no site tab row', async () => {
     await mount([site, { ...swap, active: true }]);
+    await screen.findByRole('list', { name: 'Reports' });
     expect(screen.queryByRole('tablist', { name: 'Browser tabs' })).toBeNull();
     const list = screen.getByRole('list', { name: 'Reports' });
     const groups = within(list).getAllByRole('group');
@@ -65,7 +85,7 @@ describe('Browser panel Reports list (ticket 658)', () => {
 
   it('opening a report that is already open switches to its tab; one that is not opens a tab', async () => {
     await mount([site, { ...swap, active: true }, tab({ id: 'r2', url: 'file:///Users/me/p/research/bench.html', title: 'L40S bench', loadedAt: NOW })]);
-    const list = screen.getByRole('list', { name: 'Reports' });
+    const list = await screen.findByRole('list', { name: 'Reports' });
     await userEvent.click(within(list).getByRole('button', { name: /^L40S bench/ }));
     expect(pm().browser.selectTab).toHaveBeenLastCalledWith('p1', 'r2');
     expect(pm().browser.newTab).not.toHaveBeenCalled();
@@ -75,8 +95,8 @@ describe('Browser panel Reports list (ticket 658)', () => {
 
   it('search filters by name or folder', async () => {
     await mount([{ ...swap, active: true }]);
+    const list = await screen.findByRole('list', { name: 'Reports' });
     await userEvent.type(screen.getByRole('searchbox', { name: 'Search reports' }), 'bench');
-    const list = screen.getByRole('list', { name: 'Reports' });
     expect(within(list).getAllByRole('listitem')).toHaveLength(1);
     await userEvent.clear(screen.getByRole('searchbox', { name: 'Search reports' }));
     await userEvent.type(screen.getByRole('searchbox', { name: 'Search reports' }), 'zzz');
@@ -85,6 +105,7 @@ describe('Browser panel Reports list (ticket 658)', () => {
 
   it('a report changed on disk after its tab loaded gets a calm dot; one click reloads it', async () => {
     await mount([{ ...swap, active: true, loadedAt: NOW - 60_000 }]);
+    await screen.findByRole('list', { name: 'Reports' });
     expect(screen.queryByTestId('report-changed')).toBeNull(); // the file is older than the load
     act(() => pushReports([{ ...REPORTS[0]!, mtime: NOW }, ...REPORTS.slice(1)]));
     const dot = await screen.findByTestId('report-changed');
@@ -96,26 +117,26 @@ describe('Browser panel Reports list (ticket 658)', () => {
 
   it('Remove from list keeps the file, takes it off the list and closes its tab', async () => {
     await mount([site, { ...swap, active: true }]);
-    await userEvent.click(screen.getByRole('button', { name: 'Remove from list: Swap test' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Remove from list: Swap test' }));
     expect(pm().browser.removeReport).toHaveBeenCalledWith('p1', '/Users/me/p/research/swap/report.html');
     expect(pm().browser.closeTab).toHaveBeenCalledWith('p1', 'r1');
   });
 
-  it('the list folds to a rail and remembers it; Sites from Reports goes to the last site, else a new tab', async () => {
+  it('beside an open report the list folds to a rail and remembers it', async () => {
     await mount([{ ...swap, active: true }]);
-    await userEvent.click(screen.getByRole('button', { name: 'Hide reports list' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Hide reports list' }));
     expect(screen.getByTestId('browser-reports')).toHaveAttribute('data-folded');
     expect(localStorage.getItem('idx.browserReports.open.p1')).toBe('0');
-    await userEvent.click(screen.getByRole('radio', { name: 'Sites' }));
-    expect(pm().browser.newTab).toHaveBeenCalledWith('p1');
   });
 
-  it('no reports at all: the Reports switch is off and says why', async () => {
+  it('no report open: the list is the whole tab (no address bar, no page); no reports at all: it says what Reports is for', async () => {
+    await mount([{ ...site, active: true }]);
+    await screen.findByTestId('reports-body');
+    expect(screen.getByTestId('browser-reports')).toHaveAttribute('data-fill');
+    expect(screen.queryByRole('textbox', { name: 'Address' })).toBeNull();
     vi.mocked(pm().browser.reports).mockResolvedValue([]);
-    renderWithIdx(<BrowserView projectId="p1" />);
-    act(() => push(state([{ ...site, active: true }])));
-    const r = await screen.findByRole('radio', { name: 'Reports' });
-    expect(r).toHaveAttribute('aria-disabled', 'true');
-    expect(r.getAttribute('title')).toMatch(/HTML files you open/);
+    act(() => pushReports([]));
+    expect(await screen.findByText('No reports yet')).toBeInTheDocument();
+    expect(screen.getByText(/HTML pages an agent writes/)).toBeInTheDocument();
   });
 });

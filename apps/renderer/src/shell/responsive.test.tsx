@@ -105,10 +105,10 @@ describe('composer: pickers go icon-only on a compact slab', () => {
     ro.resizeAll(LAYOUT.composerCompactMaxWidth - 1);
     expect(toolbar).toHaveAttribute('data-compact', 'true');
     const model = screen.getByRole('button', { name: /^Model:/ });
-    const profile = screen.getByRole('button', { name: 'CLI: Claude' });
+    const profile = screen.getByRole('button', { name: 'Agent: Claude' });
     expect(model.querySelector('.truncate')).toBeNull();
     expect(profile).not.toHaveTextContent('Claude');
-    expect(profile.getAttribute('title')).toMatch(/^Claude/); // the full name on hover
+    expect(profile.getAttribute('aria-description')).toMatch(/^Claude/); // the full name on hover
     // The mode chip keeps its label: it is the safety-relevant one.
     expect(screen.getByRole('button', { name: /^Mode:/ })).toHaveTextContent(/\w/);
   });
@@ -116,32 +116,33 @@ describe('composer: pickers go icon-only on a compact slab', () => {
     renderWithIdx(<Composer />, { state: { ...chat, activeSessionByProject: {}, draft: { model: null, mode: 'ask' as const, profileId: 'personal' } } });
     ro.resizeAll(LAYOUT.composerCompactMaxWidth);
     expect(screen.getByRole('group', { name: 'Message options' })).not.toHaveAttribute('data-compact');
-    expect(screen.getByRole('button', { name: 'CLI: Claude' })).toHaveTextContent('Claude');
+    expect(screen.getByRole('button', { name: 'Agent: Claude' })).toHaveTextContent('Claude');
   });
 });
 
-describe('right panel: tab labels collapse to icons on a narrow panel', () => {
-  const views = { files: <div>files</div>, browser: <div>browser</div>, diff: <div>diff</div>, terminal: <div>terminal</div>, details: <div>details</div> };
-  const state = { ...ready, rightPanel: { open: true, tab: 'files' as const } };
-  it(`below ${LAYOUT.panelTabLabelsMinWidth}px: the selected tab keeps its label, the others are icons named by aria-label and title`, () => {
-    renderWithIdx(<RightPanel views={views} />, { state });
-    ro.resizeAll(LAYOUT.panelTabLabelsMinWidth - 1);
-    const mixed = within(screen.getByRole('tablist', { name: 'Panel' })).getAllByRole('tab');
-    expect(mixed.map((t) => t.getAttribute('aria-label'))).toEqual([null, 'Browser', 'Changes', 'Terminal', 'Details']);
-    expect(mixed[0]).toHaveTextContent('Files');
-  });
-  it(`below ${LAYOUT.panelActiveLabelMinWidth}px: icon-only tabs named by aria-label and title`, () => {
-    renderWithIdx(<RightPanel views={views} />, { state });
-    ro.resizeAll(LAYOUT.panelActiveLabelMinWidth - 1);
+describe('right panel: a narrow panel keeps words, never bare icons (ticket 1247)', () => {
+  const views = { files: <div>files</div>, browser: <div>browser</div>, diff: <div>diff</div>, terminal: <div>terminal</div>, details: <div>details</div>, reports: <div>reports</div> };
+  const state = { ...ready, rightPanel: { open: true, tab: 'terminal' as const } };
+  it('tabs that do not fit go under More, in order; the tab in front always stays; every tab is a word', async () => {
+    const { user } = renderWithIdx(<RightPanel views={views} />, { state });
+    ro.resizeAll(400);
     const tabs = within(screen.getByRole('tablist', { name: 'Panel' })).getAllByRole('tab');
-    expect(tabs.map((t) => t.getAttribute('aria-label'))).toEqual(['Files', 'Browser', 'Changes', 'Terminal', 'Details']);
-    for (const t of tabs) { expect(t).toHaveTextContent(''); expect(t).toHaveAttribute('title'); }
+    expect(tabs.map((t) => t.textContent)).toEqual(['Changes', 'Files', 'Terminal']);
+    for (const t of tabs) expect(t).not.toHaveAttribute('aria-label');
+    await user.click(screen.getByRole('button', { name: /More/ }));
+    // ticket 1259 polish: Opened joins More only once something was opened from the chat.
+    expect((await screen.findAllByRole('menuitem')).map((m) => m.textContent)).toEqual(['Browser', 'Reports']);
   });
-  it('roomy panel: text labels', () => {
+  it('a very narrow panel keeps only the tab in front', () => {
     renderWithIdx(<RightPanel views={views} />, { state });
-    ro.resizeAll(LAYOUT.panelTabLabelsMinWidth);
-    expect(screen.getByRole('tab', { name: 'Terminal' })).toHaveTextContent('Terminal');
-    expect(screen.getByRole('tab', { name: 'Terminal' })).not.toHaveAttribute('title');
+    ro.resizeAll(260);
+    expect(within(screen.getByRole('tablist', { name: 'Panel' })).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Terminal']);
+  });
+  it('roomy panel: every tab, as a word; with nothing opened from the chat there is no More button (ticket 1259 polish)', () => {
+    renderWithIdx(<RightPanel views={views} />, { state });
+    ro.resizeAll(700);
+    expect(within(screen.getByRole('tablist', { name: 'Panel' })).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Changes', 'Files', 'Browser', 'Reports', 'Terminal']);
+    expect(screen.queryByRole('button', { name: /More/ })).toBeNull();
   });
 });
 
@@ -197,10 +198,14 @@ describe('chat column: fluid, centred reading width', () => {
     const slab = screen.getByRole('form', { name: 'Composer' }).parentElement!;
     expect(slab).toHaveClass('max-w-chat-auto', 'mx-auto', 'w-full');
   });
-  it.each([['narrow', 'max-w-chat'], ['medium', 'max-w-chat-fluid'], ['wide', 'max-w-chat-wide'], ['full', 'max-w-none']] as const)('the %s width uses %s', (w, cls) => {
+  it.each([['standard', {}], ['wide', { '--chat-measure': '1040px', '--chat-prose': '1040px', '--chat-block': '1400px' }], ['full', { '--chat-measure': 'calc(100cqw - 64px)' }]] as const)('IDX-1259: the %s width puts its column on the chat column, and the message box shares it', (w, vars) => {
     usePrefs.getState().update({ chatWidth: w });
-    renderWithIdx(<Composer />, { state: chat });
-    expect(screen.getByRole('form', { name: 'Composer' }).parentElement).toHaveClass(cls);
+    const { container } = renderWithIdx(<ChatView />, { state: chat });
+    const col = container.querySelector('[data-placement]') as HTMLElement;
+    expect(col).toHaveAttribute('data-chat-width', w);
+    for (const [k, v] of Object.entries(vars)) expect(col.style.getPropertyValue(k)).toBe(v);
+    if (w === 'standard') expect(col.style.getPropertyValue('--chat-measure')).toBe('');
+    expect(screen.getByRole('form', { name: 'Composer' }).parentElement).toHaveClass('max-w-chat-auto');
   });
 });
 

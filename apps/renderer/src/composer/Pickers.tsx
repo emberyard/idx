@@ -10,7 +10,7 @@ import { MeteredConfirm } from '../accounts/parts';
 import { autoLabel, planOf, useAccountMeta } from '../accounts/meta';
 import { glanceEntries } from '../accounts/info';
 import { useCliReadiness } from '../home/cliReadinessStore';
-import { chatCli, consentedIn, isMetered, kindInfo, setProjectDefaultAccount } from '../store/profiles';
+import { chatCli, consentedIn, isAntigravity, isMetered, kindInfo, setProjectDefaultAccount } from '../store/profiles';
 import { useSwitchFlow } from '../accounts/SwitchAccount';
 import { switchTargets } from '../accounts/limit';
 import { cn } from '../lib/cn';
@@ -21,7 +21,7 @@ import { bypassConfirmed, confirmBypass, resolveMode } from '../store/modes';
 import { useClaudeDefaults } from '../store/claudeDefaults';
 import { usePrefs } from '../theme/prefs';
 import { useChatSessionId } from '../store/chatScope';
-import { Button, DropdownMenu, TextLink, type MenuEntry } from '../ui';
+import { Button, DropdownMenu, TextLink, Tooltip, type MenuEntry } from '../ui';
 import { BypassConfirm } from './BypassConfirm';
 import { BilledModelConfirm } from './BilledModelConfirm';
 import { confirmBilledModel, needsBilledConfirm } from './billedModel';
@@ -31,7 +31,6 @@ import { effortControl, effortLabel, useChatOptionsState } from './ChatOptionsPi
 import { buildModelMenu, chipModel, isAutoChoice, modelChipLabel, splitLatest, useChatAgent, useChatModels, type ModelMenu, type ModelRow } from './models';
 import { modelSections, quietCount, tallyModelUse, type ModelStat } from './modelUse';
 import { modeIcon } from './modeIcons';
-import { modeClass } from '../ui/ModeGlyph';
 
 
 const chip = 'h-control-sm gap-1.5 border-0 bg-transparent px-0 font-normal text-foreground shadow-none';
@@ -168,9 +167,11 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
         const chipText = effort.kind === 'menu' ? `${label} ${effortLabel(shownEffort)}` : label;
         const title = [name, shownEffort ? C.effort(effortLabel(shownEffort)) : null, mark, said].filter(Boolean).join('. ');
         return (
-          <Button {...p} aria-label={name} title={title} variant="ghost" data-picker="model" className={chipFor('model')}>
+          <Tooltip label={title} className="min-w-0 max-w-full shrink">
+          <Button {...p} aria-label={name} {...(title !== name ? { 'aria-description': title } : {})} variant="ghost" data-picker="model" className={chipFor('model')}>
             {compact ? null : <ChipLabel>{chipText}</ChipLabel>}{mark && !compact ? <span data-capability className="rounded-full bg-muted px-1.5 text-foreground">{mark}</span> : null}<ChevronDown />
           </Button>
+          </Tooltip>
         );
       }} />
     <BilledModelConfirm model={askBilled === null ? null : menu.rows.find((r) => r.value === askBilled)?.label ?? askBilled} onCancel={() => setAskBilled(null)}
@@ -295,9 +296,9 @@ export function ModePicker() {
   const extra = PERMISSION_MODES.filter((m) => (MODE_MENU.extra as readonly string[]).includes(m.id) && offered(m.id)).map(modeRow);
   return (
     <>
-      <DropdownMenu label="Permissions · this session" side="top"
+      <DropdownMenu label="Permissions · this chat" side="top"
         entries={[
-          { kind: 'label', id: 'perm-title', label: 'Permissions · this session' },
+          { kind: 'label', id: 'perm-title', label: 'Permissions · this chat' },
           ...PERMISSION_MODES.filter((m) => (MODE_MENU.primary as readonly string[]).includes(m.id) && offered(m.id)).map(modeRow),
           ...(extra.length > 0 ? [{ kind: 'item', id: 'more-modes', label: MODE_MENU.more, submenu: extra, onSelect: () => undefined } as MenuEntry] : []),
           // ticket 562 / ticket 711: a mode this CLI cannot do stays in the list, dimmed, with the reason (never faked, never hidden).
@@ -308,9 +309,11 @@ export function ModePicker() {
           ...(antigravity && hasChat ? [{ kind: 'separator', id: 'applies-sep' } as MenuEntry, { kind: 'label', id: 'applies-next', label: AGY_MODES.appliesNext } as MenuEntry] : []),
         ]}
         trigger={(p) => (
-          <Button {...p} aria-label={`Mode: ${info.label}`} title={title} variant="ghost" data-picker="mode" className={cn(chipFor('mode'), modeClass(mode, 'text'))}>
+          <Tooltip label={title} className="min-w-0 max-w-full shrink">
+          <Button {...p} aria-label={`Mode: ${info.label}`} aria-description={title} variant="ghost" data-picker="mode" className={chipFor('mode')}>
             <ChipLabel>{info.label}</ChipLabel><ChevronDown />
           </Button>
+          </Tooltip>
         )} />
       <BypassConfirm open={confirming} scope="thisProject" onCancel={() => setConfirming(false)}
         onConfirm={() => { setConfirming(false); if (projectId) confirmBypass(projectId); void actions.setMode('bypass'); }} />
@@ -344,7 +347,7 @@ export function CliPicker({ compact = false, terminalStart = false, hideWhenFixe
   const metaDetails = useAccountMeta((s) => s.details);
   const plan = current ? planOf(metaDetails[current.id]) : undefined;
   // The account name rides along only when this CLI has a second account to tell it from.
-  const label = current || locked ? CLI_CHIP.label(cliName, current && sameCli.length > 1 ? current.label : undefined) : 'No CLI';
+  const label = current || locked ? CLI_CHIP.label(cliName, current && sameCli.length > 1 ? current.label : undefined) : 'No agent';
   const choose = (p: Profile) => {
     if (isMetered(p) && !consentedIn(p, projectId) && consentFor !== p.id) { setConfirming(p); return; }
     actions.setDraftProfile(p.id);
@@ -394,7 +397,7 @@ export function CliPicker({ compact = false, terminalStart = false, hideWhenFixe
           p.label !== name && list.length === 1 ? p.label : null,
           provider === 'dsh' ? null : detail(p),
           defaultHere === p.id ? 'Default here' : null,
-          provider === 'antigravity' ? 'Opens in a terminal' : null,
+          provider === 'antigravity' ? (isAntigravity(p) ? 'Opens in a terminal' : 'Opens in the chat view') : null,
           provider === 'dsh' ? 'May change between versions' : null,
         ].filter(Boolean).join(' · ');
         const tip = [note, provider === 'antigravity' ? ANTIGRAVITY.copy.explain : null, provider === 'dsh' ? DSH_CLI.previewWarning : null].filter(Boolean).join(' — ');
@@ -444,7 +447,8 @@ export function CliPicker({ compact = false, terminalStart = false, hideWhenFixe
     <>
       <DropdownMenu label={CLI_CHIP.menuLabel} side="top" entries={entries} onOpenChange={(o) => { if (o) checkMissing(); }}
         trigger={(p) => (
-          <Button {...p} disabled={locked && !canSwitch} title={title}
+          <Tooltip label={title} className="min-w-0 max-w-full shrink">
+          <Button {...p} disabled={locked && !canSwitch} aria-description={title}
             aria-label={`${CLI_CHIP.ariaPrefix}: ${label}`} variant="ghost" data-picker="profile" data-cli={cli} data-metered={metered || undefined} data-locked={locked || undefined}
             // ticket 1157: a fixed CLI is read at full strength (the disabled fade failed contrast) with a lock, not grey text.
             className={cn(chipFor('profile'), locked && !canSwitch && 'disabled:opacity-100', metered && 'text-foreground [&_svg]:text-foreground')}>
@@ -452,6 +456,7 @@ export function CliPicker({ compact = false, terminalStart = false, hideWhenFixe
             {current ? <BrandIcon id={cli} size="icon" tone={metered ? 'mono' : 'auto'} className={cn(metered && 'text-foreground')} /> : <UserRound />}
             {compact ? null : <ChipLabel>{label}</ChipLabel>}{locked && !canSwitch ? <Lock data-testid="cli-locked-icon" aria-hidden /> : <ChevronDown />}
           </Button>
+          </Tooltip>
         )} />
       {flow.dialogs}
       <MeteredConfirm account={confirming} open={confirming !== null} onCancel={() => setConfirming(null)}

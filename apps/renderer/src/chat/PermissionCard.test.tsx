@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { makePermission, makeSession } from '../test/fixtures';
+import { makePermission, makeProfile, makeSession } from '../test/fixtures';
 import { APPROVALS } from '#config';
 import { renderWithIdx } from '../test/render';
 import { SERIOUS_APPROVAL } from '@idx/protocol/config-approval-card';
@@ -15,15 +15,18 @@ afterEach(() => { vi.useRealTimers(); resetPending(); });
 
 const perm = makePermission({ id: 'perm1', sessionId: 's1', tool: 'Bash', input: { command: 'pnpm build' } });
 /** A delete with no verdict: serious (IDX-916). */
-const rmPerm = makePermission({ id: 'perm2', sessionId: 's1', tool: 'Bash', input: { command: 'rm -rf dist' } });
+const rmPerm = makePermission({ id: 'perm2', sessionId: 's1', tool: 'Bash', input: { command: 'rm -rf ~/Documents/archive' } });
 const decisions = (calls: { method: string; params: unknown }[]) =>
   calls.filter((c) => c.method === 'session.answerPermission').map((c) => (c.params as { decision: string }).decision);
 
 it('says what the command will do, shows it once, and answers by click', async () => {
   const { user, client } = renderWithIdx(<PermissionCard permission={rmPerm} active />);
   const card = screen.getByRole('group', { name: 'Permission request' });
-  expect(within(card).getByRole('heading')).toHaveTextContent('Claude wants to run a command that deletes');
-  expect(within(card).getAllByText('rm -rf dist')).toHaveLength(1);
+  // ticket 1259: one plain title; the agent and the risk sit in the small line above it.
+  expect(within(card).getByRole('heading')).toHaveTextContent('Delete folders outside this project');
+  expect(card.querySelector('[data-kicker]')).toHaveTextContent('Claude·High risk');
+  // The code well wraps by word (spans), so count the command in the card's text: it is shown once.
+  expect((card.textContent ?? '').split('rm -rf ~/Documents/archive').length - 1).toBe(1);
   expect(card.querySelector('[data-step-tag]')).toBeNull(); // IDX-1183: no "deletes" tag beside the command; the High risk chip is the one red mark
   // IDX-916: a delete with no verdict is serious; Allow is behind Review.
   expect(screen.queryByRole('button', { name: /^Allow/ })).toBeNull();
@@ -75,10 +78,31 @@ it('a Gemini chat: the card does not repeat the command as its title and says "t
   const g = makePermission({ id: 'g1', sessionId: 'gs', tool: 'Bash', input: { command: 'sudo rm -rf x' }, title: 'sudo rm -rf x' });
   const { user } = renderWithIdx(<PermissionCard permission={g} active />, { state: { sessions: { gs: makeSession({ id: 'gs', kind: 'gemini' }) } } });
   const card = screen.getByRole('group', { name: 'Permission request' });
-  expect(within(card).getByRole('heading')).toHaveTextContent('Gemini wants to run a command that deletes');
-  expect(within(card).getAllByText('sudo rm -rf x')).toHaveLength(1);
+  expect(within(card).getByRole('heading')).toHaveTextContent('Run as administrator');
+  expect(card.querySelector('[data-kicker]')).toHaveTextContent(/^Gemini/);
+  expect((card.textContent ?? '').split('sudo rm -rf x').length - 1).toBe(1);
   await user.click(screen.getByRole('button', { name: 'Deny with a note…' }));
   expect(screen.getByRole('textbox', { name: /Tell Gemini why/ })).toBeInTheDocument();
+});
+
+// An Antigravity chat is a Gemini-kind chat on an Antigravity account: every card names Antigravity, never Gemini.
+describe('an Antigravity chat names Antigravity on its cards', () => {
+  const state = { profiles: [makeProfile({ id: 'agy', label: 'Antigravity', provider: 'gemini', kind: 'antigravity-google' })], sessions: { as: makeSession({ id: 'as', kind: 'gemini', profileId: 'agy', providerSessionId: 'agy:x' }) } };
+  it('the approval card heading and the note box', async () => {
+    const g = makePermission({ id: 'a1', sessionId: 'as', tool: 'Bash', input: { command: 'sudo rm -rf x' }, title: 'sudo rm -rf x' });
+    const { user } = renderWithIdx(<PermissionCard permission={g} active />, { state });
+    const card = screen.getByRole('group', { name: 'Permission request' });
+    expect(within(card).getByRole('heading')).toHaveTextContent('Run as administrator');
+    expect(card.querySelector('[data-kicker]')).toHaveTextContent(/^Antigravity/);
+    await user.click(screen.getByRole('button', { name: 'Deny with a note…' }));
+    expect(screen.getByRole('textbox', { name: /Tell Antigravity why/ })).toBeInTheDocument();
+    expect(screen.queryByText(/Gemini/)).toBeNull();
+  });
+  it('the plan card', () => {
+    renderWithIdx(<PermissionCard permission={makePermission({ id: 'pl', sessionId: 'as', tool: 'ExitPlanMode', input: { plan: '' } })} active />, { state });
+    expect(screen.getByText('Antigravity did not include a plan.')).toBeInTheDocument();
+    expect(screen.queryByText(/Gemini/)).toBeNull();
+  });
 });
 
 // ---- ticket 64 (parity gap 4): deny with reason, plan approval, AskUserQuestion ----
@@ -182,7 +206,7 @@ describe('plan approval (ExitPlanMode)', () => {
     expect(screen.getByRole('textbox', { name: /What should Claude change/ })).toBeInTheDocument();
     useClaudeDefaults.setState({ defaults: null });
   });
-  it('offers auto when the CLI suggests switching to it', () => {
+  it('offers auto when the agent suggests switching to it', () => {
     const suggested = makePermission({ ...plan, suggestions: [{ type: 'setMode', mode: 'auto', destination: 'session' }] });
     renderWithIdx(<PermissionCard permission={suggested} active />);
     expect(screen.getByRole('button', { name: /Approve and switch to Auto/ })).toBeInTheDocument();
@@ -190,18 +214,20 @@ describe('plan approval (ExitPlanMode)', () => {
   });
 });
 
-describe('plan and question cards name the chat\'s CLI (IDX-916)', () => {
+describe('plan and question cards name the chat\'s agent (IDX-916)', () => {
   const state = { sessions: { gs: makeSession({ id: 'gs', kind: 'gemini' }) } };
   it('a Gemini plan says Gemini, not Claude', () => {
     renderWithIdx(<PermissionCard permission={makePermission({ id: 'pl', sessionId: 'gs', tool: 'ExitPlanMode', input: { plan: '' } })} active />, { state });
-    expect(screen.getByText('Ready to code? Here is Gemini\'s plan')).toBeInTheDocument();
+    expect(screen.getByText('Review the plan')).toBeInTheDocument();
+    expect(document.querySelector('[data-kicker]')).toHaveTextContent(/^Gemini/);
     expect(screen.getByText('Gemini did not include a plan.')).toBeInTheDocument();
     expect(screen.queryByText(/Claude/)).toBeNull();
   });
   it('a Grok question says Grok, not Claude', async () => {
     const q = makePermission({ id: 'qq', sessionId: 'gs', tool: 'AskUserQuestion', input: { questions: [{ question: 'Which?', header: 'h', multiSelect: false, options: [{ label: 'A', description: '' }, { label: 'B', description: '' }] }] } });
     const { user } = renderWithIdx(<PermissionCard permission={q} active />, { state: { sessions: { gs: makeSession({ id: 'gs', kind: 'grok' }) } } });
-    expect(screen.getByText('Grok has a question')).toBeInTheDocument();
+    expect(screen.getByText('Answer a question')).toBeInTheDocument();
+    expect(document.querySelector('[data-kicker]')).toHaveTextContent(/^Grok/);
     // A question has no Deny: it can be skipped, with a note, and the note box names this chat's own CLI.
     expect(screen.queryByRole('button', { name: /Deny/ })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Skip, with a note…' }));
@@ -216,14 +242,33 @@ describe('AskUserQuestion', () => {
   ];
   const q = makePermission({ id: 'q1', sessionId: 's1', tool: 'AskUserQuestion', isQuestion: true, allowAlways: false, input: { questions } });
 
+  it('is the same card family as an approval: raised, an amber stripe, "Question" in words above a one-line title (ticket 1259)', () => {
+    renderWithIdx(<PermissionCard permission={q} active />);
+    const card = screen.getByRole('group', { name: 'Question' });
+    expect(card).toHaveAttribute('data-stripe', 'ask');
+    expect(card.className).toMatch(/request-card/);
+    expect(card.querySelector('[data-card-kind]')).toHaveTextContent('Question');
+    expect(card.querySelector('[data-headline]')?.className).toMatch(/section-title/);
+  });
   it('shows each question with its options, single and multi select, plus Other; submits the SDK answer shape', async () => {
     const { user, client } = renderWithIdx(<PermissionCard permission={q} active />);
     const card = screen.getByRole('group', { name: 'Question' });
     expect(within(card).getByRole('group', { name: /Which format\?/ })).toBeInTheDocument();
+    expect(within(card).queryByText('Format')).toBeNull();
+    const summary = within(card).getByText('Summary').closest('label')!;
+    // The key hint reads before the option's words (reading order matches the key order 1, 2, 3).
+    const kbd = summary.querySelector('kbd')!;
+    expect(kbd.compareDocumentPosition(within(summary).getByText('Summary')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(card).getAllByRole('radio')).toHaveLength(3);
     expect(within(card).getAllByRole('checkbox')).toHaveLength(3);
     const submit = within(card).getByRole('button', { name: 'Submit answers' });
-    expect(submit).toBeDisabled();
+    expect(submit).toHaveAttribute('data-variant', 'primary');
+    expect(submit).not.toBeDisabled();
+    await user.click(submit);
+    expect(answers(client.calls)).toEqual([]);
+    // A press with nothing picked says what is missing and puts the cursor on the first unanswered question.
+    expect(within(card).getByTestId('question-pick-note')).toHaveTextContent('Pick an answer');
+    expect(card.querySelector('[data-question="0"] input')).toHaveFocus();
     await user.click(within(card).getByRole('radio', { name: /Detailed/ }));
     await user.click(within(card).getByRole('checkbox', { name: /Intro/ }));
     await user.click(within(card).getByRole('checkbox', { name: /Outro/ }));
@@ -354,19 +399,19 @@ describe('risk level on the card (IDX-660: amber needs-you accent; red only for 
   const withRisk = (level: 'safe' | 'caution' | 'serious', reason: string, command = 'x', ruleId?: string) => makePermission({ id: `r-${level}-${command}`, sessionId: 's1', tool: 'Bash', input: { command }, risk: { level, reason, ...(ruleId ? { ruleId } : {}) } });
   const rail = (card: HTMLElement) => card.getAttribute('data-attn-edge');
   it('a command that deletes is red, with its reason', () => {
-    renderWithIdx(<PermissionCard permission={withRisk('serious', 'Deletes the whole project folder', 'rm -rf .')} active />);
+    renderWithIdx(<PermissionCard permission={withRisk('serious', 'Deletes ~/Documents/archive', 'rm -rf ~/Documents/archive')} active />);
     const card = screen.getByRole('group', { name: 'Permission request' });
     expect(card).toHaveAttribute('data-risk', 'high');
     expect(card).toHaveAttribute('data-accent', 'danger');
-    expect(rail(card)).toBe(''); // IDX-1191: attn rail, red stays on the chip
+    expect(rail(card)).toBeNull(); // IDX-1218: no rail; red stays on the chip
     expect(within(card).getByTestId('approval-risk')).toHaveTextContent('High risk');
-    expect(within(card).getByText('Deletes the whole project folder')).toHaveAttribute('data-risk-reason', 'serious');
+    expect(within(card).getByText('Deletes ~/Documents/archive')).toHaveAttribute('data-risk-reason', 'serious');
   });
   it('every High risk request has the red rail and its reason, even when it neither deletes nor spends (sudo)', () => {
     renderWithIdx(<PermissionCard permission={withRisk('serious', 'sudo: runs with admin rights', 'sudo cat /etc/hosts')} active />);
     const card = screen.getByRole('group', { name: 'Permission request' });
     expect(card).toHaveAttribute('data-accent', 'danger');
-    expect(rail(card)).toBe('');
+    expect(rail(card)).toBeNull();
     expect(card).toHaveTextContent('High risk');
     expect(card).toHaveTextContent('sudo: runs with admin rights');
   });
@@ -375,7 +420,7 @@ describe('risk level on the card (IDX-660: amber needs-you accent; red only for 
     const card = screen.getByRole('group', { name: 'Permission request' });
     expect(card).toHaveAttribute('data-accent', 'needs');
     expect(card).not.toHaveTextContent('High risk');
-    expect(within(card).getByRole('heading')).toHaveTextContent('Claude wants to run 2 read-only checks on AWS');
+    expect(within(card).getByRole('heading')).toHaveTextContent('Read from AWS');
     // IDX-1183: no step tag chips; a read-only step carries no mark at all
     expect(card.querySelector('[data-step-tag]')).toBeNull();
     expect(card.querySelector('[data-step-risk]')).toBeNull();
@@ -384,6 +429,7 @@ describe('risk level on the card (IDX-660: amber needs-you accent; red only for 
     renderWithIdx(<PermissionCard permission={withRisk('serious', 'terminate', 'aws ec2 terminate-instances --region us-east-1 --instance-ids i-0a3ce1c363920a1d0')} active />);
     const card = screen.getByRole('group', { name: 'Permission request' });
     expect(card.querySelector('[data-step-risk]')).toHaveAttribute('aria-label', 'deletes');
+    expect(within(card).getByTestId('approval-risk')).toHaveTextContent('High');
     expect(card).toHaveAttribute('data-accent', 'danger');
   });
   it('IDX-1183: a multi-step command has no tag chips, and only the step that deletes carries one red risk mark', () => {
@@ -391,6 +437,7 @@ describe('risk level on the card (IDX-660: amber needs-you accent; red only for 
     const card = screen.getByRole('group', { name: 'Permission request' });
     expect(card.querySelector('[data-step-tag]')).toBeNull();
     expect(card.querySelectorAll('[data-step-risk]')).toHaveLength(1);
+    expect(within(card).getByTestId('approval-risk').className).toMatch(/text-danger-text/);
   });
   it('a spend is red', () => {
     renderWithIdx(<PermissionCard permission={withRisk('serious', 'can spend money', 'aws ec2 run-instances --count 1')} active />);
@@ -407,7 +454,7 @@ describe('risk level on the card (IDX-660: amber needs-you accent; red only for 
   it('a request with no verdict is the amber needs-you card, no reason line', () => {
     renderWithIdx(<PermissionCard permission={makePermission({ id: 'nv', sessionId: 's1', tool: 'Bash', input: { command: 'ls' } })} active />);
     const card = screen.getByRole('group', { name: 'Permission request' });
-    expect(rail(card)).toBe('');
+    expect(rail(card)).toBeNull();
     expect(card.querySelector('[data-risk-reason]')).toBeNull();
   });
   it('a serious card still answers only by the safe keys and arming (keys unchanged)', () => {
@@ -419,7 +466,7 @@ describe('risk level on the card (IDX-660: amber needs-you accent; red only for 
 
 // IDX-916: the primary button of a serious request is the safe one; Allow is behind Review and a hold (like the iPhone app).
 describe('serious request: Deny leads, Review, then hold to allow', () => {
-  const serious = (command = 'rm -rf ./build') => makePermission({ id: `sr-${command}`, sessionId: 's1', tool: 'Bash', input: { command }, risk: { level: 'serious', reason: 'Deletes a folder' } });
+  const serious = (command = 'rm -rf ~/Documents/archive') => makePermission({ id: `sr-${command}`, sessionId: 's1', tool: 'Bash', input: { command }, risk: { level: 'serious', reason: 'Deletes a folder' } });
   const labels = () => [...screen.getByRole('group', { name: 'Permission request' }).querySelectorAll('button')].filter((b) => !b.closest('[data-command]')).map((b) => b.textContent?.replace(/\s+\d$/, '').trim());
   afterEach(() => { vi.useRealTimers(); });
 
@@ -494,7 +541,8 @@ describe('IDX-660 command card', () => {
   it('plain first line, the command once, folded after 3 steps with Show all, Copy, and a scoped Always allow', async () => {
     const { user, client } = renderWithIdx(<PermissionCard permission={grokPerm} active />, grokState('ask'));
     const card = screen.getByRole('group', { name: 'Permission request' });
-    expect(within(card).getByRole('heading')).toHaveTextContent('Grok wants to run 3 read-only checks (2 on AWS)');
+    expect(within(card).getByRole('heading')).toHaveTextContent('Read from AWS');
+    expect(card.querySelector('[data-kicker]')).toHaveTextContent(/^Grok/);
     expect(card).toHaveTextContent('Find key name, HF token, and old subnet');
     expect(card).not.toHaveTextContent('Execute `');
     expect(card.querySelectorAll('[data-step]')).toHaveLength(3);
@@ -508,14 +556,14 @@ describe('IDX-660 command card', () => {
   it('a Cursor title that is the command in backticks is not shown again', () => {
     const c = makePermission({ id: 'cu', sessionId: 'cu', tool: 'Bash', title: '`git status`', input: { command: 'git status' } });
     renderWithIdx(<PermissionCard permission={c} active />, { state: { sessions: { cu: makeSession({ id: 'cu', kind: 'cursor' }) } } });
-    expect(screen.getAllByText('git status')).toHaveLength(1);
+    expect((document.body.textContent ?? '').split('git status').length - 1).toBe(1);
     expect(screen.queryByText('`git status`')).toBeNull();
   });
-  it('a Grok chat in Bypass that asks anyway says why', () => {
+  it('a Grok chat in Run without asking that asks anyway says why', () => {
     renderWithIdx(<PermissionCard permission={grokPerm} active />, grokState('bypass'));
-    expect(screen.getByText(/This chat is in Bypass, and Grok asked anyway/)).toBeInTheDocument();
+    expect(screen.getByText(/This chat is in Run without asking, and Grok asked anyway/)).toBeInTheDocument();
   });
-  it('Always allow says what it allows, per CLI', () => {
+  it('Always allow says what it allows, per agent', () => {
     const p = makePermission({ id: 'aw', sessionId: 'aw', tool: 'Bash', input: { command: 'git status' } });
     const label = (kind: 'claude' | 'gemini' | 'cursor', extra: object = {}) => {
       const r = renderWithIdx(<PermissionCard permission={{ ...p, ...extra }} active />, { state: { sessions: { aw: makeSession({ id: 'aw', kind }) } } });

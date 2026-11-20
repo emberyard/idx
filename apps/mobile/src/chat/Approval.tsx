@@ -5,14 +5,20 @@ import {
   answerQuestion,
   APPROVAL_TEST_IDS,
   approvalButtons,
+  commandClippedOnCard,
   denyNoteMessage,
+  INBOX_COMMAND_LINES,
   questionsOf,
   requestDetail,
-  riskOf,
+  wrappedCommandLines,
   type Connection,
-  type Risk,
 } from '@idx/phone-core';
-import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
+import { useShotSheet } from '../shotFixture';
+import { APPROVAL_CARD, APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
+import { judgeContextOf, requestTier, shellCommandOf, type RequestTier } from '@idx/protocol/approval-tier';
+import { commandTitle } from '@idx/protocol/command-title';
+import { heldShellSteps } from '@idx/protocol/bypass-policy';
+import { RISK_RULE, RISK_STRIPE } from '@idx/tokens';
 import { PERMISSION_ANSWER, PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import type { Permission, PermissionDecision } from '@idx/protocol/schemas';
@@ -21,9 +27,9 @@ import { allowSentHaptic, denyHaptic, holdCancelHaptic, holdStartHaptic } from '
 import { bindAllowSender, pendingAllows, PendingAllowToast } from '../safeAllow';
 import { copyText } from '../screens/ChatParts';
 import { useApp } from '../store';
-import { BIG, HAIRLINE, HIT, MOTION, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
+import { BIG, CHROME_SCALE, HAIRLINE, HIT, MOTION, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme, type Palette } from '../theme';
 import { s } from '../ui';
-import { Button, Input, Press, RiskChip, T, TextButton, Textarea } from '../kit';
+import { Button, Icon, Input, Press, T, TextButton, Textarea, type IconName } from '../kit';
 import { Sheet } from './Sheet';
 
 const A = PHONE_REMOTE.app;
@@ -36,14 +42,64 @@ const LINE_CHARS = 38;
 
 /** How many lines a command takes on a small iPhone, wrapped. */
 export function commandLines(text: string): number {
-  return text.split('\n').reduce((n, line) => n + Math.max(1, Math.ceil(line.length / LINE_CHARS)), 0);
+  return wrappedCommandLines(text, LINE_CHARS);
 }
 
-/** The small risk label: words, never colour alone. Serious is red (danger); medium is amber; low is neutral. */
-export function RiskPill({ risk, question, plan }: { risk: Risk; question?: boolean; plan?: boolean }) {
-  const text = PHONE_WORDS.risk[question ? 'question' : plan ? 'plan' : risk === 'high' ? 'serious' : risk === 'medium' ? 'caution' : 'safe'];
-  const level = question ? 'question' : plan ? 'plan' : risk === 'high' ? 'serious' : risk === 'medium' ? 'caution' : 'safe';
-  return <RiskChip level={level} text={text} />;
+export { commandClippedOnCard, INBOX_COMMAND_LINES };
+
+/** What a card asks for: a tool request at a risk tier, or a question / plan / form, which waits on you (amber). */
+export type CardKind = RequestTier | 'question' | 'plan';
+
+/** The shape that goes with the words (the desktop's shield, triangle, octagon; a question mark and a list for the asks). */
+const KIND_ICON: Readonly<Record<CardKind, IconName>> = { low: 'shield', medium: 'warn', high: 'octagon', question: 'question', plan: 'plan' };
+
+/** The ink of the risk words and the stripe, from the shared risk table: Low is quiet ink (never green), Medium and asks amber, High red. */
+export function kindInk(c: Palette, kind: CardKind): { text: string; stripe: string } {
+  if (kind === 'question' || kind === 'plan') return { text: c['attn-text'], stripe: c[RISK_STRIPE.ask] };
+  return { text: c[RISK_RULE[kind].ink], stripe: c[RISK_STRIPE[kind]] };
+}
+
+/** The risk tier of a tool request, from the same rating the desktop card uses (the Mac's level is a floor; the command can raise it). */
+export function tierOf(p: Permission): RequestTier {
+  return requestTier(p);
+}
+
+/** The words for a kind: "Low risk", "Medium risk", "High risk", "Question", "Plan". */
+export function kindWord(kind: CardKind): string {
+  return kind === 'question' || kind === 'plan' ? PHONE_WORDS.risk[kind] : APPROVAL_FLOW.copy.risk[kind];
+}
+
+/** The risk in words at the top of a card: the shape and the word in the risk ink, on no chip. Never colour alone. */
+export function RiskLabel({ kind, testID = 'risk-pill' }: { kind: CardKind; testID?: string }) {
+  const { c } = useTheme();
+  const ink = kindInk(c, kind).text;
+  const word = kindWord(kind);
+  return (
+    <View style={st.kicker} accessible accessibilityLabel={word} testID={testID}>
+      <Icon name={KIND_ICON[kind]} color={ink} size={TYPE.footnote.fontSize!} />
+      <T style={[TYPE.footnote, SEMIBOLD, { color: ink }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{word}</T>
+    </View>
+  );
+}
+
+/** Older name, kept for the Inbox sheet: a risk tier, or a question or plan. */
+export function RiskPill({ risk, question, plan }: { risk: RequestTier; question?: boolean; plan?: boolean }) {
+  return <RiskLabel kind={question ? 'question' : plan ? 'plan' : risk} />;
+}
+
+/**
+ * The card's one plain title, the same words as the desktop card: what a shell command does ("Run tests", "Delete build folders"),
+ * "Answer a question", "Review the plan", or the request's own title.
+ */
+export function cardTitle(p: Permission): string {
+  if (p.isQuestion) return APPROVAL_CARD.copy.titles.question(Math.max(1, questionsOf(p.input).length));
+  if (p.tool === 'ExitPlanMode') return APPROVAL_CARD.copy.titles.plan;
+  const command = shellCommandOf(p);
+  if (command) {
+    const held = p.held ? heldShellSteps(command, { cwd: '/', home: '/' }).map((h) => h.text) : [];
+    return commandTitle(command, judgeContextOf(p), held);
+  }
+  return p.title ?? p.displayName ?? p.tool;
 }
 
 /**
@@ -56,16 +112,24 @@ export function CommandWell({ text, full, testID = 'command' }: { text: string; 
   const lines = commandLines(text);
   const folds = !full && lines > COMMAND_FOLD_LINES;
   const shown = !folds || open;
+  const moreLabel = open ? P.showLess : `${P.showAll} · ${PHONE_NATIVE.needs.moreLines(lines - COMMAND_FOLD_LINES)}`;
   return (
     <View style={[st.well, { backgroundColor: c.well, borderColor: c['well-border'] }]} testID={testID}>
       <View style={st.wellHead}>
         <T style={[TYPE.footnote, SEMIBOLD, { color: c['well-muted'] }]}>{P.command}</T>
         <TextButton inline align="flex-end" label={C.copyCode} onPress={() => void copyText(text)} testID={`${testID}-copy`} />
       </View>
-      <T style={[TYPE.code, { color: c['well-foreground'] }]} selectable numberOfLines={shown ? undefined : COMMAND_FOLD_LINES} testID={`${testID}-text`}>{text}</T>
-      {folds ? (
-        <TextButton inline expanded={open} label={open ? P.showLess : `${P.showAll} · ${PHONE_NATIVE.needs.moreLines(lines - COMMAND_FOLD_LINES)}`} onPress={() => setOpen((o) => !o)} testID={`${testID}-more`} />
-      ) : null}
+      <View>
+        <T style={[TYPE.code, { color: c['well-foreground'] }]} selectable numberOfLines={shown ? undefined : COMMAND_FOLD_LINES} testID={`${testID}-text`}>{text}</T>
+        {!shown ? (
+          <View pointerEvents="none" style={st.fade} testID={`${testID}-fade`}>
+            <View style={[st.fadeBand, { backgroundColor: c.well, opacity: 0.2 }]} />
+            <View style={[st.fadeBand, { backgroundColor: c.well, opacity: 0.55 }]} />
+            <View style={[st.fadeBand, { backgroundColor: c.well, opacity: 0.9 }]} />
+          </View>
+        ) : null}
+      </View>
+      {folds ? <TextButton inline align="flex-start" expanded={open} label={moreLabel} onPress={() => setOpen((o) => !o)} testID={`${testID}-more`} /> : null}
     </View>
   );
 }
@@ -118,7 +182,7 @@ export function HoldButton({ label, onDone, disabled, testID, progress }: { labe
       onPressIn={start} onPressOut={cancel} testID={testID}
       style={[st.hold, { backgroundColor: c.accent, opacity: disabled ? 0.38 : 1 }]}>
       <Animated.View style={[st.holdFill, { backgroundColor: c.scrim, width }]} />
-      <T style={[TYPE.headline, { color: c['on-accent'] }]} numberOfLines={1}>{holding ? P.holding : label}</T>
+      <T style={[TYPE.headline, { color: c['on-accent'], textAlign: 'center', flexShrink: 1 }]}>{holding ? P.holding : label}</T>
     </Pressable>
   );
 }
@@ -130,9 +194,12 @@ export function HoldButton({ label, onDone, disabled, testID, progress }: { labe
  * serious Allow never looks or works like the everyday one. Questions and plans answer as before; a form is answered on the Mac.
  * With the Mac unreachable every answer is off and says why. There is no "always allow" here. Nothing answers by itself.
  */
-export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap, holdPreview }: { p: Permission; sessionId: string; conn: Connection; more?: number; sheet?: boolean; /** Starts with a sheet open (the layout inventory). */ openSheet?: 'medium' | 'serious'; /** Pinned: the most the request part may take before it scrolls; the answers stay below it. */ cap?: number; /** Still hold frame for pictures. Sends nothing. */ holdPreview?: number }) {
+export function Approval({ p, sessionId, conn, more, sheet, openSheet: openSheetProp, cap, holdPreview: holdPreviewProp }: { p: Permission; sessionId: string; conn: Connection; more?: number; sheet?: boolean; /** Starts with a sheet open (the layout inventory). */ openSheet?: 'medium' | 'serious'; /** Pinned: the most the request part may take before it scrolls; the answers stay below it. */ cap?: number; /** Still hold frame for pictures. Sends nothing. */ holdPreview?: number }) {
   const { c } = useTheme();
   const online = useApp((x) => x.conn === 'online');
+  const shot = useShotSheet((x) => x.sheet);
+  const openSheet = openSheetProp ?? shot?.open;
+  const holdPreview = holdPreviewProp ?? shot?.hold;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<'medium' | 'serious' | null>(openSheet ?? null);
@@ -140,6 +207,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap, hold
   const [note, setNote] = useState('');
   const [picked, setPicked] = useState<Record<string, string[]>>({});
   const [other, setOther] = useState<Record<string, string>>({});
+  const [moreOpts, setMoreOpts] = useState(false);
   useEffect(() => {
     bindAllowSender((item) => {
       void conn.call('session.answerPermission', { id: item.sessionId, permissionId: item.requestId, decision: 'allow' });
@@ -158,18 +226,26 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap, hold
       setBusy(false);
     }
   };
-  const risk = riskOf(p);
+  const risk = tierOf(p);
   const serious = risk === 'high' || !!p.held;
-  const title = p.title ?? p.displayName ?? p.tool;
+  const title = cardTitle(p);
   const qs = p.isQuestion ? questionsOf(p.input) : [];
   const isPlan = p.tool === 'ExitPlanMode';
   const formOnMac = !!p.elicitation && qs.length === 0;
   const off = busy || !online;
   const edge = c.separator;
-  const box = [st.card, { backgroundColor: c.raised, borderColor: edge }, sheet ? st.flat : null];
+  // A 3 pt stripe on the left edge says the risk before the words do (never colour alone: the words name it too). Same table as the desktop.
+  const kind: CardKind = p.isQuestion || formOnMac ? 'question' : isPlan ? 'plan' : serious ? 'high' : risk;
+  const stripe = kindInk(c, kind).stripe;
+  const box = [st.card, { backgroundColor: c.raised, borderColor: edge }, sheet ? st.flat : null, shot ? st.shotOnly : null];
   const muted = [TYPE.subhead, { color: c['muted-foreground'] }];
-  const head = <RiskPill risk={risk} question={!!p.isQuestion} plan={isPlan} />;
-  const heading = <T style={[TYPE.headline, { color: c['foreground-strong'] }]} accessibilityRole="header" numberOfLines={qs.length === 1 ? undefined : 3}>{qs.length === 1 ? qs[0]!.question : title}</T>;
+  const head = <RiskLabel kind={kind} />;
+  const heading = (
+    <>
+      <T style={[TYPE.headline, { color: c['foreground-strong'] }]} accessibilityRole="header" numberOfLines={3}>{title}</T>
+      {qs.length === 1 ? <T style={[TYPE.body, { color: c.foreground }]} testID="question-text">{qs[0]!.question}</T> : null}
+    </>
+  );
   const err = error ? <T style={[TYPE.footnote, { color: c['danger-text'] }]} accessibilityRole="alert">{error}</T> : null;
   const offline = online ? null : <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="approval-offline">{P.offline}</T>;
   const moreLine = more ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="approval-more">{C.more(more)}</T> : null;
@@ -197,7 +273,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap, hold
         {qs.map((q) => (
           <View key={q.question} style={st.scrollInner}>
             {qs.length > 1 ? <T style={[TYPE.subhead, { color: c.foreground }]}>{q.question}</T> : null}
-            {q.options.map((o, i) => {
+            {(moreOpts ? q.options : q.options.slice(0, 2)).map((o, i) => {
               const on = (picked[q.question] ?? []).includes(o.label);
               return (
                 <Press key={o.label} disabled={off} onPress={() => toggle(q.question, o.label, q.multiSelect)} testID={`answer-${i}`} hitSlop={0}
@@ -208,6 +284,7 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap, hold
                 </Press>
               );
             })}
+            {q.options.length > 2 && !moreOpts ? <Button size="big" variant="quiet" label={P.moreOptions} onPress={() => setMoreOpts(true)} testID="more-options" /> : null}
             <Input value={other[q.question] ?? ''} onChangeText={(t) => setOther((prev) => ({ ...prev, [q.question]: t }))} placeholder={A.otherAnswer}
               accessibilityLabel={A.otherAnswer} testID={APPROVAL_TEST_IDS.questionOther} />
           </View>
@@ -244,7 +321,8 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap, hold
     const reason = p.risk?.reason;
     const press = () => {
       if (serious) { setConfirm('serious'); return; }
-      if (allowPath(p) === 'undo') pendingAllows.pressAllow(p.id, sessionId);
+      // The tier can only be higher than the Mac's own level, so a request it raised gets the confirm sheet, never the one-press Undo.
+      if (risk === 'low' && allowPath(p) === 'undo') pendingAllows.pressAllow(p.id, sessionId);
       else setConfirm('medium');
     };
     const always = () => {
@@ -267,28 +345,37 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap, hold
           <Button size="big" variant="primary" label={PHONE_WORDS.buttons.deny} disabled={off} onPress={() => denyWithNote(denyNoteMessage(note))} testID="deny-note-send" />
         </Sheet>
         {confirm === 'medium' ? (
-        <Sheet visible hug onClose={() => setConfirm(null)} testID={APPROVAL_TEST_IDS.confirm}>
+        <Sheet visible hug onClose={() => setConfirm(null)} testID={APPROVAL_TEST_IDS.confirm}
+          footer={
+            <>
+              <Button size="big" variant="secondary" label={PHONE_WORDS.buttons.deny} disabled={off} onPress={() => { denyHaptic(); setConfirm(null); void answer('deny'); }} testID={APPROVAL_TEST_IDS.confirmDeny} />
+              <Button size="big" variant="primary" label={PHONE_WORDS.buttons.allow} disabled={off} onPress={sendAllow} testID={APPROVAL_TEST_IDS.hold} />
+              <Button size="big" variant="quiet" label={APPROVAL_FLOW.copy.decideLater} onPress={() => setConfirm(null)} testID="allow-confirm-later" />
+            </>
+          }>
           <T style={[TYPE.title3, { color: c['foreground-strong'] }]}>{C.confirmTitle}</T>
-          <RiskPill risk="medium" />
+          <RiskLabel kind={risk === 'low' ? 'low' : 'medium'} />
           <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{title}</T>
           <CommandWell text={command} full testID="allow-confirm-command" />
           {reason ? <T style={muted}>{reason}</T> : null}
-          <Button size="big" variant="secondary" label={C.confirmCancel} onPress={() => setConfirm(null)} testID={APPROVAL_TEST_IDS.confirmCancel} />
-          <Button size="big" variant="primary" label={PHONE_WORDS.buttons.allow} disabled={off} onPress={sendAllow} testID={APPROVAL_TEST_IDS.hold} />
         </Sheet>
         ) : null}
         {confirm === 'serious' || holdPreview !== undefined ? (
-        <Sheet visible hug onClose={() => setConfirm(null)} testID="allow-serious">
+        <Sheet visible hug onClose={() => setConfirm(null)} testID="allow-serious"
+          footer={
+            <>
+              <Button size="big" variant="secondary" label={PHONE_WORDS.buttons.deny} disabled={off} onPress={() => { denyHaptic(); setConfirm(null); void answer('deny'); }} testID="allow-serious-deny" />
+              <HoldButton label={PHONE_WORDS.buttons.hold} disabled={off} onDone={sendAllow} testID={APPROVAL_TEST_IDS.hold} {...(holdPreview !== undefined ? { progress: holdPreview } : {})} />
+              <Button size="big" variant="quiet" label={APPROVAL_FLOW.copy.decideLater} onPress={() => setConfirm(null)} testID="allow-serious-later" />
+            </>
+          }>
           <View style={st.headRow}>
             <T style={[TYPE.title3, s.grow, { color: c['foreground-strong'] }]} accessibilityRole="header">{P.seriousTitle}</T>
-            <RiskPill risk="high" />
+            <RiskLabel kind="high" />
           </View>
           <T style={[TYPE.subhead, { color: c.foreground }]}>{title}</T>
           {reason ? <T style={muted}>{reason}</T> : null}
           <CommandWell text={command} full testID="allow-serious-command" />
-          <HoldButton label={PHONE_WORDS.buttons.hold} disabled={off} onDone={sendAllow} testID={APPROVAL_TEST_IDS.hold} {...(holdPreview !== undefined ? { progress: holdPreview } : {})} />
-          <Button size="big" variant="secondary" label={PHONE_WORDS.buttons.deny} disabled={off} onPress={() => { denyHaptic(); setConfirm(null); void answer('deny'); }} testID="allow-serious-deny" />
-          <Button variant="quiet" label={C.confirmCancel} onPress={() => setConfirm(null)} testID="allow-serious-cancel" />
         </Sheet>
         ) : null}
       </>
@@ -312,28 +399,40 @@ export function Approval({ p, sessionId, conn, more, sheet, openSheet, cap, hold
     );
   }
   const top = <>{head}{heading}{body}</>;
+  const sheetUp = confirm !== null || holdPreview !== undefined;
   return (
     <View style={box} testID="permission">
+      {sheet ? null : <View style={[st.stripe, { backgroundColor: stripe }]} testID="risk-stripe" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />}
       {cap ? <ScrollView style={{ maxHeight: cap, flexGrow: 0 }} contentContainerStyle={st.scrollInner} nestedScrollEnabled testID="permission-scroll">{top}</ScrollView> : top}
-      {footer}
+      {sheetUp ? null : footer}
       {offline}
       {moreLine}
     </View>
   );
 }
 
+/** The risk stripe on the card's left edge (DESIGN-V3: 3 px). */
+const STRIPE = HAIRLINE * 3;
 const st = StyleSheet.create({
-  card: { padding: SPACE.lg, gap: SPACE.md, borderRadius: RADIUS.card, borderWidth: HAIRLINE * 2 },
+  card: { padding: SPACE.lg, gap: SPACE.md, borderRadius: RADIUS.card, borderWidth: HAIRLINE, overflow: 'hidden' },
+  /** Straight, inside the rounded edge (a coloured left border would curve with the corners). */
+  stripe: { position: 'absolute', left: 0, top: 0, bottom: 0, width: STRIPE },
   flat: { borderWidth: 0, padding: 0 },
+  /** Pictures only: the sheet is the subject, the card behind it takes no room. */
+  shotOnly: { position: 'absolute', left: 0, right: 0, opacity: 0 },
   headRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
+  /** The risk words at the top: shape, then word, one line. */
+  kicker: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs + SPACE.xs / 2, alignSelf: 'flex-start' },
   dot: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.md },
-  /** Side by side; each wraps to its own line once large text makes them too wide. */
-  answer: { flexGrow: 1, flexBasis: SPACE.xxl * 3 },
+  /** Side by side until the words no longer fit, then each takes the row. The label wraps; it is never cut. */
+  answer: { flexGrow: 1, flexShrink: 1, flexBasis: '48%', minWidth: '48%' },
   scrollInner: { gap: SPACE.md },
   plan: { maxHeight: TYPE.subhead.lineHeight! * 8, padding: SPACE.md, borderRadius: RADIUS.control, flexGrow: 0 },
   well: { borderRadius: RADIUS.control, borderWidth: HAIRLINE, paddingHorizontal: SPACE.md, paddingBottom: SPACE.sm, gap: SPACE.xs },
-  wellHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: HIT - SPACE.sm },
+  wellHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: HIT - SPACE.sm, gap: SPACE.sm },
+  fade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: SPACE.xl },
+  fadeBand: { flex: 1 },
   warn: { padding: SPACE.md, borderRadius: RADIUS.control },
   option: { minHeight: BIG, justifyContent: 'center', paddingHorizontal: SPACE.lg, paddingVertical: SPACE.sm, borderRadius: RADIUS.control, borderWidth: HAIRLINE, gap: SPACE.xs / 2 },
   hold: { minHeight: BIG, borderRadius: RADIUS.button, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },

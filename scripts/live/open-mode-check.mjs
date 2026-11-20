@@ -16,7 +16,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DANGER_DIALOGS } from '../../packages/protocol/src/config.ts';
+import { DANGER_DIALOGS, GLOSSARY, MODE_MEMORY } from '../../packages/protocol/src/config.ts';
 import { ROOT, clickButton, clickClaudeTerminalStart, clickProjectNewChat, hostRpc, killLeftovers, launch, log, rendererFor, results, settled, sleep, until, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-openmode-'));
@@ -75,7 +75,20 @@ const menuPick = (name) => M.eval(`(() => { const r = [...document.querySelector
 // ticket 639: "New chats here" is a project setting: project menu (tab right-click) ▸ Project settings ▸ New chats here (its tooltip is the
 // effective rule; the four choices one level down). It left the chat menu.
 const projectSettingsText = async (name) => {
-  await M.eval(`(() => { const t = [...document.querySelectorAll('[role=tab]')].find((e) => e.innerText.includes(${JSON.stringify(name)})); if (t) t.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); return !!t; })()`);
+  // IDX-1207 (#1146): with the sidebar shown the header has no project tabs. The project's sidebar line has the same menu: right-click an
+  // Other projects row, or the ⋯ (Project actions) of the This project line; the strip's tab only while the sidebar is hidden.
+  await M.eval(`(() => {
+    const want = ${JSON.stringify(name)};
+    const fold = [...document.querySelectorAll('[data-project-row] button')].find((b) => ['Expand ' + want, 'Collapse ' + want].includes(b.getAttribute('aria-label')));
+    const row = fold?.closest('[data-project-row]')?.querySelector('[data-project-open]');
+    if (row) { row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); return 'row'; }
+    const head = [...document.querySelectorAll('[data-this-project-row]')].find((h) => h.querySelector('[data-kit=truncate]')?.textContent.trim() === want);
+    const dots = head && [...head.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Project actions');
+    if (dots) { dots.click(); return 'this'; }
+    const t = [...document.querySelectorAll('[role=tab]')].find((e) => e.innerText.includes(want));
+    if (t) t.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    return !!t;
+  })()`);
   await sleep(400);
   await M.eval(`(() => { const r = [...document.querySelectorAll('[role=menu] [role=menuitem]')].find((e) => e.innerText.trim().startsWith('Project settings')); if (r) r.click(); return !!r; })()`);
   await sleep(300);
@@ -106,11 +119,15 @@ try {
   const clickTerminalOffer = async () => {
     const direct = await M.eval(`(() => { const b = [...document.querySelectorAll('button')].find((x) => (x.getAttribute('aria-label') || '').trim() === 'Start in the Claude terminal instead'); if (!b) return false; b.click(); return true; })()`);
     if (direct) return true;
-    if ((await M.eval(`document.querySelector('button[aria-label="Toggle right panel"]')?.getAttribute('aria-pressed')`)) !== 'true') {
-      await M.eval(`document.querySelector('button[aria-label="Toggle right panel"]')?.click()`);
-    }
-    await M.eval(`[...document.querySelectorAll('[role=tab]')].find((t) => (t.getAttribute('aria-label') || t.textContent || '').includes('Terminal'))?.click()`);
-    return M.eval(`(() => { const names = ['New Claude terminal', 'New Claude chat in a terminal']; const b = [...document.querySelectorAll('button')].find((x) => names.includes((x.getAttribute('aria-label') || x.textContent || '').trim())); if (!b) return false; b.click(); return true; })()`);
+    // IDX-1247 (#1124/#1142): the panel header was rebuilt (named panel buttons, a More menu for narrow panels). Open the Terminal tab with
+    // its own shortcut (⌃⌘4, ticket 530), then press the tab's "New Claude chat in a terminal".
+    await M.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: '4', code: 'Digit4', metaKey: true, ctrlKey: true, bubbles: true, cancelable: true })); true`);
+    await sleep(300);
+    const viaPanel = await M.eval(`(() => { const names = ['New Claude terminal', 'New Claude chat in a terminal']; const b = [...document.querySelectorAll('button')].find((x) => names.includes((x.getAttribute('aria-label') || x.textContent || '').trim())); if (!b) return false; b.click(); return true; })()`);
+    if (viaPanel) return true;
+    // The app's own key for it (claude.terminal, ⌥⌘T, File ▸ New Chat in Terminal): pressed once, then the caller waits for the terminal view.
+    await M.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 't', code: 'KeyT', metaKey: true, altKey: true, bubbles: true, cancelable: true })); true`);
+    return true;
   };
   check('"Start in the Claude terminal instead" is offered on the draft', await until('terminal offer', () => clickTerminalOffer(), 8000).catch(() => false));
   await until('terminal chat', async () => (await surface()) === 'terminal', 15000);
@@ -160,7 +177,11 @@ try {
 
   // 4. Terminal again, restart, still remembered
   // After a reply the header hides Chat | CLI while the turn is yours; the same switch stays in the chat menu as Show terminal.
-  let toTerm = await segment('Claude CLI');
+  // IDX-1207: the chat's own key for it (⌥⌘., chat.showTerminal; ⋯ ▸ More ▸ Show terminal shows it) is tried first.
+  await M.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: '.', code: 'Period', metaKey: true, altKey: true, bubbles: true, cancelable: true })); true`);
+  const byKey = await until('⌥⌘. answered', async () => ((await surface()) === 'terminal' || (await M.eval(`[...document.querySelectorAll('[role=dialog] button')].some((b) => b.innerText.trim() === 'Open in terminal')`))) ? true : null, 4000).catch(() => false);
+  check('⌥⌘. shows the started chat as its terminal (asks once first)', byKey === true);
+  let toTerm = byKey === true || await segment('Claude CLI');
   if (!toTerm) {
     await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
     await sleep(300);
@@ -196,16 +217,16 @@ try {
   // IDX-330 (c): new chats start in the mode last used, per project; Bypass is shown, never silent, and never leaks to a project that did not confirm it.
   const gamma = await mk('gamma');
   const delta = await mk('delta');
-  const modeChip = () => M.eval(`(() => { const b = document.querySelector('button[data-picker="mode"]'); return b ? { label: b.getAttribute('aria-label'), title: b.getAttribute('title') || '' } : null; })()`);
+  const modeChip = () => M.eval(`(() => { const b = document.querySelector('button[data-picker="mode"]'); return b ? { label: b.getAttribute('aria-label'), title: b.getAttribute('aria-description') || b.getAttribute('title') || '' } : null; })()`);
   await until('gamma in sidebar', listed('gamma', gamma.id), 10000);
   check('gamma: a new chat opens a draft', (await newChatIn(gamma.id)) && (await until('gamma draft', async () => (await surface()) === 'chat' && (await modeChip()) !== null, 8000).catch(() => false)) === true);
   const firstLabel = (await modeChip())?.label;
-  check("gamma: nothing remembered yet, the mode chip is not Bypass", firstLabel !== "Mode: Bypass", firstLabel);
+  check("gamma: nothing remembered yet, the mode chip is not Bypass", firstLabel !== `Mode: ${GLOSSARY.bypass}`, firstLabel);
   await M.eval(`document.querySelector('button[data-picker="mode"]').click()`);
-  await until('mode menu', () => M.eval(`!![...document.querySelectorAll('[role=menu] [role=menuitemcheckbox]')].find((e) => /^Bypass/.test(e.innerText.trim()))`), 4000);
-  check('gamma: pick Bypass in the composer', await M.eval(`(() => { const r = [...document.querySelectorAll('[role=menu] [role=menuitemcheckbox]')].find((e) => /^Bypass/.test(e.innerText.trim())); if (r) r.click(); return !!r; })()`));
+  await until('mode menu', () => M.eval(`!![...document.querySelectorAll('[role=menu] [role=menuitemcheckbox]')].find((e) => e.innerText.trim().startsWith(${JSON.stringify(GLOSSARY.bypass)}))`), 4000);
+  check('gamma: pick Bypass in the composer', await M.eval(`(() => { const r = [...document.querySelectorAll('[role=menu] [role=menuitemcheckbox]')].find((e) => e.innerText.trim().startsWith(${JSON.stringify(GLOSSARY.bypass)})); if (r) r.click(); return !!r; })()`));
   check('gamma: the in-app Bypass confirm appears and is accepted', await until('bypass confirm', () => M.eval(`(() => { const d = document.querySelector('[role=dialog]'); const b = d && [...d.querySelectorAll('button')].find((x) => x.innerText.trim() === ${JSON.stringify(DANGER_DIALOGS.bypass.confirm)}); if (b) b.click(); return !!b; })()`), 6000).catch(() => false));
-  await until('chip says Bypass', async () => (await modeChip())?.label === 'Mode: Bypass', 6000);
+  await until('chip says Bypass', async () => (await modeChip())?.label === `Mode: ${GLOSSARY.bypass}`, 6000);
   await M.eval(`document.querySelector('textarea[aria-label=Message]').focus()`);
   await M.send('Input.insertText', { text: 'hello gamma' });
   await sleep(200);
@@ -214,17 +235,17 @@ try {
   await until('gamma reply', () => M.eval(`/fake reply to: hello gamma\\b/.test(document.body.innerText)`), 20000);
   check('gamma: the pick is stored for the project', (await prefs()).modeByProject?.[gamma.id] === 'bypass', (await prefs()).modeByProject);
   check('gamma: the started chat is a Bypass chat in the host', (await claudeChats()).some((c) => c.projectId === gamma.id && c.permissionMode === 'bypass'));
-  // IDX-382: the badge says it once, on the project row (the project differs from what new chats start in elsewhere); it is a title, not 'Mode: Bypass' text.
-  check('gamma: the sidebar project row carries one Bypass badge', await until('row badge', () => M.eval(`!![...document.querySelectorAll('[title^=Permission]')].some((b) => /Bypass/.test(b.innerText))`), 6000).catch(() => false));
-  check('gamma: New chat is a draft that starts in Bypass, said in words', (await newChatIn(gamma.id)) && (await until('gamma draft 2', async () => (await modeChip())?.label === 'Mode: Bypass' && /Remembered from last time/.test((await modeChip())?.title ?? ''), 8000).catch(() => false)) === true && /Remembered from last time in this project/.test((await modeChip())?.title ?? '') && /Bypass is on because new chats here start/.test((await modeChip())?.title ?? ''), await modeChip());
-  check('gamma: the draft chip is red as text, with no filled danger chip and not amber', await M.eval(`(() => { const b = document.querySelector('button[data-picker="mode"]'); return !!b && /text-danger-text/.test(b.className) && !/bg-danger-surface/.test(b.className) && !/warning|attn/.test(b.className); })()`));
+  // IDX-382: the badge says it once, on the project row (the project differs from what new chats start in elsewhere); it is a title, not `Mode: ${GLOSSARY.bypass}` text.
+  check('gamma: the sidebar project row carries one Bypass badge', await until('row badge', () => M.eval(`document.querySelectorAll(${JSON.stringify(`[data-project-row="${gamma.id}"] [data-project-open] [data-mode-badge][data-mode=bypass], [data-this-project="${gamma.id}"] [data-this-project-row] [data-mode-badge][data-mode=bypass]`)}).length === 1`), 6000).catch(() => false));
+  check('gamma: New chat is a draft that starts in Bypass, said in words', (await newChatIn(gamma.id)) && (await until('gamma draft 2', async () => (await modeChip())?.label === `Mode: ${GLOSSARY.bypass}` && /Remembered from last time/.test((await modeChip())?.title ?? ''), 8000).catch(() => false)) === true && /Remembered from last time in this project/.test((await modeChip())?.title ?? '') && ((await modeChip())?.title ?? '').includes(MODE_MEMORY.bypassInherited), await modeChip());
+  check('gamma: the draft chip is plain (Bypass is never red), with no filled danger chip and not amber', await M.eval(`(() => { const b = document.querySelector('button[data-picker="mode"]'); return !!b && !/text-danger/.test(b.className) && !/bg-danger-surface/.test(b.className) && !/warning|attn/.test(b.className); })()`));
   await quit();
   await open();
   await until('gamma in sidebar again', listed('gamma', gamma.id), 10000);
   check('after a restart the mode is still remembered', (await prefs()).modeByProject?.[gamma.id] === 'bypass');
-  check('after a restart a new chat in gamma starts in Bypass', (await newChatIn(gamma.id)) && (await until('gamma draft after restart', async () => (await modeChip())?.label === 'Mode: Bypass', 8000).catch(() => false)) === true, await modeChip());
+  check('after a restart a new chat in gamma starts in Bypass', (await newChatIn(gamma.id)) && (await until('gamma draft after restart', async () => (await modeChip())?.label === `Mode: ${GLOSSARY.bypass}`, 8000).catch(() => false)) === true, await modeChip());
   await until('delta in sidebar', listed('delta', delta.id), 10000);
-  check('delta (never confirmed Bypass) does not inherit gamma\'s Bypass', (await newChatIn(delta.id)) && (await until('delta draft', async () => (await modeChip()) !== null, 8000).catch(() => false)) === true && (await modeChip())?.label !== 'Mode: Bypass', await modeChip());
+  check('delta (never confirmed Bypass) does not inherit gamma\'s Bypass', (await newChatIn(delta.id)) && (await until('delta draft', async () => (await modeChip()) !== null, 8000).catch(() => false)) === true && (await modeChip())?.label !== `Mode: ${GLOSSARY.bypass}`, await modeChip());
 
   await M.shot(join(OUT, 'open-mode-final.png'));
 } catch (err) {

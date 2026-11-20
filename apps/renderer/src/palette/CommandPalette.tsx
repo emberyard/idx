@@ -59,8 +59,8 @@ import { TILES } from '@idx/protocol/config-tiles';
 import { runTileCommand } from '../store/tiles';
 
 const LIST_ID = 'palette-list';
-/** ticket 1163: what Home and Board were called: typing them still finds the Inbox. */
-const INBOX_ALIASES = 'board home cockpit';
+/** The Inbox's old name: typing it still finds it. */
+const INBOX_ALIASES = 'home';
 /** D1: how ⌘K labels a quick chat (it has no strip tab). */
 export const SANDBOX_CHAT_HINT = SANDBOX_PLACE;
 /** ticket 108: a sandbox project's hint (its folder path is the app's, so it says what it is instead). */
@@ -201,13 +201,13 @@ export function CommandPalette() {
         cmd('ship.pr', REVIEW.copy.card.openPullRequest, () => { openShipSheet(frontChat, 'ship'); actions.openPanel('diff'); }),
       ] : []),
       sc('projects.go', 'Projects', () => actions.openProjects()),
-      // ticket 1163: the Inbox is where a window lands; it replaces Home and Board, whose old words still find it ("board", "home", "cockpit").
+      // The Inbox is where a window lands; the old word "home" still finds it.
       { ...sc('inbox.go', shortcutInfo('inbox.go').label, () => actions.openHome()), match: INBOX_ALIASES },
       // ticket 99: only with a project in front (on the New chat page it would have nothing to add a chat to).
       ...(active ? [cmd('session.new', SIDEBAR_NAV.copy.newChatIn(noun), () => void actions.newSession())] : []),
       sc('sandbox.new', ACTION_COPY.newSandbox, () => void actions.newSandbox()),
       // ticket 275: Antigravity (Google) opens in a terminal you type into; the app automates nothing.
-      cmd('antigravity.new', 'New Antigravity (Google) chat in a terminal', () => void actions.newAntigravityChat()),
+      cmd('antigravity.new', 'New Antigravity chat', () => void actions.newAntigravityChat()),
       ...(active ? [sc('claude.terminal', 'New chat in terminal', () => void actions.newTerminalChat())] : []),
       sc('window.new', 'New window', () => void preload().newWindow()),
       cmd('project.openRecent', PROJECT_CLOSE.copy.openProject, () => actions.setPaletteOpen(true, 'projects')),
@@ -222,11 +222,11 @@ export function CommandPalette() {
       cmd('composer.effort.default', `Effort: ${CHAT_OPTIONS.effortDefault}`, () => void actions.setChatOptions({ effort: null })),
       ...CHAT_OPTIONS.effortLevels.map((l) => cmd(`composer.effort.${l.id}`, `Effort: ${l.label}`, () => void actions.setChatOptions({ effort: l.id }))),
       // The CLI is fixed once a chat has started. Before the first send, each account is a row.
-      ...(!activeSession ? st.profiles.map((p) => cmd(`composer.cli.${p.id}`, `CLI: ${p.label}`, () => actions.setDraftProfile(p.id))) : []),
+      ...(!activeSession ? st.profiles.map((p) => cmd(`composer.cli.${p.id}`, `agent: ${p.label}`, () => actions.setDraftProfile(p.id))) : []),
       cmd('composer.options', 'Chat options', () => document.querySelector<HTMLElement>('[data-testid="chat-settings-chip"]')?.click()),
       sc('composer.pasteScreenshot', 'Attach latest screenshot', () => { runShortcut('composer.pasteScreenshot'); }),
       sc('close.focused', 'Close the chat, panel or tab in focus', () => void actions.closeFocused('main')),
-      ...(turnRunning ? [sc('turn.stop', 'Stop the running turn', () => { if (activeSession) askStop(activeSession); })] : []),
+      ...(turnRunning ? [sc('turn.stop', 'Stop the running reply', () => { if (activeSession) askStop(activeSession); })] : []),
       ...(active ? [cmd('reveal-project', revealInFolderLabel(uiPlatform()).replace(/^(Reveal|Show) /, `$1 this ${noun} `), () => void preload().revealInFinder(active.path))] : []),
       // ticket 639: the project in front, the rows of its one menu (placeMenu): open in a new window, pin, terminal, move to a project,
       // import, archived chats, close, archive or discard. Same words and keys as the menu; settings stay in the menu.
@@ -498,7 +498,7 @@ export function CommandPalette() {
 
   return (
     <>
-        <Dialog open={open} onOpenChange={(o) => !o && close()} title={scope === 'switch' ? 'Switch project or chat' : scope === 'projects' ? 'Go to a project' : 'Command palette'} hideTitle placement="top" dim={false} className="max-w-palette ![background-color:var(--idx-popover)] ![backdrop-filter:none]" initialFocusRef={input}>
+        <Dialog open={open} onOpenChange={(o) => !o && close()} title={scope === 'switch' ? 'Switch project or chat' : scope === 'projects' ? 'Go to a project' : 'Command palette'} hideTitle placement="top" className="max-w-palette ![background-color:var(--idx-popover)] ![backdrop-filter:none]" initialFocusRef={input}>
       <div className="flex min-h-control shrink-0 items-center gap-2 border-b border-border px-4 py-2">
         <Search aria-hidden className="size-icon text-muted-foreground" />
         <input ref={input} aria-label={prompt} placeholder={prompt}
@@ -517,11 +517,11 @@ export function CommandPalette() {
           options={results.map((r) => {
             const chat = r.sessionId ? sessions[r.sessionId] : undefined;
             // ticket 935: a chat row carries a status mark only when it says something (working, needs you, error); idle and read rows have none.
-            const glyph = chat && r.group === 'Chats' ? glyphFor(chat.status, false) : null;
-            const mark = glyph && glyph.kind !== 'idle' && glyph.kind !== 'done' ? glyph : null;
+            const glyph = chat && r.group === 'Chats' ? glyphFor(chat.status, false, chat.lastError) : null;
+            const mark = glyph && (glyph.hollow || (glyph.kind !== 'idle' && glyph.kind !== 'done')) ? glyph : null;
             // Every chat row keeps the mark's place, so titles line up whether or not a row has a mark.
             const SettingIcon = r.settingIcon;
-            const slot = SettingIcon ? { icon: <SettingIcon aria-hidden className="size-icon-sm" /> } : r.glyph ? { icon: <StatusGlyph kind={r.glyph.kind} label={r.glyph.label} /> } : r.group === 'Chats' ? { icon: mark ? <StatusGlyph kind={mark.kind} label={mark.label} /> : <span aria-hidden data-mark-slot className="size-icon shrink-0" /> } : {};
+            const slot = SettingIcon ? { icon: <SettingIcon aria-hidden className="size-icon-sm" /> } : r.glyph ? { icon: <StatusGlyph kind={r.glyph.kind} label={r.glyph.label} /> } : r.group === 'Chats' ? { icon: mark ? <StatusGlyph kind={mark.kind} {...(mark.hollow ? { hollow: true } : {})} label={mark.label} /> : <span aria-hidden data-mark-slot className="size-icon shrink-0" /> } : {};
             return { id: r.id, label: r.label, group: headingOf(r), icon: <span data-palette-icon className="grid size-icon shrink-0 place-items-center">{r.id.startsWith('project:') && projects[r.id.slice(8)] ? <PlaceIcon project={projects[r.id.slice(8)]} className="size-icon-sm" /> : (slot as { icon?: ReactNode }).icon ?? null}</span>, ...(r.hint ? { description: r.hint } : {}), ...(r.meta ? { meta: r.meta } : {}), ...(r.keys ? { keys: r.keys } : {}), ...(r.tag ? { tag: r.tag } : {}), ...(r.marks ? { marks: r.marks } : {}), ...(r.disabled ? { disabled: true } : {}), ...(chat ? { trail: <CliMark session={chat} surface="panel" bare /> } : {}) };
           })} />
         )}

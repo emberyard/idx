@@ -26,6 +26,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, clickButton, hold, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 import { press, pressNamed } from './dogfood-lib.mjs';
+import { GLOSSARY } from '../../packages/protocol/src/config.ts';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-grok-'));
 mkdirSync(OUT, { recursive: true });
@@ -59,7 +60,8 @@ const chip = (M, kind) => M.eval(`document.querySelector('[data-picker=${kind}]'
 // ticket 790: the text "New chat" row is only there while the project has no chats. Later chats use the header +.
 const newChatIn = (M, projectId) => M.eval(`(() => {
   const empty = document.querySelector('[data-new-chat-in="${projectId}"]');
-  const plus = document.querySelector('[data-this-project-row] [data-row-new-chat]');
+  // IDX-1221 (#1100) / IDX-1259 (#1137): the project-in-front header lost its +; the sidebar's one New chat button starts a chat there.
+  const plus = document.querySelector('[data-this-project-row] [data-row-new-chat]') ?? document.querySelector('[data-testid=sidebar-new-chat]');
   const b = empty ?? plus;
   if (b) b.click();
   return { clicked: !!b, textRow: !!empty };
@@ -143,7 +145,7 @@ try {
   const modes = (await menuDetail(M, 'mode')).top;
   const live = modes.filter((m) => !m.disabled).map((m) => m.text);
   const dontAsk = modes.find((m) => /Don.t ask/.test(m.text));
-  check('Grok mode menu: Ask first, Accept edits, Plan only and Bypass to pick; Auto is under More modes; Don\'t ask stays dimmed with the terminal-only reason', ['Ask first', 'Accept edits', 'Plan only', 'Bypass', 'More modes'].every((m) => live.includes(m)) && !live.includes('Auto') && !live.some((m) => /Don.t ask/.test(m)) && dontAsk?.disabled === true && /only in its terminal/.test(dontAsk.desc), modes);
+  check('Grok mode menu: Ask first, Accept edits, Plan only and Bypass to pick; Auto is under More modes; Don\'t ask stays dimmed with the terminal-only reason', ['Ask first', 'Accept edits', 'Plan only', GLOSSARY.bypass, 'More modes'].every((m) => live.includes(m)) && !live.includes('Auto') && !live.some((m) => /Don.t ask/.test(m)) && dontAsk?.disabled === true && /only in its terminal/.test(dontAsk.desc), modes);
   const models0 = await menuRows(M, 'model');
   check('IDX-532: Grok model menu on a brand-new chat already lists the CLI\'s models (Default model, nothing of Claude\'s, never "No models listed", the Auto row is gone)', models0.some((m) => m === 'Default model') && !models0.some((m) => m === 'Auto') && models0.some((m) => /Fake Grok A/.test(m)) && models0.some((m) => /Fake Grok B/.test(m)) && !models0.some((m) => /Fake Large|Opus|Sonnet|No models listed/.test(m)), models0);
   const modelSearch = await M.eval(`(async () => { document.querySelector('[data-picker=model]').click(); await new Promise((r) => setTimeout(r, 300)); const m = document.querySelector('[role=menu]'); const s = m?.querySelector('[data-model-search]'); const effortEl = [...(m?.querySelectorAll('[role=menuitem]') ?? [])].find((e) => /^Effort\\b/.test((e.innerText || '').trim())); const effort = effortEl ? effortEl.innerText.replace(/\\s+/g, ' ').trim() : null; document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return { placeholder: s?.placeholder ?? null, effort }; })()`);
@@ -197,7 +199,7 @@ try {
   const turns = (await host.call('session.messages', { id: s.id })).messages.flatMap((m) => m.parts).filter((p) => p.type === 'usage');
   check('499: that turn\'s usage is stamped with the effort, the first one with Grok\'s own level', turns.at(-1)?.effort === 'medium' && turns[0]?.effort === 'high', turns.map((t) => t.effort));
   // The token line under answers is gone. Effort is on the Worked row's hover (usage line), not a footer.
-  check('499: the Worked row says "Medium effort"', await until('effort on worked row', async () => /Medium effort/.test(await M.eval(`[...document.querySelectorAll('[data-work-label]')].map((e) => e.closest('button')?.title ?? '').join('\\n')`) ), 8000).then(() => true, () => false));
+  check('499: the Worked row says "Medium effort"', await until('effort on worked row', async () => /Medium effort/.test(await M.eval(`[...document.querySelectorAll('[data-work-label]')].map((e) => { const b = e.closest('button'); return b?.getAttribute('aria-description') || b?.getAttribute('title') || ''; }).join('\\n')`) ), 8000).then(() => true, () => false));
   check('499: the fast model is a model of its own in the list (Fake Grok B Fast)', await pick(M, 'model', 'Fake Grok B'));
   const modelCfg = await until('set_config_option model', () => events().find((e) => e.event === 'set_config_option' && e.configId === 'model' && e.value === 'fake-grok-b'), 10000);
   check('499: the model switch went through the typed model option, not session/set_model', modelCfg.shape === 'string' && !events().some((e) => e.event === 'set_model' && e.via === 'method'), modelCfg);
@@ -215,7 +217,8 @@ try {
     const log = document.querySelector('[role=log]');
     const says = [...log.querySelectorAll('[data-interim]')].map((e) => e.innerText.trim());
     // This string is eval'd in the page. "\\b" is a word boundary there (IDX-755: the row says "Working", the clock is in the header).
-    const live = [...log.querySelectorAll('[data-work-label]')].filter((e) => /^Working\\b/.test(e.innerText)).length;
+    // IDX-1247 (#1144): a running block's label names the step it is on (present tense), so "live" is the data-live mark, not the word Working.
+    const live = log.querySelectorAll('[data-work-label][data-live]').length;
     return { says, live, open: [...log.querySelectorAll('[data-steps]')].filter((e) => !e.hasAttribute('data-command') && e.getAttribute('data-open') !== 'false').length };
   })()`;
   const mid = await until('both sentences in the flow mid-turn', async () => {
@@ -266,7 +269,7 @@ try {
   await until('4b working', async () => (await statusOf()) === 'working', 10000);
   // The finished Usage bar names every account (including Gemini). The hint itself must still be the queue line and must not name another CLI.
   check('4b: while Grok works the hint reads "↵ queue in Grok · ⌘↵ stop and send" and never names Gemini', await until('hint', async () => {
-    const hint = await M.eval(`document.querySelector('form[aria-label="Composer"]')?.getAttribute('title') ?? ''`);
+    const hint = await M.eval(`(() => { const f = document.querySelector('form[aria-label="Composer"]'); return f?.getAttribute('aria-description') || f?.getAttribute('title') || ''; })()`);
     return hint.includes('↵ queue in Grok · ⌘↵ stop and send') && !/Gemini/.test(hint);
   }, 8000).then(() => true, () => false));
   const q2 = await host.call('session.send', { id: s.id, input: { text: 'queued second' } });
@@ -398,7 +401,8 @@ try {
     check('5a: Grok\'s own wake prompt is not shown as Rahul\'s message', !(await bodyText(M)).includes('scheduled task fired'));
     // ticket 755: the wake turn names its steps. The clock is the header, so the row is "Worked · 1 step".
     const wakeRow = await until('5a work row', () => M.eval(`[...document.querySelectorAll('[data-work-label]')].map((e) => e.innerText.trim()).at(-1) ?? null`), 8000).catch(() => null);
-    check('5a (755): the wake turn names its steps and does not repeat the clock', /^Worked · 1 step/.test(wakeRow ?? ''), wakeRow);
+    // DESIGN-V3 / IDX-1247 (#1144): the finished row reads "Worked for 42s · 6 steps" (one collapsed line per turn); ticket 755's clock-free row is superseded.
+    check('5a (755): the wake turn names its steps on one Worked line', /^Worked(?: for [^·]+)? · 1 step\b/.test(wakeRow ?? ''), wakeRow);
     check('5a: nothing was sent and Grok was not restarted (same process; its timers live on)', events().filter((e) => e.event === 'prompt').length === promptsBefore && events().filter((e) => e.event === 'spawn').length === spawnsBefore && JSON.stringify(acpProcs5a()) === JSON.stringify(pidsBefore), { pidsBefore, now: acpProcs5a() });
     check('5a: calm: the chat does not ask for attention', (await host.call('session.list', {})).find((x) => x.id === s.id)?.status !== 'needs_you');
     rmSync(join(GROK_HOME, 'sessions'), { recursive: true, force: true }); // 5b checks the "not shown here" note of a chat with no store

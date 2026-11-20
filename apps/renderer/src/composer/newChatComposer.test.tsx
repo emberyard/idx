@@ -13,10 +13,19 @@ const gem = makeProfile({ id: 'gem', label: 'Gemini', provider: 'gemini', kind: 
 const base = { activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1', kind: 'repo', name: 'Checkout app', path: '/work/checkout-app' }) }, profiles: [personal, gem] };
 
 describe('IDX-1162: new chat and message box', () => {
-  it('a new chat in a project names it in the heading; the tab already says it, so there is no second project line', () => {
-    renderWithIdx(<NewChatHeading project={base.projects.p1} />, { client: createFakeHost({}), state: base as never });
-    expect(screen.getByTestId('new-chat-heading')).toHaveTextContent(/Checkout app/);
+  it('a new chat in a project says the place once, as the first chip of the option row; the heading and the page do not repeat it', () => {
+    renderWithIdx(<NewChatHeading />, { client: createFakeHost({}), state: base as never });
+    expect(screen.getByTestId('new-chat-heading')).not.toHaveTextContent(/Checkout app/);
     expect(screen.queryByTestId('where-project')).toBeNull();
+    renderWithIdx(<Composer />, { client: createFakeHost({}), state: { ...base, windowProjectIds: ['p1'], activeSessionByProject: { p1: null }, homeIn: 'p1' } as never });
+    const options = screen.getByRole('group', { name: 'Message options' });
+    expect(options.contains(screen.getByTestId('in-chip'))).toBe(true);
+    expect(screen.getByTestId('in-chip')).toHaveTextContent(/^Checkout app$/);
+    expect(options.querySelector('[data-testid=in-row]')!.nextElementSibling ?? options.querySelector('[data-picker=profile]')).not.toBeNull();
+  });
+  it('a started chat has no place chip in its option row', () => {
+    renderWithIdx(<Composer />, { client: createFakeHost({}), state: { ...base, activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', profileId: 'gem' }) } } as never });
+    expect(screen.queryByTestId('in-chip')).toBeNull();
   });
   it('a started chat whose CLI cannot change has no CLI chip; a new chat keeps it', () => {
     const started = renderWithIdx(<Composer />, { client: createFakeHost({}), state: { ...base, activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', profileId: 'gem' }) } } as never });
@@ -26,14 +35,15 @@ describe('IDX-1162: new chat and message box', () => {
     renderWithIdx(<Composer />, { client: createFakeHost({}), state: { ...base, activeSessionByProject: { p1: null } } as never });
     expect(document.querySelector('[data-picker=profile]')).not.toBeNull();
   });
-  it('the message box takes the same reading width as the conversation (Auto), and Wide stays wide', () => {
+  it('the message box takes the same reading width as the conversation, in Auto and in Wide', () => {
     usePrefs.getState().update({ chatWidth: 'auto' });
     const a = renderWithIdx(<Composer />, { client: createFakeHost({}), state: { ...base, activeSessionByProject: { p1: null } } as never });
     expect(screen.getByRole('form', { name: 'Composer' }).parentElement).toHaveClass('max-w-chat-auto');
     a.unmount();
     usePrefs.getState().update({ chatWidth: 'wide' });
     renderWithIdx(<Composer />, { client: createFakeHost({}), state: { ...base, activeSessionByProject: { p1: null } } as never });
-    expect(screen.getByRole('form', { name: 'Composer' }).parentElement).toHaveClass('max-w-chat-wide');
+    // ticket 1259: every width uses the one class; the chat column's variables make Wide wide (responsive.test, readingWidth.test).
+    expect(screen.getByRole('form', { name: 'Composer' }).parentElement).toHaveClass('max-w-chat-auto');
     usePrefs.getState().update({ chatWidth: 'auto' });
   });
   it('an empty box shows a Send that looks disabled: a quiet fill, never the ink button (ticket 1175)', () => {

@@ -1,0 +1,6 @@
+{
+  "headline": "A streaming answer redraws less of the window.",
+  "behind": [
+    "The chat header and the rows under the transcript (queued messages, background work, workflows, scheduled work, the stop card) no longer redraw on every streamed word: parts redrawn per update fall from about 113 to 91 (measured)."
+  ]
+}

@@ -12,26 +12,26 @@ beforeEach(() => { localStorage.clear(); usePrefs.setState({ ...DEFAULT_PREFS })
 describe('Watch alerts settings (ticket 514)', () => {
   it('lists Stuck and Failing, on by default; the switch turns one off and back on; Over and Waiting have no control', async () => {
     const { user } = renderWithIdx(<ObserverSettings />);
-    for (const id of ['stuck', 'loop'] as const) expect(screen.getByRole('switch', { name: `${OBSERVER.rules[id].word}: ${OBSERVER.rules[id].label}` })).toBeChecked();
-    expect(screen.queryByRole('switch', { name: /Waiting: / })).toBeNull();
-    expect(screen.queryByRole('switch', { name: /Over: / })).toBeNull();
-    await user.click(screen.getByRole('switch', { name: /Stuck: / }));
+    for (const id of ['stuck', 'loop'] as const) expect(screen.getByRole('switch', { name: OBSERVER.rules[id].settingsLabel ?? OBSERVER.rules[id].label })).toBeChecked();
+    expect(screen.queryByRole('switch', { name: /Waiting/ })).toBeNull();
+    expect(screen.queryByRole('switch', { name: /Over what you expected/ })).toBeNull();
+    await user.click(screen.getByRole('switch', { name: OBSERVER.rules.stuck.settingsLabel ?? OBSERVER.rules.stuck.label }));
     expect(usePrefs.getState().observerOff).toEqual(['stuck']);
     expect(document.querySelector('[data-setting-key="observer.stuck"] [data-changed-dot]')).not.toBeNull();
-    await user.click(screen.getByRole('switch', { name: /Stuck: / }));
+    await user.click(screen.getByRole('switch', { name: OBSERVER.rules.stuck.settingsLabel ?? OBSERVER.rules.stuck.label }));
     expect(usePrefs.getState().observerOff).toEqual([]);
   });
 
   it('the row reset turns a rule back on and says so', async () => {
     usePrefs.setState({ observerOff: ['loop'] });
     const { user } = renderWithIdx(<ObserverSettings />);
-    await user.click(screen.getByRole('button', { name: /Reset to default: Failing: / }));
+    await user.click(screen.getByRole('button', { name: new RegExp(`Reset to default: ${OBSERVER.rules.loop.settingsLabel ?? OBSERVER.rules.loop.label}`) }));
     expect(usePrefs.getState().observerOff).toEqual([]);
   });
 
   it('the silent-job minutes show their default as the placeholder, reject a bad value, store a good one, and the row reset puts the default back', async () => {
     const { user } = renderWithIdx(<ObserverSettings />);
-    const box = screen.getByRole('textbox', { name: STUCK_JOBS.copy.settingLabel.replace(' (minutes)', '') });
+    const box = screen.getByRole('textbox', { name: STUCK_JOBS.copy.settingLabel });
     expect(box).toHaveAttribute('placeholder', String(STUCK_JOBS.capMinutes));
     await user.type(box, '0');
     await user.tab();
@@ -41,7 +41,7 @@ describe('Watch alerts settings (ticket 514)', () => {
     await user.type(box, '25');
     await user.tab();
     expect(usePrefs.getState().stuckJobMinutes).toBe(25);
-    await user.click(screen.getByRole('button', { name: /Reset to default: Flag silent background jobs after/ }));
+    await user.click(screen.getByRole('button', { name: new RegExp(`Reset to default: ${STUCK_JOBS.copy.settingLabel}`) }));
     expect(usePrefs.getState().stuckJobMinutes).toBeNull();
   });
 

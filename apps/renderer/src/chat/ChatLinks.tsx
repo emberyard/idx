@@ -8,7 +8,7 @@ import { cn } from '../lib/cn';
 import { useActions, useClient, useIdxStore } from '../store/context';
 import { useOptionalTerminalRegistry } from '../terminal/TerminalRegistryContext';
 import { sendToTerminal, type NotSent, type SentTo } from '../terminal/sendToTerminal';
-import { DropdownMenu, type MenuEntry } from '../ui';
+import { DropdownMenu, Tooltip, type MenuEntry } from '../ui';
 import { LinkHoverButtons, onLinkClick, onLinkKeyDown, useLinkMenuEntries } from '../links/LinkParts';
 import { fileMenu, openFile, pathWithLine, splitTarget, type OpenOptions } from '../files/openFile';
 import { useFileDeps } from '../files/useFileDeps';
@@ -127,8 +127,13 @@ export function ChatLinksProvider({ projectId, root, children }: { projectId: st
   return <ChatLinksContext.Provider value={value}>{children}</ChatLinksContext.Provider>;
 }
 
-/** ticket 1177 1b-17: hover darkens the text and the underline; pressed paints the pressed fill behind the words (radius xs); keyboard focus is the 2 px ring. */
-const LINK_CLASS = 'rounded-sm text-foreground underline decoration-muted-foreground/50 underline-offset-2 transition-quick [box-decoration-break:clone] hover:text-foreground-strong hover:decoration-foreground active:bg-overlay-pressed focus-ring';
+/**
+ * A link in message text, the same in your messages and the agent's, in prose, lists and tables: the calm link colour, no underline
+ * at rest; hover adds the underline, pressed paints the pressed fill behind the words, keyboard focus is the 2 px ring. A long URL
+ * breaks anywhere so it never runs past the column.
+ */
+export const MESSAGE_LINK = 'rounded-sm text-accent-text no-underline decoration-accent-text/60 underline-offset-2 [overflow-wrap:anywhere] transition-quick [box-decoration-break:clone] hover:underline active:bg-overlay-pressed focus-ring';
+const LINK_CLASS = MESSAGE_LINK;
 
 /** The context menu a link opens on right-click (Ctrl-click). */
 function LinkMenu({ anchor, open, onOpenChange, entries, label }: {
@@ -202,15 +207,17 @@ export function FileLink({ path, children }: { path: string; verify?: boolean; a
   const entries = dir ? folderMenu(r.abs) : links.fileMenu(target);
   return (
     <>
-      <a ref={ref} href={fileHref(r.abs)} data-file-link={r.abs} data-link-kind={r.kind} title={r.abs} className={cn(LINK_CLASS, 'cursor-pointer')}
-        onClick={(e) => {
-          e.preventDefault();
-          if (dir) void preload().openInEditor(r.abs, 'default');
-          else links.openFile(target, { other: e.metaKey, by: e.detail === 0 ? 'keyboard' : 'mouse' });
-        }}
-        onContextMenu={(e) => { e.preventDefault(); setMenu(true); }}>
-        {children}
-      </a>
+      <Tooltip label={r.abs}>
+        <a ref={ref} href={fileHref(r.abs)} data-file-link={r.abs} data-link-kind={r.kind} aria-description={r.abs} className={cn(LINK_CLASS, 'cursor-pointer')}
+          onClick={(e) => {
+            e.preventDefault();
+            if (dir) void preload().openInEditor(r.abs, 'default');
+            else links.openFile(target, { other: e.metaKey, by: e.detail === 0 ? 'keyboard' : 'mouse' });
+          }}
+          onContextMenu={(e) => { e.preventDefault(); setMenu(true); }}>
+          {children}
+        </a>
+      </Tooltip>
       {menu ? <LinkMenu anchor={ref} open={menu} onOpenChange={setMenu} entries={entries} label={r.abs} /> : null}
     </>
   );

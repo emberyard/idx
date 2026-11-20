@@ -1,6 +1,6 @@
 import { Sparkles } from 'lucide-react';
 import { HISTORY, LONG_CHAT, SEARCH, resolveEndOfTurnLimits } from '#config';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, memo } from 'react';
 import { cn } from '../lib/cn';
 import { useClient, useIdx, useIdxStore } from '../store/context';
 import { loadMessages, loadOlderMessages } from '../store/hydrate';
@@ -8,7 +8,7 @@ import { EMPTY_MESSAGES, EMPTY_PERMISSIONS, NO_HISTORY } from '../store/store';
 import { BackgroundWork } from './BackgroundWork';
 import { WorkflowRows } from './WorkflowRows';
 import { ScheduledWork } from './ScheduledWork';
-import { LiveStatusLine } from './LiveStatusLine';
+import { itemsSig, LiveStatusLine } from './LiveStatusLine';
 import { LiveItemsContext } from './liveItems';
 import { PermissionCard } from './PermissionCard';
 import { NextWaitingRow } from '../approval/NextWaitingRow';
@@ -17,6 +17,7 @@ import { ProjectRootContext } from './ToolStep';
 import { FoldScopeContext } from '../ui/Fold';
 import { DetailLevelContext, useChatDetailLevel } from './detailLevel';
 import { useReadingWidth } from '../lib/readingWidth';
+import { NoMessagesYet } from './EmptyThreadTitle';
 import { AsyncBoundary, Button, EmptyState, SkeletonList } from '../ui';
 import { paintMatches } from './find';
 import { buildTimeline } from './timeline';
@@ -46,6 +47,13 @@ const INSIDE_TURN = new Set<string>(['work', 'text', 'files', 'agent', 'summary'
 /** Keys that scroll the transcript by hand (ticket 400: they pause Follow mode). */
 const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', ' ']);
 
+/** Ticket 1259: rows that read the store by session id. The transcript renders on every streamed token; these skip it. */
+const OutgoingRowsMemo = memo(OutgoingRows);
+const BackgroundWorkMemo = memo(BackgroundWork);
+const WorkflowRowsMemo = memo(WorkflowRows);
+const ScheduledWorkMemo = memo(ScheduledWork);
+const TranscriptStopErrorMemo = memo(TranscriptStopError);
+
 export function Transcript({ sessionId }: { sessionId: string | null }) {
   const client = useClient();
   const store = useIdxStore();
@@ -65,6 +73,9 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   const endSteps = usePrefs((p) => p.endOfTurnSteps);
   const rawView = useRawTranscript((s) => (sessionId ? s.raw[sessionId] === true : false));
   const items = useMemo(() => buildTimeline(messages, working, resolveEndOfTurnLimits(endSeconds, endSteps), rawView), [messages, working, endSeconds, endSteps, rawView]);
+  // A text token keeps this signature. Follow and the queued-bubble context hold the previous items; the row list still maps `items`.
+  const sig = itemsSig(items);
+  const stableItems = useMemo(() => items, [sig]);
   const shown = useMemo(() => foldFinishedAgents(items), [items]);
   // ticket 802: a chat you were not looking at (another chat, or this window unfocused) keeps a watermark.
   const [winFocus, setWinFocus] = useState(() => typeof document !== 'undefined' && document.hasFocus() && document.visibilityState === 'visible');
@@ -98,7 +109,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   const followLab = useLab('chats.follow-mode').allows({ projectId: project?.id ?? null });
   const [paused, setPaused] = useState<{ sessionId: string | null; openId: string | null } | null>(null);
   const pausedHere = paused !== null && paused.sessionId === sessionId;
-  const follow = useMemo(() => (followLab && working ? followTarget(items, pausedHere ? { openId: paused!.openId } : null) : null), [followLab, working, items, pausedHere, paused]);
+  const follow = useMemo(() => (followLab && working ? followTarget(stableItems, pausedHere ? { openId: paused!.openId } : null) : null), [followLab, working, stableItems, pausedHere, paused]);
   const followNow = useRef(follow);
   followNow.current = follow;
   useEffect(() => { if (!working) setPaused(null); }, [working, sessionId]);
@@ -238,7 +249,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
       errorTitle="This chat didn't load"
       compact={false}
       skeleton={slowFirstPage ? <div className={cn('mx-auto w-full px-gutter py-6', width)}><SkeletonList rows={3} rowClassName="h-control" label="Loading transcript" /></div> : null}
-      empty={<div role="status" className="flex max-w-md flex-col items-start gap-1 py-8 text-left"><p className="text-sm text-muted-foreground">Write below. This chat is empty.</p></div>}
+      empty={<NoMessagesYet />}
     >
       {history.loadingOlder ? (
         // Overlaid at the top edge, outside the row flow, so it never shifts the rows being read.
@@ -258,29 +269,42 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         </div>
       ) : null}
       <div ref={logRef} role="log" aria-label="Transcript" aria-live="polite" className={cn('mx-auto flex min-h-full w-full flex-col justify-start gap-transcript px-gutter pb-6 pt-6 [overflow-anchor:none] [&>:empty]:hidden', width)}>
+        <div aria-hidden className="pointer-events-none sticky top-0 z-10 -mb-4 h-4 shrink-0 bg-linear-to-b from-background to-transparent" />
         <h2 className="sr-only">Transcript</h2>
-        <LiveItemsContext.Provider value={items}>
+        <LiveItemsContext.Provider value={stableItems}>
           <FollowContext.Provider value={follow}>
-          {windowed.map((item, i) => (
-            <div key={item.id} data-row-id={item.id} className={cn(i > 0 && INSIDE_TURN.has(item.kind) && INSIDE_TURN.has(windowed[i - 1]!.kind) && '-mt-3')}>
-              {mark?.dividerId && itemOwnsMessage(item.id, mark.dividerId) ? <NewSinceDivider /> : null}
-              {item.kind === 'finished-agents'
-                ? <FinishedAgentsRow group={item} sessionId={sessionId} />
-                : <TranscriptRow item={item} sessionId={sessionId} latest={item.id === lastAnswerId} enter={seen !== null && !seen.has(item.id)} />}
-            </div>
-          ))}
-          {/* ticket 1161: the live line sits directly under the turn while a reply runs: step, its elapsed time, last output age. */}
-          <LiveStatusLine sessionId={sessionId} items={items} />
+          {(() => {
+            // Queued messages are always the trailing items; the live line sits between the steps and them.
+            const firstQueued = windowed.findIndex((it) => it.kind === 'user' && it.queued);
+            const split = firstQueued < 0 ? windowed.length : firstQueued;
+            const row = (item: (typeof windowed)[number], i: number) => (
+              <div key={item.id} data-row-id={item.id} className={cn(i > 0 && INSIDE_TURN.has(item.kind) && INSIDE_TURN.has(windowed[i - 1]!.kind) && '-mt-3')}>
+                {mark?.dividerId && itemOwnsMessage(item.id, mark.dividerId) ? <NewSinceDivider /> : null}
+                {item.kind === 'finished-agents'
+                  ? <FinishedAgentsRow group={item} sessionId={sessionId} />
+                  : <TranscriptRow item={item} sessionId={sessionId} latest={item.id === lastAnswerId} enter={seen !== null && !seen.has(item.id)} />}
+              </div>
+            );
+            return (
+              <>
+                {windowed.slice(0, split).map((item, i) => row(item, i))}
+                {/* The live line sits directly under the turn while a reply runs: step, its elapsed time, last output age. */}
+                <LiveStatusLine sessionId={sessionId} items={items} slot="turn" />
+                {windowed.slice(split).map((item, i) => row(item, split + i))}
+              </>
+            );
+          })()}
           </FollowContext.Provider>
         </LiveItemsContext.Provider>
         {/* ticket 663: what was just sent, on screen before the host has it (the CLI may still be starting). */}
-        <OutgoingRows outKey={sessionId} sessionId={sessionId} />
-        <BackgroundWork sessionId={sessionId} />
-        <WorkflowRows sessionId={sessionId} />
-        <ScheduledWork sessionId={sessionId} />
+        <OutgoingRowsMemo outKey={sessionId} sessionId={sessionId} />
+        <BackgroundWorkMemo sessionId={sessionId} />
+        <WorkflowRowsMemo sessionId={sessionId} />
+        <ScheduledWorkMemo sessionId={sessionId} />
         {/* ticket 705: where the chat stands, when it is opened after being idle (one per chat: keyed so the open time is per chat). */}
         {/* ticket 926: a chat that stopped with an error ends with what went wrong and Retry, where the reader's eye already is. */}
-        <TranscriptStopError sessionId={sessionId} />
+        <TranscriptStopErrorMemo sessionId={sessionId} />
+        <LiveStatusLine sessionId={sessionId} items={items} slot="after" />
         <RecapCard key={`recap-${sessionId}`} sessionId={sessionId} summary={latestSummary(items)} />
         {sessionId ? <ReplyCard key={`reply-${sessionId}`} sessionId={sessionId} /> : null}
         {pending.filter((p) => p.sessionId === sessionId).map((p, i) => <PermissionCard key={p.id} permission={p} active={i === 0 && focused} enter={seen !== null && !seen.has(p.id)} />)}

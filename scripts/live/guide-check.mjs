@@ -37,7 +37,7 @@ try {
   await c.shot(join(OUT, 'guide.png'));
 
   const openedSettings = await c.eval(`(() => { const b = document.querySelector('[data-guide-topic="approvals"] button'); if (!b) return false; b.click(); return true; })()`);
-  check('approvals topic opens Settings', openedSettings && (await until('settings', () => c.eval(`document.querySelector('h1')?.textContent ?? ''`), 8000).then((t) => /Trust/.test(t)).catch(() => false)));
+  check('approvals topic opens Settings', openedSettings && (await until('settings', () => c.eval(`document.querySelector('[data-settings-page-title]')?.textContent ?? ''`), 8000).then((t) => /Trust/.test(t)).catch(() => false)));
   await c.shot(join(OUT, 'settings.png'));
 
   await key(c, 'Escape', 'Escape', 27);
@@ -57,7 +57,7 @@ try {
   await c.eval(`(() => { const a = document.querySelector('[data-testid="settings-nav-advanced"]'); if (a && a.getAttribute('aria-expanded') !== 'true') a.click(); })()`);
   await until('about entry', () => c.eval(`!!document.querySelector('[data-testid="settings-nav-about"]')`), 4000);
   const about = await c.eval(`(() => { const b = document.querySelector('[data-testid="settings-nav-about"]'); if (!b) return false; b.click(); return true; })()`);
-  await until('about page', () => c.eval(`document.querySelector('h1')?.textContent === 'About'`), 8000);
+  await until('about page', () => c.eval(`document.querySelector('[data-settings-page-title]')?.textContent === 'About'`), 8000);
   const fromSettings = await c.eval(`(() => { const b = [...document.querySelectorAll('button')].find((x) => x.getAttribute('aria-label') === 'Guide'); if (!b) return false; b.click(); return true; })()`);
   check('Settings ▸ About opens the guide', about && fromSettings && (await until('settings→guide', () => guideOpen(c), 5000).catch(() => false)));
   await c.shot(join(OUT, 'from-settings.png'));

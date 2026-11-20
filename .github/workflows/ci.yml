@@ -78,6 +78,9 @@ jobs:
           grep -E '^(packages|dependents|guards)=' "$RUNNER_TEMP/ci-lane.txt" >> "$GITHUB_OUTPUT"
           echo "files:"
           cat "$RUNNER_TEMP/ci-files.txt"
+      # The product docs pack rulings (safety rules, names) are pinned by a test. `changes` runs on every pull request, docs-only ones included.
+      - name: Docs pack
+        run: node --test scripts/ci/product-docs.test.mjs
 
   # IDX-844: the fast lane's tests. Runs only when `changes` classified the PR as a release version bump (see above). Covers what a bump
   # touches: version fields, README line, changelog, ROLLBACK.knownSchemas, the phone protocol snapshot and the release scripts.
@@ -382,6 +385,12 @@ jobs:
           cache: pnpm
       - name: Install
         run: pnpm install --frozen-lockfile
+      - name: Install the browser the narrow-width check opens
+        run: pnpm --dir apps/renderer exec node ./node_modules/playwright-core/cli.js install --with-deps chromium
+      # IDX-1207: the phone narrow-width check serves the phone app through vite, which imports @idx/tokens/tokens.css (built, in dist/).
+      # Without this step that check failed on every run for a missing file, not for anything it looks at.
+      - name: Build the tokens package
+        run: pnpm --filter @idx/tokens build
       - name: Look-and-wording checks (not blocking)
         run: pnpm test:appearance
 

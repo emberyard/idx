@@ -71,3 +71,11 @@ it('opens links externally', async () => {
   await userEvent.click(screen.getByRole('link', { name: 'docs' }));
   expect(pm().openExternal).toHaveBeenCalledWith('https://example.com');
 });
+
+it('a table is as wide as its content, not the whole column, and scrolls when wider', () => {
+  const css = readFileSync(join(process.cwd(), 'src/styles.css'), 'utf8');
+  // ticket 1259: max-content (capped by the breakout room) so a table uses the room before it wraps its cells.
+  expect(css).toMatch(/& > \[data-table\] \{ width: max-content; \}/);
+  expect(css).toMatch(/& table \{[^}]*width: auto; min-width: 0;/);
+  expect(css).not.toMatch(/& table \{[^}]*min-width: 100%/);
+});
