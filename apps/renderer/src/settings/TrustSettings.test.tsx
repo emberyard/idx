@@ -63,11 +63,11 @@ describe('Trust level tabs (ticket 586)', () => {
     expect(tab.querySelector('svg')).toBeNull();
     expect(tab.className).not.toMatch(/danger|error|warning|attn/);
     expect(screen.getByRole('tab', { name: 'Accept edits' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tab', { name: 'Accept edits' })).toHaveClass('bg-overlay-selected', 'border-field-border');
+    expect(screen.getByRole('tab', { name: 'Accept edits' })).toHaveClass('bg-overlay-selected', 'border-muted-foreground');
     await user.click(tab);
     const picked = screen.getByRole('tab', { name: 'Bypass' });
     expect(picked).toHaveAttribute('aria-selected', 'true');
-    expect(picked).toHaveClass('bg-overlay-selected', 'border-field-border');
+    expect(picked).toHaveClass('bg-overlay-selected', 'border-muted-foreground');
     expect(picked.className).not.toMatch(/danger|warning|attn/);
     expect(picked.querySelector('[data-tab-check]')).toBeNull();
   });

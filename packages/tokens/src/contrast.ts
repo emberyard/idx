@@ -204,7 +204,7 @@ export const PAIRS: readonly Pair[] = [
   S('menu hover vs popover', menuHover, pop, { min: 1.1 }),
   S('segmented / sort pressed (aria-pressed:bg-tab-active) vs popover', menuRow, pop, { min: 1.1 }),
   S('segmented tab selected vs track', ['card', ['input', 40], 'overlay-selected'], ['card', ['input', 40]], { min: 1.1 }),
-  T('segmented tab selected outline on the track', 'field-border', ['card', ['input', 40]], 'ui'),
+  T('segmented tab selected outline on the track', 'muted-foreground', ['card', ['input', 40]], 'ui'),
   S('switch on fill vs the card (off track is the card, outlined)', ['primary'], ['card'], { min: 3 }),
   T('switch off outline on card', 'field-border', ['card'], 'ui'),
   T('switch on label on the on fill', 'primary-foreground', ['primary']),

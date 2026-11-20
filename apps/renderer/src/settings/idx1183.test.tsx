@@ -37,8 +37,8 @@ describe('IDX-1183 Settings', () => {
 
   it('a picked two-way choice has an edge as well as a fill (Run and tell me / Ask me first)', () => {
     const { container } = render(<Segmented label="z" value="a" onValueChange={() => undefined} options={[{ value: 'a', label: 'Run and tell me' }, { value: 'b', label: 'Ask me first' }]} />);
-    expect(within(container).getByRole('radio', { name: 'Run and tell me' }).className).toContain('border-field-border');
-    expect(within(container).getByRole('radio', { name: 'Ask me first' }).className).not.toContain('border-field-border');
+    expect(within(container).getByRole('radio', { name: 'Run and tell me' }).className).toContain('border-muted-foreground');
+    expect(within(container).getByRole('radio', { name: 'Ask me first' }).className).not.toContain('border-muted-foreground');
   });
 
   it('Bypass wears the danger colour whether or not it is picked; the other tabs do not', () => {
