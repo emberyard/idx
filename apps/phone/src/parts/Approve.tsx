@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ALLOW_ALL_SAFE } from '@idx/protocol/config-allow-all-safe';
 import { allowingRow, APPROVAL_TEST_IDS, createPendingAllows, denyNoteMessage, riskOf, type AllowSend, type ArmedAllow, type Risk } from '@idx/phone-core';
-import { combineApproval, type JudgeContext } from '@idx/protocol/approvals';
+import { combineApproval, judgeContextFromWire, type JudgeContext } from '@idx/protocol/approvals';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
 import { PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/config';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
@@ -26,7 +26,7 @@ function shellOf(p: Pick<Permission, 'tool' | 'input'>): string | null {
 
 function ctxOf(p: Permission, overlay?: JudgeContext | null): JudgeContext | null {
   if (overlay?.cwd && overlay.home) return overlay;
-  if (p.judgeCwd && p.judgeHome) return { cwd: p.judgeCwd, home: p.judgeHome };
+  if (p.judgeCwd && p.judgeHome) return judgeContextFromWire(p.judgeCwd, p.judgeHome);
   return null;
 }
 

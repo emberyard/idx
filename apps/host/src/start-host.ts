@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { EMAIL } from '@idx/protocol/config-email';
+import { execFileSync } from 'node:child_process';
 import { homedir, hostname } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import {
@@ -313,6 +314,17 @@ export function applyNavMigration(projects: ProjectService, db: Db, log: Log): v
 }
 
 const ok = { ok: true as const };
+
+/** The Mac's own name as its owner set it (System Settings > General > About), not the network host name. Never throws. */
+function macDisplayName(): string {
+  if (process.platform === 'darwin') {
+    try {
+      const out = execFileSync('/usr/sbin/scutil', ['--get', 'ComputerName'], { encoding: 'utf8', timeout: 2000 }).trim();
+      if (out) return out;
+    } catch { /* fall back to the host name */ }
+  }
+  return hostname().split('.')[0] || hostname();
+}
 
 export async function startHost(options: StartHostOptions = {}): Promise<RunningHost> {
   const paths = options.dataDir ? idxPathsFromRoot(options.dataDir) : idxPaths(homedir());
@@ -841,7 +853,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     return answerContextReview({ text: p.text, at: p.at, compaction: p.compaction, projectPath, memory: lines, allowed });
   }, keepAwake, snooze, resumeAt: createResumeAtReset({ now, log: (m) => log(m), send: (sessionId, text) => sessions.send(sessionId, { text }) }), annotations: new AnnotationService({ db, now, labs }), lessons, health, chatTimeline: (id) => chatTimeline(db, id), orchestration, onPresence: (p) => { approvals.presence(p); if (p.appFocused) void usageMonitor.onWindowFocus(); }, shellEnv: options.shellEnv }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
-    machine: { hostId, platform: process.platform, headless: options.headless === true, address: bind, name: hostname().split('.')[0] || hostname() },
+    machine: { hostId, platform: process.platform, headless: options.headless === true, address: bind, name: macDisplayName() },
   });
   // IDX-114 (temporary): Pick projects from Yantra (read-only on Yantra). One line to remove once Rahul is off Yantra.
   registerYantraImport(server, { projects, log });

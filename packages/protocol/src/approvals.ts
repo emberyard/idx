@@ -19,6 +19,20 @@ export interface JudgeContext {
   resolvePath?: ((p: string) => string) | undefined;
 }
 
+/** What `judgeHome` carries over the wire: a marker, never the Mac's home path (it holds the user name). */
+export const JUDGE_HOME_MARKER = '~';
+const STAND_IN_HOME = '/home/user';
+/** The folder a request is judged in, with the home folder written as `~`. A folder outside home stays as it is. */
+export function judgeCwdForWire(cwd: string, home: string): string {
+  if (cwd === home) return JUDGE_HOME_MARKER;
+  return home && cwd.startsWith(home.endsWith('/') ? home : home + '/') ? JUDGE_HOME_MARKER + cwd.slice(home.length) : cwd;
+}
+/** The context a card judges with, from what arrived over the wire. A `~` home becomes a stand-in folder so zones still work. */
+export function judgeContextFromWire(cwd: string, home: string): JudgeContext {
+  if (home !== JUDGE_HOME_MARKER) return { cwd, home };
+  return { cwd: cwd === JUDGE_HOME_MARKER ? STAND_IN_HOME : cwd.startsWith('~/') ? STAND_IN_HOME + cwd.slice(1) : cwd, home: STAND_IN_HOME };
+}
+
 const RANK: Record<ApprovalLevel, number> = { safe: 0, caution: 1, serious: 2 };
 const j = (level: ApprovalLevel, ruleId: string, reason: string): Judgement => ({ level, ruleId, reason });
 const worst = (a: Judgement, b: Judgement): Judgement => (a.ruleId === 'bash.noop' || RANK[b.level] > RANK[a.level] ? b : a);
@@ -336,6 +350,45 @@ const DELETE_CMDS = ['rm', 'rmdir', 'unlink', 'trash'];
 const PACKAGERS = ['npm', 'pnpm', 'yarn', 'bun'];
 const PACKAGER_NOT_SCRIPT = ['install', 'i', 'add', 'ci', 'update', 'up', 'upgrade', 'remove', 'rm', 'uninstall', 'link', 'publish', 'dlx', 'x'];
 const DELETE_LIST_CAP = 3;
+/** A script whose name says it ships, publishes or touches production is serious, whichever packager runs it. */
+const SHIPPING_SCRIPT = /deploy|publish|release|ship|prod/i;
+/** Files a plain `>` or `truncate` must not empty without a look: manifests, locks, env files, databases, project notes. */
+const PROTECTED_FILE = /(^|\/)(package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|tsconfig[^/]*\.json|\.env[^/]*|\.gitignore|CLAUDE\.md|[^/]+\.(sqlite3?|db))$/i;
+
+/**
+ * Commands that throw work away or move it out of the project and that the shell judge calls safe: discarding changes with checkout or
+ * restore, dropping a stash, deleting a branch, a clean target, a recursive permission change, a move out of the project, emptying a
+ * file. A step returns the lowest level that is honest: at least caution, so the 5 second Allow never arms on it.
+ */
+function discardsWork(command: string, ctx: JudgeContext): { level: ApprovalLevel; reason: string } | null {
+  let out: { level: ApprovalLevel; reason: string } | null = null;
+  const raise = (level: ApprovalLevel, reason: string): void => { if (!out || RANK[level] > RANK[out.level]) out = { level, reason }; };
+  for (const s of splitCommand(command).segments) {
+    const words = s.words;
+    const cmd = (words[0] ?? '').split('/').pop() ?? '';
+    const args = words.slice(1);
+    const positional = args.filter((w) => !w.startsWith('-'));
+    for (const t of s.redirects) if (PROTECTED_FILE.test(t)) raise('caution', `Overwrites ${t.split('/').pop()}`);
+    if (cmd === 'git') {
+      const sub = positional[0] ?? '';
+      const after = positional.slice(1);
+      if (sub === 'checkout' && (args.includes('--') || after.includes('.') || args.includes('-f') || args.includes('--force'))) raise('caution', 'Throws away uncommitted changes');
+      if (sub === 'restore' && !(args.includes('--staged') && !args.includes('--worktree'))) raise('caution', 'Throws away uncommitted changes');
+      if (sub === 'switch' && (args.includes('--discard-changes') || args.includes('-f') || args.includes('--force'))) raise('caution', 'Throws away uncommitted changes');
+      if (sub === 'stash' && (after[0] === 'drop' || after[0] === 'clear')) raise('caution', 'Deletes saved work');
+      if (sub === 'branch' && args.some((w) => w === '-D' || w === '-fd' || w === '-df' || (w === '--delete' || w === '-d') && (args.includes('-f') || args.includes('--force')))) raise('caution', 'Deletes a branch');
+      if (sub === 'reflog' && (after[0] === 'expire' || after[0] === 'delete')) raise('caution', 'Deletes git history safety nets');
+    }
+    if (cmd === 'make' && positional.some((w) => /^(dist)?clean$|^clobber$|^distclean$|^nuke$/.test(w))) raise('caution', 'Runs a clean target that deletes files');
+    if ((cmd === 'chmod' || cmd === 'chown') && args.some((w) => w === '-R' || w === '--recursive')) raise('caution', 'Changes permissions on a whole folder');
+    if (cmd === 'truncate') raise('caution', 'Empties a file');
+    if (cmd === 'mv' && positional.length >= 2) {
+      const dest = positional[positional.length - 1]!;
+      if (zoneOf(dest, ctx) !== 'project' && positional.slice(0, -1).some((src) => zoneOf(src, ctx) === 'project')) raise('caution', 'Moves files out of this project');
+    }
+  }
+  return out;
+}
 
 function recursiveDelete(command: string): boolean {
   for (const s of splitCommand(command).segments) {
@@ -377,7 +430,7 @@ function capDelete(paths: string[]): string {
   return `Deletes ${paths.length} paths: ${paths.slice(0, DELETE_LIST_CAP).join(', ')} and ${paths.length - DELETE_LIST_CAP} more`;
 }
 
-const worseLevel = (a: ApprovalLevel, b: ApprovalLevel): ApprovalLevel => (RANK[b] > RANK[a] ? b : a);
+export const worseLevel = (a: ApprovalLevel, b: ApprovalLevel): ApprovalLevel => (RANK[b] > RANK[a] ? b : a);
 
 /** Paths a delete step names, in order, flags left out. Shared by the desktop card and the phone card. */
 export function deleteTargets(command: string): string[] {
@@ -420,7 +473,7 @@ export function approvalForCommand(command: string, ctx: JudgeContext): { level:
   }
   const script = scriptName(command);
   if (script && packagerScript(command) && paths.length === 0) {
-    if (/deploy|publish/i.test(script)) {
+    if (SHIPPING_SCRIPT.test(script)) {
       level = 'serious';
       reason = `Runs the ${script} script from package.json`;
     } else reason = 'Runs a script from package.json';
@@ -431,6 +484,8 @@ export function approvalForCommand(command: string, ctx: JudgeContext): { level:
     if (reason.startsWith('Unrecognised command:')) reason = 'Runs a command this app has not classified';
   }
   if (judged.ruleId === 'bash.script') reason = 'Runs a program in this project';
+  const discards = discardsWork(command, ctx);
+  if (discards && RANK[discards.level] > RANK[worseLevel(judged.level, level)]) { level = discards.level; reason = discards.reason; }
   return { level: worseLevel(judged.level, level), reason };
 }
 

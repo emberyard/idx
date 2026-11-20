@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { approvalForCommand, deleteTargets, judgeBash, judgeTool, splitCommand } from '../src/approvals.js';
+import { JUDGE_HOME_MARKER, approvalForCommand, deleteTargets, judgeBash, judgeContextFromWire, judgeCwdForWire, judgeTool, splitCommand } from '../src/approvals.js';
 import { BYPASS_HELD } from '../src/config-bypass.js';
 import { APPROVALS } from '../src/config.js';
 
@@ -72,6 +72,27 @@ describe('risk judge (IDX-179)', () => {
     expect(approvalForCommand('git reset --hard', ctx).level).toBe('serious');
     expect(approvalForCommand('frobnicate --x', ctx).level).toBe('serious');
     expect(approvalForCommand('node scripts/resize.mjs', ctx).reason).toBe('Runs a program in this project');
+  });
+  it('work-destroying neighbours are never Low, and npm and pnpm rate a release script alike', () => {
+    for (const c of ['git checkout -- .', 'git checkout .', 'git restore .', 'git stash drop', 'git stash clear', 'git branch -D main', 'make clean', 'chmod -R 777 .', 'mv src /tmp', 'truncate -s 0 db.sqlite', 'echo hi > package.json']) {
+      expect(approvalForCommand(c, ctx).level, c).not.toBe('safe');
+    }
+    expect(approvalForCommand('npm run release', ctx).level).toBe('serious');
+    expect(approvalForCommand('pnpm release', ctx).level).toBe('serious');
+    expect(approvalForCommand('yarn ship', ctx).level).toBe('serious');
+    for (const c of ['git checkout main', 'git switch -c x', 'git restore --staged a.ts', 'git branch -d merged', 'mv a.ts b.ts', 'echo hi > notes.txt', 'git stash', 'pnpm test']) {
+      expect(approvalForCommand(c, ctx).level, c).toBe('safe');
+    }
+  });
+  it('the home folder is never sent whole: a folder inside home goes as ~/…', () => {
+    expect(judgeCwdForWire('/Users/me/code/app', '/Users/me')).toBe('~/code/app');
+    expect(judgeCwdForWire('/Users/me', '/Users/me')).toBe('~');
+    expect(judgeCwdForWire('/Volumes/x/app', '/Users/me')).toBe('/Volumes/x/app');
+    const wire = judgeContextFromWire('~/code/app', JUDGE_HOME_MARKER);
+    expect(JSON.stringify(wire)).not.toContain('/Users/me');
+    expect(approvalForCommand('rm -rf ~/Documents/a', wire).level).toBe('serious');
+    expect(approvalForCommand('git checkout -- .', wire).level).toBe('caution');
+    expect(judgeContextFromWire('/a', '/Users/me')).toEqual({ cwd: '/a', home: '/Users/me' });
   });
   it('compound commands take the worst part, with its rule id and a reason', () => {
     const r = bash('pnpm test && git push -f');

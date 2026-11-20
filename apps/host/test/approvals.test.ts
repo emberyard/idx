@@ -254,6 +254,16 @@ describe('riskOf (IDX-585)', () => {
     expect(s?.level).toBe('serious');
     expect(s?.reason).toMatch(/\S/);
   });
+  it('a command that throws work away is never SAFE, so the timeout never allows it', () => {
+    settings = { approvalTimeoutSec: 5 };
+    const a = make();
+    a.setFocus('w1', true, 's1');
+    for (const command of ['git checkout -- .', 'git stash drop', 'git branch -D main', 'make clean', 'npm run release']) {
+      expect(a.riskOf('s1', { tool: 'Bash', input: { command } })?.level, command).not.toBe('safe');
+      expect(a.plan('s1', req(`p-${command}`, 'Bash', { command })), command).toEqual({});
+    }
+    expect(a.riskOf('s1', { tool: 'Bash', input: { command: 'npm run release' } })?.level).toBe('serious');
+  });
   it('has no verdict for a question, a plan, a form or an unknown chat', () => {
     const a = make();
     expect(a.riskOf('s1', { tool: 'AskUserQuestion', input: {} })).toBeUndefined();

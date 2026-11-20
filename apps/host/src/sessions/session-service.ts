@@ -86,7 +86,7 @@ import { ShellRuns, shellContextText } from './shell-runs.js';
 import { JobLedger } from './job-ledger.js';
 import { BackgroundJobs, type BackgroundJobsDeps } from './background-jobs.js';
 import { plainCommand } from '@idx/protocol/jobs';
-import { summarizeTool } from '@idx/protocol/approvals';
+import { JUDGE_HOME_MARKER, judgeCwdForWire, summarizeTool } from '@idx/protocol/approvals';
 import { AWAY_ANSWER } from '@idx/protocol/config-away';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { EMAIL } from '@idx/protocol/config-email';
@@ -3693,9 +3693,8 @@ export class SessionService {
     const risk = this.riskOf(p);
     const held = this.heldOf(p);
     let judgeCwd: string | undefined;
-    try { const s = this.store.getSession(p.sessionId); if (s) judgeCwd = this.cwdFor(s); } catch { /* a request with no chat still shows */ }
-    const judgeHome = homedir();
-    return { ...p, ...(risk ? { risk } : {}), ...(held ? { held } : {}), ...(judgeCwd ? { judgeCwd } : {}), ...(judgeHome ? { judgeHome } : {}) };
+    try { const s = this.store.getSession(p.sessionId); if (s) judgeCwd = judgeCwdForWire(this.cwdFor(s), this.deps.home ?? homedir()); } catch { /* a request with no chat still shows */ }
+    return { ...p, ...(risk ? { risk } : {}), ...(held ? { held } : {}), ...(judgeCwd ? { judgeCwd, judgeHome: JUDGE_HOME_MARKER } : {}) };
   }
   /** IDX-739: why Bypass held this request (the card's "Held in Bypass: …" line). */
   private heldOf(p: Permission): Permission['held'] {
