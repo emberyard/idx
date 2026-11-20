@@ -87,8 +87,8 @@ export function SettingsView({ inDialog = false }: { inDialog?: boolean } = {}) 
   }, [actions]);
   return (
     <div ref={outer} onScroll={fade.onScroll} data-fade={fade.fade === 'none' ? undefined : fade.fade} className={cn('edge-fade-y @container min-h-0 flex-1 overflow-y-auto overscroll-contain', inDialog ? 'h-full px-0' : 'h-0 px-gutter')}>
-      <div ref={page} data-settings-layout={stack ? 'stack' : 'split'} data-testid="settings-column" style={inDialog ? undefined : { maxWidth: LAYOUT.settingsColumnWidth }}
-        className={cn('flex w-full flex-col gap-8 pb-12', inDialog ? 'px-6 pt-6' : 'ml-12 mr-auto pt-8')}>
+      <div ref={page} data-settings-layout={stack ? 'stack' : 'split'} data-testid="settings-column" style={{ maxWidth: LAYOUT.settingsColumnWidth }}
+        className={cn('flex w-full flex-col gap-8 pb-12', inDialog ? 'mx-auto px-6 pt-6' : 'ml-12 mr-auto pt-8')}>
         {topNav ? <TopNav section={section} /> : null}
         {listing ? <SettingsSearchResults /> : (
           <>
@@ -121,10 +121,11 @@ export function SettingsShell() {
   const { width } = useWindowSize();
   const topNav = width < LAYOUT.settingsTopNavBelow;
   return (
-    <div data-settings-scrim className="app-no-drag fixed inset-0 z-40 flex bg-background">
-      <div data-settings-dialog data-settings-pane="full" className="flex h-full min-h-0 w-full overflow-hidden bg-background text-foreground" style={{ borderRadius: 0 }}>
+    <div data-settings-scrim className="app-no-drag fixed inset-0 z-40 flex flex-col bg-background">
+      <div aria-hidden data-settings-titlebar className="app-drag h-topbar w-full shrink-0" />
+      <div data-settings-dialog data-settings-pane="full" className="flex min-h-0 w-full flex-1 overflow-hidden rounded-none bg-background text-foreground">
         {topNav ? null : (
-          <div className="w-72 shrink-0 overflow-y-auto border-e border-border">
+          <div className="w-settings-nav shrink-0 overflow-y-auto border-e border-border">
             <SettingsNav plain />
           </div>
         )}

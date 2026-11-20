@@ -781,6 +781,6 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 }
 /* Change 24: the settings dialog box. */
 [data-settings-dialog] {
-  background: var(--idx-popover);
-  border-radius: var(--idx-radius-xl);
+  background: var(--idx-background);
+  border-radius: 0;
 }
