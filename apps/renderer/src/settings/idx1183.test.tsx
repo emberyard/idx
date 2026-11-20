@@ -65,10 +65,11 @@ describe('IDX-1183 Settings', () => {
   });
 
   it('Settings is a 720 px column anchored left of the pane (IDX-1183 r3)', async () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
     page('general');
     const col = await screen.findByTestId('settings-column');
     expect(parseInt(col.style.maxWidth, 10)).toBe(720);
-    expect(col.className).toContain('mx-auto');
+    expect(col.className).toContain('ml-12');
   });
 
   it('the settings search box rings only after Tab (IDX-1183 r3)', async () => {

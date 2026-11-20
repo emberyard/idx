@@ -20,13 +20,14 @@ import { type ProjectRow, projectRows, sortProjectRows, workingByProject } from 
 /** One set of column classes shared by the header and every row so they line up. The widths and the container widths each column appears at are the spec's. */
 const COL = {
   status: 'flex size-icon shrink-0 items-center justify-center',
-  name: 'flex min-w-16 flex-[3] items-center gap-1.5 @2xl:min-w-48',
-  about: 'hidden min-w-0 flex-[3] @4xl:block',
+  // N10-95-03: the description answers "which project is this", so it gets the bigger share and shows from a 768 px table; Path and State give way first.
+  name: 'flex min-w-16 flex-[2] items-center gap-1.5 @2xl:min-w-40',
+  about: 'hidden min-w-56 flex-[3] @3xl:block',
   needs: 'flex w-22 min-w-0 shrink items-center justify-end gap-1 overflow-hidden tabular-nums',
   working: 'hidden w-22 shrink-0 items-center justify-end gap-1 tabular-nums @lg:flex',
   chats: 'hidden w-16 shrink-0 text-right tabular-nums @lg:block',
   activity: 'hidden w-24 shrink-0 text-right tabular-nums @xl:block',
-  state: 'hidden w-28 shrink-0 @4xl:block',
+  state: 'hidden w-28 shrink-0 @5xl:block',
   path: 'hidden min-w-0 flex-[2] @6xl:block',
   /** The row's own actions: a slot in the row (never drawn over a column), wide enough for Open, Pin and the menu. */
   actions: 'flex w-28 shrink-0 items-center justify-end gap-1',

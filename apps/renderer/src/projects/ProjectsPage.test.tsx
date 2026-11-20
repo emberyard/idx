@@ -57,11 +57,15 @@ describe('Projects page (ticket 1165)', () => {
     expect(rowsOf()[0]!.querySelector('[data-projects-open]')!.className).toMatch(/\bmin-w-16\b/);
   });
 
-  it('the project name floor rises to 12rem and takes the larger share once the page is wide, so long names are not cut to a word', () => {
+  it('N10-95-03: the name floor rises to 10rem on a wide page, and "What it is" gets the larger share with its own 14rem floor, so neither is cut to a word', () => {
     renderWithIdx(<ProjectsPage />, { state });
     const cls = rowsOf()[0]!.querySelector('[data-projects-open]')!.className;
-    expect(cls).toMatch(/@2xl:min-w-48/);
-    expect(cls).toMatch(/\bflex-\[3\]/);
+    expect(cls).toMatch(/@2xl:min-w-40/);
+    expect(cls).toMatch(/\bflex-\[2\]/);
+    const about = rowsOf()[0]!.querySelector('[data-project-about]')!.className;
+    expect(about).toMatch(/\bflex-\[3\]/);
+    expect(about).toMatch(/\bmin-w-56\b/);
+    expect(about).toMatch(/@3xl:block/);
   });
 
   it('Needs you and Working columns: counts per project, blank at 0', () => {
