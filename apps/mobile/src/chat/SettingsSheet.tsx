@@ -6,7 +6,7 @@ import type { Session } from '@idx/protocol/schemas';
 import type { BypassFacts } from '@idx/protocol/config';
 import { useApp } from '../store';
 import { usePr } from '../ship';
-import { Button, Chevron, Grouped, Meter, Row, Section, T, TextButton } from '../kit';
+import { Button, Chevron, Grouped, Meter, MenuRow, Row, Section, T, TextButton, type MenuItem } from '../kit';
 import { ModeBars } from '../ModeMark';
 import { MEDIUM, SPACE, TYPE, useTheme } from '../theme';
 import { Sheet } from './Sheet';
@@ -53,7 +53,7 @@ export function SettingsSheet({ visible, onClose, session, safety, onMode, onMod
   const close = () => { setConfirming(false); onClose(); };
   const title = confirming ? DANGER_DIALOGS.bypass.title(DANGER_DIALOGS.bypass.scope.thisProject) : page === 'model' ? C.model : page === 'mode' ? C.modeHeading : C.chatDetails;
   return (
-    <Sheet visible={visible} onClose={close} testID="settings-sheet">
+    <Sheet visible={visible} onClose={close} detent="medium" label={C.chatDetails} testID="settings-sheet">
       <View style={st.bar}>
         {page !== 'root' && !confirming ? (
           <TextButton label={C.chatDetails} onPress={() => setPage('root')} testID="settings-back" />
@@ -72,23 +72,19 @@ export function SettingsSheet({ visible, onClose, session, safety, onMode, onMod
       ) : page === 'model' ? (
         <Picker footer={error}>
           <Grouped testID="sheet-model">
-            {onModel && models.length > 0 ? models.map((m, i) => (
-              <Row key={m.id} first={i === 0} variant="selectable" selected={m.label === modelName || m.id === session?.model} title={m.label} testID={`sheet-model-${m.id}`}
-                onPress={() => onModel(m.id)} />
-            )) : <Row first variant="setting" title={modelText} testID="sheet-model-current" />}
+            {onModel && models.length > 0 ? models.map((m, i) => {
+              const item: MenuItem = { id: m.id, title: m.label, selected: m.label === modelName || m.id === session?.model, onPress: () => onModel(m.id), testID: `sheet-model-${m.id}` };
+              return <MenuRow key={m.id} item={item} first={i === 0} onPick={() => item.onPress()} />;
+            }) : <Row first variant="setting" title={modelText} testID="sheet-model-current" />}
           </Grouped>
         </Picker>
       ) : page === 'mode' ? (
         <Picker footer={error} note={current === 'bypass' ? permissionModeDescription('bypass', 'claude', safety.bypassHeld) : C.bypassNote}>
           <Grouped testID="sheet-mode">
-            {PERMISSION_MODES.filter((m) => (PHONE_REMOTE.modes as readonly string[]).includes(m.id)).map((m, i) => (
-              <Row key={m.id} first={i === 0} variant="selectable" selected={m.id === current} testID={`mode-${m.id}`} onPress={() => choose(m.id)} accessibilityLabel={m.label}>
-                <View style={st.modeLine}>
-                  <T style={[TYPE.rowTitle, { color: c['foreground-strong'] }]}>{m.label}</T>
-                  <ModeBars mode={m.id} color={c['ink-2']} />
-                </View>
-              </Row>
-            ))}
+            {PERMISSION_MODES.filter((m) => (PHONE_REMOTE.modes as readonly string[]).includes(m.id)).map((m, i) => {
+              const item: MenuItem = { id: m.id, title: m.label, selected: m.id === current, onPress: () => choose(m.id), testID: `mode-${m.id}` };
+              return <MenuRow key={m.id} item={item} first={i === 0} onPick={() => item.onPress()} />;
+            })}
           </Grouped>
         </Picker>
       ) : (

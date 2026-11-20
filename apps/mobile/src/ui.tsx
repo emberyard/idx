@@ -109,9 +109,10 @@ export function SectionTitle({ title, count, inset = true, tone }: { title: stri
 }
 
 /** An inset grouped list. `tone="error"` is a red-edged group (a failure the reader should not miss). */
-export function Group({ children, tone, testID }: { children: ReactNode; tone?: 'needs' | 'error'; testID?: string }) {
+export function Group({ children, tone, testID, raised }: { children: ReactNode; tone?: 'needs' | 'error'; testID?: string; /** A raised card with a hairline (Settings groups). */ raised?: boolean }) {
   const { c } = useTheme();
-  const look = tone === 'error' ? { backgroundColor: c['danger-surface'], borderColor: c.danger, borderWidth: HAIRLINE } : { backgroundColor: c.card };
+  const look = tone === 'error' ? { backgroundColor: c['danger-surface'], borderColor: c.danger, borderWidth: HAIRLINE }
+    : raised ? { backgroundColor: c.raised, borderColor: c.separator, borderWidth: HAIRLINE } : { backgroundColor: c.card };
   return <View style={[s.group, look]} testID={testID} accessibilityLabel={tone === 'needs' ? 'needs' : undefined}>{children}</View>;
 }
 
