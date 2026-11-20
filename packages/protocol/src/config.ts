@@ -6001,8 +6001,10 @@ export const USAGE_READERS = {
     command: 'codex',
     reason: 'Codex is not installed, so IDX cannot read a plan window.',
   },
-  /** A CLI with no plan-usage reader yet (Kimi, OpenCode). */
-  notRead: 'IDX does not read plan usage for this CLI yet.',
+  /** No plan-usage reader yet (Kimi, OpenCode). */
+  notRead: 'IDX does not read plan usage for this agent yet.',
+  /** A timestamp above this is already in milliseconds; below it, seconds. */
+  msThreshold: 1e12,
 } as const;
 
 /**

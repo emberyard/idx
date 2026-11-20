@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { USAGE_READERS } from '@idx/protocol/config';
+import { UNITS, USAGE_READERS } from '@idx/protocol/config';
 import type { UsageReadResult, UsageReading, UsageWindow } from './types.js';
 
 /**
@@ -143,7 +143,7 @@ function percentOf(pool: Record<string, unknown>): number | undefined {
 
 /** ISO date, epoch seconds or epoch milliseconds, as a number or a digit string. */
 function when(v: unknown): number | undefined {
-  if (typeof v === 'number' && Number.isFinite(v) && v > 0) return v > 1e12 ? v : v * 1000;
+  if (typeof v === 'number' && Number.isFinite(v) && v > 0) return v > USAGE_READERS.msThreshold ? v : v * UNITS.secondMs;
   if (typeof v !== 'string' || !v.trim()) return undefined;
   const t = v.trim();
   if (/^\d+$/.test(t)) return when(Number(t));
@@ -164,7 +164,7 @@ export function cursorSession(token: string): { subject: string; expiresAt?: num
     const claims = JSON.parse(Buffer.from(b64 + '='.repeat((4 - (b64.length % 4)) % 4), 'base64').toString('utf8')) as unknown;
     if (!isObj(claims) || typeof claims.sub !== 'string' || !claims.sub.trim()) return null;
     const exp = num(claims.exp);
-    return { subject: claims.sub.trim(), ...(exp !== undefined ? { expiresAt: exp * 1000 } : {}) };
+    return { subject: claims.sub.trim(), ...(exp !== undefined ? { expiresAt: exp * UNITS.secondMs } : {}) };
   } catch { return null; }
 }
 
