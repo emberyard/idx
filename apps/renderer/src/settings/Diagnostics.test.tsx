@@ -37,7 +37,7 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
     expect(await screen.findByText('2.1.295')).toBeInTheDocument(); // Claude Code version
     expect(screen.getByText('Not found')).toBeInTheDocument(); // Gemini CLI
     expect(screen.getByText('0.3.296')).toBeInTheDocument(); // SDK
-    expect(screen.getByText(/2 running · 1 working · 9 total/)).toBeInTheDocument();
+    expect(screen.getByText(/2 with a live process · 1 working · 9 total/)).toBeInTheDocument();
     expect(screen.getByText(/up 1h 0m · 150 MB · pid 11/)).toBeInTheDocument();
     // IDX-73: where children's PATH came from.
     expect(screen.getByText('fallback · /bin/zsh · 10000 ms · timed out')).toBeInTheDocument();
@@ -114,7 +114,7 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
     expect(screen.getByRole('button', { name: 'Show logs' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Report an issue…' })).toBeInTheDocument();
     const names = [...document.querySelectorAll('[data-settings-section]')].map((n) => n.getAttribute('data-settings-section'));
-    const order = ['Health', 'Running now', 'Supervisor', 'Approvals log', 'Real CLI check', 'Versions', 'Recent errors', 'Mac permissions', 'Tools PATH', 'Rebuild indexes'];
+    const order = ['Health', 'CLI processes', 'Supervisor', 'Approvals log', 'Real CLI check', 'Versions', 'Recent errors', 'Mac permissions', 'Tools PATH', 'Rebuild indexes'];
     expect(names.filter((n) => order.includes(n ?? ''))).toEqual(order);
     expect(screen.queryByText('Account usage')).toBeNull();
     expect(screen.queryByText('Your week')).toBeNull();

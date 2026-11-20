@@ -1,4 +1,5 @@
 import { DEFAULT_SESSION_TITLE, GLOSSARY, LEGACY_DEFAULT_SESSION_TITLES, QUICK_CHAT_ID_LENGTH, QUICK_CHAT_NAME_PREFIX, WINDOW_TITLE, smartDisplayTitle } from '#config';
+import { naturalCompare, storedTitle } from '@idx/protocol/chat-facts';
 import type { Project, Session, View } from '../host/rpc';
 import type { AttentionItem } from '../host/rpc';
 import type { IdxState } from './store';
@@ -193,7 +194,8 @@ function windowTitleOf(s: Pick<IdxState, 'activeProjectId' | 'activeSessionByPro
   const project = s.activeProjectId ? s.projects[s.activeProjectId] : undefined;
   if (!project) return productName;
   const sessionId = s.activeSessionByProject[project.id];
-  const chat = (sessionId ? s.sessions[sessionId] : undefined)?.title.trim() ?? '';
+  const open = sessionId ? s.sessions[sessionId] : undefined;
+  const chat = open ? storedTitle(sessionLabel(open), '') : '';
   const named = hasPlaceholderName(project) ? '' : project.name.trim();
   if (isQuickChat(project)) return chat || productName;
   if (project.kind === 'sandbox') return named || chat ? `${WINDOW_TITLE.sandboxPrefix}${named || chat}` : WINDOW_TITLE.sandbox;
@@ -231,7 +233,8 @@ export const myViews = (s: Pick<IdxState, 'views' | 'windowId'>): View[] => Obje
 export function viewWindowTitle(s: Pick<IdxState, 'projects' | 'sessions'>, v: View, productName: string): string {
   const project = s.projects[v.projectId];
   // ticket 159: a popped-out chat is its chat's title alone (the Dock lists it by that); untitled = "Chat — <place>".
-  const chat = v.kind === 'session' ? s.sessions[v.ref.sessionId ?? '']?.title.trim() : undefined;
+  const popped = v.kind === 'session' ? s.sessions[v.ref.sessionId ?? ''] : undefined;
+  const chat = popped ? storedTitle(sessionLabel(popped), '') : undefined;
   if (chat) return chat;
   const label = v.kind === 'session' ? WINDOW_TITLE.chatFallback
     : v.kind === 'terminal' ? 'Terminal' : v.kind === 'diff' ? 'Diff' : v.kind === 'browser' ? 'Browser'
@@ -407,8 +410,9 @@ export interface ChatSections {
   snoozed: Session[];
   total: number;
 }
-/** ticket 617: the one stable key of a chat list: creation time, newest first (id breaks a tie). Nothing after creation moves a row. */
-export const byCreated = (a: Pick<Session, 'createdAt' | 'id'>, b: Pick<Session, 'createdAt' | 'id'>): number => b.createdAt - a.createdAt || a.id.localeCompare(b.id);
+/** Creation time, newest first. A tie uses the stored title in natural order (01, 02, … 10), then the id the same way. */
+export const byCreated = (a: Pick<Session, 'createdAt' | 'id'> & { title?: string }, b: Pick<Session, 'createdAt' | 'id'> & { title?: string }): number =>
+  b.createdAt - a.createdAt || naturalCompare(a.title ?? a.id, b.title ?? b.id) || naturalCompare(a.id, b.id);
 /** ticket 653: when a chat last had real activity (a message sent or a reply with text; never a click, read or status change), else its creation. */
 export const activityAt = (x: Pick<Session, 'lastActivityAt' | 'createdAt'>): number => x.lastActivityAt ?? x.createdAt;
 /** ticket 653: the Activity order: newest real activity first, then newest created. */
