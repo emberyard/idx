@@ -217,7 +217,8 @@ try {
       const c = await homeChip();
       await shot('control-home-genuine');
       check('370: control: a rejection NEWER than the last reply still shows on Home (red chip)', c?.tone === 'reached', c);
-      check('370: ...and its tooltip says why (source, event time, reset)', /Why: Claude reported seven_day rejected at .+, resets /.test(c?.name ?? '') || /100%/.test(`${c?.name ?? ''} ${c?.text ?? ''}`), c?.name);
+      // IDX-1259 (#1137): the footer preview names the account, "Limit" and the window; the source and event time left the hover (the panel has the reset).
+      check('370: ...and its name says the limit and which window', (/\bLimit\b/.test(c?.name ?? '') && /week/i.test(c?.name ?? '')) || /100%/.test(`${c?.name ?? ''} ${c?.text ?? ''}`), c?.name);
     });
   }
 
