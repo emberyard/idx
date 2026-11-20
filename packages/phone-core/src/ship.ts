@@ -11,7 +11,7 @@ import type { ChatResult, Message, PrCheck, PrInfo } from '@idx/protocol/schemas
 
 const C = REVIEW.copy;
 
-export type PrGlyph = 'pending' | 'pass' | 'fail';
+export type PrGlyph = 'pending' | 'pass' | 'fail' | 'merged';
 export type PrKind = 'pending' | 'passing' | 'failing' | 'none' | 'merged' | 'closed';
 
 export interface PhoneShip {
@@ -37,7 +37,7 @@ const failingNames = (checks: readonly PrCheck[]): string[] => checks.filter((c)
  */
 export function phoneShip(pr: PrInfo, checks: readonly PrCheck[]): PhoneShip {
   const base = { number: pr.number, url: pr.url, failing: [] as readonly string[], canSendFailure: false };
-  if (pr.state === 'MERGED') return { ...base, kind: 'merged', text: C.card.prMerged(pr.number), glyph: null, short: 'merged', hover: 'merged' };
+  if (pr.state === 'MERGED') return { ...base, kind: 'merged', text: C.card.prMerged(pr.number), glyph: 'merged', short: 'merged', hover: 'merged' };
   if (pr.state === 'CLOSED') return { ...base, kind: 'closed', text: C.card.prClosed(pr.number), glyph: null, short: 'closed', hover: 'closed' };
   const bad = failingNames(checks);
   const pending = checks.filter((c) => c.bucket === 'pending').length;
@@ -60,9 +60,9 @@ export function phoneShip(pr: PrInfo, checks: readonly PrCheck[]): PhoneShip {
   return { ...base, kind: 'none', glyph: null, short: C.chip.short.none, text: `PR #${pr.number} · ${C.chip.short.none}`, hover: C.chip.short.none };
 }
 
-/** The word under the ship row: the Mac does the rest. Not shown once the pull request is merged or closed. */
+/** A plain status when this chat has no pull request yet. Hidden once a PR exists (the card already says what happened to it). */
 export function fromTheMac(s: PhoneShip | null): string | null {
-  return s !== null && (s.kind === 'merged' || s.kind === 'closed') ? null : C.phone.fromTheMac;
+  return s === null ? C.phone.fromTheMac : null;
 }
 
 // ---- the card's head and rows ------------------------------------------------------------------------------------------------
@@ -83,15 +83,27 @@ const splitPath = (path: string): { dir: string; name: string } => {
   return i < 0 ? { dir: '', name: path } : { dir: path.slice(0, i + 1), name: path.slice(i + 1) };
 };
 
+/** The one place a change total is added up: the sum of the file rows, so a card, a result and the Changes list always agree. */
+export function changeTotals(files: ReadonlyArray<{ add: number; del: number }>): { add: number; del: number } {
+  return files.reduce((n, f) => ({ add: n.add + f.add, del: n.del + f.del }), { add: 0, del: 0 });
+}
+
+/** A turn's total: the sum of its file rows when the list holds every file, else the host's own figure. */
+export function resultTotals(f: { count: number; add: number; del: number; list: ReadonlyArray<{ add: number; del: number }> }): { add: number; del: number } {
+  return f.list.length >= f.count ? changeTotals(f.list) : { add: f.add, del: f.del };
+}
+
 /** The card's head and file rows from the turn's result; `null` when the turn changed nothing (no card, as on the Mac). */
 export function phoneCard(result: Pick<ChatResult, 'files'>, shown: number = PHONE_REMOTE.v2.result.filesShown): PhoneCard | null {
   // An answer that does not fit the shape (an odd or older Mac) is no card, never a crash.
   const f = (result as { files?: ChatResult['files'] } | null)?.files;
   if (!f || typeof f.count !== 'number' || f.count === 0 || !Array.isArray(f.list)) return null;
   const rows = f.list.slice(0, shown).map((x): PhoneCardFile => ({ path: x.path, ...splitPath(x.path), add: x.add, del: x.del }));
+  // A list that holds every file is the source of the total; a list the host cut short keeps the host's own total.
+  const total = resultTotals(f);
   return {
-    head: C.card.files(f.count), add: f.add, del: f.del,
-    large: f.count > REVIEW.largeFiles || f.add + f.del > REVIEW.largeLines,
+    head: C.card.files(f.count), add: total.add, del: total.del,
+    large: f.count > REVIEW.largeFiles || total.add + total.del > REVIEW.largeLines,
     files: rows, more: Math.max(0, f.count - rows.length),
   };
 }

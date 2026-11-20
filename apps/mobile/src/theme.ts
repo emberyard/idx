@@ -29,10 +29,13 @@ export const toRgbaString = (c: Rgba): string => {
   return `rgba(${ch(c.r)}, ${ch(c.g)}, ${ch(c.b)}, ${Number(c.a.toFixed(3))})`;
 };
 
-/** The accent per theme: the Mac's ink button (`primary`) and its text. Links keep a quiet steel blue so they read as links. */
+/**
+ * The accent per theme: the Mac's ink button (`primary`) and its text. Links use `focus-text` (IDX-1194, folded in by IDX-1259),
+ * the readable text step of the steel blue, not the ring token `focus`.
+ */
 export const ACCENT: Readonly<Record<ThemeName, { fill: ColorRole; text: ColorRole; link: ColorRole }>> = {
-  light: { fill: 'primary', text: 'primary-foreground', link: 'focus' },
-  dark: { fill: 'primary', text: 'primary-foreground', link: 'focus' },
+  light: { fill: 'primary', text: 'primary-foreground', link: 'focus-text' },
+  dark: { fill: 'primary', text: 'primary-foreground', link: 'focus-text' },
 };
 
 const build = (name: ThemeName): Palette => {

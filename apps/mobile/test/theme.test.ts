@@ -2,7 +2,7 @@ import { describe, expect, it } from '@jest/globals';
 import { NO_PURPLE, contrast, parseColor, srgbToOklch } from '@idx/tokens';
 import { APP_ID, PRODUCT_NAME } from '@idx/protocol/config';
 import { PALETTES, ROLES, type Palette } from '../src/theme';
-import { splitFences } from '../src/screens/Chat';
+import { splitFences } from '../src/screens/ChatParts';
 import app from '../app.json';
 
 describe('theme', () => {

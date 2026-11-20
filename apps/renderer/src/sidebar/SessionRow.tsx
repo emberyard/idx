@@ -47,9 +47,9 @@ import { useTurn } from '../store/useTurn';
 import { setSmartTag, useSmartTag } from './smartTag';
 import { useChatAttention } from '../store/attention';
 import { glyphOfRisk, worstRisk } from '../chat/risk';
-import { aboutLine, labelsMeta } from './aboutLine';
+import { aboutLine, labelsMeta, withoutInnerCutMark } from './aboutLine';
 import { useSimpler } from '../store/labs';
-import { ROW_NESTED, ROW_NESTED_PAD } from './geometry';
+import { ICON_SLOT, ROW_NESTED, ROW_NESTED_PAD } from './geometry';
 import { useWaitingIds } from './waitingOnce';
 import { displayedChatTitle } from './displayedTitle';
 
@@ -85,10 +85,9 @@ export function sessionRowEntries(a: {
  * `reorder` (ticket 298): the group this row sits in and the group as shown; without it the row is not movable (Home, search results).
  * `nested`: under a project row (its glyph lines up under the project's icon).
  */
-export function SessionRow({ session, active, slim = false, nested = false, now, onSelect, reorder }: { session: Session; active: boolean; slim?: boolean; nested?: boolean; now: number; onSelect: () => void; reorder?: RowReorder }) {
+export function SessionRow({ session, active, slim = false, nested = false, now, onSelect, reorder, yieldMark = false }: { session: Session; active: boolean; slim?: boolean; nested?: boolean; now: number; onSelect: () => void; reorder?: RowReorder; yieldMark?: boolean }) {
   // The same open chat can also sit in Needs you. Both rows may look selected; only the Needs you row is current.
   const unread = useIdx((s) => isUnread(s, session.id));
-  const messagesHere = useIdx((s) => s.messages[session.id]); // ticket 1176 (SB11): the first ask names a chat whose title is a raw id
   // ticket 617 / ticket 630: the row draws the ONE attention state (store/attention.ts) through the ONE visual map (ui/attentionVisual.ts):
   // needs_you (amber / red, with the request's risk shape), running (a still ring: one spinner only, in the chat header), new reply (an ink dot), quiet.
   const attn = useChatAttention(session.id);
@@ -118,6 +117,8 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   // ticket 382: the mode a new chat in this project starts in; the row names its own mode only when it differs.
   const inheritedMode = usePrefs(() => modeForProject(session.projectId, agentOf(session.kind)));
   const alsoInNeedsYou = useWaitingIds().has(session.id);
+  // The Needs you row already wears this chat's mark. The project row keeps the chat, without a second mark.
+  const markInRail = yieldMark && alsoInNeedsYou;
   const actions = useActions();
   const poppedViewId = useIdx((s) => poppedSession(s, session.projectId, session.id)?.id ?? null);
   // ticket 217: the chat is of the project in front and the window has room for columns.
@@ -165,6 +166,8 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const pr = usePr(session.id, { ask: false }).pr;
   const hasChips = pr !== null && pr !== undefined && pr.state === 'OPEN';
   const yieldLevel = useYieldLevel(rowBtn, droppable, hasChips, `${stateWord}|${titleKey(session, about)}|${pr?.number ?? 0}|${modeWord}`);
+  // ticket 1176 (SB11): the first ask names a chat whose title is a raw id. Ticket 1259: read as a string, so a streamed token does not redraw the row.
+  const title = useIdx((s) => displayedChatTitle(session, s.messages[session.id]));
   if (renaming) {
     return (
       <div className="flex min-h-row-slim items-center px-1">
@@ -184,7 +187,6 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
   const popOut = () => (poppedViewId ? void preload().views.focus(poppedViewId) : void actions.popOut({ kind: 'session', projectId: session.projectId, ref: { sessionId: session.id } }));
   // The title is the stored name; the about line always goes beneath it.
   const fullName = sessionLabel(session);
-  const title = displayedChatTitle(session, messagesHere);
   // ticket 382 one repeated-preview rule: the meta line never repeats the title.
   const said = preview ? distinctPreview(title, preview) : '';
   const beneath = about ? distinctPreview(title, about) : '';
@@ -204,7 +206,7 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
     // ticket 1164 (K2): the row is the kit `Row` (list, 28): its outer element carries the reorder target, the yield measure and the data hooks; the meta sits on the Row's right edge and the hover actions overlay it.
     <>
       <Row
-        variant="list" size="sm" selected={active} onClick={onSelect} trailingOnHover={false}
+        variant="list" size="sm" selected={active} onClick={onSelect} accent trailingOnHover={false}
         rootRef={rowBtn}
         rootProps={{ 'data-menu-open': menuOpen || undefined, 'data-chat-row': session.id, 'data-chips-yielded': yieldLevel >= 2 || undefined, 'data-yield': yieldLevel || undefined, title: yieldLevel >= 2 && chipText ? chipText : undefined, ...target } as never}
         trailing={
@@ -213,9 +215,9 @@ export function SessionRow({ session, active, slim = false, nested = false, now,
                     extra: branch?.copy ? [{ kind: 'item', id: 'remove-copy', label: WORKTREE_TASK.copy.remove, icon: Trash2, onSelect: () => useRemoveCopy.getState().open(session.id) }] : [] })} />
         }
         className={cn('group w-full', DROP_LINE)}
-        title={title} titleFull={session.titleFull}
+        title={withoutInnerCutMark(title)} titleFull={session.titleFull}
         leading={
-          <ChatMark kind={stopped || interrupted ? 'idle' : glyph.kind} label={glyph.label} hollow={!stopped && !interrupted && glyph.hollow === true} quiet={quietMark} {...(quietMark ? { title: MOTION_RULES.quietTitle } : {})} />
+          markInRail ? <span aria-hidden className={ICON_SLOT} /> : <ChatMark kind={stopped || interrupted ? 'idle' : glyph.kind} label={glyph.label} hollow={!stopped && !interrupted && glyph.hollow === true} quiet={quietMark} {...(quietMark ? { title: MOTION_RULES.quietTitle } : {})} />
         }
         meta={
           <span className="inline-flex items-center gap-1.5">

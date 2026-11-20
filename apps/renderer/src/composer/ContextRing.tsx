@@ -41,12 +41,13 @@ export function contextFacts(messages: readonly Message[], compacting: boolean):
  * (this CLI never reports it, or no reply has come yet), then lists what the chat itself shows (images sent, compaction).
  */
 export function ContextRing({ sessionId }: { sessionId: string }) {
-  const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
-  const ctx = latestContext(messages);
+  const ctx = useIdx((s) => latestContext(s.messages[sessionId] ?? EMPTY_MESSAGES));
   const kind = useIdx((s) => s.sessions[sessionId]?.kind);
   const compacting = useIdx((s) => s.activity[sessionId]?.kind === 'compacting');
   const cli = chatCli(kind, useIsAntigravityChat(sessionId));
   const [open, setOpen] = useState(false);
+  // The message list is read only while the popover is open, so a streaming reply does not redraw the ring on every token.
+  const messages = useIdx((s) => (open ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
   const anchor = useRef<HTMLButtonElement>(null);
   const facts = useMemo(() => (open ? contextFacts(messages, compacting) : []), [open, messages, compacting]);
   const known = ctx !== null && ctx.maxTokens > 0;

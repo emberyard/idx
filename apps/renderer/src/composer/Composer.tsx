@@ -81,10 +81,10 @@ const SEND_KEY = formatShortcut(keysFor('composer.send'));
  * ticket 1177 (C2): the Send / Stop slot is one round 28 box; its two icons crossfade in place (opacity and transform only, `fast`, the
  * incoming one grows from .9; reduced motion cuts, no scale). The family buttons that appear mid-turn just fade in, no travel.
  */
-const FAMILY_IN = 'animate-[idx-fade-in_var(--idx-motion-fast)_var(--ease-out)_backwards]';
+const FAMILY_IN = 'animate-[idx-fade-in_var(--idx-motion-quick)_var(--ease-enter)_backwards] motion-reduce:animate-none';
 function SlotIcon({ on, children }: { on: boolean; children: ReactNode }) {
   return (
-    <span aria-hidden className={cn('absolute inset-0 grid place-items-center transition-[opacity,transform] duration-(--idx-motion-fast) ease-(--ease-standard) motion-reduce:scale-100', on ? 'scale-100 opacity-100' : 'scale-90 opacity-0')}>
+    <span aria-hidden className={cn('absolute inset-0 grid place-items-center transition-[opacity,transform] duration-(--idx-motion-quick) ease-(--ease-standard) motion-reduce:scale-100 motion-reduce:transition-none', on ? 'scale-100 opacity-100' : 'scale-90 opacity-0')}>
       {children}
     </span>
   );
@@ -115,6 +115,27 @@ const composerPlaceholder = (emptySandbox: boolean): string => (emptySandbox ? C
  * `onLeave` (Home): ↓ with the caret at the end, or ↑ at the start, hands the keyboard to the list below;
  * it returns false when there is nothing to move to, and the key does what it normally does.
  */
+/**
+ * ticket 1259: the composer holds the draft text, so it renders on every keystroke. These parts read the store themselves and
+ * take only plain props, so they skip that render (measured: about 62 component renders per key before, live harness).
+ */
+const HighRiskArrivalsMemo = memo(HighRiskArrivals);
+const UsageWarningMemo = memo(UsageWarning);
+const SpendBannerMemo = memo(SpendBanner);
+const CacheWarmChipMemo = memo(CacheWarmChip);
+const ContextRingMemo = memo(ContextRing);
+const CliPickerMemo = memo(CliPicker);
+const ModelPickerMemo = memo(ModelPicker);
+const ModePickerMemo = memo(ModePicker);
+const EffortPickerMemo = memo(EffortPicker);
+const ChatSettingsChipMemo = memo(ChatSettingsChip);
+const WhereChipMemo = memo(WhereChip);
+const InRowMemo = memo(InRow);
+const ChecklistChipMemo = memo(ChecklistChip);
+const RunningTrayMemo = memo(RunningTray);
+const ContextMeterMemo = memo(ContextMeter);
+const ChatWidthButtonMemo = memo(ChatWidthButton);
+
 export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boolean } = {}) {
   const actions = useActions();
   const projectId = useIdx((s) => s.activeProjectId);
@@ -796,7 +817,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
 
   return (
     <div className={cn('mx-auto w-full px-gutter pb-4', readingWidth)}>
-      <HighRiskArrivals />
+      <HighRiskArrivalsMemo />
       {/* On Home the pre-flight above shows the same notice (re-checked), so it is not repeated here. */}
       {handedOff && sessionId ? (
         <div role="status" data-testid="handoff-banner" className="mb-2 flex items-center gap-2 rounded-lg border border-border bg-muted px-3 py-2 text-xs text-muted-foreground">
@@ -843,8 +864,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           // ticket 926: any other reason is the error card at the end of the transcript (chat/StopErrorCard: what went wrong, Retry, Copy, Diagnostics).
           : null
       ) : null}
-      <UsageWarning profileId={accountId} sessionId={sessionId} />
-      <SpendBanner profileId={accountId} sessionId={sessionId} />
+      <UsageWarningMemo profileId={accountId} sessionId={sessionId} />
+      <SpendBannerMemo profileId={accountId} sessionId={sessionId} />
       {mode === 'bypass' && !bypassNoticeOff ? <BypassNotice onDismiss={() => usePrefs.getState().update({ bypassNoticeDismissed: true })} /> : null}
       {choice !== null && pending ? <SendChoice question={questions !== null} canAnswer={canAnswer} mode={choice} onPick={pick} /> : null}
       <span aria-live="polite" className="sr-only">{modeNote}</span>
@@ -987,16 +1008,16 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           <div data-lead className="flex shrink-0 items-center gap-1">
             {/* ticket 62: with the chat header hidden, the running tray lives here. Context is the ring beside Attach. */}
             {/* ticket 231: the width button lives in the header; with the header hidden it sits here, before Attach. */}
-            {statusHere ? <ChatWidthButton /> : null}
-            {statusHere && sessionId ? <span data-chat-status className="flex shrink-0 items-center gap-0.5"><ChecklistChip sessionId={sessionId} /><RunningTray sessionId={sessionId} /><ContextMeter sessionId={sessionId} /></span> : null}
+            {statusHere ? <ChatWidthButtonMemo /> : null}
+            {statusHere && sessionId ? <span data-chat-status className="flex shrink-0 items-center gap-0.5"><ChecklistChipMemo sessionId={sessionId} /><RunningTrayMemo sessionId={sessionId} /><ContextMeterMemo sessionId={sessionId} /></span> : null}
             {/* ticket 626: the header no longer carries a meter chip (ticket 1183). The countdown stays on the message box, header shown or not. */}
-            {sessionId ? <CacheWarmChip sessionId={sessionId} /> : null}
+            {sessionId ? <CacheWarmChipMemo sessionId={sessionId} /> : null}
             <Tooltip label={COMPOSER.attachFiles}>
               <IconButton label={COMPOSER.attachFiles} size="sm" variant="quiet" disabled={blocked} onClick={() => fileInput.current?.click()}><Paperclip /></IconButton>
             </Tooltip>
             <input ref={fileInput} type="file" multiple hidden onChange={(e) => { void att.addFiles(Array.from(e.target.files ?? []), 'drop'); e.target.value = ''; }} />
             {/* The header meter (or this toolbar, when the header is hidden) owns the warn state. The ring is the calm readout below that. A view with no header keeps the ring. */}
-            {sessionId && !ringYields ? <ContextRing sessionId={sessionId} /> : null}
+            {sessionId && !ringYields ? <ContextRingMemo sessionId={sessionId} /> : null}
           </div>
           {shell && hintFits ? <span data-shell-hint className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{SHELL_MODE.copy.toolbarHint}</span> : null}
           {shell ? <span data-hint-probe data-text={SHELL_MODE.copy.toolbarHint} aria-hidden className="pointer-events-none invisible absolute whitespace-nowrap text-2xs before:content-[attr(data-text)]" /> : null}
@@ -1052,12 +1073,12 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
         {/* ticket 1259 (design v3): ONE status row under the box, every item a menu. Left: where the chat runs (project, and its branch once it exists).
             Right: what it runs on (agent, model, effort, mode). Room runs out in toolbarFit.ts order; the place gives way first. */}
         <div ref={toolbar} role="group" aria-label="Message options" data-status-row data-compact={compact || undefined} className="relative flex flex-nowrap items-center gap-2 px-1">
-          <div data-where className="flex min-w-0 shrink items-center">{!sessionId ? <InRow /> : <WhereChip sessionId={sessionId} />}</div>
+          <div data-where className="flex min-w-0 shrink items-center">{!sessionId ? <InRowMemo /> : <WhereChipMemo sessionId={sessionId} />}</div>
           <div role="group" aria-label="Chat settings" data-pickers className="ml-auto flex min-w-(--pickers-min) items-center">
-            <CliPicker compact={compact} hideWhenFixed /><ModelPicker compact={compact} /><EffortPicker compact={compact} hideDimmed /><ModePicker />
+            <CliPickerMemo compact={compact} hideWhenFixed /><ModelPickerMemo compact={compact} /><EffortPickerMemo compact={compact} hideDimmed /><ModePickerMemo />
           </div>
         </div>
-        <div className="hidden" data-composer-palette><ChatSettingsChip compact={compact} /></div>
+        <div className="hidden" data-composer-palette><ChatSettingsChipMemo compact={compact} /></div>
       </form>
     </div>
   );

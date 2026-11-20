@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TimeDay } from '@idx/protocol/time-ledger';
-import { splitBeforeRecording } from './timeModel';
+import { splitBeforeRecording, timeTiles } from './timeModel';
 
 const DAY = 86_400_000;
 const T0 = new Date(2026, 10, 5).getTime();
@@ -16,6 +16,12 @@ describe('IDX-1183: days before recording began are one note, not seven hatched 
   it('keeps every day when recording began before the range, and when nothing was ever recorded (the region says so itself)', () => {
     expect(splitBeforeRecording(days, T0 - DAY).shown).toHaveLength(7);
     expect(splitBeforeRecording(days, null).shown).toHaveLength(7);
+  });
+  it('keeps the legend order (You, Agents, Waiting) whatever the sizes, and hides only a zero', () => {
+    expect(timeTiles({ focus: 0, agent: 150_000, wait: 407_000 })).toEqual(['agent', 'wait']);
+    expect(timeTiles({ focus: 1_000_000, agent: 3_000, wait: 90_000 })).toEqual(['focus', 'agent', 'wait']);
+    expect(timeTiles({ focus: 3_000, agent: 9_000_000, wait: 0 })).toEqual(['focus', 'agent']);
+    expect(timeTiles({ focus: 0, agent: 0, wait: 0 })).toEqual(['focus', 'agent', 'wait']);
   });
   it('all days before: nothing is drawn, all are named', () => {
     const r = splitBeforeRecording(days, T0 + 30 * DAY);
