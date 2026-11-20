@@ -7,12 +7,15 @@ const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'styles.c
 
 describe('IDX-1232 layout roots', () => {
   it('gives the message box its own row so a narrow phone cannot crush it to one letter', () => {
-    expect(css).toMatch(/\.composer-row textarea \{[^}]*min-width: calc\(100% - var\(--touch\) - var\(--s\)\)/);
-    expect(css).toMatch(/\.composer-row \{[^}]*flex-wrap: wrap/);
+    // The tools (model, mode, Stop, Send) sit on their own row under the field, so the field keeps the full width.
+    expect(css).toMatch(/\.composer \.composer-row textarea \{[^}]*width: 100%[^}]*min-width: min\(100%, 160px\)/);
+    expect(css).toMatch(/\.composer-row:has\(\.composer-tools\) \{[^}]*flex-direction: column/);
+    expect(css).toMatch(/\.composer-tools \{[^}]*flex-wrap: wrap/);
   });
 
-  it('stacks ship actions when the screen is under 400px', () => {
-    expect(css).toMatch(/@media \(max-width: 400px\) \{[^}]*\.ship-actions \{ flex-direction: column/);
+  it('wraps ship actions onto their own rows when the screen is narrow, never squeezing a label', () => {
+    expect(css).toMatch(/\.ship-actions \{ display: flex; flex-wrap: wrap;/);
+    expect(css).toMatch(/\.ship-actions \.btn \{[^}]*flex: 1 1 calc\(var\(--s\) \* 36\)[^}]*min-width: 0/);
   });
 
   it('lets a screen title wrap instead of an ellipsis', () => {
