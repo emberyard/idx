@@ -47,7 +47,7 @@ function HostDown({ detail, trying, onRetry }: { detail: string | null; trying: 
         <div aria-hidden className="w-traffic-inset shrink-0" />
       </div>
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 overflow-y-auto px-6 py-6">
-        <EmptyState icon={PlugZap} title={HOST_WINDOW.title} description={HOST_WINDOW.what}
+        <EmptyState centered icon={PlugZap} title={HOST_WINDOW.title} description={HOST_WINDOW.what}
           action={<div className="flex flex-col items-center gap-2">
             <div className="flex items-center gap-2">
               <Button onClick={onRetry} disabled={trying}>{HOST_WINDOW.retry}</Button>
