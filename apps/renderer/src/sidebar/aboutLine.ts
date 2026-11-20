@@ -87,14 +87,6 @@ export function aboutLine(session: Pick<Session, 'preview' | 'titleFull'>, messa
 }
 
 /**
- * Where the line goes. A chat whose title is only its first message (`auto-local`, or not yet classified) gives line 1 to the about line.
- * A name you gave it, a title the CLI made, and a pinned chat keep line 1; the about line then sits beneath.
- */
-export function aboutPlacement(session: Pick<Session, 'titleSource' | 'pinned'>): 'title' | 'beneath' {
-  return session.pinned || session.titleSource === 'user' || session.titleSource === 'cli' ? 'beneath' : 'title';
-}
-
-/**
  * ticket 702: the labels part of the row's second line: the "did" line ("7 files · +210 −40 · PR number") and the ticket when line 1 does not already name it.
  * '' when the host has read nothing for this chat. `shownTitle` is the text on line 1.
  */
