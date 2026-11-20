@@ -32,7 +32,8 @@ const base =
   '[&_svg]:size-icon [&_svg]:shrink-0 [&_kbd]:h-kbd-sm [&_kbd]:min-w-kbd-sm [&_kbd]:text-caption [&_kbd]:tabular-nums';
 const variants: Record<ButtonVariantName, string> = {
   // A disabled primary (an empty message box's Send) is a quiet muted fill, never the ink button at 64% (that read as nearly enabled).
-  primary: 'bg-primary text-primary-foreground shadow-none hover:bg-primary-hover active:bg-primary-pressed aria-pressed:bg-primary-pressed aria-pressed:text-primary-foreground disabled:bg-overlay-hover disabled:text-subtle-foreground disabled:opacity-100',
+  // ticket 1259: the one primary action is the steel-blue accent (the only filled colour in the chrome). Hover and pressed thin the fill a visible step.
+  primary: 'bg-accent-solid text-accent-on shadow-none hover:bg-accent-solid/88 active:bg-accent-solid/76 aria-pressed:bg-accent-solid/76 aria-pressed:text-accent-on disabled:bg-overlay-hover disabled:text-subtle-foreground disabled:opacity-100',
   // ticket 1164: `secondary` is the hairline button on the popover fill (the old `outline`, 209 uses); the old filled `bg-secondary` look is gone.
   secondary: 'state-layer border border-input bg-popover text-foreground [&_svg]:text-muted-foreground',
   ghost: 'text-foreground hover:bg-overlay-hover active:bg-overlay-pressed [&_svg]:text-muted-foreground',

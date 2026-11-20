@@ -2,14 +2,15 @@ import { FolderOpen, RefreshCw, ShieldCheck } from 'lucide-react';
 import { ApprovalsLog, BypassLog } from './ApprovalSettings';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { type ReactNode, useState } from 'react';
-import { FOLDS, GEMINI_CLI, geminiVersionStatus, HEALTH, LIST_CAPS, MODELS, OBSERVABILITY, PERF, PERMISSIONS, REAL_SMOKE, UNITS } from '#config';
+import { CHAT_PROCESSES, CLAUDE_CLI, FOLDS, GEMINI_CLI, geminiVersionStatus, HEALTH, LIST_CAPS, MODELS, OBSERVABILITY, PERF, PERMISSIONS, REAL_SMOKE, UNITS } from '#config';
+import { chatHealthLine } from '@idx/protocol/chat-facts';
 import { SYNC_CHECK } from '@idx/protocol/config-sync-check';
 import { useLab } from '../store/labs';
 import { LogHealth } from './LogHealth';
 import { groupPrefix, type MetricsWeek } from '@idx/protocol/observability';
 import { preload, type MainDiagnostics } from '../host/preload';
 import type { GeminiCheck, ShellEnvStatus } from '../host/rpc';
-import { formatBytes, formatDuration } from '../lib/format';
+import { compactTime, formatBytes, formatDuration } from '../lib/format';
 import { SUPERVISOR } from '@idx/protocol/config-supervisor';
 import { productName } from '../lib/productName';
 import { errorMessage, useAsync } from '../lib/useAsync';
@@ -17,7 +18,7 @@ import { openReport } from '../obs/obs';
 import { useClient } from '../store/context';
 import { modelLabel } from '../composer/models';
 import type { ModelInfo } from '../host/rpc';
-import { AsyncBoundary, Badge, Button, EmptyState, FoldAllTextButton, FoldChevron, FoldHeader, SkeletonList, toast, type FoldMemory, useFold, useFoldGroup } from '../ui';
+import { AsyncBoundary, Badge, Button, EmptyState, Fold, FoldAllTextButton, FoldChevron, FoldHeader, SkeletonList, toast, type FoldMemory, useFold, useFoldGroup } from '../ui';
 import { Card, Row } from './parts';
 import { PageActions } from './pages/headSlot';
 import { PermissionsCenter } from './Permissions';
@@ -70,17 +71,26 @@ export function Diagnostics() {
         skeleton={<SkeletonList rows={4} label="Loading diagnostics" />}>{null}</AsyncBoundary>
       {d ? (
         <Section name="Health">
-          <Row label="Background service" description={d.main.host.lastDown ? `Last stopped ${new Date(d.main.host.lastDown.ts).toLocaleString()}: ${d.main.host.lastDown.reason}` : undefined} compact>
-            <Value>{d.host ? `up ${formatDuration(d.host.uptimeMs)} · ${formatBytes(d.host.memory.rssBytes)} · pid ${d.host.pid}` : 'Not reachable'}</Value>
+          <Row label="Background service" description={d.main.host.lastDown ? OBSERVABILITY.page.lastStopped(compactTime(d.main.host.lastDown.ts, Date.now()), d.main.host.lastDown.reason) : undefined} compact>
+            <span className="flex items-center gap-2">
+              <Value>{d.host ? OBSERVABILITY.page.up(formatDuration(d.host.uptimeMs), formatBytes(d.host.memory.rssBytes)) : OBSERVABILITY.page.unreachable}</Value>
+              {d.host ? (
+                <Fold id="diag-host-details" label={OBSERVABILITY.page.details} headerClassName="type-meta">
+                  <span className="block pl-6 type-meta text-muted-foreground">
+                    {OBSERVABILITY.page.process(d.host.pid)}
+                  </span>
+                </Fold>
+              ) : null}
+            </span>
           </Row>
           <Row label="Restarts since launch" compact><Value>{String(d.main.host.restarts)}</Value></Row>
-          <Row label="Chats" compact><Value>{d.host ? `${d.host.sessions.live} running · ${d.host.sessions.working} working · ${d.host.sessions.total} total` : '—'}</Value></Row>
+          <Row label="Chats" compact><Value>{d.host ? chatHealthLine(d.host.sessions) : '—'}</Value></Row>
           <Row label="Terminals open" compact><Value>{d.host ? String(d.host.terminals) : '—'}</Value></Row>
-          <Row label="App process" compact><Value>{`up ${formatDuration(d.main.main.uptimeMs)} · ${formatBytes(d.main.main.rssBytes)}`}</Value></Row>
-          <Row label="Crash reports kept" description={`In ${OBSERVABILITY.crashes.dir}/ inside the data folder; never uploaded.`} compact><Value>{String(d.main.crashDumps)}</Value></Row>
+          <Row label="App process" compact><Value>{OBSERVABILITY.page.up(formatDuration(d.main.main.uptimeMs), formatBytes(d.main.main.rssBytes))}</Value></Row>
+          <Row label="Crash reports kept" description={OBSERVABILITY.crashes.kept} compact><Value>{String(d.main.crashDumps)}</Value></Row>
         </Section>
       ) : null}
-      <Section name="Running now" bare><RunningNow /></Section>
+      <Section name={CHAT_PROCESSES.section} bare><RunningNow /></Section>
       <Section name={SUPERVISOR.copy.section} bare><SupervisorCard /></Section>
       <Section name="Approvals log"><ApprovalsLog /></Section>
       <Section name={BYPASS_HELD.copy.logTitle} bare><BypassLog /></Section>
@@ -94,6 +104,11 @@ export function Diagnostics() {
             <Row label="Background service version" compact><Value>{d.host ? `${d.host.hostVersion} · protocol ${d.host.protocol} · Node ${d.host.nodeVersion}` : 'Not reachable'}</Value></Row>
             <Row label="Electron" compact><Value>{`${d.main.runtime.electron} · Chromium ${d.main.runtime.chrome} · Node ${d.main.runtime.node}`}</Value></Row>
             <Row label="Claude Code" description={d.claude?.path} compact><Value>{d.claude?.found ? d.claude.version ?? 'found' : 'Not found'}</Value></Row>
+            {!d.claude?.found && d.claude?.tried?.length ? (
+              <Fold id="diagnostics-claude-places" label={CLAUDE_CLI.checkedHeading(d.claude.tried.length)} data-testid="claude-checked-places" panelClassName="px-2 pb-2">
+                <ul className="flex flex-col gap-0.5 type-code text-muted-foreground">{d.claude.tried.map((t) => <li key={t} className="break-all">{t}</li>)}</ul>
+              </Fold>
+            ) : null}
             <GeminiCliRow gemini={d.gemini} />
             {Object.entries(d.host?.sdk ?? {}).map(([name, v]) => <Row key={name} label={name} compact><Value>{v}</Value></Row>)}
             <Row label="macOS" compact><Value>{`${d.main.os.release} · ${d.main.os.arch}`}</Value></Row>

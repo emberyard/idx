@@ -103,8 +103,8 @@ function engage(a: Active) {
     a.line = line;
     return;
   }
-  const ms = reduced() ? '0ms' : `var(${LIVE_REORDER.glideToken[a.glide]})`;
-  const ease = a.glide === 'fast' ? 'var(--ease-standard)' : 'var(--ease-out)';
+  const ms = reduced() ? 'var(--idx-motion-instant)' : `var(${LIVE_REORDER.glideToken[a.glide]})`;
+  const ease = a.glide === 'fast' ? 'var(--ease-standard)' : 'var(--ease-enter)';
   a.els.forEach((el, i) => {
     el.setAttribute('data-live-reorder', 'glide');
     if (i === a.from) el.setAttribute('data-live-dragged', '');

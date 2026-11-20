@@ -4,11 +4,15 @@ import { riskKind, swipeApprovable } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
-import type { Permission } from '@idx/protocol/schemas';
+import type { ChatResult, Permission } from '@idx/protocol/schemas';
 import type { NeedsYouRow } from '../store';
 import { go, hrefOf, useConn } from '../app';
 import { usePhone } from '../store';
 import { questionsOf, requestDetail } from '../steps';
+import { PrChip } from './PrChip';
+import { usePr } from '../ship';
+import { phoneShip } from '@idx/phone-core';
+import { filesLine } from './ResultCard';
 import { RiskPill, RiskReason, ToolActions } from './Approve';
 import { CliMark, when } from './ui';
 import { Button, Notice, RiskChip, RowMeta } from '../kit';
@@ -25,8 +29,10 @@ const QUESTION_OPTIONS_SHOWN = 3;
  * in the chat: Undo for low, a confirm sheet for medium). High risk shows Review, which opens the chat to read the whole command first.
  * A question says Answer, a plan or a form says Open, and a chat that stopped with an error says Open. Later snoozes until it replies.
  */
-export function NeedsCard({ row, now, quiet = false, current = false }: { row: NeedsYouRow; now: number; quiet?: boolean; current?: boolean }) {
+export function NeedsCard({ row, now, quiet = false, current = false, result }: { row: NeedsYouRow; now: number; quiet?: boolean; current?: boolean; result?: ChatResult | undefined }) {
   const conn = useConn();
+  const prState = usePr(null, row.why === 'checks' || row.why === 'reply' ? row.session.id : null, false);
+  const ship = prState.pr ? phoneShip(prState.pr, prState.checks) : null;
   const p = usePhone((s) => s.waiting[row.session.id]);
   const online = usePhone((s) => s.conn === 'online');
   const failed = row.item.kind === 'error';
@@ -43,32 +49,38 @@ export function NeedsCard({ row, now, quiet = false, current = false }: { row: N
   // it is the only thing that says which chat this is. The chat's name is never printed beside a request that already says what it is (PH2).
   const identify = failed || !p;
   const chatName = row.session.title || GLOSSARY.newChat;
-  const headline = identify ? chatName : ask;
+  const reasonLead = row.why === 'checks' ? N.checks : row.why === 'send' ? N.sendFailed : null;
+  const headline = reasonLead ?? (identify ? chatName : ask);
   const project = row.project && !row.project.quick ? row.project.name : null;
-  const summary = failed ? (row.item.summary && row.item.summary !== PHONE_WORDS.state.failed && row.item.summary !== chatName ? row.item.summary : null) : null;
+  const files = result ? filesLine(result) : null;
+  const summary = reasonLead
+    ? [result?.spokenSummary ?? row.session.preview ?? null, files].filter(Boolean).join(' · ') || null
+    : failed ? (row.item.summary && row.item.summary !== PHONE_WORDS.state.failed && row.item.summary !== chatName ? row.item.summary : null) : null;
   const options = firstQuestion?.options ?? [];
   const shown = options.slice(0, QUESTION_OPTIONS_SHOWN);
   const lead = <p className="needs-ask needs-ask-lead" dir="auto" style={{ WebkitLineClamp: 2 }}>{headline}</p>;
-  const actions = quiet ? null : p && (swipeApprovable(p) || (kind === 'high' && !p.isQuestion && !p.elicitation))
+  const actions = quiet || reasonLead ? null : p && (swipeApprovable(p) || (kind === 'high' && !p.isQuestion && !p.elicitation))
     ? <ToolActions p={p} sessionId={row.session.id} variant="inbox" onReview={open} />
-    : (
+    : failed || kind === 'question' || kind === 'plan' ? (
       <div className="actions actions-row">
         <Button variant="primary" data-testid="open" disabled={!online && !failed} onClick={open}>{kind === 'question' ? PHONE_WORDS.buttons.answer : N.open}</Button>
       </div>
-    );
+    ) : null;
   return (
-    <SwipeLater onLater={later} show={!failed && !quiet} className="needs-card" data-kind={row.item.kind} data-risk={kind ?? undefined} data-open={current ? '' : undefined} data-testid="needs-card">
+    <SwipeLater onLater={later} show={!failed && !quiet} className="needs-card" data-kind={row.item.kind} data-risk={kind ?? undefined} data-open={current ? '' : undefined} aria-current={current ? 'true' : undefined} data-testid="needs-card">
         <div className="needs-top">
           <RowMeta>
             <CliMark session={row.session} />
             {project ? <span className="shrink">{project}</span> : null}
             <span>{when(row.item.since, now)}</span>
+            {row.why === 'reply' ? <span className="word word-new">{PHONE_WORDS.state.new_reply}</span> : null}
           </RowMeta>
           {failed ? <RiskChip risk="high">{PHONE_WORDS.state.failed}</RiskChip>
             : kind === 'low' || kind === 'medium' || kind === 'high' ? <RiskPill risk={kind} />
               : kind === 'question' || kind === 'plan' ? <RiskChip risk="quiet">{PHONE_WORDS.risk[kind]}</RiskChip> : null}
         </div>
         {quiet ? lead : <a className="needs-link" href={hrefOf({ name: 'chat', id: row.session.id })} aria-label={identify ? chatName : `${ask}. ${chatName}`}>{lead}</a>}
+        {ship && ship.kind === 'failing' ? <p className="needs-ask"><PrChip ship={ship} plain short={row.why !== 'checks'} /></p> : null}
         {summary ? <Notice className="needs-consequence" dir="auto">{summary}</Notice> : null}
         {!online && !failed ? <Notice>{N.allowOffline}</Notice> : null}
         {shown.length > 0 ? (
@@ -86,30 +98,30 @@ export function NeedsCard({ row, now, quiet = false, current = false }: { row: N
 
 /** IDX-1185 PH-25: Later is a swipe to the right, not a third button. */
 function SwipeLater({ children, onLater, show, ...rest }: { children: ReactNode; onLater: () => void; show: boolean } & HTMLAttributes<HTMLElement>) {
-  const start = useRef<number | null>(null);
+  const el = useRef<HTMLElement | null>(null);
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLElement>(null);
-  // Listen on the node itself. A test (and a finger) dispatches pointer events on the card; a delegated listener can miss them.
+  // A native listener, so a swipe is read from the same pointer events the card receives (including ones dispatched in tests).
   useEffect(() => {
-    const el = ref.current;
-    if (!el || !show) return;
-    const down = (e: PointerEvent) => { start.current = e.clientX; };
+    const node = el.current;
+    if (!node) return undefined;
+    let start: number | null = null;
+    const down = (e: PointerEvent) => { start = e.clientX; };
     const up = (e: PointerEvent) => {
-      if (start.current !== null && e.clientX - start.current >= 48) flushSync(() => setOpen(true));
-      start.current = null;
+      if (show && start !== null && e.clientX - start >= 48) flushSync(() => setOpen(true));
+      start = null;
     };
-    const cancel = () => { start.current = null; };
-    el.addEventListener('pointerdown', down);
-    el.addEventListener('pointerup', up);
-    el.addEventListener('pointercancel', cancel);
+    const cancel = () => { start = null; };
+    node.addEventListener('pointerdown', down);
+    node.addEventListener('pointerup', up);
+    node.addEventListener('pointercancel', cancel);
     return () => {
-      el.removeEventListener('pointerdown', down);
-      el.removeEventListener('pointerup', up);
-      el.removeEventListener('pointercancel', cancel);
+      node.removeEventListener('pointerdown', down);
+      node.removeEventListener('pointerup', up);
+      node.removeEventListener('pointercancel', cancel);
     };
   }, [show]);
   return (
-    <article ref={ref} {...rest}>
+    <article {...rest} ref={el}>
       {show && open ? <Button variant="quiet" data-testid="later" onClick={() => { setOpen(false); onLater(); }}>{PHONE_WORDS.buttons.later}</Button> : null}
       {children}
     </article>

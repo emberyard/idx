@@ -52,6 +52,11 @@ export function formatUsd(v: number): string {
 
 /** ticket 63: "just now" / "5m ago" / "3d ago" for a list row's secondary text. */
 export function relativeAge(ms: number): string {
+  return backupAge(ms);
+}
+
+/** A backup's age in a sentence. Zero seconds is "just now", never "now ago". */
+export function backupAge(ms: number): string {
   const age = formatAge(ms);
   return age === 'now' ? 'just now' : `${age} ago`;
 }

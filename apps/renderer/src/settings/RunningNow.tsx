@@ -58,7 +58,7 @@ export function RunningNow() {
     <div className="flex flex-col gap-2" data-testid="running-now">
       <Card>
         {data.processes.length === 0 ? (
-          <Row label="No chat is running" description="A chat starts its agent when you send to it." compact><span /></Row>
+          <Row label={CHAT_PROCESSES.noneRunning} description={CHAT_PROCESSES.noneHint} compact><span /></Row>
         ) : data.processes.map((p) => (
           <Row key={p.pid} compact
             label={p.title ?? AGENT[p.kind]}
@@ -78,7 +78,7 @@ export function RunningNow() {
           </Row>
         ) : null}
         <Row label="Total" description={budgetSentence(data)} compact>
-          <span className="shrink-0 text-right type-meta tabular-nums text-muted-foreground" data-testid="running-total">{formatBytes(data.totalRssBytes)}</span>
+          {data.totalRssBytes > 0 ? <span className="shrink-0 text-right type-meta tabular-nums text-muted-foreground" data-testid="running-total">{formatBytes(data.totalRssBytes)}</span> : <span data-testid="running-total" />}
         </Row>
       </Card>
     </div>
