@@ -163,9 +163,9 @@ describe('IDX-1247 voice notes: the phone wire and the compat gate', () => {
   });
 
   it('one piece fits in a phone frame, and the schema refuses an oversized piece', () => {
-    const maxPiece = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'voice.transcribe', params: piece(0, 16, VOICE_NOTES.chunkBytes) }).length;
+    const maxPiece = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'voice.transcribe', params: piece(0, 20, VOICE_NOTES.chunkBytes) }).length;
     expect(maxPiece).toBeLessThan(PHONE_REMOTE.limits.maxFrameBytes);
-    expect(voiceParts(VOICE_NOTES.maxBytes)).toBe(16);
+    expect(voiceParts(VOICE_NOTES.maxBytes)).toBe(20);
     expect(methods['voice.transcribe'].params.safeParse(piece(0, 1, VOICE_NOTES.chunkBytes)).success).toBe(true);
     expect(methods['voice.transcribe'].params.safeParse(piece(0, 1, VOICE_NOTES.chunkBytes + 3)).success).toBe(false);
     expect(methods['voice.transcribe'].params.safeParse({ ...piece(0, 1), noteId: '../../etc' }).success).toBe(false);

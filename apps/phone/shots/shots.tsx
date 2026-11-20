@@ -137,7 +137,7 @@ if (VOICE) {
 
 async function call(m: string, p: Record<string, unknown>): Promise<unknown> {
   if (VOICE && m === 'host.hello') return { hostVersion: '0.1.89', protocol: { current: 1, min: 1 }, features: ['voice.notes'], methods: ['voice.status', 'voice.transcribe'], events: [], deprecated: [] };
-  if (VOICE && m === 'voice.status') return { ready: true, engine: 'assemblyai', reason: null, maxSeconds: 300, maxBytes: 8388608, chunkBytes: 524288 };
+  if (VOICE && m === 'voice.status') return { ready: true, engine: 'assemblyai', reason: null, maxSeconds: 300, maxBytes: 10485760, chunkBytes: 524288 };
   if (VOICE && m === 'voice.transcribe') {
     if (S === 'voice-working') return new Promise(() => undefined);
     if (S === 'voice-error') throw new Error('offline');
