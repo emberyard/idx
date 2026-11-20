@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, useWindowDimensions, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { File, Paths } from 'expo-file-system';
-import { commentRef, createOutbox, isReachabilityError, repairReplays, modelLabel, stepTitle, stepTitleNow, sticksToEnd, threadItems, toolCardsOf, pxFromEnd, type Connection, type OutboxStorage, type ThreadItem, type ToolCardData } from '@idx/phone-core';
+import { commentRef, createOutbox, isReachabilityError, repairReplays, modelLabel, stepTitle, sticksToEnd, stepTitleNow, threadItems, toolCardsOf, pxFromEnd, type Connection, type OutboxStorage, type ThreadItem, type ToolCardData } from '@idx/phone-core';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_CHAT_V2, PHONE_REMOTE, PERMISSION_MODES, UNITS, type PermissionModeId } from '@idx/protocol/config';
@@ -11,12 +11,13 @@ import { NextWaiting } from '../chat/NextWaiting';
 import { RpcNote } from '../chat/RpcNote';
 import { BarPrChip, ShipCard, useChatPr } from '../chat/ShipCard';
 import { SettingsSheet } from '../chat/SettingsSheet';
+import { StopButton } from '../chat/StopButton';
 import { ToolCard } from '../chat/ToolCard';
 import { loadChat, loadSafety } from '../net';
 import { back, go, upsertSession, useApp } from '../store';
 import { CHROME_SCALE, HAIRLINE, HIT, MAX_SCALE, MEDIUM, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { Bar, Screen, s, statusWord, useKeyboardUp } from '../ui';
-import { Chevron, ContextMenu, Icon, Press, StopButton, T, Textarea, TextButton } from '../kit';
+import { Button, Chevron, ContextMenu, Icon, Loader, Press, T, Textarea, TextButton } from '../kit';
 import { Prose, copyText } from './ChatParts';
 import { phoneOutbox } from '../outbox';
 import { ModeBars, modeInk } from '../ModeMark';
@@ -41,12 +42,21 @@ export function elapsed(ms: number): string {
   return `${Math.floor(h / 24)}d ${h % 24}h`;
 }
 
-/** IDX-1185 PH-40: the live line. The last running step, then how long this turn has run. */
-export function workingLine(messages: readonly { role: string; ts: number }[], cards: readonly ToolCardData[], now: number): string {
+/** IDX-1185 PH-40: the live line. The running step in present tense, then how long this turn has run. */
+export function workingParts(messages: readonly { role: string; ts: number }[], cards: readonly ToolCardData[], now: number): { step: string; age: string | null } {
   const since = [...messages].reverse().find((m) => m.role === 'user' && !(m as { queued?: boolean }).queued)?.ts ?? null;
+  // Present tense, and only a step that really is running: a finished step must not stand in as the live one.
+  const running = cards.filter((c) => c.state === 'running');
+  const card = running[running.length - 1];
+  // Several steps at once (parallel reads) say how many; the list is one tap away.
+  const step = running.length > 1 ? C.runningMany(running.length) : card ? stepTitleNow(card.name, card.input) : null;
   const age = since !== null && now - since >= UNITS.secondMs ? elapsed(now - since) : null;
-  const head = cards.length > 0 ? `${PHONE_REMOTE.app.working} · ${PHONE_WEB.copy.stepsNow(cards.length)}` : PHONE_REMOTE.app.working;
-  return [head, age].filter(Boolean).join(' · ');
+  return { step: step ?? PHONE_REMOTE.app.working, age };
+}
+
+export function workingLine(messages: readonly { role: string; ts: number }[], cards: readonly ToolCardData[], now: number): string {
+  const { step, age } = workingParts(messages, cards, now);
+  return [step, age].filter(Boolean).join(' \u00b7 ');
 }
 
 /**
@@ -109,7 +119,9 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const streaming = Object.values(chat?.streaming ?? {}).filter((t) => t.trim());
   // IDX-942: "Working" (and its spinner and Stop) only while the Mac can say so; offline the last known status is not shown as live.
   const working = online && session?.status === 'working';
-  const items = useMemo(() => threadItems(messages, cards, streaming, !!working), [messages, cards, streaming, working]);
+  // The running step is the live line's (present tense, spinner); the thread holds only steps that finished or failed, so no step shows twice.
+  const threadCards = useMemo(() => (working ? new Map([...cards].filter(([, card]) => card.state !== 'running')) : cards), [cards, working]);
+  const items = useMemo(() => threadItems(messages, threadCards, streaming, !!working), [messages, threadCards, streaming, working]);
   const pending = chat?.pending ?? [];
   const first = pending[0];
   // A request was waiting in this chat while it was open: once it is answered, "next waiting" may show.
@@ -166,6 +178,14 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
     // submit is recreated each render; the queue length is the trigger.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [online, queued.length]);
+  // A failed run: the plain sentence is on the failed step above; here are the two ways on.
+  const failed = session?.status === 'error' && !working;
+  const retry = () => {
+    const last = [...messages].reverse().find((x) => x.role === 'user');
+    const lastText = last?.parts.map((p) => (p.type === 'text' ? p.text : '')).join('\n').trim();
+    if (lastText) void submit(lastText);
+  };
+  const askFix = () => { void submit(C.askFixText); };
   const stop = () => { void conn.call('session.interrupt', { id }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); };
   const setMode = async (mode: PermissionModeId, confirmBypass: boolean) => {
     setSheetError(null);
@@ -192,7 +212,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
         <View style={[s.fill, { overflow: 'hidden' }]}>
           <FlatList ref={list} style={s.fill} data={items.filter((item) => item.kind !== 'working' && !(item.kind === 'user' && item.queued))} keyExtractor={(item) => item.key} renderItem={({ item }) => <ThreadRow item={item} />}
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void loadChat(conn, id).finally(() => setRefreshing(false)); }} tintColor={c['muted-foreground']} />}
-            ListFooterComponent={<>{working ? <LiveLine messages={messages} cards={cardList} /> : null}{items.some((item) => item.kind === 'user' && item.queued) || queued.length > 0 ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{PHONE_WEB.copy.willSend}</T> : null}{items.filter((item) => item.kind === 'user' && item.queued).map((item) => <ThreadRow key={item.key} item={item} />)}{queued.map((q, i) => <View key={`${i}:${q}`} style={st.userWrap} testID="queued-bubble"><T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>Queued</T><View style={[st.user, { backgroundColor: c.message }]}><Prose text={q} color={c['foreground-strong']} /></View></View>)}<ShipCard id={id} conn={conn} working={!!working} /></>}
+            ListFooterComponent={<>{working ? <LiveLine messages={messages} cards={cardList} /> : null}{items.some((item) => item.kind === 'user' && item.queued) || queued.length > 0 ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{PHONE_WEB.copy.willSend}</T> : null}{items.filter((item) => item.kind === 'user' && item.queued).map((item) => <ThreadRow key={item.key} item={item} />)}{queued.map((q, i) => <View key={`${i}:${q}`} style={st.userWrap} testID="queued-bubble"><T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>Queued</T><View style={[st.user, { backgroundColor: c.message }]}><Prose text={q} color={c['foreground-strong']} /></View></View>)}{failed ? <RunFailed onRetry={retry} onAskFix={askFix} /> : null}<ShipCard id={id} conn={conn} working={!!working} /></>}
             contentContainerStyle={[st.thread, { paddingBottom: SPACE.lg }]} keyboardDismissMode="interactive" testID="chat-thread"
             initialNumToRender={PHONE_CHAT_V2.virtualInitial} maxToRenderPerBatch={PHONE_CHAT_V2.virtualInitial} windowSize={5}
             onScrollBeginDrag={() => { dragged.current = true; }}
@@ -246,7 +266,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
                 <Chevron color={c['muted-foreground']} dir="down" size={SPACE.sm + SPACE.xs} />
               </Press>
               <View style={s.grow} />
-              {working ? <StopButton label={A.stop} onPress={stop} /> : null}
+              {working ? <StopButton onPress={stop} /> : null}
               {!working || text.trim() !== '' ? (
                 <Press label={offline ? CN.offline : A.send} disabled={!sendEnabled}
                   onPress={() => void send()} testID="send"
@@ -309,11 +329,16 @@ function LiveLine({ messages, cards }: { messages: readonly { role: string; ts: 
     return () => clearInterval(timer);
   }, []);
   const line = workingLine(messages, cards, now);
+  const { step, age } = workingParts(messages, cards, now);
   return (
     <View testID="live-line">
-      <Press label={line} onPress={() => setOpen((o) => !o)} testID="live-line-toggle" hitSlop={0} style={st.working}>
-        <View accessibilityElementsHidden style={[st.ring, { borderColor: c['muted-foreground'] }]} />
-        <T style={[TYPE.footnote, TYPE.num, s.shrink, { color: c['muted-foreground'] }]}>{line}</T>
+      <Press label={line} state={{ expanded: open }} onPress={() => setOpen((o) => !o)} testID="live-line-toggle" hitSlop={0}
+        style={[st.fold, { backgroundColor: c.card, borderColor: c.separator }]}>
+        <Loader size="tiny" testID="live-spinner" />
+        <T style={[TYPE.subhead, TYPE.num, s.shrink, { color: c.foreground }]} numberOfLines={1}>
+          {step}{age ? <T style={[TYPE.footnote, TYPE.num, { color: c['muted-foreground'] }]}>{` \u00b7 ${age}`}</T> : null}
+        </T>
+        <Chevron color={c['muted-foreground']} dir={open ? 'up' : 'down'} size={SPACE.md} />
       </Press>
       {open ? (
         <View testID="live-steps">
@@ -323,6 +348,15 @@ function LiveLine({ messages, cards }: { messages: readonly { role: string; ts: 
           })}
         </View>
       ) : null}
+    </View>
+  );
+}
+
+function RunFailed({ onRetry, onAskFix }: { onRetry: () => void; onAskFix: () => void }) {
+  return (
+    <View style={st.failActions} testID="run-failed">
+      <Button variant="primary" label={C.sendAgain} onPress={onRetry} testID="error-retry" />
+      <Button label={C.askFix} onPress={onAskFix} testID="error-ask-fix" />
     </View>
   );
 }
@@ -383,7 +417,6 @@ const st = StyleSheet.create({
   noteTap: { minHeight: HIT, justifyContent: 'center' },
   commentRow: { flexDirection: 'row', gap: SPACE.sm, alignItems: 'baseline' },
   working: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT },
-  ring: { width: 12, height: 12, borderRadius: 6, borderWidth: HAIRLINE },
   pinned: { flexGrow: 0 },
   pinnedInner: { paddingHorizontal: SPACE.md, paddingBottom: SPACE.sm },
   composer: { paddingHorizontal: SPACE.md, paddingTop: SPACE.xs, gap: SPACE.xs },
@@ -395,5 +428,6 @@ const st = StyleSheet.create({
   round: { width: ROUND, height: ROUND, borderRadius: ROUND / 2, alignItems: 'center', justifyContent: 'center' },
   jump: { position: 'absolute', alignSelf: 'center', bottom: SPACE.md, flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, minHeight: HIT - SPACE.sm, paddingHorizontal: SPACE.md, borderRadius: RADIUS.pill, borderWidth: HAIRLINE },
   fold: { minHeight: HIT - SPACE.sm, flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.md, borderRadius: RADIUS.control, borderWidth: HAIRLINE },
+  failActions: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.sm, paddingBottom: SPACE.md },
   foldBody: { gap: SPACE.sm, marginTop: SPACE.sm },
 });

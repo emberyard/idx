@@ -1,6 +1,7 @@
 import { memo, useState, type ReactNode } from 'react';
 import { agentNoteOf, commentRef, reviewCommentsOf } from '@idx/phone-core';
-import { PHONE_CHAT_V2, PHONE_REMOTE, STOP_ERROR, UNITS, plainToolFailure } from '@idx/protocol/config';
+import { PHONE_CHAT_V2, PHONE_REMOTE, STOP_ERROR, UNITS } from '@idx/protocol/config';
+import { plainToolFailure } from '@idx/protocol/tool-failure';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { Message as Msg, Part } from '@idx/protocol/schemas';
 import { stepTitle } from '../steps';

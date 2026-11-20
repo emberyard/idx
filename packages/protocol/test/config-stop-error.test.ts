@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { describeStopError, echoesStopError, plainToolFailure, stopIsRetryable, STOP_ERROR } from '../src/config.js';
+import { describeStopError, echoesStopError, stopIsRetryable, STOP_ERROR } from '../src/config.js';
+import { plainToolFailure } from '../src/tool-failure.js';
 
 describe('IDX-926 describeStopError', () => {
   it('maps a Claude API status to a plain line and keeps the raw text as detail', () => {
@@ -22,16 +23,10 @@ describe('IDX-926 describeStopError', () => {
     expect(stopIsRetryable('Resume failed: the session file is missing')).toBe(false);
     expect(stopIsRetryable('API Error: 401 refused')).toBe(false);
   });
-  it('a stack trace is one sentence; the trace stays as detail', () => {
+  it('a stack trace is one sentence; the trace stays as detail (the runner cases are in plain-tool-failure.test.ts)', () => {
     const raw = 'TypeError: Cannot read properties of undefined (reading token)\n at gateway.ts:120';
-    expect(plainToolFailure(raw, 'pnpm -r test')).toEqual({
-      sentence: 'Tests failed in gateway.ts.',
-      detail: raw,
-    });
-    expect(plainToolFailure(raw).sentence).toBe('Something failed in gateway.ts.');
-    expect(plainToolFailure('2 failed\n at gateway.ts:1\n', 'pnpm test').sentence).toBe('2 tests failed (first in gateway.ts).');
-    expect(plainToolFailure('1 failed\n at gateway.ts:1\n', 'pnpm test').sentence).toBe('1 test failed (first in gateway.ts).');
-    expect(plainToolFailure('3 errors\n at gateway.ts:1\n', 'pnpm test').sentence).toBe('3 errors in the tests (first in gateway.ts).');
+    // No runner summary, so no count and no claim that tests failed: the file the output names, and the raw text kept.
+    expect(plainToolFailure(raw, 'pnpm -r test')).toEqual({ sentence: 'Something failed in gateway.ts.', detail: raw });
     expect(plainToolFailure(raw, 'pnpm -r test').sentence).not.toMatch(/Try again/);
   });
   it('a status sentence never repeats the Retry button (N73-01)', () => {
