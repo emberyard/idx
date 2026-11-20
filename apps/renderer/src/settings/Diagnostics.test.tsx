@@ -104,7 +104,7 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
     expect(within(ok).queryByText('Newer than checked')).toBeNull();
   });
 
-  it('the process number sits behind the kit fold, not a raw details element, and the nav keeps the icon off its label', async () => {
+  it('the process number sits behind the kit fold, not a raw details element, and the nav indents its Advanced entries', async () => {
     renderWithIdx(<><SettingsNav /><SettingsView /></>, { ...diag, client: host() });
     await screen.findByText('2.1.295');
     expect(document.querySelector('details')).toBeNull();
@@ -113,8 +113,7 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
     expect(fold).not.toBeNull();
     expect(row.textContent).not.toMatch(/Process number/);
     const nav = document.querySelector('[data-testid="settings-nav-diagnostics"]')!;
-    expect(nav.querySelector('[data-row-leading] span[aria-hidden]')).toBeNull(); // no spacer inside the 16 px icon cell
-    expect(nav.className).toContain('pl-5');
+    expect(nav.closest('[data-row]')?.className ?? nav.parentElement!.className).toContain('ml-3'); // an Advanced entry sits indented
   });
 
   it('IDX-1165: each home key renders once, in the spec order, with the page head buttons', async () => {
