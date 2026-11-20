@@ -108,7 +108,7 @@ describe('transcript folds (ticket 246)', () => {
   it('a live turn keeps its fold when it finishes (same id), and a step that fails while streaming opens itself inside an open block', async () => {
     const live = turn('s1').slice(0, 3); // the failed step has no result yet
     const { user, store } = renderWithIdx(<Transcript sessionId="s1" />, { state: state('s1', live, 'working') });
-    const working = screen.getByRole('button', { name: /^Working/ });
+    const working = screen.getByRole('button', { name: /^\d+ steps?/ });
     expect(working).toHaveAttribute('aria-expanded', 'true'); // follow mode opens the running block
     await user.click(working); // close
     await user.click(working); // open by hand, so the fold is remembered when the turn ends

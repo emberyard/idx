@@ -1,10 +1,12 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Attention, Message, Permission, Project, Session } from '@idx/protocol/schemas';
 import { ConnContext } from './app';
+import { setBadge } from './alerts';
 import type { Connection } from './connection';
 import { Home } from './screens/Home';
 import { ChatScreen, QUIET_AFTER_MS, turnSteps, workingLine } from './screens/Chat';
+import { TabBar } from './parts/TabBar';
 import { numberLines } from './screens/Changes';
 import { BrandIcon, elapsed, resolvedPhoneTheme, shortModel } from './parts/ui';
 import { useV2 } from './v2';
@@ -17,8 +19,9 @@ const session = (id: string, over: Partial<Session> = {}): Session => ({
   id, projectId: 'p1', profileId: 'a', kind: 'claude', title: `Chat ${id}`, status: 'needs_you', createdAt: 1, updatedAt: 1, lastEventAt: now - 60_000, pinned: false, archived: false, ...over,
 } as Session);
 const att = (sessionId: string, since: number): Attention => ({ sessionId, projectId: 'p1', kind: 'permission', since });
+const KNOWN: Record<'safe' | 'caution' | 'serious', string> = { safe: 'pnpm test', caution: 'pnpm install', serious: 'git reset --hard' };
 const perm = (id: string, sid: string, level: 'safe' | 'caution' | 'serious' | null, over: Partial<Permission> = {}): Permission =>
-  ({ id, sessionId: sid, ts: 1, tool: 'Bash', title: `Ask ${id}`, input: { command: `run ${id}` }, description: `run ${id}`, ...(level ? { risk: { level, reason: `Why ${id}` } } : {}), isQuestion: false, allowAlways: true, ...over } as unknown as Permission);
+  ({ id, sessionId: sid, ts: 1, tool: 'Bash', title: `Ask ${id}`, input: { command: level ? KNOWN[level] : 'pnpm test' }, description: `run ${id}`, ...(level ? { risk: { level, reason: `Why ${id}` } } : {}), isQuestion: false, allowAlways: true, ...over } as unknown as Permission);
 const conn = { call: vi.fn(async () => ({})), retryNow: vi.fn() } as unknown as Connection;
 const withConn = (ui: React.ReactElement) => render(<ConnContext.Provider value={conn}>{ui}</ConnContext.Provider>);
 
@@ -72,8 +75,10 @@ describe('Inbox: every waiting request, most urgent first', () => {
     withConn(<Home />);
     const c = screen.getAllByTestId('needs-card').find((x) => x.getAttribute('data-risk') === 'high')!;
     expect(c.textContent).not.toContain('Chat c');
-    expect(c.textContent).toContain('run c');
-    expect(c.textContent).not.toContain('Why c');
+    // A serious card says why in words, above the command (the owner's rule).
+    const text = c.textContent ?? '';
+    expect(text.indexOf('Why c')).toBeGreaterThan(-1);
+    expect(text.indexOf('Why c')).toBeLessThan(text.indexOf('run c'));
   });
   it('one waiting request docks its buttons (solo)', () => {
     setHome({ projects: [project], sessions: [session('a')], attention: [att('a', 1)], profiles: [] }, now);
@@ -101,10 +106,8 @@ describe('Working rows and unread flags', () => {
     withConn(<Home />);
     const row = screen.getByTestId('done-row');
     expect(row.querySelector('.row-dot')).toBeNull();
-    const flag = row.querySelector('.row-flag')!;
-    expect(flag).not.toBeNull();
-    expect(row.firstElementChild?.classList.contains('row-main')).toBe(true);
-    expect(flag.compareDocumentPosition(row.querySelector('.row-main')!) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    expect(row.querySelector('.row-flag')).toBeNull();
+    expect(row.querySelector('[data-testid="chat-unread"]')?.textContent).toBe('New reply');
   });
 });
 
@@ -154,18 +157,32 @@ describe('the live line', () => {
     { id: 'a', sessionId: 's', role: 'assistant', ts: lastAt, parts: [{ type: 'tool_use', id: 't1', name: 'Read', input: { file_path: 'src/a.ts' } }, { type: 'tool_use', id: 't2', name: 'Bash', input: { command: 'pnpm test' } }] },
   ] as Message[];
   it('names the step, the elapsed time and (only after 30 s of quiet) how long it was quiet, joined with single " · "', () => {
-    expect(workingLine(msgs(now - 5_000), now, now - 5_000)).toBe('Ran pnpm test · 4m 07s');
-    expect(workingLine(msgs(now - 5_000), now, now - QUIET_AFTER_MS)).toBe('Ran pnpm test · 4m 07s · quiet 1m 00s');
+    expect(workingLine(msgs(now - 5_000), now, now - 5_000)).toBe('Working · 2 steps · 4m 07s');
+    expect(workingLine(msgs(now - 5_000), now, now - QUIET_AFTER_MS)).toBe('Working · 2 steps · 4m 07s · quiet 1m 00s');
     expect(workingLine(msgs(now - 5_000), now)).not.toMatch(/ {2}/);
   });
   it('lists the turn\'s steps on demand', () => {
     expect(turnSteps(msgs(now - 5_000)).map((x) => x.title)).toEqual(['Read a.ts', 'Ran pnpm test']);
   });
+  it('a queued follow-up sits after the live step', () => {
+    const s = session('r', { status: 'working' });
+    const queued = { id: 'q', sessionId: 'r', role: 'user', ts: now, queued: true, parts: [{ type: 'text', text: 'Also update the OG image' }] } as Message;
+    const prior = msgs(now - 5_000);
+    usePhone.setState({ conn: 'online', projects: [project], sessions: { r: s }, attention: [], profiles: [], chats: { r: { messages: [...prior, queued], pending: [], streaming: {}, loaded: true } }, loadedAt: now, waiting: {} });
+    withConn(<ChatScreen id="r" />);
+    const live = screen.getByTestId('working');
+    const next = screen.getByTestId('will-send-next');
+    expect(live.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByTestId('work-fold')).toBeNull();
+    expect(live.textContent).toContain('2 steps');
+    expect(next.textContent).toContain('Also update the OG image');
+  });
   it('a running chat renders the line and its step list behind a tap', () => {
     const s = session('r', { status: 'working' });
     usePhone.setState({ conn: 'online', projects: [project], sessions: { r: s }, attention: [], profiles: [], chats: { r: { messages: msgs(now - 5_000), pending: [], streaming: {}, loaded: true } }, loadedAt: now, waiting: {} });
     withConn(<ChatScreen id="r" />);
-    expect(screen.getByTestId('working')).toHaveTextContent('Ran pnpm test');
+    expect(screen.getByTestId('working')).toHaveTextContent('Working · 2 steps');
+    expect(screen.getByTestId('live-steps').textContent).toContain('Running pnpm test');
     expect(screen.getByTestId('live-steps').querySelectorAll('li')).toHaveLength(2);
   });
 });
@@ -180,15 +197,119 @@ describe('a waiting request docks above the message box', () => {
     const composer = screen.getByTestId('composer').closest('form')!;
     expect(dock.compareDocumentPosition(composer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(dock).getByTestId('allow')).toBeInTheDocument();
+    expect(screen.getByTestId('approval-context').textContent).toMatch(/Asked .+ · Your Mac/);
+    expect(screen.getByTestId('approval-context').textContent).not.toMatch(/Waiting/);
+    expect(screen.getByTestId('reply-instead')).toBeInTheDocument();
+    expect(screen.getByTestId('composer').closest('form')).toHaveAttribute('hidden');
   });
 });
 
 describe('diff line numbers', () => {
   it('numbers lines from the hunk header: context and added by their new number, deleted by their old one', () => {
     const rows = numberLines(['@@ -10,3 +20,4 @@', ' keep', '-gone', '+new a', '+new b']);
-    expect(rows.map((r) => [r.kind, r.no])).toEqual([['hunk', null], ['ctx', 20], ['del', 11], ['add', 21], ['add', 22]]);
+    expect(rows.map((r) => [r.kind, r.no, r.oldNo, r.newNo])).toEqual([['hunk', null, null, null], ['ctx', 20, 10, 20], ['del', 11, 11, null], ['add', 21, null, 21], ['add', 22, null, 22]]);
+    expect(rows[0]!.text).toBe('Lines 20-23');
   });
   it('a line with no header before it carries no number rather than a wrong one', () => {
     expect(numberLines(['+x', ' y']).map((r) => r.no)).toEqual([null, null]);
+  });
+});
+
+describe('delivery and queue edits tell the truth', () => {
+  const seedChat = (messages: Message[]) => {
+    usePhone.setState({ conn: 'online', projects: [project], sessions: { r: session('r', { status: 'idle' }) }, attention: [], profiles: [], chats: { r: { messages, pending: [], streaming: {}, loaded: true } }, loadedAt: now, waiting: {} });
+  };
+  it('history older than this visit carries no "Sent" label', () => {
+    seedChat([{ id: 'u', sessionId: 'r', role: 'user', ts: now - 3_600_000, parts: [{ type: 'text', text: 'old one' }] } as Message]);
+    withConn(<ChatScreen id="r" />);
+    expect(screen.queryByTestId('msg-delivery')).toBeNull();
+  });
+  it('editing a queued message the agent already took keeps it queued, says so and leaves the box empty', async () => {
+    const failing = { call: vi.fn(async (m: string) => { if (m === 'session.cancelQueued') throw new Error('gone'); return m === 'session.messages' ? { messages: [{ id: 'q', sessionId: 'r', role: 'user', ts: now, queued: true, parts: [{ type: 'text', text: 'Also update the OG image' }] }], pendingPermissions: [] } : {}; }), retryNow: vi.fn() } as unknown as Connection;
+    seedChat([{ id: 'q', sessionId: 'r', role: 'user', ts: now, queued: true, parts: [{ type: 'text', text: 'Also update the OG image' }] } as Message]);
+    render(<ConnContext.Provider value={failing}><ChatScreen id="r" /></ConnContext.Provider>);
+    fireEvent.click(screen.getByTestId('queue-edit'));
+    await screen.findByRole('alert');
+    expect(screen.getByTestId('will-send-next')).toBeTruthy();
+    expect((screen.getByTestId('composer') as HTMLTextAreaElement).value).toBe('');
+  });
+});
+
+describe('queue Edit against the real host answers', () => {
+  const queuedMsg = { id: 'q', sessionId: 'r', role: 'user', ts: now, queued: true, parts: [{ type: 'text', text: 'Also update the OG image' }] } as Message;
+  const seed = () => usePhone.setState({ conn: 'online', projects: [project], sessions: { r: session('r', { status: 'idle' }) }, attention: [], profiles: [], chats: { r: { messages: [queuedMsg], pending: [], streaming: {}, loaded: true } }, loadedAt: now, waiting: {} });
+  const hostSays = (answer: { cancelled: boolean }) => ({ call: vi.fn(async (m: string) => (m === 'session.cancelQueued' ? answer : m === 'session.messages' ? { messages: [queuedMsg], pendingPermissions: [] } : {})), retryNow: vi.fn() }) as unknown as Connection;
+  it('{cancelled:false} (the agent already read it) keeps the row, says so and puts nothing in the box', async () => {
+    seed();
+    const c = hostSays({ cancelled: false });
+    render(<ConnContext.Provider value={c}><ChatScreen id="r" /></ConnContext.Provider>);
+    fireEvent.click(screen.getByTestId('queue-edit'));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/Already sent/);
+    expect((screen.getByTestId('composer') as HTMLTextAreaElement).value).toBe('');
+    expect(screen.getByTestId('will-send-next')).toBeTruthy();
+  });
+  it('{cancelled:true} moves the text into the box and keeps a half-typed reply above it', async () => {
+    seed();
+    const c = hostSays({ cancelled: true });
+    render(<ConnContext.Provider value={c}><ChatScreen id="r" /></ConnContext.Provider>);
+    fireEvent.change(screen.getByTestId('composer'), { target: { value: 'Half a thought' } });
+    fireEvent.click(screen.getByTestId('queue-edit'));
+    await vi.waitFor(() => expect((screen.getByTestId('composer') as HTMLTextAreaElement).value).toBe('Half a thought\nAlso update the OG image'));
+    expect(c.call).toHaveBeenCalledWith('session.cancelQueued', { id: 'r', messageId: 'q' });
+  });
+  it('both buttons are off while the take-back is in flight, so a double tap makes one call', async () => {
+    seed();
+    let release!: (v: { cancelled: boolean }) => void;
+    const c = { call: vi.fn(() => new Promise((res) => { release = res as typeof release; })), retryNow: vi.fn() } as unknown as Connection;
+    render(<ConnContext.Provider value={c}><ChatScreen id="r" /></ConnContext.Provider>);
+    fireEvent.click(screen.getByTestId('queue-edit'));
+    await vi.waitFor(() => expect((screen.getByTestId('queue-remove') as HTMLButtonElement).disabled).toBe(true));
+    fireEvent.click(screen.getByTestId('queue-edit'));
+    expect((c.call as ReturnType<typeof vi.fn>).mock.calls.filter((x) => x[0] === 'session.cancelQueued')).toHaveLength(1);
+    release({ cancelled: true });
+  });
+});
+
+describe('delivery label and Not sent', () => {
+  const user = (id: string, text: string): Message => ({ id, sessionId: 'r', role: 'user', ts: now, parts: [{ type: 'text', text }] } as Message);
+  const seed = (messages: Message[]) => usePhone.setState({ conn: 'online', projects: [project], sessions: { r: session('r', { status: 'idle' }) }, attention: [], profiles: [], chats: { r: { messages, pending: [], streaming: {}, loaded: true } }, loadedAt: now, waiting: {} });
+  it('only the message the host acknowledged says Sent, whatever the Mac clock says', async () => {
+    seed([user('old', 'earlier'), user('new', 'just now')]);
+    const c = { call: vi.fn(async (m: string) => (m === 'session.send' ? { messageId: 'new' } : m === 'session.messages' ? { messages: [user('old', 'earlier'), user('new', 'just now')], pendingPermissions: [] } : {})), retryNow: vi.fn() } as unknown as Connection;
+    render(<ConnContext.Provider value={c}><ChatScreen id="r" /></ConnContext.Provider>);
+    fireEvent.change(screen.getByTestId('composer'), { target: { value: 'just now' } });
+    fireEvent.submit(screen.getByTestId('composer').closest('form')!);
+    await vi.waitFor(() => expect(screen.getAllByTestId('msg-delivery')).toHaveLength(1));
+    expect(within(screen.getAllByTestId('msg-user')[1]!.parentElement ?? document.body).getByTestId('msg-delivery').textContent).toBe('Sent');
+  });
+  it('a failed send says Not sent with Try again, which resends the same text', async () => {
+    seed([]);
+    let fail = true;
+    const c = { call: vi.fn(async (m: string) => { if (m === 'session.send') { if (fail) throw new Error('boom'); return { messageId: 'x' }; } return m === 'session.messages' ? { messages: [], pendingPermissions: [] } : {}; }), retryNow: vi.fn() } as unknown as Connection;
+    render(<ConnContext.Provider value={c}><ChatScreen id="r" /></ConnContext.Provider>);
+    fireEvent.change(screen.getByTestId('composer'), { target: { value: 'ship it' } });
+    fireEvent.submit(screen.getByTestId('composer').closest('form')!);
+    const state = await screen.findByTestId('send-state');
+    expect(state.textContent).toMatch(/Not sent/);
+    fail = false;
+    fireEvent.click(within(state).getByTestId('send-retry'));
+    await vi.waitFor(() => expect(screen.queryByTestId('send-state')).toBeNull());
+    expect((c.call as ReturnType<typeof vi.fn>).mock.calls.filter((x) => x[0] === 'session.send')).toHaveLength(2);
+    expect((screen.getByTestId('composer') as HTMLTextAreaElement).value).toBe('');
+  });
+});
+
+describe('the Inbox tab badge', () => {
+  it('the page title counts what needs you and keeps the name from the page', () => {
+    document.title = 'Name';
+    setBadge(2);
+    expect(document.title).toBe('(2) Name');
+    setBadge(0);
+    expect(document.title).toBe('Name');
+  });
+  it('counts only chats that need you; an unread finished reply adds nothing', () => {
+    usePhone.setState({ projects: [project], sessions: { d: session('d', { status: 'idle' }) }, attention: [{ sessionId: 'd', projectId: 'p1', kind: 'done', since: 1 } as Attention], profiles: [] });
+    render(<TabBar current="home" />);
+    expect(screen.getByTestId('tab-home').getAttribute('aria-label')).toBe('Inbox');
   });
 });

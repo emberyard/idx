@@ -99,10 +99,10 @@ describe('step rows', () => {
         <ToolStep call={call({ name: 'Edit', input: { file_path: '/repo/a.ts', old_string: 'a', new_string: 'b' }, output: 'ok' })} live={false} now={0} />
       </ProjectRootContext.Provider>,
     );
-    expect(container.querySelector('[data-counts]')).toHaveTextContent('this edit +1−1');
+    expect(container.querySelector('[data-counts]')).toHaveTextContent('+1−1');
     // One number per file is visible (the card's turn total); this edit's own count shows on hover or focus.
-    expect(container.querySelector('[data-counts]')?.className).toContain('invisible');
-    expect(container.querySelector('[data-counts]')?.className).toContain('group-hover/step:visible');
+    expect(container.querySelector('[data-counts]')?.className).toContain('hidden');
+    expect(container.querySelector('[data-counts]')?.className).toContain('group-hover/step:inline');
     expect(screen.getByText('Edited')).toBeInTheDocument();
     expect(container.textContent).not.toContain('in this step');
   });

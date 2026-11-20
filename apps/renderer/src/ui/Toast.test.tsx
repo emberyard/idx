@@ -169,3 +169,23 @@ it('IDX-631: the actions row wraps, so a second action is never clipped by a nar
   expect(row.className).toContain('flex-wrap');
   act(() => { useToasts.setState({ items: [] }); });
 });
+
+it('a shortcut tip is passive: it sits in the sidebar slot, never in a floating region over the composer, and is not drawn with the sidebar hidden', () => {
+  useToasts.setState({ items: [] });
+  const composer = document.createElement('div');
+  composer.dataset.testid = 'composer-slot';
+  document.body.appendChild(composer);
+  const hintSlot = document.createElement('div');
+  hintSlot.dataset.hintSlot = '';
+  document.body.appendChild(hintSlot);
+  render(<ToastViewport />);
+  act(() => { toast({ title: 'Tip: Switch project or chat with ⌘P', placement: 'bottom', line: true }); });
+  expect(hintSlot.textContent).toContain('Switch project or chat');
+  expect(hintSlot.querySelector('[data-kit="toast"]')?.className).not.toMatch(/\bshadow-menu\b/);
+  for (const region of document.querySelectorAll('[data-toast-region]')) expect(region.textContent).not.toContain('Switch project or chat');
+  expect(composer.textContent).not.toContain('Switch project or chat');
+  act(() => { hintSlot.remove(); toast({ title: 'Tip: Another with ⌘J', placement: 'bottom', line: true }); });
+  expect(document.body.textContent).not.toContain('Another with');
+  composer.remove();
+  useToasts.setState({ items: [] });
+});

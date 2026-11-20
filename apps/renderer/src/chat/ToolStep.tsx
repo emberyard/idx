@@ -223,8 +223,8 @@ function StepFact({ call }: { call: ToolCall }) {
     if (!lines) return null;
     const { add, del } = diffCounts(lines);
     return (
-      <span data-counts className="shrink-0 text-xs tabular-nums invisible group-hover/step:visible group-focus-within/step:visible">
-        <span data-count-scope className="mr-1 font-sans text-muted-foreground">{CHANGED_FILES.thisEdit} </span><span className="text-success-foreground">+{add}</span>{del > 0 ? <span className="ml-1 text-diff-del">−{del}</span> : null}
+      <span data-counts title={CHANGED_FILES.thisEdit} className="hidden shrink-0 text-xs tabular-nums group-hover/step:inline group-focus-within/step:inline">
+        <span className="text-success-foreground">+{add}</span>{del > 0 ? <span className="ml-1 text-diff-del">−{del}</span> : null}
       </span>
     );
   }
@@ -442,7 +442,7 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
       {status === 'running' ? (
         <span data-running className="flex shrink-0 items-center"><StatusGlyph kind="working" label="Running" /></span>
       ) : null}
-      {/* ticket 1161: a step's own duration is not part of the line; it shows on hover or focus (the turn's total stays on the Worked line). */}
+      {/* ticket 1161: a step's own duration is not part of the line; it shows on hover or focus (the reply's total stays on the Worked line). */}
       {elapsed !== null && elapsed >= RENDERER.toolElapsedHideBelowMs ? <span data-elapsed className="shrink-0 text-xs text-subtle-foreground tabular-nums invisible group-hover/step:visible group-focus-within/step:visible">{formatElapsed(elapsed)}</span> : null}
     </>
   );

@@ -70,7 +70,7 @@ function RailList({ items }: { items: NeedsYouEntry[] }) {
           const what = a.waiting.attention?.summary ?? NEEDS_YOU.cause[a.waiting.cause];
           const hover = [what, stopped, placeOf(projects[a.projectId])].filter(Boolean).join(' · ');
           return (
-            <Row key={a.sessionId} variant="list" size="sm" selected={a.sessionId === activeId} onClick={() => open(a)} className="group"
+            <Row key={a.sessionId} variant="list" size="sm" selected={a.sessionId === activeId} accent onClick={() => open(a)} className="group"
               rootProps={{ 'data-needs-row': a.sessionId, 'data-needs-reason': a.reason, title: hover }}
               title={title} titleData={{ 'data-stopped': stopped ? '' : undefined }}
               leading={<ChatMark kind={kind} label={g.label} />}

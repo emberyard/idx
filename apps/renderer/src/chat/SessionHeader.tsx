@@ -15,8 +15,8 @@ import { useAccountCapabilities } from '../accounts/capabilities';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import type { IdxState } from '../store/store';
 import { fullHistory } from '../store/hydrate';
+import { headerChatTitle } from '../sidebar/displayedTitle';
 import { hasPlaceholderName, isQuickChat, projectLabel, sessionLabel } from '../store/selectors';
-import { useDisplayedChatTitle } from '../sidebar/displayedTitle';
 import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatScope';
 import { useSessionActions } from '../store/sessionActions';
 import { type ChatSurface, usePrefs } from '../theme/prefs';
@@ -107,9 +107,9 @@ function CloseColumn({ column, className }: { column: number; className?: string
  * The model, account and mode live only in the composer (ticket 58, 230: each fact is shown once). The project is the tab
  * above (ticket 230), so the title stands alone; a popped-out chat window has no tab strip and keeps `project / title`.
  */
-type HeaderFields = Pick<Session, 'id' | 'projectId' | 'title' | 'titleFull' | 'providerSessionId' | 'pinned' | 'kind' | 'status' | 'profileId' | 'model' | 'permissionMode'> & { handedOff: boolean };
+type HeaderFields = Pick<Session, 'id' | 'projectId' | 'title' | 'titleSource' | 'smart' | 'preview' | 'labels' | 'titleFull' | 'providerSessionId' | 'pinned' | 'kind' | 'status' | 'profileId' | 'model' | 'permissionMode'> & { handedOff: boolean };
 function headerFields(s: Session | undefined): HeaderFields | undefined {
-  return s && { id: s.id, projectId: s.projectId, title: s.title, titleFull: s.titleFull, providerSessionId: s.providerSessionId, pinned: s.pinned, kind: s.kind, status: s.status, profileId: s.profileId, model: s.model, permissionMode: s.permissionMode, handedOff: s.handoff !== undefined };
+  return s && { id: s.id, projectId: s.projectId, title: s.title, titleSource: s.titleSource, smart: s.smart, preview: s.preview, labels: s.labels, titleFull: s.titleFull, providerSessionId: s.providerSessionId, pinned: s.pinned, kind: s.kind, status: s.status, profileId: s.profileId, model: s.model, permissionMode: s.permissionMode, handedOff: s.handoff !== undefined };
 }
 
 /** ticket 1160: while this header draws into the top bar it tells the bar so, and the bar drops its own page title and menu. */
@@ -252,8 +252,8 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
     }, () => { if (live) setMeasuredRow(null); });
     return () => { live = false; };
   }, [client, sessionId, messagesHere, metered]);
-  // R3-03: the same string the selected sidebar row shows. Called before the draft return so the hook order stays fixed.
-  const shownTitle = useDisplayedChatTitle(session ?? { title: '', pinned: false }, messagesHere);
+  // The header and the selected row share one helper. A placeholder name is not replaced by the first message.
+  const shownTitle = headerChatTitle(session ?? { title: '', pinned: false }, messagesHere);
   // A draft column (a new chat nobody has sent into yet) still needs its close control.
   if (multi && enabled && !sessionId && !embedded) {
     return (
@@ -358,7 +358,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const row = (
     // Embedded in a window's <header> (or drawn into the top bar) it is a group: a nested <header> would be a second banner landmark.
     <Row ref={rowRef as never} aria-label="Chat" role={embedded || inBar ? 'group' : undefined} data-embedded={embedded || undefined} data-in-bar={inBar || undefined}
-      className={inBar ? 'group/hdr flex h-full min-w-0 flex-1 flex-nowrap items-center gap-2' : embedded ? 'group/hdr flex min-w-0 flex-1 flex-wrap items-center gap-2' : 'group/hdr relative z-10 flex h-control min-w-0 max-w-full shrink-0 flex-nowrap items-center gap-2 bg-background px-3'}>
+      className={inBar ? 'group/hdr flex h-full min-w-0 flex-1 flex-nowrap items-center gap-1' : embedded ? 'group/hdr flex min-w-0 flex-1 flex-wrap items-center gap-2' : 'group/hdr relative z-10 flex h-control min-w-0 max-w-full shrink-0 flex-nowrap items-center gap-2 bg-background px-3'}>
       {/* ticket 697: Back / Forward through the chats and projects opened here (⌘[ / ⌘]); a pop-out window has no trail. */}
       {embedded || inViewWindow || (multi && !focused) || !sidebarOpen ? null : inBar ? (navEl ? createPortal(<HistoryButtons className={noDrag} />, navEl) : null) : <HistoryButtons className={noDrag} />}
       {/* ticket 817: one line: a long title gives way (ellipsis, full text on hover) instead of pushing the CLI mark onto a second header line. */}
@@ -381,7 +381,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
           </Tooltip>
         )}
         {/* ticket 1176 (H3, H1): the CLI is its mark and name in muted ink, no box; narrow, the mark alone (it never vanishes). Then the mode chip (Auto and Bypass only), the status pill and the elapsed time: one left cluster. */}
-        {session && headerAgent ? <CliMark session={session} agent={headerAgent} always words={rowW === null || rowW >= CLI_MARK.headerHideBelow} size="md" surface="panel" className={cn('shrink-0 border-transparent bg-transparent px-0 text-muted-foreground', noDrag)} /> : null}
+        {session && headerAgent ? <CliMark session={session} agent={headerAgent} always words={rowW === null || rowW >= CLI_MARK.headerHideBelow} size="md" surface="panel" className={cn('shrink-0 border-transparent bg-transparent px-0', noDrag)} /> : null}
         <HeaderTurn sessionId={sessionId} hidden={rowW !== null && rowW < TURN.headerHideBelow} column={multi && !focused} className={noDrag} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} />
       </div>
       {/* ticket 1183 (R2A2, RM-29): after the title the header says at most two things (the CLI in muted ink and one status pill). The model, mode, branch, pull request, ticket, labels and meters are not chips here: the facts that need an action are rows of the one ⋯ menu below (chat actions only), the rest live in the message box and the panel. */}
@@ -400,19 +400,20 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       {usage && metered && !inBar ? (
         <span data-testid="session-usage" className={cn(chip, 'tabular-nums')}
           title={hasCost(usage)
-            ? `This chat so far: ≈ ${formatUsd(usage.totalCostUsd ?? 0)} (the CLI's API-equivalent estimate, not a bill). ${formatTokens(usage.totalTokens)} tokens processed across all turns: each turn re-sends the conversation, so this grows much faster than the context. Each turn shows its share on hover: on Worked…, or under a text-only answer.`
-            : `This chat so far: ${formatTokens(usage.totalTokens)} tokens processed across all turns (this CLI reports no cost estimate). Each turn re-sends the conversation, so this grows much faster than the context.`}>
+            ? `This chat so far: ≈ ${formatUsd(usage.totalCostUsd ?? 0)} (the agent’s API-equivalent estimate, not a bill). ${formatTokens(usage.totalTokens)} tokens processed across all replies: each reply re-sends the conversation, so this grows much faster than the context. Each reply shows its share on hover: on Worked…, or under a text-only answer.`
+            : `This chat so far: ${formatTokens(usage.totalTokens)} tokens processed across all replies (this agent reports no cost estimate). Each reply re-sends the conversation, so this grows much faster than the context.`}>
           {hasCost(usage) && usage.totalCostUsd !== null ? formatUsd(usage.totalCostUsd) : `${formatTokens(usage.totalTokens)} processed`}
         </span>
       ) : null}
       {/* Needs you (an approval, a question, an error) owns the header. A finished reply is still your turn to type, and Chat | CLI stays: it is the switch for every CLI that can hand off. */}
-      {/* Fixed slot. The status pill and this control both stay: dropping the control made the icons jump between chats. A waiting chat dims it. The reason sits on a wrapper, because a disabled button does not receive hover. The ink is the subtle text token (it stays readable on a light header). */}
+      {/* Fixed slot. The status pill and this control both stay: dropping the control made the icons jump between chats. A waiting chat dims it. The reason sits on a wrapper, because a disabled button does not receive hover. The dim is the shared disabled opacity over the full ink, so it is measurably weaker than the live control and stays above the 3:1 icon floor in both themes (the muted ink at that opacity falls under it on a light header). */}
+      {inBar && toggle.state === 'hidden' ? <span aria-hidden data-testid="chat-cli-slot" className="inline-flex size-control-sm shrink-0" /> : null}
       {toggle.state !== 'hidden' ? (
         inBar ? (
           <Tooltip label={terminalHold && !chatTerm ? terminalHold : chatTerm ? TOP_BAR.copy.toChat : TOP_BAR.copy.toCli(cliName)} side="bottom">
             <span className="inline-flex shrink-0" data-terminal-hold={terminalHold !== null && !chatTerm ? '' : undefined}>
               <IconButton label={chatTerm ? TOP_BAR.copy.toChat : TOP_BAR.copy.toCli(cliName)} size="sm" variant="quiet" data-testid="chat-cli-toggle" aria-pressed={chatTerm !== null && chatTerm !== undefined}
-                aria-disabled={terminalHold !== null && !chatTerm ? true : undefined} className={cn('shrink-0', terminalHold !== null && !chatTerm && 'text-subtle-foreground', noDrag)} onClick={() => { if (terminalHold !== null && !chatTerm) return; switchSurface(chatTerm ? 'chat' : 'terminal'); }}>
+                aria-disabled={terminalHold !== null && !chatTerm ? true : undefined} className={cn('shrink-0', terminalHold !== null && !chatTerm && 'text-foreground opacity-(--idx-effect-disabled-opacity)', noDrag)} onClick={() => { if (terminalHold !== null && !chatTerm) return; switchSurface(chatTerm ? 'chat' : 'terminal'); }}>
                 {chatTerm ? <MessageSquare /> : <SquareTerminal />}
               </IconButton>
             </span>
@@ -423,8 +424,9 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
           onValueChange={switchSurface} />
         )
       ) : null}
-      {/* ticket 62: background tasks / subagents of this chat, and how full its context window is. */}
-      <span className={cn('flex shrink-0 items-center gap-0.5', noDrag)}>
+      {/* ticket 62: background tasks / subagents of this chat, and how full its context window is.
+          :empty misses the newline text nodes between these children, which would stay a flex item and open the icon pitch. */}
+      <span className={cn('flex shrink-0 items-center gap-0.5 [&:not(:has(*))]:hidden', noDrag)}>
         {/* ticket 504: an Antigravity chat is only a terminal (no composer), so its Chat settings (CLI, account, plan, what it leaves to its terminal) sit here. */}
         {agyChat ? <ChatSettingsChip toolbar={false} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} /> : null}
         {/* ticket 632 (W1): at rest the header holds the title, Chat | Terminal and ⋯. These show only while they have something to say:

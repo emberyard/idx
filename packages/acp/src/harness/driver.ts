@@ -7,7 +7,7 @@ import { ACP_TURN, INTERRUPT } from '@idx/protocol/config'
 import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure'
 import type {
   CommandInfo, DriverEvents, DriverMessage, DriverPermission, FileChange, IdxPermissionMode, ModelOption, Part,
-  PermissionAnswer, ResumeOptions, SendInput, SessionDriver, SessionStatus, StartOptions,
+  EffortId, PermissionAnswer, ResumeOptions, SendInput, SessionDriver, SessionStatus, StartOptions,
 } from '@idx/protocol/driver'
 import { AcpClosedError, AcpConnection, AcpRequestError, realAcpSpawn, type AcpSpawn } from '../connection.js'
 import type {
@@ -81,6 +81,7 @@ export class AcpHarnessDriver implements SessionDriver {
   #bin = ''
   #model: string | undefined
   #mode: IdxPermissionMode = 'ask'
+  #effort: EffortId | null | undefined
   #setup: HarnessSetup = { models: [], currentModel: undefined, modelMethods: [], modelConfigId: undefined, modes: [], currentMode: undefined, modeConfigId: undefined }
   #currentModel: string | undefined
   #commands: CommandInfo[] = []
@@ -220,6 +221,24 @@ export class AcpHarnessDriver implements SessionDriver {
     return false
   }
 
+  /** Antigravity thinking level (`thought_level`). Other harnesses ignore it. `null` leaves the CLI default. */
+  async setChatOptions(o: { effort?: EffortId | null | undefined }): Promise<void> {
+    if (o.effort === undefined || this.#cfg.effort === undefined) return
+    this.#effort = o.effort
+    if (!this.running || o.effort === null) return
+    await this.#applyEffort(o.effort)
+  }
+
+  async #applyEffort(level: EffortId): Promise<void> {
+    const cfg = this.#cfg.effort
+    if (!cfg || !this.#conn || !cfg.levels.includes(level)) return
+    try {
+      await this.#conn.request('session/set_config_option', { sessionId: this.#acpSessionId, configId: cfg.configId, value: level }, this.#handshakeMs())
+    } catch (e) {
+      this.events.emit('status', { status: this.#status, detail: `${this.#cfg.label} kept its thinking level. ${errMsg(e)}` })
+    }
+  }
+
   async setMode(mode: IdxPermissionMode): Promise<void> {
     this.#mode = mode
     const note = this.#cfg.modes.unavailable?.[mode]
@@ -306,8 +325,10 @@ export class AcpHarnessDriver implements SessionDriver {
     for (const k of opts.envUnset ?? []) delete base[k]
     for (const [k, v] of Object.entries({ ...base, ...cfg.env?.({ mode: this.#mode }), ...opts.profileEnv })) if (typeof v === 'string') env[k] = v
     env.PATH = [dirname(file), env.PATH].filter((x) => x !== undefined && x !== '').join(':')
+    const prefix = cfg.sessionPrefix ?? ''
+    const rawResume = resumeId !== undefined && prefix !== '' && resumeId.startsWith(prefix) ? resumeId.slice(prefix.length) : resumeId
     const useFlag = cfg.capabilities.resume === 'flag'
-    const proc = (this.#d.spawn ?? realAcpSpawn)(file, cfg.args({ mode: this.#mode, ...(useFlag && resumeId !== undefined ? { resumeId } : {}) }), { cwd: opts.cwd, env })
+    const proc = (this.#d.spawn ?? realAcpSpawn)(file, cfg.args({ mode: this.#mode, ...(useFlag && rawResume !== undefined ? { resumeId: rawResume } : {}) }), { cwd: opts.cwd, env })
     this.#cwd = opts.cwd
     const conn = new AcpConnection(proc, {
       request: (m, p) => this.#onRequest(m, p),
@@ -329,23 +350,26 @@ export class AcpHarnessDriver implements SessionDriver {
     // IDX never sends `authenticate`: with no stored login it could open a browser sign-in. A signed-in CLI is already authenticated at start-up.
     let sessionId: string
     let setup: Parameters<typeof classifySetup>[1] & { sessionId?: string }
-    if (resumeId !== undefined && cfg.capabilities.resume === 'session/load') {
+    if (rawResume !== undefined && cfg.capabilities.resume === 'session/load') {
       if (!this.#loadSession) throw new Error(`${this.#bin} cannot load a saved chat (it did not advertise loadSession)`)
-      this.#acpSessionId = resumeId
-      setup = (await conn.request<typeof setup | null>('session/load', { sessionId: resumeId, cwd: opts.cwd, mcpServers: [] }, ms)) ?? {}
-      sessionId = resumeId
+      this.#acpSessionId = rawResume
+      setup = (await conn.request<typeof setup | null>('session/load', { sessionId: rawResume, cwd: opts.cwd, mcpServers: [] }, ms)) ?? {}
+      sessionId = rawResume
     } else {
       setup = await conn.request<typeof setup>('session/new', { cwd: opts.cwd, mcpServers: [] }, ms)
       if (typeof setup.sessionId !== 'string') throw new Error(`${this.#bin} returned no session id`)
       sessionId = setup.sessionId
     }
     this.#acpSessionId = sessionId
-    this.#providerSessionId = cfg.providerIdIsSessionId === false ? (resumeId ?? sessionId) : sessionId
+    const shown = `${prefix}${sessionId}`
+    this.#providerSessionId = cfg.providerIdIsSessionId === false ? (resumeId ?? shown) : shown
     this.#setup = classifySetup(cfg, setup)
     this.#currentModel = this.#setup.currentModel
     this.events.emit('providerSession', { providerSessionId: this.#providerSessionId })
     if (this.#model !== undefined && this.#model !== this.#currentModel && !(await this.#applyModel(this.#model))) this.#model = undefined
     await this.#applyNativeMode(this.#mode)
+    const effort = opts.chatOptions?.effort ?? (this.#effort === null ? undefined : this.#effort)
+    if (effort) await this.#applyEffort(effort)
     const note = cfg.modes.unavailable?.[this.#mode]
     if (note !== undefined) this.events.emit('status', { status: this.#status, detail: note })
     this.events.emit('init', {

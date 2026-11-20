@@ -58,7 +58,7 @@ export function RunningNow() {
     <div className="flex flex-col gap-2" data-testid="running-now">
       <Card>
         {data.processes.length === 0 ? (
-          <Row label="No chat is running" description="A chat starts its CLI when you send to it." compact><span /></Row>
+          <Row label={CHAT_PROCESSES.noneRunning} description={CHAT_PROCESSES.noneHint} compact><span /></Row>
         ) : data.processes.map((p) => (
           <Row key={p.pid} compact
             label={p.title ?? AGENT[p.kind]}

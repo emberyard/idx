@@ -78,7 +78,7 @@ describe('Transcript', () => {
       makeMessage({ id: 'a2', sessionId: 's1', role: 'assistant', parts: [{ type: 'worked', durationMs: 1000, toolCount: 1 }, { type: 'files_changed', files: [{ path: 'greet.js', add: 4, del: 0 }] }], ts: 3 }),
     ];
     renderWithIdx(<Transcript sessionId="s1" />, { state: { ...base, messages: { s1: messages }, messagesLoad: { s1: { status: 'ready', error: null } } } });
-    expect(screen.getByText('1 changed file')).toBeInTheDocument();
+    expect(screen.getByText('1 file changed')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Open diff' })).toBeNull();
   });
 });

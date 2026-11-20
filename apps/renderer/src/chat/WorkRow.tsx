@@ -1,5 +1,6 @@
 
 import { TURN_ACTUALS, WORK_ROW } from '#config';
+import { useState } from 'react';
 import { useTurnModelLabel } from '../composer/models';
 import { cn } from '../lib/cn';
 import { formatDuration, formatUsd, plural } from '../lib/format';
@@ -41,6 +42,31 @@ export function Entry({ entry, live = false, now = 0, foldId }: { entry: WorkEnt
   );
 }
 
+/** Live steps stay in the transcript. A long run shows the newest ones; the rest are one "N earlier steps" row. */
+function LiveSteps({ item, now, level, thoughtOnly, panelProps }: {
+  item: Extract<TimelineItem, { kind: 'work' }>;
+  now: number;
+  level: ReturnType<typeof useDetailLevelInForce>;
+  thoughtOnly: boolean;
+  panelProps: ReturnType<typeof useFold>['panelProps'];
+}) {
+  const [all, setAll] = useState(false);
+  const visible = item.entries.map((e, i) => ({ e, i })).filter(({ e }) => !(e.kind === 'thinking' && hidesThinking(level) && !thoughtOnly));
+  const tail = item.live && !all && visible.length > WORK_ROW.liveTail ? visible.slice(visible.length - WORK_ROW.liveTail) : visible;
+  const hidden = visible.length - tail.length;
+  return (
+    <div {...panelProps} data-steps className={cn('pb-2', STEP_GRID.indent)}>
+      {hidden > 0 ? (
+        <Button variant="quiet" size="sm" data-earlier-steps className={cn('justify-start font-normal text-muted-foreground', STEP_GRID.button)} onClick={() => setAll(true)}>
+          <FoldChevron open={false} className={STEP_GRID.chevron} />
+          {WORK_ROW.earlierSteps(hidden)}
+        </Button>
+      ) : null}
+      {tail.map(({ e, i }) => <Entry key={i} entry={e} live={item.live} now={now} foldId={`${item.id}:thinking:${i}`} />)}
+    </div>
+  );
+}
+
 export function WorkRow({ item, now, metered = false, sessionId, ended = false }: { item: Extract<TimelineItem, { kind: 'work' }>; now: number; metered?: boolean | undefined; sessionId?: string | undefined; /** ticket 1177 1b-24: this turn just ended here: its time, diff button and footer fade in. */ ended?: boolean }) {
   const empty = item.entries.length === 0;
   const { steps, failed, fixed, files: counted } = workCounts(item.entries, item.live);
@@ -61,11 +87,14 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
   const exp = item.expected;
   // ticket 246: the closed row says what is inside: "Worked · 5 steps · 1 failed · 2 retried · 2 files".
   // ticket 755: the duration lives on the header. A row names the run and the steps.
-  const head = item.live ? WORK_ROW.working : thoughtOnly ? WORK_ROW.thought : WORK_ROW.worked;
+  // A running block is a plain summary (steps, files): the live line under the thread is the one place that says Working.
+  const head = thoughtOnly ? WORK_ROW.thought : WORK_ROW.worked;
   // ticket 942: a live run with no step yet is only the word "Working" above an answer that is already streaming, beside the live line
   // that says the same. It shows once a step lands (or when it carries the agent's own expectation).
   const actions = useActionsOr();
   if (empty && item.live && !exp) return null;
+  // The dot between parts; a running block has no word before its first part.
+  const sep = (after: boolean): string => (item.live && !after ? '' : ' \u00b7 ');
   const took = !item.live && item.durationMs !== null && item.durationMs > 0 ? formatDuration(item.durationMs) : null;
   const lead = took ? WORK_ROW.workedFor : head;
   return (
@@ -76,12 +105,13 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
         {empty ? <span aria-hidden className={cn(STEP_GRID.chevron, 'shrink-0')} /> : <FoldChevron open={fold.open} className={STEP_GRID.chevron} />}
         {/* ticket 942: the label never pulses. The live line under the thread is its one moving mark; a pulsing label beside it was a second. */}
         <span data-work-label data-live={item.live || undefined} className="min-w-0 truncate">
-          {lead}
-          {took ? <span data-work-time className={cn('tabular-nums', ended && 'animate-footer-in')}>{` ${took}`}</span> : null}
-          {steps > 0 ? ` \u00b7 ${plural(steps, 'step')}` : null}
+          {/* A running block leads with its counts; a finished one with "Worked for <time>". */}
+          {item.live ? null : lead}
+          {!item.live && took ? <span data-work-time className={cn('tabular-nums', ended && 'animate-footer-in')}>{` ${took}`}</span> : null}
+          {steps > 0 ? <>{sep(false)}{plural(steps, 'step')}</> : null}
           {failed > 0 ? <span data-failed-count>{` \u00b7 ${WORK_ROW.failed(failed)}`}</span> : null}
           {fixed > 0 ? <span data-failed-count="fixed">{` \u00b7 ${WORK_ROW.retried(fixed)}`}</span> : null}
-          {files > 0 ? ` \u00b7 ${plural(files, 'file')}` : null}
+          {files > 0 ? <>{sep(steps > 0 || failed > 0 || fixed > 0)}{plural(files, 'file')}</> : null}
           {cost ? <span data-turn-cost>{` \u00b7 ${cost}`}</span> : null}
         </span>
         {exp ? (
@@ -97,9 +127,8 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
         <Button variant="quiet" size="sm" onClick={() => actions?.openDiff({ sessionId, messageId: item.diffMessageId! })} className="ml-auto shrink-0">{WORK_ROW.openDiff}</Button>
       ) : null}
       </div>
-      {/* ticket 1189: a live run's steps sit over the answer (absolute, capped, scrolling inside) so closing the run when the turn ends
-          does not jump the answer up the column. A finished run stays in the flow. */}
-      {fold.open ? <div {...fold.panelProps} data-steps className={cn('pb-2', STEP_GRID.indent, item.live && 'absolute inset-x-0 top-full z-10 max-h-40 overflow-y-auto bg-background')}>{item.entries.map((e, i) => (e.kind === 'thinking' && hidesThinking(level) && !thoughtOnly ? null : <Entry key={i} entry={e} live={item.live} now={now} foldId={`${item.id}:thinking:${i}`} />))}</div> : null}
+      {/* A live run grows in the transcript (no inner scrollbar, nothing painted over the next row). A long run keeps the newest steps and folds the rest. */}
+      {fold.open ? <LiveSteps item={item} now={now} level={level} thoughtOnly={thoughtOnly} panelProps={fold.panelProps} /> : null}
       {/* ticket 152: files Claude sent show without opening the fold. */}
       {item.sentBelow ? null : <SentFiles entries={item.entries} />}
       {/* ticket 271: pictures a tool returned stay in view while the steps are folded (the open steps show their own). */}

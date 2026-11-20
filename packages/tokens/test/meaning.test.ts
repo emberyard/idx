@@ -99,7 +99,7 @@ describe('IDX-1170 meaning map: one meaning per hue, in every table a window can
     });
 
     it(`${name}: no other chrome role carries a hue: every chromatic role is a meaning token, an alias of one, deprecated, or content`, () => {
-      const content = /^(well|diff-|syntax-|project-|cli-)/;
+      const content = /^(well|diff-|syntax-|project-|cli-|chart-)/;
       const allowed = new Set<string>([...MEANING_ROLES, ...Object.keys(ROLE_ALIASES), ...DEPRECATED_ROLES, 'selection']);
       for (const role of COLOR_ROLES) {
         if (content.test(role)) continue;
@@ -195,10 +195,10 @@ describe('IDX-1170 debt: pairs the interface paints that fail today are listed, 
 });
 
 describe('IDX-1170 stated rules match what the tokens file exports', () => {
-  const ladder = /well (\.\d+) < window (\.\d+) < sidebar (\.\d+) < card (\.\d+) < popover (\.\d+) < message (\.\d+)/.exec(tokensSrc);
+  const ladder = /well (\.\d+) < window (\.\d+) < sidebar (\.\d+) < card (\.\d+) < message (\.\d+) < popover (\.\d+)/.exec(tokensSrc);
   it('the dark ladder in the comment is the ladder in `colors.dark`', () => {
     expect(ladder, 'the ladder sentence moved or changed shape').not.toBeNull();
-    const roles = ['well', 'background', 'sidebar', 'card', 'popover', 'message'] as const;
+    const roles = ['well', 'background', 'sidebar', 'card', 'message', 'popover'] as const;
     roles.forEach((r, i) => expect(srgbOk(colors.dark[r]).l, r).toBeCloseTo(Number(ladder![i + 1]), 3));
   });
   it('the status hues in the header are the hues of the tokens', () => {
@@ -214,11 +214,11 @@ describe('IDX-1170 stated rules match what the tokens file exports', () => {
     }
   });
   it('the type scale in the comment is `text`', () => {
-    for (const [role, size, line] of [['caption', 12, 16], ['meta', 13, 18], ['ui', 14, 20], ['read', 15, 24], ['title-card', 16, 22], ['title-section', 17, 24], ['title-page', 22, 28], ['stat', 22, 28], ['code', 13, 20], ['code-inline', 13, 18]] as const) {
+    for (const [role, size, line] of [['caption', 12, 16], ['meta', 13, 18], ['ui', 14, 20], ['read', 16, 26], ['title-card', 17, 24], ['title-section', 20, 28], ['title-page', 28, 34], ['stat', 22, 28], ['code', 13, 20], ['code-inline', 13, 18]] as const) {
       expect(tokensSrc, role).toContain(`\`${role}\` ${size}/${line}`);
       expect(text[role], role).toEqual([`${size}px`, `${line}px`]);
     }
-    expect([titles.page.text, titles.section.text, titles.card.text]).toEqual(['title-page', 'title-section', 'ui']);
+    expect([titles.page.text, titles.section.text, titles.card.text]).toEqual(['title-page', 'title-section', 'title-card']);
   });
   it('the hairline rule in look.ts is the hairline it exports: dark 12% (1.38 on the window, 1.41 on a card), light 10%', () => {
     expect(HAIRLINE_PCT).toEqual({ dark: 12, light: 10 });

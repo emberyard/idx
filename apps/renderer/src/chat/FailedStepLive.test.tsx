@@ -42,6 +42,6 @@ describe('the Worked row says how many failed (IDX-283)', () => {
   });
   it('counts failures while the turn is still working', () => {
     renderWithIdx(<WorkRow item={work({ live: true, durationMs: null, entries: [tool({ isError: true, output: 'Exit code 2\nx' })] })} now={5000} />);
-    expect(screen.getByRole('button', { name: /Working/ })).toHaveTextContent('1 failed');
+    expect(screen.getByRole('button', { name: /steps?/ })).toHaveTextContent('1 failed');
   });
 });

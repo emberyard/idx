@@ -1,0 +1,11 @@
+{
+  "headline": "Inbox, the sidebar, Diagnostics and the chat title now share one reading of a chat.",
+  "behind": [
+    "A failed chat stays with the chats that need you, and a queued send stays with the chats that are working.",
+    "The needs-you badge is one number. Diagnostics names a live agent process apart from a chat that is working.",
+    "The header and the sidebar row show the same stored chat name; the about line sits under the row title. Numbered chat names sort in numeric order when activity ties.",
+    "The missing Claude Code notice follows the real check, even when chats exist. It says plainly that Claude Code was not found; the places it looked are in Diagnostics.",
+    "A Claude Code that worked once is remembered across restarts, so a thin PATH after a relaunch does not hide it.",
+    "When every waiting item is a failure, the needs-you count shows as an error, not as a request."
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "headline": "A running chat keeps its steps in the conversation and says the task once.",
+  "behind": [
+    "The running steps no longer scroll inside the chat, and the queued message no longer covers the last step.",
+    "The running task sentence shows once, on the step or on the status line, never both.",
+    "The memory panel says how full the chat's memory is, with no token counts."
+  ]
+}

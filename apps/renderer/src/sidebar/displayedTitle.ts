@@ -1,35 +1,20 @@
+import { storedTitle } from '@idx/protocol/chat-facts';
 import type { Message, Session } from '../host/rpc';
 import { sessionLabel } from '../store/selectors';
-import { aboutLine, aboutPlacement, withLabelTicket } from './aboutLine';
 import { rowTitleFor } from './rawTitle';
 
-/**
- * Ticket 1183 R3-03: the name a chat wears in the sidebar and in the header.
- * A title that is only the first prompt (not pinned, not renamed, not from the CLI) is replaced by what was asked.
- * The header used to read `session.title` alone, so after Edit and resend it kept the source chat's name while the
- * selected row showed the new prompt.
- */
-export function displayedChatTitle(
-  session: Pick<Session, 'title' | 'titleSource' | 'smart' | 'preview' | 'titleFull' | 'pinned' | 'labels'>,
-  messages: readonly Message[] | undefined,
-  opts: { about: boolean; wide: boolean; chars: number },
-): string {
-  const named = rowTitleFor(session, sessionLabel(session), messages);
-  const about = opts.about && opts.wide ? aboutLine(session, messages, opts.chars) : '';
-  return about && aboutPlacement(session) === 'title' ? withLabelTicket(session, about) : named;
-}
+type TitleFields = Pick<Session, 'title' | 'titleSource' | 'smart' | 'preview' | 'titleFull' | 'pinned' | 'labels'>;
 
 /**
- * The header name. Always the chat's own name, at every window width.
- * The about-line settings (what was asked, and how many characters) apply in the sidebar only.
+ * The name a chat wears in the sidebar row and in the header (one title model).
+ * It is the stored name. A raw id (a worktree hash the CLI left as the title) becomes the first ask.
+ * Width never swaps the name for the message text; the about line sits beneath the row title instead.
  */
-export function headerChatTitle(
-  session: Pick<Session, 'title' | 'titleSource' | 'smart' | 'preview' | 'titleFull' | 'pinned' | 'labels'>,
-  messages: readonly Message[] | undefined,
-): string {
-  return rowTitleFor(session, sessionLabel(session), messages);
+export function displayedChatTitle(session: TitleFields, messages: readonly Message[] | undefined): string {
+  return storedTitle(rowTitleFor(session, sessionLabel(session), messages), sessionLabel(session));
 }
 
-export function useDisplayedChatTitle(session: Pick<Session, 'title' | 'titleSource' | 'smart' | 'preview' | 'titleFull' | 'pinned' | 'labels'>, messages: readonly Message[] | undefined): string {
-  return headerChatTitle(session, messages);
+/** Header and window chrome: the same string as the sidebar row, at every window width. */
+export function headerChatTitle(session: TitleFields, messages: readonly Message[] | undefined): string {
+  return displayedChatTitle(session, messages);
 }

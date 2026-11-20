@@ -1,7 +1,8 @@
 import { ATTENTION_STATE, CHAT_TERMINAL } from '#config';
-import { contrast, paint } from '@idx/tokens';
+import { contrast, effect, lookPalette, paint } from '@idx/tokens';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { mockMatchMedia } from '../test/media';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { makeAttention, makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -58,13 +59,23 @@ describe('IDX-1215 D14: the terminal control keeps its place', () => {
     renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: waiting }, permissions: { s1: [{ id: 'p', sessionId: 's1', tool: 'Bash', input: { command: 'git push' }, suggestions: [], ts: 1 }] } } });
     const group = within(screen.getByRole('banner', { name: 'Chat' })).getByRole('radiogroup', { name: 'Show this chat as' });
     expect(group).not.toHaveClass('invisible');
-    const cli = within(group).getByRole('radio', { name: /CLI/ });
+    const cli = within(group).getByRole('radio', { name: CHAT_TERMINAL.copy.cliLabel('Claude') });
     expect(cli).toHaveAttribute('aria-disabled', 'true');
     expect(cli).toHaveAttribute('title', expect.stringMatching(/\S/));
-    expect(cli.className).toContain('text-subtle-foreground');
-    expect(cli.className).not.toContain('disabled-opacity');
-    // A dimmed icon has to stay readable on a light header (UI glyph floor is 3:1).
-    expect(contrast(paint('light', ['subtle-foreground']), paint('light', ['background']))).toBeGreaterThanOrEqual(3);
+    expect(cli.className).toContain('opacity-(--idx-effect-disabled-opacity)');
+  });
+  it('the dim is measurable: weaker than the live control and still above the 3:1 icon floor, in both themes and both looks', () => {
+    const alpha = Number(effect['disabled-opacity']) * 100;
+    for (const palette of [undefined, lookPalette('dark'), lookPalette('light')]) {
+      for (const theme of ['light', 'dark'] as const) {
+        const bg = paint(theme, ['background'], palette);
+        // The live quiet control is muted ink; the held one is the full ink at the disabled opacity.
+        const live = contrast(paint(theme, ['background', 'muted-foreground'], palette), bg);
+        const dim = contrast(paint(theme, ['background', ['foreground', alpha]], palette), bg);
+        expect(dim).toBeLessThan(live - 1);
+        expect(dim).toBeGreaterThanOrEqual(3);
+      }
+    }
   });
   it('hovering the dimmed terminal control shows why, on a wrapper the button does not swallow', () => {
     const slot = document.createElement('div');
@@ -377,7 +388,7 @@ describe('ticket 925: an errored chat names its state in the header', () => {
     // IDX-1158: the status pill says it (the bare tag word is gone).
     const pill = within(screen.getByRole('banner', { name: 'Chat' })).getByTestId('chat-status-pill');
     expect(pill).toHaveAttribute('data-state', 'error');
-    expect(pill).toHaveTextContent('Failed'); // ticket 1172: the pill says Failed, like the sidebar row
+    expect(pill).toHaveTextContent('Failed');
     expect(screen.queryByRole('img', { name: 'Needs you' })).toBeNull();
   });
   it('a calm finished chat still has no tag', () => {
@@ -438,5 +449,20 @@ describe('IDX-1183: the header says little after the title, and rename gives foc
     const header = screen.getByRole('banner', { name: 'Chat' });
     expect(within(header).getAllByTestId('chat-status-pill')).toHaveLength(1);
     expect(header.querySelectorAll('[data-cli-mark], [data-testid="chat-status-pill"], [data-turn-tag]').length).toBeLessThanOrEqual(2);
+  });
+});
+
+describe('the header names the chat at every width', () => {
+  const original = window.matchMedia;
+  afterEach(() => { window.matchMedia = original; });
+  it('at a wide window an auto-named chat with two asks still reads its name, never first ask to latest ask', () => {
+    mockMatchMedia((q) => q.includes('min-width'));
+    const auto = makeSession({ id: 's1', projectId: 'p1', title: 'Fix the login redirect', titleSource: 'auto-local' });
+    const messages = { s1: [
+      makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('Fix the login redirect')] }),
+      makeMessage({ id: 'u2', sessionId: 's1', role: 'user', parts: [textPart('Now also add tests for the logout path please')] }),
+    ] };
+    renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: auto }, messages } });
+    expect(screen.getByRole('button', { name: /^Rename chat: Fix the login redirect$/ })).toBeInTheDocument();
   });
 });
