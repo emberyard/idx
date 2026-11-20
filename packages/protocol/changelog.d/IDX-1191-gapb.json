@@ -1,0 +1,8 @@
+{
+  "headline": "An empty chat groups its line with a taller, 12 px composer.",
+  "behind": [
+    "The resting composer slab is 104 px, radius 12, with the attach row on the floor and 8 px to the selectors.",
+    "The composer placeholder is its own ink, the faintest step that still clears 4.5:1 on the slab.",
+    "An existing empty thread uses the 28 px hero, grouped with the field, including the transcript's own empty status."
+  ]
+}
