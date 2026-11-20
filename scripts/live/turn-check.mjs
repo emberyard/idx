@@ -219,14 +219,24 @@ try {
     log(`shots in ${OUT}`);
   }
 
-  // 8. Put away survives a relaunch; the Your turn filter does not come back
+  // 8. A chat put away (snoozed) survives a relaunch; the Your turn filter does not come back
+  // IDX-1207: the menu can no longer put a chat away, but chats snoozed by an older build still live in the host (`chat_snoozes`). Seed one the way the old menu did.
+  const hostSeed = await hostRpc(DIR);
+  const wakeAt = Date.now() + 24 * 3_600_000;
+  await hostSeed.call('snooze.set', { sessionId: CHATS.fresh, wakeAt });
+  hostSeed.close();
+  await until('snooze seeded', () => C.eval(`!!window.__idxTest.getState().snoozes[${JSON.stringify(CHATS.fresh)}]`), 8000);
   await C.eval(`window.dispatchEvent(new Event('pagehide'))`);
   await run.close(); run = undefined;
   await until('port free', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, 15000);
   ({ first, C } = await open());
   await until('this project back', () => C.eval(`!!document.querySelector('[data-this-project]')`), 20000);
-  // IDX-1221 (#1100): this suite can no longer put a chat away (the menu row is gone), so "still put away after a relaunch" has nothing to
-  // look at. Chats put away before #1100 keep Bring back; that path needs a seeded snooze (IDX-1207 follow-up).
+  const stillAway = await until('put away back', () => C.eval(`!!window.__idxTest.getState().snoozes[${JSON.stringify(CHATS.fresh)}]`), 10000).catch(() => false);
+  check('after a relaunch the chat is still put away, until the same time', stillAway && (await C.eval(`window.__idxTest.getState().snoozes[${JSON.stringify(CHATS.fresh)}]?.wakeAt ?? null`)) === wakeAt);
+  await until('snoozed fold', () => C.eval(`!!document.querySelector('[data-snoozed-chats]')`), 8000).catch(() => null);
+  await C.eval(`document.querySelector('[data-snoozed-chats]')?.click()`);
+  await until('wake now', () => C.eval(`!!document.querySelector('[data-snooze-wake="${CHATS.fresh}"]')`), 4000).catch(() => null);
+  check('the snoozed fold lists it with Wake now after the relaunch', await C.eval(`!!document.querySelector('[data-snooze-wake="${CHATS.fresh}"]')`));
   check('... and there is still no Your turn filter', !(await C.eval(`!!document.querySelector('[data-turn-filter], [data-turn-list]')`)));
 } catch (err) {
   check('script ran to the end', false, String(err.stack ?? err).slice(0, 600));

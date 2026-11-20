@@ -257,10 +257,12 @@ try {
   await sweep('new chat (200-char project)');
   await openChat('chat-fuzz');
   // right panels
-  if (!(await M.eval(`!!document.querySelector('[role=tablist][aria-label=Panel]')`))) await click(M, 'Toggle right panel');
+  if (!(await M.eval(`!!document.querySelector('[role=tablist][aria-label=Panel]')`))) await M.eval(`document.querySelector('button[data-panel-toggle=files]')?.click()`);
   await sleep(500);
+  // #1152: the header now has same-named panel buttons (they close the panel when pressed), so pick the panel's own tabs
+  const clickTab = (C, re) => C.eval(`(() => { const b = [...document.querySelectorAll('[role=tablist][aria-label=Panel] [role=tab]')].find((x) => new RegExp(${JSON.stringify(re)}, 'i').test((x.getAttribute('aria-label') || x.innerText || '').trim().split('\\n')[0])); if (b) b.click(); return !!b; })()`);
   for (const panel of ['Files', 'Browser', 'Changes', 'Terminal']) {
-    if (!(await click(M, `^${panel}$`))) { log('no panel button', panel); continue; }
+    if (!(await clickTab(M, `^${panel}$`))) { log('no panel button', panel); continue; }
     await sleep(900);
     await sweep(`panel ${panel}`, SIZES.filter((s) => s[0] <= 1920));
   }

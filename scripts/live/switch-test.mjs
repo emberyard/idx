@@ -19,6 +19,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PROJECTS_PAGE, TOP_BAR } from '../../packages/protocol/src/config.ts';
 import { STATE, clickButton, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, settled, sleep, until, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-switch-'));
@@ -51,6 +52,21 @@ const moveAndResize = (main, windowId) => async () => {
   await main.eval(`__idxWindows.setBounds(${JSON.stringify(windowId)}, ${JSON.stringify({ x: b.x + 40, y: b.y + 30, width: b.width - 120, height: b.height - 90 })})`);
 };
 const newWindowId = async (main, before) => until('new window', async () => (await main.eval('__idxWindows.list()')).find((w) => !before.has(w.id))?.id ?? null);
+/**
+ * IDX-1207 (#1146): with the sidebar on screen it lists the open projects and the header shows one project button; the project tab strip
+ * appears only while the sidebar is hidden. So "is this project open here" reads the sidebar rows (or the store), and a check of the strip
+ * hides the sidebar first (`withStrip`) and shows it again after.
+ */
+const sidebarNames = (c) => c.eval(`(() => { const ps = window.__idxTest.getState().projects; return [...document.querySelectorAll('[data-this-project], [data-project-row]')].map((e) => ps[e.dataset.thisProject ?? e.dataset.projectRow]?.name ?? '?'); })()`);
+const openNames = (c) => c.eval(`(() => { const st = window.__idxTest.getState(); return st.windowProjectIds.map((id) => st.projects[id]?.name ?? '?'); })()`);
+const setSidebar = (c, open) => c.eval(`(() => { const s = window.__idxTest; if (s.getState().sidebarOpen !== ${open}) s.actions.toggleSidebar(); return s.getState().sidebarOpen; })()`);
+const STRIP_SEL = `[role=tablist][aria-label="Projects"]`;
+const stripTabNames = (c) => c.eval(`[...document.querySelectorAll('${STRIP_SEL} [role=tab]')].map((t) => t.innerText.trim())`);
+async function withStrip(c, fn) {
+  await setSidebar(c, false);
+  await until('project strip (sidebar hidden)', () => c.eval(`!!document.querySelector('${STRIP_SEL}')`), 6000).catch(() => null);
+  try { return await fn(); } finally { await setSidebar(c, true); await sleep(300); }
+}
 const windowIds = async (main) => new Set((await main.eval('__idxWindows.list()')).map((w) => w.id));
 
 let run;
@@ -283,7 +299,7 @@ try {
     await sleep(600);
     const noChat = await M.eval(STATE);
     check('⌘W in the composer closes the chat view (the project stays, the composer keeps focus)',
-      !(await transcriptHas(M, 'echo: Alpha chat one')) && (await stripNames(M)).some((n) => n.includes('alpha')) && await composerFocused(M), { st: noChat, focused: await composerFocused(M) });
+      !(await transcriptHas(M, 'echo: Alpha chat one')) && (await sidebarNames(M)).some((n) => n.includes('alpha')) && (await openNames(M)).some((n) => n.includes('alpha')) && await composerFocused(M), { st: noChat, focused: await composerFocused(M) });
     const sessionRow = async (projectId, id) => (await host.call('session.list', { projectId, includeArchived: true })).find((x) => x.id === id) ?? null;
     const sAlpha = await sessionRow(p1.id, s1.id);
     check('⌘W never archives the chat', sAlpha && !sAlpha.archived, sAlpha && { archived: sAlpha.archived, status: sAlpha.status });
@@ -296,18 +312,24 @@ try {
     await sleep(400);
     // IDX-633: an empty chat area never falls through to the project tab: "Nothing to close", the tab stays.
     for (let i = 0; i < 2; i++) { await focusComposer(M); await cmdW(M); await sleep(400); }
-    const stripKept = await stripNames(M);
+    const stripKept = await openNames(M);
     const note = await M.eval(`document.body.innerText.includes('Nothing to close')`);
     check('⌘W in an empty chat area says "Nothing to close" and never closes the project tab (IDX-633)', stripKept.some((n) => n.includes('alpha')) && note, { stripKept, note });
     // The project tab closes when the strip has focus.
-    await M.eval(`document.querySelector('[data-strip-tab=${JSON.stringify(p1.id)}]')?.focus()`);
-    await cmdW(M); // the project tab
-    await sleep(600);
-    const stripAfter = await stripNames(M);
-    check('⌘W with the project tab focused closes that tab (main window stays open)', !stripAfter.some((n) => n.includes('alpha')) && (await windowIds(run.main)).has(first.id), stripAfter);
-    await cmdShiftT(M);
-    await until('alpha tab back', async () => (await stripNames(M)).some((n) => n.includes('alpha')), 6000).catch(() => null);
-    check('⌘⇧T reopens the project tab', (await stripNames(M)).some((n) => n.includes('alpha')), await stripNames(M));
+    // IDX-1207: the strip shows only while the sidebar is hidden, so that is where its tab has focus (the sidebar's rows are not a close area).
+    const closeAndReopen = await withStrip(M, async () => {
+      await M.eval(`document.querySelector('[data-strip-tab=${JSON.stringify(p1.id)}]')?.focus()`);
+      await cmdW(M); // the project tab
+      await sleep(600);
+      const stripAfter = await openNames(M);
+      const stripShown = await stripTabNames(M);
+      const winKept = (await windowIds(run.main)).has(first.id);
+      await cmdShiftT(M);
+      await until('alpha tab back', async () => (await openNames(M)).some((n) => n.includes('alpha')) && (await stripTabNames(M)).some((n) => n.includes('alpha')), 6000).catch(() => null);
+      return { stripAfter, stripShown, winKept, back: await openNames(M), backStrip: await stripTabNames(M) };
+    });
+    check('⌘W with the project tab focused closes that tab (main window stays open)', !closeAndReopen.stripAfter.some((n) => n.includes('alpha')) && !closeAndReopen.stripShown.some((n) => n.includes('alpha')) && closeAndReopen.winKept, closeAndReopen);
+    check('⌘⇧T reopens the project tab', closeAndReopen.back.some((n) => n.includes('alpha')) && closeAndReopen.backStrip.some((n) => n.includes('alpha')) && (await sidebarNames(M)).some((n) => n.includes('alpha')), closeAndReopen);
 
     // ⌘W in a Browser page (main takes it before the page): closes that tab, and the panel with its last tab.
     const { createServer } = await import('node:http');
@@ -364,13 +386,15 @@ try {
     await sleep(800);
     const countDelta = async () => (await host.call('session.list', { projectId: p4.id })).filter((x) => !x.archived).length;
     const n0 = await countDelta();
+    // IDX-1259: the New chat page names the project once, beside the page's own heading ("What should we work on?" then the place chip); the old "In: " prefix is gone.
+    const inDelta = new RegExp(`${PROJECTS_PAGE.newChatHeading.replace(/[?]/g, '\\$&')}\\s+delta\\b`);
     const r4 = await M.eval(`window.idx.window.openPlace(${JSON.stringify(p4.id)}, { newChat: true })`);
     // ticket 166: a new chat is a draft until the first send: THAT window shows the blank draft, and no session exists yet.
-    await until('draft in delta window', async () => /In: delta/.test((await DW.eval(STATE)).text), 8000).catch(() => null);
+    await until('draft in delta window', async () => inDelta.test((await DW.eval(STATE)).text), 8000).catch(() => null);
     await sleep(600);
     const dwSt = await DW.eval(STATE);
     check('New chat for a project open in another window: the draft opens in THAT window, composer focused, nothing created (IDX-104, 166)',
-      !r4.here && (await countDelta()) === n0 && /In: delta/.test(dwSt.text) && !(await transcriptHas(DW, 'echo: Delta chat five')) && dwSt.composer && await composerFocused(DW),
+      !r4.here && (await countDelta()) === n0 && inDelta.test(dwSt.text) && !(await transcriptHas(DW, 'echo: Delta chat five')) && dwSt.composer && await composerFocused(DW),
       { here: r4.here, n: await countDelta(), n0, st: dwSt, focused: await composerFocused(DW) });
     check('…and the asking window stays as it was', !(await transcriptHas(M, 'echo: Delta chat five')) && !(await windowIds(run.main)).has('none'));
 
@@ -424,7 +448,9 @@ try {
     const sb = await until('new sandbox', async () => (await projectsNow()).find((p) => !before.has(p.id) && p.kind === 'sandbox') ?? null);
     check('New sandbox: an empty sandbox project (not a quick chat), git-initialised', sb.quick === false && existsSync(join(sb.path, '.git')), sb);
     await sleep(800);
-    const sbUi = await M.eval(`({ tab: !!document.querySelector('[role=tablist][aria-label="Projects"] [role=tab][aria-selected=true] svg[data-kind=sandbox]'), badge: !!document.querySelector('[data-project-row=${JSON.stringify(sb.id)}] [data-sandbox-badge], [data-this-project=${JSON.stringify(sb.id)}] [data-sandbox-badge]'), /* IDX-310: the project in front is the "This project" header since the sidebar sections (#139) */ composer: !!document.querySelector('textarea') })`);
+    // IDX-1207: the strip (with the sandbox icon) shows only while the sidebar is hidden; the header's project button carries the same icon once a chat is open.
+    const sbTab = await withStrip(M, () => M.eval(`!!document.querySelector('${STRIP_SEL} [role=tab][aria-selected=true] svg[data-kind=sandbox]')`));
+    const sbUi = await M.eval(`({ tab: ${sbTab}, badge: !!document.querySelector('[data-project-row=${JSON.stringify(sb.id)}] [data-sandbox-badge], [data-this-project=${JSON.stringify(sb.id)}] [data-sandbox-badge]'), /* IDX-310: the project in front is the "This project" header since the sidebar sections (#139) */ composer: !!document.querySelector('textarea') })`);
     check('New sandbox: opens as a project (strip tab with the sandbox icon, Sandbox badge in the sidebar, composer ready)', sbUi.tab && sbUi.badge && sbUi.composer, sbUi);
     // Three chats, like any project.
     const chats = [];
@@ -491,7 +517,8 @@ try {
     const move = (pid, to, unlock = false) => W(`__idxWindows.move(${JSON.stringify(pid)}, ${JSON.stringify(to)}, ${unlock})`);
     const wins = async () => Object.fromEntries((await W('__idxWindows.placement()')).map((w) => [w.id, w]));
     const holders = async (pid) => Object.values(await wins()).filter((w) => w.projectIds.includes(pid)).map((w) => w.id);
-    const tabNames = (c) => c.eval(`[...document.querySelectorAll('[role=tablist][aria-label="Projects"] [role=tab]')].map((t) => t.innerText.trim())`);
+    // IDX-1207: two projects in one window are listed by the sidebar (the strip shows only with the sidebar hidden).
+    const tabNames = sidebarNames;
     const [pa, pb, pc, pd] = [await mkProject('place-a', false), await mkProject('place-b', false), await mkProject('place-c', false), await mkProject('place-d', false)];
     // 1. group two projects in one window: open nowhere + not locked = a tab here; the window title becomes "A + 1 more".
     await W(`__idxWindows.adopt(${JSON.stringify(first.id)}, ${JSON.stringify(pa.id)})`);
@@ -499,9 +526,11 @@ try {
     await W(`__idxWindows.adopt(${JSON.stringify(first.id)}, ${JSON.stringify(pb.id)})`);
     await sleep(800);
     const names = await tabNames(M);
+    const stripNamesHere = await withStrip(M, () => stripTabNames(M));
     const title = await W(`__idxWindows.title(${JSON.stringify(first.id)})`);
     check('placement: default open from an unlocked window = a tab here (two projects in one window, title "A + n more")',
-      r1.here === true && names.some((n) => /place-a/.test(n)) && names.some((n) => /place-b/.test(n)) && /\+ \d+ more$/.test(title ?? ''), { r1, names, title });
+      r1.here === true && names.some((n) => /place-a/.test(n)) && names.some((n) => /place-b/.test(n))
+      && stripNamesHere.some((n) => /place-a/.test(n)) && stripNamesHere.some((n) => /place-b/.test(n)) && /\+ \d+ more$/.test(title ?? ''), { r1, names, stripNamesHere, title });
     // 2. ⌘↵: a third project opens in a NEW window, unlocked.
     const before = await windowIds(run.main);
     const r2 = await place(pc.id, first.id, 'newWindow');
@@ -551,9 +580,34 @@ try {
 
   // ---------- ticket 182: which project am I in, and switching ----------
   {
-    // IDX-230 (#123) removed the header's second project tab (the switcher button): the project in front is the selected tab in the top strip, once.
-    const sw = await M.eval(`(() => { const t = document.querySelector('[role=tab][aria-selected=true]'); const l = t?.querySelector('[data-tab-label]'); return { tab: l ? l.innerText.trim() : null, icon: !!t?.querySelector('svg'), oldButton: !!document.querySelector('[data-project-switcher]') }; })()`);
-    check('switcher: the project in front is the selected top-strip tab (name + icon), with no second switcher button', !!sw.tab && sw.icon && !sw.oldButton, sw);
+    // IDX-1207 (#1146): with the sidebar on screen the header shows ONE project button (the project in front; a click opens the project switcher) and no tab strip;
+    // the sidebar lists the projects. The strip is checked with the sidebar hidden (below and in the many-tabs check).
+    await openChat('alpha', s1.id);
+    await until('chat in front for the header project button', () => M.eval(`!!document.querySelector('[data-testid=topbar-project]')`), 8000).catch(() => null);
+    const sw = await M.eval(`(() => { const b = document.querySelector('[data-testid=topbar-project]'); const st = window.__idxTest.getState(); const front = st.projects[st.activeProjectId]?.name ?? null;
+      return { label: b?.getAttribute('aria-label') ?? null, icon: !!b?.querySelector('svg'), front, sidebarFront: document.querySelector('[data-this-project]')?.getAttribute('data-this-project') === st.activeProjectId, strip: !!document.querySelector('${STRIP_SEL}'), oldButton: !!document.querySelector('[data-project-switcher]') }; })()`);
+    check('switcher: the project in front is the one header project button (name + icon) and the sidebar header; no tab strip beside the sidebar, no second switcher button',
+      !!sw.front && sw.label === TOP_BAR.copy.projectCrumb(sw.front) && sw.icon && sw.sidebarFront && !sw.strip && !sw.oldButton, sw);
+    await M.eval(`document.querySelector('[data-testid=topbar-project]')?.click()`);
+    // The switcher is the palette in its projects scope ("Go to a project"; its prompt is the input's label).
+    const crumbOpens = await until('project switcher from the header button', () => M.eval(`!!document.querySelector('input[aria-label^="Go to a project"]') && [...document.querySelectorAll('[role=option]')].length > 0`), 4000).catch(() => false);
+    check('switcher: the header project button opens the project switcher (projects listed)', crumbOpens);
+    // Picking another project in it brings that project (and its chat) to the front.
+    await M.eval(`(() => { const o = [...document.querySelectorAll('[role=option]')].find((n) => (n.innerText || '').trim().startsWith('beta')); if (o) o.click(); return !!o; })()`);
+    const betaFront = await until('beta in front via the switcher', () => M.eval(`window.__idxTest.getState().activeProjectId === ${JSON.stringify(p2.id)}`), 5000).catch(() => false);
+    check('switcher: choosing a project there brings it to the front (its own chat, not the previous one\'s)', !!betaFront && await until('beta chat', async () => (await M.eval(`document.body.innerText.includes('echo: Beta chat two')`)) || null, 6000).catch(() => false), { betaFront });
+    await M.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await M.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await sleep(300);
+    // ⌘1–9 bring the Nth open project to the front (the order the sidebar and the strip list them in).
+    const digit = (n) => M.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: String(n), code: `Digit${n}`, modifiers: 4, windowsVirtualKeyCode: 48 + n }).then(() => M.send('Input.dispatchKeyEvent', { type: 'keyUp', key: String(n), code: `Digit${n}`, modifiers: 4, windowsVirtualKeyCode: 48 + n }));
+    const frontIs = (i) => M.eval(`(() => { const st = window.__idxTest.getState(); return st.activeProjectId === st.windowProjectIds[${i}]; })()`);
+    const order = await M.eval(`window.__idxTest.getState().windowProjectIds.length`);
+    await digit(2);
+    const second = await until('⌘2 brings the second project forward', () => frontIs(1), 4000).catch(() => false);
+    await digit(1);
+    const firstUp = await until('⌘1 brings the first project forward', () => frontIs(0), 4000).catch(() => false);
+    check('⌘1–9 switch to the Nth open project in the window', order >= 2 && !!second && !!firstUp, { order, second, firstUp });
     const key = (type) => M.send('Input.dispatchKeyEvent', { type, key: 'p', code: 'KeyP', modifiers: 4, windowsVirtualKeyCode: 80 });
     await key('rawKeyDown'); await key('keyUp');
     const opened = await until('quick switcher', () => M.eval(`!!document.querySelector('input[aria-label="Switch to a project or chat"]')`), 4000).catch(() => false);
@@ -597,9 +651,12 @@ try {
     await sleep(400);
   }
   await sleep(800);
-  const strip = await M.eval(`({ len: document.body.innerText.length, tabs: document.querySelectorAll('[role=tablist][aria-label="Projects"] [role=tab]').length, more: document.querySelector('button[aria-label^="More project tabs"]')?.innerText.trim() ?? null })`);
+  // IDX-1207: the sidebar lists them all; the strip (and its "N more") shows with the sidebar hidden.
+  const sidebarCount = (await sidebarNames(M)).length;
+  const strip = await withStrip(M, async () => { await sleep(500); return M.eval(`({ len: document.body.innerText.length, tabs: document.querySelectorAll('${STRIP_SEL} [role=tab]').length, more: document.querySelector('button[aria-label^="More project tabs"]')?.innerText.trim() ?? null })`); });
+  strip.sidebarCount = sidebarCount;
   const overflow = Number((strip.more ?? '').match(/(\d+)\s+more/)?.[1] ?? 0);
-  check('many project tabs: the window stays rendered and offers "N more"', strip.len > 0 && (strip.tabs >= 16 || strip.tabs + overflow >= 16), strip);
+  check('many project tabs: the window stays rendered and offers "N more"', strip.len > 0 && (strip.tabs >= 16 || strip.tabs + overflow >= 16) && sidebarCount >= 16, strip);
   host.close();
   await run.close();
   run = undefined;

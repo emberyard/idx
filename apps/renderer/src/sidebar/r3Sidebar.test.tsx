@@ -1,5 +1,6 @@
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { TOP_BAR } from '#config';
 import { makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { DEFAULT_NAV } from '../store/nav';
@@ -77,6 +78,7 @@ describe('IDX-1183 R3-27 collapsed header', () => {
     expect(within(bar).queryByRole('button', { name: 'Toggle right panel' })).toBeNull();
     await user.click(within(bar).getByRole('button', { name: 'More: search, project tabs, window' }));
     expect(await screen.findByRole('menuitem', { name: /^Search/ })).toBeInTheDocument();
-    expect(screen.queryByRole('menuitem', { name: /New chat/ })).toBeNull();
+    // IDX-1207: the one entry with these words is New chat in terminal (the Start card of a terminal chat), not a second New chat.
+    expect(screen.queryByRole('menuitem', { name: (n) => /New chat/.test(n) && !n.startsWith(TOP_BAR.copy.newTerminalChat) })).toBeNull();
   });
 });

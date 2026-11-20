@@ -15,6 +15,7 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
 import { focusedProjectId, isListedProject, projectLabel, sidebarChats, thisProjectId } from '../store/selectors';
 import { Button, IconButton, Kbd, Row, Tooltip } from '../ui';
+import { useHintSlotStore } from '../ui/Toast';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { placeNoun } from '../shell/placeMenu';
 import { ChatsList } from './ChatsList';
@@ -181,7 +182,7 @@ export function Sidebar() {
         <ArchiveCounts />
         <UpdateFooter />
         {/* A shortcut tip shows here, in the flow, never floating over the composer or the chat (ui/Toast `useHintSlot`). */}
-        <div data-hint-slot className="shrink-0 px-2 empty:hidden" />
+        <div ref={useHintSlotStore.getState().set} data-hint-slot className="shrink-0 px-2 empty:hidden" />
         {/* ticket 1176 (W3): one 44 px footer row: the account's usage left, the gear (and the time ledger) right. The strip under the main area is gone. */}
         <footer className="flex min-h-topbar min-w-0 shrink-0 items-center gap-1 border-t border-sidebar-border py-1 pr-2 pl-2">
           <SidebarUsage />
