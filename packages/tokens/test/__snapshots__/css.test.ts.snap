@@ -580,7 +580,7 @@ exports[`toCss > is stable 1`] = `
   --idx-size-input-sm: 28px;
   --idx-size-chip: 20px;
   --idx-size-tree-indent: 24px;
-  --idx-size-menu-item: 28px;
+  --idx-size-menu-item: 32px;
   --idx-size-menu-min: 200px;
   --idx-size-badge: 20px;
   --idx-size-pill: 20px;

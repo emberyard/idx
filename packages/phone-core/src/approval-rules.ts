@@ -157,14 +157,24 @@ export function usageResetLine(resetsAt: number | null, now = Date.now()): strin
   return PHONE_USAGE.copy.resets(`${day} ${clock}`);
 }
 
+/**
+ * IDX-1259 polish: the time left in at most two units, never a zero part: "3 d", "3 d 4 h", "1 h", "3 h 20 m", "25 m".
+ * The second unit shows only when it is not zero.
+ */
+export function timeLeftWords(mins: number): string {
+  const m = Math.max(1, Math.round(mins));
+  const days = Math.floor(m / (24 * 60));
+  const hours = Math.floor((m % (24 * 60)) / 60);
+  const rest = m % 60;
+  if (days > 0) return hours > 0 ? `${days} d ${hours} h` : `${days} d`;
+  if (hours > 0) return rest > 0 ? `${hours} h ${rest} m` : `${hours} h`;
+  return `${rest} m`;
+}
+
 /** IDX-1256: "Resets in 3 h 20 m · Fri 09:00" (the time left first, then the day and clock). Null when unknown or already past. */
 export function usageResetIn(resetsAt: number | null, now = Date.now()): string | null {
   if (resetsAt === null || !Number.isFinite(resetsAt) || resetsAt <= now) return null;
-  const mins = Math.max(1, Math.round((resetsAt - now) / 60_000));
-  const days = Math.floor(mins / (24 * 60));
-  const hours = Math.floor((mins % (24 * 60)) / 60);
-  const rest = mins % 60;
-  const left = days > 0 ? `${days} d ${hours} h` : hours > 0 ? `${hours} h ${rest} m` : `${rest} m`;
+  const left = timeLeftWords((resetsAt - now) / 60_000);
   const d = new Date(resetsAt);
   const clock = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   const day = PHONE_USAGE.copy.weekdays[d.getDay()] ?? '';
