@@ -38,7 +38,7 @@ function useReply(permission: Permission) {
 }
 
 function Footer({ children }: { children: React.ReactNode }) {
-  return <div className="mt-3 flex flex-wrap items-center gap-2">{children}</div>;
+  return <div className="mt-4 flex flex-row-reverse flex-wrap items-center justify-start gap-2">{children}</div>;
 }
 
 function FormCard({ permission, active, enter }: { permission: Permission; active: boolean; enter: boolean }) {

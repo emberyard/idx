@@ -476,12 +476,18 @@ describe('polish (IDX-1179)', () => {
     expect(fill.style.width).toBe('');
     expect(fill.className).toMatch(/origin-left/);
   });
-  it('an in-flow card: card fill, a rail that follows the corner, and quiet secondary actions', () => {
+  it('a raised card with a risk stripe and the risk in words at the top, and quiet secondary actions (design v3)', () => {
     show(MEDIUM);
     const card = tid('approval-card');
-    expect(card.className).toMatch(/bg-card/);
-    expect(card.className).not.toMatch(/bg-popover|shadow-/);
-    expect(card).not.toHaveAttribute('data-attn-edge'); // IDX-1218: no coloured rail; risk stays on the chip
+    expect(card.className).toMatch(/bg-popover/);
+    expect(card.className).toMatch(/request-card/);
+    expect(card).toHaveAttribute('data-stripe', 'medium');
+    expect(card).not.toHaveAttribute('data-attn-edge');
+    // The word comes first in the card and is never colour alone (icon + word).
+    const label = card.querySelector('[data-risk-label]')!;
+    expect(label).toHaveTextContent('Medium risk');
+    expect(label.querySelector('svg')).not.toBeNull();
+    expect(label.compareDocumentPosition(card.querySelector('[data-headline]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     for (const id of ['approval-always', 'approval-deny-note']) expect(tid(id).className).toMatch(/text-muted-foreground/);
   });
 });
@@ -552,5 +558,35 @@ describe('a Low card carries no danger mark; a recursive delete is never Low', (
     raised.unmount();
     show(mk('medrm', 'caution', 'rm -rf build'));
     expect(document.querySelector('[data-step-risk]')).not.toBeNull();
+  });
+});
+
+describe('design v3 (ticket 1259): one card family that cannot be read as chat', () => {
+  it('the stripe follows the risk: Low ink, Medium amber, High red, each with its word', () => {
+    for (const [p, tier, word] of [[LOW, 'low', 'Low risk'], [MEDIUM, 'medium', 'Medium risk'], [HIGH, 'high', 'High risk']] as const) {
+      const r = show(p);
+      expect(tid('approval-card')).toHaveAttribute('data-stripe', tier);
+      expect(tid('approval-card').querySelector('[data-risk-label]')).toHaveTextContent(word);
+      r.unmount();
+    }
+  });
+  it('the command sits in a code well that wraps and scrolls (never cut), with Copy as a quiet icon inside it', () => {
+    const long = mk('long', 'caution', `pnpm exec vitest run ${'src/very/long/path/name.test.tsx '.repeat(12)}--reporter=verbose`);
+    show(long);
+    const well = document.querySelector('[data-code-well], [data-command]')!;
+    expect(well.className).toMatch(/bg-well/);
+    expect(well.innerHTML).toMatch(/whitespace-pre-wrap/);
+    expect(well.innerHTML).toMatch(/code-well|line-clamp/);
+    expect(well.textContent).toContain('--reporter=verbose');
+    expect(well.querySelector('[data-copy-command]')).not.toBeNull();
+  });
+  it('one primary answer: Allow on Low and Medium, Review on High (never a one-press Allow); Deny is secondary', () => {
+    const a = show(MEDIUM);
+    expect(tid('approval-allow')).toHaveAttribute('data-variant', 'primary');
+    expect(tid('approval-deny')).toHaveAttribute('data-variant', 'secondary');
+    a.unmount();
+    show(HIGH);
+    expect(maybe('approval-allow')).toBeNull();
+    expect(tid('approval-review')).toHaveAttribute('data-variant', 'primary');
   });
 });

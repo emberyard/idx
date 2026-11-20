@@ -35,6 +35,8 @@ export type LabScene =
   | 'approval-safe'
   | 'approval-caution'
   | 'approval-serious'
+  | 'approval-long'
+  | 'inbox-approval'
   | 'settings'
   | 'appearance'
   | 'sidebar'
@@ -57,6 +59,10 @@ const COMMAND = {
   'approval-safe': 'git status',
   'approval-caution': 'git push origin feat/resize',
   'approval-serious': 'rm -rf ~/Documents/archive ~/Desktop/export',
+  /** ticket 1259: the Inbox row form of the same card. */
+  'inbox-approval': 'git push origin feat/resize',
+  /** ticket 1259: a long command wraps inside the code well and is never cut. */
+  'approval-long': 'pnpm --filter @idx/renderer exec vitest run src/approval/ApprovalCard.test.tsx src/chat/PermissionCard.test.tsx --reporter=verbose --coverage.enabled --coverage.reporter=text-summary --outputFile=/tmp/idx-approval-report.json',
   'hold-long': 'rm -rf ./build ./dist ./coverage .turbo node_modules/.cache ~/Documents/scratch',
   'hold-short': 'rm -rf ~/Documents/scratch',
 };
@@ -201,7 +207,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     permissions: permission ? { s1: [permission] } : {},
     attention: sidebar ? sidebarAttention as never : permission ? [{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: permission.ts }] as never : [],
     sidebarOpen: true,
-    view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' ? 'projects' : scene === 'quiet' ? 'home' : 'chat',
+    view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' ? 'projects' : scene === 'quiet' || scene === 'inbox-approval' ? 'home' : 'chat',
     settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : 'general',
     rightPanel: scene === 'turn-empty' ? { open: true, tab: 'diff' as const } : { open: false, tab: 'files' as const },
     draft: scene === 'bypass'
@@ -222,7 +228,7 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
       done = true;
       seedLabPrefs(scene);
       boot.store.setState({
-        view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' ? 'projects' : scene === 'quiet' ? 'home' : 'chat',
+        view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' ? 'projects' : scene === 'quiet' || scene === 'inbox-approval' ? 'home' : 'chat',
         settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : 'general',
         activeProjectId: 'p1',
         rightPanel: scene === 'turn-empty' ? { open: true, tab: 'diff' as const } : boot.store.getState().rightPanel,
