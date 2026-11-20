@@ -2114,6 +2114,7 @@ export const STOPPED_ASK = {
     title: 'Session stopped',
     note: 'Your answer is kept. Resume restarts the chat and sends it as your next message, with this request quoted.',
     noteShort: 'Session stopped. Your answer is kept.',
+    whatResumeDoes: 'What resume does',
     sendAnswer: 'Resume and send answer',
     sendAnswers: 'Resume and send answers',
     allow: 'Resume and allow',

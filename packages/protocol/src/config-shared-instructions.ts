@@ -97,6 +97,8 @@ export const SHARED_INSTRUCTIONS = {
     'not-available': 'Not available',
   } as const,
   copy: {
+    sourcesLabel: 'Sources',
+    detailsLabel: 'Details',
     userTitle: 'Your instructions, for every project',
     projectTitle: 'This project',
     projectLabel: 'Project',

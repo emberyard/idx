@@ -4,6 +4,8 @@ import { makePermission, makeSession } from '../test/fixtures';
 import { IdxProvider } from '../store/context';
 import { renderWithIdx } from '../test/render';
 import { PermissionCard } from './PermissionCard';
+import { StoppedNote } from '../approval/parts';
+import { STOPPED_ASK } from '#config';
 import { NeedsYouRail } from '../sidebar/NeedsYouRail';
 import { stoppedAnswerText } from './stoppedAsk';
 import { questionDraftId, saveAnswerDraft } from '../store/answerDrafts';
@@ -108,5 +110,19 @@ describe('ticket 371: the Needs you rail does not call a dead request live', () 
     a.unmount();
     renderWithIdx(<NeedsYouRail />, { state: st(true) });
     expect(row().getAttribute('title')).not.toContain('Stopped');
+  });
+});
+
+describe('the stopped note uses the kit fold, not a raw details element', () => {
+  it('"What resume does" is a button fold (28 px header) that opens the note, in a block that is not a paragraph', async () => {
+    const { user } = renderWithIdx(<StoppedNote sessionId="s1" />, { state: stoppedState() });
+    const note = document.querySelector('[data-stopped-note]')!;
+    expect(note.tagName).toBe('DIV');
+    expect(note.querySelector('details, summary')).toBeNull();
+    const toggle = screen.getByRole('button', { name: STOPPED_ASK.copy.whatResumeDoes });
+    expect(toggle.className).toMatch(/\bmin-h-control-sm\b/);
+    expect(screen.queryByText(STOPPED_ASK.copy.note)).toBeNull();
+    await user.click(toggle);
+    expect(screen.getByText(STOPPED_ASK.copy.note)).toBeInTheDocument();
   });
 });

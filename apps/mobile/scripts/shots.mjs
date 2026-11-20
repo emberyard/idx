@@ -9,7 +9,7 @@
 // Main screens: inbox, chat, projects, settings, usage (SCENES in src/shots.tsx).
 // The scene server is scripts/maestro/scene-server.mjs. Appearance is `xcrun simctl ui <udid> appearance`.
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const outDir = resolve(process.argv[2] ?? join(tmpdir(), `idx-mobile-shots-${Date.now()}`));
 mkdirSync(outDir, { recursive: true });
-const bundleId = 'dev.emberyard.idx.phone';
+const bundleId = JSON.parse(readFileSync(join(here, '..', 'app.json'), 'utf8')).expo.ios.bundleIdentifier;
 const scenes = ['inbox', 'chat', 'projects', 'settings', 'usage'];
 const phones = [
   { name: 'iPhone SE', type: 'com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation' },

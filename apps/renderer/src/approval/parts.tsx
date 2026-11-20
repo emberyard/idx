@@ -5,7 +5,7 @@ import { cn } from '../lib/cn';
 import { useNow } from '../lib/useNow';
 import type { Permission, PermissionDecision } from '../host/rpc';
 import { isEditableTarget } from '../lib/dom';
-import { Button, Kbd, Textarea } from '../ui';
+import { Button, Fold, Kbd, Textarea } from '../ui';
 import { useStoppedChat } from '../chat/stoppedAsk';
 import { riskStyle } from '../chat/risk';
 import { focusIsIdle, useArmed } from '../chat/cardFocus';
@@ -87,16 +87,17 @@ export function StoppedNote({ sessionId }: { sessionId: string }) {
   const { stopped, resuming } = useStoppedChat(sessionId);
   if (!stopped) return null;
   return (
-    <p role="status" data-stopped-note className="mt-2 text-xs text-muted-foreground">
-      <span className="font-medium text-foreground">{resuming ? STOPPED_ASK.copy.resuming : STOPPED_ASK.copy.title}</span>
-      <span> · {STOPPED_ASK.copy.noteShort}</span>
+    <div role="status" data-stopped-note className="mt-2 text-xs text-muted-foreground">
+      <p>
+        <span className="font-medium text-foreground">{resuming ? STOPPED_ASK.copy.resuming : STOPPED_ASK.copy.title}</span>
+        <span> · {STOPPED_ASK.copy.noteShort}</span>
+      </p>
       {resuming ? null : (
-        <details className="mt-1">
-          <summary className="cursor-pointer">What resume does</summary>
-          <span className="mt-1 block">{STOPPED_ASK.copy.note}</span>
-        </details>
+        <Fold label={STOPPED_ASK.copy.whatResumeDoes} className="mt-1">
+          <p className="pb-1 pl-5.5">{STOPPED_ASK.copy.note}</p>
+        </Fold>
       )}
-    </p>
+    </div>
   );
 }
 

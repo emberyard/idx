@@ -102,7 +102,7 @@ export const PROBE = `(() => {
           const cc = cs(c);
           if (cc.position === 'absolute' || cc.position === 'fixed') continue;
           const cr = box(c);
-          if (cr.right > r.right + 2 && cr.width > 8) { push('overflow', e, 'spill +' + Math.round(cr.right - r.right)); break; }
+          if (cr.right > r.right + 2 && cr.width > 8) { push('overflow', e, 'spill +' + Math.round(cr.right - r.right) + ' by <' + c.tagName.toLowerCase() + '> "' + (textOf(c) || c.getAttribute('aria-label') || c.getAttribute('data-kit') || '').slice(0, 30) + '" in <' + e.tagName.toLowerCase() + ' ' + (e.getAttribute('data-testid') || e.getAttribute('data-kit') || e.getAttribute('data-setting-item') || '') + '> ' + Math.round(r.width) + 'w'); break; }
         }
       }
       if (direct && /(hidden|clip)/.test(s.overflowX + s.overflowY)) {
@@ -159,8 +159,21 @@ export const PROBE = `(() => {
       blockSeen.add(e);
       blocks.push(e);
     }
+    // A box counts only where it is visible: content scrolled out of its scroller, or cut by an ancestor, is not on screen and cannot overlap anything there.
+    const visibleBox = (e) => {
+      const r = box(e);
+      let left = r.left, top = r.top, right = r.right, bottom = r.bottom;
+      for (let p = e.parentElement; p && p !== document.documentElement; p = p.parentElement) {
+        const o = cs(p);
+        if (!/(auto|scroll|hidden|clip)/.test(o.overflowX + o.overflowY)) continue;
+        const pr = box(p);
+        if (/(auto|scroll|hidden|clip)/.test(o.overflowX)) { left = Math.max(left, pr.left); right = Math.min(right, pr.right); }
+        if (/(auto|scroll|hidden|clip)/.test(o.overflowY)) { top = Math.max(top, pr.top); bottom = Math.min(bottom, pr.bottom); }
+      }
+      return { left, top, right, bottom, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
+    };
     const hit = (a, b) => {
-      const A = box(a), B = box(b);
+      const A = visibleBox(a), B = visibleBox(b);
       const w = Math.min(A.right, B.right) - Math.max(A.left, B.left);
       const h = Math.min(A.bottom, B.bottom) - Math.max(A.top, B.top);
       return { w, h, A, B };
@@ -174,7 +187,7 @@ export const PROBE = `(() => {
           const layerOf = (n) => { for (let p = n; p && p !== document.body; p = p.parentElement) { if (/absolute|fixed|sticky/.test(cs(p).position)) return p; } return null; };
           const la = layerOf(a), lb = layerOf(b);
           if (la !== lb) continue;
-          push('overlap', a, rootOf(a) + ' x ' + rootOf(b) + ' ' + Math.round(w) + 'x' + Math.round(h));
+          push('overlap', a, rootOf(a) + ' x ' + rootOf(b) + ' ' + Math.round(w) + 'x' + Math.round(h) + ' with <' + b.tagName.toLowerCase() + '> "' + (textOf(b) || b.getAttribute('aria-label') || '').slice(0, 30) + '" at ' + Math.round(B.left) + ',' + Math.round(B.top) + ' ' + Math.round(B.width) + 'x' + Math.round(B.height));
           break;
         }
       }

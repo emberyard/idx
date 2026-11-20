@@ -89,7 +89,7 @@ export function About() {
     <Sections>
       <Section name={P.sections.version}>
         <SettingRow label={productName()} help={BUILD_COMMIT ? undefined : ABOUT.devBuildLabel}>
-          <div className="flex flex-col items-end">
+          <div className="flex flex-col items-end gap-1">
             <span className="type-ui tabular-nums">{preload().appVersion}</span>
             <span data-testid="build-id" className="type-code text-muted-foreground">{BUILD_COMMIT ? `${ABOUT.buildLabel} ${BUILD_COMMIT}` : ABOUT.devBuildLabel}</span>
           </div>

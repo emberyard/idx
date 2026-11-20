@@ -77,12 +77,13 @@ describe('Settings > Shared instructions (IDX-736)', () => {
     expect(screen.queryByRole('button', { name: /Cursor/ })).toBeNull();
   });
 
-  it('Sources and Details summaries are a full control tall', async () => {
+  it('Sources and Details are kit folds, a full control tall, not raw details', async () => {
     renderWithIdx(<SharedInstructions />, { client: host([row()]), state });
     await screen.findByText('Sources');
+    expect(document.querySelector('details, summary')).toBeNull();
     for (const name of ['Sources', 'Details']) {
-      const summary = [...document.querySelectorAll('summary')].find((el) => el.textContent === name);
-      expect(summary?.className).toMatch(/\bh-control-xs\b/);
+      const toggle = screen.getAllByRole('button', { name }).find((b) => b.hasAttribute('aria-expanded'));
+      expect(toggle?.className).toMatch(/\bmin-h-control-sm\b/);
     }
   });
 
