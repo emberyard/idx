@@ -16,6 +16,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFil
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { BYPASS_HELD } from '../../packages/protocol/src/config.ts';
+import { APPROVAL_CARD } from '../../packages/protocol/dist/config-approval-card.js';
 import { ROOT, hold, hostRpc, killLeftovers, launch, listLeftovers, livePorts, log, openProject, rendererFor, results, settled, sleep, until, untilGone } from './lib.mjs';
 
 const args = process.argv.slice(2);
@@ -52,7 +53,6 @@ const ENV = {
 };
 
 const REAL = `aws ec2 describe-key-pairs --region us-east-1 --query 'KeyPairs[].KeyName' --output text; echo; test -s "$HOME/.cache/huggingface/token" && echo HF_TOKEN_PRESENT || echo NO_TOKEN; aws ec2 describe-instances --region us-east-1 --instance-ids i-0a3ce1c363920a1d0 --query 'Reservations[0].Instances[0].{State:State.Name,Subnet:SubnetId,Key:KeyName,Az:Placement.AvailabilityZone}' --output json`;
-const NAME = { claude: 'Claude', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor' };
 const ALWAYS = { claude: /^Always allow aws ec2 describe-key-pairs \*/, gemini: /^For this chat: allow aws ec2 describe-\* · test/, grok: /^For this chat: allow aws ec2 describe-\* · test/, cursor: /^For this chat: allow this exact command/ };
 
 let run;
@@ -148,8 +148,8 @@ try {
       await theme('dark');
       await setSize(1440, 900, 2);
     }
-    const counted = cli === 'claude' ? 'Claude' : NAME[cli];
-    check(`${cli}: first line is plain language`, c?.headline === `${counted} wants to run 3 read-only checks (2 on AWS)`, c?.headline);
+    // ticket 1259: the title is one plain line (shared words); the CLI is named in the small line above it.
+    check(`${cli}: first line is plain language`, c?.headline === APPROVAL_CARD.copy.titles.cloudRead('AWS'), c?.headline);
     check(`${cli}: the command is shown once (no "Execute \`…\`" title), one row per step, folded after 3, Show all, Copy`,
       !!c && c.commandTimes === 1 && !/Execute `/.test(c.text) && c.steps === 6 && c.rows === 3 && c.showAll === 'Show all 6' && c.copy, c && { times: c.commandTimes, steps: c.steps, rows: c.rows, showAll: c.showAll });
     check(`${cli}: a read-only step has no risk chip (only a delete or a spend carries one)`, (c?.tags ?? []).length === 0 && (c?.risks ?? []).length === 0, c?.risks);
@@ -188,7 +188,7 @@ try {
   const t = await card();
   await M.shot(join(OUT, 'grok-terminate-1440-dark.png'));
   await theme('light'); await M.shot(join(OUT, 'grok-terminate-1440-light.png')); await theme('dark');
-  check('a terminate is the red card, its step says "deletes"', t?.accent === 'danger' && (t?.risks ?? []).includes('deletes') && /a command that deletes on AWS/.test(t?.headline ?? ''), t && { accent: t.accent, risks: t.risks, h: t.headline });
+  check('a terminate is the red card, its step says "deletes"', t?.accent === 'danger' && (t?.risks ?? []).includes('deletes') && t?.headline === APPROVAL_CARD.copy.titles.cloudDelete('AWS'), t && { accent: t.accent, risks: t.risks, h: t.headline });
   await press('3');
   await until('terminate denied', async () => events('grok').some((e) => e.event === 'permission_answer' && e.allowed === false), 15000);
   check('key 3 denies it (the fake never ran it)', events('grok').some((e) => e.event === 'permission_answer' && e.allowed === false));

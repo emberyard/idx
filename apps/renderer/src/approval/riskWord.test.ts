@@ -31,9 +31,11 @@ it('a deploy, a delete, a hard reset, a path outside the project and a home path
     expect(riskTier(p(null, command), ctx)).toBe('high');
   }
 });
-it('a command the judge does not know is High', () => {
-  expect(riskTier(p('safe', 'frobnicate --x'), ctx)).toBe('high');
-  expect(riskTier(p(null, 'frobnicate --x'), ctx)).toBe('high');
+// ticket 1259: an unknown command asks first (Medium), never Low and never a one-press Allow; High is kept for High rules.
+it('a command the judge does not know is Medium, never Low', () => {
+  expect(riskTier(p('safe', 'frobnicate --x'), ctx)).toBe('medium');
+  expect(riskTier(p(null, 'frobnicate --x'), ctx)).toBe('medium');
+  expect(riskTier(p('serious', 'frobnicate --x'), ctx)).toBe('high');
 });
 it('equal known commands stay equal, and a push is raised above a safe host level', () => {
   expect(riskTier(p('safe', 'pnpm test'), ctx)).toBe(riskTier(p('safe', 'pnpm test'), { cwd: '/elsewhere', home: '/home/person' }));

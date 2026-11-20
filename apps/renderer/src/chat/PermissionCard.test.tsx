@@ -22,7 +22,9 @@ const decisions = (calls: { method: string; params: unknown }[]) =>
 it('says what the command will do, shows it once, and answers by click', async () => {
   const { user, client } = renderWithIdx(<PermissionCard permission={rmPerm} active />);
   const card = screen.getByRole('group', { name: 'Permission request' });
-  expect(within(card).getByRole('heading')).toHaveTextContent('Claude wants to delete files');
+  // ticket 1259: one plain title; the agent and the risk sit in the small line above it.
+  expect(within(card).getByRole('heading')).toHaveTextContent('Delete folders outside this project');
+  expect(card.querySelector('[data-kicker]')).toHaveTextContent('Claude·High risk');
   // The code well wraps by word (spans), so count the command in the card's text: it is shown once.
   expect((card.textContent ?? '').split('rm -rf ~/Documents/archive').length - 1).toBe(1);
   expect(card.querySelector('[data-step-tag]')).toBeNull(); // IDX-1183: no "deletes" tag beside the command; the High risk chip is the one red mark
@@ -76,7 +78,8 @@ it('a Gemini chat: the card does not repeat the command as its title and says "t
   const g = makePermission({ id: 'g1', sessionId: 'gs', tool: 'Bash', input: { command: 'sudo rm -rf x' }, title: 'sudo rm -rf x' });
   const { user } = renderWithIdx(<PermissionCard permission={g} active />, { state: { sessions: { gs: makeSession({ id: 'gs', kind: 'gemini' }) } } });
   const card = screen.getByRole('group', { name: 'Permission request' });
-  expect(within(card).getByRole('heading')).toHaveTextContent('Gemini wants to delete files');
+  expect(within(card).getByRole('heading')).toHaveTextContent('Run as administrator');
+  expect(card.querySelector('[data-kicker]')).toHaveTextContent(/^Gemini/);
   expect((card.textContent ?? '').split('sudo rm -rf x').length - 1).toBe(1);
   await user.click(screen.getByRole('button', { name: 'Deny with a note…' }));
   expect(screen.getByRole('textbox', { name: /Tell Gemini why/ })).toBeInTheDocument();
@@ -89,7 +92,8 @@ describe('an Antigravity chat names Antigravity on its cards', () => {
     const g = makePermission({ id: 'a1', sessionId: 'as', tool: 'Bash', input: { command: 'sudo rm -rf x' }, title: 'sudo rm -rf x' });
     const { user } = renderWithIdx(<PermissionCard permission={g} active />, { state });
     const card = screen.getByRole('group', { name: 'Permission request' });
-    expect(within(card).getByRole('heading')).toHaveTextContent('Antigravity wants to delete files');
+    expect(within(card).getByRole('heading')).toHaveTextContent('Run as administrator');
+    expect(card.querySelector('[data-kicker]')).toHaveTextContent(/^Antigravity/);
     await user.click(screen.getByRole('button', { name: 'Deny with a note…' }));
     expect(screen.getByRole('textbox', { name: /Tell Antigravity why/ })).toBeInTheDocument();
     expect(screen.queryByText(/Gemini/)).toBeNull();
@@ -214,14 +218,16 @@ describe('plan and question cards name the chat\'s agent (IDX-916)', () => {
   const state = { sessions: { gs: makeSession({ id: 'gs', kind: 'gemini' }) } };
   it('a Gemini plan says Gemini, not Claude', () => {
     renderWithIdx(<PermissionCard permission={makePermission({ id: 'pl', sessionId: 'gs', tool: 'ExitPlanMode', input: { plan: '' } })} active />, { state });
-    expect(screen.getByText('Ready to code? Here is Gemini\'s plan')).toBeInTheDocument();
+    expect(screen.getByText('Review the plan')).toBeInTheDocument();
+    expect(document.querySelector('[data-kicker]')).toHaveTextContent(/^Gemini/);
     expect(screen.getByText('Gemini did not include a plan.')).toBeInTheDocument();
     expect(screen.queryByText(/Claude/)).toBeNull();
   });
   it('a Grok question says Grok, not Claude', async () => {
     const q = makePermission({ id: 'qq', sessionId: 'gs', tool: 'AskUserQuestion', input: { questions: [{ question: 'Which?', header: 'h', multiSelect: false, options: [{ label: 'A', description: '' }, { label: 'B', description: '' }] }] } });
     const { user } = renderWithIdx(<PermissionCard permission={q} active />, { state: { sessions: { gs: makeSession({ id: 'gs', kind: 'grok' }) } } });
-    expect(screen.getByText('Grok has a question')).toBeInTheDocument();
+    expect(screen.getByText('Answer a question')).toBeInTheDocument();
+    expect(document.querySelector('[data-kicker]')).toHaveTextContent(/^Grok/);
     // A question has no Deny: it can be skipped, with a note, and the note box names this chat's own CLI.
     expect(screen.queryByRole('button', { name: /Deny/ })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Skip, with a note…' }));
@@ -414,7 +420,7 @@ describe('risk level on the card (IDX-660: amber needs-you accent; red only for 
     const card = screen.getByRole('group', { name: 'Permission request' });
     expect(card).toHaveAttribute('data-accent', 'needs');
     expect(card).not.toHaveTextContent('High risk');
-    expect(within(card).getByRole('heading')).toHaveTextContent('Claude wants to run 2 read-only checks on AWS');
+    expect(within(card).getByRole('heading')).toHaveTextContent('Read from AWS');
     // IDX-1183: no step tag chips; a read-only step carries no mark at all
     expect(card.querySelector('[data-step-tag]')).toBeNull();
     expect(card.querySelector('[data-step-risk]')).toBeNull();
@@ -535,7 +541,8 @@ describe('IDX-660 command card', () => {
   it('plain first line, the command once, folded after 3 steps with Show all, Copy, and a scoped Always allow', async () => {
     const { user, client } = renderWithIdx(<PermissionCard permission={grokPerm} active />, grokState('ask'));
     const card = screen.getByRole('group', { name: 'Permission request' });
-    expect(within(card).getByRole('heading')).toHaveTextContent('Grok wants to run 3 read-only checks (2 on AWS)');
+    expect(within(card).getByRole('heading')).toHaveTextContent('Read from AWS');
+    expect(card.querySelector('[data-kicker]')).toHaveTextContent(/^Grok/);
     expect(card).toHaveTextContent('Find key name, HF token, and old subnet');
     expect(card).not.toHaveTextContent('Execute `');
     expect(card.querySelectorAll('[data-step]')).toHaveLength(3);

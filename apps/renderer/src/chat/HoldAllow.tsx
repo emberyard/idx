@@ -28,7 +28,7 @@ export const HoldAllow = forwardRef<HTMLButtonElement, { onDone: () => void; arm
   const keyboard = guardKeyboard(armed, onDone);
   return (
     <Tooltip label={SERIOUS_APPROVAL.copy.holdHint}>
-      <Button ref={ref} variant="primary" size="sm" data-testid="approval-hold" data-hold-allow data-holding={holding || undefined} disabled={disabled}
+      <Button ref={ref} variant="primary" size="md" data-testid="approval-hold" data-hold-allow data-holding={holding || undefined} disabled={disabled}
         onPointerDown={start} onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop}
         onClick={(e) => { if (e.detail === 0) keyboard(e); }}
         className={cn('relative overflow-hidden', className)}>
