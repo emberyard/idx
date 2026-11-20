@@ -7,14 +7,14 @@ import { cn } from '../lib/cn';
 import type { PanelTab } from '../host/rpc';
 import { useActions, useIdx } from '../store/context';
 import { useShell } from '../shell/AppShell';
-import { Button, IconButton, Tooltip } from '../ui';
+import { Button, IconButton, Tabs, Tooltip } from '../ui';
 import { DropdownMenu, type MenuEntry } from '../ui/DropdownMenu';
 import { menuModel } from '../ui/menuModel';
-import { activate, closePane, type DropZone, EMPTY_LAYOUT, fitLayout, hasPane, type Limits, limitsFor, movePane, openPane, type PaneLayout, resizeColumns, resizeStacks, type Stack } from '../panes/paneLayout';
+import { activate, closePane, type DropZone, effectiveZone, MIN_SHARE, EMPTY_LAYOUT, fitLayout, hasPane, type Limits, limitsFor, movePane, openPane, type PaneLayout, resizeColumns, resizeStacks, type Stack } from '../panes/paneLayout';
 import { paneKey, usePaneStore } from '../panes/paneStore';
 
 /**
- * IDX-1265 (owner, 21 Nov): the right side is a workspace of panes, not one panel with one tab in front. Every tool is a pane with a 44px
+ * ticket 1265 (owner, 21 Nov): the right side is a workspace of panes, not one panel with one tab in front. Every tool is a pane with a 44 px
  * header (its tabs; ⋯; close). Panes tile in columns and rows, stack as tabs, move by dragging the header onto another pane (its edges place
  * beside it, its middle adds a tab), and resize by the hairline between them. How many columns and rows show is measured from the room there
  * is; the person's own arrangement is kept per project and comes back when the room does.
@@ -135,8 +135,6 @@ export function RightPanel({ views }: { views: Partial<Record<PanelTab, ReactNod
   const [dragging, setDragging] = useState<PanelTab | null>(null);
   const onHeaderDown = (e: ReactPointerEvent, stack: Stack, kind: PanelTab) => {
     if (e.button !== 0 || (e.target as HTMLElement).closest('[data-no-pane-drag]')) return;
-    // A press on a tab starts that tab's drag (the tab's own handler); the header behind it does not start a second one.
-    if (drag.current && drag.current.x0 === e.clientX && drag.current.y0 === e.clientY) return;
     drag.current = { kind, from: stack.id, x0: e.clientX, y0: e.clientY, started: false, rects: [] };
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
   };
@@ -152,7 +150,7 @@ export function RightPanel({ views }: { views: Partial<Record<PanelTab, ReactNod
     }
     if (ghost.current) ghost.current.style.transform = `translate3d(${e.clientX + 12}px, ${e.clientY + 12}px, 0)`;
     const hit = d.rects.find((x) => e.clientX >= x.r.left && e.clientX <= x.r.right && e.clientY >= x.r.top && e.clientY <= x.r.bottom);
-    const next = hit ? { stack: hit.id, zone: dropZone(hit.r, e.clientX, e.clientY), r: hit.r } : null;
+    const next = hit ? { stack: hit.id, zone: effectiveZone(saved, d.kind, hit.id, dropZone(hit.r, e.clientX, e.clientY), MAX), r: hit.r } : null;
     setDrop((p) => (p?.stack === next?.stack && p?.zone === next?.zone ? p : next));
   };
   const onHeaderUp = () => {
@@ -199,12 +197,15 @@ export function RightPanel({ views }: { views: Partial<Record<PanelTab, ReactNod
   };
 
   const lastCol = shown.columns.length - 1;
+  // Never crush a pane: a divider stops where the pane beside it would go under its minimum (Details may be narrower than a tool).
+  const minCol = size ? Math.min(0.45, Math.max(MIN_SHARE, PANES.infoIdeal / size.w)) : MIN_SHARE;
+  const minRow = size ? Math.min(0.45, Math.max(MIN_SHARE, PANES.rowMin / 2 / size.h)) : MIN_SHARE;
   return (
     <div data-pane-workspace data-cols={shown.columns.length} className="relative flex min-h-0 flex-1 flex-col">
       <div ref={area} className="relative flex min-h-0 flex-1">
         {shown.columns.map((c, ci) => (
           <Fragment key={c.id}>
-            <div data-pane-column={ci} className="flex min-h-0 min-w-0 flex-col" style={{ flex: `${c.size} 1 0px` }}>
+            <div data-pane-column={ci} className="flex min-h-0 min-w-0 flex-col" style={{ flex: `${c.size} 1 0 px` }}>
               {c.stacks.map((s, si) => (
                 <Fragment key={s.id}>
                   <PaneStack stack={s} views={views} focused={s.tabs.includes(tab)} topRow={si === 0} docked={docked} corner={si === 0 && ci === lastCol}
@@ -212,16 +213,16 @@ export function RightPanel({ views }: { views: Partial<Record<PanelTab, ReactNod
                     onHeaderDown={onHeaderDown} onHeaderMove={onHeaderMove} onHeaderUp={onHeaderUp} />
                   {si < c.stacks.length - 1 ? (
                     <Divider axis="y" label={PANES.copy.resizeRows}
-                      onPointerDown={(e) => resize(e, 'y', (d) => resizeStacks(shown, ci, si, d), size?.h ?? 0)}
-                      onKeyDown={(e) => keyResize(e, (d) => resizeStacks(shown, ci, si, d), 'y')} />
+                      onPointerDown={(e) => resize(e, 'y', (d) => resizeStacks(shown, ci, si, d, minRow), size?.h ?? 0)}
+                      onKeyDown={(e) => keyResize(e, (d) => resizeStacks(shown, ci, si, d, minRow), 'y')} />
                   ) : null}
                 </Fragment>
               ))}
             </div>
             {ci < lastCol ? (
               <Divider axis="x" label={PANES.copy.resizeColumns}
-                onPointerDown={(e) => resize(e, 'x', (d) => resizeColumns(shown, ci, d), size?.w ?? 0)}
-                onKeyDown={(e) => keyResize(e, (d) => resizeColumns(shown, ci, d), 'x')} />
+                onPointerDown={(e) => resize(e, 'x', (d) => resizeColumns(shown, ci, d, minCol), size?.w ?? 0)}
+                onKeyDown={(e) => keyResize(e, (d) => resizeColumns(shown, ci, d, minCol), 'x')} />
             ) : null}
           </Fragment>
         ))}
@@ -248,7 +249,7 @@ function DropOverlay({ drop, area }: { drop: Drop; area: HTMLElement | null }) {
   );
 }
 
-/** The hairline between panes: 1px drawn, 8px to grab, a ghost line that follows the pointer, arrow keys when focused. */
+/** The hairline between panes: 1 px drawn, 8 px to grab, a ghost line that follows the pointer, arrow keys when focused. */
 function Divider({ axis, label: name, onPointerDown, onKeyDown }: { axis: 'x' | 'y'; label: string; onPointerDown: (e: ReactPointerEvent) => void; onKeyDown: (e: ReactKeyboardEvent) => void }) {
   return (
     <div role="separator" aria-orientation={axis === 'x' ? 'vertical' : 'horizontal'} aria-label={name} tabIndex={0} data-pane-divider={axis}
@@ -282,33 +283,16 @@ function PaneStack({ stack, views, focused, topRow, docked, corner, back, draggi
   const onKey = (e: ReactKeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); actions.focusComposer(); } };
   return (
     <div data-stack-id={stack.id} data-pane={active} data-focused={focused || undefined} data-dragging={dragging === active || undefined}
-      className="flex min-h-0 min-w-0 flex-col data-dragging:opacity-60" style={{ flex: `${stack.size} 1 0px` }}>
-      {/* One header for every pane: tabs at the left, then ⋯, expand (in the corner) and close. 44px, so the top row shares the window's header line. */}
+      className="flex min-h-0 min-w-0 flex-col data-dragging:opacity-60" style={{ flex: `${stack.size} 1 0 px` }}>
+      {/* One header for every pane: tabs at the left, then ⋯, expand (in the corner) and close. 44 px, so the top row shares the window's header line. */}
       <div data-panel-header={focused ? '' : undefined} data-pane-header onKeyDown={onKey}
-        onPointerDown={(e) => onHeaderDown(e, stack, active)} onPointerMove={onHeaderMove} onPointerUp={onHeaderUp} onPointerCancel={onHeaderUp}
+        onPointerDown={(e) => onHeaderDown(e, stack, ((e.target as HTMLElement).closest<HTMLElement>('[data-pane-tab]')?.dataset.paneTab as PanelTab | undefined) ?? active)} onPointerMove={onHeaderMove} onPointerUp={onHeaderUp} onPointerCancel={onHeaderUp}
         className={cn('relative flex h-topbar shrink-0 touch-none items-center gap-1 border-b border-border px-2 [&_button]:app-no-drag', topRow && docked && 'app-drag')}>
         {back ? <span data-no-pane-drag><PanelBack /></span> : null}
-        <div role="tablist" aria-label={focused ? 'Panel' : `${PANES.copy.workspace}: ${stack.tabs.map(label).join(', ')}`} className="flex h-full min-w-0 items-stretch gap-1 overflow-x-auto [scrollbar-width:none]">
-          {stack.tabs.map((t) => {
-            const on = t === active;
-            return (
-              <div key={t} className="group/tab relative flex shrink-0 items-center">
-                <button type="button" role="tab" id={`panel-tab-${t}`} data-testid={`panel-tab-${t}`} aria-selected={on} aria-controls={`panel-panel-${t}`} tabIndex={on ? 0 : -1}
-                  onPointerDown={(e) => { if (e.button === 0) onHeaderDown(e, stack, t); }}
-                  onClick={() => cmd.show(t)}
-                  className={cn('relative flex h-full items-center px-2 text-sm font-medium transition-quick focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
-                    on ? 'text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full after:bg-accent-solid' : 'text-muted-foreground hover:text-foreground',
-                    stack.tabs.length > 1 && 'pr-6')}>
-                  {label(t)}
-                </button>
-                {stack.tabs.length > 1 ? (
-                  <IconButton data-no-pane-drag label={PANES.copy.close(label(t))} size="xs" variant="quiet" onClick={() => cmd.close(t)}
-                    className={cn('absolute right-0.5 opacity-0 transition-quick group-hover/tab:opacity-100 focus-visible:opacity-100', on && 'opacity-60')}><X /></IconButton>
-                ) : null}
-              </div>
-            );
-          })}
-        </div>
+        <Tabs label={focused ? 'Panel' : `${PANES.copy.workspace}: ${stack.tabs.map(label).join(', ')}`} variant="underline" idBase="panel" className="h-full min-w-0"
+          items={stack.tabs.map((t) => ({ value: t, label: label(t), testId: `panel-tab-${t}`, attrs: { 'data-pane-tab': t }, className: 'transition-base' }))}
+          value={active} onValueChange={(t) => cmd.show(t)}
+          {...(stack.tabs.length > 1 ? { onClose: (t: PanelTab) => cmd.close(t), closeLabel: (it: { label: string }) => PANES.copy.close(it.label) } : {})} />
         <div className="min-w-0 flex-1" />
         <div data-no-pane-drag className="flex shrink-0 items-center gap-0.5">
           <DropdownMenu label={PANES.copy.menu(name)} entries={menu} openOn="first" descriptions="tooltip" align="end"

@@ -1,8 +1,8 @@
 import { RulesDialog, useChatRules } from './RulesDisclosure';
-import { AGENT_CHOICE_LABEL, CHAT_IDENTITY, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, CLI_MARK, DETAIL_LEVEL, DETAILS, GEMINI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TOP_BAR, TURN, WORKING_RULES } from '#config';
+import { AGENT_CHOICE_LABEL, CHAT_IDENTITY, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, CLI_MARK, DETAIL_LEVEL, DETAILS, GEMINI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TOP_BAR, TURN, WORKING_RULES, KEEP_AWAKE } from '#config';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
-import { Archive, ArrowDownToLine, ChevronRight, ExternalLink, GitBranch, GitPullRequest, ListChecks, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MessageSquare, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Smartphone, ShieldAlert, SquareTerminal, Trash2, X } from 'lucide-react';
+import { Archive, ArrowDownToLine, Coffee, ChevronRight, ExternalLink, GitBranch, GitPullRequest, ListChecks, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MessageSquare, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Smartphone, ShieldAlert, SquareTerminal, Trash2, X } from 'lucide-react';
 import { type KeyboardEvent, memo, useEffect, useMemo, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useShortcuts } from '../keys/shortcuts';
@@ -20,6 +20,7 @@ import { hasPlaceholderName, isQuickChat, projectLabel, sessionLabel } from '../
 import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatScope';
 import { useSessionActions } from '../store/sessionActions';
 import { type ChatSurface, usePrefs } from '../theme/prefs';
+import { useChatAwake } from './chatAwake';
 import { useChatTerminalTab } from './ChatTerminal';
 import { terminalCopyEntries, useOptionalTerminalRegistry } from '../terminal';
 import { copySessionMarkdown, sessionCopyEntries, useSessionCopyPrefs } from './copySession';
@@ -206,6 +207,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const widthEntries = useChatWidthEntries(); // ticket 231
   const detail = useDetailLevelEntries(sessionId); // ticket 247
   const phone = useIdx((s) => (sessionId ? s.phone[sessionId] : undefined));
+  const chatAwake = useChatAwake(sessionId ?? null);
   // ticket 278: phone access needs a subscription login; on an account without one it is greyed with the reason (never hidden).
   const phoneCap = useAccountCapabilities(useIdx((s) => (sessionId ? s.sessions[sessionId]?.profileId : undefined))).view('phoneAccess');
   // ticket 115: Chat ↔ Terminal: the same conversation in the chat view or in the real `claude` CLI (one writer at a time).
@@ -338,6 +340,8 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
           // ticket 1183 (R2A2): the phone chip left the header row; its state (connecting, failed and why) is this row's description and the link is the next row.
           ...(phone?.status === 'error' ? { description: `Failed${phone.error ? `: ${phone.error}` : ''}` } : phone?.status === 'connecting' ? { description: 'Connecting…' } : {}),
           onSelect: () => void actions.setPhoneAccess(sessionId, !phoneOn) }),
+        // ticket 1265: keep the Mac awake for this chat, even while it is idle (until turned off or the app quits).
+        { kind: 'item', id: 'keep-awake', label: KEEP_AWAKE.copy.chatSwitch, icon: Coffee, checked: chatAwake.on, description: KEEP_AWAKE.copy.chatSwitchHelp, onSelect: chatAwake.toggle } satisfies MenuEntry,
         ...(phone?.status === 'on' && phone.url ? [{ kind: 'item', id: 'phone-open', label: 'Open on your phone', icon: ExternalLink, description: 'Opens the claude.ai link', onSelect: () => void preload().openExternal(phone.url!) } satisfies MenuEntry] : []),
         standardEntry(cli, 'phoneTerminal', { kind: 'item', id: 'phone-terminal', label: 'Continue on phone via terminal', icon: Smartphone, disabled: !started || !phoneCap.enabled,
           description: 'Terminal with Remote Control', onSelect: () => handoff.confirm(() => void actions.openTerminal(sessionId, { remoteControl: true })) }),

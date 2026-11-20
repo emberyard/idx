@@ -66,7 +66,7 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
   const details = useIdx((s) => s.rightPanel.tab === 'details');
   const rawBounds = panelBounds(windowWidth, docked);
   const pb = details ? { min: Math.max(rawBounds.min, DETAILS.panelMinWidth), max: Math.max(rawBounds.max, DETAILS.panelMinWidth) } : rawBounds;
-  // IDX-1265: an undragged workspace is as wide as its panes want (Details alone is a narrow strip; three columns take the room a 2560 window has).
+  // ticket 1265: an undragged workspace is as wide as its panes want (Details alone is a narrow strip; three columns take the room a 2560 window has).
   const paneLayout = useIdx(paneKey);
   const paneIdeal = usePaneStore((s) => idealWorkspaceWidth(s.get(paneLayout), rawBounds.max, PANES.colMin, PANES.colIdeal, PANES.infoIdeal, PANES.maxCols));
   const panelDefault = paneIdeal === null ? defaultPanelWidth(windowWidth, docked) : clamp(paneIdeal, pb);

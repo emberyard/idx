@@ -13,7 +13,7 @@ import { AppShell } from '../shell/AppShell';
 beforeEach(() => { usePaneStore.setState({ byChat: {} }); });
 const inProject = { activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1' }) } };
 
-// IDX-1265: panes, not one tab row. Asking for a pane adds it to the workspace; its header X takes it out; the last one closes the panel.
+// ticket 1265: panes, not one tab row. Asking for a pane adds it to the workspace; its header X takes it out; the last one closes the panel.
 it('opens panes side by side, switches tabs in a stack, closes panes', async () => {
   const views = { files: <p>files view</p>, browser: <p>browser view</p>, diff: <p>diff view</p>, terminal: <p>terminal view</p>, details: <p>details view</p> };
   const { user, store } = renderWithIdx(<RightPanel views={views} />, { state: { ...inProject, rightPanel: { open: true, tab: 'files' } } });
@@ -124,7 +124,7 @@ it('ticket 1247: pane tabs are words, never bare icons', () => {
   for (const t of tabs) expect(t.querySelector('svg')).toBeNull();
 });
 
-it('ticket 1247 r2 / IDX-1265: Opened is a pane only once something is opened from the chat', () => {
+it('ticket 1247 r2 / ticket 1265: Opened is a pane only once something is opened from the chat', () => {
   const views = { files: <p>files view</p>, details: <p>opened view</p> };
   const { store } = renderWithIdx(<RightPanel views={views} />, { state: { ...inProject, rightPanel: { open: true, tab: 'files' } } });
   expect(screen.queryByRole('tab', { name: 'Opened' })).toBeNull();
@@ -132,7 +132,7 @@ it('ticket 1247 r2 / IDX-1265: Opened is a pane only once something is opened fr
   expect(screen.getByRole('tab', { name: 'Opened' })).toHaveAttribute('aria-selected', 'true');
 });
 
-it('IDX-1265: the layout is remembered per chat (a draft: its project) and survives a reload (localStorage)', () => {
+it('ticket 1265: the layout is remembered per chat (a draft: its project) and survives a reload (localStorage)', () => {
   const views = { files: <p>files view</p>, diff: <p>diff view</p> };
   const { store, unmount } = renderWithIdx(<RightPanel views={views} />, { state: { ...inProject, rightPanel: { open: true, tab: 'files' } } });
   act(() => store.setState({ rightPanel: { open: true, tab: 'diff' } }));
@@ -141,7 +141,7 @@ it('IDX-1265: the layout is remembered per chat (a draft: its project) and survi
   expect(parseLayout(saved['project:p1']).columns.flatMap((c) => c.stacks.flatMap((s) => s.tabs))).toEqual(['files', 'diff']);
 });
 
-it('IDX-1265: dropZone picks the edge within the edge share, else the middle', () => {
+it('ticket 1265: dropZone picks the edge within the edge share, else the middle', () => {
   const r = { left: 0, top: 0, width: 100, height: 100 };
   expect(dropZone(r, 5, 50)).toBe('left');
   expect(dropZone(r, 95, 50)).toBe('right');

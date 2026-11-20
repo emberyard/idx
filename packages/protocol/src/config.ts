@@ -2401,9 +2401,9 @@ export const CHAT_INFO = {
   noChat: 'Open a chat to see its details.',
   sections: { environment: 'Environment', context: 'Context', limits: 'Limits', used: 'Used in this chat', connectors: 'Tool servers', outputs: 'Outputs' },
   env: {
-    agent: 'Agent', account: 'Account', folder: 'Folder', branch: 'Branch', worktree: 'Own copy of the project', runsOn: 'Runs on', thisMac: 'This Mac',
+    agent: 'Agent', account: 'Account', folder: 'Folder', branch: 'Branch', worktree: 'own copy', worktreeHelp: 'This chat works in its own copy of the project (a worktree)', runsOn: 'Runs on', thisMac: 'This Mac',
     phone: 'Phone access', phoneHelp: 'Follow and answer this chat from your phone', phoneNeedsStart: 'Available after the first reply',
-    switchAccount: 'Change', unsaved: 'unsaved changes',
+    switchAccount: 'Change', unsaved: 'unsaved',
   },
   context: {
     used: (pct: string): string => `${pct} used`,
@@ -2422,13 +2422,13 @@ export const CHAT_INFO = {
     reading: 'Reading…',
     refresh: 'Read again',
     failed: 'Could not read the breakdown. Try again in a moment.',
-    deferred: 'Loaded only when needed',
+    deferred: 'Loaded on demand',
     deferredHelp: 'Tool descriptions kept out of the window until the agent needs them.',
     counts: { mcp: 'MCP tools', rules: 'Memory files', agents: 'Custom agents', skills: 'Skills' } as Readonly<Record<string, string>>,
     more: (n: number): string => `and ${n} more`,
   },
   usage: {
-    title: 'This chat',
+    title: 'This chat used',
     input: 'Read (input, cache included)',
     output: 'Written (output)',
     replies: 'Replies',
@@ -2438,7 +2438,7 @@ export const CHAT_INFO = {
     notReported: (cli: string): string => `${cli} does not report tokens per reply.`,
   },
   limits: {
-    active: 'this chat',
+    active: 'in use',
     notReported: (cli: string): string => `Not reported by ${cli}.`,
     none: 'No limits reported for this account yet.',
     resets: (when: string): string => `Resets ${when}`,
@@ -2463,6 +2463,12 @@ export const CHAT_INFO = {
     failed: 'Could not read the tool servers.',
   },
   outputs: { none: 'No files written yet.', open: (name: string): string => `Open ${name}`, edited: 'Edited', written: 'Written' },
+  /** The one line a folded section keeps. */
+  summary: {
+    notReported: 'Not reported',
+    used: (steps: number, servers: number): string => (servers > 0 ? `${steps} steps · ${servers} server${servers === 1 ? '' : 's'}` : `${steps} steps`),
+    toFix: (n: number): string => `${n} to reconnect`,
+  },
   /** Rows shown before Show more (tool servers, used tools, outputs). */
   listMax: 6,
 } as const;
@@ -13975,6 +13981,9 @@ export const KEEP_AWAKE = {
     help: 'While a chat of any agent is working, or a background job it tracks is running, the app stops the Mac from going to sleep on its own, and lets go a few seconds after the work ends. The screen may still turn off. You can always sleep the Mac yourself: the Apple menu > Sleep, and closing a MacBook lid, still sleep it.',
     modeLabels: { always: 'Always', ac: 'On power adapter only', never: 'Never' } as Readonly<Record<'always' | 'ac' | 'never', string>>,
     reset: 'Reset',
+    /** IDX-1265: the chat menu's switch. Only for this run of the app: quitting lets go. */
+    chatSwitch: 'Keep this Mac awake for this chat',
+    chatSwitchHelp: 'Even while the chat is idle, until you turn it off or quit the app',
     indicatorText: 'Keeping the Mac awake',
     indicatorTitle: (chats: number, jobs: number): string => {
       const parts = [chats > 0 ? `${chats} chat${chats === 1 ? '' : 's'} working` : '', jobs > 0 ? `${jobs} background job${jobs === 1 ? '' : 's'} running` : ''].filter(Boolean);
@@ -13984,7 +13993,8 @@ export const KEEP_AWAKE = {
 } as const;
 export type KeepAwakeMode = (typeof KEEP_AWAKE.modes)[number];
 /** What the host tells main (event `power.keepAwake`, method `power.keepAwake`), and what main tells the windows. */
-export interface KeepAwakeWork { chats: number; jobs: number; mode: KeepAwakeMode }
+/** `held` (IDX-1265): chats the person asked to keep the Mac awake for, counted even while idle and whatever the mode (their explicit choice). */
+export interface KeepAwakeWork { chats: number; jobs: number; mode: KeepAwakeMode; held?: number | undefined }
 export interface KeepAwakeNote { holding: boolean; chats: number; jobs: number }
 
 // ---------------------------------------------------------------------------------------------------------------------

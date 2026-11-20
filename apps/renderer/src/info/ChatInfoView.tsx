@@ -1,5 +1,5 @@
 import { AGENT_CHOICE_LABEL, CHAT_INFO, CONTEXT_MAP, MCP, USAGE_STRIP } from '#config';
-import { FileText, FolderOpen, GitBranch, Laptop, RefreshCw, Smartphone } from 'lucide-react';
+import { CircleAlert, FileText, FolderOpen, GitBranch, Laptop, RefreshCw, Smartphone } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import type { ContextMap, McpServer } from '../host/rpc';
 import { useAccountMeta, planOf, resetText, shortEmail } from '../accounts/meta';
@@ -22,11 +22,11 @@ import { stripAccounts } from '../usage/stripModel';
 import { setUsagePanelOpen } from '../usage/usagePanel';
 import { useAccountCapabilities } from '../accounts/capabilities';
 import { agentOfSession, CliMark } from '../ui/CliMark';
-import { Button, Fold, IconButton, Switch, Tooltip, Truncate, toast } from '../ui';
+import { Button, Fold, IconButton, Meter, Row as KitRow, Switch, Tooltip, Truncate, toast } from '../ui';
 import { barSegments, contextView, projectRelative, type ContextView, type SliceTone, type UsedCount, usedInChat } from './infoModel';
 
 /**
- * IDX-1265: the chat's Details. One scrolling column of plain sections (no cards), hairlines between them: where the chat runs, how full its
+ * ticket 1265: the chat's Details. One scrolling column of plain sections (no cards), hairlines between them: where the chat runs, how full its
  * context is and with what, its account's limits, what it used, its tool servers, and the files it wrote. Every number is reported by the
  * CLI or the host; a CLI that reports less says so.
  */
@@ -60,20 +60,23 @@ export function ChatInfo({ sessionId }: { sessionId: string }) {
   );
 }
 
-/** A section: its title on the 13px meta line with an optional action, then its rows. A hairline between sections, none around. */
-function Section({ id, title, action, children }: { id: string; title: string; action?: ReactNode; children: ReactNode }) {
+/**
+ * A section: its title on one line with the number that matters at the right (folded or not), then its rows. A press on the title folds
+ * the section to that one line. A hairline between sections, none around. Folds are remembered on this Mac.
+ */
+function Section({ id, title, summary, action, children }: { id: string; title: string; summary?: ReactNode; action?: ReactNode; children: ReactNode }) {
   return (
-    <section aria-label={title} data-info-section={id} className="flex flex-col gap-1 border-b border-border px-4 py-3 last:border-b-0">
-      <div className="flex h-control-sm items-center justify-between gap-2">
-        <h3 className="text-sm font-medium text-foreground">{title}</h3>
-        {action}
-      </div>
-      {children}
+    <section aria-label={title} data-info-section={id} className="border-b border-border px-4 py-2 last:border-b-0">
+      <Fold id={`info.${id}`} defaultOpen headerClassName="font-medium" panelClassName="flex flex-col gap-1 pb-1 pl-5" className="group/sec"
+        label={<span className="flex min-w-0 flex-1 items-center gap-2"><span className="shrink-0 text-foreground">{title}</span>{summary !== undefined ? <span data-info-summary className="ml-auto min-w-0 truncate tabular-nums text-muted-foreground group-data-open/sec:hidden">{summary}</span> : null}</span>}
+        actions={action}>
+        {children}
+      </Fold>
     </section>
   );
 }
 
-/** One row: icon, words, and an optional value or control at the right. 32px. */
+/** One row: icon, words, and an optional value or control at the right. 32 px. */
 function Row({ icon, children, end, title }: { icon?: ReactNode; children: ReactNode; end?: ReactNode; title?: string | undefined }) {
   return (
     <div className="flex min-h-control-sm min-w-0 items-center gap-2 text-sm" title={title}>
@@ -107,8 +110,8 @@ function EnvironmentSection({ sessionId }: { sessionId: string }) {
   const phoneOn = phone?.status === 'on' || phone?.status === 'connecting';
   const agent = agentOfSession(session, profiles);
   return (
-    <Section id="environment" title={CHAT_INFO.sections.environment}>
-      <Row icon={agent ? <CliMark session={session} agent={agent} bare size="sm" /> : <Laptop />} end={<ContinueWithAccount sessionId={sessionId} label={CHAT_INFO.env.switchAccount} />}>
+    <Section id="environment" title={CHAT_INFO.sections.environment} summary={project?.name ?? cliName}>
+      <Row icon={agent ? <CliMark session={session} agent={agent} always bare size="sm" /> : <Laptop />} end={<ContinueWithAccount sessionId={sessionId} label={CHAT_INFO.env.switchAccount} />}>
         <span className="shrink-0">{cliName}</span>
         {who ? <Truncate text={[who, plan].filter(Boolean).join(' · ')} className="text-muted-foreground" /> : null}
       </Row>
@@ -118,9 +121,9 @@ function EnvironmentSection({ sessionId }: { sessionId: string }) {
         </Row>
       ) : null}
       {badge ? (
-        <Row icon={<GitBranch />} title={badge.branch} end={badge.dirty ? <span>{CHAT_INFO.env.unsaved}</span> : undefined}>
-          <span className="min-w-0 truncate font-mono text-sm">{shortBranch(badge.branch)}</span>
-          {badge.worktree ? <span className="shrink-0 text-muted-foreground">· {CHAT_INFO.env.worktree}</span> : null}
+        <Row icon={<GitBranch />} title={[badge.branch, badge.worktree ? CHAT_INFO.env.worktreeHelp : null].filter(Boolean).join(' · ')}
+          end={badge.dirty || badge.worktree ? <span>{[badge.worktree ? CHAT_INFO.env.worktree : null, badge.dirty ? CHAT_INFO.env.unsaved : null].filter(Boolean).join(' · ')}</span> : undefined}>
+          <Truncate text={shortBranch(badge.branch)} className="min-w-0 flex-1 font-mono text-sm" />
         </Row>
       ) : null}
       <Row icon={<Laptop />}><span className="text-muted-foreground">{CHAT_INFO.env.runsOn}</span><span>{CHAT_INFO.env.thisMac}</span></Row>
@@ -172,7 +175,8 @@ function ContextSection({ sessionId }: { sessionId: string }) {
     <Tooltip label={CHAT_INFO.context.refresh}><IconButton label={CHAT_INFO.context.refresh} size="xs" variant="quiet" disabled={reading} onClick={reload}><RefreshCw className={cn(reading && 'motion-safe:animate-spin')} /></IconButton></Tooltip>
   ) : undefined;
   return (
-    <Section id="context" title={CHAT_INFO.sections.context} action={action}>
+    <Section id="context" title={CHAT_INFO.sections.context} action={action}
+      summary={view.usedShare ? CHAT_INFO.context.used(view.usedShare) : level === 'none' ? CHAT_INFO.summary.notReported : reading ? CHAT_INFO.context.reading : undefined}>
       <ContextBody view={view} cliName={name} error={error} />
     </Section>
   );
@@ -189,7 +193,7 @@ export function ContextBody({ view, cliName, error }: { view: ContextView; cliNa
             <span className="font-medium text-foreground">{CHAT_INFO.context.used(view.usedShare ?? '')}</span>
             <span className="text-muted-foreground">{CHAT_INFO.context.ofWindow(formatTokens(view.used), formatTokens(view.max))}</span>
           </div>
-          <div role="meter" aria-label={CONTEXT_MAP.barLabel} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(view.usedPercent ?? 0)}
+          <div role="img" aria-label={`${CONTEXT_MAP.barLabel}: ${view.usedShare ?? ''}`}
             className="flex h-1.5 w-full overflow-hidden rounded-full bg-overlay-hover">
             {segs.map((s) => <span key={s.key} data-tone={s.tone} className={cn('h-full first:rounded-l-full', TONE_CLASS[s.tone])} style={{ width: `${s.percent}%` }} />)}
           </div>
@@ -197,7 +201,7 @@ export function ContextBody({ view, cliName, error }: { view: ContextView; cliNa
       ) : null}
       {view.level === 'total' ? <Note>{view.used === undefined ? CHAT_INFO.context.noReadingYet : CHAT_INFO.context.totalOnly(cliName)}</Note> : null}
       {view.level === 'waiting' ? <Note>{CHAT_INFO.context.waiting}</Note> : null}
-      {error ? <p role="alert" className="text-sm text-danger-text">{error}</p> : null}
+      {error ? <p role="alert" className="text-sm text-danger-text"><CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{error}</p> : null}
       {view.rows.length > 0 ? (
         <ul aria-label={CONTEXT_MAP.title} className="flex flex-col">
           {view.rows.map((r) => <Legend key={r.key} tone={r.tone} label={r.label} tokens={r.tokens} share={r.share} />)}
@@ -252,9 +256,12 @@ function LimitsSection({ sessionId }: { sessionId: string }) {
     return stripAccounts(same, usage, details, now);
   }, [profiles, profileId, usage, details, now]);
   const own = accounts.find((a) => a.id === profileId);
+  const top = own?.windows.filter((w) => w.percent !== undefined || w.reached).reduce<{ label: string; pct: number } | null>((m, w) => { const pct = w.reached ? 100 : Math.round(w.percent ?? 0); return !m || pct > m.pct ? { label: w.short, pct } : m; }, null);
+  const ownTop = top ? `${top.label} ${top.pct}%` : !own?.planWindows ? CHAT_INFO.summary.notReported : undefined;
   return (
-    <Section id="limits" title={CHAT_INFO.sections.limits}
+    <Section id="limits" title={CHAT_INFO.sections.limits} summary={ownTop}
       action={<Button size="sm" variant="quiet" onClick={() => setUsagePanelOpen(true)}>{CHAT_INFO.limits.open}</Button>}>
+      <p className="text-xs font-medium text-muted-foreground">{CHAT_INFO.usage.title}</p>
       <ChatUsage sessionId={sessionId} cliName={name} />
       {!own || !own.planWindows ? <Note>{CHAT_INFO.limits.notReported(name)}</Note> : (
         <ul className="flex flex-col gap-3 pt-2">
@@ -280,11 +287,9 @@ function AccountLimits({ account, active, now }: { account: ReturnType<typeof st
           <div key={w.id} data-limit={w.id} className="flex flex-col gap-1" title={w.tooltip}>
             <div className="flex items-baseline justify-between gap-3 text-sm tabular-nums">
               <span className="text-muted-foreground">{w.label}{when ? <span> · {CHAT_INFO.limits.resets(when)}</span> : null}</span>
-              <span className={w.reached ? 'text-attn-text' : 'text-foreground'}>{w.reached ? CHAT_INFO.limits.reached : `${pct}%`}</span>
+              <span className="text-foreground">{w.reached ? CHAT_INFO.limits.reached : `${pct}%`}</span>
             </div>
-            <div role="meter" aria-label={`${account.label}: ${w.label}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} className="h-1 w-full overflow-hidden rounded-full bg-overlay-hover">
-              <span className={cn('block h-full rounded-full', w.reached || pct >= 90 ? 'bg-attn' : active ? 'bg-foreground/60' : 'bg-foreground/35')} style={{ width: `${Math.min(100, pct)}%` }} />
-            </div>
+            <Meter value={pct} label={`${account.label}: ${w.label}`} />
           </div>
         );
       })}
@@ -320,7 +325,7 @@ function UsedSection({ sessionId }: { sessionId: string }) {
   const empty = used.tools.length + used.servers.length + used.files.length + used.agents.length === 0;
   const sum = (rows: readonly UsedCount[]): number => rows.reduce((n, r) => n + r.count, 0);
   return (
-    <Section id="used" title={CHAT_INFO.sections.used}>
+    <Section id="used" title={CHAT_INFO.sections.used} summary={empty ? undefined : CHAT_INFO.summary.used(sum(used.tools) + used.servers.reduce((n, x) => n + x.count, 0), used.servers.length)}>
       {empty ? <Note>{CHAT_INFO.used.nothing}</Note> : (
         <div className="flex flex-col">
           {used.servers.length > 0 ? (
@@ -348,7 +353,7 @@ function CountLabel({ name, count, failed = 0 }: { name: string; count: number; 
   return (
     <span className="flex min-w-0 flex-1 items-center justify-between gap-2">
       <span className="min-w-0 truncate">{name}</span>
-      <span className="shrink-0 tabular-nums text-muted-foreground">{failed > 0 ? <span className="mr-2 text-attn-text">{CHAT_INFO.used.failed(failed)}</span> : null}{count}</span>
+      <span className="shrink-0 tabular-nums text-muted-foreground">{failed > 0 ? <span className="mr-2">{CHAT_INFO.used.failed(failed)}</span> : null}{count}</span>
     </span>
   );
 }
@@ -358,7 +363,7 @@ function CountList({ rows }: { rows: readonly UsedCount[] }) {
       {rows.map((r) => (
         <li key={r.name} className="flex h-7 items-center justify-between gap-3 text-sm">
           <Truncate text={r.name} className="text-muted-foreground" />
-          <span className="shrink-0 tabular-nums text-muted-foreground">{r.failed > 0 ? <span className="mr-2 text-attn-text">{CHAT_INFO.used.failed(r.failed)}</span> : null}{CHAT_INFO.used.times(r.count)}</span>
+          <span className="shrink-0 tabular-nums text-muted-foreground">{r.failed > 0 ? <span className="mr-2">{CHAT_INFO.used.failed(r.failed)}</span> : null}{CHAT_INFO.used.times(r.count)}</span>
         </li>
       ))}
     </ul>
@@ -391,9 +396,10 @@ function ConnectorsSection({ sessionId }: { sessionId: string }) {
   const claude = key === 'claude';
   const { servers, running, error, reload } = useMcpServers(sessionId, claude);
   return (
-    <Section id="connectors" title={CHAT_INFO.sections.connectors}>
+    <Section id="connectors" title={CHAT_INFO.sections.connectors}
+      summary={!claude ? CHAT_INFO.summary.notReported : servers ? (servers.filter((x) => x.status === 'failed' || x.status === 'needs-auth').length > 0 ? CHAT_INFO.summary.toFix(servers.filter((x) => x.status === 'failed' || x.status === 'needs-auth').length) : String(servers.length)) : undefined}>
       {!claude ? <Note>{CHAT_INFO.connectors.notReported(name)}</Note>
-        : error ? <p role="alert" className="py-1 text-sm text-danger-text">{error}</p>
+        : error ? <p role="alert" className="py-1 text-sm text-danger-text"><CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{error}</p>
         : !running ? <Note>{CHAT_INFO.connectors.notRunning}</Note>
         : servers && servers.length === 0 ? <Note>{CHAT_INFO.connectors.none}</Note>
         : servers ? <ServerList sessionId={sessionId} servers={servers} onChanged={reload} /> : null}
@@ -420,7 +426,7 @@ export function ServerList({ sessionId, servers, onChanged }: { sessionId: strin
             <span aria-hidden className={cn('size-2 shrink-0 rounded-full', STATUS_DOT[s.status] ?? 'bg-muted-foreground')} />
             <Truncate text={s.name} className="min-w-0 flex-1 text-foreground" />
             {s.status === 'needs-auth' ? (
-              <Button size="sm" variant="quiet" className="text-attn-text" onClick={() => toast({ title: CHAT_INFO.connectors.signIn, description: CHAT_INFO.connectors.signInHow, tone: 'neutral' })}>{CHAT_INFO.connectors.signIn}</Button>
+              <Button size="sm" variant="quiet" onClick={() => toast({ title: CHAT_INFO.connectors.signIn, description: CHAT_INFO.connectors.signInHow, tone: 'neutral' })}>{CHAT_INFO.connectors.signIn}</Button>
             ) : s.status === 'failed' ? (
               <Button size="sm" variant="quiet" disabled={busy === s.name} onClick={() => void reconnect(s)}>{CHAT_INFO.connectors.reconnect}</Button>
             ) : (
@@ -430,9 +436,9 @@ export function ServerList({ sessionId, servers, onChanged }: { sessionId: strin
         ))}
       </ul>
       {sorted.length > CHAT_INFO.listMax ? (
-        <Button size="sm" variant="quiet" className="self-start px-0 text-muted-foreground" onClick={() => setAll((a) => !a)}>
+        <div><Button size="sm" variant="quiet" onClick={() => setAll((a) => !a)}>
           {all ? CHAT_INFO.connectors.showLess : CHAT_INFO.connectors.showMore(sorted.length - CHAT_INFO.listMax)}
-        </Button>
+        </Button></div>
       ) : null}
     </div>
   );
@@ -450,7 +456,7 @@ function OutputsSection({ sessionId }: { sessionId: string }) {
   const shown = all ? files : files.slice(0, CHAT_INFO.listMax);
   const open = (path: string) => { detailsMemory.open(sessionId, { kind: 'file', id: path }); actions.openPanel('details'); };
   return (
-    <Section id="outputs" title={CHAT_INFO.sections.outputs}>
+    <Section id="outputs" title={CHAT_INFO.sections.outputs} summary={files.length > 0 ? String(files.length) : undefined}>
       {files.length === 0 ? <Note>{CHAT_INFO.outputs.none}</Note> : (
         <div className="flex flex-col">
           <ul className="flex flex-col">
@@ -459,21 +465,17 @@ function OutputsSection({ sessionId }: { sessionId: string }) {
               const slash = rel.lastIndexOf('/');
               return (
                 <li key={p}>
-                  <button type="button" data-output={rel} aria-label={CHAT_INFO.outputs.open(rel)} onClick={() => open(p)}
-                    className="flex h-control-sm w-full min-w-0 items-center gap-2 rounded-md px-1 -mx-1 text-left text-sm transition-quick hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                    <FileText aria-hidden className="size-icon shrink-0 text-muted-foreground" />
-                    <span className="min-w-0 shrink-0 truncate text-foreground">{slash >= 0 ? rel.slice(slash + 1) : rel}</span>
-                    {slash > 0 ? <Truncate text={rel.slice(0, slash)} className="min-w-0 flex-1 text-muted-foreground" /> : <span className="flex-1" />}
-                    <span className="shrink-0 text-xs text-muted-foreground">{written.has(p) ? CHAT_INFO.outputs.written : CHAT_INFO.outputs.edited}</span>
-                  </button>
+                  <KitRow title={slash >= 0 ? rel.slice(slash + 1) : rel} {...(slash > 0 ? { description: rel.slice(0, slash) } : {})} leading={<FileText />}
+                    meta={written.has(p) ? CHAT_INFO.outputs.written : CHAT_INFO.outputs.edited} onClick={() => open(p)}
+                    controlProps={{ 'aria-label': CHAT_INFO.outputs.open(rel), 'data-output': rel } as never} />
                 </li>
               );
             })}
           </ul>
           {files.length > CHAT_INFO.listMax ? (
-            <Button size="sm" variant="quiet" className="self-start px-0 text-muted-foreground" onClick={() => setAll((a) => !a)}>
+            <div><Button size="sm" variant="quiet" onClick={() => setAll((a) => !a)}>
               {all ? CHAT_INFO.connectors.showLess : CHAT_INFO.connectors.showMore(files.length - CHAT_INFO.listMax)}
-            </Button>
+            </Button></div>
           ) : null}
         </div>
       )}

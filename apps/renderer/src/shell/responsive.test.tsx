@@ -121,7 +121,7 @@ describe('composer: pickers go icon-only on a compact slab', () => {
   });
 });
 
-describe('right panel (IDX-1265): the workspace fits its panes to the room it has; tabs stay words', () => {
+describe('right panel (ticket 1265): the workspace fits its panes to the room it has; tabs stay words', () => {
   const views = { files: <div>files</div>, browser: <div>browser</div>, diff: <div>diff</div>, terminal: <div>terminal</div>, details: <div>details</div>, reports: <div>reports</div>, info: <div>info</div> };
   const project = { activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1' }) } };
   const three = { columns: [

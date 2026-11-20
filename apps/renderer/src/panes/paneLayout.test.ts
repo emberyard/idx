@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  activate, allPanes, closePane, EMPTY_LAYOUT, fitLayout, findPane, isShown, limitsFor, MIN_SHARE, movePane, openPane, type PaneLayout,
+  activate, allPanes, closePane, effectiveZone, EMPTY_LAYOUT, fitLayout, findPane, isShown, limitsFor, MIN_SHARE, movePane, openPane, type PaneLayout,
   parseLayout, resizeColumns, resizeStacks,
 } from './paneLayout';
 
@@ -130,5 +130,19 @@ describe('persist and restore', () => {
     const l = build('diff', 'files');
     expect(findPane(l, 'files')).toEqual({ col: 1, stack: 0 });
     expect(findPane(l, 'browser')).toBeNull();
+  });
+});
+
+describe('effectiveZone and the pane minimum', () => {
+  it('an edge past the limits previews as a tab, the same as the drop does', () => {
+    const l = build('diff', 'files');
+    const target = l.columns[0]!.stacks[0]!.id;
+    expect(effectiveZone(l, 'files', target, 'bottom', { cols: 2, rows: 1 })).toBe('center');
+    expect(effectiveZone(l, 'files', target, 'bottom', big)).toBe('bottom');
+    expect(effectiveZone(l, 'files', target, 'right', { cols: 1, rows: 2 })).toBe('center');
+  });
+  it('a divider stops at the given minimum share', () => {
+    const l = resizeColumns(build('diff', 'files'), 0, 0.4, 0.3);
+    expect(l.columns[1]!.size).toBeCloseTo(0.3);
   });
 });

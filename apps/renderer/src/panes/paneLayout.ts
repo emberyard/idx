@@ -110,6 +110,17 @@ export function closePane(l: PaneLayout, k: PaneKind): PaneLayout {
  * Moves a pane next to (or into) the stack `target`: center = a tab of it; top/bottom = a new row above/below it in its column; left/right =
  * a new column beside its column. Dropping a pane on its own lone stack changes nothing. Over the limits, an edge drop becomes a tab.
  */
+/** The zone a drop will really use: an edge past the limits becomes a tab (the preview shows this, so it never promises a place it will not give). */
+export function effectiveZone(l: PaneLayout, k: PaneKind, targetStack: string, zone: DropZone, lim: Limits): DropZone {
+  if (zone === 'center') return zone;
+  const without = closePane(l, k);
+  const col = without.columns.find((c) => c.stacks.some((s) => s.id === targetStack));
+  if (!col) return 'center';
+  if ((zone === 'left' || zone === 'right') && without.columns.length >= lim.cols) return 'center';
+  if ((zone === 'top' || zone === 'bottom') && col.stacks.length >= lim.rows) return 'center';
+  return zone;
+}
+
 export function movePane(l: PaneLayout, k: PaneKind, targetStack: string, zone: DropZone, lim: Limits): PaneLayout {
   const from = findPane(l, k);
   if (!from) return l;
@@ -146,22 +157,22 @@ export function movePane(l: PaneLayout, k: PaneKind, targetStack: string, zone: 
 }
 
 /** Drags the divider after column `i` (or after stack `i` in column `col`) by `delta` of the whole width (height); neither side goes under MIN_SHARE. */
-export function resizeColumns(l: PaneLayout, i: number, delta: number): PaneLayout {
+export function resizeColumns(l: PaneLayout, i: number, delta: number, min = MIN_SHARE): PaneLayout {
   const a = l.columns[i]; const b = l.columns[i + 1];
   if (!a || !b) return l;
-  const d = clampDelta(a.size, b.size, delta);
+  const d = clampDelta(a.size, b.size, delta, min);
   return { columns: l.columns.map((c, ci) => (ci === i ? { ...c, size: a.size + d } : ci === i + 1 ? { ...c, size: b.size - d } : c)) };
 }
-export function resizeStacks(l: PaneLayout, col: number, i: number, delta: number): PaneLayout {
+export function resizeStacks(l: PaneLayout, col: number, i: number, delta: number, min = MIN_SHARE): PaneLayout {
   const c = l.columns[col];
   const a = c?.stacks[i]; const b = c?.stacks[i + 1];
   if (!c || !a || !b) return l;
-  const d = clampDelta(a.size, b.size, delta);
+  const d = clampDelta(a.size, b.size, delta, min);
   return { columns: l.columns.map((x, ci) => (ci !== col ? x : { ...x, stacks: x.stacks.map((s, si) => (si === i ? { ...s, size: a.size + d } : si === i + 1 ? { ...s, size: b.size - d } : s)) })) };
 }
-function clampDelta(a: number, b: number, d: number): number {
-  const lo = Math.min(0, MIN_SHARE - a);
-  const hi = Math.max(0, b - MIN_SHARE);
+function clampDelta(a: number, b: number, d: number, min: number): number {
+  const lo = Math.min(0, min - a);
+  const hi = Math.max(0, b - min);
   return Math.min(hi, Math.max(lo, d));
 }
 

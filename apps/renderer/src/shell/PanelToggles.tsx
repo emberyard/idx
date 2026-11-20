@@ -12,7 +12,7 @@ const ICON: Record<ToggleTab, LucideIcon> = { info: ListChecks, diff: FileDiff, 
 const KEY = { info: 'panel.info', diff: 'panel.diff', files: 'panel.files', browser: 'panel.browser', terminal: 'panel.terminal' } as const satisfies Record<ToggleTab, string>;
 
 /**
- * ticket 1259: what you can open beside the chat, named. IDX-1265: each button opens its pane, or closes that pane when it is open; every
+ * ticket 1259: what you can open beside the chat, named. ticket 1265: each button opens its pane, or closes that pane when it is open; every
  * open pane is selected (accent surface), since several show at once. Icon-only under `TOP_BAR.panelLabelsFrom`, with the name and shortcut on hover always.
  */
 export function PanelToggles() {
