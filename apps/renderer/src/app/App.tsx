@@ -225,6 +225,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
             <RightPanel views={{
               files: <FilesView projectId={projectId} />,
               browser: <BrowserView projectId={projectId} />,
+              reports: <BrowserView projectId={projectId} kind="reports" />,
               diff: <DiffView projectId={projectId} />,
               terminal: <TerminalPanel projectId={projectId} />,
               details: <DetailsView projectId={projectId} />,

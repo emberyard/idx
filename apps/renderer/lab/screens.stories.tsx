@@ -33,3 +33,7 @@ export const QuestionChoices: Story = scene('question');
 export const McpFields: Story = scene('mcp');
 export const PanelChanges: Story = scene('changes');
 export const PanelChangesOneFile: Story = scene('changes-one');
+export const PanelReports: Story = scene('reports');
+export const PanelReportsEmpty: Story = scene('reports-empty');
+export const PanelFilesCode: Story = scene('files-code');
+export const PanelFilesNoPreview: Story = scene('files-binary');

@@ -910,7 +910,8 @@ export const Bounds = z.object({
   height: z.number().int().positive(),
 });
 export type Bounds = z.infer<typeof Bounds>;
-export const RightPanel = z.enum(['files', 'browser', 'diff', 'terminal', 'details']);
+/** IDX-1247: `reports` is the project's HTML reports, its own tab (a browser is a browser). */
+export const RightPanel = z.enum(['files', 'browser', 'diff', 'terminal', 'details', 'reports']);
 export type RightPanel = z.infer<typeof RightPanel>;
 /** Loose: the renderer may add keys without a protocol change. */
 export const PanelLayout = z.looseObject({
