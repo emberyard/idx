@@ -2191,7 +2191,7 @@ export const STOPPED_ASK = {
  */
 /** ticket 1160: the one slim header row (44 px). Names for the pages that have no chat, and the words of the menu that took over the bar's extra buttons. */
 export const TOP_BAR = {
-  viewTitle: { settings: 'Settings', home: 'Inbox', projects: 'Projects', cockpit: 'Inbox', chats: 'Chats', archive: 'Archive', tiles: 'Tiles' } as Readonly<Record<string, string>>,
+  viewTitle: { settings: 'Settings', chats: 'Chats', archive: 'Archive', tiles: 'Tiles' } as Readonly<Record<string, string>>,
   copy: {
     moreMenu: 'More: search, project tabs, window',
     search: 'Search\u2026',
@@ -2742,7 +2742,17 @@ export const LAYOUT = {
   settingsColumnWidth: 720,
   /** IDX-1183: Activity and Projects are one centred column too (it was the whole window: 2400 px tables of 13 px text on a 4K screen); IDX-1183 r2: Activity is one 960 column of full-width cards. */
   activityColumnWidth: 960,
-  projectsColumnWidth: 1280,
+  /**
+   * Inbox, Activity and Projects share one centred column. The width follows the MAIN AREA (the space beside the sidebar), never the window,
+   * and steps up as that area grows: base, wide, 4K, ultra. The "At" values are main-area CSS px; the widths only ever grow.
+   */
+  pageColumnBase: 960,
+  pageColumnWideAt: 1500,
+  pageColumnWide: 1120,
+  pageColumnFourKAt: 2100,
+  pageColumnFourK: 1360,
+  pageColumnUltraAt: 2900,
+  pageColumnUltra: 1600,
   settingsTopNavBelow: 1100,
   /**
    * IDX-204: the sidebar's windows tip card starts collapsed to its title in a window shorter than this (the user's own choice wins).
