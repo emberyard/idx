@@ -1,0 +1,184 @@
+import { USAGE_ABSENT, USAGE_BAR, USAGE_STRIP, type AgentChoice } from '#config';
+import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
+import { ArrowUpRight, RefreshCw } from 'lucide-react';
+import { useMemo, useRef } from 'react';
+import { planOf, useAccountMeta } from '../accounts/meta';
+import type { Profile } from '../host/rpc';
+import { cn } from '../lib/cn';
+import { useNow } from '../lib/useNow';
+import { useActions, useIdx } from '../store/context';
+import { profileForProject } from '../store/profiles';
+import { selectActiveSessionId } from '../store/selectors';
+import { IconButton, Meter, Row, TextLink } from '../ui';
+import { CliMark } from '../ui/CliMark';
+import { Loader } from '../ui/Loader';
+import { Popover } from '../ui/Popover';
+import { checkedHuman, newestCheck, resetParts, tightestWindow } from './barModel';
+import { useRecheck } from './UsageBar';
+import { setUsagePanelOpen, useUsagePanel } from './usagePanel';
+import { stripAccounts, type StripAccount, type StripWindow } from './stripModel';
+
+const C = USAGE_BAR.copy;
+
+/** "this week" / "the 5-hour window" / a credit's own name. */
+function windowPhrase(w: StripWindow): string {
+  if (w.role === 'weekly') return C.windowWeek;
+  if (w.role === 'session') return C.windowSession;
+  return w.label.charAt(0).toLowerCase() + w.label.slice(1);
+}
+
+const agentOf = (p: Profile | undefined): AgentChoice | null => (p ? (brandIconForAccountKind(p.kind ?? p.provider) as AgentChoice | null) : null);
+const pctOf = (w: StripWindow | undefined): number | null => (w?.percent === undefined ? null : Math.min(100, Math.max(0, w.percent)));
+
+/** The short figure on the footer: "42%", "Limit", or why there is none. */
+export function previewFigure(a: StripAccount | undefined): string {
+  if (!a) return C.notReadYet;
+  const w = tightestWindow(a);
+  if (w?.reached) return C.limitShort;
+  if (w?.percent !== undefined) return C.usedShort(w.percent);
+  return a.planWindows ? C.notReadYet : C.noPlanLimit;
+}
+
+/**
+ * ticket 1247: the account the sidebar footer speaks for. The open chat's own account; with no chat open, the account a new chat here would start on;
+ * then the first account with a figure. Never a guess at a number: an account with nothing read says so.
+ */
+export function useFocusAccountId(): string | null {
+  const activeId = useIdx(selectActiveSessionId);
+  const chatProfile = useIdx((s) => (activeId ? s.sessions[activeId]?.profileId ?? null : null));
+  const projectId = useIdx((s) => s.activeProjectId);
+  const profiles = useIdx((s) => s.profiles);
+  if (chatProfile && profiles.some((p) => p.id === chatProfile)) return chatProfile;
+  return profileForProject(profiles, projectId);
+}
+
+/**
+ * ticket 1247 (owner issues 9 and 17): the sidebar footer previews the OPEN chat's usage, not a weekly pool: the CLI mark, the account, the percent of its
+ * tightest plan window and a thin bar. Click opens the panel: that account first with the percent as the first read, its reset as "in 3 h 20 m · Fri 09:00",
+ * its other windows, then every other account.
+ */
+export function SidebarUsage() {
+  const profiles = useIdx((s) => s.profiles);
+  const usage = useAccountMeta((s) => s.usage);
+  const details = useAccountMeta((s) => s.details);
+  const open = useUsagePanel((s) => s.open);
+  const now = useNow(open || Object.keys(usage).length > 0 ? USAGE_STRIP.tickMs : 0);
+  const focusId = useFocusAccountId();
+  const accounts = useMemo(() => stripAccounts(profiles, usage, details, now), [profiles, usage, details, now]);
+  const anchor = useRef<HTMLButtonElement>(null);
+  const actions = useActions();
+  const { busy, run } = useRecheck();
+  const profile = profiles.find((p) => p.id === focusId);
+  if (!profile) return null;
+  const focus = accounts.find((a) => a.id === focusId);
+  const w = focus ? tightestWindow(focus) : undefined;
+  const figure = previewFigure(focus);
+  const hasFigure = w !== undefined;
+  const agent = agentOf(profile);
+  const plan = planOf(details[profile.id]);
+  const who = profile.label;
+  return (
+    <div data-testid="sidebar-usage" data-account={profile.id} className="app-no-drag min-w-0 flex-1">
+      <button ref={anchor} type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={C.previewAria(who, hasFigure ? `${figure} ${w ? windowPhrase(w) : ''}`.trim() : figure)}
+        onClick={() => setUsagePanelOpen(!open)}
+        className="flex w-full min-w-0 flex-col gap-1 rounded-md px-2 py-1 text-left state-fill focus-ring">
+        <span className="flex w-full min-w-0 items-center gap-2">
+          {agent ? <CliMark agent={agent} always surface="sidebar" bare /> : null}
+          <span data-testid="usage-who" className="min-w-0 flex-1 truncate type-meta text-sidebar-foreground" title={plan ? `${who} · ${plan}` : who}>{who}</span>
+          <span data-testid="usage-figure" className={cn('shrink-0 type-meta tabular-nums', hasFigure ? 'font-medium text-sidebar-foreground' : 'text-sidebar-muted-foreground')}>{figure}</span>
+        </span>
+        {hasFigure ? <Meter value={pctOf(w)} label={w ? `${w.label} usage` : C.barAria} valueText={figure} testId="usage-preview-meter" /> : null}
+      </button>
+      <Popover open={open} onOpenChange={(o) => setUsagePanelOpen(o)} anchorRef={anchor} label={C.panelTitle} side="top" align="start" focus="stay" className="w-tray p-1">
+        <UsageDetail accounts={accounts} profiles={profiles} focusId={profile.id} plan={plan} now={now} busy={busy !== null} onRefresh={() => void run()}
+          onOpenActivity={() => { setUsagePanelOpen(false); actions.openActivity(); }} onOpenAccounts={() => { setUsagePanelOpen(false); actions.openSettings('profiles'); }} />
+      </Popover>
+    </div>
+  );
+}
+
+function ResetLine({ w, now, className }: { w: StripWindow; now: number; className?: string }) {
+  const r = resetParts(w.resetsAt, now);
+  if (!r) return null;
+  return <span data-testid="usage-reset" className={cn('type-meta text-muted-foreground', className)}>{C.resetsBoth(r.relative, r.absolute)}</span>;
+}
+
+/** The panel: the focus account first and large, then each other account on one line. */
+export function UsageDetail({ accounts, profiles, focusId, plan, now, busy, onRefresh, onOpenActivity, onOpenAccounts }: {
+  accounts: readonly StripAccount[]; profiles: readonly Profile[]; focusId: string; plan?: string | undefined; now: number; busy: boolean;
+  onRefresh: () => void; onOpenActivity: () => void; onOpenAccounts: () => void;
+}) {
+  const focus = accounts.find((a) => a.id === focusId);
+  const focusProfile = profiles.find((p) => p.id === focusId);
+  const lead = focus ? tightestWindow(focus) : undefined;
+  const others = focus && lead ? focus.windows.filter((w) => w.id !== lead.id && (w.percent !== undefined || w.reached)) : [];
+  const rest = accounts.filter((a) => a.id !== focusId && (tightestWindow(a) !== undefined || a.check?.ok === false));
+  const agent = agentOf(focusProfile);
+  const failed = focus?.check?.ok === false ? focus.check.failure : undefined;
+  return (
+    <div data-testid="usage-detail" className="flex flex-col gap-3 pt-1 text-foreground">
+      <div className="flex items-center justify-between gap-2 pl-2">
+        <span className="flex min-w-0 items-center gap-2">
+          {agent ? <CliMark agent={agent} always surface="panel" bare /> : null}
+          <span className="truncate type-ui font-medium">{focusProfile?.label ?? C.panelTitle}</span>
+          {plan ? <span className="shrink-0 type-meta text-muted-foreground">{plan}</span> : null}
+        </span>
+        <IconButton label="Refresh" tooltip size="xs" variant="quiet" disabled={busy} onClick={onRefresh}>
+          {busy ? <Loader className="size-icon-sm" /> : <RefreshCw aria-hidden className="size-icon-sm" />}
+        </IconButton>
+      </div>
+      {lead ? (
+        <section data-testid="usage-hero" data-usage-window={lead.id} className="flex flex-col gap-2 px-2">
+          <p className="flex items-baseline gap-2">
+            <span data-testid="usage-hero-figure" className="type-stat tabular-nums">{lead.reached ? C.limitShort : `${lead.percent ?? 0}%`}</span>
+            <span className="type-meta text-muted-foreground">{lead.reached ? C.limitOf(windowPhrase(lead)) : C.usedOf(windowPhrase(lead))}</span>
+          </p>
+          <Meter value={pctOf(lead)} label={`${lead.label} usage`} valueText={lead.reached ? C.limitShort : `${lead.percent}%`} className="h-1.5" testId="usage-hero-meter" />
+          <ResetLine w={lead} now={now} />
+          {others.length > 0 ? (
+            <ul className="mt-1 flex flex-col gap-1.5">
+              {others.map((w) => {
+                const r = resetParts(w.resetsAt, now);
+                return (
+                  <li key={w.id} data-usage-window={w.id} className="grid grid-cols-[minmax(0,1fr)_4rem_2.5rem] items-center gap-2 type-meta" title={r ? C.resetsBoth(r.relative, r.absolute) : w.label}>
+                    <span className="truncate text-muted-foreground">{w.label}</span>
+                    <Meter value={pctOf(w)} label={`${w.label} usage`} />
+                    <span className="text-right tabular-nums">{w.reached ? C.limitShort : `${w.percent}%`}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
+        </section>
+      ) : (
+        <p data-testid="usage-hero-none" className="px-2 type-meta text-muted-foreground">
+          {failed ? failed.message : focus && !focus.planWindows ? USAGE_ABSENT.notReported : C.notChecked}
+          {failed ? <> · <TextLink onClick={onOpenAccounts}>{C.openAccounts}</TextLink></> : null}
+        </p>
+      )}
+      {rest.length > 0 ? (
+        <section className="mx-2 flex flex-col gap-1 border-t border-border pt-2">
+          <p className="group-label text-muted-foreground">{C.otherAccounts}</p>
+          {rest.map((a) => {
+            const w = tightestWindow(a);
+            const p = profiles.find((x) => x.id === a.id);
+            const mark = agentOf(p);
+            const r = w ? resetParts(w.resetsAt, now) : undefined;
+            return (
+              <div key={a.id} data-bar-detail={a.id} className="grid h-control-sm grid-cols-[1rem_minmax(0,1fr)_4rem_2.5rem] items-center gap-2 type-meta" title={r ? C.resetsBoth(r.relative, r.absolute) : undefined}>
+                {mark ? <CliMark agent={mark} always surface="panel" bare /> : <span aria-hidden />}
+                <span className="truncate">{a.label}</span>
+                {w ? <Meter value={pctOf(w)} label={`${a.label} ${w.label} usage`} /> : <span className="truncate text-muted-foreground">{C.unavailableShort}</span>}
+                <span className="text-right tabular-nums">{w ? (w.reached ? C.limitShort : `${w.percent}%`) : ''}</span>
+              </div>
+            );
+          })}
+        </section>
+      ) : null}
+      <div className="mx-1 flex flex-col border-t border-border pt-1">
+        <p data-testid="usage-checked" className="px-2 py-1 type-meta text-muted-foreground">{checkedHuman(newestCheck(accounts), now)}</p>
+        <Row variant="nav" size="sm" title={C.openActivity} meta={<ArrowUpRight aria-hidden className="size-icon-sm" />} onClick={onOpenActivity} controlProps={{ 'data-testid': 'usage-open-activity' }} />
+      </div>
+    </div>
+  );
+}

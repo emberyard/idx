@@ -50,7 +50,8 @@ export type LabScene =
   | 'age'
   | 'snooze'
   | 'question'
-  | 'mcp';
+  | 'mcp'
+  | 'sidebar-busy';
 
 const RISK = {
   'approval-safe': { level: 'safe' as const, reason: 'Reads a file' },
@@ -89,6 +90,96 @@ const mcpPermission = (now: number): Permission => makePermission({
 });
 
 let preloadReady = false;
+
+/**
+ * IDX-1259: a busy sidebar for judging the whole rail: 4 projects, 26 chats in every state (working, waiting on an approval or a question, failed,
+ * done and unread, idle, pinned), long titles that must truncate, two accounts with usage, and the open chat selected.
+ */
+function buildBusySidebar(): { host: HostClient; store: IdxStore } {
+  if (!preloadReady) {
+    installCapturePreload();
+    preloadReady = true;
+  }
+  const now = Date.now();
+  const ago = (min: number) => now - min * CAPTURE_FIXTURE.minuteMs;
+  const proj = (id: string, name: string, opened: number) => makeProject({ id, name, path: `/private/tmp/idx-lab/${name.toLowerCase().replace(/\W+/g, '-')}`, kind: 'repo', createdAt: now - CAPTURE_FIXTURE.dayMs, lastOpenedAt: ago(opened) });
+  const projects = { p1: proj('p1', 'idx', 1), p2: proj('p2', 'billing-service', 20), p3: proj('p3', 'marketing-site', 90), p4: proj('p4', 'ios-app', 300) };
+  const personal = makeProfile({ id: 'personal', label: 'Personal', provider: 'claude', kind: 'claude-subscription' });
+  const work = makeProfile({ id: 'work', label: 'Work', provider: 'claude', kind: 'claude-subscription' });
+  const gemini = makeProfile({ id: 'gemini', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' });
+  type St = 'working' | 'needs_you' | 'error' | 'done' | 'idle';
+  const rows: Array<[string, string, string, St, number, Partial<Parameters<typeof makeSession>[0]>?]> = [
+    ['a1', 'p1', 'Sidebar overhaul: rows, marks and the usage footer', 'working', 1, { profileId: 'work' }],
+    ['a2', 'p1', 'Approve the migration that moves put-away chats into Archive', 'needs_you', 3],
+    ['a3', 'p1', 'Which port should the preview server use?', 'needs_you', 6],
+    ['a4', 'p1', 'Typecheck failed in the protocol package', 'error', 9],
+    ['a5', 'p1', 'Release notes for 0.1.89', 'done', 14],
+    ['a6', 'p1', 'One status and title model for sidebar and Inbox', 'idle', 30, { pinned: true }],
+    ['a7', 'p1', 'Composer focus ring and send button states', 'idle', 55],
+    ['a8', 'p1', 'Diagnostics: name live agent processes apart from chats', 'idle', 80],
+    ['a9', 'p1', 'Light theme contrast pass', 'done', 120],
+    ['a10', 'p1', 'Phone approvals never show Allow on high risk', 'idle', 200],
+    ['b1', 'p2', 'Invoice PDF renders the wrong currency symbol for JPY', 'working', 2, { profileId: 'personal' }],
+    ['b2', 'p2', 'Stripe webhook retries', 'idle', 40],
+    ['b3', 'p2', 'Delete the old reconciliation job', 'needs_you', 12],
+    ['b4', 'p2', 'Nightly export to the warehouse', 'done', 70],
+    ['b5', 'p2', 'Refund flow for partial captures', 'idle', 150],
+    ['b6', 'p2', 'Load test the checkout endpoint at 2k rps', 'error', 260],
+    ['b7', 'p2', 'Rename customer_id to account_id everywhere', 'idle', 400],
+    ['c1', 'p3', 'Hero copy and pricing table', 'idle', 33, { profileId: 'gemini', kind: 'gemini' }],
+    ['c2', 'p3', 'Lighthouse score below 90 on mobile', 'working', 4, { profileId: 'gemini', kind: 'gemini' }],
+    ['c3', 'p3', 'Blog index pagination', 'done', 95],
+    ['c4', 'p3', 'Cookie banner wording', 'idle', 500],
+    ['c5', 'p3', 'Image CDN migration', 'idle', 700],
+    ['d1', 'p4', 'Push notifications for approvals', 'idle', 600],
+    ['d2', 'p4', 'TestFlight build 214 crashes on launch', 'error', 800],
+    ['d3', 'p4', 'Dynamic Type at the largest size', 'idle', 900],
+    ['d4', 'p4', 'Haptics on send and allow', 'done', 1000],
+  ];
+  const sessions = rows.map(([id, projectId, title, status, min, extra]) => makeSession({
+    id, projectId, title, status, profileId: 'personal', kind: 'claude', titleSource: 'user',
+    createdAt: ago(min + 5), updatedAt: ago(min), lastEventAt: ago(min), lastActivityAt: ago(min), ...(extra ?? {}),
+  }));
+  const permission = makePermission({ id: 'pa2', sessionId: 'a2', tool: 'Bash', input: { command: 'pnpm migrate --archive-put-away' }, ts: ago(3), risk: { level: 'caution', reason: 'Changes stored chats' } });
+  const permission2 = makePermission({ id: 'pb3', sessionId: 'b3', tool: 'Bash', input: { command: 'rm -rf jobs/reconcile' }, ts: ago(12), risk: { level: 'serious', reason: 'Deletes files' } });
+  const attention = [
+    { sessionId: 'a2', projectId: 'p1', kind: 'permission', since: ago(3) },
+    { sessionId: 'a3', projectId: 'p1', kind: 'question', since: ago(6) },
+    { sessionId: 'a4', projectId: 'p1', kind: 'error', since: ago(9), summary: 'Typecheck failed' },
+    { sessionId: 'b3', projectId: 'p2', kind: 'permission', since: ago(12) },
+    { sessionId: 'a5', projectId: 'p1', kind: 'done', since: ago(14) },
+    { sessionId: 'b4', projectId: 'p2', kind: 'done', since: ago(70) },
+  ] as never;
+  useAccountMeta.setState({
+    loaded: true,
+    details: { personal: { plan: 'Max' }, work: { plan: 'Team' } },
+    usage: {
+      personal: { accountId: 'personal', updatedAt: ago(2), check: { at: ago(2), source: 'sdk-usage', basis: 'measured', ok: true }, windows: [{ id: 'five_hour', percent: 34, resetsAt: now + 3 * CAPTURE_FIXTURE.hourMs + 20 * CAPTURE_FIXTURE.minuteMs }, { id: 'seven_day', percent: 61, resetsAt: now + 3 * CAPTURE_FIXTURE.dayMs }] },
+      work: { accountId: 'work', updatedAt: ago(4), check: { at: ago(4), source: 'sdk-usage', basis: 'measured', ok: true }, windows: [{ id: 'five_hour', percent: 72, resetsAt: now + 2 * CAPTURE_FIXTURE.hourMs + 5 * CAPTURE_FIXTURE.minuteMs }, { id: 'seven_day', percent: 48, resetsAt: now + 4 * CAPTURE_FIXTURE.dayMs }] },
+    },
+  });
+  const ids = ['p1', 'p2', 'p3', 'p4'];
+  const active = { p1: 'a1', p2: 'b1', p3: 'c1', p4: 'd1' };
+  const nav = { ...DEFAULT_NAV, expanded: ids, otherOpen: true };
+  const host = createFakeHost({
+    'project.list': () => Object.values(projects),
+    'profile.list': () => [personal, work, gemini],
+    'account.models': () => ({ models: [{ value: 'claude-opus', displayName: 'Claude Opus', isDefault: true }], source: 'cli' as const }),
+    'window.list': () => [{ id: 'w1', kind: 'project', bounds: { x: 0, y: 0, width: CAPTURE_FIXTURE.width, height: CAPTURE_FIXTURE.height }, projectIds: ids, activeProjectId: 'p1',
+      layout: { sidebarOpen: true, activeSessionByProject: active, rightPanel: 'closed', windowRole: 'detached', nav } } as never],
+    'session.list': () => sessions,
+    'session.messages': () => ({ messages: [], pendingPermissions: [] }),
+    'attention.list': () => attention,
+  });
+  const store = createIdxStore('w1', {
+    connection: 'open', projects, profiles: [personal, work, gemini], windowProjectIds: ids, activeProjectId: 'p1',
+    sessions: Object.fromEntries(sessions.map((x) => [x.id, x])), activeSessionByProject: active, nav,
+    permissions: { a2: [permission], b3: [permission2] }, attention, sidebarOpen: true, view: 'chat',
+    messages: { a1: [] }, messagesLoad: { a1: { status: 'ready', error: null } },
+    draft: { model: 'claude-opus', mode: 'ask', profileId: 'work' },
+  });
+  return { host, store };
+}
 
 function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   if (!preloadReady) {
@@ -210,7 +301,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
 
 /** The capture harness seed, one scene at a time, on the real App. */
 export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
-  const [boot] = useState(() => build(scene));
+  const [boot] = useState(() => (scene === 'sidebar-busy' ? buildBusySidebar() : build(scene)));
   useEffect(() => {
     // Hydration opens a main window on the Inbox and rewrites the draft. A detached window stays on the chat; the scene is put back once boot is ready.
     let done = false;
@@ -231,7 +322,7 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
   }, [boot, scene]);
   useEffect(() => {
     if (scene !== 'model' && scene !== 'usage') return undefined;
-    const sel = scene === 'model' ? '[data-picker="model"]' : '[data-testid="thin-usage-bar"] button';
+    const sel = scene === 'model' ? '[data-picker="model"]' : '[data-testid="sidebar-usage"] button';
     const id = window.setInterval(() => {
       const el = document.querySelector<HTMLElement>(sel);
       if (!el) return;
