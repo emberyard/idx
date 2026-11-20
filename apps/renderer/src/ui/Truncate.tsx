@@ -49,6 +49,23 @@ export function useOverflowing(refs: readonly RefObject<HTMLElement | null>[], d
   return over;
 }
 
+/**
+ * True while the box cuts its text off by height (a line-clamped paragraph). Checked when `deps` change and when the box resizes,
+ * through the same shared observer as `Truncate`, so a window that gets wider un-clamps a paragraph that now fits.
+ */
+export function useClamped(ref: RefObject<HTMLElement | null>, deps: readonly unknown[]): boolean {
+  const [clamped, setClamped] = useState(false);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `deps` is the caller's content key
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const check = () => setClamped(el.scrollHeight > el.clientHeight + 1);
+    check();
+    return watchResize(el, check);
+  }, deps);
+  return clamped;
+}
+
 /** A title the host or a list already cut ends in a literal "…". The box adds its own when it clips, so the literal one is dropped: no "……". */
 export function withoutCutMark(text: string): string {
   return text.replace(/\s*(?:\u2026|\.{3})$/u, '');
@@ -64,20 +81,22 @@ type TruncateProps = { text: string; /** ticket 180: more text than is shown (a 
 export const TRUNCATE_VARIANTS = ['one-line', 'multi-line'] as const;
 export const Truncate = memo(function Truncate({ text, full, lines = 1, children, className, ...data }: TruncateProps) {
   const ref = useRef<HTMLSpanElement>(null);
-  const over1 = useOverflowing(lines === 1 ? [ref] : [], [text, className, lines]);
-  const [over2, setOver2] = useState(false);
+  const [over, setOver] = useState(false);
   useLayoutEffect(() => {
-    if (lines === 1) return;
     const el = ref.current;
     if (!el) return;
-    // Line clamp reports the unwrapped width as scrollWidth, so a title is owed whenever either axis is cut.
-    const check = () => setOver2(el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1);
+    // A clamped box reports the unwrapped width as scrollWidth, so a title is owed whenever either axis is cut.
+    const check = () => setOver(el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1);
     check();
     return watchResize(el, check);
   }, [text, className, lines]);
-  const over = lines > 1 ? over2 : over1;
   const title = full && full !== text ? full : over ? text : undefined;
-  return <span ref={ref} data-kit="truncate" data-variant={lines > 1 ? 'multi-line' : 'one-line'} {...data} title={title} className={cn('min-w-0', lines > 1 ? 'line-clamp-2 text-ellipsis whitespace-normal break-words' : 'truncate', className)}>{children ?? text}</span>;
+  // One ellipsis, from CSS. A string that already ends in dots must not grow a second one when the box also cuts it.
+  // A title that fits is shown as written, its own dots included (it is the whole title).
+  const shown = over ? text.replace(/(?:\s*(?:\.{3}|\u2026))+\s*$/u, '').trimEnd() : text;
+  // Clamped lines, not `text-overflow` on one nowrap line: a nowrap box cuts at the pixel, so the cut can land
+  // after a space and read "column …". A clamped box breaks at a word first, so the dots follow the word.
+  return <span ref={ref} data-kit="truncate" data-variant={lines > 1 ? 'multi-line' : 'one-line'} {...data} title={title} className={cn('min-w-0 text-ellipsis whitespace-normal [overflow-wrap:anywhere]', lines > 1 ? 'line-clamp-2' : 'line-clamp-1', className)}>{children ?? shown}</span>;
 });
 
 /** Splits a path into its folder part (with the trailing slash) and its last segment. */

@@ -48,7 +48,7 @@ export function ClaudeSetupNotice({ kind, check, onRetry, retryLabel = 'Try agai
         ) : check?.path ? (
           <Button size="sm" variant="primary" onClick={() => void actions.signInToClaude(check.path!)}>Sign in</Button>
         ) : null}
-        {onRetry ? <Button size="sm" variant="ghost" onClick={onRetry}>{retryLabel}</Button> : null}
+        {onRetry ? <Button size="sm" variant="secondary" onClick={onRetry}>{retryLabel}</Button> : null}
       </div>
     </div>
   );

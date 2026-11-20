@@ -38,12 +38,14 @@ describe('IDX-1185 web chat lane', () => {
     usePhone.setState({ sessions: { s1: session({ status: 'working' }) } });
     rerender(<ConnContext.Provider value={connOf(call)}><ChatScreen id="s1" /></ConnContext.Provider>);
     const stop = screen.getByTestId('stop');
+    // Stop is never an unlabelled square: the word sits beside the glyph, in Send's place at the right of the bar.
     expect(stop).toHaveTextContent('Stop');
     expect(stop.querySelector('.stop-glyph')).not.toBeNull();
     expect(stop).toHaveAccessibleName('Stop');
     const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'styles.css'), 'utf8');
-    // The pill sits inside the composer's padding (two spacing steps right and bottom), not on its border.
-    expect(css).toMatch(/\.composer-row:has\(\.composer-stop\) \{ padding: [^}]*\* 2\) calc\(var\(--s\) \* 2\) calc\(var\(--s\) \* 1\); \}/);
+    // The round button sits inside the raised box's bar, at the right, after the mic slot.
+    expect(css).toMatch(/\.composer-bar \.round-btn \{ width: var\(--touch\); height: var\(--touch\); \}/);
+    expect(stop.closest('.composer-bar')).not.toBeNull();
     expect(css).not.toMatch(/\.stop-glyph \{[^}]*focus-ring/);
     expect(screen.queryByTestId('send')).toBeNull();
     expect(screen.getByRole('banner').textContent).not.toMatch(/Working/);

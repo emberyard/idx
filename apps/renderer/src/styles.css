@@ -285,7 +285,7 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
   border-bottom-color: var(--idx-accent-solid);
 }
 @utility composer-surface {
-  background-color: var(--idx-message);
+  background-color: var(--idx-popover);
   backdrop-filter: none;
   box-shadow: none;
   outline: var(--idx-size-hairline) solid var(--idx-border);
@@ -697,12 +697,13 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
 
 /* ticket 962: the message box is an opaque card. An approval is a normal card with a side rail. */
 .composer-surface {
-  /* ticket 1191: radius lg (12). The slab is as tall as its line and tool row; a reserved min-height left a dead band. */
-  border-radius: var(--idx-radius-lg);
-  background-color: var(--idx-message);
-  /* One hairline lives on the utility. A second border stacked a muddy double edge. */
+  /* ticket 1259 (design v3): the message box is the one raised thing at the foot of the chat: radius xl (16), the lifted message fill, one
+     hairline (on the utility) and the soft menu shadow, so it reads as a surface above the thread, not a dim box sunk into it. The fill is
+     the raised (popover) step: white in light, one step over the page in dark. The placeholder reads stronger on it than on the message fill in both themes. */
+  border-radius: var(--idx-radius-xl);
+  background-color: var(--idx-popover);
   backdrop-filter: none;
-  box-shadow: none;
+  box-shadow: var(--idx-shadow-menu);
 }
 .composer-surface[data-queue-lid] {
   border-top-left-radius: 0;
@@ -722,6 +723,10 @@ button[data-picker] {
   font-size: var(--idx-text-meta);
   line-height: var(--idx-leading-meta);
   font-weight: 400;
+  /* ticket 1259: the status row is secondary ink that turns primary on hover, so it reads as one calm line and each item still says it is a menu. */
+  color: var(--idx-muted-foreground);
+}
+button[data-picker]:hover, button[data-picker][aria-expanded='true'] {
   color: var(--idx-foreground);
 }
 button[data-picker].text-danger-text {
@@ -733,18 +738,10 @@ button[data-picker] .lucide-chevron-down {
   opacity: 0.6;
   color: currentColor;
 }
-/* Send is a 16 px arrow at 70% ink, no disc. Disabled is 35%. */
-.composer-surface [data-send] {
-  color: color-mix(in oklch, var(--idx-foreground) 70%, transparent);
-  background: transparent;
-  box-shadow: none;
-}
+/* ticket 1259: Send is a round button. With something to send it is the one primary action (solid ink fill); empty, it is a quiet disc that says "nothing yet". */
 .composer-surface [data-send] svg {
   width: var(--idx-size-icon);
   height: var(--idx-size-icon);
-}
-.composer-surface [data-send]:disabled {
-  opacity: 0.35;
 }
 /* Stop is a round primary button. The word stays clipped until hover or keyboard focus, then the button widens. Fill comes from the button variant. */
 .composer-surface [data-stop] {
