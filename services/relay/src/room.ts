@@ -102,7 +102,11 @@ export class MacRoom extends DurableObject<RelayEnv> {
   }
 
   private openMac(macId: string): Response {
-    if (this.ctx.getWebSockets('mac').length >= MAX_MAC_SOCKETS) {
+    const macs = this.ctx.getWebSockets('mac');
+    const authed = macs.filter((s) => attOf(s)?.authed);
+    // Only a signed-in Mac holds the single socket. A challenge that never
+    // authenticates does not count, so it cannot lock the real Mac out.
+    if (authed.length >= MAX_MAC_SOCKETS) {
       this.note({ event: 'refuse', status: 409, reason: 'mac-socket', role: 'mac' });
       return new Response('mac already connected', { status: 409 });
     }
@@ -253,6 +257,9 @@ export class MacRoom extends DurableObject<RelayEnv> {
     att.authed = true;
     att.nonceB64 = '';
     putAtt(ws, att);
+    for (const other of this.ctx.getWebSockets('mac')) {
+      if (other !== ws) this.fail(other, 409, 'replaced');
+    }
     ws.send(JSON.stringify({ type: 'authed', macId: id }));
     this.note({ event: 'authed', role: 'mac' });
   }

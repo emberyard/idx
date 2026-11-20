@@ -1,0 +1,7 @@
+{
+  "headline": "A release reuses live checks that already passed on that exact build.",
+  "behind": [
+    "The release script fetches the merge commit before the pre-tag check.",
+    "A bump pull request runs the full protocol unit tests."
+  ]
+}

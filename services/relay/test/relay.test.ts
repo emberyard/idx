@@ -99,6 +99,15 @@ async function allowDevice(mac: WebSocket, priv: CryptoKey, id: string, deviceId
   expect(ok.type).toBe('ok');
 }
 
+describe('health', () => {
+  it('answers GET /health without opening a room', async () => {
+    const worker = (exports as unknown as { default: { fetch(request: Request): Promise<Response> } }).default;
+    const res = await worker.fetch(new Request('https://relay.example/health'));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, service: 'idx-relay' });
+  });
+});
+
 describe('relay limits are the named constants', () => {
   it('pins every §5.3 / §5.11 number', () => {
     expect(MAX_MAC_SOCKETS).toBe(1);
@@ -234,6 +243,16 @@ describe('Mac and phone', () => {
     const other = await open(upgrade('mac', id, '203.0.113.61'));
     expect(other.status).toBe(101);
     other.ws?.close();
+  });
+
+  it('an unsigned Mac connection cannot hold the only socket', async () => {
+    const id = macId(12);
+    const squat = await open(upgrade('mac', id, '203.0.113.120'));
+    expect(squat.status).toBe(101);
+    const mac = await authedMac(id, '203.0.113.121');
+    expect(mac.pub.length).toBeGreaterThan(0);
+    squat.ws?.close();
+    mac.ws.close();
   });
 
   it('refuses a second Mac socket and an eleventh device', async () => {

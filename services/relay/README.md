@@ -36,11 +36,11 @@ The tests run inside the local Workers runtime (`workerd` via `@cloudflare/vites
 
 ## Deploy later
 
-Do not run these until the owner has decided to put the relay on their own Cloudflare account. Workers Free, `*.workers.dev`, no custom domain.
+Do not run a real deploy until the owner has decided to put the relay on their own Cloudflare account. The steps, the cost, rollback, and rotation are in `DEPLOY.md`.
 
 ```sh
-pnpm --dir services/relay exec wrangler login
-pnpm --dir services/relay exec wrangler deploy
+node services/relay/scripts/deploy.mjs --staging
+node services/relay/scripts/deploy.mjs --yes
 ```
 
-The Worker name in `wrangler.jsonc` is `idx-relay`. The first deploy creates the SQLite-backed Durable Object class `MacRoom` (migration `v1`).
+The script refuses a dirty tree. Production also requires a tagged commit and `--yes`. It runs the unit tests and `wrangler deploy --dry-run` before any upload. The Worker names are `idx-relay` and `idx-relay-staging`. The first deploy creates the SQLite-backed Durable Object class `MacRoom` (migration `v1`).

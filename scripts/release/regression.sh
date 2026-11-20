@@ -20,11 +20,11 @@ GATE_CTX="${IDX_REGRESSION_CONTEXT:-release/regression}"; FULL_CTX="${IDX_REGRES
 export LIVE_PRIORITY=release   # IDX-546: the release regression goes ahead of normal waiters in the live-lock slots
 # IDX-1147: six live slots drop clicks on a loaded Mac. Release runs use 3 unless the caller already set IDX_LIVE_SLOTS. Normal live-lock use stays at 6.
 if [ -z "${IDX_LIVE_SLOTS+x}" ]; then export IDX_LIVE_SLOTS=3; fi
-VERSION=""; TIER="both"; GATE_CMD=""; FULL_CMD_OVERRIDE=""; PROMOTE=1; DRY=0; WAIVE=""; RELATES=""
+VERSION=""; TIER="both"; GATE_CMD=""; USER_GATE=0; FULL_CMD_OVERRIDE=""; PROMOTE=1; DRY=0; WAIVE=""; RELATES=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --tier) TIER="$2"; shift 2 ;;
-    --cmd) GATE_CMD="$2"; shift 2 ;;
+    --cmd) GATE_CMD="$2"; USER_GATE=1; shift 2 ;;
     --full-cmd) FULL_CMD_OVERRIDE="$2"; shift 2 ;;
     --no-promote) PROMOTE=0; shift ;;
     --dry-run) DRY=1; shift ;;
@@ -73,6 +73,22 @@ fi
 GATE_LIST="$(select_js --release-gate --base "${PREV:-origin/main}" --no-worktree --list 2>/dev/null | tr '\n' ',' | sed 's/,$//')"
 [ -n "$GATE_CMD" ] || GATE_CMD="node scripts/live/select-suites.mjs --release-gate --base ${PREV:-origin/main} --no-worktree --run"
 say "previous release: ${PREV:-none}; gate = $(echo "$GATE_LIST" | tr ',' '\n' | grep -c .) suite(s); live slots: ${IDX_LIVE_SLOTS}"
+# IDX-1195: reuse suites the pre-tag check already passed on this commit and tree. --cmd replaces the gate command for tests and is left as given.
+REUSE=""; RUNLIST="$GATE_LIST"
+if [ "$USER_GATE" -eq 0 ]; then
+  TREE="$(git -C "$ROOT" rev-parse --verify -q "${SHA}^{tree}" || true)"
+  PLAN="$(node "$HERE/pretag-reuse.mjs" plan --commit "$SHA" --tree "$TREE" --tag "${TAGSHA:-}" --suites "$GATE_LIST" || true)"
+  REUSE="$(printf '%s\n' "$PLAN" | sed -n 's/^REUSE=//p' | head -n1)"
+  RUNLIST="$(printf '%s\n' "$PLAN" | sed -n 's/^RUN=//p' | head -n1)"
+  LINE="$(printf '%s\n' "$PLAN" | sed -n 's/^LINE=//p' | head -n1)"
+  [ -n "$LINE" ] && say "$LINE"
+  if [ -n "$REUSE" ] && [ -z "$RUNLIST" ]; then
+    GATE_CMD=""
+  elif [ -n "$REUSE" ]; then
+    GATE_CMD="node scripts/live/select-suites.mjs --release-gate --base ${PREV:-origin/main} --no-worktree --except ${REUSE} --run"
+    say "running the gate suites that were not reused: $RUNLIST"
+  fi
+fi
 
 failed_suites() { grep -oE 'FAIL live:[A-Za-z0-9]+' "$1" | sed 's/FAIL live://' | sort -u | tr '\n' ',' | sed 's/,$//'; }
 run_cmd() { # logfile command...   (output also on screen)
@@ -84,7 +100,9 @@ run_cmd() { # logfile command...   (output also on screen)
 if [ "$TIER" != "full" ]; then
   T0=$(date +%s)
   post "$GATE_CTX" pending "gate running: ${PREV:-?}..HEAD + smoke" || exit 1
-  if [ "$DRY" -eq 1 ]; then say "dry run: gate would run: $GATE_CMD"; rc=0; else run_cmd "$LOG" "$GATE_CMD"; rc=$?; fi
+  if [ -z "$GATE_CMD" ]; then say "gate suites already passed in the pretag run; nothing to run"; rc=0
+  elif [ "$DRY" -eq 1 ]; then say "dry run: gate would run: $GATE_CMD"; rc=0
+  else run_cmd "$LOG" "$GATE_CMD"; rc=$?; fi
   EL=$(( $(date +%s) - T0 ))
   if [ $rc -ne 0 ]; then
     post "$GATE_CTX" failure "gate failed after $((EL / 60)) min: $(failed_suites "$LOG"), log $LOG" || true

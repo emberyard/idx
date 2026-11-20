@@ -165,6 +165,7 @@
     --idx-sidebar-guide: var(--idx-field-border);
     --idx-muted-foreground: var(--idx-foreground);
     --idx-subtle-foreground: var(--idx-foreground);
+    --idx-composer-placeholder: var(--idx-foreground);
     --idx-sidebar-muted-foreground: var(--idx-sidebar-foreground);
     --idx-sidebar-subtle-foreground: var(--idx-sidebar-foreground);
   }
@@ -629,7 +630,8 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
 
 /* ticket 962: the message box is an opaque card. An approval is a normal card with a side rail. */
 .composer-surface {
-  border-radius: var(--idx-radius-xl);
+  /* ticket 1191: radius lg (12). The slab is as tall as its line and tool row; a reserved min-height left a dead band. */
+  border-radius: var(--idx-radius-lg);
   background-color: var(--idx-message);
   /* One hairline lives on the utility. A second border stacked a muddy double edge. */
   backdrop-filter: none;
@@ -664,7 +666,7 @@ button[data-picker] .lucide-chevron-down {
   opacity: 0.6;
   color: currentColor;
 }
-/* Send is a 16 px arrow at 70% ink, no disc. Disabled is 35%. Stop stays the same 16 px square in ink. */
+/* Send is a 16 px arrow at 70% ink, no disc. Disabled is 35%. */
 .composer-surface [data-send] {
   color: color-mix(in oklch, var(--idx-foreground) 70%, transparent);
   background: transparent;
@@ -677,15 +679,25 @@ button[data-picker] .lucide-chevron-down {
 .composer-surface [data-send]:disabled {
   opacity: 0.35;
 }
-/* Stop sits beside Send for the whole turn. Ink, not a red disc: the confirm is where the warning lives. */
+/* Stop is a round primary button. The word stays clipped until hover or keyboard focus, then the button widens. Fill comes from the button variant. */
 .composer-surface [data-stop] {
-  color: var(--idx-foreground);
-  background: transparent;
-  box-shadow: none;
+  width: var(--idx-size-control-sm);
+  padding-inline: 0;
+  overflow: hidden;
 }
-.composer-surface [data-stop] svg {
-  width: var(--idx-size-icon);
-  height: var(--idx-size-icon);
+.composer-surface [data-stop]:hover,
+.composer-surface [data-stop]:focus-visible {
+  width: auto;
+  padding-inline: calc(var(--idx-size-spacing) * 2.5);
+}
+.composer-surface [data-stop] [data-stop-word] {
+  max-width: 0;
+  opacity: 0;
+}
+.composer-surface [data-stop]:hover [data-stop-word],
+.composer-surface [data-stop]:focus-visible [data-stop-word] {
+  max-width: calc(var(--idx-size-spacing) * 12);
+  opacity: 1;
 }
 /* ticket 1179 (polish A3/A4): an approval card is an in-flow card (card fill + hairline, no shadow, set on the card itself). Its rail is an inset shadow of
    the card's own shape in the current text colour (set on the rail element), so it follows the corner instead of ending flat against the curve. */
@@ -737,20 +749,25 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
    and the one-time offer under it: heading, In row, box, offer. (The old rule matched the children, which are no longer flex items, and left the box above its heading.) */
 [data-new-chat-page][data-placement='center'] [data-new-chat-intro] { order: -1; }
 [data-placement='center'] [data-testid='chat-below'] { display: none; }
-/* An existing empty or one-exchange chat keeps its header pinned. The composer sits up from the
-   bottom (optical centre). The old rule centred the header with the text, so the sentence hit the rule. */
-[data-placement='center']:not([data-new-chat-page]) { justify-content: flex-start; }
+/* ticket 1191 gap B: an existing empty chat pins the header, then centres the sentence and the field
+   in the space under it. Equal spacers plus 10vh padding-bottom sit that group a little above centre,
+   the same optical place as the new-chat page. Centring the placement div itself pulled the header
+   down with the sentence. order:-1 stays on the new-chat page only. */
+[data-placement='center']:not([data-new-chat-page]) { justify-content: flex-start; padding-bottom: 10vh; }
+[data-placement='center']:not([data-new-chat-page])::before { content: ""; flex: 1 1 0; min-height: 0; }
+[data-placement='center']:not([data-new-chat-page])::after { content: ""; flex: 1 1 0; min-height: 0; }
+[data-placement='center']:not([data-new-chat-page]) > header { order: -1; flex: 0 0 auto; }
 [data-placement='center']:not([data-new-chat-page]) > .relative {
-  flex: 1 1 auto;
+  order: 0;
+  flex: 0 0 auto;
   display: flex;
   flex-direction: column;
-  /* flex-end parked a content-sized scroller at the bottom. Docking then moved that box from there to the header (a layout shift). The box stays under the header; the composer margin is what centres an empty chat. */
   justify-content: flex-start;
 }
-[data-placement='center']:not([data-new-chat-page]) [data-transcript-scroller] { flex: 1 1 auto; }
+[data-placement='center']:not([data-new-chat-page]) [data-transcript-scroller] { flex: 0 0 auto; }
 /* Wide answers scroll inside their own box. The transcript itself scrolls only up and down, so a code block's sideways scroll is not a second scroller on the same axis. */
 [data-transcript-scroller] { overflow-x: clip; }
-[data-placement='center']:not([data-new-chat-page]) [data-testid='composer-slot'] { margin-bottom: 28vh; }
+[data-placement='center']:not([data-new-chat-page]) [data-testid='composer-slot'] { margin-top: calc(var(--idx-size-spacing) * 4); margin-bottom: 0; }
 /* Tool work is a dim row. The answer stays the loud thing (chat-claude-dark-thread). */
 [data-theme='dark'] .dialog-backdrop { backdrop-filter: none; background-color: var(--idx-backdrop); }
 [data-tool-step] { color: var(--idx-muted-foreground); }
@@ -784,3 +801,4 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
   background: var(--idx-popover);
   border-radius: var(--idx-radius-xl);
 }
+

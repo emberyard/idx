@@ -8,6 +8,9 @@ export type { RelayEnv };
 export default {
   async fetch(request: Request, env: RelayEnv): Promise<Response> {
     const url = new URL(request.url);
+    if (request.method === 'GET' && url.pathname === '/health') {
+      return Response.json({ ok: true, service: 'idx-relay' });
+    }
     const mac = url.pathname.match(/^\/v1\/(?:mac|dev)\/([^/]+)$/);
     if (!mac) return new Response('not found', { status: 404 });
     const macId = decodeURIComponent(mac[1] ?? '');

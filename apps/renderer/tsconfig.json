@@ -23,6 +23,8 @@
   },
   "include": [
     "src",
+    "lab",
+    ".storybook",
     "vite.config.ts"
   ]
 }

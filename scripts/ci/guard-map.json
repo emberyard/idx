@@ -224,6 +224,7 @@
     "packages/protocol/test/compat-fixtures.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
     "packages/protocol/test/live-ports.test.ts": "Reads scripts/ only; a change under scripts/ is never a package-only change, so it takes the full lane.",
     "packages/protocol/test/live-suites.test.ts": "Reads scripts/ only; a change under scripts/ is never a package-only change, so it takes the full lane.",
-    "packages/protocol/test/observability.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11)."
+    "packages/protocol/test/observability.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
+    "packages/protocol/test/pretag-reuse.test.ts": "Reads scripts/release only; a change under scripts/ is never a package-only change, so it takes the full lane."
   }
 }
