@@ -88,6 +88,8 @@ try {
   await C.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Skip for now/.test(b.innerText))?.click()`);
   await C.send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => undefined);
   await openAllProjects(C);
+  // IDX-1146: the header strip shows only while the sidebar is hidden.
+  await C.eval(`window.__idxTest.setState({ sidebarOpen: false }); true`);
   await until('four tabs', () => C.eval(`document.querySelectorAll('[role=tablist][aria-label=Projects] [role=tab]').length >= 4`), 10000);
   const sessions = Object.fromEntries(NAMES.map((n, i) => [ids[n], sid(i + 1)]));
   await C.eval(`window.__idxTest.setState({ activeSessionByProject: ${JSON.stringify(sessions)} })`);
