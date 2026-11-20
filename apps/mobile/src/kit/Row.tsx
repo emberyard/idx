@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { AGENT_CHOICE_LABEL, CLI_MARK } from '@idx/protocol/config';
 import { BrandMark, isBrandIcon } from '../BrandMark';
-import { HAIRLINE, MEDIUM, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
+import { HAIRLINE, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { Chevron, IconTile, T, type IconName } from './base';
 import { MenuSheet, type MenuItem } from './ContextMenu';
 import { tapHaptic } from '../haptic';
@@ -66,18 +66,18 @@ export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detail
   // IDX-1256: one status mark per row, in a fixed 16 pt column before the title: working spins, needs you and failed are dots in
   // their status colour, an unread reply is a dot in the link blue. Done and idle draw nothing.
   const dotColor = detailTone === 'needs' ? c.attn : detailTone === 'error' ? c.danger : detailTone === 'new' ? c.link : null;
-  const detailColor = detailTone === 'error' ? c['danger-text'] : detailTone === 'needs' ? c['attn-text'] : detailTone === 'new' ? c.foreground : c['muted-foreground'];
+  const detailColor = detailTone === 'error' ? c['danger-text'] : detailTone === 'needs' ? c['attn-text'] : detailTone === 'new' ? c.foreground : c['ink-2'];
   const marked = dotColor !== null || detailTone === 'running';
   const trailing = accessory !== undefined ? accessory
     : variant === 'setting' ? null
-    : variant === 'selectable' ? (selected ? <Check color={c['foreground-strong']} /> : null)
-    : <Chevron color={c['subtle-foreground']} dir="right" size={SPACE.md} />;
+    : variant === 'selectable' ? (selected ? <Check color={c.accent} /> : null)
+    : <Chevron color={c['ink-3']} dir="right" size={SPACE.md} />;
   // The second line: what the chat is waiting on or what happened, after the CLI mark and the project. One line; the title says which chat.
   const second = eyebrow || detail;
   const body = (
     <>
-      {!first ? <View style={[st.line, { backgroundColor: c.separator }, marked || kind ? st.lineInset : null, icon ? st.lineIcon : null]} /> : null}
-      {icon ? <IconTile name={icon} color={c.foreground} fill={c.muted} /> : null}
+      {!first ? <View style={[st.line, { backgroundColor: c.hairline }, marked || kind ? st.lineInset : null, icon ? st.lineIcon : null]} /> : null}
+      {icon ? <IconTile name={icon} color={c.foreground} fill={c.fill} /> : null}
       <View style={st.main}>
         {children ?? (
           <>
@@ -87,15 +87,15 @@ export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detail
                   {detailTone === 'running' ? <Loader size="tiny" /> : dotColor ? <View style={[st.dot, { backgroundColor: dotColor }]} /> : null}
                 </View>
               ) : null}
-              <T style={[TYPE.body, strong || detailTone === 'new' ? SEMIBOLD : MEDIUM, st.shrink, st.grow, { color: c['foreground-strong'] }]} numberOfLines={detailLines > 1 && !kind ? 2 : 1} cutOk>{title}</T>
+              <T style={[TYPE.rowTitle, strong || detailTone === 'new' ? SEMIBOLD : null, st.shrink, st.grow, { color: c['foreground-strong'] }]} numberOfLines={detailLines > 1 && !kind ? 2 : 1} cutOk>{title}</T>
               {flag ? <Badge text={flag} tone={detailTone === 'error' ? 'danger' : 'attn'} /> : null}
-              {age ? <T style={[TYPE.footnote, TYPE.num, st.age, { color: c['subtle-foreground'] }]}>{age}</T> : null}
+              {age ? <T style={[TYPE.meta, TYPE.num, st.age, { color: c['ink-3'] }]}>{age}</T> : null}
             </View>
             {second || kind ? (
               <View style={[st.meta, marked || kind ? st.metaInset : null]}>
                 {kind ? <CliMark kind={kind} /> : null}
-                {eyebrow ? <T style={[TYPE.subhead, detail ? st.eyebrow : st.grow, { color: c['muted-foreground'] }]} numberOfLines={1}>{detail ? `${eyebrow} \u00b7` : eyebrow}</T> : null}
-                {detail ? <T style={[TYPE.subhead, st.shrink, st.grow, { color: detailColor }]} numberOfLines={kind ? 1 : detailLines}>{markText(detail, detailMark, c['foreground-strong'])}</T> : null}
+                {eyebrow ? <T style={[TYPE.secondary, detail ? st.eyebrow : st.grow, { color: c['ink-2'] }]} numberOfLines={1}>{detail ? `${eyebrow} \u00b7` : eyebrow}</T> : null}
+                {detail ? <T style={[TYPE.secondary, st.shrink, st.grow, { color: detailColor }]} numberOfLines={kind ? 1 : detailLines}>{markText(detail, detailMark, c['foreground-strong'])}</T> : null}
               </View>
             ) : null}
             {footer ? <View style={marked || kind ? st.metaInset : null}>{footer}</View> : null}
@@ -111,7 +111,7 @@ export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detail
   const pressable = (
     <Pressable accessibilityRole={role} accessibilityLabel={accessibilityLabel} accessibilityHint={accessibilityHint} accessibilityState={{ ...(variant === 'selectable' ? { selected: !!selected } : null), ...accessibilityState, ...(disabled ? { disabled: true } : null) }} disabled={disabled} onPress={onPress} onLongPress={menu && menu.length > 0 ? () => { tapHaptic(); setMenuOpen(true); } : undefined} testID={testID}
       {...(menu && menu.length > 0 ? { accessibilityActions: [{ name: 'longpress' }, ...menu.map((m) => ({ name: m.id, label: m.title }))], onAccessibilityAction: (e: { nativeEvent: { actionName: string } }) => { const a = e.nativeEvent.actionName; if (a === 'longpress') setMenuOpen(true); else menu.find((m) => m.id === a)?.onPress(); } } : null)}
-      style={({ pressed }) => [rowStyle, pressed ? { backgroundColor: c.hover } : null]}>
+      style={({ pressed }) => [rowStyle, pressed ? { backgroundColor: c.pressed } : null]}>
       {body}
     </Pressable>
   );
@@ -129,8 +129,8 @@ export function InfoRow({ title, detail, first, testID }: { title: string; detai
   const { c } = useTheme();
   return (
     <Row variant="setting" first={first} testID={testID}>
-      <T style={[TYPE.body, { color: c['foreground-strong'] }]} numberOfLines={2}>{title}</T>
-      {detail ? <T style={[TYPE.subhead, { color: c['muted-foreground'] }]} numberOfLines={2}>{detail}</T> : null}
+      <T style={[TYPE.rowTitle, { color: c['foreground-strong'] }]} numberOfLines={2}>{title}</T>
+      {detail ? <T style={[TYPE.secondary, { color: c['ink-2'] }]} numberOfLines={2}>{detail}</T> : null}
     </Row>
   );
 }
@@ -148,7 +148,7 @@ function Check({ color }: { color: string }) {
 const st = StyleSheet.create({
   grow: { flex: 1 },
   shrink: { flexShrink: 1 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: ROW_SIZES.md, paddingVertical: SPACE.sm + SPACE.xs / 2, paddingLeft: SPACE.lg, paddingRight: SPACE.md },
+  row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: ROW_SIZES.md, paddingVertical: SPACE.md, paddingLeft: SPACE.lg, paddingRight: SPACE.md },
   /** No chevron at the end: the same 16 pt edge as the left. */
   rowEnd: { paddingRight: SPACE.lg },
   line: { position: 'absolute', top: 0, left: SPACE.lg, right: 0, height: HAIRLINE },
@@ -156,7 +156,7 @@ const st = StyleSheet.create({
   lineInset: { left: SPACE.lg + LEAD + SPACE.sm },
   /** After an icon tile the hairline starts at the text, as in iOS Settings. */
   lineIcon: { left: SPACE.lg + SPACE.xl + SPACE.xs + SPACE.md },
-  main: { flex: 1, gap: SPACE.xs / 2 },
+  main: { flex: 1, gap: SPACE.xs },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   meta: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm - SPACE.xs / 2 },
   metaInset: { marginLeft: LEAD + SPACE.sm },
