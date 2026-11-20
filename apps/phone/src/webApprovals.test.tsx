@@ -96,11 +96,21 @@ describe('one approval card and deny with a note', () => {
 describe('Inbox', () => {
   const row = (id: string) => ({ session: session(id), project, item: { sessionId: id, projectId: 'p1', kind: 'permission' as const, since: 1, summary: 'Resize the hero images' } });
 
+  it('the cut check reads the command, not a short description over a long command', () => {
+    const long = `pnpm -r exec ${'--flag-number-one '.repeat(12)}`;
+    const asked = { ...perm('a', 'caution'), description: 'Runs a script', input: { command: long } } as Permission;
+    usePhone.setState({ conn: 'online', waiting: { a: asked }, loadedAt: 1 });
+    render(<ConnContext.Provider value={conn}><NeedsCard row={row('a')} now={Date.now()} /></ConnContext.Provider>);
+    expect(screen.queryByTestId(APPROVAL_TEST_IDS.allow)).toBeNull();
+    expect(screen.getByTestId('review')).toBeTruthy();
+    expect(screen.getByTestId('needs-card').textContent).toContain('--flag-number-one');
+  });
+
   it('offline keeps the chip and the command and disables the answer', () => {
     usePhone.setState({ conn: 'offline', waiting: { a: perm('a', 'safe') }, loadedAt: 1, fromCache: true });
     render(<ConnContext.Provider value={conn}><NeedsCard row={row('a')} now={Date.now()} /></ConnContext.Provider>);
     const card = screen.getByTestId('needs-card');
-    expect(card.textContent).toContain('run a');
+    expect(card.textContent).toContain(KNOWN.safe); // IDX-1241: the real command, not the description
     expect(card.querySelector('[data-testid="risk-pill"]')).toBeTruthy();
     expect(card.textContent?.match(/Resize the hero images/g)).toHaveLength(1);
     expect((screen.getByTestId(APPROVAL_TEST_IDS.allow) as HTMLButtonElement).disabled).toBe(true);

@@ -95,9 +95,12 @@ describe('Settings ▸ Labs (IDX-708)', () => {
     expect(within(li).queryByText('Nothing.')).toBeNull();
     await user.click(within(li).getByRole('button', { name: 'More' }));
     expect(within(li).getByText(/Nothing\./)).toBeInTheDocument();
+    expect(within(li).queryByRole('button', { name: 'Limited to…' })).toBeNull();
+    await user.click(within(li).getByRole('switch'));
+    await waitFor(() => expect(li).toHaveAttribute('data-lab-state', 'on'));
     await user.click(within(li).getByRole('button', { name: 'Limited to…' }));
     await waitFor(() => expect(li).toHaveAttribute('data-lab-state', 'limited'));
-    expect(client.calls.find((c) => c.method === 'labs.set')?.params).toEqual({ id: 'test.fixture', state: 'limited' });
+    expect(client.calls.filter((c) => c.method === 'labs.set').at(-1)?.params).toEqual({ id: 'test.fixture', state: 'limited' });
     expect(screen.getByText(LABS.copy.limitedProjectsNone)).toBeInTheDocument();
     await user.click(screen.getByRole('checkbox', { name: 'Alpha' }));
     await waitFor(() => expect(labs.allows('test.fixture', { projectId: 'p1' })).toBe(true));
@@ -189,7 +192,7 @@ describe('Settings ▸ About ▸ Install previous version (IDX-708)', () => {
       a: makeSession({ id: 'a', title: 'Old chat', lastEventAt: old, lastActivityAt: old }),
       b: makeSession({ id: 'b', title: 'Fresh chat', lastEventAt: Date.now(), lastActivityAt: Date.now() }),
     } } });
-    expect(await screen.findByText(AUTO_PARK.copy.previewLine(1))).toBeInTheDocument();
+    expect(await screen.findByText(new RegExp(AUTO_PARK.copy.previewLine(1).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))).toBeInTheDocument();
     await user.click(screen.getByRole('switch', { name: 'Auto-park old chats' }));
     const dlg = await screen.findByRole('dialog');
     expect(within(dlg).getByText(AUTO_PARK.copy.preview(1))).toBeInTheDocument();

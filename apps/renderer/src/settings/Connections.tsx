@@ -25,7 +25,7 @@ export function Connections() {
     <Sections>
       <PageActions><Button size="sm" variant="secondary" onClick={() => setReload((n) => n + 1)}><RefreshCw aria-hidden />Refresh</Button></PageActions>
       <Section name={MCP.copy.title} title={MCP.copy.title} bare
-        more={<>From your Claude Code settings, as the open chat sees them. Add or remove them with <code className="type-code">claude mcp</code> or a project&apos;s <code className="type-code">.mcp.json</code>.</>}>
+        more={MCP.copy.howBody}>
         {/* a Gemini or Antigravity chat has no MCP list here: the host picks the most recent running Claude chat instead */}
         <KitCard padded={false}><McpServers variant="rows" sessionId={kind === 'claude' ? sessionId : null} reload={reload} /></KitCard>
         {/* ticket 1183 r2: the per-project list sits under the card, not inside the empty message's card */}

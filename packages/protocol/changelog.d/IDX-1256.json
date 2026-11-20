@@ -1,16 +1,16 @@
 {
-  "headline": "The phone web app is two panes on a tablet or a computer, with a new message box and clearer approval cards.",
+  "headline": "The iPhone app is calmer and easier to use with one hand.",
   "new": [
-    "On a tablet or a computer the phone web app shows the chat list on the left and the open chat on the right.",
-    "Before you open a chat, the right side offers the oldest chat that waits on you, or a new chat.",
-    "The message box is one raised box: + to mention a file or paste, what the chat runs on, then the mic and Send."
+    "New chat is a button at the bottom of the Inbox, where your thumb is.",
+    "The message box is one raised box: the text on top, chat options at the left, Send at the right, and what the chat runs on in between."
   ],
-  "fixed": [
-    "An approval card shows the risk in words on top, what is asked as its title, and why it is risky under it.",
-    "Waiting cards in the list carry the same risk edge as in the chat, and the open chat is marked in the list.",
-    "The wide layout no longer claims nothing needs you while your Mac is not reachable."
+  "improved": [
+    "Chat rows are two lines: the title with its age, then the project and what is waiting, with one status mark in front.",
+    "A request card shows its risk as a coloured edge and in words, the command in a code box, and Deny and Allow across the full width.",
+    "The work of a turn is one quiet line that opens to the steps.",
+    "Sending a message gives a light tap."
   ],
   "behind": [
-    "The two old wide layouts (Inbox at 1100 px and the chat rail) are replaced by one two-pane rule in the app shell."
+    "iPhone pictures boot one simulator at a time and retry a dropped scene-server call instead of stopping the run."
   ]
 }
