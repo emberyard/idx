@@ -46,8 +46,7 @@ describe('settings, projects, usage copy', () => {
     expect(header.querySelector('[data-testid="settings-back"]')).not.toBeNull();
     const column = screen.getByTestId('settings-column');
     expect(column.style.maxWidth).toBe(`${LAYOUT.settingsColumnWidth}px`);
-    // N10-81-02: nav and column read as one group: the column sits 48 px right of the nav, not centred in the leftover width.
-    expect(column.className).toContain('ml-12');
-    expect(column.className).not.toContain('mx-auto');
+    // N10-81-02: inside the 1030 dialog the page area is only ~817 px, so the column is centred there; nav and column are one group.
+    expect(column.className).toContain('mx-auto');
   });
 });
