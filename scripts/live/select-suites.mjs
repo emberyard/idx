@@ -13,15 +13,13 @@
 //   --with-smoke                  also run RELEASE_SMOKE
 //   --except a,b                  drop these suites from the selection (the post-publish run = full set minus what the gate already ran)
 // Output: one suite name per line (package.json order). Empty output = no live suite needed.
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { dirname, join, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadavg } from 'node:os';
-import { SMOKE, RELEASE_POST_PUBLISH, META, MEASUREMENT, RUN_AS, releaseSmokeFirst, rowFor } from './suite-map.mjs';
-import { slotCount, runBounded } from './slots.mjs';
+import { SMOKE, RELEASE_POST_PUBLISH, META, MEASUREMENT, releaseSmokeFirst, rowFor } from './suite-map.mjs';
 import { liveBase, acquireRunner, releaseRunner, pidAlive } from './runner-lock.mjs';
-import { maxLoad, waitForLoad, LOAD_ABORT } from './load-guard.mjs';
+import { runSuitePool } from './suite-runner.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -353,52 +351,17 @@ async function main(argv) {
     if (!opt.run) releaseRunner(liveBase(), process.pid);
   }
   if (!opt.run) { for (const s of suites) console.log(s); return 0; }
-  const prefix = lowPriorityArgv();
-  const runOne = (s) => new Promise((resolve) => {
-    const t0 = Date.now();
-    const p = spawn('bash', [join(ROOT, 'scripts/live/live-lock.sh'), s, ...prefix, 'pnpm', '--dir', ROOT, `live:${RUN_AS[s] ?? s}`], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
-    // IDX-546: suites run side by side, so every line says which suite wrote it.
-    const tag = (stream, to) => { let buf = ''; stream.on('data', (b) => { buf += b; const lines = buf.split('\n'); buf = lines.pop(); for (const l of lines) to.write(`[${s}] ${l}\n`); }); stream.on('end', () => { if (buf) to.write(`[${s}] ${buf}\n`); }); };
-    tag(p.stdout, process.stdout); tag(p.stderr, process.stderr);
-    p.on('close', (rc) => resolve({ s, rc: rc ?? 1, sec: Math.round((Date.now() - t0) / 1000) }));
-  });
-  const conf = existsSync(join(ROOT, 'scripts/live/live-slots.conf')) ? readFileSync(join(ROOT, 'scripts/live/live-slots.conf'), 'utf8') : '';
-  const slots = opt.serial ? 1 : slotCount(process.env, conf);
-  console.error(`[live:affected] running ${suites.length} suite(s) with at most ${slots} at once`);
-  let loadAbort = null;
-  const unstarted = [];
-  const results = [];
+  let ran;
   try {
-    const ran = await runBounded(suites, slots, async (s) => {
-      if (loadAbort) { unstarted.push(s); return null; }
-      try {
-        await waitForLoad({
-          max: maxLoad(),
-          load: () => loadavg()[0],
-          sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
-          now: Date.now,
-          onWait: (load1) => console.error(`[live:affected] load ${load1.toFixed(2)} > ${maxLoad()}; waiting to start live:${s}`),
-        });
-      } catch (err) {
-        if (err?.code === LOAD_ABORT) { loadAbort = err; unstarted.push(s); return null; }
-        throw err;
-      }
-      if (loadAbort) { unstarted.push(s); return null; }
-      return runOne(s);
-    });
-    for (const r of ran) if (r) results.push(r);
+    ran = await runSuitePool(suites, { root: ROOT, serial: opt.serial, label: 'live:affected', log: console.error });
   } finally {
     releaseRunner(liveBase(), process.pid);
   }
-  if (loadAbort) console.error(`\n[live:affected] ${loadAbort.message}`);
-  if (unstarted.length) console.error(`[live:affected] not started: ${unstarted.join(', ')}`);
+  if (ran.loadAbort) console.error(`\n[live:affected] ${ran.loadAbort.message}`);
+  if (ran.unstarted.length) console.error(`[live:affected] not started: ${ran.unstarted.join(', ')}`);
   console.error('\n[live:affected] summary (read each suite\'s N/N passed line above, not only the exit code)');
-  for (const r of results) console.error(`  ${r.rc === 0 ? 'ok  ' : 'FAIL'} live:${r.s}  ${r.sec}s`);
-  return loadAbort || results.some((r) => r.rc !== 0) ? 1 : 0;
-}
-
-function lowPriorityArgv() {
-  return existsSync('/usr/bin/taskpolicy') ? ['/usr/bin/taskpolicy', '-b'] : ['nice', '-n', '10'];
+  for (const r of ran.results) console.error(`  ${r.rc === 0 ? 'ok  ' : 'FAIL'} live:${r.s}  ${r.sec}s`);
+  return ran.loadAbort || ran.results.some((r) => r.rc !== 0) ? 1 : 0;
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) process.exit(await main(process.argv.slice(2)));

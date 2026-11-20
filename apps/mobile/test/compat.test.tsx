@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import { Linking } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { PHONE_COMPAT, featureSince, legacyFeatures } from '@idx/protocol/config-compat';
-import { InboxScreen } from '../src/screens/Inbox';
+import { InboxV2 as InboxScreen } from '../src/screens/InboxV2';
 import { UpdateNeededScreen, updateCopy } from '../src/screens/UpdateNeeded';
 import { useApp } from '../src/store';
 
@@ -51,7 +51,7 @@ describe('IDX-746 update screens', () => {
 });
 
 describe('IDX-746 inline: a feature the Mac lacks', () => {
-  const base = { conn: 'online' as const, hosts: [], sessions: {}, attention: [], snoozes: [], projects: [], homeLoaded: true };
+  const base = { conn: 'online' as const, hosts: [], sessions: { a: { id: 'a', projectId: 'p', kind: 'claude', title: 'Chat a', status: 'idle', archived: false, lastEventAt: Date.now() } as never }, attention: [], snoozes: [], projects: [], homeLoaded: true };
   it('Results is greyed, with no tap, and says which IDX has it', async () => {
     useApp.setState({ ...base, compat: { source: 'version', hostVersion: '0.1.57', protocol: { current: 1, min: 1 }, features: new Set(legacyFeatures('0.1.57')), phoneMin: null, phoneLatest: null, verdict: 'ok' } });
     await render(wrap(<InboxScreen />));

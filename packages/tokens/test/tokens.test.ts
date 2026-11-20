@@ -78,11 +78,18 @@ describe('themes', () => {
       for (const role of COLOR_ROLES) expect(colors[t][role], `${t}.${role}`).toBeTruthy();
     }
   });
-  it('dark is warm charcoal, stepped: well < background < sidebar < card < popover < message', () => {
+  it('dark is near-neutral charcoal (hue 85), stepped: background < sidebar < card < message < popover, well between page and card (IDX-1259)', () => {
     const L = (role: keyof typeof colors.dark) => Number(/^oklch\(([\d.]+)/.exec(colors.dark[role])![1]);
-    const ladder = (['well', 'background', 'sidebar', 'card', 'popover', 'message'] as const).map(L);
+    const ladder = (['background', 'sidebar', 'card', 'message', 'popover'] as const).map(L);
     expect(ladder).toEqual([...ladder].sort((a, b) => a - b));
+    // IDX-1259: the code well is the panel level, a step above the page and under a card (not a black hole under the page).
+    expect(L('well')).toBeGreaterThan(L('background'));
+    expect(L('well')).toBeLessThan(L('card'));
     expect(colors.dark.background).toMatch(/ 85\)$/);
+  });
+  it('IDX-1191 gap B: the composer placeholder is the faintest ink that still clears 4.5 on the message slab', () => {
+    expect(colors.dark['composer-placeholder']).toBe('oklch(0.66 0.005 85)');
+    expect(colors.light['composer-placeholder']).toBe('oklch(0.505 0.012 85)');
   });
   it('light is ivory (warm hue 85), not neutral zinc', () => {
     expect(colors.light.background).toMatch(/^oklch\(0\.9\d+ 0\.00\d+ 85\)$/);
@@ -107,13 +114,13 @@ describe('themes', () => {
 });
 
 describe('scales', () => {
-  it('IDX-1170: the title ladder is page 22/600, section 17/600, card 14/500, all from the type roles', () => {
+  it('IDX-1259: the title ladder is page 28/600, section 20/600, card 17/600, all from the type roles', () => {
     expect(titles.page).toEqual({ text: 'title-page', weight: '600' });
     expect(titles.section).toEqual({ text: 'title-section', weight: '600' });
-    expect(titles.card).toEqual({ text: 'ui', weight: '500' }); // ticket 1183: card titles 14/500
-    expect(text[titles.page.text]).toEqual(['22px', '28px']);
-    expect(text[titles.section.text]).toEqual(['17px', '24px']);
-    expect(text[titles.card.text]).toEqual(['14px', '20px']); // IDX-1183: card titles are 14/500 (direction 1.5)
+    expect(titles.card).toEqual({ text: 'title-card', weight: '600' }); // IDX-1259 (DESIGN-V3): card titles 17/600
+    expect(text[titles.page.text]).toEqual(['28px', '34px']);
+    expect(text[titles.section.text]).toEqual(['20px', '28px']);
+    expect(text[titles.card.text]).toEqual(['17px', '24px']); // IDX-1259: card titles lead at 17/600
     expect(text[titles.page.text][0]).not.toBe(text.sm[0]);
   });
   it('IDX-1170: the old text keys are aliases of the roles that replace them (same size and line where the role did not move)', () => {
@@ -136,9 +143,9 @@ describe('scales', () => {
     for (const k of ['caption', 'meta', 'ui', 'code', 'stat'] as const) expect(typeRoles[k].numerals, k).toBe('tabular');
     for (const k of ['read', 'title-page', 'title-section', 'title-card'] as const) expect(typeRoles[k].numerals, k).toBe('proportional');
   });
-  it('IDX-1173: answer headings step down 22 > 20 > 17 > 15, h3 and h4 differ by weight, and the phone roles name real iOS steps', () => {
+  it('IDX-1173 / IDX-1259: answer headings step down 28 > 22 > 20 > 16, h3 and h4 differ by weight, and the phone roles name real iOS steps', () => {
     const px = (k: keyof typeof text) => Number.parseFloat(text[k][0]);
-    expect([px('title-page'), px('md-h1'), px('title-section'), px('read')]).toEqual([22, 20, 17, 15]);
+    expect([px('title-page'), px('md-h1'), px('title-section'), px('read')]).toEqual([28, 22, 20, 16]);
     expect([typeRoles['md-h1'].weight, typeRoles['md-h2'].weight, typeRoles['md-h3'].weight, typeRoles['md-h4'].weight]).toEqual(['600', '600', '600', '500']);
     expect(typeRoles['md-h2'].text).toBe('read');
     expect(typeRoles.button).toMatchObject({ text: 'ui', weight: '500' });
@@ -156,6 +163,9 @@ describe('scales', () => {
     expect(radius.md).toBe('8px');
     expect(size.topbar).toBe('44px');
     expect(size.sidebar).toBe('280px');
+    expect(size.toast).toBe('400px');
+    expect(size['model-menu']).toBe('200px');
+    expect(size['model-menu-max']).toBe('320px');
     expect(size['page-gutter']).toBe('clamp(20px, 2.2cqw, 48px)');
     expect(size['page-wide']).toBe('100%');
     expect(size['page-side']).toBe('480px');
@@ -178,6 +188,24 @@ describe('motion (IDX-61: calm and quick, never bouncy)', () => {
     expect(ms(motion.base)).toBeLessThan(ms(motion.slow));
     expect(ms(motion.exit)).toBeLessThanOrEqual(ms(motion.fast));
     for (const k of ['fast', 'base', 'slow', 'exit', 'panel', 'stream-fade'] as const) expect(ms(motion[k]), k).toBeLessThanOrEqual(300);
+  });
+  it('instant is a cut, quick sits in 100–150 and matches fast, base stays 180 and slow stays 240', () => {
+    expect(motion.instant).toBe('0ms');
+    expect(ms(motion.quick)).toBeGreaterThanOrEqual(100);
+    expect(ms(motion.quick)).toBeLessThanOrEqual(150);
+    expect(motion.quick).toBe(motion.fast);
+    // design direction v3 §1.9
+    expect(motion.base).toBe('160ms');
+    expect(motion.list).toBe('180ms');
+    expect(motion.slow).toBe('220ms');
+    expect(motion.panel).toBe('220ms');
+    expect(ease.enter).toBe('cubic-bezier(0.2, 0.8, 0.2, 1)');
+    expect(ms(motion.attention)).toBe(1200);
+  });
+  it('enter is the arrive curve and exit is the leave curve', () => {
+    expect(ease.enter).toBe(ease.out);
+    expect(ease.exit).toBe(ease.in);
+    expect(ease.enter).not.toBe(ease.exit);
   });
   it('no curve overshoots (every y control point in 0..1)', () => {
     for (const [name, curve] of Object.entries(ease)) {

@@ -32,6 +32,14 @@ export const BUMPED_PACKAGE_JSON = [
 const README = 'README.md';
 const CONFIG = 'packages/protocol/src/config.ts';
 const CHANGELOG = 'packages/protocol/src/changelog.ts';
+/**
+ * A blocking test reads the file. The notes lane must not skip it.
+ * On a pull request into dev, that package's own tests run and dependents are not rebuilt:
+ * a markdown edit does not change their types.
+ */
+export const DOC_READS = [
+  ['docs/design/design-language.md', '@idx/tokens'],
+];
 const FRAGMENT_RE = /^packages\/protocol\/changelog\.d\/[A-Za-z0-9._-]+\.json$/;
 const FIXTURE_RE = new RegExp(`^packages/protocol/fixtures/host/${SEMVER}\\.json$`);
 /** A real bump always touches these; a "bump" without them is something else. */
@@ -60,6 +68,9 @@ export const LIGHT_PACKAGES = [
   ['packages/phone-core/', '@idx/phone-core'],
   ['packages/protocol/', '@idx/protocol'],
   ['packages/tokens/', '@idx/tokens'],
+  // Nested workspace (packages/salvage/*, not packages/*). Left out, a salvage-only
+  // pull request into dev took the full lane and re-ran every package.
+  ['packages/salvage/pty/', '@idx/salvage-pty'],
   ['services/relay/', '@idx/relay'],
 ];
 
@@ -87,6 +98,8 @@ export function withDependents(changed, deps) {
 export function changedPackages(files) {
   const names = new Set();
   for (const f of files) {
+    const doc = DOC_READS.find(([path]) => path === f);
+    if (doc) { names.add(doc[1]); continue; }
     const hit = LIGHT_PACKAGES.find(([prefix]) => f.startsWith(prefix));
     if (!hit) return null;
     names.add(hit[1]);
@@ -107,6 +120,8 @@ export function isNotesOnly(files) {
   for (const f of files) {
     if (/^scripts\/(release-notes\.ts|check-readme-version\.mjs|check-personal-strings\.mjs|check-rollback-schemas\.mjs|personal-strings\.allow\.json|drift-fakes\.mjs|drift-fakes-lib\.mjs)$/.test(f)) return false;
     if (f.startsWith('scripts/compat/') || f.startsWith('scripts/headless/')) return false;
+    // meaning.test.ts reads this file. Treating it as notes skipped that test (a green merge with a broken meaning map).
+    if (DOC_READS.some(([path]) => path === f)) return false;
     if (f.startsWith('docs/design/') || f.startsWith('packages/protocol/changelog.d/')) continue;
     if (/^docs\/[^/]+\.md$/.test(f)) continue;
     return false;
@@ -205,14 +220,17 @@ export function classify({ branch = '', title = '', sameRepo = false, nameStatus
     // those changes the phone apps are tested, not only typechecked (#909 reworded protocol, merged green, broke the phone tests).
     const phoneRead = changed.some((p) => SHARED_WITH_PHONES.includes(p));
     const packages = phoneRead ? affected.filter((p) => changed.includes(p) || PHONE_APPS.includes(p)) : changed;
-    const dependents = affected.filter((p) => !packages.includes(p));
+    // A doc a test reads does not change dependent types, so the world is not typechecked for that edit alone.
+    const docOnly = files.every((f) => DOC_READS.some(([path]) => path === f));
+    const dependents = docOnly ? [] : affected.filter((p) => !packages.includes(p));
     // IDX-1188: a test in another package that reads what this PR changed must run too. No map = doubt = full lane.
     if (guardMap === null) return asFull('guard map not available');
     const testedDirs = LIGHT_PACKAGES.filter(([, name]) => packages.includes(name)).map(([prefix]) => prefix.replace(/\/$/, ''));
     const guards = guardsFor(files, testedDirs, guardMap);
     // Tests run for the packages that changed. Dependents are typechecked and built only:
     // a protocol change would otherwise re-run every app suite and the light lane would not be light.
-    return { lane: 'light', heavy: false, fast: false, light: true, renderer: packages.includes('@idx/renderer'), regression: false, packages: packages.join(','), dependents: dependents.join(','), guards: guards.join(','), reason: `pull request into dev: test ${packages.join(',')} typecheck ${affected.join(',')}` };
+    const typecheck = [...new Set([...packages, ...dependents])].sort();
+    return { lane: 'light', heavy: false, fast: false, light: true, renderer: packages.includes('@idx/renderer'), regression: false, packages: packages.join(','), dependents: dependents.join(','), guards: guards.join(','), reason: `pull request into dev: test ${packages.join(',')} typecheck ${typecheck.join(',')}` };
   }
   if (!b) return asFull('branch is not a release bump branch');
   const t = TITLE_RE.exec(String(title));

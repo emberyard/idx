@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { accountFor, type Connection } from '@idx/phone-core';
+import { accountFor, has, type Connection } from '@idx/phone-core';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_REMOTE, permissionModeInfo, phoneStartMode, type PhoneKind } from '@idx/protocol/config';
 import { back, go, upsertSession, useApp } from '../store';
 import { BIG, HAIRLINE, MAX_SCALE, RADIUS, SPACE, TYPE, useTheme } from '../theme';
@@ -25,6 +26,7 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
   const safety = useApp((x) => x.safety);
   const choices = useMemo(() => projects.filter((p) => !p.archived).sort((a, b) => b.lastOpenedAt - a.lastOpenedAt).slice(0, 12), [projects]);
   const agents = useMemo(() => PHONE_REMOTE.kinds.filter((k) => accountFor(profiles, k) !== undefined), [profiles]);
+  const allowNone = useApp((x) => x.compat !== null && has(x.compat, 'quick.chat'));
   const [projectId, setProjectId] = useState<string | null>(initialProject ?? null);
   const [kind, setKind] = useState<PhoneKind | null>(null);
   const [mode, setMode] = useState<string | null>(null);
@@ -34,7 +36,7 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [projectsOpen, setProjectsOpen] = useState(false);
-  const pid = projectId ?? choices[0]?.id ?? null;
+  const pid = projectId;
   const agent = kind ?? agents[0] ?? null;
   const startMode = mode ?? (pid ? phoneStartMode(safety, pid, NATIVE_START_MODES) : PHONE_REMOTE.defaultMode);
   const account = agent ? accountFor(profiles, agent) : undefined;
@@ -48,12 +50,16 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
   }, [conn, account?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const start = async () => {
-    if (!pid || !agent || !text.trim()) return;
+    if (!agent || !text.trim()) return;
+    if (!pid && !allowNone) { setError(PHONE_WEB.copy.newChatEmpty.updateMac); return; }
     setBusy(true);
     setError(null);
     try {
       const account = accountFor(profiles, agent);
-      const session = await conn.call('session.create', { projectId: pid, kind: agent, permissionMode: startMode as (typeof NATIVE_START_MODES)[number], ...(account ? { profileId: account.id } : {}), ...(model ? { model } : {}) });
+      const opts = { kind: agent, permissionMode: startMode as (typeof NATIVE_START_MODES)[number], ...(account ? { profileId: account.id } : {}), ...(model ? { model } : {}) };
+      const session = pid
+        ? await conn.call('session.create', { projectId: pid, ...opts })
+        : (await conn.call('session.quickStart', { ...opts, firstPrompt: text.trim() })).session;
       upsertSession(session);
       await conn.call('session.send', { id: session.id, input: { text: text.trim() } });
       go({ name: 'chat', id: session.id });
@@ -70,7 +76,8 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
         <ScrollView style={{ flex: 1, marginBottom: SPACE.sm + BIG + HAIRLINE + (keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm)) }} contentContainerStyle={st.page} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
           <Textarea style={st.field} value={text} onChangeText={setText}
             placeholder={A.firstMessagePlaceholder} accessibilityLabel={A.firstMessagePlaceholder} testID="first-message" />
-          {choices.length === 0 ? <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>{A.noProjects}</T>
+          {allowNone ? <Chip on={pid === null} label={GLOSSARY.noProject} onPress={() => setProjectId(null)} testID="project-none" /> : choices.filter((p) => !p.quick).length === 0 ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="new-chat-update-mac">{PHONE_WEB.copy.newChatEmpty.updateMac}</T> : null}
+          {choices.length === 0 ? null
             : choices.length > N.projectChipMax ? (
               <>
               <T style={[TYPE.footnote, st.cap, { color: c['muted-foreground'] }]}>{N.project}</T>
@@ -127,7 +134,7 @@ export function NewChatScreen({ conn, projectId: initialProject }: { conn: Conne
           {error ? <RpcNote raw={error} testID="new-chat-error" /> : null}
         </ScrollView>
         <View style={[st.bottom, { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopColor: c.separator, backgroundColor: c.background, paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }]}>
-          <Button size="big" variant="primary" label={busy ? A.starting : A.start} onPress={() => void start()} disabled={busy || !pid || !agent || !text.trim()} testID="start-chat" />
+          <Button size="big" variant="primary" label={busy ? A.starting : A.start} onPress={() => void start()} disabled={busy || !agent || !text.trim()} testID="start-chat" />
         </View>
       </KeyboardAvoidingView>
     </Screen>

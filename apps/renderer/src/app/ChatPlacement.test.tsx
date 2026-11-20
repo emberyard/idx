@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { act, cleanup, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
@@ -21,7 +24,12 @@ describe('new-chat placement (IDX-15)', () => {
   it('an existing chat with nothing in it centres the composer and says so (ticket 375): it is not a draft', () => {
     renderWithIdx(<ChatView />, { state: state('repo') });
     expect(placement()).toBe('center');
-    expect(screen.getByRole('heading', { name: 'Write below. This chat is empty.' })).toBeInTheDocument();
+    const heading = screen.getByRole('heading', { name: 'What should we work on?' });
+    expect(heading).toHaveClass('hero-title');
+    expect(heading).not.toHaveClass('page-title');
+    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../styles.css'), 'utf8');
+    expect(css).not.toContain('margin-bottom: 28vh');
+    expect(css).toContain("[data-placement='center']:not([data-new-chat-page]) [data-testid='composer-slot'] { margin-top: calc(var(--idx-size-spacing) * 4); margin-bottom: 0; }");
     expect(screen.getByRole('banner', { name: 'Chat' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: /Start a chat/ })).toBeNull();
     expect(screen.getByRole('form', { name: 'Composer' })).toBeInTheDocument();
@@ -32,14 +40,23 @@ describe('new-chat placement (IDX-15)', () => {
 
   it('a quick chat uses the quick-chat copy, not its generated folder name', () => {
     renderWithIdx(<ChatView />, { state: { ...state('sandbox'), activeSessionByProject: {} } });
-    expect(screen.getByRole('heading', { name: 'What should we work on today?' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'What should we work on?' })).toBeInTheDocument();
     expect(screen.queryByText(/site/)).toBeNull();
   });
 
   it('no session yet is the same centred state', () => {
     renderWithIdx(<ChatView />, { state: { ...state('repo'), activeSessionByProject: {} } });
     expect(placement()).toBe('center');
-    expect(screen.getByRole('heading', { name: 'What should we work on in site?' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'What should we work on?' })).toBeInTheDocument();
+  });
+
+  it('a running chat docks the composer on the floor', () => {
+    const working = state('repo', true);
+    working.sessions.s1 = makeSession({ id: 's1', projectId: 'p1', status: 'working' });
+    renderWithIdx(<ChatView />, { state: working });
+    expect(placement()).toBe('dock');
+    expect(screen.getByTestId('composer-slot')).toHaveClass('mt-auto');
+    expect(screen.getByTestId('chat-below')).toHaveClass('grow-0');
   });
 
   it('one turn docks the composer; the header stays above the thread', () => {

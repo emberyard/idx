@@ -27,7 +27,7 @@ const files = {
 const rel = (k: string) => k.replace(/^\.\.\//, '');
 
 /** Roles a component may name for a title or a label; a heading with none of them is hand-sized. */
-export const TITLE_UTILITIES = ['page-title', 'section-title', 'card-title', 'group-label', 'sr-only'] as const;
+export const TITLE_UTILITIES = ['page-title', 'section-title', 'card-title', 'group-label', 'hero-title', 'sr-only'] as const;
 const HEADING = /<h[1-6](?=[\s>])[^>]*>/g;
 /** Hand-sized headings in a source: `<h1-6>` open tags with no title utility, and no `sr-only`. */
 export function handSizedHeadings(src: string): number {
@@ -54,7 +54,7 @@ const BASELINE_LEADING: Record<string, number> = {};
 const BASELINE_HAND_CODE: Record<string, number> = {};
 
 const RULES: Array<[string, (src: string) => number, Record<string, number>]> = [
-  ['a heading with no title utility (use page-title, section-title, card-title or group-label)', handSizedHeadings, BASELINE_HEADINGS],
+  ['a heading with no title utility (use page-title, section-title, card-title, group-label or hero-title)', handSizedHeadings, BASELINE_HEADINGS],
   ['a size off the type scale (text-2xl..6xl, text-base|lg|xl, text-[..])', (s) => count(s, OFF_SCALE), BASELINE_OFF_SCALE],
   ['a raw leading-* utility (the role sets the line height)', (s) => count(s, RAW_LEADING), BASELINE_LEADING],
   ['code spelled by hand (font-mono + a size): use type-code or type-code-inline', (s) => count(s, HAND_CODE), BASELINE_HAND_CODE],
@@ -66,6 +66,7 @@ describe('type guard: desktop', () => {
     expect(handSizedHeadings('<h2 className="text-sm font-medium">x</h2>')).toBe(1);
     expect(handSizedHeadings('<h2 className="card-title">x</h2>')).toBe(0);
     expect(handSizedHeadings('<h1 className="sr-only">x</h1>')).toBe(0);
+    expect(handSizedHeadings('<h1 className="hero-title">x</h1>')).toBe(0);
     expect(count('<p className="text-2xl text-lg leading-snug">', OFF_SCALE)).toBe(2);
     expect(count('className="text-xs leading-snug text-meta"', RAW_LEADING)).toBe(1);
     expect(count('className="font-mono text-xs"', HAND_CODE)).toBe(1);
@@ -99,15 +100,15 @@ describe('type guard: desktop', () => {
       if (u !== 'type-code-inline') expect(body, u).toMatch(/line-height:/);
     }
     expect(utility('type-caption')).toContain('0.01em');
-    expect(utility('page-title')).toContain('-0.01em');
+    expect(utility('page-title')).toContain('-0.015em'); // ticket 1259
   });
   it('role weights are 400, 500 or 600 only', () => {
     for (const [name, r] of Object.entries(typeRoles)) expect(['400', '500', '600'], name).toContain(r.weight);
     for (const m of css.replace(/@font-face \{[^}]*\}/g, '').matchAll(/font-weight:\s*([^;}\s]+)/g)) expect(['400', '500', '600', 'inherit', 'var(--idx-title-page-weight)', 'var(--idx-title-section-weight)', 'var(--idx-title-card-weight)'], m[0]).toContain(m[1]);
   });
-  it('the answer reads at the message box size, and its headings step down from the page title: 22 > 20 > 17 > 15', () => {
+  it('the answer reads at the message box size, and its headings step down from the page title: 28 > 22 > 20 > 16 (ticket 1259)', () => {
     const px = (v: string) => Number.parseFloat(v);
-    expect(text.read).toEqual(['15px', '24px']);
+    expect(text.read).toEqual(['16px', '26px']);
     expect(px(text['title-page'][0])).toBeGreaterThan(px(text['md-h1'][0]));
     expect(px(text['md-h1'][0])).toBeGreaterThan(px(text['title-section'][0]));
     expect(px(text['title-section'][0])).toBeGreaterThan(px(text.read[0]));
