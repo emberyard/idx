@@ -87,10 +87,12 @@ export const PAIRS: readonly Pair[] = [
   T('body text on card', 'foreground', ['card']),
   T('inline code text', 'foreground', ['background', 'overlay-hover']),
   T('work-row text (foreground/80)', ['foreground', 80], ['background']),
-  // A placeholder is body-size text (4.5:1). The renderer paints it as `placeholder:text-muted-foreground` or `placeholder:text-subtle-foreground`
-  // at full strength (the old pair measured muted/70 at 3:1, a class nothing paints), so those two on the surfaces below are the placeholder pairs.
+  // A placeholder is body-size text (4.5:1). Fields paint `placeholder:text-muted-foreground` or `placeholder:text-subtle-foreground`
+  // at full strength (the old pair measured muted/70 at 3:1, a class nothing paints). The composer textarea paints
+  // `placeholder:text-composer-placeholder` on the message slab (IDX-1191 gap B); other fields stay on subtle or muted.
   T('placeholder (muted) on window', 'muted-foreground', ['background']),
   T('placeholder (subtle) on card', 'subtle-foreground', ['card']),
+  T('composer placeholder on the message slab', 'composer-placeholder', ['background', 'message']),
   T('placeholder (muted) on sidebar', 'sidebar-muted-foreground', ['sidebar', 'grain']),
   T('subtle text (labels, placeholders) on window', 'subtle-foreground', ['background']),
   T('subtle text on card', 'subtle-foreground', ['card']),
