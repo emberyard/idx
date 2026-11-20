@@ -3,15 +3,15 @@ import { useToastSession } from './toastSession';
 import { tuned } from '../theme/prefs';
 import { RENDERER } from '#config';
 import { size } from '@idx/tokens';
-import { CircleAlert, CircleCheck, Info, MoreHorizontal, TriangleAlert, X } from 'lucide-react';
+import { CircleAlert, MoreHorizontal, TriangleAlert, X } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { cn } from '../lib/cn';
 import { uid } from '../lib/uid';
 import { Button, IconButton } from './Button';
 import { DropdownMenu } from './DropdownMenu';
-import { exitMs } from './presence';
 import { StatusGlyph } from './StatusGlyph';
+import { exitMs } from './presence';
 
 export interface ToastInput {
   title: string;
@@ -80,10 +80,16 @@ export const toast = (t: ToastInput): string => useToasts.getState().push(t);
 
 /** ticket 1164: the contract's variants. A toast with an Undo action is `undo` (the phones draw it with the same 5 s window); every non-error tone is `info`. */
 export const TOAST_VARIANTS = ['info', 'undo', 'error'] as const;
-const ICON = { neutral: Info, success: CircleCheck, warning: TriangleAlert, attn: TriangleAlert, error: CircleAlert } as const;
-const TINT = { neutral: 'text-muted-foreground', success: 'text-ok-text', warning: 'text-muted-foreground', attn: 'text-attn-text', error: 'text-danger-text' } as const;
 /** The lead word a screen reader hears before the title, so the tone is never colour alone. */
 const LEAD = { neutral: '', success: 'Done. ', warning: 'Warning. ', attn: 'Needs you. ', error: 'Error. ' } as const;
+
+/** Skip the lead when the title already starts with that word, so a reader does not hear it twice. */
+export function toastLead(tone: keyof typeof LEAD, title: string): string {
+  const lead = LEAD[tone];
+  if (!lead) return '';
+  const word = lead.trim().replace(/\.$/, '');
+  return title === word || title.startsWith(`${word} `) || title.startsWith(`${word}.`) ? '' : lead;
+}
 
 /**
  * ticket 218: a calm tip never sits on the composer's Send / Attach row (it did in short windows, where the bottom-right
@@ -178,19 +184,26 @@ export function ToastViewport() {
   );
 }
 
+function ToastMark({ tone }: { tone: NonNullable<ToastInput['tone']> }) {
+  if (tone === 'error') return <CircleAlert aria-hidden data-toast-mark="error" className="size-icon shrink-0 text-danger-text" />;
+  if (tone === 'attn') return <span data-toast-mark="attn" className="inline-flex shrink-0"><StatusGlyph kind="answer" label="Needs you" /></span>;
+  if (tone === 'warning') return <TriangleAlert aria-hidden data-toast-mark="warning" className="size-icon shrink-0 text-foreground" />;
+  return null;
+}
+
 function ToastCard({ t, onDismiss, onHold }: { t: ToastItem; onDismiss: (id: string) => void; onHold: (id: string, on: boolean) => void }) {
   const tone = t.tone ?? 'neutral';
-  const Icon = ICON[tone];
+  const lead = toastLead(tone, t.title);
+  const single = Boolean(t.line) || (!t.description && !t.action && !t.secondaryAction);
   return (
     <div role={tone === 'error' ? 'alert' : 'status'} data-kit="toast" data-variant={tone === 'error' ? 'error' : t.undo ? 'undo' : 'info'} data-closing={t.leaving || undefined}
       onMouseEnter={() => onHold(t.id, true)} onMouseLeave={() => onHold(t.id, false)} onFocus={() => onHold(t.id, true)} onBlur={() => onHold(t.id, false)}
       onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onDismiss(t.id); } }}
-      className={cn('pointer-events-auto flex animate-toast-in rounded-lg border border-border bg-popover shadow-menu data-[closing]:pointer-events-none data-[closing]:animate-toast-out', t.line ? 'items-center gap-2 px-3 py-1.5' : 'gap-2.5 p-3')}>
-      {t.line ? null : tone === 'attn'
-        ? <span aria-hidden data-toast-mark="attn" className="mt-0.5 inline-flex size-icon shrink-0 items-center justify-center"><StatusGlyph kind="approval" label="Needs you" /></span>
-        : <Icon aria-hidden data-toast-mark={tone} className={cn('mt-0.5 size-icon shrink-0', TINT[tone])} />}
+      className={cn('pointer-events-auto flex animate-toast-in rounded-lg border border-border bg-card shadow-menu data-[closing]:pointer-events-none data-[closing]:animate-toast-out', single ? 'items-center gap-2 px-3 py-1.5' : 'items-start gap-2.5 p-3')}>
+      {/* Neutral and success stay as words. Needs you keeps its triangle. A warning keeps an ink triangle. An error keeps the alert. */}
+      {!t.line ? <ToastMark tone={tone} /> : null}
       <div className={cn('min-w-0 flex-1', t.line && 'truncate')}>
-        <p className={cn('text-sm', t.line && 'truncate')}><span className="sr-only">{LEAD[tone]}</span>{t.title}</p>
+        <p className={cn('text-sm', t.line && 'truncate')}>{lead ? <span className="sr-only">{lead}</span> : null}{t.title}</p>
         {t.description ? <p className="text-xs text-muted-foreground">{t.description}</p> : null}
         {t.action || t.secondaryAction ? (
           // ticket 631: the actions wrap in a narrow card instead of running past its edge (a clipped "Turn off all hints").
