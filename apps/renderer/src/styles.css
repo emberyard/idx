@@ -275,10 +275,13 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
 }
 /* ticket 1183 (RM-15): a selected tab is the selected overlay fill, the same one Segmented, rows and menus use (no inset underline). */
 .idx-tab {
-  padding-bottom: calc(var(--idx-size-hairline) * 2);
+  /* ticket 1259: the 2 px under every tab is a transparent edge; the active tab paints it in the accent (primary ink + accent underline,
+     DESIGN-V3). A border, not a shadow or gradient, so the tab never changes size. */
+  border-bottom: calc(var(--idx-size-hairline) * 2) solid transparent;
 }
 .idx-tab[aria-selected='true'] {
   background-color: var(--idx-overlay-selected);
+  border-bottom-color: var(--idx-accent-solid);
 }
 @utility composer-surface {
   background-color: var(--idx-message);
@@ -342,7 +345,7 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
   font-size: var(--idx-title-page-size);
   line-height: var(--idx-title-page-leading);
   font-weight: var(--idx-title-page-weight);
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
   color: var(--idx-foreground-strong);
 }
 @utility section-title {
@@ -351,12 +354,12 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
   font-weight: var(--idx-title-section-weight);
   color: var(--idx-foreground-strong);
 }
-/* New chat greeting: 28/500. Not a role of the type scale; used once. */
+/* New chat greeting: ticket 1259, the page title role (28/34, 600, slight negative tracking). */
 @utility hero-title {
-  font-size: calc(var(--idx-title-page-size) * 28 / 22);
-  line-height: calc(var(--idx-title-page-leading) * 34 / 28);
-  font-weight: 500;
-  letter-spacing: -0.01em;
+  font-size: var(--idx-title-page-size);
+  line-height: var(--idx-title-page-leading);
+  font-weight: var(--idx-title-page-weight);
+  letter-spacing: -0.015em;
   color: var(--idx-foreground-strong);
 }
 @utility card-title {
@@ -365,7 +368,7 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
   font-weight: var(--idx-title-card-weight);
   color: var(--idx-foreground-strong);
 }
-/* Change 20: the approval title is 14/600. Other card titles stay 14/500. */
+/* Change 20 / ticket 1259: the approval title is the card title role at 600 (17/24). */
 @utility approval-title {
   font-size: var(--idx-title-card-size);
   line-height: var(--idx-title-card-leading);

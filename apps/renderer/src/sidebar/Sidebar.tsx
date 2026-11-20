@@ -43,7 +43,7 @@ function NavItem({ icon, label, keys, current, onClick, count, title, testId, ro
   // ticket 1164 (K2): the nav row is the kit `Row` (nav, 32). The count and the key hint share the right edge; the hint takes the count's place on hover (no shift).
   const hasMeta = count !== undefined || !!keys;
   return (
-    <Row variant="nav" size="md" title={label} leading={icon} selected={current}
+    <Row variant="nav" size="md" title={label} leading={icon} selected={current} accent
       onClick={() => { onClick(); if (keys) hintShortcut(keys, label); }}
       controlProps={{ ...(testId ? { 'data-testid': testId } : {}), ...(roving ? { 'data-roving': 'nav' } : {}) }}
       {...(hasMeta ? { meta: (
