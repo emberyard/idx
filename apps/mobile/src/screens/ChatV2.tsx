@@ -130,8 +130,11 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const label = modelLabel(session?.model, names, CN.modelFallback);
 
   const followIfStuck = useCallback(() => {
-    if (stick.current) list.current?.scrollToEnd({ animated: false });
-    else setShowJump(true);
+    if (stick.current) {
+      list.current?.scrollToEnd({ animated: false });
+      // The decision rows measure their width after the first paint and grow the footer; follow that growth too.
+      for (const ms of [60, 220, 600]) setTimeout(() => { if (stick.current) list.current?.scrollToEnd({ animated: false }); }, ms);
+    } else setShowJump(true);
   }, []);
 
   const submit = async (t: string) => {

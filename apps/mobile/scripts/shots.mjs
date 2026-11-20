@@ -22,7 +22,7 @@ const bundleId = JSON.parse(readFileSync(join(here, '../app.json'), 'utf8')).exp
 const sceneSrc = readFileSync(join(here, '../src/shots.tsx'), 'utf8');
 const sceneBlock = sceneSrc.slice(sceneSrc.indexOf('export const SCENES'), sceneSrc.indexOf('function seed'));
 const scenes = [...sceneBlock.matchAll(/^\s+(?:'([^']+)'|([A-Za-z][\w-]*)):\s*\{/gm)].map((m) => m[1] || m[2]).filter((id) => !process.env.SHOTS_ONLY || process.env.SHOTS_ONLY.split(',').includes(id));
-if (scenes.length < 5) throw new Error('could not read scene ids from src/shots.tsx');
+if (scenes.length < (process.env.SHOTS_ONLY ? 1 : 5)) throw new Error('could not read scene ids from src/shots.tsx');
 const phones = [
   { name: 'iPhone SE', type: 'com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation' },
   { name: 'iPhone 16 Pro', type: 'com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro' },
@@ -81,6 +81,7 @@ const run = (cmd, argv) => {
   if (r.status !== 0) throw new Error(`${cmd} ${argv.join(' ')}: ${(r.stderr || r.stdout).split('\n')[0]}`);
   return r.stdout.trim();
 };
+const shotPort = process.env.EXPO_PUBLIC_SHOT_PORT ?? '8765';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Luma standard deviation of a PNG. A solid or near-uniform frame (a missed paint) is under 5. */
@@ -151,12 +152,12 @@ const failures = [];
 let server;
 try {
   server = spawn(process.execPath, [join(here, 'maestro/scene-server.mjs'), 'inbox'], {
-    env: { ...process.env, EXPO_PUBLIC_SHOT_PORT: '8765' },
+    env: { ...process.env, EXPO_PUBLIC_SHOT_PORT: shotPort },
     stdio: 'ignore',
   });
   const up = Date.now() + 10_000;
   while (Date.now() < up) {
-    try { await fetch('http://127.0.0.1:8765/status'); break; } catch { await sleep(100); }
+    try { await fetch(`http://127.0.0.1:${shotPort}/status`); break; } catch { await sleep(100); }
   }
   for (const phone of phones) {
     const udid = run('xcrun', ['simctl', 'create', `IDX shots ${phone.name}`, phone.type, runtime.identifier]);
@@ -170,7 +171,7 @@ try {
       for (const scene of scenes) {
         let posted = null;
         for (let i = 0; i < 4 && !posted; i += 1) {
-          try { posted = await fetch('http://127.0.0.1:8765/scene', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: scene }) }).then((r) => r.json()); }
+          try { posted = await fetch(`http://127.0.0.1:${shotPort}/scene`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: scene }) }).then((r) => r.json()); }
           catch { await sleep(300); }
         }
         if (!posted?.n) { failures.push(`${scene} ${appearance} ${phone.name}: scene server did not answer`); log(`FAIL scene server for ${scene}`); continue; }
@@ -186,7 +187,7 @@ try {
           while (Date.now() < deadline) {
             await sleep(400);
             try {
-              const status = await fetch('http://127.0.0.1:8765/status').then((r) => r.json());
+              const status = await fetch(`http://127.0.0.1:${shotPort}/status`).then((r) => r.json());
               if (status.acked === want) { settled = true; break; }
             } catch { /* server still coming up */ }
           }

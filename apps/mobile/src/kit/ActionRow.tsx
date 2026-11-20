@@ -34,7 +34,7 @@ export function ActionRow({ actions, testID }: { actions: readonly RowAction[]; 
             const a = byId.get(id)!;
             return (
               <Button key={id} size="big" variant={a.variant ?? (a.primary ? 'primary' : 'secondary')} label={a.label} testID={a.testID}
-                {...(a.disabled ? { disabled: true } : {})} onPress={a.onPress} {...(a.accessibilityLabel ? { accessibilityLabel: a.accessibilityLabel } : {})} style={row.length === 1 ? st.full : st.share} />
+                {...(a.disabled ? { disabled: true } : {})} onPress={a.onPress} {...(a.accessibilityLabel ? { accessibilityLabel: a.accessibilityLabel } : {})} style={row.length === 1 ? st.single : st.share} />
             );
           })}
         </View>
@@ -52,5 +52,6 @@ const st = StyleSheet.create({
   wrap: { gap: SPACE.md, alignSelf: 'stretch' },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.md, alignSelf: 'stretch' },
   full: { alignSelf: 'stretch' },
+  single: { flexBasis: '100%', flexGrow: 1 },
   share: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: '48%' },
 });
