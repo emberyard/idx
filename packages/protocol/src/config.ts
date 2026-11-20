@@ -7055,7 +7055,7 @@ export const GEMINI_STATUS_MARKERS = {
   },
   agy: {
     needsYou: [
-      'Run this command\\?', 'Allow (creation of|access to) this (file|URL)\\?', 'Allow commands outside the sandbox',
+      'Run this command\\?', 'Allow (creation of|access to) this (file|URL)\\?', 'Allow sandbox bypass',
       'Allow administrator elevation\\?', 'Do you want to proceed\\?', 'Yes, allow (tool call|access|creation)',
       'Yes, accept this change',
     ],
