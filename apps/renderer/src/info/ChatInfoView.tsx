@@ -22,7 +22,7 @@ import { stripAccounts } from '../usage/stripModel';
 import { setUsagePanelOpen } from '../usage/usagePanel';
 import { useAccountCapabilities } from '../accounts/capabilities';
 import { agentOfSession, CliMark } from '../ui/CliMark';
-import { Button, Fold, IconButton, Meter, Row as KitRow, Switch, Tooltip, Truncate, toast } from '../ui';
+import { Button, Fold, IconButton, Loader, Meter, Row as KitRow, Switch, Tooltip, Truncate, toast } from '../ui';
 import { barSegments, contextView, projectRelative, type ContextView, type SliceTone, type UsedCount, usedInChat } from './infoModel';
 
 /**
@@ -198,7 +198,7 @@ function ContextSection({ sessionId }: { sessionId: string }) {
   const { map, error, reading, reload } = useContextMap(sessionId, level === 'breakdown', total);
   const view = useMemo(() => contextView(map, total, level), [map, total, level]);
   const action = level === 'breakdown' ? (
-    <Tooltip label={CHAT_INFO.context.refresh}><IconButton label={CHAT_INFO.context.refresh} size="xs" variant="quiet" disabled={reading} onClick={reload}><RefreshCw className={cn(reading && 'motion-safe:animate-spin')} /></IconButton></Tooltip>
+    <Tooltip label={CHAT_INFO.context.refresh}><IconButton label={CHAT_INFO.context.refresh} size="xs" variant="quiet" disabled={reading} onClick={reload}>{reading ? <Loader /> : <RefreshCw />}</IconButton></Tooltip>
   ) : undefined;
   return (
     <Section id="context" title={CHAT_INFO.sections.context} action={action}
