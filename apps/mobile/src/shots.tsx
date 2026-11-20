@@ -385,7 +385,7 @@ function UnknownScene({ k, id }: { k: string; id: string }) {
 
 export function ShotApp() {
   const [scene, setScene] = useState<{ id: string; n: number } | null>(null);
-  const { name } = useTheme();
+  const { name, c } = useTheme();
   const cur = useRef('');
   useEffect(() => {
     let live = true;
@@ -408,8 +408,11 @@ export function ShotApp() {
   return (
     <SafeAreaProvider>
       <StatusBar style={name === 'dark' ? 'light' : 'dark'} />
-      {scene && !sc ? <UnknownScene key={key} k={key} id={scene.id} /> : null}
-      {sc && scene ? <Drawn key={key} k={key}>{sc.screen(scene.id)}</Drawn> : null}
+      {/* The root paints the theme's page colour, so a scene that is still mounting is never a black frame. */}
+      <View style={{ flex: 1, backgroundColor: c.background }}>
+        {scene && !sc ? <UnknownScene key={key} k={key} id={scene.id} /> : null}
+        {sc && scene ? <Drawn key={key} k={key}>{sc.screen(scene.id)}</Drawn> : null}
+      </View>
     </SafeAreaProvider>
   );
 }

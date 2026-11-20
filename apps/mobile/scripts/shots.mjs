@@ -173,6 +173,10 @@ try {
           log(`FAIL: ${label}: flat picture; removed`);
           continue;
         }
+        // Cut text is a layout fact the app measured (src/truncation.ts), never the accessibility text, which keeps the whole string.
+        const cut = await status(port).then((st) => (Array.isArray(st.truncated) ? st.truncated : []), () => null);
+        if (cut === null) { failed.push(`${label}: scene server did not answer the cut-text check`); continue; }
+        if (cut.length > 0) { failed.push(`${label}: text cut on screen: ${cut.join(' | ')}`); log(`FAIL: ${label}: text cut: ${cut.join(' | ')}`); continue; }
         log(`${file} (body luma ${stats.min} to ${stats.max})`);
       }
     }

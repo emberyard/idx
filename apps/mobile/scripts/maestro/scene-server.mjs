@@ -11,15 +11,18 @@ let id = process.argv[2] ?? 'inbox';
 let n = 1;
 let acked = null;
 let failed = null;
+// Text the app measured as cut on the current scene (shots build only; see src/truncation.ts).
+let truncated = [];
 const port = Number(process.env.EXPO_PUBLIC_SHOT_PORT ?? 8765);
 const server = createServer((req, res) => {
   const u = new URL(req.url ?? '/', 'http://x');
   const json = (body) => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(body)); };
   if (u.pathname === '/scene') return json({ id, n });
-  if (u.pathname === '/set') { id = u.searchParams.get('id') ?? id; n += 1; acked = null; failed = null; return json({ id, n }); }
+  if (u.pathname === '/set') { id = u.searchParams.get('id') ?? id; n += 1; acked = null; failed = null; truncated = []; return json({ id, n }); }
   if (u.pathname === '/ack') { acked = u.searchParams.get('id'); res.end('ok'); return undefined; }
   if (u.pathname === '/fail') { failed = { id: u.searchParams.get('id'), why: u.searchParams.get('why') ?? '' }; res.end('ok'); return undefined; }
-  if (u.pathname === '/status') return json({ id, n, acked, failed });
+  if (u.pathname === '/truncated') { const text = u.searchParams.get('text') ?? ''; if (text && !truncated.includes(text)) truncated.push(text); res.end('ok'); return undefined; }
+  if (u.pathname === '/status') return json({ id, n, acked, failed, truncated });
   res.statusCode = 404; res.end();
   return undefined;
 });
