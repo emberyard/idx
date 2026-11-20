@@ -144,9 +144,25 @@ describe('ticket 504: Chat settings', () => {
     // IDX-734: Mode is real for Antigravity (a launch flag); the row says a change waits for the next start or resume.
     expect(row('mode')).toHaveTextContent(AGY_MODES.appliesNext);
     await user.click(within(row('mode')).getByRole('button'));
-    await user.click(screen.getByRole('button', { name: CHAT_SETTINGS.change }));
     expect(screen.getByRole('radio', { name: /Asks before each step/ })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /Runs every step without asking/ })).not.toHaveClass('text-danger-text');
     expect(row('mode').querySelector('[data-mode-bars]')).toBeNull();
+  });
+});
+
+describe('IDX-1222 review fixes', () => {
+  it('the foot only promises changes the chat can make; the model note never repeats Default', async () => {
+    const { user } = renderWithIdx(<Composer />, { client: host('grok'), state: state('grok', 'started', 'grok-4.7-build') });
+    await open(user);
+    expect(screen.getByTestId('chat-settings-foot')).toHaveTextContent(CHAT_SETTINGS.footStarted);
+    const dim = row('fast');
+    expect(dim).toHaveAttribute('data-dimmed');
+    expect(within(dim).queryByText(CLI_FEATURES.unavailable)).toBeNull();
+  });
+  it('every mode shows in the opened row at once', async () => {
+    const { user } = renderWithIdx(<Composer />, { client: host('personal'), state: state('personal', 'started', MODELS.defaultAlias) });
+    await open(user);
+    await user.click(within(row('mode')).getByRole('button'));
+    expect(within(row('mode')).getAllByRole('radio').length).toBeGreaterThan(1);
   });
 });

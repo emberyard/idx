@@ -464,3 +464,12 @@ export function selectChatHasChanges(s: IdxState): boolean {
   const messages = id ? s.messages[id] : undefined;
   return !!messages && messages.some((m) => m.parts.some((p) => p.type === 'files_changed' && p.diff === true));
 }
+
+/** The Changes tab of a working chat with no file changes has nothing to show: the panel stays closed unless the person opened it for this chat. */
+export function selectPanelOpen(s: IdxState): boolean {
+  if (!s.rightPanel.open) return false;
+  if (s.rightPanel.tab !== 'diff' || s.diffTarget) return true;
+  const id = selectActiveSessionId(s);
+  if (!id || s.panelAsked === id || s.sessions[id]?.status !== 'working') return true;
+  return selectChatHasChanges(s);
+}

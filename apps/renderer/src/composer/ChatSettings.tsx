@@ -1,7 +1,7 @@
 import { AGENT_ACTIVITY, AGENT_CHOICE_LABEL, CHAT_OPTIONS, CHAT_SETTINGS, CLI_FEATURES, GLOSSARY, ACCOUNTS, PERMISSION_MODES, TRUST, permissionModeInfo, permissionModeDescription, AGY_MODES } from '#config';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { Brain, Check, ChevronDown, Cpu, Gauge, Palette, ShieldCheck, SlidersHorizontal, UserRound, Zap, type LucideIcon } from 'lucide-react';
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useRef, useState } from 'react';
 import { AccountIcon } from '../accounts/parts';
 import { useAccountMeta, planOf, shortEmail } from '../accounts/meta';
 import { Popover } from '../chat/ChatStatus';
@@ -97,8 +97,10 @@ export function useChatSettingsRows(): { rows: Row[]; started: boolean; account:
     const menu = buildModelMenu(models, provider);
     const auto = isAutoChoice(current, menu);
     // The CLI's own words about the model (Grok: "Fast variant. 2x the price."), quoted from its model list, never written here.
-    const said = model?.description?.trim();
-    rows.push({ id: 'model', section: 'how', label: R.model, icon: Cpu, value: modelChipLabel(current, menu, models), note: said ? said : auto ? CHAT_SETTINGS.modelAuto(cliName) : undefined, chip: 'model' });
+    const value = modelChipLabel(current, menu, models);
+    const raw = model?.description?.trim();
+    const said = raw && raw.toLowerCase() !== 'default' && raw.toLowerCase() !== value.toLowerCase() ? raw : undefined;
+    rows.push({ id: 'model', section: 'how', label: R.model, icon: Cpu, value, note: said ? said : auto ? CHAT_SETTINGS.modelAuto(cliName) : undefined, chip: 'model' });
   }
 
   if (own) { /* folded into the one terminal line above */ }
@@ -199,21 +201,19 @@ function RowIcon({ row, account }: { row: Row; account: Pick<Profile, 'kind' | '
 }
 
 function SettingRow({ row, account, open, onToggle, onClose }: { row: Row; account: Pick<Profile, 'kind' | 'provider'> | undefined; open: boolean; onToggle: () => void; onClose: () => void }) {
-  const [showAll, setShowAll] = useState(false);
-  useEffect(() => { if (!open) setShowAll(false); }, [open]);
-  const choices = row.options && row.id === 'mode' && !showAll ? row.options.filter((o) => o.checked) : row.options;
+  const choices = row.options;
   const body: ReactNode = (
     <>
       <RowIcon row={row} account={account} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="text-xs text-muted-foreground">{row.label}</span>
-        <span className={cn('flex min-w-0 items-center gap-1 text-sm text-foreground', row.tone && TONE[row.tone])}><span className={cn(row.id === 'terminal' ? 'wrap-anywhere' : 'truncate', row.tone && 'font-medium')} title={row.value}>{row.value}</span>{row.options || row.chip ? <ChevronDown aria-hidden className={cn('size-icon-sm shrink-0 text-muted-foreground transition-quick', open && 'rotate-180')} /> : null}</span>
+        {row.dimmed !== undefined ? null : <span className={cn('flex min-w-0 items-center gap-1 text-sm text-foreground', row.tone && TONE[row.tone])}><span className={cn(row.id === 'terminal' ? 'wrap-anywhere' : 'truncate', row.tone && 'font-medium')} title={row.value}>{row.value}</span>{row.options || row.chip ? <ChevronDown aria-hidden className={cn('size-icon-sm shrink-0 text-muted-foreground transition-quick', open && 'rotate-180')} /> : null}</span>}
         {row.meter !== undefined ? (
           <span aria-hidden className="mt-1 h-1 overflow-hidden rounded-full bg-hover">
             <span className={cn('block h-full rounded-full bg-foreground/70', row.tone === 'attn' && 'bg-attn', row.tone === 'danger' && 'bg-danger')} style={{ width: `${row.meter}%` }} />
           </span>
         ) : null}
-        {row.dimmed ?? row.note ? <span data-setting-note className="text-xs text-muted-foreground wrap-anywhere">{row.dimmed ?? row.note}</span> : null}
+        {row.dimmed ?? row.note ? <span data-setting-note className={cn('wrap-anywhere text-muted-foreground', row.dimmed !== undefined ? 'text-sm' : 'text-xs')}>{row.dimmed ?? row.note}</span> : null}
       </span>
     </>
   );
@@ -240,9 +240,6 @@ function SettingRow({ row, account, open, onToggle, onClose }: { row: Row; accou
               </button>
             </li>
           ))}
-          {row.id === 'mode' && !showAll && (row.options?.length ?? 0) > 1 ? (
-            <li><Button variant="quiet" size="sm" className="w-full justify-start" onClick={() => setShowAll(true)}>{CHAT_SETTINGS.change}</Button></li>
-          ) : null}
         </ul>
       ) : null}
     </li>
@@ -257,6 +254,8 @@ export function ChatSettingsChip({ compact = true, toolbar = true }: { compact?:
   const anchor = useRef<HTMLButtonElement>(null);
   const close = useCallback(() => { setOpen(false); setRow(null); }, []);
   if (!view) return null;
+  const tunable = view.rows.some((r) => ['effort', 'fast', 'style'].includes(r.id) && r.dimmed === undefined);
+  const foot = !view.started ? CHAT_SETTINGS.footDraft : view.rows.some((r) => r.id === 'terminal') ? CHAT_SETTINGS.footOwnTerminal(CLI_FEATURES.names.antigravity) : tunable ? CHAT_SETTINGS.footStarted : CHAT_SETTINGS.footStartedPlain;
   const summary = view.rows.filter((r) => r.dimmed === undefined).map((r) => `${r.label}: ${r.value}`).join(' · ');
   const name = `${CHAT_SETTINGS.title}`;
   const title = `${CHAT_SETTINGS.title}. ${summary}`;
@@ -283,7 +282,7 @@ export function ChatSettingsChip({ compact = true, toolbar = true }: { compact?:
               </section>
             );
           })}
-          <p data-testid="chat-settings-foot" className="px-2 pb-1 text-xs text-muted-foreground">{view.started ? CHAT_SETTINGS.footStarted : CHAT_SETTINGS.footDraft}</p>
+          <p data-testid="chat-settings-foot" className="px-2 pb-1 text-xs text-muted-foreground">{foot}</p>
         </div>
       </Popover>
     </>

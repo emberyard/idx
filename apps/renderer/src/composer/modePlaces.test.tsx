@@ -1,4 +1,4 @@
-import { CHAT_SETTINGS, GLOSSARY, MENU_DANGER, MODE_MENU, MODELS, PERMISSION_MODES, modeTone, type PermissionModeId } from '#config';
+import { GLOSSARY, MENU_DANGER, MODE_MENU, MODELS, PERMISSION_MODES, modeTone, type PermissionModeId } from '#config';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -101,7 +101,6 @@ describe('every mode in every place (ticket 1171)', () => {
       expectIcon(row, id, 'chat settings row');
       expect(row).not.toHaveAttribute('data-tone');
       await user.click(row.querySelector('button')!);
-      await user.click(within(row).getByRole('button', { name: CHAT_SETTINGS.change }));
       for (const opt of within(row).getAllByRole('radio')) {
         const oid = MODES.find((m) => opt.textContent?.startsWith(info(m).label))!;
         expect(painted(opt), `chat settings option / ${oid}`).not.toMatch(/danger/);

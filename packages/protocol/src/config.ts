@@ -8490,6 +8490,10 @@ export const CHAT_SETTINGS = {
   /** One calm line at the foot: what can still change. */
   footDraft: 'The assistant is fixed once you send the first message. Everything else can change later.',
   footStarted: 'The assistant stays for this chat. Start a new chat to use another. How hard it thinks, reply speed and how it writes apply from the next reply.',
+  /** Foot for a started chat whose assistant offers none of effort, speed or style here. */
+  footStartedPlain: 'The assistant stays for this chat. Start a new chat to use another.',
+  /** Foot for a CLI that keeps its settings in its own terminal. */
+  footOwnTerminal: (cli: string): string => `Changes here apply the next time ${cli} starts.`,
   ownTerminal: (cli: string): string => `${cli} runs in its own terminal; set this there.`,
   /** The row name when a CLI keeps model, effort, speed and style in its own terminal. */
   setIn: (name: string): string => `Set in ${name}`,
@@ -8498,8 +8502,6 @@ export const CHAT_SETTINGS = {
   /** Shown once, instead of the same unavailable reason on every row. */
   contextUnknown: (name: string): string => `${name} does not say how full this chat is.`,
   noAccount: 'No account',
-  /** Opens the rest of a mode list that starts as the current choice only. */
-  change: 'Change…',
   contextValue: (pct: number): string => `${pct}% full`,
   modelAuto: (who: string): string => `Chosen by ${who}`,
 } as const;
