@@ -97,7 +97,7 @@ function Item({ a, now, compact = false, profile, plan }: { a: StripAccount; now
   const reset = resetText(w.resetsAt, now);
   const measure = sidebarUsageLine(a, w, profile);
   const tip = sidebarUsageTip(measure, plan);
-  const figure = w.reached ? S.limitWord : w.percent !== undefined ? `${w.percent}%` : S.notReported;
+  const figure = w.reached ? S.limitWord : w.percent !== undefined ? S.used(w.percent) : S.notReported;
   return (
     <span data-bar-account={a.id} className="flex min-w-0 shrink-0 items-center gap-1.5">
       {compact ? (
@@ -110,7 +110,6 @@ function Item({ a, now, compact = false, profile, plan }: { a: StripAccount; now
       )}
       {compact ? null : (
         <>
-          <span className="text-muted-foreground">{w.short}</span>
           <Bar w={w} className="w-9 flex-none" />
         </>
       )}
