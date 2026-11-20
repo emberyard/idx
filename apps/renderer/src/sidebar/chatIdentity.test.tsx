@@ -71,6 +71,11 @@ describe('chat identity row (ticket 599)', () => {
     expect(hover).toMatch(/split the invoice export.*now handle refunds.*1 file/);
     expect(hover.indexOf('split the invoice')).toBeLessThan(hover.indexOf('1 file'));
   });
+  it('an auto-titled chat keeps its stored name AND its about line (hover) in the old layout too', () => {
+    renderWithIdx(<Sidebar />, { state: state() });
+    expect(btn('a').querySelector('[data-row-title]')!.textContent).toBe('Hi');
+    expect(btn('a')).toHaveAttribute('aria-description', expect.stringContaining('fix the sidebar overflow'));
+  });
   it('a pinned chat keeps its title on line 1', () => {
     const st = state();
     st.sessions.a = { ...st.sessions.a, pinned: true, title: 'Keep me', titleSource: 'auto-local' };

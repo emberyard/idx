@@ -1989,8 +1989,8 @@ export const CLAUDE_CLI = {
   signedOutDetail: (version: string | undefined, path: string | undefined): string => `Claude Code ${version ?? ''} found at ${path ?? ''}.`,
   /** The notice's re-check button. */
   checkAgain: 'Check again',
-  /** Paths the last check actually looked at, shown under the missing banner. */
-  checkedPaths: (paths: readonly string[]): string => (paths.length === 0 ? 'No path was checked.' : `Checked ${paths.join(', ')}.`),
+  /** Diagnostics only (never the Home or composer notice): the fold header over the places the last check looked. */
+  checkedHeading: (n: number): string => (n === 0 ? 'No place was checked' : n === 1 ? 'Looked in 1 place' : `Looked in ${n} places`),
   /** Max length of the Settings path field. */
   pathMaxLength: 4096,
 } as const;

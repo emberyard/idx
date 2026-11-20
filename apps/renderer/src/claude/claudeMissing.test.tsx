@@ -116,13 +116,16 @@ describe('IDX-47: Home pre-flight', () => {
     expect(screen.queryByTestId('claude-preflight')).toBeNull();
   });
 
-  it('a failed check is shown even when Claude chats already exist, with the paths it looked at', async () => {
+  it('a failed check is shown even when Claude chats already exist, without the raw paths (they live in Diagnostics)', async () => {
     const { createFakeHost } = await import('../test/fakeHost');
     const client = createFakeHost({ 'claude.check': () => missing });
     renderWithIdx(<ChatView />, { client, state: { sessions: { s1: makeSession({ id: 's1', kind: 'claude' }) } } });
     const notice = await screen.findByTestId('claude-setup-notice');
     expect(notice).toHaveTextContent(CLAUDE_CLI.notFoundMessage);
-    expect(notice).toHaveTextContent(CLAUDE_CLI.checkedPaths(missing.tried));
+    expect(notice).not.toHaveTextContent(missing.tried[0]!);
+    expect(notice).not.toHaveTextContent(/Checked /);
+    expect(within(notice).getByRole('button', { name: 'Install Claude Code' })).toBeInTheDocument();
+    expect(within(notice).getByRole('button', { name: 'Set path in Settings' })).toBeInTheDocument();
   });
 });
 
