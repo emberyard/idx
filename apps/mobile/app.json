@@ -71,7 +71,14 @@
           "recordAudioAndroid": false
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "The microphone records a voice note you start in a chat. It is turned into text on this iPhone, or on your Mac if the iPhone cannot.",
+          "speechRecognitionPermission": "Speech recognition turns your voice note into text on this iPhone. The text goes into the message box for you to check."
+        }
+      ]
     ]
   }
 }

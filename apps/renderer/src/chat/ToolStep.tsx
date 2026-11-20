@@ -1,6 +1,6 @@
 import { CHANGED_FILES, DETAILS, FOLDS, HOOK_BLOCK, PERMISSION_ANSWER, QUIET_WORK, RENDERER } from '#config';
 import { tuned } from '../theme/prefs';
-import { Check, Code, Copy, PanelRight } from 'lucide-react';
+import { Check, Code, Copy, ImageOff, PanelRight } from 'lucide-react';
 import { createContext, useContext, useMemo, useState } from 'react';
 import { useNow } from '../lib/useNow';
 import { cn } from '../lib/cn';
@@ -15,7 +15,8 @@ import { WebLink } from './ChatLinks';
 import { diffCounts } from '../panel/diff';
 import { fileParts, projectRelative } from './paths';
 import { STEP_GRID } from './stepGrid';
-import { fileUrl } from '../lib/fileUrl';
+import { basename, fileUrl } from '../lib/fileUrl';
+import { IMAGE_LOAD_FAILED } from './ImageChip';
 import type { ToolCall } from './timeline';
 
 import {
@@ -366,16 +367,30 @@ const FILE_TOOLS: readonly string[] = ['Read', ...EDIT_TOOLS];
  * ticket 271: pictures a tool returned (a Read of a PNG, a screenshot), as thumbnails under the step even while it is closed; one opens in
  * Details at full size (fit, zoom). The files live in the app's image folder, so they survive a restart and a changed original.
  */
+/** One picture a step returned: a fixed tile, reserved before the file loads (nothing below moves), cropped from the top like a screenshot; a file that cannot load is a quiet tile with its name. */
+function StepPicture({ path, alt }: { path: string; alt: string }) {
+  const [missing, setMissing] = useState(false);
+  if (missing) {
+    return (
+      <span data-image-missing title={IMAGE_LOAD_FAILED} className="flex aspect-[3/2] w-[calc(var(--idx-size-sent-thumb)*1.5)] flex-col items-center justify-center gap-1 rounded-lg border border-border bg-well p-2 text-center text-xs text-muted-foreground">
+        <ImageOff aria-hidden className="size-icon shrink-0" />
+        <span className="line-clamp-2 break-all">{basename(alt)}</span>
+      </span>
+    );
+  }
+  return <img src={fileUrl(path)} alt={alt} loading="lazy" decoding="async" onError={() => setMissing(true)} className="block aspect-[3/2] w-[calc(var(--idx-size-sent-thumb)*1.5)] rounded-lg border border-border bg-well object-cover object-top transition-quick hover:border-muted-foreground/50" />;
+}
+
 export function ToolImages({ call, className = STEP_GRID.body }: { call: ToolCall; className?: string }) {
   const rel = useRel();
   const chat = useMaybeChat();
   if (!call.images || call.images.length === 0) return null;
   const what = str(call.input, 'file_path') ?? str(call.input, 'url') ?? call.name;
-  const picture = (path: string) => <img src={fileUrl(path)} alt={rel(what)} className="block max-h-sent-thumb max-w-sent-thumb rounded-lg border border-border bg-well object-contain transition-quick hover:border-muted-foreground/50" />;
+  const picture = (path: string) => <StepPicture path={path} alt={rel(what)} />;
   return (
-    <ul data-tool-images aria-label="Pictures from this step" className={cn('mb-1 flex min-w-0 flex-wrap items-start gap-2 pt-0.5', className)}>
+    <ul data-tool-images aria-label="Pictures from this step" className={cn('mb-1 flex min-w-0 flex-wrap items-start gap-2 pt-1', className)}>
       {call.images.map((img, i) => (
-        <li key={img.path} className="min-w-0">
+        <li key={img.path} className="min-w-0 shrink-0">
           {chat ? (
             <OpenChip bare item={{ kind: 'file', id: img.path }} label={`${DETAILS.copy.openIn}: ${rel(what)}${call.images!.length > 1 ? ` (${i + 1} of ${call.images!.length})` : ''}`}>{picture(img.path)}</OpenChip>
           ) : picture(img.path)}
