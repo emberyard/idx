@@ -63,7 +63,19 @@ async function seed() {
 const notes = () => run.main.eval('JSON.stringify(globalThis.__idxNotifications ?? [])').then(JSON.parse);
 const dock = () => run.main.eval('JSON.stringify(globalThis.__idxDock ?? { badge: [], bounce: [] })').then(JSON.parse);
 let C;
-const surfaces = () => C.eval(`(() => ({
+// IDX-1207 (#1146): with the sidebar shown the header has one project button and no tab strip; the strip is on screen only while the sidebar is hidden.
+// So everything that reads the tabs hides the sidebar first and shows it again after. The title alone is read without touching the sidebar.
+const STRIP_SEL = `[role=tablist][aria-label="Projects"]`;
+const setSidebar = (open) => C.eval(`(() => { const s = window.__idxTest; if (s.getState().sidebarOpen !== ${open}) s.actions.toggleSidebar(); return s.getState().sidebarOpen; })()`);
+async function withStrip(fn) {
+  await setSidebar(false);
+  await until('project strip (sidebar hidden)', () => C.eval(`!!document.querySelector('${STRIP_SEL}')`), 6000).catch(() => null);
+  await sleep(300);
+  try { return await fn(); } finally { await setSidebar(true); await sleep(300); }
+}
+const titleNow = () => C.eval(`document.title.replace(/^DEV · /, '')`);
+const surfaces = () => withStrip(() => surfacesRaw());
+const surfacesRaw = () => C.eval(`(() => ({
   title: document.title.replace(/^DEV · /, ''),
   // IDX-652: a tab may also carry the new-reply roll-up (the chat row's ink dot, never a spinner, check or count); it is read on its own.
   marked: [...document.querySelectorAll('[data-strip-tab]')].filter((t) => t.querySelector('[data-glyph]:not([data-glyph="unread"])')).map((t) => t.getAttribute('data-strip-tab')),
@@ -85,7 +97,7 @@ try {
   await until('seed on screen', () => C.eval(`(() => { const st = window.__idxTest.getState(); return Object.keys(st.projects).length >= 13 && Object.keys(st.sessions).length === 120 ? true : null; })()`), 8000).catch(() => null);
 
   // ---------- 1. calm ----------
-  const seen = await C.eval(`(() => { const st = window.__idxTest.getState(); return { projects: Object.keys(st.projects).length, chats: Object.keys(st.sessions).length, unread: st.attention.filter((a) => a.kind === 'done').length, tabs: document.querySelectorAll('[data-strip-tab]').length }; })()`);
+  const seen = await withStrip(() => C.eval(`(() => { const st = window.__idxTest.getState(); return { projects: Object.keys(st.projects).length, chats: Object.keys(st.sessions).length, unread: st.attention.filter((a) => a.kind === 'done').length, tabs: document.querySelectorAll('[data-strip-tab]').length }; })()`));
   check('seeded: 13 projects (all tabs), 120 chats, 45 unread finished replies', seen.projects >= 13 && seen.chats === 120 && seen.unread === 45 && seen.tabs >= 13, seen);
   const s1 = await surfaces();
   const d1 = await dock();
@@ -102,8 +114,9 @@ try {
   await host.call('session.send', { id: ask.id, input: { text: '!permission sudo rm -rf node_modules && pnpm install' } });
   await until('host permission', async () => (await host.call('attention.list', {})).some((a) => a.sessionId === ask.id && a.kind === 'permission'), 15000);
   await until('badge 1', async () => (await lastBadge()) === '1', 10000);
-  await until('title shows the count', async () => /^\(1\) /.test((await surfaces()).title) ? true : null, 8000);
+  await until('title shows the count', async () => /^\(1\) /.test(await titleNow()) ? true : null, 8000);
   const s2 = await surfaces();
+  await until('approval notification and bounce', async () => (await notes()).length >= 1 && (await dock()).bounce.length >= 1, 8000).catch(() => null);
   const d2 = await dock();
   const n2 = await notes();
   check('2 approval: Dock badge 1', d2.badge.at(-1) === '1', d2.badge.slice(-5));
@@ -124,7 +137,7 @@ try {
   const d3 = await dock();
   const n3 = await notes();
   check('3 finished reply: no notification, no bounce (default)', n3.length === n2.length && d3.bounce.length === d2.bounce.length, n3.slice(n2.length));
-  check('3 finished reply: badge still 1, title still (1)', d3.badge.at(-1) === '1' && /^\(1\) /.test((await surfaces()).title), d3.badge.slice(-4));
+  check('3 finished reply: badge still 1, title still (1)', d3.badge.at(-1) === '1' && /^\(1\) /.test(await titleNow()), d3.badge.slice(-4));
 
   // ---------- 4. opt-in finished banners ----------
   await host.call('settings.set', { notifyFinished: true });
@@ -142,7 +155,7 @@ try {
   const pid = msgs?.pendingPermissions?.[0]?.id;
   if (pid) await host.call('session.answerPermission', { id: ask.id, permissionId: pid, decision: 'allow' }).catch((e) => log('answer', String(e).slice(0, 160)));
   await until('badge cleared', async () => (await lastBadge()) === '', 10000).catch(() => null);
-  await until('title cleared', async () => !/^\(\d+\)/.test((await surfaces()).title) ? true : null, 8000).catch(() => null);
+  await until('title cleared', async () => !/^\(\d+\)/.test(await titleNow()) ? true : null, 8000).catch(() => null);
   const s5 = await surfaces();
   check('5 approval answered: badge empty, no "(N)", no tab marked', (await lastBadge()) === '' && !/^\(\d+\)/.test(s5.title) && s5.tabGlyphs.length === 0, { pid, s5, badge: (await dock()).badge.slice(-4) });
 } catch (err) {

@@ -12,6 +12,7 @@
 //   5. a narrow window drops the header mark and the header never scrolls sideways or clips the title against it.
 // `--shots` (or an outDir) saves pictures at 3840x2160, 1440x900 and 900x600, dark and light, monochrome and colour, plus ⌘K.
 // Exit 0 only when every check passes.
+import { brandColourReaches } from '../../apps/renderer/src/ui/brandContrast.ts';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -153,9 +154,9 @@ try {
     await theme(C, t);
     const after = await marksIn(C, '[data-this-project] [data-cli-mark]');
     const needsHere = await C.eval(`(() => { const e = document.createElement('span'); e.style.color = 'var(--idx-attn-needs)'; document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; })()`);
-    // Vendor colour stays only when it reaches 3:1 on the row (IDX-1170). The light sidebar is white, so the painted marks clear 3:1 and stay colour. Ink marks (Grok, Cursor) have no vendor fill and stay colour too.
-    const painted = () => 'colour';
-    check(`${t}: Colour keeps the company mark on the four non-default CLIs, vendor colour only where it reaches 3:1, and none is the Needs you amber`, after.length === 4 && after.every((m) => m.tone === 'colour' && m.brand === m.agent && m.brandTone === painted(m.agent) && m.colour !== needsHere), { after, needsHere });
+    // Vendor colour stays only when it reaches 3:1 on the window and the sidebar (IDX-1172); a mark that misses draws in ink ('mono'). Expected per mark from the product's own rule, so a surface change cannot hide a wrong one. Ink marks (Grok, Cursor) have no vendor fill and always pass.
+    const painted = (agent, brand) => (brandColourReaches(brand ?? agent, t) ? 'colour' : 'mono');
+    check(`${t}: Colour keeps the company mark on the four non-default CLIs, vendor colour only where it reaches 3:1, and none is the Needs you amber`, after.length === 4 && after.every((m) => m.tone === 'colour' && m.brand === m.agent && m.brandTone === painted(m.agent, m.brand) && m.colour !== needsHere), { after, needsHere });
   }
   await T(C, 'return s.prefs.getState().update({ cliMarkColour: false })');
   await sleep(400);

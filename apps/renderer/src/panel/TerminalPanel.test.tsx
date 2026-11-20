@@ -2,7 +2,8 @@ import { act, screen, waitFor } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import { untypedClient } from '../host/client';
 import { createFakeHost } from '../test/fakeHost';
-import { makeProject } from '../test/fixtures';
+import { PANEL_EMPTY } from '#config';
+import { makeProfile, makeProject } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { createLazyRegistry, TerminalRegistryProvider } from '../terminal';
 import { TerminalPanel } from './TerminalPanel';
@@ -117,4 +118,17 @@ it('ticket 598: right-click a terminal tab → Close other terminals asks with t
   expect(useCloseMany.getState().ask?.ids).not.toContain(first.getAttribute('data-tab-id'));
   expect(client.calls.filter((c) => (c.method as string) === 'terminal.foreground').length).toBe(2);
   useCloseMany.getState().set(null);
+});
+
+it('IDX-1207: an empty Terminal panel still starts a Claude chat in a terminal in one click (a session made to start in its terminal)', async () => {
+  const client = createFakeHost();
+  const registry = createLazyRegistry(untypedClient(client));
+  const claude = makeProfile();
+  const { user } = renderWithIdx(
+    <TerminalRegistryProvider registry={registry}><TerminalPanel projectId="p1" /></TerminalRegistryProvider>,
+    { client, state: { activeProjectId: 'p1', profiles: [claude], draft: { model: null, mode: 'ask' as const, profileId: claude.id }, projects: { p1: makeProject({ id: 'p1', name: 'idx', path: '/work/idx' }) } } },
+  );
+  expect(screen.getByRole('button', { name: 'New terminal' })).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: PANEL_EMPTY.terminal.claude }));
+  await waitFor(() => expect(client.calls.find((c) => (c.method as string) === 'session.create')?.params).toMatchObject({ projectId: 'p1', profileId: claude.id, deferStart: true }));
 });

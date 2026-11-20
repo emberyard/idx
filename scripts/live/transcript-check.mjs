@@ -196,16 +196,19 @@ try {
   const side = await M.eval(`(() => {
     const rows = [...document.querySelectorAll('[data-project-row]')].map((li) => ({
       name: li.querySelector('[data-project-open]')?.innerText.split('\\n')[0].trim() ?? '',
-      addInOwnGroup: li.querySelector('[data-new-chat-in]')?.getAttribute('data-new-chat-in') === li.getAttribute('data-project-row') || !!li.querySelector('[data-row-new-chat]'), // IDX-419: a project with chats has the + in its row (data-row-new-chat)
+      // #1146/#1259: the hover + is gone (New chat has three doors); only an EMPTY project keeps its "New chat in" text row, and it must name its own project.
+      addInOwnGroup: [...li.querySelectorAll('[data-new-chat-in]')].every((b) => b.getAttribute('data-new-chat-in') === li.getAttribute('data-project-row')) && !li.querySelector('[data-row-new-chat]'),
+      newChatRows: li.querySelectorAll('[data-new-chat-in]').length,
     }));
     const nav = document.querySelector('nav[aria-label=Sidebar]');
     const r = document.createRange(); r.selectNodeContents(nav);
     const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
     const copy = sel.toString(); sel.removeAllRanges();
-    return { rows, copy, draggableAtRest: nav.querySelectorAll('[draggable=true]').length };
+    const strayNewChat = [...document.querySelectorAll('nav[aria-label=Sidebar] [data-new-chat-in]')].filter((b) => !b.closest('[data-project-row]')).length;
+    return { rows, strayNewChat, copy, draggableAtRest: nav.querySelectorAll('[draggable=true]').length };
   })()`);
   check('1 sidebar: every project row shows a name (blank/generated → Untitled sandbox)', side.rows.length >= 3 && side.rows.every((r) => r.name && /proejct 1|Untitled sandbox/.test(r.name)), side.rows);
-  check('1 sidebar: each "New chat in" row sits inside its own project group', side.rows.every((r) => r.addInOwnGroup), side.rows);
+  check('1 sidebar: each "New chat in" row sits inside its own project group (none stray outside a group)', side.rows.every((r) => r.addInOwnGroup) && side.strayNewChat === 0, { rows: side.rows, stray: side.strayNewChat });
   check('1 sidebar: a selection copy keeps project and chat names (no draggable rows at rest)', side.draggableAtRest === 0 && /proejct 1/.test(side.copy) && /can you see this/i.test(side.copy), { draggableAtRest: side.draggableAtRest, copy: side.copy.slice(0, 300) });
   const menus = await M.eval(`(async () => {
     const rows = [...document.querySelectorAll('[data-project-open]')];
@@ -321,9 +324,10 @@ try {
   await sleep(500);
   const opened = await M.eval(FOLDS_PROBE);
   check('8 folds: opening the block shows the failed step open and its error text', opened.failedText && opened.heads.some((h) => h.open && /pnpm test|Run the tests/.test(h.name)), opened.heads);
-  check('8 folds: every header is one button, chevron first, no Collapse/Expand aria-label, tall enough', opened.heads.every((h) => h.chevronFirst && !/Collapse|Expand/.test(h.label ?? '') && h.h >= 22), opened.heads);
+  // #1078 (IDX-1223): the Worked row keeps its chevron first; step and thought rows share one grid and carry theirs at the row's end (shown on hover or when open).
+  check('8 folds: every header is one button with a chevron (the Worked row first), no Collapse/Expand aria-label, tall enough', opened.heads.length >= 2 && opened.heads.every((h) => !/Collapse|Expand/.test(h.label ?? '') && h.h >= 22) && opened.heads[0].chevronFirst, opened.heads);
   // open every remaining header (thinking, passing steps, the subagent), then remember the set
-  for (let i = 0; i < 6; i++) await M.eval(`(() => { const b = [...document.querySelectorAll('[role=log] button[aria-expanded=false]')].find((b) => !b.disabled && b.firstElementChild?.hasAttribute('data-fold-chevron')); b?.click(); })()`), await sleep(150);
+  for (let i = 0; i < 6; i++) await M.eval(`(() => { const b = [...document.querySelectorAll('[role=log] button[aria-expanded=false]')].find((b) => !b.disabled && !!b.querySelector('[data-fold-chevron]')); b?.click(); })()`), await sleep(150);
   await sleep(300);
   const all = await M.eval(FOLDS_PROBE);
   const openSet = JSON.stringify(all.heads.map((h) => `${h.name}:${h.open}`));
