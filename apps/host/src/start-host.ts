@@ -23,7 +23,7 @@ import { releaseLock, reserveLock, writeLock } from './lockfile.js';
 import { ProfileService } from './profiles/profile-service.js';
 import { AccountService, type AccountProbe, type AccountServiceDeps, type EnvRun, type FetchFn } from './accounts/account-service.js';
 import { watchOpenCodeConfig } from '@idx/adapter-opencode';
-import { ACCOUNTS } from '@idx/protocol/config';
+import { ACCOUNTS, HOST_MAC_NAME_TIMEOUT_MS } from '@idx/protocol/config';
 import { AccountMetaStore } from './accounts/account-meta.js';
 import { read as readAgyUsage } from './usage-readers/agy.js';
 import { cursorSessionHttp, read as readCursorUsage, readCursorKeychain } from './usage-readers/cursor.js';
@@ -319,7 +319,7 @@ const ok = { ok: true as const };
 function macDisplayName(): string {
   if (process.platform === 'darwin') {
     try {
-      const out = execFileSync('/usr/sbin/scutil', ['--get', 'ComputerName'], { encoding: 'utf8', timeout: 2000 }).trim();
+      const out = execFileSync('/usr/sbin/scutil', ['--get', 'ComputerName'], { encoding: 'utf8', timeout: HOST_MAC_NAME_TIMEOUT_MS }).trim();
       if (out) return out;
     } catch { /* fall back to the host name */ }
   }

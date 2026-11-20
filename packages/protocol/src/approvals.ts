@@ -172,6 +172,25 @@ function positionals(words: string[], valueFlags: readonly string[]): string[] {
   return out;
 }
 
+const secretVar = new RegExp(APPROVALS.secretVar);
+/** A word that names a secret file by its name alone (`secrets.json`, `id_ed25519`, `.env`), wherever it sits. */
+const secretName = (w: string): boolean => { const base = w.replace(/\/+$/, '').split('/').pop() ?? ''; return credFile.test(base) && !credOk.test(base); };
+/**
+ * IDX-1212: a step that prints a secret into the chat (the transcript leaves this Mac with the agent's next message): a token printer
+ * (`gh auth token`), `printenv` with no name or a secret's name, or `echo`/`printf` of a variable named like a secret.
+ */
+function printsSecret(cmd: string, words: string[]): Judgement | null {
+  const line = [cmd, ...words.slice(1)].join(' ');
+  if (APPROVALS.secretPrinters.some((p) => line === p || line.startsWith(`${p} `))) return j('serious', 'secret.print', APPROVALS.copy.printsSecret);
+  if (cmd === 'printenv') {
+    const names = words.slice(1).filter((w) => !isFlag(w));
+    if (names.length === 0) return j('serious', 'secret.print', APPROVALS.copy.printsEnv);
+    if (names.some((n) => secretVar.test(`$${n}`))) return j('serious', 'secret.print', APPROVALS.copy.printsSecret);
+  }
+  if ((cmd === 'echo' || cmd === 'printf') && words.slice(1).some((w) => secretVar.test(w))) return j('serious', 'secret.print', APPROVALS.copy.printsSecret);
+  return null;
+}
+
 /** IDX-739: one simple command of a line, judged on its own (the Bypass held list reads each step, not only the worst). */
 export function judgeSegment(seg: Segment, ctx: JudgeContext): Judgement { return segment(seg, ctx); }
 
@@ -184,9 +203,12 @@ function segment(seg: Segment, ctx: JudgeContext): Judgement {
   }
   let out = j('safe', 'bash.noop', 'Nothing to run');
   for (const r of seg.redirects) if (r !== '/dev/null' && !r.startsWith('&')) out = worst(out, writePath(r, ctx));
-  if (words.length === 0) return out;
+  // IDX-1212: a bare `env` prints every variable, keys and tokens included, into the chat.
+  if (words.length === 0) return seg.words.some((w) => w === 'env') ? worst(out, j('serious', 'secret.print', APPROVALS.copy.printsEnv)) : out;
   const cmd = words[0]!.split('/').pop()!;
   const sub = words[1] ?? '';
+  const exposed = printsSecret(cmd, words);
+  if (exposed) return worst(out, exposed);
   // IDX-857: `<tool> --help` / `--version` only prints (any redirect above was already judged).
   if (isHelpOnly(words)) return worst(out, j('safe', 'help.flag', `${cmd}: only prints help or the version`));
   // IDX-863: setting a shell variable is not a path read (`export PATH="$HOME/bin:$PATH"`).
@@ -268,12 +290,12 @@ function segment(seg: Segment, ctx: JudgeContext): Judgement {
     let r = j('safe', 'read.safe', 'Only reads');
     // IDX-660: `test -s ~/.cache/huggingface/token` only asks whether the file is there; it never reads the secret.
     if ((APPROVALS.existenceOnlyCommands as readonly string[]).includes(cmd)) return worst(out, r);
-    for (const t of pathArgs(words)) if (t.includes('/') || t.startsWith('.') || t.startsWith('~')) r = worst(r, readPath(t, ctx));
+    for (const t of pathArgs(words)) if (t.includes('/') || t.startsWith('.') || t.startsWith('~') || secretName(t)) r = worst(r, readPath(t, ctx));
     return worst(out, r);
   }
   if (cmd === 'sed' || cmd === 'awk' || cmd === 'cut') {
     let r = j('safe', 'read.safe', 'Only reads');
-    for (const t of pathArgs(words)) if (t.includes('/')) r = worst(r, readPath(t, ctx));
+    for (const t of pathArgs(words)) if (t.includes('/') || secretName(t)) r = worst(r, readPath(t, ctx));
     return worst(out, r);
   }
   if (cmd === 'find') {
@@ -525,7 +547,9 @@ export function combineApproval(
   let level: ApprovalLevel = held ? 'serious' : host?.level ?? 'caution';
   if (derived) level = worseLevel(level, derived.level);
   const raised = !!derived && !!host?.level && RANK[derived.level] > RANK[host.level];
-  const reason = (raised ? derived?.reason : host?.reason ?? derived?.reason) ?? null;
+  // A host sentence that only repeats the command ("Runs a program: node x.mjs") says nothing the code well does not; the derived one does.
+  const echoes = !!command && !!host?.reason && host.reason.includes(command.trim());
+  const reason = (raised || echoes ? derived?.reason ?? host?.reason : host?.reason ?? derived?.reason) ?? null;
   return { level, reason };
 }
 

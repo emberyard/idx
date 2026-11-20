@@ -264,6 +264,15 @@ describe('riskOf (IDX-585)', () => {
     }
     expect(a.riskOf('s1', { tool: 'Bash', input: { command: 'npm run release' } })?.level).toBe('serious');
   });
+  it('recursive deletes, publishing and anything that reads or prints a secret are held on the Mac (never the 5 s Allow)', () => {
+    settings = { approvalTimeoutSec: 5 };
+    const a = make();
+    a.setFocus('w1', true, 's1');
+    for (const command of ['rm -rf build', 'rm -r src', 'npm publish', 'npm run deploy', 'cat .env', 'sed -n 1p .env', 'printenv', 'echo $GITHUB_TOKEN', 'gh auth token']) {
+      expect(a.riskOf('s1', { tool: 'Bash', input: { command } })?.level, command).toBe('serious');
+      expect(a.plan('s1', req(`p-${command}`, 'Bash', { command })), command).toEqual({});
+    }
+  });
   it('has no verdict for a question, a plan, a form or an unknown chat', () => {
     const a = make();
     expect(a.riskOf('s1', { tool: 'AskUserQuestion', input: {} })).toBeUndefined();
