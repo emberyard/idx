@@ -157,6 +157,24 @@ export function usageResetLine(resetsAt: number | null, now = Date.now()): strin
   return PHONE_USAGE.copy.resets(`${day} ${clock}`);
 }
 
+/**
+ * IDX-1256: the reset as the time left and the clock, so the first read is "how long": "Resets in 3 h 20 m · Fri 09:00",
+ * "Resets in 12 m · today 14:20". A window already past its reset says nothing (the next report brings the new one).
+ */
+export function usageResetIn(resetsAt: number | null, now = Date.now()): string | null {
+  if (resetsAt === null || !Number.isFinite(resetsAt) || resetsAt <= now) return null;
+  const C = PHONE_USAGE.copy;
+  const mins = Math.max(1, Math.round((resetsAt - now) / 60_000));
+  const d = Math.floor(mins / 1440);
+  const h = Math.floor((mins % 1440) / 60);
+  const m = mins % 60;
+  const left = d > 0 ? [C.span.d(d), h > 0 ? C.span.h(h) : null] : h > 0 ? [C.span.h(h), m > 0 ? C.span.m(m) : null] : [C.span.m(m)];
+  const at = new Date(resetsAt);
+  const clock = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+  const sameDay = at.toDateString() === new Date(now).toDateString();
+  return C.resetsIn(left.filter(Boolean).join(' '), sameDay ? C.today(clock) : `${C.weekdays[at.getDay()] ?? ''} ${clock}`);
+}
+
 export type AnswerFailure = 'unreached' | 'answered' | 'refused';
 
 /**

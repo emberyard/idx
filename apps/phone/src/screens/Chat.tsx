@@ -20,6 +20,7 @@ import { loadModels, useV2 } from '../v2';
 import { BypassOnce, BypassSheet, Header, ago, bypassNoticeDismissed, dismissBypassNotice, elapsed, shortModel, useCliName, when } from '../parts/ui';
 import { Icon } from '../parts/icons';
 import { Skeleton } from './Home';
+import { useLeaving } from '../leaving';
 import { stepTitle } from '../steps';
 import { BareButton, Button, Chip, Disclosure, EmptyState, IconButton, Loader, RowButton, Sheet, SheetSub, Textarea } from '../kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
@@ -209,6 +210,8 @@ export function ChatScreen({ id }: { id: string }) {
   const hideTools = useMemo(() => new Set((session?.status === 'working' ? turnSteps(messages) : []).map((s) => s.id)), [messages, session?.status]);
   const streaming = Object.values(chat?.streaming ?? {}).filter((t) => t.trim());
   const pending = chat?.pending ?? [];
+  // IDX-1256: an answered request fades out of the thread instead of vanishing.
+  const leavingPending = useLeaving(pending, (p) => p.id, 220);
 
   useLayoutEffect(() => {
     const el = list.current;
@@ -472,7 +475,7 @@ export function ChatScreen({ id }: { id: string }) {
           </div>
         ) : null}
         {result && !working && pending.length === 0 ? <TurnEndCard result={result} sessionId={id} working={false} /> : null}
-        {pending.length > 0 ? <div className="dock-card dock-flow" data-testid="approval-dock">{pending.map((p) => <PermissionCard key={p.id} p={p} sessionId={id} />)}</div> : null}
+        {leavingPending.length > 0 ? <div className="dock-card dock-flow" data-testid="approval-dock">{leavingPending.map(({ item: p, leaving }) => (leaving ? <div key={`gone-${p.id}`} className="leaving-wrap" data-leaving aria-hidden inert><PermissionCard p={p} sessionId={id} /></div> : <PermissionCard key={p.id} p={p} sessionId={id} />))}</div> : null}
         </div>
       </div>
       {atEnd ? null : <BareButton className="jump" data-testid="jump-latest" onClick={() => { stick.current = true; setAtEnd(true); list.current?.scrollTo({ top: list.current.scrollHeight }); }}>{W.jumpLatest}</BareButton>}
@@ -504,7 +507,7 @@ export function ChatScreen({ id }: { id: string }) {
               {canRecord() && voiceOk !== false ? <VoiceMic v={voice} /> : canDictate ? <IconButton round="quiet" className={`dictate-btn${hearing ? ' is-hot' : ''}`} data-testid="dictate" aria-pressed={hearing} aria-label={hearing ? W.composer.dictateStop : W.composer.dictate} onClick={dictate}><Icon name="mic" /></IconButton> : null}
             </span>
             {working
-              ? <Button type="button" variant="primary" className="composer-stop" data-testid="stop" aria-label={PHONE_WORDS.buttons.stop} onClick={stop}><span className="stop-glyph" aria-hidden />{PHONE_WORDS.buttons.stop}</Button>
+              ? <Button type="button" className="composer-stop" data-testid="stop" aria-label={PHONE_WORDS.buttons.stop} onClick={stop}><span className="stop-glyph" aria-hidden />{PHONE_WORDS.buttons.stop}</Button>
               : <IconButton type="submit" round="primary" className="composer-send" data-testid="send" aria-label={PHONE_WORDS.buttons.send} disabled={sending || !text.trim()}><Icon name="up" /></IconButton>}
           </div>
         </div>

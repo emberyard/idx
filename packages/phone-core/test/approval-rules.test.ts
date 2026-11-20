@@ -150,3 +150,16 @@ describe('why an answer failed', () => {
     expect(answerFailure('unauthorized')).toBe('refused');
   });
 });
+
+describe('IDX-1256: usage reset as time left and clock', () => {
+  it('says how long first, then when', async () => {
+    const { usageResetIn } = await import('../src/approval-rules.ts');
+    const now = new Date(2026, 10, 20, 10, 0).getTime(); // Fri 20 Nov 2026 10:00
+    expect(usageResetIn(new Date(2026, 10, 20, 13, 20).getTime(), now)).toBe('Resets in 3 h 20 m · today 13:20');
+    expect(usageResetIn(new Date(2026, 10, 20, 10, 12).getTime(), now)).toBe('Resets in 12 m · today 10:12');
+    expect(usageResetIn(new Date(2026, 10, 22, 14, 0).getTime(), now)).toBe('Resets in 2 d 4 h · Sun 14:00');
+    expect(usageResetIn(new Date(2026, 10, 21, 9, 0).getTime(), now)).toBe('Resets in 23 h · Sat 09:00');
+    expect(usageResetIn(now - 1, now)).toBeNull();
+    expect(usageResetIn(null, now)).toBeNull();
+  });
+});
