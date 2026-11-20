@@ -87,6 +87,7 @@
   /* While a ResizeHandle is dragged: its cursor everywhere, no text selection, no transitions lagging the edge. */
   :root[data-resizing="col"], :root[data-resizing="col"] * { cursor: col-resize !important; user-select: none; transition: none !important; }
   :root[data-resizing="row"], :root[data-resizing="row"] * { cursor: row-resize !important; user-select: none; transition: none !important; }
+  html { scrollbar-width: thin; scrollbar-color: var(--idx-scrollbar-thumb) transparent; }
   ::-webkit-scrollbar { width: var(--idx-size-scrollbar); height: var(--idx-size-scrollbar); }
   ::-webkit-scrollbar-thumb { background: var(--idx-scrollbar-thumb); border-radius: var(--idx-size-scrollbar); }
   ::-webkit-scrollbar-thumb:hover { background: var(--idx-scrollbar-thumb-hover); }
@@ -318,6 +319,16 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
 @utility scrollbar-none {
   scrollbar-width: none;
   &::-webkit-scrollbar { display: none; }
+}
+/* A scrolling column keeps its width when the bar appears (the bar's slot is always reserved). */
+@utility scrollbar-gutter-stable {
+  scrollbar-gutter: stable;
+}
+/* The sidebar list: the bar does not steal width from the time column, and the time sits clear of the thumb. */
+@utility scroll-overlay {
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding-inline-end: calc(var(--idx-size-spacing) * 3);
 }
 /* Fades the edge(s) that hide more content; `data-fade` = start | end | both, set from the scroll position. */
 @utility edge-fade {

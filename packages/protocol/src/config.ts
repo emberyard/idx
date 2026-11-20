@@ -2079,20 +2079,22 @@ export const ELICITATION = {
   /** A choice list longer than this becomes a select; shorter, radio buttons. */
   radioMax: 4,
   copy: {
-    title: (server: string) => `${server} needs some information`,
+    /** The server's own display name, exactly as it sent it (never re-cased: "github" stays "github"). */
+    title: (server: string) => `${server} asks`,
     titleUrl: (server: string) => `${server} wants you to open a page`,
-    from: (server: string) => `From the ${server} tool server`,
-    submit: 'Submit',
-    decline: 'Decline',
-    cancel: 'Cancel',
-    declineHint: 'Tells the server you do not want to answer.',
-    cancelHint: 'Closes this without answering; the server may ask again.',
+    submit: 'Send',
+    decline: "Don't answer",
+    declineHint: 'Tells them you will not answer.',
+    /** Closes the card without an answer; the server may ask again (the MCP `cancel` action). */
+    later: 'Not now',
+    laterHint: 'Closes this without answering. It may ask again.',
     openPage: 'Open in my browser',
     urlConsent: `Nothing opens until you choose. The page opens in your browser, never inside ${PRODUCT_NAME}, and ${PRODUCT_NAME} does not read it.`,
     urlWarnIdn: 'This address uses unusual characters (it can imitate another site). Check it carefully.',
     urlHost: 'Site',
-    secretWarn: 'Be careful: a tool server should not ask for a password or key in a form. Decline if you are unsure.',
+    secretWarn: 'Be careful: this form should not ask for a password or key. Don\'t answer if you are unsure.',
     required: 'Required',
+    optional: 'Optional',
     noFields: 'This request has no fields to fill in.',
     tooMany: (shown: number, total: number) => `Showing the first ${shown} of ${total} fields.`,
     badUrl: 'The server sent a link IDX will not open (only web links are opened).',
@@ -2105,6 +2107,8 @@ export const ELICITATION = {
 
 export const PERMISSION_ANSWER = {
   messageMaxChars: 4000,
+  /** Shown when Submit is pressed with a question still unanswered. */
+  pickAnswer: 'Pick an answer to continue.',
   /** The deny message when the user gave no reason (SDK requires a message on deny). */
   denyDefault: 'The user denied this action.',
   /** Prefix on a "Deny and tell Claude why…" reason, so Claude reads it as the user's instruction. */
@@ -2187,7 +2191,7 @@ export const STOPPED_ASK = {
  */
 /** ticket 1160: the one slim header row (44 px). Names for the pages that have no chat, and the words of the menu that took over the bar's extra buttons. */
 export const TOP_BAR = {
-  viewTitle: { settings: 'Settings', home: 'Inbox', projects: 'Projects', cockpit: 'Inbox', chats: 'Chats', archive: 'Archive', tiles: 'Tiles' } as Readonly<Record<string, string>>,
+  viewTitle: { settings: 'Settings', chats: 'Chats', archive: 'Archive', tiles: 'Tiles' } as Readonly<Record<string, string>>,
   copy: {
     moreMenu: 'More: search, project tabs, window',
     search: 'Search\u2026',
@@ -2739,6 +2743,17 @@ export const LAYOUT = {
   /** IDX-1183: Activity and Projects are one centred column too (it was the whole window: 2400 px tables of 13 px text on a 4K screen); IDX-1183 r2: Activity is one 960 column of full-width cards. */
   activityColumnWidth: 960,
   projectsColumnWidth: 1280,
+  /**
+   * Inbox, Activity and Projects share one centred column. The width follows the MAIN AREA (the space beside the sidebar), never the window,
+   * and steps up as that area grows: base, wide, 4K, ultra. The "At" values are main-area CSS px; the widths only ever grow.
+   */
+  pageColumnBase: 960,
+  pageColumnWideAt: 1500,
+  pageColumnWide: 1120,
+  pageColumnFourKAt: 2100,
+  pageColumnFourK: 1360,
+  pageColumnUltraAt: 2900,
+  pageColumnUltra: 1600,
   settingsTopNavBelow: 760,
   /**
    * IDX-204: the sidebar's windows tip card starts collapsed to its title in a window shorter than this (the user's own choice wins).
@@ -9278,6 +9293,17 @@ export const QUIET_WORK = {
   commandLabel: 'Command',
   copyCommand: 'Copy command',
   copiedCommand: 'Copied',
+  /** The bold word on a step, in place of the tool's own name. */
+  stepVerb: {
+    Bash: 'Ran',
+    Read: 'Read',
+    Edit: 'Edited',
+    MultiEdit: 'Edited',
+    Write: 'Wrote',
+    NotebookEdit: 'Edited',
+  },
+  /** A shell step whose command has no plain-language description. The command itself is the mono line under this. */
+  unnamedCommand: 'a command',
   /** IDX-392: a Bash call started with run_in_background: its result is only "started", not an exit code. */
   startedInBackground: 'started in background',
   toolFailedDetailLabel: 'What the tool said',
@@ -12035,12 +12061,15 @@ export const FOLDS = {
  * step then passed is counted as retried, beside (not instead of) the failures nobody fixed.
  */
 export const WORK_ROW = {
-  /** IDX-755: a row names the run. The clock is the header's, so a row never repeats a duration. */
+  /** A row names the run. The clock sits in a fixed slot on the same line. */
   working: 'Working',
   worked: 'Worked',
+  /** Finished run: the word before the duration slot. */
+  workedFor: 'Worked for',
   thought: 'Thought',
   failed: (n: number): string => `${n} failed`,
   retried: (n: number): string => `${n} retried`,
+  openDiff: 'Open diff',
   /** A live run shows this many newest steps; the rest sit behind one row. */
   liveTail: 6,
   earlierSteps: (n: number): string => `Show ${n} earlier ${n === 1 ? 'step' : 'steps'}`,
