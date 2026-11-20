@@ -1,11 +1,12 @@
-import { PASTE_CHIP } from '#config';
+import { COMPOSER, PASTE_CHIP } from '#config';
 import { Check, ChevronDown, ChevronRight, Copy, FileText } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { foldedLongText, splitSentText, type SentBlock } from '../composer/paste';
 import { cn } from '../lib/cn';
 import { basename } from '../lib/fileUrl';
 import { preload } from '../host/preload';
 import { Button, Tooltip } from '../ui';
+import { useClamped } from '../ui/Truncate';
 
 /** Copies text; the label says Copied for a moment and goes back when focus or the pointer leaves. */
 function CopyButton({ text }: { text: string }) {
@@ -44,6 +45,23 @@ function PastedBlock({ block, index, total, muted }: { block: SentBlock; index: 
   );
 }
 
+/**
+ * Plain words of a sent message. More than `COMPOSER.userFoldLines` lines AS DRAWN (a long paragraph wraps to many lines on a wide window,
+ * with few line breaks of its own) fold to that many, with Show all. Never changes what was sent or what Copy takes.
+ */
+function Words({ text }: { text: string }) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  const [open, setOpen] = useState(false);
+  const clamped = useClamped(ref, [text, open]);
+  const fold = !open ? { display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: COMPOSER.userFoldLines, overflow: 'hidden' } as const : undefined;
+  return (
+    <div data-sent-words className="flex min-w-0 flex-col gap-1">
+      <p ref={ref} style={fold} className="whitespace-pre-wrap wrap-anywhere">{text}</p>
+      {clamped || open ? <div><Button size="sm" variant="quiet" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? PASTE_CHIP.showLess : PASTE_CHIP.showMore}</Button></div> : null}
+    </div>
+  );
+}
+
 /** A long message with no marked paste: its first lines, then Show all; Copy always copies everything. */
 function LongText({ text, shown, lines }: { text: string; shown: string; lines: number }) {
   const [open, setOpen] = useState(false);
@@ -78,7 +96,7 @@ function Mentions({ text }: { text: string }) {
           ))}
         </ul>
       ) : null}
-      {words ? <p className="whitespace-pre-wrap wrap-anywhere">{words}</p> : null}
+      {words ? <Words text={words} /> : null}
     </>
   );
 }
@@ -104,5 +122,5 @@ export function SentText({ text, muted = false }: { text: string; muted?: boolea
   if (/^@\/\S/m.test(text)) return <Mentions text={text} />;
   const folded = foldedLongText(text);
   if (folded) return <LongText text={text} shown={folded.shown} lines={folded.lines} />;
-  return <p className="whitespace-pre-wrap wrap-anywhere">{text}</p>;
+  return <Words text={text} />;
 }
