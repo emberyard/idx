@@ -1,11 +1,9 @@
 {
-  "headline": "The sidebar and the side panel edges are easier to grab and no longer jump while you drag them.",
+  "headline": "Files no longer open in an editor you never picked.",
   "fixed": [
-    "Dragging the sidebar on a small window no longer snaps back for a moment as it passes its usual width.",
-    "Details with nothing open now shows a centred note with room around it instead of text pressed against the edge."
+    "A file opens in IDX or in its usual app. Cursor, or any other editor, is used only after you pick it in Settings ▸ General or choose Open in from a file's menu."
   ],
-  "behind": [
-    "The edge between the sidebar or side panel and the chat lights up wider when you point at it or drag it; double-click puts the sidebar back to its usual width for the window, and the arrow keys move a focused edge.",
-    "Sections in the sidebar sit 8 px apart instead of 12."
+  "new": [
+    "Settings ▸ General ▸ Editor for “Open in editor” starts at System default, with the editors found on this Mac after it."
   ]
 }

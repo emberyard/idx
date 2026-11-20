@@ -80,4 +80,27 @@ describe('ticket 199: "Seen" and returned messages', () => {
     await takeReturned(host, store, 's1');
     expect(store.getState().composerPut).toBeNull();
   });
+  it('does not drop a returned message that is only a substring of the draft', async () => {
+    const { store, host } = setup('idle');
+    store.setState({ composerDrafts: { s1: 'please check the logs' } });
+    host.handlers['session.takeReturned'] = () => [{ sessionId: 's1', messages: [
+      { id: 'm1', text: 'check', images: [], reason: SENDING.returned.exited },
+    ] }];
+    await takeReturned(host, store);
+    expect(draftMemory.get('s1')?.text).toBe('check\nplease check the logs');
+  });
+  it('puts the active chat\'s returned text in the composer, and still saves every chat', async () => {
+    const { store, host } = setup('idle');
+    store.setState((s) => ({
+      sessions: { ...s.sessions, s2: makeSession({ id: 's2', projectId: 'p2' }) },
+    }));
+    host.handlers['session.takeReturned'] = () => [
+      { sessionId: 's1', messages: [{ id: 'm1', text: 'first chat', images: [], reason: 'left' }] },
+      { sessionId: 's2', messages: [{ id: 'm2', text: 'second chat', images: [], reason: 'left' }] },
+    ];
+    await takeReturned(host, store);
+    expect(store.getState().composerPut).toMatchObject({ key: 's1', text: 'first chat' });
+    expect(draftMemory.get('s1')?.text).toBe('first chat');
+    expect(draftMemory.get('s2')?.text).toBe('second chat');
+  });
 });

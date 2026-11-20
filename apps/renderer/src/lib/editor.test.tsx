@@ -7,20 +7,17 @@ import { openInTargets, resolveEditor, useEditor, useInstalledEditors } from './
 
 beforeEach(() => { useInstalledEditors.setState({ list: null, loading: false }); });
 
-describe('resolveEditor (audit D4)', () => {
-  it('D4: Cursor until one is chosen, else the first installed in the Open-in order; the system default when none is installed', () => {
-    expect(OPEN_IN.defaultEditor).toBe('cursor');
-    expect(resolveEditor(null, ['xcode', 'zed', 'vscode', 'cursor'])).toBe('cursor');
-    expect(resolveEditor(null, ['xcode', 'zed', 'vscode'])).toBe('vscode');
-    expect(resolveEditor(null, ['sublime'])).toBe('sublime');
-    expect(resolveEditor(null, ['zed', 'xcode'])).toBe('zed');
+describe('resolveEditor (IDX-1247: no editor unless the person chose one)', () => {
+  it('nothing chosen: the system default app, even with Cursor installed', () => {
+    expect(resolveEditor(null, ['xcode', 'zed', 'vscode', 'cursor'])).toBe('default');
+    expect(resolveEditor(null, ['cursor'])).toBe('default');
     expect(resolveEditor(null, [])).toBe('default');
     expect(resolveEditor(null, null)).toBe('default');
   });
-  it('keeps the saved choice while it is installed (or not yet known), else falls back', () => {
+  it('keeps the saved choice while it is installed (or not yet known); an uninstalled one falls back to the system default, never another editor', () => {
     expect(resolveEditor('vscode', ['cursor', 'vscode'])).toBe('vscode');
     expect(resolveEditor('vscode', null)).toBe('vscode');
-    expect(resolveEditor('sublime', ['cursor'])).toBe('cursor');
+    expect(resolveEditor('sublime', ['cursor'])).toBe('default');
     expect(resolveEditor('default', ['cursor'])).toBe('default');
   });
 });
@@ -36,15 +33,15 @@ describe('openInTargets (D4: Cursor > Finder > VS Code > Zed > Xcode)', () => {
 });
 
 describe('useEditor', () => {
-  it('asks the desktop shell once and opens files with the resolved editor', async () => {
+  it('asks the desktop shell once; with nothing chosen it opens files in the system default app, not Cursor', async () => {
     vi.mocked(pm().listEditors).mockResolvedValue(['zed', 'cursor']);
     const a = renderHook(() => useEditor());
     renderHook(() => useEditor());
-    await waitFor(() => expect(a.result.current.label).toBe('Cursor'));
-    expect(pm().listEditors).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(pm().listEditors).toHaveBeenCalledTimes(1));
+    expect(a.result.current.label).toBe('System default');
     a.result.current.open('/p/a.ts');
-    expect(pm().openInEditor).toHaveBeenCalledWith('/p/a.ts', 'cursor');
-    // Settings ▸ General still picks the plain Open editor.
+    expect(pm().openInEditor).toHaveBeenCalledWith('/p/a.ts', 'default');
+    // Picking an editor in Settings ▸ General is the only way an editor becomes the plain Open.
     act(() => usePrefs.getState().update({ editor: 'zed' }));
     expect(a.result.current.choice).toBe('zed');
   });
