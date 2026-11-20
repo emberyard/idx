@@ -12,7 +12,6 @@ import { cn } from '../lib/cn';
 import { writeBootLayout } from './BootSkeleton';
 import { SidebarBand } from './TopBar';
 import { SidebarRail } from '../sidebar/SidebarRail';
-import { ChangesAutoOpen } from './ChangesAutoOpen';
 import { useReadingFrame } from '../lib/readingFrame';
 import { clamp, DEFAULT_SIZES, defaultPanelWidth, panelBounds, panelPlacement, sidebarBounds, sidebarDragValue, sidebarWidthFor } from './layout';
 
@@ -119,7 +118,6 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
             ) : null}
             {/* Maximized panel, or a window too narrow for both: the chat stays mounted (scroll position, draft) but hidden; the panel's back control brings it back. */}
             <main hidden={(maximized && panel) || (panelReplaces && !panelClosing) ? true : undefined} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">{main}</main>
-            <ChangesAutoOpen />
             {asideFullHeight ? null : aside}
           </div>
         </div>

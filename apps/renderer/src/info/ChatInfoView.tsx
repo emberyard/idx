@@ -1,11 +1,11 @@
 import { AGENT_CHOICE_LABEL, CHAT_INFO, CONTEXT_MAP, MCP, USAGE_STRIP } from '#config';
-import { CircleAlert, FileText, FolderOpen, GitBranch, Laptop, RefreshCw, Smartphone } from 'lucide-react';
+import { CircleAlert, FileText, FolderOpen, Gauge, Image as ImageIcon, ShieldAlert, GitBranch, Laptop, RefreshCw, Smartphone } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import type { ContextMap, McpServer } from '../host/rpc';
 import { useAccountMeta, planOf, resetText, shortEmail } from '../accounts/meta';
 import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
 import { useBranchBadge, shortBranch } from '../chat/branchBadge';
-import { latestContext } from '../chat/timeline';
+import { latestContext, latestLimit } from '../chat/timeline';
 import { detailsMemory } from '../details/detailsMemory';
 import { allCalls, chatFiles, editedPath } from '../details/itemKinds';
 import { useChatTimeline } from '../details/useChatItems';
@@ -50,12 +50,15 @@ function useChatCli(sessionId: string): { key: CliKey | null; name: string } {
 export function ChatInfo({ sessionId }: { sessionId: string }) {
   return (
     <div data-testid="chat-info" aria-label={CHAT_INFO.label} className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
-      <EnvironmentSection sessionId={sessionId} />
-      <ContextSection sessionId={sessionId} />
+      {/* Owner, 21 Nov: he directs agents and manages by exception, so Details leads with what he acts on: what the chat waits for,
+          the limits, the results; then what fills the context, what it used, its tool servers, and where it runs. */}
+      <WaitingSection sessionId={sessionId} />
       <LimitsSection sessionId={sessionId} />
+      <OutputsSection sessionId={sessionId} />
+      <ContextSection sessionId={sessionId} />
       <UsedSection sessionId={sessionId} />
       <ConnectorsSection sessionId={sessionId} />
-      <OutputsSection sessionId={sessionId} />
+      <EnvironmentSection sessionId={sessionId} />
     </div>
   );
 }
@@ -88,6 +91,29 @@ function Row({ icon, children, end, title }: { icon?: ReactNode; children: React
 }
 
 const Note = ({ children }: { children: ReactNode }) => <p className="py-1 text-sm text-muted-foreground">{children}</p>;
+
+// ---------------------------------------------------------------- Waiting for
+
+/** What this chat waits for right now: the person (questions and approvals), a usage limit with its reset, or an error. Absent when nothing waits. */
+function WaitingSection({ sessionId }: { sessionId: string }) {
+  const asks = useIdx((s) => s.permissions[sessionId]?.length ?? 0);
+  const status = useIdx((s) => s.sessions[sessionId]?.status);
+  const lastError = useIdx((s) => s.sessions[sessionId]?.lastError);
+  const limit = useIdx((s) => latestLimit(s.messages[sessionId] ?? EMPTY_MESSAGES));
+  const now = useNow(limit?.resetsAt ? USAGE_STRIP.tickMs : 0);
+  const limitOn = limit !== null && limit.tone !== 'info' && (limit.resetsAt === undefined || limit.resetsAt > now);
+  const rows: { id: string; icon: ReactNode; text: string; end?: string | undefined }[] = [
+    ...(asks > 0 ? [{ id: 'you', icon: <ShieldAlert />, text: CHAT_INFO.waiting.you(asks) }] : []),
+    ...(limitOn && limit ? [{ id: 'limit', icon: <Gauge />, text: limit.title, end: limit.resetsAt ? CHAT_INFO.limits.resets(resetText(limit.resetsAt, now) ?? '') : undefined }] : []),
+    ...(status === 'error' ? [{ id: 'error', icon: <CircleAlert />, text: lastError ?? CHAT_INFO.waiting.error }] : []),
+  ];
+  if (rows.length === 0) return null;
+  return (
+    <Section id="waiting" title={CHAT_INFO.sections.waiting} summary={rows[0]!.text}>
+      {rows.map((r) => <Row key={r.id} icon={r.icon} end={r.end}><Truncate text={r.text} /></Row>)}
+    </Section>
+  );
+}
 
 // ---------------------------------------------------------------- Environment
 
@@ -446,18 +472,24 @@ export function ServerList({ sessionId, servers, onChanged }: { sessionId: strin
 
 // ---------------------------------------------------------------- Outputs
 
+const RESULT_FILE = /\.(html?|md|pdf|png|jpe?g|gif|webp|svg|csv)$/i;
+const IMAGE_FILE = /\.(png|jpe?g|gif|webp|svg)$/i;
+
 function OutputsSection({ sessionId }: { sessionId: string }) {
   const actions = useActions();
   const items = useChatTimeline(sessionId);
   const root = useIdx((s) => { const pid = s.sessions[sessionId]?.projectId; return pid ? s.projects[pid]?.path ?? '' : ''; });
-  const files = useMemo(() => chatFiles(items, root), [items, root]);
+  const all = useMemo(() => chatFiles(items, root), [items, root]);
+  // Results he opens (reports, pictures, documents) first; the other files the chat edited are one fold away.
+  const files = useMemo(() => all.filter((p) => RESULT_FILE.test(p)), [all]);
+  const others = useMemo(() => all.filter((p) => !RESULT_FILE.test(p)), [all]);
   const written = useMemo(() => new Set(allCalls(items).filter((c) => c.call.name === 'Write').map((c) => editedPath(c.call))), [items]);
-  const [all, setAll] = useState(false);
-  const shown = all ? files : files.slice(0, CHAT_INFO.listMax);
+  const [more, setMore] = useState(false);
+  const shown = more ? files : files.slice(0, CHAT_INFO.listMax);
   const open = (path: string) => { detailsMemory.open(sessionId, { kind: 'file', id: path }); actions.openPanel('details'); };
   return (
-    <Section id="outputs" title={CHAT_INFO.sections.outputs} summary={files.length > 0 ? String(files.length) : undefined}>
-      {files.length === 0 ? <Note>{CHAT_INFO.outputs.none}</Note> : (
+    <Section id="outputs" title={CHAT_INFO.sections.outputs} summary={all.length > 0 ? CHAT_INFO.outputs.summary(files.length, others.length) : undefined}>
+      {all.length === 0 ? <Note>{CHAT_INFO.outputs.none}</Note> : (
         <div className="flex flex-col">
           <ul className="flex flex-col">
             {shown.map((p) => {
@@ -465,16 +497,24 @@ function OutputsSection({ sessionId }: { sessionId: string }) {
               const slash = rel.lastIndexOf('/');
               return (
                 <li key={p}>
-                  <KitRow title={slash >= 0 ? rel.slice(slash + 1) : rel} {...(slash > 0 ? { description: rel.slice(0, slash) } : {})} leading={<FileText />}
+                  <KitRow title={slash >= 0 ? rel.slice(slash + 1) : rel} {...(slash > 0 ? { description: rel.slice(0, slash) } : {})} leading={IMAGE_FILE.test(p) ? <ImageIcon /> : <FileText />}
                     meta={written.has(p) ? CHAT_INFO.outputs.written : CHAT_INFO.outputs.edited} onClick={() => open(p)}
                     controlProps={{ 'aria-label': CHAT_INFO.outputs.open(rel), 'data-output': rel } as never} />
                 </li>
               );
             })}
           </ul>
+          {files.length === 0 ? <Note>{CHAT_INFO.outputs.noResults}</Note> : null}
+          {others.length > 0 ? (
+            <Fold label={<span className="flex min-w-0 flex-1 items-center justify-between gap-2"><span className="truncate">{CHAT_INFO.outputs.changed}</span><span className="tabular-nums text-muted-foreground">{others.length}</span></span>} panelClassName="pl-6">
+              <ul className="flex flex-col">
+                {others.map((p) => <li key={p}><KitRow title={projectRelative(p, root)} leading={<FileText />} meta={written.has(p) ? CHAT_INFO.outputs.written : CHAT_INFO.outputs.edited} onClick={() => open(p)} /></li>)}
+              </ul>
+            </Fold>
+          ) : null}
           {files.length > CHAT_INFO.listMax ? (
-            <div><Button size="sm" variant="quiet" onClick={() => setAll((a) => !a)}>
-              {all ? CHAT_INFO.connectors.showLess : CHAT_INFO.connectors.showMore(files.length - CHAT_INFO.listMax)}
+            <div><Button size="sm" variant="quiet" onClick={() => setMore((a) => !a)}>
+              {more ? CHAT_INFO.connectors.showLess : CHAT_INFO.connectors.showMore(files.length - CHAT_INFO.listMax)}
             </Button></div>
           ) : null}
         </div>

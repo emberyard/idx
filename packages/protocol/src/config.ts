@@ -2404,7 +2404,7 @@ export const CHAT_INFO = {
   title: 'Details',
   label: 'Chat details',
   noChat: 'Open a chat to see its details.',
-  sections: { environment: 'Environment', context: 'Context', limits: 'Limits', used: 'Used in this chat', connectors: 'Tool servers', outputs: 'Outputs' },
+  sections: { waiting: 'Waiting for', environment: 'Environment', context: 'Context', limits: 'Limits', used: 'Used in this chat', connectors: 'Tool servers', outputs: 'Outputs' },
   env: {
     agent: 'Agent', account: 'Account', folder: 'Folder', branch: 'Branch', worktree: 'own copy', worktreeHelp: 'This chat works in its own copy of the project (a worktree)', runsOn: 'Runs on', thisMac: 'This Mac',
     phone: 'Phone access', phoneHelp: 'Follow and answer this chat from your phone', phoneNeedsStart: 'Available after the first reply',
@@ -2467,7 +2467,8 @@ export const CHAT_INFO = {
     notReported: (cli: string): string => `Not reported by ${cli}.`,
     failed: 'Could not read the tool servers.',
   },
-  outputs: { none: 'No files written yet.', open: (name: string): string => `Open ${name}`, edited: 'Edited', written: 'Written' },
+  waiting: { you: (n: number): string => (n === 1 ? 'You: 1 question or approval' : `You: ${n} questions or approvals`), error: 'It stopped with an error' },
+  outputs: { summary: (results: number, files: number): string => [results > 0 ? `${results} result${results === 1 ? '' : 's'}` : '', files > 0 ? `${files} file${files === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · '), noResults: 'No reports or pictures yet.', changed: 'Changed files', none: 'No files written yet.', open: (name: string): string => `Open ${name}`, edited: 'Edited', written: 'Written' },
   /** The one line a folded section keeps. */
   summary: {
     notReported: 'Not reported',
