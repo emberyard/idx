@@ -524,7 +524,9 @@ export const clickButton = (c, re) => c.eval(`(() => { const b = [...document.qu
 export const clickProjectNewChat = (c, id) => c.eval(`(() => {
   const b = document.querySelector(${JSON.stringify(`[data-new-chat-in="${id}"]`)})
     || document.querySelector(${JSON.stringify(`[data-project-row="${id}"] [data-row-new-chat]`)})
-    || document.querySelector('[data-this-project-row] [data-row-new-chat]');
+    || document.querySelector('[data-this-project-row] [data-row-new-chat]')
+    // IDX-1221 (#1100): the project-in-front header has no + now; the sidebar's New chat button starts a chat in the project in front.
+    || document.querySelector('[data-testid=sidebar-new-chat]');
   if (b) b.click();
   return !!b;
 })()`);

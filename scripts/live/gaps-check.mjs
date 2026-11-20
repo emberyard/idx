@@ -151,7 +151,8 @@ try {
   check('626: the panel leads with the tightest window (5-hour 86%), lists the weekly 40% under it, and says when it was checked', hero === 'five_hour' && /86%/.test(both) && /40%/.test(both) && await M.eval(`!!document.querySelector('[data-testid=usage-detail] [data-usage-window=seven_day]')`) && /Checked|just now|As last reported|Not checked/i.test(both), { hero, both });
   check('626: the panel has a Refresh control and is inside the window', await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-detail]'); const d = p?.closest('[role=dialog]') ?? p; const r = d?.getBoundingClientRect(); return !!p && [...p.querySelectorAll('button')].some((b) => b.getAttribute('aria-label') === 'Refresh') && !!r && r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1; })()`));
   await M.eval(`document.querySelector('[data-testid=usage-detail] button[aria-label="Refresh"]')?.click()`);
-  await sleep(1500);
+  // Refresh is disabled while the re-check runs; wait for it to come back.
+  await until('refresh answered', () => M.eval(`document.querySelector('[data-testid=usage-detail] button[aria-label="Refresh"]')?.disabled === false`), 8000).catch(() => false);
   const after = (await q(PANEL)) ?? '';
   check('747: Refresh with no reader keeps the last figures (86% and 40%, never 0)', /86%/.test(after) && /40%/.test(after) && !/\b0%/.test(after) && /86%/.test((await q(FOOTER)) ?? ''), after);
   await pressKey('Escape', 'Escape', 27);
