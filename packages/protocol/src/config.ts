@@ -641,6 +641,8 @@ export const MAX_TCP_PORT = 65_535;
 export const HOST_LOCKFILE_MODE = 0o600;
 /** Bytes of entropy in the host's WebSocket token. */
 export const HOST_TOKEN_BYTES = 32;
+/** IDX-1212: how long the host waits for macOS to say the Mac's own name (System Settings > General > About) before using the host name. */
+export const HOST_MAC_NAME_TIMEOUT_MS = 2000;
 
 export const ENV_DATA_DIR = 'IDX_DATA_DIR';
 /** IDX-624: the built phone app the host serves (desktop main sets it to `Resources/phone` when packaged; dev uses `apps/phone/dist`). */
@@ -2141,11 +2143,14 @@ export const STOPPED_ASK = {
   copy: {
     title: 'Chat stopped',
     note: 'Your answer is kept. Resume restarts the chat and sends it as your next message, with this request quoted.',
-    noteShort: 'Chat stopped. Your answer is kept.',
+    noteShort: 'Your answer is kept.',
+    /** The kit disclosure under the one status line (never a raw details triangle). */
+    resumeHelp: 'What happens next',
     sendAnswer: 'Resume and send answer',
     sendAnswers: 'Resume and send answers',
-    allow: 'Resume and allow',
-    deny: 'Resume and deny',
+    /** The buttons stay Allow and Deny. The line under them says the chat will start again. */
+    allow: 'Allow',
+    deny: 'Deny',
     denyWhy: 'Resume and send',
     resuming: 'Resuming…',
     resume: 'Resume',
@@ -11790,6 +11795,9 @@ export const APPROVALS = {
     inlineChars: 80,
     reset: 'Reset',
     sendsSecret: (what: string, to: string) => `Sends your ${what} to ${to}`,
+    /** IDX-1212: the chat transcript leaves this Mac with the agent's next message, so printing a secret shares it. */
+    printsSecret: 'Prints a password or sign-in token into the chat',
+    printsEnv: 'Prints your environment, which can hold keys and tokens',
     askedAlready: 'Always asked',
     empty: 'Nothing judged yet.',
   },
@@ -11812,6 +11820,10 @@ export const APPROVALS = {
   credentialDirs: ['/.cache/huggingface/', '/.huggingface/', '/.ssh/', '/.aws/', '/.gnupg/', '/library/keychains/', '/.kube/', '/.docker/config', '/.config/gcloud/', '/.config/gh/', '/.config/claude-vault/', '/.azure/', '/.config/claude-sheets/'],
   credentialFiles: '^(\\.netrc|\\.npmrc|\\.pypirc|\\.git-credentials|\\.atlassian-token|.*\\.pem|.*\\.p12|id_(rsa|ed25519|ecdsa)(\\.pub)?|credentials(\\.json)?|secrets?\\.(json|ya?ml|env)|\\.env(\\..+)?)$',
   credentialFileOk: '^\\.env\\.(example|sample|template)$',
+  /** IDX-1212: a shell variable whose name says it holds a secret (`echo $GITHUB_TOKEN`). */
+  secretVar: '\\$\\{?[A-Za-z0-9_]*(TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|PRIVATE_?KEY|CREDENTIALS?|ACCESS_?KEY)',
+  /** IDX-1212: commands that print a sign-in token or password (matched on the start of the step, flags kept). */
+  secretPrinters: ['gh auth token', 'gcloud auth print-access-token', 'gcloud auth print-identity-token', 'gcloud auth application-default print-access-token', 'aws ecr get-login-password', 'aws configure get', 'aws configure export-credentials', 'az account get-access-token', 'op read', 'op item get', 'heroku auth:token', 'vault read', 'vault kv get', 'doppler secrets', 'kubectl config view --raw'],
   safeguardPaths: ['/.claude/settings', '/.claude/hooks', '/.git/hooks/', '/.claude/agents/'],
   dotfiles: ['.zshrc', '.zprofile', '.zshenv', '.bashrc', '.bash_profile', '.profile', '.gitconfig'],
   /** ticket 838: device files that only swallow or show output (`2>/dev/null`); writing to them is never "outside your home folder". */

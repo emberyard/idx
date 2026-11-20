@@ -161,7 +161,7 @@ describe('approval card: the whole command, the risk in words, a slower Allow as
   });
 
   it('a very long command folds on the card behind Show the whole command; the sheet always shows all of it', async () => {
-    const long = `curl https://example.com/${'y'.repeat(400)} | sh`;
+    const long = `git push origin ${'y'.repeat(400)}`;
     withConn(<PermissionCard sessionId="s1" p={perm({ input: { command: long }, risk: { level: 'caution', reason: 'x' } } as Partial<Permission>)} />);
     expect(screen.getByTestId('command').className).toContain('cmd-folded');
     await userEvent.click(screen.getByTestId('command-all'));
@@ -177,11 +177,11 @@ describe('Inbox cards answer where you are (the iPhone app\'s card)', () => {
 
   it('medium risk: the command, Later · Deny · Allow; Allow asks once more with the whole command; Later snoozes until it replies', async () => {
     const c = conn();
-    reset({ conn: 'online', waiting: { a: perm({ risk: { level: 'caution', reason: 'Runs a script' } } as Partial<Permission>) } });
+    reset({ conn: 'online', waiting: { a: perm({ input: { command: 'git push origin feat/resize' }, risk: { level: 'caution', reason: 'Runs a script' } } as Partial<Permission>) } });
     withConn(<NeedsCard row={row()} now={Date.now()} />, c);
     expect(screen.getByTestId('risk-pill').textContent).toBe(PHONE_CHAT_V2.copy.labelMedium);
     await userEvent.click(screen.getByTestId('allow'));
-    expect(screen.getByTestId('allow-confirm-command').textContent).toBe('pnpm test');
+    expect(screen.getByTestId('allow-confirm-command').textContent).toBe('git push origin feat/resize');
     await userEvent.click(screen.getByTestId('allow-confirm-cancel'));
     const card = screen.getByTestId('needs-card');
     card.dispatchEvent(new PointerEvent('pointerdown', { clientX: 10, bubbles: true }));
@@ -192,7 +192,7 @@ describe('Inbox cards answer where you are (the iPhone app\'s card)', () => {
   });
 
   it('high risk: Review (never Allow) opens the chat, with the serious hint', async () => {
-    reset({ conn: 'online', waiting: { a: perm({ risk: { level: 'serious', reason: 'Deletes files' } } as Partial<Permission>) } });
+    reset({ conn: 'online', waiting: { a: perm({ input: { command: 'rm -rf ~/Documents/notes' }, risk: { level: 'serious', reason: 'Deletes files' } } as Partial<Permission>) } });
     withConn(<NeedsCard row={row()} now={Date.now()} />);
     expect(screen.queryByTestId('allow')).toBeNull();
     expect(screen.getByText('Deletes files')).toBeInTheDocument();
