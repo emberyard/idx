@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { render, screen, within } from '@testing-library/react-native';
+import { render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Attention, Session } from '@idx/protocol/schemas';
 import { PHONE_REMOTE } from '@idx/protocol/config';
@@ -13,7 +13,7 @@ const attn = (sessionId: string, kind: Attention['kind'], since: number): Attent
 const frame = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
 
 describe('Inbox screen', () => {
-  it('shows Needs you first (a request, then an unread reply), then the quiet list, with the put-away chats last', async () => {
+  it('shows Needs you first, then the quiet list with the unread reply marked in place, with the put-away chats last', async () => {
     useApp.setState({
       conn: 'online',
       hosts: [],
@@ -26,15 +26,13 @@ describe('Inbox screen', () => {
     await render(<SafeAreaProvider initialMetrics={frame}><InboxScreen /></SafeAreaProvider>);
     const order = screen.getAllByTestId(/^(needs|chat|away)-(?!open|command)/).map((n) => String(n.props.testID));
     expect(order.indexOf('needs-b')).toBeLessThan(order.indexOf('chat-a'));
-    expect(order.indexOf('chat-a')).toBeLessThan(order.indexOf('chat-q'));
-    // The unread reply is listed once, inside the Needs you group, never again in the quiet list.
-    expect(within(screen.getByTestId('inbox-waiting-extra')).getByTestId('chat-a')).toBeTruthy();
+    // IDX-1214: an unread reply is marked on its own row (once) and adds nothing to Needs you.
     expect(order.filter((id) => id === 'chat-a')).toHaveLength(1);
+    expect(screen.getByText(PHONE_REMOTE.app.newReply)).toBeTruthy();
     expect(order).not.toContain('chat-b');
     expect(order).not.toContain('chat-z');
     expect(order).toContain('away-z');
-    // The headline counts both waiting chats: an unread reply is not "nothing needs you".
-    expect(screen.getAllByText(PHONE_NATIVE.inbox.needYou(2)).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(PHONE_NATIVE.inbox.needYou(1)).length).toBeGreaterThan(0);
     expect(screen.getByTestId('open-new-chat')).toBeTruthy();
   });
 

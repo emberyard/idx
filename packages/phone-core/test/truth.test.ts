@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { PrInfo } from '@idx/protocol/schemas';
 import { changeTotals, failingCheckIds, modelLabel, phoneCard, resultTotals } from '../src/index.ts';
 
-
 describe('failing checks', () => {
   it('reads failing checks from the pull request state', () => {
     const pr = { number: 1, state: 'OPEN', checks: 'failing', draft: false, url: 'u' } as unknown as PrInfo;

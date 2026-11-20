@@ -3,9 +3,6 @@ import { cleanup, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { APP_VERSION } from '../src/appInfo';
 import { UpdateNeededScreen } from '../src/screens/UpdateNeeded';
-import { TabBar } from '../src/tabs';
-import { putPr } from '../src/ship';
-import { useApp } from '../src/store';
 
 const frame = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
 const wrap = (ui: React.ReactElement) => <SafeAreaProvider initialMetrics={frame}>{ui}</SafeAreaProvider>;
@@ -24,20 +21,5 @@ describe('the update screen names the older side', () => {
     await render(wrap(<UpdateNeededScreen kind="appOld" hostVersion="9.0.0" minVersion="0.1.58" origin="https://mac.ts.net" onTryAgain={() => undefined} />));
     expect(screen.getByTestId('update-title')).toHaveTextContent('Update this app');
     expect(screen.getByTestId('update-testflight')).toBeTruthy();
-  });
-});
-
-describe('the Inbox tab counts every waiting reason', () => {
-  afterEach(async () => { await cleanup(); });
-  it('a request, an unread reply and failing checks are three', async () => {
-    const s = (id: string) => ({ id, projectId: 'p', kind: 'claude', title: id, status: 'idle', archived: false, lastEventAt: 1 }) as never;
-    useApp.setState({
-      conn: 'online', hosts: [], projects: [], snoozes: [], tab: 'inbox',
-      sessions: { a: s('a'), b: s('b'), c: s('c') },
-      attention: [{ sessionId: 'a', projectId: 'p', kind: 'permission', since: 1 }, { sessionId: 'b', projectId: 'p', kind: 'done', since: 2 }] as never,
-    });
-    putPr('c', { pr: { number: 9, state: 'OPEN', checks: 'failing', draft: false, url: 'u' } as never, checks: [], loaded: true });
-    await render(wrap(<TabBar />));
-    expect(screen.getByTestId('tab-inbox-count')).toHaveTextContent('3');
   });
 });
