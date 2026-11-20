@@ -17,6 +17,7 @@ exports[`toCss > is stable 1`] = `
   --idx-muted: oklch(0.3 0.02 85 / 0.06);
   --idx-muted-foreground: oklch(0.49 0.012 85);
   --idx-subtle-foreground: oklch(0.5 0.012 85);
+  --idx-composer-placeholder: oklch(0.505 0.012 85);
   --idx-hover: oklch(0.3 0.02 85 / 0.065);
   --idx-message: oklch(0.92 0.011 85);
   --idx-border: oklch(0.87 0.012 85);
@@ -167,6 +168,7 @@ exports[`toCss > is stable 1`] = `
   --idx-muted: oklch(0.95 0.01 85 / 0.07);
   --idx-muted-foreground: oklch(0.82 0.011 85);
   --idx-subtle-foreground: oklch(0.79 0.011 85);
+  --idx-composer-placeholder: oklch(0.7 0.011 85);
   --idx-hover: oklch(0.95 0.01 85 / 0.06);
   --idx-message: oklch(0.33 0.0065 85);
   --idx-border: oklch(0.95 0.01 85 / 0.12);
@@ -318,6 +320,7 @@ exports[`toCss > is stable 1`] = `
     --idx-muted: oklch(0.95 0.01 85 / 0.07);
     --idx-muted-foreground: oklch(0.82 0.011 85);
     --idx-subtle-foreground: oklch(0.79 0.011 85);
+    --idx-composer-placeholder: oklch(0.7 0.011 85);
     --idx-hover: oklch(0.95 0.01 85 / 0.06);
     --idx-message: oklch(0.33 0.0065 85);
     --idx-border: oklch(0.95 0.01 85 / 0.12);
@@ -604,6 +607,7 @@ exports[`toCss > is stable 1`] = `
   --idx-size-tray-list-max: 360px;
   --idx-size-scrollbar: 6px;
   --idx-size-composer-min: 24px;
+  --idx-size-composer-slab: 72px;
   --idx-size-composer-max: 320px;
   --idx-size-attachment: 44px;
   --idx-size-empty-tile: 36px;
@@ -698,6 +702,7 @@ exports[`toCss > is stable 1`] = `
   --idx-muted: oklch(0.3 0.02 85 / 0.06);
   --idx-muted-foreground: oklch(0.49 0.012 85);
   --idx-subtle-foreground: oklch(0.5 0.012 85);
+  --idx-composer-placeholder: oklch(0.505 0.012 85);
   --idx-hover: oklch(0.3 0.02 85 / 0.065);
   --idx-message: oklch(0.92 0.011 85);
   --idx-border: oklch(0.27 0.02 85 / 0.1);
@@ -849,6 +854,7 @@ exports[`toCss > is stable 1`] = `
   --idx-muted: oklch(0.95 0.01 85 / 0.07);
   --idx-muted-foreground: oklch(0.82 0.011 85);
   --idx-subtle-foreground: oklch(0.79 0.011 85);
+  --idx-composer-placeholder: oklch(0.7 0.011 85);
   --idx-hover: oklch(0.95 0.01 85 / 0.06);
   --idx-message: oklch(0.33 0.0065 85);
   --idx-border: oklch(0.95 0.01 85 / 0.12);
@@ -1000,6 +1006,7 @@ exports[`toCss > is stable 1`] = `
     --idx-muted: oklch(0.95 0.01 85 / 0.07);
     --idx-muted-foreground: oklch(0.82 0.011 85);
     --idx-subtle-foreground: oklch(0.79 0.011 85);
+    --idx-composer-placeholder: oklch(0.7 0.011 85);
     --idx-hover: oklch(0.95 0.01 85 / 0.06);
     --idx-message: oklch(0.33 0.0065 85);
     --idx-border: oklch(0.95 0.01 85 / 0.12);
@@ -1152,6 +1159,7 @@ exports[`toCss > is stable 1`] = `
   --idx-muted: oklch(0.95 0.01 85 / 0.07);
   --idx-muted-foreground: oklch(0.84 0.011 85);
   --idx-subtle-foreground: oklch(0.86 0.011 85);
+  --idx-composer-placeholder: oklch(0.75 0.011 85);
   --idx-hover: oklch(0.95 0.01 85 / 0.06);
   --idx-message: oklch(0.375 0.007 85);
   --idx-border: oklch(0.95 0.01 85 / 0.12);
@@ -1308,6 +1316,7 @@ exports[`toCss > is stable 1`] = `
   --color-muted: var(--idx-muted);
   --color-muted-foreground: var(--idx-muted-foreground);
   --color-subtle-foreground: var(--idx-subtle-foreground);
+  --color-composer-placeholder: var(--idx-composer-placeholder);
   --color-hover: var(--idx-hover);
   --color-message: var(--idx-message);
   --color-border: var(--idx-border);
@@ -1532,6 +1541,7 @@ exports[`toCss > is stable 1`] = `
   --spacing-tray-list-max: var(--idx-size-tray-list-max);
   --spacing-scrollbar: var(--idx-size-scrollbar);
   --spacing-composer-min: var(--idx-size-composer-min);
+  --spacing-composer-slab: var(--idx-size-composer-slab);
   --spacing-composer-max: var(--idx-size-composer-max);
   --spacing-attachment: var(--idx-size-attachment);
   --spacing-empty-tile: var(--idx-size-empty-tile);
