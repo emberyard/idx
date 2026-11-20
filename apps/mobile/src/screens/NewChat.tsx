@@ -9,7 +9,7 @@ import { back, go, upsertSession, useApp } from '../store';
 import { MAX_SCALE, SPACE, TYPE, useTheme } from '../theme';
 import { RpcNote } from '../chat/RpcNote';
 import { ConnectionLine, Screen, s, useKeyboardUp } from '../ui';
-import { Chevron, Grouped, NavBar, Row, Section, Sheet, T } from '../kit';
+import { Chevron, MenuSheet, NavBar, Row, Section, T, type MenuItem } from '../kit';
 import { Composer, type ComposerChip } from '../chat/Composer';
 import { useShotFocus } from '../shotFixture';
 
@@ -92,6 +92,12 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { 
     ...choices.map((p) => ({ id: p.id as string | null, label: p.quick ? GLOSSARY.noProject : p.name })),
   ];
 
+  // The choices of whichever picker is open, as menu rows (a check on the current one).
+  const menuItems: MenuItem[] = open === 'project' ? projectOptions.map((p) => ({ id: p.id ?? 'none', title: p.label, selected: pid === p.id, testID: p.id ? `project-${p.id}` : 'project-none', onPress: () => setProjectId(p.id) }))
+    : open === 'agent' ? agents.map((k) => ({ id: k, title: AGENT_CHOICE_LABEL[k], selected: agent === k, testID: `agent-${k}`, onPress: () => setKind(k) }))
+    : open === 'model' ? [{ id: '', label: V.modelDefault }, ...models].map((m) => ({ id: m.id || 'default', title: m.label || m.id, selected: model === m.id, testID: m.id ? `model-${m.id}` : 'model-default', onPress: () => setModel(m.id) }))
+    : open === 'mode' ? NATIVE_START_MODES.map((m) => ({ id: m, title: permissionModeInfo(m).label, detail: permissionModeInfo(m).description, selected: startMode === m, testID: `mode-${m}`, onPress: () => setMode(m) }))
+    : [];
   return (
     <Screen testID="screen-new-chat" edges={['top', 'left', 'right']}>
       <NavBar title={GLOSSARY.newChat} onBack={back} backLabel={A.back} />
@@ -120,23 +126,7 @@ export function NewChatScreen({ conn, projectId: initialProject, autoFocus }: { 
             notice={why ? <T style={[TYPE.meta, st.why, { color: c['ink-2'] }]} testID="start-why">{why}</T> : undefined} />
         </View>
       </KeyboardAvoidingView>
-      <Sheet visible={open !== null} onClose={() => setOpen(null)} testID="new-chat-sheet">
-        <T style={[TYPE.cardTitle, { color: c['foreground-strong'] }]} accessibilityRole="header">{NC.choose(open === 'project' ? N.project : open === 'agent' ? A.agent : open === 'model' ? V.model : A.mode)}</T>
-        <Grouped style={st.sheetGroup}>
-          {open === 'project' ? projectOptions.map((p, i) => (
-            <Row key={p.id ?? 'none'} variant="selectable" first={i === 0} selected={pid === p.id} title={p.label} onPress={() => { setProjectId(p.id); setOpen(null); }} testID={p.id ? `project-${p.id}` : 'project-none'} />
-          )) : null}
-          {open === 'agent' ? agents.map((k, i) => (
-            <Row key={k} variant="selectable" first={i === 0} selected={agent === k} title={AGENT_CHOICE_LABEL[k]} onPress={() => { setKind(k); setOpen(null); }} testID={`agent-${k}`} />
-          )) : null}
-          {open === 'model' ? [{ id: '', label: V.modelDefault }, ...models].map((m, i) => (
-            <Row key={m.id || 'default'} variant="selectable" first={i === 0} selected={model === m.id} title={m.label || m.id} onPress={() => { setModel(m.id); setOpen(null); }} testID={m.id ? `model-${m.id}` : 'model-default'} />
-          )) : null}
-          {open === 'mode' ? NATIVE_START_MODES.map((m, i) => (
-            <Row key={m} variant="selectable" first={i === 0} selected={startMode === m} title={permissionModeInfo(m).label} detail={permissionModeInfo(m).description} onPress={() => { setMode(m); setOpen(null); }} testID={`mode-${m}`} />
-          )) : null}
-        </Grouped>
-      </Sheet>
+      <MenuSheet visible={open !== null} onClose={() => setOpen(null)} testID="new-chat-sheet" title={NC.choose(open === 'project' ? N.project : open === 'agent' ? A.agent : open === 'model' ? V.model : A.mode)} items={menuItems} />
     </Screen>
   );
 }
@@ -172,7 +162,6 @@ function Value({ text }: { text: string }) {
 const st = StyleSheet.create({
   page: { paddingTop: SPACE.sm, paddingBottom: SPACE.lg },
   note: { marginHorizontal: SPACE.lg, marginTop: SPACE.md },
-  sheetGroup: { marginTop: SPACE.sm, marginHorizontal: 0 },
   value: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, maxWidth: '60%' },
   valueText: { flexShrink: 1 },
   why: { marginHorizontal: SPACE.sm },

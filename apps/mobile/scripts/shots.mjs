@@ -145,6 +145,8 @@ try {
     made.push(udid);
     run('xcrun', ['simctl', 'boot', udid]);
     run('xcrun', ['simctl', 'bootstatus', udid, '-b']);
+    // A fresh simulator shows a system banner (an iOS feature introduction) some seconds after boot; let it come and go before any picture.
+    await sleep(Number(process.env.IDX_SHOTS_SETTLE_MS ?? 25_000));
     run('xcrun', ['simctl', 'install', udid, app]);
     // One English keyboard and no keyboard tours: a picture with the keyboard up must show the app, not an iOS introduction.
     spawnSync('xcrun', ['simctl', 'spawn', udid, 'defaults', 'write', '-g', 'AppleKeyboards', '-array', 'en_US@sw=QWERTY;hw=Automatic']);

@@ -8,7 +8,7 @@ import { PHONE_COMPAT, featureSince } from '@idx/protocol/config-compat';
 import { addHost, type PairedHost } from '../hosts';
 import { pair } from '../net';
 import { useApp } from '../store';
-import { HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
+import { HAIRLINE, HIT, MAX_SCALE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { Screen, s } from '../ui';
 import { Button, Grouped, Input, Loader, Press, StripeCard, T } from '../kit';
 import { openInSafari } from './UpdateNeeded';
@@ -102,11 +102,11 @@ export function PairScreen() {
     <Screen testID="screen-pair">
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView style={s.fill} contentContainerStyle={st.page} keyboardShouldPersistTaps="handled">
-          <T style={[TYPE.largeTitle, { color: c['foreground-strong'] }]} accessibilityRole="header">{N.pairTitle}</T>
+          <T style={[TYPE.largeTitle, { color: c['foreground-strong'] }]} accessibilityRole="header" maxFontSizeMultiplier={MAX_SCALE}>{N.pairTitle}</T>
           {quiet ? null : (
             <View style={st.steps} testID="pair-steps">
               {N.pairSteps.map((step, n) => (
-                <View key={step} style={st.step}>
+                <View key={step} style={st.step} accessible accessibilityLabel={`${n + 1}. ${step}`}>
                   <View style={[st.num, { backgroundColor: c.fill }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
                     <T style={[TYPE.metaStrong, TYPE.num, { color: c['ink-2'] }]}>{n + 1}</T>
                   </View>
@@ -191,17 +191,17 @@ export function PairScreen() {
             </View>
           )}
         </ScrollView>
-        <View style={st.actions}>
+        <View style={[st.actions, { borderTopColor: c.separator, backgroundColor: c.background }]} testID="pair-actions">
           {scanning || denied ? <Button size="big" label={N.cancel} onPress={() => { setScanning(false); setDenied(false); setTorch(false); }} testID="pair-scan-cancel" />
             : typing ? (
               <>
                 <Button size="big" variant="primary" label={busy ? N.pairing : N.pair} onPress={submitTyped} disabled={busy || !pairTargetFromTyped(address, code)} testID="pair-submit" />
-                <Button variant="quiet" label={N.scan} onPress={() => void startScan()} disabled={busy} testID="pair-scan" />
+                <Button size="big" variant="quiet" label={N.scan} onPress={() => void startScan()} disabled={busy} testID="pair-scan" />
               </>
             ) : (
               <>
                 <Button size="big" variant="primary" label={N.scan} onPress={() => void startScan()} disabled={busy} testID="pair-scan" />
-                <Button variant="quiet" label={N.typeInstead} onPress={() => setTyping(true)} testID="pair-type" />
+                <Button size="big" variant="quiet" label={N.typeInstead} onPress={() => setTyping(true)} testID="pair-type" />
               </>
             )}
         </View>
@@ -233,6 +233,6 @@ const st = StyleSheet.create({
   field: { borderWidth: HAIRLINE, borderRadius: RADIUS.control, paddingHorizontal: SPACE.md, minHeight: HIT, paddingVertical: SPACE.md },
   busy: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: SPACE.sm },
   /** The primary action sits pinned at the bottom, in the thumb zone, whatever the content above does. */
-  actions: { gap: SPACE.xs, paddingHorizontal: SPACE.lg, paddingBottom: SPACE.sm, paddingTop: SPACE.sm },
+  actions: { gap: SPACE.sm, paddingHorizontal: SPACE.lg, paddingBottom: SPACE.sm, paddingTop: SPACE.md, borderTopWidth: HAIRLINE },
   updateActions: { flexDirection: 'row', gap: SPACE.md, marginTop: SPACE.xs },
 });
