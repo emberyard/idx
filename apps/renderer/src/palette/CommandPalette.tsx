@@ -59,8 +59,8 @@ import { TILES } from '@idx/protocol/config-tiles';
 import { runTileCommand } from '../store/tiles';
 
 const LIST_ID = 'palette-list';
-/** ticket 1163: what Home and Board were called: typing them still finds the Inbox. */
-const INBOX_ALIASES = 'board home cockpit';
+/** The Inbox's old name: typing it still finds it. */
+const INBOX_ALIASES = 'home';
 /** D1: how ⌘K labels a quick chat (it has no strip tab). */
 export const SANDBOX_CHAT_HINT = SANDBOX_PLACE;
 /** ticket 108: a sandbox project's hint (its folder path is the app's, so it says what it is instead). */
@@ -201,7 +201,7 @@ export function CommandPalette() {
         cmd('ship.pr', REVIEW.copy.card.openPullRequest, () => { openShipSheet(frontChat, 'ship'); actions.openPanel('diff'); }),
       ] : []),
       sc('projects.go', 'Projects', () => actions.openProjects()),
-      // ticket 1163: the Inbox is where a window lands; it replaces Home and Board, whose old words still find it ("board", "home", "cockpit").
+      // The Inbox is where a window lands; the old word "home" still finds it.
       { ...sc('inbox.go', shortcutInfo('inbox.go').label, () => actions.openHome()), match: INBOX_ALIASES },
       // ticket 99: only with a project in front (on the New chat page it would have nothing to add a chat to).
       ...(active ? [cmd('session.new', SIDEBAR_NAV.copy.newChatIn(noun), () => void actions.newSession())] : []),

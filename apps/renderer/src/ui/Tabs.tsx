@@ -86,7 +86,7 @@ export function Tabs<V extends string>({ label, items, value, onValueChange, var
   };
   return (
     <div role="tablist" aria-label={label} onKeyDown={onKeyDown} data-kit="tabs" data-variant={variant} data-size={variant === 'segmented' ? 'xs' : 'sm'}
-      className={cn(variant === 'segmented' ? 'inline-flex items-center gap-0.5 rounded-lg bg-input/40 p-0.5' : 'flex min-w-0 items-center gap-1 overflow-x-auto', className)}>
+      className={cn(variant === 'segmented' ? 'inline-flex items-center gap-0.5 rounded-lg bg-input/40 p-0.5' : 'flex min-w-0 items-stretch gap-1 self-stretch overflow-x-auto', className)}>
       {items.map((t) => {
         const selected = t.value === value;
         const Icon = t.icon;
@@ -109,9 +109,12 @@ export function Tabs<V extends string>({ label, items, value, onValueChange, var
               className={cn(
                 // ticket 1181 (1b-15): one state set for both variants (hover, pressed, selected are fills; focus is drawn INSIDE, because the row scrolls and clips an outside ring).
                 'inline-flex min-w-0 shrink-0 items-center gap-1.5 font-medium transition-quick focus-ring-inset [&_svg]:size-icon-sm',
-                variant === 'segmented' ? 'h-control-xs rounded-md border border-transparent px-2 text-xs' : 'idx-tab h-control-sm rounded-md px-2 text-sm',
+                variant === 'segmented' ? 'h-control-xs rounded-md border border-transparent px-2 text-xs' : 'relative min-h-control-sm rounded-none px-2 text-sm',
                 // `danger` is a destructive tab (archive, delete). A mode name, including Bypass, does not use it. Amber is Needs you, never a mode.
                 t.danger && selected ? 'bg-danger-surface text-danger-text'
+                  // ticket 1247 r2 (DESIGN-V3): an underline tab is ink only. In front: primary ink over a square-ended 2 px accent bar on the row's bottom
+                  // edge, no box. Others: secondary ink, primary on hover. The label never changes weight, so nothing moves.
+                  : variant === 'underline' && !t.danger ? (selected ? 'text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:bg-focus' : 'text-muted-foreground hover:text-foreground')
                   : selected ? cn('bg-overlay-selected text-foreground-strong', variant === 'segmented' && 'border-muted-foreground')
                     : t.danger ? 'text-danger-text hover:bg-danger-surface active:bg-danger-surface'
                     : 'text-muted-foreground hover:bg-overlay-hover hover:text-foreground active:bg-overlay-pressed',
@@ -125,7 +128,7 @@ export function Tabs<V extends string>({ label, items, value, onValueChange, var
             </button>
         );
         return (
-          <div key={t.value} className={cn('flex min-w-0 shrink-0 items-center', t.className)}>
+          <div key={t.value} className={cn('flex min-w-0 shrink-0', variant === 'underline' ? 'items-stretch' : 'items-center', t.className)}>
             {t.title && !iconsOnly ? <Tooltip label={t.title} className="min-w-0">{button}</Tooltip> : button}
             {onClose ? (
               <button type="button" tabIndex={-1} aria-label={closeLabel?.(t) ?? `Close ${t.label}`} onClick={() => closeTab(t.value)}

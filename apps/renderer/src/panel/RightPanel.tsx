@@ -1,28 +1,52 @@
 import { ChevronDown, ArrowLeft, Ellipsis, Maximize2, Minimize2, PictureInPicture2, X } from 'lucide-react';
 import { poppedElsewhere, selectActiveSessionId } from '../store/selectors';
-import { ACTION_COPY, keysFor, LAYOUT, PANEL_MENU } from '#config';
+import { ACTION_COPY, keysFor, PANEL_MENU } from '#config';
 import { usePanelPopOut, useRegisterPopOut } from './panelPopOut';
-import { type ReactNode, useRef } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { cn } from '../lib/cn';
 import { useElementWidth } from '../lib/useElementWidth';
 import type { PanelTab } from '../host/rpc';
 import { useActions, useIdx } from '../store/context';
 import { useShell } from '../shell/AppShell';
-import { useChatDetails } from '../details/detailsMemory';
 import { Button, IconButton, Tabs, Tooltip } from '../ui';
 import { DropdownMenu, type MenuEntry } from '../ui/DropdownMenu';
 import { menuModel } from '../ui/menuModel';
 
 /**
- * ticket 1247 (owner issue 3, DESIGN-V3 "Right panel"): the tabs are words, never a row of bare icons. Opened shows only while something is open
- * (or it is in front). A narrow panel keeps Changes, Files and Browser (and the tab in front) in the row; the rest go under More, still named.
+ * ticket 1247 (owner issue 3, DESIGN-V3 "Right panel"): the tabs are words, never a row of bare icons. A narrow panel keeps Changes, Files and
+ * Browser (and the tab in front) in the row; the rest go under More, still named. r2: Opened (what you opened from the chat) is in the row only
+ * while it is in front (an open from the chat brings it there, with a brief highlight); otherwise it waits under More.
  */
-export function panelTabs(opened: boolean, tab: PanelTab, headerW: number | null): { shown: PanelTab[]; more: PanelTab[] } {
-  const all = PANEL_MENU.tabOrder.filter((t) => t !== 'details' || opened || tab === 'details') as PanelTab[];
-  const roomy = LAYOUT.panelTabLabelsMinWidth + Math.max(0, all.length - (PANEL_MENU.tabOrder.length - 1)) * LAYOUT.panelTabExtraPx;
-  if (headerW === null || headerW >= roomy) return { shown: all, more: [] };
-  const first = new Set<PanelTab>(headerW >= LAYOUT.panelActiveLabelMinWidth ? PANEL_MENU.tabsFirst : []);
-  first.add(tab);
-  return { shown: all.filter((t) => first.has(t)), more: all.filter((t) => !first.has(t)) };
+export function panelTabs(tab: PanelTab, headerW: number | null): { shown: PanelTab[]; more: PanelTab[] } {
+  const all = PANEL_MENU.tabOrder.filter((t) => t !== 'details' || tab === 'details') as PanelTab[];
+  const aside: PanelTab[] = tab === 'details' ? [] : ['details'];
+  if (headerW === null) return { shown: all, more: aside };
+  const f = PANEL_MENU.fit;
+  const width = (t: PanelTab): number => PANEL_MENU.tabLabel[t].length * f.charPx + f.tabPadPx;
+  let room = headerW - f.chromePx - width(tab);
+  const keep = new Set<PanelTab>([tab]);
+  for (const t of all) {
+    if (t === tab) continue;
+    if (width(t) > room) break;
+    room -= width(t);
+    keep.add(t);
+  }
+  return { shown: all.filter((t) => keep.has(t)), more: [...all.filter((t) => !keep.has(t)), ...aside] };
+}
+
+/** ticket 1247 r2: true for a moment after the panel switched to `watch` (the tab says "here it is" without moving anything). */
+function useJustOpened(tab: PanelTab, watch: PanelTab): boolean {
+  const [on, setOn] = useState(false);
+  const prev = useRef(tab);
+  useEffect(() => {
+    const was = prev.current;
+    prev.current = tab;
+    if (tab !== watch || was === watch) return undefined;
+    setOn(true);
+    const t = window.setTimeout(() => setOn(false), PANEL_MENU.openedFlashMs);
+    return () => window.clearTimeout(t);
+  }, [tab, watch]);
+  return on && tab === watch;
 }
 
 function PanelBack() {
@@ -47,8 +71,7 @@ export function RightPanel({ views }: { views: Partial<Record<PanelTab, ReactNod
   const projectId = useIdx((s) => s.activeProjectId);
   const sessionId = useIdx(selectActiveSessionId);
   const diffPopped = useIdx((s) => (s.activeProjectId ? poppedElsewhere(s, { kind: 'diff', projectId: s.activeProjectId, ref: {} }) !== null : false));
-  const details = useChatDetails(sessionId);
-  const opened = details.pinned.length > 0 || details.preview !== null;
+  const flash = useJustOpened(tab, 'details');
   const { panelReplaces } = useShell();
   const header = useRef<HTMLDivElement>(null);
   const headerW = useElementWidth(header);
@@ -60,15 +83,17 @@ export function RightPanel({ views }: { views: Partial<Record<PanelTab, ReactNod
     { kind: 'item', id: 'maximize', label: maximized ? PANEL_MENU.restore : PANEL_MENU.maximize, icon: maximized ? Minimize2 : Maximize2, keys: keysFor('panel.maximize'), onSelect: () => actions.toggleMaximizePanel() },
     { kind: 'item', id: 'close', label: PANEL_MENU.close, icon: X, keys: keysFor('panel.toggle'), onSelect: () => actions.closePanel() },
   ]);
-  const { shown, more } = panelTabs(opened, tab, headerW);
+  const { shown, more } = panelTabs(tab, headerW);
+  // ticket 1247 r2: a docked panel runs the window's full height, so its tab row is the window's header line there: draggable where nothing is.
+  const docked = !panelReplaces && !maximized;
   const label = (t: PanelTab): string => PANEL_MENU.tabLabel[t];
   return (
     <>
-      {/* ticket 59: the same row height as the chat header beside it, so the two hairlines line up across the window. */}
-      <div ref={header} data-panel-header className="flex h-row-slim shrink-0 items-center gap-1 border-b border-border px-2">
+      {/* ticket 59, 1247 r2: the header's height (44), so the panel's tab row and the chat's header share one line across the window. */}
+      <div ref={header} data-panel-header className={cn('flex h-topbar shrink-0 items-center gap-1 border-b border-border px-2 [&_button]:app-no-drag [&_[role=tablist]]:app-no-drag', docked && 'app-drag')}>
         {/* R2-64: the window is too narrow for chat and panel side by side, so the panel took the chat's place; this is the way back (same as Close, named for where it goes). */}
         {panelReplaces && !maximized ? <PanelBack /> : null}
-        <Tabs label="Panel" variant="underline" idBase="panel" items={shown.map((t) => ({ value: t, label: label(t), testId: `panel-tab-${t}` }))} value={tab} onValueChange={(t) => actions.openPanel(t)} className="h-full" />
+        <Tabs label="Panel" variant="underline" idBase="panel" items={shown.map((t) => ({ value: t, label: label(t), testId: `panel-tab-${t}`, ...(t === 'details' && flash ? { className: 'rounded-md bg-accent-surface transition-base', attrs: { 'data-just-opened': '' } } : { className: 'transition-base' }) }))} value={tab} onValueChange={(t) => actions.openPanel(t)} className="h-full" />
         {more.length > 0 ? (
           <DropdownMenu label={PANEL_MENU.moreTabsLabel} openOn="first"
             entries={more.map((t) => ({ kind: 'item' as const, id: t, label: label(t), onSelect: () => actions.openPanel(t) }))}

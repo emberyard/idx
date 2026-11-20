@@ -38,8 +38,10 @@ export function InRow() {
         })),
         { kind: 'item' as const, id: 'none', label: PROJECTS_PAGE.noProject, checked: target === null, onSelect: () => { if (target !== null) pick(null); } },
       ]} trigger={(p) => (
-        <button type="button" {...p} data-testid="in-chip" className="flex h-control-xs max-w-full items-center gap-1 rounded-sm px-2 text-sm text-foreground hover:bg-overlay-hover">
-          <Truncate text={PROJECTS_PAGE.inLabel(name)} />
+        <button type="button" {...p} data-testid="in-chip" aria-label={`${PROJECTS_PAGE.inAria}: ${name}`} className="flex h-control-sm max-w-full items-center gap-1.5 rounded-md px-2 type-meta text-muted-foreground transition-quick hover:bg-overlay-hover hover:text-foreground focus-ring">
+          {/* ticket 1259: the project shows once on New chat, here, as its folder and name (the header crumb steps aside). */}
+          {current ? <PlaceIcon project={current} className="size-icon-sm shrink-0" /> : null}
+          <Truncate text={name} />
           <ChevronDown aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
         </button>
       )} />

@@ -45,10 +45,10 @@ describe('Reports tab and Browser tab (ticket 658, ticket 1247: a browser is a b
   };
 
   it('the Browser tab shows sites only, with no Reports switch; opening it on a report brings the last site to the front', async () => {
-    await mount([{ ...site, active: false }, { ...swap, active: true }], 'sites');
+    await mount([{ ...site, active: false }, tab({ id: 's2', url: 'http://localhost:4000/', title: 'Docs' }), { ...swap, active: true }], 'sites');
     expect(screen.queryByRole('radio', { name: /Reports/ })).toBeNull();
     const strip = screen.getByRole('tablist', { name: 'Browser tabs' });
-    expect(within(strip).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Dev server']);
+    expect(within(strip).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Dev server', 'Docs']);
     expect(screen.queryByTestId('browser-reports')).toBeNull();
     expect(pm().browser.selectTab).toHaveBeenCalledWith('p1', 's1');
   });

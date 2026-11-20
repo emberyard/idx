@@ -31,10 +31,11 @@
   --animate-toast-in: idx-toast-in var(--idx-motion-base) var(--ease-enter) backwards;
   --animate-toast-out: idx-fade-out var(--idx-motion-exit) var(--ease-exit) forwards;
   /* ticket 1181 (1b-5/6/7): a docked surface slides by transform inside a clip: in = slow 240 drawer, out = base 180 standard (never faster than the column moves). */
-  --animate-panel-in: idx-panel-in var(--idx-motion-slow) var(--ease-drawer) backwards;
-  --animate-panel-out: idx-panel-out var(--idx-motion-base) var(--ease-standard) forwards;
-  --animate-sidebar-in: idx-sidebar-in var(--idx-motion-slow) var(--ease-drawer) backwards;
-  --animate-sidebar-out: idx-sidebar-out var(--idx-motion-base) var(--ease-standard) forwards;
+  /* ticket 1259: the sidebar and the right panel come and go in the same 220 ms (`panel`), the column beside them slides with them (AppShell useFlipOnChange). */
+  --animate-panel-in: idx-panel-in var(--idx-motion-panel) var(--ease-drawer) backwards;
+  --animate-panel-out: idx-panel-out var(--idx-motion-panel) var(--ease-standard) forwards;
+  --animate-sidebar-in: idx-sidebar-in var(--idx-motion-panel) var(--ease-drawer) backwards;
+  --animate-sidebar-out: idx-sidebar-out var(--idx-motion-panel) var(--ease-standard) forwards;
   --animate-drawer-in: idx-drawer-in var(--idx-motion-panel) var(--ease-drawer) backwards;
   --animate-footer-in: idx-fade-in var(--idx-motion-base) var(--ease-enter) backwards; /* ticket 1177 1b-24: the end-of-turn footer, opacity only */
   --animate-message-in: idx-message-in var(--idx-motion-list) var(--ease-enter) backwards;
@@ -188,6 +189,7 @@
     animation: none;
   }
   [data-table],
+  [data-hscroll-fade],
   [data-transcript-scroller] {
     animation: none;
   }
@@ -296,10 +298,10 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
   background-color: var(--idx-composer);
   backdrop-filter: none;
   box-shadow: var(--idx-shadow-composer);
-  outline: var(--idx-size-hairline) solid var(--idx-border);
-  /* Focus = the hairline firms up to the input border, neutral like Claude's composer (the textarea has no outline of
-     its own). The composer is focused most of the time, so a coloured ring here would be a permanent accent. */
-  &:focus-within { outline-color: var(--idx-input); }
+  /* ticket 1259: a hairline you can see at rest (the input edge, not the faint divider), and it firms to the field ink on focus.
+     Neutral like Claude's composer (the textarea has no outline of its own): no glow, no accent ring on a box that is focused most of the time. */
+  outline: var(--idx-size-hairline) solid var(--idx-input);
+  &:focus-within { outline-color: var(--idx-field-border); }
   /* ticket 357: shell mode (a `!` command runs on this Mac): a firmer ring, so the mode is never missed. */
   &[data-mode='shell'], &[data-mode='shell']:focus-within { outline: calc(var(--idx-size-hairline) * 2) solid var(--idx-ring); }
   /* ticket 1190: Bypass is the mode chip only. Focus stays the neutral input edge, never a red ring. */
@@ -581,7 +583,8 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
     margin-right: 2ch;
     text-indent: 0;
     text-align: right;
-    color: var(--idx-well-muted);
+    /* ticket 1247 r2: line numbers are tertiary ink, a step quieter than the code's own muted parts. */
+    color: color-mix(in srgb, var(--idx-well-muted) 70%, transparent);
   }
 }
 /* ticket 917: a markdown file as a page: never below the reading size, a line of about 75 characters, centred, with room to breathe. */
@@ -597,7 +600,8 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
  */
 @property --idx-hfade { syntax: '<length>'; initial-value: 0; inherits: false; }
 @keyframes idx-hfade { from { --idx-hfade: var(--idx-size-strip-fade); } to { --idx-hfade: 0; } }
-[data-table] {
+/* ticket 1247 r2: a file preview's code that runs past the right edge fades there while there is more to scroll to (same technique). */
+[data-table], [data-hscroll-fade] {
   mask-image: linear-gradient(to right, var(--idx-foreground) calc(100% - var(--idx-hfade)), transparent);
   animation: idx-hfade linear both;
   animation-timeline: scroll(self inline);
@@ -632,20 +636,23 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
      inside its own box. Room = column width minus the prose's left offset minus a margin; pure CSS, no measuring. */
   /* ticket 801: a wide table or code block scrolls inside this box. width max-content (and a cap wider than the prose) made the prose's
      scroll width the table's, so the answer pushed the column at 1440. The box is the prose's width; the table scrolls inside it. */
-  /* Design v3 / owner issue 11: a code block or table starts at the prose's left edge, is at least the column wide, and grows to the right only as far as
-     its content needs, up to the breakout edge: half the way from the column to `chat-wide-block` (1100) on each side, or the chat column less its
-     gutters. Past that it scrolls inside its own box. `cqw` is the chat column (`@container` in ChatView), which already excludes a docked right panel. */
+  /* ticket 1259: a code block, table or diff that needs more room than the column grows the same amount each side of the column's centre, up to
+     the chat width's block cap (`--chat-block`: 1100 Standard, 1400 Wide, the chat area in Full) or the chat column less its gutters. The shift
+     is measured (`useWideBlockCentre` sets `--wide-shift`); a block that fits keeps the prose's left edge. Past the cap it scrolls in its box.
+     `cqw` is the chat column (`@container` in ChatView), which already excludes a docked right panel. */
   & > [data-wide-block] {
-    --wide-w: max(100%, min(var(--idx-size-chat-wide-block), 100cqw - 2 * var(--idx-size-gutter)));
-    width: fit-content;
+    --wide-w: max(100%, min(var(--chat-block, var(--idx-size-chat-wide-block)), 100cqw - 2 * var(--idx-size-gutter)));
+    /* max-content, not fit-content: fit-content stops at the column, so a table wrapped its cells while the breakout room sat empty. */
+    width: max-content;
     min-width: 100%;
-    max-width: calc(100% + (var(--wide-w) - 100%) / 2);
+    max-width: var(--wide-w);
+    margin-left: calc(-1 * var(--wide-shift, 0));
   }
   /* A table is only as wide as its content (it may be narrower than the column). */
-  & > [data-table] { width: fit-content; }
+  & > [data-table] { width: max-content; }
   & > [data-table][data-wide-block] { min-width: 0; }
   /* ticket 926: sentences stop at a readable line; code, tables and cards keep the whole reading column. */
-  & > p, & > ul, & > ol, & > blockquote, & > h1, & > h2, & > h3, & > h4, & > h5, & > h6 { max-width: min(var(--idx-size-prose-measure), var(--chat-measure)); }
+  & > p, & > ul, & > ol, & > blockquote, & > h1, & > h2, & > h3, & > h4, & > h5, & > h6 { max-width: min(var(--chat-prose, var(--idx-size-prose-measure)), var(--chat-measure)); }
   /* ticket 1173: answers read at `read` (15/24) at every width, the size of the message box. Headings step down h1 20 > h2 17 > h3 15 (semibold) > h4 15 (medium),
      all below the 22 page title, so a heading is a heading and not body text with a heavier weight. Sizes come from the `md-*` type roles in packages/tokens. */
   & h1 { font-size: var(--idx-text-md-h1); line-height: var(--idx-leading-md-h1); font-weight: 600; }
@@ -760,7 +767,7 @@ button[data-picker] .lucide-chevron-down {
 }
 /* Stop is a round primary button. The word stays clipped until hover or keyboard focus, then the button widens. Fill comes from the button variant. */
 .composer-surface [data-stop] {
-  width: var(--idx-size-control-sm);
+  width: var(--idx-size-control);
   padding-inline: 0;
   overflow: hidden;
 }
@@ -858,7 +865,11 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 [data-new-chat-page][data-placement='center'] [data-testid='composer-slot'] { order: -1; }
 /* ticket 1190 round 2: heading and box are one group, a little above the true middle, at every window height.
    The transcript column must not grow on this page (it used to pin the heading to the top and park the box two thirds down). */
-[data-new-chat-page][data-placement='center'] { justify-content: center; padding-bottom: 10vh; }
+/* ticket 1259 (design v3): the box's centre sits at about 42% of the column's height at any window height. A spacer above the
+   greeting takes 42% less the greeting and half the box (--new-chat-lead); whatever follows the box (Recent) hangs below it and
+   never pushes the pair up. */
+[data-new-chat-page][data-placement='center'] { --new-chat-lead: calc(var(--idx-size-spacing) * 26); justify-content: flex-start; padding-bottom: 0; }
+[data-new-chat-page][data-placement='center']::before { content: ""; order: -2; flex: 0 0 max(calc(var(--idx-size-spacing) * 4), calc(42% - var(--new-chat-lead))); }
 [data-new-chat-page][data-placement='center'] > .relative { flex: 0 0 auto; }
 [data-new-chat-page][data-placement='center'] [data-transcript-scroller] { flex: 0 0 auto; padding-top: 0; }
 [data-new-chat-page][data-placement='center'] [data-new-chat-intro] { margin-bottom: calc(var(--idx-size-spacing) * 4); }

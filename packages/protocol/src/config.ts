@@ -2200,9 +2200,16 @@ export const STOPPED_ASK = {
  */
 /** ticket 1160: the one slim header row (44 px). Names for the pages that have no chat, and the words of the menu that took over the bar's extra buttons. */
 export const TOP_BAR = {
+  /**
+   * IDX-1259: the right side of the header names the four panels it can open (in this order) as buttons with their shortcut on hover;
+   * the button of the panel in front is selected. From a window at least `panelLabelsFrom` CSS px wide each shows its name beside the icon.
+   */
+  panelToggles: ['diff', 'files', 'browser', 'terminal'] as const,
+  panelLabelsFrom: 1600,
   viewTitle: { settings: 'Settings', chats: 'Chats', archive: 'Archive', tiles: 'Tiles' } as Readonly<Record<string, string>>,
   copy: {
     moreMenu: 'More: search, project tabs, window',
+    toggleSidebar: 'Toggle sidebar',
     search: 'Search\u2026',
     openProject: 'Open a project as a tab',
     /** The one project of a window, shown as the first part of the breadcrumb; a click opens the project switcher. */
@@ -2294,6 +2301,14 @@ export const ACTION_COPY = {
  * menu, right after its tabs and away from Maximize / Close, holding Pop out (for what the tab shows; left out when there is
  * nothing to pop out), Maximize / Restore and Close. The row label is the app-wide `ACTION_COPY.popOut`; the hover text says what goes.
  */
+/** ticket 1247 r2: every right-panel tab's empty state: one sentence of what the tab is for, and one action that fills it. */
+export const PANEL_EMPTY = {
+  terminal: { title: 'No terminal yet', body: 'A shell in the project folder, beside the chat.', action: 'New terminal' },
+  browser: { title: 'Nothing open yet', body: 'Web pages and the dev servers this project runs show here.', action: 'Type an address' },
+  reports: { action: 'Ask for a report', prompt: 'Write an HTML report in this project about ' },
+  opened: { action: 'Browse files' },
+} as const;
+
 export const PANEL_MENU = {
   label: 'Panel menu',
   popOutWhat: { files: 'Opens the file shown in its own window', browser: 'Opens this browser tab in its own window', diff: 'Opens the changes in their own window', terminal: 'Opens this terminal in its own window', details: 'Opens this item in its own window', reports: 'Opens this report in its own window' },
@@ -2307,6 +2322,13 @@ export const PANEL_MENU = {
   /** Tabs always in the row while the panel is narrow; the rest go under More (the tab in front always shows). */
   tabsFirst: ['diff', 'files', 'browser'] as const,
   moreTabs: 'More',
+  /**
+   * ticket 1247 r2: how the tab row decides what fits (px). A tab is about `charPx` per letter plus `tabPadPx`; `chromePx` is the row's padding,
+   * the More button and the three buttons at the right. Tabs are kept in order while they fit; the tab in front always stays.
+   */
+  fit: { charPx: 8, tabPadPx: 20, chromePx: 176 },
+  /** ticket 1247 r2: how long the Opened tab glows after an open from the chat brought it to the front (ms). */
+  openedFlashMs: 1600,
   moreTabsLabel: 'More panel tabs',
   maximize: 'Maximize panel',
   restore: 'Restore panel',
@@ -2365,7 +2387,6 @@ export const PROJECT_MENU = {
   /** The menu bar's Project menu: the rows a menu bar can run for the project in front (no inline rename there). */
   menuBar: 'Project',
   commands: {
-    'new-chat': 'project-new-chat',
     'new-window': 'project-new-window',
     pin: 'project-pin',
     terminal: 'project-terminal',
@@ -2378,7 +2399,6 @@ export const PROJECT_MENU = {
    * menu the builder makes). Pin toggles; Archive is Discard for a sandbox.
    */
   menuBarRows: [
-    { id: 'new-chat', label: 'New chat in this project' },
     { id: 'new-window', label: 'Open in new window' },
     { id: 'pin', label: 'Pin project' },
     { id: 'terminal', label: 'Open terminal here' },
@@ -2709,8 +2729,8 @@ export const LAYOUT = {
      */
     splitMinWindow: 1200,
   },
-  /** The chat column never gets narrower than this when the panel or sidebar grows. */
-  mainMin: 360,
+  /** IDX-1259: the chat area beside a docked panel keeps at least this much (a 760 column less a little); the panel stops growing there. */
+  mainMin: 520,
   /**
    * ticket 211: a wide window (width in CSS px, after Display size zoom) does not stretch the reading column: a line
    * past ~100 characters reads worse, so the extra width goes to the sidebar (chat titles stop truncating) and to the
@@ -2730,14 +2750,6 @@ export const LAYOUT = {
    * buttons), which is the smallest window; at Display size Large that window is only 554px wide in CSS px.
    */
   topBarCompactMaxWidth: 720,
-  /**
-   * IDX-1247: the right panel's tabs are words only. A header at least this wide shows the five usual tabs (Changes, Files, Browser, Reports,
-   * Terminal) beside its three buttons; each further tab (Opened) needs `panelTabExtraPx` more. Narrower, Changes, Files, Browser and the tab
-   * in front stay and the rest go under More; under `panelActiveLabelMinWidth` only the tab in front stays. Never icon-only.
-   */
-  panelTabLabelsMinWidth: 460,
-  panelTabExtraPx: 72,
-  panelActiveLabelMinWidth: 320,
   /**
    * IDX-218: the chat header drops the "Continue on phone" label as it narrows, so the title and the chat menu never get
    * squeezed to a few pixels (they did at Display size Large). IDX-230: the model and account chips left the header.
@@ -3573,7 +3585,9 @@ export const RENDERER = {
 /** IDX-456: the Projects page and the New chat page. The page is "Projects"; "Home" no longer exists. */
 export const PROJECTS_PAGE = {
   title: 'Projects',
-  tabs: { projects: 'Active', past: 'Past chats', archived: 'Archived', noProject: 'Chats with no project' },
+  tabs: { projects: 'Active', past: 'Past chats', archived: 'Archived', noProject: 'Chats with no project', chats: 'All chats' },
+  /** One list of chats with a filter: what the CLIs saved on this Mac, or what was archived here. */
+  chatFilters: { label: 'Show', inIdx: 'In IDX', saved: 'Saved on this Mac', archived: 'Archived' },
   /** IDX-1165: the sort control, the table columns that are new, and the Add project dialog. */
   sorts: [{ id: 'recent', label: 'Recent' }, { id: 'name', label: 'Name' }, { id: 'status', label: 'Needs you' }] as const,
   tablist: 'Projects page',
@@ -3627,7 +3641,7 @@ export const PROJECTS_PAGE = {
   inAria: 'Where the chat goes',
   /** IDX-1259: under the New chat box, the last few chats, so the page is a way back as well as a start. */
   recentHeading: 'Recent',
-  recentMax: 4,
+  recentMax: 5,
   recentOpen: (title: string, place: string, age: string): string => `Open ${title}, ${place}, ${age}`,
 } as const;
 
@@ -3712,10 +3726,10 @@ export const PUT_AWAY = {
     state: 'Archive',
     bulk: 'Archive chats not used for…',
     bulkTitle: 'Archive old chats',
-    bulkNote: 'They fold into one row at the end of each list and come back when they reply or need you. Nothing is deleted.',
+    bulkNote: 'They move to Archive, where you can restore them. Nothing is deleted.',
     bulkPreview: (n: number) => (n === 0 ? 'No chat in the open projects matches.' : n === 1 ? '1 chat will be archived:' : `${n} chats will be archived:`),
     bulkConfirm: (n: number) => (n === 1 ? 'Archive 1 chat' : `Archive ${n} chats`),
-    autoPutAway: (n: number) => (n === 1 ? 'Archive 1 old chat' : `Archive ${n} old chats`),
+    autoPutAway: (n: number) => (n === 1 ? 'Archived 1 old chat' : `Archived ${n} old chats`),
     pickTitle: 'Snooze until…',
     pickConfirm: 'Snooze',
   },
@@ -3763,8 +3777,12 @@ export const CLOSE_MANY = {
       : 'Undo opens fresh shells in the same folder; scrollback does not come back.'),
     confirmTerminalsGo: (n: number) => (n === 1 ? 'Close 1 terminal' : `Close ${n} terminals`),
     confirmChatsTitle: (n: number) => (n === 1 ? 'Archive 1 finished chat?' : `Archive ${n} finished chats?`),
-    confirmChatsBody: 'They fold into the “archived” row and come back when they reply. Nothing is stopped or deleted. Chats that work or wait on you are not touched.',
+    confirmChatsBody: 'They move to Archive, where you can restore them. Nothing is deleted. Chats that work or wait on you are not touched.',
     confirmChatsGo: (n: number) => (n === 1 ? 'Archive 1 chat' : `Archive ${n} chats`),
+    archivedMany: (n: number) => (n === 1 ? 'Archived 1 chat' : `Archived ${n} chats`),
+    archivedOld: (n: number) => (n === 1 ? 'Archived 1 old chat' : `Archived ${n} old chats`),
+    migrated: (n: number) => (n === 1 ? '1 chat an older version took out of the list is now in Archive' : `${n} chats an older version took out of the list are now in Archive`),
+    viewArchive: 'View',
     cancel: 'Cancel',
     done: 'Done',
     closedTerminals: (n: number) => (n === 1 ? 'Closed 1 terminal' : `Closed ${n} terminals`),
@@ -3812,7 +3830,7 @@ export const CHAT_LIST = {
     parkDays: (d: number) => `${d} days`,
     parkPreview: (n: number) => (n === 0 ? 'No chat in the open projects matches.' : n === 1 ? '1 chat will be archived:' : `${n} chats will be archived:`),
     parkMore: (n: number) => `and ${n} more`,
-    parkNote: 'Archived chats fold into one row at the end of each list and come back by themselves when they need you or start working. Nothing is deleted.',
+    parkNote: 'They move to Archive, where you can restore them. Nothing is deleted.',
     parkConfirm: (n: number) => (n === 1 ? 'Archive 1 chat' : `Archive ${n} chats`),
     cancel: 'Cancel',
     viewAll: (n: number) => `Show all ${n}`,
@@ -5222,6 +5240,13 @@ export const FILES_PANEL = {
     capped: (shown: number, why: 'entries' | 'time') =>
       why === 'time' ? `Stopped after ${shown.toLocaleString('en-US')} items (the folder is very large). Use Filter to find a file.` : `Showing the first ${shown.toLocaleString('en-US')} items. Use Filter to find a file.`,
     showMore: (n: number) => `Show ${n.toLocaleString('en-US')} more`,
+    /** ticket 1247 r2: a file this chat changed, its mark in the tree (M, as in Changes), and a folder that holds one. */
+    changedLetter: 'M',
+    changedInChat: 'Changed in this chat',
+    changedInChatFolder: 'Holds files changed in this chat',
+    /** ticket 1247 r2: the breadcrumb's first step, back to the whole tree. */
+    crumbRoot: 'Files',
+    crumbLabel: 'File location',
   },
   /** `files.tree` depth for the filter's one-shot listing (the host's max). */
   filterDepth: 8,
@@ -7835,13 +7860,12 @@ export const SHORTCUTS = [
   { id: 'transcript.prevPrompt', keys: ['ctrl+mod+up', 'mod+up'], boxEmptyKeys: ['mod+up'], label: 'Jump to your previous prompt', scope: 'app', menu: 'chat', menuLabel: 'Previous Prompt', command: 'prev-prompt' },
   { id: 'transcript.nextPrompt', keys: ['ctrl+mod+down', 'mod+down'], boxEmptyKeys: ['mod+down'], label: 'Jump to your next prompt (the end of the chat after the last)', scope: 'app', menu: 'chat', menuLabel: 'Next Prompt', command: 'next-prompt' },
   { id: 'transcript.jumpLatest', keys: ['mod+shift+l'], label: 'Jump to the latest message', scope: 'app', menu: 'chat', menuLabel: 'Jump to Latest', command: 'jump-to-latest' },
-  // IDX-66: Home = the projects home (every project with its status, plus a quick-chat composer). ⌘0 is its key (the
-  // Claude Desktop / browser "first place" slot); ⌘⇧H, its key before IDX-66, still works. Tabs stay in the strip.
-  { id: 'projects.go', keys: ['mod+0', 'mod+shift+h'], label: 'Projects', scope: 'app', menu: 'go', menuLabel: 'Projects', command: 'go-projects' },
-  // IDX-1163: the Inbox (every chat that needs you, what works, what finished today) replaces Home and Board. Both old words still find it in the palette.
+  // ⌘0 opens Projects (the Claude Desktop / browser "first place" slot). ⌘⇧H, the old Home key, opens the Inbox (the landing place).
+  { id: 'projects.go', keys: ['mod+0'], label: 'Projects', scope: 'app', menu: 'go', menuLabel: 'Projects', command: 'go-projects' },
+  // IDX-1163: the Inbox (every chat that needs you, what works, what finished today) replaces Home and Board. Its own name finds it in the palette.
   // IDX-1165: Activity (limits, cost, scheduled work and time) is a place, not a Settings page. ⌘⇧Y was free (checked by the conflict test).
   { id: 'activity.go', keys: ['mod+shift+y'], label: 'Activity', scope: 'app', menu: 'go', menuLabel: 'Activity', command: 'go-activity' },
-  { id: 'inbox.go', keys: ['mod+shift+i'], label: 'Inbox', scope: 'app', menu: 'go', menuLabel: 'Inbox', command: 'go-inbox' },
+  { id: 'inbox.go', keys: ['mod+shift+i', 'mod+shift+h'], label: 'Inbox', scope: 'app', menu: 'go', menuLabel: 'Inbox', command: 'go-inbox' },
   { id: 'attention.next', keys: ['mod+shift+u'], label: NEEDS_YOU.nextChat, scope: 'app', menu: 'go', menuLabel: 'Next Needs You', command: 'next-needs-you' },
   { id: 'project.prev', keys: ['mod+shift+['], label: 'Previous project tab', scope: 'app', menu: 'go', menuLabel: 'Previous Project', command: 'prev-project' },
   // IDX-182: the quick switcher (VS Code / Cursor / Linear habit): fuzzy projects and chats, open ones marked. ⌘P was free.
@@ -8955,6 +8979,10 @@ export const CONTEXT_RING = {
   /** IDX-1259 (owner issue 8): the ring is always there for a chat; with no reading it is an empty ring that says so plainly. */
   unknownLabel: 'Context: not reported yet',
   unknownTitle: 'How full this chat is',
+  /** The number beside the ring. */
+  pct: (n: number): string => `${n}%`,
+  /** Beside an empty ring (no reading yet): names what the ring is. */
+  word: 'Context',
   /** The CLI reports a total after a reply; none has come yet. */
   waiting: (cli: string): string => `${cli} reports how full the chat is after each reply. No reading has come in yet.`,
   /** The facts the popover lists under the meter, only the ones the chat really has. */
@@ -9361,7 +9389,7 @@ export const QUIET_WORK = {
   commandLabel: 'Command',
   copyCommand: 'Copy command',
   copiedCommand: 'Copied',
-  /** The bold word on a step, in place of the tool's own name. */
+  /** A finished step's label (past tense), in secondary ink before its mono detail: "Ran  pnpm test". */
   stepVerb: {
     Bash: 'Ran',
     Read: 'Read',
@@ -9369,7 +9397,29 @@ export const QUIET_WORK = {
     MultiEdit: 'Edited',
     Write: 'Wrote',
     NotebookEdit: 'Edited',
+    Grep: 'Searched',
+    Glob: 'Listed',
+    WebFetch: 'Fetched',
+    WebSearch: 'Searched the web',
+    LS: 'Listed',
   },
+  /** The same label while the step runs (present tense, said once). */
+  stepVerbNow: {
+    Bash: 'Running',
+    Read: 'Reading',
+    Edit: 'Editing',
+    MultiEdit: 'Editing',
+    Write: 'Writing',
+    NotebookEdit: 'Editing',
+    Grep: 'Searching',
+    Glob: 'Listing',
+    WebFetch: 'Fetching',
+    WebSearch: 'Searching the web',
+    LS: 'Listing',
+  },
+  /** Lines of an open step's command and output shown in its one well before "Show all". */
+  stepWellLines: 8,
+  showAll: 'Show all',
   /** A shell step whose command has no plain-language description. The command itself is the mono line under this. */
   unnamedCommand: 'a command',
   /** IDX-392: a Bash call started with run_in_background: its result is only "started", not an exit code. */
@@ -12047,29 +12097,40 @@ export const APPROVALS = {
  * `legacy` maps the stored values of older builds (Normal / Wide / Full): Normal was the untouched default and Medium's look,
  * so it becomes Auto (identical below 1550 px); Wide and Full keep their meaning.
  */
-export const CHAT_WIDTH_IDS = ['auto', 'narrow', 'medium', 'wide', 'full'] as const;
+/**
+ * IDX-1259 (owner issue 11): three widths and Auto. Standard is the reading column (760 to 880, prose about 85 characters, code and tables to
+ * 1100). Wide lets prose run to 1040 px and code, tables and diffs to 1400. Full fills the chat area less 32 px each side. Auto is Wide on a
+ * window at least `autoWideFrom` px wide and Standard below. The message box always matches the column.
+ */
+export const CHAT_WIDTH_IDS = ['auto', 'standard', 'wide', 'full'] as const;
 export type ChatWidthId = (typeof CHAT_WIDTH_IDS)[number];
 export const CHAT_WIDTH = {
   default: 'auto' as ChatWidthId,
   /** The order the shortcut cycles through. */
-  cycle: ['auto', 'narrow', 'medium', 'wide', 'full'] as readonly ChatWidthId[],
-  labels: { auto: 'Auto', narrow: 'Narrow', medium: 'Medium', wide: 'Wide', full: 'Full' } as Readonly<Record<ChatWidthId, string>>,
+  cycle: ['auto', 'standard', 'wide', 'full'] as readonly ChatWidthId[],
+  labels: { auto: 'Auto', standard: 'Standard', wide: 'Wide', full: 'Full' } as Readonly<Record<ChatWidthId, string>>,
   hints: {
-    auto: 'Follows the window: wider on a big screen, never too long to read',
-    narrow: 'A fixed, narrow column',
-    medium: 'A comfortable column that grows a little with the window',
-    wide: 'A wide column',
-    full: 'The whole width of the chat',
+    auto: 'Wide on a big window, Standard on a laptop',
+    standard: 'A reading column; lines stay short',
+    wide: 'Longer lines; code and tables get more room',
+    full: 'The whole chat area',
   } as Readonly<Record<ChatWidthId, string>>,
-  /** Stored by older builds: `normal` was the default, with Medium's look. */
-  legacy: { normal: 'auto' } as Readonly<Record<string, ChatWidthId>>,
+  /** Stored by older builds: `normal` was the default; Narrow and Medium are now Standard. */
+  legacy: { normal: 'auto', narrow: 'standard', medium: 'standard' } as Readonly<Record<string, ChatWidthId>>,
+  /** Auto is Wide from this window width (real px) up. */
+  autoWideFrom: 1600,
+  /** Wide: the longest line of prose and the widest code block, table or diff (CSS px). */
+  wideProse: 1040,
+  wideBlock: 1400,
+  /** Full: the space kept each side of the chat area (CSS px). */
+  fullMargin: 32,
   /** The most characters a line of answer text may reach in Auto (the new look at the 1800 px cap measures about 267); live:display checks it. */
   autoMaxLineChars: 280,
   /** IDX-406: Reset in Settings puts the width back to `default`. */
   resetLabel: 'Reset',
   copy: {
     section: 'Chat width',
-    settingsHint: 'How much of the window the chat uses. Auto follows the window. Narrow, Medium, Wide and Full pin it.',
+    settingsHint: 'How much of the window the chat uses. Auto is Wide on a big window and Standard on a laptop.',
     menu: 'Chat width',
     thisWindow: 'Only this window',
     thisProject: 'Remember for this project',
@@ -12171,6 +12232,8 @@ export const WORK_ROW = {
   /** Finished run: the word before the duration slot. */
   workedFor: 'Worked for',
   thought: 'Thought',
+  /** A thinking entry in the step list (the label before its one-line summary). */
+  thoughtStep: 'Thought',
   failed: (n: number): string => `${n} failed`,
   retried: (n: number): string => `${n} retried`,
   openDiff: 'Open diff',
@@ -12313,6 +12376,11 @@ export const DETAILS = {
       noPreviewWhy: (kind: string) => `${kind} files are not shown inside the app. Open it in the app your Mac uses for it.`,
       cannotPlay: 'This file did not play here. Open it in the app your Mac uses for it.',
       openWithDefault: 'Open in default app',
+      /** ticket 1247 r2: the one menu of ways to open a file, its first row, and the code view's line-wrap switch. */
+      openIn: 'Open in…', defaultApp: 'Default app', wrap: 'Wrap long lines',
+      firstPage: (name: string) => `First page of ${name}`,
+      firstPageTitle: 'First page only',
+      firstPageWhy: 'The app shows the first page of a PDF. Open it to read all of it.',
       /** The facts line of a file that is not text and has no preview of its own. */
       fileKind: 'File',
       previewTitle: (name: string) => `Preview ${name}`,
@@ -13058,7 +13126,8 @@ export const RECAP = {
     fresh: 'Start fresh with notes',
     done: 'Done with this',
     freshHelp: 'Opens a new chat in this project on the same agent, with notes from this chat (your asks, the last reply, files changed and a link back) in the box. Nothing is sent until you press Enter.',
-    doneHelp: 'Archives the chat: it folds into "N archived chats" and comes back when it needs you or works. Nothing is deleted.',
+    archiveHint: 'Archive. Restore it from Projects ▸ All chats ▸ Archived.',
+    doneHelp: 'Archives the chat. Restore it from Projects ▸ All chats ▸ Archived. Nothing is deleted.',
     continueHelp: 'Hides this card; the chat goes on as it is.',
     settingLabel: 'Chat recap',
     settingHelp: 'Opening a chat that has been idle for a while shows where it stands: what you first and last asked, the last reply (quoted, not rewritten), files changed, whose turn it is, and the ticket or pull request it names. Rules only, no model.',
@@ -13314,7 +13383,7 @@ export const AUTO_PARK = {
     previewTitle: 'Turn on Auto-archive old chats?',
     preview: (n: number) => (n === 0 ? 'Nothing would be archived right now.' : n === 1 ? 'It would archive 1 chat now:' : `It would archive ${n} chats now:`),
     previewLine: (n: number) => (n === 0 ? 'Would archive nothing right now.' : n === 1 ? 'Would archive 1 chat right now.' : `Would archive ${n} chats right now.`),
-    previewNote: 'They fold into "N archived chats" at the end of each list and come back on any activity. Nothing is deleted.',
+    previewNote: 'They move to Archive, where you can restore them. Nothing is deleted.',
     more: (n: number) => `and ${n} more`,
     confirm: 'Turn on',
     cancel: 'Cancel',
@@ -14040,8 +14109,8 @@ export const LABS = {
   features: [
 {
       id: 'chats.auto-park', name: 'Auto-archive old chats',
-      what: 'Moves a chat to the "N archived chats" fold on its own after 7 idle days, or once the chat merged its own pull request. Never a chat that works, waits on you, is flagged, pinned or snoozed; any activity brings it back.',
-      writes: 'Only the archived list on this Mac (the same list as "Done with this"). Nothing is stopped or deleted.',
+      what: 'Moves a chat to Archive on its own after 7 idle days, or once the chat merged its own pull request. Never a chat that works, waits on you, is flagged, pinned or snoozed. Restore it from Archive.',
+      writes: 'Archives the chat in IDX (the same as Archive in its menu). Nothing is stopped or deleted.',
       since: '0.1.57', ships: 'off', limited: { kind: 'projects' },
     },
 {
@@ -14262,7 +14331,7 @@ export const SETTINGS_NAV = {
     advanced: 'Advanced',
     /** The close button in the dialog header: where it and Esc go. `place` is the view the person came from. */
     backTo: (place: string) => `Back to ${place}`,
-    places: { chat: 'chat', home: 'Inbox', cockpit: 'Inbox', projects: 'Projects', activity: 'Activity', chats: 'Chats', tiles: 'Tiles', archive: 'Projects' } as Readonly<Record<string, string>>,
+    places: { chat: 'chat', home: 'Inbox', projects: 'Projects', activity: 'Activity', chats: 'Chats', tiles: 'Tiles', archive: 'Projects' } as Readonly<Record<string, string>>,
     /** The 1024 fallback: the nav is a Select at the top of the column and search is an icon that opens its field in place. */
     topNavLabel: 'Settings page',
     searchOpen: 'Search settings',

@@ -240,7 +240,7 @@ function ChatBrowserRow({ c, now, active, onOpen, onHover, quick, siblings, domI
  * preview, sortable, with an Archived filter; virtualised for hundreds of chats. Rows show title, a preview or time that
  * tells same-titled chats apart, status, agent and age, with Open, Open in new window, Pin, Rename and Archive / Restore.
  */
-export function ChatBrowserList({ projectId, onDone, autoFocus = false }: { projectId: string | null; onDone?: () => void; autoFocus?: boolean }) {
+export function ChatBrowserList({ projectId, onDone, autoFocus = false, everywhere = false }: { projectId: string | null; onDone?: () => void; autoFocus?: boolean; /** Every chat the app runs, in every project and with none (the Projects page's All chats). */ everywhere?: boolean }) {
   const actions = useActions();
   const client = useClient();
   const now = useNow(RENDERER.ageTickMs);
@@ -256,20 +256,27 @@ export function ChatBrowserList({ projectId, onDone, autoFocus = false }: { proj
   // ticket 112: All / Needs you / Working (a page of hundreds needs more than a search box).
   const [status, setStatus] = useState<StatusFilter>('all');
   const [archivedRows, setArchivedRows] = useState<ChatItem[] | null>(null);
-  const quick = projectId === null;
+  const quick = projectId === null && !everywhere;
   const handle = useRef<VirtualListHandle>(null);
 
   useEffect(() => {
     if (!archived) { setArchivedRows(null); return; }
     let live = true;
     void (async () => {
-      if (quick) {
+      if (everywhere) {
+        const all = await client.call('session.list', { includeArchived: true }).catch(() => []);
+        const rows = all.filter((x) => x.archived && x.kind !== 'shell' && projects[x.projectId] !== undefined).map((x): ChatItem => ({
+          id: x.id, projectId: x.projectId, session: x, project: projects[x.projectId]!, title: sessionLabel(x), lastAt: x.lastEventAt, archived: true, pinned: x.pinned,
+        }));
+        if (live) setArchivedRows(rows);
+      } else if (quick) {
         const all = await client.call('project.list', { includeArchived: true }).catch(() => []);
         const rows = all.filter((p) => p.kind === 'sandbox' && p.archived).map((p): ChatItem => ({
           id: p.id, projectId: p.id, session: undefined, project: p, title: projectLabel(p), lastAt: Math.max(p.lastOpenedAt, p.createdAt), archived: true, pinned: false,
         }));
         if (live) setArchivedRows(rows);
       } else {
+        if (projectId === null) return;
         const all = await client.call('session.list', { projectId, includeArchived: true }).catch(() => []);
         const p = projects[projectId];
         if (!p) return;
@@ -280,20 +287,25 @@ export function ChatBrowserList({ projectId, onDone, autoFocus = false }: { proj
       }
     })();
     return () => { live = false; };
-  }, [archived, quick, projectId, client, projects, archiveRev]);
+  }, [archived, quick, everywhere, projectId, client, projects, archiveRev]);
 
   const live: ChatItem[] = useMemo(() => {
+    if (everywhere) {
+      return Object.values(sessions).filter((x) => !x.archived && !pendingArchive[x.id] && x.kind !== 'shell' && projects[x.projectId] !== undefined)
+        .map((x): ChatItem => ({ id: x.id, projectId: x.projectId, session: x, project: projects[x.projectId]!, title: sessionLabel(x), lastAt: x.lastEventAt, archived: false, pinned: x.pinned }));
+    }
     if (quick) {
       return sidebarChats({ projects, sessions, pendingArchive }).map((r: ChatRow): ChatItem => ({
         id: r.project.id, projectId: r.project.id, session: r.session, project: r.project, title: chatTitle(r), lastAt: r.lastAt, archived: false,
         pinned: r.project.pinned,
       }));
     }
+    if (projectId === null) return [];
     const p = projects[projectId];
     if (!p) return [];
     return Object.values(sessions).filter((x) => x.projectId === projectId && !x.archived && !pendingArchive[x.id] && x.kind !== 'shell')
       .map((x): ChatItem => ({ id: x.id, projectId: x.projectId, session: x, project: p, title: sessionLabel(x), lastAt: x.lastEventAt, archived: false, pinned: x.pinned }));
-  }, [quick, projectId, projects, sessions, pendingArchive]);
+  }, [quick, everywhere, projectId, projects, sessions, pendingArchive]);
 
   const all = archived ? archivedRows ?? [] : live;
   const list = useMemo(() => {
@@ -323,7 +335,7 @@ export function ChatBrowserList({ projectId, onDone, autoFocus = false }: { proj
   const rowId = (idx: number) => `${listId}-row-${list[idx]?.id ?? idx}`;
   const label = 'chats';
   return (
-    <div className="@container flex min-h-0 flex-1 flex-col" data-chat-browser={projectId ?? 'quick'}>
+    <div className="@container flex min-h-0 flex-1 flex-col" data-chat-browser={everywhere ? 'all' : projectId ?? 'quick'}>
       <ListHeader label={label} query={query} setQuery={setQuery} sort={sort} setSort={setSort}
         onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.preventDefault(); e.stopPropagation(); setQuery(''); return; } keys.onKeyDown(e); }} autoFocus={autoFocus} count={list.length} listId={listId} activeDomId={rowId(keys.active)}
         extra={(<>
@@ -333,7 +345,7 @@ export function ChatBrowserList({ projectId, onDone, autoFocus = false }: { proj
         </>)} />
       {list.length === 0 ? (
         <p role="status" className="px-4 py-6 text-sm text-muted-foreground">
-          {archived && archivedRows === null ? 'Loading…' : query.trim() ? ACTION_COPY.noMatch(label, query) : archived ? `No archived ${label}.` : projectId === null ? PROJECTS_PAGE.noChatsEmpty : `No ${label} yet.`}
+          {archived && archivedRows === null ? 'Loading…' : query.trim() ? ACTION_COPY.noMatch(label, query) : archived ? `No archived ${label}.` : projectId === null && !everywhere ? PROJECTS_PAGE.noChatsEmpty : `No ${label} yet.`}
         </p>
       ) : (
         <VirtualList handle={handle} items={list} rowPx={LISTS.rowPx.chat} id={listId} role="listbox" label={GLOSSARY.chats} className="min-h-0 flex-1 px-1 pb-1"

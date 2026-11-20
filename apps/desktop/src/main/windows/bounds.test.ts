@@ -67,8 +67,10 @@ describe('defaultWindowBounds (IDX-18)', () => {
 });
 
 describe('window minimum size (IDX-18)', () => {
-  it('comes from LAYOUT and fits the chat column beside a minimum right panel', () => {
+  it('comes from LAYOUT and fits the chat column; the panel sits beside the chat only from a window wide enough for both', () => {
     expect(WINDOW_MIN_SIZE).toEqual({ width: LAYOUT.window.minWidth, height: LAYOUT.window.minHeight });
-    expect(WINDOW_MIN_SIZE.width).toBeGreaterThanOrEqual(LAYOUT.mainMin + LAYOUT.rightPanel.min);
+    expect(WINDOW_MIN_SIZE.width).toBeGreaterThanOrEqual(LAYOUT.mainMin);
+    // ticket 1259: the chat keeps 520 px beside a panel; a smaller window shows the panel in the chat's place (renderer panelPlacement).
+    expect(LAYOUT.rightPanel.splitMinWindow).toBeGreaterThanOrEqual(LAYOUT.mainMin + LAYOUT.rightPanel.min);
   });
 });
