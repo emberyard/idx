@@ -7,7 +7,8 @@ import { useConn } from '../app';
 import { usePhone } from '../store';
 import { questionsOf, requestDetail } from '../steps';
 import { RichText } from './Message';
-import { AnsweredNotice, CommandWell, RiskPill, RiskReason, ToolActions, answerUnsent, answeredElsewhere, answerWord, clearAnswerUnsent, riskFor, settleAnswerFailure, useAllowVersion } from './Approve';
+import { BYPASS_HELD } from '@idx/protocol/config-bypass';
+import { AnsweredNotice, CommandWell, RiskPill, ToolActions, answerUnsent, answeredElsewhere, answerWord, clearAnswerUnsent, riskFor, settleAnswerFailure, shownApproval, useAllowVersion } from './Approve';
 import { ago } from './ui';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { Button, Card, CardHead, CardScroll, Input, RiskChip, RowButton } from '../kit';
@@ -136,6 +137,8 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
   const macName = usePhone((s) => s.macName) ?? PHONE_NATIVE.mac.fallbackName;
   const overlay = p.judgeCwd && p.judgeHome ? judgeContextFromWire(p.judgeCwd, p.judgeHome) : projectPath && p.judgeHome ? judgeContextFromWire(projectPath, p.judgeHome) : null;
   const risk = riskFor(p, overlay);
+  // The risk and its sentence come from the real command (the Mac's rating is a floor); a held request says why Bypass held it.
+  const reason = p.held ? BYPASS_HELD.copy.heldLine(p.held.reason) : shownApproval(p, overlay).reason;
   const askedAt = p.ts;
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -146,10 +149,11 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
   return (
     <Card risk={risk} data-testid="permission">
       <CardScroll>
-        <CardHead><RiskPill risk={risk} /></CardHead>
+        <div className="approval-lead">
+          <h3 className="risk-line" data-risk={risk} {...(p.held ? { 'data-testid': 'held' } : reason ? { 'data-testid': 'risk-reason' } : {})}>{reason ?? title}</h3>
+          <RiskPill risk={risk} />
+        </div>
         <p className="muted" data-testid="approval-context">{PHONE_WEB.copy.approval.context(asked, macName)}</p>
-        <h3>{title}</h3>
-        <RiskReason p={p} risk={risk} />
         {detail ? <CommandWell text={detail} /> : null}
       </CardScroll>
       <ToolActions p={p} sessionId={sessionId} variant="chat" ctx={overlay} />

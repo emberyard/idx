@@ -1,0 +1,50 @@
+FAIL ./b.test.js
+  ● three
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: false
+    Received: true
+
+    > 1 | test('three', () => { expect(true).toBe(false); });
+        |                                    ^
+      2 |
+
+      at Object.toBe (b.test.js:1:36)
+
+FAIL ./a.test.js
+  ● one
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 2
+    Received: 1
+
+    > 1 | test('one', () => { expect(1).toBe(2); });
+        |                               ^
+      2 | test('two', () => { expect('a').toBe('b'); });
+      3 | test('fine', () => { expect(1).toBe(1); });
+      4 |
+
+      at Object.toBe (a.test.js:1:31)
+
+  ● two
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: "b"
+    Received: "a"
+
+      1 | test('one', () => { expect(1).toBe(2); });
+    > 2 | test('two', () => { expect('a').toBe('b'); });
+        |                                 ^
+      3 | test('fine', () => { expect(1).toBe(1); });
+      4 |
+
+      at Object.toBe (a.test.js:2:33)
+
+Test Suites: 2 failed, 2 total
+Tests:       3 failed, 1 passed, 4 total
+Snapshots:   0 total
+Time:        1.113 s, estimated 2 s
+Ran all test suites.

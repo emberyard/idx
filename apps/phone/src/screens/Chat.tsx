@@ -347,8 +347,12 @@ export function ChatScreen({ id }: { id: string }) {
   return (
     <main className={`screen screen-chat${messages.length <= 4 && streaming.length === 0 ? ' chat-short' : ''}${desk ? ' is-desk' : ''}`}>
       <div className="desk-col">
-      <Header back={!desk} title={desk ? W.title : (session?.title || GLOSSARY.newChat)} subtitle={desk ? undefined : [project?.name, who].filter(Boolean).join(' · ')}
-        action={ship && !desk ? <span className="bar-hit"><PrChip ship={ship} short={false} /></span> : undefined} />
+      <Header back={!desk} title={desk ? W.title : (session?.title || GLOSSARY.newChat)} subtitle={desk ? undefined : (
+        <>
+          {[project?.name, who].filter(Boolean).join(' · ')}
+          {ship ? <>{(project?.name || who) ? ' · ' : null}<PrChip ship={ship} short={false} /></> : null}
+        </>
+      )} />
       {desk ? (
         <ul className="desk-chats" data-testid="chat-rail">
           {rail.map((s) => {
@@ -398,7 +402,7 @@ export function ChatScreen({ id }: { id: string }) {
         </>
       ) : null}
       <div className="thread" ref={list} data-testid="thread"
-        onScroll={(e) => { const el = e.currentTarget; const near = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX; stick.current = near; setAtEnd((prev) => (prev === near ? prev : near)); }}>
+        onScroll={(e) => { const el = e.currentTarget; el.toggleAttribute('data-scrolled', el.scrollTop > 0); const near = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX; stick.current = near; setAtEnd((prev) => (prev === near ? prev : near)); }}>
         {chat?.loaded && more && messages.length >= A.pageSize ? <Button variant="quiet" className="load-earlier" onClick={() => void loadEarlier()}>{A.loadEarlier}</Button> : null}
         <div className="thread-fill" ref={fillRef}>
         {!chat?.loaded && messages.length === 0 ? (online ? <Skeleton rows={2} /> : queued.length > 0 ? null : <EmptyState data-testid="chat-unknown">{W.mac.chatUnknown}</EmptyState>) : null}
