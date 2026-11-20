@@ -27,8 +27,8 @@ export const useInstalledEditors = create<InstalledEditors>((set, get) => ({
 }));
 
 /**
- * IDX-1247 (owner issue 2): an editor is used only when the person chose one. The saved choice while it is installed (or not yet known);
- * otherwise, and when nothing was chosen, the system default app for the file. IDX never picks Cursor (or any editor) by itself.
+ * ticket 1247 (owner issue 2): an editor is used only when the person chose one. The saved choice while it is installed (or not yet known);
+ * otherwise, and when nothing was chosen, the system default app for the file. The app never picks Cursor (or any editor) by itself.
  */
 export function resolveEditor(pref: EditorChoice | null, installed: readonly EditorId[] | null): EditorChoice {
   if (pref === null || pref === 'default') return 'default';

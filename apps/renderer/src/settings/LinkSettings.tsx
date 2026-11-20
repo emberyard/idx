@@ -52,7 +52,7 @@ export function FileRows() {
 
 /**
  * "Open in editor" everywhere (files, diff, strip): the system default app until the person picks one of the editors found on this Mac
- * (IDX-1247: IDX never picks an editor by itself). Stored null = the system default app.
+ * (ticket 1247: the app never picks an editor by itself). Stored null = the system default app.
  */
 export function EditorRow() {
   const update = usePrefs((p) => p.update);
