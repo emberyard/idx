@@ -8,6 +8,8 @@ export const SF_SYMBOL = {
   search: 'magnifyingglass',
   pulse: 'waveform.path.ecg',
   plus: 'plus',
+  /** New chat (the floating button on the Inbox). */
+  compose: 'square.and.pencil',
   gear: 'gearshape',
   'arrow-up': 'arrow.up',
   stop: 'stop.fill',

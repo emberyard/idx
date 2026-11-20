@@ -22,17 +22,17 @@ export type SettableHeld = Exclude<HeldCategory, 'always-ask'>;
 export const BYPASS_HELD = {
   /** The rows Settings ▸ Trust & permissions lists (in this order), and whether the person can teach IDX to stop asking for one. */
   categories: {
-    publish: { label: 'Publish or deploy', examples: 'npm publish, docker push, gh release, or a deploy', learnable: true },
-    spend: { label: 'Spend money', examples: 'creating or scaling a cloud resource, or a paid call', learnable: false },
-    secret: { label: 'Send a secret off this Mac', examples: 'a key file sent with curl or scp', learnable: false },
-    'force-push': { label: 'Force-push to main', examples: 'git push --force to main, master, or the default branch', learnable: true },
-    'delete-outside': { label: 'Delete outside the project', examples: 'a delete outside this folder, including the whole project', learnable: false },
-    'remote-delete': { label: 'Delete in another service', examples: 'a delete or trash call in another service', learnable: true },
-    'write-outside': { label: 'Write outside your home folder', examples: 'files under /etc, /usr, or /Library', learnable: true },
-    system: { label: 'Admin rights and system settings', examples: 'sudo, system settings, or shutdown. A kill by number is allowed.', learnable: true },
-    guardrail: { label: 'Change a safeguard', examples: 'hooks, agent files, or a shell start-up file', learnable: true },
-    'pipe-to-shell': { label: 'Run a downloaded script', examples: 'a download piped into a shell', learnable: true },
-    download: { label: 'Download a model', examples: 'ollama pull', learnable: true },
+    publish: { label: 'Publish or deploy', examples: 'npm publish, docker push, a release or a deploy.', learnable: true },
+    spend: { label: 'Spend money', examples: 'Creating or scaling a cloud resource, or a paid call.', learnable: false },
+    secret: { label: 'Send a secret off this Mac', examples: 'A key file sent with curl or scp.', learnable: false },
+    'force-push': { label: 'Force-push to main', examples: 'git push --force to main, master or the default branch.', learnable: true },
+    'delete-outside': { label: 'Delete outside the project', examples: 'Deleting files outside this folder, or the whole project.', learnable: false },
+    'remote-delete': { label: 'Delete in another service', examples: 'A delete or trash call in another service.', learnable: true },
+    'write-outside': { label: 'Write outside your home folder', examples: 'Files under /etc, /usr or /Library.', learnable: true },
+    system: { label: 'Admin rights and system settings', examples: 'sudo, system settings or shutdown. Ending a process by its number is allowed.', learnable: true },
+    guardrail: { label: 'Change a safeguard', examples: 'Hooks, agent instruction files, your shell start-up file.', learnable: true },
+    'pipe-to-shell': { label: 'Run a downloaded script', examples: 'A download piped straight into a shell.', learnable: true },
+    download: { label: 'Download a model', examples: 'ollama pull.', learnable: true },
     'always-ask': { label: 'A kind you asked to always be asked for', examples: 'Settings ▸ Diagnostics ▸ Approvals ▸ Always ask for this kind', learnable: false },
   } as Readonly<Record<HeldCategory, { label: string; examples: string; learnable: boolean }>>,
   /**
@@ -154,7 +154,7 @@ export const BYPASS_HELD = {
   copy: {
     /** The card's line under the headline (a kind set to Hold and ask). */
     heldLine: (reason: string) => `Held in Run without asking: ${reason}`,
-    heldHint: 'You set this kind to Hold and ask. Settings ▸ Trust & permissions ▸ Run without asking changes it back to Tell me.',
+    heldHint: 'You set this kind to Ask me first. Settings ▸ Trust & permissions ▸ When a chat runs without asking changes it back to Run and tell me.',
     /** The quiet proposal after enough Allows of one kind in a project. */
     offer: (label: string, project: string) => `Stop asking for “${label}” in ${project}?`,
     offerHint: 'Only this kind, only in this project, only in Run without asking. Undo any time in Settings ▸ Trust & permissions.',
@@ -164,22 +164,22 @@ export const BYPASS_HELD = {
     offerDoneNo: 'Run without asking keeps asking for this kind.',
     learnedReason: 'You told Run without asking to stop asking for this in this project',
     /** Settings ▸ Trust & permissions ▸ Bypass. */
-    section: 'Run without asking',
-    sectionHelp: 'These run, and IDX tells you: a line in the chat, a phone alert, and an email if you set one up. Hold and ask waits first.',
-    notifyChoice: 'Tell me',
-    holdChoice: 'Hold and ask',
+    section: 'When a chat runs without asking',
+    sectionHelp: 'In Run without asking, these run and IDX tells you after. Choose Ask me first to have one wait for you.',
+    notifyChoice: 'Run and tell me',
+    holdChoice: 'Ask me first',
     choiceLabel: (label: string) => `In Run without asking: ${label}`,
     resetRow: 'Reset',
-    resetAll: 'Reset all to Tell me',
+    resetAll: 'Reset all to Run and tell me',
     /** IDX-1165: Reset all makes Bypass hold less, so it asks first and names the change. */
-    resetAllTitle: 'Reset all to Tell me?',
-    resetAllBody: (n: number) => `Hold and ask → Tell me for ${n} ${n === 1 ? 'kind' : 'kinds'}. Run without asking will run ${n === 1 ? 'it' : 'them'} and tell you instead of waiting for you.`,
-    resetAllNothing: 'Every kind is already Tell me.',
+    resetAllTitle: 'Reset all to Run and tell me?',
+    resetAllBody: (n: number) => `Ask me first → Run and tell me for ${n} ${n === 1 ? 'kind' : 'kinds'}. Run without asking will run ${n === 1 ? 'it' : 'them'} and tell you instead of waiting for you.`,
+    resetAllNothing: 'Every kind is already Run and tell me.',
     resetStopTitle: 'Ask again for every kind?',
     moreAllowed: 'What stays allowed',
     allowedTitle: 'Runs without a notice',
     learnedTitle: 'You said stop asking',
-    learnedEmpty: 'Nothing yet. Only kinds set to Hold and ask can be taught here: after you allow one 3 times in a project, Run without asking offers to stop asking there.',
+    learnedEmpty: 'Nothing yet. Only kinds set to Ask me first can be taught here: after you allow one 3 times in a project, Run without asking offers to stop asking there.',
     neverLearned: 'Asks each time, unless you pick Always allow',
     remove: 'Ask again',
     reset: 'Reset',
@@ -513,10 +513,10 @@ export const CHAT_TITLE = {
 export const DATA_PAGE = {
   copy: {
     sections: { backups: 'Backups', archive: 'Archive rules', search: 'Search', recorded: 'Recorded activity', imports: 'Import', storage: 'Storage', removal: 'Remove all data', retention: 'Backup retention' },
-    archiveMore: 'Archived chats, projects and sandboxes are listed in Projects > Archived, where you can restore them.',
+    archiveMore: 'Archived chats, projects and sandboxes are listed in Projects ▸ Archived, where you can restore them.',
     sandboxHelp: 'Archived at startup, never deleted. Pinned sandboxes stay.',
     tidyHelp: 'Blank chats idle for 10 minutes are archived. You can restore them.',
-    tidyMore: 'They show in Projects > Archived as "auto-archived: empty chat". Off by default.',
+    tidyMore: 'They show in Projects ▸ Archived as "auto-archived: empty chat". Off by default.',
     backupsFolder: 'Open backups folder',
     chatsStay: 'Messages are never deleted. A large old tool result may be shortened after a backup. The newest tool result in each chat stays whole.',
     usageDeleteLabel: 'Delete usage ledger',
@@ -536,7 +536,7 @@ export const DATA_PAGE = {
     removeHelp: 'Deletes everything IDX stores. Asks you to type a name.',
     shortenHelp: 'Only large tool results older than this, after a backup.',
     keepHelp: 'Older daily copies beyond this number are removed.',
-    keepMore: 'The newest copy of each database version, and every copy taken before an upgrade, stay.',
+    keepMore: 'The newest copy from before each upgrade stays.',
     keepUnit: 'copies',
   },
 } as const;
@@ -2079,20 +2079,22 @@ export const ELICITATION = {
   /** A choice list longer than this becomes a select; shorter, radio buttons. */
   radioMax: 4,
   copy: {
-    title: (server: string) => `${server} needs some information`,
+    /** The server's own display name, exactly as it sent it (never re-cased: "github" stays "github"). */
+    title: (server: string) => `${server} asks`,
     titleUrl: (server: string) => `${server} wants you to open a page`,
-    from: (server: string) => `From the ${server} tool server`,
-    submit: 'Submit',
-    decline: 'Decline',
-    cancel: 'Cancel',
-    declineHint: 'Tells the server you do not want to answer.',
-    cancelHint: 'Closes this without answering; the server may ask again.',
+    submit: 'Send',
+    decline: "Don't answer",
+    declineHint: 'Tells them you will not answer.',
+    /** Closes the card without an answer; the server may ask again (the MCP `cancel` action). */
+    later: 'Not now',
+    laterHint: 'Closes this without answering. It may ask again.',
     openPage: 'Open in my browser',
     urlConsent: `Nothing opens until you choose. The page opens in your browser, never inside ${PRODUCT_NAME}, and ${PRODUCT_NAME} does not read it.`,
     urlWarnIdn: 'This address uses unusual characters (it can imitate another site). Check it carefully.',
     urlHost: 'Site',
-    secretWarn: 'Be careful: a tool server should not ask for a password or key in a form. Decline if you are unsure.',
+    secretWarn: 'Be careful: this form should not ask for a password or key. Don\'t answer if you are unsure.',
     required: 'Required',
+    optional: 'Optional',
     noFields: 'This request has no fields to fill in.',
     tooMany: (shown: number, total: number) => `Showing the first ${shown} of ${total} fields.`,
     badUrl: 'The server sent a link IDX will not open (only web links are opened).',
@@ -2105,6 +2107,8 @@ export const ELICITATION = {
 
 export const PERMISSION_ANSWER = {
   messageMaxChars: 4000,
+  /** Shown when Submit is pressed with a question still unanswered. */
+  pickAnswer: 'Pick an answer to continue.',
   /** The deny message when the user gave no reason (SDK requires a message on deny). */
   denyDefault: 'The user denied this action.',
   /** Prefix on a "Deny and tell Claude why…" reason, so Claude reads it as the user's instruction. */
@@ -3535,7 +3539,7 @@ export const RENDERER = {
 /** IDX-456: the Projects page and the New chat page. The page is "Projects"; "Home" no longer exists. */
 export const PROJECTS_PAGE = {
   title: 'Projects',
-  tabs: { projects: GLOSSARY.projects, past: 'Past chats', archived: 'Archived', noProject: 'Chats with no project' },
+  tabs: { projects: 'Active', past: 'Past chats', archived: 'Archived', noProject: 'Chats with no project' },
   /** IDX-1165: the sort control, the table columns that are new, and the Add project dialog. */
   sorts: [{ id: 'recent', label: 'Recent' }, { id: 'name', label: 'Name' }, { id: 'status', label: 'Needs you' }] as const,
   tablist: 'Projects page',
@@ -3881,8 +3885,8 @@ export const CHAT_LABELS = {
     prCopyTip: (n: number) => `Pull request #${n}, seen in this chat. Click to copy the number.`,
     copied: (what: string) => `Copied ${what}`,
     copyFailed: "Couldn't copy",
-    settingsLabel: 'Chat header labels',
-    settingsHelp: 'Small chips beside the chat name: ticket, branch, area and pull request. Each one opens or copies what it names. Off hides them.',
+    settingsLabel: 'Ticket and branch',
+    settingsHelp: 'Show ticket and branch in the chat header.',
     reset: 'Reset',
     chipsLabel: 'Labels of this chat',
     derived: 'Read from this chat on this Mac. No AI.',
@@ -3975,10 +3979,10 @@ export const SMART_TITLES = {
     settingsHelp: 'A short title, a short description and a few topic tags for a chat you are working in. Idle chats are left alone. A name you typed stays.',
     off: 'Off',
     local: 'Local model',
-    gemini: 'Gemini Flash',
+    gemini: 'Fast online model (Google)',
     caps: (daily: number) => `At most one update a minute per chat, and ${daily} a day.`,
     costNote: (usdIn: number, usdOut: number, inn: number, out: number) =>
-      `A local model is free when it is already installed. Nothing is downloaded. Gemini Flash is about $${usdIn} per million tokens in and $${usdOut} out (Google list, November 2026). One update sends about ${inn} tokens and asks for about ${out} back, well under a cent. Off until you choose.`,
+      `A model on this Mac is free when it is already installed. Nothing is downloaded. The fast online model is about $${usdIn} per million tokens in and $${usdOut} out (Google list, November 2026). One update sends about ${inn} tokens and asks for about ${out} back, well under a cent. Off until you choose.`,
     summarise: 'Summarise this chat',
     summarising: 'Summarising this chat',
     updated: 'Updated the title and description',
@@ -4534,7 +4538,7 @@ export const STUCK_JOBS = {
     /** Title of the amber label's Stop button (the plain Stop confirm follows). */
     stop: 'Stop',
     reasonSelfMatch: (pattern: string): string => `It waits for a process matching "${pattern}", but that text is in its own command, so it can never finish.`,
-    settingLabel: 'Flag silent background jobs after (minutes)',
+    settingLabel: 'Mark a quiet background job as stuck after',
     settingHelp: 'A background job with no new output and almost no processor use for this long is marked "Possibly stuck". A job that is still using the processor stays quiet. Nothing is stopped for you.',
     invalid: (min: number, max: number): string => `Enter a whole number from ${min} to ${max}.`,
     reset: 'Reset to default',
@@ -5130,12 +5134,11 @@ export const SYSTEM_EDITOR_LABEL = 'System default';
 /**
  * Decision D4 (IDX-37, Rahul 2026-10-12): the "Open in…" group on the file and session menus, in this order. Only
  * installed editors show; `finder` is Reveal in Finder (always there). Detected editors missing from this list
- * (e.g. Sublime Text) stay in the Settings picker but not in the menus. `defaultEditor` is the plain "Open" until
- * Settings ▸ General picks another; when it is not installed the first installed editor in `menuOrder` wins.
+ * (e.g. Sublime Text) stay in the Settings picker but not in the menus. IDX-1247: no editor is a default. A plain
+ * "Open in editor" uses the system default app until the person picks an editor in Settings ▸ General.
  */
 export const OPEN_IN = {
   menuOrder: ['cursor', 'finder', 'vscode', 'zed', 'xcode'] as const satisfies readonly (EditorId | 'finder')[],
-  defaultEditor: 'cursor' as EditorId,
   finderLabel: 'Finder',
   groupLabel: 'Open in',
 } as const;
@@ -5264,7 +5267,8 @@ export const FILE_OPEN = {
         : `A click opens a file in ${editor}. ${click} opens it in Details. Right-click for ${reveal} and Copy path.`;
     },
     openIn: `Open in ${PRODUCT_NAME}`,
-    openInEditor: (editor: string) => `Open in ${editor}`,
+    /** IDX-1247: with no editor chosen this is the system default app, said plainly. */
+    openInEditor: (editor: string) => (editor === SYSTEM_EDITOR_LABEL ? 'Open with default app' : `Open in ${editor}`),
     reveal: 'Reveal in Finder',
     /** IDX-634: the macOS default app for this file type (shown when the editor setting is not already the default app). */
     openWithDefault: 'Open with default app',
@@ -5586,14 +5590,14 @@ export const OBSERVER = {
   ids: ['stuck', 'loop', 'over', 'waiting'] as readonly ObserverRuleId[],
   rules: {
     stuck: {
-      word: 'Stuck', label: 'Working, but silent',
+      word: 'Stuck', label: 'Tell me when a chat is quiet', settingsLabel: 'Tell me when a chat is quiet',
       help: 'A chat that is working and has reported nothing for this long. A long silent step looks the same as a hang, so this says "no output", not why.',
       unit: 'minutes', defaultValue: 10, limits: observerLimits(1, 240),
       /** Also uses the Dock and a macOS notification (the existing attention path). */
       alerts: true,
     },
     loop: {
-      word: 'Failing', label: 'Same failures again and again',
+      word: 'Failing', label: 'Tell me when a chat keeps failing', settingsLabel: 'Tell me when a chat keeps failing',
       help: 'A reply whose last tool steps all failed, this many in a row, with no success in between.',
       unit: 'failed steps in a row', defaultValue: 3, limits: observerLimits(2, 20),
       alerts: true,
@@ -5610,7 +5614,7 @@ export const OBSERVER = {
       unit: 'minutes', defaultValue: 60, limits: observerLimits(5, 1440),
       alerts: false, defaultOn: false,
     },
-  } as Readonly<Record<ObserverRuleId, { word: string; label: string; help: string; unit: string; defaultValue: number; limits: { min: number; max: number }; alerts: boolean; /** IDX-617: false = off until the person turns it on. */ defaultOn?: boolean }>>,
+  } as Readonly<Record<ObserverRuleId, { word: string; label: string; settingsLabel?: string; help: string; unit: string; defaultValue: number; limits: { min: number; max: number }; alerts: boolean; /** IDX-617: false = off until the person turns it on. */ defaultOn?: boolean }>>,
   /** Which causes of "Your turn" count as waiting. IDX-617: blockers only (TURN.blockers); a finished reply or a restart cut is never a wait. */
   waitingCauses: ['approval', 'question', 'error'] as readonly TurnCause[],
   /** Silence is measured from the later of the host's last word and the moment the app last woke up (a Mac asleep says nothing). */
@@ -5694,13 +5698,15 @@ export const WHATS_NEW = {
   /** Help menu > What's New sends this renderer command: it opens Settings > About at the history. */
   menuCommand: 'show-whats-new',
   section: "What's new",
-  hint: 'What changed in each version, newest first. You will see this is the product. Behind the scenes is tests, runners and the release path.',
+  hint: 'What changed in each version, newest first.',
   /** IDX-752: the two groups on every version. Same words as CHANGELOG_GROUPS. */
   see: 'You will see this',
   behind: 'Behind the scenes',
   behindNone: 'Nothing in this release is only behind the scenes.',
   title: (name: string, version: string) => `What's new in ${name} ${version}`,
   seeAll: "See what's new",
+  /** The heading of one version: its day and the version number ("12 Nov · v0.1.84"). */
+  entryHeading: (day: string, version: string) => `${day} · v${version}`,
   /** The card stays this long (ms) unless dismissed; it is shown once per version and never takes focus. */
   cardMs: 30_000,
   /** Settings needs a moment to draw before the list is scrolled into view. */
@@ -5730,6 +5736,10 @@ export const ABOUT = {
   /** Shown before the build commit; the commit comes from the renderer build (`git rev-parse --short HEAD`). */
   buildLabel: 'Build',
   devBuildLabel: 'development build',
+  /** The hash stays off the row. The button copies it. */
+  copyBuild: 'Copy build',
+  buildCopied: 'Build copied',
+  copyFailed: "Couldn't copy",
   /** IDX-792: the process behind the window. "Host" is an internal name. */
   serviceLabel: 'Background service',
   /** ticket 1165 (wave 4, L1): the About page's sections and one-line words. */
@@ -8017,8 +8027,8 @@ export const SHORTCUT_LEARNING = {
       normal: { cooldownMs: 600_000, dismissMs: 6_000, resurfaceAfterClicks: [5, 15, 40], oncePerSession: true },
       relentless: { cooldownMs: 60_000, dismissMs: 12_000, resurfaceAfterClicks: [3], oncePerSession: false },
     } as Readonly<Record<'normal' | 'relentless', { cooldownMs: number; dismissMs: number; resurfaceAfterClicks: readonly number[]; oncePerSession: boolean }>>,
-    modeIds: ['relentless', 'normal'] as readonly ('normal' | 'relentless')[],
-    defaultMode: 'relentless' as 'normal' | 'relentless',
+    modeIds: ['normal', 'relentless'] as readonly ('normal' | 'relentless')[],
+    defaultMode: 'normal' as 'normal' | 'relentless',
     /** No hint within this long of the last key typed in a text field. */
     typingQuietMs: 3_000,
     /** The same use reported twice inside this window (menu + key, two mounted handlers) counts once. */
@@ -8044,8 +8054,8 @@ export const SHORTCUT_LEARNING = {
     hintsLabel: 'Show shortcut hints',
     hintsDescription: "A tip when you keep using a button or menu that has a key. It keeps coming back for as long as you click, even for a key you have learned, until you choose \"Don't remind me about this\" on that tip.",
     modeLabel: 'Hint style',
-    modeDescription: 'Relentless shows the key again after every few clicks, at most once a minute, and the tip stays longer. Normal is quieter: a shortcut at most once per chat, 10 minutes apart.',
-    modeLabels: { relentless: 'Relentless', normal: 'Normal' } as Readonly<Record<'normal' | 'relentless', string>>,
+    modeDescription: 'Once shows a shortcut at most once per chat. Every time shows it again after a few clicks.',
+    modeLabels: { relentless: 'Every time', normal: 'Once' } as Readonly<Record<'normal' | 'relentless', string>>,
     modeReset: 'Reset',
     openGuide: 'Open the shortcuts guide',
     tip: (what: string, keys: string) => `Tip: ${what} with ${keys}`,
@@ -8615,7 +8625,7 @@ export const MCP = {
     disabled: 'Switched off for this chat. Turn it on to use its tools.',
   } as Readonly<Record<string, string>>,
   copy: {
-    statusFailedTitle: 'Tool servers did not load', statusFailed: 'The running chat did not answer. Open the chat and try again; Diagnostics has the detail.',
+    statusFailedTitle: 'Tool connections did not load', statusFailed: 'The running chat did not answer. Open the chat and try again; Diagnostics has the detail.',
     reconnect: 'Reconnect',
     enable: 'Turn on',
     disable: 'Turn off',
@@ -8624,10 +8634,13 @@ export const MCP = {
     reconnectFailed: (name: string) => `${name} didn't reconnect`,
     toggleFailed: (name: string) => `Couldn't change ${name}`,
     needsRunning: 'Reconnect and turn on or off work while the chat is running. Send a message to start it.',
-    menuEntry: 'Tool servers…',
+    menuEntry: 'Tool connections…',
     menuAttention: (n: number) => (n === 1 ? '1 needs attention' : `${n} need attention`),
-    title: 'Tool servers',
-    none: 'No tool servers are set up for this chat.',
+    title: 'Tool connections',
+    none: 'No connections for this chat yet.',
+    emptyRunning: 'Open or start a chat to see its connections.',
+    how: 'How this works',
+    howBody: 'Connections come from the Claude settings of this project.',
   },
 } as const;
 
@@ -8651,7 +8664,7 @@ export const CONNECTIONS = {
   minVersions: { claude: '1.0.0', gemini: '0.1.0', grok: '0.1.0', agy: '0.1.0' } as Readonly<Record<string, string>>,
   copy: {
     accounts: 'Accounts',
-    projects: 'Tool servers by project',
+    projects: 'Connections by project',
     phone: 'Phone access',
     clis: 'Installed agents',
     next: 'Next step',
@@ -8659,7 +8672,7 @@ export const CONNECTIONS = {
     unread: 'Connections could not be read.',
     noAccounts: 'No accounts yet.',
     noProjects: 'No projects yet.',
-    noServers: 'No tool servers saved in this project.',
+    noServers: 'No connections saved in this project.',
     notReported: 'Not reported',
     notChecked: 'Not checked yet',
     oldCheck: 'Last check is old',
@@ -8679,7 +8692,7 @@ export const CONNECTIONS = {
     stepNoVersion: (name: string) => `${name} did not print a version. Reinstall it.`,
     stepSignIn: 'An account is not signed in. Sign in from Settings, Accounts. This page does not sign in.',
     stepCheck: 'An account has not been checked lately. Check it on Settings, Accounts. This page does not check it.',
-    stepMcp: 'A tool server is not connected. Read it in the list below.',
+    stepMcp: 'A tool connection did not start. See it in the list below.',
     stepPhone: 'This Mac is not reachable by a phone. Open Settings, Phone to see why. This page does not turn it on.',
     stepOk: 'Nothing needs a fix.',
     openAccounts: 'Accounts',
@@ -8752,7 +8765,7 @@ export const SEARCH = {
     rebuild: 'Rebuild index',
     rebuilding: 'Rebuilding\u2026',
     off: 'Off. ⌘K scans chats slowly and may miss older ones.',
-    ready: (n: number) => `Ready. ${n.toLocaleString('en-US')} messages indexed.`,
+    ready: (_n: number) => 'Ready.',
     building: (done: number, total: number) => `Indexing\u2026 ${done.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} messages`,
     paletteBuilding: (done: number, total: number) => `Search index is still being built (${total > 0 ? Math.min(99, Math.floor((done / total) * 100)) : 0}%). Older chats may not show yet.`,
     searching: 'Searching messages\u2026',
@@ -9272,6 +9285,17 @@ export const QUIET_WORK = {
   commandLabel: 'Command',
   copyCommand: 'Copy command',
   copiedCommand: 'Copied',
+  /** The bold word on a step, in place of the tool's own name. */
+  stepVerb: {
+    Bash: 'Ran',
+    Read: 'Read',
+    Edit: 'Edited',
+    MultiEdit: 'Edited',
+    Write: 'Wrote',
+    NotebookEdit: 'Edited',
+  },
+  /** A shell step whose command has no plain-language description. The command itself is the mono line under this. */
+  unnamedCommand: 'a command',
   /** IDX-392: a Bash call started with run_in_background: its result is only "started", not an exit code. */
   startedInBackground: 'started in background',
   toolFailedDetailLabel: 'What the tool said',
@@ -9763,11 +9787,11 @@ export const ANTIGRAVITY = {
   copy: {
     agentLabel: 'Antigravity (Google)',
     /** The one plain sentence under the agent everywhere (picker tooltip, Settings, empty state). */
-    explain: 'Opens Antigravity CLI in a terminal. You type to it; IDX does not automate it.',
+    explain: `${PRODUCT_NAME} opens Antigravity in a terminal; you sign in there.`,
     boundary: 'Google does not allow wrapping agy inside other apps or switching accounts automatically on personal plans. IDX only hosts the terminal you type into. It never sends prompts for you, never signs in for you, never switches accounts for you and never talks to Antigravity itself.',
     noRotation: 'IDX never rotates accounts for you, Google does not allow it. Pick the account for each project yourself.',
     faqLink: 'Google\'s FAQ',
-    unknownCheck: 'IDX cannot check this. Run agy and look.',
+    unknownCheck: 'Usage unknown',
     signedInFolder: 'A saved sign-in is in this account\'s folder (IDX did not open it and cannot tell if it has expired).',
     noSignInFile: 'No saved sign-in found in this account\'s folder. If you just signed in, IDX cannot see it: run agy and look.',
     signInHint: 'Sign in opens agy in a terminal. Choose your Google account there; IDX never types for you.',
@@ -10782,7 +10806,16 @@ export const OBSERVABILITY = {
     dumpsSeenMax: 200,
   },
   /** Electron crashpad minidumps, kept (never uploaded) under `<data>/crashes`. */
-  crashes: { dir: 'crashes', maxDumps: 20 },
+  crashes: { dir: 'crashes', maxDumps: 20, kept: 'Saved on this Mac. Never uploaded.' },
+  /** Plain lines for the Diagnostics page. Process numbers stay behind Details. */
+  page: {
+    up: (dur: string, mem: string) => `Up ${dur} · ${mem}`,
+    unreachable: 'Not reachable',
+    details: 'Details',
+    process: (n: number) => `Process number ${n}`,
+    /** One line: when the background service last stopped and why. */
+    lastStopped: (when: string, reason: string) => `Last stopped ${when}: ${reason}`,
+  },
   /** Per-day aggregates in the host database; never content. */
   metrics: {
     retentionDays: 90,
@@ -11451,6 +11484,11 @@ export const DIALOG_SEVERITY = {
 } as const satisfies { default: string; levels: Record<string, { token: string | null; icon: string | null; shape: 'rounded' | 'square' }> };
 export type DialogSeverity = keyof typeof DIALOG_SEVERITY.levels;
 
+/** A folder path for a sentence: home becomes ~ and /private is dropped. The whole path stays, so the person sees exactly which folder. */
+export function folderShown(path: string): string {
+  return path.replace(/^\/private(?=\/)/, '').replace(/^\/Users\/[^/]+/, '~').replace(/^\/home\/[^/]+/, '~') || path;
+}
+
 /**
  * IDX-586: wording of the destructive confirms. Rule: the title is a verb + what it acts on, the body says what is lost
  * (and what is not), the confirm button repeats the verb, Cancel is always "Cancel". The same decision reads the same
@@ -11477,10 +11515,11 @@ export const DANGER_DIALOGS = {
     deleteTitle: (name: string) => `Delete “${name}”?`,
     removeTitle: (name: string) => `Remove “${name}”?`,
     // IDX-655: chats are never deleted. The project goes; its chats stay in the Archive, and restoring one brings the project back.
-    deleteLost: (path: string) => `The sandbox's folder (${path}) is deleted; that can't be undone. Its chats are kept in the Archive; restoring one brings the sandbox back with an empty folder.`,
-    removeLost: (path: string) => `The project leaves ${PRODUCT_NAME}; your folder (${path}) is not touched. Its chats are kept in the Archive; restoring one brings the project back.`,
+    deleteLost: () => `The sandbox's folder below is deleted; that can't be undone. Its chats are kept in the Archive; restoring one brings the sandbox back with an empty folder.`,
+    removeLost: (path: string) => `The project leaves ${PRODUCT_NAME}. The folder is not touched. Its chats are kept in the Archive; restoring one brings the project back.`,
     deleteConfirm: 'Delete',
     removeConfirm: 'Remove',
+    folderLabel: 'Folder',
   },
 } as const;
 
@@ -11781,6 +11820,7 @@ export const APPROVALS = {
   ] as readonly { re: string; name: string }[],
   copy: {
     timeoutLabel: 'If I don’t answer',
+    timeoutChoice: (sec: number): string => `Within ${sec} s`,
     timeoutHelp: 'Safe requests are allowed after this long and the chat goes on. Serious ones always wait for you.',
     cautionLabel: 'Allow cautious requests when I’m away',
     cautionHelp: 'Only when no IDX window is in focus. Off: they wait for you.',
@@ -12013,12 +12053,15 @@ export const FOLDS = {
  * step then passed is counted as retried, beside (not instead of) the failures nobody fixed.
  */
 export const WORK_ROW = {
-  /** IDX-755: a row names the run. The clock is the header's, so a row never repeats a duration. */
+  /** A row names the run. The clock sits in a fixed slot on the same line. */
   working: 'Working',
   worked: 'Worked',
+  /** Finished run: the word before the duration slot. */
+  workedFor: 'Worked for',
   thought: 'Thought',
   failed: (n: number): string => `${n} failed`,
   retried: (n: number): string => `${n} retried`,
+  openDiff: 'Open diff',
   /** A live run shows this many newest steps; the rest sit behind one row. */
   liveTail: 6,
   earlierSteps: (n: number): string => `Show ${n} earlier ${n === 1 ? 'step' : 'steps'}`,
@@ -12589,7 +12632,7 @@ export const NEW_CHAT_CLI = {
 export const WORKING_RULES = {
   /** Settings section + page. */
   section: 'Working rules',
-  intro: 'Short standing instructions sent to every chat, whichever CLI runs it. An instruction can be ignored by the model: the pack asks, it does not enforce.',
+  intro: 'Short notes sent with every chat. The assistant can ignore them. They are a reminder, not a lock.',
   masterLabel: 'Send working rules to chats',
   masterHelp: 'Off sends nothing. Applies to chats started or first messaged after the change.',
   ruleOnLabel: 'On',
@@ -12632,7 +12675,7 @@ export const WORKING_RULES = {
     {
       id: 'parallel-thinking',
       title: 'Parallel thinking',
-      summary: 'Plan for concurrency: list the independent parts, start the longest wait first, run independent work at once.',
+      summary: 'Do separate pieces of work at the same time, and start the slowest piece first.',
       defaultOn: true,
       text: [
         'Think in different directions before you plan: alternatives, what can run at once, and which wait is longest.',
@@ -12648,8 +12691,8 @@ export const WORKING_RULES = {
     },
     {
       id: 'wall-clock-first',
-      title: 'Human wall-clock first',
-      summary: 'Optimise the person\'s waiting time, not your effort.',
+      title: 'Save waiting time',
+      summary: 'Choose the way that finishes sooner for the person waiting.',
       defaultOn: false,
       text: [
         'Optimise the person\'s waiting time, not your effort.',
@@ -13233,6 +13276,10 @@ export const USAGE_STRIP = {
     onPace: 'On an even pace',
     noPace: 'Window length not known, so no even-pace mark',
     used: (pct: number) => `${pct}% used`,
+    /** Footer line: the number is how much of a named limit is used, never a bare percent. */
+    limitWord: 'limit',
+    planWord: 'plan',
+    usedOf: (pct: number, window: string) => `${pct}% of the ${window.toLowerCase()} limit used`,
     resets: 'Resets',
     asOf: (time: string) => `As last reported at ${time}`,
     asOfNote: 'Reported by the agent while it works, so this is not live.',
@@ -13876,7 +13923,7 @@ export const LABS = {
 {
       // IDX-1167: the Codex adapter has never run against a real Codex, so the whole agent ships Off (CODEX_CLI.labId).
       id: 'agents.codex', name: 'Codex as an agent',
-      what: 'Codex as an agent. Not yet verified on this Mac.',
+      what: 'Chat with Codex in a project folder. Still being checked on this Mac. You approve each file change and each command.',
       writes: 'Starts your own signed-in codex command as a chat in the project folder; every file change and command comes to you as a request. Never signs in for you.',
       since: '0.1.82', ships: 'off', limited: { kind: 'projects' },
     },
@@ -13976,10 +14023,11 @@ export const LABS = {
     /** ticket 1165: the one line under each row's name (80 characters at most); the long words sit behind More. */
     lines: {
       'chats.auto-park': 'Archives a chat on its own after 7 idle days.',
-      'chats.gemini-terminal': 'Lets IDX run the shell commands Gemini asks for.',
+      'agents.codex': 'Chat with Codex here. Still being checked on this Mac.',
+      'chats.gemini-terminal': 'Lets the app run the shell commands Gemini asks for.',
       'chats.started-elsewhere': 'Lists chats each agent saved outside the app.',
-      'chats.context-changes': 'Remembers what filled the context after each reply.',
-      'chats.context-review': 'Asks you to approve a new compaction summary first.',
+      'chats.context-changes': 'Remembers what the chat was using after each reply.',
+      'chats.context-review': 'Asks you to check a shorter note before the next message.',
       'chats.memory-record': 'Records what each chat is about, with its sources.',
       'files.turn-snapshots': 'Saves the project folder before and after each reply.',
       'help.guide': 'Opens a short guide from Help and the command palette.',
@@ -13997,7 +14045,7 @@ export const LABS = {
     choose: 'Projects',
     saveFailed: 'Could not change that switch. Nothing changed.',
     unreachable: 'Labs switches could not be read; every Labs feature is treated as Off until they can.',
-    keepsData: 'Turning it Off keeps what it made.',
+    keepsData: 'Turning it off keeps what it made.',
   },
   /**
    * Phrases inside a Labs row that name a real Settings page. The words match the sidebar and its tabs

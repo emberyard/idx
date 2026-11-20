@@ -22,7 +22,12 @@ export function T({ style, children, ...rest }: ComponentProps<typeof Text> & { 
 function MeasuredText({ style, mono, children, onTextLayout, onLayout, ...rest }: ComponentProps<typeof Text> & { children: string; mono: boolean }) {
   const lines = useRef<{ text: string; height: number }[]>([]);
   const box = useRef<number | undefined>(undefined);
-  const check = () => { if (cutText({ source: children, numberOfLines: rest.numberOfLines, lines: lines.current, boxHeight: box.current })) reportCut(children); };
+  // The last layout decides: a Text cut on a first pass (before its row knew its width) and whole after it is not a cut.
+  const was = useRef(false);
+  const check = () => {
+    const cut = cutText({ source: children, numberOfLines: rest.numberOfLines, lines: lines.current, boxHeight: box.current });
+    if (cut !== was.current) { was.current = cut; reportCut(children, cut); }
+  };
   return (
     <Text maxFontSizeMultiplier={mono ? CODE_SCALE : MAX_SCALE} style={style} {...rest}
       onTextLayout={(e) => { lines.current = e.nativeEvent.lines.map((l) => ({ text: l.text, height: l.height })); onTextLayout?.(e); check(); }}
