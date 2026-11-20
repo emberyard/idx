@@ -2,6 +2,7 @@ import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { BRAND_COLOUR, BRAND_ICONS } from '@idx/protocol/brand-icons';
 import { BrandIcon } from './BrandIcon';
+import { renderWithIdx } from '../test/render';
 
 /** IDX-1190 round 2: DeepSeek is the whale in #4D6BFE. OpenCode is the one-ink frame from opencode.ai/brand, not a letter. */
 describe('IDX-1190: DeepSeek and OpenCode marks', () => {
@@ -22,6 +23,17 @@ describe('IDX-1190: DeepSeek and OpenCode marks', () => {
     const { container } = render(<BrandIcon id="opencode" size="icon" />);
     expect(container.querySelector('svg')!.getAttribute('fill')).toBe('currentColor');
   });
+  it('Codex, OpenCode and DeepSeek have their own colour roles, none borrowed from another CLI', async () => {
+    const { CliMark } = await import('./CliMark');
+    for (const [agent, role] of [['codex', 'text-cli-codex'], ['opencode', 'text-cli-opencode'], ['dsh', 'text-cli-dsh']] as const) {
+      const { container, unmount } = renderWithIdx(<CliMark agent={agent} always />);
+      const cls = container.querySelector('[data-cli-mark]')!.getAttribute('class') ?? '';
+      if (BRAND_COLOUR[agent]?.kind === 'ink') expect(cls).toContain(role);
+      expect(cls).not.toMatch(/text-cli-(gemini|antigravity|claude)/);
+      unmount();
+    }
+  });
+
   it('Kimi uses the Moonshot mark, not a letter', () => {
     expect(BRAND_ICONS.kimi.source).toBe('simple-icons');
     expect(BRAND_ICONS.kimi.paths[0]).toMatch(/^m1\.053 16\.91/);

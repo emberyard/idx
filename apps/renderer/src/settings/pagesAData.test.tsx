@@ -65,7 +65,8 @@ describe('IDX-1165 L1: Data, Labs, About', () => {
     expect(document.querySelector(`[data-lab="${CLI_BRIDGE.labId}"]`)).toBeNull();
     for (const li of rows) {
       expect(within(li as HTMLElement).getByRole('switch')).toBeInTheDocument();
-      expect(within(li as HTMLElement).getByRole('button', { name: 'Limited to…' })).toBeInTheDocument();
+      const on = (li as HTMLElement).getAttribute('data-lab-state') !== 'off';
+      expect(within(li as HTMLElement).queryByRole('button', { name: 'Limited to…' }) !== null).toBe(on);
     }
     expect(screen.getAllByText(LABS.copy.limitedNote)).toHaveLength(1);
   });
