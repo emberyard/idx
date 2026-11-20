@@ -359,7 +359,7 @@ const st = StyleSheet.create({
   card: { padding: SPACE.lg, gap: SPACE.md, borderRadius: RADIUS.card, borderWidth: HAIRLINE * 2 },
   flat: { borderWidth: 0, padding: 0 },
   /** Pictures only: the sheet is the subject, the card behind it takes no room. */
-  shotOnly: { height: 0, overflow: 'hidden' },
+  shotOnly: { position: 'absolute', left: 0, right: 0, opacity: 0 },
   headRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   dot: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.md },

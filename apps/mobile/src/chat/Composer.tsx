@@ -73,7 +73,8 @@ const st = StyleSheet.create({
   },
   input: { minHeight: HIT, maxHeight: TYPE.body.lineHeight! * 6, paddingHorizontal: SPACE.sm, paddingTop: SPACE.sm, paddingBottom: SPACE.xs },
   row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
-  chips: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, minWidth: 0, overflow: 'hidden' },
+  /** Grows from its content (a zero flex basis lays the chips out at no width first, which wraps their words). */
+  chips: { flexGrow: 1, flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, overflow: 'hidden' },
   /** A chip keeps its words whole (the chat's short model name and mode fit an SE); the row clips rather than cutting a word. */
   chip: { flexShrink: 0, minHeight: ROUND, flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, paddingHorizontal: SPACE.sm, borderRadius: RADIUS.pill },
   shrink: { flexShrink: 1 },
