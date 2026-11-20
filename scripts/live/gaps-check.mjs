@@ -32,7 +32,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFil
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, untilGone, openProject, revealChatRow, livePorts } from './lib.mjs';
-import { TASKS_CHIP } from '../../packages/protocol/src/config.ts';
+import { ELICITATION, TASKS_CHIP } from '../../packages/protocol/src/config.ts';
 
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-gaps-scratch-')));
 const PORTS = await livePorts(['cdp', 'inspector']);
@@ -224,7 +224,7 @@ try {
   await openChat(b.id);
   await send(b, '!elicit');
   const card = await until('elicitation card', () => q('[role=group][aria-label="Request for input"]'), 15000).catch(() => null);
-  check('234: a card with the server name and its message appears in the thread', !!card && /github needs some information/.test(card) && /Which repository should the issue go in\?/.test(card), card);
+  check('234: a card with the server name and its message appears in the thread', !!card && card.startsWith('github') && card.includes(ELICITATION.copy.cardTitle) && /Which repository should the issue go in\?/.test(card), card);
   check('234: the chat needs you and nothing answered it by itself', (await status(b)) === 'needs_you' && !clog().some((e) => e.event === 'elicitation-answer'));
   check('234: the SDK handler took it (it did not decline on its own)', clog().some((e) => e.event === 'elicitation-sent'));
   check('234: still waiting after 1.5 s (no timer, no judge)', await hold('elicitation stays', async () => (await status(b)) === 'needs_you' && (await q('[role=group][aria-label="Request for input"]')) !== null, 1500));
@@ -235,7 +235,7 @@ try {
   await M.eval(`document.querySelector('[data-elicitation-field=draft] input').click()`);
   await M.eval(`[...document.querySelectorAll('[data-elicitation-field=labels] input')][0].click()`);
   await sleep(200);
-  await M.eval(`[...document.querySelectorAll('[role=group][aria-label="Request for input"] button')].find((x) => x.innerText.trim() === 'Submit').click()`);
+  await M.eval(`[...document.querySelectorAll('[role=group][aria-label="Request for input"] button')].find((x) => x.innerText.trim() === ${JSON.stringify(ELICITATION.copy.submit)}).click()`);
   await calm(b);
   const ans = clog().find((e) => e.event === 'elicitation-answer');
   check('234: Submit sent accept with the typed fields to the CLI', ans?.response?.action === 'accept' && ans.response.content?.repo === 'emberyard/idx' && ans.response.content?.draft === true && JSON.stringify(ans.response.content?.labels) === '["bug"]', ans);
