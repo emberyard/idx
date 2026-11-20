@@ -154,7 +154,7 @@ describe('Put away in the sidebar', () => {
     expect(rows()).toEqual(['a', 'b', 'c']);
   });
 
-  it('no Watch list, no Your turn filter and no clock, even when their old switches are on', () => {
+  it('no Watch list, no Your reply filter and no clock, even when their old switches are on', () => {
     usePrefs.getState().update({ sidebarItems: { watch: true, turnFilter: true } });
     renderWithIdx(<Sidebar />, { state: base(three()) });
     expect(screen.queryByText('Watch')).toBeNull();
@@ -162,7 +162,7 @@ describe('Put away in the sidebar', () => {
     expect(document.querySelector('[data-turn-filter]')).toBeNull();
   });
 
-  it('a stored "Your turn first" order reads as Latest activity', () => {
+  it('a stored "Your reply first" order reads as Latest activity', () => {
     expect(effectiveChatSort({ ...DEFAULT_NAV, chatSort: 'turn' }, 'p1')).toBe(CHAT_LIST.defaultSort);
     setSimplerForTest(false);
     expect(effectiveChatSort({ ...DEFAULT_NAV, chatSort: 'turn' }, 'p1')).toBe(CHAT_LIST.defaultSort);
@@ -179,7 +179,7 @@ describe('Put away in the sidebar', () => {
 
 describe('one attention vocabulary', () => {
   const info = (turn: 'you' | 'ai' | 'idle' | 'unknown', cause = 'approval') => ({ turn, cause, text: 'x', basis: 'exact', flagged: false, remindAt: null, reminderDue: false }) as unknown as Parameters<typeof TurnTag>[0]['info'];
-  it('the header says Needs you (never Your turn); an unfocused column says Working, Not sure, and nothing for idle', () => {
+  it('the header says Needs you (never Your reply); an unfocused column says Working, Not sure, and nothing for idle', () => {
     const { container, rerender } = render(<TurnTag info={info('you')} variant="header" now={now} />);
     // The open chat already shows the request. The header does not repeat Needs you.
     expect(container.textContent).toBe('');

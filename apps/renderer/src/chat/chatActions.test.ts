@@ -4,7 +4,7 @@ import { buildChatActions, type ChatActionOps, type ChatFacts, chatMenuEntries }
 
 const facts = (over: Partial<ChatFacts> = {}): ChatFacts => ({
   sessionId: 's1', cli: 'claude', started: true, live: true, pinned: false, working: false, inFront: true, inViewWindow: false, poppedViewId: null,
-  chatTerm: false, toggle: { state: 'offered', hint: 'The claude CLI in a terminal' }, hasMessages: true, lastPromptId: 'u1', hasAnswer: true, hasShellBlock: true, hasResume: true, flagged: false, turn: 'idle', turnCause: 'nothing', ...over,
+  chatTerm: false, toggle: { state: 'offered', hint: 'The claude agent in a terminal' }, hasMessages: true, lastPromptId: 'u1', hasAnswer: true, hasShellBlock: true, hasResume: true, flagged: false, turn: 'idle', turnCause: 'nothing', ...over,
 });
 const ops = (): ChatActionOps => ({
   rename: vi.fn(), pin: vi.fn(), fork: vi.fn(), retry: vi.fn(), rewind: vi.fn(), stop: vi.fn(), archive: vi.fn(), popOut: vi.fn(), dockBack: vi.fn(), goToWindow: vi.fn(),
@@ -38,7 +38,7 @@ describe('chat actions builder (ticket 529)', () => {
     expect(get('sidebar', facts({ inFront: false }))('fork')?.keys).toBeUndefined();
     expect(get('sidebar', facts())('fork')?.keys).toBe(keysFor('session.fork'));
   });
-  it('Fork is dimmed with the reason, never removed: other CLIs, and a chat with nothing said', () => {
+  it('Fork is dimmed with the reason, never removed: other agents, and a chat with nothing said', () => {
     expect(get('palette', facts({ cli: 'gemini' }))('fork')).toMatchObject({ disabled: true, reason: expect.stringContaining('Gemini') });
     expect(get('palette', facts({ started: false }))('fork')).toMatchObject({ disabled: true, reason: CHAT_ACTIONS.reasons.nothingToFork });
     expect(get('palette', facts({ cli: null }))('fork')).toMatchObject({ disabled: true, reason: CLI_FEATURES.unavailable });

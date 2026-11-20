@@ -3,7 +3,8 @@ import { firstPending } from '@idx/phone-core';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import type { Connection } from './connection';
 import { listenForAlertTaps, registerServiceWorker, setBadge } from './alerts';
-import { badgeCount, catchUpSince, keepLists, onProject, onProjectRemoved, onSessionEvent, restoreLists, setChat, setHome, usePhone } from './store';
+import { useAttentionLoad } from './attention';
+import { catchUpSince, keepLists, onProject, onProjectRemoved, onSessionEvent, restoreLists, setChat, setHome, usePhone } from './store';
 import { putPr } from './ship';
 import { PendingAllowHost } from './parts/Approve';
 import { ScreenBoundary } from './parts/ScreenBoundary';
@@ -206,7 +207,7 @@ export function App({ conn }: { conn: Connection }) {
     };
   }, [conn]);
   // The Home Screen icon's number follows what needs you and the unread replies.
-  const badge = usePhone((s) => badgeCount(s));
+  const badge = useAttentionLoad().count;
   useEffect(() => { setBadge(badge); }, [badge]);
 
   // Usage and Settings open on a current Mac: the finished phone-screens row is omitted, which means On.

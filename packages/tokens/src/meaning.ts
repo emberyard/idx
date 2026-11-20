@@ -29,8 +29,8 @@ export const MEANINGS: readonly Meaning[] = [
     id: 'danger', name: 'Stop: danger or failure',
     tokens: ['danger', 'danger-text', 'danger-surface', 'danger-solid', 'on-danger'],
     shapes: ['octagon', 'shield-alert', 'x', 'circle-alert'],
-    words: ['Bypass', 'High risk', 'Failed', 'Error'],
-    mayAppear: 'mode chip, header pill, sidebar glyph, card rail and border, toast, banner, destructive button, meter at 100%',
+    words: ['High risk', 'Failed', 'Error'],
+    mayAppear: 'card rail and border, toast, banner, destructive button, meter at 100%',
     mustNeverAppear: 'diff deletions outside a code well, brand marks, project colours, hover states, decoration',
   },
   {
@@ -98,7 +98,7 @@ export const MEANINGS: readonly Meaning[] = [
   {
     id: 'mode', name: 'Permission mode scale',
     tokens: [], shapes: ['exposure bars', 'mode icon'], words: ['mode name'],
-    mayAppear: 'ink for steps 0-3, `danger` for step 4 (Bypass): chip, menu row, settings row, sidebar badge, header mode chip', mustNeverAppear: 'amber',
+    mayAppear: 'ink for every step, including Bypass: chip, menu row, settings row, header mode chip', mustNeverAppear: 'amber, danger, a per-chat sidebar alarm',
   },
   {
     id: 'meter', name: 'Limits and meters',

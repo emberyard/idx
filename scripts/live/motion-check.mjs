@@ -123,6 +123,11 @@ try {
   const status = async (id) => (await host.call('session.list', { projectId: project.id })).find((x) => x.id === id)?.status;
 
   // 1 + 2. A streamed turn: census while it works, then frames across its end.
+  // The first message turns the empty-chat hero into the transcript layout. Typing it would mark that as input-driven; a host send does
+  // not, so warm the chat up with one finished turn and measure shifts across a streaming turn, which is what this check is for.
+  await host.call('session.send', { id: chat.id, input: { text: 'hello', attachments: [] } });
+  await until('warm-up turn done', async () => (await status(chat.id)) !== 'working', 20000).catch(() => undefined);
+  await sleep(800);
   await M.eval(SHIFT_START);
   await host.call('session.send', { id: chat.id, input: { text: 'stream an answer', attachments: [] } });
   await until('working', async () => (await status(chat.id)) === 'working', 15000);

@@ -77,7 +77,8 @@ async function seed() {
 
 const T = (C, expr) => C.eval(`(() => { const s = window.__idxTest; ${expr} })()`);
 // Simpler puts old chats away (snooze until they reply). The parked prefs list stays empty.
-const parked = (C) => T(C, `return Object.keys(s.getState().snoozes)`);
+// IDX-1221: auto-archive archives (it used to snooze): the chats it took are the archived ones.
+const parked = (C) => T(C, `return Object.values(s.getState().sessions).filter((x) => x.archived).map((x) => x.id)`);
 
 try {
   const { pid } = await seed();
@@ -153,18 +154,18 @@ try {
   check('4 the waiting and the pinned chats are never parked, nor the one in front', !p1.includes(CHAT.waiting) && !p1.includes(CHAT.pinned) && !p1.includes(CHAT.socket), p1);
   await T(C, `return s.actions.openChat(${JSON.stringify(pid)}, ${JSON.stringify(CHAT.socket)})`);
   await sleep(600);
-  const fold = await C.eval(`document.querySelector('[data-this-project] [data-snoozed-chats]')?.innerText ?? ''`);
-  check('4 the sidebar folds them into the put-away row', /3 put away/.test(fold), fold);
+  // IDX-1221: Archive is the one way out of view. Auto-archive archives; the archived chats leave the sidebar list (no fold).
+  const listedIds = await C.eval(`[...document.querySelectorAll('[data-this-project] [data-chat-row]')].map((e) => e.getAttribute('data-chat-row'))`);
+  check('4 the archived chats leave the sidebar list', want.every((id) => !(listedIds ?? []).includes(id)), listedIds);
   // Put away is until a reply. A later activity stamp does not list the chat again (that path only cleared the old parked prefs).
   await T(C, `const st = s.getState(); s.setState({ sessions: { ...st.sessions, ${JSON.stringify(CHAT.old1)}: { ...st.sessions[${JSON.stringify(CHAT.old1)}], lastActivityAt: Date.now() + 1000 } } }); return 1`);
-  check('4 a later activity stamp leaves a put-away chat folded (it comes back when it replies)', await hold('put-away stays folded', async () => (await parked(C)).includes(CHAT.old1), 800), await parked(C));
+  check('4 a later activity stamp leaves an archived chat archived', await hold('archived stays archived', async () => (await parked(C)).includes(CHAT.old1), 800), await parked(C));
   // Undo (the toast) brings every one back, and they are not parked again.
   const undo = await C.eval(`(() => { const b = [...document.querySelectorAll('[data-toast-region] button')].find((x) => x.innerText.trim() === 'Undo'); if (b) { b.click(); return true; } return false; })()`);
   await until('undo cleared the park', async () => (await parked(C)).length === 0 ? true : null, 8000).catch(() => null);
   const afterUndo = await parked(C);
   check('4 Undo brings the parked chats back and the rule does not park them again', undo && afterUndo.length === 0, { undo, afterUndo });
-  const archived = await T(C, `return Object.values(s.getState().sessions).filter((x) => x.archived).length`);
-  check('4 nothing was archived or deleted', archived === 0 && (await T(C, `return Object.keys(s.getState().sessions).length`)) === 7, archived);
+  check('4 nothing was deleted', (await T(C, `return Object.keys(s.getState().sessions).length`)) === 7);
   // Off at once.
   await host.call('labs.set', { id: 'chats.auto-park', state: 'off' });
   check('4 Off keeps what it made (nothing is unparked or deleted by the switch)', await hold('off keeps the fold', async () => (await parked(C)).length === 0, 500));

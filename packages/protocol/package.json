@@ -24,6 +24,7 @@
     "./config-desktop": { "@idx/source": "./src/config-desktop.ts", "types": "./dist/config-desktop.d.ts", "default": "./dist/config-desktop.js" },
     "./config-db-safety": { "@idx/source": "./src/config-db-safety.ts", "types": "./dist/config-db-safety.d.ts", "default": "./dist/config-db-safety.js" },
     "./phone-badge": { "@idx/source": "./src/phone-badge.ts", "types": "./dist/phone-badge.d.ts", "default": "./dist/phone-badge.js" },
+    "./chat-facts": { "@idx/source": "./src/chat-facts.ts", "types": "./dist/chat-facts.d.ts", "default": "./dist/chat-facts.js" },
     "./config-project-cards": { "@idx/source": "./src/config-project-cards.ts", "types": "./dist/config-project-cards.d.ts", "default": "./dist/config-project-cards.js" },
     "./config-phone-v2": { "@idx/source": "./src/config-phone-v2.ts", "types": "./dist/config-phone-v2.d.ts", "default": "./dist/config-phone-v2.js" },
     "./config-phone-native": { "@idx/source": "./src/config-phone-native.ts", "types": "./dist/config-phone-native.d.ts", "default": "./dist/config-phone-native.js" },

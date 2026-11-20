@@ -1,8 +1,9 @@
 import { keysFor, LAYOUT, NEEDS_YOU, SIDEBAR_NAV, TOP_BAR } from '#config';
+import { attentionBadge } from '@idx/protocol/chat-facts';
 import { cn } from '../lib/cn';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { TILES } from '@idx/protocol/config-tiles';
-import { ChevronRight, Coffee, Ellipsis, LayoutGrid, MessageSquarePlus, PanelLeft, PanelRight, Plus, Search } from 'lucide-react';
+import { ChevronRight, CircleAlert, Coffee, Ellipsis, LayoutGrid, MessageSquarePlus, PanelLeft, PanelRight, Plus, Search } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useNeedsYouList } from '../store/attention';
 import { useActions, useIdx, useIdxStore } from '../store/context';
@@ -27,14 +28,16 @@ export function SidebarToggle() {
   // Needs you has one home: the sidebar (or its rail). While neither is on screen, this button stands in for it with the count.
   const docked = useIdx((s) => wide && s.sidebarOpen);
   const items = useNeedsYouList();
-  const n = docked || rail ? 0 : items.length;
-  const label = n > 0 ? `${TOP_BAR.copy.toggleSidebar}. ${NEEDS_YOU.count(n)}` : TOP_BAR.copy.toggleSidebar;
+  const badge = attentionBadge(items.length, items.filter((i) => i.waiting.cause === 'error').length);
+  const n = docked || rail ? 0 : badge.count;
+  const label = n > 0 ? `${TOP_BAR.copy.toggleSidebar}. ${badge.title}` : TOP_BAR.copy.toggleSidebar;
   return (
     <Tooltip label={label} keys={keysFor('sidebar.toggle')}>
       <IconButton label={label} size="sm" variant="quiet" className="app-no-drag relative" data-badge-count={n}
         onClick={() => (wide ? actions.toggleSidebar() : setOverlayOpen(!overlayOpen))}>
         <PanelLeft />
-        {n > 0 ? <span data-testid="sidebar-toggle-badge" aria-hidden className="pointer-events-none absolute -right-0.5 -top-0.5 flex min-w-4 items-center justify-center rounded-full border border-attn-text/40 bg-attn-surface px-1 text-2xs text-attn-text tabular-nums">{n}</span> : null}
+        {/* IDX-1234: when every waiting item is a failure, the count reads as an error (red, with the alert glyph), not as a request. */}
+        {n > 0 ? <span data-testid="sidebar-toggle-badge" data-tone={badge.allFailed ? 'danger' : 'attn'} aria-hidden className={`pointer-events-none absolute -right-0.5 -top-0.5 flex min-w-4 items-center justify-center gap-0.5 rounded-full border px-1 text-2xs tabular-nums ${badge.allFailed ? 'border-danger-text/40 bg-danger-surface text-danger-text' : 'border-attn-text/40 bg-attn-surface text-attn-text'}`}>{badge.allFailed ? <CircleAlert aria-hidden className="size-icon-status" /> : null}{n}</span> : null}
       </IconButton>
     </Tooltip>
   );
@@ -53,7 +56,7 @@ export function SidebarBand({ exiting = false }: { exiting?: boolean }) {
 }
 
 /**
- * ticket 1160: the one header row (44 px). Left to right: sidebar toggle, the project (tabs when two or more are open, else its name),
+ * ticket 1160: the one header row (44 px). Left to right: sidebar toggle, the project name when one project is open (tabs when two or more are),
  * the page or chat title (the chat's own header draws into `topbar-chat`, see headerSlot.ts), the usage strip when placed here,
  * the more menu and the panel toggle. Search, "open a project", the tiles view, the window menu and the keep-awake note live in the
  * more menu; ⌘K and the other shortcuts are unchanged.
@@ -120,8 +123,7 @@ export function TopBar({ strip }: { strip: ReactNode }) {
           </Button>
         </Tooltip>
       ) : null}
-      {/* ticket 1176 (H8): one separator, in the tab mode too. */}
-      {/* ticket 1183 (R2-04, RM-31): tabs OR a breadcrumb, never both fighting. After tabs the chat title follows an 8 px gap and a hairline (no floating chevron); the chevron is only the one-project breadcrumb. */}
+      {/* ticket 1183 (R2-04): tabs or the one-project name, never both. After either, the chat title follows an 8 px gap and a hairline. */}
       {sidebarHere && claimed && crumb ? (strip ? <span aria-hidden data-testid="topbar-divider" className="mx-2 h-4 w-px shrink-0 bg-border" /> : <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />) : null}
       {/* Pages without a chat name themselves here; a chat draws its own header into the slot. */}
       {!claimed && TOP_BAR.viewTitle[view] ? <span data-testid="topbar-title" className="min-w-0 shrink truncate pl-1 card-title">{TOP_BAR.viewTitle[view]}</span> : null}

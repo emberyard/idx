@@ -78,7 +78,7 @@ describe('kit contract (IDX-1164 K0)', () => {
   });
 
   it('list status glyphs match the phone contract (IDX-1185 PH-64)', () => {
-    expect(WIDGETS.statusGlyph.keys).toEqual(['waiting', 'failed', 'working']);
+    expect(WIDGETS.statusGlyph.keys).toEqual(['waiting', 'failed', 'working', 'stopped']);
     expect(WIDGETS.statusGlyph.waiting).toMatchObject({ shape: 'triangle', lucide: 'triangle', sfSymbol: 'triangle.fill', motion: 'still', sizePt: 12 });
     expect(WIDGETS.statusGlyph.failed).toMatchObject({ shape: 'x', lucide: 'x', sfSymbol: 'xmark', motion: 'still' });
     expect(WIDGETS.statusGlyph.working).toMatchObject({ shape: 'ring', lucide: 'circle', sfSymbol: 'circle', motion: 'still' });

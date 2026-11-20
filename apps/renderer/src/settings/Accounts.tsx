@@ -50,7 +50,7 @@ const FIELDS: Record<AccountKindId, Field[]> = {
     { key: 'region', label: 'Region', placeholder: 'us-east-1', hint: 'AWS_REGION. Optional when the profile sets one.' },
     { key: 'awsAccessKeyId', label: 'Access key ID', secret: true, advanced: true },
     { key: 'awsSecretAccessKey', label: 'Secret access key', secret: true, advanced: true },
-    { key: 'awsSessionToken', label: 'Session token', secret: true, advanced: true },
+    { key: 'awsSessionToken', label: 'Sign-in token', secret: true, advanced: true },
     { key: 'awsBearerToken', label: 'Bedrock API key', secret: true, advanced: true, hint: 'AWS_BEARER_TOKEN_BEDROCK; used instead of AWS credentials.' },
     { key: 'model', label: 'Model id', advanced: true, hint: 'ANTHROPIC_MODEL, e.g. an inference profile id.' },
     { key: 'opusModel', label: 'Opus model id', advanced: true },
@@ -332,7 +332,7 @@ function AddAccountDialog({ open, onOpenChange, initialKind, onAdded, existing }
       onOpenChange(false);
       reset();
       onAdded(p);
-      toast({ title: `${name} added`, ...(info.signIn ? { description: 'Use Sign in to log in with its own CLI login.' } : {}) });
+      toast({ title: `${name} added`, ...(info.signIn ? { description: 'Use Sign in to log in with its own agent login.' } : {}) });
     } catch (err) {
       toast({ title: "The account wasn't added", description: errText(err), tone: 'error' });
     } finally {
@@ -449,7 +449,7 @@ function AccountRow({ account, status, checking, onCheck, onChanged, onDiagnose,
   // ticket 1165: the row's actions sit in one ⋯ menu; a signed-out account keeps its "Sign in" button in plain sight.
   const entries: MenuEntry[] = [
     ...(info.signIn && signedIn ? [
-      { kind: 'item' as const, id: 'switch', label: ACCOUNTS.copy.switchAccount, description: 'Runs the CLI\'s own sign-in again', onSelect: () => startSignIn(client, account) },
+      { kind: 'item' as const, id: 'switch', label: ACCOUNTS.copy.switchAccount, description: 'Runs the agent\'s own sign-in again', onSelect: () => startSignIn(client, account) },
       ...(info.provider === 'claude'
         ? [{ kind: 'item' as const, id: 'out', label: ACCOUNTS.copy.signOut, description: 'Runs `claude auth logout` for this account', onSelect: () => startSignIn(client, account, 'logout') }]
         : []),
@@ -752,7 +752,7 @@ function DiagnoseDialog({ target, onClose }: { target: { id: string; label: stri
   const d = report.d;
   const text = d?.text;
   const rows: Array<[string, string]> = d ? [
-    [C.folderLabel, d.folder ? `${d.folder} · ${d.folderState === 'ok' ? 'exists, readable' : d.folderState === 'unreadable' ? 'cannot be read' : d.folderState === 'not-a-folder' ? 'is a file' : 'missing'}` : 'The CLI\'s own default'],
+    [C.folderLabel, d.folder ? `${d.folder} · ${d.folderState === 'ok' ? 'exists, readable' : d.folderState === 'unreadable' ? 'cannot be read' : d.folderState === 'not-a-folder' ? 'is a file' : 'missing'}` : 'The agent\'s own default'],
     [C.linksLabel, !d.links || d.links.length === 0 ? C.noLinks : d.links.map((l) => `${l.label}: ${l.ok ? (l.state === 'linked' ? C.linkOk : C.linkOwn) : l.state === 'broken' ? C.linkBroken : C.linkMissing}`).join(' · ')],
     ...(d.credentialPresent !== undefined ? [['Key or token', d.credentialPresent ? C.credentialPresent : C.credentialMissing] as [string, string]] : []),
     [C.identityLabel, (d.findings ?? []).some((f) => f.id === 'cli-missing') ? C.unknownCli : (d.identity ?? C.notReported)],

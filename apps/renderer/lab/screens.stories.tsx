@@ -22,6 +22,7 @@ export const BypassNotice: Story = scene('bypass');
 export const HoldLong: Story = scene('hold-long');
 export const HoldShort: Story = scene('hold-short');
 export const LabsLimited: Story = scene('labs');
+/** A running turn: round Stop (primary), square mark, the word on hover or focus. Send stays quiet. */
 export const TurnEmpty: Story = scene('turn-empty');
 export const QuietRow: Story = scene('quiet');
 export const RemoveDialog: Story = scene('remove');
@@ -34,3 +35,4 @@ export const InboxLanding: Story = scene('inbox');
 export const AllChats: Story = scene('all-chats');
 export const AllChatsSaved: Story = scene('all-chats-saved');
 export const SidebarHidden: Story = scene('sidebar-hidden');
+export const ClaudeMissing: Story = scene('claude-missing');

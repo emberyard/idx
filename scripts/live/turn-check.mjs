@@ -16,6 +16,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { PUT_AWAY } from '../../packages/protocol/src/config.ts';
 import { hostRpc, launch, log, openProject, rendererFor, results, skipIntro, sleep, until, untilGone, livePorts } from './lib.mjs';
 
 const args = process.argv.slice(2);
@@ -162,10 +163,11 @@ try {
   const items = await menuItems(C);
   check('the row menu keeps the old lifecycle verbs off the top', !items.includes('Come back to this') && !items.includes('Mark as handled') && !items.includes('Snooze') && !items.includes('Done with this'), items);
   await clickItem(C, '^More$');
-  await until('more menu', async () => (await menuItems(C)).includes('Put away'), 4000);
+  const putAwayItem = `[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => !!x.querySelector('.lucide-chevron-right') && x.innerText.trim().startsWith(${JSON.stringify(PUT_AWAY.copy.menu)}))`;
+  await until('more menu', () => C.eval(`!!(${putAwayItem})`), 4000);
   const more = await menuItems(C);
-  check('the row menu offers Put away under More, and not Come back or Mark as handled', more.includes('Put away') && !more.includes('Come back to this') && !more.includes('Mark as handled') && !more.includes('Snooze') && !more.includes('Done with this'), more);
-  await clickItem(C, '^Put away');
+  check('the row menu offers Put away under More, and not Come back or Mark as handled', more.includes(PUT_AWAY.copy.menu) && !more.includes('Come back to this') && !more.includes('Mark as handled') && !more.includes('Snooze') && !more.includes('Done with this'), more);
+  await C.eval(`(${putAwayItem}).click()`);
   await until('put away choices', async () => (await menuItems(C)).includes('Until it replies'), 4000);
   await clickItem(C, '^Until it replies');
   await C.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
