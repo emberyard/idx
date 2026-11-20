@@ -23,5 +23,6 @@ Attach the pictures. Desktop: `node scripts/capture/real-app.mjs <dir>`. Lab: `p
 | 6 | Fit | Overflow, clipping, or cramped spacing at any width in the matrix |
 | 7 | Pictures | Before and after are not attached for the states you touched |
 | 8 | Reviewer | The independent reviewer has not written SHIP |
-
-One word per concept, once the four names in [UX-WRITING.md](UX-WRITING.md) are decided.
+| 9 | Risk | High risk shows Review, never Allow, or anything shows a lower risk than the Mac rated |
+| 10 | Wide | The reading column does not grow at 2560 and 3840 |
+| 11 | Copy | A word other than the four in [UX-WRITING.md](UX-WRITING.md) names the same idea |

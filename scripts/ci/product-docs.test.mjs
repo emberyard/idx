@@ -35,3 +35,21 @@ test('no machine path or handoff file name in the pack', () => {
   const blob = pack.map(read).join('\n');
   assert.doesNotMatch(blob, /Library\/Caches|HANDOFF-|~\//);
 });
+
+test('no doc contradicts the 20 Nov rulings', () => {
+  const vision = read('docs/VISION.md');
+  assert.doesNotMatch(vision, /Antigravity as a chat|One word for every idea, yet/);
+  assert.doesNotMatch(read('docs/review/FIX-PLAN.md'), /Owner decisions needed|needs owner names/);
+  assert.doesNotMatch(read('README.md'), /still wait on the owner|stay in the research folder/);
+  const qa = read('docs/DESIGN-QA.md');
+  assert.doesNotMatch(qa, /are decided/);
+  assert.match(qa, /never Allow/);
+  assert.match(qa, /2560 and 3840/);
+});
+
+test('CI runs this test on every pull request', () => {
+  const ci = read('.github/workflows/ci.yml');
+  const changes = ci.split('\n  changes:')[1]?.split('\n  release-bump-fast:')[0] ?? '';
+  assert.match(changes, /node --test scripts\/ci\/product-docs\.test\.mjs/);
+  assert.match(read('package.json'), /"test:docs": "node --test scripts\/ci\/product-docs\.test\.mjs"/);
+});

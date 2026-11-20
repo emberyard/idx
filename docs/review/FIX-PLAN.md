@@ -19,18 +19,15 @@ Before fixing: PR-OVERLAP.md (which of the 60 open PRs already fix or collide).
 ## Wave B — root causes (design first, then code)
 | # | Fix | Issues |
 |---|---|---|
-| B1 IDX-1216 | Glossary + UX-WRITING.md: one word per concept, applied to all strings (needs owner names, see below) | IA problems 1, 4, 10; D11 D21 |
+| B1 IDX-1216 | Glossary + UX-WRITING.md: one word per concept, applied to all strings (names decided 20 Nov, see below) | IA problems 1, 4, 10; D11 D21 |
 | B2 IDX-1217 | Component kit is mandatory: lint bans raw `<input type=radio/checkbox/date>`, `<details>`, ad-hoc buttons/cards; custom date-time, choice, dialog | D05 D17 D19 |
 | B3 IDX-1218 | Status and risk colour rules as tokens (red only for destructive/failed; Bypass neutral) | D03 D28 D32 D39 D52 |
 | B4 IDX-1219 | Wide-screen and tablet layout: column and type scale with width at 2560/3840, empty states centred with the composer, tablet list + detail | D09 D16 D22 P19 P20 |
 | B5 IDX-1220 | Lab stories show real hover/focus/open states; CI fails when a state picture equals default | D17 D18 D19 |
 | B6 IDX-1221 | Navigation consolidation: one landing place, one "Needs you", one "all chats" list, one way to put a chat away | IA problems 1–9 |
 
-## Owner decisions needed (B1/B6 wait on these)
-1. Landing place name: Inbox or Home?
-2. "Bypass" or "Run without asking" (IDX-1023 proposal)?
-3. One word for taking a chat out of view: Archive (proposed) replacing Park / Put away / Snooze-as-hide?
-4. Empty-chat headline: "What should we work on?" (proposed 14 Nov)?
+## Decided 20 Nov
+Inbox is the landing place. "Run without asking" replaces Bypass. Archive is the one word for taking a chat out of view. The empty chat says "What should we work on?". See [DECISIONS.md](../DECISIONS.md).
 
 ## Process
 Each row = one Jira ticket under IDX-1197, branch `fix/IDX-<n>-…`, one PR, before/after pictures at the m0 matrix, fresh reviewer → SHIP before merge. After Wave A: milestone m1 (full re-capture + full re-review).

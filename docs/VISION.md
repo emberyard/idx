@@ -29,5 +29,4 @@ Developers and technical operators who already live in Claude Code, and increasi
 | A replacement for the CLI | Chat is the default. The same session is still a real terminal. |
 | Account rotation | Every account change is a click of yours. |
 | A finished name | "IDX" is a working name. Private beta. |
-| Antigravity as a chat | `agy` is a terminal you type into. |
-| One word for every idea, yet | Landing place, Bypass, hiding a chat, and the empty-chat line still have more than one name. See [UX-WRITING.md](UX-WRITING.md). |
+| Antigravity chat on by default | It sits behind a switch that starts off (20 Nov). |
