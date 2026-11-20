@@ -24,6 +24,8 @@ import { captureShare } from './share';
 import { applyTheme, loadV2, useV2 } from './v2';
 import { ButtonLink, Notice } from './kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
+import { tabletSplits, useViewportWidth } from './tablet';
 
 export const ConnContext = createContext<Connection | null>(null);
 export function useConn(): Connection {
@@ -85,17 +87,8 @@ const subscribeHash = (cb: () => void): (() => void) => {
 };
 export const useRoute = (): Route => parseRoute(useSyncExternalStore(subscribeHash, () => window.location.hash));
 
-/** IDX-1256: from this width the app is two panes (the list beside the open chat), never a stretched phone. */
-export const SPLIT_MIN_PX = 768;
-const splitQuery = `(min-width: ${SPLIT_MIN_PX}px)`;
-const subscribeSplit = (cb: () => void): (() => void) => {
-  if (typeof matchMedia !== 'function') return () => undefined;
-  const mq = matchMedia(splitQuery);
-  mq.addEventListener('change', cb);
-  return () => mq.removeEventListener('change', cb);
-};
-/** True on a tablet or a computer: the list stays on the left and the chosen screen opens on the right. */
-export const useSplit = (): boolean => useSyncExternalStore(subscribeSplit, () => typeof matchMedia === 'function' && matchMedia(splitQuery).matches, () => false);
+/** IDX-1256: on a tablet or a computer (IDX-1219's `tabletSplits`, 768 px) the list stays on the left and the chosen screen opens on the right. */
+export const useSplit = (): boolean => tabletSplits(useViewportWidth());
 
 export async function loadHome(conn: Connection): Promise<void> {
   usePhone.setState({ loadFailed: null });
@@ -105,6 +98,8 @@ export async function loadHome(conn: Connection): Promise<void> {
     conn.call('snooze.list', {}).catch(() => []),
   ]);
   setHome({ projects, sessions, attention, profiles });
+  const info = await conn.call('host.info', {}).catch(() => null);
+  if (info && typeof info.name === 'string' && info.name) usePhone.setState({ macName: info.name });
   usePhone.setState({ snoozes });
   await Promise.all([loadSafety(conn), loadCatchUp(conn), loadV2(conn).catch(() => undefined)]);
 }
@@ -256,16 +251,18 @@ export function App({ conn }: { conn: Connection }) {
   const tab = route.name === 'home' || route.name === 'projects' ? route.name : null;
   const split = useSplit();
   if (split) {
-    // IDX-1256: the list pane keeps its place (Inbox, or Projects while a project is open); the right pane shows the chosen screen.
+    // IDX-1256 (with IDX-1219's tablet rule): the list pane keeps its place (Inbox, or Projects while a project is open); the right pane
+    // shows the chosen screen. A tab is current only while its own list or one of its chats is open (not on Settings or Usage).
     const paneTab = route.name === 'projects' || route.name === 'project' ? 'projects' : 'home';
+    const tabNow = route.name === 'projects' || route.name === 'project' ? 'projects' : route.name === 'home' || route.name === 'chat' || route.name === 'changes' ? 'home' : null;
     const main = route.name === 'home' || route.name === 'projects' ? <SplitEmpty /> : screen;
     return (
       <ConnContext.Provider value={conn}>
         <PendingAllowHost />
-        <div className="split" data-testid="split">
-          <aside className="split-list" data-testid="split-list">
+        <div className="split" data-testid="phone-shell" data-tablet-split>
+          <aside className="split-list tablet-list" aria-label={paneTab === 'home' ? PHONE_WEB.copy.tabs.inbox : PHONE_WEB.copy.tabs.projects} data-testid="split-list">
             <ScreenBoundary key={paneTab}>{paneTab === 'home' ? <Home /> : <ProjectsScreen />}</ScreenBoundary>
-            <TabBar current={paneTab} more={more} />
+            <TabBar current={tabNow} more={more} />
           </aside>
           <section className="split-main" data-testid="split-main">
             <Banner route={route} />

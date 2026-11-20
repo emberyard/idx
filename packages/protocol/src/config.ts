@@ -641,6 +641,8 @@ export const MAX_TCP_PORT = 65_535;
 export const HOST_LOCKFILE_MODE = 0o600;
 /** Bytes of entropy in the host's WebSocket token. */
 export const HOST_TOKEN_BYTES = 32;
+/** IDX-1212: how long the host waits for macOS to say the Mac's own name (System Settings > General > About) before using the host name. */
+export const HOST_MAC_NAME_TIMEOUT_MS = 2000;
 
 export const ENV_DATA_DIR = 'IDX_DATA_DIR';
 /** IDX-624: the built phone app the host serves (desktop main sets it to `Resources/phone` when packaged; dev uses `apps/phone/dist`). */
@@ -1818,7 +1820,7 @@ export const PHONE_REMOTE = {
       project: 'Project',
       cli: 'Agent',
       model: 'Model',
-      modelDefault: 'Default',
+      modelDefault: 'Default model',
       /** The new-chat sheet shows this many models, then one chip for the rest. */
       modelChipCap: 6,
       moreModels: (n: number) => `More models (${n})`,
@@ -2141,11 +2143,14 @@ export const STOPPED_ASK = {
   copy: {
     title: 'Chat stopped',
     note: 'Your answer is kept. Resume restarts the chat and sends it as your next message, with this request quoted.',
-    noteShort: 'Chat stopped. Your answer is kept.',
+    noteShort: 'Your answer is kept.',
+    /** The kit disclosure under the one status line (never a raw details triangle). */
+    resumeHelp: 'What happens next',
     sendAnswer: 'Resume and send answer',
     sendAnswers: 'Resume and send answers',
-    allow: 'Resume and allow',
-    deny: 'Resume and deny',
+    /** The buttons stay Allow and Deny. The line under them says the chat will start again. */
+    allow: 'Allow',
+    deny: 'Deny',
     denyWhy: 'Resume and send',
     resuming: 'Resuming…',
     resume: 'Resume',
@@ -2687,7 +2692,7 @@ export const LAYOUT = {
    * past ~100 characters reads worse, so the extra width goes to the sidebar (chat titles stop truncating) and to the
    * right panel (Files / Diff / Terminal beside the chat). Only an undragged size follows these; a dragged one wins.
    */
-  wide: { minWidth: 2200, sidebarDefault: 280, /** IDX-1191: a fresh 2560 window stays on Claude's 280, not a wider slab. IDX-217: 0.3 so a 4K window (2560 CSS px at 1.5x) still has room for two chat columns beside the docked panel */ panelDefaultFraction: 0.3, /** a brand-new window at least this wide (real px) opens with the right panel docked */ autoPanelMinWidth: 2400 },
+  wide: { minWidth: 2200, sidebarDefault: 280, /** IDX-1191: a fresh 2560 window stays on Claude's 280, not a wider slab. IDX-217: 0.3 so a 4K window (2560 CSS px at 1.5x) still has room for two chat columns beside the docked panel */ panelDefaultFraction: 0.3 },
   /*
    * IDX-18: below `sidebar.default + mainMin + rightPanel.min` the three columns cannot all sit side by side; the
    * sidebar docks only at or above `breakpoints.wide` (tokens), and a right panel that would push the chat column
@@ -5237,6 +5242,10 @@ export const CHANGED_FILES = {
   shown: 8,
   more: (n: number): string => `Show ${n} more ${n === 1 ? 'file' : 'files'}`,
   less: 'Show fewer',
+  /** Hover text on the line count of one edit. Not the file's total for the turn. */
+  thisEdit: 'Lines this edit added or removed',
+  /** Lines this file changed across the whole reply. Not one edit. */
+  thisTurn: 'this reply',
   /** IDX-926: the Diff panel when the host no longer has a turn's snapshot ("Unknown diff: <id>" was shown as is). */
   diffGone: 'The saved copy of this reply is gone. Your files are not affected.',
 } as const;
@@ -11107,7 +11116,7 @@ export const USAGE_ACTIVITY = {
     /** Breakdown: rows before "Show more", the step after it, and the fixed row height the virtual list needs. */
     breakdownRows: 25, rowPx: 44, virtualizeOver: 60, tableMaxHeightRem: 36, timeTableRowPx: 32, timeTableMaxHeightRem: 20,
     /** Bars: the tallest bar's height in the Daily chart (rem) and the widest bar (rem). */
-    dailyHeightRem: 7, dailyBarMaxRem: 2.5, dailyMaxDays: 62, dailyLabelsMax: 8,
+    dailyHeightRem: 7, dailyBarMaxRem: 2.5, dailyMaxDays: 62, dailyLabelsMax: 15,
     /** The names under a reached limit: this many, then "+n". */
     pausedNames: 3,
     /** Chats in these states count as stopped by a reached limit on their account. */
@@ -11126,6 +11135,7 @@ export const USAGE_ACTIVITY = {
       readsSettings: 'Which agents IDX reads is set per agent in Settings > Accounts & agents.',
       limits: {
         title: 'Limits', checked: (ago: string) => ago, recheckAll: 'Re-check all', rechecking: 'Checking…', recheck: 'Re-check',
+        couldnt: "Couldn't check", tryAgain: 'Try again',
         none: 'No account reports plan limits yet.', failed: (why: string) => (/^could not/i.test(why) ? why : `Could not read: ${why}`), neverRead: 'Not read yet',
         near: 'Near limit', reached: 'Limit reached', notReported: 'Not reported',
         resets: (clock: string, left: string) => `Resets ${clock} · in ${left}`, resetsUnknown: 'Reset time not reported',
@@ -11151,7 +11161,9 @@ export const USAGE_ACTIVITY = {
         unpriced: (n: number) => (n === 1 ? '1 reply had no cost from the agent.' : `${n.toLocaleString('en-US')} replies had no cost from the agent.`),
         noneReported: 'No reply in this range reported a cost.',
         empty: 'Nothing recorded in this range.', recordingOff: 'Recording is off.', turnOn: 'Turn on', turnedOn: 'Recording is on', turnOnFailed: 'Could not turn recording on',
-        share: 'Share', chats: 'Chats', turnsCol: 'Replies', out: 'Output tokens', time: 'Time', cost: 'Cost', last: 'Last', name: 'Name',
+        share: 'Share', chats: 'Chats', turnsCol: 'Replies', time: 'Agent reply time', timeNote: 'Measured by the agent. "Agents worked" above is measured by IDX.', cost: 'Cost', last: 'Last', name: 'Name',
+        reply: (n: number) => (n === 1 ? '1 reply' : `${n.toLocaleString('en-US')} replies`),
+        noReplies: 'No replies',
         showMore: (n: number) => `Show ${n.toLocaleString('en-US')} more`, showFewer: 'Show fewer', truncated: (n: number) => `${n.toLocaleString('en-US')} more rows are not shown. Export has all of them.`,
         dayTip: (day: string, parts: string) => `${day}: ${parts}`, dayNone: 'cost not reported',
         footNote: '* Some replies in this row had no cost from the agent.',
@@ -11165,7 +11177,7 @@ export const USAGE_ACTIVITY = {
         failed: (why: string) => `Could not read scheduled tasks: ${why}`, noProject: 'No project',
       },
       time: {
-        title: 'Time', focus: 'Focus', agent: 'Agent', wait: 'Wait', review: 'Review', notMeasured: 'Not measured',
+        title: 'Time', focus: 'Focus', agent: 'Agent', wait: 'Wait', review: 'Review', notMeasured: 'Away or closed',
         empty: 'No time recorded in this range.', nothingYet: 'Nothing recorded yet', recordingOff: 'Recording is off.',
         byProject: 'By project', byChat: 'By chat', byCli: 'By agent', byTicket: 'By ticket', worklog: 'Worklog suggestions', history: 'History',
         ticketAddress: 'Ticket address', daily: 'Per day', total: 'Total', name: 'Name', perDay: (day: string, parts: string) => `${day}: ${parts}`,
@@ -11790,6 +11802,9 @@ export const APPROVALS = {
     inlineChars: 80,
     reset: 'Reset',
     sendsSecret: (what: string, to: string) => `Sends your ${what} to ${to}`,
+    /** IDX-1212: the chat transcript leaves this Mac with the agent's next message, so printing a secret shares it. */
+    printsSecret: 'Prints a password or sign-in token into the chat',
+    printsEnv: 'Prints your environment, which can hold keys and tokens',
     askedAlready: 'Always asked',
     empty: 'Nothing judged yet.',
   },
@@ -11812,6 +11827,10 @@ export const APPROVALS = {
   credentialDirs: ['/.cache/huggingface/', '/.huggingface/', '/.ssh/', '/.aws/', '/.gnupg/', '/library/keychains/', '/.kube/', '/.docker/config', '/.config/gcloud/', '/.config/gh/', '/.config/claude-vault/', '/.azure/', '/.config/claude-sheets/'],
   credentialFiles: '^(\\.netrc|\\.npmrc|\\.pypirc|\\.git-credentials|\\.atlassian-token|.*\\.pem|.*\\.p12|id_(rsa|ed25519|ecdsa)(\\.pub)?|credentials(\\.json)?|secrets?\\.(json|ya?ml|env)|\\.env(\\..+)?)$',
   credentialFileOk: '^\\.env\\.(example|sample|template)$',
+  /** IDX-1212: a shell variable whose name says it holds a secret (`echo $GITHUB_TOKEN`). */
+  secretVar: '\\$\\{?[A-Za-z0-9_]*(TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|PRIVATE_?KEY|CREDENTIALS?|ACCESS_?KEY)',
+  /** IDX-1212: commands that print a sign-in token or password (matched on the start of the step, flags kept). */
+  secretPrinters: ['gh auth token', 'gcloud auth print-access-token', 'gcloud auth print-identity-token', 'gcloud auth application-default print-access-token', 'aws ecr get-login-password', 'aws configure get', 'aws configure export-credentials', 'az account get-access-token', 'op read', 'op item get', 'heroku auth:token', 'vault read', 'vault kv get', 'doppler secrets', 'kubectl config view --raw'],
   safeguardPaths: ['/.claude/settings', '/.claude/hooks', '/.git/hooks/', '/.claude/agents/'],
   dotfiles: ['.zshrc', '.zprofile', '.zshenv', '.bashrc', '.bash_profile', '.profile', '.gitconfig'],
   /** ticket 838: device files that only swallow or show output (`2>/dev/null`); writing to them is never "outside your home folder". */
@@ -11907,6 +11926,31 @@ export const CHAT_WIDTH = {
     scopeWindow: 'this window',
     scopeDefault: 'everywhere',
   },
+} as const;
+
+/**
+ * The reading column that grows with the window (Auto chat width), and the type that steps up on a big window. All sizes are
+ * for the window's real width (`outerWidth`, which Display size zoom never changes). The column is the whole reading width,
+ * gutters included: `columnMin` at `growFrom` and below, `columnMax` at `growTo` and above, a straight line between.
+ * Design v3 (21 Nov): 760 for a laptop, about 880 from a 1600 px window. Prose still stops at `proseEm`; code blocks and
+ * tables break out of the column up to `chat-wide-block` (1100) when the chat has the room (styles.css `[data-wide-block]`), so a wide
+ * window never shows cramped code next to empty gutters (owner issue 11).
+ * `typeSteps` are the answer-text CSS size from each window width up (never smaller on a wider window; Display size zoom scales it like all text). Changes opens by itself from `panelMinWidth`,
+ * only when the chat has file changes.
+ */
+export const READING_FRAME = {
+  columnMin: 760,
+  columnMax: 880,
+  growFrom: 1440,
+  growTo: 1600,
+  typeSteps: [{ minWidth: 3840, px: 18, leading: 28 }, { minWidth: 2560, px: 17, leading: 27 }, { minWidth: 1920, px: 16, leading: 25 }] as readonly { minWidth: number; px: number; leading: number }[],
+  panelMinWidth: 1920,
+  /** A line of answer prose stops at this many em of the text (`prose-measure` in packages/tokens): about 85 characters at every size, never more than 90. */
+  proseEm: 41,
+  /** Chats the person closed Changes for are remembered (newest this many), so it stays closed after a restart. */
+  closedKeep: 500,
+  /** The average width of a character in the answer font, in em (measured on real paragraphs: 0.48). Used by the line-length test. */
+  avgCharEm: 0.48,
 } as const;
 
 /**

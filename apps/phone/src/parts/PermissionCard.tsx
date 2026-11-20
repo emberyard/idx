@@ -1,13 +1,17 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { PERMISSION_ANSWER, PHONE_REMOTE } from '@idx/protocol/config';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
+import { judgeContextFromWire } from '@idx/protocol/approvals';
 import type { Permission, PermissionDecision } from '@idx/protocol/schemas';
 import { useConn } from '../app';
+import { usePhone } from '../store';
 import { questionsOf, requestDetail } from '../steps';
 import { RichText } from './Message';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
-import { AnsweredNotice, CommandWell, RiskPill, RiskReason, ToolActions, answerUnsent, answeredElsewhere, answerWord, clearAnswerUnsent, riskFor, settleAnswerFailure, useAllowVersion } from './Approve';
+import { AnsweredNotice, CommandWell, RiskPill, ToolActions, answerUnsent, answeredElsewhere, answerWord, clearAnswerUnsent, riskFor, settleAnswerFailure, shownApproval, useAllowVersion } from './Approve';
+import { ago } from './ui';
+import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { Button, Card, CardHead, CardScroll, Input, RiskChip, RowButton } from '../kit';
-import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 
 export { RiskPill };
@@ -126,8 +130,22 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
 
   // IDX-922: a tool request, in the iPhone app's layout: "Needs you" and the risk in words, the title, why it is risky (red when
   // serious), the whole command, then the answer buttons (shared with the Inbox card).
-  const risk = riskFor(p);
-  const reason = p.held ? BYPASS_HELD.copy.heldLine(p.held.reason) : p.risk?.reason;
+  const projectPath = usePhone((s) => {
+    const projectId = s.sessions[sessionId]?.projectId;
+    return s.projects.find((project) => project.id === projectId)?.path ?? null;
+  });
+  const macName = usePhone((s) => s.macName) ?? PHONE_NATIVE.mac.fallbackName;
+  const overlay = p.judgeCwd && p.judgeHome ? judgeContextFromWire(p.judgeCwd, p.judgeHome) : projectPath && p.judgeHome ? judgeContextFromWire(projectPath, p.judgeHome) : null;
+  const risk = riskFor(p, overlay);
+  // The risk and its sentence come from the real command (the Mac's rating is a floor); a held request says why Bypass held it.
+  const reason = p.held ? BYPASS_HELD.copy.heldLine(p.held.reason) : shownApproval(p, overlay).reason;
+  const askedAt = p.ts;
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(t);
+  }, []);
+  const asked = now - askedAt < 10_000 ? PHONE_WEB.copy.now : `${ago(askedAt, now)} ago`;
   return (
     <Card risk={risk} data-testid="permission">
       <CardScroll>
@@ -135,9 +153,10 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
         <CardHead className="approval-top"><RiskPill risk={risk} /></CardHead>
         <h3 className="approval-title" dir="auto">{title}</h3>
         {reason && reason !== title ? <p className="approval-why" dir="auto" data-testid={p.held ? 'held' : 'risk-reason'}>{reason}</p> : null}
+        <p className="muted" data-testid="approval-context">{PHONE_WEB.copy.approval.context(asked, macName)}</p>
         {detail ? <CommandWell text={detail} /> : null}
       </CardScroll>
-      <ToolActions p={p} sessionId={sessionId} variant="chat" />
+      <ToolActions p={p} sessionId={sessionId} variant="chat" ctx={overlay} />
     </Card>
   );
 }

@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { PHONE_REMOTE } from '@idx/protocol/config';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { Attention, Message, Permission, Profile, Session } from '@idx/protocol/schemas';
 import { ConnContext, hrefOf, parseRoute } from './app';
 import type { Connection } from './connection';
@@ -16,7 +17,7 @@ const session = (over: Partial<Session> = {}): Session => ({
   pinned: false, archived: false, ...over,
 } as Session);
 const msg = (id: string, text: string, role: Message['role'] = 'assistant'): Message => ({ id, sessionId: 's1', role, ts: 1, parts: [{ type: 'text', text }] });
-const empty: PhoneState = { conn: 'online', projects: [], sessions: { s1: session() }, attention: [], snoozes: [], profiles: [], chats: {}, safety: NO_SAFETY, results: {}, catchUp: [], loadedAt: 1, loadFailed: null, fromCache: false, lastOnlineAt: 1, waiting: {} };
+const empty: PhoneState = { conn: 'online', projects: [], sessions: { s1: session() }, attention: [], snoozes: [], profiles: [], chats: {}, safety: NO_SAFETY, results: {}, catchUp: [], loadedAt: 1, loadFailed: null, fromCache: false, lastOnlineAt: 1, waiting: {}, macName: null };
 
 describe('phone store (IDX-624)', () => {
   it('streams text, then replaces it with the delivered message', () => {
@@ -104,7 +105,7 @@ describe('approval card on the phone', () => {
     usePhone.setState({ conn: 'online' });
     render(<ConnContext.Provider value={conn(call)}><PermissionCard sessionId="s1" p={{ id: 'r1', sessionId: 's1', tool: 'Bash', input: { command: 'npm test' }, ts: 1, allowAlways: true } as Permission} /></ConnContext.Provider>);
     expect(screen.getByTestId('command').textContent).toBe('npm test');
-    expect(screen.getByRole('button', { name: PHONE_REMOTE.app.always })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: PHONE_WEB.copy.approval.alwaysChat })).toBeInTheDocument();
     await userEvent.click(screen.getByTestId('allow'));
     expect(call).not.toHaveBeenCalled();
     expect(screen.getByTestId('allow-confirm-command').textContent).toBe('npm test');
