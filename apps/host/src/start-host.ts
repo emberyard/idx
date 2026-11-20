@@ -110,7 +110,7 @@ import { ContextChanges } from './context/context-changes.js';
 import { answerContextReview } from './context/context-review.js';
 import { ContextIntelService } from './sync/context-intel-service.js';
 import { SnoozeService } from './snooze/snooze-service.js';
-import { createResumeAtReset } from './sessions/resume-at-reset.js';
+import { LimitResumeService } from './sessions/resume-at-reset.js';
 import { HealthService } from './health/health-service.js';
 import { chatTimeline } from './health/chat-timeline.js';
 import type { RepeatNotice } from '@idx/protocol/log-dedupe';
@@ -429,6 +429,18 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     db, now, session: (id) => snoozeStore.getSession(id), markNewReply: (s) => { attention.raise(s, 'done'); },
     changed: (items) => deps.broadcast('snooze.changed', { items }),
   });
+  // IDX-897: continue at the limit reset, kept in idx.db; re-armed at start() (a reset that passed while closed continues then).
+  let sendForResume: ((sessionId: string, text: string) => Promise<unknown>) | null = null;
+  let resetForResume: ((profileId: string) => number | undefined) | null = null;
+  const limitResume = new LimitResumeService({
+    db, now, log: (m) => log(m),
+    session: (id) => snoozeStore.getSession(id),
+    pendingApprovals: (id) => snoozeStore.pendingPermissions(id).length,
+    send: (sessionId, text) => (sendForResume ? sendForResume(sessionId, text) : Promise.reject(new Error('chats are not ready'))),
+    autoOn: () => settings.get().limitAutoContinue !== false,
+    resetFor: (profileId) => resetForResume?.(profileId),
+    changed: (items) => deps.broadcast('limitResume.changed', { items }),
+  });
   const rules = new RulesService({ db: deps.db, now: deps.now, settings });
   const intel = new IntelService({ paths: deps.paths, now: deps.now, log: deps.log, settings, projects });
   const usage = new UsageLedger({
@@ -620,7 +632,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         return monthStopApplies(monthUsd, limits) ? SPEND_ALERTS.copy.stopped(formatUsd(monthUsd), formatUsd(limits.monthUsd)) : null;
       } catch { return null; }
     },
-    drivers, workChanged: () => keepAwake.refresh(), approvals, projects, profiles, attention, snooze, orchestration: { statusChanged: (id, st) => orchestrationRef?.statusChanged(id, st) }, memory, contextChanges, settings, rules, labs, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, opencodeCli, dshCli } : {}), ...(modelProbe ? { modelProbe } : {}),
+    drivers, workChanged: () => keepAwake.refresh(), approvals, projects, profiles, attention, snooze, limitResume, orchestration: { statusChanged: (id, st) => orchestrationRef?.statusChanged(id, st) }, memory, contextChanges, settings, rules, labs, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, opencodeCli, dshCli } : {}), ...(modelProbe ? { modelProbe } : {}),
     // IDX-63: real Claude settings only where a real CLI runs (tests and fake-driver runs pass their own or none).
     ...(options.claudeDefaults ? { claudeDefaults: options.claudeDefaults } : {}),
     ...(options.checkTranscripts ? { checkTranscripts: true } : {}),
@@ -858,7 +870,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       try { lines = memory.read({ chatId: p.chatId }).entries.map((e) => ({ kind: e.kind, text: e.text, at: e.writtenAt })); } catch { lines = []; }
     }
     return answerContextReview({ text: p.text, at: p.at, compaction: p.compaction, projectPath, memory: lines, allowed });
-  }, keepAwake, snooze, resumeAt: createResumeAtReset({ now, log: (m) => log(m), send: (sessionId, text) => sessions.send(sessionId, { text }) }), annotations: new AnnotationService({ db, now, labs }), lessons, health, chatTimeline: (id) => chatTimeline(db, id), orchestration, onPresence: (p) => { approvals.presence(p); if (p.appFocused) void usageMonitor.onWindowFocus(); }, shellEnv: options.shellEnv }, {
+  }, keepAwake, snooze, resumeAt: limitResume, annotations: new AnnotationService({ db, now, labs }), lessons, health, chatTimeline: (id) => chatTimeline(db, id), orchestration, onPresence: (p) => { approvals.presence(p); if (p.appFocused) void usageMonitor.onWindowFocus(); }, shellEnv: options.shellEnv }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
     machine: { hostId, platform: process.platform, headless: options.headless === true, address: bind, name: macDisplayName() },
   });
@@ -1079,6 +1091,15 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   phase('working watchdog', () => { sessions.startWorkingWatchdog(); }, undefined); // IDX-561
   phase('orchestration', () => { orchestration.start_(); }, undefined); // IDX-729: starts queued children that fit, notices Stuck
   phase('snooze', () => { snooze.start(); }, undefined); // IDX-698: wakes every snooze whose time passed while closed, then checks on a timer
+  // IDX-897: the reset time from the account's own usage report when a CLI's limit failure gave none (a rejected window, latest reset).
+  resetForResume = (profileId) => {
+    const t = now();
+    const ends = (accounts.usage().find((u) => u.accountId === profileId)?.windows ?? [])
+      .filter((w) => w.status === 'rejected' && w.covered !== true && w.id !== 'overage' && w.resetsAt !== undefined && w.resetsAt > t).map((w) => w.resetsAt!);
+    return ends.length > 0 ? Math.max(...ends) : undefined;
+  };
+  sendForResume = (sessionId, text) => sessions.send(sessionId, { text });
+  phase('limit resume', () => { limitResume.start(); }, undefined);
   void sessions.refreshModelsIfStale();
   // IDX-98: every account's model + mode lists warm in the background, so a new chat's menus are ready before a send.
   void accounts.warm().catch((err: unknown) => { log('account model warm-up failed', err); });
@@ -1128,6 +1149,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         // IDX-158: chats stop cleanly while there is time; then every group still running (terminals, stragglers) ends.
         await Promise.race([sessions.stopAll(), new Promise((r) => { setTimeout(r, CHAT_PROCESSES.quitStopWaitMs).unref?.(); })]);
         snooze.stop();
+        limitResume.stop();
         orchestration.stop_();
         outside.stop();
         recall.stop();

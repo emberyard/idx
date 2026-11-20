@@ -111,6 +111,7 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   composerVim: set('shortcuts', 'Message box', 'Vim keys in the message box', 'Off until turned on, because it changes what typing does.'),
   shellModeExplained: state('Set once when the first-use explanation of ! shell mode is accepted.'),
   autoContinueInterrupted: set('general', 'After a restart', 'Auto-continue interrupted work after restart', 'Only chats that were working carry on.'),
+  limitAutoContinue: set('general', 'After a restart', 'Continue chats when a usage limit resets', 'Sends Continue once at the reset, even after a restart.'),
   autoContinueByProject: place('project-menu', 'Project ⋯ "After a restart: Follow / Continue / Don’t"'),
   workingRulesEnabled: set('rules', 'Working rules', 'Send working rules to chats', 'One pack of short rules sent with every chat.'),
   workingRules: set('rules', 'Working rules', 'Each working rule', 'Turn a rule on or off, or edit its text.'),

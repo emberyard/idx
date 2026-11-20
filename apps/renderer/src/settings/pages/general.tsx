@@ -1,4 +1,4 @@
-import { AGENT_ACTIVITY, CHAT_PROCESSES, RESTART_RESUME, KEEP_AWAKE, MODEL_MENU, NEW_CHAT_CLI, AGENT_CHOICE_LABEL, OPEN_MODE, RECAP, SUGGEST, TERMINAL, TERMINAL_COPY_ON_SELECT, UNITS, type KeepAwakeMode, type OpenModeId } from '#config';
+import { AGENT_ACTIVITY, CHAT_PROCESSES, LIMIT_CARD, RESTART_RESUME, KEEP_AWAKE, MODEL_MENU, NEW_CHAT_CLI, AGENT_CHOICE_LABEL, OPEN_MODE, RECAP, SUGGEST, TERMINAL, TERMINAL_COPY_ON_SELECT, UNITS, type KeepAwakeMode, type OpenModeId } from '#config';
 import { BrowserRows } from '../BrowserSettings';
 import { TurnSummaryRows } from '../EndOfTurnSettings';
 import { EditorRow, FileRows, LinkRows } from '../LinkSettings';
@@ -70,6 +70,7 @@ export function General() {
       <Section name="After a restart">
         <SegmentedRow<'resume' | 'ask'> k="autoResumeClaude" enc={RESUME} options={RESUME_CHOICES} />
         <SwitchRow k="autoContinueInterrupted" more={RESTART_RESUME.setting.description} />
+        <SwitchRow k="limitAutoContinue" more={LIMIT_CARD.copy.setting.more} />
       </Section>
       <AdvancedFold count={advancedCount('general')}>
         <Section name="Terminals"><Terminals /></Section>

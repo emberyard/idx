@@ -1,10 +1,10 @@
 import { needsYouCount } from '@idx/phone-core';
 import { WIDGETS } from '@idx/tokens';
-import { GLOSSARY, PHONE_REMOTE, stopIsRetryable } from '@idx/protocol/config';
+import { CLI_MARK, GLOSSARY, LIMIT_CARD, PHONE_REMOTE, stopIsRetryable } from '@idx/protocol/config';
 import { STATUS_RULE } from '@idx/tokens';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
-import type { Session } from '@idx/protocol/schemas';
+import type { LimitResume, Session } from '@idx/protocol/schemas';
 import { go, hrefOf } from '../app';
 import { chatsOf, splitSnoozed, unreadIds, usePhone } from '../store';
 import { CliMark, Header, ModeBadge, SnoozedList, when } from '../parts/ui';
@@ -35,12 +35,23 @@ function StatusGlyph({ kind }: { kind: 'waiting' | 'failed' | 'working' | 'stopp
   );
 }
 
+/** IDX-897: "Waiting for Claude limit · resumes 18:00" when the Mac continues this chat at its limit reset. */
+function waitLine(c: Session, waits: readonly LimitResume[] | undefined): string | null {
+  const w = waits?.find((x) => x.sessionId === c.id && x.state === 'waiting');
+  if (!w) return null;
+  const d = new Date(w.at);
+  const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const when = d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString([], { weekday: 'short' })} ${time}`;
+  return LIMIT_CARD.copy.waiting(CLI_MARK.names[w.kind as keyof typeof CLI_MARK.names] ?? w.kind, when);
+}
+
 /** A project's chats, newest activity first, two lines each (title, then state · CLI · time · first message), with New chat on top. */
 export function ProjectScreen({ id }: { id: string }) {
   const project = usePhone((s) => s.projects.find((p) => p.id === id));
   const sessions = usePhone((s) => s.sessions);
   const attention = usePhone((s) => s.attention);
   const snoozes = usePhone((s) => s.snoozes);
+  const waits = usePhone((s) => s.limitWaits);
   const loadedAt = usePhone((s) => s.loadedAt);
   const online = usePhone((s) => s.conn === 'online');
   const known = useListsKnown();
@@ -70,7 +81,7 @@ export function ProjectScreen({ id }: { id: string }) {
                         <span>{when(c.lastEventAt)}</span>
                         <ModeBadge mode={c.permissionMode} projectId={c.projectId} />
                       </RowMeta>
-                      {c.preview ? <RowDetail>{c.preview}</RowDetail> : null}
+                      {waitLine(c, waits) ? <RowDetail data-testid="chat-limit-wait">{waitLine(c, waits)}</RowDetail> : c.preview ? <RowDetail>{c.preview}</RowDetail> : null}
                     </RowMain>
                     {st.flag ? <RowFlag kind="unread" /> : null}
                     <Icon name="chevron" className="chev" />

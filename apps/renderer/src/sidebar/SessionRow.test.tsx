@@ -36,6 +36,19 @@ describe('row hover', () => {
   });
 });
 
+describe('limit wait on the row (IDX-897)', () => {
+  it('a chat the host continues at the reset says so in its hover text and marks the row with the time', () => {
+    const at = Date.now() + 3_600_000;
+    const session = makeSession({ id: 'w1', title: 'Row', lastEventAt: Date.now(), lastActivityAt: Date.now() });
+    renderWithIdx(<SessionRow session={session} active={false} now={Date.now()} onSelect={() => {}} />, {
+      state: { models, profiles: [makeProfile({ id: 'personal' })], sessions: { w1: session }, resumeAt: { w1: { sessionId: 'w1', projectId: 'p1', profileId: 'personal', kind: 'claude', at, state: 'waiting', source: 'auto', tries: 0, since: 1 } } },
+    });
+    const btn = screen.getByRole('button', { name: /Row/ });
+    expect(btn).toHaveAttribute('aria-description', expect.stringMatching(/Waiting for Claude limit · resumes /));
+    expect(btn.closest('[data-chat-row]')).toHaveAttribute('data-limit-wait', String(at));
+  });
+});
+
 describe('rowDetail (IDX-15): only what is not the default', () => {
   it('all defaults → nothing to say', () => {
     expect(rowDetail(makeSession(), ctx)).toEqual([]);

@@ -1095,4 +1095,24 @@ export const migrations: readonly string[] = [
   CREATE INDEX sessions_project ON sessions(project_id, last_event_at DESC);
   CREATE INDEX sessions_recent ON sessions(kind, archived, last_event_at DESC);
   `,
+  // v57 (IDX-897): continue at the limit reset, kept across a restart. One row per chat: the reset time, the account and agent it waits for,
+  // the line it will send, and its state (waiting / sent / stopped with a reason). Additive: one new table, nothing existing is touched. No
+  // foreign keys (a row of a chat that is gone is harmless; the host drops it when the chat is archived and skips it when due).
+  `
+  CREATE TABLE limit_resumes (
+    session_id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    profile_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    reset_at INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    state TEXT NOT NULL CHECK (state IN ('waiting','sent','stopped')),
+    source TEXT NOT NULL CHECK (source IN ('auto','you')),
+    tries INTEGER NOT NULL DEFAULT 0,
+    reason TEXT,
+    since INTEGER NOT NULL,
+    sent_at INTEGER
+  ) WITHOUT ROWID;
+  CREATE INDEX limit_resumes_due ON limit_resumes(reset_at) WHERE state = 'waiting';
+  `,
 ];

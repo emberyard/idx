@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { attentionLoad, needsYou as coreNeedsYou, type NeedsYouFacts, type NeedsYouRow } from '@idx/phone-core';
 import { URGENT_ATTENTION_KINDS, type BypassFacts } from '@idx/protocol/config';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
-import type { Attention, ChatResult, Message, Permission, Profile, Project, Session, SessionEvent, Snooze } from '@idx/protocol/schemas';
+import type { Attention, ChatResult, Message, Permission, Profile, Project, Session, SessionEvent, Snooze, LimitResume } from '@idx/protocol/schemas';
 import type { ConnState } from './connection';
 import { forgetRequest } from './unsent';
 
@@ -21,6 +21,8 @@ export interface PhoneState {
   attention: Attention[];
   /** IDX-698: chats snoozed on the Mac. */
   snoozes: Snooze[];
+  /** IDX-897: chats the Mac continues when their usage limit resets (absent on an older Mac). */
+  limitWaits?: LimitResume[];
   profiles: Profile[];
   chats: Record<string, ChatState>;
   /** IDX-679: the Mac's safety prefs (project defaults, Bypass confirmations), read-only. */

@@ -1,0 +1,12 @@
+{
+  "headline": "Chats continue by themselves when a usage limit resets, even after a restart",
+  "new": [
+    "When a chat stops at a usage limit, it first offers to continue now on another account or agent; the chat and its work stay here.",
+    "If you do nothing, the chat says \"Waiting for Claude limit · resumes 3:30 PM\" and sends Continue once at the reset, even if the app was closed or the Mac was asleep.",
+    "The wait shows in the chat, in the sidebar row's hover text and in the phone's chat list. Cancel stops it.",
+    "Settings ▸ General ▸ After a restart has a switch for it, on by default. Chats in Bypass or Auto continue only when you tick the box on that chat."
+  ],
+  "behind": [
+    "The wait is kept in the app's database and checked every 30 seconds, so it is sent exactly once. A chat waiting for an approval, moved to another account, or still at the limit after 3 tries does not continue and says why."
+  ]
+}
