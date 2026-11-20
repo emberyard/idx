@@ -89,9 +89,11 @@ export function About() {
     <Sections>
       <Section name={P.sections.version}>
         <SettingRow label={productName()} help={BUILD_COMMIT ? undefined : ABOUT.devBuildLabel}>
-          <div className="flex flex-col items-end">
+          <div className="flex items-center gap-2">
             <span className="type-ui tabular-nums">{preload().appVersion}</span>
-            <span data-testid="build-id" className="type-code text-muted-foreground">{BUILD_COMMIT ? `${ABOUT.buildLabel} ${BUILD_COMMIT}` : ABOUT.devBuildLabel}</span>
+            {BUILD_COMMIT ? (
+              <Button size="sm" variant="secondary" data-testid="build-id" onClick={() => void navigator.clipboard.writeText(BUILD_COMMIT).then(() => toast({ title: ABOUT.buildCopied }), () => toast({ title: ABOUT.copyFailed, tone: 'error' }))}>{ABOUT.copyBuild}</Button>
+            ) : <span data-testid="build-id" className="type-meta text-muted-foreground">{ABOUT.devBuildLabel}</span>}
           </div>
         </SettingRow>
         {nightlyFlavor() ? <SettingRow label={P.chatsLabel} help={P.chatsHelp}><span className="font-mono type-ui text-muted-foreground">{appIdentity('nightly').dataDirName}</span></SettingRow> : null}

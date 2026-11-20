@@ -89,16 +89,16 @@ describe('composer menus', () => {
     expect(menu).toHaveTextContent(/Claude/);
     // Four models: search stays off until there are more than eight. The label is still the accessible name on the long list.
     expect(screen.queryByRole('searchbox', { name: MODEL_MENU.copy.searchLabel })).toBeNull();
-    expect(screen.getByRole('menuitemcheckbox', { name: 'Default model', description: /Claude Code picks \(now Fam A 5\.5\)/ })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Default model', description: /Claude Code chooses \(now Fam A 5\.5\)/ })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getAllByRole('menuitemcheckbox').map((e) => e.textContent)).toEqual([
-      'Default modelClaude Code picks (now Fam A 5.5)', 'Fam A 5.5fam-a', 'Fam B 4.6fam-b-4-6', 'Fam A 5.1fam-a-5-1',
+      'Default modelClaude Code chooses (now Fam A 5.5)', 'Fam A 5.5fam-a', 'Fam B 4.6fam-b-4-6', 'Fam A 5.1fam-a-5-1',
     ]);
     await user.click(screen.getByRole('menuitemcheckbox', { name: 'Fam A 5.1' }));
     expect(client.calls.at(-1)).toEqual({ method: 'session.setModel', params: { sessionId: 's1', model: 'fam-a-5-1' } });
     await user.click(screen.getByRole('button', { name: /Mode: Ask first/ }));
     await user.click(screen.getByRole('menuitemcheckbox', { name: /Plan only/ }));
     expect(client.calls.at(-1)).toEqual({ method: 'session.setMode', params: { sessionId: 's1', mode: 'plan' } });
-    const profile = screen.getByRole('button', { name: /CLI: Claude/ });
+    const profile = screen.getByRole('button', { name: /^Agent: Claude/ });
     // IDX-94 / IDX-288: once the session exists the chip keeps the account name; with other accounts of the same CLI it opens a
     // "Switch this chat to" menu (with a warning before anything moves), without any it is fixed.
     // ticket 793: a started chat still shows the CLI name. A compact slab is what drops it.
@@ -111,7 +111,7 @@ describe('composer menus', () => {
   });
   it('before the first send the profile chip shows its name and can change', async () => {
     renderWithIdx(<Composer />, { client: host(), state: { ...state(), activeSessionByProject: {} } });
-    const profile = await screen.findByRole('button', { name: /CLI: Claude/ });
+    const profile = await screen.findByRole('button', { name: /^Agent: Claude/ });
     expect(profile).toBeEnabled();
     expect(profile).toHaveTextContent('Personal');
     expect(profile).not.toHaveAttribute('data-locked');

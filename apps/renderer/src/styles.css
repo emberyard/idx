@@ -1,9 +1,10 @@
 @import "tailwindcss";
 @import "@idx/tokens/tokens.css";
+@source "../../../packages/tokens/src/statusColour.ts";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
-/* ticket 1191: the conversation width. Prose, tables, code and the message box all read this (the value, 680 CSS pixels, is size.chat-measure in packages/tokens). */
+/* ticket 1191: the conversation width. Prose, tables, code and the message box all read this (the value below 1280 px, 680 CSS pixels, is size.chat-measure in packages/tokens; `useReadingFrame` widens it with the window). */
 :root { --chat-measure: var(--idx-size-chat-measure); }
 
 @theme {
@@ -14,29 +15,29 @@
   --animate-loader: idx-spin var(--idx-motion-loader-period) linear infinite;
   --animate-loader-breathe: idx-breathe var(--idx-motion-loader-breathe) var(--ease-standard) infinite;
   /*
-   * Motion (ticket 61, tokens in @idx/tokens `motion` + `ease`). Opacity and transform only; enters use ease-out, exits
-   * ease-in at the shorter `exit` duration. Enters fill `backwards` only: a finished animation holds no transform, so
+   * Motion (ticket 61, tokens in @idx/tokens `motion` + `ease`). Opacity and transform only; enters use ease-enter, exits
+   * ease-exit at the shorter `exit` duration. Enters fill `backwards` only: a finished animation holds no transform, so
    * a panel never stays a containing block / stacking context. The reduced-motion rule collapses all of them to a cut.
    */
-  --animate-popup-in: idx-popup-in var(--idx-motion-base) var(--ease-out) backwards;
-  --animate-popup-out: idx-popup-out var(--idx-motion-exit) var(--ease-in) forwards;
-  --animate-tooltip-in: idx-fade-in var(--idx-motion-fast) var(--ease-out) backwards;
-  --animate-tooltip-out: idx-fade-out var(--idx-motion-exit) var(--ease-in) forwards;
-  --animate-fade-in: idx-fade-in var(--idx-motion-slow) var(--ease-out) backwards;
-  --animate-reveal: idx-fade-in var(--idx-motion-base) var(--ease-out) backwards;
+  --animate-popup-in: idx-popup-in var(--idx-motion-base) var(--ease-enter) backwards;
+  --animate-popup-out: idx-popup-out var(--idx-motion-exit) var(--ease-exit) forwards;
+  --animate-tooltip-in: idx-fade-in var(--idx-motion-fast) var(--ease-enter) backwards;
+  --animate-tooltip-out: idx-fade-out var(--idx-motion-exit) var(--ease-exit) forwards;
+  --animate-fade-in: idx-fade-in var(--idx-motion-slow) var(--ease-enter) backwards;
+  --animate-reveal: idx-fade-in var(--idx-motion-base) var(--ease-enter) backwards;
   --animate-fade-fast: idx-fade-in var(--idx-motion-fast) var(--ease-standard) backwards;
   /* ticket 1181 (1b-8): the header's New chat button arrives after the sidebar has started to leave. */
-  --animate-header-in: idx-fade-in var(--idx-motion-fast) var(--ease-out) var(--idx-motion-enter-delay) backwards;
-  --animate-toast-in: idx-toast-in var(--idx-motion-base) var(--ease-out) backwards;
-  --animate-toast-out: idx-fade-out var(--idx-motion-exit) var(--ease-in) forwards;
+  --animate-header-in: idx-fade-in var(--idx-motion-fast) var(--ease-enter) var(--idx-motion-enter-delay) backwards;
+  --animate-toast-in: idx-toast-in var(--idx-motion-base) var(--ease-enter) backwards;
+  --animate-toast-out: idx-fade-out var(--idx-motion-exit) var(--ease-exit) forwards;
   /* ticket 1181 (1b-5/6/7): a docked surface slides by transform inside a clip: in = slow 240 drawer, out = base 180 standard (never faster than the column moves). */
   --animate-panel-in: idx-panel-in var(--idx-motion-slow) var(--ease-drawer) backwards;
   --animate-panel-out: idx-panel-out var(--idx-motion-base) var(--ease-standard) forwards;
   --animate-sidebar-in: idx-sidebar-in var(--idx-motion-slow) var(--ease-drawer) backwards;
   --animate-sidebar-out: idx-sidebar-out var(--idx-motion-base) var(--ease-standard) forwards;
   --animate-drawer-in: idx-drawer-in var(--idx-motion-panel) var(--ease-drawer) backwards;
-  --animate-footer-in: idx-fade-in var(--idx-motion-base) var(--ease-out) backwards; /* ticket 1177 1b-24: the end-of-turn footer, opacity only */
-  --animate-message-in: idx-message-in var(--idx-motion-slow) var(--ease-out) backwards;
+  --animate-footer-in: idx-fade-in var(--idx-motion-base) var(--ease-enter) backwards; /* ticket 1177 1b-24: the end-of-turn footer, opacity only */
+  --animate-message-in: idx-message-in var(--idx-motion-list) var(--ease-enter) backwards;
   @keyframes idx-skeleton { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
   @keyframes idx-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
   @keyframes idx-spin { to { transform: rotate(360deg); } }
@@ -86,6 +87,7 @@
   /* While a ResizeHandle is dragged: its cursor everywhere, no text selection, no transitions lagging the edge. */
   :root[data-resizing="col"], :root[data-resizing="col"] * { cursor: col-resize !important; user-select: none; transition: none !important; }
   :root[data-resizing="row"], :root[data-resizing="row"] * { cursor: row-resize !important; user-select: none; transition: none !important; }
+  html { scrollbar-width: thin; scrollbar-color: var(--idx-scrollbar-thumb) transparent; }
   ::-webkit-scrollbar { width: var(--idx-size-scrollbar); height: var(--idx-size-scrollbar); }
   ::-webkit-scrollbar-thumb { background: var(--idx-scrollbar-thumb); border-radius: var(--idx-size-scrollbar); }
   ::-webkit-scrollbar-thumb:hover { background: var(--idx-scrollbar-thumb-hover); }
@@ -165,6 +167,7 @@
     --idx-sidebar-guide: var(--idx-field-border);
     --idx-muted-foreground: var(--idx-foreground);
     --idx-subtle-foreground: var(--idx-foreground);
+    --idx-composer-placeholder: var(--idx-foreground);
     --idx-sidebar-muted-foreground: var(--idx-sidebar-foreground);
     --idx-sidebar-subtle-foreground: var(--idx-sidebar-foreground);
   }
@@ -174,8 +177,19 @@
 @media (prefers-reduced-motion: reduce) {
   :root:root {
     --idx-motion-rise: calc(var(--idx-size-hairline) * 0); --idx-motion-shift: calc(var(--idx-size-hairline) * 0); --idx-motion-popup-scale: 1; --idx-slide-travel: 0%; --idx-slide-fade: 0;
-    /* a fade is all that is left, and it is as short as a hover */
-    --idx-motion-base: var(--idx-motion-fast); --idx-motion-slow: var(--idx-motion-fast); --idx-motion-panel: var(--idx-motion-fast); --idx-motion-stream-fade: var(--idx-motion-fast);
+    /* a fade is all that is left, and it is as short as a hover. quick and fast stay 120: a fade set to instant would pop. */
+    --idx-motion-base: var(--idx-motion-fast); --idx-motion-list: var(--idx-motion-fast); --idx-motion-slow: var(--idx-motion-fast); --idx-motion-panel: var(--idx-motion-fast); --idx-motion-stream-fade: var(--idx-motion-fast);
+  }
+  /* A short disclosure's height animation, and the scroll-linked edge fades, do not run. The mask stays at its initial 0. */
+  [data-disclosure][data-state='open'],
+  [data-disclosure][data-state='closing'],
+  [data-disclosure][data-fade] > div {
+    transition: none;
+    animation: none;
+  }
+  [data-table],
+  [data-transcript-scroller] {
+    animation: none;
   }
 }
 /* ticket 1175 (polish R12): the ONE keyboard focus ring: 2 px `focus`, 2 px outside the control. `focus-ring-inset` draws it 2 px inside, for rows in
@@ -191,6 +205,12 @@
 /* ticket 1183 (R2-52): a text field matches :focus-visible whenever it has focus, so a page that focuses its search on open drew the ring with no key pressed.
    Keyboard only: `data-focus-kbd` (ui/focus.ts) is on <html> after Tab and off after a pointer press. */
 html:not([data-focus-kbd]) :is(input, textarea, [contenteditable='true']):focus-visible { outline: none; box-shadow: none; }
+/* Keyboard focus keeps the same 2 px ring. This rule sits after the suppressor so it wins for a real Tab, in the app and in the lab. */
+html[data-focus-kbd] :is(input, textarea, [contenteditable='true']).focus-ring:focus-visible,
+html[data-focus-kbd] [data-kit='search-field']:focus-within {
+  outline: var(--idx-size-focus-ring) solid var(--idx-focus);
+  outline-offset: var(--idx-size-focus-offset);
+}
 html[data-focus-kbd] [data-settings-search]:focus-within { border-color: var(--idx-focus); outline: var(--idx-size-focus-ring) solid var(--idx-focus); outline-offset: var(--idx-size-focus-offset); }
 /* ticket 1175 (polish R7): hover / pressed on a control whose rest fill is already a translucent or opaque surface (outline, secondary): the overlay token is
    laid OVER the fill (a background image), so the step is visible whatever the rest fill is. Controls with no fill use bg-overlay-* directly. */
@@ -224,13 +244,20 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
 }
 @utility transition-quick {
   transition-property: color, background-color, border-color, opacity, transform, box-shadow;
-  transition-duration: var(--idx-motion-fast);
+  transition-duration: var(--idx-motion-quick);
   transition-timing-function: var(--ease-standard);
+  @media (prefers-reduced-motion: reduce) {
+    transition-property: color, background-color, border-color, opacity, box-shadow;
+  }
 }
 @utility transition-base {
   transition-property: color, background-color, border-color, opacity, transform, box-shadow;
   transition-duration: var(--idx-motion-base);
   transition-timing-function: var(--ease-standard);
+  @media (prefers-reduced-motion: reduce) {
+    transition-property: color, background-color, border-color, opacity, box-shadow;
+    transition-duration: var(--idx-motion-quick);
+  }
 }
 @utility glass {
   /* Solid popover. A translucent blur on dark muddies the menu and the dialog. */
@@ -249,13 +276,16 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
 }
 /* ticket 1183 (RM-15): a selected tab is the selected overlay fill, the same one Segmented, rows and menus use (no inset underline). */
 .idx-tab {
-  padding-bottom: calc(var(--idx-size-hairline) * 2);
+  /* ticket 1259: the 2 px under every tab is a transparent edge; the active tab paints it in the accent (primary ink + accent underline,
+     DESIGN-V3). A border, not a shadow or gradient, so the tab never changes size. */
+  border-bottom: calc(var(--idx-size-hairline) * 2) solid transparent;
 }
 .idx-tab[aria-selected='true'] {
   background-color: var(--idx-overlay-selected);
+  border-bottom-color: var(--idx-accent-solid);
 }
 @utility composer-surface {
-  background-color: var(--idx-message);
+  background-color: var(--idx-popover);
   backdrop-filter: none;
   box-shadow: none;
   outline: var(--idx-size-hairline) solid var(--idx-border);
@@ -280,15 +310,25 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
     opacity: var(--idx-effect-grain-opacity);
   }
 }
-/* ticket 732: "not measured" in the time view: thin stripes in the border colour, so a hole never reads as time spent. */
+/* ticket 732: "not measured" in the time view: thin stripes in the field-border colour (3:1 on the chart well and the card, a test holds it), so a hole never reads as time spent. */
 @utility hatch-unmeasured {
   --hatch: calc(var(--idx-size-hairline) * 2);
-  background-image: repeating-linear-gradient(135deg, var(--idx-border) 0 var(--hatch), transparent var(--hatch) calc(var(--hatch) * 3));
+  background-image: repeating-linear-gradient(135deg, var(--idx-field-border) 0 var(--hatch), transparent var(--hatch) calc(var(--hatch) * 3));
 }
 /* A sideways scroller with no visible scrollbar (trackpad / wheel / keyboard still scroll it). */
 @utility scrollbar-none {
   scrollbar-width: none;
   &::-webkit-scrollbar { display: none; }
+}
+/* A scrolling column keeps its width when the bar appears (the bar's slot is always reserved). */
+@utility scrollbar-gutter-stable {
+  scrollbar-gutter: stable;
+}
+/* The sidebar list: the bar does not steal width from the time column, and the time sits clear of the thumb. */
+@utility scroll-overlay {
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding-inline-end: calc(var(--idx-size-spacing) * 3);
 }
 /* Fades the edge(s) that hide more content; `data-fade` = start | end | both, set from the scroll position. */
 @utility edge-fade {
@@ -316,7 +356,7 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
   font-size: var(--idx-title-page-size);
   line-height: var(--idx-title-page-leading);
   font-weight: var(--idx-title-page-weight);
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
   color: var(--idx-foreground-strong);
 }
 @utility section-title {
@@ -325,12 +365,12 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
   font-weight: var(--idx-title-section-weight);
   color: var(--idx-foreground-strong);
 }
-/* New chat greeting: 28/500. Not a role of the type scale; used once. */
+/* New chat greeting: ticket 1259, the page title role (28/34, 600, slight negative tracking). */
 @utility hero-title {
-  font-size: calc(var(--idx-title-page-size) * 28 / 22);
-  line-height: calc(var(--idx-title-page-leading) * 34 / 28);
-  font-weight: 500;
-  letter-spacing: -0.01em;
+  font-size: var(--idx-title-page-size);
+  line-height: var(--idx-title-page-leading);
+  font-weight: var(--idx-title-page-weight);
+  letter-spacing: -0.015em;
   color: var(--idx-foreground-strong);
 }
 @utility card-title {
@@ -339,7 +379,7 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
   font-weight: var(--idx-title-card-weight);
   color: var(--idx-foreground-strong);
 }
-/* Change 20: the approval title is 14/600. Other card titles stay 14/500. */
+/* Change 20 / ticket 1259: the approval title is the card title role at 600 (17/24). */
 @utility approval-title {
   font-size: var(--idx-title-card-size);
   line-height: var(--idx-title-card-leading);
@@ -422,28 +462,49 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   border-style: solid;
   overflow: hidden;
 }
-/* DIRECTION 1.2: in dark an in-flow card is a fill step. The border stays in light. */
-[data-theme="dark"] .transcript-card { border-width: 0; }
+/* The transcript card keeps its hairline in both themes. */
+/* ticket 1259: an approval, question or form card. A raised card whose left edge is a risk stripe (a pseudo-element, clipped to the curve by
+   the card's rounded, overflow-hidden shape). `data-stripe` picks the ink from RISK_STRIPE (tokens/statusColour.ts); the word at the top always says the same thing. */
+@utility request-card {
+  --stripe: var(--idx-muted-foreground);
+  position: relative;
+  &::before { content: ''; position: absolute; inset-block: 0; left: 0; width: var(--idx-size-risk-stripe); background-color: var(--stripe); pointer-events: none; }
+}
+[data-stripe='medium'], [data-stripe='ask'] { --stripe: var(--idx-attn); }
+[data-stripe='high'] { --stripe: var(--idx-danger); }
+/* The command well: the code surface, wraps, and scrolls past a fixed height (never cut). */
+@utility code-well {
+  max-height: var(--idx-size-code-well-max);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
 /* ticket 1177 (motion rules, Disclosure): a step or fold body opens by grid-template-rows 0fr -> 1fr (base, standard), closes in exit, in; a tall body opens at once and fades in. */
 [data-disclosure] { display: grid; grid-template-rows: 0fr; contain: layout paint style; }
 [data-disclosure][data-state='open'] { grid-template-rows: 1fr; transition: grid-template-rows var(--idx-motion-base) var(--ease-standard); }
-[data-disclosure][data-state='closing'] { grid-template-rows: 0fr; transition: grid-template-rows var(--idx-motion-exit) var(--ease-in); }
+[data-disclosure][data-state='closing'] { grid-template-rows: 0fr; transition: grid-template-rows var(--idx-motion-exit) var(--ease-exit); }
 [data-disclosure][data-instant] { transition: none; }
-[data-disclosure][data-fade] > div { animation: idx-fade-in var(--idx-motion-fast) var(--ease-out) backwards; }
+[data-disclosure][data-fade] > div { animation: idx-fade-in var(--idx-motion-fast) var(--ease-enter) backwards; }
 /* Shortcut marks on a permission card stay out of the way until the card is the thing in hand. */
 [data-permission-card] kbd { opacity: 0 !important; }
 [data-permission-card]:focus-within kbd { opacity: 1 !important; }
 @utility stream-in {
   transition: opacity var(--idx-motion-stream-fade) var(--ease-standard);
   @starting-style { opacity: 0; }
+  @media (prefers-reduced-motion: reduce) { transition-duration: var(--idx-motion-quick); }
 }
-/* Something new arrives at the top of the sidebar (the Needs-you rail): fade + drop in, token motion. */
+/* Something new arrives at the top of the sidebar (the Needs-you rail): fade + drop in, token motion. Reduced motion keeps the fade and drops the rise. */
 @utility rail-in {
-  animation: idx-rail-in var(--idx-motion-base) var(--ease-out) backwards;
+  animation: idx-rail-in var(--idx-motion-list) var(--ease-enter) backwards;
+  @media (prefers-reduced-motion: reduce) {
+    animation: idx-fade-in var(--idx-motion-quick) var(--ease-enter) backwards;
+  }
 }
 /* ticket 416 / ticket 636: the terminal in front pulses its edge once when its chat starts needing him (--attn); a finished reply never flashes. */
 @utility attn-flash {
-  &[data-attn-flash='waiting'] { --attn-flash: var(--idx-attn); animation: idx-attn-flash var(--idx-motion-attention) var(--ease-out); }
+  &[data-attn-flash='waiting'] { --attn-flash: var(--idx-attn); animation: idx-attn-flash var(--idx-motion-attention) var(--ease-enter); }
+  @media (prefers-reduced-motion: reduce) {
+    &[data-attn-flash='waiting'] { animation-name: idx-attn-static; }
+  }
 }
 @keyframes idx-attn-flash {
   0% { box-shadow: inset 0 0 0 var(--idx-size-focus-ring) color-mix(in oklab, var(--attn-flash) 70%, transparent); }
@@ -457,7 +518,7 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
 [data-setting-reveal='row'] {
   border-radius: var(--radius-lg);
   box-shadow: inset 0 0 0 var(--idx-size-focus-ring) var(--idx-ring);
-  animation: idx-setting-reveal var(--idx-motion-attention) var(--ease-out) 2 forwards;
+  animation: idx-setting-reveal var(--idx-motion-attention) var(--ease-enter) 2 forwards;
 }
 [data-setting-reveal='block'] {
   border-radius: var(--radius-xl);
@@ -555,13 +616,20 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
      inside its own box. Room = column width minus the prose's left offset minus a margin; pure CSS, no measuring. */
   /* ticket 801: a wide table or code block scrolls inside this box. width max-content (and a cap wider than the prose) made the prose's
      scroll width the table's, so the answer pushed the column at 1440. The box is the prose's width; the table scrolls inside it. */
+  /* Design v3 / owner issue 11: a code block or table starts at the prose's left edge, is at least the column wide, and grows to the right only as far as
+     its content needs, up to the breakout edge: half the way from the column to `chat-wide-block` (1100) on each side, or the chat column less its
+     gutters. Past that it scrolls inside its own box. `cqw` is the chat column (`@container` in ChatView), which already excludes a docked right panel. */
   & > [data-wide-block] {
-    width: 100%;
-    min-width: 0;
-    max-width: 100%;
+    --wide-w: max(100%, min(var(--idx-size-chat-wide-block), 100cqw - 2 * var(--idx-size-gutter)));
+    width: fit-content;
+    min-width: 100%;
+    max-width: calc(100% + (var(--wide-w) - 100%) / 2);
   }
+  /* A table is only as wide as its content (it may be narrower than the column). */
+  & > [data-table] { width: fit-content; }
+  & > [data-table][data-wide-block] { min-width: 0; }
   /* ticket 926: sentences stop at a readable line; code, tables and cards keep the whole reading column. */
-  & > p, & > ul, & > ol, & > blockquote, & > h1, & > h2, & > h3, & > h4, & > h5, & > h6 { max-width: max(var(--idx-size-prose-measure), var(--chat-measure)); }
+  & > p, & > ul, & > ol, & > blockquote, & > h1, & > h2, & > h3, & > h4, & > h5, & > h6 { max-width: min(var(--idx-size-prose-measure), var(--chat-measure)); }
   /* ticket 1173: answers read at `read` (15/24) at every width, the size of the message box. Headings step down h1 20 > h2 17 > h3 15 (semibold) > h4 15 (medium),
      all below the 22 page title, so a heading is a heading and not body text with a heavier weight. Sizes come from the `md-*` type roles in packages/tokens. */
   & h1 { font-size: var(--idx-text-md-h1); line-height: var(--idx-leading-md-h1); font-weight: 600; }
@@ -591,7 +659,7 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   & blockquote { margin: 0; border-left: calc(var(--idx-size-focus-ring) * 1.5) solid var(--idx-field-border); padding-left: 0.9em; color: var(--idx-muted-foreground); }
   & blockquote p { margin: 0; }
   /* ticket 222 / ticket 801: a wide table scrolls; the first column stays put; rows alternate so cells stay readable. */
-  & table { border-collapse: separate; border-spacing: 0; min-width: 100%; font-size: var(--idx-text-ui); line-height: var(--idx-leading-ui); font-variant-numeric: tabular-nums; }
+  & table { border-collapse: separate; border-spacing: 0; width: auto; min-width: 0; font-size: var(--idx-text-ui); line-height: var(--idx-leading-ui); font-variant-numeric: tabular-nums; }
   /* ticket 1177 T2: one outer hairline and radius lg on the wrapper, horizontal rules only, no vertical lines, no zebra, transparent cells, 8 12 padding. */
   & th, & td { border: 0; border-bottom: var(--idx-size-hairline) solid var(--idx-border); padding: calc(var(--idx-size-spacing) * 2) calc(var(--idx-size-spacing) * 3); overflow-wrap: normal; word-break: normal; vertical-align: top; text-align: start; background: transparent; }
   & th { font-size: var(--idx-text-meta); line-height: var(--idx-leading-meta); font-weight: 500; color: var(--idx-muted-foreground); white-space: nowrap; }
@@ -629,11 +697,13 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
 
 /* ticket 962: the message box is an opaque card. An approval is a normal card with a side rail. */
 .composer-surface {
+  /* ticket 1259 (design v3): the message box is the one raised thing at the foot of the chat: radius xl (16), the lifted message fill, one
+     hairline (on the utility) and the soft menu shadow, so it reads as a surface above the thread, not a dim box sunk into it. The fill is
+     the raised (popover) step: white in light, one step over the page in dark. The placeholder reads stronger on it than on the message fill in both themes. */
   border-radius: var(--idx-radius-xl);
-  background-color: var(--idx-message);
-  /* One hairline lives on the utility. A second border stacked a muddy double edge. */
+  background-color: var(--idx-popover);
   backdrop-filter: none;
-  box-shadow: none;
+  box-shadow: var(--idx-shadow-menu);
 }
 .composer-surface[data-queue-lid] {
   border-top-left-radius: 0;
@@ -653,6 +723,10 @@ button[data-picker] {
   font-size: var(--idx-text-meta);
   line-height: var(--idx-leading-meta);
   font-weight: 400;
+  /* ticket 1259: the status row is secondary ink that turns primary on hover, so it reads as one calm line and each item still says it is a menu. */
+  color: var(--idx-muted-foreground);
+}
+button[data-picker]:hover, button[data-picker][aria-expanded='true'] {
   color: var(--idx-foreground);
 }
 button[data-picker].text-danger-text {
@@ -664,28 +738,30 @@ button[data-picker] .lucide-chevron-down {
   opacity: 0.6;
   color: currentColor;
 }
-/* Send is a 16 px arrow at 70% ink, no disc. Disabled is 35%. Stop stays the same 16 px square in ink. */
-.composer-surface [data-send] {
-  color: color-mix(in oklch, var(--idx-foreground) 70%, transparent);
-  background: transparent;
-  box-shadow: none;
-}
+/* ticket 1259: Send is a round button. With something to send it is the one primary action (solid ink fill); empty, it is a quiet disc that says "nothing yet". */
 .composer-surface [data-send] svg {
   width: var(--idx-size-icon);
   height: var(--idx-size-icon);
 }
-.composer-surface [data-send]:disabled {
-  opacity: 0.35;
-}
-/* Stop sits beside Send for the whole turn. Ink, not a red disc: the confirm is where the warning lives. */
+/* Stop is a round primary button. The word stays clipped until hover or keyboard focus, then the button widens. Fill comes from the button variant. */
 .composer-surface [data-stop] {
-  color: var(--idx-foreground);
-  background: transparent;
-  box-shadow: none;
+  width: var(--idx-size-control-sm);
+  padding-inline: 0;
+  overflow: hidden;
 }
-.composer-surface [data-stop] svg {
-  width: var(--idx-size-icon);
-  height: var(--idx-size-icon);
+.composer-surface [data-stop]:hover,
+.composer-surface [data-stop]:focus-visible {
+  width: auto;
+  padding-inline: calc(var(--idx-size-spacing) * 2.5);
+}
+.composer-surface [data-stop] [data-stop-word] {
+  max-width: 0;
+  opacity: 0;
+}
+.composer-surface [data-stop]:hover [data-stop-word],
+.composer-surface [data-stop]:focus-visible [data-stop-word] {
+  max-width: calc(var(--idx-size-spacing) * 12);
+  opacity: 1;
 }
 /* ticket 1179 (polish A3/A4): an approval card is an in-flow card (card fill + hairline, no shadow, set on the card itself). Its rail is an inset shadow of
    the card's own shape in the current text colour (set on the rail element), so it follows the corner instead of ending flat against the curve. */
@@ -700,8 +776,47 @@ button[data-picker] .lucide-chevron-down {
 @keyframes idx-arming { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 /* A row that is leaving fades at the exit speed (ease in); its place is then closed up by the list's FLIP (inbox/listMotion.ts). */
 @utility row-leave {
-  transition: opacity var(--idx-motion-exit) var(--ease-in);
+  transition: opacity var(--idx-motion-exit) var(--ease-exit);
   &[data-leaving] { opacity: 0; }
+  @media (prefers-reduced-motion: reduce) { transition-duration: var(--idx-motion-quick); }
+}
+/* ticket 1194: a tab's content fades in. Opacity only, so the panel does not move layout. Terminal panes stay mounted (they are not keyed). */
+@utility tab-in {
+  animation: idx-fade-in var(--idx-motion-quick) var(--ease-enter) backwards;
+  @media (prefers-reduced-motion: reduce) { animation-duration: var(--idx-motion-quick); }
+}
+/* Hold-to-allow: the fill runs the attention length (the same 1200 ms as the hold), linear. Letting go uses the exit token. Reduced motion snaps the fill; the hold timeout still gates the action. */
+@utility hold-fill {
+  transition: transform var(--idx-motion-attention) linear;
+  @media (prefers-reduced-motion: reduce) { transition: none; }
+}
+@utility hold-release {
+  transition: transform var(--idx-motion-exit) var(--ease-exit);
+  @media (prefers-reduced-motion: reduce) { transition: none; }
+}
+/* A streaming caret. Absolute, so it never adds a line box or moves the rows around a reply. It fades in once and does not blink. */
+@utility stream-caret {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: var(--idx-size-hairline);
+  height: 1em;
+  background: currentColor;
+  pointer-events: none;
+  animation: idx-fade-in var(--idx-motion-quick) var(--ease-enter) backwards;
+  @media (prefers-reduced-motion: reduce) { animation: none; opacity: 1; }
+}
+/* The lab shows the caret leaving. A finished answer cuts the caret instead (the answer row replaces the stream). */
+@utility stream-caret-out {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: var(--idx-size-hairline);
+  height: 1em;
+  background: currentColor;
+  pointer-events: none;
+  animation: idx-fade-out var(--idx-motion-quick) var(--ease-exit) forwards;
+  @media (prefers-reduced-motion: reduce) { animation: none; opacity: 0; }
 }
 /* The Inbox row the keyboard is on (J / K): the same 2 px "you are here" ring as focus, 2 px outside the card. */
 @utility row-current {
@@ -737,20 +852,27 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
    and the one-time offer under it: heading, In row, box, offer. (The old rule matched the children, which are no longer flex items, and left the box above its heading.) */
 [data-new-chat-page][data-placement='center'] [data-new-chat-intro] { order: -1; }
 [data-placement='center'] [data-testid='chat-below'] { display: none; }
-/* An existing empty or one-exchange chat keeps its header pinned. The composer sits up from the
-   bottom (optical centre). The old rule centred the header with the text, so the sentence hit the rule. */
-[data-placement='center']:not([data-new-chat-page]) { justify-content: flex-start; }
+/* ticket 1191 gap B: an existing empty chat pins the header, then centres the sentence and the field
+   in the space under it. Equal spacers plus 10vh padding-bottom sit that group a little above centre,
+   the same optical place as the new-chat page. Centring the placement div itself pulled the header
+   down with the sentence. order:-1 stays on the new-chat page only. */
+[data-placement='center']:not([data-new-chat-page]) { justify-content: flex-start; padding-bottom: 10vh; }
+[data-placement='center']:not([data-new-chat-page])::before { content: ""; flex: 1 1 0; min-height: 0; }
+[data-placement='center']:not([data-new-chat-page])::after { content: ""; flex: 1 1 0; min-height: 0; }
+[data-placement='center']:not([data-new-chat-page]) > header { order: -1; flex: 0 0 auto; }
 [data-placement='center']:not([data-new-chat-page]) > .relative {
-  flex: 1 1 auto;
+  order: 0;
+  flex: 0 0 auto;
   display: flex;
   flex-direction: column;
-  /* flex-end parked a content-sized scroller at the bottom. Docking then moved that box from there to the header (a layout shift). The box stays under the header; the composer margin is what centres an empty chat. */
   justify-content: flex-start;
 }
-[data-placement='center']:not([data-new-chat-page]) [data-transcript-scroller] { flex: 1 1 auto; }
+[data-placement='center']:not([data-new-chat-page]) [data-transcript-scroller] { flex: 0 0 auto; }
 /* Wide answers scroll inside their own box. The transcript itself scrolls only up and down, so a code block's sideways scroll is not a second scroller on the same axis. */
 [data-transcript-scroller] { overflow-x: clip; }
-[data-placement='center']:not([data-new-chat-page]) [data-testid='composer-slot'] { margin-bottom: 28vh; }
+[data-placement='center']:not([data-new-chat-page]) [data-testid='composer-slot'] { margin-top: calc(var(--idx-size-spacing) * 4); margin-bottom: 0; }
+/* A chat with a transcript keeps the box on the floor, including while a turn runs. */
+[data-placement='dock'] > [data-testid='composer-slot'] { margin-top: auto; margin-bottom: 0; }
 /* Tool work is a dim row. The answer stays the loud thing (chat-claude-dark-thread). */
 [data-theme='dark'] .dialog-backdrop { backdrop-filter: none; background-color: var(--idx-backdrop); }
 [data-tool-step] { color: var(--idx-muted-foreground); }
@@ -768,19 +890,7 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
 
 /* ticket 1176 (W4): the sidebar edge is one separator: in dark the fill step alone, in light the hairline too (the step is only .946 vs .972). */
 [data-theme="dark"] [data-sidebar-edge] { border-right-width: 0; }
-/* ticket 1183 (direction 1.2): in dark an in-flow card is a fill step with no border; in light its hairline is the edge. */
-[data-theme="dark"] [data-kit="card"] { border-color: transparent; }
+/* A card is the same in light and dark (fill and the hairline from the kit). No theme-only border, no amber rail. */
 /* Change 18: a checked model row is a tick, not a highlight bar. */
 [data-menu-shape="model"] [role="menuitemcheckbox"][aria-checked="true"] { background-color: transparent; }
-/* Change 20: one attn rail, the focus-ring width, on the approval card. Radius xl. */
-[data-attn-edge] {
-  border-inline-start-width: var(--idx-size-focus-ring);
-  border-inline-start-style: solid;
-  border-inline-start-color: var(--idx-attn);
-  border-radius: var(--idx-radius-xl);
-}
-/* Change 24: the settings dialog box. */
-[data-settings-dialog] {
-  background: var(--idx-popover);
-  border-radius: var(--idx-radius-xl);
-}
+

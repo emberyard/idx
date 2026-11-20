@@ -13,6 +13,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PUT_AWAY } from '../../packages/protocol/src/config.ts';
 import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
 
 const args = process.argv.slice(2);
@@ -76,14 +77,13 @@ try {
   };
   const menuItems = () => M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].map((e) => e.innerText.replace(/\\s+/g, ' ').trim())`);
   const clickItem = (re) => M.eval(`(() => { const e = [...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => new RegExp(${JSON.stringify(re)}).test(x.innerText.trim())); e?.click(); return !!e; })()`);
-  // Put away sits under More on the row menu (ticket 1183). The five choices are unchanged.
+  // Put away (labelled like Archive since the one-word ruling) sits under More on the row menu. The plain Archive action is a top row with no submenu; the put-away entry opens the five choices, so it is found by its submenu chevron.
+  const putAwayItem = `[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => !!x.querySelector('.lucide-chevron-right') && x.innerText.trim().startsWith(${JSON.stringify(PUT_AWAY.copy.menu)}))`;
   const openPutAway = async (id) => {
     await rowMenu(id);
-    if (!(await menuItems()).some((t) => t.startsWith('Put away'))) {
-      await clickItem('^More$');
-      await until('Put away under More', async () => (await menuItems()).some((t) => t.startsWith('Put away')), 5000);
-    }
-    await clickItem('^Put away');
+    await clickItem('^More$');
+    await until('Put away under More', () => M.eval(`!!(${putAwayItem})`), 5000);
+    await M.eval(`(${putAwayItem}).click()`);
   };
   const snoozeVia = async (id, choice) => { await openPutAway(id); await until('choices', async () => (await menuItems()).includes(choice), 5000); await clickItem(`^${choice}`); await sleep(500); };
   const shot = async (tag) => { if (!SHOTS) return; for (const t of ['dark', 'light']) { await M.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: t }] }); await M.eval(`document.documentElement.dataset.theme = ${JSON.stringify(t)}`); await sleep(300); await M.shot(join(OUT, `${LABEL}-${tag}-${t}.png`)); } };
@@ -103,7 +103,7 @@ try {
   facts.snoozedC = { list: await names(), fold: await foldText(), host: await snoozes() };
   await shot('1-snoozed');
   check('1 hour: the chat leaves the list, nothing else moves', facts.snoozedC.list === 'edba', facts.snoozedC.list);
-  check('1 hour: one quiet "1 put away" row', /1 put away/.test(facts.snoozedC.fold ?? ''), facts.snoozedC.fold);
+  check('1 hour: one quiet "1 put away" row', (facts.snoozedC.fold ?? '').includes(PUT_AWAY.copy.row(1)), facts.snoozedC.fold);
   const wakeC = facts.snoozedC.host.find(([k]) => k === 'c')?.[1];
   check('1 hour: the host keeps it for an hour from now', typeof wakeC === 'number' && wakeC >= t0 + HOUR - 2000 && wakeC <= Date.now() + HOUR + 2000, wakeC);
 
@@ -160,13 +160,21 @@ try {
   await until('a no longer needs you', async () => (await host.call('session.list', { projectId: project.id })).find((x) => x.id === chats.a.id)?.status !== 'needs_you', 25000);
   await sleep(700);
   facts.afterAsk = { list: await names(), fold: await foldText() };
-  check('after the request is gone, the put-away chat folds again', !facts.afterAsk.list.includes('a') && /1 put away/.test(facts.afterAsk.fold ?? ''), facts.afterAsk);
+  check('after the request is gone, the put-away chat folds again', !facts.afterAsk.list.includes('a') && (facts.afterAsk.fold ?? '').includes(PUT_AWAY.copy.row(1)), facts.afterAsk);
 
   // 6. Pick a time: the past is refused; a future time is kept.
+  // The field is the kit date-time picker (a combobox). The stored stamp is still YYYY-MM-DDTHH:mm, typed through the input event.
   await openPutAway(chats.c.id);
   await until('choices', async () => (await menuItems()).includes('Pick a time…'), 5000);
   await clickItem('^Pick a time');
   await until('picker', () => M.eval(`!!document.querySelector('[data-snooze-picker]')`), 5000);
+  const field = await M.eval(`(() => { const i = document.querySelector('[data-snooze-time]'); return i ? { role: i.getAttribute('role'), name: i.getAttribute('aria-label') } : null; })()`);
+  check('Pick a time is the date and time field', field?.role === 'combobox' && field?.name === 'Wake at', field);
+  await M.eval(`document.querySelector('[data-snooze-picker] button[aria-label="Choose a date and time"]').click()`);
+  await until('quick choices', () => M.eval(`[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'In 1 hour')`), 5000);
+  const quick = await M.eval(`[...document.querySelectorAll('button')].map((b) => b.textContent.trim()).filter((t) => ['In 1 hour', 'This evening', 'Tomorrow morning', 'Next week'].includes(t))`);
+  check('Pick a time offers In 1 hour, This evening, Tomorrow morning and Next week', JSON.stringify(quick) === JSON.stringify(['In 1 hour', 'This evening', 'Tomorrow morning', 'Next week']), quick);
+  await M.eval(`document.querySelector('[data-snooze-picker] button[aria-label="Choose a date and time"]').click()`);
   const setTime = (v) => M.eval(`(() => { const i = document.querySelector('[data-snooze-time]'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, ${JSON.stringify(v)}); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   await setTime('2020-01-01T09:00');
   await M.eval(`document.querySelector('[data-snooze-confirm]').click()`);
@@ -193,7 +201,7 @@ try {
   await openProject(M, project.id);
   await until('rows back', () => M.eval(`document.querySelectorAll('[data-this-project] [data-chat-row]').length >= 3`), 20000);
   facts.relaunch = { host: await snoozes(), list: await names(), fold: await foldText() };
-  check('after a relaunch the put-away chats are still there and still folded', JSON.stringify(facts.relaunch.host) === JSON.stringify(before) && !facts.relaunch.list.includes('c') && /put away/.test(facts.relaunch.fold ?? ''), facts.relaunch);
+  check('after a relaunch the put-away chats are still there and still folded', JSON.stringify(facts.relaunch.host) === JSON.stringify(before) && !facts.relaunch.list.includes('c') && (facts.relaunch.fold ?? '').includes(PUT_AWAY.copy.row(0).replace(/^0 /, '')), facts.relaunch);
   await shot('5-after-relaunch');
 
   // 8. No row moves under the pointer: the pointer rests on a row; both snoozed chats come due and wake; no listed row changes place for the whole time.

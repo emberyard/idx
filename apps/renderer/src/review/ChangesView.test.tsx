@@ -5,6 +5,9 @@ import { act, configure, fireEvent, screen, waitFor, within } from '@testing-lib
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { FileDiff } from '../host/rpc';
 import { installResizeObserver } from '../test/resizeObserver';
+import { makeMessage, makeProject, makeSession } from '../test/fixtures';
+import { getPreloadMock } from '../test/preloadMock';
+import { RightPanel } from '../panel/RightPanel';
 import { bigPatch, conflict, file, reviewHost, reviewState, result, smallPatch, twoHunks } from '../test/reviewHost';
 import { renderWithIdx } from '../test/render';
 import { useToasts } from '../ui/Toast';
@@ -13,6 +16,8 @@ import { ChangesView, resetScopeMemory } from './ChangesView';
 const C = REVIEW.copy;
 const view = (client = reviewHost(), state = reviewState()) => renderWithIdx(<ChangesView projectId="p1" />, { client, state });
 const ready = async () => { await screen.findByTestId('diff-body'); };
+// IDX-1247: in the stacked layout the file list starts closed (each file shows once, as its diff header); the summary opens it.
+const openList = async () => { const t = await screen.findByTestId('file-list-toggle'); if (t.getAttribute('aria-expanded') === 'false') fireEvent.click(t); };
 const rowsReady = (n: number) => waitFor(() => expect(screen.getAllByTestId('changes-file-row')).toHaveLength(n));
 const has = async (text: string) => { await waitFor(() => expect(screen.queryAllByText(text).length).toBeGreaterThan(0)); };
 const expandAll = async (user: ReturnType<typeof view>['user']) => {
@@ -32,6 +37,8 @@ describe('changes-view', () => {
     await ready();
     expect(screen.getByTestId('changes-view')).toHaveAttribute('data-scope', 'turn');
     expect(client.calls.find((c) => c.method === 'session.changes')?.params).toEqual({ sessionId: 's1', scope: 'turn', messageId: 'a1' });
+    expect(screen.queryByTestId('changes-file-row')).toBeNull();
+    await openList();
     const rows = screen.getAllByTestId('changes-file-row');
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent('sort.py');
@@ -56,7 +63,10 @@ describe('changes-view', () => {
     await ready();
     expect(screen.getByTestId('changes-view')).toHaveAttribute('data-scope', 'commit');
     expect(screen.getByTestId('scope-fallback-note')).toHaveTextContent(C.turnFellBack);
-    expect(screen.getAllByTestId('changes-file-row')).toHaveLength(1);
+    // IDX-1247: one file is listed once, as its header in the diff (no list row and no summary repeating it).
+    expect(screen.queryByTestId('changes-file-row')).toBeNull();
+    expect(screen.queryByTestId('file-list-toggle')).toBeNull();
+    expect(screen.getAllByTestId('file-header')).toHaveLength(1);
     expect(screen.queryByText(C.turnNotSaved)).toBeNull();
     expect(calls(client, 'session.changes').every((c) => (c.params as { scope: string }).scope === 'commit')).toBe(true);
   });
@@ -86,7 +96,7 @@ describe('changes-view', () => {
     view();
     await ready();
     expect(screen.getAllByRole('button', { name: /^Revert file src\/sort\.py/ })).toHaveLength(1);
-    expect(within(screen.getByTestId('file-list')).queryByRole('button', { name: /Revert file/ })).toBeNull();
+    expect(screen.queryByTestId('file-list')).toBeNull();
   });
   it('IDX-1183 UX-43: a file that is new since the last commit offers only "Delete file"; one change of it has no Revert', async () => {
     const client = reviewHost({ byScope: { commit: result([file('notes.txt', { status: 'added', patch: '@@ -0,0 +1,1 @@\n+hi\n', add: 1, del: 0, hunkHashes: ['n1'] })], { source: 'git' }) } });
@@ -133,6 +143,7 @@ describe('changes-file-row', () => {
       file('c.ts'),
     ] }));
     await ready();
+    await openList();
     await rowsReady(4);
     const rows = screen.getAllByTestId('changes-file-row');
     expect(within(rows[0]!).getByLabelText('Added')).toHaveTextContent('A');
@@ -145,12 +156,14 @@ describe('changes-file-row', () => {
     const client = reviewHost({ files: [file('a.ts'), file('b.ts', { hunkHashes: ['b1'] })] });
     const { user } = view(client);
     await ready();
+    await openList();
     await user.click(screen.getByRole('button', { name: 'Show b.ts' }));
     expect(document.querySelector('[data-testid="file-header"][data-path-id="b.ts"]')).toHaveAttribute('data-target', 'true');
   });
   it('the arrow keys move between file rows', async () => {
     const { user } = view(reviewHost({ files: [file('a.ts'), file('b.ts'), file('c.ts')] }));
     await ready();
+    await openList();
     screen.getByTestId('file-list').focus();
     await user.keyboard('{ArrowDown}{ArrowDown}');
     expect(screen.getAllByTestId('changes-file-row').map((r) => r.dataset.active)).toEqual([undefined, undefined, 'true']);
@@ -158,11 +171,12 @@ describe('changes-file-row', () => {
     expect(screen.getAllByTestId('changes-file-row')[0]).toHaveAttribute('data-active', 'true');
   });
   it('shows an accepted file with a check and its comment count', async () => {
-    const client = reviewHost({ files: [file('a.ts')] });
+    const client = reviewHost({ files: [file('a.ts'), file('b.ts', { hunkHashes: ['b1'] })] });
     const { user } = view(client);
     await ready();
-    await user.click(screen.getByTestId('file-accept'));
-    const row = await screen.findByTestId('changes-file-row');
+    await openList();
+    await user.click(screen.getAllByTestId('file-accept')[0]!);
+    const row = (await screen.findAllByTestId('changes-file-row'))[0]!;
     await waitFor(() => expect(row).toHaveAttribute('data-accepted', 'true'));
     expect(within(row).getByLabelText(C.accepted)).toBeInTheDocument();
   });
@@ -202,6 +216,7 @@ describe('changes-scope', () => {
     const { user } = view(client);
     await ready();
     await user.click(screen.getByRole('radio', { name: C.scope.commit }));
+    await openList();
     expect(await screen.findByTestId('outside-chat-toggle')).toBeInTheDocument();
     expect(within(screen.getByTestId('file-list')).queryByText('theirs.ts')).toBeNull();
     expect(screen.getByTestId('outside-chat-toggle')).toHaveTextContent(`${C.notFromChat} (1)`);
@@ -388,6 +403,31 @@ describe('revert-refused', () => {
   });
 });
 
+describe('IDX-1247 one control row, readable paths, no cut-off lines', () => {
+  it('long lines wrap by default; the wrap switch is a visible button in the control row and is remembered', async () => {
+    const { user } = view();
+    await ready();
+    const wrap = within(screen.getByTestId('scope-bar')).getByTestId('wrap-toggle');
+    expect(wrap).toHaveAttribute('aria-pressed', 'true');
+    await user.click(wrap);
+    expect(wrap).toHaveAttribute('aria-pressed', 'false');
+    expect(window.localStorage.getItem('idx:changes:wrap:p1')).toBe('0');
+  });
+  it('a file outside the project reads from ~, its folder is cut at the start and the whole path is the hover title', async () => {
+    view(reviewHost({ files: [file('/Users/me/other-copy/apps/web/app/page.tsx')] }));
+    await ready();
+    const head = screen.getByTestId('file-header');
+    expect(head.querySelector('[data-path]')).toHaveAttribute('title', '~/other-copy/apps/web/app/page.tsx');
+    expect(head.querySelector('[data-path-dir]')).toHaveTextContent('~/other-copy/apps/web/app');
+    expect(head.querySelector('[data-path-dir]')).toHaveClass('[direction:rtl]');
+  });
+  it('a file inside the project reads relative to it', async () => {
+    view(reviewHost({ files: [file('/work/idx/src/sort.py')] }));
+    await ready();
+    expect(screen.getByTestId('file-header').querySelector('[data-path-dir]')).toHaveTextContent(/^src$/);
+  });
+});
+
 describe('layout', () => {
   const ro = installResizeObserver();
   afterEach(() => ro.restore());
@@ -395,8 +435,8 @@ describe('layout', () => {
     view();
     await ready();
     ro.resizeAll(900);
-    await waitFor(() => expect(screen.getByRole('radio', { name: C.split })).toHaveAttribute('aria-disabled', 'true'));
-    expect(screen.getByRole('radio', { name: C.split })).toHaveAttribute('title', C.tooNarrow);
+    // IDX-1247: too narrow for Split, the layout switch is not shown at all (a disabled half was noise in the one control row).
+    await waitFor(() => expect(screen.queryByRole('radio', { name: C.split })).toBeNull());
     expect(screen.getByTestId('changes-view')).toHaveAttribute('data-mode', 'unified');
     ro.resizeAll(1200);
     await waitFor(() => expect(screen.getByTestId('changes-view')).toHaveAttribute('data-layout', 'column'));
@@ -481,6 +521,7 @@ describe('placeholders and folds', () => {
   it('a large change opens with its files folded', async () => {
     const files = Array.from({ length: REVIEW.largeFiles + 2 }, (_, i) => file(`f${i}.ts`, { hunkHashes: [`k${i}`] }));
     view(reviewHost({ files }));
+    await openList();
     await screen.findAllByTestId('changes-file-row');
     await waitFor(() => expect(screen.queryAllByTestId('diff-row')).toHaveLength(0), { timeout: 15_000 });
     expect(screen.getAllByTestId('file-header')[0]).toHaveAttribute('data-path-id');
@@ -497,6 +538,7 @@ describe('big diffs stay fast', () => {
     const files: FileDiff[] = Array.from({ length: 40 }, (_, i) => file(`src/f${i}.ts`, { patch: bigPatch(500), add: 500, del: 0, hunkHashes: [`g${i}`] }));
     const { user } = view(reviewHost({ files }));
     await ready();
+    await openList();
     await screen.findAllByTestId('changes-file-row');
     await expandAll(user);
     // parsing is sliced: wait for the last file
@@ -772,6 +814,37 @@ describe('a running turn', () => {
     await ready();
     expect(screen.getByTestId('turn-running')).toHaveTextContent(C.turnRunning);
     expect(REVIEW.refreshMs).toBe(5000);
+  });
+  it('a running turn with no file changes is one line and does not repeat the steps from the chat', () => {
+    view(reviewHost({ files: [] }), {
+      ...reviewState({ working: true }),
+      messages: { s1: [makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [{ type: 'text', text: 'go' }] }), makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'pnpm test' } }] })] },
+    });
+    const live = screen.getByTestId('turn-live');
+    expect(live).toHaveTextContent(C.turnLive);
+    expect(live).not.toHaveTextContent('Bash');
+    expect(live).not.toHaveTextContent('pnpm test');
+    expect(live.querySelectorAll('li')).toHaveLength(0);
+    expect(screen.queryByText(C.emptyChat)).toBeNull();
+    expect(screen.queryByTestId('turn-running')).toBeNull();
+  });
+  it('the changes overflow is the only one and holds the panel actions', async () => {
+    const { user } = view();
+    await ready();
+    expect(screen.queryByRole('button', { name: 'Panel menu' })).toBeNull();
+    await user.click(within(screen.getByTestId('scope-bar')).getByRole('button', { name: 'More' }));
+    expect(await screen.findByRole('menuitem', { name: /Maximize panel/ })).toBeInTheDocument();
+  });
+  it('Pop out in the changes menu opens the diff in its own window', async () => {
+    const views = { files: <p>files</p>, browser: <p>browser</p>, diff: <ChangesView projectId="p1" />, terminal: <p>terminal</p>, details: <p>details</p> };
+    const { user } = renderWithIdx(<RightPanel views={views} />, {
+      client: reviewHost(),
+      state: { ...reviewState(), rightPanel: { open: true, tab: 'diff' as const }, projects: { p1: makeProject({ id: 'p1', path: '/work/idx' }) }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) } },
+    });
+    await ready();
+    await user.click(within(screen.getByTestId('scope-bar')).getByRole('button', { name: 'More' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Pop out to new window' }));
+    expect(getPreloadMock().views.popOut).toHaveBeenCalledWith(expect.objectContaining({ kind: 'diff', projectId: 'p1' }));
   });
 });
 

@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { EMAIL } from '@idx/protocol/config-email';
-import { homedir } from 'node:os';
+import { execFileSync } from 'node:child_process';
+import { homedir, hostname } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import {
   CONNECTIONS, DATA_PERMISSIONS, DEFAULT_PROFILE_ID, EAGER_RESUME_COUNT, ENV_INSECURE_SECRETS, DEFAULT_SESSION_TITLE, ENV_PHONE_DIR, ENV_PHONE_LOOPBACK_PAIRING, ENV_PHONE_PUSH_TEST_ORIGIN, HOST_BIND_ADDRESS, PHONE_REMOTE, PHONE_USAGE, HOST_PORT, HOST_TOKEN_BYTES, PROTOCOL_VERSION, USAGE_READERS,
@@ -13,7 +14,7 @@ import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { ProjectMemory } from './search/project-memory.js';
 import { startRpcServer, type RpcServer } from '@idx/protocol/rpc/server';
 import { AttentionService } from './attention/attention-service.js';
-import { ClaudeCliService, realRun } from './claude/cli-service.js';
+import { ClaudeCliService, fileRemembered, realRun } from './claude/cli-service.js';
 import type { HostDeps, Log } from './context.js';
 import { migrations, openDatabase, type Db } from './db/database.js';
 import { clearAck, clearProblem, recordVersionSchema } from './db/recovery-files.js';
@@ -22,7 +23,7 @@ import { releaseLock, reserveLock, writeLock } from './lockfile.js';
 import { ProfileService } from './profiles/profile-service.js';
 import { AccountService, type AccountProbe, type AccountServiceDeps, type EnvRun, type FetchFn } from './accounts/account-service.js';
 import { watchOpenCodeConfig } from '@idx/adapter-opencode';
-import { ACCOUNTS } from '@idx/protocol/config';
+import { ACCOUNTS, CLAUDE_CLI, HOST_MAC_NAME_TIMEOUT_MS } from '@idx/protocol/config';
 import { AccountMetaStore } from './accounts/account-meta.js';
 import { read as readAgyUsage } from './usage-readers/agy.js';
 import { cursorSessionHttp, read as readCursorUsage, readCursorKeychain } from './usage-readers/cursor.js';
@@ -87,6 +88,9 @@ import { CompareService, laneWorktreeOf } from './compare/compare-service.js';
 import { WorktreeService } from './worktree/worktree-service.js';
 import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
 import { LinksService } from './links/links-service.js';
+import { VoiceService } from './voice/voice-service.js';
+import { localTranscriber } from './voice/local-whisper.js';
+import { assemblyaiTranscriber } from './voice/assemblyai.js';
 import { ShipStore } from './git/ship-store.js';
 import { GitService } from './git/git-service.js';
 import { PlanBook } from './git/plan-book.js';
@@ -314,6 +318,17 @@ export function applyNavMigration(projects: ProjectService, db: Db, log: Log): v
 
 const ok = { ok: true as const };
 
+/** The Mac's own name as its owner set it (System Settings > General > About), not the network host name. Never throws. */
+function macDisplayName(): string {
+  if (process.platform === 'darwin') {
+    try {
+      const out = execFileSync('/usr/sbin/scutil', ['--get', 'ComputerName'], { encoding: 'utf8', timeout: HOST_MAC_NAME_TIMEOUT_MS }).trim();
+      if (out) return out;
+    } catch { /* fall back to the host name */ }
+  }
+  return hostname().split('.')[0] || hostname();
+}
+
 export async function startHost(options: StartHostOptions = {}): Promise<RunningHost> {
   const paths = options.dataDir ? idxPathsFromRoot(options.dataDir) : idxPaths(homedir());
   const now = options.now ?? Date.now;
@@ -454,7 +469,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     db, now, allowed: (pid) => labs.allows(LESSONS.labId, { projectId: pid }),
     changed: (lesson) => deps.broadcast('lessons.changed', { lesson }),
   });
-  const claudeCli = options.claudeCli ?? new ClaudeCliService({ setting: () => settings.get().claudePath, log });
+  const claudeCli = options.claudeCli ?? new ClaudeCliService({ setting: () => settings.get().claudePath, log, remembered: fileRemembered(join(paths.root, CLAUDE_CLI.lastFoundFile)) });
   const geminiCli = options.geminiCli ?? new GeminiCliService({ setting: () => settings.get().geminiPath, log });
   const grokCli = options.grokCli ?? new GrokCliService({ setting: () => settings.get().grokPath, log });
   const cursorCli = options.cursorCli ?? new CursorCliService({ setting: () => settings.get().cursorPath, log });
@@ -681,6 +696,12 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     db, now, log, labs, secrets,
     session: (id) => { try { const s = sessions.get(id); return s ? { projectId: s.projectId, cwd: sessions.cwdFor(s) } : undefined; } catch { return undefined; } },
   });
+  // IDX-1247: voice notes from the phone, behind Labs `phone.voice-notes`. Constructing it reads and runs nothing.
+  const voice = new VoiceService({
+    db, now, log, labs, secrets,
+    assemblyai: (key) => assemblyaiTranscriber(key),
+    local: (w) => localTranscriber(w),
+  });
   // IDX-1166 lane C: commit, push, open a pull request and read its checks, from the chat. Every git and gh command goes through the allow-list in ShipRunner.
   const chatFocus = new Map<string, { focused: boolean; sessionId: string | null }>();
   const shipHost = buildShipHost({ sessions, links, focused: (id) => [...chatFocus.values()].some((f) => f.focused && f.sessionId === id) });
@@ -830,7 +851,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       return loaded.groups.find((g) => g.kind === 'memory' && g.status === 'listed')?.items.map((item) => ({ name: item.name, path: item.path })) ?? [];
     },
   });
-  registerCoreHandlers(server, { supervisor, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, codexSafety, opencodeCli, dshCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, git: gitService, pr: prService, memory, contextChanges, contextIntel, contextReview: (p) => {
+  registerCoreHandlers(server, { supervisor, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, codexSafety, opencodeCli, dshCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, voice, git: gitService, pr: prService, memory, contextChanges, contextIntel, contextReview: (p) => {
     const allowed = labs.allows(CONTEXT_REVIEW.labId, { projectId: p.projectId }) && labs.allows(CONTEXT_CHANGES.labId, { projectId: p.projectId });
     let projectPath: string | null = null;
     try { projectPath = projects.get(p.projectId).path; } catch { projectPath = null; }
@@ -841,7 +862,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     return answerContextReview({ text: p.text, at: p.at, compaction: p.compaction, projectPath, memory: lines, allowed });
   }, keepAwake, snooze, resumeAt: createResumeAtReset({ now, log: (m) => log(m), send: (sessionId, text) => sessions.send(sessionId, { text }) }), annotations: new AnnotationService({ db, now, labs }), lessons, health, chatTimeline: (id) => chatTimeline(db, id), orchestration, onPresence: (p) => { approvals.presence(p); if (p.appFocused) void usageMonitor.onWindowFocus(); }, shellEnv: options.shellEnv }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
-    machine: { hostId, platform: process.platform, headless: options.headless === true, address: bind },
+    machine: { hostId, platform: process.platform, headless: options.headless === true, address: bind, name: macDisplayName() },
   });
   // IDX-114 (temporary): Pick projects from Yantra (read-only on Yantra). One line to remove once Rahul is off Yantra.
   registerYantraImport(server, { projects, log });

@@ -1,10 +1,16 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { PERMISSION_ANSWER, PHONE_REMOTE } from '@idx/protocol/config';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
+import { judgeContextFromWire } from '@idx/protocol/approvals';
 import type { Permission, PermissionDecision } from '@idx/protocol/schemas';
 import { useConn } from '../app';
+import { usePhone } from '../store';
 import { questionsOf, requestDetail } from '../steps';
 import { RichText } from './Message';
-import { CommandWell, RiskPill, RiskReason, ToolActions, riskFor } from './Approve';
+import { BYPASS_HELD } from '@idx/protocol/config-bypass';
+import { AnsweredNotice, CommandWell, RiskPill, ToolActions, answerUnsent, answeredElsewhere, answerWord, clearAnswerUnsent, riskFor, settleAnswerFailure, shownApproval, useAllowVersion } from './Approve';
+import { ago } from './ui';
+import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { Button, Card, CardHead, CardScroll, Input, RiskChip, RowButton } from '../kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 
@@ -26,6 +32,10 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
   const conn = useConn();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const version = useAllowVersion();
+  void version;
+  const missed = answerUnsent(p.id);
+  const elsewhere = answeredElsewhere(p.id);
   const qs = p.isQuestion ? questionsOf(p.input) : [];
   const [picks, setPicks] = useState<string[][]>(() => qs.map(() => []));
   const [other, setOther] = useState<string[]>(() => qs.map(() => ''));
@@ -35,14 +45,16 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
     setError(null);
     try {
       await conn.call('session.answerPermission', { id: sessionId, permissionId: p.id, decision: a.decision, ...(a.answers ? { answers: a.answers } : {}), ...(a.message ? { message: a.message } : {}) });
+      clearAnswerUnsent(p.id);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(settleAnswerFailure(e, p.id, a.decision));
     } finally {
       // IDX-942: never left disabled. An answered card goes away with its permission event; if that event is lost, the buttons work again.
       setBusy(false);
     }
   };
 
+  const AnswerState = () => (elsewhere ? <AnsweredNotice sessionId={sessionId} requestId={p.id} /> : missed ? <div role="alert" data-testid="answer-unsent"><p className="error-text">{PHONE_WEB.copy.approval.unsentFor(answerWord(missed))}</p><div className="actions actions-row"><Button variant="primary" data-testid="answer-retry" disabled={busy} onClick={() => void answer({ decision: missed })}>{PHONE_WEB.copy.approval.unsentRetry}</Button><Button variant="quiet" data-testid="answer-change" disabled={busy} onClick={() => clearAnswerUnsent(p.id)}>{PHONE_WEB.copy.approval.changeAnswer}</Button></div></div> : error ? <p className="error-text" role="alert">{error}</p> : null);
   const title = p.title ?? p.displayName ?? p.tool;
   const detail = p.description ?? requestDetail(p.input);
 
@@ -74,7 +86,7 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
     return (
       <Card question data-testid="permission">
         <CardScroll>
-          <CardHead><h3>{A.answerRequest}</h3><RiskChip risk="quiet">{PHONE_WORDS.risk.question}</RiskChip></CardHead>
+          <CardHead className="approval-top" aria-label={A.answerRequest}><RiskChip risk="quiet">{PHONE_WORDS.risk.question}</RiskChip></CardHead>
           {qs.map((q, i) => (
             <fieldset key={q.question} className="question">
               <legend>{q.question}</legend>
@@ -90,11 +102,11 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
             </fieldset>
           ))}
         </CardScroll>
-        {error ? <p className="error-text" role="alert">{error}</p> : null}
-        <div className="actions">
+        {AnswerState()}
+        {missed || elsewhere ? null : <div className="actions">
           <Button disabled={busy} onClick={() => void answer({ decision: 'deny' })}>{PHONE_WORDS.buttons.deny}</Button>
           <Button variant="primary" disabled={!complete || busy} onClick={submit}>{PHONE_WORDS.buttons.sendAnswer}</Button>
-        </div>
+        </div>}
       </Card>
     );
   }
@@ -107,27 +119,44 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
           <CardHead><h3>{title}</h3><RiskChip risk="quiet">{PHONE_WORDS.risk.plan}</RiskChip></CardHead>
           {plan ? <div className="plan"><RichText text={plan} /></div> : null}
         </CardScroll>
-        {error ? <p className="error-text" role="alert">{error}</p> : null}
-        <div className="actions">
+        {AnswerState()}
+        {missed || elsewhere ? null : <div className="actions">
           <Button disabled={busy} onClick={() => void answer({ decision: 'deny', message: PERMISSION_ANSWER.keepPlanning })}>{PHONE_WORDS.buttons.keepPlanning}</Button>
           <Button variant="primary" disabled={busy} onClick={() => void answer({ decision: 'allow' })}>{PHONE_WORDS.buttons.approvePlan}</Button>
-        </div>
+        </div>}
       </Card>
     );
   }
 
   // IDX-922: a tool request, in the iPhone app's layout: "Needs you" and the risk in words, the title, why it is risky (red when
   // serious), the whole command, then the answer buttons (shared with the Inbox card).
-  const risk = riskFor(p);
+  const projectPath = usePhone((s) => {
+    const projectId = s.sessions[sessionId]?.projectId;
+    return s.projects.find((project) => project.id === projectId)?.path ?? null;
+  });
+  const macName = usePhone((s) => s.macName) ?? PHONE_NATIVE.mac.fallbackName;
+  const overlay = p.judgeCwd && p.judgeHome ? judgeContextFromWire(p.judgeCwd, p.judgeHome) : projectPath && p.judgeHome ? judgeContextFromWire(projectPath, p.judgeHome) : null;
+  const risk = riskFor(p, overlay);
+  // The risk and its sentence come from the real command (the Mac's rating is a floor); a held request says why Bypass held it.
+  const reason = p.held ? BYPASS_HELD.copy.heldLine(p.held.reason) : shownApproval(p, overlay).reason;
+  const askedAt = p.ts;
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(t);
+  }, []);
+  const asked = now - askedAt < 10_000 ? PHONE_WEB.copy.now : `${ago(askedAt, now)} ago`;
   return (
     <Card risk={risk} data-testid="permission">
       <CardScroll>
-        <CardHead><RiskPill risk={risk} /></CardHead>
-        <h3>{title}</h3>
-        <RiskReason p={p} risk={risk} />
+        {/* IDX-1256: the risk in words on top, the ask as the title, then why (the reason, or the Bypass hold). Review N10-92-03. */}
+        <CardHead className="approval-top"><RiskPill risk={risk} /></CardHead>
+        <h3 className="approval-title" dir="auto">{title}</h3>
+        {reason && reason !== title ? <p className="approval-why" dir="auto" data-testid={p.held ? 'held' : 'risk-reason'}>{reason}</p> : null}
+        <p className="muted" data-testid="approval-context">{PHONE_WEB.copy.approval.context(asked, macName)}</p>
         {detail ? <CommandWell text={detail} /> : null}
       </CardScroll>
-      <ToolActions p={p} sessionId={sessionId} variant="chat" />
+      <ToolActions p={p} sessionId={sessionId} variant="chat" ctx={overlay} />
     </Card>
   );
 }

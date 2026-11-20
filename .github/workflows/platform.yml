@@ -1,8 +1,9 @@
 # IDX-996: Linux and Windows checks that do not gate a pull request.
-# The required check stays `gate` on the Mac runner. These jobs are allowed to fail.
+# The required check stays `gate`. This workflow is manual. A failed test fails the run.
 name: Platform
 
-# Manual only. A pull request used to start these jobs, and a red result mailed people even with continue-on-error.
+# Manual only. It used to run on pull requests. continue-on-error made run 42435317235
+# green while both the Linux and Windows jobs were red, so a broken tree looked fine.
 on:
   workflow_dispatch:
 
@@ -13,7 +14,6 @@ jobs:
   linux:
     name: Linux typecheck and unit tests
     runs-on: ubuntu-latest
-    continue-on-error: true
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
@@ -29,7 +29,6 @@ jobs:
   windows:
     name: Windows typecheck and unit tests
     runs-on: windows-latest
-    continue-on-error: true
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7

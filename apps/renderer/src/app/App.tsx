@@ -1,3 +1,4 @@
+import { HOST_WINDOW } from '#config';
 import { VimSettingsLoad } from '../composer/vimSettings';
 import { UsageTimelineRecorder } from '../usage/UsageTimelineRecorder';
 import { AutoParkEngine } from '../sidebar/AutoParkEngine';
@@ -17,8 +18,67 @@ import { StopChatDialogs } from '../chat/stopChat';
 import { SnoozePicker } from '../chat/SnoozePicker';
 import { ForkToCli } from '../chat/ForkToCli';
 import { CloseProjectDialog } from '../shell/closeProjectConfirm';
-function RouteFallback() {
-  return <div role="status" aria-label="Loading" className="h-full bg-background" />;
+/**
+ * The window keeps its drag strip and traffic-light inset. The service failure fills the rest with one next step, tries again by itself
+ * (a visible countdown, "Try again" now), offers the logs, and lists the chats this window last saw so the work is still in sight.
+ */
+function HostDown({ detail, trying, onRetry }: { detail: string | null; trying: boolean; onRetry: () => void }) {
+  const [left, setLeft] = useState<number>(HOST_WINDOW.retryEverySec);
+  const retryRef = useRef(onRetry);
+  retryRef.current = onRetry;
+  useEffect(() => {
+    if (trying) return;
+    setLeft(HOST_WINDOW.retryEverySec);
+    const id = setInterval(() => {
+      setLeft((n) => {
+        if (n > 1) return n - 1;
+        retryRef.current();
+        return HOST_WINDOW.retryEverySec;
+      });
+    }, HOST_WINDOW.tickMs);
+    return () => clearInterval(id);
+  }, [trying]);
+  const known = useRef(readLastKnownChats()).current;
+  const detailRef = useRef(detail);
+  if (detail) detailRef.current = detail;
+  return (
+    <div data-testid="host-down" className="flex h-full min-h-0 flex-col bg-background">
+      <div className="app-drag flex h-topbar shrink-0 items-center border-b border-border">
+        <div aria-hidden className="w-traffic-inset shrink-0" />
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 overflow-y-auto px-6 py-6">
+        <EmptyState centered icon={PlugZap} title={HOST_WINDOW.title} description={HOST_WINDOW.what}
+          action={<div className="flex flex-col items-center gap-2">
+            <div className="flex items-center gap-2">
+              <Button onClick={onRetry} disabled={trying}>{HOST_WINDOW.retry}</Button>
+              <Button variant="secondary" onClick={() => void preload().obs.revealLogs().catch(() => {})}>{HOST_WINDOW.showLogs}</Button>
+            </div>
+            <p role="status" data-host-down-countdown className="text-meta text-muted-foreground tabular-nums">{trying ? HOST_WINDOW.trying : HOST_WINDOW.nextTry(left)}</p>
+            {detailRef.current ? <Fold label={HOST_WINDOW.showDetails} data-host-down-details><p className="max-w-prose text-meta text-muted-foreground [overflow-wrap:anywhere]">{detailRef.current}</p></Fold> : null}
+          </div>} />
+        {known.length > 0 ? (
+          <section aria-label={HOST_WINDOW.lastKnown.title} data-host-down-chats className="w-full max-w-md">
+            <h2 className="group-label text-muted-foreground">{HOST_WINDOW.lastKnown.title} <span className="opacity-70">· {HOST_WINDOW.lastKnown.note}</span></h2>
+            <ul className="mt-1 divide-y divide-border rounded-lg border border-border">
+              {known.map((c) => (
+                <li key={c.id} className="flex min-w-0 items-center gap-2 px-3 py-1.5 text-sm text-muted-foreground">
+                  <Truncate text={c.title} className="flex-1" />
+                  {c.project ? <Truncate text={c.project} className="max-w-[40%] shrink-0 type-meta" /> : null}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+/** Stays on screen from the first failure until the service answers, so the retry countdown is not reset by the brief "Starting" state of each attempt. */
+function useHostDown(status: string): { show: boolean; trying: boolean } {
+  const [seen, setSeen] = useState(false);
+  useEffect(() => { if (status === 'error') setSeen(true); else if (status === 'ready') setSeen(false); }, [status]);
+  return { show: status === 'error' || (seen && status !== 'ready'), trying: status !== 'error' };
 }
 
 const ActivityPage = lazy(() => import('../activity/ActivityPage').then((m) => ({ default: m.ActivityPage })));
@@ -27,14 +87,9 @@ const ChatsPage = lazy(() => import('../browse/Browser').then((m) => ({ default:
 const TilesView = lazy(() => import('../shell/TilesView').then((m) => ({ default: m.TilesView })));
 import { ProjectsPage } from '../projects/ProjectsPage';
 import { InboxPage } from '../inbox/InboxPage';
-import { BrowserView } from '../panel/BrowserView';
-import { DiffView } from '../panel/DiffView';
 import { DetailsView } from '../details/DetailsView';
 import { FilesView } from '../panel/FilesView';
 import { RightPanel } from '../panel/RightPanel';
-import { TerminalDrawer } from '../panel/TerminalDrawer';
-import { TerminalPanel } from '../panel/TerminalPanel';
-const SettingsShell = lazy(() => import('../settings/SettingsView').then((m) => ({ default: m.SettingsShell })));
 import { AppShell } from '../shell/AppShell';
 import { ProjectStrip } from '../shell/ProjectStrip';
 import { TopBar } from '../shell/TopBar';
@@ -61,7 +116,9 @@ import { createIdxStore, type IdxStore } from '../store/store';
 import { usePrefs } from '../theme/prefs';
 import { useBrowserPrefsSync } from '../settings/BrowserSettings';
 import { PendingAllowWatch } from '../approval/PendingAllowWatch';
-import { Button, EmptyState, ToastViewport } from '../ui';
+import { Button, EmptyState, Fold, ToastViewport } from '../ui';
+import { Truncate } from '../ui/Truncate';
+import { readLastKnownChats, useLastKnownChatsSnapshot } from './lastKnownChats';
 import { BootSkeleton, BootVeil } from '../shell/BootSkeleton';
 import { WhatsNewCard } from '../shell/WhatsNew';
 import { ChatColumns } from './ChatColumns';
@@ -76,6 +133,7 @@ import { useTruncationTitles } from '../lib/useTruncationTitles';
 import { useGlobalShortcuts } from './useGlobalShortcuts';
 import { useReconnectNotice } from './useReconnectNotice';
 import { productName } from '../lib/productName';
+
 import { LinkBridge, LinkChooser } from '../links/LinkChooser';
 import { setHoveredTerminalLink, openTerminalLink, TerminalLinkMenu, TerminalFileLinkHost, terminalFileLinks } from '../links/TerminalLinks';
 import { DevTestHook } from './DevTestHook';
@@ -85,6 +143,8 @@ import { LookRoot } from '../look/look';
 import { ViewWindow } from '../views/ViewWindow';
 import { useObservability } from '../obs/useObservability';
 import { ReportIssueDialog } from '../obs/ReportIssueDialog';
+import { LazyBrowserView, LazyDiffView, LazySettingsShell, LazySlot, LazyTerminalDrawer, LazyTerminalPanel, preloadBrowserView } from './lazySurfaces';
+import { LazyFallback } from '../ui/LazyFallback';
 
 function useHydration() {
   const client = useClient();
@@ -141,14 +201,8 @@ function useDesktopSignals() {
 function ViewRoot() {
   const retry = useHydration();
   const boot = useIdx((s) => s.boot);
-  if (boot.status === 'error') {
-    return (
-      <div className="flex h-full items-center justify-center">
-        <EmptyState tone="error" icon={PlugZap} title={`Can't reach the ${productName()} host`} description={boot.error}
-          action={<Button onClick={retry}>Try again</Button>} />
-      </div>
-    );
-  }
+  const down = useHostDown(boot.status);
+  if (down.show) return <HostDown detail={boot.status === 'error' ? boot.error : null} trying={down.trying} onRetry={retry} />;
   if (boot.status !== 'ready') return <div role="status" aria-label={`Starting ${productName()}`} className="app-drag h-full bg-background" />;
   return <ViewWindow />;
 }
@@ -163,6 +217,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   useObservability();
   useIdleArchiveNotice();
   useMarkSeen();
+  useLastKnownChatsSnapshot();
   // the native title names the chat and project, so the Window menu and ⌘` can tell windows apart.
   // ticket 636: its "(N)" and the Dock badge are both the single Needs you list (a finished reply never counts).
   const needsYou = useNeedsYouSurfaces();
@@ -171,12 +226,23 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   useEffect(() => { document.title = shownTitle; }, [shownTitle]);
   // Polish A: fetch the markdown chunk early, so no transcript ever renders through its fallback…
   const boot = useIdx((s) => s.boot);
+  const down = useHostDown(boot.status);
   // …once the window is usable and the main thread is idle, so it never competes with startup.
   useEffect(() => {
     if (boot.status !== 'ready') return;
     const ric = window.requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 0));
     ric(() => { void preloadMarkdown(); });
   }, [boot.status]);
+  // The browser chunk starts in the same turn the panel is told to open, before this render mounts the lazy view.
+  const store = useIdxStore();
+  useEffect(() => {
+    const arm = (open: boolean, tab: string) => { if (open && tab === 'browser') void preloadBrowserView(); };
+    arm(store.getState().rightPanel.open, store.getState().rightPanel.tab);
+    return store.subscribe((s, prev) => {
+      if (s.rightPanel.open === prev.rightPanel.open && s.rightPanel.tab === prev.rightPanel.tab) return;
+      arm(s.rightPanel.open, s.rightPanel.tab);
+    });
+  }, [store]);
   // Replay what was pressed during "Starting…" (e.g. ⌘⇧H), in order, once the window has hydrated.
   useEffect(() => {
     if (boot.status !== 'ready' || !queued || queued.length === 0) return;
@@ -198,20 +264,14 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   // ticket 1165: under LAYOUT.settingsTopNavBelow the Settings list is a Select at the top of the page, so the sidebar slot stays empty.
   const settingsReturn = useIdx((s) => s.settingsReturn);
   const shown = view === 'settings' ? (settingsReturn && settingsReturn !== 'settings' ? settingsReturn : 'chat') : view;
+  const drawerOpen = useIdx((s) => s.drawer.open);
 
   if (boot.status === 'idle' || boot.status === 'loading') {
     return (
       <BootSkeleton label={`Starting ${productName()}`} />
     );
   }
-  if (boot.status === 'error') {
-    return (
-      <div className="flex h-full items-center justify-center">
-        <EmptyState tone="error" icon={PlugZap} title={`Can't reach the ${productName()} host`} description={boot.error}
-          action={<Button onClick={retry}>Try again</Button>} />
-      </div>
-    );
-  }
+  if (down.show) return <HostDown detail={boot.status === 'error' ? boot.error : null} trying={down.trying} onRetry={retry} />;
   return (
     <>
       <BootVeil />
@@ -219,20 +279,20 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <AppShell
         topBar={<TopBar strip={showTabs ? <ProjectStrip /> : null} />}
         sidebar={<Sidebar />}
-        main={shown === 'projects' || shown === 'archive' ? <ProjectsPage /> : shown === 'home' || shown === 'cockpit' ? <InboxPage /> : shown === 'chats' ? <Suspense fallback={<RouteFallback />}><ChatsPage /></Suspense> : shown === 'activity' ? <Suspense fallback={<RouteFallback />}><ActivityPage /></Suspense> : shown === 'tiles' ? <Suspense fallback={<RouteFallback />}><TilesView /></Suspense> : <><ChatColumns /><TerminalDrawer /></>}
+        main={<>{shown === 'projects' || shown === 'archive' ? <ProjectsPage /> : shown === 'home' || shown === 'cockpit' ? <InboxPage /> : shown === 'chats' ? <Suspense fallback={<LazyFallback />}><ChatsPage /></Suspense> : shown === 'activity' ? <Suspense fallback={<LazyFallback />}><ActivityPage /></Suspense> : shown === 'tiles' ? <Suspense fallback={<LazyFallback />}><TilesView /></Suspense> : <><ChatColumns />{drawerOpen ? <LazySlot label="Loading terminal"><LazyTerminalDrawer /></LazySlot> : null}</>}{view === 'settings' ? <LazySlot label="Loading settings"><LazySettingsShell /></LazySlot> : null}</>}
         panel={projectId ? (
           <ErrorBoundary label="This panel">
             <RightPanel views={{
               files: <FilesView projectId={projectId} />,
-              browser: <BrowserView projectId={projectId} />,
-              diff: <DiffView projectId={projectId} />,
-              terminal: <TerminalPanel projectId={projectId} />,
+              browser: <LazySlot label="Loading browser"><LazyBrowserView projectId={projectId} /></LazySlot>,
+              reports: <LazySlot label="Loading reports"><LazyBrowserView projectId={projectId} kind="reports" /></LazySlot>,
+              diff: <LazySlot label="Loading changes"><LazyDiffView projectId={projectId} /></LazySlot>,
+              terminal: <LazySlot label="Loading terminal"><LazyTerminalPanel projectId={projectId} /></LazySlot>,
               details: <DetailsView projectId={projectId} />,
             }} />
           </ErrorBoundary>
         ) : null}
       />
-      {view === 'settings' ? <Suspense fallback={<RouteFallback />}><SettingsShell /></Suspense> : null}
       {reconnecting ? (
         <div role="status" aria-live="polite" className="fixed bottom-3 left-1/2 z-50 -translate-x-1/2 rounded-full border border-border bg-muted px-3 py-1 text-xs text-foreground">
           Reconnecting to the host…

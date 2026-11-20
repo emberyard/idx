@@ -29,7 +29,19 @@ describe('sidebar rows are the kit Row', () => {
     expect(kit('[data-needs-row="c"]')).toHaveAttribute('data-kit', 'row');
     expect(kit('[data-project-row="p2"] [data-kit="row"]')).not.toBeNull();
     expect(screen.getByRole('button', { name: /^Inbox/ }).closest('[data-kit="row"]')).toHaveAttribute('data-variant', 'nav');
-    expect(screen.getByRole('button', { name: /^Fix login/ }).closest('[data-kit="row"]')).toHaveAttribute('data-size', 'md');
+    const chat = screen.getByRole('button', { name: /^Fix login/ }).closest('[data-kit="row"]');
+    // Top-level menu labels and list labels share the 8 px inset. A nested chat indents its control only.
+    expect(chat).toHaveAttribute('data-size', 'sm');
+    const nav = document.querySelector('[data-sidebar-edge] nav, [data-sidebar-edge] .px-2');
+    expect(nav).not.toBeNull();
+    const scroller = document.querySelector('[data-sidebar-edge] .scroll-overlay'); // IDX-1236: the list scrolls through the scroll-overlay utility (stable gutter)
+    expect(scroller?.className).toContain('px-2');
+    expect(scroller?.className).not.toContain('px-4');
+    const control = chat?.querySelector(':scope > button');
+    expect(control?.className ?? '').toContain('ms-(--spacing-tree-indent)');
+    const menu = chat?.querySelector('[data-row-trailing] button');
+    expect(menu?.getAttribute('aria-label') ?? menu?.textContent ?? '').toMatch(/Chat actions|actions/i);
+    expect(menu?.className ?? '').not.toContain('spacing-tree-indent');
   });
 });
 
@@ -45,6 +57,6 @@ describe('a narrow window keeps more of a chat title', () => {
     const chip = await screen.findByText(/feat\/IDX-1164/);
     // The text sits in its own truncating box: a flex box that holds bare text clips it without an ellipsis.
     expect(chip.className).toMatch(/(^|\s)truncate(\s|$)/);
-    expect(chip.parentElement).toHaveAttribute('title', expect.stringContaining('feat/IDX-1164'));
+    expect(chip.parentElement).toHaveAttribute('aria-description', expect.stringContaining('feat/IDX-1164'));
   });
 });

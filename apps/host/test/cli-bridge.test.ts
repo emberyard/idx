@@ -176,8 +176,8 @@ describe('IDX-932 CLI control surface (host side)', () => {
       r.settings.set({ chatIdleStopMinutes: 30 });
       const one = await ok(r.bridge.call('idx_settings_get', { key: 'chatIdleStopMinutes' }));
       expect(one).toMatchObject({ key: 'chatIdleStopMinutes', value: 30, default: -1, isDefault: false, schema: { type: 'integer', minimum: -1 } });
-      expect(await err(r.bridge.call('idx_settings_get', { key: 'mcpDangerous' }), 'not_allowed')).toContain('not a setting a CLI may use');
-      expect(await err(r.bridge.call('idx_settings_get', { key: 'nope' }), 'not_allowed')).toContain('not a setting a CLI may use');
+      expect(await err(r.bridge.call('idx_settings_get', { key: 'mcpDangerous' }), 'not_allowed')).toContain('not a setting an agent may use');
+      expect(await err(r.bridge.call('idx_settings_get', { key: 'nope' }), 'not_allowed')).toContain('not a setting an agent may use');
     });
 
     it('idx_projects_list and idx_chats_list: counts in the shared vocabulary, newest first, filters, limit and truncation', async () => {
@@ -265,7 +265,7 @@ describe('IDX-932 CLI control surface (host side)', () => {
       expect(await err(r.bridge.call('idx_settings_set', { key: 'agentsControlMacApps', value: true }), 'switch_off')).toContain(CONTROL_GROUPS.dangerous.label);
       expect(await err(r.bridge.call('idx_settings_set', { key: 'claudePath', value: '/bin/sh' }), 'switch_off')).toBeTruthy();
       for (const key of ['mcpReadTools', 'mcpWriteSettings', 'mcpReadChats', 'mcpControlChats', 'mcpDangerous', 'intelFiles', 'notExisting']) {
-        expect(await err(r.bridge.call('idx_settings_set', { key, value: true }), 'not_allowed'), key).toContain('not a setting a CLI may use');
+        expect(await err(r.bridge.call('idx_settings_set', { key, value: true }), 'not_allowed'), key).toContain('not a setting an agent may use');
         expect(await err(r.bridge.call('idx_settings_reset', { key }), 'not_allowed'), key).toBeTruthy();
       }
       on(r, 'dangerous');

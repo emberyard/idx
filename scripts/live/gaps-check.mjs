@@ -32,6 +32,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFil
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, untilGone, openProject, revealChatRow, livePorts } from './lib.mjs';
+import { TASKS_CHIP } from '../../packages/protocol/src/config.ts';
 
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-gaps-scratch-')));
 const PORTS = await livePorts(['cdp', 'inspector']);
@@ -88,12 +89,14 @@ try {
   await calm(a);
   check('198: the composer still has no usage chip once the CLI reported (the number lives on the strip)', (await q('form[aria-label=Composer] [data-testid=plan-usage]')) === null);
   const strip754 = await until('usage bar', () => q('[data-testid=thin-usage-bar]'), 8000).catch(() => null);
-  check('198: the usage bar leads with the weekly limit the CLI reported ("40%")', /Weekly/.test(strip754 ?? '') && /40%/.test(strip754 ?? '') && (await q('[data-testid=usage-strip]')) === null, strip754);
+  check('198: the usage bar leads with the weekly limit the CLI reported ("40%")', /week/i.test(strip754 ?? '') && /40%/.test(strip754 ?? '') && (await q('[data-testid=usage-strip]')) === null, strip754);
   check('198: a chat that opens already over the warning line does not repeat it above the composer', (await q('[data-testid=usage-warning]')) === null);
   await send(a, '!usage:reached');
   await calm(a);
   // ticket 314: the reached-limit strip, the quiet hint in the message box, the next steps (all the user's own press), the sidebar tooltip.
-  const strip = await until('limit strip', () => q('[data-testid=limit-banner]'), 6000).catch(() => null);
+  // IDX-1183 (R2-15): the visible title is still "Weekly limit reached · resets <time>". For a Claude chat the
+  // "This chat waits until …" sentence moved into a screen-reader-only line (innerText skips it; textContent keeps it).
+  const strip = await until('limit strip', () => M.eval(`(() => { const t = document.querySelector('[data-testid=limit-title]'); const n = document.querySelector('[data-testid=limit-next]'); if (!t) return null; return (t.innerText + ' ' + (n?.textContent ?? '')).replace(/\\s+/g, ' '); })()`), 6000).catch(() => null);
   check('314: the strip says which limit and when it resets, and that this chat waits', /limit reached · resets /.test(strip ?? '') && /This chat waits until /.test(strip ?? ''), strip);
   check('314: calm: no error colour on the strip', await M.eval(`!/error/.test(document.querySelector('[data-testid=limit-banner]')?.className ?? 'error')`));
   check('314: the message box still takes text and shows the quiet hint', await M.eval(`(() => { const b = document.querySelector('form[aria-label=Composer] textarea'); return !!b && !b.disabled && /^Waits until /.test(b.placeholder) && !/You can still send/.test(b.placeholder); })()`));
@@ -133,18 +136,20 @@ try {
   await send(a, '!usage warn');
   await calm(a);
   const strip = await until('usage bar', () => q('[data-testid=thin-usage-bar]'), 8000).catch(() => null);
-  check('626: the usage bar names the account, its weekly limit and the percent', /Personal/.test(strip ?? '') && /Weekly/.test(strip ?? '') && (/40%/.test(strip ?? '') || /limit/.test(strip ?? '')), strip);
+  check('626: the usage bar names the account, its weekly limit and the percent', /Personal/.test(strip ?? '') && /week/i.test(strip ?? '') && (/40%/.test(strip ?? '') || /limit/.test(strip ?? '')), strip);
   check('626: the bar is inside the window (the sidebar footer)', await M.eval(`(() => { const s = document.querySelector('[data-testid=thin-usage-bar]')?.getBoundingClientRect(); const side = document.querySelector('[aria-label=Sidebar]')?.getBoundingClientRect(); return !!s && s.height > 0 && s.width > 20 && s.left >= -1 && s.right <= innerWidth + 1 && s.bottom <= innerHeight + 1 && !!side && s.left >= side.left - 2 && s.right <= side.right + 2; })()`));
   await M.eval(`document.querySelector('[data-testid=thin-usage-bar] button[aria-haspopup=dialog]').click()`);
   const panel = await until('usage bar panel', () => q('[data-testid=usage-bar-panel]'), 4000).catch(() => null);
   check('626: it shows when the window resets', /resets/i.test(panel ?? '') || await M.eval(`!!document.querySelector('[data-testid=usage-bar-reset]')`), panel);
   const pace = await M.eval(`Number(document.querySelector('[data-usage-window=five_hour] [data-testid=usage-bar-even-pace]')?.dataset.pace ?? NaN)`);
   check('626: the even-pace tick is where an even spread would stand (3 h left of 5 h = about 40%)', pace >= 38 && pace <= 42, pace);
-  const lead626 = await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-bar-panel]'); const row = [...(p?.querySelectorAll('button[aria-expanded="false"]') ?? [])].find((b) => b.querySelector('[role=meter]')); return row?.querySelector('[role=meter]')?.getAttribute('aria-label') ?? ''; })()`);
+  // IDX-1183: the header meter (IDX-798) is gone. The same windows live in this popover. The meter's accessible name
+  // is the long window name ("Current session usage"); the stable id is data-usage-window.
+  const lead626 = await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-bar-panel]'); const row = [...(p?.querySelectorAll('button[aria-expanded="false"]') ?? [])].find((b) => b.querySelector('[role=meter]')); return row?.closest('[data-usage-window]')?.getAttribute('data-usage-window') ?? ''; })()`);
   await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-bar-panel]'); const row = [...(p?.querySelectorAll('button[aria-expanded="false"]') ?? [])].find((b) => b.querySelector('[role=meter]')); row?.click(); })()`);
   await sleep(200);
   const both = ((await M.eval(`document.querySelector('[data-testid=usage-bar-panel]')?.innerText ?? ''`)) ?? '').replace(/\s+/g, ' ');
-  check('626: the popover lists both windows with reset times and when it was checked', /5-hour/i.test(lead626) && /This week|Weekly/.test(both) && /86%/.test(both) && /40%/.test(both) && (both.match(/resets/gi) ?? []).length >= 2 && /Checked just now|As last reported/i.test(both), { lead626, both });
+  check('626: the popover lists both windows with reset times and when it was checked', lead626 === 'five_hour' && /This week|Weekly/.test(both) && /86%/.test(both) && /40%/.test(both) && (both.match(/resets/gi) ?? []).length >= 2 && /Checked just now|As last reported/i.test(both), { lead626, both });
   await pressKey('Escape', 'Escape', 27);
   check('626: Escape closes the popover', await until('closed', async () => (await q('[data-testid=usage-bar-panel]')) === null, 3000).catch(() => false));
   // Where it lives is the person's choice: top bar, then off, then back (stored like Settings does; the page reloads once to read it).
@@ -161,18 +166,18 @@ try {
   await setWhere('sidebar');
   check('626: the bar is still the readout after the place is set back', (await until('bar back', () => q('[data-testid=thin-usage-bar]'), 8000).catch(() => null)) !== null && (await q('[data-testid=usage-strip]')) === null);
   const bar = await until('usage bar', () => q('[data-testid=thin-usage-bar]'), 8000).catch(() => null);
-  check('747: the thin usage bar shows the account, its weekly limit and percent', /Weekly/.test(bar ?? '') && /40%/.test(bar ?? ''), bar);
+  check('747: the thin usage bar shows the account, its weekly limit and percent', /week/i.test(bar ?? '') && /40%/.test(bar ?? ''), bar);
   check('747: the old strip is gone while the bar is on', (await q('[data-testid=usage-strip]')) === null);
   check('747: the bar sits in the sidebar footer, inside the window', await M.eval(`(() => { const b = document.querySelector('[data-testid=thin-usage-bar]')?.getBoundingClientRect(); const side = document.querySelector('[aria-label=Sidebar]')?.getBoundingClientRect(); return !!b && b.height > 0 && b.height <= 48 && b.left >= 0 && b.right <= innerWidth + 1 && b.bottom <= innerHeight + 1 && !!side && b.left >= side.left - 2 && b.right <= side.right + 2; })()`));
   await M.eval(`document.querySelector('[data-testid=thin-usage-bar] button[aria-haspopup=dialog]').click()`);
   const bpanel = await until('usage bar panel', () => q('[data-testid=usage-bar-panel]'), 4000).catch(() => null);
   check('747: it says when it was checked (or that it was not), in words', /Checked|Not checked yet|As last reported|just now/i.test(`${bpanel ?? ''} ${await M.eval(`document.querySelector('[data-testid=usage-bar-checked]')?.innerText ?? ''`)}`));
   const refresh = await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-bar-panel]'); return [...(p?.querySelectorAll('button') ?? [])].some((b) => b.getAttribute('aria-label') === 'Refresh'); })()`);
-  const lead747 = await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-bar-panel]'); const row = [...(p?.querySelectorAll('button[aria-expanded="false"]') ?? [])].find((b) => b.querySelector('[role=meter]')); return row?.querySelector('[role=meter]')?.getAttribute('aria-label') ?? ''; })()`);
+  const lead747 = await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-bar-panel]'); const row = [...(p?.querySelectorAll('button[aria-expanded="false"]') ?? [])].find((b) => b.querySelector('[role=meter]')); return row?.closest('[data-usage-window]')?.getAttribute('data-usage-window') ?? ''; })()`);
   await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-bar-panel]'); const row = [...(p?.querySelectorAll('button[aria-expanded="false"]') ?? [])].find((b) => b.querySelector('[role=meter]')); row?.click(); })()`);
   await sleep(200);
   const expanded747 = await M.eval(`document.querySelector('[data-testid=usage-bar-panel]')?.innerText ?? ''`);
-  check('747: the panel leads with the tightest limit and a Refresh control; the other window is one expand away', /%/.test(bpanel ?? '') && !/This week|Weekly|5-hour/.test(bpanel ?? '') && refresh === true && /5-hour/i.test(lead747) && /86%/.test(bpanel ?? '') && /Weekly|This week/.test(expanded747) && /40%/.test(expanded747) && !/Window length not known/.test(expanded747) && !/\d{3,} min/.test(expanded747), { bpanel, lead747, expanded747 });
+  check('747: the panel leads with the tightest limit and a Refresh control; the other window is one expand away', /%/.test(bpanel ?? '') && !/This week|Weekly|5-hour/.test(bpanel ?? '') && refresh === true && lead747 === 'five_hour' && /86%/.test(bpanel ?? '') && /Weekly|This week/.test(expanded747) && /40%/.test(expanded747) && !/Window length not known/.test(expanded747) && !/\d{3,} min/.test(expanded747), { bpanel, lead747, expanded747 });
   check('747: the panel is inside the window', await M.eval(`(() => { const r = document.querySelector('[data-testid=usage-bar-panel]').closest('[role=dialog]').getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1; })()`));
   await M.eval(`document.querySelector('[data-testid=usage-bar-panel] button[aria-label="Refresh"]')?.click()`);
   const failure = await until('re-check answer', () => q('[data-testid=usage-bar-panel] [data-testid=usage-bar-failure]'), 8000).catch(() => null);
@@ -257,8 +262,6 @@ try {
   // in a column + the rail
   await send(b, '!elicit');
   await until('4th card', () => q('[role=group][aria-label="Request for input"]'), 15000);
-  const railOk = await M.eval(`(() => { const r = document.querySelector('[data-rail-request]'); return r ? r.innerText.replace(/\\s+/g, ' ') : null; })()`);
-  log('rail shows (only with columns):', railOk);
   await M.eval(`[...document.querySelectorAll('[role=group][aria-label="Request for input"] button')].find((x) => x.innerText.trim() === 'Cancel').click()`);
   await calm(b);
   });
@@ -388,7 +391,7 @@ try {
   await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`);
   check('200: the chat menu ▸ More offers Background jobs…', await until('background jobs item', () => M.eval(`(() => { const r = [...document.querySelectorAll('[role=menu][aria-label=Chat] [role=menuitem]')].find((e) => e.innerText.trim().startsWith('Background jobs')); if (r) r.click(); return !!r; })()`), 4000).catch(() => false));
   await until('tray', () => M.eval(`!!document.querySelector('[role=dialog][aria-label="Jobs and sub-agents of this chat"] [data-task=bg1]')`), 5000);
-  check('200: listed under "Part of this turn"', await M.eval(`/Part of this turn/.test(document.querySelector('[role=dialog][aria-label="Jobs and sub-agents of this chat"]')?.innerText ?? '')`));
+  check(`200: listed under "${TASKS_CHIP.inTurn}"`, await M.eval(`(document.querySelector('[role=dialog][aria-label="Jobs and sub-agents of this chat"]')?.innerText ?? '').includes(${JSON.stringify(TASKS_CHIP.inTurn)})`));
   check('200: the foreground task offers "Move to the background"', await M.eval(`!![...document.querySelectorAll('[data-task=bg1] button')].find((b) => /to the background/.test(b.getAttribute('aria-label') ?? ''))`));
   await M.eval(`[...document.querySelectorAll('[data-task=bg1] button')].find((b) => /to the background/.test(b.getAttribute('aria-label') ?? '')).click()`);
   check('200: the CLI got background_tasks for that tool call', !!(await until('bg request', () => clog().find((e) => e.event === 'background_tasks' && e.toolUseId === 'toolu_bg1'), 8000).catch(() => null)));

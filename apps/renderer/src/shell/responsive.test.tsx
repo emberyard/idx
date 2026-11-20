@@ -105,7 +105,7 @@ describe('composer: pickers go icon-only on a compact slab', () => {
     ro.resizeAll(LAYOUT.composerCompactMaxWidth - 1);
     expect(toolbar).toHaveAttribute('data-compact', 'true');
     const model = screen.getByRole('button', { name: /^Model:/ });
-    const profile = screen.getByRole('button', { name: 'CLI: Claude' });
+    const profile = screen.getByRole('button', { name: 'Agent: Claude' });
     expect(model.querySelector('.truncate')).toBeNull();
     expect(profile).not.toHaveTextContent('Claude');
     expect(profile.getAttribute('aria-description')).toMatch(/^Claude/); // the full name on hover
@@ -116,32 +116,33 @@ describe('composer: pickers go icon-only on a compact slab', () => {
     renderWithIdx(<Composer />, { state: { ...chat, activeSessionByProject: {}, draft: { model: null, mode: 'ask' as const, profileId: 'personal' } } });
     ro.resizeAll(LAYOUT.composerCompactMaxWidth);
     expect(screen.getByRole('group', { name: 'Message options' })).not.toHaveAttribute('data-compact');
-    expect(screen.getByRole('button', { name: 'CLI: Claude' })).toHaveTextContent('Claude');
+    expect(screen.getByRole('button', { name: 'Agent: Claude' })).toHaveTextContent('Claude');
   });
 });
 
-describe('right panel: tab labels collapse to icons on a narrow panel', () => {
-  const views = { files: <div>files</div>, browser: <div>browser</div>, diff: <div>diff</div>, terminal: <div>terminal</div>, details: <div>details</div> };
-  const state = { ...ready, rightPanel: { open: true, tab: 'files' as const } };
-  it(`below ${LAYOUT.panelTabLabelsMinWidth}px: the selected tab keeps its label, the others are icons named by aria-label and title`, () => {
-    renderWithIdx(<RightPanel views={views} />, { state });
+describe('right panel: a narrow panel keeps words, never bare icons (ticket 1247)', () => {
+  const views = { files: <div>files</div>, browser: <div>browser</div>, diff: <div>diff</div>, terminal: <div>terminal</div>, details: <div>details</div>, reports: <div>reports</div> };
+  const state = { ...ready, rightPanel: { open: true, tab: 'terminal' as const } };
+  it(`below ${LAYOUT.panelTabLabelsMinWidth}px: Changes, Files, Browser and the tab in front stay, the rest go under More`, async () => {
+    const { user } = renderWithIdx(<RightPanel views={views} />, { state });
     ro.resizeAll(LAYOUT.panelTabLabelsMinWidth - 1);
-    const mixed = within(screen.getByRole('tablist', { name: 'Panel' })).getAllByRole('tab');
-    expect(mixed.map((t) => t.getAttribute('aria-label'))).toEqual([null, 'Browser', 'Changes', 'Terminal', 'Details']);
-    expect(mixed[0]).toHaveTextContent('Files');
+    const tabs = within(screen.getByRole('tablist', { name: 'Panel' })).getAllByRole('tab');
+    expect(tabs.map((t) => t.textContent)).toEqual(['Changes', 'Files', 'Browser', 'Terminal']);
+    for (const t of tabs) expect(t).not.toHaveAttribute('aria-label');
+    await user.click(screen.getByRole('button', { name: /More/ }));
+    expect(await screen.findByRole('menuitem', { name: 'Reports' })).toBeInTheDocument();
   });
-  it(`below ${LAYOUT.panelActiveLabelMinWidth}px: icon-only tabs named by aria-label and title`, () => {
+  it(`below ${LAYOUT.panelActiveLabelMinWidth}px: only the tab in front, named; every other tab under More`, () => {
     renderWithIdx(<RightPanel views={views} />, { state });
     ro.resizeAll(LAYOUT.panelActiveLabelMinWidth - 1);
     const tabs = within(screen.getByRole('tablist', { name: 'Panel' })).getAllByRole('tab');
-    expect(tabs.map((t) => t.getAttribute('aria-label'))).toEqual(['Files', 'Browser', 'Changes', 'Terminal', 'Details']);
-    for (const t of tabs) { expect(t).toHaveTextContent(''); expect(t).toHaveAttribute('title'); }
+    expect(tabs.map((t) => t.textContent)).toEqual(['Terminal']);
   });
-  it('roomy panel: text labels', () => {
+  it('roomy panel: every tab, as a word', () => {
     renderWithIdx(<RightPanel views={views} />, { state });
     ro.resizeAll(LAYOUT.panelTabLabelsMinWidth);
-    expect(screen.getByRole('tab', { name: 'Terminal' })).toHaveTextContent('Terminal');
-    expect(screen.getByRole('tab', { name: 'Terminal' })).not.toHaveAttribute('title');
+    expect(within(screen.getByRole('tablist', { name: 'Panel' })).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Changes', 'Files', 'Browser', 'Reports', 'Terminal']);
+    expect(screen.queryByRole('button', { name: /More/ })).toBeNull();
   });
 });
 

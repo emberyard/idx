@@ -1,13 +1,17 @@
-import { ATTENTION_STATE } from '#config';
-import { act, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { ATTENTION_STATE, CHAT_TERMINAL } from '#config';
+import { contrast, effect, lookPalette, paint } from '@idx/tokens';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { mockMatchMedia } from '../test/media';
 import { getPreloadMock as pm } from '../test/preloadMock';
-import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
+import { makeAttention, makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
 import { openGroup } from '../test/chatMenu';
 import { placeMenu } from '../shell/placeMenu';
 import { findMenuEntry } from '../ui';
+import { useHeaderSlot } from '../shell/headerSlot';
+import { headerChatTitle } from '../sidebar/displayedTitle';
 import { SessionHeader } from './SessionHeader';
 import { ChatWidthButton } from './ChatWidthMenu';
 
@@ -37,6 +41,68 @@ const TOP = ['Rename chat⌘⇧E', 'Pin chat', 'Fork chat', 'Archive', 'More'];
 const COPY = ['Copy', 'Copy last answer⌘⇧C', 'Copy transcript⌘⇧M', 'Copy session as Markdown⌘⌥O', 'Copy chat ID', 'Copy resume command']; // first row is Back
 const MORE = ['More', 'Show terminal', 'Chat width⌃⌘W', 'Detail level⌘⌥L', 'Continue on phone via terminal', 'Open in terminal', 'Open in']; // first row is Back. Watch alerts and Expect left with Put away. ticket 639: New chats here moved to the project menu, What closing means… to Help
 
+describe('header title is the chat name, and the about-line settings stay in the sidebar', () => {
+  it('the header name does not take the about-line options, and the row still shows that name', () => {
+    const asked = 'Rename the quiet column and leave the tests that pin the title.';
+    const session = makeSession({ ...s1, title: 'One reply', titleFull: asked });
+    const messages = [makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart(asked)] })];
+    expect(headerChatTitle(session, messages)).toBe('One reply');
+    renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: session }, messages: { s1: messages } } });
+    expect(screen.getByRole('button', { name: 'Rename chat: One reply' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: new RegExp(asked) })).toBeNull();
+  });
+});
+
+describe('IDX-1215 D14: the terminal control keeps its place', () => {
+  it('a chat that needs you still shows the Chat | Terminal switch, dimmed, in the same slot', () => {
+    const waiting = makeSession({ ...s1, status: 'needs_you' });
+    renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: waiting }, permissions: { s1: [{ id: 'p', sessionId: 's1', tool: 'Bash', input: { command: 'git push' }, suggestions: [], ts: 1 }] } } });
+    const group = within(screen.getByRole('banner', { name: 'Chat' })).getByRole('radiogroup', { name: 'Show this chat as' });
+    expect(group).not.toHaveClass('invisible');
+    const cli = within(group).getByRole('radio', { name: CHAT_TERMINAL.copy.cliLabel('Claude') });
+    expect(cli).toHaveAttribute('aria-disabled', 'true');
+    expect(cli).toHaveAttribute('title', expect.stringMatching(/\S/));
+    expect(cli.className).toContain('opacity-(--idx-effect-disabled-opacity)');
+  });
+  it('the dim is measurable: weaker than the live control and still above the 3:1 icon floor, in both themes and both looks', () => {
+    const alpha = Number(effect['disabled-opacity']) * 100;
+    for (const palette of [undefined, lookPalette('dark'), lookPalette('light')]) {
+      for (const theme of ['light', 'dark'] as const) {
+        const bg = paint(theme, ['background'], palette);
+        // The live quiet control is muted ink; the held one is the full ink at the disabled opacity.
+        const live = contrast(paint(theme, ['background', 'muted-foreground'], palette), bg);
+        const dim = contrast(paint(theme, ['background', ['foreground', alpha]], palette), bg);
+        expect(dim).toBeLessThan(live - 1);
+        expect(dim).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+  it('hovering the dimmed terminal control shows why, on a wrapper the button does not swallow', () => {
+    const slot = document.createElement('div');
+    document.body.appendChild(slot);
+    useHeaderSlot.getState().setEl(slot);
+    const gem = makeSession({ ...s1, kind: 'gemini', status: 'needs_you', providerSessionId: 'gemini:abc', profileId: 'gemini' });
+    renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: gem }, profiles: [makeProfile({ id: 'gemini', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' })] } });
+    const hold = slot.querySelector('[data-terminal-hold]') as HTMLElement;
+    const button = within(hold).getByRole('button');
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(button).not.toBeDisabled();
+    vi.useFakeTimers();
+    fireEvent.pointerEnter(hold);
+    act(() => { vi.advanceTimersByTime(600); });
+    expect(screen.getByRole('tooltip')).toHaveTextContent(CHAT_TERMINAL.copy.needsYou);
+    vi.useRealTimers();
+    useHeaderSlot.getState().setEl(null);
+    slot.remove();
+  });
+  it('a failed chat keeps the same switch', () => {
+    renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: makeSession({ ...s1, status: 'error' }) }, attention: [makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'error', since: 1, summary: 'Stopped' })] } });
+    const group = within(screen.getByRole('banner', { name: 'Chat' })).getByRole('radiogroup', { name: 'Show this chat as' });
+    expect(group).toBeInTheDocument();
+    expect(group).not.toHaveClass('invisible');
+  });
+});
+
 describe('IDX-156: Gemini chat header', () => {
   const gem = makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', title: 'hi', providerSessionId: 'gemini:abc', profileId: 'gemini', model: 'gemini-3.1-pro-preview' });
   const profiles = [makeProfile({ id: 'gemini', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' })];
@@ -63,7 +129,7 @@ describe('ticket 817: a long title never pushes the header onto two lines', () =
     const group = title.closest('.text-sm')!;
     expect(group).toHaveClass('flex-nowrap');
     expect(group).not.toHaveClass('flex-wrap');
-    expect(title.querySelector('.truncate')).not.toBeNull();
+    expect(title.querySelector('[data-kit="truncate"].line-clamp-1')).not.toBeNull();
   });
   it('IDX-1143: the CLI mark sits right after the title on the same line, and the title sizes to its text (a growing title box ran over the mark)', () => {
     renderWithIdx(<SessionHeader />, { state });
@@ -322,7 +388,7 @@ describe('ticket 925: an errored chat names its state in the header', () => {
     // IDX-1158: the status pill says it (the bare tag word is gone).
     const pill = within(screen.getByRole('banner', { name: 'Chat' })).getByTestId('chat-status-pill');
     expect(pill).toHaveAttribute('data-state', 'error');
-    expect(pill).toHaveTextContent('Failed'); // ticket 1172: the pill says Failed, like the sidebar row
+    expect(pill).toHaveTextContent('Failed');
     expect(screen.queryByRole('img', { name: 'Needs you' })).toBeNull();
   });
   it('a calm finished chat still has no tag', () => {
@@ -340,7 +406,7 @@ describe('IDX-1183 (R2A2): a long title ends in an ellipsis and carries its full
       renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: makeSession({ ...s1, title: long, titleFull: long, status: 'needs_you' }) } } });
       const header = screen.getByRole('banner', { name: 'Chat' });
       const cell = within(header).getByRole('button', { name: /^Rename chat/ }).querySelector('[data-kit="truncate"]')!;
-      expect(cell).toHaveClass('truncate');
+      expect(cell).toHaveClass('line-clamp-1');
       expect(cell).toHaveAttribute('title', long);
       expect(within(header).getByTestId('chat-status-pill')).toHaveClass('shrink-0');
     } finally {
@@ -383,5 +449,20 @@ describe('IDX-1183: the header says little after the title, and rename gives foc
     const header = screen.getByRole('banner', { name: 'Chat' });
     expect(within(header).getAllByTestId('chat-status-pill')).toHaveLength(1);
     expect(header.querySelectorAll('[data-cli-mark], [data-testid="chat-status-pill"], [data-turn-tag]').length).toBeLessThanOrEqual(2);
+  });
+});
+
+describe('the header names the chat at every width', () => {
+  const original = window.matchMedia;
+  afterEach(() => { window.matchMedia = original; });
+  it('at a wide window an auto-named chat with two asks still reads its name, never first ask to latest ask', () => {
+    mockMatchMedia((q) => q.includes('min-width'));
+    const auto = makeSession({ id: 's1', projectId: 'p1', title: 'Fix the login redirect', titleSource: 'auto-local' });
+    const messages = { s1: [
+      makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('Fix the login redirect')] }),
+      makeMessage({ id: 'u2', sessionId: 's1', role: 'user', parts: [textPart('Now also add tests for the logout path please')] }),
+    ] };
+    renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: auto }, messages } });
+    expect(screen.getByRole('button', { name: /^Rename chat: Fix the login redirect$/ })).toBeInTheDocument();
   });
 });

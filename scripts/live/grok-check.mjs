@@ -26,6 +26,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, clickButton, hold, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 import { press, pressNamed } from './dogfood-lib.mjs';
+import { GLOSSARY } from '../../packages/protocol/src/config.ts';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-grok-'));
 mkdirSync(OUT, { recursive: true });
@@ -143,7 +144,7 @@ try {
   const modes = (await menuDetail(M, 'mode')).top;
   const live = modes.filter((m) => !m.disabled).map((m) => m.text);
   const dontAsk = modes.find((m) => /Don.t ask/.test(m.text));
-  check('Grok mode menu: Ask first, Accept edits, Plan only and Bypass to pick; Auto is under More modes; Don\'t ask stays dimmed with the terminal-only reason', ['Ask first', 'Accept edits', 'Plan only', 'Bypass', 'More modes'].every((m) => live.includes(m)) && !live.includes('Auto') && !live.some((m) => /Don.t ask/.test(m)) && dontAsk?.disabled === true && /only in its terminal/.test(dontAsk.desc), modes);
+  check('Grok mode menu: Ask first, Accept edits, Plan only and Bypass to pick; Auto is under More modes; Don\'t ask stays dimmed with the terminal-only reason', ['Ask first', 'Accept edits', 'Plan only', GLOSSARY.bypass, 'More modes'].every((m) => live.includes(m)) && !live.includes('Auto') && !live.some((m) => /Don.t ask/.test(m)) && dontAsk?.disabled === true && /only in its terminal/.test(dontAsk.desc), modes);
   const models0 = await menuRows(M, 'model');
   check('IDX-532: Grok model menu on a brand-new chat already lists the CLI\'s models (Default model, nothing of Claude\'s, never "No models listed", the Auto row is gone)', models0.some((m) => m === 'Default model') && !models0.some((m) => m === 'Auto') && models0.some((m) => /Fake Grok A/.test(m)) && models0.some((m) => /Fake Grok B/.test(m)) && !models0.some((m) => /Fake Large|Opus|Sonnet|No models listed/.test(m)), models0);
   const modelSearch = await M.eval(`(async () => { document.querySelector('[data-picker=model]').click(); await new Promise((r) => setTimeout(r, 300)); const m = document.querySelector('[role=menu]'); const s = m?.querySelector('[data-model-search]'); const effortEl = [...(m?.querySelectorAll('[role=menuitem]') ?? [])].find((e) => /^Effort\\b/.test((e.innerText || '').trim())); const effort = effortEl ? effortEl.innerText.replace(/\\s+/g, ' ').trim() : null; document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return { placeholder: s?.placeholder ?? null, effort }; })()`);

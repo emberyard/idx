@@ -1,3 +1,4 @@
+import { selectPanelOpen } from '../store/selectors';
 import { DETAILS, LAYOUT, RENDERER } from '#config';
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { useMediaQuery } from '../lib/useMediaQuery';
@@ -10,7 +11,9 @@ import { cn } from '../lib/cn';
 import { writeBootLayout } from './BootSkeleton';
 import { SidebarBand } from './TopBar';
 import { SidebarRail } from '../sidebar/SidebarRail';
-import { clamp, DEFAULT_SIZES, defaultPanelWidth, panelBounds, panelPlacement, sidebarBounds, sidebarWidthFor } from './layout';
+import { ChangesAutoOpen } from './ChangesAutoOpen';
+import { useReadingFrame } from '../lib/readingFrame';
+import { clamp, DEFAULT_SIZES, defaultPanelWidth, panelBounds, panelPlacement, sidebarBounds, sidebarDragValue, sidebarWidthFor } from './layout';
 
 /** `panelReplaces`: the window is too narrow for chat and panel side by side, so the open panel takes the chat's place (R2-63/64). */
 interface ShellCtx { wide: boolean; /** ticket 1183 (R2A2): under the wide breakpoint the sidebar is the icon rail (docked, 56 px); the full sidebar opens over the page. */ rail: boolean; overlayOpen: boolean; setOverlayOpen(o: boolean | ((o: boolean) => boolean)): void; panelReplaces: boolean }
@@ -21,13 +24,14 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
   // ticket 1183 (R2-22, UX-58): under LAYOUT.sidebar.narrowBelow (1100) the sidebar leaves the layout (the overlay behind its toggle) instead of staying 150-224 px wide with chat titles cut to 3-8 characters.
   const wide = useMediaQuery(`(min-width: ${LAYOUT.sidebar.narrowBelow}px)`);
   const sidebarOpen = useIdx((s) => s.sidebarOpen);
-  const panelOpen = useIdx((s) => s.rightPanel.open);
-  const maximized = useIdx((s) => s.panelMaximized && s.rightPanel.open);
+  const panelOpen = useIdx(selectPanelOpen);
+  const maximized = useIdx((s) => s.panelMaximized && selectPanelOpen(s));
   // ticket 1178 RP4: the panel leaves with the same 120 ms fade and 12 px slide it arrives with, not a cut.
   const { mounted: panelMounted, closing: panelClosing } = usePresence(panelOpen && !!panel);
   const sizes = useIdx((s) => s.sizes);
   const actions = useActions();
   const { width: windowWidth } = useWindowSize();
+  useReadingFrame();
   const [overlayOpen, setOverlayOpen] = useState(false);
   const { mounted: overlaySidebarMounted, closing: overlaySidebarClosing } = usePresence(!wide && overlayOpen, 'base');
   useCloseOverlayOnNavigate(setOverlayOpen);
@@ -86,7 +90,7 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
             <SidebarBody>{sidebar}</SidebarBody>
             <ResizeHandle orientation="vertical" label="Resize sidebar" direction={1}
               value={sidebarWidth} min={sb.min} max={sb.max} defaultValue={DEFAULT_SIZES.sidebar}
-              onChange={(v) => actions.resize('sidebar', v)} onDragChange={actions.setResizing}
+              onChange={(v) => actions.resize('sidebar', sidebarDragValue(v, sidebarWidth))} onReset={() => actions.resize('sidebar', DEFAULT_SIZES.sidebar)} onDragChange={actions.setResizing}
               className="app-no-drag absolute inset-y-0 right-0 translate-x-1/2" />
           </SidebarColumn>
         ) : null}
@@ -99,6 +103,7 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
             ) : null}
             {/* Maximized panel, or a window too narrow for both: the chat stays mounted (scroll position, draft) but hidden; the panel's back control brings it back. */}
             <main hidden={(maximized && panel) || (panelReplaces && !panelClosing) ? true : undefined} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">{main}</main>
+            <ChangesAutoOpen />
             {panelMounted && panel ? (
               <PanelAside placement={placement} maximized={maximized} width={panelWidth} closing={panelClosing}>
                 {placement === 'dock' && !maximized ? (

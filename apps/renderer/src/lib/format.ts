@@ -52,8 +52,24 @@ export function formatUsd(v: number): string {
 
 /** ticket 63: "just now" / "5m ago" / "3d ago" for a list row's secondary text. */
 export function relativeAge(ms: number): string {
+  return backupAge(ms);
+}
+
+/** A backup's age in a sentence. Zero seconds is "just now", never "now ago". */
+export function backupAge(ms: number): string {
   const age = formatAge(ms);
   return age === 'now' ? 'just now' : `${age} ago`;
+}
+
+/** A silence long enough to say aloud: "6 m", "1 h". One unit, with a space, for a sentence. */
+export function formatQuietFor(ms: number): string {
+  const m = Math.max(1, Math.round(ms / UNITS.minuteMs));
+  // N10-81-09: plain words, not unit letters ("1 hour", "6 min", "2 days").
+  if (m < UNITS.minutesPerHour) return `${m} min`;
+  const h = Math.max(1, Math.round(m / UNITS.minutesPerHour));
+  if (h < UNITS.hoursBeforeDays) return `${h} ${h === 1 ? 'hour' : 'hours'}`;
+  const d = Math.round(h / UNITS.hoursPerDay);
+  return `${d} ${d === 1 ? 'day' : 'days'}`;
 }
 
 export function formatAge(ms: number): string {

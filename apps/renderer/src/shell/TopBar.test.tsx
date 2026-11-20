@@ -18,10 +18,12 @@ const ui = (
   <AppShell topBar={<TopBar strip={null} />} sidebar={<nav>side</nav>} panel={null} main={<SessionHeader />} />
 );
 
-it('IDX-1160: with one project the bar shows its name as the breadcrumb, not a tab strip or a "+"', () => {
+it('IDX-1191: one project keeps its name in the bar, beside the chat title, with no tab strip', () => {
   mockMatchMedia(() => true);
   renderWithIdx(ui, { state: base });
+  const bar = screen.getByRole('banner');
   expect(screen.getByTestId('topbar-project')).toHaveTextContent('site');
+  expect(within(bar).getByRole('button', { name: 'Rename chat: Add farewell' })).toBeInTheDocument();
   expect(screen.queryByRole('tablist')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Open a project' })).toBeNull();
 });
@@ -54,7 +56,7 @@ it('IDX-1160: Settings and Home have no chat: the bar names the page and keeps i
   expect(await screen.findByRole('menuitem', { name: /^Search/ })).toBeInTheDocument();
   unmount();
   renderWithIdx(<TopBar strip={null} />, { state: { ...base, view: 'home' } });
-  expect(screen.getByTestId('topbar-title')).toHaveTextContent('Inbox');
+  expect(screen.queryByTestId('topbar-title')).toBeNull();
 });
 
 it('IDX-1183 R3-27: the header has no search icon (⌘K and the page menu still open the palette)', () => {

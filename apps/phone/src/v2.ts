@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { ACCOUNTS, PHONE_REMOTE, UNITS, usagePercent } from '@idx/protocol/config';
+import { PHONE_COMPAT, legacyFeatures } from '@idx/protocol/config-compat';
 import { phoneLabFromSnapshot } from '@idx/protocol/config-phone-v2';
 import type { AccountUsage, ChatResult, ModelInfo, Profile } from '@idx/protocol/schemas';
 import type { Connection } from './connection';
@@ -21,11 +22,15 @@ export interface V2State {
   usage: AccountUsage[] | null;
   usageAt: number | null;
   host: HostInfo | null;
+  /** The paired Mac lists session.quickStart. Null until the Mac has answered. */
+  quickStart: boolean | null;
+  /** IDX-1247: the paired Mac lists voice.transcribe (voice notes turned into text on the Mac). Null until the Mac has answered. */
+  voice: boolean | null;
   models: Record<string, { models: ModelInfo[]; loading: boolean } | undefined>;
   theme: ThemeChoice;
 }
 
-export const useV2 = create<V2State>(() => ({ on: false, checked: false, usage: null, usageAt: null, host: null, models: {}, theme: readTheme() }));
+export const useV2 = create<V2State>(() => ({ on: false, checked: false, usage: null, usageAt: null, host: null, quickStart: null, voice: null, models: {}, theme: readTheme() }));
 
 export function readTheme(): ThemeChoice {
   try {
@@ -51,8 +56,15 @@ export async function loadV2(conn: Connection): Promise<void> {
   // An older Mac, or any odd answer, reads Off: this load never throws into Home. A snapshot that omits the finished row is On.
   const features = Array.isArray(labs?.features) ? labs.features : null;
   useV2.setState({ on: phoneLabFromSnapshot(features, V.labId, { limited: 'off' }), checked: true });
-  const host = await conn.call('host.version', {}).catch(() => null);
-  if (host && typeof host.version === 'string' && typeof host.protocol === 'number') useV2.setState({ host });
+  const said = await conn.call('host.hello', { client: 'web', protocol: { ...PHONE_COMPAT.protocol }, features: [] }).catch(() => null);
+  // Any odd answer reads as an older Mac.
+  const hello = said && typeof said.hostVersion === 'string' && Array.isArray(said.methods) && said.protocol && typeof said.protocol.current === 'number' ? said : null;
+  const legacy = hello ? null : await conn.call('host.version', {}).catch(() => null);
+  const version = hello ? hello.hostVersion : legacy ? legacy.version : null;
+  const protocol = hello ? hello.protocol.current : legacy ? legacy.protocol : null;
+  const quickStart = hello ? hello.methods.includes('session.quickStart') : version ? legacyFeatures(version).includes('quick.chat') : false;
+  const voice = hello ? hello.methods.includes('voice.transcribe') : version ? legacyFeatures(version).includes('voice.notes') : false;
+  useV2.setState({ quickStart, voice, ...(version && protocol !== null ? { host: { version, protocol } } : {}) });
 }
 
 export async function loadUsage(conn: Connection): Promise<void> {

@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { SEND_LATENCY, shortcutInfo, SHORTCUTS } from '#config';
+import { COMPOSER, SEND_LATENCY, shortcutInfo, SHORTCUTS } from '#config';
 import { shortcutForMenuCommand } from '../keys/shortcuts';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -30,7 +30,7 @@ describe('Home (IDX-25)', () => {
     expect(screen.queryByRole('banner', { name: 'Chat' })).toBeNull();
     const box = screen.getByRole('textbox', { name: 'Message' });
     await waitFor(() => expect(box).toHaveFocus());
-    expect(box).toHaveAttribute('placeholder', 'Start a chat');
+    expect(box).toHaveAttribute('placeholder', COMPOSER.placeholderNew);
     expect(screen.getByRole('group', { name: 'Chat settings' })).toBeInTheDocument();
   });
 
@@ -47,7 +47,7 @@ describe('Home (IDX-25)', () => {
     await screen.findByRole('img', { name: 'paste-1.png' });
     await user.type(box, 'build a todo app{Enter}');
     await waitFor(() => expect(client.calls.some((c) => c.method === 'session.send')).toBe(true));
-    expect(client.calls.find((c) => c.method === 'session.quickStart')?.params).toEqual({ permissionMode: 'accept-edits', firstPrompt: 'build a todo app', profileId: 'personal', model: 'opus' });
+    expect(client.calls.find((c) => c.method === 'session.quickStart')?.params).toEqual({ permissionMode: 'accept-edits', asPicked: true, firstPrompt: 'build a todo app', profileId: 'personal', model: 'opus' });
     expect(client.calls.find((c) => c.method === 'session.send')?.params).toEqual({
       sessionId: 'sq', text: 'build a todo app', attachments: [{ path: '/tmp/idx/paste-1.png', kind: 'image' }],
     });

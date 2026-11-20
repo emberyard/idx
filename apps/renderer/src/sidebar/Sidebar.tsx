@@ -2,8 +2,9 @@ import { useEdgeFadeY } from '../lib/useEdgeFade';
 import { useProjectCardsSync } from '../projects/cards';
 import { hintShortcut } from '../keys/hints';
 import { keysFor, SIDEBAR_LAYOUT, SIDEBAR_NAV, shortcutInfo } from '#config';
+import { attentionBadge } from '@idx/protocol/chat-facts';
 
-import { ChevronDown, Gauge, Inbox, LayoutList, Settings, SquarePen } from 'lucide-react';
+import { ChevronDown, CircleAlert, Gauge, Inbox, LayoutList, Settings, SquarePen } from 'lucide-react';
 import type React from 'react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useArchive } from '../archive/useArchive';
@@ -38,16 +39,16 @@ import { SectionMenu } from './SectionMenu';
 import { usePrefs } from '../theme/prefs';
 import { UpdateFooter } from '../shell/UpdateFooter';
 
-function NavItem({ icon, label, keys, current, onClick, count, failed, testId, roving }: { icon: ReactNode; label: string; keys?: string | undefined; current: boolean; onClick: () => void; count?: number | undefined; failed?: number | undefined; testId?: string; roving?: boolean }) {
+function NavItem({ icon, label, keys, current, onClick, count, title, testId, roving, failedDot, countTone = 'attn' }: { icon: ReactNode; label: string; keys?: string | undefined; current: boolean; onClick: () => void; count?: number | undefined; title?: string | undefined; testId?: string; roving?: boolean; failedDot?: boolean; countTone?: 'attn' | 'danger' }) {
   // ticket 1164 (K2): the nav row is the kit `Row` (nav, 32). The count and the key hint share the right edge; the hint takes the count's place on hover (no shift).
   const hasMeta = count !== undefined || !!keys;
   return (
-    <Row variant="nav" size="md" title={label} leading={icon} selected={current}
+    <Row variant="nav" size="md" title={label} leading={icon} selected={current} accent
       onClick={() => { onClick(); if (keys) hintShortcut(keys, label); }}
       controlProps={{ ...(testId ? { 'data-testid': testId } : {}), ...(roving ? { 'data-roving': 'nav' } : {}) }}
       {...(hasMeta ? { meta: (
         <span className="grid text-right text-xs tabular-nums">
-          {count !== undefined || (failed !== undefined && failed > 0) ? <span className="col-start-1 row-start-1 flex justify-end gap-1.5 transition-quick group-hover/row:opacity-0 group-focus-within/row:opacity-0">{count !== undefined ? <span data-nav-count={count} className="font-normal text-attn-text">{count}</span> : null}{failed !== undefined && failed > 0 ? <span data-failed-count={failed} className="font-normal text-danger-text">{failed}<span className="sr-only"> Failed</span></span> : null}</span> : null}
+          {count !== undefined ? <span className="col-start-1 row-start-1 flex justify-end gap-1.5 transition-quick group-hover/row:opacity-0 group-focus-within/row:opacity-0">{countTone === 'danger' ? <CircleAlert aria-hidden data-glyph="error" className="my-auto size-icon-sm shrink-0 text-danger" /> : failedDot ? <span aria-hidden data-failed-dot className="my-auto size-1.5 shrink-0 rounded-full bg-error" /> : null}<span data-nav-count={count} data-tone={countTone} title={title} className={`font-normal ${countTone === 'danger' ? 'text-danger' : 'text-attn-text'}`}>{count}</span></span> : null}
           {keys ? <span className="col-start-1 row-start-1 opacity-0 transition-quick group-hover/row:opacity-100 group-focus-within/row:opacity-100"><span className="text-muted-foreground">{formatShortcut(keys)}</span></span> : null}
         </span>
       ) } : {})} />
@@ -60,12 +61,11 @@ function NavItem({ icon, label, keys, current, onClick, count, failed, testId, r
  */
 function InboxNav({ current }: { current: boolean }) {
   const actions = useActions();
-  // Failures are counted apart from "needs you" (the Inbox page already splits them). The amber number is waits; the red number is failed chats.
   const items = useNeedsYouList();
   const failed = items.filter((i) => i.waiting.cause === 'error').length;
-  const n = items.length - failed;
+  const badge = attentionBadge(items.length, failed);
   return <NavItem testId="nav-inbox" roving icon={<Inbox aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={shortcutInfo('inbox.go').label} keys={keysFor('inbox.go')}
-    current={current} count={n > 0 ? n : undefined} failed={failed} onClick={() => actions.openHome()} />;
+    current={current} count={badge.count > 0 ? badge.count : undefined} title={badge.count > 0 ? badge.title : undefined} failedDot={failed > 0 && !badge.allFailed} countTone={badge.allFailed ? 'danger' : 'attn'} onClick={() => actions.openHome()} />;
 }
 
 /**
@@ -143,13 +143,13 @@ export function Sidebar() {
         {/* ticket 82: rows scrolled under New chat / Projects fade out instead of showing half a row under a hard edge. */}
         <div ref={scroller} onScroll={scrollFade.onScroll} data-fade={scrollFade.fade === 'none' ? undefined : scrollFade.fade}
           // ticket 1164 (K2): under 16rem (the narrow window's sidebar) a chat nested under a project moves 16 px right instead of 24, so a title keeps its room.
-          className="edge-fade-y min-h-0 flex-1 overflow-y-auto px-2 py-2 @max-3xs:[--spacing-tree-indent:--spacing(4)]">
+          className="scroll-overlay edge-fade-y min-h-0 flex-1 px-2 py-2 @max-3xs:[--spacing-tree-indent:--spacing(4)]">
           {/* ticket 1163: Needs you is pinned here, above This project: every chat that waits, from the one list the header count and the palette also read. */}
           <NeedsYouRail />
           {turnFiltered ? <TurnList /> : null}
           <div hidden={turnFiltered}>
-            {/* ticket 424: sections are told apart by a hairline and the same rhythm, never by colour. */}
-            <div className="flex flex-col gap-3">
+            {/* ticket 424: sections are told apart by a hairline and the same rhythm, never by colour. Owner issue 12: 8 px between sections (was 12); each section head already carries its own row of air. */}
+            <div className="flex flex-col gap-2">
               {/* ticket 564: Chats (no project) sit above Open projects by default; ticket 617: the order is the person's (Move section up / down). */}
               {order.map((id) => (
                 id === 'thisProject' ? (current ? <SectionMenu key={id} label={SIDEBAR_LAYOUT.copy.thisProjectLabel} moveId={id}><ThisProject projectId={current} header={!focused} /></SectionMenu> : null)
@@ -164,8 +164,10 @@ export function Sidebar() {
         {/* ticket 1165: the Archived entry is gone (Projects ▸ Archived replaces it); this keeps the per-project archive counts the project menu reads. */}
         <ArchiveCounts />
         <UpdateFooter />
+        {/* A shortcut tip shows here, in the flow, never floating over the composer or the chat (ui/Toast `useHintSlot`). */}
+        <div data-hint-slot className="shrink-0 px-2 empty:hidden" />
         {/* ticket 1176 (W3): one 44 px footer row: the account's usage left, the gear (and the time ledger) right. The strip under the main area is gone. */}
-        <footer className="flex h-topbar min-w-0 shrink-0 items-center gap-1 px-2">
+        <footer className="flex h-topbar min-w-0 shrink-0 items-center gap-1 py-0 pr-2 pl-4">
           <UsageBar place="sidebar" />
           {/* ticket 1165: Activity moved into the nav list above (ticket 1183). The pair is pushed right with ml-auto. */}
           <span className="ml-auto flex shrink-0 items-center gap-1">

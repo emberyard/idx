@@ -3,7 +3,8 @@ import { firstPending } from '@idx/phone-core';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import type { Connection } from './connection';
 import { listenForAlertTaps, registerServiceWorker, setBadge } from './alerts';
-import { badgeCount, catchUpSince, keepLists, onProject, onProjectRemoved, onSessionEvent, restoreLists, setChat, setHome, usePhone } from './store';
+import { useAttentionLoad } from './attention';
+import { catchUpSince, keepLists, onProject, onProjectRemoved, onSessionEvent, restoreLists, setChat, setHome, usePhone } from './store';
 import { putPr } from './ship';
 import { PendingAllowHost } from './parts/Approve';
 import { ScreenBoundary } from './parts/ScreenBoundary';
@@ -12,6 +13,7 @@ import { ProjectsScreen } from './screens/Projects';
 import { AlertsScreen } from './screens/Alerts';
 import { ChangesScreen } from './screens/Changes';
 import { Home } from './screens/Home';
+import { SplitEmpty } from './screens/SplitEmpty';
 import { ProjectScreen } from './screens/Project';
 import { ChatScreen } from './screens/Chat';
 import { NewChat } from './screens/NewChat';
@@ -22,6 +24,8 @@ import { captureShare } from './share';
 import { applyTheme, loadV2, useV2 } from './v2';
 import { ButtonLink, Notice } from './kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
+import { tabletSplits, useViewportWidth } from './tablet';
 
 export const ConnContext = createContext<Connection | null>(null);
 export function useConn(): Connection {
@@ -83,6 +87,9 @@ const subscribeHash = (cb: () => void): (() => void) => {
 };
 export const useRoute = (): Route => parseRoute(useSyncExternalStore(subscribeHash, () => window.location.hash));
 
+/** IDX-1256: on a tablet or a computer (IDX-1219's `tabletSplits`, 768 px) the list stays on the left and the chosen screen opens on the right. */
+export const useSplit = (): boolean => tabletSplits(useViewportWidth());
+
 export async function loadHome(conn: Connection): Promise<void> {
   usePhone.setState({ loadFailed: null });
   const [projects, sessions, attention, profiles, snoozes] = await Promise.all([
@@ -91,6 +98,8 @@ export async function loadHome(conn: Connection): Promise<void> {
     conn.call('snooze.list', {}).catch(() => []),
   ]);
   setHome({ projects, sessions, attention, profiles });
+  const info = await conn.call('host.info', {}).catch(() => null);
+  if (info && typeof info.name === 'string' && info.name) usePhone.setState({ macName: info.name });
   usePhone.setState({ snoozes });
   await Promise.all([loadSafety(conn), loadCatchUp(conn), loadV2(conn).catch(() => undefined)]);
 }
@@ -206,7 +215,7 @@ export function App({ conn }: { conn: Connection }) {
     };
   }, [conn]);
   // The Home Screen icon's number follows what needs you and the unread replies.
-  const badge = usePhone((s) => badgeCount(s));
+  const badge = useAttentionLoad().count;
   useEffect(() => { setBadge(badge); }, [badge]);
 
   // Usage and Settings open on a current Mac: the finished phone-screens row is omitted, which means On.
@@ -240,6 +249,29 @@ export function App({ conn }: { conn: Connection }) {
   // Until the Mac says which screens it has, Usage and Settings stay (they read what they can, and Settings works offline).
   const more = v2On || !v2Checked;
   const tab = route.name === 'home' || route.name === 'projects' ? route.name : null;
+  const split = useSplit();
+  if (split) {
+    // IDX-1256 (with IDX-1219's tablet rule): the list pane keeps its place (Inbox, or Projects while a project is open); the right pane
+    // shows the chosen screen. A tab is current only while its own list or one of its chats is open (not on Settings or Usage).
+    const paneTab = route.name === 'projects' || route.name === 'project' ? 'projects' : 'home';
+    const tabNow = route.name === 'projects' || route.name === 'project' ? 'projects' : route.name === 'home' || route.name === 'chat' || route.name === 'changes' ? 'home' : null;
+    const main = route.name === 'home' || route.name === 'projects' ? <SplitEmpty /> : screen;
+    return (
+      <ConnContext.Provider value={conn}>
+        <PendingAllowHost />
+        <div className="split" data-testid="phone-shell" data-tablet-split>
+          <aside className="split-list tablet-list" aria-label={paneTab === 'home' ? PHONE_WEB.copy.tabs.inbox : PHONE_WEB.copy.tabs.projects} data-testid="split-list">
+            <ScreenBoundary key={paneTab}>{paneTab === 'home' ? <Home /> : <ProjectsScreen />}</ScreenBoundary>
+            <TabBar current={tabNow} more={more} />
+          </aside>
+          <section className="split-main" data-testid="split-main">
+            <Banner route={route} />
+            <ScreenBoundary key={hrefOf(route)}>{main}</ScreenBoundary>
+          </section>
+        </div>
+      </ConnContext.Provider>
+    );
+  }
   return (
     <ConnContext.Provider value={conn}>
       <PendingAllowHost />

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { BIG, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme, type Palette } from '../theme';
 import { Icon, T, type IconName } from './base';
 
@@ -24,20 +24,21 @@ export function buttonColors(variant: ButtonVariant, c: Palette): { bg: string; 
   }
 }
 
-export function Button({ label, onPress, onLongPress, variant = 'secondary', size = 'regular', disabled, testID, style, accessibilityLabel, icon, labelStyle }: {
+export function Button({ label, onPress, onLongPress, variant = 'secondary', size = 'regular', disabled, testID, style, accessibilityLabel, accessibilityHint, icon, labelStyle }: {
   /** Only for a label that must keep the system's regular weight (the Back button). */ labelStyle?: StyleProp<TextStyle>;
   label: string; onPress: () => void; onLongPress?: () => void; variant?: ButtonVariant; size?: ButtonSize; disabled?: boolean; testID: string; style?: StyleProp<ViewStyle>;
-  accessibilityLabel?: string; icon?: ReactNode;
+  accessibilityLabel?: string; accessibilityHint?: string; icon?: ReactNode;
 }) {
   const { c } = useTheme();
-  const { bg, fg } = buttonColors(variant, c);
+  // A primary that cannot be pressed goes neutral (as on the Mac): a faded accent still reads as the one action.
+  const { bg, fg } = disabled && variant === 'primary' ? { bg: c.muted, fg: c['subtle-foreground'] } : buttonColors(variant, c);
   const big = size === 'big';
   const bare = variant === 'ghost' || variant === 'quiet';
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress} onLongPress={onLongPress} testID={testID}
-      style={({ pressed }) => [st.btn, big ? st.big : null, bare ? st.bare : null, { backgroundColor: bg, opacity: disabled ? 0.38 : pressed ? 0.72 : 1 }, style]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} {...(accessibilityHint ? { accessibilityHint } : {})} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress} onLongPress={onLongPress} testID={testID}
+      style={({ pressed }) => [st.btn, big ? st.big : null, bare ? st.bare : null, { backgroundColor: bg, opacity: disabled ? (variant === 'primary' ? 1 : 0.38) : pressed ? 0.72 : 1 }, style]}>
       {icon}
-      <T style={[big ? TYPE.headline : [TYPE.body, SEMIBOLD], { color: fg }, labelStyle]} numberOfLines={1}>{label}</T>
+      <T style={[big ? TYPE.headline : [TYPE.body, SEMIBOLD], st.label, { color: fg }, labelStyle]}>{label}</T>
     </Pressable>
   );
 }
@@ -59,9 +60,24 @@ export function IconButton({ name, label, onPress, testID, variant = 'subtle', d
   );
 }
 
+/** A labelled Stop: a filled square and the word, on the ink button, at least 44 pt. The square is 16 pt so it reads as Stop. */
+export function StopButton({ label, onPress }: { label: string; onPress: () => void }) {
+  const { c } = useTheme();
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} testID="stop"
+      style={({ pressed }) => [st.stop, { backgroundColor: c.accent, opacity: pressed ? 0.72 : 1 }]}>
+      <View accessibilityElementsHidden style={[st.square, { backgroundColor: c['on-accent'] }]} />
+      <T style={[TYPE.subhead, SEMIBOLD, { color: c['on-accent'] }]}>{label}</T>
+    </Pressable>
+  );
+}
+
 const st = StyleSheet.create({
-  btn: { minHeight: BUTTON_SIZES.regular, paddingHorizontal: SPACE.lg, borderRadius: RADIUS.control, flexDirection: 'row', gap: SPACE.sm, alignItems: 'center', justifyContent: 'center' },
+  btn: { minHeight: BUTTON_SIZES.regular, maxWidth: '100%', flexShrink: 1, minWidth: 0, paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm, borderRadius: RADIUS.control, flexDirection: 'row', gap: SPACE.sm, alignItems: 'center', justifyContent: 'center' },
+  label: { flexShrink: 1, textAlign: 'center' },
   big: { minHeight: BUTTON_SIZES.big, borderRadius: RADIUS.button },
   bare: { paddingHorizontal: SPACE.sm },
   icon: { width: ICON_BUTTON_SIZES.regular, height: ICON_BUTTON_SIZES.regular, borderRadius: ICON_BUTTON_SIZES.regular / 2, alignItems: 'center', justifyContent: 'center' },
+  stop: { minHeight: BUTTON_SIZES.regular, paddingHorizontal: SPACE.md, borderRadius: RADIUS.pill, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: SPACE.sm },
+  square: { width: SPACE.lg, height: SPACE.lg, borderRadius: SPACE.xs / 2 },
 });

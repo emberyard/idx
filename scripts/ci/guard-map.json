@@ -197,6 +197,28 @@
         "apps/",
         "packages/"
       ]
+    },
+    {
+      "test": "apps/renderer/src/uxWriting.test.ts",
+      "scans": [
+        "apps/phone/src/",
+        "apps/mobile/src/",
+        "packages/protocol/src/"
+      ]
+    },
+    {
+      "test": "packages/tokens/test/usageContrast.test.ts",
+      "scans": [
+        "apps/renderer/src/",
+        "apps/phone/src/",
+        "apps/mobile/src/"
+      ]
+    },
+    {
+      "test": "apps/renderer/src/lib/animateVars.test.ts",
+      "scans": [
+        "packages/tokens/src/"
+      ]
     }
   ],
   "notGuards": {
@@ -225,6 +247,7 @@
     "packages/protocol/test/live-ports.test.ts": "Reads scripts/ only; a change under scripts/ is never a package-only change, so it takes the full lane.",
     "packages/protocol/test/live-suites.test.ts": "Reads scripts/ only; a change under scripts/ is never a package-only change, so it takes the full lane.",
     "packages/protocol/test/observability.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
-    "packages/protocol/test/pretag-reuse.test.ts": "Reads scripts/release only; a change under scripts/ is never a package-only change, so it takes the full lane."
+    "packages/protocol/test/pretag-reuse.test.ts": "Reads scripts/release only; a change under scripts/ is never a package-only change, so it takes the full lane.",
+    "apps/renderer/src/lib/motionGate.test.ts": "Reads only apps/renderer files (src, lab, styles.css); @idx/tokens and @idx/protocol are imported constants, so the renderer suite already runs when they change."
   }
 }

@@ -150,7 +150,7 @@ describe('BrowserView', () => {
     renderWithIdx(<BrowserView projectId="p1" />);
     act(() => push(state([tab({ url: '', title: '' })])));
     expect(screen.getByRole('tab', { name: 'New tab' })).toBeInTheDocument();
-    expect(screen.getByText(/No dev server is running/)).toBeInTheDocument();
+    expect(screen.getByText(/Nothing is running yet/)).toBeInTheDocument();
     act(() => live([{ url: 'http://localhost:8080', port: 8080, pid: 7, process: 'python3' }]));
     await userEvent.click(screen.getByRole('button', { name: /^localhost:8080/ }));
     expect(pm().browser.navigateTab).toHaveBeenCalledWith('t1', 'http://localhost:8080');
@@ -710,7 +710,8 @@ describe('ticket 524: failed, refused and empty loads', () => {
   });
 
   it('a missing local file: Show the folder reveals the path, no Open in my browser', async () => {
-    renderWithIdx(<BrowserView projectId="p1" />);
+    // ticket 1247: a local HTML file is a report, so it shows in the Reports tab.
+    renderWithIdx(<BrowserView projectId="p1" kind="reports" />);
     act(() => push(state([failed('notFound', 'file:///Users/me/My%20Reports/gone.html', { code: -6, detail: 'ERR_FILE_NOT_FOUND' })])));
     expect(screen.getByTestId('browser-error')).toHaveTextContent('“gone.html” does not exist');
     expect(within(screen.getByTestId('browser-error')).queryByRole('button', { name: 'Open in my browser' })).toBeNull();

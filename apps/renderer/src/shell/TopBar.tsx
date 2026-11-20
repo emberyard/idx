@@ -1,12 +1,13 @@
 import { keysFor, LAYOUT, NEEDS_YOU, SIDEBAR_NAV, shortcutInfo, TOP_BAR } from '#config';
+import { attentionBadge } from '@idx/protocol/chat-facts';
 import { cn } from '../lib/cn';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { TILES } from '@idx/protocol/config-tiles';
-import { ChevronRight, Coffee, Ellipsis, LayoutGrid, MessageSquarePlus, PanelLeft, PanelRight, Plus, Search } from 'lucide-react';
+import { ChevronRight, CircleAlert, Coffee, Ellipsis, LayoutGrid, MessageSquarePlus, PanelLeft, PanelRight, Plus, Search } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useNeedsYouList } from '../store/attention';
 import { useActions, useIdx, useIdxStore } from '../store/context';
-import { focusedProjectId, isQuickChat, projectLabel } from '../store/selectors';
+import { focusedProjectId, isQuickChat, projectLabel, selectPanelOpen } from '../store/selectors';
 import { Button, DropdownMenu, IconButton, type MenuEntry, StatusGlyph, Tooltip, Truncate } from '../ui';
 import { useShell } from './AppShell';
 import { useHeaderSlot } from './headerSlot';
@@ -47,7 +48,7 @@ export function SidebarBand({ exiting = false }: { exiting?: boolean }) {
 }
 
 /**
- * ticket 1160: the one header row (44 px). Left to right: sidebar toggle, the project (tabs when two or more are open, else its name),
+ * ticket 1160: the one header row (44 px). Left to right: sidebar toggle, the project name when one project is open (tabs when two or more are),
  * the page or chat title (the chat's own header draws into `topbar-chat`, see headerSlot.ts), the usage strip when placed here,
  * the more menu and the panel toggle. Search, "open a project", the tiles view, the window menu and the keep-awake note live in the
  * more menu; ⌘K and the other shortcuts are unchanged.
@@ -67,7 +68,7 @@ export function TopBar({ strip }: { strip: ReactNode }) {
   const tilesOn = view === 'tiles';
   const projectCount = useIdx((s) => s.windowProjectIds.length);
   // ticket 1181 (1b-10): the toggle shows when the panel is open (the selected fill), not only in its tooltip.
-  const panelShown = useIdx((s) => s.rightPanel.open);
+  const panelShown = useIdx(selectPanelOpen);
   const bar = useRef<HTMLElement>(null);
   // A very narrow bar keeps every control: the labelled New chat button drops its label first.
   const compact = useNarrowerThan(bar, LAYOUT.topBarCompactMaxWidth);
@@ -115,8 +116,7 @@ export function TopBar({ strip }: { strip: ReactNode }) {
           </Button>
         </Tooltip>
       ) : null}
-      {/* ticket 1176 (H8): one separator, in the tab mode too. */}
-      {/* ticket 1183 (R2-04, RM-31): tabs OR a breadcrumb, never both fighting. After tabs the chat title follows an 8 px gap and a hairline (no floating chevron); the chevron is only the one-project breadcrumb. */}
+      {/* ticket 1183 (R2-04): tabs or the one-project name, never both. After either, the chat title follows an 8 px gap and a hairline. */}
       {sidebarHere && claimed && crumb ? (strip ? <span aria-hidden data-testid="topbar-divider" className="mx-2 h-4 w-px shrink-0 bg-border" /> : <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />) : null}
       {/* Pages without a chat name themselves here; a chat draws its own header into the slot. */}
       {!claimed && TOP_BAR.viewTitle[view] ? <span data-testid="topbar-title" className="min-w-0 shrink truncate pl-1 card-title">{TOP_BAR.viewTitle[view]}</span> : null}
@@ -150,19 +150,19 @@ function NeedsYouCount() {
   const actions = useActions();
   const items = useNeedsYouList();
   const failed = items.filter((i) => i.waiting.cause === 'error').length;
-  const n = items.length - failed;
-  if (n === 0 && failed === 0) return null;
+  const badge = attentionBadge(items.length, failed);
+  if (badge.count === 0) return null;
   const inbox = shortcutInfo('inbox.go');
   return (
-    <Tooltip label={inbox.label} keys={keysFor('inbox.go')}>
-      <Button size="sm" variant="ghost" data-testid="needs-you-count" data-count={n} aria-label={n > 0 ? `${NEEDS_YOU.count(n)}. ${inbox.label}` : `${failed} failed. ${inbox.label}`}
-        className="app-no-drag mx-1 shrink-0 gap-1.5 text-attn-text" onClick={() => actions.openHome()}>
-        <StatusGlyph kind={n > 0 ? 'approval' : 'error'} label={n > 0 ? NEEDS_YOU.label : 'Failed'} />
+    <Tooltip label={badge.title} keys={keysFor('inbox.go')}>
+      <Button size="sm" variant="ghost" data-testid="needs-you-count" data-count={badge.count} aria-label={`${badge.title}. ${inbox.label}`}
+        className={`app-no-drag mx-1 shrink-0 gap-1.5 ${badge.allFailed ? 'text-danger' : 'text-attn-text'}`} onClick={() => actions.openHome()}>
+        {badge.allFailed ? <CircleAlert aria-hidden data-glyph="error" className="size-icon-sm shrink-0" /> : <StatusGlyph kind="approval" label={NEEDS_YOU.label} />}
+        {failed > 0 && !badge.allFailed ? <span aria-hidden data-failed-dot className="size-1.5 shrink-0 rounded-full bg-error" /> : null}
         <span className="inline-grid tabular-nums">
           <span aria-hidden className="invisible col-start-1 row-start-1">{NEEDS_YOU.count(9)}</span>
-          <span key={n} className={cn('col-start-1 row-start-1 animate-fade-fast text-left', n === 0 && 'text-danger-text')}>{n > 0 ? NEEDS_YOU.count(n) : `${failed} Failed`}</span>
+          <span key={badge.count} className="col-start-1 row-start-1 animate-fade-fast text-left">{badge.label}</span>
         </span>
-        {n > 0 && failed > 0 ? <span data-failed-count={failed} className="text-danger-text">{failed}<span className="sr-only"> Failed</span></span> : null}
       </Button>
     </Tooltip>
   );

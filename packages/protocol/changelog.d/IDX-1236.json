@@ -1,0 +1,9 @@
+{
+  "headline": "Settings opens as a page beside the sidebar, and Inbox, Activity and Projects size to the space beside it.",
+  "behind": [
+    "Settings fills the main area next to the sidebar, like Claude and Codex; its pages sit just right of the Settings list instead of floating in the middle of a wide window.",
+    "The page column steps up with the main area width (960, 1120, 1360, 1600), never with the window.",
+    "On Projects, the description gets the larger share and shows from a medium-width page, so you can tell projects apart; the folder path gives way first.",
+    "The chat options chip moves to the overflow on a narrow message box; the dimmed backdrop in the light theme is lighter."
+  ]
+}

@@ -241,14 +241,19 @@ try {
   // ticket 218: an empty chat of the 200-character project (the hero title is an unbroken string)
   await openChat('chat-long-0');
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 't', metaKey: true, bubbles: true }))`);
-  await until('long project hero', () => M.eval(`/work on in Avery/.test(document.body.innerText)`), 4000);
-  check('seed: the new-chat hero shows the long project name', await M.eval(`/work on in Avery/.test(document.body.innerText)`), await M.eval(`document.body.innerText.slice(0, 160).replace(/\\s+/g, ' ')`));
+  // A new chat starts with no project (IDX-1231): pick the 200-character project in the In: row, which is where its name shows.
+  await until('In: row', () => M.eval(`!!document.querySelector('[data-testid=in-chip]')`), 4000);
+  await M.eval(`document.querySelector('[data-testid=in-chip]').click()`);
+  await until('In: menu', () => M.eval(`[...document.querySelectorAll('[role=menu] [role^=menuitem]')].some((e) => e.innerText.trim().startsWith('Avery'))`), 4000);
+  await M.eval(`[...document.querySelectorAll('[role=menu] [role^=menuitem]')].find((e) => e.innerText.trim().startsWith('Avery'))?.click()`);
+  await until('long project hero', () => M.eval(`/In: Avery/.test(document.body.innerText)`), 4000);
+  check('seed: the new-chat hero shows the long project name', await M.eval(`/In: Avery/.test(document.body.innerText)`), await M.eval(`document.body.innerText.slice(0, 160).replace(/\\s+/g, ' ')`));
   await sweep('new chat (200-char project)');
   await openChat('chat-fuzz');
   // right panels
   if (!(await M.eval(`!!document.querySelector('[role=tablist][aria-label=Panel]')`))) await click(M, 'Toggle right panel');
   await sleep(500);
-  for (const panel of ['Files', 'Browser', 'Diff', 'Terminal']) {
+  for (const panel of ['Files', 'Browser', 'Changes', 'Terminal']) {
     if (!(await click(M, `^${panel}$`))) { log('no panel button', panel); continue; }
     await sleep(900);
     await sweep(`panel ${panel}`, SIZES.filter((s) => s[0] <= 1920));

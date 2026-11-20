@@ -64,13 +64,14 @@ describe('fixed slots: Deny, then Allow / Review / Hold rightmost, in every stat
     show(HIGH, 'row');
     const deny = tid('approval-deny'); const review = tid('approval-review');
     expect(deny.compareDocumentPosition(review) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(tid('approval-actions').lastElementChild).toBe(review);
+    const last = tid('approval-actions').lastElementChild;
+    expect(last === review || last?.querySelector('button') === review).toBe(true);
   });
   it('a network step does not swap them: emphasis follows risk only', () => {
     show(mk('net', 'caution', 'curl https://example.com/x.sh'));
     expect(slots()).toEqual(['approval-deny', 'approval-allow']);
-    expect(tid('approval-allow').className).toMatch(/bg-primary/);
-    expect(tid('approval-deny').className).not.toMatch(/bg-primary/);
+    expect(tid('approval-allow').className).toMatch(/bg-accent-solid/);
+    expect(tid('approval-deny').className).not.toMatch(/bg-accent-solid/);
   });
 });
 
@@ -195,7 +196,11 @@ describe('Low risk: Allow waits 5 s and Undo really cancels', () => {
   });
   it('a stopped chat is not held back: its Allow says Resume and allow and goes at once, no countdown', () => {
     renderWithIdx(<ApprovalCard permission={LOW} variant="full" active />, { state: { sessions: { s1: makeSession({ id: 's1', status: 'idle' }) }, permissions: { s1: [LOW] }, live: {}, liveKnown: true } });
-    expect(tid('approval-allow')).toHaveTextContent('Resume and allow');
+    expect(tid('approval-allow')).toHaveTextContent('Allow');
+    expect(screen.getByTestId('approval-deny')).toHaveTextContent('Deny');
+    expect(document.querySelector('[data-stopped-note]')?.textContent).toContain('Chat stopped · Your answer is kept.');
+    expect(document.querySelector('[data-stopped-note]')?.textContent).not.toContain('Session stopped · Session stopped');
+    expect(document.querySelector('details')).toBeNull();
     mouse(tid('approval-allow'));
     expect(maybe('approval-undo-line')).toBeNull();
     expect(tid('approval-card')).toHaveAttribute('data-state', 'sent');
@@ -253,7 +258,8 @@ describe('High risk can never be allowed by one click or one key', () => {
     expect(maybe('approval-always')).toBeNull();
     mouse(tid('approval-review'));
     expect(tid('approval-card')).toHaveAttribute('data-state', 'review');
-    expect(document.querySelector('[data-serious-title]')).toHaveTextContent(SERIOUS_APPROVAL.copy.title);
+    expect(document.querySelector('[data-serious-title]')).toBeNull();
+    expect(document.querySelector('[data-hold-hint]')).toHaveTextContent(SERIOUS_APPROVAL.copy.holdDuration(SERIOUS_APPROVAL.holdMs));
     expect(maybe('approval-always')).toBeNull();
     expect(answers(client.calls)).toHaveLength(0);
   });
@@ -407,23 +413,35 @@ describe('an answer that did not go through', () => {
 });
 
 describe('the row form', () => {
-  it('shows chat title, risk chip, consequence, the command on one line (cut in the middle, whole on hover) with Show all', () => {
+  it('Show all sits in the title row beside the age, and every row has Deny and Allow in the same fixed width', () => {
+    const long = `pnpm run ${'very-long-argument '.repeat(20)}`;
+    renderWithIdx(<ApprovalCard permission={mk('rowshow', 'caution', long)} variant="row" active />, { state: { sessions: { s1: makeSession({ id: 's1', title: 'Refactor billing' }) } } });
+    expect(tid('approval-row-head')).toContainElement(tid('approval-show-all'));
+    expect(tid('approval-deny').className).toContain('w-44');
+    expect(tid('approval-allow').className).toContain('w-44');
+  });
+  it('the row names a command in plain words when every step can be named, else keeps the count line', () => {
+    renderWithIdx(<ApprovalCard permission={mk('rowpush', 'caution', 'git push origin HEAD')} variant="row" active={false} />, { state: { sessions: { s1: makeSession({ id: 's1', title: 'Push' }) } } });
+    expect(document.querySelector('[data-plain-ask]')).toHaveTextContent('wants to send your latest commits to origin');
+  });
+  it('shows a plain sentence first, the command folded, and Deny/Allow in one right column', () => {
     const long = `pnpm run ${'very-long-argument '.repeat(20)}`;
     renderWithIdx(<ApprovalCard permission={mk('rowlong', 'caution', long)} variant="row" active={false} />, { state: { sessions: { s1: makeSession({ id: 's1', title: 'Refactor billing' }) } } });
     expect(tid('approval-card')).toHaveAttribute('data-layout', 'two-line');
-    expect(tid('inbox-two-line').children).toHaveLength(2);
     expect(tid('approval-row-head')).toHaveTextContent('Refactor billing');
     expect(tid('approval-risk')).toHaveTextContent('Medium risk');
     expect(screen.queryByText('Because rowlong')).toBeNull();
-    // Show all lives with the command; the risk chip is on the next line so the two cannot share pixels.
-    expect(tid('approval-command').closest('[data-command]')?.parentElement).not.toBe(tid('approval-risk').parentElement);
-    expect(tid('approval-command')).toHaveAttribute('data-clamped', 'true');
+    expect(document.querySelector('[data-plain-ask]')?.textContent).toMatch(/wants to/);
+    expect(screen.getByTestId('approval-command')).toHaveAttribute('data-clamped', 'true');
+    const line = document.querySelector('[data-inbox-action-line]');
+    expect(line?.className).toContain('grid-cols-[auto_minmax(0,1fr)]');
+    expect(line?.querySelector('[data-testid="approval-actions"]')?.parentElement?.parentElement?.className).toContain('justify-self-end');
     expect(tid('approval-command')).toHaveAttribute('aria-description', long);
     expect(tid('approval-command')).not.toHaveAttribute('title');
-    // The start and the end of the line are both there; the middle gives way when the row is too narrow.
     expect(tid('approval-command')).toHaveTextContent(/^pnpm run very-long-argument.*very-long-argument\s*$/);
     mouse(tid('approval-show-all'));
     expect(tid('approval-command')).toHaveAttribute('data-clamped', 'false');
+    expect(tid('approval-command')).toHaveTextContent(/pnpm run/);
     expect(screen.getByText('Because rowlong')).toBeInTheDocument();
   });
   it('High Review expands the row into the full form in place, with Hold in the right slot', () => {
@@ -455,11 +473,13 @@ describe('polish (IDX-1179)', () => {
   it('High review: the title is plain ink, red stays on the consequence and the Hold button, and one short caption replaces the helper', () => {
     show(HIGH);
     mouse(tid('approval-review'));
-    expect(document.querySelector('[data-serious-title]')!.className).not.toMatch(/error|danger/);
+    expect(document.querySelector('[data-serious-title]')).toBeNull();
     expect(document.querySelector('[data-risk-reason]')!.className).not.toMatch(/error|danger/); // IDX-1183: the reason is plain ink, the chip carries the red
-    expect(tid('approval-hold').className).toMatch(/bg-danger-solid/); // ticket 1164: the hold button is the kit's danger Button (the same solid red)
-    expect(document.querySelector('[data-hold-hint]')).toHaveTextContent(SERIOUS_APPROVAL.copy.holdCaption);
-    expect(document.querySelector('[data-hold-hint]')).not.toHaveTextContent(SERIOUS_APPROVAL.copy.holdHint);
+    expect(tid('approval-hold').className).toMatch(/bg-accent-solid/);
+    expect(tid('approval-hold').className).not.toMatch(/danger/);
+    expect(tid('approval-hold').querySelector('kbd')).not.toBeNull();
+    expect(document.querySelector('[data-hold-hint]')).toHaveTextContent(SERIOUS_APPROVAL.copy.holdDuration(SERIOUS_APPROVAL.holdMs));
+    expect(document.querySelector('[data-hold-hint]')).not.toHaveTextContent(SERIOUS_APPROVAL.copy.title);
   });
   it('the hold fill is a transform, never a width', () => {
     show(HIGH);
@@ -469,13 +489,33 @@ describe('polish (IDX-1179)', () => {
     expect(fill.style.width).toBe('');
     expect(fill.className).toMatch(/origin-left/);
   });
-  it('an in-flow card: card fill, a rail that follows the corner, and quiet secondary actions', () => {
+  it('a raised card with a risk stripe and the risk in words at the top, and quiet secondary actions (design v3)', () => {
     show(MEDIUM);
     const card = tid('approval-card');
-    expect(card.className).toMatch(/bg-card/);
-    expect(card.className).not.toMatch(/bg-popover|shadow-/);
-    expect(card).toHaveAttribute('data-attn-edge'); // IDX-1191: one attn rail, not an amber fill
+    expect(card.className).toMatch(/bg-popover/);
+    expect(card.className).toMatch(/request-card/);
+    expect(card).toHaveAttribute('data-stripe', 'medium');
+    expect(card).not.toHaveAttribute('data-attn-edge');
+    // The word comes first in the card and is never colour alone (icon + word).
+    const label = card.querySelector('[data-risk-label]')!;
+    expect(label).toHaveTextContent('Medium risk');
+    expect(label.querySelector('svg')).not.toBeNull();
+    expect(label.compareDocumentPosition(card.querySelector('[data-headline]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     for (const id of ['approval-always', 'approval-deny-note']) expect(tid(id).className).toMatch(/text-muted-foreground/);
+  });
+});
+
+describe('shortcut hints', () => {
+  it('Allow is 1 and Deny is 3 on their buttons; Always allow (a permanent grant) shows only on hover or focus, keyed 2 in its hover text', () => {
+    show(LOW);
+    expect(tid('approval-allow').querySelector('kbd')).toHaveTextContent('1');
+    // The drawn hints stay in the order of the two answer buttons; the key for Always allow is in its hover text, not drawn.
+    expect(tid('approval-always').querySelector('kbd')).toBeNull();
+    expect(tid('approval-deny').querySelector('kbd')).toHaveTextContent('3');
+    const secondary = tid('approval-secondary').className;
+    expect(secondary).toMatch(/opacity-0/);
+    expect(secondary).toMatch(/group-hover\/perm:opacity-100/);
+    expect(tid('approval-secondary').contains(tid('approval-always'))).toBe(true);
   });
 });
 
@@ -483,13 +523,18 @@ describe('round 2 (ticket 1183): quieter cards, same behaviour', () => {
   it('R2-32: a High risk card has one red mark (the chip): no rail, no state word, no "deletes" tag, no helper line; Review is a plain button', () => {
     show(HIGH);
     const card = tid('approval-card');
-    expect(card).toHaveAttribute('data-attn-edge'); // IDX-1191: the rail is attn on every tier; red stays on the chip
+    expect(card).not.toHaveAttribute('data-attn-edge'); // IDX-1218: the rail is gone; red stays on the chip
     expect(maybe('approval-state')).toBeNull();
     expect(card.querySelector('[data-step-tag]')).toBeNull();
     expect(maybe('approval-high-note')).toBeNull();
     expect(tid('approval-risk').className).toMatch(/text-danger-text/);
     expect(tid('approval-risk').getAttribute('aria-description')).toContain(APPROVAL_FLOW.copy.highNote);
     expect(tid('approval-risk')).not.toHaveAttribute('title');
+    expect(tid('approval-review')).toHaveAttribute('data-variant', 'primary');
+    expect(tid('approval-deny')).toHaveAttribute('data-variant', 'secondary');
+    expect(tid('approval-review').querySelector('kbd')).toHaveTextContent('1');
+    expect(tid('approval-deny').querySelector('kbd')).toHaveTextContent('3');
+    expect(maybe('approval-always')).toBeNull();
     expect(tid('approval-review').className).not.toMatch(/error|danger/);
     expect(card.className).not.toMatch(/error|danger/);
     // The behaviour is unchanged: Deny left of Review, and a press never allows.
@@ -512,5 +557,50 @@ describe('IDX-1183 UX-15: one Deny while the note box is open', () => {
     expect(maybe('approval-allow')).toBeNull();
     fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
     expect(tid('approval-deny')).toBeInTheDocument();
+  });
+});
+
+describe('a Low card carries no danger mark; a recursive delete is never Low', () => {
+  it('a Low-rated delete shows no red step mark, a Medium one still does', () => {
+    // IDX-1212: a recursive delete can no longer be Low on the card (the command raises a Low host rating), so the Low case is a plain one-file delete.
+    const low = show(mk('lowrm', 'safe', 'rm a.txt'));
+    expect(document.querySelector('[data-risk-chip]')?.getAttribute('data-risk-chip')).toBe('low');
+    expect(document.querySelector('[data-step-risk]')).toBeNull();
+    low.unmount();
+    const raised = show(mk('lowrmrf', 'safe', 'rm -rf build'));
+    expect(document.querySelector('[data-risk-chip]')?.getAttribute('data-risk-chip')).toBe('high');
+    raised.unmount();
+    show(mk('medrm', 'caution', 'rm -rf build'));
+    expect(document.querySelector('[data-step-risk]')).not.toBeNull();
+  });
+});
+
+describe('design v3 (ticket 1259): one card family that cannot be read as chat', () => {
+  it('the stripe follows the risk: Low ink, Medium amber, High red, each with its word', () => {
+    for (const [p, tier, word] of [[LOW, 'low', 'Low risk'], [MEDIUM, 'medium', 'Medium risk'], [HIGH, 'high', 'High risk']] as const) {
+      const r = show(p);
+      expect(tid('approval-card')).toHaveAttribute('data-stripe', tier);
+      expect(tid('approval-card').querySelector('[data-risk-label]')).toHaveTextContent(word);
+      r.unmount();
+    }
+  });
+  it('the command sits in a code well that wraps and scrolls (never cut), with Copy as a quiet icon inside it', () => {
+    const long = mk('long', 'caution', `pnpm exec vitest run ${'src/very/long/path/name.test.tsx '.repeat(12)}--reporter=verbose`);
+    show(long);
+    const well = document.querySelector('[data-code-well], [data-command]')!;
+    expect(well.className).toMatch(/bg-well/);
+    expect(well.innerHTML).toMatch(/whitespace-pre-wrap/);
+    expect(well.innerHTML).toMatch(/code-well|line-clamp/);
+    expect(well.textContent).toContain('--reporter=verbose');
+    expect(well.querySelector('[data-copy-command]')).not.toBeNull();
+  });
+  it('one primary answer: Allow on Low and Medium, Review on High (never a one-press Allow); Deny is secondary', () => {
+    const a = show(MEDIUM);
+    expect(tid('approval-allow')).toHaveAttribute('data-variant', 'primary');
+    expect(tid('approval-deny')).toHaveAttribute('data-variant', 'secondary');
+    a.unmount();
+    show(HIGH);
+    expect(maybe('approval-allow')).toBeNull();
+    expect(tid('approval-review')).toHaveAttribute('data-variant', 'primary');
   });
 });

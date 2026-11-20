@@ -17,6 +17,8 @@ import { Loader } from './Surfaces';
 export const ROW_VARIANTS = ['list', 'setting', 'selectable', 'nav'] as const;
 export type RowVariant = (typeof ROW_VARIANTS)[number];
 export const ROW_SIZES = { md: 56, lg: 64 } as const;
+/** The status column before a chat title (a spinner, a dot). */
+const LEAD = SPACE.lg;
 
 /** Which CLI a chat runs on: the company mark (ticket 813), with the name for VoiceOver. */
 export function CliMark({ kind: raw }: { kind: string }) {
@@ -43,7 +45,7 @@ export interface RowProps {
   detailTone?: 'needs' | 'error' | 'new' | 'running' | undefined; detailLines?: number; detailMark?: string | undefined; flag?: string | undefined; strong?: boolean;
   /** Hides the hairline above (the first row of a group). */
   first?: boolean | undefined; onPress?: (() => void) | undefined; testID: string; accessory?: ReactNode; variant?: RowVariant; selected?: boolean;
-  accessibilityLabel?: string | undefined; accessibilityHint?: string | undefined; accessibilityState?: { expanded?: boolean; selected?: boolean } | undefined; children?: ReactNode;
+  accessibilityLabel?: string | undefined; accessibilityHint?: string | undefined; accessibilityState?: { expanded?: boolean; selected?: boolean } | undefined; /** Shown, but does nothing: the Mac cannot do this yet. */ disabled?: boolean; children?: ReactNode;
   /** A line under the detail (the pull request chip on a Done row). */
   footer?: ReactNode;
   /** `radio` for a one-of-many list (Appearance). */
@@ -56,45 +58,44 @@ export interface RowProps {
  * A list row: the chat title first (full width, with its age), then the CLI mark and project, then what happened behind a status dot. The mark and the dot
  * share one 16 pt column, so every line starts on the same edge. `strong` bolds the title (an unread reply).
  */
-export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detailLines = 2, detailMark, flag, strong, first, onPress, testID, accessory, variant = 'list', selected, accessibilityLabel, accessibilityHint, accessibilityState, children, role = 'button', footer, menu }: RowProps) {
+export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detailLines = 2, detailMark, flag, strong, first, onPress, testID, accessory, variant = 'list', selected, accessibilityLabel, accessibilityHint, accessibilityState, disabled, children, role = 'button', footer, menu }: RowProps) {
   const { c } = useTheme();
   // PH6 (phone web, mirrored): Working draws the loader glyph, an unread reply a dot at the row's right edge; needs and failed keep their dots.
-  const dotColor = detailTone === 'needs' ? c.attn : detailTone === 'error' ? c.danger : null;
-  const detailColor = detailTone === 'error' ? c['danger-text'] : detailTone === 'new' ? c['foreground-strong'] : c['muted-foreground'];
+  // IDX-1256: one status mark per row, in a fixed 16 pt column before the title: working spins, needs you and failed are dots in
+  // their status colour, an unread reply is a dot in the link blue. Done and idle draw nothing.
+  const dotColor = detailTone === 'needs' ? c.attn : detailTone === 'error' ? c.danger : detailTone === 'new' ? c.link : null;
+  const detailColor = detailTone === 'error' ? c['danger-text'] : detailTone === 'needs' ? c['attn-text'] : detailTone === 'new' ? c.foreground : c['muted-foreground'];
+  const marked = dotColor !== null || detailTone === 'running';
   const trailing = accessory !== undefined ? accessory
     : variant === 'setting' ? null
     : variant === 'selectable' ? (selected ? <Check color={c['foreground-strong']} /> : null)
     : <Chevron color={c['subtle-foreground']} dir="right" size={SPACE.md} />;
+  // The second line: what the chat is waiting on or what happened, after the CLI mark and the project. One line; the title says which chat.
+  const second = eyebrow || detail;
   const body = (
     <>
-      {!first ? <View style={[st.line, { backgroundColor: c.separator }]} /> : null}
+      {!first ? <View style={[st.line, { backgroundColor: c.separator }, marked || kind ? st.lineInset : null]} /> : null}
       <View style={st.main}>
         {children ?? (
           <>
             <View style={st.titleRow}>
-              <T style={[TYPE.body, strong ? SEMIBOLD : MEDIUM, st.shrink, st.grow, { color: c['foreground-strong'] }]} numberOfLines={2}>{title}</T>
+              {marked || kind ? (
+                <View style={st.lead} testID={detailTone === 'new' ? `${testID}-unread` : undefined} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                  {detailTone === 'running' ? <Loader size="tiny" /> : dotColor ? <View style={[st.dot, { backgroundColor: dotColor }]} /> : null}
+                </View>
+              ) : null}
+              <T style={[TYPE.body, strong || detailTone === 'new' ? SEMIBOLD : MEDIUM, st.shrink, st.grow, { color: c['foreground-strong'] }]} numberOfLines={detailLines > 1 && !kind ? 2 : 1}>{title}</T>
               {flag ? <Badge text={flag} tone={detailTone === 'error' ? 'danger' : 'attn'} /> : null}
               {age ? <T style={[TYPE.footnote, TYPE.num, st.age, { color: c['subtle-foreground'] }]}>{age}</T> : null}
-              {detailTone === 'new' ? <View style={[st.unread, { backgroundColor: c.foreground }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID={`${testID}-unread`} /> : null}
             </View>
-            {eyebrow || (kind && !detail) ? (
-              <View style={st.meta}>
-                <View style={st.lead}>{kind ? <CliMark kind={kind} /> : null}</View>
-                <T style={[TYPE.footnote, st.shrink, { color: c['muted-foreground'] }]} numberOfLines={1}>{eyebrow ?? ''}</T>
+            {second || kind ? (
+              <View style={[st.meta, marked || kind ? st.metaInset : null]}>
+                {kind ? <CliMark kind={kind} /> : null}
+                {eyebrow ? <T style={[TYPE.subhead, detail ? st.eyebrow : st.grow, { color: c['muted-foreground'] }]} numberOfLines={1}>{detail ? `${eyebrow} \u00b7` : eyebrow}</T> : null}
+                {detail ? <T style={[TYPE.subhead, st.shrink, st.grow, { color: detailColor }]} numberOfLines={kind ? 1 : detailLines}>{markText(detail, detailMark, c['foreground-strong'])}</T> : null}
               </View>
             ) : null}
-            {detail ? (
-              <View style={st.meta}>
-                {kind && !eyebrow ? <View style={[st.lead, st.leadTop]}><CliMark kind={kind} /></View> : null}
-                {dotColor || detailTone === 'running' ? (
-                  <View style={[st.lead, st.leadTop]}>
-                    {dotColor ? <View style={[st.dot, { backgroundColor: dotColor }]} /> : <Loader size="tiny" />}
-                  </View>
-                ) : null}
-                <T style={[TYPE.subhead, st.grow, { color: detailColor }]} numberOfLines={detailLines}>{markText(detail, detailMark, c['foreground-strong'])}</T>
-              </View>
-            ) : null}
-            {footer}
+            {footer ? <View style={marked || kind ? st.metaInset : null}>{footer}</View> : null}
           </>
         )}
       </View>
@@ -105,7 +106,7 @@ export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detail
   const rowStyle = trailing === null || (variant === 'selectable' && accessory === undefined) ? [st.row, st.rowEnd] : st.row;
   if (!onPress) return <View accessibilityRole="text" accessibilityLabel={accessibilityLabel} testID={testID} style={rowStyle}>{body}</View>;
   const pressable = (
-    <Pressable accessibilityRole={role} accessibilityLabel={accessibilityLabel} accessibilityHint={accessibilityHint} accessibilityState={{ ...(variant === 'selectable' ? { selected: !!selected } : null), ...accessibilityState }} onPress={onPress} onLongPress={menu && menu.length > 0 ? () => setMenuOpen(true) : undefined} testID={testID}
+    <Pressable accessibilityRole={role} accessibilityLabel={accessibilityLabel} accessibilityHint={accessibilityHint} accessibilityState={{ ...(variant === 'selectable' ? { selected: !!selected } : null), ...accessibilityState, ...(disabled ? { disabled: true } : null) }} disabled={disabled} onPress={onPress} onLongPress={menu && menu.length > 0 ? () => setMenuOpen(true) : undefined} testID={testID}
       style={({ pressed }) => [rowStyle, pressed ? { backgroundColor: c.hover } : null]}>
       {body}
     </Pressable>
@@ -150,17 +151,19 @@ function Check({ color }: { color: string }) {
 const st = StyleSheet.create({
   grow: { flex: 1 },
   shrink: { flexShrink: 1 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: ROW_SIZES.md, paddingVertical: SPACE.md, paddingLeft: SPACE.lg, paddingRight: SPACE.md },
+  row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: ROW_SIZES.md, paddingVertical: SPACE.sm + SPACE.xs / 2, paddingLeft: SPACE.lg, paddingRight: SPACE.md },
   /** No chevron at the end: the same 16 pt edge as the left. */
   rowEnd: { paddingRight: SPACE.lg },
   line: { position: 'absolute', top: 0, left: SPACE.lg, right: 0, height: HAIRLINE },
-  main: { flex: 1, gap: SPACE.xs },
-  titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.sm },
-  meta: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
-  lead: { width: SPACE.lg, alignItems: 'center', justifyContent: 'center' },
-  /** Puts the status dot on the first line of subhead text. */
-  leadTop: { alignSelf: 'flex-start', height: TYPE.subhead.lineHeight },
-  age: { marginTop: (TYPE.body.lineHeight! - TYPE.footnote.lineHeight!) / 2 },
-  dot: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs },
-  unread: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs, marginTop: (TYPE.body.lineHeight! - SPACE.sm) / 2 },
+  /** A row with a status column: the hairline starts where the title does, as in Mail and Messages. */
+  lineInset: { left: SPACE.lg + LEAD + SPACE.sm },
+  main: { flex: 1, gap: SPACE.xs / 2 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
+  meta: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm - SPACE.xs / 2 },
+  metaInset: { marginLeft: LEAD + SPACE.sm },
+  lead: { width: LEAD, alignItems: 'center', justifyContent: 'center' },
+  age: {},
+  /** The project gives way to what is waiting when both do not fit. */
+  eyebrow: { flexShrink: 1, maxWidth: '50%' },
+  dot: { width: SPACE.sm + SPACE.xs / 2, height: SPACE.sm + SPACE.xs / 2, borderRadius: SPACE.sm },
 });
