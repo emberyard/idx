@@ -9,8 +9,8 @@
     "build": "pnpm --filter @idx/tokens build && vite build",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "lab": "storybook dev -p 6016 --no-open",
-    "lab:build": "storybook build --output-dir storybook-static",
+    "lab": "pnpm --filter @idx/tokens build && storybook dev -p 6016 --no-open",
+    "lab:build": "pnpm --filter @idx/tokens build && storybook build --output-dir storybook-static",
     "lab:shots": "node scripts/lab-shots.mjs"
   },
   "dependencies": {

@@ -1,0 +1,10 @@
+{
+  "headline": "The loading picture always leaves once the app is ready.",
+  "fixed": [
+    "The loading picture over the window now leaves on its own after a moment even when its fade cannot run, so the app is never hidden behind it."
+  ],
+  "behind": [
+    "The screen lab rebuilds the design tokens before it builds, so its pictures never use stale motion values.",
+    "A test fails when a motion line reads a variable that nothing defines, and the lab pictures fail when the loading picture is still up after a second."
+  ]
+}
