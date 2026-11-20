@@ -4,7 +4,7 @@ import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { ChatResult, Session } from '@idx/protocol/schemas';
-import { go, hrefOf, loadCatchUp, loadChat, loadHome, loadWaiting, useConn } from '../app';
+import { hrefOf, loadCatchUp, loadHome, loadWaiting, useConn, useRoute, useSplit } from '../app';
 import { stageDraft } from '../share';
 import { usePhone } from '../store';
 import { MessageView, resultsOf } from '../parts/Message';
@@ -169,16 +169,14 @@ export function Home() {
   const projectName = (p: { name: string; quick?: boolean | undefined } | undefined): string | null => (p && !p.quick ? p.name : null);
 
   const v2On = useV2((s) => s.on);
-  const wide = useWide();
-  // A letter needs a chat that is waiting or working. Finished chats are the list, not an empty pane.
-  const desk = wide && (inbox.needsYou.length > 0 || inbox.running.length > 0);
-  useEffect(() => {
-    document.documentElement.toggleAttribute('data-desk', desk);
-    return () => document.documentElement.removeAttribute('data-desk');
-  }, [desk]);
+  // IDX-1256: beside an open chat (tablet, computer) the list marks the chat on the right.
+  const split = useSplit();
+  const route = useRoute();
+  const openId = split && (route.name === 'chat' || route.name === 'changes') ? route.id : null;
+  const here = (id: string): 'page' | undefined => (id === openId ? 'page' : undefined);
   return (
-    <main className={`screen screen-root${desk ? ' is-desk' : ''}`}>
-      <div className="desk-col">
+    <main className={`screen screen-root${split ? ' in-pane' : ''}`}>
+      <div className="list-col">
       <header className="large-bar">
         <div className="large-titles">
           <h1>{W.title}</h1>
@@ -190,29 +188,29 @@ export function Home() {
       {state === 'online' ? null : state === 'offline' && inbox.needsYou.length === 0 && load.count > 0
         ? <Section title={W.needs.heading(load.count)} tone="needs"><MacCard /></Section>
         : <div style={state === 'unpaired' ? { marginTop: '34vh' } : undefined}><MacCard /></div>}
-      {state === 'unpaired' || nothingYet || (!query && (desk ? Object.keys(sessions).length < 2 : inbox.needsYou.length > 0 || Object.keys(sessions).length < 2)) ? null : (
+      {state === 'unpaired' || nothingYet || (!query && (split ? Object.keys(sessions).length < 2 : inbox.needsYou.length > 0 || Object.keys(sessions).length < 2)) ? null : (
         <SearchField icon={<Icon name="search" />} value={query} onChange={setQuery} clearLabel={W.search.clear} placeholder={W.search.placeholder} aria-label={W.search.placeholder} data-testid="inbox-search" enterKeyHint="search" />
       )}
       {state === 'unpaired' ? null : !nothingYet && query.trim() ? <SearchResults query={query} now={now} /> : nothingYet ? (state === 'connecting' || state === 'online' ? <Skeleton lists /> : <EmptyState variant="page" data-testid="lists-unknown">{W.mac.unknown}</EmptyState>) : (
         <>
           {inbox.needsYou.length > 0 ? (
             <Section title={W.needs.heading(load.count)} action={allowAll} tone="needs">
-              <div className={`cards${needs.length === 1 ? ' cards-solo' : ''}`} data-testid="needs-you" aria-label={PHONE_WORDS.groups.needs}>{needs.map((r, i) => <NeedsCard key={r.session.id} row={r} now={now} quiet={wide} current={wide && i === 0} result={results.get(r.session.id)} />)}</div>
+              <div className={`cards${needs.length === 1 ? ' cards-solo' : ''}`} data-testid="needs-you" aria-label={PHONE_WORDS.groups.needs}>{needs.map((r) => <NeedsCard key={r.session.id} row={r} now={now} current={r.session.id === openId} result={results.get(r.session.id)} />)}</div>
             </Section>
           ) : inbox.running.length > 0 ? null : load.count === 0 && (known || fromCache || state === 'offline') ? (
-            <EmptyAction style={{ alignItems: 'center', textAlign: 'center', justifyContent: 'center', minHeight: '40vh', width: '100%' }}>
+            <EmptyAction style={split ? { width: '100%' } : { alignItems: 'center', textAlign: 'center', justifyContent: 'center', minHeight: '40vh', width: '100%' }}>
               {known && loadedAt ? <p className="mac-status-line" data-testid="mac-status-line">{`${W.mac.name} · ${W.mac.online} · ${PHONE_WEB.copy.time.checked(clock(loadedAt))}`}</p> : null}
               <EmptyState lead data-testid="nothing-needs-you">{known ? A.nothingNeedsYou : (Object.keys(sessions).length === 0 ? W.mac.unknown : W.nothingNeededAt(clock(fromCache ? loadedAt! : lastOnlineAt ?? loadedAt!)))}</EmptyState>
-              {known ? <ButtonLink variant="secondary" href={hrefOf({ name: 'new-chat', projectId: '' })} data-testid="start-chat">{W.startChat}</ButtonLink> : null}
+              {known && !split ? <ButtonLink variant="secondary" href={hrefOf({ name: 'new-chat', projectId: '' })} data-testid="start-chat">{W.startChat}</ButtonLink> : null}
             </EmptyAction>
           ) : null}
 
           {inbox.running.length > 0 ? (
             inbox.running.length === 1 ? (
             <ul className="list list-solo" data-testid="running" aria-label={PHONE_WORDS.groups.working}>
-              {running.map(({ session, project }, i) => (
+              {running.map(({ session, project }) => (
                 <li key={session.id}>
-                  <RowLink size="lg" href={hrefOf({ name: 'chat', id: session.id })} data-open={wide && inbox.needsYou.length === 0 && i === 0 ? '' : undefined}>
+                  <RowLink size="lg" href={hrefOf({ name: 'chat', id: session.id })} aria-current={here(session.id)}>
                     <RowLead aria-hidden><Loader /></RowLead>
                     <RowMain>
                       <RowTitle dir="auto">{session.title || GLOSSARY.newChat}</RowTitle>
@@ -232,9 +230,9 @@ export function Home() {
             ) : (
             <Section title={PHONE_WORDS.groups.working} count={inbox.running.length} tone="quiet">
               <ul className="list" data-testid="running">
-                {running.map(({ session, project }, i) => (
+                {running.map(({ session, project }) => (
                   <li key={session.id}>
-                    <RowLink size="lg" href={hrefOf({ name: 'chat', id: session.id })} data-open={wide && inbox.needsYou.length === 0 && i === 0 ? '' : undefined}>
+                    <RowLink size="lg" href={hrefOf({ name: 'chat', id: session.id })} aria-current={here(session.id)}>
                       <RowLead aria-hidden><Loader /></RowLead>
                       <RowMain>
                         <RowTitle dir="auto">{session.title || GLOSSARY.newChat}</RowTitle>
@@ -264,7 +262,7 @@ export function Home() {
                     const files = r ? filesLine(r) : null;
                     return (
                       <li key={session.id}>
-                        <RowLink size="lg" href={hrefOf({ name: 'chat', id: session.id })} data-unread={unread || undefined} data-testid="done-row">
+                        <RowLink size="lg" href={hrefOf({ name: 'chat', id: session.id })} aria-current={here(session.id)} data-unread={unread || undefined} data-testid="done-row">
                           <RowMain>
                             <RowTitle dir="auto">{session.title || GLOSSARY.newChat}</RowTitle>
                             <RowSummaryText dir="auto" danger={failed}>{doneLine(session, r, failed)}</RowSummaryText>
@@ -291,103 +289,6 @@ export function Home() {
         </>
       )}
       </div>
-      {desk ? <DeskStage inbox={inbox} /> : null}
     </main>
-  );
-}
-
-export function useWide(): boolean {
-  const [wide, setWide] = useState(false);
-  useEffect(() => {
-    if (typeof matchMedia !== 'function') return undefined;
-    const mq = matchMedia('(min-width: 1100px)');
-    const on = () => setWide(mq.matches);
-    on();
-    mq.addEventListener('change', on);
-    return () => mq.removeEventListener('change', on);
-  }, []);
-  return wide;
-}
-
-/** Wide window: the list is a phone column. The rest of the window is that chat's thread, not a second copy of the card. */
-function DeskStage({ inbox }: { inbox: ReturnType<typeof inboxV2Of> }) {
-  const conn = useConn();
-  const need = inbox.needsYou[0];
-  const run = inbox.running[0];
-  const focus = need?.session ?? run?.session;
-  const focusId = focus?.id;
-  const chat = usePhone((s) => (focusId ? s.chats[focusId] : undefined));
-  useEffect(() => {
-    if (!focusId) return undefined;
-    if (usePhone.getState().chats[focusId]?.loaded) return undefined;
-    void loadChat(conn, focusId).catch(() => undefined);
-    return undefined;
-  }, [conn, focusId]);
-  const waiting = usePhone((s) => (need ? s.waiting[need.session.id] : undefined));
-  const command = waiting && !waiting.isQuestion ? waiting.description : undefined;
-  const ask = waiting?.title ?? waiting?.displayName ?? waiting?.tool;
-  const reason = waiting?.risk?.reason && waiting.risk.reason !== ask ? waiting.risk.reason : null;
-  const messages = chat?.messages ?? [];
-  const results = useMemo(() => resultsOf(messages), [messages]);
-  const kicker = need
-    ? [need.project && !need.project.quick ? need.project.name : null, when(need.item.since, Date.now())].filter(Boolean).join(' · ')
-    : run ? [run.project && !run.project.quick ? run.project.name : null, statusWord(run.session.status), when(run.session.lastEventAt, Date.now())].filter(Boolean).join(' · ') : '';
-  return (
-    <aside className="desk-stage" data-testid="desk-stage">
-      {focus ? (
-        <div className="desk-read">
-          {need && kicker ? <p className="desk-kicker">{kicker}</p> : null}
-          <h2 dir="auto">{ask || focus.title || GLOSSARY.newChat}</h2>
-          <div className="desk-side">
-          {command ? <pre className="cmd-text"><code>{command}</code></pre> : null}
-          {reason ? <p className="desk-note" dir="auto">{reason}</p> : null}
-          {!need && run ? <p className="working" role="status" data-testid="desk-working"><span className="pulse" aria-hidden />{kicker}</p> : null}
-          {!need && run && messages.length === 0 && run.session.preview ? <p className="desk-note" dir="auto">{run.session.preview}</p> : null}
-          {need && waiting && (swipeApprovable(waiting) || (riskKind(waiting) === 'high' && !waiting.isQuestion && !waiting.elicitation)) ? (
-            <div className="desk-decide">
-              <ToolActions p={waiting} sessionId={need.session.id} variant="inbox" onLater={() => { void conn.call('snooze.set', { sessionId: need.session.id, wakeAt: null }).catch(() => undefined); }} onReview={() => go({ name: 'chat', id: need.session.id })} />
-            </div>
-          ) : need ? (
-            <div className="desk-decide">
-              <div className="actions actions-row">
-                <Button variant="primary" data-testid="open" onClick={() => go({ name: 'chat', id: need.session.id })}>{ask || focus.title || GLOSSARY.newChat}</Button>
-              </div>
-            </div>
-          ) : null}
-          </div>
-          {messages.length > 0 ? (
-            <div className="desk-thread" data-testid="desk-thread">
-              {messages.map((m) => <MessageView key={m.id} m={m} results={results} />)}
-            </div>
-          ) : null}
-        </div>
-      ) : null}
-    </aside>
-  );
-}
-
-function DeskReply({ id }: { id: string }) {
-  const conn = useConn();
-  const [text, setText] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState<string | null>(null);
-  return (
-    <form className="composer desk-reply" data-testid="desk-reply" onSubmit={(e) => {
-      e.preventDefault();
-      const t = text.trim();
-      if (!t || busy) return;
-      setBusy(true);
-      setFailed(null);
-      void conn.call('session.send', { id, input: { text: t } }).then(() => { go({ name: 'chat', id }); }).catch((err: unknown) => {
-        setFailed(err instanceof Error ? err.message : String(err));
-        setBusy(false);
-      });
-    }}>
-      {failed ? <p className="error-text" role="alert">{failed}</p> : null}
-      <div className="composer-row">
-        <Textarea bare aria-label={A.messagePlaceholder} placeholder={A.messagePlaceholder} rows={1} value={text} data-testid="desk-composer" onChange={(e) => setText(e.target.value)} enterKeyHint="send" />
-        {text.trim() || busy ? <IconButton type="submit" round="primary" data-testid="desk-send" aria-label={PHONE_WORDS.buttons.send} disabled={busy}><Icon name="up" /></IconButton> : null}
-      </div>
-    </form>
   );
 }

@@ -396,7 +396,6 @@ a { color: inherit; text-decoration: none; }
 .composer { border-top: 0; background: var(--idx-background); padding: calc(var(--s) * 2) var(--pad-x-right) calc(var(--s) * 2.5 + env(safe-area-inset-bottom)) var(--pad-x-left); display: flex; flex-direction: column; gap: calc(var(--s) * 2); }
 .round-btn.is-hot { color: var(--idx-foreground); background: var(--idx-muted); }
 .btn:focus-visible, .tab:focus-visible, .seg:focus-visible, .row:focus-visible, .icon-btn:focus-visible { outline: 2px solid var(--idx-ring); outline-offset: 2px; }
-.composer-row { display: flex; align-items: flex-end; gap: calc(var(--s) * 2); }
 .will-send { display: flex; flex-direction: column; gap: calc(var(--s) * 2); }
 .will-send-label { margin: 0; font-size: var(--idx-ios-footnote); color: var(--idx-muted-foreground); }
 .will-send-label { text-align: end; }
@@ -405,7 +404,6 @@ a { color: inherit; text-decoration: none; }
 .will-send-item .msg-user { opacity: 0.7; }
 .will-send-item .msg-meta { display: none; }
 .will-send-actions { display: flex; gap: calc(var(--s) * 2); }
-.composer textarea { flex: 1; min-width: 0; min-height: var(--touch); max-height: var(--idx-size-phone-panel-max); padding: calc(var(--s) * 2.5) calc(var(--s) * 4); border-radius: var(--idx-radius-xl); border: var(--idx-size-phone-hairline) solid var(--idx-field-border); background: var(--idx-message); resize: none; field-sizing: content; font-size: var(--idx-ios-body); }
 .composer-note { margin: 0; font-size: var(--idx-ios-footnote); line-height: var(--idx-ios-leading-footnote); color: var(--idx-muted-foreground); }
 
 /* IDX-624 S2: switches on the Alerts screen. */
@@ -536,64 +534,8 @@ a { color: inherit; text-decoration: none; }
 .tab[aria-current='page'] .tab-label { font-weight: 600; }
 .tab-count { position: absolute; top: calc(var(--s) * -1.25); left: calc(var(--s) * 3.25); min-width: calc(var(--s) * 4.5); height: calc(var(--s) * 4.5); padding: 0 calc(var(--s) * 1.25); border-radius: var(--idx-size-phone-pill); background: var(--idx-phone-attn-fill); color: var(--idx-phone-on-attn); font-size: var(--idx-ios-footnote); line-height: calc(var(--s) * 4.5); font-weight: 600; text-align: center; box-shadow: 0 0 0 calc(var(--s) * 0.5) var(--idx-background); }
 
-/* A tablet gets a readable centred column (the phone layout, not a stretched one). */
 @media (min-width: 700px) {
   .list, .mac-card, .card, .result { border-radius: var(--idx-radius-xl); }
-}
-@media (min-width: 1100px) {
-  .screen-settings, .screen-edge { margin-left: auto; margin-right: auto; }
-  .screen-edge .btn-wide { width: auto; align-self: flex-start; }
-  .screen-settings { max-width: calc(var(--s) * 88); }
-  .screen-root:not(.is-desk) { min-height: 100dvh; max-width: calc(var(--s) * 88); display: flex; flex-direction: column; justify-content: center; padding-bottom: var(--tabbar-full); }
-  .screen-root:not(.is-desk):has(.search) { justify-content: flex-start; padding-top: calc(var(--gap) * 2); }
-  .screen-root:not(.is-desk) .desk-col { width: 100%; }
-  .screen-root:not(.is-desk) .quiet-cta { align-items: flex-start; width: 100%; text-align: left; }
-  .screen-root:not(.is-desk) .quiet-cta .empty { margin-left: 0; margin-right: 0; }
-  .screen-root:not(.is-desk) .section { padding-left: 0; padding-right: 0; }
-  .screen-chat { max-width: calc(var(--s) * 180); height: 100dvh; margin-left: auto; margin-right: auto; }
-  .screen-chat.is-desk { max-width: none; width: 100%; margin: 0; }
-  .screen-chat.is-desk .chat-body { height: 100dvh; min-height: 0; width: min(100%, calc(var(--s) * 240)); max-width: calc(var(--s) * 240); margin-right: auto; padding: calc(var(--gap) * 4) calc(var(--gap) * 4) calc(var(--gap) * 2); }
-  .desk-letter-title { margin: 0; font-size: var(--idx-ios-title); line-height: var(--idx-ios-leading-title); font-weight: 600; letter-spacing: -0.022em; }
-  .screen-chat.is-desk .msg-user, .desk-thread .msg-user { align-self: flex-start; max-width: 100%; margin: 0; padding: calc(var(--s) * 2) 0 calc(var(--s) * 2) calc(var(--s) * 3); border-radius: 0; border-left: calc(var(--s) * 0.5) solid var(--idx-border); background: transparent; color: var(--idx-foreground); font-size: var(--idx-ios-body); }
-  .chat-short .chat-body { justify-content: flex-start; padding-top: calc(var(--gap) * 2); }
-  .chat-short .composer { margin-top: 0; }
-  .screen-chat .composer { margin-top: auto; }
-  .screen-chat.is-desk.chat-short .composer { margin-top: calc(var(--s) * 6); }
-  .is-desk { display: grid; grid-template-columns: minmax(calc(var(--s) * 72), calc(var(--s) * 88)) minmax(0, 1fr); max-width: none; width: 100%; min-height: 100dvh; margin: 0; padding-bottom: 0; }
-  .is-desk .desk-col { min-width: 0; border-right: var(--line); }
-  .desk-stage { display: flex; align-items: stretch; justify-content: flex-start; height: 100dvh; overflow: auto; padding: calc(var(--gap) * 4) calc(var(--gap) * 4) calc(var(--gap) * 3); }
-  .desk-read { width: min(100%, calc(var(--s) * 240)); display: flex; flex-direction: column; gap: calc(var(--s) * 3); }
-  .desk-reply { margin-top: calc(var(--s) * 4); padding-left: 0; padding-right: 0; background: none; }
-  .desk-thread { display: flex; flex-direction: column; gap: calc(var(--s) * 4); margin-top: calc(var(--s) * 2); padding-top: calc(var(--s) * 4); border-top: var(--line); }
-  .desk-read:not(:has(.desk-decide)) .desk-thread { border-top: 0; margin-top: calc(var(--s) * 3); padding-top: 0; }
-  .is-desk .chev { display: none; }
-  .desk-decide [data-testid="review"].btn-primary { background: transparent; color: var(--idx-foreground); border: var(--line); box-shadow: none; }
-  .desk-decide [data-testid="deny"] { background: var(--idx-foreground); color: var(--idx-background); border-color: transparent; }
-  .desk-chats { list-style: none; margin: calc(var(--s) * 2) 0 0; padding: 0; display: flex; flex-direction: column; }
-  .desk-chats a { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; column-gap: calc(var(--s) * 3); row-gap: calc(var(--s) * 0.5); padding: calc(var(--s) * 2) 0; border-bottom: var(--line); color: var(--idx-foreground); font-size: var(--idx-ios-body); }
-  .desk-chats a > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .desk-read .desk-chats a { display: block; }
-  .desk-read .desk-chats .row-meta { display: inline; margin-left: calc(var(--s) * 2); }
-  .desk-chats .rail-line { grid-column: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--idx-muted-foreground); font-size: var(--idx-ios-footnote); line-height: var(--idx-ios-leading-footnote); font-weight: 400; }
-  .desk-read .desk-chats .rail-line { display: block; }
-  .desk-chats a[aria-current='page'] { font-weight: 600; background: var(--idx-hover); margin: 0 calc(var(--s) * -2); padding-left: calc(var(--s) * 2); padding-right: calc(var(--s) * 2); border-radius: var(--idx-radius-lg); border-bottom-color: transparent; }
-  .desk-col .desk-chats { margin: calc(var(--s) * 2) var(--pad-x-right) 0 var(--pad-x-left); }
-  .desk-kicker { margin: 0 0 calc(var(--s) * 2); font-size: var(--idx-ios-subhead); font-weight: 400; color: var(--idx-muted-foreground); }
-  .desk-read h2 { margin: 0; font-size: var(--idx-ios-title); line-height: var(--idx-ios-leading-title); font-weight: 600; letter-spacing: -0.022em; }
-  .desk-note { margin: calc(var(--s) * 2) 0 0; color: var(--idx-foreground); }
-  html[data-desk] .tabbar { width: min(var(--column), calc(var(--s) * 88)); left: 0; right: auto; margin: 0; justify-content: flex-start; }
-  .desk-decide .actions-row { position: static; width: auto; margin: 0; padding: 0; background: none; border: 0; backdrop-filter: none; -webkit-backdrop-filter: none; justify-content: flex-start; }
-  .desk-decide .actions-row .btn-later { margin-right: 0; }
-  .tabbar-row { width: 100%; }
-  .screen-chat.is-desk .sheet-back:has(.mode-pick) { background: transparent; align-items: flex-end; justify-content: center; padding-bottom: calc(var(--s) * 32); }
-  .screen-chat.is-desk .sheet.mode-pick { width: min(100%, var(--column)); border-radius: var(--idx-radius-xl); max-height: calc(var(--s) * 90); padding-bottom: calc(var(--gap) * 1.25); box-shadow: var(--idx-shadow-dialog); }
-  .screen-chat.is-desk .sheet.mode-pick::before { content: none; }
-}
-@media (min-width: 1800px) {
-  .desk-read, .screen-chat.is-desk .chat-body { width: min(100%, calc(var(--s) * 240)); max-width: calc(var(--s) * 240); }
-  .desk-stage { justify-content: flex-start; }
-  .desk-side { display: flex; flex-direction: column; gap: calc(var(--s) * 3); }
-  .screen-chat.is-desk .chat-body { margin-left: 0; margin-right: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -651,16 +593,6 @@ a { color: inherit; text-decoration: none; }
   border-top: var(--line);
 }
 .cards-solo .needs-card .actions-row { box-shadow: none; }
-@media (min-width: 1100px) {
-  .cards-solo .actions-row { left: 0; right: auto; width: var(--column); margin: 0; bottom: calc(var(--tabbar-full) + var(--s) * 4); padding-right: calc(var(--s) * 5); }
-  .is-desk .cards-solo .cmd-text, .is-desk .cards-solo .notice { display: none; }
-  .is-desk .needs-title { min-height: 0; padding: 0; font-size: var(--idx-ios-footnote); }
-  .is-desk .needs-card { gap: calc(var(--s) * 1); padding: calc(var(--s) * 2.5) calc(var(--s) * 2.5); background: transparent; border: 0; border-radius: 0; box-shadow: none; border-bottom: var(--line); }
-  .is-desk .needs-ask { -webkit-line-clamp: 2; font-size: var(--idx-ios-headline); }
-  .is-desk .needs-card[data-risk='high'] { box-shadow: none; }
-  .is-desk .needs-card[data-open], .is-desk .row[data-open] { margin-left: 0; margin-right: 0; border-radius: 0; background: var(--idx-muted); border-bottom-color: transparent; }
-  .desk-read .cmd-text { margin-top: 0; }
-}
 .needs-label { display: inline-flex; align-items: center; gap: calc(var(--s) * 2); font-size: var(--idx-ios-footnote); font-weight: 600; color: var(--idx-attn-text); }
 .needs-label i { width: calc(var(--s) * 2); height: calc(var(--s) * 2); border-radius: var(--idx-size-phone-round); background: var(--idx-attn); }
 .needs-label-danger { color: var(--idx-danger-text); }
@@ -680,19 +612,11 @@ b, strong, .rich strong { font-weight: 600; }
 .rich td, .rich th { overflow-wrap: normal; word-break: normal; hyphens: auto; }
 
 /* IDX-922: one composer bar: the box grows to five lines then scrolls inside; Stop and Send sit inside it (Send is ink only with text). */
-.composer-row { align-items: flex-end; gap: calc(var(--s) * 1); padding: calc(var(--s) * 1) calc(var(--s) * 1) calc(var(--s) * 1) 0; border-radius: var(--idx-radius-xl); border: var(--idx-size-phone-hairline) solid var(--idx-field-border); background: var(--idx-card); }
-.composer-row:has(.composer-tools) { flex-direction: column; align-items: stretch; gap: 0; padding: calc(var(--s) * 1); }
-.composer-tools { display: flex; align-items: center; min-width: 0; min-height: var(--touch); gap: calc(var(--s) * 1); flex-wrap: wrap; }
-.composer-actions { margin-left: auto; display: flex; align-items: center; flex: none; }
 .composer-stop { flex: none; border-radius: var(--idx-size-phone-pill); padding-inline: calc(var(--s) * 3); }
-.composer-row:has(.composer-stop) { padding: calc(var(--s) * 1) calc(var(--s) * 2) calc(var(--s) * 2) calc(var(--s) * 1); }
 .stop-glyph { width: calc(var(--s) * 4); height: calc(var(--s) * 4); border-radius: calc(var(--s) * 0.5); background: currentColor; flex: none; }
-.composer-row:has(:focus-visible) { border-color: var(--idx-ring); }
 .mode-inline { flex: 0 1 auto; min-width: 0; max-width: 100%; align-self: center; display: inline-flex; align-items: center; gap: calc(var(--s) * 1); border: 0; background: transparent; color: var(--idx-muted-foreground); font-size: var(--idx-ios-footnote); font-weight: 400; min-height: var(--touch); padding: 0 calc(var(--s) * 2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dictate-btn { width: 0; min-width: 0; padding: 0; opacity: 0; overflow: hidden; border: 0; }
-.composer-row:has(:focus-visible) .dictate-btn, .dictate-btn.is-hot { width: var(--touch); min-width: var(--touch); opacity: 1; }
 /* IDX-1211: the message field stays at least 160 px and on its own row, so "Message" does not wrap at 320. field-sizing:content would shrink it to the placeholder. */
-.composer .composer-row textarea { width: 100%; min-width: min(100%, 160px); field-sizing: fixed; border: 0; background: none; border-radius: 0; outline: none; min-height: var(--touch); max-height: calc(var(--idx-ios-leading-body) * 5 + var(--s) * 5); overflow-y: auto; padding: calc(var(--s) * 2.5) calc(var(--s) * 2) calc(var(--s) * 2.5) calc(var(--s) * 4); }
 .search { position: relative; padding: calc(var(--s) * 2) var(--pad-x-right) 0 var(--pad-x-left); }
 .search .icon { position: absolute; left: calc(var(--pad-x-left) + var(--s) * 3.5); top: calc(var(--s) * 2 + (var(--touch) - var(--s) * 5) / 2); width: calc(var(--s) * 5); height: calc(var(--s) * 5); color: var(--idx-subtle-foreground); pointer-events: none; }
 .search input { -webkit-appearance: none; appearance: none; width: var(--full); min-height: var(--touch); padding: 0 calc(var(--s) * 4) 0 calc(var(--s) * 10); border-radius: var(--idx-radius-xl); border: 0; background: var(--idx-muted); font-size: var(--idx-ios-body); color: var(--idx-foreground); }
@@ -791,3 +715,134 @@ b, strong, .rich strong { font-weight: 600; }
 .meter-row[data-state='near'] .meter-ring { background: conic-gradient(var(--idx-attn) var(--meter-pct, 0%), var(--idx-muted) 0); }
 .meter-row[data-state='reached'] .meter-ring { background: conic-gradient(var(--idx-danger) var(--meter-pct, 0%), var(--idx-muted) 0); }
 .skeleton-block { height: calc(var(--s) * 14); border-radius: var(--idx-radius-xl); background: var(--idx-muted); }
+
+/* ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ * IDX-1256: the phone web overhaul (DESIGN-V3 §1 and §3). Three surfaces (page, panel, raised) told apart by fill and one hairline, never boxes
+ * in boxes. One accent (the steel blue once the foundations land; the ink button until then) for the primary action, the open row and focus.
+ * From 768 px wide the app is two panes: the list on a panel surface at the left, the chosen screen on the page at the right.
+ * ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── */
+:root {
+  --accent: var(--idx-accent-solid, var(--idx-primary));
+  --on-accent: var(--idx-accent-on, var(--idx-primary-foreground));
+  --accent-tint: var(--idx-accent-surface, var(--idx-overlay-selected));
+  /* The reading column: 760 for prose, on every width that has room for it. */
+  --read: calc(var(--s) * 190);
+  --pane: clamp(calc(var(--s) * 80), 34vw, calc(var(--s) * 100));
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+/* A header is a quiet strip: one hairline, no drop shadow under it. */
+.bar { box-shadow: none; }
+.bar-title h1 { font-size: var(--idx-ios-headline); }
+
+/* The primary action carries the accent; everything else is ink on its surface. */
+.btn-primary, .round-primary { background: var(--accent); color: var(--on-accent); }
+.btn-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, var(--idx-background)); }
+.btn-primary:active:not(:disabled), .round-primary:active:not(:disabled) { background: color-mix(in srgb, var(--accent) 76%, var(--idx-background)); }
+.btn:not(.btn-primary):not(.btn-danger):not(.btn-hold):hover:not(:disabled) { background: var(--idx-hover); }
+.btn, .round-btn, .icon-btn, .row, .needs-card, .composer-box { transition: background-color var(--idx-motion-fast) var(--ease-out), border-color var(--idx-motion-fast) var(--ease-out), transform var(--idx-motion-fast) var(--ease-out); }
+
+/* Messages: yours is a raised bubble at the right; the agent's answer is plain reading text. 24 px between turns. */
+.thread-fill { gap: calc(var(--s) * 5); width: 100%; max-width: var(--read); margin-left: auto; margin-right: auto; }
+.msg-user { background: var(--idx-card); border: 0; border-radius: calc(var(--s) * 4); padding: calc(var(--s) * 2.5) calc(var(--s) * 3.5); max-width: min(var(--idx-size-phone-bubble-max), 85%); }
+.msg-agent { animation: msg-in var(--idx-motion-base) var(--ease-out) both; }
+@keyframes msg-in { from { opacity: 0; transform: translateY(calc(var(--s) * 1)); } }
+
+/* The message box: one raised box above the safe area. The field on top; under it + at the left, what the chat runs on, the mic slot and Send. */
+.composer { background: linear-gradient(to bottom, transparent, var(--idx-background) calc(var(--s) * 3)); padding: calc(var(--s) * 2) var(--pad-x-right) calc(var(--s) * 3 + env(safe-area-inset-bottom)) var(--pad-x-left); }
+.composer > * { width: 100%; max-width: var(--read); margin-left: auto; margin-right: auto; }
+.composer-box { display: flex; flex-direction: column; min-width: 0; border-radius: calc(var(--s) * 5); background: var(--idx-card); border: var(--idx-size-phone-hairline) solid var(--idx-border); box-shadow: var(--idx-shadow-menu); }
+.composer-box:focus-within { border-color: var(--idx-field-border); }
+.composer-box textarea { display: block; width: 100%; min-width: 0; min-height: calc(var(--touch) + var(--s) * 2); max-height: calc(var(--idx-ios-leading-body) * 6 + var(--s) * 4); padding: calc(var(--s) * 3.5) calc(var(--s) * 4) calc(var(--s) * 1); border: 0; background: none; color: var(--idx-foreground); font-size: var(--idx-ios-body); line-height: var(--idx-ios-leading-body); resize: none; outline: none; overflow-y: auto; field-sizing: content; }
+.composer-box textarea::placeholder { color: var(--idx-composer-placeholder); }
+.composer-bar { display: flex; align-items: center; gap: calc(var(--s) * 0.5); min-width: 0; padding: 0 calc(var(--s) * 1.5) calc(var(--s) * 1.5) calc(var(--s) * 1); }
+.composer-runs { flex: 1; min-width: 0; display: flex; align-items: center; overflow: hidden; }
+.composer-runs .mode-inline { flex: 0 1 auto; min-width: 0; padding: 0 calc(var(--s) * 2); border-radius: var(--idx-size-phone-pill); color: var(--idx-muted-foreground); font-size: var(--idx-ios-footnote); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.composer-runs .mode-inline:hover { background: var(--idx-hover); color: var(--idx-foreground); }
+.composer-runs .mode-inline > span { overflow: hidden; text-overflow: ellipsis; }
+.composer-bar .round-btn { width: var(--touch); height: var(--touch); }
+.composer-add { background: transparent; color: var(--idx-muted-foreground); }
+.composer-add:hover { background: var(--idx-hover); color: var(--idx-foreground); }
+.composer-add .icon { stroke-width: 2; }
+.composer-mic { display: inline-flex; flex: none; }
+.composer-mic:empty { display: none; }
+.composer-mic .dictate-btn { width: var(--touch); min-width: var(--touch); opacity: 1; background: transparent; color: var(--idx-muted-foreground); }
+.composer-mic .dictate-btn.is-hot { background: var(--idx-muted); color: var(--idx-foreground); }
+.composer-send:disabled { background: var(--idx-muted); color: var(--idx-subtle-foreground); opacity: 1; }
+.composer-stop .stop-glyph { width: calc(var(--s) * 3.5); height: calc(var(--s) * 3.5); border-radius: calc(var(--s) * 0.75); }
+.sheet-note { margin: calc(var(--s) * 2) 0 0; color: var(--idx-muted-foreground); font-size: var(--idx-ios-footnote); line-height: var(--idx-ios-leading-footnote); }
+
+/* A waiting request: a raised card that cannot pass for a message. A 3 px risk stripe at the left edge, the risk in words on top, the ask as
+   the title, why it is risky, the command in a well, then Deny and Allow at the right in the thumb's reach. */
+.dock-card { padding-top: calc(var(--s) * 3); }
+.dock-card > * { width: 100%; max-width: var(--read); margin-left: auto; margin-right: auto; }
+.card-risk { position: relative; overflow: hidden; border-radius: calc(var(--s) * 3); background: var(--idx-card); border: var(--line); box-shadow: var(--idx-shadow-menu); padding: calc(var(--s) * 4) calc(var(--s) * 4) calc(var(--s) * 4) calc(var(--s) * 5); }
+.card-risk::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--s) * 0.75); background: var(--idx-subtle-foreground); }
+.card-risk.card-medium::before { background: var(--idx-attn); }
+.card-risk.card-high::before { background: var(--idx-danger); }
+.approval-top { align-items: center; }
+.approval-title { margin: 0; font-size: var(--idx-ios-headline); line-height: var(--idx-ios-leading-headline); font-weight: 600; overflow-wrap: anywhere; }
+.approval-why { margin: 0; color: var(--idx-muted-foreground); font-size: var(--idx-ios-subhead); line-height: var(--idx-ios-leading-subhead); }
+.card-risk.card-high .approval-why { color: var(--idx-foreground); }
+.card-risk .cmd-text { border-left: 0; border-radius: var(--idx-radius-md); background: var(--idx-muted); padding: calc(var(--s) * 2) calc(var(--s) * 3); }
+.card-risk .actions-row { justify-content: flex-end; }
+.card-risk .actions-row .btn { min-width: calc(var(--s) * 24); }
+
+/* Rows: the open chat is the accent tint; hover is a fill step. */
+.row:hover { background: var(--idx-hover); }
+.row[aria-current='page'], .needs-card[data-open] { background: var(--accent-tint); }
+.row[aria-current='page'] .row-title { font-weight: 600; }
+
+/* Two panes from 768 px: the list on the panel surface, the chosen screen on the page. */
+.split { display: grid; grid-template-columns: var(--pane) minmax(0, 1fr); height: 100dvh; overflow: hidden; }
+.split-list { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--idx-sidebar); border-right: var(--idx-size-phone-hairline) solid var(--idx-sidebar-border); }
+.split-list > .screen-host { display: block; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.split-list .screen { max-width: none; margin: 0; min-height: 0; padding-bottom: calc(var(--gap) * 2); }
+.split-list .large-bar { padding-top: calc(var(--s) * 5); }
+.split-list .list, .split-list .needs-card, .split-list .mac-card-row { background: var(--idx-card); }
+.split-list .tabbar { position: static; flex: none; padding-bottom: env(safe-area-inset-bottom); background: var(--idx-sidebar); pointer-events: auto; }
+.split-list .tabbar-row { width: 100%; background: transparent; border-top: var(--idx-size-phone-hairline) solid var(--idx-sidebar-border); }
+.split-list .cards-solo .actions-row { position: static; width: auto; margin: 0; padding: 0; background: none; border: 0; }
+.split-list .screen-root:has(.cards-solo) { padding-bottom: calc(var(--gap) * 2); }
+.split-main { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100dvh; overflow-y: auto; background: var(--idx-background); }
+.split-main > .screen-host { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.split-main .screen { max-width: none; width: 100%; margin: 0; min-height: 0; }
+.split-main .screen:not(.screen-chat) > :not(.bar):not(.dock) { width: 100%; max-width: calc(var(--read) + var(--gap) * 2); margin-left: auto; margin-right: auto; }
+.split-main .screen-chat { flex: 1; height: auto; min-height: 0; }
+.split-main .dock { left: var(--pane); }
+.split-main .bar { padding-left: var(--gap); padding-right: var(--gap); }
+.split-main .banner { padding-top: calc(var(--s) * 2.5); }
+.split-empty { flex: 1; display: flex; justify-content: center; align-items: flex-start; padding: 30vh var(--gap) var(--gap); }
+.split-empty-body { display: flex; flex-direction: column; align-items: center; gap: calc(var(--s) * 3); max-width: calc(var(--s) * 110); text-align: center; animation: msg-in var(--idx-motion-base) var(--ease-out) both; }
+.split-empty-mark { display: grid; place-items: center; width: calc(var(--s) * 12); height: calc(var(--s) * 12); border-radius: calc(var(--s) * 3); background: var(--idx-card); border: var(--line); color: var(--idx-muted-foreground); }
+.split-empty h1 { margin: calc(var(--s) * 2) 0 0; font-size: var(--idx-ios-title); line-height: var(--idx-ios-leading-title); font-weight: 600; letter-spacing: -0.022em; }
+.split-empty p { margin: 0; color: var(--idx-muted-foreground); font-size: var(--idx-ios-subhead); line-height: var(--idx-ios-leading-subhead); }
+.split-empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--s) * 2); margin-top: calc(var(--s) * 2); }
+.split-empty-key { font-size: var(--idx-ios-footnote); color: var(--idx-subtle-foreground); }
+.split-empty-key kbd { display: inline-block; min-width: calc(var(--s) * 5); padding: 0 calc(var(--s) * 1.5); border: var(--line); border-radius: var(--idx-radius-sm); font-family: var(--idx-font-mono); font-size: var(--idx-ios-footnote); }
+/* A needs card reads top to bottom with one rhythm: no stray paragraph margins. High and medium risk carry the same edge stripe as in the chat. */
+.needs-card { position: relative; overflow: hidden; gap: calc(var(--s) * 2.5); }
+.needs-card p, .needs-card pre { margin: 0; }
+.needs-card[data-risk='high']::before, .needs-card[data-risk='medium']::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--s) * 0.75); background: var(--idx-attn); }
+.needs-card[data-risk='high']::before { background: var(--idx-danger); }
+.needs-card .cmd-text { border-left: 0; border-radius: var(--idx-radius-md); background: var(--idx-muted); }
+/* The Inbox bar's gear and plus are quiet icons, not two filled discs. */
+.large-bar .icon-btn-tint { background: transparent; color: var(--idx-muted-foreground); }
+.large-bar .icon-btn-tint:hover { background: var(--idx-hover); color: var(--idx-foreground); }
+/* The open chat in the list: the accent tint and a ring on the card. */
+.split-list .row[aria-current='page'] { background: var(--accent-tint); }
+.split-list .needs-card[data-open] { background: var(--accent-tint); border-color: var(--idx-ring); }
+@media (min-width: 768px) {
+  /* Beside a wide thread the answer buttons sit at the right at their own width: Deny, then the primary. */
+  .card-risk .actions .btn, .card-risk .actions-row .btn { flex: 0 0 auto; min-width: calc(var(--s) * 28); }
+  .card-risk .actions, .card-risk .actions-row { justify-content: flex-end; }
+}
+/* Every docked request (a tool, a question, a plan) is the same raised card. A question's own words are its title. */
+.dock-card .card { border-radius: calc(var(--s) * 3); background: var(--idx-card); border: var(--line); box-shadow: var(--idx-shadow-menu); }
+.dock-card .question legend { font-size: var(--idx-ios-headline); line-height: var(--idx-ios-leading-headline); }
+@media (min-width: 768px) {
+  .dock-card .card .actions .btn { flex: 0 0 auto; min-width: calc(var(--s) * 28); }
+  .dock-card .card .actions { justify-content: flex-end; }
+}
+.needs-card .cmd-compact { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; word-break: normal; overflow-wrap: normal; }
+/* Your bubble keeps one hairline so it still reads as raised on a light page. */
+.msg-user { border: var(--idx-size-phone-hairline) solid var(--idx-border); }

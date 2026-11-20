@@ -13,6 +13,7 @@ import { ProjectsScreen } from './screens/Projects';
 import { AlertsScreen } from './screens/Alerts';
 import { ChangesScreen } from './screens/Changes';
 import { Home } from './screens/Home';
+import { SplitEmpty } from './screens/SplitEmpty';
 import { ProjectScreen } from './screens/Project';
 import { ChatScreen } from './screens/Chat';
 import { NewChat } from './screens/NewChat';
@@ -83,6 +84,18 @@ const subscribeHash = (cb: () => void): (() => void) => {
   return () => window.removeEventListener('hashchange', cb);
 };
 export const useRoute = (): Route => parseRoute(useSyncExternalStore(subscribeHash, () => window.location.hash));
+
+/** IDX-1256: from this width the app is two panes (the list beside the open chat), never a stretched phone. */
+export const SPLIT_MIN_PX = 768;
+const splitQuery = `(min-width: ${SPLIT_MIN_PX}px)`;
+const subscribeSplit = (cb: () => void): (() => void) => {
+  if (typeof matchMedia !== 'function') return () => undefined;
+  const mq = matchMedia(splitQuery);
+  mq.addEventListener('change', cb);
+  return () => mq.removeEventListener('change', cb);
+};
+/** True on a tablet or a computer: the list stays on the left and the chosen screen opens on the right. */
+export const useSplit = (): boolean => useSyncExternalStore(subscribeSplit, () => typeof matchMedia === 'function' && matchMedia(splitQuery).matches, () => false);
 
 export async function loadHome(conn: Connection): Promise<void> {
   usePhone.setState({ loadFailed: null });
@@ -241,6 +254,27 @@ export function App({ conn }: { conn: Connection }) {
   // Until the Mac says which screens it has, Usage and Settings stay (they read what they can, and Settings works offline).
   const more = v2On || !v2Checked;
   const tab = route.name === 'home' || route.name === 'projects' ? route.name : null;
+  const split = useSplit();
+  if (split) {
+    // IDX-1256: the list pane keeps its place (Inbox, or Projects while a project is open); the right pane shows the chosen screen.
+    const paneTab = route.name === 'projects' || route.name === 'project' ? 'projects' : 'home';
+    const main = route.name === 'home' || route.name === 'projects' ? <SplitEmpty /> : screen;
+    return (
+      <ConnContext.Provider value={conn}>
+        <PendingAllowHost />
+        <div className="split" data-testid="split">
+          <aside className="split-list" data-testid="split-list">
+            <ScreenBoundary key={paneTab}>{paneTab === 'home' ? <Home /> : <ProjectsScreen />}</ScreenBoundary>
+            <TabBar current={paneTab} more={more} />
+          </aside>
+          <section className="split-main" data-testid="split-main">
+            <Banner route={route} />
+            <ScreenBoundary key={hrefOf(route)}>{main}</ScreenBoundary>
+          </section>
+        </div>
+      </ConnContext.Provider>
+    );
+  }
   return (
     <ConnContext.Provider value={conn}>
       <PendingAllowHost />

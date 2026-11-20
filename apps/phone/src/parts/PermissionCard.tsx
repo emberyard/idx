@@ -82,7 +82,7 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
     return (
       <Card question data-testid="permission">
         <CardScroll>
-          <CardHead><h3>{A.answerRequest}</h3><RiskChip risk="quiet">{PHONE_WORDS.risk.question}</RiskChip></CardHead>
+          <CardHead className="approval-top" aria-label={A.answerRequest}><RiskChip risk="quiet">{PHONE_WORDS.risk.question}</RiskChip></CardHead>
           {qs.map((q, i) => (
             <fieldset key={q.question} className="question">
               <legend>{q.question}</legend>
@@ -131,10 +131,10 @@ export function PermissionCard({ p, sessionId }: { p: Permission; sessionId: str
   return (
     <Card risk={risk} data-testid="permission">
       <CardScroll>
-        <div className="approval-lead">
-          <h3 className="risk-line" {...(p.held ? { 'data-testid': 'held' } : reason ? { 'data-testid': 'risk-reason' } : {})}>{reason ?? title}</h3>
-          <RiskPill risk={risk} />
-        </div>
+        {/* IDX-1256: the risk in words on top, the ask as the title, then why (the reason, or the Bypass hold). Review N10-92-03. */}
+        <CardHead className="approval-top"><RiskPill risk={risk} /></CardHead>
+        <h3 className="approval-title" dir="auto">{title}</h3>
+        {reason && reason !== title ? <p className="approval-why" dir="auto" data-testid={p.held ? 'held' : 'risk-reason'}>{reason}</p> : null}
         {detail ? <CommandWell text={detail} /> : null}
       </CardScroll>
       <ToolActions p={p} sessionId={sessionId} variant="chat" />

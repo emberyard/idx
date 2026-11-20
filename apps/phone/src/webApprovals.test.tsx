@@ -66,7 +66,9 @@ describe('one approval card and deny with a note', () => {
     render(<ConnContext.Provider value={conn}><PermissionCard sessionId="s1" p={perm('r1', 'serious', 'Delete the build')} /></ConnContext.Provider>);
     expect(screen.queryByText(PHONE_REMOTE.app.needsYou ?? 'Needs you')).toBeNull();
     expect(screen.getByTestId('permission').textContent).not.toContain('always allow');
-    expect(screen.getByTestId('risk-reason').className).toBe('risk-line');
+    // IDX-1256: the ask is the card's title; the reason is the quieter line under it.
+    expect(screen.getByTestId('permission').querySelector('h3')?.textContent).toBe('Delete the build');
+    expect(screen.getByTestId('risk-reason').className).toBe('approval-why');
     const deny = screen.getByTestId(APPROVAL_TEST_IDS.deny);
     const review = screen.getByTestId(APPROVAL_TEST_IDS.review);
     expect(deny.compareDocumentPosition(review) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
