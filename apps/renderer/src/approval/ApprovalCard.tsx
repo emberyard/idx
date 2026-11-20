@@ -153,7 +153,11 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
   const rowLine = variant === 'row' ? <RowHead permission={permission} now={age} showProject={showProject} showChip={!compact} extra={showAllButton} /> : null;
   const reasonLine = permission.held
     ? <HeldLine held={permission.held} {...(variant === 'row' ? { className: 'mt-1' } : {})} />
-    : reasonText ? <p data-risk-reason={permission.risk?.level} title={riskHint(permission)} className="mt-1 type-ui text-muted-foreground">{reasonText}</p> : null;
+    : reasonText ? (
+      <Tooltip label={riskHint(permission)} className="block w-full">
+        <p data-risk-reason={permission.risk?.level} aria-description={riskHint(permission)} className="mt-1 type-ui text-muted-foreground">{reasonText}</p>
+      </Tooltip>
+    ) : null;
 
   const slot = compact ? SLOT_ROW : SLOT;
   const answerRow = state === 'undo' ? (
@@ -261,7 +265,7 @@ function RowHead({ permission, now, showProject, showChip = true, extra = null }
     <div data-testid="approval-row-head" className="flex min-h-6 min-w-0 items-center gap-2">
       {showProject && project ? <span className="shrink-0 text-sm text-muted-foreground">{project}</span> : null}
       {session ? <CliMark session={session} /> : null}
-      <span className="min-w-0 flex-1 truncate card-title">{session ? sessionLabel(session) : NEEDS_YOU.label}</span>
+      <span className="min-w-0 flex-1 truncate header-title">{session ? sessionLabel(session) : NEEDS_YOU.label}</span>
       {showChip ? <RiskChip permission={permission} /> : null}
       {extra}
       <time data-testid="approval-row-age" className="shrink-0 text-sm tabular-nums text-muted-foreground transition-quick group-hover/row:opacity-0 group-has-[[data-row-menu]:focus-visible]/row:opacity-0">{formatAge(waited)}</time>
@@ -286,9 +290,11 @@ function RowCommand({ permission, command, showAll, onExpandable, className, exp
       {showAll ? (
         <code data-testid="approval-command" data-clamped="false" className="min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere type-code text-foreground">{text}</code>
       ) : (
-        <code data-testid="approval-command" data-clamped="true" title={text} className="flex min-w-0 flex-1 type-code text-foreground">
-          <span ref={head} className="min-w-0 overflow-hidden text-ellipsis whitespace-pre">{start}</span>{end ? <span className="shrink-0 whitespace-pre">{end}</span> : null}
-        </code>
+        <Tooltip label={text} className="min-w-0 flex-1">
+          <code data-testid="approval-command" data-clamped="true" aria-description={text} className="flex min-w-0 flex-1 type-code text-foreground">
+            <span ref={head} className="min-w-0 overflow-hidden text-ellipsis whitespace-pre">{start}</span>{end ? <span className="shrink-0 whitespace-pre">{end}</span> : null}
+          </code>
+        </Tooltip>
       )}
     </div>
   );

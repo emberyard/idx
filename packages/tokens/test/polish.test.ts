@@ -6,9 +6,9 @@ import { colors, motion, radius, shadow, size } from '../src/tokens.ts';
 
 /** IDX-1175 (polish lane P0, POLISH-SPEC R1 / R4 / R5 / R7 / R12): the scales the shared parts are built from. */
 describe('radius scale (R4)', () => {
-  it('is sm 6, md 8, lg 12, xl 16, full, and nothing else (IDX-1183: the aliases xs, control, 2xl, 3xl and code are gone)', () => {
-    expect(radius).toEqual({ sm: '6px', md: '8px', lg: '12px', xl: '16px', full: '9999px' });
-    expect(Object.keys(radius)).toEqual(['sm', 'md', 'lg', 'xl', 'full']);
+  it('is sm 6, md 8, lg 12, dialog 14, xl 16, full, and nothing else (IDX-1259 r2 adds dialog; IDX-1183: the aliases xs, control, 2xl, 3xl and code are gone)', () => {
+    expect(radius).toEqual({ sm: '6px', md: '8px', lg: '12px', dialog: '14px', xl: '16px', full: '9999px' });
+    expect(Object.keys(radius)).toEqual(['sm', 'md', 'lg', 'dialog', 'xl', 'full']);
   });
   it('has no radius of its own in the new look', () => {
     expect(radiusV2).toEqual({});
