@@ -6,7 +6,7 @@ import { cn } from '../lib/cn';
 import { useNow } from '../lib/useNow';
 import { type NeedsYouEntry, useNeedsYouList } from '../store/attention';
 import { useActions, useIdx } from '../store/context';
-import { placeOf, sessionLabel } from '../store/selectors';
+import { placeOf, selectActiveSessionId, sessionLabel } from '../store/selectors';
 import type { WaitCause } from '../store/needsYou';
 import { type GlyphKind, Row, useEnterMotion } from '../ui';
 import { CliMark } from '../ui/CliMark';
@@ -36,12 +36,12 @@ export function NeedsYouRail() {
 }
 
 function RailList({ items }: { items: NeedsYouEntry[] }) {
+  const activeId = useIdx(selectActiveSessionId);
   const projects = useIdx((s) => s.projects);
   const sessions = useIdx((s) => s.sessions);
   const live = useIdx((s) => s.live);
   const liveKnown = useIdx((s) => s.liveKnown);
   const actions = useActions();
-  const activeId = useIdx((s) => (s.view === 'chat' ? s.activeSessionByProject[s.activeProjectId ?? ''] ?? null : null));
   const now = useNow(RENDERER.ageTickMs);
   // Past a dozen rows the group scrolls inside itself (never capped).
   const maxRows = LIST_CAPS.railExpandedRows * NEEDS_YOU.rowPx.one;
@@ -50,7 +50,7 @@ function RailList({ items }: { items: NeedsYouEntry[] }) {
   const open = (a: NeedsYouEntry) => { void actions.openChat(a.projectId, a.sessionId); if (a.waiting.cause === 'permission') focusWaitingCardSoon(); }; // ticket 1183 (UX-11): 1 / 2 / 3 work at once
   return (
     <section aria-label={SIDEBAR_NAV.copy.needsYou} data-testid="needs-you-group" data-sidebar-section="needs-you" data-count={items.length}
-      className={cn('sticky top-0 z-10 -mx-2 mb-3 flex flex-col gap-0 bg-sidebar px-2', enter)}>
+      className={cn('sticky top-0 z-10 -mx-2 mb-2 flex flex-col gap-0 bg-sidebar px-2', enter)}>
       {/* ticket 1176 (SB6, SB7): no band and no rule; an empty 24 px chevron slot puts the label on the label column; no count here: the Inbox row carries the one count (ticket 1183, R2A2). */}
       <div className={cn('flex h-control-sm items-center gap-2', ROW_PAD)}>
         <span aria-hidden className={ICON_SLOT} />

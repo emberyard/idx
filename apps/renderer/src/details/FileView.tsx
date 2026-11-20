@@ -18,12 +18,14 @@ import { useAsync } from '../lib/useAsync';
 import { UnifiedLines } from '../panel/DiffLines';
 import { useClient } from '../store/context';
 import { AsyncBoundary, Button, EmptyState, SkeletonList, Tabs, Tooltip } from '../ui';
-import { CsvPreview, HtmlPreview, ImagePreview, JsonPreview, NotebookPreview } from './FilePreviews';
+import { CsvPreview, HtmlPreview, ImagePreview, JsonPreview, MediaPreview, NoPreview, NotebookPreview } from './FilePreviews';
 import { editsOf } from './itemKinds';
-import { FILE_KIND_LABEL, fileKindOf, hasSourceTab, isTextKind, langFor, type FileKind } from './fileKinds';
+import { extOf, FILE_KIND_LABEL, fileKindOf, hasSourceTab, isTextKind, langFor, type FileKind } from './fileKinds';
 import { LinesViewer } from './LinesViewer';
 
 const C = DETAILS.file.copy;
+/** A file type in words for the no-preview card: its extension in capitals (`ZIP`), or "These" when it has none. */
+const extLabel = (abs: string): string => { const e = extOf(abs); return e ? e.toUpperCase() : 'These'; };
 const NO_EDITS: readonly TimelineItem[] = [];
 type Mode = 'preview' | 'source' | 'changes';
 
@@ -61,7 +63,7 @@ export function FileView({ path, root, timeline = NO_EDITS }: { path: string; ro
   ];
   const shownMode: Mode = tabs.some((t) => t.value === mode) ? mode : 'preview';
   const body = text.data?.kind === 'text' ? text.data.text : null;
-  const facts = [FILE_KIND_LABEL[kind], body !== null ? plural(body === '' ? 0 : body.replace(/\n$/, '').split('\n').length, 'line') : null, edits.length > 0 && edits.some((e) => e.name === 'Write') ? C.newFile : null].filter((x): x is string => x !== null);
+  const facts = [text.data?.kind === 'binary' ? C.fileKind : FILE_KIND_LABEL[kind], body !== null ? plural(body === '' ? 0 : body.replace(/\n$/, '').split('\n').length, 'line') : null, edits.length > 0 && edits.some((e) => e.name === 'Write') ? C.newFile : null].filter((x): x is string => x !== null);
   const abs = path;
   // ticket 510: an HTML page or a file outside the project belongs in the Browser panel; here it is a fallback view, so that button leads.
   const opensInBrowser = kind === 'html' || rel === null;
@@ -77,7 +79,7 @@ export function FileView({ path, root, timeline = NO_EDITS }: { path: string; ro
   const head = (
     <div className="flex min-w-0 flex-col gap-1">
       <h2 data-testid="item-title" className="min-w-0 truncate card-title" title={abs}>{name}</h2>
-      <p className="truncate text-xs text-muted-foreground" title={abs}>{projectRelative(root, abs)}</p>
+      {projectRelative(root, abs) !== name ? <p className="truncate text-xs text-muted-foreground" title={abs}>{projectRelative(root, abs)}</p> : null}
       <p className="text-xs text-muted-foreground tabular-nums">{facts.join(' · ')}</p>
       {actions}
       {tabs.length > 1 ? <div className="pt-1"><Tabs label="File view" value={shownMode} onValueChange={setMode} items={tabs} /></div> : null}
@@ -94,16 +96,17 @@ export function FileView({ path, root, timeline = NO_EDITS }: { path: string; ro
   let content: React.ReactNode;
   if (shownMode === 'changes') content = <Changes calls={edits} />;
   else if (!isTextKind(kind)) {
+    // ticket 1247: the app's window has no PDF viewer (plugins are off), so a PDF gets the open-elsewhere card instead of a blank frame.
     content = kind === 'image' || kind === 'svg' ? <ImagePreview abs={abs} />
-      : kind === 'pdf' ? <iframe title={name} src={fileUrl(abs)} className="min-h-details-frame w-full flex-1 rounded-md border border-well-border" />
-      : <video src={fileUrl(abs)} controls className="max-h-full max-w-full" />;
+      : kind === 'pdf' ? <NoPreview abs={abs} why={C.noPreviewWhy(FILE_KIND_LABEL.pdf)} />
+      : <MediaPreview abs={abs} kind={kind === 'audio' ? 'audio' : 'video'} />;
   } else if (rel === null && !(kind === 'markdown' && (text.status === 'loading' || text.data != null))) content = calm(C.outside, C.outsideHint);
   else if (text.status === 'error') content = calm(C.gone, C.goneHint, true);
   else {
     content = (
       <AsyncBoundary status={text.status} error={text.error} isEmpty={false} onRetry={text.retry} errorTitle={C.gone}
         skeleton={<SkeletonList rows={6} rowClassName="h-control-xs" label="Loading file" />} empty={calm(C.gone, C.goneHint, true)}>
-        {text.data?.kind === 'binary' ? calm(C.binary)
+        {text.data?.kind === 'binary' ? <NoPreview abs={abs} why={C.noPreviewWhy(extLabel(abs))} />
           : text.data?.kind === 'too_large' ? calm(C.tooLarge(Math.round(text.data.size / UNITS.kb)))
           : body !== null ? <TextBody kind={kind} mode={shownMode} text={body} path={abs} name={name} {...(at ? { line: at.line, nonce: at.nonce } : {})} />
           : null}
