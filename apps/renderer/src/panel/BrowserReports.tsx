@@ -78,6 +78,26 @@ function ReportsList({ fill = false, projectId, reports, tabs, activeId, onOpen,
             {changedCount > 0 ? <span data-testid="reports-changed-any" className="absolute right-1 top-1 size-1.5 rounded-full bg-foreground"><span className="sr-only">{changedCount}</span></span> : null}
           </IconButton>
         </Tooltip>
+        {/* ticket 1259 polish: folded, the rail is still the list: one named button per report (the open one selected), never a bare strip. */}
+        {reports.length > 0 ? <span aria-hidden className="my-0.5 h-px w-5 bg-border" /> : null}
+        <div role="list" aria-label={COPY.listLabel} data-testid="reports-rail-list" className="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto">
+          {reports.map((r) => {
+            const tab = tabOf(r);
+            const changed = changedOnDisk(r, tab);
+            const on = !!tab && tab.id === activeId;
+            return (
+              <div key={r.path} role="listitem" data-rail-report={r.path} data-active={on ? '' : undefined} className={cn('rounded-md', on ? 'bg-accent-surface text-foreground' : 'text-muted-foreground')}>
+                <Tooltip label={reportName(r)}>
+                  <IconButton label={reportName(r)} size="sm" variant="quiet" aria-current={on ? 'page' : undefined} onClick={() => onOpen(r, changed)}
+                    className="relative">
+                    <FileText />
+                    {changed ? <span aria-hidden className="absolute right-1 top-1 size-1.5 rounded-full bg-foreground" /> : null}
+                  </IconButton>
+                </Tooltip>
+              </div>
+            );
+          })}
+        </div>
       </div>
     );
   }

@@ -182,7 +182,8 @@ try {
     const line = await C.eval(`(() => { const e = document.querySelector('[data-project-row="${ids.beta}"]'); const g = e.querySelector('[data-glyph]'); const age = e.querySelector('[data-age]'); const wrap = age?.parentElement; wrap?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true })); wrap?.dispatchEvent(new PointerEvent('pointerenter', { bubbles: false })); return { icon: !!e.querySelector('[data-project-open] svg[data-kind]'), glyph: g ? { label: g.getAttribute('aria-label'), title: g.title } : null, age: age?.getAttribute('aria-label') ?? '' }; })()`);
     await sleep(800);
     const ageTip = await C.eval(`[...document.querySelectorAll('[role=tooltip][data-kit=tooltip]')].map((t) => t.innerText.trim())`);
-    check('a closed line has its project icon and a "Last activity" time; a glyph only with a label and hover text', line.icon && /^Last activity/.test(line.age ?? '') && ageTip.includes(line.age) && (!line.glyph || (!!line.glyph.label && !!line.glyph.title)), { ...line, ageTip });
+    // IDX-1259 (#1137, DESIGN-V3 §2): a project is a 12 px caption header with its fold; the icon left the row on purpose (line.icon is reported, not required).
+    check('a closed line has a "Last activity" time; a glyph only with a label and hover text', /^Last activity/.test(line.age ?? '') && ageTip.includes(line.age) && (!line.glyph || (!!line.glyph.label && !!line.glyph.title)), { ...line, ageTip });
     // IDX-612: no drag grip on any project row (the whole row drags); the icon is visible and has no hover-swap class.
     const grip = await C.eval(`(() => { const rows = [...document.querySelectorAll('[data-project-row]')]; return { rows: rows.length, grips: document.querySelectorAll('nav[aria-label=Sidebar] [data-grip]').length, swap: rows.filter((r) => /group-hover:(in)?visible/.test(r.querySelector('[data-project-open]')?.innerHTML ?? '')).length }; })()`);
     check('IDX-612 no drag grip on project rows and the icon never swaps on hover', grip.rows >= 3 && grip.grips === 0 && grip.swap === 0, grip);
@@ -198,7 +199,8 @@ try {
       const words = (t) => t.toLowerCase().replace(/…$/, '').split(/[^\\p{L}\\p{N}]+/u).filter(Boolean).join(' ');
       return {
         rows: rows.length,
-        glyphFirst: rows.every((b) => { const lead = b.querySelector('[data-row-leading]'); const g = lead?.querySelector('[role=img]'); const quiet = lead?.querySelector('[data-mark-slot]'); return (!!g && !!(g.getAttribute('aria-label') || g.getAttribute('title'))) || (!!quiet && !!b.getAttribute('aria-description')); }),
+        // IDX-1259 (#1137, DESIGN-V3 §2): the state mark sits at the right edge ([data-row-mark]); an idle row has no mark and reserves no slot.
+        glyphFirst: rows.every((b) => { const row = b.closest('[data-chat-row], [data-quick-chat]') ?? b; const mark = row.querySelector('[data-row-mark]'); const g = mark?.querySelector('[role=img]'); return mark ? !!g && !!(g.getAttribute('aria-label') || g.getAttribute('title')) : true; }),
         repeats: rows.filter((b) => { const t = b.querySelector('span.truncate')?.textContent ?? ''; const p = b.querySelector('[data-preview]')?.textContent ?? ''; return p && t && (words(p).startsWith(words(t)) || words(t).startsWith(words(p))); }).length,
         badges: [...nav.querySelectorAll('[data-mode-badge]')].map((e) => e.closest('[data-chat-row]')?.getAttribute('data-chat-row') ?? e.closest('[data-project-row]')?.getAttribute('data-project-row') ?? 'other'),
         modeText: /Mode:/.test(nav.innerText),
@@ -207,7 +209,7 @@ try {
         ages: [...nav.querySelectorAll('[data-age]')].every((e) => /^(Last activity|Waiting since): /.test(e.getAttribute('aria-label') ?? '')),
       };
     })()`);
-    check('IDX-382 every chat row leads with a labelled status glyph, or the quiet slot when nothing is pending and the row description still names it', rules.rows >= 4 && rules.glyphFirst, rules);
+    check('IDX-382 every chat row mark (right edge) is a labelled status glyph; an idle row has none', rules.rows >= 4 && rules.glyphFirst, rules);
     check('IDX-382 no row repeats its title as its preview (second line on)', rules.repeats === 0 && rules.rows > 0, rules);
     await C.eval(`window.__idxTest.prefs.getState().update({ sidebarItems: {} })`);
     check('IDX-755 Bypass is the composer chip only: the seeded Bypass chat leads with its danger mark (never "Mode:" text) and no other row carries a mode badge', JSON.stringify(rules.badges) === '["00000000-0000-4000-8000-000000000001"]' && !rules.modeText, rules);

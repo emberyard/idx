@@ -1,5 +1,5 @@
 import { PROJECTS_PAGE } from '#config';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, GitBranch } from 'lucide-react';
 import { useMemo } from 'react';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { useActions, useIdx } from '../store/context';
@@ -27,6 +27,12 @@ export function InRow() {
     actions.placeNewChat(projectId);
   };
   const current = target ? projects[target] : undefined;
+  // ticket 1259 polish: a draft in a git project shows the branch the first send will run on, read from the project's card (the host's
+  // cached project.cards answer the sidebar already asks for; no extra call). A folder that is not git, or not read yet, shows none.
+  const branch = useIdx((s) => {
+    const card = target ? s.projectCards[target] : undefined;
+    return card?.git && card.branch ? card.branch : null;
+  });
   const name = current ? projectLabel(current) : PROJECTS_PAGE.noProject;
   return (
     <div data-testid="in-row" className="flex min-w-0 shrink items-center">
@@ -38,10 +44,11 @@ export function InRow() {
         })),
         { kind: 'item' as const, id: 'none', label: PROJECTS_PAGE.noProject, checked: target === null, onSelect: () => { if (target !== null) pick(null); } },
       ]} trigger={(p) => (
-        <button type="button" {...p} data-testid="in-chip" aria-label={`${PROJECTS_PAGE.inAria}: ${name}`} className="flex h-control-sm max-w-full items-center gap-1.5 rounded-md px-2 type-meta text-muted-foreground transition-quick hover:bg-overlay-hover hover:text-foreground focus-ring">
+        <button type="button" {...p} data-testid="in-chip" aria-label={`${PROJECTS_PAGE.inAria}: ${name}${branch ? `, ${branch}` : ''}`} className="flex h-control-sm max-w-full items-center gap-1.5 rounded-md px-2 type-meta text-muted-foreground transition-quick hover:bg-overlay-hover hover:text-foreground focus-ring">
           {/* ticket 1259: the project shows once on New chat, here, as its folder and name (the header crumb steps aside). */}
           {current ? <PlaceIcon project={current} className="size-icon-sm shrink-0" /> : null}
           <Truncate text={name} />
+          {branch ? <span data-testid="in-branch" className="flex min-w-0 items-center gap-1"><GitBranch aria-hidden className="size-icon-sm shrink-0" /><Truncate text={branch} /></span> : null}
           <ChevronDown aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
         </button>
       )} />

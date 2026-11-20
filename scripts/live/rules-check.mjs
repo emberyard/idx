@@ -179,7 +179,8 @@ try {
   check('662 header menu "Worked Ns" with the per-chat total and last turn in its hover text', !!chipNow && /^Worked \d+s$/.test(chipNow.text) && /This chat, measured by IDX: \d+s, \d+ steps, .* over 2 replies\./.test(chipNow.title) && /Last reply: \d+s, \d+ step/.test(chipNow.title) && !/not measured/.test(chipNow.title.split('\n').slice(0, -1).join(' ')), chipNow);
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   const workRows = await M.eval(`[...document.querySelectorAll('[data-work-label]')].map((e) => e.innerText.trim())`);
-  check('755 each finished turn names its steps, not a second duration ("Worked · 1 step")', workRows.length >= 2 && workRows.every((t) => /^Worked · 1 step/.test(t) && !/\d+s/.test(t)), workRows);
+  // DESIGN-V3 / IDX-1247 (#1144): a finished row may lead with "Worked for <time>" (one collapsed line per turn); ticket 755's clock-free row is superseded.
+  check('755 each finished turn names its steps on one Worked line ("Worked for 1s · 1 step")', workRows.length >= 2 && workRows.every((t) => /^Worked(?: for [^·]+)? · 1 step\b/.test(t)), workRows);
   for (const t of ['light', 'dark']) { await theme(t); await shot(`chat-measured-${t}`); }
   // ticket 632 (H6): no rules icon in the chat header any more; the chat menu's "Working rules sent to this chat" row says on/off and opens the text.
   await until('chat header', () => M.eval(`!!document.querySelector('button[aria-label="More chat actions"]')`), 15000);

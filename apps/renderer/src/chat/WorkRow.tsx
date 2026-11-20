@@ -112,10 +112,22 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
   const sep = (after: boolean): string => (item.live && !after && !named ? '' : ' \u00b7 ');
   const took = !item.live && item.durationMs !== null && item.durationMs > 0 ? formatDuration(item.durationMs) : null;
   const lead = took ? WORK_ROW.workedFor : head;
-  const workButton = (
+  // ticket 1259 polish: a finished run with nothing to open is quiet meta on the reading edge ("Worked for 18s"), not a fold header with
+  // an empty chevron slot that reads as an indented, broken row.
+  const metaOnly = empty && !item.live && !exp;
+  const workButton = metaOnly ? (
+    <p data-work-meta className="type-meta min-w-0 truncate text-subtle-foreground" {...(usageTitle ? { 'aria-description': usageTitle } : {})}>
+      <span data-work-label>
+        {lead}
+        {took ? <span data-work-time className={cn('tabular-nums', ended && 'animate-footer-in')}>{` ${took}`}</span> : null}
+        {files > 0 ? <>{' \u00b7 '}{plural(files, 'file')}</> : null}
+        {cost ? <span data-turn-cost>{` \u00b7 ${cost}`}</span> : null}
+      </span>
+    </p>
+  ) : (
     <Button variant="quiet" size="sm" {...fold.buttonProps} disabled={empty}
       {...(usageTitle ? { 'aria-description': usageTitle } : {})} className={cn('type-meta justify-start font-normal min-w-0 max-w-full text-muted-foreground', STEP_GRID.button)}>
-      {empty ? <span aria-hidden className={cn(STEP_GRID.chevron, 'shrink-0')} /> : <FoldChevron open={fold.open} className={STEP_GRID.chevron} />}
+      {empty ? null : <FoldChevron open={fold.open} className={STEP_GRID.chevron} />}
       {/* ticket 942: the label never pulses. The live line under the thread is its one moving mark; a pulsing label beside it was a second. */}
       <span data-work-label data-live={item.live || undefined} className="min-w-0 truncate">
         {/* A running block leads with the step it is on (present tense, replaced as it moves on); a finished one with "Worked for <time>". */}

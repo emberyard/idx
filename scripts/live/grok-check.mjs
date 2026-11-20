@@ -60,7 +60,8 @@ const chip = (M, kind) => M.eval(`document.querySelector('[data-picker=${kind}]'
 // ticket 790: the text "New chat" row is only there while the project has no chats. Later chats use the header +.
 const newChatIn = (M, projectId) => M.eval(`(() => {
   const empty = document.querySelector('[data-new-chat-in="${projectId}"]');
-  const plus = document.querySelector('[data-this-project-row] [data-row-new-chat]');
+  // IDX-1221 (#1100) / IDX-1259 (#1137): the project-in-front header lost its +; the sidebar's one New chat button starts a chat there.
+  const plus = document.querySelector('[data-this-project-row] [data-row-new-chat]') ?? document.querySelector('[data-testid=sidebar-new-chat]');
   const b = empty ?? plus;
   if (b) b.click();
   return { clicked: !!b, textRow: !!empty };
@@ -216,7 +217,8 @@ try {
     const log = document.querySelector('[role=log]');
     const says = [...log.querySelectorAll('[data-interim]')].map((e) => e.innerText.trim());
     // This string is eval'd in the page. "\\b" is a word boundary there (IDX-755: the row says "Working", the clock is in the header).
-    const live = [...log.querySelectorAll('[data-work-label]')].filter((e) => /^Working\\b/.test(e.innerText)).length;
+    // IDX-1247 (#1144): a running block's label names the step it is on (present tense), so "live" is the data-live mark, not the word Working.
+    const live = log.querySelectorAll('[data-work-label][data-live]').length;
     return { says, live, open: [...log.querySelectorAll('[data-steps]')].filter((e) => !e.hasAttribute('data-command') && e.getAttribute('data-open') !== 'false').length };
   })()`;
   const mid = await until('both sentences in the flow mid-turn', async () => {
@@ -399,7 +401,8 @@ try {
     check('5a: Grok\'s own wake prompt is not shown as Rahul\'s message', !(await bodyText(M)).includes('scheduled task fired'));
     // ticket 755: the wake turn names its steps. The clock is the header, so the row is "Worked · 1 step".
     const wakeRow = await until('5a work row', () => M.eval(`[...document.querySelectorAll('[data-work-label]')].map((e) => e.innerText.trim()).at(-1) ?? null`), 8000).catch(() => null);
-    check('5a (755): the wake turn names its steps and does not repeat the clock', /^Worked · 1 step/.test(wakeRow ?? ''), wakeRow);
+    // DESIGN-V3 / IDX-1247 (#1144): the finished row reads "Worked for 42s · 6 steps" (one collapsed line per turn); ticket 755's clock-free row is superseded.
+    check('5a (755): the wake turn names its steps on one Worked line', /^Worked(?: for [^·]+)? · 1 step\b/.test(wakeRow ?? ''), wakeRow);
     check('5a: nothing was sent and Grok was not restarted (same process; its timers live on)', events().filter((e) => e.event === 'prompt').length === promptsBefore && events().filter((e) => e.event === 'spawn').length === spawnsBefore && JSON.stringify(acpProcs5a()) === JSON.stringify(pidsBefore), { pidsBefore, now: acpProcs5a() });
     check('5a: calm: the chat does not ask for attention', (await host.call('session.list', {})).find((x) => x.id === s.id)?.status !== 'needs_you');
     rmSync(join(GROK_HOME, 'sessions'), { recursive: true, force: true }); // 5b checks the "not shown here" note of a chat with no store

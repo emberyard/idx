@@ -177,7 +177,7 @@ export const PHONE_WEB = {
     split: {
       pickChat: 'Choose a chat',
       pickProject: 'Choose a project',
-      pickProjectHint: 'Its chats open here.',
+      pickProjectHint: 'Its chats show in this pane.',
       openOldest: 'Open the oldest',
     },
     /** One quiet line under Inbox: what is moving, said only when there is something to say. */
