@@ -37,6 +37,11 @@ export function holdCancelHaptic(): void {
   if (ios()) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
 }
 
+/** IDX-1256: a light tick when a message leaves the composer. */
+export function sendHaptic(): void {
+  if (ios()) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+}
+
 /** Older call sites. On iOS this is the same light impact as Deny. */
 export function tapHaptic(): void {
   denyHaptic();

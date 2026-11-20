@@ -17,6 +17,8 @@ export const AWAY_ANSWER = {
   maxMinutes: 120,
   /** Choices in Settings ▸ Trust & permissions (minutes). */
   minuteChoices: [1, 2, 3, 5, 10, 15, 30] as readonly number[],
+  /** The Trust row “Answer questions and plans for me”: Wait, or these minute waits. */
+  unansweredMinutes: [1, 5, 15] as readonly number[],
   /** Away = the Mac was idle this long, or locked or asleep, or no IDX window is in front. */
   idleMs: 60_000,
   /** A presence report older than this is not trusted (the focus reports decide alone). */
@@ -46,6 +48,9 @@ export const AWAY_ANSWER = {
     minutesLabel: 'Answer for me',
     waitLabel: 'Wait for me',
     minutesHelp: `When you are away, an agent question or plan with a recommended (or first) option is answered by ${PRODUCT_NAME} after this long. Wait for me means it never answers. Anything on the held list, money, secrets and open questions always wait for you.`,
+    /** The Trust row “Answer questions and plans for me”: the choices. */
+    waitChoice: 'Wait',
+    afterChoice: (m: number): string => `After ${m} min`,
     minutesText: (m: number) => (m < 1 ? `${Math.round(m * 60)} s` : `${m} min`),
     reset: 'Reset',
     note: (what: string) => `${PRODUCT_NAME} chose "${what}" because you were away`,

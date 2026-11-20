@@ -5,6 +5,7 @@ import { muteShortcut, resetShortcutHints } from '../../keys/hints';
 import { useLearn } from '../../keys/learnStore';
 import { loadVimSettings, saveVimSettings, useVimSettings } from '../../composer/vimSettings';
 import { useClient } from '../../store/context';
+import { usePrefs } from '../../theme/prefs';
 import { formatShortcut } from '../../lib/format';
 import { Button, Input, toast } from '../../ui';
 import { type Choice, ActionRow, KeysRow, Section, Sections, SegmentedRow, SettingRow, SwitchRow } from '../row';
@@ -75,6 +76,7 @@ function ShortcutList() {
  * The Shortcuts section is the read-only list, grouped by where each key works, with a filter box.
  */
 export function Keyboard() {
+  const hintsOn = usePrefs((s) => s.showShortcutHints);
   return (
     <Sections>
       <Section name="Message box">
@@ -83,7 +85,7 @@ export function Keyboard() {
       </Section>
       <Section name="Hints">
         <SwitchRow k="showShortcutHints" />
-        <SegmentedRow<'normal' | 'relentless'> k="shortcutHintMode" options={MODES} more={C.modeDescription} />
+        <SegmentedRow<'normal' | 'relentless'> k="shortcutHintMode" options={MODES} disabled={!hintsOn} more={C.modeDescription} />
         <ActionRow k="action:resetShortcutHints" action={C.resetHints} onClick={resetShortcutHints} more={C.resetHintsDescription} />
         <MutedRow />
       </Section>
