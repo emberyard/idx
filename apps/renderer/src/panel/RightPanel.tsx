@@ -1,65 +1,73 @@
-import { ChevronDown, ArrowLeft, Ellipsis, Maximize2, Minimize2, PictureInPicture2, X } from 'lucide-react';
+import { ArrowLeft, Ellipsis, Maximize2, Minimize2, Move, PictureInPicture2, X } from 'lucide-react';
 import { poppedElsewhere, selectActiveSessionId } from '../store/selectors';
-import { ACTION_COPY, keysFor, PANEL_MENU } from '#config';
+import { ACTION_COPY, keysFor, PANEL_MENU, PANES } from '#config';
 import { usePanelPopOut, useRegisterPopOut } from './panelPopOut';
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
-import { useElementWidth } from '../lib/useElementWidth';
 import type { PanelTab } from '../host/rpc';
 import { useActions, useIdx } from '../store/context';
 import { useShell } from '../shell/AppShell';
-import { Button, IconButton, Tabs, Tooltip } from '../ui';
+import { Button, IconButton, Tooltip } from '../ui';
 import { DropdownMenu, type MenuEntry } from '../ui/DropdownMenu';
 import { menuModel } from '../ui/menuModel';
-import { useChatDetails } from '../details/detailsMemory';
+import { activate, closePane, type DropZone, EMPTY_LAYOUT, fitLayout, hasPane, type Limits, limitsFor, movePane, openPane, type PaneLayout, resizeColumns, resizeStacks, type Stack } from '../panes/paneLayout';
+import { paneKey, usePaneStore } from '../panes/paneStore';
 
 /**
- * ticket 1247 (owner issue 3, DESIGN-V3 "Right panel"): the tabs are words, never a row of bare icons. A narrow panel keeps Changes, Files and
- * Browser (and the tab in front) in the row; the rest go under More, still named. r2: Opened (what you opened from the chat) is in the row only
- * while it is in front (an open from the chat brings it there, with a brief highlight); otherwise it waits under More.
+ * IDX-1265 (owner, 21 Nov): the right side is a workspace of panes, not one panel with one tab in front. Every tool is a pane with a 44px
+ * header (its tabs; ⋯; close). Panes tile in columns and rows, stack as tabs, move by dragging the header onto another pane (its edges place
+ * beside it, its middle adds a tab), and resize by the hairline between them. How many columns and rows show is measured from the room there
+ * is; the person's own arrangement is kept per project and comes back when the room does.
+ *
+ * Every way into a pane still works: the header buttons, ⌃⌘1…6, the View menu, ⌘K and a click in the chat all ask `openPanel(tab)`, and the
+ * pane comes to the front of its stack (or takes a place of its own).
  */
-/**
- * ticket 1259 polish: what the row really measures. `tabs` = each tab's drawn width (from an invisible copy of the row), `chrome` = everything
- * else on the header line (padding, gaps, the ⋯ / maximize / close buttons), `more` = the More button. Without it the row falls back to an estimate.
- */
-export interface TabMeasure { tabs: Partial<Record<PanelTab, number>>; /** The header's inner width less everything that is not a tab. */ room: number; more: number }
+const MAX: Limits = { cols: PANES.maxCols, rows: PANES.maxRows };
+const label = (t: PanelTab): string => PANEL_MENU.tabLabel[t];
 
-export function panelTabs(tab: PanelTab, headerW: number | null, measured?: TabMeasure | null, hasOpened = true): { shown: PanelTab[]; more: PanelTab[] } {
-  const all = PANEL_MENU.tabOrder.filter((t) => t !== 'details' || tab === 'details') as PanelTab[];
-  // ticket 1259 polish: Opened waits under More only when something was opened from the chat; an empty Opened adds no More button.
-  const aside: PanelTab[] = tab === 'details' || !hasOpened ? [] : ['details'];
-  if (headerW === null) return { shown: all, more: aside };
-  const f = PANEL_MENU.fit;
-  const width = (t: PanelTab): number => measured?.tabs[t] ?? PANEL_MENU.tabLabel[t].length * f.charPx + f.tabPadPx;
-  if (measured) {
-    // Everything fits: no More button at all (it is only drawn when something overflows; Opened waits there only when it exists).
-    const total = all.reduce((n, t) => n + width(t), 0);
-    if (aside.length === 0 && total <= measured.room) return { shown: all, more: [] };
-  }
-  let room = (measured ? measured.room - measured.more : headerW - f.chromePx) - width(tab);
-  const keep = new Set<PanelTab>([tab]);
-  for (const t of all) {
-    if (t === tab) continue;
-    if (width(t) > room) break;
-    room -= width(t);
-    keep.add(t);
-  }
-  return { shown: all.filter((t) => keep.has(t)), more: [...all.filter((t) => !keep.has(t)), ...aside] };
+/** The project's saved layout and the commands that change it (shared by the panes and the header buttons). */
+export function usePaneCommands() {
+  const actions = useActions();
+  const key = useIdx(paneKey);
+  const layout = usePaneStore((s) => (key ? s.byChat[key] ?? EMPTY_LAYOUT : EMPTY_LAYOUT));
+  const write = (next: PaneLayout) => { if (key) usePaneStore.getState().set(key, next); };
+  return {
+    layout,
+    /** Takes a pane out; the last one closes the panel, and the pane in front moves to one still shown. */
+    close(k: PanelTab) {
+      const next = closePane(usePaneStore.getState().get(key), k);
+      write(next);
+      const first = next.columns[0]?.stacks[0]?.active;
+      if (!first) { actions.closePanel(); return; }
+      // The tab the app thinks is in front must stay in the layout, so the next ask for it opens it again.
+      actions.openPanel(first);
+    },
+    show(k: PanelTab) { write(activate(usePaneStore.getState().get(key), k)); actions.openPanel(k); },
+    move(k: PanelTab, target: string, zone: DropZone) { write(movePane(usePaneStore.getState().get(key), k, target, zone, MAX)); },
+    setLayout: write,
+  };
 }
 
-/** ticket 1247 r2: true for a moment after the panel switched to `watch` (the tab says "here it is" without moving anything). */
-function useJustOpened(tab: PanelTab, watch: PanelTab): boolean {
-  const [on, setOn] = useState(false);
-  const prev = useRef(tab);
-  useEffect(() => {
-    const was = prev.current;
-    prev.current = tab;
-    if (tab !== watch || was === watch) return undefined;
-    setOn(true);
-    const t = window.setTimeout(() => setOn(false), PANEL_MENU.openedFlashMs);
-    return () => window.clearTimeout(t);
-  }, [tab, watch]);
-  return on && tab === watch;
+function useAreaSize(ref: React.RefObject<HTMLElement | null>): { w: number; h: number } | null {
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const read = (box?: { width: number; height?: number | undefined }) => {
+      const r = el.getBoundingClientRect();
+      const w = box?.width || r.width;
+      // A height not measured yet (a hidden window, a test DOM) reads as the window's.
+      const h = box?.height || r.height || window.innerHeight;
+      if (w <= 0) return;
+      setSize((p) => (p && Math.round(p.w) === Math.round(w) && Math.round(p.h) === Math.round(h) ? p : { w, h }));
+    };
+    read();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver((entries) => read(entries[0]?.contentRect));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref]);
+  return size;
 }
 
 function PanelBack() {
@@ -76,103 +84,273 @@ function PanelBack() {
   );
 }
 
+interface DragState { kind: PanelTab; from: string; x0: number; y0: number; started: boolean; rects: { id: string; r: DOMRect }[] }
+interface Drop { stack: string; zone: DropZone; r: DOMRect }
+
+/** Which part of a pane the pointer is over: the outer `PANES.dropEdge` of each side places beside, the middle adds a tab. */
+export function dropZone(r: { left: number; top: number; width: number; height: number }, x: number, y: number): DropZone {
+  const fx = (x - r.left) / r.width; const fy = (y - r.top) / r.height;
+  const e = PANES.dropEdge;
+  const d = [['left', fx], ['right', 1 - fx], ['top', fy], ['bottom', 1 - fy]] as const;
+  const near = d.reduce((m, c) => (c[1] < m[1] ? c : m));
+  return near[1] < e ? near[0] : 'center';
+}
+
 export function RightPanel({ views }: { views: Partial<Record<PanelTab, ReactNode>> }) {
   const tab = useIdx((s) => s.rightPanel.tab);
+  const open = useIdx((s) => s.rightPanel.open);
   const maximized = useIdx((s) => s.panelMaximized);
-  const actions = useActions();
-  // ticket 7: the Changes tab pops out from here (Terminal and Files pop their current tab / file out themselves).
   const projectId = useIdx((s) => s.activeProjectId);
   const sessionId = useIdx(selectActiveSessionId);
-  const diffPopped = useIdx((s) => (s.activeProjectId ? poppedElsewhere(s, { kind: 'diff', projectId: s.activeProjectId, ref: {} }) !== null : false));
-  const flash = useJustOpened(tab, 'details');
+  const actions = useActions();
   const { panelReplaces } = useShell();
-  const header = useRef<HTMLDivElement>(null);
-  const headerW = useElementWidth(header);
+  const cmd = usePaneCommands();
+  const saved = cmd.layout;
+  const diffPopped = useIdx((s) => (s.activeProjectId ? poppedElsewhere(s, { kind: 'diff', projectId: s.activeProjectId, ref: {} }) !== null : false));
   useRegisterPopOut('diff', projectId && !diffPopped ? () => void actions.popOut({ kind: 'diff', projectId, ref: sessionId ? { sessionId } : {} }) : null);
-  const popOut = usePanelPopOut((s) => s.byTab[tab]);
+
+  // The pane the app asked for is always in this chat's layout and in front of its stack. A switch of chat is not an ask: the chat
+  // brings its own panes (PanesFollowChat), so only a change of `open` or `tab` for the same chat adds one.
+  const paneOwner = useIdx(paneKey);
+  const asked = useRef<{ key: string | null; open: boolean; tab: PanelTab } | null>(null);
+  useLayoutEffect(() => {
+    const was = asked.current;
+    asked.current = { key: paneOwner, open, tab };
+    if (!open || !paneOwner || (was && was.key !== paneOwner)) return;
+    const l = usePaneStore.getState().get(paneOwner);
+    const next = openPane(l, tab, MAX);
+    if (next !== l) usePaneStore.getState().set(paneOwner, next);
+  }, [open, tab, paneOwner]);
+
+  const area = useRef<HTMLDivElement>(null);
+  const size = useAreaSize(area);
+  const lim = size ? limitsFor(size.w, size.h, PANES) : { cols: 1, rows: PANES.maxRows };
+  const shown = useMemo(() => fitLayout(saved.columns.length > 0 ? saved : openPane(EMPTY_LAYOUT, tab, MAX), lim), [saved, lim.cols, lim.rows, tab]); // eslint-disable-line react-hooks/exhaustive-deps
+  const docked = !panelReplaces && !maximized;
+
+  // ---- drag a pane by its header
+  const drag = useRef<DragState | null>(null);
+  const ghost = useRef<HTMLDivElement>(null);
+  const [drop, setDrop] = useState<Drop | null>(null);
+  const [dragging, setDragging] = useState<PanelTab | null>(null);
+  const onHeaderDown = (e: ReactPointerEvent, stack: Stack, kind: PanelTab) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest('[data-no-pane-drag]')) return;
+    // A press on a tab starts that tab's drag (the tab's own handler); the header behind it does not start a second one.
+    if (drag.current && drag.current.x0 === e.clientX && drag.current.y0 === e.clientY) return;
+    drag.current = { kind, from: stack.id, x0: e.clientX, y0: e.clientY, started: false, rects: [] };
+    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+  };
+  const onHeaderMove = (e: ReactPointerEvent) => {
+    const d = drag.current;
+    if (!d) return;
+    if (!d.started) {
+      if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < PANES.dragThresholdPx) return;
+      d.started = true;
+      // Measured once at the start: moving the pointer reads no layout.
+      d.rects = [...(area.current?.querySelectorAll<HTMLElement>('[data-stack-id]') ?? [])].map((el) => ({ id: el.dataset.stackId!, r: el.getBoundingClientRect() }));
+      setDragging(d.kind);
+    }
+    if (ghost.current) ghost.current.style.transform = `translate3d(${e.clientX + 12}px, ${e.clientY + 12}px, 0)`;
+    const hit = d.rects.find((x) => e.clientX >= x.r.left && e.clientX <= x.r.right && e.clientY >= x.r.top && e.clientY <= x.r.bottom);
+    const next = hit ? { stack: hit.id, zone: dropZone(hit.r, e.clientX, e.clientY), r: hit.r } : null;
+    setDrop((p) => (p?.stack === next?.stack && p?.zone === next?.zone ? p : next));
+  };
+  const onHeaderUp = () => {
+    const d = drag.current;
+    drag.current = null;
+    if (d?.started && drop) cmd.move(d.kind, drop.stack, drop.zone);
+    setDrop(null);
+    setDragging(null);
+  };
+
+  // ---- resize by the hairlines: a ghost line follows the pointer by transform; the layout changes once, on release
+  const resize = (e: ReactPointerEvent, axis: 'x' | 'y', apply: (share: number) => PaneLayout, span: number) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const handle = e.currentTarget as HTMLElement;
+    handle.setPointerCapture?.(e.pointerId);
+    const start = axis === 'x' ? e.clientX : e.clientY;
+    const line = handle.querySelector<HTMLElement>('[data-ghost]');
+    handle.dataset.active = '';
+    let delta = 0;
+    const move = (ev: PointerEvent) => {
+      delta = (axis === 'x' ? ev.clientX : ev.clientY) - start;
+      if (line) line.style.transform = axis === 'x' ? `translate3d(${delta}px,0,0)` : `translate3d(0,${delta}px,0)`;
+    };
+    const up = () => {
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', up);
+      handle.removeEventListener('pointercancel', up);
+      delete handle.dataset.active;
+      if (line) line.style.transform = '';
+      if (delta !== 0 && span > 0) commitShown(apply(delta / span));
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', up);
+    handle.addEventListener('pointercancel', up);
+  };
+  /** A resize of what is shown: when nothing is folded it is the saved layout; when folded, what is shown becomes the saved one. */
+  const commitShown = (next: PaneLayout) => cmd.setLayout(next);
+  const keyResize = (e: ReactKeyboardEvent, apply: (share: number) => PaneLayout, axis: 'x' | 'y') => {
+    const back = axis === 'x' ? 'ArrowLeft' : 'ArrowUp'; const fwd = axis === 'x' ? 'ArrowRight' : 'ArrowDown';
+    if (e.key !== back && e.key !== fwd) return;
+    e.preventDefault();
+    commitShown(apply(e.key === fwd ? 0.04 : -0.04));
+  };
+
+  const lastCol = shown.columns.length - 1;
+  return (
+    <div data-pane-workspace data-cols={shown.columns.length} className="relative flex min-h-0 flex-1 flex-col">
+      <div ref={area} className="relative flex min-h-0 flex-1">
+        {shown.columns.map((c, ci) => (
+          <Fragment key={c.id}>
+            <div data-pane-column={ci} className="flex min-h-0 min-w-0 flex-col" style={{ flex: `${c.size} 1 0px` }}>
+              {c.stacks.map((s, si) => (
+                <Fragment key={s.id}>
+                  <PaneStack stack={s} views={views} focused={s.tabs.includes(tab)} topRow={si === 0} docked={docked} corner={si === 0 && ci === lastCol}
+                    back={panelReplaces && !maximized && ci === 0 && si === 0} dragging={dragging}
+                    onHeaderDown={onHeaderDown} onHeaderMove={onHeaderMove} onHeaderUp={onHeaderUp} />
+                  {si < c.stacks.length - 1 ? (
+                    <Divider axis="y" label={PANES.copy.resizeRows}
+                      onPointerDown={(e) => resize(e, 'y', (d) => resizeStacks(shown, ci, si, d), size?.h ?? 0)}
+                      onKeyDown={(e) => keyResize(e, (d) => resizeStacks(shown, ci, si, d), 'y')} />
+                  ) : null}
+                </Fragment>
+              ))}
+            </div>
+            {ci < lastCol ? (
+              <Divider axis="x" label={PANES.copy.resizeColumns}
+                onPointerDown={(e) => resize(e, 'x', (d) => resizeColumns(shown, ci, d), size?.w ?? 0)}
+                onKeyDown={(e) => keyResize(e, (d) => resizeColumns(shown, ci, d), 'x')} />
+            ) : null}
+          </Fragment>
+        ))}
+        {drop && dragging ? <DropOverlay drop={drop} area={area.current} /> : null}
+      </div>
+      {dragging ? (
+        <div ref={ghost} aria-hidden data-pane-ghost className="pointer-events-none fixed left-0 top-0 z-50 rounded-md border border-border bg-popover px-2 py-1 text-sm text-foreground shadow-dialog">{label(dragging)}</div>
+      ) : null}
+    </div>
+  );
+}
+
+function DropOverlay({ drop, area }: { drop: Drop; area: HTMLElement | null }) {
+  const a = area?.getBoundingClientRect();
+  if (!a) return null;
+  const r = drop.r;
+  const half = { left: [0, 0, 0.5, 1], right: [0.5, 0, 0.5, 1], top: [0, 0, 1, 0.5], bottom: [0, 0.5, 1, 0.5], center: [0, 0, 1, 1] }[drop.zone];
+  const [fx, fy, fw, fh] = half as [number, number, number, number];
+  return (
+    <div aria-hidden data-drop-zone={drop.zone} className="pointer-events-none absolute z-40 rounded-md border-2 border-accent-solid bg-accent-surface/60 motion-safe:transition-quick"
+      style={{ left: r.left - a.left + r.width * fx, top: r.top - a.top + r.height * fy, width: r.width * fw, height: r.height * fh }}>
+      <span className="absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-sm font-medium text-foreground">{PANES.copy.dropHere[drop.zone]}</span>
+    </div>
+  );
+}
+
+/** The hairline between panes: 1px drawn, 8px to grab, a ghost line that follows the pointer, arrow keys when focused. */
+function Divider({ axis, label: name, onPointerDown, onKeyDown }: { axis: 'x' | 'y'; label: string; onPointerDown: (e: ReactPointerEvent) => void; onKeyDown: (e: ReactKeyboardEvent) => void }) {
+  return (
+    <div role="separator" aria-orientation={axis === 'x' ? 'vertical' : 'horizontal'} aria-label={name} tabIndex={0} data-pane-divider={axis}
+      onPointerDown={onPointerDown} onKeyDown={onKeyDown}
+      className={cn('group/div relative z-10 shrink-0 bg-border outline-none', axis === 'x' ? 'w-px cursor-col-resize' : 'h-px cursor-row-resize')}>
+      <span aria-hidden className={cn('absolute', axis === 'x' ? '-inset-x-1 inset-y-0' : '-inset-y-1 inset-x-0')} />
+      <span aria-hidden data-ghost className={cn('pointer-events-none absolute bg-accent-solid opacity-0 will-change-transform group-hover/div:opacity-60 group-focus-visible/div:opacity-100 group-data-active/div:opacity-100 motion-safe:transition-[opacity] motion-safe:duration-120',
+        axis === 'x' ? 'inset-y-0 -left-px w-0.5' : 'inset-x-0 -top-px h-0.5')} />
+    </div>
+  );
+}
+
+function PaneStack({ stack, views, focused, topRow, docked, corner, back, dragging, onHeaderDown, onHeaderMove, onHeaderUp }: {
+  stack: Stack; views: Partial<Record<PanelTab, ReactNode>>; focused: boolean; topRow: boolean; docked: boolean; corner: boolean; back: boolean; dragging: PanelTab | null;
+  onHeaderDown: (e: ReactPointerEvent, s: Stack, k: PanelTab) => void; onHeaderMove: (e: ReactPointerEvent) => void; onHeaderUp: () => void;
+}) {
+  const actions = useActions();
+  const cmd = usePaneCommands();
+  const maximized = useIdx((s) => s.panelMaximized);
+  const active = stack.active;
+  const popOut = usePanelPopOut((s) => s.byTab[active]);
+  const name = label(active);
+  const moveTo = (zone: Exclude<DropZone, 'center'>): MenuEntry => ({ kind: 'item', id: `move-${zone}`, label: PANES.copy.moveTo[zone], onSelect: () => cmd.move(active, stack.id, zone) });
   const menu: MenuEntry[] = menuModel([
-    { kind: 'item', id: 'pop-out', label: ACTION_COPY.popOut, icon: PictureInPicture2, description: PANEL_MENU.popOutWhat[tab], disabled: !popOut, onSelect: () => popOut?.() },
+    ...(popOut ? [{ kind: 'item', id: 'pop-out', label: ACTION_COPY.popOut, icon: PictureInPicture2, description: PANEL_MENU.popOutWhat[active], onSelect: () => popOut() } satisfies MenuEntry] : []),
+    ...(stack.tabs.length > 1 ? [{ kind: 'item', id: 'move', label: PANES.copy.move, icon: Move, description: PANES.copy.moveHint, onSelect: () => undefined, submenu: (['left', 'right', 'top', 'bottom'] as const).map(moveTo) } satisfies MenuEntry] : []),
     { kind: 'separator', id: 'sep-window' },
     { kind: 'item', id: 'maximize', label: maximized ? PANEL_MENU.restore : PANEL_MENU.maximize, icon: maximized ? Minimize2 : Maximize2, keys: keysFor('panel.maximize'), onSelect: () => actions.toggleMaximizePanel() },
     { kind: 'item', id: 'close', label: PANEL_MENU.close, icon: X, keys: keysFor('panel.toggle'), onSelect: () => actions.closePanel() },
   ]);
-  // ticket 1259 polish: the tab row is fitted from measured widths (an invisible copy of the full row and the real header buttons), never
-  // from label length, so the default panel shows all five tabs and More appears only when a narrower panel truly runs out of room.
-  const measureRow = useRef<HTMLDivElement>(null);
-  const tail = useRef<HTMLDivElement>(null);
-  const [measured, setMeasured] = useState<TabMeasure | null>(null);
-  useLayoutEffect(() => {
-    const row = measureRow.current;
-    const end = tail.current;
-    const head = header.current;
-    if (!row || !end || !head) return undefined;
-    const read = (): void => {
-      const tabs: Partial<Record<PanelTab, number>> = {};
-      const list = row.querySelector<HTMLElement>('[role=tablist]');
-      const between = list ? Number.parseFloat(getComputedStyle(list).columnGap) || 0 : 0;
-      for (const el of row.querySelectorAll<HTMLElement>('[data-measure-tab]')) tabs[el.dataset.measureTab as PanelTab] = Math.ceil(el.getBoundingClientRect().width + between);
-      const moreBtn = row.querySelector<HTMLElement>('[data-measure-more]');
-      const cs = getComputedStyle(head);
-      const gap = Number.parseFloat(cs.columnGap) || 0;
-      const pad = (Number.parseFloat(cs.paddingLeft) || 0) + (Number.parseFloat(cs.paddingRight) || 0);
-      const back = head.querySelector<HTMLElement>('[data-panel-back]');
-      const chrome = end.getBoundingClientRect().width + pad + gap * 2 + (back ? back.getBoundingClientRect().width + gap : 0);
-      const next: TabMeasure = { tabs, room: Math.floor(head.getBoundingClientRect().width - chrome), more: Math.ceil((moreBtn?.getBoundingClientRect().width ?? 0) + gap) };
-      // Not laid out (a hidden window, a test DOM): keep the estimate rather than fit against zeros.
-      if (Object.keys(tabs).length === 0 || Object.values(tabs).some((w) => !w || w <= between) || head.getBoundingClientRect().width <= 0) { setMeasured(null); return; }
-      setMeasured((prev) => (prev && JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
-    };
-    read();
-    if (typeof ResizeObserver === 'undefined') return undefined;
-    const ro = new ResizeObserver(read);
-    ro.observe(head);
-    ro.observe(row);
-    ro.observe(end);
-    return () => ro.disconnect();
-  }, [panelReplaces, maximized]);
-  const openedNow = useChatDetails(sessionId ?? null);
-  const hasOpened = openedNow.pinned.length > 0 || openedNow.preview !== null;
-  const { shown, more } = panelTabs(tab, headerW, measured, hasOpened);
-  // ticket 1247 r2: a docked panel runs the window's full height, so its tab row is the window's header line there: draggable where nothing is.
-  const docked = !panelReplaces && !maximized;
-  const label = (t: PanelTab): string => PANEL_MENU.tabLabel[t];
+  const onKey = (e: ReactKeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); actions.focusComposer(); } };
   return (
-    <>
-      {/* ticket 59, 1247 r2: the header's height (44), so the panel's tab row and the chat's header share one line across the window. */}
-      <div ref={header} data-panel-header className={cn('relative flex h-topbar shrink-0 items-center gap-1 border-b border-border px-2 [&_button]:app-no-drag [&_[role=tablist]]:app-no-drag', docked && 'app-drag')}>
-        {/* R2-64: the window is too narrow for chat and panel side by side, so the panel took the chat's place; this is the way back (same as Close, named for where it goes). */}
-        {panelReplaces && !maximized ? <PanelBack /> : null}
-        <Tabs label="Panel" variant="underline" idBase="panel" items={shown.map((t) => ({ value: t, label: label(t), testId: `panel-tab-${t}`, ...(t === 'details' && flash ? { className: 'rounded-md bg-accent-surface transition-base', attrs: { 'data-just-opened': '' } } : { className: 'transition-base' }) }))} value={tab} onValueChange={(t) => actions.openPanel(t)} className="h-full" />
-        {more.length > 0 ? (
-          <DropdownMenu label={PANEL_MENU.moreTabsLabel} openOn="first"
-            entries={more.map((t) => ({ kind: 'item' as const, id: t, label: label(t), onSelect: () => actions.openPanel(t) }))}
-            trigger={(p) => <Button {...p} size="sm" variant="quiet" data-panel-more>{PANEL_MENU.moreTabs}<ChevronDown aria-hidden /></Button>} />
-        ) : null}
+    <div data-stack-id={stack.id} data-pane={active} data-focused={focused || undefined} data-dragging={dragging === active || undefined}
+      className="flex min-h-0 min-w-0 flex-col data-dragging:opacity-60" style={{ flex: `${stack.size} 1 0px` }}>
+      {/* One header for every pane: tabs at the left, then ⋯, expand (in the corner) and close. 44px, so the top row shares the window's header line. */}
+      <div data-panel-header={focused ? '' : undefined} data-pane-header onKeyDown={onKey}
+        onPointerDown={(e) => onHeaderDown(e, stack, active)} onPointerMove={onHeaderMove} onPointerUp={onHeaderUp} onPointerCancel={onHeaderUp}
+        className={cn('relative flex h-topbar shrink-0 touch-none items-center gap-1 border-b border-border px-2 [&_button]:app-no-drag', topRow && docked && 'app-drag')}>
+        {back ? <span data-no-pane-drag><PanelBack /></span> : null}
+        <div role="tablist" aria-label={focused ? 'Panel' : `${PANES.copy.workspace}: ${stack.tabs.map(label).join(', ')}`} className="flex h-full min-w-0 items-stretch gap-1 overflow-x-auto [scrollbar-width:none]">
+          {stack.tabs.map((t) => {
+            const on = t === active;
+            return (
+              <div key={t} className="group/tab relative flex shrink-0 items-center">
+                <button type="button" role="tab" id={`panel-tab-${t}`} data-testid={`panel-tab-${t}`} aria-selected={on} aria-controls={`panel-panel-${t}`} tabIndex={on ? 0 : -1}
+                  onPointerDown={(e) => { if (e.button === 0) onHeaderDown(e, stack, t); }}
+                  onClick={() => cmd.show(t)}
+                  className={cn('relative flex h-full items-center px-2 text-sm font-medium transition-quick focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+                    on ? 'text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full after:bg-accent-solid' : 'text-muted-foreground hover:text-foreground',
+                    stack.tabs.length > 1 && 'pr-6')}>
+                  {label(t)}
+                </button>
+                {stack.tabs.length > 1 ? (
+                  <IconButton data-no-pane-drag label={PANES.copy.close(label(t))} size="xs" variant="quiet" onClick={() => cmd.close(t)}
+                    className={cn('absolute right-0.5 opacity-0 transition-quick group-hover/tab:opacity-100 focus-visible:opacity-100', on && 'opacity-60')}><X /></IconButton>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
         <div className="min-w-0 flex-1" />
-        {/* The invisible copy of the full row the fit is measured from (same tab classes; never focusable, never read out). */}
-        <div ref={measureRow} aria-hidden inert className="pointer-events-none invisible absolute left-0 top-0 flex h-0 items-center gap-1 overflow-hidden whitespace-nowrap">
-          <Tabs label="Panel measure" variant="underline" idBase="panel-measure" items={PANEL_MENU.tabOrder.map((t) => ({ value: t, label: label(t), attrs: { 'data-measure-tab': t }, className: 'transition-base' }))} value={tab} onValueChange={() => undefined} />
-          <Button size="sm" variant="quiet" tabIndex={-1} data-measure-more>{PANEL_MENU.moreTabs}<ChevronDown aria-hidden /></Button>
-        </div>
-        <div ref={tail} className="flex shrink-0 items-center gap-1">
-        {/* ticket 565: Pop out lives in this menu, never as a header button (a stray click opened a window). */}
-        <DropdownMenu label={PANEL_MENU.label} entries={menu} openOn="first" descriptions="tooltip" align="end"
-          trigger={(p) => <Tooltip label={PANEL_MENU.label}><IconButton {...p} label={PANEL_MENU.label} size="sm" variant="quiet" data-panel-menu><Ellipsis /></IconButton></Tooltip>} />
-        {panelReplaces && !maximized ? null : (
-          <Tooltip label={maximized ? PANEL_MENU.restore : PANEL_MENU.maximize} keys={keysFor('panel.maximize')}>
-            <IconButton label={maximized ? PANEL_MENU.restore : PANEL_MENU.maximize} size="sm" variant="quiet" onClick={() => actions.toggleMaximizePanel()}>
-              {maximized ? <Minimize2 /> : <Maximize2 />}
-            </IconButton>
+        <div data-no-pane-drag className="flex shrink-0 items-center gap-0.5">
+          <DropdownMenu label={PANES.copy.menu(name)} entries={menu} openOn="first" descriptions="tooltip" align="end"
+            trigger={(p) => <Tooltip label={PANES.copy.menu(name)}><IconButton {...p} label={focused ? PANEL_MENU.label : PANES.copy.menu(name)} size="sm" variant="quiet" {...(focused ? { 'data-panel-menu': '' } : { 'data-pane-menu': '' })}><Ellipsis /></IconButton></Tooltip>} />
+          {corner && !back ? (
+            <Tooltip label={maximized ? PANEL_MENU.restore : PANEL_MENU.maximize} keys={keysFor('panel.maximize')}>
+              <IconButton label={maximized ? PANEL_MENU.restore : PANEL_MENU.maximize} size="sm" variant="quiet" onClick={() => actions.toggleMaximizePanel()}>
+                {maximized ? <Minimize2 /> : <Maximize2 />}
+              </IconButton>
+            </Tooltip>
+          ) : null}
+          <Tooltip label={PANES.copy.close(name)}>
+            <IconButton label={PANES.copy.close(name)} size="sm" variant="quiet" data-pane-close={active} onClick={() => cmd.close(active)}><X /></IconButton>
           </Tooltip>
-        )}
-        <Tooltip label={PANEL_MENU.close} keys={keysFor('panel.toggle')}>
-          <IconButton label={PANEL_MENU.close} size="sm" variant="quiet" onClick={() => actions.closePanel()}><X /></IconButton>
-        </Tooltip>
         </div>
       </div>
-      <div key={tab} role="tabpanel" id={`panel-panel-${tab}`} aria-labelledby={`panel-tab-${tab}`} className="tab-in flex min-h-0 flex-1 flex-col">
-        {views[tab]}
+      <div key={active} role="tabpanel" id={`panel-panel-${active}`} aria-labelledby={`panel-tab-${active}`} className="tab-in flex min-h-0 flex-1 flex-col">
+        {views[active] ?? null}
       </div>
-    </>
+    </div>
   );
+}
+
+/** Kept for callers that ask whether a pane is open in the project in front (the header buttons). */
+export const paneOpen = (l: PaneLayout, k: PanelTab): boolean => hasPane(l, k);
+
+/**
+ * Owner, 21 Nov: panes belong to a chat. When the chat in front changes, the panel shows that chat's own panes, or closes when it has
+ * none; the chat left behind keeps its layout for when it comes back. Mounted once per window (App).
+ */
+export function PanesFollowChat() {
+  const actions = useActions();
+  const key = useIdx(paneKey);
+  const prev = useRef(key);
+  useEffect(() => {
+    const was = prev.current;
+    prev.current = key;
+    if (was === key || key === null) return;
+    const l = usePaneStore.getState().get(key);
+    const first = l.columns[0]?.stacks[0]?.active;
+    if (!first) { actions.closePanel(); return; }
+    actions.openPanel(first);
+  }, [key, actions]);
+  return null;
 }

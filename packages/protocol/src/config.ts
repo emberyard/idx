@@ -2359,6 +2359,39 @@ export const PANEL_MENU = {
 export type PanelMenuCommand = (typeof PANEL_MENU)['popOutCommand'];
 
 /**
+ * IDX-1265: the right side is a workspace of panes (Details, Changes, Files, Browser, Reports, Terminal, Opened). Panes tile in columns and
+ * rows, stack as tabs, move by dragging their header and resize by their dividers. The layout is remembered per project (the tools are the
+ * project's), on this Mac, and survives a restart. How many columns and rows fit is measured from the room the workspace has.
+ */
+export const PANES = {
+  storageKey: 'idx.paneLayout.v1',
+  /** A column narrower than this does not fit (CSS px); Details is happy at `infoIdeal`. */
+  colMin: 400,
+  rowMin: 320,
+  maxCols: 3,
+  maxRows: 2,
+  /** An undragged workspace is this wide per column (Details counts `infoIdeal`), within the panel's bounds. */
+  colIdeal: 520,
+  infoIdeal: 360,
+  /** A pointer must move this far (px) before a header press becomes a drag. */
+  dragThresholdPx: 4,
+  /** The edge share of a pane that drops beside it rather than into it. */
+  dropEdge: 0.28,
+  copy: {
+    workspace: 'Panel',
+    menu: (pane: string): string => `${pane} menu`,
+    close: (pane: string): string => `Close ${pane}`,
+    move: 'Move',
+    moveTo: { left: 'To the left', right: 'To the right', top: 'Above', bottom: 'Below' } as Readonly<Record<'left' | 'right' | 'top' | 'bottom', string>>,
+    moveHint: 'Or drag the pane by its header',
+    dropHere: { center: 'Add as a tab', left: 'Place left', right: 'Place right', top: 'Place above', bottom: 'Place below' } as Readonly<Record<'center' | 'left' | 'right' | 'top' | 'bottom', string>>,
+    resizeColumns: 'Resize panes side by side',
+    resizeRows: 'Resize panes above and below',
+    morePanes: 'More panes',
+  },
+} as const;
+
+/**
  * IDX-1265: the chat's Details, one scrolling column of plain sections beside the thread. Every figure is what the CLI or the host reported;
  * a CLI that reports less says so in words ("not reported by Codex"), never a made-up number.
  */

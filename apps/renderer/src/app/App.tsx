@@ -90,7 +90,7 @@ import { InboxPage } from '../inbox/InboxPage';
 import { DetailsView } from '../details/DetailsView';
 import { ChatInfoView } from '../info/ChatInfoView';
 import { FilesView } from '../panel/FilesView';
-import { RightPanel } from '../panel/RightPanel';
+import { PanesFollowChat, RightPanel } from '../panel/RightPanel';
 import { AppShell } from '../shell/AppShell';
 import { ProjectStrip } from '../shell/ProjectStrip';
 import { TopBar } from '../shell/TopBar';
@@ -277,6 +277,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
     <>
       <BootVeil />
       <UsageTimelineRecorder />
+      <PanesFollowChat />
       <AppShell
         topBar={<TopBar strip={showTabs ? <ProjectStrip /> : null} />}
         sidebar={<Sidebar />}
