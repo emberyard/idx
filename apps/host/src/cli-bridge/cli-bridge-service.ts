@@ -57,7 +57,7 @@ const words = (key: string): string => key.replace(/([a-z0-9])([A-Z])/g, '$1 $2'
 const shown = (v: unknown): string => (v === true ? 'on' : v === false ? 'off' : typeof v === 'number' ? String(v) : typeof v === 'string' ? (v === '' ? 'empty' : clip(v, L.shownValueChars)) : v === null || v === undefined ? 'default' : 'changed');
 
 /**
- * Ticket 831 / IDX-932: the host's side of "Let CLIs talk to the app". One door (`call`) for the stdio server. The host enforces the Labs
+ * Ticket 831 / IDX-932: the host's side of "Let agents talk to the app". One door (`call`) for the stdio server. The host enforces the Labs
  * switch, the five group switches (CONTROL_GROUPS), each setting's class, the input schema (the same one the server registered), rate and
  * size limits, and same-key replays; so a changed or hostile server process gains nothing. Tools act through `rpc`, the methods the app's
  * own windows call, so a tool does exactly what the same click does. Every change lands in the change log the person sees in Settings, with

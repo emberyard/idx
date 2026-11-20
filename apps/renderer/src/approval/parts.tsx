@@ -1,12 +1,13 @@
-import { APPROVAL_RISK, approvalRiskLine, APPROVALS, PERMISSION_ANSWER, shortcutInfo, STOPPED_ASK } from '#config';
-import { Fold } from '../ui';
+import { AGENT_CHOICE_LABEL, APPROVAL_RISK, approvalRiskLine, APPROVALS, PERMISSION_ANSWER, shortcutInfo, STOPPED_ASK } from '#config';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useNow } from '../lib/useNow';
 import type { Permission, PermissionDecision } from '../host/rpc';
 import { isEditableTarget } from '../lib/dom';
-import { Button, Kbd, Textarea } from '../ui';
+import { Button, Fold, Kbd, Textarea } from '../ui';
+import { agentOfSession } from '../ui/CliMark';
+import { useIdx } from '../store/context';
 import { useStoppedChat } from '../chat/stoppedAsk';
 import { riskStyle } from '../chat/risk';
 import { focusIsIdle, useArmed } from '../chat/cardFocus';
@@ -90,7 +91,8 @@ export function StoppedNote({ sessionId }: { sessionId: string }) {
   return (
     <div className="mt-2" data-stopped-note>
       <p role="status" className="text-xs text-muted-foreground">
-        {resuming ? STOPPED_ASK.copy.resuming : `${STOPPED_ASK.copy.title}. ${STOPPED_ASK.copy.noteShort}.`}
+        <span className="font-medium text-foreground">{resuming ? STOPPED_ASK.copy.resuming : STOPPED_ASK.copy.title}</span>
+        {resuming ? null : <span> · {STOPPED_ASK.copy.noteShort}</span>}
       </p>
       {resuming ? null : (
         <Fold label={STOPPED_ASK.copy.resumeHelp} className="mt-1">
@@ -155,6 +157,12 @@ export function PermissionBody({ permission }: { permission: Permission }) {
 }
 
 
-const AGENT_NAME: Readonly<Record<string, string>> = { claude: 'Claude', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor' };
-/** The name of the CLI behind a chat, for card copy (a Gemini chat never says Claude). */
-export const agentName = (cli: string): string => AGENT_NAME[cli] ?? 'Claude';
+export const agentName = (cli: string): string => (AGENT_CHOICE_LABEL as Record<string, string>)[cli] ?? AGENT_CHOICE_LABEL.claude;
+/** The CLI behind one chat, by name. An Antigravity account runs a Gemini-kind chat, so the account decides, never the kind alone. */
+export function useAgentName(sessionId: string): string {
+  return useIdx((s) => {
+    const session = s.sessions[sessionId];
+    if (!session) return AGENT_CHOICE_LABEL.claude;
+    return agentName(agentOfSession(session, s.profiles) ?? session.kind);
+  });
+}

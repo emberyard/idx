@@ -1,0 +1,6 @@
+{
+  "headline": "A chat stopped by a busy service says Stopped, and status colours come from one table.",
+  "behind": [
+    "An overloaded or network stop is no longer painted as a failure. Risk stays on the approval chip, and Hold to allow shows how long to hold."
+  ]
+}

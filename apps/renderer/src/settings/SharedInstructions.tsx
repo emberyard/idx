@@ -4,7 +4,7 @@ import type { SharedCliRow, SharedPreview, SharedScopeView } from '@idx/protocol
 import { useMemo, useState } from 'react';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
-import { Badge, Button, Dialog, DropdownMenu, IconButton, toast } from '../ui';
+import { Badge, Button, Dialog, DropdownMenu, Fold, IconButton, toast } from '../ui';
 import { Section } from './row';
 
 const C = S.copy;
@@ -86,8 +86,7 @@ function SharedTable({ projectId }: { projectId: string | null }) {
           );
         })}
       </ul>
-      <details className="px-1 pt-2 text-sm text-muted-foreground">
-        <summary className="inline-flex h-control-xs items-center">Sources</summary>
+      <Fold label="Sources" className="px-1 pt-2 text-sm text-muted-foreground" headerClassName="inline-flex h-control-xs">
         {scopes.map((sc) => {
           const v = sc.view;
           return (
@@ -103,7 +102,7 @@ function SharedTable({ projectId }: { projectId: string | null }) {
             </div>
           );
         })}
-      </details>
+      </Fold>
       {scopes.map((sc) => <PreviewDialog key={sc.scope} sc={sc} />)}
     </>
   );
@@ -124,7 +123,7 @@ function Cell({ sc, cli }: { sc: Scope; cli: string }) {
             trigger={(p) => <IconButton {...p} label={`${row.name} (${COLUMN[sc.scope]}): more`} size="xs" variant="quiet"><Ellipsis aria-hidden /></IconButton>} />
         ) : null}
       </div>
-      <details className="type-meta text-muted-foreground"><summary className="inline-flex h-control-xs cursor-pointer items-center">Details</summary><p className="pt-1"><RowText row={row} /></p></details>
+      <Fold label="Details" className="type-meta text-muted-foreground" headerClassName="inline-flex h-control-xs"><p className="pt-1"><RowText row={row} /></p></Fold>
     </div>
   );
 }

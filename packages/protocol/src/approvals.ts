@@ -225,6 +225,7 @@ function segment(seg: Segment, ctx: JudgeContext): Judgement {
   }
   if (cmd === 'rm' || cmd === 'rmdir' || cmd === 'unlink' || cmd === 'trash') {
     const recursive = hasFlag(words, '-r', '-R', '--recursive');
+    const forced = hasFlag(words, '-f', '--force');
     let r = j('safe', 'delete.project', 'Deletes inside the project');
     const targets = pathArgs(words);
     if (targets.length === 0) return worst(out, j('caution', 'bash.unknown', 'rm without a target'));
@@ -241,6 +242,8 @@ function segment(seg: Segment, ctx: JudgeContext): Judgement {
       } else each = writePath(t, ctx, true);
       r = worst(r, each);
     }
+    // A recursive or forced delete is never Low, whatever folder it names (a build folder included): the card asks for a review.
+    if ((recursive || forced) && cmd !== 'unlink') r = worst(r, j('caution', 'delete.recursive-project', `${recursive ? 'Recursive' : 'Forced'} delete: ${targets.join(' ')}`));
     return worst(out, r);
   }
   if (['mkdir', 'touch', 'cp', 'mv', 'ln', 'tee', 'install', 'chmod', 'chown', 'truncate', 'rsync', 'ditto'].includes(cmd) || (cmd === 'sed' && hasFlag(words, '-i')) || (cmd === 'perl' && hasFlag(words, '-i'))) {

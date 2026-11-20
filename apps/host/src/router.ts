@@ -2,7 +2,7 @@ import type { IntelService } from './intel/intel-service.js';
 import { emptyActivity } from './usage/usage-activity.js';
 import type { RulesService } from './rules/rules-service.js';
 import type { LayeredDefaultsService } from './rules/layered-defaults-service.js';
-import { ACCOUNTS, CODEX_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, DSH_CLI, finishedLab, HOST_BIND_ADDRESS, PHONE_REMOTE, PROTOCOL_VERSION, SEARCH, UNITS } from '@idx/protocol/config';
+import { ACCOUNTS, AGY_CHAT, CODEX_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, DSH_CLI, finishedLab, HOST_BIND_ADDRESS, PHONE_REMOTE, PROTOCOL_VERSION, SEARCH, UNITS } from '@idx/protocol/config';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
@@ -321,7 +321,11 @@ export function registerCoreHandlers(
   // IDX-701: which machine this is (the `host` of `{ host, path }`).
   server.handle('host.info', () => ({ hostId: 'unknown', platform: process.platform, headless: false, address: HOST_BIND_ADDRESS, ...info.machine, version: info.version }));
   server.handle('profile.list', () => s.profiles.listPublic());
-  server.handle('profile.setEnv', (p) => s.profiles.setEnv(p.id, p.name, p.value));
+  server.handle('profile.setEnv', (p) => {
+    // Leaving the Antigravity chat view would end the live turn and cancel its waiting request: refuse until it is answered.
+    if (p.name === AGY_CHAT.personalChatEnv && p.value !== AGY_CHAT.personalChatValue && s.sessions.waitingOnAccount(p.id)) throw new Error(AGY_CHAT.copy.switchOffWaiting);
+    return s.profiles.setEnv(p.id, p.name, p.value);
+  });
   server.handle('gemini.adoptShellKey', async (p) => {
     const value = process.env.GEMINI_API_KEY?.trim();
     if (!value) return { saved: false };

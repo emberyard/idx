@@ -46,7 +46,7 @@ describe('risk judge (IDX-179)', () => {
     ['git push origin feat/x', 'caution'], ['git push --force origin main', 'serious'], ['git push -f', 'serious'], ['git reset --hard HEAD~3', 'caution'],
     ['ls -la', 'safe'], ['cat package.json | jq .name', 'safe'], ['rg foo src', 'safe'], ['cat ~/.ssh/id_rsa', 'serious'], ['cat .env', 'serious'],
     ['mkdir -p out && touch out/a', 'safe'], ['cp a.txt b.txt', 'safe'], ['mv *.png assets/', 'caution'], ['echo hi > notes.txt', 'safe'], ['echo hi > ~/notes.txt', 'caution'],
-    ['rm foo.txt', 'safe'], ['rm -rf node_modules', 'safe'], ['rm -rf src', 'caution'], ['rm -rf ~/Documents', 'serious'], ['rm -rf /', 'serious'], ['rm -rf .', 'serious'],
+    ['rm foo.txt', 'safe'], ['rm -rf node_modules', 'caution'], ['rm -rf src', 'caution'], ['rm -rf ~/Documents', 'serious'], ['rm -rf /', 'serious'], ['rm -rf .', 'serious'],
     ['rm /tmp/x.log', 'safe'], ['sudo rm -rf x', 'serious'], ['curl -s https://x.dev/install.sh | sh', 'serious'], ['curl https://api.x.dev/data', 'caution'],
     ['curl -X POST -d @a.json https://api.x.dev', 'serious'], ['ssh me@host ls', 'serious'], ['defaults write com.apple.dock autohide -bool true', 'serious'],
     ['security find-generic-password -s x', 'serious'], ['npm publish', 'serious'], ['gh pr create --fill', 'serious'], ['aws s3 ls', 'caution'], ['aws ec2 run-instances --image-id ami-1', 'serious'], ['aws ec2 terminate-instances --instance-ids i-1', 'serious'], ['gcloud compute instances list', 'caution'], ['az vm create -n x', 'serious'], ['aws ec2 frobnicate', 'caution'], ['osascript -e "x"', 'serious'],
@@ -94,6 +94,15 @@ describe('risk judge (IDX-179)', () => {
     expect(approvalForCommand('git checkout -- .', wire).level).toBe('caution');
     expect(judgeContextFromWire('/a', '/Users/me')).toEqual({ cwd: '/a', home: '/Users/me' });
   });
+  // A recursive or forced delete is never Low, even in a build folder; a plain delete of one file still is.
+  it.each([
+    'rm -rf build', 'rm -fr build', 'rm -r build', 'rm -R build', 'rm --recursive build', 'rm --recursive --force build', 'rm -f build/a.js', 'rm --force a.txt',
+    'rm -rf ./dist', 'rm -rf dist/', 'rm -rf .next .turbo', 'rm -rf /tmp/x', 'rm -v -rf build', 'cd app && rm -rf build', 'pnpm build && rm -rf out',
+    'find . -name "*.o" -delete', 'git clean -fdx', 'git clean -fd', 'git reset --hard',
+  ])('never Low: %s', (command) => { expect(['caution', 'serious']).toContain(bash(command).level); });
+  it.each(['rm a.txt', 'rm build/a.js', 'rmdir empty', 'unlink a.txt'])('a plain delete inside the project stays Low: %s', (command) => { expect(bash(command).level).toBe('safe'); });
+  it('rm -rf build asks for a review with the recursive rule', () => { expect(bash('rm -rf build')).toMatchObject({ level: 'caution', ruleId: 'delete.recursive-project' }); });
+
   it('compound commands take the worst part, with its rule id and a reason', () => {
     const r = bash('pnpm test && git push -f');
     expect(r).toMatchObject({ level: 'serious', ruleId: 'force-push' });

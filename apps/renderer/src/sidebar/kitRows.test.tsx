@@ -30,7 +30,7 @@ describe('sidebar rows are the kit Row', () => {
     expect(kit('[data-project-row="p2"] [data-kit="row"]')).not.toBeNull();
     expect(screen.getByRole('button', { name: /^Inbox/ }).closest('[data-kit="row"]')).toHaveAttribute('data-variant', 'nav');
     const chat = screen.getByRole('button', { name: /^Fix login/ }).closest('[data-kit="row"]');
-    // IDX-1192: top-level menu labels and list labels share the 8 px inset. A nested chat indents its control only.
+    // Top-level menu labels and list labels share the 8 px inset. A nested chat indents its control only.
     expect(chat).toHaveAttribute('data-size', 'sm');
     const nav = document.querySelector('[data-sidebar-edge] nav, [data-sidebar-edge] .px-2');
     expect(nav).not.toBeNull();

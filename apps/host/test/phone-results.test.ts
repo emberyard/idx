@@ -105,6 +105,14 @@ describe('chat results (IDX-674 P0)', () => {
     expect((await guardCall('session.revert', { sessionId: 's', messageId: 'm', path: 'a' }, ctx)).ok).toBe(false);
   });
 
+  it('the phone may take back its own queued message (Edit / Remove), with the host\'s own params', async () => {
+    const ctx = { folders: async () => [] as string[] };
+    expect(PHONE_REMOTE.methods as readonly string[]).toContain('session.cancelQueued');
+    expect(await guardCall('session.cancelQueued', { id: 's', messageId: 'm' }, ctx)).toEqual({ ok: true, params: { id: 's', messageId: 'm' } });
+    // Reordering or sending a queued message now stays Mac-only.
+    expect((await guardCall('session.promoteQueued', { id: 's', messageId: 'm' }, ctx)).ok).toBe(false);
+  });
+
   it('IDX-746 P6: the phone reads the Labs switches (labs.get) and can never set one', async () => {
     const ctx = { folders: async () => [] as string[] };
     expect((await guardCall('labs.get', {}, ctx)).ok).toBe(true);

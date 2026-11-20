@@ -21,11 +21,13 @@ export interface RowDotFacts {
   /** Words for a chat whose account has reached a plan limit; undefined when none. */
   limitTip: string | undefined;
   failedLabel: string;
+  /** Stored error text. A retryable host error (overloaded, network) is Stopped, not Failed. */
+  lastError?: string | null;
 }
-export interface RowDot { kind: GlyphKind; label: string; /** True when the dot means "this needs you". */ blocker: boolean }
+export interface RowDot { kind: GlyphKind; label: string; /** True when the dot means "this needs you". */ blocker: boolean; /** Ink ring: the chat stopped and can be tried again. */ hollow?: boolean }
 
 export function rowDot(f: RowDotFacts): RowDot {
-  const base = glyphFor(f.status === 'needs_you' ? 'idle' : f.status, f.unread); // ticket 755: the status word alone never says Needs you
+  const base = glyphFor(f.status === 'needs_you' ? 'idle' : f.status, f.unread, f.lastError); // ticket 755: the status word alone never says Needs you
   const look = lookOf(f.attn);
   if (f.attn.state === 'needs_you') {
     const kind = f.attn.reason === 'approve' && f.riskGlyph ? f.riskGlyph : look.glyph;
@@ -34,7 +36,7 @@ export function rowDot(f: RowDotFacts): RowDot {
   // ticket 755: only the Needs you rule (attn above, from store/needsYou.ts) makes a row a blocker. A status left behind with nothing to act on
   // (a needs_you with no request, an error you already dismissed) is not counted anywhere, so its row is not loud either: an error keeps
   // its shape (how the chat ended), a stale needs_you is a plain idle row.
-  if (f.status === 'error') return { kind: 'error', label: base.label, blocker: false };
+  if (f.status === 'error') return base.hollow ? { kind: 'idle', label: base.label, blocker: false, hollow: true } : { kind: 'error', label: base.label, blocker: false };
   if (f.startFailed) return { kind: 'error', label: f.failedLabel, blocker: true };
   const kind = look.glyph;
   const label = f.attn.state === 'new_reply' ? ATTENTION_STATE.states.new_reply.word : base.label;
