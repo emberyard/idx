@@ -1,5 +1,5 @@
 import { USAGE_ACTIVITY } from '#config';
-import { ArrowDown, ArrowUp } from 'lucide-react';
+import { ArrowDown, ArrowUp, Info } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
 import { cn } from '../lib/cn';
 import { Button, Card as KitCard, Tooltip, VirtualList } from '../ui';
@@ -41,6 +41,8 @@ export function NotReported({ className, dash = false }: { className?: string; /
 export interface Column<T> {
   id: string;
   label: string;
+  /** Plain-words note on hover and for assistive tech (what the number is and who measured it). */
+  hint?: string;
   /** CSS grid track, e.g. `minmax(0,1fr)` or `7rem`. */
   width: string;
   right?: boolean;
@@ -83,13 +85,14 @@ export function DataTable<T>({ label, testid, columns, rows, rowKey, sort, onSor
           return (
             <div key={c.id} role="columnheader" aria-sort={on ? (sort!.dir === 'asc' ? 'ascending' : 'descending') : c.sort ? 'none' : undefined} className={cn('min-w-0', c.right && 'text-right')}>
               {c.sort ? (
-                <Tooltip label={USAGE_ACTIVITY.copy.sortBy(c.label)}>
+                <Tooltip label={c.hint ? `${USAGE_ACTIVITY.copy.sortBy(c.label)}. ${c.hint}` : USAGE_ACTIVITY.copy.sortBy(c.label)}>
                   <Button variant="quiet" size="sm" onClick={() => onSort(c.id)} className={cn('max-w-none', c.right ? '-mr-2 flex-row-reverse' : '-ml-2', on && 'text-foreground')}>
                     <span className="whitespace-nowrap">{c.label}</span>
+                    {c.hint ? <Info aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /> : null}
                     {on ? (sort!.dir === 'asc' ? <ArrowUp aria-hidden className="size-icon-sm shrink-0" /> : <ArrowDown aria-hidden className="size-icon-sm shrink-0" />) : null}
                   </Button>
                 </Tooltip>
-              ) : <span className="truncate">{c.label}</span>}
+              ) : <span className="truncate" title={c.hint}>{c.label}</span>}
             </div>
           );
         })}

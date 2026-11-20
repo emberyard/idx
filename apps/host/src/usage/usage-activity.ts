@@ -69,8 +69,11 @@ function totalsOf(r: Record<string, unknown>): ActivityTotals {
   };
 }
 
+/** One clock: the local calendar day the ledger stored when the turn was written (`localDay(ts)`, also in the import migration). It is a plain indexed column, so grouping by it needs no per-row date maths. */
+const LOCAL_DAY = 'e.day';
+
 const GROUP: Record<ActivityGroupBy, { key: string; label: string }> = {
-  day: { key: 'e.day', label: 'e.day' },
+  day: { key: LOCAL_DAY, label: LOCAL_DAY },
   cli: { key: `COALESCE(e.cli, '')`, label: 'e.cli' },
   project: { key: `COALESCE(e.project_id, '')`, label: 'p.name' },
   model: { key: `COALESCE(e.model, '')`, label: 'e.model' },
@@ -97,7 +100,7 @@ export function queryActivity(db: Db, q: ActivityQuery, now: number): ActivityRe
   const totals = totalsOf(db.prepare(`SELECT ${TOTAL_COLUMNS} ${FROM} WHERE ${w.sql}`).get(...w.args) as Record<string, unknown>);
   const pw = where(q, q.sinceMs - span, q.sinceMs, true);
   const prev = totalsOf(db.prepare(`SELECT ${TOTAL_COLUMNS} ${FROM} WHERE ${pw.sql}`).get(...pw.args) as Record<string, unknown>);
-  const days = (db.prepare(`SELECT e.day AS day, COALESCE(e.cli, '') AS cli, ${SUM('out')} AS out, COUNT(*) AS turns, SUM(CASE WHEN e.cost_source = 'cli' THEN e.cost_usd END) AS cost_cli ${FROM} WHERE ${w.sql} GROUP BY e.day, cli ORDER BY e.day, cli`).all(...w.args) as Array<Record<string, unknown>>)
+  const days = (db.prepare(`SELECT ${LOCAL_DAY} AS day, COALESCE(e.cli, '') AS cli, ${SUM('out')} AS out, COUNT(*) AS turns, SUM(CASE WHEN e.cost_source = 'cli' THEN e.cost_usd END) AS cost_cli ${FROM} WHERE ${w.sql} GROUP BY ${LOCAL_DAY}, cli ORDER BY day, cli`).all(...w.args) as Array<Record<string, unknown>>)
     .map((r) => ({ day: String(r['day']), cli: String(r['cli']), out: num(r['out']), turns: count(r['turns']), costCliUsd: num(r['cost_cli']) }));
   const options = {
     cli: (db.prepare(`SELECT DISTINCT COALESCE(cli, '') AS v FROM usage_events WHERE kind = 'turn' ORDER BY v LIMIT 100`).all() as Array<{ v: string }>).map((r) => r.v),

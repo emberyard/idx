@@ -39,8 +39,11 @@ describe('dark ladder: everything that can touch steps at least 1.08:1 and .035 
       });
     }
   }
-  it('is a ladder: well < window < sidebar < card < popover < message', () => {
-    const ls = ['well', 'window', 'sidebar', 'card', 'popover', 'message'].map((k) => L(paint('dark', SURFACES[k]!)));
+  it('is a ladder: window < sidebar < card < message < popover, the well between window and card (IDX-1259)', () => {
+    const lw = L(paint('dark', SURFACES.well!));
+    expect(lw).toBeGreaterThan(L(paint('dark', SURFACES.window!)));
+    expect(lw).toBeLessThan(L(paint('dark', SURFACES.card!)));
+    const ls = ['window', 'sidebar', 'card', 'message', 'popover'].map((k) => L(paint('dark', SURFACES[k]!)));
     expect(ls).toEqual([...ls].sort((a, b) => a - b));
   });
   it('message bubble stands off the window by at least 1.15', () => {
@@ -48,10 +51,12 @@ describe('dark ladder: everything that can touch steps at least 1.08:1 and .035 
   });
 });
 
-describe('light ladder: window < sidebar = card, a popover is a card told apart by its border and shadow', () => {
-  it('is ordered, and the card steps at least 1.08 off the window', () => {
-    const ls = ['window', 'sidebar', 'card'].map((k) => L(paint('light', SURFACES[k]!)));
+describe('light ladder (IDX-1259): panel < page < raised, a popover is a card told apart by its border and shadow', () => {
+  it('is ordered (sidebar under the window, cards white), and each step is at least 1.08', () => {
+    const ls = ['sidebar', 'window', 'card'].map((k) => L(paint('light', SURFACES[k]!)));
     expect(ls).toEqual([...ls].sort((a, b) => a - b));
+    expect(contrast(paint('light', ['card']), paint('light', ['sidebar', 'grain']))).toBeGreaterThanOrEqual(1.08);
+    expect(contrast(paint('light', ['background']), paint('light', ['sidebar', 'grain']))).toBeGreaterThanOrEqual(1.08);
     expect(contrast(paint('light', ['card']), paint('light', ['background']))).toBeGreaterThanOrEqual(1.08);
   });
   it('a light popover is the same white as a card, so it must carry the border (>= 1.2) and the menu shadow', () => {
