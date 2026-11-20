@@ -93,6 +93,12 @@ export const PAIRS: readonly Pair[] = [
   T('placeholder (muted) on window', 'muted-foreground', ['background']),
   T('placeholder (subtle) on card', 'subtle-foreground', ['card']),
   T('composer placeholder on the message slab', 'composer-placeholder', ['background', 'message']),
+  // IDX-1259 r2: the message box is its own raised role.
+  T('composer placeholder in the message box', 'composer-placeholder', ['background', 'composer']),
+  T('composer text in the message box', 'foreground', ['background', 'composer']),
+  T('composer chip text in the message box', 'muted-foreground', ['background', 'composer']),
+  S('message box vs window', ['background', 'composer'], ['background']),
+  S('message box hairline vs the box', ['composer', 'border'], ['composer'], { min: 1.2 }),
   T('placeholder (muted) on sidebar', 'sidebar-muted-foreground', ['sidebar', 'grain']),
   T('subtle text (labels, placeholders) on window', 'subtle-foreground', ['background']),
   T('subtle text on card', 'subtle-foreground', ['card']),
@@ -170,9 +176,13 @@ export const PAIRS: readonly Pair[] = [
   // Accent, focus, destructive
   // IDX-1259: the one accent (steel blue). The primary action, the selected sidebar row, the active tab.
   T('text on the primary action (accent-solid)', 'accent-on', ['accent-solid']),
-  T('primary action vs window', 'accent-solid', ['background'], 'ui'),
-  T('primary action vs card', 'accent-solid', ['card'], 'ui'),
-  T('primary action vs popover', 'accent-solid', pop, 'ui'),
+  T('text on the pressed primary action and the hold-to-allow fill (accent-strong)', 'accent-on', ['accent-strong']),
+  S('hold-to-allow fill vs the button', ['accent-strong'], ['accent-solid'], { min: 1.3 }),
+  // IDX-1259 r2: the dark fill is a mid steel blue so near-white text clears 4.5:1 on it; its words or glyph identify the button (WCAG 1.4.11
+  // asks 3:1 of the fill only when the fill alone carries it), so the fill is held to a clear step (2:1) against what it sits on.
+  S('primary action fill vs window', ['accent-solid'], ['background'], { min: 2 }),
+  S('primary action fill vs card', ['accent-solid'], ['card'], { min: 2 }),
+  S('primary action fill vs popover', ['accent-solid'], pop, { min: 2 }),
   T('accent text on window', 'accent-text', ['background']),
   T('accent text on card', 'accent-text', ['card']),
   T('accent text on sidebar', 'accent-text', ['sidebar', 'grain']),
@@ -188,9 +198,9 @@ export const PAIRS: readonly Pair[] = [
   T('focus ring on the selected sidebar row', 'focus', ['sidebar', 'grain', 'accent-surface'], 'ui'),
   S('selected sidebar row (accent-surface) vs the sidebar', ['sidebar', 'grain', 'accent-surface'], ['sidebar', 'grain'], { min: 1.15 }),
   S('selected sidebar row vs a hovered row', ['sidebar', 'grain', 'accent-surface'], ['sidebar', 'grain', 'overlay-hover'], { min: 1.04 }),
-  T('active tab underline (accent-solid) on window', 'accent-solid', ['background'], 'ui'),
-  T('active tab underline on its selected fill', 'accent-solid', ['background', 'overlay-selected'], 'ui'),
-  T('active tab underline on a panel', 'accent-solid', ['sidebar', 'grain'], 'ui'),
+  T('active tab underline (focus blue) on window', 'focus', ['background'], 'ui'),
+  T('active tab underline on its selected fill', 'focus', ['background', 'overlay-selected'], 'ui'),
+  T('active tab underline on a panel', 'focus', ['sidebar', 'grain'], 'ui'),
   T('text on primary button', 'primary-foreground', ['primary']),
   T('text on hovered primary', 'primary-foreground', ['primary-hover']),
   T('text on pressed primary', 'primary-foreground', ['primary-pressed']),
