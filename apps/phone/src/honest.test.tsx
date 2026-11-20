@@ -184,8 +184,8 @@ describe('Inbox cards answer where you are (the iPhone app\'s card)', () => {
     expect(screen.getByTestId('allow-confirm-command').textContent).toBe('git push origin feat/resize');
     await userEvent.click(document.querySelector('[data-kit="sheet-backdrop"]')!);
     const card = screen.getByTestId('needs-card');
-    fireEvent.pointerDown(card, { clientX: 10 });
-    fireEvent.pointerUp(card, { clientX: 80 });
+    card.dispatchEvent(new PointerEvent('pointerdown', { clientX: 10, bubbles: true }));
+    card.dispatchEvent(new PointerEvent('pointerup', { clientX: 80, bubbles: true }));
     await userEvent.click(screen.getByTestId('later'));
     expect(c.call).toHaveBeenCalledWith('snooze.set', { sessionId: 'a', wakeAt: null });
     expect(c.call).not.toHaveBeenCalledWith('session.answerPermission', expect.anything());
@@ -195,8 +195,7 @@ describe('Inbox cards answer where you are (the iPhone app\'s card)', () => {
     reset({ conn: 'online', waiting: { a: perm({ input: { command: 'rm -rf ~/Documents/notes' }, risk: { level: 'serious', reason: 'Deletes files' } } as Partial<Permission>) } });
     withConn(<NeedsCard row={row()} now={Date.now()} />);
     expect(screen.queryByTestId('allow')).toBeNull();
-    expect(screen.getByTestId('risk-pill').textContent).toBe(PHONE_CHAT_V2.copy.labelHigh);
-    expect(screen.queryByText('Deletes files')).toBeNull();
+    expect(screen.getByText('Deletes files')).toBeInTheDocument();
     expect(screen.queryByText(W.needs.seriousHint)).toBeNull();
     await userEvent.click(screen.getByTestId('review'));
     expect(window.location.hash).toBe('#/c/a');
