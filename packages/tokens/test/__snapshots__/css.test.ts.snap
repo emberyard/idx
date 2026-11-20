@@ -649,6 +649,9 @@ exports[`toCss > is stable 1`] = `
   --idx-size-settings-column: 760px;
   --idx-size-settings-dialog: 1030px;
   --idx-size-settings-dialog-h: 805px;
+  --idx-size-empty-showcase: 1120px;
+  --idx-size-settings-dialog-lg: 1280px;
+  --idx-size-settings-dialog-h-lg: 1000px;
   --idx-size-settings-nav: 213px;
   --idx-size-model-menu: 200px;
   --idx-size-model-menu-max: 320px;
@@ -1666,6 +1669,9 @@ exports[`toCss > is stable 1`] = `
   --spacing-settings-column: var(--idx-size-settings-column);
   --spacing-settings-dialog: var(--idx-size-settings-dialog);
   --spacing-settings-dialog-h: var(--idx-size-settings-dialog-h);
+  --spacing-empty-showcase: var(--idx-size-empty-showcase);
+  --spacing-settings-dialog-lg: var(--idx-size-settings-dialog-lg);
+  --spacing-settings-dialog-h-lg: var(--idx-size-settings-dialog-h-lg);
   --spacing-settings-nav: var(--idx-size-settings-nav);
   --spacing-model-menu: var(--idx-size-model-menu);
   --spacing-model-menu-max: var(--idx-size-model-menu-max);
@@ -1721,6 +1727,7 @@ exports[`toCss > is stable 1`] = `
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
   --ease-drawer: cubic-bezier(0.2, 0.8, 0.2, 1);
   --breakpoint-wide: 900px;
+  --breakpoint-huge: 2000px;
 }
 "
 `;
