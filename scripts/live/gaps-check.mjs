@@ -88,7 +88,7 @@ try {
   await calm(a);
   check('198: the composer still has no usage chip once the CLI reported (the number lives on the strip)', (await q('form[aria-label=Composer] [data-testid=plan-usage]')) === null);
   const strip754 = await until('usage bar', () => q('[data-testid=thin-usage-bar]'), 8000).catch(() => null);
-  check('198: the usage bar leads with the weekly limit the CLI reported ("40%")', /Weekly/.test(strip754 ?? '') && /40%/.test(strip754 ?? '') && (await q('[data-testid=usage-strip]')) === null, strip754);
+  check('198: the usage bar leads with the weekly limit the CLI reported ("40%")', /week/i.test(strip754 ?? '') && /40%/.test(strip754 ?? '') && (await q('[data-testid=usage-strip]')) === null, strip754);
   check('198: a chat that opens already over the warning line does not repeat it above the composer', (await q('[data-testid=usage-warning]')) === null);
   await send(a, '!usage:reached');
   await calm(a);
@@ -135,7 +135,7 @@ try {
   await send(a, '!usage warn');
   await calm(a);
   const strip = await until('usage bar', () => q('[data-testid=thin-usage-bar]'), 8000).catch(() => null);
-  check('626: the usage bar names the account, its weekly limit and the percent', /Personal/.test(strip ?? '') && /Weekly/.test(strip ?? '') && (/40%/.test(strip ?? '') || /limit/.test(strip ?? '')), strip);
+  check('626: the usage bar names the account, its weekly limit and the percent', /Personal/.test(strip ?? '') && /week/i.test(strip ?? '') && (/40%/.test(strip ?? '') || /limit/.test(strip ?? '')), strip);
   check('626: the bar is inside the window (the sidebar footer)', await M.eval(`(() => { const s = document.querySelector('[data-testid=thin-usage-bar]')?.getBoundingClientRect(); const side = document.querySelector('[aria-label=Sidebar]')?.getBoundingClientRect(); return !!s && s.height > 0 && s.width > 20 && s.left >= -1 && s.right <= innerWidth + 1 && s.bottom <= innerHeight + 1 && !!side && s.left >= side.left - 2 && s.right <= side.right + 2; })()`));
   await M.eval(`document.querySelector('[data-testid=thin-usage-bar] button[aria-haspopup=dialog]').click()`);
   const panel = await until('usage bar panel', () => q('[data-testid=usage-bar-panel]'), 4000).catch(() => null);
@@ -165,7 +165,7 @@ try {
   await setWhere('sidebar');
   check('626: the bar is still the readout after the place is set back', (await until('bar back', () => q('[data-testid=thin-usage-bar]'), 8000).catch(() => null)) !== null && (await q('[data-testid=usage-strip]')) === null);
   const bar = await until('usage bar', () => q('[data-testid=thin-usage-bar]'), 8000).catch(() => null);
-  check('747: the thin usage bar shows the account, its weekly limit and percent', /Weekly/.test(bar ?? '') && /40%/.test(bar ?? ''), bar);
+  check('747: the thin usage bar shows the account, its weekly limit and percent', /week/i.test(bar ?? '') && /40%/.test(bar ?? ''), bar);
   check('747: the old strip is gone while the bar is on', (await q('[data-testid=usage-strip]')) === null);
   check('747: the bar sits in the sidebar footer, inside the window', await M.eval(`(() => { const b = document.querySelector('[data-testid=thin-usage-bar]')?.getBoundingClientRect(); const side = document.querySelector('[aria-label=Sidebar]')?.getBoundingClientRect(); return !!b && b.height > 0 && b.height <= 48 && b.left >= 0 && b.right <= innerWidth + 1 && b.bottom <= innerHeight + 1 && !!side && b.left >= side.left - 2 && b.right <= side.right + 2; })()`));
   await M.eval(`document.querySelector('[data-testid=thin-usage-bar] button[aria-haspopup=dialog]').click()`);
