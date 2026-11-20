@@ -501,12 +501,13 @@ export function approvalForCommand(command: string, ctx: JudgeContext): { level:
     if (SHIPPING_SCRIPT.test(script)) {
       level = 'serious';
       reason = `Runs the ${script} script from package.json`;
-    } else reason = 'Runs a script from package.json';
+    } else if (judged.level !== 'serious' && judged.ruleId !== 'bash.unknown') reason = 'Runs a script from package.json';
   }
   if (irreversibleGit(command)) level = 'serious';
   if (judged.ruleId === 'bash.unknown') {
     level = 'serious';
-    if (reason.startsWith('Unrecognised command:')) reason = 'Runs a command this app has not classified';
+    // A reason that is only words of the command ("pnpm @idx/renderer") says nothing; say plainly why it is High.
+    if (reason.startsWith('Unrecognised command:') || reason.split(' ').every((w) => command.includes(w))) reason = 'Runs a command this app has not classified';
   }
   if (judged.ruleId === 'bash.script') reason = 'Runs a program in this project';
   const discards = discardsWork(command, ctx);
