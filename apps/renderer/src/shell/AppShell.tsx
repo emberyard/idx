@@ -13,7 +13,7 @@ import { SidebarBand } from './TopBar';
 import { SidebarRail } from '../sidebar/SidebarRail';
 import { ChangesAutoOpen } from './ChangesAutoOpen';
 import { useReadingFrame } from '../lib/readingFrame';
-import { clamp, DEFAULT_SIZES, defaultPanelWidth, panelBounds, panelPlacement, sidebarBounds, sidebarWidthFor } from './layout';
+import { clamp, DEFAULT_SIZES, defaultPanelWidth, panelBounds, panelPlacement, sidebarBounds, sidebarDragValue, sidebarWidthFor } from './layout';
 
 /** `panelReplaces`: the window is too narrow for chat and panel side by side, so the open panel takes the chat's place (R2-63/64). */
 interface ShellCtx { wide: boolean; /** ticket 1183 (R2A2): under the wide breakpoint the sidebar is the icon rail (docked, 56 px); the full sidebar opens over the page. */ rail: boolean; overlayOpen: boolean; setOverlayOpen(o: boolean | ((o: boolean) => boolean)): void; panelReplaces: boolean }
@@ -90,7 +90,7 @@ export function AppShell({ topBar, sidebar, main, panel }: { topBar: ReactNode; 
             <SidebarBody>{sidebar}</SidebarBody>
             <ResizeHandle orientation="vertical" label="Resize sidebar" direction={1}
               value={sidebarWidth} min={sb.min} max={sb.max} defaultValue={DEFAULT_SIZES.sidebar}
-              onChange={(v) => actions.resize('sidebar', v)} onDragChange={actions.setResizing}
+              onChange={(v) => actions.resize('sidebar', sidebarDragValue(v, sidebarWidth))} onReset={() => actions.resize('sidebar', DEFAULT_SIZES.sidebar)} onDragChange={actions.setResizing}
               className="app-no-drag absolute inset-y-0 right-0 translate-x-1/2" />
           </SidebarColumn>
         ) : null}

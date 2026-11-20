@@ -78,7 +78,8 @@ describe('Inbox: every waiting request, most urgent first', () => {
     // A serious card says why in words, above the command (the owner's rule).
     const text = c.textContent ?? '';
     expect(text.indexOf('Why c')).toBeGreaterThan(-1);
-    expect(text.indexOf('Why c')).toBeLessThan(text.indexOf('run c'));
+    // IDX-1241: the card shows the real command (from the input), never only the description.
+    expect(text.indexOf('Why c')).toBeLessThan(text.indexOf(KNOWN.serious));
   });
   it('one waiting request docks its buttons (solo)', () => {
     setHome({ projects: [project], sessions: [session('a')], attention: [att('a', 1)], profiles: [] }, now);
@@ -187,13 +188,13 @@ describe('the live line', () => {
   });
 });
 
-describe('a waiting request docks above the message box', () => {
-  it('is outside the scrolling thread and before the message box', () => {
+describe('a waiting request flows in the thread', () => {
+  it('sits in the scrolling thread, before the message box', () => {
     const s = session('r', { status: 'needs_you' });
     usePhone.setState({ conn: 'online', projects: [project], sessions: { r: s }, attention: [att('r', 1)], profiles: [], chats: { r: { messages: [], pending: [perm('x', 'r', 'caution')], streaming: {}, loaded: true } }, loadedAt: now, waiting: {} });
     withConn(<ChatScreen id="r" />);
     const dock = screen.getByTestId('approval-dock');
-    expect(screen.getByTestId('thread').contains(dock)).toBe(false);
+    expect(screen.getByTestId('thread').contains(dock)).toBe(true);
     const composer = screen.getByTestId('composer').closest('form')!;
     expect(dock.compareDocumentPosition(composer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(dock).getByTestId('allow')).toBeInTheDocument();

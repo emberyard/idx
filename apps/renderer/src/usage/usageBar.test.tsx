@@ -97,8 +97,7 @@ describe('IDX-747: the usage bar', () => {
     renderWithIdx(<UsageBar />, { state: { profiles } });
     const bar = screen.getByTestId('thin-usage-bar');
     const personal = within(bar).getByText('Personal').closest('[data-bar-account]') as HTMLElement;
-    expect(personal).toHaveTextContent('Weekly');
-    expect(personal).toHaveTextContent('61%');
+    expect(personal).toHaveTextContent('61% used');
     expect(within(personal).getByTestId('usage-bar-even-pace')).toHaveAttribute('data-pace', '57');
     // ticket 925: a CLI with no plan window to report is not on the bar (the panel says how to check it).
     expect(bar).not.toHaveTextContent('Gemini');
@@ -123,6 +122,7 @@ describe('IDX-747: the usage bar', () => {
     expect(within(personal).getByRole('meter', { name: '5-hour window usage' })).toHaveAttribute('aria-valuenow', '93');
     expect(within(personal).getByTestId('usage-bar-even-pace')).toHaveAttribute('data-pace');
     expect(within(personal).queryByRole('meter', { name: 'This week usage' })).toBeNull();
+    expect(personal.querySelector('[data-usage-window-name]')?.textContent).toMatch(/5-hour|5h|5 h/i); // N10-81-05: the row names its window
     expect(personal).not.toHaveTextContent('0% used');
     expect(personal).not.toHaveTextContent('Window length not known');
     expect(within(panel).getByTestId('usage-bar-quiet')).toHaveTextContent('1 without limits');
@@ -144,8 +144,7 @@ describe('IDX-747: the usage bar', () => {
     expect(bar).not.toHaveTextContent(USAGE_BAR.copy.checkFailed);
     expect(bar).toHaveTextContent(USAGE_ABSENT.noFiveHour);
     const grokLine = within(bar).getByText('Grok work').closest('[data-bar-account]') as HTMLElement;
-    expect(grokLine).toHaveTextContent('79%');
-    expect(grokLine).toHaveTextContent('Weekly');
+    expect(grokLine).toHaveTextContent('79% used');
     expect(within(bar).queryByTestId('usage-bar-absent')).toBeNull(); // Gemini was never read here: off the bar
     await user.click(screen.getByRole('button', { name: /Show usage for every account/ }));
     const panel = await screen.findByTestId('usage-bar-panel');

@@ -148,8 +148,8 @@ export function Sidebar() {
           <NeedsYouRail />
           {turnFiltered ? <TurnList /> : null}
           <div hidden={turnFiltered}>
-            {/* ticket 424: sections are told apart by a hairline and the same rhythm, never by colour. */}
-            <div className="flex flex-col gap-3">
+            {/* ticket 424: sections are told apart by a hairline and the same rhythm, never by colour. Owner issue 12: 8 px between sections (was 12); each section head already carries its own row of air. */}
+            <div className="flex flex-col gap-2">
               {/* ticket 564: Chats (no project) sit above Open projects by default; ticket 617: the order is the person's (Move section up / down). */}
               {order.map((id) => (
                 id === 'thisProject' ? (current ? <SectionMenu key={id} label={SIDEBAR_LAYOUT.copy.thisProjectLabel} moveId={id}><ThisProject projectId={current} header={!focused} /></SectionMenu> : null)
