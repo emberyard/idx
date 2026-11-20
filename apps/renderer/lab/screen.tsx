@@ -171,7 +171,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     'window.list': () => [{
       id: 'w1', kind: 'project', bounds: { x: 0, y: 0, width: CAPTURE_FIXTURE.width, height: CAPTURE_FIXTURE.height },
       projectIds: sidebar ? ['p1', 'p2'] : ['p1'], activeProjectId: 'p1',
-      layout: { sidebarOpen: true, activeSessionByProject: sidebar ? { p1: 's5', p2: 's6' } : { p1: 's1' }, rightPanel: 'closed', windowRole: 'detached', ...(sidebar ? { nav: { ...DEFAULT_NAV, expanded: ['p1', 'p2'] } } : {}) },
+      layout: { sidebarOpen: true, activeSessionByProject: sidebar ? { p1: 's5', p2: 's6' } : { p1: fresh ? null : 's1' }, rightPanel: 'closed', windowRole: 'detached', ...(sidebar ? { nav: { ...DEFAULT_NAV, expanded: ['p1', 'p2'] } } : {}) },
     } as never],
     'session.list': () => sessions,
     'session.messages': () => ({ messages, pendingPermissions: permission ? [permission] : [] }),
@@ -191,7 +191,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     windowProjectIds: sidebar ? ['p1', 'p2'] : ['p1'],
     activeProjectId: 'p1',
     sessions: Object.fromEntries(sessions.map((s) => [s.id, s])),
-    activeSessionByProject: sidebar ? { p1: 's5', p2: 's6' } : { p1: 's1' },
+    activeSessionByProject: sidebar ? { p1: 's5', p2: 's6' } : { p1: fresh ? null : 's1' },
     ...(sidebar ? { nav: { ...DEFAULT_NAV, expanded: ['p1', 'p2'], otherOpen: true } } : {}),
     messages: { s1: messages },
     messagesLoad: { s1: { status: 'ready', error: null } },
