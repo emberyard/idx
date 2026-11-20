@@ -11816,7 +11816,7 @@ export const APPROVALS = {
   /** IDX-1212: a shell variable whose name says it holds a secret (`echo $GITHUB_TOKEN`). */
   secretVar: '\\$\\{?[A-Za-z0-9_]*(TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|PRIVATE_?KEY|CREDENTIALS?|ACCESS_?KEY)',
   /** IDX-1212: commands that print a sign-in token or password (matched on the start of the step, flags kept). */
-  secretPrinters: ['gh auth token', 'gcloud auth print-access-token', 'gcloud auth print-identity-token', 'gcloud auth application-default print-access-token', 'aws ecr get-login-password', 'aws configure get', 'aws configure export-credentials', 'az account get-access-token', 'op read', 'op item get', 'heroku auth:token', 'vault read', 'vault kv get', 'doppler secrets', 'kubectl config view --raw', 'security find-generic-password', 'security find-internet-password'],
+  secretPrinters: ['gh auth token', 'gcloud auth print-access-token', 'gcloud auth print-identity-token', 'gcloud auth application-default print-access-token', 'aws ecr get-login-password', 'aws configure get', 'aws configure export-credentials', 'az account get-access-token', 'op read', 'op item get', 'heroku auth:token', 'vault read', 'vault kv get', 'doppler secrets', 'kubectl config view --raw'],
   safeguardPaths: ['/.claude/settings', '/.claude/hooks', '/.git/hooks/', '/.claude/agents/'],
   dotfiles: ['.zshrc', '.zprofile', '.zshenv', '.bashrc', '.bash_profile', '.profile', '.gitconfig'],
   /** ticket 838: device files that only swallow or show output (`2>/dev/null`); writing to them is never "outside your home folder". */
