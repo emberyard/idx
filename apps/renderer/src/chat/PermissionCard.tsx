@@ -6,7 +6,7 @@ import { cn } from '../lib/cn';
 import type { Permission, PermissionAnswerExtra, PermissionDecision, PermissionMode } from '../host/rpc';
 import { useActions, useIdx } from '../store/context';
 import { useClaudeDefaults } from '../store/claudeDefaults';
-import { Button, Input, Kbd, StatusGlyph } from '../ui';
+import { Button, Check, Input, Kbd, Radio, StatusGlyph } from '../ui';
 import { ElicitationCard } from './ElicitationCard';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { type Question, parseQuestions, str } from './toolSteps';
@@ -212,7 +212,6 @@ function QuestionCard({ permission, active, enter }: { permission: Permission; a
       <div className="mt-2 flex flex-col gap-4">
         {qs.map((q, qi) => {
           const p = picks[qi] ?? EMPTY_PICK;
-          const type = q.multiSelect ? 'checkbox' : 'radio';
           return (
             <fieldset key={qi} data-question={qi} onFocus={() => setCurrent(qi)} className="min-w-0">
               <legend className="mb-2 flex flex-wrap items-center gap-2 text-sm">
@@ -221,21 +220,27 @@ function QuestionCard({ permission, active, enter }: { permission: Permission; a
                 {q.multiSelect ? <span className="text-xs text-muted-foreground">Choose any</span> : null}
               </legend>
               <div className="flex flex-col gap-1">
-                {q.options.map((o, oi) => (
-                  <label key={o.label} data-option={o.label}
-                    className={cn('flex cursor-pointer items-start gap-2 rounded-md border px-3 py-1.5 text-sm transition-quick hover:bg-hover',
-                      p.labels.includes(o.label) ? 'border-input bg-hover' : 'border-transparent')}>
-                    <input type={type} name={`${groupId}-${qi}`} checked={p.labels.includes(o.label)} onChange={() => pick(qi, o.label)} className="mt-1 accent-current" />
-                    <span className="min-w-0 flex-1">
-                      <span className="text-foreground">{o.label}</span>
-                      {o.description ? <span className="block text-xs text-muted-foreground">{o.description}</span> : null}
-                    </span>
-                    {qi === current ? <Kbd keys={String(oi + 1)} /> : null}
-                  </label>
-                ))}
-                <label data-option="other" className={cn('flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-sm transition-quick hover:bg-hover',
+                {q.options.map((o, oi) => {
+                  const chosen = p.labels.includes(o.label);
+                  const cid = `${groupId}-${qi}-${oi}`;
+                  return (
+                    <div key={o.label} data-option={o.label} className={cn('flex cursor-pointer items-start gap-2 rounded-md border px-3 py-1.5 text-sm transition-quick hover:bg-hover', chosen ? 'border-input bg-hover' : 'border-transparent')}>
+                      {q.multiSelect
+                        ? <Check className="mt-0.5" id={cid} checked={chosen} onChange={() => pick(qi, o.label)} />
+                        : <Radio className="mt-0.5" id={cid} name={`${groupId}-${qi}`} checked={chosen} onChange={() => pick(qi, o.label)} />}
+                      <label htmlFor={cid} className="min-w-0 flex-1">
+                        <span className="text-foreground">{o.label}</span>
+                        {o.description ? <span className="block text-xs text-muted-foreground">{o.description}</span> : null}
+                      </label>
+                      {qi === current ? <Kbd keys={String(oi + 1)} /> : null}
+                    </div>
+                  );
+                })}
+                <div data-option="other" className={cn('flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-sm transition-quick hover:bg-hover',
                   p.other ? 'border-input bg-hover' : 'border-transparent')}>
-                  <input type={type} name={`${groupId}-${qi}`} checked={p.other} onChange={() => pickOther(qi)} className="accent-current" />
+                  {q.multiSelect
+                    ? <Check checked={p.other} onChange={() => pickOther(qi)} aria-label={PERMISSION_ANSWER.otherLabel} />
+                    : <Radio name={`${groupId}-${qi}`} checked={p.other} onChange={() => pickOther(qi)} aria-label={PERMISSION_ANSWER.otherLabel} />}
                   <span className="shrink-0 text-foreground">{PERMISSION_ANSWER.otherLabel}</span>
                   <Input size="sm" ref={(el) => { otherRefs.current[qi] = el; }} type="text" aria-label={`${PERMISSION_ANSWER.otherLabel} answer for: ${q.question}`}
                     value={p.otherText} placeholder="Type your own answer" maxLength={PERMISSION_ANSWER.messageMaxChars}
@@ -244,7 +249,7 @@ function QuestionCard({ permission, active, enter }: { permission: Permission; a
                     onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } }}
                     className="min-w-0 flex-1" />
                   {qi === current ? <Kbd keys={String(q.options.length + 1)} /> : null}
-                </label>
+                </div>
               </div>
             </fieldset>
           );

@@ -58,8 +58,17 @@ for (const story of stories) {
     const force = await page.$('[data-force]');
     const mode = force ? await force.getAttribute('data-force') : null;
     if (mode === 'hover') {
-      const target = await page.$('[data-force] button, [data-force] input, [data-force] textarea, [data-force] label');
-      if (target) await target.hover();
+      const target = await page.$('[data-force] button, [data-force] input, [data-force] textarea, [data-force] label, [data-force] [data-kit="search-field"]');
+      if (target) {
+        await target.hover();
+        await page.evaluate(() => new Promise((resolve) => {
+          const el = document.querySelector('[data-force] input, [data-force] textarea, [data-force] [data-kit="search-field"]');
+          let done = false;
+          const finish = () => { if (done) return; done = true; resolve(null); };
+          el?.addEventListener('transitionend', finish, { once: true });
+          setTimeout(finish, 400);
+        }));
+      }
     }
     if (mode === 'focus-visible') {
       // Chromium's ElementHandle.focus() does not match :focus-visible. The ring is that selector.
@@ -71,6 +80,14 @@ for (const story of stories) {
         if (target instanceof HTMLElement) target.focus({ focusVisible: true });
       });
     }
+    await page.evaluate(() => new Promise((resolve) => {
+      const dialog = document.querySelector('[role="dialog"]');
+      if (!dialog) { resolve(null); return; }
+      let done = false;
+      const finish = () => { if (done) return; done = true; resolve(null); };
+      dialog.addEventListener('animationend', finish, { once: true });
+      setTimeout(finish, 400);
+    }));
     if (id.startsWith('screens')) {
       await page.waitForFunction(() => {
         const scene = document.querySelector('[data-lab-scene]');
