@@ -39,3 +39,8 @@ it('equal known commands stay equal, and a push is raised above a safe host leve
   expect(riskTier(p('safe', 'pnpm test'), ctx)).toBe(riskTier(p('safe', 'pnpm test'), { cwd: '/elsewhere', home: '/home/person' }));
   expect(riskTier(p('safe', 'git push origin feat'), ctx)).toBe('medium');
 });
+it('pnpm test does not replace the host level: safe stays low, caution stays medium, serious stays high', () => {
+  expect(riskTier(p('safe', 'pnpm test'), ctx)).toBe('low');
+  expect(riskTier(p('caution', 'pnpm test'), ctx)).toBe('medium');
+  expect(riskTier(p('serious', 'pnpm test'), ctx)).toBe('high');
+});

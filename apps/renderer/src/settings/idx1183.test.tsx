@@ -18,7 +18,7 @@ describe('IDX-1183 Settings', () => {
   it('Notifications: every figure field (Watch alerts and Spend alerts) is the same width and right-aligned', async () => {
     page('notifications');
     await screen.findByRole('heading', { level: 1, name: 'Notifications' });
-    const fields = [...document.querySelectorAll<HTMLInputElement>('[data-settings-row] input:not([type=checkbox])')].filter((i) => /limit|after/i.test(i.getAttribute('aria-label') ?? ''));
+    const fields = [...document.querySelectorAll<HTMLInputElement>('[data-settings-row] input:not([type=checkbox])')].filter((i) => /limit|after|quiet for/i.test(i.getAttribute('aria-label') ?? ''));
     expect(fields.length).toBeGreaterThanOrEqual(4);
     for (const f of fields) { expect(f.className, f.getAttribute('aria-label') ?? '').toContain('w-28'); expect(f.className).toContain('text-right'); }
   });
@@ -35,10 +35,10 @@ describe('IDX-1183 Settings', () => {
     expect(within(on.container).getByRole('radio', { name: 'On' }).className).toContain('bg-overlay-selected');
   });
 
-  it('a picked two-way choice has an edge as well as a fill (Tell me / Hold and ask)', () => {
-    const { container } = render(<Segmented label="z" value="a" onValueChange={() => undefined} options={[{ value: 'a', label: 'Tell me' }, { value: 'b', label: 'Hold and ask' }]} />);
-    expect(within(container).getByRole('radio', { name: 'Tell me' }).className).toContain('shadow-[inset');
-    expect(within(container).getByRole('radio', { name: 'Hold and ask' }).className).not.toContain('shadow-[inset');
+  it('a picked two-way choice has an edge as well as a fill (Run and tell me / Ask me first)', () => {
+    const { container } = render(<Segmented label="z" value="a" onValueChange={() => undefined} options={[{ value: 'a', label: 'Run and tell me' }, { value: 'b', label: 'Ask me first' }]} />);
+    expect(within(container).getByRole('radio', { name: 'Run and tell me' }).className).toContain('border-muted-foreground');
+    expect(within(container).getByRole('radio', { name: 'Ask me first' }).className).not.toContain('border-muted-foreground');
   });
 
   it('Bypass wears the danger colour whether or not it is picked; the other tabs do not', () => {
@@ -57,13 +57,15 @@ describe('IDX-1183 Settings', () => {
   });
 
   it('Connections: the Jira email field has a placeholder, and the credential notes sit in a card', async () => {
-    page('connections', { 'jira.status': () => ({ configured: false }), 'mcp.status': () => ({ servers: [], sessionId: null }) });
+    const { user } = page('connections', { 'jira.status': () => ({ configured: false }), 'mcp.status': () => ({ servers: [], sessionId: null }) });
     const email = await screen.findByLabelText('Email');
     expect(email).toHaveAttribute('placeholder', 'you@example.com');
+    await user.click(screen.getByRole('button', { name: 'Details' }));
     expect(document.querySelector('[data-jira-where]')!.className).toContain('bg-card');
   });
 
   it('Settings is a 720 px column anchored left of the pane (IDX-1183 r3)', async () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
     page('general');
     const col = await screen.findByTestId('settings-column');
     expect(parseInt(col.style.maxWidth, 10)).toBe(720);

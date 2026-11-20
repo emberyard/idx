@@ -6,14 +6,14 @@ import { cn } from '../lib/cn';
 import type { Permission, PermissionAnswerExtra, PermissionDecision, PermissionMode } from '../host/rpc';
 import { useActions, useIdx } from '../store/context';
 import { useClaudeDefaults } from '../store/claudeDefaults';
-import { Button, Check, Input, Kbd, Radio, StatusGlyph } from '../ui';
+import { Button, Card, Check, Input, Kbd, Radio, StatusGlyph } from '../ui';
 import { ElicitationCard } from './ElicitationCard';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { type Question, parseQuestions, str } from './toolSteps';
 import { plural } from '../lib/format';
 import { loadAnswerDraft, type Picked, questionDraftId, saveAnswerDraft } from '../store/answerDrafts';
 import { useStoppedChat } from './stoppedAsk';
-import { riskStyle, type RiskLevel } from './risk';
+import { type RiskLevel } from './risk';
 import { focusCardIfIdle, guardKeyboard, refocusCard, useArmed } from './cardFocus';
 import { ApprovalCard } from '../approval/ApprovalCard';
 import { useAgentName, AutoAllowNote, denyMessage, HeldLine, ReasonBox, RiskLine, StoppedNote, useCardKeys } from '../approval/parts';
@@ -40,21 +40,25 @@ function useAnswer(permission: Permission): Answer {
   return (d, extra) => void actions.answerPermission(permission.sessionId, permission.id, d, extra);
 }
 
+/**
+ * ticket 1259 (design v3): a question, plan or form is the same card family as an approval. A raised card with a stripe on its left edge
+ * (amber: it waits on you), what kind of request it is in words at the top, then a one-line title.
+ */
+const STRIPE_OF: Record<RiskLevel, 'low' | 'medium' | 'high'> = { safe: 'low', caution: 'medium', serious: 'high' };
 export function CardShell({ label, tone, icon, title, enter, sessionId, risk, children }: {
   label: string; tone: 'warning' | 'neutral'; icon: ReactNode; title: ReactNode; enter: boolean; sessionId?: string; children: ReactNode;
-  /** ticket 585: the judge's level; it replaces `tone` (safe calm, caution amber, serious red). */
+  /** ticket 585: the judge's level; it picks the stripe instead of `tone`. */
   risk?: RiskLevel | undefined;
 }) {
-  const st = risk ? riskStyle(risk) : null;
   return (
-    <section role="group" aria-label={label} data-permission-card={sessionId} data-tone={tone} {...(risk ? { 'data-risk': risk } : {})} tabIndex={-1}
-      className={cn('transcript-card border-border bg-card p-3 outline-none focus-ring', st?.shell, enter && 'animate-message-in')}>
-      <header className={cn('flex items-center gap-2 text-sm font-medium text-foreground', st?.head)}>
-        {icon}
-        <span className="min-w-0">{title}</span>
+    <Card variant="raised" shape="transcript" role="group" aria-label={label} data-permission-card={sessionId} data-tone={tone} {...(risk ? { 'data-risk': risk } : {})}
+      data-stripe={risk ? STRIPE_OF[risk] : 'ask'} tabIndex={-1} className={cn('request-card pl-5 outline-none focus-ring', enter && 'animate-message-in')}>
+      <header className="flex min-w-0 flex-col gap-1">
+        <span data-card-kind className="inline-flex items-center gap-1.5 group-label text-attn-text [&_svg]:size-icon-sm">{icon}{label}</span>
+        <h3 data-headline className="section-title min-w-0">{title}</h3>
       </header>
       {children}
-    </section>
+    </Card>
   );
 }
 
@@ -193,7 +197,17 @@ function QuestionCard({ permission, active, enter }: { permission: Permission; a
     update(qi, (x) => (q.multiSelect ? { ...x, other: !x.other } : { ...x, labels: [], other: true }));
     if (checking && focus) requestAnimationFrame(() => otherRefs.current[qi]?.focus());
   };
-  const submit = () => { if (complete && !resuming) answer('allow', { answers: questionAnswers(qs, picks) }); };
+  const [missing, setMissing] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const submit = () => {
+    if (resuming) return;
+    if (complete) { answer('allow', { answers: questionAnswers(qs, picks) }); return; }
+    // Say what is missing and put the cursor on the first question with no answer, instead of ignoring the press.
+    setMissing(true);
+    const first = qs.findIndex((_, i) => !answered(picks[i] ?? EMPTY_PICK));
+    setCurrent(Math.max(first, 0));
+    rootRef.current?.querySelector<HTMLElement>(`[data-question="${Math.max(first, 0)}"] input`)?.focus();
+  };
 
   const armed = useArmed(permission.id);
   useEffect(() => { if (active) focusCardIfIdle(submitRef.current); }, [active, permission.id]);
@@ -209,38 +223,41 @@ function QuestionCard({ permission, active, enter }: { permission: Permission; a
   return (
     <CardShell label="Question" tone="warning" enter={enter} sessionId={permission.sessionId} icon={<MessageCircleQuestion aria-hidden className="size-icon" />}
       title={qs.length > 1 ? `${agent} has ${plural(qs.length, 'question')}` : `${agent} has a question`}>
-      <div className="mt-2 flex flex-col gap-4">
+      <div ref={rootRef} className="mt-2 flex flex-col gap-4">
         {qs.map((q, qi) => {
           const p = picks[qi] ?? EMPTY_PICK;
           return (
             <fieldset key={qi} data-question={qi} onFocus={() => setCurrent(qi)} className="min-w-0">
               <legend className="mb-2 flex flex-wrap items-center gap-2 text-sm">
-                {q.header ? <span className="rounded-sm bg-muted px-1.5 text-xs font-medium text-muted-foreground">{q.header}</span> : null}
                 <span className="font-medium text-foreground">{q.question}</span>
                 {q.multiSelect ? <span className="text-xs text-muted-foreground">Choose any</span> : null}
               </legend>
-              <div className="flex flex-col gap-1">
+              <div className="flex flex-col gap-1" role={q.multiSelect ? 'group' : 'radiogroup'} aria-label={q.question}>
                 {q.options.map((o, oi) => {
                   const chosen = p.labels.includes(o.label);
                   const cid = `${groupId}-${qi}-${oi}`;
                   return (
-                    <div key={o.label} data-option={o.label} className={cn('flex cursor-pointer items-start gap-2 rounded-md border px-3 py-1.5 text-sm transition-quick hover:bg-hover', chosen ? 'border-input bg-hover' : 'border-transparent')}>
+                    <div key={o.label} data-option={o.label} className={cn('-mx-3 flex cursor-pointer items-start gap-2 rounded-md border px-3 py-1.5 type-ui transition-quick hover:bg-hover', chosen ? 'border-input bg-hover' : 'border-transparent')}>
                       {q.multiSelect
                         ? <Check className="mt-0.5" id={cid} checked={chosen} onChange={() => pick(qi, o.label)} />
                         : <Radio className="mt-0.5" id={cid} name={`${groupId}-${qi}`} checked={chosen} onChange={() => pick(qi, o.label)} />}
-                      <label htmlFor={cid} className="min-w-0 flex-1">
-                        <span className="text-foreground">{o.label}</span>
-                        {o.description ? <span className="block text-xs text-muted-foreground">{o.description}</span> : null}
+                      {/* The key hint reads before the option's words, so the reading order matches the key order 1, 2, 3. */}
+                      <label htmlFor={cid} className="flex min-w-0 flex-1 items-start gap-2">
+                        {qi === current ? <Kbd keys={String(oi + 1)} /> : null}
+                        <span className="min-w-0 flex-1">
+                          <span className="text-foreground">{o.label}</span>
+                          {o.description ? <span className="block text-xs text-muted-foreground">{o.description}</span> : null}
+                        </span>
                       </label>
-                      {qi === current ? <Kbd keys={String(oi + 1)} /> : null}
                     </div>
                   );
                 })}
-                <div data-option="other" className={cn('flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-sm transition-quick hover:bg-hover',
+                <div data-option="other" className={cn('-mx-3 flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 type-ui transition-quick hover:bg-hover',
                   p.other ? 'border-input bg-hover' : 'border-transparent')}>
                   {q.multiSelect
                     ? <Check checked={p.other} onChange={() => pickOther(qi)} aria-label={PERMISSION_ANSWER.otherLabel} />
                     : <Radio name={`${groupId}-${qi}`} checked={p.other} onChange={() => pickOther(qi)} aria-label={PERMISSION_ANSWER.otherLabel} />}
+                  {qi === current ? <Kbd keys={String(q.options.length + 1)} /> : null}
                   <span className="shrink-0 text-foreground">{PERMISSION_ANSWER.otherLabel}</span>
                   <Input size="sm" ref={(el) => { otherRefs.current[qi] = el; }} type="text" aria-label={`${PERMISSION_ANSWER.otherLabel} answer for: ${q.question}`}
                     value={p.otherText} placeholder="Type your own answer" maxLength={PERMISSION_ANSWER.messageMaxChars}
@@ -248,15 +265,15 @@ function QuestionCard({ permission, active, enter }: { permission: Permission; a
                     onChange={(e) => { const v = e.target.value; update(qi, (x) => ({ ...x, otherText: v, other: true, labels: q.multiSelect ? x.labels : [] })); }}
                     onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } }}
                     className="min-w-0 flex-1" />
-                  {qi === current ? <Kbd keys={String(q.options.length + 1)} /> : null}
                 </div>
               </div>
             </fieldset>
           );
         })}
       </div>
-      <div className="mt-3 flex flex-wrap gap-2">
-        <Button ref={submitRef} size="sm" disabled={!complete || resuming} onClick={guardKeyboard(armed, submit)}>
+      {missing && !complete ? <p data-testid="question-pick-note" role="alert" className="mt-2 text-xs text-muted-foreground">{PERMISSION_ANSWER.pickAnswer}</p> : null}
+      <div className="mt-4 flex flex-row-reverse flex-wrap items-center justify-start gap-2">
+        <Button ref={submitRef} size="sm" variant="primary" disabled={resuming} aria-disabled={!complete || undefined} onClick={guardKeyboard(armed, submit)}>
           {stopped ? (resuming ? STOPPED_ASK.copy.resuming : qs.length > 1 ? STOPPED_ASK.copy.sendAnswers : STOPPED_ASK.copy.sendAnswer) : qs.length > 1 ? 'Submit answers' : 'Submit answer'}
         </Button>
         {/* A question has no Deny: you answer it, or skip it and say what to do instead (the box names this chat's own CLI). */}

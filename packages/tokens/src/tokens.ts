@@ -59,7 +59,7 @@ export const COLOR_ROLES = [
   'syntax-parameter', 'syntax-punctuation',
   'backdrop',
   'project-1', 'project-2', 'project-3', 'project-4', 'project-5', 'project-6', 'project-7',
-  'cli-claude', 'cli-gemini', 'cli-antigravity', 'cli-grok', 'cli-cursor', 'cli-kimi',
+  'cli-claude', 'cli-gemini', 'cli-antigravity', 'cli-grok', 'cli-cursor', 'cli-kimi', 'cli-codex', 'cli-opencode', 'cli-dsh',
   'chart-1', 'chart-2', 'chart-3', 'chart-4',
 ] as const;
 export type ColorRole = (typeof COLOR_ROLES)[number];
@@ -125,6 +125,15 @@ const projectAccents = (l: number, c: number) => Object.fromEntries(PROJECT_ACCE
  * right in it, so Claude gets a rose instead), 3:1 on the window and the sidebar, and each CLI its own hue.
  */
 export const CLI_MARK_HUES = { claude: 336, gemini: 250, antigravity: 196, grok: 216, cursor: 150, kimi: 115 } as const;
+/**
+ * The three CLIs whose own mark is not a hue of the six above: Codex and OpenCode draw in plain ink (their brand is black and white), DeepSeek in its
+ * blue (#4D6BFE, hue 262, below the purple band). Each has its own role so none borrows another CLI's colour.
+ */
+const cliBrandOthers = (t: 'light' | 'dark') => ({
+  'cli-codex': t === 'light' ? n(0.3, 0.008) : n(0.9, 0.008),
+  'cli-opencode': t === 'light' ? n(0.42, 0.008) : n(0.78, 0.008),
+  'cli-dsh': t === 'light' ? oklch(0.55, 0.17, 262) : oklch(0.74, 0.14, 262),
+});
 /**
  * Chart series: four hues that belong to data, so a project-colour dot in the sidebar never means a series here. Same rules as the project
  * accents: clear of the red and amber band, no purple, 3:1 on the window, each hue at least 20 degrees from the next.
@@ -232,9 +241,10 @@ const light: Table = {
      .94 lands on the amber permission card (1.03:1, under the 1.08 floor). .96 is the darker step that still clears it. */
   well: n(0.96, 0.004),
   ...onWellLight,
-  backdrop: n(0.3, 0.02, 0.16),
+  backdrop: n(0.3, 0.02, 0.3),
   ...projectAccents(0.55, 0.13),
   ...cliAccents(0.55, 0.13),
+  ...cliBrandOthers('light'),
   ...chartSeries(0.55, 0.13),
 };
 const dark: Table = {
@@ -274,6 +284,7 @@ const dark: Table = {
   backdrop: n(0.13, 0.005, 0.55),
   ...projectAccents(0.78, 0.15),
   ...cliAccents(0.78, 0.15),
+  ...cliBrandOthers('dark'),
   ...chartSeries(0.78, 0.15),
 };
 
@@ -486,12 +497,14 @@ export const size = {
    * a bubble are `attachment` thumbnails with the name capped at `attachment-name-max`; the preview fits `lightbox-*`.
    * IDX-152: an image Claude sent shows as a thumbnail up to `sent-thumb` on its longer side.
    */
-  transcript: '24px', 'block-gap': '16px', 'bubble-max': '70%', 'details-tab': '240px', 'attachment-name-max': '160px', 'attachment-max': '96px', 'sent-thumb': '160px',
+  transcript: '24px', 'block-gap': '16px', 'bubble-max': '85%', 'details-tab': '240px', 'attachment-name-max': '160px', 'attachment-max': '96px', 'sent-thumb': '160px',
   'lightbox-w': '90vw', 'lightbox-h': '80vh',
   /** IDX-263-266 file previews in Details: the HTML frame's least height, a CSV cell's widest text, a notebook image output's tallest. */
   'checker': '16px', 'details-frame': '420px', 'details-cell': '280px', 'details-output': '320px',
   /** IDX-926: the right panel folded to its tab icons while its tab has nothing for this chat. */
   'panel-rail': '44px',
+  /** IDX-1259: the risk stripe on the left edge of an approval, question or form card, and the tallest a command well grows before it scrolls. */
+  'risk-stripe': '3px', 'code-well-max': '240px',
   panel: '540px', 'panel-min': '320px', 'rewind-panel': '480px', 'file-tree': '240px',
   /**
    * IDX-65 Browser panel: device W/H fields, the console drawer, the start page column, a tab title's cap. IDX-631: a tab never

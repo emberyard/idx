@@ -79,6 +79,43 @@ describe('resizable shell', () => {
     expect(screen.queryByRole('separator', { name: 'Resize sidebar' })).toBeNull();
   });
 
+  it('owner issue 13: on a small window a sidebar drag passes through 280 without snapping back to the small default, and double-click goes back to it', () => {
+    mockMatchMedia(() => true);
+    setWindow(1200, 800);
+    const { store } = renderWithIdx(shell(), { state: ready });
+    const col = () => Number.parseFloat(screen.getByTestId('sidebar-column').style.width);
+    const h = screen.getByRole('separator', { name: 'Resize sidebar' });
+    const start = col();
+    expect(start).toBe(LAYOUT.sidebar.compact);
+    fireEvent.pointerDown(h, { clientX: start, pointerId: 1, button: 0 });
+    expect(h).toHaveAttribute('data-dragging');
+    const seen: number[] = [];
+    for (let x = start; x <= 320; x += 4) {
+      fireEvent.pointerMove(h, { clientX: x, pointerId: 1 });
+      seen.push(col());
+    }
+    fireEvent.pointerUp(h, { pointerId: 1 });
+    expect(h).not.toHaveAttribute('data-dragging');
+    // No jump: every step is at least the one before, and 280 is never redrawn as the 240 default.
+    for (let i = 1; i < seen.length; i++) expect(seen[i]!, `step ${i}`).toBeGreaterThanOrEqual(seen[i - 1]!);
+    expect(col()).toBe(320);
+    fireEvent.doubleClick(h);
+    expect(store.getState().sizes.sidebar).toBe(DEFAULT_SIZES.sidebar);
+    expect(col()).toBe(LAYOUT.sidebar.compact);
+  });
+
+  it('owner issue 13: arrow keys on the focused sidebar edge nudge it, within the size-token bounds', () => {
+    mockMatchMedia(() => true);
+    const { store } = renderWithIdx(shell(), { state: ready });
+    const h = screen.getByRole('separator', { name: 'Resize sidebar' });
+    expect(h).toHaveAttribute('aria-valuemin', String(LAYOUT.sidebar.min));
+    act(() => h.focus());
+    fireEvent.keyDown(h, { key: 'ArrowRight' });
+    expect(store.getState().sizes.sidebar).toBe(DEFAULT_SIZES.sidebar + LAYOUT.handleNudge);
+    fireEvent.keyDown(h, { key: 'Home' });
+    expect(store.getState().sizes.sidebar).toBe(LAYOUT.sidebar.min);
+  });
+
   it('restored sizes apply, and a window too small for the stored panel width clamps it at render only', () => {
     mockMatchMedia(() => true);
     setWindow(1700, 800);
