@@ -2082,6 +2082,9 @@ export const ELICITATION = {
     /** The server's own display name, exactly as it sent it (never re-cased: "github" stays "github"). */
     title: (server: string) => `${server} asks`,
     titleUrl: (server: string) => `${server} wants you to open a page`,
+    /** ticket 1259: the card's plain title; the server is named in the small line above it, exactly as it sent its name. */
+    cardTitle: 'Fill in a form',
+    cardTitleUrl: 'Open a page',
     submit: 'Send',
     decline: "Don't answer",
     declineHint: 'Tells them you will not answer.',
@@ -11855,6 +11858,13 @@ export const APPROVALS = {
     /** IDX-1212: the chat transcript leaves this Mac with the agent's next message, so printing a secret shares it. */
     printsSecret: 'Prints a password or sign-in token into the chat',
     printsEnv: 'Prints your environment, which can hold keys and tokens',
+    /** ticket 1259 */
+    installs: 'Installs packages; their install scripts can run',
+    rewritesHistory: 'Rewrites git history',
+    rewritesAllHistory: 'Rewrites the whole git history',
+    findDeletes: 'Deletes every file it finds',
+    xargsDeletes: 'Deletes the paths it is given',
+    registryAccount: (cmd: string) => `Changes your ${cmd} account, its tokens or a package's owners`,
     askedAlready: 'Always asked',
     empty: 'Nothing judged yet.',
   },
@@ -11877,6 +11887,14 @@ export const APPROVALS = {
   credentialDirs: ['/.cache/huggingface/', '/.huggingface/', '/.ssh/', '/.aws/', '/.gnupg/', '/library/keychains/', '/.kube/', '/.docker/config', '/.config/gcloud/', '/.config/gh/', '/.config/claude-vault/', '/.azure/', '/.config/claude-sheets/'],
   credentialFiles: '^(\\.netrc|\\.npmrc|\\.pypirc|\\.git-credentials|\\.atlassian-token|.*\\.pem|.*\\.p12|id_(rsa|ed25519|ecdsa)(\\.pub)?|credentials(\\.json)?|secrets?\\.(json|ya?ml|env)|\\.env(\\..+)?)$',
   credentialFileOk: '^\\.env\\.(example|sample|template)$',
+  /** ticket 1259: a packager's options that take the next word (`pnpm --filter web test` runs `test`). */
+  packagerValueFlags: ['--filter', '-F', '--dir', '-C', '--prefix', '--workspace', '--cwd'],
+  /** ticket 1259: commands that delete what they are given (`find -exec rm`, `xargs rm`). */
+  deleteCommands: ['rm', 'rmdir', 'unlink', 'shred', 'trash', 'srm'],
+  /** ticket 1259: `python -m <module>` that only tests, lints, types or formats. */
+  pythonDevModules: ['pytest', 'unittest', 'mypy', 'ruff', 'black', 'flake8', 'pylint', 'isort', 'pyright', 'coverage'],
+  /** ticket 1259: `./gradlew` / `./mvnw` tasks that only build, test or check. */
+  buildTasks: ['test', 'build', 'check', 'assemble', 'lint', 'compile', 'verify', 'package'],
   /** IDX-1212: a shell variable whose name says it holds a secret (`echo $GITHUB_TOKEN`). */
   secretVar: '\\$\\{?[A-Za-z0-9_]*(TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|PRIVATE_?KEY|CREDENTIALS?|ACCESS_?KEY)',
   /** IDX-1212: commands that print a sign-in token or password (matched on the start of the step, flags kept). */
@@ -11890,7 +11908,7 @@ export const APPROVALS = {
   /** Commands that only read; their path arguments are checked for credentials. */
   /** IDX-660: commands that only check a path exists (never read its bytes), so a secret's path alone is not a read. */
   existenceOnlyCommands: ['test', '['],
-  readCommands: ['ls', 'cat', 'head', 'tail', 'wc', 'grep', 'rg', 'egrep', 'fgrep', 'sort', 'uniq', 'diff', 'echo', 'printf', 'pwd', 'which', 'type', 'stat', 'file', 'du', 'df', 'date', 'whoami', 'uname', 'tree', 'jq', 'cut', 'tr', 'basename', 'dirname', 'realpath', 'readlink', 'cd', 'true', 'false', 'test', '[', 'export', 'set', 'unset', 'sleep', 'id', 'hostname', 'less', 'more', 'column', 'comm', 'paste', 'nl', 'od', 'hexdump', 'xxd', 'md5', 'shasum', 'sha256sum', 'cksum', 'seq', 'expr', 'bc', 'ps', 'lsof', 'pgrep', 'fd', 'ag', 'exa', 'eza', 'bat'],
+  readCommands: ['ls', 'printenv', 'cat', 'head', 'tail', 'wc', 'grep', 'rg', 'egrep', 'fgrep', 'sort', 'uniq', 'diff', 'echo', 'printf', 'pwd', 'which', 'type', 'stat', 'file', 'du', 'df', 'date', 'whoami', 'uname', 'tree', 'jq', 'cut', 'tr', 'basename', 'dirname', 'realpath', 'readlink', 'cd', 'true', 'false', 'test', '[', 'export', 'set', 'unset', 'sleep', 'id', 'hostname', 'less', 'more', 'column', 'comm', 'paste', 'nl', 'od', 'hexdump', 'xxd', 'md5', 'shasum', 'sha256sum', 'cksum', 'seq', 'expr', 'bc', 'ps', 'lsof', 'pgrep', 'fd', 'ag', 'exa', 'eza', 'bat'],
   /** `<runner> <script>` that only builds, tests, lints or formats inside the project. */
   devRunners: ['npm', 'pnpm', 'yarn', 'bun', 'npx', 'cargo', 'go', 'make', 'swift', 'xcodebuild', 'gradle', 'mvn', 'pytest', 'vitest', 'jest', 'tsc', 'eslint', 'prettier', 'ruff', 'black', 'mypy', 'tsx', 'turbo', 'nx', 'biome', 'oxlint', 'rustfmt', 'playwright', 'maestro'],
   devSubcommands: ['run', 'test', 'build', 'lint', 'format', 'fmt', 'typecheck', 'check', 'vet', 'clippy', 'tsc', 'vitest', 'jest', 'prettier', 'eslint', 'biome', 'tsx', 'turbo', 'playwright', 'exec', 'bench', 'doc', 'ci', 'dev', 'start', 'watch', 'why', 'list', 'ls', 'outdated', 'audit', 'info', 'version', '-v', '--version'],

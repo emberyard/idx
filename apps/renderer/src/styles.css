@@ -463,13 +463,17 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
   overflow: hidden;
 }
 /* The transcript card keeps its hairline in both themes. */
-/* ticket 1259: an approval, question or form card. A raised card whose left edge is a risk stripe (a pseudo-element, clipped to the curve by
-   the card's rounded, overflow-hidden shape). `data-stripe` picks the ink from RISK_STRIPE (tokens/statusColour.ts); the word at the top always says the same thing. */
+/* ticket 1259: an approval, question or form card. A raised card whose left edge carries a straight risk stripe (a pseudo-element that stops where
+   the corners begin). `data-stripe` picks the ink from RISK_STRIPE (tokens/statusColour.ts); the word at the top always says the same thing. */
 @utility request-card {
   --stripe: var(--idx-muted-foreground);
   position: relative;
-  &::before { content: ''; position: absolute; inset-block: 0; left: 0; width: var(--idx-size-risk-stripe); background-color: var(--stripe); pointer-events: none; }
+  /* A straight bar: it stops where the corners start, so it never bends with the card's radius. */
+  &::before { content: ''; position: absolute; top: var(--idx-radius-xl); bottom: var(--idx-radius-xl); left: 0; width: var(--idx-size-risk-stripe); border-radius: 0 var(--idx-size-risk-stripe) var(--idx-size-risk-stripe) 0; background-color: var(--stripe); pointer-events: none; }
 }
+/* ticket 1259: a Needs-you row in the sidebar carries the same stripe as its card, so the row and the card read as one thing. */
+:where([data-needs-row][data-stripe]) { --stripe: var(--idx-muted-foreground); position: relative; }
+[data-needs-row][data-stripe]::before { content: ''; position: absolute; top: calc(var(--idx-size-spacing) * 1.5); bottom: calc(var(--idx-size-spacing) * 1.5); left: 0; width: var(--idx-size-risk-stripe); border-radius: var(--idx-size-risk-stripe); background-color: var(--stripe); pointer-events: none; }
 [data-stripe='medium'], [data-stripe='ask'] { --stripe: var(--idx-attn); }
 [data-stripe='high'] { --stripe: var(--idx-danger); }
 /* The command well: the code surface, wraps, and scrolls past a fixed height (never cut). */

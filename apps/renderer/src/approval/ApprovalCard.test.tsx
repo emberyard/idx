@@ -413,15 +413,16 @@ describe('an answer that did not go through', () => {
 });
 
 describe('the row form', () => {
-  it('shows chat title, risk chip, consequence, the command on one line (cut in the middle, whole on hover) with Show all', () => {
+  it('the same card in three lines: risk · chat, the plain title, the command (cut in the middle, whole on hover) with Show all (ticket 1259)', () => {
     const long = `pnpm run ${'very-long-argument '.repeat(20)}`;
     renderWithIdx(<ApprovalCard permission={mk('rowlong', 'caution', long)} variant="row" active={false} />, { state: { sessions: { s1: makeSession({ id: 's1', title: 'Refactor billing' }) } } });
     expect(tid('approval-card')).toHaveAttribute('data-layout', 'two-line');
-    expect(tid('inbox-two-line').children).toHaveLength(2);
+    expect(tid('inbox-two-line').children).toHaveLength(3);
+    expect(tid('inbox-two-line').querySelector('[data-headline]')).toHaveTextContent(/^Run the very-long-argument script$/);
     expect(tid('approval-row-head')).toHaveTextContent('Refactor billing');
     expect(tid('approval-risk')).toHaveTextContent('Medium risk');
     expect(screen.queryByText('Because rowlong')).toBeNull();
-    // Show all lives with the command; the risk chip is on the next line so the two cannot share pixels.
+    // Show all lives with the command; the risk word is on the first line so the two cannot share pixels.
     expect(tid('approval-command').closest('[data-command]')?.parentElement).not.toBe(tid('approval-risk').parentElement);
     expect(tid('approval-command')).toHaveAttribute('data-clamped', 'true');
     expect(tid('approval-command')).toHaveAttribute('title', long);
@@ -438,10 +439,10 @@ describe('the row form', () => {
     expect(slots()).toEqual(['approval-deny', 'approval-hold']);
     expect(document.querySelector('[data-command]')).toHaveTextContent('rm -rf ./build');
   });
-  it('a row has no auto-allow countdown text and no stray headline sentence', () => {
+  it('a row has no auto-allow countdown text, and its title is the plain line (never "wants to")', () => {
     show({ ...LOW, autoAllowAt: Date.now() + 20_000 }, 'row');
     expect(screen.queryByRole('timer')).toBeNull();
-    expect(document.querySelector('[data-headline]')).toBeNull();
+    expect(document.querySelector('[data-headline]')?.textContent).not.toMatch(/wants to/);
   });
 });
 

@@ -83,7 +83,9 @@ describe('ticket 234: the elicitation card', () => {
   it('shows who asks and why, validates before sending, and Submit sends accept with the typed fields', async () => {
     const { user, client } = renderWithIdx(<PermissionCard permission={formPerm()} active />);
     const card = screen.getByRole('group', { name: 'Request for input' });
-    expect(card).toHaveTextContent('github asks');
+    // ticket 1259: the plain title, with the server named (as sent) in the small line above it.
+    expect(card.querySelector('[data-headline]')).toHaveTextContent('Fill in a form');
+    expect(card.querySelector('[data-kicker]')).toHaveTextContent(/^github/);
     expect(card).not.toHaveTextContent('tool server');
     expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Send' })).toHaveAttribute('data-variant', 'primary');
