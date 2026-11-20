@@ -51,7 +51,8 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
     expect(screen.getByText('Not found')).toBeInTheDocument(); // Gemini CLI
     expect(screen.getByText('0.3.296')).toBeInTheDocument(); // SDK
     expect(screen.getByText(/2 with a live process · 1 working · 9 total/)).toBeInTheDocument();
-    expect(screen.getByText(/up 1h 0m · 150 MB · pid 11/)).toBeInTheDocument();
+    expect(screen.getByText(/Up 1h 0m · 150 MB/)).toBeInTheDocument();
+    expect(screen.queryByText(/pid 11/)).toBeNull();
     // IDX-73: where children's PATH came from.
     expect(screen.getByText('fallback · /bin/zsh · 10000 ms · timed out')).toBeInTheDocument();
     expect(screen.getByText('/opt/homebrew/bin:/usr/bin:/bin')).toBeInTheDocument();
@@ -114,6 +115,21 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
     const ok = await screen.findByTestId('gemini-cli-version');
     expect(within(ok).getByText(GEMINI_CLI.verified.max)).toBeInTheDocument();
     expect(within(ok).queryByText('Newer than checked')).toBeNull();
+  });
+
+  it('the process number sits behind the kit fold, not a raw details element, and the nav indents its Advanced entries', async () => {
+    renderWithIdx(<><SettingsNav /><SettingsView /></>, { ...diag, client: host() });
+    await screen.findByText('2.1.295');
+    expect(document.querySelector('details')).toBeNull();
+    const row = document.querySelector('[data-settings-section="Health"]')!;
+    const fold = row.querySelector('[data-kit="fold"]');
+    expect(fold).not.toBeNull();
+    expect(row.textContent).not.toMatch(/Process number/);
+    // the stop reason is on the description line itself, not behind Details
+    expect(row.textContent).toContain('Last stopped');
+    expect(row.textContent).toContain('SIGSEGV');
+    const nav = document.querySelector('[data-testid="settings-nav-diagnostics"]')!;
+    expect(nav.closest('[data-row]')?.className ?? nav.parentElement!.className).toContain('ml-3'); // an Advanced entry sits indented
   });
 
   it('IDX-1165: each home key renders once, in the spec order, with the page head buttons', async () => {

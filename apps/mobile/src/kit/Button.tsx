@@ -30,12 +30,13 @@ export function Button({ label, onPress, onLongPress, variant = 'secondary', siz
   accessibilityLabel?: string; accessibilityHint?: string; icon?: ReactNode;
 }) {
   const { c } = useTheme();
-  const { bg, fg } = buttonColors(variant, c);
+  // A primary that cannot be pressed goes neutral (as on the Mac): a faded accent still reads as the one action.
+  const { bg, fg } = disabled && variant === 'primary' ? { bg: c.muted, fg: c['subtle-foreground'] } : buttonColors(variant, c);
   const big = size === 'big';
   const bare = variant === 'ghost' || variant === 'quiet';
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} {...(accessibilityHint ? { accessibilityHint } : {})} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress} onLongPress={onLongPress} testID={testID}
-      style={({ pressed }) => [st.btn, big ? st.big : null, bare ? st.bare : null, { backgroundColor: bg, opacity: disabled ? 0.38 : pressed ? 0.72 : 1 }, style]}>
+      style={({ pressed }) => [st.btn, big ? st.big : null, bare ? st.bare : null, { backgroundColor: bg, opacity: disabled ? (variant === 'primary' ? 1 : 0.38) : pressed ? 0.72 : 1 }, style]}>
       {icon}
       <T style={[big ? TYPE.headline : [TYPE.body, SEMIBOLD], st.label, { color: fg }, labelStyle]}>{label}</T>
     </Pressable>

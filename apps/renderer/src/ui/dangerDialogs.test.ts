@@ -36,10 +36,11 @@ describe('danger dialogs (ticket 586)', () => {
     expect(C.bypass.confirm).toBe('Turn on Run without asking');
     expect(C.revert.fileLost('a.ts')).toMatch(/lost/);
     expect(C.revert.hunkLost(2, 'a.ts')).toMatch(/lost/);
-    expect(C.archiveDelete.deleteLost('/p')).toMatch(/can't be undone/);
+    expect(C.archiveDelete.deleteLost()).toMatch(/can't be undone/);
     expect(C.archiveDelete.removeLost('/p')).toMatch(/not touched/);
     // ticket 655: chats are never deleted; both texts say so
-    expect(C.archiveDelete.deleteLost('/p')).toMatch(/chats are kept/);
+    expect(C.archiveDelete.deleteLost()).toMatch(/chats are kept/);
+    expect(C.archiveDelete.deleteLost()).not.toMatch(/\//); // N10-81-04: the path is its own Folder line, never inside the sentence
     expect(C.archiveDelete.removeLost('/p')).toMatch(/chats are kept/);
   });
 });
