@@ -333,7 +333,7 @@ export const SCENES: Record<string, SceneDef> = {
   'chat-voice-holding': { data: base, screen: () => { previewVoice({ phase: 'recording', ms: 4_000, holding: true, levels: Array.from({ length: 24 }, (_, i) => 0.25 + 0.7 * Math.abs(Math.sin(i / 2.3))) }); return chat('d1')(); } },
   'chat-voice-working': { data: base, screen: () => { previewVoice({ phase: 'working', where: 'mac' }); return chat('d1')(); } },
   'chat-voice-error': { data: base, screen: () => { previewVoice({ phase: 'error', error: VOICE_NOTES.copy.errors.unreachable, canRetry: true }); return chat('d1')(); } },
-  new: { data: base, screen: () => <NewChatScreen conn={conn} /> },
+  new: { data: base, screen: () => <NewChatScreen conn={conn} autoFocus={false} /> },
   projects: { data: base, tab: 'projects', screen: () => tabbed(<ProjectsScreen conn={conn} />) },
   project: { data: base, tab: 'projects', screen: () => tabbed(<ProjectDetail id="p" conn={conn} />) },
   results: { data: base, screen: () => <ResultsScreen conn={conn} /> },
