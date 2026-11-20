@@ -110,7 +110,7 @@
   {
     "path": "apps/renderer/src/newchat/InRow.tsx",
     "what": "button",
-    "count": 2,
+    "count": 1,
     "reason": "Project target rows are radio choices with a folder mark. The kit Radio disc would replace that mark."
   },
   {
