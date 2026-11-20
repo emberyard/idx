@@ -43,7 +43,7 @@ export interface RowProps {
   detailTone?: 'needs' | 'error' | 'new' | 'running' | undefined; detailLines?: number; detailMark?: string | undefined; flag?: string | undefined; strong?: boolean;
   /** Hides the hairline above (the first row of a group). */
   first?: boolean | undefined; onPress?: (() => void) | undefined; testID: string; accessory?: ReactNode; variant?: RowVariant; selected?: boolean;
-  accessibilityLabel?: string | undefined; accessibilityHint?: string | undefined; accessibilityState?: { expanded?: boolean; selected?: boolean } | undefined; children?: ReactNode;
+  accessibilityLabel?: string | undefined; accessibilityHint?: string | undefined; accessibilityState?: { expanded?: boolean; selected?: boolean } | undefined; /** Shown, but does nothing: the Mac cannot do this yet. */ disabled?: boolean; children?: ReactNode;
   /** A line under the detail (the pull request chip on a Done row). */
   footer?: ReactNode;
   /** `radio` for a one-of-many list (Appearance). */
@@ -56,7 +56,7 @@ export interface RowProps {
  * A list row: the chat title first (full width, with its age), then the CLI mark and project, then what happened behind a status dot. The mark and the dot
  * share one 16 pt column, so every line starts on the same edge. `strong` bolds the title (an unread reply).
  */
-export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detailLines = 2, detailMark, flag, strong, first, onPress, testID, accessory, variant = 'list', selected, accessibilityLabel, accessibilityHint, accessibilityState, children, role = 'button', footer, menu }: RowProps) {
+export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detailLines = 2, detailMark, flag, strong, first, onPress, testID, accessory, variant = 'list', selected, accessibilityLabel, accessibilityHint, accessibilityState, disabled, children, role = 'button', footer, menu }: RowProps) {
   const { c } = useTheme();
   // PH6 (phone web, mirrored): Working draws the loader glyph, an unread reply a dot at the row's right edge; needs and failed keep their dots.
   const dotColor = detailTone === 'needs' ? c.attn : detailTone === 'error' ? c.danger : null;
@@ -105,7 +105,7 @@ export function Row({ title = '', eyebrow, kind, age, detail, detailTone, detail
   const rowStyle = trailing === null || (variant === 'selectable' && accessory === undefined) ? [st.row, st.rowEnd] : st.row;
   if (!onPress) return <View accessibilityRole="text" accessibilityLabel={accessibilityLabel} testID={testID} style={rowStyle}>{body}</View>;
   const pressable = (
-    <Pressable accessibilityRole={role} accessibilityLabel={accessibilityLabel} accessibilityHint={accessibilityHint} accessibilityState={{ ...(variant === 'selectable' ? { selected: !!selected } : null), ...accessibilityState }} onPress={onPress} onLongPress={menu && menu.length > 0 ? () => setMenuOpen(true) : undefined} testID={testID}
+    <Pressable accessibilityRole={role} accessibilityLabel={accessibilityLabel} accessibilityHint={accessibilityHint} accessibilityState={{ ...(variant === 'selectable' ? { selected: !!selected } : null), ...accessibilityState, ...(disabled ? { disabled: true } : null) }} disabled={disabled} onPress={onPress} onLongPress={menu && menu.length > 0 ? () => setMenuOpen(true) : undefined} testID={testID}
       style={({ pressed }) => [rowStyle, pressed ? { backgroundColor: c.hover } : null]}>
       {body}
     </Pressable>

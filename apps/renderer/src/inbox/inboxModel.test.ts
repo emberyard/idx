@@ -73,6 +73,11 @@ describe('IDX-1163 Inbox model (pure)', () => {
       { sessions, projects: P, pendingArchive: {}, attention: [makeAttention({ sessionId: 'd1', kind: 'done' })], busy: new Set(['d3']) });
     expect(rows.map((r) => r.session.id)).toEqual(['d2', 'd1']);
     expect(rows.map((r) => r.unread)).toEqual([false, true]);
+    const failed = result({ sessionId: 'd1', outcome: 'failed', finishedAt: NOW });
+    const queued = makeSession({ id: 'q', status: 'idle' });
+    expect(doneRows([failed], { sessions, projects: P, pendingArchive: {}, attention: [], busy: new Set() })).toEqual([]);
+    expect(workingRows({ sessions: { q: queued }, projects: P, pendingArchive: {}, waiting: new Set(), queued: new Set(['q']) }).map((r) => r.session.id)).toEqual(['q']);
+    expect(doneRows([result({ sessionId: 'q' })], { sessions: { q: queued }, projects: P, pendingArchive: {}, attention: [], busy: new Set(), queued: new Set(['q']) })).toEqual([]);
   });
   it('the first sentence of a summary; nothing for no summary', () => {
     expect(firstSentence('Renamed the button. Then checked it.')).toBe('Renamed the button.');

@@ -76,7 +76,9 @@ describe('Projects page cards (IDX-706)', () => {
     expect(row('p3').querySelector('[data-project-unsaved]')).toHaveTextContent('Unsaved work');
     expect(row('p3').querySelector('[data-project-unsaved]')).toHaveAttribute('title', '4 changed files not committed');
     expect(row('p3')).not.toHaveTextContent(PROJECT_CARDS.copy.noDescription); // IDX-1183 r2: no filler line
-    expect(row('p4').querySelector('[data-project-about="loading"]')).not.toBeNull();
+    // N10-81-01: the host is done (refreshing 0) and never described p4: an empty cell, never a skeleton that stays forever.
+    await waitFor(() => expect(row('p4').querySelector('[data-project-about="empty"]')).not.toBeNull());
+    expect(row('p4').querySelector('[data-project-about="loading"]')).toBeNull();
     expect(row('p4').querySelector('[data-project-state]')).toBeNull(); // no state claim before the folder was read
     expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(expect.arrayContaining([PROJECT_CARDS.copy.column, PROJECT_CARDS.copy.stateColumn]));
   });
@@ -97,6 +99,15 @@ describe('Projects page cards (IDX-706)', () => {
     await waitFor(() => expect(document.querySelector('[data-projects-row="p1"]')).toHaveTextContent('Idx: a cockpit'), { timeout: PROJECT_CARDS.renderer.pollMs + 3000 });
     await new Promise((r) => setTimeout(r, 50));
     expect(n).toBe(2);
+  });
+
+  it('a sandbox the host never describes settles to an empty cell once the host stops reading (N10-81-01, D47)', async () => {
+    let n = 0;
+    const client = createFakeHost({ 'project.cards': () => { n++; return { cards: [card({ computedAt: null, description: null })], refreshing: n === 1 ? 1 : 0 }; } });
+    renderWithIdx(<ProjectsPage />, { client, state: { ...ready, projects: { p1: projects.p1 }, sessions: {} } });
+    await waitFor(() => expect(document.querySelector('[data-projects-row="p1"] [data-project-about="loading"]')).not.toBeNull());
+    await waitFor(() => expect(document.querySelector('[data-projects-row="p1"] [data-project-about="empty"]')).not.toBeNull(), { timeout: PROJECT_CARDS.renderer.pollMs + 3000 });
+    expect(document.querySelector('[data-projects-row="p1"]')).not.toHaveTextContent('Reading');
   });
 
   it('a host that cannot answer leaves the page working without cards', async () => {

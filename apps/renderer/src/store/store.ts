@@ -151,7 +151,7 @@ export interface IdxState {
   /** ticket 706: the "what is this" card of each project, by project id (from the host's cache; not persisted). */
   projectCards: Record<string, ProjectCard>;
   /** Whether the card read has answered. `error` means the cell stays empty instead of "Reading…" forever. */
-  projectCardsLoad: 'idle' | 'loading' | 'ready' | 'error';
+  projectCardsLoad: 'idle' | 'loading' | 'ready' | 'settled' | 'error';
   settingsSection: SettingsSection;
   /** ticket 1165: a sub-view of the page (About › Third-party notices). */
   settingsSub: 'notices' | null;

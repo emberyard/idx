@@ -641,6 +641,8 @@ export const MAX_TCP_PORT = 65_535;
 export const HOST_LOCKFILE_MODE = 0o600;
 /** Bytes of entropy in the host's WebSocket token. */
 export const HOST_TOKEN_BYTES = 32;
+/** IDX-1212: how long the host waits for macOS to say the Mac's own name (System Settings > General > About) before using the host name. */
+export const HOST_MAC_NAME_TIMEOUT_MS = 2000;
 
 export const ENV_DATA_DIR = 'IDX_DATA_DIR';
 /** IDX-624: the built phone app the host serves (desktop main sets it to `Resources/phone` when packaged; dev uses `apps/phone/dist`). */
@@ -1315,6 +1317,8 @@ export const PHONE_USAGE = {
     unknownHint: 'Not reported yet. It shows after a chat on this account runs.',
     notReported: 'Not reported by this agent',
     resets: (when: string): string => `Resets ${when}`,
+    /** Short weekday, used when a reset is more than a day away. */
+    weekdays: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as readonly string[],
     reported: (age: string): string => `Reported ${age}`,
     used: (pct: number): string => `${pct}% used`,
     /** Share still available (the bar is how much is used; the words say what is left). */
@@ -1816,7 +1820,7 @@ export const PHONE_REMOTE = {
       project: 'Project',
       cli: 'Agent',
       model: 'Model',
-      modelDefault: 'Default',
+      modelDefault: 'Default model',
       /** The new-chat sheet shows this many models, then one chip for the rest. */
       modelChipCap: 6,
       moreModels: (n: number) => `More models (${n})`,
@@ -1872,6 +1876,7 @@ export const PHONE_REMOTE = {
     usage: {
       title: 'Usage',
       open: 'Usage',
+      noneReported: 'No usage reported yet. Open IDX on your Mac to refresh.',
       fromMac: 'From your Mac, as each agent last reported it',
       asOf: (ago: string): string => `Updated ${ago} ago`,
       subscriptions: 'Subscriptions',
@@ -1958,6 +1963,8 @@ export const CLAUDE_REPORTED = {
  */
 export const CLAUDE_CLI = {
   binaryName: 'claude',
+  /** N9-96-05: the last path that answered like Claude Code (data root), re-checked before use after a restart. */
+  lastFoundFile: 'claude-last-found.txt',
   /** Searched after the setting, the env override and the login shell. `~/` is the user's home. */
   candidateDirs: [
     '~/.local/bin', // native installer (manages ~/.local/bin/claude)
@@ -1998,6 +2005,14 @@ export const CLAUDE_CLI = {
   installDocsUrl: 'https://code.claude.com/docs/en/setup',
   /** Shown inline in the composer and on Home when no usable `claude` was found. */
   notFoundMessage: 'Claude Code not found — install it or set its path in Settings',
+  /** Shown inline when `claude` runs but is not signed in. */
+  signedOutMessage: 'Claude Code is not signed in — sign in to start chatting',
+  /** Where a signed-out notice says it found the CLI. */
+  signedOutDetail: (version: string | undefined, path: string | undefined): string => `Claude Code ${version ?? ''} found at ${path ?? ''}.`,
+  /** The notice's re-check button. */
+  checkAgain: 'Check again',
+  /** Diagnostics only (never the Home or composer notice): the fold header over the places the last check looked. */
+  checkedHeading: (n: number): string => (n === 0 ? 'No place was checked' : n === 1 ? 'Looked in 1 place' : `Looked in ${n} places`),
   /** Max length of the Settings path field. */
   pathMaxLength: 4096,
 } as const;
@@ -2128,11 +2143,14 @@ export const STOPPED_ASK = {
   copy: {
     title: 'Chat stopped',
     note: 'Your answer is kept. Resume restarts the chat and sends it as your next message, with this request quoted.',
-    noteShort: 'Chat stopped. Your answer is kept.',
+    noteShort: 'Your answer is kept.',
+    /** The kit disclosure under the one status line (never a raw details triangle). */
+    resumeHelp: 'What happens next',
     sendAnswer: 'Resume and send answer',
     sendAnswers: 'Resume and send answers',
-    allow: 'Resume and allow',
-    deny: 'Resume and deny',
+    /** The buttons stay Allow and Deny. The line under them says the chat will start again. */
+    allow: 'Allow',
+    deny: 'Deny',
     denyWhy: 'Resume and send',
     resuming: 'Resuming…',
     resume: 'Resume',
@@ -2674,7 +2692,7 @@ export const LAYOUT = {
    * past ~100 characters reads worse, so the extra width goes to the sidebar (chat titles stop truncating) and to the
    * right panel (Files / Diff / Terminal beside the chat). Only an undragged size follows these; a dragged one wins.
    */
-  wide: { minWidth: 2200, sidebarDefault: 280, /** IDX-1191: a fresh 2560 window stays on Claude's 280, not a wider slab. IDX-217: 0.3 so a 4K window (2560 CSS px at 1.5x) still has room for two chat columns beside the docked panel */ panelDefaultFraction: 0.3, /** a brand-new window at least this wide (real px) opens with the right panel docked */ autoPanelMinWidth: 2400 },
+  wide: { minWidth: 2200, sidebarDefault: 280, /** IDX-1191: a fresh 2560 window stays on Claude's 280, not a wider slab. IDX-217: 0.3 so a 4K window (2560 CSS px at 1.5x) still has room for two chat columns beside the docked panel */ panelDefaultFraction: 0.3 },
   /*
    * IDX-18: below `sidebar.default + mainMin + rightPanel.min` the three columns cannot all sit side by side; the
    * sidebar docks only at or above `breakpoints.wide` (tokens), and a right panel that would push the chat column
@@ -3327,7 +3345,7 @@ export const LIVE_REORDER = {
   settleOpacity: 0.55,
   settleScale: 1.015,
   /** Glide duration tokens (CSS custom properties from @idx/tokens `motion`): `base` for lists, `fast` (120 ms) for the project tab strip. */
-  glideToken: { base: '--idx-motion-base', fast: '--idx-motion-fast' },
+  glideToken: { base: '--idx-motion-list', fast: '--idx-motion-fast' },
   /** The pointer may stray this far (px) across the list's axis before the drop no longer lands in it: the rows return to rest and the line hides. */
   crossSlackPx: 24,
   /** After a drop the transforms / lift are kept until the new order has rendered, at most this long (ms), so the list never snaps back and forward. */
@@ -4096,6 +4114,8 @@ export const NEEDS_YOU = {
   chats: 'Chats that need you',
   filterChats: 'Filter chats that need you',
   nothing: 'Nothing needs you.',
+  /** Appended to the needs-you label when some of those chats failed. Empty when none did. */
+  failedNote: (failed: number): string => (failed <= 0 ? '' : failed === 1 ? ', 1 failed' : `, ${failed} failed`),
   /** IDX-410: what a waiting chat is waiting on when there is no request text to show (one line per cause). */
   cause: { permission: 'Waiting for permission', question: 'Asked you a question', error: 'Failed' },
   /** IDX-410: the rail's button for a chat that waits with no request it can answer in place. */
@@ -8231,7 +8251,12 @@ export const CHAT_PROCESSES = {
   childrenFile: 'children.json',
   /** `ps` output read for Diagnostics memory and the reaper, capped at this many bytes. */
   psMaxBytes: 16 * 1024 * 1024,
-  /** Settings ▸ Diagnostics refreshes "Running now" this often while it is open. */
+  /** Settings ▸ Diagnostics names the process list apart from chat status, so the two lines cannot contradict. */
+  section: 'Agent processes',
+  noneRunning: 'No agent process is running',
+  noneHint: 'A chat starts its agent when you send to it.',
+  health: (live: number, working: number, total: number): string => `${live} with a live process · ${working} working · ${total} total`,
+  /** Settings ▸ Diagnostics refreshes the process list this often while it is open. */
   diagnosticsRefreshMs: 5000,
   /** Test-only env overrides (the live lifecycle check cannot wait 10 minutes). */
   envIdleStopMs: 'IDX_CHAT_IDLE_STOP_MS',
@@ -8339,6 +8364,17 @@ export function stopIsRetryable(raw: string): boolean {
   return STOP_ERROR.networkPattern.test(raw) || STOP_ERROR.serverDownPattern.test(raw);
 }
 
+/**
+ * Words for a failed tool step's one plain sentence (the parsing is in `tool-failure.ts`). A count appears only when a test runner printed it;
+ * a file only when the output names it; otherwise the neutral sentence.
+ */
+export const TOOL_FAILURE = {
+  neutral: 'This step failed. See the details.',
+  tests: (n: number, files: readonly string[]): string => `${n} ${n === 1 ? 'test' : 'tests'} failed${files.length === 1 ? ` in ${files[0]}` : files.length > 1 ? ` in ${files.length} files` : ''}.`,
+  testsNoCount: (files: readonly string[]): string => `Tests failed${files.length === 1 ? ` in ${files[0]}` : files.length > 1 ? ` in ${files.length} files` : ''}.`,
+  somethingIn: (file: string): string => `Something failed in ${file}.`,
+} as const;
+
 /** IDX-1158: the end of a failed chat's output (the last lines, cut from the front when long) and whether anything was left out. */
 export function stopExcerpt(detail: string): { text: string; clipped: boolean } {
   const lines = detail.replace(/\s+$/, '').split('\n');
@@ -8348,33 +8384,7 @@ export function stopExcerpt(detail: string): { text: string; clipped: boolean } 
   return { text, clipped };
 }
 
-const TOOL_FILE = /([\w.-]+\.(?:ts|tsx|js|jsx|mjs|py|go|rs)):(\d+)/;
-
 const normEcho = (s: string): string => s.trim().replace(/\s+/g, ' ').replace(/[.!?]+$/g, '').toLowerCase();
-
-/**
- * A failed tool's raw output (a stack, a shell dump) becomes one sentence.
- * A next step is not added here: a tool step inside a turn retries itself. The raw text stays as `detail`.
- * A count is used only when the output states one.
- */
-export function plainToolFailure(output: string, command?: string): { sentence: string; detail: string } {
-  const text = output.trim();
-  const file = TOOL_FILE.exec(text);
-  const tests = command !== undefined && /\b(test|vitest|jest|pytest|go test)\b/i.test(command);
-  const where = file ? (file[1]!.split('/').pop() ?? file[1]) : null;
-  const stated = /\b(\d+)\s+(?:(failing|failed)|(errors?))\b/i.exec(text);
-  const count = stated ? Number(stated[1]) : null;
-  if (where && file && (text.includes('\n') || /\b[A-Z][A-Za-z]*Error\b/.test(text))) {
-    let lead: string;
-    if (!tests) lead = `Something failed in ${where}`;
-    else if (count === null || count <= 0) lead = `Tests failed in ${where}`;
-    else if (stated![3]) lead = `${count} ${count === 1 ? 'error' : 'errors'} in the tests (first in ${where})`;
-    else lead = `${count} ${count === 1 ? 'test' : 'tests'} failed (first in ${where})`;
-    return { sentence: `${lead}.`, detail: text };
-  }
-  const mapped = describeStopError(text);
-  return { sentence: mapped.reason, detail: mapped.detail ?? text };
-}
 
 /** A short reply that is exactly the mapped reason (or the whole stored text). A shorter overlap stays visible. */
 export function echoesStopError(reply: string, raw: string): boolean {
@@ -8438,7 +8448,7 @@ export const CHAT_STOP = {
       { label: 'Archive', text: 'Hides the chat and stops its program. Settings ▸ Archive restores it.' },
       { label: 'Quit', text: 'Stops every program. Everything is still there when you open the app again.' },
     ] as readonly { label: string; text: string }[],
-    footer: 'Nothing here deletes a chat. Settings ▸ Diagnostics ▸ Running now lists what is running, with a Stop for each.',
+    footer: 'Nothing here deletes a chat. Settings ▸ Diagnostics ▸ Agent processes lists each one, with a Stop.',
   },
 } as const;
 
@@ -8538,8 +8548,10 @@ export const CLI_FEATURES = {
   contextNotReportedHelp: (cli: string): string => `${cli} does not tell the app how full its context is.`,
   contextLabel: 'Context',
   /** IDX-632 (H4): the context panel's name, and its chat menu row (the header chip shows only from the warn level up). */
-  contextPanel: 'Context window',
-  contextMenu: 'Context window\u2026',
+  contextPanel: 'Memory',
+  contextMenu: 'Memory\u2026',
+  /** The panel's one sentence: how full the chat's memory is, with no token counts. */
+  memoryFull: (pct: number): string => `Memory ${pct}% full`,
   contextWaiting: 'Shown after the first reply.',
   /** Claude-only controls on another CLI: one line each, the CLI's name in front. */
   claudeOnlyReason: {
@@ -11128,7 +11140,7 @@ export const USAGE_ACTIVITY = {
     /** Breakdown: rows before "Show more", the step after it, and the fixed row height the virtual list needs. */
     breakdownRows: 25, rowPx: 44, virtualizeOver: 60, tableMaxHeightRem: 36, timeTableRowPx: 32, timeTableMaxHeightRem: 20,
     /** Bars: the tallest bar's height in the Daily chart (rem) and the widest bar (rem). */
-    dailyHeightRem: 7, dailyBarMaxRem: 2.5, dailyMaxDays: 62, dailyLabelsMax: 8,
+    dailyHeightRem: 7, dailyBarMaxRem: 2.5, dailyMaxDays: 62, dailyLabelsMax: 15,
     /** The names under a reached limit: this many, then "+n". */
     pausedNames: 3,
     /** Chats in these states count as stopped by a reached limit on their account. */
@@ -11147,6 +11159,7 @@ export const USAGE_ACTIVITY = {
       readsSettings: 'Which agents IDX reads is set per agent in Settings > Accounts & agents.',
       limits: {
         title: 'Limits', checked: (ago: string) => ago, recheckAll: 'Re-check all', rechecking: 'Checking…', recheck: 'Re-check',
+        couldnt: "Couldn't check", tryAgain: 'Try again',
         none: 'No account reports plan limits yet.', failed: (why: string) => (/^could not/i.test(why) ? why : `Could not read: ${why}`), neverRead: 'Not read yet',
         near: 'Near limit', reached: 'Limit reached', notReported: 'Not reported',
         resets: (clock: string, left: string) => `Resets ${clock} · in ${left}`, resetsUnknown: 'Reset time not reported',
@@ -11172,7 +11185,9 @@ export const USAGE_ACTIVITY = {
         unpriced: (n: number) => (n === 1 ? '1 reply had no cost from the agent.' : `${n.toLocaleString('en-US')} replies had no cost from the agent.`),
         noneReported: 'No reply in this range reported a cost.',
         empty: 'Nothing recorded in this range.', recordingOff: 'Recording is off.', turnOn: 'Turn on', turnedOn: 'Recording is on', turnOnFailed: 'Could not turn recording on',
-        share: 'Share', chats: 'Chats', turnsCol: 'Replies', out: 'Output tokens', time: 'Time', cost: 'Cost', last: 'Last', name: 'Name',
+        share: 'Share', chats: 'Chats', turnsCol: 'Replies', time: 'Agent reply time', timeNote: 'Measured by the agent. "Agents worked" above is measured by IDX.', cost: 'Cost', last: 'Last', name: 'Name',
+        reply: (n: number) => (n === 1 ? '1 reply' : `${n.toLocaleString('en-US')} replies`),
+        noReplies: 'No replies',
         showMore: (n: number) => `Show ${n.toLocaleString('en-US')} more`, showFewer: 'Show fewer', truncated: (n: number) => `${n.toLocaleString('en-US')} more rows are not shown. Export has all of them.`,
         dayTip: (day: string, parts: string) => `${day}: ${parts}`, dayNone: 'cost not reported',
         footNote: '* Some replies in this row had no cost from the agent.',
@@ -11186,7 +11201,7 @@ export const USAGE_ACTIVITY = {
         failed: (why: string) => `Could not read scheduled tasks: ${why}`, noProject: 'No project',
       },
       time: {
-        title: 'Time', focus: 'Focus', agent: 'Agent', wait: 'Wait', review: 'Review', notMeasured: 'Not measured',
+        title: 'Time', focus: 'Focus', agent: 'Agent', wait: 'Wait', review: 'Review', notMeasured: 'Away or closed',
         empty: 'No time recorded in this range.', nothingYet: 'Nothing recorded yet', recordingOff: 'Recording is off.',
         byProject: 'By project', byChat: 'By chat', byCli: 'By agent', byTicket: 'By ticket', worklog: 'Worklog suggestions', history: 'History',
         ticketAddress: 'Ticket address', daily: 'Per day', total: 'Total', name: 'Name', perDay: (day: string, parts: string) => `${day}: ${parts}`,
@@ -11488,7 +11503,7 @@ export const DANGER_DIALOGS = {
     deleteTitle: (name: string) => `Delete “${name}”?`,
     removeTitle: (name: string) => `Remove “${name}”?`,
     // IDX-655: chats are never deleted. The project goes; its chats stay in the Archive, and restoring one brings the project back.
-    deleteLost: (path: string) => `The sandbox's folder (${path}) is deleted; that can't be undone. Its chats are kept in the Archive; restoring one brings the sandbox back with an empty folder.`,
+    deleteLost: () => `The sandbox's folder below is deleted; that can't be undone. Its chats are kept in the Archive; restoring one brings the sandbox back with an empty folder.`,
     removeLost: (path: string) => `The project leaves ${PRODUCT_NAME}. The folder is not touched. Its chats are kept in the Archive; restoring one brings the project back.`,
     deleteConfirm: 'Delete',
     removeConfirm: 'Remove',
@@ -11818,6 +11833,9 @@ export const APPROVALS = {
     inlineChars: 80,
     reset: 'Reset',
     sendsSecret: (what: string, to: string) => `Sends your ${what} to ${to}`,
+    /** IDX-1212: the chat transcript leaves this Mac with the agent's next message, so printing a secret shares it. */
+    printsSecret: 'Prints a password or sign-in token into the chat',
+    printsEnv: 'Prints your environment, which can hold keys and tokens',
     askedAlready: 'Always asked',
     empty: 'Nothing judged yet.',
   },
@@ -11840,6 +11858,10 @@ export const APPROVALS = {
   credentialDirs: ['/.cache/huggingface/', '/.huggingface/', '/.ssh/', '/.aws/', '/.gnupg/', '/library/keychains/', '/.kube/', '/.docker/config', '/.config/gcloud/', '/.config/gh/', '/.config/claude-vault/', '/.azure/', '/.config/claude-sheets/'],
   credentialFiles: '^(\\.netrc|\\.npmrc|\\.pypirc|\\.git-credentials|\\.atlassian-token|.*\\.pem|.*\\.p12|id_(rsa|ed25519|ecdsa)(\\.pub)?|credentials(\\.json)?|secrets?\\.(json|ya?ml|env)|\\.env(\\..+)?)$',
   credentialFileOk: '^\\.env\\.(example|sample|template)$',
+  /** IDX-1212: a shell variable whose name says it holds a secret (`echo $GITHUB_TOKEN`). */
+  secretVar: '\\$\\{?[A-Za-z0-9_]*(TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|PRIVATE_?KEY|CREDENTIALS?|ACCESS_?KEY)',
+  /** IDX-1212: commands that print a sign-in token or password (matched on the start of the step, flags kept). */
+  secretPrinters: ['gh auth token', 'gcloud auth print-access-token', 'gcloud auth print-identity-token', 'gcloud auth application-default print-access-token', 'aws ecr get-login-password', 'aws configure get', 'aws configure export-credentials', 'az account get-access-token', 'op read', 'op item get', 'heroku auth:token', 'vault read', 'vault kv get', 'doppler secrets', 'kubectl config view --raw'],
   safeguardPaths: ['/.claude/settings', '/.claude/hooks', '/.git/hooks/', '/.claude/agents/'],
   dotfiles: ['.zshrc', '.zprofile', '.zshenv', '.bashrc', '.bash_profile', '.profile', '.gitconfig'],
   /** ticket 838: device files that only swallow or show output (`2>/dev/null`); writing to them is never "outside your home folder". */
@@ -11938,6 +11960,31 @@ export const CHAT_WIDTH = {
 } as const;
 
 /**
+ * The reading column that grows with the window (Auto chat width), and the type that steps up on a big window. All sizes are
+ * for the window's real width (`outerWidth`, which Display size zoom never changes). The column is the whole reading width,
+ * gutters included: `columnMin` at `growFrom` and below, `columnMax` at `growTo` and above, a straight line between.
+ * Design v3 (21 Nov): 760 for a laptop, about 880 from a 1600 px window. Prose still stops at `proseEm`; code blocks and
+ * tables break out of the column up to `chat-wide-block` (1100) when the chat has the room (styles.css `[data-wide-block]`), so a wide
+ * window never shows cramped code next to empty gutters (owner issue 11).
+ * `typeSteps` are the answer-text CSS size from each window width up (never smaller on a wider window; Display size zoom scales it like all text). Changes opens by itself from `panelMinWidth`,
+ * only when the chat has file changes.
+ */
+export const READING_FRAME = {
+  columnMin: 760,
+  columnMax: 880,
+  growFrom: 1440,
+  growTo: 1600,
+  typeSteps: [{ minWidth: 3840, px: 18, leading: 28 }, { minWidth: 2560, px: 17, leading: 27 }, { minWidth: 1920, px: 16, leading: 25 }] as readonly { minWidth: number; px: number; leading: number }[],
+  panelMinWidth: 1920,
+  /** A line of answer prose stops at this many em of the text (`prose-measure` in packages/tokens): about 85 characters at every size, never more than 90. */
+  proseEm: 41,
+  /** Chats the person closed Changes for are remembered (newest this many), so it stays closed after a restart. */
+  closedKeep: 500,
+  /** The average width of a character in the answer font, in em (measured on real paragraphs: 0.48). Used by the line-length test. */
+  avgCharEm: 0.48,
+} as const;
+
+/**
  * IDX-244 folds. One fold pattern everywhere (`ui/Fold`): a right chevron on the left that rotates down, the whole header row is
  * the button, the name is the visible label. A fold's open state is remembered per chat (and later per project) in local storage,
  * one entry per chat so windows never overwrite each other's, keyed by ids that already exist (work-<first message id>, the tool_use
@@ -12000,6 +12047,9 @@ export const WORK_ROW = {
   thought: 'Thought',
   failed: (n: number): string => `${n} failed`,
   retried: (n: number): string => `${n} retried`,
+  /** A live run shows this many newest steps; the rest sit behind one row. */
+  liveTail: 6,
+  earlierSteps: (n: number): string => `Show ${n} earlier ${n === 1 ? 'step' : 'steps'}`,
 } as const;
 
 export const DETAILS = {
@@ -13717,6 +13767,15 @@ export const PHONE_CHAT_V2 = {
     showMore: (n: number): string => `Show ${n} more lines`,
     showLess: 'Show less',
     earlierLines: (n: number): string => n === 1 ? '1 earlier line' : `${n} earlier lines`,
+    /** A failed step: one plain sentence first, the raw command and log only behind this link. */
+    showDetails: 'Show details',
+    /** The two ways on under a failed run. */
+    askFix: 'Ask agent to fix',
+    askFixText: 'Please fix the error above.',
+    /** Under a failed run: the phone sends your last message again; it cannot retry one step, so the word does not promise that. */
+    sendAgain: 'Send again',
+    /** The live line while more than one step runs at once; the steps are listed under it. */
+    runningMany: (n: number): string => `Running ${n} steps`,
     copyCode: 'Copy',
     copied: 'Copied',
     codeLang: 'Code',

@@ -23,6 +23,7 @@ import { DoneRow } from './DoneRow';
 import { InboxLimitsLine } from '../activity/InboxLimitsLine';
 import { Fold, TicketItem, UnsavedItem } from './InboxFolds';
 import { handoffText } from './handoff';
+import { attentionBadge, inboxCounts } from '@idx/protocol/chat-facts';
 import { doneRows, listed, needsKind, quietMs, riskTier, ticketRows, unsavedRows, walkOrder, workingRows } from './inboxModel';
 import { lastSignal } from '../store/liveSignal';
 import { NeedsRow } from './NeedsRow';
@@ -223,8 +224,10 @@ function WorkingColumn({ rows, activeKey, narrow, stacked }: { rows: ReturnType<
   const now = useNow(RENDERER.clockTickMs);
   const stop = useStopChat();
   const held = useHeld(rows, (r) => r.session.id);
-  const stalled = held.filter((r) => isStalled(r.session.id, now));
-  const live = held.filter((r) => !isStalled(r.session.id, now));
+  // N10-81-08: one pass per tick, not two.
+  const stalled: typeof held = [];
+  const live: typeof held = [];
+  for (const r of held) (isStalled(r.session.id, now) ? stalled : live).push(r);
   const [all, setAll] = useState(false);
   const shown = all ? live : live.slice(0, HOME_PAGE.workingShown);
   const hidden = live.length - shown.length;
@@ -335,10 +338,17 @@ function Body({ width }: { width: number | null }) {
   const allowAll = useAllowAllSafe();
   const failedList = useMemo(() => needsList.filter((e) => needsKind(e.waiting, fetched) === 'error'), [needsList, fetched]);
   const approvalList = useMemo(() => needsList.filter((e) => needsKind(e.waiting, fetched) !== 'error'), [needsList, fetched]);
+  const queuedMap = useIdx((s) => s.queued);
+  const messageMap = useIdx((s) => s.messages);
+  const queuedIds = useMemo(() => {
+    const ids = new Set<string>(Object.keys(queuedMap));
+    for (const [id, list] of Object.entries(messageMap)) if (list.some((m) => m.queued)) ids.add(id);
+    return ids;
+  }, [queuedMap, messageMap]);
   const waitingIds = useMemo(() => new Set(needsList.map((e) => e.sessionId)), [needsList]);
-  const working = useMemo(() => workingRows({ sessions, projects, pendingArchive, waiting: waitingIds }), [sessions, projects, pendingArchive, waitingIds]);
+  const working = useMemo(() => workingRows({ sessions, projects, pendingArchive, waiting: waitingIds, queued: queuedIds }), [sessions, projects, pendingArchive, waitingIds, queuedIds]);
   const busy = useMemo(() => new Set([...waitingIds, ...working.map((w) => w.session.id)]), [waitingIds, working]);
-  const doneList = useMemo(() => doneRows(done.results, { sessions, projects, pendingArchive, attention, busy }), [done.results, sessions, projects, pendingArchive, attention, busy]);
+  const doneList = useMemo(() => doneRows(done.results, { sessions, projects, pendingArchive, attention, busy, queued: queuedIds }), [done.results, sessions, projects, pendingArchive, attention, busy, queuedIds]);
   const unsaved = useMemo(() => unsavedRows({ cards, projects }), [cards, projects]);
   const tickets = useMemo(() => ticketRows(Object.values(sessions).filter((x) => listed(x, { projects, pendingArchive })), { waiting: waitingIds, attention, now }), [sessions, projects, pendingArchive, waitingIds, attention, now]);
 
@@ -418,18 +428,18 @@ function Body({ width }: { width: number | null }) {
   const nothing = needsList.length === 0 && working.length === 0 && doneList.length === 0 && unsaved.length === 0 && tickets.length === 0;
   if (nothing && done.loaded) return <CalmEmpty />;
 
-  const needs = <NeedsColumn list={approvalList} fetched={fetched} now={now} activeKey={live} keysLive={keysLive} narrow={narrow} onCopied={markCopied} stacked copied={copied} otherRows={working.length > 0 || doneList.length > 0 || failedList.length > 0} />;
-  const failed = failedList.length > 0 ? <NeedsColumn list={failedList} fetched={fetched} now={now} activeKey={live} keysLive={keysLive} narrow={narrow} onCopied={markCopied} stacked copied={null} otherRows label={C.columns.failed} countTone="danger" testId="inbox-col-failed" /> : null;
+  const badge = attentionBadge(needsList.length, failedList.length);
+  const needs = <NeedsColumn list={[...approvalList, ...failedList]} fetched={fetched} now={now} activeKey={live} keysLive={keysLive} narrow={narrow} onCopied={markCopied} stacked copied={copied} otherRows={working.length > 0 || doneList.length > 0} />;
   const work = <WorkingColumn rows={working} activeKey={live} narrow={narrow} stacked />;
   const finished = <DoneColumn rows={doneList} unsaved={unsaved} tickets={tickets} now={now} activeKey={live} stacked />;
-  const counts = C.counts(approvalList.length, working.length, doneList.length, failedList.length);
+  const counts = inboxCounts(badge.count, failedList.length, working.length, doneList.length);
   return (
     <>
       <p data-testid="inbox-counts" aria-live="polite" className="sr-only">{counts}</p>
       <div data-testid="inbox-columns" data-columns={1} className="scrollbar-gutter-stable flex min-h-0 flex-1 flex-col overflow-y-auto">
         <div ref={columnRef} data-page-column style={{ maxWidth: columnMax }} className="mx-auto flex w-full flex-col gap-6 px-page-gutter pb-12 pt-3">
           <h1 className="page-title">{C.title}</h1>
-          {needs}{failed}{work}{finished}
+          {needs}{work}{finished}
         </div>
       </div>
     </>

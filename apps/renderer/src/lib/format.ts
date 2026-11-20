@@ -64,10 +64,12 @@ export function backupAge(ms: number): string {
 /** A silence long enough to say aloud: "6 m", "1 h". One unit, with a space, for a sentence. */
 export function formatQuietFor(ms: number): string {
   const m = Math.max(1, Math.round(ms / UNITS.minuteMs));
-  if (m < UNITS.minutesPerHour) return `${m} m`;
+  // N10-81-09: plain words, not unit letters ("1 hour", "6 min", "2 days").
+  if (m < UNITS.minutesPerHour) return `${m} min`;
   const h = Math.max(1, Math.round(m / UNITS.minutesPerHour));
-  if (h < UNITS.hoursBeforeDays) return `${h} h`;
-  return `${Math.round(h / UNITS.hoursPerDay)} d`;
+  if (h < UNITS.hoursBeforeDays) return `${h} ${h === 1 ? 'hour' : 'hours'}`;
+  const d = Math.round(h / UNITS.hoursPerDay);
+  return `${d} ${d === 1 ? 'day' : 'days'}`;
 }
 
 export function formatAge(ms: number): string {

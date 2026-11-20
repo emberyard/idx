@@ -40,6 +40,9 @@ class CardSync {
         this.polls++;
         this.stop();
         this.timer = setTimeout(() => { this.timer = null; void this.run(false); }, C.renderer.pollMs);
+      } else {
+        // The host is done reading (or we stopped asking): a card it never described stays undescribed. No skeleton forever (D47).
+        this.store.setState({ projectCardsLoad: 'settled' });
       }
     } catch { this.store.setState({ projectCardsLoad: 'error' }); } finally { this.busy = false; }
   }
