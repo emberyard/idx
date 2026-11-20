@@ -18,7 +18,7 @@ Dated owner rulings. Later rows win when they disagree with earlier ones. Open q
 | 20 Nov 2026 | Owner, 20 Nov: wide layout | Wide layout A: a reading column that grows with the window, not a fixed column in empty space. | In force. |
 | 20 Nov 2026 | Owner, 20 Nov: New chat | New chat follows where you are, with a visible "In:" chip naming the project. | In force. The "In:" row is not mounted yet; see [FEATURES.md](FEATURES.md). |
 | 20 Nov 2026 | Owner, 20 Nov: Antigravity | An Antigravity chat sits behind a switch that starts off. | In force. |
-| 20 Nov 2026 | Owner, 20 Nov: iOS | iOS moves to native controls. | In force. Source: owner message in the 20 Nov review session; not cited in writing before. |
+| 20 Nov 2026 | Owner, 20 Nov: iOS | iOS moves to native controls. | In force. Source: owner, spoken in the 20 Nov review session (no written message or link exists; the owner confirms or corrects this row in review). |
 | 20 Nov 2026 | Owner, 20 Nov: risk (safety rule) | High risk shows Review, never Allow. | In force. Safety rule; no screen may offer one-press Allow for high risk. |
 | 20 Nov 2026 | Owner, 20 Nov: risk (safety rule) | The Mac's risk rating is a floor: nothing (phone, rule, learning, away mode) may lower it. | In force. Safety rule. |
 | 20 Nov 2026 | Owner, 20 Nov: Bypass colour | "Run without asking" is never red: not the chip, banner, outline or shield. Same as the 18 Nov row, restated. | In force. |

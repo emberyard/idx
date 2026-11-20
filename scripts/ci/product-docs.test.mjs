@@ -47,6 +47,16 @@ test('no doc contradicts the 20 Nov rulings', () => {
   assert.match(qa, /2560 and 3840/);
 });
 
+test('IA.md applies the 20 Nov naming rulings and leaves no undecided cell', () => {
+  const ia = read('docs/IA.md');
+  assert.doesNotMatch(ia, /\| decide/);
+  assert.doesNotMatch(ia, /proposal: "Run without asking"|ticket proposes the rename/i);
+  const row = (name) => ia.split('\n').find((l) => l.startsWith(`| ${name}`)) ?? '';
+  assert.match(cells(row('Remove from the list'))[3] ?? '', /^Archive/);
+  assert.match(cells(row('Risky permission mode'))[3] ?? '', /^Run without asking/);
+  assert.match(cells(row('The landing page'))[3] ?? '', /^Inbox/);
+});
+
 test('CI runs this test on every pull request', () => {
   const ci = read('.github/workflows/ci.yml');
   const changes = ci.split('\n  changes:')[1]?.split('\n  release-bump-fast:')[0] ?? '';

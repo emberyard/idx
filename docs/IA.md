@@ -208,7 +208,7 @@ Ranked by how much each costs a daily user. Rows 1 to 10 are the top ten.
 | 7 | New chat has about eight doors with different meanings | Sidebar row, top bar (when sidebar hidden), Cmd+N, Cmd+T (follows focus: may open a terminal or Browser tab), project row "New chat", palette, Dock "New Chat", File "New Chat or Tab", the New chat page itself. Cmd+N and Cmd+T differ without saying so. | sidebar/Sidebar.tsx:129; keys/shortcuts.ts; SIDEBAR_NAV.copy | IDX-1083, IDX-1076 |
 | 8 | CLI choice and Chat \| Terminal are in the header and in the composer | "Chat" and "Claude CLI" are both a header control ("Show as <CLI>") and a composer choice; "New terminal" and "New Claude terminal" are twin buttons; the terminal empty state is a separate page. | chat/ChatTerminal.tsx; composer/Pickers.tsx; panel/TerminalPanel.tsx | IDX-1061, IDX-1063, IDX-1062, IDX-1117 |
 | 9 | Files are browsable in three places | Right panel Files, project folder from Projects, and file previews in Details; each has its own tree and refresh. | panel/FilesView.tsx; projects/ProjectsPage.tsx; details/ | IDX-1102 |
-| 10 | Permission mode has four words for one idea and the risky one is unnamed | Page "Trust" (id `permissions`), "Permissions" (macOS walk), "Approvals" (log, mode menu "Approve for me"), mode label "Bypass" (proposal: "Run without asking"). Bypass is also a chat title in places instead of a state. | PERMISSION_MODES; SETTINGS_NAV; settings/Permissions.tsx | IDX-1023, IDX-1093 |
+| 10 | Permission mode has four words for one idea and the risky one is unnamed | Page "Trust" (id `permissions`), "Permissions" (macOS walk), "Approvals" (log, mode menu "Approve for me"), mode label "Bypass" (owner, 20 Nov: "Run without asking"). Bypass is also a chat title in places instead of a state. | PERMISSION_MODES; SETTINGS_NAV; settings/Permissions.tsx | IDX-1023, IDX-1093 |
 | 11 | Settings ids differ from labels | `shortcuts` is "Keyboard", `profiles` is "Accounts & CLIs", `permissions` is "Trust"; config text still says "Settings ▸ Profiles" and "Settings ▸ Permissions". Two kinds of "Advanced" (nav group and per-page fold). Paths use both ">" and "▸". | settings/routes.ts; config.ts:6031, 11414, 13787 | IDX-791, IDX-1024 |
 | 12 | Alerts are split across pages | Notifications has Mac, Watch, Spend, Email, Phone alerts; Phone page also holds per-phone alert rows; Trust holds "When I am away"; Diagnostics holds the Approvals log. IDX-1022 wants one "Tell me" page. | settings/pages/notifications.tsx; settings/PhoneSettings.tsx | IDX-1022, IDX-1008 |
 | 13 | Orphan and legacy views | `cockpit` (dead alias), `tiles` (one entry: top-bar More menu, no shortcut, no sidebar row), `archive` (no sidebar row; only Ctrl+Cmd+A, palette, menus), Projects tab ids `noProject` and `found` kept for old links, DiffView stub for pop-outs, `Quick chat` banned in UI but still in code ids. | store/store.ts; config-tiles.ts; PROJECTS_PAGE.tabs |  |
@@ -222,30 +222,30 @@ Ranked by how much each costs a daily user. Rows 1 to 10 are the top ten.
 
 ## 7. One term per concept: conflicts found
 
-"Use" is the single term to keep when the code already prefers it; where the owner has not decided, the column says "decide".
+"Use" is the single term to keep. Owner rulings of 20 Nov 2026 are marked; a few rows are still open and say "open".
 
 | Concept | Words found | Use | Fix |
 |---|---|---|---|
 | The landing page | Inbox (UI) / Home (store, docs, `data-home-page`) / Board / Cockpit | Inbox | Retire Home, Board, Cockpit in config, palette aliases and code ids |
 | A conversation with an agent | chat (UI) / session (code, a few UI strings) / task (Delegate) / thread (not in UI) | chat | Fix "Copy session as Markdown", "Session stopped" |
 | The folder an agent works in | project / folder / sandbox / place (code) / workspace (not in UI) / "No project" | project; sandbox is a kind of project | Decide whether "No project" chats are a kind of project |
-| Remove from the list | Park / Done with this / Put away / Snooze / Archive / Close project | decide | Five verbs for different effects; name by effect |
+| Remove from the list | Park / Done with this / Put away / Snooze / Archive / Close project | Archive (owner, 20 Nov) | One word for taking a chat out of view; Park, Put away and Snooze-as-hide are retired. Close project is a different effect and keeps its name |
 | Chats that need me | Needs you / Waiting / Attention / Asked for you / Needs a look / Come back | Needs you | Waiting and Attention stay in code ids only |
 | A finished chat | Done / Finished / Done today / Result / Results | Finished (status), Result (the answer) | Align Home "Done" with Usage "Finished" (IDX-985) |
 | A running chat | Working / Running | Working | Phone search state says Running |
 | Usage page | Activity / Usage / Time / Spend / Limits | Activity (page), Usage (meter and limits) | Time and Spend are regions of Activity |
-| Risky permission mode | Bypass / Run without asking / Ran without asking | decide (IDX-1023) | Bypass is the mode label today; ticket proposes the rename |
+| Risky permission mode | Bypass / Run without asking / Ran without asking | Run without asking (owner, 20 Nov) | Replaces Bypass in user words; never red. Bypass stays in code ids only |
 | Permission settings page | Trust / Permissions / Approvals / Trust & permissions | Trust | Rename internal id `permissions`; "Mac permissions" is a different thing |
 | Account page | Accounts & CLIs / Profiles / Accounts / Sign-in | Accounts & CLIs | Fix "Settings ▸ Profiles" strings |
-| Phone link | Phone / Phone access / Remote / Use anywhere / Pairing | decide | PRs 983, 1011, 1016 add "Use anywhere" |
+| Phone link | Phone / Phone access / Remote / Use anywhere / Pairing | open | PRs 983, 1011, 1016 add "Use anywhere" |
 | Experimental features | Labs / Experimental / Preview | Labs | Model menu suffix "Experimental"; DeepSeek Harness "(preview)" |
 | Colour spelling | Colour (UI) / Color (none found in user text) | Colour | IDX-1012 asks for one spelling |
 | Review tab | Changes / Diff / Review | Changes | Rename the command "Show Diff" |
-| Open another window | Pop out / Open in new window / Detach / Re-attach / Dock back | decide | Pop out for a view; Open in new window for a project |
+| Open another window | Pop out / Open in new window / Detach / Re-attach / Dock back | open | Pop out for a view; Open in new window for a project |
 | Settings path in text | ">" vs "▸" | ▸ | Both appear in config strings |
 | Allow | Allow / Approve / Always allow / Hold to allow | Allow | "Approve plan" and "Approve" remain in attention states |
-| Update restart | Restart / Restart to update / Update ready | decide | Minor |
-| Help overlays | Guide / Keyboard shortcuts | decide | Two entries for learning the app |
+| Update restart | Restart / Restart to update / Update ready | open | Minor |
+| Help overlays | Guide / Keyboard shortcuts | open | Two entries for learning the app |
 
 ### 7.1 Raw conflicts by source
 
@@ -297,7 +297,7 @@ Ranked by how much each costs a daily user. Rows 1 to 10 are the top ten.
 | Terminal | CLI | "Show as <CLI>" in the header; "New chat in terminal"; "Claude CLI" in composer; "Chat" and "Claude CLI" both header and composer choices (IDX-1061) |
 | Settings Keyboard | Shortcuts | Settings id `shortcuts` label "Keyboard"; overlay "Keyboard shortcuts"; guide topic "shortcuts" |
 | Trust | Permissions | Settings id `permissions` label "Trust"; Permissions component also names the macOS permissions walk |
-| Bypass | Run without asking | Ticket IDX-1023 proposes the rename; UI still says "Bypass" (GLOSSARY.bypass) |
+| Bypass | Run without asking | Owner ruled "Run without asking" on 20 Nov; the UI still says "Bypass" until the rename lands (GLOSSARY.bypass) |
 | Search | Search settings | Top-bar and palette "Search…" vs Settings "Search settings" (SETTINGS_NAV.copy.searchOpen) (IDX-1096) |
 | Update | Restart | "Update X ready" with button "Restart"; menu "Restart to update"; "Restart" vs "Restarting…" |
 | Guide | Shortcuts guide | Help ▸ Guide (tour) vs Help ▸ Keyboard Shortcuts (key list) |
@@ -306,7 +306,7 @@ Ranked by how much each costs a daily user. Rows 1 to 10 are the top ten.
 
 | Term A | Term B | Where |
 |---|---|---|
-| Bypass | Run without asking | Bypass is the mode label (PERMISSION_MODES); no string says Run without asking |
+| Bypass | Run without asking | Owner ruled "Run without asking" on 20 Nov; the mode label is still "Bypass" (PERMISSION_MODES) until the rename lands |
 | Bypass | Trust | Page is named Trust; its Bypass section holds the 11 kinds; older strings say "Trust & permissions" (packages/protocol/src/config.ts:23, config-away.ts:18, config-email.ts:100) |
 | Trust | Permissions | Nav row Trust; internal id permissions (SETTINGS_NAV); Diagnostics section "Mac permissions" (config.ts:11414 says "Settings ▸ Permissions") |
 | Permissions | Approvals | Mode menu "Approve for me" and Diagnostics section "Approvals log" and "Approvals" (config.ts:11646 section: 'Approvals') |
@@ -401,5 +401,5 @@ Ranked by how much each costs a daily user. Rows 1 to 10 are the top ten.
 | Whether each entry point above works at runtime (nothing was run) | Open the app and walk the map in section 2.2; the Screen lab (`pnpm --filter @idx/renderer lab`) shows states |
 | ~~Which phone client ships~~ DECIDED (owner, 10 Nov): BOTH stay. Native iOS (`apps/mobile`) is primary, phone web (`apps/phone`) must keep working; same design on both | Plan iOS from the final desktop design; keep the two on par (IDX-1111 same tabs) |
 | Which closed-ticket keys cited in FEATURES.md match their feature exactly | Search Jira for each key; they come from code comments next to the feature |
-| Final names: Run without asking, Use anywhere, Inbox vs Home | Owner decision (IDX-1023, IDX-1185) |
+| ~~Final names: Run without asking, Inbox, Archive~~ DECIDED (owner, 20 Nov). Still open: the phone link name ("Use anywhere"), Pop out vs Open in new window, Guide vs Keyboard shortcuts | Owner decision (IDX-1185) |
 | Open PRs not on this tree (18 feature rows marked "in PR") change section 2 once merged | Re-read after merge; PR #1038 adds keys, #983 adds a Settings page |
