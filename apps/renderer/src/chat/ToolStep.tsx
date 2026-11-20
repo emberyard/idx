@@ -7,7 +7,7 @@ import { cn } from '../lib/cn';
 import { useEditor } from '../lib/editor';
 import { diffCounts, lineDiff, trimContext, type DiffLine } from '../panel/diff';
 import { UnifiedLines } from '../panel/DiffLines';
-import { Button, FOLD_HEADER, FoldChevron, IconButton, StatusGlyph, Tooltip, useFold } from '../ui';
+import { Button, FOLD_HEADER, STEP_ROW_HEAD, FoldChevron, IconButton, StatusGlyph, Tooltip, useFold } from '../ui';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { Disclosure } from './Disclosure';
 import { Linkified } from '../links/Linkified';
@@ -221,7 +221,7 @@ function StepFact({ call }: { call: ToolCall }) {
     if (!lines) return null;
     const { add, del } = diffCounts(lines);
     return (
-      <span data-counts className="shrink-0 text-xs tabular-nums">
+      <span data-counts title={CHANGED_FILES.thisEdit} className="hidden shrink-0 text-xs tabular-nums group-hover/step:inline group-focus-within/step:inline">
         <span className="text-success-foreground">+{add}</span>{del > 0 ? <span className="ml-1 text-diff-del">−{del}</span> : null}
       </span>
     );
@@ -409,7 +409,7 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   const reason = status === 'error' && !unrun && !blocked && call.name === 'Bash' ? failureReason(call.output) : null;
   const filePath = FILE_TOOLS.includes(call.name) ? str(call.input, 'file_path') ?? str(call.input, 'notebook_path') : null;
   const shownFile = filePath ? fileParts(rel(filePath), CHANGED_FILES.elide) : null;
-  const headClass = cn(FOLD_HEADER, 'w-auto shrink gap-2 rounded-md px-1 py-1', SOFT, 'hover:text-foreground');
+  const headClass = cn(FOLD_HEADER, STEP_ROW_HEAD, 'w-auto shrink rounded-md py-1', SOFT, 'hover:text-foreground');
   const head = (
     <>
       <FoldChevron open={open} className="text-foreground" />

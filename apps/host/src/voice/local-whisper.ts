@@ -50,7 +50,7 @@ export function findLocalWhisper(modelPath: string | null): LocalWhisper | null 
 
 type Run = (file: string, args: readonly string[], timeoutMs: number) => Promise<string>;
 const defaultRun: Run = (file, args, timeoutMs) => new Promise((resolve, reject) => {
-  execFile(file, [...args], { timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024, windowsHide: true }, (err, stdout) => (err ? reject(err) : resolve(String(stdout))));
+  execFile(file, [...args], { timeout: timeoutMs, maxBuffer: L.maxBufferBytes, windowsHide: true }, (err, stdout) => (err ? reject(err) : resolve(String(stdout))));
 });
 
 const EXT: Record<VoiceMime, string> = {
@@ -75,7 +75,7 @@ export function localTranscriber(w: LocalWhisper, run: Run = defaultRun): Transc
       try {
         const input = join(dir, `note.${EXT[mime]}`);
         const wav = join(dir, 'note16k.wav');
-        writeFileSync(input, bytes, { mode: 0o600 });
+        writeFileSync(input, bytes, { mode: L.fileMode });
         const ffmpeg = AFCONVERT_OK.has(mime) && runnable(L.afconvert) ? null : findBinary(L.ffmpeg);
         if (ffmpeg) await run(ffmpeg, ['-nostdin', '-hide_banner', '-loglevel', 'error', '-y', '-i', input, '-ar', '16000', '-ac', '1', '-c:a', 'pcm_s16le', wav], L.timeoutMs);
         else if (AFCONVERT_OK.has(mime)) await run(L.afconvert, ['-f', 'WAVE', '-d', 'LEI16@16000', '-c', '1', input, wav], L.timeoutMs);

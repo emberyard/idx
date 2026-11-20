@@ -15,7 +15,7 @@ import { PairScreen } from './screens/Pair';
 import { UpdateNeededScreen } from './screens/UpdateNeeded';
 import { featureSince } from '@idx/protocol/config-compat';
 import { putPr } from './ship';
-import { applyLink, clearAutoSkip, openSingleWait } from './links';
+import { applyLink, clearAutoSkip, openSingleWait, updateKind } from './links';
 
 /**
  * IDX-674 P1: the native iPhone app. Not paired: the pairing screen. Paired: one socket to the Mac (bearer token from the
@@ -44,7 +44,7 @@ function Paired({ host }: { host: PairedHost }) {
   const [readOnly, setReadOnly] = useState(false);
   const macTooOld = compat?.verdict === 'mac-too-old';
   if (compat && compat.verdict !== 'ok' && !(macTooOld && readOnly)) {
-    return <UpdateNeededScreen kind={macTooOld ? 'macOld' : 'appOld'} hostVersion={compat.hostVersion} minVersion={featureSince('pair.native')} origin={host.origin}
+    return <UpdateNeededScreen kind={updateKind(compat.verdict, compat.hostVersion)} hostVersion={compat.hostVersion} minVersion={featureSince('pair.native')} origin={host.origin}
       onTryAgain={() => { useApp.setState({ compat: null }); conn.stop(); conn.start(); }}
       {...(macTooOld ? { onReadOnly: () => setReadOnly(true) } : {})} />;
   }

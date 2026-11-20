@@ -29,7 +29,7 @@ export const VoiceTranscribeParams = z.object({
   /** base64 of at most `chunkBytes` bytes. */
   data: z.string().max(Math.ceil((VOICE_NOTES.chunkBytes * 4) / 3) + 4),
   /** How long the phone says the note is (ms); the Mac refuses more than `maxSeconds`. */
-  durationMs: z.number().int().min(0).max(VOICE_NOTES.maxSeconds * 1000 + 5000).optional(),
+  durationMs: z.number().int().min(0).max(VOICE_NOTES.maxDurationMs + VOICE_NOTES.durationSlackMs).optional(),
   /** BCP-47 hint from the phone (e.g. en-US); the engine detects the language when absent. */
   lang: z.string().regex(/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/).optional(),
 });

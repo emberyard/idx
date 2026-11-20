@@ -1,7 +1,7 @@
 /**
- * IDX-1247: voice notes from the phone. The phone records a note; the iPhone app turns it into text on the phone itself when it
+ * IDX-1247: voice notes from the phone. The phone records a note; the iPhone app writes it down on the phone itself when it
  * can (Apple's on-device speech), otherwise (and always from the phone web app) the audio goes over the paired phone's own
- * socket to the Mac, which turns it into text there and forgets the audio. The text lands in the message box for review;
+ * socket to the Mac, which writes it down there and forgets the audio. The text lands in the message box for review;
  * nothing is sent on its own unless the person turned on "Send voice notes straight away" on that phone.
  *
  * The Mac's engines: AssemblyAI (the key is sealed in the Mac's secret store, read for one request, never logged, never sent
@@ -18,6 +18,11 @@ export const VOICE_NOTES = {
   settingsKey: 'voice:config',
   /** Longest note. The recorder stops itself here. */
   maxSeconds: 300,
+  maxDurationMs: 300_000,
+  /** A phone's clock may run a little past the limit before its recorder stops. */
+  durationSlackMs: 5_000,
+  /** The window `perHour` counts over. */
+  hourMs: 3_600_000,
   /** A note shorter than this is treated as a slip of the finger: nothing is sent and nothing is said. */
   minMs: 600,
   /**
@@ -57,6 +62,9 @@ export const VOICE_NOTES = {
      */
     speechModels: ['assemblyai-stt-3-7', 'universal-2'] as readonly string[],
     pollMs: 1000,
+    /** The poll loop gives up this long before the phone stops waiting, so the transcript is still deleted. */
+    deadlineMarginMs: 10_000,
+    http: { ok: 200, unauthorized: 401, forbidden: 403 },
     requestTimeoutMs: 30_000,
     maxKeyChars: 200,
   },
@@ -71,6 +79,9 @@ export const VOICE_NOTES = {
     ffmpeg: 'ffmpeg',
     timeoutMs: 120_000,
     maxPathChars: 1024,
+    maxBufferBytes: 4 * 1024 * 1024,
+    /** The note's temporary copy: owner read/write only. */
+    fileMode: 0o600,
   },
   copy: {
     /** Phone: the mic button and the recorder. */

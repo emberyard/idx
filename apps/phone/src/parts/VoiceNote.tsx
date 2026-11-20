@@ -165,7 +165,7 @@ export function useVoiceNote(o: { call: VoiceCall; ask: () => Promise<{ ready: b
       const r = rec.current;
       if (!r) return;
       const ms = now() - began.current;
-      if (ms >= VOICE_NOTES.maxSeconds * 1000) { void finish(); return; }
+      if (ms >= VOICE_NOTES.maxDurationMs) { void finish(); return; }
       setSt((s) => (s.phase === 'recording' ? { ...s, ms, levels: [...s.levels, r.level()].slice(-LEVEL_BARS) } : s));
     }, 100);
     return () => clearInterval(t);

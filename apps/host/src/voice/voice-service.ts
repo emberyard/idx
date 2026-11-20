@@ -139,7 +139,7 @@ export class VoiceService {
   private async take(p: VoiceTranscribeParams): Promise<VoiceTranscribeResult> {
     const now = this.deps.now();
     this.sweep(now);
-    if (p.durationMs !== undefined && p.durationMs > VOICE_NOTES.maxSeconds * 1000 + 5000) throw new VoiceFailure('tooBig');
+    if (p.durationMs !== undefined && p.durationMs > VOICE_NOTES.maxDurationMs + VOICE_NOTES.durationSlackMs) throw new VoiceFailure('tooBig');
     let note = this.open.get(p.noteId);
     if (p.part === 0) {
       // Fail before the phone uploads the rest: the Mac must be able to do it, and the hourly cap must have room.
@@ -226,7 +226,7 @@ export class VoiceService {
   }
 
   private recent(now: number): number {
-    while (this.done.length > 0 && now - this.done[0]! > 60 * 60_000) this.done.shift();
+    while (this.done.length > 0 && now - this.done[0]! > VOICE_NOTES.hourMs) this.done.shift();
     return this.done.length;
   }
 
