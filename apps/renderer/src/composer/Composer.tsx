@@ -1047,10 +1047,10 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       </div>
         <div ref={toolbar} role="group" aria-label="Message options" data-compact={compact || undefined} className="relative flex flex-nowrap items-center px-1">
           <div role="group" aria-label="Chat settings" data-pickers className="flex min-w-(--pickers-min) items-center">
-            <CliPicker compact={compact} hideWhenFixed /><ModelPicker compact={compact} /><ModePicker />
+            <CliPicker compact={compact} hideWhenFixed /><ModelPicker compact={compact} /><ModePicker /><ChatSettingsChip compact={compact} />
           </div>
         </div>
-        <div className="hidden" data-composer-palette><EffortPicker compact={compact} /><ChatSettingsChip compact={compact} /></div>
+        <div className="hidden" data-composer-palette><EffortPicker compact={compact} /></div>
       </form>
     </div>
   );

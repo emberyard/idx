@@ -1,8 +1,10 @@
-import { DAY_MS, LAYOUT, TIME_LEDGER, USAGE_ACTIVITY, USAGE_PAGE } from '#config';
+import { DAY_MS, TIME_LEDGER, USAGE_ACTIVITY, USAGE_PAGE } from '#config';
 import { Ellipsis } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { COMPACT_TIME } from '#config';
 import { useAsync } from '../lib/useAsync';
+import { useWindowSize } from '../lib/useWindowSize';
+import { pageColumnMax } from '../shell/pageFrame';
 import { useActions, useClient, useIdx } from '../store/context';
 import { DateRange, Dialog, DropdownMenu, IconButton, Segmented, toast, type MenuEntry } from '../ui';
 import { buildQuery, customDays, dayString, describeFilters, effectiveRange, loadFilters, parseDay, periodOf, saveFilters, timeRangeOf, type ActivityFilters } from '../usage/activityModel';
@@ -44,6 +46,8 @@ export function ActivityPage() {
   const [rangeOpen, setRangeOpen] = useState(false);
   const timeRef = useRef<HTMLElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
+  const { width: windowWidth } = useWindowSize();
+  const column = pageColumnMax(windowWidth);
   const { busy, run } = useRecheck();
   useEffect(() => { saveFilters(filters); }, [filters]);
   const set = (patch: Partial<ActivityFilters>): void => setFilters((f) => ({ ...f, ...patch }));
@@ -95,9 +99,9 @@ export function ActivityPage() {
   ];
 
   return (
-    <div ref={scroller} className="@container h-0 min-h-0 flex-1 overflow-y-auto overscroll-contain" data-testid="activity-page">
+    <div ref={scroller} className="scrollbar-gutter-stable @container h-0 min-h-0 flex-1 overflow-y-auto overscroll-contain" data-testid="activity-page">
       <div className="sticky top-0 z-10 border-b border-border bg-background py-2">
-       <div style={{ maxWidth: LAYOUT.activityColumnWidth }} className="mx-auto flex min-h-12 px-gutter flex-wrap items-center gap-x-3 gap-y-2">
+       <div data-page-column style={{ maxWidth: column }} className="mx-auto flex min-h-12 px-page-gutter flex-wrap items-center gap-x-3 gap-y-2">
         <h1 className="page-title">{H.title}</h1>
         <span className="flex-1" />
         <Segmented label={A.copy.rangeLabel} value={filters.range} onValueChange={(range) => { set({ range, offset: 0 }); setAnchor(Date.now()); if (range === 'custom') setRangeOpen(true); }} options={A.ranges.map((r) => ({ value: r.id, label: r.label }))} />
@@ -108,7 +112,7 @@ export function ActivityPage() {
         <DropdownMenu label={H.title} entries={entries} align="end" trigger={(p) => <IconButton {...p} label={H.more} size="sm" variant="quiet" data-testid="activity-menu"><Ellipsis /></IconButton>} />
        </div>
       </div>
-      <div data-testid="activity-column" style={{ maxWidth: LAYOUT.activityColumnWidth }} className="mx-auto flex w-full flex-col gap-6 px-gutter pt-6 pb-12">
+      <div data-page-column data-testid="activity-column" style={{ maxWidth: column }} className="mx-auto flex w-full flex-col gap-6 px-page-gutter pt-6 pb-12">
         <LimitsRegion nonce={nonce} />
         <TimeRegion from={time.from} to={time.to} nonce={nonce} regionRef={timeRef} />
         <CostRegion filters={filters} set={set} query={query} nonce={nonce} now={anchor} enabled={status.data ?? null} />

@@ -44,7 +44,7 @@ describe('ticket 472: CLI chip first, named by the CLI', () => {
     renderWithIdx(<Composer />, { client: host(CLAUDE), state: draftState('personal') as never });
     await waitFor(() => expect(document.querySelector('[data-picker=mode]')).not.toBeNull());
     const visible = Array.from(document.querySelectorAll<HTMLElement>('[data-picker]')).filter((e) => !e.closest('[data-composer-palette]')).map((e) => e.dataset.picker);
-    expect(visible).toEqual(['profile', 'model', 'mode']);
+    expect(visible).toEqual(['profile', 'model', 'mode', 'settings']);
     expect(document.querySelector('[data-composer-palette] [data-picker=profile]')).toBeNull();
     expect(document.querySelector('[data-composer-palette] [data-picker=effort]')).not.toBeNull();
   });

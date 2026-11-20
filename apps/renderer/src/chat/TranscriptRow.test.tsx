@@ -101,6 +101,7 @@ describe('Transcript rows', () => {
     const bubble = document.querySelector('[data-user-row] [data-bubble]')!;
     expect(bubble).toHaveClass('max-w-full');
     expect(bubble).not.toHaveClass('max-w-bubble-max');
+    expect(bubble).toHaveClass('text-pretty');
     expect(bubble.parentElement).toHaveClass('max-w-bubble-max');
     expect(bubble.parentElement!.parentElement).toHaveAttribute('data-user-row');
     expect(screen.getByTestId('prompt-menu')).toHaveClass('absolute');

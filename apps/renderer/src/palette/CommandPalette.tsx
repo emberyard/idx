@@ -498,7 +498,7 @@ export function CommandPalette() {
 
   return (
     <>
-        <Dialog open={open} onOpenChange={(o) => !o && close()} title={scope === 'switch' ? 'Switch project or chat' : scope === 'projects' ? 'Go to a project' : 'Command palette'} hideTitle placement="top" dim={false} className="max-w-palette ![background-color:var(--idx-popover)] ![backdrop-filter:none]" initialFocusRef={input}>
+        <Dialog open={open} onOpenChange={(o) => !o && close()} title={scope === 'switch' ? 'Switch project or chat' : scope === 'projects' ? 'Go to a project' : 'Command palette'} hideTitle placement="top" className="max-w-palette ![background-color:var(--idx-popover)] ![backdrop-filter:none]" initialFocusRef={input}>
       <div className="flex min-h-control shrink-0 items-center gap-2 border-b border-border px-4 py-2">
         <Search aria-hidden className="size-icon text-muted-foreground" />
         <input ref={input} aria-label={prompt} placeholder={prompt}

@@ -54,7 +54,7 @@ it('IDX-1160: Settings and Home have no chat: the bar names the page and keeps i
   expect(await screen.findByRole('menuitem', { name: /^Search/ })).toBeInTheDocument();
   unmount();
   renderWithIdx(<TopBar strip={null} />, { state: { ...base, view: 'home' } });
-  expect(screen.getByTestId('topbar-title')).toHaveTextContent('Inbox');
+  expect(screen.queryByTestId('topbar-title')).toBeNull();
 });
 
 it('IDX-1183 R3-27: the header has no search icon (⌘K and the page menu still open the palette)', () => {

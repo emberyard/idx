@@ -67,7 +67,7 @@ describe('IDX-1183 Settings', () => {
     page('general');
     const col = await screen.findByTestId('settings-column');
     expect(parseInt(col.style.maxWidth, 10)).toBe(720);
-    expect(col.className).toContain('ml-12');
+    expect(col.className).toContain('mx-auto');
   });
 
   it('the settings search box rings only after Tab (IDX-1183 r3)', async () => {

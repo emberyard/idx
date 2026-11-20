@@ -210,7 +210,7 @@ const light: Table = {
      .94 lands on the amber permission card (1.03:1, under the 1.08 floor). .96 is the darker step that still clears it. */
   well: n(0.96, 0.004),
   ...onWellLight,
-  backdrop: n(0.3, 0.02, 0.16),
+  backdrop: n(0.3, 0.02, 0.45),
   ...projectAccents(0.55, 0.13),
   ...cliAccents(0.55, 0.13),
 };
@@ -453,7 +453,7 @@ export const size = {
    * a bubble are `attachment` thumbnails with the name capped at `attachment-name-max`; the preview fits `lightbox-*`.
    * IDX-152: an image Claude sent shows as a thumbnail up to `sent-thumb` on its longer side.
    */
-  transcript: '24px', 'block-gap': '16px', 'bubble-max': '70%', 'details-tab': '240px', 'attachment-name-max': '160px', 'attachment-max': '96px', 'sent-thumb': '160px',
+  transcript: '24px', 'block-gap': '16px', 'bubble-max': '85%', 'details-tab': '240px', 'attachment-name-max': '160px', 'attachment-max': '96px', 'sent-thumb': '160px',
   'lightbox-w': '90vw', 'lightbox-h': '80vh',
   /** IDX-263-266 file previews in Details: the HTML frame's least height, a CSV cell's widest text, a notebook image output's tallest. */
   'checker': '16px', 'details-frame': '420px', 'details-cell': '280px', 'details-output': '320px',

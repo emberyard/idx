@@ -6,6 +6,8 @@ import { focusIsIdle } from '../chat/cardFocus';
 import { cn } from '../lib/cn';
 import { isEditableTarget } from '../lib/dom';
 import { useElementWidth } from '../lib/useElementWidth';
+import { useWindowSize } from '../lib/useWindowSize';
+import { pageColumnMax } from '../shell/pageFrame';
 import { useNow } from '../lib/useNow';
 import { useProjectCardsSync } from '../projects/cards';
 import { SidebarHold, useSidebarHold, useStableOrder } from '../sidebar/stableOrder';
@@ -319,6 +321,7 @@ function CalmEmpty() {
 }
 
 function Body({ width }: { width: number | null }) {
+  const { width: windowWidth } = useWindowSize();
   const store = useIdxStore();
   const actions = useActions();
   const now = useNow(RENDERER.ageTickMs);
@@ -423,11 +426,12 @@ function Body({ width }: { width: number | null }) {
   const counts = C.counts(approvalList.length, working.length, doneList.length, failedList.length);
   return (
     <>
-      {/* ticket 1183: one 960 px column, Needs you then Working then Done today. Each head carries its count, so the counts line is for screen readers only. */}
-      <h1 className="sr-only">{C.title}</h1>
       <p data-testid="inbox-counts" aria-live="polite" className="sr-only">{counts}</p>
-      <div data-testid="inbox-columns" data-columns={1} className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-page-gutter pt-3">
-        <div className="flex w-full max-w-chat-max flex-col gap-6 pb-6">{needs}{failed}{work}{finished}</div>
+      <div data-testid="inbox-columns" data-columns={1} className="scrollbar-gutter-stable flex min-h-0 flex-1 flex-col overflow-y-auto">
+        <div data-page-column style={{ maxWidth: pageColumnMax(windowWidth) }} className="mx-auto flex w-full flex-col gap-6 px-page-gutter pb-12 pt-3">
+          <h1 className="page-title">{C.title}</h1>
+          {needs}{failed}{work}{finished}
+        </div>
       </div>
     </>
   );

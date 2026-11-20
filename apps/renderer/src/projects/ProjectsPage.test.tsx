@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { LAYOUT, PROJECTS_PAGE } from '#config';
+import { PROJECTS_PAGE } from '#config';
+import { pageColumnMax } from '../shell/pageFrame';
 import { InboxPage } from '../inbox/InboxPage';
 import { useActions } from '../store/context';
 import { createFakeHost } from '../test/fakeHost';
@@ -216,7 +217,7 @@ describe('old routes land on the right place (ticket 1165)', () => {
 
   it('IDX-1183: one centred column, the row menu is on every row at rest and Open and Pin join it on hover', () => {
     renderWithIdx(<ProjectsPage />, { state });
-    expect((screen.getByTestId('projects-page') as HTMLElement).style.maxWidth).toBe(`${LAYOUT.projectsColumnWidth}px`);
+    expect((screen.getByTestId('projects-page') as HTMLElement).style.maxWidth).toBe(`${pageColumnMax(window.innerWidth)}px`);
     for (const row of rowsOf()) {
       const menu = within(row).getByRole('button', { name: /^Project actions/ });
       expect(menu.closest('[class*="opacity-0"]'), 'the menu is never inside the hover-only group').toBeNull();

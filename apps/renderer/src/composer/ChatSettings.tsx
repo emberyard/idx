@@ -262,7 +262,7 @@ export function ChatSettingsChip({ compact = true, toolbar = true }: { compact?:
         className={toolbar ? 'h-control-sm shrink-1000000000! gap-1 px-2 text-muted-foreground min-w-(--picker-min)' : 'h-control-xs gap-1 px-1.5 text-xs text-muted-foreground'}>
         <SlidersHorizontal className={view.rows.some((r) => r.tone === 'danger') ? 'text-danger-text' : view.rows.some((r) => r.tone === 'attn') ? 'text-attn-text' : undefined} />{compact ? null : <span data-picker-label className="truncate">{CHAT_SETTINGS.chip}</span>}
       </Button>
-      <Popover anchor={anchor} open={open} onClose={close} label={CHAT_SETTINGS.title}>
+      <Popover anchor={anchor} open={open} onClose={close} label={CHAT_SETTINGS.title} side="top" align="start">
         <div data-testid="chat-settings-popover" className="flex flex-col gap-1 p-1">
           <p className="px-2 pt-1 text-xs font-medium text-muted-foreground">{CHAT_SETTINGS.title}</p>
           <ul className="flex flex-col">

@@ -1,6 +1,8 @@
-import { ACTION_COPY, keysFor, LAYOUT, PRODUCT_NAME, PROJECTS_PAGE } from '#config';
+import { ACTION_COPY, keysFor, PRODUCT_NAME, PROJECTS_PAGE } from '#config';
 import { ArrowLeft, FlaskConical, FolderPlus } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { useWindowSize } from '../lib/useWindowSize';
+import { pageColumnMax } from '../shell/pageFrame';
 import { ChatBrowserList } from '../browse/Browser';
 import { PlaceIcon, SandboxBadge } from '../shell/PlaceIcon';
 import { useArchive } from '../archive/useArchive';
@@ -23,6 +25,7 @@ type ShownTab = 'projects' | 'past' | 'archived';
  * folders tabs) land on the matching tab or dialog.
  */
 export function ProjectsPage() {
+  const { width: windowWidth } = useWindowSize();
   const actions = useActions();
   const client = useClient();
   const store = useIdxStore();
@@ -73,9 +76,9 @@ export function ProjectsPage() {
     </>
   );
   return (
-    <section aria-label={PROJECTS_PAGE.title} data-projects-page data-testid="projects-page" style={{ maxWidth: LAYOUT.projectsColumnWidth }} className="@container mx-auto flex h-full min-h-0 w-full flex-col gap-3 px-page-gutter pb-3 pt-3">
+    <section aria-label={PROJECTS_PAGE.title} data-projects-page data-page-column data-testid="projects-page" style={{ maxWidth: pageColumnMax(windowWidth) }} className="scrollbar-gutter-stable @container mx-auto flex h-full min-h-0 w-full flex-col gap-3 overflow-y-auto px-page-gutter pb-12 pt-3">
       <header className="flex flex-wrap items-center gap-2">
-        <span className="mr-auto" />
+        <h1 className="page-title mr-auto">{PROJECTS_PAGE.title}</h1>
         <Tooltip label={ACTION_COPY.newSandboxHint(PRODUCT_NAME)} keys={keysFor('sandbox.new')}>
           <Button size="sm" variant="ghost" onClick={() => void actions.newSandbox()}><FlaskConical aria-hidden />{PROJECTS_PAGE.newSandboxLabel}</Button>
         </Tooltip>

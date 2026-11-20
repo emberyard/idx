@@ -290,6 +290,16 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
   scrollbar-width: none;
   &::-webkit-scrollbar { display: none; }
 }
+/* A scrolling column keeps its width when the bar appears (the bar's slot is always reserved). */
+@utility scrollbar-gutter-stable {
+  scrollbar-gutter: stable;
+}
+/* The sidebar list: the bar does not steal width from the time column, and the time sits clear of the thumb. */
+@utility scroll-overlay {
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding-inline-end: calc(var(--idx-size-spacing) * 3);
+}
 /* Fades the edge(s) that hide more content; `data-fade` = start | end | both, set from the scroll position. */
 @utility edge-fade {
   --fade-start: 0%;

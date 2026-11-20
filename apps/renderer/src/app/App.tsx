@@ -219,7 +219,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <AppShell
         topBar={<TopBar strip={showTabs ? <ProjectStrip /> : null} />}
         sidebar={<Sidebar />}
-        main={shown === 'projects' || shown === 'archive' ? <ProjectsPage /> : shown === 'home' || shown === 'cockpit' ? <InboxPage /> : shown === 'chats' ? <Suspense fallback={<RouteFallback />}><ChatsPage /></Suspense> : shown === 'activity' ? <Suspense fallback={<RouteFallback />}><ActivityPage /></Suspense> : shown === 'tiles' ? <Suspense fallback={<RouteFallback />}><TilesView /></Suspense> : <><ChatColumns /><TerminalDrawer /></>}
+        main={view === 'settings' ? <Suspense fallback={<RouteFallback />}><SettingsShell /></Suspense> : shown === 'projects' || shown === 'archive' ? <ProjectsPage /> : shown === 'home' || shown === 'cockpit' ? <InboxPage /> : shown === 'chats' ? <Suspense fallback={<RouteFallback />}><ChatsPage /></Suspense> : shown === 'activity' ? <Suspense fallback={<RouteFallback />}><ActivityPage /></Suspense> : shown === 'tiles' ? <Suspense fallback={<RouteFallback />}><TilesView /></Suspense> : <><ChatColumns /><TerminalDrawer /></>}
         panel={projectId ? (
           <ErrorBoundary label="This panel">
             <RightPanel views={{
@@ -232,7 +232,6 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
           </ErrorBoundary>
         ) : null}
       />
-      {view === 'settings' ? <Suspense fallback={<RouteFallback />}><SettingsShell /></Suspense> : null}
       {reconnecting ? (
         <div role="status" aria-live="polite" className="fixed bottom-3 left-1/2 z-50 -translate-x-1/2 rounded-full border border-border bg-muted px-3 py-1 text-xs text-foreground">
           Reconnecting to the host…

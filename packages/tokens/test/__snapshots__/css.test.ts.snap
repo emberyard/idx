@@ -90,7 +90,7 @@ exports[`toCss > is stable 1`] = `
   --idx-syntax-constant: oklch(0.52 0.12 50);
   --idx-syntax-parameter: oklch(0.52 0.14 18);
   --idx-syntax-punctuation: oklch(0.42 0.008 85);
-  --idx-backdrop: oklch(0.3 0.02 85 / 0.16);
+  --idx-backdrop: oklch(0.3 0.02 85 / 0.45);
   --idx-project-1: oklch(0.55 0.13 108);
   --idx-project-2: oklch(0.55 0.13 134);
   --idx-project-3: oklch(0.55 0.13 162);
@@ -556,7 +556,7 @@ exports[`toCss > is stable 1`] = `
   --idx-size-prose-gap: 12px;
   --idx-size-transcript: 24px;
   --idx-size-block-gap: 16px;
-  --idx-size-bubble-max: 70%;
+  --idx-size-bubble-max: 85%;
   --idx-size-details-tab: 240px;
   --idx-size-attachment-name-max: 160px;
   --idx-size-attachment-max: 96px;
@@ -771,7 +771,7 @@ exports[`toCss > is stable 1`] = `
   --idx-syntax-constant: oklch(0.52 0.12 50);
   --idx-syntax-parameter: oklch(0.52 0.14 18);
   --idx-syntax-punctuation: oklch(0.42 0.008 85);
-  --idx-backdrop: oklch(0.3 0.02 85 / 0.16);
+  --idx-backdrop: oklch(0.3 0.02 85 / 0.45);
   --idx-project-1: oklch(0.55 0.13 108);
   --idx-project-2: oklch(0.55 0.13 134);
   --idx-project-3: oklch(0.55 0.13 162);
