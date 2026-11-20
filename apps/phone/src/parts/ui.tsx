@@ -1,4 +1,5 @@
 import { useId, useSyncExternalStore, type ReactNode } from 'react';
+import { relTime } from '@idx/phone-core';
 import { DANGER_DIALOGS, GLOSSARY, PHONE_REMOTE, MODE_BARS, permissionModeDescription, permissionModeInfo, phoneStartMode, type PermissionModeId } from '@idx/protocol/config';
 import type { Session } from '@idx/protocol/schemas';
 import type { Snooze } from '@idx/protocol/schemas';
@@ -11,20 +12,20 @@ import { useV2, type ThemeChoice } from '../v2';
 import { Icon } from './icons';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { BYPASS_HELD, bypassAsksSentence } from '@idx/protocol/config-bypass';
-import { Badge, Button, IconButton, Loader, Notice, RowItem, RowMainLink, RowSub, RowTitle, Sheet, SheetActions, type BadgeStatus } from '../kit';
+import { Badge, Button, Disclosure, IconButton, Loader, Notice, RowItem, RowMainLink, RowSub, RowTitle, Sheet, SheetActions, type BadgeStatus } from '../kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 
 export { Loader };
 
 const A = PHONE_REMOTE.app;
 
-export function Header({ title, subtitle, back, action }: { title: string; subtitle?: string | undefined; back?: boolean; action?: ReactNode }) {
+export function Header({ title, subtitle, back, action }: { title: string; subtitle?: ReactNode; back?: boolean; action?: ReactNode }) {
   return (
     <header className="bar">
       {back ? <IconButton variant="ghost" className="bar-back" aria-label={A.back} onClick={() => window.history.length > 1 ? window.history.back() : window.location.replace('#/')}><Icon name="back" /></IconButton> : null}
       <div className="bar-title">
         <h1 dir="auto">{title}</h1>
-        {subtitle ? <p>{subtitle}</p> : null}
+        {subtitle ? <p className="bar-sub">{subtitle}</p> : null}
       </div>
       {action ?? <span className="bar-spacer" />}
     </header>
@@ -48,9 +49,6 @@ export function ChatTag({ status, unread }: { status: Session['status']; unread:
   return <><span className="unread-dot" aria-hidden /><Badge status="new" data-testid="chat-unread">{PHONE_WORDS.state.new_reply}</Badge></>;
 }
 
-/** Every permission mode, including Bypass, is ink. Amber is never a mode. */
-export const modeClass = (_mode: string | undefined): string => '';
-
 /** IDX-1171: the 4-bar exposure glyph, the desktop's: a mode fills `step` of the bars. */
 export function ModeBars({ mode }: { mode: string }) {
   const { step } = permissionModeInfo(mode as PermissionModeId);
@@ -65,7 +63,7 @@ export function ModeBars({ mode }: { mode: string }) {
 export function ModeMark({ mode, word = true }: { mode: string; word?: boolean }) {
   const info = permissionModeInfo(mode as PermissionModeId);
   return (
-    <span className={`mode-mark${modeClass(mode)}`} data-testid="mode-mark" data-mode={info.id}>
+    <span className="mode-mark" data-testid="mode-mark" data-mode={info.id}>
       {word ? <span className="mode-word">{info.label}</span> : null}
     </span>
   );
@@ -125,18 +123,12 @@ export function elapsed(ms: number): string {
 }
 
 
-export function ago(ms: number, now = Date.now()): string {
-  const s = Math.max(0, Math.round((now - ms) / 1000));
-  if (s < 60) return `${s}s`;
-  if (s < 3600) return `${Math.round(s / 60)}m`;
-  if (s < 86400) return `${Math.round(s / 3600)}h`;
-  return `${Math.round(s / 86400)}d`;
-}
+export const ago = relTime;
 
 /** A titled group of rows. `tone` colours the count: amber only for Needs you (tinted, readable), grey otherwise. */
 export function Section({ title, count, children, action, tone = 'quiet' }: { title: string; count?: number; children: ReactNode; action?: ReactNode; tone?: 'needs' | 'quiet' }) {
   return (
-    <section className="section">
+    <section className="section" data-tone={tone}>
       <div className="section-head">
         <h2>{title}{count ? <span className={`count count-${tone}`}>{count}</span> : null}</h2>
         {action}
@@ -160,8 +152,7 @@ export function SnoozedList({ items, hrefOf: hrefFor }: { items: ReadonlyArray<{
   const conn = useConn();
   if (items.length === 0) return null;
   return (
-    <details className="snoozed" data-testid="snoozed">
-      <summary data-testid="snoozed-row" title={SNOOZE.copy.rowHint}>{SNOOZE.copy.row(items.length)}</summary>
+    <Disclosure className="snoozed" data-testid="snoozed" summary={SNOOZE.copy.row(items.length)} summaryTestId="snoozed-row" summaryTitle={SNOOZE.copy.rowHint}>
       <ul className="list">
         {items.map(({ chat, snooze }) => (
           <RowItem snoozed key={chat.id} data-testid="snoozed-chat">
@@ -173,7 +164,7 @@ export function SnoozedList({ items, hrefOf: hrefFor }: { items: ReadonlyArray<{
           </RowItem>
         ))}
       </ul>
-    </details>
+    </Disclosure>
   );
 }
 
@@ -254,7 +245,7 @@ export function dismissBypassNotice(projectId: string): void {
 export function BypassOnce({ held, onDismiss }: { held: Parameters<typeof bypassAsksSentence>[0] | undefined; onDismiss(): void }) {
   return (
     <div className="bypass-once" data-bypass-notice data-testid="bypass-notice">
-      <Notice data-testid="bypass-asks">{`Bypass is on. ${bypassAsksSentence(held ?? BYPASS_HELD.defaultHeld)}`}</Notice>
+      <Notice data-testid="bypass-asks">{`${permissionModeInfo('bypass').label} is on. ${bypassAsksSentence(held ?? BYPASS_HELD.defaultHeld)}`}</Notice>
       <IconButton variant="quiet" aria-label="Close" data-testid="bypass-notice-close" onClick={onDismiss}><Icon name="x" /></IconButton>
     </div>
   );
