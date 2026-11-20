@@ -11112,7 +11112,7 @@ export const USAGE_ACTIVITY = {
     /** Breakdown: rows before "Show more", the step after it, and the fixed row height the virtual list needs. */
     breakdownRows: 25, rowPx: 44, virtualizeOver: 60, tableMaxHeightRem: 36, timeTableRowPx: 32, timeTableMaxHeightRem: 20,
     /** Bars: the tallest bar's height in the Daily chart (rem) and the widest bar (rem). */
-    dailyHeightRem: 7, dailyBarMaxRem: 2.5, dailyMaxDays: 62, dailyLabelsMax: 8,
+    dailyHeightRem: 7, dailyBarMaxRem: 2.5, dailyMaxDays: 62, dailyLabelsMax: 15,
     /** The names under a reached limit: this many, then "+n". */
     pausedNames: 3,
     /** Chats in these states count as stopped by a reached limit on their account. */
@@ -11131,6 +11131,7 @@ export const USAGE_ACTIVITY = {
       readsSettings: 'Which agents IDX reads is set per agent in Settings > Accounts & agents.',
       limits: {
         title: 'Limits', checked: (ago: string) => ago, recheckAll: 'Re-check all', rechecking: 'Checking…', recheck: 'Re-check',
+        couldnt: "Couldn't check", tryAgain: 'Try again',
         none: 'No account reports plan limits yet.', failed: (why: string) => (/^could not/i.test(why) ? why : `Could not read: ${why}`), neverRead: 'Not read yet',
         near: 'Near limit', reached: 'Limit reached', notReported: 'Not reported',
         resets: (clock: string, left: string) => `Resets ${clock} · in ${left}`, resetsUnknown: 'Reset time not reported',
@@ -11156,7 +11157,9 @@ export const USAGE_ACTIVITY = {
         unpriced: (n: number) => (n === 1 ? '1 reply had no cost from the agent.' : `${n.toLocaleString('en-US')} replies had no cost from the agent.`),
         noneReported: 'No reply in this range reported a cost.',
         empty: 'Nothing recorded in this range.', recordingOff: 'Recording is off.', turnOn: 'Turn on', turnedOn: 'Recording is on', turnOnFailed: 'Could not turn recording on',
-        share: 'Share', chats: 'Chats', turnsCol: 'Replies', out: 'Output tokens', time: 'Time', cost: 'Cost', last: 'Last', name: 'Name',
+        share: 'Share', chats: 'Chats', turnsCol: 'Replies', time: 'Agent reply time', timeNote: 'Measured by the agent. "Agents worked" above is measured by IDX.', cost: 'Cost', last: 'Last', name: 'Name',
+        reply: (n: number) => (n === 1 ? '1 reply' : `${n.toLocaleString('en-US')} replies`),
+        noReplies: 'No replies',
         showMore: (n: number) => `Show ${n.toLocaleString('en-US')} more`, showFewer: 'Show fewer', truncated: (n: number) => `${n.toLocaleString('en-US')} more rows are not shown. Export has all of them.`,
         dayTip: (day: string, parts: string) => `${day}: ${parts}`, dayNone: 'cost not reported',
         footNote: '* Some replies in this row had no cost from the agent.',
@@ -11170,7 +11173,7 @@ export const USAGE_ACTIVITY = {
         failed: (why: string) => `Could not read scheduled tasks: ${why}`, noProject: 'No project',
       },
       time: {
-        title: 'Time', focus: 'Focus', agent: 'Agent', wait: 'Wait', review: 'Review', notMeasured: 'Not measured',
+        title: 'Time', focus: 'Focus', agent: 'Agent', wait: 'Wait', review: 'Review', notMeasured: 'Away or closed',
         empty: 'No time recorded in this range.', nothingYet: 'Nothing recorded yet', recordingOff: 'Recording is off.',
         byProject: 'By project', byChat: 'By chat', byCli: 'By agent', byTicket: 'By ticket', worklog: 'Worklog suggestions', history: 'History',
         ticketAddress: 'Ticket address', daily: 'Per day', total: 'Total', name: 'Name', perDay: (day: string, parts: string) => `${day}: ${parts}`,
