@@ -141,7 +141,7 @@ try {
     const c = await chat(w.id);
     await openChat(b.id);
     await ev(b, { status: 'rejected', rateLimitType: 'five_hour', resetsAt: 4 });
-    check('364: a rejection shows on the account that reported it', /^Session limit reached · resets /.test((await until('strip', strip, 6000).catch(() => null)) ?? ''), await strip());
+    check('364: a rejection shows on the account that reported it', /^5-hour limit reached · resets /.test((await until('strip', strip, 6000).catch(() => null)) ?? ''), await strip());
     await openChat(c.id);
     check('364: ...and not in a chat on another account', await stripGone() && !/Limit reached/.test((await chip())?.text ?? ''), [await strip(), await chip()]);
     await openChat(b.id);

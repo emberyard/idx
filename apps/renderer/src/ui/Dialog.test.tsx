@@ -19,6 +19,17 @@ function Harness() {
   );
 }
 
+it('centres the dialog above its scrim (IDX-1217 D19)', () => {
+  render(<Dialog open onOpenChange={() => {}} title="Rename"><Button>Save</Button></Dialog>);
+  const dialog = screen.getByRole('dialog', { name: 'Rename' });
+  const scrim = document.querySelector('[data-dialog-scrim]');
+  expect(scrim).not.toBeNull();
+  expect(dialog.compareDocumentPosition(scrim!)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
+  expect(dialog.className).toContain('z-10');
+  expect(dialog.parentElement?.className).toContain('place-items-center');
+  expect(dialog.parentElement?.className).not.toContain('dialog-backdrop');
+});
+
 it('is a labelled modal that traps focus, closes on Escape and restores focus', async () => {
   const user = userEvent.setup();
   render(<Harness />);

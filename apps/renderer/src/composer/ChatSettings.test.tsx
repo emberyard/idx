@@ -1,4 +1,4 @@
-import { CHAT_OPTIONS, CHAT_SETTINGS, CLI_FEATURES, MODELS, AGY_MODES } from '#config';
+import { AGY_CHAT, CHAT_OPTIONS, CHAT_SETTINGS, CLI_FEATURES, MODELS, AGY_MODES } from '#config';
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SessionHeader } from '../chat/SessionHeader';
@@ -121,14 +121,14 @@ describe('ticket 504: Chat settings', () => {
     expect(row('context')).toHaveTextContent('41% full');
   });
 
-  it('icons and tones: every row has its glyph; Bypass is tinted red (ticket 1171; a fast mode is ink), a quiet chat is not', async () => {
+  it('icons and tones: every row has its glyph; Bypass is ink like the other modes (the bypass colour rule)', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host('personal'), state: state('personal', 'started', MODELS.defaultAlias, { draft: { model: MODELS.defaultAlias, mode: 'bypass', profileId: 'personal' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'claude', profileId: 'personal', model: MODELS.defaultAlias, permissionMode: 'bypass', chatOptions: { fastMode: true } }) } }) });
     await open(user);
     for (const id of ['cli', 'account', 'model', 'effort', 'mode', 'fast', 'style', 'context']) expect(row(id).querySelector('svg')).not.toBeNull();
-    expect(row('mode')).toHaveAttribute('data-tone', 'danger');
+    expect(row('mode')).not.toHaveAttribute('data-tone');
     expect(row('fast')).not.toHaveAttribute('data-tone');
     expect(row('model')).not.toHaveAttribute('data-tone');
-    expect(screen.getByTestId('chat-settings-chip').querySelector('svg')).toHaveClass('text-danger-text');
+    expect(screen.getByTestId('chat-settings-chip').querySelector('svg')!.getAttribute('class') ?? '').not.toMatch(/danger/);
   });
 
   it('an Antigravity chat has no composer: the header carries the chip, and every CLI-owned setting says so', async () => {
@@ -140,5 +140,15 @@ describe('ticket 504: Chat settings', () => {
     // IDX-734: Mode is real for Antigravity (a launch flag); the row says a change waits for the next start or resume.
     expect(row('mode')).toHaveTextContent(AGY_MODES.appliesNext);
     expect(row('mode')).not.toHaveTextContent(CHAT_SETTINGS.ownTerminal('Antigravity'));
+  });
+
+  it('an Antigravity account with the chat view switched on has a real composer: no terminal-only line, no hard-coded model note', async () => {
+    const agy = makeProfile({ id: 'agy', label: 'Antigravity', provider: 'gemini', kind: 'antigravity-google', env: { [AGY_CHAT.personalChatEnv]: AGY_CHAT.personalChatValue } });
+    const { user } = renderWithIdx(<Composer />, { client: host('gem'), state: { ...state('gem', 'started', MODELS.autoAlias), profiles: [agy], sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', profileId: 'agy', providerSessionId: 'agy:x' }) } } });
+    await open(user);
+    expect(row('cli')).toHaveTextContent('Antigravity');
+    for (const r of ['model', 'effort', 'mode', 'fast', 'style']) expect(row(r)).not.toHaveTextContent(CHAT_SETTINGS.ownTerminal('Antigravity'));
+    expect(row('mode')).not.toHaveTextContent(AGY_MODES.appliesNext);
+    expect(row('model')).not.toHaveTextContent(/lists its models/);
   });
 });

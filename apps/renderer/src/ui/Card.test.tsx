@@ -26,3 +26,10 @@ it('is named by its title when it has one and is not a landmark otherwise', () =
   rerender(<Card>x</Card>);
   expect(screen.queryByRole('group')).toBeNull();
 });
+it('the transcript shape is the shared chat-card shape: the transcript class, the card fill, no own radius', () => {
+  const { container } = render(<Card shape="transcript" padded={false}>x</Card>);
+  const el = container.querySelector('[data-kit="card"]')!;
+  expect(el.className).toMatch(/\btranscript-card\b/);
+  expect(el.className).toMatch(/\bbg-card\b/);
+  expect(el.className).not.toMatch(/\brounded-lg\b/);
+});

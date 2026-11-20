@@ -58,6 +58,7 @@ import { useSessionActions } from '../store/sessionActions';
 import { queuedCount as countQueued } from './stopState';
 import { useRequestStop, useStopNow } from './useRequestStop';
 import { useHintFits } from './toolbarFit';
+import { InRow } from '../newchat/InRow';
 import { caretRows } from './caretRows';
 import { applyCompletion, detectTrigger, isTerminalOnly, terminalCommand, type Trigger } from './trigger';
 import type { SlashCommand } from '../host/rpc';
@@ -87,7 +88,7 @@ function SlotIcon({ on, children }: { on: boolean; children: ReactNode }) {
     </span>
   );
 }
-const STOP_TOOLTIP = `Stop (${shortcutInfo('turn.stop').keys.map((k) => formatShortcut(k)).join(' or ')})`;
+const STOP_TOOLTIP = `${COMPOSER.stop} (${shortcutInfo('turn.stop').keys.map((k) => formatShortcut(k)).join(' or ')})`;
 
 /**
  * Polish A: a chat's draft when the composer shows it: text parked in the store (Settings round trip, a failed send)
@@ -1007,7 +1008,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             ) : null}
             {midTurn && !shell && words.noNow === undefined && hasContent ? (
               <Tooltip label={`${SENDING.names.sendNow} (${formatShortcut(shortcutInfo('composer.sendNow').keys[0] ?? '')}) · ${SENDING.explain.sendNow}`}>
-                <IconButton label={SENDING.names.sendNow} shape="round" size="sm" variant="secondary" className={FAMILY_IN} disabled={blocked || startingChat} onClick={() => void submit('now')}><Zap /></IconButton>
+                <IconButton label={SENDING.names.sendNow} shape="round" size="sm" variant="ghost" className={FAMILY_IN} disabled={blocked || startingChat} onClick={() => void submit('now')}><Zap /></IconButton>
               </Tooltip>
             ) : null}
             {shell && working && text.trim() ? (
@@ -1025,8 +1026,9 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             ) : null}
             {working ? (
               <Tooltip label={STOP_TOOLTIP}>
-                <IconButton label="Stop" shape="square" size="sm" variant="ghost" className="relative" data-stop onClick={() => { if (sessionId) askStop(sessionId); }}>
-                  <SlotIcon on={false}><ArrowUp /></SlotIcon><SlotIcon on><Square className="fill-current" /></SlotIcon>
+                <IconButton label={COMPOSER.stop} shape="round" size="sm" variant="primary" data-stop onClick={() => { if (sessionId) askStop(sessionId); }}>
+                  <span data-stop-glyph aria-hidden className="size-[calc(var(--idx-size-spacing)*2.5)] shrink-0 rounded-[calc(var(--idx-size-spacing)*0.5)] bg-current" />
+                  <span data-stop-word>{COMPOSER.stop}</span>
                 </IconButton>
               </Tooltip>
             ) : shell ? (
@@ -1047,7 +1049,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       </div>
         <div ref={toolbar} role="group" aria-label="Message options" data-compact={compact || undefined} className="relative flex flex-nowrap items-center px-1">
           <div role="group" aria-label="Chat settings" data-pickers className="flex min-w-(--pickers-min) items-center">
-            <CliPicker compact={compact} hideWhenFixed /><ModelPicker compact={compact} /><ModePicker />{compact ? null : <ChatSettingsChip compact={compact} />}
+            {!sessionId ? <InRow /> : null}<CliPicker compact={compact} hideWhenFixed /><ModelPicker compact={compact} /><ModePicker />{compact ? null : <ChatSettingsChip compact={compact} />}
           </div>
         </div>
         <div className="hidden" data-composer-palette><EffortPicker compact={compact} />{compact ? <ChatSettingsChip compact={compact} /> : null}</div>

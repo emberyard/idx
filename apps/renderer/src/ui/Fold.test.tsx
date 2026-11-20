@@ -86,4 +86,15 @@ describe('Fold: the one fold pattern (IDX-245)', () => {
     expect(screen.getByText('x')).toBeInTheDocument();
     expect(foldMemory.all('chat-1')).toEqual({});
   });
+  it('a retained closed panel is inert and hidden from readers; open it and it is live', async () => {
+    const user = userEvent.setup();
+    render(<Fold retain label="Details"><button type="button">Copy</button></Fold>);
+    const panel = document.querySelector('[id]:not(button)') as HTMLElement;
+    expect(panel).toHaveAttribute('inert');
+    expect(panel).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.queryByRole('button', { name: 'Copy' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Details' }));
+    expect(panel).not.toHaveAttribute('inert');
+    expect(screen.getByRole('button', { name: 'Copy' })).toBeInTheDocument();
+  });
 });

@@ -111,7 +111,7 @@ describe('Activity page: limits (ticket 1165)', () => {
     await act(async () => { release(result({ rows: chatRows() })); await held; });
     expect(await screen.findByTestId('activity-headline')).toBeInTheDocument();
   });
-  it('a metered account shows the spend the CLI reported and says "Not reported" where there is none, never $0', async () => {
+  it('a metered account shows the spend the agent reported and says "Not reported" where there is none, never $0', async () => {
     renderWithIdx(<ActivityPage />, { client: host({ 'usage.daily': () => [] }), state });
     const api = await waitFor(() => { const c = cards().find((x) => x.dataset.account === 'api'); if (!c) throw new Error('no card'); return c; });
     const dl = within(api).getByTestId('activity-metered');
@@ -126,10 +126,10 @@ describe('Activity page: limits (ticket 1165)', () => {
 });
 
 describe('Activity page: cost (ticket 1165)', () => {
-  it('headline, by CLI, and a Breakdown by chat; a figure no turn reported is "Not reported"', async () => {
+  it('headline, by agent, and a Breakdown by chat; a figure no reply reported is "Not reported"', async () => {
     renderWithIdx(<ActivityPage />, { client: host(), state });
     expect(await screen.findByTestId('activity-headline-cost')).toHaveTextContent('$5.30');
-    expect(screen.getByTestId('activity-headline')).toHaveTextContent('30 turns · 4 chats');
+    expect(screen.getByTestId('activity-headline')).toHaveTextContent('30 replies · 4 chats');
     expect(screen.getByTestId('activity-change')).toHaveTextContent('+6% vs the period before');
     const byCli = await screen.findByTestId('activity-by-cli');
     const grok = byCli.querySelector('[data-cli=grok]') as HTMLElement;
@@ -140,7 +140,7 @@ describe('Activity page: cost (ticket 1165)', () => {
     expect(within(breakdown).getByText('idx · Claude')).toBeInTheDocument();
     expect(breakdown.querySelector('[data-row-key=s3]')).toHaveTextContent('Not reported');
   });
-  it('totals equal the sum of their rows (by CLI and Breakdown)', async () => {
+  it('totals equal the sum of their rows (by agent and Breakdown)', async () => {
     renderWithIdx(<ActivityPage />, { client: host(), state });
     const cell = (r: Element, i: number): string => r.querySelectorAll('[role=cell]')[i]?.textContent ?? '';
     const usd = (t: string): number | null => (t.startsWith('$') ? Number(t.slice(1).replace('*', '')) : null);
@@ -273,7 +273,7 @@ describe('keys that live on Activity (ticket 1165, section 8)', () => {
   });
 });
 
-describe('a CLI with no plan window', () => {
+describe('an agent with no plan window', () => {
   it('says there is no plan limit once the app has read it, and does not call that a failed check', async () => {
     useAccountMeta.setState({ loaded: true, details: {}, usage: { gem: { accountId: 'gem', updatedAt: NOW, windows: [], check: { at: NOW, source: 'sdk-usage', basis: 'measured', ok: true } } } });
     renderWithIdx(<ActivityPage />, { client: host(), state });
@@ -286,10 +286,10 @@ describe('a CLI with no plan window', () => {
 
 describe('IDX-1183: Activity when no cost is reported', () => {
   const noCost = () => host({ 'usage.activity': (q) => result({ rows: [row('claude', 'claude', { costCliUsd: null, chats: 4 })], rowCount: 1, totals: totals({ costCliUsd: null, turns: 4, chats: 4 }), previous: null, days: [{ day: new Date(NOW).toISOString().slice(0, 10), cli: 'claude', out: 10, turns: 4, costCliUsd: null }], ...(q.groupBy === 'chat' ? { rows: chatRows(), rowCount: 3 } : {}) }) });
-  it('the Daily chart draws turns per day (the host\'s count) and says so, instead of an empty chart of dashes', async () => {
+  it('the Daily chart draws replies per day (the host\'s count) and says so, instead of an empty chart of dashes', async () => {
     renderWithIdx(<ActivityPage />, { client: noCost(), state });
     const daily = await screen.findByTestId('activity-daily');
-    expect(within(daily).getByRole('heading', { name: 'Turns per day' })).toBeInTheDocument();
+    expect(within(daily).getByRole('heading', { name: 'Replies per day' })).toBeInTheDocument();
     const today = daily.querySelector<HTMLElement>(`[data-day="${new Date(NOW).toISOString().slice(0, 10)}"]`);
     const fill = today?.querySelector<HTMLElement>('div > div');
     expect(fill?.style.height).toBe('100%');
