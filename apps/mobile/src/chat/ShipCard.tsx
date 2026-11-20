@@ -12,12 +12,12 @@ import { Sheet } from './Sheet';
 
 const C = REVIEW.copy;
 /** A check's state by shape (a ring, a tick, a cross) and always beside its word; colour only backs it up. */
-const GLYPH: Record<PrGlyph, string> = { pending: '◌', pass: '✓', fail: '✕' };
+const GLYPH: Record<PrGlyph, string> = { pending: '◌', pass: '✓', fail: '✕', merged: '✓' };
 
 /** The pull request chip: "#894 ✕ Checks failing". The accessible name carries the long word. Header and Done rows use it. */
 export function PrChip({ ship, short = true }: { ship: PhoneShip; short?: boolean }) {
   const { c } = useTheme();
-  const tone = ship.glyph === 'fail' ? c['danger-text'] : ship.glyph === 'pass' ? c['ok-text'] : c['muted-foreground'];
+  const tone = ship.glyph === 'fail' ? c['danger-text'] : ship.glyph === 'pass' || ship.glyph === 'merged' ? c['ok-text'] : c['muted-foreground'];
   const label = `PR #${ship.number}: ${ship.hover}`;
   return (
     <Press role={(ship.url ? 'link' : 'text') as 'link'} label={label} testID="pr-chip" disabled={!ship.url} hitSlop={SPACE.sm}
