@@ -56,6 +56,13 @@ export const HOME_PAGE = {
     navLabel: 'Inbox',
     paletteCommand: 'Inbox',
     countsNothing: 'Nothing needs you',
+    /** IDX-1259 (pages): the page's keys, said once under Needs you. The card's own keys sit on its buttons. */
+    keyHints: [
+      { keys: ['j', 'k'], word: 'Move' },
+      { keys: ['Enter'], word: 'Open chat' },
+      { keys: ['a'], word: 'Allow all safe' },
+      { keys: ['h'], word: 'Copy handoff' },
+    ],
     /** The working and done pieces of the counts line, after the needs-you piece. */
     countsRest: (working: number, done: number) => ` · ${working} working · ${done} done today`,
     columns: { needs: 'Needs you', working: 'Working', done: 'Done today', failed: 'Failed' },

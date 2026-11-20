@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { mockMatchMedia } from '../test/media';
 import { createFakeHost } from '../test/fakeHost';
@@ -28,7 +28,8 @@ describe('App', () => {
     mockMatchMedia(() => true);
     render(<App client={populated()} store={createIdxStore('w1')} />);
     expect(screen.getByRole('status', { name: `Starting ${PRODUCT_NAME}` })).toBeInTheDocument();
-    expect(await screen.findByRole('tab', { name: /idx/ })).toBeInTheDocument();
+    // ticket 1259: the header no longer repeats the open projects as tabs while the sidebar lists them.
+    await waitFor(() => expect(document.querySelector('[data-project-row]')).not.toBeNull());
     expect(screen.getByRole('navigation', { name: 'Sidebar' })).toBeInTheDocument();
     // IDX-1163: a main window opens on the Inbox, not on the chat; the project's chat is one click on its tab.
     expect(screen.getByTestId('inbox-page')).toBeInTheDocument();
@@ -73,7 +74,7 @@ describe('App', () => {
     mockMatchMedia(() => true);
     const store = createIdxStore('w1');
     render(<App client={populated()} store={store} />);
-    await screen.findByRole('tab', { name: /idx/ });
+    await waitFor(() => expect(document.querySelector('[data-project-row]')).not.toBeNull());
     act(() => { fireEvent.keyDown(window, { key: 'k', metaKey: true }); });
     expect(screen.getByRole('dialog', { name: 'Command palette' })).toBeInTheDocument();
     act(() => { fireEvent.keyDown(window, { key: 'Escape' }); });
@@ -94,7 +95,7 @@ describe('App', () => {
     });
     const store = createIdxStore('w1');
     render(<App client={client} store={store} />);
-    await screen.findByRole('tab', { name: /idx/ });
+    await waitFor(() => expect(document.querySelector('[data-project-row]')).not.toBeNull());
     act(() => { store.setState({ activeProjectId: null, homeIn: null }); }); // IDX-1162: with a project in front ⌘N is that project's chat; this is the project-less page. IDX-1183: No project chosen under "In:" (otherwise the project last in front is preselected)
     await act(async () => { fireEvent.keyDown(window, { key: 'n', metaKey: true }); });
     // Polish A: the Home composer, focused; no host call, no chat, no folder.
@@ -114,10 +115,10 @@ describe('App', () => {
     const client = populated();
     const store = createIdxStore('w1');
     render(<App client={client} store={store} />);
-    await screen.findByRole('tab', { name: /idx/ });
+    await waitFor(() => expect(document.querySelector('[data-project-row]')).not.toBeNull());
     await act(async () => { fireEvent.keyDown(window, { key: 'n', metaKey: true }); });
     await act(async () => { fireEvent.keyDown(window, { key: 'n', metaKey: true }); });
-    await act(async () => { fireEvent.click(screen.getByRole('tab', { name: /idx/ })); });
+    await act(async () => { fireEvent.keyDown(window, { key: '1', metaKey: true }); }); // ⌘1 switches to the first project (the header tabs moved out, ticket 1259)
     expect(client.calls.map((c) => c.method).filter((m) => /quickStart|createSandbox|session\.create/.test(m))).toEqual([]);
   });
   it('a notification click focuses that session', async () => {
@@ -126,7 +127,7 @@ describe('App', () => {
     vi.mocked(pm().onFocusSession).mockImplementation((cb) => { focus = cb; return () => {}; });
     const store = createIdxStore('w1');
     render(<App client={populated()} store={store} />);
-    await screen.findByRole('tab', { name: /idx/ });
+    await waitFor(() => expect(document.querySelector('[data-project-row]')).not.toBeNull());
     await act(async () => { focus({ projectId: 'p2', sessionId: 's2' }); });
     expect(store.getState().activeProjectId).toBe('p2');
     expect(store.getState().activeSessionByProject.p2).toBe('s2');

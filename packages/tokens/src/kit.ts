@@ -175,7 +175,7 @@ export const KIT: Readonly<Record<KitName, KitSpec>> = {
     variants: CHIP_VARIANTS, sizes: { desktop: { sm: 20, md: 28 }, phone: { md: 32 } }, states: hoverStates, roles: CHIP_ROLES, ink: CHIP_INK,
     tokens: [...overlay, 'field-border', 'muted-foreground', 'foreground', 'foreground-strong', 'focus'], radius: 'full', motion: 'fast', role: null, minTarget: T(24), surfaces: ALL,
   }),
-  Meter: spec({ props: ['testId', 'tone'],
+  Meter: spec({ props: ['testId', 'tone', 'size'],
     variants: ['bar', 'ring', 'segmented'], sizes: { desktop: { bar: 4, ring: 16 }, phone: { bar: 6 } }, states: ['ok', 'near', 'reached', 'unknown', 'neutral'],
     roles: Object.fromEntries(['bar', 'ring', 'segmented'].map((v) => [v, { ok: 'foreground', near: 'attn', reached: 'danger', unknown: 'overlay-hover', neutral: 'foreground' }])) as KitSpec['roles'],
     ink: Object.fromEntries(['bar', 'ring', 'segmented'].map((v) => [v, { ok: 'muted-foreground', near: 'attn-text', reached: 'danger-text', unknown: 'muted-foreground', neutral: 'muted-foreground' }])) as KitSpec['ink'],

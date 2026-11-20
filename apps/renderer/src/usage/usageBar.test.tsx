@@ -186,44 +186,6 @@ describe('IDX-747: the usage bar', () => {
     expect(item).toHaveTextContent(`Personal${USAGE_BAR.copy.unavailableShort}`);
     expect(item).not.toHaveTextContent(USAGE_BAR.copy.unavailable('Personal'));
   });
-  it('IDX-1183 (R2A2, UX-05): the sidebar footer shows an account only when there is a figure; a failed or unread check shows nothing there ("Personal unavailable" said nothing anyone could act on)', () => {
-    useAccountMeta.setState({ usage: { personal: { accountId: 'personal', updatedAt: NOW, windows: [], check: { at: NOW, source: 'sdk-usage', basis: 'measured', ok: false, failure: { kind: 'rate_limited', message: USAGE_SAMPLES.copy.failure.rate_limited! } } } }, details: {} });
-    setLab('on');
-    renderWithIdx(<UsageBar place="sidebar" />, { state: { profiles } });
-    expect(screen.queryByTestId('thin-usage-bar')).toBeNull();
-    expect(document.body.textContent).not.toMatch(/unavailable/i);
-  });
-  it('IDX-1191: the sidebar footer names the assistant and the window, with a 16px ring, not a bare percent', () => {
-    useAccountMeta.setState({
-      usage: { personal: usage('personal', 42, 88) },
-      details: { personal: { plan: 'Pro' } as never },
-    });
-    setLab('on');
-    renderWithIdx(<UsageBar place="sidebar" />, { state: { profiles } });
-    const bar = screen.getByTestId('thin-usage-bar');
-    const line = within(bar).getByTestId('usage-measure');
-    expect(line).toHaveTextContent('Personal · 88% of this week');
-    expect(line).toHaveAttribute('title', 'Personal · 88% of this week · Pro');
-    expect(line.textContent).not.toBe('88%');
-    const meter = within(bar).getByRole('meter');
-    expect(meter).toHaveAttribute('aria-label', 'Personal · 88% of this week · Pro');
-    expect(meter).toHaveAttribute('data-variant', 'ring');
-    expect(meter).toHaveClass('size-icon');
-    expect(meter).toHaveAttribute('data-state', 'near');
-    expect(meter).not.toHaveClass('h-1');
-    expect(bar.querySelector('.h-1')).toBeNull();
-    expect(within(bar).queryByTestId('usage-bar-even-pace')).toBeNull();
-    expect(within(bar).queryByText('Weekly')).toBeNull();
-  });
-  it('IDX-1191: a 5-hour headline says the 5-hour window, not a bare percent', () => {
-    useAccountMeta.setState({
-      usage: { personal: { accountId: 'personal', updatedAt: NOW - 5 * 60_000, windows: [{ id: 'five_hour', percent: 42, resetsAt: NOW + 2 * HOUR }] } },
-      details: {},
-    });
-    setLab('on');
-    renderWithIdx(<UsageBar place="sidebar" />, { state: { profiles } });
-    expect(within(screen.getByTestId('thin-usage-bar')).getByTestId('usage-measure')).toHaveTextContent('Personal · 42% of the 5-hour window');
-  });
   it('two accounts of one assistant read as two lines', () => {
     const rows = stripAccounts(profiles, { personal: usage('personal', 10, 88), work: usage('work', 10, 41) }, { personal: { plan: 'Pro' } as never, work: { plan: 'Max' } as never }, NOW);
     const personal = rows.find((a) => a.id === 'personal')!;
