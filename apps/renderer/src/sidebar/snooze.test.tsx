@@ -106,7 +106,7 @@ describe('snooze in the sidebar', () => {
     fireEvent.change(input, { target: { value: '2020-01-01T09:00' } });
     await user.click(document.querySelector<HTMLButtonElement>('[data-snooze-confirm]')!);
     expect(document.querySelector('[data-snooze-error]')).toHaveTextContent(SNOOZE.copy.pickPast);
-    expect(client.calls.filter((c) => c.method === 'snooze.set')).toHaveLength(1);
+    expect(client.calls.filter((c) => c.method === 'snooze.set')).toHaveLength(0);
     const future = new Date(Date.now() + 2 * 86_400_000);
     const pad = (n: number) => String(n).padStart(2, '0');
     fireEvent.change(input, { target: { value: `${future.getFullYear()}-${pad(future.getMonth() + 1)}-${pad(future.getDate())}T09:30` } });
@@ -180,4 +180,3 @@ describe('snooze in the sidebar', () => {
 });
 
 import { SnoozePicker as SnoozePickerForTest } from '../chat/SnoozePicker';
-import { useSnoozePicker } from '../store/useSnooze';
