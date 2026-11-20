@@ -223,7 +223,7 @@ try {
   const afterClick = await M.eval(active);
   check('2 a click opens the item and focus stays on what was clicked (the chip), never jumps into the panel', afterClick.chip === 'agent:ag1' && !afterClick.header, afterClick);
   const view = await M.eval(`(() => { const v = document.querySelector('[data-testid=agent-view]'); return { tab: document.querySelector('[role=tablist][aria-label=Panel] [role=tab][aria-selected=true]')?.innerText.replace(/\\s+/g, ' ').trim(), prompt: v.querySelector('[data-testid=agent-prompt]')?.innerText, steps: v.querySelectorAll('[data-tool-step]').length, result: v.querySelector('[data-testid=agent-result]')?.innerText, head: document.querySelector('[data-testid=agent-title]')?.innerText }; })()`);
-  check('2 Details tab (selected, no count badge) shows the prompt, six steps and the result of the run', /^Details$/.test(view.tab) && /Find every caller/.test(view.prompt) && view.steps === 6 && /Two callers swallow/.test(view.result) && view.head === 'Explore', view);
+  check('2 Details tab (selected, no count badge) shows the prompt, six steps and the result of the run', /^Opened$/.test(view.tab) && /Find every caller/.test(view.prompt) && view.steps === 6 && /Two callers swallow/.test(view.result) && view.head === 'Explore', view);
   await clickChip('ag1');
   await untilGone('details panel', () => M.eval(`document.querySelector('aside[aria-label=Panel]')`));
   check('2 a second click on the same chip closes the item and the empty panel', await M.eval(`!document.querySelector('aside[aria-label=Panel]')`));
@@ -310,7 +310,7 @@ try {
   const f8 = await M.eval(active);
   check('8 a click on the chip opens the output and focus stays on the chip, never jumps into the panel', f8.chip === 'output:o-bash' && !f8.header, f8);
   const ov = await M.eval(`(() => { const v = document.querySelector('[data-testid=output-view]'); return { cmd: v.querySelector('[data-testid=output-summary]')?.innerText, failing: v.querySelector('[data-testid=output-failing]')?.innerText, lines: v.querySelectorAll('[data-line]').length, frames: v.querySelector('[data-frames]')?.innerText ?? null, tab: document.querySelector('[role=tablist][aria-label=Panel] [role=tab][aria-selected=true]')?.innerText.replace(/\\s+/g, ' ').trim() }; })()`);
-  check('8 the viewer shows the command, the first failing line, numbered lines and the stack frames folded', /pnpm test/.test(ov.cmd) && /FAIL src\/sync\.test\.ts/.test(ov.failing) && ov.lines > 100 && /6 stack frames/.test(ov.frames ?? '') && /^Details/.test(ov.tab), ov);
+  check('8 the viewer shows the command, the first failing line, numbered lines and the stack frames folded', /pnpm test/.test(ov.cmd) && /FAIL src\/sync\.test\.ts/.test(ov.failing) && ov.lines > 100 && /6 stack frames/.test(ov.frames ?? '') && /^Opened/.test(ov.tab), ov);
   const setQuery = (q) => M.eval(`(() => { const i = document.querySelector('[data-testid=output-view] input[type=text], [data-testid=output-view] input:not([type])'); if (!i) throw new Error('the output search box is not on screen'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, ${JSON.stringify(q)}); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   await setQuery('case 7');
   await until('search filtered', () => M.eval(`document.querySelectorAll('[data-testid=output-lines] [data-line]').length === 11`), 4000).catch(() => {});
