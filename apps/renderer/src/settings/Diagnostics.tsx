@@ -10,7 +10,7 @@ import { LogHealth } from './LogHealth';
 import { groupPrefix, type MetricsWeek } from '@idx/protocol/observability';
 import { preload, type MainDiagnostics } from '../host/preload';
 import type { GeminiCheck, ShellEnvStatus } from '../host/rpc';
-import { formatBytes, formatDuration } from '../lib/format';
+import { compactTime, formatBytes, formatDuration } from '../lib/format';
 import { SUPERVISOR } from '@idx/protocol/config-supervisor';
 import { productName } from '../lib/productName';
 import { errorMessage, useAsync } from '../lib/useAsync';
@@ -71,14 +71,23 @@ export function Diagnostics() {
         skeleton={<SkeletonList rows={4} label="Loading diagnostics" />}>{null}</AsyncBoundary>
       {d ? (
         <Section name="Health">
-          <Row label="Background service" description={d.main.host.lastDown ? `Last stopped ${new Date(d.main.host.lastDown.ts).toLocaleString()}: ${d.main.host.lastDown.reason}` : undefined} compact>
-            <Value>{d.host ? `up ${formatDuration(d.host.uptimeMs)} · ${formatBytes(d.host.memory.rssBytes)} · pid ${d.host.pid}` : 'Not reachable'}</Value>
+          <Row label="Background service" description={d.main.host.lastDown ? OBSERVABILITY.page.lastStopped(compactTime(d.main.host.lastDown.ts, Date.now()), d.main.host.lastDown.reason) : undefined} compact>
+            <span className="flex items-center gap-2">
+              <Value>{d.host ? OBSERVABILITY.page.up(formatDuration(d.host.uptimeMs), formatBytes(d.host.memory.rssBytes)) : OBSERVABILITY.page.unreachable}</Value>
+              {d.host ? (
+                <Fold id="diag-host-details" label={OBSERVABILITY.page.details} headerClassName="type-meta">
+                  <span className="block pl-6 type-meta text-muted-foreground">
+                    {OBSERVABILITY.page.process(d.host.pid)}
+                  </span>
+                </Fold>
+              ) : null}
+            </span>
           </Row>
           <Row label="Restarts since launch" compact><Value>{String(d.main.host.restarts)}</Value></Row>
           <Row label="Chats" compact><Value>{d.host ? chatHealthLine(d.host.sessions) : '—'}</Value></Row>
           <Row label="Terminals open" compact><Value>{d.host ? String(d.host.terminals) : '—'}</Value></Row>
-          <Row label="App process" compact><Value>{`up ${formatDuration(d.main.main.uptimeMs)} · ${formatBytes(d.main.main.rssBytes)}`}</Value></Row>
-          <Row label="Crash reports kept" description={`In ${OBSERVABILITY.crashes.dir}/ inside the data folder; never uploaded.`} compact><Value>{String(d.main.crashDumps)}</Value></Row>
+          <Row label="App process" compact><Value>{OBSERVABILITY.page.up(formatDuration(d.main.main.uptimeMs), formatBytes(d.main.main.rssBytes))}</Value></Row>
+          <Row label="Crash reports kept" description={OBSERVABILITY.crashes.kept} compact><Value>{String(d.main.crashDumps)}</Value></Row>
         </Section>
       ) : null}
       <Section name={CHAT_PROCESSES.section} bare><RunningNow /></Section>

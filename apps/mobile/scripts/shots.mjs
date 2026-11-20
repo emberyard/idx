@@ -121,7 +121,18 @@ async function startServer(port) {
   const up = new Promise((ok) => server.stdout.on('data', (d) => { if (String(d).startsWith(`port ${port}`)) ok(); }));
   await Promise.race([up, dead, sleep(5000).then(() => { throw new Error(`scene server did not start on port ${port}`); })]);
 }
-const status = (port) => fetch(`http://127.0.0.1:${port}/status`).then((r) => r.json());
+/**
+ * One request to the scene server. A fresh connection each time (simctl work between scenes outlives a kept-alive socket, which then
+ * resets and used to kill the whole run), and three tries before giving up.
+ */
+async function ask(port, path) {
+  let last;
+  for (let i = 0; i < 3; i += 1) {
+    try { return await fetch(`http://127.0.0.1:${port}${path}`, { headers: { connection: 'close' } }).then((r) => r.json()); } catch (e) { last = e; await sleep(300); }
+  }
+  throw last;
+}
+const status = (port) => ask(port, '/status');
 
 try {
   const port = await freePort();
@@ -140,7 +151,7 @@ try {
       run('xcrun', ['simctl', 'launch', udid, bundleId, '-IDX_SHOT_PORT', String(port)]);
       for (const scene of runScenes) {
         const label = `${scene} on ${phone.name} ${appearance}`;
-        const set = await fetch(`http://127.0.0.1:${port}/set?id=${encodeURIComponent(scene)}`).then((r) => r.json());
+        const set = await ask(port, `/set?id=${encodeURIComponent(scene)}`);
         const want = `${set.id}:${set.n}`;
         const deadline = Date.now() + 25_000;
         let settled = false;
@@ -180,6 +191,10 @@ try {
         log(`${file} (body luma ${stats.min} to ${stats.max})`);
       }
     }
+    // One simulator at a time: this phone is done, so it is shut down and deleted before the next one boots (the Mac is shared).
+    spawnSync('xcrun', ['simctl', 'shutdown', udid]);
+    spawnSync('xcrun', ['simctl', 'delete', udid]);
+    made.splice(made.indexOf(udid), 1);
   }
 } finally {
   cleanup();
