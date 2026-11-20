@@ -34,7 +34,7 @@ export function SidebarToggle() {
       <IconButton label={label} size="sm" variant="quiet" className="app-no-drag relative" data-badge-count={n}
         onClick={() => (wide ? actions.toggleSidebar() : setOverlayOpen(!overlayOpen))}>
         <PanelLeft />
-        {n > 0 ? <span data-testid="sidebar-toggle-badge" aria-hidden className="pointer-events-none absolute -right-0.5 -top-0.5 flex min-w-4 items-center justify-center rounded-full border border-attn-text/40 bg-attn-surface px-1 text-2xs leading-4 text-attn-text tabular-nums">{n}</span> : null}
+        {n > 0 ? <span data-testid="sidebar-toggle-badge" aria-hidden className="pointer-events-none absolute -right-0.5 -top-0.5 flex min-w-4 items-center justify-center rounded-full border border-attn-text/40 bg-attn-surface px-1 text-2xs text-attn-text tabular-nums">{n}</span> : null}
       </IconButton>
     </Tooltip>
   );

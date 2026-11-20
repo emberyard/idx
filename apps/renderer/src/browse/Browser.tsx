@@ -243,7 +243,7 @@ function ChatBrowserRow({ c, now, active, onOpen, onHover, quick, siblings, domI
  * preview, sortable, with an Archived filter; virtualised for hundreds of chats. Rows show title, a preview or time that
  * tells same-titled chats apart, status, agent and age, with Open, Open in new window, Pin, Rename and Archive / Restore.
  */
-export function ChatBrowserList({ projectId, onDone, autoFocus = false, everywhere = false }: { projectId: string | null; onDone?: () => void; autoFocus?: boolean; /** Every chat IDX runs, in every project and with none (the Projects page's All chats). */ everywhere?: boolean }) {
+export function ChatBrowserList({ projectId, onDone, autoFocus = false, everywhere = false }: { projectId: string | null; onDone?: () => void; autoFocus?: boolean; /** Every chat the app runs, in every project and with none (the Projects page's All chats). */ everywhere?: boolean }) {
   const actions = useActions();
   const client = useClient();
   const now = useNow(RENDERER.ageTickMs);

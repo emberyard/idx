@@ -13012,7 +13012,7 @@ export const AUTO_PARK = {
   copy: {
     parked: (n: number) => (n === 1 ? 'Archived 1 old chat' : `Archived ${n} old chats`),
     undo: 'Undo',
-    previewTitle: 'Turn on Auto-archive old chats?',
+    previewTitle: 'Turn on Auto-park old chats?',
     preview: (n: number) => (n === 0 ? 'Nothing would be archived right now.' : n === 1 ? 'It would archive 1 chat now:' : `It would archive ${n} chats now:`),
     previewLine: (n: number) => (n === 0 ? 'Would archive nothing right now.' : n === 1 ? 'Would archive 1 chat right now.' : `Would archive ${n} chats right now.`),
     previewNote: 'They move to Archive, where you can restore them. Nothing is deleted.',
@@ -13725,7 +13725,7 @@ export const LABS = {
    */
   features: [
 {
-      id: 'chats.auto-park', name: 'Auto-archive old chats',
+      id: 'chats.auto-park', name: 'Auto-park old chats',
       what: 'Moves a chat to Archive on its own after 7 idle days, or once the chat merged its own pull request. Never a chat that works, waits on you, is flagged, pinned or snoozed. Restore it from Archive.',
       writes: 'Archives the chat in IDX (the same as Archive in its menu). Nothing is stopped or deleted.',
       since: '0.1.57', ships: 'off', limited: { kind: 'projects' },
