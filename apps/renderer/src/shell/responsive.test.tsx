@@ -136,6 +136,9 @@ describe('right panel (ticket 1265): the workspace fits its panes to the room it
     ro.resizeAll(1500);
     expect(document.querySelector('[data-pane-workspace]')).toHaveAttribute('data-cols', '3');
     expect(screen.getAllByRole('tabpanel').map((p) => p.textContent)).toEqual(['info', 'diff', 'terminal', 'files']);
+    // The columns share the width by their saved sizes (a broken flex value left an empty strip at the right edge).
+    const cols = [...document.querySelectorAll<HTMLElement>('[data-pane-column]')];
+    expect(cols.map((c) => c.style.flex)).toEqual(['0.25 1 0%', '0.375 1 0%', '0.375 1 0%']);
   });
   it('narrow: columns fold into rows, then rows into tabs; the panes in front stay in front; every tab is a word', () => {
     usePaneStore.setState({ byChat: { 'project:p1': three } });

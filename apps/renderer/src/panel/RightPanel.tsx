@@ -205,7 +205,7 @@ export function RightPanel({ views }: { views: Partial<Record<PanelTab, ReactNod
       <div ref={area} className="relative flex min-h-0 flex-1">
         {shown.columns.map((c, ci) => (
           <Fragment key={c.id}>
-            <div data-pane-column={ci} className="flex min-h-0 min-w-0 flex-col" style={{ flex: `${c.size} 1 0 px` }}>
+            <div data-pane-column={ci} className="flex min-h-0 min-w-0 flex-col" style={{ flex: `${c.size} 1 0%` }}>
               {c.stacks.map((s, si) => (
                 <Fragment key={s.id}>
                   <PaneStack stack={s} views={views} focused={s.tabs.includes(tab)} topRow={si === 0} docked={docked} corner={si === 0 && ci === lastCol}
@@ -283,7 +283,7 @@ function PaneStack({ stack, views, focused, topRow, docked, corner, back, draggi
   const onKey = (e: ReactKeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); actions.focusComposer(); } };
   return (
     <div data-stack-id={stack.id} data-pane={active} data-focused={focused || undefined} data-dragging={dragging === active || undefined}
-      className="flex min-h-0 min-w-0 flex-col data-dragging:opacity-60" style={{ flex: `${stack.size} 1 0 px` }}>
+      className="flex min-h-0 min-w-0 flex-col data-dragging:opacity-60" style={{ flex: `${stack.size} 1 0%` }}>
       {/* One header for every pane: tabs at the left, then ⋯, expand (in the corner) and close. 44 px, so the top row shares the window's header line. */}
       <div data-panel-header={focused ? '' : undefined} data-pane-header onKeyDown={onKey}
         onPointerDown={(e) => onHeaderDown(e, stack, ((e.target as HTMLElement).closest<HTMLElement>('[data-pane-tab]')?.dataset.paneTab as PanelTab | undefined) ?? active)} onPointerMove={onHeaderMove} onPointerUp={onHeaderUp} onPointerCancel={onHeaderUp}
