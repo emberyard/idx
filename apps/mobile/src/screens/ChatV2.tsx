@@ -89,6 +89,9 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const [names, setNames] = useState<Record<string, string>>({});
   const [showJump, setShowJump] = useState(false);
   const stick = useRef(true);
+  // A tall footer (wrapped decisions) grows after the first paint. An onScroll
+  // at offset 0 must not unpin before the user has dragged, or scroll-to-end never runs.
+  const dragged = useRef(false);
   const flushing = useRef(false);
   const list = useRef<FlatList<ThreadItem>>(null);
 
@@ -195,7 +198,9 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
             ListFooterComponent={<>{working ? <LiveLine messages={messages} cards={cardList} /> : null}{queued.map((q, i) => <View key={`${i}:${q}`} style={st.userWrap} testID="queued-bubble"><T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>Queued</T><View style={[st.user, { backgroundColor: c.message }]}><Prose text={q} color={c['foreground-strong']} /></View></View>)}<ShipCard id={id} conn={conn} working={!!working} /></>}
             contentContainerStyle={[st.thread, { paddingBottom: SPACE.lg }]} keyboardDismissMode="interactive" testID="chat-thread"
             initialNumToRender={PHONE_CHAT_V2.virtualInitial} maxToRenderPerBatch={PHONE_CHAT_V2.virtualInitial} windowSize={5}
+            onScrollBeginDrag={() => { dragged.current = true; }}
             onScroll={(e) => {
+              if (!dragged.current) return;
               const ne = e.nativeEvent;
               const contentH = ne.contentSize?.height ?? 0;
               const viewH = ne.layoutMeasurement?.height ?? 0;

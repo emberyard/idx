@@ -12,6 +12,7 @@ export { SF_SYMBOL } from './symbols';
 export { ContextMenu, type MenuItem } from './ContextMenu';
 export { SHEET_FORM } from './Sheet';
 export { Button, IconButton, buttonColors, type ButtonVariant, type ButtonSize } from './Button';
+export { ActionRow, type RowAction } from './ActionRow';
 export { Badge, Chip, badgeColors, type BadgeTone } from './Chip';
 export { Field, Input, SearchField, Segmented, Switch as SwitchRow, Textarea } from './Fields';
 export { CliMark, InfoRow, Row, markText, type RowProps, type RowVariant } from './Row';

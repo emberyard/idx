@@ -7,7 +7,7 @@ import { go, useApp } from '../store';
 import { loadPr, markFixSent, usePr, usePrs } from '../ship';
 import { HAIRLINE, MEDIUM, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { s } from '../ui';
-import { Button, Press, T } from '../kit';
+import { ActionRow, Press, T, type RowAction } from '../kit';
 import { Sheet } from './Sheet';
 
 const C = REVIEW.copy;
@@ -100,14 +100,7 @@ export function ShipCard({ id, conn, working }: { id: string; conn: Connection; 
       ) : null}
       {fixing ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="fix-sent">{C.fixSent('now')}</T> : null}
       {note ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="from-the-mac">{note}</T> : null}
-      <View style={st.actions}>
-        {card && result?.summaryId && result.files.diff
-          ? <Button size="big" variant="secondary" label={C.review} testID="see-changes" style={st.action} onPress={() => go({ name: 'changes', id, summaryId: result.summaryId! })} /> : null}
-        {ship?.kind === 'failing' ? <Button size="big" variant="secondary" label={C.card.rerunFailed} testID="rerun-failed" style={st.action} disabled={!online} onPress={() => void conn.call('pr.rerunFailed', { sessionId: id }).catch(() => undefined)} /> : null}
-        {ship?.url && (ship.kind === 'pending' || ship.kind === 'passing' || ship.kind === 'none')
-          ? <Button size="big" variant="secondary" label={C.card.openPr} testID="open-pr" style={st.action} onPress={() => void Linking.openURL(ship.url!)} /> : null}
-        {ship?.canSendFailure ? <SendFailure id={id} conn={conn} disabled={!online} /> : null}
-      </View>
+      <ShipActions id={id} conn={conn} online={online} card={card} result={result} ship={ship} />
     </View>
   );
 }
@@ -116,7 +109,25 @@ export function ShipCard({ id, conn, working }: { id: string; conn: Connection; 
  * "Send failure to agent": a sheet with Not now left of the send and the text the agent gets behind a fold. From the 3rd send for one pull
  * request the Mac refuses until asked ("The agent has tried 3 times on this PR. Send again?", Medium risk) and the sheet asks again.
  */
-function SendFailure({ id, conn, disabled }: { id: string; conn: Connection; disabled: boolean }) {
+function ShipActions({ id, conn, online, card, result, ship }: {
+  id: string; conn: Connection; online: boolean; card: ReturnType<typeof phoneCard>; result: ChatResult | null; ship: PhoneShip | null;
+}) {
+  const leading: RowAction[] = [];
+  if (card && result?.summaryId && result.files.diff) {
+    leading.push({ id: 'review', label: C.review, testID: 'see-changes', onPress: () => go({ name: 'changes', id, summaryId: result.summaryId! }) });
+  }
+  if (ship?.kind === 'failing') {
+    leading.push({ id: 'rerun', label: C.card.rerunFailed, testID: 'rerun-failed', disabled: !online, onPress: () => void conn.call('pr.rerunFailed', { sessionId: id }).catch(() => undefined) });
+  }
+  if (ship?.url && (ship.kind === 'pending' || ship.kind === 'passing' || ship.kind === 'none')) {
+    leading.push({ id: 'open', label: C.card.openPr, testID: 'open-pr', onPress: () => void Linking.openURL(ship.url!) });
+  }
+  if (ship?.canSendFailure) return <SendFailure id={id} conn={conn} disabled={!online} leading={leading} />;
+  if (leading.length === 0) return null;
+  return <ActionRow testID="ship-actions" actions={leading} />;
+}
+
+function SendFailure({ id, conn, disabled, leading }: { id: string; conn: Connection; disabled: boolean; leading: readonly RowAction[] }) {
   const { c } = useTheme();
   const [step, setStep] = useState<Step>('closed');
   const [report, setReport] = useState<string | null>(null);
@@ -148,7 +159,7 @@ function SendFailure({ id, conn, disabled }: { id: string; conn: Connection; dis
   const ask = sendFailureAsk(third ?? 1);
   return (
     <>
-      <Button size="big" variant="primary" label={C.card.sendFailure} testID="send-failure" disabled={disabled} style={st.primary} onPress={() => setStep('loading')} />
+      <ActionRow testID="ship-actions" actions={[...leading, { id: 'send', label: C.card.sendFailure, testID: 'send-failure', primary: true, variant: 'primary', disabled, onPress: () => setStep('loading') }]} />
       <Sheet visible={step !== 'closed'} onClose={close} testID="send-failure-sheet">
         <T style={[TYPE.title3, { color: c['foreground-strong'] }]}>{step === 'third' && third !== null ? C.thirdSend(third) : SHIP_UI.sendFixHead}</T>
         {step === 'third' ? <T style={[TYPE.subhead, SEMIBOLD, { color: c['attn-text'] }]} testID="risk-word">{ask.word}</T> : null}
@@ -163,10 +174,10 @@ function SendFailure({ id, conn, disabled }: { id: string; conn: Connection; dis
           </View>
         ) : null}
         {error ? <T style={[TYPE.subhead, { color: c['danger-text'] }]} testID="send-failure-error">{error}</T> : null}
-        <View style={st.actions}>
-          <Button size="big" variant="secondary" label={C.notNow} testID="send-failure-cancel" style={st.action} onPress={close} />
-          <Button size="big" variant="primary" label={C.card.sendFailure} testID="send-failure-go" style={st.primary} disabled={step === 'loading' || step === 'sending' || report === null} onPress={() => void send(step === 'third')} />
-        </View>
+        <ActionRow testID="send-failure-actions" actions={[
+          { id: 'cancel', label: C.notNow, testID: 'send-failure-cancel', onPress: close },
+          { id: 'go', label: C.card.sendFailure, testID: 'send-failure-go', primary: true, variant: 'primary', disabled: step === 'loading' || step === 'sending' || report === null, onPress: () => void send(step === 'third') },
+        ]} />
       </Sheet>
     </>
   );
@@ -179,8 +190,5 @@ const st = StyleSheet.create({
   large: { marginLeft: 'auto' },
   file: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingVertical: SPACE.sm },
   row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, borderTopWidth: HAIRLINE, paddingTop: SPACE.md },
-  actions: { flexDirection: 'row', gap: SPACE.md },
-  action: { flex: 1 },
-  primary: { flex: 2 },
   report: { borderWidth: HAIRLINE, borderRadius: RADIUS.code, padding: SPACE.md },
 });

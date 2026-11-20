@@ -32,7 +32,7 @@ import { useTheme } from './theme';
  * Without the server (a plain launch) the app shows the Inbox.
  */
 const SCENE_URL = `http://127.0.0.1:${process.env.EXPO_PUBLIC_SHOT_PORT ?? '8765'}`;
-const SETTLE_MS = 1100;
+const SETTLE_MS = 1600;
 
 const now = Date.now();
 const min = 60_000;
@@ -339,7 +339,7 @@ function Shell({ children }: { children: React.ReactNode }) {
 
 export function ShotApp() {
   const [scene, setScene] = useState<{ id: string; n: number } | null>(null);
-  const { name } = useTheme();
+  const { name, c } = useTheme();
   const cur = useRef('');
   useEffect(() => {
     let live = true;
@@ -366,7 +366,9 @@ export function ShotApp() {
   return (
     <SafeAreaProvider>
       <StatusBar style={name === 'dark' ? 'light' : 'dark'} />
-      {sc && scene ? <View key={`${scene.id}:${scene.n}`} style={{ flex: 1 }}>{sc.screen(scene.id)}</View> : null}
+      <View style={{ flex: 1, backgroundColor: c.background }}>
+        {sc && scene ? <View key={`${scene.id}:${scene.n}`} style={{ flex: 1 }}>{sc.screen(scene.id)}</View> : null}
+      </View>
     </SafeAreaProvider>
   );
 }

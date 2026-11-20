@@ -118,7 +118,7 @@ export function HoldButton({ label, onDone, disabled, testID, progress }: { labe
       onPressIn={start} onPressOut={cancel} testID={testID}
       style={[st.hold, { backgroundColor: c.accent, opacity: disabled ? 0.38 : 1 }]}>
       <Animated.View style={[st.holdFill, { backgroundColor: c.scrim, width }]} />
-      <T style={[TYPE.headline, { color: c['on-accent'] }]} numberOfLines={1}>{holding ? P.holding : label}</T>
+      <T style={[TYPE.headline, { color: c['on-accent'], textAlign: 'center', flexShrink: 1 }]}>{holding ? P.holding : label}</T>
     </Pressable>
   );
 }
@@ -328,8 +328,8 @@ const st = StyleSheet.create({
   headRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   dot: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.md },
-  /** Side by side; each wraps to its own line once large text makes them too wide. */
-  answer: { flexGrow: 1, flexBasis: SPACE.xxl * 3 },
+  /** Side by side until the words no longer fit, then each takes the row. The label wraps; it is never cut. */
+  answer: { flexGrow: 1, flexShrink: 1, flexBasis: '48%', minWidth: '48%' },
   scrollInner: { gap: SPACE.md },
   plan: { maxHeight: TYPE.subhead.lineHeight! * 8, padding: SPACE.md, borderRadius: RADIUS.control, flexGrow: 0 },
   well: { borderRadius: RADIUS.control, borderWidth: HAIRLINE, paddingHorizontal: SPACE.md, paddingBottom: SPACE.sm, gap: SPACE.xs },

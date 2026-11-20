@@ -392,6 +392,8 @@ export const REVIEW = {
       /** A fix from the last send is still running: the button says so, and still works (a send is allowed by the same rules). */
       fixRunning: 'Fix running… Send again',
       rerunFailed: 'Re-run failed checks',
+      /** Actions that do not fit the row, full words, never a cut label. */
+      moreActions: 'More',
       undoTheUndo: SNAPSHOTS.copy.undo,
       undoWorking: SNAPSHOTS.copy.working,
       moreFiles: 'more files',

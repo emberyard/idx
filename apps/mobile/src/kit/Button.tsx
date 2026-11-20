@@ -37,7 +37,7 @@ export function Button({ label, onPress, onLongPress, variant = 'secondary', siz
     <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress} onLongPress={onLongPress} testID={testID}
       style={({ pressed }) => [st.btn, big ? st.big : null, bare ? st.bare : null, { backgroundColor: bg, opacity: disabled ? 0.38 : pressed ? 0.72 : 1 }, style]}>
       {icon}
-      <T style={[big ? TYPE.headline : [TYPE.body, SEMIBOLD], { color: fg }, labelStyle]} numberOfLines={1}>{label}</T>
+      <T style={[big ? TYPE.headline : [TYPE.body, SEMIBOLD], st.label, { color: fg }, labelStyle]}>{label}</T>
     </Pressable>
   );
 }
@@ -60,7 +60,8 @@ export function IconButton({ name, label, onPress, testID, variant = 'subtle', d
 }
 
 const st = StyleSheet.create({
-  btn: { minHeight: BUTTON_SIZES.regular, paddingHorizontal: SPACE.lg, borderRadius: RADIUS.control, flexDirection: 'row', gap: SPACE.sm, alignItems: 'center', justifyContent: 'center' },
+  btn: { minHeight: BUTTON_SIZES.regular, paddingHorizontal: SPACE.lg, paddingVertical: SPACE.sm, borderRadius: RADIUS.control, flexDirection: 'row', gap: SPACE.sm, alignItems: 'center', justifyContent: 'center' },
+  label: { flexShrink: 1, textAlign: 'center' },
   big: { minHeight: BUTTON_SIZES.big, borderRadius: RADIUS.button },
   bare: { paddingHorizontal: SPACE.sm },
   icon: { width: ICON_BUTTON_SIZES.regular, height: ICON_BUTTON_SIZES.regular, borderRadius: ICON_BUTTON_SIZES.regular / 2, alignItems: 'center', justifyContent: 'center' },
