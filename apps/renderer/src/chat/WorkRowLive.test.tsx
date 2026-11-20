@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { renderWithIdx } from '../test/render';
 import type { TimelineItem } from './timeline';
+import { STEP_GRID } from './stepGrid';
 import { WorkRow } from './WorkRow';
 
 type Work = Extract<TimelineItem, { kind: 'work' }>;
@@ -47,7 +48,7 @@ describe('Working row does not repeat the live status line', () => {
     await user.click(screen.getByRole('button', { name: /steps?/ }));
     const heads = [...document.querySelectorAll('[data-steps] button')].filter((b) => b.querySelector('[data-fold-chevron]'));
     expect(heads.length).toBeGreaterThanOrEqual(3);
-    const sig = (b: Element) => ['px-1', 'gap-2'].every((c) => b.classList.contains(c)) && b.querySelector('[data-fold-chevron]')?.getAttribute('data-chevron-size') === 'md';
+    const sig = (b: Element) => STEP_GRID.button.split(' ').every((c) => b.classList.contains(c)) && b.querySelector('[data-fold-chevron]')?.getAttribute('data-chevron-size') === 'md';
     expect(heads.map(sig)).toEqual(heads.map(() => true));
   });
   it('a finished turn shows no live step', () => {

@@ -35,7 +35,7 @@ describe('ticket 371: the card knows its chat is stopped before you click', () =
     const { user, client } = renderWithIdx(<PermissionCard permission={question} active />, { state: stoppedState() });
     expect(document.querySelector('[data-stopped-note]')).toBeNull();
     const send = screen.getByRole('button', { name: 'Resume and send answer' });
-    expect(send).toBeDisabled(); // nothing chosen yet
+    expect(send).toHaveAttribute('aria-disabled', 'true'); // nothing chosen yet
     await user.click(screen.getByLabelText(/Disable it/));
     await user.click(send);
     expect(client.calls.some((c) => c.method === 'session.answerPermission')).toBe(false); // never the dead path

@@ -6,7 +6,7 @@ import { preload } from '../host/preload';
 import type { Permission } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useActions } from '../store/context';
-import { Button, Check, Input, Radio, RadioGroup, Select, Tooltip } from '../ui';
+import { Button, Check, DateTime, Input, Radio, RadioGroup, Select, Tooltip } from '../ui';
 import { buildContent, type Field, fieldError, type FieldValue, type FormValues, initialValues, parseSchema, urlParts } from './elicitationForm';
 import { CardShell, StoppedNote } from './PermissionCard';
 
@@ -38,7 +38,7 @@ function useReply(permission: Permission) {
 }
 
 function Footer({ children }: { children: React.ReactNode }) {
-  return <div className="mt-3 flex flex-wrap items-center gap-2">{children}</div>;
+  return <div className="mt-4 flex flex-row-reverse flex-wrap items-center justify-start gap-2">{children}</div>;
 }
 
 function FormCard({ permission, active, enter }: { permission: Permission; active: boolean; enter: boolean }) {
@@ -65,7 +65,6 @@ function FormCard({ permission, active, enter }: { permission: Permission; activ
   };
   return (
     <CardShell label="Request for input" tone="warning" enter={enter} sessionId={permission.sessionId} icon={<FormInput aria-hidden className="size-icon" />} title={copy.title(req.serverName)}>
-      <p className="mt-1 text-xs text-muted-foreground">{copy.from(req.serverName)}</p>
       {req.message ? <p data-elicitation-message className="mt-2 whitespace-pre-wrap wrap-anywhere text-sm text-foreground">{req.message}</p> : null}
       <form ref={root} onSubmit={submit} noValidate aria-label={copy.title(req.serverName)} className="mt-3 flex flex-col gap-3">
         {fields.length === 0 ? <p className="text-sm text-muted-foreground">{copy.noFields}</p> : null}
@@ -75,9 +74,9 @@ function FormCard({ permission, active, enter }: { permission: Permission; activ
         ))}
         {total > fields.length ? <p className="text-xs text-muted-foreground">{copy.tooMany(fields.length, total)}</p> : null}
         <Footer>
-          <Button type="submit" size="sm" disabled={tried && !valid}>{copy.submit}</Button>
-          <Tooltip label={copy.declineHint}><Button type="button" size="sm" variant="ghost" onClick={() => reply('decline')}>{copy.decline}</Button></Tooltip>
-          <Tooltip label={copy.cancelHint}><Button type="button" size="sm" variant="quiet" onClick={() => reply('cancel')}>{copy.cancel}</Button></Tooltip>
+          <Button type="submit" size="sm" variant="primary" disabled={tried && !valid}>{copy.submit}</Button>
+          <Tooltip label={copy.declineHint}><Button type="button" size="sm" variant="secondary" onClick={() => reply('decline')}>{copy.decline}</Button></Tooltip>
+          <Tooltip label={copy.laterHint}><Button type="button" size="sm" variant="quiet" onClick={() => reply('cancel')}>{copy.later}</Button></Tooltip>
         </Footer>
       </form>
     </CardShell>
@@ -93,7 +92,7 @@ function FieldRow({ field: f, value, error, onChange, onBlur }: { field: Field; 
     control = (
       <div className="flex items-center gap-1 text-sm text-foreground">
         <Check {...common} checked={value === true} onChange={(e) => onChange(e.target.checked)} />
-        <label htmlFor={id}>{f.label}{f.required ? <span className="text-muted-foreground"> · {copy.required}</span> : null}</label>
+        <label htmlFor={id}>{f.label}{f.required ? null : <span className="text-muted-foreground"> · {copy.optional}</span>}</label>
       </div>
     );
   } else if (f.kind === 'select') {
@@ -102,7 +101,7 @@ function FieldRow({ field: f, value, error, onChange, onBlur }: { field: Field; 
       <RadioGroup label={f.label} className="gap-1">
         {opts.map((o) => (
           <Radio key={o.value} name={id} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} onBlur={onBlur}
-            className={cn('rounded-md border px-2.5 py-1.5 text-sm hover:bg-hover', value === o.value ? 'border-input bg-hover' : 'border-transparent')}>
+            className={cn('-mx-2.5 rounded-md border px-2.5 py-1.5 type-ui hover:bg-hover', value === o.value ? 'border-input bg-hover' : 'border-transparent')}>
             <span className="text-foreground">{o.label}</span>
           </Radio>
         ))}
@@ -127,10 +126,21 @@ function FieldRow({ field: f, value, error, onChange, onBlur }: { field: Field; 
       </div>
     );
   } else if (f.kind === 'number') {
-    control = <Input {...common} type="number" inputMode="decimal" step={f.integer ? 1 : 'any'} {...(f.min !== undefined ? { min: f.min } : {})} {...(f.max !== undefined ? { max: f.max } : {})}
-      value={value === undefined ? '' : String(value)} onChange={(e) => onChange(e.target.value === '' ? undefined : e.target.valueAsNumber)} />;
+    control = <Input {...common} type="text" inputMode="decimal" autoComplete="off" className="w-28"
+      value={value === undefined ? '' : String(value)} onChange={(e) => onChange(e.target.value === '' ? undefined : e.target.value)} />;
+  } else if (f.format === 'date' || f.format === 'date-time') {
+    // A date schema stores YYYY-MM-DD. A date-time schema stores YYYY-MM-DDTHH:mm. Bounds stay off: min and max on a field are numbers.
+    control = (
+      <DateTime
+        {...common}
+        label={f.label}
+        mode={f.format === 'date' ? 'date' : 'datetime'}
+        value={typeof value === 'string' ? value : ''}
+        onValueChange={(v) => onChange(v === '' ? undefined : v)}
+      />
+    );
   } else {
-    const type = f.secret ? 'password' : f.format === 'email' ? 'email' : f.format === 'date' ? 'date' : f.format === 'date-time' ? 'datetime-local' : 'text';
+    const type = f.secret ? 'password' : f.format === 'email' ? 'email' : 'text';
     control = <Input {...common} type={type} autoComplete="off" maxLength={f.maxLength ?? ELICITATION.textMaxChars}
       value={typeof value === 'string' ? value : ''} onChange={(e) => onChange(e.target.value)} />;
   }
@@ -138,7 +148,7 @@ function FieldRow({ field: f, value, error, onChange, onBlur }: { field: Field; 
     <div data-elicitation-field={f.name} className="flex min-w-0 flex-col gap-1">
       {f.kind !== 'boolean' ? (
         <label id={`${id}-l`} htmlFor={f.kind === 'text' || f.kind === 'number' ? id : undefined} className="text-sm font-medium text-foreground">
-          {f.label}{f.required ? <span className="font-normal text-muted-foreground"> · {copy.required}</span> : null}
+          {f.label}{f.required ? null : <span className="font-normal text-muted-foreground"> · {copy.optional}</span>}
         </label>
       ) : null}
       {f.description ? <p id={`${id}-d`} className="text-xs text-muted-foreground">{f.description}</p> : null}
@@ -164,7 +174,6 @@ function UrlCard({ permission, active, enter }: { permission: Permission; active
   const rest = u.ok ? u.url.replace(u.host, '\u0000').split('\u0000') : [];
   return (
     <CardShell label="Request to open a page" tone="warning" enter={enter} sessionId={permission.sessionId} icon={<ExternalLink aria-hidden className="size-icon" />} title={copy.titleUrl(req.serverName)}>
-      <p className="mt-1 text-xs text-muted-foreground">{copy.from(req.serverName)}</p>
       {req.message ? <p data-elicitation-message className="mt-2 whitespace-pre-wrap wrap-anywhere text-sm text-foreground">{req.message}</p> : null}
       {u.ok ? (
         <div className="mt-2 flex flex-col gap-1">
@@ -178,9 +187,9 @@ function UrlCard({ permission, active, enter }: { permission: Permission; active
       ) : <p role="alert" className="mt-2 text-sm text-danger-text">{copy.badUrl}</p>}
       <p className="mt-2 text-xs text-muted-foreground">{copy.urlConsent}</p>
       <Footer>
-        <Button ref={open} size="sm" disabled={!u.ok} onClick={go}>{copy.openPage}</Button>
-        <Tooltip label={copy.declineHint}><Button size="sm" variant="ghost" onClick={() => reply('decline')}>{copy.decline}</Button></Tooltip>
-        <Tooltip label={copy.cancelHint}><Button size="sm" variant="quiet" onClick={() => reply('cancel')}>{copy.cancel}</Button></Tooltip>
+        <Button ref={open} size="sm" variant="primary" disabled={!u.ok} onClick={go}>{copy.openPage}</Button>
+        <Tooltip label={copy.declineHint}><Button size="sm" variant="secondary" onClick={() => reply('decline')}>{copy.decline}</Button></Tooltip>
+        <Tooltip label={copy.laterHint}><Button size="sm" variant="quiet" onClick={() => reply('cancel')}>{copy.later}</Button></Tooltip>
       </Footer>
     </CardShell>
   );
