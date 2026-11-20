@@ -6,7 +6,7 @@ import { repairReplays } from '@idx/protocol/replay-repair';
 import type { Message } from '@idx/protocol/schemas';
 import { isReachabilityError, phoneShip, queueSend, stepTitleNow } from '@idx/phone-core';
 import { hrefOf, loadChat, loadResult, loadSafety, useConn } from '../app';
-import { enqueue, readOutbox, writeOutbox } from '../outbox';
+import { clearFailedSend, enqueue, markFailedSend, readOutbox, writeOutbox } from '../outbox';
 import { prependChat, upsertSession, usePhone } from '../store';
 import { MessageView, RichText, resultsOf } from '../parts/Message';
 import { useWide } from './Home';
@@ -243,6 +243,7 @@ export function ChatScreen({ id }: { id: string }) {
     setError(null);
     try {
       const r = await conn.call('session.send', { id, input: { text: t } }) as { messageId?: string } | undefined;
+      clearFailedSend(id);
       if (r?.messageId) setSentId(r.messageId);
       stick.current = true;
       return 'sent';
@@ -256,6 +257,7 @@ export function ChatScreen({ id }: { id: string }) {
         return 'queued';
       }
       setError(raw);
+      markFailedSend(id);
       setFailedText(t);
       return 'failed';
     } finally {

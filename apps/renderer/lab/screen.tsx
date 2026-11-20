@@ -51,7 +51,8 @@ export type LabScene =
   | 'age'
   | 'snooze'
   | 'question'
-  | 'mcp';
+  | 'mcp'
+  | 'claude-missing';
 
 const COMMAND = {
   'approval-safe': 'git status',
@@ -101,7 +102,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   const profile = agy
     ? makeProfile({ id: 'personal', label: 'Antigravity', provider: 'gemini', kind: 'antigravity-google' })
     : makeProfile({ id: 'personal', label: 'Personal', provider: 'claude', kind: 'claude-subscription' });
-  const fresh = scene === 'new-chat';
+  const fresh = scene === 'new-chat' || scene === 'claude-missing';
   const running = scene === 'turn-empty' || scene === 'quiet';
   const sidebar = scene === 'sidebar';
   const session = makeSession({
@@ -169,6 +170,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   const host = createFakeHost({
     'project.list': () => (sidebar ? [project, project2] : [project]),
     'profile.list': () => [profile],
+    ...(scene === 'claude-missing' ? { 'claude.check': () => ({ found: false, signedIn: null, tried: Array.from({ length: 20 }, (_, i) => `/opt/tools/place-${i + 1}/bin/claude`), error: 'Claude Code not found' }) } : {}),
     'account.models': () => ({ models: [{ value: 'claude-opus', displayName: 'Claude Opus', isDefault: true }], source: 'cli' as const }),
     'window.list': () => [{
       id: 'w1', kind: 'project', bounds: { x: 0, y: 0, width: CAPTURE_FIXTURE.width, height: CAPTURE_FIXTURE.height },
@@ -192,6 +194,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     profiles: [profile],
     windowProjectIds: sidebar ? ['p1', 'p2'] : ['p1'],
     activeProjectId: 'p1',
+    ...(scene === 'claude-missing' ? { claudeNotice: { key: 'p1', cli: 'claude' as const } } : {}),
     sessions: Object.fromEntries(sessions.map((s) => [s.id, s])),
     activeSessionByProject: sidebar ? { p1: 's5', p2: 's6' } : { p1: fresh ? null : 's1' },
     ...(sidebar ? { nav: { ...DEFAULT_NAV, expanded: ['p1', 'p2'], otherOpen: true } } : {}),

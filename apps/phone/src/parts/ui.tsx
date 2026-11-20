@@ -128,7 +128,7 @@ export const ago = relTime;
 /** A titled group of rows. `tone` colours the count: amber only for Needs you (tinted, readable), grey otherwise. */
 export function Section({ title, count, children, action, tone = 'quiet' }: { title: string; count?: number; children: ReactNode; action?: ReactNode; tone?: 'needs' | 'quiet' }) {
   return (
-    <section className="section">
+    <section className="section" data-tone={tone}>
       <div className="section-head">
         <h2>{title}{count ? <span className={`count count-${tone}`}>{count}</span> : null}</h2>
         {action}
