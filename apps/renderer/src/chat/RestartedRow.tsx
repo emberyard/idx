@@ -38,11 +38,11 @@ export function RestartedRow({ sessionId, messageId, detail }: { sessionId: stri
   const rest = (detail ?? RESTART_RESUME.copy.rowDetail).replace(new RegExp(`^${RESTART_RESUME.copy.row}\\s*·\\s*`), '');
   return (
     <div data-notice="restarted" className="flex flex-col items-start gap-2 text-sm text-muted-foreground">
-      <p className="min-w-0">{RESTART_RESUME.copy.row}{rest ? ` ${rest}` : ''}</p>
+      <p className="min-w-0">{RESTART_RESUME.copy.row}{rest ? `. ${rest}` : ''}</p>
       {latest && mark && canContinue ? (
         <span className="flex items-center gap-2">
-          <Button size="sm" variant="secondary" disabled={busy} data-action="continue-restart" onClick={() => run(() => sa.continueAfterRestart(sessionId))}>{RESTART_RESUME.copy.continue}</Button>
-          <Button size="sm" variant="secondary" disabled={busy} data-action="dismiss-restart" onClick={() => run(() => sa.dismissRestart(sessionId))}>{RESTART_RESUME.copy.dismiss}</Button>
+          <Button size="sm" variant="primary" disabled={busy} data-action="continue-restart" onClick={() => run(() => sa.continueAfterRestart(sessionId))}>{RESTART_RESUME.copy.continue}</Button>
+          <Button size="sm" variant="quiet" disabled={busy} data-action="dismiss-restart" onClick={() => run(() => sa.dismissRestart(sessionId))}>{RESTART_RESUME.copy.dismiss}</Button>
         </span>
       ) : null}
     </div>

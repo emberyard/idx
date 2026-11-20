@@ -30,3 +30,11 @@ it('keeps the label visible when a long description (a project path) shares the 
   expect(screen.getByText('website').className).toMatch(/\bshrink-0\b/);
   expect(screen.getByText(/very\/long/).className).toMatch(/\bflex-1\b.*\btruncate\b/);
 });
+it('never cuts the meta mid-word: it keeps its width and does not truncate', () => {
+  render(<Listbox id="lb" label="Needs you" activeId={null} onActiveChange={() => {}} onSelect={() => {}} emptyText=""
+    options={[{ id: 'a', label: 'Allow the deploy', description: 'x'.repeat(200), meta: 'Medium risk · 2m' }]} />);
+  const meta = screen.getByText('Medium risk · 2m');
+  expect(meta.className).toMatch(/\bshrink-0\b/);
+  expect(meta.className).toMatch(/\bwhitespace-nowrap\b/);
+  expect(meta.className).not.toMatch(/\btruncate\b/);
+});

@@ -41,7 +41,11 @@ describe('App', () => {
     expect(down.querySelector('.app-drag')).not.toBeNull();
     expect(down.querySelector('.w-traffic-inset')).not.toBeNull();
     expect(down).toHaveTextContent('The background service stopped');
-    expect(down).toHaveTextContent('Retry to connect again');
+    expect(down).toHaveTextContent('Try again to connect');
+    // The raw error is behind one toggle, never in the sentence.
+    expect(down).not.toHaveTextContent('ECONNREFUSED');
+    fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
+    expect(down).toHaveTextContent('ECONNREFUSED');
     fail = false;
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     // No projects: the window launches into Home (ticket 727), not an empty state.

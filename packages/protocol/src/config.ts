@@ -2713,7 +2713,7 @@ export const LAYOUT = {
   settingsColumnWidth: 720,
   /** IDX-1183: Activity and Projects are one centred column too (it was the whole window: 2400 px tables of 13 px text on a 4K screen); IDX-1183 r2: Activity is one 960 column of full-width cards. */
   activityColumnWidth: 960,
-  projectsColumnWidth: 2400,
+  projectsColumnWidth: 1280,
   settingsTopNavBelow: 1100,
   /**
    * IDX-204: the sidebar's windows tip card starts collapsed to its title in a window shorter than this (the user's own choice wins).
@@ -9357,8 +9357,10 @@ export const INTERRUPT = {
 /** The full-window state when the background service is not connected. */
 export const HOST_WINDOW = {
   title: 'The background service stopped',
-  what: 'Your chats are still saved on this Mac. Retry to connect again. If it stays stopped, quit the app and open it once more.',
+  what: 'Your chats are still saved on this Mac. Try again to connect. If it stays stopped, quit the app and open it once more.',
   retry: 'Try again',
+  /** The raw error sits behind this toggle. */
+  showDetails: 'Show details',
 } as const;
 
 export const RESTART_RESUME = {
@@ -9393,7 +9395,7 @@ export const RESTART_RESUME = {
   },
   copy: {
     row: 'Interrupted by restart',
-    rowDetail: 'This stopped while it was running. Continue?',
+    rowDetail: 'IDX restarted while this chat was running.',
     rowWaiting: 'Interrupted by restart · the request below is asked again; nothing was answered for you',
     continue: 'Continue',
     dismiss: 'Dismiss',
@@ -13631,7 +13633,6 @@ export const PHONE_CHAT_V2 = {
     macUnreachable: 'Mac not reachable',
     queuedSend: 'Will send when the Mac is back',
     details: 'Details',
-    hideDetails: 'Hide details',
     errorGeneric: 'That did not work. Try again.',
     send: 'Send',
   },

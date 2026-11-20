@@ -25,8 +25,8 @@ function HostDown({ detail, onRetry }: { detail: string | null; onRetry: () => v
         <div aria-hidden className="w-traffic-inset shrink-0" />
       </div>
       <div className="flex min-h-0 flex-1 items-center justify-center px-6">
-        <EmptyState icon={PlugZap} title={HOST_WINDOW.title} description={detail ? `${HOST_WINDOW.what} ${detail}` : HOST_WINDOW.what}
-          action={<Button onClick={onRetry}>{HOST_WINDOW.retry}</Button>} />
+        <EmptyState icon={PlugZap} title={HOST_WINDOW.title} description={HOST_WINDOW.what}
+          action={<div className="flex flex-col items-center gap-2"><Button onClick={onRetry}>{HOST_WINDOW.retry}</Button>{detail ? <Fold label={HOST_WINDOW.showDetails} data-host-down-details><p className="max-w-prose text-meta text-muted-foreground [overflow-wrap:anywhere]">{detail}</p></Fold> : null}</div>} />
       </div>
     </div>
   );
@@ -76,7 +76,7 @@ import { createIdxStore, type IdxStore } from '../store/store';
 import { usePrefs } from '../theme/prefs';
 import { useBrowserPrefsSync } from '../settings/BrowserSettings';
 import { PendingAllowWatch } from '../approval/PendingAllowWatch';
-import { Button, EmptyState, ToastViewport } from '../ui';
+import { Button, EmptyState, Fold, ToastViewport } from '../ui';
 import { BootSkeleton, BootVeil } from '../shell/BootSkeleton';
 import { WhatsNewCard } from '../shell/WhatsNew';
 import { ChatColumns } from './ChatColumns';

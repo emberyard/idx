@@ -73,7 +73,7 @@ export const Truncate = memo(function Truncate({ text, full, lines = 1, children
   const over = lines > 1 ? over2 : over1;
   const title = full && full !== text ? full : over ? text : undefined;
   // One ellipsis, from CSS. A string that already ends in dots must not grow a second one when the box also cuts it.
-  const shown = over ? text.replace(/(?:\s*(?:\.{3}|\u2026))+\s*$/u, '').trimEnd() : text;
+  const shown = over ? text.replace(/(?:\s*(?:\.{3}|\u2026))+\s*$/u, '').trimEnd() : text.replace(/\s*\.{3}\s*$/u, '\u2026');
   return <span ref={ref} data-kit="truncate" data-variant={lines > 1 ? 'multi-line' : 'one-line'} {...data} title={title} className={cn('min-w-0', lines > 1 ? 'line-clamp-2 text-ellipsis whitespace-normal break-words' : 'truncate', className)}>{children ?? shown}</span>;
 });
 

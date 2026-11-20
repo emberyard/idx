@@ -419,6 +419,8 @@ describe('the row form', () => {
     const line = document.querySelector('[data-inbox-action-line]');
     expect(line?.className).toContain('grid-cols-[auto_minmax(0,1fr)]');
     expect(line?.querySelector('[data-testid="approval-actions"]')?.parentElement?.parentElement?.className).toContain('justify-self-end');
+    expect(tid('approval-command')).toHaveAttribute('title', long);
+    expect(tid('approval-command')).toHaveTextContent(/^pnpm run very-long-argument.*very-long-argument\s*$/);
     mouse(tid('approval-show-all'));
     expect(tid('approval-command')).toHaveAttribute('data-clamped', 'false');
     expect(tid('approval-command')).toHaveTextContent(/pnpm run/);

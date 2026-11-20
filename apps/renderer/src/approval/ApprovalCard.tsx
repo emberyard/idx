@@ -164,7 +164,7 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
   const riskChipHint = tier === 'high' ? `${riskHint(permission)}. ${APPROVAL_FLOW.copy.highNote}` : riskHint(permission);
   const canAnswer = (state === 'idle' || state === 'failed') && !resuming;
 
-  const plainAsk = steps ? commandHeadline(steps, agent, heldSteps.map((h) => h.text)) : title;
+  const plainAsk = title;
   const rowLine = variant === 'row' ? <RowHead permission={permission} now={age} showProject={showProject} showChip={!compact} /> : null;
   const reasonLine = permission.held
     ? <HeldLine held={permission.held} {...(variant === 'row' ? { className: 'mt-1' } : {})} />
@@ -283,7 +283,7 @@ function RowHead({ permission, now, showProject, showChip = true }: { permission
  * Row form, line 3: what it asks. One mono line that gives up its MIDDLE when it does not fit ("pnpm --filter web test … --reporter=verbose":
  * the start says what it is, the end says how it ends), the whole text on hover (title) and, wrapped, in the expanded state (Show all).
  */
-function RowCommand({ permission, command, showAll, onShowAll, className, expandable, hideToggle = false }: { permission: Permission; command: string | null; showAll: boolean; onShowAll: () => void; className?: string; /** A reason or other detail is waiting behind Show all. */ expandable?: boolean; hideToggle?: boolean }) {
+function RowCommand({ permission, command, showAll, onShowAll, className, expandable }: { permission: Permission; command: string | null; showAll: boolean; onShowAll: () => void; className?: string; /** A reason or other detail is waiting behind Show all. */ expandable?: boolean }) {
   const text = command ?? toolSummary(permission.tool, permission.input);
   const flat = text.replace(/\s+/g, ' ').trim();
   const head = useRef<HTMLSpanElement>(null);
@@ -299,7 +299,7 @@ function RowCommand({ permission, command, showAll, onShowAll, className, expand
           <span ref={head} className="min-w-0 overflow-hidden text-ellipsis whitespace-pre">{start}</span>{end ? <span className="shrink-0 whitespace-pre">{end}</span> : null}
         </code>
       )}
-      {!hideToggle && long ? <Button size="xs" variant="quiet" data-testid="approval-show-all" aria-expanded={showAll} onClick={onShowAll}>{showAll ? APPROVAL_CARD.copy.showLess : APPROVAL_CARD.copy.showAllLines}</Button> : null}
+      {long ? <Button size="xs" variant="quiet" data-testid="approval-show-all" aria-expanded={showAll} onClick={onShowAll}>{showAll ? APPROVAL_CARD.copy.showLess : APPROVAL_CARD.copy.showAllLines}</Button> : null}
     </div>
   );
 }

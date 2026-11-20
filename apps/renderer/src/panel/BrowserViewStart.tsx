@@ -94,7 +94,7 @@ export function BrowserStartPage({ projectId, servers, recent, onOpen, onClearRe
         ) : null}
         <section aria-label="Dev servers" className="flex flex-col gap-1">
           {servers.length === 0 ? (
-            <EmptyState compact centered icon={Globe} title={copy.noServer} />
+            <EmptyState compact centered icon={Globe} title={copy.noServer} description={mine.length === 0 && web.length === 0 ? copy.hint : null} />
           ) : <><h2 className="px-2 group-label text-muted-foreground">{copy.running}</h2>{servers.map((s) => (
             <DevServerRow key={s.port} projectId={projectId} server={s} rowCls={rowCls} onOpen={onOpen} />
           ))}</>}
@@ -116,7 +116,6 @@ export function BrowserStartPage({ projectId, servers, recent, onOpen, onClearRe
             ))}
           </section>
         ) : null}
-        {mine.length === 0 && servers.length === 0 && web.length === 0 ? <p className="px-2 text-sm text-muted-foreground">{copy.hint}</p> : null}
       </div>
     </div>
   );

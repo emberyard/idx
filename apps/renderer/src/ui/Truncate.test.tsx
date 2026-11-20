@@ -62,6 +62,11 @@ describe('Truncate', () => {
     }
   });
 
+  it('a text that ends in three dots shows one ellipsis character even when it fits', () => {
+    render(<Truncate text="Reading..." />);
+    expect(screen.getByText('Reading\u2026')).toBeInTheDocument();
+  });
+
   it('splitPath', () => {
     expect(splitPath('a/b/c.ts')).toEqual({ dir: 'a/b/', base: 'c.ts' });
     expect(splitPath('README.md')).toEqual({ dir: '', base: 'README.md' });
