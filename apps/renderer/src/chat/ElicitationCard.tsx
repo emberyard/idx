@@ -6,7 +6,7 @@ import { preload } from '../host/preload';
 import type { Permission } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useActions } from '../store/context';
-import { Button, Check, Input, Select, Tooltip } from '../ui';
+import { Button, Check, DateTime, Input, Radio, Select, Tooltip } from '../ui';
 import { buildContent, type Field, fieldError, type FieldValue, type FormValues, initialValues, parseSchema, urlParts } from './elicitationForm';
 import { CardShell, StoppedNote } from './PermissionCard';
 
@@ -99,10 +99,10 @@ function FieldRow({ field: f, value, error, onChange, onBlur }: { field: Field; 
     control = opts.length <= ELICITATION.radioMax ? (
       <div role="radiogroup" aria-labelledby={`${id}-l`} className="flex flex-col gap-1">
         {opts.map((o) => (
-          <label key={o.value} className={cn('flex cursor-pointer items-center gap-2 rounded-md border px-2.5 py-1.5 text-sm hover:bg-hover', value === o.value ? 'border-input bg-hover' : 'border-transparent')}>
-            <input type="radio" name={id} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} onBlur={onBlur} className="accent-current" />
+          <Radio key={o.value} name={id} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} onBlur={onBlur}
+            className={cn('rounded-md border py-1.5 text-sm', value === o.value ? 'border-input' : 'border-transparent')}>
             <span className="text-foreground">{o.label}</span>
-          </label>
+          </Radio>
         ))}
       </div>
     ) : (
@@ -125,10 +125,21 @@ function FieldRow({ field: f, value, error, onChange, onBlur }: { field: Field; 
       </div>
     );
   } else if (f.kind === 'number') {
-    control = <Input {...common} type="number" inputMode="decimal" step={f.integer ? 1 : 'any'} {...(f.min !== undefined ? { min: f.min } : {})} {...(f.max !== undefined ? { max: f.max } : {})}
-      className="w-28" value={value === undefined ? '' : String(value)} onChange={(e) => onChange(e.target.value === '' ? undefined : e.target.valueAsNumber)} />;
+    control = <Input {...common} type="text" inputMode="decimal" autoComplete="off" className="w-28"
+      value={value === undefined ? '' : String(value)} onChange={(e) => onChange(e.target.value === '' ? undefined : e.target.value)} />;
+  } else if (f.format === 'date' || f.format === 'date-time') {
+    // A date schema stores YYYY-MM-DD. A date-time schema stores YYYY-MM-DDTHH:mm. Bounds stay off: min and max on a field are numbers.
+    control = (
+      <DateTime
+        {...common}
+        label={f.label}
+        mode={f.format === 'date' ? 'date' : 'datetime'}
+        value={typeof value === 'string' ? value : ''}
+        onValueChange={(v) => onChange(v === '' ? undefined : v)}
+      />
+    );
   } else {
-    const type = f.secret ? 'password' : f.format === 'email' ? 'email' : f.format === 'date' ? 'date' : f.format === 'date-time' ? 'datetime-local' : 'text';
+    const type = f.secret ? 'password' : f.format === 'email' ? 'email' : 'text';
     control = <Input {...common} type={type} autoComplete="off" maxLength={f.maxLength ?? ELICITATION.textMaxChars}
       value={typeof value === 'string' ? value : ''} onChange={(e) => onChange(e.target.value)} />;
   }

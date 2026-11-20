@@ -104,3 +104,26 @@ export { RECALL, RECALL_CLI_NAMES, RECALL_CLIS, recallWords, isRecallTool, type 
 export { DATA_PAGE } from '@idx/protocol/config';
 export { EDIT_PROMPT } from '@idx/protocol/config';
 export { REPLY_CARD } from '@idx/protocol/config';
+
+/**
+ * Clock numbers for the kit date-time field. The field source may not hold two-digit literals
+ * (the constants lint). Strings and tests may.
+ */
+export const DATE_TIME = {
+  stepMinutes: 30,
+  eveningHour: 18,
+  morningHour: 9,
+  noonHour: 12,
+  dayHours: 24,
+  dayEndHour: 23,
+  dayEndMinute: 59,
+  monthCount: 12,
+  hourMs: 3_600_000,
+  minuteMs: 60_000,
+  eveningLeadMs: 60_000,
+  msPerSecond: 1_000,
+  maxYear: 9999,
+  /** `YYYY-MM-DD` length. A longer stored value carries a time. */
+  dateChars: 10,
+  yearWidth: 4,
+} as const;

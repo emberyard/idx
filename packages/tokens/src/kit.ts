@@ -19,7 +19,7 @@ export type KitName =
   | 'Button' | 'IconButton' | 'Input' | 'SearchField' | 'Textarea' | 'Select' | 'Field' | 'Switch' | 'Check' | 'Segmented' | 'Tabs'
   | 'Row' | 'Card' | 'Notice' | 'Badge' | 'Chip' | 'Meter' | 'Table' | 'DropdownMenu' | 'Listbox' | 'Popover' | 'Dialog' | 'DialogFooter'
   | 'Sheet' | 'Toast' | 'Tooltip' | 'EmptyState' | 'Loader' | 'Skeleton' | 'Kbd' | 'Fold' | 'StatusGlyph' | 'Truncate' | 'VirtualList'
-  | 'ResizeHandle' | 'StopConfirm' | 'TextLink' | 'Radio' | 'RadioGroup' | 'FoldToggle' | 'FoldHeader' | 'DateRange';
+  | 'ResizeHandle' | 'StopConfirm' | 'TextLink' | 'Radio' | 'RadioGroup' | 'FoldToggle' | 'FoldHeader' | 'DateRange' | 'DateTime';
 
 export interface KitSpec {
   variants: readonly string[];
@@ -205,6 +205,20 @@ export const KIT: Readonly<Record<KitName, KitSpec>> = {
   ResizeHandle: spec({ variants: ['horizontal', 'vertical'], states: ['rest', 'hover', 'pressed', 'focus'], tokens: [...overlay, 'focus', 'border'], radius: 'sm', motion: 'fast', role: 'separator', minTarget: T(8), surfaces: D }),
   StopConfirm: spec({ variants: ['confirm', 'destructive'], states: ['rest', 'focus'], tokens: ['foreground', 'danger-solid', 'on-danger', 'focus'], radius: 'md', motion: null, role: 'alertdialog', minTarget: T(24), surfaces: D }),
   DateRange: spec({ variants: ['range'], states: ['rest', 'open'], roles: { range: { rest: 'background', open: 'popover' } }, ink: { range: { rest: 'muted-foreground', open: 'foreground' } }, tokens: ['background', 'popover', 'foreground', 'foreground-strong', 'muted-foreground', 'subtle-foreground', 'field-border', ...overlay, 'focus'], radius: 'md', motion: 'base', role: 'button', minTarget: T(28), surfaces: D }),
+  DateTime: spec({
+    variants: ['datetime', 'date'], sizes: { desktop: { md: 32, sm: 28 } },
+    states: ['rest', 'hover', 'focus', 'disabled', 'invalid', 'open'],
+    roles: {
+      datetime: { rest: 'background', hover: 'background', focus: 'background', disabled: 'background', invalid: 'background', open: 'popover' },
+      date: { rest: 'background', hover: 'background', focus: 'background', disabled: 'background', invalid: 'background', open: 'popover' },
+    },
+    ink: {
+      datetime: { rest: 'foreground', disabled: 'subtle-foreground', invalid: 'danger-text', open: 'foreground' },
+      date: { rest: 'foreground', disabled: 'subtle-foreground', invalid: 'danger-text', open: 'foreground' },
+    },
+    tokens: ['background', 'popover', 'foreground', 'foreground-strong', 'muted-foreground', 'subtle-foreground', 'danger-text', 'field-border', ...overlay, 'focus', 'border'],
+    radius: 'md', motion: 'base', role: 'combobox', minTarget: T(28), surfaces: D,
+  }),
 };
 
 export const KIT_NAMES = Object.keys(KIT) as readonly KitName[];
