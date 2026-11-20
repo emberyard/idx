@@ -5,7 +5,7 @@ import type { ChatOptions, EffortId, ModelInfo } from '../host/rpc';
 import { useActions, useClient, useIdx } from '../store/context';
 import { isAntigravityAgent } from '../store/profiles';
 import { useChatSessionId } from '../store/chatScope';
-import { Button, type MenuEntry, DropdownMenu } from '../ui';
+import { Button, type MenuEntry, DropdownMenu, Tooltip } from '../ui';
 import { useAccountCapabilities } from '../accounts/capabilities';
 import { chipModel, isDefaultModel, useChatAgent, useChatModels } from './models';
 import { DimmedChip } from './DimmedChip';
@@ -78,9 +78,11 @@ export function EffortPicker({ compact = false, className, hideDimmed = false }:
   return (
     <DropdownMenu label={CHAT_OPTIONS.effortTitle} side="top" entries={entries}
       trigger={(p) => (
-        <Button {...p} aria-label={name} title={name} variant="ghost" data-picker="effort" className={`h-control-sm shrink-1000000! gap-1 px-2 text-muted-foreground min-w-(--picker-min) ${className ?? ''}`}>
+        <Tooltip label={name} className="min-w-0 max-w-full shrink-1000000!">
+        <Button {...p} aria-label={name} variant="ghost" data-picker="effort" className={`h-control-sm shrink-1000000! gap-1 px-2 text-muted-foreground min-w-(--picker-min) ${className ?? ''}`}>
           <Brain />{compact ? null : <span data-picker-label className="truncate">{effortLabel(shown)}</span>}<ChevronDown />
         </Button>
+        </Tooltip>
       )} />
   );
 }

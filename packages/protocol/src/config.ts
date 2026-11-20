@@ -1317,16 +1317,14 @@ export const PHONE_USAGE = {
     unknownHint: 'Not reported yet. It shows after a chat on this account runs.',
     notReported: 'Not reported by this agent',
     resets: (when: string): string => `Resets ${when}`,
-    /** IDX-1256: how long until a window resets, then the clock: "Resets in 3 h 20 m · Fri 09:00". */
+    /** IDX-1256: how long until the window resets, then when: "Resets in 3 h 20 m · Fri 09:00". */
     resetsIn: (left: string, when: string): string => `Resets in ${left} · ${when}`,
-    /** Short duration parts for `resetsIn` ("2 d 4 h", "3 h 20 m", "12 m"). */
-    span: { d: (n: number): string => `${n} d`, h: (n: number): string => `${n} h`, m: (n: number): string => `${n} m` },
-    /** The clock of a reset later today. */
-    today: (clock: string): string => `today ${clock}`,
     /** Short weekday, used when a reset is more than a day away. */
     weekdays: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as readonly string[],
     reported: (age: string): string => `Reported ${age}`,
     used: (pct: number): string => `${pct}% used`,
+    /** The word after the big percent on the iPhone's Usage card (IDX-1256): "81% used". */
+    usedWord: 'used',
     /** Share still available (the bar is how much is used; the words say what is left). */
     left: (pct: number): string => `${pct}% left`,
     state: { limited: 'At the limit', near: 'Close to the limit', ok: 'Room left', unknown: 'Unknown' } as Readonly<Record<'limited' | 'near' | 'ok' | 'unknown', string>>,
@@ -11004,6 +11002,18 @@ export const USAGE_BAR = {
     measured: 'Reported by Claude',
     estimated: 'Worked out by IDX',
     label: 'Usage bar',
+    /** IDX-1247: the sidebar footer previews the open chat's account (the account a new chat would use when no chat is open). */
+    previewAria: (who: string, figure: string) => `Usage for ${who}: ${figure}. Show usage for every account`,
+    usedShort: (pct: number) => `${pct}%`,
+    limitShort: 'Limit',
+    noPlanLimit: 'No plan limit',
+    /** "used this week" under the big number. */
+    usedOf: (window: string) => `used ${window}`,
+    limitOf: (window: string) => `limit reached ${window}`,
+    /** Relative and absolute together: "Resets in 3 h 20 m · Fri 09:00". */
+    resetsBoth: (relative: string, absolute: string) => `Resets ${relative} · ${absolute}`,
+    thisChat: 'This chat',
+    otherAccounts: 'Other accounts',
   },
 } as const;
 

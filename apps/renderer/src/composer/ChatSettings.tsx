@@ -17,7 +17,7 @@ import { isAntigravity, isMetered, kindInfo } from '../store/profiles';
 import { EMPTY_MESSAGES } from '../store/store';
 import { usePrefs } from '../theme/prefs';
 import type { Profile } from '../host/rpc';
-import { Button, Fold, RadioGroup, Row as KitRow } from '../ui';
+import { Button, Fold, RadioGroup, Row as KitRow, Tooltip } from '../ui';
 import { ModeGlyph } from '../ui/ModeGlyph';
 import { type ChatOptionControls, effortControl, effortLabel, useChatOptionControls, useChatOptionsState } from './ChatOptionsPickers';
 import { chipModel, isAutoChoice, buildModelMenu, modelChipLabel, useChatAgent, useChatModels } from './models';
@@ -267,12 +267,14 @@ export function ChatSettingsChip({ compact = true, toolbar = true }: { compact?:
   const title = `${CHAT_SETTINGS.title}. ${summary}`;
   return (
     <>
-      <Button ref={anchor} type="button" variant="ghost" aria-label={name} title={title} aria-haspopup="dialog" aria-expanded={open} data-testid="chat-settings-chip"
+      <Tooltip label={title} {...(toolbar ? { className: 'min-w-0 max-w-full shrink-1000000000!' } : {})}>
+      <Button ref={anchor} type="button" variant="ghost" aria-label={name} aria-description={title} aria-haspopup="dialog" aria-expanded={open} data-testid="chat-settings-chip"
         {...(toolbar ? { 'data-picker': 'settings' } : {})}
         onClick={() => (open ? close() : setOpen(true))}
         className={toolbar ? 'h-control-sm shrink-1000000000! gap-1 px-2 text-muted-foreground min-w-(--picker-min)' : 'h-control-xs gap-1 px-1.5 text-xs text-muted-foreground'}>
         <SlidersHorizontal className={view.rows.some((r) => r.tone === 'danger') ? 'text-danger-text' : view.rows.some((r) => r.tone === 'attn') ? 'text-attn-text' : undefined} />{compact ? null : <span data-picker-label className="truncate">{CHAT_SETTINGS.chip}</span>}
       </Button>
+      </Tooltip>
       <Popover anchor={anchor} open={open} onClose={close} label={CHAT_SETTINGS.title} side="top" align="start">
         <div data-testid="chat-settings-popover" className="flex flex-col gap-1 p-1">
           <p className="px-2 pt-1 text-xs font-medium text-muted-foreground">{CHAT_SETTINGS.title}</p>

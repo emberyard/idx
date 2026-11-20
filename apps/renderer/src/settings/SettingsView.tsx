@@ -123,9 +123,11 @@ export function SettingsShell() {
   const topNav = width < LAYOUT.settingsTopNavBelow;
   const actions = useActions();
   const back = useBackLabel();
+  const body = useRef<HTMLDivElement>(null);
   return (
-    <Dialog open onOpenChange={(o) => { if (!o) actions.closeSettings(); }} title={SETTINGS_NAV.copy.title} hideTitle size="settings" className="bg-background">
-      <div data-settings-dialog data-settings-pane="dialog" className="flex min-h-0 flex-1 flex-col">
+    <Dialog open onOpenChange={(o) => { if (!o) actions.closeSettings(); }} title={SETTINGS_NAV.copy.title} hideTitle size="settings" className="bg-background" initialFocusRef={body}>
+      {/* Focus starts on the dialog body, so opening Settings shows no focus ring and no tooltip on the close button; Tab goes to search. */}
+      <div ref={body} tabIndex={-1} data-settings-dialog data-settings-pane="dialog" className="flex min-h-0 flex-1 flex-col outline-none">
         <div data-settings-header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border bg-sidebar pr-2 pl-5">
           <span aria-hidden className="type-ui text-foreground-strong">{SETTINGS_NAV.copy.title}</span>
           <Tooltip label={back} keys="esc" side="bottom">

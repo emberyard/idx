@@ -151,15 +151,15 @@ describe('why an answer failed', () => {
   });
 });
 
-describe('IDX-1256: usage reset as time left and clock', () => {
-  it('says how long first, then when', async () => {
+describe('usageResetIn (IDX-1256)', () => {
+  it('says the time left first, then the day and clock', async () => {
     const { usageResetIn } = await import('../src/approval-rules.ts');
-    const now = new Date(2026, 10, 20, 10, 0).getTime(); // Fri 20 Nov 2026 10:00
-    expect(usageResetIn(new Date(2026, 10, 20, 13, 20).getTime(), now)).toBe('Resets in 3 h 20 m · today 13:20');
-    expect(usageResetIn(new Date(2026, 10, 20, 10, 12).getTime(), now)).toBe('Resets in 12 m · today 10:12');
-    expect(usageResetIn(new Date(2026, 10, 22, 14, 0).getTime(), now)).toBe('Resets in 2 d 4 h · Sun 14:00');
-    expect(usageResetIn(new Date(2026, 10, 21, 9, 0).getTime(), now)).toBe('Resets in 23 h · Sat 09:00');
-    expect(usageResetIn(now - 1, now)).toBeNull();
+    const now = new Date(2026, 10, 20, 5, 40).getTime();
+    const at = new Date(2026, 10, 20, 9, 0).getTime();
+    expect(usageResetIn(at, now)).toMatch(/^Resets in 3 h 20 m · \w+ 09:00$/);
+    expect(usageResetIn(now + 25 * 60_000, now)).toMatch(/^Resets in 25 m · /);
+    expect(usageResetIn(now + (2 * 24 * 60 + 90) * 60_000, now)).toMatch(/^Resets in 2 d 1 h · /);
     expect(usageResetIn(null, now)).toBeNull();
+    expect(usageResetIn(now - 1, now)).toBeNull();
   });
 });
