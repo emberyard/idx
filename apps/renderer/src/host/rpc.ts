@@ -63,7 +63,7 @@ export type PanelLayout = WirePanelLayout & {
 export type WireWindow = Omit<ProtocolWindow, 'layout'> & { layout: PanelLayout };
 
 // ---------- Renderer-facing shapes ----------
-export type PanelTab = 'files' | 'browser' | 'diff' | 'terminal' | 'details' | 'reports';
+export type PanelTab = 'files' | 'browser' | 'diff' | 'terminal' | 'details' | 'reports' | 'info';
 export type ConnectionStatus = 'connecting' | 'open' | 'closed';
 /** `other` = socket, FIFO or device: listed, never readable. */
 export interface FileNode { name: string; path: string; kind: 'file' | 'dir' | 'other'; size?: number; children?: FileNode[] }

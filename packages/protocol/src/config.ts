@@ -2207,7 +2207,7 @@ export const TOP_BAR = {
    * IDX-1259: the right side of the header names the four panels it can open (in this order) as buttons with their shortcut on hover;
    * the button of the panel in front is selected. From a window at least `panelLabelsFrom` CSS px wide each shows its name beside the icon.
    */
-  panelToggles: ['diff', 'files', 'browser', 'terminal'] as const,
+  panelToggles: ['info', 'diff', 'files', 'browser', 'terminal'] as const,
   panelLabelsFrom: 1600,
   viewTitle: { settings: 'Settings', chats: 'Chats', archive: 'Archive', tiles: 'Tiles' } as Readonly<Record<string, string>>,
   copy: {
@@ -2314,14 +2314,14 @@ export const PANEL_EMPTY = {
 
 export const PANEL_MENU = {
   label: 'Panel menu',
-  popOutWhat: { files: 'Opens the file shown in its own window', browser: 'Opens this browser tab in its own window', diff: 'Opens the changes in their own window', terminal: 'Opens this terminal in its own window', details: 'Opens this item in its own window', reports: 'Opens this report in its own window' },
+  popOutWhat: { info: 'Details has no window of its own', files: 'Opens the file shown in its own window', browser: 'Opens this browser tab in its own window', diff: 'Opens the changes in their own window', terminal: 'Opens this terminal in its own window', details: 'Opens this item in its own window', reports: 'Opens this report in its own window' },
   /**
    * IDX-1247 (owner issue 3): the panel's tabs are words, never a row of bare icons. Changes first (what the agent did), then the project's
    * Files, the Browser (web pages only), Reports (the HTML reports the agent wrote, apart from the browser), the Terminal, and Opened (what you
    * opened from a chip in the chat; the tab shows only while something is open). Tabs that do not fit go under More.
    */
-  tabLabel: { diff: 'Changes', files: 'Files', browser: 'Browser', reports: 'Reports', terminal: 'Terminal', details: 'Opened' },
-  tabOrder: ['diff', 'files', 'browser', 'reports', 'terminal', 'details'] as const,
+  tabLabel: { info: 'Details', diff: 'Changes', files: 'Files', browser: 'Browser', reports: 'Reports', terminal: 'Terminal', details: 'Opened' },
+  tabOrder: ['info', 'diff', 'files', 'browser', 'reports', 'terminal', 'details'] as const,
   /** Tabs always in the row while the panel is narrow; the rest go under More (the tab in front always shows). */
   tabsFirst: ['diff', 'files', 'browser'] as const,
   moreTabs: 'More',
@@ -2353,9 +2353,86 @@ export const PANEL_MENU = {
     { tab: 'diff', shortcut: 'panel.diff' },
     { tab: 'terminal', shortcut: 'panel.terminal' },
     { tab: 'details', shortcut: 'panel.details' },
+    { tab: 'info', shortcut: 'panel.info' },
   ] as const,
 } as const;
 export type PanelMenuCommand = (typeof PANEL_MENU)['popOutCommand'];
+
+/**
+ * IDX-1265: the chat's Details, one scrolling column of plain sections beside the thread. Every figure is what the CLI or the host reported;
+ * a CLI that reports less says so in words ("not reported by Codex"), never a made-up number.
+ */
+export const CHAT_INFO = {
+  title: 'Details',
+  label: 'Chat details',
+  noChat: 'Open a chat to see its details.',
+  sections: { environment: 'Environment', context: 'Context', limits: 'Limits', used: 'Used in this chat', connectors: 'Tool servers', outputs: 'Outputs' },
+  env: {
+    agent: 'Agent', account: 'Account', folder: 'Folder', branch: 'Branch', worktree: 'Own copy of the project', runsOn: 'Runs on', thisMac: 'This Mac',
+    phone: 'Phone access', phoneHelp: 'Follow and answer this chat from your phone', phoneNeedsStart: 'Available after the first reply',
+    switchAccount: 'Change', unsaved: 'unsaved changes',
+  },
+  context: {
+    used: (pct: string): string => `${pct} used`,
+    ofWindow: (used: string, max: string): string => `${used} / ${max}`,
+    /** A row's share of the whole window: one decimal under 10%, whole numbers above. */
+    share: (tokens: number, max: number): string => {
+      if (max <= 0) return '0%';
+      const n = (tokens / max) * 100;
+      if (n > 0 && n < 0.1) return '<0.1%';
+      return n < 10 ? `${(Math.round(n * 10) / 10).toFixed(1)}%` : `${Math.round(n)}%`;
+    },
+    notReported: (cli: string): string => `Not reported by ${cli}.`,
+    totalOnly: (cli: string): string => `${cli} reports how full the window is, not what fills it.`,
+    noReadingYet: 'The first reading arrives with the first reply.',
+    waiting: 'The breakdown is read from the running chat. Send a message, then it appears here.',
+    reading: 'Reading…',
+    refresh: 'Read again',
+    failed: 'Could not read the breakdown. Try again in a moment.',
+    deferred: 'Loaded only when needed',
+    deferredHelp: 'Tool descriptions kept out of the window until the agent needs them.',
+    counts: { mcp: 'MCP tools', rules: 'Memory files', agents: 'Custom agents', skills: 'Skills' } as Readonly<Record<string, string>>,
+    more: (n: number): string => `and ${n} more`,
+  },
+  usage: {
+    title: 'This chat',
+    input: 'Read (input, cache included)',
+    output: 'Written (output)',
+    replies: 'Replies',
+    cost: 'Cost',
+    estimate: 'estimate',
+    none: 'No usage reported yet.',
+    notReported: (cli: string): string => `${cli} does not report tokens per reply.`,
+  },
+  limits: {
+    active: 'this chat',
+    notReported: (cli: string): string => `Not reported by ${cli}.`,
+    none: 'No limits reported for this account yet.',
+    resets: (when: string): string => `Resets ${when}`,
+    reached: 'Limit reached',
+    open: 'All accounts',
+  },
+  used: {
+    tools: 'Tools', servers: 'Tool servers', files: 'Instruction files', agents: 'Helpers',
+    times: (n: number): string => `${n}\u00d7`,
+    nothing: 'Nothing used yet.',
+    failed: (n: number): string => `${n} failed`,
+  },
+  connectors: {
+    showMore: (n: number): string => `Show ${n} more`,
+    showLess: 'Show less',
+    signIn: 'Sign in',
+    signInHow: 'Sign in from the terminal: type /mcp, pick the server, then come back and press Reconnect.',
+    reconnect: 'Reconnect',
+    notRunning: 'Start the chat to see its tool servers.',
+    none: 'No tool servers in this chat.',
+    notReported: (cli: string): string => `Not reported by ${cli}.`,
+    failed: 'Could not read the tool servers.',
+  },
+  outputs: { none: 'No files written yet.', open: (name: string): string => `Open ${name}`, edited: 'Edited', written: 'Written' },
+  /** Rows shown before Show more (tool servers, used tools, outputs). */
+  listMax: 6,
+} as const;
 
 /**
  * ticket 639 (menus audit, ticket 635): the project menu's own words. One builder (`apps/renderer/src/shell/placeMenu.ts`) makes the
@@ -7825,6 +7902,8 @@ export const SHORTCUTS = [
   { id: 'panel.diff', keys: ['ctrl+mod+3'], label: 'Show Changes', scope: 'app', menu: 'view', menuLabel: 'Changes', command: 'panel-diff' },
   { id: 'panel.terminal', keys: ['ctrl+mod+4'], label: 'Show Terminal', scope: 'app', menu: 'view', menuLabel: 'Terminal', command: 'panel-terminal' },
   { id: 'panel.details', keys: ['ctrl+mod+5'], label: 'Show Opened', scope: 'app', menu: 'view', menuLabel: 'Opened', command: 'panel-details' },
+  // IDX-1265: the chat's Details (environment, context, limits, what it used, tool servers, outputs). ⌃⌘6 was free.
+  { id: 'panel.info', keys: ['ctrl+mod+6'], label: 'Show Details', scope: 'app', menu: 'view', menuLabel: 'Details', command: 'panel-info' },
   // Decision D5 (IDX-37): a quick terminal under the chat, in the session's project folder. Esc stays with the shell; ⌃` again (hide) or ⌘L (composer.focus) returns to the composer.
   { id: 'drawer.toggle', keys: ['ctrl+`'], label: 'Toggle terminal drawer', scope: 'app', menu: 'view', menuLabel: 'Toggle Terminal Drawer', command: 'toggle-terminal-drawer' },
   // IDX-1183 R3-07: the chat-column terminal has one way back at the top of that view. ⌘⇧. was free.
@@ -8022,7 +8101,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'chat.new': G('chat', true), 'session.new': G('project', true), 'sandbox.new': G('project'), 'claude.terminal': G('terminal'),
   'window.new': G('windows'), 'project.open': G('project', true), 'window.close': G('windows', true),
   'composer.pasteScreenshot': G('chat'), 'sidebar.toggle': G('everywhere'), 'panel.toggle': G('files'), 'panel.maximize': G('files'),
-  'panel.files': G('files'), 'panel.browser': G('files'), 'panel.diff': G('files'), 'panel.terminal': G('files'), 'panel.details': G('files'),
+  'panel.files': G('files'), 'panel.browser': G('files'), 'panel.diff': G('files'), 'panel.terminal': G('files'), 'panel.details': G('files'), 'panel.info': G('files'),
   'chat.back': G('chat'), 'terminal.copyOutput': G('terminal'), 'terminal.fontBigger': G('terminal'), 'terminal.fontSmaller': G('terminal'), 'terminal.fontReset': G('terminal'), 'terminal.clear': G('terminal'), 'session.copyMarkdown': G('chat'), 'drawer.toggle': G('terminal'), 'view.popOut': G('windows'), 'view.dockBack': G('windows'), 'turn.stop': G('chat', true), 'turn.stopAsk': G('chat'),
   'composer.focus': G('chat'), 'chat.width': G('chat'), 'folds.expandAll': G('chat'), 'folds.collapseAll': G('chat'), 'detail.cycle': G('chat'), 'session.rename': G('chat'), 'session.fork': G('chat'), 'session.archive': G('chat'),
   'answer.copy': G('chat'), 'shell.runLast': G('chat'), 'session.copyTranscript': G('chat'), 'transcript.find': G('chat', true), 'transcript.jumpLatest': G('chat'), 'transcript.prevPrompt': G('chat'), 'transcript.nextPrompt': G('chat'),

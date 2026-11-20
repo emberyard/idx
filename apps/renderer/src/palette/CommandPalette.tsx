@@ -245,6 +245,7 @@ export function CommandPalette() {
       sc('panel.browser', shortcutInfo('panel.browser').label, () => actions.openPanel('browser')),
       sc('panel.diff', shortcutInfo('panel.diff').label, () => actions.openPanel('diff')),
       sc('panel.details', shortcutInfo('panel.details').label, () => actions.openPanel('details')),
+      sc('panel.info', shortcutInfo('panel.info').label, () => actions.openPanel('info')),
       sc('panel.terminal', shortcutInfo('panel.terminal').label, () => actions.openPanel('terminal')),
       // ticket 704: the Sub-agents board in Details (a choice of the user's; nothing opens it by itself).
       cmd('subagents', SUBAGENT_BOARD.copy.command, () => { useSubagentBoard.getState().set(true); actions.openPanel('details'); }),

@@ -230,6 +230,7 @@ export function useGlobalShortcuts() {
     'panel.diff': () => actions.openPanel('diff'),
     'panel.terminal': () => actions.openPanel('terminal'),
     'panel.details': () => actions.openPanel('details'),
+    'panel.info': () => actions.openPanel('info'),
     'drawer.toggle': () => actions.toggleDrawer(),
     // ticket 7: ⌥⌘N pops the chat in front out into its own window; ⌥⌘B docks it back.
     'view.popOut': () => void actions.popOutChat(),

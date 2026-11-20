@@ -1,13 +1,13 @@
 import { keysFor, PANEL_MENU, TOP_BAR } from '#config';
-import { FileDiff, FolderTree, Globe, type LucideIcon, SquareTerminal } from 'lucide-react';
+import { FileDiff, FolderTree, Globe, ListChecks, type LucideIcon, SquareTerminal } from 'lucide-react';
 import { useWindowSize } from '../lib/useWindowSize';
 import { useActions, useIdx } from '../store/context';
 import { selectPanelOpen } from '../store/selectors';
 import { Button, IconButton, Tooltip } from '../ui';
 
 type ToggleTab = (typeof TOP_BAR.panelToggles)[number];
-const ICON: Record<ToggleTab, LucideIcon> = { diff: FileDiff, files: FolderTree, browser: Globe, terminal: SquareTerminal };
-const KEY = { diff: 'panel.diff', files: 'panel.files', browser: 'panel.browser', terminal: 'panel.terminal' } as const satisfies Record<ToggleTab, string>;
+const ICON: Record<ToggleTab, LucideIcon> = { info: ListChecks, diff: FileDiff, files: FolderTree, browser: Globe, terminal: SquareTerminal };
+const KEY = { info: 'panel.info', diff: 'panel.diff', files: 'panel.files', browser: 'panel.browser', terminal: 'panel.terminal' } as const satisfies Record<ToggleTab, string>;
 
 /**
  * ticket 1259: what you can open beside the chat, named. Each button opens its panel, or closes the panel when it is already in front.
