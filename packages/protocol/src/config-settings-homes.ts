@@ -153,7 +153,7 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   grokContextWindow: set('profiles', 'Grok', 'Context window', 'Tokens a Grok chat may hold.'),
   grokStartByProject: state('A project’s own Grok start, set from the project menu.'),
   lastProfileId: state(REMEMBERED), lastProfileByCli: state(REMEMBERED), lastTerminalProfileId: state(REMEMBERED), lastWorking: state(REMEMBERED),
-  editor: set('general', 'Links and files', 'Open files in', 'Used by every Open in… button.'),
+  editor: set('general', 'Links and files', 'Editor for “Open in editor”', 'Only for Open in editor. System default uses each file’s usual app.'),
   geminiSignIn: state('Where the Gemini sign-in left off.'),
   chatSurface: set('general', 'New chats', 'New chats open as', 'Chat or Terminal. A project can choose its own.'),
   chatSurfaceChosen: state('Set with chatSurface once the person picks, so the old default can change.'),
