@@ -13,6 +13,11 @@ import { CliMark } from '../ui/CliMark';
 import { Age, ChatMark } from './marks';
 import { ICON_SLOT, ROW_PAD } from './geometry';
 import { focusWaitingCardSoon } from '../app/regions';
+import { riskTier, type RiskTier } from '../approval/riskWord';
+
+const TIER_ORDER: readonly RiskTier[] = ['low', 'medium', 'high'];
+/** The worst of a chat's waiting requests; no request with a verdict reads as Medium (a confirm, never claimed Low). */
+const worstTier = (tiers: readonly RiskTier[]): RiskTier => tiers.reduce<RiskTier>((a, b) => (TIER_ORDER.indexOf(b) > TIER_ORDER.indexOf(a) ? b : a), tiers.length > 0 ? 'low' : 'medium');
 
 /** The state mark of a waiting chat when it has no request with a verdict. The label is the plain cause. */
 const GLYPH: Record<WaitCause, { kind: GlyphKind; label: string }> = {
@@ -68,12 +73,14 @@ function RailList({ items }: { items: NeedsYouEntry[] }) {
           const raw = worst ? glyphOfRisk(worst) : g.kind;
           const kind: GlyphKind = raw.startsWith('approval') ? 'approval' : raw;
           // ticket 371: a request whose chat is not running is not live: it says so (hover text), and opening it offers Resume and send answer.
+          // ticket 1259: the row carries the same risk stripe as its card in the chat and in the Inbox (worst request, as the card rates it).
+          const stripe = a.waiting.cause === 'permission' ? worstTier((a.waiting.requests ?? []).map((p) => riskTier(p))) : a.waiting.cause === 'question' ? 'ask' : undefined;
           const stopped = isChatStopped({ live, liveKnown, sessions }, a.sessionId) ? stoppedRailLabel(a.waiting.cause) : null;
           const what = a.waiting.attention?.summary ?? NEEDS_YOU.cause[a.waiting.cause];
           const hover = [what, stopped, placeOf(projects[a.projectId])].filter(Boolean).join(' · ');
           return (
             <Row key={a.sessionId} variant="list" size="lg" selected={a.sessionId === activeId} accent onClick={() => open(a)} className="group"
-              rootProps={{ 'data-needs-row': a.sessionId, 'data-needs-reason': a.reason, title: hover }}
+              rootProps={{ 'data-needs-row': a.sessionId, 'data-needs-reason': a.reason, 'data-stripe': stripe, title: hover }}
               // ticket 1259: the second line says what is being asked, so the row is answerable from here.
               title={title} titleData={{ 'data-stopped': stopped ? '' : undefined }} description={stopped ?? what}
               leading={<ChatMark kind={kind} label={g.label} />}

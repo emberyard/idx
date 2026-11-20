@@ -64,7 +64,7 @@ function FormCard({ permission, active, enter }: { permission: Permission; activ
     else root.current?.querySelector<HTMLElement>('[aria-invalid=true]')?.focus();
   };
   return (
-    <CardShell label="Request for input" tone="warning" enter={enter} sessionId={permission.sessionId} icon={<FormInput aria-hidden className="size-icon" />} title={copy.title(req.serverName)}>
+    <CardShell label="Request for input" who={req.serverName} tone="warning" enter={enter} sessionId={permission.sessionId} icon={<FormInput aria-hidden className="size-icon" />} title={copy.cardTitle}>
       {req.message ? <p data-elicitation-message className="mt-2 whitespace-pre-wrap wrap-anywhere text-sm text-foreground">{req.message}</p> : null}
       <form ref={root} onSubmit={submit} noValidate aria-label={copy.title(req.serverName)} className="mt-3 flex flex-col gap-3">
         {fields.length === 0 ? <p className="text-sm text-muted-foreground">{copy.noFields}</p> : null}
@@ -74,8 +74,8 @@ function FormCard({ permission, active, enter }: { permission: Permission; activ
         ))}
         {total > fields.length ? <p className="text-xs text-muted-foreground">{copy.tooMany(fields.length, total)}</p> : null}
         <Footer>
-          <Button type="submit" size="sm" variant="primary" disabled={tried && !valid}>{copy.submit}</Button>
-          <Tooltip label={copy.declineHint}><Button type="button" size="sm" variant="secondary" onClick={() => reply('decline')}>{copy.decline}</Button></Tooltip>
+          <Button type="submit" size="md" variant="primary" disabled={tried && !valid}>{copy.submit}</Button>
+          <Tooltip label={copy.declineHint}><Button type="button" size="md" variant="secondary" onClick={() => reply('decline')}>{copy.decline}</Button></Tooltip>
           <Tooltip label={copy.laterHint}><Button type="button" size="sm" variant="quiet" onClick={() => reply('cancel')}>{copy.later}</Button></Tooltip>
         </Footer>
       </form>
@@ -173,7 +173,7 @@ function UrlCard({ permission, active, enter }: { permission: Permission; active
   };
   const rest = u.ok ? u.url.replace(u.host, '\u0000').split('\u0000') : [];
   return (
-    <CardShell label="Request to open a page" tone="warning" enter={enter} sessionId={permission.sessionId} icon={<ExternalLink aria-hidden className="size-icon" />} title={copy.titleUrl(req.serverName)}>
+    <CardShell label="Request to open a page" who={req.serverName} tone="warning" enter={enter} sessionId={permission.sessionId} icon={<ExternalLink aria-hidden className="size-icon" />} title={copy.cardTitleUrl}>
       {req.message ? <p data-elicitation-message className="mt-2 whitespace-pre-wrap wrap-anywhere text-sm text-foreground">{req.message}</p> : null}
       {u.ok ? (
         <div className="mt-2 flex flex-col gap-1">
@@ -187,8 +187,8 @@ function UrlCard({ permission, active, enter }: { permission: Permission; active
       ) : <p role="alert" className="mt-2 text-sm text-danger-text">{copy.badUrl}</p>}
       <p className="mt-2 text-xs text-muted-foreground">{copy.urlConsent}</p>
       <Footer>
-        <Button ref={open} size="sm" variant="primary" disabled={!u.ok} onClick={go}>{copy.openPage}</Button>
-        <Tooltip label={copy.declineHint}><Button size="sm" variant="secondary" onClick={() => reply('decline')}>{copy.decline}</Button></Tooltip>
+        <Button ref={open} size="md" variant="primary" disabled={!u.ok} onClick={go}>{copy.openPage}</Button>
+        <Tooltip label={copy.declineHint}><Button size="md" variant="secondary" onClick={() => reply('decline')}>{copy.decline}</Button></Tooltip>
         <Tooltip label={copy.laterHint}><Button size="sm" variant="quiet" onClick={() => reply('cancel')}>{copy.later}</Button></Tooltip>
       </Footer>
     </CardShell>

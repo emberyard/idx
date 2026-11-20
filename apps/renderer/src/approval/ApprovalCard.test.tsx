@@ -420,9 +420,10 @@ describe('the row form', () => {
     expect(tid('approval-deny').className).toContain('w-44');
     expect(tid('approval-allow').className).toContain('w-44');
   });
-  it('the row names a command in plain words when every step can be named, else keeps the count line', () => {
+  // ticket 1259: the row's title is the same plain line as the chat card's (one card family).
+  it('the row names the request in the same plain title as the chat card', () => {
     renderWithIdx(<ApprovalCard permission={mk('rowpush', 'caution', 'git push origin HEAD')} variant="row" active={false} />, { state: { sessions: { s1: makeSession({ id: 's1', title: 'Push' }) } } });
-    expect(document.querySelector('[data-plain-ask]')).toHaveTextContent('wants to send your latest commits to origin');
+    expect(document.querySelector('[data-plain-ask]')).toHaveTextContent('Push commits');
   });
   it('shows a plain sentence first, the command folded, and Deny/Allow in one right column', () => {
     const long = `pnpm run ${'very-long-argument '.repeat(20)}`;
@@ -431,10 +432,11 @@ describe('the row form', () => {
     expect(tid('approval-row-head')).toHaveTextContent('Refactor billing');
     expect(tid('approval-risk')).toHaveTextContent('Medium risk');
     expect(screen.queryByText('Because rowlong')).toBeNull();
-    expect(document.querySelector('[data-plain-ask]')?.textContent).toMatch(/wants to/);
+    expect(document.querySelector('[data-plain-ask]')?.textContent).toBe('Run the very-long-argument script');
     expect(screen.getByTestId('approval-command')).toHaveAttribute('data-clamped', 'true');
     const line = document.querySelector('[data-inbox-action-line]');
-    expect(line?.className).toContain('grid-cols-[auto_minmax(0,1fr)]');
+    expect(line?.className).toContain('grid-cols-[minmax(0,1fr)_auto]');
+    expect(line).toContainElement(screen.getByTestId('approval-command'));
     expect(line?.querySelector('[data-testid="approval-actions"]')?.parentElement?.parentElement?.className).toContain('justify-self-end');
     expect(tid('approval-command')).toHaveAttribute('aria-description', long);
     expect(tid('approval-command')).not.toHaveAttribute('title');
@@ -451,10 +453,10 @@ describe('the row form', () => {
     expect(slots()).toEqual(['approval-deny', 'approval-hold']);
     expect(document.querySelector('[data-command]')).toHaveTextContent('rm -rf ./build');
   });
-  it('a row has no auto-allow countdown text and no stray headline sentence', () => {
+  it('a row has no auto-allow countdown text, and its title is the plain line (never "wants to")', () => {
     show({ ...LOW, autoAllowAt: Date.now() + 20_000 }, 'row');
     expect(screen.queryByRole('timer')).toBeNull();
-    expect(document.querySelector('[data-headline]')).toBeNull();
+    expect(document.querySelector('[data-headline]')?.textContent).not.toMatch(/wants to/);
   });
 });
 
