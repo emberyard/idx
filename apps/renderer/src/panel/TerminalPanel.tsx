@@ -111,9 +111,15 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
   if (tabs.length === 0 || !current) {
     return (
       <>
-        {/* ticket 1247 r2: one sentence, one action (a Claude terminal is the + menu's second row and ⌥⌘T once a terminal is open). */}
+        {/* ticket 1247 r2: one sentence, one main action. IDX-1207: a Claude chat in a terminal stays one click from here (quiet second
+            button, as in the tab row); without it a fresh project had no visible way to start one (⌥⌘T only). */}
         <EmptyState variant="page" icon={SquareTerminal} title={PANEL_EMPTY.terminal.title} description={PANEL_EMPTY.terminal.body}
-          action={<Button size="sm" variant="secondary" onClick={() => void actions.openTerminal()}>{PANEL_EMPTY.terminal.action}</Button>} />
+          action={<div className="flex flex-col items-center gap-2">
+            <Button size="sm" variant="secondary" onClick={() => void actions.openTerminal()}>{PANEL_EMPTY.terminal.action}</Button>
+            <Tooltip label={PANEL_EMPTY.terminal.claude} keys={keysFor('claude.terminal')}>
+              <Button size="sm" variant="quiet" data-testid="terminal-empty-claude" onClick={() => void actions.startClaudeTerminal()}>{PANEL_EMPTY.terminal.claude}</Button>
+            </Tooltip>
+          </div>} />
         {confirmDialog}
       </>
     );
@@ -140,8 +146,8 @@ export function TerminalPanel({ projectId }: { projectId: string }) {
         <TabOverflowMenu label="More terminals" tabs={strip.overflow.map(({ id, i }) => ({ id, label: labels[i] ?? '' }))} onSelect={setActive} />
         <IconButton label="New terminal tab" size="xs" variant="quiet" onClick={() => void actions.openTerminal()}><Plus /></IconButton>
         {/* ticket 115: one click: a Claude chat running the real CLI, in the chat column (⌥⌘T). */}
-        <Tooltip label="New Claude chat in a terminal" keys={keysFor('claude.terminal')}>
-          <IconButton label="New Claude chat in a terminal" size="xs" variant="quiet" onClick={() => void actions.startClaudeTerminal()}><Bot /></IconButton>
+        <Tooltip label={PANEL_EMPTY.terminal.claude} keys={keysFor('claude.terminal')}>
+          <IconButton label={PANEL_EMPTY.terminal.claude} size="xs" variant="quiet" onClick={() => void actions.startClaudeTerminal()}><Bot /></IconButton>
         </Tooltip>
         {/* ticket 1247 r2: ONE control row: the terminal's own Find, Redraw and Copy… sit at the right of its tab row, not on a second strip. */}
         <div className="min-w-0 flex-1">{currentTab && !popped[currentTab.id] ? <TerminalToolbar terminalId={currentTab.id} ready /> : null}</div>

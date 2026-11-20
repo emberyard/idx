@@ -3,7 +3,7 @@ import { attentionBadge } from '@idx/protocol/chat-facts';
 import { cn } from '../lib/cn';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { TILES } from '@idx/protocol/config-tiles';
-import { ChevronRight, CircleAlert, Coffee, Ellipsis, LayoutGrid, MessageSquarePlus, PanelLeft, PanelRight, Plus, Search } from 'lucide-react';
+import { ChevronRight, CircleAlert, Coffee, Ellipsis, LayoutGrid, MessageSquarePlus, PanelLeft, PanelRight, Plus, Search, SquareTerminal } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useNeedsYouList } from '../store/attention';
 import { useActions, useIdx, useIdxStore } from '../store/context';
@@ -102,6 +102,8 @@ export function TopBar({ strip }: { strip: ReactNode }) {
 
   const buildEntries = (): MenuEntry[] => [
     { kind: 'item', id: 'app-search', label: TOP_BAR.copy.search, icon: Search, keys: keysFor('palette'), onSelect: () => actions.setPaletteOpen(true) },
+    // IDX-1207: with a project in front, the ⋯ menu also starts a Claude chat in a terminal (the Start card, the same as ⌥⌘T).
+    ...(store.getState().activeProjectId !== null ? [{ kind: 'item', id: 'app-new-terminal-chat', label: TOP_BAR.copy.newTerminalChat, icon: SquareTerminal, keys: keysFor('claude.terminal'), onSelect: () => void actions.newTerminalChat() } satisfies MenuEntry] : []),
     { kind: 'item', id: 'app-open-project', label: TOP_BAR.copy.openProject, icon: Plus, keys: keysFor('project.quickSwitch'), onSelect: () => actions.setPaletteOpen(true, 'projects') },
     ...(projectCount > 1 || tilesOn ? [{ kind: 'item', id: 'app-tiles', label: tilesOn ? TILES.copy.toggleBack : TILES.copy.toggle, icon: LayoutGrid,
       onSelect: () => void (tilesOn ? (focusedId ? actions.openProject(focusedId) : store.setState({ view: 'chat' })) : store.setState({ view: 'tiles' })) } satisfies MenuEntry] : []),

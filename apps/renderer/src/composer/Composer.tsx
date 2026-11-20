@@ -40,6 +40,7 @@ import { ChatSettingsChip } from './ChatSettings';
 import { EffortPicker } from './ChatOptionsPickers';
 
 import { CliPicker, ModelPicker, ModePicker } from './Pickers';
+import { EmptyCliAction } from '../app/NewChatHero';
 import { SwitchNote } from './SwitchNote';
 import { useChatAgent } from './models';
 import { nextMode } from './modeCycle';
@@ -1076,6 +1077,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           <div data-where className="flex min-w-0 shrink items-center">{!sessionId ? <InRowMemo /> : <WhereChipMemo sessionId={sessionId} />}</div>
           <div role="group" aria-label="Chat settings" data-pickers className="ml-auto flex min-w-(--pickers-min) items-center">
             <CliPickerMemo compact={compact} hideWhenFixed /><ModelPickerMemo compact={compact} /><EffortPickerMemo compact={compact} hideDimmed /><ModePickerMemo />{compact ? null : <ChatSettingsChipMemo compact />}
+            {/* IDX-1207: an empty Claude chat (or its draft) can start as the Claude terminal from here (it was lost from the row in v0.1.84). */}
+            <EmptyCliAction />
           </div>
         </div>
         <div className="hidden" data-composer-palette>{compact ? <ChatSettingsChipMemo compact={compact} /> : null}</div>

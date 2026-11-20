@@ -236,7 +236,11 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const rules = useChatRules(enabled && sessionId ? sessionId : null);
   const [rulesOpen, setRulesOpen] = useState(false);
   // ⌘⇧E (shortcut table): rename lives where the title is, so it works while this row is shown.
-  useShortcuts({ 'session.rename': () => { if (sessionId) setEditing(true); } }, focused);
+  useShortcuts({
+    'session.rename': () => { if (sessionId) setEditing(true); },
+    // IDX-1207: ⌥⌘. shows this chat as its terminal (the same as ⋯ ▸ More ▸ Show terminal; ⌘⇧. is the way back).
+    'chat.showTerminal': () => { if (toggle.state === 'offered' && !chatTerm) switchSurface('terminal'); },
+  }, focused);
   // ticket 218: a crowded header gives up its chips in order so the title keeps room.
   const rowRef = useRef<HTMLElement>(null);
   const rowRaw = useElementWidth(rowRef);

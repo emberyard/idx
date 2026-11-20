@@ -1,0 +1,11 @@
+{
+  "headline": "Starting a chat in the Claude terminal is easy to find again",
+  "new": [
+    "Show the chat in front as its own terminal with ⌥⌘. (also in ⋯ ▸ More ▸ Show terminal)."
+  ],
+  "fixed": [
+    "An empty Terminal panel offers New Claude chat in a terminal again, beside New terminal.",
+    "A new Claude chat has a Start in the Claude terminal button in the row under the message box again.",
+    "The header ⋯ menu offers New chat in terminal (⌥⌘T) while a project is open."
+  ]
+}
