@@ -381,7 +381,7 @@ const took = (ms: number): string => (ms < 60_000 ? `${Math.max(1, Math.round(ms
 export function renderChatResult(r: ChatResult, ctx: EmailContext): RenderedEmail {
   const failed = r.outcome === 'failed';
   const tier: EmailTier = failed ? 'urgent' : 'good';
-  const head = failed ? 'Stopped with an error' : 'Finished';
+  const head = failed ? 'Failed' : 'Finished';
   const subject = `${head}: ${r.chat.chat} (${r.chat.project})`;
   const said = lastWords(r.chat.said, ctx.home);
   const err = r.error ? masked(r.error, ctx.home).text.trim() : '';

@@ -1455,7 +1455,7 @@ export const PHONE_REMOTE = {
   /** Host methods a phone may call. Everything else is refused before it reaches the host. */
   methods: [
     'host.ping', 'host.version', 'host.hello', 'profile.list', 'project.list', 'session.list', 'session.messages', 'attention.list',
-    'session.create', 'session.send', 'session.interrupt', 'session.answerPermission', 'session.archive', 'attention.dismiss',
+    'session.create', 'session.quickStart', 'session.send', 'session.interrupt', 'session.answerPermission', 'session.archive', 'attention.dismiss',
     // Taking back one's own still-queued message (Edit / Remove). It only withdraws a message this chat has not delivered; it sends and approves nothing.
     'session.cancelQueued',
     'project.create', 'project.createSandbox', 'phone.folders',
@@ -1539,7 +1539,7 @@ export const PHONE_REMOTE = {
     chatUrl: (sessionId: string): string => `/#/c/${encodeURIComponent(sessionId)}`,
     copy: {
       /** The alert's second line: the chat name, then its state. */
-      state: { approval: 'Needs you', finished: 'Finished', failed: 'Stopped with an error', stopped: 'Stopped', supervisor: 'Needs a look', limit: 'Hit a usage limit', bypass: 'Ran something risky' } as Readonly<Record<'approval' | 'finished' | 'failed' | 'stopped' | 'supervisor' | 'limit' | 'bypass', string>>,
+      state: { approval: 'Needs you', finished: 'Finished', failed: 'Failed', stopped: 'Stopped', supervisor: 'Needs a look', limit: 'Hit a usage limit', bypass: 'Ran something risky' } as Readonly<Record<'approval' | 'finished' | 'failed' | 'stopped' | 'supervisor' | 'limit' | 'bypass', string>>,
       /** The alert's first line for a chat with no project. */
       noProject: 'Chats',
       testBody: 'Alerts work on this phone.',
@@ -1719,7 +1719,7 @@ export const PHONE_REMOTE = {
     firstMessagePlaceholder: 'What should it do?',
     working: 'Working',
     waiting: 'Needs you',
-    failed: 'Stopped with an error',
+    failed: 'Failed',
     done: 'Done',
     connecting: 'Connecting to your Mac…',
     offline: 'Not connected to your Mac. Trying again…',
@@ -1736,7 +1736,7 @@ export const PHONE_REMOTE = {
     agent: 'Agent',
     mode: 'Mode',
     changeMode: 'Change mode',
-    start: 'Start chat',
+    start: 'Start a chat',
     starting: 'Starting…',
     fromFolder: 'From a folder',
     sandbox: 'New sandbox',
@@ -1788,7 +1788,7 @@ export const PHONE_REMOTE = {
     tooLargeFile: 'Too large to show here.',
     catchUp: 'While you were away',
     catchUpClear: 'Clear',
-    catchUpFailed: 'Stopped with an error',
+    catchUpFailed: 'Failed',
     filesCount: (n: number): string => `${n} file${n === 1 ? '' : 's'}`,
     /** One line per tool step: the verb, then the file, command or query. Unknown tools show their own name. */
     steps: {
@@ -1837,6 +1837,13 @@ export const PHONE_REMOTE = {
         { id: 'review', label: 'Review my changes', text: 'Review the uncommitted changes. List bugs, risks and missing tests. Do not change anything.' },
         { id: 'explain', label: 'Explain this project', text: 'Explain what this project does, how it is laid out and where to start reading.' },
         { id: 'tests', label: 'Add missing tests', text: 'Find code with no tests and add focused tests for it. Run them.' },
+      ] as readonly { id: string; label: string; text: string }[],
+      /** Starters for a chat that is not in a project: nothing about code or checks. */
+      templatesNoProject: [
+        { id: 'plan', label: 'Plan something', text: 'Help me plan something. Ask me what I need, then suggest a simple plan.' },
+        { id: 'error', label: 'Explain an error', text: 'Explain this error in plain words and tell me what to try first:' },
+        { id: 'script', label: 'Draft a script', text: 'Draft a small script for me. Ask me what it should do first.' },
+        { id: 'question', label: 'Ask a question', text: 'I have a question:' },
       ] as readonly { id: string; label: string; text: string }[],
     },
     result: {
@@ -2454,7 +2461,7 @@ export const STATUS_HINTS = {
   input: 'Needs you',
   plan: 'Needs you: a plan is ready',
   done: 'Finished: the last turn is done',
-  error: 'Stopped with an error: open the chat to see why',
+  error: 'Failed: open the chat to see why',
   idle: `${GLOSSARY.status.idle}: ready for your next message`,
   /** IDX-617 / IDX-630 attention states in lists: a still grey ring (one spinner only, in the chat header), an ink unread dot, an amber question square. */
   running: 'Working: the agent is busy on a reply',
@@ -3551,8 +3558,11 @@ export const PROJECTS_PAGE = {
   noChatsEmpty: 'No chats without a project yet. Use New chat and leave it on No project.',
   /** The New chat page: where the chat goes (no visible label: the choice speaks for itself, R2-16). */
   noProject: GLOSSARY.noProject,
+  /** The place chip on a new chat: "In: <name>" or "In: No project". The sidebar group for chats with no folder stays "Chats". */
+  inLabel: (name: string): string => `In: ${name}`,
   /** IDX-1178 (polish E1): the one line over a new chat's box; it names the project when the chat has one. */
-  newChatHeading: (project: string | null): string => (project ? `What should we work on in ${project}?` : 'What should we work on today?'),
+  /** The heading never names the project: the place chip in the message box says where the chat goes. */
+  newChatHeading: 'What should we work on?',
   inAria: 'Where the chat goes',
 } as const;
 
@@ -3700,6 +3710,8 @@ export const CLOSE_MANY = {
 } as const;
 
 export const CHAT_LIST = {
+  /** The line under the Chats group when it is empty. */
+  noProjectHelp: 'Chats that are not in a project. Start one with New chat.',
   perProject: 10,
   /** How many more rows one "See more" adds. */
   pageSize: 10,
@@ -4075,7 +4087,7 @@ export const NEEDS_YOU = {
   filterChats: 'Filter chats that need you',
   nothing: 'Nothing needs you.',
   /** IDX-410: what a waiting chat is waiting on when there is no request text to show (one line per cause). */
-  cause: { permission: 'Waiting for permission', question: 'Asked you a question', error: 'Stopped with an error' },
+  cause: { permission: 'Waiting for permission', question: 'Asked you a question', error: 'Failed' },
   /** IDX-410: the rail's button for a chat that waits with no request it can answer in place. */
   openChat: 'Open chat',
   dockAll: 'All that need you…',
@@ -4103,7 +4115,7 @@ export const NEEDS_YOU = {
 export const SIDEBAR_ITEMS = [
   // IDX-630: off by default: Needs you is the one list of what needs you (Stuck and Failing included). Both stay available here.
   { id: 'turnFilter', kind: 'section', label: 'Your turn filter', help: 'The Your turn, AI working and Come back counts under Projects.', default: false },
-  { id: 'chats', kind: 'section', label: 'No project', help: 'Chats that are not in a project.', default: true },
+  { id: 'chats', kind: 'section', label: 'Chats', help: 'Chats that are not in a project. Each one has its own folder. Move it into a project any time.', default: true },
   { id: 'openProjects', kind: 'section', label: 'Open projects', help: 'One line for each other open project.', default: true },
   { id: 'archived', kind: 'section', label: 'Archive', help: 'The Archive entry at the bottom.', default: true },
   { id: 'cliMark', kind: 'detail', label: 'CLI mark on chat rows', help: 'Cc, Ge, Ag, Gk, Cu: which CLI a chat runs on. Always in the row\u2019s hover text.', default: false },
@@ -4617,6 +4629,9 @@ export const LIVE_STATUS = {
     background: (n: number): string => (n === 1 ? '1 background task is running' : `${n} background tasks are running`),
     /** ticket 518: parallel workers that failed steps, said on the waiting line without opening them. */
     workersFailed: (n: number): string => (n === 1 ? '1 failed step' : `${n} failed steps`),
+    /** After an error the line says the run failed, or that a task is still going. Same words on desktop and phone. */
+    stoppedWaiting: 'Failed · waiting for you',
+    stillWorking: 'Still working',
     /** IDX-755: the same count and words as the Background work list and the header chip. */
     alsoRunning: (n: number): string => `${BACKGROUND_WORK.count(n)} in ${BACKGROUND_WORK.title}`,
     queued: (n: number): string => (n === 1 ? '1 message queued' : `${n} messages queued`),
@@ -8241,14 +8256,14 @@ export const STOP_ERROR = {
   copyWhat: 'Output',
   log: 'Open log',
   logHint: 'Open Settings > Diagnostics: the app and CLI logs',
-  showDetail: 'Show the full message',
-  hideDetail: 'Hide the full message',
+  showDetail: 'Show details',
+  hideDetail: 'Hide details',
   /** The CLI's text is folded under its first line past this many characters. */
   detailFoldChars: 160,
   /** IDX-1158: the card always shows the end of the CLI's own output (where it says what failed): at most this many lines and characters; the rest is behind "Show the full message". */
   excerptLines: 6,
   excerptChars: 400,
-  /** Plain reasons for the API status codes Claude Code reports as "API Error: <code> …". */
+  /** Plain reasons for the API status codes Claude Code reports as "API Error: <code> …". No "Try again": the card beside it always carries a Retry button. */
   statuses: {
     400: 'The model service refused the request.',
     401: 'The account is not signed in, or its key was refused.',
@@ -8256,40 +8271,56 @@ export const STOP_ERROR = {
     404: 'The model or the service address was not found.',
     408: 'The model service took too long to answer.',
     413: 'The request was too large for the model.',
-    429: 'Too many requests: the account hit a rate limit. Try again in a minute.',
-    500: 'The model service had an internal error. Try again.',
-    502: 'The model service was unreachable. Try again.',
-    503: 'The model service is unavailable right now. Try again in a moment.',
-    504: 'The model service timed out. Try again.',
-    529: 'The model service is overloaded. Try again in a moment.',
+    429: 'Too many requests: the account hit a rate limit.',
+    500: 'The model service had an internal error.',
+    502: 'The model service was unreachable.',
+    503: 'The model service is unavailable right now.',
+    504: 'The model service timed out.',
+    529: 'The model service is overloaded.',
   } as Readonly<Record<number, string>>,
   network: 'The network connection to the model service failed.',
   networkPattern: /\b(ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|socket hang up|fetch failed)\b/i,
   /** A local model server that is not running (Ollama on localhost, a gateway that refused the socket). */
   serverDown: 'The model server is not running. Start it, then try again.',
   serverDownPattern: /\b(ECONNREFUSED|connection refused)\b/i,
-  /** The name is saved on the account but the server has not pulled that model. */
-  modelMissing: 'That model is not on this machine. Pull it, then try again.',
+  /** The name is saved on the account but that model is not downloaded yet. */
   modelMissingPattern: /model ['"]?[\w.:/-]+['"]? (?:not found|does not exist)|try pulling|unknown model|invalid model/i,
+  modelPull: (name: string): string => `ollama pull ${name}`,
+  modelMissingFor: (name: string): string => `Download ${name} first (${STOP_ERROR.modelPull(name)}).`,
+  copyCommand: 'Copy command',
+  details: 'Details',
   /** Used when the CLI said nothing more useful than "stopped". */
   fallback: 'The CLI stopped before it finished.',
 } as const;
 
 /** IDX-926: the stop reason the host stored, split into a plain line and the CLI's own words (when they add something). */
-export function describeStopError(raw: string): { reason: string; detail: string | null; status: number | null } {
+export function describeStopError(raw: string): { reason: string; detail: string | null; status: number | null; command: string | null } {
   const text = raw.trim().replace(/^(Start|Resume|Send) failed:\s*/, '');
   const api = /API Error:?\s*(\d{3})\b/i.exec(text);
   const status = api ? Number(api[1]) : null;
   const known = status !== null ? STOP_ERROR.statuses[status] : undefined;
-  if (known) return { reason: known, detail: text, status };
-  if (STOP_ERROR.modelMissingPattern.test(text)) return { reason: STOP_ERROR.modelMissing, detail: text, status };
-  if (STOP_ERROR.serverDownPattern.test(text)) return { reason: STOP_ERROR.serverDown, detail: text, status };
-  if (STOP_ERROR.networkPattern.test(text)) return { reason: STOP_ERROR.network, detail: text, status };
-  if (!text) return { reason: STOP_ERROR.fallback, detail: null, status };
+  if (known) return { reason: known, detail: text, status, command: null };
+  if (STOP_ERROR.modelMissingPattern.test(text)) {
+    const named = /model ['"]?([\w.:/-]+)['"]?/i.exec(text)?.[1] ?? /pull(?:ing)?\s+['"]?([\w.:/-]+)['"]?/i.exec(text)?.[1] ?? null;
+    const name = named && named !== 'not' ? named : 'the model';
+    return { reason: STOP_ERROR.modelMissingFor(name), detail: text, status, command: STOP_ERROR.modelPull(name) };
+  }
+  if (STOP_ERROR.serverDownPattern.test(text)) return { reason: STOP_ERROR.serverDown, detail: text, status, command: null };
+  if (STOP_ERROR.networkPattern.test(text)) return { reason: STOP_ERROR.network, detail: text, status, command: null };
+  if (!text) return { reason: STOP_ERROR.fallback, detail: null, status, command: null };
   const first = text.split('\n')[0]!;
   return first.length <= STOP_ERROR.detailFoldChars && first === text
-    ? { reason: /[.!?]$/.test(first) ? first : `${first}.`, detail: null, status }
-    : { reason: STOP_ERROR.fallback, detail: text, status };
+    ? { reason: /[.!?]$/.test(first) ? first : `${first}.`, detail: null, status, command: null }
+    : { reason: STOP_ERROR.fallback, detail: text, status, command: null };
+}
+
+/** Host conditions the person can try again. These are Stopped (ink), not a failed result. */
+const RETRYABLE_STOP_STATUS = new Set<number>([408, 429, 500, 502, 503, 504, 529]);
+
+export function stopIsRetryable(raw: string): boolean {
+  const { status } = describeStopError(raw);
+  if (status !== null && RETRYABLE_STOP_STATUS.has(status)) return true;
+  return STOP_ERROR.networkPattern.test(raw) || STOP_ERROR.serverDownPattern.test(raw);
 }
 
 /** IDX-1158: the end of a failed chat's output (the last lines, cut from the front when long) and whether anything was left out. */
@@ -8299,6 +8330,43 @@ export function stopExcerpt(detail: string): { text: string; clipped: boolean } 
   let clipped = lines.length > STOP_ERROR.excerptLines;
   if (text.length > STOP_ERROR.excerptChars) { text = `\u2026${text.slice(-STOP_ERROR.excerptChars)}`; clipped = true; }
   return { text, clipped };
+}
+
+const TOOL_FILE = /([\w.-]+\.(?:ts|tsx|js|jsx|mjs|py|go|rs)):(\d+)/;
+
+const normEcho = (s: string): string => s.trim().replace(/\s+/g, ' ').replace(/[.!?]+$/g, '').toLowerCase();
+
+/**
+ * A failed tool's raw output (a stack, a shell dump) becomes one sentence.
+ * A next step is not added here: a tool step inside a turn retries itself. The raw text stays as `detail`.
+ * A count is used only when the output states one.
+ */
+export function plainToolFailure(output: string, command?: string): { sentence: string; detail: string } {
+  const text = output.trim();
+  const file = TOOL_FILE.exec(text);
+  const tests = command !== undefined && /\b(test|vitest|jest|pytest|go test)\b/i.test(command);
+  const where = file ? (file[1]!.split('/').pop() ?? file[1]) : null;
+  const stated = /\b(\d+)\s+(?:(failing|failed)|(errors?))\b/i.exec(text);
+  const count = stated ? Number(stated[1]) : null;
+  if (where && file && (text.includes('\n') || /\b[A-Z][A-Za-z]*Error\b/.test(text))) {
+    let lead: string;
+    if (!tests) lead = `Something failed in ${where}`;
+    else if (count === null || count <= 0) lead = `Tests failed in ${where}`;
+    else if (stated![3]) lead = `${count} ${count === 1 ? 'error' : 'errors'} in the tests (first in ${where})`;
+    else lead = `${count} ${count === 1 ? 'test' : 'tests'} failed (first in ${where})`;
+    return { sentence: `${lead}.`, detail: text };
+  }
+  const mapped = describeStopError(text);
+  return { sentence: mapped.reason, detail: mapped.detail ?? text };
+}
+
+/** A short reply that is exactly the mapped reason (or the whole stored text). A shorter overlap stays visible. */
+export function echoesStopError(reply: string, raw: string): boolean {
+  const said = normEcho(reply);
+  const stored = raw.trim();
+  if (!said || !stored || reply.trim().length > 180) return false;
+  const mapped = normEcho(describeStopError(stored).reason);
+  return said === mapped || said === normEcho(stored);
 }
 
 /** IDX-1158: the chat header's status pill: one word per state of the chat, in the status hues (tokens). Idle chats show none. */
