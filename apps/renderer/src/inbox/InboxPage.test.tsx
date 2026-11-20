@@ -56,7 +56,7 @@ describe('the Inbox page (IDX-1163)', () => {
   it('first run with no project: one next step, no empty columns', async () => {
     renderWithIdx(<InboxPage />, { state: { connection: 'open', view: 'home' } });
     expect(await screen.findByTestId('home-next')).toHaveAttribute('data-home-next', 'first');
-    expect(screen.getByTestId('home-open-folder')).toBeInTheDocument();
+    expect(screen.getByTestId('home-start-chat')).toBeInTheDocument();
   });
 
   it('Needs you lists every waiting chat, oldest first, never capped; the count line says the same number', () => {
@@ -434,7 +434,7 @@ describe('polish: card and Inbox (IDX-1179)', () => {
     const next = await screen.findByTestId('home-next');
     expect(next).toHaveTextContent(HOME_PAGE.copy.calm.noProjectTitle);
     expect(next).toHaveTextContent(HOME_PAGE.copy.calm.noProjectMeaning);
-    expect(screen.getByTestId('home-open-folder')).toHaveTextContent(HOME_PAGE.copy.calm.addProject);
+    expect(screen.getByTestId('home-start-chat')).toHaveTextContent(HOME_PAGE.copy.calm.startChat);
   });
 
   it('with nothing waiting but other rows, Needs you is one quiet line above them (IDX-1183: one column, no calm block)', () => {

@@ -4,7 +4,7 @@ import { cn } from '../lib/cn';
 import { StatusGlyph, type GlyphKind } from '../ui';
 import { formatAge } from '../lib/format';
 import { modeIcon } from '../composer/modeIcons';
-import { permissionModeInfo } from '#config';
+import { CHAT_PILL, permissionModeInfo } from '#config';
 import type { ModeBadgeInfo } from './rowDetail';
 
 /**

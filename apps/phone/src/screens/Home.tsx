@@ -15,10 +15,10 @@ import { NeedsCard, byUrgency } from '../parts/NeedsCard';
 import { Icon } from '../parts/icons';
 import { PrChip } from '../parts/PrChip';
 import { usePr } from '../ship';
-import { useV2 } from '../v2';
 import { CliMark, Section, SnoozedList, ago, shortModel, statusWord, when } from '../parts/ui';
 import { Badge, Button, ButtonLink, EmptyAction, EmptyBlock, EmptyState, IconButton, Loader, RowFlag, RowLead, RowLink, RowMain, RowMeta, RowPr, RowSub, RowSummaryText, RowTitle, SearchField, Skeleton as SkeletonRows, Textarea } from '../kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
+import { useV2 } from '../v2';
 
 const A = PHONE_REMOTE.app;
 const W = PHONE_WEB.copy;
@@ -131,7 +131,6 @@ export function Home() {
   const fromCache = usePhone((s) => s.fromCache);
   const lastOnlineAt = usePhone((s) => s.lastOnlineAt);
 
-  const v2On = useV2((s) => s.on);
   const conn = useConn();
   const online = state === 'online';
   const turnKey = attention.map((a) => `${a.sessionId}:${a.kind}`).join(',');
@@ -166,6 +165,7 @@ export function Home() {
   const nothingYet = loadedAt === null;
   const projectName = (p: { name: string; quick?: boolean | undefined } | undefined): string | null => (p && !p.quick ? p.name : null);
 
+  const v2On = useV2((s) => s.on);
   const wide = useWide();
   // A letter needs a chat that is waiting or working. Finished chats are the list, not an empty pane.
   const desk = wide && (inbox.needsYou.length > 0 || inbox.running.length > 0);
