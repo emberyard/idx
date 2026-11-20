@@ -108,7 +108,7 @@ describe('Bypass on the phone screens', () => {
     await waitFor(() => expect(call).toHaveBeenCalledWith('session.setMode', { id: 's1', mode: 'bypass', confirmBypass: true }));
     await waitFor(() => expect(usePhone.getState().sessions.s1?.permissionMode).toBe('bypass'));
     const button = await screen.findByTestId('mode-button');
-    expect(button).toHaveTextContent('Bypass');
+    expect(button).toHaveTextContent('Run without asking');
     expect(button.querySelector('.word-danger')).toBeNull();
     expect(button.className).not.toMatch(/mode-danger|danger/);
   });
@@ -130,7 +130,7 @@ describe('mode badge', () => {
     const { rerender } = render(<ModeBadge mode="ask" projectId="p1" />);
     expect(screen.queryByTestId('mode-badge')).toBeNull();
     rerender(<ModeBadge mode="bypass" projectId="p1" />);
-    expect(screen.getByTestId('mode-badge')).toHaveTextContent('Bypass');
+    expect(screen.getByTestId('mode-badge')).toHaveTextContent('Run without asking');
     expect(screen.getByTestId('mode-badge')).not.toHaveClass('tag-danger');
     usePhone.setState({ safety: { ...NO_SAFETY, alwaysBypass: true } });
     rerender(<ModeBadge mode="bypass" projectId="p1" />);
@@ -155,7 +155,7 @@ describe('Bypass stays ink and the notice is per project (IDX-1193)', () => {
     expect(css).toMatch(/\.bypass-once \{[^}]*margin-right:\s*var\(--pad-x-right\)/);
     expect(css).toMatch(/\.composer \{[^}]*padding:[^;]*var\(--pad-x-right\)[^;]*var\(--pad-x-left\)/);
     render(<BypassOnce held={undefined} onDismiss={() => undefined} />);
-    expect(screen.getByTestId('bypass-asks').textContent).toMatch(/^Bypass is on\./);
+    expect(screen.getByTestId('bypass-asks').textContent).toMatch(/^Run without asking is on\./);
     dismissBypassNotice('p1');
     expect(bypassNoticeDismissed('p1')).toBe(true);
     expect(bypassNoticeDismissed('p2')).toBe(false);

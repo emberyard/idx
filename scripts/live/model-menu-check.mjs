@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { hostRpc, killLeftovers, launch, livePorts, log, openProject, rendererFor, results, settled, sleep, until } from './lib.mjs';
+import { GLOSSARY } from '../../packages/protocol/src/config.ts';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-modelmenu-'));
 mkdirSync(OUT, { recursive: true });
@@ -33,7 +34,7 @@ const key = async (k, code, vk) => {
   await sleep(200);
 };
 const menu = () => M.eval(`(() => {
-  const m = document.querySelector('[role=menu][aria-label="Model"], [role=menu][aria-label="Permissions · this session"]');
+  const m = document.querySelector('[role=menu][aria-label="Model"], [role=menu][aria-label^="Permissions"]');
   if (!m) return null;
   const r = m.getBoundingClientRect();
   const rows = [...m.querySelectorAll('[role=menuitem], [role=menuitemcheckbox]')].map((e) => ({ id: e.id, text: e.innerText.replace(/\\s+/g, ' ').trim(), checked: e.getAttribute('aria-checked'), disabled: e.getAttribute('aria-disabled') === 'true', tag: e.querySelector('[data-badge], .badge')?.textContent ?? null }));
@@ -129,12 +130,12 @@ try {
     // modes: four on the first page with an icon and a sentence; Auto under More modes; judge row is not a mode
     const mm = await openMenu('mode');
     const modeLive = mm.rows.filter((r) => r.checked !== null && !r.disabled).map((r) => r.text);
-    check(`${size.name}: Mode menu: Ask first, Accept edits, Plan only and Bypass, then More modes`, ['Ask first', 'Accept edits', 'Plan only', 'Bypass'].every((l) => modeLive.some((t) => t.startsWith(l))) && mm.rows.some((r) => r.text.startsWith('More modes')) && !modeLive.some((t) => t.startsWith('Auto') || t.startsWith("Don't ask")), modeLive.map((t) => t.slice(0, 40)));
+    check(`${size.name}: Mode menu: Ask first, Accept edits, Plan only and Bypass, then More modes`, ['Ask first', 'Accept edits', 'Plan only', GLOSSARY.bypass].every((l) => modeLive.some((t) => t.startsWith(l))) && mm.rows.some((r) => r.text.startsWith('More modes')) && !modeLive.some((t) => t.startsWith('Auto') || t.startsWith("Don't ask")), modeLive.map((t) => t.slice(0, 40)));
     const modeRows = await M.eval(`(() => [...document.querySelectorAll('[role=menu] [role^=menuitem]')].map((e) => ({ text: (e.textContent || '').replace(/\\s+/g, ' ').trim(), checked: e.getAttribute('aria-checked'), cls: e.className, icon: !!e.querySelector('svg') })))()`);
     const modes = modeRows.filter((r) => r.checked !== null);
-    const bypass = modeRows.find((r) => r.text.startsWith('Bypass'));
+    const bypass = modeRows.find((r) => r.text.startsWith(GLOSSARY.bypass));
     const marked = modes.filter((r) => r.checked === 'true');
-    const bypassIcon = await M.eval(`(() => { const e = [...document.querySelectorAll('[role=menu] [role^=menuitem]')].find((x) => x.innerText.startsWith('Bypass')); const svg = e?.querySelector('svg'); return svg ? svg.getAttribute('class') : ''; })()`);
+    const bypassIcon = await M.eval(`(() => { const e = [...document.querySelectorAll('[role=menu] [role^=menuitem]')].find((x) => x.innerText.startsWith(${JSON.stringify(GLOSSARY.bypass)})); const svg = e?.querySelector('svg'); return svg ? svg.getAttribute('class') : ''; })()`);
     check(`${size.name}: each mode has an icon and a sentence; the current one is marked; Bypass keeps its shield and is not an error colour`, modes.every((r) => r.icon && r.text.length > 20) && marked.length === 1 && /shield/.test(bypassIcon) && !/text-error-foreground|text-danger/.test(bypass?.cls ?? '') && /without asking/.test(bypass?.text ?? '') && (bypass?.text.match(/publishing/g) ?? []).length === 1, { marked: marked.map((r) => r.text.slice(0, 24)), bypass: bypass?.cls, icon: bypassIcon });
     check(`${size.name}: Approve for me is not a permission mode`, modeRows.every((r) => !r.text.startsWith('Approve for me') || r.checked === null) && !modeRows.some((r) => r.text.startsWith('Approve for me') && r.checked !== null), modeRows.map((r) => r.text.slice(0, 24)));
     await M.eval(`(() => { const more = [...document.querySelectorAll('[role=menuitem]')].find((e) => e.innerText.startsWith('More modes')); more?.click(); })()`);

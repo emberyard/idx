@@ -30,7 +30,7 @@ it('opens with grouped results, filters, runs on Enter and closes', async () => 
   expect(store.getState().paletteOpen).toBe(false);
 });
 it('offers New chat (⌘N): the Home composer, nothing created until the first prompt', async () => {
-  const { user, client, store } = renderWithIdx(<CommandPalette />, { state });
+  const { user, client, store } = renderWithIdx(<CommandPalette />, { state: { ...state, windowProjectIds: ['p1'] } });
   await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'new chat');
   const option = screen.getAllByRole('option')[0]!;
   expect(option).toHaveTextContent('New chat');

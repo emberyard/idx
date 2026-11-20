@@ -15,6 +15,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { BYPASS_HELD } from '../../packages/protocol/src/config.ts';
 import { ROOT, hold, hostRpc, killLeftovers, launch, listLeftovers, livePorts, log, openProject, rendererFor, results, settled, sleep, until, untilGone } from './lib.mjs';
 
 const args = process.argv.slice(2);
@@ -220,7 +221,7 @@ try {
   await open(by);
   const b = await card();
   await M.shot(join(OUT, 'grok-bypass-1440-dark.png'));
-  check('a Grok chat in Bypass that sends a secret still gets the card, and it says why (IDX-739: "Held in Bypass: …")', /^Held in Bypass: Sends your Hugging Face token/.test(b?.held ?? ''), b?.text?.slice(0, 200));
+  check('a Grok chat in Bypass that sends a secret still gets the card, and it says why (IDX-739: "Held in Bypass: …")', (b?.held ?? '').startsWith(BYPASS_HELD.copy.heldLine('Sends your Hugging Face token')), b?.text?.slice(0, 200));
   await press('1');
 
   // IDX-739: Gemini in Bypass runs its default mode and IDX answers every ask: a plain command runs with no card, npm publish waits on a
@@ -234,7 +235,7 @@ try {
   await open(gp);
   const gc = await card();
   await M.shot(join(OUT, 'gemini-bypass-held-1440-dark.png'));
-  check('IDX-739 Gemini Bypass: the card says "Held in Bypass: npm publish: publishes a package"', gc?.held === 'Held in Bypass: npm publish: publishes a package', gc?.text?.slice(0, 200));
+  check('IDX-739 Gemini Bypass: the card says "Held in Bypass: npm publish: publishes a package"', gc?.held === BYPASS_HELD.copy.heldLine('npm publish: publishes a package'), gc?.text?.slice(0, 200));
   await press('3');
 
   for (const cli of Object.keys(LOGS)) check(`${cli}: the fake saw no wrong answer shape`, !events(cli).some((e) => e.event === 'bad_answer'), events(cli).filter((e) => e.event === 'bad_answer'));

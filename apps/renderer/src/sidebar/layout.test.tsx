@@ -52,7 +52,7 @@ describe('sidebar layout (ticket 617)', () => {
     await user.click(box);
     expect(sections()).toContain('other-projects');
     expect(document.querySelectorAll('[data-chat-row="a"] [data-cli-mark]')).toHaveLength(1);
-    await user.click(screen.getByRole('switch', { name: 'CLI mark on chat rows' }));
+    await user.click(screen.getByRole('switch', { name: 'agent mark on chat rows' }));
     // The mark stays on the row. Hiding it would leave a chat with no CLI.
     expect(document.querySelectorAll('[data-chat-row="a"] [data-cli-mark]')).toHaveLength(1);
     await user.click(screen.getByRole('button', { name: 'Sidebar sections: more' }));
