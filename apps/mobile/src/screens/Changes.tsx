@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { filesFrom, numberLines, phoneLines, type Connection } from '@idx/phone-core';
+import { changeTotals, filesFrom, numberLines, phoneLines, type Connection } from '@idx/phone-core';
 import { GLOSSARY, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { FileDiff } from '@idx/protocol/schemas';
@@ -31,7 +31,7 @@ export function ChangesScreen({ conn, id, summaryId }: { conn: Connection; id: s
     }, (e: unknown) => setProblem(/not ?found|gone|missing/i.test(e instanceof Error ? e.message : String(e)) ? 'gone' : 'failed'));
   }, [conn, id, summaryId]);
   useEffect(() => { if (online) load(); }, [online, load]);
-  const total = files?.reduce((n, f) => ({ add: n.add + f.add, del: n.del + f.del }), { add: 0, del: 0 });
+  const total = files ? changeTotals(files) : undefined;
   return (
     <Screen testID="screen-changes">
       <Bar title={A.changesTitle} subtitle={session?.title || GLOSSARY.newChat} onBack={back} />

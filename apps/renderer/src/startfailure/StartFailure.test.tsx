@@ -9,7 +9,7 @@ import { createIdxStore } from '../store/store';
 import { createActions } from '../store/actions';
 import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
 import { TerminalRegistryProvider } from '../terminal/TerminalRegistryContext';
-import { TerminalView } from '../terminal';
+import { TerminalView } from '../terminal/TerminalView';
 import type { TerminalRegistry } from '../terminal/terminal-registry';
 import { StartFailure } from './StartFailure';
 import { StartFailureView } from './StartFailureView';
