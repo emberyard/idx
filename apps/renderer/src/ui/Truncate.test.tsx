@@ -64,9 +64,9 @@ describe('Truncate', () => {
     }
   });
 
-  it('a text that ends in three dots shows one ellipsis character even when it fits', () => {
+  it('a text that fits is shown as written, its own dots included (the copy uses the ellipsis character; the box adds dots only when it cuts)', () => {
     render(<Truncate text="Reading..." />);
-    expect(screen.getByText('Reading\u2026')).toBeInTheDocument();
+    expect(screen.getByText('Reading...')).toBeInTheDocument();
   });
 
   it('splitPath', () => {
