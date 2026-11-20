@@ -46,14 +46,14 @@ describe('ticket 70 toggle: a quick second click is not lost', () => {
 });
 
 describe('ticket 830: a personal Antigravity account opts in to the chat view on its own', () => {
-  it('off by default; the help quotes Google\'s FAQ and the suspension risk; turning it on sets the account\'s own variable', async () => {
+  it('off by default; the help says the Google account may be at risk; turning it on sets the account\'s own variable', async () => {
     const acc = makeProfile({ id: 'a1', label: 'Personal agy', provider: 'gemini', kind: 'antigravity-google', env: {} });
     const client = createFakeHost({ 'profile.setEnv': () => acc });
     const { user } = renderWithIdx(<AgyPersonalChatToggle account={acc} onChanged={() => undefined} />, { client });
     const box = screen.getByRole('switch', { name: AGY_CHAT.copy.personalChatToggle });
     expect(box).not.toBeChecked();
     expect(screen.getByText(/not supported on personal accounts/)).toBeInTheDocument();
-    expect(screen.getByText(/Google account is at risk/)).toBeInTheDocument();
+    expect(screen.getByText(/Google account may be at risk/)).toBeInTheDocument();
     await user.click(box);
     await waitFor(() => expect(client.calls.find((c) => c.method === 'profile.setEnv')?.params).toEqual({ profileId: 'a1', name: AGY_CHAT.personalChatEnv, value: AGY_CHAT.personalChatValue }));
   });

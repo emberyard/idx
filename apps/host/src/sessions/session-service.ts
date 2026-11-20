@@ -2949,6 +2949,11 @@ export class SessionService {
     } catch { return false; }
   }
 
+  /** Whether a chat on this account waits on an answer (an approval or a question): the chat view must not be switched off under it. */
+  waitingOnAccount(profileId: string): boolean {
+    return this.store.listSessions({ includeArchived: false }).some((s) => s.profileId === profileId && this.hasOpenRequest(s.id));
+  }
+
   /** Ticket 830 / IDX-1230: terminal only when the chat-view switch is off and the account did not opt in. */
   private terminalAgy(profileId: string): boolean {
     if (ACCOUNT_KIND_INFO[this.deps.profiles.kind(profileId)].agent !== 'antigravity') return false;

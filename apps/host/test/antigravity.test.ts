@@ -216,7 +216,25 @@ describe('IDX-1230: the chat view switch', () => {
       expect(s.sessions.liveChats().find((c) => c.id === off.id)?.busy).toBe('Antigravity is open in a terminal');
       await s.profiles.setEnv(a.id, 'IDX_AGY_PERSONAL_CHAT', 'on');
       const on = await s.sessions.create({ projectId: s.projectId, profileId: a.id, kind: 'gemini', permissionMode: 'ask' });
-      expect(s.sessions.liveChats().find((c) => c.id === on.id)?.busy).not.toBe('Antigravity is open in a terminal');
+      // The chat really started (it is live) and is not the terminal one.
+      const live = s.sessions.liveChats().find((c) => c.id === on.id);
+      expect(live).toBeDefined();
+      expect(live?.busy).not.toBe('Antigravity is open in a terminal');
+    } finally { s.cleanup(); }
+  });
+
+  it('switch on: a chat that waits on an approval keeps it, and the account reports it so the switch cannot be turned off under it', async () => {
+    const s = makeSessionEnv({ gemini: true });
+    try {
+      const a = await s.profiles.create('antigravity-google', 'Pro one');
+      await s.profiles.setEnv(a.id, 'IDX_AGY_PERSONAL_CHAT', 'on');
+      expect(s.sessions.waitingOnAccount(a.id)).toBe(false);
+      const chat = await s.sessions.create({ projectId: s.projectId, profileId: a.id, kind: 'gemini', permissionMode: 'ask' });
+      s.lastDriver().requestPermission({ id: 'p1', tool: 'Bash', input: { command: 'rm -rf build' } });
+      await new Promise((r) => setTimeout(r, 20));
+      expect(s.sessions.messages(chat.id).pendingPermissions.map((p) => p.id)).toEqual(['p1']);
+      expect(s.sessions.waitingOnAccount(a.id)).toBe(true);
+      expect(s.sessions.waitingOnAccount('another-account')).toBe(false);
     } finally { s.cleanup(); }
   });
 });
