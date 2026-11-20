@@ -200,6 +200,8 @@ describe('a waiting request flows in the thread', () => {
     expect(within(dock).getByTestId('allow')).toBeInTheDocument();
     expect(screen.getByTestId('approval-context').textContent).toMatch(/Asked .+ · Your Mac/);
     expect(screen.getByTestId('approval-context').textContent).not.toMatch(/Waiting/);
+    // IDX-1256: the relative time already ends in "ago"; the line never says it twice.
+    expect(screen.getByTestId('approval-context').textContent).not.toMatch(/ago ago/);
     expect(screen.getByTestId('reply-instead')).toBeInTheDocument();
     expect(screen.getByTestId('composer').closest('form')).toHaveAttribute('hidden');
   });
