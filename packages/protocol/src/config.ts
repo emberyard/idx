@@ -2072,6 +2072,9 @@ export const ELICITATION = {
     submit: 'Send',
     decline: "Don't answer",
     declineHint: 'Tells them you will not answer.',
+    /** Closes the card without an answer; the server may ask again (the MCP `cancel` action). */
+    later: 'Not now',
+    laterHint: 'Closes this without answering. It may ask again.',
     openPage: 'Open in my browser',
     urlConsent: `Nothing opens until you choose. The page opens in your browser, never inside ${PRODUCT_NAME}, and ${PRODUCT_NAME} does not read it.`,
     urlWarnIdn: 'This address uses unusual characters (it can imitate another site). Check it carefully.',

@@ -201,9 +201,11 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
             </>
           )}
         </div>
-          {/* Always allow is drawn, with key 2, so the hints read 1 / 2 / 3. The note stays quiet until hover or focus. */}
+          {/* Secondary answers: after the slots in tab order, drawn at the row's left edge, visible on hover or focus. Always allow is a
+              permanent grant, so it never sits drawn next to Allow (review N2-97-02): it shows with the note on hover or keyboard focus. */}
           {(canAnswer || state === 'review') && !reason ? (
-            <div data-testid="approval-secondary" className="order-first mr-auto -ml-2 flex min-w-0 flex-1 flex-wrap items-center gap-1">
+            <div data-testid="approval-secondary" className="order-first mr-auto -ml-2 flex min-w-0 flex-1 flex-wrap items-center gap-1 opacity-0 transition-quick group-hover/perm:opacity-100 group-has-[:focus-visible]/perm:opacity-100">
+              {state === 'review' ? <Button size="sm" variant="quiet" className="type-meta" data-testid="approval-not-now" data-review-close onClick={() => { flow.cancel(); refocusCard(sectionRef.current); }}>{SERIOUS_APPROVAL.copy.notNow}</Button> : null}
               {allowAlways && state !== 'review' ? (
                 <Tooltip className="min-w-0 max-w-full" label={scope.kind === 'patterns' || scope.kind === 'rules' ? `${scope.patterns.join(', ')}. ${scope.hint}` : scope.hint} keys={KEYS.always}>
                   <Button size="sm" variant="quiet" data-testid="approval-always" data-always-scope={scope.kind}
@@ -212,10 +214,7 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
                   </Button>
                 </Tooltip>
               ) : null}
-              <div className="flex opacity-0 transition-quick group-hover/perm:opacity-100 group-has-[:focus-visible]/perm:opacity-100">
-              {state === 'review' ? <Button size="sm" variant="quiet" className="type-meta" data-testid="approval-not-now" data-review-close onClick={() => { flow.cancel(); refocusCard(sectionRef.current); }}>{SERIOUS_APPROVAL.copy.notNow}</Button> : null}
               <Button size="sm" variant="quiet" className="type-meta" data-testid="approval-deny-note" aria-expanded={false} onClick={() => setReason(true)}>{APPROVAL_FLOW.copy.denyNote}</Button>
-              </div>
             </div>
           ) : null}
         </div>

@@ -76,6 +76,7 @@ function FormCard({ permission, active, enter }: { permission: Permission; activ
         <Footer>
           <Button type="submit" size="sm" variant="primary" disabled={tried && !valid}>{copy.submit}</Button>
           <Tooltip label={copy.declineHint}><Button type="button" size="sm" variant="secondary" onClick={() => reply('decline')}>{copy.decline}</Button></Tooltip>
+          <Tooltip label={copy.laterHint}><Button type="button" size="sm" variant="quiet" onClick={() => reply('cancel')}>{copy.later}</Button></Tooltip>
         </Footer>
       </form>
     </CardShell>
@@ -188,6 +189,7 @@ function UrlCard({ permission, active, enter }: { permission: Permission; active
       <Footer>
         <Button ref={open} size="sm" variant="primary" disabled={!u.ok} onClick={go}>{copy.openPage}</Button>
         <Tooltip label={copy.declineHint}><Button size="sm" variant="secondary" onClick={() => reply('decline')}>{copy.decline}</Button></Tooltip>
+        <Tooltip label={copy.laterHint}><Button size="sm" variant="quiet" onClick={() => reply('cancel')}>{copy.later}</Button></Tooltip>
       </Footer>
     </CardShell>
   );

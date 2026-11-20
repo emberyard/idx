@@ -88,7 +88,7 @@ describe('an Antigravity chat names Antigravity on its cards', () => {
     const g = makePermission({ id: 'a1', sessionId: 'as', tool: 'Bash', input: { command: 'sudo rm -rf x' }, title: 'sudo rm -rf x' });
     const { user } = renderWithIdx(<PermissionCard permission={g} active />, { state });
     const card = screen.getByRole('group', { name: 'Permission request' });
-    expect(within(card).getByRole('heading')).toHaveTextContent('Antigravity wants to run a command that deletes');
+    expect(within(card).getByRole('heading')).toHaveTextContent('Antigravity wants to delete files');
     await user.click(screen.getByRole('button', { name: 'Deny with a note…' }));
     expect(screen.getByRole('textbox', { name: /Tell Antigravity why/ })).toBeInTheDocument();
     expect(screen.queryByText(/Gemini/)).toBeNull();

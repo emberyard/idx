@@ -237,11 +237,14 @@ function QuestionCard({ permission, active, enter }: { permission: Permission; a
                       {q.multiSelect
                         ? <Check className="mt-0.5" id={cid} checked={chosen} onChange={() => pick(qi, o.label)} />
                         : <Radio className="mt-0.5" id={cid} name={`${groupId}-${qi}`} checked={chosen} onChange={() => pick(qi, o.label)} />}
-                      <label htmlFor={cid} className="min-w-0 flex-1">
-                        <span className="text-foreground">{o.label}</span>
-                        {o.description ? <span className="block text-xs text-muted-foreground">{o.description}</span> : null}
+                      {/* The key hint reads before the option's words, so the reading order matches the key order 1, 2, 3. */}
+                      <label htmlFor={cid} className="flex min-w-0 flex-1 items-start gap-2">
+                        {qi === current ? <Kbd keys={String(oi + 1)} /> : null}
+                        <span className="min-w-0 flex-1">
+                          <span className="text-foreground">{o.label}</span>
+                          {o.description ? <span className="block text-xs text-muted-foreground">{o.description}</span> : null}
+                        </span>
                       </label>
-                      {qi === current ? <Kbd keys={String(oi + 1)} /> : null}
                     </div>
                   );
                 })}
@@ -250,6 +253,7 @@ function QuestionCard({ permission, active, enter }: { permission: Permission; a
                   {q.multiSelect
                     ? <Check checked={p.other} onChange={() => pickOther(qi)} aria-label={PERMISSION_ANSWER.otherLabel} />
                     : <Radio name={`${groupId}-${qi}`} checked={p.other} onChange={() => pickOther(qi)} aria-label={PERMISSION_ANSWER.otherLabel} />}
+                  {qi === current ? <Kbd keys={String(q.options.length + 1)} /> : null}
                   <span className="shrink-0 text-foreground">{PERMISSION_ANSWER.otherLabel}</span>
                   <Input size="sm" ref={(el) => { otherRefs.current[qi] = el; }} type="text" aria-label={`${PERMISSION_ANSWER.otherLabel} answer for: ${q.question}`}
                     value={p.otherText} placeholder="Type your own answer" maxLength={PERMISSION_ANSWER.messageMaxChars}
@@ -257,7 +261,6 @@ function QuestionCard({ permission, active, enter }: { permission: Permission; a
                     onChange={(e) => { const v = e.target.value; update(qi, (x) => ({ ...x, otherText: v, other: true, labels: q.multiSelect ? x.labels : [] })); }}
                     onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } }}
                     className="min-w-0 flex-1" />
-                  {qi === current ? <Kbd keys={String(q.options.length + 1)} /> : null}
                 </div>
               </div>
             </fieldset>

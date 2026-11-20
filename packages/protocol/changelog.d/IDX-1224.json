@@ -1,5 +1,7 @@
 {
   "improved": [
-    "Approval, question and form cards now point to one clear next step, with the keys for Allow, Always allow and Deny shown on the buttons."
+    "Approval, question and form cards point to one clear next step, with the keys for Allow and Deny shown on the buttons.",
+    "Pressing Submit on a question with no answer picked now says so and moves you to that question.",
+    "Questions, forms and snooze use the app's own date and time picker instead of the browser's."
   ]
 }

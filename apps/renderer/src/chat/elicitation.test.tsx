@@ -98,7 +98,7 @@ describe('ticket 234: the elicitation card', () => {
     await user.click(screen.getByRole('button', { name: 'Send' }));
     expect(answers(client.calls)).toEqual([expect.objectContaining({ decision: 'allow', elicitation: { action: 'accept', content: { repo: 'emberyard/idx', count: 2, draft: true, color: '#0f0', labels: ['bug'] } } })]);
   });
-  it('Enter in a field submits a valid form; Don\'t answer sends decline and there is no Cancel', async () => {
+  it('Enter in a field submits a valid form; Don\'t answer sends decline; Not now closes it without an answer', async () => {
     const small = formPerm({ elicitation: { serverName: 'x', message: 'Name?', mode: 'form', requestedSchema: { properties: { name: { type: 'string' } }, required: ['name'] } } });
     const a = renderWithIdx(<PermissionCard permission={small} active />);
     await a.user.type(screen.getByLabelText(/name/i), 'Rahul{Enter}');
@@ -109,6 +109,11 @@ describe('ticket 234: the elicitation card', () => {
     expect(screen.getByLabelText(/^name/i).closest('[data-elicitation-field]')?.textContent).not.toMatch(/Required/);
     await b.user.click(screen.getByRole('button', { name: "Don't answer" }));
     expect(answers(b.client.calls).map((x) => [x.decision, x.elicitation])).toEqual([['deny', { action: 'decline' }]]);
+    b.unmount();
+    const c = renderWithIdx(<PermissionCard permission={small} active />);
+    expect(screen.getByRole('button', { name: 'Not now' })).toHaveAttribute('data-variant', 'quiet');
+    await c.user.click(screen.getByRole('button', { name: 'Not now' }));
+    expect(answers(c.client.calls).map((x) => [x.decision, x.elicitation])).toEqual([['deny', { action: 'cancel' }]]);
   });
   it('a password-looking field is masked and warned about; nothing is sent without a click', async () => {
     const { client } = renderWithIdx(<PermissionCard permission={formPerm()} active />);
