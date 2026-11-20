@@ -41,8 +41,8 @@ export interface RowProps {
   href?: string;
   onClick?: (e: MouseEvent<HTMLElement>) => void;
   className?: string | undefined;
-  /** Extra attributes for the row's control (a `data-testid`, an `aria-label`, a drag handler). */
-  controlProps?: Omit<ButtonHTMLAttributes<HTMLButtonElement> & AnchorHTMLAttributes<HTMLAnchorElement>, 'className'> & Record<`data-${string}`, string | undefined>;
+  /** Extra attributes for the row's control (a `data-testid`, an `aria-label`, a drag handler, the nested-row indent). */
+  controlProps?: Omit<ButtonHTMLAttributes<HTMLButtonElement> & AnchorHTMLAttributes<HTMLAnchorElement>, 'className'> & { className?: string } & Record<`data-${string}`, string | undefined>;
   /** Set by `Tooltip` when this row is the trigger, so the open tooltip describes the control. */
   'aria-describedby'?: string | undefined;
   testId?: string;
@@ -73,12 +73,13 @@ export function Row({ variant = 'list', size = 'sm', title, titleFull, titleData
     selected && 'bg-overlay-selected',
     disabled && 'pointer-events-none opacity-(--idx-effect-disabled-opacity)',
   );
+  const { className: controlClass, ...controlRest } = controlProps ?? {};
   const common = {
     'data-selected': selected || undefined,
     'aria-current': selected && variant !== 'selectable' ? ('true' as const) : undefined,
     'aria-busy': loading || undefined,
-    className: cn(frame, state),
-    ...controlProps,
+    ...controlRest,
+    className: cn(frame, state, controlClass),
     ...(ariaDescribedBy ? { 'aria-describedby': ariaDescribedBy } : {}),
   };
   const control = href !== undefined

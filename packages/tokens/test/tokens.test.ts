@@ -84,6 +84,10 @@ describe('themes', () => {
     expect(ladder).toEqual([...ladder].sort((a, b) => a - b));
     expect(colors.dark.background).toMatch(/ 85\)$/);
   });
+  it('IDX-1191 gap B: the composer placeholder is the faintest ink that still clears 4.5 on the message slab', () => {
+    expect(colors.dark['composer-placeholder']).toBe('oklch(0.7 0.011 85)');
+    expect(colors.light['composer-placeholder']).toBe('oklch(0.505 0.012 85)');
+  });
   it('light is ivory (warm hue 85), not neutral zinc', () => {
     expect(colors.light.background).toMatch(/^oklch\(0\.9\d+ 0\.00\d+ 85\)$/);
   });
@@ -156,6 +160,9 @@ describe('scales', () => {
     expect(radius.md).toBe('8px');
     expect(size.topbar).toBe('44px');
     expect(size.sidebar).toBe('280px');
+    expect(size.toast).toBe('400px');
+    expect(size['model-menu']).toBe('200px');
+    expect(size['model-menu-max']).toBe('320px');
     expect(size['page-gutter']).toBe('clamp(20px, 2.2cqw, 48px)');
     expect(size['page-wide']).toBe('100%');
     expect(size['page-side']).toBe('480px');

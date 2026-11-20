@@ -1,23 +1,27 @@
 #!/usr/bin/env node
-// IDX-1164 K5: serves ONE scene id to the fixture-only shots build (EXPO_PUBLIC_PHONE_SHOTS=1) on 127.0.0.1:8765, so a Maestro flow can drive that scene by testID.
+// Serves the scene id to the fixture-only shots build (EXPO_PUBLIC_PHONE_SHOTS=1) on 127.0.0.1, so a Maestro flow or the shots script can drive a scene.
 //   node apps/mobile/scripts/maestro/scene-server.mjs chat-medium &   then   maestro test apps/mobile/scripts/maestro/k5-kit.yaml
 // Scene ids are the keys of SCENES in src/shots.tsx. Stop it (kill the process) when the flow is done.
+// The port is EXPO_PUBLIC_SHOT_PORT (default 8765). Port 0 picks a free one and prints it as `port <n>`.
+// GET /set?id=<scene> switches scene (n goes up, the app redraws), GET /ack?id=<scene:n> is the app saying the scene has been drawn,
+// GET /fail?id=<scene:n>&why=<text> is the app refusing a scene, GET /status shows where it stands.
 import { createServer } from 'node:http';
 
 let id = process.argv[2] ?? 'inbox';
 let n = 1;
-const port = Number(process.env.EXPO_PUBLIC_SHOT_PORT ?? 8765);
 let acked = null;
-createServer((req, res) => {
+let failed = null;
+const port = Number(process.env.EXPO_PUBLIC_SHOT_PORT ?? 8765);
+const server = createServer((req, res) => {
   const u = new URL(req.url ?? '/', 'http://x');
-  if (u.pathname === '/set') {
-    const next = u.searchParams.get('id');
-    if (next) { id = next; n += 1; acked = null; }
-    res.end('ok');
-    return;
-  }
-  if (u.pathname === '/scene') { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ id, n })); return; }
-  if (u.pathname === '/ack') { acked = u.searchParams.get('id'); res.end('ok'); return; }
-  if (u.pathname === '/status') { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ id, n, acked })); return; }
+  const json = (body) => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(body)); };
+  if (u.pathname === '/scene') return json({ id, n });
+  if (u.pathname === '/set') { id = u.searchParams.get('id') ?? id; n += 1; acked = null; failed = null; return json({ id, n }); }
+  if (u.pathname === '/ack') { acked = u.searchParams.get('id'); res.end('ok'); return undefined; }
+  if (u.pathname === '/fail') { failed = { id: u.searchParams.get('id'), why: u.searchParams.get('why') ?? '' }; res.end('ok'); return undefined; }
+  if (u.pathname === '/status') return json({ id, n, acked, failed });
   res.statusCode = 404; res.end();
-}).listen(port, '127.0.0.1', () => console.log(`scene ${id} on 127.0.0.1:${port}`));
+  return undefined;
+});
+server.on('error', (e) => { console.error(`scene server cannot listen on ${port}: ${e.message}`); process.exit(1); });
+server.listen(port, '127.0.0.1', () => console.log(`port ${server.address().port}\nscene ${id} on 127.0.0.1:${server.address().port}`));
