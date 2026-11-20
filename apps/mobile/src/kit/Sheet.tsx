@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Animated, Easing, Modal, PanResponder, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Animated, Easing, LayoutAnimation, Modal, PanResponder, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { PHONE_CHAT_V2 } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { HAIRLINE, MOTION, RADIUS, SPACE, reduceMotionNow, useReduceMotion, useTheme } from '../theme';
@@ -22,20 +22,41 @@ export const SHEET_FORM = {
   sheetCornerRadius: 16,
 } as const;
 
+/** Where a sheet opens: `medium` (about half the screen, a menu or a picker) or `large` (a confirm that must show the whole command). */
+export type SheetDetent = 'medium' | 'large';
+
 /**
- * A bottom sheet: two detents, a drag on the grabber (down closes, up grows), and a scroll inside the cap. It rises from the bottom
- * (a fade with Reduce Motion on); the scrim fades and stays put. `tall` opens at the tall detent (a serious request needs the room).
+ * A bottom sheet with two detents, the way iOS sheets work: it hugs short content; content taller than the medium detent opens there and a
+ * drag up on the grabber (or a VoiceOver "increment") grows it to large, a drag down shrinks it back, and a drag down from medium closes it.
+ * It rises from the bottom (a fade with Reduce Motion on); the scrim fades and stays put. Confirms open at `large` (a serious request needs
+ * the room); menus and pickers at `medium`.
  */
-export function Sheet({ visible, onClose, children, footer, testID, tall: _tall, hug: _hug, variant: _variant = 'confirm' }: { visible: boolean; onClose: () => void; children: ReactNode; /** Buttons pinned above the home indicator, outside the scrolling body. */ footer?: ReactNode; testID: string; /** Kept so callers still compile. The sheet hugs its content. */ tall?: boolean; hug?: boolean; variant?: SheetVariant }) {
+export function Sheet({ visible, onClose, children, footer, testID, tall: _tall, hug: _hug, variant: _variant = 'confirm', detent = 'large', label }: { visible: boolean; onClose: () => void; children: ReactNode; /** Buttons pinned above the home indicator, outside the scrolling body. */ footer?: ReactNode; testID: string; /** Kept so callers still compile. The sheet hugs its content. */ tall?: boolean; hug?: boolean; variant?: SheetVariant; /** The detent it opens at. */ detent?: SheetDetent; /** What VoiceOver calls the sheet. */ label?: string }) {
   const { c } = useTheme();
   const reduce = useReduceMotion();
-  const insets = useSafeAreaInsets();
+  // Read without throwing: a sheet opened from a part rendered on its own (a test, a picture) still lays out.
+  const insets = useContext(SafeAreaInsetsContext) ?? { top: 0, bottom: 0, left: 0, right: 0 };
   const { height } = useWindowDimensions();
-  const cap = Math.round(height * PHONE_V2.sheet.tall);
+  const [size, setSize] = useState<SheetDetent>(detent);
+  useEffect(() => { if (visible) setSize(detent); }, [visible, detent]);
+  const large = Math.round(height * PHONE_V2.sheet.tall);
+  const medium = Math.round(height * PHONE_V2.sheet.mid);
+  const cap = size === 'large' ? large : medium;
+  const sizeRef = useRef(size);
+  sizeRef.current = size;
+  const grow = (to: SheetDetent) => {
+    if (sizeRef.current === to) return;
+    if (!reduceMotionNow()) LayoutAnimation.configureNext(LayoutAnimation.create(MOTION.fast, LayoutAnimation.Types.easeOut, LayoutAnimation.Properties.scaleY));
+    setSize(to);
+  };
+  const growRef = useRef(grow);
+  growRef.current = grow;
   const drag = useRef(new Animated.Value(0)).current;
   const enter = useRef(new Animated.Value(0)).current;
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  const detentRef = useRef(detent);
+  detentRef.current = detent;
 
   useEffect(() => {
     if (!visible) return;
@@ -49,7 +70,14 @@ export function Sheet({ visible, onClose, children, footer, testID, tall: _tall,
     onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dy) > SPACE.sm && Math.abs(g.dy) > Math.abs(g.dx),
     onPanResponderMove: (_, g) => { if (g.dy > 0) drag.setValue(g.dy); },
     onPanResponderRelease: (_, g) => {
-      if (g.dy > PHONE_V2.sheet.dismissDy) { drag.setValue(0); closeRef.current(); return; }
+      // Up past the grab distance: the large detent. Down from large: back to medium. Down from medium (or a sheet that opened large): close.
+      if (g.dy < -SPACE.xl) { growRef.current('large'); return; }
+      if (g.dy > PHONE_V2.sheet.dismissDy) {
+        drag.setValue(0);
+        if (sizeRef.current === 'large' && detentRef.current === 'medium') { growRef.current('medium'); return; }
+        closeRef.current();
+        return;
+      }
       Animated.spring(drag, { toValue: 0, useNativeDriver: true, bounciness: 0 }).start();
     },
   })).current;
@@ -71,9 +99,18 @@ export function Sheet({ visible, onClose, children, footer, testID, tall: _tall,
           testID={testID}
           accessibilityViewIsModal
           onAccessibilityEscape={onClose}
-          accessibilityHint={SHEET_FORM.sheetAllowedDetents}
+          {...(label ? { accessibilityLabel: label } : {})}
         >
-          <View style={st.grabHit} testID={`${testID}-grab`} {...pan.panHandlers}>
+          <View style={st.grabHit} testID={`${testID}-grab`} {...pan.panHandlers}
+            accessible accessibilityRole="adjustable" accessibilityLabel={PHONE_CHAT_V2.copy.close}
+            accessibilityValue={{ text: size }}
+            accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }, { name: 'escape' }]}
+            onAccessibilityAction={(e) => {
+              const a = e.nativeEvent.actionName;
+              if (a === 'increment') grow('large');
+              else if (a === 'decrement') { if (size === 'large' && detent === 'medium') grow('medium'); else onClose(); }
+              else if (a === 'escape') onClose();
+            }}>
             <View style={[st.grab, { backgroundColor: c['subtle-foreground'] }]} />
           </View>
           <ScrollView style={{ height: footer ? scrollH : undefined, maxHeight: cap - grab - (footer ? footH : 0), flexGrow: 0 }} contentContainerStyle={{ gap: SPACE.md, paddingBottom: footer ? SPACE.sm : pad }} keyboardShouldPersistTaps="handled" testID={`${testID}-scroll`}>
